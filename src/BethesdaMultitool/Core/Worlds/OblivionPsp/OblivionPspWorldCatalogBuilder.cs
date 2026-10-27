@@ -100,9 +100,10 @@ internal sealed record OblivionPspWorldCatalogResult(
 ///     <para>
 ///         <b>Persistent streams.</b> Before the zones, the pack's persistent streams are read once
 ///         (<see cref="OblivionPspPersistentDictionaries.Read" />) when the table recognizes the pack by its directory
-///         (<see cref="OblivionPspPersistentStreamTable" />: 2006-11-21 and 2007-1-11, about 6.5 MB and 11.2 MB more read,
-///         one entry at a time); their dictionaries are kept for the source's life (1.9 MB and 3.2 MB) as the tail of every
-///         zone's texture chain (<see cref="OblivionPspTextureChain" />). Every other pack reads none.
+///         (<see cref="OblivionPspPersistentStreamTable" />, every corpus pack: 2006-6-9 about 1.3 MB more read,
+///         2006-11-21 6.5 MB, 2007-1-11, 2007-1-31 and 2007-2-1 11.2 MB each, 2007-4-27 8.1 MB, one entry at a time); their
+///         dictionaries are kept for the source's life (0.6 MB, 1.9 MB, 3.2 MB each and 3.0 MB) as the tail of every zone's
+///         texture chain (<see cref="OblivionPspTextureChain" />). A pack outside the table reads none.
 ///     </para>
 ///     <para>
 ///         <b>Entries.</b> Identity <c>oblivion-psp/zone/NAME</c> (<see cref="OblivionPspWorldIds" />), label the entry name,
@@ -119,7 +120,9 @@ internal sealed record OblivionPspWorldCatalogResult(
 ///         5 by case, 1 naming nothing) and its entrance tag to a <c>CPlayerSpawner</c> name there (126 of 133); every
 ///         raster name is indexed by the zones whose own dictionaries hold it, so a name the chain leaves unbound can say
 ///         which zones hold it without being taken from there. Only zone entries are indexed: those are the holders the
-///         game has released and purged when another zone loads.
+///         game has released and purged when another zone loads. Each zone's transition dictionaries are the entries
+///         ZoneTXD would load on a change into it (<see cref="ZoneTxdTransitions" />,
+///         <see cref="OblivionPspWorldZone.ZoneTxdTransitions" />): 2006-6-9 1_1_Prison one, 1_2_Crypt two.
 ///     </para>
 ///     <para>
 ///         <b>Light layout.</b> The <c>CBaseLight</c> command layout belongs to the executable, which the adapter does not
@@ -165,9 +168,12 @@ internal static class OblivionPspWorldCatalogBuilder
         }
 
         var lightLayout = OblivionPspLight.PackLayout(zones.Values.SelectMany(static zone => zone.Entities));
+        var entryNames = install.Archive.Entries.Select(static entry => entry.Name).ToArray();
+        var zoneNames = zones.Values.Select(static zone => zone.EntryName).ToArray();
         foreach (var zone in zones.Values)
         {
             zone.LightLayout = lightLayout;
+            zone.ZoneTxdTransitions = ZoneTxdTransitions(entryNames, zone.EntryName, zoneNames);
         }
 
         var links = Links(zones);
@@ -281,6 +287,41 @@ internal static class OblivionPspWorldCatalogBuilder
         var formId = ClassicFormIdScheme.Compose(OblivionPspRecordSource.Domain, ClassicNameHash.Of(zone.EntryName, 24));
         parts.Add(string.Create(culture, $"{OblivionPspRecordSource.PackEntryRecordType} 0x{formId:X8}"));
         return string.Join("; ", parts);
+    }
+
+    /// <summary>
+    ///     The transition dictionaries a pack holds for a zone, in entry order: every entry name that ends, ignoring case,
+    ///     with "-", the zone's name and ".txd", and whose part before that suffix is empty or names a zone entry, the zone
+    ///     itself included, ignoring case. That is ZoneTXD's own name, '%s-%s.txd' of the old and the new zone's names
+    ///     (2006-6-9 0x9B29C, re-13), so a name that merely ends with the suffix is not one.
+    /// </summary>
+    /// <param name="entryNames">The pack's entry names, in entry order.</param>
+    /// <param name="zone">The zone's entry name.</param>
+    /// <param name="zones">Every zone entry's name.</param>
+    /// <returns>The transitions, possibly empty.</returns>
+    public static IReadOnlyList<OblivionPspZoneTxdTransition> ZoneTxdTransitions(IEnumerable<string> entryNames,
+        string zone, IReadOnlyCollection<string> zones)
+    {
+        ArgumentNullException.ThrowIfNull(entryNames);
+        ArgumentException.ThrowIfNullOrWhiteSpace(zone);
+        ArgumentNullException.ThrowIfNull(zones);
+        var suffix = "-" + zone + OblivionPspWorldInstall.DictionaryExtension;
+        var transitions = new List<OblivionPspZoneTxdTransition>();
+        foreach (var name in entryNames)
+        {
+            if (!name.EndsWith(suffix, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            var from = name[..^suffix.Length];
+            if (from.Length == 0 || zones.Contains(from, StringComparer.OrdinalIgnoreCase))
+            {
+                transitions.Add(new OblivionPspZoneTxdTransition(from, name));
+            }
+        }
+
+        return transitions.AsReadOnly();
     }
 
     /// <summary>Whether an entry opens on a class registry declaring a <c>CZone</c>.</summary>

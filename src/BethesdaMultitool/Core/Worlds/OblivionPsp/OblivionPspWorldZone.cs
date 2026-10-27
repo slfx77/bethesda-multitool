@@ -77,6 +77,18 @@ internal sealed record OblivionPspWorldSummary(
 internal sealed record OblivionPspWorldExit(int EntityOrdinal, string? TargetZone, string? Entrance);
 
 /// <summary>
+///     A transition dictionary the pack holds for a zone: the entry '%s-%s.txd' (the zone it is entered from, the zone)
+///     that ZoneTXD loads into G before the zone's load on a change from that zone, when the pack holds it (2006-6-9
+///     0x9B234, its name built at 0x9B29C; re-13). BMT does not search it: G is searched as on a fresh entry.
+/// </summary>
+/// <param name="From">
+///     The zone it is entered from, as the entry name spells it: empty for an empty old name, which no read path
+///     produces (2006-6-9's <c>-1_2_Crypt.txd</c>, re-13), and the zone itself for a same-zone change (V-3).
+/// </param>
+/// <param name="EntryName">The pack entry's name.</param>
+internal sealed record OblivionPspZoneTxdTransition(string From, string EntryName);
+
+/// <summary>
 ///     How a zone world's texture references resolve through the zone's texture chain
 ///     (<see cref="OblivionPspTextureChain" />), each counted where the chain's walk first finds its name: the entry's own
 ///     dictionaries, a persistent stream, the loose dictionary, or none.
@@ -86,7 +98,9 @@ internal sealed record OblivionPspWorldExit(int EntityOrdinal, string? TargetZon
 ///     Those found in the entry's own texture dictionaries, names compared as the game compares them (ASCII a..z folded,
 ///     <see cref="OblivionPspTextureNameComparer" />).
 /// </param>
-/// <param name="InLooseDictionary">Those found only in the loose <c>NAME.txd</c> entry (the June 2006 build).</param>
+/// <param name="InLooseDictionary">
+///     Those found first in the loose <c>NAME.txd</c> entry, which BMT searches as G on a fresh entry (the June 2006 build).
+/// </param>
 /// <param name="MissingNames">The distinct names found in no searched dictionary, in first-reference order.</param>
 /// <param name="MissingReferences">The references to those names.</param>
 /// <param name="MissingReferenceCounts">The references to each of those names.</param>
@@ -134,14 +148,15 @@ internal sealed record OblivionPspWorldTextureCensus(
 ///     <para>
 ///         <b>Textures.</b> A material's texture is looked up by name through the zone's texture chain
 ///         (<see cref="OblivionPspTextureChain" />), names compared as the game compares them: ASCII a..z folded on both
-///         sides (0x218DE0, 0x20B304; placed-objects verifier correction C2, which replaced the exact-name rule). The chain
-///         is the entry's own texture dictionaries; then, for a pack whose persistent stream list is read (2006-11-21 and
-///         2007-1-11, <see cref="OblivionPspPersistentStreamTable" />), those streams' dictionaries, newest first; then the
-///         loose dictionary entry <c>NAME.txd</c> (2006-6-9 keeps its zone rasters there). Other zones are never searched:
-///         the game releases and purges them before this zone's stream loads, so 2006-11-21's 1,433 references whose
-///         rasters ship only in other zones stay untextured, as in the game, while its other 50 and 2007-1-11's 30 bind to
-///         the persistent stream Body (<see cref="OblivionPspWorldCatalogBuilder" /> names the zones that hold the rest).
-///         <see cref="TextureChain" /> keeps what the chain searched.
+///         sides (0x218DE0, 0x20B304; placed-objects verifier correction C2, which replaced the exact-name rule). The
+///         chain, read for every corpus build (<see cref="OblivionPspPersistentStreamTable" />), is the entry's own texture
+///         dictionaries; then the pack's persistent streams' dictionaries, newest first; then the loose dictionary entry
+///         <c>NAME.txd</c>, G as on a fresh entry, its first stored raster first (2006-6-9 keeps its zone rasters there;
+///         <see cref="ZoneTxdTransitions" /> lists the zone-to-zone files the chain does not search). Other zones are never
+///         searched: the game releases and purges them before this zone's stream loads, so 2006-11-21's 1,433 references
+///         whose rasters ship only in other zones stay untextured, as in the game, while its other 50 and 2007-1-11's 30
+///         bind to the persistent stream Body (<see cref="OblivionPspWorldCatalogBuilder" /> names the zones that hold the
+///         rest). <see cref="TextureChain" /> keeps what the chain searched.
 ///     </para>
 ///     <para>
 ///         <b>Placed objects</b> are read with the zone's geometry (<see cref="OblivionPspPlacedObjectSet" />), not here: the
@@ -245,6 +260,14 @@ internal sealed class OblivionPspWorldZone
 
     /// <summary>The loose dictionary entry, or null.</summary>
     public OblivionPspArchiveEntry? LooseDictionary { get; private set; }
+
+    /// <summary>
+    ///     The transition dictionaries the pack holds for this zone, in entry order
+    ///     (<see cref="OblivionPspWorldCatalogBuilder.ZoneTxdTransitions" />): the '%s-%s.txd' files ZoneTXD loads on a
+    ///     zone-to-zone change into it, which the chain does not search (G is searched as on a fresh entry); set when the
+    ///     catalog is built, empty before and in every pack that holds none (all but 2006-6-9).
+    /// </summary>
+    public IReadOnlyList<OblivionPspZoneTxdTransition> ZoneTxdTransitions { get; internal set; } = [];
 
     /// <summary>
     ///     Every raster name of the entry's own dictionaries and its loose dictionary, compared as the game compares names

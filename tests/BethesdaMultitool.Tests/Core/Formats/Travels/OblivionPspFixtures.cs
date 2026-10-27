@@ -362,6 +362,18 @@ internal static class OblivionPspFixtures
             .Append(Chunk(0x0003, [])).ToArray());
     }
 
+    /// <summary>
+    ///     A texture dictionary like <see cref="Dictionary" /> whose rasters each carry their own CLUT, in stored order, so
+    ///     the decoded texel's green byte names the copy that bound.
+    /// </summary>
+    public static byte[] ClutDictionary(params (string Name, uint Clut)[] rasters)
+    {
+        var natives = rasters.Select(static raster =>
+            Parent(0x0015, Chunk(0x0001, Raster(raster.Name, raster.Clut)), Chunk(0x0003, [])));
+        return Parent(0x0016, new[] { Chunk(0x0001, U32((9u << 16) | (uint)rasters.Length)) }.Concat(natives)
+            .Append(Chunk(0x0003, [])).ToArray());
+    }
+
     /// <summary>One 16 x 16 Indexed4 raster structure (see <see cref="Dictionary" />).</summary>
     public static byte[] Raster(string name, uint clut)
     {

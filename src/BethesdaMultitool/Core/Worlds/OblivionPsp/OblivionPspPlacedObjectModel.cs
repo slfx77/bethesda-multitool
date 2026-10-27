@@ -66,10 +66,10 @@ internal sealed record OblivionPspPlacedObjectOutput(
 ///     </para>
 ///     <para>
 ///         <b>Textures</b>: by name through the zone's texture chain, the world's (<see cref="OblivionPspZoneTextures" />: the
-///         zone's own dictionaries, then a recognized pack's persistent streams newest first, then the loose NAME.txd; ASCII
-///         case-insensitively; Assumed for placed objects: no class or UI stream loaded after the persistent ones, and no
-///         dictionary created between the zone's own and the model, holds the name), sampled by the bound raster's +0x68
-///         word through the world mapping
+///         zone's own dictionaries, then a recognized pack's persistent streams newest first, then the loose NAME.txd as
+///         G on a fresh entry; ASCII case-insensitively; Assumed for placed objects: no class or UI stream loaded after the
+///         persistent ones, and no dictionary created between the zone's own and the model, holds the name), sampled by
+///         the bound raster's +0x68 word through the world mapping
 ///         (<see cref="OblivionPspWorldSampler" />), bound only when the geometry carries texture coordinates (flags 0x84, as
 ///         the immediate path binds), the coordinates through the MatFX UV transform at the identity
 ///         (<see cref="OblivionPspMatFxUvTransform.Rest" />: not a time of the UV animation, approximate). A name that does

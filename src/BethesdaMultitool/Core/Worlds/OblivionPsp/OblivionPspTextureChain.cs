@@ -14,7 +14,9 @@ internal enum OblivionPspDictionaryRole
     Persistent,
 
     /// <summary>
-    ///     The loose <c>NAME.txd</c> entry (the June 2006 rule), in the place of the game's ZoneTXD collector G.
+    ///     The loose <c>NAME.txd</c> entry: G's content on a fresh entry. ZoneTXD (2006-6-9 0x9B234) loads '%s.txd' when no
+    ///     zone is current or the purge flag is set and moves its textures into G, the oldest dictionary, the file's first
+    ///     stored raster first (0xC9A80). The member keeps its name, which the native rows write.
     /// </summary>
     Loose
 }
@@ -82,7 +84,10 @@ internal sealed record OblivionPspLiveDictionary(
             dictionary, problem);
     }
 
-    /// <summary>A loose dictionary entry (<c>NAME.txd</c>) as read, or its place when it does not read.</summary>
+    /// <summary>
+    ///     A loose dictionary entry (<c>NAME.txd</c>) as read, or its place when it does not read: the ZoneTXD file of a
+    ///     fresh entry, searched as G (<see cref="OblivionPspDictionaryRole.Loose" />).
+    /// </summary>
     /// <param name="entryName">The loose entry's name.</param>
     /// <param name="dictionary">The dictionary, or null when it does not read.</param>
     /// <param name="error">Why it does not read, or null.</param>
@@ -166,14 +171,29 @@ internal sealed record OblivionPspTextureChainSummary(
         if (!IsRead)
         {
             return "the zone's own dictionaries, then the loose NAME.txd, names ASCII a..z folded, the last stored raster " +
-                   "first: " + searched + " (Assumed: " + Reason + ")";
+                   "first (in the loose NAME.txd the first stored, as G holds it): " + searched + " (Assumed: " + Reason +
+                   ")";
         }
 
+        var loose = Searched.FirstOrDefault(static item => item.Role == OblivionPspDictionaryRole.Loose);
         var text = "RenderWare's default find as the " + Build + " boot executable runs it (read): every live " +
-                   "dictionary newest first, names ASCII a..z folded, the last stored raster first: " + searched +
-                   "; every other zone is released and purged before this zone's stream loads; class and UI streams " +
-                   "that may also be live are not searched (which are live is not read)";
+                   "dictionary newest first, names ASCII a..z folded, the last stored raster first" +
+                   (loose is null ? string.Empty : " (in G, the game's ZoneTXD dictionary, the first stored)") + ": " +
+                   searched + "; every other zone is released and purged before this zone's stream loads; " +
+                   GText(loose) + "; class and UI streams that may also be live are not searched (which are live is " +
+                   "not read)";
         return IsComplete ? text : text + "; incomplete (" + Reason + "), so a name it misses is reported unresolved";
+    }
+
+    /// <summary>What the walk's G holds: the loose NAME.txd as on a fresh entry, or nothing.</summary>
+    private static string GText(OblivionPspSearchedDictionary? loose)
+    {
+        return loose is null
+            ? "G, the game's ZoneTXD dictionary, holds nothing (the pack holds no NAME.txd for this zone)"
+            : "G is searched as on a fresh entry, holding only " + loose.EntryName + " (entered from another zone, the " +
+              "game also holds there the '<old>-" + loose.EntryName + "' file ZoneTXD loads when the pack holds it and " +
+              "the ZoneTXD textures the previous zone left, which only the PostPurge after this zone's load prunes; not " +
+              "modeled)";
     }
 
     private string SearchedText()
@@ -197,7 +217,8 @@ internal sealed record OblivionPspTextureChainSummary(
 
 /// <summary>
 ///     The dictionaries of a pack's persistent streams in load order, read once when the catalog is built and kept for the
-///     source's life (dictionary roots of 1,944,080 bytes in 2006-11-21 and 3,153,136 in 2007-1-11), or why there are none.
+///     source's life (dictionary roots of 595,912 bytes in 2006-6-9, 1,944,080 in 2006-11-21, 3,153,136 in 2007-1-11,
+///     3,157,200 in 2007-1-31 and in 2007-2-1, and 3,034,824 in 2007-4-27), or why there are none.
 /// </summary>
 /// <remarks>
 ///     A pack the table recognizes (<see cref="OblivionPspPersistentStreamTable.Match" />) has each listed stream found by
@@ -207,7 +228,7 @@ internal sealed record OblivionPspTextureChainSummary(
 ///     one entry's bytes held at a time. A stream missing from the pack, an entry or a dictionary that does not read, and a
 ///     raster whose name does not read are problems: each leaves a place in the walk (an
 ///     <see cref="OblivionPspLiveDictionary" /> without a dictionary, or a raster no name reaches) and makes the chain
-///     incomplete. Retail: none in either read build.
+///     incomplete. Retail: none in any of the six builds.
 /// </remarks>
 internal sealed class OblivionPspPersistentDictionaries
 {
@@ -368,31 +389,45 @@ internal sealed class OblivionPspPersistentDictionaries
 /// </summary>
 /// <remarks>
 ///     <para>
-///         <b>The game's rule</b> (Read and Emulated in 2006-11-21 and 2007-1-11; TestOutput/psp-2006-11-21-textures-20261026,
-///         binding verifier claims C1 to C17 and V1 to V8; docs/formats/oblivion-psp-texture-binding-20261026.md). A material
-///         binds its texture once, when its stream is read, through RenderWare's default find (2006-11-21 0x20B390, 2007-1-11
-///         0x218370; no game code replaces it) with no current dictionary (the dictionary loader clears it after every
-///         dictionary it loads, 0xAD578 / 0xB3B54): the find walks every live dictionary newest first (Create links each new
-///         one at the head of the list), compares names with ASCII a..z folded (0x20B304 / 0x2182E4) and takes the first
-///         match; inside a dictionary the last stored raster comes first (AddTexture inserts at the head). There is no
-///         ambiguity refusal, and nothing rebinds a material after its stream read.
+///         <b>The game's rule</b> (Read and Emulated in all six builds; TestOutput/psp-2006-11-21-textures-20261026, binding
+///         verifier claims C1 to C17 and V1 to V8, and TestOutput/psp-persistent-lists-20261026, claims re-8 to re-14 and
+///         V-7; docs/formats/oblivion-psp-texture-binding-20261026.md). A material binds its texture once, when its stream
+///         is read, through RenderWare's default find (2006-11-21 0x20B390, 2007-1-11 0x218370; 2006-6-9, 2007-1-31 and
+///         2007-2-1 run masked-identical copies; in 2007-4-27 the find, compare, FindNamed, Create, Destroy, RwTextureRead
+///         and module open are another compile of the same rule, AddTexture and SetCurrent identical; no game code
+///         replaces it) with no current dictionary (the dictionary loader clears it after every dictionary it loads:
+///         0xAD578 / 0xB3B54, in the other four builds 0xC8258, 0xB5BA8, 0xB5C24 and 0x101358): the find walks every live
+///         dictionary newest first (Create links each new one at the head of the list), compares names with ASCII a..z
+///         folded (0x20B304 / 0x2182E4) and takes the first match; inside a dictionary the last stored raster comes first
+///         (AddTexture inserts at the head), but in G the first stored (ZoneTXD's move, below). There is no ambiguity
+///         refusal, and nothing rebinds a material after its stream read.
 ///     </para>
 ///     <para>
-///         <b>Live when a zone's world is read</b>, newest first: the zone's own dictionary (stored before its world in 61 of
-///         61 and 71 of 71 zones); any still-referenced non-zone stream loaded after the boot streams, such as class
-///         templates and UI (which ones are live is Open and BMT does not search them; in the two read packs no world result
-///         depends on them: the names the chain leaves unbound are held only by zones, design D3, and the warrior rasters
-///         the class stream CEnemyBehaviourLoot.MythicDawn2 shares with Body decode the same, D4 and C18); the persistent
-///         boot streams, newest first (<see cref="OblivionPspPersistentStreamTable" />); and G, the oldest, filled only by
-///         ZoneTXD '%s-%s.txd' / '%s.txd' files, none of which ships in those packs. Every other zone was released and
-///         purged, its dictionary destroyed, before the zone's stream loads (0x85D40 / 0x8BE0C), so a name only another
-///         zone holds binds NULL and the material draws untextured.
+///         <b>Live when a zone's world is read</b>, newest first: the zone's own dictionary (stored before its world in
+///         every zone that has one: 61 of 61, 71 of 71, 72 of 72, 72 of 72 and 3 of 3; 2006-6-9's two zones hold none);
+///         any still-referenced non-zone stream loaded after the boot streams, such as class templates and UI (which ones
+///         are live is Open and BMT does not search them; in 2006-11-21, 2007-1-11, 2007-1-31 and 2007-2-1 no world
+///         result depends on them: the names the chain leaves unbound are held only by zones, design D3, and the warrior
+///         rasters the class stream CEnemyBehaviourLoot.MythicDawn2 shares with Body decode the same, D4 and C18; in
+///         2006-6-9 a CEnemyBehaviour.PrisonGuard still live after 1_1_Prison would recolor 8 of 1_2_Crypt's warrior
+///         references, re-18); the persistent boot streams, newest first (<see cref="OblivionPspPersistentStreamTable" />);
+///         and G, the oldest (created at init before the persistent loads: 2006-11-21 0xAF7D8, 2006-6-9 0xC9AE0), filled
+///         only by ZoneTXD: before a zone's load it loads '%s-%s.txd' (old, new) when a zone is current, the purge flag is
+///         clear and the pack holds that file, else '%s.txd' (new), and moves the file's textures to G's head, its first
+///         stored raster first, in front of what G held; only the PostPurge after the zone's load prunes G (2006-6-9
+///         0x9B234, 0xC9A80, 0xC9AA4; only 2006-6-9 ships .txd files). Every other zone was released and purged, its
+///         dictionaries destroyed, before the zone's stream loads (0x85D40 / 0x8BE0C and the other builds' builders), so a
+///         name only another zone's own dictionary holds binds NULL and the material draws untextured; in 2006-6-9 the
+///         ZoneTXD textures the previous zone left in G stay until that PostPurge.
 ///     </para>
 ///     <para>
 ///         <b>BMT's walk</b> (<see cref="NewestFirst" />): the zone's own dictionaries, last stored first; for a recognized
-///         pack its persistent streams' dictionaries, streams in reverse load order, each stream's last stored first; then
-///         the loose <c>NAME.txd</c> entry in the place of G (BMT's June 2006 rule; G's '%s-%s.txd' transitions are not
-///         modeled). Within a dictionary its rasters are walked last stored first.
+///         pack (every corpus pack) its persistent streams' dictionaries, streams in reverse load order, each stream's last
+///         stored first; then the loose <c>NAME.txd</c> entry as G, the ZoneTXD file of a fresh entry (no zone current, or
+///         the purge flag set). Within a dictionary its rasters are walked last stored first, the loose entry's first
+///         stored first, as the move into G orders them. A zone-to-zone change (the '%s-%s.txd' file in front of the
+///         ZoneTXD textures the previous zone left in G) is not modeled: a stated approximation, the native row
+///         <c>textures/zonetxd-fresh-entry</c>.
 ///     </para>
 ///     <para>
 ///         <b>Complete</b> (<see cref="IsComplete" />) when the pack is recognized, every dictionary of the walk and every
@@ -430,7 +465,7 @@ internal sealed class OblivionPspTextureChain
     /// <summary>The pack's persistent dictionaries, the chain's tail before the loose entry.</summary>
     public OblivionPspPersistentDictionaries Persistent { get; }
 
-    /// <summary>The loose dictionary entry, the walk's last, or null.</summary>
+    /// <summary>The loose dictionary entry, G as on a fresh entry and the walk's last, or null.</summary>
     public OblivionPspLiveDictionary? Loose { get; }
 
     /// <summary>Every part of the walk that does not read, in walk order (see the type remarks).</summary>
@@ -545,9 +580,15 @@ internal sealed class OblivionPspTextureChain
                 continue;
             }
 
-            for (var ordinal = dictionary.Rasters.Count - 1; ordinal >= 0; ordinal--)
+            // AddTexture inserts at the head, so a dictionary is walked from its last stored raster; G (the loose entry)
+            // holds the ZoneTXD file's textures first stored first: the move 0xC9A80 takes the file's list from its head
+            // (its last stored raster) and inserts each at G's head (2006-6-9, read and emulated, re-14; the same move is
+            // masked-identical in 2006-11-21, 2007-1-11, 2007-1-31 and 2007-2-1, verifier v08).
+            var count = dictionary.Rasters.Count;
+            var firstStoredFirst = live.Role == OblivionPspDictionaryRole.Loose;
+            for (var step = 0; step < count; step++)
             {
-                var raster = dictionary.Rasters[ordinal];
+                var raster = dictionary.Rasters[firstStoredFirst ? step : count - 1 - step];
                 if (raster.ExactName is not { } name)
                 {
                     unread.Add(string.Create(CultureInfo.InvariantCulture,

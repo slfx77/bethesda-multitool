@@ -39,7 +39,8 @@ namespace BethesdaMultitool.Core.Worlds.OblivionPsp;
 ///         <b>Textures and samplers</b> (<see cref="OblivionPspWorldTextures" />, <see cref="OblivionPspWorldSampler" />):
 ///         by name, ASCII case-insensitively as the game compares (0x218DE0), through the zone's texture chain
 ///         (<see cref="OblivionPspTextureChain" />: the zone's own dictionaries, then a recognized pack's persistent streams
-///         newest first, then the loose NAME.txd; read for 2006-11-21 and 2007-1-11), sampled by the BOUND RASTER's word,
+///         newest first, then the loose NAME.txd as G on a fresh entry; read for every build), sampled by the BOUND
+///         RASTER's word,
 ///         never the material's; a mip min filter carries the GE's levels as authored mips. A name no dictionary live when
 ///         the zone loads holds leaves its material untextured as the game draws it, with one information
 ///         <see cref="TextureUnboundCode" /> diagnostic per name; one the chain cannot settle (an unrecognized pack, part of

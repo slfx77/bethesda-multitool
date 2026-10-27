@@ -10,8 +10,10 @@ namespace BethesdaMultitool.Tests.Core.Worlds.OblivionPsp;
 ///     verifier scored on the game's own code (<c>TestOutput/psp-2006-11-21-textures-20261026/verify</c>, claims C1 to C17
 ///     and V4): newest first across the persistent streams, the zone's own dictionary first, ASCII a..z folded, the last
 ///     stored raster first, other zones never searched, the own-entry rule of a pack whose streams are not read, a miss in
-///     an incomplete chain, no fall-through past an undecodable binding, the loose dictionary last, and the walk's order.
-///     Every copy of a name carries its own CLUT, so the decoded texel's green byte names the copy that bound.
+///     an incomplete chain, no fall-through past an undecodable binding, the loose dictionary last, the walk's order, and
+///     G (the loose dictionary) walked first stored raster first as ZoneTXD's move orders it and described as on a fresh
+///     entry (TestOutput/psp-persistent-lists-20261026, claims re-13 and re-14). Every copy of a name carries its own
+///     CLUT, so the decoded texel's green byte names the copy that bound.
 /// </summary>
 public sealed class OblivionPspTextureChainTests
 {
@@ -34,6 +36,16 @@ public sealed class OblivionPspTextureChainTests
     private const byte ZoneGreen = 0xA0;
 
     private const byte LooseGreen = 0x50;
+
+    /// <summary>The first stored of two folded copies (green 0x60).</summary>
+    private const uint FirstClut = 0xFF106000;
+
+    /// <summary>The last stored of two folded copies (green 0x70).</summary>
+    private const uint SecondClut = 0xFF107000;
+
+    private const byte FirstGreen = 0x60;
+
+    private const byte SecondGreen = 0x70;
 
     /// <summary>The zone every chain here belongs to.</summary>
     private const string Zone = "Glen";
@@ -253,6 +265,55 @@ public sealed class OblivionPspTextureChainTests
         Assert.Equal("Glen.txd", looseMoss.Texture.Source);
         Assert.NotNull(looseMoss.Binding);
         Assert.Equal(OblivionPspDictionaryRole.Loose, looseMoss.Binding.Role);
+    }
+
+    /// <summary>
+    ///     re-14 (emulated in 2006-6-9): ZoneTXD's move into G (0xC9A80) takes the file's list from its head (its last stored
+    ///     raster) and inserts each texture at G's head, so G walks the file's FIRST stored raster first: of 'rock' then
+    ///     'ROCK' in a loose Glen.txd, 'rock' (raster 0, green 0x60) binds 'Rock'. Near miss, the same two rasters in a
+    ///     persistent stream: the last stored binds there ('ROCK', raster 1, green 0x70), AddTexture inserting at the head.
+    /// </summary>
+    [Fact]
+    public void LooseDictionary_WalksItsFirstStoredRasterFirst()
+    {
+        var rasters = ClutDictionary(("rock", FirstClut), ("ROCK", SecondClut));
+        var loose = OblivionPspLiveDictionary.Loose("Glen.txd", Read(rasters, "Glen.txd"), null);
+        var stream = new OblivionPspLiveDictionary(OblivionPspDictionaryRole.Persistent, "Body", 0, 0, Guid.NewGuid(),
+            Read(rasters, "Body"), null);
+
+        var inG = Resolver(Streams(), loose).Resolve("Rock");
+        var inStream = Resolver(Streams(stream), null).Resolve("Rock");
+
+        Assert.Equal(FirstGreen, Green(inG));
+        Assert.NotEqual(SecondGreen, Green(inG));
+        Assert.Equal(new OblivionPspTextureBinding(OblivionPspDictionaryRole.Loose, "Glen.txd", 0, 0, 1), inG.Binding);
+        Assert.NotNull(inG.Texture);
+        Assert.Equal("rock", inG.Texture.Name);
+        Assert.Equal(SecondGreen, Green(inStream));
+        Assert.Equal(new OblivionPspTextureBinding(OblivionPspDictionaryRole.Persistent, "Body", 0, 1, 1),
+            inStream.Binding);
+    }
+
+    /// <summary>
+    ///     A read chain whose G holds a ZoneTXD file describes G, the game's ZoneTXD dictionary, as searched on a fresh entry,
+    ///     holding only that file, with its first stored raster first and what a zone-to-zone change would add (the textures
+    ///     the previous zone left there). Near miss: the same chain without the loose entry says G holds nothing and never
+    ///     speaks of a fresh entry.
+    /// </summary>
+    [Fact]
+    public void ReadChain_DescribesGAsAFreshEntry()
+    {
+        var loose = OblivionPspLiveDictionary.Loose("Glen.txd", Read(Dictionary(LooseClut, "moss"), "Glen.txd"), null);
+        var body = Persistent("Body", 0, BodyClut, "rock");
+
+        var withG = OblivionPspTextureChain.For(Zone, [], Streams(body), loose).Describe();
+        var withoutG = OblivionPspTextureChain.For(Zone, [], Streams(body), null).Describe();
+
+        Assert.Contains("G is searched as on a fresh entry, holding only Glen.txd", withG, StringComparison.Ordinal);
+        Assert.Contains("(in G, the game's ZoneTXD dictionary, the first stored)", withG, StringComparison.Ordinal);
+        Assert.Contains("the ZoneTXD textures the previous zone left", withG, StringComparison.Ordinal);
+        Assert.DoesNotContain("fresh entry", withoutG, StringComparison.Ordinal);
+        Assert.Contains("G, the game's ZoneTXD dictionary, holds nothing", withoutG, StringComparison.Ordinal);
     }
 
     /// <summary>

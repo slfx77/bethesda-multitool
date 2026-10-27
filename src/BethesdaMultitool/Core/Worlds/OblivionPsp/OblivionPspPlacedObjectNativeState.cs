@@ -14,8 +14,8 @@ namespace BethesdaMultitool.Core.Worlds.OblivionPsp;
 ///     Sources: the placed-objects verifier's VERDICT.txt (sections 3 and 5) over the investigator's REPORT.txt; addresses
 ///     are the 2007-1-31 EBOOT's. Provenance <c>ReverseEngineered</c> is a value read (or emulated) from the code,
 ///     <c>Assumed</c> one the verifier left inferred or open. The textures bind through the zone's chain
-///     (<see cref="OblivionPspTextureChain" />, read for 2006-11-21 and 2007-1-11); the atomic rows' payload version is 2
-///     (the material slots' binding columns), the other rows' 1.
+///     (<see cref="OblivionPspTextureChain" />, read for every corpus build; G, which only 2006-6-9 fills, as on a fresh
+///     entry); the atomic rows' payload version is 2 (the material slots' binding columns), the other rows' 1.
 /// </remarks>
 internal static class OblivionPspPlacedObjectNativeState
 {
@@ -155,6 +155,13 @@ internal static class OblivionPspPlacedObjectNativeState
             "Bound to the newest persistent stream holding the name, as the game's find walks them; a class or UI " +
             "stream loaded after the persistent ones and holding the name would come first in the game, and which are " +
             "live when this zone loads is not read (Assumed: none).");
+        var file = geometry.Chain.Loose?.EntryName ?? "NAME.txd";
+        AddIf(approximated, "textures/zonetxd-fresh-entry", GBound(objects),
+            "Bound in G, the game's ZoneTXD dictionary, which BMT searches as on a fresh entry (the ZoneTXD file " + file +
+            " alone, its first stored raster first): on a zone-to-zone change the game also holds any '<old>-" + file +
+            "' file ZoneTXD loads and the ZoneTXD textures the previous zone left, and a class or UI stream live at the " +
+            "zone's read, or loaded by an entity stored before the model, holding the name would come first in the game " +
+            "(which are live is not read; Assumed: none).");
         AddIf(uncarried, "matfx/dual-pass", dual,
             "Effect 6's second pass (0x1C1E60: its own texture, the matrix at data+0x30) is not drawn.");
         AddIf(uncarried, "emitters", atomics.Length - drawn.Length,
@@ -276,22 +283,50 @@ internal static class OblivionPspPlacedObjectNativeState
             });
     }
 
+    /// <summary>
+    ///     The placed material slots (of the placements' and the sky domes' drawn atomics) bound in G, the loose NAME.txd:
+    ///     the <c>textures/zonetxd-fresh-entry</c> approximation's value.
+    /// </summary>
+    private static int GBound(OblivionPspPlacedObjectSet objects)
+    {
+        return objects.Placements.Concat(objects.SkyDomes)
+            .SelectMany(static placement => placement.Atomics)
+            .Where(static atomic => atomic.DrawClass.DrawsMesh)
+            .SelectMany(static atomic => atomic.Materials)
+            .Count(static material => material.Texture is
+            {
+                Outcome: OblivionPspTextureOutcome.Bound, Binding.Role: OblivionPspDictionaryRole.Loose
+            });
+    }
+
     /// <summary>The <c>textures</c> rule's text: the zone's chain, as the world's (Assumed for placed objects).</summary>
     private static string TexturesText(OblivionPspTextureChain chain)
     {
         if (!chain.IsRead)
         {
-            return "by name in the zone's own native dictionaries, then the loose NAME.txd, ASCII a..z folded " +
-                   "(0x218DE0), the last stored raster first; the RWS's 0x23 PI dictionary never (skipped by the " +
-                   "loader); the game walks every live dictionary newest first, this build's persistent streams " +
-                   "included, whose list is not read (own-entry binding Assumed)";
+            return "by name in the zone's own native dictionaries, then the loose NAME.txd (its first stored raster " +
+                   "first, as G holds it), ASCII a..z folded (0x218DE0), the last stored raster first elsewhere; the " +
+                   "RWS's 0x23 PI dictionary never (skipped by the loader); the game walks every live dictionary newest " +
+                   "first, this build's persistent streams included, whose list is not read (own-entry binding Assumed)";
         }
 
+        var inG = chain.Loose is { } loose
+            ? "then G, the game's ZoneTXD dictionary, as on a fresh entry (the ZoneTXD file " + loose.EntryName +
+              " alone, its first stored raster first), ASCII a..z folded (0x218DE0), the last stored raster first " +
+              "elsewhere"
+            : "then G, the game's ZoneTXD dictionary, which holds nothing here (the pack holds no NAME.txd for this " +
+              "zone), ASCII a..z folded (0x218DE0), the last stored raster first";
+        var streams = chain.PersistentStreams;
+        var persistent = streams.Count switch
+        {
+            0 => "no persistent stream",
+            1 => "the persistent stream " + streams[0],
+            _ => "the persistent streams " + string.Join(", ", streams) + " newest first"
+        };
         return "by name through the zone's chain, as the world's (read for " + chain.Summary.Build + "): the zone's own " +
-               "native dictionaries, then the persistent streams " + string.Join(", ", chain.PersistentStreams) +
-               " newest first, then the loose NAME.txd, ASCII a..z folded (0x218DE0), the last stored raster first; the " +
-               "RWS's 0x23 PI dictionary never (skipped by the loader); Assumed: no class or UI stream loaded after the " +
-               "persistent ones, and no dictionary created between the zone's own and the model, holds the name";
+               "native dictionaries, then " + persistent + ", " + inG + "; the RWS's 0x23 PI dictionary never (skipped " +
+               "by the loader); Assumed: no class or UI stream loaded after the persistent ones, and no dictionary " +
+               "created between the zone's own and the model, holds the name";
     }
 
     private static JsonArray PlacementRow(OblivionPspPlacement placement, int? node)

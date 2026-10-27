@@ -25,13 +25,15 @@ namespace BethesdaMultitool.Core.Worlds.OblivionPsp;
 ///         Sources: the materials verifier's REPORT.md (sections 3 and 4) over the investigator's report; the addresses are
 ///         the 2007-1-31 EBOOT's. Provenance <c>ReverseEngineered</c> is a value read from the code, <c>Assumed</c> one the
 ///         verifier left inferred or open. The texture binding (the render-state row's <c>binding</c> state and its
-///         <c>textureChain</c> object, the materials row's binding columns) is the texture binding verifier's
-///         (TestOutput/psp-2006-11-21-textures-20261026), read for 2006-11-21 and 2007-1-11
-///         (<see cref="OblivionPspTextureChain" />).
+///         <c>textureChain</c> object, the materials row's binding columns) is the texture binding verifiers'
+///         (TestOutput/psp-2006-11-21-textures-20261026 and TestOutput/psp-persistent-lists-20261026), read for every
+///         corpus build (<see cref="OblivionPspTextureChain" />); the <c>binding</c> state stays <c>Assumed</c> where a used
+///         world material binds in G, whose content BMT models as on a fresh entry (the approximated row
+///         <c>textures/zonetxd-fresh-entry</c>; 2006-6-9 only).
 ///     </para>
 ///     <para>
-///         Payload versions: the render-state row 2 (the <c>textureChain</c> object), the lights row 1, the material rows 2
-///         (the binding columns after index 16).
+///         Payload versions: the render-state row 3 (2: the <c>textureChain</c> object; 3: its <c>zoneTxd</c> object),
+///         the lights row 1, the material rows 2 (the binding columns after index 16).
 ///     </para>
 /// </remarks>
 internal static class OblivionPspWorldNativeState
@@ -45,8 +47,8 @@ internal static class OblivionPspWorldNativeState
     /// <summary>The material rows, <see cref="MaterialPage" /> materials each.</summary>
     public const string MaterialsKind = "bmt.oblivionpsp.world.materials";
 
-    /// <summary>The render-state row's payload version (2: the <c>textureChain</c> object).</summary>
-    public const int RenderStatePayloadVersion = 2;
+    /// <summary>The render-state row's payload version (3: the <c>zoneTxd</c> object in <c>textureChain</c>).</summary>
+    public const int RenderStatePayloadVersion = 3;
 
     /// <summary>The lights row's payload version.</summary>
     public const int LightsPayloadVersion = 1;
@@ -57,19 +59,28 @@ internal static class OblivionPspWorldNativeState
     /// <summary>The rule a recognized pack's chain follows, as the <c>textureChain</c> object states it.</summary>
     public const string ReadRule =
         "RenderWare's default find with no current dictionary: every live dictionary newest first, ASCII a..z folded, " +
-        "first match; within a dictionary the last stored raster first";
+        "first match; within a dictionary the last stored raster first, in G (the oldest, which ZoneTXD fills) the " +
+        "first stored";
 
     /// <summary>
     ///     The rule an unrecognized pack's chain follows (Assumed), as the <c>textureChain</c> object states it.
     /// </summary>
     public const string OwnEntryRule =
         "the zone's own dictionaries, then the loose NAME.txd, ASCII a..z folded, first match; within a dictionary the " +
-        "last stored raster first (Assumed: this build's persistent streams are not read)";
+        "last stored raster first, in the loose NAME.txd the first stored (as G holds it) (Assumed: this build's " +
+        "persistent streams are not read)";
 
     /// <summary>The materials one material row holds.</summary>
     public const int MaterialPage = 256;
 
     private const string ReadFromCode = nameof(SceneValueProvenance.ReverseEngineered);
+
+    /// <summary>ZoneTXD's rule, as the <c>zoneTxd</c> object states it (2006-6-9; re-13, re-14).</summary>
+    private const string ZoneTxdRule =
+        "ZoneTXD (2006-6-9 0x9B234) loads '<old>-<new>.txd' when a zone is current, the purge flag is clear and the " +
+        "pack holds that file, else '<new>.txd', and moves its textures to G's head, the file's first stored raster " +
+        "first (0xC9A80); G keeps what it held until the PostPurge after the zone's load prunes the unreferenced ones " +
+        "(command 7, 0x9B7C8)";
 
     private const string Assumed = nameof(SceneValueProvenance.Assumed);
 
@@ -127,10 +138,21 @@ internal static class OblivionPspWorldNativeState
                   "), but part of the chain does not read (" + chain.Reason + "): the game may bind another raster " +
                   "where BMT binds one past that part (inferred)."
                 : "Textures bind by name (ASCII a..z folded, as 0x218DE0 compares) in the zone's own dictionaries, then " +
-                  "the loose NAME.txd, the last stored raster first. The game's find (0x218E6C, newest first, after " +
-                  "0x0B5BA8 clears the current dictionary) walks the zone's own dictionary first, then this build's " +
-                  "persistent streams, whose list is not read: a name the zone's own dictionaries miss may bind there in " +
-                  "the game (Assumed: none does).");
+                  "the loose NAME.txd (its first stored raster first, as G holds it), the last stored raster first in " +
+                  "every other dictionary. The game's find (0x218E6C, newest first, after 0x0B5BA8 clears the current " +
+                  "dictionary) walks the zone's own dictionary first, then this build's persistent streams, whose list " +
+                  "is not read: a name the zone's own dictionaries miss may bind there in the game (Assumed: none " +
+                  "does).");
+        }
+
+        // Counted as the dictionary-binding row counts: the used materials that bind a raster, here those found in G.
+        var boundInG = used.Count(rule => rule.Texture is not null && geometry.Materials[rule.Index] is
+        {
+            Outcome: OblivionPspTextureOutcome.Bound, Binding.Role: OblivionPspDictionaryRole.Loose
+        });
+        if (boundInG > 0)
+        {
+            Add(approximated, "textures/zonetxd-fresh-entry", boundInG, ZoneTxdText(chain, geometry.Zone));
         }
 
         if (mask > 0)
@@ -227,8 +249,9 @@ internal static class OblivionPspWorldNativeState
                                   "for 2007-4-27 the loading screen 0x1B4F70 leaves ALWAYS (0x1B5240); the build is " +
                                   "told by the pack's light layout (Assumed), and a pack without a light tells none",
                 original ? ReadFromCode : Assumed),
-            ["binding"] = State(BindingText(chain), chain.IsComplete ? ReadFromCode : Assumed),
-            ["textureChain"] = TextureChain(chain),
+            ["binding"] = State(BindingText(chain, boundInG > 0),
+                chain.IsComplete && boundInG == 0 ? ReadFromCode : Assumed),
+            ["textureChain"] = TextureChain(chain, geometry.Zone),
             ["depth"] = State("test on (inherited; 0x8FC70 and 0x8FFB8 turn it off, 0x90254 back on only when " +
                               "[obj+0x70] != 0), write on (0x62548)", Assumed),
             ["cull"] = State("back, counter-clockwise fronts as stored (design intent: 24,127 reversed-winding twins " +
@@ -338,25 +361,51 @@ internal static class OblivionPspWorldNativeState
         }
     }
 
-    /// <summary>The <c>binding</c> state's text: the chain's rule, what it searches, and why it is incomplete.</summary>
-    private static string BindingText(OblivionPspTextureChain chain)
+    /// <summary>
+    ///     The <c>binding</c> state's text: the chain's rule, what it searches, why it is incomplete, and why it is Assumed
+    ///     where a used world material binds in G.
+    /// </summary>
+    private static string BindingText(OblivionPspTextureChain chain, bool boundInG)
     {
         if (!chain.IsRead)
         {
             return "textures by name, ASCII a..z folded (0x218DE0, read), in the zone's own dictionaries, then the loose " +
-                   "NAME.txd, the last stored raster first (the game's find 0x218E6C walks every live dictionary newest " +
-                   "first, this build's persistent streams included, whose list is not read)";
+                   "NAME.txd, the last stored raster first (in the loose NAME.txd the first stored, as G holds it; the " +
+                   "game's find 0x218E6C walks every live dictionary newest first, this build's persistent streams " +
+                   "included, whose list is not read)";
         }
 
+        var streams = chain.PersistentStreams;
+        var persistent = streams.Count switch
+        {
+            0 => "no persistent stream",
+            1 => "the persistent stream " + streams[0],
+            _ => "the persistent streams " + string.Join(", ", streams)
+        };
+        var inG = chain.Loose is { } loose
+            ? ", then G, the game's ZoneTXD dictionary, as on a fresh entry (the ZoneTXD file " + loose.EntryName +
+              " alone)"
+            : string.Empty;
         var text = "RenderWare's default find with no current dictionary, read for " + chain.Summary.Build +
-                   " (textureChain.source): every live dictionary newest first, the zone's own, then the persistent " +
-                   "streams " + string.Join(", ", chain.PersistentStreams) + "; ASCII a..z folded, first match, the " +
-                   "last stored raster first; every other zone is released and purged before this zone's stream loads";
+                   " (textureChain.source): every live dictionary newest first, the zone's own, then " + persistent +
+                   inG + "; ASCII a..z folded, first match, the last stored raster first" +
+                   (inG.Length > 0 ? " (in G the first stored)" : string.Empty) +
+                   "; every other zone is released and purged before this zone's stream loads";
+        if (boundInG)
+        {
+            text += "; Assumed where a name binds in G: on a zone-to-zone change G also holds the '<old>-NAME.txd' file " +
+                    "ZoneTXD loads and the ZoneTXD textures the previous zone left, and which class streams are still " +
+                    "live then is not read (textures/zonetxd-fresh-entry)";
+        }
+
         return chain.IsComplete ? text : text + "; incomplete: " + chain.Reason;
     }
 
-    /// <summary>The render-state row's <c>textureChain</c> object: the rule, its source, what was searched and not.</summary>
-    private static JsonObject TextureChain(OblivionPspTextureChain chain)
+    /// <summary>
+    ///     The render-state row's <c>textureChain</c> object: the rule, its source, what was searched and not, and the
+    ///     <c>zoneTxd</c> object where G holds a ZoneTXD file or the pack holds a transition into the zone.
+    /// </summary>
+    private static JsonObject TextureChain(OblivionPspTextureChain chain, OblivionPspWorldZone zone)
     {
         var searched = new JsonArray();
         foreach (var live in chain.NewestFirst)
@@ -385,9 +434,7 @@ internal static class OblivionPspWorldNativeState
             row["rule"] = ReadRule;
             row["source"] = list.Source;
             row["notSearched"] = "every other zone (released and purged before this zone's stream loads); class and UI " +
-                                 "streams that may be live (which are live is not read); G, filled only by ZoneTXD " +
-                                 "'%s-%s.txd' / '%s.txd' files (the loose NAME.txd is searched last in its place, its " +
-                                 "transitions not modeled)";
+                                 "streams that may be live (which are live is not read); " + NotSearchedInG(chain, zone);
         }
         else
         {
@@ -398,10 +445,75 @@ internal static class OblivionPspWorldNativeState
                                  "UI streams";
         }
 
+        if (chain.Loose is not null || zone.ZoneTxdTransitions.Count > 0)
+        {
+            row["zoneTxd"] = ZoneTxd(chain, zone);
+        }
+
         row["searched"] = searched;
         row["complete"] = chain.IsComplete;
         row["problems"] = new JsonArray(chain.UnreadParts.Select(static part => (JsonNode?)part).ToArray());
         return row;
+    }
+
+    /// <summary>What a read chain does not search in G, the game's ZoneTXD dictionary (see <see cref="ZoneTxd" />).</summary>
+    private static string NotSearchedInG(OblivionPspTextureChain chain, OblivionPspWorldZone zone)
+    {
+        if (chain.Loose is not null)
+        {
+            return "in G (the game's ZoneTXD dictionary, searched as on a fresh entry), what a zone-to-zone change adds: " +
+                   "the '<old>-NAME.txd' file ZoneTXD loads when the pack holds it and the ZoneTXD textures the previous " +
+                   "zone left (see zoneTxd)";
+        }
+
+        return zone.ZoneTxdTransitions.Count > 0
+            ? "in G (the game's ZoneTXD dictionary, empty on a fresh entry: the pack holds no NAME.txd for this zone), " +
+              "what a zone-to-zone change adds (see zoneTxd)"
+            : "G, the game's ZoneTXD dictionary, which holds nothing here (the pack holds no ZoneTXD file for this zone)";
+    }
+
+    /// <summary>
+    ///     The <c>zoneTxd</c> object: G's model (a fresh entry), the ZoneTXD file BMT searches as G and its order,
+    ///     ZoneTXD's rule, and the transition dictionaries the pack holds for the zone, which BMT does not search.
+    /// </summary>
+    private static JsonObject ZoneTxd(OblivionPspTextureChain chain, OblivionPspWorldZone zone)
+    {
+        var transitions = new JsonArray();
+        foreach (var transition in zone.ZoneTxdTransitions)
+        {
+            transitions.Add((JsonNode)new JsonObject { ["from"] = transition.From, ["entry"] = transition.EntryName });
+        }
+
+        return new JsonObject
+        {
+            ["model"] = "fresh entry",
+            ["file"] = chain.Loose?.EntryName,
+            ["order"] = "first stored first",
+            ["rule"] = ZoneTxdRule,
+            ["transitions"] = transitions
+        };
+    }
+
+    /// <summary>
+    ///     The <c>textures/zonetxd-fresh-entry</c> row's reason: what the fresh-entry model of G leaves out, and the
+    ///     measured exposure to a still-live class stream.
+    /// </summary>
+    private static string ZoneTxdText(OblivionPspTextureChain chain, OblivionPspWorldZone zone)
+    {
+        var file = chain.Loose?.EntryName ?? "NAME.txd";
+        var transitions = zone.ZoneTxdTransitions.Count == 0
+            ? "none in this pack"
+            : "this pack holds " + string.Join(", ", zone.ZoneTxdTransitions.Select(static item => item.EntryName));
+        return "These used world materials bind in G, the game's ZoneTXD dictionary, which BMT searches as on a fresh " +
+               "entry (no zone current, or the purge flag set): the ZoneTXD file " + file + " alone, its first stored " +
+               "raster first. On a zone-to-zone change (2006-6-9's retail triggers carry purge flag 0) the game first " +
+               "loads '<old>-" + file + "' when the pack holds it (" + transitions + ") in front of the ZoneTXD textures " +
+               "the previous zone left in G, which only the PostPurge after this zone's load prunes, so it may bind " +
+               "another copy there (whether the copies decode alike is measured per build: " +
+               "docs/formats/oblivion-psp-texture-binding-20261026.md); a class stream still live from the zone it is " +
+               "entered from, or a UI stream, holding the name would come first (which are live is not read; measured " +
+               "in 2006-6-9: a CEnemyBehaviour.PrisonGuard still live after 1_1_Prison would recolor 8 of 1_2_Crypt's " +
+               "10 warrior references, whose CLUTs differ).";
     }
 
     private static JsonArray MaterialRow(OblivionPspWorldMaterialRule rule, OblivionPspMaterialTexture resolution)

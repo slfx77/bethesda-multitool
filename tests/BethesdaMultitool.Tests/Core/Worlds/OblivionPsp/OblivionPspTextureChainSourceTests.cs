@@ -11,7 +11,9 @@ namespace BethesdaMultitool.Tests.Core.Worlds.OblivionPsp;
 ///     The texture chain end to end through the Oblivion PSP world source, over the synthetic tree of
 ///     <see cref="OblivionPspTextureChainTestData" />: the persistent streams read once with the catalog, the census and
 ///     detail, the model's images, diagnostics and native rows, and the Inspection panel, for a pack the table recognizes
-///     and, as the near miss that pins the gate, the same tree under the retail table, which recognizes nothing there.
+///     and, as the near miss that pins the gate, the same tree under the retail table, which recognizes nothing there; and
+///     the same for a June-style tree whose zones bind in G, the game's ZoneTXD dictionary, searched as on a fresh entry
+///     (<see cref="OblivionPspZoneTxdTestData" />).
 /// </summary>
 public sealed class OblivionPspTextureChainSourceTests
 {
@@ -23,7 +25,33 @@ public sealed class OblivionPspTextureChainSourceTests
     /// <summary>The green byte of Heads' CLUT (<see cref="OblivionPspTextureChainTestData.HeadsClut" />).</summary>
     private const byte HeadsGreen = 0xC0;
 
+    private const string PrisonId = "oblivion-psp/zone/prison";
+
+    private const string CryptId = "oblivion-psp/zone/crypt";
+
+    /// <summary>The green byte of GlobalStream's 'shared' (<see cref="OblivionPspZoneTxdTestData.GlobalClut" />).</summary>
+    private const byte GlobalGreen = 0xD0;
+
+    /// <summary>The green byte of Prison.txd's 'shared' (<see cref="OblivionPspZoneTxdTestData.LooseSharedClut" />).</summary>
+    private const byte LooseSharedGreen = 0x50;
+
+    /// <summary>The green byte of Prison.txd's 'rock' (<see cref="OblivionPspZoneTxdTestData.FirstRockClut" />).</summary>
+    private const byte FirstRockGreen = 0x60;
+
+    /// <summary>The green byte of Prison.txd's 'ROCK' (<see cref="OblivionPspZoneTxdTestData.SecondRockClut" />).</summary>
+    private const byte SecondRockGreen = 0x70;
+
+    private const string ZoneTxdRow = "textures/zonetxd-fresh-entry";
+
     private static readonly string[] GlenImages = ["warrior01", "ROCK"];
+
+    private static readonly string[] PrisonImages = ["wall", "shared", "rock"];
+
+    private static readonly string[] PrisonSearched = ["GlobalStream", "Prison.txd"];
+
+    private static readonly string[] CryptTransitions = ["Prison-Crypt.txd", "-Crypt.txd"];
+
+    private static readonly string[] CryptFrom = ["Prison", ""];
 
     private static readonly string[] GlenSearched = ["Glen", "Body", "Heads"];
 
@@ -120,8 +148,8 @@ public sealed class OblivionPspTextureChainSourceTests
     }
 
     /// <summary>
-    ///     The near miss that pins the gate: the same tree under the retail table (whose rows name the 2006-11-21 and
-    ///     2007-1-11 packs only) keeps the own-entry rule word for word: the catalog reads no persistent stream and says why,
+    ///     The near miss that pins the gate: the same tree under the retail table (whose rows name the six corpus packs
+    ///     only) keeps the own-entry rule word for word: the catalog reads no persistent stream and says why,
     ///     every name of Glen is unresolved (three warnings, today's texts and the clause that the game also searches the
     ///     persistent streams), the detail is today's, the binding Assumed, no new diagnostic.
     /// </summary>
@@ -140,8 +168,8 @@ public sealed class OblivionPspTextureChainSourceTests
         Assert.Null(persistent.List);
         Assert.Empty(persistent.LoadOrder);
         Assert.StartsWith("the pack's directory SHA-256 ", persistent.NotReadReason, StringComparison.Ordinal);
-        Assert.EndsWith(" names no build whose persistent streams were read (2006-11-21, 2007-1-11)",
-            persistent.NotReadReason, StringComparison.Ordinal);
+        Assert.EndsWith(" names no build whose persistent streams were read (2006-6-9, 2006-11-21, 2007-1-11, " +
+                        "2007-1-31, 2007-2-1, 2007-4-27)", persistent.NotReadReason, StringComparison.Ordinal);
 
         var model = await source.LoadModelAsync(GlenId, token);
 
@@ -197,6 +225,152 @@ public sealed class OblivionPspTextureChainSourceTests
         var world = OblivionPspWorldInspection.DescribeSceneElement(glen, scene, OblivionPspWorldLegend.GeometryElement);
         Assert.NotNull(world);
         Assert.Contains(world.Properties, static property => property.Key == "Unresolved textures");
+    }
+
+    /// <summary>
+    ///     A June-style pack the table recognizes (one persistent stream, GlobalStream; zones with no dictionary of their
+    ///     own): each zone's chain is GlobalStream, then G as on a fresh entry, its loose ZoneTXD file walked first stored
+    ///     raster first (re-14). Prison's 'shared' binds GlobalStream (green 0xD0; near miss G first: Prison.txd's 0x50),
+    ///     'Rock' binds Prison.txd raster 1 'rock' (0x60; near miss last stored first: 'ROCK', 0x70) and 'wall' binds in G;
+    ///     the detail, the census, the images, the render-state row (payload 3, the zoneTxd object, the approximated
+    ///     textures/zonetxd-fresh-entry row counting the 2 used materials bound in G, the binding Assumed because they bind
+    ///     in G: review R-06) and the Inspection say so. Crypt holds the two transitions in entry order (XPrison-Crypt.txd is
+    ///     no transition: the near miss of the name rule), its row counts only 'moss' and names them, and its 'wall', held
+    ///     only by Prison's ZoneTXD file, is unbound, the text adding that entered from Prison the game may still bind the
+    ///     copy Prison left in G (review R-04).
+    /// </summary>
+    [Fact]
+    public async Task JunePack_SearchesGAsAFreshEntry()
+    {
+        using var install = OblivionPspZoneTxdTestData.CreateInstall();
+        await using var source = OblivionPspWorldSource.Open(install.Root, 0,
+            OblivionPspZoneTxdTestData.Table(install.Root));
+        var token = TestContext.Current.CancellationToken;
+        var catalog = await source.LoadCatalogAsync(token);
+        Assert.True(catalog.TryGetEntry(PrisonId, out var prison));
+        Assert.True(catalog.TryGetEntry(CryptId, out var crypt));
+
+        Assert.Contains("textures: 0 of 3 in the entry, 1 in persistent streams (GlobalStream 1), 2 in Prison.txd;",
+            prison.Detail, StringComparison.Ordinal);
+        Assert.Contains("textures: 0 of 2 in the entry, 1 in Crypt.txd, 1 in no live dictionary (1 names; untextured, " +
+                        "as the game draws them);", crypt.Detail, StringComparison.Ordinal);
+        var result = source.CatalogResult!;
+        Assert.True(result.Persistent.IsComplete);
+        var prisonZone = result.Zones["prison"];
+        Assert.True(prisonZone.TextureChain.IsComplete);
+        Assert.Equal(PrisonSearched, prisonZone.TextureChain.Searched.Select(static item => item.EntryName));
+        Assert.Empty(prisonZone.ZoneTxdTransitions);
+        var cryptZone = result.Zones["crypt"];
+        Assert.Equal(CryptTransitions, cryptZone.ZoneTxdTransitions.Select(static item => item.EntryName));
+        Assert.Equal(CryptFrom, cryptZone.ZoneTxdTransitions.Select(static item => item.From));
+
+        var geometry = await source.LoadGeometryAsync(prison, token);
+        var model = await source.LoadModelAsync(PrisonId, token);
+
+        Assert.NotNull(geometry);
+        Assert.NotNull(model);
+        Assert.Equal(PrisonImages, model.Images.Select(static image => image.Name));
+        Assert.Empty(model.Diagnostics);
+        Assert.Equal(new OblivionPspTextureBinding(OblivionPspDictionaryRole.Loose, "Prison.txd", 0, 0, 0),
+            geometry.Materials[0].Binding);
+        Assert.Equal(new OblivionPspTextureBinding(OblivionPspDictionaryRole.Persistent, "GlobalStream", 0, 0, 1),
+            geometry.Materials[1].Binding);
+        Assert.Equal(GlobalGreen, Green(geometry.Materials[1]));
+        Assert.NotEqual(LooseSharedGreen, Green(geometry.Materials[1]));
+        Assert.Equal(new OblivionPspTextureBinding(OblivionPspDictionaryRole.Loose, "Prison.txd", 0, 1, 1),
+            geometry.Materials[2].Binding);
+        Assert.Equal(FirstRockGreen, Green(geometry.Materials[2]));
+        Assert.NotEqual(SecondRockGreen, Green(geometry.Materials[2]));
+
+        Assert.Equal(3, Assert.Single(model.NativeStates,
+            static row => row.Kind == OblivionPspWorldNativeState.RenderStateKind).Version);
+        var state = Row(model, OblivionPspWorldNativeState.RenderStateKind);
+        Assert.Equal("Assumed", (string)state["binding"]!["provenance"]!);
+        Assert.True((bool)state["textureChain"]!["complete"]!);
+        var zoneTxd = state["textureChain"]!["zoneTxd"]!;
+        Assert.Equal("Prison.txd", (string)zoneTxd["file"]!);
+        Assert.Equal("first stored first", (string)zoneTxd["order"]!);
+        Assert.Empty(zoneTxd["transitions"]!.AsArray());
+        Assert.Equal(2, Field(state["approximated"]!, ZoneTxdRow));
+
+        var cryptModel = await source.LoadModelAsync(CryptId, token);
+
+        Assert.NotNull(cryptModel);
+        var cryptState = Row(cryptModel, OblivionPspWorldNativeState.RenderStateKind);
+        Assert.Equal(1, Field(cryptState["approximated"]!, ZoneTxdRow));
+        Assert.Contains("this pack holds Prison-Crypt.txd, -Crypt.txd", Reason(cryptState["approximated"]!, ZoneTxdRow),
+            StringComparison.Ordinal);
+        Assert.Equal(CryptTransitions, cryptState["textureChain"]!["zoneTxd"]!["transitions"]!.AsArray()
+            .Select(static item => (string)item!["entry"]!));
+        var unbound = Assert.Single(cryptModel.Diagnostics);
+        Assert.Equal(OblivionPspWorldModelBuilder.TextureUnboundCode, unbound.Code);
+        Assert.Equal(SceneDiagnosticSeverity.Information, unbound.Severity);
+        Assert.Equal("texture 'wall' is in no dictionary live when this zone loads (its own, the persistent stream " +
+                     "GlobalStream, and the loose Crypt.txd): untextured, as the game draws it; only Prison holds it " +
+                     "(another zone, released and purged before this zone's stream loads; entered from it, the game may " +
+                     "still hold its ZoneTXD textures in G (only the PostPurge after this zone's load prunes them) and " +
+                     "bind the name there: BMT searches G as on a fresh entry)", Resolve(unbound));
+
+        var scene = await source.LoadSceneAsync(prison, token);
+        Assert.NotNull(scene);
+        var world = OblivionPspWorldInspection.DescribeSceneElement(prison, scene, OblivionPspWorldLegend.GeometryElement);
+        Assert.NotNull(world);
+        var binding = Assert.Single(world.Properties, static property => property.Key == "Texture binding").Value;
+        Assert.Contains("G is searched as on a fresh entry, holding only Prison.txd", binding, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     The near miss that pins the gate for G: the same June-style tree under the retail table, which recognizes no
+    ///     synthetic pack, searches no persistent stream ('shared' binds Prison.txd's copy, raster 3, green 0x50, not
+    ///     GlobalStream's 0xD0), while the loose entry keeps G's first stored first order in every chain ('Rock' still binds
+    ///     'rock', 0x60); the binding is Assumed and the textureChain unread, its zoneTxd object kept.
+    /// </summary>
+    [Fact]
+    public async Task JunePack_UnderTheRetailTable_KeepsTheOwnEntryRule()
+    {
+        using var install = OblivionPspZoneTxdTestData.CreateInstall();
+        await using var source = OblivionPspWorldSource.Open(install.Root);
+        var token = TestContext.Current.CancellationToken;
+        var catalog = await source.LoadCatalogAsync(token);
+        Assert.True(catalog.TryGetEntry(PrisonId, out var prison));
+
+        Assert.False(source.CatalogResult!.Persistent.IsRead);
+        Assert.Contains("textures: 0 of 3 in the entry, 3 in Prison.txd;", prison.Detail, StringComparison.Ordinal);
+        var geometry = await source.LoadGeometryAsync(prison, token);
+        var model = await source.LoadModelAsync(PrisonId, token);
+
+        Assert.NotNull(geometry);
+        Assert.NotNull(model);
+        Assert.Equal(new OblivionPspTextureBinding(OblivionPspDictionaryRole.Loose, "Prison.txd", 0, 3, 0),
+            geometry.Materials[1].Binding);
+        Assert.Equal(LooseSharedGreen, Green(geometry.Materials[1]));
+        Assert.Equal(FirstRockGreen, Green(geometry.Materials[2]));
+        var state = Row(model, OblivionPspWorldNativeState.RenderStateKind);
+        Assert.Equal("Assumed", (string)state["binding"]!["provenance"]!);
+        Assert.False((bool)state["textureChain"]!["read"]!);
+        Assert.Equal("Prison.txd", (string)state["textureChain"]!["zoneTxd"]!["file"]!);
+    }
+
+    /// <summary>The green byte of a bound texture's first texel (index 0 of its CLUT).</summary>
+    private static byte Green(OblivionPspMaterialTexture resolution)
+    {
+        var texture = resolution.Texture;
+        Assert.NotNull(texture);
+        return texture.Rgba[1];
+    }
+
+    /// <summary>The value of a fidelity list's row.</summary>
+    private static int Field(JsonNode list, string field)
+    {
+        var item = Assert.Single(list.AsArray(), node => (string?)node!["field"] == field);
+        return (int)item!["value"]!;
+    }
+
+    /// <summary>The reason of a fidelity list's row.</summary>
+    private static string Reason(JsonNode list, string field)
+    {
+        var item = Assert.Single(list.AsArray(), node => (string?)node!["field"] == field);
+        return (string)item!["reason"]!;
     }
 
     private static string Resolve(SceneDiagnostic diagnostic)
