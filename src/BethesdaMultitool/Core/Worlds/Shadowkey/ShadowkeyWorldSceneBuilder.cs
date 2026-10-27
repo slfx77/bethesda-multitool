@@ -61,7 +61,8 @@ internal sealed record ShadowkeyWorldSceneResult(WorldSceneDocument Document, Sh
 ///     </para>
 ///     <para>
 ///         <b>Walk.</b> No document collision: no walk rule of <c>6r51.app</c> has been read (RE-6), so the shared presenter
-///         walks on the shown geometry (the terrain's floors, walls and ceilings and the placed meshes). No walk metric has
+///         walks on the shown geometry (the terrain's floors, walls and ceiling undersides, the roofs and sky lids at
+///         ceiling height where the old full ceilings were, and the placed meshes). No walk metric has
 ///         been read either, so <c>MotionOptions</c> stays null and the shared defaults apply at the document's unit scale
 ///         (the World tab's 112-unit, 1.6 m eye: about 819 mesh units, 3.2 tiles, under the 4-tile standard room height);
 ///         the start pose uses the same eye height (<see cref="WorldSceneCameraPlan.CreateMotionOptions" />).

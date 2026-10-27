@@ -1,84 +1,158 @@
 namespace BethesdaMultitool.Core.Formats.Travels.Shadowkey;
 
-/// <summary>What a terrain quad is: the plan's five face kinds (cut-2 plan section 4.2).</summary>
+/// <summary>What a terrain quad is: the faces 6r51.app's cell loop draws (<see cref="ShadowkeyTileQuads" />).</summary>
 internal enum ShadowkeyTileQuadKind
 {
-    /// <summary>An open cell's floor.</summary>
+    /// <summary>An open cell's floor (<c>.zcp</c> byte 32).</summary>
     Floor,
 
-    /// <summary>An open cell's ceiling.</summary>
-    Ceiling,
+    /// <summary>An open cell's ceiling seen from below (byte 30).</summary>
+    Underside,
 
-    /// <summary>A full-height wall where an open cell meets a blocked or off-grid neighbor.</summary>
-    Wall,
+    /// <summary>A cell's ceiling seen from above, open or blocked (byte 31).</summary>
+    Top,
 
-    /// <summary>A riser where an open neighbor's floor is higher at either shared corner.</summary>
+    /// <summary>A step where the neighbor's floor is higher at either shared corner (the neighbor's riser slot).</summary>
     Riser,
 
-    /// <summary>A downstand where an open neighbor's ceiling is lower at either shared corner.</summary>
+    /// <summary>A step down from this cell's ceiling to the higher of its floor and the neighbor's ceiling (the neighbor's downstand slot).</summary>
     Downstand
 }
 
+/// <summary>The edge of the drawn cell a wall stands on; the neighbor is the cell across it.</summary>
+internal enum ShadowkeyWallEdge
+{
+    /// <summary>The edge at x + 1 (neighbor (x + 1, y)).</summary>
+    East,
+
+    /// <summary>The edge at x (neighbor (x - 1, y)).</summary>
+    West,
+
+    /// <summary>The edge at row y + 1 (neighbor (x, y + 1)).</summary>
+    PlusRow,
+
+    /// <summary>The edge at row y (neighbor (x, y - 1)).</summary>
+    MinusRow
+}
+
 /// <summary>
-///     One corner of a terrain quad on the tile grid: whole tile coordinates and the raw 8.8 height of the
+///     One corner of a terrain quad on the tile grid: whole grid-corner coordinates and the raw 8.8 height of the
 ///     <c>.zcp</c> record (256 per tile), so a consumer converts to its own unit without rounding the rule.
 /// </summary>
-/// <param name="X">Tile-corner column, 0..width.</param>
-/// <param name="Y">Tile-corner row, 0..height.</param>
+/// <param name="X">Grid-corner column, 0..width.</param>
+/// <param name="Y">Grid-corner row, 0..height.</param>
 /// <param name="Height">The raw 8.8 fixed-point height.</param>
 internal readonly record struct ShadowkeyTileCorner(int X, int Y, short Height);
 
 /// <summary>
-///     One terrain quad of the face rule: its kind, the tile face it belongs to (for a material resolver) and its four
-///     corners in emission order; the triangles are <c>(A, B, C)</c> and <c>(A, C, D)</c>.
+///     One face of the cell loop: its kind, the wall edge (walls only), the drawn cell, the cell passed to the drawer
+///     (the neighbor for a wall, the cell itself otherwise: its flags select the light-row offset), the <c>.sur</c> row,
+///     the texture-coordinate mode and the four corners in the GAME's vertex order v0..v3. The game draws the triangles
+///     (v0, v1, v2) and (v0, v2, v3).
 /// </summary>
-/// <param name="Kind">Floor, ceiling, wall, riser or downstand.</param>
-/// <param name="Face">The cell, its prototype and the tile face kind (floor, ceiling or a wall direction).</param>
-/// <param name="A">Corner 0.</param>
-/// <param name="B">Corner 1.</param>
-/// <param name="C">Corner 2.</param>
-/// <param name="D">Corner 3.</param>
+/// <param name="Kind">Floor, underside, top, riser or downstand.</param>
+/// <param name="Edge">The wall edge, or null for a horizontal face.</param>
+/// <param name="X">The drawn cell's column.</param>
+/// <param name="Y">The drawn cell's row.</param>
+/// <param name="PassedX">The column of the cell passed to the drawer.</param>
+/// <param name="PassedY">The row of the cell passed to the drawer.</param>
+/// <param name="Surface">The <c>.sur</c> row, or <see cref="ShadowkeyCellPrototype.NoSurface" />.</param>
+/// <param name="UvMode">The texture-coordinate mode (<see cref="ShadowkeyTileQuads.WestWallMode" /> .. <see cref="ShadowkeyTileQuads.FloorMode" />).</param>
+/// <param name="V0">Vertex 0.</param>
+/// <param name="V1">Vertex 1.</param>
+/// <param name="V2">Vertex 2.</param>
+/// <param name="V3">Vertex 3.</param>
 internal readonly record struct ShadowkeyTileQuad(
     ShadowkeyTileQuadKind Kind,
-    ShadowkeyTileFace Face,
-    ShadowkeyTileCorner A,
-    ShadowkeyTileCorner B,
-    ShadowkeyTileCorner C,
-    ShadowkeyTileCorner D);
+    ShadowkeyWallEdge? Edge,
+    int X,
+    int Y,
+    int PassedX,
+    int PassedY,
+    byte Surface,
+    int UvMode,
+    ShadowkeyTileCorner V0,
+    ShadowkeyTileCorner V1,
+    ShadowkeyTileCorner V2,
+    ShadowkeyTileCorner V3)
+{
+    /// <summary>True for a riser or a downstand.</summary>
+    public bool IsWall => Kind is ShadowkeyTileQuadKind.Riser or ShadowkeyTileQuadKind.Downstand;
+
+    /// <summary>Vertex <paramref name="index" /> (0..3) in the game's order.</summary>
+    public ShadowkeyTileCorner Corner(int index)
+    {
+        return index switch
+        {
+            0 => V0,
+            1 => V1,
+            2 => V2,
+            3 => V3,
+            _ => throw new ArgumentOutOfRangeException(nameof(index), index, "A quad has four vertices.")
+        };
+    }
+}
 
 /// <summary>
-///     The one terrain face rule both the viewer (<see cref="ShadowkeyZoneSceneBuilder" />) and the model reader's
-///     terrain document call, so the rule lives once (cut-2 plan section 1): every open cell of the <c>.zmp</c> grid
-///     emits its floor and its ceiling, then per wall direction a full wall toward a blocked or off-grid neighbor, else
-///     a riser where the open neighbor's floor is higher and a downstand where its ceiling is lower.
-///     <para>
-///         Order is part of the contract: rows y, columns x, and inside a cell floor, ceiling, then the directions
-///         +x, -x, +y, -y, each emitting a wall, or a riser then a downstand. The floor walks the corner slots 3, 2, 1, 0
-///         (so its normal points up), the ceiling 0, 1, 2, 3. A riser clamps each corner at this cell's own floor
-///         (and a downstand at its own ceiling), which keeps a quad that is stepped at one end and level at the other
-///         from folding through itself on the 1.9% of shared edges whose corners disagree.
-///     </para>
-///     <para>
-///         ⚑ Corner order, settled by measurement 2026-09-05 (see <see cref="ShadowkeyZoneSceneBuilder" />):
-///         <c>.zcp</c> slot 0 is (x, y+1), 1 is (x+1, y+1), 2 is (x+1, y) and 3 is (x, y), 98.13% agreement on shared
-///         sloped corners against 58.78% for the runner-up. Blocked cells emit nothing of their own.
-///     </para>
+///     The one zone face rule, read from <c>6R51.APP</c>'s cell loop 0x10016D50..0x10017B08 and quad drawer 0x1005D784
+///     (investigator and binding verifier 2026-10-26; <c>docs/formats/shadowkey-6r51-zone-textures-20261026.md</c>), which
+///     the zone reader's terrain document and the 2D floor plan both call, so the rule lives once.
 /// </summary>
+/// <remarks>
+///     <para>
+///         <b>Cells.</b> Interior cells only, 1..W-2 x 1..H-2, row by row with x fastest: the visibility caster never lists
+///         a border cell (0x1000F694..0x1000FA78), so a border cell's own faces are never drawn, while an interior cell's
+///         walls toward a border cell are (painted with the border cell's slots). Blocked interior cells emit their walls and
+///         their top.
+///     </para>
+///     <para>
+///         <b>Per cell</b>, in the game's order: the east, west, +row and -row walls (a riser, then a downstand), the
+///         floor, the ceiling underside (open cells) and the ceiling top. A wall is a STEP toward the edge neighbor N, with
+///         raw corner heights (no clamp): a riser where N's floor is higher at either shared corner, painted with N's riser
+///         slot for the side facing the cell (<see cref="ShadowkeyCellPrototype.RiserSurface" />); a downstand where the higher
+///         of the cell's floor and N's ceiling is below the cell's ceiling at either shared corner, painted with N's
+///         downstand slot (<see cref="ShadowkeyCellPrototype.DownstandSurface" />). On the x edges both faces are skipped when
+///         N's downstand slot is 0xFF, and flag 0x02 on that slot's <c>.sur</c> row swaps the u mode 1 and 0 for both
+///         faces; the row edges have no skip. Controls in the claims: 789,548 retail drawer calls over 8 zones equal the
+///         verifier's model; "walls from the cell's own slots" scores 18 of 1,748 to 10,840 of 13,308 wall calls.
+///     </para>
+///     <para>
+///         <b>The static union.</b> The game picks the floor, the underside or the top per cell by the eye height against
+///         the prototype's references, and submits a wall only from the drawn cell's side unless the cell carries flag
+///         0x08. This rule returns them ALL (BMT's stated choice): every face is single-sided and the game culls by screen
+///         winding, so back-face culling makes the game's choice for every flat face.
+///     </para>
+///     <para>
+///         <b>Corners</b> (the measured <c>.zcp</c> slot table, <see cref="CornerOffset" />): slot 0 (x, y + 1), 1
+///         (x + 1, y + 1), 2 (x + 1, y), 3 (x, y). The floor walks slots 0, 1, 2, 3, the underside 3, 2, 1, 0 and the top
+///         0, 1, 2, 3, so the game splits floors and tops along slot 0 to slot 2 and undersides along slot 3 to slot 1.
+///         Wall vertex orders: section 2 of the format document (the verifier's model, every vertex word equal on the
+///         789,548 retail drawer calls).
+///     </para>
+///     <para>
+///         A face is drawn only when its surface is not 0xFF and its <c>.sur</c> row lacks flag 0x20; the rule drops the
+///         others unless <c>includeUndrawn</c> asks for the face records the drawer would refuse.
+///     </para>
+/// </remarks>
 internal static class ShadowkeyTileQuads
 {
-    /// <summary>
-    ///     One entry per wall direction: the neighbor step, this cell's two corner slots along the shared edge, the
-    ///     neighbor's two slots for the SAME two world corners, and the tile face kind. The two slots are ordered so that
-    ///     the quad A-bottom, B-bottom, B-top, A-top faces INTO the open cell.
-    /// </summary>
-    private static readonly (int Dx, int Dy, int OurA, int OurB, int TheirA, int TheirB, ShadowkeyTileFaceKind Kind)[]
-        WallDirections =
-        [
-            (1, 0, 1, 2, 0, 3, ShadowkeyTileFaceKind.WallEast),
-            (-1, 0, 3, 0, 2, 1, ShadowkeyTileFaceKind.WallWest),
-            (0, 1, 0, 1, 3, 2, ShadowkeyTileFaceKind.WallSouth),
-            (0, -1, 2, 3, 1, 0, ShadowkeyTileFaceKind.WallNorth)
-        ];
+    /// <summary>The u mode of a west wall: (row, height).</summary>
+    public const int WestWallMode = 0;
+
+    /// <summary>The u mode of an east wall: (-row, height).</summary>
+    public const int EastWallMode = 1;
+
+    /// <summary>The u mode of a +row wall: (x, height).</summary>
+    public const int PlusRowWallMode = 2;
+
+    /// <summary>The u mode of a -row wall: (-x, height).</summary>
+    public const int MinusRowWallMode = 3;
+
+    /// <summary>The u mode of a ceiling underside or top: (x, row).</summary>
+    public const int CeilingMode = 4;
+
+    /// <summary>The u mode of a floor: (x, row).</summary>
+    public const int FloorMode = 5;
 
     /// <summary>Corner slot to tile-corner offset, two bytes per slot (dx then dy).</summary>
     private static ReadOnlySpan<byte> CornerOffsets => [0, 1, 1, 1, 1, 0, 0, 0];
@@ -95,107 +169,186 @@ internal static class ShadowkeyTileQuads
         return (CornerOffsets[slot * 2], CornerOffsets[slot * 2 + 1]);
     }
 
+    /// <summary>True when a face with <paramref name="surface" /> is drawn: not 0xFF, a row of the table, not flag 0x20.</summary>
+    public static bool IsDrawn(byte surface, IReadOnlyList<ShadowkeySurface> surfaces)
+    {
+        ArgumentNullException.ThrowIfNull(surfaces);
+        return surface != ShadowkeyCellPrototype.NoSurface && surface < surfaces.Count && !surfaces[surface].IsHidden;
+    }
+
     /// <summary>
-    ///     Enumerates the zone's quads in the rule's order (see the type remarks), optionally without floors, ceilings or
-    ///     walls (a wall direction's riser and downstand count as walls).
+    ///     Enumerates the zone's faces in the game's order (see the type remarks). The grid and the surface bytes are
+    ///     validated first, so a cell naming a missing prototype or a prototype naming a missing surface throws
+    ///     <see cref="InvalidDataException" /> before any face is returned.
     /// </summary>
-    /// <exception cref="InvalidDataException">A cell indexes a prototype the table does not hold.</exception>
+    /// <param name="map">The grid.</param>
+    /// <param name="prototypes">Its prototypes.</param>
+    /// <param name="surfaces">The zone's <c>.sur</c> rows.</param>
+    /// <param name="includeUndrawn">Also return the face records whose surface is 0xFF or hidden (the drawer refuses them).</param>
+    /// <exception cref="InvalidDataException">A cell indexes a missing prototype, or a prototype a missing surface.</exception>
     public static IEnumerable<ShadowkeyTileQuad> Enumerate(
         ShadowkeyZoneMap map,
         ShadowkeyCellPrototypes prototypes,
-        bool includeFloors = true,
-        bool includeCeilings = true,
-        bool includeWalls = true)
+        IReadOnlyList<ShadowkeySurface> surfaces,
+        bool includeUndrawn = false)
     {
         ArgumentNullException.ThrowIfNull(map);
         ArgumentNullException.ThrowIfNull(prototypes);
+        ArgumentNullException.ThrowIfNull(surfaces);
         prototypes.ValidateAgainst(map, prototypes.Name);
-        return EnumerateCore(map, prototypes, includeFloors, includeCeilings, includeWalls);
+        prototypes.ValidateSurfaces(surfaces.Count, prototypes.Name);
+        return EnumerateCore(map, prototypes, surfaces, includeUndrawn);
     }
 
     private static IEnumerable<ShadowkeyTileQuad> EnumerateCore(
         ShadowkeyZoneMap map,
         ShadowkeyCellPrototypes prototypes,
-        bool includeFloors,
-        bool includeCeilings,
-        bool includeWalls)
+        IReadOnlyList<ShadowkeySurface> surfaces,
+        bool includeUndrawn)
     {
-        for (var y = 0; y < map.Height; y++)
+        var faces = new List<ShadowkeyTileQuad>(16);
+        for (var y = 1; y < map.Height - 1; y++)
         {
-            for (var x = 0; x < map.Width; x++)
+            for (var x = 1; x < map.Width - 1; x++)
             {
-                var cell = map.Cell(x, y);
-                if (cell.IsBlocked)
+                faces.Clear();
+                Cell(map, prototypes, surfaces, x, y, faces);
+                foreach (var face in faces)
                 {
-                    continue;
-                }
-
-                var prototype = prototypes.Records[cell.PrototypeIndex];
-                var floor = prototype.FloorCorners;
-                var ceiling = prototype.CeilingCorners;
-
-                if (includeFloors)
-                {
-                    yield return new ShadowkeyTileQuad(ShadowkeyTileQuadKind.Floor,
-                        new ShadowkeyTileFace(x, y, ShadowkeyTileFaceKind.Floor, cell, prototype),
-                        Corner(x, y, 3, floor[3]), Corner(x, y, 2, floor[2]),
-                        Corner(x, y, 1, floor[1]), Corner(x, y, 0, floor[0]));
-                }
-
-                if (includeCeilings)
-                {
-                    yield return new ShadowkeyTileQuad(ShadowkeyTileQuadKind.Ceiling,
-                        new ShadowkeyTileFace(x, y, ShadowkeyTileFaceKind.Ceiling, cell, prototype),
-                        Corner(x, y, 0, ceiling[0]), Corner(x, y, 1, ceiling[1]),
-                        Corner(x, y, 2, ceiling[2]), Corner(x, y, 3, ceiling[3]));
-                }
-
-                if (!includeWalls)
-                {
-                    continue;
-                }
-
-                foreach (var (dx, dy, ourA, ourB, theirA, theirB, kind) in WallDirections)
-                {
-                    var nx = x + dx;
-                    var ny = y + dy;
-                    var face = new ShadowkeyTileFace(x, y, kind, cell, prototype);
-                    var a = Corner(x, y, ourA, floor[ourA]);
-                    var b = Corner(x, y, ourB, floor[ourB]);
-                    var solid = nx < 0 || ny < 0 || nx >= map.Width || ny >= map.Height || map.Cell(nx, ny).IsBlocked;
-                    if (solid)
+                    if (includeUndrawn || IsDrawn(face.Surface, surfaces))
                     {
-                        yield return new ShadowkeyTileQuad(ShadowkeyTileQuadKind.Wall, face,
-                            a, b, b with { Height = ceiling[ourB] }, a with { Height = ceiling[ourA] });
-                        continue;
-                    }
-
-                    var neighbor = prototypes.Records[map.Cell(nx, ny).PrototypeIndex];
-                    var neighborFloor = neighbor.FloorCorners;
-                    var neighborCeiling = neighbor.CeilingCorners;
-                    if (neighborFloor[theirA] > floor[ourA] || neighborFloor[theirB] > floor[ourB])
-                    {
-                        yield return new ShadowkeyTileQuad(ShadowkeyTileQuadKind.Riser, face,
-                            a, b,
-                            b with { Height = Math.Max(floor[ourB], neighborFloor[theirB]) },
-                            a with { Height = Math.Max(floor[ourA], neighborFloor[theirA]) });
-                    }
-
-                    if (neighborCeiling[theirA] < ceiling[ourA] || neighborCeiling[theirB] < ceiling[ourB])
-                    {
-                        yield return new ShadowkeyTileQuad(ShadowkeyTileQuadKind.Downstand, face,
-                            a with { Height = Math.Min(ceiling[ourA], neighborCeiling[theirA]) },
-                            b with { Height = Math.Min(ceiling[ourB], neighborCeiling[theirB]) },
-                            b with { Height = ceiling[ourB] },
-                            a with { Height = ceiling[ourA] });
+                        yield return face;
                     }
                 }
             }
         }
     }
 
-    /// <summary>One tile corner at a raw height.</summary>
-    private static ShadowkeyTileCorner Corner(int x, int y, int slot, short height)
+    /// <summary>Every face record of one interior cell, in the game's order (see the type remarks).</summary>
+    private static void Cell(
+        ShadowkeyZoneMap map,
+        ShadowkeyCellPrototypes prototypes,
+        IReadOnlyList<ShadowkeySurface> surfaces,
+        int x,
+        int y,
+        List<ShadowkeyTileQuad> faces)
+    {
+        var cell = map.Cell(x, y);
+        var prototype = prototypes.Records[cell.PrototypeIndex];
+        var f = prototype.FloorCorners;
+        var c = prototype.CeilingCorners;
+
+        // East: N = (x + 1, y), its -x side faces this cell.
+        var east = prototypes.Records[map.Cell(x + 1, y).PrototypeIndex];
+        var eastDownstand = east.DownstandSurface(ShadowkeyCellSide.MinusX);
+        if (eastDownstand != ShadowkeyCellPrototype.NoSurface)
+        {
+            var mode = surfaces[eastDownstand].NegatesU ? WestWallMode : EastWallMode;
+            var nf = east.FloorCorners;
+            var nc = east.CeilingCorners;
+            if (f[2] < nf[3] || f[1] < nf[0])
+            {
+                faces.Add(Wall(ShadowkeyTileQuadKind.Riser, ShadowkeyWallEdge.East, x, y, x + 1, y,
+                    east.RiserSurface(ShadowkeyCellSide.MinusX), mode,
+                    new ShadowkeyTileCorner(x + 1, y, nf[3]), new ShadowkeyTileCorner(x + 1, y, f[2]),
+                    new ShadowkeyTileCorner(x + 1, y + 1, f[1]), new ShadowkeyTileCorner(x + 1, y + 1, nf[0])));
+            }
+
+            if (Math.Max(f[2], nc[3]) < c[2] || Math.Max(f[1], nc[0]) < c[1])
+            {
+                faces.Add(Wall(ShadowkeyTileQuadKind.Downstand, ShadowkeyWallEdge.East, x, y, x + 1, y, eastDownstand,
+                    mode, new ShadowkeyTileCorner(x + 1, y, c[2]), new ShadowkeyTileCorner(x + 1, y, Math.Max(f[2], nc[3])),
+                    new ShadowkeyTileCorner(x + 1, y + 1, Math.Max(f[1], nc[0])),
+                    new ShadowkeyTileCorner(x + 1, y + 1, c[1])));
+            }
+        }
+
+        // West: N = (x - 1, y), its +x side faces this cell.
+        var west = prototypes.Records[map.Cell(x - 1, y).PrototypeIndex];
+        var westDownstand = west.DownstandSurface(ShadowkeyCellSide.PlusX);
+        if (westDownstand != ShadowkeyCellPrototype.NoSurface)
+        {
+            var mode = surfaces[westDownstand].NegatesU ? EastWallMode : WestWallMode;
+            var nf = west.FloorCorners;
+            var nc = west.CeilingCorners;
+            if (f[0] < nf[1] || f[3] < nf[2])
+            {
+                faces.Add(Wall(ShadowkeyTileQuadKind.Riser, ShadowkeyWallEdge.West, x, y, x - 1, y,
+                    west.RiserSurface(ShadowkeyCellSide.PlusX), mode,
+                    new ShadowkeyTileCorner(x, y + 1, nf[1]), new ShadowkeyTileCorner(x, y + 1, f[0]),
+                    new ShadowkeyTileCorner(x, y, f[3]), new ShadowkeyTileCorner(x, y, nf[2])));
+            }
+
+            if (Math.Max(f[0], nc[1]) < c[0] || Math.Max(f[3], nc[2]) < c[3])
+            {
+                faces.Add(Wall(ShadowkeyTileQuadKind.Downstand, ShadowkeyWallEdge.West, x, y, x - 1, y, westDownstand,
+                    mode, new ShadowkeyTileCorner(x, y + 1, c[0]), new ShadowkeyTileCorner(x, y + 1, Math.Max(f[0], nc[1])),
+                    new ShadowkeyTileCorner(x, y, Math.Max(f[3], nc[2])), new ShadowkeyTileCorner(x, y, c[3])));
+            }
+        }
+
+        // +row: N = (x, y + 1), its -row side faces this cell; no skip on a row edge.
+        var plusRow = prototypes.Records[map.Cell(x, y + 1).PrototypeIndex];
+        var pf = plusRow.FloorCorners;
+        var pc = plusRow.CeilingCorners;
+        if (f[1] < pf[2] || f[0] < pf[3])
+        {
+            faces.Add(Wall(ShadowkeyTileQuadKind.Riser, ShadowkeyWallEdge.PlusRow, x, y, x, y + 1,
+                plusRow.RiserSurface(ShadowkeyCellSide.MinusRow), PlusRowWallMode,
+                new ShadowkeyTileCorner(x + 1, y + 1, pf[2]), new ShadowkeyTileCorner(x + 1, y + 1, f[1]),
+                new ShadowkeyTileCorner(x, y + 1, f[0]), new ShadowkeyTileCorner(x, y + 1, pf[3])));
+        }
+
+        if (Math.Max(f[1], pc[2]) < c[1] || Math.Max(f[0], pc[3]) < c[0])
+        {
+            faces.Add(Wall(ShadowkeyTileQuadKind.Downstand, ShadowkeyWallEdge.PlusRow, x, y, x, y + 1,
+                plusRow.DownstandSurface(ShadowkeyCellSide.MinusRow), PlusRowWallMode,
+                new ShadowkeyTileCorner(x + 1, y + 1, c[1]), new ShadowkeyTileCorner(x + 1, y + 1, Math.Max(f[1], pc[2])),
+                new ShadowkeyTileCorner(x, y + 1, Math.Max(f[0], pc[3])), new ShadowkeyTileCorner(x, y + 1, c[0])));
+        }
+
+        // -row: N = (x, y - 1), its +row side faces this cell; no skip on a row edge.
+        var minusRow = prototypes.Records[map.Cell(x, y - 1).PrototypeIndex];
+        var mf = minusRow.FloorCorners;
+        var mc = minusRow.CeilingCorners;
+        if (f[3] < mf[0] || f[2] < mf[1])
+        {
+            faces.Add(Wall(ShadowkeyTileQuadKind.Riser, ShadowkeyWallEdge.MinusRow, x, y, x, y - 1,
+                minusRow.RiserSurface(ShadowkeyCellSide.PlusRow), MinusRowWallMode,
+                new ShadowkeyTileCorner(x, y, mf[0]), new ShadowkeyTileCorner(x, y, f[3]),
+                new ShadowkeyTileCorner(x + 1, y, f[2]), new ShadowkeyTileCorner(x + 1, y, mf[1])));
+        }
+
+        if (Math.Max(f[3], mc[0]) < c[3] || Math.Max(f[2], mc[1]) < c[2])
+        {
+            faces.Add(Wall(ShadowkeyTileQuadKind.Downstand, ShadowkeyWallEdge.MinusRow, x, y, x, y - 1,
+                minusRow.DownstandSurface(ShadowkeyCellSide.PlusRow), MinusRowWallMode,
+                new ShadowkeyTileCorner(x, y, c[3]), new ShadowkeyTileCorner(x, y, Math.Max(f[3], mc[0])),
+                new ShadowkeyTileCorner(x + 1, y, Math.Max(f[2], mc[1])), new ShadowkeyTileCorner(x + 1, y, c[2])));
+        }
+
+        if (!cell.IsBlocked)
+        {
+            faces.Add(new ShadowkeyTileQuad(ShadowkeyTileQuadKind.Floor, null, x, y, x, y, prototype.FloorSurface,
+                FloorMode, Slot(x, y, 0, f[0]), Slot(x, y, 1, f[1]), Slot(x, y, 2, f[2]), Slot(x, y, 3, f[3])));
+            faces.Add(new ShadowkeyTileQuad(ShadowkeyTileQuadKind.Underside, null, x, y, x, y,
+                prototype.UndersideSurface, CeilingMode, Slot(x, y, 3, c[3]), Slot(x, y, 2, c[2]), Slot(x, y, 1, c[1]),
+                Slot(x, y, 0, c[0])));
+        }
+
+        faces.Add(new ShadowkeyTileQuad(ShadowkeyTileQuadKind.Top, null, x, y, x, y, prototype.TopSurface, CeilingMode,
+            Slot(x, y, 0, c[0]), Slot(x, y, 1, c[1]), Slot(x, y, 2, c[2]), Slot(x, y, 3, c[3])));
+    }
+
+    private static ShadowkeyTileQuad Wall(ShadowkeyTileQuadKind kind, ShadowkeyWallEdge edge, int x, int y, int passedX,
+        int passedY, byte surface, int mode, ShadowkeyTileCorner v0, ShadowkeyTileCorner v1, ShadowkeyTileCorner v2,
+        ShadowkeyTileCorner v3)
+    {
+        return new ShadowkeyTileQuad(kind, edge, x, y, passedX, passedY, surface, mode, v0, v1, v2, v3);
+    }
+
+    /// <summary>The grid corner of one corner slot of cell (x, y), at a raw height.</summary>
+    private static ShadowkeyTileCorner Slot(int x, int y, int slot, short height)
     {
         var (dx, dy) = CornerOffset(slot);
         return new ShadowkeyTileCorner(x + dx, y + dy, height);

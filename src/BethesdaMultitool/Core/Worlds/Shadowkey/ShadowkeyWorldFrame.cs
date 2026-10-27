@@ -28,12 +28,13 @@ namespace BethesdaMultitool.Core.Worlds.Shadowkey;
 ///     </para>
 ///     <para>
 ///         <b>Orientation.</b> The map is the view from above of the scene as the shared renderer draws the zone reader's
-///         document, right-handed: map +X is document +X and the map's top is document +Y. Whether the game shows a zone
-///         this way round or mirrored is NOT established: the zone reader's basis is right-handed by assumption
-///         (<see cref="ShadowkeyModelUnits.ZoneBasisEvidence" />), its mesh-to-zone x mirror is not settled (248 against
-///         251 placements), and no display code of <c>6r51.app</c> has been read (RE-6). Compass north is not established
-///         either. The classic 2D pane draws grid row 0 at the top of its picture, so this map is that picture turned
-///         upside down, which is what keeps it the top view of the 3D scene.
+///         document, right-handed: map +X is document +X and the map's top is document +Y. The game shows a zone this way
+///         round, read from <c>6r51.app</c> 2026-10-26: its zone camera 0x10073760 is a proper rotation of (x, height, row)
+///         (determinant +1; a mirrored camera draws none of the faces the game draws), so the document's (x, row, height),
+///         +Z up and right-handed, is the game's picture unmirrored (<see cref="ShadowkeyModelUnits.ZoneBasisEvidence" />).
+///         Still open: the placements' mesh-to-zone x mirror (248 against 251 placements) and compass north. The classic 2D
+///         pane draws grid row 0 at the top of its picture, so this map is that picture turned upside down, which is what
+///         keeps it the top view of the 3D scene.
 ///     </para>
 /// </remarks>
 internal static class ShadowkeyWorldFrame

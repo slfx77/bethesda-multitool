@@ -19,7 +19,8 @@ namespace BethesdaMultitool.Core.Modeling.Shadowkey;
 ///         writers' root scale is exact. Assumed, pending RE-6 (<c>6r51.app</c>).
 ///     </para>
 ///     <para>
-///         Mesh and sky: +Y up, +Z forward, right-handed (Assumed). Zone: +Z up, -Y forward, right-handed (Assumed).
+///         Mesh and sky: +Y up, +Z forward, right-handed (Assumed). Zone: +Z up, -Y forward, right-handed (the zone
+///         camera is a proper rotation, read from <c>6r51.app</c> 2026-10-26; the row as a whole stays Assumed).
 ///         The placement matrix (<see cref="PlacementMatrix" />, row vectors applied left to right) is scale(RawScale /
 ///         256), then <see cref="MeshToZone" /> ((x, y, z) to (x, -z, y), a proper rotation), then a rotation about +Z
 ///         by -2 pi Angle2 / 65536, then the raw translation. Measured (plan section 0.2): the yaw sign and binary-angle
@@ -76,7 +77,9 @@ internal static class ShadowkeyModelUnits
     public const string ZoneBasisEvidence =
         "the .zmp grid is row-major with x fastest and heights rise with the .zcp 8.8 values; placements map mesh +Y " +
         "to zone +Z and mesh +Z to zone -Y (measured: 7,687 blocked vertices against 21,017 for the legacy map), so " +
-        "forward is -Y; the x mirror is not measured (248 against 251 wins) and right-handed is Assumed";
+        "forward is -Y; the zone's own handedness is read from 6R51.APP (2026-10-26): the camera 0x10073760 is a proper " +
+        "rotation of (x, height, row), so (x, row, height) read +Z-up right-handed shows the game unmirrored; the " +
+        "mesh-to-zone x mirror of the placements is not measured (248 against 251 wins)";
 
     /// <summary>The mesh and sky unit row.</summary>
     public static SceneUnits Units { get; } = new(MetersPerUnit, SceneValueProvenance.Assumed, UnitEvidence);

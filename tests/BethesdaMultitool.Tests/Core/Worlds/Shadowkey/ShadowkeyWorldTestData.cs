@@ -90,7 +90,8 @@ internal static class ShadowkeyWorldTestData
         install.Write("alpha_sprites.txt", Encoding.ASCII.GetBytes("3\r\n7\r\n11\r\n"));
         install.Write("entities.txt", Encoding.ASCII.GetBytes(Entities));
 
-        foreach (var (name, bytes) in new ShadowkeyTestBuilder.Zone { Stem = "beta", Omit = [".zsk"] }.Build())
+        foreach (var (name, bytes) in new ShadowkeyTestBuilder.Zone { Stem = "beta", Width = 2, Height = 2, Omit = [".zsk"] }
+                     .Build())
         {
             if (name.StartsWith("beta", StringComparison.Ordinal))
             {

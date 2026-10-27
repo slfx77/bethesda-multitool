@@ -240,8 +240,12 @@ public sealed class ShadowkeyColorKeyRetailTests
         var magentaTexels = Enumerable.Range(0, png.Samples.Length).Where(i => png.Samples[i] == 6).ToList();
         Assert.Equal(85, magentaTexels.Count);
         Assert.All(magentaTexels, i => Assert.Equal(new byte[] { 255, 0, 255, 255 }, rgba.AsSpan(i * 4, 4).ToArray()));
-        Assert.All(document.Materials.Where(static m => m.Name.Contains(".surface", StringComparison.Ordinal)),
-            static m => Assert.Equal(SceneAlphaMode.Opaque, m.AlphaMode));
+        // The terrain draws each texture through its .zlu rows (zone textures 2026-10-26): every variant material is
+        // opaque, magenta included (the rows map index 6 to 0x0F0F, drawn as a color).
+        var variants = document.Materials.Where(static m => m.Name.Contains("erthcave.ztx", StringComparison.Ordinal))
+            .ToList();
+        Assert.NotEmpty(variants);
+        Assert.All(variants, static m => Assert.Equal(SceneAlphaMode.Opaque, m.AlphaMode));
     }
 
     /// <summary>

@@ -1,29 +1,8 @@
 using System.Numerics;
 using BethesdaMultitool.Core.Formats.Nif.Rendering;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Viewer;
-using BethesdaMultitool.Core.Games;
 
 namespace BethesdaMultitool.Core.Formats.Travels.Shadowkey;
-
-/// <summary>Which parts of a zone to build.</summary>
-internal sealed record ShadowkeyZoneSceneOptions
-{
-    /// <summary>Emit a floor quad for every open cell.</summary>
-    public bool IncludeFloors { get; init; } = true;
-
-    /// <summary>
-    ///     Emit a ceiling quad for every open cell. Worth turning off for a top-down view, which
-    ///     would otherwise see nothing but ceilings.
-    /// </summary>
-    public bool IncludeCeilings { get; init; } = true;
-
-    /// <summary>
-    ///     Emit walls: a full-height quad where an open cell meets a blocked cell or the grid edge,
-    ///     plus the risers and downstands where two open cells disagree about the height of the
-    ///     edge they share.
-    /// </summary>
-    public bool IncludeWalls { get; init; } = true;
-}
 
 /// <summary>
 ///     What happened to a zone's <c>.ent</c> placements. Every count is data worth surfacing:
@@ -37,8 +16,11 @@ internal sealed record ShadowkeyZoneSceneOptions
 internal readonly record struct ShadowkeyZonePlacementSummary(int Placed, int Unresolved, int Blank, int Failed);
 
 /// <summary>
-///     Builds one Shadowkey zone — the <c>.zmp</c> grid, its <c>.zcp</c> prototypes and its
-///     <c>.ent</c> placements — into the renderer-neutral <see cref="BethesdaViewerScene" />.
+///     Places a Shadowkey zone's <c>.ent</c> placements into the renderer-neutral <see cref="BethesdaViewerScene" />, and
+///     keeps the measured unit and corner-slot evidence the zone documents rest on. The zone's terrain is built only by the
+///     model reader's terrain document (<c>ShadowkeyZoneTerrain</c>, through <see cref="ShadowkeyTileQuads" />); the
+///     legacy terrain path of this type (its <c>Build</c>, the debug tile materials and the material resolver seam) was
+///     retired 2026-10-26, when the face-to-surface mapping was read from <c>6R51.APP</c>.
 ///     <para>
 ///         <b>Coordinates.</b> One grid cell is one unit, heights are the prototype's 8.8 fixed
 ///         point divided by 256, and <c>.ent</c> positions are 24.8 fixed point over the same tile
@@ -60,35 +42,18 @@ internal readonly record struct ShadowkeyZonePlacementSummary(int Placed, int Un
 ///         (x+1, y+1), slot 2 is (x+1, y) and slot 3 is (x, y).
 ///     </para>
 ///     <para>
-///         The face rule itself (which quads an open cell emits, in which order, with which corners)
+///         The face rule itself (which faces a cell emits, in which order, with which corners)
 ///         lives once, in <see cref="ShadowkeyTileQuads" />, which the model reader's terrain document
-///         calls too (cut-2 plan section 1); this builder turns its quads into tile-unit geometry.
+///         and the 2D floor plan call.
 ///     </para>
 ///     <para>
 ///         Note the ceiling corners could NOT settle it — retail ceilings are flat almost
 ///         everywhere, so all 24 orderings score an identical 99.73% there. Only floors
 ///         discriminate, and only the sloped ones.
 ///     </para>
-///     <para>
-///         <b>Texturing is deliberately absent.</b> Faces get their appearance from an
-///         <see cref="IShadowkeyTileMaterialResolver" />, defaulting to
-///         <see cref="ShadowkeyDebugTileMaterials" />. See that interface for why the real mapping
-///         is not settled and what it will take to settle it.
-///     </para>
 /// </summary>
 internal static class ShadowkeyZoneSceneBuilder
 {
-    /// <summary>
-    ///     Vertices per submesh. <see cref="RenderableSubmesh.Triangles" /> is
-    ///     <see cref="ushort" />, so a part can address 65,536 vertices; this is the largest
-    ///     multiple of four at or below that, keeping every quad inside one part. A 128x128 zone
-    ///     needs several parts — azra's 15,659 open cells alone are 62,636 floor vertices.
-    /// </summary>
-    public const int MaxPartVertices = 65_536;
-
-    /// <summary>Divisor turning a <c>.zcp</c> 8.8 fixed-point height into tiles.</summary>
-    private const float HeightScale = 256f;
-
     /// <summary>
     ///     Mesh units per tile. <see cref="ShadowkeyMesh" /> stores integer mesh units and the
     ///     record says nothing about their scale, so this was measured 2026-09-05 against a
@@ -109,45 +74,6 @@ internal static class ShadowkeyZoneSceneBuilder
     public static (int Dx, int Dy) CornerOffset(int slot)
     {
         return ShadowkeyTileQuads.CornerOffset(slot);
-    }
-
-    /// <summary>
-    ///     Builds the zone's static geometry. Blocked cells contribute no floor or ceiling of their
-    ///     own — they are the solid the walls are drawn against.
-    /// </summary>
-    /// <exception cref="InvalidDataException">
-    ///     A cell indexes a prototype the table does not hold. Checked here rather than trusted,
-    ///     because the two files are independent reads and a mismatch would otherwise be an
-    ///     out-of-range crash deep in the quad emitter.
-    /// </exception>
-    public static BethesdaViewerScene Build(
-        ShadowkeyZoneMap map,
-        ShadowkeyCellPrototypes prototypes,
-        IShadowkeyTileMaterialResolver? materials = null,
-        ShadowkeyZoneSceneOptions? options = null)
-    {
-        ArgumentNullException.ThrowIfNull(map);
-        ArgumentNullException.ThrowIfNull(prototypes);
-
-        prototypes.ValidateAgainst(map, prototypes.Name);
-
-        var settings = options ?? new ShadowkeyZoneSceneOptions();
-        var resolver = materials ?? ShadowkeyDebugTileMaterials.Instance;
-        var batches = new FaceBatches();
-        foreach (var quad in ShadowkeyTileQuads.Enumerate(
-                     map, prototypes, settings.IncludeFloors, settings.IncludeCeilings, settings.IncludeWalls))
-        {
-            AddQuad(batches, resolver.Resolve(quad.Face), Tile(quad.A), Tile(quad.B), Tile(quad.C), Tile(quad.D));
-        }
-
-        var scene = new BethesdaViewerScene(
-            map.ZoneName.Length > 0 ? map.ZoneName : map.Name,
-            BethesdaViewerScenePurpose.ClassicMesh,
-            batches.Bounds,
-            BethesdaGame.Shadowkey);
-
-        batches.Flush(scene);
-        return scene;
     }
 
     /// <summary>
@@ -327,64 +253,6 @@ internal static class ShadowkeyZoneSceneBuilder
         return transform * Matrix4x4.CreateTranslation(placement.TileX, placement.TileY, placement.TileZ);
     }
 
-    /// <summary>One rule corner in the builder's tile units (heights are the 8.8 value over 256).</summary>
-    private static Vector3 Tile(ShadowkeyTileCorner corner)
-    {
-        return new Vector3(corner.X, corner.Y, corner.Height / HeightScale);
-    }
-
-    /// <summary>
-    ///     Appends one quad to the batch its material selects. The normal comes from Newell's
-    ///     method over all four corners rather than from one triangle: a tile's four corner heights
-    ///     are independent, so most floor quads are genuinely non-planar and a single cross product
-    ///     would shade the two halves differently.
-    /// </summary>
-    private static void AddQuad(
-        FaceBatches batches, in ShadowkeyTileMaterial material, Vector3 a, Vector3 b, Vector3 c, Vector3 d)
-    {
-        var normal = Newell(a, b, c, d);
-        var part = batches.PartFor(material.TextureKey);
-
-        var first = (ushort)part.VertexCount;
-        part.Add(a, normal, material);
-        part.Add(b, normal, material);
-        part.Add(c, normal, material);
-        part.Add(d, normal, material);
-
-        part.Indices.Add(first);
-        part.Indices.Add((ushort)(first + 1));
-        part.Indices.Add((ushort)(first + 2));
-        part.Indices.Add(first);
-        part.Indices.Add((ushort)(first + 2));
-        part.Indices.Add((ushort)(first + 3));
-
-        batches.Grow(a);
-        batches.Grow(b);
-        batches.Grow(c);
-        batches.Grow(d);
-    }
-
-    /// <summary>Newell's normal for a quad, falling back to +z for a degenerate one.</summary>
-    private static Vector3 Newell(Vector3 a, Vector3 b, Vector3 c, Vector3 d)
-    {
-        var normal = Vector3.Zero;
-        Accumulate(ref normal, d, a);
-        Accumulate(ref normal, a, b);
-        Accumulate(ref normal, b, c);
-        Accumulate(ref normal, c, d);
-
-        var length = normal.Length();
-        return length > 0f ? normal / length : Vector3.UnitZ;
-    }
-
-    /// <summary>One edge's contribution to a Newell normal.</summary>
-    private static void Accumulate(ref Vector3 normal, Vector3 previous, Vector3 current)
-    {
-        normal.X += (previous.Y - current.Y) * (previous.Z + current.Z);
-        normal.Y += (previous.Z - current.Z) * (previous.X + current.X);
-        normal.Z += (previous.X - current.X) * (previous.Y + current.Y);
-    }
-
     /// <summary>Grows bounds to cover a flattened xyz array.</summary>
     private static BethesdaViewerBounds? Union(BethesdaViewerBounds? bounds, float[] positions)
     {
@@ -403,114 +271,5 @@ internal static class ShadowkeyZoneSceneBuilder
         }
 
         return new BethesdaViewerBounds(min, max);
-    }
-
-    /// <summary>
-    ///     Accumulates quads into submeshes, split first by texture key so a resolver's materials
-    ///     become draw batches, and then by the 16-bit index limit.
-    /// </summary>
-    private sealed class FaceBatches
-    {
-        private const string UntexturedKey = "\0untextured";
-        private readonly Dictionary<string, int> _byKey = new(StringComparer.OrdinalIgnoreCase);
-        private readonly List<(string? Key, PartBuilder Part)> _finished = [];
-        private readonly List<(string? Key, PartBuilder Part)> _open = [];
-        private bool _any;
-        private Vector3 _max = new(float.MinValue);
-
-        private Vector3 _min = new(float.MaxValue);
-
-        /// <summary>Bounds over every vertex emitted so far, or null when nothing has been.</summary>
-        public BethesdaViewerBounds? Bounds => _any ? new BethesdaViewerBounds(_min, _max) : null;
-
-        /// <summary>The open part for a texture key, rolling over when it runs out of index space.</summary>
-        public PartBuilder PartFor(string? textureKey)
-        {
-            var key = textureKey ?? UntexturedKey;
-            if (!_byKey.TryGetValue(key, out var index))
-            {
-                index = _open.Count;
-                _byKey[key] = index;
-                _open.Add((textureKey, new PartBuilder()));
-            }
-
-            var (openKey, part) = _open[index];
-            if (part.VertexCount + 4 <= MaxPartVertices)
-            {
-                return part;
-            }
-
-            _finished.Add((openKey, part));
-            var fresh = new PartBuilder();
-            _open[index] = (openKey, fresh);
-            return fresh;
-        }
-
-        /// <summary>Grows the bounds to include one vertex.</summary>
-        public void Grow(Vector3 vertex)
-        {
-            _min = Vector3.Min(_min, vertex);
-            _max = Vector3.Max(_max, vertex);
-            _any = true;
-        }
-
-        /// <summary>Writes every non-empty part to the scene, in first-seen key order.</summary>
-        public void Flush(BethesdaViewerScene scene)
-        {
-            var ordinal = 0;
-            foreach (var (key, part) in _finished.Concat(_open))
-            {
-                if (part.VertexCount == 0)
-                {
-                    continue;
-                }
-
-                var name = $"zone#{ordinal++}";
-                scene.MeshParts.Add(new BethesdaViewerMeshPart
-                {
-                    Name = name,
-                    NodeIndex = BethesdaViewerScene.RootNodeIndex,
-                    Submesh = new RenderableSubmesh
-                    {
-                        ShapeName = name,
-                        Positions = [.. part.Positions],
-                        Triangles = [.. part.Indices],
-                        Normals = [.. part.Normals],
-                        VertexColors = [.. part.Colors],
-                        DiffuseTexturePath = key
-                    }
-                });
-            }
-        }
-    }
-
-    /// <summary>One submesh under construction.</summary>
-    private sealed class PartBuilder
-    {
-        public List<float> Positions { get; } = [];
-
-        public List<float> Normals { get; } = [];
-
-        public List<byte> Colors { get; } = [];
-
-        public List<ushort> Indices { get; } = [];
-
-        public int VertexCount { get; private set; }
-
-        /// <summary>Appends one vertex with its face normal and material colour.</summary>
-        public void Add(Vector3 position, Vector3 normal, in ShadowkeyTileMaterial material)
-        {
-            Positions.Add(position.X);
-            Positions.Add(position.Y);
-            Positions.Add(position.Z);
-            Normals.Add(normal.X);
-            Normals.Add(normal.Y);
-            Normals.Add(normal.Z);
-            Colors.Add(material.R);
-            Colors.Add(material.G);
-            Colors.Add(material.B);
-            Colors.Add(material.A);
-            VertexCount++;
-        }
     }
 }

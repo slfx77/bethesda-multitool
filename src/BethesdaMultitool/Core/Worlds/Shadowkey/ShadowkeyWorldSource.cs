@@ -17,8 +17,10 @@ namespace BethesdaMultitool.Core.Worlds.Shadowkey;
 /// <remarks>
 ///     <para>
 ///         <b>One decode path.</b> Every zone file is read by the BMT Shadowkey readers (<c>Core/Formats/Travels/Shadowkey</c>,
-///         <see cref="ShadowkeyWorldZone" />); the rasters are the classic 2D pane's
-///         (<c>ShadowkeyZoneLevel2DSource</c>); and 3D is the zone reader <see cref="ShadowkeyZoneModelReader" />
+///         <see cref="ShadowkeyWorldZone" />); the rasters are the game-colored floor plan
+///         (<c>ShadowkeyZoneFloorPlan</c>, reading the zone's <c>.sur</c>, <c>.ztx</c> and <c>.zlu</c>) and the classic 2D
+///         pane's diagnostic layers (<c>ShadowkeyZoneLevel2DSource</c>); and 3D is the zone reader
+///         <see cref="ShadowkeyZoneModelReader" />
 ///         (<c>bmt.shadowkey.zone</c>) over the zone's <c>.zmp</c> as an item of a folder source over the application
 ///         directory, its companions resolved by Shared's within-source resolver (the files beside it), exactly as
 ///         <c>mesh info &lt;zone&gt;.zmp</c> reads a zone (<c>BethesdaModelWorkflow.IsSiblingCompanionInput</c>). No new
@@ -144,7 +146,8 @@ internal sealed class ShadowkeyWorldSource : IWorldCatalogSource, IAsyncDisposab
             return null;
         }
 
-        return await RunAsync(token => ShadowkeyWorldMapBuilder.Build(zone, this, CurrentGeneration, token),
+        var install = _install ?? throw new InvalidOperationException("The Shadowkey world catalog has not been loaded.");
+        return await RunAsync(token => ShadowkeyWorldMapBuilder.Build(zone, install, this, CurrentGeneration, token),
             cancellationToken).ConfigureAwait(false);
     }
 

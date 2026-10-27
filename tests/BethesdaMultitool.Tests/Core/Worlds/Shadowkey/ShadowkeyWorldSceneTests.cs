@@ -49,9 +49,11 @@ public sealed class ShadowkeyWorldSceneTests
     [Fact]
     public void Start_FallsBackToTheNearestOpenCell_ThenToTheCenter()
     {
-        var low = Grid(new ShadowkeyTestBuilder.Zone { Prototypes = [ShadowkeyWorldTestData.Low] });
+        var low = Grid(new ShadowkeyTestBuilder.Zone { Width = 2, Height = 2, Prototypes = [ShadowkeyWorldTestData.Low] });
         var blocked = Grid(new ShadowkeyTestBuilder.Zone
         {
+            Width = 2,
+            Height = 2,
             Prototypes = [ShadowkeyWorldTestData.Solid],
             Cells = [(ShadowkeyMapCell.BlockedFlag, 0), (ShadowkeyMapCell.BlockedFlag, 0),
                 (ShadowkeyMapCell.BlockedFlag, 0), (ShadowkeyMapCell.BlockedFlag, 0)]
@@ -87,9 +89,10 @@ public sealed class ShadowkeyWorldSceneTests
     }
 
     /// <summary>
-    ///     The geometry element is described with its grid file, the unresolved tile texturing, its resident placements (5 of
-    ///     6: row 3's id is not in entities.txt), the unsettled placement mirror, the walk on shown geometry and the start; a
-    ///     map marker's identity has no scene element.
+    ///     The geometry element is described with its grid file, how its tiles are drawn (textured as 6r51.app draws them,
+    ///     the light per triangle), its light and faces, its resident placements (5 of 6: row 3's id is not in
+    ///     entities.txt), the unsettled placement mirror, the walk on shown geometry and the start; a map marker's identity
+    ///     has no scene element. Control: the retired "unresolved" texturing text is gone.
     /// </summary>
     [Fact]
     public async Task TheGeometry_SaysWhatIsNotEstablished()
@@ -109,7 +112,11 @@ public sealed class ShadowkeyWorldSceneTests
         Assert.Equal("Alpha", details.DisplayName);
         Assert.Contains(Property("Zone file", "alpha.zmp"), details.Properties);
         Assert.Contains(Property("Tiles", ShadowkeyWorldInspection.TileTexturing), details.Properties);
-        Assert.Contains("unresolved", ShadowkeyWorldInspection.TileTexturing, StringComparison.Ordinal);
+        Assert.Contains("6r51.app", ShadowkeyWorldInspection.TileTexturing, StringComparison.Ordinal);
+        Assert.DoesNotContain("unresolved", ShadowkeyWorldInspection.TileTexturing, StringComparison.Ordinal);
+        Assert.Contains(Property("Light", ShadowkeyWorldInspection.Light), details.Properties);
+        Assert.Contains(Property("Faces", ShadowkeyWorldInspection.Faces), details.Properties);
+        Assert.Contains("camera +0x224", ShadowkeyWorldInspection.Faces, StringComparison.Ordinal);
         Assert.Contains(Property("Placements",
             "5 of 6 resolve to a model the zone loads; the rest stay native rows"), details.Properties);
         Assert.Contains(Property("Placement mirror", ShadowkeyWorldInspection.PlacementMirror), details.Properties);

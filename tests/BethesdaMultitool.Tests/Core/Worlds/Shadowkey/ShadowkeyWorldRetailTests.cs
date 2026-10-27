@@ -80,7 +80,8 @@ public sealed class ShadowkeyWorldRetailTests
     }
 
     /// <summary>
-    ///     Every zone builds a valid map and scene in one frame with a start pose; over the 21 maps the markers number the
+    ///     Every zone builds a valid map and scene in one frame with a start pose, the map showing the game-colored floor
+    ///     plan first (every zone's <c>.sur</c>, <c>.ztx</c> and <c>.zlu</c> read); over the 21 maps the markers number the
     ///     census exactly, category by category, with 256 trigger areas and the three non-empty paths' lines.
     /// </summary>
     [Fact]
@@ -101,6 +102,9 @@ public sealed class ShadowkeyWorldRetailTests
             Assert.True(scene.Document.Coordinates.HasSameFrame(map.Document.Coordinates), entry.Id);
             Assert.NotNull(scene.Document.StartPose);
             Assert.True(scene.Start.ClearsEye, entry.Id);
+            var first = map.Document.Layers[0];
+            Assert.True(first.Id == ShadowkeyWorldMapBuilder.FloorPlanLayerId && first.Visible,
+                entry.Id + ": the first layer is " + first.Id + " (" + first.Label + "), not the shown floor plan");
             foreach (var marker in map.Document.Layers.SelectMany(static layer => layer.Markers))
             {
                 counts[marker.CategoryIndex]++;

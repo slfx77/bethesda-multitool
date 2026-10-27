@@ -47,6 +47,10 @@ internal sealed record ShadowkeyZoneFileFacts(long Size, string Sha256);
 ///         The <c>.ztx</c> textures are validated by <see cref="ShadowkeyTextureBank.Parse" /> and kept as their stored
 ///         bytes (bottom row first) for the images' originals; the sky payload is kept inflated for
 ///         <see cref="ShadowkeyMesh.Parse" /> with the variant <see cref="ShadowkeyMesh.DetectTextureHeader" /> chooses.
+///         The parsed <c>.zlu</c> is kept (<see cref="LightTable" />): the terrain draws every face through its rows. Every
+///         surface byte of the <c>.zcp</c> must name a <c>.sur</c> row or 0xFF
+///         (<see cref="ShadowkeyCellPrototypes.ValidateSurfaces" />), and every <c>.sur</c> row's drawn texture
+///         (<see cref="ShadowkeySurface.DrawnTextureIndex" />) a <c>.ztx</c> texture; otherwise the read is invalid data.
 ///     </para>
 /// </remarks>
 internal sealed class ShadowkeyZoneSet
@@ -90,6 +94,9 @@ internal sealed class ShadowkeyZoneSet
 
     /// <summary>The parsed fog table.</summary>
     public ShadowkeyFogTable Fog { get; private set; } = null!;
+
+    /// <summary>The parsed <c>.zlu</c> light table, whose rows the terrain draws every face through.</summary>
+    public ShadowkeyLightTable LightTable { get; private set; } = null!;
 
     /// <summary>The <c>.sur</c> rows.</summary>
     public IReadOnlyList<ShadowkeySurface> Surfaces { get; private set; } = [];
@@ -197,17 +204,18 @@ internal sealed class ShadowkeyZoneSet
         }
 
         set.TextureBytes = textures;
-        ShadowkeyLightTable.Parse(set.InflateExactly(".zlu", files[".zlu"]), stem + ".zlu");
+        set.LightTable = ShadowkeyLightTable.Parse(set.InflateExactly(".zlu", files[".zlu"]), stem + ".zlu");
         set.Fog = ShadowkeyFogTable.Parse(set.InflateExactly(".zfg", files[".zfg"]), stem + ".zfg");
         ShadowkeyZonePalette.Parse(files[".pal"], stem + ".pal");
         set.PaletteBytes = files[".pal"];
         set.Surfaces = ShadowkeyZoneFiles.ParseSur(files[".sur"], stem + ".sur");
+        set.PrototypeTable.ValidateSurfaces(set.Surfaces.Count, stem + ".zcp");
         foreach (var surface in set.Surfaces)
         {
-            if (surface.TextureIndex >= bank.Count)
+            if (surface.DrawnTextureIndex >= bank.Count)
             {
                 throw new InvalidDataException(string.Create(CultureInfo.InvariantCulture,
-                    $"'{stem}.sur': a surface names texture {surface.TextureIndex}, but the .ztx holds {bank.Count}."));
+                    $"'{stem}.sur': a surface names texture {surface.TextureIndex} (drawn as {surface.DrawnTextureIndex}), but the .ztx holds {bank.Count}."));
             }
         }
 

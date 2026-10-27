@@ -95,9 +95,10 @@ internal sealed class ShadowkeyZoneMap
 
     /// <summary>
     ///     True when the low 6 bits of every cell's u16 at +2 are clear, as on all 331,776 retail
-    ///     cells. A shape check the two rival readings of that field rest on (see
-    ///     <see cref="ShadowkeyMapCell" />), reported rather than enforced: a file that broke it
-    ///     would still be readable, just not interpretable that way.
+    ///     cells: the field is the cell's 8.8 light, and calc_lights adds 0x40 per ray step and the
+    ///     prototype ambient shifted left 8, so a light it computed never sets them (see
+    ///     <see cref="ShadowkeyMapCell" />). Reported rather than enforced: the game recomputes the
+    ///     light at load, so a file that broke it would still draw.
     /// </summary>
     public bool RawLowBitsClear { get; private init; }
 

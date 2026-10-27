@@ -17,7 +17,8 @@ namespace BethesdaMultitool.Core.Formats.Travels.Shadowkey;
 ///         The table is exactly as large as the zone needs — for every zone the largest
 ///         <c>.zmp</c> cell index is <c>count - 1</c> AND every record is referenced by at least
 ///         one cell, so there is neither slack nor an out-of-range index anywhere in the retail
-///         data. That pairing is what <see cref="ValidateAgainst" /> checks.
+///         data. That pairing is what <see cref="ValidateAgainst" /> checks; <see cref="ValidateSurfaces" /> checks the
+///         surface bytes against the zone's <c>.sur</c> the same way.
 ///     </para>
 ///     <para>
 ///         The count tracks how much distinct terrain a zone has rather than its size: the flat
@@ -133,6 +134,45 @@ internal sealed class ShadowkeyCellPrototypes
         return unreferenced;
     }
 
+    /// <summary>
+    ///     Checks that every surface byte of every record (the band slots 22..29, the underside 30, the top 31 and the floor
+    ///     32) is <see cref="ShadowkeyCellPrototype.NoSurface" /> or a row of a <c>.sur</c> table of
+    ///     <paramref name="surfaceCount" /> rows, and throws <see cref="InvalidDataException" /> naming
+    ///     <paramref name="name" />, the record and the byte of the first that is not (0 outside on 66,829 of 66,829 retail
+    ///     records), so no face indexes past the table. Bytes 33 and 34 are not surfaces and are not checked.
+    /// </summary>
+    public void ValidateSurfaces(int surfaceCount, string name)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(surfaceCount);
+        ArgumentNullException.ThrowIfNull(name);
+
+        for (var i = 0; i < _records.Length; i++)
+        {
+            var record = _records[i];
+            for (var b = ShadowkeyCellPrototype.DownstandSlotOffset; b <= ShadowkeyCellPrototype.FloorOffset; b++)
+            {
+                var value = SurfaceByte(record, b);
+                if (value != ShadowkeyCellPrototype.NoSurface && value >= surfaceCount)
+                {
+                    throw new InvalidDataException(
+                        $"'{name}': prototype {i} byte {b} (payload byte {HeaderLength + i * ShadowkeyCellPrototype.RecordLength + b}) names surface {value}, but the .sur holds {surfaceCount} rows (0xFF means none).");
+                }
+            }
+        }
+    }
+
+    /// <summary>One of a record's surface bytes, 22..32.</summary>
+    private static byte SurfaceByte(ShadowkeyCellPrototype record, int offset)
+    {
+        return offset switch
+        {
+            ShadowkeyCellPrototype.UndersideOffset => record.UndersideSurface,
+            ShadowkeyCellPrototype.TopOffset => record.TopSurface,
+            ShadowkeyCellPrototype.FloorOffset => record.FloorSurface,
+            _ => record.SurfaceSlots[offset - ShadowkeyCellPrototype.DownstandSlotOffset]
+        };
+    }
+
     private static ShadowkeyCellPrototype ReadRecord(ReadOnlySpan<byte> record)
     {
         var floor = new short[ShadowkeyCellPrototype.CornerCount];
@@ -150,8 +190,12 @@ internal sealed class ShadowkeyCellPrototypes
             BinaryPrimitives.ReadInt16LittleEndian(record[4..]),
             floor,
             ceiling,
-            record.Slice(22, ShadowkeyCellPrototype.SurfaceSlotCount).ToArray(),
-            record.Slice(30, ShadowkeyCellPrototype.EdgeByteCount).ToArray(),
-            BinaryPrimitives.ReadUInt16LittleEndian(record[34..]));
+            record.Slice(ShadowkeyCellPrototype.DownstandSlotOffset, ShadowkeyCellPrototype.SurfaceSlotCount).ToArray(),
+            record[ShadowkeyCellPrototype.UndersideOffset],
+            record[ShadowkeyCellPrototype.TopOffset],
+            record[ShadowkeyCellPrototype.FloorOffset],
+            record[33],
+            record[34],
+            record[ShadowkeyCellPrototype.NudgeOffsetInRecord]);
     }
 }

@@ -1,3 +1,4 @@
+using BethesdaMultitool.Core.Formats.Travels.Shadowkey;
 using BethesdaMultitool.Core.Rendering.Level2D;
 using Slfx77.Multitool.Core.Inspection;
 using Slfx77.Multitool.Core.Maps;
@@ -17,13 +18,16 @@ internal sealed record ShadowkeyWorldMapResult(MapDocument Document, ShadowkeyWo
 /// </summary>
 /// <remarks>
 ///     <para>
-///         <b>Rasters.</b> The pixels the classic 2D pane draws (<see cref="ShadowkeyZoneLevel2DSource" />: the floor and
-///         ceiling relief, each pixel the bilinear blend of its cell's four corner heights through a ramp over the open
-///         cells, and the solid-cell mask), at <see cref="RasterScale" /> pixels a tile (clamped as the source clamps), with
-///         their rows reversed: the source draws grid row 0 at the top of its picture, and this map puts grid row 0 along its
-///         bottom edge (see the frame). Every color is DIAGNOSTIC, as the layer labels say: which <c>.sur</c> surface a
-///         floor, ceiling or wall uses is unresolved, so no tile is drawn with the game's art. The three form one exclusive
-///         group, the floor shown first.
+///         <b>Rasters.</b> First, shown, the game-colored floor plan (<see cref="ShadowkeyZoneFloorPlan" />: every interior
+///         floor and blocked-cell top, textured as the 3D terrain draws them, lit by a per-pixel blend of the corner lights
+///         at zero view distance), read from the
+///         zone's <c>.sur</c>, <c>.ztx</c> and <c>.zlu</c>; then, hidden, the pixels the classic 2D pane draws
+///         (<see cref="ShadowkeyZoneLevel2DSource" />: the floor and ceiling relief, each pixel the bilinear blend of its
+///         cell's four corner heights through a ramp over the open cells, and the solid-cell mask), DIAGNOSTIC colors as
+///         their labels say. All at <see cref="RasterScale" /> pixels a tile (clamped as the source clamps), with their rows
+///         reversed: the pictures draw grid row 0 at the top, and this map puts grid row 0 along its bottom edge (see the
+///         frame). The four form one exclusive group. When a file the floor plan needs is absent or does not read, there is
+///         no floor-plan layer, the floor relief is shown instead and its label names the file.
 ///     </para>
 ///     <para>
 ///         <b>Layers.</b> The rasters, then the trigger rectangles (filled translucent, their markers hit last), the paths,
@@ -44,6 +48,9 @@ internal static class ShadowkeyWorldMapBuilder
 {
     /// <summary>Pixels per tile edge of the rasters: 1,024 x 1,024 (4 MiB) for a 128-tile zone.</summary>
     public const int RasterScale = 8;
+
+    /// <summary>The game-colored floor plan layer.</summary>
+    public const string FloorPlanLayerId = "shadowkey.floorplan";
 
     /// <summary>The floor relief layer.</summary>
     public const string FloorLayerId = "shadowkey.floor";
@@ -69,8 +76,12 @@ internal static class ShadowkeyWorldMapBuilder
     /// <summary>The inspection granularity: one target per marker.</summary>
     public const string MarkerGranularity = "shadowkey.marker";
 
+    /// <summary>The floor plan layer's label.</summary>
+    public const string FloorPlanLabel =
+        "Floor plan (game textures and light at zero view distance; blocked cells show their tops)";
+
     /// <summary>The floor layer's label.</summary>
-    public const string FloorLabel = "Floor height (diagnostic ramp, dark low to light high; tile textures unresolved)";
+    public const string FloorLabel = "Floor height (diagnostic ramp, dark low to light high)";
 
     /// <summary>The solid-cell layer's label.</summary>
     public const string SolidLabel = "Solid cells (diagnostic: the blocked flag 0x02)";
@@ -117,27 +128,39 @@ internal static class ShadowkeyWorldMapBuilder
 
     /// <summary>Builds the map of a zone.</summary>
     /// <param name="zone">The zone, which shows a map.</param>
+    /// <param name="install">The install the zone's floor-plan files are read from.</param>
     /// <param name="sourceIdentity">The world source, the inspection domain's source identity.</param>
     /// <param name="generation">The source generation.</param>
-    /// <param name="cancellationToken">Cancels between layers.</param>
+    /// <param name="cancellationToken">Cancels between layers and between the floor plan's faces.</param>
     /// <returns>The map.</returns>
     /// <exception cref="ArgumentException">The zone shows no map.</exception>
-    public static ShadowkeyWorldMapResult Build(ShadowkeyWorldZone zone, object sourceIdentity, long generation,
-        CancellationToken cancellationToken = default)
+    public static ShadowkeyWorldMapResult Build(ShadowkeyWorldZone zone, ShadowkeyWorldInstall install,
+        object sourceIdentity, long generation, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(zone);
+        ArgumentNullException.ThrowIfNull(install);
         ArgumentNullException.ThrowIfNull(sourceIdentity);
         if (zone.Map is not { } map || zone.Prototypes is not { } prototypes)
         {
             throw new ArgumentException("The zone shows no map: " + zone.Refusal, nameof(zone));
         }
 
-        var picture = ShadowkeyZoneLevel2DSource.ForZone(map, prototypes, null, RasterScale);
+        var picture = ShadowkeyZoneLevel2DSource.ForZone(map, prototypes, null, RasterScale,
+            cancellationToken: cancellationToken);
         var grid = ShadowkeyWorldFrame.ZoneBounds(map.Width, map.Height);
-        var layers = new List<MapLayer>(6)
+        var plan = FloorPlan(zone, install, map, prototypes, picture.Scale, cancellationToken, out var unavailable);
+        var layers = new List<MapLayer>(7);
+        if (plan is { } floorPlan)
         {
-            Raster(FloorLayerId, FloorLabel, picture, Level2DLayer.Floor, grid, true)
-        };
+            layers.Add(new MapLayer(FloorPlanLayerId, FloorPlanLabel, [new MapRaster(FlipRows(floorPlan), grid)], [], true)
+            {
+                ExclusiveGroupId = TerrainGroupId
+            });
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
+        layers.Add(Raster(FloorLayerId, plan is null ? FloorLabel + " (no floor plan: " + unavailable + ")" : FloorLabel,
+            picture, Level2DLayer.Floor, grid, plan is null));
         cancellationToken.ThrowIfCancellationRequested();
         layers.Add(Raster(SolidLayerId, SolidLabel, picture, Level2DLayer.Walls, grid, false));
         cancellationToken.ThrowIfCancellationRequested();
@@ -165,6 +188,48 @@ internal static class ShadowkeyWorldMapBuilder
         var document = new MapDocument(domain, ShadowkeyWorldFrame.Coordinates(zone.Key), Bounds(zone, grid, layers),
             layers, ShadowkeyWorldLegend.Legend, ShadowkeyWorldFrame.Grid());
         return new ShadowkeyWorldMapResult(document, zone);
+    }
+
+    /// <summary>
+    ///     The zone's floor plan at <paramref name="scale" /> pixels a tile, or null with the reason when a file it needs is
+    ///     absent or does not read (the <c>.sur</c>, the <c>.ztx</c>, the <c>.zlu</c>, or a surface byte of the <c>.zcp</c>).
+    /// </summary>
+    private static Level2DRender? FloorPlan(ShadowkeyWorldZone zone, ShadowkeyWorldInstall install, ShadowkeyZoneMap map,
+        ShadowkeyCellPrototypes prototypes, int scale, CancellationToken cancellationToken, out string unavailable)
+    {
+        var ztxName = zone.Stem + ".ztx";
+        var zluName = zone.Stem + ".zlu";
+        if (zone.SurfaceRows is not { } surfaces)
+        {
+            unavailable = zone.Stem + ".sur is absent or does not read";
+            return null;
+        }
+
+        try
+        {
+            if (install.Read(ztxName) is not { } ztx)
+            {
+                unavailable = "the install holds no " + ztxName;
+                return null;
+            }
+
+            if (install.Read(zluName) is not { } zlu)
+            {
+                unavailable = "the install holds no " + zluName;
+                return null;
+            }
+
+            var input = ShadowkeyFloorPlanInput.Read(surfaces, ztx, ztxName, zlu, zluName);
+            var render = ShadowkeyZoneFloorPlan.Render(map, prototypes, input.Surfaces, input.StoredTextures,
+                input.LightTable, scale, cancellationToken);
+            unavailable = string.Empty;
+            return render;
+        }
+        catch (Exception error) when (error is InvalidDataException or IOException or UnauthorizedAccessException)
+        {
+            unavailable = error.Message;
+            return null;
+        }
     }
 
     /// <summary>A Level2D picture with its rows reversed, so its first row is the grid's last.</summary>

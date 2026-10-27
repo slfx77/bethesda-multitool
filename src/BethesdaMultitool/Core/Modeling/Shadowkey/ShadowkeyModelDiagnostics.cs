@@ -12,7 +12,9 @@ namespace BethesdaMultitool.Core.Modeling.Shadowkey;
 ///     <c>6R51.APP</c> 2026-10-12), so the readers draw it as the game does and state the rule in the mesh header row
 ///     (<see cref="ShadowkeyModelNativeState.MeshColorKey" />, <see cref="ShadowkeyModelNativeState.DisplayedTexelSampling" />).
 ///     The retired codes <c>bmt.shadowkey.mesh.magenta-opaque</c> and <c>bmt.shadowkey.zone.placed-magenta-opaque</c>
-///     announced the old opaque reading.
+///     announced the old opaque reading, and <c>bmt.shadowkey.zone.tile-texturing-unresolved</c> the untextured gray
+///     terrain, retired 2026-10-26 when the face rule, the texture coordinates and the light were read from
+///     <c>6R51.APP</c> (<c>docs/formats/shadowkey-6r51-zone-textures-20261026.md</c>).
 /// </remarks>
 internal static class ShadowkeyModelDiagnostics
 {
@@ -37,8 +39,23 @@ internal static class ShadowkeyModelDiagnostics
     /// </summary>
     public const string ReversedWinding = "bmt.shadowkey.mesh.reversed-winding";
 
-    /// <summary>Always on a zone: which surface a tile uses is unresolved; tiles are untextured (D9).</summary>
-    public const string TileTexturingUnresolved = "bmt.shadowkey.zone.tile-texturing-unresolved";
+    /// <summary>
+    ///     Always on a zone: the terrain is the static union of the faces the game picks by eye height and camera side,
+    ///     interior cells only, every interior blocked cell's top and walls drawn.
+    /// </summary>
+    public const string StaticFaceSelection = "bmt.shadowkey.zone.static-face-selection";
+
+    /// <summary>On a zone with terrain: each triangle is drawn at one light row, its centroid's (a stated approximation).</summary>
+    public const string LightPerTriangle = "bmt.shadowkey.zone.light-per-triangle";
+
+    /// <summary>Always on a zone: the view-dependent terms the game applies are not drawn (zero view distance).</summary>
+    public const string ViewTermsNotDrawn = "bmt.shadowkey.zone.view-terms-not-drawn";
+
+    /// <summary>
+    ///     On a zone whose faces fold or flatten: triangles wound against their face's front dropped (or kept where the game
+    ///     also draws that side) and zero-area triangles dropped, with the counts.
+    /// </summary>
+    public const string FoldedTriangles = "bmt.shadowkey.zone.folded-triangles";
 
     /// <summary>A zone places meshes: the proper (unmirrored) mesh-to-zone map is assumed (plan section 4.4).</summary>
     public const string ChiralityAssumed = "bmt.shadowkey.zone.chirality-assumed";

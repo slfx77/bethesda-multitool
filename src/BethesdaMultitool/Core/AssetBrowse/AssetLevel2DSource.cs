@@ -1,4 +1,5 @@
 using System.Globalization;
+using BethesdaMultitool.Core.Diagnostics;
 using BethesdaMultitool.Core.Formats.Arena;
 using BethesdaMultitool.Core.Formats.Daggerfall;
 using BethesdaMultitool.Core.Formats.Fallout;
@@ -109,7 +110,7 @@ internal static class AssetLevel2DSource
 
             if (extension.Equals(".zmp", StringComparison.OrdinalIgnoreCase))
             {
-                return OpenShadowkeyZone(session, node, bytes);
+                return OpenShadowkeyZone(session, node, bytes, cancellationToken);
             }
 
             if (extension.Equals(".jtm", StringComparison.OrdinalIgnoreCase))
@@ -153,9 +154,19 @@ internal static class AssetLevel2DSource
     ///         <c>ForZone</c> validates the grid against it. The <c>.ent</c> placements are genuinely
     ///         optional and simply drop the overlay layer when absent.
     ///     </para>
+    ///     <para>
+    ///         The <c>.sur</c>, <c>.ztx</c> and <c>.zlu</c> are optional too: with all three the floor layer is the
+    ///         game-colored floor plan (<see cref="ShadowkeyZoneFloorPlan" />), else, or when one does not read, a
+    ///         <c>.zcp</c> surface byte names a missing row or a drawn surface a missing texture, the height ramp.
+    ///     </para>
+    ///     <para>
+    ///         The floor plan is rendered HERE, once (<see cref="ShadowkeyZoneLevel2DSource.ForZone" />, under the
+    ///         preview job's token): the pane runs <see cref="TryOpen" /> off the UI thread and its layer picker calls
+    ///         <c>Render</c> on the UI thread at every selection (package review SF2, 2026-10-27).
+    ///     </para>
     /// </summary>
     private static ShadowkeyZoneLevel2DSource? OpenShadowkeyZone(
-        AssetBrowseSession session, AssetNode node, byte[] gridBytes)
+        AssetBrowseSession session, AssetNode node, byte[] gridBytes, CancellationToken cancellationToken)
     {
         var prototypeName = SiblingName(node.Name, ".zcp");
         if (ReadSibling(session, node, ".zcp") is not { } prototypeBytes)
@@ -173,7 +184,53 @@ internal static class AssetLevel2DSource
             ? ShadowkeyZoneFiles.ParseEnt(entityBytes, entityName)
             : null;
 
-        return ShadowkeyZoneLevel2DSource.ForZone(map, prototypes, entities);
+        if (ReadShadowkeyFloorPlan(session, node, prototypes) is { } floorPlan)
+        {
+            try
+            {
+                return ShadowkeyZoneLevel2DSource.ForZone(map, prototypes, entities, floorPlan: floorPlan,
+                    cancellationToken: cancellationToken);
+            }
+            catch (InvalidDataException error)
+            {
+                // The floor plan does not render (a drawn surface names a texture the .ztx lacks): the height ramp,
+                // as for a sibling that does not read.
+                Logger.Instance.Warn(
+                    "[AssetLevel2DSource] {0}: no floor plan ({1}); the floor layer is the height ramp", node.Name,
+                    error.Message);
+            }
+        }
+
+        return ShadowkeyZoneLevel2DSource.ForZone(map, prototypes, entities, cancellationToken: cancellationToken);
+    }
+
+    /// <summary>
+    ///     The floor-plan input from the zone's <c>.sur</c>, <c>.ztx</c> and <c>.zlu</c> siblings, or null when one is absent
+    ///     or does not read, or a surface byte of the <c>.zcp</c> names a missing <c>.sur</c> row; the pane then draws the
+    ///     height ramp.
+    /// </summary>
+    private static ShadowkeyFloorPlanInput? ReadShadowkeyFloorPlan(AssetBrowseSession session, AssetNode node,
+        ShadowkeyCellPrototypes prototypes)
+    {
+        if (ReadSibling(session, node, ".sur") is not { } sur || ReadSibling(session, node, ".ztx") is not { } ztx ||
+            ReadSibling(session, node, ".zlu") is not { } zlu)
+        {
+            return null;
+        }
+
+        try
+        {
+            var surfaces = ShadowkeyZoneFiles.ParseSur(sur, SiblingName(node.Name, ".sur"));
+            prototypes.ValidateSurfaces(surfaces.Count, prototypes.Name);
+            return ShadowkeyFloorPlanInput.Read(surfaces, ztx, SiblingName(node.Name, ".ztx"), zlu,
+                SiblingName(node.Name, ".zlu"));
+        }
+        catch (InvalidDataException error)
+        {
+            Logger.Instance.Warn("[AssetLevel2DSource] {0}: no floor plan ({1}); the floor layer is the height ramp",
+                node.Name, error.Message);
+            return null;
+        }
     }
 
     /// <summary>

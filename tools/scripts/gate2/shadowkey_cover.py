@@ -8,6 +8,16 @@ here reads, imports or consumes a result of BMT's C# code, so the expectations a
 here (the UV vertex domain, the skin expansion, the clip keys, the terrain face rule, the placement matrix) are written
 from the plan, not from the C# readers. Everything is LITTLE-endian (N-Gage, Symbian on ARM); clean room, no game code.
 
+The zone terrain follows the game (read and emulated from 6R51.APP 2026-10-26 by an investigator and a binding
+independent verifier, ``TestOutput/shadowkey-zone-textures-20261026``; ``docs/formats/shadowkey-6r51-zone-textures-20261026.md``):
+interior cells only; per cell the steps toward each edge neighbour painted with the NEIGHBOUR's band slot, the floor
+(.zcp byte 32), the ceiling underside (30) and the ceiling top (31); corners nudged by byte 35; generated texture
+coordinates; each drawer triangle at the .zlu row of its centroid light (BMT's stated stand-in). ``terrain_faces`` and
+``terrain_triangles`` restate that rule from the format document, not from BMT's ``ShadowkeyTileQuads`` or
+``ShadowkeyZoneTerrain``; ``terrain_expectation`` digests it. Gate 2's hop A (``shadowkey_hop_a.py``) compares the
+terrain meshes, the light-row variant images and the terrain native row of ``mesh dump`` with ``terrain_triangles``, and
+its synthetic zone set (``shadowkey_gate2_synthetic.py``) is ``golden_zone``.
+
 The skin rule follows the game (reverse-engineered from 6R51.APP 2026-10-12, an investigator and a binding independent
 verifier, ``TestOutput/shadowkey-colorkey-re-20261012`` and its ``-verify-`` sibling): a pack record's skin is drawn
 from the DISPLAYED texels, record word T + 4 + s*w*h + n where the stored texel n is word T + 3 + s*w*h + n (T the
@@ -73,8 +83,18 @@ ZONE_FAMILIES = (".zmp", ".zcp", ".zsk", ".ztx", ".zlu", ".zfg", ".ent", ".sur",
 # neighbor's two slots for the same world corners (plan section 4.2; the corner order is the measured .zcp order,
 # slot 0 = (x, y+1), 1 = (x+1, y+1), 2 = (x+1, y), 3 = (x, y)).
 CORNER_OFFSETS = ((0, 1), (1, 1), (1, 0), (0, 0))
-WALL_DIRECTIONS = ((1, 0, 1, 2, 0, 3), (-1, 0, 3, 0, 2, 1), (0, 1, 0, 1, 3, 2), (0, -1, 2, 3, 1, 0))
-FACE_KINDS = ("floor", "ceiling", "wall", "riser", "downstand")
+# The zone face rule's face kinds and terrain nodes, in their canonical code order (0..4 and 0..2).
+FACE_KINDS = ("floor", "underside", "top", "riser", "downstand")
+TERRAIN_NODES = ("main", "roofs", "skyLids")
+NO_SURFACE = 0xFF
+HIDDEN_FLAG, NEGATE_U_FLAG, NEGATE_V_FLAG, SCROLL_FLAGS = 0x20, 0x02, 0x01, 0xC0
+SEE_THROUGH_FLAG, FLOOR_FROM_BELOW_FLAG = 0x08, 0x04
+# .zcp byte 35: the half-tile nudge of the vertex at the cell's grid corner, (dx, drow) in mesh units.
+NUDGES = {1: (128, 128), 2: (-128, 128), 3: (-128, -128), 4: (128, -128), 5: (128, 0), 6: (-128, 0), 7: (0, 128),
+          8: (0, -128)}
+# A face's front in the game frame (x, height, row): walls into the drawn cell, floors and tops up, undersides down.
+WALL_FRONTS = {"east": (-1, 0, 0), "west": (1, 0, 0), "+row": (0, 0, -1), "-row": (0, 0, 1)}
+MIN_LIGHT, MAX_LIGHT = 0x400, 0x3F00
 # The columns of one placement row of a zone expectation (m00 and m01 are null on an unresolved placement).
 PLACEMENT_FIELDS = ["index", "slot", "resolved", "rawScale", "rawX", "rawY", "rawZ", "angle2", "m00", "m01"]
 
@@ -101,11 +121,14 @@ DIGEST_RULES = {
                    "final key)",
     "clips.weights": "float32 little-endian, key-major one-hot weights over frames - 1 targets: key i < length selects "
                      "frame start + i, the final key repeats frame end - 1, frame 0 selects no target",
-    "terrain.<kind>": "float32 little-endian x, y, z per quad corner, four per quad, in emission order: for each row y, "
-                      "each column x, an open cell emits its floor (slots 3, 2, 1, 0), its ceiling (0, 1, 2, 3), then "
-                      "per wall direction a full wall (blocked or off-grid neighbor), else a riser and a downstand "
-                      "where the neighbor's floor is higher or its ceiling lower; corner (x + dx) x 256, (y + dy) x "
-                      "256, raw 8.8 height",
+    "terrain.records": "one record per drawn triangle, 19 int32: node (0 main, 1 roofs, 2 sky lids), kind (0 floor, "
+                       "1 underside, 2 top, 3 riser, 4 downstand), texture, row, then per vertex in document order "
+                       "(the drawer triangle reversed) x, row, height (the nudged vertex, mesh units), U x 256, V x 256 "
+                       "with U = u >> 7, V = 256 - (v >> 7) shifted by whole 256s so each triangle's smallest U and V "
+                       "lie in [0, 256); the records sorted lexicographically by their SIGNED int32 values (not by "
+                       "bytes), written little-endian and hashed with SHA-256",
+    "terrain.variantDigest": "SHA-256 of the sorted distinct (texture, row) pairs of the drawn triangles, two "
+                             "little-endian int32 each",
     "palette.entries": "uint8 R, G, B, 255 per entry of the 768-byte .pal; no transparent index (the .ztx "
                        "rasterizers store the light-table value with no compare, so magenta is drawn)",
     "textures.indices": "the 16,384 index bytes of a .ztx texture, top row first (the stored rows reversed)",
@@ -397,51 +420,215 @@ def mesh_expectation(record, shape="standalone"):
 # Zone document rules (plan section 4)
 # --------------------------------------------------------------------------------------------------------------------
 
-def terrain_quads(zmp, zcp):
-    """Every terrain quad as (kind, [(x, y, z) x 4]) in emission order (plan section 4.2), mesh units."""
+def zone_surfaces(data):
+    """The .sur rows as (s0, s1, offU, offV, flags, drawn texture): the u and v shifts (a register shift by the byte,
+    so 32..255 give 0), the s16 offsets, the flags, and byte 7 loaded signed and clamped to 0."""
+    rows = []
+    for row in probe.parse_sur(data):
+        s0, s1, off_u, off_v, flags, texture = struct.unpack("<BBhhBb", bytes(row))
+        rows.append((s0, s1, off_u, off_v, flags, max(texture, 0)))
+    return rows
+
+
+def terrain_faces(zmp, zcp, surfaces):
+    """Every face record of the zone face rule, in the game's order: interior cells row by row, x fastest; per cell the
+    east, west, +row and -row walls (a riser, then a downstand), the floor, the ceiling underside (open cells) and the
+    ceiling top. Each is (kind, edge, cell, passed cell, surface, uv mode, corners), the corners (grid i, grid j, raw
+    height) in the drawer's vertex order. The probe's record fields: slots = bytes 22..29, edges = 30..33, extra = the
+    u16 at 34 (byte 35 its high byte)."""
     width, height, cells = zmp["width"], zmp["height"], zmp["cells"]
 
-    def corner(x, y, slot, z):
-        dx, dy = CORNER_OFFSETS[slot]
-        return ((x + dx) * TILE, (y + dy) * TILE, z)
+    def proto(x, y):
+        return zcp[cells[y * width + x][3]]
 
-    def blocked(x, y):
-        return not (0 <= x < width and 0 <= y < height) or cells[y * width + x][0] & probe.BLOCKED_FLAG
+    for y in range(1, height - 1):
+        for x in range(1, width - 1):
+            p = proto(x, y)
+            f, c = p["floor"], p["ceiling"]
+            n = proto(x + 1, y)
+            nf, nc, slots = n["floor"], n["ceiling"], n["slots"]
+            if slots[0] != NO_SURFACE:
+                mode = 0 if surfaces[slots[0]][4] & NEGATE_U_FLAG else 1
+                if f[2] < nf[3] or f[1] < nf[0]:
+                    yield ("riser", "east", (x, y), (x + 1, y), slots[4], mode,
+                           [(x + 1, y, nf[3]), (x + 1, y, f[2]), (x + 1, y + 1, f[1]), (x + 1, y + 1, nf[0])])
+                if max(f[2], nc[3]) < c[2] or max(f[1], nc[0]) < c[1]:
+                    yield ("downstand", "east", (x, y), (x + 1, y), slots[0], mode,
+                           [(x + 1, y, c[2]), (x + 1, y, max(f[2], nc[3])), (x + 1, y + 1, max(f[1], nc[0])),
+                            (x + 1, y + 1, c[1])])
+            n = proto(x - 1, y)
+            nf, nc, slots = n["floor"], n["ceiling"], n["slots"]
+            if slots[1] != NO_SURFACE:
+                mode = 1 if surfaces[slots[1]][4] & NEGATE_U_FLAG else 0
+                if f[0] < nf[1] or f[3] < nf[2]:
+                    yield ("riser", "west", (x, y), (x - 1, y), slots[5], mode,
+                           [(x, y + 1, nf[1]), (x, y + 1, f[0]), (x, y, f[3]), (x, y, nf[2])])
+                if max(f[0], nc[1]) < c[0] or max(f[3], nc[2]) < c[3]:
+                    yield ("downstand", "west", (x, y), (x - 1, y), slots[1], mode,
+                           [(x, y + 1, c[0]), (x, y + 1, max(f[0], nc[1])), (x, y, max(f[3], nc[2])), (x, y, c[3])])
+            n = proto(x, y + 1)
+            nf, nc, slots = n["floor"], n["ceiling"], n["slots"]
+            if f[1] < nf[2] or f[0] < nf[3]:
+                yield ("riser", "+row", (x, y), (x, y + 1), slots[6], 2,
+                       [(x + 1, y + 1, nf[2]), (x + 1, y + 1, f[1]), (x, y + 1, f[0]), (x, y + 1, nf[3])])
+            if max(f[1], nc[2]) < c[1] or max(f[0], nc[3]) < c[0]:
+                yield ("downstand", "+row", (x, y), (x, y + 1), slots[2], 2,
+                       [(x + 1, y + 1, c[1]), (x + 1, y + 1, max(f[1], nc[2])), (x, y + 1, max(f[0], nc[3])),
+                        (x, y + 1, c[0])])
+            n = proto(x, y - 1)
+            nf, nc, slots = n["floor"], n["ceiling"], n["slots"]
+            if f[3] < nf[0] or f[2] < nf[1]:
+                yield ("riser", "-row", (x, y), (x, y - 1), slots[7], 3,
+                       [(x, y, nf[0]), (x, y, f[3]), (x + 1, y, f[2]), (x + 1, y, nf[1])])
+            if max(f[3], nc[0]) < c[3] or max(f[2], nc[1]) < c[2]:
+                yield ("downstand", "-row", (x, y), (x, y - 1), slots[3], 3,
+                       [(x, y, c[3]), (x, y, max(f[3], nc[0])), (x + 1, y, max(f[2], nc[1])), (x + 1, y, c[2])])
+            edges = p["edges"]
+            if not cells[y * width + x][0] & probe.BLOCKED_FLAG:
+                yield ("floor", None, (x, y), (x, y), edges[2], 5,
+                       [(x, y + 1, f[0]), (x + 1, y + 1, f[1]), (x + 1, y, f[2]), (x, y, f[3])])
+                yield ("underside", None, (x, y), (x, y), edges[0], 4,
+                       [(x, y, c[3]), (x + 1, y, c[2]), (x + 1, y + 1, c[1]), (x, y + 1, c[0])])
+            yield ("top", None, (x, y), (x, y), edges[1], 4,
+                   [(x, y + 1, c[0]), (x + 1, y + 1, c[1]), (x + 1, y, c[2]), (x, y, c[3])])
 
-    quads = []
+
+def _i32(value):
+    value &= 0xFFFFFFFF
+    return value - (1 << 32) if value & 0x80000000 else value
+
+
+def _shift_left(value, amount):
+    return 0 if amount >= 32 else _i32(value << amount)
+
+
+def _cross(a, b):
+    return (a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0])
+
+
+def terrain_triangles(zmp, zcp, surfaces):
+    """The terrain document of the zone face rule (``terrain_faces``) triangle by triangle, in the drawer's order: the
+    faces and drawn triangles per node/kind, the folds, the edge-on and zero-area counts, every drawn triangle as its
+    DIGEST_RULES record (node, kind, texture, row, then per vertex in document order x, row, height, U, V) in emission
+    order, and the (texture, row) variants in first-use order (variant i is the terrain's material i and its image
+    i after the .ztx base images). A face is drawn when its surface is a row without flag 0x20; a zero-area triangle is
+    dropped; one wound against its face's front is dropped unless the game also draws that side (the walls of a
+    flag-0x08 cell, the floor of a flag-0x04 cell); one edge-on to the front axis is kept. The light: each vertex the
+    clamped light of its UN-nudged grid corner's cell, the row (L0 + L1 + L2) // 768 + k, k = (flags >> 4) & 3 of the
+    passed cell. Hop A (``shadowkey_hop_a.py``) compares the terrain meshes of ``mesh dump`` with these records."""
+    width, cells = zmp["width"], zmp["cells"]
+
+    def cell(i, j):
+        return cells[j * width + i]
+
+    def drawable(s):
+        return s != NO_SURFACE and s < len(surfaces) and not surfaces[s][4] & HIDDEN_FLAG
+
+    faces, triangles, inverted_kept = {}, {}, {}
+    kept = dropped = degenerate = edge_on = 0
+    records, variants = [], {}
+    for kind, edge, (x, y), passed, s, mode, corners in terrain_faces(zmp, zcp, surfaces):
+        if not drawable(s):
+            continue
+        flags = cell(x, y)[0]
+        node = 0
+        if kind == "top" and not flags & probe.BLOCKED_FLAG:
+            node = 1 if drawable(zcp[cell(x, y)[3]]["edges"][0]) else 2
+        label = TERRAIN_NODES[node] + "/" + kind
+        faces[label] = faces.get(label, 0) + 1
+        s0, s1, off_u, off_v, sur_flags, texture = surfaces[s]
+        k = (cell(*passed)[0] >> 4) & 3
+        points, lights, uvs = [], [], []
+        for i, j, h in corners:
+            dx, dr = NUDGES.get(zcp[cell(i, j)[3]]["extra"] >> 8, (0, 0))
+            px, pr = TILE * i + dx, TILE * j + dr
+            points.append((px, h, pr))
+            lights.append(min(max(cell(i, j)[2], MIN_LIGHT), MAX_LIGHT))
+            a, b = {0: (pr, h), 1: (-pr, h), 2: (px, h), 3: (-px, h), 4: (px, pr), 5: (px, pr)}[mode]
+            u = _shift_left(_i32(a + off_u), s0)
+            v = _shift_left(_i32(b + off_v), s1)
+            if sur_flags & NEGATE_U_FLAG:
+                u = _i32(-u)
+            if sur_flags & NEGATE_V_FLAG:
+                v = _i32(-v)
+            uvs.append((u >> 7, 256 - (v >> 7)))
+        front = WALL_FRONTS[edge] if edge else ((0, -1, 0) if kind == "underside" else (0, 1, 0))
+        for tri in ((0, 1, 2), (0, 2, 3)):
+            pa, pb, pc = (points[n] for n in tri)
+            normal = _cross(tuple(q - r for q, r in zip(pb, pa)), tuple(q - r for q, r in zip(pc, pa)))
+            if normal == (0, 0, 0):
+                degenerate += 1
+                continue
+            along = sum(q * r for q, r in zip(normal, front))
+            if along < 0:
+                if (edge and flags & SEE_THROUGH_FLAG) or (kind == "floor" and flags & FLOOR_FROM_BELOW_FLAG):
+                    inverted_kept[kind] = inverted_kept.get(kind, 0) + 1
+                else:
+                    dropped += 1
+                    continue
+            elif along == 0:
+                edge_on += 1
+            row = sum(lights[n] for n in tri) // 768 + k
+            variants.setdefault((texture, row), len(variants))
+            kept += 1
+            triangles[label] = triangles.get(label, 0) + 1
+            order = (tri[2], tri[1], tri[0])
+            us = [uvs[n][0] for n in order]
+            vs = [uvs[n][1] for n in order]
+            nu, nv = min(us) // 256, min(vs) // 256
+            record = [node, FACE_KINDS.index(kind), texture, row]
+            for m, n in enumerate(order):
+                px, h, pr = points[n]
+                record += [px, pr, h, us[m] - 256 * nu, vs[m] - 256 * nv]
+            records.append(tuple(record))
+    return {
+        "faces": dict(sorted(faces.items())),
+        "triangles": dict(sorted(triangles.items())),
+        "kept": kept,
+        "invertedDropped": dropped,
+        "invertedKept": dict(sorted(inverted_kept.items())),
+        "edgeOn": edge_on,
+        "degenerate": degenerate,
+        "records": records,
+        "variants": list(variants),
+    }
+
+
+def terrain_expectation(zmp, zcp, surfaces):
+    """The terrain of ``terrain_triangles`` as counts and digests: faces and drawn triangles per node/kind, the folds,
+    the (texture, row) variants and their rows, and the canonical record and variant digests (DIGEST_RULES)."""
+    terrain = terrain_triangles(zmp, zcp, surfaces)
+    variants = sorted(terrain["variants"])
+    rows = sorted(r for _, r in variants)
+    return {
+        "faces": terrain["faces"],
+        "triangles": terrain["triangles"],
+        "kept": terrain["kept"],
+        "invertedDropped": terrain["invertedDropped"],
+        "invertedKept": terrain["invertedKept"],
+        "edgeOn": terrain["edgeOn"],
+        "degenerate": terrain["degenerate"],
+        "variants": len(variants),
+        "rows": [rows[0], rows[-1]] if rows else None,
+        "records": sha(b"".join(struct.pack("<19i", *r) for r in sorted(terrain["records"]))),
+        "variantDigest": sha(b"".join(struct.pack("<2i", *p) for p in variants)),
+    }
+
+
+def placed_prototypes(zmp):
+    """The prototypes a drawn face reads the heights of: those of the interior cells and of the border cells sharing an
+    edge with one (an interior cell's walls read the neighbour's corners and band slots)."""
+    width, height, cells = zmp["width"], zmp["height"], zmp["cells"]
+
+    def interior(x, y):
+        return 1 <= x <= width - 2 and 1 <= y <= height - 2
+
+    placed = set()
     for y in range(height):
         for x in range(width):
-            flags, _, _, proto = cells[y * width + x]
-            if flags & probe.BLOCKED_FLAG:
-                continue
-            record = zcp[proto]
-            floor, ceiling = record["floor"], record["ceiling"]
-            quads.append(("floor", [corner(x, y, s, floor[s]) for s in (3, 2, 1, 0)]))
-            quads.append(("ceiling", [corner(x, y, s, ceiling[s]) for s in (0, 1, 2, 3)]))
-            for dx, dy, a, b, ta, tb in WALL_DIRECTIONS:
-                ca, cb = corner(x, y, a, floor[a]), corner(x, y, b, floor[b])
-                if blocked(x + dx, y + dy):
-                    quads.append(("wall", [ca, cb, cb[:2] + (ceiling[b],), ca[:2] + (ceiling[a],)]))
-                    continue
-                other = zcp[cells[(y + dy) * width + x + dx][3]]
-                if other["floor"][ta] > floor[a] or other["floor"][tb] > floor[b]:
-                    quads.append(("riser", [ca, cb, cb[:2] + (max(floor[b], other["floor"][tb]),),
-                                            ca[:2] + (max(floor[a], other["floor"][ta]),)]))
-                if other["ceiling"][ta] < ceiling[a] or other["ceiling"][tb] < ceiling[b]:
-                    quads.append(("downstand", [ca[:2] + (min(ceiling[a], other["ceiling"][ta]),),
-                                                cb[:2] + (min(ceiling[b], other["ceiling"][tb]),),
-                                                cb[:2] + (ceiling[b],), ca[:2] + (ceiling[a],)]))
-    return quads
-
-
-def terrain_expectation(zmp, zcp):
-    quads = terrain_quads(zmp, zcp)
-    result = {}
-    for kind in FACE_KINDS:
-        values = [c for k, corners in quads if k == kind for p in corners for c in p]
-        count = sum(1 for k, _ in quads if k == kind)
-        result[kind] = {"quads": count, "positions": sha(f32_bytes(values)) if count else None}
-    return result
+            if interior(x, y) or interior(x - 1, y) or interior(x + 1, y) or interior(x, y - 1) or interior(x, y + 1):
+                placed.add(cells[y * width + x][3])
+    return placed
 
 
 def placement_entries(angle, scale_raw):
@@ -494,6 +681,8 @@ def zone_expectation(root, stem, pack, records, entities):
             inflated[family] = payload
     zmp = probe.parse_zmp(inflated[".zmp"])
     zcp = probe.parse_zcp(inflated[".zcp"])
+    surfaces = zone_surfaces(raw[".sur"])
+    terrain = terrain_expectation(zmp, zcp, surfaces)
     palette = raw[".pal"]
     zlu = inflated[".zlu"]
     zone_models = probe.parse_text_table(probe.read(os.path.join(root, stem + "_models.txt")))
@@ -556,13 +745,14 @@ def zone_expectation(root, stem, pack, records, entities):
         blocked_legacy += blocked_count(
             points, matrix_rows(m00, m01, row["scale"], row["x"], row["y"], row["z"], legacy=True), zmp)
 
-    # Prototypes no open cell uses: the terrain draws none of their corner heights (review finding 4).
-    placed_prototypes = {cell[3] for cell in zmp["cells"] if not cell[0] & probe.BLOCKED_FLAG}
-    unplaced = len(zcp) - len(placed_prototypes)
+    # Prototypes no drawn face reads the heights of (review finding 4; the interior-cell rule of 2026-10-26).
+    unplaced = len(zcp) - len(placed_prototypes(zmp))
     coverage = [["zmp:header", "NativeOnly"], ["zmp:cells", "Typed"], ["zcp:heights", "Typed"]]
     if unplaced:
         coverage.append(["zcp:heights-unplaced", "NativeOnly"])
-    coverage += [["zcp:slots-edges-extra-shade", "NativeOnly"], ["sur", "NativeOnly"]]
+    coverage += [["zcp:bytes-33-34", "NativeOnly"], ["sur", "Typed"]]
+    if any(row[4] & SCROLL_FLAGS for row in surfaces):
+        coverage.append(["sur:scroll", "NativeOnly"])
     coverage += [[f"ztx:{n}", "Typed"] for n in range(ztx[0])]
     coverage += [["pal", "Typed"], ["zlu", "Typed"], ["zfg", "NativeOnly"], ["zsk", "Typed"]]
     coverage += [[f"ent:{r[0]}", "Typed" if r[2] else "NativeOnly"] for r in rows]
@@ -573,7 +763,11 @@ def zone_expectation(root, stem, pack, records, entities):
         coverage.append(["sta", "NativeOnly"])
     coverage.append(["models-list", "Typed"])
 
-    diagnostics = {"bmt.shadowkey.zone.tile-texturing-unresolved"}
+    diagnostics = {"bmt.shadowkey.zone.static-face-selection", "bmt.shadowkey.zone.view-terms-not-drawn"}
+    if terrain["kept"]:
+        diagnostics.add("bmt.shadowkey.zone.light-per-triangle")
+    if terrain["degenerate"] or terrain["invertedDropped"] or terrain["invertedKept"]:
+        diagnostics.add("bmt.shadowkey.zone.folded-triangles")
     diagnostics.update(sky["diagnostics"])
     if resolved:
         diagnostics.add("bmt.shadowkey.zone.chirality-assumed")
@@ -599,7 +793,7 @@ def zone_expectation(root, stem, pack, records, entities):
                   "evidence": text if kind != "NotAModel" else None},
         "grid": {"name": zmp["name"], "author": zmp["author"], "description": zmp["description"],
                  "width": zmp["width"], "height": zmp["height"], "prototypes": len(zcp)},
-        "terrain": terrain_expectation(zmp, zcp),
+        "terrain": terrain,
         "palette": {"original": sha(palette), "entries": sha(bytes(entries)), "transparent": transparent,
                     "zlu": sha(zlu)},
         "textures": textures,
@@ -925,16 +1119,36 @@ def golden_static():
 
 
 def golden_zone():
-    """A 3x2 grid: cell (1, 0) blocked; prototypes 0 (flat, floor 0, ceiling 0x0400), 1 (floor sloped 0, 64, 128, 0,
-    ceiling 0x0400) and 2 (floor 0x0100, ceiling 0x0300). Cells row-major: [0, 2(blocked), 1], [1, 0, 2]."""
-    cells = [(0, 0, 0, 0), (probe.BLOCKED_FLAG, 0, 0, 2), (0, 0, 0, 1), (0, 0, 0, 1), (0, 0, 0, 0), (0, 0, 0, 2)]
-    zmp = {"width": 3, "height": 2, "cells": cells}
+    """A 5 x 4 grid, interior cells (1..3, 1..2) inside a border ring (the face rule draws interior cells only), the
+    fields the C# builder writes for ShadowkeyTileQuadsTests.GoldenZone: (1, 1) flat P0 (light 0, clamped); (2, 1) the
+    slope P1 (floor 0, 64, 128, 0; underside 0xFF, top 1); (3, 1) blocked P3 (floor 0x80, ceiling 0x200, top 1); (1, 2)
+    the slope with k = 2 (flags 0x20); (2, 2) flat; (3, 2) the raised P2 (floor 0x100, ceiling 0x300, top 4 = hidden,
+    nudge 1); border P0 but the raised (2, 0) and (0, 2). P1..P3 band slots: downstands 2, risers 3; P0 none. Lights
+    0x400 + 0x100 (x + 2 y), cell (1, 1) 0 and (4, 3) 0x4000. Surfaces (s0, s1, offU, offV, flags, texture): (1, 1, 0,
+    0, 0, 0), (2, 2, 32, -16, 0, 1), (3, 3, 0, 0, 0x02, 0), (4, 4, 100, -60, 0x01, 1), (1, 1, 0, 0, 0x20, 0)."""
+    protos = [0, 0, 2, 0, 0, 0, 0, 1, 3, 0, 2, 1, 0, 2, 0, 0, 0, 0, 0, 0]
+    flags = [0] * 20
+    flags[8] = probe.BLOCKED_FLAG
+    flags[11] = 0x20
+    lights = [0x400 + 0x100 * (x + 2 * y) for y in range(4) for x in range(5)]
+    lights[6] = 0
+    lights[19] = 0x4000
+    zmp = {"width": 5, "height": 4, "cells": [(flags[n], 0, lights[n], protos[n]) for n in range(20)]}
+    none, bands = (NO_SURFACE,) * 8, (2, 2, 2, 2, 3, 3, 3, 3)
+
+    def record(floor, ceiling, slots, underside, top, nudge=0):
+        return {"floor": floor, "ceiling": ceiling, "slots": slots, "edges": (underside, top, 0, 0),
+                "extra": 7 | nudge << 8}
+
     zcp = [
-        {"floor": (0, 0, 0, 0), "ceiling": (0x0400,) * 4},
-        {"floor": (0, 64, 128, 0), "ceiling": (0x0400,) * 4},
-        {"floor": (0x0100,) * 4, "ceiling": (0x0300,) * 4},
+        record((0, 0, 0, 0), (0x0400,) * 4, none, 1, 0),
+        record((0, 64, 128, 0), (0x0400,) * 4, bands, NO_SURFACE, 1),
+        record((0x0100,) * 4, (0x0300,) * 4, bands, 1, 4, nudge=1),
+        record((0x0080,) * 4, (0x0200,) * 4, bands, 1, 1),
     ]
-    return zmp, zcp
+    surfaces = [(1, 1, 0, 0, 0, 0), (2, 2, 32, -16, 0, 1), (3, 3, 0, 0, NEGATE_U_FLAG, 0),
+                (4, 4, 100, -60, NEGATE_V_FLAG, 1), (1, 1, 0, 0, HIDDEN_FLAG, 0)]
+    return zmp, zcp, surfaces
 
 
 def selfcheck(out):
@@ -1071,15 +1285,28 @@ def selfcheck(out):
           m01 == float(np.float32(math.sin(-math.pi / 4))))
     check("the +yaw control differs", placement_entries(-16384, 256) != placement_entries(16384, 256))
 
-    # Terrain rule on the golden grid, with the rotated-corner control.
-    zmp, zcp = golden_zone()
-    quads = terrain_quads(zmp, zcp)
-    counts = {kind: sum(1 for k, _ in quads if k == kind) for kind in FACE_KINDS}
-    check("golden terrain counts", counts == {"floor": 5, "ceiling": 5, "wall": 12, "riser": 4, "downstand": 2})
-    terrain = terrain_expectation(zmp, zcp)
-    rotated = [{"floor": tuple(r["floor"][1:]) + (r["floor"][0],), "ceiling": r["ceiling"]} for r in zcp]
-    check("rotated corner order changes the floor digest",
-          terrain_expectation(zmp, rotated)["floor"]["positions"] != terrain["floor"]["positions"])
+    # The zone face rule on the golden grid, with its controls.
+    zmp, zcp, surfaces = golden_zone()
+    records = list(terrain_faces(zmp, zcp, surfaces))
+    drawn = [f for f in records if f[4] != NO_SURFACE and not surfaces[f[4]][4] & HIDDEN_FLAG]
+    counts = {kind: sum(1 for f in drawn if f[0] == kind) for kind in FACE_KINDS}
+    check("golden face records and drawn faces", len(records) == 29 and len(drawn) == 26)
+    check("golden drawn faces per kind",
+          counts == {"floor": 5, "underside": 3, "top": 5, "riser": 8, "downstand": 5})
+    terrain = terrain_expectation(zmp, zcp, surfaces)
+    check("golden terrain: 48 drawn triangles, 4 zero-area, 17 variants over rows 7..29",
+          terrain["kept"] == 48 and terrain["degenerate"] == 4 and terrain["variants"] == 17 and
+          terrain["rows"] == [7, 29])
+    check("golden terrain digest", terrain["records"] ==
+          "fbf8c460f79a1d8e8be1f7e7aaca23d0addf6dfaa51d1404b9f99668db3eb264")
+    check("golden variant digest", terrain["variantDigest"] ==
+          "094a754309d4bc463aa0683a6ce2723ade372f7e1111e5b8204906ec10e17b2a")
+    rotated = [dict(r, floor=tuple(r["floor"][1:]) + (r["floor"][0],)) for r in zcp]
+    check("rotated corner order changes the terrain digest",
+          terrain_expectation(zmp, rotated, surfaces)["records"] != terrain["records"])
+    swapped = [dict(r, slots=tuple(r["slots"][4:]) + tuple(r["slots"][:4])) for r in zcp]
+    check("swapped band slots change the terrain digest",
+          terrain_expectation(zmp, swapped, surfaces)["records"] != terrain["records"])
 
     golden = {
         "animated": {"sha256": sha(golden_animated()), "size": len(golden_animated()),

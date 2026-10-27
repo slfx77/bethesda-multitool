@@ -9,8 +9,8 @@ namespace BethesdaMultitool.Core.Modeling.Shadowkey;
 ///     The coverage censuses of the Shadowkey mesh and zone documents (cut-2 plan sections 3.6 and 4.6). Each census is
 ///     taken from the source's own structure (the record's sections, the zone's files and rows), independent of what
 ///     the document builders consumed. Nothing is Dropped: what no typed element carries is NativeOnly with the row
-///     that keeps it (the unused record vertices, cut-2 review finding 3; the corner heights of prototypes no open cell
-///     uses, finding 4).
+///     that keeps it (the unused record vertices, cut-2 review finding 3; the corner heights of prototypes no drawn face
+///     reaches, finding 4).
 /// </summary>
 internal static class ShadowkeyModelCoverage
 {
@@ -28,8 +28,11 @@ internal static class ShadowkeyModelCoverage
     /// <summary>The census identity of the record vertices no face names (present only when there are some).</summary>
     public const string UnusedVerticesIdentity = "unused-vertices";
 
-    /// <summary>The census identity of the corner heights no terrain quad draws (present only when there are some).</summary>
+    /// <summary>The census identity of the corner heights no terrain face draws (present only when there are some).</summary>
     public const string UnplacedHeightsIdentity = "zcp:heights-unplaced";
+
+    /// <summary>The census identity of the <c>.sur</c> scroll (present only when a surface scrolls).</summary>
+    public const string SurfaceScrollIdentity = "sur:scroll";
 
     /// <summary>The NativeOnly reason of a one-frame record's sequence.</summary>
     public const string StaticSequenceReason =
@@ -43,8 +46,9 @@ internal static class ShadowkeyModelCoverage
 
     /// <summary>The zone census evidence.</summary>
     public const string ZoneEvidence =
-        "The zone's own files: the .zmp header and cells, the .zcp heights (split into the prototypes an open cell " +
-        "uses and, when there are any, the rest), the rest of its records, the .sur rows, " +
+        "The zone's own files: the .zmp header and cells, the .zcp heights (split into the prototypes a drawn face " +
+        "reaches, those an interior cell or a border cell beside one uses, and, when there are any, the rest), bytes 33 " +
+        "and 34 of its records, the .sur rows (and their scroll, when a surface scrolls), " +
         "one element per .ztx texture, the .pal, .zlu, .zfg and .zsk, one element per .ent placement and the placements' " +
         "angle slots 0 and 1, the .zon, .pth, .stn and .sta files, and the zone's model list.";
 
@@ -53,11 +57,13 @@ internal static class ShadowkeyModelCoverage
     {
         ["zmp:header"] = "name, author and description strings (also in bmt.shadowkey.zone.header)",
         ["zcp:heights-unplaced"] =
-            "the corner heights of prototypes no open cell uses are drawn by no quad; kept in " +
-            "bmt.shadowkey.zone.prototypes (floorCorners, ceilingCorners)",
-        ["zcp:slots-edges-extra-shade"] = "surface assignment and edge bytes unresolved (bmt.shadowkey.zone.prototypes)",
-        ["sur"] = "tile-to-surface mapping unresolved (bmt.shadowkey.zone.surfaces)",
-        ["zfg"] = "no fog contract (bmt.shadowkey.zone.fog)",
+            "the corner heights of prototypes used only by cells no drawn face reaches (border cells beside no interior " +
+            "cell) are drawn by no face; kept in bmt.shadowkey.zone.prototypes (floorCorners, ceilingCorners)",
+        ["zcp:bytes-33-34"] = "not read by the zone draw path (bmt.shadowkey.zone.prototypes byte33, byte34)",
+        ["sur:scroll"] = "4/256 tile per rendered frame; the frame rate is not established, so the terrain is drawn " +
+                         "at frame 0 (bmt.shadowkey.zone.surfaces)",
+        ["zfg"] = "view-dependent fog, not drawn at zero view distance (bmt.shadowkey.zone.fog; the curve in " +
+                  "bmt.shadowkey.zone.terrain)",
         ["ent:angles-0-1"] = "axis and unit not established (bmt.shadowkey.zone.placements)",
         ["zon"] = "markers wait for the cut-2 marker contract (bmt.shadowkey.zone.triggers)",
         ["pth"] = "markers wait for the cut-2 marker contract (bmt.shadowkey.zone.paths)",
@@ -114,9 +120,10 @@ internal static class ShadowkeyModelCoverage
     /// <param name="textureCount">The <c>.ztx</c> texture count.</param>
     /// <param name="placementsResolved">Per <c>.ent</c> row, whether it resolves to a resident mesh.</param>
     /// <param name="hasSta">Whether the zone carries a <c>.sta</c> file.</param>
-    /// <param name="hasUnplacedPrototypes">Whether some prototype is used by no open cell (<see cref="HasUnplacedPrototypes" />).</param>
+    /// <param name="hasUnplacedPrototypes">Whether some prototype reaches no drawn face (<see cref="HasUnplacedPrototypes" />).</param>
+    /// <param name="hasScrollingSurface">Whether some <c>.sur</c> row carries flag 0x40 or 0x80.</param>
     public static IReadOnlyList<(string Identity, string? Reason)> ZoneIdentities(int textureCount,
-        IReadOnlyList<bool> placementsResolved, bool hasSta, bool hasUnplacedPrototypes)
+        IReadOnlyList<bool> placementsResolved, bool hasSta, bool hasUnplacedPrototypes, bool hasScrollingSurface)
     {
         ArgumentNullException.ThrowIfNull(placementsResolved);
         var rows = new List<(string, string?)> { Row("zmp:header"), Row("zmp:cells"), Row("zcp:heights") };
@@ -125,8 +132,13 @@ internal static class ShadowkeyModelCoverage
             rows.Add(Row(UnplacedHeightsIdentity));
         }
 
-        rows.Add(Row("zcp:slots-edges-extra-shade"));
+        rows.Add(Row("zcp:bytes-33-34"));
         rows.Add(Row("sur"));
+        if (hasScrollingSurface)
+        {
+            rows.Add(Row(SurfaceScrollIdentity));
+        }
+
         for (var texture = 0; texture < textureCount; texture++)
         {
             rows.Add((string.Create(CultureInfo.InvariantCulture, $"ztx:{texture}"), null));
@@ -161,16 +173,21 @@ internal static class ShadowkeyModelCoverage
 
     /// <summary>The zone census.</summary>
     public static ModelSourceCoverage Zone(AssetReference source, int textureCount, IReadOnlyList<bool> placementsResolved,
-        bool hasSta, bool hasUnplacedPrototypes, CancellationToken cancellationToken)
+        bool hasSta, bool hasUnplacedPrototypes, bool hasScrollingSurface, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(source);
         return Build(source, ZoneEvidence, ZoneElementKind,
-            ZoneIdentities(textureCount, placementsResolved, hasSta, hasUnplacedPrototypes), cancellationToken);
+            ZoneIdentities(textureCount, placementsResolved, hasSta, hasUnplacedPrototypes, hasScrollingSurface),
+            cancellationToken);
     }
 
     /// <summary>
-    ///     True when some <c>.zcp</c> prototype is used by no open cell (referenced only by blocked cells, or by none), so
-    ///     no terrain quad draws its corner heights. Retail examples: raiders 34 of 99, crypt2 118 of 341, dstar_w 669 of
+    ///     True when some <c>.zcp</c> prototype reaches no drawn face, so no terrain face draws its corner heights. A
+    ///     prototype is placed when a cell whose heights a face reads uses it: an interior cell (1..W-2 x 1..H-2, open or
+    ///     blocked: its floor, ceiling and walls), or a border cell sharing an edge with one (the interior cell's walls
+    ///     read its floor and ceiling corners and its band slots). The four grid corner cells reach no face's heights.
+    ///     Retail: 6 prototypes in 3 zones are unplaced under this rule, each used only by grid corner cells (dstar_w 2,
+    ///     fearfrst 3, lakvan 1); the former open-cell rule counted raiders 34 of 99, crypt2 118 of 341, dstar_w 669 of
     ///     1,946, ffarena 71 of 965, azra 107 of 11,828.
     /// </summary>
     public static bool HasUnplacedPrototypes(ShadowkeyZoneMap map, int prototypeCount)
@@ -178,16 +195,32 @@ internal static class ShadowkeyModelCoverage
         ArgumentNullException.ThrowIfNull(map);
         var placed = new bool[prototypeCount];
         var distinct = 0;
-        foreach (var cell in map.Cells)
+        for (var y = 0; y < map.Height; y++)
         {
-            if (!cell.IsBlocked && cell.PrototypeIndex < prototypeCount && !placed[cell.PrototypeIndex])
+            for (var x = 0; x < map.Width; x++)
             {
-                placed[cell.PrototypeIndex] = true;
-                distinct++;
+                var cell = map.Cell(x, y);
+                if (ReachesAFace(map, x, y) && cell.PrototypeIndex < prototypeCount && !placed[cell.PrototypeIndex])
+                {
+                    placed[cell.PrototypeIndex] = true;
+                    distinct++;
+                }
             }
         }
 
         return distinct < prototypeCount;
+    }
+
+    /// <summary>Whether cell (x, y) is interior or a border cell sharing an edge with an interior cell.</summary>
+    private static bool ReachesAFace(ShadowkeyZoneMap map, int x, int y)
+    {
+        static bool Interior(ShadowkeyZoneMap grid, int column, int row)
+        {
+            return column >= 1 && row >= 1 && column <= grid.Width - 2 && row <= grid.Height - 2;
+        }
+
+        return Interior(map, x, y) || Interior(map, x - 1, y) || Interior(map, x + 1, y) || Interior(map, x, y - 1) ||
+               Interior(map, x, y + 1);
     }
 
     private static (string, string?) Row(string identity)

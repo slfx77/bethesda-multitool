@@ -13,25 +13,18 @@ using static BethesdaMultitool.Tests.Core.Modeling.Shadowkey.ShadowkeyModelTestS
 namespace BethesdaMultitool.Tests.Core.Modeling.Shadowkey;
 
 /// <summary>
-///     The zone reader's composed document (cut-2 plan section 4; slices 7 and 8) on builder zone sets: the terrain of
-///     the one face rule against the Python oracle's golden digests, the palette with its light table and no key (the
-///     game draws the magenta entry; reverse-engineered 2026-10-12), the textures, the sky, the placements with their
-///     matrices and keyed skins, and the refusals, each with its control.
+///     The zone reader's composed document (cut-2 plan section 4; slices 7 and 8; the zone textures 2026-10-26) on builder
+///     zone sets: the terrain of the one face rule, textured and lit, against the Python oracle's golden digests, the
+///     palette with its light table and no key (the game draws the magenta entry; reverse-engineered 2026-10-12), the
+///     textures and their light-row variants, the sky, the placements with their matrices and keyed skins, and the
+///     refusals, each with its control.
 /// </summary>
 public class ShadowkeyZoneModelReaderTests
 {
-    // The Python oracle's terrain digests of golden_zone (shadowkey_cover.py selfcheck, golden.terrain).
-    private const string GoldenFloor = "054006c9c8b326f46fb9b992009847b67787f69a09418c08b2059bb87b975896";
-    private const string GoldenCeiling = "bc511a5de5a3b75a1028964d2598a01456511a7c2071bc1ca7915b8d16c1f278";
-    private const string GoldenWall = "c94379188361a927c46a466a79a1ab3e8c5a2a1c642e57e26a5ffc2002a4731a";
-    private const string GoldenRiser = "12cbe8f1cdc294cefe142ab5f41aca69e0ba1fff3baa42f3eede391c02bf4426";
-    private const string GoldenDownstand = "49b580f961f2326a6395a4f91ad87dc35f3b96836542064d111491f2cf6cd6f5";
-
-    private static ScenePrimitive Terrain(ModelDocument document, string kind)
-    {
-        var mesh = document.Meshes.Single(static m => m.Name.EndsWith(" terrain", StringComparison.Ordinal));
-        return mesh.Primitives.Single(p => p.Name == kind);
-    }
+    // The Python oracle's digests of golden_zone (shadowkey_cover.py selfcheck, golden.terrain): the canonical terrain
+    // records and the (texture, row) variants (ShadowkeyTerrainDigest).
+    private const string GoldenTerrain = "fbf8c460f79a1d8e8be1f7e7aaca23d0addf6dfaa51d1404b9f99668db3eb264";
+    private const string GoldenVariants = "094a754309d4bc463aa0683a6ce2723ade372f7e1111e5b8204906ec10e17b2a";
 
     private static ShadowkeyTestBuilder.Zone PlacedZone(int extraPlacements = 0)
     {
@@ -68,26 +61,45 @@ public class ShadowkeyZoneModelReaderTests
         Assert.Equal("zones/testzone.zmp", document.SourceProvenance!.RelativePath);
         Assert.Equal(Digest(files["testzone.zmp"]), document.SourceProvenance.Sha256);
         Assert.Contains("multitoolComposition", document.ExtrasJson!, StringComparison.Ordinal);
-        Assert.Contains(document.Diagnostics, static d => d.Code == ShadowkeyModelDiagnostics.TileTexturingUnresolved);
+        Assert.Contains(document.Diagnostics, static d => d.Code == ShadowkeyModelDiagnostics.StaticFaceSelection);
+        Assert.DoesNotContain(document.Diagnostics, static d => d.Code == "bmt.shadowkey.zone.tile-texturing-unresolved");
     }
 
+    /// <summary>
+    ///     The golden zone (ShadowkeyTileQuadsTests.GoldenZone, the oracle's golden_zone byte for byte): 48 drawn triangles
+    ///     (main: 9 floor, 6 underside, 2 top, 13 riser, 10 downstand; roofs 4; sky lids 4; 4 zero-area triangles dropped)
+    ///     through 17 (texture, row) variants, rows 7 to 29, pinned by the oracle's terrain and variant digests. The
+    ///     raised cell (3, 2) nudges its grid corner (3, 2) by (+128, +128): cell (2, 2)'s floor reaches mesh unit
+    ///     (896, 640) at height 0 and its east riser at the raised floor's 0x100.
+    /// </summary>
     [Fact]
     public void TheTerrain_IsTheOneFaceRule_WithTheOraclesGoldenDigests()
     {
         var document = ReadZone(ShadowkeyTileQuadsTests.GoldenZone().Build(), "golden").Document;
 
-        Assert.Equal(GoldenFloor, Float32Digest(Positions(Terrain(document, "floor"))));
-        Assert.Equal(GoldenCeiling, Float32Digest(Positions(Terrain(document, "ceiling"))));
-        Assert.Equal(GoldenWall, Float32Digest(Positions(Terrain(document, "wall"))));
-        Assert.Equal(GoldenRiser, Float32Digest(Positions(Terrain(document, "riser"))));
-        Assert.Equal(GoldenDownstand, Float32Digest(Positions(Terrain(document, "downstand"))));
-        var floor = Terrain(document, "floor");
-        Assert.Equal(20, floor.Vertices.Count);
-        Assert.Equal(Enumerable.Repeat(4, 5), floor.Faces!.FaceSizes);
-        Assert.Equal(new[] { 0, 1, 2, 0, 2, 3 }, floor.Indices.Take(6));
-        Assert.Equal(SceneNormalMode.Flat, floor.NormalMode);
-        // Mesh units: the far corner of cell (2, 1) is (768, 512).
-        Assert.Contains(floor.Vertices, static v => v.Position == new Vector3(768, 512, 0x100));
+        var records = ShadowkeyTerrainDigest.Records(document, "golden");
+        var variants = ShadowkeyTerrainDigest.Variants(document, "golden");
+
+        Assert.Equal(GoldenTerrain, ShadowkeyTerrainDigest.Digest(records));
+        Assert.Equal(GoldenVariants, ShadowkeyTerrainDigest.VariantDigest(variants));
+        Assert.Equal(new[]
+            {
+                ("main/downstand", 10), ("main/floor", 9), ("main/riser", 13), ("main/top", 2), ("main/underside", 6),
+                ("roofs/top", 4), ("skyLids/top", 4)
+            },
+            ShadowkeyTerrainDigest.Triangles(records).Select(static pair => (pair.Key, pair.Value)));
+        Assert.Equal(17, variants.Count);
+        Assert.Equal((7, 29), (variants.Min(static v => v.Row), variants.Max(static v => v.Row)));
+        var row = JsonNode.Parse(document.NativeStates
+            .Single(static s => s.Kind == ShadowkeyModelNativeState.ZoneTerrainKind).PayloadJson)!;
+        Assert.Equal(48, row["kept"]!.GetValue<int>());
+        Assert.Equal(4, row["degenerate"]!.GetValue<int>());
+        Assert.Contains(document.Diagnostics, static d => d.Code == ShadowkeyModelDiagnostics.FoldedTriangles);
+        var main = document.Meshes.Single(static m => m.Name.EndsWith("golden terrain", StringComparison.Ordinal));
+        Assert.Contains(main.Primitives.Where(static p => p.Name.StartsWith("floor/", StringComparison.Ordinal))
+            .SelectMany(static p => p.Vertices), static v => v.Position == new Vector3(896, 640, 0));
+        Assert.Contains(main.Primitives.Where(static p => p.Name.StartsWith("riser/", StringComparison.Ordinal))
+            .SelectMany(static p => p.Vertices), static v => v.Position == new Vector3(896, 640, 0x100));
     }
 
     /// <summary>
@@ -126,12 +138,14 @@ public class ShadowkeyZoneModelReaderTests
 
         var document = ReadZone(files).Document;
 
-        // The composed zone also holds the sky's skin image (cut-2 review finding 10), so count the textures by their
-        // container, as the Bucket-B oracle does: the builder writes two .ztx textures and one sky (its 256 x 256 window).
+        // The composed zone also holds the terrain's light-row variants and the sky's skin image (cut-2 review finding 10),
+        // so count the textures by their container, as the Bucket-B oracle does: the builder writes two .ztx textures, the
+        // default zone draws them through row 4 (two variants) and one sky (its 256 x 256 window).
         var textures = document.Images.Where(static i => i.Source?.Container == ShadowkeyModelImages.TextureContainer)
             .ToList();
         Assert.Equal(2, textures.Count);
-        Assert.Equal(3, document.Images.Count);
+        Assert.Equal(2, document.Images.Count(static i => i.Source?.Container == ShadowkeyModelImages.LightRowContainer));
+        Assert.Equal(5, document.Images.Count);
         Assert.Single(document.Images, static i => i.Source?.Container == ShadowkeyModelImages.SkinContainer);
         var image = textures[1];
         Assert.Equal(0, image.Source!.PaletteIndex);
@@ -155,20 +169,34 @@ public class ShadowkeyZoneModelReaderTests
         Assert.Equal(new byte[] { 255, 0, 255, 255 }, magenta.Rgba().AsSpan(121 * 128 * 4, 4).ToArray());
     }
 
+    /// <summary>
+    ///     The terrain's materials are one per (texture, row) variant in first-use order, each bound to its variant image,
+    ///     whose input is the base image of that texture, and each used: surfaces 0 and 2 draw texture 1 and surface 1
+    ///     texture 0 here, so the first floor binds <c>testzone.ztx01@r04</c> and the first underside
+    ///     <c>testzone.ztx00@r04</c>. The former neutral kind materials and per-surface materials are gone.
+    /// </summary>
     [Fact]
-    public void TheMaterials_AreFiveNeutralKindsThenOnePerSurface_UsedByNoPrimitive()
+    public void TheMaterials_AreOnePerVariant_EachBoundToItsVariantImage_AndUsed()
     {
         var document = ReadZone(new ShadowkeyTestBuilder.Zone { SurfaceTextures = [1, 0, 1] }.Build()).Document;
 
-        var terrainMaterials = document.Materials.Take(5).ToList();
-        Assert.All(terrainMaterials, static m => Assert.Null(m.Texture));
-        var surfaces = document.Materials.Where(static m => m.Name.Contains(".surface", StringComparison.Ordinal)).ToList();
-        Assert.Equal(3, surfaces.Count);
-        Assert.Equal(new[] { 1, 0, 1 }, surfaces.Select(static m => m.Texture!.Value.ImageIndex));
-        Assert.All(surfaces, static m => Assert.Equal(SceneAlphaMode.Opaque, m.AlphaMode));
+        var terrain = document.Materials.Take(2).ToList();
+        Assert.EndsWith("testzone.ztx01@r04", terrain[0].Name, StringComparison.Ordinal);
+        Assert.EndsWith("testzone.ztx00@r04", terrain[1].Name, StringComparison.Ordinal);
+        var textures = Enumerable.Range(0, document.Images.Count)
+            .Where(i => document.Images[i].Source?.Container == ShadowkeyModelImages.TextureContainer).ToList();
+        foreach (var (material, texture) in terrain.Zip(new[] { 1, 0 }))
+        {
+            var image = document.Images[material.Texture!.Value.ImageIndex];
+            Assert.Equal(material.Name, image.Name);
+            Assert.Equal(new[] { textures[texture] }, image.Source!.Derivation!.InputImageIndices);
+            Assert.Equal(SceneAlphaMode.Opaque, material.AlphaMode);
+        }
+
         var used = document.Meshes.SelectMany(static m => m.Primitives).Select(static p => p.MaterialIndex).ToHashSet();
-        Assert.DoesNotContain(used, index => index is { } i && document.Materials[i].Name.Contains(".surface",
-            StringComparison.Ordinal));
+        Assert.Contains(0, used);
+        Assert.Contains(1, used);
+        Assert.DoesNotContain(document.Materials, static m => m.Name.Contains(".surface", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -345,29 +373,61 @@ public class ShadowkeyZoneModelReaderTests
 
         Assert.Equal(new[]
             {
-                "zmp:header", "zmp:cells", "zcp:heights", "zcp:slots-edges-extra-shade", "sur", "ztx:0", "ztx:1", "pal",
-                "zlu", "zfg", "zsk", "ent:0", "ent:angles-0-1", "zon", "pth", "stn", "sta", "models-list"
+                "zmp:header", "zmp:cells", "zcp:heights", "zcp:bytes-33-34", "sur", "ztx:0", "ztx:1", "pal", "zlu",
+                "zfg", "zsk", "ent:0", "ent:angles-0-1", "zon", "pth", "stn", "sta", "models-list"
             },
             metadata.Coverage.Elements.Select(static e => e.Identity));
         Assert.Equal(0, metadata.Coverage.DroppedCount);
+        Assert.Equal(ModelSourceCoverageKind.Typed, metadata.Coverage.GetClassification("sur").Kind);
+        Assert.Equal(ModelSourceCoverageKind.NativeOnly, metadata.Coverage.GetClassification("zcp:bytes-33-34").Kind);
+        Assert.Equal(ModelSourceCoverageKind.NativeOnly, metadata.Coverage.GetClassification("zfg").Kind);
         var kinds = metadata.Document.NativeStates.Select(static s => s.Kind).ToHashSet();
         foreach (var kind in new[]
                  {
                      ShadowkeyModelNativeState.ZoneHeaderKind, ShadowkeyModelNativeState.ZoneCellsKind,
                      ShadowkeyModelNativeState.ZonePrototypesKind, ShadowkeyModelNativeState.ZoneSurfacesKind,
-                     ShadowkeyModelNativeState.ZoneFogKind, ShadowkeyModelNativeState.ZoneTriggersKind,
-                     ShadowkeyModelNativeState.ZonePathsKind, ShadowkeyModelNativeState.ZoneLocksKind,
-                     ShadowkeyModelNativeState.ZoneStaKind, ShadowkeyModelNativeState.ZonePlacementsKind,
-                     ShadowkeyModelNativeState.MeshHeaderKind
+                     ShadowkeyModelNativeState.ZoneTerrainKind, ShadowkeyModelNativeState.ZoneFogKind,
+                     ShadowkeyModelNativeState.ZoneTriggersKind, ShadowkeyModelNativeState.ZonePathsKind,
+                     ShadowkeyModelNativeState.ZoneLocksKind, ShadowkeyModelNativeState.ZoneStaKind,
+                     ShadowkeyModelNativeState.ZonePlacementsKind, ShadowkeyModelNativeState.MeshHeaderKind
                  })
         {
             Assert.Contains(kind, kinds);
         }
 
+        // Review S3: the rows the 6R51.APP reading changed are version 2, the rest version 1.
+        Assert.All(metadata.Document.NativeStates.Where(static s => s.Kind is ShadowkeyModelNativeState.ZoneCellsKind
+                or ShadowkeyModelNativeState.ZonePrototypesKind or ShadowkeyModelNativeState.ZoneSurfacesKind
+                or ShadowkeyModelNativeState.ZoneTerrainKind),
+            static s => Assert.Equal(ShadowkeyModelNativeState.ZoneReadPayloadVersion, s.Version));
+        Assert.Equal(ShadowkeyModelNativeState.PayloadVersion, metadata.Document.NativeStates
+            .Single(static s => s.Kind == ShadowkeyModelNativeState.ZoneFogKind).Version);
         Assert.False(metadata.Document.NativeStates.Single(static s => s.Kind == ShadowkeyModelNativeState.ZoneCellsKind)
             .HasRawContent);
-        Assert.Equal(6 * 4, full.Document.NativeStates.Single(static s => s.Kind == ShadowkeyModelNativeState.ZoneCellsKind)
+        // The 4 x 4 default grid: 16 cells of 6 bytes.
+        Assert.Equal(6 * 16, full.Document.NativeStates.Single(static s => s.Kind == ShadowkeyModelNativeState.ZoneCellsKind)
             .RawByteLength);
+    }
+
+    /// <summary>
+    ///     A <c>.sur</c> row that scrolls (flag 0x80) adds the NativeOnly <c>sur:scroll</c> element after <c>sur</c>; the
+    ///     terrain is drawn at frame 0. Control: the default zone's rows do not scroll and carry no such element.
+    /// </summary>
+    [Fact]
+    public void AScrollingSurface_HasItsOwnNativeOnlyElement()
+    {
+        var scrolling = ReadZone(new ShadowkeyTestBuilder.Zone
+        {
+            Surfaces = [new ShadowkeyTestBuilder.Surface(7, 7, 0, 0, ShadowkeySurface.ScrollVFlag, 0),
+                ShadowkeyTestBuilder.Surface.Plain(1)]
+        }.Build());
+        var plain = ReadZone(new ShadowkeyTestBuilder.Zone().Build());
+
+        var identities = scrolling.Coverage.Elements.Select(static e => e.Identity).ToList();
+        Assert.Equal(identities.IndexOf("sur") + 1, identities.IndexOf(ShadowkeyModelCoverage.SurfaceScrollIdentity));
+        Assert.Equal(ModelSourceCoverageKind.NativeOnly,
+            scrolling.Coverage.GetClassification(ShadowkeyModelCoverage.SurfaceScrollIdentity).Kind);
+        Assert.DoesNotContain(plain.Coverage.Elements, static e => e.Identity == ShadowkeyModelCoverage.SurfaceScrollIdentity);
     }
 
     /// <summary>
@@ -439,52 +499,60 @@ public class ShadowkeyZoneModelReaderTests
     }
 
     /// <summary>
-    ///     A prototype only blocked cells use (cut-2 review finding 4): the terrain draws none of its corner heights, so the
-    ///     prototypes row keeps every record's corners, the cells row keeps every cell's prototype index (the join to the
-    ///     surface slots and edge bytes), and the census gives those heights their own NativeOnly element. Control: with
-    ///     the second cell open the element disappears, and its heights reach the terrain.
+    ///     A prototype no drawn face reaches (cut-2 review finding 4, under the interior-cell rule of 2026-10-26, review S4):
+    ///     used only by the grid corner cell (0, 0), which neither is interior nor borders an interior cell, so the terrain
+    ///     draws none of its corner heights; the prototypes row keeps every record's corners, the cells row every cell's
+    ///     prototype index, and the census gives those heights their own NativeOnly element. Control: the same prototype on
+    ///     the border cell (1, 0), the -row neighbor of interior cell (1, 1), paints (1, 1)'s riser and downstand toward it
+    ///     with its slots 29 and 25 and their corners read its heights (0x110 at slot 1, 0x310), and the element disappears.
     /// </summary>
     [Fact]
-    public void APrototypeOnlyBlockedCellsUse_KeepsItsCornersInNativeState_AndItsOwnCensusElement()
+    public void APrototypeNoDrawnFaceReaches_KeepsItsCornersInNativeState_AndItsOwnCensusElement()
     {
-        var raised = new ShadowkeyTestBuilder.Prototype([0x100, 0x110, 0x120, 0x130], [0x300, 0x310, 0x320, 0x330]);
-        ShadowkeyTestBuilder.Zone TwoCells(byte secondFlags)
+        var raised = new ShadowkeyTestBuilder.Prototype([0x100, 0x110, 0x120, 0x130], [0x300, 0x310, 0x320, 0x330])
         {
+            WallSlots = [0, 0, 0, 0, 1, 1, 1, 1]
+        };
+        ShadowkeyTestBuilder.Zone RaisedAt(int cell)
+        {
+            var cells = Enumerable.Repeat(((byte)0, (ushort)0), 12).ToArray();
+            cells[cell] = (0, 1);
             return new ShadowkeyTestBuilder.Zone
             {
-                Width = 2, Height = 1, Cells = [(0, 0), (secondFlags, 1)],
-                Prototypes = [ShadowkeyTestBuilder.Prototype.Flat, raised]
+                Width = 4, Height = 3, Cells = cells, Prototypes = [ShadowkeyTestBuilder.Prototype.Flat, raised]
             };
         }
 
-        var blocked = ReadZone(TwoCells(ShadowkeyMapCell.BlockedFlag).Build());
-        var open = ReadZone(TwoCells(0).Build());
+        var corner = ReadZone(RaisedAt(0).Build());
+        var border = ReadZone(RaisedAt(1).Build());
 
         Assert.Equal(ModelSourceCoverageKind.NativeOnly,
-            blocked.Coverage.GetClassification(ShadowkeyModelCoverage.UnplacedHeightsIdentity).Kind);
+            corner.Coverage.GetClassification(ShadowkeyModelCoverage.UnplacedHeightsIdentity).Kind);
         Assert.Equal(new[] { "zmp:header", "zmp:cells", "zcp:heights", ShadowkeyModelCoverage.UnplacedHeightsIdentity },
-            blocked.Coverage.Elements.Take(4).Select(static e => e.Identity));
-        var cells = JsonNode.Parse(blocked.Document.NativeStates
+            corner.Coverage.Elements.Take(4).Select(static e => e.Identity));
+        var cells = JsonNode.Parse(corner.Document.NativeStates
             .Single(static s => s.Kind == ShadowkeyModelNativeState.ZoneCellsKind).PayloadJson)!;
-        Assert.Equal(new[] { 0, 1 }, cells["prototype"]!.AsArray().Select(static v => v!.GetValue<int>()));
-        var prototypes = JsonNode.Parse(blocked.Document.NativeStates
+        Assert.Equal(new[] { 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 },
+            cells["prototype"]!.AsArray().Select(static v => v!.GetValue<int>()));
+        var prototypes = JsonNode.Parse(corner.Document.NativeStates
             .Single(static s => s.Kind == ShadowkeyModelNativeState.ZonePrototypesKind).PayloadJson)!;
         Assert.Equal(new[] { 0x100, 0x110, 0x120, 0x130 },
             prototypes["floorCorners"]![1]!.AsArray().Select(static v => v!.GetValue<int>()));
         Assert.Equal(new[] { 0x300, 0x310, 0x320, 0x330 },
             prototypes["ceilingCorners"]![1]!.AsArray().Select(static v => v!.GetValue<int>()));
         // Without the native arrays those heights would exist nowhere: no terrain vertex carries 0x110.
-        Assert.DoesNotContain(TerrainHeights(blocked.Document), static z => z == 0x110);
+        Assert.DoesNotContain(TerrainHeights(corner.Document), static z => z == 0x110);
 
-        Assert.DoesNotContain(open.Coverage.Elements,
+        Assert.DoesNotContain(border.Coverage.Elements,
             static e => e.Identity == ShadowkeyModelCoverage.UnplacedHeightsIdentity);
-        Assert.Contains(TerrainHeights(open.Document), static z => z == 0x110);
+        Assert.Contains(TerrainHeights(border.Document), static z => z == 0x110);
+        Assert.Contains(TerrainHeights(border.Document), static z => z == 0x310);
     }
 
     private static IEnumerable<float> TerrainHeights(ModelDocument document)
     {
-        return document.Meshes.Single(static m => m.Name.EndsWith(" terrain", StringComparison.Ordinal)).Primitives
-            .SelectMany(static p => p.Vertices).Select(static v => v.Position.Z);
+        return document.Meshes.Where(static m => m.Name.Contains(" terrain", StringComparison.Ordinal))
+            .SelectMany(static m => m.Primitives).SelectMany(static p => p.Vertices).Select(static v => v.Position.Z);
     }
 
     private static int ModelSceneComposerLimit()

@@ -7,8 +7,9 @@ using Slfx77.Multitool.Core.Models.Sources;
 namespace BethesdaMultitool.Core.Modeling.Shadowkey;
 
 /// <summary>
-///     The native-state rows of the Shadowkey mesh and zone documents (cut-2 plan sections 3.7 and 4.6), each at payload
-///     version <see cref="PayloadVersion" /> and on the document unless stated. Raw bytes are retained only with
+///     The native-state rows of the Shadowkey mesh and zone documents (cut-2 plan sections 3.7 and 4.6), each on the
+///     document unless stated, at payload version <see cref="PayloadVersion" /> except the zone cells, prototypes,
+///     surfaces and terrain rows, at <see cref="ZoneReadPayloadVersion" />. Raw bytes are retained only with
 ///     <see cref="ModelNativeDetail.Full" />.
 /// </summary>
 /// <remarks>
@@ -24,18 +25,28 @@ namespace BethesdaMultitool.Core.Modeling.Shadowkey;
 ///     </para>
 ///     <para>
 ///         Zone: header, cells (with each cell's prototype index), prototypes (every field, the corner heights included,
-///         since the terrain draws only the prototypes an open cell uses; cut-2 review finding 4), surfaces, fog,
-///         triggers, paths, locks, the
-///         <c>.sta</c> records and the placements. The prototype and placement rows split by record range
+///         since the terrain draws only the prototypes an interior cell, or a border cell beside one, uses; cut-2 review
+///         finding 4), surfaces, fog, triggers, paths, locks, the
+///         <c>.sta</c> records, the placements and the terrain (<see cref="ZoneTerrainKind" />: the rules it was built by,
+///         its faces and triangles per node and kind, the folds and the light variants). The prototype and placement rows
+///         split by record range
 ///         (<see cref="PrototypesPerRow" />, <see cref="PlacementsPerRow" />) so no payload approaches
 ///         <see cref="SceneNativeState.MaximumPayloadCharacters" /> (azra's 11,828 prototypes are about 0.8 M characters in
 ///         one piece).
 ///     </para>
+///     <para>
+///         Version 2 (2026-10-26) is the cells, prototypes and surfaces rows with the fields read from <c>6R51.APP</c>
+///         (<c>docs/formats/shadowkey-6r51-zone-textures-20261026.md</c>) and the new terrain row; BMT reads no row back,
+///         so the version only tells a consumer which field names to expect. The mesh rows stay at version 1.
+///     </para>
 /// </remarks>
 internal static class ShadowkeyModelNativeState
 {
-    /// <summary>The payload schema version of every kind.</summary>
+    /// <summary>The payload schema version of every kind but the four of <see cref="ZoneReadPayloadVersion" />.</summary>
     public const int PayloadVersion = 1;
+
+    /// <summary>The payload schema version of the zone cells, prototypes, surfaces and terrain rows (2026-10-26).</summary>
+    public const int ZoneReadPayloadVersion = 2;
 
     /// <summary>The mesh header row kind.</summary>
     public const string MeshHeaderKind = "bmt.shadowkey.mesh.header";
@@ -86,6 +97,9 @@ internal static class ShadowkeyModelNativeState
 
     /// <summary>The zone placement row kind.</summary>
     public const string ZonePlacementsKind = "bmt.shadowkey.zone.placements";
+
+    /// <summary>The zone terrain row kind.</summary>
+    public const string ZoneTerrainKind = "bmt.shadowkey.zone.terrain";
 
     /// <summary>Prototype records per row.</summary>
     public const int PrototypesPerRow = 2048;
@@ -303,30 +317,38 @@ internal static class ShadowkeyModelNativeState
     }
 
     /// <summary>The zone rows (see the type remarks).</summary>
+    /// <param name="zone">The zone set.</param>
+    /// <param name="placements">Each placement's chain.</param>
+    /// <param name="detail">Whether raw bytes are retained.</param>
+    /// <param name="terrain">The terrain document's result, for the terrain row.</param>
+    /// <param name="terrainNodeOffset">The terrain placement's first node in the composed document.</param>
     public static IReadOnlyList<SceneNativeState> Zone(ShadowkeyZoneSet zone, IReadOnlyList<ShadowkeyZonePlacement> placements,
-        ModelNativeDetail detail)
+        ModelNativeDetail detail, ShadowkeyZoneTerrainResult terrain, int terrainNodeOffset)
     {
         ArgumentNullException.ThrowIfNull(zone);
         ArgumentNullException.ThrowIfNull(placements);
+        ArgumentNullException.ThrowIfNull(terrain);
         var full = detail == ModelNativeDetail.Full;
         var document = new SceneElementRef(SceneElementKind.Document);
         var rows = new List<SceneNativeState>
         {
             new(document, ZoneHeaderKind, PayloadVersion, Header(zone).ToJsonString(),
                 zone.Location(zone.Stem + ".zmp")),
-            new(document, ZoneCellsKind, PayloadVersion, Cells(zone.Map).ToJsonString(),
+            new(document, ZoneCellsKind, ZoneReadPayloadVersion, Cells(zone.Map).ToJsonString(),
                 zone.Location(zone.Stem + ".zmp"),
                 full ? (ReadOnlyMemory<byte>?)zone.Inflated(".zmp")[ShadowkeyZoneMap.HeaderLength..] : null)
         };
         for (var first = 0; first < zone.Prototypes.Count; first += PrototypesPerRow)
         {
-            rows.Add(new SceneNativeState(document, ZonePrototypesKind, PayloadVersion,
+            rows.Add(new SceneNativeState(document, ZonePrototypesKind, ZoneReadPayloadVersion,
                 Prototypes(zone.Prototypes, first, Math.Min(PrototypesPerRow, zone.Prototypes.Count - first))
                     .ToJsonString(), zone.Location(zone.Stem + ".zcp")));
         }
 
-        rows.Add(new SceneNativeState(document, ZoneSurfacesKind, PayloadVersion, Surfaces(zone.Surfaces).ToJsonString(),
-            zone.Location(zone.Stem + ".sur")));
+        rows.Add(new SceneNativeState(document, ZoneSurfacesKind, ZoneReadPayloadVersion,
+            Surfaces(zone.Surfaces).ToJsonString(), zone.Location(zone.Stem + ".sur")));
+        rows.Add(new SceneNativeState(document, ZoneTerrainKind, ZoneReadPayloadVersion,
+            Terrain(terrain, terrainNodeOffset).ToJsonString(), zone.Location(zone.Stem + ".zmp")));
         rows.Add(new SceneNativeState(document, ZoneFogKind, PayloadVersion, Fog(zone.Fog, zone.Inflated(".zfg"))
                 .ToJsonString(), zone.Location(zone.Stem + ".zfg"),
             full ? (ReadOnlyMemory<byte>?)zone.Inflated(".zfg") : null));
@@ -398,54 +420,71 @@ internal static class ShadowkeyModelNativeState
             ["flags2"] = new JsonArray(flags2),
             ["raw"] = new JsonArray(raw),
             ["prototype"] = new JsonArray(prototype),
-            ["note"] = "row-major, x fastest; only flag 0x02 (blocked) and the prototype index (+4, an index into the " +
-                       ".zcp table, which joins a cell to its surface slots and edge bytes) are settled; the u16 at +2 " +
-                       "has two rival readings (ShadowkeyMapCell) and is kept whole"
+            ["note"] = "row-major, x fastest; raw is the cell's 8.8 light, the light of grid corner (x, y) (calc_lights " +
+                       "0x1000F130 reproduces it on 331,776 of 331,776 retail cells); flags 0x01 light source, 0x02 " +
+                       "blocked, 0x04 floor drawn from below, 0x08 see-through (camera-side tests skipped), 0x10 and 0x20 " +
+                       "the light-row offset k, 0x40 ceiling reference = ceiling corner 3 (6R51.APP, read and emulated " +
+                       "2026-10-26); flag 0x80 and flags2 are not read by the zone draw path; prototype indexes the .zcp"
         };
     }
 
     private static JsonObject Prototypes(IReadOnlyList<ShadowkeyCellPrototype> records, int first, int count)
     {
-        var shade = new JsonNode?[count];
+        var ambientLight = new JsonNode?[count];
         var padding = new JsonNode?[count];
         var referenceFloor = new JsonNode?[count];
         var referenceCeiling = new JsonNode?[count];
         var floorCorners = new JsonNode?[count];
         var ceilingCorners = new JsonNode?[count];
-        var slots = new JsonNode?[count];
-        var edges = new JsonNode?[count];
-        var extra = new JsonNode?[count];
+        var wallSlots = new JsonNode?[count];
+        var undersideSurface = new JsonNode?[count];
+        var topSurface = new JsonNode?[count];
+        var floorSurface = new JsonNode?[count];
+        var byte33 = new JsonNode?[count];
+        var byte34 = new JsonNode?[count];
+        var nudge = new JsonNode?[count];
         for (var i = 0; i < count; i++)
         {
             var record = records[first + i];
-            shade[i] = JsonValue.Create(record.Shade);
+            ambientLight[i] = JsonValue.Create(record.AmbientLight);
             padding[i] = JsonValue.Create(record.Padding);
             referenceFloor[i] = JsonValue.Create(record.ReferenceFloor);
             referenceCeiling[i] = JsonValue.Create(record.ReferenceCeiling);
             floorCorners[i] = Shorts(record.FloorCorners);
             ceilingCorners[i] = Shorts(record.CeilingCorners);
-            slots[i] = new JsonArray(record.SurfaceSlots.Select(static value => (JsonNode?)JsonValue.Create(value)).ToArray());
-            edges[i] = new JsonArray(record.Edge.Select(static value => (JsonNode?)JsonValue.Create(value)).ToArray());
-            extra[i] = JsonValue.Create(record.Extra);
+            wallSlots[i] = new JsonArray(record.SurfaceSlots.Select(static value => (JsonNode?)JsonValue.Create(value)).ToArray());
+            undersideSurface[i] = JsonValue.Create(record.UndersideSurface);
+            topSurface[i] = JsonValue.Create(record.TopSurface);
+            floorSurface[i] = JsonValue.Create(record.FloorSurface);
+            byte33[i] = JsonValue.Create(record.Byte33);
+            byte34[i] = JsonValue.Create(record.Byte34);
+            nudge[i] = JsonValue.Create(record.Nudge);
         }
 
         return new JsonObject
         {
             ["first"] = first,
             ["count"] = count,
-            ["shade"] = new JsonArray(shade),
+            ["ambientLight"] = new JsonArray(ambientLight),
             ["padding"] = new JsonArray(padding),
             ["referenceFloor"] = new JsonArray(referenceFloor),
             ["referenceCeiling"] = new JsonArray(referenceCeiling),
             ["floorCorners"] = new JsonArray(floorCorners),
             ["ceilingCorners"] = new JsonArray(ceilingCorners),
-            ["surfaceSlots"] = new JsonArray(slots),
-            ["edges"] = new JsonArray(edges),
-            ["extra"] = new JsonArray(extra),
-            ["note"] = "corner heights are raw 8.8 in slot order (slot 0 = (x, y+1), 1 = (x+1, y+1), 2 = (x+1, y), " +
-                       "3 = (x, y)); the terrain draws them only for prototypes an open cell uses, so every record " +
-                       "keeps them here; the other fields are unresolved (the eight slots are four edge directions x " +
-                       "two bands, measured 0.94; floors and ceilings open)"
+            ["wallSlots"] = new JsonArray(wallSlots),
+            ["undersideSurface"] = new JsonArray(undersideSurface),
+            ["topSurface"] = new JsonArray(topSurface),
+            ["floorSurface"] = new JsonArray(floorSurface),
+            ["byte33"] = new JsonArray(byte33),
+            ["byte34"] = new JsonArray(byte34),
+            ["nudge"] = new JsonArray(nudge),
+            ["note"] = "byte 0 the ambient light calc_lights adds shifted left 8; +2/+4 the eye-height references of the " +
+                       "floor and ceiling; corner heights raw 8.8 in slot order (slot 0 = (x, y+1), 1 = (x+1, y+1), " +
+                       "2 = (x+1, y), 3 = (x, y)); wallSlots bytes 22..25 the downstand and 26..29 the riser surfaces of " +
+                       "the -x, +x, -row, +row sides (a neighbor drawing a wall toward the cell paints it with them); " +
+                       "30 underside, 31 top, 32 floor surfaces; 33 and 34 not read by the zone draw path; 35 the corner " +
+                       "nudge (6R51.APP, read and emulated 2026-10-26); the terrain draws the heights only of prototypes " +
+                       "an interior cell, or a border cell beside one, uses, so every record keeps them here"
         };
     }
 
@@ -463,11 +502,100 @@ internal static class ShadowkeyModelNativeState
             rows.Add((JsonNode)new JsonObject
             {
                 ["log2U"] = surface.Log2U, ["log2V"] = surface.Log2V, ["offsetU"] = surface.OffsetU,
-                ["offsetV"] = surface.OffsetV, ["flags"] = surface.Flags, ["texture"] = surface.TextureIndex
+                ["offsetV"] = surface.OffsetV, ["flags"] = surface.Flags, ["texture"] = surface.TextureIndex,
+                ["drawnTexture"] = surface.DrawnTextureIndex
             });
         }
 
-        return new JsonObject { ["surfaces"] = rows };
+        return new JsonObject
+        {
+            ["surfaces"] = rows,
+            ["note"] = "log2U and log2V are the u and v SHIFTS (2^s texels per tile), offsetU and offsetV are added " +
+                       "before them in 1/256 tile; flags 0x01 negate v, 0x02 negate u (and swap the x-edge wall modes), " +
+                       "0x20 not drawn, 0x40 and 0x80 scroll u and v by 4/256 tile per rendered frame (not drawn); " +
+                       "drawnTexture is byte 7 loaded signed and clamped to 0 (6R51.APP 0x1005D7B4..0x1005D800, read " +
+                       "and emulated 2026-10-26)"
+        };
+    }
+
+    private static JsonObject Terrain(ShadowkeyZoneTerrainResult terrain, int nodeOffset)
+    {
+        var census = terrain.Census;
+        JsonObject PerKind(Func<ShadowkeyTerrainNode, ShadowkeyTileQuadKind, int> count, ShadowkeyTerrainNode node)
+        {
+            var row = new JsonObject();
+            foreach (var kind in ShadowkeyZoneTerrain.Kinds)
+            {
+                if (count(node, kind) is var value and > 0)
+                {
+                    row[ShadowkeyZoneTerrain.KindName(kind)] = value;
+                }
+            }
+
+            return row;
+        }
+
+        var faces = new JsonObject();
+        var triangles = new JsonObject();
+        var invertedKept = new JsonObject();
+        foreach (var node in ShadowkeyZoneTerrain.Nodes)
+        {
+            faces[NodeKey(node)] = PerKind(census.Faces, node);
+            triangles[NodeKey(node)] = PerKind(census.Triangles, node);
+        }
+
+        foreach (var kind in ShadowkeyZoneTerrain.Kinds)
+        {
+            if (census.InvertedKept(kind) is var kept and > 0)
+            {
+                invertedKept[ShadowkeyZoneTerrain.KindName(kind)] = kept;
+            }
+        }
+
+        var variants = new JsonArray();
+        for (var i = 0; i < census.Variants.Count; i++)
+        {
+            var (texture, row) = census.Variants[i];
+            variants.Add((JsonNode)new JsonArray(texture, row, terrain.BaseImageCount + i, i));
+        }
+
+        return new JsonObject
+        {
+            ["faceRule"] = ShadowkeyZoneShading.FaceRule,
+            ["uvRule"] = ShadowkeyZoneShading.UvRule,
+            ["lightRule"] = ShadowkeyZoneShading.LightRule,
+            ["fogCurve"] = "not drawn: level min(15, ((z x W+0x5C8) >> 8) >> 12), W+0x5C8 = 0x10000 / 12 at the default " +
+                           "zoom, so 4/3 of a level per tile of view depth and 15 from 11.25 tiles, through the .zfg",
+            ["sourceQuad"] = "each game quad (v0..v3) is drawn as the drawer triangles (v0, v1, v2) and (v0, v2, v3), " +
+                             "written (v2, v1, v0) and (v3, v2, v0) for the document frame; the two may take two " +
+                             "materials, so no face list is stated",
+            ["nodes"] = new JsonObject
+            {
+                ["main"] = nodeOffset,
+                ["roofs"] = terrain.RoofsNode is { } roofs ? JsonValue.Create(nodeOffset + roofs) : null,
+                ["skyLids"] = terrain.SkyLidsNode is { } lids ? JsonValue.Create(nodeOffset + lids) : null
+            },
+            ["faces"] = faces,
+            ["triangles"] = triangles,
+            ["kept"] = census.KeptTriangles,
+            ["invertedDropped"] = census.InvertedDropped,
+            ["invertedKept"] = invertedKept,
+            ["edgeOn"] = census.EdgeOn,
+            ["degenerate"] = census.Degenerate,
+            ["variantFields"] = new JsonArray("texture", "row", "image", "material"),
+            ["variants"] = variants
+        };
+    }
+
+    /// <summary>The terrain row's name of a node.</summary>
+    private static string NodeKey(ShadowkeyTerrainNode node)
+    {
+        return node switch
+        {
+            ShadowkeyTerrainNode.Main => "main",
+            ShadowkeyTerrainNode.Roofs => "roofs",
+            _ => "skyLids"
+        };
     }
 
     private static JsonObject Fog(ShadowkeyFogTable fog, ReadOnlySpan<byte> inflated)

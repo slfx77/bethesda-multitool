@@ -6,10 +6,13 @@ expectations check is not applicable: no checked-in record describes them); ever
 ``synthetic_control_exercise``; a list of hand-made faults, each in a copy of a set's dump or coverage report, fails exactly
 at the label it targets (a wrong header count, a missing frame row, a wrong unit or basis, a wrong diagnostic, a skin
 image's original, a normal mode, a point index, a clip time, a census kind, a Dropped census element, a placement matrix,
-a placed slot, the palette key, a texture's palette index, the sky's transform); the expectations check fails at the key a
-copied record alters and passes on an unaltered copy; the scope admits the plan's reasons on their targets and refuses
-others (a Faces row off the terrain, an exclusive-layer omission on the default skin or on a one-skin record, an unknown
-reason).
+a placed slot, the palette key, a texture's palette index, the sky's transform, and since the zone textures of
+2026-10-26 a drawer triangle written unreversed, a light-row variant drawn through the .pal, a bilinear terrain sampler,
+a light-row PNG with a changed aspect ratio, the roofs layer set off by default, the nudge read from byte 34, a terrain
+row count); the expectations check fails at the
+key a copied record alters and passes on an unaltered copy; the scope admits the plan's reasons on their targets and
+refuses others (a Faces row on any target, the terrain included, since no primitive states a face list; an
+exclusive-layer omission on the default skin or on a one-skin record; an unknown reason).
 
 ``--corpus`` (needs the Shadowkey application directory): every cover slot and zone decoded, a document built from the
 decode as the reader plans it (``shadowkey_gate2_synthetic.slot_document`` / ``zone_document``), and hop A run on it:
@@ -146,10 +149,35 @@ def synthetic_checks(work):
     fault('zone', zone, 'a texture bound to no palette',
           lambda d: next(i for i in d['images'] if i['source']['container'] == hop.TEXTURE_CONTAINER)['source'].__setitem__('paletteIndex', None),
           'textures/0/paletteIndex', 'A3')
-    fault('zone', zone, 'the terrain triangles split on the other diagonal',
-          lambda d: d['meshes'][0]['primitives'][0].__setitem__('indices', [i for q in range(len(d['meshes'][0]['primitives'][0]['indices']) // 6)
-                                                                            for i in (4 * q, 4 * q + 1, 4 * q + 3, 4 * q + 1, 4 * q + 2, 4 * q + 3)]),
-          'terrain/floor/indices', 'A3')
+    def unreversed(d):
+        vertices = d['meshes'][0]['primitives'][0]['vertices']
+        vertices[0], vertices[2] = vertices[2], vertices[0]
+    fault('zone', zone, 'a terrain triangle written in the drawer\'s order, not reversed', unreversed, 'terrain/main/positions', 'A3')
+
+    def variant_through_pal(d):
+        variant = next(i for i in d['images'] if i['source']['container'] == hop.LIGHT_ROW_CONTAINER)
+        base = d['images'][variant['source']['derivation']['inputImageIndices'][0]]
+        variant['source']['derivation']['payload'] = dict(base['source']['standardPayload']['payload'])
+    fault('zone', zone, 'a light-row variant drawn through the .pal, not its .zlu row', variant_through_pal,
+          'terrain/variants/0/plte', 'A3')
+    def variant_changed_aspect(d):
+        variant = next(i for i in d['images'] if i['source']['container'] == hop.LIGHT_ROW_CONTAINER)
+        derivation = variant['source']['derivation']
+        _, _, palette, indices = hop.png_pixels(hop.decode_b64(derivation['payload']['content']))
+        # Keep every index and palette entry, and leave both descriptors claiming 128 x 128: only the PNG shape changes.
+        png = synthetic.indexed_png(256, 64, indices.reshape(-1), palette)
+        derivation['payload'] = synthetic.payload_row('png', png)
+    fault('zone', zone, 'a light-row PNG reshaped to 256 x 64 with the same flattened indices', variant_changed_aspect,
+          'terrain/variants/0/dimensions', 'A3')
+    fault('zone', zone, 'the terrain sampled bilinear', lambda d: d['samplers'][0].__setitem__('minFilter', 'Linear'),
+          'terrain/variants/0/sampler', 'A3')
+    fault('zone', zone, 'the roofs layer set off by default',
+          lambda d: next(s for s in d['layerSets'] if s['id'] == 'shadowkey.zone.roofs').__setitem__('defaultOn', False),
+          'structure/terrainLayerSets')
+    fault('zone', zone, 'the nudge read from byte 34',
+          payload_edit(hop.ZONE_PROTOTYPES_KIND, lambda p: p.__setitem__('nudge', list(p['byte34']))), 'prototypes/nudge')
+    fault('zone', zone, 'one triangle more in the terrain row',
+          payload_edit(hop.ZONE_TERRAIN_KIND, lambda p: p.__setitem__('kept', p['kept'] + 1)), 'terrain/row/kept')
     # The expectations check: an altered copy of a record fails at its key, an unaltered one passes.
     source = hop.SlotSource(probe.read(slot['source']), slot['name'])
     record = json.loads(json.dumps(hop.slot_expectation_record(source)))
@@ -171,8 +199,10 @@ def scope_checks(work):
     def row(code, kind, index=None, primitive=None, description='x'):
         return {'reasonCode': code, 'outcome': 'Dropped', 'featureId': 'f', 'description': description,
                 'target': {'kind': kind, 'index': index, 'primitiveIndex': primitive}}
-    expect(zone_scope.allow(row('geometry.source-polygon-topology-omitted', 'Primitive', 0, 0)) is None, 'scope: Faces on the zone terrain allowed')
-    expect(zone_scope.allow(row('geometry.source-polygon-topology-omitted', 'Primitive', 1, 0)) is not None, 'scope: Faces on the zone sky refused')
+    sky = next(i for i, m in enumerate(zone_doc['meshes']) if m['name'].endswith(' sky'))
+    expect(zone_scope.allow(row('geometry.source-polygon-topology-omitted', 'Primitive', 0, 0)) is not None,
+           'scope: Faces on the zone terrain refused (no primitive states a face list since the zone textures)')
+    expect(zone_scope.allow(row('geometry.source-polygon-topology-omitted', 'Primitive', sky, 0)) is not None, 'scope: Faces on the zone sky refused')
     expect(slot_scope.allow(row('geometry.source-polygon-topology-omitted', 'Primitive', 0, 0)) is not None, 'scope: Faces on a mesh item refused')
     expect(zone_scope.allow(row('source.palette-provenance-omitted', 'Palette', 0)) is None, 'scope: palette provenance on a zone allowed')
     expect(slot_scope.allow(row('source.palette-provenance-omitted', 'Palette', 0)) is not None, 'scope: palette provenance on a mesh item refused')
@@ -188,7 +218,7 @@ def scope_checks(work):
            'scope: an exclusive-layer omission on a document without skin layer sets refused')
     expect(slot_scope.allow(row('geometry.source-attribute-storage-omitted', 'Primitive', 0, 0)) is not None, 'scope: an unknown reason refused')
     expect(slot_scope.control_target() == {'kind': 'Primitive', 'index': 0, 'primitiveIndex': 0}
-           and zone_scope.control_target()['index'] == 1, 'scope: the control targets mesh 0 on a mesh item and the sky mesh on a zone')
+           and zone_scope.control_target()['index'] == sky, 'scope: the control targets mesh 0 on a mesh item and the sky mesh on a zone')
 
 
 def corpus_checks(root, work):
