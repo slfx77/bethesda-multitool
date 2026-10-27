@@ -579,6 +579,12 @@ internal sealed class ActorThumbnailGalleryController : IAsyncDisposable
     /// <param name="args">Unused.</param>
     private void OnLanguageChanged(object? sender, EventArgs args)
     {
+        RefreshText();
+    }
+
+    /// <summary>Refreshes existing captions when display language or the current source's race names become available.</summary>
+    internal void RefreshText()
+    {
         if (_disposal is not null)
         {
             return;

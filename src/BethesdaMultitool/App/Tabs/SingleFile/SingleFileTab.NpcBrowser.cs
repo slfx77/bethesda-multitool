@@ -1784,6 +1784,8 @@ public sealed partial class SingleFileTab
         _npcViewerLoadCts?.Cancel();
         _npcViewerLoadCts = null;
         _npcViewerScene = null;
+        // Reset suppresses synthetic list-selection events, so restore the empty prompt here.
+        NpcSceneViewer.EmptySceneMessage = Strings.Get("Viewer_SelectNpc");
         NpcSceneViewer.ClearScene();
 
         var service = _npcBrowserService;
