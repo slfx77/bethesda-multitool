@@ -28,12 +28,14 @@ public sealed partial class BatchModeTab : UserControl, IDisposable
     private readonly Dictionary<string, CheckBox> _fileTypeCheckboxes = [];
     private readonly LoadOrder _loadOrder = new();
     private readonly Microsoft.UI.Dispatching.DispatcherQueue _dispatcherQueue;
+    private readonly long _dependencyVisibilityRegistration;
     private CancellationTokenSource? _cts;
     private IWindowWorkflowServices? _windowServices;
     private Func<bool>? _isClosing;
     private bool _disposed;
     private long _jobRevision;
     private bool _dependencyCheckDone;
+    private bool _dependencyCheckPending;
     private bool _sortAscending = true;
     private BatchSortColumn _sortColumn = BatchSortColumn.None;
 
@@ -48,6 +50,8 @@ public sealed partial class BatchModeTab : UserControl, IDisposable
         SetupTextBoxContextMenus();
         ParallelCountBox.Maximum = Environment.ProcessorCount;
         Loaded += BatchModeTab_Loaded;
+        _dependencyVisibilityRegistration = RegisterPropertyChangedCallback(
+            VisibilityProperty, OnDependencyVisibilityChanged);
     }
 
     /// <summary>Borrows the owning window's status and progress services without taking over batch jobs.</summary>
@@ -107,6 +111,7 @@ public sealed partial class BatchModeTab : UserControl, IDisposable
     {
         if (_disposed) { return; }
         _disposed = true;
+        UnregisterPropertyChangedCallback(VisibilityProperty, _dependencyVisibilityRegistration);
         _cts?.Dispose();
         _loadOrder.Dispose();
     }
@@ -114,28 +119,55 @@ public sealed partial class BatchModeTab : UserControl, IDisposable
     private async void BatchModeTab_Loaded(object sender, RoutedEventArgs e)
     {
         Loaded -= BatchModeTab_Loaded;
-
-        // Check dependencies on first load
-        if (!_dependencyCheckDone)
-        {
-            _dependencyCheckDone = true;
-            await CheckDependenciesAsync();
-        }
+        await CheckDependenciesAsync();
     }
 
+    /// <summary>Retries the deferred dependency check when navigation presents this retained page.</summary>
+    /// <param name="sender">The retained batch page whose visibility changed.</param>
+    /// <param name="property">The visibility property controlled by window navigation.</param>
+    private void OnDependencyVisibilityChanged(DependencyObject sender, DependencyProperty property)
+    {
+        _ = CheckDependenciesAsync();
+    }
+
+    /// <summary>Allows a dependency warning only in this loaded, selected page's live window.</summary>
+    private bool CanPresentDependencyWarning =>
+        CanUpdateWindow && IsLoaded && Visibility == Visibility.Visible && XamlRoot is not null;
+
+    /// <summary>Checks once after the selected page can render; hidden startup pages do not open a modal.</summary>
+    /// <returns>Completion of the deferred check and any visible warning.</returns>
     private async Task CheckDependenciesAsync()
     {
-        // Only show the dialog once per session (shared with SingleFileTab)
-        if (DependencyChecker.CarverDependenciesShown) return;
+        if (_dependencyCheckDone || _dependencyCheckPending || !CanPresentDependencyWarning ||
+            DependencyChecker.CarverDependenciesShown) return;
 
-        // Small delay to ensure the UI is fully loaded
-        await Task.Delay(100);
-
-        var result = DependencyChecker.CheckCarverDependencies();
-        if (!result.AllAvailable)
+        _dependencyCheckPending = true;
+        try
         {
-            DependencyChecker.CarverDependenciesShown = true;
-            await DependencyDialogHelper.ShowIfMissingAsync(result, XamlRoot);
+            // Loaded also fires for collapsed retained pages before the first window frame.
+            // Navigation can change again during the delay, so it must still own presentation.
+            await Task.Delay(100);
+            if (!CanPresentDependencyWarning || DependencyChecker.CarverDependenciesShown) return;
+
+            var result = new TabDependencyResult
+            {
+                TabName = Localization.Strings.Get("Nav_BatchMode.Content"),
+                Dependencies = DependencyChecker.CheckCarverDependencies().Dependencies
+            };
+            _dependencyCheckDone = true;
+            if (!result.AllAvailable)
+            {
+                DependencyChecker.CarverDependenciesShown = true;
+                await DependencyDialogHelper.ShowIfMissingAsync(result, XamlRoot);
+            }
+        }
+        catch (Exception exception)
+        {
+            Core.Diagnostics.Logger.Instance.Warn("[BatchMode.Dependencies] {0}", exception);
+        }
+        finally
+        {
+            _dependencyCheckPending = false;
         }
     }
 
