@@ -164,6 +164,122 @@ public class DdxConverter(bool verbose = false, bool saveAtlas = false)
     }
 
     /// <summary>
+    /// Converts only the captured files, in their supplied order, preserving each successful output if another file fails.
+    /// Unlike directory conversion, this route honors the gallery's structure and overwrite choices.
+    /// </summary>
+    /// <param name="inputDir">The root used to calculate relative output paths.</param>
+    /// <param name="outputDir">The independent output directory.</param>
+    /// <param name="selectedFiles">Selected source paths; copied before background work starts.</param>
+    /// <param name="preserveStructure">Whether to retain source subdirectories.</param>
+    /// <param name="overwrite">Whether to replace existing DDS files, including earlier flattened name collisions.</param>
+    /// <param name="progressCallback">One notification per completed file: OK, FAIL, UNSUPPORTED, or SKIP.</param>
+    /// <param name="cancellationToken">Stops between files or before publishing the current file.</param>
+    /// <returns>Counts for the captured selection; skipped files are the remainder of TotalFiles.</returns>
+    /// <exception cref="NotSupportedException">
+    /// Atlas sidecars were requested. This selected-file route publishes DDS files only; directory conversion retains atlas support.
+    /// </exception>
+    public Task<BatchConversionResult> ConvertSelectedFilesAsync(
+        string inputDir,
+        string outputDir,
+        IReadOnlyList<string> selectedFiles,
+        bool preserveStructure,
+        bool overwrite,
+        BatchProgressCallback? progressCallback = null,
+        CancellationToken cancellationToken = default)
+    {
+        if (_saveAtlas)
+        {
+            throw new NotSupportedException("Selected DDX conversion does not support atlas sidecars. Use directory conversion for atlas output.");
+        }
+        ArgumentNullException.ThrowIfNull(selectedFiles);
+        var inputRoot = Path.GetFullPath(inputDir);
+        var outputRoot = Path.GetFullPath(outputDir);
+        var files = selectedFiles.Select(Path.GetFullPath).ToArray();
+        return Task.Run(() =>
+        {
+            var result = new BatchConversionResult { TotalFiles = files.Length };
+            foreach (var inputPath in files)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                string status;
+                string? error = null;
+                try
+                {
+                    status = ConvertSelectedFile(inputRoot, outputRoot, inputPath,
+                        preserveStructure, overwrite, cancellationToken);
+                    if (status == "OK") { result.Converted++; }
+                }
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                {
+                    throw;
+                }
+                catch (NotSupportedException exception)
+                {
+                    status = "UNSUPPORTED";
+                    error = exception.Message;
+                    result.Unsupported++;
+                }
+                catch (Exception exception)
+                {
+                    status = "FAIL";
+                    error = exception.Message;
+                    result.Failed++;
+                    result.Errors.Add($"{inputPath}: {error}");
+                }
+
+                progressCallback?.Invoke(inputPath, status, error);
+            }
+
+            cancellationToken.ThrowIfCancellationRequested();
+            return result;
+        }, cancellationToken);
+    }
+
+    /// <summary>Converts one selected file to a private sibling before publishing it at the chosen destination.</summary>
+    private string ConvertSelectedFile(string inputRoot, string outputRoot, string inputPath,
+        bool preserveStructure, bool overwrite, CancellationToken cancellationToken)
+    {
+        var relativePath = Path.GetRelativePath(inputRoot, inputPath);
+        if (Path.IsPathRooted(relativePath) || relativePath == ".." ||
+            relativePath.StartsWith($"..{Path.DirectorySeparatorChar}", StringComparison.Ordinal))
+        {
+            throw new ArgumentException("The selected DDX file is outside the input directory.", nameof(inputPath));
+        }
+
+        var outputPath = Path.Combine(outputRoot,
+            Path.ChangeExtension(preserveStructure ? relativePath : Path.GetFileName(inputPath), ".dds"));
+        if (string.Equals(inputPath, outputPath,
+                OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
+        {
+            throw new ArgumentException("The DDS destination must not replace its source file.", nameof(outputRoot));
+        }
+        if (!overwrite && File.Exists(outputPath)) { return "SKIP"; }
+        var directory = Path.GetDirectoryName(outputPath)!;
+        Directory.CreateDirectory(directory);
+        var temporaryPath = Path.Combine(directory, $".{Path.GetFileName(outputPath)}.{Guid.NewGuid():N}.tmp");
+        try
+        {
+            var parser = new DdxParser(_verbose);
+            parser.ConvertDdxToDds(inputPath, temporaryPath, new ConversionOptions { SaveAtlas = _saveAtlas });
+            cancellationToken.ThrowIfCancellationRequested();
+            try
+            {
+                File.Move(temporaryPath, outputPath, overwrite);
+            }
+            catch (IOException) when (!overwrite && File.Exists(outputPath))
+            {
+                // Another writer won the destination after the initial existence check; retain its file.
+                return "SKIP";
+            }
+            return "OK";
+        }
+        finally
+        {
+            if (File.Exists(temporaryPath)) { File.Delete(temporaryPath); }
+        }
+    }
+
+    /// <summary>
     ///     Asynchronous wrapper over <see cref="ConvertFromMemoryWithResult" /> that runs the conversion on a thread-pool
     ///     thread.
     /// </summary>
