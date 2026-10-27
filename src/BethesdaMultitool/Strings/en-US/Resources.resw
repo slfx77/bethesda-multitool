@@ -1536,13 +1536,14 @@ Creature type: {3}</value></data>
   <data name="DialogueSpeech_NoActorSource" xml:space="preserve"><value>The selected sources do not provide this actor's meshes and appearance.</value></data>
   <data name="DialogueSpeech_Ready" xml:space="preserve"><value>Facial preview follows the audio controls ({0} updates/s; original speech delay {1:F3} s). LIP head-motion tracks are not yet applied.&#10;{2}</value></data>
   <data name="DialogueSpeech_HeadReady" xml:space="preserve"><value>Facial and head motion follow the audio controls ({0} updates/s; original speech delay {1:F3} s). Head motion uses the original game's default settings.&#10;{2}</value></data>
+  <data name="DialogueSpeech_SkyrimReady" xml:space="preserve"><value>Original Skyrim facial preview follows the audio controls ({0} updates/s; original speech delay {1:F3} s). Head tracks use the original default settings: matching authored morphs are applied; absent head morphs have no effect. Head-bone motion is not reproduced.&#10;{2}</value></data>
   <data name="DialogueSpeech_Failed" xml:space="preserve"><value>Actor preview unavailable: {0}</value></data>
   <data name="DialogueSpeech_CleanupFailed" xml:space="preserve"><value>Actor source cleanup is still pending: {0}</value></data>
   <data name="DialogueAudio_FuzReadFailed" xml:space="preserve"><value>FUZ is unreadable or exceeds the 16 MiB container limit.</value></data>
   <data name="DialogueLip_FuzTitle" xml:space="preserve"><value>Embedded Skyrim LIP</value></data>
   <data name="DialogueLip_FuzSource" xml:space="preserve"><value>FUZ: {0}&#10;Provenance: {1}</value></data>
   <data name="DialogueLip_FuzMetadata" xml:space="preserve"><value>FUZ version {0}&#10;LIP: offset {1}, {2} bytes&#10;Audio: offset {3}, {4} bytes, RIFF {5}&#10;Container SHA-256: {6}&#10;Embedded LIP SHA-256: {7}</value></data>
-  <data name="DialogueLip_SkyrimUnsupported" xml:space="preserve"><value>These are raw LIP source weights, not a preview of the actor. Original Skyrim facial preview requires a matching response and speaker, with all facial movements supported. Clips requiring head motion cannot be previewed; Special Edition playback is not verified.</value></data>
+  <data name="DialogueLip_SkyrimUnsupported" xml:space="preserve"><value>These are raw LIP source weights, not a preview of the actor. Original Skyrim facial preview requires a matching response and speaker, with all facial movements supported. Matching authored head morphs are applied; absent head morphs have no effect. Head-bone motion is not reproduced; Special Edition playback remains unsupported.</value></data>
   <data name="DialogueLip_FuzEmpty" xml:space="preserve"><value>This FUZ contains no LIP data. Its audio remains available to the installed Windows codecs.</value></data>
   <data name="DialogueLip_FuzReadFailed" xml:space="preserve"><value>FUZ inspection failed: {0}</value></data>
   <data name="DialogueSpeech_SkyrimUnsupported" xml:space="preserve"><value>Speaking-actor preview is not supported for this game and audio format. FUZ audio uses the installed Windows codecs; its embedded LIP can be inspected separately.</value></data>
@@ -1924,8 +1925,8 @@ Creature type: {3}</value></data>
   <data name="Cli_DialogueProvenanceCommand_CreateProvenanceCommand_formIdArg_Help" xml:space="preserve"><value>INFO or DIAL FormID (hex, e.g. 0x00146E1C)</value></data>
   <data name="Cli_DialogueProvenanceCommand_CreateProvenanceCommand_hexOpt_Help" xml:space="preserve"><value>Include compact hex dumps for runtime/raw evidence</value></data>
   <data name="Cli_DialogueSpeakCommand_Create_command_Help" xml:space="preserve"><value>Sample a LIP's facial channel weights on the documented speech clock and, with face parts, render each sample</value></data>
-  <data name="Cli_DialogueSpeakCommand_Create_Description_Help" xml:space="preserve"><value>A .lip file, or the LIP's virtual path inside --source</value></data>
-  <data name="Cli_DialogueSpeakCommand_Create_Description_Help_2" xml:space="preserve"><value>A folder, game data folder or archive the LIP (and, by default, the parts) resolve in</value></data>
+  <data name="Cli_DialogueSpeakCommand_Create_Description_Help" xml:space="preserve"><value>A .lip file or virtual path inside --source; original Skyrim --gpu requires the exact cataloged .fuz path instead</value></data>
+  <data name="Cli_DialogueSpeakCommand_Create_Description_Help_2" xml:space="preserve"><value>A folder, game data folder or archive the LIP or FUZ (and, by default, the parts) resolve in</value></data>
   <data name="Cli_DialogueSpeakCommand_Create_Description_Help_3" xml:space="preserve"><value>A folder, game data folder or archive the parts resolve in; defaults to --source</value></data>
   <data name="Cli_DialogueSpeakCommand_Create_Description_Help_4" xml:space="preserve"><value>A face part as kind=virtual NIF path (kinds: head, mouth, teeth-lower, teeth-upper, tongue, eye-left, eye-right); the TRI is the .tri beside the NIF. Repeat for more</value></data>
   <data name="Cli_DialogueSpeakCommand_Create_Description_Help_5" xml:space="preserve"><value>Add the seven Fallout 3/New Vegas human face parts under meshes\characters\head</value></data>
@@ -2709,7 +2710,7 @@ Creature type: {3}</value></data>
   <data name="Cli_NpcPreviewActorUnavailable" xml:space="preserve"><value>The selected NPC cannot be resolved from the inventory preview's plugin source.</value></data>
   <data name="Cli_NpcPreviewGenerated" xml:space="preserve"><value>Generated inventory preview: seed {0}, player level {1}, {2} concrete inventory rows. This preview does not evaluate scripts, game runtime randomness, or actor-level scaling.</value></data>
   <data name="Cli_NpcPreviewIncomplete" xml:space="preserve"><value>Inventory preview is incomplete; rendering only known generated items. Reasons: {0}</value></data>
-  <data name="Cli_DialogueSpeak_GpuHelp" xml:space="preserve"><value>Capture one complete selected FNV actor at one explicit --time using the witnessed PC head defaults; requires Windows, --npc, ordered --master and --output</value></data>
+  <data name="Cli_DialogueSpeak_GpuHelp" xml:space="preserve"><value>Capture one complete selected FNV or original Skyrim LE actor at one explicit --time using witnessed defaults; Skyrim requires its cataloged FUZ in --source. Requires Windows, --npc, ordered --master and --output</value></data>
   <data name="Cli_DialogueSpeak_NpcHelp" xml:space="preserve"><value>Exact hexadecimal load-order NPC FormID for --gpu; raw face-part and interval options are not supported</value></data>
   <data name="Cli_WorldPreview_Help" xml:space="preserve"><value>Render a bounded 2D terrain PNG without a window or GPU, including engine-default planes; transparent gaps, no objects or 3D material capture</value></data>
   <data name="Cli_WorldPreview_Output" xml:space="preserve"><value>New PNG path; existing files are never overwritten</value></data>

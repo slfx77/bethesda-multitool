@@ -1,3 +1,6 @@
+using BethesdaMultitool.Core.Formats.Esm.Models.Records.Quest;
+using BethesdaMultitool.Core.Games;
+
 namespace BethesdaMultitool.Core.Formats.Esm.Models.Dialogue;
 
 /// <summary>
@@ -70,7 +73,8 @@ internal static class DialogueViewerHelper
         Dictionary<uint, List<TopicDialogueNode>>? topicsBySpeaker,
         TopicDialogueNode currentTopic,
         uint? questFilter,
-        uint? speakerFilter)
+        uint? speakerFilter,
+        BethesdaGame? game = null)
     {
         var candidateTopics = ResolveLoopbackScope(tree, topicsBySpeaker, currentTopic, questFilter, speakerFilter);
         return candidateTopics
@@ -78,8 +82,9 @@ internal static class DialogueViewerHelper
             .Select(t => new
             {
                 Topic = t,
-                FilteredChain = FilterInfoChain(
-                    t.InfoChain, questFilter, speakerFilter, questFilter != null)
+                FilteredChain = game is { } selectedGame
+                    ? FilterInfoChain(t, questFilter, speakerFilter, selectedGame, questFilter != null)
+                    : FilterInfoChain(t.InfoChain, questFilter, speakerFilter, questFilter != null)
             })
             .Where(t => t.FilteredChain.Count > 0)
             .GroupBy(t => t.Topic.TopicFormId)
@@ -155,14 +160,27 @@ internal static class DialogueViewerHelper
     /// </summary>
     public static List<InfoDialogueNode> FilterInfoChain(
         List<InfoDialogueNode> chain, uint? questFilter, uint? speakerFilter,
-        bool strictQuestFilter = false)
+        bool strictQuestFilter = false) =>
+        FilterInfoChainCore(chain, questFilter, speakerFilter, strictQuestFilter, null);
+
+    /// <summary>Uses the selected Skyrim DIAL's QNAM for structurally attached INFOs without their own quest.
+    /// Explicit INFO ownership wins; the source records and other games' attribution remain unchanged.</summary>
+    public static List<InfoDialogueNode> FilterInfoChain(TopicDialogueNode topic, uint? questFilter,
+        uint? speakerFilter, BethesdaGame game, bool strictQuestFilter = false) =>
+        FilterInfoChainCore(topic.InfoChain, questFilter, speakerFilter, strictQuestFilter,
+            game == BethesdaGame.Skyrim && topic.TopicFormId != 0 && topic.Topic?.FormId == topic.TopicFormId ? topic : null);
+
+    private static List<InfoDialogueNode> FilterInfoChainCore(List<InfoDialogueNode> chain, uint? questFilter,
+        uint? speakerFilter, bool strictQuestFilter, TopicDialogueNode? parentTopic)
     {
         var result = chain;
 
         if (questFilter != null)
         {
             var questFiltered = result
-                .Where(i => i.Info.QuestFormId == questFilter.Value)
+                .Where(i => (i.Info.QuestFormId is > 0 ? i.Info.QuestFormId
+                    : parentTopic is not null && i.Info.TopicFormId == parentTopic.TopicFormId
+                        ? parentTopic.Topic?.QuestFormId : i.Info.QuestFormId) == questFilter.Value)
                 .ToList();
             // When strict, always apply the filter even if it produces no results.
             // This prevents shared topics (GREETING, Hello) from showing thousands of
@@ -256,6 +274,23 @@ internal static class DialogueViewerHelper
     public static string ResolveTopicDisplayText(TopicDialogueNode topic)
     {
         return ResolveTopicText(topic) ?? $"0x{topic.TopicFormId:X8}";
+    }
+
+    /// <summary>Returns authored player wording only. A response, editor ID or other browse-label fallback
+    /// identifies a topic but does not establish anything the player says.</summary>
+    public static string? ResolvePlayerPromptText(TopicDialogueNode topic, DialogueRecord? sourceInfo = null,
+        IReadOnlyList<InfoDialogueNode>? visibleInfos = null)
+    {
+        var chain = visibleInfos ?? topic.InfoChain;
+        // A picker may have supplied the first unfiltered INFO. Do not borrow its prompt after quest/speaker
+        // filtering excludes it. An explicit source from a preceding linked choice remains that choice's wording.
+        var sourceIsVisible = sourceInfo is not null &&
+            (!topic.InfoChain.Any(node => ReferenceEquals(node.Info, sourceInfo)) ||
+             chain.Any(node => ReferenceEquals(node.Info, sourceInfo)));
+        if (sourceIsVisible && sourceInfo?.PromptText is { } sourcePrompt && !string.IsNullOrWhiteSpace(sourcePrompt)) return sourcePrompt;
+        if (!string.IsNullOrWhiteSpace(topic.Topic?.FullName)) return topic.Topic.FullName;
+        if (!string.IsNullOrWhiteSpace(topic.Topic?.DummyPrompt)) return topic.Topic.DummyPrompt;
+        return chain.Select(info => info.Info.PromptText).FirstOrDefault(text => !string.IsNullOrWhiteSpace(text));
     }
 
     /// <summary>

@@ -4,11 +4,19 @@ using System.Text.Json;
 using BethesdaMultitool.CLI.Commands.Dialogue;
 using BethesdaMultitool.Core.Actors.Dialogue;
 using BethesdaMultitool.Core.Formats.Dds;
+using BethesdaMultitool.Core.Formats.Esm.Models;
+using BethesdaMultitool.Core.Formats.Esm.Models.Dialogue;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.Misc;
+using BethesdaMultitool.Core.Formats.Esm.Models.Records.Quest;
 using BethesdaMultitool.Core.Formats.FaceGen.Tri;
 using BethesdaMultitool.Core.Formats.Png;
+using BethesdaMultitool.Core.Games;
+using BethesdaMultitool.Core.Media.Audio.Dialogue;
+using BethesdaMultitool.Core.Semantic.LoadOrder;
 using BethesdaMultitool.Core.Vfs;
 using BethesdaMultitool.Tests.Core.Actors.Dialogue;
+using BethesdaMultitool.Tests.Core.Media.Audio.Fuz;
+using BethesdaMultitool.Tests.Helpers;
 using Xunit;
 
 namespace BethesdaMultitool.Tests.CLI.Commands.Dialogue;
@@ -21,7 +29,8 @@ namespace BethesdaMultitool.Tests.CLI.Commands.Dialogue;
 /// </summary>
 public sealed class DialogueSpeakCommandTests : IDisposable
 {
-    private readonly string _directory = Directory.CreateTempSubdirectory("bmt-dialogue-speak-").FullName;
+    private readonly string _directory = Directory.CreateDirectory(Path.Combine(Environment.CurrentDirectory,
+        "TestOutput", "bmt-dialogue-speak-" + Guid.NewGuid().ToString("N"))).FullName;
 
     /// <summary>Removes the temporary directory.</summary>
     public void Dispose()
@@ -368,7 +377,151 @@ public sealed class DialogueSpeakCommandTests : IDisposable
         Assert.Empty(Directory.EnumerateFileSystemEntries(_directory));
     }
 
+    /// <summary>Skyrim uses the same command grammar with an exact FUZ response and explicit selected actor.</summary>
+    [Fact]
+    public void ParsesOriginalSkyrimFuzWithoutAddingInferredSpeakerSelection()
+    {
+        var parsed = Program.CreateCliCommand().Parse(["dialogue", "speak", FuzPath, "--gpu", "--npc", "01000900",
+            "--source", "voices.bsa", "--master", "Skyrim.esm", "--time", "0.1", "-o", _directory]);
+        Assert.Empty(parsed.Errors);
+        Assert.True(DialogueSpeakCommand.TryParseRequest(parsed, out var request, out var error), error);
+        Assert.Equal(FuzPath, request!.Lip);
+        Assert.Equal(0x01000900u, request.NpcFormId);
+        Assert.Equal("voices.bsa", request.Source);
+        Assert.Null(DialogueSpeakCommand.Validate(request));
+    }
+
+    /// <summary>FUZ is never silently treated as a raw CPU LIP or admitted without its source catalog.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task FuzUsageRefusesBeforeSourceOpening(bool missingSource)
+    {
+        var request = Request([0.1], delay: null, masters: ["Skyrim.esm"], output: _directory)
+            with { Lip = FuzPath, Gpu = missingSource, NpcFormId = missingSource ? 0x900u : null,
+                Source = missingSource ? null : DialogueSpeakFixture.SourceName };
+        var result = await RunAsync(request, (_, _) => throw new InvalidOperationException("Must not open sources."));
+        Assert.Equal(DialogueSpeakCommand.UsageExitCode, result.Exit);
+        Assert.Contains("FUZ", result.Stderr, StringComparison.Ordinal);
+        Assert.Empty(result.Stdout);
+        Assert.Empty(Directory.EnumerateFileSystemEntries(_directory));
+    }
+
+    /// <summary>The grid and bytes belong to the exact cataloged FUZ, never an external same-stem LIP.</summary>
+    [Fact]
+    public void FuzReadsItsOwnEmbeddedOriginalGridAndRetainsTheVoiceIdentity()
+    {
+        var lip = OriginalSkyrimLip();
+        var fuz = FuzFixture.Compose(1, (uint)lip.Length, lip, FuzFixture.MinimalAudio());
+        using var source = new MemoryGameFileSystem("voices.bsa", (FuzPath, fuz),
+            (Path.ChangeExtension(FuzPath, ".lip"), DialogueSpeakFixture.OpeningLip()));
+        var result = DialogueSpeakNativeCapture.ReadFuz(source, FuzPath.ToUpperInvariant().Replace('/', '\\'),
+            TestContext.Current.CancellationToken);
+        Assert.Equal(fuz, result.Bytes);
+        Assert.Equal(lip, result.LipBytes);
+        Assert.Equal("skyrim.esm", result.Candidate.Plugin);
+        Assert.Equal("malecommoneraccented", result.Candidate.VoiceType);
+        Assert.Equal(0x800u, result.Candidate.OriginalInfoFormId);
+        Assert.Equal((byte)1, result.Candidate.ResponseNumber);
+        Assert.Equal("voices.bsa", result.Candidate.Audio.Source);
+        Assert.Empty(result.Candidate.LipCompanions);
+        Assert.Equal(0x0Du, result.Timeline.Flags);
+        Assert.Equal(-4, result.Timeline.StartingFrame);
+        Assert.Equal(1f, result.Timeline.GetValue(0, 0));
+        Assert.Equal(-0.125f, result.Timeline.GetValue(0, 32));
+        Assert.Equal(1, source.Reads);
+    }
+
+    /// <summary>A same-stem external LIP cannot repair an empty or unsupported embedded grid.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void FuzRefusesAbsentOrUnsupportedEmbeddedGrid(bool empty)
+    {
+        byte[] lip = empty ? [] : [1, 2, 3, 4];
+        using var source = new MemoryGameFileSystem("voices.bsa",
+            (FuzPath, FuzFixture.Compose(1, (uint)lip.Length, lip, FuzFixture.MinimalAudio())),
+            (Path.ChangeExtension(FuzPath, ".lip"), DialogueSpeakFixture.OpeningLip()));
+        Assert.Throws<NotSupportedException>(() => DialogueSpeakNativeCapture.ReadFuz(source, FuzPath,
+            TestContext.Current.CancellationToken));
+        Assert.Equal(1, source.Reads);
+    }
+
+    /// <summary>A noncataloged path and cancellation stop before payload access.</summary>
+    [Fact]
+    public void FuzDoesNotSearchForAnotherResponseOrIgnoreCancellation()
+    {
+        using var source = new MemoryGameFileSystem("voices.bsa", (FuzPath, FuzFixture.Minimal()));
+        Assert.Throws<NotSupportedException>(() => DialogueSpeakNativeCapture.ReadFuz(source,
+            FuzPath.Replace("_1.fuz", "_2.fuz", StringComparison.Ordinal), TestContext.Current.CancellationToken));
+        using var cancellation = new CancellationTokenSource();
+        cancellation.Cancel();
+        var error = Assert.Throws<OperationCanceledException>(() => DialogueSpeakNativeCapture.ReadFuz(source,
+            FuzPath, cancellation.Token));
+        Assert.Equal(cancellation.Token, error.CancellationToken);
+        Assert.Equal(0, source.Reads);
+    }
+
+    /// <summary>Equal low FormIDs in different plugin namespaces cannot select another INFO or speaker.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void OriginalFuzResolvesThePluginQualifiedResponseAndExplicitSpeaker(bool declaredSpeaker)
+    {
+        var selected = OriginalSkyrimSelection();
+        var info = selected.Records.Dialogues.Single(info => info.FormId == 0x01000800);
+        selected.Records.Dialogues.Remove(info);
+        selected.Records.Dialogues.Add(info with { SpeakerFormId = declaredSpeaker ? 0x01000900u : null });
+        var winner = DialogueSpeakNativeCapture.ValidateOriginalSkyrimResponse(OriginalCandidate(), selected,
+            0x01000900, "MaleCommonerAccented", TestContext.Current.CancellationToken);
+        Assert.Equal("Skyrim.esm", winner.Plugin);
+        Assert.Equal(0x01000800u, winner.LoadOrderFormId);
+        Assert.Equal(0x800u, winner.FileLocalFormId);
+        Assert.Equal(64, winner.Offset);
+    }
+
+    /// <summary>Refuses mismatched voices/responses and ambiguous, deleted, clamped or converted INFO provenance.</summary>
+    [Theory]
+    [InlineData("plugin")]
+    [InlineData("response")]
+    [InlineData("voice")]
+    [InlineData("speaker")]
+    [InlineData("deleted")]
+    [InlineData("clamped")]
+    [InlineData("ambiguous")]
+    [InlineData("signature")]
+    [InlineData("converted")]
+    [InlineData("duplicate-response")]
+    [InlineData("wrong-game")]
+    public void OriginalFuzRefusesUnsupportedResponseIdentity(string variant)
+    {
+        var selected = OriginalSkyrimSelection(variant);
+        var candidate = OriginalCandidate();
+        if (variant == "plugin") candidate = candidate with { Plugin = "Absent.esm" };
+        if (variant == "response") candidate = candidate with { ResponseNumber = 2 };
+        if (variant == "voice") candidate = candidate with { VoiceType = "OtherVoice" };
+        Assert.Throws<NotSupportedException>(() => DialogueSpeakNativeCapture.ValidateOriginalSkyrimResponse(
+            candidate, selected, 0x01000900, "MaleCommonerAccented", TestContext.Current.CancellationToken));
+    }
+
 #if !WINDOWS_GUI
+    /// <summary>The FUZ route also refuses native capture on portable builds without writing CPU substitutes.</summary>
+    [Fact]
+    public async Task PortableFuzRequestRefusesWithoutCpuFallback()
+    {
+        var lip = OriginalSkyrimLip();
+        using var source = new MemoryGameFileSystem(DialogueSpeakFixture.SourceName,
+            (FuzPath, FuzFixture.Compose(1, (uint)lip.Length, lip, FuzFixture.MinimalAudio())));
+        var request = Request([0.1], delay: null, masters: ["Skyrim.esm"], output: _directory)
+            with { Lip = FuzPath, Gpu = true, NpcFormId = 0x900 };
+        var result = await RunAsync(request, DialogueSpeakFixture.Opener(source));
+        Assert.Equal(1, result.Exit);
+        Assert.Contains("Windows native build", result.Stderr, StringComparison.Ordinal);
+        Assert.Empty(result.Stdout);
+        Assert.Empty(Directory.EnumerateFileSystemEntries(_directory));
+        Assert.Equal(1, source.Reads);
+    }
+
     /// <summary>A portable build never labels CPU pixels as a successfully submitted native head pose.</summary>
     [Fact]
     public async Task PortableNativeRequestRefusesWithoutCpuFallback()
@@ -383,6 +536,46 @@ public sealed class DialogueSpeakCommandTests : IDisposable
         Assert.Empty(Directory.EnumerateFileSystemEntries(_directory));
     }
 #endif
+
+    private const string FuzPath = "sound/voice/skyrim.esm/malecommoneraccented/quest__00000800_1.fuz";
+
+    // Independent 0x0D grid: one row starting at -4, Aah=1 and HeadYaw=-0.125.
+    private static byte[] OriginalSkyrimLip() =>
+        [1, 0, 0, 0, 160, 0, 0, 0, 13, 0, 0, 0, 1, 0, 3, 0, 252, 255, 255, 255, 16, 0, 5, 0, 128, 63, 0, 127, 0, 190];
+
+    private static DialogueAudioCandidate OriginalCandidate() => new("skyrim.esm", "malecommoneraccented", 0x800, 1,
+        new GameFileEntry(FuzPath, 64, "voices.bsa"), []);
+
+    private LoadOrderSelectionView OriginalSkyrimSelection(string variant = "")
+    {
+        var order = PluginLoadOrder.Create([Path.Combine(_directory, "Other.esm"),
+            Path.Combine(_directory, "Skyrim.esm")], false, _ => []);
+        var other = new LoadOrderRecordVersion("Other.esm", order.Entries[0].Path, 0x800, 0x800, "INFO", null, 0, 24);
+        var original = new LoadOrderRecordVersion("Skyrim.esm", order.Entries[1].Path, 0x800, 0x01000800,
+            variant == "signature" ? "NPC_" : "INFO", null, variant == "deleted" ? 0x20u : 0, 64,
+            WasClamped: variant == "clamped");
+        var versions = new List<LoadOrderRecordVersion> { other, original };
+        if (variant == "ambiguous") versions.Add(original with { Offset = 128 });
+        var index = LoadOrderRecordIndex.Create(order, versions);
+        var info = new DialogueRecord { FormId = 0x800, Responses = [new DialogueResponse { ResponseNumber = 1 }] };
+        var records = new RecordCollection { Game = variant == "wrong-game" ? BethesdaGame.FalloutNewVegas : BethesdaGame.Skyrim,
+            Dialogues = [info] };
+        var selected = LoadOrderSelectionView.FromSources(order, index,
+            [(order.Entries[0], records), (order.Entries[1], records)]);
+        var selectedInfo = selected.Records.Dialogues.SingleOrDefault(item => item.FormId == 0x01000800);
+        if (selectedInfo is not null)
+        {
+            selected.Records.Dialogues.Remove(selectedInfo);
+            selected.Records.Dialogues.Add(selectedInfo with
+            {
+                SpeakerFormId = variant == "speaker" ? 0x01000901u : null,
+                AudioSourceInfoFormId = variant == "converted" ? 0x800u : null,
+                Responses = variant == "duplicate-response" ? [.. selectedInfo.Responses, new DialogueResponse { ResponseNumber = 1 }]
+                    : selectedInfo.Responses
+            });
+        }
+        return selected;
+    }
 
     /// <summary>The background color, the renderer's documented (24, 24, 28), as a literal.</summary>
     private static (byte R, byte G, byte B) Background => SpeechRigFixture.BackgroundColor;
