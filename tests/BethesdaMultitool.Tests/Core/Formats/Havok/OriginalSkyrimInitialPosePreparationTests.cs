@@ -43,12 +43,16 @@ public sealed class OriginalSkyrimInitialPosePreparationTests
     }
 
     /// <summary>Actor input wins at the root and child graph defaults cannot reset linked root variables.</summary>
-    [Fact]
-    public void ReferencesRetainActorAndRootVariablePrecedence()
+    /// <param name="rightHand">The qualified sword or dagger hand type, selecting a distinct authored child slot.</param>
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void ReferencesRetainActorAndRootVariablePrecedence(int rightHand)
     {
         var root = Graph(100, Object(100, "hkbManualSelectorGenerator"), Object(110, "hkbBehaviorReferenceGenerator")) with
         {
-            ManualSelectors = [new(A(100), A(500), "hands", [A(999), A(110)], 0)],
+            ManualSelectors = [new(A(100), A(500), "hands",
+                rightHand == 1 ? [A(999), A(110)] : [A(999), A(999), A(110)], 0)],
             VariableBindingSets = [new(A(500), [new("selectedGeneratorIndex", 6, -1, 0)], -1)],
             BehaviorReferences = [new(A(110), null, "child", "child.hkx")]
         };
@@ -61,10 +65,30 @@ public sealed class OriginalSkyrimInitialPosePreparationTests
         child = Words(child, child.VariableValueSets[0].WordVariableValues.SetItem(6, 0).SetItem(9, 0));
         var sources = Sources(root, child);
         var reads = new List<string>();
-        var result = Prepare(Project(), sources, reads, rightHand: 1);
+        var result = Prepare(Project(), sources, reads, rightHand: rightHand);
         Assert.Equal(42f, Assert.Single(result.Transforms).Translation.X);
         Assert.Equal(new[] { RigPath, RootPath, ChildPath, NormalPath }, reads);
         Assert.Equal(4, result.SelectionTrace.Length);
+    }
+
+    /// <summary>Adding dagger support does not admit other equipment contexts or read their unqualified graph sources.</summary>
+    /// <param name="rightHand">An unsupported raw hand type.</param>
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(3)]
+    [InlineData(4)]
+    [InlineData(5)]
+    [InlineData(6)]
+    [InlineData(7)]
+    [InlineData(8)]
+    [InlineData(9)]
+    [InlineData(10)]
+    public void UnsupportedRightHandTypesFailBeforeReadingSources(int rightHand)
+    {
+        var reads = new List<string>();
+        Assert.Throws<NotSupportedException>(() => Prepare(Project(), Sources(ReferenceGraph("child.hkx")),
+            reads, rightHand: rightHand));
+        Assert.Empty(reads);
     }
 
     /// <summary>The referenced graph uses the root's real variable, not its conflicting local default.</summary>

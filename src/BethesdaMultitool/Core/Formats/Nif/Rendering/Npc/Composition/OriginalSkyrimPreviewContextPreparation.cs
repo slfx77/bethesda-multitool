@@ -78,7 +78,7 @@ internal static class OriginalSkyrimPreviewContextPreparation
         {
             return Unavailable("The composition contains equipment excluded by its preview options.");
         }
-        var handFailure = ResolveRightHand(plan, out var rightHandWeapon);
+        var handFailure = ResolveRightHand(plan, out var rightHandWeapon, out var rightHandWeaponType);
         if (handFailure is not null)
         {
             return Unavailable(handFailure);
@@ -110,13 +110,15 @@ internal static class OriginalSkyrimPreviewContextPreparation
         cancellationToken.ThrowIfCancellationRequested();
         return new OriginalSkyrimPreviewContextResult(new OriginalSkyrimPreviewContext(
             Math.Clamp(adjustment, 0, 1), normalizedWeight, multiplier, contributions.ToImmutable(), rightHandWeapon,
-            leftHandArmor), null);
+            rightHandWeaponType, leftHandArmor), null);
     }
 
-    /// <summary>Admits only explicit empty hands or the original composed sheathed sword, preserving selected-item failures.</summary>
-    private static string? ResolveRightHand(NpcCompositionPlan plan, out uint? weaponFormId)
+    /// <summary>Admits explicit empty hands or one composed sheathed sword or dagger, preserving selected-item failures.</summary>
+    private static string? ResolveRightHand(NpcCompositionPlan plan, out uint? weaponFormId,
+        out OriginalSkyrimWeaponType? weaponType)
     {
         weaponFormId = null;
+        weaponType = null;
         var selected = plan.Appearance.WeaponVisual;
         if (!plan.Options.IncludeWeapon)
         {
@@ -141,15 +143,18 @@ internal static class OriginalSkyrimPreviewContextPreparation
             return "The selected weapon attachment is unavailable: " + reason;
         }
         if (selected.SourceKind is not (WeaponVisualSourceKind.EsmPackage or WeaponVisualSourceKind.EsmBestWeapon or
-            WeaponVisualSourceKind.GeneratedPreviewInventory) || selected.SkyrimWeaponType != OriginalSkyrimWeaponType.OneHandSword ||
+            WeaponVisualSourceKind.GeneratedPreviewInventory) ||
+            selected.SkyrimWeaponType is not (OriginalSkyrimWeaponType.OneHandSword or OriginalSkyrimWeaponType.OneHandDagger) ||
             selected.WeaponFormId is not > 0 || string.IsNullOrWhiteSpace(selected.MeshPath) ||
             selected.AttachmentMode != WeaponAttachmentMode.HolsterPose || selected.IsEmbeddedWeapon ||
             !selected.RenderStandaloneMesh || selected.AmmoFormId.HasValue || selected.AddonMeshes is { Count: > 0 } ||
             weapon.AddonMeshes.Count != 0)
         {
-            return "The selected weapon context is unsupported; only one original Skyrim sheathed sword is prepared.";
+            return "The selected weapon context is unsupported; only one original Skyrim sheathed sword or dagger is prepared.";
         }
         weaponFormId = selected.WeaponFormId;
+        // TESV GetEquipTypeID 0046D060 returns the WEAP subtype through 004092D0, without a sheathing test.
+        weaponType = selected.SkyrimWeaponType;
         return null;
     }
 

@@ -1,11 +1,14 @@
 using System.Numerics;
 using System.Security.Cryptography;
+using BethesdaMultitool.CLI.Rendering.Npc;
 using BethesdaMultitool.Core.Actors;
+using BethesdaMultitool.Core.Assets;
 using BethesdaMultitool.Core.Formats.Esm.Records;
 using BethesdaMultitool.Core.Formats.Esm.Runtime;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Appearance;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.NpcAssembly;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.Viewer;
 using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Tests.Helpers;
 using Xunit;
@@ -166,7 +169,7 @@ public sealed class SkyrimActorSourceRetailTests
         Assert.Equal((ushort)8, weaponData.Damage);
         Assert.Equal(1f, weaponData.Speed);
         using var service = NpcBrowserService.TryCreateFromResolver(resolver, master!, archives,
-            cancellationToken: token);
+            cancellationToken: token, selectedSources: NpcOriginalSkyrimSources.FromParsedSource(loaded, token));
         Assert.NotNull(service);
         var generated = Assert.IsType<ActorInventoryGeneration>(
             inspector.Inspect(lydia, false, playerLevel: 20, seed: 1, cancellationToken: token)!.Generation);
@@ -241,6 +244,85 @@ public sealed class SkyrimActorSourceRetailTests
             skin.SpecularTexturePath.EndsWith("_S.dds", StringComparison.OrdinalIgnoreCase));
         Assert.All(viewer.MeshParts, part => Assert.NotEmpty(part.Submesh.Triangles));
         Assert.All(armedViewer.MeshParts, part => Assert.NotEmpty(part.Submesh.Triangles));
+    }
+
+    /// <summary>Aela's actual selected dagger retains its authored attachment and complete neutral pose instead of becoming a sword or empty hand.</summary>
+    [Fact]
+    public async Task SelectedAelaDaggerRetainsOriginalSelectionAttachmentAndNeutralPose()
+    {
+        BucketBTestGuard.SkipUnlessEnabled();
+        var token = TestContext.Current.CancellationToken;
+        var master = RealAssetPaths.Masters.Skyrim();
+        Assert.SkipWhen(master is null, RealAssetPaths.SkipMessage("Installed original Skyrim.esm"));
+        Assert.Equal(249371467L, new FileInfo(master!).Length);
+        await using (var stream = File.OpenRead(master!))
+        {
+            Assert.Equal("bc84992ac392672ae38dfa400307baef1e5c84d7c19aea3a7caf552916a5b6ed",
+                Convert.ToHexStringLower(await SHA256.HashDataAsync(stream, token)));
+        }
+        var archives = BsaDiscovery.Discover(master!);
+        Assert.SkipWhen(!archives.HasMeshes, RealAssetPaths.SkipMessage("Installed original Skyrim meshes archive"));
+        var loaded = await RealAssetEsmCache.LoadAsync(master!, token);
+        Assert.NotNull(loaded.Accessor);
+        var scan = Assert.IsType<EsmRecordScanResult>(loaded.RawResult.EsmRecords);
+        const uint aela = 0x1A696;
+        var actorRecord = Assert.Single(scan.MainRecords, record => record.FormId == aela && record.RecordType == "NPC_");
+        Assert.Equal(11697253L, actorRecord.Offset);
+        Assert.Equal(704u, actorRecord.DataSize);
+        var resolver = NpcAppearanceResolver.Build(new MmfMemoryAccessor(loaded.Accessor), loaded.RawResult.FileSize,
+            scan.MainRecords, scan.BigEndianRecords > 0, scan.Game, cancellationToken: token);
+        resolver.DescribeSingleSource(master!);
+        var appearance = Assert.IsType<NpcAppearance>(resolver.ResolveHeadOnly(aela, "Skyrim.esm"));
+        Assert.Equal("AelaTheHuntress", appearance.EditorId);
+        Assert.Equal(20f, appearance.Weight);
+        Assert.Equal(0xEA537u, appearance.DefaultOutfitFormId);
+        Assert.Empty(appearance.SourcePreparationIssues);
+        var selected = Assert.IsType<WeaponVisual>(appearance.WeaponVisual);
+        Assert.Equal(0x9F25Du, selected.WeaponFormId);
+        Assert.Equal("SkyforgeSteelDagger", selected.EditorId);
+        Assert.Equal(OriginalSkyrimWeaponType.OneHandDagger, selected.SkyrimWeaponType);
+        Assert.Equal(WeaponVisualSourceKind.EsmBestWeapon, selected.SourceKind);
+        Assert.Equal(WeaponAttachmentMode.HolsterPose, selected.AttachmentMode);
+        Assert.Equal(@"meshes\Weapons\Steel\SteelDagger.nif", selected.MeshPath, ignoreCase: true);
+        Assert.Null(selected.AmmoFormId);
+        Assert.Null(selected.HolsterProfileKey);
+
+        using var service = NpcBrowserService.TryCreateFromResolver(resolver, master!, archives,
+            cancellationToken: token, selectedSources: NpcOriginalSkyrimSources.FromParsedSource(loaded, token));
+        Assert.NotNull(service);
+        var viewer = service.BuildViewerScene(aela, headOnly: false, noEquip: false, noWeapon: false, cancellationToken: token);
+        Assert.NotNull(viewer);
+        Assert.Contains(viewer.MeshParts, part => string.Equals(part.Submesh.SourceNifPath, appearance.FaceGenNifPath,
+            StringComparison.OrdinalIgnoreCase));
+        Assert.NotNull(appearance.EquippedItems);
+        Assert.NotEmpty(appearance.EquippedItems);
+        Assert.All(appearance.EquippedItems, item => Assert.Contains(viewer.MeshParts,
+            part => string.Equals(part.Submesh.SourceNifPath, item.MeshPath, StringComparison.OrdinalIgnoreCase)));
+        var weaponParts = viewer.MeshParts.Where(part => string.Equals(part.Submesh.SourceNifPath,
+            selected.MeshPath, StringComparison.OrdinalIgnoreCase)).ToArray();
+        Assert.Equal(2, weaponParts.Length); // Hidden EdgeBlood/EdgeBlood01 must not become visible geometry.
+        var scabbard = Assert.Single(weaponParts, part => part.Submesh.SourceBlockIndex == 23);
+        var blade = Assert.Single(weaponParts, part => part.Submesh.SourceBlockIndex == 27);
+        var scabbardNode = viewer.Nodes[scabbard.NodeIndex!.Value];
+        var bladeNode = viewer.Nodes[blade.NodeIndex!.Value];
+        var weaponRoot = viewer.Nodes[bladeNode.ParentIndex!.Value];
+        Assert.Equal("WeaponDagger", viewer.Nodes[scabbardNode.ParentIndex!.Value].LookupName);
+        Assert.Equal(0, weaponRoot.SourceBlockIndex);
+        Assert.Equal(scabbardNode.ParentIndex, weaponRoot.ParentIndex);
+        Assert.Equal(new Vector3(9.7983f, 39.93327f, .050320625f), scabbardNode.LocalTransform.Translation);
+        Assert.Equal(new Vector3(.000010025261872215196f, 13.602316856384277f, .031090974807739258f),
+            bladeNode.LocalTransform.Translation);
+        Assert.All(weaponParts, part => Assert.Null(part.Skin));
+        Assert.Contains(viewer.AssetReadReceipts, receipt =>
+            string.Equals(receipt.RequestedPath, selected.MeshPath, StringComparison.OrdinalIgnoreCase) &&
+            receipt.Status == AssetSelectionStatus.Selected &&
+            receipt.PayloadSha256 == "8abe315429bf42a2cd0038f124db9a404ed37881b66f76c0c0b433b2fcdc3b26");
+        var initial = Assert.IsType<BethesdaViewerHavokAnimation>(viewer.InitialHavokPose);
+        Assert.True(initial.IsInitialPose);
+        Assert.True(string.IsNullOrEmpty(initial.NeutralPosePlaybackUnavailableReason));
+        Assert.Equal(7.133333206176758f, initial.NeutralPosePlaybackEndExclusive);
+        Assert.Contains(initial.NeutralPoseSelectionTrace,
+            value => value.EndsWith(":2:4400:hkbManualSelectorGenerator", StringComparison.Ordinal));
     }
 
     private static void AssertSkin(NpcAppearance appearance, uint addon, string path)
