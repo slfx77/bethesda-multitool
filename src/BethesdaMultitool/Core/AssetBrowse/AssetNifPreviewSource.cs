@@ -1,0 +1,62 @@
+using BethesdaMultitool.Core.Formats.Nif.Rendering;
+
+namespace BethesdaMultitool.Core.AssetBrowse;
+
+/// <summary>Prepares an Assets selection with the same native NIF adapter as the Mesh Viewer.</summary>
+/// <remarks>
+/// The caller retains the browse session while preparation runs off the UI thread. Primary bytes and
+/// their winning source come from one bounded VFS read. The temporary browser service resolves the
+/// same texture, external-geometry and model-family companions as the Mesh Viewer; the returned
+/// scene owns its managed geometry and stores source paths, not borrowed service handles.
+/// </remarks>
+internal static class AssetNifPreviewSource
+{
+    /// <summary>Maximum primary NIF allocation for one interactive Assets preview.</summary>
+    internal const int MaximumSourceBytes = 64 * 1024 * 1024;
+
+    /// <summary>Recognizes a named NIF without probing files on the presentation thread.</summary>
+    internal static bool IsCandidate(AssetNode node)
+    {
+        ArgumentNullException.ThrowIfNull(node);
+        return node.Kind == AssetNodeKind.Model &&
+               Path.GetExtension(node.Name).Equals(".nif", StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>Reads the selected occurrence and returns native geometry with explicit completeness diagnostics.</summary>
+    /// <param name="session">The exact source held by the caller's browse lease.</param>
+    /// <param name="node">A named NIF occurrence belonging to that session.</param>
+    /// <param name="cancellationToken">Selection and source retirement cancellation.</param>
+    /// <returns>A detached native scene, or a null scene when the NIF contains no drawable geometry.</returns>
+    /// <exception cref="ArgumentException">The node is not a NIF from this session.</exception>
+    /// <exception cref="InvalidDataException">The primary input is unavailable, oversized or not a NIF.</exception>
+    internal static NifBrowserViewerSceneBuildResult Load(AssetBrowseSession session, AssetNode node,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(session);
+        ArgumentNullException.ThrowIfNull(node);
+        cancellationToken.ThrowIfCancellationRequested();
+        var root = node;
+        while (root.Parent is not null) root = root.Parent;
+        if (!ReferenceEquals(root, session.Root) || !IsCandidate(node))
+            throw new ArgumentException("The model is not a NIF occurrence from this source tree.", nameof(node));
+
+        var read = session.FileSystem.TryReadAllBytesBounded(node.VirtualPath, MaximumSourceBytes);
+        cancellationToken.ThrowIfCancellationRequested();
+        if (read is null)
+            throw new InvalidDataException("NIF preview input is unavailable or exceeds the 64 MiB preparation limit.");
+        if (!read.Data.AsSpan().StartsWith("NetImmerse File Format"u8) &&
+            !read.Data.AsSpan().StartsWith("Gamebryo File Format"u8))
+            throw new InvalidDataException("The selected file does not contain a NIF header.");
+        if (!Path.IsPathFullyQualified(read.Entry.Source))
+            throw new InvalidDataException("The NIF's winning physical source is unavailable.");
+
+        // Read.Entry, not the catalog's earlier stat, identifies a fallback winning layer.
+        using var browser = Directory.Exists(read.Entry.Source)
+            ? NifBrowserService.CreateFromDirectory(read.Entry.Source)
+            : NifBrowserService.CreateFromBsa(read.Entry.Source);
+        cancellationToken.ThrowIfCancellationRequested();
+        var result = browser.BuildViewerSceneWithDiagnostics(read.Data, node.Name, read.Entry.Path);
+        cancellationToken.ThrowIfCancellationRequested();
+        return result;
+    }
+}
