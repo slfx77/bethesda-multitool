@@ -143,6 +143,12 @@ public sealed class DaggerfallRdbSceneModelReaderTests
 
         var converted = DaggerfallSceneTestSupport.ReadBlock(builder.Build(), companions, ModelReadPurpose.Conversion,
             spy).Document;
+        Assert.NotEmpty(converted.Samplers);
+        Assert.All(converted.Samplers, static sampler =>
+        {
+            Assert.Equal(SceneTextureFilter.Nearest, sampler.MinFilter);
+            Assert.Equal(SceneTextureFilter.Nearest, sampler.MagFilter);
+        });
         Assert.Equal(2, spy.TextureDecodes);
         Assert.Equal(2, spy.Encodes);
         var flatImage = Assert.Single(converted.Images, static image => image.Name == "TEXTURE.210#0");

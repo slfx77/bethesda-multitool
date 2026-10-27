@@ -84,11 +84,13 @@ internal sealed class BethesdaViewerRenderSession12 : IBethesdaSceneViewerRender
     private float _animationClockSeconds;
     private BethesdaViewerAnimationClip? _selectedNeutralClip;
     private const string NeutralPoseClipName = "original-skyrim-neutral";
-    private bool _neutralPlaybackEnded;
+    private bool _animationPlaybackEnded;
     private BethesdaViewerAnimationClockPolicy.Window _animationClockWindow;
     private string[] _animationClipNames = [];
     private int _selectedAnimationClipIndex = -1;
     private bool _animationPlaying;
+    private bool _animationLooping = true;
+    private float _animationStopClockSeconds;
     private int _animationUploadFallbackCount;
     private bool _ordinarySpecularLogged;
     private bool _disposed;
@@ -156,16 +158,18 @@ internal sealed class BethesdaViewerRenderSession12 : IBethesdaSceneViewerRender
 
     public bool IsAnimationPlaying => _animationPlaying;
 
+    public bool IsAnimationLooping => _animationLooping;
+
     public bool CanSeekAnimation => _selectedNeutralClip is null && SelectedClip is not null;
 
     public string? GetAnimationClipResourceKey(int clipIndex) => HasNeutralPlayback &&
         clipIndex == _decodedScene!.AnimationClips.Count ? "Viewer_NeutralPoseClip" : null;
 
     public string? AnimationStatusResourceKey => _speech is not null && HasPreparedNeutralPlayback
-        ? "Viewer_NeutralPoseSpeechUnavailable" : _selectedNeutralClip is null ? null :
-        _neutralPlaybackEnded ? "Viewer_NeutralPoseStopped" : "Viewer_NeutralPoseSeekUnavailable";
+        ? "Viewer_NeutralPoseSpeechUnavailable" : null;
 
-    public float AnimationTimeSeconds => SelectedClip is { } clip
+    public float AnimationTimeSeconds => _animationPlaybackEnded && _selectedNeutralClip is null
+        ? AnimationDurationSeconds : SelectedClip is { } clip
         ? BethesdaViewerAnimationClockPolicy.GetDisplayTime(
             clip,
             _animationClockWindow,
@@ -241,6 +245,10 @@ internal sealed class BethesdaViewerRenderSession12 : IBethesdaSceneViewerRender
                 ? BethesdaViewerAnimationClockPolicy.Resolve(selectedClip)
                 : default;
             _animationClockSeconds = _animationClockWindow.RawOriginSeconds;
+            _animationStopClockSeconds = SelectedClip is { } initialClip
+                ? BethesdaViewerAnimationClockPolicy.GetPlaybackStopClock(
+                    initialClip, _animationClockWindow, _animationClockSeconds)
+                : 0f;
             _animationPlaying = _selectedAnimationClipIndex >= 0 &&
                                 _animationClockWindow.PresentationDurationSeconds > 0f;
             _posedScene = BethesdaViewerScenePoseMaterializer12.Materialize(_decodedScene);
@@ -373,7 +381,7 @@ internal sealed class BethesdaViewerRenderSession12 : IBethesdaSceneViewerRender
         ObjectDisposedException.ThrowIf(_disposed, this);
         var clip = CreateNeutralPlaybackClip();
         _selectedNeutralClip = clip;
-        _neutralPlaybackEnded = false;
+        _animationPlaybackEnded = false;
         _selectedAnimationClipIndex = _decodedScene!.AnimationClips.Count;
         _animationClockWindow = BethesdaViewerAnimationClockPolicy.Resolve(clip);
         _animationClockSeconds = 0;
@@ -398,7 +406,7 @@ internal sealed class BethesdaViewerRenderSession12 : IBethesdaSceneViewerRender
         cancellationToken.ThrowIfCancellationRequested();
         ClearAnimatedVertexBufferViews();
         _selectedNeutralClip = clip;
-        _neutralPlaybackEnded = false;
+        _animationPlaybackEnded = false;
         _selectedAnimationClipIndex = _decodedScene.AnimationClips.Count;
         _animationClockWindow = BethesdaViewerAnimationClockPolicy.Resolve(clip);
         _animationClockSeconds = elapsed;
@@ -425,23 +433,38 @@ internal sealed class BethesdaViewerRenderSession12 : IBethesdaSceneViewerRender
         _animationClockWindow = BethesdaViewerAnimationClockPolicy.Resolve(
             _decodedScene.AnimationClips[clipIndex]);
         _animationClockSeconds = _animationClockWindow.RawOriginSeconds;
+        _animationPlaybackEnded = false;
+        _animationStopClockSeconds = BethesdaViewerAnimationClockPolicy.GetPlaybackStopClock(
+            _decodedScene.AnimationClips[clipIndex], _animationClockWindow, _animationClockSeconds);
         _animationPlaying = _animationClockWindow.PresentationDurationSeconds > 0f;
         ConfigureAnimationPlayer();
+    }
+
+    public void SetAnimationLooping(bool looping)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        _animationLooping = looping;
+        if (SelectedClip is { } clip)
+            _animationStopClockSeconds = BethesdaViewerAnimationClockPolicy.GetPlaybackStopClock(
+                clip, _animationClockWindow, _animationClockSeconds);
     }
 
     public void SetAnimationPlaying(bool playing)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        if (playing && _selectedNeutralClip is not null && _neutralPlaybackEnded)
+        if (playing && _selectedNeutralClip is not null && _animationPlaybackEnded)
         {
             SelectNeutralPosePlayback();
             return;
         }
-        if (playing && _animatedPose?.HasAnimatedGeometry == true &&
-            SelectedClip is { Loops: false } &&
-            _animationClockSeconds >= _animationClockWindow.ClampEndClockSeconds)
+        if (playing && _animatedPose?.HasAnimatedGeometry == true && SelectedClip is { } clip &&
+            (_animationPlaybackEnded || (!clip.Loops &&
+                _animationClockSeconds >= _animationClockWindow.ClampEndClockSeconds)))
         {
             _animationClockSeconds = _animationClockWindow.RawOriginSeconds;
+            _animationPlaybackEnded = false;
+            _animationStopClockSeconds = BethesdaViewerAnimationClockPolicy.GetPlaybackStopClock(
+                clip, _animationClockWindow, _animationClockSeconds);
         }
         _animationPlaying = playing &&
                             _animationClockWindow.PresentationDurationSeconds > 0f &&
@@ -468,6 +491,9 @@ internal sealed class BethesdaViewerRenderSession12 : IBethesdaSceneViewerRender
         _animationClockSeconds = BethesdaViewerAnimationClockPolicy.GetSeekClock(
             _animationClockWindow,
             timeSeconds);
+        _animationPlaybackEnded = false;
+        _animationStopClockSeconds = BethesdaViewerAnimationClockPolicy.GetPlaybackStopClock(
+            SelectedClip, _animationClockWindow, _animationClockSeconds);
     }
 
     public void AttachSpeechPlayback(BethesdaViewerScene expectedScene, ActorSpeechPlayback playback,
@@ -542,28 +568,38 @@ internal sealed class BethesdaViewerRenderSession12 : IBethesdaSceneViewerRender
         {
             try
             {
-                // One actual accepted frame delta. Never infer or subdivide history from total presentation time.
-                neutralPose.AdvanceSource(frame.DeltaSeconds);
-                _animationClockSeconds = (float)neutralPose.NeutralPosePlaybackElapsedSeconds;
+                if (float.IsFinite(frame.DeltaSeconds) && frame.DeltaSeconds >= 0 &&
+                    neutralPose.NeutralPosePlaybackElapsedSeconds + frame.DeltaSeconds >= NeutralPosePlaybackEndExclusive)
+                {
+                    // Repetition starts a fresh preview. Never extrapolate beyond the prepared source interval.
+                    if (_animationLooping) SelectNeutralPosePlayback();
+                    else
+                    {
+                        _animationPlaying = false;
+                        _animationPlaybackEnded = true;
+                    }
+                }
+                else
+                {
+                    // One actual accepted frame delta. Never infer or subdivide history from total presentation time.
+                    neutralPose.AdvanceSource(frame.DeltaSeconds);
+                    _animationClockSeconds = (float)neutralPose.NeutralPosePlaybackElapsedSeconds;
+                }
             }
             catch (Exception error) when (error is NotSupportedException or ArgumentOutOfRangeException)
             {
                 _animationPlaying = false;
-                _neutralPlaybackEnded = true;
+                _animationPlaybackEnded = true;
                 PublishState(BethesdaSceneViewerRenderState.Ready, error.Message);
             }
         }
         else if (_animationPlaying && SelectedClip is { } selectedClip)
         {
-            _animationClockSeconds += deltaSeconds;
-            // Each track owns its frequency/phase and clip-domain wrap in the evaluator. Wrapping
-            // the raw clock here as well truncates non-unit-frequency tracks before they complete.
-            if (!selectedClip.Loops &&
-                _animationClockSeconds >= _animationClockWindow.ClampEndClockSeconds)
-            {
-                _animationClockSeconds = _animationClockWindow.ClampEndClockSeconds;
-                _animationPlaying = false;
-            }
+            // Authored looping tracks retain their unwrapped clock; only the viewer's repeat setting changes transport.
+            _animationClockSeconds = BethesdaViewerAnimationClockPolicy.AdvancePlayback(
+                selectedClip, _animationClockWindow, _animationClockSeconds, deltaSeconds,
+                _animationLooping, _animationStopClockSeconds, out _animationPlaybackEnded);
+            if (_animationPlaybackEnded) _animationPlaying = false;
         }
         _textureCache.ResetFrameStats();
         LogSettledOrdinarySpecular();
@@ -1579,7 +1615,7 @@ internal sealed class BethesdaViewerRenderSession12 : IBethesdaSceneViewerRender
     private void ClearAnimationCatalog()
     {
         _selectedNeutralClip = null;
-        _neutralPlaybackEnded = false;
+        _animationPlaybackEnded = false;
         ClearAnimatedVertexBufferViews();
         _animatedPose = null;
         _animationClipNames = [];

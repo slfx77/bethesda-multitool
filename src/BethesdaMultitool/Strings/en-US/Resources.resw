@@ -2661,9 +2661,7 @@ Creature type: {3}</value></data>
   <data name="Cli_AnimationStepsSample" xml:space="preserve"><value>Selected neutral-idle replay: source={0}, update-deltas-seconds={1}, elapsed-seconds={2}, end-exclusive-seconds={3}</value></data>
   <data name="Cli_AnimationStepsSelection" xml:space="preserve"><value>Authored idle selection: {0}</value></data>
   <data name="Cli_AnimationStepsExclusions" xml:space="preserve"><value>Bounded selected-idle replay only, not full AI/gameplay simulation. Exclusions: {0}</value></data>
-  <data name="Viewer_NeutralPoseSeekUnavailable" xml:space="preserve"><value>This preview follows the recorded animation updates. Seeking is unavailable. Gameplay and AI events are not evaluated.</value></data>
-  <data name="Viewer_NeutralPoseClip" xml:space="preserve"><value>Authored neutral pose (before AI event)</value></data>
-  <data name="Viewer_NeutralPoseStopped" xml:space="preserve"><value>The preview reached its first gameplay event. Play again to restart. Gameplay and AI continuation are not evaluated.</value></data>
+  <data name="Viewer_NeutralPoseClip" xml:space="preserve"><value>Neutral pose</value></data>
   <data name="Viewer_LoadAnimation.Content" xml:space="preserve"><value>Load animation…</value></data>
   <data name="Viewer_AnimationSelectionLabel.Text" xml:space="preserve"><value>Animation</value></data>
   <data name="Viewer_AnimationClip.PlaceholderText" xml:space="preserve"><value>Select animation</value></data>
@@ -2733,4 +2731,7 @@ Creature type: {3}</value></data>
   <data name="Cli_WorldTerrain_TextureUnresolved" xml:space="preserve"><value>Texture {0}: {1}; attempts (mount:status): {2}</value></data>
   <data name="Cli_WorldTerrain_Scope" xml:space="preserve"><value>Terrain and materials only, with a fitted orthographic camera and neutral lighting; water, weather, placed references and runtime state are not captured.</value></data>
   <data name="Cli_WorldTerrain_Output" xml:space="preserve"><value>PNG: {0}</value></data>
+  <data name="Viewer_AnimationLoop.Content" xml:space="preserve"><value>Loop</value></data>
+  <data name="Viewer_AnimationLoop.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Loop animation</value></data>
+  <data name="Viewer_AnimationLoop.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Repeat the selected animation</value></data>
 </root>

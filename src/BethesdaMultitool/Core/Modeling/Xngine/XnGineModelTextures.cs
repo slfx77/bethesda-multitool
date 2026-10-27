@@ -912,7 +912,9 @@ internal sealed class XnGineModelTextures
 
         IReadOnlyList<SceneSampler> samplers = _images.Count == 0
             ? []
-            : [new SceneSampler(SceneTextureWrap.Repeat, SceneTextureWrap.Repeat)];
+            : [new SceneSampler(SceneTextureWrap.Repeat, SceneTextureWrap.Repeat,
+                _request.Game == BethesdaGame.Daggerfall ? SceneTextureFilter.Nearest : SceneTextureFilter.Automatic,
+                _request.Game == BethesdaGame.Daggerfall ? SceneTextureFilter.Nearest : SceneTextureFilter.Automatic)];
         return new XnGineModelTexturesResult(resolutions, _images.AsReadOnly(), samplers, _palettes.Palettes, rows,
             _diagnostics.AsReadOnly(), _companions.BytesRead);
     }

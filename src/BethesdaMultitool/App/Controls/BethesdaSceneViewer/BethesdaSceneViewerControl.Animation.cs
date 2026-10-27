@@ -53,6 +53,8 @@ public sealed partial class BethesdaSceneViewerControl
                 _scene is { Game: Core.Games.BethesdaGame.Skyrim, Purpose: BethesdaViewerScenePurpose.NpcAppearance }
                 ? Visibility.Visible : Visibility.Collapsed;
             AnimationPlayPauseButton.IsEnabled = hasClips && session?.SelectedAnimationClipIndex >= 0;
+            AnimationLoopButton.IsEnabled = AnimationPlayPauseButton.IsEnabled;
+            AnimationLoopButton.IsChecked = session?.IsAnimationLooping ?? true;
             AnimationClipComboBox.IsEnabled = hasClips;
             AnimationTimeline.IsEnabled = hasClips && session?.CanSeekAnimation == true;
             AnimationLoadStatusText.Text = _animationLoadStatus ??
@@ -336,6 +338,18 @@ public sealed partial class BethesdaSceneViewerControl
         }
 
         IsAnimationPlaying = !_renderSession.IsAnimationPlaying;
+    }
+
+    private void AnimationLoopButton_Changed(object sender, RoutedEventArgs e)
+    {
+        if (_synchronizingAnimationControls || _renderSession is null)
+        {
+            return;
+        }
+
+        _renderSession.SetAnimationLooping(AnimationLoopButton.IsChecked == true);
+        SynchronizeAnimationControls();
+        InvalidateViewport();
     }
 
     private void AnimationClipComboBox_SelectionChanged(
