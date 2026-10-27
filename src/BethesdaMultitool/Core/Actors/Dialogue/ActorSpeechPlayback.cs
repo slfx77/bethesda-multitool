@@ -66,7 +66,8 @@ internal sealed class ActorSpeechPlayback
     /// <summary>The effective setting and all overridden candidates, unchanged.</summary>
     internal SpeechDelayResolution SpeechDelay { get; }
 
-    /// <summary>The explicit source arithmetic required by a bound head target; null preserves existing facial-only playback.</summary>
+    /// <summary>The explicit source head-weight arithmetic, or null for an unscaled schedule. A profile alone does
+    /// not establish any head-bone target.</summary>
     internal string? HeadTrackProfileId { get; }
 
     /// <summary>The complete replay steps retained by the existing cursor, excluding fractional transport samples.</summary>

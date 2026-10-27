@@ -37,7 +37,8 @@ public sealed class ActorSpeechFrame
     /// </summary>
     public IReadOnlyList<int> UnappliedChannels { get; }
 
-    /// <summary>The HeadPitch, HeadRoll and HeadYaw weights (tracks 30 to 32), which this rig never applies.</summary>
+    /// <summary>The HeadPitch, HeadRoll and HeadYaw weights (tracks 30 to 32). Original Skyrim LE can apply these
+    /// to exact named TRI morphs; other rigs carry them for separate head motion.</summary>
     public ReadOnlyMemory<float> HeadTransformWeights => _weights.AsMemory(ActorSpeechRig.FacialChannelCount);
 
     /// <summary>Returns a bound part's pose in its geometry block's local frame.</summary>

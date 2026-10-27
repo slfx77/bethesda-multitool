@@ -99,9 +99,6 @@ public sealed class SkyrimAuthoredSpeechCarrierTests
     [Theory]
     [InlineData(1)] // Missing BigAah, although Aah is supported.
     [InlineData(16)] // Selected statistical BlinkLeft is not a proved shaped statistical domain.
-    [InlineData(30)]
-    [InlineData(31)]
-    [InlineData(32)]
     public void AdmissionExaminesLateRowsAndRefusesEveryNonzeroUnsupportedTrack(int track)
     {
         var (rig, sources) = Rig(statistical: true);
@@ -115,6 +112,81 @@ public sealed class SkyrimAuthoredSpeechCarrierTests
             Timeline(samples), TestContext.Current.CancellationToken));
         Assert.Contains("row 2", failure.Message, StringComparison.Ordinal);
         Assert.Contains(LipTimeline.Tracks[track].Name, failure.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(30)]
+    [InlineData(31)]
+    [InlineData(32)]
+    public void AbsentHeadMorphsAdmitLateRowsWithoutChangingTheFacialPose(int track)
+    {
+        var (rig, sources) = Rig();
+        var prepared = Preparation(rig, sources);
+        var samples = new float[3 * 33];
+        samples[2 * 33] = .5f;
+        samples[2 * 33 + track] = -.375f;
+        prepared.ValidateOriginalSkyrimTimeline(Timeline(samples), TestContext.Current.CancellationToken);
+        Assert.All(rig.Parts, part => Assert.Equal(ActorSpeechChannelStatus.Missing, part.Channels[track].Status));
+        var face = SpeechRigFixture.Sample(("Aah", .5f));
+        var baseline = rig.EvaluateForSource(face, 19, TestContext.Current.CancellationToken);
+        face[track] = -.75f; // The copied queue target uses the shipped 2.0 default even when no morph carries it.
+        var actual = rig.EvaluateForSource(face, 19, TestContext.Current.CancellationToken);
+        foreach (var part in rig.Parts)
+            Assert.Equal(baseline.GetPose(part).ToArray(), actual.GetPose(part).ToArray());
+        Assert.Equal(-.75f, actual.HeadTransformWeights.Span[track - 30]);
+        Assert.Empty(actual.UnappliedChannels);
+    }
+
+    [Theory]
+    [InlineData(30, "HeadPitch")]
+    [InlineData(31, "HeadRoll")]
+    [InlineData(32, "HeadYaw")]
+    public void ExactModdedHeadMorphUsesOneScaledTargetOnItsOwnCarrier(int track, string name)
+    {
+        var (rig, sources) = Rig(headChannel: name);
+        var prepared = Preparation(rig, sources);
+        var raw = new float[33]; raw[track] = .25f;
+        var timeline = Timeline(raw);
+        prepared.ValidateOriginalSkyrimTimeline(timeline, TestContext.Current.CancellationToken);
+        Assert.Same(rig.Parts[0], Assert.Single(rig.GetCarrierParts(track)));
+        var schedule = LipSpeechSchedule.CreateOriginalSkyrim(timeline, 0f, TestContext.Current.CancellationToken);
+        var weights = Enumerable.Range(0, 33).Select(channel => schedule.GetKeyframeTarget(1, channel)).ToArray();
+        var frame = rig.EvaluateForSource(weights, 19, TestContext.Current.CancellationToken);
+        // Baked(0,0,0) + raw .25 * engine 2.0 * TRI .25 * packed(2,-4,6).
+        Assert.Equal(new Vector3(.25f, -.5f, .75f), prepared.Bindings[0].GetPose(frame)[0]);
+        Assert.Equal(new Vector3(10, 20, 30), prepared.Bindings[1].GetPose(frame)[0]);
+        Assert.Equal(new Vector3(40, 50, 60), prepared.Bindings[2].GetPose(frame)[0]);
+        Assert.Equal(.25f, timeline.GetValue(0, track));
+        Assert.Equal(.5f, frame.HeadTransformWeights.Span[track - 30]);
+        Assert.Null(prepared.HeadTarget); // Named vertex morphs do not invent a head-bone target.
+    }
+
+    [Theory]
+    [InlineData("ambiguous")]
+    [InlineData("statistical")]
+    [InlineData("unattached")]
+    public void UnsupportedOrUnattachedModdedHeadMorphStillRefusesPlayback(string failure)
+    {
+        var (rig, sources) = failure == "statistical"
+            ? Rig(statisticalChannel: "HeadPitch")
+            : Rig(conflicting: failure == "ambiguous", headChannel: "HeadPitch", headCarrier: failure == "unattached" ? 2 : 0);
+        var prepared = Preparation(rig, sources, omitRight: failure == "unattached");
+        var samples = new float[3 * 33]; samples[2 * 33 + 30] = .25f;
+        Assert.Throws<NotSupportedException>(() => prepared.ValidateOriginalSkyrimTimeline(Timeline(samples),
+            TestContext.Current.CancellationToken));
+        if (failure != "unattached")
+            Assert.Equal(failure == "ambiguous" ? ActorSpeechChannelStatus.Ambiguous
+                : ActorSpeechChannelStatus.StatisticalDomainUnsupported, rig.Parts[0].Channels[30].Status);
+    }
+
+    [Fact]
+    public void AnotherGameCannotAdmitOriginalLeHeadPolicyThroughABakedRig()
+    {
+        var (rig, sources) = Rig();
+        var prepared = Preparation(rig, sources, game: BethesdaGame.FalloutNewVegas);
+        var samples = new float[33]; samples[30] = .25f;
+        Assert.Throws<NotSupportedException>(() => prepared.ValidateOriginalSkyrimTimeline(Timeline(samples),
+            TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -243,14 +315,16 @@ public sealed class SkyrimAuthoredSpeechCarrierTests
         IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
     }
 
-    private static (ActorSpeechRig Rig, ActorSpeechPartSource[] Sources) Rig(bool statistical = false, bool conflicting = false)
+    private static (ActorSpeechRig Rig, ActorSpeechPartSource[] Sources) Rig(bool statistical = false, bool conflicting = false,
+        string? headChannel = null, int headCarrier = 0, string? statisticalChannel = null)
     {
         var nif = BakedNif();
         var names = new[] { "HeadExact", "CarrierLeft", "CarrierRight" };
         var sources = names.Select((name, index) => ActorSpeechPartSource.CreateAuthoredBaked(
             index == 0 ? ActorSpeechPartKind.Head : ActorSpeechPartKind.AuthoredHeadPart, nif, "original::baked.nif",
             SkyrimBakedSpeechBindingTests.ExpressionTri(speechStatistical: statistical, conflictingStatistical: conflicting && index == 0,
-                scale: (index + 1) * .25f),
+                scale: (index + 1) * .25f, differentialChannel: index == headCarrier ? headChannel ?? "Aah" : "Aah",
+                statisticalChannel: index == 0 ? statisticalChannel : null),
             $"original::expression-{index}.tri", HeadPart((uint)(index + 1), name), 1 + index * 2, 2 + index * 2)).ToArray();
         return (ActorSpeechRig.CreateBakedParts(sources, TestContext.Current.CancellationToken), sources);
     }
@@ -259,10 +333,11 @@ public sealed class SkyrimAuthoredSpeechCarrierTests
         ActorSpeechGeometryBinding.Create(rig, 19, part, source.NifArray, source.NifLocator, source.ShapeBlockIndex!.Value,
             part.RestPose.Span, [0, 1, 2], [0, 1, 2], TestContext.Current.CancellationToken);
 
-    private static ActorSpeechScenePreparation Preparation(ActorSpeechRig rig, ActorSpeechPartSource[] sources, bool omitRight = false)
+    private static ActorSpeechScenePreparation Preparation(ActorSpeechRig rig, ActorSpeechPartSource[] sources, bool omitRight = false,
+        BethesdaGame game = BethesdaGame.Skyrim)
     {
         var scene = new BethesdaViewerScene("literal authored carriers", BethesdaViewerScenePurpose.NpcAppearance,
-            game: BethesdaGame.Skyrim);
+            game: game);
         for (var index = 0; index < (omitRight ? 2 : 3); index++)
         {
             var part = rig.Parts[index];

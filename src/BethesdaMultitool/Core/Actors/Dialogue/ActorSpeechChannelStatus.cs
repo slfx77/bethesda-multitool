@@ -13,8 +13,8 @@ public enum ActorSpeechChannelStatus
     Ambiguous,
 
     /// <summary>
-    ///     One of the three head transform tracks (HeadPitch, HeadRoll, HeadYaw). They are not morph channels, so
-    ///     they are never routed through a morph naming policy, and this rig does not apply them.
+    ///     One of the three head tracks outside the original Skyrim LE baked morph profile. This rig retains
+    ///     its weight for separate head motion instead of routing it through a morph naming policy.
     /// </summary>
     HeadTransformUnsupported,
 

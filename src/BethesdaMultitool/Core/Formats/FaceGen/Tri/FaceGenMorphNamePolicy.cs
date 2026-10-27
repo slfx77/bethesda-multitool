@@ -14,7 +14,8 @@ namespace BethesdaMultitool.Core.Formats.FaceGen.Tri;
 ///         Fallout 3/New Vegas TRI files, which spell the engine's Eee channel as Ee (spec lines 130-139). It is a
 ///         naming choice, not proof that the engine aliases the two names. The document is never modified:
 ///         <see cref="TriDocument.ResolveMorph" /> stays exact, and the selected morph keeps its family and index.
-///         The head transform tracks are not morph channels and must not be routed through this policy.
+///         Fallout head transform tracks use a separate motion path. Original Skyrim LE also resolves the three
+///         head names through its TRI binding; the caller selects that source-specific policy.
 ///     </para>
 /// </remarks>
 public sealed class FaceGenMorphNamePolicy
