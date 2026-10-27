@@ -119,6 +119,10 @@ internal static class EngineDefaultLandPlane
         return details;
     }
 
+    /// <summary>Formats the game's profile-default landscape texture paths for the terrain detail panel.</summary>
+    /// <param name="game">The game profile whose default diffuse and optional normal paths are displayed.</param>
+    /// <returns>The diffuse path alone, or the diffuse and normal paths joined with a plus sign.</returns>
+    /// <remarks>This is descriptive metadata; it does not open textures, check asset availability or resolve custom INI overrides.</remarks>
     private static string DefaultTexture(BethesdaGame game)
     {
         var diffuse = EngineDefaultLandscapeTexture.DiffuseFor(game);
