@@ -1,0 +1,133 @@
+// SPDX-License-Identifier: 0BSD
+#if WINDOWS_GUI
+using System.Numerics;
+using BethesdaMultitool.Core.Assets;
+using BethesdaMultitool.Core.Formats.Esm.Models.Records.World;
+using BethesdaMultitool.Core.Formats.Esm.Plugin.AssetPacking;
+using BethesdaMultitool.Core.Formats.Nif.Rendering;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.Camera;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.D3D12;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.Gpu.D3D12;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.Scene;
+using BethesdaMultitool.Core.WorldData;
+using Slfx77.Multitool.Core.Lifetime;
+
+namespace BethesdaMultitool.CLI.Rendering.World;
+
+/// <summary>One capture's placed-object pipeline; the parent owns GPU fencing and retains this owner before initialization.</summary>
+internal sealed class WorldReferenceNativeCapture12 : IDisposable
+{
+    private MeshArchiveSet? _archives;
+    private NifTextureResolver? _cpuTextures;
+    private NifGpuTextureResolver? _gpuTextures;
+    private GpuTextureCache12? _textures;
+    private WorldActorSceneSource? _actors;
+    private ReferenceMeshCache12? _meshes;
+    private ReferenceRenderer12? _renderer;
+    private readonly ReferenceEnabledOverrideStore _overrides = new();
+    private RenderableReference[] _placements = [];
+    private readonly HashSet<string> _missing = new(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<uint> _water = [];
+    private RetiredResourceDisposal? _retirement;
+    private bool _prefetchPending;
+
+    /// <summary>Installs exact selected asset mounts and the GUI's existing material/actor pipeline.</summary>
+    internal void Initialize(BethesdaSceneViewerGraphicsContext12 graphics, WorldReferenceCaptureContext context)
+    {
+        _archives = MeshArchiveSet.Open(context.Meshes);
+        _cpuTextures = new NifTextureResolver(context.Textures);
+        _gpuTextures = new NifGpuTextureResolver(context.Textures);
+        _textures = new GpuTextureCache12(graphics.Gpu, graphics.Recorder, graphics.DescriptorHeap,
+            _gpuTextures, graphics.DeletionQueue);
+        _actors = new WorldActorSceneSource(context.Cache.ActorCatalog!, context.PrimaryPath,
+            context.Meshes.Mounts.Select(mount => mount.Path).ToArray(),
+            context.Textures.Mounts.Select(mount => mount.Path).ToArray(), context.Meshes, context.Textures);
+        _meshes = new ReferenceMeshCache12(graphics.Gpu, _archives, _cpuTextures, _textures,
+            graphics.DeletionQueue, graphics.Recorder, capacity: 2048,
+            speedTreeLeafTextures: context.TreeLeaves, speedTreeDimming: context.TreeDimming, actorScenes: _actors)
+        { StreamingThrottled = false };
+        _renderer = new ReferenceRenderer12(graphics.Gpu, graphics.Recorder, graphics.RingBuffer,
+            graphics.RootSignature, graphics.DescriptorHeap, _meshes, graphics.DeletionQueue,
+            context.Cache.Game, _overrides) { StreamingThrottled = false };
+        _renderer.LoadData(context.Cache, context.Cells, null);
+        var visibility = _renderer.VisibilityKey;
+        _placements = context.Cells.Values.SelectMany(context.Cache.GetPlacementList)
+            .Where(placement => visibility.IsVisible(placement, _overrides)).ToArray();
+    }
+
+    /// <summary>Queues all admitted placements before culling, and fits actual decoded geometry rather than fallback spheres.</summary>
+    internal bool PrepareFrame(BethesdaSceneViewerGraphicsContext12 graphics, ref Vector3 minimum,
+        ref Vector3 maximum, CancellationToken token)
+    {
+        var oldMin = minimum;
+        var oldMax = maximum;
+        _meshes!.ResetFrameStats();
+        var budget = 16;
+        _prefetchPending = false;
+        _missing.Clear();
+        foreach (var placement in _placements)
+        {
+            token.ThrowIfCancellationRequested();
+            var mesh = placement.BendableSplineMesh is { } generated
+                ? _meshes.GetOrUploadGenerated(graphics.Recorder.CommandList, generated, ref budget)
+                : _meshes.GetOrUpload(graphics.Recorder.CommandList, placement.ModelPath, ref budget,
+                    alternateTextures: placement.AlternateTextures);
+            if (mesh is null)
+            {
+                _missing.Add(placement.ModelPath);
+                continue;
+            }
+            _prefetchPending |= !mesh.TexturesReady;
+            if (mesh.WaterPlanesLocal.Count > 0) { _water.Add(placement.FormId); }
+            WorldCaptureBounds.IncludeTransformed(mesh.LocalBoundsMin, mesh.LocalBoundsMax,
+                placement.WorldMatrix, ref minimum, ref maximum);
+        }
+        _prefetchPending |= _meshes.PendingDecodeCount != 0 || _meshes.FrameActiveDecodes != 0 ||
+            _meshes.PendingMaterializationRetryCount != 0 || _meshes.PendingTextureResolves != 0 ||
+            _meshes.PendingTextureUploads != 0 || budget != 16;
+        return minimum != oldMin || maximum != oldMax;
+    }
+
+    /// <summary>Records the live opaque and blended material passes with the fitted capture camera.</summary>
+    internal void Render(WorldTerrainCaptureCamera camera, VisibilityCylinder cylinder)
+    {
+        _renderer!.Render(camera.ViewProjection, cylinder, deferBlended: false,
+            cameraPosition: camera.Eye, cameraForward: Vector3.Normalize(camera.Center - camera.Eye));
+    }
+
+    /// <summary>Checks fresh renderer counters; permanent missing assets are reported, never treated as pending forever.</summary>
+    internal bool IsReady => !_prefetchPending && _renderer!.LastFrameDrawsTruncated == 0 &&
+        StreamingQuiescence.IsQuiesced(_renderer.LastStats, null, strict: true);
+
+    /// <summary>Detaches counts and exact source reads while all sources remain alive.</summary>
+    internal WorldReferenceCaptureResult GetResult()
+    {
+        var sessions = new[] { _archives!.Selection, _cpuTextures!.AssetSelection!, _gpuTextures!.AssetSelection! };
+        if (sessions.Any(session => session.ReceiptsTruncated) || !_gpuTextures.HasCompleteReadReceipts)
+        {
+            throw new InvalidOperationException("Native object capture source evidence is incomplete.");
+        }
+        return new(_renderer!.ReferencesDrawnLastFrame,
+            _missing.Concat(_renderer.LastFrameMissingMeshPaths).Distinct(StringComparer.OrdinalIgnoreCase).Order().ToArray(),
+            sessions.SelectMany(session => session.Receipts()).Distinct().ToArray(), _water.Count);
+    }
+
+    /// <summary>After the parent's GPU fence, stops render/decode producers before releasing their asset sources.</summary>
+    public void Dispose()
+    {
+        if (_retirement is null)
+        {
+            _retirement = new RetiredResourceDisposal();
+            _retirement.Add(_renderer, "capture reference renderer");
+            _retirement.Add(_meshes, "capture reference mesh cache", 1);
+            // A successful mesh cache owns actor disposal; failed construction leaves ownership here.
+            if (_meshes is null) { _retirement.Add(_actors, "capture actor source", 1); }
+            _retirement.Add(_textures, "capture reference textures", 2);
+            _retirement.Add(_cpuTextures, "capture CPU texture source", 3);
+            _retirement.Add(_gpuTextures, "capture GPU texture source", 3);
+            _retirement.Add(_archives, "capture mesh archives", 3);
+        }
+        _retirement.Dispose();
+    }
+}
+#endif

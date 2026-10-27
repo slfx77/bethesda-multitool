@@ -24,7 +24,7 @@ namespace BethesdaMultitool.CLI.Rendering.World;
 /// <remarks>
 /// The transferred semantic source, CPU builders, textures and graphics remain owned through retirement.
 /// A failed retirement retains the whole graph on its creating thread, as the native NPC capture does.
-/// This presents terrain under fixed neutral lighting; it does not capture water, objects or contextual weather.
+/// This presents terrain and optional placed geometry under fixed neutral lighting; water and contextual weather remain separate.
 /// </remarks>
 internal sealed class WorldTerrainNativeCapture12 : IDisposable
 {
@@ -42,6 +42,8 @@ internal sealed class WorldTerrainNativeCapture12 : IDisposable
     private TerrainTextureResolver12? _textures;
     [SuppressMessage("Usage", "CA2213", Justification = "Target is retained before allocation and released by staged disposal after proven GPU retirement.")]
     private GpuOffscreenSceneTarget12? _target;
+    [SuppressMessage("Usage", "CA2213", Justification = "Placed-object pipeline is retained before allocation and released after proven GPU retirement.")]
+    private WorldReferenceNativeCapture12? _references;
     private RetiredResourceDisposal? _retirement;
     private bool _running;
     private bool _unfencedSubmission;
@@ -63,10 +65,11 @@ internal sealed class WorldTerrainNativeCapture12 : IDisposable
     /// <param name="imageSpace">Optional display-grade selection; neutral remains the command default.</param>
     /// <param name="sourceLifetime">Ownership transfers at entry, including failed admission; the caller must not dispose it afterward.</param>
     /// <param name="token">Command cancellation, observed throughout the bounded preparation and streaming loop.</param>
+    /// <param name="references">Optional selected placed-object and actor sources; null preserves terrain-only capture.</param>
     internal static WorldTerrainCaptureResult Capture(Dictionary<(int X, int Y), CellRecord> cells, BethesdaGame game,
         IReadOnlyDictionary<uint, LandscapeTextureRecord> landTextures, IReadOnlyDictionary<uint, TextureSetRecord> textureSets,
         AssetSourcePlan texturePlan, int imageSize, int x, int y, int cellCount, WorldTerrainImageSpaceContext imageSpace,
-        IDisposable? sourceLifetime, CancellationToken token)
+        IDisposable? sourceLifetime, CancellationToken token, WorldReferenceCaptureContext? references = null)
     {
         var owner = new WorldTerrainNativeCapture12(sourceLifetime);
         WorldTerrainCaptureResult? result = null;
@@ -88,7 +91,7 @@ internal sealed class WorldTerrainNativeCapture12 : IDisposable
             using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
             deadline.CancelAfter(TimeSpan.FromMinutes(2));
             result = owner.CaptureCore(cells, game, landTextures, textureSets, texturePlan, imageSize, x, y, cellCount,
-                imageSpace, deadline.Token);
+                imageSpace, deadline.Token, references);
         }
         catch (Exception exception) { failure = exception; }
         finally
@@ -109,7 +112,7 @@ internal sealed class WorldTerrainNativeCapture12 : IDisposable
     private WorldTerrainCaptureResult CaptureCore(Dictionary<(int X, int Y), CellRecord> cells, BethesdaGame game,
         IReadOnlyDictionary<uint, LandscapeTextureRecord> landTextures, IReadOnlyDictionary<uint, TextureSetRecord> textureSets,
         AssetSourcePlan texturePlan, int imageSize, int x, int y, int cellCount, WorldTerrainImageSpaceContext imageSpace,
-        CancellationToken token)
+        CancellationToken token, WorldReferenceCaptureContext? references)
     {
         ArgumentNullException.ThrowIfNull(cells);
         ArgumentNullException.ThrowIfNull(landTextures);
@@ -209,13 +212,18 @@ internal sealed class WorldTerrainNativeCapture12 : IDisposable
             _graphics.RootSignature, _graphics.DescriptorHeap, _graphics.DeletionQueue, _textures) { StreamingThrottled = false };
         _terrain.SetDebugModes(true, true);
         _terrain.LoadData(sourceCells);
+        if (references is not null)
+        {
+            _references = new WorldReferenceNativeCapture12();
+            _references.Initialize(_graphics, references);
+        }
         _target = GpuOffscreenSceneTarget12.CreateRetained(_graphics.Gpu, imageSize, imageSize, target => _target = target);
         _target.TonemapSettings = display.Settings;
-        return Record(camera, cylinder, requiredIds, visible.Count, expectedQuadrants, imageSize, display, token);
+        return Record(camera, minimum, maximum, cylinder, requiredIds, visible.Count, expectedQuadrants, imageSize, display, token);
     }
 
     /// <summary>Runs the existing terrain stream until every required texture and selected cell is ready, then fences readback.</summary>
-    private WorldTerrainCaptureResult Record(WorldTerrainCaptureCamera camera, VisibilityCylinder cylinder,
+    private WorldTerrainCaptureResult Record(WorldTerrainCaptureCamera camera, Vector3 minimum, Vector3 maximum, VisibilityCylinder cylinder,
         HashSet<uint> requiredIds, int expectedCells, int expectedQuadrants, int imageSize, WorldTerrainImageSpace display,
         CancellationToken token)
     {
@@ -225,6 +233,7 @@ internal sealed class WorldTerrainNativeCapture12 : IDisposable
         var target = _target!;
         var entries = new HashSet<GpuTextureCache12.Entry>();
         var started = Stopwatch.GetTimestamp();
+        var readyFrames = 0;
         while (true)
         {
             token.ThrowIfCancellationRequested();
@@ -240,6 +249,11 @@ internal sealed class WorldTerrainNativeCapture12 : IDisposable
                 var commands = graphics.Recorder.CommandList;
                 target.Bind(commands, new Color4(0.04f, 0.045f, 0.055f, 1f));
                 BethesdaViewerFrameConstants12.Bind(commands, graphics.Recorder.FrameIndex, graphics.RingBuffer);
+                if (_references?.PrepareFrame(graphics, ref minimum, ref maximum, token) == true)
+                {
+                    camera = WorldTerrainCaptureCamera.Create(minimum, maximum);
+                    readyFrames = 0;
+                }
                 if (entries.Count == 0)
                 {
                     foreach (var id in requiredIds)
@@ -254,6 +268,7 @@ internal sealed class WorldTerrainNativeCapture12 : IDisposable
                     }
                 }
                 terrain.Render(camera.ViewProjection, cylinder);
+                _references?.Render(camera, cylinder);
                 token.ThrowIfCancellationRequested();
                 var failed = entries.FirstOrDefault(entry => entry.IsReady && !entry.IsResident);
                 if (failed is not null)
@@ -268,7 +283,10 @@ internal sealed class WorldTerrainNativeCapture12 : IDisposable
                 captured = terrain.LastStats.TerrainDraws == expectedCells && terrain.LastStats.TerrainQuadrantDraws == expectedCells &&
                     terrain.LastStats.TerrainDrawsTruncated == 0 && terrain.LastStats.TerrainFrustumRejected == 0 &&
                     entries.All(entry => entry.IsReady && entry.IsResident) &&
-                    textures.PendingTextureResolves == 0 && textures.PendingTextureUploads == 0;
+                    textures.PendingTextureResolves == 0 && textures.PendingTextureUploads == 0 &&
+                    (_references is null || _references.IsReady);
+                readyFrames = captured ? readyFrames + 1 : 0;
+                captured &= _references is null || readyFrames >= 3;
                 if (captured)
                 {
                     if (textures.AssetReceiptsTruncated) { throw new InvalidOperationException("Native terrain texture source evidence was truncated."); }
@@ -296,7 +314,8 @@ internal sealed class WorldTerrainNativeCapture12 : IDisposable
                 {
                     Pixels = pixels, Width = imageSize, Height = imageSize, BoundsWidth = camera.Size.X,
                     BoundsHeight = camera.Size.Y, HasTexture = true
-                }, expectedCells, expectedQuadrants, entries.Count, textures.AssetReadReceipts.ToArray(), graphics.IsSoftwareAdapter, display);
+                }, expectedCells, expectedQuadrants, entries.Count, textures.AssetReadReceipts.ToArray(), graphics.IsSoftwareAdapter, display)
+                { References = _references?.GetResult() };
             }
             token.WaitHandle.WaitOne(10);
         }
@@ -328,6 +347,7 @@ internal sealed class WorldTerrainNativeCapture12 : IDisposable
         {
             _retirement = new RetiredResourceDisposal();
             _retirement.Add(_terrain, "native terrain renderer and CPU builders");
+            _retirement.Add(_references, "native placed-object pipeline");
             _retirement.Add(_target, "native terrain offscreen target");
             _retirement.Add(_textures, "native terrain texture sources", 1);
             _retirement.Add(_graphics, "native terrain graphics", 2);

@@ -6,6 +6,9 @@ using BethesdaMultitool.Core.Assets;
 using BethesdaMultitool.CLI.Rendering.World;
 using BethesdaMultitool.Core.Analysis;
 using BethesdaMultitool.Core.Semantic;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.NpcAssembly;
+using BethesdaMultitool.Core.Formats.SpeedTree;
+using BethesdaMultitool.Core.WorldData;
 #endif
 
 namespace BethesdaMultitool.CLI.Commands.Render;
@@ -15,9 +18,15 @@ internal static class WorldTerrainNativeCaptureCommand
 {
     /// <summary>Creates the same syntax on all platforms without opening sources or starting graphics.</summary>
     /// <returns>A Windows native capture command; valid portable requests return status two without file access.</returns>
-    internal static Command Create()
+    internal static Command Create() => Create(includeReferences: false);
+
+    /// <summary>Creates native world capture with terrain and the viewer's placed-object/actor pipeline.</summary>
+    internal static Command CreateWorld() => Create(includeReferences: true);
+
+    private static Command Create(bool includeReferences)
     {
-        var command = new Command("world-terrain", CliText.Get("Cli_WorldTerrain_Help"));
+        var command = new Command(includeReferences ? "world" : "world-terrain",
+            CliText.Get(includeReferences ? "Cli_WorldNative_Help" : "Cli_WorldTerrain_Help"));
         var input = new Argument<string>("input") { Description = CliText.Get("Cli_WorldTerrain_Input") };
         var output = new Option<string>("-o", "--output") { Required = true, Description = CliText.Get("Cli_WorldPreview_Output") };
         var world = new Option<string>("-w", "--worldspace") { Required = true, Description = CliText.Get("Cli_WorldPreview_World") };
@@ -36,12 +45,18 @@ internal static class WorldTerrainNativeCaptureCommand
             Description = CliText.Get("Cli_WorldTerrain_Textures")
         };
         var loadOrder = LoadOrderOptions.CreateOption();
+        var meshes = new Option<string[]>("--meshes-archive", "--meshes-bsa")
+        {
+            AllowMultipleArgumentsPerToken = true, Arity = ArgumentArity.OneOrMore,
+            Description = CliText.Get("Cli_WorldNative_Meshes")
+        };
         var allowMissing = LoadOrderOptions.CreateAllowMissingMastersOption();
         command.Arguments.Add(input);
         foreach (var option in new Option[] { output, world, x, y, cells, size, imageSpace, textures, loadOrder, allowMissing })
         {
             command.Options.Add(option);
         }
+        if (includeReferences) { command.Options.Add(meshes); }
         command.SetAction((parsed, token) =>
         {
             try
@@ -54,7 +69,8 @@ internal static class WorldTerrainNativeCaptureCommand
                 return RunAsync(parsed.GetValue(input)!, parsed.GetValue(output)!, parsed.GetValue(world)!,
                     parsed.GetValue(x), parsed.GetValue(y), parsed.GetValue(cells), parsed.GetValue(size),
                     parsed.GetValue(textures), parsed.GetValue(loadOrder), parsed.GetValue(allowMissing),
-                    parsed.GetValue(imageSpace)!, token);
+                    parsed.GetValue(imageSpace)!, token, includeReferences,
+                    includeReferences ? parsed.GetValue(meshes) : null);
 #else
                 Console.Error.WriteLine(CliText.Get("Cli_WorldTerrain_Unavailable"));
                 return Task.FromResult(2);
@@ -63,7 +79,7 @@ internal static class WorldTerrainNativeCaptureCommand
             catch (OperationCanceledException) { return Task.FromResult(130); }
             catch (ArgumentException failure)
             {
-                Console.Error.WriteLine("render world-terrain: " + failure.Message);
+                Console.Error.WriteLine("render " + command.Name + ": " + failure.Message);
                 return Task.FromResult(1);
             }
         });
@@ -125,7 +141,7 @@ internal static class WorldTerrainNativeCaptureCommand
         foreach (var path in explicitArchives)
         {
             token.ThrowIfCancellationRequested();
-            if (!File.Exists(path)) { throw new FileNotFoundException("Explicit texture archive was not found.", path); }
+            if (!File.Exists(path)) { throw new FileNotFoundException("Explicit asset archive was not found.", path); }
             mounts.Add(new(Path.GetFullPath(path), AssetMountKind.Archive, "explicit", path));
         }
         return new(mounts);
@@ -145,17 +161,21 @@ internal static class WorldTerrainNativeCaptureCommand
     /// <param name="allowMissing">Whether the explicit order permits missing masters.</param>
     /// <param name="imageSpaceSelector">None, automatic, or an exact IMGS identity.</param>
     /// <param name="token">Cancellation during source loading, native work and publication.</param>
+    /// <param name="includeReferences">Whether this is the world command, which includes placed geometry.</param>
+    /// <param name="meshArchives">Explicit ordered mesh archives, or null for established discovery.</param>
     /// <returns>Zero for a published PNG, one for failure, two for unsupported input and 130 for cancellation.</returns>
     private static async Task<int> RunAsync(string input, string output, string selector, int x, int y, int cells,
         int imageSize, string[]? textureArchives, string[]? loadOrder, bool allowMissing,
-        string imageSpaceSelector, CancellationToken token)
+        string imageSpaceSelector, CancellationToken token, bool includeReferences, string[]? meshArchives)
     {
         UnifiedAnalysisResult? loaded = null;
         try
         {
             token.ThrowIfCancellationRequested();
             WorldPreviewCommand.ValidateDestination(output);
-            var selected = await SelectedViewCli.LoadAsync(input, loadOrder, allowMissing, token);
+            var selected = await SelectedViewCli.LoadAsync(input,
+                includeReferences && loadOrder is not { Length: > 0 } ? [Path.GetFullPath(input)] : loadOrder,
+                allowMissing, token);
             if (selected is null)
             {
                 loaded = await CliSemanticLoader.TryLoadAsync(input, CliText.Get("Cli_WorldTerrain_Loading"),
@@ -166,7 +186,8 @@ internal static class WorldTerrainNativeCaptureCommand
             if (records is null) { return 1; }
             var exactSelector = selected is null ? selector : $"0x{selected.Index.ResolveTarget(selector, selected.Order):X8}";
             var world = WorldPreviewCommand.SelectWorld(records, exactSelector);
-            var region = WorldPreviewCommand.SelectRegion(world, x, y, cells, token, padding: 1);
+            var terrainWorld = includeReferences ? world with { Cells = world.Cells.Where(cell => !cell.IsPersistentCell).ToList() } : world;
+            var region = WorldPreviewCommand.SelectRegion(terrainWorld, x, y, cells, token, padding: 1);
             var sources = selected?.Order.Entries.Select(entry => entry.Path).ToArray() ?? [Path.GetFullPath(input)];
             var texturePlan = ResolveTexturePlan(input, sources, textureArchives, token);
             var landTextures = records.LandTextures.ToDictionary(record => record.FormId);
@@ -178,11 +199,22 @@ internal static class WorldTerrainNativeCaptureCommand
             }
             var imageSpaceContext = new WorldTerrainImageSpaceContext(records.Game, world, records.Worldspaces,
                 records.ImageSpaces, imageSpaceSelector);
+            WorldReferenceCaptureContext? references = null;
+            if (includeReferences)
+            {
+                var actors = new WorldActorCatalog(NpcAppearanceResolver.Build(selected!.Order, selected.Index, token), selected, token);
+                var meshPlan = meshArchives is { Length: > 0 }
+                    ? ResolveTexturePlan(input, sources, meshArchives, token)
+                    : AssetSourceDiscovery.Discover(input, sources, includeLooseFiles: true, cancellationToken: token).MeshPlan!;
+                references = new(WorldMapOverlayBuilder.BuildCaptureCache(records, world, actors), input, meshPlan,
+                    texturePlan, SpeedTreeRecordSource.BuildLeafTextureMap(records), SpeedTreeRecordSource.BuildDimmingMap(records))
+                { Cells = WorldReferenceCaptureCells.Select(world, x, y, cells, token) };
+            }
             // Capture owns this source even when initialization or retirement fails. Never dispose it twice.
             var transferredSource = loaded;
             loaded = null;
             var captured = WorldTerrainNativeCapture12.Capture(region, records.Game, landTextures, textureSets,
-                texturePlan, imageSize, x, y, cells, imageSpaceContext, transferredSource, token);
+                texturePlan, imageSize, x, y, cells, imageSpaceContext, transferredSource, token, references);
             token.ThrowIfCancellationRequested();
             await WorldPreviewCommand.SaveRgbaAsync(captured.Image.Pixels, captured.Image.Width, captured.Image.Height,
                 output, token);
@@ -214,19 +246,30 @@ internal static class WorldTerrainNativeCaptureCommand
                         receipt.Status, string.Join("; ", receipt.Attempts.Select(attempt => $"{attempt.MountIndex}:{attempt.Status}"))));
                 }
             }
-            Console.WriteLine(CliText.Get("Cli_WorldTerrain_Scope"));
+            if (captured.References is { } objects)
+            {
+                Console.WriteLine(CliText.Format("Cli_WorldNative_Objects", objects.Drawn, objects.MissingModels.Count, objects.OmittedWaterMeshes));
+                foreach (var path in objects.MissingModels) { Console.WriteLine(CliText.Format("Cli_WorldNative_Missing", path)); }
+                foreach (var receipt in objects.Reads.Where(receipt => receipt.Selected is not null))
+                {
+                    var asset = receipt.Selected!;
+                    Console.WriteLine(CliText.Format("Cli_WorldTerrain_TextureSelected", receipt.RequestedPath,
+                        asset.SourcePath, asset.VirtualPath, asset.MountIndex, asset.Occurrence, receipt.PayloadSha256 ?? "-"));
+                }
+            }
+            Console.WriteLine(CliText.Get(includeReferences ? "Cli_WorldNative_Scope" : "Cli_WorldTerrain_Scope"));
             Console.WriteLine(CliText.Format("Cli_WorldTerrain_Output", Path.GetFullPath(output)));
             return 0;
         }
         catch (OperationCanceledException) { return 130; }
         catch (NotSupportedException failure)
         {
-            Console.Error.WriteLine("render world-terrain: " + failure.Message);
+            Console.Error.WriteLine((includeReferences ? "render world: " : "render world-terrain: ") + failure.Message);
             return 2;
         }
         catch (Exception failure) when (failure is not OutOfMemoryException and not StackOverflowException)
         {
-            Console.Error.WriteLine("render world-terrain: " + failure.Message);
+            Console.Error.WriteLine((includeReferences ? "render world: " : "render world-terrain: ") + failure.Message);
             return 1;
         }
         finally { loaded?.Dispose(); }

@@ -22,6 +22,46 @@ namespace BethesdaMultitool;
 /// </summary>
 internal static class WorldMapOverlayBuilder
 {
+    /// <summary>Seeds the existing placement cache without computing a whole-world heightmap or navigation indexes.</summary>
+    /// <param name="semantic">The same selected record view used to choose the capture cells.</param>
+    /// <param name="world">The selected world's inherited water policy, also used by grass placement.</param>
+    /// <param name="actors">Physical actor winners from that record view.</param>
+    /// <returns>A lazy cache with material, visibility and actor metadata installed before its first cell bake.</returns>
+    internal static WorldRenderCache BuildCaptureCache(RecordCollection semantic, WorldspaceRecord world,
+        WorldActorCatalog actors)
+    {
+        ArgumentNullException.ThrowIfNull(semantic);
+        ArgumentNullException.ThrowIfNull(world);
+        ArgumentNullException.ThrowIfNull(actors);
+        var textureSets = BuildTextureSetIndex(semantic.TextureSets);
+        var waters = WorldWaterCatalog.Create(semantic.Worldspaces, semantic.Game);
+        var water = waters.Get(world.FormId);
+        var (_, categories) = ObjectBoundsIndex.BuildCombined(semantic);
+        return new WorldRenderCache
+        {
+            ActorCatalog = actors,
+            CategoryIndex = categories,
+            BendableSplineIndex = BuildBendableSplineIndex(semantic.BendableSplines),
+            TextureSetIndex = textureSets,
+            AlternateTextureIndex = BuildAlternateTextureIndex(semantic.AlternateTexturesByFormId, textureSets),
+            MaterialSwapIndex = BuildMaterialSwapIndex(semantic.MaterialSwaps),
+            BaseMaterialSwapIndex = semantic.BaseMaterialSwapFormIds,
+            BaseColorRemapIndex = semantic.BaseColorRemapIndices,
+            XespDisabledRefs = PlacedReferenceEnableStateResolver.ResolveXespDisabledRefs(PlacedRefIndex.Build(semantic.Cells)),
+            LightIndex = BuildLightIndex(semantic.Lights),
+            ExternalEmittanceIndex = ExternalEmittanceResolver.BuildIndex(semantic.Regions, semantic.Lights,
+                BuildWeatherIndex(semantic.Weather)),
+            LandTextureIndex = BuildLandTextureIndex(semantic.LandTextures),
+            GrassIndex = BuildGrassIndex(semantic.Grasses),
+            Game = semantic.Game,
+            WaterCatalog = waters,
+            WaterRecords = BuildWaterIndex(semantic.Water),
+            WaterGame = semantic.Game,
+            DefaultWaterHeight = water.Height,
+            DefaultWaterRequiresCellHasWater = water.RequiresCellHasWater
+        };
+    }
+
     /// <summary>
     ///     Build full <see cref="WorldViewData" /> from a semantic record collection (ESM or DMP).
     /// </summary>
