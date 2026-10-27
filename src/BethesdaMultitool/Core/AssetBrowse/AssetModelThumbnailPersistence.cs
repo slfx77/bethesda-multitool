@@ -1,0 +1,101 @@
+// SPDX-License-Identifier: 0BSD
+using System.Security.Cryptography;
+using System.Text;
+using BethesdaMultitool.Core.Assets;
+using BethesdaMultitool.Core.Formats.Nif.Rendering;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Thumbnails;
+using Slfx77.Multitool.Core.Caching;
+using Slfx77.Multitool.Core.Media;
+
+namespace BethesdaMultitool.Core.AssetBrowse;
+
+/// <summary>Reuses the application's pixel and dependency stores for self-contained static NIF tiles.</summary>
+/// <remarks>
+/// Preparation runs afresh before lookup. This proves the model still has no skeleton, rigid sibling,
+/// external geometry/material expansion or animation dependency. Native texture reads, including misses,
+/// are verified by content on every disk lookup. No archive-size or modification-time shortcut is used.
+/// Other models remain viewable without persistence. The actor manifest codec is a generic dependency
+/// list; model-prefixed identities keep these entries disjoint without a second cache or pixel budget.
+/// </remarks>
+internal sealed class AssetModelThumbnailPersistence(ApplicationThumbnailCache pixels, ActorTileManifestStore manifests)
+{
+    private const string Rule = "bmt-static-nif-tile/v1;iso-front-lower-left;msaa4;hdr-gamma-aces;rgba8";
+
+    /// <summary>Encodes every fixed capture input plus the same-read primary content and selected occurrence.</summary>
+    internal static byte[]? Identity(NifBrowserViewerSceneBuildResult prepared, string source, string path,
+        string primarySha256, int extent, double scale, Guid code)
+    {
+        if (!prepared.HasSelfContainedStaticGeometry || prepared.Scene is not { GeneratedTextures.Count: 0 } scene)
+            return null;
+        ArgumentOutOfRangeException.ThrowIfLessThan(extent, 1);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(extent, 1024);
+        if (!double.IsFinite(scale) || scale <= 0) throw new ArgumentOutOfRangeException(nameof(scale));
+        using var buffer = new MemoryStream();
+        using (var writer = new BinaryWriter(buffer, new UTF8Encoding(false, true), leaveOpen: true))
+        {
+            writer.Write(Rule);
+            writer.Write(code.ToByteArray());
+            writer.Write(source);
+            writer.Write(path);
+            writer.Write(Convert.FromHexString(primarySha256));
+            writer.Write(extent);
+            writer.Write(scale);
+            writer.Write((int)scene.Game);
+            writer.Write(AssetSourcePlan.DeclaredOrderPolicy);
+            writer.Write(scene.TextureSourcePaths.Count);
+            foreach (var textureSource in scene.TextureSourcePaths) writer.Write(textureSource);
+        }
+        return buffer.Length <= ThumbnailCacheKey.MaximumIdentityBytes ? buffer.ToArray() : null;
+    }
+
+    /// <summary>Loads only after every native texture read or missing lookup still agrees with current sources.</summary>
+    internal DecodedImage? TryLoad(byte[] identity, string primarySha256, AssetSourcePlan texturePlan,
+        int extent, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        var dependencies = manifests.TryLoad(ManifestKey(identity));
+        if (dependencies is null || !HasPrimary(dependencies, primarySha256)) return null;
+        using var textures = new AssetSelectionSession(texturePlan, token);
+        foreach (var dependency in dependencies.Items)
+        {
+            token.ThrowIfCancellationRequested();
+            if (dependency.Kind == ActorTileDependencyKind.MeshRead) continue;
+            if (dependency.Kind != ActorTileDependencyKind.TextureRead) return null;
+            var receipt = textures.Read(dependency.RequestedPath, cancellationToken: token).Receipt;
+            var observed = ActorTileDependencySet.TryCreate([], [receipt], [], out _);
+            if (observed is null || !dependency.Matches(observed.Items[0])) return null;
+        }
+        var key = ActorTilePersistentKeys.TryTileKey(identity, dependencies);
+        var image = key is null ? null : pixels.TryOpen(token)?.TryRead(key, token);
+        return image is not null && image.Width == extent && image.Height == extent ? image : null;
+    }
+
+    /// <summary>Stores retired native pixels only with complete reads and the admitted effective capture profile.</summary>
+    internal bool TryStore(byte[] identity, string primarySha256, IReadOnlyList<AssetSelectionReceipt>? reads,
+        bool profileAdmitted, DecodedImage image, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        if (!profileAdmitted || reads is null) return false;
+        var textures = reads.Count == 0 ? null : ActorTileDependencySet.TryCreate([], reads, [], out _);
+        if (reads.Count != 0 && textures is null) return false;
+        var primary = new ActorTileDependency(ActorTileDependencyKind.MeshRead, "primary.nif", 0,
+            ActorTileDependencyOutcome.Read, primarySha256);
+        var dependencies = ActorTileDependencySet.FromItems([primary, .. textures?.Items ?? []]);
+        if (dependencies is null) return false;
+        var key = ActorTilePersistentKeys.TryTileKey(identity, dependencies);
+        if (key is null || pixels.TryOpen(token)?.TryStore(key, image, token) != true) return false;
+        token.ThrowIfCancellationRequested();
+        manifests.Store(ManifestKey(identity), dependencies);
+        return true;
+    }
+
+    /// <summary>The one primary marker records bytes already verified during fresh preparation.</summary>
+    private static bool HasPrimary(ActorTileDependencySet dependencies, string hash) =>
+        dependencies.Items.Count(item => item.Kind == ActorTileDependencyKind.MeshRead) == 1 &&
+        dependencies.Items.Any(item => item is
+            { Kind: ActorTileDependencyKind.MeshRead, RequestedPath: "primary.nif", MaximumBytes: 0,
+                Outcome: ActorTileDependencyOutcome.Read } && item.PayloadSha256 == hash);
+
+    /// <summary>Models share the bounded manifest store but never an actor's lookup namespace.</summary>
+    private static string ManifestKey(byte[] identity) => Rule + ";" + Convert.ToHexStringLower(SHA256.HashData(identity));
+}

@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: 0BSD
 using BethesdaMultitool.CLI.Rendering.Npc;
 using BethesdaMultitool.Core.AssetBrowse;
+using BethesdaMultitool.Core.Assets;
 using BethesdaMultitool.Core.Diagnostics;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Thumbnails;
 using Slfx77.Multitool.Core.Documents;
+using Slfx77.Multitool.Core.Media;
 
 namespace BethesdaMultitool;
 
@@ -10,21 +13,21 @@ namespace BethesdaMultitool;
 /// <remarks>
 /// Shared's gallery owns admission, bounded resident artwork and stale-publication checks. This producer
 /// borrows that gallery's exact browse lease until its worker and native retirement drain. The capture
-/// thread starts only on the first model request. Tiles are not persisted until this adapter can state
-/// every external geometry, model-family and texture dependency for cross-session invalidation.
+/// thread starts only on the first model request. Self-contained static models reuse the application's
+/// persistent cache after content verification; external geometry and model families remain memory-only.
 /// </remarks>
 internal sealed class AssetModelThumbnailProducer : IAsyncDisposable
 {
     private readonly Lazy<NativeCaptureWorker<AssetNode, AssetThumbnailResult>> _worker;
 
     /// <summary>Captures one source and output extent without opening files or allocating a graphics device.</summary>
-    internal AssetModelThumbnailProducer(AssetBrowseSession source, int pixels)
+    internal AssetModelThumbnailProducer(AssetBrowseSession source, int pixels, double scale)
     {
         ArgumentNullException.ThrowIfNull(source);
         ArgumentOutOfRangeException.ThrowIfLessThan(pixels, 1);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(pixels, 1024);
         _worker = new(() => new NativeCaptureWorker<AssetNode, AssetThumbnailResult>(
-            (node, token) => RenderCore(source, node, pixels, token),
+            (node, token) => RenderCore(source, node, pixels, scale, token),
             NpcNativeCapture12.RetryRetirementOnCurrentThread));
     }
 
@@ -38,16 +41,59 @@ internal sealed class AssetModelThumbnailProducer : IAsyncDisposable
     /// <summary>Called after gallery drain; a failed native release remains retryable on the same thread.</summary>
     public ValueTask DisposeAsync() => _worker.IsValueCreated ? _worker.Value.DisposeAsync() : ValueTask.CompletedTask;
 
-    private static AssetThumbnailResult RenderCore(AssetBrowseSession source, AssetNode node, int pixels,
+    private static AssetThumbnailResult RenderCore(AssetBrowseSession source, AssetNode node, int pixels, double scale,
         CancellationToken token)
     {
         try
         {
-            var prepared = AssetNifPreviewSource.Load(source, node, token);
+            var prepared = AssetNifPreviewSource.Load(source, node, token, out var primaryHash, out var physicalSource);
             if (prepared.Scene is not { MeshParts.Count: > 0 } scene)
                 return new(null, null, null, DocumentText.Resource("AssetPreview_NoModelGeometry"), false);
-            var image = NpcNativeCapture12.CapturePreparedModel(scene, pixels, token);
+            var identity = NativeActorTilePersistencePolicy.HasDefaultEnvironment()
+                ? AssetModelThumbnailPersistence.Identity(prepared, physicalSource, node.VirtualPath, primaryHash,
+                    pixels, scale, ActorTilePersistentKeys.CodeIdentity)
+                : null;
+            AssetModelThumbnailPersistence? persistence = null;
+            if (identity is not null)
+            {
+                // Same declared texture-source order, now retaining same-read content receipts.
+                scene.TexturePlan = AssetSourcePlan.FromPaths(scene.TextureSourcePaths);
+                try
+                {
+                    if (ApplicationThumbnailStorage.ActorTileManifests is { } manifests)
+                    {
+                        persistence = new(ApplicationThumbnailStorage.Thumbnails, manifests);
+                        var cached = persistence.TryLoad(identity, primaryHash, scene.TexturePlan, pixels, token);
+                        if (cached is not null && NativeActorTilePersistencePolicy.HasDefaultEnvironment())
+                        {
+                            Logger.Instance.Info("[AssetBrowser] Verified model tile disk hit: {0}, {1}px.",
+                                node.VirtualPath, pixels);
+                            return new(new RgbaThumbnail(cached.Width, cached.Height, cached.Pixels.ToArray()),
+                                null, null, null, false);
+                        }
+                    }
+                }
+                catch (Exception failure) when (IsOptionalCacheFailure(failure))
+                {
+                    Logger.Instance.Warn("[AssetBrowser] Model tile cache read unavailable: {0}", failure.Message);
+                }
+            }
+            var captured = NpcNativeCapture12.CapturePreparedModelWithDependencies(scene, pixels, token);
+            var image = captured.Sprite;
             token.ThrowIfCancellationRequested();
+            if (identity is not null && persistence is not null && NativeActorTilePersistencePolicy.HasDefaultEnvironment())
+            {
+                try
+                {
+                    if (persistence.TryStore(identity, primaryHash, captured.TextureReads, captured.ProfileAdmitted,
+                            new DecodedImage(image.Width, image.Height, image.Pixels), token))
+                        Logger.Instance.Info("[AssetBrowser] Model tile stored with verified inputs: {0}.", node.VirtualPath);
+                }
+                catch (Exception failure) when (IsOptionalCacheFailure(failure))
+                {
+                    Logger.Instance.Warn("[AssetBrowser] Model tile cache write unavailable: {0}", failure.Message);
+                }
+            }
             Logger.Instance.Info("[AssetBrowser] Native model tile captured: {0}, {1}px; graphics retired.",
                 node.VirtualPath, pixels);
             return new(new RgbaThumbnail(image.Width, image.Height, image.Pixels), null, null,
@@ -60,4 +106,8 @@ internal sealed class AssetModelThumbnailProducer : IAsyncDisposable
             return new(null, null, null, DocumentText.Resource("AssetGallery_ModelRenderFailed", failure.Message), false);
         }
     }
+
+    /// <summary>Optional storage failures leave native preview available; cancellation and exhaustion propagate.</summary>
+    private static bool IsOptionalCacheFailure(Exception failure) => failure is IOException or
+        UnauthorizedAccessException or ArgumentException or NotSupportedException;
 }

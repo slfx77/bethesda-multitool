@@ -135,6 +135,12 @@ internal sealed class NpcNativeCapture12 : IDisposable
         CapturePreparedCore(scene, size, portrait: false, captureDependencies: false, cancellationToken,
             modelThumbnail: true).Sprite;
 
+    /// <summary>Captures the same model framing, retaining native texture dependencies after graphics retirement.</summary>
+    internal static (SpriteResult Sprite, IReadOnlyList<AssetSelectionReceipt>? TextureReads, bool ProfileAdmitted)
+        CapturePreparedModelWithDependencies(BethesdaViewerScene scene, int size, CancellationToken cancellationToken) =>
+        CapturePreparedCore(scene, size, portrait: false, captureDependencies: true, cancellationToken,
+            modelThumbnail: true);
+
     /// <summary>Captures one exact full-actor speech pose and returns pixels only after native retirement.</summary>
     /// <remarks>The fixed audio position is reused during texture settlement; detached or unuploaded speech refuses output.</remarks>
     internal static SpriteResult CapturePreparedSpeech(ActorSpeechScenePreparation prepared, ActorSpeechPlayback playback,
