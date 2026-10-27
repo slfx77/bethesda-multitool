@@ -64,6 +64,12 @@
 .PARAMETER Name
   Only the entries with these names (for example arena-start); default every entry.
 
+.PARAMETER EntriesPath
+  Baseline run only: a JSON file listing the entries to capture instead of the five gate entries, each
+  { "Name", "Game", "Entry", "DataRoot" (optional: the game's install is found as for the gate entries), "Width",
+  "Height", "Faithful", "Hidden" (layer set ids), "Pose" ("x,y,z,yaw,pitch"), "Profile" (a named game) }. The owner
+  review's refresh runner (tools/owner_review/refresh_evidence.py) passes one entry per call.
+
 .PARAMETER Size
   WIDTHxHEIGHT for a baseline run (default 1920x1080, the smallest capture the owner accepts). A comparison run takes
   each accepted receipt's size.
@@ -100,6 +106,8 @@ param(
   [string]$AnalyzerProfile = 'Development',
 
   [string[]]$Name = @(),
+
+  [string]$EntriesPath = '',
 
   [ValidatePattern('^\d+x\d+$')]
   [string]$Size = '1920x1080',
@@ -452,6 +460,26 @@ function Get-PlanFromAcceptedSet {
 
 function Get-BaselinePlan {
   $width, $height = $Size.Split('x') | ForEach-Object { [int]$_ }
+  if (-not [string]::IsNullOrWhiteSpace($EntriesPath)) {
+    foreach ($entry in @(Get-Content -LiteralPath $EntriesPath -Raw | ConvertFrom-Json)) {
+      $root = [string](Get-OptionalProperty $entry 'DataRoot')
+      [pscustomobject]@{
+        Name = [string]$entry.Name
+        Game = [string]$entry.Game
+        Entry = [string]$entry.Entry
+        DataRoot = if ([string]::IsNullOrWhiteSpace($root)) { Resolve-GameRoot ([string]$entry.Game) } else { [IO.Path]::GetFullPath($root) }
+        DataRootNote = if ([string]::IsNullOrWhiteSpace($root)) { 'resolved as for the gate entries' } else { 'given by -EntriesPath' }
+        NamedProfile = Get-OptionalProperty $entry 'Profile'
+        Width = if (Get-OptionalProperty $entry 'Width') { [int]$entry.Width } else { $width }
+        Height = if (Get-OptionalProperty $entry 'Height') { [int]$entry.Height } else { $height }
+        Faithful = (Get-OptionalProperty $entry 'Faithful') -eq $true
+        Hidden = @(Get-OptionalProperty $entry 'Hidden' | Where-Object { $_ })
+        Pose = Get-OptionalProperty $entry 'Pose'
+        AcceptedPng = $null
+      }
+    }
+    return
+  }
   foreach ($gate in $gateEntries) {
     [pscustomobject]@{
       Name = $gate.Name
