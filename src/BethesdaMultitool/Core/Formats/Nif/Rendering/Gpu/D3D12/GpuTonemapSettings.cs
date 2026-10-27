@@ -714,6 +714,59 @@ internal readonly record struct GpuTonemapSettings
         };
     }
 
+    /// <summary>Applies the selected IMGS record to the existing game-family display settings.</summary>
+    /// <param name="settings">Family defaults or the current authored settings.</param>
+    /// <param name="imageSpace">Selected source record; authored zero values remain zero.</param>
+    /// <param name="hdrEnabled">Whether scene emittance uses the HDR path.</param>
+    /// <returns>The same classic or modern projection used by interactive and offscreen viewers.</returns>
+    internal static GpuTonemapSettings ApplyImageSpace(
+        GpuTonemapSettings settings, ImageSpaceRecord imageSpace, bool hdrEnabled)
+    {
+        ArgumentNullException.ThrowIfNull(imageSpace);
+        if (settings.ModernFamily is not null)
+        {
+            return ApplyModernImageSpace(settings, imageSpace);
+        }
+
+        if (imageSpace.Hdr is { } hdr)
+        {
+            // TESImageSpace::Load copies the full classic block; zero is authored data.
+            settings = settings with
+            {
+                TargetLum = hdr.TargetLum,
+                UpperLumClamp = hdr.UpperLumClamp,
+                EyeAdaptSpeed = hdr.EyeAdaptSpeed,
+                EmissiveMult = ResolveEmissiveMult(settings.EmissiveMult, hdr.EmissiveMult,
+                    hdrEnabled, imagespaceModifiersEnabled: true),
+                BlurRadius = hdr.BlurRadius,
+                BlurPasses = hdr.BlurPasses,
+                BrightScale = hdr.BrightScale,
+                BrightClamp = hdr.BrightClamp,
+                // Classic hdrData[11] also feeds directional-light setup, not just the display pass.
+                SunlightScale = hdr.SunlightDimmer
+            };
+        }
+        if (imageSpace.Cinematic is { } cinematic)
+        {
+            settings = settings with
+            {
+                Saturation = cinematic.Saturation,
+                ContrastAvgLum = cinematic.ContrastAvgLum,
+                Contrast = cinematic.Contrast,
+                Brightness = cinematic.Brightness,
+                CinematicFlags = ResolveCinematicFlags(settings.CinematicFlags, cinematic)
+            };
+        }
+        if (imageSpace.Tint is { } tint)
+        {
+            settings = settings with
+            {
+                TintR = tint.Red, TintG = tint.Green, TintB = tint.Blue, TintAmount = tint.Amount
+            };
+        }
+        return settings;
+    }
+
     public static GpuTonemapSettings ApplyModernImageSpace(
         GpuTonemapSettings settings, ImageSpaceRecord imageSpace)
     {

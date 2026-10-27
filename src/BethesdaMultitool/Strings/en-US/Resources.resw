@@ -2730,6 +2730,8 @@ Creature type: {3}</value></data>
   <data name="Cli_WorldTerrain_TextureSelected" xml:space="preserve"><value>Texture {0}: {1} :: {2} (mount {3}, occurrence {4}); extracted-byte SHA-256: {5}</value></data>
   <data name="Cli_WorldTerrain_TextureUnresolved" xml:space="preserve"><value>Texture {0}: {1}; attempts (mount:status): {2}</value></data>
   <data name="Cli_WorldTerrain_Scope" xml:space="preserve"><value>Terrain and materials only, with a fitted orthographic camera and neutral lighting; water, weather, placed references and runtime state are not captured.</value></data>
+  <data name="Cli_WorldTerrain_ImageSpace" xml:space="preserve"><value>Display grade: none (default, neutral ACES), automatic (projection-focus CELL/world), or exact IMGS FormID/EditorID; Fallout 3, New Vegas and Skyrim. No weather or runtime modifiers.</value></data>
+  <data name="Cli_WorldTerrain_ImageSpaceResult" xml:space="preserve"><value>Imagespace: {0}; IMGS {1} ({2}); focus CELL {3}; display {4}; built-in family fallback: {5}. Fresh adaptation history.</value></data>
   <data name="Cli_WorldTerrain_Output" xml:space="preserve"><value>PNG: {0}</value></data>
   <data name="Viewer_AnimationLoop.Content" xml:space="preserve"><value>Loop</value></data>
   <data name="Viewer_AnimationLoop.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Loop animation</value></data>

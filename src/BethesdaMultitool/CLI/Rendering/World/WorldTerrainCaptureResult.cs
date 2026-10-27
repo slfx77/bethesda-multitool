@@ -11,5 +11,6 @@ namespace BethesdaMultitool.CLI.Rendering.World;
 /// <param name="TextureCount">Distinct resident diffuse/normal entries actually required by the selected cells.</param>
 /// <param name="TextureReads">Original asset reads observed by the native texture resolver.</param>
 /// <param name="IsSoftwareAdapter">Whether the existing native device selected WARP.</param>
+/// <param name="ImageSpace">Actual display parameters and the source selected at the projection focus.</param>
 internal sealed record WorldTerrainCaptureResult(SpriteResult Image, int TerrainCells, int TerrainQuadrants,
-    int TextureCount, IReadOnlyList<AssetSelectionReceipt> TextureReads, bool IsSoftwareAdapter);
+    int TextureCount, IReadOnlyList<AssetSelectionReceipt> TextureReads, bool IsSoftwareAdapter, WorldTerrainImageSpace ImageSpace);

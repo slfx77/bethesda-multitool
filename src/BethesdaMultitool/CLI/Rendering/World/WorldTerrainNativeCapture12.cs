@@ -60,11 +60,13 @@ internal sealed class WorldTerrainNativeCapture12 : IDisposable
     /// <param name="x">Requested west grid coordinate.</param>
     /// <param name="y">Requested south grid coordinate.</param>
     /// <param name="cellCount">Requested square side, 1–32 cells.</param>
+    /// <param name="imageSpace">Optional display-grade selection; neutral remains the command default.</param>
     /// <param name="sourceLifetime">Ownership transfers at entry, including failed admission; the caller must not dispose it afterward.</param>
     /// <param name="token">Command cancellation, observed throughout the bounded preparation and streaming loop.</param>
     internal static WorldTerrainCaptureResult Capture(Dictionary<(int X, int Y), CellRecord> cells, BethesdaGame game,
         IReadOnlyDictionary<uint, LandscapeTextureRecord> landTextures, IReadOnlyDictionary<uint, TextureSetRecord> textureSets,
-        AssetSourcePlan texturePlan, int imageSize, int x, int y, int cellCount, IDisposable? sourceLifetime, CancellationToken token)
+        AssetSourcePlan texturePlan, int imageSize, int x, int y, int cellCount, WorldTerrainImageSpaceContext imageSpace,
+        IDisposable? sourceLifetime, CancellationToken token)
     {
         var owner = new WorldTerrainNativeCapture12(sourceLifetime);
         WorldTerrainCaptureResult? result = null;
@@ -85,7 +87,8 @@ internal sealed class WorldTerrainNativeCapture12 : IDisposable
             }
             using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
             deadline.CancelAfter(TimeSpan.FromMinutes(2));
-            result = owner.CaptureCore(cells, game, landTextures, textureSets, texturePlan, imageSize, x, y, cellCount, deadline.Token);
+            result = owner.CaptureCore(cells, game, landTextures, textureSets, texturePlan, imageSize, x, y, cellCount,
+                imageSpace, deadline.Token);
         }
         catch (Exception exception) { failure = exception; }
         finally
@@ -105,12 +108,14 @@ internal sealed class WorldTerrainNativeCapture12 : IDisposable
     /// <summary>Prepares bounded coverage before allocating native resources, then records the existing terrain pass.</summary>
     private WorldTerrainCaptureResult CaptureCore(Dictionary<(int X, int Y), CellRecord> cells, BethesdaGame game,
         IReadOnlyDictionary<uint, LandscapeTextureRecord> landTextures, IReadOnlyDictionary<uint, TextureSetRecord> textureSets,
-        AssetSourcePlan texturePlan, int imageSize, int x, int y, int cellCount, CancellationToken token)
+        AssetSourcePlan texturePlan, int imageSize, int x, int y, int cellCount, WorldTerrainImageSpaceContext imageSpace,
+        CancellationToken token)
     {
         ArgumentNullException.ThrowIfNull(cells);
         ArgumentNullException.ThrowIfNull(landTextures);
         ArgumentNullException.ThrowIfNull(textureSets);
         ArgumentNullException.ThrowIfNull(texturePlan);
+        ArgumentNullException.ThrowIfNull(imageSpace);
         ArgumentOutOfRangeException.ThrowIfLessThan(imageSize, 64);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(imageSize, 4096);
         if (game is not (BethesdaGame.Oblivion or BethesdaGame.Fallout3 or BethesdaGame.FalloutNewVegas or BethesdaGame.Skyrim))
@@ -191,10 +196,11 @@ internal sealed class WorldTerrainNativeCapture12 : IDisposable
             }
         }
         var camera = WorldTerrainCaptureCamera.Create(minimum, maximum);
+        var display = imageSpace.Resolve(sourceCells, camera.Center);
         token.ThrowIfCancellationRequested();
         if (Environment.GetEnvironmentVariable("FALLOUT_VIEWER_HDR") == "0")
         {
-            throw new NotSupportedException("Native terrain capture requires the existing HDR target and fixed gamma/ACES presentation; FALLOUT_VIEWER_HDR=0 disables that path.");
+            throw new NotSupportedException("Native terrain capture requires the existing HDR target and display pass; FALLOUT_VIEWER_HDR=0 disables that path.");
         }
         _graphics = BethesdaSceneViewerGraphicsContext12.CreateIndependent();
         _textures = new TerrainTextureResolver12(_graphics.Gpu, _graphics.Recorder, _graphics.DescriptorHeap,
@@ -204,13 +210,14 @@ internal sealed class WorldTerrainNativeCapture12 : IDisposable
         _terrain.SetDebugModes(true, true);
         _terrain.LoadData(sourceCells);
         _target = GpuOffscreenSceneTarget12.CreateRetained(_graphics.Gpu, imageSize, imageSize, target => _target = target);
-        _target.TonemapSettings = GpuTonemapSettings.GammaAcesDefaults;
-        return Record(camera, cylinder, requiredIds, visible.Count, expectedQuadrants, imageSize, token);
+        _target.TonemapSettings = display.Settings;
+        return Record(camera, cylinder, requiredIds, visible.Count, expectedQuadrants, imageSize, display, token);
     }
 
     /// <summary>Runs the existing terrain stream until every required texture and selected cell is ready, then fences readback.</summary>
     private WorldTerrainCaptureResult Record(WorldTerrainCaptureCamera camera, VisibilityCylinder cylinder,
-        HashSet<uint> requiredIds, int expectedCells, int expectedQuadrants, int imageSize, CancellationToken token)
+        HashSet<uint> requiredIds, int expectedCells, int expectedQuadrants, int imageSize, WorldTerrainImageSpace display,
+        CancellationToken token)
     {
         var graphics = _graphics!;
         var textures = _textures!;
@@ -289,7 +296,7 @@ internal sealed class WorldTerrainNativeCapture12 : IDisposable
                 {
                     Pixels = pixels, Width = imageSize, Height = imageSize, BoundsWidth = camera.Size.X,
                     BoundsHeight = camera.Size.Y, HasTexture = true
-                }, expectedCells, expectedQuadrants, entries.Count, textures.AssetReadReceipts.ToArray(), graphics.IsSoftwareAdapter);
+                }, expectedCells, expectedQuadrants, entries.Count, textures.AssetReadReceipts.ToArray(), graphics.IsSoftwareAdapter, display);
             }
             token.WaitHandle.WaitOne(10);
         }
