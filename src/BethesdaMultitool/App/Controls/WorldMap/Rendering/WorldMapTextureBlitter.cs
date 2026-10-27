@@ -1,5 +1,6 @@
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.World;
 using BethesdaMultitool.Core.Formats.Esm.Models.World;
+using BethesdaMultitool.Core.Formats.Esm.Terrain;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Textures;
 using BethesdaMultitool.Core.WorldData;
 
@@ -97,7 +98,11 @@ internal static class WorldMapTextureBlitter
         // neighbor's adjacent edge-quadrant BTXTs/ATXTs. Otherwise (single-cell detail view)
         // we skip the cross-cell fade and just render this cell's own contributions.
         IReadOnlyList<LandTextureLayer>? eastN = null, westN = null, northN = null, southN = null;
-        if (cellByGrid is not null)
+        // CreateLandscape's flat plane without layers of its own draws the default land texture alone, edges
+        // included: the engine binds a quad's own textures only (EngineDefaultLandPlane.DrawsDefaultTextureAlone).
+        // Without neighbor layers no table is built and every pixel samples the engine default; the neighbors still
+        // blend toward the plane on their side, as every LAND does here.
+        if (cellByGrid is not null && !EngineDefaultLandPlane.DrawsDefaultTextureAlone(cell))
         {
             var gx = cell.GridX.Value;
             var gy = cell.GridY.Value;

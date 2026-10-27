@@ -28,8 +28,8 @@ namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Terrain;
 ///     </para>
 ///     <para>
 ///         <b>The colour narrowing is bit-exact, not approximate.</b> LAND <c>VCLR</c> is three bytes
-///         per vertex and the builder's only other colour is opaque white, so
-///         <c>R8G8B8A8_UNORM</c> stores the source values themselves — the previous
+///         per vertex and the builder's only other colour is the engines' (1, 1, 1, 0) for a LAND
+///         without <c>VCLR</c>, so <c>R8G8B8A8_UNORM</c> stores the source values themselves; the previous
 ///         <c>Vector4</c> was four floats holding four eighths of a byte's worth of information.
 ///     </para>
 ///     <para>
@@ -82,7 +82,9 @@ internal struct TerrainVertex
 
     /// <summary>
     ///     Packs straight from the source bytes, so the LAND <c>VCLR</c> path never passes through a
-    ///     float. Alpha is opaque: terrain vertex colour is a tint, and LAND carries no alpha.
+    ///     float. Alpha is 255, as the engines store a VCLR colour with alpha 1.0; a LAND without VCLR
+    ///     carries (1, 1, 1, 0) instead (<c>TerrainMeshBuilder</c>). Terrain vertex colour is a tint, and
+    ///     BMT's terrain shaders read its RGB only.
     /// </summary>
     public static uint PackColor(byte r, byte g, byte b)
     {

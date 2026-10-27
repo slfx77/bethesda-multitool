@@ -147,6 +147,60 @@ public class Tes4ParentTerrainInheritanceTests
     }
 
     [Fact]
+    public void AttachTerrainData_MarksEveryCellALandRecordBelongsTo()
+    {
+        // HasLandRecord decides between the two flat planes: CreateLandscape's grid under a LAND without VHGT keeps
+        // that LAND's layers, a LAND-less cell holds the bare plane (TestOutput/flat-default-land-20261026, review M1).
+        // A LAND with DATA alone never reaches LandRecords (EsmWorldExtractor keeps a LAND with VHGT, VCLR, VTEX or a
+        // layer), so the LAND header the group structure parents decides: a compressed one counts, and in Oblivion an
+        // uncompressed one is a pre-release relic the engine ignores (near misses: LandRecords alone, which misses the
+        // DATA-only LAND, and the header alone, which counts both relics).
+        var dataOnly = new CellRecord { FormId = 0x100, GridX = 0, GridY = 0 };
+        var relicHeaderOnly = new CellRecord { FormId = 0x200, GridX = 1, GridY = 0 };
+        var extractedRelic = new CellRecord { FormId = 0x300, GridX = 2, GridY = 0 };
+        var landless = new CellRecord { FormId = 0x400, GridX = 3, GridY = 0 };
+        var cells = new List<CellRecord> { dataOnly, relicHeaderOnly, extractedRelic, landless };
+        var scan = ScanResult(BethesdaGame.Oblivion, Land(0x1003, 0x300, 381f, 0, 0, 0, 0)) with
+        {
+            MainRecords =
+            [
+                new DetectedMainRecord("LAND", 20, CompressedFlag, 0x1001, 0, false),
+                new DetectedMainRecord("LAND", 20, 0, 0x1002, 100, false),
+                new DetectedMainRecord("LAND", 100, 0, 0x1003, 200, false)
+            ],
+            LandToCellMap = new Dictionary<uint, uint> { [0x1001] = 0x100, [0x1002] = 0x200, [0x1003] = 0x300 }
+        };
+
+        CellRecordHandler.AttachTerrainDataFromLandRecords(cells, scan);
+
+        Assert.True(dataOnly.HasLandRecord);
+        Assert.Null(dataOnly.Heightmap);
+        Assert.False(relicHeaderOnly.HasLandRecord);
+        Assert.False(extractedRelic.HasLandRecord);
+        Assert.Null(extractedRelic.Heightmap);
+        Assert.False(landless.HasLandRecord);
+    }
+
+    [Fact]
+    public void AttachTerrainData_Fo3FamilyCountsEveryLandHeader()
+    {
+        // The relic gate is Oblivion's alone: a New Vegas LAND header without a terrain subrecord, compressed or not,
+        // still belongs to its cell (FalloutNV.esm holds 6 such LANDs; near miss: the Oblivion relic test applied).
+        var cell = new CellRecord { FormId = 0x100, GridX = 0, GridY = 0 };
+        var cells = new List<CellRecord> { cell };
+        var scan = ScanResult(BethesdaGame.FalloutNewVegas) with
+        {
+            MainRecords = [new DetectedMainRecord("LAND", 20, 0, 0x1001, 0, false)],
+            LandToCellMap = new Dictionary<uint, uint> { [0x1001] = 0x100 }
+        };
+
+        CellRecordHandler.AttachTerrainDataFromLandRecords(cells, scan);
+
+        Assert.True(cell.HasLandRecord);
+        Assert.Null(cell.Heightmap);
+    }
+
+    [Fact]
     public void InheritTerrain_ChildCellBorrowsParentSameGridTerrain()
     {
         var parentHeightmap = Heightmap(29f);

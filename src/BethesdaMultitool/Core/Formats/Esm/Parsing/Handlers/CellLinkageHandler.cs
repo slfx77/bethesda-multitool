@@ -37,6 +37,17 @@ internal static class CellLinkageHandler
     private const float MaxKeyableCoordinate = 2.0e9f;
 
     /// <summary>
+    ///     Owner call O-2 (rule R2), the one place the bound lives: a gridded CELL with no LAND record and no reference of
+    ///     its own holds CreateLandscape's flat plane only when an authored grid of its world (record heights, a LAND
+    ///     record or a reference) lies within this Chebyshev distance, the uGridsToLoad 5 grid a player standing in that
+    ///     authored cell loads (FO3NV-B12, SK-B4-grid, OB-B4). Null is rule R1: every such CELL holds one. A display
+    ///     compromise, not the engine's rule: the engine builds the plane for every LAND-less CELL and every CELL-less
+    ///     grid it loads (FO3NV-B8, SK-B3, OB-B3), and BMT draws no CELL-less grid (owner call O-4), so within the bound
+    ///     the CELL records show and the CELL-less grids beside them stay empty.
+    /// </summary>
+    private static readonly int? LandlessCellPlaneRadius = 2;
+
+    /// <summary>
     ///     DMP fallback: infer worldspace membership for exterior cells by testing grid coordinates
     ///     against worldspace bounds (NAM0/NAM9 or MNAM cell ranges). Called when no GRUP hierarchy
     ///     is available to provide exact cell-to-worldspace mapping.
@@ -489,14 +500,33 @@ internal static class CellLinkageHandler
     ///         visual data by reference. The shared heightmap keeps its parent-cell provenance stamp, so the
     ///         converter's captured-terrain policies (which check <c>SourceParentCellFormId</c>) are unaffected.
     ///     </para>
+    ///     <para>
+    ///         Fallout 3, New Vegas, Skyrim and Oblivion draw TESObjectLAND::CreateLandscape's flat grid in a gridded
+    ///         exterior cell of a worldspace that does not remap its LAND when the cell has no LAND record or its LAND
+    ///         has no VHGT (<see cref="ApplyEngineDefaultPlanes" />). This form treats <paramref name="worldspaces" /> as
+    ///         a whole load order (<see cref="EngineDefaultLandScope.LoadOrder" />).
+    ///     </para>
     ///     Fallout 4 and later are left as parsed: their parent-land rule is unread.
     /// </summary>
     internal static void InheritTerrainFromParentWorldspaces(
         List<WorldspaceRecord> worldspaces, BethesdaGame game)
     {
+        InheritTerrainFromParentWorldspaces(worldspaces, game, EngineDefaultLandScope.LoadOrder);
+    }
+
+    /// <summary>
+    ///     <see cref="InheritTerrainFromParentWorldspaces(List{WorldspaceRecord}, BethesdaGame)" />, with the flat plane
+    ///     scoped by what the collection can know about its LAND (<see cref="EngineDefaultLandScope" />): a memory dump
+    ///     <see cref="EngineDefaultLandScope.None" />, a plugin parsed alone
+    ///     <see cref="EngineDefaultLandScope.Plugin" />, a load order <see cref="EngineDefaultLandScope.LoadOrder" />.
+    ///     The scope decides the plane only: the PNAM source LAND, the cull and the TES4-era rule run whatever it says.
+    /// </summary>
+    internal static void InheritTerrainFromParentWorldspaces(
+        List<WorldspaceRecord> worldspaces, BethesdaGame game, EngineDefaultLandScope scope)
+    {
         if (game is BethesdaGame.Fallout3 or BethesdaGame.FalloutNewVegas or BethesdaGame.Skyrim)
         {
-            ApplyParentLandRules(worldspaces, game);
+            ApplyParentLandRules(worldspaces, game, scope, preserveEffectiveTerrain: false);
             return;
         }
 
@@ -546,7 +576,8 @@ internal static class CellLinkageHandler
                 parentByGrid = new Dictionary<(int, int), CellRecord>();
                 foreach (var pc in ancestor.Cells)
                 {
-                    if (pc.GridX is { } pgx && pc.GridY is { } pgy && pc.Heightmap is not null)
+                    // Record heights only: a flat plane an earlier pass laid down is never a parent's LAND.
+                    if (pc.GridX is { } pgx && pc.GridY is { } pgy && pc.Heightmap is { IsEngineDefault: false })
                     {
                         parentByGrid.TryAdd((pgx, pgy), pc);
                     }
@@ -575,10 +606,16 @@ internal static class CellLinkageHandler
             Logger.Instance.Debug(
                 $"  [Semantic] Inherited parent-worldspace terrain for {inheritedCells} child-worldspace cells");
         }
+
+        if (game == BethesdaGame.Oblivion)
+        {
+            ApplyOblivionEngineDefaultPlanes(worldspaces, scope);
+        }
     }
 
     /// <summary>
-    ///     Applies the Fallout 3, New Vegas and Skyrim land rules (<see cref="InheritTerrainFromParentWorldspaces" />)
+    ///     Applies the Fallout 3, New Vegas and Skyrim land rules
+    ///     (<see cref="InheritTerrainFromParentWorldspaces(List{WorldspaceRecord}, BethesdaGame)" />)
     ///     again over <paramref name="merged" />, a <see cref="RecordCollection.MergeWith" /> fold of plugins parsed
     ///     one at a time, as <c>LoadOrderSelectionView</c> applies them over its selected records. Each parse applied
     ///     them to its own plugin, and MergeCellPair keeps the overriding cell's terrain and mask: a DLC that overrides
@@ -609,8 +646,19 @@ internal static class CellLinkageHandler
     ///         called at 0x005122F2) before XCLC fills it, so an override whose XCLC has no byte 8 hides nothing,
     ///         whatever its master stored.
     ///     </para>
+    ///     <para>
+    ///         CreateLandscape's flat plane (<see cref="ApplyEngineDefaultPlanes" />) is re-derived the same way, over the
+    ///         merged worlds' DNAM, references and LAND presence: the copy holds no plane its plugin's parse laid down.
+    ///         Oblivion takes that step alone: its WNAM rule is not re-run, a WNAM child's cells stay as merged but for a
+    ///         plane a plugin's parse laid down there (dropped: the merged order remaps that world), and the plane pass
+    ///         runs over the worlds whose WNAM does not resolve. <paramref name="preserveEffectiveTerrain" /> synthesizes
+    ///         no plane. The merge carries no master list, so the pass takes it as a complete load order
+    ///         (<see cref="EngineDefaultLandScope.LoadOrder" />): with a master missing, a CELL that master owns and a
+    ///         world whose parent only it holds may hold a plane the complete order would not (a stated approximation;
+    ///         <c>LoadOrderSelectionView</c> knows its missing masters and lays none there).
+    ///     </para>
     ///     Writes <paramref name="merged" />'s cell and worldspace lists in place, so <paramref name="merged" /> must
-    ///     be a MergeWith product, whose lists are its own. Other games are left as merged.
+    ///     be a MergeWith product, whose lists are its own. Fallout 4 and later are left as merged.
     /// </summary>
     /// <param name="merged">The viewer-local merge whose LAND rules are recomputed.</param>
     /// <param name="landHideFlagSource">Optional plugin records supplying a dump's absent XCLC hide byte.</param>
@@ -621,6 +669,16 @@ internal static class CellLinkageHandler
     internal static void ApplyParentLandRulesToMergedRecords(RecordCollection merged,
         RecordCollection? landHideFlagSource = null, bool preserveEffectiveTerrain = false)
     {
+        if (merged.Game == BethesdaGame.Oblivion)
+        {
+            if (!preserveEffectiveTerrain)
+            {
+                ApplyEngineDefaultPlanesToMergedOblivion(merged);
+            }
+
+            return;
+        }
+
         if (merged.Game is not (BethesdaGame.Fallout3 or BethesdaGame.FalloutNewVegas or BethesdaGame.Skyrim))
         {
             return;
@@ -656,12 +714,56 @@ internal static class CellLinkageHandler
         }
 
         merged.RelinkWorldspaceCells();
-        ApplyParentLandRules(merged.Worldspaces, merged.Game, preserveEffectiveTerrain);
+        // The scope and preserveEffectiveTerrain stay independent: a dump preview keeps its selected terrain and
+        // synthesizes no plane, while the cull still runs.
+        ApplyParentLandRules(merged.Worldspaces, merged.Game,
+            preserveEffectiveTerrain ? EngineDefaultLandScope.None : EngineDefaultLandScope.LoadOrder,
+            preserveEffectiveTerrain);
     }
 
     /// <summary>
-    ///     A copy of <paramref name="cell" /> that draws its own LAND, sets none aside and hides no quadrant (see
-    ///     <see cref="ApplyParentLandRulesToMergedRecords" />).
+    ///     Oblivion's part of <see cref="ApplyParentLandRulesToMergedRecords" />: each gridded cell the plane pass may
+    ///     write (one of a world whose WNAM does not resolve, without record heights or a runtime mesh) is copied without
+    ///     the plane its plugin's parse laid down, as is any other gridded cell that holds one (a plugin parsed without the
+    ///     parent of a WNAM child), and the plane pass runs again over the merged worlds. The merge shares cell instances
+    ///     with the plugins' parses, so every other cell stays the merged instance; the WNAM rule is not re-run.
+    /// </summary>
+    private static void ApplyEngineDefaultPlanesToMergedOblivion(RecordCollection merged)
+    {
+        var byFormId = WorldsByFormId(merged.Worldspaces);
+        var planeWorlds = new HashSet<uint>();
+        foreach (var ws in merged.Worldspaces)
+        {
+            if (!IsLandRemapped(ws, BethesdaGame.Oblivion, byFormId))
+            {
+                planeWorlds.Add(ws.FormId);
+            }
+        }
+
+        for (var i = 0; i < merged.Cells.Count; i++)
+        {
+            var cell = merged.Cells[i];
+            if (!IsGridCell(cell))
+            {
+                continue;
+            }
+
+            var passMayWrite = cell.WorldspaceFormId is { } worldId && planeWorlds.Contains(worldId) &&
+                               EngineDefaultLandPlane.RecordHeights(cell.Heightmap) is null &&
+                               cell.RuntimeTerrainMesh is null;
+            if (passMayWrite || cell.Heightmap is { IsEngineDefault: true })
+            {
+                merged.Cells[i] = cell with { Heightmap = EngineDefaultLandPlane.RecordHeights(cell.Heightmap) };
+            }
+        }
+
+        merged.RelinkWorldspaceCells();
+        ApplyOblivionEngineDefaultPlanes(merged.Worldspaces, EngineDefaultLandScope.LoadOrder);
+    }
+
+    /// <summary>
+    ///     A copy of <paramref name="cell" /> that draws its own LAND, sets none aside, holds no flat plane and hides no
+    ///     quadrant (see <see cref="ApplyParentLandRulesToMergedRecords" />).
     /// </summary>
     private static CellRecord WithOwnLandDrawn(CellRecord cell, bool remappedWorld, byte? landHideFlags)
     {
@@ -676,6 +778,13 @@ internal static class CellLinkageHandler
         {
             heightmap = heightmap?.SourceParentCellFormId == cell.FormId ? heightmap : null;
             visualData = visualData?.SourceParentCellFormId == cell.FormId ? visualData : null;
+        }
+        else
+        {
+            // A world that does not remap: a flat plane a plugin's parse laid down is the engine's, re-derived over the
+            // merge (ApplyEngineDefaultPlanes); a LAND the master holds under an override without one already came
+            // through MergeCellPair.
+            heightmap = EngineDefaultLandPlane.RecordHeights(heightmap);
         }
 
         return cell with
@@ -753,10 +862,12 @@ internal static class CellLinkageHandler
     ///     heightmap with no visual data where the source has no LAND there (no retail master has such a cell); a
     ///     cell's own values move to <see cref="CellRecord.OwnLandHeightmap" /> and
     ///     <see cref="CellRecord.OwnLandVisualData" /> either way. Every exterior cell of these games gets its
-    ///     <see cref="CellRecord.HiddenLandQuadrants" />.
+    ///     <see cref="CellRecord.HiddenLandQuadrants" />. Last, every gridded cell of a world that does not remap its LAND
+    ///     holds CreateLandscape's flat plane as <see cref="ApplyEngineDefaultPlanes" /> decides under
+    ///     <paramref name="scope" />, which <paramref name="preserveEffectiveTerrain" /> does not change.
     /// </summary>
     private static void ApplyParentLandRules(List<WorldspaceRecord> worldspaces, BethesdaGame game,
-        bool preserveEffectiveTerrain = false)
+        EngineDefaultLandScope scope, bool preserveEffectiveTerrain)
     {
         var byFormId = new Dictionary<uint, WorldspaceRecord>(worldspaces.Count);
         foreach (var ws in worldspaces)
@@ -798,6 +909,16 @@ internal static class CellLinkageHandler
             ApplySourceLand(ws, source, sourceByGrid, game, noLandscape, tally, preserveEffectiveTerrain);
         }
 
+        // CreateLandscape's flat plane, after every source world has been read so that no source map ever sees one.
+        // The mask the loop above set stands: only XCLC byte 8 and Skyrim's WRLD DATA 0x10 hide a plane.
+        foreach (var ws in worldspaces)
+        {
+            if (ws.Cells.Count > 0 && !IsLandRemapped(ws, game, byFormId))
+            {
+                ApplyEngineDefaultPlanes(ws, game, scope, byFormId, tally);
+            }
+        }
+
         if (tally.DrawnFromSource + tally.DrawnDefault + tally.AllHidden + tally.PartlyHidden > 0)
         {
             Logger.Instance.Debug(
@@ -806,6 +927,8 @@ internal static class CellLinkageHandler
                 $"LAND(s) kept beside them; terrain hidden in {tally.AllHidden} cell(s), partly in " +
                 $"{tally.PartlyHidden}");
         }
+
+        LogEngineDefaultPlanes(tally);
     }
 
     /// <summary>
@@ -836,7 +959,7 @@ internal static class CellLinkageHandler
                     tally.OwnLandKept++;
                 }
 
-                if (sourceCell?.Heightmap is null)
+                if (EngineDefaultLandPlane.RecordHeights(sourceCell?.Heightmap) is null)
                 {
                     tally.DrawnDefault++;
                 }
@@ -887,17 +1010,22 @@ internal static class CellLinkageHandler
     /// </summary>
     private static bool DrawSourceLand(CellRecord cell, CellRecord? sourceCell, float flatHeight)
     {
-        var drawnHeightmap = sourceCell?.Heightmap ?? EngineDefaultLand(cell.Heightmap, flatHeight);
+        // The source's record heights only: a flat plane the source cell holds is the engine's, not a LAND the child
+        // could load, so the child keeps its own flat default (near miss: drawing the source's plane at its height).
+        var drawnHeightmap = EngineDefaultLandPlane.RecordHeights(sourceCell?.Heightmap)
+                             ?? EngineDefaultLand(cell.Heightmap, flatHeight, LandHeightmapOrigin.EngineDefaultRemapped);
         var drawnVisualData = sourceCell?.LandVisualData;
         if (ReferenceEquals(cell.Heightmap, drawnHeightmap) && ReferenceEquals(cell.LandVisualData, drawnVisualData))
         {
             return false; // already drawn from the source, or the flat default and nothing of its own
         }
 
-        var movedAside = cell.Heightmap is not null || cell.LandVisualData is not null;
+        // A flat grid an earlier pass laid down is the engine's, never the cell's own LAND.
+        var ownHeightmap = EngineDefaultLandPlane.RecordHeights(cell.Heightmap);
+        var movedAside = ownHeightmap is not null || cell.LandVisualData is not null;
         if (movedAside)
         {
-            cell.OwnLandHeightmap = cell.Heightmap;
+            cell.OwnLandHeightmap = ownHeightmap;
             cell.OwnLandVisualData = cell.LandVisualData;
         }
 
@@ -914,18 +1042,25 @@ internal static class CellLinkageHandler
         public int OwnLandKept { get; set; }
         public int AllHidden { get; set; }
         public int PartlyHidden { get; set; }
+        public int PlanesWithoutLand { get; set; }
+        public int PlanesUnderLand { get; set; }
+        public int Islands { get; set; }
+        public int WorldsWithUnknownParent { get; set; }
     }
 
     /// <summary>
     ///     CreateLandscape's flat grid as BMT holds heights: VHGT offset = height / 8 with every delta 0, so each of
-    ///     the 1,089 vertices sits at <paramref name="defaultLandHeight" />. It carries no provenance stamp, so the
-    ///     dmp-to-esm planner never emits it as the cell's LAND. <paramref name="current" /> is returned when it
-    ///     already is that grid, which keeps the pass idempotent.
+    ///     the 1,089 vertices sits at <paramref name="defaultLandHeight" /> (the division is exact for every retail
+    ///     height). It carries no provenance stamp and its <see cref="LandHeightmap.Origin" /> names the case, so the
+    ///     dmp-to-esm planner never emits it as the cell's LAND. <paramref name="current" /> is returned when it already
+    ///     is that grid of that origin, which keeps the pass idempotent.
     /// </summary>
-    private static LandHeightmap EngineDefaultLand(LandHeightmap? current, float defaultLandHeight)
+    private static LandHeightmap EngineDefaultLand(LandHeightmap? current, float defaultLandHeight,
+        LandHeightmapOrigin origin)
     {
         var offset = defaultLandHeight / 8f;
         if (current is { SourceParentCellFormId: null, ExactHeights: null } &&
+            current.Origin == origin &&
             BitConverter.SingleToInt32Bits(current.HeightOffset) == BitConverter.SingleToInt32Bits(offset) &&
             current.HeightDeltas.Length == TerrainConstants.LandVertexCount &&
             Array.TrueForAll(current.HeightDeltas, static delta => delta == 0))
@@ -933,7 +1068,12 @@ internal static class CellLinkageHandler
             return current;
         }
 
-        return new LandHeightmap { HeightOffset = offset, HeightDeltas = new sbyte[TerrainConstants.LandVertexCount] };
+        return new LandHeightmap
+        {
+            HeightOffset = offset,
+            HeightDeltas = new sbyte[TerrainConstants.LandVertexCount],
+            Origin = origin
+        };
     }
 
     /// <summary>
@@ -1036,22 +1176,24 @@ internal static class CellLinkageHandler
     }
 
     /// <summary>
-    ///     The exterior cells of <paramref name="world" /> that carry LAND data, by grid: the first one with heights,
-    ///     else the first with visual data only. FindCellInFile finds one cell per grid in a file; no retail master
-    ///     repeats a grid in Wasteland or Tamriel.
+    ///     The exterior cells of <paramref name="world" /> that carry LAND data, by grid: the first one with record
+    ///     heights, else the first with visual data only. A flat plane is the engine's, never a LAND the source holds.
+    ///     FindCellInFile finds one cell per grid in a file; no retail master repeats a grid in Wasteland or Tamriel.
     /// </summary>
     private static Dictionary<(int, int), CellRecord> LandCellsByGrid(WorldspaceRecord world)
     {
         var byGrid = new Dictionary<(int, int), CellRecord>();
         foreach (var cell in world.Cells)
         {
+            var heights = EngineDefaultLandPlane.RecordHeights(cell.Heightmap);
             if (cell.IsInterior || cell.IsPersistentCell || cell.GridX is not { } gx || cell.GridY is not { } gy ||
-                (cell.Heightmap is null && cell.LandVisualData is null))
+                (heights is null && cell.LandVisualData is null))
             {
                 continue;
             }
 
-            if (!byGrid.TryGetValue((gx, gy), out var kept) || (kept.Heightmap is null && cell.Heightmap is not null))
+            if (!byGrid.TryGetValue((gx, gy), out var kept) ||
+                (EngineDefaultLandPlane.RecordHeights(kept.Heightmap) is null && heights is not null))
             {
                 byGrid[(gx, gy)] = cell;
             }
@@ -1098,6 +1240,252 @@ internal static class CellLinkageHandler
                byFormId.TryGetValue(parentId, out var parent)
             ? parent
             : null;
+    }
+
+    /// <summary>
+    ///     TESObjectLAND::CreateLandscape's flat plane in the gridded exterior cells of <paramref name="world" />, a
+    ///     worldspace whose LAND is not remapped (Fallout 3, New Vegas and Skyrim: no PNAM bit 0 parent; Oblivion: no
+    ///     WNAM that resolves; <see cref="IsLandRemapped" />).
+    ///     <para>
+    ///         Read in all four engines and independently verified (TestOutput/flat-default-land-20261026; 80 of 86
+    ///         claims CONFIRMED, none refuted): TESObjectCELL::GetLand makes a LAND for a CELL without one, and
+    ///         LoadVertices runs CreateLandscape then Attach3D (FO3NV-B1, SK-B1, OB-B1); a LAND without VHGT loads over the
+    ///         same flat grid and keeps its own VCLR, BTXT, ATXT and VTXT (SK-B2, OB-B2; Fallout 3 and New Vegas Inferred,
+    ///         FO3NV-B6). The grid is four 17 x 17 quads at 128 units with normals (0, 0, 1) and vertex colors
+    ///         (1, 1, 1, 0) (FO3NV-A1, A3, A4; SK-A2, A4; OB-A1 to A3) at <see cref="PlaneHeight" />, drawn with the
+    ///         game's default land texture alone where the LAND has no layers (FO3NV-A8, SK-A5-binding, OB-A4). Only XCLC
+    ///         byte 8 and Skyrim's WRLD DATA 0x10 hide it: the empty-reference cull needs the remap bit (FO3NV-B2,
+    ///         SK-B4-cull), and Oblivion culls no plane (OB-B1).
+    ///     </para>
+    ///     <para>
+    ///         A cell holds <see cref="LandHeightmapOrigin.EngineDefaultNoHeights" /> under a LAND record without
+    ///         heights, and <see cref="LandHeightmapOrigin.EngineDefaultNoLand" /> without a LAND record when it holds a
+    ///         reference (<see cref="ReferenceLists" />: its own children, or a persistent reference keyed to its grid) or
+    ///         an authored grid (record heights, a LAND record or a reference) lies within
+    ///         <see cref="LandlessCellPlaneRadius" />. <paramref name="scope" /> narrows both: a dump holds none, a plugin
+    ///         alone holds a LAND-less plane only under the CELLs it owns and none in a world whose parent it lacks, and a
+    ///         cell whose LAND the collection cannot determine holds none. A cell already holding a plane keeps the same
+    ///         object (idempotent), and one no longer entitled to a plane loses it.
+    ///     </para>
+    /// </summary>
+    private static void ApplyEngineDefaultPlanes(WorldspaceRecord world, BethesdaGame game,
+        EngineDefaultLandScope scope, Dictionary<uint, WorldspaceRecord> byFormId, LandRuleTally tally)
+    {
+        if (!scope.Planes || game is not (BethesdaGame.Fallout3 or BethesdaGame.FalloutNewVegas
+                or BethesdaGame.Skyrim or BethesdaGame.Oblivion))
+        {
+            return;
+        }
+
+        if (!scope.ParentWorldsComplete && HasUnresolvedParent(world, game, byFormId))
+        {
+            tally.WorldsWithUnknownParent++;
+            return;
+        }
+
+        var (ownerCells, persistentGrids) = ReferenceLists(world, game);
+        var authored = new HashSet<(int, int)>(persistentGrids);
+        foreach (var cell in world.Cells)
+        {
+            if (IsPlaneCandidate(cell) && (HasLandTerrain(cell) || ownerCells.Contains(cell.FormId)))
+            {
+                authored.Add(GridOf(cell));
+            }
+        }
+
+        var height = PlaneHeight(world, game);
+        foreach (var cell in world.Cells)
+        {
+            if (!IsPlaneCandidate(cell) || EngineDefaultLandPlane.RecordHeights(cell.Heightmap) is not null ||
+                cell.RuntimeTerrainMesh is not null)
+            {
+                continue;
+            }
+
+            var hasReference = ownerCells.Contains(cell.FormId) || persistentGrids.Contains(GridOf(cell));
+            if (PlaneOrigin(cell, scope, hasReference, authored, tally) is { } origin)
+            {
+                cell.Heightmap = EngineDefaultLand(cell.Heightmap, height, origin);
+                if (origin == LandHeightmapOrigin.EngineDefaultNoHeights)
+                {
+                    tally.PlanesUnderLand++;
+                }
+                else
+                {
+                    tally.PlanesWithoutLand++;
+                }
+            }
+            else if (cell.Heightmap is { IsEngineDefault: true })
+            {
+                cell.Heightmap = null;
+            }
+        }
+    }
+
+    /// <summary>
+    ///     The plane <paramref name="cell" /> holds under <paramref name="scope" />, or null: under a LAND record without
+    ///     heights always (the LAND is known); without one, only under a CELL the scope lets it judge, and then when the
+    ///     cell holds a reference or lies within <see cref="LandlessCellPlaneRadius" /> of authored content (an island
+    ///     beyond the bound holds none).
+    /// </summary>
+    private static LandHeightmapOrigin? PlaneOrigin(CellRecord cell, EngineDefaultLandScope scope, bool hasReference,
+        HashSet<(int, int)> authored, LandRuleTally tally)
+    {
+        if (scope.CellsWithUnknownLand?.Contains(cell.FormId) == true)
+        {
+            return null;
+        }
+
+        if (cell.HasLandRecord || cell.LandVisualData is not null)
+        {
+            return LandHeightmapOrigin.EngineDefaultNoHeights;
+        }
+
+        if (scope.LandlessOnlyUnderOwnCells && !IsOwnCell(cell, scope.OwnFileIndex))
+        {
+            return null;
+        }
+
+        if (hasReference || LandlessCellPlaneRadius is not { } radius ||
+            NearAuthored(GridOf(cell), authored, radius))
+        {
+            return LandHeightmapOrigin.EngineDefaultNoLand;
+        }
+
+        tally.Islands++;
+        return null;
+    }
+
+    /// <summary>
+    ///     Whether the plugin parsed alone owns <paramref name="cell" />: its FormID's file index is the plugin's own
+    ///     (the master count, or above it, which the loader also maps to the plugin itself).
+    /// </summary>
+    private static bool IsOwnCell(CellRecord cell, int? ownFileIndex)
+    {
+        return ownFileIndex is { } own && (cell.FormId >> 24) >= own;
+    }
+
+    /// <summary>A gridded exterior cell that is neither a dump's virtual tile nor an unresolved bucket.</summary>
+    private static bool IsPlaneCandidate(CellRecord cell)
+    {
+        return IsGridCell(cell) && !cell.IsVirtual && !cell.IsUnresolvedBucket;
+    }
+
+    /// <summary>A cell with LAND terrain of its own: record heights, a LAND record, visual data or a runtime mesh.</summary>
+    private static bool HasLandTerrain(CellRecord cell)
+    {
+        return EngineDefaultLandPlane.RecordHeights(cell.Heightmap) is not null || cell.HasLandRecord ||
+               cell.LandVisualData is not null || cell.RuntimeTerrainMesh is not null;
+    }
+
+    /// <summary>Whether an authored grid lies within Chebyshev distance <paramref name="radius" /> of <paramref name="grid" />.</summary>
+    private static bool NearAuthored((int X, int Y) grid, HashSet<(int, int)> authored, int radius)
+    {
+        for (var dy = -radius; dy <= radius; dy++)
+        {
+            for (var dx = -radius; dx <= radius; dx++)
+            {
+                if (authored.Contains((grid.X + dx, grid.Y + dy)))
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    private static (int X, int Y) GridOf(CellRecord cell)
+    {
+        return (cell.GridX.GetValueOrDefault(), cell.GridY.GetValueOrDefault());
+    }
+
+    /// <summary>
+    ///     The plane's height. Fallout 3 and New Vegas take the cell's own worldspace's DNAM default land height, with no
+    ///     parent recursion (FO3NV-A2, emulated: own 1000 under a parent of 500 gives 1000); Skyrim the same for a world
+    ///     that does not remap (SK-A3-height); else TESWorldSpace::InitializeData's -2048.0. Oblivion has no DNAM and
+    ///     draws -2048.0 always (OB-A0, OB-A1). A non-finite DNAM, which the engine would write as NaN, is drawn at
+    ///     -2048.0 (no retail world has one).
+    /// </summary>
+    private static float PlaneHeight(WorldspaceRecord world, BethesdaGame game)
+    {
+        return game != BethesdaGame.Oblivion && world.DefaultLandHeight is { } height && float.IsFinite(height)
+            ? height
+            : EngineDefaultLandHeight;
+    }
+
+    /// <summary>
+    ///     Whether the cells of <paramref name="world" /> load a remapped LAND and so hold no plane of their own:
+    ///     TESObjectLAND::SetCell sets 0x400 when GetParentWorld(PU_LAND) returns a parent, PNAM bit 0 and a resolved WNAM
+    ///     (FO3NV-B2, SK-B-remap), in Oblivion when the WNAM resolves (OB-B0). A WNAM cycle counts as remapped.
+    /// </summary>
+    private static bool IsLandRemapped(WorldspaceRecord world, BethesdaGame game,
+        Dictionary<uint, WorldspaceRecord> byFormId)
+    {
+        return game == BethesdaGame.Oblivion
+            ? world.ParentWorldspaceFormId is { } parentId && byFormId.ContainsKey(parentId)
+            : GetParentLandWorld(world, byFormId) is not null;
+    }
+
+    /// <summary>
+    ///     Whether <paramref name="world" /> names a parent the collection lacks where that parent would remap its LAND
+    ///     (Oblivion: any WNAM; the others: PNAM bit 0 and a WNAM). A plugin alone, or a load order missing a master,
+    ///     cannot tell whether such a world remaps in game.
+    /// </summary>
+    private static bool HasUnresolvedParent(WorldspaceRecord world, BethesdaGame game,
+        Dictionary<uint, WorldspaceRecord> byFormId)
+    {
+        if (world.ParentWorldspaceFormId is not { } parentId || parentId == 0 || byFormId.ContainsKey(parentId))
+        {
+            return false;
+        }
+
+        return game == BethesdaGame.Oblivion || (world.ParentUseFlags.GetValueOrDefault() & ParentUseLandFlag) != 0;
+    }
+
+    /// <summary>
+    ///     Oblivion: the flat plane in every world whose WNAM does not resolve, after the WNAM rule has filled the WNAM
+    ///     children. The WNAM rule reads record heights only, so it never borrows a plane.
+    /// </summary>
+    private static void ApplyOblivionEngineDefaultPlanes(List<WorldspaceRecord> worldspaces,
+        EngineDefaultLandScope scope)
+    {
+        var byFormId = WorldsByFormId(worldspaces);
+        var tally = new LandRuleTally();
+        foreach (var ws in worldspaces)
+        {
+            if (ws.Cells.Count > 0 && !IsLandRemapped(ws, BethesdaGame.Oblivion, byFormId))
+            {
+                ApplyEngineDefaultPlanes(ws, BethesdaGame.Oblivion, scope, byFormId, tally);
+            }
+        }
+
+        LogEngineDefaultPlanes(tally);
+    }
+
+    private static Dictionary<uint, WorldspaceRecord> WorldsByFormId(List<WorldspaceRecord> worldspaces)
+    {
+        var byFormId = new Dictionary<uint, WorldspaceRecord>(worldspaces.Count);
+        foreach (var ws in worldspaces)
+        {
+            byFormId.TryAdd(ws.FormId, ws);
+        }
+
+        return byFormId;
+    }
+
+    private static void LogEngineDefaultPlanes(LandRuleTally tally)
+    {
+        if (tally.PlanesWithoutLand + tally.PlanesUnderLand + tally.Islands + tally.WorldsWithUnknownParent == 0)
+        {
+            return;
+        }
+
+        Logger.Instance.Debug(
+            $"  [Semantic] CreateLandscape's flat plane: {tally.PlanesWithoutLand} cell(s) without a LAND record, " +
+            $"{tally.PlanesUnderLand} under a LAND without VHGT; none in {tally.Islands} LAND-less cell(s) beyond the " +
+            $"bound ({LandlessCellPlaneRadius} cells of authored content) and in {tally.WorldsWithUnknownParent} " +
+            "world(s) whose parent did not resolve");
     }
 
     /// <summary>

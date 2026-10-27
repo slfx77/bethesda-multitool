@@ -189,7 +189,8 @@ internal static class CsvMiscWriter
                 cell.IsInterior.ToString(),
                 cell.HasWater.ToString(),
                 cell.Flags.ToString(),
-                (cell.Heightmap != null).ToString(),
+                // A LAND record's heights; CreateLandscape's flat plane is the engine's, not the record's.
+                (cell.Heightmap is { IsEngineDefault: false }).ToString(),
                 Fmt.FIdN(cell.WorldspaceFormId),
                 resolver.ResolveCsv(cell.WorldspaceFormId ?? 0),
                 Fmt.CsvEscape(cell.WorldspaceAssignmentSource),

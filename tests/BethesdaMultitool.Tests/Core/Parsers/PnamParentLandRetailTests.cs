@@ -24,6 +24,21 @@ public sealed class PnamParentLandRetailTests
     private const uint WastelandNvFormId = 0x000DA726;
 
     /// <summary>
+    ///     (world, cells holding CreateLandscape's flat plane, cells holding none) among a New Vegas child's gridded cells
+    ///     without LAND heights over a WastelandNV tile with heights, by FormID: 525 and 211 of the 736
+    ///     (TestOutput/flat-default-land-20261026/staging/p02_fnv_children_split.json, from the plugin bytes).
+    /// </summary>
+    private static readonly (uint World, int Planes, int None)[] NewVegasChildrenOverWastelandLand =
+    [
+        (0x0010BEEA, 153, 59), // FreesideWorld
+        (0x00110628, 89, 21), // GamorrahWorld
+        (0x0012A914, 13, 2), // GreenhouseWorld01
+        (0x0012D94D, 103, 22), // FreesideNorthWorld
+        (0x0012D94E, 139, 107), // FreesideFortWorld
+        (0x0014C723, 28, 0) // BoulderCityWorld
+    ];
+
+    /// <summary>
     ///     (world, cells, own LANDs set aside, own heights equal to Wasteland's, cells hidden whole, cells partly
     ///     hidden, cells drawn whole), by FormID. The near miss "the cull ignores references" hides 0 of the 205.
     /// </summary>
@@ -117,10 +132,12 @@ public sealed class PnamParentLandRetailTests
     [Fact]
     public async Task NewVegasChildrenNeverDrawTheirParentsLand()
     {
-        // Every New Vegas child stores PNAM 0x0004 (no bit 0), so its 736 LAND-less cells whose WastelandNV tile has
-        // heights stay LAND-less (near miss: the TES4-era WNAM rule, which fills them; FreesideWorld 212, GamorrahWorld
-        // 110, GreenhouseWorld01 15, FreesideNorthWorld 125, FreesideFortWorld 246, BoulderCityWorld 28). Its one
-        // XCLC hide bit hides the north-west quadrant of TheStripWorldNew (4,2).
+        // Every New Vegas child stores PNAM 0x0004 (no bit 0), so none of its 736 cells without LAND heights over a
+        // WastelandNV tile with heights takes that tile (near miss: the TES4-era WNAM rule, which fills them;
+        // FreesideWorld 212, GamorrahWorld 110, GreenhouseWorld01 15, FreesideNorthWorld 125, FreesideFortWorld 246,
+        // BoulderCityWorld 28). The child does not remap its LAND, so 525 of them hold CreateLandscape's flat plane at
+        // the child's own DNAM 1000.0 (VHGT offset 125; near miss: WastelandNV's -312.5) and 211 islands hold none. Its
+        // one XCLC hide bit hides the north-west quadrant of TheStripWorldNew (4,2).
         BucketBTestGuard.SkipUnlessEnabled();
         var path = RealAssetPaths.Masters.FalloutNv();
         Assert.SkipWhen(path is null, "Installed FalloutNV.esm is unavailable");
@@ -132,11 +149,27 @@ public sealed class PnamParentLandRetailTests
             static cell => cell.OwnLandHeightmap is not null || cell.OwnLandVisualData is not null);
 
         var parentByGrid = HeightsByGrid(Assert.Single(worlds, static world => world.FormId == WastelandNvFormId));
-        var landlessOverParentLand = worlds
+        var overParentLand = worlds
             .Where(static world => world.ParentWorldspaceFormId == WastelandNvFormId)
-            .SelectMany(static world => world.Cells)
-            .Count(cell => IsGridCell(cell) && cell.Heightmap is null && parentByGrid.ContainsKey(Grid(cell)));
-        Assert.Equal(736, landlessOverParentLand);
+            .OrderBy(static world => world.FormId)
+            .Select(world =>
+            {
+                var cells = world.Cells.Where(cell => IsGridCell(cell) &&
+                    EngineDefaultLandPlane.RecordHeights(cell.Heightmap) is null &&
+                    parentByGrid.ContainsKey(Grid(cell))).ToList();
+                foreach (var plane in cells.Select(static cell => cell.Heightmap).OfType<LandHeightmap>())
+                {
+                    Assert.True(plane.IsEngineDefault);
+                    Assert.Equal(125f, plane.HeightOffset);
+                }
+
+                return (World: world.FormId, Planes: cells.Count(static cell => cell.Heightmap is not null),
+                    None: cells.Count(static cell => cell.Heightmap is null));
+            })
+            .Where(static counts => counts.Planes + counts.None > 0)
+            .ToArray();
+        Assert.Equal(NewVegasChildrenOverWastelandLand, overParentLand);
+        Assert.Equal(736, overParentLand.Sum(static counts => counts.Planes + counts.None));
 
         var hidden = Assert.Single(worlds.SelectMany(static world => world.Cells),
             static cell => cell.HiddenLandQuadrants != 0);
@@ -219,10 +252,12 @@ public sealed class PnamParentLandRetailTests
         return count;
     }
 
+    /// <summary>The gridded cells of <paramref name="world" /> with LAND heights, by grid; a flat plane is not one.</summary>
     private static Dictionary<(int, int), CellRecord> HeightsByGrid(WorldspaceRecord world)
     {
         var byGrid = new Dictionary<(int, int), CellRecord>();
-        foreach (var cell in world.Cells.Where(static cell => IsGridCell(cell) && cell.Heightmap is not null))
+        foreach (var cell in world.Cells.Where(static cell =>
+                     IsGridCell(cell) && EngineDefaultLandPlane.RecordHeights(cell.Heightmap) is not null))
         {
             byGrid.TryAdd(Grid(cell), cell);
         }

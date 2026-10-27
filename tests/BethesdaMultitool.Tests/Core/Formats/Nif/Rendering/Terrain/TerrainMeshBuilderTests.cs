@@ -58,8 +58,9 @@ public sealed class TerrainMeshBuilderTests
             Assert.Equal(1f, v.Normal.Z, 5);
         }
 
-        // Default vertex color is white when LandVisualData is null.
-        Assert.Equal(Vector4.One, verts[0].VertexColor);
+        // Without VCLR the vertex color is the engines' (1, 1, 1, 0): CreateLandscape's template, which InitLandscape
+        // also writes for a LAND without the VCLR bit (near miss: opaque white, alpha 1).
+        Assert.Equal(new Vector4(1f, 1f, 1f, 0f), verts[0].VertexColor);
 
         // The per-vertex UV this used to assert is gone with the texture coordinate itself: the
         // terrain shader derives its UV from the reconstructed world XY (× a per-frame scale) so

@@ -550,8 +550,14 @@ public sealed class RecordParser
         WorldRecordHandler.LinkCellsToWorldspaces(cells, worldspaces);
         // Child-worldspace cells that draw another worldspace's terrain in-engine (Fallout 3, New Vegas and Skyrim:
         // WRLD PNAM bit 0, the source worldspace's LAND or the engine's flat default; TES4-era: a missing or
-        // pre-release relic LAND), and the LAND quadrants the engine culls: mirror both after linkage.
-        CellLinkageHandler.InheritTerrainFromParentWorldspaces(worldspaces, _context.Game);
+        // pre-release relic LAND), and the LAND quadrants the engine culls: mirror both after linkage. In a world that
+        // does not remap its LAND, a gridded cell without a LAND record, or whose LAND has no VHGT, holds
+        // CreateLandscape's flat plane, scoped by what this parse can know: a memory dump none (a LAND the capture lacks
+        // is not one the cell lacks), a plugin alone a LAND-less one only under the CELLs it owns.
+        CellLinkageHandler.InheritTerrainFromParentWorldspaces(worldspaces, _context.Game,
+            _context.MinidumpInfo is null
+                ? EngineDefaultLandScope.Plugin(_context.ScanResult.PluginMasterCount)
+                : EngineDefaultLandScope.None);
         // Packages/leveled-lists are discarded by the bridge merge and only feed SpawnPositionResolver,
         // which resolves >0 solely from a runtime DMP (these are ESM loads → SpawnResolved 0). Skip both.
         var packages = typedForViewerOnly ? new List<PackageRecord>() : _ai.ParsePackages();

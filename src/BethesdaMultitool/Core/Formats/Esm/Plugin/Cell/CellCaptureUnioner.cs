@@ -131,7 +131,13 @@ internal static class CellCaptureUnioner
                            captures.Select(c => c.LightingData).FirstOrDefault(v => v is { Count: > 0 }),
             RadiationRegionFormIds = MergeDistinct(captures.SelectMany(c => c.RadiationRegionFormIds)),
             LinkedCellFormIds = MergeDistinct(captures.SelectMany(c => c.LinkedCellFormIds)),
-            Heightmap = primary.Heightmap ?? captures.Select(c => c.Heightmap).FirstOrDefault(v => v is not null),
+            // CreateLandscape's flat plane is never taken from a capture (LandHeightmap.IsEngineDefault): a record's
+            // heights win, and a plane stays only where the primary holds it and no capture holds heights.
+            Heightmap = primary.Heightmap is { IsEngineDefault: false }
+                ? primary.Heightmap
+                : captures.Select(c => c.Heightmap).FirstOrDefault(v => v is { IsEngineDefault: false })
+                  ?? primary.Heightmap,
+            HasLandRecord = captures.Any(c => c.HasLandRecord),
             CapturedLandHeightmap = primary.CapturedLandHeightmap ??
                                     captures.Select(c => c.CapturedLandHeightmap)
                                         .FirstOrDefault(v => v is not null),

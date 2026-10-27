@@ -36,7 +36,8 @@ internal static class WorldMapViewportMath
     ///     <c>DecodedTerrainCell.HasTerrain</c>, which the heightmap builder uses per cell. Both answer
     ///     the same question; this one is the form a whole-worldspace bounds pass can afford. A cell whose four
     ///     LAND quadrants the engine hides (<c>CellRecord.HiddenLandQuadrants</c>) draws no terrain, so it has
-    ///     none here, though it holds the heights the engine loads.
+    ///     none here, though it holds the heights the engine loads. The engine's flat default plane
+    ///     (<c>LandHeightmap.IsEngineDefault</c>) is drawn terrain and counts.
     /// </summary>
     internal static bool HasTerrainData(CellRecord cell)
     {
@@ -47,13 +48,27 @@ internal static class WorldMapViewportMath
     }
 
     /// <summary>
-    ///     A cell carries authored data when it has terrain or at least one placed reference. A WRLD's
+    ///     A cell carries authored data when it has authored terrain or at least one placed reference. A WRLD's
     ///     declared extents are NOT data: WastelandNV's cell list reaches well past its authored region,
     ///     so framing on every grid cell centres the view off the playable area.
     /// </summary>
     internal static bool HasAuthoredData(CellRecord cell)
     {
-        return HasTerrainData(cell) || cell.PlacedObjects.Count > 0;
+        return HasAuthoredTerrain(cell) || cell.PlacedObjects.Count > 0;
+    }
+
+    /// <summary>
+    ///     <see cref="HasTerrainData" /> without the engine's flat default plane: record heights, LAND visual data or a
+    ///     runtime mesh. Framing follows authored content, and the plane is the engine's, not the author's: a world
+    ///     framed on its planes would stretch toward a lone LAND-less CELL far from everything else (the WastelandNV
+    ///     stray at (-7, 271) holds none, but a plane rule without the island bound would give it one).
+    /// </summary>
+    internal static bool HasAuthoredTerrain(CellRecord cell)
+    {
+        return !LandQuadrants.AllHidden(cell.HiddenLandQuadrants) &&
+               (cell.Heightmap is { IsEngineDefault: false } ||
+                cell.LandVisualData?.HasAny == true ||
+                cell.RuntimeTerrainMesh is not null);
     }
 
     /// <summary>

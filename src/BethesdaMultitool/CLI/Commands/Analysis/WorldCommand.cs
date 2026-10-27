@@ -252,8 +252,9 @@ public static class WorldCommand
             return;
         }
 
+        // A LAND record's heights only: CreateLandscape's flat plane is the engine's, not data this export writes.
         var cells = ws.Cells
-            .Where(c => !c.IsInterior && c.GridX.HasValue && c.GridY.HasValue && c.Heightmap != null)
+            .Where(c => !c.IsInterior && c.GridX.HasValue && c.GridY.HasValue && c.Heightmap is { IsEngineDefault: false })
             .ToList();
         if (cells.Count == 0)
         {
@@ -353,8 +354,8 @@ public static class WorldCommand
         }
 
         return result.Worldspaces
-            .Where(w => w.Cells.Any(c => c.Heightmap != null))
-            .OrderByDescending(w => w.Cells.Count(c => c.Heightmap != null))
+            .Where(w => w.Cells.Any(c => c.Heightmap is { IsEngineDefault: false }))
+            .OrderByDescending(w => w.Cells.Count(c => c.Heightmap is { IsEngineDefault: false }))
             .FirstOrDefault();
     }
 
@@ -387,7 +388,12 @@ public static class WorldCommand
         }
 
         detailTable.AddRow("Interior", cell.IsInterior ? "Yes" : "No");
-        detailTable.AddRow("Has Heightmap", cell.Heightmap != null ? "Yes" : "No");
+        detailTable.AddRow("Has Heightmap", cell.Heightmap switch
+        {
+            { IsEngineDefault: false } => "Yes",
+            not null => "No (engine default plane, no LAND heights)",
+            _ => "No"
+        });
         detailTable.AddRow("Runtime Terrain Mesh", FormatTerrainMeshStatus(cell.RuntimeTerrainMesh));
         detailTable.AddRow("Has Water", cell.HasWater ? "Yes" : "No");
         detailTable.AddRow("Objects", $"{cell.PlacedObjects.Count:N0}");

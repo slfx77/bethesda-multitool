@@ -42,9 +42,11 @@ public class EngineDefaultLandscapeTextureTests
         @"textures\landscape\ground\CommonwealthDefault01_N.dds")]
     [InlineData(BethesdaGame.Fallout76, @"textures\landscape\ground\CommonwealthDefault01_d.dds",
         @"textures\landscape\ground\CommonwealthDefault01_N.dds")]
-    [InlineData(BethesdaGame.Skyrim, @"textures\landscape\Dirt01.dds", @"textures\landscape\Dirt01_n.dds")]
-    [InlineData(BethesdaGame.Oblivion, @"textures\landscape\TerrainHDDirt01.dds",
-        @"textures\landscape\TerrainHDDirt01_n.dds")]
+    // Skyrim: TESV.exe's code default for sDefaultLandDiffuseTexture:Landscape, which no shipped INI sets (near miss:
+    // Dirt01, which ships in the same archive and BMT bound until 2026-10-26). Oblivion: the code literal Default.DDS,
+    // its normal map derived as <name>_n (near miss: TerrainHDDirt01, also shipped). TestOutput/flat-default-land-20261026.
+    [InlineData(BethesdaGame.Skyrim, @"textures\landscape\Dirt02.dds", @"textures\landscape\Dirt02_N.dds")]
+    [InlineData(BethesdaGame.Oblivion, @"textures\landscape\Default.dds", @"textures\landscape\Default_n.dds")]
     // Morrowind hardcodes "_land_default.tga" (string in Morrowind.exe @ 0x3A7750, beside the
     // LandTexture error strings); the BSA ships it as .dds. No normal — the 2002 fixed-function
     // renderer predates normal mapping.

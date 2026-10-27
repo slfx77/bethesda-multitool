@@ -164,6 +164,28 @@ public sealed class WorldMapCenteringTests
     }
 
     [Fact]
+    public void OccupiedBounds_IgnoreTheEnginesFlatPlane()
+    {
+        // CreateLandscape's flat plane is drawn terrain (HasTerrainData) but the engine's, not authored content, so a
+        // LAND-less cell holding only the plane does not stretch the framing (near miss: framing on HasTerrainData,
+        // which would reach column 30). TestOutput/flat-default-land-20261026.
+        var plane = Cell(30, 0);
+        plane.Heightmap = new LandHeightmap
+        {
+            HeightDeltas = new sbyte[33 * 33], HeightOffset = -256f, Origin = LandHeightmapOrigin.EngineDefaultNoLand
+        };
+        var cells = new List<CellRecord> { Cell(0, 0, true), plane };
+
+        var bounds = OccupiedBounds(cells);
+
+        Assert.True(WorldMapViewportMath.HasTerrainData(plane));
+        Assert.False(WorldMapViewportMath.HasAuthoredData(plane));
+        Assert.True(WorldMapViewportMath.HasAuthoredData(cells[0]));
+        Assert.Equal(0f, bounds.MinX, 0.001f);
+        Assert.Equal(CellSize, bounds.MaxX, 0.001f);
+    }
+
+    [Fact]
     public void OccupiedBounds_FallBackToEveryGridCellWhenNoneCarryData()
     {
         var cells = new List<CellRecord> { Cell(-2, -2), Cell(1, 1) };

@@ -135,9 +135,11 @@ public sealed record GameProfile
     public bool SupportsObscriptDecompilation { get; init; }
 
     /// <summary>
-    ///     Engine-default landscape diffuse texture (the <c>SDefaultLandDiffuseTexture</c> ini value),
-    ///     bound for a quadrant whose LAND has no BTXT. Game-keyed: binding another game's path loads
-    ///     nothing and the base renders white.
+    ///     Engine-default landscape diffuse texture, bound for a quadrant whose LAND has no BTXT, for a FormID-0 ATXT and
+    ///     on CreateLandscape's flat default plane. Each engine builds it in code: from the
+    ///     <c>sDefaultLandDiffuseTexture</c> INI setting in Fallout 3, New Vegas and Skyrim, from a code literal in
+    ///     Oblivion (see <c>GameProfiles</c>). Game-keyed: another game's path loads nothing where that game's archives
+    ///     lack it, and a wrong path its archives do hold draws the wrong texture.
     /// </summary>
     public string DefaultLandscapeDiffuse { get; init; } = string.Empty;
 

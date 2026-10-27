@@ -21,6 +21,7 @@ internal sealed class LoadOrderSelectionView
 {
     private readonly Dictionary<uint, Dictionary<uint, PlacedReference>> _placements = [];
     private readonly List<SelectedLandComponent> _terrain = [];
+    private readonly List<SelectedLandPresence> _landPresence = [];
     private readonly Lazy<FormIdResolver> _resolver;
     private readonly List<GameSettingSource> _gameSettingSources = [];
     private bool _gameSettingEvidenceValid = true;
@@ -85,6 +86,7 @@ internal sealed class LoadOrderSelectionView
             view.Append(source.Entry, LoadOrderChildEvidence.WithPhysicalPlacements(source.Records, source.Scan),
                 LoadOrderChildEvidence.ReadPlacementParents(source.Records, source.Scan));
             view._terrain.AddRange(LoadOrderChildEvidence.ReadTerrain(source.Records, source.Scan, order, source.Entry, index));
+            view._landPresence.AddRange(LoadOrderChildEvidence.ReadLandPresence(source.Scan, order, source.Entry, index));
         }
         view.Complete();
         return view;
@@ -111,6 +113,8 @@ internal sealed class LoadOrderSelectionView
             var records = LoadOrderChildEvidence.WithPhysicalPlacements(loaded, cancellationToken);
             view.CaptureGameSettings(entry, loaded.Records, loaded.RawResult.EsmRecords);
             view._terrain.AddRange(LoadOrderChildEvidence.ReadTerrain(loaded, order, entry, view.Index));
+            view._landPresence.AddRange(
+                LoadOrderChildEvidence.ReadLandPresence(loaded.RawResult.EsmRecords, order, entry, view.Index));
             view.Append(entry, records, LoadOrderChildEvidence.ReadPlacementParents(loaded.Records, loaded.RawResult.EsmRecords));
         }
         view.Complete();
@@ -254,6 +258,12 @@ internal sealed class LoadOrderSelectionView
         var models = ObjectBoundsIndex.BuildModelPathIndex(Records);
         var terrainByCell = _terrain.Where(t => t.ParentCellFormId.HasValue)
             .GroupBy(t => t.ParentCellFormId!.Value).ToDictionary(g => g.Key, g => g.ToArray());
+        // Every winning LAND identity, a LAND with DATA alone included (it reaches no terrain component), by cell.
+        var landIdentitiesByCell = _terrain.Select(t => (t.FormId, t.ParentCellFormId))
+            .Concat(_landPresence.Select(p => (p.FormId, p.ParentCellFormId)))
+            .Where(p => p.ParentCellFormId.HasValue)
+            .GroupBy(p => p.ParentCellFormId!.Value)
+            .ToDictionary(g => g.Key, g => g.Select(p => p.FormId).Distinct().Count());
         for (var i = 0; i < Records.Cells.Count; i++)
         {
             var cell = Records.Cells[i];
@@ -276,6 +286,7 @@ internal sealed class LoadOrderSelectionView
                 Heightmap = terrain?.Heightmap,
                 CapturedLandHeightmap = null,
                 LandVisualData = terrain?.VisualData,
+                HasLandRecord = landIdentitiesByCell.ContainsKey(cell.FormId),
                 // Reset to the winning LAND; a plugin parse may have set an own LAND aside or hidden quadrants,
                 // and the land rules below set both again from the selected records.
                 OwnLandHeightmap = null,
@@ -292,9 +303,18 @@ internal sealed class LoadOrderSelectionView
         // files from the last; taking each LAND record's winner matches that (Inferred) except where a later plugin
         // adds a second LAND identity to a source cell, which this view leaves without terrain. The TES4-era WNAM
         // rule is not applied in this view.
+        // The same pass lays CreateLandscape's flat plane in the gridded cells of a world that does not remap its LAND,
+        // treating the view as a load order except where it cannot know a cell's LAND: two surviving LAND identities
+        // (no terrain above), or a CELL a missing master owns with no LAND the loaded plugins hold (its LAND may sit in
+        // that master), and a world whose parent a missing master may hold.
         if (Records.Game is BethesdaGame.Fallout3 or BethesdaGame.FalloutNewVegas or BethesdaGame.Skyrim)
         {
-            CellLinkageHandler.InheritTerrainFromParentWorldspaces(Records.Worldspaces, Records.Game);
+            CellLinkageHandler.InheritTerrainFromParentWorldspaces(Records.Worldspaces, Records.Game,
+                EngineDefaultLandScope.LoadOrder with
+                {
+                    CellsWithUnknownLand = UnknownLandCells(landIdentitiesByCell),
+                    ParentWorldsComplete = Order.MissingMasters.Count == 0
+                });
         }
         foreach (var recordList in RecordCollectionRecordLists.All)
         {
@@ -314,5 +334,27 @@ internal sealed class LoadOrderSelectionView
                 .GroupBy(r => r.Winner.Signature, StringComparer.Ordinal)
                 .ToDictionary(g => g.Key, g => g.Count(), StringComparer.Ordinal)
         };
+    }
+
+    /// <summary>
+    ///     The cells whose LAND this view cannot determine, so no flat plane goes under them: two surviving LAND
+    ///     identities, or a CELL a missing master owns that holds no LAND the loaded plugins hold (a plugin opened alone
+    ///     draws a LAND-less plane under its own CELLs only, owner call O-3).
+    /// </summary>
+    private HashSet<uint> UnknownLandCells(Dictionary<uint, int> landIdentitiesByCell)
+    {
+        var unknown = new HashSet<uint>();
+        foreach (var cell in Records.Cells)
+        {
+            var identities = landIdentitiesByCell.GetValueOrDefault(cell.FormId);
+            if (identities > 1 ||
+                (identities == 0 && Order.MissingMasters.Count > 0 && Order.GetOwner(cell.FormId) is { } owner &&
+                 Order.MissingMasters.Contains(owner, StringComparer.OrdinalIgnoreCase)))
+            {
+                unknown.Add(cell.FormId);
+            }
+        }
+
+        return unknown;
     }
 }

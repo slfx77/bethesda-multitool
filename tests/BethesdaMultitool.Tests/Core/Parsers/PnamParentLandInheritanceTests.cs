@@ -133,7 +133,9 @@ public class PnamParentLandInheritanceTests
     public void WithoutBitZero_ChildCellsKeepWhatTheyHaveAndDrawIt(ushort? parentUseFlags)
     {
         // No remap, so no empty-list cull either: Attach3D tests the remap bit before the reference list (near miss:
-        // culling every LAND with no references, which would hide both cells).
+        // culling every LAND with no references, which would hide both cells). The LAND-less cell beside the owned
+        // one holds CreateLandscape's flat plane at the child's own default land height (no DNAM: -2048.0, VHGT
+        // offset -256), never the parent's same-grid LAND (near miss: remapping without bit 0, which would give it 1).
         var ownHeightmap = Heightmap(12f);
         var landless = Cell(0x20, 0, 0);
         var owned = Cell(0x21, 1, 0, ownHeightmap);
@@ -145,7 +147,9 @@ public class PnamParentLandInheritanceTests
 
         CellLinkageHandler.InheritTerrainFromParentWorldspaces(worldspaces, BethesdaGame.FalloutNewVegas);
 
-        Assert.Null(landless.Heightmap);
+        AssertEngineFlatDefault(-256f, landless.Heightmap);
+        Assert.Equal(LandHeightmapOrigin.EngineDefaultNoLand, landless.Heightmap!.Origin);
+        Assert.Null(landless.OwnLandHeightmap);
         Assert.Same(ownHeightmap, owned.Heightmap);
         Assert.Null(owned.OwnLandHeightmap);
         Assert.Equal(0, landless.HiddenLandQuadrants);

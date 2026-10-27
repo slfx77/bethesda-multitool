@@ -69,6 +69,9 @@ internal static class PcFinalEsmPipelineCache
         // file header), so the parse ran as Unknown and skipped every FO3/FNV-gated branch. Since 5b2843470 that
         // includes the 196-byte WATR DNAM, and WaterAppearance.FromWaterRecord returned null for every retail water.
         scanResult.Game = GameDetector.DetectFromBytes(fileData, Path.GetFileName(filePath)).Game;
+        // As EsmFileAnalyzer sets it: a plugin parsed alone lays CreateLandscape's plane without a LAND record only
+        // under the CELLs it owns (EngineDefaultLandScope.Plugin), so an unknown master count would lay none.
+        scanResult.PluginMasterCount = EsmParser.ParseFileHeader(fileData)?.Masters.Count;
 
         EsmDataExtractor.ExtractRefrRecordsFromParsed(scanResult, parsedRecords, isBigEndian);
 

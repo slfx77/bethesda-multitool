@@ -234,7 +234,9 @@ internal static class WorldMapLayerRenderer
                     var imgCellX = cell.GridX!.Value - minX;
                     var imgCellY = maxY - cell.GridY!.Value;
                     if (imgCellX < 0 || imgCellY < 0 || imgCellX >= gridW || imgCellY >= gridH) return;
-                    if (LandQuadrants.AllHidden(cell.HiddenLandQuadrants)) return;
+                    // Drawn terrain only (the engine's flat plane included), as the 3D view draws: a gridded CELL
+                    // without terrain gets no default-texture tile. The full cellByGrid index keeps the neighbor blend.
+                    if (!WorldMapViewportMath.HasTerrainData(cell)) return;
                     var bytes = WorldMapTextureBlitter.RenderTerrainTextureCellOverview(
                         cell, palette, defaultWaterHeight, showWater, cache, ppc, cellByGrid, waterPalette, shading);
                     if (bytes is null) return;
@@ -280,7 +282,8 @@ internal static class WorldMapLayerRenderer
         var result = new Dictionary<(int gx, int gy), byte[]>();
         foreach (var cell in EnumerateCellsWithGrid(cellSource))
         {
-            if (LandQuadrants.AllHidden(cell.HiddenLandQuadrants)) continue;
+            // Drawn terrain only, as in the aggregate above.
+            if (!WorldMapViewportMath.HasTerrainData(cell)) continue;
             var bytes = WorldMapTextureBlitter.RenderTerrainTextureCellOverview(
                 cell, palette, defaultWaterHeight, showWater, cache, pixelsPerCell, cellByGrid, waterPalette, shading);
             if (bytes is null) continue;
@@ -365,7 +368,9 @@ internal static class WorldMapLayerRenderer
                             // water tile is built UNCONDITIONALLY (regardless of the incoming showWater)
                             // so toggling water on later is a pure redraw — no re-stream. The
                             // draw-time toggle decides whether the cached water layer is painted.
-                            var bytes = LandQuadrants.AllHidden(cell.HiddenLandQuadrants)
+                            // Drawn terrain only (the engine's flat plane included), as the 3D view draws: a gridded
+                            // CELL without terrain gets no default-texture tile.
+                            var bytes = !WorldMapViewportMath.HasTerrainData(cell)
                                 ? null
                                 : WorldMapTextureBlitter.RenderTerrainTextureCellOverview(
                                     cell, palette, defaultWaterHeight, showWater: false, cache, pixelsPerCell,

@@ -1228,6 +1228,14 @@ public record RecordCollection : IReflectedEsmModel
     ///     Folds one CELL override onto its base record: override header fields win where present,
     ///     while children (placed references, LAND heightmap/visual data) merge — base children
     ///     survive unless the override re-ships them (per-REFR override by FormID).
+    ///     <para>
+    ///         An override holding CreateLandscape's flat plane for want of a LAND record
+    ///         (<see cref="LandHeightmapOrigin.EngineDefaultNoLand" />) lets the base cell's LAND through: the LAND is a
+    ///         form of its own the master's ConstructObject attaches to the cell (FO3NV-B3), and a later CELL record
+    ///         without a LAND child does not remove it (Inferred; for a PNAM source LAND,
+    ///         TESWorldSpace::FindLandDataInFile steps past a later file that lacks it, Read). The merged-records helper
+    ///         re-derives the plane over the merge (<c>CellLinkageHandler.ApplyParentLandRulesToMergedRecords</c>).
+    ///     </para>
     /// </summary>
     private static CellRecord MergeCellPair(
         CellRecord baseCell, CellRecord overrideCell, bool carryBaseTerrain = true)
@@ -1260,6 +1268,7 @@ public record RecordCollection : IReflectedEsmModel
                 .ToList();
         }
 
+        var baseHeightmap = carryBaseTerrain ? baseCell.Heightmap : null;
         return overrideCell with
         {
             EditorId = overrideCell.EditorId ?? baseCell.EditorId,
@@ -1290,7 +1299,10 @@ public record RecordCollection : IReflectedEsmModel
             // carryBaseTerrain=false is the DMP viewer's "dump-preserved terrain only" mode: the
             // override (dump) cell keeps exactly its own terrain and never inherits the base
             // (master ESM) cell's. Every other caller keeps engine semantics (base fills in).
-            Heightmap = overrideCell.Heightmap ?? (carryBaseTerrain ? baseCell.Heightmap : null),
+            Heightmap = overrideCell.Heightmap is { Origin: LandHeightmapOrigin.EngineDefaultNoLand } plane
+                ? baseHeightmap ?? plane
+                : overrideCell.Heightmap ?? baseHeightmap,
+            HasLandRecord = overrideCell.HasLandRecord || (carryBaseTerrain && baseCell.HasLandRecord),
             LandVisualData = overrideCell.LandVisualData ?? (carryBaseTerrain ? baseCell.LandVisualData : null),
             RuntimeTerrainMesh =
             overrideCell.RuntimeTerrainMesh ?? (carryBaseTerrain ? baseCell.RuntimeTerrainMesh : null),

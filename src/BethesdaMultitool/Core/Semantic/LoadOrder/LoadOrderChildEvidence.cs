@@ -10,6 +10,9 @@ namespace BethesdaMultitool.Core.Semantic.LoadOrder;
 internal sealed record SelectedLandComponent(uint FormId, uint? ParentCellFormId, string Plugin, string SourcePath,
     uint FileLocalFormId, long Offset, LandHeightmap? Heightmap, LandVisualData? VisualData);
 
+/// <summary>A winning LAND identity and its physical parent CELL, whatever subrecords the LAND holds.</summary>
+internal sealed record SelectedLandPresence(uint FormId, uint? ParentCellFormId);
+
 /// <summary>Physical child ownership is independent of CELL/WRLD override selection.</summary>
 internal static class LoadOrderChildEvidence
 {
@@ -87,5 +90,31 @@ internal static class LoadOrderChildEvidence
                 land.Header.Offset, height, visual));
         }
         return selected;
+    }
+
+    /// <summary>
+    ///     Every winning LAND identity of <paramref name="entry" /> and its physical parent, found as
+    ///     <c>ReadTerrain</c> finds a component's, from the LAND headers rather than the extracted LANDs: a LAND with
+    ///     DATA alone reaches no <c>LandRecords</c> entry, yet the cell has a LAND record and draws CreateLandscape's flat
+    ///     plane under it, not the plane a LAND-less cell gets.
+    /// </summary>
+    internal static IReadOnlyList<SelectedLandPresence> ReadLandPresence(EsmRecordScanResult? scan,
+        PluginLoadOrder order, PluginLoadOrderEntry entry, LoadOrderRecordIndex index)
+    {
+        if (scan is null) { return []; }
+        var groups = new SortedIntervalMap(scan.PlacementGroups.Where(g => g.GroupType is 8 or 9 or 10).ToList());
+        var present = new List<SelectedLandPresence>();
+        foreach (var header in scan.MainRecords)
+        {
+            if (header.RecordType != "LAND") { continue; }
+            var id = order.Map(entry.Path, header.FormId).LoadOrderFormId;
+            if (!index.Records.TryGetValue(id, out var identity) || identity.DeletedByWinner || identity.TypeConflict ||
+                identity.HasAmbiguousWinningRecords || !identity.Winner.Plugin.Equals(entry.Name, StringComparison.OrdinalIgnoreCase) ||
+                identity.Winner.Offset != header.Offset) { continue; }
+            var group = groups.FindContainingInterval(header.Offset);
+            uint? parent = group >= 0 ? order.Map(entry.Path, groups.GetLabelAsFormId(group)).LoadOrderFormId : null;
+            present.Add(new SelectedLandPresence(id, parent));
+        }
+        return present;
     }
 }

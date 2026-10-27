@@ -66,8 +66,15 @@ internal static class TerrainMeshBuilder
     /// <summary>Spacing between adjacent grid vertices in world units for the default grid (4096 / 32 = 128).</summary>
     private const float VertexSpacing = TerrainConstants.LandVertexSpacing;
 
-    /// <summary>Untinted vertex colour for a cell with no <c>VCLR</c> — the packed form of <c>Vector4.One</c>.</summary>
-    private const uint OpaqueWhite = 0xFFFFFFFF;
+    /// <summary>
+    ///     The vertex colour of a LAND without <c>VCLR</c>, (1, 1, 1, 0) packed: TESObjectLAND::CreateLandscape's template
+    ///     colour, to which InitLandscape also rewrites every colour of a LAND whose DATA lacks the VCLR bit (Fallout 3 and
+    ///     New Vegas FO3NV-A4, Skyrim SK-A4-colors, Oblivion OB-A3; read and emulated, independently verified). A VCLR
+    ///     colour packs alpha 255, as the loaders store (r, g, b) / 255 with alpha 1.0, so the alpha tells the two apart.
+    ///     What the engine's land shader does with that alpha is unread; BMT's terrain shaders read RGB only, so no pixel
+    ///     changes. Other games' value is unread too and takes the same form.
+    /// </summary>
+    private const uint UntintedWithoutVclr = 0x00FFFFFF;
 
     /// <summary>Vertex count for an <paramref name="gridSize" />×<paramref name="gridSize" /> cell mesh.</summary>
     public static int VertexCountFor(int gridSize)
@@ -260,7 +267,7 @@ internal static class TerrainMeshBuilder
                     hasNormals
                         ? ReadVertexNormal(vertexNormals!, idx)
                         : ComputeNormal(heights, i, j, spacing, n),
-                    hasColors ? ReadVertexColor(vertexColors!, idx) : OpaqueWhite);
+                    hasColors ? ReadVertexColor(vertexColors!, idx) : UntintedWithoutVclr);
             }
         }
     }
@@ -284,7 +291,7 @@ internal static class TerrainMeshBuilder
                     hasNormals
                         ? ReadVertexNormal(vertexNormals!, idx)
                         : ComputeNormal(heights, i, j),
-                    hasColors ? ReadVertexColor(vertexColors!, idx) : OpaqueWhite);
+                    hasColors ? ReadVertexColor(vertexColors!, idx) : UntintedWithoutVclr);
             }
         }
     }

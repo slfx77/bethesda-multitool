@@ -4,6 +4,7 @@ using BethesdaMultitool.Core.Formats.Esm.Export;
 using BethesdaMultitool.Core.Formats.Esm.Models;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.World;
 using BethesdaMultitool.Core.Formats.Esm.Terrain;
+using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.WorldData;
 
 namespace BethesdaMultitool;
@@ -79,7 +80,7 @@ internal static class WorldMapCellPropertyBuilder
         AddFormIdProperty(properties, "Image Space", cell.ImageSpaceFormId, "Audio/Visual");
 
         // Statistics
-        AddCellStatistics(properties, cell);
+        AddCellStatistics(properties, cell, worldViewData?.Game ?? BethesdaGame.Unknown);
 
         // Placed Objects (expandable by category)
         AddCellPlacedObjects(properties, cell, worldViewData, effectiveResolver);
@@ -112,7 +113,7 @@ internal static class WorldMapCellPropertyBuilder
         }
     }
 
-    private static void AddCellStatistics(List<EsmPropertyEntry> properties, CellRecord cell)
+    private static void AddCellStatistics(List<EsmPropertyEntry> properties, CellRecord cell, BethesdaGame game)
     {
         properties.Add(new EsmPropertyEntry
             { Name = "Placed Objects", Value = cell.PlacedObjects.Count.ToString(), Category = "Statistics" });
@@ -157,8 +158,29 @@ internal static class WorldMapCellPropertyBuilder
                 { Name = "  Map Markers", Value = markerCount.ToString(), Category = "Statistics" });
         }
 
-        properties.Add(new EsmPropertyEntry
-            { Name = "Has Heightmap", Value = cell.Heightmap != null ? "Yes" : "No", Category = "Statistics" });
+        if (cell.Heightmap is { IsEngineDefault: true } plane)
+        {
+            // The engine's flat default plane, which no record stores: say what draws and where BMT's drawing differs.
+            properties.Add(new EsmPropertyEntry
+            {
+                Name = "Terrain Source",
+                Value = EngineDefaultLandPlane.Describe(plane.Origin),
+                Category = "Statistics",
+                IsExpandable = true,
+                SubItems = EngineDefaultLandPlane.Details(cell, game)
+                    .Select(detail => new EsmPropertyEntry
+                    {
+                        Name = detail.Name, Value = detail.Value, Col1 = detail.Name, Col2 = detail.Value
+                    })
+                    .ToList()
+            });
+        }
+        else
+        {
+            properties.Add(new EsmPropertyEntry
+                { Name = "Has Heightmap", Value = cell.Heightmap != null ? "Yes" : "No", Category = "Statistics" });
+        }
+
         if (cell.HiddenLandQuadrants != 0)
         {
             // The engine culls these quadrants of the cell's LAND (CellRecord.HiddenLandQuadrants).
