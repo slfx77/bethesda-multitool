@@ -58,7 +58,9 @@ namespace BethesdaMultitool.Tests.Core.Worlds.Daggerfall;
 ///         Manor's and Test Hold's own pixels. Also on request, a PAL.RAW (the automap tests write <see cref="PalRaw" />), an
 ///         FMAP_PAL.COL (<see cref="FmapPal" />), a record header byte 105 for Test City other than its MAPTABLE type 0
 ///         (the byte FALL.EXE's town automap gate reads), and an automap code at RESIAA07's WeaponSmith origin, column 46
-///         and row 7 (the building legend's tests).
+///         and row 7 (the building legend's tests). On request too, the exterior sky's synthetic files
+///         (<see cref="DaggerfallSkyTestData.WriteSkyFiles" />: HAZE.000, NIGHTSKY.COL, NITE02I0.IMG and SKY16.DAT, the woods'
+///         day-363 clear set; PAL.RAW stays the <c>palRaw</c> argument's).
 ///     </para>
 /// </remarks>
 internal static class DaggerfallWorldTestData
@@ -87,9 +89,10 @@ internal static class DaggerfallWorldTestData
     /// <param name="cityByte105">Test City's record header byte 105 (its MAPTABLE type stays 0).</param>
     /// <param name="fmapPal">ARENA2\FMAP_PAL.COL's bytes, or null to write none.</param>
     /// <param name="smithOriginCode">The automap code at RESIAA07's WeaponSmith origin (0, as written, by default).</param>
+    /// <param name="sky">Whether to write the exterior sky's synthetic files (see the type remarks).</param>
     /// <returns>The install, which the caller disposes.</returns>
     public static Install CreateInstall(bool rasters = false, bool startMarker = true, byte[]? palRaw = null,
-        byte cityByte105 = 0, byte[]? fmapPal = null, byte smithOriginCode = 0)
+        byte cityByte105 = 0, byte[]? fmapPal = null, byte smithOriginCode = 0, bool sky = false)
     {
         var install = new Install();
         using var fixture = new ClassicContainerFixture();
@@ -97,6 +100,11 @@ internal static class DaggerfallWorldTestData
         if (palRaw is not null)
         {
             install.Write("ARENA2/PAL.RAW", palRaw);
+        }
+
+        if (sky)
+        {
+            DaggerfallSkyTestData.WriteSkyFiles(install.Arena2);
         }
 
         if (fmapPal is not null)

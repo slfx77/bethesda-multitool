@@ -46,7 +46,11 @@ namespace BethesdaMultitool.Core.Worlds.Daggerfall;
 ///         (<see cref="DaggerfallPalRaw" />), read once; without a readable PAL.RAW an exterior map has no such layer and
 ///         opens on its diagnostic automap (<see cref="GamePaletteUnavailableReason" />). A dungeon scene's frame clear is
 ///         the same PAL.RAW's entry 0xDF, or retail's color without one
-///         (<see cref="DaggerfallDungeonSceneBuilder.FrameClear" />).
+///         (<see cref="DaggerfallDungeonSceneBuilder.FrameClear" />). An exterior scene's background is its sky as FALL.EXE
+///         draws it (<see cref="DaggerfallSkyBackground" />): the default moment (<see cref="DaggerfallSkyState.Recommended" />,
+///         owner decision O1, 2026-10-26) under the location's climate, read through the same PAL.RAW and the sky's own
+///         files (<see cref="DaggerfallWorldSky" />: the state's SKYnn.DAT at its time step, HAZE.000, NIGHTSKY.COL and the
+///         NITEnnI0.IMG files, each read once); declined with the reason when the install cannot give it.
 ///     </para>
 ///     <para>
 ///         <b>Lifetime and threading.</b> <see cref="Open" /> touches nothing but the directory's existence;
@@ -71,6 +75,7 @@ internal sealed class DaggerfallWorldSource : IWorldCatalogSource, IAsyncDisposa
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly LinkedList<DaggerfallExteriorLevel> _exteriors = new();
     private readonly LinkedList<DaggerfallDungeonLevel> _levels = new();
+    private readonly DaggerfallWorldSky _sky = new();
     private volatile DaggerfallWorldCatalogResult? _catalog;
     private ClassicModelCompanions? _companions;
     private DaggerfallPakFile? _climatePak;
@@ -101,8 +106,9 @@ internal sealed class DaggerfallWorldSource : IWorldCatalogSource, IAsyncDisposa
     public IWorldSceneContentProvider Content { get; }
 
     /// <summary>
-    ///     Why exterior maps carry no game automap layer and a dungeon's frame clear takes retail's color (the install holds
-    ///     no readable PAL.RAW), or null (known once an exterior map or a dungeon scene has loaded).
+    ///     Why exterior maps carry no game automap layer, exterior scenes no sky and a dungeon's frame clear takes retail's
+    ///     color (the install holds no readable PAL.RAW), or null (known once an exterior map, an exterior scene or a dungeon
+    ///     scene has loaded).
     /// </summary>
     public string? GamePaletteUnavailableReason { get; private set; }
 
@@ -240,8 +246,8 @@ internal sealed class DaggerfallWorldSource : IWorldCatalogSource, IAsyncDisposa
     }
 
     /// <summary>
-    ///     Loads the scene of an exterior entry of the loaded catalog; its blocks' geometry loads later, through
-    ///     <see cref="Content" />, one model key per block.
+    ///     Loads the scene of an exterior entry of the loaded catalog, its sky from the install (see the type remarks); its
+    ///     blocks' geometry loads later, through <see cref="Content" />, one model key per block.
     /// </summary>
     /// <param name="entry">The entry.</param>
     /// <param name="cancellationToken">Cancels the load.</param>
@@ -256,8 +262,13 @@ internal sealed class DaggerfallWorldSource : IWorldCatalogSource, IAsyncDisposa
             return null;
         }
 
-        return await RunAsync(token => DaggerfallExteriorSceneBuilder.Build(Exterior(document, token), Content),
-            cancellationToken).ConfigureAwait(false);
+        return await RunAsync(token =>
+        {
+            var level = Exterior(document, token);
+            var (sky, reason) = _sky.Load(Install, GamePalette(), GamePaletteUnavailableReason,
+                DaggerfallSkyState.Recommended(level.Climate.Climate));
+            return DaggerfallExteriorSceneBuilder.Build(level, Content, sky, reason);
+        }, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>Builds (once) and returns the world map.</summary>
@@ -352,6 +363,7 @@ internal sealed class DaggerfallWorldSource : IWorldCatalogSource, IAsyncDisposa
             _disposed = true;
             _levels.Clear();
             _exteriors.Clear();
+            _sky.Clear();
             _worldMap = null;
             _climatePak = null;
             if (_dungeons is not null)

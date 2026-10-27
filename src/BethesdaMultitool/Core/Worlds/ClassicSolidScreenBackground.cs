@@ -19,7 +19,8 @@ namespace BethesdaMultitool.Core.Worlds;
 ///     <para>
 ///         <b>Clock.</b> None: zero frames a second. <see cref="FirstFrame" /> is <see cref="FirstFrameNumber" /> (1), the
 ///         first frame both Redguard backgrounds declare (<c>RedguardSkyClock.FirstFrame</c>; a test keeps the two equal,
-///         and this generic type takes no dependency on Redguard's), not 0: Shared's world presenter seeds its background
+///         and this generic type takes no dependency on Redguard's) and the Daggerfall exterior sky declares through this
+///         constant (<c>DaggerfallSkyBackground</c>, also without a clock), not 0: Shared's world presenter seeds its background
 ///         counter with the first frame of the first source a shown scene declares and never resets it, and a Maps pane
 ///         keeps one presenter for every entry it shows (ClassicWorldMapPane), so a clear shown first in a pane seeds the
 ///         counter where a Redguard sky starts, and a Redguard world shown later opens on the frame RG.EXE draws first, the

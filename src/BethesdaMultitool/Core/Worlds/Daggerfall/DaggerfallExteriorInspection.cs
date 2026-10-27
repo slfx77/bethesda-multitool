@@ -16,7 +16,9 @@ namespace BethesdaMultitool.Core.Worlds.Daggerfall;
 ///         block's name, its slot and grid place, the MAPS.BSA bytes and how FALL.EXE's namer turns them into the name
 ///         (<see cref="DaggerfallRmbBlockName" />), the block's placement origin in the engine's units, its contents or
 ///         why it does not resolve, and what the game's town automap draws of it by color, the key to the map's game automap
-///         layer (<see cref="DaggerfallExteriorAutomap.DescribeGameColors" />).
+///         layer (<see cref="DaggerfallExteriorAutomap.DescribeGameColors" />). A block instance also shows the scene's
+///         Background line: the exterior's sky as FALL.EXE draws it and from which state, or why the viewer's clear color
+///         shows (<see cref="DaggerfallWorldSky.Describe" />).
 ///     </para>
 ///     <para>
 ///         <b>Building markers.</b> The sub-block's block, index and stored slot, its yaw, the building entry its block
@@ -102,6 +104,8 @@ internal static class DaggerfallExteriorInspection
             $"{DaggerfallRmbSceneFormat.FormatId}, the block read alone, placed at 256 x ({DaggerfallExteriorFrame.BlockSide * block.Slot.Column}, 0, {-DaggerfallExteriorFrame.BlockSide * block.Slot.Row}) document units")));
         properties.Add(DaggerfallWorldInspection.Property("Ground and scenery",
             level.Climate.Describe() + " (" + level.ClimateSource + ")"));
+        properties.Add(DaggerfallWorldInspection.Property(DaggerfallWorldSky.PropertyName,
+            DaggerfallWorldSky.Describe(scene)));
         properties.Add(DaggerfallWorldInspection.Property("Opens at", scene.Start.Describe()));
         properties.Add(DaggerfallWorldInspection.Property("Element ID", DaggerfallWorldInspection.ElementId(elementId)));
         return new MapInspectionDetails(entry.Label + ": " + level.Location.Name + ", " + block.Slot.EntryName,

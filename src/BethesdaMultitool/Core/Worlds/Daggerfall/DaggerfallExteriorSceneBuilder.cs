@@ -36,12 +36,14 @@ internal readonly record struct DaggerfallExteriorStart(DaggerfallExteriorStartK
     }
 }
 
-/// <summary>An exterior's scene, the level it was built from and where it opens.</summary>
+/// <summary>An exterior's scene, the level it was built from, where it opens and its sky.</summary>
 /// <param name="Document">The scene document.</param>
 /// <param name="Level">The loaded exterior.</param>
 /// <param name="Start">The start the pose was taken from.</param>
+/// <param name="Sky">The exterior's sky as FALL.EXE draws it (<see cref="DaggerfallWorldSky" />), or null.</param>
+/// <param name="SkyReason">Why the scene shows no FALL.EXE sky, or null.</param>
 internal sealed record DaggerfallExteriorSceneResult(WorldSceneDocument Document, DaggerfallExteriorLevel Level,
-    DaggerfallExteriorStart Start);
+    DaggerfallExteriorStart Start, DaggerfallSkyRenderer? Sky = null, string? SkyReason = null);
 
 /// <summary>
 ///     Builds the scene document of one Daggerfall exterior: its frame (shared with its map), one instance per resolved
@@ -90,6 +92,15 @@ internal sealed record DaggerfallExteriorSceneResult(WorldSceneDocument Document
 ///         <b>Bounds.</b> The grid's square at height 0, widened by <see cref="BoundsMargin" /> block units on every side:
 ///         approximate, for framing and the far plane only.
 ///     </para>
+///     <para>
+///         <b>Background.</b> The document's screen background is the exterior's sky as FALL.EXE paints it before every
+///         exterior frame (<see cref="DaggerfallSkyBackground" />; docs/formats/daggerfall-fall-exe-exterior-sky-20261026.md):
+///         its sky pass sub_3478D writes every byte of the 3D view and the scene renders with gap-fill mode 2, so the sky
+///         is the exterior's frame clear. The source draws the steady state of the default moment
+///         (<see cref="DaggerfallSkyState.Recommended" />, owner decision O1, 2026-10-26) under the location's climate.
+///         Without a sky (<see cref="DaggerfallWorldSky" /> declined it) the view keeps its own clear color, and the
+///         Inspection panel's Background line says why.
+///     </para>
 /// </remarks>
 internal static class DaggerfallExteriorSceneBuilder
 {
@@ -102,8 +113,11 @@ internal static class DaggerfallExteriorSceneBuilder
     /// <summary>Builds the scene of a loaded exterior.</summary>
     /// <param name="level">The level, whose layout has at least one slot.</param>
     /// <param name="content">The provider that resolves the instances' model keys.</param>
-    /// <returns>The scene and its start.</returns>
-    public static DaggerfallExteriorSceneResult Build(DaggerfallExteriorLevel level, IWorldSceneContentProvider content)
+    /// <param name="sky">The exterior's sky (see the type remarks), or null to declare no screen background.</param>
+    /// <param name="skyReason">Why there is no sky, or null.</param>
+    /// <returns>The scene, its start and its sky.</returns>
+    public static DaggerfallExteriorSceneResult Build(DaggerfallExteriorLevel level, IWorldSceneContentProvider content,
+        DaggerfallSkyRenderer? sky = null, string? skyReason = null)
     {
         ArgumentNullException.ThrowIfNull(level);
         ArgumentNullException.ThrowIfNull(content);
@@ -113,9 +127,10 @@ internal static class DaggerfallExteriorSceneBuilder
         {
             Instances = Instances(level),
             StartPose = StartPose(start),
-            Content = content
+            Content = content,
+            ScreenBackground = sky is { } renderer ? new DaggerfallSkyBackground(renderer) : null
         };
-        return new DaggerfallExteriorSceneResult(document, level, start);
+        return new DaggerfallExteriorSceneResult(document, level, start, sky, sky is null ? skyReason : null);
     }
 
     /// <summary>One instance per resolved slot, in slot order (see the type remarks).</summary>

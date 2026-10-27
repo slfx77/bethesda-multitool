@@ -5,6 +5,7 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using BethesdaMultitool.CLI.Commands.Render;
 using BethesdaMultitool.Core.Worlds;
+using BethesdaMultitool.Core.Worlds.Daggerfall;
 using BethesdaMultitool.Core.Worlds.Redguard;
 using SharpGen.Runtime;
 using Slfx77.Multitool.Core.Media;
@@ -39,8 +40,9 @@ namespace BethesdaMultitool;
 ///         <see cref="WorldSceneCameraPlan.CreateStartCamera" /> at the output aspect with the world up the presenter's
 ///         camera input normalizes, and the appearance is the presenter's (0.04 gray, the plan's light at 0.75, ambient
 ///         0.2) with the document's <see cref="WorldSceneDocument.ScreenBackground" /> (a Redguard world's sky as
-///         RG.EXE paints it, a Brotherhood of Steel level's black clear, the solid frame clear of a Battlespire level, a
-///         Daggerfall dungeon, a Shadowkey zone or an Oblivion PSP zone) drawn at the source's first frame: the frame
+///         RG.EXE paints it, a Daggerfall exterior's sky as FALL.EXE paints it, a Brotherhood of Steel level's black clear,
+///         the solid frame clear of a Battlespire level, a Daggerfall dungeon, a Shadowkey zone or an Oblivion PSP zone)
+///         drawn at the source's first frame: the frame
 ///         the FIRST sky world a presenter shows opens on, before its 12 Hz counter advances, unless the pane showed a
 ///         Brotherhood of Steel level before any Redguard world (the presenter seeds its counter from the first scene
 ///         that declares a background, and that clear declares first frame 0, so the sky opens one drift step before
@@ -831,6 +833,10 @@ internal static class ClassicWorldNativeCapture
                 writer.WriteBoolean("isBand", sky.Renderer.IsBand);
                 writer.WriteBoolean("isAnimated", sky.Renderer.IsAnimated);
                 writer.WriteString("description", sky.Renderer.Summary());
+            }
+            else if (screenBackground is DaggerfallSkyBackground daggerfall)
+            {
+                writer.WriteString("description", daggerfall.Renderer.Summary());
             }
 
             writer.WriteEndObject();

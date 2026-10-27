@@ -15,12 +15,13 @@
 **Verdict.** None of the four engines shows the viewer's linear 0.04 gray, sRGB (56, 56, 56), where no geometry covers
 the view. Each paints its own color first: Battlespire a solid x555 word per level, a Daggerfall building or dungeon
 palette index 0xDF, Shadowkey its sky (black when there is none), an Oblivion PSP zone its CZone command 6 color. BMT
-declares each as a 1 x 1 screen background (`ClassicSolidScreenBackground`, section 5).
+declares each as a 1 x 1 screen background (`ClassicSolidScreenBackground`, section 5). A Daggerfall exterior's clear is
+its sky (section 2), which BMT draws as `DaggerfallSkyBackground` (daggerfall-fall-exe-exterior-sky-20261026.md).
 
 | Engine | Background in retail | Varies by | BMT draws |
 |---|---|---|---|
 | Battlespire | x555 word: (8, 8, 8), or (123, 123, 123) on haze-444 levels; (8, 8, 8) inside any zone object; (33, 33, 214) under water. A sky sheet above the player on 5 lines, a water plane on 4 | level, zone, water | per LEVELS.TXT line: (123, 123, 123) for haze 444, else (8, 8, 8) |
-| Daggerfall | buildings and dungeons: index 0xDF, (12, 12, 12); under water 0x6B. Exteriors: the SKYnn.DAT band, solid 0x77 in fog, the night sky | time, weather, climate | dungeons: PAL.RAW entry 0xDF; exteriors unchanged |
+| Daggerfall | buildings and dungeons: index 0xDF, (12, 12, 12); under water 0x6B. Exteriors: the SKYnn.DAT band, solid 0x77 in fog, the night sky | time, weather, climate | dungeons: PAL.RAW entry 0xDF; exteriors: FALL.EXE's sky |
 | Shadowkey | the .zsk sky instead of a clear; the no-sky clear is black | zone | black for every zone |
 | Oblivion PSP | RwCameraClear in the zone's CZone command 6 color every frame; a sky dome covers it in 22 of 72 zones | zone | the zone's command 6 RGB |
 
@@ -72,9 +73,11 @@ declares each as a 1 x 1 screen background (`ClassicSolidScreenBackground`, sect
   (3, 3, 3), promoted by bit replication (12, 12, 12); 0x6B
   (48, 77, 101); 0x77 (117, 117, 117). Near misses: ART_PAL.COL gives 0xDF (15, 15, 15); a plain << 2 agrees on 0xDF
   and differs on 0x6B (48, 76, 100) and 0x77 (116, 116, 116).
-- **Exteriors** [Read]: the SKYnn.DAT band by day (frame by time, set by weather and climate), solid 0x77 in fog, the
-  NIGHTSKY band at night. BMT's `DaggerfallSkyFile` calls a 16 KB region per frame "unused padding"; FALL.EXE reads it as
-  the day fog table. A later package.
+- **Exteriors** [Read+Emulated]: the sky pass sub_3478D writes every byte of the 3D view before the scene (mode 2 fills
+  nothing), so the sky IS the exterior's frame clear: the SKYnn.DAT band by day (time step by minute, set by climate,
+  weather and day), 0x77 in fog, the NIGHTSKY band or 0xDF at night. BMT draws it as `DaggerfallSkyBackground`; the rules,
+  the default moment and the haze tables `DaggerfallSkyFile` once called padding are in
+  daggerfall-fall-exe-exterior-sky-20261026.md.
 
 ## 3. Shadowkey (6r51.app)
 
@@ -127,7 +130,7 @@ declares each as a 1 x 1 screen background (`ClassicSolidScreenBackground`, sect
 - **Daggerfall dungeons** (`DaggerfallDungeonSceneBuilder.FrameClear`): PAL.RAW's entry 0xDF from the install (read
   once, as the town automap reads it); without a readable PAL.RAW, retail's (12, 12, 12) with the reason in the
   summary. Not modeled: the underwater 0x6B and the one-frame lag. Building interiors are not a BMT world entry.
-  Exteriors keep the viewer's clear until the sky source lands.
+  Exteriors draw FALL.EXE's sky, their frame clear (`DaggerfallSkyBackground`, daggerfall-fall-exe-exterior-sky-20261026.md).
 - **Shadowkey** (`ShadowkeyWorldSceneBuilder.FrameClear`): black for every zone, behind the zone reader's sky node; in
   an interior, where the game keeps the previous frame, black is a stated approximation.
 - **Oblivion PSP** (`OblivionPspWorldZone.ClearColor`, `OblivionPspWorldSceneBuilder.FrameClear`): the red, green and
@@ -143,7 +146,8 @@ declares each as a 1 x 1 screen background (`ClassicSolidScreenBackground`, sect
 - Battlespire: which LEVELS.TXT line DMKK's own entry shows (BMT: line 12, haze 444, the light's line; line 13's entry
   shows 555): a decision pending the owner's confirmation. The sky sheet's mapping and minimum size; whether a level no
   line names can be loaded at all; how GAME.EXE decides the player is inside a zone object.
-- Daggerfall: the exterior sky (horizon mapping onto BMT's field of view, the default time and weather: owner input).
+- Daggerfall: closed. The exterior sky landed (daggerfall-fall-exe-exterior-sky-20261026.md, whose section 8 holds its
+  own open items).
 - Shadowkey: interiors draw black where the game keeps the previous frame (owner).
 - Oblivion PSP: the display pixel format (5650 or 8888); the 2006-6-9 and 2007-4-27 CZone readers; the clear path in
   the builds other than 2007-1-31.
