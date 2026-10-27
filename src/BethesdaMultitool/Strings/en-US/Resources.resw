@@ -2747,4 +2747,18 @@ Creature type: {3}</value></data>
   <data name="Cli_WorldNative_Objects" xml:space="preserve"><value>Placed objects: {0} drawn; {1} unresolved model paths; {2} placements have water geometry outside this capture.</value></data>
   <data name="Cli_WorldNative_Missing" xml:space="preserve"><value>Unresolved model: {0}</value></data>
   <data name="Cli_WorldNative_Scope" xml:space="preserve"><value>Terrain and placed geometry use the native viewer with a fitted orthographic camera, neutral lighting and the selected imagespace. Actors use supported selected-record composition. Water, contextual weather and runtime quest state are not captured.</value></data>
+  <data name="Cli_ModelNative_Help" xml:space="preserve"><value>Capture a named NIF with the native Assets viewer as a transparent isometric PNG (Windows)</value></data>
+  <data name="Cli_ModelNative_Source" xml:space="preserve"><value>Loose folder or mesh archive; texture companions follow the Assets viewer's discovery rules</value></data>
+  <data name="Cli_ModelNative_Asset" xml:space="preserve"><value>Exact relative NIF path within the source, including its folders</value></data>
+  <data name="Cli_ModelNative_Output" xml:space="preserve"><value>New transparent PNG file; an existing file is never overwritten</value></data>
+  <data name="Cli_ModelNative_Size" xml:space="preserve"><value>Square PNG width and height in pixels (64-4096, default 512)</value></data>
+  <data name="Cli_ModelNative_Unavailable" xml:space="preserve"><value>Native model capture requires the Windows build; this portable build does not open inputs or create outputs.</value></data>
+  <data name="Cli_ModelNative_Failure" xml:space="preserve"><value>Native model capture: {0}</value></data>
+  <data name="Cli_ModelNative_InvalidSize" xml:space="preserve"><value>Native model output must be 64-4096 pixels per side.</value></data>
+  <data name="Cli_ModelNative_InvalidOutput" xml:space="preserve"><value>The model output must be a new .png file.</value></data>
+  <data name="Cli_ModelNative_InvalidAsset" xml:space="preserve"><value>Select an exact relative .nif path without empty, dot or parent-directory components.</value></data>
+  <data name="Cli_ModelNative_Ambiguous" xml:space="preserve"><value>The model path is ambiguous: {0}</value></data>
+  <data name="Cli_ModelNative_NotFound" xml:space="preserve"><value>No named NIF exists at the exact path: {0}</value></data>
+  <data name="Cli_ModelNative_Complete" xml:space="preserve"><value>Saved native initial-pose model preview: {0} ({1} x {2})</value></data>
+  <data name="Cli_ModelNative_Provenance" xml:space="preserve"><value>Source: {0}; asset: {1}; primary SHA-256: {2}; mesh parts: {3}</value></data>
 </root>
