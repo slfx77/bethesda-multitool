@@ -10,6 +10,12 @@ namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Appearance.Scanning;
 /// <summary>Strict equipment evidence using the appearance pipeline's existing record and subrecord readers.</summary>
 internal static class OriginalSkyrimEquipmentSourceScanner
 {
+    /// <summary>Reads one armor's ETYP while retaining field framing and duplicate-value failures.</summary>
+    /// <param name="data">Borrowed uncompressed ARMO subrecord bytes; they are not modified or retained.</param>
+    /// <param name="fields">Subrecords already parsed from <paramref name="data" />, in stored order.</param>
+    /// <param name="bigEndian">Whether numeric field values and lengths use big-endian storage.</param>
+    /// <returns>Detached ETYP evidence in the source file's FormID namespace, with all detected issues.</returns>
+    /// <remarks>An absent field and an explicit zero are valid native null slots; malformed evidence remains distinguishable through issues.</remarks>
     internal static OriginalSkyrimEquipmentType ReadArmor(byte[] data,
         IReadOnlyList<AnalyzerSubrecordInfo> fields, bool bigEndian)
     {
@@ -23,6 +29,12 @@ internal static class OriginalSkyrimEquipmentSourceScanner
         return new(id, issues.ToImmutable());
     }
 
+    /// <summary>Reads the authored EQUP parent list and DATA word without resolving their identities.</summary>
+    /// <param name="bytes">Borrowed source-file bytes containing the record; they are not modified or retained.</param>
+    /// <param name="bigEndian">Whether record compression lengths and numeric subrecord values are big-endian.</param>
+    /// <param name="record">The record extent and compression metadata within <paramref name="bytes" />.</param>
+    /// <returns>Detached file-local parent identities, the available DATA word and any framing or value issues.</returns>
+    /// <remarks>Unavailable or undecompressible record data yields an issue. Null or repeated parents remain recorded as malformed evidence.</remarks>
     internal static OriginalSkyrimEquipSlot ReadSlot(byte[] bytes, bool bigEndian, AnalyzerRecordInfo record)
     {
         var data = NpcRecordDataReader.ReadRecordData(bytes, bigEndian, record);
@@ -46,6 +58,12 @@ internal static class OriginalSkyrimEquipmentSourceScanner
         return new(parents.ToImmutable(), flags, issues.ToImmutable());
     }
 
+    /// <summary>Reads the selected DOBJ's LHEQ entry from its authored DNAM key/FormID array.</summary>
+    /// <param name="bytes">Borrowed source-file bytes containing the record; they are not modified or retained.</param>
+    /// <param name="bigEndian">Whether record compression lengths, DNAM keys and FormIDs are big-endian.</param>
+    /// <param name="record">The record extent and compression metadata within <paramref name="bytes" />.</param>
+    /// <returns>Detached file-local LHEQ evidence and issues for missing, null, duplicate or malformed storage.</returns>
+    /// <remarks>A retained candidate value is usable only when the issue list is empty; duplicate LHEQ entries are never silently accepted.</remarks>
     internal static OriginalSkyrimDefaultObjects ReadDefaults(byte[] bytes, bool bigEndian, AnalyzerRecordInfo record)
     {
         var data = NpcRecordDataReader.ReadRecordData(bytes, bigEndian, record);

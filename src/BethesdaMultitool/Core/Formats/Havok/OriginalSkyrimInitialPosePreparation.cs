@@ -36,6 +36,16 @@ internal sealed class OriginalSkyrimInitialPosePreparation
     private readonly int _leftHand;
     private int _visits;
 
+    /// <summary>Initializes one fresh pose traversal with the selected character, rig and actor inputs.</summary>
+    /// <param name="project">Owned parsed project and character sources with their resolved relative asset paths.</param>
+    /// <param name="read">Reader that returns owned packfiles through the caller's existing source-selection policy.</param>
+    /// <param name="adjustment">Qualified finite weapon-adjustment input in the inclusive range zero to one.</param>
+    /// <param name="rightHand">Neutral supported right-hand context: zero or one.</param>
+    /// <param name="leftHand">Neutral supported left-hand context: zero or shield context ten.</param>
+    /// <param name="token">Cancellation for source acquisition and subsequent traversal.</param>
+    /// <exception cref="NotSupportedException">Actor inputs are outside the qualified initial-pose profile.</exception>
+    /// <exception cref="InvalidDataException">The selected character's properties or required relationships are malformed or ambiguous.</exception>
+    /// <remarks>The instance retains parsed values for this operation, not a source-session lease; the caller owns reader lifetime.</remarks>
     private OriginalSkyrimInitialPosePreparation(Havok2010CharacterProject project,
         Func<string, Havok2010Packfile> read, float adjustment, int rightHand, int leftHand, CancellationToken token)
     {
@@ -90,6 +100,11 @@ internal sealed class OriginalSkyrimInitialPosePreparation
             cancellationToken).Evaluate();
     }
 
+    /// <summary>Evaluates the root graph and seals the complete normal pose with its consumed-source digest.</summary>
+    /// <returns>Immutable bone transforms, source float tracks, source identities, traversal trace and explicit exclusions.</returns>
+    /// <exception cref="NotSupportedException">The selected graph cannot produce a complete normal pose in skeleton order.</exception>
+    /// <exception cref="OperationCanceledException">The operation was canceled.</exception>
+    /// <remarks>The digest covers project, character, rig and read graph/clip bytes plus the supplied actor inputs.</remarks>
     private OriginalSkyrimInitialPose Evaluate()
     {
         var pose = Graph(_project.BehaviorPath, root: true);
@@ -108,6 +123,13 @@ internal sealed class OriginalSkyrimInitialPosePreparation
             [.. _trace], [.. _excluded.Order(StringComparer.Ordinal)]);
     }
 
+    /// <summary>Returns a cached owned packfile or reads one additional authored source.</summary>
+    /// <param name="path">Resolved asset path, compared without case for the operation's source cache.</param>
+    /// <returns>The immutable parsed source retained for this operation.</returns>
+    /// <exception cref="NotSupportedException">Reading a new source would exceed the 32-source bound.</exception>
+    /// <exception cref="InvalidDataException">The supplied reader returns no packfile.</exception>
+    /// <exception cref="OperationCanceledException">The operation was canceled before lookup or acquisition.</exception>
+    /// <remarks>Reader failures propagate; this method does not select a lower-priority source or own a stream.</remarks>
     private Havok2010Packfile Read(string path)
     {
         _token.ThrowIfCancellationRequested();
@@ -118,6 +140,12 @@ internal sealed class OriginalSkyrimInitialPosePreparation
         return file;
     }
 
+    /// <summary>Links one behavior graph's variables by name and evaluates its authored root generator.</summary>
+    /// <param name="path">Resolved behavior-source path within the selected project.</param>
+    /// <param name="root">Whether to apply the qualified fresh actor inputs after linking root defaults.</param>
+    /// <returns>The selected generator's owned pose.</returns>
+    /// <exception cref="InvalidDataException">Graph relationships, variable inventories or linked types disagree.</exception>
+    /// <remarks>Previously linked values take precedence over referenced-graph defaults; only the root applies actor input overrides.</remarks>
     private Pose Graph(string path, bool root = false)
     {
         var file = Read(path);
@@ -157,6 +185,16 @@ internal sealed class OriginalSkyrimInitialPosePreparation
         return Generator(path, file, strings, Required(graph.RootGenerator));
     }
 
+    /// <summary>Dispatches one active authored generator while bounding work and detecting reference cycles.</summary>
+    /// <param name="path">Identity of the source containing the generator.</param>
+    /// <param name="file">Owned parsed source whose objects and relationships are used.</param>
+    /// <param name="names">Variable and character-property names for this behavior graph.</param>
+    /// <param name="address">The generator object's required address in <paramref name="file" />.</param>
+    /// <returns>The selected generator's immutable sampled or composed pose.</returns>
+    /// <exception cref="InvalidDataException">An active path cycles, exceeds 512 visits or has an invalid relationship.</exception>
+    /// <exception cref="NotSupportedException">The active generator class or its qualified input profile is unsupported.</exception>
+    /// <exception cref="OperationCanceledException">The operation was canceled.</exception>
+    /// <remarks>The active-path marker is released even on failure; the trace retains visited source identities.</remarks>
     private Pose Generator(string path, Havok2010Packfile file, Havok2010BehaviorGraphStringData names,
         Havok2010Address address)
     {
@@ -208,6 +246,15 @@ internal sealed class OriginalSkyrimInitialPosePreparation
         finally { _active.Remove((path, address)); }
     }
 
+    /// <summary>Selects the single qualified startup state without evaluating events or transitions.</summary>
+    /// <param name="path">Identity of the containing behavior source.</param>
+    /// <param name="file">Owned state-machine and binding records.</param>
+    /// <param name="names">The containing graph's variable-name table.</param>
+    /// <param name="machine">The authored state machine to initialize.</param>
+    /// <returns>The selected state's generator pose.</returns>
+    /// <exception cref="InvalidDataException">State IDs, probabilities or the required unique selected state are invalid.</exception>
+    /// <exception cref="NotSupportedException">A custom chooser, startup mode, disabled state or listener is unqualified.</exception>
+    /// <remarks>Random startup is admitted only when exactly one enabled state has positive probability; notification events remain explicit exclusions.</remarks>
     private Pose State(string path, Havok2010Packfile file, Havok2010BehaviorGraphStringData names, Havok2010StateMachine machine)
     {
         if (machine.StartStateChooser is not null) { throw new NotSupportedException("A custom startup chooser is not qualified."); }
@@ -241,6 +288,13 @@ internal sealed class OriginalSkyrimInitialPosePreparation
         return Generator(path, file, names, Required(selected.Generator));
     }
 
+    /// <summary>Samples a qualified clip at its initial crop-start time and selects its authored animation skeleton.</summary>
+    /// <param name="graph">Owned source containing the clip generator and its bindings.</param>
+    /// <param name="clip">The authored looping clip with the qualified fresh activation fields.</param>
+    /// <returns>Raw sampled transforms and floats with their binding; a normal clip also retains its source file.</returns>
+    /// <exception cref="InvalidDataException">A required animation name, binding or skeleton relationship is absent or ambiguous.</exception>
+    /// <exception cref="NotSupportedException">Activation, rig, crop, extracted motion, track layout or additive floats are unqualified.</exception>
+    /// <remarks>Normal clips must cover every bone in order. Sampling does not normalize rotations or retarget the result.</remarks>
     private Pose Clip(Havok2010Packfile graph, Havok2010ClipGenerator clip)
     {
         NoBindings(graph, clip.VariableBindingSet);
@@ -265,6 +319,15 @@ internal sealed class OriginalSkyrimInitialPosePreparation
         return new(sample.Transforms, binding, sample.Floats, binding.BlendHint == 0 ? source : null);
     }
 
+    /// <summary>Mixes active authored children in stored order with their bound weights and optional bone masks.</summary>
+    /// <param name="path">Identity of the containing behavior source.</param>
+    /// <param name="file">Owned blender, child and mask records.</param>
+    /// <param name="names">The containing graph's variable-name table.</param>
+    /// <param name="blend">The qualified normal-mode blender definition.</param>
+    /// <returns>A dense mixed transform pose retaining the compatible normal child's float tracks and source.</returns>
+    /// <exception cref="InvalidDataException">An active weight is nonfinite or a required relationship is invalid.</exception>
+    /// <exception cref="NotSupportedException">Blender flags, bindings, missing normal output or distinct normal float channels are unqualified.</exception>
+    /// <remarks>Weights at or below the native epsilon are skipped before child traversal; transform arithmetic belongs to the qualified pose mixer.</remarks>
     private Pose Blend(string path, Havok2010Packfile file, Havok2010BehaviorGraphStringData names, Havok2010BlenderGenerator blend)
     {
         NoBindings(file, blend.VariableBindingSet);
@@ -300,6 +363,15 @@ internal sealed class OriginalSkyrimInitialPosePreparation
         return normal with { Transforms = result, Binding = normal.Binding with { TransformTrackToBoneIndices = [] } };
     }
 
+    /// <summary>Applies the qualified fresh offset-clip operation to the default generator's normal pose.</summary>
+    /// <param name="path">Identity of the containing behavior source.</param>
+    /// <param name="file">Owned offset-generator and clip records.</param>
+    /// <param name="names">The containing graph's variable-name table.</param>
+    /// <param name="offset">The authored offset wrapper and its range and bound adjustment.</param>
+    /// <returns>A new transform pose retaining the default output's binding, floats and source.</returns>
+    /// <exception cref="InvalidDataException">Required offset sources or relationships are invalid.</exception>
+    /// <exception cref="NotSupportedException">Clip activation, normal basis, skeleton or offset arithmetic inputs are unqualified.</exception>
+    /// <remarks>All basis bones are valid here; no dynamic cached offset history is reconstructed.</remarks>
     private Pose Offset(string path, Havok2010Packfile file, Havok2010BehaviorGraphStringData names, Havok2010OffsetAnimationGenerator offset)
     {
         var variable = BoundReal(file, names, offset.VariableBindingSet, "fOffsetVariable", offset.OffsetVariable);
@@ -321,6 +393,14 @@ internal sealed class OriginalSkyrimInitialPosePreparation
         return basis with { Transforms = result };
     }
 
+    /// <summary>Replaces default-pose translation and rotation under each authored binary mask in child order.</summary>
+    /// <param name="path">Identity of the containing behavior source.</param>
+    /// <param name="file">Owned switch, child and inline-mask records.</param>
+    /// <param name="names">The containing graph's variable and character-property names.</param>
+    /// <param name="boneSwitch">The switch with its default generator and ordered children.</param>
+    /// <returns>A new pose retaining default scales, float tracks, binding and source.</returns>
+    /// <exception cref="NotSupportedException">A pose is not complete normal bone order, or a mask is short, nonfinite or nonbinary.</exception>
+    /// <remarks>Selected translation and rotation components are copied raw; there is no weighting or quaternion normalization.</remarks>
     private Pose BoneSwitch(string path, Havok2010Packfile file, Havok2010BehaviorGraphStringData names,
         Havok2010BoneSwitchGenerator boneSwitch)
     {
@@ -357,6 +437,14 @@ internal sealed class OriginalSkyrimInitialPosePreparation
         return basis with { Transforms = transforms.ToImmutable() };
     }
 
+    /// <summary>Resolves a switch mask from inline storage or the selected character's named pointer property.</summary>
+    /// <param name="file">Owned graph source containing the child and any inline mask.</param>
+    /// <param name="names">The graph's character-property-name table.</param>
+    /// <param name="child">The switch child and optional mask-property binding.</param>
+    /// <returns>The immutable authored mask values; the switch caller validates their admitted numeric profile.</returns>
+    /// <exception cref="NotSupportedException">The active binding is not a qualified named character pointer property.</exception>
+    /// <exception cref="InvalidDataException">The pointer index or required mask relationship is invalid.</exception>
+    /// <remarks>A property-bound address belongs to the character file, not the graph file that supplied the binding.</remarks>
     private ImmutableArray<float> BoneSwitchMask(Havok2010Packfile file, Havok2010BehaviorGraphStringData names,
         Havok2010BoneSwitchGeneratorBoneData child)
     {
@@ -379,6 +467,9 @@ internal sealed class OriginalSkyrimInitialPosePreparation
         return mask.Weights;
     }
 
+    /// <summary>Admits only a dense normal pose whose transforms are already in the selected skeleton's order.</summary>
+    /// <param name="pose">The sampled or composed child output to validate.</param>
+    /// <exception cref="NotSupportedException">The binding is additive or mapped, the bone count differs, or the normal source file is absent.</exception>
     private void RequireCompleteNormal(Pose pose)
     {
         if (pose.Binding.BlendHint != 0 || !pose.Binding.TransformTrackToBoneIndices.IsEmpty ||
@@ -386,6 +477,15 @@ internal sealed class OriginalSkyrimInitialPosePreparation
         { throw new NotSupportedException("The initial bone switch requires complete normal poses in bone order."); }
     }
 
+    /// <summary>Processes qualified startup modifiers and records unsupported gameplay-output exclusions explicitly.</summary>
+    /// <param name="file">Owned source containing the modifier, its bindings and expressions.</param>
+    /// <param name="names">Variable and character-property names for the containing graph.</param>
+    /// <param name="address">The required modifier object's address.</param>
+    /// <param name="depth">Current modifier-list nesting depth, bounded to sixteen.</param>
+    /// <exception cref="InvalidDataException">Nesting, relationships, expression destinations or output variable types are invalid.</exception>
+    /// <exception cref="NotSupportedException">An active modifier, expression or binding is outside the qualified startup profile.</exception>
+    /// <exception cref="OperationCanceledException">The operation was canceled.</exception>
+    /// <remarks>Only the two witnessed body-weight expressions update pose inputs. Excluded activity outputs are tracked so later consumption fails.</remarks>
     private void Modifier(Havok2010Packfile file, Havok2010BehaviorGraphStringData names, Havok2010Address address, int depth = 0)
     {
         _token.ThrowIfCancellationRequested();
@@ -454,6 +554,16 @@ internal sealed class OriginalSkyrimInitialPosePreparation
         throw new NotSupportedException($"Initial actor pose does not qualify modifier {source.ClassName}.");
     }
 
+    /// <summary>Resolves a startup integer from a graph binding, a qualified Boolean enable property or its stored default.</summary>
+    /// <param name="file">Owned source containing the binding set.</param>
+    /// <param name="names">The graph's variable and character-property names.</param>
+    /// <param name="set">Optional binding-set address.</param>
+    /// <param name="member">The supported input member to resolve.</param>
+    /// <param name="value">Stored default used only when the member has no active binding.</param>
+    /// <param name="allowStateOutput">Whether state activity-output bindings may be recorded as excluded while selecting the input.</param>
+    /// <returns>The resolved input value.</returns>
+    /// <exception cref="InvalidDataException">A bound variable or relationship is invalid.</exception>
+    /// <exception cref="NotSupportedException">The binding, property type or consumed gameplay output is unqualified.</exception>
     private int BoundInteger(Havok2010Packfile file, Havok2010BehaviorGraphStringData names, Havok2010Address? set,
         string member, int value, bool allowStateOutput = false)
     {
@@ -468,6 +578,15 @@ internal sealed class OriginalSkyrimInitialPosePreparation
         throw new NotSupportedException("A startup member requires an unsupported character property binding.");
     }
 
+    /// <summary>Resolves a real-valued member from a linked graph variable or its stored default.</summary>
+    /// <param name="file">Owned source containing the binding set.</param>
+    /// <param name="names">The graph's variable-name table.</param>
+    /// <param name="set">Optional binding-set address.</param>
+    /// <param name="member">The supported real input member.</param>
+    /// <param name="value">Stored default returned unchanged when no binding selects the member.</param>
+    /// <returns>The bound finite real value or the caller-validated stored default.</returns>
+    /// <exception cref="InvalidDataException">A bound real variable is missing, mistyped or nonfinite.</exception>
+    /// <exception cref="NotSupportedException">The binding is not a qualified graph variable or consumes excluded output.</exception>
     private float BoundReal(Havok2010Packfile file, Havok2010BehaviorGraphStringData names, Havok2010Address? set,
         string member, float value)
     {
@@ -477,6 +596,15 @@ internal sealed class OriginalSkyrimInitialPosePreparation
         return Real(VariableName(names, binding.VariableIndex));
     }
 
+    /// <summary>Selects at most one supported input binding and records permitted state activity outputs.</summary>
+    /// <param name="file">Owned source containing the binding set.</param>
+    /// <param name="names">The graph's variable-name table for excluded state outputs.</param>
+    /// <param name="set">Optional binding-set address.</param>
+    /// <param name="member">The sole supported input member name.</param>
+    /// <param name="allowStateOutput">Whether an unbitpacked graph-variable isActive output may be excluded.</param>
+    /// <returns>The input binding, or null when the set is absent, empty or contains only permitted outputs.</returns>
+    /// <exception cref="InvalidDataException">A binding-set relationship or excluded-output index is invalid.</exception>
+    /// <exception cref="NotSupportedException">Bindings target another member, are duplicated, use bit packing or have an unsupported kind.</exception>
     private Havok2010VariableBinding? Binding(Havok2010Packfile file, Havok2010BehaviorGraphStringData names,
         Havok2010Address? set, string member,
         bool allowStateOutput = false)
@@ -501,12 +629,22 @@ internal sealed class OriginalSkyrimInitialPosePreparation
         return selected;
     }
 
+    /// <summary>Requires an active object to have no stored variable bindings.</summary>
+    /// <param name="file">Owned source containing the optional binding set.</param>
+    /// <param name="set">An absent or empty set is accepted.</param>
+    /// <exception cref="InvalidDataException">A present set does not resolve uniquely.</exception>
+    /// <exception cref="NotSupportedException">The set contains any binding.</exception>
     private static void NoBindings(Havok2010Packfile file, Havok2010Address? set)
     {
         if (set is not null && !One(file.VariableBindingSets, item => item.Address == set, "variable bindings").Bindings.IsEmpty)
         { throw new NotSupportedException("An active object has unqualified variable bindings."); }
     }
 
+    /// <summary>Reads a linked Boolean or signed integer using its authored storage type.</summary>
+    /// <param name="name">Exact linked variable name.</param>
+    /// <returns>A Boolean zero or one, or the sign-extended 8-, 16- or 32-bit value.</returns>
+    /// <exception cref="InvalidDataException">The linked variable is missing.</exception>
+    /// <exception cref="NotSupportedException">The input consumes excluded output or has an unsupported integer type or Boolean encoding.</exception>
     private int Integer(string name)
     {
         RefuseExcludedOutput(name);
@@ -519,6 +657,11 @@ internal sealed class OriginalSkyrimInitialPosePreparation
         };
     }
 
+    /// <summary>Reads a finite linked real variable without changing its stored single-precision bits.</summary>
+    /// <param name="name">Exact linked variable name.</param>
+    /// <returns>The decoded finite value.</returns>
+    /// <exception cref="InvalidDataException">The variable is missing, is not real or contains a nonfinite value.</exception>
+    /// <exception cref="NotSupportedException">The input consumes an excluded gameplay output.</exception>
     private float Real(string name)
     {
         RefuseExcludedOutput(name);
@@ -529,12 +672,21 @@ internal sealed class OriginalSkyrimInitialPosePreparation
         return result;
     }
 
+    /// <summary>Prevents a qualified input from consuming a gameplay output omitted by this initial-pose operation.</summary>
+    /// <param name="name">The linked variable about to be read.</param>
+    /// <exception cref="NotSupportedException">The variable was recorded as an excluded output.</exception>
     private void RefuseExcludedOutput(string name)
     {
         if (_excludedOutputs.Contains(name))
         { throw new NotSupportedException($"The startup path consumes excluded gameplay output {name}."); }
     }
 
+    /// <summary>Replaces a validated linked integer input while retaining its authored integer type.</summary>
+    /// <param name="name">Exact existing linked variable name.</param>
+    /// <param name="value">Qualified actor value to store; Boolean inputs permit only zero or one.</param>
+    /// <exception cref="InvalidDataException">The input is absent or a Boolean override is invalid.</exception>
+    /// <exception cref="NotSupportedException">The existing input type or excluded-output dependency is unsupported.</exception>
+    /// <remarks>Narrow integer types retain their type and are decoded by the same casts when read; no extra range conversion is introduced.</remarks>
     private void SetInt(string name, int value)
     {
         _ = Integer(name);
@@ -543,28 +695,58 @@ internal sealed class OriginalSkyrimInitialPosePreparation
         _variables[name] = (prior.Type, unchecked((uint)value));
     }
 
+    /// <summary>Replaces a validated linked real input with the caller's computed single-precision bits.</summary>
+    /// <param name="name">Exact existing real variable name.</param>
+    /// <param name="value">The caller's already-qualified actor or body-weight value.</param>
+    /// <exception cref="InvalidDataException">The existing input is missing, mistyped or nonfinite.</exception>
+    /// <exception cref="NotSupportedException">The input consumes excluded gameplay output.</exception>
+    /// <remarks>The prior value is validated here; the new value's finite range is established by the calling actor-input or expression path.</remarks>
     private void SetReal(string name, float value)
     {
         _ = Real(name);
         _variables[name] = (4, BitConverter.SingleToUInt32Bits(value));
     }
 
+    /// <summary>Resolves a required graph-variable index without substituting another name.</summary>
+    /// <param name="names">The graph's stored variable-name table.</param>
+    /// <param name="index">The authored signed variable index.</param>
+    /// <returns>The non-null name at the requested index.</returns>
+    /// <exception cref="InvalidDataException">The index is outside the table or the entry is null.</exception>
     private static string VariableName(Havok2010BehaviorGraphStringData names, int index) =>
         (uint)index < names.VariableNames.Length && names.VariableNames[index] is { } name
             ? name : throw new InvalidDataException("An authored variable index is out of range.");
 
+    /// <summary>Requires a non-null authored object relationship before traversal.</summary>
+    /// <param name="address">The stored optional object address.</param>
+    /// <returns>The same address when present; object ownership is validated by the consuming lookup.</returns>
+    /// <exception cref="InvalidDataException">The active relationship is null.</exception>
     private static Havok2010Address Required(Havok2010Address? address) =>
         address ?? throw new InvalidDataException("An active authored relationship is null.");
 
+    /// <summary>Gets the rig skeleton selected by the first active animation binding.</summary>
+    /// <value>The retained owned skeleton used for pose sizes, masks and reference transforms.</value>
+    /// <exception cref="InvalidDataException">No active clip has selected a skeleton yet.</exception>
     private Havok2010Skeleton Skeleton => _skeleton ??
         throw new InvalidDataException("No active clip has selected its authored skeleton.");
 
+    /// <summary>Resolves exactly one matching authored record while examining at most two matches.</summary>
+    /// <typeparam name="T">The typed source-record kind.</typeparam>
+    /// <param name="values">Borrowed source records to search.</param>
+    /// <param name="predicate">The required identity or relationship match.</param>
+    /// <param name="description">Description used when the relationship is absent or ambiguous.</param>
+    /// <returns>The sole matching source record without copying or mutating it.</returns>
+    /// <exception cref="InvalidDataException">No record or more than one record matches.</exception>
     private static T One<T>(IEnumerable<T> values, Func<T, bool> predicate, string description)
     {
         var matches = values.Where(predicate).Take(2).ToArray();
         return matches.Length == 1 ? matches[0] : throw new InvalidDataException($"The initial pose requires {description}.");
     }
 
+    /// <summary>Immutable intermediate generator output with raw sampled transforms and source float channels.</summary>
+    /// <param name="Transforms">Sampled track-order or composed bone-order transforms, interpreted through <paramref name="Binding" />.</param>
+    /// <param name="Binding">The source binding retaining track maps and normal or additive interpretation.</param>
+    /// <param name="Floats">Owned source float-track values; unsupported float-channel blending is refused before composition.</param>
+    /// <param name="BaseFile">Owned source of the normal basis, or null for an additive-only sample; no stream or session lease is retained.</param>
     private sealed record Pose(ImmutableArray<Havok2010SplineTransform> Transforms, Havok2010AnimationBinding Binding,
         ImmutableArray<float> Floats, Havok2010Packfile? BaseFile);
 }

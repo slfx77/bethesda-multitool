@@ -8,6 +8,18 @@ namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Appearance;
 /// <summary>Resolves the composed armor's native slot conflict against the selected DOBJ LHEQ.</summary>
 internal static class OriginalSkyrimEquipmentSlotResolver
 {
+    /// <summary>Resolves whether the selected armor's equipment slot conflicts with the selected left-hand slot.</summary>
+    /// <param name="index">Borrowed selected appearance records and their owner metadata, in one FormID namespace.</param>
+    /// <param name="armorId">The selected ARMO identity in <paramref name="index" />.</param>
+    /// <returns>
+    /// Detached membership and provenance: false for an absent or zero ETYP, true for intersecting EQUP parent
+    /// closures, or null with a reason when source evidence or the supported hand context is unavailable.
+    /// </returns>
+    /// <remarks>
+    /// The source index is not changed or retained by the result. Both closures share a 64-node bound;
+    /// cycles, deleted or ambiguous records, malformed fields and non-left-hand non-null slots are refused.
+    /// Refusal is returned as evidence rather than silently choosing another record or throwing for that condition.
+    /// </remarks>
     internal static OriginalSkyrimEquipmentSlotResolution Resolve(NpcAppearanceIndex index, uint armorId)
     {
         var owners = ImmutableArray.CreateBuilder<AssetRecordOwner>();
