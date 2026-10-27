@@ -214,14 +214,42 @@ esm cell npc-trace <file> <id>  # Trace NPC from FormID to cell
 #     payload bounded by the u32 at headerLength + 4, then 0..3 'X'. 0x0704 entities: lead 0 or 0xFFFFFFFF, class then
 #     GUID packet, 8-byte zero terminator; CSystemCommands 0 = attach GUID, 1 = RwMatrix (rows right, up, at, pos; ROW
 #     vectors), collected across both system sections. Frame AS STORED: right-handed, +Y up, CCW fronts, v = 0 top
-#     (legible sign text; never mirror). Textures by name, ASCII a..z FOLDED (0x218DE0; placed-objects verifier C2), in
-#     the zone's own TXD (June 2006: loose NAME.txd); cross-entry names (2006-11-21 1,483, 2007-1-11 30) are reported,
-#     never first-matched. RwWorldReader strict (tiling, counts, BINMESH strips == list); OblivionPspWorld* adapter (map
-#     from above, markers, scene at spawner "1").
+#     (legible sign text; never mirror). Textures bind by name, ASCII a..z FOLDED, as the game's find does (TEXTURE
+#     BINDING block below; June 2006 keeps its loose NAME.txd). RwWorldReader strict (tiling, counts, BINMESH strips ==
+#     list); OblivionPspWorld* adapter (map from above, markers, scene at spawner "1").
 #     Assets maps a file to its zone through the leaf's LAYER SOURCE (assets preview rework B2): a build tree mounts GR.ARC
 #     at the tree root, so a member's path has no pack segment (OblivionPspWorldDocumentSource.EntryForLayeredAsset). That
 #     mapping names every member, zone or not, so it is the one adapter that is NOT exact: Open in Map Viewer waits for
 #     the catalog. An image install shows GR.ARC as one leaf, so no zone has an Assets node there.
+#   ⚑⚑ Oblivion PSP TEXTURE BINDING READ (2026-10-26; investigator + binding verifier
+#     TestOutput/psp-2006-11-21-textures-20261026/verify; docs/formats/oblivion-psp-texture-binding-20261026.md): a
+#     material binds ONCE, at its stream read, through RenderWare's DEFAULT find (2006-11-21 EBOOT 0x20B390, 2007-1-11
+#     BOOT.BIN 0x218370; nothing replaces it) with NO current dictionary (handler A clears it after each dictionary,
+#     0xAD578 / 0xB3B54): every LIVE dictionary NEWEST FIRST (Create links at the head), ASCII a..z folded, first match;
+#     inside a dictionary the LAST stored raster first (AddTexture inserts at the head). Live at a zone world's read:
+#     the zone's own dictionary (stored before its world, 61/61 and 71/71); still-referenced class and UI streams loaded
+#     after the boot streams (which ones is Open; BMT does not search them, and in the two read packs no world result
+#     depends on them: D3, D4); the PERSISTENT streams loaded once at boot and never released (2006-11-21 GlobalStream,
+#     Heads, Weapons, Effects, Body, Quests, 0x141DC0; 2007-1-11 twelve, 0x14D80C); G (ZoneTXD '%s-%s.txd' / '%s.txd'
+#     only; none ships). ⛔ Every other zone is RELEASED AND PURGED before the next zone's stream loads (0x85D40 /
+#     0x8BE0C), so a name only another zone holds binds NULL and draws untextured, AS IN THE GAME: 2006-11-21 binds 50
+#     of its 1,483 cross-entry references (Body: GlenpointOb_1 30, Glenpoint_5 20) and leaves 1,433 untextured
+#     (GlenpointOb_2/3/4 are AnticlereOb_2/3/4's worlds byte for byte with EMPTY dictionaries; RhaltaOb_7's RP_Chain);
+#     2007-1-11 binds its 30 (Body). Near misses: any-entry first match (1,483), previous zone still live, oldest first
+#     (Heads); own entry only binds 0. BMT (OblivionPspTextureChain, OblivionPspPersistentStreamTable): a pack whose
+#     DIRECTORY SHA-256 (header + records + names; OblivionPspArchive.DirectorySha256) names a read build searches own,
+#     then the persistent dictionaries newest first, then the loose NAME.txd; every other pack (2006-6-9, 2007-1-31,
+#     2007-2-1, 2007-4-27: lists not read) keeps own + loose and reports the rest (texture-unresolved, a warning,
+#     today's text plus "this build's persistent streams are not read"). In a COMPLETE chain (recognized, every
+#     dictionary and raster name read, no own dictionary sharing a persistent resource GUID; retail: every zone) a name
+#     no live dictionary holds is Information (texture-unbound), never a first match; an incomplete one reports the miss
+#     as unresolved, warns a binding past the unread part (texture-binding-uncertain) and the document once
+#     (persistent-streams-unread). ⚠ Unbound rests on D3, a measurement (no non-zone, non-persistent stream holds an
+#     unbound name; OblivionPspWorldRetailTests.UnboundNames_NoClassOrUiStreamHoldsThem): add a table row only with it.
+#     ⚠ Placed models bind the same way (2006-11-21 3 effect keys, Effects; 2007-1-11 CharTestSix's 37 armor keys,
+#     BipedArmour, 'Hrud' = raster 39, the LAST stored of two, and 1, Effects2), Assumed that no class or UI stream
+#     loaded after the persistent ones holds the name (native row textures/persistent-binding). Open: the other four
+#     builds' persistent lists (a small follow-up RE).
 #   ⚑⚑ Oblivion PSP PLACED OBJECTS in each zone's model (2026-10-19; binding verifier
 #     TestOutput/oblivion-psp-placed-objects-re-20261016-verify/VERDICT.txt section 5 and corrections C1..C7;
 #     docs/formats/oblivion-psp-placed-objects-20261019.md): 13 drawn classes draw their FIRST rwID_CLUMP
@@ -1429,9 +1457,9 @@ classic map export <file> -o <dir>         # Arena: textured top view PNG (below
 #   zone's own CColorLight world lights, flags & 2) = prelit + trunc(255 A [x M with 0x40]) + DMC x light x N.L,
 #   greybox Pp 0 (2007-1-31: 43 of 72 zones lit, Rhalta_2 +30); a world without flag 0x20 draws every sector unlit
 #   (0x1F3848, none in retail). ⚠ 2007-4-27 lights put a NAME at command 0; the layout is decided ONCE PER PACK
-#   (Assumed: retail cannot tell it from a per-zone choice). ⚠ Binding by name (ASCII a..z folded since 2026-10-19,
-#   verifier C2) in the zone's own dictionaries is Assumed (the game binds the newest live dictionary holding the
-#   name). ⚠ Shared lowers no blend + alpha test pair: the GE state (ALPHA 0xDF000032 with ATST 0xDBFF0006, depth,
+#   (Assumed: retail cannot tell it from a per-zone choice). Binding READ for 2006-11-21 and 2007-1-11 (TEXTURE BINDING
+#   block above); the own entry, then the loose NAME.txd, Assumed for the four builds whose persistent stream lists are
+#   not read. ⚠ Shared lowers no blend + alpha test pair: the GE state (ALPHA 0xDF000032 with ATST 0xDBFF0006, depth,
 #   cull, draw order) is a native row (bmt.oblivionpsp.world.render-state). The 2D map keeps the stored colors (owner
 #   call).
 # ⚑ Oblivion PSP FRAME CLEAR READ (classic-frame-clears-20261022.md section 4): the 2007-1-31 camera controller
