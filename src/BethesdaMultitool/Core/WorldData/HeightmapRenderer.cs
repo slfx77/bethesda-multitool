@@ -23,9 +23,10 @@ internal static class HeightmapRenderer
             List<CellRecord> cellSource,
             float? defaultWaterHeight = null,
             WorldRenderCache? cache = null,
-            WorldWaterCatalog? waterCatalog = null)
+            WorldWaterCatalog? waterCatalog = null,
+            CancellationToken cancellationToken = default)
     {
-        var cells = GetTerrainCells(cellSource, cache);
+        var cells = GetTerrainCells(cellSource, cache, cancellationToken);
 
         if (cells.Count == 0)
         {
@@ -58,6 +59,7 @@ internal static class HeightmapRenderer
 
         foreach (var (_, terrain) in cells)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             for (var y = 0; y < HmGridSize; y++)
             {
                 for (var x = 0; x < HmGridSize; x++)
@@ -89,11 +91,13 @@ internal static class HeightmapRenderer
         }
 
         // Compute grayscale and water mask
+        cancellationToken.ThrowIfCancellationRequested();
         var grayscale = new byte[imgW * imgH];
         var waterMask = new byte[imgW * imgH];
 
         foreach (var (cell, terrain) in cells)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             var imgCellX = cell.GridX!.Value - minX;
             var imgCellY = maxY - cell.GridY!.Value;
 
@@ -130,8 +134,10 @@ internal static class HeightmapRenderer
             }
         }
 
+        cancellationToken.ThrowIfCancellationRequested();
         BlurWaterMask(waterMask, imgW, imgH);
         ClearHiddenWater(cells, waterMask, imgW, minX, maxY);
+        cancellationToken.ThrowIfCancellationRequested();
 
         return (grayscale, waterMask, imgW, imgH, minX, maxY);
     }
@@ -142,11 +148,14 @@ internal static class HeightmapRenderer
     ///     (<c>CellRecord.HiddenLandQuadrants</c>) is left out, as a cell without LAND is.
     /// </summary>
     internal static List<(CellRecord Cell, DecodedTerrainCell Terrain)> GetTerrainCells(
-        IEnumerable<CellRecord> source, WorldRenderCache? cache = null)
+        IEnumerable<CellRecord> source, WorldRenderCache? cache = null,
+        CancellationToken cancellationToken = default)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         var cells = new List<(CellRecord, DecodedTerrainCell)>();
         foreach (var cell in source)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             if (!cell.GridX.HasValue || !cell.GridY.HasValue) continue;
             // Skip a cell the engine hides whole before decoding it: such a cell, the hidden flat planes of Skyrim's
             // WRLD DATA 0x10 worlds included, would only be decoded to be dropped.
@@ -154,6 +163,7 @@ internal static class HeightmapRenderer
             var terrain = cache?.GetTerrain(cell) ?? DecodedTerrainCell.Decode(cell);
             if (terrain.HasTerrain && !LandQuadrants.AllHidden(terrain.HiddenQuadrants)) cells.Add((cell, terrain));
         }
+        cancellationToken.ThrowIfCancellationRequested();
         return cells;
     }
 
