@@ -94,7 +94,7 @@ internal sealed class AssetKindFilter : IEquatable<AssetKindFilter>
     ///     that is included becomes admitted, and a kind that is NOT present keeps whatever exclusion it had,
     ///     so a kind absent from the current source keeps an earlier exclusion.
     /// </summary>
-    /// <param name="present">The kinds the current source lists, typically from <see cref="AssetKindCensus.Present" />.</param>
+    /// <param name="present">The kinds the current source lists, typically from <see cref="AssetKindCensus.Present(AssetNode)" />.</param>
     /// <param name="included">The subset of <paramref name="present" /> the user wants shown.</param>
     /// <exception cref="ArgumentOutOfRangeException">A present kind is a folder or not a defined kind.</exception>
     internal AssetKindFilter WithIncluded(IEnumerable<AssetNodeKind> present, IEnumerable<AssetNodeKind> included)

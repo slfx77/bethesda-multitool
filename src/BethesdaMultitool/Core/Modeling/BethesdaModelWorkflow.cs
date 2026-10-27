@@ -595,7 +595,7 @@ public static class BethesdaModelWorkflow
 
     /// <summary>
     ///     Dumps one model to a file (<c>mesh dump --output</c>, AWE's staged source-JSON export): the JSON is generated
-    ///     into a sibling temporary file through <see cref="StagedStreamExport.WriteGeneratedAsync" /> and published only
+    ///     into a sibling temporary file through <see cref="StagedStreamExport.WriteGeneratedAsync(string, Func{Stream, CancellationToken, Task}, bool, Action, CancellationToken)" /> and published only
     ///     when the Shared operation reports a complete envelope, so a failed dump never leaves a partial file.
     /// </summary>
     /// <param name="input">The model file or archive.</param>

@@ -8,7 +8,7 @@ namespace BethesdaMultitool.Core.Formats.Esm.Plugin.Pipeline;
 ///     master-alias pass reads: the model's <c>FormId</c>, and its <c>EditorId</c> when it has one.
 ///     <para>
 ///         The accessors come from the model type a row is written against (<see cref="Of{TModel}" />'s
-///         <typeparamref name="TModel" />), whose public properties the trimmed CLI's analyzer can then prove are kept.
+///         <c>TModel</c>), whose public properties the trimmed CLI's analyzer can then prove are kept.
 ///         The former <c>model.GetType().GetProperty(...)</c> lookups were unprovable (IL2075). Every row lists exactly
 ///         its declared model type, because no ESM record model has a subclass, so the property found here is the one
 ///         the runtime-type lookup found.

@@ -959,7 +959,7 @@ public static class AudioCommand
     }
 
     /// <summary>The HMI choices of <c>audio decode</c> beside the loop: the render, its sample format and the master volume.</summary>
-    /// <param name="Render">Whether songs render on General MIDI (<c>--render gm</c>).</param>
+    /// <param name="Mode">The rendering mode selected by <c>--render</c>: <c>none</c>, <c>auto</c>, <c>gm</c> or <c>fm</c>.</param>
     /// <param name="Format">The WAV's sample format (<c>--float</c>).</param>
     /// <param name="MasterVolume">FALL.EXE's music master volume (<c>--master-volume</c>, 127 by default).</param>
     /// <param name="Explicit">Whether any of the three was given.</param>

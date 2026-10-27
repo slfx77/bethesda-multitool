@@ -36,7 +36,7 @@ namespace BethesdaMultitool;
 ///         document's units, with no basis and the entry id as source identity; then
 ///         <see cref="WorldSceneCompositionMap.Create" />. <c>WorldSceneModelComposer</c> itself is internal to Shared, so
 ///         its loop is restated here line for line. The composed document is acquired through
-///         <see cref="NativeSceneInput.CreateInSourceCoordinates" /> (foundation 04edf8e0), the camera comes from
+///         <see cref="NativeSceneInput.CreateInSourceCoordinates(ModelDocument, int, IAsyncDisposable)" /> (foundation 04edf8e0), the camera comes from
 ///         <see cref="WorldSceneCameraPlan.CreateStartCamera" /> at the output aspect with the world up the presenter's
 ///         camera input normalizes, and the appearance is the presenter's (0.04 gray, the plan's light at 0.75, ambient
 ///         0.2) with the document's <see cref="WorldSceneDocument.ScreenBackground" /> (a Redguard world's sky as

@@ -70,12 +70,12 @@ internal static class AssetKindCensus
     ///     Counts exactly the leaves one view filters, one row per listed kind in the listed order, zero included,
     ///     so the filter's numbers describe what its checkboxes hide in that view rather than in the whole source.
     ///     <para>
-    ///         The LIST of kinds stays the source's (<see cref="Present" />). The Shared selection forgets an option
+    ///         The LIST of kinds stays the source's (<see cref="Present(AssetNode)" />). The Shared selection forgets an option
     ///         that disappears and checks it again when it returns, so listing only the open folder's kinds would
     ///         silently show a kind again that the user had hidden. Only the counts follow the view.
     ///     </para>
     /// </summary>
-    /// <param name="listed">The kinds the filter lists, usually those <see cref="Present" /> found; each a distinct leaf kind.</param>
+    /// <param name="listed">The kinds the filter lists, usually those <see cref="Present(AssetNode)" /> found; each a distinct leaf kind.</param>
     /// <param name="scope">The leaves the view filters, such as the gallery folder's direct files; folders are not counted.</param>
     /// <returns>One count per listed kind, in the listed order. A scope leaf whose kind is not listed is not counted.</returns>
     /// <exception cref="ArgumentOutOfRangeException">A listed kind is a folder or not a defined kind.</exception>
