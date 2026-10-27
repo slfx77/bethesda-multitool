@@ -1,0 +1,191 @@
+// SPDX-License-Identifier: 0BSD
+using System.CommandLine;
+using BethesdaMultitool.Core.Analysis;
+using BethesdaMultitool.Core.Formats.Esm.Analysis.Geometry;
+using BethesdaMultitool.Core.Formats.Esm.Models;
+using BethesdaMultitool.Core.Formats.Esm.Models.Records.World;
+using BethesdaMultitool.Core.Formats.Esm.Terrain;
+using BethesdaMultitool.Core.Semantic;
+using BethesdaMultitool.Core.WorldData;
+
+namespace BethesdaMultitool.CLI.Commands.Analysis;
+
+/// <summary>A bounded CPU preview of the same effective terrain and water used by the 2D map.</summary>
+internal static class WorldPreviewCommand
+{
+    /// <summary>Limits one preview to at most 1056 by 1056 pixels before terrain decoding.</summary>
+    internal const int MaximumCellsPerSide = 32;
+
+    /// <summary>Creates a windowless preview command; authored heightmap export remains independent.</summary>
+    internal static Command Create()
+    {
+        var command = new Command("preview", CliText.Get("Cli_WorldPreview_Help"));
+        var input = new Argument<string>("input") { Description = CliText.Get("Cli_WorldCommand_CreateHeightmapCommand_inputArg_Help") };
+        var output = new Option<string>("-o", "--output") { Required = true, Description = CliText.Get("Cli_WorldPreview_Output") };
+        var world = new Option<string>("-w", "--worldspace") { Required = true, Description = CliText.Get("Cli_WorldPreview_World") };
+        var x = new Option<int>("--x") { Required = true, Description = CliText.Get("Cli_WorldPreview_X") };
+        var y = new Option<int>("--y") { Required = true, Description = CliText.Get("Cli_WorldPreview_Y") };
+        var size = new Option<int>("--size") { DefaultValueFactory = _ => 8, Description = CliText.Get("Cli_WorldPreview_Size") };
+        var colorful = new Option<bool>("--colorful") { Description = CliText.Get("Cli_WorldPreview_Colorful") };
+        var noWater = new Option<bool>("--no-water") { Description = CliText.Get("Cli_WorldPreview_NoWater") };
+        var loadOrder = LoadOrderOptions.CreateOption();
+        var allowMissing = LoadOrderOptions.CreateAllowMissingMastersOption();
+        command.Arguments.Add(input);
+        foreach (var option in new Option[] { output, world, x, y, size, colorful, noWater, loadOrder, allowMissing })
+        {
+            command.Options.Add(option);
+        }
+        command.SetAction((parsed, token) => RunAsync(parsed.GetValue(input)!, parsed.GetValue(output)!,
+            parsed.GetValue(world)!, parsed.GetValue(x), parsed.GetValue(y), parsed.GetValue(size),
+            parsed.GetValue(colorful), !parsed.GetValue(noWater), parsed.GetValue(loadOrder),
+            parsed.GetValue(allowMissing), token));
+        return command;
+    }
+
+    /// <summary>Retains selected source ownership through rendering and cancellable PNG publication.</summary>
+    private static async Task<int> RunAsync(string input, string output, string selector, int x, int y, int size,
+        bool colorful, bool showWater, string[]? loadOrder, bool allowMissing, CancellationToken token)
+    {
+        try
+        {
+            token.ThrowIfCancellationRequested();
+            ValidateRegion(x, y, size);
+            ValidateDestination(output);
+            var selected = await SelectedViewCli.LoadAsync(input, loadOrder, allowMissing, token);
+            // Retain lazy BTD/source ownership until rendering and PNG publication have both finished.
+            using var loaded = selected is null ? await CliSemanticLoader.TryLoadAsync(input, "Loading world data...",
+                new SemanticFileLoadOptions { FileType = AnalysisFileType.EsmFile }, token) : null;
+            token.ThrowIfCancellationRequested();
+            var records = selected?.Records ?? loaded?.Records;
+            if (records is null) { return 1; }
+            var exactSelector = selected is null ? selector : $"0x{selected.Index.ResolveTarget(selector, selected.Order):X8}";
+            var world = SelectWorld(records, exactSelector);
+            var palette = colorful ? HeightmapColorScheme.Colorful : HeightmapColorScheme.DefaultForGame(records.Game, input);
+            var preview = Render(records, world, x, y, size, palette, showWater, token);
+            await SaveAsync(preview, output, token);
+            Console.WriteLine($"World: 0x{world.FormId:X8} {world.EditorId ?? world.FullName}; game: {records.Game}");
+            foreach (var source in selected?.Order.Entries.Select(entry => entry.Path) ?? [Path.GetFullPath(input)])
+            {
+                Console.WriteLine("Source: " + source);
+            }
+            Console.WriteLine($"Requested cells: X {x}..{(long)x + size - 1}, Y {y}..{(long)y + size - 1}.");
+            Console.WriteLine($"Rendered cells: X {preview.MinX}..{(long)preview.MinX + preview.Width / 33 - 1}, " +
+                $"Y {(long)preview.MaxY - preview.Height / 33 + 1}..{preview.MaxY}; north is up; {preview.Width} x {preview.Height} pixels.");
+            Console.WriteLine($"Visible terrain cells: {preview.CellCount}; engine-default planes: {preview.DefaultPlaneCount}; " +
+                $"authored/runtime/BTD heights: {preview.CellCount - preview.DefaultPlaneCount}.");
+            Console.WriteLine($"Palette: {palette.Name}; water overlay: {showWater}; visible terrain alpha: 255; absent/hidden terrain alpha: 0.");
+            Console.WriteLine("2D elevation preview normalized within this region; no textures, objects, 3D materials or runtime state are captured.");
+            Console.WriteLine("PNG: " + Path.GetFullPath(output));
+            return 0;
+        }
+        catch (OperationCanceledException) { return 130; }
+        catch (Exception failure) when (failure is not OutOfMemoryException and not StackOverflowException)
+        {
+            Console.Error.WriteLine("world preview: " + failure.Message);
+            return 1;
+        }
+    }
+
+    /// <summary>Resolves one exact FormID or EditorID, never a substring or a default world.</summary>
+    internal static WorldspaceRecord SelectWorld(RecordCollection records, string selector)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(selector);
+        var id = CliHelpers.ParseFormId(selector);
+        var matches = records.Worldspaces.Where(world => id.HasValue ? world.FormId == id.Value :
+            string.Equals(world.EditorId, selector, StringComparison.OrdinalIgnoreCase)).Take(2).ToArray();
+        return matches.Length switch
+        {
+            1 => matches[0],
+            0 => throw new ArgumentException($"No world matches the exact selector '{selector}'."),
+            _ => throw new ArgumentException($"The world selector '{selector}' is ambiguous; use an exact unique FormID.")
+        };
+    }
+
+    /// <summary>Bounds cell arithmetic before any terrain decoder or pixel allocation is reached.</summary>
+    internal static void ValidateRegion(int x, int y, int size)
+    {
+        if (size is < 1 or > MaximumCellsPerSide || (long)x + size - 1 > int.MaxValue || (long)y + size - 1 > int.MaxValue)
+        {
+            throw new ArgumentOutOfRangeException(nameof(size), "The preview must cover 1–32 cells per side within signed grid coordinates.");
+        }
+    }
+
+    /// <summary>Renders only the selected square; hidden/missing coverage has no terrain or water alpha.</summary>
+    internal static Preview Render(RecordCollection records, WorldspaceRecord world, int x, int y, int size,
+        HeightmapColorScheme palette, bool showWater, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        ValidateRegion(x, y, size);
+        var region = new Dictionary<(int X, int Y), CellRecord>();
+        foreach (var cell in world.Cells)
+        {
+            token.ThrowIfCancellationRequested();
+            if (cell.IsInterior || cell.GridX is not { } cx || cell.GridY is not { } cy ||
+                cx < x || cy < y || (long)cx >= (long)x + size || (long)cy >= (long)y + size) { continue; }
+            if (!region.TryAdd((cx, cy), cell))
+            {
+                throw new InvalidDataException($"Ambiguous selected cells at ({cx}, {cy}); no preview was written.");
+            }
+        }
+        var visible = HeightmapRenderer.GetTerrainCells(region.Values, cancellationToken: token);
+        token.ThrowIfCancellationRequested();
+        var water = WorldWaterCatalog.Create(records.Worldspaces, records.Game);
+        var data = HeightmapRenderer.ComputeHeightmapData(visible.Select(item => item.Cell).ToList(),
+            water.Get(world.FormId).Height, waterCatalog: water, cancellationToken: token) ??
+            throw new InvalidOperationException("The selected region has no visible terrain.");
+        token.ThrowIfCancellationRequested();
+        var rgba = HeightmapRenderer.ApplyTintAndWater(data.Grayscale, data.WaterMask, data.Width, data.Height, palette, showWater);
+        var coverage = visible.ToDictionary(item => (item.Cell.GridX!.Value, item.Cell.GridY!.Value), item => item.Terrain.HiddenQuadrants);
+        for (var py = 0; py < data.Height; py++)
+        {
+            token.ThrowIfCancellationRequested();
+            for (var px = 0; px < data.Width; px++)
+            {
+                var grid = (data.MinCellX + px / 33, data.MaxCellY - py / 33);
+                if (!coverage.TryGetValue(grid, out var hidden) || LandQuadrants.IsPixelHidden(hidden, px % 33, py % 33, 33))
+                {
+                    rgba[(py * data.Width + px) * 4 + 3] = 0;
+                }
+            }
+        }
+        return new(rgba, data.Width, data.Height, data.MinCellX, data.MaxCellY, visible.Count,
+            visible.Count(item => item.Cell.Heightmap?.IsEngineDefault == true));
+    }
+
+    /// <summary>Publishes only a complete PNG and leaves existing destinations untouched.</summary>
+    internal static async Task SaveAsync(Preview preview, string output, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        ValidateDestination(output);
+        var path = Path.GetFullPath(output);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        var temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try
+        {
+            await using (var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            {
+                PngWriter.WriteRgba(preview.Pixels, preview.Width, preview.Height, stream);
+                await stream.FlushAsync(token);
+            }
+            token.ThrowIfCancellationRequested();
+            File.Move(temporary, path, overwrite: false);
+        }
+        finally
+        {
+            if (File.Exists(temporary)) { File.Delete(temporary); }
+        }
+    }
+
+    /// <summary>Refuses non-PNG or existing destinations before loading a source or creating a temporary file.</summary>
+    private static void ValidateDestination(string output)
+    {
+        if (!string.Equals(Path.GetExtension(output), ".png", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new ArgumentException("The preview output must be a new .png file.");
+        }
+        if (File.Exists(output) || Directory.Exists(output)) { throw new IOException("Output already exists: " + output); }
+    }
+
+    /// <summary>Bounded map pixels and the effective cell coverage from which they were derived.</summary>
+    internal sealed record Preview(byte[] Pixels, int Width, int Height, int MinX, int MaxY, int CellCount, int DefaultPlaneCount);
+}

@@ -2678,4 +2678,12 @@ Creature type: {3}</value></data>
   <data name="Cli_NpcPreviewIncomplete" xml:space="preserve"><value>Inventory preview is incomplete; rendering only known generated items. Reasons: {0}</value></data>
   <data name="Cli_DialogueSpeak_GpuHelp" xml:space="preserve"><value>Capture one complete selected FNV actor at one explicit --time using the witnessed PC head defaults; requires Windows, --npc, ordered --master and --output</value></data>
   <data name="Cli_DialogueSpeak_NpcHelp" xml:space="preserve"><value>Exact hexadecimal load-order NPC FormID for --gpu; raw face-part and interval options are not supported</value></data>
+  <data name="Cli_WorldPreview_Help" xml:space="preserve"><value>Render a bounded 2D terrain PNG without a window or GPU, including engine-default planes; transparent gaps, no objects or 3D material capture</value></data>
+  <data name="Cli_WorldPreview_Output" xml:space="preserve"><value>New PNG path; existing files are never overwritten</value></data>
+  <data name="Cli_WorldPreview_World" xml:space="preserve"><value>Exact world EditorID or hexadecimal FormID; load orders also accept plugin:FormID</value></data>
+  <data name="Cli_WorldPreview_X" xml:space="preserve"><value>Minimum cell X coordinate of the requested square</value></data>
+  <data name="Cli_WorldPreview_Y" xml:space="preserve"><value>Minimum cell Y coordinate of the requested square</value></data>
+  <data name="Cli_WorldPreview_Size" xml:space="preserve"><value>Cells per side (1-32, default 8); 33 pixels per cell, cropped to visible terrain in this region</value></data>
+  <data name="Cli_WorldPreview_Colorful" xml:space="preserve"><value>Use the existing elevation color gradient instead of the game's map tint</value></data>
+  <data name="Cli_WorldPreview_NoWater" xml:space="preserve"><value>Omit the selected world's water overlay</value></data>
 </root>
