@@ -38,5 +38,7 @@ internal sealed class NpcRenderSettings
     public string? HavokAnimation { get; init; }
     public string? HavokSkeleton { get; init; }
     public float? AnimationTime { get; init; }
+    /// <summary>Explicit elapsed update deltas for the selected authored neutral-idle graph; null retains static capture.</summary>
+    public float[]? AnimationSteps { get; init; }
     public CameraConfig Camera { get; init; } = new();
 }

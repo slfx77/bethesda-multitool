@@ -93,6 +93,7 @@ public sealed class Havok2010BehaviorReaderTests
         Assert.Equal("BodyWeightBlend", blend.Name);
         Assert.Equal(0f, blend.ReferencePoseWeightThreshold);
         Assert.Equal((short)0, blend.Flags);
+        Assert.Equal((short)-1, blend.IndexOfSyncMasterChild);
         Assert.False(blend.SubtractLastChild);
         Assert.Equal(4, blend.Children.Length);
         var children = blend.Children.Select(address => Assert.Single(file.BlenderChildren,
@@ -127,6 +128,73 @@ public sealed class Havok2010BehaviorReaderTests
         Assert.Empty(file.SplineAnimations);
         Assert.Empty(file.Skeletons);
         Assert.Equal(@"Behaviors\MT_Behavior.hkx", Assert.Single(file.BehaviorReferences).BehaviorName);
+    }
+
+    /// <summary>Sync-master indices retain signed source values rather than silently selecting a default.</summary>
+    /// <param name="master">The independently authored signed child index.</param>
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(2)]
+    [InlineData(-32768)]
+    public void PreservesAuthoredSyncMasterIndex(int master)
+    {
+        var fixture = Fixture.Create();
+        BinaryPrimitives.WriteInt16LittleEndian(fixture.Bytes.AsSpan(fixture.DataStart + Fixture.Blender + 0x38),
+            checked((short)master));
+        var file = Havok2010PackfileReader.Read(fixture.Bytes, TestContext.Current.CancellationToken);
+        Assert.Equal((short)master, Assert.Single(file.BlenderGenerators).IndexOfSyncMasterChild);
+    }
+
+    /// <summary>Clip events retain source order, end-relative time, signed IDs and opaque payload identity.</summary>
+    [Fact]
+    public void ReadsOwnedClipTriggersWithoutDispatchingEvents()
+    {
+        var fixture = Fixture.Create(includeTriggers: true);
+        var file = Havok2010PackfileReader.Read(fixture.Bytes, TestContext.Current.CancellationToken);
+        Array.Clear(fixture.Bytes);
+        var array = Assert.Single(file.ClipTriggerArrays);
+        Assert.Equal(new Havok2010Address(1, Fixture.ClipTriggers), array.Address);
+        Assert.Equal(array.Address, Assert.Single(file.ClipGenerators,
+            clip => clip.Address.Offset == Fixture.FirstClip).Triggers);
+        Assert.Collection(array.Triggers,
+            trigger => Assert.Equal(new Havok2010ClipTrigger(-1, 26, null, true, false, false), trigger),
+            trigger => Assert.Equal(new Havok2010ClipTrigger(.5f, -1,
+                new Havok2010Address(1, Fixture.TriggerPayload), false, true, true), trigger));
+    }
+
+    /// <summary>Typed trigger arrays retain the reader's signature, array, pointer and Boolean boundaries.</summary>
+    /// <param name="defect">One independently malformed field.</param>
+    [Theory]
+    [InlineData("signature")]
+    [InlineData("count")]
+    [InlineData("payload")]
+    [InlineData("boolean")]
+    public void RejectsMalformedClipTriggerStorage(string defect)
+    {
+        var fixture = Fixture.Create(includeTriggers: true);
+        if (defect == "signature")
+        {
+            Fixture.Put(fixture.Bytes, fixture.Signatures["hkbClipTriggerArray"], 1);
+            Assert.Throws<NotSupportedException>(() => Havok2010PackfileReader.Read(fixture.Bytes,
+                TestContext.Current.CancellationToken));
+            return;
+        }
+        var triggerStart = BinaryPrimitives.ReadInt32LittleEndian(fixture.Bytes.AsSpan(
+            fixture.PointerFixups[Fixture.ClipTriggers + 8] + 4));
+        if (defect == "count")
+        {
+            Fixture.Put(fixture.Bytes, fixture.DataStart + Fixture.ClipTriggers + 12, 3);
+        }
+        else if (defect == "payload")
+        {
+            Fixture.Put(fixture.Bytes, fixture.PointerFixups[triggerStart + 24] + 4, Fixture.TriggerPayload + 4);
+        }
+        else
+        {
+            fixture.Bytes[fixture.DataStart + triggerStart + 12] = 2;
+        }
+        Assert.Throws<InvalidDataException>(() => Havok2010PackfileReader.Read(fixture.Bytes,
+            TestContext.Current.CancellationToken));
     }
 
     /// <summary>Raw crops, unresolved binding indices and numeric modes remain distinct from playback behavior.</summary>

@@ -172,14 +172,27 @@ public sealed partial class SingleFileTab
         var isDmp = _session.FileType == AnalysisFileType.Minidump;
         Core.Semantic.LoadOrder.LoadOrderSelectionView? selectedView = null;
         if (!isDmp && (_session.LoadOrder.Entries.Count > 0 ||
-            _session.AnalysisResult?.EsmRecords?.Game == Core.Games.BethesdaGame.Skyrim))
+            _session.AnalysisResult?.EsmRecords?.Game is
+                Core.Games.BethesdaGame.Skyrim or Core.Games.BethesdaGame.Unknown))
         {
             await EnsureSemanticParseAsync();
             cancellationToken.ThrowIfCancellationRequested();
+            // Early tab selection can arrive before the semantic task has been started. Leave the
+            // browser unpublished; analysis will populate it after adopting the retained source.
+            if (_session.SemanticResult is null)
+            {
+                RuntimeLocalization.SetText(NpcBrowserStatusText, "Status_ParsingEsmRecords");
+                return;
+            }
             try
             {
                 selectedView = await GetSelectedLoadOrderViewAsync();
                 cancellationToken.ThrowIfCancellationRequested();
+                if (_session.SemanticResult.Game == Core.Games.BethesdaGame.Skyrim && selectedView is null)
+                {
+                    RuntimeLocalization.SetText(NpcBrowserStatusText, "NpcBrowser_SelectedSourceUnavailable");
+                    return;
+                }
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {

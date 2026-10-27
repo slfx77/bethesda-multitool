@@ -46,7 +46,7 @@ public sealed class NpcStartupActorSelectionSourceContractTests
     }
 
     [Fact]
-    public void Selected_esm_actors_populate_from_structural_index_before_semantic_parse()
+    public void Known_non_skyrim_actors_retain_structural_population_before_semantic_parse()
     {
         var host = SourceContract.ReadAppSource("SingleFileTab.xaml.cs");
         var analyze = SourceContract.Extract(
@@ -58,12 +58,45 @@ public sealed class NpcStartupActorSelectionSourceContractTests
             analyze,
             "_session.Open(",
             "fileType == AnalysisFileType.EsmFile",
+            "{ Game: not (Core.Games.BethesdaGame.Skyrim or Core.Games.BethesdaGame.Unknown) }",
             "ReferenceEquals(selectedTabForAutoPopulate, NpcBrowserTab)",
             "SetPipelinePhase(AnalysisPipelinePhase.Parsing)",
             "await _tasks.RunExclusiveAsync(\"populate-npcs\", PopulateNpcBrowserAsync)",
             "await RunSemanticParsePipelineAsync(");
         Assert.Contains("AdoptSemanticSession replaces the session accessor", analyze, StringComparison.Ordinal);
         Assert.Contains("lets --actor join the exact", analyze, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Skyrim_and_unclassified_actors_require_semantic_sources_before_service_publication()
+    {
+        var browser = SourceContract.ReadAppSource("SingleFileTab.NpcBrowser.cs");
+        var populate = SourceContract.Extract(browser,
+            "private async Task PopulateNpcBrowserAsync(", "private async Task<NpcBrowserService?> PopulateFromDmpAsync(");
+
+        SourceContract.AssertOrder(populate,
+            "Core.Games.BethesdaGame.Skyrim or Core.Games.BethesdaGame.Unknown",
+            "await EnsureSemanticParseAsync();",
+            "if (_session.SemanticResult is null)",
+            "return;",
+            "selectedView = await GetSelectedLoadOrderViewAsync();",
+            "if (_session.SemanticResult.Game == Core.Games.BethesdaGame.Skyrim && selectedView is null)",
+            "RuntimeLocalization.SetText(NpcBrowserStatusText, \"NpcBrowser_SelectedSourceUnavailable\");",
+            "return;",
+            "NpcBrowserWorkflowService.CreateFromAnalyzedEsmAsync(",
+            "selectedSources: selectedView)",
+            "_session.NpcBrowserPopulated = true;");
+        Assert.Contains("selectedView is not null && _session.LoadOrder.Entries.Count > 0", populate,
+            StringComparison.Ordinal);
+        Assert.Contains("NpcBrowserWorkflowService.CreateFromSelectedViewAsync(", populate, StringComparison.Ordinal);
+
+        var host = SourceContract.ReadAppSource("SingleFileTab.xaml.cs");
+        var analyze = SourceContract.Extract(host,
+            "private async void AnalyzeButton_Click(", "private async void OpenMinidumpButton_Click(");
+        SourceContract.AssertOrder(analyze,
+            "await RunSemanticParsePipelineAsync(",
+            "await ApplyPendingLoadOrderAsync(filePath, cancellationToken);",
+            "await AutoPopulateCurrentTabAsync(selectedTabForAutoPopulate);");
     }
 
     [Fact]

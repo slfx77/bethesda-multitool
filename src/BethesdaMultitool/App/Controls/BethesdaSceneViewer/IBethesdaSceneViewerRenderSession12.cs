@@ -74,6 +74,15 @@ internal interface IBethesdaSceneViewerRenderSession12 : IDisposable
     float AnimationTimeSeconds { get; }
 
     float AnimationDurationSeconds { get; }
+
+    /// <summary>Whether absolute-time seeking is faithful for the selected source; history-dependent generators return false.</summary>
+    bool CanSeekAnimation => true;
+
+    /// <summary>Optional authored display-resource key; source-provided clip names remain untranslated.</summary>
+    string? GetAnimationClipResourceKey(int clipIndex) => null;
+
+    /// <summary>Optional localized transport explanation for the selected source capability or stopped boundary.</summary>
+    string? AnimationStatusResourceKey => null;
     event EventHandler? StateChanged;
 
     /// <summary>Receives the app-scoped D3D stack once, on the WinUI thread.</summary>

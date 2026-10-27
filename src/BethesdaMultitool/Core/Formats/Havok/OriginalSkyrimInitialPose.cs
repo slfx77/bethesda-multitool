@@ -18,4 +18,11 @@ internal sealed record OriginalSkyrimInitialPose(
     ImmutableArray<float> Floats,
     string SourceDigest,
     ImmutableArray<string> SelectionTrace,
-    ImmutableArray<string> ExcludedModifiers);
+    ImmutableArray<string> ExcludedModifiers)
+{
+    /// <summary>Owned selected-generator continuation, when every active time-dependent operation is qualified.</summary>
+    internal OriginalSkyrimPoseDefinition? PreparedPlayback { get; init; }
+
+    /// <summary>Why this valid static pose cannot also be offered as timed neutral playback.</summary>
+    internal string? PlaybackUnavailableReason { get; init; }
+}

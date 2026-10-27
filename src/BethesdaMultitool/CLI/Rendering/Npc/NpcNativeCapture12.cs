@@ -1,6 +1,7 @@
 #if WINDOWS_GUI
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
 using System.Runtime.ExceptionServices;
 using BethesdaMultitool.CLI.Shared;
 using BethesdaMultitool.Core.Actors;
@@ -37,6 +38,7 @@ internal sealed class NpcNativeCapture12 : IDisposable
     private bool _portrait;
     private bool _straightAlphaCapture;
     private float _animationTime;
+    private float[]? _animationSteps;
     private string? _havokAnimation;
     private string? _havokSkeleton;
     private NpcBrowserService? _source;
@@ -103,6 +105,7 @@ internal sealed class NpcNativeCapture12 : IDisposable
             owner._commandCancellationToken = cancellationToken;
             owner._portrait = settings.Portrait;
             owner._animationTime = settings.AnimationTime ?? 0;
+            owner._animationSteps = settings.AnimationSteps?.ToArray();
             owner._havokAnimation = settings.HavokAnimation;
             owner._havokSkeleton = settings.HavokSkeleton;
             using var preparation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -385,7 +388,10 @@ internal sealed class NpcNativeCapture12 : IDisposable
                 "Native actor capture retains legacy alpha: {0}. Transparent-edge normalization is not qualified; disk persistence is disabled.",
                 session.StraightAlphaCaptureUnsupportedReason ?? "adaptive or bloom display operator");
         }
-        var captureBounds = session.PrepareCaptureBounds(_animationTime);
+        // Replay the caller's update history once; texture-settlement frames retain the resulting paused pose.
+        var captureBounds = _animationSteps is { } steps
+            ? session.PrepareNeutralPoseCaptureBounds(steps, _commandCancellationToken)
+            : session.PrepareCaptureBounds(_animationTime);
         var camera = new BethesdaSceneViewerCamera();
         if (_portrait && captureBounds is { IsFinite: true } sceneBounds && session.TryGetActorPortraitBounds(out var portraitBounds))
         {
@@ -463,6 +469,20 @@ internal sealed class NpcNativeCapture12 : IDisposable
                 for (var offset = 0; offset < pixels.Length; offset += 4)
                 {
                     (pixels[offset], pixels[offset + 2]) = (pixels[offset + 2], pixels[offset]);
+                }
+                if (_animationSteps is { } history)
+                {
+                    var pose = scene.InitialHavokPose ?? throw new InvalidOperationException(
+                        CliText.Get("Cli_AnimationStepsPoseUnavailable"));
+                    AnsiConsole.MarkupLine(CliText.Format("Cli_AnimationStepsSample",
+                        Markup.Escape(pose.SourceDigest),
+                        Markup.Escape(string.Join(",", history.Select(static delta => delta.ToString("R", CultureInfo.InvariantCulture)))),
+                        session.NeutralPosePlaybackElapsedSeconds.ToString("R", CultureInfo.InvariantCulture),
+                        session.NeutralPosePlaybackEndExclusive.ToString("R", CultureInfo.InvariantCulture)));
+                    AnsiConsole.MarkupLine(CliText.Format("Cli_AnimationStepsSelection",
+                        Markup.Escape(string.Join("; ", pose.NeutralPoseSelectionTrace))));
+                    AnsiConsole.MarkupLine(CliText.Format("Cli_AnimationStepsExclusions",
+                        Markup.Escape(string.Join("; ", pose.NeutralPoseExclusions))));
                 }
                 var size = captureBounds?.Size ?? default;
                 return new SpriteResult

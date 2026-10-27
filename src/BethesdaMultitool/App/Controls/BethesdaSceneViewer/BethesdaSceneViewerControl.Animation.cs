@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using BethesdaMultitool.Localization;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Viewer;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
@@ -37,7 +38,8 @@ public sealed partial class BethesdaSceneViewerControl
         }
 
         var session = _renderSession;
-        var clipNames = session?.AnimationClipNames;
+        IReadOnlyList<string>? clipNames = session?.AnimationClipNames.Select((name, index) =>
+            session!.GetAnimationClipResourceKey(index) is { } key ? Strings.Get(key) : name).ToArray();
         var canLoadAnimation = _renderState == BethesdaSceneViewerRenderState.Ready &&
                                session?.State == BethesdaSceneViewerRenderState.Ready &&
                                _scene is not null;
@@ -50,11 +52,12 @@ public sealed partial class BethesdaSceneViewerControl
             AnimationLoadHavokItem.Visibility = HavokAnimationRequested is not null &&
                 _scene is { Game: Core.Games.BethesdaGame.Skyrim, Purpose: BethesdaViewerScenePurpose.NpcAppearance }
                 ? Visibility.Visible : Visibility.Collapsed;
-            AnimationPlayPauseButton.IsEnabled = hasClips;
+            AnimationPlayPauseButton.IsEnabled = hasClips && session?.SelectedAnimationClipIndex >= 0;
             AnimationClipComboBox.IsEnabled = hasClips;
-            AnimationTimeline.IsEnabled = hasClips;
+            AnimationTimeline.IsEnabled = hasClips && session?.CanSeekAnimation == true;
             AnimationLoadStatusText.Text = _animationLoadStatus ??
-                                           (hasClips ? string.Empty : "No animation clip loaded");
+                (session?.AnimationStatusResourceKey is { } statusKey ? Strings.Get(statusKey)
+                    : hasClips ? string.Empty : Strings.Get("Viewer_NoAnimationLoaded"));
             if (!hasClips || session is null || clipNames is null)
             {
                 AnimationClipComboBox.ItemsSource = null;
@@ -93,7 +96,7 @@ public sealed partial class BethesdaSceneViewerControl
             : AnimationPlayGlyph;
         AutomationProperties.SetName(
             AnimationPlayPauseButton,
-            _isAnimationPlaying ? "Pause animation" : "Play animation");
+            Strings.Get(_isAnimationPlaying ? "Viewer_PauseAnimation" : "Viewer_PlayAnimation"));
     }
 
     private async void AnimationLoadKfButton_Click(object sender, RoutedEventArgs e)
@@ -310,8 +313,7 @@ public sealed partial class BethesdaSceneViewerControl
         long now)
     {
         if (_renderState != BethesdaSceneViewerRenderState.Ready ||
-            session.State != BethesdaSceneViewerRenderState.Ready ||
-            session.AnimationClipNames.Count == 0)
+            session.State != BethesdaSceneViewerRenderState.Ready)
         {
             return;
         }
@@ -347,7 +349,17 @@ public sealed partial class BethesdaSceneViewerControl
             return;
         }
 
-        _renderSession.SelectAnimationClip(AnimationClipComboBox.SelectedIndex);
+        try
+        {
+            _renderSession.SelectAnimationClip(AnimationClipComboBox.SelectedIndex);
+            _animationLoadStatus = null;
+        }
+        catch (Exception error) when (error is NotSupportedException or ArgumentOutOfRangeException)
+        {
+            // Source or speech state can change before the next periodic catalog refresh.
+            _animationLoadStatus = Strings.Get("Viewer_AnimationSelectionUnavailable");
+            Log.Warn("BethesdaSceneViewer: animation selection was refused: {0}", error.Message);
+        }
         _isAnimationPlaying = _renderSession.IsAnimationPlaying;
         SynchronizeAnimationControls();
         InvalidateViewport();
@@ -357,7 +369,7 @@ public sealed partial class BethesdaSceneViewerControl
         object sender,
         Microsoft.UI.Xaml.Controls.Primitives.RangeBaseValueChangedEventArgs e)
     {
-        if (_synchronizingAnimationControls || _renderSession is null)
+        if (_synchronizingAnimationControls || _renderSession is null || !_renderSession.CanSeekAnimation)
         {
             return;
         }

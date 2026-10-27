@@ -53,6 +53,9 @@ internal sealed record Havok2010Packfile(
     /// <summary>Clip references and raw authored timing, independent of animation sampling.</summary>
     public ImmutableArray<Havok2010ClipGenerator> ClipGenerators { get; init; } = [];
 
+    /// <summary>Owned authored clip events, without evaluating trigger times or delivering events.</summary>
+    public ImmutableArray<Havok2010ClipTriggerArray> ClipTriggerArrays { get; init; } = [];
+
     /// <summary>Graph names retaining the indices used by authored bindings.</summary>
     public ImmutableArray<Havok2010BehaviorGraphStringData> BehaviorGraphStrings { get; init; } = [];
 

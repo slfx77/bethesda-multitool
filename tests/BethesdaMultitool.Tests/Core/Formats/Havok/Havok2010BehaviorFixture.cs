@@ -24,6 +24,8 @@ internal sealed record Havok2010BehaviorFixture(byte[] Bytes, int DataStart,
     internal const int BehaviorReference = 1488;
     internal const int BoneSwitch = 1808;
     internal const int BoneSwitchChild = 1872;
+    internal const int ClipTriggers = 1936;
+    internal const int TriggerPayload = 1968;
     internal const int StartupGraph = 2048;
     internal const int StartupData = 2240;
     internal const int StartupValues = 2336;
@@ -38,8 +40,9 @@ internal sealed record Havok2010BehaviorFixture(byte[] Bytes, int DataStart,
     /// <param name="aliasedBindings">Optional count of bindings sharing a long string, for decoded-budget coverage.</param>
     /// <param name="includeStartup">Adds authored root, state, selector and offset records with opaque modifier identities.</param>
     /// <param name="includeBoneSwitch">Adds an original bone switch with null and repeated child references.</param>
+    /// <param name="includeTriggers">Adds ordered clip events with null and declared opaque payloads.</param>
     internal static Havok2010BehaviorFixture Create(int aliasedBindings = 0, bool includeStartup = false,
-        bool includeBoneSwitch = false)
+        bool includeBoneSwitch = false, bool includeTriggers = false)
     {
         const int classStart = 160;
         const int classLength = 1024;
@@ -71,6 +74,11 @@ internal sealed record Havok2010BehaviorFixture(byte[] Bytes, int DataStart,
         {
             declaredClasses.Add(("BSBoneSwitchGenerator", 0xf33d3eea));
             declaredClasses.Add(("BSBoneSwitchGeneratorBoneData", 0xc1215be6));
+        }
+        if (includeTriggers)
+        {
+            declaredClasses.Add(("hkbClipTriggerArray", 0x59c23a0f));
+            declaredClasses.Add(("FixtureUninterpretedTriggerPayload", 0x12345679));
         }
         foreach (var (name, signature) in declaredClasses)
         {
@@ -115,6 +123,7 @@ internal sealed record Havok2010BehaviorFixture(byte[] Bytes, int DataStart,
         local.Add((ModifierGenerator + 0x28, ExpressionModifier));
         local.Add((ModifierGenerator + 0x2c, Blender));
         Text(Blender + 0x20, "BodyWeightBlend");
+        BinaryPrimitives.WriteInt16LittleEndian(data.AsSpan(Blender + 0x38), -1);
         var children = Array(Blender + 0x40, 4, 4);
         for (var index = 0; index < 4; index++)
         {
@@ -146,6 +155,19 @@ internal sealed record Havok2010BehaviorFixture(byte[] Bytes, int DataStart,
             Put(data, clip + 0x3c, 0x3f800000);
             BinaryPrimitives.WriteInt16LittleEndian(data.AsSpan(clip + 0x48), -1);
             data[clip + 0x4a] = index == 2 ? (byte)2 : (byte)1;
+        }
+        if (includeTriggers)
+        {
+            local.Add((FirstClip + 0x2c, ClipTriggers));
+            var triggers = Array(ClipTriggers + 8, 2, 16);
+            Put(data, triggers, 0xbf800000);
+            Put(data, triggers + 4, 26);
+            data[triggers + 12] = 1;
+            Put(data, triggers + 16, 0x3f000000);
+            Put(data, triggers + 20, uint.MaxValue);
+            local.Add((triggers + 24, TriggerPayload));
+            data[triggers + 29] = 1;
+            data[triggers + 30] = 1;
         }
         foreach (var binding in new[] { FirstBindings, SecondBindings })
         {
@@ -298,6 +320,11 @@ internal sealed record Havok2010BehaviorFixture(byte[] Bytes, int DataStart,
         {
             objects.Add((BoneSwitch, "BSBoneSwitchGenerator"));
             objects.Add((BoneSwitchChild, "BSBoneSwitchGeneratorBoneData"));
+        }
+        if (includeTriggers)
+        {
+            objects.Add((ClipTriggers, "hkbClipTriggerArray"));
+            objects.Add((TriggerPayload, "FixtureUninterpretedTriggerPayload"));
         }
         for (var index = 0; index < 4; index++)
         {

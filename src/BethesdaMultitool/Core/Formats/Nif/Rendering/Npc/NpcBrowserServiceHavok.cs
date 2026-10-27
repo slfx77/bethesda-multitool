@@ -25,8 +25,10 @@ internal sealed partial class NpcBrowserService
         var pose = OriginalSkyrimInitialPosePreparation.Prepare(_meshArchives.Selection, project,
             context.WeaponAdjustment, context.RightHandType, context.LeftHandType, cancellationToken);
         scene.InitialHavokPose = BethesdaViewerHavokAnimation.CreateInitialPose(pose.BaseAnimation, pose.Skeleton,
-            scene.Nodes, pose.Transforms, pose.Floats, pose.SourceDigest, cancellationToken);
+            scene.Nodes, pose.Transforms, pose.Floats, pose.SourceDigest, cancellationToken, pose.PreparedPlayback, pose.PlaybackUnavailableReason);
         scene.SourceNotes.Add("Source-authored initial animation-generator pose; live behavior, world IK and gameplay events are not evaluated.");
+        if (pose.PreparedPlayback is null && !string.IsNullOrWhiteSpace(pose.PlaybackUnavailableReason))
+            scene.SourceNotes.Add("Timed neutral preview unavailable: " + pose.PlaybackUnavailableReason);
         if (!pose.ExcludedModifiers.IsEmpty)
         {
             scene.SourceNotes.Add("Initial pose exclusions: " + string.Join(", ", pose.ExcludedModifiers));

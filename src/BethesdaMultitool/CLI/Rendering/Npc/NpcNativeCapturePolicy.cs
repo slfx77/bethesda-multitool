@@ -13,6 +13,7 @@ internal static class NpcNativeCapturePolicy
     internal static void ValidateHavokOptions(NpcRenderSettings settings)
     {
         ArgumentNullException.ThrowIfNull(settings);
+        ValidateAnimationStepsOptions(settings);
         if (settings.HavokAnimation is null && settings.HavokSkeleton is null && settings.AnimationTime is null)
         {
             return;
@@ -28,6 +29,46 @@ internal static class NpcNativeCapturePolicy
         if (!settings.ForceGpu || settings.ForceCpu || settings.HeadOnly || settings.BindPose || settings.AnimOverride is not null)
         {
             throw new NotSupportedException(CliText.Get("Cli_HavokOptionsUnsupported"));
+        }
+    }
+
+    /// <summary>Requires an explicit update history without silently substituting a fixed-time or sprite pose.</summary>
+    /// <param name="settings">The render request before opening any source or native resource.</param>
+    /// <exception cref="ArgumentException">The update history is empty, invalid or combined with explicit HKX sampling.</exception>
+    /// <exception cref="NotSupportedException">The request cannot render the complete authored neutral pose.</exception>
+    internal static void ValidateAnimationStepsOptions(NpcRenderSettings settings)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        if (settings.AnimationSteps is not { } steps) { return; }
+        if (steps.Length == 0 || steps.Any(static delta => !float.IsFinite(delta) || delta < 0))
+        {
+            throw new ArgumentException(CliText.Get("Cli_AnimationStepsInvalid"));
+        }
+        if (settings.HavokAnimation is not null || settings.HavokSkeleton is not null || settings.AnimationTime is not null)
+        {
+            throw new ArgumentException(CliText.Get("Cli_AnimationStepsConflictingSample"));
+        }
+        if (!settings.ForceGpu || settings.ForceCpu || settings.HeadOnly || settings.BindPose || settings.AnimOverride is not null)
+        {
+            throw new NotSupportedException(CliText.Get("Cli_AnimationStepsOptionsUnsupported"));
+        }
+    }
+
+    /// <summary>Rejects unsupported game interpretation before either native or legacy rendering is selected.</summary>
+    /// <param name="settings">The already admitted animation options.</param>
+    /// <param name="game">The game identified by the loaded original actor source.</param>
+    /// <exception cref="NotSupportedException">Explicit HKX or composed neutral-idle sampling uses an unsupported game.</exception>
+    internal static void ValidateAnimationGame(NpcRenderSettings settings, BethesdaGame game)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        if (game == BethesdaGame.Skyrim) { return; }
+        if (settings.AnimationSteps is not null)
+        {
+            throw new NotSupportedException(CliText.Get("Cli_AnimationStepsOriginalSkyrimRequired"));
+        }
+        if (settings.HavokAnimation is not null)
+        {
+            throw new NotSupportedException(CliText.Get("Cli_HavokOriginalSkyrimRequired"));
         }
     }
 
@@ -54,6 +95,10 @@ internal static class NpcNativeCapturePolicy
     internal static void ValidateCreatureOptions(NpcRenderSettings settings)
     {
         ArgumentNullException.ThrowIfNull(settings);
+        if (settings.AnimationSteps is not null)
+        {
+            throw new NotSupportedException(CliText.Get("Cli_AnimationStepsOriginalSkyrimRequired"));
+        }
         if (settings.HavokAnimation is not null)
         {
             throw new NotSupportedException(CliText.Get("Cli_HavokOriginalSkyrimRequired"));

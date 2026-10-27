@@ -98,10 +98,7 @@ internal static class NpcRenderPipeline
         }
 
         AnsiConsole.MarkupLine("Scanning NPC_, CREA, and RACE records...");
-        if (settings.HavokAnimation is not null && resolver.Game != BethesdaMultitool.Core.Games.BethesdaGame.Skyrim)
-        {
-            throw new NotSupportedException(CliText.Get("Cli_HavokOriginalSkyrimRequired"));
-        }
+        NpcNativeCapturePolicy.ValidateAnimationGame(settings, resolver.Game);
         AnsiConsole.MarkupLine(
             "Found [green]{0}[/] NPCs, [green]{1}[/] creatures, [green]{2}[/] races",
             resolver.NpcCount,

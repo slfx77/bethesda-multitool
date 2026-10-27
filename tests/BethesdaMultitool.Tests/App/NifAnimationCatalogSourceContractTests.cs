@@ -21,7 +21,11 @@ public sealed class NifAnimationCatalogSourceContractTests
         Assert.Contains("AutomationProperties.LiveSetting=\"Polite\"", tabXaml,
             StringComparison.Ordinal);
         Assert.Contains("x:Name=\"AnimationLoadKfButton\"", viewerXaml, StringComparison.Ordinal);
-        Assert.Contains("Text=\"Load KF…\"", viewerXaml, StringComparison.Ordinal);
+        Assert.Contains("l10n:RuntimeLocalization.Uid=\"Viewer_LoadKf\"", viewerXaml,
+            StringComparison.Ordinal);
+        var resources = SourceContract.ReadSource("src", "BethesdaMultitool", "Strings", "en-US", "Resources.resw");
+        Assert.Contains("name=\"Viewer_LoadKf.Text\"", resources, StringComparison.Ordinal);
+        Assert.Contains("<value>Load KF…</value>", resources, StringComparison.Ordinal);
     }
 
     [Fact]

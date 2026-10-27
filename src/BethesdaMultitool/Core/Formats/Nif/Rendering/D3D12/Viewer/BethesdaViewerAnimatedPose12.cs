@@ -175,6 +175,30 @@ internal sealed class BethesdaViewerAnimatedPose12
 
     internal bool HasAnimatedGeometry => _parts.Length > 0;
 
+    /// <summary>Explicit composed update history, independent of render/settlement draw count.</summary>
+    internal double NeutralPosePlaybackElapsedSeconds => _evaluator?.NeutralPosePlaybackElapsedSeconds ?? 0;
+
+    /// <summary>Advances source clocks once and invalidates staged geometry only after success.</summary>
+    internal void AdvanceSource(float deltaSeconds)
+    {
+        if (_evaluator is null) throw new InvalidOperationException("No source evaluator is available.");
+        _evaluator.AdvanceSource(deltaSeconds);
+        _posePrepared = false;
+    }
+
+    /// <summary>Validates a complete explicit history before publishing a replacement capture pose.</summary>
+    internal void ReplaySourceHistory(IReadOnlyList<float> updateDeltas, CancellationToken cancellationToken = default)
+    {
+        if (_evaluator is null) throw new InvalidOperationException("No source evaluator is available.");
+        _evaluator.ValidateSourceHistory(updateDeltas, cancellationToken);
+        foreach (var delta in updateDeltas)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            _evaluator.AdvanceSource(delta, cancellationToken);
+        }
+        _posePrepared = false;
+    }
+
     /// <summary>Samples the same node worlds, visibility and stitched vertices used by native uploads before camera framing.</summary>
     /// <param name="clockSeconds">The explicit clip clock, also used for the subsequent native frame.</param>
     /// <param name="speechFrame">Optional existing speech sample; portrait callers decline speech.</param>
