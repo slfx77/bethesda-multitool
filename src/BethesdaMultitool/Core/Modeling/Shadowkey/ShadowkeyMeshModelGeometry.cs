@@ -5,7 +5,7 @@ using Slfx77.Multitool.Core.Models;
 
 namespace BethesdaMultitool.Core.Modeling.Shadowkey;
 
-/// <summary>The geometry of one Shadowkey mesh record over its UV vertex domain (<see cref="ShadowkeyMeshModelGeometry.Build" />).</summary>
+/// <summary>The geometry of one Shadowkey mesh record over its UV vertex domain (<see cref="ShadowkeyMeshModelGeometry.Build(ShadowkeyMesh, bool, CancellationToken)" />).</summary>
 /// <param name="Vertices">One vertex per UV index, in stored UV order.</param>
 /// <param name="Indices">The stored UV index triples of the faces, as stored.</param>
 /// <param name="Owners">The owner record vertex of every UV-domain vertex.</param>

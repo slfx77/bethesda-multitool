@@ -91,7 +91,7 @@ internal readonly record struct BosTextureUpload(
 ///     <para>
 ///         ⚠ <b>NEAR MISS.</b> A rule accepting ANY zero tail would also type SFX.CLP #2B6F780D and #65389D9E
 ///         (128 × 128 and 128 × 64, flags 0x280 and 0x80): 1,616-byte sections that declare one empty A+D packet and
-///         carry 1,472 zero bytes, with no IMAGE transfer, so <see cref="Parse" /> refuses them and a clump render that
+///         carry 1,472 zero bytes, with no IMAGE transfer, so <see cref="Parse(ReadOnlySpan{byte}, string)" /> refuses them and a clump render that
 ///         parses every probe hit would throw. ⛔ A bound fitted to the fly-swarm alone (64 bytes) leaves 99 decodable,
 ///         DDF-referenced textures refused. The type control holds for every rule from exact to any tail: none claims
 ///         a VAGp sound, a PS2 object mesh, an Xbox texture or a streamed pack, and none claims an Xbox section. The

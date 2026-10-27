@@ -57,7 +57,7 @@ internal static class AssetKindLabels
     };
 
     /// <summary>One Shared filter option per kind present, in the census's display order, carrying its leaf count.</summary>
-    /// <param name="census">The kinds present in a source, as <see cref="AssetKindCensus.Present" /> returns them.</param>
+    /// <param name="census">The kinds present in a source, as <see cref="AssetKindCensus.Present(AssetNode)" /> returns them.</param>
     /// <returns>Options ready for <see cref="BrowserTypeFilterSelection.ReplaceOptions" />.</returns>
     internal static IReadOnlyList<BrowserTypeFilterOption> CreateFilterOptions(IEnumerable<AssetKindCount> census)
     {
