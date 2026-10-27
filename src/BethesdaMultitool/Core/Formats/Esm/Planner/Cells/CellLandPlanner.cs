@@ -84,7 +84,9 @@ public static class CellLandPlanner
             // LAND (or none): the parse then keeps the cell's own LAND in OwnLandHeightmap/OwnLandVisualData, and
             // only that is this cell's to emit (CellLinkageHandler.InheritTerrainFromParentWorldspaces).
             var ownLandMovedAside = cell.OwnLandHeightmap is not null || cell.OwnLandVisualData is not null;
-            var ownHeightmap = ownLandMovedAside ? cell.OwnLandHeightmap : cell.Heightmap;
+            // CreateLandscape's flat plane is the engine's, never the cell's own LAND (LandHeightmap.IsEngineDefault):
+            // no LAND is planned from it and no provenance diagnostic is raised for it.
+            var ownHeightmap = EngineDefaultLandPlane.RecordHeights(ownLandMovedAside ? cell.OwnLandHeightmap : cell.Heightmap);
             var fallbackHeightmap = ownHeightmap is { ExactHeights: null } && IsUsable(ownHeightmap)
                 ? ownHeightmap
                 : null;

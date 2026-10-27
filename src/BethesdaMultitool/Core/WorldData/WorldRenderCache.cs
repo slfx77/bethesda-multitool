@@ -557,6 +557,16 @@ internal sealed class WorldRenderCache : ITrackableResource
     internal static float? ResolveEffectiveWaterHeight(
         CellRecord cell, float? defaultWaterHeight, bool defaultRequiresCellHasWater = false)
     {
+        var height = ResolveAuthoredWaterHeight(cell, defaultWaterHeight, defaultRequiresCellHasWater);
+        // A cell drawing CreateLandscape's flat plane keeps its water as the engine's first load leaves it: only when
+        // the cell flags Has-Water and the water lies above the plane (EngineDefaultLandPlane.KeepsWater; FO3NV-B9,
+        // SK-B4-water, OB-B4). Every other cell keeps the water resolved below, as before.
+        return height is { } water && !EngineDefaultLandPlane.KeepsWater(cell, water) ? null : height;
+    }
+
+    private static float? ResolveAuthoredWaterHeight(
+        CellRecord cell, float? defaultWaterHeight, bool defaultRequiresCellHasWater)
+    {
         // Sentinel XCLW (float.MaxValue) on a cell means "no explicit override — use the
         // worldspace default," NOT "this cell has no water." Vanilla WastelandNV's Colorado
         // river cells follow exactly this pattern: HasWater flag is set, XCLW is the

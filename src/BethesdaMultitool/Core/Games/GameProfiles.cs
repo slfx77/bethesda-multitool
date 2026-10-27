@@ -15,17 +15,29 @@ public static class GameProfiles
     /// </summary>
     public const BethesdaGame DefaultGame = BethesdaGame.FalloutNewVegas;
 
-    // Engine-default landscape textures (the SDefaultLandDiffuseTexture ini value). FO3/FNV share the
-    // FNV path, which is also the fallback for games without a verified default (Starfield).
+    // Engine-default landscape textures. FO3/FNV share the FNV path, which is also the fallback for games without a
+    // verified default (Starfield). Each engine builds its default land texture in code, never as a form, and binds it
+    // as the base of every quadrant without BTXT, as every FormID-0 ATXT and on the flat default plane
+    // (TestOutput/flat-default-land-20261026; docs/formats/landscape-default-plane-20261026.md):
+    //   - Fallout 3 / New Vegas: 'Landscape\' + the INI setting sDefaultLandDiffuseTexture (and ...Normal...), whose
+    //     code default every shipped Fallout_default.ini repeats (FO3NV-A5, A6; files in FO3 'Fallout - Textures.bsa',
+    //     NV 'Fallout - Textures2.bsa', FO3NV-A7).
+    //   - Skyrim (TESV.exe 1.9.32; SE the same): 'Landscape\' + sDefaultLandDiffuseTexture:Landscape, whose code default
+    //     is 'Dirt02.dds' ('Dirt02_N.dds' for the normal) and which no shipped INI sets (SK-A5-ini-defaults,
+    //     SK-A5-texture-object, SK-C-se). BMT bound Dirt01 until 2026-10-26: both files ship in 'Skyrim - Textures.bsa',
+    //     so file presence cannot tell them apart; the code read and its emulation do.
+    //   - Oblivion (1.2.0416): a code literal, 'Default.DDS', loaded as Textures\Landscape\Default.DDS (OB-A4, no INI);
+    //     the land shader derives the normal map as <name>_n (OB-A6, partly read). BMT bound TerrainHDDirt01 until
+    //     2026-10-26; both files ship in 'Oblivion - Textures - Compressed.bsa'.
     private const string FalloutDiffuse = @"textures\landscape\DirtWasteland01.dds";
     private const string FalloutNormal = @"textures\landscape\DirtWasteland01_N.dds";
     private const string CommonwealthDiffuse = @"textures\landscape\ground\CommonwealthDefault01_d.dds";
     private const string CommonwealthNormal = @"textures\landscape\ground\CommonwealthDefault01_N.dds";
-    private const string SkyrimDiffuse = @"textures\landscape\Dirt01.dds";
-    private const string SkyrimNormal = @"textures\landscape\Dirt01_n.dds";
-    private const string OblivionDiffuse = @"textures\landscape\TerrainHDDirt01.dds";
+    private const string SkyrimDiffuse = @"textures\landscape\Dirt02.dds";
+    private const string SkyrimNormal = @"textures\landscape\Dirt02_N.dds";
+    private const string OblivionDiffuse = @"textures\landscape\Default.dds";
 
-    private const string OblivionNormal = @"textures\landscape\TerrainHDDirt01_n.dds";
+    private const string OblivionNormal = @"textures\landscape\Default_n.dds";
 
     // Morrowind hardcodes its default (no ini setting): "_land_default.tga" is embedded in
     // Morrowind.exe at 0x3A7750 beside the LandTexture error strings ("Land (%i, %i) unable to load

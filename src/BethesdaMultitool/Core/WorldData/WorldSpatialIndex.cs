@@ -927,21 +927,30 @@ internal sealed class WorldSpatialIndex
             return !candidate.IsUnresolvedBucket;
         }
 
-        var candidateHasTerrain = HasTerrain(candidate);
-        var existingHasTerrain = HasTerrain(existing);
-        if (candidateHasTerrain != existingHasTerrain)
+        var candidateTerrain = TerrainRank(candidate);
+        var existingTerrain = TerrainRank(existing);
+        if (candidateTerrain != existingTerrain)
         {
-            return candidateHasTerrain;
+            return candidateTerrain > existingTerrain;
         }
 
         return candidate.FormId < existing.FormId;
     }
 
-    private static bool HasTerrain(CellRecord cell)
+    /// <summary>
+    ///     2 for authored terrain (record heights, LAND visual data or a runtime mesh), 1 for the engine's flat default
+    ///     plane alone, 0 for none: a cell with authored terrain wins its grid over one holding only the plane.
+    /// </summary>
+    private static int TerrainRank(CellRecord cell)
     {
-        return cell.Heightmap is not null ||
-               cell.LandVisualData?.HasAny == true ||
-               cell.RuntimeTerrainMesh is not null;
+        if (cell.Heightmap is { IsEngineDefault: false } ||
+            cell.LandVisualData?.HasAny == true ||
+            cell.RuntimeTerrainMesh is not null)
+        {
+            return 2;
+        }
+
+        return cell.Heightmap is not null ? 1 : 0;
     }
 
     private static bool WorldspaceMatches(uint? attributionWorldspace, uint? activeWorldspace)

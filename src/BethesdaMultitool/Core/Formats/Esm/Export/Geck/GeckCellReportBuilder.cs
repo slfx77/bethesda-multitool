@@ -94,12 +94,19 @@ internal static class GeckCellReportBuilder
             sections.Add(new ReportSection("Environment", envFields));
         }
 
-        // Heightmap
-        if (cell.Heightmap != null)
+        // Heightmap: a LAND record's heights. CreateLandscape's flat plane is the engine's, labeled and never valued.
+        if (cell.Heightmap is { IsEngineDefault: false } recordHeights)
         {
             sections.Add(new ReportSection("Heightmap",
             [
-                new ReportField("Height Offset", ReportValue.Float(cell.Heightmap.HeightOffset))
+                new ReportField("Height Offset", ReportValue.Float(recordHeights.HeightOffset))
+            ]));
+        }
+        else if (cell.Heightmap is not null)
+        {
+            sections.Add(new ReportSection("Heightmap",
+            [
+                new ReportField("Source", ReportValue.String("Engine default plane (no LAND heights)"))
             ]));
         }
 
@@ -590,10 +597,15 @@ internal static class GeckCellReportBuilder
         sb.AppendLine($"Endianness:     {(cell.IsBigEndian ? "Big-Endian (Xbox 360)" : "Little-Endian (PC)")}");
         sb.AppendLine($"Offset:         0x{cell.Offset:X8}");
 
-        if (cell.Heightmap != null)
+        if (cell.Heightmap is { IsEngineDefault: false } recordHeights)
         {
             sb.AppendLine();
-            sb.AppendLine($"Heightmap:      Found (offset: {cell.Heightmap.HeightOffset:F1})");
+            sb.AppendLine($"Heightmap:      Found (offset: {recordHeights.HeightOffset:F1})");
+        }
+        else if (cell.Heightmap is not null)
+        {
+            sb.AppendLine();
+            sb.AppendLine("Heightmap:      Engine default plane (no LAND heights)");
         }
 
         AppendPlacedObjects(sb, cell.PlacedObjects, resolver);

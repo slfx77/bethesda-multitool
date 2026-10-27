@@ -192,11 +192,25 @@ public record CellRecord : IReflectedEsmModel
     ///     In a child worldspace this can be the terrain the cell holds from another worldspace's cell (Fallout 3,
     ///     New Vegas and Skyrim WRLD PNAM bit 0, or the TES4-era WNAM rule): the object's
     ///     <c>SourceParentCellFormId</c> names that cell, and <see cref="OwnLandHeightmap" /> keeps this cell's own,
-    ///     if it has one. Under PNAM bit 0 it is the engine's flat default grid, with no provenance stamp, where that
-    ///     worldspace has no LAND heights at the grid. <see cref="HiddenLandQuadrants" /> says which part of it the
-    ///     engine draws.
+    ///     if it has one. It can also be TESObjectLAND::CreateLandscape's flat grid, which no record stores, with no
+    ///     provenance stamp: under PNAM bit 0 where the source worldspace has no LAND heights at the grid
+    ///     (<see cref="LandHeightmapOrigin.EngineDefaultRemapped" />), and in Fallout 3, New Vegas, Skyrim and Oblivion
+    ///     worldspaces that do not remap their LAND where the cell has no LAND record
+    ///     (<see cref="LandHeightmapOrigin.EngineDefaultNoLand" />) or its LAND has no VHGT
+    ///     (<see cref="LandHeightmapOrigin.EngineDefaultNoHeights" />); <see cref="LandHeightmap.Origin" /> says which.
+    ///     <see cref="HiddenLandQuadrants" /> says which part of it the engine draws.
     /// </summary>
     public LandHeightmap? Heightmap { get; set; }
+
+    /// <summary>
+    ///     True when a LAND record belongs to this cell, with or without VHGT or visual subrecords. The parse sets it from
+    ///     every LAND header the file's group structure parents to the cell (<c>EsmRecordScanResult.LandToCellMap</c>: a
+    ///     LAND holding only DATA reaches no terrain field) and from any terrain attached, Oblivion's pre-release relic
+    ///     LANDs excepted; the load-order view sets it from every winning LAND identity. Settable, as
+    ///     <see cref="Heightmap" /> is, for the in-place attach. A gridded cell without one draws CreateLandscape's flat
+    ///     grid in game where its worldspace does not remap its LAND.
+    /// </summary>
+    public bool HasLandRecord { get; set; }
 
     /// <summary>
     ///     VHGT parsed directly from an authored/captured LAND record before runtime terrain

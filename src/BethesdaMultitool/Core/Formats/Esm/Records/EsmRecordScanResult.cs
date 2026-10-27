@@ -15,6 +15,13 @@ public record EsmRecordScanResult
     public BethesdaGame Game { get; set; } = BethesdaGame.Unknown;
 
     /// <summary>
+    ///     The plugin header's MAST count: a record whose FormID file index is at least this is the plugin's own. Null
+    ///     for a memory dump or an unread header. A plugin parsed alone draws CreateLandscape's flat plane under a CELL
+    ///     without a LAND record only when it owns the CELL (<c>EngineDefaultLandScope.Plugin</c>).
+    /// </summary>
+    public int? PluginMasterCount { get; set; }
+
+    /// <summary>
     ///     True when the source is a Morrowind (TES3) plugin. TES3 uses a flat record stream with
     ///     4-byte subrecord sizes and wholly different record/subrecord layouts, so the TES4 typed
     ///     parsers do not apply. This framing marker, not <see cref="Game" />, selects the TES3 parser in

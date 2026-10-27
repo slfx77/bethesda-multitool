@@ -14,7 +14,8 @@ namespace BethesdaMultitool.Tests.Core.Semantic.LoadOrder;
 ///     over its Load Order) merges plugins each parsed alone, so each applied the Fallout 3 / New Vegas / Skyrim WRLD
 ///     PNAM bit 0 rule and the engine's land cull to itself only.
 ///     <c>CellLinkageHandler.ApplyParentLandRulesToMergedRecords</c> applies them again over the merged records
-///     (TestOutput/pnam-parent-terrain-20261022, round 4).
+///     (TestOutput/pnam-parent-terrain-20261022, round 4), and re-derives TESObjectLAND::CreateLandscape's flat plane
+///     over them, Oblivion included (TestOutput/flat-default-land-20261026).
 /// </summary>
 public sealed class MergedParentLandTests
 {
@@ -167,6 +168,9 @@ public sealed class MergedParentLandTests
         var twin = Cell(merged, ChildCellEast);
         Assert.Same(ownVisualDataOnly, twin.LandVisualData);
         Assert.Null(twin.OwnLandVisualData);
+        // Its LAND has no heights and the world no longer remaps, so it loads over CreateLandscape's flat grid at
+        // Megaton's own default land height (no DNAM: -2048.0; near miss: no terrain under the visual data).
+        AssertPlane(LandHeightmapOrigin.EngineDefaultNoHeights, -256f, twin.Heightmap);
     }
 
     [Fact]
@@ -266,19 +270,163 @@ public sealed class MergedParentLandTests
         Assert.Null(Cell(dump, ChildCellEast).Heightmap);
     }
 
-    [Fact]
-    public void OtherGamesAreLeftAsMerged()
+    [Theory]
+    [InlineData(BethesdaGame.Oblivion)]
+    [InlineData(BethesdaGame.Fallout4)]
+    public void OtherGamesKeepCellsWithRecordHeightsAsMerged(BethesdaGame game)
     {
-        // The TES4-era rule runs per plugin only; the helper copies and resets nothing outside the three games.
-        var oblivion = Parsed(BethesdaGame.Oblivion,
+        // The TES4-era rule runs per plugin only and Fallout 4's land rules are unread, so the helper resets nothing;
+        // Oblivion re-derives only CreateLandscape's flat plane, which never writes a cell with record heights, so that
+        // cell stays the merged instance the plugins' parses share (near miss: copying every gridded cell).
+        var first = Parsed(game,
             World(Wasteland, null, null, null, GridCell(WastelandCell, Wasteland, 1, 1, Heightmap(5f, WastelandCell))));
-        var merged = oblivion.MergeWith(Parsed(BethesdaGame.Oblivion, World(Megaton, Wasteland, MegatonFlags, null)));
+        var merged = first.MergeWith(Parsed(game, World(Megaton, Wasteland, MegatonFlags, null)));
         merged.RelinkWorldspaceCells();
         var before = Assert.Single(merged.Cells);
 
         CellLinkageHandler.ApplyParentLandRulesToMergedRecords(merged);
 
         Assert.Same(before, Assert.Single(merged.Cells));
+    }
+
+    [Fact]
+    public void OblivionMerge_RedrawsPlanesOnlyInWorldsWithoutAResolvedWnam()
+    {
+        // Oblivion draws CreateLandscape's flat plane at -2048.0 in every world whose WNAM does not resolve, whatever its
+        // DNAM. A plugin parsed without the child world's parent laid a plane under the child's LAND-less cell; merged,
+        // the WNAM resolves, the child remaps and the plane goes (near miss: keeping the plugin's plane). The parent
+        // world's LAND-less referenced cell holds the plane at -256 (near miss: the DNAM's 125).
+        var master = Parsed(BethesdaGame.Oblivion,
+            World(Wasteland, null, null, 1000f,
+                GridCell(WastelandCell, Wasteland, 1, 1, Heightmap(5f, WastelandCell)),
+                GridCell(WastelandCellEast, Wasteland, 2, 1, reference: ChildReference + 2)));
+        var plugin = Parsed(BethesdaGame.Oblivion,
+            World(Megaton, Wasteland, null, null, GridCell(ChildCellEast, Megaton, 2, 1, reference: ChildReference)));
+        var pluginPlane = Cell(plugin, ChildCellEast).Heightmap;
+        Assert.Equal(LandHeightmapOrigin.EngineDefaultNoLand, pluginPlane?.Origin);
+
+        var merged = master.MergeWith(plugin);
+        merged.RelinkWorldspaceCells();
+        CellLinkageHandler.ApplyParentLandRulesToMergedRecords(merged);
+
+        Assert.Null(Cell(merged, ChildCellEast).Heightmap);
+        AssertPlane(LandHeightmapOrigin.EngineDefaultNoLand, -256f, Cell(merged, WastelandCellEast).Heightmap);
+        Assert.Equal(5f, Cell(merged, WastelandCell).Heightmap?.HeightOffset);
+        // The plugin's parse keeps its plane: the merge copied the cell before writing it.
+        Assert.Same(pluginPlane, Cell(plugin, ChildCellEast).Heightmap);
+    }
+
+    [Fact]
+    public void DlcOverrideWithoutLand_KeepsTheMastersLand()
+    {
+        // A later plugin overrides a referenced Wasteland CELL and ships no LAND for it; judged alone, its parse laid a
+        // flat plane there. The engine still loads the master's LAND for the cell, and the merge keeps it (near miss: the
+        // override's plane winning over the master's heights, the order MergeCellPair takes for any other heightmap).
+        var masterLand = Heightmap(5f, WastelandCell);
+        var master = Parsed(BethesdaGame.Fallout3,
+            World(Wasteland, null, null, null, GridCell(WastelandCell, Wasteland, 1, 1, masterLand)));
+        var dlc = Parsed(BethesdaGame.Fallout3,
+            World(Wasteland, null, null, null, GridCell(WastelandCell, Wasteland, 1, 1, reference: ChildReference)));
+        Assert.Equal(LandHeightmapOrigin.EngineDefaultNoLand, Cell(dlc, WastelandCell).Heightmap?.Origin);
+
+        var merged = master.MergeWith(dlc);
+        merged.RelinkWorldspaceCells();
+        CellLinkageHandler.ApplyParentLandRulesToMergedRecords(merged);
+
+        Assert.Same(masterLand, Cell(merged, WastelandCell).Heightmap);
+    }
+
+    [Fact]
+    public void LaterLandWithoutVhgtDrawsItsPlaneOverTheMastersHeights()
+    {
+        // A later plugin's LAND for the cell has no VHGT (its parse holds the plane under it, HasLandRecord set). That
+        // LAND wins and loads over CreateLandscape's grid, so the merged cell draws the plane, not the master's heights
+        // (near miss: the master's heights filling in, as they do under an override without a LAND).
+        var master = Parsed(BethesdaGame.FalloutNewVegas,
+            World(Wasteland, null, null, null, GridCell(WastelandCell, Wasteland, 1, 1, Heightmap(5f, WastelandCell))));
+        var laterCell = GridCell(WastelandCell, Wasteland, 1, 1);
+        laterCell.HasLandRecord = true;
+        var plugin = Parsed(BethesdaGame.FalloutNewVegas, World(Wasteland, null, null, null, laterCell));
+        Assert.Equal(LandHeightmapOrigin.EngineDefaultNoHeights, Cell(plugin, WastelandCell).Heightmap?.Origin);
+
+        var merged = master.MergeWith(plugin);
+        merged.RelinkWorldspaceCells();
+        CellLinkageHandler.ApplyParentLandRulesToMergedRecords(merged);
+
+        var cell = Cell(merged, WastelandCell);
+        Assert.True(cell.HasLandRecord);
+        AssertPlane(LandHeightmapOrigin.EngineDefaultNoHeights, -256f, cell.Heightmap);
+    }
+
+    [Fact]
+    public void MergedPlaneTakesTheMergedDnam()
+    {
+        // A later WRLD override changes the DNAM default land height from 1000.0 to 500.0. The master's parse laid its
+        // plane at 1000.0 (VHGT offset 125); merged, the plane is re-derived at the winning record's 500.0 (offset 62.5;
+        // near miss: keeping the master parse's plane). The master's parse keeps its own.
+        var master = Parsed(BethesdaGame.Fallout3,
+            World(Wasteland, null, null, 1000f,
+                GridCell(WastelandCell, Wasteland, 1, 1, Heightmap(5f, WastelandCell)),
+                GridCell(WastelandCellEast, Wasteland, 2, 1, reference: ChildReference)));
+        AssertPlane(LandHeightmapOrigin.EngineDefaultNoLand, 125f, Cell(master, WastelandCellEast).Heightmap);
+        var plugin = Parsed(BethesdaGame.Fallout3, World(Wasteland, null, null, 500f));
+
+        var merged = master.MergeWith(plugin);
+        merged.RelinkWorldspaceCells();
+        CellLinkageHandler.ApplyParentLandRulesToMergedRecords(merged);
+
+        AssertPlane(LandHeightmapOrigin.EngineDefaultNoLand, 62.5f, Cell(merged, WastelandCellEast).Heightmap);
+        AssertPlane(LandHeightmapOrigin.EngineDefaultNoLand, 125f, Cell(master, WastelandCellEast).Heightmap);
+    }
+
+    [Fact]
+    public void MergeReDerivesTheIslandBound()
+    {
+        // A plugin adds two unreferenced LAND-less cells, two and three cells east of the master's LAND. Alone, nothing
+        // authored lies near them, so its parse lays no plane; merged, the master's LAND lies within the bound of the
+        // first, which holds the plane (near miss: keeping the parse's island), and the second stays an island: a plane
+        // is not authored content (near miss: the bound growing cell by cell across the grid).
+        var master = Parsed(BethesdaGame.Fallout3,
+            World(Wasteland, null, null, null, GridCell(WastelandCell, Wasteland, 1, 1, Heightmap(5f, WastelandCell))));
+        var plugin = Parsed(BethesdaGame.Fallout3,
+            World(Wasteland, null, null, null,
+                GridCell(0x01000830, Wasteland, 3, 1), GridCell(0x01000831, Wasteland, 4, 1)));
+        Assert.Null(Cell(plugin, 0x01000830).Heightmap);
+
+        var merged = master.MergeWith(plugin);
+        merged.RelinkWorldspaceCells();
+        CellLinkageHandler.ApplyParentLandRulesToMergedRecords(merged);
+
+        AssertPlane(LandHeightmapOrigin.EngineDefaultNoLand, -256f, Cell(merged, 0x01000830).Heightmap);
+        Assert.Null(Cell(merged, 0x01000831).Heightmap);
+    }
+
+    [Fact]
+    public void DumpPreview_SynthesizesNoPlane()
+    {
+        // A dump preview keeps the terrain its capture selected: BMT reads no LAND presence from a dump, so a dump cell
+        // without captured terrain gets no flat plane (near miss: the load-order scope), while the cull still runs (XCLC
+        // byte 8 = 0x02 hides south-east). Control: the same records merged as a load order lay the plane.
+        var master = Parsed(BethesdaGame.FalloutNewVegas,
+            World(StripWorld, null, null, null, GridCell(StripCell, StripWorld, 4, 2, Heightmap(5f, StripCell))));
+        var dumpWorld = World(StripWorld, null, null, null,
+            GridCell(StripCell + 1, StripWorld, 5, 2, hideFlags: 0x02, reference: StripReference));
+        var dump = new RecordCollection
+        {
+            Game = BethesdaGame.FalloutNewVegas, Worldspaces = [dumpWorld], Cells = [.. dumpWorld.Cells]
+        };
+
+        var preview = master.MergeWith(dump, carryBaseTerrainIntoCells: false);
+        preview.RelinkWorldspaceCells();
+        CellLinkageHandler.ApplyParentLandRulesToMergedRecords(preview, master, preserveEffectiveTerrain: true);
+        var loadOrder = master.MergeWith(dump);
+        loadOrder.RelinkWorldspaceCells();
+        CellLinkageHandler.ApplyParentLandRulesToMergedRecords(loadOrder);
+
+        Assert.Null(Cell(preview, StripCell + 1).Heightmap);
+        Assert.Equal(0x02, Cell(preview, StripCell + 1).HiddenLandQuadrants);
+        AssertPlane(LandHeightmapOrigin.EngineDefaultNoLand, -256f, Cell(loadOrder, StripCell + 1).Heightmap);
+        Assert.Equal(0x02, Cell(loadOrder, StripCell + 1).HiddenLandQuadrants);
     }
 
     /// <summary>A dump with one captured child and one LAND hole, plus both source-world cells captured.</summary>
@@ -408,5 +556,15 @@ public sealed class MergedParentLandTests
     private static CellRecord Cell(RecordCollection records, uint formId)
     {
         return Assert.Single(records.Cells, cell => cell.FormId == formId);
+    }
+
+    private static void AssertPlane(LandHeightmapOrigin origin, float offset, LandHeightmap? heightmap)
+    {
+        var plane = Assert.IsType<LandHeightmap>(heightmap);
+        Assert.Equal(origin, plane.Origin);
+        Assert.Equal(offset, plane.HeightOffset);
+        Assert.Equal(1089, plane.HeightDeltas.Length);
+        Assert.DoesNotContain(plane.HeightDeltas, static delta => delta != 0);
+        Assert.Null(plane.SourceParentCellFormId);
     }
 }

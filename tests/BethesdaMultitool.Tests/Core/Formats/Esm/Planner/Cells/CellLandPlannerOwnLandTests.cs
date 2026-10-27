@@ -78,12 +78,35 @@ public sealed class CellLandPlannerOwnLandTests
         Assert.Equal("land.captured-heightmap-parent-mismatch", Assert.Single(result.Diagnostics).Code);
     }
 
-    [Fact]
-    public void EngineFlatDefault_IsNeverEmittedAsTheCellsLand()
+    [Theory]
+    [InlineData(LandHeightmapOrigin.EngineDefaultRemapped)]
+    [InlineData(LandHeightmapOrigin.EngineDefaultNoLand)]
+    [InlineData(LandHeightmapOrigin.EngineDefaultNoHeights)]
+    internal void EngineFlatDefault_IsNeverEmittedAsTheCellsLand(LandHeightmapOrigin origin)
     {
-        // Where a PNAM bit 0 child's source has no LAND, the parse gives the cell CreateLandscape's flat grid
-        // with no provenance stamp; the planner refuses it as it refuses a parent's heights (near miss: emitting
-        // a LAND the master never had).
+        // Where a PNAM bit 0 child's source has no LAND, or a cell of a world that does not remap has no LAND or a
+        // LAND without VHGT, the parse gives the cell CreateLandscape's flat grid, marked by its origin. The planner
+        // plans no LAND from it and raises no provenance diagnostic: the grid is the engine's, not a captured LAND
+        // whose source went wrong (near misses: emitting a LAND the master never had, or warning on every plane).
+        var cell = Exterior() with
+        {
+            Heightmap = new LandHeightmap
+            {
+                HeightOffset = -256f, HeightDeltas = new sbyte[33 * 33], Origin = origin
+            }
+        };
+
+        var result = CellLandPlanner.DecideAll([Entry(cell)]);
+
+        Assert.Empty(result.DecisionsByCellSourceFormId);
+        Assert.Empty(result.Diagnostics);
+    }
+
+    [Fact]
+    public void UnstampedRecordHeights_AreRefusedWithTheProvenanceDiagnostic()
+    {
+        // Control for the plane above: the same flat heights read from a LAND record but carrying no provenance stamp
+        // are a captured LAND whose parent is unknown, refused with the diagnostic as before.
         var cell = Exterior() with
         {
             Heightmap = new LandHeightmap { HeightOffset = -256f, HeightDeltas = new sbyte[33 * 33] }

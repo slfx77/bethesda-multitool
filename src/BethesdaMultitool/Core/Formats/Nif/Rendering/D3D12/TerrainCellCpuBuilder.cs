@@ -2,6 +2,7 @@
 using System.Numerics;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.World;
 using BethesdaMultitool.Core.Formats.Esm.Models.World;
+using BethesdaMultitool.Core.Formats.Esm.Terrain;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Gpu;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Terrain;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Textures;
@@ -69,7 +70,9 @@ internal static class TerrainCellCpuBuilder
     ///     Build a <see cref="CellTerrainTextureSet" /> for this cell, including the cardinal
     ///     neighbor edges so the cross-cell blend extends into this cell's edge vertices.
     ///     Returns null when neither this cell nor any neighbor has LAND texture data — the
-    ///     downstream code paints the cell as engine-default in that case.
+    ///     downstream code paints the cell as engine-default in that case. Also null for the engine's
+    ///     flat default plane without layers of its own (EngineDefaultLandPlane.DrawsDefaultTextureAlone):
+    ///     the engine draws the default land texture alone there, edges included.
     /// </summary>
     public static CellTerrainTextureSet? BuildCellTextureSet(
         (int gx, int gy) key,
@@ -86,6 +89,15 @@ internal static class TerrainCellCpuBuilder
         {
             return CellTerrainTextureSet.Project(
                 VtexCellWeightTableBuilder.Build(gridSize, key, vtexGrid, cells));
+        }
+
+        // CreateLandscape's flat plane without layers of its own: the engine binds each quad's own textures only and
+        // leaves its layer slots and per-vertex weights zero (FO3NV-A8, SK-A5-binding, OB-A4), so no neighbor's layer
+        // reaches the plane's edge vertices. A null set draws every vertex through the shader's engine-default
+        // fallback; the neighbors still blend toward the plane on their side, as every LAND does here.
+        if (EngineDefaultLandPlane.DrawsDefaultTextureAlone(cell))
+        {
+            return null;
         }
 
         var layers = cell.LandVisualData?.TextureLayers;

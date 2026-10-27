@@ -12,7 +12,9 @@ namespace BethesdaMultitool.Tests.Core.Semantic.LoadOrder;
 ///     The selected view resets every cell to its winning LAND, then applies the Fallout 3 / New Vegas / Skyrim WRLD
 ///     PNAM bit 0 rule and the engine's land cull over the selected records (TestOutput/pnam-parent-terrain-20261022).
 ///     The Fallout 3 and New Vegas World Map draws this view for an ESM or ESP, a single one included, so without the
-///     second step a bit 0 child shows holes and its own unused sculpts. TES4 output of the view is unchanged.
+///     second step a bit 0 child shows holes and its own unused sculpts. TES4 output of the view is unchanged. The same
+///     pass lays TESObjectLAND::CreateLandscape's flat plane in a world that does not remap its LAND, except where the
+///     view cannot know a cell's LAND (TestOutput/flat-default-land-20261026).
 /// </summary>
 public sealed class LoadOrderParentLandTests
 {
@@ -59,10 +61,14 @@ public sealed class LoadOrderParentLandTests
     public void Selected_view_keeps_a_child_without_bit_zero_on_its_own_land()
     {
         // Near miss: a rule keyed on WNAM alone, or on any parent-use flag, would borrow here. The own LAND a plugin
-        // parse set aside is reset, and nothing is hidden without the remap.
+        // parse set aside is reset, and nothing is hidden without the remap. The child does not remap its LAND, so both
+        // LAND-less cells hold CreateLandscape's flat plane at its own default land height (no DNAM: -2048.0), the
+        // referenced one and the empty one beside the owned cell alike (near miss: the parent's 10 and 30).
         var view = View(BethesdaGame.Fallout3, 0x0004);
 
-        Assert.Null(Cell(view, LandlessChildCell).Heightmap);
+        AssertPlane(LandHeightmapOrigin.EngineDefaultNoLand, -256f, Cell(view, LandlessChildCell).Heightmap);
+        AssertPlane(LandHeightmapOrigin.EngineDefaultNoLand, -256f, Cell(view, EmptyChildCell).Heightmap);
+        Assert.False(Cell(view, LandlessChildCell).HasLandRecord);
         Assert.Equal(50f, Cell(view, OwnLandChildCell).Heightmap?.HeightOffset);
         Assert.Null(Cell(view, OwnLandChildCell).OwnLandHeightmap);
         Assert.Equal(0, Cell(view, EmptyChildCell).HiddenLandQuadrants);
@@ -81,6 +87,98 @@ public sealed class LoadOrderParentLandTests
         Assert.Null(Cell(view, OwnLandChildCell).OwnLandHeightmap);
         Assert.Equal(0, Cell(view, EmptyChildCell).HiddenLandQuadrants);
         Assert.Equal(0, Cell(view, ParentCellAt00).HiddenLandQuadrants);
+    }
+
+    [Theory]
+    [InlineData(BethesdaGame.Fallout3)]
+    [InlineData(BethesdaGame.FalloutNewVegas)]
+    [InlineData(BethesdaGame.Skyrim)]
+    public void Selected_view_lays_the_plane_by_the_winning_land_identities(BethesdaGame game)
+    {
+        // Three cells of a world that does not remap, DNAM default land height 1000.0 (VHGT offset 125). Two surviving
+        // LAND identities leave a cell without terrain, and the view cannot tell which LAND the engine loads, so it holds
+        // no plane (near miss: a plane under a LAND record without heights). One LAND with visual data alone holds the
+        // plane under it, and a LAND-less referenced cell holds one too (near miss: -2048.0, ignoring the DNAM).
+        var order = PluginLoadOrder.Create(["A.esm"], false, _ => []);
+        var versions = new List<LoadOrderRecordVersion>
+        {
+            V(ParentWorld, "WRLD"), V(ParentCellAt00, "CELL"), V(ParentCellAt10, "CELL"), V(ParentCellAt20, "CELL"),
+            V(0x900, "LAND"), V(0x904, "LAND"), V(0x905, "LAND"), V(LandlessChildReference, "REFR")
+        };
+        var visuals = new LandVisualData();
+        var records = new RecordCollection
+        {
+            Game = game,
+            Worldspaces = [new() { FormId = ParentWorld, DefaultLandHeight = 1000f }],
+            Cells =
+            [
+                GridCell(ParentCellAt00, ParentWorld, 0), GridCell(ParentCellAt10, ParentWorld, 1),
+                GridCell(ParentCellAt20, ParentWorld, 2, LandlessChildReference)
+            ]
+        };
+        var terrain = new List<SelectedLandComponent>
+        {
+            Land(0x900, ParentCellAt00, 10f), Land(0x904, ParentCellAt00, 20f),
+            new(0x905, ParentCellAt10, "A.esm", "A.esm", 0x905, 24, null, visuals)
+        };
+
+        var view = LoadOrderSelectionView.FromSources(order, LoadOrderRecordIndex.Create(order, versions),
+            [(order.Entries[0], records)], terrain);
+
+        var ambiguous = Cell(view, ParentCellAt00);
+        Assert.True(ambiguous.HasLandRecord);
+        Assert.Null(ambiguous.Heightmap);
+        var withoutHeights = Cell(view, ParentCellAt10);
+        Assert.True(withoutHeights.HasLandRecord);
+        AssertPlane(LandHeightmapOrigin.EngineDefaultNoHeights, 125f, withoutHeights.Heightmap);
+        Assert.Same(visuals, withoutHeights.LandVisualData);
+        var landless = Cell(view, ParentCellAt20);
+        Assert.False(landless.HasLandRecord);
+        AssertPlane(LandHeightmapOrigin.EngineDefaultNoLand, 125f, landless.Heightmap);
+    }
+
+    [Fact]
+    public void Selected_view_with_a_missing_master_lays_no_plane_where_that_master_may_hold_the_land()
+    {
+        // B.esp loads without its master A.esm. A CELL the master owns may hold its LAND there, so it gets no plane even
+        // with a reference (near miss: the reference alone drawing a plane over the master's terrain); B.esp's own
+        // LAND-less CELL beside it gets one. B.esp's own world names a parent only A.esm holds, with PNAM bit 0: it may
+        // remap in game, so no cell of it gets a plane (near miss: the unresolved parent read as no remap), while the
+        // gate stays per world (near miss: no plane anywhere once a master is missing).
+        var order = PluginLoadOrder.Create(["B.esp"], true, _ => ["A.esm"]);
+        const uint masterWorld = 0x01000A10;
+        const uint ownChildWorld = 0x00000A74;
+        const uint masterCell = 0x01000810;
+        const uint ownCell = 0x00000812;
+        const uint ownChildCell = 0x00000814;
+        var versions = new List<LoadOrderRecordVersion>
+        {
+            VB(0x00000A10, masterWorld, "WRLD"), VB(0x01000A74, ownChildWorld, "WRLD"),
+            VB(0x00000810, masterCell, "CELL"), VB(0x01000812, ownCell, "CELL"), VB(0x01000814, ownChildCell, "CELL"),
+            VB(0x01000910, 0x00000910, "REFR"), VB(0x01000911, 0x00000911, "REFR"), VB(0x01000912, 0x00000912, "REFR")
+        };
+        var records = new RecordCollection
+        {
+            Game = BethesdaGame.FalloutNewVegas,
+            Worldspaces =
+            [
+                new() { FormId = 0x00000A10 },
+                new() { FormId = 0x01000A74, ParentWorldspaceFormId = 0x00000A00, ParentUseFlags = 0x0005 }
+            ],
+            Cells =
+            [
+                GridCell(0x00000810, 0x00000A10, 0, 0x01000910), GridCell(0x01000812, 0x00000A10, 1, 0x01000911),
+                GridCell(0x01000814, 0x01000A74, 0, 0x01000912)
+            ]
+        };
+
+        var view = LoadOrderSelectionView.FromSources(order, LoadOrderRecordIndex.Create(order, versions),
+            [(order.Entries[0], records)]);
+
+        Assert.Equal("A.esm", order.GetOwner(masterCell));
+        Assert.Null(Cell(view, masterCell).Heightmap);
+        AssertPlane(LandHeightmapOrigin.EngineDefaultNoLand, -256f, Cell(view, ownCell).Heightmap);
+        Assert.Null(Cell(view, ownChildCell).Heightmap);
     }
 
     private static LoadOrderSelectionView View(BethesdaGame game, ushort childParentUseFlags)
@@ -156,5 +254,20 @@ public sealed class LoadOrderParentLandTests
     private static LoadOrderRecordVersion V(uint id, string signature)
     {
         return new LoadOrderRecordVersion("A.esm", "A.esm", id, id, signature, null, 0, 24);
+    }
+
+    private static LoadOrderRecordVersion VB(uint fileLocal, uint loadOrder, string signature)
+    {
+        return new LoadOrderRecordVersion("B.esp", "B.esp", fileLocal, loadOrder, signature, null, 0, 24);
+    }
+
+    private static void AssertPlane(LandHeightmapOrigin origin, float offset, LandHeightmap? heightmap)
+    {
+        var plane = Assert.IsType<LandHeightmap>(heightmap);
+        Assert.Equal(origin, plane.Origin);
+        Assert.True(plane.IsEngineDefault);
+        Assert.Equal(offset, plane.HeightOffset);
+        Assert.Equal(1089, plane.HeightDeltas.Length);
+        Assert.DoesNotContain(plane.HeightDeltas, static delta => delta != 0);
     }
 }

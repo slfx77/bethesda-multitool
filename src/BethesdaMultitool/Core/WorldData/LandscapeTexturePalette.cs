@@ -293,10 +293,11 @@ internal sealed class LandscapeTexturePalette : IMemoryPressureParticipant, IDis
     }
 
     /// <summary>
-    ///     Sample FNV's engine-default landscape diffuse texture
-    ///     (<c>textures\landscape\DirtWasteland01</c>) at pre-resolved tile-space fractions, from
-    ///     pyramid level <paramref name="mipLevel" />. Returns null only if the BSA doesn't ship that
-    ///     texture, in which case the caller should fall back to a hardcoded RGB tint.
+    ///     Sample the game's engine-default landscape diffuse texture (<c>EngineDefaultLandscapeTexture</c>:
+    ///     Fallout 3 and New Vegas <c>textures\landscape\DirtWasteland01</c>, Skyrim <c>Dirt02</c>, Oblivion
+    ///     <c>Default</c>) at pre-resolved tile-space fractions, from pyramid level <paramref name="mipLevel" />.
+    ///     Returns null only if the BSA doesn't ship that texture, in which case the caller should fall back to a
+    ///     hardcoded RGB tint.
     /// </summary>
     internal (byte R, byte G, byte B)? SampleEngineDefault(float tileFracX, float tileFracY, int mipLevel)
     {

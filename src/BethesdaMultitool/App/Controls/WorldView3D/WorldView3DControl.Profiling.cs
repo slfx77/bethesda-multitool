@@ -612,7 +612,9 @@ public sealed partial class WorldView3DControl
                 if (!p.IsPersistent) cellNonPersistent++;
             }
 
-            var hasTerrain = c.Heightmap is not null || c.RuntimeTerrainMesh is not null;
+            // Authored terrain only: CreateLandscape's flat plane is the engine's (LandHeightmap.IsEngineDefault), so
+            // it neither shapes a subject's frame nor counts toward its cells.
+            var hasTerrain = c.Heightmap is { IsEngineDefault: false } || c.RuntimeTerrainMesh is not null;
             if (hasTerrain) terrainCells++;
             nonPersistent += cellNonPersistent;
             if (cellNonPersistent == 0 && !hasTerrain) continue;

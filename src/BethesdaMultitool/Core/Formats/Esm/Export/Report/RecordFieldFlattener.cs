@@ -605,7 +605,8 @@ internal static class RecordFieldFlattener
             ["IsInterior"] = c.IsInterior.ToString(),
             ["HasWater"] = c.HasWater.ToString(),
             ["Flags"] = c.Flags.ToString(),
-            ["HasHeightmap"] = (c.Heightmap != null).ToString(),
+            // A LAND record's heights; CreateLandscape's flat plane is the engine's, not the record's.
+            ["HasHeightmap"] = (c.Heightmap is { IsEngineDefault: false }).ToString(),
             ["PlacedObjectCount"] = c.PlacedObjects.Count.ToString(),
             ["Worldspace"] = Fmt.FIdN(c.WorldspaceFormId)
         };

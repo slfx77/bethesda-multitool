@@ -356,7 +356,12 @@ internal static class EsmLandEnricher
 
             var key = (wsId, gx, gy);
             masterByGrid.TryGetValue(key, out var slot);
-            masterByGrid[key] = (master.LandVisualData ?? slot.Visual, master.Heightmap ?? slot.Heightmap);
+            // A flat plane never replaces a record heightmap at the grid (LandHeightmap.IsEngineDefault); it still fills a
+            // dump hole whose master cell has no LAND heights, the plane the engine builds there when the cell loads.
+            var heightmap = master.Heightmap is { IsEngineDefault: true } && slot.Heightmap is { IsEngineDefault: false }
+                ? slot.Heightmap
+                : master.Heightmap ?? slot.Heightmap;
+            masterByGrid[key] = (master.LandVisualData ?? slot.Visual, heightmap);
         }
 
         if (masterByGrid.Count == 0)

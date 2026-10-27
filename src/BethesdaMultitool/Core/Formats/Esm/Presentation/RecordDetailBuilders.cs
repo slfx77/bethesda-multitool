@@ -491,7 +491,12 @@ internal static class RecordDetailBuilders
                 RecordDetailHelpers.Scalar("Persistent Cell Container", cell.IsPersistentCell ? "Yes" : "No"),
                 RecordDetailHelpers.Scalar("Virtual Cell", cell.IsVirtual ? "Yes" : "No"),
                 RecordDetailHelpers.Scalar("Unresolved Bucket", cell.IsUnresolvedBucket ? "Yes" : "No"),
-                RecordDetailHelpers.Scalar("Heightmap", cell.Heightmap != null ? "Present" : "Absent"),
+                RecordDetailHelpers.Scalar("Heightmap", cell.Heightmap switch
+                {
+                    { IsEngineDefault: false } => "Present",
+                    not null => "Absent (engine default plane drawn)",
+                    _ => "Absent"
+                }),
                 RecordDetailHelpers.Scalar("Runtime Terrain Mesh",
                     cell.RuntimeTerrainMesh != null ? "Present" : "Absent")
             ]),

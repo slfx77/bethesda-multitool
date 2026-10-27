@@ -201,6 +201,7 @@ public static class EsmFileAnalyzer
                 Game = header != null
                     ? GameDetector.DetectFromBytes(fileData, fileInfo.Name).Game
                     : BethesdaGame.Unknown,
+                PluginMasterCount = header?.Masters.Count,
                 CellToWorldspaceMap = cellToWorldspace,
                 LandToWorldspaceMap = landToWorldspace,
                 CellToRefrMap = cellToRefrMap,

@@ -148,6 +148,9 @@ internal static class HeightmapRenderer
         foreach (var cell in source)
         {
             if (!cell.GridX.HasValue || !cell.GridY.HasValue) continue;
+            // Skip a cell the engine hides whole before decoding it: such a cell, the hidden flat planes of Skyrim's
+            // WRLD DATA 0x10 worlds included, would only be decoded to be dropped.
+            if (LandQuadrants.AllHidden(cell.HiddenLandQuadrants)) continue;
             var terrain = cache?.GetTerrain(cell) ?? DecodedTerrainCell.Decode(cell);
             if (terrain.HasTerrain && !LandQuadrants.AllHidden(terrain.HiddenQuadrants)) cells.Add((cell, terrain));
         }

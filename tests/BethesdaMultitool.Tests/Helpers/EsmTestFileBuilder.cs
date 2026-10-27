@@ -64,6 +64,8 @@ internal sealed class EsmTestFileBuilder
                 parsedRecords, isBigEndian, cellToWorldspace, landToWorldspace, cellToRefr, topicToInfo, landToCell)
             with
             {
+                // As EsmFileAnalyzer records it from the TES4 header (the Plugin scope of CreateLandscape's plane).
+                PluginMasterCount = _masters.Count,
                 PersistentCellContainerFormIds = EsmFileAnalyzer.BuildPersistentCellContainerSet(
                     parsedRecords.Where(r => r.Header.Signature == "CELL")
                         .Select(r => (r.Offset, r.Header.FormId)),
@@ -246,12 +248,50 @@ internal sealed class EsmTestFileBuilder
             ms.Write(BuildRefGrup(cell.FormId, 8, cell.PersistentRefs));
         }
 
-        if (cell.TemporaryRefs.Count > 0)
+        if (cell.TemporaryRefs.Count > 0 || cell.Land is not null)
         {
-            ms.Write(BuildRefGrup(cell.FormId, 9, cell.TemporaryRefs));
+            ms.Write(BuildTemporaryGrup(cell));
         }
 
         return ms.ToArray();
+    }
+
+    /// <summary>The cell's type 9 group: its LAND (when it has one) first, then its temporary references.</summary>
+    private static byte[] BuildTemporaryGrup(CellData cell)
+    {
+        using var ms = new MemoryStream();
+        if (cell.Land is { } land)
+        {
+            ms.Write(BuildLandRecord(land));
+        }
+
+        foreach (var r in cell.TemporaryRefs)
+        {
+            ms.Write(BuildPlacedRefRecord(r));
+        }
+
+        var content = ms.ToArray();
+        var grup = new byte[24 + content.Length];
+        WriteGrupHeaderUint(grup, 0, (uint)grup.Length, cell.FormId, 9);
+        Array.Copy(content, 0, grup, 24, content.Length);
+        return grup;
+    }
+
+    /// <summary>
+    ///     A LAND record: DATA (four flag bytes, all clear) and, when <see cref="LandData.HeightOffset" /> is set, a
+    ///     1,096-byte VHGT (the offset, 1,089 zero deltas, three padding bytes). Without it the LAND holds DATA alone,
+    ///     which EsmWorldExtractor does not extract.
+    /// </summary>
+    private static byte[] BuildLandRecord(LandData land)
+    {
+        if (land.HeightOffset is not { } offset)
+        {
+            return BuildRecord("LAND", land.FormId, 0, ("DATA", new byte[4]));
+        }
+
+        var vhgt = new byte[4 + 33 * 33 + 3];
+        BinaryPrimitives.WriteSingleLittleEndian(vhgt, offset);
+        return BuildRecord("LAND", land.FormId, 0, ("DATA", new byte[4]), ("VHGT", vhgt));
     }
 
     private static byte[] BuildRefGrup(uint cellFormId, int grupType, List<PlacedRefData> refs)
@@ -479,8 +519,19 @@ internal sealed class EsmTestFileBuilder
         /// <summary>Write the CELL without any XCLC (TES4 exterior cells can omit it, e.g. Toddland).</summary>
         public bool OmitXclc { get; init; }
 
+        /// <summary>A LAND record written first in the cell's type 9 group; null writes none.</summary>
+        public LandData? Land { get; init; }
+
         public List<PlacedRefData> PersistentRefs { get; init; } = [];
         public List<PlacedRefData> TemporaryRefs { get; init; } = [];
+    }
+
+    internal sealed class LandData
+    {
+        public required uint FormId { get; init; }
+
+        /// <summary>The VHGT offset (the base height / 8); null writes no VHGT, so the LAND holds DATA alone.</summary>
+        public float? HeightOffset { get; init; }
     }
 
     internal sealed class PlacedRefData

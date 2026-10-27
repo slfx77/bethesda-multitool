@@ -172,19 +172,23 @@ public static class EsmGameplayAuditCommand
         {
             sourceCells.TryGetValue(generatedCell.FormId, out var sourceCell);
             masterCells.TryGetValue(generatedCell.FormId, out var masterCell);
-            var sourceRange = CalculateRange(sourceCell?.Heightmap);
-            var generatedRange = CalculateRange(generatedCell.Heightmap);
-            var masterRange = CalculateRange(masterCell?.Heightmap);
+            // LAND records' heights only: CreateLandscape's flat plane a parse lays down is the engine's, not a LAND.
+            var sourceHeights = RecordHeights(sourceCell);
+            var generatedHeights = RecordHeights(generatedCell);
+            var masterHeights = RecordHeights(masterCell);
+            var sourceRange = CalculateRange(sourceHeights);
+            var generatedRange = CalculateRange(generatedHeights);
+            var masterRange = CalculateRange(masterHeights);
             string landSource;
-            if (generatedCell.Heightmap is null)
+            if (generatedHeights is null)
             {
                 landSource = "none";
             }
-            else if (sourceCell?.Heightmap is not null)
+            else if (sourceHeights is not null)
             {
                 landSource = "source";
             }
-            else if (masterCell?.Heightmap is not null)
+            else if (masterHeights is not null)
             {
                 landSource = "master";
             }
@@ -393,6 +397,11 @@ public static class EsmGameplayAuditCommand
             (false, false, true) => "TypeOnly",
             _ => "Unchanged"
         };
+    }
+
+    private static LandHeightmap? RecordHeights(CellRecord? cell)
+    {
+        return cell?.Heightmap is { IsEngineDefault: false } heights ? heights : null;
     }
 
     private static (float Min, float Max, float Range)? CalculateRange(LandHeightmap? heightmap)

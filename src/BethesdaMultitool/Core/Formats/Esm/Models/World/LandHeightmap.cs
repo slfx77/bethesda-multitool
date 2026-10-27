@@ -14,6 +14,17 @@ public record LandHeightmap : IReflectedEsmModel
     /// <summary>33×33 grid of height deltas (sbyte values).</summary>
     public required sbyte[] HeightDeltas { get; init; }
 
+    /// <summary>
+    ///     What these heights are: a record's (<see cref="LandHeightmapOrigin.Record" />, the default) or
+    ///     TESObjectLAND::CreateLandscape's flat grid, which the engine builds where it reads no LAND heights
+    ///     (<c>CellLinkageHandler.InheritTerrainFromParentWorldspaces</c>). No record stores an engine default: the
+    ///     dmp-to-esm planner never emits one, and record reports and exports leave it out.
+    /// </summary>
+    public LandHeightmapOrigin Origin { get; init; }
+
+    /// <summary>True when these heights are CreateLandscape's flat grid rather than a record's (<see cref="Origin" />).</summary>
+    public bool IsEngineDefault => Origin != LandHeightmapOrigin.Record;
+
     /// <summary>Offset in the dump where VHGT was found.</summary>
     public long Offset { get; init; }
 

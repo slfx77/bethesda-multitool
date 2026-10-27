@@ -109,8 +109,7 @@ internal sealed class CellRecordHandler(RecordParserContext context) : RecordHan
         var skipRelicLands = Context.Game == BethesdaGame.Oblivion;
         foreach (var land in Context.ScanResult.LandRecords)
         {
-            if (skipRelicLands && !land.Header.IsCompressed &&
-                land.BtxtCount == 0 && land.AtxtCount == 0 && land.VtxtCount == 0)
+            if (IsRelicLand(land, skipRelicLands))
             {
                 continue;
             }
@@ -227,6 +226,10 @@ internal sealed class CellRecordHandler(RecordParserContext context) : RecordHan
             terrainMeshByGrid,
             runtimeCellMapEntries,
             refrByFormId);
+
+        // Every cell a LAND record belongs to, VHGT or not: CreateLandscape's flat plane draws under a LAND without VHGT
+        // and differs from the plane a LAND-less cell gets (CellLinkageHandler.InheritTerrainFromParentWorldspaces).
+        MarkLandRecords(cells, LandRecordCellFormIds(Context.ScanResult, skipRelicLands));
 
         // Post-processing: resolve door destinations to linked cells
         ResolveDoorLinks(cells);
@@ -804,8 +807,19 @@ internal sealed class CellRecordHandler(RecordParserContext context) : RecordHan
         List<CellRecord> cells,
         EsmRecordScanResult scanResult)
     {
-        if (cells.Count == 0 || scanResult.LandRecords.Count == 0)
+        if (cells.Count == 0)
         {
+            return;
+        }
+
+        // The pre-release relic gate of the instance attach loop in ParseCells (uncompressed, layer-less LANDs the
+        // engine ignores; the parent-terrain inheritance pass fills the slot instead). The drop needs an affirmative
+        // game: see the full rationale there.
+        var skipRelicLands = scanResult.Game == BethesdaGame.Oblivion;
+        var landRecordCells = LandRecordCellFormIds(scanResult, skipRelicLands);
+        if (scanResult.LandRecords.Count == 0)
+        {
+            MarkLandRecords(cells, landRecordCells);
             return;
         }
 
@@ -818,14 +832,9 @@ internal sealed class CellRecordHandler(RecordParserContext context) : RecordHan
         var visualDataByGrid = new Dictionary<(uint, int, int), LandVisualData>();
         var terrainMeshByGrid = new Dictionary<(uint, int, int), RuntimeTerrainMesh>();
 
-        // Same pre-release-relic gate as the instance attach loop in ParseCells (uncompressed +
-        // layer-less LANDs the engine ignores; the parent-terrain inheritance pass fills the slot
-        // instead — see the full rationale there, incl. why the DROP needs an affirmative game).
-        var skipRelicLands = scanResult.Game == BethesdaGame.Oblivion;
         foreach (var land in scanResult.LandRecords)
         {
-            if (skipRelicLands && !land.Header.IsCompressed &&
-                land.BtxtCount == 0 && land.AtxtCount == 0 && land.VtxtCount == 0)
+            if (IsRelicLand(land, skipRelicLands))
             {
                 continue;
             }
@@ -896,6 +905,8 @@ internal sealed class CellRecordHandler(RecordParserContext context) : RecordHan
                 visualDataByGrid,
                 terrainMeshByGrid);
         }
+
+        MarkLandRecords(cells, landRecordCells);
     }
 
     private Dictionary<uint, RuntimeCellMapEntry> BuildRuntimeCellMapIndex()
@@ -1011,6 +1022,7 @@ internal sealed class CellRecordHandler(RecordParserContext context) : RecordHan
             CapturedLandHeightmap = esm.CapturedLandHeightmap ?? runtime.CapturedLandHeightmap,
             LandVisualData = esm.LandVisualData ?? runtime.LandVisualData,
             RuntimeTerrainMesh = esm.RuntimeTerrainMesh ?? runtime.RuntimeTerrainMesh,
+            HasLandRecord = esm.HasLandRecord || runtime.HasLandRecord,
             HasPersistentObjects = esm.HasPersistentObjects || runtime.HasPersistentObjects,
             IsPersistentCell = esm.IsPersistentCell || runtime.IsPersistentCell,
             IsVirtual = esm.IsVirtual || runtime.IsVirtual,
@@ -1172,6 +1184,85 @@ internal sealed class CellRecordHandler(RecordParserContext context) : RecordHan
         if (land.RuntimeTerrainMesh is { } runtimeTerrainMesh)
         {
             runtimeTerrainMesh.SourceParentCellFormId = parentCellFormId;
+        }
+    }
+
+    /// <summary>
+    ///     Oblivion's pre-release relic LANDs, which the engine ignores (see <see cref="ParseCells" />): uncompressed,
+    ///     with no BTXT, ATXT or VTXT. Only an affirmatively Oblivion scan drops them.
+    /// </summary>
+    private static bool IsRelicLand(ExtractedLandRecord land, bool skipRelicLands)
+    {
+        return skipRelicLands && !land.Header.IsCompressed &&
+               land.BtxtCount == 0 && land.AtxtCount == 0 && land.VtxtCount == 0;
+    }
+
+    /// <summary>
+    ///     The CELLs a LAND record belongs to, VHGT or not (<see cref="CellRecord.HasLandRecord" />). EsmWorldExtractor
+    ///     keeps a LAND only when it holds VHGT, VCLR, VTEX, BTXT, ATXT or VTXT, so a LAND with DATA alone reaches no
+    ///     terrain field (Oblivion.esm 318 such LANDs, all compressed; FalloutNV.esm 6; Measured,
+    ///     TestOutput/flat-default-land-20261026 code review M1). Every LAND header the group structure parents
+    ///     (<see cref="EsmRecordScanResult.LandToCellMap" />) counts, and every extracted LAND with a parent (a memory
+    ///     dump's proximity parentage), the relics excepted: a LAND that never reached LandRecords holds no BTXT, ATXT or
+    ///     VTXT, so its header's compressed flag decides.
+    /// </summary>
+    internal static HashSet<uint> LandRecordCellFormIds(EsmRecordScanResult scanResult, bool skipRelicLands)
+    {
+        var cells = new HashSet<uint>();
+        var extractedByFormId = new Dictionary<uint, ExtractedLandRecord>();
+        foreach (var land in scanResult.LandRecords)
+        {
+            extractedByFormId.TryAdd(land.Header.FormId, land);
+            if (!IsRelicLand(land, skipRelicLands) && land.ParentCellFormId is uint parentCellFormId)
+            {
+                cells.Add(parentCellFormId);
+            }
+        }
+
+        if (scanResult.LandToCellMap.Count == 0)
+        {
+            return cells;
+        }
+
+        if (!skipRelicLands)
+        {
+            cells.UnionWith(scanResult.LandToCellMap.Values);
+            return cells;
+        }
+
+        foreach (var header in scanResult.MainRecords)
+        {
+            if (header.RecordType != "LAND" ||
+                !scanResult.LandToCellMap.TryGetValue(header.FormId, out var parentCellFormId))
+            {
+                continue;
+            }
+
+            var relic = extractedByFormId.TryGetValue(header.FormId, out var extracted)
+                ? IsRelicLand(extracted, skipRelicLands)
+                : !header.IsCompressed;
+            if (!relic)
+            {
+                cells.Add(parentCellFormId);
+            }
+        }
+
+        return cells;
+    }
+
+    /// <summary>
+    ///     Sets <see cref="CellRecord.HasLandRecord" /> on every cell a LAND record belongs to
+    ///     (<paramref name="landRecordCells" />) or that holds record terrain; never clears it.
+    /// </summary>
+    private static void MarkLandRecords(List<CellRecord> cells, HashSet<uint> landRecordCells)
+    {
+        foreach (var cell in cells)
+        {
+            if (landRecordCells.Contains(cell.FormId) || cell.Heightmap is { IsEngineDefault: false } ||
+                cell.LandVisualData is not null || cell.RuntimeTerrainMesh is not null)
+            {
+                cell.HasLandRecord = true;
+            }
         }
     }
 

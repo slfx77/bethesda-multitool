@@ -50,17 +50,26 @@ internal static class WorldMapDataBuilder
             return !candidate.IsUnresolvedBucket;
         }
 
-        var candidateHasTerrain = HasTerrain(candidate);
-        var existingHasTerrain = HasTerrain(existing);
-        if (candidateHasTerrain != existingHasTerrain)
+        var candidateTerrain = TerrainRank(candidate);
+        var existingTerrain = TerrainRank(existing);
+        if (candidateTerrain != existingTerrain)
         {
-            return candidateHasTerrain;
+            return candidateTerrain > existingTerrain;
         }
 
         return candidate.FormId < existing.FormId;
     }
 
     // One structural terrain predicate for the map layer — the grid-lookup tiebreak and the
-    // occupied-cell framing must agree on what "this cell has data" means.
-    private static bool HasTerrain(CellRecord cell) => WorldMapViewportMath.HasTerrainData(cell);
+    // occupied-cell framing must agree on what "this cell has data" means. Authored terrain outranks
+    // the engine's flat default plane, which outranks none.
+    private static int TerrainRank(CellRecord cell)
+    {
+        if (WorldMapViewportMath.HasAuthoredTerrain(cell))
+        {
+            return 2;
+        }
+
+        return WorldMapViewportMath.HasTerrainData(cell) ? 1 : 0;
+    }
 }
