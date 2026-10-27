@@ -4,9 +4,10 @@
 Hop A compares what ``mesh dump`` (and the coverage census of ``mesh fidelity``) say about one cover row with a second
 decoding of the same bytes by ``shadowkey_cover.py``'s decoder (``shadowkey_probe.parse_mesh`` and the zone parsers,
 through the cover tool's document rules: ``uv_owners``, ``frame_positions``, ``texcoords``, ``skin_rgba``,
-``clip_arrays``, ``mesh_sections``, ``mesh_coverage``, ``mesh_diagnostics``, ``winding``, ``terrain_quads``,
-``placement_entries`` and ``zone_expectation``), plan ``docs/design/cut2-shadowkey-reader-plan-20260928.md`` sections 3,
-4 and 8. Nothing here reads, imports or executes BMT's C# readers; the dump is parsed from its JSON.
+``clip_arrays``, ``mesh_sections``, ``mesh_coverage``, ``mesh_diagnostics``, ``winding``, ``zone_surfaces``,
+``terrain_triangles``, ``placement_entries`` and ``zone_expectation``), plan ``docs/design/cut2-shadowkey-reader-plan-20260928.md``
+sections 3, 4 and 8, and the zone face rule of ``docs/formats/shadowkey-6r51-zone-textures-20261026.md``. Nothing here
+reads, imports or executes BMT's C# readers; the dump is parsed from its JSON.
 
 Checks per sample (each mismatch is recorded at its own label, so a control is judged at the label it targets):
 
@@ -14,14 +15,24 @@ Checks per sample (each mismatch is recorded at its own label, so a control is j
                  and frame rows, the document shape (nodes, meshes, skin layer sets, materials, samplers), the units and
                  basis rows of the plan (1/512 m, +Y up, +Z forward, right-handed), the clips' names, timing and tracks,
                  the skin images' originals and descriptors, the diagnostics. Zone: the identity (every pinned zone file
-                 re-hashed), the header, cell, prototype, surface, fog and placement rows, the units and basis (+Z up,
-                 -Y forward), the terrain, sky and placement structure, the diagnostics.
+                 re-hashed), the header and cell rows, the prototype row (payload version 2: ambient light, references,
+                 corners, wall slots, the underside, top and floor surfaces, bytes 33 and 34, the nudge), every field of
+                 the surface row, the terrain row (faces and triangles per node and kind, the folds, the variants
+                 [texture, row, image, material] and the node indices) against ``terrain_triangles``, the fog and
+                 placement rows, the units and basis (+Z up, -Y forward), the terrain structure (the root node and its
+                 roofs and sky lids children, each with its mesh, and their default-on layer sets), the sky and
+                 placement structure, the diagnostics.
   A2 coverage    the census of ``mesh fidelity``'s coverage against the cover tool's (``mesh_coverage`` or the zone
                  expectation's), in order, with NativeOnly reasons and nothing Dropped.
   A3 geometry    slot: per skin mesh the UV-domain positions, texture coordinates, flat zero normals, white colors, point
                  indices and stored UV triangles; the absolute morph targets of every frame; the clip key times and
                  one-hot Step weights of every track; each skin's PNG decoded against the x17 expansion; the unused
-                 vertices' per-frame positions. Zone: the terrain quads by the independent face rule, the palette entries
+                 vertices' per-frame positions. Zone: the terrain by the independent face rule (``terrain_triangles``:
+                 per node the primitives in first-use order of kind, texture and row, three vertices a drawer triangle
+                 with its positions and texture coordinates, flat zero normals, white colors, indices in order, no face
+                 list, each bound to its variant material), every light-row variant (its material opaque, unlit and
+                 single-sided, its sampler Repeat and Nearest, its derived image the base texture's indices with the
+                 .zlu row as PLTE, x17), the palette entries
                  and key and the light table, every .ztx texture (stored and top row first), the sky record, every
                  placement's matrix (exact on quarter turns, within one float32 step otherwise), the placed slot's
                  geometry and the blocked-vertex counts through the document's own matrices (document and legacy map).
@@ -82,6 +93,17 @@ ZONE_PROTOTYPES_KIND = 'bmt.shadowkey.zone.prototypes'
 ZONE_SURFACES_KIND = 'bmt.shadowkey.zone.surfaces'
 ZONE_FOG_KIND = 'bmt.shadowkey.zone.fog'
 ZONE_PLACEMENTS_KIND = 'bmt.shadowkey.zone.placements'
+ZONE_TERRAIN_KIND = 'bmt.shadowkey.zone.terrain'
+# The terrain document's nodes and meshes per terrain node (0 main, 1 roofs, 2 sky lids): the zone stem plus the suffix.
+TERRAIN_SUFFIXES = (' terrain', ' terrain roofs', ' terrain sky lids')
+TERRAIN_LAYER_IDS = (None, 'shadowkey.zone.roofs', 'shadowkey.zone.sky-lids')
+TERRAIN_LAYER_SOURCE = 'bmt.shadowkey.zone.faces'
+LIGHT_ROW_CONTAINER = 'shadowkey-ztx-light-row'
+LIGHT_ROW_RECIPE = 'bmt.shadowkey.zone.light-row/1'
+TERRAIN_SAMPLER = {'wrapU': 'Repeat', 'wrapV': 'Repeat', 'minFilter': 'Nearest', 'magFilter': 'Nearest'}
+PROTOTYPE_KEYS = ('ambientLight', 'padding', 'referenceFloor', 'referenceCeiling', 'floorCorners', 'ceilingCorners',
+                  'wallSlots', 'undersideSurface', 'topSurface', 'floorSurface', 'byte33', 'byte34', 'nudge')
+SURFACE_KEYS = ('log2U', 'log2V', 'offsetU', 'offsetV', 'flags', 'texture', 'drawnTexture')
 
 REPOSITORY = common.REPOSITORY or os.path.dirname(os.path.dirname(os.path.dirname(common.HERE)))
 SAMPLES = os.path.join(REPOSITORY, 'tests', 'BethesdaMultitool.Tests', 'Core', 'Modeling', 'Samples')
@@ -537,8 +559,9 @@ def run_slot_control(name, sample_id, source, document, info, pristine, work_dir
 # --------------------------------------------------------------------------------------------------------------------
 
 class ZoneSource:
-    """One zone's files decoded by the cover tool's decoder: the parsed structures, the terrain quads by the independent
-    face rule and every field of ``shadowkey_cover.zone_expectation`` (the facts the checks compare with)."""
+    """One zone's files decoded by the cover tool's decoder: the parsed structures, the terrain triangles of the
+    independent face rule (``shadowkey_cover.terrain_triangles``) and the meshes they make, and every field of
+    ``shadowkey_cover.zone_expectation`` (the facts the checks compare with)."""
 
     def __init__(self, root, stem, context):
         self.root = root
@@ -571,16 +594,92 @@ class ZoneSource:
         self.sky_owners = cover.uv_owners(self.sky)
         self.entities = probe.parse_ent(self.files[stem + '.ent'])
         self.surfaces = probe.parse_sur(self.files[stem + '.sur'])
+        self.surface_rows = cover.zone_surfaces(self.files[stem + '.sur'])
         pack, records, entity_table = context.zone_tables(root)
         self.records = records
         self.facts = cover.zone_expectation(root, stem, pack, records, entity_table)
-        self.quads = cover.terrain_quads(self.zmp, self.zcp)
+        self.terrain = cover.terrain_triangles(self.zmp, self.zcp, self.surface_rows)
+        self.terrain_meshes = terrain_meshes(self.terrain, stem)
         self.zmp_sha256 = sha256_bytes(self.files[stem + '.zmp'])
 
 
-def terrain_expected(quads, kind):
-    values = [c for k, corners in quads if k == kind for p in corners for c in p]
-    return np.asarray(values, dtype=np.float32).reshape(-1, 3), sum(1 for k, _ in quads if k == kind)
+def terrain_meshes(terrain, stem):
+    """The terrain meshes the reader writes (``ShadowkeyZoneTerrain``), from the oracle's triangles in emission order:
+    per terrain node (0 main, 1 roofs, 2 sky lids) the primitives in first-use order of (kind, texture, row), named
+    ``kind/ztxNN/rRR``, each holding the three vertices of every one of its triangles in emission order (position
+    (x, row, height), texture coordinate (U / 256, V / 256)) and naming the variant material it binds."""
+    nodes = ({}, {}, {})
+    for record in terrain['records']:
+        node, kind, texture, row = record[:4]
+        primitive = nodes[node].setdefault((kind, texture, row), {
+            'name': '%s/ztx%02d/r%02d' % (cover.FACE_KINDS[kind], texture, row),
+            'material': variant_name(stem, texture, row), 'positions': [], 'texCoords': []})
+        for m in range(3):
+            x, r, h, u, v = record[4 + 5 * m:9 + 5 * m]
+            primitive['positions'].append((x, r, h))
+            primitive['texCoords'].append((u / 256.0, v / 256.0))
+    return [list(node.values()) for node in nodes]
+
+
+def variant_name(stem, texture, row):
+    """A light-row variant's material and image name, ``<stem>.ztxNN@rRR``."""
+    return '%s.ztx%02d@r%02d' % (stem, texture, row)
+
+
+def is_variant_name(name, stem):
+    text = str(name or '').lower()
+    return text.startswith((stem + '.ztx').lower()) and '@r' in text
+
+
+def nested_counts(counts):
+    """The oracle's ``node/kind`` counts as the terrain row states them: every node, each with its non-zero kinds."""
+    nested = {node: {} for node in cover.TERRAIN_NODES}
+    for label, count in counts.items():
+        node, kind = label.split('/')
+        nested[node][kind] = count
+    return nested
+
+
+def terrain_nodes(meshes):
+    """The composed node index of each terrain node: the terrain placement comes first, so main is 0, then the roofs
+    and the sky lids nodes that hold a triangle; None for an absent one."""
+    indices, following = [0, None, None], 1
+    for n in (1, 2):
+        if meshes[n]:
+            indices[n] = following
+            following += 1
+    return indices
+
+
+def mesh_positions(primitives):
+    return [p for primitive in primitives for p in primitive['positions']]
+
+
+def rotated_floors(zcp):
+    """The control's .zcp: every floor corner order rotated by one slot."""
+    return [dict(r, floor=tuple(r['floor'][1:]) + (r['floor'][0],)) for r in zcp]
+
+
+def named(elements, name):
+    """(index, element) of the one element of ``elements`` named ``name`` (letter case ignored), else (None, None)."""
+    hits = [(i, e) for i, e in enumerate(elements) if str(e.get('name', '')).lower() == name.lower()]
+    return hits[0] if len(hits) == 1 else (None, None)
+
+
+def element_name(elements, index):
+    """The lower-case name of ``elements[index]``, or the index itself when it names no element."""
+    return str(elements[index].get('name', '')).lower() if isinstance(index, int) and 0 <= index < len(elements) else index
+
+
+def top_down(stored):
+    """A .ztx texture's 16,384 indices top row first (the file stores the bottom row first)."""
+    return np.frombuffer(b''.join(reversed([stored[128 * r:128 * (r + 1)] for r in range(128)])), dtype=np.uint8)
+
+
+def light_row_palette(zlu, row):
+    """A light-row variant's PLTE: .zlu row ``row``'s 256 0x0RGB entries, each 4-bit channel times 17."""
+    entries = struct.unpack_from('<256H', zlu, 512 * row)
+    return [c for e in entries for c in (((e >> 8) & 15) * 17, ((e >> 4) & 15) * 17, (e & 15) * 17)]
 
 
 def mesh_by_suffix(document, suffix):
@@ -622,26 +721,40 @@ def zone_fields(recorder, zone, document, pin_sha256, pins):
         for key, column in (('flags', 0), ('flags2', 1), ('raw', 2), ('prototype', 3)):
             recorder.ints('cells/' + key, cells.get(key) or [], list(columns[column]))
     prototypes = ranged_payloads(document, ZONE_PROTOTYPES_KIND)
-    merged = {}
-    for key in ('shade', 'padding', 'referenceFloor', 'referenceCeiling', 'floorCorners', 'ceilingCorners', 'surfaceSlots', 'edges', 'extra'):
-        merged[key] = [value for row in prototypes for value in row.get(key) or []]
-    recorder.equal('prototypes/count', len(merged['shade']), len(zone.zcp))
-    if len(merged['shade']) == len(zone.zcp):
-        recorder.ints('prototypes/shade', merged['shade'], [r['shade'] for r in zone.zcp])
-        recorder.ints('prototypes/padding', merged['padding'], [r['pad'] for r in zone.zcp])
-        recorder.ints('prototypes/referenceFloor', merged['referenceFloor'], [r['ref'][0] for r in zone.zcp])
-        recorder.ints('prototypes/referenceCeiling', merged['referenceCeiling'], [r['ref'][1] for r in zone.zcp])
-        recorder.ints('prototypes/floorCorners', merged['floorCorners'], [list(r['floor']) for r in zone.zcp])
-        recorder.ints('prototypes/ceilingCorners', merged['ceilingCorners'], [list(r['ceiling']) for r in zone.zcp])
-        recorder.ints('prototypes/surfaceSlots', merged['surfaceSlots'], [list(r['slots']) for r in zone.zcp])
-        recorder.ints('prototypes/edges', merged['edges'], [list(r['edges']) for r in zone.zcp])
-        recorder.ints('prototypes/extra', merged['extra'], [r['extra'] for r in zone.zcp])
+    merged = {key: [value for row in prototypes for value in row.get(key) or []] for key in PROTOTYPE_KEYS}
+    recorder.equal('prototypes/count', len(merged['ambientLight']), len(zone.zcp))
+    if len(merged['ambientLight']) == len(zone.zcp):
+        # The fields read from 6R51.APP (payload version 2): byte 0 the ambient light, the u16 at 34 is byte 34 then
+        # the nudge (byte 35), the probe's four edge bytes are the underside, top and floor surfaces and byte 33.
+        expected = {
+            'ambientLight': [r['shade'] for r in zone.zcp], 'padding': [r['pad'] for r in zone.zcp],
+            'referenceFloor': [r['ref'][0] for r in zone.zcp], 'referenceCeiling': [r['ref'][1] for r in zone.zcp],
+            'floorCorners': [list(r['floor']) for r in zone.zcp], 'ceilingCorners': [list(r['ceiling']) for r in zone.zcp],
+            'wallSlots': [list(r['slots']) for r in zone.zcp], 'undersideSurface': [r['edges'][0] for r in zone.zcp],
+            'topSurface': [r['edges'][1] for r in zone.zcp], 'floorSurface': [r['edges'][2] for r in zone.zcp],
+            'byte33': [r['edges'][3] for r in zone.zcp], 'byte34': [r['extra'] & 0xFF for r in zone.zcp],
+            'nudge': [r['extra'] >> 8 for r in zone.zcp]}
+        for key in PROTOTYPE_KEYS:
+            recorder.ints('prototypes/' + key, merged[key], expected[key])
     _, surfaces = single_payload(recorder, document, ZONE_SURFACES_KIND, 'surfaces', 'Document')
     if surfaces is not None:
         rows = surfaces.get('surfaces') or []
-        # Only the texture index (the last byte, plan section 0.2) has a settled meaning; the other fields are compared
-        # nowhere (the row keeps them; this oracle does not restate a layout the plan leaves open).
-        recorder.equal('surfaces/texture', [r.get('texture') for r in rows], [row[7] for row in zone.surfaces])
+        # Every field is settled since the zone textures (6R51.APP, 2026-10-26): the u and v shifts, the offsets, the
+        # flags, byte 7 as stored and the texture the drawer uses (byte 7 loaded signed, clamped to 0).
+        recorder.equal('surfaces/rows', [[r.get(key) for key in SURFACE_KEYS] for r in rows],
+                       [list(decoded[:5]) + [raw[7], decoded[5]] for raw, decoded in zip(zone.surfaces, zone.surface_rows)])
+    _, terrain_row = single_payload(recorder, document, ZONE_TERRAIN_KIND, 'terrain/row', 'Document')
+    if terrain_row is not None:
+        terrain = zone.terrain
+        nodes = terrain_nodes(zone.terrain_meshes)
+        expected = {
+            'faces': nested_counts(terrain['faces']), 'triangles': nested_counts(terrain['triangles']),
+            'kept': terrain['kept'], 'invertedDropped': terrain['invertedDropped'], 'invertedKept': terrain['invertedKept'],
+            'edgeOn': terrain['edgeOn'], 'degenerate': terrain['degenerate'],
+            'variants': [[texture, row, len(zone.textures) + i, i] for i, (texture, row) in enumerate(terrain['variants'])],
+            'nodes': {'main': nodes[0], 'roofs': nodes[1], 'skyLids': nodes[2]}}
+        for key, value in expected.items():
+            recorder.equal('terrain/row/' + key, terrain_row.get(key), value)
     _, fog = single_payload(recorder, document, ZONE_FOG_KIND, 'fog', 'Document')
     if fog is not None:
         table = zone.inflated['.zfg']
@@ -667,11 +780,32 @@ def zone_fields(recorder, zone, document, pin_sha256, pins):
     basis = document.get('sourceBasis') or {}
     recorder.equal('basis', {k: basis.get(k) for k in ZONE_BASIS}, ZONE_BASIS)
     nodes = node_by_name(document)
+    all_nodes = document.get('nodes') or []
+    meshes = document.get('meshes') or []
     terrain = nodes.get('terrain')
     sky = nodes.get('sky')
-    recorder.equal('structure/terrain', [terrain[1].get('localTransform') if terrain else None,
-                                         mesh_by_suffix(document, ' terrain')[0] is not None],
-                   [IDENTITY, True])
+    # The terrain document is the first placement: its root node (with the main mesh when a main triangle is drawn) at
+    # index 0 holding the roofs and sky lids nodes that have a triangle, each with its own mesh, then the helper root.
+    root_index, root = named(all_nodes, zone.stem + TERRAIN_SUFFIXES[0])
+    children = [c for c in (root or {}).get('children') or []]
+    recorder.equal('structure/terrain', [
+        terrain[1].get('localTransform') if terrain else None, terrain[1].get('children') if terrain else None, root_index,
+        element_name(meshes, (root or {}).get('meshIndex')),
+        [[element_name(all_nodes, c),
+          element_name(meshes, all_nodes[c].get('meshIndex')) if isinstance(c, int) and 0 <= c < len(all_nodes) else None]
+         for c in children]],
+        [IDENTITY, [0], 0, (zone.stem + TERRAIN_SUFFIXES[0]).lower() if zone.terrain_meshes[0] else None,
+         [[(zone.stem + TERRAIN_SUFFIXES[n]).lower()] * 2 for n in (1, 2) if zone.terrain_meshes[n]]])
+    layers = {layer.get('id'): layer for layer in document.get('layerSets') or []}
+    actual_layers, expected_layers = [], []
+    for n in (1, 2):
+        layer = layers.get(TERRAIN_LAYER_IDS[n])
+        actual_layers.append(None if layer is None else [
+            [element_name(all_nodes, m) for m in layer.get('members') or []], layer.get('defaultOn'), layer.get('sourceKind'),
+            layer.get('exclusiveGroup')])
+        expected_layers.append([[(zone.stem + TERRAIN_SUFFIXES[n]).lower()], True, TERRAIN_LAYER_SOURCE, None]
+                               if zone.terrain_meshes[n] else None)
+    recorder.equal('structure/terrainLayerSets', actual_layers, expected_layers)
     recorder.equal('structure/sky', [sky[1].get('localTransform') if sky else None,
                                      ((sky[1].get('presentation') or {}).get('isSky')) if sky else None,
                                      mesh_by_suffix(document, ' sky')[0] is not None],
@@ -803,38 +937,109 @@ def placement_geometry(recorder, zone, document, rule='document'):
     return first_label
 
 
+def terrain_geometry(recorder, zone, document, expected_meshes):
+    """A3 of the terrain meshes against ``expected_meshes`` (``terrain_meshes``): per terrain node the mesh named
+    ``<stem>`` plus its suffix exists exactly when the node holds a drawn triangle, its primitives (name, vertex count)
+    in order, every vertex's position, texture coordinate, zero normal and white color, the indices of each primitive
+    in order, the flat normal mode, no face list, and each primitive's variant material by name."""
+    meshes = document.get('meshes') or []
+    materials = document.get('materials') or []
+    for n, suffix in enumerate(TERRAIN_SUFFIXES):
+        label = 'terrain/' + cover.TERRAIN_NODES[n]
+        expected = expected_meshes[n]
+        _, mesh = named(meshes, zone.stem + suffix)
+        if not expected:
+            recorder.equal(label + '/presence', mesh is not None, False)
+            continue
+        if mesh is None:
+            recorder.fail(label + '/presence', 'presence', '%d primitives expected, no single mesh named %r' % (
+                len(expected), zone.stem + suffix))
+            continue
+        primitives = mesh.get('primitives') or []
+        recorder.equal(label + '/primitives', [[p.get('name'), len(p.get('vertices') or [])] for p in primitives],
+                       [[e['name'], len(e['positions'])] for e in expected])
+        arrays = [vertex_arrays(p) for p in primitives]
+
+        def joined(k, width):
+            return np.concatenate([a[k] for a in arrays]) if arrays else np.zeros((0, width), dtype=np.float32)
+
+        count = sum(len(e['positions']) for e in expected)
+        recorder.floats(label + '/positions', joined(0, 3),
+                        np.asarray([p for e in expected for p in e['positions']], dtype=np.float64).reshape(-1, 3))
+        recorder.floats(label + '/texCoords', joined(3, 2),
+                        np.asarray([t for e in expected for t in e['texCoords']], dtype=np.float64).reshape(-1, 2))
+        recorder.floats(label + '/normals', joined(1, 3), np.zeros((count, 3), dtype=np.float32))
+        recorder.floats(label + '/colors', joined(2, 4), np.ones((count, 4), dtype=np.float32))
+        recorder.ints(label + '/indices', [i for p in primitives for i in p.get('indices') or []],
+                      [i for e in expected for i in range(len(e['positions']))])
+        recorder.equal(label + '/normalMode', [p.get('normalMode') for p in primitives], ['Flat'] * len(primitives))
+        recorder.equal(label + '/faces', [p.get('faces') for p in primitives], [None] * len(primitives))
+        recorder.equal(label + '/materials', [element_name(materials, p.get('materialIndex')) for p in primitives],
+                       [e['material'].lower() for e in expected])
+
+
+def variant_geometry(recorder, zone, document):
+    """A3 of the light-row variants: one material and one derived image per (texture, row) the terrain draws, in
+    first-use order; each material white, opaque, single-sided and unlit through a Repeat/Nearest sampler; each image
+    the base texture's indices with the .zlu row as its PLTE (each 4-bit channel times 17), derived from the base
+    image by the light-row recipe, with no original and no palette binding."""
+    materials = document.get('materials') or []
+    images = document.get('images') or []
+    samplers = document.get('samplers') or []
+    variants = zone.terrain['variants']
+    recorder.equal('terrain/variants/count', [
+        sum(1 for m in materials if is_variant_name(m.get('name'), zone.stem)),
+        sum(1 for i in images if ((i.get('source') or {}).get('container')) == LIGHT_ROW_CONTAINER)],
+        [len(variants), len(variants)])
+    for i, (texture, row) in enumerate(variants):
+        label = 'terrain/variants/%d' % i
+        name = variant_name(zone.stem, texture, row)
+        _, material = named(materials, name)
+        if material is None:
+            recorder.fail(label + '/material', 'presence', 'no single material named %r' % name)
+            continue
+        recorder.equal(label + '/material', [material.get('baseColor'), material.get('alphaMode'), material.get('doubleSided'),
+                                             material.get('unlit')], [[1, 1, 1, 1], 'Opaque', False, True])
+        binding = material.get('texture') or {}
+        sampler_index = binding.get('samplerIndex')
+        sampler = samplers[sampler_index] if isinstance(sampler_index, int) and 0 <= sampler_index < len(samplers) else None
+        recorder.equal(label + '/sampler', {k: sampler.get(k) for k in TERRAIN_SAMPLER} if sampler else None, TERRAIN_SAMPLER)
+        image_index = binding.get('imageIndex')
+        image = images[image_index] if isinstance(image_index, int) and 0 <= image_index < len(images) else None
+        if image is None or texture >= len(zone.textures):
+            recorder.fail(label + '/image', 'presence', 'material %r binds image %r (texture %d of %d)' % (
+                name, image_index, texture, len(zone.textures)))
+            continue
+        source = image.get('source') or {}
+        derivation = source.get('derivation') or {}
+        base_index, _ = named(images, '%s.ztx%02d' % (zone.stem, texture))
+        recorder.equal(label + '/image', [str(image.get('name', '')).lower(), source.get('container'), source.get('origin'),
+                                          source.get('original'), source.get('paletteIndex'), derivation.get('recipe'),
+                                          derivation.get('inputImageIndices')],
+                       [name.lower(), LIGHT_ROW_CONTAINER, 'Derived', None, None, LIGHT_ROW_RECIPE, [base_index]])
+        png = decode_b64((derivation.get('payload') or {}).get('content'))
+        if not png:
+            recorder.fail(label + '/indices', 'presence', 'no derived PNG payload')
+            continue
+        _, mode, palette, indices = png_pixels(png)
+        if indices is None:
+            recorder.fail(label + '/indices', 'value', 'the PNG is %s, not indexed' % mode)
+            continue
+        recorder.equal(label + '/dimensions', list(indices.shape), [128, 128])
+        recorder.ints(label + '/indices', indices.reshape(-1), top_down(zone.textures[texture]))
+        recorder.ints(label + '/plte', list(palette[:768]), light_row_palette(zone.zlu, row))
+
+
 def zone_geometry(recorder, zone, document, rule=None):
     """A3 over one zone document. ``rule`` selects a control's oracle: 'rotated-corners' (the terrain from a .zcp whose
     floor corners are rotated by one slot), 'six-bit-palette' (entries expanded (c << 2) | (c >> 4)), 'unflipped-rows'
     (the .ztx indices in stored order), 'swapped-yaw' and 'legacy' (the placement matrices); None is the plan's rule."""
-    quads = zone.quads
+    expected_meshes = zone.terrain_meshes
     if rule == 'rotated-corners':
-        rotated = [dict(r, floor=tuple(r['floor'][1:]) + (r['floor'][0],)) for r in zone.zcp]
-        quads = cover.terrain_quads(zone.zmp, rotated)
-    _, terrain = mesh_by_suffix(document, ' terrain')
-    if terrain is None:
-        recorder.fail('terrain/presence', 'presence', 'no mesh named "<stem> terrain"')
-    else:
-        primitives = {p.get('name'): p for p in terrain.get('primitives') or []}
-        for kind in cover.FACE_KINDS:
-            expected, count = terrain_expected(quads, kind)
-            primitive = primitives.get(kind)
-            label = 'terrain/' + kind
-            if count == 0:
-                recorder.equal(label + '/presence', primitive is not None, False)
-                continue
-            if primitive is None:
-                recorder.fail(label + '/presence', 'presence', '%d quads expected, no primitive' % count)
-                continue
-            positions, _, _, _ = vertex_arrays(primitive)
-            recorder.floats(label + '/positions', positions, expected)
-            first = 4 * np.arange(count, dtype=np.int64)[:, None]
-            pattern = (first + np.asarray([0, 1, 2, 0, 2, 3], dtype=np.int64)[None, :]).reshape(-1)
-            recorder.ints(label + '/indices', primitive.get('indices') or [], pattern)
-            faces = primitive.get('faces') or {}
-            recorder.ints(label + '/faceSizes', faces.get('faceSizes') or [], np.full(count, 4))
-            recorder.ints(label + '/faceCorners', faces.get('cornerIndices') or [], np.arange(4 * count))
-            recorder.equal(label + '/normalMode', primitive.get('normalMode'), 'Flat')
+        expected_meshes = terrain_meshes(cover.terrain_triangles(zone.zmp, rotated_floors(zone.zcp), zone.surface_rows),
+                                         zone.stem)
+    terrain_geometry(recorder, zone, document, expected_meshes)
+    variant_geometry(recorder, zone, document)
     palettes = document.get('palettes') or []
     if len(palettes) == 1:
         palette = palettes[0]
@@ -914,7 +1119,8 @@ def check_zone(result, zone, document, info, pin_sha256, pins, expectation):
     a2.done('%d census elements' % len(expected_census))
     a3 = common.Recorder(result.check(CHECK_A3))
     zone_geometry(a3, zone, document)
-    a3.done('%d terrain quads, %d textures, %d placements resolved' % (len(zone.quads), len(zone.textures), zone.facts['placements']['resolved']))
+    a3.done('%d terrain triangles through %d light-row variants, %d textures, %d placements resolved' % (
+        zone.terrain['kept'], len(zone.terrain['variants']), len(zone.textures), zone.facts['placements']['resolved']))
     expectations = result.check(CHECK_EXPECTATIONS)
     compare_expectations(expectations, zone.facts, expectation, ZONE_EXPECTATION_KEYS)
     return {'A1': a1.check, 'A2': a2.check, 'A3': a3.check, 'expectations': expectations}
@@ -973,27 +1179,35 @@ def run_zone_control(name, sample_id, zone, document, info, pristine, work_dir):
             'yaw sign swapped' if rule == 'swapped-yaw' else 'legacy map', target[0], target[7], target[3])
         return common.control_verdict(control, recorder.check, pristine['A3'], where, 'value')
     if name == CONTROL_ZONE_CORNERS:
-        control = common.control_record(name, 'terrain/floor/positions')
-        rotated = [dict(r, floor=tuple(r['floor'][1:]) + (r['floor'][0],)) for r in zone.zcp]
-        if terrain_expected(cover.terrain_quads(zone.zmp, rotated), 'floor')[0].tobytes() == terrain_expected(zone.quads, 'floor')[0].tobytes():
-            control['detail'] = 'not applicable: every drawn floor is flat, so a rotated corner order changes no quad'
+        where = 'terrain/main/positions'
+        control = common.control_record(name, where)
+        rotated = terrain_meshes(cover.terrain_triangles(zone.zmp, rotated_floors(zone.zcp), zone.surface_rows), zone.stem)
+        if mesh_positions(rotated[0]) == mesh_positions(zone.terrain_meshes[0]):
+            control['detail'] = 'not applicable: no vertex of the main terrain moves when the floor corners rotate by one slot'
             return control
         zone_geometry(recorder, zone, document, 'rotated-corners')
         control['detail'] = 'the oracle\'s terrain built from floor corners rotated by one slot'
-        return common.control_verdict(control, recorder.check, pristine['A3'], 'terrain/floor/positions', 'value')
+        # The rotation can change which faces and triangles are drawn, so the positions may differ in shape or in value.
+        return common.control_verdict(control, recorder.check, pristine['A3'], where)
     if name == CONTROL_ZONE_VERTEX:
         mutated = json.loads(json.dumps(document))
-        _, terrain = mesh_by_suffix(mutated, ' terrain')
-        primitive = next((p for p in (terrain or {}).get('primitives') or [] if p.get('vertices')), None)
         control = common.control_record(name, None)
-        if primitive is None:
+        target = None
+        for n, suffix in enumerate(TERRAIN_SUFFIXES):
+            _, mesh = named(mutated.get('meshes') or [], zone.stem + suffix)
+            primitive = next((p for p in (mesh or {}).get('primitives') or [] if p.get('vertices')), None)
+            if primitive is not None:
+                target = (n, primitive)
+                break
+        if target is None:
             control['detail'] = 'not applicable: the terrain has no vertex'
             return control
-        where = 'terrain/%s/positions' % primitive.get('name')
+        n, primitive = target
+        where = 'terrain/%s/positions' % cover.TERRAIN_NODES[n]
         primitive['vertices'][0]['position'][2] = float(np.float32(primitive['vertices'][0]['position'][2]) + np.float32(1))
         path = common.write_json(os.path.join(work_dir, 'control-terrain-corner.json'), {'schemaVersion': 1, 'document': mutated})
         zone_geometry(recorder, zone, mutated)
-        control['detail'] = 'corner 0 of the %s primitive raised by 1 in %s' % (primitive.get('name'), path)
+        control['detail'] = 'vertex 0 of the %s primitive %s raised by 1 in %s' % (cover.TERRAIN_NODES[n], primitive.get('name'), path)
         control['files'] = {'dump': path, 'dumpSha256': sha256_file(path)}
         return common.control_verdict(control, recorder.check, pristine['A3'], where, 'value')
     if name == CONTROL_ZONE_PALETTE:
@@ -1084,7 +1298,6 @@ SCOPE_EVIDENCE = {
     'source.opaque-payloads-omitted': 'A1 compares the native rows (header, sequences, frames, unused positions; zone header, '
                                       'cells, prototypes, surfaces, fog, placements) with the decoder',
     'source.palette-provenance-omitted': 'A3 compares the zone palette (original bytes, entries, key, light table) with the decoder',
-    'geometry.source-polygon-topology-omitted': 'A3 compares the terrain quads (the Faces) with the independent face rule',
     'draw.exclusive-layer-morph-omitted': 'SA-K3 option (c), adopted after the plan (owner ruling to confirm): A1 compares every '
                                           'skin node\'s track per clip and A3 its keys; the Blender package animates every skin (C-anim)',
 }
@@ -1093,15 +1306,16 @@ SCOPE_EVIDENCE = {
 class Scope:
     """The Dropped rows a Shadowkey item may carry, scoped by target (plan section 8; cut 1c's SA3 ruling: no blanket
     exemption). Mesh items: the point domain, the opaque payloads and, for a multi-skin record, an unselected skin's morph
-    track. Zone items: the point domain, the opaque payloads, the palette provenance, and the polygon topology of the
-    terrain mesh only. The control target is a primitive where a Faces-Dropped row is outside the scope (a mesh item's
-    first primitive; a zone's sky primitive)."""
+    track. Zone items: the point domain, the opaque payloads and the palette provenance. No primitive states a face list
+    since the zone textures (2026-10-26): the terrain writes three vertices per drawer triangle, and the two triangles of a
+    game quad may take two materials, so a Faces-Dropped row is outside the scope on every target. The control target is a
+    primitive (a mesh item's first; a zone's sky primitive)."""
 
     def __init__(self, document):
         self.document = document
         self.zone = document.get('sourceFormat') == ZONE_FORMAT
         meshes = document.get('meshes') or []
-        self.terrain = {i for i, m in enumerate(meshes) if self.zone and str(m.get('name', '')).endswith(' terrain')}
+        self.terrain = {i for i, m in enumerate(meshes) if self.zone and str(m.get('name', '')).endswith(TERRAIN_SUFFIXES)}
         self.sky = [i for i, m in enumerate(meshes) if self.zone and str(m.get('name', '')).endswith(' sky')]
         groups = {}
         for layer in document.get('layerSets') or []:
@@ -1120,9 +1334,8 @@ class Scope:
         if code == 'source.palette-provenance-omitted':
             return None if self.zone and kind == 'Palette' else 'a palette row outside a zone document'
         if code == 'geometry.source-polygon-topology-omitted':
-            if self.zone and kind == 'Primitive' and target.get('index') in self.terrain:
-                return None
-            return 'Faces are allowed on the zone terrain only (mesh %r)' % target.get('index')
+            return 'no Shadowkey primitive states a face list (the zone terrain writes three vertices a drawer triangle; mesh %r)' % (
+                target.get('index'),)
         if code == 'draw.exclusive-layer-morph-omitted':
             if kind != 'Animation' or not self.unselected_nodes:
                 return 'an exclusive-layer morph omission outside a multi-skin record'
@@ -1142,14 +1355,12 @@ class Scope:
 
     def allowed_rows(self):
         """Rows the scope allows on this document (for the synthetic exercise): the opaque payloads, one point-domain row
-        per primitive with point indices, the palette rows and the terrain Faces rows of a zone."""
+        per primitive with point indices and the palette rows of a zone."""
         rows = [_row('Document', None, None, 'source/opaque-metadata', 'source.opaque-payloads-omitted')]
         for m, mesh in enumerate(self.document.get('meshes') or []):
             for p, primitive in enumerate(mesh.get('primitives') or []):
                 if primitive.get('pointIndices') is not None:
                     rows.append(_row('Primitive', m, p, 'geometry/source-points', 'geometry.source-point-domain-omitted'))
-                if primitive.get('faces') is not None and m in self.terrain:
-                    rows.append(_row('Primitive', m, p, 'geometry/source-faces', 'geometry.source-polygon-topology-omitted'))
         for index, _ in enumerate(self.document.get('palettes') or []):
             rows.append(_row('Palette', index, None, 'source/palette', 'source.palette-provenance-omitted'))
         return rows
@@ -1157,14 +1368,13 @@ class Scope:
     def reasons(self):
         reasons = ['geometry.source-point-domain-omitted', 'source.opaque-payloads-omitted']
         if self.zone:
-            reasons += ['source.palette-provenance-omitted', 'geometry.source-polygon-topology-omitted']
+            reasons += ['source.palette-provenance-omitted']
         elif self.unselected_nodes:
             reasons += ['draw.exclusive-layer-morph-omitted']
         return reasons
 
     def describe(self):
-        scoped = {'geometry.source-polygon-topology-omitted': ' (terrain mesh %s only)' % sorted(self.terrain),
-                  'draw.exclusive-layer-morph-omitted': ' (unselected skin nodes %s only)' % sorted(self.unselected_nodes)}
+        scoped = {'draw.exclusive-layer-morph-omitted': ' (unselected skin nodes %s only)' % sorted(self.unselected_nodes)}
         return '%s item; allowed Dropped reasons: %s' % ('zone' if self.zone else 'mesh', '; '.join(
             '%s%s [%s]' % (code, scoped.get(code, ''), SCOPE_EVIDENCE[code]) for code in self.reasons()))
 

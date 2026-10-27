@@ -85,7 +85,8 @@ public sealed class ShadowkeyZoneLevel2DSourceTests
             new short[] { 0, OneTile, OneTile * 2, OneTile * 3 },
             [OneTile * 4, OneTile * 4, OneTile * 4, OneTile * 4]));
         var source = ShadowkeyZoneLevel2DSource.ForZone(
-            Map(1, 1, static _ => false, static _ => 0), prototypes, scale: 8);
+            Map(1, 1, static _ => false, static _ => 0), prototypes, scale: 8,
+            cancellationToken: TestContext.Current.CancellationToken);
 
         var render = source.Render(Level2DLayer.Floor);
         Assert.NotNull(render);
@@ -116,7 +117,8 @@ public sealed class ShadowkeyZoneLevel2DSourceTests
             new short[] { 0, 0, 0, OneTile * 4 },
             [OneTile * 8, OneTile * 8, OneTile * 8, OneTile * 8]));
         var source = ShadowkeyZoneLevel2DSource.ForZone(
-            Map(1, 1, static _ => false, static _ => 0), prototypes, scale: 8);
+            Map(1, 1, static _ => false, static _ => 0), prototypes, scale: 8,
+            cancellationToken: TestContext.Current.CancellationToken);
 
         var render = source.Render(Level2DLayer.Floor)!.Value;
         var last = render.Width - 1;
@@ -136,7 +138,8 @@ public sealed class ShadowkeyZoneLevel2DSourceTests
     public void TheThreeGeometryLayersAreAlwaysOffered()
     {
         var source = ShadowkeyZoneLevel2DSource.ForZone(
-            Map(2, 2, static _ => false, static _ => 0), FlatRoom());
+            Map(2, 2, static _ => false, static _ => 0), FlatRoom(),
+            cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.Equal(
             new[] { Level2DLayer.Floor, Level2DLayer.Walls, Level2DLayer.Ceiling },
@@ -149,7 +152,8 @@ public sealed class ShadowkeyZoneLevel2DSourceTests
     public void TheWallLayerSeparatesSolidFromOpen()
     {
         var source = ShadowkeyZoneLevel2DSource.ForZone(
-            Map(2, 1, static i => i == 1, static _ => 0), FlatRoom(), scale: 4);
+            Map(2, 1, static i => i == 1, static _ => 0), FlatRoom(), scale: 4,
+            cancellationToken: TestContext.Current.CancellationToken);
 
         var render = source.Render(Level2DLayer.Walls)!.Value;
 
@@ -160,7 +164,8 @@ public sealed class ShadowkeyZoneLevel2DSourceTests
     public void RenderDimensionsFollowTheGridAndScale()
     {
         var source = ShadowkeyZoneLevel2DSource.ForZone(
-            Map(6, 3, static _ => false, static _ => 0), FlatRoom(), scale: 5);
+            Map(6, 3, static _ => false, static _ => 0), FlatRoom(), scale: 5,
+            cancellationToken: TestContext.Current.CancellationToken);
 
         var render = source.Render(Level2DLayer.Floor)!.Value;
 
@@ -203,9 +208,11 @@ public sealed class ShadowkeyZoneLevel2DSourceTests
         var filler = (new short[] { 30000, 30000, 30000, 30000 }, new short[] { 30000, 30000, 30000, 30000 });
 
         var withoutFiller = ShadowkeyZoneLevel2DSource.ForZone(
-            Map(2, 1, static i => i == 1, static _ => 0), Prototypes(open, filler), scale: 8);
+            Map(2, 1, static i => i == 1, static _ => 0), Prototypes(open, filler), scale: 8,
+            cancellationToken: TestContext.Current.CancellationToken);
         var withFiller = ShadowkeyZoneLevel2DSource.ForZone(
-            Map(2, 1, static i => i == 1, static i => i), Prototypes(open, filler), scale: 8);
+            Map(2, 1, static i => i == 1, static i => i), Prototypes(open, filler), scale: 8,
+            cancellationToken: TestContext.Current.CancellationToken);
 
         var a = withoutFiller.Render(Level2DLayer.Floor)!.Value;
         var b = withFiller.Render(Level2DLayer.Floor)!.Value;
@@ -234,7 +241,7 @@ public sealed class ShadowkeyZoneLevel2DSourceTests
             256, 7, "crate", "crate");
         var source = ShadowkeyZoneLevel2DSource.ForZone(
             Map(6, 3, static _ => false, static _ => 0), FlatRoom(),
-            new ShadowkeyEntityList([placement], true), 6);
+            new ShadowkeyEntityList([placement], true), 6, cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.Contains(Level2DLayer.Overlay, source.Layers);
         var render = source.Render(Level2DLayer.Overlay)!.Value;
@@ -246,11 +253,13 @@ public sealed class ShadowkeyZoneLevel2DSourceTests
     [Fact]
     public void ForZone_RejectsNullInputsAndBadPrototypeIndices()
     {
-        Assert.Throws<ArgumentNullException>(() => ShadowkeyZoneLevel2DSource.ForZone(null!, FlatRoom()));
+        var token = TestContext.Current.CancellationToken;
         Assert.Throws<ArgumentNullException>(() =>
-            ShadowkeyZoneLevel2DSource.ForZone(Map(1, 1, static _ => false, static _ => 0), null!));
-        Assert.Throws<InvalidDataException>(() =>
-            ShadowkeyZoneLevel2DSource.ForZone(Map(1, 1, static _ => false, static _ => 9), FlatRoom()));
+            ShadowkeyZoneLevel2DSource.ForZone(null!, FlatRoom(), cancellationToken: token));
+        Assert.Throws<ArgumentNullException>(() => ShadowkeyZoneLevel2DSource.ForZone(
+            Map(1, 1, static _ => false, static _ => 0), null!, cancellationToken: token));
+        Assert.Throws<InvalidDataException>(() => ShadowkeyZoneLevel2DSource.ForZone(
+            Map(1, 1, static _ => false, static _ => 9), FlatRoom(), cancellationToken: token));
     }
 
     /// <summary>A Shadowkey zone grid opens in the 2D view by default.</summary>

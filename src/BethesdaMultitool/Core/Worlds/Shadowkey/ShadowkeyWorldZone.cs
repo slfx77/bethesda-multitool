@@ -35,7 +35,8 @@ namespace BethesdaMultitool.Core.Worlds.Shadowkey;
 ///         (<see cref="ShadowkeyZoneSet.MaximumCompanionBytes" />), a small file it parses does not read, or the resident
 ///         placements and the terrain and sky exceed the composer's <see cref="ModelSceneComposer.MaximumPlacements" />. The
 ///         compressed <c>.zsk .ztx .zlu .zfg</c> and the <c>.pal</c> are parsed only by the reader, so a corrupt one shows
-///         as a failed 3D load.
+///         as a failed 3D load; the map's floor plan reads the <c>.ztx</c> and <c>.zlu</c> too, and is left out (the floor
+///         relief shown, its label naming the file) when either does not read.
 ///     </para>
 /// </remarks>
 internal sealed class ShadowkeyWorldZone
@@ -83,6 +84,9 @@ internal sealed class ShadowkeyWorldZone
 
     /// <summary>The <c>.sur</c> row count, or null when absent or unreadable.</summary>
     public int? Surfaces { get; private init; }
+
+    /// <summary>The <c>.sur</c> rows (the map's floor plan reads them), or null when absent or unreadable.</summary>
+    public IReadOnlyList<ShadowkeySurface>? SurfaceRows { get; private init; }
 
     /// <summary>The model slots the zone's model list loads, or null without a list.</summary>
     public int? Meshes { get; private init; }
@@ -165,6 +169,7 @@ internal sealed class ShadowkeyWorldZone
             Locks = locks ?? [],
             HasPlacements = entity is not null,
             Surfaces = surfaces?.Count,
+            SurfaceRows = surfaces,
             Meshes = models?.ResidentCount,
             Sprites = sprites,
             Unreadable = unreadable,

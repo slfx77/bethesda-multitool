@@ -25,9 +25,10 @@ namespace BethesdaMultitool.Core.Worlds.Shadowkey;
 ///     </para>
 ///     <para>
 ///         <b>Scene.</b> A Shadowkey scene places one element, the zone's composed geometry
-///         (<see cref="ShadowkeyWorldLegend.GeometryElement" />), described by its grid file, how its tiles are drawn (untextured:
-///         tile texturing is unresolved), its resident placements, what is not established about it (the placement mirror,
-///         the walk rule), the screen background its document declares (the black frame clear,
+///         (<see cref="ShadowkeyWorldLegend.GeometryElement" />), described by its grid file, how its tiles are drawn (textured
+///         as 6r51.app draws them, the light per triangle), its light and faces, its resident placements, what is not
+///         established about it (the placement mirror, the walk rule), the screen background its document declares (the
+///         black frame clear,
 ///         <see cref="ShadowkeyWorldSceneBuilder.FrameClear" />) and where the scene opened; any other identity (a map
 ///         marker carried over from 2D) has no scene element and no description.
 ///     </para>
@@ -39,8 +40,21 @@ internal static class ShadowkeyWorldInspection
 
     /// <summary>How the scene's tiles are drawn.</summary>
     public const string TileTexturing =
-        "untextured neutral grays per face kind (floor, ceiling, wall, riser, downstand): which .sur surface a tile " +
-        "uses is unresolved";
+        "textured as 6r51.app draws them: each face's own .sur row (a wall the neighbor's band slot), generated " +
+        "texture coordinates and the corner nudges; the light drawn per triangle at the .zlu row of its centroid (the " +
+        "game draws a scanline span at one row unless its end lights differ by more than 8 rows, so its rows follow the " +
+        "view)";
+
+    /// <summary>How the scene's light is drawn.</summary>
+    public const string Light =
+        "the cell corner lights at zero view distance: no fog, no depth falloff, no player light";
+
+    /// <summary>Which faces the scene draws.</summary>
+    public const string Faces =
+        "the static union of the faces 6r51.app picks by eye height and camera side, each single-sided; the ceiling " +
+        "tops of open cells in the layer sets 'Ceiling tops over rooms' and 'Ceiling tops over sky cells', on by " +
+        "default, so a walk eye higher above a cell's floor than its ceiling sees the cell's top as a cap textured like " +
+        "the ground (whether the game's own eye, camera +0x224, ever stands that high is not read)";
 
     /// <summary>What is known of the placement map's mirror.</summary>
     public const string PlacementMirror =
@@ -149,11 +163,13 @@ internal static class ShadowkeyWorldInspection
         }
 
         var zone = scene.Zone;
-        var properties = new List<KeyValuePair<string, string>>(9)
+        var properties = new List<KeyValuePair<string, string>>(11)
         {
             Property("Category", GeometryCategory),
             Property("Zone file", zone.GridFileName ?? zone.Stem),
             Property("Tiles", TileTexturing),
+            Property("Light", Light),
+            Property("Faces", Faces),
             Property("Placements", string.Create(CultureInfo.InvariantCulture,
                 $"{zone.ResidentPlacements} of {zone.Placements.Count} resolve to a model the zone loads; the rest stay native rows")),
             Property("Placement mirror", PlacementMirror),

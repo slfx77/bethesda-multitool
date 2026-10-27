@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using BethesdaMultitool.Core.AssetBrowse;
 using BethesdaMultitool.Core.Rendering.Level2D;
 using BethesdaMultitool.Tests.Helpers;
@@ -22,6 +23,13 @@ public sealed class ClassicLevel2DRetailTests
 {
     /// <summary>Zones the retail Shadowkey install ships; every one has all eleven families.</summary>
     private const int RetailZoneCount = 21;
+
+    /// <summary>
+    ///     The ceiling on one zone's open with its floor plan: generous, so only a pathological slowdown fails
+    ///     it (estimated, not measured: at most about 268 M texel reads and 1 M point tests on a 128 x 128
+    ///     zone at the default 4 pixels a tile). The measured times are in the test output.
+    /// </summary>
+    private static readonly TimeSpan ZoneOpenBudget = TimeSpan.FromSeconds(60);
 
     private static AssetBrowseSession OpenShadowkey()
     {
@@ -79,6 +87,13 @@ public sealed class ClassicLevel2DRetailTests
     ///     Every one of the 21 zones builds a source and renders its floor layer. A zone needs its
     ///     sibling <c>.zcp</c>, so this also proves the sibling resolution works through the real
     ///     mount rather than only for a hand-built fixture.
+    ///     <para>
+    ///         The floor layer is the floor plan on every retail zone (all three of its files are there),
+    ///         rendered once inside <see cref="AssetLevel2DSource.TryOpen" />, the pane's preview job off the
+    ///         UI thread, at the source's default scale (Shadowkey package review SF2, 2026-10-27). Each
+    ///         open is timed, written to the test output and held to <see cref="ZoneOpenBudget" />; the
+    ///         UI-thread <c>Render</c> after it only copies the picture.
+    ///     </para>
     /// </summary>
     [Fact]
     public void EveryShadowkeyZoneRendersThroughTheBrowserChain()
@@ -97,8 +112,17 @@ public sealed class ClassicLevel2DRetailTests
         {
             Assert.True(AssetLevel2DSource.CanOpen(zone), $"{zone.Name} was not claimed by the 2D gate.");
 
+            var clock = Stopwatch.StartNew();
             var source = AssetLevel2DSource.TryOpen(session, zone, TestContext.Current.CancellationToken);
+            clock.Stop();
             Assert.True(source is not null, $"{zone.Name} claimed a 2D view but built no source.");
+            var shadowkey = Assert.IsType<ShadowkeyZoneLevel2DSource>(source);
+            Assert.True(shadowkey.HasFloorPlan, $"{zone.Name} opened without its floor plan.");
+            Assert.True(clock.Elapsed <= ZoneOpenBudget,
+                $"{zone.Name}: opening with the floor plan at {shadowkey.Scale} pixels a tile took {clock.Elapsed}.");
+            TestContext.Current.TestOutputHelper?.WriteLine(
+                $"{zone.Name}: opened with the floor plan at {shadowkey.Scale} pixels a tile in " +
+                $"{clock.Elapsed.TotalMilliseconds:F0} ms");
 
             var render = source.Render(Level2DLayer.Floor);
             // Level2DRender is a record STRUCT, so the null test cannot narrow it for us.

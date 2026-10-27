@@ -1,5 +1,8 @@
 using System.Globalization;
+using System.Security.Cryptography;
+using System.Text.Json.Nodes;
 using BethesdaMultitool.Core.Formats.Travels.Shadowkey;
+using BethesdaMultitool.Core.Imaging;
 using Slfx77.Multitool.Core.Models;
 
 namespace BethesdaMultitool.Core.Modeling.Shadowkey;
@@ -35,6 +38,14 @@ namespace BethesdaMultitool.Core.Modeling.Shadowkey;
 ///         <see cref="ShadowkeyZonePalette" />); the image binds the palette through
 ///         <see cref="SceneImageSource.PaletteIndex" />.
 ///     </para>
+///     <para>
+///         Light-row variants (2026-10-26; <c>docs/formats/shadowkey-6r51-zone-textures-20261026.md</c>): the game draws a
+///         zone texel as the 0x0RGB entry of its index in a <c>.zlu</c> row, never through the <c>.pal</c>, so the terrain
+///         binds, per (texture, row) a triangle uses, a DERIVED image: the base image's indexed PNG with its PLTE replaced
+///         by that row (each 4-bit channel times 17) and every other byte kept (<see cref="IndexedPngPalette.Replace" />,
+///         the Battlespire light-ramp precedent), so the indices stay byte for byte the stored ones and the magenta entry
+///         stays an opaque color. No typed palette is declared per variant.
+///     </para>
 /// </remarks>
 internal static class ShadowkeyModelImages
 {
@@ -43,6 +54,15 @@ internal static class ShadowkeyModelImages
 
     /// <summary>The container label of a <c>.ztx</c> texture's original index bytes.</summary>
     public const string TextureContainer = "shadowkey-ztx-indices";
+
+    /// <summary>The container label of a <c>.ztx</c> texture drawn through a <c>.zlu</c> row (a derived image, no original).</summary>
+    public const string LightRowContainer = "shadowkey-ztx-light-row";
+
+    /// <summary>The derivation recipe of a light-row variant.</summary>
+    public const string LightRowRecipe = "bmt.shadowkey.zone.light-row/1";
+
+    /// <summary>The bytes of one <c>.zlu</c> row: 256 u16 entries.</summary>
+    public const int LightRowBytes = ShadowkeyLightTable.PaletteEntries * 2;
 
     /// <summary>The standard payload's container.</summary>
     public const string PngContainer = "png";
@@ -331,6 +351,52 @@ internal static class ShadowkeyModelImages
         return new SceneImage(name, source);
     }
 
+    /// <summary>
+    ///     A <c>.ztx</c> texture drawn through <c>.zlu</c> row <paramref name="row" /> (see the type remarks): a derived
+    ///     image whose payload is the base image's indexed PNG with the row as its PLTE, input the base image.
+    /// </summary>
+    /// <param name="name">The image name.</param>
+    /// <param name="texture">The base image (<see cref="Texture" />).</param>
+    /// <param name="textureImageIndex">The base image's document index.</param>
+    /// <param name="textureIndex">The <c>.ztx</c> texture the base image holds.</param>
+    /// <param name="lightTable">The zone's <c>.zlu</c>.</param>
+    /// <param name="row">The row, 0..255.</param>
+    /// <param name="rowBytes">The row's 512 stored bytes (for the derivation's digest).</param>
+    /// <exception cref="InvalidDataException">The row is outside 0..255.</exception>
+    public static SceneImage LightRowVariant(string name, SceneImage texture, int textureImageIndex, int textureIndex,
+        ShadowkeyLightTable lightTable, int row, ReadOnlySpan<byte> rowBytes)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        ArgumentNullException.ThrowIfNull(texture);
+        ArgumentNullException.ThrowIfNull(lightTable);
+        if (row is < 0 or >= ShadowkeyLightTable.RowCount)
+        {
+            throw new InvalidDataException(string.Create(CultureInfo.InvariantCulture,
+                $"'{lightTable.Name}': a face draws through row {row}, outside the {ShadowkeyLightTable.RowCount} rows of the light table."));
+        }
+
+        var standard = texture.Source?.StandardPayload ??
+                       throw new InvalidOperationException("A .ztx base image carries its indexed PNG.");
+        var png = IndexedPngPalette.Replace(standard.Payload.Content, lightTable.RowPaletteRgb(row));
+        var culture = CultureInfo.InvariantCulture;
+        var details = new JsonObject
+        {
+            ["texture"] = textureIndex,
+            ["row"] = row,
+            ["faceRule"] = ShadowkeyZoneShading.FaceRuleId,
+            ["lightRule"] = ShadowkeyZoneShading.LightRuleId,
+            ["zluRowSha256"] = Convert.ToHexStringLower(SHA256.HashData(rowBytes)),
+            ["expansion"] = "each 4-bit channel of the row's 0x0RGB entry times 17 (Assumed)"
+        };
+        var reason = string.Create(culture,
+            $"6r51.app draws texture {textureIndex:00} through .zlu row {row} (the texel's entry in that row; 0x1005DF84..0x1005DF94)");
+        var derivation = new SceneImageDerivation(LightRowRecipe, [textureImageIndex], details.ToJsonString(), reason,
+            new SceneImagePayload(PngContainer, png), standard.Descriptor);
+        var source = new SceneImageSource(LightRowContainer, standard.Descriptor, null, derivation: derivation,
+            origin: SceneImageOrigin.Derived);
+        return new SceneImage(name, source);
+    }
+
     /// <summary>The 128 stored rows reversed (the file stores the bottom row first).</summary>
     public static byte[] TopDown(ReadOnlySpan<byte> stored)
     {
@@ -372,9 +438,10 @@ internal static class ShadowkeyModelImages
         }
 
         var table = new ScenePaletteTable(LightTableName, LightTableEncoding, stem + ".zlu", lightTable,
-            lightTableLocation, new ScenePaletteRule(LightTableRule, SceneValueProvenance.Assumed,
-                "banks white/red/green/blue x 64 levels x 256 entries; ShadowkeyLightTable.Synthesize reproduces it " +
-                "from the palette on 21 of 21 retail zones"));
+            lightTableLocation, new ScenePaletteRule(LightTableRule, SceneValueProvenance.ReverseEngineered,
+                "256 rows of 256 0x0RGB entries; a pixel shows row (L >> 8) + k (6R51.APP 0x1005DAA8..0x1005DF94); " +
+                "ShadowkeyLightTable.Synthesize reproduces it from the .pal on 21 of 21 zones; the game never opens the " +
+                ".pal"));
         var container = stem + ".pal";
         return new ScenePalette(container, ScenePaletteEncoding.Rgb8, container, (ReadOnlyMemory<byte>?)paletteRgb.ToArray(), entries,
             new ScenePaletteRule(PaletteExpansionRule, SceneValueProvenance.Authored,

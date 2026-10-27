@@ -14,9 +14,10 @@ public sealed class ShadowkeyWorldMapDocumentTests
 {
     private static readonly string[] LayerOrder =
     [
-        ShadowkeyWorldMapBuilder.FloorLayerId, ShadowkeyWorldMapBuilder.SolidLayerId,
-        ShadowkeyWorldMapBuilder.CeilingLayerId, ShadowkeyWorldMapBuilder.TriggersLayerId,
-        ShadowkeyWorldMapBuilder.PathsLayerId, ShadowkeyWorldMapBuilder.PlacementsLayerId
+        ShadowkeyWorldMapBuilder.FloorPlanLayerId, ShadowkeyWorldMapBuilder.FloorLayerId,
+        ShadowkeyWorldMapBuilder.SolidLayerId, ShadowkeyWorldMapBuilder.CeilingLayerId,
+        ShadowkeyWorldMapBuilder.TriggersLayerId, ShadowkeyWorldMapBuilder.PathsLayerId,
+        ShadowkeyWorldMapBuilder.PlacementsLayerId
     ];
 
     /// <summary>alpha's placement labels, by row: script, script, entity name, instance name, script, entity name.</summary>
@@ -33,10 +34,11 @@ public sealed class ShadowkeyWorldMapDocumentTests
     private static readonly string[] PathLabels = ["Patrol 0", "Patrol 1", "Patrol 2"];
 
     /// <summary>
-    ///     alpha: the three diagnostic rasters (floor shown) over the grid's rectangle, then triggers, paths and placements;
-    ///     the inverted-row grid; six placements in their kind's category at their raw positions (row 4 outside the grid),
-    ///     three triggers (two with their rectangles as footprints and filled areas, the degenerate one a dot), and the three
-    ///     points of the one non-empty path joined by one line; bounds wide enough for row 4.
+    ///     alpha: the game-colored floor plan (shown), then the three diagnostic rasters (hidden), over the grid's
+    ///     rectangle, then triggers, paths and placements; the inverted-row grid; six placements in their kind's category at
+    ///     their raw positions (row 4 outside the grid), three triggers (two with their rectangles as footprints and filled
+    ///     areas, the degenerate one a dot), and the three points of the one non-empty path joined by one line; bounds wide
+    ///     enough for row 4.
     /// </summary>
     [Fact]
     public async Task Alpha_PlacesEveryRowInItsCategory()
@@ -48,19 +50,22 @@ public sealed class ShadowkeyWorldMapDocumentTests
         Assert.True(document.Layers[0].Visible);
         Assert.False(document.Layers[1].Visible);
         Assert.False(document.Layers[2].Visible);
-        Assert.All(document.Layers.Take(3), static layer =>
+        Assert.False(document.Layers[3].Visible);
+        Assert.All(document.Layers.Take(4), static layer =>
         {
             Assert.Equal(ShadowkeyWorldMapBuilder.TerrainGroupId, layer.ExclusiveGroupId);
             var raster = Assert.Single(layer.Rasters);
             Assert.Equal(new MapRectangle(0, -768, 1024, 768), raster.Bounds);
             Assert.Equal((32, 24), (raster.Image.Width, raster.Image.Height));
         });
-        Assert.Contains("diagnostic", document.Layers[0].Label, StringComparison.Ordinal);
-        Assert.Contains("tile textures unresolved", document.Layers[0].Label, StringComparison.Ordinal);
+        Assert.Equal(ShadowkeyWorldMapBuilder.FloorPlanLabel, document.Layers[0].Label);
+        Assert.Equal(ShadowkeyWorldMapBuilder.FloorLabel, document.Layers[1].Label);
+        Assert.Contains("diagnostic", document.Layers[1].Label, StringComparison.Ordinal);
+        Assert.DoesNotContain("unresolved", document.Layers[1].Label, StringComparison.Ordinal);
         Assert.NotNull(document.Grid);
         Assert.True(document.Grid.InvertRows);
 
-        var placements = document.Layers[5].Markers;
+        var placements = document.Layers[6].Markers;
         Assert.Equal(PlacementLabels, placements.Select(static marker => marker.Label));
         Assert.Equal(PlacementCategories, placements.Select(static marker => marker.CategoryIndex));
         Assert.Equal(new MapPoint(384, -640), placements[0].Position);
@@ -69,7 +74,7 @@ public sealed class ShadowkeyWorldMapDocumentTests
         Assert.Equal(ShadowkeyWorldLegend.Element(ShadowkeyWorldLegend.PlacementFamily, 5), placements[5].Id);
         Assert.All(placements, static marker => Assert.Null(marker.Footprint));
 
-        var triggers = document.Layers[3].Markers;
+        var triggers = document.Layers[4].Markers;
         Assert.Equal(3, triggers.Count);
         Assert.Equal(new MapPoint(256, -128), triggers[0].Position);
         Assert.Equal(new MapMarkerFootprint(-256, -128, 256, 128), triggers[0].Footprint);
@@ -78,14 +83,14 @@ public sealed class ShadowkeyWorldMapDocumentTests
         Assert.Equal(new MapMarkerFootprint(-256, -256, 256, 256), triggers[1].Footprint);
         Assert.Equal("Trigger 2", triggers[2].Label);
         Assert.Null(triggers[2].Footprint);
-        Assert.Equal(2, document.Layers[3].Shapes.Count);
-        Assert.All(document.Layers[3].Shapes, static shape => Assert.Equal(MapShapeKind.Polygon, shape.Kind));
+        Assert.Equal(2, document.Layers[4].Shapes.Count);
+        Assert.All(document.Layers[4].Shapes, static shape => Assert.Equal(MapShapeKind.Polygon, shape.Kind));
 
-        var points = document.Layers[4].Markers;
+        var points = document.Layers[5].Markers;
         Assert.Equal(PathLabels, points.Select(static marker => marker.Label));
         Assert.Equal(new MapPoint(512, -512), points[2].Position);
         Assert.Equal(ShadowkeyWorldLegend.PathElement(0, 2), points[2].Id);
-        var line = Assert.Single(document.Layers[4].Shapes);
+        var line = Assert.Single(document.Layers[5].Shapes);
         Assert.Equal(MapShapeKind.Polyline, line.Kind);
         Assert.Equal(3, line.Points.Count);
 
@@ -105,8 +110,8 @@ public sealed class ShadowkeyWorldMapDocumentTests
     public async Task TheRasters_PutGridRowZeroAlongTheBottom()
     {
         var (map, _) = await AlphaMapAsync();
-        var floor = Assert.Single(map.Document.Layers[0].Rasters).Image;
-        var solid = Assert.Single(map.Document.Layers[1].Rasters).Image;
+        var floor = Assert.Single(map.Document.Layers[1].Rasters).Image;
+        var solid = Assert.Single(map.Document.Layers[2].Rasters).Image;
 
         Assert.Equal((236, 232, 214), Pixel(floor.Pixels.Span, floor.Width, 12, 20));
         Assert.Equal((46, 52, 44), Pixel(floor.Pixels.Span, floor.Width, 12, 4));
@@ -114,6 +119,51 @@ public sealed class ShadowkeyWorldMapDocumentTests
         Assert.Equal((214, 212, 205), Pixel(solid.Pixels.Span, solid.Width, 4, 20));
         // Control: where the unflipped picture has the solid cell, this map has the open cell (3, 2).
         Assert.Equal((214, 212, 205), Pixel(solid.Pixels.Span, solid.Width, 28, 4));
+    }
+
+    /// <summary>
+    ///     The floor plan draws alpha's two interior floors (cells (1, 1) and (2, 1); every cell lit 0, so row 4) through
+    ///     surface 0 (7, 7, 0, 0, 0, texture 0, 128 texels a tile) at 8 pixels a tile, each pixel averaging 16 x 16 texels;
+    ///     texture 0 stores its row index r, which the writer's table shows as entry r. Map pixel (12, 12) is picture row 11
+    ///     of cell (1, 1): v / 2 over [176, 192), rows 48 to 63: (0, 3 x 17, 127.5 rounded up) = (0, 51, 128). Map pixel
+    ///     (15, 15), picture row 8, averages rows 0 to 15, among them the magenta entry 6 (0x0F0F): (16, 0, 137). Border
+    ///     cells draw nothing: map pixel (4, 20) (cell (0, 0)) is black, where the hidden floor ramp is not.
+    /// </summary>
+    [Fact]
+    public async Task TheFloorPlan_DrawsTheInteriorFloorsInTheGamesColors()
+    {
+        var (map, _) = await AlphaMapAsync();
+        var plan = Assert.Single(map.Document.Layers[0].Rasters).Image;
+        var ramp = Assert.Single(map.Document.Layers[1].Rasters).Image;
+
+        Assert.Equal((0, 51, 128), Pixel(plan.Pixels.Span, plan.Width, 12, 12));
+        Assert.Equal((16, 0, 137), Pixel(plan.Pixels.Span, plan.Width, 15, 15));
+        Assert.Equal((0, 0, 0), Pixel(plan.Pixels.Span, plan.Width, 4, 20));
+        Assert.NotEqual((0, 0, 0), Pixel(ramp.Pixels.Span, ramp.Width, 4, 20));
+    }
+
+    /// <summary>
+    ///     Without its <c>.ztx</c> a zone has no floor plan layer: the floor ramp is shown first and its label names the
+    ///     file it lacks; the other layers are unchanged.
+    /// </summary>
+    [Fact]
+    public async Task AZoneWithoutItsTextures_ShowsTheFloorRamp_NamingTheMissingFile()
+    {
+        using var install = ShadowkeyWorldTestData.CreateInstall();
+        File.Delete(Path.Combine(install.Root, "alpha.ztx"));
+        await using var source = ShadowkeyWorldSource.Open(install.Root);
+        var token = TestContext.Current.CancellationToken;
+        var catalog = await source.LoadCatalogAsync(token);
+        Assert.True(catalog.TryGetEntry("shadowkey/zone/alpha", out var entry));
+
+        var map = await source.LoadMapAsync(entry, token);
+
+        Assert.NotNull(map);
+        Assert.Equal(LayerOrder.Skip(1), map.Document.Layers.Select(static layer => layer.Id));
+        Assert.True(map.Document.Layers[0].Visible);
+        Assert.StartsWith(ShadowkeyWorldMapBuilder.FloorLabel + " (no floor plan: ", map.Document.Layers[0].Label,
+            StringComparison.Ordinal);
+        Assert.Contains("alpha.ztx", map.Document.Layers[0].Label, StringComparison.Ordinal);
     }
 
     /// <summary>

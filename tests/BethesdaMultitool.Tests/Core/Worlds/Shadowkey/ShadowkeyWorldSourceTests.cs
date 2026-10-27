@@ -21,11 +21,11 @@ public sealed class ShadowkeyWorldSourceTests
     /// <summary>The placement helper roots alpha's model holds: every row but 3, whose id entities.txt lacks.</summary>
     private static readonly string[] AlphaPlacementRoots = ["ent:0", "ent:1", "ent:2", "ent:4", "ent:5"];
 
-    /// <summary>The map-unit x edges of alpha's raised cell (1, 0).</summary>
-    private static readonly double[] RaisedXs = [256.0, 512.0];
+    /// <summary>The map-unit x edges of alpha's interior cells (1, 1) and (2, 1).</summary>
+    private static readonly double[] InteriorXs = [256.0, 512.0, 768.0];
 
-    /// <summary>The map-unit y edges of alpha's raised cell (1, 0).</summary>
-    private static readonly double[] RaisedYs = [-256.0, 0.0];
+    /// <summary>The map-unit y edges of alpha's interior row 1.</summary>
+    private static readonly double[] InteriorYs = [-512.0, -256.0];
 
     /// <summary>
     ///     Zones come in natural stem order. alpha (labeled by its <c>.zmp</c> header, "Alpha") offers both views and its
@@ -150,15 +150,19 @@ public sealed class ShadowkeyWorldSourceTests
         var terrain = Assert.Single(model.Nodes, static node => node.Name == "terrain");
         Assert.Equal(Matrix4x4.Identity, terrain.LocalTransform);
         var ground = model.Nodes[Assert.Single(terrain.Children)];
-        var floor = model.Meshes[ground.MeshIndex!.Value].Primitives.Single(static primitive => primitive.Name == "floor");
-        // The raised cell's floor stands at 0x100; every other floor of the grid at 0.
-        var raised = floor.Vertices.Where(static vertex => vertex.Position.Z > 128).ToList();
-        Assert.Equal(4, raised.Count);
-        foreach (var vertex in raised)
+        var floors = model.Meshes[ground.MeshIndex!.Value].Primitives
+            .Where(static primitive => primitive.Name.StartsWith("floor/", StringComparison.Ordinal))
+            .SelectMany(static primitive => primitive.Vertices).ToList();
+        // The face rule draws interior cells only (6r51.app's caster never lists a border cell): the floors of (1, 1) and
+        // (2, 1), two drawer triangles each, at height 0. Control: the raised border cell (1, 0), whose floor stands at
+        // 0x100, draws no floor of its own, so no floor vertex is raised.
+        Assert.Equal(2 * 2 * 3, floors.Count);
+        Assert.DoesNotContain(floors, static vertex => vertex.Position.Z > 128);
+        foreach (var vertex in floors)
         {
             Assert.True(coordinates.TryFromWorld(vertex.Position, out var point));
-            Assert.Contains(point.X, RaisedXs);
-            Assert.Contains(point.Y, RaisedYs);
+            Assert.Contains(point.X, InteriorXs);
+            Assert.Contains(point.Y, InteriorYs);
         }
 
         Assert.Null(await source.Content.LoadModelAsync("shadowkey/zone/beta", token));

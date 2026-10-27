@@ -321,15 +321,22 @@ public sealed class Cut2ShadowkeyOracleTests
             Compare(mismatches, "grid " + field, grid[field], header[field]);
         }
 
-        // A3: the terrain by the independent face rule.
-        var terrain = document.Meshes.Single(static m => m.Name.EndsWith(" terrain", StringComparison.Ordinal));
-        foreach (var (kind, facts) in expected["terrain"]!.AsObject())
+        // A3: the terrain by the independent face rule (6R51.APP, read and emulated 2026-10-26): the drawn triangles per
+        // node and kind, the order-independent canonical records and the (texture, row) variants (ShadowkeyTerrainDigest;
+        // the oracle writes the same records from the bytes alone, shadowkey_cover.py terrain_expectation).
+        var terrain = expected["terrain"]!;
+        var records = ShadowkeyTerrainDigest.Records(document, row.Stem);
+        var triangles = new JsonObject();
+        foreach (var (label, count) in ShadowkeyTerrainDigest.Triangles(records))
         {
-            var primitive = terrain.Primitives.SingleOrDefault(p => p.Name == kind);
-            Compare(mismatches, $"terrain {kind} quads", facts!["quads"], primitive is null ? 0 : primitive.Vertices.Count / 4);
-            Compare(mismatches, $"terrain {kind} positions", facts["positions"],
-                primitive is null ? null : Float32Digest(Positions(primitive)));
+            triangles[label] = count;
         }
+
+        Compare(mismatches, "terrain triangles", terrain["triangles"], triangles);
+        Compare(mismatches, "terrain kept", terrain["kept"], records.Count);
+        Compare(mismatches, "terrain records", terrain["records"], ShadowkeyTerrainDigest.Digest(records));
+        Compare(mismatches, "terrain variants", terrain["variantDigest"],
+            ShadowkeyTerrainDigest.VariantDigest(ShadowkeyTerrainDigest.Variants(document, row.Stem)));
 
         // A1/A3: the palette, its key and its light table.
         var palette = Assert.Single(document.Palettes);

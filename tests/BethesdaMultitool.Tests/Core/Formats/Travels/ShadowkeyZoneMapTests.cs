@@ -80,7 +80,7 @@ public sealed class ShadowkeyZoneMapTests
         return payload;
     }
 
-    /// <summary>A 2x2 grid: cell 1 blocked, distinct shades, orientations and prototype indices.</summary>
+    /// <summary>A 2x2 grid: cell 1 blocked, distinct lights and prototype indices.</summary>
     private static byte[] TwoByTwoMapPayload()
     {
         return ZoneMapPayload(2, 2, (cell, i) =>
@@ -88,7 +88,7 @@ public sealed class ShadowkeyZoneMapTests
             cell[0] = i == 1 ? (byte)0x06 : (byte)0x04;
             cell[1] = 0x04;
 
-            // Low 6 bits clear, orientation in bits 6-7, shade in the high byte.
+            // The 8.8 corner light: low 6 bits clear, as on every retail cell.
             BinaryPrimitives.WriteUInt16LittleEndian(cell[2..], (ushort)(((i * 9) << 8) | (i << 6)));
             BinaryPrimitives.WriteUInt16LittleEndian(cell[4..], (ushort)(3 - i));
         });
@@ -264,17 +264,50 @@ public sealed class ShadowkeyZoneMapTests
         Assert.Equal(3, map.MaxPrototypeIndex);
     }
 
+    /// <summary>
+    ///     The cell's u16 at +2 is the 8.8 light of its grid corner (6R51.APP's calc_lights 0x1000F130 reproduces it on
+    ///     331,776 of 331,776 retail cells; read 2026-10-26): <see cref="ShadowkeyMapCell.Light" /> is the raw word itself,
+    ///     not its high byte (the former shade reading) or a packed field.
+    /// </summary>
     [Fact]
-    public void ZoneMap_ExposesTheRawWordAlongsideBothReadingsOfIt()
+    public void ZoneMap_ReadsTheRawWordAsTheCornerLight()
     {
         var map = ShadowkeyZoneMap.Parse(TwoByTwoMapPayload(), "crypt1.zmp");
-        var cell = map.Cell(0, 1); // index 2: shade 18, orientation 2
+        var cell = map.Cell(0, 1); // index 2: (18 << 8) | (2 << 6)
 
         Assert.Equal((ushort)((18 << 8) | (2 << 6)), cell.Raw);
-        Assert.Equal(18, cell.Shade);
-        Assert.Equal(2, cell.Orientation);
-        Assert.Equal((byte)((18 << 2) | 2), cell.PackedValue);
+        Assert.Equal(cell.Raw, cell.Light);
+        Assert.NotEqual(18, cell.Light);
         Assert.True(map.RawLowBitsClear);
+    }
+
+    /// <summary>
+    ///     The flag bits the zone draw path reads (6R51.APP, read and emulated 2026-10-26): 0x01 light source, 0x02 blocked,
+    ///     0x04 floor drawn from below, 0x08 see-through, 0x10 and 0x20 the light-row offset k = (flags &gt;&gt; 4) &amp; 3,
+    ///     0x40 ceiling reference at corner 3. Control: k is not flags &amp; 3 (0x31 gives k 3, not 1).
+    /// </summary>
+    [Theory]
+    [InlineData(0x01, true, false, false, false, false, 0)]
+    [InlineData(0x02, false, true, false, false, false, 0)]
+    [InlineData(0x04, false, false, true, false, false, 0)]
+    [InlineData(0x08, false, false, false, true, false, 0)]
+    [InlineData(0x10, false, false, false, false, false, 1)]
+    [InlineData(0x20, false, false, false, false, false, 2)]
+    [InlineData(0x31, true, false, false, false, false, 3)]
+    [InlineData(0x40, false, false, false, false, true, 0)]
+    [InlineData(0x80, false, false, false, false, false, 0)]
+    public void ZoneMap_ReadsTheDrawPathsFlagBits(int flags, bool lightSource, bool blocked, bool fromBelow,
+        bool seeThrough, bool corner3, int k)
+    {
+        var map = ShadowkeyZoneMap.Parse(ZoneMapPayload(1, 1, (cell, _) => cell[0] = (byte)flags), "flags.zmp");
+        var cell = map.Cell(0, 0);
+
+        Assert.Equal(lightSource, cell.IsLightSource);
+        Assert.Equal(blocked, cell.IsBlocked);
+        Assert.Equal(fromBelow, cell.DrawsFloorFromBelow);
+        Assert.Equal(seeThrough, cell.IsSeeThrough);
+        Assert.Equal(corner3, cell.CeilingReferenceIsCorner3);
+        Assert.Equal(k, cell.LightRowOffset);
     }
 
     [Fact]
@@ -328,7 +361,7 @@ public sealed class ShadowkeyZoneMapTests
 
         Assert.Equal(4, table.Count);
         var record = table.Records[0];
-        Assert.Equal(-8, record.Shade);
+        Assert.Equal(-8, record.AmbientLight);
         Assert.Equal(0xCD, record.Padding);
         Assert.Equal(0, record.ReferenceFloor);
         Assert.Equal(0x0400, record.ReferenceCeiling);
@@ -336,9 +369,19 @@ public sealed class ShadowkeyZoneMapTests
         Assert.Equal(new short[] { 0, 0x0100, 0x0200, 0x0300 }, record.FloorCorners);
         Assert.Equal(new short[] { 0x0400, 0x0400, 0x0400, 0x0400 }, record.CeilingCorners);
         Assert.Equal(5, record.SurfaceSlots[0]);
+        Assert.Equal(5, record.DownstandSurface(ShadowkeyCellSide.MinusX));
         Assert.Equal(ShadowkeyCellPrototype.NoSurface, record.SurfaceSlots[1]);
-        Assert.Equal(0x04, record.Edge[0]);
-        Assert.Equal(0x0123, record.Extra);
+        Assert.Equal(ShadowkeyCellPrototype.NoSurface, record.DownstandSurface(ShadowkeyCellSide.PlusX));
+        // Bytes 24..29 hold 0 here: the riser of the -x side is byte 26.
+        Assert.Equal(0, record.RiserSurface(ShadowkeyCellSide.MinusX));
+        Assert.Equal(0x04, record.UndersideSurface);
+        Assert.Equal(0, record.TopSurface);
+        Assert.Equal(0, record.FloorSurface);
+        Assert.Equal(0, record.Byte33);
+        // The u16 0x0123 at +34 is byte 34 = 0x23 and byte 35 = 0x01, the nudge code 1 (+128, +128).
+        Assert.Equal(0x23, record.Byte34);
+        Assert.Equal(1, record.Nudge);
+        Assert.Equal((128, 128), ShadowkeyCellPrototype.NudgeOffset(record.Nudge));
         Assert.False(record.IsSolid);
         Assert.True(table.Records[3].IsSolid);
     }

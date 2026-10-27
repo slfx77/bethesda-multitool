@@ -24,8 +24,10 @@ namespace BethesdaMultitool.Core.Modeling.Shadowkey;
 ///         The document: the composition re-stated under this reader's format id and the zone name, with the zone's
 ///         units and basis (<see cref="ShadowkeyModelUnits" />), the <c>.zmp</c> path and SHA-256 as its provenance, the
 ///         composed native rows and diagnostics followed by the zone's own (<see cref="ShadowkeyModelNativeState.Zone" />,
-///         <see cref="ShadowkeyModelDiagnostics" />), and the composition's extras (each placement's source and index
-///         ranges) unchanged. The per-item cache scope is not used.
+///         <see cref="ShadowkeyModelDiagnostics" />), the composed layer sets followed by the terrain's roofs and sky lids
+///         (<see cref="ShadowkeyZoneTerrain.LayerSets" />, declared here so the composer's placement scoping does not
+///         rename them; their members are the terrain placement's node offset plus the terrain's local index), and the
+///         composition's extras (each placement's source and index ranges) unchanged. The per-item cache scope is not used.
 ///     </para>
 ///     <para>
 ///         Inspection (<see cref="ModelReadPurpose.Inspection" />) builds the same document as conversion, standard PNG
@@ -83,23 +85,29 @@ public sealed class ShadowkeyZoneModelReader : IModelSourceReader, IModelSourceF
         var placements = zone.Resolve();
         var terrain = ShadowkeyZoneTerrain.Build(zone, cancellationToken);
         var sky = Sky(zone, context.NativeDetail, cancellationToken);
-        var composed = ShadowkeyZoneComposition.Compose(zone, placements, terrain, sky.Document, cancellationToken)
-            .Document;
+        var composition = ShadowkeyZoneComposition.Compose(zone, placements, terrain.Document, sky.Document,
+            cancellationToken);
+        var composed = composition.Document;
+        var terrainOffset = composition.Placements[0].NodeOffset;
 
         var name = zone.Map.ZoneName.Length > 0 ? zone.Map.ZoneName : zone.Stem;
-        var diagnostics = composed.Diagnostics.Concat(Diagnostics(zone, placements, sky.Mesh)).ToList();
-        var native = composed.NativeStates.Concat(ShadowkeyModelNativeState.Zone(zone, placements, context.NativeDetail));
+        var diagnostics = composed.Diagnostics.Concat(Diagnostics(zone, placements, sky.Mesh, terrain.Census)).ToList();
+        var native = composed.NativeStates.Concat(ShadowkeyModelNativeState.Zone(zone, placements, context.NativeDetail,
+            terrain, terrainOffset));
+        var layerSets = composed.LayerSets.Concat(ShadowkeyZoneTerrain.LayerSets(terrain, terrainOffset,
+            cancellationToken));
         var document = new ModelDocument(FormatId, name, composed.Scenes, composed.Nodes, composed.Meshes,
             composed.Materials, composed.Images, composed.Samplers, composed.Animations, composed.DefaultSceneIndex,
             item.Reference.ToString(), composed.ExtrasJson, composed.Skins, diagnostics, ShadowkeyModelUnits.Units,
-            ShadowkeyModelUnits.ZoneBasis, native, composed.LayerSets, composed.Palettes)
+            ShadowkeyModelUnits.ZoneBasis, native, layerSets, composed.Palettes)
         {
             SourceProvenance = new SceneSourceProvenance(item.Reference.Path, zone.ZmpSha256),
             ReflectedFaces = composed.ReflectedFaces
         };
         var coverage = ShadowkeyModelCoverage.Zone(item.Reference, zone.TextureBytes.Count,
             placements.Select(static placement => placement.IsResolved).ToList(), zone.Sta is not null,
-            ShadowkeyModelCoverage.HasUnplacedPrototypes(zone.Map, zone.Prototypes.Count), cancellationToken);
+            ShadowkeyModelCoverage.HasUnplacedPrototypes(zone.Map, zone.Prototypes.Count),
+            zone.Surfaces.Any(static surface => surface.ScrollsU || surface.ScrollsV), cancellationToken);
         return new ModelReadResult(document, coverage);
     }
 
@@ -135,19 +143,51 @@ public sealed class ShadowkeyZoneModelReader : IModelSourceReader, IModelSourceF
 
     /// <summary>The zone's own diagnostics (plan section 4.6), each code at most once.</summary>
     internal static IReadOnlyList<SceneDiagnostic> Diagnostics(ShadowkeyZoneSet zone,
-        IReadOnlyList<ShadowkeyZonePlacement> placements, ShadowkeyMesh sky)
+        IReadOnlyList<ShadowkeyZonePlacement> placements, ShadowkeyMesh sky, ShadowkeyZoneTerrainCensus terrain)
     {
         ArgumentNullException.ThrowIfNull(zone);
         ArgumentNullException.ThrowIfNull(placements);
         ArgumentNullException.ThrowIfNull(sky);
+        ArgumentNullException.ThrowIfNull(terrain);
         var culture = CultureInfo.InvariantCulture;
         var diagnostics = new List<SceneDiagnostic>
         {
-            ShadowkeyModelDiagnostics.Create(ShadowkeyModelDiagnostics.TileTexturingUnresolved,
-                "which surface a floor, ceiling or wall uses is unresolved (the .zcp slots are four edge directions x " +
-                "two bands, measured 0.94 on walls, floors and ceilings open), so the tiles are untextured neutral " +
-                "grays per face kind; every .sur row travels as a material bound to its .ztx image")
+            ShadowkeyModelDiagnostics.Create(ShadowkeyModelDiagnostics.StaticFaceSelection,
+                "the terrain is the static union of the faces 6r51.app picks per view: every floor, ceiling underside, " +
+                "ceiling top and wall, each single-sided, so back-face culling makes the game's eye-height and " +
+                "camera-side choice for flat faces (a sloped face straddling its reference differs); interior cells " +
+                "only (the caster never lists a border cell); every interior blocked cell's top and walls drawn (the " +
+                "game lists blocked cells near the camera or with flag 0x08 only); the ceiling tops of open cells sit in " +
+                "the layer sets shadowkey.zone.roofs and shadowkey.zone.sky-lids, on by default, so an eye above a " +
+                "cell's ceiling sees its top as a ground-textured cap")
         };
+        if (terrain.KeptTriangles > 0)
+        {
+            diagnostics.Add(ShadowkeyModelDiagnostics.Create(ShadowkeyModelDiagnostics.LightPerTriangle,
+                string.Create(culture,
+                    $"each triangle is drawn at one .zlu row, its centroid light's, through {terrain.Variants.Count} " +
+                    $"(texture, row) variant images; the game draws a scanline span at one row (L_left + L_right) >> 9 " +
+                    $"when its end lights differ by at most 0x800 and steps the row per pixel otherwise, so its rows " +
+                    $"follow the view; against a per-pixel Gouraud model the mean error over the 21 retail zones is " +
+                    $"0.64 to 3.21 of 255 per channel. An indexed light-table material in Shared would let the row vary " +
+                    $"inside a triangle")));
+        }
+
+        diagnostics.Add(ShadowkeyModelDiagnostics.Create(ShadowkeyModelDiagnostics.ViewTermsNotDrawn,
+            "drawn at zero view distance: the game's light falls one row per two tiles of view depth and its .zfg fog " +
+            "rises 4/3 of a level per tile (15 from 11.25 tiles), and neither is drawn; nor the texel mask by depth, " +
+            "the far rasterizers' affine spans, the player light, entity flicker, the full-bright and quarter-light " +
+            "states and the .sur scroll (4/256 tile per rendered frame)"));
+        if (terrain.Degenerate + terrain.InvertedDropped + terrain.InvertedKeptTotal > 0)
+        {
+            diagnostics.Add(ShadowkeyModelDiagnostics.Create(ShadowkeyModelDiagnostics.FoldedTriangles,
+                string.Create(culture,
+                    $"{terrain.InvertedDropped} triangles wound against their face's front are dropped (the game culls " +
+                    $"them from every side it draws the face from), {terrain.InvertedKeptTotal} are kept as stored (the " +
+                    $"walls of a see-through cell, flag 0x08, and floors drawn from below, flag 0x04) and " +
+                    $"{terrain.Degenerate} zero-area triangles are dropped; {terrain.EdgeOn} triangles edge-on to their " +
+                    $"face's front axis are kept")));
+        }
 
         var resolved = placements.Where(static placement => placement.IsResolved).ToList();
         if (resolved.Count > 0)

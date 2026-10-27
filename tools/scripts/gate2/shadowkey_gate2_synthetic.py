@@ -12,10 +12,17 @@ rules, which the expectations check pins against the checked-in cover expectatio
 loader and the expectations check run at retail scale without the exe.
 
 The slot set is ``shadowkey_cover.golden_animated`` (two frames, two skins, two sequences; the C# builder writes the same
-bytes). The zone set is a 3 x 2 grid (``shadowkey_cover.golden_zone``: one blocked cell, a sloped floor) written as a
+bytes). The zone set is the 5 x 4 golden grid (``shadowkey_cover.golden_zone``, the C# builder's
+``ShadowkeyTileQuadsTests.GoldenZone``: interior cells inside a border ring, a blocked cell, sloped floors, a nudge, a
+light-row offset, five .sur rows, one of them hidden) written as a
 complete zone file set beside a three-slot pack (a static record, an empty slot, the animated record), with a magenta
 palette entry the light table maps to 0x0F0F (drawn opaque: the game keys no zone texel), two .ztx textures, a counted
 sky and three placements: one on a quarter turn, one on an eighth turn with a pitch angle, one that resolves to nothing.
+Its document carries the terrain as the reader writes it since the zone textures (2026-10-26,
+``docs/formats/shadowkey-6r51-zone-textures-20261026.md``): the meshes of ``shadowkey_hop_a.terrain_meshes`` (main, roofs
+and sky lids, each only with a triangle), one opaque unlit material and one derived light-row image per (texture, row)
+variant, a Repeat/Nearest sampler, the roofs and sky lids layer sets, and the payload-version-2 cell, prototype,
+surface and terrain rows.
 A pack record's skin image holds its DISPLAYED texels (``cover.displayed_skin_blocks``) with 0x0F0F at alpha 0 and a Mask
 material where it displays one (reverse-engineered from 6R51.APP 2026-10-12); the sky shows its drawer's 256 x 256
 window (``cover.sky_window_block``, the stored texels one word later on this counted header), opaque.
@@ -41,7 +48,9 @@ ZONE_STEM = 'gate2zone'
 MESH_REASONS = {'unused-vertices': 'record vertices no face names: kept in bmt.shadowkey.mesh.unused-positions',
                 'sequence': 'one frame: nothing moves; the sequence and its rate are retained in bmt.shadowkey.mesh.sequences'}
 ZONE_REASON = 'kept as native state (synthetic set)'
-GRAYS = [0.62, 0.38, 0.5, 0.56, 0.44]
+TERRAIN_SAMPLER_ROW = dict(hop.TERRAIN_SAMPLER, usesMipmaps=False)
+DEFAULT_SAMPLER_ROW = {'wrapU': 'Repeat', 'wrapV': 'Repeat', 'minFilter': 'Automatic', 'magFilter': 'Automatic', 'usesMipmaps': False}
+TERRAIN_LAYER_LABELS = (None, 'Ceiling tops over rooms', 'Ceiling tops over sky cells')
 
 
 def b64(data):
@@ -104,8 +113,20 @@ def image_row(name, container, original, width, height, png, palette_index=None,
             'mipLevels': [], 'extrasJson': None}
 
 
-def material_row(name, image_index, base=(1, 1, 1, 1), alpha='Opaque'):
-    texture = None if image_index is None else {'imageIndex': image_index, 'samplerIndex': 0, 'textureCoordinateSet': 0,
+def derived_image_row(name, container, png, width, height, recipe, inputs):
+    """A derived image (no original): its PNG is the derivation's payload, made by ``recipe`` from the ``inputs``."""
+    return {'name': name, 'byteLength': 0, 'legacyContent': '',
+            'source': {'container': container, 'descriptor': {'width': width, 'height': height, 'bitsPerPixel': 8},
+                       'original': None, 'location': None, 'standardPayload': None, 'displayTransforms': [],
+                       'derivation': {'recipe': recipe, 'inputImageIndices': list(inputs), 'detailsJson': None,
+                                      'reason': 'synthetic', 'payload': payload_row('png', png),
+                                      'descriptor': {'width': width, 'height': height}},
+                       'origin': 'Derived', 'missingReason': None, 'paletteIndex': None},
+            'mipLevels': [], 'extrasJson': None}
+
+
+def material_row(name, image_index, base=(1, 1, 1, 1), alpha='Opaque', sampler=0):
+    texture = None if image_index is None else {'imageIndex': image_index, 'samplerIndex': sampler, 'textureCoordinateSet': 0,
                                                 'transform': None, 'effectiveTextureCoordinateSet': 0}
     return {'name': name, 'baseColor': list(base), 'texture': texture, 'alphaMode': alpha, 'alphaCutoff': 0.5, 'doubleSided': False,
             'unlit': True, 'lightingModel': 'Lambert', 'extrasJson': None}
@@ -117,9 +138,9 @@ def node_row(name, matrix, children=(), mesh=None, presentation=None):
             'role': 'Transform', 'billboard': None, 'morphWeights': None, 'extrasJson': None}
 
 
-def native_row(kind, payload, target=None, raw=None):
+def native_row(kind, payload, target=None, raw=None, version=1):
     target = target or {'kind': 'Document', 'index': None, 'primitiveIndex': None, 'morphTargetIndex': None}
-    return {'target': target, 'kind': kind, 'version': 1, 'payloadJson': json.dumps(payload, separators=(',', ':')),
+    return {'target': target, 'kind': kind, 'version': version, 'payloadJson': json.dumps(payload, separators=(',', ':')),
             'sourceLocation': None, 'hasRawContent': raw is not None, 'rawByteLength': len(raw) if raw is not None else 0,
             'rawContent': b64(raw) if raw is not None else None}
 
@@ -248,48 +269,58 @@ def slot_info(source):
 # --------------------------------------------------------------------------------------------------------------------
 
 def zone_document(zone):
-    """The composed zone document (plan section 4) of a ``shadowkey_hop_a.ZoneSource``: terrain, sky and one placement per
-    resolved row, composed as Shared's ModelSceneComposer lays them out (each placement's nodes, then its helper root named
-    after the placement identity)."""
+    """The composed zone document (plan section 4, with the terrain of the zone textures) of a
+    ``shadowkey_hop_a.ZoneSource``: terrain, sky and one placement per resolved row, composed as Shared's
+    ModelSceneComposer lays them out (each placement's nodes, then its helper root named after the placement identity;
+    each document's meshes, materials, images and samplers appended once, the terrain's first)."""
     facts = zone.facts
     meshes, nodes, materials, images = [], [], [], []
-    # Terrain (materials 0-4 the face kinds, then the .sur materials bound to the .ztx images).
-    primitives = []
-    for k, kind in enumerate(cover.FACE_KINDS):
-        expected, count = hop.terrain_expected(zone.quads, kind)
-        if not count:
-            continue
-        indices = (4 * np.arange(count)[:, None] + np.asarray([0, 1, 2, 0, 2, 3])[None, :]).reshape(-1).tolist()
-        primitives.append(primitive_row(kind, expected.tolist(), [[0, 0]] * len(expected), indices, k,
-                                        faces={'faceSizes': [4] * count, 'cornerIndices': list(range(4 * count)), 'faceCount': count,
-                                               'cornerCount': 4 * count}))
-    meshes.append({'name': zone.stem + ' terrain', 'primitives': primitives, 'morphWeights': None, 'extrasJson': None})
-    for k, kind in enumerate(cover.FACE_KINDS):
-        materials.append(material_row('%s.%s' % (zone.stem, kind), None, (GRAYS[k], GRAYS[k], GRAYS[k], 1)))
+    samplers = [TERRAIN_SAMPLER_ROW, DEFAULT_SAMPLER_ROW]
+    # Terrain: the .ztx base images, then per (texture, row) variant in first-use order one derived light-row image (the
+    # base texture's indices with the .zlu row as PLTE) and one material; the meshes of the nodes that hold a triangle.
     transparent = facts['palette']['transparent']
     alpha = None
     if transparent:
         alpha = [255] * (transparent[0] + 1)
         alpha[transparent[0]] = 0
     for n, stored in enumerate(zone.textures):
-        rows = [stored[128 * r:128 * (r + 1)] for r in range(128)]
-        png = indexed_png(128, 128, b''.join(reversed(rows)), zone.palette, alpha)
+        png = indexed_png(128, 128, hop.top_down(stored).tobytes(), zone.palette, alpha)
         images.append(image_row('%s.ztx%02d' % (zone.stem, n), hop.TEXTURE_CONTAINER, stored, 128, 128, png, palette_index=0, bits=8))
-    for s, row in enumerate(zone.surfaces):
-        materials.append(material_row('%s.surface%02d' % (zone.stem, s), row[7], alpha='Mask' if transparent else 'Opaque'))
-    nodes.append(node_row(zone.stem + ' terrain', hop.IDENTITY, mesh=0))
+    for texture, row in zone.terrain['variants']:
+        name = hop.variant_name(zone.stem, texture, row)
+        png = indexed_png(128, 128, hop.top_down(zone.textures[texture]).tobytes(), hop.light_row_palette(zone.zlu, row))
+        images.append(derived_image_row(name, hop.LIGHT_ROW_CONTAINER, png, 128, 128, hop.LIGHT_ROW_RECIPE, [texture]))
+        materials.append(material_row(name, len(images) - 1))
+    material_index = {m['name']: i for i, m in enumerate(materials)}
+    mesh_of = []
+    for n, primitives in enumerate(zone.terrain_meshes):
+        if not primitives:
+            mesh_of.append(None)
+            continue
+        mesh_of.append(len(meshes))
+        meshes.append({'name': zone.stem + hop.TERRAIN_SUFFIXES[n], 'morphWeights': None, 'extrasJson': None, 'primitives': [
+            primitive_row(p['name'], p['positions'], p['texCoords'], range(len(p['positions'])), material_index[p['material']])
+            for p in primitives]})
+    node_of = hop.terrain_nodes(zone.terrain_meshes)
+    nodes.append(node_row(zone.stem + hop.TERRAIN_SUFFIXES[0], hop.IDENTITY,
+                          children=[node_of[n] for n in (1, 2) if node_of[n] is not None], mesh=mesh_of[0]))
+    for n in (1, 2):
+        if node_of[n] is not None:
+            nodes.append(node_row(zone.stem + hop.TERRAIN_SUFFIXES[n], hop.IDENTITY, mesh=mesh_of[n]))
+    layers = [{'id': hop.TERRAIN_LAYER_IDS[n], 'label': TERRAIN_LAYER_LABELS[n], 'members': [node_of[n]], 'defaultOn': True,
+               'sourceKind': hop.TERRAIN_LAYER_SOURCE, 'exclusiveGroup': None} for n in (1, 2) if node_of[n] is not None]
     nodes.append(node_row('terrain', hop.IDENTITY, children=[0]))
     # Sky.
     sky = zone.sky
     sky_block = cover.sky_window_block(sky)
     images.append(image_row(zone.stem + ' sky', hop.SKIN_CONTAINER, sky_block, cover.SKY_SIDE, cover.SKY_SIDE,
                             skin_png(sky_block, cover.SKY_SIDE, cover.SKY_SIDE)))
-    materials.append(material_row(zone.stem + ' sky', len(images) - 1))
+    materials.append(material_row(zone.stem + ' sky', len(images) - 1, sampler=1))
     meshes.append({'name': zone.stem + ' sky', 'primitives': [primitive_row(
         zone.stem + ' sky', hop.owner_positions(sky, 0, zone.sky_owners).tolist(),
         cover.texcoords(sky, sky=True).reshape(-1, 2).tolist(),
         hop.stored_triangles(sky), len(materials) - 1, zone.sky_owners, sky['vertices'])], 'morphWeights': None, 'extrasJson': None})
-    nodes.append(node_row(zone.stem + ' sky', hop.IDENTITY, mesh=1))
+    nodes.append(node_row(zone.stem + ' sky', hop.IDENTITY, mesh=len(meshes) - 1))
     nodes.append(node_row('sky', hop.MESH_TO_ZONE, children=[len(nodes) - 1], presentation={'isSky': True, 'billboard': 'None', 'flipbook': None}))
     # Placements: one Placement-shape document per slot (frame 0, skin 0), shared by reference.
     slot_mesh = {}
@@ -305,7 +336,7 @@ def zone_document(zone):
             block = cover.displayed_skin_blocks(record)[0]
             images.append(image_row(name, hop.SKIN_CONTAINER, block, record['width'], record['height'],
                                     skin_png(block, record['width'], record['height'], keyed=True)))
-            materials.append(material_row(name, len(images) - 1, alpha=skin_alpha(block)))
+            materials.append(material_row(name, len(images) - 1, alpha=skin_alpha(block), sampler=1))
             meshes.append({'name': name, 'primitives': [primitive_row(
                 name, hop.owner_positions(record, 0, owners).tolist(), cover.texcoords(record).reshape(-1, 2).tolist(),
                 hop.stored_triangles(record), len(materials) - 1, owners, record['vertices'])], 'morphWeights': None, 'extrasJson': None})
@@ -329,12 +360,11 @@ def zone_document(zone):
         'sourceFormat': hop.ZONE_FORMAT, 'name': facts['grid']['name'] or zone.stem, 'sourceIdentity': zone.stem + '.zmp',
         'sourceProvenance': {'relativePath': zone.stem + '.zmp', 'sha256': zone.zmp_sha256},
         'scenes': [{'name': zone.stem, 'rootNodeIndices': roots, 'extrasJson': None}],
-        'nodes': nodes, 'meshes': meshes, 'materials': materials, 'images': images,
-        'samplers': [{'wrapU': 'Repeat', 'wrapV': 'Repeat', 'minFilter': 'Automatic', 'magFilter': 'Automatic'}],
+        'nodes': nodes, 'meshes': meshes, 'materials': materials, 'images': images, 'samplers': samplers,
         'animations': [], 'skins': [], 'diagnostics': diagnostic_rows(facts['diagnostics']), 'defaultSceneIndex': 0, 'extrasJson': None,
         'units': {'metersPerUnit': hop.METERS_PER_UNIT, 'provenance': 'Assumed', 'evidence': 'synthetic'},
         'sourceBasis': dict(hop.ZONE_BASIS, right=None, normalizedByReader=False, evidence='synthetic'),
-        'reflectedFaces': None, 'nativeStates': native, 'layerSets': [], 'palettes': [palette], 'cameras': []})
+        'reflectedFaces': None, 'nativeStates': native, 'layerSets': layers, 'palettes': [palette], 'cameras': []})
 
 
 def zone_native_rows(zone):
@@ -346,15 +376,28 @@ def zone_native_rows(zone):
             native_row(hop.ZONE_CELLS_KIND, {'width': zone.zmp['width'], 'height': zone.zmp['height'],
                                              'blocked': sum(1 for c in cells if c[0] & probe.BLOCKED_FLAG), 'blockedFlag': probe.BLOCKED_FLAG,
                                              'flags': [c[0] for c in cells], 'flags2': [c[1] for c in cells], 'raw': [c[2] for c in cells],
-                                             'prototype': [c[3] for c in cells]})]
+                                             'prototype': [c[3] for c in cells]}, version=2)]
     for first in range(0, len(zone.zcp), 2048):
         chunk = zone.zcp[first:first + 2048]
         rows.append(native_row(hop.ZONE_PROTOTYPES_KIND, {
-            'first': first, 'count': len(chunk), 'shade': [r['shade'] for r in chunk], 'padding': [r['pad'] for r in chunk],
+            'first': first, 'count': len(chunk), 'ambientLight': [r['shade'] for r in chunk], 'padding': [r['pad'] for r in chunk],
             'referenceFloor': [r['ref'][0] for r in chunk], 'referenceCeiling': [r['ref'][1] for r in chunk],
             'floorCorners': [list(r['floor']) for r in chunk], 'ceilingCorners': [list(r['ceiling']) for r in chunk],
-            'surfaceSlots': [list(r['slots']) for r in chunk], 'edges': [list(r['edges']) for r in chunk], 'extra': [r['extra'] for r in chunk]}))
-    rows.append(native_row(hop.ZONE_SURFACES_KIND, {'surfaces': [{'texture': r[7]} for r in zone.surfaces]}))
+            'wallSlots': [list(r['slots']) for r in chunk], 'undersideSurface': [r['edges'][0] for r in chunk],
+            'topSurface': [r['edges'][1] for r in chunk], 'floorSurface': [r['edges'][2] for r in chunk],
+            'byte33': [r['edges'][3] for r in chunk], 'byte34': [r['extra'] & 0xFF for r in chunk],
+            'nudge': [r['extra'] >> 8 for r in chunk]}, version=2))
+    rows.append(native_row(hop.ZONE_SURFACES_KIND, {'surfaces': [
+        dict(zip(hop.SURFACE_KEYS, list(decoded[:5]) + [raw[7], decoded[5]]))
+        for raw, decoded in zip(zone.surfaces, zone.surface_rows)]}, version=2))
+    terrain = zone.terrain
+    node_of = hop.terrain_nodes(zone.terrain_meshes)
+    rows.append(native_row(hop.ZONE_TERRAIN_KIND, {
+        'faces': hop.nested_counts(terrain['faces']), 'triangles': hop.nested_counts(terrain['triangles']),
+        'kept': terrain['kept'], 'invertedDropped': terrain['invertedDropped'], 'invertedKept': terrain['invertedKept'],
+        'edgeOn': terrain['edgeOn'], 'degenerate': terrain['degenerate'], 'variantFields': ['texture', 'row', 'image', 'material'],
+        'variants': [[texture, row, len(zone.textures) + i, i] for i, (texture, row) in enumerate(terrain['variants'])],
+        'nodes': {'main': node_of[0], 'roofs': node_of[1], 'skyLids': node_of[2]}}, version=2))
     table = zone.inflated['.zfg']
     entry = struct.unpack_from('<H', table, 2 * (15 * 4096 + 0xFFF))[0] if len(table) == 131072 else None
     rows.append(native_row(hop.ZONE_FOG_KIND, {'fogRgb444': [(entry >> 8) & 15, (entry >> 4) & 15, entry & 15] if entry is not None else None,
@@ -395,12 +438,20 @@ def zmp_bytes(name, width, height, cells):
 
 
 def zcp_bytes(records):
+    """The .zcp of ``golden_zone`` records: ambient light and padding 0, the references the first corners, the corners,
+    the eight wall slots, the underside, top and floor surfaces and byte 33 (the probe's edges), then byte 34 and the
+    nudge (the probe's u16 at 34)."""
     out = struct.pack('<I', len(records))
     for r in records:
         out += struct.pack('<bBhh', 0, 0, r['floor'][0], r['ceiling'][0])
         out += struct.pack('<4h', *r['floor']) + struct.pack('<4h', *r['ceiling'])
-        out += bytes([0, 1, 2, 3, 0xFF, 0xFF, 0, 0]) + bytes([1, 2, 3, 4]) + struct.pack('<H', 7)
+        out += bytes(r['slots']) + bytes(r['edges']) + struct.pack('<H', r['extra'])
     return out
+
+
+def sur_bytes(surfaces):
+    """The .sur of ``golden_zone``'s (s0, s1, offU, offV, flags, texture) rows: a count byte, then 8 bytes a row."""
+    return bytes([len(surfaces)]) + b''.join(struct.pack('<BBhhBB', *row) for row in surfaces)
 
 
 def sky_record():
@@ -454,7 +505,7 @@ def ent_bytes(rows):
 
 def write_zone_files(root, stem=ZONE_STEM):
     """The complete synthetic zone set and its pack under ``root``; returns {file name: bytes}."""
-    zmp, zcp = cover.golden_zone()
+    zmp, zcp, surfaces = cover.golden_zone()
     static = cover.golden_static()
     animated = cover.golden_animated()
     pack_records = [static, b'', animated]
@@ -477,7 +528,7 @@ def write_zone_files(root, stem=ZONE_STEM):
         stem + '.ent': ent_bytes([(128, 128, 0, (0, 0, 16384), 256, 10, 'stat'),
                                   (600, 300, 64, (0, 100, 8192), 512, 12, 'anim'),
                                   (300, 100, 0, (0, 0, 0), 256, 99, 'ghost')]),
-        stem + '.sur': bytes([1]) + bytes([0, 0, 0, 0, 0, 0, 0, 1]),
+        stem + '.sur': sur_bytes(surfaces),
         stem + '.zon': struct.pack('<H', 0),
         stem + '.pth': struct.pack('<H', 0),
         stem + '.stn': struct.pack('<H', 0),

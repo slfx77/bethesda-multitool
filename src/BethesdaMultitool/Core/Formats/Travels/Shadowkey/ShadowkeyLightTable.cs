@@ -36,6 +36,17 @@ namespace BethesdaMultitool.Core.Formats.Travels.Shadowkey;
 ///         Because the table depends only on the palette, <c>.zlu</c> identity mirrors <c>.pal</c>
 ///         identity exactly: 7 distinct palettes, 7 distinct tables, agreeing on all 210 zone pairs.
 ///     </para>
+///     <para>
+///         ⚑ How the zone drawer reads it (<c>6R51.APP</c>, investigator and binding verifier 2026-10-26;
+///         <c>docs/formats/shadowkey-6r51-zone-textures-20261026.md</c>): as <see cref="RowCount" /> ROWS of 256 entries, the
+///         four banks one after the other. A zone pixel shows the entry of its texel in row <c>(L &gt;&gt; 8) + k</c>, with L
+///         the vertex light (the cell corner light, clamped to [0x400, 0x3F00] less half the view depth, 0x1005DAA8..0x1005DCA0)
+///         and k the cell's light-row offset; the four "bank" pointers InitLevel keeps are row offsets 0..3
+///         (<c>.zlu + 0x200 k</c>, 0x100261A4..0x100261BC, 0x1005DF84..0x1005DF94), so the rows reached are 4..66 and rows
+///         64..66 are the dark start of the second bank. The game never opens the <c>.pal</c>: the zone's colors are these
+///         rows (12 per-zone format strings, none <c>.pal</c>). How the rasterizers pick the row inside a triangle (one row
+///         per scanline span unless its two end lights differ by more than 0x800) is in the format document.
+///     </para>
 /// </summary>
 internal sealed class ShadowkeyLightTable
 {
@@ -59,6 +70,9 @@ internal sealed class ShadowkeyLightTable
 
     /// <summary>The divisor of the light ramp: (255 / 10) * 16.</summary>
     public const int LightDivisor = 408;
+
+    /// <summary>Rows of <see cref="PaletteEntries" /> entries the zone drawer addresses (the four banks in turn).</summary>
+    public const int RowCount = Banks * Levels;
 
     /// <summary>
     ///     The value every <see cref="ShadowkeyZonePalette.MagentaRgb" /> palette entry holds at every bank and level: the
@@ -173,6 +187,45 @@ internal sealed class ShadowkeyLightTable
         }
 
         return _entries[(bank * Levels + level) * PaletteEntries + paletteIndex];
+    }
+
+    /// <summary>The 0x0RGB entry of palette index <paramref name="index" /> in row <paramref name="row" /> (see the type remarks).</summary>
+    public ushort RowEntry(int row, int index)
+    {
+        if (row is < 0 or >= RowCount)
+        {
+            throw new ArgumentOutOfRangeException(nameof(row), row, $"'{Name}': a row must be 0..{RowCount - 1}.");
+        }
+
+        if (index is < 0 or >= PaletteEntries)
+        {
+            throw new ArgumentOutOfRangeException(nameof(index), index, $"'{Name}': an index must be 0..{PaletteEntries - 1}.");
+        }
+
+        return _entries[row * PaletteEntries + index];
+    }
+
+    /// <summary>
+    ///     One row as a 768-byte RGB palette, each 4-bit channel times 17 (the N-Gage display expansion BMT assumes
+    ///     everywhere): the PLTE a texture drawn through that row carries.
+    /// </summary>
+    public byte[] RowPaletteRgb(int row)
+    {
+        if (row is < 0 or >= RowCount)
+        {
+            throw new ArgumentOutOfRangeException(nameof(row), row, $"'{Name}': a row must be 0..{RowCount - 1}.");
+        }
+
+        var rgb = new byte[PaletteEntries * 3];
+        for (var index = 0; index < PaletteEntries; index++)
+        {
+            var entry = _entries[row * PaletteEntries + index];
+            rgb[index * 3] = (byte)(((entry >> 8) & 0xF) * 17);
+            rgb[index * 3 + 1] = (byte)(((entry >> 4) & 0xF) * 17);
+            rgb[index * 3 + 2] = (byte)((entry & 0xF) * 17);
+        }
+
+        return rgb;
     }
 
     /// <summary>True when this table is byte-for-byte the one <see cref="Synthesize" /> builds.</summary>

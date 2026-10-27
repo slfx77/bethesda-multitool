@@ -32,6 +32,12 @@ namespace BethesdaMultitool.Core.Formats.Travels.Shadowkey;
 ///         hang from the top edge. Every orientable texture in the 326 agrees.
 ///     </para>
 ///     <para>
+///         ⚑ The zone drawer agrees (<c>6R51.APP</c>, verified 2026-10-26): it samples texture t at
+///         <c>.ztx + 1 + 16,384 t</c> (0x1005D48C, 0x1005D570..0x1005D57C), texel = stored row <c>(v &gt;&gt; 8) &amp; 127</c>,
+///         column <c>(u &gt;&gt; 8) &amp; 127</c>, and on walls the stored row grows with height, so stored row 0 is the bottom
+///         of the picture (<c>docs/formats/shadowkey-6r51-zone-textures-20261026.md</c>).
+///     </para>
+///     <para>
 ///         Pixels are indices into the zone's own 768-byte <c>.pal</c>, read through
 ///         <see cref="ShadowkeyZonePalette" /> — 8-bit components, never promoted. Textures are
 ///         shared across zones by content, not by reference: 196 of the 326 are byte-distinct as

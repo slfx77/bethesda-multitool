@@ -1,4 +1,6 @@
+using BethesdaMultitool.Core.Formats.Nif.Rendering.Viewer;
 using BethesdaMultitool.Core.Formats.Travels.Shadowkey;
+using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Tests.Helpers;
 using Xunit;
 
@@ -14,6 +16,11 @@ namespace BethesdaMultitool.Tests.Core.Formats.Travels;
 ///         permutations picks exactly one. This test RE-DERIVES the winner from the retail bytes
 ///         with its own scan and then asserts the builder uses it — so the constant is checked
 ///         against the data, not against itself.
+///     </para>
+///     <para>
+///         The terrain checks that lived here (every zone building renderable parts, floor quads per open cell) retired
+///         with the builder's terrain path (2026-10-26); <c>ShadowkeyZoneTexturesRetailTests</c> pins the terrain the
+///         zone reader draws, face counts and digests per zone. The placement checks start from an empty viewer scene.
 ///     </para>
 ///     <para>
 ///         ⚠ Two controls in that scan earn their place. Ceilings are excluded because they are
@@ -238,74 +245,6 @@ public sealed class ShadowkeyZoneSceneRetailTests
     }
 
     /// <summary>
-    ///     Every zone builds, and every part it produces is renderable: indices inside their own
-    ///     vertex range, finite positions, one colour and one normal per vertex, and bounds that sit
-    ///     inside the grid the map declares.
-    /// </summary>
-    [Fact]
-    public void EveryZoneBuildsIntoRenderableParts()
-    {
-        var root = RequireRoot();
-
-        var totalParts = 0;
-        var totalTriangles = 0L;
-        foreach (var zone in AllZones)
-        {
-            var (map, prototypes) = Load(root, zone);
-            var scene = ShadowkeyZoneSceneBuilder.Build(map, prototypes);
-
-            Assert.NotEmpty(scene.MeshParts);
-            Assert.NotNull(scene.Bounds);
-            var bounds = scene.Bounds!.Value;
-            Assert.True(bounds.IsFinite, $"{zone}: bounds are not finite.");
-            Assert.InRange(bounds.Minimum.X, 0f, map.Width);
-            Assert.InRange(bounds.Maximum.X, 0f, map.Width);
-            Assert.InRange(bounds.Minimum.Y, 0f, map.Height);
-            Assert.InRange(bounds.Maximum.Y, 0f, map.Height);
-
-            foreach (var part in scene.MeshParts)
-            {
-                totalParts++;
-                var submesh = part.Submesh;
-                var vertices = submesh.Positions.Length / 3;
-                totalTriangles += submesh.Triangles.Length / 3;
-
-                Assert.True(vertices <= ShadowkeyZoneSceneBuilder.MaxPartVertices, $"{zone}: part overflows.");
-                Assert.Equal(submesh.Positions.Length, submesh.Normals!.Length);
-                Assert.Equal(vertices * 4, submesh.VertexColors!.Length);
-                Assert.All(submesh.Triangles, index => Assert.True(index < vertices, $"{zone}: stray index."));
-                Assert.All(submesh.Positions, value => Assert.True(float.IsFinite(value), $"{zone}: bad vertex."));
-            }
-        }
-
-        // The zones are a fixed fixture, so these are exact: 21 zones of mostly-128x128 grids.
-        Assert.True(totalParts >= AllZones.Length, "Every zone must produce at least one part.");
-        Assert.True(totalTriangles > 1_000_000, $"Only {totalTriangles} triangles across 21 zones.");
-    }
-
-    /// <summary>
-    ///     Blocked cells are the solid the walls are cut against, so a zone's open-cell count is
-    ///     exactly its floor-quad count. This is what catches an off-by-one in the grid walk, which
-    ///     no amount of index validation would.
-    /// </summary>
-    [Theory]
-    [InlineData("azra")]
-    [InlineData("Crypt3")]
-    [InlineData("ffarena")]
-    public void FloorQuadsMatchTheOpenCellCount(string zone)
-    {
-        var root = RequireRoot();
-        var (map, prototypes) = Load(root, zone);
-
-        var scene = ShadowkeyZoneSceneBuilder.Build(
-            map, prototypes,
-            options: new ShadowkeyZoneSceneOptions { IncludeCeilings = false, IncludeWalls = false });
-
-        var open = map.Width * map.Height - map.BlockedCellCount;
-        Assert.Equal(open, scene.MeshParts.Sum(part => part.Submesh.Triangles.Length / 6));
-    }
-
-    /// <summary>
     ///     The placements of a zone reach the scene through the working
     ///     <c>entities.txt</c> to <c>&lt;zone&gt;_models.txt</c> chain. On retail nothing fails to
     ///     resolve, so the assertion is sharp: azra's 282 placements all land.
@@ -314,11 +253,8 @@ public sealed class ShadowkeyZoneSceneRetailTests
     public void AzraPlacementsAllResolveIntoTheScene()
     {
         var root = RequireRoot();
-        var (map, prototypes) = Load(root, "azra");
 
-        var scene = ShadowkeyZoneSceneBuilder.Build(
-            map, prototypes,
-            options: new ShadowkeyZoneSceneOptions { IncludeCeilings = false, IncludeWalls = false });
+        var scene = new BethesdaViewerScene("azra", BethesdaViewerScenePurpose.ClassicMesh, null, BethesdaGame.Shadowkey);
         var zoneParts = scene.MeshParts.Count;
 
         var pack = ShadowkeyModelPack.Parse(
@@ -438,13 +374,8 @@ public sealed class ShadowkeyZoneSceneRetailTests
     public void PlacementsLandOnTheirDeclaredTiles()
     {
         var root = RequireRoot();
-        var (map, prototypes) = Load(root, "azra");
-        var scene = ShadowkeyZoneSceneBuilder.Build(
-            map, prototypes,
-            options: new ShadowkeyZoneSceneOptions
-            {
-                IncludeFloors = false, IncludeCeilings = false, IncludeWalls = false
-            });
+        var (map, _) = Load(root, "azra");
+        var scene = new BethesdaViewerScene("azra", BethesdaViewerScenePurpose.ClassicMesh, null, BethesdaGame.Shadowkey);
 
         var pack = ShadowkeyModelPack.Parse(
             File.ReadAllBytes(Path.Combine(root, "models.idx")),

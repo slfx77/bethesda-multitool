@@ -159,16 +159,36 @@ internal static class ShadowkeyModelFormatMetadata
                 "table that does not tile is invalid data."),
             new ModelStaticAdmissionRule("terrain",
                 "Every zone",
-                "The one face rule (ShadowkeyTileQuads): floors, ceilings, walls, risers and downstands as one primitive " +
-                "each, four vertices per quad in mesh units (exact integers), SceneFaceList quads triangulated (0, 1, 2) " +
-                "and (0, 2, 3), the diagonal Assumed; neutral unlit materials per face kind; tiles untextured " +
-                "(decision D9, diagnostic)."),
+                "The one face rule (ShadowkeyTileQuads), ReverseEngineered from 6R51.APP (investigator and binding " +
+                "verifier 2026-10-26; docs/formats/shadowkey-6r51-zone-textures-20261026.md): interior cells only; per " +
+                "cell the steps toward each neighbor painted with the neighbor's band slot (riser where its floor is " +
+                "higher at either shared corner, downstand where max(floor, its ceiling) < ceiling, raw heights), the " +
+                "floor (.zcp byte 32), the ceiling underside (30) and the ceiling top (31); x edges skipped where the " +
+                "neighbor's downstand slot is 0xFF; a surface of 0xFF or .sur flag 0x20 is not drawn; every vertex at grid " +
+                "corner (i, j) nudged half a tile by cell (i, j)'s byte 35. The static union of the faces the game picks " +
+                "by eye height and camera side, every face single-sided, so culling makes the game's choice for flat " +
+                "faces. Nodes: '<stem> terrain' (floors, undersides, walls, blocked-cell tops) with the children " +
+                "'<stem> terrain roofs' and '<stem> terrain sky lids' (open-cell tops over a drawn and an undrawn " +
+                "underside), each in its own layer set (shadowkey.zone.roofs, shadowkey.zone.sky-lids), on by default; " +
+                "no mesh, child or layer set without a triangle. One primitive per (kind, texture, row), three vertices " +
+                "per kept triangle in mesh units (exact integers), each game triangle (v0, v1, v2), (v0, v2, v3) written " +
+                "reversed for the reflecting document frame; a zero-area triangle is dropped, one wound against its " +
+                "face's front dropped unless the game also draws that side (walls of a flag 0x08 cell, floors of a flag " +
+                "0x04 cell), one edge-on to the front axis kept. Texture coordinates generated as the drawer forms them: " +
+                "u = (a + offU) << s0, v = (b + offV) << s1, negated under .sur flags 0x02 and 0x01, quantized to half a " +
+                "texel (u >> 7, v >> 7), U = (u >> 7) / 256, V = 1 - (v >> 7) / 256, each triangle shifted by whole " +
+                "repeats into [0, 1); one Repeat, Nearest sampler."),
             new ModelStaticAdmissionRule("palette-and-textures",
                 "Every zone",
-                "A typed ScenePalette per zone (Rgb8, the 768 bytes, alpha 255) with the .zlu as its auxiliary table and " +
-                "no transparent index; every .ztx texture as its stored index bytes with an opaque indexed PNG top row " +
-                "first bound to the palette; one opaque material per .sur row bound to its texture, used by no primitive " +
-                "(decision D10). The magenta entry (6 in 13 retail zones), which the .zlu maps to 0x0F0F, is drawn as a " +
+                "A typed ScenePalette per zone (Rgb8, the 768 bytes, alpha 255) with the .zlu as its auxiliary table (256 " +
+                "rows of 256 0x0RGB entries; a pixel shows row (L >> 8) + k; the game never opens the .pal) and no " +
+                "transparent index; every .ztx texture as its stored index bytes with an opaque indexed PNG top row " +
+                "first bound to the palette (decision D10). The light, a stated approximation: each triangle draws " +
+                "through one derived opaque unlit image per (texture, row) it uses, the texture's PNG with .zlu row " +
+                "(L0 + L1 + L2) / 768 + k as its PLTE (each nibble x17), the cell corner lights clamped to [0x400, " +
+                "0x3F00] at zero view distance (the game draws a scanline span at one row when its end lights differ by " +
+                "at most 0x800 and per pixel otherwise; no fog, no depth falloff), one material per variant. The magenta " +
+                "entry (6 in 13 retail zones), which the .zlu maps to 0x0F0F, is drawn as a " +
                 "color, ReverseEngineered (2026-10-12): the .ztx rasterizers (0x10059970, 0x1005A9E0, 0x1005BBC8, " +
                 "0x1005C1A4) store the light-table value with no compare; 85 retail texels use it (erthcave texture 4)."),
             new ModelStaticAdmissionRule("sky",
@@ -191,10 +211,11 @@ internal static class ShadowkeyModelFormatMetadata
                 "An unresolved row is native state only, with a diagnostic."),
             new ModelStaticAdmissionRule("native-state",
                 "Every zone",
-                "The header, cells (with each cell's prototype index), every prototype field (the corner heights " +
-                "included: the terrain draws only the prototypes an open cell uses), surfaces, fog, triggers, paths, " +
-                "locks, .sta records and every placement's raw fields with its entities.txt kind and name are native " +
-                "rows; raw bytes only with full native detail."),
+                "The header, cells (each cell's 8.8 light, flags and prototype index), every prototype field (the corner " +
+                "heights included: the terrain draws only the prototypes an interior cell, or a border cell beside one, " +
+                "uses), surfaces (with the drawn texture), fog, triggers, paths, locks, .sta records, every placement's " +
+                "raw fields with its entities.txt kind and name, and the terrain (its rules, faces and triangles per node " +
+                "and kind, folds and light variants) are native rows; raw bytes only with full native detail."),
             new ModelStaticAdmissionRule("budgets",
                 string.Create(CultureInfo.InvariantCulture,
                     $"More than {MaximumZoneBytes} .zmp bytes, a companion over 64 MiB, or more placements than the composer admits"),

@@ -12,9 +12,17 @@ namespace BethesdaMultitool.Tests.Helpers;
 ///     with the decoders under test (<c>Core/Formats/Travels/Shadowkey</c>).
 /// </summary>
 /// <remarks>
-///     <see cref="GoldenAnimated" /> and <see cref="GoldenStatic" /> write byte for byte what the Python oracle's
-///     <c>golden_animated</c> and <c>golden_static</c> write (<c>tools/scripts/gate2/shadowkey_cover.py</c>), so the default
-///     suite can pin the oracle's digests of the same bytes.
+///     <para>
+///         <see cref="GoldenAnimated" /> and <see cref="GoldenStatic" /> write byte for byte what the Python oracle's
+///         <c>golden_animated</c> and <c>golden_static</c> write (<c>tools/scripts/gate2/shadowkey_cover.py</c>), so the
+///         default suite can pin the oracle's digests of the same bytes.
+///     </para>
+///     <para>
+///         The zone writer's default grid is 4 x 4 (2026-10-26, design review M4): the zone face rule draws interior cells
+///         only (1..W-2 x 1..H-2), so a 2 x 2 grid has no terrain at all. The fields added with the zone textures (cell
+///         lights, prototype bytes 22..35, full <c>.sur</c> rows, explicit or recognizable <c>.ztx</c> content and a
+///         recognizable <c>.zlu</c>) are opt-in; left unset, every byte is the one the writer wrote before.
+///     </para>
 /// </remarks>
 internal static class ShadowkeyTestBuilder
 {
@@ -242,7 +250,28 @@ internal static class ShadowkeyTestBuilder
         /// <summary>A flat room: floor 0, ceiling 0x0400 (4.0 tiles).</summary>
         public static Prototype Flat { get; } = new([0, 0, 0, 0], [0x400, 0x400, 0x400, 0x400]);
 
-        /// <summary>The 36-byte record: shade, 0xCD, reference floor and ceiling, heights, 8 slots 0xFF, 4 edges, extra.</summary>
+        /// <summary>
+        ///     Bytes 22..29: the downstand surfaces of the -x, +x, -row and +row sides, then their riser surfaces; null
+        ///     writes 0xFF in all eight (no wall toward this cell is drawn).
+        /// </summary>
+        public byte[]? WallSlots { get; init; }
+
+        /// <summary>Byte 30, the ceiling underside surface (1, as the writer always wrote).</summary>
+        public byte Underside { get; init; } = 1;
+
+        /// <summary>Byte 31, the ceiling top surface.</summary>
+        public byte Top { get; init; }
+
+        /// <summary>Byte 32, the floor surface.</summary>
+        public byte FloorSurface { get; init; }
+
+        /// <summary>Byte 35, the corner nudge code of the cell's minimum grid corner (0 none, 1..8).</summary>
+        public byte Nudge { get; init; }
+
+        /// <summary>
+        ///     The 36-byte record: shade 3, 0xCD, reference floor and ceiling, heights, the eight wall slots, the
+        ///     underside, top and floor surfaces, byte 33 = 0, byte 34 = 7, the nudge.
+        /// </summary>
         public byte[] Build()
         {
             var record = new byte[36];
@@ -256,10 +285,55 @@ internal static class ShadowkeyTestBuilder
                 BinaryPrimitives.WriteInt16LittleEndian(record.AsSpan(14 + i * 2), Ceiling[i]);
             }
 
-            record.AsSpan(22, 8).Fill(0xFF);
-            record[30] = 1;
-            BinaryPrimitives.WriteUInt16LittleEndian(record.AsSpan(34), 7);
+            if (WallSlots is { } slots)
+            {
+                if (slots.Length != 8)
+                {
+                    throw new ArgumentException("A prototype has eight wall slots.", nameof(WallSlots));
+                }
+
+                slots.CopyTo(record.AsSpan(22));
+            }
+            else
+            {
+                record.AsSpan(22, 8).Fill(0xFF);
+            }
+
+            record[30] = Underside;
+            record[31] = Top;
+            record[32] = FloorSurface;
+            record[34] = 7;
+            record[35] = Nudge;
             return record;
+        }
+    }
+
+    /// <summary>One <c>.sur</c> row (8 bytes): the u and v shifts, the s16 offsets, the flags and the texture byte.</summary>
+    /// <param name="Log2U">Byte 0, the u shift.</param>
+    /// <param name="Log2V">Byte 1, the v shift.</param>
+    /// <param name="OffsetU">Bytes 2..3, added to the u source before the shift.</param>
+    /// <param name="OffsetV">Bytes 4..5, added to the v source before the shift.</param>
+    /// <param name="Flags">Byte 6: 0x01 negate v, 0x02 negate u, 0x20 not drawn, 0x40/0x80 scroll.</param>
+    /// <param name="Texture">Byte 7, the texture as stored.</param>
+    internal sealed record Surface(byte Log2U, byte Log2V, short OffsetU, short OffsetV, byte Flags, byte Texture)
+    {
+        /// <summary>The writer's default row for a texture: (7, 7, 0, 0, 0, texture).</summary>
+        public static Surface Plain(byte texture)
+        {
+            return new Surface(7, 7, 0, 0, 0, texture);
+        }
+
+        /// <summary>The 8 stored bytes.</summary>
+        public byte[] Build()
+        {
+            var row = new byte[8];
+            row[0] = Log2U;
+            row[1] = Log2V;
+            BinaryPrimitives.WriteInt16LittleEndian(row.AsSpan(2), OffsetU);
+            BinaryPrimitives.WriteInt16LittleEndian(row.AsSpan(4), OffsetV);
+            row[6] = Flags;
+            row[7] = Texture;
+            return row;
         }
     }
 
@@ -307,14 +381,17 @@ internal static class ShadowkeyTestBuilder
         /// <summary>The zone name the <c>.zmp</c> header carries; null writes the stem.</summary>
         public string? ZoneName { get; init; }
 
-        /// <summary>The grid width.</summary>
-        public int Width { get; init; } = 2;
+        /// <summary>The grid width (4 by default: the face rule draws interior cells only).</summary>
+        public int Width { get; init; } = 4;
 
         /// <summary>The grid height.</summary>
-        public int Height { get; init; } = 2;
+        public int Height { get; init; } = 4;
 
         /// <summary>Per cell (row-major): (flags, prototype index).</summary>
         public (byte Flags, ushort Prototype)[]? Cells { get; init; }
+
+        /// <summary>Per cell (row-major): the u16 light at cell bytes 2..3; null writes 0 in every cell.</summary>
+        public ushort[]? Lights { get; init; }
 
         /// <summary>The prototypes.</summary>
         public Prototype[] Prototypes { get; init; } = [Prototype.Flat];
@@ -328,8 +405,28 @@ internal static class ShadowkeyTestBuilder
         /// <summary>The number of <c>.ztx</c> textures.</summary>
         public int Textures { get; init; } = 2;
 
-        /// <summary>The <c>.sur</c> rows' texture indices.</summary>
+        /// <summary>The <c>.sur</c> rows' texture indices (rows (7, 7, 0, 0, 0, texture)), unless <see cref="Surfaces" /> is set.</summary>
         public byte[] SurfaceTextures { get; init; } = [0, 1];
+
+        /// <summary>The full <c>.sur</c> rows; null writes <see cref="Surface.Plain" /> per <see cref="SurfaceTextures" /> entry.</summary>
+        public Surface[]? Surfaces { get; init; }
+
+        /// <summary>The stored bytes of each <c>.ztx</c> texture (16,384, bottom row first); null writes the default content.</summary>
+        public byte[][]? TextureContent { get; init; }
+
+        /// <summary>
+        ///     When <see cref="TextureContent" /> is null: true stores texture t's texel (row r, column c) as
+        ///     <c>c + 128 (t &amp; 1)</c>, unique within a row (a texel reads back its column); false, the default, stores it
+        ///     as <c>(128 t + r) mod 256</c>, the writer's ramp of rows.
+        /// </summary>
+        public bool RecognizableTextures { get; init; }
+
+        /// <summary>
+        ///     True stores the <c>.zlu</c> entry of index i in row r as <c>((r &amp; 31) &lt;&lt; 7) | (i &amp; 127)</c>, so a pixel
+        ///     reads back its row (mod 32) and the low seven bits of its texel; false, the default, writes the
+        ///     writer's table (entry i in every row, 0x0F0F for a magenta entry 6 under <see cref="LightTablePinsKey" />).
+        /// </summary>
+        public bool RecognizableLightTable { get; init; }
 
         /// <summary>The 768 palette bytes; null writes a gray ramp with magenta at entry 6.</summary>
         public byte[]? Palette { get; init; }
@@ -425,6 +522,7 @@ internal static class ShadowkeyTestBuilder
             for (var i = 0; i < cells.Length; i++)
             {
                 zmp[132 + i * 6] = cells[i].Flags;
+                BinaryPrimitives.WriteUInt16LittleEndian(zmp.AsSpan(132 + i * 6 + 2), Lights?[i] ?? 0);
                 BinaryPrimitives.WriteUInt16LittleEndian(zmp.AsSpan(132 + i * 6 + 4), cells[i].Prototype);
             }
 
@@ -438,11 +536,25 @@ internal static class ShadowkeyTestBuilder
 
             files[Stem + ".zcp"] = Envelope([.. zcp]);
             files[Stem + ".zsk"] = Envelope(Sky ?? WindowSky());
-            var ztx = new byte[1 + Textures * 16384];
-            ztx[0] = (byte)Textures;
+            var textures = TextureContent?.Length ?? Textures;
+            var ztx = new byte[1 + textures * 16384];
+            ztx[0] = (byte)textures;
             for (var i = 1; i < ztx.Length; i++)
             {
-                ztx[i] = (byte)((i - 1) / 128 % 256);
+                var texture = (i - 1) / 16384;
+                var texel = (i - 1) % 16384;
+                if (TextureContent is { } content)
+                {
+                    ztx[i] = content[texture][texel];
+                }
+                else if (RecognizableTextures)
+                {
+                    ztx[i] = (byte)((texel % 128 + 128 * (texture & 1)) & 0xFF);
+                }
+                else
+                {
+                    ztx[i] = (byte)((i - 1) / 128 % 256);
+                }
             }
 
             files[Stem + ".ztx"] = Envelope(ztx);
@@ -452,7 +564,16 @@ internal static class ShadowkeyTestBuilder
             for (var i = 0; i < 65536; i++)
             {
                 var entry = i % 256;
-                var value = entry == 6 && LightTablePinsKey && IsMagenta(palette, 6) ? 0x0F0F : (entry & 0x0FF);
+                int value;
+                if (RecognizableLightTable)
+                {
+                    value = (((i / 256) & 31) << 7) | (entry & 127);
+                }
+                else
+                {
+                    value = entry == 6 && LightTablePinsKey && IsMagenta(palette, 6) ? 0x0F0F : (entry & 0x0FF);
+                }
+
                 BinaryPrimitives.WriteUInt16LittleEndian(zlu.AsSpan(i * 2), (ushort)value);
             }
 
@@ -484,10 +605,11 @@ internal static class ShadowkeyTestBuilder
                 files[Stem + ".sta"] = [.. sta];
             }
 
-            var sur = new List<byte> { (byte)SurfaceTextures.Length };
-            foreach (var texture in SurfaceTextures)
+            var rows = Surfaces ?? SurfaceTextures.Select(Surface.Plain).ToArray();
+            var sur = new List<byte> { (byte)rows.Length };
+            foreach (var row in rows)
             {
-                sur.AddRange([7, 7, 0, 0, 0, 0, 0, texture]);
+                sur.AddRange(row.Build());
             }
 
             files[Stem + ".sur"] = [.. sur];

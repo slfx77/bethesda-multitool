@@ -28,6 +28,14 @@ namespace BethesdaMultitool.Core.Formats.Travels.Shadowkey;
 ///         and coast zones. No text file in the install carries the fog colour — the table is the
 ///         only place it appears.
 ///     </para>
+///     <para>
+///         ⚑ How the game applies it (<c>6R51.APP</c>, verified 2026-10-26): the constructor sets the flag W+0xBE0F to 1 and
+///         nothing clears it, so every frame takes the fog rasterizers, which OR the level
+///         <c>min(15, ((z x W+0x5C8) &gt;&gt; 8) &gt;&gt; 12)</c> into bits 12..15 of each pixel, and the frame resolve
+///         0x1005DFE0 maps the low 16 bits through this table. At the default zoom W+0x5C8 = 0x10000 / 12, so the level rises
+///         4/3 per tile of view depth and is 15 from 11.25 tiles. BMT's zone view is drawn at zero view distance, so it draws
+///         no fog (the zone document states it; <c>docs/formats/shadowkey-6r51-zone-textures-20261026.md</c>).
+///     </para>
 /// </summary>
 internal sealed class ShadowkeyFogTable
 {

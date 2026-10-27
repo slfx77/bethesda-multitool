@@ -27,6 +27,14 @@ namespace BethesdaMultitool.Core.Formats.Travels.Shadowkey;
 ///         <c>erthcave</c> texture 4. The 0x0F0F key is a mesh-skin and sprite rule
 ///         (<see cref="ShadowkeyMesh.MagentaColourKey" />).
 ///     </para>
+///     <para>
+///         ⚑ The game never opens a <c>.pal</c> (<c>6R51.APP</c>, verified 2026-10-26: its 12 per-zone format strings name
+///         .ent .pth .s .stn .sur .zcp .zfg .zlu .zmp .zon .zsk .ztx, and ".pal" occurs nowhere in ASCII or UTF-16): a zone's
+///         colors exist only as <c>.zlu</c> rows (<see cref="ShadowkeyLightTable" />), which
+///         <see cref="ShadowkeyLightTable.Synthesize" /> reproduces from this palette. BMT keeps the palette as the PLTE of
+///         each <c>.ztx</c> base image (the stored indices travel unchanged) and draws every zone face through a <c>.zlu</c>
+///         row (<c>docs/formats/shadowkey-6r51-zone-textures-20261026.md</c>).
+///     </para>
 /// </summary>
 internal static class ShadowkeyZonePalette
 {

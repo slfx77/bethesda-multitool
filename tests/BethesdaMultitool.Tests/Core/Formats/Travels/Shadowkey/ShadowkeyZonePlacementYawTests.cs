@@ -1,6 +1,8 @@
 using System.Numerics;
 using System.Text;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.Viewer;
 using BethesdaMultitool.Core.Formats.Travels.Shadowkey;
+using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Tests.Helpers;
 using Xunit;
 
@@ -17,8 +19,9 @@ public sealed class ShadowkeyZonePlacementYawTests
     private const float Tolerance = 1e-5f;
 
     /// <summary>
-    ///     One golden static record placed at tile (1, 1) with a quarter turn (<c>Angle2</c> 16384) at unit scale; the
-    ///     placed part's unrolled corners, in the record's face order (face 0: vertices 0, 1, 2; face 1: 0, 2, 3).
+    ///     One golden static record placed at tile (1, 1) with a quarter turn (<c>Angle2</c> 16384) at unit scale into an
+    ///     empty Shadowkey viewer scene (the builder's terrain path is retired; review M5); the placed part's unrolled
+    ///     corners, in the record's face order (face 0: vertices 0, 1, 2; face 1: 0, 2, 3).
     /// </summary>
     private static Vector3[] PlacedCorners(int angle2)
     {
@@ -27,10 +30,7 @@ public sealed class ShadowkeyZonePlacementYawTests
             Stem = "yaw",
             Placements = [new ShadowkeyTestBuilder.Placement(256, 256, 0, angle2, 256, 100)]
         }.Build();
-        var map = ShadowkeyZoneMap.Parse(ShadowkeyCompressedFile.Inflate(files["yaw.zmp"], "yaw.zmp"), "yaw.zmp");
-        var prototypes = ShadowkeyCellPrototypes.Parse(ShadowkeyCompressedFile.Inflate(files["yaw.zcp"], "yaw.zcp"),
-            "yaw.zcp");
-        var scene = ShadowkeyZoneSceneBuilder.Build(map, prototypes);
+        var scene = new BethesdaViewerScene("yaw", BethesdaViewerScenePurpose.ClassicMesh, null, BethesdaGame.Shadowkey);
         var placements = ShadowkeyZoneFiles.ParseEnt(files["yaw.ent"], "yaw.ent");
         var entities = ShadowkeyTextTables.ParseEntities(files["entities.txt"], "entities.txt");
         var models = ShadowkeyTextTables.ParseModels(files["yaw_models.txt"], "yaw_models.txt");

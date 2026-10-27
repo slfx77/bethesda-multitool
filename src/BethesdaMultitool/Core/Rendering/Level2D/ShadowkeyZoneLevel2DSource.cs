@@ -21,10 +21,20 @@ namespace BethesdaMultitool.Core.Rendering.Level2D;
 ///         standing invitation for one copy to drift.
 ///     </para>
 ///     <para>
-///         Colour is DIAGNOSTIC, in the same sense as the Redguard <c>.WLD</c> layer export: a
-///         stable ramp per height, not the game's own art. Shadowkey's tile-to-texture mapping is
-///         unresolved (see <see cref="IShadowkeyTileMaterialResolver" />), so a coloured top-down
-///         view is the honest thing to draw until it is solved.
+///         The height and solid layers are DIAGNOSTIC color, in the same sense as the Redguard <c>.WLD</c> layer export:
+///         a stable ramp per height, not the game's own art. Given the zone's <c>.sur</c>, <c>.ztx</c> and <c>.zlu</c>
+///         (<see cref="ShadowkeyFloorPlanInput" />), the floor layer is the game-colored floor plan instead
+///         (<see cref="ShadowkeyZoneFloorPlan" />): every interior floor and blocked-cell top, textured as the 3D terrain
+///         draws them and lit by a per-pixel blend of the corner lights at zero view distance.
+///     </para>
+///     <para>
+///         ⚠ The floor plan is rendered ONCE, in <see cref="ForZone" />, under the caller's token (package review
+///         SF2, 2026-10-27): the Assets pane builds this source in its preview job off the UI thread
+///         (<c>AssetLevel2DSource.TryOpen</c>), while its layer picker calls <see cref="Render" /> on the UI thread
+///         every time a layer is selected, the floor layer first. Rendering there cost the whole plan per selection
+///         (on a 128 x 128 zone of 7-shift surfaces, 128 texels a tile, about 268 M texel reads whatever the scale,
+///         every texel center falling in one pixel); <see cref="Render" /> now hands over a copy of the one picture.
+///         The height layers stay on demand: each is one pass over the pixels.
 ///     </para>
 /// </summary>
 internal sealed class ShadowkeyZoneLevel2DSource : ILevel2DSource
@@ -45,6 +55,9 @@ internal sealed class ShadowkeyZoneLevel2DSource : ILevel2DSource
 
     private readonly IReadOnlyList<ShadowkeyEntity> _entities;
 
+    /// <summary>The floor plan <see cref="ForZone" /> rendered, or null when the floor layer is the ramp.</summary>
+    private readonly Level2DRender? _floorPlan;
+
     private readonly ShadowkeyZoneMap _map;
     private readonly ShadowkeyCellPrototypes _prototypes;
 
@@ -53,17 +66,22 @@ internal sealed class ShadowkeyZoneLevel2DSource : ILevel2DSource
         ShadowkeyZoneMap map,
         ShadowkeyCellPrototypes prototypes,
         IReadOnlyList<ShadowkeyEntity> entities,
-        int scale)
+        int scale,
+        Level2DRender? floorPlan)
     {
         DisplayName = displayName;
         _map = map;
         _prototypes = prototypes;
         _entities = entities;
         Scale = scale;
+        _floorPlan = floorPlan;
     }
 
     /// <summary>Effective pixels per tile, after clamping to <see cref="MaxRasterEdge" />.</summary>
     public int Scale { get; }
+
+    /// <summary>True when the floor layer is the game-colored floor plan, false when it is the height ramp.</summary>
+    public bool HasFloorPlan => _floorPlan is not null;
 
     /// <inheritdoc />
     public string DisplayName { get; }
@@ -78,6 +96,13 @@ internal sealed class ShadowkeyZoneLevel2DSource : ILevel2DSource
         if (layer == Level2DLayer.Overlay && _entities.Count == 0)
         {
             return null;
+        }
+
+        if (layer == Level2DLayer.Floor && _floorPlan is { } plan)
+        {
+            // A copy of the one picture ForZone rendered, so a consumer that writes into its buffer cannot change the
+            // next show (the copy is one pass over the pixels, the render a pass over every face's texels).
+            return plan with { Rgba = (byte[])plan.Rgba.Clone() };
         }
 
         var width = _map.Width * Scale;
@@ -104,22 +129,45 @@ internal sealed class ShadowkeyZoneLevel2DSource : ILevel2DSource
     /// <summary>
     ///     Wraps a zone. <paramref name="entities" /> is optional — without it the overlay layer is
     ///     simply not offered, which is how a caller that has only the two compressed files still
-    ///     gets a usable view.
+    ///     gets a usable view. <paramref name="floorPlan" /> is optional too: with it the floor layer is the
+    ///     game-colored floor plan, rendered here once at <see cref="Scale" /> (see the type remarks), without it the
+    ///     height ramp.
     /// </summary>
+    /// <param name="map">The grid.</param>
+    /// <param name="prototypes">Its prototypes.</param>
+    /// <param name="entities">The placements for the overlay layer, or null.</param>
+    /// <param name="scale">Pixels per tile, clamped by <see cref="ClampScale" />.</param>
+    /// <param name="floorPlan">The floor plan's files, or null for the height ramp.</param>
+    /// <param name="cancellationToken">Cancels the floor plan's render (checked once per face).</param>
+    /// <exception cref="InvalidDataException">
+    ///     A cell names a missing prototype, or (with <paramref name="floorPlan" />) a prototype names a missing
+    ///     surface or a drawn surface a missing texture.
+    /// </exception>
+    /// <exception cref="OperationCanceledException">The token was canceled while the floor plan rendered.</exception>
     public static ShadowkeyZoneLevel2DSource ForZone(
         ShadowkeyZoneMap map,
         ShadowkeyCellPrototypes prototypes,
         ShadowkeyEntityList? entities = null,
-        int scale = DefaultScale)
+        int scale = DefaultScale,
+        ShadowkeyFloorPlanInput? floorPlan = null,
+        CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(map);
         ArgumentNullException.ThrowIfNull(prototypes);
 
         prototypes.ValidateAgainst(map, prototypes.Name);
+        var clamped = ClampScale(map, scale);
+        Level2DRender? picture = null;
+        if (floorPlan is not null)
+        {
+            prototypes.ValidateSurfaces(floorPlan.Surfaces.Count, prototypes.Name);
+            picture = ShadowkeyZoneFloorPlan.Render(map, prototypes, floorPlan.Surfaces, floorPlan.StoredTextures,
+                floorPlan.LightTable, clamped, cancellationToken);
+        }
 
         var name = map.ZoneName.Length > 0 ? map.ZoneName : map.Name;
         return new ShadowkeyZoneLevel2DSource(
-            name, map, prototypes, entities?.Entities ?? [], ClampScale(map, scale));
+            name, map, prototypes, entities?.Entities ?? [], clamped, picture);
     }
 
     /// <summary>
