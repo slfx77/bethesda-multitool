@@ -95,11 +95,12 @@ internal sealed class AssetGalleryItem : ThumbnailItem<AssetNode>, IDisposable
     /// <summary>The current-language name of the node's kind, for every kind the tree lists.</summary>
     private string KindLabel => _catalog.GetString(AssetKindLabels.CaptionKey(Node.Kind));
     /// <summary>
-    ///     Only pictures and movies ask the worker for artwork (a playable movie its poster, a Bink 2 movie its decline
-    ///     reason, unread), and actors when the Actors tab's tile route can draw them; every other kind keeps its glyph
+    ///     Pictures, movies and named NIF models ask the worker for artwork, along with actors when the
+    ///     Actors tab's tile route can draw them; every other kind keeps its glyph
     ///     without a decode attempt.
     /// </summary>
-    public override bool CanRequestThumbnail => _actor is not null ? _drawsActor : AssetThumbnailSource.CanRender(Node);
+    public override bool CanRequestThumbnail => _actor is not null ? _drawsActor :
+        AssetThumbnailSource.CanRender(Node) || AssetNifPreviewSource.IsCandidate(Node);
     /// <summary>
     ///     A Segoe Fluent Icons glyph naming the kind (<see cref="AssetKindGlyphs" />), shown until (or instead of)
     ///     decoded artwork; a picture kind keeps the Shared tile's default.

@@ -6,21 +6,24 @@ using Slfx77.Multitool.WinUI.Images;
 
 namespace BethesdaMultitool;
 
-/// <summary>Connects Bethesda's existing image, palette and movie decoders to Shared's bounded thumbnail worker and cache.</summary>
+/// <summary>Connects Bethesda image/movie decoders and native NIF capture to Shared's bounded thumbnail worker and cache.</summary>
 /// <remarks>The browser must await disposal before releasing its source lease. Each attachment creates one loader;
 /// source replacement never changes the decoder captured by an in-flight request. DDS/DDX thumbnails and movie
 /// posters persist through the application's one owner, <see cref="ApplicationThumbnailStorage" /> (shared with the
 /// Actors tab's tiles), under distinct recipes, and each poster's description is stored beside it, so a stored poster
 /// shows its tile without opening the movie. A movie above the poster ceiling or with no decoder (Bink 2) is declined,
 /// not failed: its tile keeps the movie glyph and shows the reason; so is a texture this build has no exact reader for,
-/// under the declined picture glyph.</remarks>
+/// under the declined picture glyph. NIF model tiles use the same source adapter as the selected preview and
+/// retain only session artwork until complete companion dependency identity is available for persistence.</remarks>
 internal sealed class AssetThumbnailLoader : IAsyncDisposable
 {
     private readonly ThumbnailLoader<AssetNode> _loader;
     private readonly DdsThumbnailProducer _persistentDds;
     private readonly VideoPosterProducer _videoPosters;
     private readonly double _deviceScale;
+    private readonly int _cellPixels;
     private readonly ThumbnailCacheObservation _observation;
+    private AssetModelThumbnailProducer? _models;
     private bool _started;
 
     /// <summary>
@@ -46,6 +49,7 @@ internal sealed class AssetThumbnailLoader : IAsyncDisposable
         _videoPosters = new VideoPosterProducer(ApplicationThumbnailStorage.Thumbnails,
             ApplicationThumbnailStorage.VideoPosterDescriptions);
         _deviceScale = deviceScale;
+        _cellPixels = cellPixels;
         _observation = observation;
         _observation.Attach(this, () => _loader.CacheStatistics, _loader.TrimCacheToBytes);
     }
@@ -57,10 +61,12 @@ internal sealed class AssetThumbnailLoader : IAsyncDisposable
     {
         if (_started) throw new InvalidOperationException("A thumbnail attachment cannot substitute its source.");
         _started = true;
+        _models = new AssetModelThumbnailProducer(source, _cellPixels);
         _loader.BeginContentSession((node, pixels, token) =>
         {
-            var result = AssetThumbnailSource.Render(source, node, pixels, _persistentDds, _videoPosters,
-                _deviceScale, token);
+            var result = AssetNifPreviewSource.IsCandidate(node)
+                ? _models.Render(node, token)
+                : AssetThumbnailSource.Render(source, node, pixels, _persistentDds, _videoPosters, _deviceScale, token);
             // Published before the artwork crosses to the dispatcher, so the tile's caption can read it on arrival.
             node.ImageInfo = result.ImageInfo;
             // A movie's metadata travels with the content: Shared keeps it on the tile, which captions its duration.
@@ -91,6 +97,7 @@ internal sealed class AssetThumbnailLoader : IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         await _loader.DisposeAsync();
+        if (_models is not null) await _models.DisposeAsync();
         _observation.CompleteRetirement(this);
     }
 }

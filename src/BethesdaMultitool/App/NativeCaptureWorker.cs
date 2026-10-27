@@ -1,17 +1,15 @@
 using System.Collections.Concurrent;
 using System.Diagnostics.CodeAnalysis;
-using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc;
-using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Thumbnails;
 
 namespace BethesdaMultitool;
 
-/// <summary>Keeps actor capture and retryable native retirement on one fixed thread.</summary>
+/// <summary>Keeps native capture and retryable native retirement on one fixed thread.</summary>
 /// <remarks>
 /// The gallery's existing workers and scheduler remain the callers. One operation enters this owner at a time,
-/// and its one-slot channel never accumulates actor requests. A failed retirement keeps this thread and its
+/// and its one-slot channel never accumulates capture requests. A failed retirement keeps this thread and its
 /// callbacks alive; a later disposal retries cleanup there before stopping the thread.
 /// </remarks>
-internal sealed class ActorNativeCaptureWorker : IAsyncDisposable
+internal sealed class NativeCaptureWorker<TInput, TResult> : IAsyncDisposable
 {
     [SuppressMessage("Usage", "CA2213", Justification =
         "This managed-only semaphore does not expose AvailableWaitHandle. It remains valid for concurrent disposal callers and failed-cleanup retries.")]
@@ -19,29 +17,29 @@ internal sealed class ActorNativeCaptureWorker : IAsyncDisposable
     private readonly BlockingCollection<Action> _work = new(1);
     private readonly object _disposalGate = new();
     private readonly Thread _thread;
-    private readonly Func<NpcListItem, CancellationToken, ActorTileResult> _render;
+    private readonly Func<TInput, CancellationToken, TResult> _render;
     private readonly Action _retire;
     private volatile bool _stopping;
     private bool _disposed;
     private Task? _disposal;
 
-    /// <summary>Starts the actor owner without allocating a device or opening source assets.</summary>
+    /// <summary>Starts the capture owner without allocating a device or opening source assets.</summary>
     /// <param name="render">The producer's source composition and native capture body.</param>
     /// <param name="retire">Retries this thread's retained native capture, without replaying a failed render.</param>
-    internal ActorNativeCaptureWorker(Func<NpcListItem, CancellationToken, ActorTileResult> render, Action retire)
+    internal NativeCaptureWorker(Func<TInput, CancellationToken, TResult> render, Action retire)
     {
         ArgumentNullException.ThrowIfNull(render);
         ArgumentNullException.ThrowIfNull(retire);
         _render = render;
         _retire = retire;
-        _thread = new Thread(Pump) { IsBackground = true, Name = "Actor thumbnail capture" };
+        _thread = new Thread(Pump) { IsBackground = true, Name = "Native thumbnail capture" };
         _thread.Start();
     }
 
     /// <summary>Waits for this exact capture and its native retirement before returning to the gallery worker.</summary>
-    internal ActorTileResult Render(NpcListItem actor, CancellationToken cancellationToken)
+    internal TResult Render(TInput input, CancellationToken cancellationToken)
     {
-        ArgumentNullException.ThrowIfNull(actor);
+        ArgumentNullException.ThrowIfNull(input);
         VerifyCaller();
         cancellationToken.ThrowIfCancellationRequested();
         ObjectDisposedException.ThrowIf(_stopping, this);
@@ -52,7 +50,7 @@ internal sealed class ActorNativeCaptureWorker : IAsyncDisposable
             return InvokeAsync(() =>
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                return _render(actor, cancellationToken);
+                return _render(input, cancellationToken);
             }).GetAwaiter().GetResult();
         }
         finally
@@ -61,7 +59,7 @@ internal sealed class ActorNativeCaptureWorker : IAsyncDisposable
         }
     }
 
-    /// <summary>Refuses new actors, drains the current capture, and retries cleanup on its owning thread.</summary>
+    /// <summary>Refuses new captures, drains the current capture, and retries cleanup on its owning thread.</summary>
     /// <returns>Completion only after successful native retirement and thread shutdown.</returns>
     public ValueTask DisposeAsync()
     {
@@ -102,9 +100,9 @@ internal sealed class ActorNativeCaptureWorker : IAsyncDisposable
         }
     }
 
-    private Task<TResult> InvokeAsync<TResult>(Func<TResult> work)
+    private Task<TOutput> InvokeAsync<TOutput>(Func<TOutput> work)
     {
-        var completion = new TaskCompletionSource<TResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var completion = new TaskCompletionSource<TOutput>(TaskCreationOptions.RunContinuationsAsynchronously);
         _work.Add(() =>
         {
             try
@@ -131,7 +129,7 @@ internal sealed class ActorNativeCaptureWorker : IAsyncDisposable
     {
         if (Environment.CurrentManagedThreadId == _thread.ManagedThreadId)
         {
-            throw new InvalidOperationException("Actor capture callbacks cannot reenter their owning worker.");
+            throw new InvalidOperationException("Native capture callbacks cannot reenter their owning worker.");
         }
     }
 }
