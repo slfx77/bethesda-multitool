@@ -64,7 +64,7 @@ public sealed class ClassicWorldMapsSourceContractTests
         SourceContract.AssertOrder(close, "await _worldMaps.CloseSourceAsync();", "UpdateMapSurfaces();");
         var dispose = SourceContract.Extract(tab, "private async Task DisposeCoreAsync()", "\n    }\n");
         SourceContract.AssertOrder(dispose, "await DisposeNativeDocumentPreviewAsync();", "await _worldMaps.DisposeAsync();");
-        SourceContract.AssertContainsIgnoringWhitespace("_flic.NativeResourcesRetired && _worldMaps.NativeResourcesRetired;",
+        SourceContract.AssertContainsIgnoringWhitespace("_flic.NativeResourcesRetired && _worldMaps.NativeResourcesRetired",
             SourceContract.ReadAppSource("AssetBrowserTab.Gallery.cs"));
 
         SourceContract.AssertOrder(SourceContract.ReadAppSource("MainWindow.xaml.cs"),
@@ -81,12 +81,33 @@ public sealed class ClassicWorldMapsSourceContractTests
             "if (source.HiddenLayerSets.Count > 0 && host.Scene is NativeWorldScenePresenter presenter)",
             "_ = HideLayerSetsAsync(presenter, source.HiddenLayerSets);", "_ = OpenSourceAsync(host, source);");
         SourceContract.AssertContainsIgnoringWhitespace(
-            "new NativeWorldScenePresenterOptions { HiddenLayerSets = source.HiddenLayerSets }", pane);
+            "HiddenLayerSets = source.HiddenLayerSets,", pane);
         SourceContract.AssertContainsIgnoringWhitespace("await presenter.SetLayerSetVisibleAsync(setId, false);", pane);
         Assert.Equal(1, SourceContract.CountOccurrences(pane, "new NativeWorldScenePresenter("));
         Assert.Equal(1, SourceContract.CountOccurrences(pane, "new WorldViewerHost()"));
         // A selected file maps with its leaf's layer source (Oblivion PSP's GR.ARC members sit at the tree root).
         SourceContract.AssertContainsIgnoringWhitespace("source.EntryForAsset(node.VirtualPath, node.Source)", pane);
+    }
+
+    /// <summary>Daggerfall opens unfiltered, including after another source; changing entries retains the user's choice.</summary>
+    [Fact]
+    public void DaggerfallFilteringDefault_AppliesOncePerSourceBeforeTheFirstEntry()
+    {
+        var pane = SourceContract.ReadAppSource("ClassicWorldMapPane.cs");
+        var options = SourceContract.Extract(pane,
+            "private static NativeWorldScenePresenterOptions PresenterOptions(", "\n    }\n");
+        SourceContract.AssertContainsIgnoringWhitespace(
+            "FilterDistantTextures = source.Profile.Game != BethesdaGame.Daggerfall", options);
+        var open = SourceContract.Extract(pane, "private async Task OpenSourceAsync(", "\n    }\n");
+        SourceContract.AssertOrderIgnoringWhitespace(open,
+            "if (host.Scene is NativeWorldScenePresenter presenter)",
+            "await presenter.SetFilterDistantTexturesAsync(PresenterOptions(source).FilterDistantTextures);",
+            "if (_disposed || _closingSource || !ReferenceEquals(source, _source))",
+            "return;", "await host.SetSourceAsync(source, CancellationToken.None);");
+        Assert.Equal(1, SourceContract.CountOccurrences(pane, "SetFilterDistantTexturesAsync("));
+        var select = SourceContract.Extract(pane, "private async Task SelectAsync(", "\n    }\n");
+        Assert.DoesNotContain("PresenterOptions", select, StringComparison.Ordinal);
+        Assert.DoesNotContain("SetFilterDistantTexturesAsync", select, StringComparison.Ordinal);
     }
 
     private static string? Name(XElement element)

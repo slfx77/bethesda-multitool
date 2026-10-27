@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using BethesdaMultitool.Core.AssetBrowse;
 using BethesdaMultitool.Core.Diagnostics;
+using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Worlds;
 using Microsoft.UI.Xaml.Controls;
 using Slfx77.Multitool.Core.Worlds;
@@ -313,12 +314,16 @@ internal sealed class ClassicWorldMapPane : IAsyncDisposable
         _ = OpenSourceAsync(host, source);
     }
 
-    /// <summary>A new presenter's settings: the World tab defaults with the source's default-off layer sets turned off.</summary>
+    /// <summary>Uses the source's default-off layers and preserves Daggerfall's unfiltered texture sampling.</summary>
     /// <param name="source">The source the presenter is created for.</param>
     /// <returns>The settings.</returns>
     private static NativeWorldScenePresenterOptions PresenterOptions(ClassicWorldSource source)
     {
-        return new NativeWorldScenePresenterOptions { HiddenLayerSets = source.HiddenLayerSets };
+        return new NativeWorldScenePresenterOptions
+        {
+            HiddenLayerSets = source.HiddenLayerSets,
+            FilterDistantTextures = source.Profile.Game != BethesdaGame.Daggerfall
+        };
     }
 
     /// <summary>Turns a source's default-off layer sets off on the presenter an earlier source created.</summary>
@@ -363,6 +368,17 @@ internal sealed class ClassicWorldMapPane : IAsyncDisposable
     {
         try
         {
+            // A presenter survives source replacement. Apply the new source's default once, before loading its first
+            // entry; subsequent entry changes and pane switches retain the owner's filtering choice.
+            if (host.Scene is NativeWorldScenePresenter presenter)
+            {
+                await presenter.SetFilterDistantTexturesAsync(PresenterOptions(source).FilterDistantTextures);
+            }
+            if (_disposed || _closingSource || !ReferenceEquals(source, _source))
+            {
+                return;
+            }
+
             // The host shows the catalog and opens its first entry with a view; a failed load is in its status line. It
             // cancels the load itself when the source is cleared or replaced, so the pane passes no token of its own.
             await host.SetSourceAsync(source, CancellationToken.None);
