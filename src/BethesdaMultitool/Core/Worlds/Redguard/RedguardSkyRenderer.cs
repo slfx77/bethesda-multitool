@@ -70,10 +70,10 @@ internal readonly record struct RedguardSkyImage
 internal sealed class RedguardSkyRenderer
 {
     /// <summary>The largest image side: Shared's screen background limit.</summary>
-    public const int MaximumImageDimension = 4_096;
+    public const int MaximumImageDimension = ScreenBackgroundImageSize.MaximumImageDimension;
 
     /// <summary>The largest viewport side (the Direct3D 12 texture limit, Shared's request limit).</summary>
-    public const int MaximumViewportDimension = 16_384;
+    public const int MaximumViewportDimension = ScreenBackgroundImageSize.MaximumViewportDimension;
 
     private readonly RedguardSkyTables? _tables;
     private readonly uint[] _colors;
@@ -141,25 +141,17 @@ internal sealed class RedguardSkyRenderer
         return new RedguardSkyRenderer(Settings with { ScreenMode = mode }, _tables, _colors);
     }
 
-    /// <summary>The image size for a viewport (see the type remarks).</summary>
+    /// <summary>
+    ///     The image size for a viewport (see the type remarks): <see cref="ScreenBackgroundImageSize.Of" />, the rule the
+    ///     Daggerfall exterior sky shares.
+    /// </summary>
     /// <param name="viewportWidth">The viewport width, 1 to <see cref="MaximumViewportDimension" />.</param>
     /// <param name="viewportHeight">The viewport height, 1 to <see cref="MaximumViewportDimension" />.</param>
     /// <returns>The image size.</returns>
     /// <exception cref="ArgumentOutOfRangeException">A side is outside its range.</exception>
     public static (int Width, int Height) ImageSize(int viewportWidth, int viewportHeight)
     {
-        ArgumentOutOfRangeException.ThrowIfLessThan(viewportWidth, 1);
-        ArgumentOutOfRangeException.ThrowIfGreaterThan(viewportWidth, MaximumViewportDimension);
-        ArgumentOutOfRangeException.ThrowIfLessThan(viewportHeight, 1);
-        ArgumentOutOfRangeException.ThrowIfGreaterThan(viewportHeight, MaximumViewportDimension);
-        var longer = Math.Max(viewportWidth, viewportHeight);
-        if (longer <= MaximumImageDimension)
-        {
-            return (viewportWidth, viewportHeight);
-        }
-
-        return (Math.Max(1, (int)((long)viewportWidth * MaximumImageDimension / longer)),
-            Math.Max(1, (int)((long)viewportHeight * MaximumImageDimension / longer)));
+        return ScreenBackgroundImageSize.Of(viewportWidth, viewportHeight);
     }
 
     /// <summary>Describes one frame's image for a viewport and the camera's forward direction.</summary>

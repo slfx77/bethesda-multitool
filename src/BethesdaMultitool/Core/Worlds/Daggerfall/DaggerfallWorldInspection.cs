@@ -29,7 +29,10 @@ namespace BethesdaMultitool.Core.Worlds.Daggerfall;
 ///         <b>Scene.</b> A dungeon scene places one element, the dungeon's composed geometry
 ///         (<see cref="DaggerfallDungeonLegend.GeometryElement" />), described by its record, blocks, the screen background
 ///         its document declares (the frame clear, <see cref="DaggerfallDungeonSceneBuilder.FrameClear" />) and its start;
-///         any other identity has no scene element and no description. Property names are English, as the World tab's are.
+///         any other identity has no scene element and no description. An exterior scene's block instances carry a
+///         Background line too: the exterior's sky as FALL.EXE draws it, or why the viewer's clear color shows
+///         (<see cref="DaggerfallExteriorInspection" />, <see cref="DaggerfallWorldSky.Describe" />). Property names are
+///         English, as the World tab's are.
 ///     </para>
 /// </remarks>
 internal static class DaggerfallWorldInspection

@@ -21,33 +21,22 @@ namespace BethesdaMultitool.Core.Worlds.Redguard;
 ///         the golden frames' camera. Camera glide ([V] A1: RG.EXE's sky can lag its scene by one frame while the camera
 ///         moves) is not modeled: the sky and the scene share one camera.
 ///     </para>
+///     <para>
+///         FALL.EXE's sky reads its camera the same way (docs/formats/daggerfall-fall-exe-exterior-sky-20261026.md, S4),
+///         so the rule lives in <see cref="XnGineViewAngles" />, which this delegates to unchanged.
+///     </para>
 /// </remarks>
 internal static class RedguardSkyCamera
 {
     /// <summary>Angle units per radian: 2,048 a turn.</summary>
-    public const double UnitsPerRadian = 1024 / Math.PI;
+    public const double UnitsPerRadian = XnGineViewAngles.UnitsPerRadian;
 
-    /// <summary>RG.EXE's pitch and yaw words for a document forward direction.</summary>
+    /// <summary>RG.EXE's pitch and yaw words for a document forward direction (<see cref="XnGineViewAngles.Angles" />).</summary>
     /// <param name="documentForward">The camera's forward direction in document coordinates; any nonzero length.</param>
     /// <returns>A and B, each 0 to 2,047.</returns>
     /// <exception cref="ArgumentException">The direction is zero or not finite.</exception>
     public static (int Pitch, int Yaw) Angles(Vector3 documentForward)
     {
-        double x = documentForward.X, y = -(double)documentForward.Y, z = -(double)documentForward.Z;
-        var length = Math.Sqrt(x * x + y * y + z * z);
-        if (!double.IsFinite(length) || length <= 0)
-        {
-            throw new ArgumentException("The camera's forward direction is zero or not finite.", nameof(documentForward));
-        }
-
-        var pitch = Math.Asin(Math.Clamp(y / length, -1, 1));
-        var yaw = Math.Atan2(x / length, z / length);
-        return (Units(pitch), Units(yaw));
-    }
-
-    /// <summary>Radians in 2,048 units a turn, rounded half away from zero and masked to 11 bits.</summary>
-    private static int Units(double radians)
-    {
-        return (int)Math.Round(radians * UnitsPerRadian, MidpointRounding.AwayFromZero) & 2047;
+        return XnGineViewAngles.Angles(documentForward);
     }
 }

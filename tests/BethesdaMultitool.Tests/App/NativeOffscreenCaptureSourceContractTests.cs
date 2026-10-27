@@ -79,4 +79,22 @@ public sealed class NativeOffscreenCaptureSourceContractTests
             ".WithScreenBackground(presentation.Document.ScreenBackground)", source);
         SourceContract.AssertContainsIgnoringWhitespace("writer.WriteStartObject(\"screenBackground\")", source);
     }
+
+    /// <summary>
+    ///     The receipt describes a Daggerfall exterior's sky as it describes a Redguard world's: the screen background's
+    ///     source, frames and clock as for every source, then the renderer's summary (the moment, the set and time step,
+    ///     the view, what is not drawn), inside the screenBackground object. ⛔ Before the sky landed an exterior receipt
+    ///     held no screen background at all, and a description written outside the object would not be the background's.
+    /// </summary>
+    [Fact]
+    public void ClassicCapture_ReceiptDescribesTheDaggerfallSky()
+    {
+        var source = SourceContract.ReadAppSource("ClassicWorldNativeCapture.cs");
+        SourceContract.AssertOrderIgnoringWhitespace(source,
+            "writer.WriteStartObject(\"screenBackground\")",
+            "if (screenBackground is RedguardSkyBackground sky)",
+            "else if (screenBackground is DaggerfallSkyBackground daggerfall)",
+            "writer.WriteString(\"description\", daggerfall.Renderer.Summary());",
+            "writer.WriteEndObject();");
+    }
 }
