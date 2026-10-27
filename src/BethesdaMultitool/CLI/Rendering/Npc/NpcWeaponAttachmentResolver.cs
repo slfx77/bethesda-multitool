@@ -4,6 +4,7 @@ using BethesdaMultitool.Core.Formats.Esm.Enums;
 using BethesdaMultitool.Core.Formats.Esm.Plugin.AssetPacking;
 using BethesdaMultitool.Core.Formats.Nif.Parser;
 using BethesdaMultitool.Core.Formats.Nif.Rendering;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.Inspection;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.NpcAssembly;
 
 namespace BethesdaMultitool.CLI.Rendering.Npc;
@@ -123,6 +124,91 @@ internal static class NpcWeaponAttachmentResolver
 
         omitReason =
             $"no equipped attachment node in base pose for {weaponVisual.MeshPath ?? weaponVisual.EditorId ?? "?"}";
+        return false;
+    }
+
+    /// <summary>
+    ///     Resolves a rigid equipment parent. TES4 uses the single model root's authored Prn;
+    ///     missing metadata or a missing named node is an omission, never a guessed wrist.
+    ///     Returns only the parent world transform: callers retain the model-local transform.
+    /// </summary>
+    internal static bool TryResolveEquipmentAttachmentTransform(
+        EquippedItem item,
+        byte[] data,
+        NifInfo info,
+        IReadOnlyDictionary<string, Matrix4x4> idleBoneTransforms,
+        out string attachmentNodeName,
+        out Matrix4x4 attachmentTransform,
+        out string? omitReason)
+    {
+        if (item.AttachmentMode != EquipmentAttachmentMode.AuthoredParentRigid)
+        {
+            return TryResolveEquipmentAttachmentTransform(item, idleBoneTransforms,
+                out attachmentNodeName, out attachmentTransform, out omitReason);
+        }
+
+        attachmentNodeName = string.Empty;
+        attachmentTransform = default;
+        var objects = info.Blocks.Where(block => NifSceneGraphWalker.NodeTypes.Contains(block.TypeName) ||
+            NifSceneGraphWalker.ShapeTypes.Contains(block.TypeName)).ToArray();
+        var referencedChildren = new HashSet<int>();
+        foreach (var node in objects.Where(block => NifSceneGraphWalker.NodeTypes.Contains(block.TypeName)))
+        {
+            var children = NifSceneGraphBlockReader.ParseNodeChildren(data, node, info.BsVersion,
+                info.BinaryVersion, info.IsBigEndian, info.HasInlineStrings, preserveNullSlots: true);
+            if (children == null)
+            {
+                omitReason = $"malformed authored equipment hierarchy for {item.MeshPath}";
+                return false;
+            }
+
+            foreach (var child in children)
+            {
+                if (child < -1 || child >= info.Blocks.Count || child == node.Index)
+                {
+                    omitReason = $"invalid authored equipment child reference for {item.MeshPath}";
+                    return false;
+                }
+
+                if (child >= 0)
+                {
+                    referencedChildren.Add(child);
+                }
+            }
+        }
+
+        var roots = objects.Where(node => !referencedChildren.Contains(node.Index)).ToArray();
+        if (roots.Length != 1)
+        {
+            omitReason = $"no unambiguous authored equipment root for {item.MeshPath}";
+            return false;
+        }
+
+        var parent = NifBlockParsers.ReadParentNodeExtraData(data, roots[0], info);
+        if (string.IsNullOrWhiteSpace(parent))
+        {
+            omitReason = $"missing or malformed authored Prn for {item.MeshPath}";
+            return false;
+        }
+
+        // NiNode name lookup (0070AC00 -> 007073F0) compares bytes case-sensitively.
+        // Other consumers use a case-insensitive dictionary, so do not use its comparer here.
+        foreach (var (name, transform) in idleBoneTransforms)
+        {
+            if (!string.Equals(name, parent, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            // Oblivion 00479288 calls NiNode slot +84 (0070AF00); its parent setter
+            // 007074B0 changes only the parent pointer. Do not cancel/reapply root rotation.
+            attachmentNodeName = parent;
+            attachmentTransform = transform;
+            omitReason = null;
+            return true;
+        }
+
+        omitReason = $"authored parent '{parent}' is absent from the base pose for {item.MeshPath}";
         return false;
     }
 

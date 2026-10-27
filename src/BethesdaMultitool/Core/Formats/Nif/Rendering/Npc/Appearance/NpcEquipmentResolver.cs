@@ -337,10 +337,10 @@ internal sealed class NpcEquipmentResolver
     private static EquipmentAttachmentMode ResolveAttachmentMode(uint bipedFlags, BethesdaGame game)
     {
         // Oblivion BMDT bit 13 is the shield slot. Shields are rigid world models;
-        // skinning them as ordinary body armor leaves their vertices at model origin (the feet).
+        // The original engine resolves the model root's Prn, not the FO3 wrist fallback.
         if (game == BethesdaGame.Oblivion && (bipedFlags & 0x2000) != 0)
         {
-            return EquipmentAttachmentMode.LeftWristRigid;
+            return EquipmentAttachmentMode.AuthoredParentRigid;
         }
 
         // Only classify as wrist-rigid when the item covers exclusively hand/wrist
