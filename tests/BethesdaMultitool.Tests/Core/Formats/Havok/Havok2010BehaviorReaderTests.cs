@@ -9,6 +9,81 @@ namespace BethesdaMultitool.Tests.Core.Formats.Havok;
 /// <summary>Independent ordered graph relationships, raw scalar preservation and hostile structural boundaries.</summary>
 public sealed class Havok2010BehaviorReaderTests
 {
+    /// <summary>Original fixed fields retain ordered nullable references, bindings and owned mask storage.</summary>
+    [Fact]
+    public void ReadsBoneSwitchRelationshipsWithoutExecutingThem()
+    {
+        var fixture = Fixture.Create(includeBoneSwitch: true);
+        var file = Havok2010PackfileReader.Read(fixture.Bytes, TestContext.Current.CancellationToken);
+        Array.Clear(fixture.Bytes);
+        var generator = Assert.Single(file.BoneSwitchGenerators);
+        var child = Assert.Single(file.BoneSwitchChildren);
+        Assert.Equal(new Havok2010Address(1, Fixture.BoneSwitch), generator.Address);
+        Assert.Equal("AuthoredBoneSwitch", generator.Name);
+        Assert.Equal(new Havok2010Address(1, Fixture.FirstBindings), generator.VariableBindingSet);
+        Assert.Equal(new Havok2010Address(1, Fixture.BaseGenerator), generator.DefaultGenerator);
+        Assert.Equal(new Havok2010Address?[] { child.Address, null, child.Address }, generator.Children);
+        Assert.Equal(new Havok2010Address(1, Fixture.BoneSwitchChild), child.Address);
+        Assert.Equal(new Havok2010Address(1, Fixture.SecondBindings), child.VariableBindingSet);
+        Assert.Equal(new Havok2010Address(1, Fixture.FirstClip), child.Generator);
+        Assert.Equal(new Havok2010Address(1, Fixture.FirstMask), child.BoneWeights);
+        Assert.Equal(new[] { 0f, 1f, 0f }, Assert.Single(file.BoneWeightArrays,
+            mask => mask.Address == child.BoneWeights).Weights);
+        Assert.NotEqual((byte)0, file.SourceBytes[0]);
+    }
+
+    /// <summary>Both interpreted switch classes require their exact signatures, extents and bounded child arrays.</summary>
+    /// <param name="defect">The independently corrupted serialized boundary.</param>
+    [Theory]
+    [InlineData("generator-signature")]
+    [InlineData("child-signature")]
+    [InlineData("generator-extent")]
+    [InlineData("child-extent")]
+    [InlineData("children-count")]
+    public void RejectsMalformedBoneSwitchStorage(string defect)
+    {
+        var fixture = Fixture.Create(includeBoneSwitch: true);
+        if (defect.EndsWith("signature", StringComparison.Ordinal))
+        {
+            var name = defect.StartsWith("generator", StringComparison.Ordinal)
+                ? "BSBoneSwitchGenerator" : "BSBoneSwitchGeneratorBoneData";
+            Fixture.Put(fixture.Bytes, fixture.Signatures[name], 1);
+            Assert.Throws<NotSupportedException>(() => Havok2010PackfileReader.Read(fixture.Bytes,
+                TestContext.Current.CancellationToken));
+            return;
+        }
+        if (defect == "children-count")
+        {
+            Fixture.Put(fixture.Bytes, fixture.DataStart + Fixture.BoneSwitch + 0x38, 4);
+        }
+        else
+        {
+            var address = defect.StartsWith("generator", StringComparison.Ordinal)
+                ? Fixture.BoneSwitch : Fixture.BoneSwitchChild;
+            foreach (var offset in fixture.PointerFixups.Values)
+            {
+                if (BinaryPrimitives.ReadInt32LittleEndian(fixture.Bytes.AsSpan(offset + 4)) == address)
+                {
+                    Fixture.Put(fixture.Bytes, offset + 4, Fixture.PayloadLength - 4);
+                }
+            }
+            Fixture.Put(fixture.Bytes, fixture.VirtualFixups[address], Fixture.PayloadLength - 4);
+        }
+        Assert.Throws<InvalidDataException>(() => Havok2010PackfileReader.Read(fixture.Bytes,
+            TestContext.Current.CancellationToken));
+    }
+
+    /// <summary>Adding original-PC graph classes does not admit a big-endian layout as little-endian data.</summary>
+    [Fact]
+    public void RejectsBigEndianBoneSwitchProfile()
+    {
+        var fixture = Fixture.Create(includeBoneSwitch: true);
+        fixture.Bytes[17] = 0;
+        var error = Assert.Throws<NotSupportedException>(() => Havok2010PackfileReader.Read(fixture.Bytes,
+            TestContext.Current.CancellationToken));
+        Assert.Contains("little-endian", error.Message, StringComparison.Ordinal);
+    }
+
     /// <summary>Retains all four children, masks, bound weights and exact expressions without selecting a pose.</summary>
     [Fact]
     public void ReadsOrderedRelationshipsIncludingZeroWeightChild()

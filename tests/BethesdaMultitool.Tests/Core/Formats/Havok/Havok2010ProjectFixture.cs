@@ -9,7 +9,11 @@ internal sealed record Havok2010ProjectFixture(byte[] Bytes, int DataStart, int 
     int OwnerStringFixup, int StringVirtualFixup)
 {
     internal const int StringObject = 208;
+    internal const int PropertyValues = 352;
     internal const int PayloadLength = 4096;
+
+    /// <summary>Exact locations of the fixture's authored local relocations for independent corruption controls.</summary>
+    internal IReadOnlyDictionary<int, int> PointerFixups { get; init; } = new Dictionary<int, int>();
 
     internal static Havok2010ProjectFixture Project(params string?[] characters) =>
         Create(true, characters.Length == 0 ? [@"Characters\authored.hkx"] : characters, [], [], null, null);
@@ -17,6 +21,12 @@ internal sealed record Havok2010ProjectFixture(byte[] Bytes, int DataStart, int 
     internal static Havok2010ProjectFixture Character(string?[]? names = null, string?[]? filenames = null,
         string? rig = @"Character Assets\skeleton.hkx", string? behavior = @"Behaviors\master.hkx") =>
         Create(false, [], names ?? [@"Animations\male\Idle.hkx", @"Animations\Other.hkx"], filenames ?? [], rig, behavior);
+
+    /// <summary>Creates three independent property entries with a deliberately nonzero character-local IsMale index.</summary>
+    /// <param name="propertyNames">Optional three authored names, including null/duplicate identity controls.</param>
+    internal static Havok2010ProjectFixture CharacterWithProperties(string?[]? propertyNames = null) =>
+        Create(false, [], [@"Animations\male\Idle.hkx"], [], @"Character Assets\skeleton.hkx",
+            @"Behaviors\master.hkx", propertyNames: propertyNames ?? ["IsFemale", "Unrelated", "IsMale"]);
 
     internal static Havok2010ProjectFixture EmptyProject() => Create(true, [], [], [], null, null);
 
@@ -28,7 +38,8 @@ internal sealed record Havok2010ProjectFixture(byte[] Bytes, int DataStart, int 
 
     /// <summary>Writes independently laid-out 32-bit little-endian records and relocation tables.</summary>
     private static Havok2010ProjectFixture Create(bool project, string?[] characters, string?[] names,
-        string?[] filenames, string? rig, string? behavior, bool duplicateRoot = false, string? animationPath = null)
+        string?[] filenames, string? rig, string? behavior, bool duplicateRoot = false, string? animationPath = null,
+        string?[]? propertyNames = null)
     {
         const int classStart = 160;
         const int classLength = 512;
@@ -39,12 +50,17 @@ internal sealed record Havok2010ProjectFixture(byte[] Bytes, int DataStart, int 
         var stringsName = project ? "hkbProjectStringData" : "hkbCharacterStringData";
         var classOffsets = new Dictionary<string, int>();
         var classCursor = 0;
-        foreach (var (name, signature) in new (string, uint)[]
+        var declaredClasses = new List<(string, uint)>
         {
             ("hkRootLevelContainer", 0x2772c11e),
             (ownerName, project ? 0x13a39ba7u : 0x300d6808u),
             (stringsName, project ? 0x076ad60au : 0x655b42bcu)
-        })
+        };
+        if (propertyNames is not null)
+        {
+            declaredClasses.Add(("hkbVariableValueSet", 0x27812d8d));
+        }
+        foreach (var (name, signature) in declaredClasses)
         {
             Put(classes, classCursor, signature);
             classes[classCursor + 4] = 9;
@@ -95,9 +111,35 @@ internal sealed record Havok2010ProjectFixture(byte[] Bytes, int DataStart, int 
             Text(StringObject + 0x74, "AuthoredCharacter");
             Text(StringObject + 0x78, rig);
             Text(StringObject + 0x80, behavior);
+            if (propertyNames is not null)
+            {
+                if (propertyNames.Length != 3)
+                {
+                    throw new ArgumentException("The property fixture requires three names.", nameof(propertyNames));
+                }
+                Strings(StringObject + 0x38, propertyNames);
+                Put(data, 64 + 0x54, 3);
+                Put(data, 64 + 0x58, 0x80000003);
+                local.Add((64 + 0x50, cursor));
+                // Three six-byte records; the middle entry proves the stride and raw signed metadata.
+                data[cursor + 5] = 0xa5;
+                BinaryPrimitives.WriteInt16LittleEndian(data.AsSpan(cursor + 6), -2);
+                BinaryPrimitives.WriteUInt16LittleEndian(data.AsSpan(cursor + 8), 0x8001);
+                data[cursor + 10] = 4;
+                data[cursor + 11] = 0x5a;
+                cursor += 18;
+                local.Add((64 + 0x68, PropertyValues));
+                Put(data, PropertyValues + 12, 3);
+                Put(data, PropertyValues + 16, 0x80000003);
+                local.Add((PropertyValues + 8, cursor));
+                Put(data, cursor, 0);
+                Put(data, cursor + 4, 0x7fc01234);
+                Put(data, cursor + 8, 1);
+                cursor += 12;
+            }
         }
         var virtualStart = PayloadLength + local.Count * 8;
-        var end = virtualStart + 36;
+        var end = virtualStart + (propertyNames is null ? 36 : 48);
         var bytes = new byte[dataStart + end];
         Put(bytes, 0, 0x57e0e057);
         Put(bytes, 4, 0x10c0c010);
@@ -122,20 +164,33 @@ internal sealed record Havok2010ProjectFixture(byte[] Bytes, int DataStart, int 
         classes.CopyTo(bytes, classStart);
         data.CopyTo(bytes, dataStart);
         cursor = dataStart + PayloadLength;
+        var pointerFixups = new Dictionary<int, int>();
         foreach (var (source, target) in local)
         {
+            pointerFixups.Add(source, cursor);
             Put(bytes, cursor, (uint)source);
             Put(bytes, cursor + 4, (uint)target);
             cursor += 8;
         }
-        foreach (var (address, type) in new[] { (0, "hkRootLevelContainer"), (64, ownerName), (StringObject, stringsName) })
+        var declaredObjects = new List<(int, string)>
+        {
+            (0, "hkRootLevelContainer"), (64, ownerName), (StringObject, stringsName)
+        };
+        if (propertyNames is not null)
+        {
+            declaredObjects.Add((PropertyValues, "hkbVariableValueSet"));
+        }
+        foreach (var (address, type) in declaredObjects)
         {
             Put(bytes, cursor, (uint)address);
             Put(bytes, cursor + 8, (uint)classOffsets[type]);
             cursor += 12;
         }
         return new(bytes, dataStart, classStart + classOffsets[stringsName] - 5,
-            dataStart + PayloadLength + ownerFixupIndex * 8, dataStart + virtualStart + 24);
+            dataStart + PayloadLength + ownerFixupIndex * 8, dataStart + virtualStart + 24)
+        {
+            PointerFixups = pointerFixups
+        };
     }
 
     internal static void Put(byte[] bytes, int offset, uint value) =>

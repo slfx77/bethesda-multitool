@@ -7,8 +7,8 @@ using BethesdaMultitool.Core.Formats.Havok;
 namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Viewer;
 
 /// <summary>
-/// An explicitly selected original-Skyrim clip retaining its complete HKX skeleton and applying
-/// sampled locals by unique source name to the native actor graph. This is not behavior-graph evaluation.
+/// An explicitly selected original-Skyrim clip or prepared initial pose retaining its complete HKX
+/// skeleton and applying locals by unique source name to the native actor graph. This does not advance a behavior graph.
 /// </summary>
 internal sealed class BethesdaViewerHavokAnimation
 {
@@ -18,11 +18,13 @@ internal sealed class BethesdaViewerHavokAnimation
     private readonly ImmutableArray<int> nodeTracks;
     private readonly ImmutableArray<float> nodeScales;
     private readonly ImmutableArray<int> floatNodes;
+    private readonly Havok2010SplineSample? initialSample;
 
     /// <summary>Retains only validated immutable sources and index maps.</summary>
     private BethesdaViewerHavokAnimation(Havok2010Skeleton skeleton, Havok2010SplineSampler sampler,
         ImmutableArray<int> trackBones, ImmutableArray<int> nodeBones, ImmutableArray<int> floatNodes,
-        ImmutableArray<float> nodeScales, int rootNode, int anchorNode, float duration, string sourceDigest)
+        ImmutableArray<float> nodeScales, int rootNode, int anchorNode, float duration, string sourceDigest,
+        Havok2010SplineSample? initialSample = null)
     {
         Skeleton = skeleton;
         this.sampler = sampler;
@@ -36,6 +38,7 @@ internal sealed class BethesdaViewerHavokAnimation
         nodeTracks = nodeBones.Select(bone => bone >= 0 ? boneTracks[bone] : -1).ToImmutableArray();
         this.nodeScales = nodeScales;
         this.floatNodes = floatNodes;
+        this.initialSample = initialSample;
         RootNodeIndex = rootNode;
         AnchorNodeIndex = anchorNode;
         Duration = duration;
@@ -47,10 +50,13 @@ internal sealed class BethesdaViewerHavokAnimation
     /// <summary>Original topology, reference TRS, translation-lock flags and float-slot definitions.</summary>
     internal Havok2010Skeleton Skeleton { get; }
 
-    /// <summary>SHA-256 identities of the two complete source payloads, in animation/skeleton order.</summary>
+    /// <summary>Animation/skeleton payload SHA-256 identities, followed by the caller's recipe identity for an initial pose.</summary>
     internal string SourceDigest { get; }
 
-    /// <summary>Stored clip duration; looping is a separate explicit playback choice.</summary>
+    /// <summary>Whether native evaluation applies one prepared initial pose without advancing the source clip or behavior graph.</summary>
+    internal bool IsInitialPose => initialSample is not null;
+
+    /// <summary>Stored base-clip duration, retained as source metadata even for a fixed initial pose; looping remains a separate choice.</summary>
     internal float Duration { get; }
 
     /// <summary>Exact graph extent against which node and visibility indices were resolved.</summary>
@@ -62,7 +68,7 @@ internal sealed class BethesdaViewerHavokAnimation
     /// <summary>Retained native parent of the named actor root, or minus one; auxiliary roots keep their own native ancestry.</summary>
     internal int AnchorNodeIndex { get; }
 
-    /// <summary>All uniquely named NIF destinations; every source track is still sampled, including unmapped bones.</summary>
+    /// <summary>All uniquely named NIF destinations; the retained sample also includes bones without native destinations.</summary>
     internal ImmutableArray<int> BoundNodeIndices { get; }
 
     /// <summary>Destinations of written hkVis channels, before descendant propagation.</summary>
@@ -164,7 +170,7 @@ internal sealed class BethesdaViewerHavokAnimation
         ValidateNamedTopology(skeleton, sceneNodes, nodeBones, rootNode);
         var nodeScales = sceneNodes.Select((node, index) => nodeBones[index] >= 0
             ? ReadNativeUniformScale(node.LocalTransform) : 1f).ToImmutableArray();
-        ValidateReferenceWorlds(skeleton, sceneNodes, nodeBones, nodeScales);
+        ValidateBoundWorlds(skeleton, sceneNodes, nodeBones, nodeScales);
         var floatSlots = ResolveMap(binding.FloatTrackToFloatSlotIndices,
             animation.FloatTrackCount, skeleton.FloatSlots.Length, requireComplete: false);
         var floatNodes = ImmutableArray.CreateBuilder<int>(floatSlots.Length);
@@ -190,20 +196,78 @@ internal sealed class BethesdaViewerHavokAnimation
             Convert.ToHexStringLower(SHA256.HashData(skeletonFile.SourceBytes.AsSpan())));
     }
 
+    /// <summary>Prepares one immutable bone-local pose using a fully validated normal base clip's native binding.</summary>
+    /// <param name="baseAnimationFile">The complete normal base animation supplying authored transform and float maps.</param>
+    /// <param name="skeletonFile">The caller's explicitly selected, source-bound animation skeleton.</param>
+    /// <param name="sceneNodes">Parent-first native actor nodes retaining their original lookup names and uniform scales.</param>
+    /// <param name="initialPose">Complete prepared transforms in skeleton bone order, including unmapped bones and raw fourth lanes.</param>
+    /// <param name="initialFloatTracks">Initial base float samples in stored track order, not skeleton float-slot order.</param>
+    /// <param name="sourceDigest">Nonempty caller identity covering the prepared pose's additional sources and recipe.</param>
+    /// <param name="cancellationToken">Cancels source binding and complete pose validation.</param>
+    /// <returns>A fixed initial-pose binding; source sampling remains available independently.</returns>
+    /// <exception cref="ArgumentException">The prepared pose source identity is empty.</exception>
+    /// <exception cref="InvalidDataException">The prepared pose is incomplete or contains invalid transform or float lanes.</exception>
+    /// <exception cref="NotSupportedException">The base clip requires unsupported native binding behavior.</exception>
+    /// <remarks>
+    /// This captures a fresh initial generator result. It does not model elapsed-time updates, events,
+    /// transitions or cached generator history. Native application still normalizes rotation, copies
+    /// translation and retains NIF uniform scale. The full raw prepared lanes are retained unchanged.
+    /// </remarks>
+    internal static BethesdaViewerHavokAnimation CreateInitialPose(Havok2010Packfile baseAnimationFile,
+        Havok2010Packfile skeletonFile, IReadOnlyList<BethesdaViewerNode> sceneNodes,
+        ImmutableArray<Havok2010SplineTransform> initialPose, ImmutableArray<float> initialFloatTracks,
+        string sourceDigest, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(sourceDigest);
+        var binding = Create(baseAnimationFile, skeletonFile, sceneNodes, cancellationToken);
+        if (initialPose.IsDefault || initialPose.Length != binding.Skeleton.Bones.Length ||
+            initialFloatTracks.IsDefault || initialFloatTracks.Length != binding.floatNodes.Length)
+        {
+            throw new InvalidDataException("An initial HKX pose requires every skeleton bone and exactly the base clip's written float tracks.");
+        }
+        var transforms = ImmutableArray.CreateBuilder<Havok2010SplineTransform>(binding.trackBones.Length);
+        foreach (var bone in binding.trackBones)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var transform = initialPose[bone];
+            if (!float.IsFinite(transform.Translation.W) || !float.IsFinite(transform.Scale.W))
+            {
+                throw new InvalidDataException("An initial HKX transform contains a nonfinite fourth lane.");
+            }
+            _ = ToMatrix(new Vector3(transform.Translation.X, transform.Translation.Y, transform.Translation.Z),
+                transform.Rotation, new Vector3(transform.Scale.X, transform.Scale.Y, transform.Scale.Z));
+            transforms.Add(transform);
+        }
+        var floats = ImmutableArray.CreateBuilder<float>(initialFloatTracks.Length);
+        foreach (var value in initialFloatTracks)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (!float.IsFinite(value))
+            {
+                throw new InvalidDataException("An initial HKX float track contains a nonfinite value.");
+            }
+            floats.Add(value);
+        }
+        return new BethesdaViewerHavokAnimation(binding.Skeleton, binding.sampler, binding.trackBones,
+            binding.nodeBones, binding.floatNodes, binding.nodeScales, binding.RootNodeIndex,
+            binding.AnchorNodeIndex, binding.Duration, $"{binding.SourceDigest}:initial-pose:{sourceDigest}",
+            new Havok2010SplineSample(transforms.MoveToImmutable(), floats.MoveToImmutable()));
+    }
+
     /// <summary>Returns a node's HKX bone index, or minus one for a retained native attachment.</summary>
     internal int BoneForNode(int nodeIndex) => nodeBones[nodeIndex];
 
-    /// <summary>Returns all unchanged sampled TRS and float lanes; native application is a separate operation.</summary>
+    /// <summary>Samples the unchanged base clip in stored track order, even in initial-pose mode; this never returns the prepared pose.</summary>
     internal Havok2010SplineSample SampleSource(float time) => sampler.Sample(time);
 
-    /// <summary>Applies sampled local rotation/translation to named NIF nodes, retaining their uniform scale and unwritten slots.</summary>
+    /// <summary>Applies local rotation/translation to named NIF nodes, retaining their uniform scale; initial-pose mode ignores elapsed time.</summary>
     internal void Evaluate(float time, Span<Matrix4x4> nodeLocals, Span<bool> nodeVisibility)
     {
         if (nodeLocals.Length < NodeCount || nodeVisibility.Length < NodeCount)
         {
             throw new ArgumentException("HKX pose output storage is too small.");
         }
-        var sample = SampleSource(time);
+        var sample = initialSample ?? SampleSource(time);
         for (var track = 0; track < trackBones.Length; track++)
         {
             var transform = sample.Transforms[track];
@@ -352,11 +416,13 @@ internal sealed class BethesdaViewerHavokAnimation
         }
     }
 
-    /// <summary>Refuses retargeting; a small source-unit comparison allowance only covers stored TRS/matrix conversion noise.</summary>
-    private static void ValidateReferenceWorlds(Havok2010Skeleton skeleton,
+    /// <summary>Rejects nonfinite native or applied worlds without imposing equality between independently authored rest poses.</summary>
+    private static void ValidateBoundWorlds(Havok2010Skeleton skeleton,
         IReadOnlyList<BethesdaViewerNode> nodes, int[] nodeBones, ImmutableArray<float> nodeScales)
     {
-        const float compatibilityTolerance = 0.0001f;
+        // TESV SetTargetImpl -> CreateBoneMapping resolves names without comparing reference transforms.
+        // SyncSceneGraphs then replaces local T/Q directly, retaining the NIF scalar. The authored male
+        // behavior rig can therefore drive female geometry (Lydia) without a reference-delta correction.
         var appliedWorlds = new Matrix4x4[nodes.Count];
         var nodeWorlds = new Matrix4x4[nodes.Count];
         for (var node = 0; node < nodes.Count; node++)
@@ -372,27 +438,6 @@ internal sealed class BethesdaViewerHavokAnimation
             }
             appliedWorlds[node] = parent >= 0 ? appliedLocal * appliedWorlds[parent] : appliedLocal;
             RequireFinite(appliedWorlds[node]);
-            if (nodeBones[node] < 0)
-            {
-                continue;
-            }
-            var difference = MaximumDifference(appliedWorlds[node], nodeWorlds[node]);
-            if (!float.IsFinite(difference) || difference > compatibilityTolerance)
-            {
-                throw new InvalidDataException($"HKX/NIF reference worlds disagree at '{nodes[node].LookupName}': " +
-                    $"maximum component difference {difference:R}; no-retarget admission limit {compatibilityTolerance:R}.");
-            }
         }
-    }
-
-    /// <summary>Measures the largest unchanged reference-matrix component disagreement.</summary>
-    private static float MaximumDifference(Matrix4x4 left, Matrix4x4 right)
-    {
-        var a = Vector4.Abs(new Vector4(left.M11 - right.M11, left.M12 - right.M12, left.M13 - right.M13, left.M14 - right.M14));
-        var b = Vector4.Abs(new Vector4(left.M21 - right.M21, left.M22 - right.M22, left.M23 - right.M23, left.M24 - right.M24));
-        var c = Vector4.Abs(new Vector4(left.M31 - right.M31, left.M32 - right.M32, left.M33 - right.M33, left.M34 - right.M34));
-        var d = Vector4.Abs(new Vector4(left.M41 - right.M41, left.M42 - right.M42, left.M43 - right.M43, left.M44 - right.M44));
-        var maximum = Vector4.Max(Vector4.Max(a, b), Vector4.Max(c, d));
-        return Math.Max(Math.Max(maximum.X, maximum.Y), Math.Max(maximum.Z, maximum.W));
     }
 }

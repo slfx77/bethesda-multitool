@@ -13,4 +13,8 @@ namespace BethesdaMultitool.Core.Formats.Havok;
 /// <param name="BehaviorFilename">Authored entry behavior-graph reference.</param>
 internal sealed record Havok2010CharacterStringData(Havok2010Address Address,
     ImmutableArray<string?> AnimationNames, ImmutableArray<string?> AnimationFilenames,
-    string? Name, string? RigName, string? RagdollName, string? BehaviorFilename);
+    string? Name, string? RigName, string? RagdollName, string? BehaviorFilename)
+{
+    /// <summary>Ordered character-local property names, preserving nulls and duplicates for later binding admission.</summary>
+    public ImmutableArray<string?> CharacterPropertyNames { get; init; } = [];
+}

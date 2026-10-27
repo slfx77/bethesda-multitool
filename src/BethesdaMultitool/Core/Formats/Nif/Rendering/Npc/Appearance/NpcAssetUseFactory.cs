@@ -136,6 +136,14 @@ internal static class NpcAssetUseFactory
             var armor = graph.Add(Owner(source.ArmorFormId, "ARMO"), "equipment",
                 npc.Game == BethesdaGame.Skyrim ? "selected-default-outfit-item" : "selected-inventory-item",
                 null, "appearance-selection", [inventory]);
+            if (item.SkyrimArmature?.EquipmentSlot is { } slot)
+            {
+                var equipmentType = graph.Add(Owner(source.ArmorFormId, "ARMO"), "equipment-slot", "ETYP", null,
+                    slot.IncludesLeftHand.HasValue ? "qualified-slot-context" : "unavailable-slot-context", [armor]);
+                foreach (var dependency in slot.Sources.Where(owner => owner.Signature is "EQUP" or "DOBJ"))
+                    graph.Add(dependency, "equipment-slot-source", dependency.Signature == "DOBJ" ? "DNAM/LHEQ" : "PNAM",
+                        null, "record-reference", [equipmentType]);
+            }
             if (source.AddonFormId is { } addon)
             {
                 var list = graph.Add(Owner(source.ArmorFormId, "ARMO"), "equipment-addon",

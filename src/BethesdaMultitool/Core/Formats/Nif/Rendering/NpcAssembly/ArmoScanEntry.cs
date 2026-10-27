@@ -16,6 +16,8 @@ internal sealed class ArmoScanEntry
     public uint? BipedModelListFormId { get; init; }
     public IReadOnlyList<uint> AddonFormIds { get; init; } = [];
     public uint? TemplateArmorFormId { get; init; }
+    /// <summary>Original Skyrim ETYP proof; null means this source was not qualified.</summary>
+    public OriginalSkyrimEquipmentType? EquipmentType { get; init; }
 
     public bool IsPowerArmor => (GeneralFlags & 0x20) != 0;
 }

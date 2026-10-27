@@ -12,6 +12,7 @@ using BethesdaMultitool.Core.Formats.Nif.Rendering.Rasterization;
 using BethesdaMultitool.CLI.Shared;
 using BethesdaMultitool.Core.Formats.Esm.Export.Support;
 using BethesdaMultitool.Core.Semantic.LoadOrder;
+using BethesdaMultitool.Core.Games;
 using System.Globalization;
 using System.Security.Cryptography;
 using BethesdaMultitool.Core.Actors;
@@ -48,11 +49,13 @@ internal static class NpcRenderPipeline
             "Loading ESM: [cyan]{0}[/]",
             Path.GetFileName(settings.EsmPath));
         NpcAppearanceResolver resolver;
+        LoadOrderSelectionView? selectedSources = null;
         ActorInventoryGeneration? generation = null;
         if (settings.InventorySeed.HasValue)
         {
             var prepared = NpcPreviewInventory.Load(settings, cancellationToken);
             resolver = prepared.Resolver;
+            selectedSources = prepared.Selection;
             generation = prepared.Generation;
             if (prepared.Order is { } order) { WriteAppearanceSources(settings.OutputDir, order, resolver); }
             AnsiConsole.MarkupLine(Markup.Escape(CliText.Format("Cli_NpcPreviewGenerated",
@@ -74,6 +77,13 @@ internal static class NpcRenderPipeline
                 LoadOrderRecordIndex.Build(order, cancellationToken),
                 cancellationToken);
             WriteAppearanceSources(settings.OutputDir, order, resolver);
+        }
+        else if (settings.DmpPath is null && GameDetector.DetectFromFile(settings.EsmPath).Game == BethesdaGame.Skyrim)
+        {
+            if (settings.AllowMissingMasters) throw new ArgumentException("--allow-missing-masters requires --load-order.");
+            var prepared = NpcOriginalSkyrimSources.Load(settings.EsmPath, cancellationToken);
+            resolver = prepared.Resolver;
+            selectedSources = prepared.Selection;
         }
         else
         {
@@ -102,7 +112,7 @@ internal static class NpcRenderPipeline
         {
             NpcNativeCapturePolicy.Validate(settings);
 #if WINDOWS_GUI
-            RenderNativeActors(settings, resolver, texturesBsaPaths, generation, cancellationToken);
+            RenderNativeActors(settings, resolver, texturesBsaPaths, generation, cancellationToken, selectedSources);
             return;
 #else
             throw new PlatformNotSupportedException(
@@ -232,8 +242,10 @@ internal static class NpcRenderPipeline
     /// <param name="texturePaths">Validated texture archives in their original resolution order.</param>
     /// <param name="generation">The selected NPC's concrete inventory, prepared once before opening graphics.</param>
     /// <param name="cancellationToken">The existing command cancellation signal.</param>
+    /// <param name="selectedSources">Original setting records retained with the prepared appearance source.</param>
     private static void RenderNativeActors(NpcRenderSettings settings, NpcAppearanceResolver resolver,
-        string[] texturePaths, ActorInventoryGeneration? generation, CancellationToken cancellationToken)
+        string[] texturePaths, ActorInventoryGeneration? generation, CancellationToken cancellationToken,
+        LoadOrderSelectionView? selectedSources)
     {
         var appearances = ResolveAppearances(settings, resolver, Path.GetFileName(settings.EsmPath), generation);
         var creatures = ResolveCreatures(settings, resolver);
@@ -273,7 +285,7 @@ internal static class NpcRenderPipeline
                         formId => capture.CaptureCreature(formId, creatureOptions), () => capture.CanContinue,
                         ref rendered, ref skipped, ref failed, cancellationToken);
                 }
-            }, cancellationToken);
+            }, cancellationToken, selectedSources);
         }
         finally
         {

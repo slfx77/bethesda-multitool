@@ -56,6 +56,19 @@ internal sealed class OriginalSkyrimBipedState
         }
     }
 
+    /// <summary>Enumerates ARMO-owned occupied slots in native slot order, without deduplicating addon identities.</summary>
+    /// <remarks>SetBipedPart stores ARMO and ARMA separately only where the owning ARMO fills the slot.</remarks>
+    internal IEnumerable<(int Slot, OriginalSkyrimArmature Armature)> WeaponAdjustmentSlots()
+    {
+        for (var slot = 0; slot < _occupied.Length; slot++)
+        {
+            if (_occupied[slot]?.SkyrimArmature is { } part && (part.OwningArmorFlags & (1u << slot)) != 0)
+            {
+                yield return (slot, part);
+            }
+        }
+    }
+
     internal bool IsModelSelected(EquippedItem source) => source.SkyrimArmature is { } part &&
         _occupied.Any(selected => string.Equals(selected?.SkyrimArmature?.AuthoredModelPath,
             part.AuthoredModelPath, StringComparison.OrdinalIgnoreCase));

@@ -244,7 +244,7 @@ public sealed partial class SingleFileTab
                         useMasterTerrain ? "CapturedWithMasterPreview" : "Captured");
                 if (actorSelection is not null)
                     world.ActorCatalog = new WorldActorCatalog(NpcAppearanceResolver.Build(
-                        actorSelection.Order, actorSelection.Index, cancellationToken));
+                        actorSelection.Order, actorSelection.Index, cancellationToken), actorSelection, cancellationToken);
                 return world;
             });
             cancellationToken.ThrowIfCancellationRequested();

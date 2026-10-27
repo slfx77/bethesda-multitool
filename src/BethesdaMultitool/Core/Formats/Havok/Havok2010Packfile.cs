@@ -70,4 +70,34 @@ internal sealed record Havok2010Packfile(
 
     /// <summary>Ordered raw bindings retaining variable indices and signed bit/type fields.</summary>
     public ImmutableArray<Havok2010VariableBindingSet> VariableBindingSets { get; init; } = [];
+
+    /// <summary>Authored graph roots and data references, independent of active graph state.</summary>
+    public ImmutableArray<Havok2010BehaviorGraph> BehaviorGraphs { get; init; } = [];
+
+    /// <summary>Raw variable metadata and initial-value/string-data references.</summary>
+    public ImmutableArray<Havok2010BehaviorGraphData> BehaviorGraphData { get; init; } = [];
+
+    /// <summary>Owned raw variable values without inferred types or default propagation.</summary>
+    public ImmutableArray<Havok2010VariableValueSet> VariableValueSets { get; init; } = [];
+
+    /// <summary>Authored state-machine startup inputs and ordered state references.</summary>
+    public ImmutableArray<Havok2010StateMachine> StateMachines { get; init; } = [];
+
+    /// <summary>State definitions retaining opaque listener, notification and transition references.</summary>
+    public ImmutableArray<Havok2010StateMachineStateInfo> StateMachineStates { get; init; } = [];
+
+    /// <summary>Authored selector inputs; no selected generator is evaluated.</summary>
+    public ImmutableArray<Havok2010ManualSelectorGenerator> ManualSelectors { get; init; } = [];
+
+    /// <summary>Offset-wrapper source references and raw control values, excluding runtime caches.</summary>
+    public ImmutableArray<Havok2010OffsetAnimationGenerator> OffsetGenerators { get; init; } = [];
+
+    /// <summary>Authored default-pose and ordered replacement-child relationships.</summary>
+    public ImmutableArray<Havok2010BoneSwitchGenerator> BoneSwitchGenerators { get; init; } = [];
+
+    /// <summary>Bone-switch child generators and stored, possibly bound mask references.</summary>
+    public ImmutableArray<Havok2010BoneSwitchGeneratorBoneData> BoneSwitchChildren { get; init; } = [];
+
+    /// <summary>Ordered modifier identities without implicit support for uninterpreted modifiers.</summary>
+    public ImmutableArray<Havok2010ModifierList> ModifierLists { get; init; } = [];
 }

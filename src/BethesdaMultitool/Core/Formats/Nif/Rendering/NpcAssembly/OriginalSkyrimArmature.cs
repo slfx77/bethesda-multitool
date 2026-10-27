@@ -34,4 +34,6 @@ internal sealed record OriginalSkyrimArmature(
     public float? WeaponAdjustment { get; init; }
     /// <summary>The selected addon's original DNAM failures, retained until a pose consumer can qualify the input.</summary>
     public IReadOnlyList<string> WeaponAdjustmentIssues { get; init; } = [];
+    /// <summary>The owning selected armor's detached equipment-slot evidence, shared by its addons.</summary>
+    public OriginalSkyrimEquipmentSlotResolution? EquipmentSlot { get; init; }
 }

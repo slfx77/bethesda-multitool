@@ -103,6 +103,34 @@ public sealed class BethesdaViewerHavokAnimationTests
         Assert.Equal(raw, binding.SampleSource(.5f).Transforms[2]);
     }
 
+    /// <summary>Native name binding replaces T/Q even when the NIF rest pose differs from the authored animation rig.</summary>
+    /// <param name="initialPose">Whether to bind a prepared initial pose or the explicitly selected clip.</param>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ReplacesDifferentNativeRestPoseWithoutRetargeting(bool initialPose)
+    {
+        var (file, skeleton, nodes) = Fixture();
+        var quarterTurn = new Matrix4x4(0, 1, 0, 0, -1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1);
+        nodes[1] = Node("root", 0, Matrix4x4.CreateScale(2) * quarterTurn *
+            Matrix4x4.CreateTranslation(-50, 20, 5));
+        nodes[2] = Node("CHILD", 1, Matrix4x4.CreateScale(1.5f) * Matrix4x4.Transpose(quarterTurn) *
+            Matrix4x4.CreateTranslation(9, 3, 0));
+        var originalLocals = nodes.Select(node => node.LocalTransform).ToArray();
+        var binding = initialPose
+            ? BethesdaViewerHavokAnimation.CreateInitialPose(file, skeleton, nodes, InitialPose(skeleton), [1],
+                "authored-different-rest", TestContext.Current.CancellationToken)
+            : BethesdaViewerHavokAnimation.Create(file, skeleton, nodes, TestContext.Current.CancellationToken);
+        var worlds = new Matrix4x4[nodes.Length];
+        Evaluator(binding, nodes).EvaluateNodeWorlds(.5f, worlds);
+        // These are direct source locals through the unchanged NIF scales/anchor, not rest-relative corrections.
+        Assert.Equal(new Vector3(15, 0, 0), worlds[1].Translation);
+        Assert.Equal(new Vector3(17, 0, 0), worlds[2].Translation);
+        Assert.Equal(new Vector3(17, 0, 12), worlds[3].Translation);
+        Assert.Equal(Matrix4x4.CreateScale(3) * Matrix4x4.CreateTranslation(17, 0, 0), worlds[2]);
+        Assert.Equal(originalLocals, nodes.Select(node => node.LocalTransform));
+    }
+
     /// <summary>Engine visibility uses zero versus nonzero and affects descendants; absent fade slots are not synthesized.</summary>
     [Theory]
     [InlineData(0f, false)]
@@ -132,7 +160,8 @@ public sealed class BethesdaViewerHavokAnimationTests
     [InlineData("cross-tree-ancestry")]
     [InlineData("duplicate-name")]
     [InlineData("wrong-skeleton")]
-    [InlineData("wrong-reference")]
+    [InlineData("nonfinite-reference")]
+    [InlineData("nonfinite-native-anchor")]
     [InlineData("nonuniform-native")]
     [InlineData("sheared-native")]
     [InlineData("written-fade")]
@@ -166,8 +195,13 @@ public sealed class BethesdaViewerHavokAnimationTests
             case "wrong-skeleton":
                 file = file with { AnimationBindings = [file.AnimationBindings[0] with { OriginalSkeletonName = "other" }] };
                 break;
-            case "wrong-reference":
-                nodes[2] = Node("child", 1, Matrix4x4.CreateTranslation(9, 3, 0));
+            case "nonfinite-reference":
+                var reference = skeleton.Skeletons[0].ReferencePose.ToArray();
+                reference[1] = reference[1] with { Translation = new Vector3(float.NaN, 0, 0) };
+                skeleton = skeleton with { Skeletons = [skeleton.Skeletons[0] with { ReferencePose = reference.ToImmutableArray() }] };
+                break;
+            case "nonfinite-native-anchor":
+                nodes[0] = Node(null, null, Matrix4x4.CreateTranslation(float.NaN, 0, 0));
                 break;
             case "nonuniform-native":
                 nodes[2] = Node("child", 1, Matrix4x4.CreateScale(1, 2, 3) * Matrix4x4.CreateTranslation(1, 0, 0));
@@ -188,6 +222,9 @@ public sealed class BethesdaViewerHavokAnimationTests
         var exception = Record.Exception(() => BethesdaViewerHavokAnimation.Create(file, skeleton, nodes,
             TestContext.Current.CancellationToken));
         Assert.True(exception is InvalidDataException or NotSupportedException, exception?.ToString());
+        var initialException = Record.Exception(() => BethesdaViewerHavokAnimation.CreateInitialPose(file,
+            skeleton, nodes, InitialPose(skeleton), [1], "synthetic-recipe", TestContext.Current.CancellationToken));
+        Assert.True(initialException is InvalidDataException or NotSupportedException, initialException?.ToString());
         if (mutation == "cross-tree-ancestry")
         {
             Assert.Contains("named ancestry disagrees", Assert.IsType<InvalidDataException>(exception).Message,
@@ -228,6 +265,221 @@ public sealed class BethesdaViewerHavokAnimationTests
         Assert.False(BethesdaViewerAnimationValidator.TryValidate(clip with { NodeTracks = [keyed] },
             nodes.Length, 0, out _));
     }
+
+    /// <summary>A dense prepared pose follows skeleton indices despite stored-track permutations and absent native bones.</summary>
+    /// <param name="permutedTracks">Whether base track order differs from skeleton order.</param>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void InitialPoseUsesSkeletonOrderWithSparseNativeDestinations(bool permutedTracks)
+    {
+        var (file, skeleton, nodes) = Fixture();
+        if (permutedTracks)
+        {
+            var animation = file.SplineAnimations[0];
+            var bytes = animation.Data.ToArray();
+            var start = animation.MaskAndQuantizationSize;
+            var original = bytes.AsSpan(start, 72).ToArray();
+            original.AsSpan(48, 24).CopyTo(bytes.AsSpan(start));
+            original.AsSpan(0, 48).CopyTo(bytes.AsSpan(start + 24));
+            file = file with
+            {
+                SplineAnimations = [animation with { Data = bytes.ToImmutableArray() }],
+                AnimationBindings = [file.AnimationBindings[0] with { TransformTrackToBoneIndices = [2, 0, 1] }]
+            };
+        }
+        var pose = InitialPose(skeleton)
+            .SetItem(0, new(new(30, 2, 0, 11), Quaternion.Identity, new(7, 8, 9, 12)))
+            .SetItem(1, new(new(100, 200, 300, 21), Quaternion.Identity, new(4, 5, 6, 22)))
+            .SetItem(2, new(new(4, 5, 6, 31), Quaternion.Identity, new(10, 11, 12, 32)));
+        var binding = BethesdaViewerHavokAnimation.CreateInitialPose(file, skeleton, nodes, pose, [-1],
+            "ordered-recipe", TestContext.Current.CancellationToken);
+        Assert.True(binding.IsInitialPose);
+        Assert.Equal(new[] { 1, 2 }, binding.BoundNodeIndices);
+        Assert.Equal(2, binding.BoneForNode(2));
+        Assert.Equal(-1, binding.BoneForNode(3));
+        var worlds = new Matrix4x4[nodes.Length];
+        Evaluator(binding, nodes).EvaluateNodeWorlds(.5f, worlds);
+        Assert.Equal(new Vector3(5, 0, 0), worlds[0].Translation);
+        Assert.Equal(new Vector3(35, 2, 0), worlds[1].Translation);
+        Assert.Equal(new Vector3(43, 12, 12), worlds[2].Translation);
+        Assert.Equal(new Vector3(43, 12, 24), worlds[3].Translation);
+        Assert.Equal(new Vector3(3), new Vector3(worlds[2].M11, worlds[2].M22, worlds[2].M33));
+        Assert.Equal(new Vector4(1, 0, 0, 0), binding.SampleSource(.5f).Transforms[permutedTracks ? 0 : 2].Translation);
+    }
+
+    /// <summary>Static evaluation is independent of elapsed time while source sampling and source identity remain explicit.</summary>
+    [Fact]
+    public void InitialPoseRetainsOriginalSamplingWithoutAdvancingNativePose()
+    {
+        var (file, skeleton, nodes) = Fixture(animatedRotation: true);
+        var original = BethesdaViewerHavokAnimation.Create(file, skeleton, nodes, TestContext.Current.CancellationToken);
+        var pose = InitialPose(skeleton);
+        var binding = BethesdaViewerHavokAnimation.CreateInitialPose(file, skeleton, nodes, pose, [0],
+            "initial-recipe", TestContext.Current.CancellationToken);
+        Assert.False(original.IsInitialPose);
+        Assert.Equal(original.Duration, binding.Duration);
+        Assert.Equal(original.SourceDigest + ":initial-pose:initial-recipe", binding.SourceDigest);
+        Assert.Equal(original.SampleSource(.5f).Transforms.ToArray(), binding.SampleSource(.5f).Transforms);
+        Assert.Equal(original.SampleSource(.5f).Floats.ToArray(), binding.SampleSource(.5f).Floats);
+        Assert.NotEqual(binding.SampleSource(0).Transforms[2].Rotation, binding.SampleSource(1).Transforms[2].Rotation);
+        var first = nodes.Select(node => node.LocalTransform).ToArray();
+        var subsequent = first.ToArray();
+        var firstVisibility = new bool[nodes.Length];
+        var subsequentVisibility = new bool[nodes.Length];
+        binding.Evaluate(0, first, firstVisibility);
+        foreach (var time in new[] { -.5f, .5f, 1f, 1000f })
+        {
+            binding.Evaluate(time, subsequent, subsequentVisibility);
+            Assert.Equal(first, subsequent);
+            Assert.Equal(firstVisibility, subsequentVisibility);
+        }
+        Assert.False(firstVisibility[2]);
+        Assert.True(firstVisibility[3]); // Descendant propagation belongs to the existing viewer evaluator.
+        var propagated = new bool[nodes.Length];
+        Evaluator(binding, nodes).EvaluateNodeVisibility(1, propagated);
+        Assert.False(propagated[3]);
+        var clip = new BethesdaViewerAnimationClip("Initial pose", 0, binding.Duration, false, [], [], [], HavokAnimation: binding);
+        Assert.True(BethesdaViewerAnimationValidator.TryValidate(clip, nodes.Length, 0, out _));
+        var otherRecipe = BethesdaViewerHavokAnimation.CreateInitialPose(file, skeleton, nodes, pose, [0],
+            "different-recipe", TestContext.Current.CancellationToken);
+        var otherSource = BethesdaViewerHavokAnimation.CreateInitialPose(file with { SourceBytes = [9] }, skeleton,
+            nodes, pose, [0], "initial-recipe", TestContext.Current.CancellationToken);
+        Assert.NotEqual(binding.SourceDigest, otherRecipe.SourceDigest);
+        Assert.NotEqual(binding.SourceDigest, otherSource.SourceDigest);
+    }
+
+    /// <summary>The prepared value owns its snapshots and still applies native quaternion normalization and NIF scale.</summary>
+    [Fact]
+    public void InitialPoseSnapshotsRawInputsBeforeNativeApplication()
+    {
+        var (file, skeleton, nodes) = Fixture();
+        var transforms = InitialPose(skeleton).ToArray();
+        transforms[2] = new(new(4, 5, 6, 77), new(0, 0, 2, 2), new(17, 19, 23, 29));
+        float[] floats = [-1];
+        // Deliberately lend array-backed immutable views: the prepared binding must take its own value snapshot.
+        var binding = BethesdaViewerHavokAnimation.CreateInitialPose(file, skeleton, nodes,
+            System.Runtime.InteropServices.ImmutableCollectionsMarshal.AsImmutableArray(transforms),
+            System.Runtime.InteropServices.ImmutableCollectionsMarshal.AsImmutableArray(floats), "snapshot-recipe",
+            TestContext.Current.CancellationToken);
+        transforms[2] = default;
+        floats[0] = 0;
+        nodes[2] = Node("child", 1, Matrix4x4.Identity);
+        var locals = new Matrix4x4[nodes.Length];
+        var visible = new bool[nodes.Length];
+        binding.Evaluate(100, locals, visible);
+        Assert.Equal(new Vector3(4, 5, 6), locals[2].Translation);
+        var rotated = Vector3.TransformNormal(Vector3.UnitX, locals[2]);
+        Assert.InRange(rotated.X, -.000001f, .000001f);
+        Assert.InRange(rotated.Y, 1.499999f, 1.500001f);
+        Assert.Equal(0f, rotated.Z);
+        Assert.True(visible[2]);
+        Assert.Equal(default, locals[3]); // Unbound attachment storage is not overwritten.
+    }
+
+    /// <summary>Prepared floats use the base clip's stored-track map, without filling unwritten skeleton slots.</summary>
+    [Fact]
+    public void InitialFloatTracksRespectSparsePermutedSlotMap()
+    {
+        var (file, skeleton, nodes) = Fixture();
+        var animation = file.SplineAnimations[0];
+        var bytes = new byte[animation.Data.Length + sizeof(float)];
+        animation.Data.AsSpan().CopyTo(bytes);
+        bytes[13] = 3; // The existing padding accommodates a second static float mask.
+        BitConverter.TryWriteBytes(bytes.AsSpan(animation.Data.Length), .75f);
+        file = file with
+        {
+            SplineAnimations = [animation with { FloatTrackCount = 2, Data = bytes.ToImmutableArray() }],
+            AnimationBindings = [file.AnimationBindings[0] with { FloatTrackToFloatSlotIndices = [2, 1] }]
+        };
+        skeleton = skeleton with
+        {
+            Skeletons = [skeleton.Skeletons[0] with
+            {
+                FloatSlots = ["hkFade:unused", "hkVis:child", "hkVis:rigid"],
+                ReferenceFloats = [0, 0, 0]
+            }]
+        };
+        var binding = BethesdaViewerHavokAnimation.CreateInitialPose(file, skeleton, nodes, InitialPose(skeleton),
+            [0, -1], "float-order-recipe", TestContext.Current.CancellationToken);
+        var visible = new bool[nodes.Length];
+        binding.Evaluate(.5f, new Matrix4x4[nodes.Length], visible);
+        Assert.Equal(new[] { 3, 2 }, binding.VisibilityNodeIndices);
+        Assert.Equal(new[] { true, true, true, false }, visible);
+        Assert.Equal(new[] { 1f, .75f }, binding.SampleSource(.5f).Floats);
+    }
+
+    /// <summary>All prepared lanes, including unmapped bones and ignored native fourth lanes, require complete finite evidence.</summary>
+    /// <param name="mutation">The invalid prepared payload to reject before binding publication.</param>
+    [Theory]
+    [InlineData("default-pose")]
+    [InlineData("short-pose")]
+    [InlineData("long-pose")]
+    [InlineData("default-floats")]
+    [InlineData("missing-floats")]
+    [InlineData("slot-ordered-floats")]
+    [InlineData("translation")]
+    [InlineData("translation-w")]
+    [InlineData("rotation")]
+    [InlineData("zero-rotation")]
+    [InlineData("scale")]
+    [InlineData("scale-w")]
+    [InlineData("float-nan")]
+    [InlineData("float-infinity")]
+    public void RejectsIncompleteOrNonfiniteInitialPose(string mutation)
+    {
+        var (file, skeleton, nodes) = Fixture();
+        var pose = InitialPose(skeleton);
+        ImmutableArray<float> floats = [1];
+        var unbound = pose[1];
+        switch (mutation)
+        {
+            case "default-pose": pose = default; break;
+            case "short-pose": pose = pose.RemoveAt(1); break;
+            case "long-pose": pose = pose.Add(pose[1]); break;
+            case "default-floats": floats = default; break;
+            case "missing-floats": floats = []; break;
+            case "slot-ordered-floats": floats = [0, 1]; break;
+            case "translation": pose = pose.SetItem(1, unbound with { Translation = new(float.NaN, 3, 0, 0) }); break;
+            case "translation-w": pose = pose.SetItem(1, unbound with { Translation = new(0, 3, 0, float.NaN) }); break;
+            case "rotation": pose = pose.SetItem(1, unbound with { Rotation = new(0, float.NaN, 0, 1) }); break;
+            case "zero-rotation": pose = pose.SetItem(1, unbound with { Rotation = default }); break;
+            case "scale": pose = pose.SetItem(1, unbound with { Scale = new(1, float.PositiveInfinity, 1, 0) }); break;
+            case "scale-w": pose = pose.SetItem(1, unbound with { Scale = new(1, 1, 1, float.NaN) }); break;
+            case "float-nan": floats = [float.NaN]; break;
+            case "float-infinity": floats = [float.PositiveInfinity]; break;
+        }
+        Assert.Throws<InvalidDataException>(() => BethesdaViewerHavokAnimation.CreateInitialPose(file, skeleton,
+            nodes, pose, floats, "invalid-recipe", TestContext.Current.CancellationToken));
+    }
+
+    /// <summary>A prepared pose cannot omit the additional source and recipe identity.</summary>
+    /// <param name="digest">The missing caller identity.</param>
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData(" ")]
+    public void InitialPoseRequiresRecipeIdentity(string? digest)
+    {
+        var (file, skeleton, nodes) = Fixture();
+        Assert.ThrowsAny<ArgumentException>(() => BethesdaViewerHavokAnimation.CreateInitialPose(file, skeleton,
+            nodes, InitialPose(skeleton), [1], digest!, TestContext.Current.CancellationToken));
+    }
+
+    /// <summary>Preparation observes cancellation without publishing a partial pose.</summary>
+    [Fact]
+    public void InitialPoseHonorsCancellation()
+    {
+        var (file, skeleton, nodes) = Fixture();
+        Assert.Throws<OperationCanceledException>(() => BethesdaViewerHavokAnimation.CreateInitialPose(file,
+            skeleton, nodes, InitialPose(skeleton), [1], "cancelled-recipe", new CancellationToken(true)));
+    }
+
+    /// <summary>Converts authored reference records into dense, independent test input without sampling the clip.</summary>
+    private static ImmutableArray<Havok2010SplineTransform> InitialPose(Havok2010Packfile skeleton) =>
+        skeleton.Skeletons[0].ReferencePose.Select(transform => new Havok2010SplineTransform(
+            new Vector4(transform.Translation, transform.TranslationW), transform.Rotation,
+            new Vector4(transform.Scale, transform.ScaleW))).ToImmutableArray();
 
     /// <summary>Creates the existing viewer evaluator over the exact prepared native graph.</summary>
     private static BethesdaViewerAnimationPoseEvaluator Evaluator(BethesdaViewerHavokAnimation binding,

@@ -128,7 +128,9 @@ internal static class ArmorRecordScanner
             FemaleBipedModelPath = femaleBipedModel,
             BipedModelListFormId = bipedModelListFormId,
             AddonFormIds = addonFormIds.AsReadOnly(),
-            TemplateArmorFormId = templateArmorFormId
+            TemplateArmorFormId = templateArmorFormId,
+            EquipmentType = game == BethesdaGame.Skyrim
+                ? OriginalSkyrimEquipmentSourceScanner.ReadArmor(recordData, subrecords, bigEndian) : null
         };
     }
 }

@@ -20,6 +20,61 @@ namespace BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Npc;
 [Collection(SequentialIntegrationGroup.Name)]
 public sealed class SkyrimActorSourceRetailTests
 {
+    /// <summary>The actual selected shield reaches the original left-hand default through its authored EQUP parent.</summary>
+    [Fact]
+    public async Task SelectedLydiaShieldRetainsOriginalEquipmentSlotAncestry()
+    {
+        BucketBTestGuard.SkipUnlessEnabled();
+        var token = TestContext.Current.CancellationToken;
+        var master = RealAssetPaths.Masters.Skyrim();
+        Assert.SkipWhen(master is null, RealAssetPaths.SkipMessage("Installed original Skyrim.esm"));
+        Assert.Equal(249371467L, new FileInfo(master!).Length);
+        await using (var stream = File.OpenRead(master!))
+        {
+            Assert.Equal("bc84992ac392672ae38dfa400307baef1e5c84d7c19aea3a7caf552916a5b6ed",
+                Convert.ToHexStringLower(await SHA256.HashDataAsync(stream, token)));
+        }
+        var loaded = await RealAssetEsmCache.LoadAsync(master!, token);
+        Assert.NotNull(loaded.Accessor);
+        var scan = Assert.IsType<EsmRecordScanResult>(loaded.RawResult.EsmRecords);
+        var resolver = NpcAppearanceResolver.Build(new MmfMemoryAccessor(loaded.Accessor),
+            loaded.RawResult.FileSize, scan.MainRecords, scan.BigEndianRecords > 0, scan.Game,
+            cancellationToken: token);
+        resolver.DescribeSingleSource(master!);
+        var appearance = Assert.IsType<NpcAppearance>(resolver.ResolveHeadOnly(0xA2C8E, "Skyrim.esm"));
+        Assert.Equal(0xFF7E9u, appearance.DefaultOutfitFormId);
+        Assert.NotNull(appearance.EquippedItems);
+        Assert.Equal(new uint[] { 0x13951, 0x13952, 0x13953, 0x13955 },
+            appearance.EquippedItems.Select(item => item.SkyrimArmature!.ArmorFormId));
+        var shield = Assert.Single(appearance.EquippedItems,
+            item => item.SkyrimArmature?.ArmorFormId == 0x13955);
+        Assert.Equal(0x22964u, shield.SkyrimArmature!.AddonFormId);
+        var slot = Assert.IsType<OriginalSkyrimEquipmentSlotResolution>(shield.SkyrimArmature.EquipmentSlot);
+        Assert.True(slot.IncludesLeftHand);
+        Assert.Equal(0x141E8u, slot.EquipSlotFormId);
+        Assert.Equal(0x13F43u, slot.LeftHandSlotFormId);
+        Assert.Null(slot.Reason);
+        Assert.Equal(4, slot.Sources.Length);
+        Assert.Contains(slot.Sources, owner => owner.Signature == "ARMO" &&
+            owner.FileLocalFormId == 0x13955 && owner.RecordOffset == 0x420DF1);
+        Assert.Contains(slot.Sources, owner => owner.Signature == "EQUP" &&
+            owner.FileLocalFormId == 0x141E8 && owner.RecordOffset == 0xEAA1DD3);
+        Assert.Contains(slot.Sources, owner => owner.Signature == "EQUP" &&
+            owner.FileLocalFormId == 0x13F43 && owner.RecordOffset == 0xEAA1E8D);
+        Assert.Contains(slot.Sources, owner => owner.Signature == "DOBJ" &&
+            owner.FileLocalFormId == 0x31 && owner.RecordOffset == 0xEA09C5C);
+        Assert.All(slot.Sources, owner => Assert.Equal(Path.GetFullPath(master!), owner.FilePath));
+        Assert.All(appearance.EquippedItems.Where(item => item.SkyrimArmature!.ArmorFormId != 0x13955), item =>
+        {
+            var absent = Assert.IsType<OriginalSkyrimEquipmentSlotResolution>(item.SkyrimArmature!.EquipmentSlot);
+            Assert.False(absent.IncludesLeftHand);
+            Assert.Null(absent.EquipSlotFormId);
+            Assert.Null(absent.LeftHandSlotFormId);
+            Assert.Null(absent.Reason);
+            Assert.Single(absent.Sources);
+        });
+    }
+
     [Fact]
     public async Task SelectedLydiaRetainsOriginalSourcesAndPreparesTheCompleteNativeViewerActor()
     {

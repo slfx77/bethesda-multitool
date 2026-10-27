@@ -113,7 +113,8 @@ internal static class NpcBrowserWorkflowService
         long fileSize,
         EsmRecordScanResult analyzedRecords,
         IProgress<NpcBrowserLoadProgress>? progress = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        LoadOrderSelectionView? selectedSources = null)
     {
         ArgumentNullException.ThrowIfNull(accessor);
         ArgumentNullException.ThrowIfNull(analyzedRecords);
@@ -125,7 +126,8 @@ internal static class NpcBrowserWorkflowService
             esmPath,
             bsaPaths,
             progress,
-            cancellationToken), cancellationToken);
+            cancellationToken,
+            selectedSources), cancellationToken);
     }
 
     /// <summary>Builds appearances from the same physical winners as selected record details.</summary>
@@ -145,7 +147,8 @@ internal static class NpcBrowserWorkflowService
             timer.Stop();
             Log.Info("NPC Browser selected appearance preparation completed elapsed={0:N2} ms.", timer.Elapsed.TotalMilliseconds);
             cancellationToken.ThrowIfCancellationRequested();
-            return NpcBrowserService.TryCreateFromResolver(resolver, primaryPath, bsaPaths, progress, cancellationToken);
+            return NpcBrowserService.TryCreateFromResolver(resolver, primaryPath, bsaPaths, progress, cancellationToken,
+                selectedSources: selection);
         }, cancellationToken);
     }
 
@@ -241,6 +244,15 @@ internal static class NpcBrowserWorkflowService
             npc.IsCreature ? "creature" : "npc");
         try
         {
+            BethesdaViewerHavokSelection? havokSelection = null;
+            if (options.HasHavokSelection)
+            {
+                if (!options.CanBindHavok(service.Game, npc.IsCreature))
+                {
+                    throw new NotSupportedException(Strings.Get("Viewer_HavokUnsupported"));
+                }
+                havokSelection = new(options.HavokAnimationPath!, options.HavokSkeletonPath!, 0f);
+            }
             var scene = npc.IsCreature
                 ? service.BuildCreatureViewerScene(npc.FormId, options.BindPose, cancellationToken)
                 : service.BuildViewerScene(
@@ -251,16 +263,11 @@ internal static class NpcBrowserWorkflowService
                     options.BindPose,
                     options.PreviewPlayerLevel,
                     options.Generation,
-                    cancellationToken);
-            if (options.HasHavokSelection)
+                    cancellationToken,
+                    havokSelection);
+            if (havokSelection is not null && scene is null)
             {
-                if (scene is null || !options.CanBindHavok(scene.Game, npc.IsCreature))
-                {
-                    throw new NotSupportedException(Strings.Get("Viewer_HavokUnsupported"));
-                }
-
-                service.AttachExplicitHavokAnimation(scene, options.HavokAnimationPath!,
-                    options.HavokSkeletonPath!, 0f, cancellationToken);
+                throw new NotSupportedException(Strings.Get("Viewer_HavokUnsupported"));
             }
             timer.Stop();
             Log.Info(

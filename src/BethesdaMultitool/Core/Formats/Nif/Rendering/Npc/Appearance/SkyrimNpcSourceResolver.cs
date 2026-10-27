@@ -125,6 +125,8 @@ internal static class SkyrimNpcSourceResolver
             issues.Add($"Skyrim ARMO {armorId:X8} has no authored armature references.");
         }
 
+        var equipmentSlot = skin ? null : OriginalSkyrimEquipmentSlotResolver.Resolve(index, armorId);
+
         foreach (var addonId in armor.AddonFormIds)
         {
             if (!index.ArmorAddons.TryGetValue(addonId, out var addon))
@@ -201,7 +203,8 @@ internal static class SkyrimNpcSourceResolver
                     authoredMesh, companion, skin, effectiveFemale, textureSet, normalizedWeight)
                 {
                     WeaponAdjustment = addon.WeaponAdjustment,
-                    WeaponAdjustmentIssues = addon.WeaponAdjustmentIssues
+                    WeaponAdjustmentIssues = addon.WeaponAdjustmentIssues,
+                    EquipmentSlot = equipmentSlot
                 }
             };
             item.AssetOwners.Add(new EquipmentAssetOwner(armorId, addonId,

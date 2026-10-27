@@ -123,6 +123,16 @@ internal static class Havok2010PackfileReader
             var expressionArrays = ImmutableArray.CreateBuilder<Havok2010ExpressionDataArray>();
             var behaviorReferences = ImmutableArray.CreateBuilder<Havok2010BehaviorReferenceGenerator>();
             var variableBindingSets = ImmutableArray.CreateBuilder<Havok2010VariableBindingSet>();
+            var graphs = ImmutableArray.CreateBuilder<Havok2010BehaviorGraph>();
+            var graphData = ImmutableArray.CreateBuilder<Havok2010BehaviorGraphData>();
+            var valueSets = ImmutableArray.CreateBuilder<Havok2010VariableValueSet>();
+            var stateMachines = ImmutableArray.CreateBuilder<Havok2010StateMachine>();
+            var states = ImmutableArray.CreateBuilder<Havok2010StateMachineStateInfo>();
+            var selectors = ImmutableArray.CreateBuilder<Havok2010ManualSelectorGenerator>();
+            var offsets = ImmutableArray.CreateBuilder<Havok2010OffsetAnimationGenerator>();
+            var boneSwitches = ImmutableArray.CreateBuilder<Havok2010BoneSwitchGenerator>();
+            var boneSwitchChildren = ImmutableArray.CreateBuilder<Havok2010BoneSwitchGeneratorBoneData>();
+            var modifierLists = ImmutableArray.CreateBuilder<Havok2010ModifierList>();
             foreach (var item in objects.Values)
             {
                 cancellationToken.ThrowIfCancellationRequested();
@@ -150,7 +160,11 @@ internal static class Havok2010PackfileReader
                         break;
                     case "hkbCharacterData":
                         RequireClass(item, item.ClassName, 0x300d6808, 0x90);
-                        characters.Add(new(item.Address, ObjectPointer(Add(item.Address, 0x74))));
+                        characters.Add(new(item.Address, ObjectPointer(Add(item.Address, 0x74)))
+                        {
+                            CharacterPropertyInfos = ReadArray(Add(item.Address, 0x50), 6, ReadVariableInfo),
+                            CharacterPropertyValues = ObjectPointer(Add(item.Address, 0x68))
+                        });
                         break;
                     case "hkbCharacterStringData":
                         RequireClass(item, item.ClassName, 0x655b42bc, 0x84);
@@ -158,7 +172,10 @@ internal static class Havok2010PackfileReader
                             ReadArray(Add(item.Address, 0x20), 4, StringPointer),
                             ReadArray(Add(item.Address, 0x2c), 4, StringPointer),
                             StringPointer(Add(item.Address, 0x74)), StringPointer(Add(item.Address, 0x78)),
-                            StringPointer(Add(item.Address, 0x7c)), StringPointer(Add(item.Address, 0x80))));
+                            StringPointer(Add(item.Address, 0x7c)), StringPointer(Add(item.Address, 0x80)))
+                        {
+                            CharacterPropertyNames = ReadArray(Add(item.Address, 0x38), 4, StringPointer)
+                        });
                         break;
                     case "hkaAnimationContainer":
                         RequireClass(item, item.ClassName, 0x8dc20333, 68);
@@ -170,6 +187,78 @@ internal static class Havok2010PackfileReader
                     // Original Skyrim PC 2010.2 graph layouts, with class signatures retained
                     // in the authored MT_Behavior.hkx. Storage decoding does not admit an
                     // automatic neutral state or infer semantics from generator/clip names.
+                    // Startup class extents are declared by TESV hkClass constructors
+                    // 01307A60/01307AE0/0130BFA0/0130B910/0130B810/01308BF0/
+                    // 01306C20/0130A370; signatures also occur in original 0_Master.hkx.
+                    case "hkbBehaviorGraph":
+                        RequireClass(item, item.ClassName, 0xb1218f86, 0xb0);
+                        graphs.Add(new(item.Address, ObjectPointer(Add(item.Address, 0x08)),
+                            StringPointer(Add(item.Address, 0x20)),
+                            unchecked((sbyte)bytes[Absolute(Add(item.Address, 0x28), 1)]),
+                            ObjectPointer(Add(item.Address, 0x4c)), ObjectPointer(Add(item.Address, 0x50))));
+                        break;
+                    case "hkbBehaviorGraphData":
+                        RequireClass(item, item.ClassName, 0x095aca5d, 0x58);
+                        // hkbVariableInfo is six bytes (0130BF40), including the final padding byte.
+                        graphData.Add(new(item.Address, ReadArray(Add(item.Address, 0x14), 6, ReadVariableInfo),
+                            ObjectPointer(Add(item.Address, 0x50)), ObjectPointer(Add(item.Address, 0x54))));
+                        break;
+                    case "hkbVariableValueSet":
+                        RequireClass(item, item.ClassName, 0x27812d8d, 0x2c);
+                        valueSets.Add(new(item.Address, ReadArray(Add(item.Address, 0x08), 4, U32At),
+                            ReadArray(Add(item.Address, 0x14), 16, value => new Vector4(FloatAt(value),
+                                FloatAt(Add(value, 4)), FloatAt(Add(value, 8)), FloatAt(Add(value, 12)))),
+                            PointerArray(Add(item.Address, 0x20))));
+                        break;
+                    case "hkbStateMachine":
+                        RequireClass(item, item.ClassName, 0x816c1dcb, 0xb4);
+                        stateMachines.Add(new(item.Address, ObjectPointer(Add(item.Address, 0x08)),
+                            StringPointer(Add(item.Address, 0x20)), ObjectPointer(Add(item.Address, 0x34)),
+                            I32At(Add(item.Address, 0x38)), I32At(Add(item.Address, 0x4c)),
+                            unchecked((sbyte)bytes[Absolute(Add(item.Address, 0x56), 1)]),
+                            PointerArray(Add(item.Address, 0x5c)), ObjectPointer(Add(item.Address, 0x68))));
+                        break;
+                    case "hkbStateMachineStateInfo":
+                        RequireClass(item, item.ClassName, 0x0ed7f9d0, 0x48);
+                        states.Add(new(item.Address, ObjectPointer(Add(item.Address, 0x08)),
+                            PointerArray(Add(item.Address, 0x1c)), ObjectPointer(Add(item.Address, 0x28)),
+                            ObjectPointer(Add(item.Address, 0x2c)), ObjectPointer(Add(item.Address, 0x30)),
+                            ObjectPointer(Add(item.Address, 0x34)), StringPointer(Add(item.Address, 0x38)),
+                            I32At(Add(item.Address, 0x3c)), FloatAt(Add(item.Address, 0x40)),
+                            BoolAt(Add(item.Address, 0x44))));
+                        break;
+                    case "hkbManualSelectorGenerator":
+                        RequireClass(item, item.ClassName, 0xd932fab8, 0x38);
+                        selectors.Add(new(item.Address, ObjectPointer(Add(item.Address, 0x08)),
+                            StringPointer(Add(item.Address, 0x20)), PointerArray(Add(item.Address, 0x28)),
+                            unchecked((sbyte)bytes[Absolute(Add(item.Address, 0x34), 1)])));
+                        break;
+                    case "BSOffsetAnimationGenerator":
+                        RequireClass(item, item.ClassName, 0xb8571122, 0x80);
+                        offsets.Add(new(item.Address, ObjectPointer(Add(item.Address, 0x08)),
+                            StringPointer(Add(item.Address, 0x20)), ObjectPointer(Add(item.Address, 0x30)),
+                            ObjectPointer(Add(item.Address, 0x40)), FloatAt(Add(item.Address, 0x44)),
+                            FloatAt(Add(item.Address, 0x48)), FloatAt(Add(item.Address, 0x4c))));
+                        break;
+                    // TESV hkClass constructors 01306AB0/01306B20 declare these exact extents;
+                    // original 0_Master.hkx independently retains both signatures and fields.
+                    case "BSBoneSwitchGenerator":
+                        RequireClass(item, item.ClassName, 0xf33d3eea, 0x40);
+                        boneSwitches.Add(new(item.Address, ObjectPointer(Add(item.Address, 0x08)),
+                            StringPointer(Add(item.Address, 0x20)), ObjectPointer(Add(item.Address, 0x30)),
+                            PointerArray(Add(item.Address, 0x34))));
+                        break;
+                    case "BSBoneSwitchGeneratorBoneData":
+                        RequireClass(item, item.ClassName, 0xc1215be6, 0x30);
+                        boneSwitchChildren.Add(new(item.Address, ObjectPointer(Add(item.Address, 0x08)),
+                            ObjectPointer(Add(item.Address, 0x20)), ObjectPointer(Add(item.Address, 0x24))));
+                        break;
+                    case "hkbModifierList":
+                        RequireClass(item, item.ClassName, 0xa4180ca1, 0x38);
+                        modifierLists.Add(new(item.Address, ObjectPointer(Add(item.Address, 0x08)),
+                            StringPointer(Add(item.Address, 0x20)), BoolAt(Add(item.Address, 0x28)),
+                            PointerArray(Add(item.Address, 0x2c))));
+                        break;
                     case "hkbBlenderGenerator":
                         RequireClass(item, item.ClassName, 0x22df7147, 0x4c);
                         blenders.Add(new(item.Address, ObjectPointer(Add(item.Address, 0x08)),
@@ -265,7 +354,12 @@ internal static class Havok2010PackfileReader
                 BoneWeightArrays = boneWeights.ToImmutable(), ClipGenerators = clips.ToImmutable(),
                 BehaviorGraphStrings = graphStrings.ToImmutable(), ModifierGenerators = modifierGenerators.ToImmutable(),
                 ExpressionModifiers = expressionModifiers.ToImmutable(), ExpressionArrays = expressionArrays.ToImmutable(),
-                BehaviorReferences = behaviorReferences.ToImmutable(), VariableBindingSets = variableBindingSets.ToImmutable()
+                BehaviorReferences = behaviorReferences.ToImmutable(), VariableBindingSets = variableBindingSets.ToImmutable(),
+                BehaviorGraphs = graphs.ToImmutable(), BehaviorGraphData = graphData.ToImmutable(),
+                VariableValueSets = valueSets.ToImmutable(), StateMachines = stateMachines.ToImmutable(),
+                StateMachineStates = states.ToImmutable(), ManualSelectors = selectors.ToImmutable(),
+                OffsetGenerators = offsets.ToImmutable(), ModifierLists = modifierLists.ToImmutable(),
+                BoneSwitchGenerators = boneSwitches.ToImmutable(), BoneSwitchChildren = boneSwitchChildren.ToImmutable()
             };
         }
 
@@ -448,6 +542,13 @@ internal static class Havok2010PackfileReader
         /// <summary>Reads all nullable object references in their serialized order.</summary>
         private ImmutableArray<Havok2010Address?> PointerArray(Havok2010Address field) =>
             ReadArray(field, 4, ObjectPointer);
+
+        /// <summary>Reads one raw six-byte metadata entry shared by graph variables and character properties.</summary>
+        /// <param name="address">Entry whose complete extent was admitted by the containing array.</param>
+        /// <returns>Signed role/type and exact flag bits without semantic coercion.</returns>
+        private Havok2010VariableInfo ReadVariableInfo(Havok2010Address address) =>
+            new(I16At(address), unchecked((ushort)I16At(Add(address, 2))),
+                unchecked((sbyte)bytes[Absolute(Add(address, 4), 1)]));
 
         /// <summary>Checks count, capacity and complete extent before allocating and reading ordered elements.</summary>
         private ImmutableArray<T> ReadArray<T>(Havok2010Address field, int stride, Func<Havok2010Address, T> read)

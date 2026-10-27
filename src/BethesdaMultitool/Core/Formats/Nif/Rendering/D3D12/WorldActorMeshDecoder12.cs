@@ -15,6 +15,11 @@ internal static class WorldActorMeshDecoder12
         cancellationToken.ThrowIfCancellationRequested();
         return posed.Mesh with
         {
+            // The persistent world mesh has no viewer visibility callback. Filter only its
+            // static draw indices; the retained source and viewer geometry remain complete.
+            Submeshes = posed.InitialNodeVisibility is null ? posed.Mesh.Submeshes :
+                posed.Mesh.Submeshes.Select((part, index) => posed.IsPartVisible(index)
+                    ? part : part with { Indices = [] }).ToArray(),
             GeneratedTextures = decoded.GeneratedTextures,
             ActorProvenance = new WorldActorMeshProvenance(actor.Actor, decoded.SourceLabel, actor.MeshSources,
                 decoded.TextureSourcePaths, decoded.MeshParts.Select(part => part.NativeSemantics.SourceNifPath)

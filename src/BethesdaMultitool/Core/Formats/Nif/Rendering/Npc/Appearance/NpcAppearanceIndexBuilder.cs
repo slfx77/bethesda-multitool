@@ -109,14 +109,19 @@ internal static class NpcAppearanceIndexBuilder
         foreach (var analyzedRecord in analyzedRecords)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (!IsAppearanceRecord(analyzedRecord.RecordType, index.Game) ||
-                !TryReadLocalRecord(
+            if (!IsAppearanceRecord(analyzedRecord.RecordType, index.Game))
+            {
+                continue;
+            }
+            if (!TryReadLocalRecord(
                     esmAccessor,
                     esmLength,
                     analyzedRecord,
                     out var recordData,
                     out var record))
             {
+                if (index.Game == BethesdaGame.Skyrim && analyzedRecord.RecordType == "DOBJ")
+                    index.HasUnresolvedDefaultObjects = true;
                 continue;
             }
 
@@ -235,7 +240,7 @@ internal static class NpcAppearanceIndexBuilder
             "NPC_" or "CREA" or "RACE" or "HAIR" or "EYES" or "HDPT" or
             "ARMO" or "CLOT" or "ARMA" or "WEAP" or "PACK" or "IDLE" or
             "FLST" or "LVLI" or "LVLN" or "CSTY" or "OTFT" ||
-            (game == BethesdaGame.Skyrim && signature == "TXST");
+            (game == BethesdaGame.Skyrim && signature is "TXST" or "EQUP" or "DOBJ");
     }
 
     private static void ProcessRecord(
@@ -281,6 +286,12 @@ internal static class NpcAppearanceIndexBuilder
             case "TXST" when index.Game == BethesdaGame.Skyrim:
                 AddIfPresent(index.TextureSets, record.FormId,
                     TextureSetRecordScanner.Process(esmData, bigEndian, record));
+                break;
+            case "EQUP" when index.Game == BethesdaGame.Skyrim:
+                index.EquipSlots[record.FormId] = OriginalSkyrimEquipmentSourceScanner.ReadSlot(esmData, bigEndian, record);
+                break;
+            case "DOBJ" when index.Game == BethesdaGame.Skyrim:
+                index.DefaultObjects[record.FormId] = OriginalSkyrimEquipmentSourceScanner.ReadDefaults(esmData, bigEndian, record);
                 break;
             case "OTFT" when index.Game == BethesdaGame.Skyrim:
                 AddIfPresent(index.Outfits, record.FormId,
