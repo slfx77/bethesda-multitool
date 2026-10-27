@@ -319,19 +319,20 @@ internal sealed class BethesdaViewerRenderSession12 : IBethesdaSceneViewerRender
 
     /// <summary>Samples an explicitly requested clip before framing, retaining complete visible posed actor bounds.</summary>
     /// <param name="timeSeconds">Explicit nonnegative sample time; the command validates it against the selected clip.</param>
+    /// <param name="includeKeyframePoseBounds">Frame an explicitly selected KF sample; ordinary thumbnail framing remains unchanged.</param>
     /// <returns>Bounds of the geometry that the same fixed-clock native frame will draw.</returns>
     /// <exception cref="InvalidOperationException">An explicit clip cannot produce a complete drawable native pose.</exception>
-    internal BethesdaViewerBounds? PrepareCaptureBounds(float timeSeconds)
+    internal BethesdaViewerBounds? PrepareCaptureBounds(float timeSeconds, bool includeKeyframePoseBounds = false)
     {
         SetAnimationPlaying(false);
         SeekAnimation(timeSeconds);
-        if (EffectiveHavokPose is null)
+        if (EffectiveHavokPose is null && (!includeKeyframePoseBounds || _decodedScene?.AnimationClips.Count is not > 0))
         {
             return _scene?.Bounds;
         }
         if (_animatedPose is not { } animated || _posedScene is not { } posed || _speech is not null)
         {
-            throw new InvalidOperationException("Explicit HKX capture requires its complete native actor pose without speech overrides.");
+            throw new InvalidOperationException("Animation capture requires its complete native pose without speech overrides.");
         }
         return PrepareAnimatedBounds(animated, posed, _animationClockSeconds);
     }
@@ -350,7 +351,7 @@ internal sealed class BethesdaViewerRenderSession12 : IBethesdaSceneViewerRender
         var bounds = new BethesdaViewerBounds(minimum, maximum);
         if (!bounds.IsFinite)
         {
-            throw new InvalidOperationException("The explicit HKX sample has no finite visible complete actor geometry.");
+            throw new InvalidOperationException("The animation sample has no finite visible complete geometry.");
         }
         return bounds;
     }

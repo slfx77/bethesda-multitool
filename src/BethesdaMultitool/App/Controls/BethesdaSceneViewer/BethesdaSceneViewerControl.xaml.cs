@@ -150,6 +150,7 @@ public sealed partial class BethesdaSceneViewerControl : UserControl, IDisposabl
         var traceSceneBefore = TraceSceneState();
 
         DetachSpeechPlayback();
+        CancelModelFamilyAnimationLoad();
 
         unchecked
         {
@@ -235,6 +236,8 @@ public sealed partial class BethesdaSceneViewerControl : UserControl, IDisposabl
             return;
         }
         _disposed = true;
+        CancelModelFamilyAnimationLoad();
+        ModelFamilyAnimationLoader = null;
         _speechAttachment = null;
         unchecked
         {

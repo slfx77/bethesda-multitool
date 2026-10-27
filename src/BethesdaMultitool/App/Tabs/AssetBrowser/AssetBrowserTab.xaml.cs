@@ -49,6 +49,7 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
     private bool _disposed;
     private AssetThumbnailLoader? _loader;
     private BethesdaSceneViewerControl? _meshViewer;
+    private string? _meshNifSource;
     private AssetBrowseSession? _session;
     private int _sourceGeneration;
     private Task _sourceCloseWork = Task.CompletedTask;
@@ -758,16 +759,17 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
                 {
                     if (isNif)
                     {
-                        var prepared = AssetNifPreviewSource.Load(session, node, token);
-                        return (Scene: prepared.Scene, Warning: prepared.ExternalGeometry.IncompleteWarningMessage);
+                        var prepared = AssetNifPreviewSource.Load(session, node, token, out _, out var winningSource);
+                        return (Scene: prepared.Scene, Warning: prepared.ExternalGeometry.IncompleteWarningMessage,
+                            Source: (string?)winningSource);
                     }
                     return (Scene: isLevel ? ClassicLevelPreviewSource.TryLoad(session, node, token)
-                        : ClassicMeshPreviewSource.TryLoad(session, node, token), Warning: (string?)null);
+                        : ClassicMeshPreviewSource.TryLoad(session, node, token), Warning: (string?)null, Source: (string?)null);
                 }
                 catch (Exception failure) when (failure is IOException or UnauthorizedAccessException or
                     ArgumentException or NotSupportedException or InvalidOperationException)
                 {
-                    return (Scene: (BethesdaViewerScene?)null, Warning: failure.Message);
+                    return (Scene: (BethesdaViewerScene?)null, Warning: failure.Message, Source: (string?)null);
                 }
             },
             prepared =>
@@ -796,6 +798,7 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
                 viewer.SetPresentationActive(!_previewCollapsed);
                 AssetPreviewPlaceholder.Visibility = Visibility.Collapsed;
                 viewer.Visibility = Visibility.Visible;
+                _meshNifSource = prepared.Source;
                 viewer.SetScene(scene);
 
                 // The scene's notes go to the log as one entry, never to the pane.
@@ -828,6 +831,7 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
         if (_meshViewer is not null) return _meshViewer;
         if (FindName(nameof(MeshSceneViewer)) is not BethesdaSceneViewerControl viewer) return null;
         viewer.AttachRenderSession(new BethesdaViewerRenderSession12());
+        viewer.ModelFamilyAnimationLoader = LoadModelFamilyAnimationAsync;
         _meshViewer = viewer;
         return viewer;
     }

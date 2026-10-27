@@ -77,6 +77,11 @@
                           AutomationProperties.AutomationId="ViewerLoadAnimation">
             <DropDownButton.Flyout>
               <MenuFlyout>
+                <MenuFlyoutItem x:Name="AnimationLoadModelFamilyItem"
+                                Click="AnimationLoadModelFamilyItem_Click"
+                                Visibility="Collapsed"
+                                l10n:RuntimeLocalization.Uid="Viewer_LoadModelFamily"
+                                AutomationProperties.AutomationId="ViewerLoadModelFamily" />
                 <MenuFlyoutItem Click="AnimationLoadKfButton_Click"
                                 l10n:RuntimeLocalization.Uid="Viewer_LoadKf"
                                 AutomationProperties.AutomationId="ViewerLoadKf" />
