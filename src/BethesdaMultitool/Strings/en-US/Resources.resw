@@ -1303,6 +1303,7 @@ Creature type: {3}</value></data>
   <data name="AssetPreview_LoadingModel" xml:space="preserve"><value>Loading {0}...</value></data>
   <data name="AssetPreview_ModelUnavailable" xml:space="preserve"><value>{0} could not be previewed. {1}</value></data>
   <data name="AssetPreview_NoModelGeometry" xml:space="preserve"><value>No drawable geometry was resolved.</value></data>
+  <data name="AssetGallery_ModelRenderFailed" xml:space="preserve"><value>Model thumbnail unavailable: {0}</value></data>
   <data name="AssetPreview_ModelIncomplete" xml:space="preserve"><value>{0} — partial preview. {1}</value></data>
   <!-- ===== Open in Map Viewer (assets preview rework D2/D3): a map file shows this card instead of a render ===== -->
   <data name="AssetMapCard_Opens" xml:space="preserve"><value>{0} opens in the Map Viewer.</value></data>

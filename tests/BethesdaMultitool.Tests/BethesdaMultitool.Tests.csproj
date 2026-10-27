@@ -43,8 +43,8 @@
     <Compile Include="..\..\src\BethesdaMultitool\App\Controls\BethesdaSceneViewer\BethesdaSceneViewerCamera.cs"
              Link="App\BethesdaSceneViewerCamera.cs" />
     <!-- The actor capture owner has no UI or GPU dependencies; test its actual thread/drain lifecycle. -->
-    <Compile Include="..\..\src\BethesdaMultitool\App\Tabs\SingleFile\ActorNativeCaptureWorker.cs"
-             Link="App\ActorNativeCaptureWorker.cs" />
+    <Compile Include="..\..\src\BethesdaMultitool\App\NativeCaptureWorker.cs"
+             Link="App\NativeCaptureWorker.cs" />
   </ItemGroup>
 
   <!-- The profiler is a WinUI executable and cannot be referenced from this platform-neutral test

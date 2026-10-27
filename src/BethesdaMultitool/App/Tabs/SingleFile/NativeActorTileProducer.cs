@@ -23,7 +23,7 @@ namespace BethesdaMultitool;
 internal sealed class NativeActorTileProducer : IActorTileProducer, IAsyncDisposable
 {
     private readonly NpcBrowserService _service;
-    private readonly ActorNativeCaptureWorker _worker;
+    private readonly NativeCaptureWorker<NpcListItem, ActorTileResult> _worker;
     private readonly ActorTilePersistence? _persistence;
 
     /// <summary>Borrows the exact service already retained by the gallery route and its foreground-priority scheduler.</summary>
@@ -52,7 +52,7 @@ internal sealed class NativeActorTileProducer : IActorTileProducer, IAsyncDispos
         _service = service;
         _persistence = persistence;
         Recipe = recipe;
-        _worker = new ActorNativeCaptureWorker(RenderCore, NpcNativeCapture12.RetryRetirementOnCurrentThread);
+        _worker = new NativeCaptureWorker<NpcListItem, ActorTileResult>(RenderCore, NpcNativeCapture12.RetryRetirementOnCurrentThread);
     }
 
     /// <inheritdoc />

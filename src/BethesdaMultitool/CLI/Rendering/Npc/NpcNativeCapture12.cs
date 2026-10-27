@@ -36,6 +36,7 @@ internal sealed class NpcNativeCapture12 : IDisposable
     private readonly int _size;
     private CancellationToken _commandCancellationToken;
     private bool _portrait;
+    private bool _modelThumbnail;
     private bool _straightAlphaCapture;
     private float _animationTime;
     private float[]? _animationSteps;
@@ -127,6 +128,13 @@ internal sealed class NpcNativeCapture12 : IDisposable
         return CapturePreparedCore(scene, size, portrait, captureDependencies: false, cancellationToken).Sprite;
     }
 
+    /// <summary>Captures a complete model in an orthographic prop view using the existing native owner.</summary>
+    /// <remarks>Sky, water or other unsupported transparency is refused rather than saved with a false backdrop.</remarks>
+    internal static SpriteResult CapturePreparedModel(BethesdaViewerScene scene, int size,
+        CancellationToken cancellationToken) =>
+        CapturePreparedCore(scene, size, portrait: false, captureDependencies: false, cancellationToken,
+            modelThumbnail: true).Sprite;
+
     /// <summary>Captures one exact full-actor speech pose and returns pixels only after native retirement.</summary>
     /// <remarks>The fixed audio position is reused during texture settlement; detached or unuploaded speech refuses output.</remarks>
     internal static SpriteResult CapturePreparedSpeech(ActorSpeechScenePreparation prepared, ActorSpeechPlayback playback,
@@ -171,7 +179,7 @@ internal sealed class NpcNativeCapture12 : IDisposable
     /// <summary>Preserves the one capture and retirement body for ordinary and dependency-stated captures.</summary>
     private static (SpriteResult Sprite, IReadOnlyList<AssetSelectionReceipt>? TextureReads, bool ProfileAdmitted)
         CapturePreparedCore(BethesdaViewerScene scene, int size, bool portrait, bool captureDependencies,
-            CancellationToken cancellationToken)
+            CancellationToken cancellationToken, bool modelThumbnail = false)
     {
         ArgumentNullException.ThrowIfNull(scene);
         ArgumentOutOfRangeException.ThrowIfLessThan(size, 1);
@@ -186,6 +194,7 @@ internal sealed class NpcNativeCapture12 : IDisposable
             preparation.CancelAfter(TimeSpan.FromMinutes(2));
             var token = preparation.Token;
             owner._portrait = portrait;
+            owner._modelThumbnail = modelThumbnail;
             owner.InitializeIndependent(captureDependencies, token);
             receiptSession = owner._session;
             image = owner.CaptureScene(scene, token);
@@ -384,6 +393,9 @@ internal sealed class NpcNativeCapture12 : IDisposable
             target.TonemapSettings.Mode is GpuTonemapMode.LegacyClamp or GpuTonemapMode.GammaAces;
         if (!_straightAlphaCapture)
         {
+            if (_modelThumbnail)
+                throw new NotSupportedException(session.StraightAlphaCaptureUnsupportedReason ??
+                    "The active display transform cannot produce a transparent model tile.");
             Core.Diagnostics.Logger.Instance.Warn(
                 "Native actor capture retains legacy alpha: {0}. Transparent-edge normalization is not qualified; disk persistence is disabled.",
                 session.StraightAlphaCaptureUnsupportedReason ?? "adaptive or bloom display operator");
@@ -410,6 +422,9 @@ internal sealed class NpcNativeCapture12 : IDisposable
             }
             camera.Frame(captureBounds, scene.Game, scene.Purpose);
         }
+        var cameraFrame = _modelThumbnail
+            ? BethesdaSceneViewerCamera.CreateModelThumbnailFrame(captureBounds)
+            : camera.GetFrame(1f);
         if (speech is not null)
         {
             session.AttachSpeechPlayback(scene, playback!, speech.Bindings, () => speechPosition, speech.HeadTarget);
@@ -433,7 +448,7 @@ internal sealed class NpcNativeCapture12 : IDisposable
                 // Exported actor images retain coverage alpha; the viewer supplies its own background.
                 target.Bind(commandList);
                 BethesdaViewerFrameConstants12.Bind(commandList, graphics.Recorder.FrameIndex, graphics.RingBuffer);
-                session.Render(new BethesdaSceneViewerFrame12(scene, graphics, commandList, camera.GetFrame(1f),
+                session.Render(new BethesdaSceneViewerFrame12(scene, graphics, commandList, cameraFrame,
                     graphics.Recorder.FrameIndex, 0f), _straightAlphaCapture ? target : null);
                 RequireReady(session);
                 if (speech is not null)

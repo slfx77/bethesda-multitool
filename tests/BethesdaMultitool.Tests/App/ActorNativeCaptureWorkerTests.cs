@@ -19,7 +19,7 @@ public sealed class ActorNativeCaptureWorkerTests
         var ownerThread = 0;
         var releases = 0;
         var renders = 0;
-        var worker = new ActorNativeCaptureWorker((_, _) =>
+        var worker = new NativeCaptureWorker<NpcListItem, ActorTileResult>((_, _) =>
         {
             ownerThread = Environment.CurrentManagedThreadId;
             renders++;
@@ -66,7 +66,7 @@ public sealed class ActorNativeCaptureWorkerTests
         using var leave = new ManualResetEventSlim();
         var releases = 0;
         var ownerThread = 0;
-        var worker = new ActorNativeCaptureWorker((_, _) =>
+        var worker = new NativeCaptureWorker<NpcListItem, ActorTileResult>((_, _) =>
         {
             ownerThread = Environment.CurrentManagedThreadId;
             entered.Set();
@@ -107,7 +107,7 @@ public sealed class ActorNativeCaptureWorkerTests
         using var leave = new ManualResetEventSlim();
         using var canceled = new CancellationTokenSource();
         var renders = 0;
-        await using var worker = new ActorNativeCaptureWorker((_, _) =>
+        await using var worker = new NativeCaptureWorker<NpcListItem, ActorTileResult>((_, _) =>
         {
             Interlocked.Increment(ref renders);
             entered.Set();
@@ -138,7 +138,7 @@ public sealed class ActorNativeCaptureWorkerTests
     public async Task DisposalDoesNotReplayHistoricalRenderFailure()
     {
         var releases = 0;
-        await using var worker = new ActorNativeCaptureWorker(static (_, _) =>
+        await using var worker = new NativeCaptureWorker<NpcListItem, ActorTileResult>(static (_, _) =>
             throw new InvalidDataException("fixture render failure"), () => releases++);
         Assert.Throws<InvalidDataException>(() => worker.Render(Actor, TestContext.Current.CancellationToken));
         await worker.DisposeAsync();
@@ -152,7 +152,7 @@ public sealed class ActorNativeCaptureWorkerTests
         using var entered = new ManualResetEventSlim();
         using var leave = new ManualResetEventSlim();
         using var canceled = new CancellationTokenSource();
-        await using var worker = new ActorNativeCaptureWorker((_, token) =>
+        await using var worker = new NativeCaptureWorker<NpcListItem, ActorTileResult>((_, token) =>
         {
             entered.Set();
             Assert.True(leave.Wait(Deadline, TestContext.Current.CancellationToken));

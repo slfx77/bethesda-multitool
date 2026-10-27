@@ -57,6 +57,24 @@ internal sealed class BethesdaSceneViewerCamera
 
     internal float FieldOfViewRadians { get; set; } = MathF.PI / 3f;
 
+    /// <summary>Fits complete model bounds with equal-axis orthographic foreshortening and a transparent-tile camera.</summary>
+    /// <remarks>
+    /// Bethesda uses Z up and conventional Y front. Looking from northwest and above projects +Y
+    /// toward the lower left. Source geometry is not rotated and no actor pose or gaze is inferred.
+    /// </remarks>
+    internal static BethesdaSceneViewerCameraFrame CreateModelThumbnailFrame(BethesdaViewerBounds? bounds)
+    {
+        if (bounds is not { IsFinite: true } finite)
+            throw new ArgumentException("Model thumbnails require finite complete geometry bounds.", nameof(bounds));
+        var sourceBounds = new Slfx77.Multitool.Core.Presentation.Bounds3(finite.Minimum, finite.Maximum);
+        var frame = Slfx77.Multitool.Core.Presentation.CameraFraming.Orthographic(sourceBounds,
+            new Vector3(-1, 1, 1), Vector3.UnitZ, 1f, minimumRadius: 0.001);
+        var projection = frame.Projection * CameraState.ReverseZ;
+        return new BethesdaSceneViewerCameraFrame(frame.View, projection, frame.View * projection,
+            frame.Pose.Position, sourceBounds.Center, frame.Pose.Forward, frame.Pose.Right, frame.Pose.Up,
+            frame.Lens.Near, frame.Lens.Far);
+    }
+
     private float MinimumDistance => MathF.Max(_framingRadius * 0.05f, 0.01f * _humanScale);
 
     private float MaximumDistance => MathF.Max(_sceneRadius * 100f, MinimumDistance * 2f);
