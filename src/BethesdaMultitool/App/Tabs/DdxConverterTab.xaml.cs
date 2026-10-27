@@ -24,6 +24,8 @@ public sealed partial class DdxConverterTab : UserControl, IDisposable
     private bool _dependencyCheckDone;
     private bool _disposed;
     private Func<bool>? _isClosing;
+    private long _sourceGeneration;
+    private int _activeScans;
 
     public DdxConverterTab()
     {
@@ -59,14 +61,14 @@ public sealed partial class DdxConverterTab : UserControl, IDisposable
     private StatusTextHelper StatusTextBlock => new();
 #pragma warning restore CA1822, S2325
 
-    /// <summary>Starts shared scan retirement and releases the existing conversion cancellation resource.</summary>
+    /// <summary>Starts shared scan retirement and requests conversion cancellation; the job disposes its own token.</summary>
     /// <remarks>This synchronous entry point does not drain conversion jobs or pending native pickers.</remarks>
     public void Dispose()
     {
         if (_disposed) return;
         _disposed = true;
         _scanJob.Dispose();
-        _cts?.Dispose();
+        _cts?.Cancel();
     }
 
     private async void DdxConverterTab_Loaded(object sender, RoutedEventArgs e)
@@ -105,9 +107,10 @@ public sealed partial class DdxConverterTab : UserControl, IDisposable
 
     private void UpdateButtonStates()
     {
+        if (!CanUpdateWindow) { return; }
         var hasOutput = !string.IsNullOrEmpty(OutputDirectoryTextBox.Text);
         var hasSelected = _ddxFiles.Any(f => f.IsSelected);
-        ConvertButton.IsEnabled = hasOutput && hasSelected && (_cts == null || _cts.IsCancellationRequested);
+        ConvertButton.IsEnabled = hasOutput && hasSelected && _cts is null;
         CancelButton.IsEnabled = _cts != null && !_cts.IsCancellationRequested;
     }
 
@@ -196,6 +199,7 @@ public sealed partial class DdxConverterTab : UserControl, IDisposable
     /// <summary>Invalidates the old scan and clears its rows, sort indicators and idle progress presentation.</summary>
     private void ClearScannedFiles()
     {
+        _sourceGeneration++;
         _scanJob.Cancel();
         _ddxFiles = [];
         _allDdxFiles.Clear();
@@ -205,11 +209,15 @@ public sealed partial class DdxConverterTab : UserControl, IDisposable
         UpdateSortIcons();
         UpdateFileCount();
         UpdateButtonStates();
-        if (_cts is null)
-        {
-            ConversionProgressBar.Visibility = Visibility.Collapsed;
-            ConversionProgressBar.IsIndeterminate = false;
-        }
+        CollapseProgressIfIdle();
+    }
+
+    /// <summary>Retires shared pane progress only after both scans and conversion have finished.</summary>
+    private void CollapseProgressIfIdle()
+    {
+        if (!CanUpdateWindow || _cts is not null || _activeScans != 0) { return; }
+        ConversionProgressBar.Visibility = Visibility.Collapsed;
+        ConversionProgressBar.IsIndeterminate = false;
     }
 
     /// <summary>Uses the shared latest-only owner to prepare one bounded scan and publish only its current rows.</summary>
@@ -238,55 +246,59 @@ public sealed partial class DdxConverterTab : UserControl, IDisposable
         ConversionProgressBar.IsIndeterminate = true;
         ConversionProgressBar.Value = 0;
 
-        await _scanJob.RunOnContextAsync<DdxFileEntry[]?>(
-            async token =>
-            {
-                var preparing = true;
-                try
+        _activeScans++;
+        try
+        {
+            await _scanJob.RunOnContextAsync<DdxFileEntry[]?>(
+                async token =>
                 {
-                    return await ScanAndCreateDdxEntriesAsync(
-                        directory,
-                        () => preparing && !token.IsCancellationRequested && CanUpdateWindow,
-                        token);
-                }
-                catch (Exception error) when (error is IOException or UnauthorizedAccessException)
-                {
-                    if (!token.IsCancellationRequested && CanUpdateWindow)
+                    var preparing = true;
+                    try
                     {
-                        Core.Diagnostics.Logger.Instance.Warn("DDX directory scan failed for {0}: {1}", directory, error);
-                        StatusTextBlock.Text = error.Message;
+                        return await ScanAndCreateDdxEntriesAsync(
+                            directory,
+                            () => preparing && !token.IsCancellationRequested && CanUpdateWindow,
+                            token);
                     }
-
-                    return null;
-                }
-                finally
-                {
-                    preparing = false;
-                    if (!token.IsCancellationRequested && CanUpdateWindow && _cts is null)
+                    catch (Exception error) when (error is IOException or UnauthorizedAccessException)
                     {
-                        ConversionProgressBar.Visibility = Visibility.Collapsed;
-                        ConversionProgressBar.IsIndeterminate = false;
+                        if (!token.IsCancellationRequested && CanUpdateWindow)
+                        {
+                            Core.Diagnostics.Logger.Instance.Warn("DDX directory scan failed for {0}: {1}", directory, error);
+                            StatusTextBlock.Text = error.Message;
+                        }
+
+                        return null;
                     }
-                }
-            },
-            entries =>
-            {
-                if (entries is null || !CanUpdateWindow) return;
-                _allDdxFiles.Clear();
-                _allDdxFiles.Capacity = entries.Length;
-                _allDdxFiles.AddRange(entries);
-                _ddxFiles = new List<DdxFileEntry>(_allDdxFiles);
-                DdxFilesListView.ItemsSource = _ddxFiles;
+                    finally
+                    {
+                        preparing = false;
+                    }
+                },
+                entries =>
+                {
+                    if (entries is null || !CanUpdateWindow) return;
+                    _allDdxFiles.Clear();
+                    _allDdxFiles.Capacity = entries.Length;
+                    _allDdxFiles.AddRange(entries);
+                    _ddxFiles = new List<DdxFileEntry>(_allDdxFiles);
+                    DdxFilesListView.ItemsSource = _ddxFiles;
 
-                UpdateFileCount();
-                UpdateButtonStates();
+                    UpdateFileCount();
+                    UpdateButtonStates();
 
-                var xdoCount = _ddxFiles.Count(f => f.FormatDescription == DdxHeaderFormat.Xdo);
-                var xdrCount = _ddxFiles.Count(f => f.FormatDescription == DdxHeaderFormat.Xdr);
-                StatusTextBlock.Text =
-                    $"Found {_ddxFiles.Count} DDX files. {xdoCount} 3XDO, {xdrCount} 3XDR.";
-            },
-            CancellationToken.None);
+                    var xdoCount = _ddxFiles.Count(f => f.FormatDescription == DdxHeaderFormat.Xdo);
+                    var xdrCount = _ddxFiles.Count(f => f.FormatDescription == DdxHeaderFormat.Xdr);
+                    StatusTextBlock.Text =
+                        $"Found {_ddxFiles.Count} DDX files. {xdoCount} 3XDO, {xdrCount} 3XDR.";
+                },
+                CancellationToken.None);
+        }
+        finally
+        {
+            _activeScans--;
+            CollapseProgressIfIdle();
+        }
     }
 
     /// <summary>Runs the existing recursive header scanner on a worker and queues request-qualified progress.</summary>
@@ -400,167 +412,133 @@ public sealed partial class DdxConverterTab : UserControl, IDisposable
         UpdateButtonStates();
     }
 
+    /// <summary>Converts the captured checked selection and keeps its callbacks scoped to this job and source list.</summary>
     private async void ConvertButton_Click(object sender, RoutedEventArgs e)
     {
-        var selectedFiles = _ddxFiles.Where(f => f.IsSelected).ToList();
+        if (!CanUpdateWindow || _cts is not null) { return; }
+        var sourceFiles = _ddxFiles;
+        var sourceGeneration = _sourceGeneration;
+        var selectedFiles = sourceFiles.Where(file => file.IsSelected).ToList();
         if (selectedFiles.Count == 0)
         {
             await ShowDialogAsync("No Files Selected", "Please select at least one DDX file to convert.");
             return;
         }
 
-        var outputDir = OutputDirectoryTextBox.Text;
         var inputDir = InputDirectoryTextBox.Text;
+        var outputDir = OutputDirectoryTextBox.Text;
         var preserveStructure = PreserveStructureCheckBox.IsChecked == true;
         var overwrite = OverwriteExistingCheckBox.IsChecked == true;
+        var converter = new DdxConverter(VerboseOutputCheckBox.IsChecked == true);
+        var jobCancellation = new CancellationTokenSource();
+        _cts = jobCancellation;
+        var entries = new Dictionary<string, List<DdxFileEntry>>(StringComparer.Ordinal);
+        var capturedEntries = new List<(DdxFileEntry Entry, string Path)>();
+        var capturedInputs = new List<string>();
+        var completed = new Dictionary<string, string>(StringComparer.Ordinal);
+        var reporting = true;
 
-        var converter = new DdxConverter();
+        // The worker owns completed until it returns; only the final UI continuation enumerates that dictionary.
+        bool CanPresentJob() => CanUpdateWindow && ReferenceEquals(_cts, jobCancellation) &&
+            _sourceGeneration == sourceGeneration;
 
-        _cts = new CancellationTokenSource();
-        UpdateButtonStates();
-
-        ConversionProgressBar.Visibility = Visibility.Visible;
-        ConversionProgressBar.IsIndeterminate = false;
-        ConversionProgressBar.Maximum = selectedFiles.Count;
-        ConversionProgressBar.Value = 0;
-
-        var converted = 0;
-        var skipped = 0;
-        var failed = 0;
-        var unsupported = 0;
-        var notSelected = 0;
-
-        // Mark unchecked files as "Skipped (not selected)"
-        foreach (var file in _ddxFiles.Where(f => !f.IsSelected))
+        // Retain completion independently of dispatcher timing so a late callback cannot replace the terminal status.
+        void OnFileCompleted(string inputPath, string status, string? error)
         {
-            file.Status = "Skipped (not selected)";
-            notSelected++;
+            var text = status switch
+            {
+                "OK" => "Converted",
+                "SKIP" => "Skipped (exists)",
+                "UNSUPPORTED" => "Unsupported",
+                _ => $"Failed: {error ?? "Unknown error"}"
+            };
+            completed[inputPath] = text;
+            var completedCount = completed.Count;
+            _dispatcherQueue.TryEnqueue(() =>
+            {
+                if (!reporting || !CanPresentJob()) { return; }
+                if (entries.TryGetValue(inputPath, out var matchingEntries))
+                {
+                    foreach (var entry in matchingEntries) { entry.Status = text; }
+                }
+                ConversionProgressBar.Value = completedCount;
+                StatusTextBlock.Text = $"Converting... {completedCount}/{entries.Count}";
+            });
         }
 
-        // Pre-process: mark unsupported files, check for existing outputs, prepare entries for conversion
-        var filesToConvert = new List<DdxFileEntry>();
-        var filePathToEntry = new Dictionary<string, DdxFileEntry>(StringComparer.OrdinalIgnoreCase);
-
-        foreach (var file in selectedFiles)
+        // Reconcile every captured row after the worker has stopped writing completion records.
+        void ApplyCompleted(string remainingStatus)
         {
-            // Calculate expected output path
-            string outputPath;
-            if (preserveStructure)
+            foreach (var file in selectedFiles) { file.Status = remainingStatus; }
+            foreach (var (entry, path) in capturedEntries)
             {
-                var relativePath = Path.GetRelativePath(inputDir, file.FullPath);
-                var ddsRelativePath = Path.ChangeExtension(relativePath, ".dds");
-                outputPath = Path.Combine(outputDir, ddsRelativePath);
+                entry.Status = completed.TryGetValue(path, out var status) ? status : remainingStatus;
             }
-            else
-            {
-                var fileName = Path.ChangeExtension(Path.GetFileName(file.FullPath), ".dds");
-                outputPath = Path.Combine(outputDir, fileName);
-            }
-
-            // Check if output exists
-            if (File.Exists(outputPath) && !overwrite)
-            {
-                file.Status = "Skipped (exists)";
-                skipped++;
-                continue;
-            }
-
-            // Add to conversion list
-            file.Status = "Queued";
-            filesToConvert.Add(file);
-            filePathToEntry[file.FullPath] = file;
+            ConversionProgressBar.Value = completed.Count;
         }
-
-        // Update progress for pre-processed files
-        ConversionProgressBar.Value = skipped + unsupported;
-
-        if (filesToConvert.Count == 0)
-        {
-            var statusParts = new List<string>();
-            if (skipped > 0) statusParts.Add($"Skipped: {skipped}");
-            if (unsupported > 0) statusParts.Add($"Unsupported: {unsupported}");
-            StatusTextBlock.Text = $"No files to convert. {string.Join(", ", statusParts)}";
-            ConversionProgressBar.Visibility = Visibility.Collapsed;
-            _cts.Dispose();
-            _cts = null;
-            UpdateButtonStates();
-            return;
-        }
-
-        // Mark all files as converting
-        foreach (var file in filesToConvert) file.Status = "Converting...";
-
-        StatusTextBlock.Text = $"Converting {filesToConvert.Count} files using DDXConv batch mode...";
 
         try
         {
-            Directory.CreateDirectory(outputDir);
-
-            // Progress callback - update UI as files complete
-            void OnFileCompleted(string inputPath, string status, string? error)
+            // Normalize under the job's exception/retirement boundary. Exact duplicates share one conversion;
+            // case-distinct paths remain distinct, including on case-sensitive Windows directories.
+            foreach (var entry in selectedFiles)
             {
-                // Find the entry for this file
-                if (!filePathToEntry.TryGetValue(inputPath, out var entry)) return;
-
-                // Update on UI thread
-                _dispatcherQueue.TryEnqueue(() =>
+                var path = Path.GetFullPath(entry.FullPath);
+                if (!entries.TryGetValue(path, out var matchingEntries))
                 {
-                    if (!CanUpdateWindow) return;
-                    switch (status)
-                    {
-                        case "OK":
-                            entry.Status = "Converted";
-                            converted++;
-                            break;
-                        case "FAIL":
-                            entry.Status = $"Failed: {error ?? "Unknown error"}";
-                            failed++;
-                            break;
-                        case "UNSUPPORTED":
-                            entry.Status = "Unsupported";
-                            unsupported++;
-                            break;
-                    }
-
-                    ConversionProgressBar.Value = skipped + unsupported + converted + failed;
-                    StatusTextBlock.Text =
-                        $"Converting... {converted + failed + unsupported}/{filesToConvert.Count} ({converted} converted, {failed} failed, {unsupported} unsupported)";
-                });
+                    matchingEntries = [];
+                    entries.Add(path, matchingEntries);
+                    capturedInputs.Add(path);
+                }
+                matchingEntries.Add(entry);
+                capturedEntries.Add((entry, path));
             }
-
-            // Run batch conversion
-            _ = await converter.ConvertBatchAsync(
-                inputDir,
-                outputDir,
-                OnFileCompleted,
-                _cts.Token);
-
-            // Mark any remaining files that didn't get a callback (shouldn't happen with --progress flag)
-            foreach (var file in filesToConvert.Where(f => f.Status == "Converting...")) file.Status = "Unknown";
-
-            var statusParts = new List<string>();
-            if (converted > 0) statusParts.Add($"Converted: {converted}");
-            if (skipped > 0) statusParts.Add($"Skipped: {skipped}");
-            if (unsupported > 0) statusParts.Add($"Unsupported: {unsupported}");
-            if (failed > 0) statusParts.Add($"Failed: {failed}");
-
-            StatusTextBlock.Text = $"Conversion complete. {string.Join(", ", statusParts)}";
+            UpdateButtonStates();
+            ConversionProgressBar.Visibility = Visibility.Visible;
+            ConversionProgressBar.IsIndeterminate = false;
+            ConversionProgressBar.Maximum = entries.Count;
+            ConversionProgressBar.Value = 0;
+            foreach (var file in sourceFiles)
+            {
+                file.Status = file.IsSelected ? "Queued" : "Skipped (not selected)";
+            }
+            StatusTextBlock.Text = $"Converting {entries.Count} selected DDX files...";
+            var result = await converter.ConvertSelectedFilesAsync(inputDir, outputDir,
+                capturedInputs, preserveStructure, overwrite,
+                OnFileCompleted, jobCancellation.Token);
+            reporting = false;
+            if (!CanPresentJob()) { return; }
+            ApplyCompleted("Unknown");
+            var skipped = result.TotalFiles - result.Converted - result.Failed - result.Unsupported;
+            StatusTextBlock.Text = $"Conversion complete. Converted: {result.Converted}, Skipped: {skipped}, " +
+                $"Failed: {result.Failed}, Unsupported: {result.Unsupported}";
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (jobCancellation.IsCancellationRequested)
         {
-            // Mark remaining files as canceled
-            foreach (var file in filesToConvert.Where(f => f.Status is "Converting..." or "Queued"))
-                file.Status = "Canceled";
-
-            StatusTextBlock.Text = "Conversion canceled.";
+            reporting = false;
+            if (CanPresentJob())
+            {
+                ApplyCompleted("Canceled");
+                StatusTextBlock.Text = "Conversion canceled.";
+            }
+        }
+        catch (Exception error)
+        {
+            reporting = false;
+            if (CanPresentJob())
+            {
+                ApplyCompleted($"Failed: {error.Message}");
+                StatusTextBlock.Text = $"Conversion failed: {error.Message}";
+            }
         }
         finally
         {
-            _cts.Dispose();
-            _cts = null;
+            reporting = false;
+            if (ReferenceEquals(_cts, jobCancellation)) { _cts = null; }
+            jobCancellation.Dispose();
             if (CanUpdateWindow)
             {
-                ConversionProgressBar.Visibility = Visibility.Collapsed;
+                CollapseProgressIfIdle();
                 UpdateButtonStates();
             }
         }
@@ -568,8 +546,10 @@ public sealed partial class DdxConverterTab : UserControl, IDisposable
 
     private void CancelButton_Click(object sender, RoutedEventArgs e)
     {
-        _cts?.Cancel();
+        if (!CanUpdateWindow || _cts is not { } job) { return; }
+        CancelButton.IsEnabled = false;
         StatusTextBlock.Text = "Canceling...";
+        job.Cancel();
     }
 
     #region Sorting

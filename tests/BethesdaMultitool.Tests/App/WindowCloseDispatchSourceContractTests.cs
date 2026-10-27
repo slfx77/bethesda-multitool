@@ -65,8 +65,23 @@ public sealed class WindowCloseDispatchSourceContractTests
             "if (!CanUpdateWindow) return;",
             "() => preparing && !token.IsCancellationRequested && CanUpdateWindow,",
             "if (!token.IsCancellationRequested && CanUpdateWindow)",
-            "if (!token.IsCancellationRequested && CanUpdateWindow && ",
             "if (entries is null || !CanUpdateWindow) return;");
+
+        if (fileName == "DdxConverterTab.xaml.cs")
+        {
+            // DDX keeps progress visible while either a replaced scan or its independent conversion still owns work.
+            SourceContract.AssertOrder(scan, "_activeScans++;", "await _scanJob.RunOnContextAsync",
+                "_activeScans--;", "CollapseProgressIfIdle();");
+            var idle = SourceContract.Extract(source, "private void CollapseProgressIfIdle()", MemberEnd);
+            SourceContract.AssertOrder(idle,
+                "if (!CanUpdateWindow || _cts is not null || _activeScans != 0) { return; }",
+                "ConversionProgressBar.Visibility = Visibility.Collapsed;");
+        }
+        else
+        {
+            SourceContract.AssertOrder(scan, "if (!token.IsCancellationRequested && CanUpdateWindow && ",
+                "if (entries is null || !CanUpdateWindow) return;");
+        }
 
         // A scan failure that outlives the window is logged; rethrown from this async void handler it would end the process.
         var handler = SourceContract.Extract(source, "private async void InputDirectoryTextBox_TextChanged(", MemberEnd);
