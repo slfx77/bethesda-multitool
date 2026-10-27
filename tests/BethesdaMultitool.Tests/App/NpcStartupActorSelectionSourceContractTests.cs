@@ -36,13 +36,69 @@ public sealed class NpcStartupActorSelectionSourceContractTests
         SourceContract.AssertOrder(
             autoOpen,
             "if (targetTab == AnalysisSubTab.Actors)",
-            "if (string.IsNullOrEmpty(actorSelector))",
             "_session.NpcBrowserPopulated",
             "AnalysisPipelinePhase.Parsing",
             "await _tasks.RunExclusiveAsync(\"populate-npcs\", PopulateNpcBrowserAsync)",
             "if (!_session.NpcBrowserPopulated || (_npcBrowserService is null && _actorInspector is null))",
+            "TrySelectSubTab(AnalysisSubTab.Actors)",
+            "if (string.IsNullOrEmpty(actorSelector))",
+            "return;",
             "SelectAutoOpenActor(actorSelector, log)");
         Assert.Contains("opening Actors never picks an arbitrary row", autoOpen, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Actor_auto_open_preserves_classic_population_before_the_esm_only_route()
+    {
+        var host = SourceContract.ReadAppSource("SingleFileTab.xaml.cs");
+        var autoOpen = SourceContract.Extract(host,
+            "private async Task AutoOpenRequestedViewAsync(", "private async Task ReproLayerToggleAsync(");
+
+        SourceContract.AssertOrder(autoOpen,
+            "if (actorsReadyOrAnalysisFinished && TryShowClassicActors(_session.FileType))",
+            "TrySelectSubTab(AnalysisSubTab.Actors)",
+            "if (!string.IsNullOrEmpty(actorSelector))",
+            "outcome=unsupported",
+            "return;",
+            "if (!actorsReadyOrAnalysisFinished || !_session.HasEsmRecords)",
+            "await _tasks.RunExclusiveAsync(\"populate-npcs\", PopulateNpcBrowserAsync)");
+    }
+
+    [Fact]
+    public void Actor_startup_completion_observes_source_cancellation_before_selection()
+    {
+        var explore = SourceContract.ReadAppSource("SingleFileTab.Explore.cs");
+        var load = SourceContract.Extract(explore,
+            "internal async Task LoadExploreSourceAsync(", "internal async Task RestoreQuestPageAsync(");
+        SourceContract.AssertOrder(load,
+            "await AnalyzeCurrentSourceAsync(cancellationToken);",
+            "cancellationToken.ThrowIfCancellationRequested();",
+            "await AutoOpenRequestedViewAsync(view, cancellationToken);");
+
+        var host = SourceContract.ReadAppSource("SingleFileTab.xaml.cs");
+        var autoOpen = SourceContract.Extract(host,
+            "private async Task AutoOpenRequestedViewAsync(", "private async Task ReproLayerToggleAsync(");
+        SourceContract.AssertOrder(autoOpen,
+            "timeoutMs: 120_000, cancellationToken)",
+            "cancellationToken.ThrowIfCancellationRequested();",
+            "TryShowClassicActors(_session.FileType)",
+            "await _tasks.RunExclusiveAsync(\"populate-npcs\", PopulateNpcBrowserAsync).WaitAsync(cancellationToken);",
+            "cancellationToken.ThrowIfCancellationRequested();",
+            "TrySelectSubTab(AnalysisSubTab.Actors)",
+            "SelectAutoOpenActor(actorSelector, log)");
+        SourceContract.AssertOrder(host,
+            "var sourceToken = _tasks.Token;",
+            "await AutoOpenRequestedViewAsync(requestedView, sourceToken);",
+            "catch (OperationCanceledException) when (sourceToken.IsCancellationRequested)");
+
+        var wait = SourceContract.Extract(host,
+            "private static async Task<bool> WaitForAsync(", "private void SelectAutoWorldspace(");
+        SourceContract.AssertOrder(wait,
+            "cancellationToken.ThrowIfCancellationRequested();",
+            "if (condition()) return true;",
+            "await Task.Delay(100, cancellationToken);",
+            "cancellationToken.ThrowIfCancellationRequested();",
+            "return condition();");
     }
 
     [Fact]
