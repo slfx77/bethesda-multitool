@@ -2686,4 +2686,22 @@ Creature type: {3}</value></data>
   <data name="Cli_WorldPreview_Size" xml:space="preserve"><value>Cells per side (1-32, default 8); 33 pixels per cell, cropped to visible terrain in this region</value></data>
   <data name="Cli_WorldPreview_Colorful" xml:space="preserve"><value>Use the existing elevation color gradient instead of the game's map tint</value></data>
   <data name="Cli_WorldPreview_NoWater" xml:space="preserve"><value>Omit the selected world's water overlay</value></data>
+  <data name="Cli_WorldTerrain_Help" xml:space="preserve"><value>Capture a bounded native 3D terrain/material PNG under neutral lighting on Windows; no window, water, weather, placed objects or runtime state</value></data>
+  <data name="Cli_WorldTerrain_Input" xml:space="preserve"><value>Original ESM/ESP source; optional explicit load order uses the existing Fallout 3/New Vegas selection policy</value></data>
+  <data name="Cli_WorldTerrain_Cells" xml:space="preserve"><value>Cells per side (1-32, default 4); neighboring cell metadata supplies texture-edge context only</value></data>
+  <data name="Cli_WorldTerrain_Size" xml:space="preserve"><value>Square PNG width and height in pixels (64-4096, default 1024)</value></data>
+  <data name="Cli_WorldTerrain_Textures" xml:space="preserve"><value>Texture archives in declared priority order; replaces discovery. Otherwise use selected-source loose files and archives through the existing discovery policy</value></data>
+  <data name="Cli_WorldTerrain_Unavailable" xml:space="preserve"><value>Native terrain capture requires the Windows build; this portable build does not open inputs or create outputs.</value></data>
+  <data name="Cli_WorldTerrain_Loading" xml:space="preserve"><value>Loading terrain source...</value></data>
+  <data name="Cli_WorldTerrain_World" xml:space="preserve"><value>World: 0x{0} {1}; game: {2}</value></data>
+  <data name="Cli_WorldTerrain_Source" xml:space="preserve"><value>Source: {0}</value></data>
+  <data name="Cli_WorldTerrain_Region" xml:space="preserve"><value>Requested cells: X {0}..{1}, Y {2}..{3}; PNG: {4} x {4} pixels. The one-cell context halo is not rendered.</value></data>
+  <data name="Cli_WorldTerrain_Result" xml:space="preserve"><value>Visible terrain: {0} cells, {1} quadrants; textures: {2}; D3D12 adapter: {3}.</value></data>
+  <data name="Cli_WorldTerrain_TexturePolicy" xml:space="preserve"><value>Texture-source policy: {0}; identity: {1}. This is BMT selection, not verified engine activation.</value></data>
+  <data name="Cli_WorldTerrain_TextureSource" xml:space="preserve"><value>Texture source: {0} {1}</value></data>
+  <data name="Cli_WorldTerrain_TextureReads" xml:space="preserve"><value>Observed texture reads: {0}; selected: {1}. Distinct source results follow.</value></data>
+  <data name="Cli_WorldTerrain_TextureSelected" xml:space="preserve"><value>Texture {0}: {1} :: {2} (mount {3}, occurrence {4}); extracted-byte SHA-256: {5}</value></data>
+  <data name="Cli_WorldTerrain_TextureUnresolved" xml:space="preserve"><value>Texture {0}: {1}; attempts (mount:status): {2}</value></data>
+  <data name="Cli_WorldTerrain_Scope" xml:space="preserve"><value>Terrain and materials only, with a fitted orthographic camera and neutral lighting; water, weather, placed references and runtime state are not captured.</value></data>
+  <data name="Cli_WorldTerrain_Output" xml:space="preserve"><value>PNG: {0}</value></data>
 </root>

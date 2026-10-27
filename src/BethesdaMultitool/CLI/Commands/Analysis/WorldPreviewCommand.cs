@@ -110,23 +110,46 @@ internal static class WorldPreviewCommand
         }
     }
 
-    /// <summary>Renders only the selected square; hidden/missing coverage has no terrain or water alpha.</summary>
-    internal static Preview Render(RecordCollection records, WorldspaceRecord world, int x, int y, int size,
-        HeightmapColorScheme palette, bool showWater, CancellationToken token)
+    /// <summary>Selects one exact square and optional one-cell texture context without decoding heights.</summary>
+    /// <param name="world">The already selected world; interior and unpositioned cells are excluded.</param>
+    /// <param name="x">Requested minimum cell X.</param>
+    /// <param name="y">Requested minimum cell Y.</param>
+    /// <param name="size">Requested cells per side, independently of context padding.</param>
+    /// <param name="token">Cancellation while selecting metadata.</param>
+    /// <param name="padding">Zero for the CPU preview, or one for native neighbor-texture context.</param>
+    /// <returns>Borrowed cell records keyed by unique selected grid coordinates.</returns>
+    /// <exception cref="InvalidDataException">Two selected cells occupy the same grid position.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The request or padded coordinates exceed their bounds.</exception>
+    internal static Dictionary<(int X, int Y), CellRecord> SelectRegion(WorldspaceRecord world, int x, int y,
+        int size, CancellationToken token, int padding = 0)
     {
         token.ThrowIfCancellationRequested();
         ValidateRegion(x, y, size);
+        if (padding is < 0 or > 1 || (long)x - padding < int.MinValue || (long)y - padding < int.MinValue ||
+            (long)x + size - 1 + padding > int.MaxValue || (long)y + size - 1 + padding > int.MaxValue)
+        {
+            throw new ArgumentOutOfRangeException(nameof(padding), "The selected cell context exceeds signed grid coordinates.");
+        }
         var region = new Dictionary<(int X, int Y), CellRecord>();
         foreach (var cell in world.Cells)
         {
             token.ThrowIfCancellationRequested();
             if (cell.IsInterior || cell.GridX is not { } cx || cell.GridY is not { } cy ||
-                cx < x || cy < y || (long)cx >= (long)x + size || (long)cy >= (long)y + size) { continue; }
+                cx < (long)x - padding || cy < (long)y - padding ||
+                (long)cx >= (long)x + size + padding || (long)cy >= (long)y + size + padding) { continue; }
             if (!region.TryAdd((cx, cy), cell))
             {
                 throw new InvalidDataException($"Ambiguous selected cells at ({cx}, {cy}); no preview was written.");
             }
         }
+        return region;
+    }
+
+    /// <summary>Renders only the selected square; hidden/missing coverage has no terrain or water alpha.</summary>
+    internal static Preview Render(RecordCollection records, WorldspaceRecord world, int x, int y, int size,
+        HeightmapColorScheme palette, bool showWater, CancellationToken token)
+    {
+        var region = SelectRegion(world, x, y, size, token);
         var visible = HeightmapRenderer.GetTerrainCells(region.Values, cancellationToken: token);
         token.ThrowIfCancellationRequested();
         var water = WorldWaterCatalog.Create(records.Worldspaces, records.Game);
@@ -153,9 +176,26 @@ internal static class WorldPreviewCommand
     }
 
     /// <summary>Publishes only a complete PNG and leaves existing destinations untouched.</summary>
-    internal static async Task SaveAsync(Preview preview, string output, CancellationToken token)
+    internal static Task SaveAsync(Preview preview, string output, CancellationToken token) =>
+        SaveRgbaAsync(preview.Pixels, preview.Width, preview.Height, output, token);
+
+    /// <summary>Atomically publishes validated RGBA pixels without overwriting an existing destination.</summary>
+    /// <param name="pixels">Complete row-major RGBA bytes, borrowed until the returned task completes.</param>
+    /// <param name="width">Positive pixel width.</param>
+    /// <param name="height">Positive pixel height.</param>
+    /// <param name="output">New PNG destination.</param>
+    /// <param name="token">Cancellation before publication; temporary files are removed on failure.</param>
+    /// <returns>Completion only after the complete temporary PNG has moved to its final destination.</returns>
+    internal static async Task SaveRgbaAsync(byte[] pixels, int width, int height, string output, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
+        ArgumentNullException.ThrowIfNull(pixels);
+        ArgumentOutOfRangeException.ThrowIfLessThan(width, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(height, 1);
+        if (pixels.Length != checked(width * height * 4))
+        {
+            throw new ArgumentException("RGBA pixels must contain exactly width times height times four bytes.", nameof(pixels));
+        }
         ValidateDestination(output);
         var path = Path.GetFullPath(output);
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
@@ -164,7 +204,7 @@ internal static class WorldPreviewCommand
         {
             await using (var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None))
             {
-                PngWriter.WriteRgba(preview.Pixels, preview.Width, preview.Height, stream);
+                PngWriter.WriteRgba(pixels, width, height, stream);
                 await stream.FlushAsync(token);
             }
             token.ThrowIfCancellationRequested();
@@ -177,7 +217,7 @@ internal static class WorldPreviewCommand
     }
 
     /// <summary>Refuses non-PNG or existing destinations before loading a source or creating a temporary file.</summary>
-    private static void ValidateDestination(string output)
+    internal static void ValidateDestination(string output)
     {
         if (!string.Equals(Path.GetExtension(output), ".png", StringComparison.OrdinalIgnoreCase))
         {
