@@ -47,6 +47,10 @@ internal sealed class TopDownSurfaceBuilder
     private readonly TopDownBuildOptions _options;
     private readonly TopDownProjection _projection;
     private readonly List<TopDownTriangle> _triangles = [];
+    // A model may be placed many times. Its immutable materials and decoded images are independent of placement.
+    // Keep this index only for the build lifetime; the completed surface set retains no input documents.
+    private readonly Dictionary<ModelDocument, (Dictionary<int, int> Materials, Dictionary<int, int> Images)>
+        _documentResources = new(ReferenceEqualityComparer.Instance);
 
     /// <summary>Creates a builder.</summary>
     /// <param name="projection">The map's projection.</param>
@@ -81,8 +85,11 @@ internal sealed class TopDownSurfaceBuilder
     {
         ArgumentNullException.ThrowIfNull(document);
         _census.Instances++;
-        var materials = new Dictionary<int, int>();
-        var images = new Dictionary<int, int>();
+        if (!_documentResources.TryGetValue(document, out var resources))
+        {
+            resources = (new Dictionary<int, int>(), new Dictionary<int, int>());
+            _documentResources.Add(document, resources);
+        }
         var visited = new bool[document.Nodes.Count];
         var stack = new Stack<(int Node, Matrix4x4 Parent)>();
         var roots = Roots(document);
@@ -120,7 +127,7 @@ internal sealed class TopDownSurfaceBuilder
             {
                 foreach (var primitive in document.Meshes[mesh].Primitives)
                 {
-                    AddPrimitive(document, node, primitive, world, transform, materials, images);
+                    AddPrimitive(document, node, primitive, world, transform, resources.Materials, resources.Images);
                 }
             }
 

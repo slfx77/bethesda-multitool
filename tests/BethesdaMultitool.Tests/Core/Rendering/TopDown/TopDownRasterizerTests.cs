@@ -366,6 +366,89 @@ public sealed class TopDownRasterizerTests
     }
 
     /// <summary>
+    ///     Reused reduction scratch gives the literal finest raster's repeated reductions, including partial chunks,
+    ///     negative coordinates, authored geometry outside the ladder, slopes, mask holes and translucent overlap.
+    ///     The high first region followed by a lower region discriminates stale depth/coverage between chunks.
+    /// </summary>
+    [Fact]
+    public void Reduction_ReusedScratchMatchesLiteralPyramid_WithPartialChunksAndSpill()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var scene = new TopDownTestScene();
+        scene.AddQuad((-12, -10, 815, 492), 0, scene.AddFactor("floor", new Vector4(1, 0, 0, 1)));
+        scene.AddQuad((-12, -10, 400, 400), 8, scene.AddFactor("high", new Vector4(0, 0, 1, 1)));
+        var holes = scene.AddImage(8, 4, static (x, y) =>
+            ((byte)20, (byte)220, (byte)30, (byte)((x + y) % 2 == 0 ? 255 : 0)));
+        scene.AddQuad((50, 40, 787, 480), 4, scene.AddTextured("mask", holes, SceneAlphaMode.Mask));
+        scene.AddQuad((300, 100, 1100, 900), 6,
+            scene.AddFactor("glass", new Vector4(0, 0, 1, 0.5f), SceneAlphaMode.Blend));
+        var builder = new TopDownSurfaceBuilder(TopDownTestScene.Projection, TopDownTestScene.Options(1, 4, 512));
+        var slope = Matrix4x4.Identity;
+        slope.M12 = 0.01f;
+        builder.Add(scene.Build(), slope, token);
+        var set = builder.Build(token);
+        Assert.False(set.HasDirectPath);
+        Assert.True(set.Census.TrianglesOutsideLadder > 0);
+
+        const int level = 3;
+        const int width = 123;
+        const int height = 67;
+        var expected = TopDownRasterizer.RenderFinest(set, -24, -40, width * 8, height * 8, null, token);
+        for (var step = 0; step < level; step++)
+        {
+            expected = TopDownImage.Reduce(expected, width * (8 >> step), height * (8 >> step));
+        }
+
+        var actual = new byte[width * height * 4];
+        Array.Fill(actual, (byte)0xCC);
+        TopDownRasterizer.RenderInto(set, level, -3, -5, width, height, actual, token);
+
+        Assert.Equal(expected, actual);
+        Assert.Contains(actual, static value => value != 0);
+        Assert.Contains(actual.Where((_, index) => index % 4 == 3), static alpha => alpha == 0);
+    }
+
+    /// <summary>
+    ///     A padded tile whose clamped edge bin contains triangles still has no drawable scan. It clears borrowed pixels
+    ///     without allocating the old three 512-square depth arrays (3.25 MiB); no geometry or ladder clipping is assumed.
+    /// </summary>
+    [Fact]
+    public void Finest_EmptyPaddedTileClearsOutputWithoutDepthAllocation()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var scene = new TopDownTestScene();
+        scene.AddQuad((0, 0, 32, 32), 0, scene.AddFactor("red", new Vector4(1, 0, 0, 1)));
+        var set = scene.Set(TopDownTestScene.Options(1, 1, 512));
+        var output = new byte[512 * 512 * 4];
+        Array.Fill(output, (byte)0xCC);
+        Assert.NotEmpty(set.TrianglesIn(1024, 0, 512, 512));
+
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        TopDownRasterizer.RenderInto(set, 0, 1024, 0, 512, 512, output, token);
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Assert.True(allocated < 64 * 1024, $"An empty region allocated {allocated} bytes.");
+        Assert.True(output.All(static value => value == 0));
+    }
+
+    /// <summary>Cancellation before a reduction owns scratch neither writes a borrowed destination nor publishes pixels.</summary>
+    [Fact]
+    public void Reduction_CanceledBeforeWorkPreservesDestination()
+    {
+        var scene = new TopDownTestScene();
+        scene.AddQuad((0, 0, 512, 512), 0, scene.AddFactor("red", new Vector4(1, 0, 0, 1)));
+        var set = scene.Set(TopDownTestScene.Options(1, 4, 512));
+        var output = new byte[64 * 64 * 4];
+        Array.Fill(output, (byte)0xCC);
+        using var cancellation = new CancellationTokenSource();
+        cancellation.Cancel();
+
+        Assert.Throws<OperationCanceledException>(() =>
+            TopDownRasterizer.RenderInto(set, 3, 0, 0, 64, 64, output, cancellation.Token));
+        Assert.True(output.All(static value => value == 0xCC));
+    }
+
+    /// <summary>
     ///     The bins (DR4): a triangle in each of two tiles and one crossing x = 512 (its centroid in tile 0): tile 1 lists
     ///     the second and the crossing triangle, renders the bytes it renders with every triangle tested, and shows the
     ///     crossing triangle's part. Near miss: binning by centroid alone lists only the second triangle for tile 1 and drops

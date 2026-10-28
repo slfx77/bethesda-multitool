@@ -143,6 +143,47 @@ public sealed class TopDownSurfaceBuilderTests
         Assert.Null(set.TopAt(new MapPoint(6, 1)));
     }
 
+    /// <summary>Repeated placements share decoded resources while distinct documents with equal names remain distinct.</summary>
+    [Fact]
+    public void Instances_ShareOnlyTheirOwnDocumentResources()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var red = TexturedDocument([200, 0, 0, 255]);
+        var blue = TexturedDocument([0, 0, 200, 255]);
+        var builder = new TopDownSurfaceBuilder(TopDownTestScene.Projection, TopDownTestScene.Options(1, 1));
+        builder.Add(red, Matrix4x4.Identity, token);
+        builder.Add(red, Matrix4x4.CreateTranslation(2, 0, 0), token);
+        builder.Add(blue, Matrix4x4.CreateTranslation(4, 0, 0), token);
+
+        var set = builder.Build(token);
+        var pixels = TopDownRasterizer.RenderFinest(set, 0, 0, 5, 1, null, token);
+
+        Assert.Equal(3, set.Census.Instances);
+        Assert.Equal(6L, set.Census.TrianglesKept);
+        Assert.Equal(2, set.Materials.Count);
+        var redImage = set.Image(set.Materials[0].Image);
+        var blueImage = set.Image(set.Materials[1].Image);
+        Assert.NotNull(redImage);
+        Assert.NotNull(blueImage);
+        Assert.NotSame(redImage, blueImage);
+        Assert.Equal(((byte)200, (byte)0, (byte)0, (byte)255), TopDownTestScene.Pixel(pixels, 5, 0, 0));
+        Assert.Equal(((byte)200, (byte)0, (byte)0, (byte)255), TopDownTestScene.Pixel(pixels, 5, 2, 0));
+        Assert.Equal(((byte)0, (byte)0, (byte)200, (byte)255), TopDownTestScene.Pixel(pixels, 5, 4, 0));
+        return;
+
+        static ModelDocument TexturedDocument(byte[] rgba)
+        {
+            var png = TruecolorPngEncoder.Encode(1, 1, rgba, true);
+            return new ModelDocument("bmt.test.repeated", "same name", [new SceneDefinition("scene", [0])],
+                [new SceneNode("root", Matrix4x4.Identity, meshIndex: 0)],
+                [new SceneMesh("quad", [Quad(0)])],
+                [new SceneMaterial("same material", Vector4.One, new SceneTextureBinding(0, 0),
+                    SceneAlphaMode.Opaque, 0.5f, true)],
+                [new SceneImage("same image", png)],
+                [new SceneSampler(SceneTextureWrap.Repeat, SceneTextureWrap.Repeat)]);
+        }
+    }
+
     /// <summary>
     ///     A model that fails to load (the loader has none, or throws) leaves the set without its faces and a census reason,
     ///     and the other instance is still built.
