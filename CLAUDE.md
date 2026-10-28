@@ -1866,12 +1866,14 @@ classic map export <BoS install|disc image|level .DDF/.CLP> [-e <level>] -o <dir
 #   step per pixel, screen-affine (read by the design review in the verifier's listing, not emulated). The game never
 #   opens a .pal. Zone camera proper: (X, row, height) +Z-up right-handed is unmirrored (the placement mirror is read:
 #   see PLACED MESHES AND SKY below).
-#   BMT: the static union, single-sided; roofs and sky lids ON in layer sets shadowkey.zone.roofs / .sky-lids (1,151 /
-#   1,083 sit below BMT's 819-unit walk eye; camera +0x224 unread); only zero-area triangles dropped, edge-on slivers
-#   kept (⛔ an axis test dropped 1,285 visible ones), inverted ones dropped unless flag 0x08 walls / 0x04 floors; light
-#   per TRIANGLE at its centroid row through (texture, row) variant images (9,771; a stated approximation), zero view
-#   distance, no fog. 2D map: lit floor plan, rows in EXACT integers (⛔ a float64 blend drops a row on 757 pixels);
-#   a zone whose visible surface has a texture shift 8..31 keeps the height ramp (c0357b458 bound; retail 1..7).
+#   BMT: the static union, single-sided; roofs and sky lids ON in layer sets shadowkey.zone.roofs / .sky-lids (747 / 798
+#   sit below the game's eye, camera +0x224 = feet + 650, read 2026-10-28; 1,151 / 1,083 at BMT's former 819-unit eye;
+#   the roofs-on default is up for an owner recheck at 650, not yet decided); only zero-area triangles dropped, edge-on
+#   slivers kept (⛔ an axis test dropped 1,285 visible ones), inverted ones dropped unless flag 0x08 walls / 0x04
+#   floors; light per TRIANGLE at its centroid row through (texture, row) variant images (9,771; a stated
+#   approximation), zero view distance, no fog. 2D map: lit floor plan, rows in EXACT integers (⛔ a float64 blend drops
+#   a row on 757 pixels); a zone whose visible surface has a texture shift 8..31 keeps the height ramp (c0357b458 bound;
+#   retail 1..7).
 #   Bucket B: ShadowkeyZoneTexturesRetailTests pins every zone's terrain and floor-plan digests; gate 2's Hop A checks
 #   each light-row variant image at 128 x 128 (c0357b458; a 256 x 64 reshape of the same indices passed before).
 # ⚑⚑ Shadowkey PLACED MESHES AND SKY READ from 6R51.APP (2026-10-27, investigators + binding verifier, `d1500069b`;
@@ -1898,14 +1900,55 @@ classic map export <BoS install|disc image|level .DDF/.CLP> [-e <level>] -o <dir
 #   rows in bmt.shadowkey.mesh.unshown-rows, whole-row chunks of at most 120,000 texels, each with its exact source
 #   extent and SHA-256 (ShadowkeyModelNativeState.UnusedValuesPerRow;
 #   ShadowkeyMeshModelReaderTests.ALargeTallSkin_RetainsEveryUnshownTexelInBoundedNativeRows). Not modeled: flags +0x86
-#   (taken as clear, Inferred), the drawn animation frame (frame 0), the deck rule 0x1001BEAC. Bucket B:
-#   ShadowkeyEntityCompositeRetailTests.
+#   (taken as clear, Inferred), the drawn animation frame (frame 0, or since `2bf1ef0de` an Init PlayAnimation's
+#   sequence start: SCRIPT STATE below), the deck rule 0x1001BEAC. Bucket B: ShadowkeyEntityCompositeRetailTests (since
+#   `2bf1ef0de` at each row's Init frame and scale; no pin moved).
 #   ⚠ OPEN owner calls: D9, the walk collides with the placed meshes, so the doors in their doorways now block it (the
 #     review page recommends walking through doors, kind 11 left out of the walk, as Arena's doors are passable; not
 #     decided, so doors stay colliders until the owner answers); D10, props sink where they are stored low, faithful
 #     under the read rules (of the composed kind-1 placements, 800 sit more than 64 below the floor and 1,172 between 16
 #     and 64 below; weaponrack.bin puts 846 of 2,940 vertices into walls), recommended: keep the game's placement; to be
 #     acknowledged before the capture is re-accepted.
+# ⚑⚑ Shadowkey SCRIPT STATE AND ARRIVALS READ from 6R51.APP (investigators + binding verifier 2026-10-27/28,
+#   `2bf1ef0de`; docs/formats/shadowkey-6r51-script-state-20261028.md): InitLevel loads a row's script only when the
+#   .ent field's char two before its end is '.' (2,443 of 8,216 created rows, 508 files; entities.txt names are never
+#   loaded there), creates no entity for entity id 1 (the 42 start rows) and runs every Init once at zone load, after
+#   every entity exists, before the first tick. Init literals, the last unconditional one winning: SetSkin = byte,
+#   0-BASED, unchecked (1,384 / 904 nonzero; 1-based admits 904); SetScale REPLACES the .ent scale, s16, drawn
+#   (v x s) >> 8 floored (96 change; multiply 90); SetModel = a <zone>_models.txt SLOT (both retail calls no-ops; not an
+#   entities.txt id); SetName = a 0-BASED StringTable id (default 14 "Unnamed"; strings refused); PlayAnimation sets the
+#   frame, PlayAnimationOffset only arms rand() & 15 (delay 0 never plays); ShowEntity(false) sets bit 0 of +0x60
+#   (vtable +0x58 0x100A2148), which the entity draw 0x10065008 skips (lothcav rows 46, 190; the skip read by one reader
+#   in the investigation, not independently verified). Comments // and /* */ are stripped (keeping them moves 40 skins,
+#   52 models). Start: with no arrival pending the camera takes the LAST id-1 row (ffarena's two differ:
+#   pitch -50 then 0); a new game opens azra there (row 216, feet (30346, 11904, -3840), yaw 25600).
+#   GetPlayer().SetCameraStart(x, y, FEET z, pitch, yaw, roll) after a level load in the same block (49, all 21 zones;
+#   16 Level., 33 receiver-less, whose dispatcher is Inferred) replaces it at the next InitLevel. Eye = feet + 650
+#   (world+0x1A, posture 1), not 819 (feet - 650 clears 2 of 42 starts). Yaw = binary angle, forward (sin a, cos a) in
+#   raw (x, y) (its premise Assumed: 10.3 degrees median against the return exit), map heading a - pi/2. ⛔ .zon rows are
+#   stored (x0, H - y0, x1, H - y1) and tested x0 <= col < x1, H - y1 <= row < H - y0: drawn inclusive and unflipped
+#   they sat a median 92.7 tiles from their arrivals (2.1 in the game frame: the verifier's cell-to-cell control over
+#   46; the Bucket-B pin is the investigation's point-to-area 91.87 / 1.58 over 47). BMT: ShadowkeySimkinScript (literal
+#   calls only, no interpreter), ShadowkeyInitState, ShadowkeyPlacementState (the zone reader and the world source
+#   resolve scripts through ShadowkeyScriptFiles' one ordinal-first index); the zone document composes each row at its
+#   (slot, skin, frame) and scale, Init-hidden rows in the default-off layer set shadowkey.zone.hidden-at-load, state in
+#   bmt.shadowkey.zone.placements v2 (rows of at most 1,024 placements, closed early when the next record would pass the
+#   native payload character budget, so no Init expression or note is cut;
+#   ShadowkeyZoneModelReaderTests.LongParsedScriptStates_SplitPlacementPayloadsWithoutLosingValues),
+#   cut2-shadowkey-expectations/3; the world scene is the zone geometry (terrain + sky, GeometryElement first,
+#   4000000000000000#0, ShadowkeyZoneModelReader.ReadGeometry) plus one instance per created row (id = its 2D marker,
+#   key shadowkey/slot/<slot>/skin/<skin>[/frame/<f>], Disabled when hidden), opens at the last id-1 row with the 650
+#   eye; the 2D map shows the start, the arrivals and each trigger's destination, names from stringtable.eng. Stated:
+#   SetScale(Random(...)) keeps the .ent scale (35), idle animations at their start frame, calls outside Init not run,
+#   pitch and roll reported not applied, speeds and jump the shared defaults. Open: the creation skin and frame,
+#   Simkin's string compare (lothcav "exit"), the level-script file rule, world+0x5C0, [sp+0xCC]. Bucket B:
+#   ShadowkeyScriptStateRetailTests (census, per-zone state digests, keys, eye, arrivals, exits). Validated by the
+#   commit's windowless azra default-start capture: 281 instances, 33 models, none missing; lighting, gameplay, GUI and
+#   saved-format qualification are open. The script-state design's owner calls O1 to O6 are recorded at its
+#   recommendations (the start is the last id-1 row; placements face by PlacementHeading, the start and arrival markers
+#   at a - pi/2; labels from the in-game name, else the script's; lothcav's two ShowEntity(false) rows Disabled;
+#   lothcav's case-folded "exit" shown and marked as reached only if Simkin folds case; English); D9 and D10 above stay
+#   open.
 # ⚑ Oblivion PSP WORLD MATERIALS AND LIGHTS READ from the EBOOT (`c4c75c04`; materials investigator + binding
 #   verifier, TestOutput/oblivion-psp-materials-verify-20261014/REPORT.md section 3;
 #   docs/formats/oblivion-psp-world-materials-20261015.md): the GE samples by the BOUND RASTER's +0x68 word, never the
