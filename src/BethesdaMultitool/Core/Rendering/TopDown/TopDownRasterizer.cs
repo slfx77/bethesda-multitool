@@ -31,7 +31,7 @@ namespace BethesdaMultitool.Core.Rendering.TopDown;
 ///     </para>
 ///     <para>
 ///         <b>Coarser levels</b> are the 2 x 2 reductions of the finest level (<see cref="TopDownImage.Reduce" />),
-///         rendered in parallel bands of whole coarse rows. The direct path (<see cref="RenderDirect" />) renders the same
+    ///         rendered in bounded parallel chunks of whole coarse pixels. The direct path (<see cref="RenderDirect" />) renders the same
 ///         bytes from the per-cell table.
 ///     </para>
 /// </remarks>
@@ -46,8 +46,8 @@ internal static class TopDownRasterizer
     /// </summary>
     public const double TexelTolerance = 1.0 / 1024;
 
-    /// <summary>The finest pixels one band of a reduction holds at most.</summary>
-    private const long BandPixels = 1L << 22;
+    /// <summary>The usual finest side of a reduction workspace; a coarser single pixel may need a larger side.</summary>
+    private const int ReductionSide = 512;
 
     /// <summary>The bound FloorToInt clamps a pixel coordinate to: a quarter of the int range, so sums stay in range.</summary>
     private const int RowLimit = int.MaxValue / 4;
@@ -102,7 +102,7 @@ internal static class TopDownRasterizer
     /// <param name="height">The positive pixel height.</param>
     /// <param name="output">Exactly width x height x 4 writable bytes; the caller retains ownership.</param>
     /// <param name="cancellationToken">Cancels rendering; partial output must not be published.</param>
-    /// <remarks>Finest bands, intermediate reductions and depth/fragment scratch still allocate.</remarks>
+    /// <remarks>Reduction workers reuse bounded pixel and depth scratch; translucent fragments remain per region.</remarks>
     /// <exception cref="ArgumentException">The destination does not have the exact logical length.</exception>
     public static void RenderInto(TopDownSurfaceSet set, int level, int x, int y, int width, int height,
         Memory<byte> output, CancellationToken cancellationToken = default)
@@ -165,8 +165,8 @@ internal static class TopDownRasterizer
     }
 
     /// <summary>
-    ///     Renders a rectangle of one level as the reduction of the finest level (the definition), in parallel bands of
-    ///     whole rows of the level.
+    ///     Renders a rectangle of one level as the reduction of the finest level (the definition), in parallel chunks of
+    ///     whole pixels of the level, with scratch reused within each worker.
     /// </summary>
     /// <param name="set">The surface set.</param>
     /// <param name="level">The level.</param>
@@ -195,26 +195,59 @@ internal static class TopDownRasterizer
             return;
         }
 
+        cancellationToken.ThrowIfCancellationRequested();
+        output.Span.Clear();
         var scale = 1 << level;
-        var bandRows = (int)Math.Clamp(BandPixels / ((long)width * scale * scale), 1, height);
-        var bands = (height + bandRows - 1) / bandRows;
-        Parallel.For(0, bands, new ParallelOptions { CancellationToken = cancellationToken }, band =>
+        var side = Math.Max(1, ReductionSide / scale);
+        var columns = (width + side - 1) / side;
+        var rows = (height + side - 1) / side;
+        var capacity = checked(Math.Min(side, width) * scale * Math.Min(side, height) * scale);
+        var count = checked(columns * rows);
+        var workers = Math.Min(2, count);
+        // Two fixed iterations own at most two scratch sets even if the scheduler moves work between threads.
+        Parallel.For(0, workers,
+            new ParallelOptions { CancellationToken = cancellationToken, MaxDegreeOfParallelism = workers }, worker =>
         {
-            var first = band * bandRows;
-            var rows = Math.Min(bandRows, height - first);
-            var pixels = RenderFinest(set, x * scale, (y + first) * scale, width * scale, rows * scale, null,
-                cancellationToken);
-            var bandWidth = width * scale;
-            var bandHeight = rows * scale;
-            for (var step = 0; step < level - 1; step++)
+            ReductionScratch? scratch = null;
+            for (var chunk = worker; chunk < count; chunk += workers)
             {
-                pixels = TopDownImage.Reduce(pixels, bandWidth, bandHeight);
-                bandWidth /= 2;
-                bandHeight /= 2;
-            }
+                cancellationToken.ThrowIfCancellationRequested();
+                var left = chunk % columns * side;
+                var top = chunk / columns * side;
+                var chunkWidth = Math.Min(side, width - left);
+                var chunkHeight = Math.Min(side, height - top);
+                var fineWidth = checked(chunkWidth * scale);
+                var fineHeight = checked(chunkHeight * scale);
+                var fineX = checked((x + left) * scale);
+                var fineY = checked((y + top) * scale);
+                var candidates = set.TrianglesIn(fineX, fineY, fineWidth, fineHeight);
+                var frame = new Frame(set.Ladder, fineX, fineY);
+                if (!CanDraw(set, candidates, frame, fineWidth, fineHeight, cancellationToken))
+                {
+                    continue;
+                }
 
-            TopDownImage.ReduceInto(pixels, bandWidth, bandHeight,
-                output.Span.Slice(first * width * 4, rows * width * 4));
+                scratch ??= new ReductionScratch(capacity);
+                var pixels = scratch.Pixels.AsMemory(0, checked(fineWidth * fineHeight * 4));
+                pixels.Span.Clear();
+                DrawCandidates(set, candidates, frame, new Canvas(fineWidth, fineHeight, pixels, scratch), cancellationToken);
+                for (var step = 0; step < level; step++)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    var reduced = (step % 2 == 0 ? scratch.Reduced : scratch.Pixels)
+                        .AsMemory(0, checked(fineWidth / 2 * (fineHeight / 2) * 4));
+                    TopDownImage.ReduceInto(pixels.Span, fineWidth, fineHeight, reduced.Span);
+                    pixels = reduced;
+                    fineWidth /= 2;
+                    fineHeight /= 2;
+                }
+
+                for (var row = 0; row < chunkHeight; row++)
+                {
+                    pixels.Span.Slice(row * chunkWidth * 4, chunkWidth * 4)
+                        .CopyTo(output.Span.Slice(((top + row) * width + left) * 4, chunkWidth * 4));
+                }
+            }
         });
     }
 
@@ -246,8 +279,52 @@ internal static class TopDownRasterizer
         cancellationToken.ThrowIfCancellationRequested();
         output.Span.Clear(); // A rented prefix must also initialize uncovered and no-triangle pixels.
         var candidates = triangles is null ? set.TrianglesIn(x, y, width, height) : SortedDistinct(triangles);
-        var canvas = new Canvas(width, height, output);
         var frame = new Frame(set.Ladder, x, y);
+        if (!CanDraw(set, candidates, frame, width, height, cancellationToken))
+        {
+            return;
+        }
+
+        DrawCandidates(set, candidates, frame, new Canvas(width, height, output), cancellationToken);
+    }
+
+    /// <summary>Rejects only regions whose triangles have empty scans under the unchanged coverage rule.</summary>
+    /// <param name="set">The immutable surfaces.</param>
+    /// <param name="candidates">The region's conservatively binned triangle indices.</param>
+    /// <param name="frame">The finest pixel frame.</param>
+    /// <param name="width">The region width.</param>
+    /// <param name="height">The region height.</param>
+    /// <param name="cancellationToken">Cancels a dense empty-region scan between triangle batches.</param>
+    /// <returns>Whether any triangle can scan a pixel; no ladder-bound clipping discards authored spill.</returns>
+    private static bool CanDraw(TopDownSurfaceSet set, int[] candidates, Frame frame, int width, int height,
+        CancellationToken cancellationToken)
+    {
+        for (var k = 0; k < candidates.Length; k++)
+        {
+            if ((k & 0xFF) == 0)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+            }
+
+            if (!new Scan(set.Triangle(candidates[k]), frame, width, height).IsEmpty)
+            {
+                return true;
+            }
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
+        return false;
+    }
+
+    /// <summary>Draws the ordered candidates into initialized color and depth storage.</summary>
+    /// <param name="set">The immutable surfaces.</param>
+    /// <param name="candidates">The region's sorted triangle indices.</param>
+    /// <param name="frame">The finest pixel frame.</param>
+    /// <param name="canvas">The output and depth storage, private to this worker.</param>
+    /// <param name="cancellationToken">Cancels drawing between triangle batches.</param>
+    private static void DrawCandidates(TopDownSurfaceSet set, int[] candidates, Frame frame, Canvas canvas,
+        CancellationToken cancellationToken)
+    {
         List<int>? blended = null;
         for (var k = 0; k < candidates.Length; k++)
         {
@@ -747,19 +824,44 @@ internal static class TopDownRasterizer
         double Alpha,
         bool Additive);
 
+    /// <summary>Private scratch reused by one reduction worker, never exposed as a completed tile.</summary>
+    /// <param name="capacity">The maximum finest pixels in one region.</param>
+    private sealed class ReductionScratch(int capacity)
+    {
+        /// <summary>The finest RGBA pixels, also reused for alternating smaller reductions.</summary>
+        public byte[] Pixels { get; } = new byte[checked(capacity * 4)];
+
+        /// <summary>The first 2 x 2 reduction's maximum RGBA bytes, reused for alternate levels.</summary>
+        public byte[] Reduced { get; } = new byte[capacity];
+
+        /// <summary>The current region's highest opaque depth, valid only where covered.</summary>
+        public double[] Heights { get; } = new double[capacity];
+
+        /// <summary>The current opaque depth tie priorities, valid only where covered.</summary>
+        public int[] Priorities { get; } = new int[capacity];
+
+        /// <summary>Coverage cleared on every region, so prior depths cannot affect later chunks.</summary>
+        public bool[] Covered { get; } = new bool[capacity];
+    }
+
     /// <summary>The finest-level render being drawn: premultiplied pixels and the depth state of each.</summary>
     private sealed class Canvas
     {
         private readonly Memory<byte> _pixels;
 
-        public Canvas(int width, int height, Memory<byte> pixels)
+        public Canvas(int width, int height, Memory<byte> pixels, ReductionScratch? scratch = null)
         {
             Width = width;
             Height = height;
             _pixels = pixels;
-            Heights = new double[width * height];
-            Priorities = new int[width * height];
-            Covered = new bool[width * height];
+            Heights = scratch?.Heights ?? new double[width * height];
+            Priorities = scratch?.Priorities ?? new int[width * height];
+            Covered = scratch?.Covered ?? new bool[width * height];
+            // Stale heights and priorities are ignored until this region writes coverage.
+            if (scratch is not null)
+            {
+                Covered.AsSpan(0, width * height).Clear();
+            }
         }
 
         public int Width { get; }

@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Diagnostics;
 using System.Globalization;
 using BethesdaMultitool.Core.Formats.Daggerfall;
@@ -20,11 +21,15 @@ namespace BethesdaMultitool.Tests.Core.Worlds.Daggerfall;
 ///     Catalog discovery precedes measurement. Source-cold means no entry has loaded in this source; it does not
 ///     mean a flushed OS file cache or a fresh process/JIT. Each open creates fresh tile sources, which are retired
 ///     before the next run; warm level/content caches remain. The request set matches the existing Arena benchmark:
-///     the complete 900-pixel fit level plus its one-tile overview pin. First nonempty tile and complete-fit times
-///     are reported separately. Every raw first-tile time must be at most one second. Added warm medians also retain
-///     G1's original bounds against the same marker/automap presentation built without the new top-view layers.
-///     Scourg additionally visits every offered layer before measuring source retention. Returned raster arrays
-///     are not retained, so Shared's GUI tile cache, GPU resources and actual presentation remain separate gates.
+///     the complete 900-pixel fit level plus its one-tile overview pin. Requests follow the GUI's overview-first order
+///     with one active worker, matching its worker limit under the qualified two-CPU process cap. Each request uses
+///     the production pooled-lease path; the observed lease is released before dispatching the next request. This
+///     corrects the earlier concurrent borrowed-array stress measurement, not the production implementation or G1 bounds.
+///     First nonempty tile and complete-fit times are reported separately. Every raw first-tile time must be at most
+///     one second. Added warm medians retain G1's original bounds against the same marker/automap presentation built
+///     without the new top-view layers. Scourg additionally visits every offered layer before measuring source retention.
+///     The shared memory pool may retain returned buffers; Shared's GUI tile cache, GPU resources and actual presentation
+///     remain separate gates. Prior concurrent stress results are not reclassified by this measurement correction.
 /// </remarks>
 [Collection(SequentialIntegrationGroup.Name)]
 [Trait("Category", TestCategories.BucketB)]
@@ -201,7 +206,7 @@ public sealed class DaggerfallWorldMapOpenBenchmarkTests
         }
     }
 
-    /// <summary>Requests the actual fit tiles and overview pin, observing the first nonempty completion.</summary>
+    /// <summary>Requests the overview first, then fit tiles, through one active pooled-lease worker.</summary>
     /// <param name="document">The map whose bounds the host fits.</param>
     /// <param name="tiles">The production lazy tile source.</param>
     /// <param name="completeFit">Whether to request the full 900-pixel fit as well as the overview pin.</param>
@@ -211,7 +216,11 @@ public sealed class DaggerfallWorldMapOpenBenchmarkTests
     private static async Task<(double FirstMilliseconds, int Requests)> RequestTilesAsync(MapDocument document,
         TopDownTileSource tiles, bool completeFit, Stopwatch clock, CancellationToken token)
     {
-        var keys = new HashSet<MapTileKey>();
+        var pin = tiles.Levels.ToList().FindIndex(static level => level.ColumnCount == 1 && level.RowCount == 1 &&
+            (long)level.PixelWidth * level.PixelHeight * 4 <= 1024 * 1024);
+        Assert.True(pin >= 0, "The production ladder must offer its bounded overview pin.");
+        var pinKey = new MapTileKey(pin, 0, 0);
+        var keys = new List<MapTileKey> { pinKey };
         if (completeFit)
         {
             var levelIndex = tiles.SelectLevel(900 / Math.Max(document.Bounds.Width, document.Bounds.Height));
@@ -220,31 +229,31 @@ public sealed class DaggerfallWorldMapOpenBenchmarkTests
             {
                 for (var column = 0; column < level.ColumnCount; column++)
                 {
-                    keys.Add(new MapTileKey(levelIndex, column, row));
+                    var key = new MapTileKey(levelIndex, column, row);
+                    if (key != pinKey)
+                    {
+                        keys.Add(key);
+                    }
                 }
             }
         }
 
-        var pin = tiles.Levels.ToList().FindIndex(static level => level.ColumnCount == 1 && level.RowCount == 1 &&
-            (long)level.PixelWidth * level.PixelHeight * 4 <= 1024 * 1024);
-        Assert.True(pin >= 0, "The production ladder must offer its bounded overview pin.");
-        keys.Add(new MapTileKey(pin, 0, 0));
         long firstTicks = long.MaxValue;
-        var requests = keys.Select(key => Task.Run(async () =>
+        foreach (var key in keys)
         {
-            var raster = await tiles.LoadTileAsync(key, token);
-            if (raster is not null)
+            token.ThrowIfCancellationRequested();
+            using var lease = await Task.Run(async () =>
+                await tiles.LoadTileLeaseAsync(key, MemoryPool<byte>.Shared, token), token);
+            token.ThrowIfCancellationRequested();
+            if (lease is not null && firstTicks == long.MaxValue)
             {
-                Interlocked.CompareExchange(ref firstTicks, clock.ElapsedTicks, long.MaxValue);
+                firstTicks = clock.ElapsedTicks;
             }
+        }
 
-            return raster;
-        }, token)).ToArray();
-        var rasters = await Task.WhenAll(requests);
         Assert.True(tiles.State == MapTileSourceState.Ready, tiles.Message);
-        GC.KeepAlive(rasters);
         return (firstTicks == long.MaxValue ? double.PositiveInfinity :
-            firstTicks * 1000.0 / Stopwatch.Frequency, requests.Length);
+            firstTicks * 1000.0 / Stopwatch.Frequency, keys.Count);
     }
 
     /// <summary>Measures one open with the Arena benchmark's GC/allocation/peak approach, then retires every source.</summary>
