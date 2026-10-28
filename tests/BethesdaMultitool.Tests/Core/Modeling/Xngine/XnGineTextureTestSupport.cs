@@ -49,12 +49,20 @@ internal static class XnGineTextureTestSupport
     {
         var (item, _) = Item(record, companions, path);
         using var input = new MemoryStream(record, false);
-        var context = new ModelReadContext(item, input, BethesdaModelRegistration.CreateCache(), ModelNativeDetail.Metadata,
-            options, resolver, purpose);
-        var result = new XnGineModelReader(codec ?? XnGineTextureCodec.Instance, allowance).Read(item, context,
-            CancellationToken.None);
-        SceneValidation.ValidateStructure(result.Document);
-        return result;
+        var cache = BethesdaModelRegistration.CreateCache();
+        try
+        {
+            var context = new ModelReadContext(item, input, cache, ModelNativeDetail.Metadata,
+                options, resolver, purpose);
+            var result = new XnGineModelReader(codec ?? XnGineTextureCodec.Instance, allowance).Read(item, context,
+                CancellationToken.None);
+            SceneValidation.ValidateStructure(result.Document);
+            return result;
+        }
+        finally
+        {
+            cache.DisposeAsync().AsTask().GetAwaiter().GetResult();
+        }
     }
 
     /// <summary>Reads a <c>.3DC</c> stack the same way, through the <c>.3DC</c> reader's test constructor.</summary>
@@ -63,12 +71,20 @@ internal static class XnGineTextureTestSupport
     {
         var (item, _) = Item(stack, companions, "3dart/ACTOR.3DC");
         using var input = new MemoryStream(stack, false);
-        var context = new ModelReadContext(item, input, BethesdaModelRegistration.CreateCache(), ModelNativeDetail.Metadata,
-            purpose: purpose);
-        var result = new Redguard3DcModelReader(codec, ClassicModelCompanions.CompanionAllowanceBytes).Read(item, context,
-            CancellationToken.None);
-        SceneValidation.ValidateStructure(result.Document);
-        return result;
+        var cache = BethesdaModelRegistration.CreateCache();
+        try
+        {
+            var context = new ModelReadContext(item, input, cache, ModelNativeDetail.Metadata,
+                purpose: purpose);
+            var result = new Redguard3DcModelReader(codec, ClassicModelCompanions.CompanionAllowanceBytes).Read(item, context,
+                CancellationToken.None);
+            SceneValidation.ValidateStructure(result.Document);
+            return result;
+        }
+        finally
+        {
+            cache.DisposeAsync().AsTask().GetAwaiter().GetResult();
+        }
     }
 
     /// <summary>The PNG's PLTE bytes, read from its chunks.</summary>

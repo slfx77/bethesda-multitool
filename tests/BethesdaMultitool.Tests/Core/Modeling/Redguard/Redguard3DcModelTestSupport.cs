@@ -40,10 +40,18 @@ internal static class Redguard3DcModelTestSupport
         var source = new InMemoryAssetSource(XnGineModelTestSupport.SourceId);
         var item = new ModelSourceItem(source, source.Add(path, bytes));
         using var input = new MemoryStream(bytes, false);
-        var context = new ModelReadContext(item, input, BethesdaModelRegistration.CreateCache(), detail, options);
-        var result = new Redguard3DcModelReader().Read(item, context, CancellationToken.None);
-        SceneValidation.ValidateStructure(result.Document);
-        return result;
+        var cache = BethesdaModelRegistration.CreateCache();
+        try
+        {
+            var context = new ModelReadContext(item, input, cache, detail, options);
+            var result = new Redguard3DcModelReader().Read(item, context, CancellationToken.None);
+            SceneValidation.ValidateStructure(result.Document);
+            return result;
+        }
+        finally
+        {
+            cache.DisposeAsync().AsTask().GetAwaiter().GetResult();
+        }
     }
 
     /// <summary>

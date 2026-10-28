@@ -143,7 +143,8 @@ public sealed class RedguardSceneMeshSourceTests : IDisposable
     {
         var token = TestContext.Current.CancellationToken;
         await using var input = await item.OpenReadAsync(token);
-        var context = new ModelReadContext(item, input, BethesdaModelRegistration.CreateCache(),
+        await using var cache = BethesdaModelRegistration.CreateCache();
+        var context = new ModelReadContext(item, input, cache,
             ModelNativeDetail.Metadata,
             new Dictionary<string, string> { [BethesdaModelRegistration.GameOption] = "redguard" },
             companions.ResolveAsync, ModelReadPurpose.Inspection);

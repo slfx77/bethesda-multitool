@@ -1,4 +1,5 @@
 using BethesdaMultitool.Core.Modeling.Nif;
+using BethesdaMultitool.Core.Modeling.Xngine;
 using Slfx77.Multitool.Core.Models.Sources;
 
 namespace BethesdaMultitool.Core.Modeling;
@@ -17,12 +18,11 @@ namespace BethesdaMultitool.Core.Modeling;
 ///         <see cref="NifModelReadCache" /> is.
 ///     </para>
 ///     <para>
-///         The classic readers (<c>bmt.xngine.3d</c>, <c>bmt.redguard.3dc</c>) keep their companion files in a per-read
-///         store bounded by the 64 MiB classic allowance (<c>XnGineCompanionFiles</c>, cut-1c slice 7), the Shadowkey
-///         zone reader keeps its zone files in its own per-read set (<c>ShadowkeyZoneSet</c>), and the Starfield and
-///         Shadowkey mesh readers resolve no companion, so none of them takes state from the scope: they accept it as
-///         they accept any scope, and the composite holds no classic member. A classic reader that needs per-item state
-///         across its read adds a member here rather than a second factory.
+///         The classic readers retain their per-read companion allowance and share successfully read raw bytes through
+///         <see cref="Classic" /> when several nested meshes use this same scope. This additional retention is bounded
+///         by 64 MiB and 256 occurrences and ends with the scope; it does not cache resolution, decoded pixels or palette
+///         choices. Shadowkey keeps its zone files in its own per-read set, and Starfield and Shadowkey mesh readers
+///         resolve no companion and take no state from this scope.
 ///     </para>
 /// </remarks>
 public sealed class BethesdaModelReadCache : IModelReadCacheScope
@@ -44,9 +44,13 @@ public sealed class BethesdaModelReadCache : IModelReadCacheScope
     /// <summary>The NIF reader's per-item scope: its occurrence binding, companion digests and accounting.</summary>
     public NifModelReadCache Nif { get; }
 
-    /// <summary>Releases the scope: the NIF part forgets its binding, digests and accounting and refuses later reads.</summary>
+    /// <summary>The bounded raw companion store shared by nested classic mesh reads within this scope only.</summary>
+    internal XnGineCompanionReadCache Classic { get; } = new();
+
+    /// <summary>Releases both parts, dropping their borrowed references, buffers and accounting and refusing later reads.</summary>
     public ValueTask DisposeAsync()
     {
+        Classic.Dispose();
         return Nif.DisposeAsync();
     }
 }

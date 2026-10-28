@@ -50,7 +50,7 @@ public static class BethesdaSceneRegistration
 
     /// <summary>
     ///     Creates a fresh per-item cache scope: the model workflow's composite (<see cref="BethesdaModelReadCache" />), which
-    ///     the scene readers pass to the mesh reads they make and which no classic reader takes state from.
+    ///     the scene readers pass to their nested mesh reads for bounded raw companion reuse until the scene read ends.
     /// </summary>
     /// <returns>The scope.</returns>
     public static IModelReadCacheScope CreateCache()

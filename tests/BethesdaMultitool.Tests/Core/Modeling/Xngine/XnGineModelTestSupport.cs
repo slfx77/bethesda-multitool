@@ -49,11 +49,19 @@ internal static class XnGineModelTestSupport
         var source = new InMemoryAssetSource(SourceId);
         var item = new ModelSourceItem(source, source.Add(path, bytes));
         using var input = new MemoryStream(bytes, false);
-        var context = new ModelReadContext(item, input, BethesdaModelRegistration.CreateCache(), detail, options,
-            purpose: purpose);
-        var result = new XnGineModelReader().Read(item, context, CancellationToken.None);
-        SceneValidation.ValidateStructure(result.Document);
-        return result;
+        var cache = BethesdaModelRegistration.CreateCache();
+        try
+        {
+            var context = new ModelReadContext(item, input, cache, detail, options,
+                purpose: purpose);
+            var result = new XnGineModelReader().Read(item, context, CancellationToken.None);
+            SceneValidation.ValidateStructure(result.Document);
+            return result;
+        }
+        finally
+        {
+            cache.DisposeAsync().AsTask().GetAwaiter().GetResult();
+        }
     }
 
     /// <summary>Reads an archive entry through its production browse source (so the container facts answer), then validates.</summary>
@@ -63,7 +71,8 @@ internal static class XnGineModelTestSupport
         var entry = await ClassicContainerFixture.FindEntryAsync(source, path);
         var item = new ModelSourceItem(source, entry);
         await using var input = await item.OpenReadAsync(TestContext.Current.CancellationToken);
-        var context = new ModelReadContext(item, input, BethesdaModelRegistration.CreateCache(), detail, options);
+        await using var cache = BethesdaModelRegistration.CreateCache();
+        var context = new ModelReadContext(item, input, cache, detail, options);
         var result = new XnGineModelReader().Read(item, context, TestContext.Current.CancellationToken);
         SceneValidation.ValidateStructure(result.Document);
         return result;

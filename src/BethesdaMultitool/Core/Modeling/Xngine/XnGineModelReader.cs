@@ -46,8 +46,8 @@ namespace BethesdaMultitool.Core.Modeling.Xngine;
 ///     <para>
 ///         Companions (TEXTURE.nnn, the palettes, WORLD.INI, the BSI entries) come through the read context's resolver, once
 ///         each, within the <see cref="ClassicModelCompanions.CompanionAllowanceBytes" /> allowance; BMT's shell serves them
-///         from <see cref="ClassicModelCompanions" />. The per-item cache scope is not used: the companion store lives for
-///         the read (slice 8 brings the composite cache). An inspection read decodes no pixel (plan decision D9): its images
+///         from <see cref="ClassicModelCompanions" />. The per-read store charges the same allowance when raw bytes are
+///         reused from BMT's bounded per-item scope by nested meshes. An inspection read decodes no pixel (plan decision D9): its images
 ///         are built from record headers alone, and every pixel operation goes through the <see cref="IXnGineTextureCodec" />,
 ///         which only a conversion read calls, so <see cref="SupportsInspectionWithoutPixelDecoding" /> holds.
 ///     </para>

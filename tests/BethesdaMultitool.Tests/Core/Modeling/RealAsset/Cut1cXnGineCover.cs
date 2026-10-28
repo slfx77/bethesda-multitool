@@ -188,7 +188,8 @@ internal static class Cut1cXnGineCover
         ModelReadResult result;
         await using (var input = await item.OpenReadAsync(TestContext.Current.CancellationToken))
         {
-            var context = new ModelReadContext(item, input, BethesdaModelRegistration.CreateCache(), detail, options,
+            await using var cache = BethesdaModelRegistration.CreateCache();
+            var context = new ModelReadContext(item, input, cache, detail, options,
                 companions is null ? null : new ModelCompanionResolver(companions.ResolveAsync), purpose);
             result = new XnGineModelReader().Read(item, context, TestContext.Current.CancellationToken);
         }

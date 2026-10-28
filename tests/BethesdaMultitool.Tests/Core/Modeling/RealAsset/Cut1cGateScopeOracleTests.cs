@@ -603,7 +603,8 @@ public sealed class Cut1cGateScopeOracleTests : IAsyncDisposable
         ModelReadResult result;
         await using (var input = await item.OpenReadAsync(token))
         {
-            var context = new ModelReadContext(item, input, BethesdaModelRegistration.CreateCache(),
+            await using var cache = BethesdaModelRegistration.CreateCache();
+            var context = new ModelReadContext(item, input, cache,
                 ModelNativeDetail.Metadata, new Dictionary<string, string>(StringComparer.Ordinal),
                 new ModelCompanionResolver(companions.ResolveAsync), ModelReadPurpose.Conversion);
             result = new Redguard3DcModelReader().Read(item, context, token);

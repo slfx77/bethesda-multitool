@@ -521,7 +521,8 @@ public sealed class XnGineModelTexturesTests : IDisposable
         var entry = await ClassicContainerFixture.FindEntryAsync(source, "GR_COMP.3D");
         var item = new ModelSourceItem(source, entry);
         await using var input = await item.OpenReadAsync(TestContext.Current.CancellationToken);
-        var context = new ModelReadContext(item, input, BethesdaModelRegistration.CreateCache(), ModelNativeDetail.Metadata,
+        await using var cache = BethesdaModelRegistration.CreateCache();
+        var context = new ModelReadContext(item, input, cache, ModelNativeDetail.Metadata,
             null, companions.ResolveAsync);
         var document = new XnGineModelReader().Read(item, context, TestContext.Current.CancellationToken).Document;
         SceneValidation.ValidateStructure(document);
