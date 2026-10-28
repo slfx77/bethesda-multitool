@@ -26,10 +26,18 @@ public class ShadowkeyMeshModelReaderTests
     /// <summary>The oracle's SHA-256 of the golden animated record's bytes.</summary>
     private const string GoldenAnimatedSha256 = "ad3c4c0622772ca397be6f883799e49a4ee47351b010feb9f18902f388f31f98";
 
-    private const string GoldenPositions = "02ca7ecb6ca20bb8e854068db96f9fa42bac9decde2ebe19c0c0b23a590050dc";
+    /// <summary>The oracle's positions digest: the record's x negated, as 6r51.app draws it (2026-10-27).</summary>
+    private const string GoldenPositions = "6f93ad990f542d0c51367f099d4614cb6b017251042863756d59180bf25cf411";
+
+    /// <summary>The pre-2026-10-27 positions digest (the unmirrored record): the control the mirror must miss.</summary>
+    private const string UnmirroredPositions = "02ca7ecb6ca20bb8e854068db96f9fa42bac9decde2ebe19c0c0b23a590050dc";
     private const string GoldenTexCoords = "bf403068835604b62bd14d794b118b1331ac1b25eb6da833d36154a32b9cd21c";
     private const string GoldenPointIndices = "52419ed8db123aad9f4143c0f28a0e3e1a31ebe662abe9187720caa27bc0f53d";
-    private const string GoldenTriangles = "c6ecee0add222b110a2c50d9ba7558528d37dbf759f71da9357853f6dd7718f2";
+    /// <summary>The oracle's triangles digest: each face's corners in shown order (T0, T2, T1).</summary>
+    private const string GoldenTriangles = "6a3980d1e00fbbe0a7ffa9d0cfb8546c27cdc8d65a3c6c33dd3ebfff04ca6b9b";
+
+    /// <summary>The pre-2026-10-27 triangles digest (stored corner order): the control.</summary>
+    private const string StoredTriangles = "c6ecee0add222b110a2c50d9ba7558528d37dbf759f71da9357853f6dd7718f2";
 
     /// <summary>
     ///     The oracle's SHA-256 of the golden static record's DISPLAYED skin block (its stored block one word later, the
@@ -74,6 +82,10 @@ public class ShadowkeyMeshModelReaderTests
         var sampler = Assert.Single(document.Samplers);
         Assert.Equal(SceneTextureWrap.Repeat, sampler.WrapU);
         Assert.Equal(SceneTextureWrap.Repeat, sampler.WrapV);
+        // Point sampled, as the rasterizers fetch (0x1005116C); the default-constructed sampler is the near miss.
+        Assert.Equal(SceneTextureFilter.Nearest, sampler.MinFilter);
+        Assert.Equal(SceneTextureFilter.Nearest, sampler.MagFilter);
+        Assert.NotEqual(new SceneSampler(SceneTextureWrap.Repeat, SceneTextureWrap.Repeat), sampler);
         var material = Assert.Single(document.Materials);
         Assert.True(material.Unlit);
         Assert.False(material.DoubleSided);
@@ -95,11 +107,14 @@ public class ShadowkeyMeshModelReaderTests
         Assert.NotEqual(3 * 2, primitive.Vertices.Count);
         Assert.Equal(new[] { 0, 1, 2, 3, 0 }, primitive.PointIndices!.Values);
         Assert.Equal(4, primitive.PointIndices.PointCount);
-        Assert.Equal(new[] { 0, 1, 2, 4, 2, 3 }, primitive.Indices);
+        // Stored (0, 1, 2) and (4, 2, 3), shown with the corners reversed after the first.
+        Assert.Equal(new[] { 0, 2, 1, 4, 3, 2 }, primitive.Indices);
         Assert.Equal(GoldenPositions, Float32Digest(Positions(primitive)));
+        Assert.NotEqual(UnmirroredPositions, Float32Digest(Positions(primitive)));
         Assert.Equal(GoldenTexCoords, Float32Digest(TexCoords(primitive)));
         Assert.Equal(GoldenPointIndices, Int32Digest(primitive.PointIndices.Values));
         Assert.Equal(GoldenTriangles, Int32Digest(primitive.Indices));
+        Assert.NotEqual(StoredTriangles, Int32Digest(primitive.Indices));
         // Vertex 4 is UV 4 = (1024, 256) on a 2x2 texture: (2, 0.5), past 1 and kept; its position is vertex 0's.
         Assert.Equal(new Vector2(2f, 0.5f), primitive.Vertices[4].TexCoord);
         Assert.Equal(primitive.Vertices[0].Position, primitive.Vertices[4].Position);
@@ -125,8 +140,13 @@ public class ShadowkeyMeshModelReaderTests
         Assert.NotEqual(GoldenPointIndices, Int32Digest(primitive.PointIndices.Values));
     }
 
+    /// <summary>
+    ///     U divides by the width and V by the rows the game shows, min(w, h): the rasterizers mask v with the WIDTH's
+    ///     mask (0x1005116C, read 2026-10-27), so a 2 x 4 skin shows its first 2 rows and V wraps at 2 rows. Near miss: the
+    ///     2026-10-12 document's v &amp; (h - 1) rule, V over the height, gives 1 where the game shows 2.
+    /// </summary>
     [Fact]
-    public void TexCoords_DivideEachAxisByItsOwnSide()
+    public void TexCoords_DivideUByTheWidthAndVByTheShownRows()
     {
         var bytes = new ShadowkeyTestBuilder.Record
         {
@@ -137,10 +157,248 @@ public class ShadowkeyMeshModelReaderTests
 
         var primitive = ReadMesh(bytes).Document.Meshes[0].Primitives[0];
 
-        Assert.Equal(new Vector2(1f, 1f), primitive.Vertices[2].TexCoord);
-        Assert.Equal(new Vector2(1.5f, 0.25f), primitive.Vertices[4].TexCoord);
-        // Control: dividing V by the width gives 2, not 1.
-        Assert.NotEqual(1024 / (256f * 2), primitive.Vertices[2].TexCoord.Y);
+        Assert.Equal(new Vector2(1f, 2f), primitive.Vertices[2].TexCoord);
+        Assert.Equal(new Vector2(1.5f, 0.5f), primitive.Vertices[4].TexCoord);
+        Assert.NotEqual(1024 / (256f * 4), primitive.Vertices[2].TexCoord.Y);
+    }
+
+    /// <summary>
+    ///     A record shows as 6r51.app draws it (read and emulated 2026-10-27): every position's x negated and each face's
+    ///     corners reversed after the first, so a chiral tetrahedron's signed volume keeps its stored sign. Near misses: the
+    ///     unmirrored positions (the former reading), and the mirrored positions with the stored corner order, whose
+    ///     volume has the other sign.
+    /// </summary>
+    [Fact]
+    public void ARecord_ShowsMirrored_WithReversedCorners()
+    {
+        ushort[] faces = [0, 2, 1, 0, 2, 1, 0, 1, 3, 0, 1, 3, 0, 3, 2, 0, 3, 2, 1, 2, 3, 1, 2, 3];
+        var bytes = new ShadowkeyTestBuilder.Record
+        {
+            Positions = [0, 0, 0, 256, 0, 0, 0, 512, 0, 0, 0, 768], Uvs = [0, 0, 512, 0, 0, 512, 512, 512],
+            Faces = faces, Texels = ShadowkeyTestBuilder.GoldenSkin1
+        }.Build();
+
+        var primitive = ReadMesh(bytes).Document.Meshes[0].Primitives[0];
+
+        Assert.Equal(new Vector3(-256, 0, 0), primitive.Vertices[1].Position);
+        Assert.Equal(new Vector3(0, 512, 0), primitive.Vertices[2].Position);
+        Assert.Equal(new Vector3(0, 0, 768), primitive.Vertices[3].Position);
+        Assert.Equal(new[] { 0, 1, 2, 0, 3, 1, 0, 2, 3, 1, 3, 2 }, primitive.Indices);
+        var shown = SignedVolume(primitive.Vertices.Select(static v => v.Position).ToArray(), primitive.Indices);
+        Assert.Equal(256.0 * 512 * 768, shown);
+        // Near miss 1: the stored positions in the shown order have the other sign.
+        Vector3[] stored = [new(0, 0, 0), new(256, 0, 0), new(0, 512, 0), new(0, 0, 768)];
+        Assert.Equal(-shown, SignedVolume(stored, primitive.Indices));
+        // Near miss 2: the mirrored positions with the stored corner order have the other sign too.
+        var storedOrder = faces.Where(static (_, i) => i % 6 >= 3).Select(static f => (int)f).ToArray();
+        Assert.Equal(-shown,
+            SignedVolume(primitive.Vertices.Select(static v => v.Position).ToArray(), storedOrder));
+    }
+
+    /// <summary>
+    ///     A stored x of 0 shows as +0.0, not -0.0: the game negates an integer, which has no negative zero, and the
+    ///     oracle's position digests and gate 2's bitwise float compare see the sign bit. Near miss: unary minus, which sets
+    ///     the sign bit.
+    /// </summary>
+    [Fact]
+    public void AStoredZeroX_ShowsAsPositiveZero()
+    {
+        var drawn = BethesdaMultitool.Core.Formats.Travels.Shadowkey.ShadowkeyRecordHandedness.Drawn(Vector3.Zero);
+        Assert.Equal(0, BitConverter.SingleToInt32Bits(drawn.X));
+        Assert.Equal(int.MinValue, BitConverter.SingleToInt32Bits(-Vector3.Zero.X));
+        Assert.Equal(-256f, BethesdaMultitool.Core.Formats.Travels.Shadowkey.ShadowkeyRecordHandedness
+            .Drawn(new Vector3(256, 0, 0)).X);
+
+        var primitive = ReadMesh(ShadowkeyTestBuilder.GoldenStatic()).Document.Meshes[0].Primitives[0];
+        Assert.Contains(primitive.Vertices, static v => v.Position.X == 0);
+        Assert.All(primitive.Vertices.Where(static v => v.Position.X == 0),
+            static v => Assert.Equal(0, BitConverter.SingleToInt32Bits(v.Position.X)));
+    }
+
+    private static double SignedVolume(Vector3[] positions, IReadOnlyList<int> indices)
+    {
+        double volume = 0;
+        for (var i = 0; i < indices.Count; i += 3)
+        {
+            var p = positions[indices[i]];
+            var q = positions[indices[i + 1]];
+            var r = positions[indices[i + 2]];
+            volume += Vector3.Dot(p, Vector3.Cross(q, r));
+        }
+
+        return volume;
+    }
+
+    /// <summary>
+    ///     A skin taller than wide shows its first width rows (0x1005116C): a 16 x 32 skin with UVs over all 32 rows builds
+    ///     a 16 x 16 image of the first 256 displayed texels, V over 256 x 16, the Information diagnostic rows-never-shown,
+    ///     and the unshown rows kept in native state with a NativeOnly census element. Near miss: the image of all 32 rows
+    ///     with V over 256 x 32.
+    /// </summary>
+    [Fact]
+    public void ATallSkin_ShowsItsFirstWidthRows()
+    {
+        var texels = Enumerable.Range(0, 16 * 32).Select(static k => (ushort)(k % 200)).ToArray();
+        var bytes = new ShadowkeyTestBuilder.Record
+        {
+            Positions = ShadowkeyTestBuilder.GoldenFrame0, Uvs = [0, 0, 4096, 0, 4096, 8192, 0, 8192, 2048, 6144],
+            Faces = ShadowkeyTestBuilder.GoldenFaces, Width = 16, Height = 32, Texels = texels
+        }.Build();
+
+        var result = ReadMesh(bytes);
+        var document = result.Document;
+
+        var image = Assert.Single(document.Images);
+        var png = StandardPng(image);
+        Assert.Equal((16, 16), (png.Width, png.Height));
+        Assert.Equal(ExpandTexels(DisplayedTexels(texels, 1, 0, texels.Length).Take(256)), png.Rgba());
+        Assert.Equal(512, image.Source!.Original!.CopyContent().Length);
+        var primitive = document.Meshes[0].Primitives[0];
+        Assert.Equal(new Vector2(1f, 2f), primitive.Vertices[2].TexCoord);
+        Assert.NotEqual(8192 / (256f * 32), primitive.Vertices[2].TexCoord.Y);
+        var rows = Assert.Single(document.Diagnostics, static d => d.Code == ShadowkeyModelDiagnostics.RowsNeverShown);
+        Assert.Equal(SceneDiagnosticSeverity.Information, rows.Severity);
+        var unshown = Assert.Single(document.NativeStates,
+            static s => s.Kind == ShadowkeyModelNativeState.MeshUnshownRowsKind);
+        var payload = JsonNode.Parse(unshown.PayloadJson)!;
+        Assert.Equal(16, payload["firstRow"]!.GetValue<int>());
+        Assert.Equal(256, payload["texels"]!.AsArray().Count);
+        Assert.Contains(result.Coverage.Classifications, static c =>
+            c.ElementIdentity == "skin:0:unshown-rows" && c.Kind == ModelSourceCoverageKind.NativeOnly);
+    }
+
+    /// <summary>
+    ///     A valid 256 x 1024 skin has 196,608 unshown displayed texels: five-digit values make a single native payload
+    ///     exceed 1 MiB. Whole-row chunks preserve every value, exact source extents and digest at Metadata and Full;
+    ///     Full alone retains the exact original bytes. The final displayed texel is the sequence-count word, not the
+    ///     last stored texel. This is a payload-retention check; the visible image remains the first 256 rows.
+    /// </summary>
+    [Fact]
+    public void ALargeTallSkin_RetainsEveryUnshownTexelInBoundedNativeRows()
+    {
+        var texels = Enumerable.Range(0, 256 * 1024).Select(static k => (ushort)(65535 - k % 200)).ToArray();
+        var bytes = new ShadowkeyTestBuilder.Record
+        {
+            Positions = ShadowkeyTestBuilder.GoldenFrame0,
+            Uvs = ShadowkeyTestBuilder.GoldenUvs,
+            Faces = ShadowkeyTestBuilder.GoldenFaces,
+            Width = 256,
+            Height = 1024,
+            Texels = texels
+        }.Build();
+        var expected = texels.Skip(256 * 256 + 1).Append((ushort)1).ToArray();
+        Assert.Equal(196608, expected.Length);
+        // Each value but the sequence-count word needs five digits plus its comma, before any object metadata.
+        Assert.True(6 * (expected.Length - 1) + 3 > SceneNativeState.MaximumPayloadCharacters);
+        int[] firstRows = [256, 724];
+        int[] rowCounts = [468, 300];
+        // 14 header + 24 positions + 20 UVs + 24 faces + 6 texture header, then the displayed one-word shift.
+        const int displayedOffset = 90;
+        const int unshownOffset = 131162;
+        foreach (var detail in new[] { ModelNativeDetail.Metadata, ModelNativeDetail.Full })
+        {
+            var result = ReadMesh(bytes, detail: detail);
+            var png = StandardPng(Assert.Single(result.Document.Images));
+            Assert.Equal((256, 256), (png.Width, png.Height));
+            Assert.Equal(ExpandTexels(texels.Skip(1).Take(256 * 256)), png.Rgba());
+            var rows = result.Document.NativeStates
+                .Where(static row => row.Kind == ShadowkeyModelNativeState.MeshUnshownRowsKind).ToArray();
+            Assert.Equal(2, rows.Length);
+            var retained = new List<ushort>();
+            var raw = new List<byte>();
+            var nextOffset = unshownOffset;
+            for (var index = 0; index < rows.Length; index++)
+            {
+                var row = rows[index];
+                Assert.InRange(row.PayloadJson.Length, 1, SceneNativeState.MaximumPayloadCharacters);
+                Assert.Equal(1, row.Version);
+                Assert.Equal(new SceneElementRef(SceneElementKind.Document), row.Target);
+                var payload = JsonNode.Parse(row.PayloadJson)!;
+                Assert.Equal(0, payload["skin"]!.GetValue<int>());
+                Assert.Equal(256, payload["width"]!.GetValue<int>());
+                Assert.Equal(1024, payload["height"]!.GetValue<int>());
+                Assert.Equal(firstRows[index], payload["firstRow"]!.GetValue<int>());
+                Assert.Equal(rowCounts[index], payload["rows"]!.GetValue<int>());
+                var values = payload["texels"]!.AsArray().Select(static value => value!.GetValue<ushort>()).ToArray();
+                Assert.Equal(rowCounts[index] * 256, values.Length);
+                retained.AddRange(values);
+                var location = Assert.IsType<SceneSourceLocation>(row.SourceLocation);
+                Assert.Equal("skin:0:unshown-rows", location.ElementIdentity);
+                Assert.Equal((long)nextOffset, location.ByteOffset);
+                Assert.Equal((long)values.Length * 2, location.ByteLength);
+                var block = bytes.AsSpan(nextOffset, values.Length * 2).ToArray();
+                Assert.Equal(Digest(block), payload["sha256"]!.GetValue<string>());
+                Assert.Equal(detail == ModelNativeDetail.Full, row.HasRawContent);
+                if (detail == ModelNativeDetail.Full)
+                {
+                    Assert.Equal(block, row.CopyRawContent());
+                    raw.AddRange(row.CopyRawContent());
+                }
+                else
+                {
+                    Assert.Equal(0, row.RawByteLength);
+                    Assert.Empty(row.CopyRawContent());
+                }
+
+                nextOffset += values.Length * 2;
+            }
+
+            Assert.Equal(displayedOffset + 2 * texels.Length, nextOffset);
+            Assert.Equal(expected, retained);
+            if (detail == ModelNativeDetail.Full)
+            {
+                Assert.Equal(bytes.AsSpan(unshownOffset, 2 * expected.Length).ToArray(), raw);
+            }
+
+            var coverage = Assert.Single(result.Coverage.Classifications,
+                static item => item.ElementIdentity == "skin:0:unshown-rows");
+            Assert.Equal(ModelSourceCoverageKind.NativeOnly, coverage.Kind);
+        }
+    }
+
+    /// <summary>
+    ///     A skin wider than tall whose texture coordinate passes its rows (V &gt; 256 h) is diagnosed: the game reads past
+    ///     the skin there. Near miss: V exactly 256 h (retail glasscase and charnelflame reach it) is not past.
+    /// </summary>
+    [Fact]
+    public void AWideSkin_ReachingPastItsHeight_IsDiagnosed()
+    {
+        ShadowkeyTestBuilder.Record Wide(ushort maxV)
+        {
+            return new ShadowkeyTestBuilder.Record
+            {
+                Positions = ShadowkeyTestBuilder.GoldenFrame0, Uvs = [0, 0, 512, 0, 512, maxV, 0, 512, 1024, 256],
+                Faces = ShadowkeyTestBuilder.GoldenFaces, Width = 32, Height = 16,
+                Texels = [.. Enumerable.Range(0, 512).Select(static k => (ushort)(k % 100))]
+            };
+        }
+
+        var past = ReadMesh(Wide(256 * 20).Build()).Document;
+        var edge = ReadMesh(Wide(256 * 16).Build()).Document;
+
+        var diagnostic = Assert.Single(past.Diagnostics, static d => d.Code == ShadowkeyModelDiagnostics.RowsPastSkin);
+        Assert.Equal(SceneDiagnosticSeverity.Warning, diagnostic.Severity);
+        Assert.DoesNotContain(edge.Diagnostics, static d => d.Code == ShadowkeyModelDiagnostics.RowsPastSkin);
+        Assert.DoesNotContain(past.Diagnostics, static d => d.Code == ShadowkeyModelDiagnostics.RowsNeverShown);
+    }
+
+    /// <summary>A width that is not a power of two from 2 to 256 is built and diagnosed (the game's 128-texel mask).</summary>
+    [Fact]
+    public void ANonPowerOfTwoWidth_IsBuiltAndDiagnosed()
+    {
+        var bytes = new ShadowkeyTestBuilder.Record
+        {
+            Positions = ShadowkeyTestBuilder.GoldenFrame0, Uvs = ShadowkeyTestBuilder.GoldenUvs,
+            Faces = ShadowkeyTestBuilder.GoldenFaces, Width = 24, Height = 16,
+            Texels = [.. Enumerable.Range(0, 24 * 16).Select(static k => (ushort)(k % 100))]
+        }.Build();
+
+        var document = ReadMesh(bytes).Document;
+
+        Assert.Single(document.Images);
+        Assert.Contains(document.Diagnostics, static d => d.Code == ShadowkeyModelDiagnostics.WidthMaskUnmodeled);
+        Assert.DoesNotContain(ReadMesh(ShadowkeyTestBuilder.GoldenStatic()).Document.Diagnostics,
+            static d => d.Code == ShadowkeyModelDiagnostics.WidthMaskUnmodeled);
     }
 
     /// <summary>
@@ -428,6 +686,9 @@ public class ShadowkeyMeshModelReaderTests
             static s => s.Kind == ShadowkeyModelNativeState.MeshUnusedPositionsKind);
     }
 
+    private static string ShadowkeyRecordHandednessEvidence =>
+        BethesdaMultitool.Core.Formats.Travels.Shadowkey.ShadowkeyRecordHandedness.Evidence;
+
     /// <summary>A closed tetrahedron, one UV per vertex, faces wound outward or (reversed) inward.</summary>
     private static byte[] Tetrahedron(bool reversed)
     {
@@ -458,7 +719,12 @@ public class ShadowkeyMeshModelReaderTests
                 .PayloadJson)!;
         }
 
-        Assert.Contains(inward.Diagnostics, static d => d.Code == ShadowkeyModelDiagnostics.ReversedWinding);
+        var reversed = Assert.Single(inward.Diagnostics, static d => d.Code == ShadowkeyModelDiagnostics.ReversedWinding);
+        // The game draws such a record's inside (its unconditional cull, 0x100566D0), and so does the document.
+        Assert.Equal(SceneDiagnosticSeverity.Information, reversed.Severity);
+        Assert.Contains("0x100566D0", reversed.Message.Resolve(
+            Slfx77.Multitool.Core.Localization.SharedStrings.Create(System.Globalization.CultureInfo.InvariantCulture)), StringComparison.Ordinal);
+        Assert.Equal(ShadowkeyRecordHandednessEvidence, Header(inward)["handedness"]!.GetValue<string>());
         Assert.True(Header(inward)["closed"]!.GetValue<bool>());
         // 6V = p . (q x r) over the one face off the origin: 256^3, negative when wound inward.
         Assert.Equal(-16_777_216L, Header(inward)["signedVolumeX6"]!.GetValue<long>());

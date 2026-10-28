@@ -22,7 +22,23 @@ internal sealed record ShadowkeyZonePlacement(
     ShadowkeyEntity Entity,
     ShadowkeyEntityDef? Definition,
     int? Slot,
-    bool IsResolved);
+    bool IsResolved)
+{
+    /// <summary>
+    ///     True for an id-1 row: InitLevel writes it into the camera entity (0x10025C64..0x10025E84: position, angles,
+    ///     +0x224 = z plus the world's u16 at +0x1A) and creates no entity (42 retail rows, two a zone).
+    /// </summary>
+    public bool IsCameraStart => Entity.EntityId == 1;
+
+    /// <summary>
+    ///     True when InitLevel creates an entity for the row: its id read signed is above 1 (the loader's signed compare
+    ///     with 1 at 0x10025C64; an id below 1 creates nothing, an id of 1 is the camera start). 8,216 of 8,258 retail rows.
+    /// </summary>
+    public bool IsCreated => unchecked((int)Entity.EntityId) > 1;
+
+    /// <summary>True when the zone document composes the row: the game creates its entity and its chain resolves.</summary>
+    public bool IsComposed => IsCreated && IsResolved;
+}
 
 /// <summary>A companion file's facts for the zone header row.</summary>
 /// <param name="Size">The file's byte length.</param>

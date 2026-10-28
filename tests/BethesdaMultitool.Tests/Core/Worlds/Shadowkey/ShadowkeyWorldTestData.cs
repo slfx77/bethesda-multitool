@@ -143,6 +143,7 @@ internal static class ShadowkeyWorldTestData
             BinaryPrimitives.WriteInt32LittleEndian(record[4..], row.Y);
             BinaryPrimitives.WriteInt32LittleEndian(record[8..], row.Z);
             BinaryPrimitives.WriteInt32LittleEndian(record[12..], row.Angle0);
+            BinaryPrimitives.WriteInt32LittleEndian(record[16..], row.Angle1);
             BinaryPrimitives.WriteInt32LittleEndian(record[20..], row.Angle2);
             BinaryPrimitives.WriteUInt16LittleEndian(record[24..], row.Scale);
             BinaryPrimitives.WriteUInt16LittleEndian(record[26..], 0xCCCC);
@@ -229,9 +230,10 @@ internal static class ShadowkeyWorldTestData
     /// <param name="EntityId">The <c>entities.txt</c> id.</param>
     /// <param name="Name">The instance name.</param>
     /// <param name="Script">The script field.</param>
-    /// <param name="Angle0">Angle slot 0.</param>
+    /// <param name="Angle0">Angle slot 0 (the pitch).</param>
+    /// <param name="Angle1">Angle slot 1 (the roll).</param>
     internal sealed record PlacementRow(int X, int Y, int Z, int Angle2, ushort Scale, uint EntityId, string Name,
-        string Script, int Angle0 = 0);
+        string Script, int Angle0 = 0, int Angle1 = 0);
 
     /// <summary>A temporary application directory.</summary>
     internal sealed class Install : IDisposable

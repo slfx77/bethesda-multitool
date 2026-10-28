@@ -37,7 +37,8 @@ public sealed class ShadowkeyPackPreviewSourceTests
         using var identity = JsonDocument.Parse(secondScene.SourceIdentity!);
         Assert.Equal(mounted.Snapshot.Generation, identity.RootElement.GetProperty("sourceGeneration").GetInt64());
         Assert.Equal(1, identity.RootElement.GetProperty("slot").GetInt32());
-        Assert.Equal(new Vector3(20, 0, 0), secondScene.Meshes[0].Primitives[0].Vertices[0].Position);
+        // Slot 1's first corner (20, 0, 0) is shown with its x negated, as 6r51.app draws the record.
+        Assert.Equal(new Vector3(-20, 0, 0), secondScene.Meshes[0].Primitives[0].Vertices[0].Position);
         Assert.Equal(3, ((BethesdaBrowseSource)mounted.Snapshot.Source).Session.Root.Children[0].Children.Count);
     }
 
@@ -125,7 +126,8 @@ public sealed class ShadowkeyPackPreviewSourceTests
         }
         // The seam deliberately returned shared arrays. Later caller mutation must not corrupt the catalog.
         var scene = Assert.IsType<ModelDocument>(source.Prepare(source.CreateSelection(0), TestContext.Current.CancellationToken).Scene);
-        Assert.Equal(new Vector3(10, 0, 0), scene.Meshes[0].Primitives[0].Vertices[1].Position);
+        // The stored second corner (10, 0, 0) is the third shown (corners 0, 2, 1), x negated.
+        Assert.Equal(new Vector3(-10, 0, 0), scene.Meshes[0].Primitives[0].Vertices[2].Position);
         Assert.Equal("same.bin", scene.Name);
     }
 
@@ -279,7 +281,7 @@ public sealed class ShadowkeyPackPreviewSourceTests
             Task.Run(() => source.Prepare(choice, TestContext.Current.CancellationToken), TestContext.Current.CancellationToken)));
         Assert.NotSame(results[0].Scene, results[1].Scene);
         Assert.Equal(Vector3.Zero, results[0].Scene!.Meshes[0].Primitives[0].Vertices[0].Position);
-        Assert.Equal(new Vector3(20, 0, 0), results[1].Scene!.Meshes[0].Primitives[0].Vertices[0].Position);
+        Assert.Equal(new Vector3(-20, 0, 0), results[1].Scene!.Meshes[0].Primitives[0].Vertices[0].Position);
     }
 
     [Theory]

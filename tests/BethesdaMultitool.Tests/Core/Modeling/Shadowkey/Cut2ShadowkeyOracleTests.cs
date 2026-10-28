@@ -369,7 +369,9 @@ public sealed class Cut2ShadowkeyOracleTests
         Compare(mismatches, "sky image original", sky["digests"]!["skins"]![0]!["original"], skyImage.Source!.Original!.Sha256);
         Compare(mismatches, "sky image rgba", sky["digests"]!["skins"]![0]!["rgba"], Digest(StandardPng(skyImage).Rgba()));
 
-        // A3: every placement's matrix, and the blocked-vertex count through the document's own matrices.
+        // A3: every placement's matrix (6r51.app's composite on the mirrored record, schema 2: the nine rotation entries
+        // at row column 13, the translation (rawX, rawY, s16(rawZ) - 64)), and the blocked-vertex count through the
+        // document's own matrices.
         var cells = JsonNode.Parse(document.NativeStates
             .Single(static s => s.Kind == ShadowkeyModelNativeState.ZoneCellsKind).PayloadJson)!;
         var width = cells["width"]!.GetValue<int>();
@@ -384,33 +386,33 @@ public sealed class Cut2ShadowkeyOracleTests
         {
             var fields = placement!.AsArray();
             var index = fields[0]!.GetValue<int>();
-            var resolved = fields[2]!.GetValue<int>() == 1;
+            var composed = fields[12]!.GetValue<int>() == 1;
             var identity = ShadowkeyZoneComposition.EntityIdentity(index);
-            Compare(mismatches, identity + " resolved", resolved, nodes.ContainsKey(identity));
-            if (!resolved || !nodes.TryGetValue(identity, out var node))
+            Compare(mismatches, identity + " composed", composed, nodes.ContainsKey(identity));
+            if (!composed || !nodes.TryGetValue(identity, out var node))
             {
                 continue;
             }
 
             var matrix = node.LocalTransform;
-            var m00 = (float)fields[8]!.GetValue<double>();
-            var m01 = (float)fields[9]!.GetValue<double>();
-            var quarter = fields[7]!.GetValue<int>() % ShadowkeyModelUnits.QuarterTurn == 0;
-            if (!Close(matrix.M11, m00, quarter) || !Close(matrix.M12, m01, quarter) || matrix.M31 != matrix.M12 ||
-                matrix.M32 != -matrix.M11 || matrix.M23 != fields[3]!.GetValue<int>() / 256f ||
+            var rotation = fields[13]!.AsArray().Select(static v => (float)v!.GetValue<double>()).ToArray();
+            float[] actual = [matrix.M11, matrix.M12, matrix.M13, matrix.M21, matrix.M22, matrix.M23, matrix.M31,
+                matrix.M32, matrix.M33];
+            var quarter = new[] { 10, 11, 7 }.All(k => fields[k]!.GetValue<int>() % ShadowkeyModelUnits.QuarterTurn == 0);
+            if (rotation.Length != 9 || Enumerable.Range(0, 9).Any(k => !Close(actual[k], rotation[k], quarter)) ||
                 matrix.M41 != fields[4]!.GetValue<int>() || matrix.M42 != fields[5]!.GetValue<int>() ||
-                matrix.M43 != fields[6]!.GetValue<int>())
+                matrix.M43 != unchecked((short)fields[6]!.GetValue<int>()) - ShadowkeyModelUnits.PlacedOriginDrop)
             {
-                mismatches.Add($"{identity} matrix ({matrix.M11}, {matrix.M12}) against ({m00}, {m01})");
+                mismatches.Add($"{identity} matrix ({string.Join(", ", actual)}) against ({string.Join(", ", rotation)})");
             }
 
             var placed = document.Meshes[document.Nodes[Assert.Single(node.Children)].MeshIndex!.Value].Primitives[0];
             foreach (var point in Points(placed))
             {
-                blocked += Blocked(point, matrix.M11, matrix.M12, matrix.M31, matrix.M32, matrix.M41, matrix.M42,
-                    width, height, flags);
-                blockedLegacy += Blocked(point, matrix.M11, -matrix.M12, matrix.M12, matrix.M11, matrix.M41, matrix.M42,
-                    width, height, flags);
+                blocked += Blocked(point, matrix.M11, matrix.M12, matrix.M21, matrix.M22, matrix.M31, matrix.M32,
+                    matrix.M41, matrix.M42, width, height, flags);
+                blockedLegacy += Blocked(point, matrix.M11, -matrix.M12, 0, 0, matrix.M12, matrix.M11, matrix.M41,
+                    matrix.M42, width, height, flags);
             }
         }
 
@@ -444,7 +446,7 @@ public sealed class Cut2ShadowkeyOracleTests
 
         // A yaw of the other sign changes m01 on an odd quarter turn (exact, so no libm rounding enters).
         var turned = zones.SelectMany(static z => z["placements"]!["rows"]!.AsArray())
-            .Select(static r => r!.AsArray()).First(static r => r[2]!.GetValue<int>() == 1 &&
+            .Select(static r => r!.AsArray()).First(static r => r[12]!.GetValue<int>() == 1 &&
                                                                 Math.Abs(r[7]!.GetValue<int>() % 32768) == 16384);
         var (m00, m01) = ShadowkeyModelUnits.RotationEntries(-turned[7]!.GetValue<int>(), (ushort)turned[3]!.GetValue<int>());
         Assert.Equal((float)turned[8]!.GetValue<double>(), m00);
@@ -477,11 +479,11 @@ public sealed class Cut2ShadowkeyOracleTests
     }
 
     /// <summary>1 when the point lands in a blocked or off-grid cell (the oracle's rule, in binary64).</summary>
-    private static int Blocked(Vector3 point, float m11, float m12, float m31, float m32, float m41, float m42,
-        int width, int height, int[] flags)
+    private static int Blocked(Vector3 point, float m11, float m12, float m21, float m22, float m31, float m32,
+        float m41, float m42, int width, int height, int[] flags)
     {
-        var qx = (double)point.X * m11 + (double)point.Y * 0.0 + (double)point.Z * m31 + m41;
-        var qy = (double)point.X * m12 + (double)point.Y * 0.0 + (double)point.Z * m32 + m42;
+        var qx = (double)point.X * m11 + (double)point.Y * m21 + (double)point.Z * m31 + m41;
+        var qy = (double)point.X * m12 + (double)point.Y * m22 + (double)point.Z * m32 + m42;
         var ix = (int)Math.Floor(qx / 256);
         var iy = (int)Math.Floor(qy / 256);
         return ix < 0 || iy < 0 || ix >= width || iy >= height || (flags[iy * width + ix] & 2) != 0 ? 1 : 0;

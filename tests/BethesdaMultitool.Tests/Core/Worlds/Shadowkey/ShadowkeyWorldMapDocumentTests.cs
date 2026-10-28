@@ -73,6 +73,11 @@ public sealed class ShadowkeyWorldMapDocumentTests
         Assert.Equal(new MapPoint(-512, -2000), placements[4].Position);
         Assert.Equal(ShadowkeyWorldLegend.Element(ShadowkeyWorldLegend.PlacementFamily, 5), placements[5].Id);
         Assert.All(placements, static marker => Assert.Null(marker.Footprint));
+        // Headings: the ground yaw of record +Z under 6r51.app's composite (Angle2 0: map +Y; the door's quarter turn:
+        // map -X). Near miss: no heading (before 2026-10-27).
+        Assert.Equal(Math.PI / 2, placements[0].Heading!.Value, 12);
+        Assert.Equal(Math.PI, placements[1].Heading!.Value, 12);
+        Assert.NotNull(placements[4].Heading);
 
         var triggers = document.Layers[4].Markers;
         Assert.Equal(3, triggers.Count);
@@ -169,7 +174,7 @@ public sealed class ShadowkeyWorldMapDocumentTests
     /// <summary>
     ///     Inspection reads each row back: the door (row 1) with its tile and raw positions, open cell, row, SENT FormID
     ///     (0x49849001, from Python), entity, model, yaw, scale and its <c>.stn</c> lock; row 3's id that entities.txt lacks;
-    ///     row 4 outside the grid with its unapplied Angle0; row 5 on the solid cell; trigger 1 with its tiles and STRG
+    ///     row 4 outside the grid with its applied Angle0; row 5 on the solid cell; trigger 1 with its tiles and STRG
     ///     FormID (0x4A849001); and path point (0, 2).
     /// </summary>
     [Fact]
@@ -195,6 +200,14 @@ public sealed class ShadowkeyWorldMapDocumentTests
         Assert.Contains(Property("Yaw (Angle2)", "16384 (90 degrees at 65,536 a turn)"), door.Properties);
         Assert.Contains(Property("Scale", "1 (raw 256)"), door.Properties);
         Assert.Contains(Property("Lock (.stn)", "resistDisarm[15]"), door.Properties);
+        Assert.Contains(Property("Drawn origin height", "0 (the mesh drawer's -64, 0x10057190)"), door.Properties);
+        Assert.DoesNotContain(door.Properties, static property => property.Key == "Mob settle height");
+
+        // The kind-2 goblin stands on the flat cell (1, 2) at its floor 0; the move clamp keeps a moving mob at 128.
+        var goblin = Describe(presentation, elements, ShadowkeyWorldLegend.Element(ShadowkeyWorldLegend.PlacementFamily, 0));
+        Assert.Contains(goblin.Properties, static property => property.Key == "Mob settle height" &&
+                                                              property.Value.StartsWith("128 (", StringComparison.Ordinal) &&
+                                                              property.Value.Contains("stored at it: no", StringComparison.Ordinal));
         Assert.Contains(Property("Element ID", "0x0100000000000001"), door.Properties);
 
         var ghost = Describe(presentation, elements, ShadowkeyWorldLegend.Element(ShadowkeyWorldLegend.PlacementFamily, 3));
@@ -204,8 +217,12 @@ public sealed class ShadowkeyWorldMapDocumentTests
 
         var trader = Describe(presentation, elements, ShadowkeyWorldLegend.Element(ShadowkeyWorldLegend.PlacementFamily, 4));
         Assert.Contains(Property("Grid cell (column, row)", "outside the grid"), trader.Properties);
-        Assert.Contains(Property("Angle0, Angle1", "5, 0 (not applied: their axis and unit are not established)"),
+        Assert.Contains(Property("Pitch (Angle0), roll (Angle1)",
+                "5, 0 (applied: E = Ry(Angle2 + 0x8000) Rx(Angle0) Rz(-Angle1), 6r51.app 0x10073A70)"),
             trader.Properties);
+        Assert.DoesNotContain(trader.Properties, static property => property.Key == "Angle0, Angle1");
+        // Outside the grid: no settle height.
+        Assert.DoesNotContain(trader.Properties, static property => property.Key == "Mob settle height");
 
         var coin = Describe(presentation, elements, ShadowkeyWorldLegend.Element(ShadowkeyWorldLegend.PlacementFamily, 5));
         Assert.Equal("coin", coin.DisplayName);

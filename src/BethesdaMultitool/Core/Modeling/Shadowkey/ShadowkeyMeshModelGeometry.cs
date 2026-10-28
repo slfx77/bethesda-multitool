@@ -7,7 +7,9 @@ namespace BethesdaMultitool.Core.Modeling.Shadowkey;
 
 /// <summary>The geometry of one Shadowkey mesh record over its UV vertex domain (<see cref="ShadowkeyMeshModelGeometry.Build(ShadowkeyMesh, bool, CancellationToken)" />).</summary>
 /// <param name="Vertices">One vertex per UV index, in stored UV order.</param>
-/// <param name="Indices">The stored UV index triples of the faces, as stored.</param>
+/// <param name="Indices">
+///     The UV index triples of the faces in shown corner order, (T0, T2, T1) (<see cref="ShadowkeyRecordHandedness" />).
+/// </param>
 /// <param name="Owners">The owner record vertex of every UV-domain vertex.</param>
 /// <param name="PointCount">The record's vertex count (unused vertices included).</param>
 /// <param name="Targets">Frames 1 to N-1 as absolute morph targets, or empty.</param>
@@ -28,7 +30,8 @@ internal sealed record ShadowkeyMeshModelGeometryResult(
 /// </param>
 /// <param name="SignedVolumeX6">
 ///     Six times the signed volume, <c>sum of p . (q x r)</c> over the same faces in stored (v0, v1, v2) order, exact
-///     integers; positive is counter-clockwise seen from outside under the right-handed basis.
+///     integers; positive is counter-clockwise seen from outside read right-handed AS STORED. The documents mirror the
+///     record and reverse its corners (<see cref="ShadowkeyRecordHandedness" />), which keeps the sign.
 /// </param>
 internal readonly record struct ShadowkeyMeshWinding(bool Closed, long SignedVolumeX6)
 {
@@ -44,11 +47,14 @@ internal readonly record struct ShadowkeyMeshWinding(bool Closed, long SignedVol
 ///     <para>
 ///         A face stores three vertex indices and three UV indices, and on 226 of 226 retail records every UV index
 ///         belongs to exactly one vertex (the transposed claim holds on 0 records). So vertex i of the primitive is UV
-///         index i: its position is frame 0 of the owning record vertex (exact integers), its texture coordinate is
-///         <c>fl32(U) / fl32(256 x width)</c> and <c>fl32(V) / fl32(256 x height)</c>, one correctly rounded division
-///         each (exact on every retail texture, whose sides are powers of two), values past 1 kept (UVs reach 7.875 x
-///         the texture and the sampler repeats; a sky divides by 256 x 256 whatever its header says, the window its
-///         drawer shows, <see cref="ShadowkeyMesh.SkySide" />); the triangles are the stored UV index triples; and
+///         index i: its position is frame 0 of the owning record vertex with its x negated, as <c>6r51.app</c> draws a
+///         record (<see cref="ShadowkeyRecordHandedness" />; exact integers), its texture coordinate is
+///         <c>fl32(U) / fl32(256 x width)</c> and <c>fl32(V) / fl32(256 x shown rows)</c>, one correctly rounded
+///         division each (exact on every retail texture, whose sides are powers of two), values past 1 kept (UVs reach
+///         7.875 x the texture and the sampler repeats; the game masks v with the WIDTH's mask, so a skin shows
+///         <see cref="ShadowkeyMeshTexelFetch.ShownRows" /> rows; a sky divides by 256 x 256 whatever its header says,
+///         the window its drawer shows, <see cref="ShadowkeyMesh.SkySide" />); the triangles are the stored UV index
+///         triples in shown corner order (T0, T2, T1), the corner order the mirror needs; and
 ///         <see cref="ScenePointIndices" /> carries the owner of every vertex, so both source index spaces survive with
 ///         no welding by value. Unused record vertices stay in the point domain's count; no UV names them, so their
 ///         positions travel in native state instead (<see cref="UnusedVertices" />, the census element
@@ -57,8 +63,8 @@ internal readonly record struct ShadowkeyMeshWinding(bool Closed, long SignedVol
 ///     <para>
 ///         No normals are stored: every vertex normal is zero with <see cref="SceneNormalMode.Flat" /> and a Flat
 ///         <see cref="SceneNormalProvenance" /> (the cut-1c rule for absent normals); the color is white. An animated
-///         record's frames 1 to N-1 become absolute morph targets over the same domain, the owner positions of each
-///         frame, exact integers; frame 0 is the base.
+///         record's frames 1 to N-1 become absolute morph targets over the same domain, the shown (x-negated) owner
+///         positions of each frame, exact integers; frame 0 is the base.
 ///     </para>
 ///     <para>
 ///         The reader refuses (invalid data) a UV index owned by two vertices or used by no face (0 retail), which is
@@ -94,7 +100,11 @@ internal static class ShadowkeyMeshModelGeometry
         return owners;
     }
 
-    /// <summary>The frame-<paramref name="frame" /> positions of the owners, in UV-domain order (exact integers).</summary>
+    /// <summary>
+    ///     The frame-<paramref name="frame" /> positions of the owners, in UV-domain order, AS STORED (exact integers): the
+    ///     native rows and the cover oracle read them so; the documents show them through
+    ///     <see cref="ShadowkeyRecordHandedness.Drawn" /> (<see cref="DrawnOwnerPositions" />).
+    /// </summary>
     public static Vector3[] OwnerPositions(ShadowkeyMesh mesh, IReadOnlyList<int> owners, int frame)
     {
         ArgumentNullException.ThrowIfNull(mesh);
@@ -104,6 +114,18 @@ internal static class ShadowkeyMeshModelGeometry
         for (var i = 0; i < owners.Count; i++)
         {
             positions[i] = mesh.Vertices[frameBase + owners[i]].ToVector3();
+        }
+
+        return positions;
+    }
+
+    /// <summary>The frame-<paramref name="frame" /> owner positions as shown: x negated (<see cref="ShadowkeyRecordHandedness" />).</summary>
+    public static Vector3[] DrawnOwnerPositions(ShadowkeyMesh mesh, IReadOnlyList<int> owners, int frame)
+    {
+        var positions = OwnerPositions(mesh, owners, frame);
+        for (var i = 0; i < positions.Length; i++)
+        {
+            positions[i] = ShadowkeyRecordHandedness.Drawn(positions[i]);
         }
 
         return positions;
@@ -175,10 +197,25 @@ internal static class ShadowkeyMeshModelGeometry
         return new ShadowkeyMeshWinding(IsClosed(directed) || IsClosed(welded), volume);
     }
 
-    /// <summary>The texture coordinate of one stored UV: one correctly rounded float32 division per axis.</summary>
+    /// <summary>
+    ///     The texture coordinate of one stored UV: one correctly rounded float32 division per axis, over the texture
+    ///     <paramref name="width" /> and the <paramref name="height" /> the image holds (a pack record's shown rows,
+    ///     <see cref="ShownRows" />; 256 for a sky).
+    /// </summary>
     public static Vector2 TexCoord(ShadowkeyUv uv, int width, int height)
     {
         return new Vector2(uv.U / (256f * width), uv.V / (256f * height));
+    }
+
+    /// <summary>
+    ///     The rows of a pack record's skin the game shows, min(w, h) (<see cref="ShadowkeyMeshTexelFetch" />): the
+    ///     drawer masks v with the width's mask (0x10056F9C, 0x1005116C), so a skin taller than wide shows its first w
+    ///     rows; a wider skin is read for v &lt; h only (a face reaching past h reads past the skin in the game, diagnosed,
+    ///     never retail).
+    /// </summary>
+    public static int ShownRows(int width, int height)
+    {
+        return ShadowkeyMeshTexelFetch.ShownRows(width, height);
     }
 
     /// <summary>The morph target name of frame <paramref name="frame" /> (1-based over the record's frames).</summary>
@@ -199,14 +236,15 @@ internal static class ShadowkeyMeshModelGeometry
     ///     Builds the UV-domain geometry with the texture coordinates divided by <paramref name="textureWidth" /> x
     ///     <paramref name="textureHeight" /> texels instead of the texture header's sides: a sky's drawer shows a fixed
     ///     256 x 256 window whatever its header declares (<see cref="ShadowkeyMesh.SkyTexels" />), so its coordinates are
-    ///     normalized by that window.
+    ///     normalized by that window, and a pack record's image holds its shown rows (<see cref="ShownRows" />). Positions
+    ///     are shown x-negated and each face's corners reversed (<see cref="ShadowkeyRecordHandedness" />).
     /// </summary>
     public static ShadowkeyMeshModelGeometryResult Build(ShadowkeyMesh mesh, bool includeTargets, int textureWidth,
         int textureHeight, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(mesh);
         var owners = UvOwners(mesh);
-        var basePositions = OwnerPositions(mesh, owners, 0);
+        var basePositions = DrawnOwnerPositions(mesh, owners, 0);
         var vertices = new SceneVertex[owners.Length];
         for (var i = 0; i < vertices.Length; i++)
         {
@@ -223,9 +261,10 @@ internal static class ShadowkeyMeshModelGeometry
         for (var f = 0; f < mesh.Faces.Count; f++)
         {
             var face = mesh.Faces[f];
-            indices[f * 3] = face.T0;
-            indices[f * 3 + 1] = face.T1;
-            indices[f * 3 + 2] = face.T2;
+            var (a, b, c) = ShadowkeyRecordHandedness.DrawnCorners(face.T0, face.T1, face.T2);
+            indices[f * 3] = a;
+            indices[f * 3 + 1] = b;
+            indices[f * 3 + 2] = c;
         }
 
         var targets = new List<SceneMorphTarget>();
@@ -235,7 +274,7 @@ internal static class ShadowkeyMeshModelGeometry
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 targets.Add(new SceneMorphTarget(TargetName(frame), Array.Empty<Vector3>(),
-                    absolutePositions: OwnerPositions(mesh, owners, frame)));
+                    absolutePositions: DrawnOwnerPositions(mesh, owners, frame)));
             }
         }
 

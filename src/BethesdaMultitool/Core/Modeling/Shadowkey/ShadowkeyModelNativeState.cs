@@ -21,7 +21,9 @@ namespace BethesdaMultitool.Core.Modeling.Shadowkey;
 ///         position block's SHA-256, the indices of the record vertices no face names; the raw block with Full), then,
 ///         when the record has such vertices, <see cref="MeshUnusedPositionsKind" /> rows on primitive (0, 0) with their
 ///         per-frame positions at every detail (cut-2 review finding 3: the UV vertex domain carries none of them, so
-///         without these rows their coordinates existed only in the Full raw block).
+///         without these rows their coordinates existed only in the Full raw block), and, for a skin taller than wide,
+///         <see cref="MeshUnshownRowsKind" /> rows per skin with the displayed texels the game never shows (its
+///         rasterizers mask v with the width's mask, so the image holds min(w, h) rows; 2026-10-27).
 ///     </para>
 ///     <para>
 ///         Zone: header, cells (with each cell's prototype index), prototypes (every field, the corner heights included,
@@ -60,7 +62,13 @@ internal static class ShadowkeyModelNativeState
     /// <summary>The kind of the rows holding the unused record vertices' per-frame positions (on primitive 0 of mesh 0).</summary>
     public const string MeshUnusedPositionsKind = "bmt.shadowkey.mesh.unused-positions";
 
-    /// <summary>Values per <see cref="MeshUnusedPositionsKind" /> row, so no payload approaches the character limit.</summary>
+    /// <summary>
+    ///     The kind of the rows holding a skin's displayed texels past its width's rows, which the game never shows (bounded
+    ///     whole-row chunks per skin, only when the skin is taller than wide; retail startooth and urn).
+    /// </summary>
+    public const string MeshUnshownRowsKind = "bmt.shadowkey.mesh.unshown-rows";
+
+    /// <summary>Maximum values per unused-position or unshown-texel row, below the payload character limit.</summary>
     public const int UnusedValuesPerRow = 120_000;
 
     /// <summary>The value layout the <see cref="MeshUnusedPositionsKind" /> rows share.</summary>
@@ -116,7 +124,9 @@ internal static class ShadowkeyModelNativeState
         "header's skin-count word, i.e. the stored texel one word later (a row's last texel shows the next row's first, a " +
         "skin's last the next skin's first, the final skin's last the sequence-count word); the game's own one-word shift, " +
         "reproduced on purpose: 6R51.APP mesh drawer 0x10056EB0 adds 4 words at 0x10056F88 and the skin offset at " +
-        "0x10056F8C and passes the pointer at 0x100577E4 (reverse-engineered and independently verified 2026-10-12)";
+        "0x10056F8C and passes the pointer at 0x100577E4 (reverse-engineered and independently verified 2026-10-12); " +
+        "point sampled (no blend), u and v masked by the WIDTH's mask (0x1005116C): a skin shows min(w, h) rows " +
+        "(2026-10-27)";
 
     /// <summary>
     ///     The texel rule a counted sky's header states (<c>texelSampling</c>): the image is the sky drawer's window, the
@@ -128,7 +138,7 @@ internal static class ShadowkeyModelNativeState
         "texel n + 1 (the last one the sequence-count word); the game's own offset, reproduced on purpose: 6R51.APP sky " +
         "drawer 0x10057890 adds 4 words at 0x10057938, passes the pointer at 0x10058170 and 0x10056EA0, and the span " +
         "loop addresses it with a fixed 256 stride at 0x10056288..0x100562A8 (reverse-engineered and independently " +
-        "verified 2026-10-12)";
+        "verified 2026-10-12); point sampled (0x10056288)";
 
     /// <summary>
     ///     The texel rule an uncounted sky's header states (<c>texelSampling</c>): the image is the sky drawer's window, the
@@ -140,7 +150,7 @@ internal static class ShadowkeyModelNativeState
         "n + 2 for n up to 65,533, n = 65,534 the sequence-count word and n = 65,535 the first sequence's start word; the " +
         "game's own offset, reproduced on purpose: 6R51.APP sky drawer 0x10057890 adds 4 words at 0x10057938, passes the " +
         "pointer at 0x10058170 and 0x10056EA0, and the span loop addresses it with a fixed 256 stride at " +
-        "0x10056288..0x100562A8 (reverse-engineered and independently verified 2026-10-12)";
+        "0x10056288..0x100562A8 (reverse-engineered and independently verified 2026-10-12); point sampled (0x10056288)";
 
     /// <summary>The key rule a pack record's header states (<c>colorKey</c>).</summary>
     public const string MeshColorKey =
@@ -215,6 +225,10 @@ internal static class ShadowkeyModelNativeState
             ["closed"] = winding.Closed,
             ["signedVolumeX6"] = winding.SignedVolumeX6,
             ["sidedness"] = ShadowkeyMeshDocumentBuilder.SidednessEvidence,
+            ["handedness"] = ShadowkeyRecordHandedness.Evidence,
+            ["shownRows"] = displayed
+                ? ShadowkeyMeshTexelFetch.ShownRows(mesh.Textures.Width, mesh.Textures.Height)
+                : ShadowkeyMesh.SkySide,
             ["texelSampling"] = displayed ? DisplayedTexelSampling : SkyTexelSampling(mesh.TextureHeader),
             ["colorKey"] = displayed ? MeshColorKey : SkyColorKey,
             ["keyedTexels"] = displayed
@@ -265,7 +279,70 @@ internal static class ShadowkeyModelNativeState
                 detail == ModelNativeDetail.Full ? (ReadOnlyMemory<byte>?)block.ToArray() : null)
         };
         rows.AddRange(unusedRows);
+        if (displayed)
+        {
+            rows.AddRange(UnshownRows(source, bytes, mesh, detail));
+        }
+
         return rows.AsReadOnly();
+    }
+
+    /// <summary>
+    ///     The <see cref="MeshUnshownRowsKind" /> rows: per skin of a record taller than wide, the displayed texels of rows
+    ///     width..height-1 (the game masks v with the width's mask, 0x1005116C, so it never shows them and the image holds
+    ///     the first rows only). Chunks end at whole texture rows and hold at most <see cref="UnusedValuesPerRow" />
+    ///     texels, with each chunk's exact source extent; none for a square or wide skin.
+    /// </summary>
+    private static List<SceneNativeState> UnshownRows(ShadowkeyMeshDocumentSource source, ReadOnlySpan<byte> bytes,
+        ShadowkeyMesh mesh, ModelNativeDetail detail)
+    {
+        var rows = new List<SceneNativeState>();
+        var width = mesh.Textures.Width;
+        var height = mesh.Textures.Height;
+        if (height <= width)
+        {
+            return rows;
+        }
+
+        // The document builder has required positive u16 sides, so at least one whole row fits the value budget.
+        var rowsPerPayload = UnusedValuesPerRow / width;
+        for (var skin = 0; skin < mesh.Textures.Skins.Count; skin++)
+        {
+            var (offset, _) = mesh.DisplayedSkinTexelBlock(skin);
+            var texels = mesh.DisplayedSkinTexels(skin);
+            for (var firstRow = width; firstRow < height; firstRow += rowsPerPayload)
+            {
+                var rowCount = Math.Min(rowsPerPayload, height - firstRow);
+                var first = firstRow * width;
+                var count = rowCount * width;
+                var values = new JsonNode?[count];
+                for (var index = 0; index < count; index++)
+                {
+                    values[index] = JsonValue.Create(texels[first + index]);
+                }
+
+                var byteOffset = offset + 2 * first;
+                var byteLength = 2 * count;
+                var block = bytes.Slice(byteOffset, byteLength);
+                var payload = new JsonObject
+                {
+                    ["skin"] = skin,
+                    ["width"] = width,
+                    ["height"] = height,
+                    ["firstRow"] = firstRow,
+                    ["rows"] = rowCount,
+                    ["sha256"] = Convert.ToHexStringLower(SHA256.HashData(block)),
+                    ["texels"] = new JsonArray(values),
+                    ["rule"] = ShadowkeyMeshTexelFetch.Evidence
+                };
+                rows.Add(new SceneNativeState(new SceneElementRef(SceneElementKind.Document), MeshUnshownRowsKind,
+                    PayloadVersion, payload.ToJsonString(),
+                    source.Locate(ShadowkeyModelCoverage.UnshownRowsIdentity(skin), byteOffset, byteLength),
+                    detail == ModelNativeDetail.Full ? (ReadOnlyMemory<byte>?)block.ToArray() : null));
+            }
+        }
+
+        return rows;
     }
 
     /// <summary>
@@ -677,6 +754,9 @@ internal static class ShadowkeyModelNativeState
                 var placement = placements[i];
                 row["slot"] = placement.Slot;
                 row["resolved"] = placement.IsResolved;
+                row["cameraStart"] = placement.IsCameraStart;
+                row["composed"] = placement.IsComposed;
+                row["drawnHeight"] = unchecked((short)entity.RawZ) - ShadowkeyModelUnits.PlacedOriginDrop;
                 row["entityKind"] = placement.Definition?.Kind;
                 row["entityName"] = placement.Definition?.Name;
             }
@@ -689,8 +769,11 @@ internal static class ShadowkeyModelNativeState
             ["first"] = first,
             ["count"] = count,
             ["records"] = rows,
-            ["note"] = "raw 24.8 positions (mesh units), s32 angles (slot 2 is the yaw, 65,536 per turn; slots 0 and 1 " +
-                       "are not applied), u16 8.8 scale; the alignment hole is 0xCCCC fill"
+            ["note"] = "raw 24.8 positions (mesh units, z read as s16 by the drawer), s32 angles read as s16: Angle0 " +
+                       "pitch, Angle1 roll, Angle2 yaw (65,536 a turn; E = Ry(Angle2 + 0x8000) Rx(Angle0) Rz(-Angle1), " +
+                       "6r51.app 0x10073A70), u16 8.8 scale; the drawn origin is 64 below z (drawnHeight, 0x10057190); " +
+                       "id-1 rows are the camera start (0x10025C64) and rows below 1 create nothing, neither composed; " +
+                       "the alignment hole is 0xCCCC fill"
         };
     }
 

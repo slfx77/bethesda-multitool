@@ -2,6 +2,7 @@ using System.Diagnostics.CodeAnalysis;
 using System.Numerics;
 using System.Text.Json.Nodes;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Export;
+using BethesdaMultitool.Core.Imaging;
 using Slfx77.Multitool.Core.Models;
 
 namespace BethesdaMultitool.Core.Formats.Travels.Shadowkey;
@@ -16,14 +17,18 @@ namespace BethesdaMultitool.Core.Formats.Travels.Shadowkey;
 ///         <item>
 ///             <b>The basis already matches.</b> The second vertex component is the up axis, which is glTF's
 ///             convention, so nothing here crosses a basis. Applying the NIF path's Z-up to Y-up rotation would
-///             rotate correct data into incorrect data.
+///             rotate correct data into incorrect data. The record is shown as <c>6r51.app</c> draws it: its x negated
+///             and each triangle's corners written in the order 0, 2, 1 (<see cref="ShadowkeyRecordHandedness" />), so
+///             the face normal stays the outward one and the picture is not the game's mirror image.
 ///         </item>
 ///         <item>
 ///             <b>UVs are 8.8 fixed point in texels, not normalised</b>, and they legitimately exceed the texture
 ///             size — the retail pack has pairs reaching 7.875 times the width, which the game samples by wrapping.
-///             glTF expects normalised coordinates, so they are divided by the texture dimensions. That is a
-///             change of unit, not a requantisation: the authored eighths survive exactly, and values outside
-///             0 to 1 are preserved rather than clamped so the wrap still reads correctly.
+///             glTF expects normalised coordinates, so they are divided by the texture width and the shown rows. That
+///             is a change of unit, not a requantisation: the authored eighths survive exactly, and values outside
+///             0 to 1 are preserved rather than clamped so the wrap still reads correctly. The game masks BOTH
+///             coordinates with the width's mask and fetches one texel with no blend
+///             (<see cref="ShadowkeyMeshTexelFetch" />), so the image holds min(w, h) rows and the sampler is Nearest.
 ///         </item>
 ///         <item>
 ///             <b>A face carries separate vertex and UV index triples and no texture index.</b> Extra textures
@@ -78,19 +83,27 @@ internal static class ShadowkeyNeutralSceneAdapter
         for (var index = 0; index < triangles.Positions.Length; index += 3)
         {
             if ((index & 1023) == 0) cancellationToken.ThrowIfCancellationRequested();
-            var normal = FaceNormal(triangles.Positions, index);
+            // Shown as the game draws the record: x negated, corners in the order 0, 2, 1, so the normal stays outward.
+            ReadOnlySpan<int> order = [0, 2, 1];
+            Span<Vector3> drawn =
+            [
+                ShadowkeyRecordHandedness.Drawn(triangles.Positions[index + order[0]]),
+                ShadowkeyRecordHandedness.Drawn(triangles.Positions[index + order[1]]),
+                ShadowkeyRecordHandedness.Drawn(triangles.Positions[index + order[2]])
+            ];
+            var normal = FaceNormal(drawn);
             for (var corner = 0; corner < 3; corner++)
             {
                 vertices[index + corner] = new SceneVertex(
-                    triangles.Positions[index + corner],
+                    drawn[corner],
                     normal,
                     Vector4.One,
-                    Normalise(triangles.TexelUvs[index + corner], mesh.Textures));
+                    Normalise(triangles.TexelUvs[index + order[corner]], mesh.Textures));
             }
         }
 
         var image = new SceneImage($"{mesh.Name}.skin{skin}", Png(mesh, skin));
-        var keyedTexels = mesh.KeyedTexelCount(skin);
+        var keyedTexels = ShownKeyedTexelCount(mesh, skin);
         cancellationToken.ThrowIfCancellationRequested();
         var material = new SceneMaterial(
             $"{mesh.Name}.skin{skin}",
@@ -118,8 +131,10 @@ internal static class ShadowkeyNeutralSceneAdapter
             [new SceneMesh(mesh.Name, [primitive])],
             [material],
             [image],
-            // UVs legitimately exceed the 0 to 1 range and the game wraps, so the sampler must wrap too.
-            [new SceneSampler(SceneTextureWrap.Repeat, SceneTextureWrap.Repeat)],
+            // UVs legitimately exceed the 0 to 1 range and the game wraps, so the sampler must wrap too; the game
+            // fetches one texel with no blend (0x1005116C), so the sampler is Nearest.
+            [new SceneSampler(SceneTextureWrap.Repeat, SceneTextureWrap.Repeat, SceneTextureFilter.Nearest,
+                SceneTextureFilter.Nearest)],
             sourceIdentity: sourceIdentity,
             extrasJson: metadata);
         SceneValidation.Validate(scene, cancellationToken);
@@ -127,29 +142,48 @@ internal static class ShadowkeyNeutralSceneAdapter
     }
 
     /// <summary>The exact triangle normal, which the unrolled form makes well defined per face.</summary>
-    private static Vector3 FaceNormal(Vector3[] positions, int start)
+    private static Vector3 FaceNormal(ReadOnlySpan<Vector3> corners)
     {
-        var normal = Vector3.Cross(
-            positions[start + 1] - positions[start],
-            positions[start + 2] - positions[start]);
+        var normal = Vector3.Cross(corners[1] - corners[0], corners[2] - corners[0]);
         // A degenerate face has no meaningful normal. Emitting a zero vector is what the shared validator
         // rejects, so fall back to up rather than propagate it.
         return normal.LengthSquared() > 1e-12f ? Vector3.Normalize(normal) : Vector3.UnitY;
     }
 
     /// <summary>
-    ///     Converts a texel coordinate to glTF's normalised space. Values outside 0 to 1 are kept, because the
-    ///     source wraps and clamping them would move geometry onto the wrong part of the skin.
+    ///     Converts a texel coordinate to glTF's normalised space over the width and the shown rows
+    ///     (<see cref="ShadowkeyMeshTexelFetch.ShownRows" />). Values outside 0 to 1 are kept, because the source wraps
+    ///     and clamping them would move geometry onto the wrong part of the skin.
     /// </summary>
     private static Vector2 Normalise(Vector2 texels, ShadowkeyTextureSet textures)
     {
-        return new Vector2(texels.X / textures.Width, texels.Y / textures.Height);
+        return new Vector2(texels.X / textures.Width,
+            texels.Y / ShadowkeyMeshTexelFetch.ShownRows(textures.Width, textures.Height));
     }
 
-    /// <summary>Resolves one alternative skin to PNG bytes through the format's own decoder (displayed texels, keyed).</summary>
+    /// <summary>
+    ///     Resolves one alternative skin to PNG bytes through the format's own decoder (displayed texels, keyed), cropped
+    ///     to the rows the game shows (<see cref="ShadowkeyMeshTexelFetch.ShownRows" />).
+    /// </summary>
     private static byte[] Png(ShadowkeyMesh mesh, int skin)
     {
-        return NpcGlbTextureEncoder.EncodePng(mesh.DecodeSkin(skin).ToDecodedTexture());
+        var decoded = mesh.DecodeSkin(skin);
+        var bitmap = decoded.Bitmap;
+        var shown = ShadowkeyMeshTexelFetch.ShownRows(bitmap.Width, bitmap.Height);
+        if (shown != bitmap.Height)
+        {
+            bitmap = new IndexedBitmap(bitmap.Width, shown, bitmap.Indices[..(bitmap.Width * shown)]);
+        }
+
+        return NpcGlbTextureEncoder.EncodePng(bitmap.ToDecodedTexture(decoded.Palette));
+    }
+
+    /// <summary>The displayed 0x0F0F texels of one skin's shown rows (a key past them is never drawn).</summary>
+    private static int ShownKeyedTexelCount(ShadowkeyMesh mesh, int skin)
+    {
+        var shown = ShadowkeyMeshTexelFetch.ShownTexels(mesh.DisplayedSkinTexels(skin), mesh.Textures.Width,
+            mesh.Textures.Height);
+        return shown.Count(static texel => texel == ShadowkeyMesh.MagentaColourKey);
     }
 
     /// <summary>Identifies what this snapshot cannot express before any array is copied.</summary>

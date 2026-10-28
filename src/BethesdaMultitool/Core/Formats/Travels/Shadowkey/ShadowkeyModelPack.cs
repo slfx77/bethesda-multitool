@@ -12,7 +12,9 @@ namespace BethesdaMultitool.Core.Formats.Travels.Shadowkey;
 ///         {64, 128, 160, 256, 386, 512, 1024, 1500} that match neither the texture size nor the
 ///         vertex extents (the table mesh is a 64x64 texture on a line that says <c>256 256</c>).
 ///         They read as a footprint/collision descriptor consumed by the zone <c>.ent</c>/<c>.zon</c>
-///         layer, which is out of scope here.
+///         layer, which is out of scope here. The mesh drawer and the mob height clamp read none of
+///         them (0x10001564..0x100016D0; the footprint loader 0x10060AC0 puts them at entity +0x8C,
+///         +0x8E and +0x90; PARTIAL in the 2026-10-27 verification).
 ///     </para>
 /// </summary>
 internal sealed record ShadowkeyModelPackEntry(

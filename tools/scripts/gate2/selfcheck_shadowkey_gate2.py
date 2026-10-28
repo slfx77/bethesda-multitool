@@ -118,6 +118,17 @@ def synthetic_checks(work):
     fault('slot', slot, 'a texCoord changed', lambda d: d['meshes'][0]['primitives'][0]['vertices'][4]['texCoord'].__setitem__(0, 0.25), 'meshes/0/texCoords', 'A3')
     fault('slot', slot, 'one absolute target lane changed', lambda d: d['meshes'][0]['primitives'][0]['morphTargets'][0]['absolutePositions'][2].__setitem__(1, 1.5),
           'meshes/0/targets/absolutePositions', 'A3')
+    def unmirrored(d):
+        vertex = d['meshes'][0]['primitives'][0]['vertices'][1]
+        vertex['position'][0] = -vertex['position'][0]
+    fault('slot', slot, 'a vertex shown unmirrored (x as stored)', unmirrored, 'meshes/0/positions', 'A3')
+
+    def stored_order(d):
+        indices = d['meshes'][0]['primitives'][0]['indices']
+        indices[1], indices[2] = indices[2], indices[1]
+    fault('slot', slot, 'a face in stored corner order', stored_order, 'meshes/0/indices', 'A3')
+    fault('slot', slot, 'a sampler filtered (not point sampled)',
+          lambda d: d['samplers'][0].__setitem__('minFilter', 'Automatic'), 'document/samplers')
     fault('slot', slot, 'a census kind changed', None, 'coverage/classifications', 'A2',
           info_mutate=lambda i: i['coverage']['classifications'][0].__setitem__('kind', 'NativeOnly'))
     fault('slot', slot, 'a census element Dropped', None, 'coverage/dropped', 'A2',
@@ -131,6 +142,9 @@ def synthetic_checks(work):
           'placements/records')
     fault('zone', zone, 'the sky drawn without its basis map', lambda d: next(n for n in d['nodes'] if n['name'] == 'sky').__setitem__(
         'localTransform', list(hop.IDENTITY)), 'structure/sky')
+    fault('zone', zone, 'the sky at the former MeshToZone placement (unturned, undoubled, unlifted)',
+          lambda d: next(n for n in d['nodes'] if n['name'] == 'sky').__setitem__('localTransform', list(hop.MESH_TO_ZONE)),
+          'structure/sky')
     fault('zone', zone, 'zone units 1/256', lambda d: d['units'].__setitem__('metersPerUnit', 1.0 / 256), 'units')
     fault('zone', zone, 'zone basis Y-up', lambda d: d['sourceBasis'].__setitem__('up', [0, 1, 0]), 'basis')
 

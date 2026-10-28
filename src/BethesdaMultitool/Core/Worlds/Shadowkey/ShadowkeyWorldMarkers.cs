@@ -1,5 +1,6 @@
 using System.Globalization;
 using BethesdaMultitool.Core.Formats.Travels.Shadowkey;
+using BethesdaMultitool.Core.Modeling.Shadowkey;
 using Slfx77.Multitool.Core.Maps;
 
 namespace BethesdaMultitool.Core.Worlds.Shadowkey;
@@ -27,9 +28,12 @@ internal sealed record ShadowkeyWorldMarkerSet(
 ///         places its mesh at; the three retail rows parked outside delfhide's grid and the 17 on blocked cells are placed
 ///         as stored. The category is the kind column of the row its id names in <c>entities.txt</c>; the label is the
 ///         row's script field without its directory and its <c>.s</c> (the script the game runs for the instance), else the
-///         entity's name without its <c>!</c>, else the instance name. No heading is drawn: the Angle2 yaw's sign and unit
-///         are measured for the zone reader's placement matrix, but the meshes' map footprints are not (the
-///         <c>models.txt</c> width and height columns are undecoded).
+///         entity's name without its <c>!</c>, else the instance name. The heading
+///         (<see cref="ShadowkeyModelUnits.PlacementHeading" />) is the yaw of the record's +Z (the declared mesh forward,
+///         Assumed) under <c>6r51.app</c>'s placed composite (0x10073A70), projected on the ground; null for a placement
+///         pitched exactly upright and for an id-1 row (the camera start, no mesh). It is marker data: no footprint is
+///         drawn (the <c>models.txt</c> width and height columns are a collision footprint not yet modeled, SK-19) and
+///         Shared draws no directional icon for a placement, so nothing on the map turns with it yet.
 ///     </para>
 ///     <para>
 ///         <b>Triggers.</b> A <c>.zon</c> rectangle spans whole tiles X0 to X1 and Y0 to Y1, inclusive; its marker stands at
@@ -42,9 +46,10 @@ internal sealed record ShadowkeyWorldMarkerSet(
 ///         Retail: three UmbraKeth paths in the crypts (23, 31 and 32 points) and four "New Path" rows with no point.
 ///     </para>
 ///     <para>
-///         <b>Not placed:</b> a start position (no file of the zone names one: no placement's name or script and no
-///         trigger label marks the player's start; the zone scripts call <c>SetCameraStart</c> per arrival, and the scripts
-///         are not parsed), the <c>.stn</c> lock rows (they join placements by instance name and are shown in a placement's
+///         <b>Not placed:</b> a start pose (the zone's id-1 <c>.ent</c> rows are the camera start InitLevel reads,
+///         0x10025C64: they keep their dots, labeled as stored; the start pose itself, and the scripts'
+///         <c>SetCameraStart</c> per arrival, are the script-state lane's), the <c>.stn</c> lock rows (they join
+///         placements by instance name and are shown in a placement's
 ///         inspection), and the <c>.sta</c> leftover revision of azra's placements.
 ///     </para>
 /// </remarks>
@@ -121,7 +126,8 @@ internal static class ShadowkeyWorldMarkers
             var resolution = zone.Resolutions[index];
             placements.Add(new MapMarker(ShadowkeyWorldLegend.Element(ShadowkeyWorldLegend.PlacementFamily, index),
                 ShadowkeyWorldFrame.FromRaw(row.RawX, row.RawY), PlacementLabel(row, resolution.Entity),
-                ShadowkeyWorldLegend.Category(resolution.Entity?.Kind)));
+                ShadowkeyWorldLegend.Category(resolution.Entity?.Kind),
+                heading: row.EntityId == 1 ? null : ShadowkeyModelUnits.PlacementHeading(row)));
         }
 
         return new ShadowkeyWorldMarkerSet(triggers, areas, points, lines, placements);

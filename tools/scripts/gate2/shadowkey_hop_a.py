@@ -24,8 +24,9 @@ Checks per sample (each mismatch is recorded at its own label, so a control is j
                  placement structure, the diagnostics.
   A2 coverage    the census of ``mesh fidelity``'s coverage against the cover tool's (``mesh_coverage`` or the zone
                  expectation's), in order, with NativeOnly reasons and nothing Dropped.
-  A3 geometry    slot: per skin mesh the UV-domain positions, texture coordinates, flat zero normals, white colors, point
-                 indices and stored UV triangles; the absolute morph targets of every frame; the clip key times and
+  A3 geometry    slot: per skin mesh the UV-domain positions (x negated), texture coordinates (V over the shown rows),
+                 flat zero normals, white colors, point indices and UV triangles in shown corner order (T0, T2, T1);
+                 the absolute morph targets of every frame (x negated); the clip key times and
                  one-hot Step weights of every track; each skin's PNG decoded against the x17 expansion; the unused
                  vertices' per-frame positions. Zone: the terrain by the independent face rule (``terrain_triangles``:
                  per node the primitives in first-use order of kind, texture and row, three vertices a drawer triangle
@@ -33,9 +34,11 @@ Checks per sample (each mismatch is recorded at its own label, so a control is j
                  list, each bound to its variant material), every light-row variant (its material opaque, unlit and
                  single-sided, its sampler Repeat and Nearest, its derived image the base texture's indices with the
                  .zlu row as PLTE, x17), the palette entries
-                 and key and the light table, every .ztx texture (stored and top row first), the sky record, every
-                 placement's matrix (exact on quarter turns, within one float32 step otherwise), the placed slot's
-                 geometry and the blocked-vertex counts through the document's own matrices (document and legacy map).
+                 and key and the light table, every .ztx texture (stored and top row first), the sky record (mirrored,
+                 corners reversed), every composed placement's matrix (6r51.app's composite: the nine rotation entries
+                 exact on quarter turns, within one float32 step otherwise; the translation (x, y, s16(z) - 64)), the
+                 placed slot's geometry and the blocked-vertex counts through the document's own matrices (document
+                 and legacy map).
   expectations   the runtime decode reproduces the checked-in cover expectations record of the payload (header,
                  sections, coverage, document shape, digests, diagnostics, probe; for a zone every field of
                  ``zone_expectation``), so the run is tied to the expectations the C# Bucket-B tests pin.
@@ -51,6 +54,11 @@ record's skin image holds the DISPLAYED texels (``cover.displayed_skin_blocks``,
 0x0F0F at alpha 0 and a Mask material where a skin displays it; a sky shows its drawer's 256 x 256 window
 (``cover.sky_window_block``: the stored texels one word later on the counted header, two on the uncounted one), opaque,
 with its texture coordinates over 256 x 256 (reverse-engineered and verified 2026-10-12).
+
+The placed composite follows the game (read and emulated from 6R51.APP 2026-10-27; ``shadowkey_cover.py``'s docstring):
+every document shows a record mirrored in x with its corners reversed (``cover.drawn_positions``,
+``cover.drawn_triangles``), a skin's image holds its shown rows (``cover.shown_skin_blocks``), every sampler is
+Repeat/Nearest, the sky node carries ``cover.sky_matrix`` and an id-1 or uncreated row is not composed.
 """
 
 import base64
@@ -77,6 +85,9 @@ METERS_PER_UNIT = 1.0 / 512
 MESH_BASIS = {'up': [0, 1, 0], 'forward': [0, 0, 1], 'handedness': 'RightHanded', 'provenance': 'Assumed'}
 ZONE_BASIS = {'up': [0, 0, 1], 'forward': [0, -1, 0], 'handedness': 'RightHanded', 'provenance': 'Assumed'}
 MESH_TO_ZONE = [1, 0, 0, 0, 0, 0, 1, 0, 0, -1, 0, 0, 0, 0, 0, 1]
+# The sky node's transform since 2026-10-27 (6r51.app's sky composite; MESH_TO_ZONE was the former, the control).
+SKY_MATRIX = cover.sky_matrix()
+MESH_SAMPLER = ['Repeat', 'Repeat', 'Nearest', 'Nearest']
 IDENTITY = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]
 SKIN_CONTAINER = 'shadowkey-skin-rgb444'
 TEXTURE_CONTAINER = 'shadowkey-ztx-indices'
@@ -233,12 +244,13 @@ def original_bytes(image):
 
 
 def owner_positions(record, frame, owners):
-    return np.asarray(cover.frame_positions(record, frame, owners), dtype=np.float32).reshape(-1, 3)
+    """The owners' frame-``frame`` positions as the documents show them (x negated, ``cover.drawn_positions``)."""
+    return np.asarray(cover.drawn_positions(record, frame, owners), dtype=np.float32).reshape(-1, 3)
 
 
-def stored_triangles(record):
-    faces = record['faces']
-    return [faces[6 * f + 3 + k] for f in range(record['face_count']) for k in range(3)]
+def drawn_triangles(record):
+    """The faces' UV index triples in shown corner order (T0, T2, T1), ``cover.drawn_triangles``."""
+    return cover.drawn_triangles(record)
 
 
 def nibble_rgba(block, factor=17, keyed=False):
@@ -277,7 +289,7 @@ class SlotSource:
         self.closed, self.volume = cover.winding(self.record)
         self.animated = self.record['frames'] > 1
         self.skins = self.record['skins']
-        self.shown = cover.displayed_skin_blocks(self.record)
+        self.shown = cover.shown_skin_blocks(self.record)
 
 
 def slot_fields(recorder, source, document, pin_sha256):
@@ -344,7 +356,8 @@ def slot_fields(recorder, source, document, pin_sha256):
                  for m in document.get('materials') or []]
     recorder.equal('document/materials', materials,
                    [[[1, 1, 1, 1], k, 'Mask' if has_key(source.shown[k]) else 'Opaque', False, True] for k in range(skins)])
-    recorder.equal('document/samplers', [[s.get('wrapU'), s.get('wrapV')] for s in document.get('samplers') or []], [['Repeat', 'Repeat']])
+    recorder.equal('document/samplers', [[s.get('wrapU'), s.get('wrapV'), s.get('minFilter'), s.get('magFilter')]
+                                         for s in document.get('samplers') or []], [MESH_SAMPLER])
     for k, image in enumerate((document.get('images') or [])[:skins]):
         block = source.shown[k]
         data, original = original_bytes(image)
@@ -353,7 +366,7 @@ def slot_fields(recorder, source, document, pin_sha256):
                        [SKIN_CONTAINER, SKIN_CONTAINER, sha256_bytes(block), sha256_bytes(block)])
         descriptor = source_row.get('descriptor') or {}
         recorder.equal('images/%d/descriptor' % k, [descriptor.get('width'), descriptor.get('height'), descriptor.get('bitsPerPixel')],
-                       [record['width'], record['height'], 16])
+                       [record['width'], cover.shown_rows(record['width'], record['height']), 16])
     animations = document.get('animations') or []
     if source.animated:
         for c, clip in enumerate(animations[:len(record['sequences'])]):
@@ -380,7 +393,7 @@ def slot_geometry(recorder, source, document, rgba_factor=17):
     owners = np.asarray(source.owners, dtype=np.int64)
     base = owner_positions(record, 0, source.owners)
     uv = cover.texcoords(record).reshape(-1, 2)
-    triangles = stored_triangles(record)
+    triangles = drawn_triangles(record)
     targets = None
     if source.animated:
         targets = np.stack([owner_positions(record, f, source.owners) for f in range(1, record['frames'])])
@@ -809,19 +822,23 @@ def zone_fields(recorder, zone, document, pin_sha256, pins):
     recorder.equal('structure/sky', [sky[1].get('localTransform') if sky else None,
                                      ((sky[1].get('presentation') or {}).get('isSky')) if sky else None,
                                      mesh_by_suffix(document, ' sky')[0] is not None],
-                   [MESH_TO_ZONE, True, True])
+                   [SKY_MATRIX, True, True])
     recorder.equal('structure/palettes', len(document.get('palettes') or []), 1)
     recorder.equal('diagnostics', sorted({d.get('code') for d in document.get('diagnostics') or []}), facts['diagnostics'])
 
 
-def placement_matrix(m00, m01, raw_scale, x, y, z, legacy=False):
-    """The row-major 16 entries of the plan's placement matrix ([[m00, m01, 0], [0, 0, s], [m01, -m00, 0]] plus the raw
-    translation); ``legacy`` is the (x, y, z) to (x, z, y) map with +yaw ([[m00, -m01, 0], [0, 0, s], [m01, m00, 0]]),
-    the A3 control's oracle."""
+def placement_matrix(rotation, x, y, z):
+    """The row-major 16 entries of the placement matrix: 6r51.app's composite (``cover.placement_rotation``, nine
+    entries row-major) plus the translation (x, y, s16(z) - 64)."""
+    r = rotation
+    return [r[0], r[1], r[2], 0, r[3], r[4], r[5], 0, r[6], r[7], r[8], 0, x, y, cover.s16(z) - cover.PLACED_ORIGIN_DROP, 1]
+
+
+def legacy_matrix(m00, m01, raw_scale, x, y, z):
+    """The A3 legacy control's oracle: the (x, y, z) to (x, z, y) map with +yaw ([[m00, -m01, 0], [0, 0, s],
+    [m01, m00, 0]]) and the drawn translation."""
     s = float(np.float32(raw_scale / 256.0))
-    if legacy:
-        return [m00, -m01, 0, 0, 0, 0, s, 0, m01, m00, 0, 0, x, y, z, 1]
-    return [m00, m01, 0, 0, 0, 0, s, 0, m01, -m00, 0, 0, x, y, z, 1]
+    return [m00, -m01, 0, 0, 0, 0, s, 0, m01, m00, 0, 0, x, y, cover.s16(z) - cover.PLACED_ORIGIN_DROP, 1]
 
 
 def close_float32(actual, expected, exact):
@@ -856,7 +873,7 @@ def blocked(points, m, zmp, legacy=False):
 
 
 def placement_geometry(recorder, zone, document, rule='document'):
-    """A3 of the placements: per resolved row the helper node's matrix against the plan's (``rule`` 'document'; the
+    """A3 of the placements: per composed row the helper node's matrix against the composite (``rule`` 'document'; the
     controls pass 'swapped-yaw' or 'legacy'), the placed slot, the placed geometry of each distinct slot, and the blocked
     counts through the document's own matrices. Returns the first label each rule reaches, for the controls."""
     rows = zone.facts['placements']['rows']
@@ -868,28 +885,32 @@ def placement_geometry(recorder, zone, document, rule='document'):
     blocked_legacy = 0
     first_label = None
     for row in rows:
-        index, slot, resolved, raw_scale, x, y, z, angle, m00, m01 = row
+        index, slot, resolved, raw_scale, x, y, z, angle, m00, m01, angle0, angle1, composed, rotation = row
         label = 'placements/%d' % index
         hit = nodes.get('ent:%d' % index)
-        if (hit is not None) != bool(resolved):
-            recorder.fail(label + '/presence', 'presence', 'node ent:%d %s, the oracle resolves the row %s' % (
-                index, 'present' if hit else 'absent', 'to slot %r' % slot if resolved else 'to nothing'))
+        if (hit is not None) != bool(composed):
+            recorder.fail(label + '/presence', 'presence', 'node ent:%d %s, the oracle %s' % (
+                index, 'present' if hit else 'absent', 'composes the row (slot %r)' % slot if composed else
+                'does not compose the row (unresolved, camera start or uncreated)'))
             continue
-        if not resolved:
+        if not composed:
             continue
         _, node = hit
-        quarter = angle % cover.QUARTER_TURN == 0
+        quarter = all(a % cover.QUARTER_TURN == 0 for a in (angle0, angle1, angle))
         if rule == 'swapped-yaw':
-            m00, m01 = cover.placement_entries(-angle, raw_scale)
-        expected = placement_matrix(m00, m01, raw_scale, x, y, z, legacy=(rule == 'legacy'))
+            expected = placement_matrix(cover.placement_rotation(angle0, angle1, -angle, raw_scale), x, y, z)
+        elif rule == 'legacy':
+            expected = legacy_matrix(m00, m01, raw_scale, x, y, z)
+        else:
+            expected = placement_matrix(rotation, x, y, z)
         actual = node.get('localTransform') or []
         recorder.compared += 1
-        # Entries 0, 1, 8 and 9 carry the cosine and sine: exact on a quarter turn, within one float32 step otherwise;
-        # within the matrix they must repeat exactly (M31 = M12, M32 = -M11), as the C# Bucket-B test pins them.
-        consistent = len(actual) == 16 and np.float32(actual[8]) == np.float32(actual[1]) and np.float32(actual[9]) == -np.float32(actual[0])
-        if not consistent or not all(close_float32(a, e, quarter or k not in (0, 1, 8, 9)) for k, (a, e) in enumerate(zip(actual, expected))):
-            recorder.fail(label + '/matrix', 'value', 'reader %s, oracle %s (angle %d, scale %d%s)' % (
-                common.short(actual), common.short(expected), angle, raw_scale, '' if consistent else '; M31/M32 do not repeat M12/-M11'))
+        # The nine rotation entries: exact on quarter turns of all three angles, within one float32 step otherwise (the
+        # cosine of another libm may differ in its last bit, as the C# Bucket-B test allows); the rest exact.
+        if len(actual) != 16 or not all(close_float32(a, e, quarter or k in (3, 7, 11, 12, 13, 14, 15))
+                                        for k, (a, e) in enumerate(zip(actual, expected))):
+            recorder.fail(label + '/matrix', 'value', 'reader %s, oracle %s (angles %d, %d, %d, scale %d)' % (
+                common.short(actual), common.short(expected), angle0, angle1, angle, raw_scale))
             if first_label is None:
                 first_label = label + '/matrix'
         children = node.get('children') or []
@@ -913,7 +934,7 @@ def placement_geometry(recorder, zone, document, rule='document'):
             placed_checked.add(slot)
             positions, _, _, _ = vertex_arrays(primitive)
             recorder.floats('placed/%d/positions' % slot, positions, owner_positions(record, 0, owners))
-            recorder.ints('placed/%d/indices' % slot, primitive.get('indices') or [], stored_triangles(record))
+            recorder.ints('placed/%d/indices' % slot, primitive.get('indices') or [], drawn_triangles(record))
             recorder.ints('placed/%d/pointIndices' % slot, (primitive.get('pointIndices') or {}).get('values') or [], owners)
             recorder.equal('placed/%d/targets' % slot, len(primitive.get('morphTargets') or []), 0)
         vertices = primitive.get('vertices') or []
@@ -1085,7 +1106,7 @@ def zone_geometry(recorder, zone, document, rule=None):
         positions, _, _, uvs = vertex_arrays(primitive)
         recorder.floats('sky/positions', positions, owner_positions(zone.sky, 0, zone.sky_owners))
         recorder.floats('sky/texCoords', uvs, cover.texcoords(zone.sky, sky=True).reshape(-1, 2))
-        recorder.ints('sky/indices', primitive.get('indices') or [], stored_triangles(zone.sky))
+        recorder.ints('sky/indices', primitive.get('indices') or [], drawn_triangles(zone.sky))
         recorder.ints('sky/pointIndices', (primitive.get('pointIndices') or {}).get('values') or [], zone.sky_owners)
         material = (document.get('materials') or [])[primitive['materialIndex']] if isinstance(primitive.get('materialIndex'), int) else {}
         image_index = (material.get('texture') or {}).get('imageIndex')
@@ -1161,11 +1182,11 @@ def run_zone_control(name, sample_id, zone, document, info, pristine, work_dir):
         return common.control_verdict(control, fields.check, pristine['A1'], 'cells/prototype', 'value')
     recorder = common.Recorder(probe_result.check(CHECK_A3 + ' (control)'))
     rows = zone.facts['placements']['rows']
-    resolved = [row for row in rows if row[2]]
+    resolved = [row for row in rows if row[12]]
     if name in (CONTROL_ZONE_YAW, CONTROL_ZONE_LEGACY):
         rule = 'swapped-yaw' if name == CONTROL_ZONE_YAW else 'legacy'
         if rule == 'swapped-yaw':
-            target = next((row for row in resolved if cover.placement_entries(-row[7], row[3]) != cover.placement_entries(row[7], row[3])), None)
+            target = next((row for row in resolved if cover.placement_rotation(row[10], row[11], -row[7], row[3]) != row[13]), None)
         else:
             target = resolved[0] if resolved else None
         control = common.control_record(name, None)
