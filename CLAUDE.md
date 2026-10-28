@@ -1658,6 +1658,7 @@ classic map info <file> [-e <entry>]       # Map dimensions, levels, .INF refs, 
 classic map export <file> -o <dir>         # Arena: textured top view PNG (below); other formats: layers (--scale px/voxel)
 classic map export <DF root> --world-entry <id> -o <dir>  # Daggerfall: an exterior's, wilderness's or dungeon's textured top view (TEXTURED TOP VIEWS above)
 classic map export <PSP tree|ISO|CHD> --world-entry oblivion-psp/zone/<key> -o <dir>  # Oblivion PSP (`815afdca7`): the 2D map's default top view through the map's own surfaces (BuildTopViewAsync; a failed instance refuses), <entry id>_top.png (e.g. oblivion-psp_zone_shelf_top.png; characters outside A-Z a-z 0-9 _ - . as _), --scale an existing power-of-two level in px a world unit (automatic: the finest within 4,096 px); --colors stored = the stored-color world picture (no placed objects or markers, its own size, no --scale), <entry id>_stored.png; --storey and the Arena options refuse; both PNGs STAGED (OblivionPspTopViewCommandSupport, OblivionPspMapExportCommandTests)
+classic map export <BoS install|disc image|level .DDF/.CLP> [-e <level>] -o <dir>  # Brotherhood of Steel (`ad9256013`): -e a level identity (bos/level/data/c1/bar), directory code or long name, ignoring case (a level file names its own); --colors textures (default)|lighting|height|automap|all writes <code>_top/_lighting/_height/_automap.png (the ladder level the map's tiles render, the height ramp's range printed; the automap at its 0.12 grid, north up); --scale = pixels per 16 world units, a power of two from the ladder's coarsest level to 64 (4 a unit), automatic within 4,096 pixels; REFUSED by name: a scale the ladder lacks (the range named), an existing output (before any is written), --colors diagnostic or stored, --location, --weather, --thin-walls off; each PNG STAGED (a canceled or failed picture leaves no partial PNG, earlier ones stay); any other input and a Daggerfall --world-entry refuse lighting, height and all (BosMapCommandSupport, BosMapExportCommandTests)
 #   Arena .MIF (LZHUF layers) and .RMD (word-RLE wilderness chunks); -e reads from GLOBAL.BSA.
 #   ⚑ Arena orientation READ from ACD/A.EXE (2026-10-07, v1.04/1.06/1.07): column = x>>7 runs EAST to WEST, row = z>>7 NORTH to SOUTH; heading 0 S / 0x80 W / 0x100 N / 0x180 E, clockwise; 3D view proper, so the ArenaYFlip GLB is not mirrored; the sun rises in compass-WEST. docs/formats/arena-orientation-20261007.md
 #   ⚑ Arena FLATS READ from ACD.EXE (2026-10-09, investigator + verifier, TestOutput/arena-flats-re-20261009{,-verify}/REPORT.md, verifier binding): MAP1 (w>>12)==8 without bit 0x0200 = flat w & 0xFF; low bytes in ITEM[32..81] become entities (unset 0xFF slots match); FLOR low byte n = flat n-1 on a MAP1 block's top, n off a block; FLOR n itself in ITEM[32..95] is deleted (0000:47D7). Anchor = voxel centre, bottom edge at -base + Y; one texel = one unit, x4 F bit 2, x2 F bit 6 on .IMG only; camera-plane billboard; index 0 transparent; .DFA frame = (counter mod 256) mod n. ⛔ "snow deletes items 17-20, 29" is refuted. 9,353 drawn in the 271 INFO levels. BMT: ArenaFlatRules + ArenaSceneFlats (day, clear; frame 0).
@@ -2070,9 +2071,15 @@ classic map export <PSP tree|ISO|CHD> --world-entry oblivion-psp/zone/<key> -o <
 #     Auxiliary: Shared refuses an Auxiliary image in both lowerings, so the reader lowers the alpha itself.
 #     Object alpha (`140bba4a`, BosObjectAlpha): per (mesh, texture) document by the mesh's
 #     ALPHA_1 class, its batches' PRIM (0x11C = blending off: apple, hardwood, Chain-Link Gate) and the texture's UPLOADED
-#     texels: 0x01 OPAQUE / MASK / BLEND over 1 - At/128, 0x09 and 0x29 opaque apart from holes, 0x48 BLEND At/128
-#     standing in for additive; PS2 185 of 1,496 documents no longer opaque; the Xbox class and blending from
-#     BosObjectAlphaTable (flags & 0x18 misses 12 tags); record +0x08 bit 4 (no depth write) is counted, not drawn.
+#     texels: 0x01 OPAQUE / MASK / BLEND over 1 - At/128, 0x09 and 0x29 opaque apart from holes, 0x48 ADDITIVE over
+#     At/128 (`ad9256013`, rule object-alpha/2: Shared's SRC_ALPHA / ONE, no depth write; the game's 44 depth-writing
+#     Glowing Radscorpion placements are the one depth deviation (524 placements on each disc, 480 without a depth
+#     write: BosLevelSceneAdditiveRetailTests); the sum runs in linear light, the GS adds display codes; ⚠ the objects
+#     are lit (unlit false), so a GLB takes Shared's brightness-alpha BLEND fallback, material/alpha Degraded
+#     material.blend-rendering-unverified (Read in ModelGltfBlendPreparation at the unchanged Shared pin; no test pins
+#     the GLB route), until Shared request S-1 lands); PS2 185 of 1,496 documents no longer opaque; the Xbox class and
+#     blending from BosObjectAlphaTable (flags & 0x18 misses 12 tags); record +0x08 bit 4 (no depth write) is counted,
+#     not drawn.
 #     S11 (`abfa8d6c`; V-LIGHT investigator + verifier, docs/formats/bos-vertex-lighting-20261013.md):
 #     the world vertex color Cf = min(255, B + A + floor(sum C att)), att = clamp(1 - d^2 / r^2, 0, 1), bit-exact (VU1
 #     toward zero); B = BosLevelAmbient's start state, A = record +0xC0..+0xC2. ⚠ The FIRST THREE lights the grid lists,
@@ -2087,9 +2094,20 @@ classic map export <PSP tree|ISO|CHD> --world-entry oblivion-psp/zone/<key> -o <
 #     Automap (`ce0a9b7c`; BosAutomap + BosAutomapPlacement + BosLevelWorldMapBuilder; V-PSMT4 investigator + verifier
 #     2026-10-13): world +0x6C. PS2: flags 0x2450, a 16-word CLUT (index i = word i), texels routed on the second
 #     BITBLTBUF DPSM: 0x14 one low-nibble-first stream (10 levels, no row padding), 0 the PSMT4 pages' memory image (44,
-#     closed form, one or two IMAGE packets); Xbox P8 (alpha read as a' / 2, assumed). Explore > Maps shows it as every
-#     level's 2D map, fully revealed, north up, placed by spec 13.4 (112/112 Player1 starts on drawn texels), with the
-#     starts as markers. Bucket B: BosLevelWorldAutomapRetailTests.
+#     closed form, one or two IMAGE packets); Xbox P8 (alpha read as a' / 2, assumed). Explore > Maps shows it as one 2D
+#     layer (fully revealed, north up, placed by spec 13.4: 112/112 Player1 starts on drawn texels) beside the textured
+#     top view bos.top (`ad9256013`; the scene document the 3D view draws, up-facing fronts, scene.collision hidden;
+#     visible by default; BAR's world keeps 37,019 PS2 / 37,018 Xbox of its 90,404 triangles after the document's
+#     float32 placement), bos.lighting (S11 Cf alone, 0x80 = code 128, world elements only, cutout holes filled) and
+#     bos.height (the highest drawn surface, a gray ramp per level; BAR's world alone spans -2 to 134.75 on PS2; the
+#     ground tables' walkable height is another layer, not drawn: they agree within 0.5 on 8% to 49% of texels), one
+#     exclusive group bos.raster, streamed through TopDownTileSource at 4 px a unit with the reduction bounded at 2
+#     steps (TopDownBuildOptions.MaximumReductionSteps; a coarser level is a 4 x 4 box of its base level), with the
+#     starts as markers, the placed objects (bos.objects) and actors (bos.actors) as markers sharing their 3D instances'
+#     ids; actors and their held weapons stay out of the top view (owner call O-4). ⚠ The automap traces the GROUND
+#     PATCHES, not the drawn top (chamfer BAR 0.53 vs 2.79): register a layer against the ground, never pin an exact
+#     overlay (the 13.4 center leaves up to 6 texels, LAB_3B). docs/formats/bos-map-layers-20261028.md. Bucket B:
+#     BosLevelWorldAutomapRetailTests, BosLevelWorldTopViewRetailTests, BosLevelSceneAdditiveRetailTests.
 #     S9c (`1d94cbb8`; .anm and Xbox-hardpoint RE, each investigator + verifier,
 #     docs/formats/bos-actor-animation-20261013.md, spec 15.5): actors rest at frame 0 of their rest animation and hold
 #     every weapon they spawn on BOTH consoles (up to three; the 24 dual-wielders per console add a left-hand weapon)
@@ -2123,7 +2141,7 @@ classic map export <PSP tree|ISO|CHD> --world-entry oblivion-psp/zone/<key> -o <
 #     point query 0x001A92A8 is never an actor's ground, and 0x001A9C20 is no movement test (an item scatter). ⚠ A single
 #     shipped sweep with a walking frame's gravity dz blocks a rise of 11 that the game climbs (its body hovers 0.2 to
 #     0.4 up): test 12 from the floor under the feet. scene.collision is off by default (ClassicWorldAdapter.HiddenLayerSets,
-#     also in `render classic-world`); the 2D view is the level's automap (above). ⚠ Placements are Marker-role
+#     also in `render classic-world`); the 2D view's layers are above. ⚠ Placements are Marker-role
 #     nodes: the world path lowers node roles in Shared (canonical 1a53a35d, pinned by `748731f4`), so every level opens
 #     in Explore > Maps and `render classic-world`. Since Shared packs scene texture staging into shared 64 MiB
 #     upload pages (canonical 1d2b9f18, pinned by `b5b9cdc1`; before, each texture had its own upload buffer, 64 KiB
@@ -2132,6 +2150,20 @@ classic map export <PSP tree|ISO|CHD> --world-entry oblivion-psp/zone/<key> -o <
 #     budget on both consoles (predicted 543.8 MiB: 233 MiB of staging peak beside 310 MiB of textures, so only
 #     bounded staging or a larger budget admits it) and PS2 LAB_2B the separate scene buffer budget (Xbox LAB_2b has
 #     no world).
+#     ⚑ Per-object instances (`ad9256013`, docs/formats/bos-level-instances-20261028.md): the scene places one
+#     WorldSceneInstance per part the scene reader reads (BosLevelSceneModelReader.ReadParts; Read is Compose over the
+#     same parts, one decode path for scene info/convert), in its composition order: the world (0x40.., <level>#world),
+#     every placed object (0x02 | placement index) and actor (0x03 | index), every drawn held weapon (0x04 | slot << 16
+#     | actor index; 1,047 PS2 / 1,045 Xbox) at the composition's transforms
+#     (<level>#object/<#MESH[/#TEXTURE][@#ANIM]>), the ground (0x40..01, <level>#ground, its scene.collision set). A 3D
+#     click inspects one (BosLevelWorldElementTable: class, record, mesh and texture homes, alpha, pose, weapons with
+#     hardpoints; the 5 CRB_2 empty-hardpoint weapons get no instance and no marker, owner call O-7, and are listed with
+#     the reason); the bare level key still composes the level (a fresh read). The 2D map's bos.objects and bos.actors
+#     markers carry the SAME ids, decided by the placed-object pass's own record checks (BosLevelSceneObjects.Precheck;
+#     R14: exactly the placed outcomes on retail, PS2 7,799 + 2,568, Xbox 7,701 + 2,501); actors and held weapons are
+#     out of the top view (O-4). ⚠ A scene load now reads the level's parts (a Preview read) before it builds the scene,
+#     so a level the reader refuses fails the scene load (none on retail); the presenter's model loads hit that cache.
+#     Bucket B: BosLevelWorldInstancesRetailTests.
 #     ⚑ Frame clear READ (spec 17.4): both consoles clear to black every frame, not the viewer's 0.04 gray (PS2
 #     0x0018C3D0, Xbox 0x00090070): BosLevelClearBackground (1 x 1, no clock; seeds a pane's sky counter at 0 if
 #     shown before any Redguard world, so that pane's first sky opens one drift step before its capture frame).
