@@ -32,6 +32,15 @@ namespace BethesdaMultitool.Core.Rendering.TopDown;
 ///         blocks and the reduction is symmetric in its four inputs. Any violation renders the set by reduction and is
 ///         counted in the census.
 ///     </para>
+///     <para>
+///         <b>Cut sets.</b> <see cref="Below" /> makes a new set of what lies strictly below a height (a dungeon storey's
+///         slice) from this one, never reading a model: a triangle with every corner below the cut is kept as it is, one
+///         with none is dropped, and one that straddles it is clipped against the plane at the cut and kept as the one or two
+///         triangles of its part below (its material, tie priority and document order kept; its heights, texture
+///         coordinates and vertex colors interpolated linearly along the cut edges, which is exact because the projection
+///         is affine). The cut set shares this set's materials and decoded images (the same arrays, never copied), holds
+///         its own triangles, bins and census, and recomputes its direct path; this set is left as it was.
+///     </para>
 /// </remarks>
 internal sealed class TopDownSurfaceSet
 {
@@ -55,6 +64,7 @@ internal sealed class TopDownSurfaceSet
         TopDownCensus census, CancellationToken cancellationToken)
     {
         Projection = projection;
+        Options = options;
         Ladder = options.Ladder;
         _triangles = triangles;
         _materials = materials;
@@ -71,6 +81,9 @@ internal sealed class TopDownSurfaceSet
 
     /// <summary>The projection the corners were computed with.</summary>
     public TopDownProjection Projection { get; }
+
+    /// <summary>The adapter's options the set was built with (ladder, hidden sets, tie priority, cell grid).</summary>
+    public TopDownBuildOptions Options { get; }
 
     /// <summary>The resolution ladder.</summary>
     public TopDownLevelLadder Ladder { get; }
@@ -119,6 +132,24 @@ internal sealed class TopDownSurfaceSet
             }
 
             return bytes + (Direct?.ByteCount ?? 0);
+        }
+    }
+
+    /// <summary>
+    ///     The memory the set's own surfaces hold, estimated from its arrays: triangles, bins and vertex colors, without the
+    ///     decoded images a cut set shares with its source (<see cref="Below" />) and without the direct path.
+    /// </summary>
+    public long SurfaceBytes
+    {
+        get
+        {
+            var bytes = (long)_triangles.Length * 136 + (long)_colors.Length * 48;
+            foreach (var bin in _bins)
+            {
+                bytes += 24 + 4L * bin.Length;
+            }
+
+            return bytes;
         }
     }
 
@@ -261,6 +292,82 @@ internal sealed class TopDownSurfaceSet
             : new TopDownHit(best, _materials[_triangles[best].Material].Name, bestHeight, bestPriority);
     }
 
+    /// <summary>
+    ///     A new set of what lies strictly below a height (see the type remarks): every triangle of this set in document
+    ///     order kept, dropped or clipped against the plane at <paramref name="maximumHeight" />.
+    /// </summary>
+    /// <param name="maximumHeight">
+    ///     The cut, in document units along the projection's up direction (as <see cref="TopDownTriangle.H0" /> holds
+    ///     them).
+    /// </param>
+    /// <param name="cancellationToken">Cancels the cut.</param>
+    /// <returns>The cut set, sharing this set's materials and images.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">The cut is not a number.</exception>
+    internal TopDownSurfaceSet Below(double maximumHeight, CancellationToken cancellationToken = default)
+    {
+        if (double.IsNaN(maximumHeight))
+        {
+            throw new ArgumentOutOfRangeException(nameof(maximumHeight), "The cut height must be a number.");
+        }
+
+        var census = Census.CopyForCut();
+        var kept = new List<TopDownTriangle>(_triangles.Length);
+        var added = new List<(Vector4 A, Vector4 B, Vector4 C)>();
+        var corners = new TopDownCutCorner[4];
+        for (var index = 0; index < _triangles.Length; index++)
+        {
+            if ((index & 0xFFF) == 0)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+            }
+
+            var triangle = _triangles[index];
+            var below = (triangle.H0 < maximumHeight ? 1 : 0) + (triangle.H1 < maximumHeight ? 1 : 0) +
+                        (triangle.H2 < maximumHeight ? 1 : 0);
+            if (below == 3)
+            {
+                Keep(triangle, kept, census);
+                continue;
+            }
+
+            if (below == 0)
+            {
+                census.TrianglesAboveCut++;
+                continue;
+            }
+
+            census.TrianglesClipped++;
+            var count = Clip(triangle, maximumHeight, corners);
+            for (var corner = 1; corner + 1 < count; corner++)
+            {
+                var piece = Piece(triangle, corners[0], corners[corner], corners[corner + 1], added);
+                if (Math.Abs(piece.DoubleArea) > 0)
+                {
+                    Keep(piece, kept, census);
+                }
+            }
+        }
+
+        (Vector4 A, Vector4 B, Vector4 C)[] colors = added.Count == 0 ? _colors : [.. _colors, .. added];
+        return new TopDownSurfaceSet(Projection, Options, [.. kept], _materials, _images, colors, census,
+            cancellationToken);
+    }
+
+    /// <summary>
+    ///     Whether a triangle's map bounding box leaves a ladder's bounds on any side
+    ///     (<see cref="TopDownCensus.TrianglesOutsideLadder" />).
+    /// </summary>
+    /// <param name="triangle">The triangle.</param>
+    /// <param name="ladder">The ladder.</param>
+    /// <returns>True when any corner lies outside the ladder's rectangle.</returns>
+    internal static bool LeavesLadder(in TopDownTriangle triangle, TopDownLevelLadder ladder)
+    {
+        ArgumentNullException.ThrowIfNull(ladder);
+        var origin = ladder.Origin;
+        return triangle.MinX < origin.X || triangle.MaxX > origin.X + ladder.Width || triangle.MinY < origin.Y ||
+               triangle.MaxY > origin.Y + ladder.Height;
+    }
+
     /// <summary>Floor division for a possibly negative pixel index.</summary>
     internal static int FloorDivide(int value, int divisor)
     {
@@ -308,6 +415,80 @@ internal sealed class TopDownSurfaceSet
         }
 
         return bins;
+    }
+
+    /// <summary>Adds a triangle to a cut set's list and counts it as the builder counts a kept triangle.</summary>
+    private void Keep(in TopDownTriangle triangle, List<TopDownTriangle> kept, TopDownCensus census)
+    {
+        var material = _materials[triangle.Material];
+        var image = material.Image >= 0 && material.Image < _images.Length ? _images[material.Image] : null;
+        if (TopDownRasterizer.IsMinified(triangle, image, Ladder.FinestPixelsPerUnit))
+        {
+            census.MinifiedTriangles++;
+        }
+
+        if (LeavesLadder(triangle, Ladder))
+        {
+            census.TrianglesOutsideLadder++;
+        }
+
+        kept.Add(triangle);
+        census.TrianglesKept++;
+        census.Material(material.Name).Triangles++;
+    }
+
+    /// <summary>
+    ///     Clips a triangle against the plane at a height (Sutherland-Hodgman over its three edges in stored order), keeping
+    ///     the part below: three or four corners in the triangle's own winding.
+    /// </summary>
+    private int Clip(in TopDownTriangle triangle, double cut, TopDownCutCorner[] output)
+    {
+        var (colorA, colorB, colorC) = Colors(triangle.Colors);
+        var a = new TopDownCutCorner(triangle.X0, triangle.Y0, triangle.H0, triangle.U0, triangle.V0, colorA);
+        var b = new TopDownCutCorner(triangle.X1, triangle.Y1, triangle.H1, triangle.U1, triangle.V1, colorB);
+        var c = new TopDownCutCorner(triangle.X2, triangle.Y2, triangle.H2, triangle.U2, triangle.V2, colorC);
+        var count = 0;
+        ClipEdge(a, b, cut, output, ref count);
+        ClipEdge(b, c, cut, output, ref count);
+        ClipEdge(c, a, cut, output, ref count);
+        return count;
+    }
+
+    /// <summary>One edge of the clip: its start when below the cut, then the crossing when the edge crosses the cut.</summary>
+    private static void ClipEdge(in TopDownCutCorner from, in TopDownCutCorner to, double cut, TopDownCutCorner[] output, ref int count)
+    {
+        var fromBelow = from.H < cut;
+        if (fromBelow)
+        {
+            output[count++] = from;
+        }
+
+        if (fromBelow == (to.H < cut))
+        {
+            return;
+        }
+
+        var s = (cut - from.H) / (to.H - from.H);
+        output[count++] = new TopDownCutCorner(from.X + s * (to.X - from.X), from.Y + s * (to.Y - from.Y), cut,
+            from.U + s * (to.U - from.U), from.V + s * (to.V - from.V), Vector4.Lerp(from.Color, to.Color, (float)s));
+    }
+
+    /// <summary>
+    ///     One triangle of a clipped part: the source's material and tie priority, its corners' values, and, when the source
+    ///     names vertex colors, a new color triple appended after this set's (index <c>_colors.Length + n</c>).
+    /// </summary>
+    private TopDownTriangle Piece(in TopDownTriangle source, in TopDownCutCorner a, in TopDownCutCorner b, in TopDownCutCorner c,
+        List<(Vector4 A, Vector4 B, Vector4 C)> added)
+    {
+        var colors = -1;
+        if (source.Colors >= 0)
+        {
+            colors = _colors.Length + added.Count;
+            added.Add((a.Color, b.Color, c.Color));
+        }
+
+        return new TopDownTriangle(a.X, a.Y, b.X, b.Y, c.X, c.Y, a.H, b.H, c.H, a.U, a.V, b.U, b.V, c.U, c.V,
+            source.Material, colors, source.TiePriority);
     }
 
     private int BinIndex(double pixel, int count)
@@ -436,6 +617,15 @@ internal readonly record struct TopDownTriangle(
         return (U0 + duDx * (x - X0) + duDy * (y - Y0), V0 + dvDx * (x - X0) + dvDy * (y - Y0));
     }
 }
+
+/// <summary>One corner of a clipped triangle (<see cref="TopDownSurfaceSet.Below" />): map point, height, texture, color.</summary>
+/// <param name="X">The map x.</param>
+/// <param name="Y">The map y.</param>
+/// <param name="H">The height.</param>
+/// <param name="U">The texture u.</param>
+/// <param name="V">The texture v.</param>
+/// <param name="Color">The vertex color, linear.</param>
+internal readonly record struct TopDownCutCorner(double X, double Y, double H, double U, double V, Vector4 Color);
 
 /// <summary>The topmost surface at a map point (<see cref="TopDownSurfaceSet.TopAt" />).</summary>
 /// <param name="Triangle">The triangle's index, its document order.</param>

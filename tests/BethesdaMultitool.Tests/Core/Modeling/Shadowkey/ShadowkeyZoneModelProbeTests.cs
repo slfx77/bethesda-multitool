@@ -103,6 +103,29 @@ public class ShadowkeyZoneModelProbeTests
     }
 
     /// <summary>
+    ///     An Oblivion PSP zone entry that opens like RhaltaOb_1 (2007-1-11, 2007-1-31, 2007-2-1: <c>1C 07 00 00 78 01</c>,
+    ///     the registry chunk type read as a declared length and a byte pair that is a valid zlib header) passes the
+    ///     Shadowkey envelope gate, and its "stream" does not inflate: here a stored block whose length and its complement
+    ///     disagree, so the inflater throws and the probe answers NotAModel through its catch (psp-zone-export ei-5, Read
+    ///     and now run). Control: the same six bytes followed by a real zone grid's stream are confirmed, so the head alone
+    ///     is not what refuses it.
+    /// </summary>
+    [Fact]
+    public void AnOblivionPspZoneHead_ThatPassesTheEnvelopeGate_IsNotAModel()
+    {
+        byte[] head = [0x1C, 0x07, 0x00, 0x00, 0x78, 0x01];
+        byte[] invalidStoredBlock = [0x00, 0x00, 0x10, 0x00, 0x10];
+        byte[] pspZone = [.. head, .. invalidStoredBlock, .. new byte[32]];
+
+        Assert.Equal(ModelProbeKind.NotAModel, Probe(pspZone, "Rhaltaob_1").Kind);
+        Assert.Equal(ModelProbeKind.NotAModel,
+            new ShadowkeyMeshModelReader().Probe(Candidate(pspZone, "Rhaltaob_1")).Kind);
+        var zmp = Zmp();
+        Assert.Equal(0x78, zmp[4]);
+        Assert.Equal(ModelProbeKind.Supported, Probe(zmp).Kind);
+    }
+
+    /// <summary>
     ///     A complete file whose header claims the largest grid the probe admits (4,096 x 4,096 cells, about 96 MiB
     ///     inflated) while its stream holds only the 132-byte header is NotAModel, and probing it allocates a bounded
     ///     amount (cut-2 review finding 13): the payload streams through a fixed buffer instead of one sized from the

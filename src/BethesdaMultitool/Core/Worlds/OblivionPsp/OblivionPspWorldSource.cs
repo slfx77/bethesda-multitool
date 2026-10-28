@@ -267,10 +267,43 @@ internal sealed class OblivionPspWorldSource : IWorldCatalogSource, IClassicWorl
 
         var install = _install ?? throw new InvalidOperationException("The Oblivion PSP catalog has not been loaded.");
         var catalog = _catalog ?? throw new InvalidOperationException("The Oblivion PSP catalog has not been loaded.");
-        var loaded = OblivionPspWorldGeometry.Load(install, zone, catalog.Persistent,
-            name => catalog.Elsewhere(name, zone.EntryName), cancellationToken);
+        var loaded = LoadGeometry(install, catalog, zone, cancellationToken);
         _geometry = loaded;
         return loaded;
+    }
+
+    /// <summary>
+    ///     Loads a zone's geometry as the views load it: its pack's persistent dictionaries and the pack-wide index of the
+    ///     zones holding each raster name, so the texture chain binds as it does here. The scene reader's zone source
+    ///     (<c>OblivionPspZoneSource</c>, psp-zone-export) loads through it too.
+    /// </summary>
+    /// <param name="install">The opened install.</param>
+    /// <param name="catalog">The install's catalog.</param>
+    /// <param name="zone">A zone of that catalog, with a view.</param>
+    /// <param name="cancellationToken">Observed between steps.</param>
+    /// <returns>The geometry.</returns>
+    internal static OblivionPspWorldGeometry LoadGeometry(OblivionPspWorldInstall install,
+        OblivionPspWorldCatalogResult catalog, OblivionPspWorldZone zone, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(install);
+        ArgumentNullException.ThrowIfNull(catalog);
+        ArgumentNullException.ThrowIfNull(zone);
+        return OblivionPspWorldGeometry.Load(install, zone, catalog.Persistent,
+            name => catalog.Elsewhere(name, zone.EntryName), cancellationToken);
+    }
+
+    /// <summary>
+    ///     A zone document's source identity: the pack's path (<see cref="OblivionPspWorldInstall.PackPath" />), <c>#</c>
+    ///     and the zone's entry name.
+    /// </summary>
+    /// <param name="install">The opened install.</param>
+    /// <param name="zone">The zone.</param>
+    /// <returns>The identity.</returns>
+    internal static string SourceIdentity(OblivionPspWorldInstall install, OblivionPspWorldZone zone)
+    {
+        ArgumentNullException.ThrowIfNull(install);
+        ArgumentNullException.ThrowIfNull(zone);
+        return install.PackPath + "#" + zone.EntryName;
     }
 
     /// <inheritdoc />
@@ -292,8 +325,8 @@ internal sealed class OblivionPspWorldSource : IWorldCatalogSource, IClassicWorl
 
     private string SourceIdentity(OblivionPspWorldZone zone)
     {
-        var pack = _install?.PackPath ?? Root;
-        return pack + "#" + zone.EntryName;
+        // The install is open whenever a catalog exists, which every caller requires; the root stands in otherwise.
+        return _install is { } install ? SourceIdentity(install, zone) : Root + "#" + zone.EntryName;
     }
 
     private async ValueTask<T> RunAsync<T>(Func<CancellationToken, T> work, CancellationToken cancellationToken)

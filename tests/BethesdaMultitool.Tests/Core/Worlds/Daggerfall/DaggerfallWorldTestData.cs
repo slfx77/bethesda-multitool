@@ -64,7 +64,10 @@ namespace BethesdaMultitool.Tests.Core.Worlds.Daggerfall;
 ///         day-363 clear set; PAL.RAW stays the <c>palRaw</c> argument's). On request too, the wilderness's own files:
 ///         REGFLAT.BIN (<see cref="DaggerfallTerrainFixture.RegFlat" />), the ground sets TEXTURE.303 and TEXTURE.403 (56
 ///         records of 4 x 4) and the nature sets TEXTURE.503 and TEXTURE.505 (33 records of 2 x 4), the winter sets the
-///         default moment draws for climates 231 and 223 (owner decision O-W4).
+///         default moment draws for climates 231 and 223 (owner decision O-W4). On request too, ground tile bytes of
+///         RESIAA07.RMB other than its default 0 (the top views' terrain-hole tests, <c>residenceGround</c>), and more
+///         unrotated models of 5090 in N0000000.RDB's list 0 after its light, at stored heights other than 0 (the dungeon
+///         top views' storey tests, <c>holdModels</c>).
 ///     </para>
 ///     <para>
 ///         MAPTABLE entries carry the flatten's block nibbles (<see cref="DaggerfallMapsFixture" />): Test City 2 x 2 (a
@@ -103,9 +106,18 @@ internal static class DaggerfallWorldTestData
     /// <param name="smithOriginCode">The automap code at RESIAA07's WeaponSmith origin (0, as written, by default).</param>
     /// <param name="sky">Whether to write the exterior sky's synthetic files (see the type remarks).</param>
     /// <param name="wilderness">Whether to write REGFLAT.BIN and the wilderness's texture sets (see the type remarks).</param>
+    /// <param name="residenceGround">
+    ///     Ground tile bytes RESIAA07.RMB stores at (row, column) of its 16 x 16 grid instead of 0, or null for none.
+    /// </param>
+    /// <param name="holdModels">
+    ///     More models of 5090 N0000000.RDB places in its list 0 after its light, unrotated, at (X, Y, Z) block units as
+    ///     stored (Y positive DOWN, so a height h is stored as -h), or null for none.
+    /// </param>
     /// <returns>The install, which the caller disposes.</returns>
     public static Install CreateInstall(bool rasters = false, bool startMarker = true, byte[]? palRaw = null,
-        byte cityByte105 = 0, byte[]? fmapPal = null, byte smithOriginCode = 0, bool sky = false, bool wilderness = false)
+        byte cityByte105 = 0, byte[]? fmapPal = null, byte smithOriginCode = 0, bool sky = false, bool wilderness = false,
+        IReadOnlyList<(int Row, int Column, byte Tile)>? residenceGround = null,
+        IReadOnlyList<(int X, int Y, int Z)>? holdModels = null)
     {
         var install = new Install();
         using var fixture = new ClassicContainerFixture();
@@ -126,8 +138,9 @@ internal static class DaggerfallWorldTestData
         }
 
         install.Write("ARENA2/BLOCKS.BSA", File.ReadAllBytes(fixture.WriteNamedBsa(
-            ("N0000000.RDB", StartBlock(startMarker), false), ("W0000001.RDB", OtherBlock(), false),
-            ("RESIAA07.RMB", ResidenceBlock(smithOriginCode), false), ("TEMPGAH0.RMB", TempleBlock(), false),
+            ("N0000000.RDB", StartBlock(startMarker, holdModels), false), ("W0000001.RDB", OtherBlock(), false),
+            ("RESIAA07.RMB", ResidenceBlock(smithOriginCode, residenceGround), false),
+            ("TEMPGAH0.RMB", TempleBlock(), false),
             ("WALLAL12.RMB", WallBlock(), false))));
         install.Write("ARENA2/ARCH3D.BSA", File.ReadAllBytes(fixture.WriteNumberedBsa(
             (5090, DaggerfallSceneTestSupport.SolidMesh()))));
@@ -164,7 +177,10 @@ internal static class DaggerfallWorldTestData
 
     /// <summary>N0000000.RDB (see the type remarks).</summary>
     /// <param name="startMarker">Whether to place the start marker as object 2.</param>
-    public static byte[] StartBlock(bool startMarker = true)
+    /// <param name="models">
+    ///     More unrotated models of 5090 in list 0 after the light, at (X, Y, Z) as stored (Y positive down), or null.
+    /// </param>
+    public static byte[] StartBlock(bool startMarker = true, IReadOnlyList<(int X, int Y, int Z)>? models = null)
     {
         var block = new DaggerfallTestBlockBuilder();
         block.Reference(0, "05090", "DOR");
@@ -176,6 +192,14 @@ internal static class DaggerfallWorldTestData
         }
 
         block.AddLight(0, (300, -100, 300), 50);
+        if (models is not null)
+        {
+            foreach (var position in models)
+            {
+                block.AddModel(0, position, (0, 0, 0), 0);
+            }
+        }
+
         return block.Build();
     }
 
@@ -194,7 +218,9 @@ internal static class DaggerfallWorldTestData
     /// <param name="smithOriginCode">
     ///     The automap code at the WeaponSmith's origin (3,000, 500): column 3,000 / 64 = 46, row 500 / 64 = 7.
     /// </param>
-    public static byte[] ResidenceBlock(byte smithOriginCode = 0)
+    /// <param name="ground">Ground tile bytes at (row, column) other than the default 0, or null for none.</param>
+    public static byte[] ResidenceBlock(byte smithOriginCode = 0,
+        IReadOnlyList<(int Row, int Column, byte Tile)>? ground = null)
     {
         var block = new DaggerfallTestRmbBuilder { Name = "RESIAA07.RMB" };
         var house = block.AddSubBlock(1000, 1500, 0);
@@ -202,6 +228,11 @@ internal static class DaggerfallWorldTestData
         var smith = block.AddSubBlock(3000, 500, 512);
         block.AddExteriorModel(smith, 5090, (100, 0, 200)).SetBuilding(smith, 0x0D, 9);
         block.SetAutomap(0, 0, 19).SetAutomap(46, 7, smithOriginCode);
+        foreach (var (row, column, tile) in ground ?? Array.Empty<(int Row, int Column, byte Tile)>())
+        {
+            block.SetGround(row, column, tile);
+        }
+
         return block.Build();
     }
 

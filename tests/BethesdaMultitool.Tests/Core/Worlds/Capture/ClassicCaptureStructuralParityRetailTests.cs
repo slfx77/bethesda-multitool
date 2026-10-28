@@ -60,6 +60,7 @@ public sealed class ClassicCaptureStructuralParityRetailTests
     [InlineData("battlespire")]
     [InlineData("redguard")]
     [InlineData("shadowkey")]
+    [InlineData("oblivion-psp")]
     public async Task TheCaptureReceiptRecordsTheExploreRouteComposition(string game)
     {
         BucketBTestGuard.SkipUnlessEnabled();
@@ -295,8 +296,11 @@ public sealed class ClassicCaptureStructuralParityRetailTests
     /// <param name="DataRoot">Resolves the install's data root, or null when it is not installed.</param>
     private sealed record GateEntry(BethesdaGame Game, string Title, string EntryId, Func<string?> DataRoot)
     {
-        /// <summary>The five gate entries, one per classic 3D game, as the gate's driver captures them.</summary>
-        /// <param name="game">arena, daggerfall, battlespire, redguard or shadowkey.</param>
+        /// <summary>
+        ///     The six tree gate entries, one per classic 3D game, as the gate's driver captures them (the driver's seventh,
+        ///     Rhalta_2 from the UMD image, is the driver's only: this test detects roots with the tree rule).
+        /// </summary>
+        /// <param name="game">arena, daggerfall, battlespire, redguard, shadowkey or oblivion-psp.</param>
         /// <returns>The entry.</returns>
         internal static GateEntry For(string game)
         {
@@ -312,6 +316,11 @@ public sealed class ClassicCaptureStructuralParityRetailTests
                     "redguard/map/START", RealAssetPaths.Classics.Redguard),
                 "shadowkey" => new GateEntry(BethesdaGame.Shadowkey, "The Elder Scrolls Travels: Shadowkey",
                     "shadowkey/zone/azra", RealAssetPaths.Travels.ShadowkeyRoot),
+                // BEGIN psp-zone-export gate entry
+                "oblivion-psp" => new GateEntry(BethesdaGame.OblivionPsp,
+                    "The Elder Scrolls Travels: Oblivion (PSP prototype, 2007-1-31)", "oblivion-psp/zone/rhalta_2",
+                    static () => RealAssetPaths.Travels.OblivionPspBuild("2007-1-31")),
+                // END psp-zone-export gate entry
                 _ => throw new ArgumentOutOfRangeException(nameof(game), game, "Not a gate entry.")
             };
         }

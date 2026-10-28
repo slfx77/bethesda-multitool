@@ -1,3 +1,4 @@
+using BethesdaMultitool.Core.Rendering.TopDown;
 using Slfx77.Multitool.Core.Inspection;
 using Slfx77.Multitool.Core.Maps;
 
@@ -10,6 +11,9 @@ internal sealed record DaggerfallDungeonMapResult(MapDocument Document, Daggerfa
 {
     /// <summary>The document's marker bridge and lookup.</summary>
     public DaggerfallMapIndex Index { get; } = new(Document);
+
+    /// <summary>The top views' tile sources ("All" first, then the storeys ascending), or none.</summary>
+    public IReadOnlyList<TopDownTileSource> TopViews { get; init; } = [];
 }
 
 /// <summary>
@@ -20,14 +24,23 @@ internal sealed record DaggerfallDungeonMapResult(MapDocument Document, Daggerfa
 /// </summary>
 /// <remarks>
 ///     <para>
-///         <b>Layers.</b> The blocks (outlines and block markers), then the objects (models, models with an action, flats,
-///         and, off by default, editor flats, lights and what FALL.EXE never loads), then the start marker, which draws last
-///         and wins a click. This is the CLI's dungeon plan (<c>classic block export</c>'s RDB plan, one dot per object) over
-///         the whole grid, as <c>classic dungeon export</c> assembles it.
+///         <b>Layers.</b> When the source gives top views (<see cref="DaggerfallDungeonTopView" />), they come first: "All"
+///         (<see cref="DaggerfallDungeonTopView.AllLayerId" />, the up-facing front of the dungeon's own 3D scene), then one
+///         slice per offered storey, ascending, all in one exclusive group
+///         (<see cref="DaggerfallDungeonTopView.ExclusiveGroupId" />, one shows at a time), the start storey's visible (owner
+///         call O-2, recorded at the design's recommendation 2026-10-28: where the 3D view opens; "All" when the dungeon has
+///         no start marker or its storey is not offered). The slices are a presentation choice measured on the data: how
+///         FALL.EXE's own dungeon automap presents levels is not read. Then the blocks (outlines and block markers), then the
+///         objects (models, models with an action, flats, and, off by default, editor flats, lights and what FALL.EXE never
+///         loads), then the start marker, which draws last and wins a click: the CLI's dungeon plan
+///         (<c>classic block export</c>'s RDB plan, one dot per object) over the whole grid, as <c>classic dungeon export</c>
+///         assembles it.
 ///     </para>
 ///     <para>
 ///         <b>Bounds.</b> Every block square and every object position (seven retail objects stray up to 664 units past their
-///         block), padded by <see cref="DaggerfallWorldCatalogBuilder.DungeonFramePadding" />.
+///         block), padded by <see cref="DaggerfallWorldCatalogBuilder.DungeonFramePadding" />, and with top views also their
+///         ladder (the block squares padded by <see cref="DaggerfallDungeonTopView.Padding" />, which holds the largest retail
+///         overhang of a block's geometry, 256 units); the catalog's default frame still opens on the blocks.
 ///     </para>
 ///     <para>
 ///         <b>Inspection domain.</b> Source: the world source; generation: the source's; catalog identity: the document
@@ -81,41 +94,69 @@ internal static class DaggerfallDungeonMapBuilder
     /// <param name="level">The level.</param>
     /// <param name="sourceIdentity">The world source, the inspection domain's source identity.</param>
     /// <param name="generation">The source generation.</param>
+    /// <param name="topViews">The top views' tile sources (see the type remarks), or null for none.</param>
     /// <param name="cancellationToken">Cancels between slots.</param>
     /// <returns>The map.</returns>
     public static DaggerfallDungeonMapResult Build(DaggerfallDungeonLevel level, object sourceIdentity,
-        long generation, CancellationToken cancellationToken = default)
+        long generation, DaggerfallDungeonTopViewLayers? topViews = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(level);
         ArgumentNullException.ThrowIfNull(sourceIdentity);
         var markers = DaggerfallDungeonMarkers.Build(level, cancellationToken);
-        var layers = new List<MapLayer>(3)
+        var layers = new List<MapLayer>(3 + (topViews is null ? 0 : 1 + topViews.Slices.Count));
+        List<TopDownTileSource> tiles = [];
+        if (topViews is not null)
         {
-            new(BlocksLayerId, "Blocks", [], markers.Outlines)
+            var visible = topViews.VisibleLayerId;
+            var label = topViews.Storeys.CappedReason is { } reason
+                ? DaggerfallDungeonTopView.AllLayerLabel + " (" + reason + ")"
+                : DaggerfallDungeonTopView.AllLayerLabel;
+            layers.Add(new MapLayer(DaggerfallDungeonTopView.AllLayerId, label, [], [],
+                visible: visible == DaggerfallDungeonTopView.AllLayerId)
             {
-                Markers = markers.Blocks,
-                MarkerStyle = BlockStyle
-            },
-            new(ObjectsLayerId, "Objects", [], [])
+                TileSource = topViews.All,
+                ExclusiveGroupId = DaggerfallDungeonTopView.ExclusiveGroupId
+            });
+            tiles.Add(topViews.All);
+            foreach (var (storey, slice) in topViews.Slices)
             {
-                Markers = markers.Objects,
-                MarkerStyle = ObjectStyle
-            },
-            new(StartLayerId, "Start", [], [])
-            {
-                Markers = markers.Start,
-                MarkerStyle = StartStyle
+                var id = DaggerfallDungeonTopView.StoreyLayerId(storey);
+                layers.Add(new MapLayer(id, DaggerfallDungeonTopView.StoreyLayerLabel(storey), [], [],
+                    visible: visible == id)
+                {
+                    TileSource = slice,
+                    ExclusiveGroupId = DaggerfallDungeonTopView.ExclusiveGroupId
+                });
+                tiles.Add(slice);
             }
-        };
+        }
+
+        layers.Add(new MapLayer(BlocksLayerId, "Blocks", [], markers.Outlines)
+        {
+            Markers = markers.Blocks,
+            MarkerStyle = BlockStyle
+        });
+        layers.Add(new MapLayer(ObjectsLayerId, "Objects", [], [])
+        {
+            Markers = markers.Objects,
+            MarkerStyle = ObjectStyle
+        });
+        layers.Add(new MapLayer(StartLayerId, "Start", [], [])
+        {
+            Markers = markers.Start,
+            MarkerStyle = StartStyle
+        });
         var domain = new InspectionDomain(sourceIdentity, generation, level.Document.Id,
             typeof(DaggerfallDungeonMapBuilder), MarkerGranularity, MaterializedMarkerTargets.Count(layers));
         var document = new MapDocument(domain, DaggerfallWorldFrame.DungeonCoordinates(level.Document.Id),
-            Bounds(level, markers), layers, DaggerfallDungeonLegend.Legend, DaggerfallWorldFrame.DungeonGrid());
-        return new DaggerfallDungeonMapResult(document, level);
+            Bounds(level, markers, topViews?.Ladder), layers, DaggerfallDungeonLegend.Legend,
+            DaggerfallWorldFrame.DungeonGrid());
+        return new DaggerfallDungeonMapResult(document, level) { TopViews = tiles };
     }
 
-    /// <summary>Every block square and marker position, padded (see the type remarks).</summary>
-    private static MapRectangle Bounds(DaggerfallDungeonLevel level, DaggerfallDungeonMarkerSet markers)
+    /// <summary>Every block square and marker position, padded, and the top views' ladder (see the type remarks).</summary>
+    private static MapRectangle Bounds(DaggerfallDungeonLevel level, DaggerfallDungeonMarkerSet markers,
+        TopDownLevelLadder? ladder)
     {
         double left = double.PositiveInfinity, top = double.PositiveInfinity;
         double right = double.NegativeInfinity, bottom = double.NegativeInfinity;
@@ -141,7 +182,18 @@ internal static class DaggerfallDungeonMapBuilder
         }
 
         var padding = DaggerfallWorldCatalogBuilder.DungeonFramePadding;
-        return new MapRectangle(left - padding, top - padding, right - left + 2 * padding,
-            bottom - top + 2 * padding);
+        left -= padding;
+        top -= padding;
+        right += padding;
+        bottom += padding;
+        if (ladder is not null)
+        {
+            left = Math.Min(left, ladder.Origin.X);
+            top = Math.Min(top, ladder.Origin.Y);
+            right = Math.Max(right, ladder.Origin.X + ladder.Width);
+            bottom = Math.Max(bottom, ladder.Origin.Y + ladder.Height);
+        }
+
+        return new MapRectangle(left, top, right - left, bottom - top);
     }
 }

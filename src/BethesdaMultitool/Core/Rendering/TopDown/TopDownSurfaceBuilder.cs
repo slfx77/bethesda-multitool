@@ -30,6 +30,11 @@ namespace BethesdaMultitool.Core.Rendering.TopDown;
 ///         (its material paints its factor). A primitive without a material takes glTF's default: white, OPAQUE,
 ///         single-sided.
 ///     </para>
+///     <para>
+///         <b>Outside the ladder.</b> A kept triangle whose map bounding box leaves the ladder's bounds on any side is kept
+///         and counted (<see cref="TopDownCensus.TrianglesOutsideLadder" />): the rasterizer draws only the part inside, so
+///         an adapter's test can demand none.
+///     </para>
 /// </remarks>
 internal sealed class TopDownSurfaceBuilder
 {
@@ -238,6 +243,11 @@ internal sealed class TopDownSurfaceBuilder
             if (TopDownRasterizer.IsMinified(triangle, image, _options.Ladder.FinestPixelsPerUnit))
             {
                 _census.MinifiedTriangles++;
+            }
+
+            if (TopDownSurfaceSet.LeavesLadder(triangle, _options.Ladder))
+            {
+                _census.TrianglesOutsideLadder++;
             }
 
             _triangles.Add(triangle);

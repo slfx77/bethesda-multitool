@@ -23,7 +23,9 @@ namespace BethesdaMultitool.Core.Worlds.Daggerfall;
 ///     and one marker per sub-block) and scene document (one instance per block of the RMB scene reader's block document, the
 ///     start pose), the two sharing one frame (<see cref="DaggerfallExteriorFrame" />); and per dungeon, its map document
 ///     (RDB block grid and object markers) and scene document (the dungeon scene reader's composed geometry by key, the
-///     start pose), the two sharing one frame (<see cref="DaggerfallWorldFrame" />); and per location, its wilderness: the
+///     start pose), the two sharing one frame (<see cref="DaggerfallWorldFrame" />), each map opening on the textured top
+///     view of its scene (<see cref="DaggerfallExteriorTopView" />, <see cref="DaggerfallDungeonTopView" />); and per
+///     location, its wilderness: the
 ///     terrain FALL.EXE keeps resident after a fast travel there (<see cref="DaggerfallWildernessLevel" />), its map document
 ///     (the textured top view of its scene, the pixels, plateaus and locations) and scene document (the ground, the scenery
 ///     chunks and the town's blocks on its plateau, the engine's ground collision, the sky), the two sharing one frame
@@ -74,6 +76,19 @@ namespace BethesdaMultitool.Core.Worlds.Daggerfall;
 ///         <see cref="LoadModelAsync" /> (review WR-04); it needs no input lease, because the build reads the companions
 ///         under the gate, which disposal takes only after every tile source is retired, and a tile's render reads only the
 ///         built surfaces.
+///     </para>
+///     <para>
+///         <b>Top views.</b> Every 2D map of a location draws the textured top view of its 3D scene through the same route
+///         (<see cref="RegisterTiles" />): an exterior's one tile source (<see cref="DaggerfallExteriorTopView" />: its
+///         blocks read whole), a wilderness's one, and a dungeon's "All" plus one per offered storey
+///         (<see cref="DaggerfallDungeonTopView" />), whose shared "All" set is built once under a lifetime linked from the
+///         entry's and the source's (<see cref="DaggerfallDungeonTopViewSurfaces" />) and released when the last of them
+///         retires. Each build walks the 3D view's own scene document and reads its models through
+///         <see cref="SceneModelAsync" />, the same gate-free read <see cref="LoadModelAsync" /> serves the 3D view
+///         (review DR-S9), so the two views cannot draw different block or dungeon documents. A model that does not load
+///         leaves a census entry, and the tile source then refuses the set: the whole top-view layer shows as failed, its
+///         message naming the reasons, while the map's other layers still draw (review DR-M1). The CLI builds the same sets
+///         (<see cref="BuildTopViewsAsync" />), each through the same gated build, taking no gate of its own.
 ///     </para>
 ///     <para>
 ///         <b>Lifetime and threading.</b> <see cref="Open" /> touches nothing but the directory's existence;
@@ -248,8 +263,8 @@ internal sealed class DaggerfallWorldSource : IWorldCatalogSource, IAsyncDisposa
 
         if (document.Kind == DaggerfallWorldDocumentKind.Exterior)
         {
-            var exterior = await RunAsync(token => ExteriorMap(document, token), cancellationToken)
-                .ConfigureAwait(false);
+            var exterior = await RunTaskAsync(token => ExteriorMapAsync(document, cancellationToken, token),
+                cancellationToken).ConfigureAwait(false);
             return DaggerfallWorldInspection.MapPresentation(entry, exterior);
         }
 
@@ -260,8 +275,7 @@ internal sealed class DaggerfallWorldSource : IWorldCatalogSource, IAsyncDisposa
             return DaggerfallWorldInspection.MapPresentation(entry, wilderness);
         }
 
-        var dungeon = await RunTaskAsync(async token => DaggerfallDungeonMapBuilder.Build(
-            await LevelAsync(document, token).ConfigureAwait(false), this, CurrentGeneration, token),
+        var dungeon = await RunTaskAsync(token => DungeonMapAsync(document, cancellationToken, token),
             cancellationToken).ConfigureAwait(false);
         return DaggerfallWorldInspection.MapPresentation(entry, dungeon);
     }
@@ -427,8 +441,7 @@ internal sealed class DaggerfallWorldSource : IWorldCatalogSource, IAsyncDisposa
             DaggerfallWorldIds.TryParseBlockModel(modelKey, out var entryName, out var climate, out var groundShifted))
         {
             return blocksCatalog.Blocks?.Contains(entryName) == true
-                ? await RunTaskAsync(token => ReadBlockModelAsync(entryName, climate, groundShifted, false, token),
-                    cancellationToken).ConfigureAwait(false)
+                ? await RunTaskAsync(token => SceneModelAsync(modelKey, token), cancellationToken).ConfigureAwait(false)
                 : null;
         }
 
@@ -459,7 +472,130 @@ internal sealed class DaggerfallWorldSource : IWorldCatalogSource, IAsyncDisposa
             return null;
         }
 
-        return await RunTaskAsync(token => ReadModelAsync(document, token), cancellationToken).ConfigureAwait(false);
+        return await RunTaskAsync(token => SceneModelAsync(modelKey, token), cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    ///     Builds the CLI's top views of an entry of the loaded catalog (<c>classic map export --world-entry</c>): an
+    ///     exterior's or a wilderness's one picture, a dungeon's "All" and one slice per offered storey, the very sets its 2D
+    ///     map's tile sources build, through the same gated builds (the gate is taken by each build, never by this method,
+    ///     because the gate does not reenter: review DR-N4). A slice is not cut here: its picture cuts the "All" set when
+    ///     the caller asks for it (<see cref="DaggerfallTopViewPicture.CreateSet" />), so a caller that writes one storey
+    ///     cuts one, and one that writes every storey holds one slice at a time (package review PB-S3).
+    /// </summary>
+    /// <param name="entry">The entry.</param>
+    /// <param name="cancellationToken">Cancels the builds.</param>
+    /// <returns>The pictures, "All" first for a dungeon.</returns>
+    /// <exception cref="ArgumentException">The entry is stale or not in the loaded catalog.</exception>
+    /// <exception cref="InvalidOperationException">The entry offers no top view (the world map, or no resolved block).</exception>
+    internal async ValueTask<IReadOnlyList<DaggerfallTopViewPicture>> BuildTopViewsAsync(WorldEntry entry,
+        CancellationToken cancellationToken = default)
+    {
+        var document = Resolve(entry, WorldCapabilities.Map2D) ??
+                       throw new InvalidOperationException(entry.Id + " offers no 2D map: " +
+                                                           (entry.UnavailableReason ?? "no view") + ".");
+        switch (document.Kind)
+        {
+            case DaggerfallWorldDocumentKind.Exterior:
+            {
+                var level = await LoadExteriorAsync(document.Id, cancellationToken).ConfigureAwait(false);
+                if (level is null || !DaggerfallExteriorTopView.Offers(level))
+                {
+                    throw new InvalidOperationException(entry.Id + " places no block, so it has no top view.");
+                }
+
+                var set = await LoadExteriorSurfacesAsync(document, cancellationToken).ConfigureAwait(false);
+                return
+                [
+                    new DaggerfallTopViewPicture(DaggerfallExteriorTopView.TopLayerId,
+                        DaggerfallExteriorTopView.TopLayerLabel, null, true, DaggerfallExteriorTopView.FinestPixelsPerTile,
+                        _ => set)
+                ];
+            }
+            case DaggerfallWorldDocumentKind.Wilderness:
+            {
+                var set = await LoadWildernessSurfacesAsync(document, cancellationToken).ConfigureAwait(false);
+                return
+                [
+                    new DaggerfallTopViewPicture(DaggerfallWildernessTopView.TopLayerId,
+                        DaggerfallWildernessTopView.TopLayerLabel, null, true,
+                        DaggerfallWildernessTopView.FinestPixelsPerTile, _ => set)
+                ];
+            }
+            case DaggerfallWorldDocumentKind.Dungeon:
+            {
+                var level = await LoadLevelAsync(document.Id, cancellationToken).ConfigureAwait(false);
+                if (level is null || DaggerfallDungeonTopView.Ladder(level) is not { } ladder)
+                {
+                    throw new InvalidOperationException(entry.Id + " uses no block slot, so it has no top view.");
+                }
+
+                var storeys = DaggerfallDungeonTopView.Storeys(level);
+                var all = await LoadDungeonSurfacesAsync(document, ladder, cancellationToken).ConfigureAwait(false);
+                var visible = storeys.Start is { } start && storeys.Offered.Contains(start) ? start : (int?)null;
+                var pictures = new List<DaggerfallTopViewPicture>(1 + storeys.Offered.Count)
+                {
+                    new(DaggerfallDungeonTopView.AllLayerId, AllLabel(storeys), null, visible is null,
+                        DaggerfallDungeonTopView.FinestPixelsPerCell, _ => all)
+                };
+                foreach (var storey in storeys.Offered)
+                {
+                    pictures.Add(new DaggerfallTopViewPicture(DaggerfallDungeonTopView.StoreyLayerId(storey),
+                        DaggerfallDungeonTopView.StoreyLayerLabel(storey), storey, storey == visible,
+                        DaggerfallDungeonTopView.FinestPixelsPerCell,
+                        cutToken => all.Below(DaggerfallDungeonTopView.Cut(storey), cutToken)));
+                }
+
+                return pictures;
+            }
+            default:
+                throw new InvalidOperationException(entry.Id +
+                                                    " is the world map, which has no top view (its 2D map is WOODS.WLD and the overlays).");
+        }
+    }
+
+    /// <summary>
+    ///     Registers a tile source of this source over a ladder (the one route every top view takes): created with the
+    ///     source's generation, the entry's lifetime and the source's, added to the retired-before-the-gate set under the
+    ///     disposal lock, and retired with the entry (<paramref name="retired" /> then runs). A source disposed meanwhile
+    ///     refuses it, and the tile source is retired before the exception leaves. Internal for the lifetime tests, which
+    ///     hold a build in flight with their own delegate (review DR-S7).
+    /// </summary>
+    /// <param name="ladder">The ladder.</param>
+    /// <param name="build">The lazy surface build.</param>
+    /// <param name="entryLifetime">The map entry's lifetime.</param>
+    /// <param name="retired">What else runs when the tile source retires, or null.</param>
+    /// <returns>The registered tile source.</returns>
+    /// <exception cref="ObjectDisposedException">The source is disposed.</exception>
+    internal TopDownTileSource RegisterTiles(TopDownLevelLadder ladder,
+        Func<CancellationToken, Task<TopDownSurfaceSet>> build, CancellationToken entryLifetime,
+        Action<TopDownTileSource>? retired = null)
+    {
+        ArgumentNullException.ThrowIfNull(ladder);
+        ArgumentNullException.ThrowIfNull(build);
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        var tiles = new TopDownTileSource(ladder, build, CurrentGeneration, entryLifetime: entryLifetime,
+            ownerLifetime: _lifetime.Token);
+        try
+        {
+            lock (_disposeLock)
+            {
+                ObjectDisposedException.ThrowIf(_disposed, this);
+                _tileSources.Add(tiles);
+            }
+        }
+        catch (ObjectDisposedException)
+        {
+            tiles.Dispose();
+            throw;
+        }
+
+        tiles.RetireWithEntry(retiredTiles =>
+        {
+            RemoveRetiredTiles(retiredTiles);
+            retired?.Invoke(retiredTiles);
+        });
+        return tiles;
     }
 
     /// <inheritdoc />
@@ -667,14 +803,167 @@ internal sealed class DaggerfallWorldSource : IWorldCatalogSource, IAsyncDisposa
 
     /// <summary>
     ///     An exterior's map: its level, drawn in PAL.RAW's colors where the game shows them, and why it is not when the
-    ///     install holds no readable PAL.RAW (<see cref="GamePaletteUnavailableReason" />, known once PAL.RAW was read).
+    ///     install holds no readable PAL.RAW (<see cref="GamePaletteUnavailableReason" />, known once PAL.RAW was read), with
+    ///     its top view's tile source when a block resolves (see the type remarks); it runs under the gate.
     /// </summary>
-    private DaggerfallExteriorMapResult ExteriorMap(DaggerfallWorldDocument document, CancellationToken cancellationToken)
+    private async Task<DaggerfallExteriorMapResult> ExteriorMapAsync(DaggerfallWorldDocument document,
+        CancellationToken entryLifetime, CancellationToken cancellationToken)
     {
         var level = Exterior(document, cancellationToken);
         var gamePalette = GamePalette();
-        return DaggerfallExteriorMapBuilder.Build(level, this, CurrentGeneration, gamePalette,
-            GamePaletteUnavailableReason, cancellationToken);
+        var tiles = DaggerfallExteriorTopView.Offers(level)
+            ? RegisterTiles(DaggerfallExteriorTopView.Ladder(level.Layout),
+                buildToken => LoadExteriorSurfacesAsync(document, buildToken), entryLifetime)
+            : null;
+        try
+        {
+            return DaggerfallExteriorMapBuilder.Build(level, this, CurrentGeneration, gamePalette,
+                GamePaletteUnavailableReason, tiles, cancellationToken);
+        }
+        catch (Exception original)
+        {
+            await RetireAfterFailureAsync(original, tiles is null ? Array.Empty<TopDownTileSource>() : [tiles],
+                "Daggerfall exterior map preparation and retirement failed.").ConfigureAwait(false);
+            throw;
+        }
+    }
+
+    /// <summary>
+    ///     A dungeon's map with its top views (see the type remarks): "All" and one slice per offered storey on one ladder,
+    ///     sharing one "All" build; it runs under the gate.
+    /// </summary>
+    private async Task<DaggerfallDungeonMapResult> DungeonMapAsync(DaggerfallWorldDocument document,
+        CancellationToken entryLifetime, CancellationToken cancellationToken)
+    {
+        var level = await LevelAsync(document, cancellationToken).ConfigureAwait(false);
+        if (DaggerfallDungeonTopView.Ladder(level) is not { } ladder)
+        {
+            return DaggerfallDungeonMapBuilder.Build(level, this, CurrentGeneration, null, cancellationToken);
+        }
+
+        var storeys = DaggerfallDungeonTopView.Storeys(level);
+        var surfaces = new DaggerfallDungeonTopViewSurfaces(
+            buildToken => LoadDungeonSurfacesAsync(document, ladder, buildToken), entryLifetime, _lifetime.Token,
+            1 + storeys.Offered.Count);
+        var registered = new List<TopDownTileSource>(1 + storeys.Offered.Count);
+        try
+        {
+            var all = RegisterTiles(ladder, surfaces.AllAsync, entryLifetime, surfaces.Retired);
+            registered.Add(all);
+            var slices = new List<(int Storey, TopDownTileSource Tiles)>(storeys.Offered.Count);
+            foreach (var storey in storeys.Offered)
+            {
+                var slice = RegisterTiles(ladder, token => surfaces.BelowAsync(storey, token), entryLifetime,
+                    surfaces.Retired);
+                registered.Add(slice);
+                slices.Add((storey, slice));
+            }
+
+            var layers = new DaggerfallDungeonTopViewLayers(ladder, all, slices, storeys);
+            return DaggerfallDungeonMapBuilder.Build(level, this, CurrentGeneration, layers, cancellationToken);
+        }
+        catch (Exception original)
+        {
+            surfaces.Abandon();
+            await RetireAfterFailureAsync(original, registered,
+                "Daggerfall dungeon map preparation and retirement failed.").ConfigureAwait(false);
+            throw;
+        }
+    }
+
+    /// <summary>
+    ///     Retires the tile sources a failed map preparation registered; a retirement failure is thrown with the original
+    ///     (the caller rethrows the original otherwise).
+    /// </summary>
+    private static async Task RetireAfterFailureAsync(Exception original, IReadOnlyList<TopDownTileSource> tiles,
+        string message)
+    {
+        List<Exception> failures = [];
+        foreach (var source in tiles)
+        {
+            try
+            {
+                await source.DisposeAsync().ConfigureAwait(false);
+            }
+            catch (Exception cleanup)
+            {
+                failures.Add(cleanup);
+            }
+        }
+
+        if (failures.Count != 0)
+        {
+            failures.Insert(0, original);
+            throw new AggregateException(message, failures);
+        }
+    }
+
+    /// <summary>The "All" layer's label, with the reason only the start storey is offered when the span is capped.</summary>
+    private static string AllLabel(DaggerfallDungeonStoreys storeys)
+    {
+        return storeys.CappedReason is { } reason
+            ? DaggerfallDungeonTopView.AllLayerLabel + " (" + reason + ")"
+            : DaggerfallDungeonTopView.AllLayerLabel;
+    }
+
+    /// <summary>
+    ///     An exterior's top-view surfaces (<see cref="DaggerfallExteriorTopView" />), built inside the gate through
+    ///     <see cref="SceneModelAsync" />. Already inside the gate: never call <see cref="LoadModelAsync" /> or the content
+    ///     provider here.
+    /// </summary>
+    private async Task<TopDownSurfaceSet> LoadExteriorSurfacesAsync(DaggerfallWorldDocument document,
+        CancellationToken cancellationToken)
+    {
+        return await RunTaskAsync(async token =>
+        {
+            var level = Exterior(document, token);
+            return await DaggerfallExteriorTopView.BuildAsync(level, Content,
+                (key, readToken) => new ValueTask<ModelDocument?>(SceneModelAsync(key, readToken)), token)
+                .ConfigureAwait(false);
+        }, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    ///     A dungeon's "All" top-view surfaces (<see cref="DaggerfallDungeonTopView" />), built inside the gate through
+    ///     <see cref="SceneModelAsync" />. Already inside the gate: never call <see cref="LoadModelAsync" /> or the content
+    ///     provider here.
+    /// </summary>
+    private async Task<TopDownSurfaceSet> LoadDungeonSurfacesAsync(DaggerfallWorldDocument document,
+        TopDownLevelLadder ladder, CancellationToken cancellationToken)
+    {
+        return await RunTaskAsync(async token =>
+        {
+            var level = await LevelAsync(document, token).ConfigureAwait(false);
+            return await DaggerfallDungeonTopView.BuildAsync(level, Content, ladder,
+                (key, readToken) => new ValueTask<ModelDocument?>(SceneModelAsync(key, readToken)), token)
+                .ConfigureAwait(false);
+        }, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    ///     The model of an exterior block's key or a dungeon's identity, read gate-free (its callers hold the gate): the one
+    ///     read both the 3D view (<see cref="LoadModelAsync" />) and the top views use (review DR-S9). Null for any other key,
+    ///     for a block BLOCKS.BSA's directory does not list, and for a block the companions do not resolve to one entry.
+    /// </summary>
+    private async Task<ModelDocument?> SceneModelAsync(string modelKey, CancellationToken cancellationToken)
+    {
+        var catalog = Catalog;
+        if (DaggerfallWorldIds.TryParseBlockModel(modelKey, out var entryName, out var climate, out var groundShifted))
+        {
+            return catalog.Blocks?.Contains(entryName) == true
+                ? await ReadBlockModelAsync(entryName, climate, groundShifted, false, cancellationToken)
+                    .ConfigureAwait(false)
+                : null;
+        }
+
+        if (DaggerfallWorldIds.TryParseDungeon(modelKey, out _, out _) &&
+            catalog.Documents.TryGetValue(modelKey, out var document) &&
+            document.Kind == DaggerfallWorldDocumentKind.Dungeon)
+        {
+            return await ReadModelAsync(document, cancellationToken).ConfigureAwait(false);
+        }
+
+        return null;
     }
 
     /// <summary>PAL.RAW, read on first use; null when the install holds none readable.</summary>
@@ -1020,32 +1309,16 @@ internal sealed class DaggerfallWorldSource : IWorldCatalogSource, IAsyncDisposa
         CancellationToken entryLifetime, CancellationToken cancellationToken)
     {
         var level = Wilderness(document, cancellationToken);
-        var tiles = new TopDownTileSource(DaggerfallWildernessTopView.Ladder(),
-            buildToken => LoadWildernessSurfacesAsync(document, buildToken), CurrentGeneration,
-            entryLifetime: entryLifetime, ownerLifetime: _lifetime.Token);
+        var tiles = RegisterTiles(DaggerfallWildernessTopView.Ladder(),
+            buildToken => LoadWildernessSurfacesAsync(document, buildToken), entryLifetime);
         try
         {
-            lock (_disposeLock)
-            {
-                ObjectDisposedException.ThrowIf(_disposed, this);
-                _tileSources.Add(tiles);
-            }
-
-            tiles.RetireWithEntry(RemoveRetiredTiles);
             return DaggerfallWildernessMapBuilder.Build(level, LocationsInBlock(level), this, CurrentGeneration, tiles);
         }
         catch (Exception original)
         {
-            try
-            {
-                await tiles.DisposeAsync().ConfigureAwait(false);
-            }
-            catch (Exception cleanup)
-            {
-                throw new AggregateException("Daggerfall wilderness map preparation and retirement failed.", original,
-                    cleanup);
-            }
-
+            await RetireAfterFailureAsync(original, [tiles],
+                "Daggerfall wilderness map preparation and retirement failed.").ConfigureAwait(false);
             throw;
         }
     }
@@ -1198,3 +1471,22 @@ internal sealed class DaggerfallWorldSource : IWorldCatalogSource, IAsyncDisposa
         }
     }
 }
+
+/// <summary>One top-view picture the CLI writes (<see cref="DaggerfallWorldSource.BuildTopViewsAsync" />).</summary>
+/// <param name="LayerId">The map layer it is the picture of.</param>
+/// <param name="Label">The layer's label.</param>
+/// <param name="Storey">The dungeon storey of a slice, or null for an exterior's, a wilderness's or a dungeon's "All".</param>
+/// <param name="IsDefault">Whether the map opens on this layer.</param>
+/// <param name="FinestPixelsPerCell">The ladder's finest pixels a cell (a ground tile or a 256-unit dungeon cell).</param>
+/// <param name="CreateSet">
+///     The surface set: an exterior's, a wilderness's or a dungeon's "All" set as built (each call returns it), a slice cut
+///     from "All" on each call (<see cref="TopDownSurfaceSet.Below" />), so nothing is cut until asked and a slice is
+///     released once its caller drops it (package review PB-S3). The token cancels the cut.
+/// </param>
+internal sealed record DaggerfallTopViewPicture(
+    string LayerId,
+    string Label,
+    int? Storey,
+    bool IsDefault,
+    int FinestPixelsPerCell,
+    Func<CancellationToken, TopDownSurfaceSet> CreateSet);

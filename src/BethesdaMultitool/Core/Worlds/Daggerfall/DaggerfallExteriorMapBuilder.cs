@@ -1,6 +1,7 @@
 using System.Globalization;
 using BethesdaMultitool.Core.Formats.Daggerfall;
 using BethesdaMultitool.Core.Imaging;
+using BethesdaMultitool.Core.Rendering.TopDown;
 using Slfx77.Multitool.Core.Inspection;
 using Slfx77.Multitool.Core.Maps;
 
@@ -19,6 +20,9 @@ internal sealed record DaggerfallExteriorMapResult(MapDocument Document, Daggerf
     ///     location, or the install holds no readable PAL.RAW), or null when they show the game's.
     /// </summary>
     public string? ClassColorsReason { get; init; }
+
+    /// <summary>The top view's tile source (<see cref="DaggerfallExteriorTopView" />), or null when the map has none.</summary>
+    public TopDownTileSource? TopView { get; init; }
 }
 
 /// <summary>
@@ -31,16 +35,26 @@ internal sealed record DaggerfallExteriorMapResult(MapDocument Document, Daggerf
 /// </summary>
 /// <remarks>
 ///     <para>
-///         <b>Layers.</b> The automap raster in diagnostic hues per code (<see cref="AutomapLayerId" />), then the game's
-///         automap (<see cref="GameColorsLayerId" />: FALL.EXE's own town automap colors through PAL.RAW,
+///         <b>Layers.</b> The textured top view (<see cref="DaggerfallExteriorTopView.TopLayerId" />: the up-facing front of
+///         the exterior's own 3D scene, streamed as tiles, <see cref="DaggerfallExteriorTopView" />), when the source gives
+///         one; then the automap raster in diagnostic hues per code (<see cref="AutomapLayerId" />), then the game's automap
+///         (<see cref="GameColorsLayerId" />: FALL.EXE's own town automap colors through PAL.RAW,
 ///         <see cref="DaggerfallExteriorAutomap.GameColorRaster" />, transparent where the game draws nothing; owner decision
 ///         2026-10-14, an engine-drawn layer), then the blocks (outlines and markers), then the buildings, which draw last
 ///         and win a click. The game's automap layer exists only when PAL.RAW was read and the game opens a town automap at
 ///         the location (<see cref="DaggerfallExteriorAutomap.IsShownInGame(DaggerfallLocation)" />: record header byte 105
-///         of 0, 1, 2, 3, 5, 6 or 8). Where it exists it is the visible default and the diagnostic hues are hidden: the
-///         owner's standing rule of 2026-10-13 takes the engine's behavior as the default where it is known, and the automap
-///         verifier's item 8 has the game colors replace the hues, the hues behind an option. Elsewhere (location types 4,
-///         7 and 9 to 14, or no readable PAL.RAW) the diagnostic automap is the only automap and stays visible.
+///         of 0, 1, 2, 3, 5, 6 or 8).
+///     </para>
+///     <para>
+///         <b>Default visibility.</b> With a top view, it is the visible default and both automaps are hidden, one click
+///         away (owner call O-1, recorded at the design's recommendation 2026-10-28, the Arena precedent: the owner's
+///         2026-10-14 decision has a 2D map show the picture the 3D view draws, with the game's own automap colors as another
+///         layer). FALL.EXE draws no textured top view, so this default departs from the standing rule of 2026-10-13 (the
+///         engine's behavior as the default where it is known) by the owner's own later decision; the game's automap is the
+///         engine-drawn layer the owner keeps. Without a top view (no block resolves) the earlier rule holds: where the
+///         game's automap exists it is the visible default and the diagnostic hues are hidden (the automap verifier's item
+///         8 has the game colors replace the hues, the hues behind an option); elsewhere (location types 4, 7 and 9 to 14,
+///         or no readable PAL.RAW) the diagnostic automap is the only automap and stays visible.
 ///     </para>
 ///     <para>
 ///         The building classes take PAL.RAW's entries under the same condition (the legend is
@@ -134,11 +148,12 @@ internal static class DaggerfallExteriorMapBuilder
     ///     BMT's hues.
     /// </param>
     /// <param name="gamePaletteReason">Why PAL.RAW was not read, or null; the Inspection's reason for BMT's hues.</param>
+    /// <param name="topView">The top view's tile source (see the type remarks), or null for none.</param>
     /// <param name="cancellationToken">Cancels between slots.</param>
     /// <returns>The map.</returns>
     public static DaggerfallExteriorMapResult Build(DaggerfallExteriorLevel level, object sourceIdentity,
         long generation, Palette? gamePalette = null, string? gamePaletteReason = null,
-        CancellationToken cancellationToken = default)
+        TopDownTileSource? topView = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(level);
         ArgumentNullException.ThrowIfNull(sourceIdentity);
@@ -148,15 +163,22 @@ internal static class DaggerfallExteriorMapBuilder
         // type remarks).
         var shownPalette = DaggerfallExteriorAutomap.IsShownInGame(level.Location) ? gamePalette : null;
         var gameRaster = shownPalette is not null ? DaggerfallExteriorAutomap.GameColorRaster(level, shownPalette) : null;
-        // The diagnostic hues hide behind the game's automap where it exists, else they are the only automap (see the type
-        // remarks).
-        var layers = new List<MapLayer>(4)
+        // The top view is the visible default where it exists (owner call O-1); else the diagnostic hues hide behind the
+        // game's automap where it exists, else they are the only automap (see the type remarks).
+        var layers = new List<MapLayer>(5);
+        if (topView is not null)
         {
-            new(AutomapLayerId, AutomapLabel, [DaggerfallExteriorAutomap.Raster(level)], [], visible: gameRaster is null)
-        };
+            layers.Add(new MapLayer(DaggerfallExteriorTopView.TopLayerId, DaggerfallExteriorTopView.TopLayerLabel, [], [])
+            {
+                TileSource = topView
+            });
+        }
+
+        layers.Add(new MapLayer(AutomapLayerId, AutomapLabel, [DaggerfallExteriorAutomap.Raster(level)], [],
+            visible: topView is null && gameRaster is null));
         if (gameRaster is not null)
         {
-            layers.Add(new MapLayer(GameColorsLayerId, GameColorsLabel, [gameRaster], [])
+            layers.Add(new MapLayer(GameColorsLayerId, GameColorsLabel, [gameRaster], [], visible: topView is null)
             {
                 SupersedesLayerIds = GameColorsSupersedes
             });
@@ -178,7 +200,8 @@ internal static class DaggerfallExteriorMapBuilder
             Bounds(level, markers), layers, DaggerfallExteriorLegend.Create(shownPalette), DaggerfallExteriorFrame.Grid());
         return new DaggerfallExteriorMapResult(document, level)
         {
-            ClassColorsReason = ClassHueReason(level.Location, gamePalette, gamePaletteReason)
+            ClassColorsReason = ClassHueReason(level.Location, gamePalette, gamePaletteReason),
+            TopView = topView
         };
     }
 

@@ -1,11 +1,14 @@
 using System.Numerics;
 using BethesdaMultitool.Core.Modeling.Scene;
 using BethesdaMultitool.Core.Modeling.Scene.Arena;
+using BethesdaMultitool.Core.Modeling.Scene.OblivionPsp;
+using BethesdaMultitool.Core.Worlds.OblivionPsp;
 using BethesdaMultitool.Tests.Core.Modeling.Scene.Arena;
 using BethesdaMultitool.Tests.Core.Modeling.Scene.Battlespire;
 using BethesdaMultitool.Tests.Core.Modeling.Scene.BrotherhoodOfSteel;
 using BethesdaMultitool.Tests.Core.Modeling.Scene.Daggerfall;
 using BethesdaMultitool.Tests.Core.Modeling.Scene.Redguard;
+using BethesdaMultitool.Tests.Core.Worlds.OblivionPsp;
 using Slfx77.Multitool.Core.Models;
 using Xunit;
 using Slot = BethesdaMultitool.Tests.Core.Modeling.Scene.Daggerfall.DaggerfallTestDungeonBuilder.Slot;
@@ -54,8 +57,8 @@ public sealed class SceneLayerCeilingsTests
 
     /// <summary>
     ///     A document of every registered scene reader (the Battlespire level, the Daggerfall block, dungeon and RMB block,
-    ///     the Redguard map, an Arena city map, an Arena wilderness chunk and the Brotherhood of Steel level, none of which
-    ///     builds an interior ceiling)
+    ///     the Redguard map, an Arena city map, an Arena wilderness chunk, the Brotherhood of Steel level and, since
+    ///     psp-zone-export, an Oblivion PSP zone, none of which builds an interior ceiling)
     ///     declares exactly the six conventional sets, the ceilings default-on and empty. The registry check makes a reader
     ///     registered later fail here until it is read here too.
     /// </summary>
@@ -71,7 +74,8 @@ public sealed class SceneLayerCeilingsTests
             RedguardSceneTestInstall.Standard().Read(cancellationToken: TestContext.Current.CancellationToken).Document,
             ArenaSceneTestData.Read(ArenaCity(), companions: ArenaSceneTestData.Companions()).Document,
             ArenaSceneTestData.Read(ArenaSceneTestData.RawRmd(5), "WILD001.RMD").Document,
-            BosLevelSceneTestSupport.Read(BosLevelSceneFixture.Files()).Document
+            BosLevelSceneTestSupport.Read(BosLevelSceneFixture.Files()).Document,
+            OblivionPspZone()
         };
 
         var registered = BethesdaSceneRegistration.CreateReaders().Registrations
@@ -212,6 +216,21 @@ public sealed class SceneLayerCeilingsTests
         var builder = new DaggerfallTestRmbBuilder();
         builder.AddMiscModel(DaggerfallRmbSceneTestSupport.MeshId, (3000, -40, -500), -512);
         return DaggerfallRmbSceneTestSupport.ReadBlock(builder.Build(), DaggerfallSceneTestSupport.Companions()).Document;
+    }
+
+    /// <summary>The synthetic Oblivion PSP tree's zone Alpha, read through the scene reader's zone source.</summary>
+    private static ModelDocument OblivionPspZone()
+    {
+        using var install = OblivionPspWorldTestData.CreateInstall();
+        var zones = OblivionPspZoneSource.Open(install.Root, OblivionPspPersistentStreamTable.Retail);
+        try
+        {
+            return zones.BuildModel("Alpha", TestContext.Current.CancellationToken).Document;
+        }
+        finally
+        {
+            zones.DisposeAsync().AsTask().GetAwaiter().GetResult();
+        }
     }
 
     private static byte[] ArenaCity()

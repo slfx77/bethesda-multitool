@@ -54,7 +54,8 @@ public sealed class OblivionPspPlacedObjectsSourceTests
     ///     (its reader ignores it); the stash (command 4) and "dark" (CSceneObject command 0 = 0) are only in the default-off
     ///     editor set; the torch draws its FIRST RWS's clump with no node for the emitter; "both" draws its CLUMP, not its
     ///     earlier RWS; the trigger box draws nothing; the sky dome is the last root, a camera-centered sky subtree at the
-    ///     identity (its entity's matrix discarded) whose one child is fx's additive atomic (no node for the emitter).
+    ///     identity (its entity's matrix discarded) whose one child is fx's additive atomic (no node for the emitter). The
+    ///     torch's and the dome's glows (table entry 2) draw Additive (psp-zone-export); the crate stays Opaque.
     /// </summary>
     [Fact]
     public async Task Props_PlacesEachDrawnPlacementAtLcTimesE()
@@ -79,7 +80,7 @@ public sealed class OblivionPspPlacedObjectsSourceTests
         Assert.Equal(DomeChildren, dome.Children);
         Assert.Equal("CSkyDome 9 atomic 0", model.Nodes[14].Name);
         Assert.Null(model.Nodes[14].Presentation);
-        Assert.Equal(SceneAlphaMode.Blend, MaterialOf(model, 14).AlphaMode);
+        Assert.Equal(SceneAlphaMode.Additive, MaterialOf(model, 14).AlphaMode);
         Assert.Equal(ChestPlacement, model.Nodes[1].LocalTransform);
         Assert.Equal(Matrix4x4.CreateTranslation(CrateAtomicTranslation), model.Nodes[2].LocalTransform);
 
@@ -104,7 +105,7 @@ public sealed class OblivionPspPlacedObjectsSourceTests
         Assert.Equal(TorchChildren, model.Nodes[7].Children);
         var glow = MaterialOf(model, 8);
         Assert.Equal("glow", glow.Name);
-        Assert.Equal(SceneAlphaMode.Blend, glow.AlphaMode);
+        Assert.Equal(SceneAlphaMode.Additive, glow.AlphaMode);
         Assert.True(glow.DoubleSided);
         Assert.Null(glow.Texture);
         Assert.Equal("CSceneObject 'both' 7 atomic 0", model.Nodes[12].Name);
@@ -121,8 +122,10 @@ public sealed class OblivionPspPlacedObjectsSourceTests
 
     /// <summary>
     ///     The diagnostics name what is not drawn as the game draws it: the PI-only texture <c>glow</c> (the RWS's 0x23
-    ///     dictionary is never bound), the three additive atomics drawn as alpha blend (the torch's, dark's and the sky
-    ///     dome's), and, as information, the two hidden placements, the three emitters and the one sky dome.
+    ///     dictionary is never bound), and, as information, the three additive atomics drawn with Shared's additive blend
+    ///     (the torch's, dark's and the sky dome's), the two hidden placements, the three emitters and the one sky dome.
+    ///     Near miss: the pre-switch text (a warning, "drawn as alpha blend") shares the opening words, so the severity and
+    ///     the phrase only the new text holds discriminate (review R-16); no June 2006 subtractive warning here.
     /// </summary>
     [Fact]
     public async Task Props_DiagnosesWhatIsApproximatedOrNotDrawn()
@@ -143,6 +146,13 @@ public sealed class OblivionPspPlacedObjectsSourceTests
             messages[OblivionPspPlacedObjectModel.TextureUnresolvedCode], StringComparison.Ordinal);
         Assert.StartsWith("3 placed atomic(s) blend additively", messages[OblivionPspPlacedObjectModel.AdditiveCode],
             StringComparison.Ordinal);
+        Assert.Contains("drawn with Shared's additive blend", messages[OblivionPspPlacedObjectModel.AdditiveCode],
+            StringComparison.Ordinal);
+        Assert.DoesNotContain("drawn as alpha blend", messages[OblivionPspPlacedObjectModel.AdditiveCode],
+            StringComparison.Ordinal);
+        Assert.Equal(SceneDiagnosticSeverity.Information, model.Diagnostics
+            .Single(static diagnostic => diagnostic.Code == OblivionPspPlacedObjectModel.AdditiveCode).Severity);
+        Assert.False(messages.ContainsKey(OblivionPspPlacedObjectModel.SubtractiveCode));
         Assert.StartsWith("2 placement(s) are hidden at load", messages[OblivionPspPlacedObjectModel.HiddenCode],
             StringComparison.Ordinal);
         Assert.StartsWith("3 particle-emitter atomic(s)", messages[OblivionPspPlacedObjectModel.EmittersCode],
@@ -211,8 +221,9 @@ public sealed class OblivionPspPlacedObjectsSourceTests
     /// <summary>
     ///     The native rows count the placements (the hidden ones' atomics included, as the counts note says) and say what is
     ///     approximated or not carried; the torch's placement row keeps its RWS group and PI dictionary counts. The deferred
-    ///     additive atomics are Blend too, but the game draws them with depth writes off, so they are not in the
-    ///     depth/in-place-blend row (the rival "every Blend atomic" would count them), and no table-0 atomic exists here.
+    ///     additive atomics are Additive, drawn by the game with depth writes off, so they are not in the
+    ///     depth/in-place-blend row (the rival "every Blend or Additive atomic" would count them); the additive equation and
+    ///     domain rows count the two placed ones and the pre-switch row blend/additive is gone; no table-0 atomic exists here.
     /// </summary>
     [Fact]
     public async Task Props_NativeRowsCountThePlacements()
@@ -234,7 +245,12 @@ public sealed class OblivionPspPlacedObjectsSourceTests
         Assert.Equal(0, (int)counts["unrendered"]!);
         Assert.NotNull(summary["countsNote"]);
         Assert.Equal("ReverseEngineered", (string)summary["transform"]!["provenance"]!);
-        Assert.Equal(2, Field(summary["approximated"]!, "blend/additive"));
+        Assert.Equal(2, Field(summary["approximated"]!, "blend/additive-equation"));
+        Assert.Equal(2, Field(summary["approximated"]!, "blend/additive-domain"));
+        Assert.DoesNotContain(summary["approximated"]!.AsArray(),
+            static node => (string?)node!["field"] == "blend/additive");
+        Assert.DoesNotContain(summary["approximated"]!.AsArray(),
+            static node => (string?)node!["field"] == "blend/subtractive");
         Assert.DoesNotContain(summary["approximated"]!.AsArray(),
             static node => (string?)node!["field"] == "depth/in-place-blend");
         Assert.DoesNotContain(summary["approximated"]!.AsArray(),

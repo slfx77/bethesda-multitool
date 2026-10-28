@@ -1,3 +1,4 @@
+using BethesdaMultitool.Core.Formats.Daggerfall;
 using BethesdaMultitool.Core.Worlds.Daggerfall;
 using Slfx77.Multitool.Core.Maps;
 using Slfx77.Multitool.Core.Worlds;
@@ -8,8 +9,10 @@ namespace BethesdaMultitool.Tests.Core.Worlds.Daggerfall;
 /// <summary>
 ///     FALL.EXE's town automap colors (<see cref="DaggerfallExteriorAutomap" />): the 26-byte table code by code, code
 ///     117's sky entry, the undrawn codes 0, 250 and 251, the location-type gate on record header byte 105, and the game
-///     automap layer of an exterior map through PAL.RAW, visible and superseding the hidden diagnostic automap where the
-///     game opens a town automap, with its key in a block's Inspection.
+///     automap layer of an exterior map through PAL.RAW, superseding the diagnostic automap where the game opens a town
+///     automap, with its key in a block's Inspection. Since the textured top view (<see cref="DaggerfallExteriorTopView" />)
+///     both automaps are hidden under it, one click away (owner call O-1); without a top view the earlier rule holds, the
+///     game automap visible where it exists (checked on the map builder directly).
 /// </summary>
 /// <remarks>
 ///     The synthetic install is <see cref="DaggerfallWorldTestData" />'s with its PAL.RAW
@@ -31,10 +34,11 @@ public sealed class DaggerfallExteriorAutomapTests
         0x4D, 0x4D, 0x4D, 0x4D, 0x4D, 0x4D, 0x4D, 0x4D
     ];
 
-    /// <summary>The layers of Test City's map with the game automap, in drawing order.</summary>
+    /// <summary>The layers of Test City's map with the game automap, in drawing order: the top view first.</summary>
     private static readonly string[] LayersWithGameColors =
     [
-        DaggerfallExteriorMapBuilder.AutomapLayerId, DaggerfallExteriorMapBuilder.GameColorsLayerId,
+        DaggerfallExteriorTopView.TopLayerId, DaggerfallExteriorMapBuilder.AutomapLayerId,
+        DaggerfallExteriorMapBuilder.GameColorsLayerId,
         DaggerfallExteriorMapBuilder.BlocksLayerId, DaggerfallExteriorMapBuilder.BuildingsLayerId
     ];
 
@@ -111,27 +115,30 @@ public sealed class DaggerfallExteriorAutomapTests
     }
 
     /// <summary>
-    ///     With PAL.RAW, Test City's map carries the game automap after the diagnostic one, both plain checkboxes (no
-    ///     exclusive group, so the automap can be hidden altogether): the game automap visible and superseding the
-    ///     diagnostic one, which is hidden (near miss: the first staging's radio group with the diagnostic hues selected).
-    ///     Codes 19 and 22 in entry 0x4D, 3 and 7 in 0xF0, code 0 and the missing block transparent (near miss: the
-    ///     diagnostic layer's dark gray and hues).
+    ///     With PAL.RAW, Test City's map carries the textured top view first (visible), then the game automap after the
+    ///     diagnostic one, all plain checkboxes (no exclusive group, so every raster can be hidden): both automaps hidden
+    ///     under the top view, one click away (owner call O-1), the game automap superseding the diagnostic one while it is
+    ///     shown (near miss: the visibilities before the top view, the game automap visible). Codes 19 and 22 in entry 0x4D,
+    ///     3 and 7 in 0xF0, code 0 and the missing block transparent (near miss: the diagnostic layer's dark gray and hues).
     /// </summary>
     [Fact]
-    public async Task CityMap_WithPalRaw_OpensOnTheGameAutomap()
+    public async Task CityMap_WithPalRaw_KeepsTheGameAutomapUnderTheTopView()
     {
         var map = await LoadCityMapAsync(DaggerfallWorldTestData.PalRaw(), 0);
 
         var layers = map.Document.Layers;
         Assert.Equal(LayersWithGameColors, layers.Select(static layer => layer.Id));
-        Assert.Equal(DaggerfallExteriorMapBuilder.GameColorsLabel, layers[1].Label);
-        Assert.False(layers[0].Visible);
-        Assert.True(layers[1].Visible);
+        var game = Layer(map, DaggerfallExteriorMapBuilder.GameColorsLayerId);
+        var diagnostic = DiagnosticLayer(map);
+        Assert.Equal(DaggerfallExteriorMapBuilder.GameColorsLabel, game.Label);
+        Assert.True(Layer(map, DaggerfallExteriorTopView.TopLayerId).Visible);
+        Assert.False(diagnostic.Visible);
+        Assert.False(game.Visible);
         Assert.All(layers, static layer => Assert.Null(layer.ExclusiveGroupId));
-        Assert.Equal(SupersededByTheGameAutomap, layers[1].SupersedesLayerIds);
+        Assert.Equal(SupersededByTheGameAutomap, game.SupersedesLayerIds);
         Assert.All(layers.Where(static layer => layer.Id != DaggerfallExteriorMapBuilder.GameColorsLayerId),
             static layer => Assert.Empty(layer.SupersedesLayerIds));
-        var raster = Assert.Single(layers[1].Rasters);
+        var raster = Assert.Single(game.Rasters);
         Assert.Equal(new MapRectangle(0, -4096, 8192, 8192), raster.Bounds);
         Assert.Equal(Opaque(0x4D), Pixel(raster, 0, 64));
         Assert.Equal(Opaque(0x4D), Pixel(raster, 84, 74));
@@ -139,14 +146,14 @@ public sealed class DaggerfallExteriorAutomapTests
         Assert.Equal(Opaque(0xF0), Pixel(raster, 63, 63));
         Assert.Equal(0, Pixel(raster, 1, 64).A);
         Assert.Equal(0, Pixel(raster, 100, 10).A);
-        Assert.NotEqual(Pixel(raster, 0, 64), Pixel(Assert.Single(layers[0].Rasters), 0, 64));
+        Assert.NotEqual(Pixel(raster, 0, 64), Pixel(Assert.Single(diagnostic.Rasters), 0, 64));
     }
 
     /// <summary>
     ///     The gate reads record header byte 105, not the MAPTABLE type: Test City keeps MAPTABLE type 0 (a city, shown) but
-    ///     with byte 105 = 4 the game refuses its town automap, so the map has no game layer and opens on the diagnostic
-    ///     automap, which nothing supersedes (near miss: gating on the MAPTABLE type would add the layer). Without PAL.RAW
-    ///     there is no game layer either, the diagnostic automap is visible, and the source says why.
+    ///     with byte 105 = 4 the game refuses its town automap, so the map has no game layer and nothing supersedes the
+    ///     diagnostic automap, which is hidden under the top view (near miss: gating on the MAPTABLE type would add the
+    ///     layer). Without PAL.RAW there is no game layer either, and the source says why.
     /// </summary>
     [Fact]
     public async Task CityMap_GameLayer_FollowsHeaderByte105_AndNeedsPalRaw()
@@ -154,7 +161,8 @@ public sealed class DaggerfallExteriorAutomapTests
         var refused = await LoadCityMapAsync(DaggerfallWorldTestData.PalRaw(), 4);
         Assert.DoesNotContain(refused.Document.Layers,
             static layer => layer.Id == DaggerfallExteriorMapBuilder.GameColorsLayerId);
-        Assert.True(DiagnosticLayer(refused).Visible);
+        Assert.False(DiagnosticLayer(refused).Visible);
+        Assert.True(Layer(refused, DaggerfallExteriorTopView.TopLayerId).Visible);
         Assert.All(refused.Document.Layers, static layer => Assert.Empty(layer.SupersedesLayerIds));
 
         using var install = DaggerfallWorldTestData.CreateInstall();
@@ -166,15 +174,17 @@ public sealed class DaggerfallExteriorAutomapTests
         Assert.NotNull(plain);
         Assert.DoesNotContain(plain.Document.Layers,
             static layer => layer.Id == DaggerfallExteriorMapBuilder.GameColorsLayerId);
-        Assert.True(DiagnosticLayer(plain).Visible);
+        Assert.False(DiagnosticLayer(plain).Visible);
         Assert.Contains("PAL.RAW", source.GamePaletteUnavailableReason, StringComparison.Ordinal);
     }
 
     /// <summary>
-    ///     Which automap the map opens on follows the gate, PAL.RAW read in every row: where FALL.EXE opens a town automap
-    ///     (record header byte 105 of 0 or 8) the game automap is visible and the diagnostic one hidden behind it; where it
-    ///     refuses (4, 7 or 9) there is no game layer and the diagnostic automap stays visible as the only automap (near
-    ///     miss: hiding the hues whenever PAL.RAW reads would leave a refused location with no automap shown). Neither
+    ///     Which automap exists follows the gate, PAL.RAW read in every row: where FALL.EXE opens a town automap (record
+    ///     header byte 105 of 0 or 8) the game layer exists; where it refuses (4, 7 or 9) it does not. With the top view
+    ///     (the source's map) both automaps are hidden under it whatever the gate says; without one (the map builder given
+    ///     no tile source, as for an exterior no block of which resolves) the earlier rule holds: the game automap visible
+    ///     where it exists and the diagnostic one hidden behind it, else the diagnostic automap visible as the only one
+    ///     (near miss: hiding the hues whenever PAL.RAW reads would leave a refused location with no automap shown). No
     ///     layer is ever in an exclusive group.
     /// </summary>
     [Theory]
@@ -183,16 +193,32 @@ public sealed class DaggerfallExteriorAutomapTests
     [InlineData(4, false)]
     [InlineData(7, false)]
     [InlineData(9, false)]
-    public async Task CityMap_OpensOnTheGameAutomap_OnlyWhereTheGameShowsOne(int cityByte105, bool shown)
+    public async Task CityMap_GameAutomapFollowsTheGate_UnderTheTopViewOrAlone(int cityByte105, bool shown)
     {
         var map = await LoadCityMapAsync(DaggerfallWorldTestData.PalRaw(), (byte)cityByte105);
 
         var game = map.Document.Layers.SingleOrDefault(static layer =>
             layer.Id == DaggerfallExteriorMapBuilder.GameColorsLayerId);
         Assert.Equal(shown, game is not null);
-        Assert.Equal(shown, game?.Visible == true);
-        Assert.Equal(!shown, DiagnosticLayer(map).Visible);
+        Assert.False(game?.Visible == true);
+        Assert.False(DiagnosticLayer(map).Visible);
+        Assert.True(Layer(map, DaggerfallExteriorTopView.TopLayerId).Visible);
         Assert.All(map.Document.Layers, static layer => Assert.Null(layer.ExclusiveGroupId));
+
+        using var install = DaggerfallWorldTestData.CreateInstall(palRaw: DaggerfallWorldTestData.PalRaw(),
+            cityByte105: (byte)cityByte105);
+        await using var source = DaggerfallWorldSource.Open(install.Root);
+        var token = TestContext.Current.CancellationToken;
+        await source.LoadCatalogAsync(token);
+        var level = await source.LoadExteriorAsync(CityExterior, token);
+        Assert.NotNull(level);
+        var alone = DaggerfallExteriorMapBuilder.Build(level, source, 0,
+            DaggerfallPalRaw.Parse(DaggerfallWorldTestData.PalRaw()), null, null, token).Document.Layers;
+        Assert.DoesNotContain(alone, static layer => layer.Id == DaggerfallExteriorTopView.TopLayerId);
+        var aloneGame = alone.SingleOrDefault(static layer => layer.Id == DaggerfallExteriorMapBuilder.GameColorsLayerId);
+        Assert.Equal(shown, aloneGame?.Visible == true);
+        Assert.Equal(!shown,
+            Assert.Single(alone, static layer => layer.Id == DaggerfallExteriorMapBuilder.AutomapLayerId).Visible);
     }
 
     /// <summary>
@@ -223,6 +249,12 @@ public sealed class DaggerfallExteriorAutomapTests
     {
         return Assert.Single(map.Document.Layers,
             static layer => layer.Id == DaggerfallExteriorMapBuilder.AutomapLayerId);
+    }
+
+    /// <summary>A map layer by its identity (review DR-S3: layers are found by id, never by position).</summary>
+    private static MapLayer Layer(WorldMapPresentation map, string id)
+    {
+        return Assert.Single(map.Document.Layers, layer => layer.Id == id);
     }
 
     private static async Task<WorldMapPresentation> LoadCityMapAsync(byte[] palRaw, byte cityByte105)

@@ -28,11 +28,15 @@ public sealed class DaggerfallWorldMapDocumentTests
     /// <summary>The world map layers' default visibility: elevation shown, the overlays hidden, the locations shown.</summary>
     private static readonly bool[] WorldVisibility = [true, false, false, true];
 
-    /// <summary>The dungeon map's layers, in drawing order.</summary>
+    /// <summary>
+    ///     The dungeon map's layers, in drawing order: the top views first ("All" and Test Hold's storeys -1 and 0,
+    ///     <see cref="DaggerfallDungeonTopView" />), then the blocks, the objects and the start.
+    /// </summary>
     private static readonly string[] DungeonLayers =
     [
-        DaggerfallDungeonMapBuilder.BlocksLayerId, DaggerfallDungeonMapBuilder.ObjectsLayerId,
-        DaggerfallDungeonMapBuilder.StartLayerId
+        DaggerfallDungeonTopView.AllLayerId, DaggerfallDungeonTopView.StoreyLayerId(-1),
+        DaggerfallDungeonTopView.StoreyLayerId(0), DaggerfallDungeonMapBuilder.BlocksLayerId,
+        DaggerfallDungeonMapBuilder.ObjectsLayerId, DaggerfallDungeonMapBuilder.StartLayerId
     ];
 
     /// <summary>The block markers' labels, in slot order.</summary>
@@ -264,7 +268,7 @@ public sealed class DaggerfallWorldMapDocumentTests
         Assert.Equal(DungeonLayers, document.Layers.Select(static layer => layer.Id));
         Assert.Equal(DaggerfallWorldFrame.BlockUnits, document.Coordinates.Units);
         Assert.NotNull(document.Grid);
-        var blocks = document.Layers[0];
+        var blocks = DungeonLayer(document, DaggerfallDungeonMapBuilder.BlocksLayerId);
         Assert.Equal(3, blocks.Shapes.Count);
         Assert.Equal(BlockLabels, blocks.Markers.Select(static marker => marker.Label));
         Assert.Equal(new MapPoint(1024, 1024), blocks.Markers[0].Position);
@@ -273,12 +277,12 @@ public sealed class DaggerfallWorldMapDocumentTests
         Assert.Equal(DaggerfallDungeonLegend.StartBlock, blocks.Markers[0].CategoryIndex);
         Assert.Equal(DaggerfallDungeonLegend.Block, blocks.Markers[1].CategoryIndex);
 
-        var start = Assert.Single(document.Layers[2].Markers);
+        var start = Assert.Single(DungeonLayer(document, DaggerfallDungeonMapBuilder.StartLayerId).Markers);
         Assert.Equal(DaggerfallDungeonLegend.Element(DaggerfallDungeonLegend.StartMarker, 0, 2), start.Id);
         Assert.Equal(new MapPoint(1000, 1448), start.Position);
         Assert.Equal("Start marker", start.Label);
 
-        var objects = document.Layers[1].Markers;
+        var objects = DungeonLayer(document, DaggerfallDungeonMapBuilder.ObjectsLayerId).Markers;
         Assert.Equal(6, objects.Count);
         AssertObject(objects, DaggerfallDungeonLegend.Model, 0, 0, new MapPoint(100, 1948), "Model 5090 (DOR)");
         AssertObject(objects, DaggerfallDungeonLegend.Flat, 0, 1, new MapPoint(50, 1998), "TEXTURE.210 record 0");
@@ -372,6 +376,12 @@ public sealed class DaggerfallWorldMapDocumentTests
         var category = DaggerfallDungeonLegend.Legend.Categories[DaggerfallDungeonLegend.Deleted];
         Assert.Equal("daggerfall.dungeon.deleted", category.Id);
         Assert.False(category.VisibleByDefault);
+    }
+
+    /// <summary>A dungeon map layer by its identity (review DR-S3: the top views come first, so never by position).</summary>
+    private static MapLayer DungeonLayer(MapDocument document, string id)
+    {
+        return Assert.Single(document.Layers, layer => layer.Id == id);
     }
 
     private static void AssertObject(IReadOnlyList<MapMarker> markers, int category, int slot, int ordinal,

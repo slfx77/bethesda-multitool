@@ -60,8 +60,10 @@ public sealed class OblivionPspSkyDomeTests
 
         var moss = MaterialOf(model, 2);
         Assert.Equal(("moss", SceneAlphaMode.Opaque, true), (moss.Name, moss.AlphaMode, moss.DoubleSided));
+        // Atomic 2 is deferred additive (table entry 2): Additive since psp-zone-export; atomic 0, deferred alpha, stays
+        // Blend, so the near miss "every dome atomic Additive" fails on the rock.
         var crate = MaterialOf(model, 3);
-        Assert.Equal(("crate", SceneAlphaMode.Blend, false), (crate.Name, crate.AlphaMode, crate.DoubleSided));
+        Assert.Equal(("crate", SceneAlphaMode.Additive, false), (crate.Name, crate.AlphaMode, crate.DoubleSided));
         var rock = MaterialOf(model, 4);
         Assert.Equal(("rock", SceneAlphaMode.Blend, true), (rock.Name, rock.AlphaMode, rock.DoubleSided));
         Assert.All(new[] { moss, rock, crate }, static material => Assert.NotNull(material.Texture));
@@ -123,6 +125,10 @@ public sealed class OblivionPspSkyDomeTests
             StringComparison.Ordinal);
         Assert.StartsWith("1 placed atomic(s) blend additively", messages[OblivionPspPlacedObjectModel.AdditiveCode],
             StringComparison.Ordinal);
+        Assert.Contains("drawn with Shared's additive blend", messages[OblivionPspPlacedObjectModel.AdditiveCode],
+            StringComparison.Ordinal);
+        Assert.Equal(SceneDiagnosticSeverity.Information, model.Diagnostics
+            .Single(static diagnostic => diagnostic.Code == OblivionPspPlacedObjectModel.AdditiveCode).Severity);
         Assert.StartsWith("1 particle-emitter atomic(s)", messages[OblivionPspPlacedObjectModel.EmittersCode],
             StringComparison.Ordinal);
 

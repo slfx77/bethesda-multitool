@@ -7,8 +7,13 @@ namespace BethesdaMultitool.Core.Worlds.OblivionPsp;
 /// <summary>Content identity for the adapter's fresh-entry map-start scene, before the native producer's draw recipe.</summary>
 internal static class OblivionPspWorldThumbnailIdentity
 {
-    /// <summary>Changes when dependency interpretation or the adapter's map-start recipe changes.</summary>
-    internal const string Recipe = "bmt/oblivion-psp/map-start/dependencies/v1";
+    /// <summary>
+    ///     Changes when dependency interpretation or the adapter's map-start recipe changes. v2 (psp-zone-export): the
+    ///     placed atomics of blend table entries 2, 3 and 5 draw with Shared's additive blend, where v1 drew them as alpha
+    ///     blend; Shared's capture identity hashes the camera and the renderer, not the document's materials, so only this
+    ///     recipe retires the tiles stored under v1 (design review R-2).
+    /// </summary>
+    internal const string Recipe = "bmt/oblivion-psp/map-start/dependencies/v2";
 
     /// <summary>
     ///     Combines the source occurrence and same-read receipts. Unrelated pack payloads, session generations and
