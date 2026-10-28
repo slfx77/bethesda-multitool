@@ -62,7 +62,9 @@ internal static class ShadowkeyNativeCapture
         if (preview.Scene is null)
             throw new NotSupportedException(preview.UnsupportedReason ?? "The selected Shadowkey slot has no admitted scene.");
         var presentation = ShadowkeyNativePresentation.Create(preview, token);
-        var camera = presentation.FrameCamera(presentation.Bounds, 1);
+        var bounds = presentation.Bounds
+            ?? throw new InvalidOperationException("The admitted Shadowkey presentation has no measured bounds.");
+        var camera = presentation.FrameCamera(bounds, 1);
         var request = CreateRequest(camera);
         var image = await NativeOffscreenCapture.CaptureAsync(
             current => AcquireAsync(snapshot, presentation.Document, current), request, token).ConfigureAwait(false);
