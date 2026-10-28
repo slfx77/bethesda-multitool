@@ -65,14 +65,16 @@ internal static class RedguardWorldInspection
     /// <summary>The scene presentation of an entry, describing its one geometry element.</summary>
     /// <param name="entry">The entry, which offers a scene.</param>
     /// <param name="scene">The entry's scene (<see cref="RedguardWorldSceneBuilder" />).</param>
+    /// <param name="paletteLights">Whether the terrain is drawn by palette light programs (the haze drawn).</param>
     /// <returns>The presentation.</returns>
-    public static WorldScenePresentation ScenePresentation(WorldEntry entry, RedguardWorldSceneResult scene)
+    public static WorldScenePresentation ScenePresentation(WorldEntry entry, RedguardWorldSceneResult scene,
+        bool paletteLights = false)
     {
         ArgumentNullException.ThrowIfNull(entry);
         ArgumentNullException.ThrowIfNull(scene);
         return new WorldScenePresentation(entry, scene.Document)
         {
-            DescribeElement = element => DescribeSceneElement(entry, scene, element)
+            DescribeElement = element => DescribeSceneElement(entry, scene, element, paletteLights)
         };
     }
 
@@ -115,9 +117,10 @@ internal static class RedguardWorldInspection
     /// <param name="entry">The entry the scene belongs to.</param>
     /// <param name="scene">The scene.</param>
     /// <param name="elementId">The element identity.</param>
+    /// <param name="paletteLights">Whether the terrain is drawn by palette light programs (the haze drawn).</param>
     /// <returns>The geometry's details, or null.</returns>
     public static MapInspectionDetails? DescribeSceneElement(WorldEntry entry, RedguardWorldSceneResult scene,
-        ulong elementId)
+        ulong elementId, bool paletteLights = false)
     {
         ArgumentNullException.ThrowIfNull(entry);
         ArgumentNullException.ThrowIfNull(scene);
@@ -135,7 +138,7 @@ internal static class RedguardWorldInspection
             Property("Terrain", level.TerrainName ?? level.TerrainReason ?? "none"),
             Property("Palette (3D)", ScenePalette(plan))
         };
-        if (RedguardWorldTerrainLight.Describe(level) is { } light)
+        if (RedguardWorldTerrainLight.Describe(level, paletteLights) is { } light)
         {
             properties.Add(Property(RedguardWorldTerrainLight.PropertyName, light));
         }

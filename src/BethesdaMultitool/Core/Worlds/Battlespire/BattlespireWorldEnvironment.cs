@@ -105,6 +105,24 @@ internal sealed class BattlespireWorldEnvironment
         return (new BattlespireEnvironmentBackground(renderer), null);
     }
 
+    /// <summary>
+    ///     A haze table by name (<c>HAZE.nnn</c>), read once per source through the same cache the environment uses, or why it
+    ///     does not read: the tables the geometry's palette light programs haze through (the line's and
+    ///     <see cref="UnderWaterHazeName" />), on every lit line, whether or not the line turns on a sky or water.
+    /// </summary>
+    /// <param name="name">The table's file name.</param>
+    /// <param name="readFile">Reads one file by name (see <see cref="LoadAsync" />).</param>
+    /// <param name="cancellationToken">Cancels the read.</param>
+    /// <returns>The table, or null and the reason.</returns>
+    public ValueTask<(BattlespireColorTables? Table, string? Reason)> HazeTableAsync(string name,
+        Func<string, CancellationToken, ValueTask<(byte[]? Bytes, string? Name, string? Reason)>> readFile,
+        CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        ArgumentNullException.ThrowIfNull(readFile);
+        return TableAsync(name, readFile, cancellationToken);
+    }
+
     /// <summary>Forgets every file read.</summary>
     public void Clear()
     {

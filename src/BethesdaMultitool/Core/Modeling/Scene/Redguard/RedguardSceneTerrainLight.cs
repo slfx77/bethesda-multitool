@@ -1,3 +1,5 @@
+using Slfx77.Multitool.Core.Models;
+
 namespace BethesdaMultitool.Core.Modeling.Scene.Redguard;
 
 /// <summary>
@@ -11,4 +13,14 @@ namespace BethesdaMultitool.Core.Modeling.Scene.Redguard;
 /// <param name="Basis">
 ///     Why this world, in a clause the scene notes quote: for example the first of the worlds that register the map.
 /// </param>
-internal sealed record RedguardSceneTerrainLight(int WorldIndex, string Basis);
+internal sealed record RedguardSceneTerrainLight(int WorldIndex, string Basis)
+{
+    /// <summary>
+    ///     Registers a palette light environment where the world view's draw route resolves it, or null. With it the terrain
+    ///     is drawn by Shared palette light programs (<see cref="RedguardScenePaletteLight" />: the SHADE row per polygon and
+    ///     the HAZE post by view depth), and the shading publishes the terrain's environment through it before the document
+    ///     is returned; without it (a reader nobody attached to a registry) the terrain keeps the unlit per-(record, row)
+    ///     variants and no haze.
+    /// </summary>
+    public Action<ScenePaletteLightEnvironment>? PublishPaletteLight { get; init; }
+}

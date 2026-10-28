@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Text.Json.Nodes;
 using BethesdaMultitool.Core.Formats.Travels.Shadowkey;
@@ -658,7 +659,7 @@ internal static class ShadowkeyModelNativeState
             variants.Add((JsonNode)new JsonArray(texture, row, terrain.BaseImageCount + i, i));
         }
 
-        return new JsonObject
+        var facts = new JsonObject
         {
             ["faceRule"] = ShadowkeyZoneShading.FaceRule,
             ["uvRule"] = ShadowkeyZoneShading.UvRule,
@@ -684,6 +685,38 @@ internal static class ShadowkeyModelNativeState
             ["variantFields"] = new JsonArray("texture", "row", "image", "material"),
             ["variants"] = variants
         };
+        // A terrain drawn by a palette light program (the world view's attached sources) states it, and its light, fog and
+        // quad facts follow the program drawn (a lit build makes no variant, so the variant list is left out); a request
+        // Shared's rules refused states why; every other read keeps the row as it was.
+        if (terrain.PaletteLight is { } lit)
+        {
+            var vertexLight = lit.Program == ShadowkeyZoneLightProgram.VertexLight;
+            facts["lightRule"] = vertexLight ? ShadowkeyZonePaletteLight.VertexLightRule : ShadowkeyZoneShading.LightRule;
+            if (vertexLight)
+            {
+                facts["fogCurve"] = string.Create(CultureInfo.InvariantCulture,
+                    $"drawn per pixel by the palette light program: level min({ShadowkeyZonePaletteLight.FogLevelMaximum}, (floor(z) x {ShadowkeyZonePaletteLight.FogScale}) >> {ShadowkeyZonePaletteLight.FogLevelShift}), W+0x5C8 = 0x10000 / 12 as an integer (Inferred), so 15 from 2,881 mesh units (11.25 tiles), through the .zfg");
+            }
+
+            facts["sourceQuad"] = "each game quad (v0..v3) is drawn as the drawer triangles (v0, v1, v2) and (v0, v2, v3), " +
+                                  "written (v2, v1, v0) and (v3, v2, v0) for the document frame; both land in their " +
+                                  "texture's programmed primitive, whose triangle list is its face list (one face per " +
+                                  "triangle)";
+            facts.Remove("variantFields");
+            facts.Remove("variants");
+            facts["paletteLight"] = lit.Row();
+        }
+        else if (terrain.PaletteLightRefusal is { } refusal)
+        {
+            facts["paletteLight"] = new JsonObject
+            {
+                ["drawn"] = false,
+                ["rule"] = ShadowkeyZonePaletteLight.RuleId,
+                ["reason"] = refusal
+            };
+        }
+
+        return facts;
     }
 
     /// <summary>The terrain row's name of a node.</summary>

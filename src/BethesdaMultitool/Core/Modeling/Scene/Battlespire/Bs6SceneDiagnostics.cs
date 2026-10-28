@@ -67,6 +67,12 @@ internal static class Bs6SceneDiagnostics
     /// <summary>A lit read's placed documents drawn as read because their layout did not check.</summary>
     public const string LightUnlitDocuments = "bmt.battlespire.bs6.light-unlit-documents";
 
+    /// <summary>
+    ///     A world-view read drawn by Shared palette light programs (<see cref="Bs6ScenePaletteLight" />): what they draw
+    ///     per pixel, what is approximate, and why a read, a mesh or a flat fell back to the baked variants.
+    /// </summary>
+    public const string PaletteLight = "bmt.battlespire.bs6.palette-light";
+
     /// <summary>Creates a diagnostic with raw text.</summary>
     /// <param name="code">The code.</param>
     /// <param name="message">The raw message.</param>

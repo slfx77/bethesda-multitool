@@ -122,7 +122,8 @@ internal sealed record ShadowkeyWorldSceneResult(WorldSceneDocument Document, Sh
 ///     Builds the scene document of one Shadowkey zone: its frame (shared with its map), the zone's geometry as the first
 ///     instance, one instance per created placement, the start pose, the walk's eye and the black frame clear. The geometry
 ///     is the <c>ModelDocument</c> the zone reader composes for the world view
-///     (<see cref="ShadowkeyZoneModelReader.ReadGeometry" />: the terrain of the one face rule and the sky), and each
+///     (<see cref="ShadowkeyZoneModelReader.ReadGeometry(Slfx77.Multitool.Core.Models.Sources.ModelSourceItem, Slfx77.Multitool.Core.Models.Sources.ModelReadContext, ShadowkeyZoneLightRequest, CancellationToken)" />:
+///     the terrain of the one face rule and the sky), and each
 ///     placement's model is the Placement-shape document of its effective slot, skin and frame
 ///     (<see cref="ShadowkeyWorldIds.Slot" />, <see cref="ShadowkeyPlacementState" />), both loaded by the content provider
 ///     when a view first needs them.

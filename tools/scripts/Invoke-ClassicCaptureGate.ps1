@@ -43,12 +43,19 @@
   starved window's Ready test then rests on a few samples, and how it behaves under partial contention was not
   measured. The receipt records each process's samples and the fewest in any closed window (minWindowSamples).
 
-  Writes <OutputDirectory>/gate.json (schema bmt-classic-capture-gate-v2): per entry the capture and comparison exit
+  Writes <OutputDirectory>/gate.json (schema bmt-classic-capture-gate-v3): per entry the capture and comparison exit
   codes, CPU and starved seconds, windows and samples, the verdict, whether it was exact, the deltas, the control's
   score and any refusals; the adapters the receipts name and the video controllers' driver versions; the BMT and Shared
   commits and whether either tree has tracked changes; the executable's path, time and digests; the priority class and
   the starvation thresholds. Exit 0 when every entry passed (or, in a baseline run, was captured), 1 otherwise; a usage
-  error throws. v2 adds to v1 the starvation fields and the capture-starved and compare-starved statuses.
+  error throws. v2 adds to v1 the starvation fields and the capture-starved and compare-starved statuses; v3 adds each
+  candidate's palette light summary (the route's program revision, the programmed materials and every environment's
+  id, digest and drawn state, from the capture receipt's paletteLight object).
+
+  Receipts: a capture writes bmt-classic-world-native-capture-v2 (palette light Stage A). An accepted set may hold v1
+  receipts: the comparer reads a v1 receipt as drawing no palette light program, so an entry whose world now draws
+  programs (Redguard's terrain) refuses with category "lighting" until a new baseline is accepted, and every other
+  entry stays comparable.
 
 .PARAMETER OutputDirectory
   A new (or empty) directory for this run's captures, comparison reports, process logs and gate.json.
@@ -142,8 +149,8 @@ $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $false
 $invariant = [Globalization.CultureInfo]::InvariantCulture
 $repoRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..'))
-$gateSchema = 'bmt-classic-capture-gate-v2'
-$receiptSchema = 'bmt-classic-world-native-capture-v1'
+$gateSchema = 'bmt-classic-capture-gate-v3'
+$receiptSchemas = @('bmt-classic-world-native-capture-v2', 'bmt-classic-world-native-capture-v1')
 $receiptSuffix = '.png.capture.json'
 
 # Starvation accounting (see .DESCRIPTION): the window length, and the CPU share in cores below which a window whose
@@ -492,8 +499,8 @@ function Get-PlanFromAcceptedSet {
   foreach ($file in $receipts) {
     $entryName = $file.Name.Substring(0, $file.Name.Length - $receiptSuffix.Length)
     $receipt = Get-Content -LiteralPath $file.FullName -Raw | ConvertFrom-Json
-    if ((Get-OptionalProperty $receipt 'schema') -ne $receiptSchema) {
-      throw "'$($file.FullName)' is not a $receiptSchema receipt."
+    if ((Get-OptionalProperty $receipt 'schema') -notin $receiptSchemas) {
+      throw "'$($file.FullName)' is not a $($receiptSchemas -join ' or ') receipt."
     }
 
     $game = [string]$receipt.profile
@@ -578,6 +585,25 @@ function Get-BaselinePlan {
       Pose = $null
       AcceptedPng = $null
     }
+  }
+}
+
+function Get-PaletteLightSummary {
+  param([AllowNull()]$Receipt)
+
+  $light = Get-OptionalProperty $Receipt 'paletteLight'
+  if ($null -eq $light) { return $null }
+  [ordered]@{
+    programRevision = Get-OptionalProperty $light 'programRevision'
+    programmedMaterials = Get-OptionalProperty $light 'programmedMaterials'
+    uncorrectedCameraMembers = Get-OptionalProperty $light 'uncorrectedCameraMembers'
+    environments = @(@(Get-OptionalProperty $light 'environments') | Where-Object { $null -ne $_ } | ForEach-Object {
+        [ordered]@{
+          id = Get-OptionalProperty $_ 'id'
+          digest = Get-OptionalProperty $_ 'digest'
+          state = Get-OptionalProperty $_ 'state'
+        }
+      })
   }
 }
 
@@ -701,6 +727,7 @@ foreach ($item in $plan) {
     receipt = if (Test-Path -LiteralPath $receiptPath) { $receiptPath } else { $null }
     adapter = Get-OptionalProperty (Get-OptionalProperty $candidateReceipt 'adapter') 'name'
     rgbaSha256 = Get-OptionalProperty (Get-OptionalProperty $candidateReceipt 'output') 'rgbaSha256'
+    paletteLight = Get-PaletteLightSummary $candidateReceipt
   }
   if ($capture.starved) {
     $result.status = 'capture-starved'

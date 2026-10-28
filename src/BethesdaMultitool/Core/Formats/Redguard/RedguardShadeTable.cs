@@ -52,6 +52,12 @@ internal sealed class RedguardShadeTable
     /// <summary>The file name the table was read from.</summary>
     public string Name { get; }
 
+    /// <summary>
+    ///     The table's 16,384 bytes as stored, row 0 first: what a palette light program's IndexRemap table holds (the
+    ///     world view's SHADE row table and HAZE post, <c>RedguardScenePaletteLight</c>).
+    /// </summary>
+    public ReadOnlySpan<byte> Bytes => _bytes;
+
     /// <summary>The file name of SHADE table <paramref name="number" />: <c>SHADE.</c> and three decimal digits.</summary>
     /// <param name="number">The table's number, 0 to 999.</param>
     /// <returns>The file name, for example <c>SHADE.028</c>.</returns>

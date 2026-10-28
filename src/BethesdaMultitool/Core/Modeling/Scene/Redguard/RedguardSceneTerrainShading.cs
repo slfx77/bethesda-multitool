@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Numerics;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json.Nodes;
 using BethesdaMultitool.Core.Formats.Daggerfall;
@@ -41,8 +42,17 @@ namespace BethesdaMultitool.Core.Modeling.Scene.Redguard;
 ///         does not decode fails the whole shading, and the terrain is drawn unshaded with the reason.
 ///     </para>
 ///     <para>
-///         Not drawn: the haze RG.EXE applies after every span (the world's HAZE.nnn by view-space depth from 3,032 to 3,800
-///         world units), which depends on the view; the frames of the eight animated TEXTURE.302 records past frame 0.
+///         Drawn by palette light programs (<see cref="BuildProgrammed" />, when the request carries a publisher,
+///         <see cref="RedguardSceneTerrainLight.PublishPaletteLight" />, and the world's HAZE.nnn reads): the builder's
+///         chunks as they are, four shared vertices a cell, each triangle's row in a per-triangle Face stream, one
+///         programmed material per record over the record's raw frame 0 as an indexed PNG
+///         (<see cref="RedguardScenePaletteLight" />), the SHADE remap and the haze done by Shared's palette light route
+///         at display resolution. The environment the programs name is published before the document is returned.
+///     </para>
+///     <para>
+///         Not drawn: the frames of the eight animated TEXTURE.302 records past frame 0; by the variants, also the haze RG.EXE
+///         applies after every span (the world's HAZE.nnn by view-space depth from 3,032 to 3,800 world units), which
+///         depends on the view.
 ///     </para>
 /// </remarks>
 internal sealed class RedguardSceneTerrainShading
@@ -65,7 +75,8 @@ internal sealed class RedguardSceneTerrainShading
 
     private RedguardSceneTerrainShading(RedguardSceneTerrainLight request, RedguardScapeLight light,
         RedguardShadeTable shade, XnGineCompanionFile shadeFile, XnGineCompanionFile paletteFile, byte[] paletteRgb,
-        XnGineCompanionFile textureFile, DaggerfallTextureFileHeaders headers)
+        XnGineCompanionFile textureFile, DaggerfallTextureFileHeaders headers,
+        (RedguardShadeTable Table, XnGineCompanionFile File)? haze, string? paletteLightReason)
     {
         Request = request;
         Light = light;
@@ -75,6 +86,9 @@ internal sealed class RedguardSceneTerrainShading
         _paletteRgb = paletteRgb;
         TextureFile = textureFile;
         _headers = headers;
+        Haze = haze?.Table;
+        HazeFile = haze?.File;
+        PaletteLightReason = paletteLightReason;
     }
 
     /// <summary>The request the shading answers.</summary>
@@ -94,6 +108,18 @@ internal sealed class RedguardSceneTerrainShading
 
     /// <summary>The WLD's texture set.</summary>
     public XnGineCompanionFile TextureFile { get; }
+
+    /// <summary>The world's HAZE table, read only when the request carries a palette light publisher; else null.</summary>
+    public RedguardShadeTable? Haze { get; }
+
+    /// <summary>The HAZE table's companion, or null.</summary>
+    public XnGineCompanionFile? HazeFile { get; }
+
+    /// <summary>Why a requested palette light terrain cannot be drawn (the HAZE table does not read), or null.</summary>
+    public string? PaletteLightReason { get; }
+
+    /// <summary>Whether the terrain is drawn by palette light programs (<see cref="BuildProgrammed" />).</summary>
+    public bool CanProgram => Request.PublishPaletteLight is not null && Haze is not null;
 
     /// <summary>Resolves a light request's inputs (see the type remarks), or says why the terrain cannot be shaded.</summary>
     /// <param name="request">The request.</param>
@@ -164,9 +190,142 @@ internal sealed class RedguardSceneTerrainShading
             return null;
         }
 
+        (RedguardShadeTable, XnGineCompanionFile)? haze = null;
+        string? paletteLightReason = null;
+        if (request.PublishPaletteLight is not null)
+        {
+            haze = ReadHaze(world, store, out paletteLightReason);
+        }
+
         reason = null;
         return new RedguardSceneTerrainShading(request, light, shade, shadeFile, palette.File, palette.Rgb, textureFile,
-            headers);
+            headers, haze, paletteLightReason);
+    }
+
+    /// <summary>
+    ///     Draws the terrain by palette light programs (see the type remarks): the builder's chunks with their row streams,
+    ///     one programmed material and one raw index image per record, and the environment they name.
+    /// </summary>
+    /// <param name="mesh">The terrain builder's mesh of <paramref name="world" />.</param>
+    /// <param name="world">The terrain.</param>
+    /// <param name="codec">The scene-wide pixel codec.</param>
+    /// <param name="reason">Why the programs cannot be built (no HAZE table, a record that does not decode or encode), or null.</param>
+    /// <param name="cancellationToken">Cancels the build.</param>
+    /// <returns>The programmed terrain, its <see cref="RedguardSceneShadedTerrain.PaletteLight" /> set, or null with <paramref name="reason" />.</returns>
+    public RedguardSceneShadedTerrain? BuildProgrammed(XnGineTriangleMesh mesh, RedguardWldFile world,
+        IXnGineTextureCodec codec, out string? reason, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(mesh);
+        ArgumentNullException.ThrowIfNull(world);
+        ArgumentNullException.ThrowIfNull(codec);
+        if (Haze is not { } haze || HazeFile is not { } hazeFile)
+        {
+            reason = PaletteLightReason ?? "the terrain light carries no palette light publisher";
+            return null;
+        }
+
+        var records = new SortedDictionary<int, (byte[] Png, string Digest, ScenePaletteIndexImage Image)>();
+        foreach (var subMesh in mesh.SubMeshes)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (subMesh.TextureArchive != world.TextureSet)
+            {
+                reason = string.Create(CultureInfo.InvariantCulture,
+                    $"a terrain sub-mesh names TEXTURE.{subMesh.TextureArchive:D3}, not the tile's set {world.TextureSet}");
+                return null;
+            }
+
+            if (records.ContainsKey(subMesh.TextureRecord))
+            {
+                continue;
+            }
+
+            if (Decode(subMesh.TextureRecord, codec, out reason) is not { } decoded)
+            {
+                return null;
+            }
+
+            var name = RecordName(world.TextureSet, subMesh.TextureRecord);
+            try
+            {
+                var png = codec.EncodeIndexedPng(decoded.Width, decoded.Height, decoded.Indices, _paletteRgb,
+                    ReadOnlySpan<byte>.Empty);
+                records.Add(subMesh.TextureRecord,
+                    (png, Convert.ToHexStringLower(SHA256.HashData(png)), ScenePaletteIndexImage.Decode(png)));
+            }
+            catch (Exception error) when (error is InvalidDataException or NotSupportedException or ArgumentException)
+            {
+                reason = name + " does not encode as an index image: " + error.Message;
+                return null;
+            }
+        }
+
+        var environmentId = RedguardScenePaletteLight.EnvironmentId(ShadeFile.Sha256, hazeFile.Sha256,
+            PaletteFile.Sha256, records.Values.Select(static record => record.Digest));
+        ScenePaletteLightEnvironment environment;
+        try
+        {
+            environment = RedguardScenePaletteLight.Environment(environmentId, Shade, ShadeFile, haze, hazeFile,
+                PaletteFile, records.Values.Select(static record => record.Image));
+        }
+        catch (Exception error) when (error is InvalidDataException or ArgumentException)
+        {
+            reason = "the terrain's palette light environment does not build: " + error.Message;
+            return null;
+        }
+
+        var materials = new List<SceneMaterial>(records.Count);
+        var images = new List<SceneImage>(records.Count);
+        var materialOf = new Dictionary<int, int>(records.Count);
+        foreach (var (record, (png, digest, _)) in records)
+        {
+            var name = RecordName(world.TextureSet, record);
+            materialOf.Add(record, materials.Count);
+            images.Add(new SceneImage(name, png, ProgrammedImageExtras(world.TextureSet, record)));
+            materials.Add(ScenePaletteLightMaterials.Create(name, new SceneTextureBinding(materials.Count, 0),
+                RedguardScenePaletteLight.Program(environmentId, digest), doubleSided: true));
+        }
+
+        var triangleRows = new int[RedguardScapeShading.UnshadedRow + 1];
+        var primitives = new List<ScenePrimitive>(mesh.SubMeshes.Count);
+        foreach (var subMesh in mesh.SubMeshes)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var triangles = subMesh.Indices.Count / 3;
+            var rows = new int[triangles];
+            for (var t = 0; t < triangles; t++)
+            {
+                rows[t] = ShadeOf(subMesh, t).VariantRow;
+                triangleRows[rows[t]]++;
+            }
+
+            // Q is a rotation: the builder's corner order still faces up, so the indices are the builder's, and the face
+            // list is exactly the triangle list the Face stream is indexed by.
+            var indices = subMesh.Indices.ToArray();
+            primitives.Add(new ScenePrimitive(RecordName(world.TextureSet, subMesh.TextureRecord),
+                subMesh.Vertices.Select(RedguardSceneTerrain.DocumentVertex).ToArray(), indices,
+                materialIndex: materialOf[subMesh.TextureRecord], normalMode: SceneNormalMode.Flat)
+            {
+                NormalProvenance = new SceneNormalProvenance(SceneNormalProvenanceKind.Flat),
+                Faces = new SceneFaceList(Enumerable.Repeat(3, triangles), indices),
+                Attributes = [RedguardScenePaletteLight.RowStreamOf(rows)]
+            });
+        }
+
+        var census = RedguardScapeShadeCensus.Measure(world, Light, cancellationToken);
+        reason = null;
+        return new RedguardSceneShadedTerrain(primitives, materials, images,
+            [new SceneSampler(SceneTextureWrap.Repeat, SceneTextureWrap.Repeat)], [], census, triangleRows,
+            environment);
+    }
+
+    /// <summary>A programmed record's material and image name.</summary>
+    /// <param name="archive">The TEXTURE set.</param>
+    /// <param name="record">The record.</param>
+    /// <returns>For example <c>TEXTURE.302#1 scape light</c>.</returns>
+    public static string RecordName(int archive, int record)
+    {
+        return string.Create(CultureInfo.InvariantCulture, $"TEXTURE.{archive:D3}#{record} scape light");
     }
 
     /// <summary>
@@ -267,19 +426,32 @@ internal sealed class RedguardSceneTerrainShading
     /// <summary>The scene note of a shaded terrain: the world, its light, the census, the wrap choice and what is left out.</summary>
     /// <param name="terrainName">The WLD's name.</param>
     /// <param name="shaded">The shaded terrain.</param>
+    /// <param name="paletteLightReason">Why palette light programs were requested and not drawn, or null.</param>
     /// <returns>The note.</returns>
-    public string Note(string terrainName, RedguardSceneShadedTerrain shaded)
+    public string Note(string terrainName, RedguardSceneShadedTerrain shaded, string? paletteLightReason = null)
     {
         ArgumentNullException.ThrowIfNull(terrainName);
         ArgumentNullException.ThrowIfNull(shaded);
         var census = shaded.Census;
+        var drawn = shaded.PaletteLight is { } environment
+            ? string.Create(CultureInfo.InvariantCulture,
+                $"{shaded.Materials.Count:N0} palette light materials, one per record (environment {environment.Id}: " +
+                $"each triangle's row through {ShadeFile.FileName}, raw texels from row 63, then {HazeFile?.FileName}); " +
+                $"on a sloped polygon the engine's row can differ by one with the camera view; " +
+                $"{RedguardScenePaletteLight.HazeDrawnNote}")
+            : string.Create(CultureInfo.InvariantCulture,
+                $"{shaded.Materials.Count:N0} texture variants, one unlit material per drawn (record, row); on a sloped " +
+                $"polygon the engine's row can differ by one with the camera view; {HazeNote}");
+        if (paletteLightReason is not null)
+        {
+            drawn += "; palette light programs were requested and are not drawn: " + paletteLightReason;
+        }
+
         return string.Create(CultureInfo.InvariantCulture,
             $"terrain {terrainName} shaded as RG.EXE shades the scape, under {Light.Describe()} ({Request.Basis}), over " +
             $"{PaletteFile.FileName}: {RedguardScapeShading.RuleText}; {census.Polygons:N0} polygons as RG.EXE draws them " +
             $"(a planar unflagged quad is one), {census.FacingSun:N0} facing the sun, rows {census.DescribeRows()}; " +
-            $"{census.Wrapped:N0} wrap RG.EXE's 32-bit product and are {WrapChoice}; {shaded.Materials.Count:N0} " +
-            $"texture variants, one unlit material per drawn (record, row); on a sloped polygon the engine's row can " +
-            $"differ by one with the camera view; {HazeNote}");
+            $"{census.Wrapped:N0} wrap RG.EXE's 32-bit product and are {WrapChoice}; {drawn}");
     }
 
     /// <summary>The native row's <c>shading</c> object (see <see cref="RedguardSceneTerrain" />).</summary>
@@ -309,8 +481,12 @@ internal sealed class RedguardSceneTerrainShading
             ["polygonRows"] = Histogram(census.Rows),
             ["triangles"] = shaded.TriangleRows.Sum(),
             ["triangleRows"] = Histogram(shaded.TriangleRows),
-            ["variants"] = shaded.Materials.Count,
-            ["haze"] = HazeNote
+            ["variants"] = shaded.Variants.Count,
+            ["materials"] = shaded.Materials.Count,
+            ["haze"] = shaded.PaletteLight is null ? HazeNote : RedguardScenePaletteLight.HazeDrawnNote,
+            ["paletteLight"] = shaded.PaletteLight is { } environment && HazeFile is { } hazeFile
+                ? RedguardScenePaletteLight.Row(environment, hazeFile)
+                : null
         };
     }
 
@@ -393,6 +569,38 @@ internal sealed class RedguardSceneTerrainShading
         return null;
     }
 
+    /// <summary>
+    ///     The world's HAZE table (WORLD.INI <c>world_haze</c>, absent 0, <c>3dart\HAZE.nnn</c>, as the sky reads it), or why
+    ///     it does not read; then the terrain keeps its variants and says why.
+    /// </summary>
+    private static (RedguardShadeTable Table, XnGineCompanionFile File)? ReadHaze(RedguardWorld world,
+        XnGineCompanionFiles store, out string? reason)
+    {
+        if (!RedguardSkySettings.TryReadHazeNumber(world, out var number, out reason))
+        {
+            return null;
+        }
+
+        var name = RedguardShadeTable.HazeFileName(number);
+        var file = store.TryRead(name, out var missing);
+        if (file is null)
+        {
+            reason = string.Create(CultureInfo.InvariantCulture,
+                $"world {world.Index}'s {name} does not load: {missing}");
+            return null;
+        }
+
+        try
+        {
+            return (RedguardShadeTable.Parse(file.Bytes, file.FileName), file);
+        }
+        catch (InvalidDataException error)
+        {
+            reason = error.Message;
+            return null;
+        }
+    }
+
     /// <summary>The last segment of a registry path such as <c>3DART\island.COL</c>.</summary>
     private static string Basename(string path)
     {
@@ -439,6 +647,22 @@ internal sealed class RedguardSceneTerrainShading
             ["unshaded"] = row >= RedguardScapeShading.UnshadedRow,
             ["world"] = Light.WorldIndex,
             ["shade"] = ShadeFile.FileName,
+            ["palette"] = PaletteFile.FileName
+        }.ToJsonString();
+    }
+
+    private string ProgrammedImageExtras(int archive, int record)
+    {
+        return new JsonObject
+        {
+            ["rule"] = RedguardScenePaletteLight.RuleId,
+            ["texture"] = string.Create(CultureInfo.InvariantCulture, $"TEXTURE.{archive:D3}"),
+            ["record"] = record,
+            ["frame"] = 0,
+            ["indices"] = "raw frame 0; the SHADE row and the HAZE level are applied by the palette light program",
+            ["world"] = Light.WorldIndex,
+            ["shade"] = ShadeFile.FileName,
+            ["haze"] = HazeFile?.FileName,
             ["palette"] = PaletteFile.FileName
         }.ToJsonString();
     }

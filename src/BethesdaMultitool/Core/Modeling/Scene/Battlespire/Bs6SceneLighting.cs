@@ -1,5 +1,7 @@
+using System.Buffers.Binary;
 using System.Globalization;
 using System.Numerics;
+using System.Security.Cryptography;
 using System.Text.Json.Nodes;
 using BethesdaMultitool.Core.Formats.Battlespire;
 using BethesdaMultitool.Core.Imaging;
@@ -53,11 +55,39 @@ namespace BethesdaMultitool.Core.Modeling.Scene.Battlespire;
 ///         settled per row, <see cref="SolidNote" />), a texture with no usable ramp, and everything this cut does not
 ///         model (<see cref="OmissionsNote" />).
 ///     </para>
+///     <para>
+///         <b>Palette light programs</b> (palette light Stage A, adoption 7.4; a read given a drawing
+///         <see cref="Bs6ScenePaletteLightRequest" />, which only the world view's source passes when the view's palette
+///         light registry is attached): the variants are replaced in the world view by one programmed document per mesh
+///         (<see cref="Bs6ScenePaletteLight.FaceProgram" />: one material per textured primitive, its triangles carrying their
+///         plane's header byte, its vertices their mesh-frame position) and one per drawn sprite
+///         (<see cref="Bs6ScenePaletteLight.FlatProgram" />), and per OBJD a placement record of the lights it lists and the
+///         lights each triangle registers (<see cref="BuildEnvironment" />). The rows the census counts stay the centroid
+///         rows (what the variants drew), and every programmed plane is checked through the drawn document
+///         (<see cref="CheckPlane" />, <c>centroidCheck</c> in the row): at each of its triangles' centroids the program,
+///         reading the triangle's Face stream, its record's ordinals and the position interpolated from its Vertex stream,
+///         gives the baked rule's L there, and the point lies in the plane's face sphere. A mesh or sprite that cannot be
+///         programmed (a texture binding the route cannot sample, a base image that does not re-encode) is drawn by its
+///         variants and named
+///         (<c>fallbacks</c>). Everything else (the census, the inheritance, solid and unbound planes) is unchanged.
+///     </para>
 /// </remarks>
 internal sealed class Bs6SceneLighting
 {
     /// <summary>The derivation recipe of a lit variant.</summary>
     public const string RecipeId = "bmt.battlespire.light-row/1";
+
+    /// <summary>BHDR +8 bit 0: the image's color key (texel 0 transparent on the mesh path).</summary>
+    private const int ColorKeyFlag = 1;
+
+    /// <summary>The relative slack of the plane check's face sphere test (float32 rounding of the interpolated point).</summary>
+    private const float SphereTolerance = 1e-4f;
+
+    /// <summary>
+    ///     The slack of the plane check's face sphere test per BS6 unit of the sphere center's largest coordinate (the
+    ///     float32 rounding of the corner sum and divide), so a degenerate plane of radius 0 still holds its centroid.
+    /// </summary>
+    private const float SphereSlack = 1e-4f;
 
     /// <summary>The suffix a lit material, image or primitive part carries before its two-digit row.</summary>
     public const string RowSuffix = "@row";
@@ -72,6 +102,14 @@ internal sealed class Bs6SceneLighting
         "row); the underwater and zone ambients; the tint path of WATER, WATER2 and ENERGY (BHDR +0x12, not traced for " +
         "meshes; drawn through their HTBL rows like any texture); texel 0 stays opaque as before (GAME.EXE keys it out on " +
         "colour-keyed meshes and on every flat); animated textures show frame 0";
+
+    /// <summary>What a read drawn by palette light programs does not apply (<see cref="Bs6ScenePaletteLight.DrawnNote" />).</summary>
+    public const string ProgramOmissionsNote =
+        "not applied: the player light (owner call O3) and object-carried lights (I 100, r 256); the LITD flicker " +
+        "(GAME.EXE scales each radius by 241..256 / 256 per frame; this view takes 256 / 256); the door zones' ambients " +
+        "and hazes; the tint path of WATER, WATER2 and ENERGY (BHDR +0x12); animated textures show frame 0; solid color " +
+        "planes and stems no BSI.BSA entry matches keep their read color, unhazed, in both states (the default and under " +
+        "water)";
 
     /// <summary>Why solid colour planes and planes that bind no image keep the colour they were read with.</summary>
     public const string SolidNote =
@@ -89,10 +127,26 @@ internal sealed class Bs6SceneLighting
         "textures in plane order, then the drawn flats in FLAD order), while GAME.EXE loads a texture the first time it " +
         "draws it, so the game's order depends on what the camera draws first";
 
+    private readonly Dictionary<string, bool> _colorKeys = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, ScenePaletteTable> _htbl = new(StringComparer.Ordinal);
     private readonly Bs6SceneRampInheritance _inheritance = new();
     private readonly Dictionary<ModelDocument, Bs6SceneLitMesh> _meshes = new(ReferenceEqualityComparer.Instance);
     private readonly List<ModelDocument> _placedFlats = [];
     private readonly List<ModelDocument> _placedMeshes = [];
+    private readonly List<ScenePaletteLightPlacement> _placements = [];
+    private readonly List<PlaneCheck> _planeChecks = [];
+    private readonly Bs6ScenePaletteLightRequest? _program;
+    private readonly List<string> _programFallbacks = [];
+
+    private readonly Dictionary<ModelDocument, ModelDocument?> _programmedFlats =
+        new(ReferenceEqualityComparer.Instance);
+
+    private readonly Dictionary<string, ProgramImage> _programImages = new(StringComparer.Ordinal);
+
+    private readonly Dictionary<Bs6SceneLitMesh, ProgrammedMesh?> _programmedMeshes =
+        new(ReferenceEqualityComparer.Instance);
+
+    private readonly Dictionary<string, ScenePaletteLightTable> _rampTables = new(StringComparer.Ordinal);
 
     private readonly Dictionary<ModelDocument, Dictionary<int, ModelDocument>> _sprites =
         new(ReferenceEqualityComparer.Instance);
@@ -100,15 +154,28 @@ internal sealed class Bs6SceneLighting
     private readonly Dictionary<ModelDocument, Bs6SceneLightTally> _tallies = new(ReferenceEqualityComparer.Instance);
     private readonly List<string> _variantFailures = [];
     private readonly Dictionary<string, Bs6SceneLightVariant> _variants = new(StringComparer.Ordinal);
+    private int _checkedTriangles;
+    private string? _environmentId;
+    private int _planesDiffering;
+    private int _planesWithoutTriangles;
 
     /// <summary>Creates the lighting of one level read.</summary>
     /// <param name="light">The level's ambient and rules.</param>
     /// <param name="levelLights">The level's LITD lights (its first LITS group), in record order.</param>
-    public Bs6SceneLighting(BattlespireLevelLight light, IReadOnlyList<Bs6Light> levelLights)
+    /// <param name="paletteLight">
+    ///     The world view's palette light inputs, or null: a drawing request replaces the variants by programs (see the type
+    ///     remarks); a refused one keeps the variants and its reason is named in the notes.
+    /// </param>
+    public Bs6SceneLighting(BattlespireLevelLight light, IReadOnlyList<Bs6Light> levelLights,
+        Bs6ScenePaletteLightRequest? paletteLight = null)
     {
         ArgumentNullException.ThrowIfNull(light);
         ArgumentNullException.ThrowIfNull(levelLights);
         Light = light;
+        _program = paletteLight is { Draws: true } ? paletteLight : null;
+        PaletteLightRefusal = paletteLight is { Draws: false }
+            ? paletteLight.Refusal ?? "the line's " + paletteLight.Haze.FileName + " does not read"
+            : null;
         LevelLights = levelLights.Count;
         var lights = new List<BattlespirePointLight>(levelLights.Count);
         for (var k = 0; k < levelLights.Count; k++)
@@ -139,6 +206,49 @@ internal sealed class Bs6SceneLighting
 
     /// <summary>Every texture bound so far, in load order.</summary>
     public IReadOnlyList<Bs6SceneRampBinding> LoadOrder => _inheritance.LoadOrder;
+
+    /// <summary>Whether this read draws its meshes and flats by palette light programs (see the type remarks).</summary>
+    public bool DrawsPrograms => _program is not null;
+
+    /// <summary>Why a read given palette light inputs draws the baked variants instead, or null.</summary>
+    public string? PaletteLightRefusal { get; }
+
+    /// <summary>The read's palette light environment, once <see cref="BuildEnvironment" /> built it.</summary>
+    public ScenePaletteLightEnvironment? Environment { get; private set; }
+
+    /// <summary>The placement records built so far, one per programmed OBJD, in OBJD order.</summary>
+    public IReadOnlyList<ScenePaletteLightPlacement> Placements => _placements;
+
+    /// <summary>
+    ///     Fixes the read's environment id before the first placement (a program names its environment), from the level's
+    ///     SHA-256, the line's inputs and every placement shape the read resolved: their names and image identities, in
+    ///     resolution order. Does nothing for a read that draws no program.
+    /// </summary>
+    /// <param name="levelSha256">The level's SHA-256.</param>
+    /// <param name="shapes">Every resolved mesh's and sprite's placement shape, in resolution order.</param>
+    public void BeginPlacements(string levelSha256, IEnumerable<ModelDocument> shapes)
+    {
+        ArgumentNullException.ThrowIfNull(levelSha256);
+        ArgumentNullException.ThrowIfNull(shapes);
+        if (_program is null)
+        {
+            return;
+        }
+
+        var inputs = new List<string>();
+        foreach (var shape in shapes)
+        {
+            inputs.Add(shape.Name);
+            foreach (var image in shape.Images)
+            {
+                inputs.Add(image.Name + ":" + (image.Source?.Original?.Sha256 ??
+                                               image.Source?.StandardPayload?.Payload.Sha256 ??
+                                               Convert.ToHexStringLower(SHA256.HashData(image.LegacyContent))));
+            }
+        }
+
+        _environmentId = Bs6ScenePaletteLight.EnvironmentId(levelSha256, _program, Light.Ambient, inputs);
+    }
 
     /// <summary>The tally of a document this lighting returned, or null.</summary>
     /// <param name="document">The document.</param>
@@ -227,6 +337,23 @@ internal sealed class Bs6SceneLighting
     /// <returns>The placement's document: lit, or <paramref name="shape" /> when nothing could be lit.</returns>
     public ModelDocument PlaceMesh(ModelDocument shape, Bs6Object placed, CancellationToken cancellationToken)
     {
+        return PlaceObject(shape, placed, -1, cancellationToken);
+    }
+
+    /// <summary>
+    ///     Lights one OBJD placement of a mesh as <see cref="PlaceMesh" /> does, and, when the read draws palette light
+    ///     programs, places it by its mesh's programmed document and records its placement under its ordinal.
+    /// </summary>
+    /// <param name="shape">The mesh's placement shape, prepared by <see cref="PrepareMesh" />.</param>
+    /// <param name="placed">The placement.</param>
+    /// <param name="ordinal">
+    ///     The OBJD's ordinal in OBJS, which keys its placement record; a negative ordinal draws the variants.
+    /// </param>
+    /// <param name="cancellationToken">Cancels between primitives.</param>
+    /// <returns>The placement's document: programmed, lit, or <paramref name="shape" /> when nothing could be lit.</returns>
+    public ModelDocument PlaceObject(ModelDocument shape, Bs6Object placed, int ordinal,
+        CancellationToken cancellationToken)
+    {
         ArgumentNullException.ThrowIfNull(shape);
         if (!_meshes.TryGetValue(shape, out var mesh))
         {
@@ -246,6 +373,12 @@ internal sealed class Bs6SceneLighting
             if (mesh.Unlit is { } reason)
             {
                 document = Keep(shape, new Bs6SceneLightTally { Unlit = reason, UnlitPlanes = layout.PlaneCount });
+            }
+            else if (_program is not null && _environmentId is not null && ordinal >= 0 &&
+                     Programmed(mesh, layout, cancellationToken) is { } programmed)
+            {
+                Record(programmed, layout, placed, ordinal);
+                document = programmed.Document;
             }
             else
             {
@@ -276,6 +409,12 @@ internal sealed class Bs6SceneLighting
         var position = new Vector3(flat.Position.X, flat.Position.Y, flat.Position.Z);
         var row = BsiLightRamp.RowForLight(BattlespirePointLighting.FlatLight(PointLights, position, Light.Ambient));
         Census.AddFlat(row, Light.FlatRow);
+        if (_program is not null && _environmentId is not null && ProgrammedFlat(shape) is { } programmed)
+        {
+            _placedFlats.Add(programmed);
+            return programmed;
+        }
+
         if (!_sprites.TryGetValue(shape, out var byRow))
         {
             byRow = [];
@@ -323,7 +462,7 @@ internal sealed class Bs6SceneLighting
             registered[count.ToString(CultureInfo.InvariantCulture)] = Census.FacesByRegisteredLights[count];
         }
 
-        return Bs6SceneNativeState.Lighting(new JsonObject
+        var payload = new JsonObject
         {
             ["rule"] = BattlespireLevelLight.RuleId,
             ["ruleText"] = BattlespireLevelLight.Rule,
@@ -380,8 +519,19 @@ internal sealed class Bs6SceneLighting
             ["inherited"] = inherited,
             ["unlitDocuments"] = unlit,
             ["solidNote"] = SolidNote,
-            ["omissions"] = OmissionsNote
-        });
+            ["omissions"] = DrawsPrograms ? ProgramOmissionsNote : OmissionsNote
+        };
+        if (DrawsPrograms && Environment is { } environment)
+        {
+            payload["paletteLight"] = Bs6ScenePaletteLight.Row(environment, _program!, _planeChecks.Count,
+                _planesDiffering, _checkedTriangles, _planesWithoutTriangles, _programFallbacks);
+        }
+        else if (PaletteLightRefusal is { } refusal)
+        {
+            payload["paletteLightRefusal"] = refusal;
+        }
+
+        return Bs6SceneNativeState.Lighting(payload);
     }
 
     /// <summary>
@@ -414,7 +564,7 @@ internal sealed class Bs6SceneLighting
                 $"{sum.MeshDocuments:N0} lit mesh document(s), {RecipeId}), {sum.SolidPlanes:N0} on solid colour keys and " +
                 $"{sum.UnboundPlanes:N0} binding no image keep their colour ({SolidNote}), {sum.NoRampPlanes:N0} have no " +
                 $"usable ramp and {sum.UnlitPlanes:N0} are in documents drawn as read; {flats}. " +
-                $"{char.ToUpperInvariant(OmissionsNote[0])}{OmissionsNote[1..]}")),
+                $"{char.ToUpperInvariant(Omissions[0])}{Omissions[1..]}")),
             Bs6SceneDiagnostics.Create(Bs6SceneDiagnostics.LightPointLights, string.Create(culture,
                 $"{PointLights.Count:N0} of the level's {LevelLights:N0} LITD record(s) are point lights " +
                 $"({BattlespirePointLight.Rule}); {Census.PlacementsReached:N0} of {Census.Placements:N0} placement(s) list " +
@@ -445,13 +595,43 @@ internal sealed class Bs6SceneLighting
                 $"{(sum.UnlitDocuments.Count > 16 ? "; ..." : string.Empty)}")));
         }
 
+        if (DrawsPrograms && Environment is { } environment)
+        {
+            var fallbacks = _programFallbacks.Count == 0
+                ? "every mesh and sprite with a usable ramp is programmed"
+                : string.Create(culture,
+                    $"{_programFallbacks.Count} mesh(es) or sprite(s) keep the baked variants: " +
+                    $"{string.Join("; ", _programFallbacks.Take(16))}{(_programFallbacks.Count > 16 ? "; ..." : string.Empty)}");
+            diagnostics.Add(Bs6SceneDiagnostics.Create(Bs6SceneDiagnostics.PaletteLight, string.Create(culture,
+                $"{char.ToUpperInvariant(Bs6ScenePaletteLight.DrawnNote[0])}{Bs6ScenePaletteLight.DrawnNote[1..]} " +
+                $"({Bs6ScenePaletteLight.RuleId}, environment {environment.Id}, states " +
+                $"{string.Join(", ", environment.States.Select(static state => state.Id))}): " +
+                $"{environment.Placements.Count:N0} placement record(s), {_rampTables.Count:N0} ramp table(s), " +
+                $"{environment.Images.Count:N0} index image(s); read through the drawn streams at each triangle's " +
+                $"centroid, the programs give the baked rule's L on {_planeChecks.Count - _planesDiffering:N0} of " +
+                $"{_planeChecks.Count:N0} programmed plane placement(s) ({_checkedTriangles:N0} triangle(s); " +
+                $"{_planesWithoutTriangles:N0} plane placement(s) draw no triangle); {fallbacks}")));
+        }
+        else if (PaletteLightRefusal is { } refusal)
+        {
+            diagnostics.Add(Bs6SceneDiagnostics.Create(Bs6SceneDiagnostics.PaletteLight,
+                "not drawn by palette light programs, so the baked variants draw it as before: " + refusal));
+        }
+
         return diagnostics;
     }
 
-    /// <summary>The level's point lights a placement's mesh lists, in its frame (none when no face can register one).</summary>
-    private BattlespireListedLight[] ListedLights(Bs6ScenePlaneLayout layout, Bs6Object placed)
+    /// <summary>What the read does not apply: the variants' omissions, or the programs'.</summary>
+    private string Omissions => DrawsPrograms ? ProgramOmissionsNote : OmissionsNote;
+
+    /// <summary>
+    ///     The level's point lights a placement's mesh lists, in its frame: none, when <paramref name="gated" />, if no face
+    ///     can register one at the line's ambient (the census's shortcut); every listed light otherwise (a placement record,
+    ///     whose faces may register under another state's ambient).
+    /// </summary>
+    private BattlespireListedLight[] ListedLights(Bs6ScenePlaneLayout layout, Bs6Object placed, bool gated = true)
     {
-        if (PointLights.Count == 0 || Light.Ambient >= BsiLightRamp.MaximumLight)
+        if (PointLights.Count == 0 || (gated && Light.Ambient >= BsiLightRamp.MaximumLight))
         {
             return [];
         }
@@ -504,6 +684,479 @@ internal sealed class Bs6SceneLighting
         }
 
         return rows;
+    }
+
+    /// <summary>
+    ///     Builds the read's palette light environment once every placement and flat is placed (see the type remarks), and
+    ///     checks every programmed plane through the drawn document (<see cref="CheckPlane" />); null for a read that draws
+    ///     no program.
+    /// </summary>
+    /// <returns>The environment, or null.</returns>
+    /// <exception cref="ArgumentException">The environment does not build (more than 4,096 placement records).</exception>
+    public ScenePaletteLightEnvironment? BuildEnvironment()
+    {
+        if (_program is null || _environmentId is null)
+        {
+            return null;
+        }
+
+        var environment = Bs6ScenePaletteLight.Environment(_environmentId, _program, Light.Ambient, PointLights,
+            _rampTables.Values, _placements, _programImages.Values.Select(static image => image.Index));
+        Environment = environment;
+        var evaluator = new ScenePaletteLightEvaluator(environment);
+        var row = Bs6ScenePaletteLight.FaceProgram(environment.Id, new string('0', 64), "unused", false).Row;
+        _planesDiffering = 0;
+        _checkedTriangles = 0;
+        _planesWithoutTriangles = 0;
+        foreach (var check in _planeChecks)
+        {
+            var (triangles, differing) = CheckPlane(evaluator, row, check.Primitive, check.Placement, check.Registered,
+                check.Span, check.Listed, check.Registration, Light.Ambient);
+            _checkedTriangles += triangles;
+            if (differing > 0)
+            {
+                _planesDiffering++;
+            }
+            else if (triangles == 0)
+            {
+                _planesWithoutTriangles++;
+            }
+        }
+
+        return environment;
+    }
+
+    /// <summary>
+    ///     Checks one programmed plane of one placement through the drawn document: every triangle of the plane (its three
+    ///     corners in the plane's vertex range) is evaluated at its centroid, the position interpolated from its three
+    ///     <see cref="Bs6ScenePaletteLight.PositionStream" /> values, with b read from its
+    ///     <see cref="Bs6ScenePaletteLight.LightByteStream" /> value and its five ordinals from the record's stream at
+    ///     5 t, and must give the light the baked rule gives at that point from the plane's own header byte and
+    ///     registration (<see cref="BattlespirePointLighting.Sample" />, 0x3F00 at full light), the point lying in the
+    ///     plane's face sphere (so an unscaled position stream fails even where no light reaches).
+    /// </summary>
+    /// <param name="evaluator">The environment's evaluator.</param>
+    /// <param name="row">The face program's row.</param>
+    /// <param name="primitive">The drawn (programmed) primitive.</param>
+    /// <param name="placement">The placement's record.</param>
+    /// <param name="registered">The record's registered light stream of the primitive.</param>
+    /// <param name="span">The plane, as the record's layout gives it.</param>
+    /// <param name="listed">The lights the placement lists, in its frame.</param>
+    /// <param name="registration">The lights the plane registers, positions in <paramref name="listed" />, in order.</param>
+    /// <param name="ambient">The default state's A.</param>
+    /// <returns>The plane's triangles checked, and how many of them disagree.</returns>
+    public static (int Triangles, int Differing) CheckPlane(ScenePaletteLightEvaluator evaluator,
+        ScenePaletteLightRow row, ScenePrimitive primitive, ScenePaletteLightPlacement placement,
+        ScenePaletteLightPlacementStream registered, Bs6ScenePlaneSpan span, BattlespireListedLight[] listed,
+        int[] registration, int ambient)
+    {
+        ArgumentNullException.ThrowIfNull(evaluator);
+        ArgumentNullException.ThrowIfNull(row);
+        ArgumentNullException.ThrowIfNull(primitive);
+        ArgumentNullException.ThrowIfNull(placement);
+        ArgumentNullException.ThrowIfNull(registered);
+        ArgumentNullException.ThrowIfNull(listed);
+        ArgumentNullException.ThrowIfNull(registration);
+        var bytes = primitive.Attributes.FirstOrDefault(static stream =>
+            string.Equals(stream.Name, Bs6ScenePaletteLight.LightByteStream, StringComparison.Ordinal));
+        var positions = primitive.Attributes.FirstOrDefault(static stream =>
+            string.Equals(stream.Name, Bs6ScenePaletteLight.PositionStream, StringComparison.Ordinal));
+        var components = Bs6ScenePaletteLight.RegisteredComponents;
+        var faceLight = BattlespireLevelLight.FaceLight(span.LightByte, ambient);
+        var first = span.FirstVertex;
+        var end = span.FirstVertex + span.VertexCount;
+        var center = span.Sphere.Center;
+        var magnitude = MathF.Max(MathF.Abs(center.X), MathF.Max(MathF.Abs(center.Y), MathF.Abs(center.Z)));
+        var reach = span.Sphere.Radius * (1f + SphereTolerance) + SphereSlack * (1f + magnitude);
+        var indices = primitive.Indices;
+        var checkedTriangles = 0;
+        var differing = 0;
+        for (var t = 0; t + 2 < indices.Count; t += 3)
+        {
+            var (a, b, c) = (indices[t], indices[t + 1], indices[t + 2]);
+            if (a < first || a >= end || b < first || b >= end || c < first || c >= end)
+            {
+                continue;
+            }
+
+            checkedTriangles++;
+            var triangle = t / 3;
+            if (bytes is null || positions is null || triangle >= bytes.Count || a >= positions.Count ||
+                b >= positions.Count || c >= positions.Count || registered.Components != components ||
+                (triangle + 1) * components > registered.Values.Count)
+            {
+                differing++;
+                continue;
+            }
+
+            var lightByte = BinaryPrimitives.ReadInt32LittleEndian(bytes.GetTupleBytes(triangle));
+            var point = (StreamPosition(positions, a) + StreamPosition(positions, b) + StreamPosition(positions, c)) / 3f;
+            var ordinals = new int[components];
+            for (var k = 0; k < components; k++)
+            {
+                ordinals[k] = registered.Values[triangle * components + k];
+            }
+
+            var expected = faceLight >= BsiLightRamp.MaximumLight
+                ? BsiLightRamp.MaximumLight
+                : registration.Length > 0
+                    ? BattlespirePointLighting.Sample(listed, registration, point, faceLight)
+                    : faceLight;
+            var input = new ScenePaletteLightPoint(point, 0f, Vector3.Zero, (stream, component) => stream.Name switch
+            {
+                Bs6ScenePaletteLight.LightByteStream => lightByte,
+                Bs6ScenePaletteLight.PositionStream => component switch
+                {
+                    0 => point.X,
+                    1 => point.Y,
+                    _ => point.Z
+                },
+                _ => ordinals[component]
+            }, placement);
+            if ((point - center).LengthSquared() > reach * reach || evaluator.Light(row, input, 0) != expected)
+            {
+                differing++;
+            }
+        }
+
+        return (checkedTriangles, differing);
+    }
+
+    /// <summary>One vertex of a Float32 x3 Vertex stream.</summary>
+    private static Vector3 StreamPosition(SceneAttributeStream stream, int vertex)
+    {
+        var bytes = stream.GetTupleBytes(vertex);
+        return new Vector3(BinaryPrimitives.ReadSingleLittleEndian(bytes),
+            BinaryPrimitives.ReadSingleLittleEndian(bytes[4..]), BinaryPrimitives.ReadSingleLittleEndian(bytes[8..]));
+    }
+
+    /// <summary>A mesh's programmed document, built once; null (named in the fallbacks) when it cannot be programmed.</summary>
+    private ProgrammedMesh? Programmed(Bs6SceneLitMesh mesh, Bs6ScenePlaneLayout layout,
+        CancellationToken cancellationToken)
+    {
+        if (_programmedMeshes.TryGetValue(mesh, out var known))
+        {
+            return known;
+        }
+
+        var built = BuildProgrammed(mesh, layout, out var reason, cancellationToken);
+        if (built is null && reason is not null)
+        {
+            _programFallbacks.Add(mesh.Shape.Name + ": " + reason);
+        }
+
+        _programmedMeshes.Add(mesh, built);
+        return built;
+    }
+
+    /// <summary>
+    ///     Builds the programmed document of one mesh (see the type remarks): each textured primitive gets its program's
+    ///     material over a key-faithful index image, a triangle face list with the plane header byte and plane ordinal per
+    ///     triangle and the mesh-frame position per vertex; solid and unbound primitives stay as read. Null with no reason
+    ///     when nothing in the mesh is textured (the variants draw it as read too), null with a reason when a textured
+    ///     primitive cannot be programmed.
+    /// </summary>
+    private ProgrammedMesh? BuildProgrammed(Bs6SceneLitMesh mesh, Bs6ScenePlaneLayout layout, out string? reason,
+        CancellationToken cancellationToken)
+    {
+        var shape = mesh.Shape;
+        var tally = new Bs6SceneLightTally();
+        var edit = new Bs6SceneLightEdit(shape);
+        var primitives = new List<ProgrammedPrimitive>();
+        for (var i = 0; i < layout.Primitives.Count; i++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var spans = layout.Primitives[i];
+            if (spans.Count == 0)
+            {
+                continue;
+            }
+
+            var source = SourceOf(shape, i, layout.Keys[i].Key, spans.Count, tally);
+            if (source is null)
+            {
+                continue;
+            }
+
+            if (ProgramMaterial(shape, edit, i, source, ColorKeyed(shape, source), false, out reason) is not
+                { } material)
+            {
+                return null;
+            }
+
+            edit.SetMaterial(i, material);
+            var (primitive, triangleSpans) = ProgrammedPrimitiveOf(edit.Primitives[i], spans);
+            edit.SetPrimitive(i, primitive);
+            Count(tally, source, spans.Count);
+            primitives.Add(new ProgrammedPrimitive(i, triangleSpans));
+        }
+
+        reason = null;
+        return primitives.Count == 0
+            ? null
+            : new ProgrammedMesh(Keep(edit.Build(), tally), shape.Meshes[0].Name, primitives);
+    }
+
+    /// <summary>
+    ///     The programmed material of one primitive: its program over the texture's index image (texel 0 keyed when asked),
+    ///     the read sampler and sidedness, a flat's program when <paramref name="flat" />; null with a reason when the read
+    ///     binding is not the route's (another coordinate set or a texture transform) or the image does not re-encode.
+    /// </summary>
+    private SceneMaterial? ProgramMaterial(ModelDocument shape, Bs6SceneLightEdit edit, int index, LitSource source,
+        bool keyed, bool flat, out string? reason)
+    {
+        var read = shape.Materials[index];
+        if (source.Texture.TextureCoordinateSet != 0 || source.Texture.Transform is not null)
+        {
+            reason = read.Name + " samples another texture coordinate set or a transform, which a program does not read";
+            return null;
+        }
+
+        if (ProgramImageOf(source, keyed, out reason) is not { } image)
+        {
+            return null;
+        }
+
+        if (RampTableOf(source.Binding) is not { } table)
+        {
+            reason = read.Name + "'s ramp table is not retained";
+            return null;
+        }
+
+        var key = image.Keyed ? "palette-light/key0" : "palette-light";
+        if (!edit.TryGetVariantImage(source.Image, key, 0, out var imageIndex))
+        {
+            imageIndex = edit.AddVariantImage(source.Image, key, 0,
+                new SceneImage(edit.Images[source.Image].Name + Bs6ScenePaletteLight.Suffix, image.Png));
+        }
+
+        var program = flat
+            ? Bs6ScenePaletteLight.FlatProgram(_environmentId!, image.Digest, table)
+            : Bs6ScenePaletteLight.FaceProgram(_environmentId!, image.Digest, table, image.Keyed);
+        return ScenePaletteLightMaterials.Create(read.Name + Bs6ScenePaletteLight.Suffix,
+            new SceneTextureBinding(imageIndex, source.Texture.SamplerIndex), program, read.DoubleSided);
+    }
+
+    /// <summary>
+    ///     A primitive as a program reads it: the same vertices and triangles, a face list that is exactly the triangle list,
+    ///     and per triangle its plane's header byte (<see cref="Bs6ScenePaletteLight.LightByteStream" />) and plane ordinal
+    ///     (<see cref="XnGineModelGeometry.PlaneAttributeName" />), per vertex its mesh-frame position. The polygon face list
+    ///     and the per-corner stored UV stream (export fidelity only; the world view drops them) are not carried. A plane owns
+    ///     its vertices (one per stored corner), so no vertex is shared by two planes and none is added (SA-8: no value read
+    ///     before the clamp varies inside a plane).
+    /// </summary>
+    private static (ScenePrimitive Primitive, int[] TriangleSpans) ProgrammedPrimitiveOf(ScenePrimitive primitive,
+        IReadOnlyList<Bs6ScenePlaneSpan> spans)
+    {
+        var owners = Bs6ScenePlaneLayout.VertexOwners(spans, primitive.Vertices.Count);
+        var indices = primitive.Indices;
+        var triangles = indices.Count / 3;
+        var triangleSpans = new int[triangles];
+        var lightBytes = new int[triangles];
+        var planes = new int[triangles];
+        for (var t = 0; t < triangles; t++)
+        {
+            var span = owners[indices[t * 3]];
+            triangleSpans[t] = span;
+            lightBytes[t] = spans[span].LightByte;
+            planes[t] = spans[span].Plane;
+        }
+
+        var programmed = new ScenePrimitive(primitive.Name, primitive.Vertices, indices, primitive.MaterialIndex,
+            primitive.ColorEncoding, extrasJson: primitive.ExtrasJson, normalMode: primitive.NormalMode)
+        {
+            Faces = new SceneFaceList(Enumerable.Repeat(3, triangles), indices),
+            PointIndices = primitive.PointIndices,
+            Attributes =
+            [
+                Bs6ScenePaletteLight.FaceStream(Bs6ScenePaletteLight.LightByteStream,
+                    Bs6ScenePaletteLight.LightByteSemantic, lightBytes),
+                Bs6ScenePaletteLight.FaceStream(XnGineModelGeometry.PlaneAttributeName,
+                    XnGineModelGeometry.PlaneAttributeSemantic, planes),
+                Bs6ScenePaletteLight.PositionStreamOf(primitive.Vertices)
+            ],
+            Purpose = primitive.Purpose,
+            NormalProvenance = primitive.NormalProvenance
+        };
+        return (programmed, triangleSpans);
+    }
+
+    /// <summary>
+    ///     Records one programmed placement: the lights its mesh lists (every one, whatever the line's ambient, so a face
+    ///     registers under another state's), per triangle the lights its plane registers in registration order, and per
+    ///     plane the check <see cref="BuildEnvironment" /> runs through the drawn document. GAME.EXE registers each frame,
+    ///     for faces below 0x3F00 only (<c>sub_8d000</c>); the record registers every face, which draws the same, because
+    ///     the program adds nothing at 0x3F00 and a state that lowers A brings the faces that drop below it into
+    ///     registration as GAME.EXE's per-frame walk does.
+    /// </summary>
+    private void Record(ProgrammedMesh programmed, Bs6ScenePlaneLayout layout, Bs6Object placed, int ordinal)
+    {
+        var listed = ListedLights(layout, placed, false);
+        Span<int> registered = stackalloc int[BattlespirePointLighting.MaximumRegistered];
+        var streams = new List<ScenePaletteLightPlacementStream>(programmed.Primitives.Count);
+        var planes = new List<(ScenePrimitive Primitive, ScenePaletteLightPlacementStream Stream, Bs6ScenePlaneSpan Span,
+            int[] Registration)>();
+        foreach (var primitive in programmed.Primitives)
+        {
+            var spans = layout.Primitives[primitive.Index];
+            var ordinals = new int[spans.Count][];
+            var registrations = new int[spans.Count][];
+            for (var s = 0; s < spans.Count; s++)
+            {
+                var count = BattlespirePointLighting.Register(listed, spans[s].Sphere, registered);
+                var lights = new int[Bs6ScenePaletteLight.RegisteredComponents];
+                Array.Fill(lights, -1);
+                registered[..count].CopyTo(lights);
+                ordinals[s] = lights;
+                registrations[s] = registered[..count].ToArray();
+            }
+
+            var values = new int[primitive.TriangleSpans.Length * Bs6ScenePaletteLight.RegisteredComponents];
+            for (var t = 0; t < primitive.TriangleSpans.Length; t++)
+            {
+                ordinals[primitive.TriangleSpans[t]].CopyTo(values, t * Bs6ScenePaletteLight.RegisteredComponents);
+            }
+
+            var stream = new ScenePaletteLightPlacementStream(programmed.MeshName, primitive.Index,
+                Bs6ScenePaletteLight.RegisteredStream, Bs6ScenePaletteLight.RegisteredComponents, values);
+            streams.Add(stream);
+            var drawn = programmed.Document.Meshes[0].Primitives[primitive.Index];
+            for (var s = 0; s < spans.Count; s++)
+            {
+                planes.Add((drawn, stream, spans[s], registrations[s]));
+            }
+        }
+
+        var record = new ScenePaletteLightPlacement(Bs6ScenePaletteLight.PlacementInstance(ordinal), 0,
+            listed.Select(static light => Bs6ScenePaletteLight.ToLight(light.Light, light.Local)), streams);
+        _placements.Add(record);
+        foreach (var plane in planes)
+        {
+            _planeChecks.Add(new PlaneCheck(record, plane.Primitive, plane.Stream, plane.Span, listed,
+                plane.Registration));
+        }
+    }
+
+    /// <summary>A sprite's programmed document, built once; null (named in the fallbacks) when it cannot be programmed.</summary>
+    private ModelDocument? ProgrammedFlat(ModelDocument shape)
+    {
+        if (_programmedFlats.TryGetValue(shape, out var known))
+        {
+            return known;
+        }
+
+        ModelDocument? built = null;
+        string? reason = null;
+        var tally = new Bs6SceneLightTally { IsSprite = true };
+        if (shape.Meshes.Count != 1 || shape.Materials.Count != 1)
+        {
+            reason = "it is not one quad with one material";
+        }
+        else if (SourceOf(shape, 0, null, 1, tally) is { } source)
+        {
+            var edit = new Bs6SceneLightEdit(shape);
+
+            // GAME.EXE's FLAT span routines skip texel 0 on every flat (lighting doc section 5).
+            if (ProgramMaterial(shape, edit, 0, source, true, true, out reason) is { } material)
+            {
+                edit.SetMaterial(0, material);
+                Count(tally, source, 1);
+                built = Keep(edit.Build(), tally);
+            }
+        }
+
+        if (built is null && reason is not null)
+        {
+            _programFallbacks.Add(shape.Name + ": " + reason);
+        }
+
+        _programmedFlats.Add(shape, built);
+        return built;
+    }
+
+    /// <summary>
+    ///     Whether a texture keys texel 0: its BSI image 0's BHDR +8 bit 0 (the color key), read once per texture. Image 0
+    ///     is the image the mesh path draws (<see cref="BattlespireTextureResolver" />); which BHDR GAME.EXE's span
+    ///     routines take the bit from on an entry of several images is not traced (Assumed; the native row's
+    ///     <c>colorKey</c> says so, and <c>BattlespirePaletteLightRetailTests</c> counts the retail entries whose images
+    ///     disagree on the bit).
+    /// </summary>
+    private bool ColorKeyed(ModelDocument shape, LitSource source)
+    {
+        var texture = source.Binding.Texture;
+        if (_colorKeys.TryGetValue(texture, out var known))
+        {
+            return known;
+        }
+
+        var image = shape.Images[source.Image];
+        var keyed = false;
+        if (image.Source?.Original is { } original &&
+            string.Equals(original.Container, XnGineModelTextures.BsiContainer, StringComparison.Ordinal))
+        {
+            try
+            {
+                var file = BsiFile.Parse(original.CopyContent(), image.Name);
+                keyed = file.Images.Count > 0 && (file.Images[0].Flags & ColorKeyFlag) != 0;
+            }
+            catch (Exception error) when (error is InvalidDataException or NotSupportedException)
+            {
+                keyed = false;
+            }
+        }
+
+        _colorKeys.Add(texture, keyed);
+        return keyed;
+    }
+
+    /// <summary>
+    ///     A texture's base image for a program: its read PNG's indices exactly, its PLTE as read (row 31, the HICL), alpha 0 at
+    ///     index 0 when keyed and 255 everywhere else, so the stock fallback keys exactly the texels the program discards;
+    ///     produced once per texture and key, decoded once for the environment.
+    /// </summary>
+    private ProgramImage? ProgramImageOf(LitSource source, bool keyed, out string? reason)
+    {
+        var key = source.Binding.Texture + (keyed ? "|key0" : "|opaque");
+        if (_programImages.TryGetValue(key, out var known))
+        {
+            reason = null;
+            return known;
+        }
+
+        try
+        {
+            var read = ScenePaletteIndexImage.Decode(source.Png.Content);
+            var palette = read.Palette.Select((entry, index) =>
+                entry with { A = keyed && index == 0 ? (byte)0 : (byte)255 }).ToArray();
+            var png = ScenePaletteIndexImage.EncodePng(read.Width, read.Height, read.Indices, palette);
+            var image = new ProgramImage(png, Convert.ToHexStringLower(SHA256.HashData(png)),
+                ScenePaletteIndexImage.Decode(png), keyed);
+            _programImages.Add(key, image);
+            reason = null;
+            return image;
+        }
+        catch (Exception error) when (error is InvalidDataException or ArgumentException)
+        {
+            reason = source.Binding.Name + " does not re-encode as an index image: " + error.Message;
+            return null;
+        }
+    }
+
+    /// <summary>The table id of a binding's ramp (its own HTBL, or the one it inherits), added to the environment once.</summary>
+    private string? RampTableOf(Bs6SceneRampBinding binding)
+    {
+        if (binding.RampIdentity is not { } identity || !_htbl.TryGetValue(identity, out var htbl))
+        {
+            return null;
+        }
+
+        var id = Bs6ScenePaletteLight.RampTableId(identity);
+        if (!_rampTables.ContainsKey(id))
+        {
+            _rampTables.Add(id, Bs6ScenePaletteLight.RampTable(id, htbl));
+        }
+
+        return id;
     }
 
     /// <summary>Builds the lit document of one mesh for one set of rows (see the type remarks).</summary>
@@ -617,7 +1270,7 @@ internal sealed class Bs6SceneLighting
         var palette = source.PaletteIndex is { } index && index >= 0 && index < document.Palettes.Count
             ? document.Palettes[index]
             : null;
-        var (ramp, location, malformed) = OwnRamp(palette);
+        var (ramp, table, malformed) = OwnRamp(palette);
         if (malformed)
         {
             tally.NoRampPlanes += planes;
@@ -625,7 +1278,12 @@ internal sealed class Bs6SceneLighting
         }
 
         var texture = image.Name + ":" + (source.Original?.Sha256 ?? png.Sha256);
-        var bound = _inheritance.Bind(texture, image.Name, ramp, location);
+        if (table is not null)
+        {
+            _htbl.TryAdd(texture, table);
+        }
+
+        var bound = _inheritance.Bind(texture, image.Name, ramp, table?.Location);
         if (bound.Ramp is null || bound.RampIdentity is null)
         {
             tally.NoRampPlanes += planes;
@@ -635,8 +1293,8 @@ internal sealed class Bs6SceneLighting
         return new LitSource(binding.ImageIndex, binding, png, descriptor, bound);
     }
 
-    /// <summary>A palette's own HTBL rows and where they lie; malformed when it carries an HTBL that is not 8,192 bytes.</summary>
-    private static (BsiLightRamp? Ramp, SceneSourceLocation? Location, bool Malformed) OwnRamp(ScenePalette? palette)
+    /// <summary>A palette's own HTBL rows and its retained table; malformed when it carries an HTBL that is not 8,192 bytes.</summary>
+    private static (BsiLightRamp? Ramp, ScenePaletteTable? Table, bool Malformed) OwnRamp(ScenePalette? palette)
     {
         if (palette is null)
         {
@@ -653,7 +1311,7 @@ internal sealed class Bs6SceneLighting
             if (string.Equals(table.Encoding, XnGineModelPalettes.LightRampEncoding, StringComparison.Ordinal) &&
                 BsiLightRamp.TryRead(table.Content) is { } ramp)
             {
-                return (ramp, table.Location, false);
+                return (ramp, table, false);
             }
 
             return (null, null, true);
@@ -840,6 +1498,40 @@ internal sealed class Bs6SceneLighting
             : string.Join("; ", rows.Select(static pair =>
                 string.Create(CultureInfo.InvariantCulture, $"row {pair.Key} {pair.Value:N0}")));
     }
+
+    /// <summary>A mesh's programmed document, its mesh's name and its programmed primitives.</summary>
+    /// <param name="Document">The programmed document, shared by every placement of the mesh.</param>
+    /// <param name="MeshName">The document's mesh name, which the placement records' streams name.</param>
+    /// <param name="Primitives">The programmed primitives.</param>
+    private sealed record ProgrammedMesh(ModelDocument Document, string MeshName,
+        IReadOnlyList<ProgrammedPrimitive> Primitives);
+
+    /// <summary>A programmed primitive and the plane span each of its triangles lies in.</summary>
+    /// <param name="Index">The primitive's index in the mesh (and its material's).</param>
+    /// <param name="TriangleSpans">Per triangle, its span in the layout's spans of the primitive.</param>
+    private sealed record ProgrammedPrimitive(int Index, int[] TriangleSpans);
+
+    /// <summary>A texture's program base image.</summary>
+    /// <param name="Png">The PNG.</param>
+    /// <param name="Digest">Its lowercase SHA-256.</param>
+    /// <param name="Index">Its decoded indices, for the environment.</param>
+    /// <param name="Keyed">Whether index 0 is transparent.</param>
+    private sealed record ProgramImage(byte[] Png, string Digest, ScenePaletteIndexImage Index, bool Keyed);
+
+    /// <summary>One programmed plane of one placement, as <see cref="CheckPlane" /> checks it.</summary>
+    /// <param name="Placement">The placement's record.</param>
+    /// <param name="Primitive">The drawn (programmed) primitive the plane lies in.</param>
+    /// <param name="Registered">The record's registered light stream of that primitive.</param>
+    /// <param name="Span">The plane, as the record's layout gives it.</param>
+    /// <param name="Listed">The lights the placement lists, in its frame.</param>
+    /// <param name="Registration">The lights the plane registers, positions in <paramref name="Listed" />.</param>
+    private sealed record PlaneCheck(
+        ScenePaletteLightPlacement Placement,
+        ScenePrimitive Primitive,
+        ScenePaletteLightPlacementStream Registered,
+        Bs6ScenePlaneSpan Span,
+        BattlespireListedLight[] Listed,
+        int[] Registration);
 
     /// <summary>What a material is lit from (see <see cref="SourceOf" />).</summary>
     /// <param name="Image">The read image's index.</param>

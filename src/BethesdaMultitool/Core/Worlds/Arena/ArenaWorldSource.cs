@@ -1,4 +1,5 @@
 using BethesdaMultitool.Core.Formats.Bsa.Index;
+using System.Collections.Concurrent;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Text.Json.Nodes;
@@ -61,6 +62,17 @@ namespace BethesdaMultitool.Core.Worlds.Arena;
 ///         keeps the viewer's clear color, with the reason (<see cref="ArenaWorldSceneResult" />).
 ///     </para>
 ///     <para>
+///         <b>Palette light</b> (adoption 7.2): once a registry is attached (<see cref="AttachPaletteLights" />, Explore
+///         &gt; Maps and the capture), every model read carries a light request (<see cref="ArenaSceneLightRequest" />): an
+///         interior is lit by its own state; a generated city's or wilderness window's exterior by the moment of the sky it
+///         shows (<see cref="ArenaPaletteLightEnvironment.Moment" />, the same <see cref="ArenaSkyState" /> the background
+///         draws); a map level or chunk exterior opened by file has no moment and keeps the viewer's light, with the
+///         reason. The scene reader publishes each document's environment before the document is returned. The scene's
+///         Inspection line (<see cref="ArenaWorldSceneResult.Lighting" />) says what the model read actually drew, from the
+///         document it returned (a lit pass that fell back unlit says why), and what is expected until the model is read.
+///         A source nobody attached reads as before.
+///     </para>
+///     <para>
 ///         <b>Shared host.</b> <see cref="ArenaWorldDocumentSource" /> presents this source to Shared's
 ///         <c>WorldViewerHost</c> as an <c>IWorldDocumentSource</c>: <see cref="LoadMapAsync" /> returns the map document a
 ///         <c>WorldMapPresentation</c> wraps, and <see cref="LoadSceneAsync" /> the scene document a
@@ -108,6 +120,8 @@ internal sealed class ArenaWorldSource : IWorldCatalogSource, IAsyncDisposable
     private ArenaAutomapPalette? _automapPalette;
     private bool _automapPaletteRead;
     private volatile ArenaWorldCatalogResult? _catalog;
+    private volatile Action<ScenePaletteLightEnvironment>? _paletteLights;
+    private readonly ConcurrentDictionary<string, string> _lighting = new(StringComparer.Ordinal);
     private ArenaCityDataFile? _cityData;
     private ClassicModelCompanions? _companions;
     private volatile bool _disposed;
@@ -150,6 +164,25 @@ internal sealed class ArenaWorldSource : IWorldCatalogSource, IAsyncDisposable
 
     /// <summary>The built catalog with every entry's target, or null before <see cref="LoadCatalogAsync" /> completes.</summary>
     internal ArenaWorldCatalogResult? CatalogResult => _catalog;
+
+    /// <summary>Whether a palette light publisher is attached, so the models draw ACD.EXE's light (see the type remarks).</summary>
+    internal bool DrawsPaletteLights => _paletteLights is not null;
+
+    /// <summary>
+    ///     Attaches the palette light publisher every later model read registers its environment through (see the type
+    ///     remarks); the first attachment wins.
+    /// </summary>
+    /// <param name="publish">Registers one environment; thread-safe.</param>
+    /// <exception cref="InvalidOperationException">Another publisher is attached.</exception>
+    internal void AttachPaletteLights(Action<ScenePaletteLightEnvironment> publish)
+    {
+        ArgumentNullException.ThrowIfNull(publish);
+        if (Interlocked.CompareExchange(ref _paletteLights, publish, null) is { } attached &&
+            !ReferenceEquals(attached, publish))
+        {
+            throw new InvalidOperationException("The Arena world source already publishes its palette lights elsewhere.");
+        }
+    }
 
     /// <summary>Real Preview reads, excluding the one-model cache hits; diagnostic only.</summary>
     internal int ModelReadCount => Volatile.Read(ref _modelReads);
@@ -302,7 +335,13 @@ internal sealed class ArenaWorldSource : IWorldCatalogSource, IAsyncDisposable
         {
             var level = Level(document, token);
             var (sky, reason) = Sky(document, level);
-            return new ArenaWorldSceneResult(ArenaWorldSceneBuilder.Build(level, Content, sky), sky, reason);
+            var exterior = ArenaFlatRules.IsExterior(level.Kind, level.MifLevel is { Map2.Length: > 0 });
+            var fogInterior = level.Textures?.Ceiling.FogInterior == true;
+            var id = document.Id;
+            return new ArenaWorldSceneResult(ArenaWorldSceneBuilder.Build(level, Content, sky), sky, reason)
+            {
+                LightingSource = () => LightingOf(id, exterior, fogInterior, sky, reason)
+            };
         }, cancellationToken).ConfigureAwait(false);
     }
 
@@ -776,6 +815,53 @@ internal sealed class ArenaWorldSource : IWorldCatalogSource, IAsyncDisposable
         }
     }
 
+    /// <summary>
+    ///     The palette light request of a document's model read (see the type remarks), or null when no publisher is
+    ///     attached: a generated exterior carries the moment of its sky, every other document none (an interior needs no
+    ///     clock; an exterior opened by file has none).
+    /// </summary>
+    private ArenaSceneLightRequest? LightRequest(ArenaWorldDocument document)
+    {
+        if (_paletteLights is not { } publish)
+        {
+            return null;
+        }
+
+        if (document.Kind is not (ArenaWorldDocumentKind.City or ArenaWorldDocumentKind.Wilderness))
+        {
+            return new ArenaSceneLightRequest(publish, null, ArenaPaletteLightEnvironment.NoMomentReason);
+        }
+
+        var record = World.Cities.Record(document.Province, document.Local);
+        var (sky, reason) = _sky.Load(Library, World.SkyTables, World.SkyTablesUnavailableReason,
+            ArenaSkyState.Recommended(record));
+        return sky is null
+            ? new ArenaSceneLightRequest(publish, null,
+                "the exterior's moment is its sky's, which does not load: " + reason)
+            : new ArenaSceneLightRequest(publish, ArenaPaletteLightEnvironment.Moment(sky), null);
+    }
+
+    /// <summary>
+    ///     The Inspection's lighting line of a document (see the type remarks): what its model read drew, else what is
+    ///     expected; without a publisher, that none is attached.
+    /// </summary>
+    private string LightingOf(string documentId, bool exterior, bool fogInterior, ArenaSkyRenderer? sky,
+        string? skyReason)
+    {
+        var expected = ArenaPaletteLightEnvironment.Describe(DrawsPaletteLights, exterior, fogInterior, sky, skyReason);
+        if (!DrawsPaletteLights)
+        {
+            return expected;
+        }
+
+        if (_lighting.TryGetValue(documentId, out var read))
+        {
+            return read;
+        }
+
+        return ArenaPaletteLightEnvironment.ExpectedPrefix + expected;
+    }
+
     /// <summary>A parsed map, the last one kept: the levels of one map are usually opened together.</summary>
     private ArenaMifFile Map(string fileName)
     {
@@ -852,6 +938,7 @@ internal sealed class ArenaWorldSource : IWorldCatalogSource, IAsyncDisposable
     {
         var companions = _companions ??=
             ClassicModelCompanions.OpenDataRoots([DataRoot], Bs6SceneMemory.MeshCompanionAllowance);
+        var light = LightRequest(document);
         switch (document.Kind)
         {
             case ArenaWorldDocumentKind.MifLevel:
@@ -859,7 +946,7 @@ internal sealed class ArenaWorldSource : IWorldCatalogSource, IAsyncDisposable
                 var fileName = document.FileName ?? throw new InvalidOperationException("A map level names its file.");
                 var bytes = ReadRequired(fileName);
                 var read = await ArenaSceneDocuments.ReadMifLevelAsync(companions, Occurrence(fileName, bytes), fileName,
-                    bytes, document.LevelIndex, cancellationToken).ConfigureAwait(false);
+                    bytes, document.LevelIndex, light, cancellationToken).ConfigureAwait(false);
                 return read.Document;
             }
             case ArenaWorldDocumentKind.RmdChunk:
@@ -868,7 +955,7 @@ internal sealed class ArenaWorldSource : IWorldCatalogSource, IAsyncDisposable
                                throw new InvalidOperationException("A wilderness chunk names its file.");
                 var bytes = ReadRequired(fileName);
                 var read = await ArenaSceneDocuments.ReadRmdChunkAsync(companions, Occurrence(fileName, bytes), fileName,
-                    bytes, cancellationToken).ConfigureAwait(false);
+                    bytes, light, cancellationToken).ConfigureAwait(false);
                 return read.Document;
             }
             case ArenaWorldDocumentKind.RandomDungeon:
@@ -885,7 +972,7 @@ internal sealed class ArenaWorldSource : IWorldCatalogSource, IAsyncDisposable
                         $"generated/random-dungeon-{document.Province}-{document.Local}-L{document.LevelIndex:D2}");
                 var seedInputs = SeedInputs(document);
                 var read = await ArenaSceneDocuments.ReadRandomDungeonAsync(companions, Occurrence(path, bytes), bytes,
-                    Generated(level), dungeon, seedInputs, cancellationToken).ConfigureAwait(false);
+                    Generated(level), dungeon, seedInputs, light, cancellationToken).ConfigureAwait(false);
                 return read.Document;
             }
             default:
@@ -896,7 +983,7 @@ internal sealed class ArenaWorldSource : IWorldCatalogSource, IAsyncDisposable
                     ? string.Create(CultureInfo.InvariantCulture, $"generated/city-{document.Province}-{document.Local}")
                     : WildernessPath(document);
                 var read = await ArenaSceneDocuments.ReadGeneratedAsync(companions, Occurrence(path, bytes), bytes,
-                    Generated(level), cancellationToken).ConfigureAwait(false);
+                    Generated(level), light, cancellationToken).ConfigureAwait(false);
                 return read.Document;
             }
         }
@@ -969,6 +1056,10 @@ internal sealed class ArenaWorldSource : IWorldCatalogSource, IAsyncDisposable
         if (model is not null)
         {
             _model = (document.Id, model);
+            if (DrawsPaletteLights)
+            {
+                _lighting[document.Id] = ArenaPaletteLightEnvironment.Describe(model);
+            }
         }
 
         return model;

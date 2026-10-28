@@ -38,6 +38,14 @@ namespace BethesdaMultitool.Core.Worlds.Battlespire;
 ///         before. The floor plan, every export, the <c>scene</c> registry and the Assets pane never read lit.
 ///     </para>
 ///     <para>
+///         <b>Palette light programs</b> (palette light Stage A, adoption 7.4). When a palette light publisher is attached
+///         (<see cref="AttachPaletteLights" />: Explore &gt; Maps and the capture), a lit model is drawn by Shared palette
+///         light programs instead of the baked variants (<see cref="Bs6ScenePaletteLight" />): per pixel, per placement, with
+///         the line's haze and the under-water state, from the same line settings (<see cref="BattlespireEnvironmentSettings" />)
+///         and the same loaded haze tables (<see cref="BattlespireWorldEnvironment.HazeTableAsync" />) the sky and water use;
+///         each read publishes its environment. A line whose haze table does not read keeps the variants and its notes say why.
+///     </para>
+///     <para>
 ///         <b>Environment</b> (2026-10-27, docs/formats/battlespire-game-exe-sky-water-20261027.md). A scene whose LEVELS.TXT
 ///         line turns on a sky sheet or a water plane (retail lines 2 to 7) declares GAME.EXE's view beyond the geometry as
 ///         its screen background (<see cref="BattlespireEnvironmentBackground" />): <see cref="BattlespireWorldEnvironment" />
@@ -75,6 +83,7 @@ internal sealed class BattlespireWorldSource : IWorldCatalogSource, IAsyncDispos
     private ClassicModelCompanions? _companions;
     private bool _disposed;
     private BattlespireWorldInstall? _install;
+    private volatile Action<ScenePaletteLightEnvironment>? _paletteLights;
     private IReadOnlyDictionary<string, IReadOnlyList<BattlespireZoneReference>>? _zoneIndex;
 
     private BattlespireWorldSource(string root, long generation)
@@ -95,6 +104,26 @@ internal sealed class BattlespireWorldSource : IWorldCatalogSource, IAsyncDispos
 
     /// <summary>The built catalog with every entry's target, or null before <see cref="LoadCatalogAsync" /> completes.</summary>
     internal BattlespireWorldCatalogResult? CatalogResult => _catalog;
+
+    /// <summary>Whether a palette light publisher is attached, so lit models are drawn by palette light programs.</summary>
+    internal bool DrawsPaletteLights => _paletteLights is not null;
+
+    /// <summary>
+    ///     Attaches the publisher every later lit model read registers its palette light environment through; the first
+    ///     attachment wins.
+    /// </summary>
+    /// <param name="publish">Registers one environment; thread-safe.</param>
+    /// <exception cref="ArgumentNullException">The publisher is null.</exception>
+    /// <exception cref="InvalidOperationException">Another publisher is already attached.</exception>
+    internal void AttachPaletteLights(Action<ScenePaletteLightEnvironment> publish)
+    {
+        ArgumentNullException.ThrowIfNull(publish);
+        if (Interlocked.CompareExchange(ref _paletteLights, publish, null) is { } attached &&
+            !ReferenceEquals(attached, publish))
+        {
+            throw new InvalidOperationException("The Battlespire world source already publishes its palette lights.");
+        }
+    }
 
     /// <summary>Opens a source over a Battlespire install; nothing is read until the catalog loads.</summary>
     /// <param name="root">The install root (holding GAMEDATA) or GAMEDATA itself.</param>
@@ -277,8 +306,15 @@ internal sealed class BattlespireWorldSource : IWorldCatalogSource, IAsyncDispos
         }
 
         var light = row is null ? null : LightOf(row);
-        return await RunTaskAsync(token => ReadModelAsync(level, ModelReadPurpose.Preview, light, token),
-            cancellationToken).ConfigureAwait(false);
+        var publish = _paletteLights;
+        return await RunTaskAsync(async token =>
+        {
+            var paletteLight = row is not null && publish is not null
+                ? await PaletteLightAsync(level, row, publish, token).ConfigureAwait(false)
+                : null;
+            return await ReadModelAsync(level, ModelReadPurpose.Preview, light, paletteLight, token)
+                .ConfigureAwait(false);
+        }, cancellationToken).ConfigureAwait(false);
     }
 
     /// <inheritdoc />
@@ -485,7 +521,7 @@ internal sealed class BattlespireWorldSource : IWorldCatalogSource, IAsyncDispos
         {
             try
             {
-                var model = await ReadModelAsync(level, ModelReadPurpose.Inspection, null, cancellationToken)
+                var model = await ReadModelAsync(level, ModelReadPurpose.Inspection, null, null, cancellationToken)
                     .ConfigureAwait(false);
                 var plan = BattlespireWorldPlanRaster.Build(model, cancellationToken);
                 BattlespireStartDropResult? drop = loaded.StartMarker is { } marker
@@ -512,11 +548,34 @@ internal sealed class BattlespireWorldSource : IWorldCatalogSource, IAsyncDispos
     }
 
     /// <summary>
+    ///     The palette light inputs of a lit model (see the type remarks), read under the gate: the line's settings over the
+    ///     loaded level, its HAZE.nnn and HAZE.666 through the environment's table cache; a line whose own haze table does not
+    ///     read gives a refused request, which keeps the variants and names the reason.
+    /// </summary>
+    private async Task<Bs6ScenePaletteLightRequest> PaletteLightAsync(BattlespireWorldLevelSummary level,
+        BattlespireLevelRow row, Action<ScenePaletteLightEnvironment> publish, CancellationToken cancellationToken)
+    {
+        var loaded = Level(level, cancellationToken);
+        var settings = BattlespireEnvironmentSettings.From(row, loaded.File);
+        var (lineHaze, lineReason) = await _environment.HazeTableAsync(settings.Haze.FileName,
+            (name, token) => ReadCompanionAsync(level, name, token), cancellationToken).ConfigureAwait(false);
+        var (underWater, underReason) = await _environment.HazeTableAsync(BattlespireWorldEnvironment.UnderWaterHazeName,
+            (name, token) => ReadCompanionAsync(level, name, token), cancellationToken).ConfigureAwait(false);
+        return new Bs6ScenePaletteLightRequest(publish, row.Line, settings.Haze, lineHaze, underWater,
+            settings.WaterLevel)
+        {
+            UnderWaterReason = underReason is null ? null : "no under-water state: " + underReason,
+            Refusal = lineHaze is null ? "the line's haze table does not read: " + lineReason : null
+        };
+    }
+
+    /// <summary>
     ///     Reads one level through the Battlespire scene reader: the level's bytes as the item (a one-entry source), the
-    ///     classic companions over GAMEDATA, and a fresh cache scope; lit by <paramref name="light" /> when it is given.
+    ///     classic companions over GAMEDATA, and a fresh cache scope; lit by <paramref name="light" /> when it is given, by
+    ///     palette light programs when <paramref name="paletteLight" /> draws.
     /// </summary>
     private async Task<ModelDocument> ReadModelAsync(BattlespireWorldLevelSummary level, ModelReadPurpose purpose,
-        BattlespireLevelLight? light, CancellationToken cancellationToken)
+        BattlespireLevelLight? light, Bs6ScenePaletteLightRequest? paletteLight, CancellationToken cancellationToken)
     {
         var companions = Companions;
         var source = new BattlespireWorldAssetSource(level.FileName, level.Bytes, level.DescribeSource());
@@ -527,7 +586,7 @@ internal sealed class BattlespireWorldSource : IWorldCatalogSource, IAsyncDispos
             using var input = new MemoryStream(level.Bytes, false);
             var context = new ModelReadContext(item, input, cache, ModelNativeDetail.Metadata, null,
                 companions.ResolveAsync, purpose);
-            return new Bs6SceneModelReader(light).Read(item, context, cancellationToken).Document;
+            return new Bs6SceneModelReader(light, paletteLight).Read(item, context, cancellationToken).Document;
         }
         finally
         {

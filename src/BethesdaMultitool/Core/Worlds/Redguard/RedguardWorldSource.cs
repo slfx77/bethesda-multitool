@@ -30,7 +30,9 @@ namespace BethesdaMultitool.Core.Worlds.Redguard;
 ///         files, SHADE tables and palettes in <c>3dart</c>, the WLD in <c>maps</c>), each companion bounded as
 ///         <c>scene info</c> bounds a Redguard companion (<see cref="RedguardSceneMemory.CompanionEntryBytes" />). The
 ///         reader shades the terrain under the document's own WORLD.INI world, as RG.EXE shades the scape
-///         (<see cref="RedguardWorldTerrainLight" />, B6), so each document of a map has its own model key. Each level
+///         (<see cref="RedguardWorldTerrainLight" />, B6), so each document of a map has its own model key; once a palette
+///         light publisher is attached (<see cref="AttachPaletteLights" />, Explore &gt; Maps and the capture), the terrain
+///         is drawn by Shared palette light programs with the world's haze, and each read publishes its environment. Each level
 ///         also carries its world's sky as RG.EXE draws it (<see cref="RedguardWorldSky" />: SYSTEM.INI through RG.EXE's
 ///         own integer reader, the sky through <see cref="RedguardGxaFile" />, its HAZE table through
 ///         <see cref="RedguardShadeTable" />, the palette through <see cref="Palette.LoadDaggerfallCol" />).
@@ -63,6 +65,7 @@ internal sealed class RedguardWorldSource : IWorldCatalogSource, IAsyncDisposabl
         new(StringComparer.OrdinalIgnoreCase);
     private readonly RedguardWorldSky _sky = new();
     private volatile RedguardWorldCatalogResult? _catalog;
+    private volatile Action<ScenePaletteLightEnvironment>? _paletteLights;
     private ClassicModelCompanions? _companions;
     private bool _disposed;
     private RedguardWorldInstall? _install;
@@ -87,6 +90,26 @@ internal sealed class RedguardWorldSource : IWorldCatalogSource, IAsyncDisposabl
 
     /// <summary>The built catalog with every entry's target, or null before <see cref="LoadCatalogAsync" /> completes.</summary>
     internal RedguardWorldCatalogResult? CatalogResult => _catalog;
+
+    /// <summary>Whether a palette light publisher is attached, so the terrain is drawn by palette light programs.</summary>
+    internal bool DrawsPaletteLights => _paletteLights is not null;
+
+    /// <summary>
+    ///     Attaches the publisher every later terrain read registers its palette light environment through
+    ///     (<see cref="RedguardSceneTerrainLight.PublishPaletteLight" />); the first attachment wins.
+    /// </summary>
+    /// <param name="publish">Registers one environment; thread-safe.</param>
+    /// <exception cref="ArgumentNullException">The publisher is null.</exception>
+    /// <exception cref="InvalidOperationException">Another publisher is already attached.</exception>
+    internal void AttachPaletteLights(Action<ScenePaletteLightEnvironment> publish)
+    {
+        ArgumentNullException.ThrowIfNull(publish);
+        if (Interlocked.CompareExchange(ref _paletteLights, publish, null) is { } attached &&
+            !ReferenceEquals(attached, publish))
+        {
+            throw new InvalidOperationException("The Redguard world source already publishes its palette lights.");
+        }
+    }
 
     /// <summary>Opens a source over a Redguard data directory; nothing is read until the catalog loads.</summary>
     /// <param name="dataRoot">The directory holding WORLD.INI, <c>maps</c> and <c>3dart</c>.</param>
@@ -226,6 +249,11 @@ internal sealed class RedguardWorldSource : IWorldCatalogSource, IAsyncDisposabl
         }
 
         var light = RedguardWorldTerrainLight.Request(document, map);
+        if (light is not null && _paletteLights is { } publish)
+        {
+            light = light with { PublishPaletteLight = publish };
+        }
+
         return await RunTaskAsync(token => ReadModelAsync(map, light, token), cancellationToken).ConfigureAwait(false);
     }
 

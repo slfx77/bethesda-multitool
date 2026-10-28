@@ -78,14 +78,26 @@ internal sealed class ClassicWorldAdapter
     /// <summary>Opens the adapter over an install.</summary>
     /// <param name="installRoot">The install root the classic locator detected (<c>AssetBrowseSession.SourcePath</c>).</param>
     /// <param name="generation">The nonnegative source generation every catalog, entry and document of it carries.</param>
+    /// <param name="paletteLights">
+    ///     The registry the source's palette light environments go to, or null for none: a source that draws palette
+    ///     light programs (<see cref="IClassicPaletteLightSource" />) is attached to it under <paramref name="generation" />
+    ///     before anything loads, and a source left unattached keeps its earlier drawing.
+    /// </param>
     /// <returns>The source, which the caller disposes.</returns>
     /// <exception cref="ArgumentException">The install root is blank.</exception>
     /// <exception cref="ArgumentOutOfRangeException">The generation is negative.</exception>
-    public IClassicWorldDocumentSource Open(string installRoot, long generation)
+    public IClassicWorldDocumentSource Open(string installRoot, long generation,
+        ClassicPaletteLightRegistry? paletteLights = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(installRoot);
         ArgumentOutOfRangeException.ThrowIfNegative(generation);
-        return _open(installRoot, generation);
+        var source = _open(installRoot, generation);
+        if (paletteLights is not null && source is IClassicPaletteLightSource lit)
+        {
+            lit.AttachPaletteLights(environment => paletteLights.Register(generation, environment));
+        }
+
+        return source;
     }
 
     /// <summary>The catalog entry a browsed asset opens, or null.</summary>

@@ -94,6 +94,45 @@ public sealed class ClassicWorldCaptureCompareCommandTests
         Assert.Equal("inputs[0].sha256", refusal.GetProperty("field").GetString());
     }
 
+    /// <summary>
+    ///     A candidate that draws palette light programs against an accepted capture from before them (a v1 receipt of the
+    ///     same pixels) refuses with category lighting, naming the revision and the environments, so a re-lit world is
+    ///     accepted again instead of compared; the same v1 baseline against an unlit v2 candidate still passes.
+    /// </summary>
+    [Fact]
+    public async Task ALitCandidateAgainstAnUnlitBaselineRefusesWithExitTwo()
+    {
+        using var directory = CliExeRunner.CreateTempDirectory();
+        var image = ClassicCaptureTestData.Gradient(Width, Height);
+        var accepted = ClassicCaptureTestData.WriteCapture(directory.Path, AcceptedName, image, Width, Height,
+            static receipt =>
+            {
+                receipt.Schema = ClassicCaptureReceipt.SchemaV1;
+                receipt.ProgrammedMaterials = null;
+            });
+        var lit = ClassicCaptureTestData.WriteCapture(directory.Path, CandidateName, image, Width, Height,
+            static receipt =>
+            {
+                receipt.ProgrammedMaterials = 2;
+                receipt.Environments = [("bmt.redguard.scape/0123456789abcdef", new string('d', 64), "default")];
+            });
+        var unlit = ClassicCaptureTestData.WriteCapture(directory.Path, "unlit", image, Width, Height);
+        var report = Path.Combine(directory.Path, ReportName);
+
+        Assert.Equal(ClassicWorldCaptureCompareCommand.RefusedExitCode, await InvokeAsync(accepted, lit, report));
+        using (var document = JsonDocument.Parse(await File.ReadAllBytesAsync(report,
+                   TestContext.Current.CancellationToken)))
+        {
+            var refusals = document.RootElement.GetProperty("refusals").EnumerateArray().ToArray();
+            Assert.Equal(new[] { "paletteLight.programRevision", "paletteLight.environments" },
+                refusals.Select(static refusal => refusal.GetProperty("field").GetString()!));
+            Assert.All(refusals,
+                static refusal => Assert.Equal("lighting", refusal.GetProperty("category").GetString()));
+        }
+
+        Assert.Equal(ClassicWorldCaptureCompareCommand.PassExitCode, await InvokeAsync(accepted, unlit, null));
+    }
+
     [Fact]
     public async Task AMissingReceiptIsAnErrorWithExitOne()
     {

@@ -23,7 +23,10 @@ internal enum ClassicCaptureFactKind
     Request,
 
     /// <summary>The Direct3D 12 adapter that drew the capture.</summary>
-    Adapter
+    Adapter,
+
+    /// <summary>The palette light route's program revision and the environments the composed document names.</summary>
+    Lighting
 }
 
 /// <summary>One fact of a capture receipt that must be equal in two captures for their pixels to be comparable.</summary>
@@ -33,8 +36,9 @@ internal enum ClassicCaptureFactKind
 internal sealed record ClassicCaptureFact(ClassicCaptureFactKind Kind, string Path, string Value);
 
 /// <summary>
-///     A <c>render classic-world</c> capture receipt (schema <see cref="Schema" />, written by the Windows build's
-///     <c>ClassicWorldNativeCapture</c>), read for the classic capture parity gate (plan slice B15).
+///     A <c>render classic-world</c> capture receipt (schema <see cref="Schema" />, or the earlier <see cref="SchemaV1" />,
+///     written by the Windows build's <c>ClassicWorldNativeCapture</c>), read for the classic capture parity gate (plan
+///     slice B15).
 /// </summary>
 /// <remarks>
 ///     <para>
@@ -49,11 +53,23 @@ internal sealed record ClassicCaptureFact(ClassicCaptureFactKind Kind, string Pa
 ///         receipt written before 2026-10-10 carries no display settings; it was captured with the viewer's defaults, so it
 ///         reads as faithful filtering off and no layer set turned off.
 ///     </para>
+///     <para>
+///         <b>Palette lights</b> (schema v2, palette light Stage A): two <see cref="ClassicCaptureFactKind.Lighting" />
+///         facts, the program revision and the environments (each id, digest and the state the capture's eye selected,
+///         ordered by id), both <see cref="None" /> when the composed document carries no program. A v1 receipt predates
+///         the route and drew no program, so it reads as <see cref="None" /> too: an accepted v1 capture of a world that
+///         draws no program stays comparable, and one whose world now draws programs (a Redguard terrain) refuses until it
+///         is accepted again. The rest of the <c>paletteLight</c> object (programmed materials, the camera members'
+///         presence, the filtering statement) is context; every member of an environment belongs to the environments fact.
+///     </para>
 /// </remarks>
 internal sealed class ClassicCaptureReceipt
 {
-    /// <summary>The receipt schema this reader accepts.</summary>
-    internal const string Schema = "bmt-classic-world-native-capture-v1";
+    /// <summary>The receipt schema the capture writes.</summary>
+    internal const string Schema = "bmt-classic-world-native-capture-v2";
+
+    /// <summary>The schema before palette light programs, which this reader also accepts.</summary>
+    internal const string SchemaV1 = "bmt-classic-world-native-capture-v1";
 
     /// <summary>The value of a fact the receipt does not record (an input's digest, an explicit pose).</summary>
     internal const string None = "(none)";
@@ -76,6 +92,14 @@ internal sealed class ClassicCaptureReceipt
     /// <summary>The fact recording the adapter.</summary>
     internal const string AdapterPath = "adapter.name";
 
+    /// <summary>The fact recording the palette light route's program revision.</summary>
+    internal const string ProgramRevisionPath = "paletteLight.programRevision";
+
+    /// <summary>The fact recording the palette light environments and the states drawn.</summary>
+    internal const string EnvironmentsPath = "paletteLight.environments";
+
+    private const string PaletteLightMember = "paletteLight";
+
     private const string EntryMember = "entry";
     private const string RequestMember = "request";
     private const string OutputMember = "output";
@@ -96,14 +120,16 @@ internal sealed class ClassicCaptureReceipt
         "schema", ProfilePath, "inputs", EntryIdPath, "request.width", "request.height", "request.ignoreOutputAlpha",
         "request.backgroundAlpha", "request.loopClip", "request.frameFromRestPose", BudgetsPath, MaximumPlacementsPath,
         ExcludedStatesPath, PointSampledPath, HiddenLayerSetsPath, ExplicitPosePath, AdapterPath, "elapsedMilliseconds",
-        "captureState", OutputMember, "nativeDisposalSucceeded", "inputHashesUnchanged"
+        "captureState", OutputMember, "nativeDisposalSucceeded", "inputHashesUnchanged", ProgramRevisionPath,
+        EnvironmentsPath
     ];
 
     /// <summary>Reads every member the comparison needs from a parsed receipt.</summary>
     /// <param name="root">The receipt's root object.</param>
     /// <exception cref="InvalidDataException">A required member is missing or has the wrong kind.</exception>
-    private ClassicCaptureReceipt(JsonElement root)
+    private ClassicCaptureReceipt(JsonElement root, string schema)
     {
+        SchemaVersion = schema;
         Profile = RequiredString(root, string.Empty, ProfilePath);
         InstallRoot = RequiredString(root, string.Empty, "installRoot");
         EntryId = RequiredString(Required(root, string.Empty, EntryMember, JsonValueKind.Object), EntryMember, "id");
@@ -119,9 +145,14 @@ internal sealed class ClassicCaptureReceipt
         OutputHeight = RequiredInt32(output, OutputMember, HeightMember);
         PngSha256 = RequiredString(output, OutputMember, "pngSha256");
         RgbaSha256 = RequiredString(output, OutputMember, "rgbaSha256");
-        Facts = ReadFacts(root, request, new ReceiptIdentity(Profile, EntryId, InstallRoot, Adapter)).AsReadOnly();
+        var facts = ReadFacts(root, request, new ReceiptIdentity(Profile, EntryId, InstallRoot, Adapter));
+        ReadPaletteLight(root, schema, facts);
+        Facts = facts.AsReadOnly();
         Context = ReadContext(root).AsReadOnly();
     }
+
+    /// <summary>The receipt's schema: <see cref="Schema" /> or <see cref="SchemaV1" />.</summary>
+    internal string SchemaVersion { get; }
 
     /// <summary>The game, as the profile names it (Arena, Daggerfall, Battlespire, Redguard, Shadowkey).</summary>
     internal string Profile { get; }
@@ -193,10 +224,11 @@ internal sealed class ClassicCaptureReceipt
             if (root.ValueKind != JsonValueKind.Object)
                 throw new InvalidDataException("The capture receipt is not a JSON object.");
             var schema = RequiredString(root, string.Empty, "schema");
-            if (!string.Equals(schema, Schema, StringComparison.Ordinal))
+            if (!string.Equals(schema, Schema, StringComparison.Ordinal) &&
+                !string.Equals(schema, SchemaV1, StringComparison.Ordinal))
                 throw new InvalidDataException("The capture receipt's schema is '" + schema + "'; this comparer reads " +
-                                               Schema + ".");
-            return new ClassicCaptureReceipt(root);
+                                               Schema + " and " + SchemaV1 + ".");
+            return new ClassicCaptureReceipt(root, schema);
         }
     }
 
@@ -234,6 +266,47 @@ internal sealed class ClassicCaptureReceipt
         facts.Add(new ClassicCaptureFact(ClassicCaptureFactKind.Request, ExplicitPosePath, ExplicitPose(root)));
         facts.Add(new ClassicCaptureFact(ClassicCaptureFactKind.Adapter, AdapterPath, identity.Adapter));
         return facts;
+    }
+
+    /// <summary>
+    ///     Adds the two palette light facts (see the type remarks): <see cref="None" /> for a v1 receipt and for a v2 receipt
+    ///     with no programmed material, else the revision and each environment as <c>id=digest@state</c>, joined by
+    ///     <c>;</c> in receipt order (the capture writes them ordered by id).
+    /// </summary>
+    /// <param name="root">The receipt.</param>
+    /// <param name="schema">Its schema.</param>
+    /// <param name="facts">The facts to add to.</param>
+    /// <exception cref="InvalidDataException">A v2 receipt's palette light object is missing or malformed.</exception>
+    private static void ReadPaletteLight(JsonElement root, string schema, List<ClassicCaptureFact> facts)
+    {
+        var revision = None;
+        var environments = None;
+        if (string.Equals(schema, Schema, StringComparison.Ordinal))
+        {
+            var light = Required(root, string.Empty, PaletteLightMember, JsonValueKind.Object);
+            var programmed = RequiredInt32(light, PaletteLightMember, "programmedMaterials");
+            var list = Required(light, PaletteLightMember, "environments", JsonValueKind.Array);
+            if (programmed > 0)
+            {
+                revision = RequiredString(light, PaletteLightMember, "programRevision");
+                var parts = new List<string>();
+                var index = 0;
+                foreach (var environment in list.EnumerateArray())
+                {
+                    var prefix = string.Create(CultureInfo.InvariantCulture, $"{EnvironmentsPath}[{index}]");
+                    if (environment.ValueKind != JsonValueKind.Object) throw Malformed(prefix, "an object");
+                    parts.Add(RequiredString(environment, prefix, "id") + "=" +
+                              OptionalString(environment, prefix, "digest") + "@" +
+                              OptionalString(environment, prefix, "state"));
+                    index++;
+                }
+
+                environments = parts.Count == 0 ? None : string.Join(";", parts);
+            }
+        }
+
+        facts.Add(new ClassicCaptureFact(ClassicCaptureFactKind.Lighting, ProgramRevisionPath, revision));
+        facts.Add(new ClassicCaptureFact(ClassicCaptureFactKind.Lighting, EnvironmentsPath, environments));
     }
 
     /// <summary>Reads the inputs: their count, then each one's relative path, length, digest and note.</summary>

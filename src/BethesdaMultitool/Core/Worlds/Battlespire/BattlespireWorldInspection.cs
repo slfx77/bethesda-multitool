@@ -1,5 +1,6 @@
 using System.Globalization;
 using BethesdaMultitool.Core.Formats.Battlespire;
+using BethesdaMultitool.Core.Modeling.Scene.Battlespire;
 using Slfx77.Multitool.Core.Inspection;
 using Slfx77.Multitool.Core.Maps;
 using Slfx77.Multitool.Core.Worlds;
@@ -57,6 +58,11 @@ internal static class BattlespireWorldInspection
         "faces and drawn flats baked unlit at the HTBL rows of that ambient plus the level's LITD point lights (each face " +
         "sampled once, at its centroid); the player light, object-carried lights, the LITD flicker and haze not applied";
 
+    /// <summary>What a scene drawn by palette light programs draws and leaves out, after its rows.</summary>
+    public const string PaletteLitNote =
+        "faces and drawn flats drawn by Shared palette light programs (unless the scene notes name a fallback to the " +
+        "baked rows): " + Bs6ScenePaletteLight.DrawnNote;
+
     /// <summary>Why a level no LEVELS.TXT line names is drawn unlit.</summary>
     public const string UnlitNote =
         "none: no LEVELS.TXT line names this level, so GAME.EXE gives it no ambient; drawn at full HICL light and shaded " +
@@ -91,14 +97,16 @@ internal static class BattlespireWorldInspection
     /// <summary>The scene presentation of an entry, describing its one geometry element.</summary>
     /// <param name="entry">The entry, which offers a scene.</param>
     /// <param name="scene">The entry's scene (<see cref="BattlespireWorldSceneBuilder" />).</param>
+    /// <param name="paletteLights">Whether its lit model is drawn by palette light programs (a publisher is attached).</param>
     /// <returns>The presentation.</returns>
-    public static WorldScenePresentation ScenePresentation(WorldEntry entry, BattlespireWorldSceneResult scene)
+    public static WorldScenePresentation ScenePresentation(WorldEntry entry, BattlespireWorldSceneResult scene,
+        bool paletteLights = false)
     {
         ArgumentNullException.ThrowIfNull(entry);
         ArgumentNullException.ThrowIfNull(scene);
         return new WorldScenePresentation(entry, scene.Document)
         {
-            DescribeElement = element => DescribeSceneElement(entry, scene, element)
+            DescribeElement = element => DescribeSceneElement(entry, scene, element, paletteLights)
         };
     }
 
@@ -136,9 +144,10 @@ internal static class BattlespireWorldInspection
     /// <param name="entry">The entry the scene belongs to.</param>
     /// <param name="scene">The scene.</param>
     /// <param name="elementId">The element identity.</param>
+    /// <param name="paletteLights">Whether the lit model is drawn by palette light programs.</param>
     /// <returns>The geometry's details, or null.</returns>
     public static MapInspectionDetails? DescribeSceneElement(WorldEntry entry, BattlespireWorldSceneResult scene,
-        ulong elementId)
+        ulong elementId, bool paletteLights = false)
     {
         ArgumentNullException.ThrowIfNull(entry);
         ArgumentNullException.ThrowIfNull(scene);
@@ -158,7 +167,9 @@ internal static class BattlespireWorldInspection
             Property("Flats (FLAD)", string.Create(culture,
                 $"{level.DrawnFlats} drawn as billboards, {level.Markers} markers never drawn")),
             Property("Lights (LITD)", string.Create(culture, $"{level.Lights}, kept as native rows, not drawn")),
-            Property("Light", scene.Light is { } light ? light.Describe() + "; " + LitNote : UnlitNote),
+            Property("Light", scene.Light is { } light
+                ? light.Describe() + "; " + (paletteLights ? PaletteLitNote : LitNote)
+                : UnlitNote),
             Property("Walk", BattlespireWalkMotion.Summary),
             Property("Background", DescribeBackground(scene))
         };

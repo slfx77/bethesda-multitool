@@ -1,3 +1,4 @@
+using Slfx77.Multitool.Core.Models;
 using Slfx77.Multitool.Core.Worlds;
 
 namespace BethesdaMultitool.Core.Worlds.Arena;
@@ -20,8 +21,12 @@ namespace BethesdaMultitool.Core.Worlds.Arena;
 ///         The wrapped source reads nothing until the catalog loads, and <see cref="Open" /> only checks that the directory,
 ///         or the disc image that holds it (the Arena CD, which Explore opens as the install), exists.
 ///     </para>
+///     <para>
+///         Attached to a palette light registry (<see cref="AttachPaletteLights" />, Explore &gt; Maps and the capture), the
+///         wrapped source draws ACD.EXE's light through Shared palette light programs (palette light adoption 7.2).
+///     </para>
 /// </remarks>
-internal sealed class ArenaWorldDocumentSource : IClassicWorldDocumentSource
+internal sealed class ArenaWorldDocumentSource : IClassicWorldDocumentSource, IClassicPaletteLightSource
 {
     /// <summary>Virtual paths use backslashes; a path from elsewhere may use slashes.</summary>
     private static readonly char[] PathSeparators = ['\\', '/'];
@@ -74,6 +79,12 @@ internal sealed class ArenaWorldDocumentSource : IClassicWorldDocumentSource
         }
 
         return extension.Equals(".RMD", StringComparison.OrdinalIgnoreCase) ? ArenaWorldIds.Rmd(name) : null;
+    }
+
+    /// <inheritdoc />
+    public void AttachPaletteLights(Action<ScenePaletteLightEnvironment> publish)
+    {
+        Source.AttachPaletteLights(publish);
     }
 
     /// <inheritdoc />

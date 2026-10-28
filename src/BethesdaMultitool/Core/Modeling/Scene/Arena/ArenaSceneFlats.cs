@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Numerics;
+using System.Security.Cryptography;
 using System.Text.Json.Nodes;
 using BethesdaMultitool.Core.Formats.Arena;
 using BethesdaMultitool.Core.Modeling.Xngine;
@@ -40,6 +41,18 @@ namespace BethesdaMultitool.Core.Modeling.Scene.Arena;
 ///         day, clear state (<see cref="ArenaFlatRules.ShadingRule" />), lit otherwise. The default state is day in clear
 ///         weather: a city exterior draws its night lamps 0x801D as flat 30 (<see cref="ArenaFlatRules.LampRule" />).
 ///     </para>
+///     <para>
+///         Lit reads (palette light adoption 7.2, <see cref="EnablePaletteLight" />): a flat whose sprite carries its
+///         indexed PNG takes a programmed material instead (named after the sprite and <c>light</c>, <c>(unlit) light</c>
+///         for F bit 3), bound to a legacy-PNG copy of its image (<see cref="PrepareLegacyImages" />, the copies follow the
+///         sprite images) and given its program by <see cref="FinishPaletteLight" />: one row at the node's origin through
+///         the flats' table, as ACD.EXE lights a flat at its anchor (0000:C832..C870). Every placement also records the
+///         light it registers (<see cref="LightSources" />): a MAP1 0x80xx flat's S: light (S &lt;&lt; 8) and a city lamp's
+///         0x380 (a stored 0x801D or 0x801E in a city exterior: 2294:02B4 swaps every 0x801E back to 0x801D at night and
+///         lights it). The copies are charged to the flats' pixel budget (<see cref="ArenaSceneMemory.FlatWorkingAllowance" />,
+///         less what the sprites' decodes charged); a copy that does not fit names why in <see cref="PaletteLightRefusal" />,
+///         which reads the document again unlit.
+///     </para>
 /// </remarks>
 internal sealed class ArenaSceneFlats
 {
@@ -79,6 +92,14 @@ internal sealed class ArenaSceneFlats
     private readonly ArenaSceneFlatSprites _sprites;
     private readonly List<(string Name, string Reason)> _unresolved = [];
     private readonly List<(string Name, string Reason)> _untextured = [];
+    private readonly int _imageBase;
+    private readonly List<ArenaSceneLightSource> _lightSources = [];
+    private readonly List<LitFlat> _pending = [];
+    private readonly Dictionary<int, int> _legacyBySprite = [];
+    private readonly List<SceneImage> _legacyImages = [];
+    private readonly List<string> _legacyDigests = [];
+    private long _legacyCharged;
+    private bool _lit;
 
     /// <summary>Creates the flats of one scene read, appended after the voxel geometry's elements.</summary>
     /// <param name="context">The scene's read context (its purpose).</param>
@@ -98,6 +119,7 @@ internal sealed class ArenaSceneFlats
         ArgumentOutOfRangeException.ThrowIfNegative(samplerIndex);
         ArgumentOutOfRangeException.ThrowIfNegative(meshBase);
         _sprites = new ArenaSceneFlatSprites(context, store, codec, imageBase, paletteBase, cancellationToken);
+        _imageBase = imageBase;
         _materialBase = materialBase;
         _samplerIndex = samplerIndex;
         _meshBase = meshBase;
@@ -116,8 +138,105 @@ internal sealed class ArenaSceneFlats
     /// <summary>The quad's triangles, counter-clockwise seen from +Z.</summary>
     public static IReadOnlyList<int> QuadIndices { get; } = [0, 3, 2, 0, 2, 1];
 
-    /// <summary>The flat images, in first-use order.</summary>
-    public IReadOnlyList<SceneImage> Images => _sprites.Images;
+    /// <summary>The flat images, in first-use order, then the legacy-PNG copies programmed flats bind.</summary>
+    public IReadOnlyList<SceneImage> Images =>
+        _legacyImages.Count == 0 ? _sprites.Images : [.. _sprites.Images, .. _legacyImages];
+
+    /// <summary>The lights every placed flat registers, in plane order (see the type remarks).</summary>
+    public IReadOnlyList<ArenaSceneLightSource> LightSources => _lightSources;
+
+    /// <summary>Why a legacy-PNG copy did not fit the flats' pixel budget, or null (see the type remarks).</summary>
+    public string? PaletteLightRefusal { get; private set; }
+
+    /// <summary>The bytes charged for the legacy-PNG copies and their index images.</summary>
+    public long LitLegacyBytes => _legacyCharged;
+
+    /// <summary>The SHA-256 of every legacy PNG a programmed flat binds.</summary>
+    public IReadOnlyList<string> LitImageDigests => _legacyDigests;
+
+    /// <summary>The programmed flat materials per light group.</summary>
+    public IReadOnlyDictionary<ArenaSceneLightGroup, int> LitCounts =>
+        _pending.GroupBy(static flat => flat.Group).ToDictionary(static group => group.Key,
+            static group => group.Count());
+
+    /// <summary>Makes every later placement's flat take a programmed material where it can (see the type remarks).</summary>
+    public void EnablePaletteLight()
+    {
+        _lit = true;
+    }
+
+    /// <summary>
+    ///     Adds the legacy-PNG copy of every image a programmed flat binds, after the sprite images, once every level is
+    ///     placed; call before <see cref="Images" /> is read for the document.
+    /// </summary>
+    /// <returns>The copies' SHA-256 (incomplete, with <see cref="PaletteLightRefusal" />, when one does not fit).</returns>
+    public IReadOnlyList<string> PrepareLegacyImages()
+    {
+        // The sprites' decodes charged (16 + frames) bytes a texel and 4 KiB each (ArenaSceneFlatSprites); the copies take
+        // what is left of the same budget.
+        var spent = _sprites.Resolved.Where(static sprite => sprite.ImageIndex is not null)
+            .Sum(static sprite => (long)sprite.Width * sprite.Height *
+                (ArenaSceneFlatSprites.BytesPerPixelCharge + sprite.Frames) + 4096);
+        foreach (var flat in _pending)
+        {
+            if (_legacyBySprite.ContainsKey(flat.SpriteImage))
+            {
+                continue;
+            }
+
+            var source = _sprites.Images[flat.SpriteImage - _imageBase];
+            var standard = source.Source!.StandardPayload!;
+            var charge = ArenaScenePaletteLight.LegacyCharge(standard);
+            if (charge > ArenaSceneMemory.FlatWorkingAllowance - spent - _legacyCharged)
+            {
+                PaletteLightRefusal ??= string.Create(CultureInfo.InvariantCulture,
+                    $"the palette light copy of {source.Name} ({charge} bytes with its index image) exceeds what is " +
+                    $"left of the {ArenaSceneMemory.FlatWorkingAllowance}-byte flat budget");
+                return _legacyDigests;
+            }
+
+            _legacyCharged += charge;
+            var png = standard.Payload.CopyContent();
+            _legacyImages.Add(new SceneImage(source.Name + " palette light", png));
+            _legacyDigests.Add(Convert.ToHexStringLower(SHA256.HashData(png)));
+            _legacyBySprite.Add(flat.SpriteImage, _legacyImages.Count - 1);
+        }
+
+        return _legacyDigests;
+    }
+
+    /// <summary>The decoded index image of every legacy PNG a programmed flat binds.</summary>
+    /// <returns>The images.</returns>
+    public IReadOnlyList<ScenePaletteIndexImage> LitIndexImages()
+    {
+        var images = new List<ScenePaletteIndexImage>(_legacyImages.Count);
+        foreach (var image in _legacyImages)
+        {
+            images.Add(ScenePaletteIndexImage.Decode(image.LegacyContent));
+        }
+
+        return images;
+    }
+
+    /// <summary>Gives every programmed flat its program, after <see cref="PrepareLegacyImages" />.</summary>
+    /// <param name="program">The program of a group, a base image digest and a transparent index.</param>
+    /// <exception cref="InvalidOperationException">The legacy images were not prepared.</exception>
+    public void FinishPaletteLight(Func<ArenaSceneLightGroup, string, int?, ScenePaletteLightProgram> program)
+    {
+        ArgumentNullException.ThrowIfNull(program);
+        foreach (var flat in _pending)
+        {
+            if (!_legacyBySprite.TryGetValue(flat.SpriteImage, out var legacy))
+            {
+                throw new InvalidOperationException("The programmed flats' legacy images were not prepared.");
+            }
+
+            var image = _imageBase + _sprites.Images.Count + legacy;
+            _materials[flat.Material] = ScenePaletteLightMaterials.Create(flat.Name,
+                new SceneTextureBinding(image, _samplerIndex), program(flat.Group, _legacyDigests[legacy], 0),
+                doubleSided: true);
+        }
+    }
 
     /// <summary>The flats' palette when any image binds it.</summary>
     public IReadOnlyList<ScenePalette> Palettes => _sprites.Palettes;
@@ -169,6 +288,7 @@ internal sealed class ArenaSceneFlats
         var flats = inf.Inf?.Flats ?? [];
         var map2Chunk = level.MifLevel is { Map2.Length: > 0 };
         var exterior = ArenaFlatRules.IsExterior(level.Kind, map2Chunk);
+        var cityLamps = ArenaFlatRules.SwapsLampsByDay(level.Kind, map2Chunk);
         var ceiling = ArenaFlatRules.CeilingHeight(inf.Textures.Ceiling.Height);
         var width = level.Planes.Width;
         var declarations = ArenaFlatRules.Declarations(level.Planes, items, level.Kind, map2Chunk, inf.Textures, null,
@@ -194,6 +314,8 @@ internal sealed class ArenaSceneFlats
                 markers.Add((JsonNode)Marker(declaration, items, flat, width, census));
                 continue;
             }
+
+            RegisterLight(declaration, flat, cityLamps);
 
             if (flat is null)
             {
@@ -386,7 +508,7 @@ internal sealed class ArenaSceneFlats
         var quadWidth = sprite.Width * scale;
         var quadHeight = sprite.Height * scale;
         var unlit = ArenaFlatRules.IsUnshaded(flags, exterior);
-        var material = Material(sprite, unlit);
+        var material = Material(sprite, unlit, (flags & ArenaFlatRules.UnshadedFlag) != 0);
         var mesh = Mesh(material, quadWidth, quadHeight, sprite.Name);
         var native = ArenaFlatRules.NativeAnchor(declaration.Column, declaration.Row, declaration.BaseHeight, yOffset,
             flags, ceiling);
@@ -486,8 +608,44 @@ internal sealed class ArenaSceneFlats
         }
     }
 
-    private int Material(ArenaSceneFlatSprite sprite, bool unlit)
+    /// <summary>
+    ///     Records the light a placement registers (see the type remarks): in a city exterior a lamp's 0x380 for a stored
+    ///     0x801D or 0x801E (2294:02B4 swaps every 0x801E back to 0x801D at night and adds the light; review A2-B1), else a
+    ///     MAP1 0x80xx flat's S: light, S &lt;&lt; 8; a FLOR flat registers none.
+    /// </summary>
+    private void RegisterLight(ArenaFlatDeclaration declaration, ArenaInfFlat? flat, bool cityLamps)
     {
+        if (declaration.Source != ArenaFlatSource.Map1 || (declaration.Word >> 8) != 0x80)
+        {
+            return;
+        }
+
+        if (cityLamps && declaration.Word is ArenaFlatRules.NightLampWord or ArenaFlatRules.DayLampWord)
+        {
+            _lightSources.Add(new ArenaSceneLightSource(declaration.Column, declaration.Row,
+                ArenaFlatRules.NightLampLightRadius, true));
+            return;
+        }
+
+        var light = ArenaFlatRules.LightByte(flat);
+        if (light != 0)
+        {
+            _lightSources.Add(new ArenaSceneLightSource(declaration.Column, declaration.Row, light << 8, false));
+        }
+    }
+
+    /// <summary>
+    ///     The material of a flat: a programmed one in a lit read (<paramref name="unshaded" />, F bit 3, picks the raw
+    ///     program; an exterior's day state is the moment's, not the flat's), else the viewer-lit or unlit one.
+    /// </summary>
+    private int Material(ArenaSceneFlatSprite sprite, bool unlit, bool unshaded)
+    {
+        if (_lit && sprite.ImageIndex is { } litImage &&
+            _sprites.Images[litImage - _imageBase].Source?.StandardPayload is not null)
+        {
+            return LitMaterial(sprite, litImage, unshaded);
+        }
+
         var name = unlit ? sprite.Name + " (unlit)" : sprite.Name;
         var key = (sprite.ImageIndex, unlit, name);
         if (_materialsByKey.TryGetValue(key, out var known))
@@ -518,6 +676,33 @@ internal sealed class ArenaSceneFlats
             list.Add(index);
         }
 
+        return index;
+    }
+
+    /// <summary>A programmed flat material, its program set by <see cref="FinishPaletteLight" />.</summary>
+    private int LitMaterial(ArenaSceneFlatSprite sprite, int image, bool unlit)
+    {
+        var name = sprite.Name + (unlit ? " (unlit) light" : " light");
+        var key = ((int?)image, unlit, name);
+        if (_materialsByKey.TryGetValue(key, out var known))
+        {
+            return known;
+        }
+
+        _materials.Add(new SceneMaterial(name, Vector4.One, new SceneTextureBinding(image, _samplerIndex),
+            alphaMode: SceneAlphaMode.Mask, alphaCutoff: 0.5f, doubleSided: true, unlit: true));
+        var local = _materials.Count - 1;
+        var index = _materialBase + local;
+        _materialsByKey.Add(key, index);
+        if (!_materialsByImage.TryGetValue(image, out var list))
+        {
+            list = [];
+            _materialsByImage.Add(image, list);
+        }
+
+        list.Add(index);
+        _pending.Add(new LitFlat(local, name, image,
+            unlit ? ArenaSceneLightGroup.UnshadedFlat : ArenaSceneLightGroup.Flat));
         return index;
     }
 
@@ -577,6 +762,13 @@ internal sealed class ArenaSceneFlats
     {
         return new JsonArray(columns.Select(static column => (JsonNode?)column).ToArray());
     }
+
+    /// <summary>A programmed flat material waiting for its program.</summary>
+    /// <param name="Material">Its index in this set's materials.</param>
+    /// <param name="Name">Its name.</param>
+    /// <param name="SpriteImage">The document index of the sprite image it draws.</param>
+    /// <param name="Group">Its light group.</param>
+    private sealed record LitFlat(int Material, string Name, int SpriteImage, ArenaSceneLightGroup Group);
 
     /// <summary>One flat whose name holds whitespace (see <see cref="Diagnostics" />).</summary>
     private sealed class Quirk(string name, int? nextItem)

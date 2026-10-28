@@ -317,6 +317,37 @@ internal sealed record RedguardSkySettings
         return false;
     }
 
+    /// <summary>
+    ///     The world's <c>world_haze</c> number as the sky reads it (absent 0, a plain decimal integer as itself), for the
+    ///     terrain's HAZE post (<c>RedguardScenePaletteLight</c>): RG.EXE loads one HAZE table per world (0xADE6F formats
+    ///     <c>HAZE.%03d</c>), which both the sky band and the scene's post-pass read.
+    /// </summary>
+    /// <param name="world">The WORLD.INI world.</param>
+    /// <param name="haze">The number, 0 to <see cref="MaximumHazeNumber" />, when it reads.</param>
+    /// <param name="reason">Why it does not read, or null.</param>
+    /// <returns>Whether the number reads.</returns>
+    public static bool TryReadHazeNumber(RedguardWorld world, out int haze, out string? reason)
+    {
+        ArgumentNullException.ThrowIfNull(world);
+        var culture = CultureInfo.InvariantCulture;
+        if (!TryWorldInteger(world, HazeKey, out haze, out _))
+        {
+            reason = string.Create(culture,
+                $"WORLD.INI world {world.Index}'s {HazeKey} is not a plain decimal integer; RG.EXE's reader of it was not read");
+            return false;
+        }
+
+        if (haze is < 0 or > MaximumHazeNumber)
+        {
+            reason = string.Create(culture,
+                $"WORLD.INI world {world.Index} declares {HazeKey} {haze}, which no three-digit HAZE.nnn names");
+            return false;
+        }
+
+        reason = null;
+        return true;
+    }
+
     /// <summary>A WORLD.INI integer: absent reads 0, a plain decimal integer reads as itself, anything else declines.</summary>
     private static bool TryWorldInteger(RedguardWorld world, string key, out int value, out string? reason)
     {

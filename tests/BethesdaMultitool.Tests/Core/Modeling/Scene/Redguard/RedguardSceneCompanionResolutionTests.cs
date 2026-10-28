@@ -25,8 +25,8 @@ public sealed class RedguardSceneCompanionResolutionTests : IDisposable
     }
 
     /// <summary>
-    ///     With a copy in both places, 3dart wins for .ROB and .3DC and maps wins for .WLD, without regard to case; with
-    ///     the 3dart copy gone, the root's answers. The root-only lookup this replaces would answer 2, 4 and 6 throughout.
+    ///     With a copy in both places, 3dart wins for .ROB, .3DC and HAZE.nnn and maps wins for .WLD, without regard
+    ///     to case; with a 3dart copy gone, the root's answers. Distinct bytes expose a root-only lookup or lost fallback.
     /// </summary>
     [Fact]
     public async Task RobAnd3dcResolveIn3dart_AndWldInMaps_BeforeTheRoot()
@@ -41,12 +41,17 @@ public sealed class RedguardSceneCompanionResolutionTests : IDisposable
         await File.WriteAllBytesAsync(Path.Combine(root, "BWAGA001.3DC"), [4], token);
         await File.WriteAllBytesAsync(Path.Combine(maps, "ISLAND.WLD"), [5], token);
         await File.WriteAllBytesAsync(Path.Combine(root, "ISLAND.WLD"), [6], token);
+        await File.WriteAllBytesAsync(Path.Combine(art, "HAZE.000"), [7], token);
+        await File.WriteAllBytesAsync(Path.Combine(root, "HAZE.000"), [8], token);
         await using var companions = ClassicModelCompanions.OpenDataRoots([root]);
         Assert.Equal(new byte[] { 1 }, await ReadAsync(companions, "island.rob"));
         Assert.Equal(new byte[] { 3 }, await ReadAsync(companions, "bwaga001.3dc"));
         Assert.Equal(new byte[] { 5 }, await ReadAsync(companions, "island.wld"));
+        Assert.Equal(new byte[] { 7 }, await ReadAsync(companions, "haze.000"));
         File.Delete(Path.Combine(art, "ISLAND.ROB"));
         Assert.Equal(new byte[] { 2 }, await ReadAsync(companions, "ISLAND.ROB"));
+        File.Delete(Path.Combine(art, "HAZE.000"));
+        Assert.Equal(new byte[] { 8 }, await ReadAsync(companions, "HAZE.000"));
     }
 
     /// <summary>

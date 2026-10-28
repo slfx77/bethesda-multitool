@@ -17,7 +17,9 @@ namespace BethesdaMultitool.Core.Modeling.Scene.Battlespire;
 ///         k-th FLAD of the first FLAS group (file order, 0-based; IDNB is not unique by construction and stays in the native
 ///         rows). The composer names each placement's helper root after its identity, so a node's world transform is its
 ///         placement's (<see cref="Bs6SceneUnits.PlacementMatrix" /> or <see cref="Bs6SceneUnits.FlatMatrix" />) times the
-///         mesh document's identity node.
+///         mesh document's identity node. A read drawn by palette light programs (the world view's, adoption 7.4) names an
+///         OBJD's root <see cref="Bs6ScenePaletteLight.PlacementName" /> instead (<see cref="PlacementIdentity" />), the
+///         placement name the palette light route maps a drawn node to its placement record by.
 ///     </para>
 ///     <para>
 ///         Bounds, checked before composing: more than <see cref="ModelSceneComposer.MaximumPlacements" /> placements is
@@ -54,6 +56,18 @@ internal static class Bs6SceneComposition
     }
 
     /// <summary>
+    ///     The k-th OBJD's composition identity: <see cref="ObjectIdentity" />, or, in a read drawn by palette light
+    ///     programs, <see cref="Bs6ScenePaletteLight.PlacementName" /> (its record's placement name).
+    /// </summary>
+    /// <param name="ordinal">The OBJD ordinal.</param>
+    /// <param name="placementNames">Whether the read names placements for palette light records.</param>
+    /// <returns>The identity.</returns>
+    public static string PlacementIdentity(int ordinal, bool placementNames)
+    {
+        return placementNames ? Bs6ScenePaletteLight.PlacementName(ordinal) : ObjectIdentity(ordinal);
+    }
+
+    /// <summary>
     ///     The placements: every OBJD whose mesh resolved, in OBJD order, then every FLAD whose sprite resolved, in FLAD
     ///     order.
     /// </summary>
@@ -78,9 +92,13 @@ internal static class Bs6SceneComposition
     /// <param name="file">The parsed level.</param>
     /// <param name="objectDocuments">Per OBJD, the document it places, or null when it places none.</param>
     /// <param name="flatDocuments">Per FLAD, the document it places, or null when it places none.</param>
+    /// <param name="placementNames">
+    ///     Whether the OBJDs are named for palette light placement records (<see cref="PlacementIdentity" />).
+    /// </param>
     /// <returns>The placements in composition order.</returns>
     public static IReadOnlyList<ModelScenePlacement> PlaceDocuments(Bs6File file,
-        IReadOnlyList<ModelDocument?> objectDocuments, IReadOnlyList<ModelDocument?> flatDocuments)
+        IReadOnlyList<ModelDocument?> objectDocuments, IReadOnlyList<ModelDocument?> flatDocuments,
+        bool placementNames = false)
     {
         ArgumentNullException.ThrowIfNull(file);
         ArgumentNullException.ThrowIfNull(objectDocuments);
@@ -91,7 +109,7 @@ internal static class Bs6SceneComposition
             if (objectDocuments[k] is { } document)
             {
                 var placed = file.Objects[k];
-                placements.Add(new ModelScenePlacement(ObjectIdentity(k), document,
+                placements.Add(new ModelScenePlacement(PlacementIdentity(k, placementNames), document,
                     Bs6SceneUnits.PlacementMatrix(placed.Position, placed.Angles)));
             }
         }

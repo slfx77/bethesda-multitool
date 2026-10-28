@@ -26,7 +26,8 @@ namespace BethesdaMultitool.Core.Worlds.Shadowkey;
 ///         (<c>bmt.shadowkey.zone</c>) over the zone's <c>.zmp</c> as an item of a folder source over the application
 ///         directory, its companions resolved by Shared's within-source resolver (the files beside it), exactly as
 ///         <c>mesh info &lt;zone&gt;.zmp</c> reads a zone (<c>BethesdaModelWorkflow.IsSiblingCompanionInput</c>), through
-///         <see cref="ShadowkeyZoneModelReader.ReadGeometry" /> (the terrain and the sky); each placement is the
+///         <see cref="ShadowkeyZoneModelReader.ReadGeometry(ModelSourceItem, ModelReadContext, ShadowkeyZoneLightRequest, CancellationToken)" />
+///         (the terrain and the sky); each placement is the
 ///         Placement-shape document of its slot, skin and frame from the install's pack
 ///         (<see cref="ShadowkeyZoneComposition.SlotDocument(ShadowkeyModelPack, AssetReference, int, int, int, CancellationToken)" />),
 ///         by its key <see cref="ShadowkeyWorldIds.Slot" />, cached up to <see cref="SlotDocumentCacheCapacity" /> documents.
@@ -46,6 +47,13 @@ namespace BethesdaMultitool.Core.Worlds.Shadowkey;
 ///         new generation.
 ///     </para>
 ///     <para>
+///         <b>Palette light</b> (palette light adoption 7.3). While a publisher is attached
+///         (<see cref="AttachPaletteLights" />: Explore &gt; Maps and the classic capture), a zone's geometry is read with
+///         its terrain drawn by the program <see cref="ShadowkeyPaletteLightEnvironment.Program" /> chooses, and the
+///         program's environment is published before the document naming it is returned; a source never attached reads the
+///         light-row variants, as before.
+///     </para>
+///     <para>
 ///         <b>Shared host.</b> <see cref="ShadowkeyWorldDocumentSource" /> presents this source to Shared's
 ///         <c>WorldViewerHost</c>: <see cref="LoadMapAsync" /> returns the map document a <c>WorldMapPresentation</c>
 ///         wraps, and <see cref="LoadSceneAsync" /> the scene document a <c>WorldScenePresentation</c> wraps.
@@ -63,6 +71,7 @@ internal sealed class ShadowkeyWorldSource : IWorldCatalogSource, IAsyncDisposab
     private readonly List<string> _installNotes = [];
     private bool _disposed;
     private ShadowkeyWorldInstall? _install;
+    private volatile Action<ScenePaletteLightEnvironment>? _paletteLights;
     private ShadowkeyWorldScripts? _scripts;
     private ShadowkeyModelPack? _pack;
     private AssetReference? _packReference;
@@ -92,6 +101,9 @@ internal sealed class ShadowkeyWorldSource : IWorldCatalogSource, IAsyncDisposab
     /// <summary>The provider every scene document of this source resolves its model key through.</summary>
     public IWorldSceneContentProvider Content { get; }
 
+    /// <summary>Whether a palette light publisher is attached, so the zones' terrain draws a palette light program.</summary>
+    internal bool DrawsPaletteLights => _paletteLights is not null;
+
     /// <summary>The built catalog with every entry's target, or null before <see cref="LoadCatalogAsync" /> completes.</summary>
     internal ShadowkeyWorldCatalogResult? CatalogResult => _catalog;
 
@@ -111,6 +123,17 @@ internal sealed class ShadowkeyWorldSource : IWorldCatalogSource, IAsyncDisposab
         }
 
         return new ShadowkeyWorldSource(full, generation);
+    }
+
+    /// <summary>
+    ///     Attaches the palette light publisher (see the type remarks); the first attachment wins, so the registry a
+    ///     source opened under keeps resolving its environments.
+    /// </summary>
+    /// <param name="publish">Registers one environment; thread-safe.</param>
+    internal void AttachPaletteLights(Action<ScenePaletteLightEnvironment> publish)
+    {
+        ArgumentNullException.ThrowIfNull(publish);
+        Interlocked.CompareExchange(ref _paletteLights, publish, null);
     }
 
     /// <inheritdoc />
@@ -202,7 +225,8 @@ internal sealed class ShadowkeyWorldSource : IWorldCatalogSource, IAsyncDisposab
 
     /// <summary>
     ///     Builds the model document a scene's model key names: for a zone identity the zone's geometry by the zone reader
-    ///     (<see cref="ShadowkeyZoneModelReader.ReadGeometry" />, with decoded textures, <see cref="ModelReadPurpose.Preview" />),
+    ///     (<see cref="ShadowkeyZoneModelReader.ReadGeometry(ModelSourceItem, ModelReadContext, ShadowkeyZoneLightRequest, CancellationToken)" />,
+    ///     with decoded textures, <see cref="ModelReadPurpose.Preview" />),
     ///     for a slot key (<see cref="ShadowkeyWorldIds.TryParseSlot" />) the Placement-shape document of that slot, skin and
     ///     frame from the install's pack.
     /// </summary>
@@ -419,12 +443,41 @@ internal sealed class ShadowkeyWorldSource : IWorldCatalogSource, IAsyncDisposab
     }
 
     /// <summary>
-    ///     Reads one zone's geometry through the zone reader (<see cref="ShadowkeyZoneModelReader.ReadGeometry" />): the zone's
-    ///     <c>.zmp</c> as the item of a folder source over the application directory, Shared's within-source companion
-    ///     resolution (the <c>.zmp</c>'s siblings), and a fresh cache scope.
+    ///     Reads one zone's geometry for a scene (<see cref="ReadGeometryAsync" />), its terrain drawn by the program
+    ///     <see cref="ShadowkeyPaletteLightEnvironment.Request" /> asks for while a publisher is attached, whose environment
+    ///     is published before the document naming it is returned.
     /// </summary>
     private async Task<ModelDocument> ReadModelAsync(ShadowkeyWorldZone zone, CancellationToken cancellationToken)
     {
+        var publish = _paletteLights;
+        var geometry = await ReadGeometryAsync(zone, publish is null ? null : ShadowkeyPaletteLightEnvironment.Request(),
+            cancellationToken).ConfigureAwait(false);
+        if (geometry.Environment is { } environment)
+        {
+            publish?.Invoke(environment);
+        }
+
+        return geometry.Document;
+    }
+
+    /// <summary>
+    ///     Reads one zone's geometry through the zone reader
+    ///     (<see cref="ShadowkeyZoneModelReader.ReadGeometry(ModelSourceItem, ModelReadContext, ShadowkeyZoneLightRequest, CancellationToken)" />):
+    ///     the zone's <c>.zmp</c> as the item of a folder source over the application directory, Shared's within-source
+    ///     companion resolution (the <c>.zmp</c>'s siblings), and a fresh cache scope, its terrain drawn by
+    ///     <paramref name="light" />'s program or, with none, by the light-row variants. Publishes nothing; the scene path
+    ///     calls it through <see cref="LoadModelAsync" />'s one-at-a-time gate, and the retail tests call it directly to
+    ///     read one zone under both programs.
+    /// </summary>
+    /// <param name="zone">A catalog zone with a 3D view.</param>
+    /// <param name="light">The palette light request, or null for the variants.</param>
+    /// <param name="cancellationToken">Cancels the read.</param>
+    /// <returns>The geometry and, when its terrain is programmed, the environment.</returns>
+    /// <exception cref="InvalidOperationException">The catalog has not been loaded, or the zone has no grid file.</exception>
+    internal async Task<ShadowkeyZoneGeometry> ReadGeometryAsync(ShadowkeyWorldZone zone,
+        ShadowkeyZoneLightRequest? light, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(zone);
         var install = _install ?? throw new InvalidOperationException("The Shadowkey world catalog has not been loaded.");
         var name = zone.GridFileName ?? throw new InvalidOperationException("The zone has no grid file.");
         var path = install.Find(name) ?? throw new FileNotFoundException("The install no longer holds " + name + ".");
@@ -441,7 +494,7 @@ internal sealed class ShadowkeyWorldSource : IWorldCatalogSource, IAsyncDisposab
                 using var input = new MemoryStream(bytes, false);
                 var context = new ModelReadContext(item, input, cache, ModelNativeDetail.Metadata, null, null,
                     ModelReadPurpose.Preview);
-                return ShadowkeyZoneModelReader.ReadGeometry(item, context, cancellationToken);
+                return ShadowkeyZoneModelReader.ReadGeometry(item, context, light, cancellationToken);
             }
             finally
             {

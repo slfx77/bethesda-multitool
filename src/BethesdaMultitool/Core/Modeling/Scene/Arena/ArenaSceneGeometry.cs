@@ -37,6 +37,14 @@ namespace BethesdaMultitool.Core.Modeling.Scene.Arena;
 ///         the default-on <c>scene.ceilings</c> layer set. Every other quad keeps its sub-mesh, its order and its vertices,
 ///         and a sub-mesh without a ceiling quad is converted exactly as before.
 ///     </para>
+///     <para>
+///         Lit levels (palette light adoption 7.2, <see cref="LitPrimitives" />): the world view draws ACD.EXE's light
+///         through one program per light function, so a lit level's quads also split by the function each takes
+///         (<see cref="ArenaSceneAssembly.QuadLights" />, grouped by <see cref="ArenaScenePaletteLight.GroupOf" />), each
+///         group a primitive of its own in the sub-mesh's quad order, and a wall or pit wall primitive carries the Int32
+///         Vertex stream <see cref="ArenaScenePaletteLight.InnerSideStream" />. Every quad keeps its four vertices of its
+///         own, so the split adds no vertex.
+///     </para>
 /// </remarks>
 internal static class ArenaSceneGeometry
 {
@@ -121,6 +129,122 @@ internal static class ArenaSceneGeometry
         }
 
         return (faces, ceiling);
+    }
+
+    /// <summary>
+    ///     The primitives of one lit level (see the type remarks): per sub-mesh, for its faces and then its ceiling quads,
+    ///     one primitive per light group in <see cref="ArenaSceneLightGroup" /> order that holds a quad, named
+    ///     <c>LABEL#record/group</c> (the ceiling's under <see cref="CeilingName" />), its material asked for per group.
+    /// </summary>
+    /// <param name="assembly">The level's assembly.</param>
+    /// <param name="label">The level's label, which prefixes each primitive's name.</param>
+    /// <param name="materialFor">The material index of an assembly texture record drawn by a light group.</param>
+    /// <param name="cancellationToken">Cancels between sub-meshes.</param>
+    /// <returns>The face and the ceiling primitives.</returns>
+    /// <exception cref="InvalidDataException">A sub-mesh is not whole quads or lists another number of quad lights.</exception>
+    public static (IReadOnlyList<ScenePrimitive> Faces, IReadOnlyList<ScenePrimitive> Ceiling) LitPrimitives(
+        ArenaSceneAssembly assembly, string label, Func<int, ArenaSceneLightGroup, int> materialFor,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(assembly);
+        ArgumentNullException.ThrowIfNull(label);
+        ArgumentNullException.ThrowIfNull(materialFor);
+        var faces = new List<ScenePrimitive>(assembly.Mesh.SubMeshes.Count);
+        var ceiling = new List<ScenePrimitive>();
+        for (var subMeshIndex = 0; subMeshIndex < assembly.Mesh.SubMeshes.Count; subMeshIndex++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var subMesh = assembly.Mesh.SubMeshes[subMeshIndex];
+            if (subMesh.Vertices.Count == 0 || subMesh.Indices.Count < 3)
+            {
+                continue;
+            }
+
+            var quads = subMesh.Vertices.Count / VerticesPerQuad;
+            var lights = subMeshIndex < assembly.QuadLights.Count
+                ? assembly.QuadLights[subMeshIndex]
+                : Array.Empty<ArenaQuadLight>();
+            if (subMesh.Vertices.Count != quads * VerticesPerQuad || subMesh.Indices.Count != quads * IndicesPerQuad ||
+                lights.Count != quads)
+            {
+                throw new InvalidDataException(string.Create(CultureInfo.InvariantCulture,
+                    $"The Arena sub-mesh of record {subMesh.TextureRecord} holds {subMesh.Vertices.Count} vertices, " +
+                    $"{subMesh.Indices.Count} indices and {lights.Count} quad light(s), not one light per whole quad."));
+            }
+
+            var isCeiling = CeilingMask(subMesh, subMeshIndex < assembly.CeilingQuads.Count
+                ? assembly.CeilingQuads[subMeshIndex]
+                : Array.Empty<int>(), quads);
+            var (texelsU, texelsV) = ArenaChasmSurfaces.TexelSize(subMesh.TextureRecord);
+            var texels = new Vector2(texelsU, texelsV);
+            foreach (var moved in new[] { false, true })
+            {
+                foreach (var group in Enum.GetValues<ArenaSceneLightGroup>())
+                {
+                    var selected = new List<int>();
+                    for (var quad = 0; quad < quads; quad++)
+                    {
+                        if (isCeiling[quad] == moved && ArenaScenePaletteLight.GroupOf(lights[quad].Kind) == group)
+                        {
+                            selected.Add(quad);
+                        }
+                    }
+
+                    if (selected.Count == 0)
+                    {
+                        continue;
+                    }
+
+                    var vertices = new SceneVertex[selected.Count * VerticesPerQuad];
+                    var indices = new int[selected.Count * IndicesPerQuad];
+                    var sides = new int[selected.Count * VerticesPerQuad * 2];
+                    for (var k = 0; k < selected.Count; k++)
+                    {
+                        CopyQuad(subMesh, selected[k], texels, vertices, indices, k);
+                        var light = lights[selected[k]];
+                        for (var corner = 0; corner < VerticesPerQuad; corner++)
+                        {
+                            sides[(k * VerticesPerQuad + corner) * 2] = light.Side;
+                            sides[(k * VerticesPerQuad + corner) * 2 + 1] = light.Plane;
+                        }
+                    }
+
+                    var material = materialFor(subMesh.TextureRecord, group);
+                    var name = string.Create(CultureInfo.InvariantCulture,
+                        $"{(moved ? CeilingName(label) : label)}#{subMesh.TextureRecord}/{ArenaScenePaletteLight.GroupName(group)}");
+                    var walled = group is ArenaSceneLightGroup.Wall or ArenaSceneLightGroup.PitWall;
+                    var primitive = walled
+                        ? new ScenePrimitive(name, vertices, indices, materialIndex: material,
+                            normalMode: SceneNormalMode.Flat)
+                        {
+                            NormalProvenance = new SceneNormalProvenance(SceneNormalProvenanceKind.Flat),
+                            Attributes = [ArenaScenePaletteLight.InnerSideStreamOf(sides)]
+                        }
+                        : Primitive(name, vertices, indices, material);
+                    (moved ? ceiling : faces).Add(primitive);
+                }
+            }
+        }
+
+        return (faces, ceiling);
+    }
+
+    /// <summary>Which quads of a sub-mesh are ceiling quads, checked as <see cref="Split" /> checks them.</summary>
+    private static bool[] CeilingMask(XnGineSubMesh subMesh, IReadOnlyList<int> ceilingQuads, int quads)
+    {
+        var isCeiling = new bool[quads];
+        foreach (var quad in ceilingQuads)
+        {
+            if ((uint)quad >= (uint)quads)
+            {
+                throw new InvalidDataException(string.Create(CultureInfo.InvariantCulture,
+                    $"The Arena sub-mesh of record {subMesh.TextureRecord} lists ceiling quad {quad} of {quads}."));
+            }
+
+            isCeiling[quad] = true;
+        }
+
+        return isCeiling;
     }
 
     /// <summary>One stored vertex in the document frame (see the type remarks).</summary>

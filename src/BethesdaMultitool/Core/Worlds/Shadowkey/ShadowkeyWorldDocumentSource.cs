@@ -1,4 +1,5 @@
 using System.Collections.Frozen;
+using Slfx77.Multitool.Core.Models;
 using Slfx77.Multitool.Core.Worlds;
 
 namespace BethesdaMultitool.Core.Worlds.Shadowkey;
@@ -13,9 +14,11 @@ namespace BethesdaMultitool.Core.Worlds.Shadowkey;
 ///     stale and foreign entries refused with <see cref="ArgumentException" />, and the geometry loaded later through the
 ///     scene's content provider. The map presentation names its materialized marker bridge explicitly, so its descriptions
 ///     and the host's selection use one numbering; the scene presentation names no bridge. The wrapped source reads
-///     nothing until the catalog loads, and <see cref="Open" /> only checks that the directory exists.
+///     nothing until the catalog loads, and <see cref="Open" /> only checks that the directory exists. Attached to the
+///     pane's or the capture's palette light registry (<see cref="AttachPaletteLights" />), the wrapped source draws its
+///     zones' terrain by palette light program (palette light adoption 7.3).
 /// </remarks>
-internal sealed class ShadowkeyWorldDocumentSource : IClassicWorldDocumentSource
+internal sealed class ShadowkeyWorldDocumentSource : IClassicWorldDocumentSource, IClassicPaletteLightSource
 {
     /// <summary>
     ///     The file families that belong to one zone and to nothing else in the install (21 of each on retail, one
@@ -76,6 +79,12 @@ internal sealed class ShadowkeyWorldDocumentSource : IClassicWorldDocumentSource
     }
 
     /// <inheritdoc />
+    public void AttachPaletteLights(Action<ScenePaletteLightEnvironment> publish)
+    {
+        Source.AttachPaletteLights(publish);
+    }
+
+    /// <inheritdoc />
     public ValueTask<WorldCatalog> LoadCatalogAsync(CancellationToken cancellationToken = default)
     {
         return Source.LoadCatalogAsync(cancellationToken);
@@ -94,7 +103,9 @@ internal sealed class ShadowkeyWorldDocumentSource : IClassicWorldDocumentSource
         CancellationToken cancellationToken = default)
     {
         var scene = await Source.LoadSceneAsync(entry, cancellationToken).ConfigureAwait(false);
-        return scene is null ? null : ShadowkeyWorldInspection.ScenePresentation(entry, scene);
+        return scene is null
+            ? null
+            : ShadowkeyWorldInspection.ScenePresentation(entry, scene, Source.DrawsPaletteLights);
     }
 
     /// <inheritdoc />
