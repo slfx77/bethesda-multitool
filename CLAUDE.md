@@ -1295,7 +1295,7 @@ classic block export <BLOCKS.BSA|dir> -e NAME -o <dir> [--scale N]  # A TEXTURED
 #   referenced (123 unproducible + 140 producible but unasked, not "123 never asked for"); w/h swapped scores 13,373
 #   (not 11,780); the climate near miss reads column (X >> 15) + 1, raising the ext +46 agreement to 15,157; the debug
 #   blockStr copy is an unbounded strcpy; the 47 h = 8 grids end one unit past their pixel. Explore > Maps opens every
-#   exterior (location > Exterior; its detail opens with the location's name, so the Worlds search finds it): 2D composed automap + blocks + buildings, 3D one RMB block document per slot.
+#   exterior (location > Exterior; its detail opens with the location's name, so the Worlds search finds it): 2D composed automap + blocks + buildings, 3D one RMB block document per slot; a sibling Wilderness entry (location > Wilderness) draws the location's resident terrain block (the WILDERNESS TERRAIN block below).
 #   ⚑ That 2D map opens on "Automap (game colors)" (`3ad7b93d`;
 #   docs/formats/arena-daggerfall-automap-colors-20261014.md): FALL.EXE's 26-byte town automap table (1.07 0x17A103,
 #   1.0 0x169FD7) through PAL.RAW, not ART_PAL.COL; codes 0, 250 and 251 undrawn, 117 the sky entry 3; only where the
@@ -1313,7 +1313,7 @@ classic block export <BLOCKS.BSA|dir> -e NAME -o <dir> [--scale N]  # A TEXTURED
 #   its own 7,150; taverns with guilds 6,885; the pixel read transposed 6,757); Daggerfall's markers 603 of 603.
 # ⚑⚑ RMB CONTENT IS READ FROM FALL.EXE (RE-31 + an independent verifier, 2026-10-08; docs/formats/daggerfall-fall-exe-rmb-content-20261008.md):
 #   every RMB model turns by Rz(C) Rx(A) Ry(-B) of its record's +0x30/+0x34/+0x38 (& 0x7FF), a sub-block's yaw added to B; heights over
-#   one flat ground H = 0 (FALL.EXE flattens a city's terrain): block-level content at y, a sub-block's at y - 6 (FALL.EXE 1.0: y - 4).
+#   one flat ground H = 0 (FALL.EXE flattens a city's terrain; a wilderness entry stands each block on its plateau's level): block-level content at y, a sub-block's at y - 6 (FALL.EXE 1.0: y - 4).
 #   Default state (marker option off, by day, entered in play): TEXTURE.199 = editor markers (markers row, never billboards); a block
 #   flat with +0xE != 0 is a kind-8 person (sub_845f1) drawn like a misc flat with its own texture (B5; persons row; FLATS.CFG '?' hides
 #   it only under DAGGER.GRD or a save-load build); archives 502-504/510 draw the climate's nature set, record & 0x3F.
@@ -1322,7 +1322,7 @@ classic block export <BLOCKS.BSA|dir> -e NAME -o <dir> [--scale N]  # A TEXTURED
 #   plane draws sub_145CD's texture SET for its context (`DaggerfallTextureVariants`; rmb-content doc section 12). B5 + B12, 2026-10-09.
 #   ⚠ Retail sub-block flats store BLOCK-ABSOLUTE positions, so the engine's composition puts 114 of 158 outside their block: placed as the
 #   engine does and reported, never "fixed". Ground: record t & 0x3F, U/V jump tables at 2k + b0/b1 (k = t >> 6), texels 1..63 from the NW
-#   corner; ground set by climate (+1 winter, +2 rain); ⚠ block document keys carry the climate: daggerfall/rmb/<climate>-<variant>/NAME.RMB.
+#   corner; ground set by climate (+1 winter, +2 rain); ⚠ block document keys carry the climate: daggerfall/rmb/<climate>-<variant>/NAME.RMB (an exterior's variant is sub_88A68's at the default moment since 2026-10-27, O-W4 M1: winter for classes 1, 3 and 5, so 231-winter, 223-winter, 224-dry; a wilderness's objects-only reads .../objects/NAME.RMB).
 #   ⚠⚠ NORTH-ROW STAMP (sub_88551 0x885E2..0x885FA, read; measured; seen in the Daggerfall city capture): when the far edge has
 #   (Z0 & 0x7FFF) == 1 the stamp writes the ground AND scenery ONE TILE ROW SOUTH: RMB rows 0..14 on map rows 1..15, RMB row 15 DROPPED,
 #   map row 0 left to the terrain; models, flats and heights do not move. Fires on exactly row 7 of the 47 eight-row locations (288 of
@@ -1376,7 +1376,7 @@ classic dungeon export <ARENA2|dir> -e NAME -o <dir>  # Assemble a WHOLE dungeon
 #   shown per quarter, image B only in the sun's quarter (0 before noon, 2 from noon), q + 1 not wrapped; steep (h <=
 #   -75) the haze byte 0; fog 0x77; night NITE + 300 stars, 0x0F below; 0xDF over the view when the band shows (h >
 #   -75) and weather' > 1; a steep night view stays 0x0F. DAC 1..31 = the frame palette >> 2 (NIGHTSKY by night), 255
-#   by time, the rest PAL.RAW, promoted. BMT (`DaggerfallSkyBackground` on every exterior document): the steady state
+#   by time, the rest PAL.RAW, promoted. BMT (`DaggerfallSkyBackground` on every exterior and wilderness document): the steady state
 #   at noon of day 363 (variant 0), clear weather (owner decision O1, 2026-10-26), the full view, screen-anchored at the
 #   viewport (fx = 5 fy / 6, X(x) a FLOOR division, never C#'s `/`; the native frame at integer magnifications).
 #   ⛔ Climate 223 indexed raw reads the desert's sky: FALL.EXE stores 228. Not drawn: moons, rain and snow overlays,
@@ -1494,12 +1494,26 @@ classic level export <BS6.BSA|.BS6|dir> -e NAME -o <dir>  # Assemble one level i
 #   72 above; `BattlespireWalkMotion` = GAME.EXE's motion and a WalkBody (eye 72, step 29, radius 16, 90 above the feet) at
 #   unit scale 256, no document collision. ⚠ BMT truncates the EXACT height; GAME.EXE's float32 chop lands one unit toward zero
 #   on 255 of 707 start-like FLADs (L2 56 vs the game's 55, L8 79 vs 80): pin BMT's own figures, the game's within one.
-#   ⚑ FRAME CLEAR READ (docs/formats/classic-frame-clears-20261022.md section 1): GAME.EXE fills every span no
-#   polygon covers with an x555 word (sub_6ee1c, sub_6f8a4): 0x3DEF (123, 123, 123) when the LEVELS.TXT line's haze
-#   is 444 (0x26385), else 0x0421 (8, 8, 8); bit replication Assumed (<< 3 gives 120). BMT:
-#   BattlespireWorldSceneBuilder.FrameClear of the light's line (DMKK's entry 444, its night line 555: owner to
-#   confirm; no line 0x0421). Not modeled: zones (8, 8, 8; BMT's L5 and L8 starts lie outside every zone object,
-#   Inferred test), under water 0x109A (33, 33, 214), the sky sheet and the water plane.
+#   ⚑ FRAME CLEAR, SKY SHEET AND WATER READ (docs/formats/classic-frame-clears-20261022.md section 1;
+#   docs/formats/battlespire-game-exe-sky-water-20261027.md): GAME.EXE fills every span no polygon covers with an x555
+#   word (sub_6ee1c, sub_6f8a4): 0x3DEF (123, 123, 123) when the LEVELS.TXT line's haze is 444 (0x26385), else 0x0421
+#   (8, 8, 8); under water 0x109A (33, 33, 214) with HAZE.666, far 1024, start 8 (sub_1109a: water level < eye y,
+#   strictly); bit replication Assumed (<< 3 gives 120). The sky sheet (column 5 not 'x': lines 2, 3, 5, 6, 7) is a
+#   world plane 400 (line 2) or 600 above the FEET (328 / 528 above the eye), drawn first in full rows over its clipped
+#   quad (+-50 x far about the world origin), its texture anchored to the EYE: u = 0.25 (Qx + Qz) + o, v = 0.25 (Qz -
+#   Qx) + o, o = the low 16 bits of bits(float32(-S/2 + s)) / 256, s = ((clock mod 100000) / d) mod trunc S, d = 150
+#   after a load and 100 after the interface closes; HTBL row 31; hazed one level a row. The water (column 4 'Y', not
+#   lines 1, 2, 7) lies at the main BS6's WATR (303 / 0 / 91 / 354 on lines 3 to 6), WATER2 frame (clock / 142) mod 8,
+#   tints what lies FARTHER than the surface through WATER.001 (level texel / 2; R and G nearly cleared), then hazes it
+#   at its own depth. ⛔ A zone is a DOOR STATE ([0x16C1AC], sub_4d153), not the inside of a zone object. BMT: lines 2
+#   to 7 declare BattlespireEnvironmentBackground (per pixel at the view's resolution; the 20 Hz clock and the
+#   interface-closed sky state Assumed; an element whose file is missing or malformed is declined with its reason, the
+#   Inspection names it); every other line keeps BattlespireWorldSceneBuilder.FrameClear of the light's line (DMKK's
+#   entry 444, its night line 555: owner to confirm; a level no line names 0x0421). The Inspection lists a level's door
+#   zone records (Bs6ZoneRecord) and, for a sub-level, the reached levels' records that name it (INTOMB: L5's, not the
+#   sub-level CATCOM's). Not drawn: haze on the geometry, the water's tint of the geometry behind it, the under-water
+#   ambient, the zone state. ⚠ At yaw 0 the center ray has u = v, so only a yawed pin sees a mirrored map
+#   (BattlespireEnvironmentRetailTests).
 #   ⚑⚑ MESH TEXTURES (GAME.EXE read + emulated + independently verified 2026-10-09; `BattlespireBsiLookup`,
 #   `BattlespireTextureResolver`; TestOutput/game-exe-mesh-textures-re-20261009 and its -verify sibling): a plane's
 #   DWORD at +2 (not a u16) is a base-40 BSI stem (`BattlespireTextureName`), and the stem takes the FIRST BSI.BSA
@@ -1599,6 +1613,53 @@ classic map export <file> -o <dir>         # Arena: textured top view PNG (below
 #   resets it on open), so homes show as the game starts. The ships are BMT's own and hidden: their filter byte 0x32 at
 #   0x188790 selects bit 18, which the byte-wide mask never holds. ⛔ Daggerfall Unity's indices differ on 7 of 14. Without
 #   FMAP_PAL.COL, BMT's hues.
+#   ⚑⚑ WILDERNESS TERRAIN READ + EMULATED (2026-10-27, two investigators + binding verifier: 38 CONFIRMED, 6 PARTIAL, 0
+#   REFUTED, 6 added claims confirmed; a model equal to FALL.EXE byte for byte on 5 retail blocks, 18 walks, 5 flattens, 3
+#   synthetic states; docs/formats/daggerfall-fall-exe-wilderness-20261027.md). FALL.EXE never reads WOODS.WLD's 1,000 x
+#   500 byte map (= g[0] on 499,999): per map pixel its 47-byte record (u32 +0 seed, byte 8 THRESHOLD SET of the 0x400
+#   block read where the offset table ends, u32[0] + 0x90 = 2,000,144: sub_C31AE's seek to u32[4] is refused by DOS,
+#   Inferred, and retail's u32[4] is the same 2,000,144; sets (3,15,75,110) (3,20,90,110) (3,10,20,60); byte 9 >> 5
+#   amplitude, >> 6 bias; 5 x 5 grid). Four 64 KiB maps (heights, scenery, tiles, wet) hold a 2 x 2 block BY PARITY, slot
+#   (col & 1) + 2 (row & 1), 128 x 128 vertices of 256 units a pixel, addressed FLAT (edges read and write the next
+#   quadrant, row or map; ⛔ a wrapping 64 KiB torus is refuted). Generator 0x153990: s = (s & 0xFFFF) x 797 mod 4,099 (⛔
+#   not the C rand), reseeded per pixel, NEVER for scenery; draws r = next & mask halved while > limit. Build: grid + 0x80
+#   at every 32nd vertex of a 129 x 129 grid, five-level midpoints (top, bottom, center = mean of the two diagonal means,
+#   left, right; noise r & 7 halved while > amp, minus bias; later writes win), rows/cols 0..127 copied; tile = height
+#   band with ONE dithered step down (⛔ water is NOT h <= 3: band-1 vertices dither into it, V-2; band 3 is rock, V-3);
+#   class-0 vertices set their 3 x 3 (8-bit wrapped) to 3 after a stray write at origin + 4 x set; 4-neighbor despeckle;
+#   slope rock (signed |dh| >= 2 of raw bytes, 0x80 skipped); no roads, no rivers (both entries are ret). Full reload
+#   sub_C2FF5: the player's pixel FIRST, then its x partner, row partner, diagonal (V-4: the arrival pixel changes tiles,
+#   scenery and coastal heights); then the autotiler (64d + 16s + 4b + r, 0xFE retries) and bit 7 on non-planar quads
+#   (row/col 255 junk). Location pass sub_88732: a newly resident pixel found by binary search in the TRAVEL TARGET's
+#   region MAPTABLE (the travel code loads it first, 0x87750..0x87766 / 0x1FF84, before the pass at 0x866D2: read by the
+#   design review, WR-01 and WR-12, not independently verified; all 62 ascending; 148 block-mate searches on 71 arrivals
+#   read one entry past the table, measured by the design review (WR-02), taken as no match, A12) is flattened to
+#   floor(border mean) + 1 over 16(n - v) + 8 tiles (MAPTABLE nibbles). With the footprint's first row the tile boundary
+#   (128 - ((Z_n & 0x7FFF) >> 8)) mod 128 of its north edge Z_n = Z + 4096 h, non-cities reach (2, 2, 6, 6) tiles W/N/E/S
+#   beyond the footprint (14,841), cities are inset (6, 6, 2, 2) (310; 4 E or S on the 100 clamped), so 672,708 of
+#   4,385,024 city footprint cells (15.3%) keep their generated heights; ⛔ the row (0x8000 - (Z_n & 0x7FFF)) >> 8 carries
+#   the record's +1 and gives (2, 1, 6, 7) and 26.7%. Then the scenery pass (REGFLAT density clamped to 50, height window
+#   of the LAST record read; the plateau gets scenery too). One ground set (100 digit + 2, +1 winter, +2 rain) and one
+#   nature set (REGFLAT, +1 winter: months 0, 1, 11 for classes 1, 3, 5, or weather 5) for the block. On a travel the pass
+#   uses the DEPARTURE's nature table, then sub_88A68, then the city stamp (sub_88551, RE-31), which REPLACES scenery (an
+#   RMB 0xFF clears a sprite: Holham's 35 blocks write 4,359 tiles and 239 scenery bytes and clear 8,721; slot 0's sprites
+#   6,320 -> 3,114; measured, package receipt p01). Every point FALL.EXE queries for a location's content (misc model and
+#   flat positions, sub-block slots) lies on a WHOLE plateau quad, 1,272,720 of 1,272,720 (measured, package receipt p01;
+#   not independently verified), so a block at the plateau's level is exact (A4). Height: the NW/SE triangle, Cramer
+#   plane, -((y + 0x80) >> 8). BMT (`Core/Formats/Daggerfall/DaggerfallTerrain*`; `DaggerfallWorldSource` lists
+#   `daggerfall/location/R/I/wilderness` after each location's exterior and dungeon, owner decision O-W3 S1): the arrival
+#   state S0 (fresh process, fast travel from the same climate, the target region's table, after the stamp, before any
+#   streaming) of the location's block at O1's moment with sub_88A68's sets (winter for classes 1, 3, 5: O-W4 M1, which
+#   also moved the exteriors' block keys from -dry to -winter): 255 x 255 ground quads, 16 scenery chunks built direct (a
+#   flat is one composition row; flats composed one placement each would charge about four and exceed 65,536), the town's
+#   blocks objects only (daggerfall/rmb/<climate>-<variant>/objects/NAME.RMB) on the plateau (no plateau, no retail case:
+#   each block at the terrain under its center, A13), FALL.EXE's sky as its exterior's, `DaggerfallTerrainCollision` (the
+#   engine height) over scene.terrain; 2D = the top view of the 3D scene. Keys
+#   daggerfall/wilderness/R/I/<col>,<row>/<climate>-<variant>/ground and .../scenery/k rebuild their level on a cache
+#   miss. Bucket B: DaggerfallWildernessRetailTests (golden rows, footprints, quad census, Holham stamped, Daggerfall city
+#   and Holham under the row budget), DaggerfallWildernessCaptureRetailTests (GPU). Not modeled: streaming while walking
+#   (V-1), the 32 x 32 draw window and 512-sprite cap (everything resident drawn), ground shading (lit, flat normals),
+#   land away from locations (O-W3).
 #   Redguard maps\*.WLD (4 outdoor worlds, all exactly 263,432 B; RedguardWldFile, read off RG.EXE's scape
 #   loader 2026-09-08): a 144-byte header (dword 7 = 263,416, the length before the trailer), the tile table,
 #   a 1,024-byte level table, then FOUR tile records (22-byte header + four 16,384-byte quarters) assembled
