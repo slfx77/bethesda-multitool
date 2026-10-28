@@ -41,7 +41,8 @@ over the same grid; the flat grid stays where the source has none (CLAUDE.md, "C
   MakeLandTriStrips copies instead decodes to the same checkerboard on 256 of 256 squares (review/engine r02,
   Measured). Fallout 3 and New Vegas: as BMT already draws them (TerrainSurfaceTopology). A flat grid is coplanar, so
   the diagonal changes no height, but a LAND without VHGT keeps its own colors and layer weights, whose interpolation
-  inside a square does depend on it.
+  inside a square does depend on it. BMT's 3D view draws all four with it since 2026-10-27
+  (landscape-triangulation-20261027.md); the 2D map still interpolates bilinearly inside a square, in every game.
 
 ## 3. The default land texture
 
@@ -156,7 +157,6 @@ FalloutNV.esm 6, Skyrim.esm 8, Oblivion.esm 318 (all compressed; review M1).
 | SA-11 | Islands beyond the bound draw nothing (O-2) | drawn when loaded; FO3 849, NV 244, Skyrim 444, Oblivion 175 |
 | SA-12 | Grids without a CELL record draw nothing, no water either (O-4) | NewCell near the player (FO3/NV/Skyrim Read, Oblivion Open); water-covered apron grids Skyrim 3,990, FO3 at least 1,659, NV at least 2,097 |
 | SA-13 | A LAND with DATA alone is a LAND record (the NoHeights plane) | Read |
-| SA-15 | Skyrim and Oblivion are drawn with one fixed diagonal per square: a LAND without VHGT's own colors and weights interpolate differently inside a square | checkerboard: Skyrim's triangle list (SK-A2-triangles), Oblivion's drawing strip (OB-A9 and review/engine r02, Measured) |
 | SA-16 | A merge (RecordCollection.MergeWith, then ApplyParentLandRulesToMergedRecords: an Oblivion plugin's World Map with a Load Order, and both profilers) carries no master list and is taken as complete: with a master missing, a CELL that master owns may draw a plane over that master's LAND, and a world whose parent only that master holds draws planes where it would remap | the engine refuses such orders |
 
 The bound is a display compromise, not a player's view: a player loads a plane on every LAND-less grid within two cells,

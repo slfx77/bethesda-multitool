@@ -30,8 +30,11 @@ public sealed class GrassPlacementBuilderTests
                 ? GrassPositionQuantization.FloorWorldUnits
                 : GrassPositionQuantization.HalfRelativeToTwelveCellBlock,
             profile.PositionQuantization);
+        // New Vegas and Skyrim stand grass on the drawn checkerboard triangle (Skyrim: CreateGrass in the TESV.map
+        // image, docs/formats/landscape-triangulation-20261027.md); Fallout 4's terrain source is unread. Near misses:
+        // Skyrim null (bilinear, as before), and Fallout 4 set too.
         Assert.Equal(
-            game == BethesdaGame.FalloutNewVegas
+            game is BethesdaGame.FalloutNewVegas or BethesdaGame.Skyrim
                 ? TerrainTriangleTopology.AlternatingCheckerboard
                 : null,
             profile.TerrainTopology);
@@ -202,6 +205,59 @@ public sealed class GrassPlacementBuilderTests
         }
 
         Assert.True(fractionalSamples > 0);
+    }
+
+    [Fact]
+    public void Build_SkyrimStandsOnTheCheckerboardTriangleAndItsFaceNormal()
+    {
+        // Every square twisted: on even squares the zero corners are v00 and v11 (the drawn diagonal), on odd squares
+        // v10 and v01. Skyrim's CreateGrass stands a blade on the plane of the triangle GetCoordData chose and fits it
+        // to that triangle's unit face normal (TESV.map image; docs/formats/landscape-triangulation-20261027.md). Near
+        // misses: the bilinear profile (before the change) puts Z off the plane and tilts the blade by the patch
+        // gradient; the fixed diagonal stands it on the wrong plane on every even square.
+        var heights = new float[33 * 33];
+        for (var y = 0; y < 33; y++)
+        {
+            for (var x = 0; x < 33; x++)
+            {
+                heights[y * 33 + x] = ((x + y) & 1) == 0 ? 0f : 256f;
+            }
+        }
+
+        var fixture = CreateFixture(heights, 100, 512f, maxSlope: 90, flags: 0x04);
+        var placements = Build(fixture, BethesdaGame.Skyrim);
+
+        Assert.Equal(64, placements.Count);
+        var offTheFixedDiagonal = 0;
+        var offBilinear = 0;
+        foreach (var placement in placements)
+        {
+            var position = placement.WorldMatrix.Translation;
+            Assert.True(TerrainSurfaceTopology.TrySampleTriangle(heights, 33, position.X, position.Y, 128f,
+                TerrainTriangleTopology.AlternatingCheckerboard, out var height, out var normal));
+            Assert.Equal((float)(Half)height, position.Z);
+            var placedUp = Vector3.Normalize(new Vector3(
+                placement.WorldMatrix.M31,
+                placement.WorldMatrix.M32,
+                placement.WorldMatrix.M33));
+            Assert.InRange(Vector3.Distance(normal, placedUp), 0f, 1e-5f);
+
+            Assert.True(TerrainSurfaceTopology.TrySampleTriangle(heights, 33, position.X, position.Y, 128f,
+                TerrainTriangleTopology.FixedSouthEastNorthWest, out var fixedHeight, out _));
+            if (MathF.Abs((float)(Half)fixedHeight - position.Z) >= 1f)
+            {
+                offTheFixedDiagonal++;
+            }
+
+            if (MathF.Abs((float)(Half)Bilinear(heights, position.X, position.Y) - position.Z) >= 1f)
+            {
+                offBilinear++;
+            }
+        }
+
+        // Discrimination guards: somewhere the fixture tells the drawn triangle from both other readings.
+        Assert.True(offTheFixedDiagonal > 0, "no placement tells the checkerboard from the fixed diagonal");
+        Assert.True(offBilinear > 0, "no placement tells the checkerboard from bilinear interpolation");
     }
 
     [Theory]
@@ -543,6 +599,20 @@ public sealed class GrassPlacementBuilderTests
         }
 
         return heights;
+    }
+
+    /// <summary>The bilinear height the Skyrim profile sampled before it took the checkerboard.</summary>
+    private static float Bilinear(float[] heights, float x, float y)
+    {
+        var vx = x / 128f;
+        var vy = y / 128f;
+        var x0 = Math.Min((int)vx, 31);
+        var y0 = Math.Min((int)vy, 31);
+        var fx = vx - x0;
+        var fy = vy - y0;
+        var south = heights[y0 * 33 + x0] * (1f - fx) + heights[y0 * 33 + x0 + 1] * fx;
+        var north = heights[(y0 + 1) * 33 + x0] * (1f - fx) + heights[(y0 + 1) * 33 + x0 + 1] * fx;
+        return south * (1f - fy) + north * fy;
     }
 
     private static void AssertAxis(Matrix4x4 matrix, int row, Vector3 expected)

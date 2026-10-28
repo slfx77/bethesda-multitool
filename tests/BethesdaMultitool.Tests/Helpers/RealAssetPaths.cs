@@ -309,6 +309,22 @@ internal static class RealAssetPaths
     }
 
     /// <summary>
+    ///     Retail executables an oracle test reads at run time; a test keeps nothing from one but hashes. A member
+    ///     resolves the staged corpus build first, then the install through <see cref="SteamGameFile" />, whose flat
+    ///     <see cref="RootVariable" /> probe comes first and cannot tell one game's executable from another's: the
+    ///     caller gates on the file's SHA-256 and skips on a mismatch.
+    /// </summary>
+    public static class Executables
+    {
+        /// <summary>Oblivion.exe 1.2.0416 (SHA-256 a8f31384...) as the 2022-6-18 Steam build ships it.</summary>
+        public static string? Oblivion()
+        {
+            return SampleFile(@"Builds\The Elder Scrolls IV - Oblivion (2022-6-18, Steam - Final)\Oblivion.exe")
+                   ?? SteamGameFile("Oblivion", "Oblivion.exe");
+        }
+    }
+
+    /// <summary>
     ///     Data roots for the classic pre-Morrowind games. These have no master plugin to resolve —
     ///     their analyzable unit is a directory — so each member returns the data root a
     ///     <c>ClassicGameLocator</c> probe would claim, or null when the game is not installed.

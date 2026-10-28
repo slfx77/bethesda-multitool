@@ -53,22 +53,27 @@ public sealed class TerrainRaycasterTests
         Assert.InRange(t, 135.999f, 136.001f);
     }
 
-    [Fact]
-    public void RaycastNearest_FnvCacheUsesRecoveredCheckerboardAndOtherProfilesStayFixed()
+    [Theory]
+    [InlineData(BethesdaGame.FalloutNewVegas, 168f)]
+    [InlineData(BethesdaGame.Fallout3, 168f)]
+    [InlineData(BethesdaGame.Skyrim, 168f)]
+    [InlineData(BethesdaGame.Oblivion, 168f)]
+    [InlineData(BethesdaGame.Fallout4, 200f)]
+    [InlineData(BethesdaGame.Unknown, 200f)]
+    public void RaycastNearest_CacheGameSelectsTheDrawnDiagonal(BethesdaGame game, float expectedT)
     {
         var heights = new float[33, 33];
         heights[1, 1] = 128f; // first quad's v11 only
         var cell = Cell(heights, 4096f);
-        var fnvCache = new WorldRenderCache { Game = BethesdaGame.FalloutNewVegas };
-        var skyrimCache = new WorldRenderCache { Game = BethesdaGame.Skyrim };
+        var cache = new WorldRenderCache { Game = game };
         var origin = new Vector3(32f, 32f, 200f);
 
-        Assert.True(TerrainRaycaster.RaycastNearest(cell, origin, -Vector3.UnitZ, out var fnvT, fnvCache));
-        Assert.True(TerrainRaycaster.RaycastNearest(cell, origin, -Vector3.UnitZ, out var skyrimT, skyrimCache));
+        Assert.True(TerrainRaycaster.RaycastNearest(cell, origin, -Vector3.UnitZ, out var t, cache));
 
-        // FNV's v00-v11 plane is z=32 here. The fixed/default split's south-west plane stays z=0.
-        Assert.InRange(fnvT, 167.999f, 168.001f);
-        Assert.InRange(skyrimT, 199.999f, 200.001f);
+        // The engines' checkerboard (Fallout 3, New Vegas, Skyrim, Oblivion) draws even square (0, 0) with v00-v11,
+        // whose plane is z = 32 here; an unread game keeps the fixed split's south-west plane, z = 0. Near misses: the
+        // selector before Skyrim and Oblivion were read (200 for both), a game-blind checkerboard (168 for Fallout 4).
+        Assert.InRange(t, expectedT - 0.001f, expectedT + 0.001f);
     }
 
     [Fact]
