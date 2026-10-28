@@ -196,11 +196,11 @@ public sealed class ArenaTopViewTests
     }
 
     /// <summary>
-    ///     A city wall with no MAP2 word above it shows its own texture as a cap at the wall top, laid by the cap rule, and is
-    ///     counted as a stand-in (the game never fills its cap slot).
+    ///     A city wall with no MAP2 word above it shows an opaque black cap at the wall top and is counted as a stand-in.
+    ///     Its wall texture must not leak onto the roof, and the black cap must not become a transparent hole.
     /// </summary>
     [Fact]
-    public async Task CityWall_ShowsItsOwnTextureAsAStandInCap()
+    public async Task CityWall_ShowsOpaqueBlackAsAStandInCap()
     {
         var companions = CityCompanions();
         companions["WALL.IMG"] = ArenaSceneTestData.Dihedral();
@@ -212,9 +212,9 @@ public sealed class ArenaTopViewTests
         var census = level.Census;
 
         Assert.Equal(ArenaMapKind.City, level.Kind);
-        Assert.Equal("WALL.IMG", top.Material);
+        Assert.Equal(ArenaSceneTextures.UndefinedRoofMaterialName, top.Material);
         Assert.Equal(100, top.Height, 1e-3);
-        Assert.Equal(64 * 64, DihedralMatches(ArenaTopViewTestData.Block64(level.Set, 1, 0))[CapRule]);
+        AssertOpaqueBlack(ArenaTopViewTestData.Block64(level.Set, 1, 0));
         Assert.Equal(1, census.CityWallCaps);
         Assert.Equal(1, census.StandInCaps);
         Assert.Equal(1, census.StandInsByKind()["city wall caps"]);
@@ -232,15 +232,16 @@ public sealed class ArenaTopViewTests
         var level = await ArenaTopViewTestData.BuildMifAsync(map.Build(), companions);
         var top = Assert.NotNull(level.TopAt(1, 0));
 
-        Assert.Equal("WALL.IMG", top.Material);
+        Assert.Equal(ArenaSceneTextures.UndefinedRoofMaterialName, top.Material);
+        AssertOpaqueBlack(ArenaTopViewTestData.Block64(level.Set, 1, 0));
         Assert.Equal(100, top.Height, 1e-3);
         Assert.Equal(1, level.Census.FogInteriorWallCaps);
         Assert.Equal(0, level.Census.Background);
     }
 
     /// <summary>
-    ///     A MAP2 word above a city wall builds its storeys and their cap at 99 (stories + 1), drawn with the story's side
-    ///     texture (low &amp; 0x3F) - 1; the wall itself is then not capped.
+    ///     A MAP2 word above a city wall builds its storeys and an opaque black cap at 99 (stories + 1);
+    ///     the wall itself is then not capped.
     /// </summary>
     [Fact]
     public async Task Map2AboveACityWall_ShowsTheStoryCap()
@@ -253,10 +254,23 @@ public sealed class ArenaTopViewTests
         var level = await ArenaTopViewTestData.BuildMifAsync(map.Build(), CityCompanions());
         var top = Assert.NotNull(level.TopAt(1, 0));
 
-        Assert.Equal("UP.IMG", top.Material);
+        Assert.Equal(ArenaSceneTextures.UndefinedRoofMaterialName, top.Material);
+        AssertOpaqueBlack(ArenaTopViewTestData.Block64(level.Set, 1, 0));
         Assert.Equal(198, top.Height, 1e-3);
         Assert.Equal(1, level.Census.StoryCaps);
         Assert.Equal(0, level.Census.CityWallCaps);
+    }
+
+    /// <summary>Every roof pixel is black and opaque, independently of the fixture palette and wall image.</summary>
+    private static void AssertOpaqueBlack(byte[] pixels)
+    {
+        for (var i = 0; i < pixels.Length; i += 4)
+        {
+            Assert.Equal(0, pixels[i]);
+            Assert.Equal(0, pixels[i + 1]);
+            Assert.Equal(0, pixels[i + 2]);
+            Assert.Equal(255, pixels[i + 3]);
+        }
     }
 
     /// <summary>

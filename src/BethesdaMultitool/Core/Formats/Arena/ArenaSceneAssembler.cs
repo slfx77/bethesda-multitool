@@ -149,7 +149,8 @@ internal sealed record ArenaSceneAssembly(
     /// <summary>The distinct .INF texture slots the geometry draws opaque, in first-use order.</summary>
     public IEnumerable<int> UsedSlots => Mesh.SubMeshes
         .Select(s => s.TextureRecord)
-        .Where(r => r != ArenaSceneAssembler.MissingTextureRecord && !ArenaChasmSurfaces.IsSurfaceRecord(r) &&
+        .Where(r => r != ArenaSceneAssembler.MissingTextureRecord && r != ArenaSceneAssembler.UndefinedRoofRecord &&
+                    !ArenaChasmSurfaces.IsSurfaceRecord(r) &&
                     !ArenaSceneAssembler.IsKeyedRecord(r))
         .Distinct();
 
@@ -292,6 +293,12 @@ internal static class ArenaSceneAssembler
 
     /// <summary>Record used for a face whose texture could not be resolved.</summary>
     public const int MissingTextureRecord = 0x7FFF;
+
+    /// <summary>
+    ///     Solid black presentation of the undefined wall and MAP2 roof texture. This keeps the existing cap geometry;
+    ///     authored platform caps and interior ceilings retain their own texture records (owner ruling 2026-10-27).
+    /// </summary>
+    public const int UndefinedRoofRecord = 0x7FFB;
 
     /// <summary>Most vertices one sub-mesh may hold: the viewer indexes with 16 bits.</summary>
     public const int MaxVerticesPerSubMesh = 65_532;
@@ -872,8 +879,8 @@ internal static class ArenaSceneAssembler
                 var above = ArenaLevelPlanes.At(ctx.Planes.Map2, ctx.Planes.Width, ctx.Planes.Depth, c, r);
                 if (above == 0 && !(ctx.Kind == ArenaMapKind.Interior && !ctx.Textures.Ceiling.FogInterior))
                 {
-                    // The game's cap texture (*TOP) is undefined in retail; the wall's own stands in, laid as a cap.
-                    ctx.Quad(slot, Face.Top, c, r, h, h, cap: true);
+                    // Retail *TOP selects a stale texture page. Keep the cap, with the owner's black substitute.
+                    ctx.Quad(UndefinedRoofRecord, Face.Top, c, r, h, h, cap: true);
                 }
 
                 return;
@@ -1038,7 +1045,7 @@ internal static class ArenaSceneAssembler
             }
         }
 
-        ctx.Quad(slot, Face.Top, c, r, h * (storeys + 1), h * (storeys + 1), cap: true);
+        ctx.Quad(UndefinedRoofRecord, Face.Top, c, r, h * (storeys + 1), h * (storeys + 1), cap: true);
     }
 
     /// <summary>The neighboring voxel across a side face, in index space (<see cref="NeighborOf" />).</summary>

@@ -56,7 +56,10 @@ internal static class ArenaSceneReading
         "where the game mirrors them, floors and ceilings with rows west and columns south, caps with rows west and " +
         "columns north, platform sides the game's row window; a north edge plate's inner side as the game shows it from " +
         "rows south of the plate, where from the plate's own row it reads the other way); normals " +
-        "Flat; textures opaque through PAL.COL as the 3D pane draws them; a chasm's walls are its neighbors' faces down " +
+        "Flat; textures opaque through PAL.COL as the 3D pane draws them; undefined wall and MAP2 roof textures are " +
+        "replaced by opaque unlit black, an owner-approved presentation choice limited to those existing cap faces, " +
+        "not a reconstruction of the game's stale texture-page contents; authored platform caps and ceilings retain " +
+        "their textures; a chasm's walls are its neighbors' faces down " +
         "to the water line read from the wall texture (98 when dry), as ACD.EXE draws them, closed by one static, unlit " +
         "surface (frame 0 of WATERANI.RCI or LAVAANI.RCI, rows 36 to 72, mirrored in world space) or a flat PAL.COL 0x70 " +
         "fill where the game copies the animated frame in screen space; light levels, fog, the sky and door motion are " +

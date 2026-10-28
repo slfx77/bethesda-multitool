@@ -26,9 +26,10 @@ namespace BethesdaMultitool.Core.Modeling.Scene.Arena;
 ///         palette index 0 transparent (a transparent wall, an edge plate, a door or a platform side, the assembly's keyed
 ///         records, <see cref="ArenaSceneAssembler.KeyedRecordBase" />) takes the slot's second material, its label plus
 ///         <see cref="KeyedSuffix" />, masked and bound to PAL.COL with index 0 transparent (<see cref="KeyedRuleId" />);
-///         solid walls, storeys, diagonals, floors, ceilings and caps keep the opaque one. Every material is double-sided
-///         and lit with the metallic-roughness model at metallic 0 and roughness 1, the legacy export's material (the
-///         faces themselves front the open side; the cull mode is an open question, as for the XnGine readers).
+///         solid walls, storeys, diagonals, floors, ceilings and authored caps keep the opaque one. Roof stand-ins are
+///         opaque unlit black. Textured voxel materials are double-sided and lit with the metallic-roughness model at
+///         metallic 0 and roughness 1, the legacy export's material (the faces themselves front the open side; the cull
+///         mode is an open question, as for the XnGine readers).
 ///     </para>
 ///     <para>
 ///         Images: one per distinct (file, image). Original is the whole .IMG, or the tile's 4,096 bytes of a .SET (the last
@@ -74,6 +75,9 @@ internal sealed class ArenaSceneTextures
     ///     0x70, never a texture.
     /// </summary>
     public const string DryFillMaterialName = "arena.chasm.dry-fill";
+
+    /// <summary>The opaque black substitute for Arena's undefined wall and MAP2 roof texture.</summary>
+    public const string UndefinedRoofMaterialName = "arena.roof.undefined-black";
 
     /// <summary>The expansion rule of PAL.COL.</summary>
     public const string PaletteRuleId = "bmt.arena.palette.col-rgb8/1";
@@ -196,12 +200,24 @@ internal sealed class ArenaSceneTextures
 
     /// <summary>The material a face of an assembly record draws with, created on first use.</summary>
     /// <param name="inf">The .INF the level resolved its slots through.</param>
-    /// <param name="record">The assembly's texture record: a slot index, or <see cref="ArenaSceneAssembler.MissingTextureRecord" />.</param>
+    /// <param name="record">The assembly's texture record: a slot index or a reserved surface record.</param>
     /// <returns>The material index.</returns>
     public int MaterialFor(ArenaSceneInf inf, int record)
     {
         ArgumentNullException.ThrowIfNull(inf);
         _cancellationToken.ThrowIfCancellationRequested();
+        if (record == ArenaSceneAssembler.UndefinedRoofRecord)
+        {
+            if (_materialsByKey.TryGetValue(UndefinedRoofMaterialName, out var knownRoof))
+            {
+                Note(knownRoof, inf.RequestedName, record);
+                return knownRoof;
+            }
+
+            return UnlitMaterialRow(UndefinedRoofMaterialName, new Vector4(0f, 0f, 0f, 1f), null, null,
+                inf.RequestedName, record, "undefined-roof", null, "bmt.arena.roof.solid-black/1");
+        }
+
         if (ArenaChasmSurfaces.IsSurfaceRecord(record))
         {
             return SurfaceMaterial(inf, record);
@@ -377,7 +393,7 @@ internal sealed class ArenaSceneTextures
                 dryReason = null;
             }
 
-            return SurfaceMaterialRow(dryName, color, null, null, inf.RequestedName, record, "dry", dryReason);
+            return UnlitMaterialRow(dryName, color, null, null, inf.RequestedName, record, "dry", dryReason);
         }
 
         var fileName = ArenaChasmSurfaces.SurfaceFile(record)!;
@@ -396,13 +412,13 @@ internal sealed class ArenaSceneTextures
             _mirroredSampler = true;
         }
 
-        return SurfaceMaterialRow(name, Vector4.One, image, fileName, inf.RequestedName, record,
+        return UnlitMaterialRow(name, Vector4.One, image, fileName, inf.RequestedName, record,
             record == ArenaChasmSurfaces.WaterRecord ? "water" : "lava", reason);
     }
 
-    /// <summary>Adds an unlit chasm surface material and its row.</summary>
-    private int SurfaceMaterialRow(string name, Vector4 color, int? image, string? fileName, string inf, int record,
-        string surface, string? reason)
+    /// <summary>Adds an unlit surface material and the rule identifying its presentation.</summary>
+    private int UnlitMaterialRow(string name, Vector4 color, int? image, string? fileName, string inf, int record,
+        string surface, string? reason, string rule = ArenaChasmSurfaces.RuleId)
     {
         var material = new SceneMaterial(name, color,
             image is { } imageIndex ? new SceneTextureBinding(imageIndex, 1) : (SceneTextureBinding?)null,
@@ -419,7 +435,7 @@ internal sealed class ArenaSceneTextures
             ["textured"] = image is not null,
             ["alphaMode"] = "opaque",
             ["surface"] = surface,
-            ["rule"] = ArenaChasmSurfaces.RuleId,
+            ["rule"] = rule,
             ["reason"] = reason,
             ["uses"] = new JsonArray()
         });

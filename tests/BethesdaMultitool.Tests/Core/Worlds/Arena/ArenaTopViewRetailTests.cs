@@ -19,7 +19,8 @@ namespace BethesdaMultitool.Tests.Core.Worlds.Arena;
 /// <summary>
 ///     Opt-in pins (<c>RUN_BUCKET_B=1</c>) of the Arena top view (<see cref="ArenaTopView" />) on the retail install
 ///     against V1, the independent reference render (textured 2D maps design, section 15.5, slice A1b): every level of
-///     V1's pin table, rendered at every ladder level from 128 down to 1 pixel a voxel, hashes as V1 hashes it; its
+///     V1's unchanged interior pins, rendered at every ladder level from 128 down to 1 pixel a voxel, hash as V1 hashes them;
+///     outdoor pins retain V1's census and input checks while checking the owner's black roof policy against raw planes;
 ///     composition, thin walls and three discriminating near misses equal V1's; <c>classic map export</c> of START.MIF
 ///     with <c>--thin-walls off</c> decodes to V1's pixels; the census of every shipped level and chunk, read at the voxel
 ///     centers through <see cref="TopDownSurfaceSet.TopAt" />, equals V1's census (design section 13); START.MIF's scene
@@ -283,11 +284,25 @@ public sealed class ArenaTopViewRetailTests
     /// <param name="label">The pin, as V1's pins.txt labels it.</param>
     [Theory]
     [InlineData("START.MIF L0")]
-    [InlineData("IMPERIAL.MIF L0")]
-    [InlineData("WILD015.RMD")]
     [InlineData("40370128.MIF L2")]
     [InlineData("42026882.MIF L0")]
-    public async Task Level_MatchesTheIndependentReference(string label)
+    public Task Level_MatchesTheIndependentReference(string label) => VerifyLevelAsync(label, blackRoofs: false);
+
+    /// <summary>
+    ///     The owner's black roof substitute changes the old outdoor hashes, not the original voxel footprint, heights,
+    ///     floor orientation or thin walls. Every expected roof pixel is opaque black at every ladder level; historical
+    ///     V1 hashes remain reference data and are not replaced with hashes of the new implementation's own output.
+    /// </summary>
+    /// <param name="label">The unchanged V1 outdoor input and census pin.</param>
+    [Theory]
+    [InlineData("IMPERIAL.MIF L0")]
+    [InlineData("WILD015.RMD")]
+    public Task OutdoorLevel_BlackRoofsPreserveSourceFootprint(string label) => VerifyLevelAsync(label, blackRoofs: true);
+
+    /// <summary>Shares original-input and census checks while keeping the two pixel acceptance policies explicit.</summary>
+    /// <param name="label">The original reference input.</param>
+    /// <param name="blackRoofs">Checks outdoor black roof pixels instead of the obsolete textured-roof hashes.</param>
+    private async Task VerifyLevelAsync(string label, bool blackRoofs)
     {
         var root = RequireInstall();
         var token = TestContext.Current.CancellationToken;
@@ -317,11 +332,18 @@ public sealed class ArenaTopViewRetailTests
         Assert.True(set.HasDirectPath, set.Census.DirectPathReason);
         Assert.Equal(pin.Ladder.Count, set.Ladder.LevelCount);
 
-        var probe = new NearMissProbe(set, planes, pin.PixelsPerVoxel);
+        if (blackRoofs)
+        {
+            Assert.NotEqual(ArenaMapKind.Interior, pin.Kind);
+            Assert.Equal(0, pin.Composition.PlatformTops);
+        }
+        var probe = new NearMissProbe(set, planes, pin.PixelsPerVoxel, blackRoofs);
         var ladder = new List<string>();
         for (var pixelsPerVoxel = ArenaTopView.FinestPixelsPerVoxel; pixelsPerVoxel >= 1; pixelsPerVoxel /= 2)
         {
-            var visitor = pixelsPerVoxel == pin.PixelsPerVoxel ? probe : null;
+            var visitor = pixelsPerVoxel == pin.PixelsPerVoxel ? probe
+                : blackRoofs ? new NearMissProbe(set, planes, pixelsPerVoxel,
+                    verifyBlackRoofs: true, countNearMisses: false) : null;
             ladder.Add(LevelSha256(set, pixelsPerVoxel, false, visitor, token));
         }
 
@@ -330,8 +352,18 @@ public sealed class ArenaTopViewRetailTests
             $"near misses {probe.Counts}; {probe.FloorVoxels} floor and {probe.CapVoxels} cap voxel(s)"));
         Assert.Equal(pin.Composition.Floors, probe.FloorVoxels);
         Assert.Equal(pin.Composition.Caps, probe.CapVoxels);
-        Assert.Equal(pin.NearMisses, probe.Counts);
-        Assert.Equal(string.Join('\n', pin.Ladder), string.Join('\n', ladder));
+        if (blackRoofs)
+        {
+            Assert.Equal(pin.Composition.Caps, probe.BlackRoofVoxels);
+            Assert.Equal(pin.NearMisses.FloorsTransposed, probe.Counts.FloorsTransposed);
+            Assert.Equal(0, probe.Counts.CapsLaidAsFloors); // Solid black has no texture orientation.
+            Assert.True(probe.Counts.MapMirrored > 0); // The raw-plane footprint check also detects a mirrored roof map.
+        }
+        else
+        {
+            Assert.Equal(pin.NearMisses, probe.Counts);
+            Assert.Equal(string.Join('\n', pin.Ladder), string.Join('\n', ladder));
+        }
 
         if (pin.AlsoByReduction)
         {
@@ -905,21 +937,48 @@ public sealed class ArenaTopViewRetailTests
         private readonly int _pixels;
         private readonly byte[] _tops;
         private readonly int _width;
+        private readonly bool[]? _blackRoofs;
+        private readonly bool _countNearMisses;
 
-        public NearMissProbe(TopDownSurfaceSet set, ArenaLevelPlanes planes, int pixelsPerVoxel)
+        public NearMissProbe(TopDownSurfaceSet set, ArenaLevelPlanes planes, int pixelsPerVoxel,
+            bool verifyBlackRoofs = false, bool countNearMisses = true)
         {
             _width = planes.Width;
             _pixels = pixelsPerVoxel;
             _tops = new byte[planes.Width * planes.Depth];
+            _blackRoofs = verifyBlackRoofs ? new bool[_tops.Length] : null;
+            _countNearMisses = countNearMisses;
             for (var row = 0; row < planes.Depth; row++)
             {
                 for (var column = 0; column < planes.Width; column++)
                 {
-                    _tops[row * planes.Width + column] =
-                        TopKind(set.TopAt(ArenaWorldFrame.VoxelCenter(planes.Width, column, row)));
+                    var hit = set.TopAt(ArenaWorldFrame.VoxelCenter(planes.Width, column, row));
+                    var index = row * planes.Width + column;
+                    _tops[index] = TopKind(hit);
+                    if (_blackRoofs is not null)
+                    {
+                        // Read the authored words directly, independently of the assembler's classification/material.
+                        var map1 = ArenaLevelPlanes.At(planes.Map1, planes.Width, planes.Depth, column, row);
+                        var map2 = ArenaLevelPlanes.At(planes.Map2, planes.Width, planes.Depth, column, row);
+                        var story = map2 != 0 && (map2 & 0x3F) != 0;
+                        var wall = map1 != 0 && (map1 & 0x8000) == 0 && (map1 & 0xFF) == map1 >> 8;
+                        var roof = story || (map2 == 0 && wall);
+                        _blackRoofs[index] = roof;
+                        Assert.Equal(roof, hit?.Material == ArenaSceneTextures.UndefinedRoofMaterialName);
+                        if (roof)
+                        {
+                            var expectedHeight = story
+                                ? 99 * (2 + ((map2 & 0x80) != 0 ? 1 : 0) + ((map2 & 0x8000) != 0 ? 2 : 0))
+                                : 100;
+                            Assert.Equal(expectedHeight, Assert.NotNull(hit).Height, 1e-3);
+                        }
+                    }
                 }
             }
         }
+
+        /// <summary>The independently located outdoor cap cells whose rendered pixels must be black.</summary>
+        public int BlackRoofVoxels => _blackRoofs?.Count(static roof => roof) ?? 0;
 
         public int FloorVoxels => _tops.Count(static top => top == FloorTop);
 
@@ -941,6 +1000,14 @@ public sealed class ArenaTopViewRetailTests
                     var column = _width - 1 - block;
                     var x0 = block * _pixels;
                     var top = _tops[(firstRow + voxelRow) * _width + column];
+                    if (_blackRoofs?[(firstRow + voxelRow) * _width + column] == true)
+                    {
+                        AssertBlackBlock(strip, stripWidth, x0, y0);
+                    }
+                    if (!_countNearMisses)
+                    {
+                        continue;
+                    }
                     if (top == FloorTop && !EqualsAntiTransposed(strip, stripWidth, x0, y0))
                     {
                         floors++;
@@ -960,6 +1027,23 @@ public sealed class ArenaTopViewRetailTests
 
             Counts = new NearMissCounts(Counts.FloorsTransposed + floors, Counts.CapsLaidAsFloors + caps,
                 Counts.MapMirrored + mirrored);
+        }
+
+        /// <summary>Rejects wall-color leakage and transparent holes without accepting a newly generated golden hash.</summary>
+        private void AssertBlackBlock(byte[] strip, int stripWidth, int x0, int y0)
+        {
+            for (var y = 0; y < _pixels; y++)
+            {
+                for (var x = 0; x < _pixels; x++)
+                {
+                    var offset = ((y0 + y) * stripWidth + x0 + x) * 4;
+                    if (strip[offset] != 0 || strip[offset + 1] != 0 || strip[offset + 2] != 0 || strip[offset + 3] != 255)
+                    {
+                        Assert.Fail("An authored undefined-roof cell is not opaque black at " +
+                            _pixels.ToString(CultureInfo.InvariantCulture) + " pixels per voxel.");
+                    }
+                }
+            }
         }
 
         private static byte TopKind(TopDownHit? hit)

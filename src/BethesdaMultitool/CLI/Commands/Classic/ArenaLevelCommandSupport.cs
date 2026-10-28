@@ -141,6 +141,10 @@ internal static class ArenaLevelCommandSupport
             XnGineMeshGlbExporter.WriteScene(level.Label, assembly.Instances, outputPath, (archive, record) =>
             {
                 var png = provider?.Invoke(archive, record);
+                if (png is null && archive == ArenaSceneAssembler.TextureArchive && record == ArenaSceneAssembler.UndefinedRoofRecord)
+                {
+                    png = ArenaLevelLibrary.UndefinedRoofPng();
+                }
                 if (png is not null)
                 {
                     textured++;

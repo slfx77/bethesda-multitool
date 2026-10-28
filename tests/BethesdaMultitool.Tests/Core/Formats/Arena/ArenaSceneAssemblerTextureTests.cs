@@ -159,24 +159,29 @@ public sealed class ArenaSceneAssemblerTextureTests
         var planes = ArenaAssemblyQuads.Planes(1, 1, map2: [(0, 0, 0x0004)]);
 
         Assert.Empty(ArenaAssemblyQuads.Of(Assemble(planes, ArenaMapKind.Interior), Wall));
-        var storey = ArenaAssemblyQuads.Of(Assemble(planes, ArenaMapKind.City), Wall);
-        Assert.Equal(5, storey.Count);
+        var city = Assemble(planes, ArenaMapKind.City);
+        var storey = ArenaAssemblyQuads.Of(city, Wall);
+        Assert.Equal(4, storey.Count);
         Assert.Equal([99f, 198f], storey.SelectMany(static quad => quad.Corners).Select(static p => p.Y).Distinct()
             .Order().ToArray());
-        var cap = Assert.Single(storey, static quad => quad.Normal == Vector3.UnitY);
+        var cap = Assert.Single(ArenaAssemblyQuads.Of(city, ArenaSceneAssembler.UndefinedRoofRecord));
+        Assert.Equal(Vector3.UnitY, cap.Normal);
         Assert.Equal(new Vector2(64, 0), ArenaAssemblyQuads.TexelAt(cap, 128, 198, 0));
         Assert.Equal(4, ArenaSceneAssembler.Map2TextureId(0x0045));
         Assert.Equal((99f, 198f), Assert.NotNull(ArenaSceneAssembler.Map2Span(0x0004, ArenaMapKind.City)));
         Assert.Null(ArenaSceneAssembler.Map2Span(0x0004, ArenaMapKind.Interior));
     }
 
-    /// <summary>A city wall's top cap is laid as a cap: column 0 on the south edge, row 0 on the east edge.</summary>
+    /// <summary>A city's black roof keeps the cap geometry and orientation without using the wall's texture.</summary>
     [Fact]
     public void WallCap_IsLaidAsACap()
     {
         var assembly = Assemble(ArenaAssemblyQuads.Planes(1, 1, map1: [(0, 0, 0x0404)]), ArenaMapKind.City);
 
-        var cap = Assert.Single(ArenaAssemblyQuads.Of(assembly, Wall), static quad => quad.Normal == Vector3.UnitY);
+        var cap = Assert.Single(ArenaAssemblyQuads.Of(assembly, ArenaSceneAssembler.UndefinedRoofRecord));
+        Assert.Equal(4, ArenaAssemblyQuads.Of(assembly, Wall).Count);
+        Assert.DoesNotContain(ArenaSceneAssembler.UndefinedRoofRecord, assembly.UsedSlots);
+        Assert.Equal(Vector3.UnitY, cap.Normal);
         Assert.Equal(new Vector2(0, 0), ArenaAssemblyQuads.TexelAt(cap, 128, 100, 128));
         Assert.Equal(new Vector2(64, 64), ArenaAssemblyQuads.TexelAt(cap, 0, 100, 0));
     }

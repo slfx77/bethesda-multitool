@@ -136,7 +136,8 @@ internal sealed record ArenaTopViewCensus
 ///         assembler lays them for the 3D view. Water (0x0D anywhere, 0x0E outdoors) and lava (0x0E indoors) are mapped in
 ///         world space at map (x, y) = document (X, Z), col = M(floor x, 320), row = M(floor y, 37), mirrored; a dry pit is
 ///         PAL.COL 0x70. A non-fog interior wall has no cap: the background shows, except over a chasm, where the passage
-///         the walker swims through shows. Wall and MAP2 caps (the roofs) are BMT's stand-ins (owner decision M2D-8).
+///         the walker swims through shows. Wall and MAP2 caps (the roofs) are opaque black stand-ins for undefined
+///         textures (owner decision 2026-10-27); authored platform tops retain their textures.
 ///     </para>
 ///     <para>
 ///         <b>Ties</b> (F7, FR3): at an equal height a MAP1 or MAP2 surface beats a FLOR surface; the assembler lays every
