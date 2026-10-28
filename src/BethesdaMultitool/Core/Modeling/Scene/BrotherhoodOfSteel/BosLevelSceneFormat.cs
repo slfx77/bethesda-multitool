@@ -416,7 +416,8 @@ internal static class BosLevelSceneFormat
         "[C actor setup]), searched as the mesh is: PS2 a .tex (BosTexture), Xbox a P8 texture (BosXboxTexture); one " +
         "palettized image (the section as its original; on a conversion read an indexed PNG of the decoded indices and the " +
         "palette's RGB in logical order, with the tRNS of " + ObjectAlphaRuleId + " unless OPAQUE) and one double-sided, " +
-        "lit material in that rule's mode (OPAQUE, MASK with cutoff 0.5, or BLEND); the palette row keeps the stored alpha " +
+        "lit material in that rule's mode (OPAQUE, MASK with cutoff 0.5, BLEND or ADDITIVE); the palette row keeps the " +
+        "stored alpha " +
         "(PS2 0..0x80, Xbox 0..254); an Xbox PLTE is the palette's RGB through the loader's saturation boost (" +
         XboxSaturationRuleId + "; skipped where the header sets bit 0x08, on no retail texture), its tRNS from the stored " +
         "alpha, which the boost never changes; a texture tag of 0, one in no resident " +
@@ -425,7 +426,7 @@ internal static class BosLevelSceneFormat
         "through the 64-byte zero pad BosTexture accepts); its texels count toward the level's texel budget";
 
     /// <summary>The object texture alpha rule (OBJ-ALPHA; the approximations stated).</summary>
-    public const string ObjectAlphaRuleId = "bmt.bos.level.object-alpha/1";
+    public const string ObjectAlphaRuleId = "bmt.bos.level.object-alpha/2";
 
     /// <summary>The object texture alpha rule's text.</summary>
     public const string ObjectAlphaRule =
@@ -442,13 +443,15 @@ internal static class BosLevelSceneFormat
         "base drawn whole, OPAQUE, or MASK where a hole occurs, the alpha (the reflection's weight) declared Opaque or " +
         "Coverage rather than Auxiliary, which Shared's lowerings refuse, the environment pass not reproduced; 0x29, Cs + Cd " +
         "FIX / 128 (FIX at +0x20): the alpha unused, OPAQUE (MASK where a hole occurs), the FIX blend approximated; 0x48, " +
-        "Cs At / 128 + Cd: NORMAL polarity, BLEND with alpha' = At / 128, the additive blend approximated; another low byte " +
+        "Cs At / 128 + Cd: NORMAL polarity, ADDITIVE with alpha' = At / 128 (Shared's SRC_ALPHA / ONE, depth written by " +
+        "none; summed in linear light where the GS adds display codes; the game writes depth for the 44 Glowing " +
+        "Radscorpion placements, bos-map-layers 2026-10-28); another low byte " +
         "(no retail mesh): OPAQUE or MASK by the hole test. The decision reads every texel the texture uploads (BosTexture " +
         "and BosXboxTexture TryCountStoredAlpha, no image decoded, so an inspection read decides as a conversion read " +
         "does): measured, the uploaded texels decide as the decoded covered texels on all 1,496 PS2 object documents and " +
         "those as the texels each mesh samples on 524 of 524 fixed-up resolving pairs (this rule's census, " +
         "TestOutput/bos-objalpha-impl-20261012/scratch). PS2 documents: 0x01 OPAQUE 1,140, MASK 22, BLEND 79; 0x09 OPAQUE " +
-        "40, MASK 13; 0x29 OPAQUE 131; 0x48 BLEND 71";
+        "40, MASK 13; 0x29 OPAQUE 131; 0x48 ADDITIVE 71";
 
     /// <summary>The Xbox object alpha rule (Assumed: the PS2 look drawn from the Xbox data).</summary>
     public const string ObjectXboxAlphaRuleId = "bmt.bos.level.object-xbox-alpha/1";
@@ -527,7 +530,8 @@ internal static class BosLevelSceneFormat
         {
             BosObjectAlphaMode.Mask => "indices as decoded; PLTE the palette's RGB in logical order; tRNS 0 for each entry " +
                                        "with At >= 0x7F, else 255 (" + ObjectAlphaRuleId + "); the alpha: " + meaning,
-            BosObjectAlphaMode.Blend when alphaClass == BosObjectAlphaClass.Additive =>
+            BosObjectAlphaMode.Additive or BosObjectAlphaMode.Blend
+                when mode == BosObjectAlphaMode.Additive || alphaClass == BosObjectAlphaClass.Additive =>
                 "indices as decoded; PLTE the palette's RGB in logical order; tRNS At x 255 / 128, 0 for At >= 0x7F (" +
                 ObjectAlphaRuleId + "); the alpha: " + meaning,
             BosObjectAlphaMode.Blend => "indices as decoded; PLTE the palette's RGB in logical order; tRNS 255 for At <= 1, " +

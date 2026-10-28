@@ -6,10 +6,22 @@ using Slfx77.Multitool.Core.Lifetime;
 
 namespace BethesdaMultitool.Core.Rendering.TopDown;
 
+/// <summary>What a top view's tiles paint (bos-map-layers, design 3.A.3).</summary>
+internal enum TopDownPaint
+{
+    /// <summary>The surfaces' colors (<see cref="TopDownRasterizer.RenderInto" />), the default.</summary>
+    Surface,
+
+    /// <summary>The first pass's heights through a ramp (<see cref="TopDownRasterizer.RenderHeightsInto" />).</summary>
+    Height
+}
+
 /// <summary>A lazy immutable top view, rendered as independent tiles on the requesting workers.</summary>
 /// <remarks>
 ///     The entry and owner lifetimes cancel construction. A tile's cancellation cancels only that waiter and its
 ///     render. The source retains no tile arrays; Shared owns the tile cache. A new source is needed after retirement.
+///     A source paints the surfaces' colors or, with <see cref="TopDownPaint.Height" />, the heights through the ramp its
+///     function computes once from the built set; two sources may share one build function, so one set feeds both.
 /// </remarks>
 internal sealed class TopDownTileSource : IMapRasterTileLeaseSource, IMapTileSourceStatus, IDisposable, IAsyncDisposable
 {
@@ -28,6 +40,9 @@ internal sealed class TopDownTileSource : IMapRasterTileLeaseSource, IMapTileSou
     private readonly TopDownLevelLadder _ladder;
     private readonly ReadOnlyCollection<MapTileLevel> _coarserLevels;
     private readonly double _finestMinimumViewDensity;
+    private readonly TopDownPaint _paint;
+    private readonly Func<TopDownSurfaceSet, TopDownHeightRamp>? _ramp;
+    private TopDownHeightRamp? _heightRamp;
     private CancellationTokenRegistration _entryRegistration;
     private Action<TopDownTileSource>? _onRetired;
     private bool _entryOwnerRegistered;
@@ -51,9 +66,13 @@ internal sealed class TopDownTileSource : IMapRasterTileLeaseSource, IMapTileSou
     /// </param>
     /// <param name="entryLifetime">The map entry lifetime, never a tile worker's token.</param>
     /// <param name="ownerLifetime">The world source lifetime.</param>
+    /// <param name="paint">What the tiles paint: the surfaces (the default) or their heights.</param>
+    /// <param name="ramp">The height ramp of a built set, called once; required with <see cref="TopDownPaint.Height" />.</param>
+    /// <exception cref="ArgumentException">A height source has no ramp, or a surface source has one.</exception>
     public TopDownTileSource(TopDownLevelLadder ladder, Func<CancellationToken, Task<TopDownSurfaceSet>> build,
         long generation = 0, double finestMinimumViewDensity = 0, Func<IAsyncDisposable>? acquireSourceLease = null,
-        CancellationToken entryLifetime = default, CancellationToken ownerLifetime = default)
+        CancellationToken entryLifetime = default, CancellationToken ownerLifetime = default,
+        TopDownPaint paint = TopDownPaint.Surface, Func<TopDownSurfaceSet, TopDownHeightRamp>? ramp = null)
     {
         ArgumentNullException.ThrowIfNull(ladder);
         ArgumentNullException.ThrowIfNull(build);
@@ -62,6 +81,15 @@ internal sealed class TopDownTileSource : IMapRasterTileLeaseSource, IMapTileSou
         {
             throw new ArgumentOutOfRangeException(nameof(finestMinimumViewDensity));
         }
+
+        if ((paint == TopDownPaint.Height) != (ramp is not null) || !Enum.IsDefined(paint))
+        {
+            throw new ArgumentException("A height top view takes a ramp, and only a height top view does.",
+                nameof(ramp));
+        }
+
+        _paint = paint;
+        _ramp = ramp;
 
         _ladder = ladder;
         _acquireSourceLease = acquireSourceLease ?? (static () => MediaInputLease.Own());
@@ -91,6 +119,9 @@ internal sealed class TopDownTileSource : IMapRasterTileLeaseSource, IMapTileSou
 
     /// <inheritdoc />
     public long Generation { get; }
+
+    /// <summary>What the tiles paint.</summary>
+    public TopDownPaint Paint => _paint;
 
     /// <inheritdoc />
     public IReadOnlyList<MapTileLevel> Levels { get; }
@@ -189,11 +220,27 @@ internal sealed class TopDownTileSource : IMapRasterTileLeaseSource, IMapTileSou
         lock (_sync)
         {
             RequireActive(token);
+            TopDownHeightRamp? heights = null;
+            if (_paint == TopDownPaint.Height)
+            {
+                _heightRamp ??= _ramp!(set);
+                heights = _heightRamp;
+            }
+
             return _producers[index] ??= new RegionalMapRasterTileSource(_ladder.PixelWidth(index),
                 _ladder.PixelHeight(index), Generation, Levels[index], MapRasterAlpha.Premultiplied,
                 (left, top, width, height, pixels, renderToken) =>
                 {
-                    TopDownRasterizer.RenderInto(set, index, left, top, width, height, pixels, renderToken);
+                    if (heights is { } ramp)
+                    {
+                        TopDownRasterizer.RenderHeightsInto(set, index, left, top, width, height, pixels, ramp,
+                            renderToken);
+                    }
+                    else
+                    {
+                        TopDownRasterizer.RenderInto(set, index, left, top, width, height, pixels, renderToken);
+                    }
+
                     for (var offset = 3; offset < pixels.Length; offset += 4)
                     {
                         if (pixels.Span[offset] != 0) return true;

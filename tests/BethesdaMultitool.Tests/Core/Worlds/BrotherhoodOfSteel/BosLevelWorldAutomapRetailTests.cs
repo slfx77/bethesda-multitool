@@ -208,7 +208,9 @@ public sealed class BosLevelWorldAutomapRetailTests
         Assert.Equal(Levels - 1, twins);
         var bar = await xbox.LoadMapAsync(xboxEntries["BAR"], token);
         Assert.NotNull(bar);
-        Assert.Equal(BosLevelWorldMapBuilder.AutomapLabel(BosPlatform.Xbox), bar.Document.Layers[0].Label);
+        var barAutomap = BosLevelWorldMapBuilder.Layer(bar.Document, BosLevelWorldMapBuilder.AutomapLayerId);
+        Assert.NotNull(barAutomap);
+        Assert.Equal(BosLevelWorldMapBuilder.AutomapLabel(BosPlatform.Xbox), barAutomap.Label);
     }
 
     /// <summary>
@@ -233,11 +235,17 @@ public sealed class BosLevelWorldAutomapRetailTests
         {
             var map = await source.LoadMapAsync(entry, token);
             Assert.NotNull(map);
-            var raster = Assert.Single(map.Document.Layers[0].Rasters);
+            // Layers by identity (review D-1): the raster layers come first since bos-map-layers.
+            var automapLayer = BosLevelWorldMapBuilder.Layer(map.Document, BosLevelWorldMapBuilder.AutomapLayerId);
+            var startsLayer = BosLevelWorldMapBuilder.Layer(map.Document, BosLevelWorldMapBuilder.StartsLayerId);
+            Assert.NotNull(automapLayer);
+            Assert.NotNull(startsLayer);
+            var raster = Assert.Single(automapLayer.Rasters);
             Assert.Equal(BosLevelWorldFrame.AutomapBounds(map.Placement), raster.Bounds);
             var placements = map.Level.Placements;
             Assert.NotNull(placements);
-            foreach (var marker in map.Document.Layers[1].Markers)
+            Assert.NotEmpty(startsLayer.Markers);
+            foreach (var marker in startsLayer.Markers)
             {
                 Assert.True(BosLevelWorldMapBuilder.TryDecodeStart(marker.Id, out var index));
                 var placement = placements.Entries[index];

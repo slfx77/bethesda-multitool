@@ -2316,7 +2316,8 @@ public static class ClassicCommand
             DefaultValueFactory = _ => TexturesColors
         };
         colorsOption.AcceptOnlyFromAmong(TexturesColors, DiagnosticColors, AutomapColors,
-            OblivionPspTopViewCommandSupport.StoredColors);
+            OblivionPspTopViewCommandSupport.StoredColors, BosMapCommandSupport.LightingColors,
+            BosMapCommandSupport.HeightColors, BosMapCommandSupport.AllColors);
         var thinWallsOption = new Option<string>("--thin-walls")
         {
             Description = CliText.Get("Cli_ClassicCommand_CreateMapExportCommand_thinWallsOption_Help"),
@@ -2383,6 +2384,18 @@ public static class ClassicCommand
                         throw new InvalidOperationException("--colors stored applies to an Oblivion PSP world entry only.");
                     }
 
+                    // BEGIN bos-map-layers world-entry colors
+                    // lighting, height and all are Brotherhood of Steel's --colors values (bos-map-layers); a
+                    // Daggerfall world entry draws textures, automap or diagnostic only.
+                    if (colors is BosMapCommandSupport.LightingColors or BosMapCommandSupport.HeightColors
+                        or BosMapCommandSupport.AllColors)
+                    {
+                        throw new NotSupportedException("--colors " + colors + " is Brotherhood of Steel's: a " +
+                                                        "Daggerfall world entry takes textures, automap or " +
+                                                        "diagnostic.");
+                    }
+                    // END bos-map-layers world-entry colors
+
                     PrintLayers(DaggerfallTopViewCommandSupport.Export(parseResult.GetValue(inputArg)!, worldEntry,
                         storey, colors, parseResult.GetValue(scaleOption), parseResult.GetValue(outputOption)!,
                         cancellationToken));
@@ -2414,8 +2427,9 @@ public static class ClassicCommand
                         !string.Equals(parseResult.GetValue(thinWallsOption), "off", StringComparison.Ordinal))
                     {
                         Automap = string.Equals(parseResult.GetValue(colorsOption), AutomapColors,
-                            StringComparison.Ordinal)
-                    });
+                            StringComparison.Ordinal),
+                        Colors = parseResult.GetValue(colorsOption)!
+                    }, cancellationToken);
             });
         });
         return command;
@@ -2780,8 +2794,27 @@ public static class ClassicCommand
     }
 
     private static void RunMapExport(string input, string? entryName, string outputDir, int? requestedScale,
-        string? location, int weather, ArenaMapExportStyle arena)
+        string? location, int weather, ArenaMapExportStyle arena, CancellationToken cancellationToken)
     {
+        cancellationToken.ThrowIfCancellationRequested();
+        // BEGIN bos-map-layers route
+        // A Brotherhood of Steel install, disc image or level file: its level's raster layers (BosMapCommandSupport).
+        if (BosMapCommandSupport.TryResolve(input, out var bosRoot, out var bosFile))
+        {
+            PrintLayers(BosMapCommandSupport.Export(bosRoot, bosFile, entryName, outputDir, requestedScale, arena,
+                location, weather, cancellationToken));
+            return;
+        }
+
+        if (arena.Colors is BosMapCommandSupport.LightingColors or BosMapCommandSupport.HeightColors
+            or BosMapCommandSupport.AllColors)
+        {
+            throw new NotSupportedException("--colors " + arena.Colors + " is Brotherhood of Steel's: Arena has no " +
+                                            "lighting or height top view (the input is not a Brotherhood of Steel " +
+                                            "install, disc image or level file).");
+        }
+        // END bos-map-layers route
+
         if (location is not null)
         {
             ArenaGeneratedMapCommandSupport.Export(input, location, weather, outputDir, requestedScale, arena);
@@ -3462,4 +3495,10 @@ internal sealed record ArenaMapExportStyle(bool Diagnostic, bool ThinWalls)
 {
     /// <summary>Whether the game's own automap is drawn instead (<c>--colors automap</c>).</summary>
     public bool Automap { get; init; }
+
+    /// <summary>
+    ///     The <c>--colors</c> value as given (bos-map-layers): Brotherhood of Steel reads it whole, and Arena refuses its
+    ///     <c>lighting</c>, <c>height</c> and <c>all</c>.
+    /// </summary>
+    public string Colors { get; init; } = "textures";
 }

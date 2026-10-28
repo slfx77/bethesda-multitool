@@ -61,6 +61,10 @@ public sealed class ClassicCaptureStructuralParityRetailTests
     [InlineData("redguard")]
     [InlineData("shadowkey")]
     [InlineData("oblivion-psp")]
+    // BEGIN bos-map-layers gate entries
+    [InlineData("bos-ps2")]
+    [InlineData("bos-xbox")]
+    // END bos-map-layers gate entries
     public async Task TheCaptureReceiptRecordsTheExploreRouteComposition(string game)
     {
         BucketBTestGuard.SkipUnlessEnabled();
@@ -297,10 +301,11 @@ public sealed class ClassicCaptureStructuralParityRetailTests
     private sealed record GateEntry(BethesdaGame Game, string Title, string EntryId, Func<string?> DataRoot)
     {
         /// <summary>
-        ///     The six tree gate entries, one per classic 3D game, as the gate's driver captures them (the driver's seventh,
-        ///     Rhalta_2 from the UMD image, is the driver's only: this test detects roots with the tree rule).
+        ///     The eight tree gate entries, one per classic 3D game and Brotherhood of Steel's BAR per console, as the gate's
+        ///     driver captures them (the driver's ninth, Rhalta_2 from the UMD image, is the driver's only: this test detects
+        ///     roots with the tree rule).
         /// </summary>
-        /// <param name="game">arena, daggerfall, battlespire, redguard, shadowkey or oblivion-psp.</param>
+        /// <param name="game">arena, daggerfall, battlespire, redguard, shadowkey, oblivion-psp, bos-ps2 or bos-xbox.</param>
         /// <returns>The entry.</returns>
         internal static GateEntry For(string game)
         {
@@ -321,6 +326,14 @@ public sealed class ClassicCaptureStructuralParityRetailTests
                     "The Elder Scrolls Travels: Oblivion (PSP prototype, 2007-1-31)", "oblivion-psp/zone/rhalta_2",
                     static () => RealAssetPaths.Travels.OblivionPspBuild("2007-1-31")),
                 // END psp-zone-export gate entry
+                // BEGIN bos-map-layers gate entry
+                "bos-ps2" => new GateEntry(BethesdaGame.FalloutBrotherhoodOfSteel,
+                    "Fallout: Brotherhood of Steel (PS2)", "bos/level/data/c1/bar",
+                    RealAssetPaths.Consoles.BrotherhoodOfSteelPs2Build),
+                "bos-xbox" => new GateEntry(BethesdaGame.FalloutBrotherhoodOfSteel,
+                    "Fallout: Brotherhood of Steel (Xbox)", "bos/level/resx/c1/bar",
+                    RealAssetPaths.Consoles.BrotherhoodOfSteelXboxExtracted),
+                // END bos-map-layers gate entry
                 _ => throw new ArgumentOutOfRangeException(nameof(game), game, "Not a gate entry.")
             };
         }

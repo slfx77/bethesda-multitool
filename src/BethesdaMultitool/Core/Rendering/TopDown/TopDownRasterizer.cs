@@ -34,6 +34,22 @@ namespace BethesdaMultitool.Core.Rendering.TopDown;
     ///         rendered in bounded parallel chunks of whole coarse pixels. The direct path (<see cref="RenderDirect" />) renders the same
 ///         bytes from the per-cell table.
 ///     </para>
+///     <para>
+///         <b>Bounded reduction</b> (bos-map-layers, design 3.A.2). A set whose options bound the reductions
+///         (<see cref="TopDownBuildOptions.MaximumReductionSteps" /> = s) renders a level k above s as the 2^s box reduction
+///         of level k - s sampled directly, pixel by pixel as the finest level is: the base level's frame maps by its own
+///         density (<see cref="TopDownLevelLadder.PixelsPerUnit" />), its texture footprints are taken at that density, and
+///         its triangles are those binned to the level-0 pixels its rectangle covers (the bins are level-0 tiles). Levels 0
+///         to s are reductions of level 0 as before; an unbounded set renders every level as before, byte for byte.
+///     </para>
+///     <para>
+///         <b>Height paint</b> (<see cref="RenderHeightsInto" />). The same pixels, the same base level and the same
+///         reduction, but each covered pixel of the base render is the OPAQUE and MASK winner's height (the first pass's
+///         result, before any BLEND or ADDITIVE fragment composites) encoded through a <see cref="TopDownHeightRamp" />
+///         as an opaque gray, an uncovered pixel transparent black; heights are encoded before any reduction, so a reduced
+///         pixel is the premultiplied mean of ramp colors (never the ramp color of a mean height). The direct path never
+///         paints heights.
+///     </para>
 /// </remarks>
 internal static class TopDownRasterizer
 {
@@ -121,10 +137,72 @@ internal static class TopDownRasterizer
         }
         else
         {
-            RenderByReductionInto(set, level, x, y, width, height, output, cancellationToken);
+            RenderByReductionInto(set, level, x, y, width, height, output, null, cancellationToken);
         }
 
         cancellationToken.ThrowIfCancellationRequested();
+    }
+
+    /// <summary>Renders a rectangle of one level's height paint (see the type remarks), allocating the output.</summary>
+    /// <param name="set">The surface set.</param>
+    /// <param name="level">The level.</param>
+    /// <param name="x">The first column.</param>
+    /// <param name="y">The first row.</param>
+    /// <param name="width">The width.</param>
+    /// <param name="height">The height.</param>
+    /// <param name="ramp">The height ramp.</param>
+    /// <param name="cancellationToken">Cancels the render.</param>
+    /// <returns>Premultiplied RGBA8: an opaque gray per covered pixel, transparent black elsewhere.</returns>
+    public static byte[] RenderHeights(TopDownSurfaceSet set, int level, int x, int y, int width, int height,
+        TopDownHeightRamp ramp, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(set);
+        RequireRectangle(set, level, width, height);
+        var output = new byte[checked(width * height * 4)];
+        RenderHeightsInto(set, level, x, y, width, height, output, ramp, cancellationToken);
+        return output;
+    }
+
+    /// <summary>
+    ///     Renders a rectangle of one level's height paint into exact logical pixel memory (see the type remarks): the
+    ///     reduction path at the set's reduction bound, never the direct path.
+    /// </summary>
+    /// <param name="set">The immutable surface set.</param>
+    /// <param name="level">The level, zero being finest.</param>
+    /// <param name="x">The rectangle's first column.</param>
+    /// <param name="y">The rectangle's first row.</param>
+    /// <param name="width">The positive pixel width.</param>
+    /// <param name="height">The positive pixel height.</param>
+    /// <param name="output">Exactly width x height x 4 writable bytes; the caller retains ownership.</param>
+    /// <param name="ramp">The height ramp.</param>
+    /// <param name="cancellationToken">Cancels rendering; partial output must not be published.</param>
+    /// <exception cref="ArgumentException">The destination does not have the exact logical length.</exception>
+    public static void RenderHeightsInto(TopDownSurfaceSet set, int level, int x, int y, int width, int height,
+        Memory<byte> output, TopDownHeightRamp ramp, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(set);
+        RequireRectangle(set, level, width, height);
+        if (output.Length != checked(width * height * 4))
+        {
+            throw new ArgumentException("Render output must have the exact logical pixel length.", nameof(output));
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
+        RenderByReductionInto(set, level, x, y, width, height, output, ramp, cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
+    }
+
+    /// <summary>
+    ///     How many 2 x 2 reductions a render of a level takes on the reduction path: the level itself, or the set's bound
+    ///     when the level lies above it (see the type remarks).
+    /// </summary>
+    /// <param name="set">The surface set.</param>
+    /// <param name="level">The level.</param>
+    /// <returns>The steps; the base level is <paramref name="level" /> minus them.</returns>
+    public static int ReductionSteps(TopDownSurfaceSet set, int level)
+    {
+        ArgumentNullException.ThrowIfNull(set);
+        return set.MaximumReductionSteps is { } bound && level > bound ? bound : level;
     }
 
     /// <summary>Renders a rectangle of one level from the per-cell table (the set must hold its direct path).</summary>
@@ -165,8 +243,9 @@ internal static class TopDownRasterizer
     }
 
     /// <summary>
-    ///     Renders a rectangle of one level as the reduction of the finest level (the definition), in parallel chunks of
-    ///     whole pixels of the level, with scratch reused within each worker.
+    ///     Renders a rectangle of one level as the reduction of its base level (the finest level unless the set bounds
+    ///     the reductions; see the type remarks), in parallel chunks of whole pixels of the level, with scratch reused
+    ///     within each worker.
     /// </summary>
     /// <param name="set">The surface set.</param>
     /// <param name="level">The level.</param>
@@ -182,22 +261,24 @@ internal static class TopDownRasterizer
         ArgumentNullException.ThrowIfNull(set);
         RequireRectangle(set, level, width, height);
         var output = new byte[checked(width * height * 4)];
-        RenderByReductionInto(set, level, x, y, width, height, output, cancellationToken);
+        RenderByReductionInto(set, level, x, y, width, height, output, null, cancellationToken);
         return output;
     }
 
     private static void RenderByReductionInto(TopDownSurfaceSet set, int level, int x, int y, int width, int height,
-        Memory<byte> output, CancellationToken cancellationToken)
+        Memory<byte> output, TopDownHeightRamp? ramp, CancellationToken cancellationToken)
     {
-        if (level == 0)
+        var steps = ReductionSteps(set, level);
+        var baseLevel = level - steps;
+        if (steps == 0)
         {
-            RenderFinestInto(set, x, y, width, height, output, null, cancellationToken);
+            RenderAtInto(set, baseLevel, x, y, width, height, output, null, ramp, cancellationToken);
             return;
         }
 
         cancellationToken.ThrowIfCancellationRequested();
         output.Span.Clear();
-        var scale = 1 << level;
+        var scale = 1 << steps;
         var side = Math.Max(1, ReductionSide / scale);
         var columns = (width + side - 1) / side;
         var rows = (height + side - 1) / side;
@@ -220,8 +301,9 @@ internal static class TopDownRasterizer
                 var fineHeight = checked(chunkHeight * scale);
                 var fineX = checked((x + left) * scale);
                 var fineY = checked((y + top) * scale);
-                var candidates = set.TrianglesIn(fineX, fineY, fineWidth, fineHeight);
-                var frame = new Frame(set.Ladder, fineX, fineY);
+                // Base-level pixels (level 0 for an unbounded set); the bins are queried at level 0 (TrianglesAt).
+                var candidates = TrianglesAt(set, baseLevel, fineX, fineY, fineWidth, fineHeight);
+                var frame = new Frame(set.Ladder, baseLevel, fineX, fineY);
                 if (!CanDraw(set, candidates, frame, fineWidth, fineHeight, cancellationToken))
                 {
                     continue;
@@ -230,8 +312,9 @@ internal static class TopDownRasterizer
                 scratch ??= new ReductionScratch(capacity);
                 var pixels = scratch.Pixels.AsMemory(0, checked(fineWidth * fineHeight * 4));
                 pixels.Span.Clear();
-                DrawCandidates(set, candidates, frame, new Canvas(fineWidth, fineHeight, pixels, scratch), cancellationToken);
-                for (var step = 0; step < level; step++)
+                DrawCandidates(set, candidates, frame, new Canvas(fineWidth, fineHeight, pixels, scratch), ramp,
+                    cancellationToken);
+                for (var step = 0; step < steps; step++)
                 {
                     cancellationToken.ThrowIfCancellationRequested();
                     var reduced = (step % 2 == 0 ? scratch.Reduced : scratch.Pixels)
@@ -269,29 +352,35 @@ internal static class TopDownRasterizer
         ArgumentNullException.ThrowIfNull(set);
         RequireRectangle(set, 0, width, height);
         var output = new byte[checked(width * height * 4)];
-        RenderFinestInto(set, x, y, width, height, output, triangles, cancellationToken);
+        RenderAtInto(set, 0, x, y, width, height, output, triangles, null, cancellationToken);
         return output;
     }
 
-    private static void RenderFinestInto(TopDownSurfaceSet set, int x, int y, int width, int height,
-        Memory<byte> output, IReadOnlyList<int>? triangles, CancellationToken cancellationToken)
+    /// <summary>
+    ///     Renders a rectangle of one level directly, pixel by pixel as the finest level is (see the type remarks): the
+    ///     level's frame and footprint density, the triangles binned to the level-0 pixels it covers; with a ramp, the
+    ///     first pass's heights instead of the composited colors.
+    /// </summary>
+    private static void RenderAtInto(TopDownSurfaceSet set, int level, int x, int y, int width, int height,
+        Memory<byte> output, IReadOnlyList<int>? triangles, TopDownHeightRamp? ramp,
+        CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         output.Span.Clear(); // A rented prefix must also initialize uncovered and no-triangle pixels.
-        var candidates = triangles is null ? set.TrianglesIn(x, y, width, height) : SortedDistinct(triangles);
-        var frame = new Frame(set.Ladder, x, y);
+        var candidates = triangles is null ? TrianglesAt(set, level, x, y, width, height) : SortedDistinct(triangles);
+        var frame = new Frame(set.Ladder, level, x, y);
         if (!CanDraw(set, candidates, frame, width, height, cancellationToken))
         {
             return;
         }
 
-        DrawCandidates(set, candidates, frame, new Canvas(width, height, output), cancellationToken);
+        DrawCandidates(set, candidates, frame, new Canvas(width, height, output), ramp, cancellationToken);
     }
 
     /// <summary>Rejects only regions whose triangles have empty scans under the unchanged coverage rule.</summary>
     /// <param name="set">The immutable surfaces.</param>
     /// <param name="candidates">The region's conservatively binned triangle indices.</param>
-    /// <param name="frame">The finest pixel frame.</param>
+    /// <param name="frame">The pixel frame of the level drawn (the finest, or a bounded reduction's base level).</param>
     /// <param name="width">The region width.</param>
     /// <param name="height">The region height.</param>
     /// <param name="cancellationToken">Cancels a dense empty-region scan between triangle batches.</param>
@@ -316,14 +405,18 @@ internal static class TopDownRasterizer
         return false;
     }
 
-    /// <summary>Draws the ordered candidates into initialized color and depth storage.</summary>
+    /// <summary>
+    ///     Draws the ordered candidates into initialized color and depth storage; with a ramp, the first pass's heights
+    ///     instead of the composited colors (see the type remarks).
+    /// </summary>
     /// <param name="set">The immutable surfaces.</param>
     /// <param name="candidates">The region's sorted triangle indices.</param>
-    /// <param name="frame">The finest pixel frame.</param>
+    /// <param name="frame">The pixel frame of the level drawn (the finest, or a bounded reduction's base level).</param>
     /// <param name="canvas">The output and depth storage, private to this worker.</param>
+    /// <param name="ramp">The height ramp, or null for the composited colors.</param>
     /// <param name="cancellationToken">Cancels drawing between triangle batches.</param>
     private static void DrawCandidates(TopDownSurfaceSet set, int[] candidates, Frame frame, Canvas canvas,
-        CancellationToken cancellationToken)
+        TopDownHeightRamp? ramp, CancellationToken cancellationToken)
     {
         List<int>? blended = null;
         for (var k = 0; k < candidates.Length; k++)
@@ -337,20 +430,72 @@ internal static class TopDownRasterizer
             var material = set.Materials[set.Triangle(index).Material];
             if (material.AlphaMode is SceneAlphaMode.Blend or SceneAlphaMode.Additive)
             {
-                blended ??= [];
-                blended.Add(index);
+                if (ramp is null)
+                {
+                    blended ??= [];
+                    blended.Add(index);
+                }
+
                 continue;
             }
 
             DrawOpaque(set, index, frame, canvas);
         }
 
-        if (blended is not null)
+        if (ramp is { } heights)
+        {
+            PaintHeights(canvas, heights);
+        }
+        else if (blended is not null)
         {
             Composite(set, blended, frame, canvas);
         }
 
         cancellationToken.ThrowIfCancellationRequested();
+    }
+
+    /// <summary>
+    ///     The triangles a rectangle of a level can show: those binned to the level-0 tiles its pixels cover (the bins are
+    ///     level-0 tiles, so a coarser rectangle is scaled to level 0 first).
+    /// </summary>
+    private static int[] TrianglesAt(TopDownSurfaceSet set, int level, int x, int y, int width, int height)
+    {
+        if (level == 0)
+        {
+            return set.TrianglesIn(x, y, width, height);
+        }
+
+        var scale = 1L << level;
+        return set.TrianglesIn(FinestPixel(x * scale), FinestPixel(y * scale), FinestPixel(width * scale),
+            FinestPixel(height * scale));
+    }
+
+    /// <summary>A level-0 pixel coordinate or extent, clamped so the bin query's sums stay in range.</summary>
+    private static int FinestPixel(long value)
+    {
+        return (int)Math.Clamp(value, -RowLimit, RowLimit);
+    }
+
+    /// <summary>The height paint of a drawn canvas: each covered pixel's height as an opaque gray (see the type remarks).</summary>
+    private static void PaintHeights(Canvas canvas, TopDownHeightRamp ramp)
+    {
+        var pixels = canvas.Pixels;
+        // Reused scratch is longer than the canvas: only the canvas's own pixels carry this region's coverage.
+        var count = canvas.Width * canvas.Height;
+        for (var pixel = 0; pixel < count; pixel++)
+        {
+            if (!canvas.Covered[pixel])
+            {
+                continue;
+            }
+
+            var code = ramp.Encode(canvas.Heights[pixel]);
+            var offset = pixel * 4;
+            pixels[offset] = code;
+            pixels[offset + 1] = code;
+            pixels[offset + 2] = code;
+            pixels[offset + 3] = byte.MaxValue;
+        }
     }
 
     /// <summary>Renders a whole level (the interim raster's form), in parallel strips of <paramref name="stripRows" />.</summary>
@@ -714,11 +859,14 @@ internal static class TopDownRasterizer
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(height);
     }
 
-    /// <summary>A render's frame: the ladder's origin and density and the render's first pixel at the finest level.</summary>
+    /// <summary>
+    ///     A render's frame: the ladder's origin, the density of the level it samples (the finest level's, or a bounded
+    ///     reduction's base level's) and the render's first pixel at that level.
+    /// </summary>
     private readonly record struct Frame(double OriginX, double OriginY, double Density, int FirstX, int FirstY)
     {
-        public Frame(TopDownLevelLadder ladder, int firstX, int firstY)
-            : this(ladder.Origin.X, ladder.Origin.Y, ladder.FinestPixelsPerUnit, firstX, firstY)
+        public Frame(TopDownLevelLadder ladder, int level, int firstX, int firstY)
+            : this(ladder.Origin.X, ladder.Origin.Y, ladder.PixelsPerUnit(level), firstX, firstY)
         {
         }
 

@@ -35,7 +35,13 @@ internal enum BosObjectAlphaMode
     Mask,
 
     /// <summary>Alpha is an opacity, blended.</summary>
-    Blend
+    Blend,
+
+    /// <summary>
+    ///     Cs As + Cd: the alpha an additive intensity, At / 128 (ALPHA_1 0x48; drawn by Shared's Additive, SRC_ALPHA / ONE,
+    ///     no depth write; bos-map-layers 2026-10-28).
+    /// </summary>
+    Additive
 }
 
 /// <summary>What an object texture's own alpha means outside a mesh, by the meshes that bind it (<see cref="BosObjectAlphaTable" />).</summary>
@@ -86,8 +92,10 @@ internal readonly record struct BosObjectAlphaCounts(int Texels, int Low, int Gr
 ///         graded or a hole, Mask (alpha' = At &lt; 0x7F ? 1 : 0, cutoff 0.5) when blending is off or the texels are
 ///         only &lt;= 1 or holes, otherwise Blend with alpha' = 1 - At / 128, At &lt;= 1 read as 1 (the GS leaves a 1/128
 ///         destination leak there, not drawn); 0x09 and 0x29 Opaque, or Mask where a hole occurs (their alpha is an
-///         environment weight or unused); 0x48 Blend with alpha' = At / 128 (NORMAL polarity; additive Cs At / 128 + Cd
-///         approximated). Measured over the 524 fixed-up resolving (mesh, texture) pairs of the 55 PS2 DDFs (this
+///         environment weight or unused); 0x48 Additive with alpha' = At / 128 (NORMAL polarity), drawn by Shared's
+///         Additive (SRC_ALPHA / ONE, no depth write: Cs At / 128 + Cd, summed in linear light where the GS adds display
+///         codes; the 44 Glowing Radscorpion placements the game draws with a depth write draw without one; bos-map-layers
+///         2026-10-28, al-8 to al-12). Measured over the 524 fixed-up resolving (mesh, texture) pairs of the 55 PS2 DDFs (this
 ///         package's scratch/scripts/census_bindings.py over the verifier's pair cache): deciding from every texel the
 ///         texture uploads gives the same decision as deciding from the texels the mesh samples on 524 of 524, so the
 ///         decision reads the uploaded texels (<see cref="BosTexture.TryCountStoredAlpha" />), the same in an inspection
@@ -234,7 +242,7 @@ internal static class BosObjectAlpha
     }
 
     /// <summary>
-    ///     The mode a (mesh, texture) pair draws with (see the type remarks): 0x48 Blend; 0x01 Blend when blending is on
+    ///     The mode a (mesh, texture) pair draws with (see the type remarks): 0x48 Additive; 0x01 Blend when blending is on
     ///     and a texel is graded; every other case Mask when a texel is a hole, else Opaque.
     /// </summary>
     /// <param name="alphaClass">The binding mesh's class.</param>
@@ -245,7 +253,7 @@ internal static class BosObjectAlpha
     {
         if (alphaClass == BosObjectAlphaClass.Additive)
         {
-            return BosObjectAlphaMode.Blend;
+            return BosObjectAlphaMode.Additive;
         }
 
         if (alphaClass == BosObjectAlphaClass.Translucent && !unblended && counts.Graded > 0)
@@ -258,9 +266,9 @@ internal static class BosObjectAlpha
 
     /// <summary>
     ///     The 8-bit alpha a texel of PS2 alpha <paramref name="ps2Alpha" /> gets in a document drawn by
-    ///     <paramref name="mode" /> under <paramref name="alphaClass" />: Opaque 255; a hole 0 in Mask and Blend; Mask 255
-    ///     otherwise; Blend under 0x48 At x 255 / 128, under every other class 255 for At &lt;= 1 and (128 - At) x 255 / 128
-    ///     above (rounded half up, as <see cref="BosTexture.ScaleAlpha" />).
+    ///     <paramref name="mode" /> under <paramref name="alphaClass" />: Opaque 255; a hole 0 in Mask, Blend and Additive;
+    ///     Mask 255 otherwise; Additive (and Blend under 0x48) At x 255 / 128; Blend under every other class 255 for At
+    ///     &lt;= 1 and (128 - At) x 255 / 128 above (rounded half up, as <see cref="BosTexture.ScaleAlpha" />).
     /// </summary>
     /// <param name="alphaClass">The binding mesh's class.</param>
     /// <param name="mode">The pair's mode.</param>
@@ -285,7 +293,7 @@ internal static class BosObjectAlpha
             return ByteMax;
         }
 
-        if (alphaClass == BosObjectAlphaClass.Additive)
+        if (mode == BosObjectAlphaMode.Additive || alphaClass == BosObjectAlphaClass.Additive)
         {
             return BosTexture.ScaleAlpha((byte)ps2Alpha);
         }
@@ -296,7 +304,7 @@ internal static class BosObjectAlpha
     /// <summary>
     ///     The 8-bit alpha of a texel of a TFX-3 texture exported alone, by the meshes that bind it: the same rule as
     ///     <see cref="LoweredAlpha" />, read as 0x01 Blend (a transparency), 0x09 Mask (opaque apart from the holes) or 0x48
-    ///     Blend (an additive intensity).
+    ///     Additive (an additive intensity; the same bytes as the former 0x48 Blend).
     /// </summary>
     /// <param name="binding">The texture's binding.</param>
     /// <param name="ps2Alpha">At.</param>
@@ -305,7 +313,7 @@ internal static class BosObjectAlpha
     {
         return binding switch
         {
-            BosObjectTextureBinding.Additive => LoweredAlpha(BosObjectAlphaClass.Additive, BosObjectAlphaMode.Blend,
+            BosObjectTextureBinding.Additive => LoweredAlpha(BosObjectAlphaClass.Additive, BosObjectAlphaMode.Additive,
                 ps2Alpha),
             BosObjectTextureBinding.Auxiliary => LoweredAlpha(BosObjectAlphaClass.Environment, BosObjectAlphaMode.Mask,
                 ps2Alpha),

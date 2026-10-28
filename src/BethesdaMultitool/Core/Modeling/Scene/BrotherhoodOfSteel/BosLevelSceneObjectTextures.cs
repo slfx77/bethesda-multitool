@@ -268,13 +268,13 @@ internal sealed class BosLevelSceneObjectTextures
 
     /// <summary>The surface a mode draws, as the source and the PNG declare it.</summary>
     /// <param name="mode">The mode.</param>
-    /// <returns>Opaque, Coverage (Mask) or Straight (Blend).</returns>
+    /// <returns>Opaque, Coverage (Mask) or Straight (Blend and Additive).</returns>
     public static SceneAlphaMeaning Meaning(BosObjectAlphaMode mode)
     {
         return mode switch
         {
             BosObjectAlphaMode.Mask => SceneAlphaMeaning.Coverage,
-            BosObjectAlphaMode.Blend => SceneAlphaMeaning.Straight,
+            BosObjectAlphaMode.Blend or BosObjectAlphaMode.Additive => SceneAlphaMeaning.Straight,
             _ => SceneAlphaMeaning.Opaque
         };
     }

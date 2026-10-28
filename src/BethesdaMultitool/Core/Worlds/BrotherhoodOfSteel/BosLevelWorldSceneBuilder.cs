@@ -72,25 +72,42 @@ internal readonly record struct BosLevelWorldStart(
     }
 }
 
-/// <summary>A Brotherhood of Steel level's scene, the level it was built from and where it opens.</summary>
+/// <summary>A Brotherhood of Steel level's scene, the level it was built from, where it opens and its element table.</summary>
 /// <param name="Document">The scene document.</param>
 /// <param name="Level">The loaded level.</param>
 /// <param name="Start">The start the pose was taken from.</param>
+/// <param name="Elements">The per-element Inspection table of its instances (<see cref="BosLevelWorldElementTable" />).</param>
 internal sealed record BosLevelWorldSceneResult(WorldSceneDocument Document, BosLevelWorldLevel Level,
-    BosLevelWorldStart Start);
+    BosLevelWorldStart Start, BosLevelWorldElementTable Elements);
 
 /// <summary>
-///     Builds the scene document of one Brotherhood of Steel level: its frame, one instance of the level's composed geometry,
-///     the start pose, the walk, the engine's own floor search and wall sweep as the document's collision, and the
-///     consoles' black frame clear as its screen background. The geometry is the <c>ModelDocument</c> the scene reader
-///     composes (<c>bmt.bos.level</c>, one decode path: the world, the placed objects and actors and the collision layer's
-///     terraces), which the content provider loads by the instance's model key, the level's identity, when a view first
-///     needs it.
+///     Builds the scene document of one Brotherhood of Steel level: its frame, one instance per part of the level (the
+///     world, every placed object, actor and drawn held weapon, and the ground; bos-level-instances, design 3.B.5), the start
+///     pose, the walk, the engine's own floor search and wall sweep as the document's collision, and the consoles' black
+///     frame clear as its screen background. The parts are the documents the scene reader builds before it composes the
+///     level (<c>bmt.bos.level</c>, one decode path, <see cref="BosLevelSceneParts" />), which the content provider loads
+///     by each instance's model key (<see cref="BosLevelWorldIds" />), so a 3D click selects one object or actor.
 /// </summary>
 /// <remarks>
 ///     <para>
-///         <b>Frame.</b> <see cref="BosLevelWorldFrame" />: the scene reader's document frame (world units, +Z up), so the one
-///         instance is placed with the identity transform. Units: the reader's own, <see cref="BosLevelSceneUnits.Units" />
+///         <b>Instances</b> (<see cref="Instances" />), in the scene reader's composition order
+///         (<see cref="BosLevelSceneComposition" />), each at the transform the composition places it at: the world
+///         (<see cref="BosLevelWorldIds.GeometryElement" />, <c>&lt;level&gt;#world</c>, identity); every placed outcome of
+///         the placed-object pass, in placement-list order (<see cref="BosLevelWorldIds.ActorElement" /> for class 0,
+///         <see cref="BosLevelWorldIds.ObjectElement" /> otherwise, its document's <c>&lt;level&gt;#object/...</c> key, the
+///         outcome's transform); every drawn held weapon, in its actor's placement-list order and slot order
+///         (<see cref="BosLevelWorldIds.WeaponElement" />, its document's key, the weapon's composed transform); the ground
+///         when the level draws a ground record (<see cref="BosLevelWorldIds.GroundElement" />, <c>&lt;level&gt;#ground</c>,
+///         identity). A weapon the scene does not draw (the 5 CRB_2 weapons on empty hardpoints, owner call O-7) gets no
+///         instance. Every identity is distinct, so every instance is selectable (Shared's composition plan leaves a repeated
+///         identity unselectable). No local bounds are given: the presenter takes each model's own once it loads. Retail:
+///         at most 517 instances a level (WARE_2: the world, 515 placements, no weapon, the ground; design V-4), far under
+///         the 4,096 one composition admits (design R12). Every transform the composed level accepted is a finite affine
+///         one, the test Shared's instance and the composer's placement share (design R11, in-15).
+///     </para>
+///     <para>
+///         <b>Frame.</b> <see cref="BosLevelWorldFrame" />: the scene reader's document frame (world units, +Z up), so the
+///         world and ground parts are placed with the identity transform. Units: the reader's own, <see cref="BosLevelSceneUnits.Units" />
 ///         (one inch, Assumed, 2026-10-14). The document carries its own motion options
 ///         (<see cref="BosLevelWorldWalkMotion" />, the walk's metrics in world units at unit scale 1), so Shared's defaults,
 ///         which it would derive from those units (a unit scale of about 0.5625 at the inch), do not apply.
@@ -153,27 +170,76 @@ internal static class BosLevelWorldSceneBuilder
     /// <summary>The property key that marks a level's default start (spec 14.4).</summary>
     public const string DefaultKey = "default";
 
-    /// <summary>Builds the scene of a loaded level.</summary>
+    /// <summary>Builds the scene of a loaded level over the parts the world source keeps of it.</summary>
     /// <param name="level">The level.</param>
-    /// <param name="content">The provider that resolves the instance's model key.</param>
+    /// <param name="content">The provider that resolves the instances' model keys.</param>
+    /// <param name="parts">The level's parts (<see cref="BosLevelWorldParts" />): its instances and element table.</param>
     /// <returns>The scene and its start.</returns>
-    public static BosLevelWorldSceneResult Build(BosLevelWorldLevel level, IWorldSceneContentProvider content)
+    /// <exception cref="ArgumentException">The parts are another level's.</exception>
+    public static BosLevelWorldSceneResult Build(BosLevelWorldLevel level, IWorldSceneContentProvider content,
+        BosLevelWorldParts parts)
     {
         ArgumentNullException.ThrowIfNull(level);
         ArgumentNullException.ThrowIfNull(content);
+        ArgumentNullException.ThrowIfNull(parts);
+        if (!string.Equals(parts.LevelId, level.Summary.Id, StringComparison.Ordinal))
+        {
+            throw new ArgumentException("The parts belong to " + parts.LevelId + ", not " + level.Summary.Id + ".",
+                nameof(parts));
+        }
+
         var start = Start(level.World, level.Placements);
-        var geometry = new WorldSceneInstance(BosLevelWorldIds.GeometryElement, level.Summary.Id, Matrix4x4.Identity);
         var document = new WorldSceneDocument(BosLevelWorldFrame.Coordinates(level.Summary.Id),
             BosLevelWorldFrame.WorldUp, BosLevelSceneUnits.Units, Bounds(level.World, level.Placements, start))
         {
-            Instances = [geometry],
+            Instances = parts.Instances,
             StartPose = StartPose(start, BosLevelWorldWalkMotion.Options.EyeHeight),
             Content = content,
             MotionOptions = BosLevelWorldWalkMotion.Options,
             Collision = new BosLevelWorldCollision(level.World),
             ScreenBackground = BosLevelClearBackground.Instance
         };
-        return new BosLevelWorldSceneResult(document, level, start);
+        return new BosLevelWorldSceneResult(document, level, start, parts.Elements);
+    }
+
+    /// <summary>The instances of a level's parts (see the type remarks), in the scene reader's composition order.</summary>
+    /// <param name="levelId">The level's identity.</param>
+    /// <param name="parts">The scene reader's parts.</param>
+    /// <param name="cancellationToken">Checked between placements.</param>
+    /// <returns>The instances.</returns>
+    public static IReadOnlyList<WorldSceneInstance> Instances(string levelId, BosLevelSceneParts parts,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(levelId);
+        ArgumentNullException.ThrowIfNull(parts);
+        var instances = new List<WorldSceneInstance>
+        {
+            new(BosLevelWorldIds.GeometryElement, BosLevelWorldIds.WorldModel(levelId), Matrix4x4.Identity)
+        };
+        foreach (var outcome in parts.Objects.Placed)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var model = outcome.Document!.Document!;
+            instances.Add(new WorldSceneInstance(BosLevelWorldElementTable.ElementOf(outcome),
+                BosLevelWorldIds.ObjectModel(levelId, model.Name), outcome.Transform!.Value));
+        }
+
+        foreach (var weapon in parts.Objects.DrawnWeapons)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var model = weapon.Document!.Document!;
+            instances.Add(new WorldSceneInstance(
+                BosLevelWorldIds.WeaponElement(weapon.Actor.Placement.Index, weapon.Choice.Slot),
+                BosLevelWorldIds.ObjectModel(levelId, model.Name), weapon.Transform!.Value));
+        }
+
+        if (parts.GroundDocumentForView is not null)
+        {
+            instances.Add(new WorldSceneInstance(BosLevelWorldIds.GroundElement, BosLevelWorldIds.GroundModel(levelId),
+                Matrix4x4.Identity));
+        }
+
+        return instances;
     }
 
     /// <summary>Where a level's scene opens (see the type remarks).</summary>

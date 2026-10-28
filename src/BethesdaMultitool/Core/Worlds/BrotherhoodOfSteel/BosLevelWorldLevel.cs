@@ -25,11 +25,33 @@ namespace BethesdaMultitool.Core.Worlds.BrotherhoodOfSteel;
 ///         <see cref="BosPlacementList" />); a list that does not read is kept as <see cref="PlacementProblem" /> and the
 ///         level still opens, at the extent's center.
 ///     </para>
+///     <para>
+///         <b>Level file</b> (bos-level-instances, design 3.B.6): the level file's bytes are kept (at most
+///         <see cref="BosLevelWorldInstall.MaximumDataFileBytes" />, 260,096 on retail), so the 2D map's object and actor
+///         markers are decided by the placed-object pass's own record checks (<c>BosLevelSceneObjects.Precheck</c>) without
+///         reading a model. <see cref="Elements" /> is the per-element table of the level's scene, set by the world source once
+///         it has read the level's parts (null until then), so a marker can say whether its 3D instance was drawn.
+///     </para>
 /// </remarks>
 internal sealed class BosLevelWorldLevel
 {
+    private BosLevelWorldElementTable? _elements;
+
     /// <summary>What the catalog read of the level.</summary>
     public required BosLevelWorldSummary Summary { get; init; }
+
+    /// <summary>The level file's bytes, as read (the records the placements name).</summary>
+    public required byte[] DataFileBytes { get; init; }
+
+    /// <summary>
+    ///     The element table of the level's scene once the world source has read the level's parts, else null (see the type
+    ///     remarks). Written and read across threads, so through volatile access.
+    /// </summary>
+    public BosLevelWorldElementTable? Elements
+    {
+        get => Volatile.Read(ref _elements);
+        internal set => Volatile.Write(ref _elements, value);
+    }
 
     /// <summary>The S1 level: record, slots, console and parsed world.</summary>
     public required BosLevel Level { get; init; }
@@ -77,7 +99,11 @@ internal sealed class BosLevelWorldLevel
         var (placements, problem) = ReadPlacements(tree, level, dataFile, Path.GetFileName(directory.DataFilePath));
         return new BosLevelWorldLevel
         {
-            Summary = summary, Level = level, Placements = placements, PlacementProblem = problem
+            Summary = summary,
+            DataFileBytes = dataFile,
+            Level = level,
+            Placements = placements,
+            PlacementProblem = problem
         };
     }
 
