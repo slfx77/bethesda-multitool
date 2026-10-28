@@ -630,8 +630,11 @@ public sealed class EngineDefaultLandPlaneTests
         Assert.DoesNotContain(EngineDefaultLandPlane.Details(remapped, BethesdaGame.FalloutNewVegas),
             static row => row.Name == "Approximation: stale LoadedLandData base");
 
-        // A LAND without VHGT keeps its own colors; Skyrim and Oblivion alternate the square diagonals, which BMT does
-        // not (SK-A2-triangles, OB-A9), so the row appears there only.
+        // A LAND without VHGT keeps its own colors. BMT's 3D view draws every read game's alternating diagonal
+        // (docs/formats/landscape-triangulation-20261027.md), so no game carries a triangulation row; the 2D map's
+        // bilinear interpolation inside a square is the same in every game and is stated in that doc, not per cell.
+        // Near miss: the row on Skyrim and Oblivion, as before. Control: the other rows stay, so a Details that
+        // dropped rows wholesale fails.
         var underLand = new CellRecord
         {
             FormId = 0x3,
@@ -642,7 +645,14 @@ public sealed class EngineDefaultLandPlaneTests
             .ToDictionary(static row => row.Name, static row => row.Value);
         Assert.Equal("the LAND's VCLR", oblivion["Vertex colors"]);
         Assert.Equal(@"textures\landscape\Default.dds + textures\landscape\Default_n.dds", oblivion["Texture"]);
-        Assert.Contains("Approximation: triangulation", oblivion.Keys);
+        Assert.Contains("Approximation: texture tiling", oblivion.Keys);
+        Assert.DoesNotContain("Approximation: triangulation", oblivion.Keys);
+        var skyrimUnderLand = EngineDefaultLandPlane.Details(underLand, BethesdaGame.Skyrim)
+            .ToDictionary(static row => row.Name, static row => row.Value);
+        Assert.Equal("the LAND's VCLR", skyrimUnderLand["Vertex colors"]);
+        Assert.Contains("Approximation: texture tiling", skyrimUnderLand.Keys);
+        Assert.Contains("Approximation: stale LoadedLandData base", skyrimUnderLand.Keys);
+        Assert.DoesNotContain("Approximation: triangulation", skyrimUnderLand.Keys);
         Assert.DoesNotContain(EngineDefaultLandPlane.Details(underLand, BethesdaGame.Fallout3),
             static row => row.Name == "Approximation: triangulation");
 

@@ -37,6 +37,9 @@ internal readonly record struct GrassScatterProfile(
             // Position quantization, terrain topology, and height flooring are UNVERIFIED for TES4
             // (no CreateGrass decompile yet) — conservative None/null/false until recovered; the FNV
             // values are plausible ancestry but not proven.
+            // The drawn land is the checkerboard (TerrainSurfaceTopology.ForGame), but TES4's grass height and slope
+            // source is still unread. Leads: the grass builder 0x004C0640 that Attach3D calls (0x004C578E), and the
+            // string "TESTerrainLODManager::CreateGrass - NULL land" referenced at 0x004EA950 (1.2.0416).
             BethesdaGame.Oblivion => new GrassScatterProfile(
                 true, 80f, 2, 3, 0f, GrassPositionQuantization.None,
                 null, false,
@@ -57,9 +60,22 @@ internal readonly record struct GrassScatterProfile(
                 new GrassDistanceEnvelope(7000f, 1000f)),
 
             // TESV.exe 1.9.32 dynamic initializers: 20, 2 (inclusive => three entries), and 0.
+            // Terrain, read in the TESV.map image (FileVersion 1.1.21.0; the shipped 1.9.32's grass path is not read
+            // and is Inferred to match): CreateGrass (0x0048E970) asks GetCoordData (0x0048ED4B), then GetLandData
+            // (0x0050D0E0, called at 0x0048ED7A). The height is the plane of the checkerboard triangle GetCoordData
+            // chose; the slope gate (0x0048EF47..0x0048EF69) and fit to slope read that triangle's unit face normal,
+            // which CreateGrass copies over GetLandData's first output, a stored vertex normal
+            // (0x0048EF35..0x0048EF42). Off the grid lines, that plane and normal are what TrySampleTriangle returns.
+            // Two stated approximations (docs/formats/landscape-triangulation-20261027.md: section 2, and SA-3 and SA-4
+            // in section 6). SA-3: TrySampleTriangle floors, so an interior grid line and the one-unit band after it
+            // take the square after the line where GetCoordData takes the one before; heights agree on the line, while
+            // the face normal, and inside the band the height, can differ (a recorded follow-up). SA-4: a candidate
+            // whose truncated world X and Y are both multiples of 128 may take the stored vertex normal instead,
+            // through a compare against stack bytes an earlier call left (Read and Emulated; in play Open); BMT always
+            // takes the face normal.
             BethesdaGame.Skyrim => new GrassScatterProfile(
                 true, 20f, 2, 3, 0f, GrassPositionQuantization.HalfRelativeToTwelveCellBlock,
-                null, false,
+                TerrainTriangleTopology.AlternatingCheckerboard, false,
                 // TESV 1.9.32 retail defaults: fGrassStartFadeDistance=3500 and
                 // fGrassFadeRange=1000. Like the recovered FNV path, the shader's fade signal is an
                 // endpoint gate rather than a gradual opacity fade.

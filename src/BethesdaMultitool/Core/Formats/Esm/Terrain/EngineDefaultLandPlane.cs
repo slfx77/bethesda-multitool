@@ -107,15 +107,6 @@ internal static class EngineDefaultLandPlane
                 "(SK-B5: Read and Emulated; in play Inferred, frequency Open)"));
         }
 
-        if ((game is BethesdaGame.Skyrim or BethesdaGame.Oblivion) &&
-            cell.LandVisualData is { } visual &&
-            (visual.HasVertexColors || visual.HasVertexNormals || visual.HasTextureLayers))
-        {
-            details.Add(("Approximation: triangulation",
-                "one fixed diagonal per square; the engine alternates them (checkerboard), which moves how the LAND's " +
-                "own colors, normals and layer weights interpolate inside a square (SK-A2-triangles, OB-A9)"));
-        }
-
         return details;
     }
 

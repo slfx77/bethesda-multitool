@@ -347,7 +347,7 @@ public sealed class TerrainMeshBuilderTests
     }
 
     [Fact]
-    public void BuildSharedIndexBufferData_FnvUsesRecoveredCheckerboardWithoutChangingDefaults()
+    public void BuildSharedIndexBufferData_ReadGamesUseTheEngineCheckerboardWithoutChangingDefaults()
     {
         var defaults = TerrainMeshBuilder.BuildSharedIndexBufferData(33);
         var fnv = TerrainMeshBuilder.BuildSharedIndexBufferData(
@@ -357,19 +357,79 @@ public sealed class TerrainMeshBuilderTests
         // Default/non-profile callers retain the original v10-v01 diagonal.
         Assert.Equal(new ushort[] { 0, 1, 33, 33, 1, 34 }, defaults[..6]);
 
-        // FNV even quad (0,0): v00-v11 diagonal. Adjacent odd quad (1,0): original diagonal.
+        // Checkerboard even quad (0,0): v00-v11 diagonal. Adjacent odd quad (1,0): original diagonal.
         Assert.Equal(new ushort[] { 0, 1, 34, 0, 34, 33 }, fnv[..6]);
         Assert.Equal(new ushort[] { 1, 2, 34, 34, 2, 35 }, fnv[6..12]);
 
+        // Fallout 3, New Vegas, Skyrim and Oblivion draw it (docs/formats/landscape-triangulation-20261027.md);
+        // Fallout 4 is unread and stays fixed. Near miss: Skyrim fixed, as before Skyrim and Oblivion were read.
         Assert.Equal(
             TerrainTriangleTopology.AlternatingCheckerboard,
             TerrainSurfaceTopology.ForGame(BethesdaGame.FalloutNewVegas));
         Assert.Equal(
-            TerrainTriangleTopology.FixedSouthEastNorthWest,
+            TerrainTriangleTopology.AlternatingCheckerboard,
             TerrainSurfaceTopology.ForGame(BethesdaGame.Skyrim));
+        Assert.Equal(
+            TerrainTriangleTopology.AlternatingCheckerboard,
+            TerrainSurfaceTopology.ForGame(BethesdaGame.Oblivion));
         Assert.Equal(
             TerrainTriangleTopology.FixedSouthEastNorthWest,
             TerrainSurfaceTopology.ForGame(BethesdaGame.Fallout4));
+    }
+
+    [Fact]
+    public void BuildSharedIndexBufferData_CheckerboardMovesOnlyTheEvenSquares()
+    {
+        // Square (i, j) of the 33 x 33 cell grid is drawn v00-v11 when i + j is even and v10-v01 when odd; quadrant
+        // parity is cell parity because 16 is even. One buffer serves every game that draws it. Near misses: the
+        // opposite phase differs from the legacy buffer on the 512 odd squares instead, and a parity flip on quadrants
+        // 1 and 2 puts 256 of the 512 differing squares on odd parity; both fail the even-only check.
+        var skyrim = TerrainMeshBuilder.BuildSharedIndexBufferData(
+            33, TerrainSurfaceTopology.ForGame(BethesdaGame.Skyrim));
+        var oblivion = TerrainMeshBuilder.BuildSharedIndexBufferData(
+            33, TerrainSurfaceTopology.ForGame(BethesdaGame.Oblivion));
+        var newVegas = TerrainMeshBuilder.BuildSharedIndexBufferData(
+            33, TerrainSurfaceTopology.ForGame(BethesdaGame.FalloutNewVegas));
+        var legacy = TerrainMeshBuilder.BuildSharedIndexBufferData(33);
+        Assert.Equal(newVegas, skyrim);
+        Assert.Equal(newVegas, oblivion);
+
+        var drawn = SquareDiagonals(skyrim);
+        var fixedDiagonals = SquareDiagonals(legacy);
+        Assert.Equal(1024, drawn.Count);
+        Assert.Equal(1024, fixedDiagonals.Count);
+        var differing = 0;
+        foreach (var (square, southWestNorthEast) in drawn)
+        {
+            Assert.Equal(((square.I + square.J) & 1) == 0, southWestNorthEast);
+            Assert.False(fixedDiagonals[square]);
+            if (southWestNorthEast)
+            {
+                differing++;
+            }
+        }
+
+        Assert.Equal(512, differing);
+
+        // Every triangle counterclockwise from +Z, and four contiguous 1,536-index quadrant ranges, each inside its
+        // own 17 x 17 sub-grid (the hidden-quadrant draws depend on it).
+        for (var k = 0; k < skyrim.Length; k += 3)
+        {
+            Assert.True(GridCross(skyrim[k], skyrim[k + 1], skyrim[k + 2]) > 0, $"triangle {k / 3} is clockwise");
+        }
+
+        for (var q = 0; q < 4; q++)
+        {
+            var iMin = (q & 1) == 0 ? 0 : 16;
+            var jMin = (q & 2) == 0 ? 0 : 16;
+            var start = q * TerrainMeshBuilder.IndicesPerQuadrant;
+            var end = start + TerrainMeshBuilder.IndicesPerQuadrant;
+            for (var k = start; k < end; k++)
+            {
+                Assert.InRange(skyrim[k] % 33, iMin, iMin + 16);
+                Assert.InRange(skyrim[k] / 33, jMin, jMin + 16);
+            }
+        }
     }
 
     [Fact]
@@ -407,5 +467,41 @@ public sealed class TerrainMeshBuilderTests
     private static Vector3 TriangleNormal(Vector3 a, Vector3 b, Vector3 c)
     {
         return Vector3.Cross(b - a, c - a);
+    }
+
+    /// <summary>
+    ///     Each six-index square group of a 33 x 33 shared buffer: its square (the minimum (i, j) of its corners) and
+    ///     whether the edge its two triangles share runs south-west to north-east (v00-v11).
+    /// </summary>
+    private static Dictionary<(int I, int J), bool> SquareDiagonals(ushort[] indices)
+    {
+        var result = new Dictionary<(int I, int J), bool>();
+        for (var k = 0; k < indices.Length; k += 6)
+        {
+            var group = indices[k..(k + 6)].Select(static index => (int)index).ToArray();
+            var i = group.Min(static index => index % 33);
+            var j = group.Min(static index => index / 33);
+            var v00 = j * 33 + i;
+            Assert.Equal(new[] { v00, v00 + 1, v00 + 33, v00 + 34 }, group.Distinct().Order());
+            var shared = group[..3].Intersect(group[3..]).Order().ToArray();
+            var southWestNorthEast = shared.SequenceEqual(new[] { v00, v00 + 34 });
+            Assert.True(southWestNorthEast || shared.SequenceEqual(new[] { v00 + 1, v00 + 33 }),
+                $"square ({i}, {j}) shares {string.Join(", ", shared)}");
+            result.Add((i, j), southWestNorthEast);
+        }
+
+        return result;
+    }
+
+    /// <summary>The z of (b - a) x (c - a) on grid coordinates: positive when a, b, c run counterclockwise.</summary>
+    private static int GridCross(ushort a, ushort b, ushort c)
+    {
+        var ax = a % 33;
+        var ay = a / 33;
+        var bx = b % 33;
+        var by = b / 33;
+        var cx = c % 33;
+        var cy = c / 33;
+        return (bx - ax) * (cy - ay) - (by - ay) * (cx - ax);
     }
 }

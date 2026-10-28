@@ -7,9 +7,10 @@ namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Terrain;
 
 /// <summary>
 ///     CPU raycast against one rendered LAND cell. Triangle selection is intentionally shared with
-///     <see cref="TerrainMeshBuilder" />: the default path uses one fixed diagonal, while a render
-///     cache carrying the FNV profile selects its recovered checkerboard. This lets object picking
-///     use the terrain depth as an occluder without a synchronous GPU depth readback.
+///     <see cref="TerrainMeshBuilder" /> through <see cref="TerrainSurfaceTopology.ForRenderCache" />: the default
+///     path uses one fixed diagonal, while a render cache whose game draws the engines' checkerboard (Fallout 3, New
+///     Vegas, Skyrim, Oblivion) selects it. This lets object picking use the terrain depth as an occluder without a
+///     synchronous GPU depth readback.
 /// </summary>
 internal static class TerrainRaycaster
 {
@@ -85,9 +86,7 @@ internal static class TerrainRaycaster
 
         var best = maxDistance;
         var hit = false;
-        var topology = cache is null
-            ? TerrainTriangleTopology.FixedSouthEastNorthWest
-            : TerrainSurfaceTopology.ForGame(cache.Game);
+        var topology = TerrainSurfaceTopology.ForRenderCache(cache);
         for (var y = 0; y < gridSize - 1; y++)
         {
             var y0 = originY + y * spacing;

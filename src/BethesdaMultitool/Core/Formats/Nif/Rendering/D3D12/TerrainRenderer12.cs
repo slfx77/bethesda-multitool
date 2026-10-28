@@ -443,10 +443,24 @@ internal sealed class TerrainRenderer12 : Abstractions.ITerrainRenderer
     public void LoadData(Dictionary<(int gx, int gy), CellRecord> cells)
         => LoadData(cells, spatialIndex: null, renderCache: null);
 
+    /// <summary>
+    ///     Loads cells without a render cache, drawn with <paramref name="topology" />. The windowless world capture
+    ///     has no cache to name its game, so it passes the live view's <see cref="TerrainSurfaceTopology.ForGame" />.
+    /// </summary>
+    internal void LoadData(Dictionary<(int gx, int gy), CellRecord> cells, TerrainTriangleTopology topology)
+        => LoadCells(cells, spatialIndex: null, renderCache: null, topology);
+
     public void LoadData(
         Dictionary<(int gx, int gy), CellRecord> cells,
         global::BethesdaMultitool.Core.WorldData.WorldSpatialIndex? spatialIndex,
         global::BethesdaMultitool.Core.WorldData.WorldRenderCache? renderCache)
+        => LoadCells(cells, spatialIndex, renderCache, TerrainSurfaceTopology.ForRenderCache(renderCache));
+
+    private void LoadCells(
+        Dictionary<(int gx, int gy), CellRecord> cells,
+        global::BethesdaMultitool.Core.WorldData.WorldSpatialIndex? spatialIndex,
+        global::BethesdaMultitool.Core.WorldData.WorldRenderCache? renderCache,
+        TerrainTriangleTopology topology)
     {
         _meshCache.Dispose();
         _cells = cells;
@@ -458,7 +472,7 @@ internal sealed class TerrainRenderer12 : Abstractions.ITerrainRenderer
         // per-cell GPU cost, which is a function of the grid. When it changes, rebuild the shared
         // index buffer + per-cell scratch so the index/vertex/blend stream lengths all match the
         // new grid. All cells of one worldspace share a single grid size.
-        EnsureGridSize(cells);
+        EnsureGridSize(cells, topology);
 
         // Plan the terrain byte budget from the adapter's REAL local budget. 0 (unknown VRAM —
         // WARP/iGPU, failed query) means no byte bound, i.e. exactly the pre-budget behaviour;
@@ -543,11 +557,12 @@ internal sealed class TerrainRenderer12 : Abstractions.ITerrainRenderer
     }
 
     /// <summary>
-    ///     Determine the worldspace's LAND grid resolution and game-specific triangle topology.
-    ///     When either differs, rebuild the shared index buffer lazily from new CPU data; grid-size
+    ///     Determine the worldspace's LAND grid resolution and adopt the loader's triangle topology
+    ///     (<see cref="TerrainSurfaceTopology.ForRenderCache" /> for the live view, the game's for the windowless
+    ///     capture). When either differs, rebuild the shared index buffer lazily from new CPU data; grid-size
     ///     changes also resize the per-cell build scratch arrays.
     /// </summary>
-    private void EnsureGridSize(Dictionary<(int gx, int gy), CellRecord> cells)
+    private void EnsureGridSize(Dictionary<(int gx, int gy), CellRecord> cells, TerrainTriangleTopology topology)
     {
         var gridSize = TerrainConstants.LandGridSize;
         foreach (var cell in cells.Values)
@@ -559,9 +574,6 @@ internal sealed class TerrainRenderer12 : Abstractions.ITerrainRenderer
             }
         }
 
-        var topology = _renderCache is null
-            ? TerrainTriangleTopology.FixedSouthEastNorthWest
-            : TerrainSurfaceTopology.ForGame(_renderCache.Game);
         var gridChanged = gridSize != _gridSize;
         if (!gridChanged && topology == _triangleTopology)
         {

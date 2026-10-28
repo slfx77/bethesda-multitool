@@ -211,7 +211,8 @@ internal sealed class WorldTerrainNativeCapture12 : IDisposable
         _terrain = new TerrainRenderer12(_graphics.Gpu, _graphics.Recorder, _graphics.RingBuffer,
             _graphics.RootSignature, _graphics.DescriptorHeap, _graphics.DeletionQueue, _textures) { StreamingThrottled = false };
         _terrain.SetDebugModes(true, true);
-        _terrain.LoadData(sourceCells);
+        // The live view's topology for this game: the cache-less load alone draws the fixed diagonal.
+        _terrain.LoadData(sourceCells, TerrainSurfaceTopology.ForGame(game));
         if (references is not null)
         {
             _references = new WorldReferenceNativeCapture12();

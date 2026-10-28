@@ -1,12 +1,14 @@
 using System.Numerics;
 using BethesdaMultitool.Core.Games;
+using BethesdaMultitool.Core.WorldData;
 
 namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Terrain;
 
 /// <summary>
 ///     Triangle topology used to turn a LAND height grid into a renderable surface.
 ///     The legacy/default path keeps one south-east-to-north-west diagonal in every quad;
-///     Fallout: New Vegas alternates diagonals in a checkerboard.
+///     Fallout 3, New Vegas, Skyrim and Oblivion draw the engines' alternating checkerboard
+///     (docs/formats/landscape-triangulation-20261027.md).
 /// </summary>
 internal enum TerrainTriangleTopology
 {
@@ -21,19 +23,41 @@ internal enum TerrainTriangleTopology
 /// </summary>
 internal static class TerrainSurfaceTopology
 {
+    /// <summary>
+    ///     The diagonal <paramref name="game" />'s engine draws every LAND square with
+    ///     (docs/formats/landscape-triangulation-20261027.md); the 3D view, picking and the grass that stands on the
+    ///     drawn surface take it from here.
+    /// </summary>
     internal static TerrainTriangleTopology ForGame(BethesdaGame game)
     {
         return game switch
         {
-            // TESObjectLAND::GetCoordData in the recovered FNV executable alternates the diagonal by
-            // (quadX + quadY) parity. The 16-quad LAND quadrants have even width, so quadrant-local and
-            // cell-local parity are identical. FO3 parity 2026-08-10: FO3 retail x86 (0x007220D0)
-            // implements the SAME checkerboard — identical parity test, index sets, and 1/2048, 1/128,
-            // 17-stride constants (TestOutput/fo3-parity-2026-08/census/fo3-decompile-spotchecks.md).
-            BethesdaGame.FalloutNewVegas or BethesdaGame.Fallout3 =>
+            // Quadrant square (c, r), counted from the quadrant's south-west vertex, is drawn with the south-west to
+            // north-east diagonal when c + r is even and the south-east to north-west one when odd. Skyrim builds one
+            // 512-triangle list (InitSDM, TESV.map image 0x0050F1A6; the shipped 1.9.32 builds the same bytes;
+            // Special Edition's list is identical, its drawing use not traced) that every quadrant copies. Oblivion
+            // stores one 1,021-index strip (0x00B08BA8, MakeLandTriStrips 0x004BFF00) that Fallout 3 (0x01108990)
+            // and New Vegas (0x0118AE90; X360 big-endian) copy byte for byte. 16 and 32 are even, so quadrant, cell
+            // and world parity agree. GetCoordData's height query (Fallout 3 0x007220D0) takes the same triangle in
+            // every build read.
+            BethesdaGame.Fallout3 or BethesdaGame.FalloutNewVegas or BethesdaGame.Skyrim or BethesdaGame.Oblivion =>
                 TerrainTriangleTopology.AlternatingCheckerboard,
+            // Morrowind, Fallout 4, Fallout 76 and Starfield: unread.
             _ => TerrainTriangleTopology.FixedSouthEastNorthWest
         };
+    }
+
+    /// <summary>
+    ///     The topology a terrain consumer loaded with <paramref name="cache" /> draws or picks with: the cache's game
+    ///     (<see cref="ForGame" />), and the legacy fixed diagonal for a caller without a cache.
+    ///     <c>TerrainRenderer12.LoadData</c> and <see cref="TerrainRaycaster" /> both ask here, so drawing and picking
+    ///     cannot disagree.
+    /// </summary>
+    internal static TerrainTriangleTopology ForRenderCache(WorldRenderCache? cache)
+    {
+        return cache is null
+            ? TerrainTriangleTopology.FixedSouthEastNorthWest
+            : ForGame(cache.Game);
     }
 
     internal static bool UsesSouthwestNortheastDiagonal(
@@ -48,6 +72,10 @@ internal static class TerrainSurfaceTopology
     /// <summary>
     ///     Samples the exact plane of the selected heightfield triangle at a cell-local XY point.
     ///     Returns the same +Z-facing triangle normal used by the rendered index topology.
+    ///     A point on an interior grid line belongs to the square after it here (floor); the engines' GetCoordData
+    ///     gives the line and the one-unit band after it to the square before. Heights agree on the line itself; in
+    ///     the band, and for the face normal, they can differ (docs/formats/landscape-triangulation-20261027.md,
+    ///     section 2).
     /// </summary>
     internal static bool TrySampleTriangle(
         ReadOnlySpan<float> heights,
@@ -98,7 +126,7 @@ internal static class TerrainSurfaceTopology
         Vector3 v2;
         if (UsesSouthwestNortheastDiagonal(topology, quadX, quadY))
         {
-            // Even FNV quad: v00-v11 diagonal. GetCoordData selects the west triangle for
+            // Even checkerboard quad: v00-v11 diagonal. GetCoordData selects the west triangle for
             // fractionX <= fractionY and the south triangle otherwise.
             if (fractionX <= fractionY)
             {
@@ -121,7 +149,7 @@ internal static class TerrainSurfaceTopology
         }
         else if (fractionX + fractionY <= 1f)
         {
-            // Fixed/default diagonal, or an odd FNV quad: south-west triangle.
+            // Fixed/default diagonal, or an odd checkerboard quad: south-west triangle.
             height = h00 * (1f - fractionX - fractionY) +
                      h10 * fractionX +
                      h01 * fractionY;
@@ -131,7 +159,7 @@ internal static class TerrainSurfaceTopology
         }
         else
         {
-            // Fixed/default diagonal, or an odd FNV quad: north-east triangle.
+            // Fixed/default diagonal, or an odd checkerboard quad: north-east triangle.
             height = h01 * (1f - fractionX) +
                      h10 * (1f - fractionY) +
                      h11 * (fractionX + fractionY - 1f);
