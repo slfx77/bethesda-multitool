@@ -19,7 +19,8 @@
 
 ## 2. Position words and MIF indexing
 
-- Position words (DGROUP): C3D0 = x, C3D2 = eye height (Y down, 60 standing), C3D4 = z, C3DA = heading [read-from-code].
+- Working camera words (DGROUP): C3D0 = x, C3D2 = positive eye height above the floor (60 standing), C3D4 = z, C3DA = heading [read-from-code]. The native vertex frame remains Y down: AC55 adds the positive eye height to vertex Y before projection. Increasing the height therefore raises the camera.
+- The authoritative position is BA62/BA64/BA66. A3AA copies those three words into C3D0/C3D2/C3D4 before movement, and A3B6 copies them back afterward. Changing only C3D2 is overwritten on the next update. A controlled DOSBox 0.74 run of the original Steam ACD.EXE on 2026-10-27 confirmed that changing both height words and temporarily setting the falling step E8BE to zero holds an elevated view. This is an inspection technique, not evidence of a normally attainable player position. The original pose, falling step and experimental instruction bytes were restored; all 77 saved-game/configuration input hashes, including the owner's new `ChatGPT` save, remained unchanged. Compact observations and screenshots: `TestOutput/arena-exterior-sky-20261026/roof-runtime/`.
 - `0000:F697`: the plane lookup index is (z >> 7) * 256 + (x >> 7) * 2 [emulated: 256/256; transposed 0/256].
 - `2294:01D7`: the player's cell word is ((z >> 7) << 8) | (x >> 7) * 2 [emulated: 256/256; transposed 3/256]. v1.04 builds the same word in a different shape at `0000:C94D`.
 - `0000:4964`: "Your position is %d, %d." prints (column, row) = (x >> 7, z >> 7) [emulated: 64/64; (row, column) 0/64].
