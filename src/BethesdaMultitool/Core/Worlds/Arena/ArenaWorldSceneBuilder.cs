@@ -54,8 +54,14 @@ namespace BethesdaMultitool.Core.Worlds.Arena;
 ///         level's model document, in the default day, clear state, through the same .INF the voxel faces resolve
 ///         through (a generated city's or wilderness window's climate and weather .INF). The instance's bounds stay the
 ///         walk collision's, which a tall flat may rise above (NOAK2.IMG at x4 stands 592 units, 4.6 voxels); the walk collision
-///         blocks a MAP1 flat with F bit 0 as the game's diamond, through the same .INF. Not modeled: lights, the sky, fog and
+///         blocks a MAP1 flat with F bit 0 as the game's diamond, through the same .INF. Not modeled: lights, fog and
 ///         the chasm surfaces' animation (the scene readers draw frame 0), as the scene readers state.
+///     </para>
+///     <para>
+///         <b>Background.</b> A generated city's or wilderness window's scene declares ACD.EXE's exterior background as its
+///         screen background (<see cref="ArenaSkyBackground" />, docs/formats/arena-acd-exe-exterior-sky-20261026.md): the
+///         water below the horizon and the sky above it, the exterior's frame clear, drawn behind every voxel. Every other
+///         level keeps the viewer's clear color, and <see cref="ArenaWorldSceneResult.SkyReason" /> says why.
 ///     </para>
 /// </remarks>
 internal static class ArenaWorldSceneBuilder
@@ -66,8 +72,10 @@ internal static class ArenaWorldSceneBuilder
     /// <summary>Builds the scene of a loaded level.</summary>
     /// <param name="level">The level.</param>
     /// <param name="content">The provider that resolves the instance's model key.</param>
+    /// <param name="sky">The level's exterior background, or null to keep the viewer's clear color.</param>
     /// <returns>The scene document.</returns>
-    public static WorldSceneDocument Build(ArenaWorldLevel level, IWorldSceneContentProvider content)
+    public static WorldSceneDocument Build(ArenaWorldLevel level, IWorldSceneContentProvider content,
+        ArenaSkyRenderer? sky = null)
     {
         ArgumentNullException.ThrowIfNull(level);
         ArgumentNullException.ThrowIfNull(content);
@@ -82,7 +90,8 @@ internal static class ArenaWorldSceneBuilder
             StartPose = StartPose(level, collision),
             Collision = collision,
             Content = content,
-            MotionOptions = ArenaWalkMotion.Options
+            MotionOptions = ArenaWalkMotion.Options,
+            ScreenBackground = sky is null ? null : new ArenaSkyBackground(sky)
         };
     }
 
@@ -213,3 +222,9 @@ internal static class ArenaWorldSceneBuilder
         return best;
     }
 }
+
+/// <summary>An Arena scene and its background: the sky the document declares, or why it declares none.</summary>
+/// <param name="Document">The scene document.</param>
+/// <param name="Sky">The exterior background the document's screen background draws, or null.</param>
+/// <param name="SkyReason">Why there is no background, or null.</param>
+internal sealed record ArenaWorldSceneResult(WorldSceneDocument Document, ArenaSkyRenderer? Sky, string? SkyReason);

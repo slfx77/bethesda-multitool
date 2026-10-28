@@ -7,9 +7,11 @@ namespace BethesdaMultitool.Core.Formats.Arena;
 ///     <c>STAR1-8.IMG</c>. ACD.EXE v1.07 names them (DGROUP:D869 sun.img, D871 moon01.dfa, D87C
 ///     moon02.dfa, D890 star1.img with its digit patched '1'..'8' at 0000:E681..E6A2), loads them
 ///     in exteriors (0000:E5C9) and draws them from the sky pass 0000:E41A, which returns at once
-///     unless the weather byte [BB09] is 0 (clear): the sun by day (0000:E4D2), the two moons
-///     whenever they are above the horizon (0000:E46D, a frame chosen by the date), the stars only
-///     over a dark sky (the hooks 2294:03A1 and 2294:03D7). Each is a plain blit (0000:5A6A /
+///     unless the weather byte [BB09] is 0 (clear): the sun by day (0000:E4D2), moon 1 when its
+///     top-left x is not negative (0000:E4A4 / E4BD; a frame chosen by the date), moon 2 never from
+///     its own frame (0000:E6CB decodes it to 0xCCAE, the pointer's address, while the blit reads the
+///     buffer the pointer names; all three builds; docs/formats/arena-acd-exe-exterior-sky-20261026.md),
+///     the stars only over a dark sky (the hooks 2294:03A1 and 2294:03D7). Each is a plain blit (0000:5A6A /
 ///     5A66, index 0 transparent) with no light row and no night remap
 ///     (<c>TestOutput/arena-sprite-palettes-re-20261016-verify/VERDICT.txt</c> section 3.3, binding;
 ///     it refutes the investigator's "never named").

@@ -7,8 +7,11 @@ namespace BethesdaMultitool.Core.Formats.Arena.Generation;
 ///         The state is a u32 at DGROUP:91F6. Each call multiplies it by <see cref="Multiplier" />
 ///         modulo 2^32 and returns the NEW state's high word. There is no additive constant: the
 ///         routine is three 16-bit <c>mul</c> instructions and two stores, nothing else
-///         (0000:6E13..0000:6E31). A seed of 0 therefore stays 0 forever, which the game never
-///         hits because every generation seed is a coordinate pair or name bytes.
+///         (0000:6E13..0000:6E31). A seed of 0 therefore stays 0 forever, which generation never
+///         hits because every generation seed is a coordinate pair or name bytes; the exterior sky's
+///         loader does: every High Rock location seeds its horizon images with 0 (its record's +0x34
+///         word is gy x province), so the generator returns 0 until the date is added (verifier V-7,
+///         <see cref="ArenaSkyLoader" />).
 ///     </para>
 ///     <para>
 ///         0000:6EA8 is the public entry; it also has a buffered mode (DGROUP:91F0) that hands out

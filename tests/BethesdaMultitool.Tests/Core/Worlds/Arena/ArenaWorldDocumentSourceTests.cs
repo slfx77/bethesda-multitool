@@ -20,8 +20,9 @@ public sealed class ArenaWorldDocumentSourceTests
     ///     START.MIF through the registry, as Explore &gt; Maps opens it: the catalog carries the source's generation; the map
     ///     presentation pairs the entry with its document and a materialized bridge the host resolves unchanged; the start
     ///     point (native (192, 320) on the 4 x 3 map) is described at voxel column 1, row 2, the game's numbering; the scene
-    ///     presentation describes its one geometry element as 4 x 3 voxels and nothing else; and the browsed names START.MIF
-    ///     (loose) and WILD001.RMD (archived) name catalog entries.
+    ///     presentation describes its one geometry element as 4 x 3 voxels with its Background line (an interior keeps the
+    ///     viewer's clear color: <see cref="ArenaWorldSky.InteriorReason" />; review R-1) and nothing else; and the browsed
+    ///     names START.MIF (loose) and WILD001.RMD (archived) name catalog entries.
     /// </summary>
     [Fact]
     public async Task Registry_OpensTheInstall_AndPresentsStartMifInBothViews()
@@ -70,6 +71,7 @@ public sealed class ArenaWorldDocumentSourceTests
             new[]
             {
                 Property("Category", ArenaWorldInspection.GeometryCategory), Property("Size (voxels)", "4 x 3"),
+                Property(ArenaWorldSky.PropertyName, "none, the viewer's clear color: " + ArenaWorldSky.InteriorReason),
                 Property("Element ID", "0x4000000000000000")
             },
             geometry.Properties);

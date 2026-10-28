@@ -7,7 +7,9 @@ namespace BethesdaMultitool.Core.Worlds;
 ///     opaque texel of the color the game clears its 3D view to before the world draws, which is what the view shows
 ///     wherever no geometry covers it (docs/formats/classic-frame-clears-20261022.md). A Battlespire level, a Daggerfall
 ///     dungeon, a Shadowkey zone and an Oblivion PSP zone each declare one, with the color and the summary their game's
-///     rule gives; the Brotherhood of Steel clear keeps its own source (<c>BosLevelClearBackground</c>).
+///     rule gives; the Brotherhood of Steel clear keeps its own source (<c>BosLevelClearBackground</c>), and a Daggerfall
+///     exterior and an Arena city or wilderness window declare their game's sky instead (<c>DaggerfallSkyBackground</c>,
+///     <c>ArenaSkyBackground</c>).
 /// </summary>
 /// <remarks>
 ///     <para>
@@ -19,8 +21,9 @@ namespace BethesdaMultitool.Core.Worlds;
 ///     <para>
 ///         <b>Clock.</b> None: zero frames a second. <see cref="FirstFrame" /> is <see cref="FirstFrameNumber" /> (1), the
 ///         first frame both Redguard backgrounds declare (<c>RedguardSkyClock.FirstFrame</c>; a test keeps the two equal,
-///         and this generic type takes no dependency on Redguard's) and the Daggerfall exterior sky declares through this
-///         constant (<c>DaggerfallSkyBackground</c>, also without a clock), not 0: Shared's world presenter seeds its background
+///         and this generic type takes no dependency on Redguard's) and the Daggerfall and Arena exterior skies declare
+///         through this constant (<c>DaggerfallSkyBackground</c>, <c>ArenaSkyBackground</c>, both without a clock), not 0:
+///         Shared's world presenter seeds its background
 ///         counter with the first frame of the first source a shown scene declares and never resets it, and a Maps pane
 ///         keeps one presenter for every entry it shows (ClassicWorldMapPane), so a clear shown first in a pane seeds the
 ///         counter where a Redguard sky starts, and a Redguard world shown later opens on the frame RG.EXE draws first, the

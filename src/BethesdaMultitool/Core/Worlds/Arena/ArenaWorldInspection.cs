@@ -19,8 +19,10 @@ namespace BethesdaMultitool.Core.Worlds.Arena;
 ///     </para>
 ///     <para>
 ///         <b>Scene.</b> An Arena scene places one element, the level's voxel geometry
-///         (<see cref="ArenaWorldLegend.GeometryElement" />), described by its size in voxels; any other identity (a map
-///         marker carried over from 2D) has no scene element and no description.
+///         (<see cref="ArenaWorldLegend.GeometryElement" />), described by its size in voxels and the scene's background
+///         (a generated city's or wilderness window's exterior sky, else why the viewer's clear color shows;
+///         <see cref="ArenaWorldSky.Describe" />); any other identity (a map marker carried over from 2D) has no scene
+///         element and no description.
 ///     </para>
 /// </remarks>
 internal static class ArenaWorldInspection
@@ -53,15 +55,15 @@ internal static class ArenaWorldInspection
         };
     }
 
-    /// <summary>The scene presentation of an entry, describing its one geometry element.</summary>
+    /// <summary>The scene presentation of an entry, describing its one geometry element and the scene's background.</summary>
     /// <param name="entry">The entry, which offers a scene.</param>
-    /// <param name="scene">The entry's scene document (<see cref="ArenaWorldSceneBuilder" />).</param>
+    /// <param name="scene">The entry's scene and its background (<see cref="ArenaWorldSceneBuilder" />).</param>
     /// <returns>The presentation.</returns>
-    public static WorldScenePresentation ScenePresentation(WorldEntry entry, WorldSceneDocument scene)
+    public static WorldScenePresentation ScenePresentation(WorldEntry entry, ArenaWorldSceneResult scene)
     {
         ArgumentNullException.ThrowIfNull(entry);
         ArgumentNullException.ThrowIfNull(scene);
-        return new WorldScenePresentation(entry, scene)
+        return new WorldScenePresentation(entry, scene.Document)
         {
             DescribeElement = element => DescribeSceneElement(entry, scene, element)
         };
@@ -108,10 +110,10 @@ internal static class ArenaWorldInspection
 
     /// <summary>A scene element's inspection details, or null for an identity the scene does not place.</summary>
     /// <param name="entry">The entry the scene belongs to.</param>
-    /// <param name="scene">The scene document.</param>
+    /// <param name="scene">The scene and its background.</param>
     /// <param name="elementId">The element identity.</param>
-    /// <returns>The level geometry's details, or null.</returns>
-    public static MapInspectionDetails? DescribeSceneElement(WorldEntry entry, WorldSceneDocument scene,
+    /// <returns>The level geometry's details (its category, size, the scene's background and its identity), or null.</returns>
+    public static MapInspectionDetails? DescribeSceneElement(WorldEntry entry, ArenaWorldSceneResult scene,
         ulong elementId)
     {
         ArgumentNullException.ThrowIfNull(entry);
@@ -121,12 +123,13 @@ internal static class ArenaWorldInspection
             return null;
         }
 
-        var extent = scene.Bounds.Maximum - scene.Bounds.Minimum;
+        var extent = scene.Document.Bounds.Maximum - scene.Document.Bounds.Minimum;
         return new MapInspectionDetails(entry.Label,
         [
             new KeyValuePair<string, string>("Category", GeometryCategory),
             new KeyValuePair<string, string>("Size (voxels)",
                 string.Create(CultureInfo.InvariantCulture, $"{Voxels(extent.X)} x {Voxels(extent.Z)}")),
+            new KeyValuePair<string, string>(ArenaWorldSky.PropertyName, ArenaWorldSky.Describe(scene)),
             new KeyValuePair<string, string>("Element ID", ElementId(elementId))
         ]);
     }

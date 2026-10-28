@@ -17,8 +17,8 @@ internal sealed record ArenaWorldLocation(int Province, int Local, string Name, 
 
 /// <summary>
 ///     The entry point for listing and opening Arena's generated world from an install: it unpacks
-///     the executable (ACD.EXE first, then A.EXE), reads its generation tables, CITYDATA.00 (or CITYDATA.65
-///     when absent) and
+///     the executable (ACD.EXE first, then A.EXE), reads its generation tables (and the exterior sky's,
+///     <see cref="SkyTables" />), CITYDATA.00 (or CITYDATA.65 when absent) and
 ///     TERRAIN.IMG, and generates cities and wilderness windows on request through
 ///     <see cref="ArenaCityGenerator" />. Every table comes from the user's files at run time.
 ///     <para>
@@ -51,11 +51,14 @@ internal sealed class ArenaWorldGenerator : IDisposable
     /// <summary>The wilderness window the game opens when the player walks out of a city (217B:0122).</summary>
     public const int DefaultWindowCorner = 31;
 
-    private ArenaWorldGenerator(ArenaLevelLibrary library, string executablePath, ArenaCityGenerator cities)
+    private ArenaWorldGenerator(ArenaLevelLibrary library, string executablePath, ArenaCityGenerator cities,
+        ArenaSkyTables? skyTables, string? skyTablesUnavailableReason)
     {
         Library = library;
         ExecutablePath = executablePath;
         Cities = cities;
+        SkyTables = skyTables;
+        SkyTablesUnavailableReason = skyTablesUnavailableReason;
         WildernessDungeons = new ArenaWildernessDungeonFinder(cities, name => library.ReadFile(name, out _),
             library.ResolveInf);
         Locations = ListLocations(cities.CityData);
@@ -75,6 +78,16 @@ internal sealed class ArenaWorldGenerator : IDisposable
 
     /// <summary>The executable's tables.</summary>
     public ArenaGenerationTables Tables => Cities.Tables;
+
+    /// <summary>
+    ///     The exterior sky's tables from the same executable (<see cref="ArenaSkyTables" />), or null when they do not read
+    ///     (<see cref="SkyTablesUnavailableReason" />); a city needs none of them, so their failure never refuses the
+    ///     generator.
+    /// </summary>
+    public ArenaSkyTables? SkyTables { get; }
+
+    /// <summary>Why <see cref="SkyTables" /> is null, or null when they read.</summary>
+    public string? SkyTablesUnavailableReason { get; }
 
     /// <summary>The wilderness dungeon doors of each city's wilderness grid, with their seeds' inputs.</summary>
     public ArenaWildernessDungeonFinder WildernessDungeons { get; }
@@ -121,14 +134,14 @@ internal sealed class ArenaWorldGenerator : IDisposable
     public static ArenaWorldGenerator Open(ArenaLevelLibrary library, string? executablePath = null)
     {
         ArgumentNullException.ThrowIfNull(library);
-        var (path, tables) = ReadTables(library, executablePath);
+        var (path, tables, skyTables, skyTablesReason) = ReadTables(library, executablePath);
         var bytes = ReadCityData(library, out var cityDataName) ??
             throw new FileNotFoundException($"The install has no {CityDataName} or {CdCityDataName}.", CityDataName);
         var cityData = ArenaCityDataFile.Parse(bytes, cityDataName);
         var terrain = Require(library, TerrainName);
         var cities = new ArenaCityGenerator(tables, cityData, terrain, name => library.ReadFile(name, out _),
             library.ResolveInf);
-        return new ArenaWorldGenerator(library, path, cities);
+        return new ArenaWorldGenerator(library, path, cities, skyTables, skyTablesReason);
     }
 
     /// <summary>
@@ -194,10 +207,10 @@ internal sealed class ArenaWorldGenerator : IDisposable
     ///     The tables of the first executable that is a measured build: the one named, else ACD.EXE and then A.EXE as the
     ///     library holds them loose, each read only when the one before it is not a measured build. An executable's path is
     ///     <see cref="ArenaLevelLibrary.DataRoot" /> joined with its name, which for a disc image names the file inside the
-    ///     image.
+    ///     image. The exterior sky's tables come from the same unpacked image, or their reason when they do not read.
     /// </summary>
-    private static (string Path, ArenaGenerationTables Tables) ReadTables(ArenaLevelLibrary library,
-        string? executablePath)
+    private static (string Path, ArenaGenerationTables Tables, ArenaSkyTables? SkyTables, string? SkyTablesReason)
+        ReadTables(ArenaLevelLibrary library, string? executablePath)
     {
         var dataRoot = library.DataRoot;
         (string Path, string? LooseName)[] candidates = executablePath is not null
@@ -221,7 +234,9 @@ internal sealed class ArenaWorldGenerator : IDisposable
             try
             {
                 var exe = ArenaExeUnpacker.UnpackExecutable(bytes, Path.GetFileName(candidate));
-                return (candidate, ArenaGenerationTables.Read(exe));
+                var tables = ArenaGenerationTables.Read(exe);
+                var (skyTables, skyTablesReason) = ReadSkyTables(exe);
+                return (candidate, tables, skyTables, skyTablesReason);
             }
             catch (Exception e) when (e is NotSupportedException or InvalidDataException)
             {
@@ -235,6 +250,22 @@ internal sealed class ArenaWorldGenerator : IDisposable
         }
 
         throw new NotSupportedException($"No measured Arena executable in {dataRoot}: {first!.Message}", first);
+    }
+
+    /// <summary>
+    ///     The exterior sky's tables of an executable whose generation tables read, or why they do not: a city needs none of
+    ///     them, so a failure here is a reason, never a refusal of the generator.
+    /// </summary>
+    private static (ArenaSkyTables? Tables, string? Reason) ReadSkyTables(ArenaExeLoadImage exe)
+    {
+        try
+        {
+            return (ArenaSkyTables.Read(exe), null);
+        }
+        catch (Exception error) when (error is NotSupportedException or InvalidDataException)
+        {
+            return (null, error.Message);
+        }
     }
 
     /// <summary>Reads CITYDATA.00 first, or CITYDATA.65 only when the primary file is absent.</summary>

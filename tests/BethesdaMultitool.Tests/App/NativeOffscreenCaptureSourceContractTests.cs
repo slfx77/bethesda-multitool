@@ -30,14 +30,19 @@ public sealed class NativeOffscreenCaptureSourceContractTests
             "await capture.DisposeAsync()", "ExceptionDispatchInfo.Capture(failure).Throw()");
     }
 
-    /// <summary>Both captures acquire and capture only through the helper; neither constructs an input or a capture owner itself.</summary>
+    /// <summary>
+    ///     Both captures acquire and capture only through the helper; neither constructs an input or a capture owner itself.
+    ///     The pins read the code lines only (whole-line comments removed), so a capture that calls the factory still fails
+    ///     while a doc comment may name it, as the classic capture's remarks do since f6fa349a7. ⛔ Read whole, the text
+    ///     failed the factory pin on that cref with no call to the factory (package review PC-7).
+    /// </summary>
     /// <param name="fileName">The capture's source file.</param>
     [Theory]
     [InlineData("ShadowkeyNativeCapture.cs")]
     [InlineData("ClassicWorldNativeCapture.cs")]
     public void Captures_RouteThroughTheHelper(string fileName)
     {
-        var source = SourceContract.ReadAppSource(fileName);
+        var source = CodeLines(SourceContract.ReadAppSource(fileName));
         Assert.Contains("NativeOffscreenCapture.AdoptInSourceCoordinatesAsync(", source, StringComparison.Ordinal);
         Assert.Contains("NativeOffscreenCapture.CaptureAsync(", source, StringComparison.Ordinal);
         Assert.DoesNotContain("new NativeSceneInput(", source, StringComparison.Ordinal);
@@ -74,9 +79,10 @@ public sealed class NativeOffscreenCaptureSourceContractTests
         SourceContract.AssertContainsIgnoringWhitespace("IgnoreOutputAlpha = true", source);
         // The appearance carries the document's screen background (a Redguard world's sky), as the presenter's does:
         // without it a capture of a world with a sky is not the frame Explore > Maps shows (found 2026-10-20, when the
-        // cycle 25 capture gate matched a sky-less Redguard START exactly).
-        SourceContract.AssertContainsIgnoringWhitespace(
-            ".WithScreenBackground(presentation.Document.ScreenBackground)", source);
+        // cycle 25 capture gate matched a sky-less Redguard START exactly). Since c837ea76e CreateAppearance builds it for
+        // the capture and the catalog thumbnails, and the capture hands it the presentation's document.
+        SourceContract.AssertContainsIgnoringWhitespace("CreateAppearance(presentation.Document, camera)", source);
+        SourceContract.AssertContainsIgnoringWhitespace(".WithScreenBackground(document.ScreenBackground)", source);
         SourceContract.AssertContainsIgnoringWhitespace("writer.WriteStartObject(\"screenBackground\")", source);
     }
 
@@ -96,5 +102,36 @@ public sealed class NativeOffscreenCaptureSourceContractTests
             "else if (screenBackground is DaggerfallSkyBackground daggerfall)",
             "writer.WriteString(\"description\", daggerfall.Renderer.Summary());",
             "writer.WriteEndObject();");
+    }
+
+    /// <summary>
+    ///     The receipt describes an Arena exterior's background as it describes the Redguard and Daggerfall skies: the
+    ///     renderer's summary (the moment, the strip window, the sky objects, what is not drawn) inside the screenBackground
+    ///     object, after the Daggerfall branch; and the file imports the Arena worlds namespace, without which the Windows
+    ///     build does not compile (review R-2: <c>App/**</c> compiles only in the -Full build, so this text check is the
+    ///     default suite's one sight of it). ⛔ A description written outside the object would not be the background's, and
+    ///     a missing using passes every build the default suite runs.
+    /// </summary>
+    [Fact]
+    public void ClassicCapture_ReceiptDescribesTheArenaSky()
+    {
+        var source = SourceContract.ReadAppSource("ClassicWorldNativeCapture.cs");
+        SourceContract.AssertContainsIgnoringWhitespace("using BethesdaMultitool.Core.Worlds.Arena;", source);
+        SourceContract.AssertOrderIgnoringWhitespace(source,
+            "writer.WriteStartObject(\"screenBackground\")",
+            "if (screenBackground is RedguardSkyBackground sky)",
+            "else if (screenBackground is DaggerfallSkyBackground daggerfall)",
+            "else if (screenBackground is ArenaSkyBackground arena)",
+            "writer.WriteString(\"description\", arena.Renderer.Summary());",
+            "writer.WriteEndObject();");
+    }
+
+    /// <summary>The source without its whole-line comments (<c>//</c> and <c>///</c>): the code a pin is about.</summary>
+    /// <param name="source">The source text, LF line endings (<see cref="SourceContract.ReadAppSource" />).</param>
+    /// <returns>The other lines, joined with LF.</returns>
+    private static string CodeLines(string source)
+    {
+        return string.Join('\n', source.Split('\n')
+            .Where(static line => !line.TrimStart().StartsWith("//", StringComparison.Ordinal)));
     }
 }

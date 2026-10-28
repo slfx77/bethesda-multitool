@@ -12,7 +12,9 @@ namespace BethesdaMultitool.Tests.Core.Formats.Arena.Generation;
 ///     anchors the reader insists on are real strings (the first template format, the Imperial
 ///     skeleton, the first interior prefix, the first tavern prefix). The same contents can be planted
 ///     at another known build's offsets (<see cref="CreateImage(ArenaGenerationBuild)" />), which is how
-///     a test reaches a build-dependent rule such as <see cref="ArenaGenerationBuild.ForcesFirstTemples" />.
+///     a test reaches a build-dependent rule such as <see cref="ArenaGenerationBuild.ForcesFirstTemples" />. The exterior
+///     sky's tables are planted on request (<see cref="PlantSkyTables" />): a synthetic sine table and star seed, and the
+///     retail light and window ramps.
 /// </summary>
 internal static class ArenaSyntheticExecutable
 {
@@ -87,6 +89,61 @@ internal static class ArenaSyntheticExecutable
 
     /// <summary>The <c>%ct</c> words planted.</summary>
     public static IReadOnlyList<string> CityTypeWords { get; } = ["metro", "burg", "hamlet", "hamlet", "crypt"];
+
+    /// <summary>The exterior sky's star seed <see cref="PlantSkyTables" /> plants (the retail seed is 0x12345679).</summary>
+    public const uint SkyStarSeed = 0x2468ACE1;
+
+    /// <summary>
+    ///     The light ramp <see cref="PlantSkyTables" /> plants: the retail words (v1.07 DGROUP:3D46, equal in the three
+    ///     builds), rows 10 down to 0. The synthetic golden states were emulated over ACD.EXE's own image, whose ramp this
+    ///     is (the rig planted only the sine table and the star seed; review R-4).
+    /// </summary>
+    public static IReadOnlyList<ushort> SkyLightRampWords { get; } =
+    [
+        0x0A00, 0x0900, 0x0800, 0x0700, 0x0600, 0x0500, 0x0400, 0x0400, 0x0300, 0x0300, 0x0200, 0x0200, 0x0100, 0x0100,
+        0x0000, 0x0000
+    ];
+
+    /// <summary>The window color ramp planted after the light ramp: the retail 6-bit colors, (63, 41, 0) down to (3, 3, 0).</summary>
+    public static IReadOnlyList<(byte Red, byte Green, byte Blue)> SkyWindowRamp { get; } =
+    [
+        (63, 41, 0), (59, 39, 0), (55, 36, 0), (51, 34, 0), (47, 31, 0), (43, 29, 0), (39, 26, 0), (35, 24, 0),
+        (31, 21, 0), (27, 19, 0), (23, 16, 0), (19, 14, 0), (15, 11, 0), (11, 8, 0), (7, 5, 0), (3, 3, 0)
+    ];
+
+    /// <summary>
+    ///     The synthetic sine table (TestOutput/arena-exterior-sky-20261026/design/scripts/a_synth.py, sine_table): for t
+    ///     0 to 639, round(32,767 sin(2 pi t / 512)) (no value lies within 0.007 of a rounding tie), plus ((d &gt;&gt; 8) %
+    ///     3) - 1 when the xorshift32 stream of seed 2800 (one draw per entry, the new state) gives d &amp; 7 = 0, clamped
+    ///     to 16 bits; then entries 0, 256 and 512 set to 0, 128 to 32,767 and 384 to -32,768. It differs from round(32,767
+    ///     sin) on 61 entries and keeps the retail table's shape, so <see cref="ArenaSkyTables" /> accepts it.
+    /// </summary>
+    /// <returns>The 640 words.</returns>
+    public static short[] SkySine()
+    {
+        var x = 2800u;
+        var table = new short[ArenaSkyTables.SineEntries];
+        for (var entry = 0; entry < table.Length; entry++)
+        {
+            var value = (int)Math.Round(32767 * Math.Sin(2 * Math.PI * entry / 512));
+            x ^= x << 13;
+            x ^= x >> 17;
+            x ^= x << 5;
+            if ((x & 7) == 0)
+            {
+                value += (int)((x >> 8) % 3) - 1;
+            }
+
+            table[entry] = (short)Math.Clamp(value, short.MinValue, short.MaxValue);
+        }
+
+        table[0] = 0;
+        table[256] = 0;
+        table[512] = 0;
+        table[128] = short.MaxValue;
+        table[384] = short.MinValue;
+        return table;
+    }
 
     /// <summary>The planted image.</summary>
     public static byte[] CreateImage()
@@ -200,6 +257,40 @@ internal static class ArenaSyntheticExecutable
         WriteStrings(image, d + b.NameGenerator + 0x15, [NordSuffix]);
         WriteStrings(image, d + b.CityTypeWords, CityTypeWords);
         WriteStrings(image, d + b.ImperialPalaceLevel, [ImperialPalaceLevel]);
+        return image;
+    }
+
+    /// <summary>
+    ///     Plants the exterior sky's tables at a build's offsets (<see cref="ArenaGenerationBuild.SkySineTable" />,
+    ///     <see cref="ArenaGenerationBuild.SkyStarSeed" />, <see cref="ArenaGenerationBuild.SkyLightRamp" /> and the window
+    ///     ramp 0x20 bytes after it): <see cref="SkySine" />, <see cref="SkyStarSeed" />, <see cref="SkyLightRampWords" />
+    ///     and <see cref="SkyWindowRamp" />. None of them overlaps a generation table
+    ///     <see cref="CreateImage(ArenaGenerationBuild)" /> plants (the wilderness .INF names end 6 bytes before the ramp in
+    ///     v1.07).
+    /// </summary>
+    /// <param name="image">An image of the build's length.</param>
+    /// <param name="build">The build whose offsets to plant at.</param>
+    /// <returns>The same image.</returns>
+    public static byte[] PlantSkyTables(byte[] image, ArenaGenerationBuild build)
+    {
+        ArgumentNullException.ThrowIfNull(image);
+        ArgumentNullException.ThrowIfNull(build);
+        var d = build.DataSegmentImageOffset;
+        var sine = SkySine();
+        for (var entry = 0; entry < sine.Length; entry++)
+        {
+            BinaryPrimitives.WriteInt16LittleEndian(image.AsSpan(d + build.SkySineTable + 2 * entry), sine[entry]);
+        }
+
+        BinaryPrimitives.WriteUInt32LittleEndian(image.AsSpan(d + build.SkyStarSeed), SkyStarSeed);
+        for (var step = 0; step < SkyLightRampWords.Count; step++)
+        {
+            BinaryPrimitives.WriteUInt16LittleEndian(image.AsSpan(d + build.SkyLightRamp + 2 * step),
+                SkyLightRampWords[step]);
+            var at = d + build.SkyLightRamp + ArenaSkyTables.WindowRampOffset + 3 * step;
+            (image[at], image[at + 1], image[at + 2]) = SkyWindowRamp[step];
+        }
+
         return image;
     }
 

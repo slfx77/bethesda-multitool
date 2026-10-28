@@ -68,6 +68,9 @@ internal sealed class ArenaLocationRecord
     /// <summary>Province-local y (+0x28).</summary>
     public int Y => BinaryPrimitives.ReadUInt16LittleEndian(Bytes[0x28..]);
 
+    /// <summary>The province (+0x24), which the exterior sky reads as [A46] (Morrowind's volcano, 292B:029A).</summary>
+    public int Province => Bytes[0x24];
+
     /// <summary>The CITYDATA visibility byte (+0x2B).</summary>
     public int Visibility => Bytes[0x2B];
 
