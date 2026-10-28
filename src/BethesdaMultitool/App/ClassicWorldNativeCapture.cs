@@ -4,9 +4,11 @@ using System.Numerics;
 using System.Security.Cryptography;
 using System.Text.Json;
 using BethesdaMultitool.CLI.Commands.Render;
+using BethesdaMultitool.Core.Formats.Bsa.Index;
 using BethesdaMultitool.Core.Worlds;
 using BethesdaMultitool.Core.Worlds.Arena;
 using BethesdaMultitool.Core.Worlds.Battlespire;
+using BethesdaMultitool.Core.Worlds.Capture;
 using BethesdaMultitool.Core.Worlds.Daggerfall;
 using BethesdaMultitool.Core.Worlds.Redguard;
 using SharpGen.Runtime;
@@ -426,45 +428,18 @@ internal static class ClassicWorldNativeCapture
         }
     }
 
-    /// <summary>Hashes the profile's install markers under the opened root, the files that identified the game.</summary>
+    /// <summary>
+    ///     Hashes the profile's install markers under the opened root, the files that identified the game: under a tree's
+    ///     directory, or inside a disc image root as its members (<see cref="ClassicCaptureMarkers" />, psp-zone-export).
+    /// </summary>
     /// <param name="source">The world source, for the profile and root.</param>
     /// <param name="token">Cancellation during hashing.</param>
     /// <returns>One record per marker entry: the first existing alternative with its digest, or a note.</returns>
-    private static async Task<IReadOnlyList<ClassicWorldMarker>> HashMarkersAsync(ClassicWorldSource source,
+    private static Task<IReadOnlyList<ClassicCaptureMarker>> HashMarkersAsync(ClassicWorldSource source,
         CancellationToken token)
     {
-        var markers = new List<ClassicWorldMarker>();
-        foreach (var marker in source.Profile.InstallMarkers)
-        {
-            string? path = null;
-            foreach (var alternative in marker.Split('|'))
-            {
-                var candidate = Path.Combine(source.InstallRoot, alternative);
-                if (!File.Exists(candidate)) continue;
-                path = candidate;
-                break;
-            }
-
-            if (path is null)
-            {
-                markers.Add(new ClassicWorldMarker(marker, 0, null, "absent under the opened root"));
-                continue;
-            }
-
-            var length = new FileInfo(path).Length;
-            if (length > ClassicWorldNativeCaptureOptions.MaximumMarkerBytes)
-            {
-                markers.Add(new ClassicWorldMarker(path, length, null, "larger than the 256 MiB hash bound"));
-                continue;
-            }
-
-            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 65536,
-                FileOptions.Asynchronous | FileOptions.SequentialScan);
-            var hash = await SHA256.HashDataAsync(stream, token).ConfigureAwait(false);
-            markers.Add(new ClassicWorldMarker(path, length, Convert.ToHexStringLower(hash), null));
-        }
-
-        return markers;
+        return ClassicCaptureMarkers.HashAsync(source.Profile.InstallMarkers, source.InstallRoot, ArchiveReader.Opener,
+            ClassicWorldNativeCaptureOptions.MaximumMarkerBytes, token);
     }
 
     /// <summary>Proves the hashed markers are unchanged before any capture output is published.</summary>
@@ -472,16 +447,11 @@ internal static class ClassicWorldNativeCapture
     /// <param name="token">Cancellation during the final streaming comparison.</param>
     /// <returns>Completion only if every digested marker still has its digest.</returns>
     /// <exception cref="IOException">A marker's bytes changed during the capture.</exception>
-    private static async Task VerifyMarkersUnchangedAsync(IReadOnlyList<ClassicWorldMarker> markers,
+    private static Task VerifyMarkersUnchangedAsync(IReadOnlyList<ClassicCaptureMarker> markers,
         CancellationToken token)
     {
-        foreach (var marker in markers)
-        {
-            if (marker.Sha256 is not { } expected) continue;
-            using var stream = OpenBounded(marker.Path, ClassicWorldNativeCaptureOptions.MaximumMarkerBytes);
-            if (await HashAsync(stream, token).ConfigureAwait(false) != expected)
-                throw new IOException("Install marker bytes changed during capture: '" + marker.Path + "'.");
-        }
+        return ClassicCaptureMarkers.VerifyUnchangedAsync(markers, ArchiveReader.Opener,
+            ClassicWorldNativeCaptureOptions.MaximumMarkerBytes, token);
     }
 
     /// <summary>Opens a nonempty bounded file read-only and prevents cooperating Windows writers from changing it.</summary>
@@ -575,7 +545,7 @@ internal static class ClassicWorldNativeCapture
     /// <summary>Writes the hashed install markers.</summary>
     /// <param name="writer">The receipt writer.</param>
     /// <param name="markers">The markers.</param>
-    private static void WriteMarkers(Utf8JsonWriter writer, IReadOnlyList<ClassicWorldMarker> markers)
+    private static void WriteMarkers(Utf8JsonWriter writer, IReadOnlyList<ClassicCaptureMarker> markers)
     {
         writer.WriteStartArray("inputs");
         foreach (var marker in markers)
@@ -1010,13 +980,6 @@ internal static class ClassicWorldNativeCapture
     private sealed record ClassicWorldCamera(CameraNavigationState Camera, Vector3 Up, Vector3 Front,
         CameraMotionOptions Motion, string Framing);
 
-    /// <summary>One install marker: a hashed file, or the marker entry with a note.</summary>
-    /// <param name="Path">The file, or the marker entry when none of its alternatives exists.</param>
-    /// <param name="Length">The file's length, or zero.</param>
-    /// <param name="Sha256">The digest, or null with a note.</param>
-    /// <param name="Note">Why there is no digest.</param>
-    private sealed record ClassicWorldMarker(string Path, long Length, string? Sha256, string? Note);
-
     /// <summary>Elapsed milliseconds per phase.</summary>
     /// <param name="InstallMs">Resolving the install and hashing its markers.</param>
     /// <param name="CatalogMs">Loading the catalog and selecting the entry.</param>
@@ -1046,7 +1009,7 @@ internal static class ClassicWorldNativeCapture
     /// <param name="PngSha256">Its digest.</param>
     /// <param name="Timings">The phase timings.</param>
     private sealed record ClassicWorldReceiptInput(ClassicWorldNativeCaptureOptions Options,
-        ClassicWorldCaptureInstall Install, IReadOnlyList<ClassicWorldMarker> Markers, WorldCatalog Catalog,
+        ClassicWorldCaptureInstall Install, IReadOnlyList<ClassicCaptureMarker> Markers, WorldCatalog Catalog,
         WorldEntry Entry, WorldScenePresentation Presentation, ClassicWorldComposition Composition,
         ClassicWorldCamera Camera, NativeSceneCaptureRequest Request, DecodedImage Image, string Adapter,
         string PngPath, long PngLength, string PngSha256, ClassicWorldTimings Timings);

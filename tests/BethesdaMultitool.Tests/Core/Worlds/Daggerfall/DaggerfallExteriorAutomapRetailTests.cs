@@ -217,7 +217,10 @@ public sealed class DaggerfallExteriorAutomapRetailTests
         Assert.NotNull(map);
         var layer = Assert.Single(map.Document.Layers,
             static candidate => candidate.Id == DaggerfallExteriorMapBuilder.GameColorsLayerId);
-        Assert.True(layer.Visible);
+        // Hidden under the textured top view, one click away (owner call O-1); the top view is the visible default.
+        Assert.False(layer.Visible);
+        Assert.True(Assert.Single(map.Document.Layers,
+            static candidate => candidate.Id == DaggerfallExteriorTopView.TopLayerId).Visible);
         Assert.Null(layer.ExclusiveGroupId);
         Assert.Equal(SupersededByTheGameLayer, layer.SupersedesLayerIds);
         Assert.False(DiagnosticLayer(map.Document).Visible);
@@ -232,7 +235,9 @@ public sealed class DaggerfallExteriorAutomapRetailTests
         Assert.NotNull(holdMap);
         Assert.DoesNotContain(holdMap.Document.Layers,
             static candidate => candidate.Id == DaggerfallExteriorMapBuilder.GameColorsLayerId);
-        Assert.True(DiagnosticLayer(holdMap.Document).Visible);
+        Assert.False(DiagnosticLayer(holdMap.Document).Visible);
+        Assert.True(Assert.Single(holdMap.Document.Layers,
+            static candidate => candidate.Id == DaggerfallExteriorTopView.TopLayerId).Visible);
     }
 
     /// <summary>

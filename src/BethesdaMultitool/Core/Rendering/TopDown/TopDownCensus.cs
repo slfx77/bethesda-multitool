@@ -67,6 +67,24 @@ internal sealed class TopDownCensus
     /// <summary>Kept triangles whose finest-level pixel spans more than one texel along an axis (a box average).</summary>
     public long MinifiedTriangles { get; internal set; }
 
+    /// <summary>
+    ///     Kept triangles whose map-space bounding box leaves the ladder's bounds on any side; the rasterizer draws only
+    ///     what lies inside, so a nonzero count names surfaces the top view cuts off.
+    /// </summary>
+    public long TrianglesOutsideLadder { get; internal set; }
+
+    /// <summary>
+    ///     Triangles of the source set a height cut dropped whole, no corner below it
+    ///     (<see cref="TopDownSurfaceSet.Below" />); 0 for a set the builder made.
+    /// </summary>
+    public long TrianglesAboveCut { get; internal set; }
+
+    /// <summary>
+    ///     Triangles of the source set a height cut clipped (some corners below it, some not), each kept as the one or two
+    ///     triangles of its part below the cut (<see cref="TopDownSurfaceSet.Below" />); 0 for a set the builder made.
+    /// </summary>
+    public long TrianglesClipped { get; internal set; }
+
     /// <summary>Whether coarser levels render directly (<see cref="TopDownSurfaceSet.HasDirectPath" />).</summary>
     public bool DirectPath { get; internal set; }
 
@@ -117,6 +135,33 @@ internal sealed class TopDownCensus
     internal void Fail(string modelKey, string reason)
     {
         _failures.Add((modelKey, reason));
+    }
+
+    /// <summary>
+    ///     A census for a height cut of this census's set (<see cref="TopDownSurfaceSet.Below" />): the walk's counts and the
+    ///     failed instances copied; the kept, minified and outside counts, the per-material counts and every direct-path
+    ///     field left at their defaults, for the cut set to fill.
+    /// </summary>
+    /// <returns>The new census.</returns>
+    internal TopDownCensus CopyForCut()
+    {
+        var copy = new TopDownCensus
+        {
+            Instances = Instances,
+            TrianglesSeen = TrianglesSeen,
+            DroppedByFacing = DroppedByFacing,
+            DroppedByReflectionRule = DroppedByReflectionRule,
+            HiddenNodes = HiddenNodes,
+            BillboardNodes = BillboardNodes,
+            NonRenderPrimitives = NonRenderPrimitives,
+            RefusedSkinTriangles = RefusedSkinTriangles,
+            OtherCoordinateSetMaterials = OtherCoordinateSetMaterials,
+            LayeredMaterials = LayeredMaterials,
+            RoutedVertexColorMaterials = RoutedVertexColorMaterials,
+            UndecodedImages = UndecodedImages
+        };
+        copy._failures.AddRange(_failures);
+        return copy;
     }
 
     internal TopDownMaterialCensus Material(string name)

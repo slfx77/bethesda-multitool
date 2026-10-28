@@ -18,9 +18,14 @@ namespace BethesdaMultitool.Core.Worlds.OblivionPsp;
 ///         <c>USRDIR\GR.ARC</c> and <c>GR.ARC</c>, so a caller may also hand it the <c>PSP_GAME</c> or <c>USRDIR</c>
 ///         directory. An image (<c>.iso</c>, or the <c>.chd</c> the corpus stores; the root the disc probe names for a
 ///         UMD image that is the install) holds it at <c>PSP_GAME/USRDIR/GR.ARC</c>, the path its install markers name.
+///         Since psp-zone-export the root may also be the pack's own file (<c>GR.ARC</c>, recognized by
+///         <see cref="OblivionPspArchive.TryProbe" />, its content, never its name), which the scene reader's zone source
+///         opens; its <see cref="PackPath" /> is then that file's full path, as in the tree, so a zone's document names its
+///         source alike. Explore and <c>render classic-world</c> open only detected install roots, a tree or an image.
 ///     </para>
 ///     <para>
-///         An install over an image holds the image open until it is disposed; one over a tree holds nothing open.
+///         An install over an image holds the image open until it is disposed; one over a tree or a pack file holds
+///         nothing open.
 ///     </para>
 /// </remarks>
 internal sealed class OblivionPspWorldInstall : IDisposable
@@ -97,13 +102,13 @@ internal sealed class OblivionPspWorldInstall : IDisposable
         return null;
     }
 
-    /// <summary>Opens the install: finds and parses the pack, in a tree or inside an image.</summary>
-    /// <param name="root">The install root: a tree's directory or a disc image.</param>
+    /// <summary>Opens the install: finds and parses the pack, in a tree, as the pack's own file or inside an image.</summary>
+    /// <param name="root">The install root: a tree's directory, a <c>GR.ARC</c> pack file or a disc image.</param>
     /// <returns>The install, which the caller disposes.</returns>
     /// <exception cref="DirectoryNotFoundException">The root is neither a directory nor a file.</exception>
     /// <exception cref="FileNotFoundException">The root holds no pack.</exception>
     /// <exception cref="InvalidDataException">
-    ///     The root is a file that is no disc image the scene reader opens, or the pack does not parse.
+    ///     The root is a file that is neither a pack nor a disc image the scene reader opens, or the pack does not parse.
     /// </exception>
     public static OblivionPspWorldInstall Open(string root)
     {
@@ -120,15 +125,68 @@ internal sealed class OblivionPspWorldInstall : IDisposable
             throw new DirectoryNotFoundException("The Oblivion PSP install root does not exist: " + root);
         }
 
+        if (OblivionPspArchive.TryProbe(root))
+        {
+            return new OblivionPspWorldInstall(Path.GetFullPath(root), OblivionPspPackSource.OpenFile(root));
+        }
+
         if (!SceneDiscImage.IsDiscImage(root))
         {
             throw new InvalidDataException("The Oblivion PSP install " + root + " is neither a directory nor " +
-                                           SceneDiscImage.Kinds + ".");
+                                           SceneDiscImage.Kinds + " nor a " + PackFileName + " pack.");
         }
 
         var image = OblivionPspPackSource.TryOpenInImage(ArchiveReader.Opener, root) ?? throw new FileNotFoundException(
             "The Oblivion PSP disc image holds no " + OblivionPspPackSource.InstallPath + ": " + root);
         return new OblivionPspWorldInstall(root, image);
+    }
+
+    /// <summary>
+    ///     Opens the install when the root holds a pack, else answers null: a directory whose <see cref="FindPack" /> finds
+    ///     a file <see cref="OblivionPspArchive.TryProbe" /> accepts, a file that probe accepts, or a disc image holding
+    ///     <see cref="OblivionPspPackSource.InstallPath" /> that parses. An image that does not mount, or whose pack does
+    ///     not parse, answers null too (review R-22): the scene shell's other containers then report it as before.
+    /// </summary>
+    /// <param name="root">The candidate root.</param>
+    /// <returns>The install, which the caller disposes, or null.</returns>
+    /// <exception cref="InvalidDataException">A tree's or a file's pack passed the probe and then does not parse.</exception>
+    public static OblivionPspWorldInstall? TryOpen(string root)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(root);
+        if (Directory.Exists(root))
+        {
+            var pack = FindPack(root);
+            return pack is not null && OblivionPspArchive.TryProbe(pack)
+                ? new OblivionPspWorldInstall(root, OblivionPspPackSource.OpenFile(pack))
+                : null;
+        }
+
+        if (!File.Exists(root))
+        {
+            return null;
+        }
+
+        if (OblivionPspArchive.TryProbe(root))
+        {
+            return new OblivionPspWorldInstall(Path.GetFullPath(root), OblivionPspPackSource.OpenFile(root));
+        }
+
+        if (!SceneDiscImage.IsDiscImage(root))
+        {
+            return null;
+        }
+
+        try
+        {
+            return OblivionPspPackSource.TryOpenInImage(ArchiveReader.Opener, root) is { } image
+                ? new OblivionPspWorldInstall(root, image)
+                : null;
+        }
+        catch (Exception error) when (error is InvalidDataException or IOException or NotSupportedException or
+                                          UnauthorizedAccessException)
+        {
+            return null;
+        }
     }
 
     /// <summary>Reads an entry's bytes.</summary>

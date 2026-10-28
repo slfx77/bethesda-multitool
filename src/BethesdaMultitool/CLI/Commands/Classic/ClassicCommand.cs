@@ -2331,6 +2331,14 @@ public static class ClassicCommand
             Description = CliText.Get("Cli_ClassicCommand_CreateMapExportCommand_weatherOption_Help"),
             DefaultValueFactory = _ => 0
         };
+        var worldEntryOption = new Option<string?>("--world-entry")
+        {
+            Description = CliText.Get("Cli_ClassicCommand_CreateMapExportCommand_worldEntryOption_Help")
+        };
+        var storeyOption = new Option<string?>("--storey")
+        {
+            Description = CliText.Get("Cli_ClassicCommand_CreateMapExportCommand_storeyOption_Help")
+        };
         command.Arguments.Add(inputArg);
         command.Options.Add(entryOption);
         command.Options.Add(outputOption);
@@ -2339,19 +2347,56 @@ public static class ClassicCommand
         command.Options.Add(thinWallsOption);
         command.Options.Add(locationOption);
         command.Options.Add(weatherOption);
-        command.SetAction((parseResult, _) => Guarded(() => RunMapExport(
-            parseResult.GetValue(inputArg)!,
-            parseResult.GetValue(entryOption),
-            parseResult.GetValue(outputOption)!,
-            parseResult.GetValue(scaleOption),
-            parseResult.GetValue(locationOption),
-            parseResult.GetValue(weatherOption),
-            new ArenaMapExportStyle(
-                string.Equals(parseResult.GetValue(colorsOption), DiagnosticColors, StringComparison.Ordinal),
-                !string.Equals(parseResult.GetValue(thinWallsOption), "off", StringComparison.Ordinal))
+        command.Options.Add(worldEntryOption);
+        command.Options.Add(storeyOption);
+        command.SetAction((parseResult, _) =>
+        {
+            var worldEntry = parseResult.GetValue(worldEntryOption);
+            var storey = parseResult.GetValue(storeyOption);
+            if (worldEntry is not null)
             {
-                Automap = string.Equals(parseResult.GetValue(colorsOption), AutomapColors, StringComparison.Ordinal)
-            })));
+                // An Arena or file option given explicitly with a world entry is a usage error (review DR-N3: --weather
+                // and --thin-walls have defaults, so only the parse result says whether they were given).
+                Option[] arenaOptions = [entryOption, locationOption, weatherOption, thinWallsOption];
+                return Guarded(() =>
+                {
+                    var given = arenaOptions.Where(option => parseResult.GetResult(option) is { Implicit: false })
+                        .Select(static option => option.Name).ToList();
+                    if (given.Count > 0)
+                    {
+                        throw new InvalidOperationException("--world-entry draws a Daggerfall world entry's map; it " +
+                                                            "takes no " + string.Join(", ", given) + ".");
+                    }
+
+                    PrintLayers(DaggerfallTopViewCommandSupport.Export(parseResult.GetValue(inputArg)!, worldEntry,
+                        storey, parseResult.GetValue(colorsOption)!, parseResult.GetValue(scaleOption),
+                        parseResult.GetValue(outputOption)!));
+                });
+            }
+
+            return Guarded(() =>
+            {
+                if (storey is not null)
+                {
+                    throw new InvalidOperationException("--storey needs --world-entry (a Daggerfall dungeon entry).");
+                }
+
+                RunMapExport(
+                    parseResult.GetValue(inputArg)!,
+                    parseResult.GetValue(entryOption),
+                    parseResult.GetValue(outputOption)!,
+                    parseResult.GetValue(scaleOption),
+                    parseResult.GetValue(locationOption),
+                    parseResult.GetValue(weatherOption),
+                    new ArenaMapExportStyle(
+                        string.Equals(parseResult.GetValue(colorsOption), DiagnosticColors, StringComparison.Ordinal),
+                        !string.Equals(parseResult.GetValue(thinWallsOption), "off", StringComparison.Ordinal))
+                    {
+                        Automap = string.Equals(parseResult.GetValue(colorsOption), AutomapColors,
+                            StringComparison.Ordinal)
+                    });
+            });
+        });
         return command;
     }
 

@@ -81,13 +81,17 @@ internal sealed record OblivionPspPlacedObjectOutput(
 ///     <para>
 ///         <b>Alpha and draw state</b>: an in-place or default-callback atomic takes the world's classes
 ///         (<see cref="OblivionPspWorldAlpha" />, with geometry flags; ⚠ one lowered to Blend writes no depth where the game
-///         writes it, since Shared ties the depth write to the alpha mode); a deferred atomic draws Blend (the deferred flush
-///         writes no depth, as Shared's Blend does), Opaque for table entry 4; ⚠ the game's ADDITIVE entries 2 and 3
-///         (SRCALPHA / ONE) are drawn as Blend over the same alpha, a stated approximation (<see cref="AdditiveCode" />), and
-///         so are the table-0 atomics, whose blend the game inherits from the previously flushed item
-///         (<see cref="OblivionPspAtomicDrawClass.InheritsFlushBlend" />). Two-sided when the atomic's cull is CULLNONE. The
-///         deferred list's order (reverse push, unsorted), the zone fog on in-place atomics, the exact blend words and these
-///         approximations are native rows (<see cref="OblivionPspPlacedObjectNativeState" />).
+///         writes it, since Shared ties the depth write to the alpha mode); a deferred atomic draws through its table entry
+///         (<see cref="OblivionPspBlendTableRules" />, chosen by the pack's persistent-stream row): Additive for entries 2,
+///         3 and 5 (ALPHA(ADD, SRC_ALPHA, FIX) with DFIX 0xFFFFFF, out = src x As + dst, depth writes off, as Shared's
+///         Additive draws it; <see cref="AdditiveCode" />), Opaque for entry 4, Blend otherwise (the deferred flush writes
+///         no depth, as Shared's Blend does); an in-place-table atomic likewise, except through entry 0, which keeps the
+///         world's classes. ⚠ Table 0 inherits the previously flushed item's blend
+///         (<see cref="OblivionPspBlendTableRules.InheritsFlushBlend" />) and is drawn Blend over its own alpha; the June 2006
+///         build's entry 3 subtracts (REVERSE_SUBTRACT) and is drawn Blend (<see cref="SubtractiveCode" />); the GE adds
+///         stored 8-bit values where Shared adds linear ones into an sRGB target (stated). Two-sided when the atomic's cull is
+///         CULLNONE. The deferred list's order (reverse push, unsorted), the zone fog on in-place atomics, the exact blend
+///         words and these approximations are native rows (<see cref="OblivionPspPlacedObjectNativeState" />).
 ///     </para>
 ///     <para>
 ///         <b>Sky domes</b> (<see cref="OblivionPspPlacedObjectSet.SkyDomes" />; verdict claim 18): each dome is a root node
@@ -118,8 +122,14 @@ internal static class OblivionPspPlacedObjectModel
     /// <summary>A placed model that does not read and is not drawn.</summary>
     public const string ModelUnreadCode = "bmt.oblivionpsp.objects.model-unread";
 
-    /// <summary>The additive deferred atomics drawn as alpha blend (stated approximation).</summary>
+    /// <summary>
+    ///     The additive atomics (table entries 2, 3 and 5), drawn with Shared's additive blend (information, with the stated
+    ///     equation and domain caveats).
+    /// </summary>
     public const string AdditiveCode = "bmt.oblivionpsp.objects.additive";
+
+    /// <summary>The June 2006 build's subtractive atomics (table entry 3), drawn as alpha blend (warning).</summary>
+    public const string SubtractiveCode = "bmt.oblivionpsp.objects.subtractive";
 
     /// <summary>MatFX materials with a UV animation, drawn at the identity transform (not a time of the animation).</summary>
     public const string UvAnimationCode = "bmt.oblivionpsp.objects.uv-animation";
@@ -176,7 +186,8 @@ internal static class OblivionPspPlacedObjectModel
         var placementNodes = new int?[placements.Count];
         var atomicNodes = new Dictionary<(int Placement, int Atomic), OblivionPspAtomicNode>();
         var materials = new Dictionary<MaterialKey, int>();
-        var tally = new Tally();
+        var rules = OblivionPspBlendTableRules.For(geometry.Chain.Persistent.List);
+        var tally = new Tally(rules);
         for (var index = 0; index < placements.Count; index++)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -200,7 +211,7 @@ internal static class OblivionPspPlacedObjectModel
 
             foreach (var atomic in drawn)
             {
-                var mesh = Mesh(placement, atomic, content, materials, tally);
+                var mesh = Mesh(placement, atomic, content, materials, rules, tally);
                 int? meshIndex = null;
                 if (mesh is not null)
                 {
@@ -237,7 +248,7 @@ internal static class OblivionPspPlacedObjectModel
             tally.CountSky(drawn.Count);
             foreach (var atomic in drawn)
             {
-                var mesh = Mesh(dome, atomic, content, materials, tally);
+                var mesh = Mesh(dome, atomic, content, materials, rules, tally);
                 int? meshIndex = null;
                 if (mesh is not null)
                 {
@@ -278,33 +289,29 @@ internal static class OblivionPspPlacedObjectModel
     }
 
     /// <summary>
-    ///     The portable alpha mode of a placed atomic's material (see the type remarks): a deferred atomic Blend (Opaque for
-    ///     table entry 4), an in-place table entry other than 0 likewise, every other atomic the world's classes.
+    ///     The portable alpha mode of a placed atomic's material (see the type remarks): a deferred atomic, and an
+    ///     in-place-table atomic through an entry other than 0, by what its table entry draws
+    ///     (<see cref="OblivionPspBlendTableRules.Of" />): Opaque for an opaque entry, Additive for an additive one, Blend for
+    ///     every other (inherited, alpha, subtractive, fade); every other atomic the world's classes.
     /// </summary>
+    /// <param name="rules">The pack's blend table rule.</param>
     /// <param name="draw">The atomic's draw class.</param>
     /// <param name="texel">The bound raster's texel alpha, Opaque when nothing binds.</param>
     /// <param name="materialAlpha">The material color's alpha byte.</param>
     /// <param name="materialAlphaApplies">Whether the GE multiplies it in (unlit, or lit with the geometry's 0x40).</param>
     /// <param name="prelitBelowOpaque">Whether a prelit corner of the material's triangles is below 255.</param>
     /// <returns>The mode.</returns>
-    public static SceneAlphaMode AlphaMode(OblivionPspAtomicDrawClass draw, OblivionPspTexelAlpha texel,
-        byte materialAlpha, bool materialAlphaApplies, bool prelitBelowOpaque)
+    public static SceneAlphaMode AlphaMode(OblivionPspBlendTableRules rules, OblivionPspAtomicDrawClass draw,
+        OblivionPspTexelAlpha texel, byte materialAlpha, bool materialAlphaApplies, bool prelitBelowOpaque)
     {
-        var table = draw.Kind is OblivionPspAtomicDrawKind.Deferred or OblivionPspAtomicDrawKind.InPlaceTable
-            ? draw.BlendTable
-            : null;
-        if (table == OblivionPspAtomicDrawClass.OpaqueTable)
+        ArgumentNullException.ThrowIfNull(rules);
+        return rules.Of(draw) switch
         {
-            return SceneAlphaMode.Opaque;
-        }
-
-        if (draw.Kind == OblivionPspAtomicDrawKind.Deferred ||
-            (table is { } entry && entry != OblivionPspAtomicDrawClass.InheritedTable))
-        {
-            return SceneAlphaMode.Blend;
-        }
-
-        return OblivionPspWorldAlpha.Mode(texel, materialAlpha, materialAlphaApplies, prelitBelowOpaque);
+            OblivionPspTableBlend.Opaque => SceneAlphaMode.Opaque,
+            OblivionPspTableBlend.Additive => SceneAlphaMode.Additive,
+            null => OblivionPspWorldAlpha.Mode(texel, materialAlpha, materialAlphaApplies, prelitBelowOpaque),
+            _ => SceneAlphaMode.Blend
+        };
     }
 
     /// <summary>A node label for an atomic: its placement's label and its index.</summary>
@@ -314,18 +321,20 @@ internal static class OblivionPspPlacedObjectModel
     }
 
     /// <summary>
-    ///     Whether an atomic the game draws in place, with depth writes on, has a material lowered to Blend, which writes no
-    ///     depth in Shared (the approximated native row <c>depth/in-place-blend</c>).
+    ///     Whether an atomic the game draws in place, with depth writes on, has a material lowered to Blend or Additive,
+    ///     neither of which writes depth in Shared (the approximated native row <c>depth/in-place-blend</c>).
     /// </summary>
     private static bool BlendsInPlace(OblivionPspPlacedAtomic atomic, SceneMesh? mesh, OblivionPspModelContent content)
     {
         return mesh is not null && !atomic.DrawClass.IsDeferred && mesh.Primitives.Any(primitive =>
-            primitive.MaterialIndex is { } material && content.Materials[material].AlphaMode == SceneAlphaMode.Blend);
+            primitive.MaterialIndex is { } material &&
+            content.Materials[material].AlphaMode is SceneAlphaMode.Blend or SceneAlphaMode.Additive);
     }
 
     /// <summary>One atomic's mesh: a primitive per material slot with a triangle, or null without one.</summary>
     private static SceneMesh? Mesh(OblivionPspPlacement placement, OblivionPspPlacedAtomic atomic,
-        OblivionPspModelContent content, Dictionary<MaterialKey, int> materials, Tally tally)
+        OblivionPspModelContent content, Dictionary<MaterialKey, int> materials, OblivionPspBlendTableRules rules,
+        Tally tally)
     {
         var geometry = atomic.Geometry.Geometry;
         var bySlot = new List<RwTriangle>?[atomic.Materials.Count];
@@ -351,7 +360,7 @@ internal static class OblivionPspPlacedObjectModel
 
             var material = atomic.Materials[slot];
             tally.CountMaterial(atomic, material);
-            var materialIndex = MaterialIndex(atomic, material, triangles, shading, content, materials, tally);
+            var materialIndex = MaterialIndex(atomic, material, triangles, shading, content, materials, rules, tally);
             primitives.Add(Primitive(material, triangles, shading, materialIndex));
         }
 
@@ -362,7 +371,7 @@ internal static class OblivionPspPlacedObjectModel
 
     private static int MaterialIndex(OblivionPspPlacedAtomic atomic, OblivionPspPlacedMaterial material,
         List<RwTriangle> triangles, AtomicShading shading, OblivionPspModelContent content,
-        Dictionary<MaterialKey, int> materials, Tally tally)
+        Dictionary<MaterialKey, int> materials, OblivionPspBlendTableRules rules, Tally tally)
     {
         var texture = shading.Textured ? material.Texture?.Texture : null;
         int? image = null;
@@ -382,8 +391,8 @@ internal static class OblivionPspPlacedObjectModel
             prelit[triangle.V0 * 4 + 3] < byte.MaxValue || prelit[triangle.V1 * 4 + 3] < byte.MaxValue ||
             prelit[triangle.V2 * 4 + 3] < byte.MaxValue);
         var applies = !atomic.Lighting.IsLit || shading.Modulate;
-        var mode = AlphaMode(atomic.DrawClass, texture?.Alpha ?? OblivionPspTexelAlpha.Opaque, material.Color.Alpha,
-            applies, prelitBelow);
+        var mode = AlphaMode(rules, atomic.DrawClass, texture?.Alpha ?? OblivionPspTexelAlpha.Opaque,
+            material.Color.Alpha, applies, prelitBelow);
         var name = MaterialName(material);
         var key = new MaterialKey(name, image, sampler, mode, atomic.DrawClass.Cull == OblivionPspAtomicCull.None);
         if (materials.TryGetValue(key, out var index))
@@ -487,8 +496,9 @@ internal static class OblivionPspPlacedObjectModel
         }
     }
 
-    /// <summary>The counts the diagnostics report.</summary>
-    private sealed class Tally
+    /// <summary>The counts the diagnostics report, the additive and subtractive ones by the pack's blend table rule.</summary>
+    /// <param name="rules">The pack's blend table rule.</param>
+    private sealed class Tally(OblivionPspBlendTableRules rules)
     {
         private readonly List<string> _refused = [];
         private readonly List<string> _texture = [];
@@ -503,6 +513,7 @@ internal static class OblivionPspPlacedObjectModel
         private int _skinned;
         private int _skyAtomics;
         private int _skyDomes;
+        private int _subtractive;
         private int _unrendered;
         private int _uvAnimated;
 
@@ -552,7 +563,8 @@ internal static class OblivionPspPlacedObjectModel
 
         public void CountAtomic(OblivionPspPlacedAtomic atomic)
         {
-            _additive += atomic.DrawClass.IsAdditive ? 1 : 0;
+            _additive += rules.IsAdditive(atomic.DrawClass) ? 1 : 0;
+            _subtractive += rules.IsSubtractive(atomic.DrawClass) ? 1 : 0;
             _skinned += atomic.IsSkinned ? 1 : 0;
             if (atomic.Lighting.IsLit && atomic.Geometry.Geometry.Normals is { } normals &&
                 normals.Any(static normal =>
@@ -591,11 +603,22 @@ internal static class OblivionPspPlacedObjectModel
                 .Select(static text => Information(TextureUnboundCode, text)));
             if (_additive > 0)
             {
-                diagnostics.Add(Warning(AdditiveCode, string.Create(culture,
-                    $"{_additive} placed atomic(s) blend additively in the game (0xA06 b = 2 or 3: SRCALPHA / ONE, ") +
-                    "table 0x2E38B0 entries 2 and 3, 0x158724 and 0x158780), deferred after the world with depth " +
-                    "writes off; drawn as alpha blend (SRCALPHA / INVSRCALPHA) over the same alpha, a stated " +
-                    "approximation: the background is darkened by one minus alpha where the game adds to it."));
+                diagnostics.Add(Information(AdditiveCode, string.Create(culture,
+                    $"{_additive} placed atomic(s) blend additively (0xA06 b = 2, 3 or 5: SRCALPHA / ONE, table ") +
+                    "0x2E38B0 entries 2 and 3, 0x158724 and 0x158780), deferred after the world with depth writes off: " +
+                    "drawn with Shared's additive blend. Stated: the GE adds the stored 8-bit values where the viewer " +
+                    "adds linear values into an sRGB target, so a glow over a lit wall can differ by about 10 to 15 " +
+                    "levels of 255; and a subtractive particle flushed before them (fx mode 2, 0x166ED8) would leave the " +
+                    "game's blend equation subtractive. Particles are not drawn, so BMT draws the ADD the game draws " +
+                    "whenever none precedes them."));
+            }
+
+            if (_subtractive > 0)
+            {
+                diagnostics.Add(Warning(SubtractiveCode, string.Create(culture,
+                    $"{_subtractive} placed atomic(s) through table entry 3 of the June 2006 build subtract ") +
+                    "(REVERSE_SUBTRACT, 0x138434: the frame less the source times its alpha); Shared has no " +
+                    "subtractive blend: drawn as alpha blend, a stated approximation."));
             }
 
             if (_uvAnimated > 0)

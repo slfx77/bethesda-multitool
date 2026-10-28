@@ -254,27 +254,60 @@ public sealed class OblivionPspPlacedObjectRulesTests
     }
 
     /// <summary>
-    ///     Verdict 5.4: a deferred atomic draws Blend whatever its texels (depth writes off), table entry 4 Opaque, the
-    ///     additive entries Blend (the stated approximation); an in-place atomic takes the world's classes.
+    ///     A deferred atomic draws by its table entry (psp-zone-export, OblivionPspBlendTableRules): the additive entries 2,
+    ///     3 and 5 Additive (ALPHA(ADD, SRC_ALPHA, FIX)), entry 4 Opaque, entries 0, 1 and 6 Blend whatever the texels
+    ///     (depth writes off); an in-place-table atomic likewise, but through entry 0 it keeps the world's classes (review
+    ///     R-7); an in-place atomic takes the world's classes; the June 2006 build's subtractive entry 3 is Blend. Near
+    ///     misses: "every deferred atomic Additive" fails on b = 1; the old rule (Blend for every deferred table but 4)
+    ///     fails on b = 2, 3 and 5; "every in-place-table atomic through the table" fails on b = 0x10000.
     /// </summary>
     [Fact]
     public void AlphaMode_FollowsTheDrawClass()
     {
-        var deferred = OblivionPspAtomicDrawClass.Of(new OblivionPspAtomicDrawWords(1, 2), -1, 0, false);
-        var opaque = OblivionPspAtomicDrawClass.Of(new OblivionPspAtomicDrawWords(1, 4), -1, 0, false);
+        var standard = OblivionPspBlendTableRules.Standard;
         var inPlace = OblivionPspAtomicDrawClass.Of(new OblivionPspAtomicDrawWords(1, 0), -1, 0, false);
 
-        Assert.True(deferred.IsAdditive);
+        Assert.True(Deferred(2).IsAdditive);
+        Assert.Equal(SceneAlphaMode.Additive, Mode(standard, Deferred(2), OblivionPspTexelAlpha.Opaque));
+        Assert.Equal(SceneAlphaMode.Additive, Mode(standard, Deferred(3), OblivionPspTexelAlpha.Opaque));
+        Assert.Equal(SceneAlphaMode.Additive, Mode(standard, Deferred(5), OblivionPspTexelAlpha.Binary));
+        Assert.Equal(SceneAlphaMode.Blend, Mode(standard, Deferred(1), OblivionPspTexelAlpha.Opaque));
+        Assert.Equal(SceneAlphaMode.Blend, Mode(standard, Deferred(6), OblivionPspTexelAlpha.Opaque));
+        Assert.Equal(SceneAlphaMode.Blend, Mode(standard, Deferred(9), OblivionPspTexelAlpha.Opaque));
+        Assert.Equal(SceneAlphaMode.Opaque, Mode(standard, Deferred(4), OblivionPspTexelAlpha.Partial));
+        var deferredByAlpha = OblivionPspAtomicDrawClass.Of(new OblivionPspAtomicDrawWords(1, 0), -1, 0, true);
+        Assert.Equal(OblivionPspAtomicDrawKind.Deferred, deferredByAlpha.Kind);
+        Assert.Equal(SceneAlphaMode.Blend, Mode(standard, deferredByAlpha, OblivionPspTexelAlpha.Opaque));
+
+        Assert.Equal(SceneAlphaMode.Additive, Mode(standard, Deferred(0x10002), OblivionPspTexelAlpha.Opaque));
+        Assert.Equal(SceneAlphaMode.Blend, Mode(standard, Deferred(0x10001), OblivionPspTexelAlpha.Opaque));
+        var inPlaceTableZero = Deferred(0x10000);
+        Assert.Equal(OblivionPspAtomicDrawKind.InPlaceTable, inPlaceTableZero.Kind);
+        Assert.Equal(SceneAlphaMode.Opaque, Mode(standard, inPlaceTableZero, OblivionPspTexelAlpha.Opaque));
+        Assert.Equal(SceneAlphaMode.Mask, Mode(standard, inPlaceTableZero, OblivionPspTexelAlpha.Binary));
+
+        Assert.Equal(SceneAlphaMode.Opaque, Mode(standard, inPlace, OblivionPspTexelAlpha.Opaque));
+        Assert.Equal(SceneAlphaMode.Mask, Mode(standard, inPlace, OblivionPspTexelAlpha.Binary));
         Assert.Equal(SceneAlphaMode.Blend,
-            OblivionPspPlacedObjectModel.AlphaMode(deferred, OblivionPspTexelAlpha.Opaque, 255, true, false));
-        Assert.Equal(SceneAlphaMode.Opaque,
-            OblivionPspPlacedObjectModel.AlphaMode(opaque, OblivionPspTexelAlpha.Partial, 255, true, false));
-        Assert.Equal(SceneAlphaMode.Opaque,
-            OblivionPspPlacedObjectModel.AlphaMode(inPlace, OblivionPspTexelAlpha.Opaque, 255, true, false));
-        Assert.Equal(SceneAlphaMode.Mask,
-            OblivionPspPlacedObjectModel.AlphaMode(inPlace, OblivionPspTexelAlpha.Binary, 255, true, false));
-        Assert.Equal(SceneAlphaMode.Blend,
-            OblivionPspPlacedObjectModel.AlphaMode(inPlace, OblivionPspTexelAlpha.Opaque, 200, true, false));
+            OblivionPspPlacedObjectModel.AlphaMode(standard, inPlace, OblivionPspTexelAlpha.Opaque, 200, true, false));
+
+        var june = OblivionPspBlendTableRules.June2006;
+        Assert.Equal(SceneAlphaMode.Blend, Mode(june, Deferred(3), OblivionPspTexelAlpha.Opaque));
+        Assert.Equal(SceneAlphaMode.Additive, Mode(june, Deferred(2), OblivionPspTexelAlpha.Opaque));
+        Assert.Equal(SceneAlphaMode.Blend, Mode(june, deferredByAlpha, OblivionPspTexelAlpha.Opaque));
+    }
+
+    /// <summary>The draw class of an atomic with 0xA06 (1, b), no emitter, no deferral by geometry or material.</summary>
+    private static OblivionPspAtomicDrawClass Deferred(int b)
+    {
+        return OblivionPspAtomicDrawClass.Of(new OblivionPspAtomicDrawWords(1, b), -1, 0, false);
+    }
+
+    /// <summary>The portable mode at a material alpha of 255 (applied) and no prelit alpha below opaque.</summary>
+    private static SceneAlphaMode Mode(OblivionPspBlendTableRules rules, OblivionPspAtomicDrawClass draw,
+        OblivionPspTexelAlpha texel)
+    {
+        return OblivionPspPlacedObjectModel.AlphaMode(rules, draw, texel, 255, true, false);
     }
 
     /// <summary>

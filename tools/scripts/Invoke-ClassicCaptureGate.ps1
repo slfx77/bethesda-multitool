@@ -14,9 +14,10 @@
   accepted image against its own horizontal mirror stays within the tolerance (the chirality control); otherwise exact,
   or within the stated luma tolerance, or failed.
 
-  Baseline run (no -AcceptedDirectory): the five gate entries (Arena START, Daggerfall Privateer's Hold, Battlespire L1,
-  Redguard START, Shadowkey azra) are captured at -Size into -OutputDirectory and nothing is compared. That directory is
-  a candidate accepted set: review it, then pass it as -AcceptedDirectory from then on (see the one-world viewer design,
+  Baseline run (no -AcceptedDirectory): the seven gate entries (Arena START, Daggerfall Privateer's Hold, Battlespire L1,
+  Redguard START, Shadowkey azra, and Oblivion PSP Rhalta_2 of 2007-1-31 twice: from the extracted tree and from the
+  UMD image under ..\Media) are captured at -Size into -OutputDirectory and nothing is compared. That directory is a
+  candidate accepted set: review it, then pass it as -AcceptedDirectory from then on (see the one-world viewer design,
   section 4.2).
 
   Captures run one at a time, BelowNormal, each admitted only when commit headroom and free physical memory meet the
@@ -75,8 +76,11 @@
   each accepted receipt's size.
 
 .PARAMETER DataRoot
-  Data roots by game (Arena, Daggerfall, Battlespire, Redguard, Shadowkey), overriding both the accepted receipts' and
-  the default resolution.
+  Data roots by game (Arena, Daggerfall, Battlespire, Redguard, Shadowkey, OblivionPsp) or by entry name (for example
+  oblivionpsp-rhalta2-umd), overriding both the accepted receipts' and the default resolution; an entry name wins over
+  its game. A game key never applies to an entry that captures an image (Media): both Oblivion PSP entries share the
+  game, and their inputs compare equal by relative path and digest, so a game key would turn the image capture into a
+  tree capture unseen. Key such an entry by its name.
 
 .PARAMETER CaptureTimeoutMinutes
   The longest one capture may run, starved windows not counted (default 20).
@@ -144,14 +148,20 @@ $receiptSuffix = '.png.capture.json'
 $starvationWindowSeconds = 30.0
 $starvedCpuShare = 0.05
 
-# The gate's five entries, one per classic 3D game; the data root is what earlier captures passed (an install root the
-# classic locator detects), relative to a Steam library or, for Shadowkey, to the repository's Sample/Builds.
+# The gate's seven entries, one per classic 3D game and the Oblivion PSP zone twice; the data root is what earlier
+# captures passed (an install root the classic locator detects), relative to a Steam library or, for Shadowkey and
+# Oblivion PSP, to the repository's Sample/Builds. An entry naming Media captures that image under ..\Media\<build>
+# instead (psp-zone-export: the image root hashes its markers inside the image).
 $gateEntries = @(
-  [pscustomobject]@{ Name = 'arena-start'; Game = 'Arena'; Entry = 'arena/mif/START.MIF' },
-  [pscustomobject]@{ Name = 'daggerfall-privateers-hold'; Game = 'Daggerfall'; Entry = 'daggerfall/location/17/179/dungeon' },
-  [pscustomobject]@{ Name = 'battlespire-l1'; Game = 'Battlespire'; Entry = 'battlespire/level/L1' },
-  [pscustomobject]@{ Name = 'redguard-start'; Game = 'Redguard'; Entry = 'redguard/map/START' },
-  [pscustomobject]@{ Name = 'shadowkey-azra'; Game = 'Shadowkey'; Entry = 'shadowkey/zone/azra' }
+  [pscustomobject]@{ Name = 'arena-start'; Game = 'Arena'; Entry = 'arena/mif/START.MIF'; Media = $null },
+  [pscustomobject]@{ Name = 'daggerfall-privateers-hold'; Game = 'Daggerfall'; Entry = 'daggerfall/location/17/179/dungeon'; Media = $null },
+  [pscustomobject]@{ Name = 'battlespire-l1'; Game = 'Battlespire'; Entry = 'battlespire/level/L1'; Media = $null },
+  [pscustomobject]@{ Name = 'redguard-start'; Game = 'Redguard'; Entry = 'redguard/map/START'; Media = $null },
+  [pscustomobject]@{ Name = 'shadowkey-azra'; Game = 'Shadowkey'; Entry = 'shadowkey/zone/azra'; Media = $null },
+  # BEGIN psp-zone-export gate entries
+  [pscustomobject]@{ Name = 'oblivionpsp-rhalta2'; Game = 'OblivionPsp'; Entry = 'oblivion-psp/zone/rhalta_2'; Media = $null },
+  [pscustomobject]@{ Name = 'oblivionpsp-rhalta2-umd'; Game = 'OblivionPsp'; Entry = 'oblivion-psp/zone/rhalta_2'; Media = 'iND-TESTO310107.chd' }
+  # END psp-zone-export gate entries
 )
 $steamRelativeRoots = @{
   Arena = 'The Elder Scrolls Arena\ARENA'
@@ -163,6 +173,9 @@ $shadowkeyBuilds = @(
   'The Elder Scrolls Travels - Shadowkey (2004-10-27, N-Gage - Final)',
   'The Elder Scrolls Travels - Shadowkey (N-Gage - Final)'
 )
+# BEGIN psp-zone-export build
+$oblivionPspBuild = 'The Elder Scrolls Travels - Oblivion (2007-1-31, PSP - Prototype)'
+# END psp-zone-export build
 
 function Get-OptionalProperty {
   param([AllowNull()]$Object, [Parameter(Mandatory = $true)][string]$Property)
@@ -236,6 +249,14 @@ function Resolve-GameRoot {
     return $null
   }
 
+  # BEGIN psp-zone-export game root
+  if ($Game -eq 'OblivionPsp') {
+    $candidate = Join-Path $repoRoot "Sample\Builds\$oblivionPspBuild"
+    if (Test-Path -LiteralPath $candidate -PathType Container) { return $candidate }
+    return $null
+  }
+  # END psp-zone-export game root
+
   $relative = $steamRelativeRoots[$Game]
   if ($null -eq $relative) { return $null }
   foreach ($library in Get-SteamLibraryRoots) {
@@ -245,6 +266,34 @@ function Resolve-GameRoot {
 
   return $null
 }
+
+# BEGIN psp-zone-export entry root
+function Find-GateEntry {
+  # The gate entry of a name, or null (an accepted capture named otherwise, or an -EntriesPath entry).
+  param([Parameter(Mandatory = $true)][string]$EntryName)
+
+  foreach ($gate in $gateEntries) {
+    if ($gate.Name -eq $EntryName) { return $gate }
+  }
+
+  return $null
+}
+
+function Resolve-EntryRoot {
+  # One gate entry's data root: -DataRoot by the entry's name first; an entry naming Media, that image under
+  # ..\Media\<build> (a game key never applies to it, see -DataRoot); else the game's root (Resolve-GameRoot).
+  param([Parameter(Mandatory = $true)]$Gate)
+
+  if ($DataRoot.ContainsKey($Gate.Name)) { return [IO.Path]::GetFullPath([string]$DataRoot[$Gate.Name]) }
+  if ($Gate.Media) {
+    $candidate = [IO.Path]::GetFullPath((Join-Path $repoRoot "..\Media\$oblivionPspBuild\$($Gate.Media)"))
+    if (Test-Path -LiteralPath $candidate -PathType Leaf) { return $candidate }
+    return $null
+  }
+
+  return Resolve-GameRoot $Gate.Game
+}
+# END psp-zone-export entry root
 
 function Get-Memory {
   $system = Get-CimInstance Win32_OperatingSystem -Property FreePhysicalMemory, FreeVirtualMemory
@@ -427,14 +476,25 @@ function Get-PlanFromAcceptedSet {
     $game = [string]$receipt.profile
     $root = [string](Get-OptionalProperty $receipt 'dataRoot')
     $note = $null
-    if ($DataRoot.ContainsKey($game)) {
+    $gate = Find-GateEntry $entryName
+    if ($DataRoot.ContainsKey($entryName)) {
+      $root = [IO.Path]::GetFullPath([string]$DataRoot[$entryName])
+      $note = 'data root given by -DataRoot for this entry'
+    }
+    elseif ($DataRoot.ContainsKey($game) -and -not ($null -ne $gate -and $gate.Media)) {
       $root = [IO.Path]::GetFullPath([string]$DataRoot[$game])
       $note = 'data root given by -DataRoot'
     }
-    elseif ([string]::IsNullOrWhiteSpace($root) -or -not (Test-Path -LiteralPath $root -PathType Container)) {
-      $resolved = Resolve-GameRoot $game
+    elseif ([string]::IsNullOrWhiteSpace($root) -or -not (Test-Path -LiteralPath $root)) {
+      # An accepted image root is a file, so the test takes any existing path; the fallback pairs by entry name.
+      $resolved = if ($null -ne $gate) { Resolve-EntryRoot $gate } else { Resolve-GameRoot $game }
       $note = "the accepted data root '$root' is gone; resolved '$resolved'"
       $root = $resolved
+    }
+
+    if ($null -ne $gate -and $gate.Media -and $DataRoot.ContainsKey($game) -and -not $DataRoot.ContainsKey($entryName)) {
+      $note = (@($note, "-DataRoot names $game, which does not apply to this image entry (key it by '$entryName')") |
+          Where-Object { $_ }) -join '; '
     }
 
     $composition = Get-OptionalProperty $receipt 'composition'
@@ -485,8 +545,8 @@ function Get-BaselinePlan {
       Name = $gate.Name
       Game = $gate.Game
       Entry = $gate.Entry
-      DataRoot = Resolve-GameRoot $gate.Game
-      DataRootNote = $null
+      DataRoot = Resolve-EntryRoot $gate
+      DataRootNote = if ($gate.Media) { "the UMD image $($gate.Media)" } else { $null }
       NamedProfile = $null
       Width = $width
       Height = $height
@@ -584,7 +644,7 @@ foreach ($item in $plan) {
   }
   if ([string]::IsNullOrWhiteSpace($item.DataRoot)) {
     $result.status = 'capture-failed'
-    $result.capture = [ordered]@{ error = "No install found for $($item.Game) (pass -DataRoot @{ $($item.Game) = '<path>' })." }
+    $result.capture = [ordered]@{ error = "No install found for $($item.Game) (pass -DataRoot @{ $($item.Game) = '<path>' }, or @{ '$($item.Name)' = '<path>' } for this entry)." }
     $results.Add($result)
     Write-Host "$($item.Name): capture-failed (no $($item.Game) install found)"
     continue

@@ -2,6 +2,7 @@ using System.Buffers.Binary;
 using System.Globalization;
 using BethesdaMultitool.Core.Formats.Classic;
 using BethesdaMultitool.Core.Formats.Travels.OblivionPsp;
+using Slfx77.Multitool.Core.Models.Sources;
 using Slfx77.Multitool.Core.Presentation;
 using Slfx77.Multitool.Core.Worlds;
 
@@ -138,8 +139,12 @@ internal static class OblivionPspWorldCatalogBuilder
     /// <summary>The label of a zone whose area could not be read.</summary>
     public const string NoAreaLabel = "(area not read)";
 
-    /// <summary>The most bytes an opening class registry is read for (retail registries are under 1 KiB).</summary>
-    public const int MaximumRegistryBytes = 64 * 1024;
+    /// <summary>
+    ///     The most bytes an opening class registry may hold: what a 64 KiB scene probe prefix holds after its 12-byte chunk
+    ///     header (65,524; retail registries are under 1 KiB), so the catalog and the scene reader's probe
+    ///     (<see cref="DeclaresZone" />) apply one rule with one bound (psp-zone-export, design review R-8).
+    /// </summary>
+    public const int MaximumRegistryBytes = ModelSourceCandidate.MaximumProbeBytes - HeadLength;
 
     /// <summary>The bytes of the opening chunk header.</summary>
     private const int HeadLength = OblivionPspResourceReader.ChunkHeaderLength;
@@ -324,7 +329,42 @@ internal static class OblivionPspWorldCatalogBuilder
         return transitions.AsReadOnly();
     }
 
-    /// <summary>Whether an entry opens on a class registry declaring a <c>CZone</c>.</summary>
+    /// <summary>
+    ///     The zone rule on an entry's first bytes, shared by the catalog and the scene reader's probe: the first chunk is a
+    ///     <c>0x071C</c> class registry of at most <see cref="MaximumRegistryBytes" /> whose body the bytes hold whole, read
+    ///     strictly (<see cref="OblivionPspEntryContent.TryReadRegistry" />), declaring at least one <c>CZone</c>. Measured
+    ///     on retail: 281 of the 690 pack entries (2 / 61 / 71 / 72 / 72 / 3), none missed and none false (psp-zone-export
+    ///     ei-4); the near misses "first chunk 0x071C" and "any registry" claim 553.
+    /// </summary>
+    /// <param name="head">The entry's first bytes (the whole entry, or a probe's 64 KiB prefix).</param>
+    /// <param name="registryLength">The registry chunk's length, header included, when the rule holds; else 0.</param>
+    /// <returns>Whether the entry is a zone.</returns>
+    internal static bool DeclaresZone(ReadOnlySpan<byte> head, out int registryLength)
+    {
+        registryLength = 0;
+        if (head.Length < HeadLength ||
+            BinaryPrimitives.ReadUInt32LittleEndian(head) != OblivionPspResourceReader.ClassRegistryChunk)
+        {
+            return false;
+        }
+
+        var size = OblivionPspResourceReader.ReadChunkSize(head, 0);
+        if (size < 0 || size > MaximumRegistryBytes || size > head.Length - HeadLength)
+        {
+            return false;
+        }
+
+        var registry = OblivionPspEntryContent.TryReadRegistry(head[..(HeadLength + size)], out _);
+        if (registry is null || registry.Count(OblivionPspWorldZone.ZoneClass) <= 0)
+        {
+            return false;
+        }
+
+        registryLength = HeadLength + size;
+        return true;
+    }
+
+    /// <summary>Whether an entry opens on a class registry declaring a <c>CZone</c> (<see cref="DeclaresZone" />).</summary>
     private static bool IsZone(OblivionPspWorldInstall install, OblivionPspArchiveEntry entry)
     {
         if (entry.Size < HeadLength)
@@ -340,8 +380,7 @@ internal static class OblivionPspWorldCatalogBuilder
             return false;
         }
 
-        var registry = OblivionPspEntryContent.TryReadRegistry(install.ReadHead(entry, HeadLength + (long)size), out _);
-        return registry is not null && registry.Count(OblivionPspWorldZone.ZoneClass) > 0;
+        return DeclaresZone(install.ReadHead(entry, HeadLength + (long)size), out _);
     }
 
     private static string CollisionText(OblivionPspWorldZone zone)

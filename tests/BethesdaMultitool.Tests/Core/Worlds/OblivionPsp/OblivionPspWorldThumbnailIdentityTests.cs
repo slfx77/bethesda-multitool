@@ -59,6 +59,18 @@ public sealed class OblivionPspWorldThumbnailIdentityTests
         Assert.NotEqual(first, await Key(install));
     }
 
+    /// <summary>
+    ///     The recipe names the drawing rule: v2 since the additive switch (psp-zone-export), so the tiles stored under v1,
+    ///     which drew table entries 2 and 3 as alpha blend, are never served again. Near miss: the v1 recipe, under which a
+    ///     saved tile keeps its key though its pixels changed.
+    /// </summary>
+    [Fact]
+    public void Recipe_IsVersionTwoSinceTheAdditiveSwitch()
+    {
+        Assert.Equal("bmt/oblivion-psp/map-start/dependencies/v2", OblivionPspWorldThumbnailIdentity.Recipe);
+        Assert.NotEqual("bmt/oblivion-psp/map-start/dependencies/v1", OblivionPspWorldThumbnailIdentity.Recipe);
+    }
+
     [Fact]
     public async Task UnusedPackPayload_DoesNotInvalidateIdentity()
     {

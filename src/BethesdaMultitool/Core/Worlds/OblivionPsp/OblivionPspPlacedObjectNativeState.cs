@@ -15,7 +15,9 @@ namespace BethesdaMultitool.Core.Worlds.OblivionPsp;
 ///     are the 2007-1-31 EBOOT's. Provenance <c>ReverseEngineered</c> is a value read (or emulated) from the code,
 ///     <c>Assumed</c> one the verifier left inferred or open. The textures bind through the zone's chain
 ///     (<see cref="OblivionPspTextureChain" />, read for every corpus build; G, which only 2006-6-9 fills, as on a fresh
-///     entry); the atomic rows' payload version is 2 (the material slots' binding columns), the other rows' 1.
+///     entry); the atomic rows' payload version is 2 (the material slots' binding columns), the other rows' 1. The blend
+///     rows and counts follow the pack's blend table rule (<see cref="OblivionPspBlendTableRules" />, psp-zone-export:
+///     re-blend/REPORT.txt and its binding verifier verify/VERDICT.txt).
 /// </remarks>
 internal static class OblivionPspPlacedObjectNativeState
 {
@@ -103,10 +105,12 @@ internal static class OblivionPspPlacedObjectNativeState
         OblivionPspPlacedObjectOutput output)
     {
         var placements = objects.Placements;
+        var rules = OblivionPspBlendTableRules.For(geometry.Chain.Persistent.List);
         var read = placements.Where(static placement => placement.Clump is not null).ToArray();
         var atomics = read.SelectMany(static placement => placement.Atomics).ToArray();
         var drawn = atomics.Where(static atomic => atomic.DrawClass.DrawsMesh).ToArray();
-        var additive = drawn.Count(static atomic => atomic.DrawClass.IsAdditive);
+        var additive = drawn.Count(atomic => rules.IsAdditive(atomic.DrawClass));
+        var subtractive = drawn.Count(atomic => rules.IsSubtractive(atomic.DrawClass));
         var deferred = drawn.Count(static atomic => atomic.DrawClass.IsDeferred);
         var opaqueDeferred = drawn.Count(static atomic =>
             atomic.DrawClass.BlendTable == OblivionPspAtomicDrawClass.OpaqueTable);
@@ -118,11 +122,22 @@ internal static class OblivionPspPlacedObjectNativeState
             .Count(static material => material.Plugins.MatFx?.Dual is not null);
         var approximated = new JsonArray();
         var uncarried = new JsonArray();
-        AddIf(approximated, "blend/additive", additive,
-            "0xA06 b = 2 and 3 blend SRCALPHA / ONE (table 0x2E38B0 entries 2 and 3); drawn as alpha blend over the same " +
-            "alpha; BMT has not switched these atomics to Shared's SceneAlphaMode.Additive yet (pending the GLB + " +
-            "Khronos validator check in the placed-objects proposal): stated approximation.");
-        AddIf(approximated, "blend/table0-inherited", drawn.Count(static atomic => atomic.DrawClass.InheritsFlushBlend),
+        AddIf(approximated, "blend/additive-equation", additive,
+            "Drawn with Shared's SceneAlphaMode.Additive (SRCALPHA / ONE color, ONE / ONE alpha, depth writes off), the " +
+            "game's entries 2 and 3 (0x158724, 0x158780; ALPHA(ADD, SRC_ALPHA, FIX) with DFIX 0xFFFFFF) under the " +
+            "equation ADD. The equation word (+0x14C of the driver state, 0x34F7BC) is left REVERSE_SUBTRACT by a fx " +
+            "mode-2 particle (0x166ED8) and carries until the next SRC / DEST change (emulated, psp-zone-export V-4); " +
+            "whether a retail frame flushes such a particle before glows is open. The source alpha after the texture " +
+            "function is not traced (V-7): the same alpha the Blend draw used.");
+        AddIf(approximated, "blend/additive-domain", additive,
+            "The GE adds the stored 8-bit values (src x As + dst in its gamma domain); the document carries the baked " +
+            "vertex colors sRGB-decoded and the viewer adds linear values into an sRGB target, equal only where either " +
+            "term is 0: a glow over a lit wall can differ by about 10 to 15 levels of 255, either way (design review " +
+            "R-3: 191 against 181, 178 against 165, 178 against 193).");
+        AddIf(approximated, "blend/subtractive", subtractive,
+            "The June 2006 build's table entry 3 subtracts (REVERSE_SUBTRACT, 0x138434: the frame less the source times " +
+            "its alpha); Shared has no subtractive blend: drawn as alpha blend, a stated approximation.");
+        AddIf(approximated, "blend/table0-inherited", drawn.Count(atomic => rules.InheritsFlushBlend(atomic.DrawClass)),
             "Deferred atomics through table entry 0 (b = 0 deferred by 0xA03 or a material alpha, or b past 6): entry 0 " +
             "(0x1586AC) sets no blend, so each draws with the SRC / DEST blend the previously flushed item left (an " +
             "additive one's or a particle's included; only the first item of a flush draws under the state the flush " +
@@ -130,7 +145,9 @@ internal static class OblivionPspPlacedObjectNativeState
             "approximation.");
         AddIf(approximated, "blend/deferred-order", deferred,
             "The deferred list is flushed after the world pass in reverse push order, unsorted (sort hook 0x15811C is " +
-            "empty), with depth writes off and fog off; the viewer orders its transparent surfaces its own way.");
+            "empty), with depth writes off and fog off; the viewer draws every Blend primitive before every Additive one " +
+            "(Shared's pass order) and orders each pass its own way. Clamped additions commute, so the order matters " +
+            "only between an additive item and a blended one (Inferred).");
         AddIf(approximated, "depth/deferred-opaque", opaqueDeferred,
             "Table entry 4 draws ONE / ZERO with CULLBACK and depth writes off; drawn Opaque, which writes depth.");
         AddIf(approximated, "depth/in-place-blend", output.AtomicNodes.Values.Count(static node => node.InPlaceBlend),
@@ -168,7 +185,8 @@ internal static class OblivionPspPlacedObjectNativeState
             "0xA07 emitter atomics draw particles (0x167874 / 0x1677BC), never their mesh; neither is drawn.");
         AddIf(uncarried, "fog/in-place", drawn.Count(static atomic => !atomic.DrawClass.IsDeferred),
             "In-place atomics draw with the zone fog on (type [zone+0x160], color [zone+0x198]); deferred ones with " +
-            "it off (0x62448). Fog is not drawn.");
+            "it off (0x62448). Sky-dome atomics, deferred ones included, draw with the zone fog on and before the world " +
+            "(the sky path 0x62508..0x62534). Fog is not drawn.");
         AddIf(uncarried, "fog-volumes",
             read.Count(static placement => OblivionPspPlacementRules.FogEffectClasses.Contains(placement.Entity.ClassName)),
             "CFogEffect / CFogEffectGround layer atomics and their draw override 0x6D040 (activation 0x6C8A0) are not " +
@@ -189,7 +207,7 @@ internal static class OblivionPspPlacedObjectNativeState
             skyDomes.Add((JsonNode)new JsonArray(dome.Entity.Ordinal, dome.Model.Kind.ToString(),
                 dome.Model.Resource.AuthoringPath, dome.Atomics.Count, domeAtomics.Length,
                 domeAtomics.Count(static atomic => atomic.DrawClass.IsDeferred),
-                domeAtomics.Count(static atomic => atomic.DrawClass.IsAdditive), dome.Problem));
+                domeAtomics.Count(atomic => rules.IsAdditive(atomic.DrawClass)), dome.Problem));
         }
 
         return Row(ObjectsKind, PayloadVersion, new JsonObject
@@ -225,7 +243,11 @@ internal static class OblivionPspPlacedObjectNativeState
                                   "alpha below 255 defers (through table entry 0, which sets no blend: 0x1586AC); " +
                                   "1..0xFFFF deferred through the table 0x2E38B0 by b (CULLNONE iff a != 0); " +
                                   "0x10000..0x7FFFFFFF in place through the table; bit 31 set or no 0xA06: the default " +
-                                  "callback; an 0xA07 index of 0 or more: an emitter, no mesh", ReadFromCode),
+                                  "callback; an 0xA07 index of 0 or more: an emitter, no mesh; table entries 2, 3 and 5 " +
+                                  "additive (ALPHA(ADD, SRC_ALPHA, FIX), DFIX 0xFFFFFF; drawn with Shared's Additive), " +
+                                  "4 opaque, 1 alpha, 0 the previous item's; the June 2006 build's entry 0 sets SRCALPHA " +
+                                  "/ INVSRCALPHA and its entry 3 REVERSE_SUBTRACT (this pack: " + rules.Family + ")",
+                ReadFromCode),
             ["textures"] = State(TexturesText(geometry.Chain), Assumed),
             ["sampler"] = State("the bound raster's +0x68 word through the world mapping (0x1EB454)", ReadFromCode),
             ["lighting"] = State("unlit unless the geometry carries 0x20 (0x1F2128); lights with flags & 1 (0x1F2174, " +

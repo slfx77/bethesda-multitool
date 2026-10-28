@@ -51,11 +51,11 @@ public sealed class DaggerfallExteriorWorldTests
         "daggerfall/rmb/231-winter/WALLAL12.RMB"
     ];
 
-    /// <summary>The map's layers, in drawing order.</summary>
+    /// <summary>The map's layers, in drawing order: the textured top view first (the visible default, owner call O-1).</summary>
     private static readonly string[] Layers =
     [
-        DaggerfallExteriorMapBuilder.AutomapLayerId, DaggerfallExteriorMapBuilder.BlocksLayerId,
-        DaggerfallExteriorMapBuilder.BuildingsLayerId
+        DaggerfallExteriorTopView.TopLayerId, DaggerfallExteriorMapBuilder.AutomapLayerId,
+        DaggerfallExteriorMapBuilder.BlocksLayerId, DaggerfallExteriorMapBuilder.BuildingsLayerId
     ];
 
     /// <summary>
@@ -117,7 +117,7 @@ public sealed class DaggerfallExteriorWorldTests
 
         var document = map.Document;
         Assert.Equal(Layers, document.Layers.Select(static layer => layer.Id));
-        var automap = Assert.Single(document.Layers[0].Rasters);
+        var automap = Assert.Single(Layer(document, DaggerfallExteriorMapBuilder.AutomapLayerId).Rasters);
         Assert.Equal(new MapRectangle(0, -4096, 8192, 8192), automap.Bounds);
         Assert.Equal(128, automap.Image.Width);
         Assert.Equal(128, automap.Image.Height);
@@ -143,7 +143,7 @@ public sealed class DaggerfallExteriorWorldTests
     {
         var map = await LoadCityMapAsync();
 
-        var blocks = map.Document.Layers[1];
+        var blocks = Layer(map.Document, DaggerfallExteriorMapBuilder.BlocksLayerId);
         Assert.Equal(4, blocks.Shapes.Count);
         Assert.Equal(BlockLabels, blocks.Markers.Select(static marker => marker.Label));
         Assert.Equal(new MapPoint(2048, 2048), blocks.Markers[0].Position);
@@ -153,7 +153,7 @@ public sealed class DaggerfallExteriorWorldTests
         Assert.Equal(DaggerfallExteriorLegend.MissingBlock, blocks.Markers[3].CategoryIndex);
         Assert.Equal(DaggerfallExteriorLegend.Element(DaggerfallExteriorLegend.Block, 2, 0), blocks.Markers[2].Id);
 
-        var buildings = map.Document.Layers[2].Markers;
+        var buildings = Layer(map.Document, DaggerfallExteriorMapBuilder.BuildingsLayerId).Markers;
         Assert.Equal(3, buildings.Count);
         AssertBuilding(buildings, DaggerfallExteriorLegend.House, 0, 0, new MapPoint(1000, 1500), "House1, quality 5");
         AssertBuilding(buildings, DaggerfallExteriorLegend.Shop, 0, 1, new MapPoint(3000, 500), "WeaponSmith, quality 9");
@@ -238,7 +238,8 @@ public sealed class DaggerfallExteriorWorldTests
         Assert.True(document.Coordinates.HasSameFrame(map.Document.Coordinates));
         Assert.Equal(DaggerfallRmbSceneUnits.Units, document.Units);
         Assert.Equal(ModelKeys, document.Instances.Select(static instance => instance.ModelKey));
-        Assert.Equal(map.Document.Layers[1].Markers.Take(3).Select(static marker => marker.Id),
+        Assert.Equal(Layer(map.Document, DaggerfallExteriorMapBuilder.BlocksLayerId).Markers.Take(3)
+                .Select(static marker => marker.Id),
             document.Instances.Select(static instance => instance.Id));
         Assert.Equal(Vector3.Zero, document.Instances[0].Transform.Translation);
         Assert.Equal(new Vector3(1_048_576, 0, 0), document.Instances[1].Transform.Translation);
@@ -459,5 +460,11 @@ public sealed class DaggerfallExteriorWorldTests
     {
         Assert.True(catalog.TryGetEntry(id, out var entry), "the catalog lists " + id);
         return entry;
+    }
+
+    /// <summary>A map layer by its identity (review DR-S3: layers are found by id, never by position).</summary>
+    private static MapLayer Layer(MapDocument document, string id)
+    {
+        return Assert.Single(document.Layers, layer => layer.Id == id);
     }
 }

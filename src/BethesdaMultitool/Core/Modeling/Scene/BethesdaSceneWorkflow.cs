@@ -1,11 +1,14 @@
 using System.Globalization;
+using BethesdaMultitool.Core.Formats.Travels.OblivionPsp;
 using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Modeling.Scene.Arena;
 using BethesdaMultitool.Core.Modeling.Scene.Battlespire;
 using BethesdaMultitool.Core.Modeling.Scene.BrotherhoodOfSteel;
 using BethesdaMultitool.Core.Modeling.Scene.Daggerfall;
+using BethesdaMultitool.Core.Modeling.Scene.OblivionPsp;
 using BethesdaMultitool.Core.Modeling.Scene.Redguard;
 using BethesdaMultitool.Core.Modeling.Xngine;
+using BethesdaMultitool.Core.Worlds.OblivionPsp;
 using Slfx77.Multitool.Core.Assets;
 using Slfx77.Multitool.Core.Models.Catalog;
 using Slfx77.Multitool.Core.Models.Export;
@@ -39,7 +42,11 @@ namespace BethesdaMultitool.Core.Modeling.Scene;
 ///         <c>&lt;region&gt;/&lt;dungeon&gt;</c>) instead of its own region tables (<see cref="OpenContainer" />). Since slice
 ///         S4 of the BoS level plan a disc image (<see cref="SceneDiscImage" />: a <c>.iso</c> with the ISO 9660 descriptor
 ///         or a <c>.chd</c>) is a container too, with <c>--entry</c> only (<see cref="DiscImageNeedsEntry" />), its entries
-///         bounded by the level file's 1 MiB (<see cref="BosLevelSceneFormat.MaximumSourceBytes" />).
+///         bounded by the level file's 1 MiB (<see cref="BosLevelSceneFormat.MaximumSourceBytes" />). Since psp-zone-export
+///         an Oblivion PSP pack opens as a container of zones (<see cref="OblivionPspZoneSource" />) from three inputs: a
+///         <c>GR.ARC</c> file (by content), an extracted UMD build folder with <c>--entry</c> or <c>--all</c>
+///         (<see cref="IsZoneInstallDirectory" />; without a selection a directory stays the file batch), and a UMD image,
+///         which takes <c>--all</c> too, so the disc image refusal of <c>--all</c> applies to the other images only.
 ///     </para>
 ///     <para>
 ///         Companions: always the classic ones (<see cref="ClassicModelCompanions" />) over the given data roots, else the
@@ -68,7 +75,8 @@ public static class BethesdaSceneWorkflow
     ///     The containers the scene command opens: the model workflow's archives (<see cref="BethesdaModelWorkflow.ArchiveKinds" />)
     ///     and, since slice S4 of the BoS level plan, disc images (<see cref="SceneDiscImage" />).
     /// </summary>
-    public const string ContainerKinds = BethesdaModelWorkflow.ArchiveKinds + ", or " + SceneDiscImage.Kinds;
+    public const string ContainerKinds = BethesdaModelWorkflow.ArchiveKinds +
+                                         ", an Oblivion PSP GR.ARC or extracted build folder, or " + SceneDiscImage.Kinds;
 
     /// <summary>The usage error of a container input without <c>--entry</c> on <c>scene info</c>.</summary>
     public const string ContainerNeedsEntry =
@@ -83,10 +91,11 @@ public static class BethesdaSceneWorkflow
     public const string SelectionNeedsContainer =
         "--entry and --all apply to container inputs only (" + ContainerKinds + ").";
 
-    /// <summary>The usage error of <c>--all</c> on a disc image.</summary>
+    /// <summary>The usage error of <c>--all</c> on a disc image that is not an Oblivion PSP UMD.</summary>
     public const string DiscImageNeedsEntry =
-        "A disc image input (.iso, .chd) needs --entry naming one level file inside it (such as DATA/C1/BAR/BAR.DDF); " +
-        "--all is not supported for a disc image, whose entries mostly exceed the scene's 1 MiB level-file bound.";
+        "A Brotherhood of Steel disc image input (.iso, .xiso, .chd) needs --entry naming one level file inside it (such as " +
+        "DATA/C1/BAR/BAR.DDF); --all is not supported for it, since its entries mostly exceed the scene's 1 MiB " +
+        "level-file bound (an Oblivion PSP UMD image takes --all: its zones).";
 
     /// <summary>The usage error of <c>--entry</c> beside <c>--all</c>.</summary>
     public const string EntryExcludesAll = "--entry and --all exclude each other.";
@@ -110,7 +119,8 @@ public static class BethesdaSceneWorkflow
     }
 
     /// <summary>
-    ///     Estimates one scene item's memory: the Battlespire pre-pass when the item is a level
+    ///     Estimates one scene item's memory: the Oblivion PSP zone estimate when a zone source serves the item
+    ///     (<see cref="OblivionPspZoneSceneMemory.TryEstimate" />), the Battlespire pre-pass when the item is a level
     ///     (<see cref="Bs6SceneMemory.TryEstimate" />), the Brotherhood of Steel pre-pass when it is a level file with one
     ///     level record (<see cref="BosLevelSceneMemory.TryEstimate" />), the Redguard pre-pass when it is a map
     ///     (<see cref="RedguardSceneMemory.TryEstimate" />), the Daggerfall pre-pass when it is an RDB block or a dungeon
@@ -129,6 +139,11 @@ public static class BethesdaSceneWorkflow
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(item);
+        if (OblivionPspZoneSceneMemory.TryEstimate(item, out var zone, cancellationToken) && zone is not null)
+        {
+            return zone;
+        }
+
         if (Bs6SceneMemory.TryEstimate(item, out var estimate, cancellationToken) && estimate is not null)
         {
             return estimate;
@@ -161,7 +176,11 @@ public static class BethesdaSceneWorkflow
     }
 
     /// <summary>Inspects one scene: a level file, or one container entry.</summary>
-    /// <param name="input">The scene file or container.</param>
+    /// <remarks>
+    ///     Oblivion PSP zones decode their bound textures and resolve writer fidelity under the memory gate without
+    ///     writing output. Other scene sources retain pixel-free inspection.
+    /// </remarks>
+    /// <param name="input">The scene file or container, or an Oblivion PSP build folder (a zone container).</param>
     /// <param name="entry">The container entry; required for a container, refused for a file.</param>
     /// <param name="game">The game whose units apply, or null.</param>
     /// <param name="dataRoots">Data folders companions resolve from, earlier first; null or empty infers them.</param>
@@ -170,19 +189,23 @@ public static class BethesdaSceneWorkflow
     /// <param name="readers">The reader registry; null uses <see cref="BethesdaSceneRegistration.CreateReaders" />.</param>
     /// <returns>The Shared inspection result, with any unretired handles already retired.</returns>
     /// <exception cref="SceneUsageException">A container without <c>--entry</c>, or <c>--entry</c> on a file.</exception>
-    /// <exception cref="FileNotFoundException">The input does not exist, or the container has no such entry.</exception>
+    /// <exception cref="FileNotFoundException">
+    ///     The input is neither an existing file nor an Oblivion PSP build folder, or the container has no such entry.
+    /// </exception>
     public static async Task<ModelInfoResult> InfoAsync(string input, string? entry, string? game,
         IReadOnlyList<string>? dataRoots = null, ModelMemoryGate? memory = null,
         CancellationToken cancellationToken = default, ModelSourceRegistry? readers = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(input);
         var full = Path.GetFullPath(input);
-        if (!File.Exists(full))
+        var zoneFolder = IsZoneInstallDirectory(full);
+        if (!File.Exists(full) && !zoneFolder)
         {
-            throw new FileNotFoundException("The scene input must be an existing file.", full);
+            throw new FileNotFoundException(
+                "The scene input must be an existing file, or an Oblivion PSP build folder with --entry.", full);
         }
 
-        var container = IsContainer(full);
+        var container = zoneFolder || IsContainer(full);
         if (container && string.IsNullOrWhiteSpace(entry))
         {
             throw new SceneUsageException(ContainerNeedsEntry);
@@ -202,7 +225,9 @@ public static class BethesdaSceneWorkflow
         var request = new ModelInfoRequest(opened.Item, _ => BethesdaSceneRegistration.CreateCache(),
             item => EstimateMemory(item, resolver, cancellationToken),
             appOptions: BethesdaModelWorkflow.CreateAppOptions(game, classicInstall: install),
-            companionResolver: resolver);
+            companionResolver: resolver,
+            // The PSP view-document reader decodes textures; use the explicit preparation route, not pixel-free admission.
+            resolveFidelity: opened.Item.Source.Source is OblivionPspZoneSource);
         var result = await new ModelInfoOperation(readers ?? BethesdaSceneRegistration.CreateReaders(),
                 BethesdaModelWorkflow.CreateWriters(), memory ?? ModelProcessMemoryObserver.CreateGate())
             .ExecuteAsync(request, cancellationToken).ConfigureAwait(false);
@@ -240,7 +265,8 @@ public static class BethesdaSceneWorkflow
         var full = Path.GetFullPath(input);
         IAssetSource source;
         IAsyncEnumerable<ModelInputItem> inputs;
-        if (Directory.Exists(full))
+        var zoneFolder = (entry is not null || all) && IsZoneInstallDirectory(full);
+        if (Directory.Exists(full) && !zoneFolder)
         {
             if (entry is not null || all)
             {
@@ -252,24 +278,25 @@ public static class BethesdaSceneWorkflow
                 ModelInputExpansion.DirectoryAsync(source, full, cancellationToken: cancellationToken), options.Format,
                 cancellationToken);
         }
-        else if (!File.Exists(full))
+        else if (!zoneFolder && !File.Exists(full))
         {
             throw new FileNotFoundException("The scene input must be an existing file or directory.", full);
         }
-        else if (IsContainer(full))
+        else if (zoneFolder || IsContainer(full))
         {
             if (entry is null && !all)
             {
                 throw new SceneUsageException(ContainerNeedsSelection);
             }
 
-            if (all && SceneDiscImage.IsDiscImage(full))
+            var wanted = entry is null ? null : AssetPath.Normalize(entry.Replace('\\', '/'));
+            var archive = OpenContainer(full);
+            if (all && archive is SceneArchiveSource && SceneDiscImage.IsDiscImage(full))
             {
+                await archive.DisposeAsync().ConfigureAwait(false);
                 throw new SceneUsageException(DiscImageNeedsEntry);
             }
 
-            var wanted = entry is null ? null : AssetPath.Normalize(entry.Replace('\\', '/'));
-            var archive = OpenContainer(full);
             source = archive;
             inputs = ModelInputExpansion.ContainerAsync(archive, full,
                 wanted is null ? null : candidate => archive.PathComparer.Equals(candidate.Reference.Path, wanted),
@@ -400,17 +427,28 @@ public static class BethesdaSceneWorkflow
     }
 
     /// <summary>
-    ///     Opens a container input: a disc image (<see cref="SceneDiscImage" />) as the bounded archive source with the
-    ///     Brotherhood of Steel level file's bound (<see cref="BosLevelSceneFormat.MaximumSourceBytes" />), a Daggerfall
-    ///     MAPS.BSA as its dungeons (<see cref="DaggerfallDungeonSource.TryOpen" />, recognized by its directory, never by its
-    ///     name), anything else as the bounded archive source (<see cref="SceneArchiveSource" />).
+    ///     Opens a container input: an Oblivion PSP pack as its zones (<see cref="OblivionPspZoneSource.TryOpen" />: a
+    ///     <c>GR.ARC</c> file, a build folder, or a UMD image holding <c>PSP_GAME/USRDIR/GR.ARC</c>), else a disc image
+    ///     (<see cref="SceneDiscImage" />) as the bounded archive source with the Brotherhood of Steel level file's bound
+    ///     (<see cref="BosLevelSceneFormat.MaximumSourceBytes" />), a Daggerfall MAPS.BSA as its dungeons
+    ///     (<see cref="DaggerfallDungeonSource.TryOpen" />, recognized by its directory, never by its name), anything else as
+    ///     the bounded archive source (<see cref="SceneArchiveSource" />). A disc image is mounted once to look for the pack
+    ///     and, when it holds none, once more by the archive source (review R-22; an image that does not mount is left to
+    ///     the archive source, which reports it as before).
     /// </summary>
     /// <param name="fullPath">The container's full path.</param>
     /// <returns>The source the caller owns and disposes.</returns>
-    /// <exception cref="InvalidDataException">The archive is MAPS.BSA but a dungeon table or record is malformed.</exception>
+    /// <exception cref="InvalidDataException">
+    ///     The archive is MAPS.BSA but a dungeon table or record is malformed, or a pack passes its probe but does not parse.
+    /// </exception>
     internal static IAssetSource OpenContainer(string fullPath)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(fullPath);
+        if (OblivionPspZoneSource.TryOpen(fullPath) is { } zones)
+        {
+            return zones;
+        }
+
         if (SceneDiscImage.IsDiscImage(fullPath))
         {
             return new SceneArchiveSource(fullPath, BosLevelSceneFormat.MaximumSourceBytes);
@@ -420,15 +458,32 @@ public static class BethesdaSceneWorkflow
     }
 
     /// <summary>
-    ///     Whether a file is a container the scene command opens: an archive (<see cref="BethesdaModelWorkflow.IsArchive" />)
-    ///     or, since slice S4 of the BoS level plan, a disc image (<see cref="SceneDiscImage.IsDiscImage" />).
+    ///     Whether a file is a container the scene command opens: an archive (<see cref="BethesdaModelWorkflow.IsArchive" />),
+    ///     since slice S4 of the BoS level plan a disc image (<see cref="SceneDiscImage.IsDiscImage" />), and since
+    ///     psp-zone-export an Oblivion PSP <c>GR.ARC</c> pack (<see cref="OblivionPspArchive.TryProbe" />, its content,
+    ///     never its name).
     /// </summary>
     /// <param name="fullPath">The file's full path.</param>
     /// <returns>True for a container.</returns>
     internal static bool IsContainer(string fullPath)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(fullPath);
-        return BethesdaModelWorkflow.IsArchive(fullPath) || SceneDiscImage.IsDiscImage(fullPath);
+        return BethesdaModelWorkflow.IsArchive(fullPath) || SceneDiscImage.IsDiscImage(fullPath) ||
+               (File.Exists(fullPath) && OblivionPspArchive.TryProbe(fullPath));
+    }
+
+    /// <summary>
+    ///     Whether a directory is an Oblivion PSP build folder the scene command opens as a zone container: one whose
+    ///     <see cref="OblivionPspWorldInstall.FindPack" /> finds a file <see cref="OblivionPspArchive.TryProbe" /> accepts
+    ///     (the folder holding <c>PSP_GAME</c>, or <c>PSP_GAME</c> or <c>USRDIR</c> inside it).
+    /// </summary>
+    /// <param name="fullPath">The directory's full path.</param>
+    /// <returns>True for a zone container directory.</returns>
+    internal static bool IsZoneInstallDirectory(string fullPath)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(fullPath);
+        return Directory.Exists(fullPath) && OblivionPspWorldInstall.FindPack(fullPath) is { } pack &&
+               OblivionPspArchive.TryProbe(pack);
     }
 
     /// <summary>

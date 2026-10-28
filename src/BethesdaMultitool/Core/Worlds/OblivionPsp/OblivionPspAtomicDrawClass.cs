@@ -72,7 +72,10 @@ internal enum OblivionPspDeferralReason
 ///         order (the sort hook 0x15811C is empty), CULLNONE iff a != 0, through the table 0x2E38B0 by b (b outside 0..6 reads
 ///         entry 0): 1 SRCALPHA / INVSRCALPHA, 2 SRCALPHA / ONE (additive), 3 SRCALPHA / ONE then 0x227050(4, 0), 4 CULLBACK
 ///         and ONE / ZERO (opaque), 5 and 6 libgu blends (entry 6 also sets ZWRITEENABLE; both unused in retail); entries 1 to
-///         4 set their state and draw without restoring it.
+///         4 set their state and draw without restoring it. What each entry draws, per build family, is
+///         <see cref="OblivionPspBlendTableRules" /> (psp-zone-export): entries 2, 3 and 5 emit ALPHA(ADD, SRC_ALPHA, FIX)
+///         with DFIX 0xFFFFFF and are drawn with Shared's additive blend; the June 2006 build's entry 0 sets SRCALPHA /
+///         INVSRCALPHA itself and its entry 3 subtracts (REVERSE_SUBTRACT).
 ///     </para>
 ///     <para>
 ///         ⚠ <b>Entry 0 sets NO blend</b> (read 2026-10-19 with the verifier's tool: 0x1586AC only calls the draw 0x157AC0,
@@ -111,6 +114,15 @@ internal readonly record struct OblivionPspAtomicDrawClass(
     /// <summary>CULLBACK and ONE / ZERO: opaque.</summary>
     public const int OpaqueTable = 4;
 
+    /// <summary>
+    ///     DFIX 0xFFFFFF and ALPHA(ADD, SRC_ALPHA, FIX) through the GU for its draw (0x158858; emulated from the harness
+    ///     state): additive; no retail atomic uses it.
+    /// </summary>
+    public const int AdditiveFixTable = 5;
+
+    /// <summary>The two-pass fade (0x1588C0; its fade branch is Open); no retail atomic uses it.</summary>
+    public const int FadeTable = 6;
+
     /// <summary>The highest table entry.</summary>
     public const int HighestTable = 6;
 
@@ -123,7 +135,10 @@ internal readonly record struct OblivionPspAtomicDrawClass(
     /// <summary>Whether the atomic is drawn after the world pass with depth writes off.</summary>
     public bool IsDeferred => Kind == OblivionPspAtomicDrawKind.Deferred;
 
-    /// <summary>Whether the game blends it additively (table 2 or 3).</summary>
+    /// <summary>
+    ///     Whether its stored table entry is 2 or 3, the entries that blend additively in every build but June 2006's entry 3
+    ///     (which subtracts). The STORED class: what is drawn is <see cref="OblivionPspBlendTableRules.IsAdditive" />.
+    /// </summary>
     public bool IsAdditive => BlendTable is AdditiveTable or AdditiveThenGuTable;
 
     /// <summary>
