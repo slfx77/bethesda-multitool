@@ -398,6 +398,21 @@ esm actor-details <source> <form-id> [--level N [--seed S]] [--output <new.json>
 #     at the tree root, so a member's path has no pack segment (OblivionPspWorldDocumentSource.EntryForLayeredAsset). That
 #     mapping names every member, zone or not, so it is the one adapter that is NOT exact: Open in Map Viewer waits for
 #     the catalog. An image install shows GR.ARC as one leaf, so no zone has an Assets node there.
+#     ⚑ `scene info|convert` reads a zone (`69a7c34a2`; OblivionPspZoneSceneModelReader, bmt.oblivionpsp.world)
+#     from GR.ARC (by content), the extracted build folder (with --entry or --all) or the UMD image (--entry or --all):
+#     OblivionPspZoneSource lists the catalog's zones (281 of 690 entries; the probe is the catalog's own rule,
+#     OblivionPspWorldCatalogBuilder.DeclaresZone, registry at most 65,524 bytes) and returns the 3D view's document
+#     unchanged, so textures bind through the whole pack (an extracted entry is refused). The sky dome exports at the
+#     origin with isSky (owner card pending). ⚠ The GLB writer lowers Additive to transmission + emission (unlit,
+#     uniform vertex color) or the brightness-alpha BLEND fallback, not to BLEND plus multitoolMaterialPresentation (the
+#     direct SceneGltfBuilder path only); a reopened GLB with a transmission primitive under a sky node is refused
+#     natively (Shared request S-1). OblivionPspWorldInstall.Open also takes a GR.ARC file.
+#     `scene info` on a zone decodes its bound textures and resolves the writer's fidelity under the memory gate
+#     without writing (the reader declares no pixel-free inspection; BethesdaSceneWorkflow resolveFidelity). Exports
+#     from the extracted tree and from the UMD image are byte-identical and pass the Khronos validator with no error:
+#     Shared's affine lowering (pin a0aa6aec) clears the validator's NODE_MATRIX_NON_TRS errors on the non-TRS
+#     placement matrices, and OblivionPspZoneSceneRetailTests.Validator_AcceptsConvertedOriginalZones asserts no
+#     error on rhalta_7, Rhalta_2 and Hub_3 of 2007-1-31.
 #   ⚑⚑ Oblivion PSP TEXTURE BINDING READ in all six builds (2026-10-26 and 2026-10-27; investigators + verifiers;
 #     docs/formats/oblivion-psp-texture-binding-20261026.md): a material binds ONCE, at its stream read, through
 #     RenderWare's DEFAULT find (2006-11-21 EBOOT 0x20B390, 2007-1-11 BOOT.BIN 0x218370; 2006-6-9, 2007-1-31 and
@@ -465,9 +480,22 @@ esm actor-details <source> <form-id> [--level N [--seed S]] [--output <new.json>
 #     defers; 1..0xFFFF deferred (depth writes off) through table entry b; bit 31 set = the default callback; 0xA07
 #     index >= 0 = emitter, no mesh. ⛔ Table entry 0 sets NO blend (0x1586AC only draws; VERDICT 5.4's "inherited
 #     SRCALPHA/INVSRCALPHA" is wrong): a table-0 item draws with the previously flushed item's blend, unknowable
-#     statically (240 atomics in 2007-1-31). ⚠ Tables 2/3 (SRCALPHA/ONE; 2,931 atomics in 2007-1-31), table 0 and
-#     in-place Blend atomics (no depth write in Shared) are stated approximations, each a native row (Shared's
-#     SceneAlphaMode.Additive awaits a GLB + validator check). MatFX UVs at the identity, not a time of the UV
+#     statically (240 atomics in 2007-1-31). ⚑ Tables 2, 3 (and the unused 5) draw ADDITIVE, Shared's
+#     SceneAlphaMode.Additive (`69a7c34a2`, verified; docs/formats/oblivion-psp-blend-tables-20261028.md): entries
+#     2/3 emit ALPHA(ADD, SRC_ALPHA, FIX) with DFIX 0xFFFFFF (0x158760; GU factor table 0x2EB000, fix table 0x2EB030;
+#     emulated), entry 3 then stores the blend EQUATION word back to ADD (0x227050(4, 0): driver +0x14C = 0x34F7BC, no
+#     dirty bit, so it shows only at the next blend change; 2007-4-27 sets dirty 0x200). Drawn additive: placed 117 /
+#     1,804 / 2,899 / 2,931 / 2,931 / 265, dome 114 of 562. ⚠ The EBOOTs are PRX: driver addresses need type-A
+#     relocation (0x34F670, not 0x4C338). ⚠ 2006-6-9 is another compile: entry 0 sets SRCALPHA/INVSRCALPHA itself and
+#     entry 3 is REVERSE_SUBTRACT (0x138434; no retail atomic), drawn Blend with a warning; OblivionPspBlendTableRules
+#     picks the column by the pack's persistent row (2007-4-27's entries 0, 4, 5, 6 Assumed standard). An
+#     in-place-table atomic through entry 0 keeps the world's classes. Stated approximations (native rows): table 0
+#     inherits the previous item's blend (drawn Blend); a subtractive particle (fx mode 2, 0x166ED8) flushed before
+#     glows would leave the equation subtractive (emulated; retail occurrence open); the GE adds stored 8-bit values,
+#     Shared linear ones into an sRGB target (about 10 to 15 of 255 either way); the source alpha after the texture
+#     function is untraced; Shared draws every Blend before every Additive; dome glows draw with the zone fog on, placed
+#     ones with it off (BMT draws no fog); in-place Blend atomics write no depth in Shared. The PSP start-view
+#     thumbnail recipe is v2 (stored v1 tiles are not served). MatFX UVs at the identity, not a time of the UV
 #     animation (every 0xA06 callback runs the UV update 0x1561B8 first). Lit only with the GEOMETRY's 0x20, by the
 #     lights with flags & 1, point lights by sphere overlap. Hub_1's 5 NaN normals read via
 #     RwClumpNormalPolicy.AllowNonfinite. 2007-1-31: 1,448 placements, 3,814 atomics, 128 emitters.
@@ -1295,8 +1323,8 @@ classic block export <BLOCKS.BSA|dir> -e NAME -o <dir> [--scale N]  # A TEXTURED
 #   referenced (123 unproducible + 140 producible but unasked, not "123 never asked for"); w/h swapped scores 13,373
 #   (not 11,780); the climate near miss reads column (X >> 15) + 1, raising the ext +46 agreement to 15,157; the debug
 #   blockStr copy is an unbounded strcpy; the 47 h = 8 grids end one unit past their pixel. Explore > Maps opens every
-#   exterior (location > Exterior; its detail opens with the location's name, so the Worlds search finds it): 2D composed automap + blocks + buildings, 3D one RMB block document per slot; a sibling Wilderness entry (location > Wilderness) draws the location's resident terrain block (the WILDERNESS TERRAIN block below).
-#   ⚑ That 2D map opens on "Automap (game colors)" (`3ad7b93d`;
+#   exterior (location > Exterior; its detail opens with the location's name, so the Worlds search finds it): 2D the textured top view of the 3D scene (TEXTURED TOP VIEWS below) + composed automap + blocks + buildings, 3D one RMB block document per slot; a sibling Wilderness entry (location > Wilderness) draws the location's resident terrain block (the WILDERNESS TERRAIN block below).
+#   ⚑ That 2D map's "Automap (game colors)" layer (`3ad7b93d`; hidden under the top view since 2026-10-28, O-1;
 #   docs/formats/arena-daggerfall-automap-colors-20261014.md): FALL.EXE's 26-byte town automap table (1.07 0x17A103,
 #   1.0 0x169FD7) through PAL.RAW, not ART_PAL.COL; codes 0, 250 and 251 undrawn, 117 the sky entry 3; only where the
 #   game opens a town automap (record header byte 105 in {0,1,2,3,5,6,8}: 9,373 locations). It supersedes the
@@ -1311,6 +1339,35 @@ classic block export <BLOCKS.BSA|dir> -e NAME -o <dir> [--scale N]  # A TEXTURED
 #   taverns with guildhalls). Measured over the 920 RMBs: the marker shows the automap pixel's color at 7,175 of the 7,175
 #   drawn origins (type + 1 alone 7,172: GEMSAL03's gem store and HAL's and KRAVAL00's temples sit on house code 19; palace
 #   its own 7,150; taverns with guilds 6,885; the pixel read transposed 6,757); Daggerfall's markers 603 of 603.
+#   ⚑ TEXTURED TOP VIEWS (2026-10-28, `69a7c34a2`, investigators + binding verifier;
+#   docs/formats/daggerfall-top-views-20261028.md): an exterior's and a dungeon's 2D map opens on "Top view
+#   (textures)" (DaggerfallExteriorTopView, DaggerfallDungeonTopView), WorldTopDown over the 3D view's OWN scene document
+#   (DaggerfallExteriorSceneBuilder.Build / DaggerfallDungeonSceneBuilder.Build), its models read by SceneModelAsync, the
+#   same gate-free read LoadModelAsync serves the 3D view (review DR-S9), one TopDownTileSource per layer registered by
+#   DaggerfallWorldSource.RegisterTiles (the wilderness's route; G2: LoadMapAsync reads no model). Exterior: block keys read
+#   WHOLE (ground, season, the north-row stamp in the key), scene.editor hidden, fronts only, flats skipped (billboards);
+#   ladder = the default frame (grid padded 256), 64 px a ground tile down to 1. Pins (V-1/V-2): Daggerfall city 9,889 drawn
+#   ground tiles and 6,495 holes (Wayrest, Sentinel the same), its north block row 95 (195 with the stamp ignored); holes
+#   are transparent. The game automap and the hues stay layers, hidden (O-1). FALL.EXE's automap content sits 32 units
+#   south-east of the geometry in three towns (not Sentinel): never move the overlay. Dungeon: ONE identity instance, fronts
+#   only (with both sides a ceiling's back is the top on 97%+); 31% of the covered area hides a lower floor and floors sit on
+#   a 256 lattice (94%), so the map offers "All" plus one slice per storey (TopDownSurfaceSet.Below: strictly below
+#   256 (k + 1) - 0.5, straddlers clipped), one exclusive group, the start MARKER's storey visible (PH 6, TK 2, SB 7; no
+#   marker: "All"); storeys from the drawn objects' heights (no mesh read); ladder padded 512. ⚠ A failed instance FAILS
+#   the whole top-view layer (TopDownTileSource refuses the set; the CLI too). ⚠ The dungeon grid's orientation has NO
+#   retail control (edge IoU 0.2473 rule vs 0.2458 z flipped): its test is synthetic. ⚠ Slices are a presentation choice:
+#   FALL.EXE's dungeon automap (fog, AMF) is not read. CLI: classic map export <root> --world-entry <catalog id>
+#   [--storey every|all|start|K] [--colors textures|automap|diagnostic] [--scale px a cell]: --scale a power of two
+#   from 1 to 64 px a ground tile (128 for a dungeon), automatic the largest within 4,096 px; --colors automap or
+#   diagnostic only for an exterior (automap only where the game opens one, and with PAL.RAW), written at their own
+#   size (one pixel an automap pixel, 64 a block), so --scale and --storey refuse with them; --storey only for a
+#   dungeon; --entry, --location, --weather or --thin-walls given with --world-entry refuse. The PNG is STAGED
+#   (StagedStreamExport; Arena's top view through TopDownPngExport too): an existing file is replaced only by a
+#   complete image, and a cancel or a failure leaves it (ClassicMapExportCommandTests:
+#   TopView_CanceledBeforeRendering_PreservesDestination and
+#   TopView_PublicationFailure_RemovesStageAndPreservesDestinationDirectory).
+#   ⚠ G1 is OPEN: the four cases of DaggerfallWorldMapOpenBenchmarkTests.MapOpen_MeetsGateG1 (Daggerfall, Wayrest,
+#   Arkbridge, Scourg Barrow) miss their latency or allocation bounds (`69a7c34a2`).
 # ⚑⚑ RMB CONTENT IS READ FROM FALL.EXE (RE-31 + an independent verifier, 2026-10-08; docs/formats/daggerfall-fall-exe-rmb-content-20261008.md):
 #   every RMB model turns by Rz(C) Rx(A) Ry(-B) of its record's +0x30/+0x34/+0x38 (& 0x7FF), a sub-block's yaw added to B; heights over
 #   one flat ground H = 0 (FALL.EXE flattens a city's terrain; a wilderness entry stands each block on its plateau's level): block-level content at y, a sub-block's at y - 6 (FALL.EXE 1.0: y - 4).
@@ -1583,6 +1640,7 @@ classic level export <BS6.BSA|.BS6|dir> -e NAME -o <dir>  # Assemble one level i
 #     illustration — that dword lives at offset 35 and follows from no step the framing takes.
 classic map info <file> [-e <entry>]       # Map dimensions, levels, .INF refs, locks/triggers
 classic map export <file> -o <dir>         # Arena: textured top view PNG (below); other formats: layers (--scale px/voxel)
+classic map export <DF root> --world-entry <id> -o <dir>  # Daggerfall: an exterior's, wilderness's or dungeon's textured top view (TEXTURED TOP VIEWS above)
 #   Arena .MIF (LZHUF layers) and .RMD (word-RLE wilderness chunks); -e reads from GLOBAL.BSA.
 #   ⚑ Arena orientation READ from ACD/A.EXE (2026-10-07, v1.04/1.06/1.07): column = x>>7 runs EAST to WEST, row = z>>7 NORTH to SOUTH; heading 0 S / 0x80 W / 0x100 N / 0x180 E, clockwise; 3D view proper, so the ArenaYFlip GLB is not mirrored; the sun rises in compass-WEST. docs/formats/arena-orientation-20261007.md
 #   ⚑ Arena FLATS READ from ACD.EXE (2026-10-09, investigator + verifier, TestOutput/arena-flats-re-20261009{,-verify}/REPORT.md, verifier binding): MAP1 (w>>12)==8 without bit 0x0200 = flat w & 0xFF; low bytes in ITEM[32..81] become entities (unset 0xFF slots match); FLOR low byte n = flat n-1 on a MAP1 block's top, n off a block; FLOR n itself in ITEM[32..95] is deleted (0000:47D7). Anchor = voxel centre, bottom edge at -base + Y; one texel = one unit, x4 F bit 2, x2 F bit 6 on .IMG only; camera-plane billboard; index 0 transparent; .DFA frame = (counter mod 256) mod n. ⛔ "snow deletes items 17-20, 29" is refuted. 9,353 drawn in the 271 INFO levels. BMT: ArenaFlatRules + ArenaSceneFlats (day, clear; frame 0).
@@ -2310,8 +2368,9 @@ render classic-world <data-root> -e <id> -o <new.png>   # Headless capture of on
                                             #   reason): its readers read directories, so pass the extracted build.
                                             #   ⚠ A .cue/.bin pair passes none of the disc probe's gates: only
                                             #   --profile Arena opens one. --profile skips detection (the named game
-                                            #   opens the path as given). ⚠ A disc-image capture's receipt hashes no
-                                            #   input (markers are looked up as files under the image).
+                                            #   opens the path as given). A disc-image capture hashes its markers
+                                            #   inside the image (ClassicCaptureMarkers, `69a7c34a2`): the same
+                                            #   relative paths and digests as the extracted tree.
                                             #   ⚠ The Windows exe is a GUI-subsystem app (PE subsystem 2), so PowerShell's
                                             #   `& exe ... 2>&1` neither waits nor captures: it returns at once with no
                                             #   output, $LASTEXITCODE unset, the process still running (measured
@@ -2324,6 +2383,9 @@ render classic-world-compare <accepted.png> <candidate.png> [--report <new.json>
                                             #   exceed the tolerance, else nothing passes (a chirality regression must show).
                                             #   Driver: tools/scripts/Invoke-ClassicCaptureGate.ps1 (-AcceptedDirectory <set>
                                             #   -OutputDirectory <new>; without -AcceptedDirectory it captures a baseline).
+                                            #   Seven entries since `69a7c34a2`: the five games, and Oblivion PSP
+                                            #   Rhalta_2 (2007-1-31) from the tree and from its UMD image (entry Media;
+                                            #   -DataRoot keys such an entry by its name, never by its game).
                                             #   Captures run BelowNormal at any time (OD-4, 2026-10-14). A 30 s window
                                             #   under 5% of a core with a Ready thread is STARVED (hybrid CPU: BelowNormal
                                             #   gets no CPU while the E-cores are busy): not counted against the timeout,
