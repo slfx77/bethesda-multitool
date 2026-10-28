@@ -259,6 +259,12 @@ internal sealed class OblivionPspPersistentDictionaries
     /// <summary>What does not read (see the type remarks); empty when every stream and dictionary reads.</summary>
     public IReadOnlyList<string> Problems { get; }
 
+    /// <summary>
+    ///     Same-read receipts in authored startup order, including missing and malformed streams. Null means a caller
+    ///     assembled dictionaries without their original bytes, so a persistent thumbnail identity cannot be issued.
+    /// </summary>
+    public IReadOnlyList<OblivionPspWorldContentReceipt>? ContentReceipts { get; private set; }
+
     /// <summary>Whether the pack is recognized, so its persistent streams are searched.</summary>
     public bool IsRead => List is not null;
 
@@ -333,6 +339,7 @@ internal sealed class OblivionPspPersistentDictionaries
         }
 
         var loadOrder = new List<OblivionPspLiveDictionary>();
+        var receipts = new List<OblivionPspWorldContentReceipt>();
         for (var stream = 0; stream < list.LoadOrder.Count; stream++)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -340,14 +347,17 @@ internal sealed class OblivionPspPersistentDictionaries
             var entry = archive.Find(name);
             if (entry is null)
             {
+                receipts.Add(OblivionPspWorldContentReceipt.Missing(name));
                 loadOrder.Add(Unread(name, stream, "the persistent stream " + name + " is not in the pack"));
                 continue;
             }
 
             var bytes = install.Read(entry);
+            var receipt = OblivionPspWorldContentReceipt.Read(entry, bytes);
             var content = OblivionPspEntryContent.TryRead(bytes, out var error);
             if (content is null)
             {
+                receipts.Add(receipt with { Outcome = "malformed" });
                 loadOrder.Add(Unread(entry.Name, stream,
                     "the persistent stream " + entry.Name + " does not read: " + error));
                 continue;
@@ -369,11 +379,20 @@ internal sealed class OblivionPspPersistentDictionaries
                         ? string.Create(CultureInfo.InvariantCulture,
                             $"the persistent stream {entry.Name}'s dictionary {ordinal} does not read: {problem}")
                         : null));
+                if (dictionary is null || dictionary.Rasters.Any(static raster => raster.ExactName is null))
+                {
+                    receipt = receipt with { Outcome = "malformed" };
+                }
+
                 ordinal++;
             }
+
+            receipts.Add(receipt);
         }
 
-        return From(list, loadOrder.AsReadOnly(), []);
+        var result = From(list, loadOrder.AsReadOnly(), []);
+        result.ContentReceipts = receipts.AsReadOnly();
+        return result;
     }
 
     private static OblivionPspLiveDictionary Unread(string name, int stream, string problem)

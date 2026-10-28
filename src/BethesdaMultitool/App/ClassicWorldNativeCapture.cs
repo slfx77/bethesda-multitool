@@ -168,17 +168,10 @@ internal static class ClassicWorldNativeCapture
         var sceneMs = phase.ElapsedMilliseconds;
         // The adapter's default-off layer sets join the request's, as Explore > Maps tells its presenter to turn them off.
         var hiddenLayerSets = ClassicWorldNativeCaptureSelection.HiddenLayerSets(options, source);
-        var composition = await Task.Run(() => ComposeAsync(presentation, options, hiddenLayerSets, token), token)
+        var composition = await Task.Run(() => ComposeAsync(presentation, options.PointSampledTextures, hiddenLayerSets, token), token)
             .ConfigureAwait(false);
-        var camera = CreateCamera(presentation.Document, options);
-        var light = WorldSceneCameraPlan.ResolveLightDirection(camera.Up, camera.Front);
-        // The presenter's appearance with the document's screen background (a Redguard world's sky, a Brotherhood of
-        // Steel level's clear, another classic world's solid frame clear), drawn at the source's first frame: what the
-        // first sky world a presenter shows opens on, before its counter advances, unless the pane showed a Brotherhood
-        // of Steel level before any Redguard world.
-        var appearance = new NativeSceneAppearance(camera.Camera.Pose, camera.Camera.Lens, Background, light,
-            LightIntensity, Ambient).WithScreenBackground(presentation.Document.ScreenBackground);
-        var request = CreateRequest(options, appearance);
+        var camera = CreateCamera(presentation.Document, options.Width, options.Height, options.Pose);
+        var request = CreateRequest(options.Width, options.Height, CreateAppearance(presentation.Document, camera));
         var composed = composition.Map.Document;
         phase.Restart();
         // The presenter's exact acquisition: the composed document's default scene in its own coordinates, no lease.
@@ -210,9 +203,31 @@ internal static class ClassicWorldNativeCapture
             overwrite: false, cancellationToken: token).ConfigureAwait(false);
     }
 
+    /// <summary>Uses the CLI's exact composition for a source-start map thumbnail; no source or native owner is acquired here.</summary>
+    /// <param name="presentation">The exact catalog entry's scene.</param>
+    /// <param name="hiddenLayerSets">The adapter's existing default-off layers.</param>
+    /// <param name="token">The bounded thumbnail worker's request lifetime.</param>
+    /// <returns>The same source-coordinate model that the default CLI capture would draw.</returns>
+    internal static async Task<ModelDocument> ComposeThumbnailAsync(WorldScenePresentation presentation,
+        IReadOnlyList<string> hiddenLayerSets, CancellationToken token)
+    {
+        return (await ComposeAsync(presentation, false, hiddenLayerSets, token).ConfigureAwait(false)).Map.Document;
+    }
+
+    /// <summary>Uses the CLI's existing source-start camera, first-frame background, lighting and allocation limits.</summary>
+    /// <param name="document">The exact entry's scene.</param>
+    /// <param name="pixels">The positive square output extent.</param>
+    /// <returns>The same request as a default square CLI capture of this entry.</returns>
+    internal static NativeSceneCaptureRequest CreateThumbnailRequest(WorldSceneDocument document, int pixels)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(pixels, ClassicWorldNativeCaptureOptions.MinimumDimension);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(pixels, ClassicWorldNativeCaptureOptions.MaximumDimension);
+        return CreateRequest(pixels, pixels, CreateAppearance(document, CreateCamera(document, pixels, pixels)));
+    }
+
     /// <summary>Loads the planned models and composes the placements exactly as the presenter's composer does.</summary>
     /// <param name="presentation">The loaded scene.</param>
-    /// <param name="options">The request, for the display settings (faithful filtering).</param>
+    /// <param name="pointSampledTextures">Whether the request explicitly selected faithful point filtering.</param>
     /// <param name="hiddenLayerSets">
     ///     The layer sets turned off: the request's and the adapter's (<see cref="ClassicWorldNativeCaptureSelection.HiddenLayerSets" />).
     /// </param>
@@ -220,7 +235,7 @@ internal static class ClassicWorldNativeCapture
     /// <returns>The composition, its map and what was loaded.</returns>
     /// <exception cref="NotSupportedException">The plan is refused, there is no content provider, or no model loaded.</exception>
     private static async Task<ClassicWorldComposition> ComposeAsync(WorldScenePresentation presentation,
-        ClassicWorldNativeCaptureOptions options, IReadOnlyList<string> hiddenLayerSets, CancellationToken token)
+        bool pointSampledTextures, IReadOnlyList<string> hiddenLayerSets, CancellationToken token)
     {
         var document = presentation.Document;
         var plan = WorldSceneCompositionPlan.Create(document, ExcludedStates,
@@ -246,7 +261,7 @@ internal static class ClassicWorldNativeCapture
                 continue;
             var lowering = WorldSceneLayerLowering.Lower(loaded, plan.ModelKeys[model], hidden, token);
             lowerings[model] = lowering;
-            var shown = options.PointSampledTextures
+            var shown = pointSampledTextures
                 ? WorldSceneTextureFiltering.PointSample(lowering.Document, token)
                 : lowering.Document;
             var source = WorldSceneSourceLowering.Lower(shown, plan.ModelKeys[model], token);
@@ -309,10 +324,12 @@ internal static class ClassicWorldNativeCapture
 
     /// <summary>The presenter's start camera, or the same plan over the document with an explicit start pose.</summary>
     /// <param name="document">The scene document.</param>
-    /// <param name="options">The request, for the output aspect and an explicit pose.</param>
+    /// <param name="width">The output width.</param>
+    /// <param name="height">The output height.</param>
+    /// <param name="explicitPose">An explicitly requested pose, or null for the existing source start.</param>
     /// <returns>The camera and the values the plan derived it from.</returns>
     private static ClassicWorldCamera CreateCamera(WorldSceneDocument document,
-        ClassicWorldNativeCaptureOptions options)
+        int width, int height, ClassicWorldCapturePose? explicitPose = null)
     {
         // The presenter's camera input normalizes the document's world up once (NativeSceneCameraInputOptions) and
         // hands that exact value to every plan call; the same options reproduce it bit for bit without a view.
@@ -323,7 +340,7 @@ internal static class ClassicWorldNativeCapture
         var front = WorldSceneCameraPlan.ResolveFront(document, up);
         var framed = document;
         string framing;
-        if (options.Pose is { } pose)
+        if (explicitPose is { } pose)
         {
             framed = ClassicWorldNativeCaptureSelection.WithStartPose(document,
                 ClassicWorldNativeCaptureSelection.CreatePose(document, up, pose));
@@ -334,18 +351,30 @@ internal static class ClassicWorldNativeCapture
             framing = document.StartPose is null ? "sceneFraming" : "startPose";
         }
 
-        var camera = WorldSceneCameraPlan.CreateStartCamera(framed, up, motion, options.Width / (float)options.Height);
+        var camera = WorldSceneCameraPlan.CreateStartCamera(framed, up, motion, width / (float)height);
         return new ClassicWorldCamera(camera, up, front, motion, framing);
     }
 
+    /// <summary>Uses the same first-frame background and lighting for CLI captures and catalog map previews.</summary>
+    /// <param name="document">The exact loaded scene.</param>
+    /// <param name="camera">The source-start camera at the requested aspect.</param>
+    /// <returns>The existing native world appearance.</returns>
+    private static NativeSceneAppearance CreateAppearance(WorldSceneDocument document, ClassicWorldCamera camera)
+    {
+        var light = WorldSceneCameraPlan.ResolveLightDirection(camera.Up, camera.Front);
+        return new NativeSceneAppearance(camera.Camera.Pose, camera.Camera.Lens, Background, light,
+            LightIntensity, Ambient).WithScreenBackground(document.ScreenBackground);
+    }
+
     /// <summary>The bounded, opaque, static capture request at the presenter's budgets.</summary>
-    /// <param name="options">The request, for the output size.</param>
+    /// <param name="width">The output width.</param>
+    /// <param name="height">The output height.</param>
     /// <param name="appearance">The presenter's appearance with the chosen camera.</param>
     /// <returns>The request.</returns>
-    private static NativeSceneCaptureRequest CreateRequest(ClassicWorldNativeCaptureOptions options,
+    private static NativeSceneCaptureRequest CreateRequest(int width, int height,
         NativeSceneAppearance appearance)
     {
-        return new NativeSceneCaptureRequest(options.Width, options.Height, appearance)
+        return new NativeSceneCaptureRequest(width, height, appearance)
         {
             Preparation = Preparation,
             Limits = Limits,

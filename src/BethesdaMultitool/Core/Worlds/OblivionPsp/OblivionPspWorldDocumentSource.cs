@@ -1,3 +1,4 @@
+using Slfx77.Multitool.Core.Caching;
 using Slfx77.Multitool.Core.Worlds;
 
 namespace BethesdaMultitool.Core.Worlds.OblivionPsp;
@@ -14,7 +15,7 @@ namespace BethesdaMultitool.Core.Worlds.OblivionPsp;
 ///     scene's content provider. The wrapped source reads nothing until the catalog loads, and <see cref="Open" /> only
 ///     checks that the install root (a directory or a disc image) exists.
 /// </remarks>
-internal sealed class OblivionPspWorldDocumentSource : IClassicWorldDocumentSource
+internal sealed class OblivionPspWorldDocumentSource : IClassicWorldDocumentSource, IClassicWorldThumbnailIdentitySource
 {
     /// <summary>Virtual paths use backslashes (0x5C); a path from elsewhere may use slashes.</summary>
     private static readonly char[] PathSeparators = [(char)0x5C, '/'];
@@ -142,6 +143,10 @@ internal sealed class OblivionPspWorldDocumentSource : IClassicWorldDocumentSour
         var scene = await Source.LoadSceneAsync(entry, cancellationToken).ConfigureAwait(false);
         return scene is null ? null : OblivionPspWorldInspection.ScenePresentation(entry, scene);
     }
+
+    /// <inheritdoc />
+    public ValueTask<ThumbnailCacheKey?> GetThumbnailKeyAsync(WorldEntry entry,
+        CancellationToken token = default) => Source.GetThumbnailKeyAsync(entry, token);
 
     /// <inheritdoc />
     public ValueTask DisposeAsync()

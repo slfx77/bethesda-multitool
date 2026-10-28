@@ -1,6 +1,7 @@
 using System.Diagnostics.CodeAnalysis;
 using BethesdaMultitool.Core.Formats.RenderWare;
 using BethesdaMultitool.Core.Formats.Travels.OblivionPsp;
+using Slfx77.Multitool.Core.Caching;
 using Slfx77.Multitool.Core.Models;
 using Slfx77.Multitool.Core.Worlds;
 
@@ -40,7 +41,7 @@ namespace BethesdaMultitool.Core.Worlds.OblivionPsp;
 ///         collision and the AI navigation mesh.
 ///     </para>
 /// </remarks>
-internal sealed class OblivionPspWorldSource : IWorldCatalogSource, IAsyncDisposable
+internal sealed class OblivionPspWorldSource : IWorldCatalogSource, IClassicWorldThumbnailIdentitySource, IAsyncDisposable
 {
     // Never disposed: no wait handle is ever requested, and a waiter racing disposal must see ObjectDisposedException
     // from the disposed flag, not from the semaphore.
@@ -270,6 +271,23 @@ internal sealed class OblivionPspWorldSource : IWorldCatalogSource, IAsyncDispos
             name => catalog.Elsewhere(name, zone.EntryName), cancellationToken);
         _geometry = loaded;
         return loaded;
+    }
+
+    /// <inheritdoc />
+    public async ValueTask<ThumbnailCacheKey?> GetThumbnailKeyAsync(WorldEntry entry,
+        CancellationToken token = default)
+    {
+        token.ThrowIfCancellationRequested();
+        var zone = Resolve(entry, WorldCapabilities.Scene3D);
+        if (zone is null)
+        {
+            return null;
+        }
+
+        return await RunAsync(_ => OblivionPspWorldThumbnailIdentity.Create(
+            _install?.PackPath ?? throw new InvalidOperationException("The install has not been opened."),
+            zone, _catalog?.Persistent ?? throw new InvalidOperationException("The catalog has not been loaded.")),
+            token).ConfigureAwait(false);
     }
 
     private string SourceIdentity(OblivionPspWorldZone zone)
