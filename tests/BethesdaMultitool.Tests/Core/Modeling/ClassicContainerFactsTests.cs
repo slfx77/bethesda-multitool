@@ -1,4 +1,6 @@
 using System.Text;
+using System.Runtime.CompilerServices;
+using BethesdaMultitool.Core.Vfs;
 using BethesdaMultitool.Core.Modeling;
 using BethesdaMultitool.Tests.Helpers;
 using Slfx77.Multitool.Core.Assets;
@@ -186,6 +188,90 @@ public sealed class ClassicContainerFactsTests : IDisposable
         Assert.Null(ClassicContainerFacts.TryQuery(source, new AssetReference(source.Id, "44005")));
         var entry = await ClassicContainerFixture.FindEntryAsync(source, "44005");
         Assert.Equal(PayloadA.Length, entry.Length);
+    }
+
+    /// <summary>A warmed census reuses the directory while retaining each repeated-id occurrence and stored payload.</summary>
+    [Fact]
+    public void WarmCensus_DoesNotRebuildDirectoryForEachEntry()
+    {
+        const int count = 10_000;
+        var entries = new (uint Id, byte[] Payload)[count];
+        entries[0] = (50_000u, PayloadA);
+        for (var index = 1; index < count - 1; index++)
+        {
+            entries[index] = ((uint)index, PayloadB);
+        }
+
+        entries[^1] = (50_000u, PayloadB);
+        var source = _fixture.OpenArchive(_fixture.WriteNumberedBsa(entries));
+        var firstReference = new AssetReference(source.Id, "50000");
+        var laterReference = new AssetReference(source.Id, "50000~1");
+        var first = ClassicContainerFacts.TryQuery(source, firstReference);
+        var later = ClassicContainerFacts.TryQuery(source, laterReference);
+        Assert.NotNull(first);
+        Assert.NotNull(later);
+        Assert.Equal(0, first.EntryIndex);
+        Assert.Equal(count - 1, later.EntryIndex);
+        Assert.Equal(PayloadA, first.ReadStoredBytes());
+        Assert.Equal(PayloadB, later.ReadStoredBytes());
+
+        var total = 0;
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        for (var query = 0; query < 16; query++)
+        {
+            total += ClassicContainerFacts.TryQuery(source, laterReference)?.EntryIndex ?? -1;
+        }
+
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        Assert.Equal(16 * (count - 1), total);
+        Assert.InRange(allocated, 0L, 128L * 1024);
+        Assert.Equal(count, later.EntryCount);
+        Assert.Equal(0, later.CompressedEntryCount);
+    }
+
+    /// <summary>A new reader at a reused path gets the replacement directory, never a prior reader's census.</summary>
+    [Fact]
+    public void ReopenedContainer_UsesItsOwnDirectoryCensus()
+    {
+        var path = _fixture.WriteNumberedBsa((7u, PayloadA), (8u, PayloadB));
+        using (var original = new ArchiveFileSystem(path))
+        {
+            var facts = ClassicContainerFacts.TryDescribe(original, "7");
+            Assert.NotNull(facts);
+            Assert.Equal(0, facts.EntryIndex);
+            Assert.Equal(2, facts.EntryCount);
+        }
+
+        var replacement = _fixture.WriteNumberedBsa((8u, PayloadB), (9u, PayloadB), (7u, PayloadB));
+        File.Copy(replacement, path, overwrite: true);
+        using var reopened = new ArchiveFileSystem(path);
+        var updated = ClassicContainerFacts.TryDescribe(reopened, "7");
+        Assert.NotNull(updated);
+        Assert.Equal(2, updated.EntryIndex);
+        Assert.Equal(3, updated.EntryCount);
+        Assert.Equal(PayloadB, updated.ReadStoredBytes());
+    }
+
+    /// <summary>The census does not extend a retired archive reader's lifetime.</summary>
+    [Fact]
+    public void Census_DoesNotRootRetiredReader()
+    {
+        var retired = DescribeAndRetire(_fixture.WriteNumberedBsa((7u, PayloadA)));
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+        Assert.False(retired.IsAlive);
+    }
+
+    /// <summary>Queries then releases a reader outside the collecting caller's stack frame.</summary>
+    /// <param name="path">A synthetic numbered archive.</param>
+    /// <returns>A weak reference that must not retain the disposed reader.</returns>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static WeakReference DescribeAndRetire(string path)
+    {
+        using var fileSystem = new ArchiveFileSystem(path);
+        Assert.NotNull(ClassicContainerFacts.TryDescribe(fileSystem, "7"));
+        return new WeakReference(fileSystem.Reader);
     }
 
     [Fact]

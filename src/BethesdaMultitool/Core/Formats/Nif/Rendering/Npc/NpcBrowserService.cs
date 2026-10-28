@@ -275,24 +275,26 @@ internal sealed partial class NpcBrowserService : IDisposable
         cancellationToken.ThrowIfCancellationRequested();
         resolver.DescribeSingleSource(esmPath);
 
-        var meshArchives = TimeLoadStage(
-            NpcBrowserLoadStage.IndexingMeshArchives,
-            "Indexing mesh archives...",
-            () => bsaPaths.MeshPlan is { } meshPlan ? MeshArchiveSet.Open(meshPlan) : MeshArchiveSet.Open(
-                bsaPaths.MeshesBsaPaths[0],
-                bsaPaths.MeshesBsaPaths.Length > 1 ? bsaPaths.MeshesBsaPaths[1..] : null),
-            progress,
-            $"archives={bsaPaths.MeshesBsaPaths.Length}");
-
+        MeshArchiveSet? meshArchives = null;
         NifTextureResolver? textureResolver = null;
         NpcBrowserService? service = null;
         try
         {
+            // Own each result before TimeLoadStage invokes the synchronous completion callback.
+            meshArchives = TimeLoadStage(
+                NpcBrowserLoadStage.IndexingMeshArchives,
+                "Indexing mesh archives...",
+                () => meshArchives = bsaPaths.MeshPlan is { } meshPlan ? MeshArchiveSet.Open(meshPlan) : MeshArchiveSet.Open(
+                    bsaPaths.MeshesBsaPaths[0],
+                    bsaPaths.MeshesBsaPaths.Length > 1 ? bsaPaths.MeshesBsaPaths[1..] : null),
+                progress,
+                $"archives={bsaPaths.MeshesBsaPaths.Length}");
             cancellationToken.ThrowIfCancellationRequested();
             textureResolver = TimeLoadStage(
                 NpcBrowserLoadStage.IndexingTextureArchives,
                 "Indexing texture archives...",
-                () => new NifTextureResolver(bsaPaths.TexturePlan ?? AssetSourcePlan.FromPaths(bsaPaths.TexturesBsaPaths)),
+                () => textureResolver = new NifTextureResolver(
+                    bsaPaths.TexturePlan ?? AssetSourcePlan.FromPaths(bsaPaths.TexturesBsaPaths)),
                 progress,
                 $"archives={bsaPaths.TexturesBsaPaths.Length}");
             cancellationToken.ThrowIfCancellationRequested();
@@ -320,16 +322,28 @@ internal sealed partial class NpcBrowserService : IDisposable
                 detail));
             return service;
         }
-        catch
+        catch (Exception failure)
         {
+            var retired = new RetiredResourceDisposal();
             if (service != null)
             {
-                service.Dispose();
+                retired.Add(service, "actor browser service");
             }
             else
             {
-                textureResolver?.Dispose();
-                meshArchives.Dispose();
+                retired.Add(textureResolver, "actor texture sources");
+                retired.Add(meshArchives, "actor mesh archives");
+            }
+
+            try
+            {
+                retired.Dispose();
+            }
+            catch (Exception cleanupFailure)
+            {
+                // Preserve the load/callback exception and keep failed releases available for retry.
+                failure.Data["NpcBrowserLoadCleanupFailure"] = cleanupFailure;
+                failure.Data["NpcBrowserLoadCleanupResources"] = retired;
             }
 
             throw;

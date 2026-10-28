@@ -37,11 +37,29 @@ internal sealed record OblivionPspPlacedObjectOutput(
     IReadOnlyDictionary<(int Placement, int Atomic), OblivionPspAtomicNode> AtomicNodes,
     IReadOnlyList<SceneDiagnostic> Diagnostics);
 
+/// <summary>What one placement added to a document (<see cref="OblivionPspPlacedObjectModel.AppendPlacement" />).</summary>
+/// <param name="Root">The placement's node.</param>
+/// <param name="HiddenNodes">
+///     Its nodes in the default-off editor layer set: every node when the game hides it at load, else the atomics whose
+///     stored flags lack rpATOMICRENDER.
+/// </param>
+/// <param name="Atomics">Each drawn atomic's index in the clump and where it landed, in clump order.</param>
+internal sealed record OblivionPspPlacementEmission(
+    int Root,
+    IReadOnlyList<int> HiddenNodes,
+    IReadOnlyList<(int Atomic, OblivionPspAtomicNode Node)> Atomics)
+{
+    /// <summary>Every node the placement added: its root, then its atomics' nodes.</summary>
+    public IEnumerable<int> Nodes => Atomics.Select(static atomic => atomic.Node.Node).Prepend(Root);
+}
+
 /// <summary>
-///     Adds a zone's placed objects to its <c>ModelDocument</c> (<see cref="OblivionPspWorldModelBuilder" />): one node per
-///     placement at E, one child node per drawn atomic at Lc (so the atomic's world is Lc x E, row vectors, as
-///     <see cref="OblivionPspPlacementRules" /> states), a mesh per atomic in its stored model coordinates, materials as the
-///     GE draws them (<see cref="OblivionPspAtomicDrawClass" />), the GE lighting baked into the vertex colors.
+///     Adds a zone's placed objects to its <c>ModelDocument</c> (<see cref="OblivionPspWorldModelBuilder" />): in the
+///     whole-zone document (<see cref="OblivionPspWorldIds.Zone" />) one node per placement at E, or, in a placement part
+///     (<see cref="OblivionPspZoneModelParts" />), one root node at the identity whose scene instance carries E; one child
+///     node per drawn atomic at Lc (so the atomic's world is Lc x E, row vectors, as <see cref="OblivionPspPlacementRules" />
+///     states), a mesh per atomic in its stored model coordinates, materials as the GE draws them
+///     (<see cref="OblivionPspAtomicDrawClass" />), the GE lighting baked into the vertex colors.
 /// </summary>
 /// <remarks>
 ///     <para>
@@ -55,7 +73,10 @@ internal sealed record OblivionPspPlacedObjectOutput(
 ///         <b>Geometry</b>: the geometry's triangles (v0, v1, v2) as stored, those with a repeated corner left out, grouped
 ///         by material slot (stored order kept), counter-clockwise fronts as the world's (both agree with their BINMESH
 ///         strips under the same rule). Positions in the clump's model space, the node chain placing them; a mesh per
-///         atomic, so a clump drawn twice is two meshes (its vertex colors are lit per placement).
+///         atomic, so a clump drawn twice is two meshes (its vertex colors are lit per placement). The vertex colors come
+///         from the atomic's world matrix and lighting as the placement was read
+///         (<see cref="OblivionPspPlacedAtomic.World" />, <see cref="OblivionPspPlacedAtomic.Lighting" />), never from the
+///         root transform a caller passes to <see cref="AppendPlacement" />, which only places the root node.
 ///     </para>
 ///     <para>
 ///         <b>Color</b>: every material is unlit with base color (1, 1, 1, 1); each vertex carries the GE lighting output
@@ -192,44 +213,112 @@ internal static class OblivionPspPlacedObjectModel
         {
             cancellationToken.ThrowIfCancellationRequested();
             var placement = placements[index];
-            tally.Count(placement);
-            if (placement.Clump is null)
+            if (AppendPlacement(placement, placement.Placement, placement.Label, content, materials, rules, tally) is not
+                { } emission)
             {
                 continue;
             }
 
-            var drawn = placement.Atomics.Where(static atomic => atomic.DrawClass.DrawsMesh).ToArray();
-            var node = content.Nodes.Count;
-            content.Nodes.Add(new SceneNode(placement.Label, placement.Placement,
-                Enumerable.Range(node + 1, drawn.Length)));
-            placementNodes[index] = node;
-            roots.Add(node);
-            if (placement.IsHidden)
+            placementNodes[index] = emission.Root;
+            roots.Add(emission.Root);
+            hidden.AddRange(emission.HiddenNodes);
+            foreach (var (atomic, landed) in emission.Atomics)
             {
-                hidden.Add(node);
-            }
-
-            foreach (var atomic in drawn)
-            {
-                var mesh = Mesh(placement, atomic, content, materials, rules, tally);
-                int? meshIndex = null;
-                if (mesh is not null)
-                {
-                    meshIndex = content.Meshes.Count;
-                    content.Meshes.Add(mesh);
-                }
-
-                var atomicNode = content.Nodes.Count;
-                content.Nodes.Add(new SceneNode(AtomicLabel(placement, atomic), atomic.BelowRoot, meshIndex: meshIndex));
-                atomicNodes.Add((index, atomic.Index),
-                    new OblivionPspAtomicNode(atomicNode, meshIndex, BlendsInPlace(atomic, mesh, content)));
-                if (placement.IsHidden || !atomic.IsRendered)
-                {
-                    hidden.Add(atomicNode);
-                }
+                atomicNodes.Add((index, atomic), landed);
             }
         }
 
+        var skyRoots = AppendSkyDomes(geometry, content, materials, rules, tally, hidden, cancellationToken);
+        return new OblivionPspPlacedObjectOutput(roots.AsReadOnly(), skyRoots, hidden.AsReadOnly(),
+            placementNodes, atomicNodes, tally.Diagnostics());
+    }
+
+    /// <summary>
+    ///     Adds one placement (counted in <paramref name="tally" /> first, as every placement is, its model read or not):
+    ///     its root node at <paramref name="rootTransform" />, named <paramref name="label" />, and one child node per drawn
+    ///     atomic at Lc with its mesh (see the type remarks). The whole-zone document passes E and the placement's label; a
+    ///     placement part passes the identity (its instance carries E). The vertex colors never read the root transform.
+    /// </summary>
+    /// <param name="placement">The placement.</param>
+    /// <param name="rootTransform">The root node's local transform.</param>
+    /// <param name="label">The root node's name and the prefix of its atomics' node and mesh names.</param>
+    /// <param name="content">The document's lists.</param>
+    /// <param name="materials">The document's placed materials by identity.</param>
+    /// <param name="rules">The pack's blend table rule.</param>
+    /// <param name="tally">The counts the zone's diagnostics report.</param>
+    /// <returns>What was added, or null when the placement's model does not read (nothing is added).</returns>
+    public static OblivionPspPlacementEmission? AppendPlacement(OblivionPspPlacement placement, Matrix4x4 rootTransform,
+        string label, OblivionPspModelContent content, Dictionary<MaterialKey, int> materials,
+        OblivionPspBlendTableRules rules, Tally tally)
+    {
+        ArgumentNullException.ThrowIfNull(placement);
+        ArgumentException.ThrowIfNullOrWhiteSpace(label);
+        ArgumentNullException.ThrowIfNull(content);
+        ArgumentNullException.ThrowIfNull(materials);
+        ArgumentNullException.ThrowIfNull(rules);
+        ArgumentNullException.ThrowIfNull(tally);
+        tally.Count(placement);
+        if (placement.Clump is null)
+        {
+            return null;
+        }
+
+        var drawn = placement.Atomics.Where(static atomic => atomic.DrawClass.DrawsMesh).ToArray();
+        var node = content.Nodes.Count;
+        content.Nodes.Add(new SceneNode(label, rootTransform, Enumerable.Range(node + 1, drawn.Length)));
+        var hidden = new List<int>();
+        if (placement.IsHidden)
+        {
+            hidden.Add(node);
+        }
+
+        var atomics = new List<(int Atomic, OblivionPspAtomicNode Node)>(drawn.Length);
+        foreach (var atomic in drawn)
+        {
+            var mesh = Mesh(label, atomic, content, materials, rules, tally);
+            int? meshIndex = null;
+            if (mesh is not null)
+            {
+                meshIndex = content.Meshes.Count;
+                content.Meshes.Add(mesh);
+            }
+
+            var atomicNode = content.Nodes.Count;
+            content.Nodes.Add(new SceneNode(AtomicLabel(label, atomic), atomic.BelowRoot, meshIndex: meshIndex));
+            atomics.Add((atomic.Index,
+                new OblivionPspAtomicNode(atomicNode, meshIndex, BlendsInPlace(atomic, mesh, content))));
+            if (placement.IsHidden || !atomic.IsRendered)
+            {
+                hidden.Add(atomicNode);
+            }
+        }
+
+        return new OblivionPspPlacementEmission(node, hidden.AsReadOnly(), atomics.AsReadOnly());
+    }
+
+    /// <summary>
+    ///     Adds the zone's sky domes (see the type remarks), each counted in <paramref name="tally" />: a root node at the
+    ///     identity carrying the camera-centered sky presentation, its drawn atomics in the sky path's order
+    ///     (<see cref="SkyDrawOrder" />) at Lc; the unrendered atomics' nodes join <paramref name="hidden" />.
+    /// </summary>
+    /// <param name="geometry">The zone's loaded geometry.</param>
+    /// <param name="content">The document's lists.</param>
+    /// <param name="materials">The document's placed materials by identity.</param>
+    /// <param name="rules">The pack's blend table rule.</param>
+    /// <param name="tally">The counts the zone's diagnostics report.</param>
+    /// <param name="hidden">The document's editor-set members, which this appends to.</param>
+    /// <param name="cancellationToken">Observed per dome.</param>
+    /// <returns>The domes' root nodes, in entity order.</returns>
+    public static IReadOnlyList<int> AppendSkyDomes(OblivionPspWorldGeometry geometry, OblivionPspModelContent content,
+        Dictionary<MaterialKey, int> materials, OblivionPspBlendTableRules rules, Tally tally, List<int> hidden,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(geometry);
+        ArgumentNullException.ThrowIfNull(content);
+        ArgumentNullException.ThrowIfNull(materials);
+        ArgumentNullException.ThrowIfNull(rules);
+        ArgumentNullException.ThrowIfNull(tally);
+        ArgumentNullException.ThrowIfNull(hidden);
         var skyRoots = new List<int>();
         foreach (var dome in geometry.Objects.SkyDomes)
         {
@@ -248,7 +337,7 @@ internal static class OblivionPspPlacedObjectModel
             tally.CountSky(drawn.Count);
             foreach (var atomic in drawn)
             {
-                var mesh = Mesh(dome, atomic, content, materials, rules, tally);
+                var mesh = Mesh(dome.Label, atomic, content, materials, rules, tally);
                 int? meshIndex = null;
                 if (mesh is not null)
                 {
@@ -257,7 +346,8 @@ internal static class OblivionPspPlacedObjectModel
                 }
 
                 var atomicNode = content.Nodes.Count;
-                content.Nodes.Add(new SceneNode(AtomicLabel(dome, atomic), atomic.BelowRoot, meshIndex: meshIndex));
+                content.Nodes.Add(new SceneNode(AtomicLabel(dome.Label, atomic), atomic.BelowRoot,
+                    meshIndex: meshIndex));
                 if (!atomic.IsRendered)
                 {
                     hidden.Add(atomicNode);
@@ -265,8 +355,7 @@ internal static class OblivionPspPlacedObjectModel
             }
         }
 
-        return new OblivionPspPlacedObjectOutput(roots.AsReadOnly(), skyRoots.AsReadOnly(), hidden.AsReadOnly(),
-            placementNodes, atomicNodes, tally.Diagnostics());
+        return skyRoots.AsReadOnly();
     }
 
     /// <summary>
@@ -314,10 +403,10 @@ internal static class OblivionPspPlacedObjectModel
         };
     }
 
-    /// <summary>A node label for an atomic: its placement's label and its index.</summary>
-    private static string AtomicLabel(OblivionPspPlacement placement, OblivionPspPlacedAtomic atomic)
+    /// <summary>A node label for an atomic: its placement's (or part's) label and its index.</summary>
+    private static string AtomicLabel(string label, OblivionPspPlacedAtomic atomic)
     {
-        return string.Create(CultureInfo.InvariantCulture, $"{placement.Label} atomic {atomic.Index}");
+        return string.Create(CultureInfo.InvariantCulture, $"{label} atomic {atomic.Index}");
     }
 
     /// <summary>
@@ -332,7 +421,7 @@ internal static class OblivionPspPlacedObjectModel
     }
 
     /// <summary>One atomic's mesh: a primitive per material slot with a triangle, or null without one.</summary>
-    private static SceneMesh? Mesh(OblivionPspPlacement placement, OblivionPspPlacedAtomic atomic,
+    private static SceneMesh? Mesh(string label, OblivionPspPlacedAtomic atomic,
         OblivionPspModelContent content, Dictionary<MaterialKey, int> materials, OblivionPspBlendTableRules rules,
         Tally tally)
     {
@@ -366,7 +455,7 @@ internal static class OblivionPspPlacedObjectModel
 
         return primitives.Count == 0
             ? null
-            : new SceneMesh(AtomicLabel(placement, atomic), primitives);
+            : new SceneMesh(AtomicLabel(label, atomic), primitives);
     }
 
     private static int MaterialIndex(OblivionPspPlacedAtomic atomic, OblivionPspPlacedMaterial material,
@@ -443,7 +532,7 @@ internal static class OblivionPspPlacedObjectModel
     }
 
     /// <summary>A material's identity in the document: placed materials that draw alike share one.</summary>
-    private readonly record struct MaterialKey(
+    internal readonly record struct MaterialKey(
         string Name,
         int? Image,
         int? Sampler,
@@ -496,9 +585,13 @@ internal static class OblivionPspPlacedObjectModel
         }
     }
 
-    /// <summary>The counts the diagnostics report, the additive and subtractive ones by the pack's blend table rule.</summary>
+    /// <summary>
+    ///     The counts the diagnostics report, the additive and subtractive ones by the pack's blend table rule. One tally
+    ///     serves every document of a zone's split (<see cref="OblivionPspZoneModelParts" />), so its diagnostics are the
+    ///     whole-zone document's.
+    /// </summary>
     /// <param name="rules">The pack's blend table rule.</param>
-    private sealed class Tally(OblivionPspBlendTableRules rules)
+    internal sealed class Tally(OblivionPspBlendTableRules rules)
     {
         private readonly List<string> _refused = [];
         private readonly List<string> _texture = [];

@@ -2315,7 +2315,8 @@ public static class ClassicCommand
             Description = CliText.Get("Cli_ClassicCommand_CreateMapExportCommand_colorsOption_Help"),
             DefaultValueFactory = _ => TexturesColors
         };
-        colorsOption.AcceptOnlyFromAmong(TexturesColors, DiagnosticColors, AutomapColors);
+        colorsOption.AcceptOnlyFromAmong(TexturesColors, DiagnosticColors, AutomapColors,
+            OblivionPspTopViewCommandSupport.StoredColors);
         var thinWallsOption = new Option<string>("--thin-walls")
         {
             Description = CliText.Get("Cli_ClassicCommand_CreateMapExportCommand_thinWallsOption_Help"),
@@ -2349,7 +2350,7 @@ public static class ClassicCommand
         command.Options.Add(weatherOption);
         command.Options.Add(worldEntryOption);
         command.Options.Add(storeyOption);
-        command.SetAction((parseResult, _) =>
+        command.SetAction((parseResult, cancellationToken) =>
         {
             var worldEntry = parseResult.GetValue(worldEntryOption);
             var storey = parseResult.GetValue(storeyOption);
@@ -2364,13 +2365,27 @@ public static class ClassicCommand
                         .Select(static option => option.Name).ToList();
                     if (given.Count > 0)
                     {
-                        throw new InvalidOperationException("--world-entry draws a Daggerfall world entry's map; it " +
+                        throw new InvalidOperationException("--world-entry draws a world entry's map; it " +
                                                             "takes no " + string.Join(", ", given) + ".");
                     }
 
+                    var colors = parseResult.GetValue(colorsOption)!;
+                    if (worldEntry.StartsWith("oblivion-psp/", StringComparison.Ordinal))
+                    {
+                        PrintLayers(OblivionPspTopViewCommandSupport.Export(parseResult.GetValue(inputArg)!, worldEntry,
+                            storey, colors, parseResult.GetValue(scaleOption), parseResult.GetValue(outputOption)!,
+                            cancellationToken));
+                        return;
+                    }
+
+                    if (string.Equals(colors, OblivionPspTopViewCommandSupport.StoredColors, StringComparison.Ordinal))
+                    {
+                        throw new InvalidOperationException("--colors stored applies to an Oblivion PSP world entry only.");
+                    }
+
                     PrintLayers(DaggerfallTopViewCommandSupport.Export(parseResult.GetValue(inputArg)!, worldEntry,
-                        storey, parseResult.GetValue(colorsOption)!, parseResult.GetValue(scaleOption),
-                        parseResult.GetValue(outputOption)!));
+                        storey, colors, parseResult.GetValue(scaleOption), parseResult.GetValue(outputOption)!,
+                        cancellationToken));
                 });
             }
 
@@ -2379,6 +2394,12 @@ public static class ClassicCommand
                 if (storey is not null)
                 {
                     throw new InvalidOperationException("--storey needs --world-entry (a Daggerfall dungeon entry).");
+                }
+
+                if (string.Equals(parseResult.GetValue(colorsOption), OblivionPspTopViewCommandSupport.StoredColors,
+                        StringComparison.Ordinal))
+                {
+                    throw new InvalidOperationException("--colors stored needs --world-entry for an Oblivion PSP zone.");
                 }
 
                 RunMapExport(

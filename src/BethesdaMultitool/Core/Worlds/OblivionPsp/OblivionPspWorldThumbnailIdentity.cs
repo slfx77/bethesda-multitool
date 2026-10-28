@@ -11,9 +11,11 @@ internal static class OblivionPspWorldThumbnailIdentity
     ///     Changes when dependency interpretation or the adapter's map-start recipe changes. v2 (psp-zone-export): the
     ///     placed atomics of blend table entries 2, 3 and 5 draw with Shared's additive blend, where v1 drew them as alpha
     ///     blend; Shared's capture identity hashes the camera and the renderer, not the document's materials, so only this
-    ///     recipe retires the tiles stored under v1 (design review R-2).
+    ///     recipe retires the tiles stored under v1 (design review R-2). v3 (psp-map-and-picking, owner call 7.5): the scene
+    ///     composes the render world and one instance per drawn placement instead of one whole-zone model, the sky-dome
+    ///     models in the ceilings set; its pixels should not change, but the composition does, so the tiles are made again.
     /// </summary>
-    internal const string Recipe = "bmt/oblivion-psp/map-start/dependencies/v2";
+    internal const string Recipe = "bmt/oblivion-psp/map-start/dependencies/v3";
 
     /// <summary>
     ///     Combines the source occurrence and same-read receipts. Unrelated pack payloads, session generations and

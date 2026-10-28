@@ -25,8 +25,9 @@ namespace BethesdaMultitool.Core.Worlds.OblivionPsp;
 ///     </para>
 ///     <para>
 ///         Element identities name the entity, not the category: the top byte is the family (<see cref="EntityFamily" />),
-///         the low 56 bits the entity's ordinal among its entry's <c>0x0704</c> chunks. The scene's one instance, the render
-///         world, is <see cref="GeometryElement" />.
+///         the low 56 bits the entity's ordinal among its entry's <c>0x0704</c> chunks. The scene's instance 0 (the render
+///         world and the sky domes) is <see cref="GeometryElement" />; each drawn placement's instance carries its entity's
+///         identity, so a marker and its 3D element are one selection.
 ///     </para>
 /// </remarks>
 internal static class OblivionPspWorldLegend
@@ -67,7 +68,7 @@ internal static class OblivionPspWorldLegend
     /// <summary>The family of an entity.</summary>
     public const int EntityFamily = 1;
 
-    /// <summary>The element identity of a zone's render world, its scene's one instance.</summary>
+    /// <summary>The element identity of a zone's render world and sky domes, its scene's instance 0.</summary>
     public const ulong GeometryElement = 0x4000_0000_0000_0000UL;
 
     private const ulong OrdinalMask = 0x00FF_FFFF_FFFF_FFFFUL;

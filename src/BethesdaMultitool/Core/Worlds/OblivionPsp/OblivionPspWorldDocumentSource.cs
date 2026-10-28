@@ -11,11 +11,14 @@ namespace BethesdaMultitool.Core.Worlds.OblivionPsp;
 /// </summary>
 /// <remarks>
 ///     Everything else is the wrapped source's: one decode path, loads one at a time on the thread pool, cancellation,
-///     stale and foreign entries refused with <see cref="ArgumentException" />, and the geometry loaded later through the
-///     scene's content provider. The wrapped source reads nothing until the catalog loads, and <see cref="Open" /> only
-///     checks that the install root (a directory or a disc image) exists.
+///     stale and foreign entries refused with <see cref="ArgumentException" />, the geometry and the zone's parts loaded
+///     with the scene (each drawn placement its own instance) and its models through the scene's content provider, and a
+///     geometry-free framing scene for catalog thumbnails (<see cref="LoadSceneFramingAsync" />). The wrapped source reads
+///     nothing until the catalog loads, and <see cref="Open" /> only checks that the install root (a directory or a disc
+///     image) exists.
 /// </remarks>
-internal sealed class OblivionPspWorldDocumentSource : IClassicWorldDocumentSource, IClassicWorldThumbnailIdentitySource
+internal sealed class OblivionPspWorldDocumentSource : IClassicWorldDocumentSource, IClassicWorldThumbnailIdentitySource,
+    IClassicWorldSceneFramingSource
 {
     /// <summary>Virtual paths use backslashes (0x5C); a path from elsewhere may use slashes.</summary>
     private static readonly char[] PathSeparators = [(char)0x5C, '/'];
@@ -29,7 +32,8 @@ internal sealed class OblivionPspWorldDocumentSource : IClassicWorldDocumentSour
     ///     The layer sets an Oblivion PSP scene opens with turned off: <c>scene.editor</c>
     ///     (<see cref="OblivionPspWorldModelBuilder.EditorLayerSet" />), which holds the placed objects the game hides at load
     ///     (system command 4 non-zero, or a CSceneObject command 0 of 0: 22, 22 and 40 containers in 2007-1-31, 2007-2-1 and
-    ///     2007-4-27). The Shared world view draws default-off sets, so the adapter turns it off; Layers can turn it on.
+    ///     2007-4-27). The Shared world view draws default-off sets, so the adapter turns it off; Layers can turn it on. The
+    ///     2D map's top view also hides <c>scene.ceilings</c> (<see cref="OblivionPspTopView" />), which the 3D view draws.
     /// </summary>
     public static IReadOnlyList<string> HiddenLayerSets { get; } = [OblivionPspWorldModelBuilder.EditorLayerSet];
 
@@ -141,6 +145,14 @@ internal sealed class OblivionPspWorldDocumentSource : IClassicWorldDocumentSour
         CancellationToken cancellationToken = default)
     {
         var scene = await Source.LoadSceneAsync(entry, cancellationToken).ConfigureAwait(false);
+        return scene is null ? null : OblivionPspWorldInspection.ScenePresentation(entry, scene);
+    }
+
+    /// <inheritdoc />
+    public async ValueTask<WorldScenePresentation?> LoadSceneFramingAsync(WorldEntry entry,
+        CancellationToken cancellationToken = default)
+    {
+        var scene = await Source.LoadSceneFramingAsync(entry, cancellationToken).ConfigureAwait(false);
         return scene is null ? null : OblivionPspWorldInspection.ScenePresentation(entry, scene);
     }
 

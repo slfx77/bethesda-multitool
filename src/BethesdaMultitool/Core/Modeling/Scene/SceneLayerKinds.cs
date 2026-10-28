@@ -25,9 +25,11 @@ namespace BethesdaMultitool.Core.Modeling.Scene;
 ///         no light, marker, collision, editor or terrain node: its lights stay native rows until SA-L1, so all five of its
 ///         include sets are empty). The ceilings set holds the interior ceilings a scene draws over its rooms, the faces a
 ///         viewer's Layers toggle hides to look in from above: the Arena readers' ceiling nodes (the interior ceiling
-///         <c>ArenaSceneAssembler</c> builds over every voxel that is not a solid wall); every other reader declares it
-///         empty, its ceilings being part of its meshes. Shared's world view draws every non-exclusive set, so a default-on
-///         set changes nothing it draws.
+///         <c>ArenaSceneAssembler</c> builds over every voxel that is not a solid wall), and the Oblivion PSP placement parts'
+///         sky-dome models held by ordinary scene objects (<c>OblivionPspZoneModelParts</c>, psp-map-and-picking; the
+///         viewer's split scene only, the whole-zone document leaves the set empty); every other reader declares it empty,
+///         its ceilings being part of its meshes. Shared's world view draws every non-exclusive set, so a default-on set
+///         changes nothing it draws; the top views (Arena's, Oblivion PSP's) hide it.
 ///     </para>
 /// </remarks>
 internal static class SceneLayerKinds

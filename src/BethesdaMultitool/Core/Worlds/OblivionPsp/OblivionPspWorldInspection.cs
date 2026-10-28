@@ -17,17 +17,20 @@ namespace BethesdaMultitool.Core.Worlds.OblivionPsp;
 ///         identity (<see cref="OblivionPspWorldLegend.TryDecode" />), are the legend category, the class and name, the
 ///         position and the matrix rows (right, up, at as stored), the entity's ordinal and GUID in the pack entry, the
 ///         resources it attaches (type, name and authoring path), and for an exit where it leads and whether that zone and
-///         entrance exist, for an entrance which exits of the pack land on it. Property names are English, as the World
-///         tab's are.
+///         entrance exist, for an entrance which exits of the pack land on it; a drawn placement's marker adds the
+///         placement block its 3D element shows (<see cref="PlacementProperties" />). Property names are English, as the
+///         World tab's are.
 ///     </para>
 ///     <para>
-///         <b>Scene.</b> One element, the render world (<see cref="OblivionPspWorldLegend.GeometryElement" />): its resource,
-///         its sectors and triangles, how it is drawn and what is assumed about it, its texture binding (the zone's chain,
-///         <see cref="OblivionPspTextureChainSummary.Describe" />) and the names no searched dictionary holds ("Untextured
-///         as in the game" when the chain is complete, else "Unresolved textures"), its lights, the placed objects, the
-///         collision, the screen background its document declares (the zone's frame clear,
+///         <b>Scene.</b> Two kinds of element. The render world (<see cref="OblivionPspWorldLegend.GeometryElement" />,
+///         instance 0): its resource, its sectors and triangles, how it is drawn and what is assumed about it, its texture
+///         binding (the zone's chain, <see cref="OblivionPspTextureChainSummary.Describe" />) and the names no searched
+///         dictionary holds ("Untextured as in the game" when the chain is complete, else "Unresolved textures"), its
+///         lights, the placed objects, the collision, the screen background its document declares (the zone's frame clear,
 ///         <see cref="OblivionPspWorldSceneBuilder.FrameClear" />, or why its command 6 gives none), and where the scene
-///         opened.
+///         opened. Each drawn placement (its entity marker's identity, <see cref="OblivionPspWorldLegend.Element" />): the
+///         entity's lines and the placement block, computed when the scene was built (no placement, clump or document is
+///         kept alive by the presentation).
 ///     </para>
 /// </remarks>
 internal static class OblivionPspWorldInspection
@@ -48,17 +51,21 @@ internal static class OblivionPspWorldInspection
     /// <summary>How the placed objects are drawn (placed-objects verifier, section 5), and what is approximated.</summary>
     public const string ObjectDrawState =
         "each drawn-class entity's first CLUMP (else its first RWS's first CLUMP) at Lc x E, the clump root's stored " +
-        "matrix discarded; lit by the zone's atomic lights (flags & 1) when the geometry carries 0x20; 0xA06 draw " +
-        "classes (deferred atomics blended with depth writes off; ADDITIVE ones and those through table entry 0, " +
-        "whose blend the game inherits from the previous deferred draw, drawn as alpha blend, and in-place Blend " +
-        "atomics without depth writes: approximations); MatFX UVs at the identity, not a time of their animation; " +
-        "emitters (0xA07) draw no mesh; placements the game hides at load are in the default-off scene.editor layer " +
-        "set; the sky dome as the sky path draws it (camera-centered, first, depth writes off, unlit); fog, particles " +
-        "and MatFX dual passes are not drawn";
+        "matrix discarded, each its own scene element (click it, or select its marker in 2D); lit by the zone's atomic " +
+        "lights (flags & 1) when the geometry carries 0x20; 0xA06 draw classes (deferred atomics with depth writes " +
+        "off; additive table entries drawn with Shared's additive blend, those through table entry 0, whose blend the " +
+        "game inherits from the previous deferred draw, drawn as alpha blend, and in-place Blend atomics without depth " +
+        "writes: approximations); MatFX UVs at the identity, not a time of their animation; emitters (0xA07) draw no " +
+        "mesh; placements the game hides at load are in the default-off scene.editor layer set; sky-dome models held " +
+        "by scene objects in the default-on scene.ceilings set (the top view hides them); the sky dome as the sky path " +
+        "draws it (camera-centered, first, depth writes off, unlit); fog, particles and MatFX dual passes are not drawn";
 
     /// <summary>How the scene is walked.</summary>
     public const string Walk =
         "on the shown render world (no document collision; the CZoneCollision world is not walked yet)";
+
+    /// <summary>The category a placed object's element is described under, when its entity has no legend category.</summary>
+    public const string PlacementCategory = "Placed object";
 
     /// <summary>The map presentation of an entry, describing its markers over the materialized bridge.</summary>
     /// <param name="entry">The entry, which offers a map.</param>
@@ -79,17 +86,18 @@ internal static class OblivionPspWorldInspection
             markers[marker.Id] = marker;
         }
 
+        var placements = map.Placements;
         return new WorldMapPresentation(entry, document)
         {
             Elements = elements,
             Describe = target => elements.TryGetElementId(target, out var id) && markers.TryGetValue(id, out var marker)
-                ? DescribeMarker(map.Zone, catalog, document, marker)
+                ? DescribeMarker(map.Zone, catalog, document, marker, placements)
                 : throw new ArgumentException("The occurrence is not a marker of this Oblivion PSP zone map.",
                     nameof(target))
         };
     }
 
-    /// <summary>The scene presentation of an entry, describing its one geometry element.</summary>
+    /// <summary>The scene presentation of an entry, describing its render world and its placements.</summary>
     /// <param name="entry">The entry, which offers a scene.</param>
     /// <param name="scene">The entry's scene.</param>
     /// <returns>The presentation.</returns>
@@ -108,9 +116,10 @@ internal static class OblivionPspWorldInspection
     /// <param name="catalog">The loaded catalog.</param>
     /// <param name="document">The map document holding the marker.</param>
     /// <param name="marker">The marker.</param>
+    /// <param name="placements">The zone's placement instances, or null to describe the entity alone.</param>
     /// <returns>The details.</returns>
     public static MapInspectionDetails DescribeMarker(OblivionPspWorldZone zone, OblivionPspWorldCatalogResult catalog,
-        MapDocument document, MapMarker marker)
+        MapDocument document, MapMarker marker, IReadOnlyList<OblivionPspPlacementInstance>? placements = null)
     {
         ArgumentNullException.ThrowIfNull(zone);
         ArgumentNullException.ThrowIfNull(catalog);
@@ -125,6 +134,10 @@ internal static class OblivionPspWorldInspection
         if (OblivionPspWorldLegend.TryDecode(marker.Id, out var ordinal) && ordinal < zone.Entities.Count)
         {
             AddEntity(properties, zone, catalog, zone.Entities[ordinal]);
+            if (placements?.FirstOrDefault(candidate => candidate.EntityOrdinal == ordinal) is { } placement)
+            {
+                properties.AddRange(placement.Properties);
+            }
         }
 
         properties.Add(Property("Element ID", ElementId(marker.Id)));
@@ -135,7 +148,7 @@ internal static class OblivionPspWorldInspection
     /// <param name="entry">The entry the scene belongs to.</param>
     /// <param name="scene">The scene.</param>
     /// <param name="elementId">The element identity.</param>
-    /// <returns>The world's details, or null.</returns>
+    /// <returns>The world's or a placement's details, or null.</returns>
     public static MapInspectionDetails? DescribeSceneElement(WorldEntry entry, OblivionPspWorldSceneResult scene,
         ulong elementId)
     {
@@ -143,7 +156,7 @@ internal static class OblivionPspWorldInspection
         ArgumentNullException.ThrowIfNull(scene);
         if (elementId != OblivionPspWorldLegend.GeometryElement)
         {
-            return null;
+            return DescribePlacement(scene, elementId);
         }
 
         var zone = scene.Zone;
@@ -183,7 +196,8 @@ internal static class OblivionPspWorldInspection
                   names));
         }
 
-        properties.Add(Property("Placed objects", PlacedObjects(zone)));
+        properties.Add(Property("Placed objects", PlacedObjects(zone) + "; each drawn placement is its own element " +
+                                                  "(click it)"));
         properties.Add(Property("Placed objects drawn", ObjectDrawState));
         properties.Add(Property("Collision", zone.Collision switch
         {
@@ -260,8 +274,163 @@ internal static class OblivionPspWorldInspection
                "(data-only classes)";
     }
 
+    /// <summary>
+    ///     A drawn placement's Inspection lines, the same in 2D and 3D: its model, its hidden state, its ceiling membership,
+    ///     its atomics (each one's draw class, blend, lighting and texture slots), its model key and its heading.
+    /// </summary>
+    /// <param name="placement">The placement, whose model reads.</param>
+    /// <param name="modelKey">The model key its instance draws, or null.</param>
+    /// <param name="ceiling">Whether it is in the ceilings layer set.</param>
+    /// <returns>The lines.</returns>
+    public static IReadOnlyList<KeyValuePair<string, string>> PlacementProperties(OblivionPspPlacement placement,
+        string? modelKey, bool ceiling)
+    {
+        ArgumentNullException.ThrowIfNull(placement);
+        var culture = CultureInfo.InvariantCulture;
+        var resource = placement.Model.Resource;
+        var properties = new List<KeyValuePair<string, string>>(12)
+        {
+            Property("Model", Describe(resource) + (placement.Model.Kind == OblivionPspPlacedModelKind.Rws
+                ? "; the RWS's first CLUMP (0x17134)"
+                : "; the first rwID_CLUMP the entity attaches (0x185ADC)")),
+            Property("Model GUID", resource.Guid.ToString("D", culture)),
+            Property("Hidden at load", placement.HiddenReason is { } reason
+                ? reason + "; drawn only in the default-off scene.editor layer set (turn it on in Layers)"
+                : "no"),
+            Property("Ceiling", ceiling
+                ? "yes: a sky-dome model (a drawn material names a texture containing 'sky'), drawn in 3D at its " +
+                  "placement as the game adds it to the world, in the default-on scene.ceilings layer set, left out of " +
+                  "the top view"
+                : "no")
+        };
+        var drawn = placement.Atomics.Where(static atomic => atomic.DrawClass.DrawsMesh).ToArray();
+        properties.Add(Property("Atomics", string.Create(culture,
+            $"{drawn.Length} drawn, {placement.Atomics.Count - drawn.Length} emitter(s) (no mesh), ") +
+            string.Create(culture, $"{drawn.Count(static atomic => !atomic.IsRendered)} without rpATOMICRENDER")));
+        foreach (var atomic in drawn)
+        {
+            properties.Add(Property(string.Create(culture, $"Atomic {atomic.Index}"), DescribeAtomic(atomic)));
+        }
+
+        if (modelKey is not null)
+        {
+            properties.Add(Property("Model key", modelKey + (OblivionPspZoneModelParts.IsLit(placement)
+                ? " (its own: lit, so its colors depend on its placement)"
+                : " (shared by this zone's unlit placements of the resource with the same hidden state)")));
+        }
+
+        properties.Add(Property("Heading", OblivionPspWorldMarkers.Heading(placement.Entity.Matrix?.At ?? Vector3.Zero) is
+            { } heading
+            ? string.Create(culture, $"{heading * 180 / Math.PI:0.##} degrees from map +X toward +Y ") +
+              "(the matrix's at row, the model's +Z; that it is the front is Assumed)"
+            : "none: the at row is vertical"));
+        return properties.AsReadOnly();
+    }
+
+    /// <summary>A placement element's details, or null for an identity the scene places no placement for.</summary>
+    private static MapInspectionDetails? DescribePlacement(OblivionPspWorldSceneResult scene, ulong elementId)
+    {
+        var placement = scene.Instances.FirstOrDefault(instance => instance.ElementId == elementId);
+        if (placement is null)
+        {
+            return null;
+        }
+
+        var zone = scene.Zone;
+        var properties = new List<KeyValuePair<string, string>>(16);
+        if (placement.EntityOrdinal < zone.Entities.Count)
+        {
+            var entity = zone.Entities[placement.EntityOrdinal];
+            var category = OblivionPspWorldLegend.Category(entity.ClassName);
+            var categories = OblivionPspWorldLegend.Legend.Categories;
+            properties.Add(Property("Category",
+                category >= 0 && category < categories.Count ? categories[category].Label : PlacementCategory));
+            AddEntity(properties, zone, null, entity);
+        }
+
+        properties.AddRange(placement.Properties);
+        properties.Add(Property("Element ID", ElementId(elementId)));
+        return new MapInspectionDetails(placement.Label, properties);
+    }
+
+    /// <summary>One drawn atomic's line: its draw class, its blend, its lighting and its texture slots.</summary>
+    private static string DescribeAtomic(OblivionPspPlacedAtomic atomic)
+    {
+        var culture = CultureInfo.InvariantCulture;
+        var draw = atomic.DrawClass;
+        var parts = new List<string>(6) { draw.Kind.ToString() };
+        if (draw.Reason != OblivionPspDeferralReason.None)
+        {
+            parts.Add("deferred by " + draw.Reason);
+        }
+
+        if (draw.BlendTable is { } table)
+        {
+            parts.Add(string.Create(culture, $"blend table {table}") + table switch
+            {
+                OblivionPspAtomicDrawClass.InheritedTable =>
+                    " (sets no blend: the previous flushed item's; drawn as alpha blend, an approximation)",
+                OblivionPspAtomicDrawClass.AdditiveTable or OblivionPspAtomicDrawClass.AdditiveThenGuTable or
+                    OblivionPspAtomicDrawClass.AdditiveFixTable => " (additive)",
+                OblivionPspAtomicDrawClass.OpaqueTable => " (opaque, no depth writes in the game; drawn opaque)",
+                _ => string.Empty
+            });
+        }
+
+        parts.Add("cull " + draw.Cull);
+        parts.Add(atomic.Lighting.IsLit
+            ? string.Create(culture,
+                $"lit (ambient {Vector(atomic.Lighting.Ambient)}, {atomic.Lighting.HardwareLights.Count} hardware light(s))")
+            : "unlit");
+        if (atomic.IsSkinned)
+        {
+            parts.Add("skinned, drawn in its bind pose");
+        }
+
+        if (atomic.IsMatFx)
+        {
+            parts.Add("MatFX, UVs at rest");
+        }
+
+        var slots = atomic.Materials.Select(static material => string.Create(CultureInfo.InvariantCulture,
+            $"slot {material.Slot} ") + TextureText(material)).ToArray();
+        if (slots.Length > 0)
+        {
+            parts.Add(string.Join(", ", slots));
+        }
+
+        return string.Join("; ", parts);
+    }
+
+    /// <summary>A material slot's texture outcome.</summary>
+    private static string TextureText(OblivionPspPlacedMaterial material)
+    {
+        if (material.Material.Texture?.Name is not { } name)
+        {
+            return "untextured";
+        }
+
+        if (material.Texture is not { } texture)
+        {
+            return "'" + name + "'";
+        }
+
+        var uncertain = texture.Warning is null ? string.Empty : ", binding uncertain";
+        return texture.Outcome switch
+        {
+            OblivionPspTextureOutcome.Bound when texture.Binding is { } binding => string.Create(
+                CultureInfo.InvariantCulture,
+                $"'{name}' bound ({binding.Role}, {binding.EntryName}, raster {binding.RasterOrdinal})") + uncertain,
+            OblivionPspTextureOutcome.Bound => "'" + name + "' bound" + uncertain,
+            OblivionPspTextureOutcome.Unbound => "'" + name + "' unbound (untextured, as in the game)",
+            OblivionPspTextureOutcome.Unresolved => "'" + name + "' unresolved (untextured)",
+            OblivionPspTextureOutcome.Undecodable => "'" + name + "' undecodable (untextured)",
+            _ => "'" + name + "'"
+        };
+    }
+
     private static void AddEntity(List<KeyValuePair<string, string>> properties, OblivionPspWorldZone zone,
-        OblivionPspWorldCatalogResult catalog, OblivionPspEntity entity)
+        OblivionPspWorldCatalogResult? catalog, OblivionPspEntity entity)
     {
         var culture = CultureInfo.InvariantCulture;
         properties.Add(Property("Class", entity.ClassName));
@@ -285,6 +454,12 @@ internal static class OblivionPspWorldInspection
             properties.Add(Property("Attaches", resource is null
                 ? guid.ToString("D") + " (no resource of the entry)"
                 : Describe(resource)));
+        }
+
+        if (catalog is null)
+        {
+            // A placement element: a drawn class is never a trigger or a spawner.
+            return;
         }
 
         if (entity.ClassName == OblivionPspWorldZone.TriggerClass)

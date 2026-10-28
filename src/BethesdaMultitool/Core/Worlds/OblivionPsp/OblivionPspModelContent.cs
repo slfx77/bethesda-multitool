@@ -7,9 +7,16 @@ namespace BethesdaMultitool.Core.Worlds.OblivionPsp;
 ///     The lists of one zone's <c>ModelDocument</c> while it is built: nodes, meshes, materials, and the images and samplers
 ///     the render world and the placed objects share (an image per raster name, a sampler per distinct value).
 /// </summary>
-internal sealed class OblivionPspModelContent
+/// <remarks>
+///     A document built for one zone part (<see cref="OblivionPspZoneModelParts" />) takes its images from the zone's table
+///     (<see cref="OblivionPspZoneImages" />), so a raster is encoded once for all the zone's parts and every part that binds
+///     it holds the same <see cref="SceneImage" /> object; each document still indexes its own images (one index per name).
+/// </remarks>
+/// <param name="images">The zone's image table, or null to encode this document's images itself.</param>
+internal sealed class OblivionPspModelContent(OblivionPspZoneImages? images = null)
 {
     private readonly Dictionary<string, int> _images = new(StringComparer.Ordinal);
+    private readonly OblivionPspZoneImages _table = images ?? new OblivionPspZoneImages();
 
     /// <summary>The nodes, in index order.</summary>
     public List<SceneNode> Nodes { get; } = [];
@@ -37,13 +44,8 @@ internal sealed class OblivionPspModelContent
             return index;
         }
 
-        var levels = texture.SampledLevels.Skip(1)
-            .Select(static level => new SceneImageMipLevel(level.Width, level.Height,
-                PngWriter.EncodeRgba(level.Pixels, level.Width, level.Height)))
-            .ToArray();
         index = Images.Count;
-        Images.Add(new SceneImage(texture.Name, PngWriter.EncodeRgba(texture.Rgba, texture.Width, texture.Height),
-            mipLevels: levels));
+        Images.Add(_table.Get(texture));
         _images.Add(texture.Name, index);
         return index;
     }
@@ -61,5 +63,35 @@ internal sealed class OblivionPspModelContent
 
         Samplers.Add(sampler);
         return Samplers.Count - 1;
+    }
+}
+
+/// <summary>
+///     One zone's encoded images by raster name: the PNG encoding of a decoded texture (its base level and its lower sampled
+///     levels as mips) done once, shared by every document of the zone that binds the raster.
+/// </summary>
+internal sealed class OblivionPspZoneImages
+{
+    private readonly Dictionary<string, SceneImage> _images = new(StringComparer.Ordinal);
+
+    /// <summary>The image of a texture, encoded on first use.</summary>
+    /// <param name="texture">The texture.</param>
+    /// <returns>The image.</returns>
+    public SceneImage Get(OblivionPspDecodedTexture texture)
+    {
+        ArgumentNullException.ThrowIfNull(texture);
+        if (_images.TryGetValue(texture.Name, out var image))
+        {
+            return image;
+        }
+
+        var levels = texture.SampledLevels.Skip(1)
+            .Select(static level => new SceneImageMipLevel(level.Width, level.Height,
+                PngWriter.EncodeRgba(level.Pixels, level.Width, level.Height)))
+            .ToArray();
+        image = new SceneImage(texture.Name, PngWriter.EncodeRgba(texture.Rgba, texture.Width, texture.Height),
+            mipLevels: levels);
+        _images.Add(texture.Name, image);
+        return image;
     }
 }

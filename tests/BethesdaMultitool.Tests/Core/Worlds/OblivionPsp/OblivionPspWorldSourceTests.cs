@@ -121,7 +121,8 @@ public sealed class OblivionPspWorldSourceTests
         Assert.Equal(new byte[] { 255, 128, 64, 255 }, Pixel(image, 400, 100));
 
         var layers = map.Document.Layers;
-        Assert.Equal(OblivionPspWorldMapBuilder.PrelitLabel, layers[0].Label);
+        Assert.Equal(OblivionPspWorldMapBuilder.PrelitLabel,
+            layers.Single(static layer => layer.Id == OblivionPspWorldMapBuilder.SurfaceLayerId).Label);
         var links = layers.Single(static layer => layer.Id == OblivionPspWorldMapBuilder.LinksLayerId).Markers;
         Assert.Equal(AlphaLinks, links.Select(static marker => marker.Label));
         Assert.Equal(new MapPoint(2, 2), links[1].Position);
@@ -137,9 +138,10 @@ public sealed class OblivionPspWorldSourceTests
 
     /// <summary>
     ///     Alpha's scene opens at the spawner named "1" (the second spawner in the entry), feet at (2, 0, 2), facing its
-    ///     matrix's at row (+X), the eye the zone's camera height 1.75 above; its one instance is the zone's model at the
-    ///     identity, and the map and scene share one frame. The model is the world as stored: two primitives (rock textured,
-    ///     moss untextured with a diagnostic naming where moss lives), prelit vertex colors in linear, unlit, single-sided.
+    ///     matrix's at row (+X), the eye the zone's camera height 1.75 above; Alpha places no object, so its one instance
+    ///     is the zone's world part (key <c>oblivion-psp/zone/alpha/world</c>) at the identity, and the map and scene share
+    ///     one frame. The model is the world as stored: two primitives (rock textured, moss untextured with a diagnostic
+    ///     naming where moss lives), prelit vertex colors in linear, unlit, single-sided.
     /// </summary>
     [Fact]
     public async Task Alpha_SceneAndModel_FollowTheWorldAsStored()
@@ -167,8 +169,10 @@ public sealed class OblivionPspWorldSourceTests
         Assert.Equal(1.75f, scene.Document.MotionOptions!.EyeHeight, 4);
         Assert.Equal(Vector3.UnitY, scene.Document.WorldUp);
         var instance = Assert.Single(scene.Document.Instances);
-        Assert.Equal("oblivion-psp/zone/alpha", instance.ModelKey);
+        Assert.Equal("oblivion-psp/zone/alpha/world", instance.ModelKey);
+        Assert.Equal(OblivionPspWorldLegend.GeometryElement, instance.Id);
         Assert.Equal(Matrix4x4.Identity, instance.Transform);
+        Assert.Empty(scene.Instances);
 
         var model = await scene.Document.Content!.LoadModelAsync(instance.ModelKey, token);
 
@@ -218,7 +222,8 @@ public sealed class OblivionPspWorldSourceTests
         var deltaModel = await source.LoadModelAsync("oblivion-psp/zone/delta", token);
 
         Assert.NotNull(betaMap);
-        Assert.Equal(OblivionPspWorldMapBuilder.ShadedLabel, betaMap.Document.Layers[0].Label);
+        Assert.Equal(OblivionPspWorldMapBuilder.ShadedLabel, betaMap.Document.Layers
+            .Single(static layer => layer.Id == OblivionPspWorldMapBuilder.SurfaceLayerId).Label);
         Assert.Equal(new byte[] { 100, 150, 200, 255 }, Pixel(betaMap.Picture.Image, 100, 100));
         Assert.NotNull(betaModel);
         var material = Assert.Single(betaModel.Materials);

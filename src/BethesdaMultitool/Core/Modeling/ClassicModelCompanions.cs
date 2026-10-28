@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Globalization;
+using System.IO.Enumeration;
 using System.Runtime.CompilerServices;
 using BethesdaMultitool.Core.Formats.Archives;
 using BethesdaMultitool.Core.Formats.Battlespire;
@@ -671,11 +672,11 @@ public sealed class ClassicModelCompanions : IModelCompanionSource, IClassicCont
                 return [];
             }
 
-            return List(root, location).Where(file => BattlespireBsiLookup.Matches(name, file.Name)).Take(1)
+            return List(root, location, candidate => BattlespireBsiLookup.Matches(name, candidate)).Take(1)
                 .Select(WithLength).ToList();
         }
 
-        return List(root, location).Where(file => string.Equals(file.Name, name, StringComparison.OrdinalIgnoreCase))
+        return List(root, location, candidate => string.Equals(candidate, name, StringComparison.OrdinalIgnoreCase), name)
             .OrderBy(static file => file.Name, StringComparer.Ordinal).Select(WithLength).ToList();
     }
 
@@ -688,43 +689,48 @@ public sealed class ClassicModelCompanions : IModelCompanionSource, IClassicCont
         return companion.Entry is null ? companion with { Length = new FileInfo(companion.Container).Length } : companion;
     }
 
-    /// <summary>Every companion one location of one root holds: a folder's files, or an archive's entries.</summary>
-    private IEnumerable<Companion> List(int root, string location)
+    /// <summary>Lists a location, filtering names before allocating companion records or provenance strings.</summary>
+    /// <param name="root">The data-root index.</param>
+    /// <param name="location">The location within that root.</param>
+    /// <param name="matches">An optional name predicate; null retains the full enumeration.</param>
+    /// <param name="exactName">An exact name, when available, to filter loose directory entries before allocating paths.</param>
+    private IEnumerable<Companion> List(int root, string location, Func<string, bool>? matches = null,
+        string? exactName = null)
     {
         var directory = DataRoots[root];
         if (_imageRoots[root])
         {
-            return ImageList(directory, location);
+            return ImageList(directory, location, matches);
         }
 
         switch (location)
         {
             case BsiLocation:
-                return ArchiveEntries(directory, BsiArchiveName);
+                return ArchiveEntries(directory, BsiArchiveName, matches);
             case GameDataBsiLocation:
-                return Child(directory, "GAMEDATA") is { } gameData ? ArchiveEntries(gameData, BsiArchiveName) : [];
+                return Child(directory, "GAMEDATA") is { } gameData ? ArchiveEntries(gameData, BsiArchiveName, matches) : [];
             case MeshArchiveLocation:
-                return ArchiveEntries(directory, MeshArchiveName);
+                return ArchiveEntries(directory, MeshArchiveName, matches);
             case SecondMeshArchiveLocation:
-                return ArchiveEntries(directory, SecondMeshArchiveName);
+                return ArchiveEntries(directory, SecondMeshArchiveName, matches);
             case GameDataMeshArchiveLocation:
-                return Child(directory, "GAMEDATA") is { } meshData ? ArchiveEntries(meshData, MeshArchiveName) : [];
+                return Child(directory, "GAMEDATA") is { } meshData ? ArchiveEntries(meshData, MeshArchiveName, matches) : [];
             case GameDataSecondMeshArchiveLocation:
                 return Child(directory, "GAMEDATA") is { } secondMeshData
-                    ? ArchiveEntries(secondMeshData, SecondMeshArchiveName)
+                    ? ArchiveEntries(secondMeshData, SecondMeshArchiveName, matches)
                     : [];
             case Arch3DArchiveLocation:
-                return ArchiveEntries(directory, Arch3DArchiveName);
+                return ArchiveEntries(directory, Arch3DArchiveName, matches);
             case Arena2Arch3DArchiveLocation:
-                return Child(directory, "ARENA2") is { } arch3DData ? ArchiveEntries(arch3DData, Arch3DArchiveName) : [];
+                return Child(directory, "ARENA2") is { } arch3DData ? ArchiveEntries(arch3DData, Arch3DArchiveName, matches) : [];
             case BlocksArchiveLocation:
-                return ArchiveEntries(directory, BlocksArchiveName);
+                return ArchiveEntries(directory, BlocksArchiveName, matches);
             case Arena2BlocksArchiveLocation:
-                return Child(directory, "ARENA2") is { } blocksData ? ArchiveEntries(blocksData, BlocksArchiveName) : [];
+                return Child(directory, "ARENA2") is { } blocksData ? ArchiveEntries(blocksData, BlocksArchiveName, matches) : [];
             case GlobalArchiveLocation:
-                return ArchiveEntries(directory, ArenaArchiveName);
+                return ArchiveEntries(directory, ArenaArchiveName, matches);
             default:
-                return Folder(location, directory) is { } folder ? Files(folder) : [];
+                return Folder(location, directory) is { } folder ? Files(folder, matches, exactName) : [];
         }
     }
 
@@ -750,31 +756,32 @@ public sealed class ClassicModelCompanions : IModelCompanionSource, IClassicCont
     ///     Every companion one location of an image root holds (see the type remarks): a loose location's folder of the
     ///     image, or the entries of the archive an archive location names in its folder of the image.
     /// </summary>
-    private IEnumerable<Companion> ImageList(string image, string location)
+    private IEnumerable<Companion> ImageList(string image, string location, Func<string, bool>? matches)
     {
         foreach (var (archiveLocation, folder, archive, _) in ImageArchiveLocations)
         {
             if (string.Equals(archiveLocation, location, StringComparison.Ordinal))
             {
-                return ImageArchiveEntries(image, folder, archive);
+                return ImageArchiveEntries(image, folder, archive, matches);
             }
         }
 
         return location switch
         {
-            RootLocation => ImageFiles(image, string.Empty),
-            Arena2Location => ImageFiles(image, "ARENA2"),
-            ArtLocation => ImageFiles(image, "3dart"),
-            MapsLocation => ImageFiles(image, "maps"),
-            FxArtLocation => ImageFiles(image, "fxart"),
+            RootLocation => ImageFiles(image, string.Empty, matches),
+            Arena2Location => ImageFiles(image, "ARENA2", matches),
+            ArtLocation => ImageFiles(image, "3dart", matches),
+            MapsLocation => ImageFiles(image, "maps", matches),
+            FxArtLocation => ImageFiles(image, "fxart", matches),
             _ => []
         };
     }
 
     /// <summary>The files of one folder of an image root as companions, read out of the image when opened.</summary>
-    private IEnumerable<Companion> ImageFiles(string image, string folder)
+    private IEnumerable<Companion> ImageFiles(string image, string folder, Func<string, bool>? matches)
     {
-        return ImageDataRoot.FilesIn(_archives[image].Value.Entries, folder).Select(file => new Companion(file.Name,
+        return ImageDataRoot.FilesIn(_archives[image].Value.Entries, folder)
+            .Where(file => matches is null || matches(file.Name)).Select(file => new Companion(file.Name,
             file.Entry.Compressed ? null : file.Entry.Size, image + "|" + VfsPath.Normalize(file.Entry.FullPath), image,
             file.Entry));
     }
@@ -785,7 +792,8 @@ public sealed class ClassicModelCompanions : IModelCompanionSource, IClassicCont
     ///     claims holds none; one this source cannot open inside an image never gets here, its image refused when the
     ///     source opened), and released with this source.
     /// </summary>
-    private IEnumerable<Companion> ImageArchiveEntries(string image, string folder, string archiveName)
+    private IEnumerable<Companion> ImageArchiveEntries(string image, string folder, string archiveName,
+        Func<string, bool>? matches)
     {
         var outer = _archives[image].Value;
         if (ImageDataRoot.Find(outer.Entries, folder, archiveName) is not { } stored)
@@ -796,7 +804,8 @@ public sealed class ClassicModelCompanions : IModelCompanionSource, IClassicCont
         var container = image + "|" + VfsPath.Normalize(stored.FullPath);
         var index = _archives.GetOrAdd(container, _ => new Lazy<ArchiveIndex>(() => outer.OpenNested(stored),
             LazyThreadSafetyMode.ExecutionAndPublication)).Value;
-        return index.Entries.Select(entry => new Companion(entry.Name, entry.Compressed ? null : entry.Size,
+        return index.Entries.Where(entry => matches is null || matches(entry.Name))
+            .Select(entry => new Companion(entry.Name, entry.Compressed ? null : entry.Size,
             container + "|" + entry.Name, container, entry));
     }
 
@@ -810,20 +819,21 @@ public sealed class ClassicModelCompanions : IModelCompanionSource, IClassicCont
         }
 
         return Directory.Exists(directory)
-            ? Directory.EnumerateDirectories(directory).FirstOrDefault(candidate =>
-                string.Equals(Path.GetFileName(candidate), name, StringComparison.OrdinalIgnoreCase))
+            ? MatchingPaths(directory, name, directories: true).FirstOrDefault()
             : null;
     }
 
     /// <summary>A folder's files as companions; a length is read only when a caller asks for it.</summary>
-    private static IEnumerable<Companion> Files(string folder)
+    private static IEnumerable<Companion> Files(string folder, Func<string, bool>? matches, string? exactName)
     {
         if (!Directory.Exists(folder))
         {
             return [];
         }
 
-        return Directory.EnumerateFiles(folder).Select(static path =>
+        var paths = exactName is null ? Directory.EnumerateFiles(folder) : MatchingPaths(folder, exactName);
+        return paths.Where(path => matches is null || matches(Path.GetFileName(path)))
+            .Select(static path =>
             new Companion(Path.GetFileName(path), null, path, path, null));
     }
 
@@ -831,14 +841,13 @@ public sealed class ClassicModelCompanions : IModelCompanionSource, IClassicCont
     ///     The entries of the archive <paramref name="archiveName" /> in <paramref name="directory" /> (matched without
     ///     regard to case, an exact match first) as companions; an absent or unreadable archive holds none.
     /// </summary>
-    private IEnumerable<Companion> ArchiveEntries(string directory, string archiveName)
+    private IEnumerable<Companion> ArchiveEntries(string directory, string archiveName, Func<string, bool>? matches)
     {
         var archivePath = Path.Combine(directory, archiveName);
         var direct = File.Exists(archivePath)
             ? archivePath
             : Directory.Exists(directory)
-                ? Directory.EnumerateFiles(directory).FirstOrDefault(candidate =>
-                    string.Equals(Path.GetFileName(candidate), archiveName, StringComparison.OrdinalIgnoreCase))
+                ? MatchingPaths(directory, archiveName).FirstOrDefault()
                 : null;
         if (direct is null)
         {
@@ -847,8 +856,26 @@ public sealed class ClassicModelCompanions : IModelCompanionSource, IClassicCont
 
         var index = _archives.GetOrAdd(direct, static path => new Lazy<ArchiveIndex>(() => ArchiveIndex.Open(path),
             LazyThreadSafetyMode.ExecutionAndPublication)).Value;
-        return index.Entries.Select(entry => new Companion(entry.Name, entry.Compressed ? null : entry.Size,
+        return index.Entries.Where(entry => matches is null || matches(entry.Name))
+            .Select(entry => new Companion(entry.Name, entry.Compressed ? null : entry.Size,
             direct + "|" + entry.Name, direct, entry));
+    }
+
+    /// <summary>Filters live directory names before constructing full paths, keeping the filesystem's enumeration order.</summary>
+    /// <param name="directory">The existing directory to inspect.</param>
+    /// <param name="name">The exact name matched without regard to case.</param>
+    /// <param name="directories">True to include directories; false to include files.</param>
+    /// <returns>Only matching paths; hidden and system entries remain visible as in ordinary directory enumeration.</returns>
+    /// <exception cref="IOException">The directory cannot be enumerated.</exception>
+    /// <exception cref="UnauthorizedAccessException">The directory cannot be accessed.</exception>
+    private static IEnumerable<string> MatchingPaths(string directory, string name, bool directories = false)
+    {
+        var paths = new FileSystemEnumerable<string>(directory,
+            static (ref FileSystemEntry entry) => entry.ToSpecifiedFullPath(),
+            new EnumerationOptions { AttributesToSkip = 0, IgnoreInaccessible = false });
+        paths.ShouldIncludePredicate = (ref FileSystemEntry entry) => entry.IsDirectory == directories &&
+            entry.FileName.Equals(name.AsSpan(), StringComparison.OrdinalIgnoreCase);
+        return paths;
     }
 
     /// <summary>Reads one companion within <see cref="MaximumCompanionBytes" />.</summary>

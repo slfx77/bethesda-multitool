@@ -59,8 +59,12 @@ public sealed class OblivionPspWorldDiscTests
             Assert.NotNull(treeScene);
             Assert.NotNull(imageScene);
             Assert.Equal(treeScene.Start, imageScene.Start);
-            var key = Assert.Single(treeScene.Document.Instances).ModelKey;
-            Assert.Equal(key, Assert.Single(imageScene.Document.Instances).ModelKey);
+            Assert.Equal(
+                treeScene.Document.Instances.Select(static instance => (instance.Id, instance.ModelKey,
+                    instance.Transform)),
+                imageScene.Document.Instances.Select(static instance => (instance.Id, instance.ModelKey,
+                    instance.Transform)));
+            var key = treeScene.Document.Instances[0].ModelKey;
             var treeModel = await tree.LoadModelAsync(key, token);
             var imageModel = await image.LoadModelAsync(key, token);
             Assert.NotNull(treeModel);

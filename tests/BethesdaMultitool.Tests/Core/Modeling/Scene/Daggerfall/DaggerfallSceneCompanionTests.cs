@@ -99,6 +99,61 @@ public sealed class DaggerfallSceneCompanionTests : IDisposable
         Assert.DoesNotContain(withoutFacts.Diagnostics, static d => d.Code == XnGineModelDiagnostics.UnfoldApplied);
     }
 
+    /// <summary>
+    ///     Exact loose lookup filters before allocating unrelated paths, keeps issued occurrences, and observes later
+    ///     additions and deletions. Missing archive and child-directory searches use the same bounded projection.
+    /// </summary>
+    [Fact]
+    public async Task LooseLookup_FiltersNamesBeforeAllocatingPaths_AndRemainsLive()
+    {
+        const int unrelatedCount = 2_000;
+        var suffix = new string('x', 48);
+        for (var index = 0; index < unrelatedCount; index++)
+        {
+            File.WriteAllBytes(Path.Combine(_directory, FormattableString.Invariant($"N{index:D4}-{suffix}.dat")), []);
+        }
+
+        var selected = Path.Combine(_directory, "54321");
+        File.WriteAllBytes(selected, [42]);
+        await using var companions = ClassicModelCompanions.OpenDataRoots([_directory]);
+        await using var source = new InMemoryAssetSource();
+        var owner = new ModelSourceItem(source, source.Add("N0000002.RDB", [0]));
+        var token = TestContext.Current.CancellationToken;
+        var warm = Assert.Single(await companions.ResolveAsync(owner, "54321", token));
+        Assert.Empty(await companions.ResolveAsync(owner, "12345", token));
+
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        var pending = companions.ResolveAsync(owner, "54321", token);
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        Assert.True(pending.IsCompletedSuccessfully);
+        var match = Assert.Single(await pending);
+        Assert.InRange(allocated, 0L, 256L * 1024);
+        Assert.Equal(warm.Reference, match.Reference);
+        Assert.Equal("0/root/54321", match.Reference.Path);
+        Assert.Equal(selected, match.Entry.Provenance);
+        await using (var payload = await match.OpenReadAsync(token))
+        {
+            Assert.Equal(42, payload.ReadByte());
+            Assert.Equal(-1, payload.ReadByte());
+        }
+
+        File.WriteAllBytes(Path.Combine(_directory, "12345"), [7, 8]);
+        var added = Assert.Single(await companions.ResolveAsync(owner, "12345", token));
+        Assert.Equal(2L, added.Length);
+        var count = 0;
+        await foreach (var entry in companions.EnumerateAsync("0/root", token))
+        {
+            count++;
+        }
+
+        Assert.Equal(unrelatedCount + 2, count);
+        File.Delete(selected);
+        await Assert.ThrowsAsync<FileNotFoundException>(async () =>
+        {
+            await using var missing = await match.OpenReadAsync(token);
+        });
+    }
+
     /// <summary>Resolves one name, reads its bytes, then releases every archive before the next assertion.</summary>
     private static async Task<byte[]> ReadAsync(IReadOnlyList<string> roots, string name)
     {

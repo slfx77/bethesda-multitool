@@ -17,6 +17,9 @@ namespace BethesdaMultitool;
 ///     Borrows one exact source; the Maps pane awaits host thumbnail retirement before releasing it. The producer
 ///     serializes native capture and retains failed retirement for retry. This does not construct actor portraits or
 ///     independent object tiles: embedded skinned placements remain the source renderer's stored bind-pose geometry.
+///     The capture request is framed by the source's framing scene (<see cref="ClassicWorldSource.LoadSceneFramingAsync" />,
+///     which for Oblivion PSP reads no geometry), and the full scene loads only inside the producer's acquisition, on a
+///     cache miss, so a gallery of stored tiles decodes no zone (psp-map-and-picking design review M-1).
 /// </remarks>
 internal sealed class ClassicWorldThumbnailProvider(ClassicWorldSource source) : IWorldCatalogThumbnailProvider
 {
@@ -38,16 +41,17 @@ internal sealed class ClassicWorldThumbnailProvider(ClassicWorldSource source) :
         var key = await _source.GetThumbnailKeyAsync(entry, cancellationToken).ConfigureAwait(false);
         if (key is null)
             return ThumbnailContent.Declined(DocumentText.Resource("World.Catalog.ThumbnailUnavailable"));
-        var presentation = await _source.LoadSceneAsync(entry, cancellationToken).ConfigureAwait(false);
-        if (presentation is null)
+        var framing = await _source.LoadSceneFramingAsync(entry, cancellationToken).ConfigureAwait(false);
+        if (framing is null)
             return ThumbnailContent.Declined(DocumentText.Resource("World.Catalog.ThumbnailUnavailable"));
-        if (!string.Equals(presentation.Entry.Id, entry.Id, StringComparison.Ordinal) ||
-            presentation.Entry.SourceGeneration != entry.SourceGeneration)
-            throw new InvalidDataException("The world source returned the scene of another entry.");
+        RequireEntry(framing, entry);
 
-        var request = ClassicWorldNativeCapture.CreateThumbnailRequest(presentation.Document, pixels);
+        var request = ClassicWorldNativeCapture.CreateThumbnailRequest(framing.Document, pixels);
         var image = await _producer.GetAsync(RecipeKey(key), async token =>
         {
+            var presentation = await _source.LoadSceneAsync(entry, token).ConfigureAwait(false) ??
+                throw new InvalidDataException("The world source returned no scene for an entry it framed.");
+            RequireEntry(presentation, entry);
             var model = await ClassicWorldNativeCapture.ComposeThumbnailAsync(presentation,
                 _source.HiddenLayerSets, token).ConfigureAwait(false);
             return await NativeOffscreenCapture.AdoptInSourceCoordinatesAsync(model, null)
@@ -55,6 +59,14 @@ internal sealed class ClassicWorldThumbnailProvider(ClassicWorldSource source) :
         }, request, cancellationToken).ConfigureAwait(false);
         cancellationToken.ThrowIfCancellationRequested();
         return new ThumbnailContent(image);
+    }
+
+    /// <summary>Refuses a scene the source returned for another entry or generation.</summary>
+    private static void RequireEntry(WorldScenePresentation presentation, WorldEntry entry)
+    {
+        if (!string.Equals(presentation.Entry.Id, entry.Id, StringComparison.Ordinal) ||
+            presentation.Entry.SourceGeneration != entry.SourceGeneration)
+            throw new InvalidDataException("The world source returned the scene of another entry.");
     }
 
     /// <summary>Completes source identity with this composition recipe; Shared adds the exact capture state and pixels.</summary>
