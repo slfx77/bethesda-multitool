@@ -4,9 +4,14 @@ using BethesdaMultitool.Core.Formats.BrotherhoodOfSteel;
 using BethesdaMultitool.Core.Modeling.Scene.BrotherhoodOfSteel;
 using BethesdaMultitool.Core.Worlds.BrotherhoodOfSteel;
 using BethesdaMultitool.Tests.Core.Formats.BrotherhoodOfSteel;
+using Slfx77.Multitool.Core.Models;
 using Slfx77.Multitool.Core.Worlds;
 using Xunit;
 using static BethesdaMultitool.Tests.Core.Worlds.BrotherhoodOfSteel.BosLevelWorldTestData;
+using Instances = BethesdaMultitool.Tests.Core.Worlds.BrotherhoodOfSteel.BosLevelWorldInstancesTestData;
+using Objects = BethesdaMultitool.Tests.Core.Modeling.Scene.BrotherhoodOfSteel.BosLevelSceneObjectFixture;
+using Posed = BethesdaMultitool.Tests.Core.Modeling.Scene.BrotherhoodOfSteel.BosLevelScenePosedActorFixture;
+using Weapons = BethesdaMultitool.Tests.Core.Modeling.Scene.BrotherhoodOfSteel.BosLevelSceneActorWeaponsFixture;
 
 namespace BethesdaMultitool.Tests.Core.Worlds.BrotherhoodOfSteel;
 
@@ -64,9 +69,10 @@ public sealed class BosLevelWorldSourceTests
 
     /// <summary>
     ///     ⚑ TST's scene opens at its default Player1 (placement 2) on the floor search there, 25, the eye 49.5 above, facing
-    ///     +y; the one instance is the level's composed geometry at identity, keyed by the level's identity; the document's
-    ///     full collision is the engine's own (the floor search and the wall sweep, no ground-only source and no walk body),
-    ///     with Nadia's walk, +Z up and the reader's units. The ground answers 25 for an eye at 15.
+    ///     +y; TST places no drawn-class record, so its instances are its world part and its ground part, both at identity,
+    ///     keyed <c>&lt;level&gt;#world</c> and <c>&lt;level&gt;#ground</c> (bos-level-instances); the document's full
+    ///     collision is the engine's own (the floor search and the wall sweep, no ground-only source and no walk body), with
+    ///     Nadia's walk, +Z up and the reader's units. The ground answers 25 for an eye at 15.
     /// </summary>
     [Fact]
     public async Task Scene_OpensAtTheDefaultPlayer_OnTheEnginesFloor()
@@ -85,10 +91,11 @@ public sealed class BosLevelWorldSourceTests
         Assert.Equal(new Vector3(106, 41, 74.5f), document.StartPose?.Position);
         Assert.Equal(Vector3.UnitZ, document.WorldUp);
         Assert.Same(BosLevelSceneUnits.Units, document.Units);
-        var instance = Assert.Single(document.Instances);
-        Assert.Equal(BosLevelWorldIds.GeometryElement, instance.Id);
-        Assert.Equal(LevelId, instance.ModelKey);
-        Assert.Equal(Matrix4x4.Identity, instance.Transform);
+        Assert.Equal([BosLevelWorldIds.GeometryElement, BosLevelWorldIds.GroundElement],
+            document.Instances.Select(static instance => instance.Id));
+        Assert.Equal([LevelId + "#world", LevelId + "#ground"],
+            document.Instances.Select(static instance => instance.ModelKey));
+        Assert.All(document.Instances, static instance => Assert.Equal(Matrix4x4.Identity, instance.Transform));
         Assert.Null(document.GroundCollision);
         Assert.Null(document.WalkBody);
         var collision = Assert.IsType<BosLevelWorldCollision>(document.Collision);
@@ -191,9 +198,12 @@ public sealed class BosLevelWorldSourceTests
         Assert.NotNull(map);
         Assert.Same(entry, map.Entry);
         Assert.Same(BosLevelClearBackground.Instance, presentation.Document.ScreenBackground);
-        Assert.Equal(2, map.Document.Layers.Count);
-        Assert.Equal(BosLevelWorldMapBuilder.AutomapLayerId, map.Document.Layers[0].Id);
-        Assert.Equal(BosLevelWorldMapBuilder.StartsLayerId, map.Document.Layers[1].Id);
+        Assert.Equal(7, map.Document.Layers.Count);
+        Assert.Equal(BosLevelWorldTopView.TopLayerId, map.Document.Layers[0].Id);
+        Assert.Equal(BosLevelWorldMapBuilder.AutomapLayerId, map.Document.Layers[3].Id);
+        Assert.Equal(BosLevelWorldMapBuilder.StartsLayerId, map.Document.Layers[4].Id);
+        Assert.Equal(BosLevelWorldMapBuilder.ObjectsLayerId, map.Document.Layers[5].Id);
+        Assert.Equal(BosLevelWorldMapBuilder.ActorsLayerId, map.Document.Layers[6].Id);
         Assert.NotNull(presentation.DescribeElement);
         var details = presentation.DescribeElement(BosLevelWorldIds.GeometryElement);
         Assert.NotNull(details);
@@ -217,6 +227,111 @@ public sealed class BosLevelWorldSourceTests
         var stale = new WorldEntry(LevelId, entry.Label, entry.Kind, entry.GroupId, entry.Capabilities, 9);
         await Assert.ThrowsAsync<ArgumentException>(async () => await source.LoadSceneAsync(stale, token));
         await Assert.ThrowsAsync<ArgumentException>(async () => await source.LoadMapAsync(stale, token));
+    }
+
+    /// <summary>
+    ///     ⚑ One instance per part, in the scene reader's composition order (bos-level-instances, design 4.B.1): the world,
+    ///     the placed outcomes in placement order (the crate in the object family, the gunslinger in the actor family), the
+    ///     gunslinger's two drawn pistols in slot order (the weapon family, slot shifted left 16), the ground last; every
+    ///     identity distinct (a repeat would be unselectable, Shared's composition plan), every transform finite affine
+    ///     (design R11), each placed at the transform the placed-object pass computed. ⛔ Near misses: the meshless (5),
+    ///     loose-item (6), debris (7) and missing-mesh (8) placements and the meshless claw (slot 2) get no instance; a weapon
+    ///     sharing its actor's identity.
+    /// </summary>
+    [Fact]
+    public async Task Scene_PlacesOneInstancePerPart_InCompositionOrder()
+    {
+        using var install = Instances.CreateTree();
+        await using var source = BosLevelWorldSource.Open(install.Root, 1);
+        var token = TestContext.Current.CancellationToken;
+        var catalog = await source.LoadCatalogAsync(token);
+
+        var scene = await source.LoadSceneAsync(Entry(catalog, LevelId), token);
+
+        Assert.NotNull(scene);
+        var instances = scene.Document.Instances;
+        Assert.Equal(
+        [
+            BosLevelWorldIds.GeometryElement, 0x0200_0000_0000_0004UL, 0x0300_0000_0000_0009UL,
+            0x0400_0000_0000_0009UL, 0x0400_0000_0001_0009UL, BosLevelWorldIds.GroundElement
+        ], instances.Select(static instance => instance.Id));
+        Assert.Equal(instances.Count, instances.Select(static instance => instance.Id).Distinct().Count());
+        Assert.NotEqual(BosLevelWorldIds.ActorElement(Instances.Gunslinger),
+            BosLevelWorldIds.WeaponElement(Instances.Gunslinger, 0));
+        foreach (var absent in new[] { Instances.Invisible, Instances.LooseItem, Instances.Debris, Instances.Missing })
+        {
+            Assert.DoesNotContain(instances, instance => instance.Id == BosLevelWorldIds.ObjectElement(absent));
+        }
+
+        Assert.DoesNotContain(instances, static instance => instance.Id == BosLevelWorldIds.WeaponElement(9, 2));
+        var culture = CultureInfo.InvariantCulture;
+        Assert.Equal(LevelId + "#world", instances[0].ModelKey);
+        Assert.Equal(string.Create(culture,
+                $"{LevelId}#object/#{Objects.CrateMeshTag:X8}/#{Objects.CrateTextureTag:X8}"),
+            instances[1].ModelKey);
+        Assert.StartsWith(string.Create(culture,
+                $"{LevelId}#object/#{Weapons.GunslingerMeshTag:X8}/#{Posed.SoldierTextureTag:X8}"),
+            instances[2].ModelKey, StringComparison.Ordinal);
+        Assert.Equal(string.Create(culture, $"{LevelId}#object/#{Weapons.RightMeshTag:X8}"), instances[3].ModelKey);
+        Assert.Equal(string.Create(culture, $"{LevelId}#object/#{Weapons.LeftMeshTag:X8}"), instances[4].ModelKey);
+        Assert.Equal(LevelId + "#ground", instances[5].ModelKey);
+        Assert.All(instances, static instance => Assert.True(SceneAffineTransform.IsFiniteAffine(instance.Transform)));
+        Assert.Equal(Instances.CrateX, instances[1].Transform.M41);
+        Assert.Equal(200f, instances[1].Transform.M42);
+        Assert.Equal(10f, instances[1].Transform.M43);
+        Assert.Equal(new Vector3(100f, 150f, 30f),
+            new Vector3(instances[2].Transform.M41, instances[2].Transform.M42, instances[2].Transform.M43));
+        Assert.NotEqual(instances[2].Transform, instances[3].Transform);
+        var plan = WorldSceneCompositionPlan.Create(scene.Document, cancellationToken: token);
+        Assert.False(plan.IsRefused);
+        Assert.All(Enumerable.Range(0, plan.PlacementCount), placement => Assert.True(plan.IsSelectable(placement)));
+    }
+
+    /// <summary>
+    ///     ⚑ Every instance's model key resolves through the content provider to the part the scene reader read: the world
+    ///     part declares scene.markers alone and the ground part scene.collision alone (holding its root, default-off), the
+    ///     object documents none; the bare level key still resolves to the composed level, which declares exactly one
+    ///     scene.collision and one scene.markers set (design 4.B.2, 4.B.3). ⛔ Near misses: a part key of another level, an
+    ///     object document the level does not hold and a level of no scene resolve to nothing.
+    /// </summary>
+    [Fact]
+    public async Task Model_ResolvesEveryPartKey_AndTheBareLevelKey()
+    {
+        using var install = Instances.CreateTree();
+        await using var source = BosLevelWorldSource.Open(install.Root, 1);
+        var token = TestContext.Current.CancellationToken;
+        var catalog = await source.LoadCatalogAsync(token);
+        var scene = await source.LoadSceneAsync(Entry(catalog, LevelId), token);
+        Assert.NotNull(scene);
+        var content = scene.Document.Content;
+        Assert.NotNull(content);
+
+        foreach (var instance in scene.Document.Instances)
+        {
+            var model = await content.LoadModelAsync(instance.ModelKey, token);
+            Assert.NotNull(model);
+        }
+
+        var world = await content.LoadModelAsync(LevelId + "#world", token);
+        var ground = await content.LoadModelAsync(LevelId + "#ground", token);
+        var crate = await content.LoadModelAsync(scene.Document.Instances[1].ModelKey, token);
+        Assert.NotNull(world);
+        Assert.NotNull(ground);
+        Assert.NotNull(crate);
+        Assert.Equal("scene.markers", Assert.Single(world.LayerSets).Id);
+        var collision = Assert.Single(ground.LayerSets);
+        Assert.Equal(BosLevelWorldSceneBuilder.CollisionLayerSet, collision.Id);
+        Assert.Equal([0], collision.Members);
+        Assert.False(collision.DefaultOn);
+        Assert.Empty(crate.LayerSets);
+        var composed = await content.LoadModelAsync(LevelId, token);
+        Assert.NotNull(composed);
+        Assert.Equal(BosLevelSceneFormat.FormatId, composed.SourceFormat);
+        Assert.Single(composed.LayerSets, static set => set.Id == BosLevelWorldSceneBuilder.CollisionLayerSet);
+        Assert.Single(composed.LayerSets, static set => set.Id == "scene.markers");
+        Assert.Null(await content.LoadModelAsync(LevelId + "#object/#00000000", token));
+        Assert.Null(await content.LoadModelAsync(NoWorldId + "#world", token));
+        Assert.Null(await content.LoadModelAsync("bos/level/data/c9/none#world", token));
     }
 
     /// <summary>

@@ -358,7 +358,9 @@ public sealed class ClassicMapExportCommandTests : IDisposable
     ///     Usage errors and pictures an entry does not have exit 1 with the reason and write nothing: a scale that is not a
     ///     power of two, an unknown id, <c>--storey</c> on an exterior, an Arena option with <c>--world-entry</c> (given
     ///     explicitly, even at its default value: review DR-N3), the game automap without PAL.RAW, a dungeon's game automap
-    ///     (FALL.EXE's dungeon automap is not read), and <c>--storey</c> without <c>--world-entry</c>.
+    ///     (FALL.EXE's dungeon automap is not read), a Brotherhood of Steel <c>--colors</c> value with
+    ///     <c>--world-entry</c> (else the hues would be written as <c>&lt;stem&gt;_lighting.png</c> with exit 0), and
+    ///     <c>--storey</c> without <c>--world-entry</c>.
     /// </summary>
     [Fact]
     public async Task WorldEntry_Refusals_SayWhy()
@@ -373,6 +375,7 @@ public sealed class ClassicMapExportCommandTests : IDisposable
             (["--world-entry", DaggerfallCity, "--thin-walls", "on"], "takes no --thin-walls"),
             (["--world-entry", DaggerfallCity, "--colors", "automap"], "PAL.RAW"),
             (["--world-entry", DaggerfallHold, "--colors", "automap"], "dungeon automap is not read"),
+            (["--world-entry", DaggerfallCity, "--colors", "lighting"], "is Brotherhood of Steel's"),
             (["--storey", "0"], "needs --world-entry")
         ];
         for (var index = 0; index < cases.Length; index++)

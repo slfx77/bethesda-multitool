@@ -48,6 +48,14 @@ namespace BethesdaMultitool.Core.Modeling.Scene.BrotherhoodOfSteel;
 ///         arrays: the colors are per element, in the image or in the untextured element's own vertex copy.
 ///     </para>
 ///     <para>
+///         Lighting surface (bos-map-layers, design 3.A.8; <see cref="BosLevelSceneSurface.Lighting" />): the same elements,
+///         nodes and arrays, but every drawable element one primitive of its kept triangles bound to one shared untextured,
+///         white, OPAQUE, unlit material (<see cref="LightingMaterialName" />) with COLOR_0 the sRGB-to-linear transfer of Cf /
+///         255 (<see cref="LightingTexel" />), so the 2D map's lighting layer shows Cf itself, 0x80 as code 128 and the GS's
+///         overbright range above it (the textured route's <see cref="WhiteTexel" /> clamps at 1.0); no water node, no image,
+///         sampler or palette (a cutout's holes are filled: no texel is read, stated in the layer's note).
+///     </para>
+///     <para>
 ///         The console is the level's (<see cref="BosLevel.Platform" />, chosen from content by the S1 loader): a PS2
 ///         element names a VIF packet (spec 6), an Xbox element a 16-byte mesh record and its vertex block and strip
 ///         (spec 7); placement, texture binding, water and markers are the same on both.
@@ -63,6 +71,12 @@ internal static class BosLevelSceneWorld
 
     /// <summary>The name of the node holding every marker.</summary>
     public const string MarkersNodeName = "markers";
+
+    /// <summary>The one material every element of a lighting-surface document shares (<see cref="BosLevelSceneSurface.Lighting" />).</summary>
+    public const string LightingMaterialName = "bos.lighting";
+
+    /// <summary>Why a water element has no node in a lighting-surface document.</summary>
+    public const string LightingWaterReason = "the lighting surface leaves water out: S11 gives a water square no vertex color";
 
     /// <summary>The unit water quad, in the z = 0 plane, counter-clockwise seen from +Z: u along +X, v along +Y (Assumed).</summary>
     private static readonly SceneVertex[] WaterQuad =
@@ -105,21 +119,34 @@ internal static class BosLevelSceneWorld
     /// <param name="purpose">The read's purpose (an inspection read decodes no pixel).</param>
     /// <param name="codec">Every pixel operation.</param>
     /// <param name="cancellationToken">Cancels the build.</param>
+    /// <param name="surface">What the elements carry: the textured surfaces (the default) or the lighting alone.</param>
     /// <returns>The world document and what went into it.</returns>
     public static BosLevelSceneWorldResult Build(BosLevelSceneInputs inputs, ModelReadPurpose purpose,
-        IBosLevelSceneTextureCodec codec, CancellationToken cancellationToken)
+        IBosLevelSceneTextureCodec codec, CancellationToken cancellationToken,
+        BosLevelSceneSurface surface = BosLevelSceneSurface.Textured)
     {
         ArgumentNullException.ThrowIfNull(inputs);
         ArgumentNullException.ThrowIfNull(codec);
         var world = inputs.Level.World;
         var textures = new BosLevelSceneTextures(inputs, purpose, codec, cancellationToken);
-        var state = new BuildState(textures, BosLevelSceneLighting.Build(inputs, textures.Ambient));
+        var state = new BuildState(textures, BosLevelSceneLighting.Build(inputs, textures.Ambient), surface);
         state.Nodes.Add(new SceneNode(inputs.Name, Matrix4x4.Identity));
         var outcomes = new List<BosLevelSceneElementOutcome>(world.Elements.Count);
         foreach (var element in world.Elements)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            outcomes.Add(element.IsWater ? AddWater(state, element) : AddElement(state, world, element));
+            if (!element.IsWater)
+            {
+                outcomes.Add(AddElement(state, world, element));
+            }
+            else if (surface == BosLevelSceneSurface.Lighting)
+            {
+                outcomes.Add(LightingWater(element));
+            }
+            else
+            {
+                outcomes.Add(AddWater(state, element));
+            }
         }
 
         var markersNode = state.Nodes.Count;
@@ -151,10 +178,12 @@ internal static class BosLevelSceneWorld
         {
             Role = SceneNodeRole.Transform
         };
+        var lighting = surface == BosLevelSceneSurface.Lighting;
         var document = new ModelDocument(BosLevelSceneFormat.WorldFormatId, inputs.Name,
             [new SceneDefinition(inputs.Name, [0])], state.Nodes, state.Meshes, state.Materials,
-            state.Textures.Images, BosLevelSceneTextures.Samplers, units: BosLevelSceneUnits.Units,
-            sourceBasis: BosLevelSceneUnits.Basis, palettes: state.Textures.Palettes);
+            lighting ? [] : state.Textures.Images, lighting ? [] : BosLevelSceneTextures.Samplers,
+            units: BosLevelSceneUnits.Units, sourceBasis: BosLevelSceneUnits.Basis,
+            palettes: lighting ? [] : state.Textures.Palettes);
         return new BosLevelSceneWorldResult
         {
             Document = document,
@@ -231,6 +260,11 @@ internal static class BosLevelSceneWorld
         }
 
         state.Charge(arrays.Vertices.Length);
+        if (state.Surface == BosLevelSceneSurface.Lighting)
+        {
+            return AddLighting(state, element, packet, record, arrays, texture, light);
+        }
+
         var name = ElementName(element.Index);
         int material;
         int? darkeningMaterial = null;
@@ -318,6 +352,88 @@ internal static class BosLevelSceneWorld
         {
             NormalProvenance = arrays.NormalProvenance
         });
+    }
+
+    /// <summary>
+    ///     One drawable element of a lighting-surface document (see the type remarks): one primitive of its kept triangles,
+    ///     the shared lighting material, COLOR_0 the element's Cf through <see cref="LightingTexel" />.
+    /// </summary>
+    private static BosLevelSceneElementOutcome AddLighting(BuildState state, BosWorldElement element,
+        BosLevelScenePacket? packet, BosLevelSceneMeshRecord? record, BosLevelScenePacketMesh arrays,
+        BosLevelSceneTextureBinding texture, BosLevelSceneElementLight light)
+    {
+        var name = ElementName(element.Index);
+        var material = state.LightingMaterial();
+        state.Meshes.Add(new SceneMesh(name,
+        [
+            new ScenePrimitive(name, LightingColors(arrays, light), arrays.Indices, material)
+            {
+                NormalProvenance = arrays.NormalProvenance
+            }
+        ]));
+        var node = state.Nodes.Count;
+        state.Nodes.Add(new SceneNode(name, BosLevelSceneUnits.ElementMatrix(element), meshIndex: state.Meshes.Count - 1)
+        {
+            Role = SceneNodeRole.Transform
+        });
+        state.RootChildren.Add(node);
+        return new BosLevelSceneElementOutcome
+        {
+            Element = element.Index,
+            Kind = texture.ImageIndex is null ? BosLevelSceneElementKind.Untextured : BosLevelSceneElementKind.Textured,
+            Node = node,
+            Mesh = state.Meshes.Count - 1,
+            Material = material,
+            Reason = texture.UntexturedReason,
+            Packet = packet,
+            MeshRecord = record,
+            Arrays = arrays,
+            Texture = texture,
+            Light = light,
+            LightBake = BosLevelSceneLightBakeKind.VertexColors
+        };
+    }
+
+    /// <summary>A water element of a lighting-surface document: no node (<see cref="LightingWaterReason" />).</summary>
+    private static BosLevelSceneElementOutcome LightingWater(BosWorldElement element)
+    {
+        return new BosLevelSceneElementOutcome
+        {
+            Element = element.Index,
+            Kind = BosLevelSceneElementKind.Refused,
+            Reason = LightingWaterReason
+        };
+    }
+
+    /// <summary>
+    ///     A lighting-surface element's vertices: each its pool vertex's Cf through <see cref="LightingTexel" />, alpha 1
+    ///     (see the type remarks).
+    /// </summary>
+    internal static SceneVertex[] LightingColors(BosLevelScenePacketMesh arrays, BosLevelSceneElementLight light)
+    {
+        ArgumentNullException.ThrowIfNull(arrays);
+        ArgumentNullException.ThrowIfNull(light);
+        var vertices = new SceneVertex[arrays.Vertices.Length];
+        for (var i = 0; i < vertices.Length; i++)
+        {
+            var color = light.Colors[arrays.VertexSources[i]];
+            vertices[i] = arrays.Vertices[i] with
+            {
+                Color = new Vector4(LightingTexel(color.Red), LightingTexel(color.Green), LightingTexel(color.Blue), 1f)
+            };
+        }
+
+        return vertices;
+    }
+
+    /// <summary>
+    ///     One channel of Cf as the lighting layer's linear vertex color: the sRGB transfer of Cf / 255, so a display shows
+    ///     the byte Cf itself (0x80, the unlit 1.0, as 128). ⛔ Not <see cref="WhiteTexel" />, which doubles and clamps it.
+    /// </summary>
+    internal static float LightingTexel(byte channel)
+    {
+        var encoded = channel / 255d;
+        return (float)(encoded <= 0.04045 ? encoded / 12.92 : Math.Pow((encoded + 0.055) / 1.055, 2.4));
     }
 
     /// <summary>
@@ -423,11 +539,15 @@ internal static class BosLevelSceneWorld
     }
 
     /// <summary>The collections one build fills and the shared rows it creates on first need.</summary>
-    private sealed class BuildState(BosLevelSceneTextures textures, BosLevelSceneLighting lighting)
+    private sealed class BuildState(BosLevelSceneTextures textures, BosLevelSceneLighting lighting,
+        BosLevelSceneSurface surface)
     {
+        private int? _lighting;
         private Dictionary<int, BosXboxWorldMeshRecord>? _records;
         private int? _untextured;
         private (int Mesh, int Material)? _water;
+
+        public BosLevelSceneSurface Surface { get; } = surface;
 
         public BosLevelSceneTextures Textures { get; } = textures;
 
@@ -533,6 +653,23 @@ internal static class BosLevelSceneWorld
                 Materials.Add(Material(UntexturedMaterialName, null, SceneAlphaMode.Opaque));
                 index = Materials.Count - 1;
                 _untextured = index;
+            }
+
+            return index;
+        }
+
+        /// <summary>
+        ///     The lighting surface's one material, created on first need: untextured, white, OPAQUE, unlit, double-sided
+        ///     (the 2D map shows the vertex color itself).
+        /// </summary>
+        public int LightingMaterial()
+        {
+            if (_lighting is not { } index)
+            {
+                Materials.Add(new SceneMaterial(LightingMaterialName, Vector4.One, null, SceneAlphaMode.Opaque,
+                    BosLevelSceneFormat.CutoutCutoff, doubleSided: true, unlit: true));
+                index = Materials.Count - 1;
+                _lighting = index;
             }
 
             return index;

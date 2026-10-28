@@ -93,6 +93,27 @@ public sealed class BosLevelSceneModelReader : IModelSourceReader, IModelSourceF
     /// <inheritdoc />
     public ModelReadResult Read(ModelSourceItem item, ModelReadContext context, CancellationToken cancellationToken)
     {
+        var parts = ReadParts(item, context, cancellationToken);
+        var document = Compose(item, context, parts, cancellationToken);
+        var coverage = BosLevelSceneGroundCoverage.Extend(
+            BosLevelSceneObjectCoverage.Extend(BosLevelSceneCoverage.Build(parts.Inputs, parts.World, cancellationToken),
+                parts.Objects, cancellationToken), parts.Ground, cancellationToken);
+        return new ModelReadResult(document, coverage);
+    }
+
+    /// <summary>
+    ///     Reads a level's parts (bos-level-instances, design 3.B.1): the bounded read, the load, the world, the placed
+    ///     objects, actors and held weapons, and the ground, exactly the steps <see cref="Read" /> composes, so a view that
+    ///     places the parts one instance each and <c>scene info</c> / <c>scene convert</c> share one decode path.
+    /// </summary>
+    /// <param name="item">The level file.</param>
+    /// <param name="context">The read context (the same occurrence).</param>
+    /// <param name="cancellationToken">Cancels the read.</param>
+    /// <returns>The parts.</returns>
+    /// <exception cref="NotSupportedException">The level is refused (the reader's reasons).</exception>
+    internal BosLevelSceneParts ReadParts(ModelSourceItem item, ModelReadContext context,
+        CancellationToken cancellationToken)
+    {
         ArgumentNullException.ThrowIfNull(item);
         ArgumentNullException.ThrowIfNull(context);
         if (item.Reference != context.Item.Reference || !ReferenceEquals(item.Source, context.Item.Source))
@@ -114,13 +135,79 @@ public sealed class BosLevelSceneModelReader : IModelSourceReader, IModelSourceF
         var objects = BosLevelSceneObjects.Build(inputs, world, context.Purpose, _codec, cancellationToken);
         var ground = BosLevelSceneGround.Build(inputs, objects.IsEmpty ? WorldVertices(world) : objects.Vertices,
             cancellationToken);
-        var composed = BosLevelSceneComposition.Compose(inputs.Name, world.Document, objects, ground.Document,
-            item.Reference.ToString(), cancellationToken);
-        var document = Restate(item, context, inputs, world, objects, ground, composed, cancellationToken);
-        var coverage = BosLevelSceneGroundCoverage.Extend(
-            BosLevelSceneObjectCoverage.Extend(BosLevelSceneCoverage.Build(inputs, world, cancellationToken), objects,
-                cancellationToken), ground, cancellationToken);
-        return new ModelReadResult(document, coverage);
+        return new BosLevelSceneParts(inputs, world, objects, ground);
+    }
+
+    /// <summary>
+    ///     The composed level document of a read's parts (bos-level-instances, design 3.B.1): the composition through
+    ///     Shared's composer (<see cref="BosLevelSceneComposition" />) re-stated under this format (see the type remarks),
+    ///     the document <see cref="Read" /> returns. The parts' own documents (not their view documents) are composed, so
+    ///     every conventional layer set is declared once, by the restatement.
+    /// </summary>
+    /// <param name="item">The level file the parts were read from.</param>
+    /// <param name="context">The read's context (its native detail).</param>
+    /// <param name="parts">The parts (<see cref="ReadParts" />).</param>
+    /// <param name="cancellationToken">Cancels the composition.</param>
+    /// <returns>The composed document.</returns>
+    /// <exception cref="NotSupportedException">The placements or rows exceed the composer's budgets.</exception>
+    internal static ModelDocument Compose(ModelSourceItem item, ModelReadContext context, BosLevelSceneParts parts,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(item);
+        ArgumentNullException.ThrowIfNull(context);
+        ArgumentNullException.ThrowIfNull(parts);
+        var composed = BosLevelSceneComposition.Compose(parts.Inputs.Name, parts.World.Document, parts.Objects,
+            parts.Ground.Document, item.Reference.ToString(), cancellationToken);
+        return Restate(item, context, parts.Inputs, parts.World, parts.Objects, parts.Ground, composed,
+            cancellationToken);
+    }
+
+    /// <summary>
+    ///     Reads a level's world alone as its lighting surface (bos-map-layers, design 3.A.8;
+    ///     <see cref="BosLevelSceneSurface.Lighting" />): the same bounded read, load and world build as
+    ///     <see cref="Read" />, with no object, ground or composition step (S11 lights world elements only), under this
+    ///     format's units and basis, the level file's provenance and the markers set the composed document declares
+    ///     (<c>scene.markers</c>: the markers node). The caller passes an <see cref="ModelReadPurpose.Inspection" /> context:
+    ///     the surface reads no texel, so no texture needs decoding. Not a registered read: the 2D map's lighting layer is
+    ///     its only consumer.
+    /// </summary>
+    /// <param name="item">The level file.</param>
+    /// <param name="context">The read context (the same occurrence).</param>
+    /// <param name="cancellationToken">Cancels the read.</param>
+    /// <returns>The lighting document.</returns>
+    /// <exception cref="NotSupportedException">The level is refused (the reader's reasons).</exception>
+    internal ModelDocument ReadWorldLighting(ModelSourceItem item, ModelReadContext context,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(item);
+        ArgumentNullException.ThrowIfNull(context);
+        if (item.Reference != context.Item.Reference || !ReferenceEquals(item.Source, context.Item.Source))
+        {
+            throw new ArgumentException("The reader and context must borrow the same source occurrence.", nameof(item));
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
+        RequireBrotherhoodOfSteel(context.AppOptions);
+        if (item.Length > MaximumSourceBytes)
+        {
+            throw new NotSupportedException(string.Create(CultureInfo.InvariantCulture,
+                $"The level file declares {item.Length} bytes, more than the reader's {MaximumSourceBytes}-byte budget."));
+        }
+
+        var bytes = Bs6SceneModelReader.ReadBounded(context.Input, MaximumSourceBytes, cancellationToken);
+        var inputs = BosLevelSceneLoad.Load(item, context, bytes, cancellationToken);
+        var world = BosLevelSceneWorld.Build(inputs, context.Purpose, _codec, cancellationToken,
+            BosLevelSceneSurface.Lighting);
+        var document = world.Document;
+        var markers = world.MarkersNode;
+        var layerSets = SceneLayerKinds.CreateLayerSets(kind =>
+            kind == SceneLayerKinds.Markers ? new[] { markers } : []);
+        return new ModelDocument(BosLevelSceneFormat.WorldFormatId, document.Name, document.Scenes, document.Nodes,
+            document.Meshes, materials: document.Materials, sourceIdentity: item.Reference.ToString(),
+            units: BosLevelSceneUnits.Units, sourceBasis: BosLevelSceneUnits.Basis, layerSets: layerSets)
+        {
+            SourceProvenance = new SceneSourceProvenance(item.Reference.Path, inputs.Sha256)
+        };
     }
 
     /// <summary>

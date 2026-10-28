@@ -14,9 +14,10 @@
   accepted image against its own horizontal mirror stays within the tolerance (the chirality control); otherwise exact,
   or within the stated luma tolerance, or failed.
 
-  Baseline run (no -AcceptedDirectory): the seven gate entries (Arena START, Daggerfall Privateer's Hold, Battlespire L1,
-  Redguard START, Shadowkey azra, and Oblivion PSP Rhalta_2 of 2007-1-31 twice: from the extracted tree and from the
-  UMD image under ..\Media) are captured at -Size into -OutputDirectory and nothing is compared. That directory is a
+  Baseline run (no -AcceptedDirectory): the nine gate entries (Arena START, Daggerfall Privateer's Hold, Battlespire L1,
+  Redguard START, Shadowkey azra, Oblivion PSP Rhalta_2 of 2007-1-31 twice: from the extracted tree and from the
+  UMD image under ..\Media, and Fallout: Brotherhood of Steel BAR from the PS2 build and from the Xbox disc's extracted
+  tree) are captured at -Size into -OutputDirectory and nothing is compared. That directory is a
   candidate accepted set: review it, then pass it as -AcceptedDirectory from then on (see the one-world viewer design,
   section 4.2).
 
@@ -66,7 +67,7 @@
   Only the entries with these names (for example arena-start); default every entry.
 
 .PARAMETER EntriesPath
-  Baseline run only: a JSON file listing the entries to capture instead of the five gate entries, each
+  Baseline run only: a JSON file listing the entries to capture instead of the gate entries, each
   { "Name", "Game", "Entry", "DataRoot" (optional: the game's install is found as for the gate entries), "Width",
   "Height", "Faithful", "Hidden" (layer set ids), "Pose" ("x,y,z,yaw,pitch"), "Profile" (a named game) }. The owner
   review's refresh runner (tools/owner_review/refresh_evidence.py) passes one entry per call.
@@ -76,11 +77,13 @@
   each accepted receipt's size.
 
 .PARAMETER DataRoot
-  Data roots by game (Arena, Daggerfall, Battlespire, Redguard, Shadowkey, OblivionPsp) or by entry name (for example
+  Data roots by game (Arena, Daggerfall, Battlespire, Redguard, Shadowkey, OblivionPsp, BosPs2, BosXbox) or by entry name (for example
   oblivionpsp-rhalta2-umd), overriding both the accepted receipts' and the default resolution; an entry name wins over
   its game. A game key never applies to an entry that captures an image (Media): both Oblivion PSP entries share the
   game, and their inputs compare equal by relative path and digest, so a game key would turn the image capture into a
-  tree capture unseen. Key such an entry by its name.
+  tree capture unseen. Key such an entry by its name. The two Brotherhood of Steel entries (bos-map-layers) resolve by
+  the keys BosPs2 and BosXbox in a baseline run; a comparison run reads each receipt's profile, FalloutBrotherhoodOfSteel
+  for both, so key them by their names there too.
 
 .PARAMETER CaptureTimeoutMinutes
   The longest one capture may run, starved windows not counted (default 20).
@@ -148,9 +151,9 @@ $receiptSuffix = '.png.capture.json'
 $starvationWindowSeconds = 30.0
 $starvedCpuShare = 0.05
 
-# The gate's seven entries, one per classic 3D game and the Oblivion PSP zone twice; the data root is what earlier
-# captures passed (an install root the classic locator detects), relative to a Steam library or, for Shadowkey and
-# Oblivion PSP, to the repository's Sample/Builds. An entry naming Media captures that image under ..\Media\<build>
+# The gate's nine entries, one per classic 3D game, the Oblivion PSP zone twice and Brotherhood of Steel's BAR once per
+# console; the data root is what earlier captures passed (an install root the classic locator detects), relative to a
+# Steam library or, for Shadowkey, Oblivion PSP and Brotherhood of Steel, to the repository's Sample/Builds. An entry naming Media captures that image under ..\Media\<build>
 # instead (psp-zone-export: the image root hashes its markers inside the image).
 $gateEntries = @(
   [pscustomobject]@{ Name = 'arena-start'; Game = 'Arena'; Entry = 'arena/mif/START.MIF'; Media = $null },
@@ -162,6 +165,10 @@ $gateEntries = @(
   [pscustomobject]@{ Name = 'oblivionpsp-rhalta2'; Game = 'OblivionPsp'; Entry = 'oblivion-psp/zone/rhalta_2'; Media = $null },
   [pscustomobject]@{ Name = 'oblivionpsp-rhalta2-umd'; Game = 'OblivionPsp'; Entry = 'oblivion-psp/zone/rhalta_2'; Media = 'iND-TESTO310107.chd' }
   # END psp-zone-export gate entries
+  # BEGIN bos-map-layers gate entries
+  [pscustomobject]@{ Name = 'bos-ps2-bar'; Game = 'BosPs2'; Entry = 'bos/level/data/c1/bar'; Media = $null },
+  [pscustomobject]@{ Name = 'bos-xbox-bar'; Game = 'BosXbox'; Entry = 'bos/level/resx/c1/bar'; Media = $null }
+  # END bos-map-layers gate entries
 )
 $steamRelativeRoots = @{
   Arena = 'The Elder Scrolls Arena\ARENA'
@@ -176,6 +183,14 @@ $shadowkeyBuilds = @(
 # BEGIN psp-zone-export build
 $oblivionPspBuild = 'The Elder Scrolls Travels - Oblivion (2007-1-31, PSP - Prototype)'
 # END psp-zone-export build
+# BEGIN bos-map-layers builds
+# Brotherhood of Steel's install roots under Sample\Builds, as RealAssetPaths.Consoles resolves them: the PS2 build
+# folder (SYSTEM.CNF and DATA\) and the Xbox disc's extracted tree (default.xbe and resx\).
+$bosBuilds = @{
+  BosPs2 = 'Fallout - Brotherhood of Steel (2003-10-1, PS2 - Final)'
+  BosXbox = 'Fallout - Brotherhood of Steel (2003-10-4, Xbox - Final)\extracted'
+}
+# END bos-map-layers builds
 
 function Get-OptionalProperty {
   param([AllowNull()]$Object, [Parameter(Mandatory = $true)][string]$Property)
@@ -256,6 +271,14 @@ function Resolve-GameRoot {
     return $null
   }
   # END psp-zone-export game root
+
+  # BEGIN bos-map-layers game root
+  if ($bosBuilds.ContainsKey($Game)) {
+    $candidate = Join-Path $repoRoot "Sample\Builds\$($bosBuilds[$Game])"
+    if (Test-Path -LiteralPath $candidate -PathType Container) { return $candidate }
+    return $null
+  }
+  # END bos-map-layers game root
 
   $relative = $steamRelativeRoots[$Game]
   if ($null -eq $relative) { return $null }

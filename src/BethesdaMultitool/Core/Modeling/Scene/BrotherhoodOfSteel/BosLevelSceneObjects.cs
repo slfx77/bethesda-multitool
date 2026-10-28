@@ -192,48 +192,66 @@ internal static class BosLevelSceneObjects
         return vertices;
     }
 
+    /// <summary>
+    ///     The record checks a drawn-class placement passes before its document is sought (bos-level-instances, design
+    ///     3.B.2): its fields read (<see cref="BosLevelSceneObjectKind.RecordTooShort" /> otherwise), its <c>+0x30</c> mesh
+    ///     tag is not 0 (<see cref="BosLevelSceneObjectKind.Meshless" />: the engine draws nothing, 0x001813E4) and a class-3
+    ///     record's <c>+0xC0</c> is 0 (<see cref="BosLevelSceneObjectKind.ItemTypeNotZero" />, spec 15.1). The placed-object
+    ///     pass runs it first for every placement, and the 2D map's object and actor markers are the placements it passes, so
+    ///     one rule decides both (design R14: on retail exactly the placed outcomes pass it). A placement that passes can still
+    ///     be left undrawn by its document (an unresolved or refused mesh, no visible triangle, the vertex budget).
+    /// </summary>
+    /// <param name="dataFile">The level <c>.DDF</c>'s bytes.</param>
+    /// <param name="record">The drawn-class record the placement names.</param>
+    /// <param name="fields">The record's fields, or null when they do not read.</param>
+    /// <param name="reason">Why the placement is not drawn, or null when it passes.</param>
+    /// <returns>Null when the placement passes, else what it became.</returns>
+    internal static BosLevelSceneObjectKind? Precheck(ReadOnlySpan<byte> dataFile, BosDataRecord record,
+        out BosLevelSceneObjectRecord? fields, out string? reason)
+    {
+        if (!BosLevelSceneObjectRecord.TryRead(dataFile, record, out var read, out var error))
+        {
+            fields = null;
+            reason = error;
+            return BosLevelSceneObjectKind.RecordTooShort;
+        }
+
+        fields = read;
+        if (read.MeshTag == 0)
+        {
+            reason = "the record's +0x30 mesh tag is 0: the engine draws nothing (0x001813E4)";
+            return BosLevelSceneObjectKind.Meshless;
+        }
+
+        if (read.Class == BosLevelSceneObjectRecord.ItemClass && read.ItemType != 0)
+        {
+            reason = string.Create(CultureInfo.InvariantCulture,
+                $"class 3 with +0xC0 = {read.ItemType}: the spawn switch builds another object type " +
+                $"(0x0012B020) and the class-3 slot table applies only when it is 0 (spec 15.1)");
+            return BosLevelSceneObjectKind.ItemTypeNotZero;
+        }
+
+        reason = null;
+        return null;
+    }
+
     /// <summary>One placement of a drawn-class record.</summary>
     private static BosLevelSceneObjectOutcome Place(BuildState state, BosPlacement placement, BosDataRecord record)
     {
-        var culture = CultureInfo.InvariantCulture;
         var anomaly = BosLevelSceneObjectAnomalies.Of(placement.Name);
-        if (!BosLevelSceneObjectRecord.TryRead(state.Inputs.DataFileBytes, record, out var fields, out var error))
+        if (Precheck(state.Inputs.DataFileBytes, record, out var checkedFields, out var reason) is { } refused)
         {
             return new BosLevelSceneObjectOutcome
             {
                 Placement = placement,
-                Kind = BosLevelSceneObjectKind.RecordTooShort,
-                Reason = error,
+                Record = checkedFields,
+                Kind = refused,
+                Reason = reason,
                 Anomaly = anomaly
             };
         }
 
-        if (fields.MeshTag == 0)
-        {
-            return new BosLevelSceneObjectOutcome
-            {
-                Placement = placement,
-                Record = fields,
-                Kind = BosLevelSceneObjectKind.Meshless,
-                Anomaly = anomaly,
-                Reason = "the record's +0x30 mesh tag is 0: the engine draws nothing (0x001813E4)"
-            };
-        }
-
-        if (fields.Class == BosLevelSceneObjectRecord.ItemClass && fields.ItemType != 0)
-        {
-            return new BosLevelSceneObjectOutcome
-            {
-                Placement = placement,
-                Record = fields,
-                Kind = BosLevelSceneObjectKind.ItemTypeNotZero,
-                Anomaly = anomaly,
-                Reason = string.Create(culture,
-                    $"class 3 with +0xC0 = {fields.ItemType}: the spawn switch builds another object type " +
-                    $"(0x0012B020) and the class-3 slot table applies only when it is 0 (spec 15.1)")
-            };
-        }
-
+        var fields = checkedFields!;
         var pose = fields.IsActor ? state.Pose(placement, record) : null;
         var document = state.Document(fields.MeshTag, fields.TextureTag, pose is { IsPosed: true } ? pose.Animation : null,
             out var poseProblem);
@@ -811,6 +829,7 @@ internal static class BosLevelSceneObjects
             {
                 BosObjectAlphaMode.Mask => SceneAlphaMode.Mask,
                 BosObjectAlphaMode.Blend => SceneAlphaMode.Blend,
+                BosObjectAlphaMode.Additive => SceneAlphaMode.Additive,
                 _ => SceneAlphaMode.Opaque
             };
         }

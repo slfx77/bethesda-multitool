@@ -15,22 +15,30 @@ namespace BethesdaMultitool.Core.Worlds.BrotherhoodOfSteel;
 ///         <b>Markers.</b> A map's markers are the level's <c>Player1</c> placements (<see cref="BosLevelWorldMapBuilder" />),
 ///         described by their category, placement index, stored position and angle, properties, whether the 3D view opens
 ///         there, the automap texel under them and its GS alpha (what shows the map and the world agree), how the automap is
-///         stored and what its layer shows (<see cref="BosLevelWorldMapBuilder.StaticNote" />).
+///         stored, what the map's layers show (<see cref="BosLevelWorldMapBuilder.LayersNote" />, or
+///         <see cref="BosLevelWorldMapBuilder.AutomapOnlyNote" /> without its raster tiles) and what the automap layer shows
+///         (<see cref="BosLevelWorldMapBuilder.StaticNote" />). The placed objects and actors
+///         (<see cref="BosLevelWorldMapBuilder.Placed" />, bos-level-instances) are described by their category, placement,
+///         name, class, record, stored position and angle and whether the 3D view draws them (<see cref="DrawnIn3D" />:
+///         the scene's own outcome once the level's parts are read, else what the record checks decide, conditionally,
+///         review D-13).
 ///     </para>
 ///     <para>
-///         <b>Scene.</b> A Brotherhood of Steel scene places one element, the level's composed geometry
-///         (<see cref="BosLevelWorldIds.GeometryElement" />), described by its long name and directory code, its level file,
-///         the console the scene reader chose from the world's content, its world and placement counts, how the ground, the
-///         walls and the walk are taken and what of the engine's walk the world view cannot reproduce, what the 3D view
-///         leaves out, the screen background its document declares (the black clear,
-///         <see cref="BosLevelClearBackground.Summary" />, else <see cref="NoBackground" />) and where the scene opened;
-///         any other identity (a map marker carried over from 2D) has no scene element and no description. Property
-///         names are English, as the World tab's are.
+///         <b>Scene.</b> A Brotherhood of Steel scene places one element per part (bos-level-instances, design 3.B.7): the
+///         level's world (<see cref="BosLevelWorldIds.GeometryElement" />), described by its long name and directory code,
+///         its level file, the console the scene reader chose from the world's content, its world and placement counts, how
+///         the ground, the walls and the walk are taken and what of the engine's walk the world view cannot reproduce, what
+///         the 3D view leaves out, the screen background its document declares (the black clear,
+///         <see cref="BosLevelClearBackground.Summary" />, else <see cref="NoBackground" />) and where the scene opened; the
+///         ground, every placed object and actor and every drawn held weapon, described by the scene's element table
+///         (<see cref="BosLevelWorldElementTable" />, titled by the placement's name); any other identity (a start marker
+///         carried over from 2D) has no scene element and no description. Property names are English, as the World tab's
+///         are.
 ///     </para>
 /// </remarks>
 internal static class BosLevelWorldInspection
 {
-    /// <summary>The category the composed geometry is described under.</summary>
+    /// <summary>The category the level's world geometry is described under.</summary>
     public const string GeometryCategory = "Level geometry";
 
     /// <summary>How the scene's ground is taken.</summary>
@@ -47,13 +55,24 @@ internal static class BosLevelWorldInspection
         "the rest slides along it; a move ending where the floor is more than 12 above the feet is refused " +
         "(0x00181FAC); no drawn geometry and no ceiling, as in the engine";
 
-    /// <summary>What the 3D view does not draw.</summary>
+    /// <summary>What the 3D view does not draw (review D-7: actors pose at frame 0 of their rest animation since S9c).</summary>
     public const string NotDrawn =
-        "the actors' animation (bind pose), the environment reflection, the water's ripple; the placement markers are " +
-        "non-drawing nodes (scene.markers); the game's automap is the 2D view";
+        "the actors' animation past frame 0 of their rest animation, the environment reflection, the water's ripple; the " +
+        "placement markers are non-drawing nodes (scene.markers); the game's automap is one of the 2D layers";
 
     /// <summary>The Background line of a scene whose document declares no screen background.</summary>
     public const string NoBackground = "none: the view's own clear color shows past the level's edge";
+
+    /// <summary>How a placed object, actor or held weapon is lit in the 3D view (design 3.B.7).</summary>
+    public const string ObjectLighting =
+        "the viewer's default light (a lit material: metallic 0, roughness 1); the game's character lighting " +
+        "(setCharAmbient and the char lights, bos-vertex-lighting-20261013.md) is not applied";
+
+    /// <summary>A marker's "Drawn in 3D" line before the level's scene is loaded (review D-13).</summary>
+    public const string DrawnIfItsMeshDraws =
+        "yes if its mesh resolves and keeps a visible triangle within the level's budgets: its record passes the " +
+        "drawn-class checks (the fields read, a mesh tag set, a class-3 +0xC0 of 0), and the 3D scene, not loaded yet, " +
+        "decides the rest";
 
     /// <summary>
     ///     The map presentation of an entry: its document, the materialized marker bridge the host would build itself, and
@@ -81,7 +100,7 @@ internal static class BosLevelWorldInspection
         };
     }
 
-    /// <summary>A start marker's inspection details (see the type remarks).</summary>
+    /// <summary>A start, object or actor marker's inspection details (see the type remarks).</summary>
     /// <param name="map">The map the marker belongs to.</param>
     /// <param name="marker">The marker.</param>
     /// <returns>The details.</returns>
@@ -99,8 +118,14 @@ internal static class BosLevelWorldInspection
             properties.Add(Property("Category", category));
         }
 
-        if (BosLevelWorldMapBuilder.TryDecodeStart(marker.Id, out var index) && map.Level.Placements is { } list &&
-            index < list.Entries.Count)
+        if (BosLevelWorldIds.TryDecode(marker.Id, out var kind, out var placed, out _) &&
+            kind is BosLevelWorldElementKind.Object or BosLevelWorldElementKind.Actor &&
+            map.Level.Placements is { } placedList && placed < placedList.Entries.Count)
+        {
+            AddPlaced(properties, map.Level, placedList.Entries[placed]);
+        }
+        else if (BosLevelWorldMapBuilder.TryDecodeStart(marker.Id, out var index) && map.Level.Placements is { } list &&
+                 index < list.Entries.Count)
         {
             var placement = list.Entries[index];
             properties.Add(Property("Placement", index.ToString(culture)));
@@ -116,10 +141,38 @@ internal static class BosLevelWorldInspection
         }
 
         properties.Add(Property("Automap", AutomapSummary(map.Automap)));
-        properties.Add(Property("Map shows", BosLevelWorldMapBuilder.StaticNote));
+        properties.Add(Property("Map shows", map.Tiles is null
+            ? BosLevelWorldMapBuilder.AutomapOnlyNote
+            : BosLevelWorldMapBuilder.LayersNote));
+        properties.Add(Property("Automap layer shows", BosLevelWorldMapBuilder.StaticNote));
         properties.Add(Property("Element ID", "0x" + marker.Id.ToString("X16", culture)));
         var title = marker.Label.Length > 0 ? marker.Label : category ?? "Marker";
         return new MapInspectionDetails(title, properties);
+    }
+
+    /// <summary>
+    ///     A marker's "Drawn in 3D" line (review D-13): the scene's outcome for the placement once the level's parts are
+    ///     read (yes, or no with the reason), else <see cref="DrawnIfItsMeshDraws" />.
+    /// </summary>
+    /// <param name="level">The loaded level.</param>
+    /// <param name="placementIndex">The placement's index.</param>
+    /// <returns>The line.</returns>
+    public static string DrawnIn3D(BosLevelWorldLevel level, int placementIndex)
+    {
+        ArgumentNullException.ThrowIfNull(level);
+        if (level.Elements is not { } table)
+        {
+            return DrawnIfItsMeshDraws;
+        }
+
+        if (!table.TryGetOutcome(placementIndex, out var outcome))
+        {
+            return "no: the scene's placed-object pass did not reach this placement";
+        }
+
+        return outcome.IsDrawn
+            ? "yes"
+            : string.Create(CultureInfo.InvariantCulture, $"no ({outcome.Kind}): {outcome.Reason}");
     }
 
     /// <summary>How an automap is stored, for the Inspection panel.</summary>
@@ -140,7 +193,7 @@ internal static class BosLevelWorldInspection
         };
     }
 
-    /// <summary>The scene presentation of an entry, describing its one geometry element.</summary>
+    /// <summary>The scene presentation of an entry, describing each of its elements (see the type remarks).</summary>
     /// <param name="entry">The entry, which offers a scene.</param>
     /// <param name="scene">The entry's scene (<see cref="BosLevelWorldSceneBuilder" />).</param>
     /// <returns>The presentation.</returns>
@@ -166,7 +219,9 @@ internal static class BosLevelWorldInspection
         ArgumentNullException.ThrowIfNull(scene);
         if (elementId != BosLevelWorldIds.GeometryElement)
         {
-            return null;
+            return scene.Elements.TryGetElement(elementId, out var element)
+                ? new MapInspectionDetails(element.Title, element.Properties)
+                : null;
         }
 
         var culture = CultureInfo.InvariantCulture;
@@ -213,6 +268,29 @@ internal static class BosLevelWorldInspection
         var alpha = map.Automap.GsAlphaAt(column, row);
         var drawn = alpha >= BosAutomap.DrawnAlpha ? "drawn" : "never drawn";
         return string.Create(culture, $"column {column}, stored row {row} (row 0 south), GS alpha {alpha}: {drawn}");
+    }
+
+    /// <summary>The rows of an object or actor marker (see the type remarks), after its category.</summary>
+    private static void AddPlaced(List<KeyValuePair<string, string>> properties, BosLevelWorldLevel level,
+        BosPlacement placement)
+    {
+        var culture = CultureInfo.InvariantCulture;
+        properties.Add(Property("Placement", placement.Index.ToString(culture)));
+        if (placement.Record is { } record)
+        {
+            properties.Add(Property("Class", BosLevelWorldElementTable.ClassText(record.Type)));
+            properties.Add(Property("Record",
+                string.Create(culture, $"key 0x{record.Hash:X8}, record {record.Index} of the level file")));
+        }
+
+        properties.Add(Property("Position (x, y, z)", BosLevelWorldElementTable.PositionText(placement)));
+        properties.Add(Property("Angle", BosLevelWorldElementTable.AngleText(placement.Angle)));
+        if (placement.Properties.Count > 0)
+        {
+            properties.Add(Property("Properties", string.Join("; ", placement.Properties)));
+        }
+
+        properties.Add(Property("Drawn in 3D", DrawnIn3D(level, placement.Index)));
     }
 
     /// <summary>A marker's details; an occurrence that is not one of the map's markers is refused.</summary>

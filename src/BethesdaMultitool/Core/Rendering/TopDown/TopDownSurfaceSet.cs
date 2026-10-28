@@ -71,6 +71,7 @@ internal sealed class TopDownSurfaceSet
         _images = images;
         _colors = colors;
         Census = census;
+        MaximumReductionSteps = options.MaximumReductionSteps;
         BinPixels = Ladder.TilePixels(0);
         BinColumns = Ladder.TileColumns(0);
         BinRows = Ladder.TileRows(0);
@@ -81,6 +82,12 @@ internal sealed class TopDownSurfaceSet
 
     /// <summary>The projection the corners were computed with.</summary>
     public TopDownProjection Projection { get; }
+
+    /// <summary>
+    ///     The options' bound on a coarse level's reductions (<see cref="TopDownBuildOptions.MaximumReductionSteps" />), or
+    ///     null for the unbounded definition.
+    /// </summary>
+    public int? MaximumReductionSteps { get; }
 
     /// <summary>The adapter's options the set was built with (ladder, hidden sets, tie priority, cell grid).</summary>
     public TopDownBuildOptions Options { get; }

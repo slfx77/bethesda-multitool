@@ -138,22 +138,34 @@ public sealed class BosObjectAlphaTests
     }
 
     /// <summary>
-    ///     ALPHA_1 0x48, Cs At / 128 + Cd: NORMAL polarity, BLEND with alpha' = At x 255 / 128 (0 -> 0, 1 -> 2, 0x40 -> 128,
-    ///     0x7E -> 251), holes 0, whatever the counts. ⛔ Rival, the transparency reading: 0 -> 255 (the brightest glow at
-    ///     the texel the game adds nothing for).
+    ///     ALPHA_1 0x48, Cs At / 128 + Cd: NORMAL polarity, ADDITIVE (bos-map-layers, Shared's SRC_ALPHA / ONE) with alpha' =
+    ///     At x 255 / 128 (0 -> 0, 1 -> 2, 0x40 -> 128, 0x7E -> 251), holes 0, whatever the counts; every At gives the bytes
+    ///     the former 0x48 Blend gave (<see cref="BosTexture.ScaleAlpha" />, 0 from 0x7F), so no PNG changes. ⛔ Rivals:
+    ///     Blend, the mode before the switch (Decide no longer returns it for 0x48); the transparency reading, 0 -> 255 (the
+    ///     brightest glow at the texel the game adds nothing for).
     /// </summary>
     [Fact]
-    public void Additive_IsBlendWithNormalPolarity()
+    public void Additive_IsAdditiveWithNormalPolarity()
     {
-        Assert.Equal(BosObjectAlphaMode.Blend,
+        Assert.Equal(BosObjectAlphaMode.Additive,
             BosObjectAlpha.Decide(BosObjectAlphaClass.Additive, false, new BosObjectAlphaCounts(10, 10, 0, 0)));
-        Assert.Equal(BosObjectAlphaMode.Blend,
+        Assert.Equal(BosObjectAlphaMode.Additive,
             BosObjectAlpha.Decide(BosObjectAlphaClass.Additive, true, new BosObjectAlphaCounts(10, 0, 10, 0)));
-        Assert.Equal(0, BosObjectAlpha.LoweredAlpha(BosObjectAlphaClass.Additive, BosObjectAlphaMode.Blend, 0));
-        Assert.Equal(2, BosObjectAlpha.LoweredAlpha(BosObjectAlphaClass.Additive, BosObjectAlphaMode.Blend, 1));
-        Assert.Equal(128, BosObjectAlpha.LoweredAlpha(BosObjectAlphaClass.Additive, BosObjectAlphaMode.Blend, 0x40));
-        Assert.Equal(251, BosObjectAlpha.LoweredAlpha(BosObjectAlphaClass.Additive, BosObjectAlphaMode.Blend, 0x7E));
-        Assert.Equal(0, BosObjectAlpha.LoweredAlpha(BosObjectAlphaClass.Additive, BosObjectAlphaMode.Blend, 0x80));
+        Assert.NotEqual(BosObjectAlphaMode.Blend,
+            BosObjectAlpha.Decide(BosObjectAlphaClass.Additive, false, new BosObjectAlphaCounts(10, 0, 10, 0)));
+        Assert.Equal(0, BosObjectAlpha.LoweredAlpha(BosObjectAlphaClass.Additive, BosObjectAlphaMode.Additive, 0));
+        Assert.Equal(2, BosObjectAlpha.LoweredAlpha(BosObjectAlphaClass.Additive, BosObjectAlphaMode.Additive, 1));
+        Assert.Equal(128, BosObjectAlpha.LoweredAlpha(BosObjectAlphaClass.Additive, BosObjectAlphaMode.Additive, 0x40));
+        Assert.Equal(251, BosObjectAlpha.LoweredAlpha(BosObjectAlphaClass.Additive, BosObjectAlphaMode.Additive, 0x7E));
+        Assert.Equal(0, BosObjectAlpha.LoweredAlpha(BosObjectAlphaClass.Additive, BosObjectAlphaMode.Additive, 0x80));
+        for (var at = 0; at <= 0xFF; at++)
+        {
+            var expected = at >= BosObjectAlpha.HoleReference ? (byte)0 : BosTexture.ScaleAlpha((byte)at);
+            Assert.Equal(expected, BosObjectAlpha.LoweredAlpha(BosObjectAlphaClass.Additive, BosObjectAlphaMode.Additive, at));
+            Assert.Equal(BosObjectAlpha.LoweredAlpha(BosObjectAlphaClass.Additive, BosObjectAlphaMode.Blend, at),
+                BosObjectAlpha.LoweredAlpha(BosObjectAlphaClass.Additive, BosObjectAlphaMode.Additive, at));
+        }
+
         Assert.Equal(255, BosObjectAlpha.LoweredAlpha(BosObjectAlphaClass.Translucent, BosObjectAlphaMode.Blend, 0));
     }
 
@@ -235,7 +247,7 @@ public sealed class BosObjectAlphaTests
 
     /// <summary>
     ///     A texture alone (no mesh) by its binding: Transparency as 0x01 BLEND, Auxiliary as 0x09 MASK (opaque apart from
-    ///     the holes), Additive as 0x48 BLEND.
+    ///     the holes), Additive as 0x48 ADDITIVE.
     /// </summary>
     [Theory]
     [InlineData(BosObjectTextureBinding.Transparency, 1, 255)]

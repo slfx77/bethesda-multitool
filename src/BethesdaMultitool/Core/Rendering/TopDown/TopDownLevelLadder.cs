@@ -20,6 +20,13 @@ namespace BethesdaMultitool.Core.Rendering.TopDown;
 ///         side when that is smaller, from the origin, so a coarser tile covers exactly 2 x 2 tiles of the level below and,
 ///         for a cell-aligned ladder (<see cref="ForCells" />), tile edges fall on cell edges at every level.
 ///     </para>
+///     <para>
+///         <b>Bounded reduction</b> (bos-map-layers, design 3.A.4). A surface set whose options bound the reductions
+///         (<see cref="TopDownBuildOptions.MaximumReductionSteps" /> = s) keeps this definition for levels 0 to s and makes
+///         a level k above s the 2^s box reduction of level k - s sampled directly at its own density, so the grids still
+///         share the origin and the tile rule, but such a level is no longer the 2^k reduction of level 0 (a stated
+///         approximation of the adapter that sets it). An extent that is not a cell grid takes <see cref="ForExtent" />.
+///     </para>
 /// </remarks>
 internal sealed class TopDownLevelLadder
 {
@@ -112,6 +119,39 @@ internal sealed class TopDownLevelLadder
 
         return new TopDownLevelLadder(origin, finestPixelsPerCell / cellSize,
             BitOperations.Log2((uint)finestPixelsPerCell) + 1, cellSize * columns, cellSize * rows);
+    }
+
+    /// <summary>
+    ///     The ladder of a map rectangle at a finest density (bos-map-layers, design 3.A.4): the rectangle's corner as the
+    ///     origin, its width and height as the extent, and the fewest levels whose coarsest one fits one tile, 1 +
+    ///     ceil(log2(longer side in level-0 pixels / <see cref="MaximumTilePixels" />)), at least 1 and at most 24.
+    /// </summary>
+    /// <param name="bounds">The rectangle, finite, of positive width and height.</param>
+    /// <param name="finestPixelsPerUnit">Level 0's density in pixels per map unit.</param>
+    /// <returns>The ladder.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">A value is not finite and positive, or more than 24 levels are needed.</exception>
+    public static TopDownLevelLadder ForExtent(MapRectangle bounds, double finestPixelsPerUnit)
+    {
+        if (!(finestPixelsPerUnit > 0) || !double.IsFinite(finestPixelsPerUnit))
+        {
+            throw new ArgumentOutOfRangeException(nameof(finestPixelsPerUnit));
+        }
+
+        if (!(bounds.Width > 0) || !(bounds.Height > 0) || !double.IsFinite(bounds.Width) ||
+            !double.IsFinite(bounds.Height))
+        {
+            throw new ArgumentOutOfRangeException(nameof(bounds), "A ladder's extent has a positive width and height.");
+        }
+
+        var longer = (long)Pixels(Math.Max(bounds.Width, bounds.Height), finestPixelsPerUnit);
+        var levels = 1;
+        while (longer > (long)MaximumTilePixels << (levels - 1))
+        {
+            levels++;
+        }
+
+        return new TopDownLevelLadder(new MapPoint(bounds.X, bounds.Y), finestPixelsPerUnit, levels, bounds.Width,
+            bounds.Height);
     }
 
     /// <summary>Level <paramref name="level" />'s density in pixels per map unit.</summary>

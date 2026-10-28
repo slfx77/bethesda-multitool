@@ -35,8 +35,8 @@ public sealed class BosLevelSceneObjectAlphaRetailTests
     ///     ⚑ Every PS2 level: 1,669 drawn object, actor and held-weapon documents (S9c: an actor's document is posed per
     ///     rest animation, 56 more than S9b's 1,496, and 110 weapon documents are new; bmt.bos.level.actor-weapon/3 adds
     ///     the 7 left-hand weapon documents: 117 new weapon documents, 119 weapon documents in all, 2 of them already made
-    ///     by placed objects): 0x01 OPAQUE 1,302, MASK 22, BLEND 84; 0x09 OPAQUE 46, MASK 13; 0x29 OPAQUE 131; 0x48 BLEND
-    ///     71; their 11,414 placements (10,367 plus 1,047 held weapons), 2,226 of them on a record with <c>+0x08</c> bit 4
+    ///     by placed objects): 0x01 OPAQUE 1,302, MASK 22, BLEND 84; 0x09 OPAQUE 46, MASK 13; 0x29 OPAQUE 131; 0x48 ADDITIVE
+    ///     71 (BLEND until bos-map-layers 2026-10-28: the same 71 documents, only the mode's name changes); their 11,414 placements (10,367 plus 1,047 held weapons), 2,226 of them on a record with <c>+0x08</c> bit 4
     ///     (no depth write; S9c scratch/scripts/census_alpha_s9c.py, the OBJ-ALPHA census with S9c's document keys; the 7
     ///     new documents and their 24 placements by
     ///     TestOutput/bos-actor-weapons-20261014/receipts/alpha_new.py, the same rule: 7FC5BA4C / 1C90AA41 in CRB_1A, CRB_1B
@@ -57,7 +57,7 @@ public sealed class BosLevelSceneObjectAlphaRetailTests
             census.Add(level.Code, (await ReadAsync(root, level.DataFilePath, ModelReadPurpose.Inspection)).Document);
         }
 
-        Assert.Equal("Additive Blend 71, Environment Mask 13, Environment Opaque 46, FixedAdditive Opaque 131, " +
+        Assert.Equal("Additive Additive 71, Environment Mask 13, Environment Opaque 46, FixedAdditive Opaque 131, " +
                      "Translucent Blend 84, Translucent Mask 22, Translucent Opaque 1302", census.Modes());
         Assert.Equal((1669, 11414L, 2226L), (census.Documents, census.Placements, census.NoDepth));
 
@@ -72,7 +72,7 @@ public sealed class BosLevelSceneObjectAlphaRetailTests
         Assert.Equal(10, cobwebs.Count);
         Assert.All(cobwebs, static cobweb =>
         {
-            Assert.Equal(("Additive", "Blend", true),
+            Assert.Equal(("Additive", "Additive", true),
                 (cobweb.Text("alphaClass"), cobweb.Text("alphaMode"), cobweb.Flag("additiveTexture")));
             Assert.Equal((65536, 14772, 50764, 0), cobweb.Counts());
         });
@@ -83,7 +83,7 @@ public sealed class BosLevelSceneObjectAlphaRetailTests
     ///     and 108 held-weapon documents: 110 weapon (mesh, texture) keys less MILL_3 aa7f1451 and CRB_5 757e1869, which
     ///     placed objects already make; 6 Environment and 102 Translucent by the PS2 twin's ALPHA_1; then the 7 left-hand
     ///     weapon documents of bmt.bos.level.actor-weapon/3, 115 in all): 0x01 OPAQUE 1,279, MASK 21, BLEND 84; 0x09 OPAQUE
-    ///     45, MASK 13; 0x29 OPAQUE 128; 0x48 BLEND 71; 11,247 placements (10,202 plus 1,045 held weapons, no weapon record
+    ///     45, MASK 13; 0x29 OPAQUE 128; 0x48 ADDITIVE 71 (BLEND before bos-map-layers); 11,247 placements (10,202 plus 1,045 held weapons, no weapon record
     ///     setting +0x08 bit 4), 2,185 without a depth write. ⚠ ESTIMATES (bos-xbox-hardpoints-re-verify-20261013 section
     ///     5): the class totals and the counts are CERTAIN increments over S9c's base, but which alpha MODE the 108 S9c
     ///     weapon documents land in (all OPAQUE here: Environment Opaque 45, Translucent Opaque 1,272 before the left
@@ -126,7 +126,7 @@ public sealed class BosLevelSceneObjectAlphaRetailTests
         Assert.Equal(["LAB_2b"], refused);
         // ESTIMATE: Environment Opaque 45 and Translucent Opaque 1272 + 7 (the S9c weapon documents' mode; the 7 left
         // hands are measured); see the summary.
-        Assert.Equal("Additive Blend 71, Environment Mask 13, Environment Opaque 45, FixedAdditive Opaque 128, " +
+        Assert.Equal("Additive Additive 71, Environment Mask 13, Environment Opaque 45, FixedAdditive Opaque 128, " +
                      "Translucent Blend 84, Translucent Mask 21, Translucent Opaque 1279", xbox.Modes());
         Assert.Equal((1641, 11247L, 2185L), (xbox.Documents, xbox.Placements, xbox.NoDepth));
 

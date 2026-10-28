@@ -159,17 +159,20 @@ public sealed class BosLevelSceneObjectAlphaTests
     }
 
     /// <summary>
-    ///     ALPHA_1 0x48, Cs At / 128 + Cd: BLEND with NORMAL polarity, entry 0 (At 0) 0, entry 1 (0x40) 128, entry 2 (0x7E)
-    ///     251. ⛔ Rival, the transparency reading: 255, 128, 4.
+    ///     ALPHA_1 0x48, Cs At / 128 + Cd: Shared's ADDITIVE (bos-map-layers) with NORMAL polarity, entry 0 (At 0) 0, entry 1
+    ///     (0x40) 128, entry 2 (0x7E) 251 (the tRNS the former BLEND carried); the row names the mode. ⛔ Rivals: BLEND, the
+    ///     mode before the switch; the transparency reading: 255, 128, 4.
     /// </summary>
     [Fact]
-    public void Additive_DrawsBlendWithNormalPolarity()
+    public void Additive_DrawsAdditiveWithNormalPolarity()
     {
         var document = Read(Objects.Files(crateMesh: Objects.CrateMesh(Additive, Blended),
             crateTexture: CrateTexture((0, 64), (0x40, 128), (0x7E, 64)))).Document;
 
         var (material, source) = Crate(document);
-        Assert.Equal(SceneAlphaMode.Blend, material.AlphaMode);
+        Assert.Equal(SceneAlphaMode.Additive, material.AlphaMode);
+        Assert.NotEqual(SceneAlphaMode.Blend, material.AlphaMode);
+        Assert.Equal("Additive", CrateRow(document)("alphaMode")!.GetValue<string>());
         var trns = Trns(source);
         byte[] normal = [0, 128, 251];
         byte[] transparency = [255, 128, 4];

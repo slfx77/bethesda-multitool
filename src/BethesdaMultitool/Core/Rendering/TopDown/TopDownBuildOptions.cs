@@ -11,6 +11,8 @@ namespace BethesdaMultitool.Core.Rendering.TopDown;
 /// <param name="Ladder">The resolution ladder; the finest level decides footprints and the triangle bins.</param>
 internal sealed record TopDownBuildOptions(TopDownLevelLadder Ladder)
 {
+    private readonly int? _maximumReductionSteps;
+
     /// <summary>
     ///     The layer sets the top view hides, the adapter's plus its own (Arena hides <c>scene.ceilings</c>), passed to the
     ///     3D view's own lowering (<c>WorldSceneLayerLowering</c>); empty by default.
@@ -34,6 +36,29 @@ internal sealed record TopDownBuildOptions(TopDownLevelLadder Ladder)
     ///     surfaces are not cell-aligned, which always renders by reduction.
     /// </summary>
     public TopDownCellGrid? CellGrid { get; init; }
+
+    /// <summary>
+    ///     How many 2 x 2 reductions a coarse level of the reduction path takes at most (bos-map-layers, design 3.A.1): null,
+    ///     the default, keeps the definition of <see cref="TopDownLevelLadder" />, level k the 2^k box reduction of level 0;
+    ///     a value s makes every level k above s the 2^s box reduction of a raster sampled directly at level k - s's density,
+    ///     levels 0 to s staying reductions of level 0. A stated approximation of the adapter that sets it (Brotherhood of
+    ///     Steel: 2), bounding a coarse tile's cost to 4^s of its pixels; the direct path ignores it.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The value is below 1.</exception>
+    public int? MaximumReductionSteps
+    {
+        get => _maximumReductionSteps;
+        init
+        {
+            if (value is < 1)
+            {
+                throw new ArgumentOutOfRangeException(nameof(MaximumReductionSteps), value,
+                    "A bounded reduction takes at least one step.");
+            }
+
+            _maximumReductionSteps = value;
+        }
+    }
 }
 
 /// <summary>A grid of square cells in map units (Arena: the 128-unit voxel from the level's north-west corner).</summary>

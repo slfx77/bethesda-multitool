@@ -321,7 +321,8 @@ internal static class BosLevelSceneObjectDiagnostics
             $"{unblended} drawn with blending off (PRIM 0x11C: MASK); {environment} environment-mapped (0x09): base drawn " +
             $"whole, the reflection pass not reproduced, the alpha (its weight) declared Opaque or Coverage, not Auxiliary; " +
             $"{fixedAdditive} FIX-blended (0x29): drawn opaque, destination blend omitted; {additive} additive " +
-            $"(0x48): drawn BLEND with alpha At / 128 instead of additive blending; {unclassified} unclassified ALPHA_1 " +
+            $"(0x48): drawn ADDITIVE (Cs At / 128 + Cd; summed in linear light; no depth write, the game's 44 " +
+            $"depth-writing Glowing Radscorpion placements included); {unclassified} unclassified ALPHA_1 " +
             $"values use the hole test alone; {uncounted} whose texels could not be counted (drawn opaque); " +
             $"{noDepth} of {placements} placements draw without a depth write in the game (record +0x08 bit 4), which " +
             $"glTF cannot express{xboxNote}. Object fade and vertex alpha are zero; the shell pass is not drawn. " +
