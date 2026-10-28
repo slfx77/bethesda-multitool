@@ -65,9 +65,33 @@ These have been thoroughly investigated. Do not spend time re-researching them:
   (CellLinkageHandler.LandlessCellPlaneRadius = 2): a LAND-less CELL with no reference gets a plane only within 2
   cells of authored content; CELL-less grids get none. Views draw it (the 2D textured layer, in every game and in
   dumps, tiles only cells with terrain); framing, capture subjects, record reports, exports and the dmp-to-esm planner
-  ignore it. Stated gaps: tiling (BMT 8 a cell, engine UV 16/24), LOD, the alternating diagonal in Skyrim/Oblivion,
+  ignore it. Stated gaps: tiling (BMT 8 a cell, engine UV 16/24), LOD,
   Skyrim's stale LoadedLandData base (a recycled object shifts any LAND drawn without VHGT, the remapped default
   included; frequency Open), islands and CELL-less grids a player would load.
+- **Land triangulation, Fallout 3 / New Vegas / Skyrim / Oblivion** (2026-10-27,
+  83f5ef45f; docs/formats/landscape-triangulation-20261027.md): quadrant square (c, r),
+  counted from the quadrant's SW vertex, is DRAWN with the SW-NE diagonal (v00-v11) when c + r is even and SE-NW when
+  odd. Skyrim builds one 512-triangle list (InitSDM, TESV.map image 0x0050F1A6; the shipped 1.9.32 the same bytes) that
+  every quadrant's NiTriShape copies; Oblivion stores one 1,021-index strip (0x00B08BA8, MakeLandTriStrips 0x004BFF00)
+  that FO3 and NV copy byte for byte (NV X360 big-endian). 16 and 32 are even, so quadrant, cell and world parity agree:
+  it IS BMT's AlternatingCheckerboard, TerrainSurfaceTopology.ForGame for all four. ForRenderCache hands it to
+  TerrainRenderer12 (drawing, shadows, mirror, the 2D overlay's depth pre-pass) and TerrainRaycaster (picking); `render
+  world-terrain` and `render world` pass ForGame(game), so they draw every game as the live view (before 2026-10-27 the
+  fixed diagonal in every game). The height query (GetCoordData + plane) takes the same triangle in every build read
+  (ev-6); in Skyrim (ev-7, the TESV.map image) grass, COC placement and footsteps use it. Skyrim grass
+  (GrassScatterProfile = the checkerboard; CreateGrass read in the TESV.map image, the shipped build's grass path
+  Inferred): the slope gate and fit to slope take that triangle's unit face normal; ON the 128-unit lattice (truncated X
+  and Y both multiples of 128) a compare against stale stack bytes may hand them the stored vertex normal instead (Read
+  and Emulated; in play Open; BMT takes the face normal). Oblivion's CreateGrass is unread (bilinear). Still bilinear in
+  every game, each an owner-approved follow-up: the walk and the ortho focus, the 2D textured layer and the shoreline
+  mask; and GetCoordData gives an interior grid line and the 1-unit band after it to the PREVIOUS square where BMT's
+  floor gives them to the next (heights agree on the line; the face normal, read by Skyrim grass's slope gate and fit to
+  slope, can differ, and about a third of the modeled placements in SkyrimGrassCheckerboardRetailTests' cells sit on
+  such a line: SA-3). Retail: 54.1% (Skyrim.esm) and 41.9% (Oblivion.esm) of squares are not planar; the even half
+  moved, by |twist| / 2 at the center (Skyrim.esm p99 88, max 1,016 units). Open, not settled here: COLLISION, a Havok
+  sampled heightfield (17 x 17 a quadrant) emulated SW-NE in EVERY square in all four games with the rays not re-run, so
+  equal to the drawn surface on even squares only; Skyrim SE's drawing use of its identical list; the 0xC00 checkerboard
+  list's one other reader, a save-path normal rebuild (Oblivion Read; the NV name by analogy Inferred).
 - **Original Skyrim speech** (2026-10-24; the symbol TESV.exe + TESV.map, SHA-256 311e7173.../fed7f0b9...;
   docs/formats/lip-fo3-fnv.md): a voice line is a .fuz with an embedded LIP (flags 0x0D; layout under `lip inspect`,
   pairing under `dialogue audio-catalog`). Clock READ: GetStartingDelay 0x004BC120 q = float32(max(-s, 0) / 30),
