@@ -156,7 +156,7 @@ Open (NOTES section 7; verifier section 4):
 - Q1: the verifier's table cell for 0x1104 ("Linear, mip linear") against the confirmed formula's GE min 5; verifier to confirm.
 - Q2: which dictionary resolves 2006-11-21's 1,483 cross-entry references (still untextured); binding them changes 12 materials under the level-0 rule. ⛔ Answered 2026-10-26 (docs/formats/oblivion-psp-texture-binding-20261026.md): 50 bind the persistent stream Body and 1,433 stay untextured as the game draws them; the "12 materials" figure assumed binding all 1,483, and under the read rule no alpha class changes.
 - Q3: fog (CZone+352 / +408), the sector draw order and the run-time cull, blend op and depth state.
-- Q4: the 2D map (`OblivionPspWorldMapRaster`) keeps the STORED colors (texture x material with 0x40 x prelit, slope shading on greybox zones), not the scene's bake; its layer labels say "as stored". Owner call.
+- Q4: answered (owner; `815afdca7`): the 2D map's default picture is the top view of the 3D scene (docs/formats/oblivion-psp-zone-instances-20261028.md). The stored colors (texture x material with 0x40 x prelit, slope shading on greybox zones) remain its second picture (`OblivionPspWorldMapRaster`), labeled "as stored".
 - Q5: the Shared lowering for blend plus alpha test (section 5), if the owner wants the exact state drawn and exported.
 - Not traced (verifier 4.9): the clump pipelines 0x1F10A0 and 0x1F3320, so none of this admits a placed CLUMP's material (worlds phase 2); the UI widget 0x101AB8; the AMA writers of the other lit builds are inferred dead by their matching layout (4.10).
 
