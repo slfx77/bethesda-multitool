@@ -179,6 +179,38 @@ class SlotTests(unittest.TestCase):
             with self.assertRaises(R.RefreshError):
                 R.encode_audio_file(repo, path, json.loads(path.read_bytes()))
 
+    def test_a_slot_only_foundation_cards_show_comes_by_intake_and_requests_are_listed(self):
+        # Section 4.5: the runner never captures a slot whose cards are all the foundation's, and plan lists the
+        # Bethesda slots that wait for a picture from the foundation's build (intake/requests.json).
+        with tempfile.TemporaryDirectory(prefix="owner-review-foundation-") as folder:
+            root = Path(folder)
+            (root / "docs/review-source").mkdir(parents=True)
+            (root / "docs/review-source/config.json").write_bytes(B.dump_json(
+                {"schema": "bmt-owner-review-config/1", "submodule": "shared/Multitool.Shared", "buildInputs": []}))
+            for name in ("tile", "shared-shot"):
+                self.make_slot(root, name, {"schema": "bmt-owner-evidence/1", "slot": name, "title": "A tile",
+                                            "kind": "image", "class": "bmt", "watch": ["src"],
+                                            "recipe": {"mode": "world", "args": {"argv": ["x"]}, "steps": None},
+                                            "captures": [{"file": f"media/{name}-1.png", "sha256": "0" * 64}]})
+            cards = root / "docs/review-source/cards"
+            cards.mkdir()
+            cards.joinpath("sample-bmt-tile.json").write_bytes(B.dump_json(
+                {"id": "sample-bmt-tile", "session": "foundation", "evidence": ["tile"], "questions": []}))
+            cards.joinpath("ours.json").write_bytes(B.dump_json(
+                {"id": "ours", "evidence": [], "questions": [{"item": {"id": "ours", "media": [
+                    {"src": "media/shared-shot-1.png"}]}}]}))
+            cards.joinpath("theirs.json").write_bytes(B.dump_json(
+                {"id": "theirs", "session": "foundation", "evidence": ["shared-shot"], "questions": []}))
+            repo = R.Repo(root)
+            self.assertEqual({"tile"}, R.foundation_slots(repo))
+            self.assertIn("foundation's intake", R.refresh_one(repo, "tile", root / "x.exe"))
+            self.assertEqual([], R.requested_pictures(repo))
+            requests = {"schema": "bmt-owner-intake-requests/1",
+                        "requests": [{"slot": "shared-shot", "card": "ours", "update": 15, "what": "A new picture."}]}
+            (root / "docs/review-source/intake").mkdir()
+            (root / "docs/review-source/intake/requests.json").write_bytes(B.dump_json(requests))
+            self.assertEqual(["shared-shot"], [request["slot"] for request in R.requested_pictures(repo)])
+
     def test_gui_slots_are_taken_in_the_owners_window_and_small_screenshots_refused(self):
         with tempfile.TemporaryDirectory(prefix="owner-review-gui-") as folder:
             root = Path(folder)
