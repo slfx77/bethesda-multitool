@@ -6,11 +6,6 @@ using BethesdaMultitool.Core.Imaging;
 
 namespace BethesdaMultitool.Core.Worlds.Arena;
 
-/// <summary>One placed sky object with its decoded image as stored (the renderer applies the light row).</summary>
-/// <param name="Object">Where the loader placed it.</param>
-/// <param name="Image">Its image (a volcano's VOLCANO2.DFA: frame 0).</param>
-internal sealed record ArenaSkyPlacedImage(ArenaSkyObject Object, IndexedBitmap Image);
-
 /// <summary>
 ///     Every input ACD.EXE's exterior background reads for one <see cref="ArenaSkyState" />, decoded
 ///     (docs/formats/arena-acd-exe-exterior-sky-20261026.md section 2), so <see cref="ArenaSkyRenderer" /> does no I/O:
@@ -180,6 +175,10 @@ internal sealed class ArenaSkyAssets
         };
     }
 
+    /// <summary>Decodes every accepted image occurrence in loader order, retaining its original placement.</summary>
+    /// <param name="readFile">The install's original-file reader.</param>
+    /// <param name="placed">The accepted horizon or cloud list.</param>
+    /// <returns>A read-only list of placements and decoded indexed images.</returns>
     private static ReadOnlyCollection<ArenaSkyPlacedImage> Images(Func<string, byte[]?> readFile,
         IReadOnlyList<ArenaSkyObject> placed)
     {
@@ -187,11 +186,21 @@ internal sealed class ArenaSkyAssets
             .ToArray());
     }
 
+    /// <summary>Reads an original file or refuses it as missing; no placeholder pixels are substituted.</summary>
+    /// <param name="readFile">The install's original-file reader.</param>
+    /// <param name="name">The required source filename.</param>
+    /// <returns>The bytes supplied by the reader.</returns>
+    /// <exception cref="FileNotFoundException">The reader reports that the file is absent.</exception>
     private static byte[] Require(Func<string, byte[]?> readFile, string name)
     {
         return readFile(name) ?? throw new FileNotFoundException("The install holds no " + name + ".", name);
     }
 
+    /// <summary>Decodes a required Arena COL palette, keeping its filename in a malformed-palette refusal.</summary>
+    /// <param name="readFile">The install's original-file reader.</param>
+    /// <param name="name">The palette's source filename.</param>
+    /// <returns>The decoded palette with its stored component values.</returns>
+    /// <exception cref="InvalidDataException">The file is not a valid Arena COL palette.</exception>
     private static Palette Col(Func<string, byte[]?> readFile, string name)
     {
         try
@@ -204,6 +213,10 @@ internal sealed class ArenaSkyAssets
         }
     }
 
+    /// <summary>Reads a required sprite file and delegates its original header and pixel validation.</summary>
+    /// <param name="readFile">The install's original-file reader.</param>
+    /// <param name="name">The sprite's source filename.</param>
+    /// <returns>The decoded headered image.</returns>
     private static IndexedBitmap Headered(Func<string, byte[]?> readFile, string name)
     {
         return Headered(name, Require(readFile, name));

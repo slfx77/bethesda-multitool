@@ -62,6 +62,12 @@ internal sealed class ArenaSkyTables
     /// <summary>The night's window color, the window ramp's first entry, 6-bit.</summary>
     public static (byte Red, byte Green, byte Blue) NightWindowColor => (63, 41, 0);
 
+    /// <summary>Retains the validated build tables behind read-only views without copying their owned arrays.</summary>
+    /// <param name="build">The measured executable build.</param>
+    /// <param name="sine">The validated 640 sine words, owned by this result.</param>
+    /// <param name="starSeed">The executable's star-field seed.</param>
+    /// <param name="lightRamp">The validated 16 light rows, owned by this result.</param>
+    /// <param name="windowRamp">The validated 16 window colors, owned by this result.</param>
     private ArenaSkyTables(ArenaGenerationBuild build, short[] sine, uint starSeed, int[] lightRamp,
         (byte Red, byte Green, byte Blue)[] windowRamp)
     {

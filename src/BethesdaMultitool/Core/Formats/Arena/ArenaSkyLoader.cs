@@ -3,13 +3,6 @@ using BethesdaMultitool.Core.Formats.Arena.Generation;
 
 namespace BethesdaMultitool.Core.Formats.Arena;
 
-/// <summary>One sky object the loader placed: its file, its ring direction and, for a cloud, its header row.</summary>
-/// <param name="FileName">The image file (a family's, a cloud's or the volcano's).</param>
-/// <param name="Dx">The ring direction's x (10,000 units out, <see cref="ArenaSkyTrig.Ring" />).</param>
-/// <param name="Dz">The ring direction's z.</param>
-/// <param name="Row">A cloud's screen row, r &amp; 63; null for a horizon image or the volcano.</param>
-internal sealed record ArenaSkyObject(string FileName, short Dx, short Dz, int? Row);
-
 /// <summary>
 ///     ACD.EXE's horizon and cloud loader (2294:08B9, 09BA; verifier claim re-15: 1,386 of 1,386 runs against the game's
 ///     own lists, offsets, directions, rows and file bytes), run at exterior entry and at every light-row change from the
@@ -89,6 +82,7 @@ internal static class ArenaSkyLoader
 
         return (volcano, horizon.AsReadOnly(), clouds.AsReadOnly());
 
+        // Preserve the game's draw order and the shared page budget, including skipped images consuming no row/angle draw.
         void Attempt(List<ArenaSkyObject> list, string familyPattern, int files, bool cloud)
         {
             var number = random.Next() % files;
@@ -106,6 +100,11 @@ internal static class ArenaSkyLoader
         }
     }
 
+    /// <summary>Reads the selected file's allocation size, refusing an absent file before the loader consumes its page.</summary>
+    /// <param name="fileLength">The install's file-size lookup.</param>
+    /// <param name="name">The selected original filename.</param>
+    /// <returns>The reported byte length.</returns>
+    /// <exception cref="FileNotFoundException">The lookup reports no file with this name.</exception>
     private static int Require(Func<string, int?> fileLength, string name)
     {
         return fileLength(name) ?? throw new FileNotFoundException("The install holds no " + name + ".", name);
