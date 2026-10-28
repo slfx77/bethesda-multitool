@@ -44,6 +44,7 @@ public sealed partial class DialogueAudioControl
         details.Children.Add(_voice);
         details.Children.Add(_resolve);
         details.Children.Add(_matches);
+        InitializeSpeechHeadSettingsControls(details);
         details.Children.Add(_inspectLip);
         details.Children.Add(_status);
         details.Children.Add(_speechStatus);

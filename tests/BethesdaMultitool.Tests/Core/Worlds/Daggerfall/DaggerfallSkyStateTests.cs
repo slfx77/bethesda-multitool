@@ -1,4 +1,5 @@
 using BethesdaMultitool.Core.Formats.Daggerfall;
+using BethesdaMultitool.Core.Modeling.Scene.Daggerfall;
 using BethesdaMultitool.Core.Worlds.Daggerfall;
 using Xunit;
 
@@ -91,5 +92,39 @@ public sealed class DaggerfallSkyStateTests
         Assert.Equal((byte)4, new DaggerfallSkyState(523_920, 231, 0, 5, DaggerfallSkyView.Full, 1).NightWeather);
         Assert.Equal((byte)0, new DaggerfallSkyState(523_920, 231, 4, 1, DaggerfallSkyView.Full, 1).NightWeather);
         Assert.Equal((byte)4, new DaggerfallSkyState(523_920, 231, 4, 0, DaggerfallSkyView.Full, 1).NightWeather);
+    }
+
+    /// <summary>
+    ///     ⚑ The ground and nature sets of a moment follow sub_88A68 (owner decision O-W4): at the default moment (month 0,
+    ///     a winter month, clear weather) climate 231 (class 5) and the ocean 223 (read as 228, class 3) draw their winter
+    ///     sets, 224 its dry set; snow (zone weather 5) makes winter for every class. ⚠ Near miss: dry for every climate.
+    /// </summary>
+    [Fact]
+    public void GroundVariantFollowsTheMoment()
+    {
+        Assert.Equal(DaggerfallRmbGroundVariant.Winter, DaggerfallSkyState.Recommended(231).GroundVariant);
+        Assert.Equal(DaggerfallRmbGroundVariant.Dry, DaggerfallSkyState.Recommended(224).GroundVariant);
+        Assert.Equal(DaggerfallRmbGroundVariant.Winter, DaggerfallSkyState.Recommended(223).GroundVariant);
+        Assert.Equal(DaggerfallRmbGroundVariant.Winter,
+            new DaggerfallSkyState(523_440, 224, 5, 0, DaggerfallSkyView.Full, 1).GroundVariant);
+    }
+
+    /// <summary>
+    ///     ⚑ A wilderness's one moment (design W18, review PB-05): scenario S0's sky state is the default moment itself, and a
+    ///     stated scenario's clock and zone weather reach the sky state whose ground variant the source draws, so snow turns
+    ///     climate 224's sets to winter with its sky. ⚠ Near miss: the default moment's dry sets whatever the scenario says.
+    /// </summary>
+    [Fact]
+    public void ScenarioMoment_DrivesTheSkyAndTheGround()
+    {
+        var recommended = DaggerfallWildernessScenario.Recommended(10, 20);
+        Assert.Equal(DaggerfallSkyState.Recommended(224), recommended.SkyState(224));
+        Assert.Equal(DaggerfallRmbGroundVariant.Dry, recommended.SkyState(224).GroundVariant);
+
+        var snow = recommended with { ZoneWeather = 5 };
+        var state = snow.SkyState(224);
+        Assert.Equal(523_440u, state.Clock);
+        Assert.Equal((byte)5, state.ZoneWeather);
+        Assert.Equal(DaggerfallRmbGroundVariant.Winter, state.GroundVariant);
     }
 }

@@ -33,17 +33,22 @@ public sealed class DaggerfallExteriorWorldTests
     private static readonly string[] BlockLabels =
         ["RESIAA07.RMB", "TEMPGAH0.RMB", "WALLAL12.RMB", "TVRNGL03.RMB (not found)"];
 
-    /// <summary>Test Ruin's children: its exterior, then its dungeon.</summary>
-    private static readonly string[] RuinChildren = [RuinExterior, "daggerfall/location/0/1/dungeon"];
+    /// <summary>Test Ruin's children: its exterior, its dungeon, then its wilderness.</summary>
+    private static readonly string[] RuinChildren =
+        [RuinExterior, "daggerfall/location/0/1/dungeon", "daggerfall/location/0/1/wilderness"];
+
+    /// <summary>Test City's children: its exterior, then its wilderness.</summary>
+    private static readonly string[] CityChildren = [CityExterior, City + "/wilderness"];
 
     /// <summary>
     ///     The scene's model keys, in slot order (the missing block places nothing), under the presentation-default climate
-    ///     set: the install holds no CLIMATE.PAK unless asked for its rasters.
+    ///     231 at the default moment, month 0, which sub_88A68 draws as winter for its class 5 (owner decision O-W4): the
+    ///     install holds no CLIMATE.PAK unless asked for its rasters.
     /// </summary>
     private static readonly string[] ModelKeys =
     [
-        "daggerfall/rmb/231-dry/RESIAA07.RMB", "daggerfall/rmb/231-dry/TEMPGAH0.RMB",
-        "daggerfall/rmb/231-dry/WALLAL12.RMB"
+        "daggerfall/rmb/231-winter/RESIAA07.RMB", "daggerfall/rmb/231-winter/TEMPGAH0.RMB",
+        "daggerfall/rmb/231-winter/WALLAL12.RMB"
     ];
 
     /// <summary>The map's layers, in drawing order.</summary>
@@ -75,7 +80,7 @@ public sealed class DaggerfallExteriorWorldTests
         Assert.Equal(4L, city.ContentCount);
         Assert.Equal(new MapRectangle(-256, -4352, 8704, 8704), city.DefaultFrame);
         Assert.True(city.Coordinates!.HasSameFrame(DaggerfallExteriorFrame.Coordinates(CityExterior)));
-        Assert.Equal(CityExterior, Assert.Single(catalog.GetChildren(City)).Id);
+        Assert.Equal(CityChildren, catalog.GetChildren(City).Select(static entry => entry.Id));
 
         var manor = Entry(catalog, ManorExterior);
         Assert.Equal(WorldCapabilities.None, manor.Capabilities);
@@ -276,8 +281,8 @@ public sealed class DaggerfallExteriorWorldTests
             await NodePointAsync(content, coordinates, scene.Document.Instances[1], "sub:0/model:0"));
         Assert.Equal(new MapPoint(2048, -2048),
             await NodePointAsync(content, coordinates, scene.Document.Instances[2], "misc/model:0"));
-        Assert.Null(await content.LoadModelAsync("daggerfall/rmb/231-dry/TVRNGL03.RMB", token));
-        Assert.Null(await content.LoadModelAsync("daggerfall/rmb/231-dry/GRVEAA05.RMB", token));
+        Assert.Null(await content.LoadModelAsync("daggerfall/rmb/231-winter/TVRNGL03.RMB", token));
+        Assert.Null(await content.LoadModelAsync("daggerfall/rmb/231-winter/GRVEAA05.RMB", token));
         Assert.Null(await content.LoadModelAsync("daggerfall/rmb/RESIAA07.RMB", token));
     }
 
@@ -300,14 +305,14 @@ public sealed class DaggerfallExteriorWorldTests
             Assert.False(DaggerfallExteriorSceneBuilder.GroundShifted(scene.Level.Layout, slot)));
         var content = scene.Document.Content!;
 
-        var shifted = await content.LoadModelAsync("daggerfall/rmb/231-dry/ground-shifted/RESIAA07.RMB", token);
-        var stored = await content.LoadModelAsync("daggerfall/rmb/231-dry/RESIAA07.RMB", token);
+        var shifted = await content.LoadModelAsync("daggerfall/rmb/231-winter/ground-shifted/RESIAA07.RMB", token);
+        var stored = await content.LoadModelAsync("daggerfall/rmb/231-winter/RESIAA07.RMB", token);
 
         Assert.NotNull(shifted);
         Assert.NotNull(stored);
         Assert.True(GroundShifted(shifted));
         Assert.False(GroundShifted(stored));
-        Assert.Null(await content.LoadModelAsync("daggerfall/rmb/231-dry/ground-shifted/TVRNGL03.RMB", token));
+        Assert.Null(await content.LoadModelAsync("daggerfall/rmb/231-winter/ground-shifted/TVRNGL03.RMB", token));
     }
 
     /// <summary>What a block model's scenery row says about its ground shift.</summary>
@@ -354,8 +359,9 @@ public sealed class DaggerfallExteriorWorldTests
     /// <summary>
     ///     With CLIMATE.PAK, an exterior's blocks are keyed and read under the location's climate set as FALL.EXE reads it
     ///     (RE-31: column (X &gt;&gt; 15) + 1 and row 499 - (Z &gt;&gt; 15) of the overlay): Test City's origin (3,620,864,
-    ///     11,124,736) reads column 111, row 160, which the fixture fills with the ocean value 223, so its blocks' keys carry
-    ///     <c>223-dry</c> (ground TEXTURE.402, nature TEXTURE.502); the block document loaded by such a key states the set in
+    ///     11,124,736) reads column 111, row 160, which the fixture fills with the ocean value 223, read as 228 (class 3), so
+    ///     at the default moment (month 0) its blocks' keys carry <c>223-winter</c> (ground TEXTURE.403, nature TEXTURE.503:
+    ///     sub_88A68, owner decision O-W4); the block document loaded by such a key states the set in
     ///     its presentation row, and the Inspection panel names the set and where it came from. Without CLIMATE.PAK the keys
     ///     carry the presentation default (<see cref="ModelKeys" />).
     /// </summary>
@@ -372,17 +378,17 @@ public sealed class DaggerfallExteriorWorldTests
 
         Assert.NotNull(presentation);
         var instances = presentation.Document.Instances;
-        Assert.Equal(ModelKeys.Select(static key => key.Replace("/231-dry/", "/223-dry/", StringComparison.Ordinal)),
+        Assert.Equal(ModelKeys.Select(static key => key.Replace("/231-winter/", "/223-winter/", StringComparison.Ordinal)),
             instances.Select(static instance => instance.ModelKey));
         var model = await presentation.Document.Content!.LoadModelAsync(instances[0].ModelKey, token);
         Assert.NotNull(model);
         var row = Assert.Single(model.NativeStates,
             static state => state.Kind == DaggerfallRmbSceneNativeState.PresentationKind);
-        Assert.Contains("\"token\":\"223-dry\"", row.PayloadJson, StringComparison.Ordinal);
+        Assert.Contains("\"token\":\"223-winter\"", row.PayloadJson, StringComparison.Ordinal);
         var details = presentation.DescribeElement!(DaggerfallExteriorLegend.Element(DaggerfallExteriorLegend.Block, 0, 0));
         Assert.NotNull(details);
         Assert.Contains(details.Properties, static property => property.Key == "Ground and scenery" &&
-            property.Value.StartsWith("climate 223 (read as 228), dry: ground TEXTURE.402, nature TEXTURE.502",
+            property.Value.StartsWith("climate 223 (read as 228), winter: ground TEXTURE.403, nature TEXTURE.503",
                 StringComparison.Ordinal) && property.Value.Contains("column 111, row 160", StringComparison.Ordinal));
     }
 

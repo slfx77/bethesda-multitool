@@ -177,6 +177,46 @@ public sealed class BethesdaViewerInitialHavokPoseTests
         Assert.Empty(scene.AnimationClips);
     }
 
+    /// <summary>Presentation wrap and read-only pause frames do not rewind an explicit evaluator; restarting creates a fresh one.</summary>
+    [Fact]
+    public void NeutralPlaybackContinuesBeyondPresentationHorizonAndRestartsOnlyExplicitly()
+    {
+        var counter = new SampleCounter();
+        var definition = new OriginalSkyrimPoseDefinition([new MovingNode(counter)], [new(2, 0, 0)],
+            0, float.PositiveInfinity, ["synthetic selected graph"], ["Frozen actor inputs"]);
+        var (scene, _) = Fixture(0, definition);
+        var initial = scene.InitialHavokPose!;
+        Assert.Equal(float.PositiveInfinity, initial.NeutralPosePlaybackEndExclusive);
+        Assert.Equal(2f, initial.NeutralPosePlaybackDuration);
+        var source = initial.SelectNeutralPosePlayback();
+        Assert.Equal(2f, source.Duration);
+        var clip = new BethesdaViewerAnimationClip("Explicit neutral", 0, source.Duration, true, [], [], [], HavokAnimation: source);
+        var window = BethesdaViewerAnimationClockPolicy.Resolve(clip);
+        var locals = scene.Nodes.Select(node => node.LocalTransform).ToArray();
+        var parents = scene.Nodes.Select(node => node.ParentIndex).ToArray();
+        var evaluator = BethesdaViewerAnimationPoseEvaluator.CreateForPresentation(locals, parents, clip, initial)!;
+        for (var step = 0; step < 5; step++) evaluator.AdvanceSource(.5f);
+        var worlds = new Matrix4x4[scene.Nodes.Count];
+        evaluator.EvaluateNodeWorlds(0, worlds);
+        Assert.Equal(2.5, evaluator.NeutralPosePlaybackElapsedSeconds);
+        Assert.Equal(12f, worlds[1].Translation.X); // Only this leaf wrapped: local .5, not a new whole-pose activation.
+        Assert.Equal(.5f, BethesdaViewerAnimationClockPolicy.GetDisplayTime(clip, window, 2.5f));
+        var pausedCalls = counter.Calls;
+        evaluator.EvaluateNodeWorlds(999, worlds);
+        Assert.Equal(pausedCalls, counter.Calls);
+        Assert.Equal(2.5, evaluator.NeutralPosePlaybackElapsedSeconds);
+        evaluator.AdvanceSource(.25f); // Resume retains the existing clock.
+        evaluator.EvaluateNodeWorlds(0, worlds);
+        Assert.Equal(13f, worlds[1].Translation.X);
+        Assert.Equal(2.75, evaluator.NeutralPosePlaybackElapsedSeconds);
+        Assert.Equal(4f, BethesdaViewerAnimationClockPolicy.GetPlaybackStopClock(clip, window, 2.75f));
+        var restarted = BethesdaViewerAnimationPoseEvaluator.CreateForPresentation(locals, parents, clip, initial)!;
+        restarted.EvaluateNodeWorlds(0, worlds);
+        Assert.Equal(0d, restarted.NeutralPosePlaybackElapsedSeconds);
+        Assert.Equal(10f, worlds[1].Translation.X);
+        Assert.Equal(2.75, evaluator.NeutralPosePlaybackElapsedSeconds);
+    }
+
     private sealed class SampleCounter { internal int Calls; }
 
     private sealed record MovingNode(SampleCounter Counter) : OriginalSkyrimPoseDefinition.Node

@@ -9,7 +9,7 @@ namespace BethesdaMultitool.Core.Worlds.Daggerfall;
 /// <summary>
 ///     Builds the Daggerfall world catalog from MAPS.BSA (<see cref="DaggerfallMapsFile" />) and BLOCKS.BSA's directory
 ///     (<see cref="DaggerfallRmbBlockDirectory" />): the Iliac Bay world map, the 62 regions, each region's locations as its
-///     children, and each location's exterior and dungeon as the location's children.
+///     children, and each location's exterior, dungeon and wilderness as the location's children.
 /// </summary>
 /// <remarks>
 ///     <para>
@@ -46,6 +46,17 @@ namespace BethesdaMultitool.Core.Worlds.Daggerfall;
 ///         reader refuses such a record). A block that BLOCKS.BSA does not hold surfaces when the dungeon loads: its slot is
 ///         drawn and described as unresolved, and the scene reader declines a dungeon that places nothing.
 ///     </para>
+///     <para>
+///         <b>Wildernesses</b> (owner decision O-W3 S1, 2026-10-27). Every location has, after its exterior and its dungeon,
+///         the child <c>daggerfall/location/R/I/wilderness</c>, label "Wilderness", kind wilderness, with both views in its
+///         own frame (<see cref="DaggerfallWildernessFrame" />): the 2 x 2 block of map pixels FALL.EXE keeps resident when
+///         the player arrives at the location by fast travel, its terrain built as FALL.EXE builds it, the location's
+///         plateau flattened and its town stamped in (<see cref="DaggerfallWildernessLevel" />). Its detail opens with the
+///         location's name (<see cref="WildernessDetail" />), so a search for the name finds it. Listed with no view, and
+///         the reason, when the install holds no WOODS.WLD or no REGFLAT.BIN (checked by name; no raster is read for the
+///         catalog). No entry exists for a block that holds no location (opening any world-map pixel needs a Shared
+///         change, owner call S3). Retail: 15,251 wildernesses, the catalog 50,048 entries.
+///     </para>
 /// </remarks>
 internal static class DaggerfallWorldCatalogBuilder
 {
@@ -64,6 +75,9 @@ internal static class DaggerfallWorldCatalogBuilder
     /// <summary>An exterior entry's label.</summary>
     public const string ExteriorLabel = "Exterior";
 
+    /// <summary>A wilderness entry's label.</summary>
+    public const string WildernessLabel = "Wilderness";
+
     /// <summary>Why BLOCKS.BSA's directory is missing when the caller gives no reason.</summary>
     public const string NoBlocksReason = "the install holds no BLOCKS.BSA";
 
@@ -80,8 +94,26 @@ internal static class DaggerfallWorldCatalogBuilder
     public static DaggerfallWorldCatalogResult Build(DaggerfallMapsFile maps, long generation,
         DaggerfallRmbBlockDirectory? blocks, string? blocksReason, CancellationToken cancellationToken)
     {
+        return Build(maps, generation, blocks, blocksReason, null, cancellationToken);
+    }
+
+    /// <summary>Builds the catalog, every wilderness listed with no view when a reason is given.</summary>
+    /// <param name="maps">The install's MAPS.BSA.</param>
+    /// <param name="generation">The source generation every entry carries.</param>
+    /// <param name="blocks">BLOCKS.BSA's directory, or null when it is not available.</param>
+    /// <param name="blocksReason">Why <paramref name="blocks" /> is null (null says the install holds none).</param>
+    /// <param name="wildernessReason">
+    ///     Why the install cannot build a wilderness (it holds no WOODS.WLD or no REGFLAT.BIN), or null.
+    /// </param>
+    /// <param name="cancellationToken">Cancels between regions.</param>
+    /// <returns>The catalog and its targets.</returns>
+    public static DaggerfallWorldCatalogResult Build(DaggerfallMapsFile maps, long generation,
+        DaggerfallRmbBlockDirectory? blocks, string? blocksReason, string? wildernessReason,
+        CancellationToken cancellationToken)
+    {
         ArgumentNullException.ThrowIfNull(maps);
-        var builder = new Builder(generation, blocks, blocks is null ? blocksReason ?? NoBlocksReason : null);
+        var builder = new Builder(generation, blocks, blocks is null ? blocksReason ?? NoBlocksReason : null,
+            wildernessReason);
         builder.AddWorld(maps);
         foreach (var region in maps.Regions)
         {
@@ -140,6 +172,21 @@ internal static class DaggerfallWorldCatalogBuilder
     }
 
     /// <summary>
+    ///     A wilderness entry's detail: the location's name, then the map pixels of its resident block
+    ///     ("Holham: map pixels (126, 184) to (127, 185) as FALL.EXE keeps them on arrival").
+    /// </summary>
+    /// <param name="location">The location.</param>
+    /// <returns>The detail.</returns>
+    public static string WildernessDetail(DaggerfallLocation location)
+    {
+        ArgumentNullException.ThrowIfNull(location);
+        var column = location.MapPixelX & ~1;
+        var row = location.MapPixelY & ~1;
+        return string.Create(CultureInfo.InvariantCulture,
+            $"{location.Name}: map pixels ({column}, {row}) to ({column + 1}, {row + 1}) as FALL.EXE keeps them on arrival");
+    }
+
+    /// <summary>
     ///     Why a dungeon record opens nothing, or null when it offers both views (see the type remarks).
     /// </summary>
     /// <param name="dungeon">The dungeon record.</param>
@@ -183,7 +230,8 @@ internal static class DaggerfallWorldCatalogBuilder
     }
 
     /// <summary>The catalog under construction.</summary>
-    private sealed class Builder(long generation, DaggerfallRmbBlockDirectory? blocks, string? blocksReason)
+    private sealed class Builder(long generation, DaggerfallRmbBlockDirectory? blocks, string? blocksReason,
+        string? wildernessReason)
     {
         public string? BlocksReason { get; } = blocksReason;
 
@@ -255,6 +303,36 @@ internal static class DaggerfallWorldCatalogBuilder
             {
                 AddDungeon(region, location, dungeon, locationId);
             }
+
+            AddWilderness(region, location, locationId);
+        }
+
+        private void AddWilderness(DaggerfallRegion region, DaggerfallLocation location, string locationId)
+        {
+            var document = DaggerfallWorldDocument.ForWilderness(region, location);
+            var detail = WildernessDetail(location);
+            if (wildernessReason is { } reason)
+            {
+                Add(new WorldEntry(document.Id, WildernessLabel, WorldEntryKind.Wilderness, DaggerfallWorldIds.RegionsGroup,
+                    WorldCapabilities.None, generation)
+                {
+                    ParentId = locationId,
+                    Detail = detail,
+                    UnavailableReason = reason
+                }, null, reason);
+                return;
+            }
+
+            Documents.Add(document.Id, document);
+            Add(new WorldEntry(document.Id, WildernessLabel, WorldEntryKind.Wilderness, DaggerfallWorldIds.RegionsGroup,
+                WorldCapabilities.Map2D | WorldCapabilities.Scene3D, generation)
+            {
+                ParentId = locationId,
+                Detail = detail,
+                ContentCount = DaggerfallTerrainMaps.Slots,
+                Coordinates = DaggerfallWildernessFrame.Coordinates(document.Id),
+                DefaultFrame = DaggerfallWildernessFrame.BlockBounds
+            }, document, null);
         }
 
         private void AddExterior(DaggerfallRegion region, DaggerfallLocation location, string locationId)

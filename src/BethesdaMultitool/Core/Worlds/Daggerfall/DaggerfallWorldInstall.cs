@@ -5,7 +5,8 @@ namespace BethesdaMultitool.Core.Worlds.Daggerfall;
 /// <summary>
 ///     The files of a Daggerfall install the world adapter reads, located in its data directory (<c>ARENA2</c>): MAPS.BSA
 ///     (regions, locations, dungeon records), WOODS.WLD (the heightmap), CLIMATE.PAK and POLITIC.PAK (the overlays),
-///     FMAP_PAL.COL (the travel map's palette, its location dots' colors); the scene reader's companions (BLOCKS.BSA,
+///     FMAP_PAL.COL (the travel map's palette, its location dots' colors), REGFLAT.BIN (the wilderness nature tables, with
+///     WOODS.WLD the wilderness terrain's inputs); the scene reader's companions (BLOCKS.BSA,
 ///     ARCH3D.BSA, TEXTURE.nnn, ART_PAL.COL) resolve from the same directory. Directory and file names match without regard
 ///     to case, as the DOS game reads them.
 /// </summary>
@@ -33,6 +34,9 @@ internal sealed class DaggerfallWorldInstall
 
     /// <summary>The travel map's palette (<see cref="DaggerfallTravelMapPalette" />).</summary>
     public const string TravelMapPaletteFileName = DaggerfallTravelMapPalette.FileName;
+
+    /// <summary>The wilderness nature tables (<see cref="DaggerfallRegFlatFile" />).</summary>
+    public const string RegFlatFileName = DaggerfallRegFlatFile.FileName;
 
     private DaggerfallWorldInstall(string dataRoot)
     {

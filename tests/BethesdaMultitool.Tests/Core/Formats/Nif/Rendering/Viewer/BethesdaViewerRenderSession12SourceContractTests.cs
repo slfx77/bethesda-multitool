@@ -19,6 +19,27 @@ public sealed class BethesdaViewerRenderSession12SourceContractTests
             "BethesdaSceneViewerGraphicsContext12.cs");
     }
 
+    /// <summary>Windows render-loop wiring never reactivates a neutral evaluator at an automatic display boundary.</summary>
+    [Fact]
+    public void NeutralTransportPreservesEvaluatorAcrossAutomaticWrapAndPauseResume()
+    {
+        var source = SessionSource();
+        var neutralUpdate = SourceContract.Extract(source,
+            "if (_animationPlaying && _selectedNeutralClip is not null", "else if (_animationPlaying && SelectedClip");
+        Assert.DoesNotContain("SelectNeutralPosePlayback(", neutralUpdate, StringComparison.Ordinal);
+        Assert.Contains("neutralPose.AdvanceSource(frame.DeltaSeconds)", neutralUpdate, StringComparison.Ordinal);
+        Assert.Contains("!_animationLooping", neutralUpdate, StringComparison.Ordinal);
+        Assert.Contains("_animationStopClockSeconds", neutralUpdate, StringComparison.Ordinal);
+        Assert.Contains("NeutralPosePlaybackEndExclusive", neutralUpdate, StringComparison.Ordinal);
+        var playing = SourceContract.Extract(source, "public void SetAnimationPlaying(", "public void SeekAnimation(");
+        Assert.Contains("if (playing && _selectedNeutralClip is null &&", playing, StringComparison.Ordinal);
+        Assert.Contains("_selectedNeutralClip is not null && _animationPlaybackEnded", playing, StringComparison.Ordinal);
+        var seek = SourceContract.Extract(source, "public void SeekAnimation(", "public void AttachSpeechPlayback(");
+        SourceContract.AssertOrder(seek, "if (timeSeconds != 0)", "SelectNeutralPosePlayback();", "_animationPlaying = wasPlaying;");
+        Assert.Contains("float.IsFinite(NeutralPosePlaybackDuration)", source, StringComparison.Ordinal);
+        Assert.DoesNotContain("float.IsFinite(NeutralPosePlaybackEndExclusive)", source, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void SpeechHidesOnlyNeutralPlaybackAndStaleUiSelectionIsRecoverable()
     {

@@ -1,5 +1,6 @@
 using System.Globalization;
 using BethesdaMultitool.Core.Formats.Daggerfall;
+using BethesdaMultitool.Core.Modeling.Scene.Daggerfall;
 
 namespace BethesdaMultitool.Core.Worlds.Daggerfall;
 
@@ -119,6 +120,13 @@ internal sealed record DaggerfallSkyState
 
     /// <summary>The set a day view loads, or null in fog.</summary>
     public int? SkyFileNumber => IsFog ? null : DaggerfallSkyRules.SkyFileNumber(Zone, ZoneWeather, Day);
+
+    /// <summary>
+    ///     The ground and nature variant FALL.EXE's sub_88A68 picks at this moment (<see cref="DaggerfallRmbClimate.VariantAt" />):
+    ///     one moment drives the sky, the ground and the nature, the zone weather being the same byte 0x195E2A[class] (owner
+    ///     decision O-W4, 2026-10-27). <see cref="Recommended" /> gives winter for climate classes 1, 3 and 5.
+    /// </summary>
+    public DaggerfallRmbGroundVariant GroundVariant => DaggerfallRmbClimate.VariantAt(Climate, Clock, ZoneWeather);
 
     /// <summary>
     ///     The default moment (<see cref="RecommendedProvenance" />): clock 523,440 (12:00 of the new-game day 363,

@@ -151,6 +151,129 @@ public sealed class WorldTerrainImageSpaceTests
             result.Settings.BrightClamp, result.Settings.BrightScale, result.Settings.BlurRadius, result.Settings.Saturation));
     }
 
+    /// <summary>The authored Tranquility weather applies near-monochrome and tint without a runtime clock.</summary>
+    [Fact]
+    public void AutomaticAppliesNonAnimatedWeatherModifierAtAuthoredFirstValues()
+    {
+        var context = WeatherContext("automatic");
+        var result = context.Resolve(new Dictionary<(int, int), CellRecord>(), new(1, 1, 10000));
+        Assert.Equal(0.05f, result.Settings.Saturation, precision: 6);
+        Assert.Equal(0.8f, result.Settings.TintR, precision: 6);
+        Assert.Equal(0.5f, result.Settings.TintAmount, precision: 6);
+        Assert.Equal(0x300u, result.ClimateFormId);
+        Assert.Equal(0x400u, result.WeatherFormId);
+        Assert.Equal("climate-default-noon", result.WeatherSource);
+        Assert.NotNull(result.WeatherEvaluation);
+        Assert.All(result.WeatherEvaluation.Contributions, contribution =>
+        {
+            Assert.Equal(0x500u, contribution.ModifierFormId);
+            Assert.Equal(0f, contribution.TimelineTime);
+        });
+    }
+
+    /// <summary>Explicit and neutral display requests do not resolve even malformed weather references.</summary>
+    [Theory]
+    [InlineData("none")]
+    [InlineData("0x00000200")]
+    public void WeatherDoesNotChangeNeutralOrExplicitImageSpace(string selector)
+    {
+        var context = WeatherContext(selector) with { Climates = [] };
+        var result = context.Resolve(new Dictionary<(int, int), CellRecord>(), Vector3.Zero);
+        Assert.Equal(selector == "none" ? GpuTonemapSettings.GammaAcesDefaults.Saturation : 0.55f,
+            result.Settings.Saturation);
+        Assert.Null(result.WeatherEvaluation);
+        Assert.Equal("not-requested", result.WeatherSource);
+    }
+
+    /// <summary>Climate inheritance is independent of base imagespace inheritance and skips gated defaults.</summary>
+    [Fact]
+    public void WeatherFollowsClimateParentAndFirstUngatedEntry()
+    {
+        var context = WeatherContext("automatic");
+        var parent = new WorldspaceRecord { FormId = 0x101, ClimateFormId = 0x300 };
+        var child = context.World with { ClimateFormId = 0x999, ParentWorldspaceFormId = 0x101, ParentUseFlags = 1 << 4 };
+        var climate = context.Climates[0] with
+        { WeatherTypes = [new(0x999, 100, 0x888), new(0x400, 100, 0)] };
+        context = context with { World = child, Worlds = [child, parent], Climates = [climate] };
+        var result = context.Resolve(new Dictionary<(int, int), CellRecord>(), Vector3.Zero);
+        Assert.Equal(0x101u, result.ClimateWorldFormId);
+        Assert.Equal(0x200u, result.FormId);
+        Assert.Equal(0x400u, result.WeatherFormId);
+        Assert.Equal(0.05f, result.Settings.Saturation, precision: 6);
+    }
+
+    /// <summary>An unknown runtime clock cannot silently choose the first animated key.</summary>
+    [Fact]
+    public void AnimatedWeatherKeepsUnknownElapsedClockVisible()
+    {
+        var context = WeatherContext("automatic");
+        context = context with { Modifiers = [context.Modifiers[0] with
+        { Data = new ImageSpaceModifierData { AnimatableFlag = 1, Duration = 1 } }] };
+        var result = context.Resolve(new Dictionary<(int, int), CellRecord>(), Vector3.Zero);
+        Assert.Equal(0.55f, result.Settings.Saturation, precision: 6);
+        Assert.NotNull(result.WeatherEvaluation);
+        Assert.All(result.WeatherEvaluation.Contributions, contribution => Assert.Null(contribution.TimelineTime));
+        Assert.Contains("t=unknown", result.WeatherEvaluation.Telemetry);
+    }
+
+    /// <summary>Missing and duplicate authored identities cannot silently produce an ungraded successful capture.</summary>
+    [Theory]
+    [InlineData("missing-climate")]
+    [InlineData("duplicate-climate")]
+    [InlineData("missing-weather")]
+    [InlineData("duplicate-weather")]
+    [InlineData("missing-modifier")]
+    [InlineData("duplicate-modifier")]
+    [InlineData("missing-climate-parent")]
+    public void AutomaticWeatherRejectsUnresolvedAuthoredReferences(string problem)
+    {
+        var context = WeatherContext("automatic");
+        context = problem switch
+        {
+            "missing-climate" => context with { Climates = [] },
+            "duplicate-climate" => context with { Climates = [context.Climates[0], context.Climates[0]] },
+            "missing-weather" => context with { Weathers = [] },
+            "duplicate-weather" => context with { Weathers = [context.Weathers[0], context.Weathers[0]] },
+            "missing-modifier" => context with { Modifiers = [] },
+            "duplicate-modifier" => context with { Modifiers = [context.Modifiers[0], context.Modifiers[0]] },
+            "missing-climate-parent" => context with { World = context.World with
+            { ParentWorldspaceFormId = 0x101, ParentUseFlags = 1 << 4 } },
+            _ => throw new ArgumentOutOfRangeException(nameof(problem))
+        };
+        Assert.Throws<InvalidDataException>(() => context.Resolve(new Dictionary<(int, int), CellRecord>(), Vector3.Zero));
+    }
+
+    /// <summary>Conditional-only weather needs game state instead of guessing a branch.</summary>
+    [Fact]
+    public void ConditionalOnlyWeatherIsExplicitlyUnsupported()
+    {
+        var context = WeatherContext("automatic");
+        context = context with { Climates = [context.Climates[0] with
+        { WeatherTypes = [new(0x400, 100, 0x888)] }] };
+        Assert.Throws<NotSupportedException>(() => context.Resolve(new Dictionary<(int, int), CellRecord>(), Vector3.Zero));
+    }
+
+    private static WorldTerrainImageSpaceContext WeatherContext(string selector)
+    {
+        var parameters = Enumerable.Range(0, 21).Select(index => new ImageSpaceModifierParameterTimeline(
+            (ImageSpaceModifierParameter)index, [], [])).ToArray();
+        parameters[(int)ImageSpaceModifierParameter.CinematicSaturation] = new(
+            ImageSpaceModifierParameter.CinematicSaturation, [new(0, 0), new(1, 1)], [new(0, 0.05f), new(1, 0)]);
+        var context = Context(selector);
+        return context with
+        {
+            World = context.World with { ClimateFormId = 0x300 },
+            ImageSpaces = [Image(0x200, 0.55f) with { Tint = new ImageSpaceTint() }],
+            Climates = [new ClimateRecord { FormId = 0x300, WeatherTypes = [new(0x400, 100, 0)] }],
+            Weathers = [new WeatherRecord { FormId = 0x400, ImageSpaceModifiers = new(0x500, 0x500, 0x500, 0x500) }],
+            Modifiers = [new ImageSpaceModifierRecord
+            {
+                FormId = 0x500, Data = new ImageSpaceModifierData { AnimatableFlag = 0, Duration = 1 },
+                Parameters = parameters, TintColorTimeline = [new(0, 0.8f, 0.7f, 0.6f, 0.5f), new(1, 0, 0, 1, 1)]
+            }]
+        };
+    }
+
     private static WorldTerrainImageSpaceContext Context(string selector) => new(BethesdaGame.Fallout3,
         new WorldspaceRecord { FormId = 0x100, ImageSpaceFormId = 0x200 }, [], [Image(0x200, 0)], selector);
 

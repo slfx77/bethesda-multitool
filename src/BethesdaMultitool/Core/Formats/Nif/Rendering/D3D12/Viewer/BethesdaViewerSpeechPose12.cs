@@ -35,7 +35,7 @@ internal sealed class BethesdaViewerSpeechPose12
         if (headTarget is not null)
         {
             headTarget.ValidateSource(sourceScene, playback.SourceGeneration);
-            if (playback.HeadTrackProfileId != FnvPcSpeechHeadMotion.ProfileId ||
+            if (playback.FnvHeadSettings is null ||
                 (uint)headTarget.NodeIndex >= (uint)scene.Nodes.Count ||
                 scene.Nodes.Count != sourceScene.Nodes.Count)
             {

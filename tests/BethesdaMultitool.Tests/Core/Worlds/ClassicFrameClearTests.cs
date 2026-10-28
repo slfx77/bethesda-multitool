@@ -38,7 +38,9 @@ public sealed class ClassicFrameClearTests
     ///     entry, which draws its first line, and that foggy line's entry (line 2, 444) to 0x3DEF, (123, 123, 123); OTHER,
     ///     which no line names, to 0x0421 and says why. ⛔ Near misses: the x555 channels shifted left 3 without bit
     ///     replication give (120, 120, 120) for 0x3DEF (they agree on 0x0421, so only the gray lines discriminate); a
-    ///     builder that ignored the line would give TWO's two lines one color; no background shows (56, 56, 56).
+    ///     builder that ignored the line would give TWO's two lines one color; no background shows (56, 56, 56). None of
+    ///     these lines turns on a sky sheet or a water plane, so each keeps its solid clear (owner call O-5 (a)), whose
+    ///     summary names the under-water clear GAME.EXE would give and no sky sheet.
     /// </summary>
     [Fact]
     public async Task Battlespire_ClearsEachLineByItsHaze()
@@ -69,14 +71,16 @@ public sealed class ClassicFrameClearTests
         Assert.Contains("LEVELS.TXT line 3 (Cf1) has haze 555", night.Summary, StringComparison.Ordinal);
         Assert.Contains("no LEVELS.TXT line names this level, so it takes 0x0421", other.Summary,
             StringComparison.Ordinal);
-        Assert.Contains("under water to (33, 33, 214)", one.Summary, StringComparison.Ordinal);
+        Assert.Contains("the under-water clear (33, 33, 214) GAME.EXE gives when the eye is below the water level",
+            one.Summary, StringComparison.Ordinal);
         Assert.DoesNotContain("sky sheet", one.Summary, StringComparison.Ordinal);
     }
 
     /// <summary>
     ///     ⚑ The word GAME.EXE's level load writes, and the sky sheet the line turns on: haze 444 gives 0x3DEF, every other
     ///     haze (555, 666) and a line with no sixth column 0x0421, as does no line; a fifth column not starting with 'x'
-    ///     names the sheet, which the summary says is not drawn. ⛔ Near miss: <c>xxxx</c> taken as a sheet name.
+    ///     names the sheet, which the environment background draws (<see cref="BattlespireEnvironmentBackground" />), so
+    ///     the solid clear's summary no longer names it. ⛔ Near miss: <c>xxxx</c> taken as a sheet name.
     /// </summary>
     [Fact]
     public void Battlespire_ClearWord_And_SkySheet_FollowTheLine()
@@ -99,8 +103,9 @@ public sealed class ClassicFrameClearTests
         Assert.Equal((ushort)0x0421, BattlespireWorldSceneBuilder.ClearWord(null));
         var sheet = BattlespireWorldSceneBuilder.FrameClear(rows[0]);
         Assert.Equal(Rgb(123, 123, 123), sheet.Color);
-        Assert.EndsWith("the sky sheet l5sky.bsi the game draws above the player is not drawn yet", sheet.Summary,
+        Assert.EndsWith("(10,000 on a line without water, which no retail level reaches)", sheet.Summary,
             StringComparison.Ordinal);
+        Assert.DoesNotContain("l5sky.bsi", sheet.Summary, StringComparison.Ordinal);
         Assert.Equal(Rgb(8, 8, 8), BattlespireWorldSceneBuilder.FrameClear(rows[2]).Color);
         var later = BattlespireWorldSceneBuilder.FrameClear(null, laterOfTakenName: true);
         Assert.Equal(Rgb(8, 8, 8), later.Color);

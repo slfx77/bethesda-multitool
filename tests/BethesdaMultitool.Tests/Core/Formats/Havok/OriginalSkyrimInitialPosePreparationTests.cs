@@ -613,6 +613,142 @@ public sealed class OriginalSkyrimInitialPosePreparationTests
         Assert.NotEqual(oneUpdate.CurrentSample.Transforms, threeUpdates.CurrentSample.Transforms);
     }
 
+    /// <summary>Different leaf periods continue independently rather than restarting the whole composition at either horizon.</summary>
+    [Fact]
+    public void NeutralPlaybackContinuesAcrossIndependentLeafWraps()
+    {
+        var root = Graph(100, Object(100, "hkbBlenderGenerator"), Object(300, "hkbClipGenerator"),
+            Object(301, "hkbClipGenerator")) with
+        {
+            BlenderGenerators = [new(A(100), null, "layers", 0, 0, false, [A(200), A(201)])],
+            BlenderChildren = [new(A(200), null, A(300), null, 1, 0), new(A(201), null, A(301), null, 1, 0)],
+            ClipGenerators = [Clip(300), Clip(301, "add.hkx")]
+        };
+        var sources = Sources(root);
+        sources[NormalPath] = MovingAnimation(2, 20, 0);
+        sources[AdditivePath] = MovingAnimation(3, 30, 1);
+        var definition = Assert.IsType<OriginalSkyrimPoseDefinition>(Prepare(Project(), sources, []).PreparedPlayback);
+        Assert.Equal(float.PositiveInfinity, definition.EndExclusive);
+        Assert.Equal(3f, definition.PresentationDuration);
+        var playback = definition.CreatePlayback();
+        for (var step = 0; step < 5; step++) playback.Advance(.5f);
+        Assert.Equal(2.5, playback.ElapsedSeconds);
+        Assert.Equal(30f, playback.CurrentSample.Transforms[0].Translation.X, 4); // 5 + 25, not a shared restart.
+        playback.Advance(.5f);
+        playback.Advance(.5f);
+        Assert.Equal(3.5, playback.ElapsedSeconds);
+        Assert.Equal(20f, playback.CurrentSample.Transforms[0].Translation.X, 4); // 15 + 5 after only the 3s leaf wraps.
+        Assert.Equal(0f, definition.CreatePlayback().CurrentSample.Transforms[0].Translation.X);
+    }
+
+    /// <summary>Literal Float32 expectations distinguish the idle request, shield wrap and idle wrap from whole-pose resets.</summary>
+    [Fact]
+    public void NeutralPlaybackRetainsIndependentClocksAcrossOriginalIdleBoundaries()
+    {
+        var definition = new OriginalSkyrimPoseDefinition([new ClockPairNode()],
+            [new(9.133333206176758f, 0, 0), new(8.966666221618652f, 0, 0)],
+            0, float.PositiveInfinity, [], []);
+        var playback = definition.CreatePlayback();
+        // 1/32 updates are exact until a leaf wraps. Each expected value then subtracts only that leaf's duration.
+        (int Step, uint IdleBits, uint ShieldBits)[] expected =
+        [
+            (228, 0x40e40000, 0x40e40000), (229, 0x40e50000, 0x40e50000),
+            (286, 0x410f0000, 0x410f0000), (287, 0x410f8000, 0x3b089000),
+            (292, 0x41120000, 0x3e222240), (293, 0x3cbbbc00, 0x3e422240)
+        ];
+        foreach (var point in expected)
+        {
+            while (playback.Revision < point.Step) playback.Advance(.03125f);
+            Assert.Equal(point.Step * .03125, playback.ElapsedSeconds);
+            var clocks = playback.CurrentSample.Transforms[0].Translation;
+            Assert.Equal(point.IdleBits, BitConverter.SingleToUInt32Bits(clocks.X));
+            Assert.Equal(point.ShieldBits, BitConverter.SingleToUInt32Bits(clocks.Y));
+        }
+    }
+
+    private sealed record ClockPairNode : OriginalSkyrimPoseDefinition.Node
+    {
+        internal override Havok2010SplineSample Evaluate(Havok2010SplineSample[] samples, float[] localTimes,
+            CancellationToken cancellationToken) =>
+            new([new(new(localTimes[0], localTimes[1], 0, 0), Quaternion.Identity, new(1, 1, 1, 0))], []);
+    }
+
+    /// <summary>Exact original identities admit the request; independent tuple or source changes cannot borrow its proof.</summary>
+    /// <param name="change">The independently corrupted source identity or event field.</param>
+    [Theory]
+    [InlineData("graph")]
+    [InlineData("animation")]
+    [InlineData("section")]
+    [InlineData("clip")]
+    [InlineData("array")]
+    [InlineData("event-name")]
+    [InlineData("event-id")]
+    [InlineData("time")]
+    [InlineData("payload")]
+    [InlineData("relative")]
+    [InlineData("acyclic")]
+    [InlineData("annotation")]
+    [InlineData("crop-start")]
+    [InlineData("crop-end")]
+    [InlineData("duration")]
+    [InlineData("extra-trigger")]
+    public void FrozenIdleRequestRejectsIndependentNearMisses(string change)
+    {
+        const string graph = "8be23ddabb59ddda520ff10495d7aa6e3f3b6f26294d006ca8036b5c96d1a54d";
+        const string male = "18cb036b010e6fadd9dc382e29bd9d5e1c19a26c6468056600e8e021141e9e89";
+        const string female = "348e928bc36a4410f61157d8110666ab8d7e4d684fa49c5ced22954c8b4ff835";
+        const float duration = 9.133333206176758f;
+        var clip = Clip(2864) with { Triggers = A(3120) };
+        var trigger = new Havok2010ClipTrigger(-2, 2, null, true, false, false);
+        var triggers = new Havok2010ClipTriggerArray(A(3120), [trigger]);
+        Assert.True(OriginalSkyrimNeutralStateQualification.MatchesFrozenIdleRequest(graph, male, clip, triggers, duration, "PickNewIdle"));
+        Assert.True(OriginalSkyrimNeutralStateQualification.MatchesFrozenIdleRequest(graph, female, clip, triggers, duration, "PickNewIdle"));
+        var changedClip = clip with
+        {
+            Address = new(change == "section" ? 1 : 2, change == "clip" ? 2865 : 2864),
+            CropStartAmountLocalTime = change == "crop-start" ? .1f : 0,
+            CropEndAmountLocalTime = change == "crop-end" ? .1f : 0
+        };
+        var changedTrigger = trigger with
+        {
+            EventId = change == "event-id" ? 3 : 2, LocalTime = change == "time" ? -1 : -2,
+            Payload = change == "payload" ? A(4000) : null, RelativeToEndOfClip = change != "relative",
+            Acyclic = change == "acyclic", IsAnnotation = change == "annotation"
+        };
+        var changedTriggers = triggers with
+        {
+            Address = change == "array" ? A(3121) : A(3120),
+            Triggers = change == "extra-trigger" ? [trigger, trigger] : [changedTrigger]
+        };
+        Assert.False(OriginalSkyrimNeutralStateQualification.MatchesFrozenIdleRequest(
+            change == "graph" ? "0" + graph[1..] : graph,
+            change == "animation" ? "0" + male[1..] : male,
+            changedClip, changedTriggers, change == "duration" ? 10 : duration,
+            change == "event-name" ? "Other" : "PickNewIdle"));
+    }
+
+    /// <summary>An event name alone never turns an edited or synthetic source into the qualified original request.</summary>
+    [Fact]
+    public void UnprovenPickNewIdleRetainsExclusiveBoundary()
+    {
+        var root = Graph(2864, Object(2864, "hkbClipGenerator")) with
+        {
+            ClipGenerators = [Clip(2864) with { Triggers = A(3120) }],
+            ClipTriggerArrays = [new(A(3120), [new(-2, 2, null, true, false, false)])]
+        };
+        root = root with { BehaviorGraphStrings = [root.BehaviorGraphStrings[0] with { EventNames = [null, null, "PickNewIdle"] }] };
+        var sources = Sources(root);
+        sources[NormalPath] = MovingAnimation(9.133333206176758f, 20, 0);
+        var definition = Assert.IsType<OriginalSkyrimPoseDefinition>(Prepare(Project(), sources, []).PreparedPlayback);
+        Assert.Equal(7.133333206176758f, definition.EndExclusive);
+        var playback = definition.CreatePlayback();
+        for (var step = 0; step < 228; step++) playback.Advance(.03125f);
+        var before = playback.CurrentSample;
+        Assert.Throws<NotSupportedException>(() => playback.Advance(.03125f));
+        Assert.Equal(7.125, playback.ElapsedSeconds);
+        Assert.Same(before, playback.CurrentSample);
+    }
+
     /// <summary>The source event boundary is exclusive and rejected/cancelled updates cannot mutate published clocks or poses.</summary>
     [Fact]
     public void NeutralPlaybackRejectsFirstEventAndCancellationBeforeMutation()

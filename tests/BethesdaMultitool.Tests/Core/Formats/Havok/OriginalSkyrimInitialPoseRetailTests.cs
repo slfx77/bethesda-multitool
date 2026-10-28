@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: 0BSD
+using System.Collections.Immutable;
 using System.Numerics;
 using System.Security.Cryptography;
 using BethesdaMultitool.Core.Assets;
@@ -25,6 +26,7 @@ public sealed class OriginalSkyrimInitialPoseRetailTests
     [InlineData(false, 0, 1)]
     [InlineData(true, 0, 1)]
     [InlineData(false, 10, 1)]
+    [InlineData(true, 10, 1)]
     [InlineData(true, 0, 2)]
     public void OriginalProjectsRetainSelectedSourcesAndCompleteOwnedPose(bool female, int leftHandType, int rightHandType)
     {
@@ -43,13 +45,14 @@ public sealed class OriginalSkyrimInitialPoseRetailTests
         var files = new Dictionary<string, Havok2010Packfile>(StringComparer.OrdinalIgnoreCase);
         var callerBuffers = new List<byte[]>();
         OriginalSkyrimInitialPose result;
+        Havok2010CharacterProject project;
         string rigPath;
         string idlePath;
         using (var meshes = archives.MeshPlan is { } plan
             ? MeshArchiveSet.Open(plan)
             : MeshArchiveSet.Open(archives.MeshesBsaPaths[0], archives.MeshesBsaPaths.Skip(1).ToArray()))
         {
-            var project = Havok2010CharacterProjectResolver.Resolve(meshes.Selection,
+            project = Havok2010CharacterProjectResolver.Resolve(meshes.Selection,
                 Directory + (female ? "defaultfemale.hkx" : "defaultmale.hkx"), token);
             Assert.Equal(female
                 ? new[] { "4c36179ca05005706bf99e9fc1a746d6f585d2795847a7c7267c97d4d9cf5096", "600315c753c49b60023cb21038d3ca0f810889d31a33727d30fc8592a7da31f3" }
@@ -152,7 +155,9 @@ public sealed class OriginalSkyrimInitialPoseRetailTests
         Assert.Contains("hkbFootIkControlsModifier", result.ExcludedModifiers);
         Assert.True(result.PreparedPlayback is not null, result.PlaybackUnavailableReason);
         var definition = Assert.IsType<OriginalSkyrimPoseDefinition>(result.PreparedPlayback);
-        Assert.Equal(7.133333206176758f, definition.EndExclusive);
+        Assert.Equal(float.PositiveInfinity, definition.EndExclusive);
+        Assert.Equal(9.133333206176758f, definition.PresentationDuration);
+        Assert.Contains(definition.SelectionTrace, value => value.StartsWith("PickNewIdle: source-qualified", StringComparison.Ordinal));
         var playback = definition.CreatePlayback(token);
         Assert.Equal(result.Transforms.ToArray(), playback.CurrentSample.Transforms.ToArray());
         Assert.Equal(result.Floats.ToArray(), playback.CurrentSample.Floats.ToArray());
@@ -162,6 +167,40 @@ public sealed class OriginalSkyrimInitialPoseRetailTests
         Assert.True(result.Transforms.Zip(playback.CurrentSample.Transforms).Any(pair => pair.First != pair.Second),
             "The source-qualified neutral graph must advance its actual owned motion after archive retirement.");
         Assert.Equal(4, playback.CurrentSample.Floats.Length);
+        // Cross the external request, shield wrap and base-idle wrap using the actual update history.
+        // This is a source-integration check, not a second implementation of the original executable oracle.
+        foreach (var targetStep in new[] { 228, 229, 286, 287, 292, 293, 320 })
+        {
+            while (playback.Revision < targetStep) playback.Advance(.03125f, token);
+            Assert.Equal(targetStep * .03125, playback.ElapsedSeconds);
+            Assert.Equal(99, playback.CurrentSample.Transforms.Length);
+            Assert.All(playback.CurrentSample.Transforms, transform =>
+            {
+                AssertFinite(transform.Translation);
+                AssertFinite(transform.Scale);
+                AssertFinite(new Vector4(transform.Rotation.X, transform.Rotation.Y, transform.Rotation.Z, transform.Rotation.W));
+            });
+            Assert.All(playback.CurrentSample.Floats, value => Assert.True(float.IsFinite(value)));
+        }
+        Assert.Equal(10d, playback.ElapsedSeconds);
+        Assert.Equal(result.Transforms.ToArray(), definition.CreatePlayback(token).CurrentSample.Transforms.ToArray());
+        // Even an edited parent with no ordinary transition arrays cannot borrow the child's exact event proof:
+        // the original engine also has special event slots, whose values are not decoded by this bounded adapter.
+        var editedFiles = new Dictionary<string, Havok2010Packfile>(files, StringComparer.OrdinalIgnoreCase);
+        var parentPath = Directory + "Behaviors/0_Master.hkx";
+        var parent = files[parentPath];
+        editedFiles[parentPath] = parent with
+        {
+            SourceBytes = parent.SourceBytes.Add(0),
+            StateMachines = parent.StateMachines.Select(machine => machine with { WildcardTransitions = null }).ToImmutableArray(),
+            StateMachineStates = parent.StateMachineStates.Select(state => state with
+                { Transitions = null, EnterNotifyEvents = null }).ToImmutableArray()
+        };
+        var edited = OriginalSkyrimInitialPosePreparation.Prepare(project, path => editedFiles[path],
+            .25f, rightHandType, leftHandType, token);
+        Assert.Equal(result.Transforms.ToArray(), edited.Transforms.ToArray());
+        Assert.Null(edited.PreparedPlayback);
+        Assert.Contains("source-qualified containing state machines", edited.PlaybackUnavailableReason, StringComparison.Ordinal);
     }
 
     /// <summary>The selected character's variant mask replaces the graph's placeholder by property name.</summary>

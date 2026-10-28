@@ -60,6 +60,13 @@ internal sealed record BattlespireWorldLevelSummary(
     /// <summary>Whether the level offers a 3D view.</summary>
     public bool HasScene => SceneReason is null;
 
+    /// <summary>
+    ///     The level's door zone records (<see cref="Bs6ZoneRecord" />), in file order, read when the catalog summarizes
+    ///     the level; empty when it holds none. The world source indexes the records of the levels LEVELS.TXT reaches by the
+    ///     sub-level each names (docs/formats/battlespire-game-exe-sky-water-20261027.md section 5).
+    /// </summary>
+    public IReadOnlyList<Bs6ZoneRecord> Zones { get; init; } = [];
+
     /// <summary>Where the level comes from, for details: <c>L1.BS6 in BS6.BSA (entry 31)</c> or <c>DMKA.BS6, loose in GAMEDATA</c>.</summary>
     /// <returns>The description.</returns>
     public string DescribeSource()
@@ -110,7 +117,10 @@ internal sealed record BattlespireWorldLevelSummary(
         var reason = FindSceneReason(file, bytes.Length, spans, file.Objects.Count - outOfRange, drawn, named);
         return new BattlespireWorldLevelSummary(documentId, fileName, origin, archiveIndex, repeat, bytes, spans,
             file.MeshNames.Count, file.Objects.Count, outOfRange, file.Lights.Count, file.Flats.Count, drawn, markers,
-            BattlespireWorldExtent.Content(file), reason);
+            BattlespireWorldExtent.Content(file), reason)
+        {
+            Zones = Bs6ZoneRecord.Find(file)
+        };
     }
 
     /// <summary>

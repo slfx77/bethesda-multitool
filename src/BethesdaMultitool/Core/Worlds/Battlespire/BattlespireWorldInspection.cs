@@ -24,15 +24,22 @@ namespace BethesdaMultitool.Core.Worlds.Battlespire;
 ///         <b>Scene.</b> A Battlespire scene places one element, the level's composed geometry
 ///         (<see cref="BattlespireWorldLegend.GeometryElement" />), described by its level, its rows, the light it is drawn
 ///         with (plan slice B10), the walk (<see cref="BattlespireWalkMotion.Summary" />), the screen background its
-///         document declares (the frame clear, <see cref="BattlespireWorldSceneBuilder.FrameClear" />, read back through
-///         <see cref="ClassicSolidScreenBackground.InspectionText" />) and where the scene opened; any other identity (a map
-///         marker carried over from 2D) has no scene element and no description.
+///         document declares (<see cref="DescribeBackground" />: the environment's summary for a line that turns on a sky
+///         sheet or a water plane, <see cref="BattlespireEnvironmentRenderer.Summary" />, else the frame clear,
+///         <see cref="BattlespireWorldSceneBuilder.FrameClear" />, read back through
+///         <see cref="ClassicSolidScreenBackground.InspectionText" />, after the reason when such a line's files do not read),
+///         the level's door zone records (<see cref="DescribeZones" />, when it holds any), for a level no line reaches the
+///         reached levels' records that name it (<see cref="DescribeZoneReferences" />, when any does) and where the scene
+///         opened; any other identity (a map marker carried over from 2D) has no scene element and no description.
 ///     </para>
 /// </remarks>
 internal static class BattlespireWorldInspection
 {
     /// <summary>The category the composed geometry is described under.</summary>
     public const string GeometryCategory = "Level geometry";
+
+    /// <summary>The property naming the reached levels' door zone records that lead to a sub-level.</summary>
+    public const string ZoneReferencesProperty = "Named by zone records";
 
     /// <summary>The note on the first start marker when the 3D view opens there.</summary>
     public const string OpensHereNote =
@@ -153,11 +160,99 @@ internal static class BattlespireWorldInspection
             Property("Lights (LITD)", string.Create(culture, $"{level.Lights}, kept as native rows, not drawn")),
             Property("Light", scene.Light is { } light ? light.Describe() + "; " + LitNote : UnlitNote),
             Property("Walk", BattlespireWalkMotion.Summary),
-            Property("Background", ClassicSolidScreenBackground.InspectionText(scene.Document.ScreenBackground)),
-            Property("Opens at", scene.Start.Describe()),
-            Property("Element ID", ElementId(elementId))
+            Property("Background", DescribeBackground(scene))
         };
+        if (DescribeZones(scene.Level.File) is { } zones)
+        {
+            properties.Add(Property("Zones", zones));
+        }
+
+        if (DescribeZoneReferences(scene.ZoneReferences) is { } references)
+        {
+            properties.Add(Property(ZoneReferencesProperty, references));
+        }
+
+        properties.Add(Property("Opens at", scene.Start.Describe()));
+        properties.Add(Property("Element ID", ElementId(elementId)));
         return new MapInspectionDetails(entry.Label, properties);
+    }
+
+    /// <summary>
+    ///     The Background line of a scene: the environment's summary when its line turns on a sky sheet or a water plane and
+    ///     its files read; else the solid clear's summary, after the reason when such a line's files do not read.
+    /// </summary>
+    /// <param name="scene">The scene.</param>
+    /// <returns>The line.</returns>
+    public static string DescribeBackground(BattlespireWorldSceneResult scene)
+    {
+        ArgumentNullException.ThrowIfNull(scene);
+        if (scene.Environment is { } environment)
+        {
+            return environment.Renderer.Summary();
+        }
+
+        var clear = ClassicSolidScreenBackground.InspectionText(scene.Document.ScreenBackground);
+        return scene.EnvironmentReason is { } reason
+            ? "the frame clear alone (" + reason + "): " + clear
+            : clear;
+    }
+
+    /// <summary>
+    ///     The Zones line of a level that holds door zone records (<see cref="Bs6ZoneRecord" />): what GAME.EXE applies after
+    ///     each record's door, record by record; null when the level holds none.
+    /// </summary>
+    /// <param name="file">The parsed level.</param>
+    /// <returns>The line, or null.</returns>
+    public static string? DescribeZones(Bs6File file)
+    {
+        ArgumentNullException.ThrowIfNull(file);
+        var records = Bs6ZoneRecord.Find(file);
+        if (records.Count == 0)
+        {
+            return null;
+        }
+
+        var culture = CultureInfo.InvariantCulture;
+        var parts = records.Select(zone => string.Create(culture,
+            $"{(zone.SubLevel.Length > 0 ? zone.SubLevel : "(no name)")} (OBJD {zone.ObjectOrdinal}, IDNB " +
+            $"{zone.ObjectId}): ambient {zone.Ambient}, " +
+            $"{(zone.WaterLevel == Bs6ZoneRecord.NoWater ? "no water" : "water " + zone.WaterLevel.ToString(culture))}" +
+            $"{(zone.HazeFlag != 0 ? ", HAZE.444 and the clear (123, 123, 123)" : string.Empty)}"));
+        return string.Create(culture,
+            $"{records.Count} door zone record{(records.Count == 1 ? string.Empty : "s")} (a door state: GAME.EXE " +
+            $"applies one after its door, sub_1109a: far 1500, start 988, HAZE.555 and the clear (8, 8, 8) when +0x1A is " +
+            $"0, the ambient code << 8, the water at +0x16, no sky sheet): {string.Join("; ", parts)}; this view shows " +
+            $"the main area's state");
+    }
+
+    /// <summary>
+    ///     The line of a level no LEVELS.TXT line reaches (a sub-level) that names the door zone records of the reached
+    ///     levels pointing at it (<see cref="BattlespireWorldSceneResult.ZoneReferences" />): the state GAME.EXE applies
+    ///     there after each door; null when no reached record names it.
+    /// </summary>
+    /// <param name="references">The scene's zone references.</param>
+    /// <returns>The line, or null.</returns>
+    public static string? DescribeZoneReferences(IReadOnlyList<BattlespireZoneReference> references)
+    {
+        ArgumentNullException.ThrowIfNull(references);
+        if (references.Count == 0)
+        {
+            return null;
+        }
+
+        var culture = CultureInfo.InvariantCulture;
+        var parts = references.Select(reference => string.Create(culture,
+            $"{reference.LevelStem} (LEVELS.TXT line {reference.Line}, {reference.Code}), OBJD " +
+            $"{reference.Record.ObjectOrdinal}, IDNB {reference.Record.ObjectId}: ambient {reference.Record.Ambient}, " +
+            $"{(reference.Record.WaterLevel == Bs6ZoneRecord.NoWater ? "no water" : "water " + reference.Record.WaterLevel.ToString(culture))}" +
+            $"{(reference.Record.HazeFlag != 0 ? ", HAZE.444 and the clear (123, 123, 123)" : string.Empty)}"));
+        return string.Create(culture,
+            $"{references.Count} door zone record{(references.Count == 1 ? string.Empty : "s")} of the levels " +
+            $"LEVELS.TXT reaches {(references.Count == 1 ? "names" : "name")} this level as the sub-level behind a door " +
+            $"(GAME.EXE applies the record there, " +
+            $"sub_1109a: far 1500, start 988, HAZE.555 and the clear (8, 8, 8) when +0x1A is 0, the ambient code << 8, " +
+            $"the water at +0x16, no sky sheet): {string.Join("; ", parts)}; this view shows the level as loaded alone, " +
+            $"on its own frame clear (owner call O-6: the zone state is a follow-up)");
     }
 
     /// <summary>Describes a map occurrence through the presentation's bridge.</summary>

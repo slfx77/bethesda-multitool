@@ -119,7 +119,7 @@ internal sealed class ActorSpeechScenePreparation
         scene.SourceNotes.Add(rig.UsesBakedNeutral
             ? "Original Skyrim LE authored EDID carriers preserve baked neutral. Head tracks use the verified 2.0 defaults and exact TRI names; absent head morphs have no effect. Unsupported or incomplete morph bindings still refuse playback. Selected INI overrides and head-bone motion are not reproduced."
             : headTarget is not null
-                ? "FNV PC 1.4 speech tracks 30-32 use engine-default exaggeration 2.0 and the selected BPTD head IK target. Preview replay cadence remains explicit; runtime gesture/gaze layers and selected INI overrides are not reproduced. FaceGen coefficient basis is unverified."
+                ? "FNV PC 1.4 speech tracks 30-32 use the witnessed INI axis mapping and the selected BPTD head IK target. Playback retains either the engine defaults 2.0 or an explicitly selected settings snapshot; automatic INI precedence is not inferred. Preview replay cadence remains explicit; runtime gesture/gaze layers are not reproduced. FaceGen coefficient basis is unverified."
                 : "Speech head-transform tracks 30-32 are retained but not applied; FaceGen coefficient basis is unverified.");
         cancellationToken.ThrowIfCancellationRequested();
         return new ActorSpeechScenePreparation(scene, rig, sourceGeneration, bindings, issues, headTarget);

@@ -68,8 +68,11 @@ internal sealed class BethesdaViewerHavokAnimation
     /// <summary>Source-specific reason a valid still pose cannot be advanced.</summary>
     internal string? NeutralPosePlaybackUnavailableReason { get; }
 
-    /// <summary>Source-derived exclusive first-event boundary, or NaN when timed preparation is unavailable.</summary>
+    /// <summary>First unhandled event boundary, positive infinity for qualified frozen continuation, or NaN when unavailable.</summary>
     internal float NeutralPosePlaybackEndExclusive => _neutralDefinition?.EndExclusive ?? float.NaN;
+
+    /// <summary>Authored leaf-period timeline horizon, independent of the unhandled-event bound.</summary>
+    internal float NeutralPosePlaybackDuration => _neutralDefinition?.PresentationDuration ?? float.NaN;
 
     /// <summary>Authored graph and clip identities used by the selected neutral generator composition.</summary>
     internal IReadOnlyList<string> NeutralPoseSelectionTrace => _neutralDefinition?.SelectionTrace ?? [];
@@ -80,10 +83,11 @@ internal sealed class BethesdaViewerHavokAnimation
     /// <summary>Selects a separate timed binding without mutating the static portrait or original clip route.</summary>
     internal BethesdaViewerHavokAnimation SelectNeutralPosePlayback()
     {
-        if (!IsInitialPose || _neutralDefinition is null || !float.IsFinite(_neutralDefinition.EndExclusive))
+        if (!IsInitialPose || _neutralDefinition is null || !float.IsFinite(_neutralDefinition.PresentationDuration) ||
+            _neutralDefinition.PresentationDuration <= 0)
             throw new NotSupportedException("This initial actor pose has no bounded qualified neutral playback definition. " + NeutralPosePlaybackUnavailableReason);
         return new(Skeleton, sampler, trackBones, nodeBones, floatNodes, nodeScales, RootNodeIndex,
-            AnchorNodeIndex, _neutralDefinition.EndExclusive, SourceDigest + ":neutral-updates-v1",
+            AnchorNodeIndex, _neutralDefinition.PresentationDuration, SourceDigest + ":neutral-updates-v2",
             neutralDefinition: _neutralDefinition, neutralPlaybackSelected: true);
     }
 

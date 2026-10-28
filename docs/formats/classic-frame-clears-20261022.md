@@ -23,7 +23,7 @@ Arena exterior's clear is the sky and water ACD.EXE paints before the scene, whi
 
 | Engine | Background in retail | Varies by | BMT draws |
 |---|---|---|---|
-| Battlespire | x555 word: (8, 8, 8), or (123, 123, 123) on haze-444 levels; (8, 8, 8) inside any zone object; (33, 33, 214) under water. A sky sheet above the player on 5 lines, a water plane on 4 | level, zone, water | per LEVELS.TXT line: (123, 123, 123) for haze 444, else (8, 8, 8) |
+| Battlespire | x555 word: (8, 8, 8), or (123, 123, 123) on haze-444 levels; (8, 8, 8) after a door into any retail zone; (33, 33, 214) under water. A sky sheet above the player on 5 lines, a water plane on 4 | level, zone (a door state), water | per LEVELS.TXT line: (123, 123, 123) for haze 444, else (8, 8, 8); on lines 2 to 7 the sky sheet, the water plane where no geometry covers the view and the under-water state over it (battlespire-game-exe-sky-water-20261027.md) |
 | Daggerfall | buildings and dungeons: index 0xDF, (12, 12, 12); under water 0x6B. Exteriors: the SKYnn.DAT band, solid 0x77 in fog, the night sky | time, weather, climate | dungeons: PAL.RAW entry 0xDF; exteriors: FALL.EXE's sky |
 | Shadowkey | the .zsk sky instead of a clear; the no-sky clear is black | zone | black for every zone |
 | Oblivion PSP | RwCameraClear in the zone's CZone command 6 color every frame; a sky dome covers it in 22 of 72 zones | zone | the zone's command 6 RGB |
@@ -42,15 +42,19 @@ Arena exterior's clear is the sky and water ACD.EXE paints before the scene, whi
   0x2639C (0x0421), chosen by `cmp word ptr [0xDA40C], 0x1BC` at 0x26385 (the LEVELS.TXT haze column, record +0x21),
   saved at 0x26426 to [0x3C33C0]; sub_1109a: 0x110F9 (0x109A when the eye is below the water level [0x16C23C]), 0x1116E
   (the saved word), 0x111A3 (0x3DEF) and 0x111B9 (0x0421) for zones. sub_6fb24 and sub_6fbe8 read it but are dead.
-- **Zones** [Read; Measured]: inside a zone object (a 38-byte kind-100 STRU record) sub_1109a sets the far plane to
-  1500.0 and loads 0x3DEF with HAZE.444 when the record's +0x1A is set, else 0x0421 with HAZE.555. All 56 retail zone
-  records (26 BS6 files) hold +0x1A = 0, so inside a zone the clear is (8, 8, 8), on Lv5 and Lv7 too.
-- **Where BMT opens** [Measured, package receipt `bs_start_zones.py`; the inside test Inferred, since how GAME.EXE sets
-  the object [0x16C1AC] was not traced]: the start BMT opens at lies outside every zone object of its level on L5 (the
-  user marker IDNB 635; 20 zone objects) and on L8 (Lv7; IDNB 267; 1 zone object), by each zone object's bounding sphere
-  about its POSI and by its placed mesh box under Rz(Z) Rx(X) Ry(-Y) (Ry(+Y) agrees). Of the start-like markers, 3 of
-  L5's 46 lie in a zone object's box (12 in its sphere) and none of L8's 33. So the view opens on the color the game shows
-  there; the gap appears once the camera walks into a zone object, where the game clears to (8, 8, 8).
+- **Zones** [Read; Measured]: in a zone (a 38-byte kind-100 STRU record under a door OBJD) sub_1109a sets the far
+  plane to 1500.0 and loads 0x3DEF with HAZE.444 when the record's +0x1A is set, else 0x0421 with HAZE.555. All 56
+  retail zone records (in 27 levels and the truncated entry C; this note said 26 files until 2026-10-27) hold
+  +0x1A = 0, so in a zone the clear is (8, 8, 8), on Lv5 and Lv7 too. ⛔ A zone applies after the player passes its
+  door: the player's sub-level [0x16C1AC] is a state the door function sub_4d153 sets, not the inside of a zone object
+  (read 2026-10-27, battlespire-game-exe-sky-water-20261027.md section 5, Z-1).
+- **Where BMT opens** [Measured, package receipt `bs_start_zones.py`]: the start BMT opens at lies outside every zone
+  object of its level on L5 (the user marker IDNB 635; 20 zone objects) and on L8 (Lv7; IDNB 267; 1 zone object), by
+  each zone object's bounding sphere about its POSI and by its placed mesh box under Rz(Z) Rx(X) Ry(-Y) (Ry(+Y) agrees).
+  Of the start-like markers, 3 of L5's 46 lie in a zone object's box (12 in its sphere) and none of L8's 33. These are
+  facts about the geometry only: a zone being a door state, the view shows the main area's state, as a level's own
+  load does unless its start marker's parent is a zone owner (0x23722; not traced for retail,
+  battlespire-game-exe-sky-water-20261027.md section 6.2, O-Z1).
 - **Lines** [Read]: level L reads its settings from LEVELS.TXT line L (level 8 from line 7; 0x22F44..0x22F8C). Retail:
   17 lines, haze 444 on lines 5 (Lv5), 7 (Lv7), 11 (Dm4) and 12 (Cf1, the first DMKK line), 555 on the other 13. DMKK
   is named twice (444 then 555): two levels that load one file, each with its own haze.
@@ -58,9 +62,10 @@ Arena exterior's clear is the sky and water ACD.EXE paints before the scene, whi
   15..17, HAZE.666 (4..6, 4..6, 24..26)), so geometry fades into the clear at the far distance. Bit replication
   ((v << 3) | (v >> 2), BMT's convention for every Battlespire x555 color): 0x0421 (8, 8, 8), 0x3DEF (123, 123, 123),
   0x109A (33, 33, 214). Near miss: a plain << 3 gives (120, 120, 120) for 0x3DEF (it agrees on 0x0421).
-- **Sky sheet** [Read; mapping Open]: a column 5 name not starting with 'x' (0x262DC) enables a scrolling, full-bright
-  textured plane 400 (Lv2) or 600 (Lv3, Lv5, Lv6, Lv7) above the feet (sub_71c00, sub_6a1c0); water2.bsi at the water
-  level on Lv3 to Lv6 (sub_71370). Both are drawn over the clear and are later work.
+- **Sky sheet and water plane** [Read; Emulated]: a column 5 name not starting with 'x' (0x262DC) enables a scrolling,
+  full-bright textured plane 400 (Lv2) or 600 (Lv3, Lv5, Lv6, Lv7) above the feet (sub_71c00, sub_6a1c0); water2.bsi
+  at the water level on Lv3 to Lv6 (sub_71370). Both are drawn over the clear; their rules, and what BMT draws of them
+  since 2026-10-27, are battlespire-game-exe-sky-water-20261027.md.
 
 ## 2. Daggerfall (FALL.EXE 1.07; the 1.0 CD build agrees)
 
@@ -129,8 +134,12 @@ Arena exterior's clear is the sky and water ACD.EXE paints before the scene, whi
 - **Battlespire** (`BattlespireWorldSceneBuilder.FrameClear`): the word of the LEVELS.TXT line the scene's key draws,
   the light's line (a level's own entry its first line, a line's entry that line; DMKK's entry 444, its night line
   555), as GAME.EXE gives each level number its own line; which line DMKK's own entry shows awaits the owner's
-  confirmation (section 6). A level no line reaches takes 0x0421 [Assumed]. Not modeled: the zone override (the start
-  lies outside every zone object, section 1), the underwater word, the sky sheet and the water plane.
+  confirmation (section 6). A level no line reaches takes 0x0421 [Assumed]. A line that turns on a sky sheet or a
+  water plane (retail lines 2 to 7) declares `BattlespireEnvironmentBackground` instead: the same clear with the sky
+  sheet, the water plane where no geometry covers the view and the under-water state (0x109A with HAZE.666)
+  (battlespire-game-exe-sky-water-20261027.md section 7). Not modeled: the zone state (a door state, section 1), the
+  geometry's haze and the water's tint of the geometry behind it, and the under-water word below y 10,000 on a line
+  with neither element (owner call O-5 (a); no retail level reaches it).
 - **Daggerfall dungeons** (`DaggerfallDungeonSceneBuilder.FrameClear`): PAL.RAW's entry 0xDF from the install (read
   once, as the town automap reads it); without a readable PAL.RAW, retail's (12, 12, 12) with the reason in the
   summary. Not modeled: the underwater 0x6B and the one-frame lag. Building interiors are not a BMT world entry.
@@ -151,8 +160,9 @@ Arena exterior's clear is the sky and water ACD.EXE paints before the scene, whi
 ## 6. Open
 
 - Battlespire: which LEVELS.TXT line DMKK's own entry shows (BMT: line 12, haze 444, the light's line; line 13's entry
-  shows 555): a decision pending the owner's confirmation. The sky sheet's mapping and minimum size; whether a level no
-  line names can be loaded at all; how GAME.EXE decides the player is inside a zone object.
+  shows 555): a decision pending the owner's confirmation. Whether a level no line names can be loaded at all. The sky
+  sheet and the water plane are battlespire-game-exe-sky-water-20261027.md (its section 6.2 holds their open items);
+  how a zone applies is answered there (a door state, section 5).
 - Daggerfall: closed. The exterior sky landed (daggerfall-fall-exe-exterior-sky-20261026.md, whose section 8 holds its
   own open items).
 - Shadowkey: interiors draw black where the game keeps the previous frame (owner).

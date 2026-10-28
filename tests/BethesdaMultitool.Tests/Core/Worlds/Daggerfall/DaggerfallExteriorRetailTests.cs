@@ -38,7 +38,8 @@ namespace BethesdaMultitool.Tests.Core.Worlds.Daggerfall;
 ///         sub-block 0 at map (19,712, -13,824); composed automap codes 19 at image (200, 100), 251 at (260, 300), 16 at
 ///         (256, 256) and 0 at (0, 0); the start at the open pixel (255, 255), map (16,352, -12,320); CLIMATE.PAK reads 231
 ///         at its origin's cell (column 208, row 213; receipt
-///         <c>TestOutput/daggerfall-rmb-re31-20261008/receipts/re31_census.json</c>), so its blocks are keyed <c>231-dry</c>.
+///         <c>TestOutput/daggerfall-rmb-re31-20261008/receipts/re31_census.json</c>), so at the default moment (month 0,
+///         which sub_88A68 draws as winter for class 5: owner decision O-W4) its blocks are keyed <c>231-winter</c>.
 ///     </para>
 ///     <para>
 ///         The north-row stamp (RE-31, sub_88551's (Z0 &amp; 0x7FFF) == 1 branch): this package's census
@@ -252,7 +253,7 @@ public sealed class DaggerfallExteriorRetailTests
         Assert.Equal(new Vector3(4_186_112, 16_384, -3_153_920), document.StartPose?.Position);
         var instance = Assert.Single(document.Instances, static candidate =>
             candidate.Id == DaggerfallExteriorLegend.Element(DaggerfallExteriorLegend.Block, 36, 0));
-        Assert.Equal("daggerfall/rmb/231-dry/MARKAA00.RMB", instance.ModelKey);
+        Assert.Equal("daggerfall/rmb/231-winter/MARKAA00.RMB", instance.ModelKey);
         var model = await document.Content!.LoadModelAsync(instance.ModelKey, token);
         Assert.NotNull(model);
         var square = DaggerfallExteriorFrame.BlockBounds(4, 4);
@@ -337,7 +338,7 @@ public sealed class DaggerfallExteriorRetailTests
 
         var wall = Assert.Single(scene.Document.Instances,
             instance => instance.Id == BlockElement(north[1].Slot.Slot));
-        Assert.Equal("daggerfall/rmb/231-dry/ground-shifted/WALLAA04.RMB", wall.ModelKey);
+        Assert.Equal("daggerfall/rmb/231-winter/ground-shifted/WALLAA04.RMB", wall.ModelKey);
         var model = await scene.Document.Content!.LoadModelAsync(wall.ModelKey, token);
         Assert.NotNull(model);
         var expected = new List<(int Row, int Column, int Record)>();

@@ -6,8 +6,9 @@ namespace BethesdaMultitool.Core.Worlds.Daggerfall;
 
 /// <summary>
 ///     The Daggerfall world source as the Shared world viewer host loads it (slice S6): <see cref="DaggerfallWorldSource" />'s
-///     catalog, and each entry's map and scene (the world map, an exterior's or a dungeon's) wrapped in their presentations
-///     with the Daggerfall inspection text (<see cref="DaggerfallWorldInspection" />, <see cref="DaggerfallExteriorInspection" />).
+///     catalog, and each entry's map and scene (the world map, an exterior's, a dungeon's or a wilderness's) wrapped in their
+///     presentations with the Daggerfall inspection text (<see cref="DaggerfallWorldInspection" />,
+///     <see cref="DaggerfallExteriorInspection" />, <see cref="DaggerfallWildernessInspection" />).
 ///     Registered for Daggerfall in <see cref="ClassicWorldAdapters" />, with <see cref="HiddenLayerSets" />.
 /// </summary>
 /// <remarks>
@@ -115,6 +116,12 @@ internal sealed class DaggerfallWorldDocumentSource : IClassicWorldDocumentSourc
         {
             var exterior = await Source.LoadExteriorSceneAsync(entry, cancellationToken).ConfigureAwait(false);
             return exterior is null ? null : DaggerfallWorldInspection.ScenePresentation(entry, exterior);
+        }
+
+        if (target?.Document is { Kind: DaggerfallWorldDocumentKind.Wilderness })
+        {
+            var wilderness = await Source.LoadWildernessSceneAsync(entry, cancellationToken).ConfigureAwait(false);
+            return wilderness is null ? null : DaggerfallWorldInspection.ScenePresentation(entry, wilderness);
         }
 
         var scene = await Source.LoadSceneAsync(entry, cancellationToken).ConfigureAwait(false);

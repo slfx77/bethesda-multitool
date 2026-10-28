@@ -51,8 +51,9 @@ namespace BethesdaMultitool.Tests.Core.Worlds.Daggerfall;
 ///         (eleven 4 x 4 records).
 ///     </para>
 ///     <para>
-///         On request, the world rasters: WOODS.WLD with every height 0 but (613, 382) at 200 and (109, 158) at 90;
-///         CLIMATE.PAK with every value 223 but stored column 614 of row 382 at 231; POLITIC.PAK with every value 64 but
+///         On request, the world rasters: WOODS.WLD in the retail layout (the threshold block at 2,000,144, the byte map at
+///         2,001,168 with every height 0 but (613, 382) at 200 and (109, 158) at 90, every pixel's offset at one default
+///         record: seed 1, set 0, byte 9 = 32, grid all 50); CLIMATE.PAK with every value 223 but stored column 614 of row 382 at 231; POLITIC.PAK with every value 64 but
 ///         stored column 614 of row 382 at 128 and column 110 of row 158 at 145. A PAK stores map pixel column x at column
 ///         x + 1, as FALL.EXE reads it and retail holds it (<c>DaggerfallWorldFrame.OverlayBounds</c>), so those are Test
 ///         Manor's and Test Hold's own pixels. Also on request, a PAL.RAW (the automap tests write <see cref="PalRaw" />), an
@@ -60,7 +61,18 @@ namespace BethesdaMultitool.Tests.Core.Worlds.Daggerfall;
 ///         (the byte FALL.EXE's town automap gate reads), and an automap code at RESIAA07's WeaponSmith origin, column 46
 ///         and row 7 (the building legend's tests). On request too, the exterior sky's synthetic files
 ///         (<see cref="DaggerfallSkyTestData.WriteSkyFiles" />: HAZE.000, NIGHTSKY.COL, NITE02I0.IMG and SKY16.DAT, the woods'
-///         day-363 clear set; PAL.RAW stays the <c>palRaw</c> argument's).
+///         day-363 clear set; PAL.RAW stays the <c>palRaw</c> argument's). On request too, the wilderness's own files:
+///         REGFLAT.BIN (<see cref="DaggerfallTerrainFixture.RegFlat" />), the ground sets TEXTURE.303 and TEXTURE.403 (56
+///         records of 4 x 4) and the nature sets TEXTURE.503 and TEXTURE.505 (33 records of 2 x 4), the winter sets the
+///         default moment draws for climates 231 and 223 (owner decision O-W4).
+///     </para>
+///     <para>
+///         MAPTABLE entries carry the flatten's block nibbles (<see cref="DaggerfallMapsFixture" />): Test City 2 x 2 (a
+///         city: its grid), Test Hold 4 x 3, Test Manor 3 x 3 and Test Ruin 3 x 3 (their exterior grid + 2). Test City's
+///         rectangle is column 70, row 39, 24 x 24 of its slot (X &amp; 0x7FFF = 16,384, Z &amp; 0x7FFF = 16,384), inset 6
+///         west, 7 north, 2 east and 1 south of its 32 x 32 footprint (columns 64 to 95, rows 32 to 63); a retail city's Z
+///         ends in 0x01, one unit further north, which insets it 6 north and 2 south (review WR-01: the fixture is not
+///         retail-shaped there).
 ///     </para>
 /// </remarks>
 internal static class DaggerfallWorldTestData
@@ -90,9 +102,10 @@ internal static class DaggerfallWorldTestData
     /// <param name="fmapPal">ARENA2\FMAP_PAL.COL's bytes, or null to write none.</param>
     /// <param name="smithOriginCode">The automap code at RESIAA07's WeaponSmith origin (0, as written, by default).</param>
     /// <param name="sky">Whether to write the exterior sky's synthetic files (see the type remarks).</param>
+    /// <param name="wilderness">Whether to write REGFLAT.BIN and the wilderness's texture sets (see the type remarks).</param>
     /// <returns>The install, which the caller disposes.</returns>
     public static Install CreateInstall(bool rasters = false, bool startMarker = true, byte[]? palRaw = null,
-        byte cityByte105 = 0, byte[]? fmapPal = null, byte smithOriginCode = 0, bool sky = false)
+        byte cityByte105 = 0, byte[]? fmapPal = null, byte smithOriginCode = 0, bool sky = false, bool wilderness = false)
     {
         var install = new Install();
         using var fixture = new ClassicContainerFixture();
@@ -128,6 +141,22 @@ internal static class DaggerfallWorldTestData
             install.Write("ARENA2/CLIMATE.PAK", Pak(223, (ManorPixel.X + 1, ManorPixel.Y, 231)));
             install.Write("ARENA2/POLITIC.PAK",
                 Pak(64, (ManorPixel.X + 1, ManorPixel.Y, 128), (HoldPixel.X + 1, HoldPixel.Y, 145)));
+        }
+
+        if (wilderness)
+        {
+            install.Write("ARENA2/REGFLAT.BIN", DaggerfallTerrainFixture.RegFlat());
+            foreach (var ground in new[] { "303", "403" })
+            {
+                install.Write("ARENA2/TEXTURE." + ground,
+                    DaggerfallSceneTestSupport.Sprites(0, Enumerable.Repeat((4, 4), 56).ToArray()));
+            }
+
+            foreach (var nature in new[] { "503", "505" })
+            {
+                install.Write("ARENA2/TEXTURE." + nature,
+                    DaggerfallSceneTestSupport.Sprites(0, Enumerable.Repeat((2, 4), 33).ToArray()));
+            }
         }
 
         return install;
@@ -305,19 +334,39 @@ internal static class DaggerfallWorldTestData
         return DaggerfallMapsFixture.Archive(regions);
     }
 
-    /// <summary>WOODS.WLD: the 144-byte header, the 500,000-entry offset table (zero) and the heightmap.</summary>
+    /// <summary>
+    ///     WOODS.WLD in the retail layout: the 144-byte header (u32 2,000,000, 1,000, 500, 0, 2,000,144, 1, 22, 2,001,168),
+    ///     the 500,000-entry offset table pointing every pixel at the default record, the threshold block at 2,000,144 (sets
+    ///     0 to 2 as retail's), the byte map at 2,001,168 (every height 0 but Test Manor's pixel 200 and Test Hold's 90) and
+    ///     the default record at 2,501,168 (seed 1, word +6 302, set 0, byte 9 = 32, grid all 50).
+    /// </summary>
     public static byte[] Woods()
     {
         const int header = 144;
         const int pixels = 1000 * 500;
-        var bytes = new byte[header + pixels * 4 + pixels];
-        BinaryPrimitives.WriteUInt32LittleEndian(bytes, pixels * 4);
-        BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(4), 1000);
-        BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(8), 500);
-        BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(28), header + pixels * 4);
-        var heights = header + pixels * 4;
+        const int thresholds = header + pixels * 4;
+        const int heights = thresholds + 0x400;
+        const int record = heights + pixels;
+        var bytes = new byte[record + 47];
+        uint[] words = [pixels * 4, 1000, 500, 0, thresholds, 1, 22, heights];
+        for (var i = 0; i < words.Length; i++)
+        {
+            BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(4 * i), words[i]);
+        }
+
+        for (var i = 0; i < pixels; i++)
+        {
+            BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(header + 4 * i), record);
+        }
+
+        byte[] sets = [3, 15, 75, 110, 3, 20, 90, 110, 3, 10, 20, 60];
+        sets.CopyTo(bytes, thresholds);
         bytes[heights + ManorPixel.Y * 1000 + ManorPixel.X] = 200;
         bytes[heights + HoldPixel.Y * 1000 + HoldPixel.X] = 90;
+        BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(record), 1);
+        BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(record + 6), 302);
+        bytes[record + 9] = 32;
+        bytes.AsSpan(record + 22, 25).Fill(50);
         return bytes;
     }
 

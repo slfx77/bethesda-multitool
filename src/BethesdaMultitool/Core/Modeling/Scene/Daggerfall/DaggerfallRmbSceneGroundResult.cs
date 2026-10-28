@@ -26,6 +26,17 @@ internal sealed record DaggerfallRmbSceneGroundResult(
     int TerrainTiles,
     string? Reason)
 {
+    /// <summary>
+    ///     The ground of an objects-only read (<see cref="DaggerfallRmbSceneInputs.ObjectsOnly" />): no document, no
+    ///     placement, no counts and no reason, because the ground is not this scene's to draw (a Daggerfall wilderness draws
+    ///     the stamped ground from its terrain).
+    /// </summary>
+    public static DaggerfallRmbSceneGroundResult None { get; } =
+        new(null, null, new HashSet<(DaggerfallRmbSceneBlock Block, bool Shifted)>(), 0, 0, null) { ObjectsOnly = true };
+
+    /// <summary>Whether this is the ground of an objects-only read (<see cref="None" />).</summary>
+    public bool ObjectsOnly { get; init; }
+
     /// <summary>Whether a placed block's ground tiles are drawn.</summary>
     /// <param name="placed">A placed block.</param>
     /// <returns>True when the document holds the block's tiles under the placement's ground shift.</returns>

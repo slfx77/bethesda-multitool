@@ -105,6 +105,27 @@ public sealed class NativeOffscreenCaptureSourceContractTests
     }
 
     /// <summary>
+    ///     The receipt describes a Battlespire line's environment (its sky sheet, water plane and under-water state) as it
+    ///     describes the skies: whether the clock moves it and the renderer's summary (what is drawn, from which files, what
+    ///     is not), inside the screenBackground object, after the Daggerfall branch; the file imports the namespace the
+    ///     branch's type lives in. ⛔ Without the branch a Battlespire receipt names the source alone, so a capture of a sky
+    ///     line could not be told from one whose files did not read (which keeps the solid clear and names that source).
+    /// </summary>
+    [Fact]
+    public void ClassicCapture_ReceiptDescribesTheBattlespireEnvironment()
+    {
+        var source = SourceContract.ReadAppSource("ClassicWorldNativeCapture.cs");
+        SourceContract.AssertContainsIgnoringWhitespace("using BethesdaMultitool.Core.Worlds.Battlespire;", source);
+        SourceContract.AssertOrderIgnoringWhitespace(source,
+            "writer.WriteStartObject(\"screenBackground\")",
+            "else if (screenBackground is DaggerfallSkyBackground daggerfall)",
+            "else if (screenBackground is BattlespireEnvironmentBackground battlespire)",
+            "writer.WriteBoolean(\"isAnimated\", battlespire.Renderer.IsAnimated);",
+            "writer.WriteString(\"description\", battlespire.Renderer.Summary());",
+            "writer.WriteEndObject();");
+    }
+
+    /// <summary>
     ///     The receipt describes an Arena exterior's background as it describes the Redguard and Daggerfall skies: the
     ///     renderer's summary (the moment, the strip window, the sky objects, what is not drawn) inside the screenBackground
     ///     object, after the Daggerfall branch; and the file imports the Arena worlds namespace, without which the Windows

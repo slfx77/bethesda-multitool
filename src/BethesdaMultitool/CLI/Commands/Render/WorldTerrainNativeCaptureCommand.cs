@@ -198,7 +198,8 @@ internal static class WorldTerrainNativeCaptureCommand
                 imageSpaceSelector = $"0x{selected.Index.ResolveTarget(imageSpaceSelector, selected.Order):X8}";
             }
             var imageSpaceContext = new WorldTerrainImageSpaceContext(records.Game, world, records.Worldspaces,
-                records.ImageSpaces, imageSpaceSelector);
+                records.ImageSpaces, imageSpaceSelector)
+            { Climates = records.Climate, Weathers = records.Weather, Modifiers = records.ImageSpaceModifiers };
             WorldReferenceCaptureContext? references = null;
             if (includeReferences)
             {
@@ -227,6 +228,11 @@ internal static class WorldTerrainNativeCaptureCommand
                 captured.ImageSpace.FormId?.ToString("X8") ?? "-", captured.ImageSpace.EditorId ?? "-",
                 captured.ImageSpace.FocusCellFormId?.ToString("X8") ?? "-", captured.ImageSpace.Settings.Mode,
                 captured.ImageSpace.UsesBuiltInDefault));
+            Console.WriteLine(CliText.Format("Cli_WorldTerrain_WeatherGradeResult", captured.ImageSpace.WeatherSource,
+                captured.ImageSpace.ClimateWorldFormId?.ToString("X8") ?? "-",
+                captured.ImageSpace.ClimateFormId?.ToString("X8") ?? "-",
+                captured.ImageSpace.WeatherFormId?.ToString("X8") ?? "-",
+                captured.ImageSpace.WeatherEvaluation?.Telemetry ?? "-"));
             Console.WriteLine(CliText.Format("Cli_WorldTerrain_TexturePolicy", texturePlan.Policy, texturePlan.Identity));
             foreach (var mount in texturePlan.Mounts) { Console.WriteLine(CliText.Format("Cli_WorldTerrain_TextureSource", mount.Kind, mount.Path)); }
             Console.WriteLine(CliText.Format("Cli_WorldTerrain_TextureReads", captured.TextureReads.Count,

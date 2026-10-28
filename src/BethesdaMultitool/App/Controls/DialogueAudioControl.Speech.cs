@@ -82,6 +82,7 @@ public sealed partial class DialogueAudioControl
         _speechPrimaryPath = primaryPath;
         _speechDataDirectory = dataDirectory;
         _speechDeclaredSpeaker = speakerFormId is > 0 ? speakerFormId : null;
+        UpdateSpeechHeadSettingsControls();
         var contextEpoch = ++_speechContextEpoch;
         _speakers.IsEnabled = selection?.Records.Game is BethesdaGame.Fallout3 or BethesdaGame.FalloutNewVegas or BethesdaGame.Skyrim &&
                               !string.IsNullOrEmpty(primaryPath);
@@ -167,6 +168,13 @@ public sealed partial class DialogueAudioControl
     private void StartSpeechPreparation(BrowserSnapshot snapshot, DialogueAudioCandidate candidate, int generation)
     {
         RetireSpeech();
+        if (_speechSelection?.Records.Game == BethesdaGame.FalloutNewVegas && _speechHeadSettingsInvalid)
+        {
+            RuntimeLocalization.Set(_speechStatus, TextBlock.TextProperty, _speechHeadSettingsRequest is null
+                ? "DialogueSpeech_HeadSettingsRequired" : "DialogueSpeech_HeadSettingsLoading");
+            ShowSourceDetails();
+            return;
+        }
         var isFuz = DialogueAudioPayload.IsFuz(candidate.Audio.Path);
         var embeddedTimeline = _preparedEmbeddedLipGeneration == generation ? _preparedEmbeddedLip : null;
         if (isFuz && _preparedEmbeddedLipGeneration == generation && _preparedEmbeddedLipError is { } error)
@@ -198,14 +206,16 @@ public sealed partial class DialogueAudioControl
         RuntimeLocalization.Set(_speechStatus, TextBlock.TextProperty, "DialogueSpeech_Preparing");
         _ = TrackSourceWorkAsync(() => PrepareSpeechAsync(snapshot, candidate, generation, epoch,
             selection, primaryPath, _speechDataDirectory, speaker.FormId, _speechDeclaredSpeaker,
-            _speechInfoIdentity, _speechResolver, embeddedTimeline, request));
+            _speechInfoIdentity, _speechResolver, embeddedTimeline,
+            selection.Records.Game == BethesdaGame.FalloutNewVegas ? _speechHeadSettings : null, request));
     }
 
     /// <summary>Reads under a source lease and composes the selected actor through the ordinary NPC pipeline.</summary>
     private async Task PrepareSpeechAsync(BrowserSnapshot snapshot, DialogueAudioCandidate candidate,
         int generation, long epoch, LoadOrderSelectionView selection, string primaryPath,
         string? dataDirectory, uint speakerFormId, uint? declaredSpeaker, DialogueAudioIdentity? responseIdentity,
-        Task<NpcAppearanceResolver>? resolverTask, LipTimeline? embeddedTimeline, CancellationTokenSource request)
+        Task<NpcAppearanceResolver>? resolverTask, LipTimeline? embeddedTimeline,
+        FnvSpeechHeadSettings? headSettings, CancellationTokenSource request)
     {
         var token = request.Token;
         NpcBrowserService? service = null;
@@ -247,7 +257,7 @@ public sealed partial class DialogueAudioControl
             {
                 if (originalSkyrim) prepared.ValidateOriginalSkyrimTimeline(timeline, token);
                 return ActorSpeechPlayback.Prepare(epoch, selection, timeline, prepared,
-                    SpeechPreviewUpdatesPerSecond, token);
+                    SpeechPreviewUpdatesPerSecond, token, headSettings: headSettings);
             }, token);
             token.ThrowIfCancellationRequested();
             if (!IsSpeechCurrent(snapshot, generation, epoch)) return;
@@ -273,7 +283,8 @@ public sealed partial class DialogueAudioControl
             UpdateSpeechPresentation();
             RuntimeLocalization.Set(_speechStatus, TextBlock.TextProperty,
                 originalSkyrim ? "DialogueSpeech_SkyrimReady" :
-                    prepared.HeadTarget is null ? "DialogueSpeech_Ready" : "DialogueSpeech_HeadReady",
+                    prepared.HeadTarget is null ? "DialogueSpeech_Ready" :
+                    headSettings is null ? "DialogueSpeech_HeadReady" : "DialogueSpeech_HeadSettingsReady",
                 SpeechPreviewUpdatesPerSecond, playback.SpeechDelay.Value,
                 string.Join(Environment.NewLine, prepared.Issues));
         }
@@ -356,6 +367,7 @@ public sealed partial class DialogueAudioControl
         _speechDataDirectory = null;
         _speakers.ItemsSource = null;
         _speakers.IsEnabled = false;
+        UpdateSpeechHeadSettingsControls();
     }
 
     /// <summary>Only the visible Dialogue destination presents native frames.</summary>
@@ -373,6 +385,8 @@ public sealed partial class DialogueAudioControl
     private void DisposeSpeechControls()
     {
         _speakers.SelectionChanged -= Speaker_Changed;
+        _speechHeadSettingsApply.Click -= SpeechHeadSettingsApply_Click;
+        _speechHeadSettingsDefaults.Click -= SpeechHeadSettingsDefaults_Click;
         _expander.UnregisterPropertyChangedCallback(Expander.IsExpandedProperty, _speechExpansionCallback);
         _speechViewer?.Dispose();
         _speechViewer = null;

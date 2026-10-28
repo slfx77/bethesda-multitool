@@ -165,6 +165,32 @@ public class BsiFileTests
         Assert.Equal((byte)255, bsi.Images[1].ColorMap!.GetEntry(10).R);
     }
 
+    /// <summary>
+    ///     ⚑ BHDR +8 is the image's flags (bit 0 GAME.EXE's color key, Read), +0x10 the frame period in milliseconds (that
+    ///     GAME.EXE's texture cache takes the period from this field is Inferred from the matching value, W-3) and +0x12 the
+    ///     tint slot (Read, W-5), as docs/formats/battlespire-game-exe-sky-water-20261027.md section 2 states them:
+    ///     WATER2.BSI's 2, 142 and 1, each a little-endian u16; an image whose header leaves them 0 reads 0. ⛔ Near miss:
+    ///     +0x12 read as the period gives 1, +0x10 as the tint 142.
+    /// </summary>
+    [Fact]
+    public void Parse_ReadsTheTextureCacheFields()
+    {
+        var header = Header(1, 1, 1, 0);
+        BinaryPrimitives.WriteUInt16LittleEndian(header.AsSpan(8), 2);
+        BinaryPrimitives.WriteUInt16LittleEndian(header.AsSpan(16), 142);
+        BinaryPrimitives.WriteUInt16LittleEndian(header.AsSpan(18), 1);
+        byte[] water = [.. Chunk("BHDR", header), .. Chunk("DATA", 4), .. Chunk("END ")];
+        byte[] plain = [.. Chunk("BHDR", Header(1, 1, 1, 0)), .. Chunk("DATA", 4), .. Chunk("END ")];
+
+        var image = Assert.Single(BsiFile.Parse(water, "WATER2.BSI").Images);
+        var other = Assert.Single(BsiFile.Parse(plain, "PLAIN.BSI").Images);
+
+        Assert.Equal((2, 142, 1), (image.Flags, image.FramePeriod, image.TintIndex));
+        Assert.NotEqual(1, image.FramePeriod);
+        Assert.NotEqual(142, image.TintIndex);
+        Assert.Equal((0, 0, 0), (other.Flags, other.FramePeriod, other.TintIndex));
+    }
+
     [Theory]
     [InlineData("TERR02.BSI", true)]
     [InlineData("terr02.bsi", true)]

@@ -90,8 +90,9 @@ public sealed class DaggerfallWorldRetailTests
     /// <summary>
     ///     The catalog lists the world, the 62 regions (the 17 empty ones with no children), the 15,251 locations (each a
     ///     child of its region, opening the world map), their 15,251 exteriors (each its location's first child; all but the
-    ///     two width-0 taverns with both views) and the 4,232 dungeons (each a child of its location, with both views): 34,797
-    ///     entries; Daggerfall's and Wrothgarian Mountains' counts match the census.
+    ///     two width-0 taverns with both views), the 4,232 dungeons (each a child of its location, with both views) and the
+    ///     15,251 wildernesses (each its location's last child, with both views: the install holds WOODS.WLD and REGFLAT.BIN):
+    ///     50,048 entries; Daggerfall's and Wrothgarian Mountains' counts match the census.
     /// </summary>
     [Fact]
     public async Task Catalog_ListsEveryRetailRegionLocationAndDungeon()
@@ -99,7 +100,11 @@ public sealed class DaggerfallWorldRetailTests
         await using var source = OpenRetail();
         var catalog = await source.LoadCatalogAsync(TestContext.Current.CancellationToken);
 
-        Assert.Equal(1 + RetailRegions + 2 * RetailLocations + RetailDungeons, catalog.Entries.Count);
+        Assert.Equal(1 + RetailRegions + 3 * RetailLocations + RetailDungeons, catalog.Entries.Count);
+        var wildernesses = catalog.Entries.Where(static entry =>
+            entry.Id.EndsWith(DaggerfallWorldIds.WildernessSuffix, StringComparison.Ordinal)).ToList();
+        Assert.Equal(RetailLocations, wildernesses.Count);
+        Assert.All(wildernesses, static entry => Assert.True(entry.HasMap2D && entry.HasScene3D));
         Assert.Equal(RetailRegions, catalog.Entries.Count(static entry => entry.Kind == WorldEntryKind.Zone));
         var locations = catalog.Entries.Where(static entry =>
             entry.ParentId?.StartsWith(DaggerfallWorldIds.RegionPrefix, StringComparison.Ordinal) == true).ToList();

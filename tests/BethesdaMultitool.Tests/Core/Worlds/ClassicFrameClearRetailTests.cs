@@ -74,7 +74,10 @@ public sealed class ClassicFrameClearRetailTests
 
     /// <summary>
     ///     ⚑ Battlespire: the 17 LEVELS.TXT lines clear to (123, 123, 123) on the four haze-444 lines and (8, 8, 8) on the
-    ///     other 13; L1 and DMKK's night line scenes clear dark, L5 and DMKK's own entry (its first line, 444) gray.
+    ///     other 13; L1 and DMKK's night line scenes clear dark, L5 and DMKK's own entry (its first line, 444) gray. L5's
+    ///     line 5 turns on a sky sheet and a water plane, so its scene declares the environment background
+    ///     (docs/formats/battlespire-game-exe-sky-water-20261027.md), which clears to the same word wherever neither is
+    ///     drawn.
     ///     ⛔ Near misses: shifting the x555 channels left 3 without replication gives (120, 120, 120) on the gray lines;
     ///     taking DMKK's second line for its own entry would clear it dark.
     /// </summary>
@@ -196,7 +199,7 @@ public sealed class ClassicFrameClearRetailTests
         Assert.Equal(Rgb(30, 30, 35), (await PspClearAsync(source, catalog, "rhalta_2")).Color);
         var anticlere6 = await PspClearAsync(source, catalog, "anticlere_6");
         Assert.Equal(Rgb(55, 56, 32), anticlere6.Color);
-        Assert.EndsWith("the zone's CSkyDome, which the game draws over the clear (Inferred), is not drawn yet",
+        Assert.EndsWith("the zone's CSkyDome draws over it first (the sky path 0x62474, camera-centered)",
             anticlere6.Summary, StringComparison.Ordinal);
     }
 
@@ -233,6 +236,12 @@ public sealed class ClassicFrameClearRetailTests
         Assert.True(catalog.TryGetEntry(entryId, out var entry), "the catalog lists " + entryId);
         var scene = await source.LoadSceneAsync(entry, TestContext.Current.CancellationToken);
         Assert.NotNull(scene);
+        if (scene.Document.ScreenBackground is BattlespireEnvironmentBackground environment)
+        {
+            ScreenBackgroundClock.Validate(environment);
+            return environment.Renderer.ClearColor;
+        }
+
         return Solid(scene.Document).Color;
     }
 

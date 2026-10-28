@@ -110,7 +110,37 @@ internal sealed record BattlespireWorldSceneResult(
     ///     names the level and it is drawn unlit as read.
     /// </summary>
     public BattlespireLevelLight? Light { get; init; }
+
+    /// <summary>
+    ///     What GAME.EXE draws beyond the geometry for the scene's line (the sky sheet, the water plane where no geometry
+    ///     covers the view, the under-water state) when the line turns a sky or water on and its files read: the document's
+    ///     screen background then. Null for a line with neither element, a level no line names, or a line whose files do
+    ///     not read (<see cref="EnvironmentReason" />).
+    /// </summary>
+    public BattlespireEnvironmentBackground? Environment { get; init; }
+
+    /// <summary>Why a line that turns on a sky sheet or a water plane draws only its solid clear, or null.</summary>
+    public string? EnvironmentReason { get; init; }
+
+    /// <summary>
+    ///     For a level no LEVELS.TXT line reaches (a sub-level), the door zone records of the levels LEVELS.TXT reaches that
+    ///     name it (<see cref="BattlespireZoneReference" />): what GAME.EXE applies there after their doors. Empty for a
+    ///     level a line reaches and for a level no reached record names. The scene shows the level as loaded alone, on its
+    ///     own frame clear (owner call O-6: the zone state is a follow-up).
+    /// </summary>
+    public IReadOnlyList<BattlespireZoneReference> ZoneReferences { get; init; } = [];
 }
+
+/// <summary>
+///     A door zone record (<see cref="Bs6ZoneRecord" />) of a level LEVELS.TXT reaches, naming another level as the
+///     sub-level behind its door (Z-1 in docs/formats/battlespire-game-exe-sky-water-20261027.md): the state GAME.EXE's
+///     <c>sub_1109a</c> applies after that door.
+/// </summary>
+/// <param name="Line">The first LEVELS.TXT line that reaches the record's level.</param>
+/// <param name="Code">That line's code, such as <c>Lv5</c>.</param>
+/// <param name="LevelStem">The record's level, its upper-case stem, such as <c>L5</c>.</param>
+/// <param name="Record">The record.</param>
+internal sealed record BattlespireZoneReference(int Line, string Code, string LevelStem, Bs6ZoneRecord Record);
 
 /// <summary>
 ///     Builds the scene document of one Battlespire level: its frame (shared with its map), one instance of the level's
@@ -160,20 +190,30 @@ internal sealed record BattlespireWorldSceneResult(
 ///         Inspection panel.
 ///     </para>
 ///     <para>
-///         <b>Background</b> (2026-10-22, docs/formats/classic-frame-clears-20261022.md section 1). The document's screen
-///         background is GAME.EXE's frame clear (<see cref="FrameClear" />): a solid x555 word that the span set-up
-///         sub_6ee1c makes the farthest record of every frame and sub_6f8a4 fills into every span no polygon covers
-///         (emulated: 307,200 of 307,200 pixels of an empty 640 x 480 view). The level load writes it from the LEVELS.TXT
-///         line the key draws (the light's line): 0x3DEF when the haze is 444 (0x26385..0x26390), else 0x0421 (0x2639C),
-///         widened by bit replication as every Battlespire x555 color is (Assumed): (123, 123, 123) or (8, 8, 8). A level
-///         no line reaches (none names it, or it is a later level of a taken name) takes 0x0421 (Assumed: GAME.EXE loads a
-///         level only through a line; 0x0421 is the level-load word of every haze but 444 and the zone word of every retail
-///         zone). Not modeled: the zone override (sub_1109a, inside a zone object: 0x0421 on retail, so (8, 8, 8) on Lv5
-///         and Lv7 too), the underwater word 0x109A (33, 33, 214), and the sky sheet five lines turn on above the player,
-///         which the game draws over the clear. Measured: the start this view opens at on L5 and L8 (Lv7) lies outside
-///         every zone object of its level, by the zone object's bounding sphere and by its placed mesh box (how GAME.EXE
-///         decides the player is inside one was not traced, so the test is Inferred); 3 of L5's 46 start-like markers lie
-///         in a zone object's box, none of L8's 33.
+///         <b>Background</b> (2026-10-22, docs/formats/classic-frame-clears-20261022.md section 1; 2026-10-27,
+///         docs/formats/battlespire-game-exe-sky-water-20261027.md). GAME.EXE's frame clear (<see cref="FrameClear" />) is a
+///         solid x555 word that the span set-up sub_6ee1c makes the farthest record of every frame and sub_6f8a4 fills into
+///         every span no polygon covers (emulated: 307,200 of 307,200 pixels of an empty 640 x 480 view). The level load
+///         writes it from the LEVELS.TXT line the key draws (the light's line): 0x3DEF when the haze is 444
+///         (0x26385..0x26390), else 0x0421 (0x2639C), widened by bit replication as every Battlespire x555 color is
+///         (Assumed): (123, 123, 123) or (8, 8, 8). A level no line reaches (none names it, or it is a later level of a
+///         taken name) takes 0x0421 (Assumed: GAME.EXE loads a level only through a line; 0x0421 is the level-load word of
+///         every haze but 444 and the zone word of every retail zone). A line that turns on a sky sheet or a water plane
+///         (retail lines 2 to 7) declares <see cref="BattlespireEnvironmentBackground" /> instead: the same clear with the
+///         sky sheet, the water plane where no geometry covers the view and the under-water state (the clear 0x109A,
+///         (33, 33, 214), with HAZE.666) as GAME.EXE draws them; when its files do not read the line keeps the solid clear
+///         and the result's <see cref="BattlespireWorldSceneResult.EnvironmentReason" /> says why. A line with neither
+///         element keeps the solid clear below y 10,000 too, where GAME.EXE would clear under water (owner call O-5 (a); no
+///         retail level reaches it).
+///     </para>
+///     <para>
+///         <b>Zones are a door state</b> (re-22, superseding the 2026-10-22 reading of a zone as the inside of a zone
+///         object): the player's sub-level [0x16C1AC] is set by passing a door (<c>sub_4d153</c>), at load from the start
+///         marker's parent when it is a type-6 object, and by a saved game; in a zone <c>sub_1109a</c> clears to (8, 8, 8)
+///         on every retail record (<see cref="Bs6ZoneRecord" />). The view shows the main area's state, the state a level's
+///         own entry opens in (owner call O-6: sub-level environments are a follow-up). The world source gives a sub-level's
+///         result the reached levels' records that name it (<see cref="BattlespireWorldSceneResult.ZoneReferences" />), for
+///         the Inspection panel.
 ///     </para>
 /// </remarks>
 internal static class BattlespireWorldSceneBuilder
@@ -213,10 +253,16 @@ internal static class BattlespireWorldSceneBuilder
     ///     geometry, or null when the geometry did not read.
     /// </param>
     /// <param name="frameClear">The level's frame clear (<see cref="FrameClear" /> of the key's LEVELS.TXT line).</param>
+    /// <param name="environment">
+    ///     The line's sky sheet and water plane (<see cref="BattlespireWorldEnvironment" />), the document's screen background
+    ///     in place of the solid clear; null for a line with neither element or whose files do not read.
+    /// </param>
+    /// <param name="environmentReason">Why a line with a sky or water keeps the solid clear, or null.</param>
     /// <returns>The scene and its start.</returns>
     public static BattlespireWorldSceneResult Build(BattlespireWorldLevel level, IWorldSceneContentProvider content,
         string modelKey, BattlespireLevelLight? light, BattlespireStartDropResult? drop,
-        ClassicSolidScreenBackground frameClear)
+        ClassicSolidScreenBackground frameClear, BattlespireEnvironmentBackground? environment = null,
+        string? environmentReason = null)
     {
         ArgumentNullException.ThrowIfNull(level);
         ArgumentNullException.ThrowIfNull(content);
@@ -232,9 +278,14 @@ internal static class BattlespireWorldSceneBuilder
             Content = content,
             MotionOptions = BattlespireWalkMotion.Options,
             WalkBody = BattlespireWalkMotion.Body,
-            ScreenBackground = frameClear
+            ScreenBackground = (IScreenBackgroundSource?)environment ?? frameClear
         };
-        return new BattlespireWorldSceneResult(document, level, start) { Light = light };
+        return new BattlespireWorldSceneResult(document, level, start)
+        {
+            Light = light,
+            Environment = environment,
+            EnvironmentReason = environmentReason
+        };
     }
 
     /// <summary>
@@ -252,7 +303,8 @@ internal static class BattlespireWorldSceneBuilder
     /// <summary>
     ///     The level's frame clear as the document's screen background: <see cref="ClearWord" /> widened by bit replication
     ///     (<see cref="BsiDisplayPalette.ExpandX555" />), with an Inspection summary naming the line, its haze and what is
-    ///     not modeled (see the type remarks).
+    ///     not shown (see the type remarks). A line that turns on a sky sheet or a water plane draws
+    ///     <see cref="BattlespireEnvironmentBackground" /> over this clear instead, when its files read.
     /// </summary>
     /// <param name="row">The line the level is drawn with, or null when no line reaches it.</param>
     /// <param name="laterOfTakenName">
@@ -276,14 +328,12 @@ internal static class BattlespireWorldSceneBuilder
             : string.Create(culture,
                 $"LEVELS.TXT line {row.Line} ({row.Code}) has haze {row.Haze}, so the level load writes 0x{word:X4} " +
                 $"({store}; it compares the haze with 444 at 0x26385)");
-        var sky = row?.SkySheet is { } sheet
-            ? "; the sky sheet " + sheet + " the game draws above the player is not drawn yet"
-            : string.Empty;
         return new ClassicSolidScreenBackground(red, green, blue, string.Create(culture,
             $"({red}, {green}, {blue}), GAME.EXE's frame clear, the x555 word its span set-up fills into every span no " +
-            $"polygon covers (sub_6ee1c, sub_6f8a4): {rule}; widened by bit replication (Assumed). Not modeled: inside a " +
-            $"zone object the game clears to (8, 8, 8) (every retail zone record) and under water to (33, 33, 214)") +
-            sky);
+            $"polygon covers (sub_6ee1c, sub_6f8a4): {rule}; widened by bit replication (Assumed). Not shown: the door " +
+            $"zones (a door state, sub_1109a: after a door GAME.EXE clears to (8, 8, 8) on every retail zone record) and " +
+            $"the under-water clear (33, 33, 214) GAME.EXE gives when the eye is below the water level (10,000 on a line " +
+            $"without water, which no retail level reaches)"));
     }
 
     /// <summary>Where a level's scene opens (see the type remarks).</summary>

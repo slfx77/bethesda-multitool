@@ -113,8 +113,29 @@ internal sealed class Bs6File
     /// <summary>The level's centre.</summary>
     public Bs6Vector Center { get; private set; }
 
-    /// <summary>The <c>WATR</c> word: non-zero on levels the engine floods.</summary>
+    /// <summary>
+    ///     The first <c>WATR</c> word, 0 when GNRL holds none, as <c>classic level info</c> prints it. The water level GAME.EXE
+    ///     draws is <see cref="WaterLevel" />.
+    /// </summary>
     public int Water { get; private set; }
+
+    /// <summary>
+    ///     The water level GAME.EXE's LoadMap reads from GNRL's <c>WATR</c> dword (0x2338B into [0x16C1B8], copied to
+    ///     [0x16C23C]; re-13 in docs/formats/battlespire-game-exe-sky-water-20261027.md), in world units, y down; null when
+    ///     GNRL holds no <c>WATR</c> of at least four bytes. Retail: 303, 0, 91 and 354 on l2, l4, l5 and l6, the levels the
+    ///     four 'Y' lines name (a sub-level's own WATR is never read). Two cases no retail file holds are Assumed: of two
+    ///     <c>WATR</c> chunks the LAST is taken (a chunk loop that stores each one it meets keeps the last;
+    ///     <see cref="Water" /> reads the first, and no retail GNRL holds two), and a level holding none has no level
+    ///     (GAME.EXE then keeps 10,000, the investigators' read at 0x22F80, not verified; JULIAN and 1ROOM hold none, and no
+    ///     LEVELS.TXT line names either).
+    /// </summary>
+    public int? WaterLevel { get; private set; }
+
+    /// <summary>
+    ///     How many <c>WATR</c> chunks of at least four bytes GNRL holds (1 or 0 on every retail level), so a reader can say
+    ///     when <see cref="WaterLevel" />'s last-chunk rule decided anything.
+    /// </summary>
+    public int WaterLeaves { get; private set; }
 
     /// <summary>The <c>BITS</c> word (flags, meaning unknown).</summary>
     public int Bits { get; private set; }
@@ -222,6 +243,8 @@ internal sealed class Bs6File
 
         Radius = ReadInt(Root, "RADI");
         Water = ReadInt(Root, "WATR");
+        WaterLevel = ReadLastInt(Root, "WATR");
+        WaterLeaves = Root.Children.Count(c => c.Tag == "WATR" && c.Payload.Length >= 4);
         Bits = ReadInt(Root, "BITS");
         if (Root.Children.FirstOrDefault(c => c.Tag == "CENT") is { } centre && centre.Payload.Length >= 12)
         {
@@ -278,6 +301,13 @@ internal sealed class Bs6File
     {
         var child = chunk.Children.FirstOrDefault(c => c.Tag == tag);
         return child is { Payload.Length: >= 4 } ? BinaryPrimitives.ReadInt32LittleEndian(child.Payload.Span) : 0;
+    }
+
+    /// <summary>The little-endian i32 of the last child with a tag holding at least four bytes, or null.</summary>
+    private static int? ReadLastInt(Bs6Chunk chunk, string tag)
+    {
+        var child = chunk.Children.LastOrDefault(c => c.Tag == tag && c.Payload.Length >= 4);
+        return child is null ? null : BinaryPrimitives.ReadInt32LittleEndian(child.Payload.Span);
     }
 
     private static Bs6Vector ReadVectorChunk(Bs6Chunk chunk, string tag)

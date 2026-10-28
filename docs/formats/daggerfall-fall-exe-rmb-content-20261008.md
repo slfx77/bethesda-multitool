@@ -298,10 +298,15 @@ centre (section 5). North row: unshifted (103 of 195 tiles equal) and shifted no
   for a block read alone (the presentation default climate, unshifted, otherwise; `bmt.daggerfall.rmb.presentation`
   row); a location's cells carry their own shift (`DaggerfallRmbSceneCell.GroundShifted`, the caller's to decide like the
   row order; the layout hash appends `,ground-shifted` to a shifted cell's line). The world viewer's exteriors read
-  CLIMATE.PAK at the location's origin (`DaggerfallRmbClimate.PakCell`), dry, decide the shift per slot from the slot's
-  far edge (`DaggerfallExteriorSceneBuilder.GroundShifted`), and key each block document
+  CLIMATE.PAK at the location's origin (`DaggerfallRmbClimate.PakCell`) in the variant sub_88A68 gives at the default
+  moment (`DaggerfallRmbClimate.AtMoment`: noon of day 363, clear weather, owner decisions O1 and O-W4 M1, 2026-10-27:
+  winter for climate classes 1, 3 and 5, dry elsewhere; until then every exterior was dry), decide the shift per slot
+  from the slot's far edge (`DaggerfallExteriorSceneBuilder.GroundShifted`), and key each block document
   `daggerfall/rmb/<climate>-<variant>/<NAME>.RMB`, or `daggerfall/rmb/<climate>-<variant>/ground-shifted/<NAME>.RMB` for a
-  shifted slot, so two climates, or a block shifted and not, never share a block document.
+  shifted slot, so two climates, or a block shifted and not, never share a block document. A wilderness reads its city's
+  blocks objects only (`daggerfall/rmb/<climate>-<variant>/objects/<NAME>.RMB`: no ground and no scenery, which its
+  terrain carries, stamped by sub_88551; the presentation row says `objectsOnly`;
+  [daggerfall-fall-exe-wilderness-20261027.md](daggerfall-fall-exe-wilderness-20261027.md) section 14).
 
 ## 11. Not established
 
@@ -315,6 +320,14 @@ observe the coven witches); weather 5 and the interior (environment 2) texture r
 at run time; the stale table of a climate-227 dungeon is read and emulated only. Of the running game, this document cites
 the ground stamp as the Daggerfall city capture observed it (section 5.1; an investigator report, not independently
 verified) and B5's two captures (section 12; independently verified).
+
+Since 2026-10-27 two of these are settled by the wilderness package
+([daggerfall-fall-exe-wilderness-20261027.md](daggerfall-fall-exe-wilderness-20261027.md)): the location's absolute
+terrain height is FALL.EXE's terrain build of the four resident map pixels, flattened to floor(border mean) + 1 (section 6
+there; read and emulated, independently verified), and the coverage is measured, not only the investigator's: every point
+the height query is evaluated at for a location's content (a misc model's or flat's position, a sub-block's slot) lies on
+a quad whose four corners are rectangle vertices, 1,272,720 of 1,272,720 over the 15,251 locations (section 8 there;
+measured by the package's receipt p01, not independently verified).
 
 ## 12. Person objects and model texture variants (B5, 2026-10-09)
 

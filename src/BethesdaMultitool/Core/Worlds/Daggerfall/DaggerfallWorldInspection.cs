@@ -34,6 +34,11 @@ namespace BethesdaMultitool.Core.Worlds.Daggerfall;
 ///         (<see cref="DaggerfallExteriorInspection" />, <see cref="DaggerfallWorldSky.Describe" />). Property names are
 ///         English, as the World tab's are.
 ///     </para>
+///     <para>
+///         <b>Wildernesses.</b> A wilderness's map markers and scene instances are described by
+///         <see cref="DaggerfallWildernessInspection" />; its location markers share the world map's location lines
+///         (<see cref="LocationProperties" />).
+///     </para>
 /// </remarks>
 internal static class DaggerfallWorldInspection
 {
@@ -133,25 +138,73 @@ internal static class DaggerfallWorldInspection
         {
             var region = map.Maps.Regions[regionIndex];
             var location = region.Locations[index];
-            properties.Add(Property("Type", DaggerfallWorldLegend.TypeLabel(location.LocationType)));
-            properties.Add(Property("Travel map", TravelMap(map, location.LocationType)));
-            properties.Add(Property("Region", string.Create(CultureInfo.InvariantCulture,
-                $"{region.Name} (region {region.Index}, DREG {DaggerfallWorldLegend.Hex(DaggerfallWorldLegend.RegionFormId(region.Index))})")));
-            properties.Add(Property("Map pixel (x, y)", string.Create(CultureInfo.InvariantCulture,
-                $"{location.MapPixelX}, {location.MapPixelY}")));
-            properties.Add(Property("World pixel id", location.WorldPixelId.ToString(CultureInfo.InvariantCulture)));
-            properties.Add(Property("Longitude, latitude", string.Create(CultureInfo.InvariantCulture,
-                $"{location.Longitude}, {location.Latitude} (128 a map pixel; latitude counts up from the bottom row)")));
-            properties.Add(Property("Exterior", Exterior(location)));
-            properties.Add(Property("Buildings", Buildings(location)));
-            properties.Add(Property("Dungeon", Dungeon(location)));
-            properties.Add(Property("Discovered from the start", location.Discovered ? "yes" : "no"));
-            properties.Add(Property("Record", "DLOC " + DaggerfallWorldLegend.Hex(
-                DaggerfallWorldLegend.FormId(region.Index, location.Index))));
+            var lines = LocationProperties(region, location);
+            lines.Insert(1, Property("Travel map", TravelMap(map, location.LocationType)));
+            properties.AddRange(lines);
         }
 
         properties.Add(Property("Element ID", ElementId(marker.Id)));
         return new MapInspectionDetails(marker.Label.Length > 0 ? marker.Label : category ?? "Location", properties);
+    }
+
+    /// <summary>
+    ///     A location's lines, read back from MAPS.BSA (review WR-05: the world map's and a wilderness map's location markers
+    ///     share them; each map adds its own category and travel-map lines): its type, region, map pixel and world pixel id,
+    ///     MAPTABLE longitude and latitude, its exterior, buildings and dungeon, the discovered flag and its DLOC record.
+    /// </summary>
+    /// <param name="region">The location's region.</param>
+    /// <param name="location">The location.</param>
+    /// <returns>The lines, in that order.</returns>
+    public static List<KeyValuePair<string, string>> LocationProperties(DaggerfallRegion region,
+        DaggerfallLocation location)
+    {
+        ArgumentNullException.ThrowIfNull(region);
+        ArgumentNullException.ThrowIfNull(location);
+        return
+        [
+            Property("Type", DaggerfallWorldLegend.TypeLabel(location.LocationType)),
+            Property("Region", string.Create(CultureInfo.InvariantCulture,
+                $"{region.Name} (region {region.Index}, DREG {DaggerfallWorldLegend.Hex(DaggerfallWorldLegend.RegionFormId(region.Index))})")),
+            Property("Map pixel (x, y)", string.Create(CultureInfo.InvariantCulture,
+                $"{location.MapPixelX}, {location.MapPixelY}")),
+            Property("World pixel id", location.WorldPixelId.ToString(CultureInfo.InvariantCulture)),
+            Property("Longitude, latitude", string.Create(CultureInfo.InvariantCulture,
+                $"{location.Longitude}, {location.Latitude} (128 a map pixel; latitude counts up from the bottom row)")),
+            Property("Exterior", Exterior(location)),
+            Property("Buildings", Buildings(location)),
+            Property("Dungeon", Dungeon(location)),
+            Property("Discovered from the start", location.Discovered ? "yes" : "no"),
+            Property("Record", "DLOC " + DaggerfallWorldLegend.Hex(DaggerfallWorldLegend.FormId(region.Index, location.Index)))
+        ];
+    }
+
+    /// <summary>The wilderness map presentation of an entry (<see cref="DaggerfallWildernessInspection" />).</summary>
+    /// <param name="entry">The entry, which offers a map.</param>
+    /// <param name="map">The wilderness map.</param>
+    /// <returns>The presentation.</returns>
+    public static WorldMapPresentation MapPresentation(WorldEntry entry, DaggerfallWildernessMapResult map)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+        ArgumentNullException.ThrowIfNull(map);
+        return new WorldMapPresentation(entry, map.Document)
+        {
+            Elements = map.Index.Elements,
+            Describe = target => DaggerfallWildernessInspection.DescribeMarker(map, map.Index.Marker(target))
+        };
+    }
+
+    /// <summary>The scene presentation of a wilderness entry, describing its instances.</summary>
+    /// <param name="entry">The entry, which offers a scene.</param>
+    /// <param name="scene">The entry's scene.</param>
+    /// <returns>The presentation.</returns>
+    public static WorldScenePresentation ScenePresentation(WorldEntry entry, DaggerfallWildernessSceneResult scene)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+        ArgumentNullException.ThrowIfNull(scene);
+        return new WorldScenePresentation(entry, scene.Document)
+        {
+            DescribeElement = element => DaggerfallWildernessInspection.DescribeSceneElement(entry, scene, element)
+        };
     }
 
     /// <summary>A dungeon map marker's details (see the type remarks).</summary>

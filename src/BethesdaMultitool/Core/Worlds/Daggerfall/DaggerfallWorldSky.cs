@@ -87,9 +87,18 @@ internal sealed class DaggerfallWorldSky
     public static string Describe(DaggerfallExteriorSceneResult scene)
     {
         ArgumentNullException.ThrowIfNull(scene);
-        return scene.Sky is { } sky
+        return DescribeBackground(scene.Sky, scene.SkyReason);
+    }
+
+    /// <summary>The Inspection panel's description of a scene's background, an exterior's or a wilderness's.</summary>
+    /// <param name="sky">The sky the scene draws, or null.</param>
+    /// <param name="reason">Why the scene draws no sky, or null.</param>
+    /// <returns>The sky's summary, or why the viewer's clear color shows.</returns>
+    public static string DescribeBackground(DaggerfallSkyRenderer? sky, string? reason)
+    {
+        return sky is not null
             ? sky.Summary()
-            : "none, the viewer's clear color: " + (scene.SkyReason ?? "no sky was loaded");
+            : "none, the viewer's clear color: " + (reason ?? "no sky was loaded");
     }
 
     private (DaggerfallSkyRenderer? Sky, string? Reason) Night(DaggerfallWorldInstall install, Palette palRaw,

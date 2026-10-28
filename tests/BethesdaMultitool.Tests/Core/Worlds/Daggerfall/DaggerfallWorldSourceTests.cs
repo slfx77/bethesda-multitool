@@ -22,30 +22,39 @@ public sealed class DaggerfallWorldSourceTests
 
     /// <summary>
     ///     The first entries, in catalog order: the world, region 0 with its two locations, each followed by its exterior,
-    ///     and the ruin's dungeon after its exterior.
+    ///     the ruin's dungeon after its exterior, and each location's wilderness last.
     /// </summary>
     private static readonly string[] LeadingEntries =
     [
         "daggerfall/world", "daggerfall/region/0", "daggerfall/location/0/0", "daggerfall/location/0/0/exterior",
-        "daggerfall/location/0/1", "daggerfall/location/0/1/exterior", RuinDungeon, "daggerfall/region/1"
+        "daggerfall/location/0/0/wilderness", "daggerfall/location/0/1", "daggerfall/location/0/1/exterior", RuinDungeon,
+        "daggerfall/location/0/1/wilderness", "daggerfall/region/1"
     ];
 
-    /// <summary>Region 17's entries in catalog order: the region, Test Hold, its exterior, its dungeon, Test City, its exterior.</summary>
+    /// <summary>
+    ///     Region 17's entries in catalog order: the region, Test Hold, its exterior, its dungeon, its wilderness, Test City,
+    ///     its exterior, its wilderness.
+    /// </summary>
     private static readonly string[] HoldRegionEntries =
     [
-        "daggerfall/region/17", Hold, Hold + "/exterior", HoldDungeon, "daggerfall/location/17/1",
-        "daggerfall/location/17/1/exterior"
+        "daggerfall/region/17", Hold, Hold + "/exterior", HoldDungeon, Hold + "/wilderness", "daggerfall/location/17/1",
+        "daggerfall/location/17/1/exterior", "daggerfall/location/17/1/wilderness"
     ];
+
+    /// <summary>Test City's children: its exterior, then its wilderness.</summary>
+    private static readonly string[] CityChildren =
+        ["daggerfall/location/17/1/exterior", "daggerfall/location/17/1/wilderness"];
 
     private static readonly string[] RootGroups = [DaggerfallWorldIds.WorldGroup, DaggerfallWorldIds.RegionsGroup];
 
     /// <summary>
     ///     The catalog: the world map, then the 62 regions in index order, each followed by its locations in MAPNAMES order,
-    ///     each followed by its exterior and then its dungeon: 1 + 62 + 4 + 4 + 2 = 73 entries in two root groups. The world,
+    ///     each followed by its exterior, its dungeon and its wilderness: 1 + 62 + 4 + 4 + 2 + 4 = 77 entries in two root
+    ///     groups (the wildernesses listed with no view: this install holds no WOODS.WLD). The world,
     ///     region and location entries offer the world map only; Test Hold's dungeon both views, framed on its three blocks;
     ///     Test Ruin's dungeon, whose record uses no slot, nothing, with the scene probe's reason; an empty region names itself
-    ///     authored empty; Test City has its exterior as its only child (the exteriors themselves:
-    ///     <see cref="DaggerfallExteriorWorldTests" />).
+    ///     authored empty; Test City has its exterior and its wilderness as its children (the exteriors themselves:
+    ///     <see cref="DaggerfallExteriorWorldTests" />; the wildernesses: <see cref="DaggerfallWildernessWorldTests" />).
     /// </summary>
     [Fact]
     public async Task Catalog_ListsTheWorldRegionsLocationsAndDungeons()
@@ -56,7 +65,7 @@ public sealed class DaggerfallWorldSourceTests
         var catalog = await source.LoadCatalogAsync(TestContext.Current.CancellationToken);
 
         Assert.Equal(5, catalog.SourceGeneration);
-        Assert.Equal(73, catalog.Entries.Count);
+        Assert.Equal(77, catalog.Entries.Count);
         Assert.Equal(RootGroups, catalog.RootGroups.Select(static group => group.Id));
         Assert.Equal(LeadingEntries, catalog.Entries.Take(LeadingEntries.Length).Select(static entry => entry.Id));
         var regionStart = catalog.Entries.ToList().FindIndex(static entry => entry.Id == "daggerfall/region/17");
@@ -110,8 +119,7 @@ public sealed class DaggerfallWorldSourceTests
         Assert.Equal("Test Ruin: Crypt, 0 RDB blocks", ruin.Detail);
         Assert.True(source.TryGetTarget(RuinDungeon, out var ruinTarget));
         Assert.Null(ruinTarget.Document);
-        Assert.Equal("daggerfall/location/17/1/exterior",
-            Assert.Single(catalog.GetChildren("daggerfall/location/17/1")).Id);
+        Assert.Equal(CityChildren, catalog.GetChildren("daggerfall/location/17/1").Select(static entry => entry.Id));
     }
 
     /// <summary>

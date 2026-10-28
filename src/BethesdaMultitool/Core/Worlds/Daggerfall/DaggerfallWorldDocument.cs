@@ -13,10 +13,18 @@ internal enum DaggerfallWorldDocumentKind
     Dungeon,
 
     /// <summary>One location's exterior, its RMB block grid (2D and 3D).</summary>
-    Exterior
+    Exterior,
+
+    /// <summary>
+    ///     One location's wilderness: the 2 x 2 block of map pixels FALL.EXE keeps resident on arrival, the town stamped in
+    ///     (2D and 3D).
+    /// </summary>
+    Wilderness
 }
 
-/// <summary>One document the Daggerfall world source builds: the world map, or one location's dungeon or exterior.</summary>
+/// <summary>
+///     One document the Daggerfall world source builds: the world map, or one location's dungeon, exterior or wilderness.
+/// </summary>
 /// <param name="Id">The document identity (<see cref="DaggerfallWorldIds" />).</param>
 /// <param name="Kind">What it is.</param>
 /// <param name="Region">The location's region index, or -1 for the world map.</param>
@@ -61,6 +69,18 @@ internal sealed record DaggerfallWorldDocument(
         ArgumentNullException.ThrowIfNull(location);
         return new DaggerfallWorldDocument(DaggerfallWorldIds.Exterior(region.Index, location.Index),
             DaggerfallWorldDocumentKind.Exterior, region.Index, location.Index, location.Name + " (exterior)");
+    }
+
+    /// <summary>The wilderness document of a location.</summary>
+    /// <param name="region">The location's region.</param>
+    /// <param name="location">The location.</param>
+    /// <returns>The document.</returns>
+    public static DaggerfallWorldDocument ForWilderness(DaggerfallRegion region, DaggerfallLocation location)
+    {
+        ArgumentNullException.ThrowIfNull(region);
+        ArgumentNullException.ThrowIfNull(location);
+        return new DaggerfallWorldDocument(DaggerfallWorldIds.Wilderness(region.Index, location.Index),
+            DaggerfallWorldDocumentKind.Wilderness, region.Index, location.Index, location.Name + " (wilderness)");
     }
 }
 

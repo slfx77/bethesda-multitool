@@ -43,6 +43,8 @@ internal sealed class OriginalSkyrimInitialPosePreparation
     private readonly List<OriginalSkyrimPoseDefinition.ClipTiming> _clipTimings = [];
     private readonly HashSet<string> _playbackIssues = new(StringComparer.Ordinal);
     private float _endExclusive = float.PositiveInfinity;
+    private bool _frozenIdleRequestEncountered;
+    private bool _hasUnqualifiedStateMachine;
     private readonly Dictionary<Havok2010Packfile, string> _stateSourceHashes = [];
 
     /// <summary>Initializes one fresh pose traversal with the selected character, rig and actor inputs.</summary>
@@ -117,6 +119,10 @@ internal sealed class OriginalSkyrimInitialPosePreparation
     private OriginalSkyrimInitialPose Evaluate()
     {
         var pose = Graph(_project.BehaviorPath, root: true);
+        // Inspect the complete traversal, including siblings visited after the idle leaf. Edited parent machines
+        // can receive the same event through special slots even when their ordinary transition arrays are absent.
+        if (_frozenIdleRequestEncountered && _hasUnqualifiedStateMachine)
+            _playbackIssues.Add("PickNewIdle continuation requires source-qualified containing state machines");
         if (pose.Binding.BlendHint != 0 || pose.Transforms.Length != Skeleton.Bones.Length ||
             !pose.Binding.TransformTrackToBoneIndices.IsEmpty || pose.BaseFile is null)
         {
@@ -310,16 +316,18 @@ internal sealed class OriginalSkyrimInitialPosePreparation
         NoBindings(file, selected.VariableBindingSet);
         if (!selected.Enable || !selected.Listeners.IsEmpty)
         { throw new NotSupportedException("The startup state is disabled or has unqualified listeners."); }
+        if (!_stateSourceHashes.TryGetValue(file, out var hash))
+        {
+            hash = Convert.ToHexStringLower(SHA256.HashData(file.SourceBytes.AsSpan()));
+            _stateSourceHashes.Add(file, hash);
+        }
+        var qualifiedState = OriginalSkyrimNeutralStateQualification.MatchesSourceProof(hash, machine.Address, selected.StateId);
+        _hasUnqualifiedStateMachine |= !qualifiedState;
         if (selected.Transitions is not null || machine.WildcardTransitions is not null || selected.EnterNotifyEvents is not null)
         {
-            if (!_stateSourceHashes.TryGetValue(file, out var hash))
-            {
-                hash = Convert.ToHexStringLower(SHA256.HashData(file.SourceBytes.AsSpan()));
-                _stateSourceHashes.Add(file, hash);
-            }
-            if (!OriginalSkyrimNeutralStateQualification.MatchesSourceProof(hash, machine.Address, selected.StateId))
+            if (!qualifiedState)
                 _playbackIssues.Add("Selected state transitions lack source-bound pre-event continuation qualification");
-            _excluded.Add("Gameplay state transitions; only source-qualified selected states continue before the first clip event");
+            _excluded.Add("Gameplay state transitions and external AI responses; selected actor inputs remain frozen");
         }
         // Initial animation-generator preview does not deliver gameplay notification events or evaluate transitions.
         if (selected.EnterNotifyEvents is not null || selected.ExitNotifyEvents is not null)
@@ -342,7 +350,6 @@ internal sealed class OriginalSkyrimInitialPosePreparation
             !float.IsFinite(clip.CropStartAmountLocalTime) || clip.CropStartAmountLocalTime < 0 ||
             !float.IsFinite(clip.CropEndAmountLocalTime) || clip.CropEndAmountLocalTime < 0)
         { throw new NotSupportedException("The selected clip's initial activation profile is not qualified."); }
-        if (clip.Triggers is not null) { _excluded.Add("Clip trigger events"); }
         var source = Read(_project.ResolveAnimationPath(clip.AnimationName ?? throw new InvalidDataException("A clip has no binding name.")));
         var binding = One(source.AnimationBindings, _ => true, "clip binding");
         var animation = One(source.SplineAnimations, item => item.Address == binding.Animation, "bound spline animation");
@@ -352,7 +359,7 @@ internal sealed class OriginalSkyrimInitialPosePreparation
         { throw new NotSupportedException("The selected clip has an incompatible rig, motion extraction or crop interval."); }
         var sampler = Havok2010SplineSampler.Create(animation, _token);
         var sample = sampler.Sample(clip.CropStartAmountLocalTime, _token);
-        var firstEventTime = QualifyClipPlayback(graph, clip, animation);
+        var firstEventTime = QualifyClipPlayback(graph, source, clip, animation);
         _playbackTrace.Add("clip:" + _project.ResolveAnimationPath(clip.AnimationName));
         if (binding.BlendHint == 0 && (sample.Transforms.Length != Skeleton.Bones.Length || !binding.TransformTrackToBoneIndices.IsEmpty))
         { throw new NotSupportedException("The normal startup clip must cover the complete authored skeleton in bone order."); }
@@ -500,7 +507,8 @@ internal sealed class OriginalSkyrimInitialPosePreparation
         return index;
     }
 
-    private float QualifyClipPlayback(Havok2010Packfile graph, Havok2010ClipGenerator clip, Havok2010SplineAnimation animation)
+    private float QualifyClipPlayback(Havok2010Packfile graph, Havok2010Packfile source,
+        Havok2010ClipGenerator clip, Havok2010SplineAnimation animation)
     {
         if (animation.AnnotationTracks.Any(track => !track.Annotations.IsEmpty))
             _playbackIssues.Add("Animation annotation events require independent continuation qualification");
@@ -510,6 +518,22 @@ internal sealed class OriginalSkyrimInitialPosePreparation
         {
             _playbackIssues.Add("Active clip triggers are not fully decoded");
             return 0;
+        }
+        if (!_stateSourceHashes.TryGetValue(graph, out var graphHash))
+        {
+            graphHash = Convert.ToHexStringLower(SHA256.HashData(graph.SourceBytes.AsSpan()));
+            _stateSourceHashes.Add(graph, graphHash);
+        }
+        var animationHash = Convert.ToHexStringLower(SHA256.HashData(source.SourceBytes.AsSpan()));
+        var eventName = graph.BehaviorGraphStrings.Length == 1 && graph.BehaviorGraphStrings[0].EventNames.Length > 2
+            ? graph.BehaviorGraphStrings[0].EventNames[2] : null;
+        if (OriginalSkyrimNeutralStateQualification.MatchesFrozenIdleRequest(graphHash, animationHash,
+                clip, arrays[0], animation.Duration, eventName))
+        {
+            _frozenIdleRequestEncountered = true;
+            _playbackTrace.Add("PickNewIdle: source-qualified external request; selected leaf clocks continue with frozen actor inputs");
+            _excluded.Add("PickNewIdle AI response and subsequent state changes; no crossfade or new idle is synthesized");
+            return float.PositiveInfinity;
         }
         var firstEvent = float.PositiveInfinity;
         foreach (var trigger in arrays[0].Triggers)
@@ -530,7 +554,7 @@ internal sealed class OriginalSkyrimInitialPosePreparation
                 firstEvent = Math.Min(firstEvent, time);
             }
         }
-        _excluded.Add("Clip-trigger delivery and PickNewIdle AI response; timed preview stops before the first event");
+        _excluded.Add("Unhandled clip-trigger delivery; timed preview stops before the first unqualified event");
         return firstEvent;
     }
 

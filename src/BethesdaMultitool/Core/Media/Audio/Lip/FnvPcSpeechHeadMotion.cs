@@ -4,7 +4,7 @@ namespace BethesdaMultitool.Core.Media.Audio.Lip;
 
 /// <summary>Portable head arithmetic witnessed in the New Vegas PC 1.4 runtime.</summary>
 /// <remarks>
-///     The explicit default profile does not resolve selected INI settings or admit a game, skeleton or actor.
+///     Explicit settings are resolved separately; this arithmetic does not admit a game, skeleton or actor.
 ///     The PC witness traces Scatter 004D5570, GetModifierValuesAsRotation 0064A100, Euler conversion 00A6E1F0
 ///     and the model-space P*S product at 00C66320. Trigonometric/runtime rounding is not claimed bit-exact.
 /// </remarks>
@@ -24,12 +24,23 @@ internal static class FnvPcSpeechHeadMotion
 
     /// <summary>Scales one target before interpolation, without clamping it to the later current-value bounds.</summary>
     /// <exception cref="NotSupportedException">The source or scaled target is not finite.</exception>
-    internal static float ScaleTarget(float value)
+    internal static float ScaleTarget(float value) => ScaleTarget(value, PitchChannel, FnvSpeechHeadSettings.Defaults);
+
+    /// <summary>Multiplies the exact witnessed axis before interpolation, retaining signed and unclamped finite targets.</summary>
+    internal static float ScaleTarget(float value, int channel, FnvSpeechHeadSettings settings)
     {
-        var scaled = value * 2f;
+        ArgumentNullException.ThrowIfNull(settings);
+        var multiplier = channel switch
+        {
+            PitchChannel => settings.Pitch,
+            RollChannel => settings.Roll,
+            YawChannel => settings.Yaw,
+            _ => throw new ArgumentOutOfRangeException(nameof(channel))
+        };
+        var scaled = value * multiplier;
         if (!float.IsFinite(value) || !float.IsFinite(scaled))
         {
-            throw new NotSupportedException("The witnessed New Vegas PC head-default profile requires finite source and scaled head targets.");
+            throw new NotSupportedException("The witnessed New Vegas PC head profile requires finite source and scaled head targets.");
         }
 
         return scaled;

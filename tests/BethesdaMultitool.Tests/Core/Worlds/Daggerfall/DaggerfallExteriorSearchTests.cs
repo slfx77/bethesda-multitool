@@ -18,6 +18,8 @@ public sealed class DaggerfallExteriorSearchTests
     private const string HoldDungeon = "daggerfall/location/17/0/dungeon";
     private const string City = "daggerfall/location/17/1";
     private const string CityExterior = "daggerfall/location/17/1/exterior";
+    private const string HoldWilderness = "daggerfall/location/17/0/wilderness";
+    private const string CityWilderness = "daggerfall/location/17/1/wilderness";
 
     /// <summary>The four exteriors, in catalog order: Test Manor's, Test Ruin's, Test Hold's and Test City's.</summary>
     private static readonly string[] ExteriorIds =
@@ -37,16 +39,23 @@ public sealed class DaggerfallExteriorSearchTests
         "Test City: 2 x 2 RMB blocks, 3 distinct, 1 not in BLOCKS.BSA"
     ];
 
-    /// <summary>What "Test City" matches, in catalog order: the city by its label, its exterior by its detail.</summary>
-    private static readonly string[] CityMatches = [City, CityExterior];
+    /// <summary>
+    ///     What "Test City" matches, in catalog order: the city by its label, its exterior and its wilderness by their
+    ///     details.
+    /// </summary>
+    private static readonly string[] CityMatches = [City, CityExterior, CityWilderness];
 
     /// <summary>
-    ///     What "Test Hold" matches, in catalog order: the keep by its label, its exterior and its dungeon by their details.
+    ///     What "Test Hold" matches, in catalog order: the keep by its label, its exterior, its dungeon and its wilderness by
+    ///     their details.
     /// </summary>
-    private static readonly string[] HoldMatches = [Hold, HoldExterior, HoldDungeon];
+    private static readonly string[] HoldMatches = [Hold, HoldExterior, HoldDungeon, HoldWilderness];
 
-    /// <summary>Test Hold's children, both shown by the search because both match.</summary>
-    private static readonly string[] HoldChildren = [HoldExterior, HoldDungeon];
+    /// <summary>Test City's children, both shown by the search because both match.</summary>
+    private static readonly string[] CityChildren = [CityExterior, CityWilderness];
+
+    /// <summary>Test Hold's children, all shown by the search because all match.</summary>
+    private static readonly string[] HoldChildren = [HoldExterior, HoldDungeon, HoldWilderness];
 
     /// <summary>
     ///     Every exterior keeps the label "Exterior" and its detail opens with its location entry's label and a colon, the
@@ -74,8 +83,8 @@ public sealed class DaggerfallExteriorSearchTests
 
     /// <summary>
     ///     Searching a location's name returns its exterior, a child the search shows only because it matches: "Test City"
-    ///     matches the city and its exterior, and "Test Hold" the keep, its exterior and its dungeon, the GUI's "Daggerfall"
-    ///     case. With the old detail (the grid alone) "Test City" matched the city only and hid its exterior, so this fails
+    ///     matches the city, its exterior and its wilderness, and "Test Hold" the keep, its exterior, its dungeon and its
+    ///     wilderness, the GUI's "Daggerfall" case. With the old detail (the grid alone) "Test City" matched the city only and hid its exterior, so this fails
     ///     there; and "Test Hold" leaves Test City's exterior hidden, so a filter that showed every entry fails too.
     /// </summary>
     [Fact]
@@ -88,7 +97,7 @@ public sealed class DaggerfallExteriorSearchTests
 
         Assert.DoesNotContain("City", Entry(catalog, CityExterior).Label, StringComparison.OrdinalIgnoreCase);
         Assert.Equal(CityMatches, catalog.Entries.Where(cityFilter.Matches).Select(static entry => entry.Id));
-        Assert.Equal(CityExterior, Assert.Single(cityFilter.GetVisibleChildren(City)).Id);
+        Assert.Equal(CityChildren, cityFilter.GetVisibleChildren(City).Select(static entry => entry.Id));
         Assert.Equal(HoldMatches, catalog.Entries.Where(holdFilter.Matches).Select(static entry => entry.Id));
         Assert.Equal(HoldChildren, holdFilter.GetVisibleChildren(Hold).Select(static entry => entry.Id));
         Assert.False(holdFilter.IsVisible(Entry(catalog, CityExterior)));
