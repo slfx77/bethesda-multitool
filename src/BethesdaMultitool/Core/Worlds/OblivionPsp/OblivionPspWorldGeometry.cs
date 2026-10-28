@@ -77,6 +77,7 @@ internal sealed record OblivionPspWorldGeometry(
         }
 
         var bytes = install.Read(zone.Entry);
+        zone.ContentReceipt.RequireSameContent(bytes);
         cancellationToken.ThrowIfCancellationRequested();
         var world = RwWorldReader.TryRead(zone.WorldPayload(bytes), out var error, cancellationToken) ??
                     throw new InvalidDataException("The world of " + zone.EntryName + " no longer reads: " + error);
@@ -92,7 +93,9 @@ internal sealed record OblivionPspWorldGeometry(
         OblivionPspLiveDictionary? loose = null;
         if (zone.LooseDictionary is { } looseEntry)
         {
-            var dictionary = OblivionPspWorldTextures.ReadLooseDictionary(install, looseEntry, install.Read(looseEntry),
+            var looseBytes = install.Read(looseEntry);
+            zone.LooseDictionaryReceipt.RequireSameContent(looseBytes);
+            var dictionary = OblivionPspWorldTextures.ReadLooseDictionary(install, looseEntry, looseBytes,
                 out var looseError);
             loose = OblivionPspLiveDictionary.Loose(looseEntry.Name, dictionary, looseError);
         }

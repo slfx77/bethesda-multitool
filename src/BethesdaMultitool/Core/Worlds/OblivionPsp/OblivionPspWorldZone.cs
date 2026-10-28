@@ -207,10 +207,19 @@ internal sealed class OblivionPspWorldZone
     {
         Entry = entry;
         Key = OblivionPspWorldIds.Key(entry.Name);
+        ContentReceipt = OblivionPspWorldContentReceipt.Missing(entry.Name);
+        LooseDictionaryReceipt = OblivionPspWorldContentReceipt.Missing(
+            entry.Name + OblivionPspWorldInstall.DictionaryExtension);
     }
 
     /// <summary>The pack entry.</summary>
     public OblivionPspArchiveEntry Entry { get; }
+
+    /// <summary>The hash and outcome of the exact zone bytes used to build this catalog.</summary>
+    public OblivionPspWorldContentReceipt ContentReceipt { get; private set; }
+
+    /// <summary>The same-read receipt of the fresh-entry ZoneTXD, including its absence or malformed content.</summary>
+    public OblivionPspWorldContentReceipt LooseDictionaryReceipt { get; private set; }
 
     /// <summary>The lower-case entry name, the zone's key.</summary>
     public string Key { get; }
@@ -332,7 +341,12 @@ internal sealed class OblivionPspWorldZone
         var zone = new OblivionPspWorldZone(entry);
         var bytes = install.Read(entry);
         cancellationToken.ThrowIfCancellationRequested();
+        zone.ContentReceipt = OblivionPspWorldContentReceipt.Read(entry, bytes);
         zone.Refusal = zone.ReadContent(install, bytes, persistent, cancellationToken);
+        if (zone.Refusal is not null)
+        {
+            zone.ContentReceipt = zone.ContentReceipt with { Outcome = "malformed" };
+        }
         return zone;
     }
 
@@ -523,7 +537,12 @@ internal sealed class OblivionPspWorldZone
         LooseDictionary = install.LooseDictionary(Entry.Name);
         if (LooseDictionary is { } loose)
         {
-            var dictionary = OblivionPspWorldTextures.ReadLooseDictionary(install, loose, install.Read(loose), out var error);
+            var looseBytes = install.Read(loose);
+            var receipt = OblivionPspWorldContentReceipt.Read(loose, looseBytes);
+            var dictionary = OblivionPspWorldTextures.ReadLooseDictionary(install, loose, looseBytes, out var error);
+            LooseDictionaryReceipt = dictionary is null
+                ? receipt with { Outcome = "malformed" }
+                : receipt;
             looseDictionary = OblivionPspLiveDictionary.Loose(loose.Name, dictionary, error);
             if (dictionary is null)
             {

@@ -279,6 +279,7 @@ internal sealed class ClassicWorldMapPane : IAsyncDisposable
         await Task.Yield();
         // The background catalog load still reads the source: it is canceled above and drained before the source goes.
         await DrainCatalogLoadAsync();
+        if (_host is { } host) await host.ClearSourceAsync();
         if (_source is { } source)
         {
             await source.DisposeAsync();
@@ -354,6 +355,10 @@ internal sealed class ClassicWorldMapPane : IAsyncDisposable
         }
 
         var host = new WorldViewerHost();
+        host.SetCatalogThumbnailProviderFactory(static source =>
+            source is ClassicWorldSource classic && classic.Profile.Game == BethesdaGame.OblivionPsp
+                ? new ClassicWorldThumbnailProvider(classic)
+                : null);
         NativeResourcesRetired = false;
         host.SetPresentationActive(_active);
         _host = host;
@@ -549,6 +554,7 @@ internal sealed class ClassicWorldMapPane : IAsyncDisposable
         }
         if (_host is { } host)
         {
+            await host.ClearSourceAsync();
             await host.DisposeAsync();
             _slot.Content = null;
             _host = null;

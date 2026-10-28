@@ -1,4 +1,5 @@
 using BethesdaMultitool.Core.Games;
+using Slfx77.Multitool.Core.Caching;
 using Slfx77.Multitool.Core.Worlds;
 
 namespace BethesdaMultitool.Core.Worlds;
@@ -30,7 +31,7 @@ namespace BethesdaMultitool.Core.Worlds;
 ///         loads throw <see cref="ObjectDisposedException" />, which the host reports as a stale load.
 ///     </para>
 /// </remarks>
-internal sealed class ClassicWorldSource : IWorldDocumentSource, IAsyncDisposable
+internal sealed class ClassicWorldSource : IWorldDocumentSource, IClassicWorldThumbnailIdentitySource, IAsyncDisposable
 {
     private readonly ClassicWorldAdapter _adapter;
     private readonly Lock _sync = new();
@@ -111,6 +112,18 @@ internal sealed class ClassicWorldSource : IWorldDocumentSource, IAsyncDisposabl
     {
         ArgumentNullException.ThrowIfNull(entry);
         return Inner().LoadSceneAsync(entry, cancellationToken);
+    }
+
+    /// <inheritdoc />
+    public ValueTask<ThumbnailCacheKey?> GetThumbnailKeyAsync(WorldEntry entry,
+        CancellationToken token = default)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+        token.ThrowIfCancellationRequested();
+        var inner = Inner();
+        return inner is IClassicWorldThumbnailIdentitySource thumbnails
+            ? thumbnails.GetThumbnailKeyAsync(entry, token)
+            : ValueTask.FromResult<ThumbnailCacheKey?>(null);
     }
 
     /// <summary>
