@@ -316,41 +316,59 @@ esm actor-details <source> <form-id> [--level N [--seed S]] [--output <new.json>
 #     GUID packet, 8-byte zero terminator; CSystemCommands 0 = attach GUID, 1 = RwMatrix (rows right, up, at, pos; ROW
 #     vectors), collected across both system sections. Frame AS STORED: right-handed, +Y up, CCW fronts, v = 0 top
 #     (legible sign text; never mirror). Textures bind by name, ASCII a..z FOLDED, as the game's find does (TEXTURE
-#     BINDING block below; June 2006 keeps its loose NAME.txd). RwWorldReader strict (tiling, counts, BINMESH strips ==
-#     list); OblivionPspWorld* adapter (map from above, markers, scene at spawner "1").
+#     BINDING block below; June 2006 binds in G, its loose NAME.txd, as on a fresh entry). RwWorldReader strict (tiling,
+#     counts, BINMESH strips == list); OblivionPspWorld* adapter (map from above, markers, scene at spawner "1").
 #     Assets maps a file to its zone through the leaf's LAYER SOURCE (assets preview rework B2): a build tree mounts GR.ARC
 #     at the tree root, so a member's path has no pack segment (OblivionPspWorldDocumentSource.EntryForLayeredAsset). That
 #     mapping names every member, zone or not, so it is the one adapter that is NOT exact: Open in Map Viewer waits for
 #     the catalog. An image install shows GR.ARC as one leaf, so no zone has an Assets node there.
-#   ⚑⚑ Oblivion PSP TEXTURE BINDING READ (2026-10-26; investigator + binding verifier
-#     TestOutput/psp-2006-11-21-textures-20261026/verify; docs/formats/oblivion-psp-texture-binding-20261026.md): a
-#     material binds ONCE, at its stream read, through RenderWare's DEFAULT find (2006-11-21 EBOOT 0x20B390, 2007-1-11
-#     BOOT.BIN 0x218370; nothing replaces it) with NO current dictionary (handler A clears it after each dictionary,
-#     0xAD578 / 0xB3B54): every LIVE dictionary NEWEST FIRST (Create links at the head), ASCII a..z folded, first match;
-#     inside a dictionary the LAST stored raster first (AddTexture inserts at the head). Live at a zone world's read:
-#     the zone's own dictionary (stored before its world, 61/61 and 71/71); still-referenced class and UI streams loaded
-#     after the boot streams (which ones is Open; BMT does not search them, and in the two read packs no world result
-#     depends on them: D3, D4); the PERSISTENT streams loaded once at boot and never released (2006-11-21 GlobalStream,
-#     Heads, Weapons, Effects, Body, Quests, 0x141DC0; 2007-1-11 twelve, 0x14D80C); G (ZoneTXD '%s-%s.txd' / '%s.txd'
-#     only; none ships). ⛔ Every other zone is RELEASED AND PURGED before the next zone's stream loads (0x85D40 /
-#     0x8BE0C), so a name only another zone holds binds NULL and draws untextured, AS IN THE GAME: 2006-11-21 binds 50
-#     of its 1,483 cross-entry references (Body: GlenpointOb_1 30, Glenpoint_5 20) and leaves 1,433 untextured
-#     (GlenpointOb_2/3/4 are AnticlereOb_2/3/4's worlds byte for byte with EMPTY dictionaries; RhaltaOb_7's RP_Chain);
-#     2007-1-11 binds its 30 (Body). Near misses: any-entry first match (1,483), previous zone still live, oldest first
-#     (Heads); own entry only binds 0. BMT (OblivionPspTextureChain, OblivionPspPersistentStreamTable): a pack whose
-#     DIRECTORY SHA-256 (header + records + names; OblivionPspArchive.DirectorySha256) names a read build searches own,
-#     then the persistent dictionaries newest first, then the loose NAME.txd; every other pack (2006-6-9, 2007-1-31,
-#     2007-2-1, 2007-4-27: lists not read) keeps own + loose and reports the rest (texture-unresolved, a warning,
-#     today's text plus "this build's persistent streams are not read"). In a COMPLETE chain (recognized, every
-#     dictionary and raster name read, no own dictionary sharing a persistent resource GUID; retail: every zone) a name
-#     no live dictionary holds is Information (texture-unbound), never a first match; an incomplete one reports the miss
-#     as unresolved, warns a binding past the unread part (texture-binding-uncertain) and the document once
-#     (persistent-streams-unread). ⚠ Unbound rests on D3, a measurement (no non-zone, non-persistent stream holds an
-#     unbound name; OblivionPspWorldRetailTests.UnboundNames_NoClassOrUiStreamHoldsThem): add a table row only with it.
-#     ⚠ Placed models bind the same way (2006-11-21 3 effect keys, Effects; 2007-1-11 CharTestSix's 37 armor keys,
-#     BipedArmour, 'Hrud' = raster 39, the LAST stored of two, and 1, Effects2), Assumed that no class or UI stream
-#     loaded after the persistent ones holds the name (native row textures/persistent-binding). Open: the other four
-#     builds' persistent lists (a small follow-up RE).
+#   ⚑⚑ Oblivion PSP TEXTURE BINDING READ in all six builds (2026-10-26 and 2026-10-27; investigators + verifiers;
+#     docs/formats/oblivion-psp-texture-binding-20261026.md): a material binds ONCE, at its stream read, through
+#     RenderWare's DEFAULT find (2006-11-21 EBOOT 0x20B390, 2007-1-11 BOOT.BIN 0x218370; 2006-6-9, 2007-1-31 and
+#     2007-2-1 run masked-identical copies, 2007-4-27 another compile of the same rule, emulated; nothing replaces it)
+#     with NO current dictionary (handler A clears it after each dictionary, 0xAD578 / 0xB3B54): every LIVE dictionary
+#     NEWEST FIRST (Create links at the head), ASCII a..z folded, first match; inside a dictionary the LAST stored
+#     raster first (AddTexture inserts at the head), but in G the FIRST stored (ZoneTXD's move, 2006-6-9 0xC9A80,
+#     emulated). Live at a zone world's read: the zone's own dictionary (stored before its world, 61/61 and 71/71,
+#     72/72, 72/72, 3/3; 2006-6-9's zones hold none); still-referenced class and UI streams loaded after the boot
+#     streams (which ones is Open; BMT does not search them, and in the four packs that leave a name unbound no world
+#     result depends on them: D3, D4); the PERSISTENT streams loaded once at boot and never released (2006-11-21
+#     GlobalStream, Heads, Weapons, Effects, Body, Quests, 0x141DC0; 2007-1-11, 2007-1-31 and 2007-2-1 twelve,
+#     0x14D80C / 0x14DEA8 / 0x14DF24; 2007-4-27 GlobalStream, PlayerAnimations, JournalDependant, Heads, Weapons,
+#     Effects, Biped, ThirdPerson, Quests, 0x1C7378; 2006-6-9 GlobalStream alone, 0x131860, flag +0x18 of its smaller
+#     stream object; each loader run as game code, its gates admitting all; 2007-4-27's owner-destructor release sites
+#     are unread, and no 2007-4-27 binding depends on its tail); G, the oldest, filled only by ZoneTXD ('%s-%s.txd'
+#     (old, new) when a zone is current, the purge flag clear and the pack holds it, else '%s.txd'; only 2006-6-9 ships
+#     .txd files). ⛔ Every other zone's own dictionaries are RELEASED AND PURGED before the next zone's stream loads
+#     (0x85D40 / 0x8BE0C), so a name only another zone holds binds NULL and draws untextured, AS IN THE GAME (in
+#     2006-6-9 the previous zone's ZoneTXD textures stay in G until the PostPurge after the next zone's load):
+#     2006-11-21 binds 50 of its 1,483 cross-entry references (Body: GlenpointOb_1 30, Glenpoint_5 20) and leaves 1,433
+#     untextured (GlenpointOb_2/3/4 are AnticlereOb_2/3/4's worlds byte for byte with EMPTY dictionaries; RhaltaOb_7's
+#     RP_Chain); 2007-1-11 binds its 30 (Body); no world result of the other four builds changes. Near misses: any-entry
+#     first match (1,483), previous zone still live, oldest first (Heads); own entry only binds 0. BMT
+#     (OblivionPspTextureChain, OblivionPspPersistentStreamTable, all six rows): a pack whose DIRECTORY SHA-256
+#     (header + records + names; OblivionPspArchive.DirectorySha256) names a read build searches own, then the
+#     persistent dictionaries newest first, then G; a pack outside the table (none in the corpus) keeps own + loose and
+#     reports the rest (texture-unresolved, a warning, plus "this build's persistent streams are not read"). In a
+#     COMPLETE chain (recognized, every dictionary and raster name read, no own dictionary sharing a persistent resource
+#     GUID; retail: every zone) a name no live dictionary holds is Information (texture-unbound), never a first match;
+#     an incomplete one reports the miss as unresolved, warns a binding past the unread part (texture-binding-uncertain)
+#     and the document once (persistent-streams-unread). ⚠ Unbound rests on D3, a measurement (no non-zone,
+#     non-persistent stream holds an unbound name; OblivionPspWorldRetailTests.UnboundNames_NoClassOrUiStreamHoldsThem
+#     pins it for 2006-11-21, 2007-1-11, 2007-1-31 and 2007-2-1; vacuous in 2006-6-9 and 2007-4-27): add a table row
+#     only with it. ⚠ 2006-6-9's zones bind in G, which BMT searches as on a FRESH ENTRY (the loose NAME.txd alone:
+#     ZoneTXD 0x9B234 loads '%s.txd' with no zone current or the purge flag set). On the retail zone-to-zone changes
+#     (purge flag 0) the game loads '%s-%s.txd' (each shipped one is the destination's set minus the source's) in front
+#     of the previous zone's G textures, which the PostPurge after the synchronous load prunes: every copy decodes as
+#     BMT's (1,039 world references, 23 placed keys), only the binding identity differs (native row
+#     textures/zonetxd-fresh-entry, binding Assumed: no read path is known to reach 1_2_Crypt's fresh entry, and a
+#     CEnemyBehaviour.PrisonGuard still live after 1_1_Prison would recolor 8 of its 10 warrior references; Open:
+#     template streams across a zone change). ⚠ Placed models bind the same way (2006-11-21 3 effect keys, Effects;
+#     2007-1-11 CharTestSix's 37 armor keys, 2007-1-31 and 2007-2-1 its 31, BipedArmour, 'Hrud' = raster 39, the LAST
+#     stored of two, and 1, Effects2; the other 8 cross-entry RWS keys of 2007-1-31 / 2007-2-1, held only by other
+#     zones, draw untextured), Assumed that no class or UI stream loaded after the persistent ones holds the name
+#     (native row textures/persistent-binding: 6 of the 31 tail names of 2007-1-31 / 2007-2-1, 32 keys, have
+#     CEnemyBehaviourLoot copies that decode differently).
 #   ⚑⚑ Oblivion PSP PLACED OBJECTS in each zone's model (2026-10-19; binding verifier
 #     TestOutput/oblivion-psp-placed-objects-re-20261016-verify/VERDICT.txt section 5 and corrections C1..C7;
 #     docs/formats/oblivion-psp-placed-objects-20261019.md): 13 drawn classes draw their FIRST rwID_CLUMP
@@ -1603,9 +1621,8 @@ classic map export <file> -o <dir>         # Arena: textured top view PNG (below
 #   zone's own CColorLight world lights, flags & 2) = prelit + trunc(255 A [x M with 0x40]) + DMC x light x N.L,
 #   greybox Pp 0 (2007-1-31: 43 of 72 zones lit, Rhalta_2 +30); a world without flag 0x20 draws every sector unlit
 #   (0x1F3848, none in retail). ⚠ 2007-4-27 lights put a NAME at command 0; the layout is decided ONCE PER PACK
-#   (Assumed: retail cannot tell it from a per-zone choice). Binding READ for 2006-11-21 and 2007-1-11 (TEXTURE BINDING
-#   block above); the own entry, then the loose NAME.txd, Assumed for the four builds whose persistent stream lists are
-#   not read. ⚠ Shared lowers no blend + alpha test pair: the GE state (ALPHA 0xDF000032 with ATST 0xDBFF0006, depth,
+#   (Assumed: retail cannot tell it from a per-zone choice). Binding READ for all six builds (TEXTURE BINDING block
+#   above). ⚠ Shared lowers no blend + alpha test pair: the GE state (ALPHA 0xDF000032 with ATST 0xDBFF0006, depth,
 #   cull, draw order) is a native row (bmt.oblivionpsp.world.render-state). The 2D map keeps the stored colors (owner
 #   call).
 # ⚑ Oblivion PSP FRAME CLEAR READ (classic-frame-clears-20261022.md section 4): the 2007-1-31 camera controller
