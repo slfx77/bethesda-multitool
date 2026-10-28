@@ -1458,10 +1458,13 @@ classic dungeon export <ARENA2|dir> -e NAME -o <dir>  # Assemble a WHOLE dungeon
 #   Open), and the town automap's code 117 in the sky's entry 3 (BMT keeps PAL.RAW's).
 #   ⚑ Daggerfall TEXTURE SAMPLING: its XnGine models and its flats declare NEAREST samplers (`52285f1dc`;
 #   XnGineModelTextures, where Battlespire's and Redguard's models keep automatic filtering, and DaggerfallSceneFlats),
-#   and Explore > Maps opens a Daggerfall source with the 3D view's distant filtering (display mipmaps) OFF, every other
-#   classic world ON (`c990cb0a1`; ClassicWorldMapPane.PresenterOptions): the source's default applies when it opens or
-#   reloads, before its first entry, and a manual choice holds across that source's entries (GUI-accepted 2026-10-27,
-#   TestOutput/daggerfall-filter-default-20261027/qualification.json).
+#   and Explore > Maps opens a Daggerfall or Shadowkey source with the 3D view's distant filtering (display mipmaps)
+#   OFF, every other classic world ON (`c990cb0a1`, Shadowkey since `d1500069b`: 6r51.app point-samples every surface,
+#   0x1005116C / 0x10056288; ClassicWorldMapPane.PresenterOptions): the source's default applies when it opens or
+#   reloads, before its first entry, and a manual choice holds across that source's entries (Daggerfall GUI-accepted
+#   2026-10-27, TestOutput/daggerfall-filter-default-20261027/qualification.json; Shadowkey's GUI acceptance is open:
+#   the commit leaves the interactive gates separate). ⚠ `render classic-world` does not read this pane option: it
+#   point-samples only under --faithful.
 #   Daggerfall SAVEn slots (`Core/Formats/Daggerfall/DaggerfallSaveSlot`, Bucket-B only — Steam ships
 #     SAVE0..SAVE5 as autocloud stubs, so a slot is recognised by SAVETREE.DAT, never by the directory).
 #     `SAVETREE.DAT` tiles EXACTLY: 19-B header (i32 version 0x126, i32 X/Y/Z, u16 index of the current
@@ -1861,7 +1864,8 @@ classic map export <BoS install|disc image|level .DDF/.CLP> [-e <level>] -o <dir
 #   & 3 adds ROWS (the bank pointers are row offsets). ⚠⚠ NOT per-pixel Gouraud: a scanline span whose end lights differ
 #   by at most 0x800 draws at ONE row, (La + Lb) >> 9 (84.9% of triangles at zero view distance), and only steeper spans
 #   step per pixel, screen-affine (read by the design review in the verifier's listing, not emulated). The game never
-#   opens a .pal. Zone camera proper: (X, row, height) +Z-up right-handed is unmirrored (the placement mirror is open).
+#   opens a .pal. Zone camera proper: (X, row, height) +Z-up right-handed is unmirrored (the placement mirror is read:
+#   see PLACED MESHES AND SKY below).
 #   BMT: the static union, single-sided; roofs and sky lids ON in layer sets shadowkey.zone.roofs / .sky-lids (1,151 /
 #   1,083 sit below BMT's 819-unit walk eye; camera +0x224 unread); only zero-area triangles dropped, edge-on slivers
 #   kept (⛔ an axis test dropped 1,285 visible ones), inverted ones dropped unless flag 0x08 walls / 0x04 floors; light
@@ -1870,6 +1874,38 @@ classic map export <BoS install|disc image|level .DDF/.CLP> [-e <level>] -o <dir
 #   a zone whose visible surface has a texture shift 8..31 keeps the height ramp (c0357b458 bound; retail 1..7).
 #   Bucket B: ShadowkeyZoneTexturesRetailTests pins every zone's terrain and floor-plan digests; gate 2's Hop A checks
 #   each light-row variant image at 128 x 128 (c0357b458; a 256 x 64 reshape of the same indices passed before).
+# ⚑⚑ Shadowkey PLACED MESHES AND SKY READ from 6R51.APP (2026-10-27, investigators + binding verifier, `d1500069b`;
+#   docs/formats/shadowkey-6r51-entity-composite-20261027.md): the mesh drawer 0x10056EB0 draws record vertex v at
+#   E (s v) + (x, (s16) z - 64, y) in (x, height, row), E = Ry(Angle2 + 0x8000) Rx(+Angle0) Rz(-Angle1) (0x10073A70,
+#   binary angles; the unique match of 1,296 products), s = s16 +0x5E / 256; in BMT's (x, row, height) that is the old
+#   proper map with the record's x MIRRORED (36 of 36 yaws), so BMT's reader negates record x and writes each face's
+#   corners (T0, T2, T1) (ShadowkeyRecordHandedness, every mesh document and the Assets preview) and PlacementMatrix
+#   stays proper: Scale x RotZ(A1) x RotX(A0) x MeshToZone x RotZ(-A2) x T(x, y, (s16) z - 64), angles and scale read
+#   s16, exact sines rounded once (the 8.8 table and its truncations not reproduced). ⛔ "The x mirror is not measured
+#   (248 against 251)" is superseded: 375 of 380 thin doors hang in their doorways under the game's composite, 19
+#   without the mirror; an all-vertex blocked score cannot tell them apart. The -64 (0x10057190) hits every entity but
+#   the camera's own (no kind, model or models.txt term). Heights: 1,467 of the 1,531 kind-2 rows on open cells are
+#   stored exactly 128 above the engine floor 0x1001BD50 (integer bilinear under cell flag 0x04, else the flat +2;
+#   ShadowkeyFloorQuery), the mob move clamp's target; that the clamp runs only while a kind-2/7 mob moves and that
+#   SetMob writes stats only are PARTIAL, so nothing settles a placement at load: under the read rules 1,256 of the
+#   1,531 creatures stand 16 to 64 above the floor at frame 0 (rats +42); 157 float higher and 98 sink (the drawn frame
+#   +0x70 >> 8 and a device capture are Open). Id-1 .ent rows (42, two a zone) are the camera start (0x10025C64) and an
+#   id below 1 creates nothing: neither is composed (their 2D dots stay). Sky: the same E with +0xB6 - 0x4000, scale
+#   0x200, lifted 270 from the eye (SkyMatrix: rows [0 -2 0] [0 0 2] [-2 0 0], t (0, 0, 270)). Faces: one unconditional
+#   screen-winding cull (0x100566D0): single-sided; the 4 clockwise closed records show their insides in the game
+#   (ReversedWinding is Information). Texels: point sampled (every Shadowkey sampler Nearest); ⛔ a mesh skin's v wraps
+#   at the WIDTH, not h (one mask, 0x1005116C; Read only): startooth and urn (32 x 64) build 32 x 32 images, the unshown
+#   rows in bmt.shadowkey.mesh.unshown-rows, whole-row chunks of at most 120,000 texels, each with its exact source
+#   extent and SHA-256 (ShadowkeyModelNativeState.UnusedValuesPerRow;
+#   ShadowkeyMeshModelReaderTests.ALargeTallSkin_RetainsEveryUnshownTexelInBoundedNativeRows). Not modeled: flags +0x86
+#   (taken as clear, Inferred), the drawn animation frame (frame 0), the deck rule 0x1001BEAC. Bucket B:
+#   ShadowkeyEntityCompositeRetailTests.
+#   ⚠ OPEN owner calls: D9, the walk collides with the placed meshes, so the doors in their doorways now block it (the
+#     review page recommends walking through doors, kind 11 left out of the walk, as Arena's doors are passable; not
+#     decided, so doors stay colliders until the owner answers); D10, props sink where they are stored low, faithful
+#     under the read rules (of the composed kind-1 placements, 800 sit more than 64 below the floor and 1,172 between 16
+#     and 64 below; weaponrack.bin puts 846 of 2,940 vertices into walls), recommended: keep the game's placement; to be
+#     acknowledged before the capture is re-accepted.
 # ⚑ Oblivion PSP WORLD MATERIALS AND LIGHTS READ from the EBOOT (`c4c75c04`; materials investigator + binding
 #   verifier, TestOutput/oblivion-psp-materials-verify-20261014/REPORT.md section 3;
 #   docs/formats/oblivion-psp-world-materials-20261015.md): the GE samples by the BOUND RASTER's +0x68 word, never the
