@@ -16,8 +16,9 @@ namespace BethesdaMultitool.Core.Modeling.Shadowkey;
 ///     <para>
 ///         The document: one scene whose roots are the skin nodes; the UV-domain geometry of
 ///         <see cref="ShadowkeyMeshModelGeometry" />; one image, one material and one mesh per skin
-///         (<see cref="ShadowkeyModelImages" />, <see cref="ShadowkeyMeshModelLayers" />); one repeating sampler (UVs reach
-///         7.875 x the texture); in the Standalone shape the frame targets and one clip per sequence
+///         (<see cref="ShadowkeyModelImages" />, <see cref="ShadowkeyMeshModelLayers" />); one repeating, point-sampled
+///         sampler (UVs reach 7.875 x the texture; the mesh rasterizers fetch one texel with no blend, 0x1005116C, and
+///         the sky span loop likewise, 0x10056288); in the Standalone shape the frame targets and one clip per sequence
 ///         (<see cref="ShadowkeyMeshModelAnimation" />), driving every skin's node; the units and basis of
 ///         <see cref="ShadowkeyModelUnits" />; the native rows (<see cref="ShadowkeyModelNativeState" />) and the
 ///         diagnostics.
@@ -31,10 +32,19 @@ namespace BethesdaMultitool.Core.Modeling.Shadowkey;
 ///         (<see cref="ShadowkeyModelNativeState.DisplayedTexelSampling" />). A sky shows the fixed 256 x 256 window of its
 ///         own drawer (<see cref="ShadowkeyMesh.SkyTexels" />: one word past the stored texels on a counted sky, two on an
 ///         uncounted one, the header ignored, its texture coordinates divided by 256), as one image, unkeyed and opaque.
-///         Single-sided is Assumed: no field of the record states culling, and faces are emitted as stored. 75 of
-///         the 79 closed retail records wind counter-clockwise seen from outside under the right-handed basis; the other 4
-///         carry <see cref="ShadowkeyModelDiagnostics.ReversedWinding" /> because a single-sided material culls their
-///         outside (cut-2 review finding 5; single against double-sided for them is an owner decision).
+///         Every shape shows the record mirrored in x with each face's corners reversed, as the game draws it
+///         (<see cref="ShadowkeyRecordHandedness" />), the sky too. A pack record's image holds the rows the game shows,
+///         min(w, h): the rasterizers mask v with the WIDTH's mask (<see cref="ShadowkeyMeshTexelFetch" />), so a skin
+///         taller than wide never shows its other rows (they stay in the record and in the native row
+///         <see cref="ShadowkeyModelNativeState.MeshUnshownRowsKind" />).
+///     </para>
+///     <para>
+///         Single-sided is Read (2026-10-27): the mesh drawer culls by screen winding before every rasterizer
+///         (0x100566D0..0x10056728, a face drawn only when its screen-space cross product is positive, unconditionally),
+///         and the mirror with reversed corners keeps the face set it draws. 75 of the 79 closed retail records wind
+///         counter-clockwise seen from outside as stored; the other 4 carry <see cref="ShadowkeyModelDiagnostics.ReversedWinding" />
+///         (Information): the game draws their insides, and so does the document. The sky's own span loop is not verified
+///         to cull (single-sided Assumed for the sky).
 ///     </para>
 ///     <para>
 ///         Before anything is built the record must be documentable (<see cref="RequireDocumentable" />): at least one
@@ -46,8 +56,9 @@ internal static class ShadowkeyMeshDocumentBuilder
 {
     /// <summary>The sidedness statement the mesh header row carries (its provenance).</summary>
     public const string SidednessEvidence =
-        "single-sided, Assumed: no field of the record states culling and faces are emitted as stored; 75 of 79 " +
-        "closed retail records wind counter-clockwise seen from outside under the right-handed basis";
+        "single-sided, Read: 6r51.app's mesh drawer culls by screen winding before every rasterizer " +
+        "(0x100566D0..0x10056728, D > 0 drawn, unconditional); the reader's mirror and corner reversal keep the face " +
+        "set it draws; the sky's own span loop is not verified (single-sided Assumed)";
 
     /// <summary>Builds the document.</summary>
     /// <param name="mesh">The parsed record.</param>
@@ -71,8 +82,11 @@ internal static class ShadowkeyMeshDocumentBuilder
         // A sky is drawn by its own drawer: a fixed 256 x 256 window at record word T + 4 whatever the header says, so it
         // has one image of that size and its texture coordinates are divided by 256 (ShadowkeyMesh.SkyTexels).
         var sky = shape == ShadowkeyMeshDocumentShape.Sky;
+        // A pack record's skin shows min(w, h) rows: the rasterizers mask v with the width's mask (0x1005116C).
         var textureWidth = sky ? ShadowkeyMesh.SkySide : mesh.Textures.Width;
-        var textureHeight = sky ? ShadowkeyMesh.SkySide : mesh.Textures.Height;
+        var textureHeight = sky
+            ? ShadowkeyMesh.SkySide
+            : ShadowkeyMeshModelGeometry.ShownRows(mesh.Textures.Width, mesh.Textures.Height);
         var geometry = ShadowkeyMeshModelGeometry.Build(mesh, animated, textureWidth, textureHeight, cancellationToken);
         var skins = shape is ShadowkeyMeshDocumentShape.Placement or ShadowkeyMeshDocumentShape.Sky
             ? 1
@@ -90,7 +104,11 @@ internal static class ShadowkeyMeshDocumentBuilder
         {
             cancellationToken.ThrowIfCancellationRequested();
             var (offset, length) = sky ? mesh.SkyTexelBlock() : mesh.DisplayedSkinTexelBlock(skin);
-            IReadOnlyList<ushort> texels = sky ? mesh.SkyTexels() : mesh.DisplayedSkinTexels(skin);
+            IReadOnlyList<ushort> texels = sky
+                ? mesh.SkyTexels()
+                : ShadowkeyMeshTexelFetch.ShownTexels(mesh.DisplayedSkinTexels(skin), mesh.Textures.Width,
+                    mesh.Textures.Height);
+            length = 2 * texels.Count;
             var skinName = ShadowkeyMeshModelLayers.SkinName(source.Name, skin);
             images.Add(ShadowkeyModelImages.Skin(skinName, texels, record.Slice(offset, length), textureWidth,
                 textureHeight, source.Locate(string.Create(CultureInfo.InvariantCulture, $"skin:{skin}"), offset, length),
@@ -125,7 +143,8 @@ internal static class ShadowkeyMeshDocumentBuilder
         var placement = shape == ShadowkeyMeshDocumentShape.Placement;
         return new ModelDocument(ShadowkeyModelFormatMetadata.MeshFormatId, source.Name,
             [new SceneDefinition(source.Name, layers.Roots)], layers.Nodes, meshes, materials, images,
-            [new SceneSampler(SceneTextureWrap.Repeat, SceneTextureWrap.Repeat)], animations,
+            [new SceneSampler(SceneTextureWrap.Repeat, SceneTextureWrap.Repeat, SceneTextureFilter.Nearest,
+                SceneTextureFilter.Nearest)], animations,
             sourceIdentity: source.SourceIdentity, diagnostics: Diagnostics(mesh, shape),
             units: placement ? ShadowkeyModelUnits.PlacementUnits : ShadowkeyModelUnits.Units,
             sourceBasis: placement ? ShadowkeyModelUnits.PlacementBasis : ShadowkeyModelUnits.MeshBasis,
@@ -219,12 +238,38 @@ internal static class ShadowkeyMeshDocumentBuilder
         {
             diagnostics.Add(ShadowkeyModelDiagnostics.Create(ShadowkeyModelDiagnostics.ReversedWinding,
                 string.Create(CultureInfo.InvariantCulture,
-                    $"the record is a closed surface whose frame-0 signed volume is negative (6V = " +
-                    $"{winding.SignedVolumeX6}), so its faces wind clockwise seen from outside under the right-handed " +
-                    $"basis; the single-sided material (Assumed) culls its outside in GLB and Blender. 4 of 79 closed " +
-                    $"retail records do this (door_5units_right, door_7units_right, woodenbucket, ax); that the mirrored " +
-                    $"_right doors shipped reversed suggests the engine does not cull them. Single or double-sided is an " +
-                    $"owner decision")));
+                    $"the record is a closed surface wound clockwise seen from outside as stored (6V = " +
+                    $"{winding.SignedVolumeX6}); 6r51.app's unconditional screen-winding cull (0x100566D0) draws its " +
+                    $"inside, and so does this single-sided document, as the game does (4 of the closed retail " +
+                    $"records: door_5units_right, door_7units_right, woodenbucket, ax)"),
+                SceneDiagnosticSeverity.Information));
+        }
+
+        var width = mesh.Textures.Width;
+        var height = mesh.Textures.Height;
+        if (height > width)
+        {
+            diagnostics.Add(ShadowkeyModelDiagnostics.Create(ShadowkeyModelDiagnostics.RowsNeverShown,
+                string.Create(CultureInfo.InvariantCulture,
+                    $"rows {width}..{height - 1} of each {width} x {height} skin are never shown: the drawer masks v " +
+                    $"with the width's mask (0x10056F9C, 0x1005116C), so the image holds the first {width} rows and a " +
+                    $"texture coordinate wraps there; the other rows stay in {ShadowkeyModelNativeState.MeshUnshownRowsKind}"),
+                SceneDiagnosticSeverity.Information));
+        }
+        else if (width > height && mesh.Uvs.Any(uv => uv.V > 256 * height))
+        {
+            diagnostics.Add(ShadowkeyModelDiagnostics.Create(ShadowkeyModelDiagnostics.RowsPastSkin,
+                string.Create(CultureInfo.InvariantCulture,
+                    $"a texture coordinate reaches past the skin's {height} rows: the game masks v with the width's " +
+                    $"mask ({width} rows) and reads the words after the skin there; the document repeats the skin")));
+        }
+
+        if (!ShadowkeyMeshTexelFetch.IsMaskedWidth(width))
+        {
+            diagnostics.Add(ShadowkeyModelDiagnostics.Create(ShadowkeyModelDiagnostics.WidthMaskUnmodeled,
+                string.Create(CultureInfo.InvariantCulture,
+                    $"the skin width {width} is not a power of two from 2 to 256: 6r51.app draws such a skin through a " +
+                    $"128-texel mask (0x10056F9C), which the document does not model")));
         }
 
         return diagnostics;

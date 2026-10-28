@@ -143,7 +143,8 @@ public sealed class ShadowkeyNeutralSceneAdapterTests
         var uvs = Adapt(Mesh(textureSize: 4)).Meshes[0].Primitives[0].Vertices;
 
         Assert.Equal(0f, uvs[0].TexCoord.X, 4);
-        Assert.Equal(0.25f, uvs[1].TexCoord.X, 4);
+        // Stored corner 1 is output corner 2 after the handedness change reverses the order to 0, 2, 1.
+        Assert.Equal(0.25f, uvs[2].TexCoord.X, 4);
     }
 
     [Fact]
@@ -153,8 +154,9 @@ public sealed class ShadowkeyNeutralSceneAdapterTests
         // the document intact; clamping it to 1.0 would move that corner onto the wrong part of the skin.
         var uvs = Adapt(Mesh(textureSize: 4)).Meshes[0].Primitives[0].Vertices;
 
-        Assert.Equal(2f, uvs[2].TexCoord.X, 4);
-        Assert.True(uvs[2].TexCoord.X > 1f, "A wrapped coordinate must not be clamped into range.");
+        // Stored corner 2 is output corner 1 after the handedness change reverses the order to 0, 2, 1.
+        Assert.Equal(2f, uvs[1].TexCoord.X, 4);
+        Assert.True(uvs[1].TexCoord.X > 1f, "A wrapped coordinate must not be clamped into range.");
     }
 
     [Fact]
@@ -164,6 +166,11 @@ public sealed class ShadowkeyNeutralSceneAdapterTests
 
         Assert.Equal(SceneTextureWrap.Repeat, sampler.WrapU);
         Assert.Equal(SceneTextureWrap.Repeat, sampler.WrapV);
+        // Point sampled, as 6r51.app's rasterizers fetch one texel with no blend (0x1005116C); the default sampler is
+        // the near miss.
+        Assert.Equal(SceneTextureFilter.Nearest, sampler.MinFilter);
+        Assert.Equal(SceneTextureFilter.Nearest, sampler.MagFilter);
+        Assert.NotEqual(new SceneSampler(SceneTextureWrap.Repeat, SceneTextureWrap.Repeat), sampler);
     }
 
     [Fact]
@@ -249,11 +256,15 @@ public sealed class ShadowkeyNeutralSceneAdapterTests
     public void SelectedFrameAndIndependentCornerIndicesSurviveEncodedGeometryAndWrap()
     {
         var document = Adapt(Mesh(frames: 2, independentCorners: true), frame: 1);
-        Vector3[] positions = [new(0, 100, 11), new(0, 0, 11), new(100, 0, 11)];
-        Vector2[] uvs = [new(0.25f, 0), new(2, 0.5f), Vector2.Zero];
+        // The face's corners (2, 0, 1) shown as 6r51.app draws the record: x negated, corners in the order 0, 2, 1.
+        // Near miss: the stored order and positions, [(0, 100, 11), (0, 0, 11), (100, 0, 11)].
+        Vector3[] positions = [new(0, 100, 11), new(-100, 0, 11), new(0, 0, 11)];
+        Vector2[] uvs = [new(0.25f, 0), Vector2.Zero, new(2, 0.5f)];
         var primitive = Assert.Single(Assert.Single(document.Meshes).Primitives);
         Assert.Equal(positions, primitive.Vertices.Select(vertex => vertex.Position));
+        Assert.NotEqual(new Vector3(100, 0, 11), primitive.Vertices[2].Position);
         Assert.Equal(uvs, primitive.Vertices.Select(vertex => vertex.TexCoord));
+        // The reversed corners keep the face's outward normal under the mirror.
         Assert.All(primitive.Vertices, vertex => Assert.Equal(Vector3.UnitZ, vertex.Normal));
         Assert.Empty(document.Animations);
         var encoded = Shared(document);
@@ -353,6 +364,59 @@ public sealed class ShadowkeyNeutralSceneAdapterTests
         return Assert.IsType<byte[]>(pixelView.ToByteArray(PixelMapping.RGBA));
     }
 
+    /// <summary>
+    ///     A skin taller than wide shows its first width rows, as 6r51.app's rasterizers mask v with the width's mask
+    ///     (0x1005116C): a 4 x 8 skin snapshots as a 4 x 4 image and V divides by 4 x 256. Near miss: V over the height
+    ///     (the 2026-10-12 document's rule) gives half the coordinate.
+    /// </summary>
+    [Fact]
+    public void ATallSkin_IsCroppedToItsShownRows()
+    {
+        var tall = TallMesh();
+
+        var document = Adapt(tall);
+
+        var png = Pixels(Assert.Single(document.Images).CopyContent());
+        Assert.Equal(4 * 4 * 4, png.Length);
+        var uvs = document.Meshes[0].Primitives[0].Vertices.Select(static vertex => vertex.TexCoord).ToArray();
+        // The third stored corner (2048, 512) is the second shown: u 2048 / 256 / 4 = 2, v 512 / 256 / 4 = 0.5.
+        Assert.Equal(new Vector2(2, 0.5f), uvs[1]);
+        Assert.NotEqual(512 / 256f / 8, uvs[1].Y);
+    }
+
+    /// <summary>The <see cref="Mesh" /> layout with a 4 x 8 skin (one skin, one frame, no sequence).</summary>
+    private static ShadowkeyMesh TallMesh()
+    {
+        var bytes = new List<byte>();
+
+        void U16(int value)
+        {
+            bytes.Add((byte)(value & 0xFF));
+            bytes.Add((byte)((value >> 8) & 0xFF));
+        }
+
+        foreach (var value in new[] { ShadowkeyMesh.FormatTag, 1, 3, 3, 1, 9, ShadowkeyMesh.HeaderTrailer })
+        {
+            U16(value);
+        }
+
+        foreach (var value in new[] { 0, 0, 0, 100, 0, 0, 0, 100, 0, 0, 0, 256, 0, 2048, 512, 0, 1, 2, 0, 1, 2 })
+        {
+            U16(value);
+        }
+
+        U16(1);
+        U16(4);
+        U16(8);
+        for (var texel = 0; texel < 32; texel++)
+        {
+            U16(0x0100 + texel);
+        }
+
+        U16(0);
+        return ShadowkeyMesh.Parse(bytes.ToArray(), "tall");
+    }
+
     private static void AssertEncodedRepeatSampler(ModelRoot encoded)
     {
         var channel = Assert.IsType<MaterialChannel>(Assert.Single(encoded.LogicalMaterials).FindChannel("BaseColor"));
@@ -370,21 +434,24 @@ public sealed class ShadowkeyNeutralSceneAdapterTests
     ///     6R51.APP 2026-10-12). fern.bin displays 693 key texels (MASK), arrow.bin none (OPAQUE). The pixel digests were
     ///     computed by a script of their own over the record words (TestOutput/shadowkey-colorkey-fix-20261012/scratch/
     ///     retail_pixel_hashes.py), which first reproduced the old pins below from the stored reading. Control: the stored
-    ///     reading's keyed digest (the pre-2026-10-12 pin) must not match.
+    ///     reading's keyed digest (the pre-2026-10-12 pin) must not match. Since 2026-10-27 the positions and UVs are the
+    ///     record as 6r51.app draws it (each triangle's corners in the order 0, 2, 1, x negated; V over min(w, h)): the new
+    ///     digests were computed from the record words by the entity-composite package's script (adapter_pins.py), which
+    ///     first reproduced the previous pins from the stored rule; both skins are square, so the pixels are unchanged.
     /// </summary>
     [Trait("Category", BucketBTestGuard.Category)]
     [Theory]
     [InlineData(0, "fern.bin",
         "05ca3d00f4277a85419a1d2d6c326e619771e273a95b333c72446308fd71ce6a",
-        "59af9cbd1cdcbaab64877cc6068a5d783877ca01fe5892ce098a0159601c0716",
-        "d9a45682a4782ae4a5e62418746a080951146f9e534b47372963d9bdc9ed42b7",
+        "fd67321634d2d7f24936228b895e3da0f3c80643c8d7a1c7bd6f915e55e58d41",
+        "36f497a3346c66cc6fb89836ba2b28dbd89d219c890fb5f9e36d7152dc5da346",
         "f42ecb52b5ea321d040d7c7703a98591271352c8cdb7e852452f39a92a3d408d",
         "e0b25e323b5fd62b3fec23dbe231fdb54c7067b430a307fabeade0836417ec3b",
         true)]
     [InlineData(175, "arrow.bin",
         "ab7d0963b256f8208100df97f6b3da7025ff146c32bc02fb8c19025a52cc234e",
-        "bbb0af6fd43aec414d9c74f16a0ba051dbc919bb9150f14946c3c84f585e1622",
-        "df28d68226a4574a9a468a4bbd3766844bb4162a9061bbb610c849c99eaf9813",
+        "8bec52a36a39a67237464192496f84eac1c16a85b74afa0c0638e5663fc1a997",
+        "59878d14a0e6024a111d23e2b1e281d7bd897d90d1a289f77385af0a6e3842e3",
         "fcf8230eeb3a35a95ebcc1efaf770ba363de4ab80b4973ebb86bc481e244752e",
         "22b1180ae9ef628816298ec0f4319a8b10ad9fc64b3932516f075c32d6bb869b",
         false)]

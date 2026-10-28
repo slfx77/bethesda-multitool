@@ -104,8 +104,8 @@ public sealed class ShadowkeyZoneModelReader : IModelSourceReader, IModelSourceF
             SourceProvenance = new SceneSourceProvenance(item.Reference.Path, zone.ZmpSha256),
             ReflectedFaces = composed.ReflectedFaces
         };
-        var coverage = ShadowkeyModelCoverage.Zone(item.Reference, zone.TextureBytes.Count,
-            placements.Select(static placement => placement.IsResolved).ToList(), zone.Sta is not null,
+        var coverage = ShadowkeyModelCoverage.Zone(item.Reference, zone.TextureBytes.Count, placements,
+            zone.Sta is not null,
             ShadowkeyModelCoverage.HasUnplacedPrototypes(zone.Map, zone.Prototypes.Count),
             zone.Surfaces.Any(static surface => surface.ScrollsU || surface.ScrollsV), cancellationToken);
         return new ModelReadResult(document, coverage);
@@ -189,23 +189,51 @@ public sealed class ShadowkeyZoneModelReader : IModelSourceReader, IModelSourceF
                     $"face's front axis are kept")));
         }
 
-        var resolved = placements.Where(static placement => placement.IsResolved).ToList();
+        // The placed composite (6r51.app, read 2026-10-27; docs/formats/shadowkey-6r51-entity-composite-20261027.md).
+        var resolved = placements.Where(static placement => placement.IsComposed).ToList();
         if (resolved.Count > 0)
         {
-            diagnostics.Add(ShadowkeyModelDiagnostics.Create(ShadowkeyModelDiagnostics.ChiralityAssumed,
+            var tilted = resolved.Count(static placement =>
+                unchecked((short)placement.Entity.Angle0) != 0 || unchecked((short)placement.Entity.Angle1) != 0);
+            diagnostics.Add(ShadowkeyModelDiagnostics.Create(ShadowkeyModelDiagnostics.PlacementComposite,
                 string.Create(culture,
-                    $"{resolved.Count} placements use the proper map (x, y, z) to (x, -z, y) and yaw -Angle2; the " +
-                    $"yaw sign, unit and the up and forward axes are measured, the x mirror is not (248 against 251 " +
-                    $"wins), so each placed mesh stays congruent to its own document")));
+                    $"{resolved.Count} placements drawn as 6r51.app's mesh drawer composes them (0x10056EB0): " +
+                    $"E = Ry(Angle2 + 0x8000) Rx(Angle0) Rz(-Angle1) (0x10073A70) on the record mirrored in x, " +
+                    $"translation (x, y, z - 64) (0x10057190); {tilted} carry Angle0 or Angle1; rotations are exact " +
+                    $"sines rounded once to float32, not the game's 8.8 sine table and its truncated products; the entity " +
+                    $"flags +0x86 that drop angles are taken as clear (Inferred: never set at load); no placement is " +
+                    $"settled (the mob floor clamp runs only while a mob moves, Read)"),
+                SceneDiagnosticSeverity.Information));
         }
 
-        var pitchRoll = resolved.Count(static placement => placement.Entity.Angle0 != 0 || placement.Entity.Angle1 != 0);
-        if (pitchRoll > 0)
+        var cameraStarts = placements.Count(static placement => placement.IsCameraStart);
+        if (cameraStarts > 0)
         {
-            diagnostics.Add(ShadowkeyModelDiagnostics.Create(ShadowkeyModelDiagnostics.PitchRollUnapplied,
+            diagnostics.Add(ShadowkeyModelDiagnostics.Create(ShadowkeyModelDiagnostics.CameraStartRows,
                 string.Create(culture,
-                    $"{pitchRoll} placements carry a non-zero Angle0 or Angle1; their axis and unit are not established, " +
-                    $"so they are kept in bmt.shadowkey.zone.placements and not applied")));
+                    $"{cameraStarts} rows with entity id 1 are the camera start InitLevel reads (0x10025C64), not " +
+                    $"entities; they are not composed and stay in bmt.shadowkey.zone.placements"),
+                SceneDiagnosticSeverity.Information));
+        }
+
+        var uncreated = placements.Count(static placement => !placement.IsCreated && !placement.IsCameraStart);
+        if (uncreated > 0)
+        {
+            diagnostics.Add(ShadowkeyModelDiagnostics.Create(ShadowkeyModelDiagnostics.UncreatedRows,
+                string.Create(culture,
+                    $"{uncreated} rows have an entity id below 1 read signed; InitLevel creates nothing for them " +
+                    $"(0x10025C64), so they are not composed and stay in bmt.shadowkey.zone.placements"),
+                SceneDiagnosticSeverity.Information));
+        }
+
+        var reflected = resolved.Count(static placement => unchecked((short)placement.Entity.RawScale) < 0);
+        if (reflected > 0)
+        {
+            diagnostics.Add(ShadowkeyModelDiagnostics.Create(ShadowkeyModelDiagnostics.ReflectedPlacements,
+                string.Create(culture,
+                    $"{reflected} placements carry an 8.8 scale with bit 15 set; the drawer reads +0x5E signed " +
+                    $"(0x10057284), so they are drawn reflected, as the game draws them; a presenter's culling of a " +
+                    $"reflected node is not checked against the game's screen-winding cull")));
         }
 
         var animated = resolved.Count(placement => zone.Pack.GetMesh(placement.Slot!.Value)!.FrameCount > 1);
@@ -214,7 +242,8 @@ public sealed class ShadowkeyZoneModelReader : IModelSourceReader, IModelSourceF
             diagnostics.Add(ShadowkeyModelDiagnostics.Create(ShadowkeyModelDiagnostics.StaticPlacements,
                 string.Create(culture,
                     $"{animated} placements resolve to animated records and are shown at frame 0; their clips are in " +
-                    $"the records' own documents (an .ent row names an entity, not a sequence; scripts drive it)")));
+                    $"the records' own documents (an .ent row names an entity, not a sequence; scripts drive it); the " +
+                    $"drawer draws frame +0x70 >> 8, which an Init block's idle animation sets (0x1005703C)")));
         }
 
         if (sky.TextureHeader == ShadowkeyTextureHeader.Uncounted)
@@ -240,11 +269,24 @@ public sealed class ShadowkeyZoneModelReader : IModelSourceReader, IModelSourceF
         {
             diagnostics.Add(ShadowkeyModelDiagnostics.Create(ShadowkeyModelDiagnostics.PlacedReversedWinding,
                 "placed slots " + string.Join(", ", reversed.Select(slot => slot.ToString(culture))) +
-                " are closed surfaces wound clockwise seen from outside; their single-sided materials (Assumed) cull " +
-                "their outsides in both writers (the owner decides single or double-sided)"));
+                " are closed surfaces wound clockwise seen from outside as stored; 6r51.app draws their insides " +
+                "(its unconditional screen-winding cull, 0x100566D0), and so does the zone",
+                SceneDiagnosticSeverity.Information));
         }
 
-        var unresolved = placements.Count - resolved.Count;
+        var tall = resolved.Select(static placement => placement.Slot!.Value).Distinct()
+            .Where(slot => zone.Pack.GetMesh(slot)!.Textures is { } textures && textures.Height > textures.Width)
+            .Order().ToList();
+        if (tall.Count > 0)
+        {
+            diagnostics.Add(ShadowkeyModelDiagnostics.Create(ShadowkeyModelDiagnostics.PlacedRowsNeverShown,
+                "placed slots " + string.Join(", ", tall.Select(slot => slot.ToString(culture))) +
+                " have skins taller than wide; each shows its first width rows, as 6r51.app's rasterizers mask v with " +
+                "the width's mask (0x1005116C)",
+                SceneDiagnosticSeverity.Information));
+        }
+
+        var unresolved = placements.Count(static placement => placement.IsCreated && !placement.IsResolved);
         if (unresolved > 0)
         {
             diagnostics.Add(ShadowkeyModelDiagnostics.Create(ShadowkeyModelDiagnostics.PlacementUnresolved,

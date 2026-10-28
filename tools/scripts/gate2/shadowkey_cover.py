@@ -29,6 +29,17 @@ its ``-verify-`` sibling): it ignores the texture header and shows a fixed 256 x
 uncounted one, run on into the sequence words, unkeyed; its texture coordinates are over 256 x 256. Zone textures are
 not keyed: the palette declares no transparent index.
 
+The placed composite follows the game (read and emulated from 6R51.APP 2026-10-27 by investigators and a binding
+independent verifier, ``TestOutput/shadowkey-entity-composite-20261027``;
+``docs/formats/shadowkey-6r51-entity-composite-20261027.md``): the mesh drawer draws record vertex v at
+E (s v) + (x, (s16) z - 64, y) in (x, height, row), E = Ry(Angle2 + 0x8000) Rx(+Angle0) Rz(-Angle1), s = s16 scale /
+256. In BMT's (x, row, height) that is the old proper map with the record's x MIRRORED, so every document shows a record
+with x negated and each face's corners reversed (T0, T2, T1) (``drawn_positions``, ``drawn_triangles``) and the
+placement matrix is proper (``placement_rotation``, written from the closed form in the format document, not from the C#
+reader). The sky is the same composite with its yaw a quarter turn on, scale 2, lifted 270. An id-1 ``.ent`` row is the
+camera start and a row whose id read signed is below 1 creates nothing: neither is composed. A mesh skin is point
+sampled and both coordinates wrap at the WIDTH, so a skin shows min(w, h) rows (``shown_rows``).
+
 Subcommands (one process at a time; every one is read-only over the Shadowkey application directory):
 
     manifest     --census <census dir> --out <manifest.json>
@@ -68,7 +79,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import shadowkey_probe as probe  # noqa: E402  (the independent decoder beside this file)
 
 SCHEMA = "cut2-shadowkey-cover/1"
-EXPECTATIONS_SCHEMA = "cut2-shadowkey-expectations/1"
+EXPECTATIONS_SCHEMA = "cut2-shadowkey-expectations/2"
 PROBE_BYTES = probe.PROBE_BYTES
 ROOT_TOKEN = ("<Sample>/Builds/The Elder Scrolls Travels - Shadowkey (2004-10-27, N-Gage - Final)/"
               "The Elder Scrolls Travels - Shadowkey/system/apps/6r51")
@@ -95,22 +106,32 @@ NUDGES = {1: (128, 128), 2: (-128, 128), 3: (-128, -128), 4: (128, -128), 5: (12
 # A face's front in the game frame (x, height, row): walls into the drawn cell, floors and tops up, undersides down.
 WALL_FRONTS = {"east": (-1, 0, 0), "west": (1, 0, 0), "+row": (0, 0, -1), "-row": (0, 0, 1)}
 MIN_LIGHT, MAX_LIGHT = 0x400, 0x3F00
-# The columns of one placement row of a zone expectation (m00 and m01 are null on an unresolved placement).
-PLACEMENT_FIELDS = ["index", "slot", "resolved", "rawScale", "rawX", "rawY", "rawZ", "angle2", "m00", "m01"]
+# The columns of one placement row of a zone expectation: the first ten as in schema 1 (m00 and m01, the yaw-only
+# entries, null on an unresolved placement), then the three columns schema 2 appends (2026-10-27): the two other angles,
+# whether the row is composed (created and resolved) and the composite's nine float32 rotation entries (row-major, null
+# unless composed). The translation is (rawX, rawY, s16(rawZ) - 64).
+PLACEMENT_FIELDS = ["index", "slot", "resolved", "rawScale", "rawX", "rawY", "rawZ", "angle2", "m00", "m01", "angle0",
+                    "angle1", "composed", "rotation"]
+PLACED_ORIGIN_DROP = 64
+SKY_RAW_SCALE = 0x200
+SKY_LIFT = 270
 
 DIGEST_RULES = {
     "positions": "float32 little-endian x, y, z per vertex of the UV domain: vertex i is UV index i and its position "
-                 "is frame 0 of the one record vertex every face corner using UV i names (exact integers)",
-    "texCoords": "float32 little-endian u, v per vertex: fl32(U) / fl32(256 x width), fl32(V) / fl32(256 x height), "
-                 "one correctly rounded float32 division each; a sky's width and height are 256 whatever its header "
-                 "says (the drawer's window)",
+                 "is frame 0 of the one record vertex every face corner using UV i names, x negated (the record as "
+                 "6r51.app draws it; exact integers)",
+    "texCoords": "float32 little-endian u, v per vertex: fl32(U) / fl32(256 x width), fl32(V) / fl32(256 x shown), "
+                 "shown = min(width, height) (the rasterizers mask v with the width's mask), one correctly rounded "
+                 "float32 division each; a sky's width and height are 256 whatever its header says (the drawer's "
+                 "window)",
     "pointIndices": "int32 little-endian, the owner record vertex of every UV-domain vertex",
-    "triangles": "int32 little-endian, the stored UV index triples of the faces, as stored",
+    "triangles": "int32 little-endian, the stored UV index triples of the faces in shown corner order (T0, T2, T1)",
     "targets": "float32 little-endian x, y, z, target-major: target f - 1 holds frame f of the owner vertex of every "
-               "UV-domain vertex, for f = 1 .. frames - 1 (absent on a one-frame record)",
+               "UV-domain vertex, x negated, for f = 1 .. frames - 1 (absent on a one-frame record)",
     "skins.original": "SHA-256 of the skin's DISPLAYED texel block (u16 0x0RGB little-endian, top row first): the "
                       "record's stored texel area followed by the sequence-count word, read from 2 bytes in, "
-                      "w x h words per skin, i.e. word T + 4 + s x w x h + n (6R51.APP 0x10056F88/0x10056F8C); a sky: "
+                      "w x h words per skin, i.e. word T + 4 + s x w x h + n (6R51.APP 0x10056F88/0x10056F8C), "
+                      "cut to its first w x min(w, h) words (the rows the game shows); a sky: "
                       "its drawer's window, 65,536 words from word T + 4 whatever its header says (T the header's "
                       "first word; 0x10057938): the stored texels one word later on the counted header, two on the "
                       "uncounted one, run on into the sequence words",
@@ -133,12 +154,18 @@ DIGEST_RULES = {
                        "rasterizers store the light-table value with no compare, so magenta is drawn)",
     "textures.indices": "the 16,384 index bytes of a .ztx texture, top row first (the stored rows reversed)",
     "sky.*": "the sky payload read as a mesh record with its texture-header variant, digested as a slot",
-    "placements.m00/m01": "the placement matrix's first row x and y entries (float32): fl32(s cos t), fl32(s sin t) "
-                          "with s = RawScale / 256 and t = -2 pi Angle2 / 65536 in binary64, exact on quarter turns; "
-                          "the matrix is [[m00, m01, 0], [0, 0, s], [m01, -m00, 0]] plus the raw translation",
-    "blockedVertices": "frame-0 positions of every record vertex some face names, per resolved placement, through the "
-                       "float32 matrix in binary64 (x m11 + y m21 + z m31 + m41, then the y column), landing in a "
-                       "blocked or off-grid cell (floor(q / 256)); legacy = the (x, z, y) map with +yaw",
+    "placements.m00/m01": "the yaw-only first row x and y entries (float32): fl32(s cos t), fl32(s sin t) with "
+                          "s = RawScale / 256 and t = -2 pi Angle2 / 65536 in binary64, exact on quarter turns (equal "
+                          "to rotation[0], rotation[1] at Angle0 = Angle1 = 0)",
+    "placements.rotation": "the composite's nine entries row-major (float32), the images of the mirrored record's x, y, "
+                           "z: s (c1 c2 - s1 s0 s2, -c1 s2 - s1 s0 c2, s1 c0), s (-s1 c2 - c1 s0 s2, -c1 s0 c2 + s1 s2, "
+                           "c1 c0), s (-c0 s2, -c0 c2, -s0), ck = cos(2 pi s16(Ak) / 65536), s = s16(RawScale) / 256, "
+                           "each entry formed in binary64 and rounded once, exact on quarter turns; translation "
+                           "(rawX, rawY, s16(rawZ) - 64); null unless the row is composed",
+    "blockedVertices": "frame-0 positions (x negated) of every record vertex some face names, per composed placement, "
+                       "through the float32 matrix in binary64 (x m11 + y m21 + z m31 + m41, then the y column), "
+                       "landing in a blocked or off-grid cell (floor(q / 256)); legacy = the (x, z, y) map with +yaw "
+                       "from the matrix's m11 and m12, rows (m11, -m12), (0, 0), (m12, m11)",
     "unusedVertices.positions": "int32 little-endian, for each frame, for each record vertex no face names (index "
                                 "order), x, y, z as stored (absent when every vertex is used)",
     "header.signedVolumeX6": "sum of p . (q x r) over the faces with three distinct vertex indices, frame 0, stored "
@@ -200,6 +227,7 @@ def uv_owners(record):
 
 
 def frame_positions(record, frame, owners):
+    """The owners' frame-``frame`` positions AS STORED (the native rows hold them so)."""
     vertices = record["vertices"]
     positions = record["positions"]
     values = []
@@ -209,10 +237,35 @@ def frame_positions(record, frame, owners):
     return values
 
 
+def drawn_positions(record, frame, owners):
+    """The owners' frame-``frame`` positions as the documents show them: x negated (the module docstring)."""
+    values = frame_positions(record, frame, owners)
+    for k in range(0, len(values), 3):
+        values[k] = -values[k]
+    return values
+
+
+def drawn_triangles(record):
+    """The faces' UV index triples in shown corner order (T0, T2, T1)."""
+    faces = record["faces"]
+    return [faces[6 * f + 3 + k] for f in range(record["face_count"]) for k in (0, 2, 1)]
+
+
+def shown_rows(width, height):
+    """The rows of a skin the game shows: min(w, h) (the rasterizers mask v with the width's mask)."""
+    return min(width, height)
+
+
+def masked_width(width):
+    """True for a width the drawer masks exactly: a power of two from 2 to 256."""
+    return 2 <= width <= 256 and width & (width - 1) == 0
+
+
 def texcoords(record, sky=False):
-    """The UV-domain texture coordinates; a sky's are over the drawer's 256 x 256 window, not its header's sides."""
+    """The UV-domain texture coordinates; a sky's are over the drawer's 256 x 256 window, not its header's sides; a
+    pack record's V over its shown rows."""
     uvs = record["uvs"]
-    width, height = (SKY_SIDE, SKY_SIDE) if sky else (record["width"], record["height"])
+    width, height = (SKY_SIDE, SKY_SIDE) if sky else (record["width"], shown_rows(record["width"], record["height"]))
     u = f32_divide(uvs[0::2], 256 * width)
     v = f32_divide(uvs[1::2], 256 * height)
     out = np.empty(2 * len(u), dtype=np.float32)
@@ -240,6 +293,12 @@ def displayed_skin_blocks(record):
     return [area[2 + size * k:2 + size * (k + 1)] for k in range(record["skins"])]
 
 
+def shown_skin_blocks(record):
+    """The displayed blocks cut to the rows the game shows (w x min(w, h) words each)."""
+    size = 2 * record["width"] * shown_rows(record["width"], record["height"])
+    return [block[:size] for block in displayed_skin_blocks(record)]
+
+
 SKY_SIDE = 256
 
 
@@ -263,7 +322,7 @@ def skin_blocks_drawn(record, shape):
     unkeyed for a sky."""
     if shape == "sky":
         return [sky_window_block(record)], False
-    return displayed_skin_blocks(record), True
+    return shown_skin_blocks(record), True
 
 
 def clip_arrays(record, sequence):
@@ -332,7 +391,10 @@ def mesh_coverage(record):
     if unused_vertices(record):
         rows.append(["unused-vertices", "NativeOnly"])
     rows += [["uvs", "Typed"], ["faces", "Typed"], ["texture-header", "Typed"]]
-    rows += [[f"skin:{k}", "Typed"] for k in range(record["skins"])]
+    for k in range(record["skins"]):
+        rows.append([f"skin:{k}", "Typed"])
+        if record["height"] > record["width"]:
+            rows.append([f"skin:{k}:unshown-rows", "NativeOnly"])
     animated = record["frames"] > 1
     rows += [[f"sequence:{k}", "Typed" if animated else "NativeOnly"] for k in range(len(record["sequences"]))]
     return rows
@@ -353,6 +415,13 @@ def mesh_diagnostics(record, shape):
     closed, volume = winding(record)
     if closed and volume < 0:
         codes.append("bmt.shadowkey.mesh.reversed-winding")
+    width, height = record["width"], record["height"]
+    if height > width:
+        codes.append("bmt.shadowkey.mesh.rows-never-shown")
+    elif width > height and any(v > 256 * height for v in record["uvs"][1::2]):
+        codes.append("bmt.shadowkey.mesh.rows-past-skin")
+    if not masked_width(width):
+        codes.append("bmt.shadowkey.mesh.width-mask-unmodeled")
     return sorted(codes)
 
 
@@ -363,12 +432,11 @@ def mesh_expectation(record, shape="standalone"):
     skins = record["skins"] if shape not in ("placement", "sky") else 1
     animated = record["frames"] > 1 and shape == "standalone"
     digests = {
-        "positions": sha(f32_bytes(frame_positions(record, 0, owners))),
+        "positions": sha(f32_bytes(drawn_positions(record, 0, owners))),
         "texCoords": sha(texcoords(record, sky=shape == "sky").astype("<f4").tobytes()),
         "pointIndices": sha(i32_bytes(owners)),
         "pointCount": record["vertices"],
-        "triangles": sha(i32_bytes([record["faces"][6 * f + 3 + k] for f in range(record["face_count"])
-                                    for k in range(3)])),
+        "triangles": sha(i32_bytes(drawn_triangles(record))),
         "targets": None,
         "skins": [],
         "clips": [],
@@ -376,7 +444,7 @@ def mesh_expectation(record, shape="standalone"):
     if animated:
         values = []
         for frame in range(1, record["frames"]):
-            values.extend(frame_positions(record, frame, owners))
+            values.extend(drawn_positions(record, frame, owners))
         digests["targets"] = sha(f32_bytes(values))
         for index, sequence in enumerate(record["sequences"]):
             times, weights = clip_arrays(record, sequence)
@@ -643,13 +711,46 @@ def placement_entries(angle, scale_raw):
     return float(np.float32(scale * cosine)), float(np.float32(scale * sine))
 
 
-def matrix_rows(m00, m01, scale_raw, x, y, z, legacy=False):
+def s16(value):
+    value &= 0xFFFF
+    return value - 0x10000 if value & 0x8000 else value
+
+
+def binary_turn(angle):
+    """(cos, sin) of a binary angle read as s16 (65,536 a turn): exact on a quarter turn, binary64 otherwise."""
+    a = s16(angle)
+    if a % QUARTER_TURN == 0:
+        return ((1.0, 0.0), (0.0, 1.0), (-1.0, 0.0), (0.0, -1.0))[(a // QUARTER_TURN) % 4]
+    theta = math.tau * a / 65536.0
+    return math.cos(theta), math.sin(theta)
+
+
+def placement_rotation(a0, a1, a2, scale_raw):
+    """The composite's nine float32 entries row-major (see DIGEST_RULES 'placements.rotation'), written from the closed
+    form of docs/formats/shadowkey-6r51-entity-composite-20261027.md."""
+    s = s16(scale_raw) / 256.0
+    c0, s0 = binary_turn(a0)
+    c1, s1 = binary_turn(a1)
+    c2, s2 = binary_turn(a2)
+    values = [s * (c1 * c2 - s1 * s0 * s2), s * (-c1 * s2 - s1 * s0 * c2), s * (s1 * c0),
+              s * (-s1 * c2 - c1 * s0 * s2), s * (-c1 * s0 * c2 + s1 * s2), s * (c1 * c0),
+              s * (-c0 * s2), s * (-c0 * c2), s * -s0]
+    return [float(np.float32(v)) for v in values]
+
+
+def sky_matrix():
+    """The sky node's 16 row-major entries: the placement rule at Angle2 a quarter turn, scale 2, lifted 270."""
+    r = placement_rotation(0, 0, QUARTER_TURN, SKY_RAW_SCALE)
+    return [r[0], r[1], r[2], 0.0, r[3], r[4], r[5], 0.0, r[6], r[7], r[8], 0.0, 0.0, 0.0, float(SKY_LIFT), 1.0]
+
+
+def matrix_rows(rotation, x, y, legacy=False):
     """The row-vector matrix rows (x column, y column only) the blocked count uses: [(m11, m12), (m21, m22),
-    (m31, m32), (m41, m42)]. Legacy: (x, y, z) -> (x, z, y) and +yaw, i.e. rows (m00, -m01), (0, 0), (m01, m00)."""
-    scale = float(np.float32(scale_raw / 256.0))
+    (m31, m32), (m41, m42)]. Legacy: (x, y, z) -> (x, z, y) and +yaw from m11 and m12, i.e. rows (m11, -m12), (0, 0),
+    (m12, m11)."""
     if legacy:
-        return [(m00, -m01), (0.0, 0.0), (m01, m00), (float(x), float(y))]
-    return [(m00, m01), (0.0, 0.0), (m01, -m00), (float(x), float(y))]
+        return [(rotation[0], -rotation[1]), (0.0, 0.0), (rotation[1], rotation[0]), (float(x), float(y))]
+    return [(rotation[0], rotation[1]), (rotation[3], rotation[4]), (rotation[6], rotation[7]), (float(x), float(y))]
 
 
 def blocked_count(points, rows, zmp):
@@ -709,6 +810,11 @@ def zone_expectation(root, stem, pack, records, entities):
     placements = probe.parse_ent(raw[".ent"])
     rows = []
     resolved = 0
+    composed = 0
+    camera_starts = 0
+    uncreated = 0
+    unresolved = 0
+    reflected = 0
     blocked_doc = 0
     blocked_legacy = 0
     animated = 0
@@ -716,34 +822,52 @@ def zone_expectation(root, stem, pack, records, entities):
     placed_multi_skin = set()
     placed_magenta = set()
     placed_reversed = set()
+    placed_tall = set()
     for index, row in enumerate(placements):
         entity = entities.get(row["entity"])
         slot = int(entity[1]) if entity else None
         zone_row = zone_models[slot] if slot is not None and 0 <= slot < len(zone_models) else None
         record = records.get(slot) if slot is not None else None
+        signed_id = row["entity"] - (1 << 32) if row["entity"] & 0x80000000 else row["entity"]
+        a0, a1, a2 = row["angles"]
+        if row["entity"] == 1:
+            camera_starts += 1
+        elif signed_id < 1:
+            uncreated += 1
         if zone_row is None or zone_row[4].lower() == "null.bin" or record is None:
-            rows.append([index, slot, 0, row["scale"], row["x"], row["y"], row["z"], row["angles"][2], None, None])
+            if signed_id > 1:
+                unresolved += 1
+            rows.append([index, slot, 0, row["scale"], row["x"], row["y"], row["z"], a2, None, None, a0, a1, 0, None])
             continue
         resolved += 1
-        m00, m01 = placement_entries(row["angles"][2], row["scale"])
-        rows.append([index, slot, 1, row["scale"], row["x"], row["y"], row["z"], row["angles"][2], m00, m01])
-        if row["angles"][0] or row["angles"][1]:
+        m00, m01 = placement_entries(a2, row["scale"])
+        if signed_id <= 1:
+            rows.append([index, slot, 1, row["scale"], row["x"], row["y"], row["z"], a2, m00, m01, a0, a1, 0, None])
+            continue
+        composed += 1
+        rotation = placement_rotation(a0, a1, a2, row["scale"])
+        rows.append([index, slot, 1, row["scale"], row["x"], row["y"], row["z"], a2, m00, m01, a0, a1, 1, rotation])
+        if s16(a0) or s16(a1):
             pitch_roll += 1
+        if s16(row["scale"]) < 0:
+            reflected += 1
         if record["frames"] > 1:
             animated += 1
         if record["skins"] > 1:
             placed_multi_skin.add(slot)
-        shown = displayed_skin_blocks(record)[0]
+        if record["height"] > record["width"]:
+            placed_tall.add(slot)
+        shown = shown_skin_blocks(record)[0]
         if probe.MAGENTA_444 in struct.unpack(f"<{len(shown) // 2}H", shown):
             placed_magenta.add(slot)
         closed, volume = winding(record)
         if closed and volume < 0:
             placed_reversed.add(slot)
         used = sorted({record["faces"][6 * f + k] for f in range(record["face_count"]) for k in range(3)})
-        points = [tuple(record["positions"][3 * v:3 * v + 3]) for v in used]
-        blocked_doc += blocked_count(points, matrix_rows(m00, m01, row["scale"], row["x"], row["y"], row["z"]), zmp)
-        blocked_legacy += blocked_count(
-            points, matrix_rows(m00, m01, row["scale"], row["x"], row["y"], row["z"], legacy=True), zmp)
+        points = [(-record["positions"][3 * v], record["positions"][3 * v + 1], record["positions"][3 * v + 2])
+                  for v in used]
+        blocked_doc += blocked_count(points, matrix_rows(rotation, row["x"], row["y"]), zmp)
+        blocked_legacy += blocked_count(points, matrix_rows(rotation, row["x"], row["y"], legacy=True), zmp)
 
     # Prototypes no drawn face reads the heights of (review finding 4; the interior-cell rule of 2026-10-26).
     unplaced = len(zcp) - len(placed_prototypes(zmp))
@@ -755,9 +879,7 @@ def zone_expectation(root, stem, pack, records, entities):
         coverage.append(["sur:scroll", "NativeOnly"])
     coverage += [[f"ztx:{n}", "Typed"] for n in range(ztx[0])]
     coverage += [["pal", "Typed"], ["zlu", "Typed"], ["zfg", "NativeOnly"], ["zsk", "Typed"]]
-    coverage += [[f"ent:{r[0]}", "Typed" if r[2] else "NativeOnly"] for r in rows]
-    if placements:
-        coverage.append(["ent:angles-0-1", "NativeOnly"])
+    coverage += [[f"ent:{r[0]}", "Typed" if r[12] else "NativeOnly"] for r in rows]
     coverage += [["zon", "NativeOnly"], ["pth", "NativeOnly"], ["stn", "NativeOnly"]]
     if ".sta" in raw:
         coverage.append(["sta", "NativeOnly"])
@@ -769,10 +891,14 @@ def zone_expectation(root, stem, pack, records, entities):
     if terrain["degenerate"] or terrain["invertedDropped"] or terrain["invertedKept"]:
         diagnostics.add("bmt.shadowkey.zone.folded-triangles")
     diagnostics.update(sky["diagnostics"])
-    if resolved:
-        diagnostics.add("bmt.shadowkey.zone.chirality-assumed")
-    if pitch_roll:
-        diagnostics.add("bmt.shadowkey.zone.pitch-roll-unapplied")
+    if composed:
+        diagnostics.add("bmt.shadowkey.zone.placement-composite")
+    if camera_starts:
+        diagnostics.add("bmt.shadowkey.zone.camera-start-rows")
+    if uncreated:
+        diagnostics.add("bmt.shadowkey.zone.uncreated-rows")
+    if reflected:
+        diagnostics.add("bmt.shadowkey.zone.reflected-placements")
     if animated:
         diagnostics.add("bmt.shadowkey.zone.static-placements")
     if variant == "uncounted":
@@ -781,7 +907,9 @@ def zone_expectation(root, stem, pack, records, entities):
         diagnostics.add("bmt.shadowkey.zone.placed-skin-default")
     if placed_reversed:
         diagnostics.add("bmt.shadowkey.zone.placed-reversed-winding")
-    if resolved != len(placements):
+    if placed_tall:
+        diagnostics.add("bmt.shadowkey.zone.placed-rows-never-shown")
+    if unresolved:
         diagnostics.add("bmt.shadowkey.zone.placement-unresolved")
 
     zmp_bytes = raw[".zmp"]
@@ -798,12 +926,14 @@ def zone_expectation(root, stem, pack, records, entities):
                     "zlu": sha(zlu)},
         "textures": textures,
         "sky": sky,
-        "placements": {"count": len(placements), "resolved": resolved, "animated": animated,
+        "placements": {"count": len(placements), "resolved": resolved, "composed": composed,
+                       "cameraStarts": camera_starts, "uncreated": uncreated, "animated": animated,
                        "pitchRoll": pitch_roll, "rowFields": PLACEMENT_FIELDS, "rows": rows},
         "blockedVertices": {"document": blocked_doc, "legacy": blocked_legacy},
         "placedMultiSkinSlots": sorted(placed_multi_skin),
         "placedMagentaSlots": sorted(placed_magenta),
         "placedReversedSlots": sorted(placed_reversed),
+        "placedTallSkinSlots": sorted(placed_tall),
         "unplacedPrototypes": unplaced,
         "coverage": coverage,
         "diagnostics": sorted(diagnostics),
@@ -1284,6 +1414,33 @@ def selfcheck(out):
     check("an eighth turn is rounded once", m00 == float(np.float32(math.cos(-math.pi / 4))) and
           m01 == float(np.float32(math.sin(-math.pi / 4))))
     check("the +yaw control differs", placement_entries(-16384, 256) != placement_entries(16384, 256))
+
+    # The placed composite (2026-10-27): quarter turns exact, the RE's crafted case, the sky, the mirror and the shown rows.
+    check("the composite at Angle0 0x4000 is [1 0 0] [0 -1 0] [0 0 -1]",
+          placement_rotation(0x4000, 0, 0, 256) == [1.0, 0.0, 0.0, 0.0, -1.0, 0.0, 0.0, 0.0, -1.0])
+    check("the composite at Angle1 0x4000 is [0 0 1] [-1 0 0] [0 -1 0]",
+          placement_rotation(0, 0x4000, 0, 256) == [0.0, 0.0, 1.0, -1.0, 0.0, 0.0, 0.0, -1.0, 0.0])
+    crafted = placement_rotation(0x1000, 0x2000, 0x3000, 256)
+    check("the crafted case (0x1000, 0x2000, 0x3000) is the closed form within 1e-6",
+          max(abs(a - b) for a, b in zip(crafted, [0.020598, -0.756835, 0.653281, -0.520598, 0.549728, 0.653281,
+                                                   -0.853553, -0.353553, -0.382683])) < 1e-6)
+    check("Angle0 and Angle1 swapped is the near miss",
+          max(abs(a - b) for a, b in zip(placement_rotation(0x2000, 0x1000, 0x3000, 256), crafted)) > 0.1)
+    check("at Angle0 = Angle1 = 0 the composite's first row is the yaw-only entries",
+          placement_rotation(0, 0, 12345, 300)[:2] == list(placement_entries(12345, 300)))
+    check("the sky matrix is [0 -2 0] [0 0 2] [-2 0 0] lifted 270",
+          sky_matrix() == [0.0, -2.0, 0.0, 0.0, 0.0, 0.0, 2.0, 0.0, -2.0, 0.0, 0.0, 0.0, 0.0, 0.0, 270.0, 1.0])
+    check("the drawn positions negate x", drawn_positions(static, 0, uv_owners(static))[:6] ==
+          [-v if k % 3 == 0 else v for k, v in enumerate(frame_positions(static, 0, uv_owners(static))[:6])])
+    check("the drawn triangles are (T0, T2, T1)", drawn_triangles(static)[:3] == [0, 2, 1])
+    tall = probe.parse_mesh(probe.build_mesh(1, GOLDEN_FRAME0, [0, 0, 512, 0, 512, 1024, 0, 1024, 768, 256],
+                                             GOLDEN_FACES, width=2, height=4, texels=list(range(8)),
+                                             sequences=[(0, 1, 1)]))
+    check("a 2 x 4 skin shows 2 rows: V over 256 x 2, one 2 x 2 image, rows never shown",
+          list(texcoords(tall)[5::2][:1]) == [np.float32(2.0)] and len(shown_skin_blocks(tall)[0]) == 8 and
+          "bmt.shadowkey.mesh.rows-never-shown" in mesh_diagnostics(tall, "standalone") and
+          ["skin:0:unshown-rows", "NativeOnly"] in mesh_coverage(tall))
+    check("the near miss V over 256 x 4 is not the shown coordinate", float(texcoords(tall)[5]) != 1024 / (256 * 4))
 
     # The zone face rule on the golden grid, with its controls.
     zmp, zcp, surfaces = golden_zone()

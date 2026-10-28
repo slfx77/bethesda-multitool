@@ -52,8 +52,10 @@ internal sealed record ShadowkeyWorldSceneResult(WorldSceneDocument Document, Sh
 ///         (1/512 m per mesh unit, Assumed, RE-6).
 ///     </para>
 ///     <para>
-///         <b>Start.</b> No file of a zone names where the player starts (the zone scripts call <c>SetCameraStart</c> per
-///         arrival, and the Simkin scripts are not parsed), so the scene opens at a documented presentation choice: the open
+///         <b>Start.</b> The zone's <c>.ent</c> id-1 rows hold the start pose InitLevel writes into the camera
+///         (0x10025C64; what gates that write, [sp+0xCC], is Open), and the zone scripts call <c>SetCameraStart</c> per
+///         arrival; the scene does not open there yet (the script-state package), so it opens at a documented
+///         presentation choice: the open
 ///         cell nearest the grid's center ((W - 1) / 2, (H - 1) / 2), ties to the lower row and then the lower column, whose
 ///         lowest ceiling corner clears its highest floor corner by the eye height; else the nearest open cell; else the
 ///         grid's center. The eye stands an eye height above the cell's highest floor corner at the cell's center and faces
@@ -62,7 +64,9 @@ internal sealed record ShadowkeyWorldSceneResult(WorldSceneDocument Document, Sh
 ///     <para>
 ///         <b>Walk.</b> No document collision: no walk rule of <c>6r51.app</c> has been read (RE-6), so the shared presenter
 ///         walks on the shown geometry (the terrain's floors, walls and ceiling undersides, the roofs and sky lids at
-///         ceiling height where the old full ceilings were, and the placed meshes). No walk metric has
+///         ceiling height where the old full ceilings were, and the placed meshes, drawn as <c>6r51.app</c> composes them
+///         since 2026-10-27: a door leaf now hangs in its doorway, 375 of 380 thin doors, so the walk is blocked at the
+///         doors the game opens by script; whether doors stay colliders is an owner call). No walk metric has
 ///         been read either, so <c>MotionOptions</c> stays null and the shared defaults apply at the document's unit scale
 ///         (the World tab's 112-unit, 1.6 m eye: about 819 mesh units, 3.2 tiles, under the 4-tile standard room height);
 ///         the start pose uses the same eye height (<see cref="WorldSceneCameraPlan.CreateMotionOptions" />).
@@ -82,9 +86,10 @@ internal sealed record ShadowkeyWorldSceneResult(WorldSceneDocument Document, Sh
 ///         else 36,608 words of the frame set to this[0x630] | 0x7FFF0000); this[0x630] is 0 (its one store, the
 ///         constructor at 0x10010150), and the present pass 0x1005DFE0 shows it through the zone's <c>.zlu</c>, whose
 ///         entry 0 is 0 in all 21 retail zones, so the no-sky clear is black. The 12 outdoor skies close around the eye, so
-///         nothing of the clear shows there; the 9 interior sky caps cover 3.5 to 4.7% of the directions around the eye, and
-///         where they do not reach the game keeps the previous frame, which has no faithful stand-in: BMT draws it black (a
-///         stated approximation).
+///         nothing of the clear shows there; the 9 interior skies are caps around the eye that leave part of the directions
+///         uncovered (their share under the sky placement read 2026-10-27, scale 2 and lifted 270, is not re-measured:
+///         Open; it was 3.5 to 4.7% under the former placement), and where they do not reach the game keeps the previous
+///         frame, which has no faithful stand-in: BMT draws it black (a stated approximation).
 ///     </para>
 /// </remarks>
 internal static class ShadowkeyWorldSceneBuilder

@@ -8,17 +8,23 @@ namespace BethesdaMultitool.Core.Modeling.Shadowkey;
 
 /// <summary>
 ///     The zone's placements through Shared's <see cref="ModelSceneComposer" /> (cut-2 plan sections 4.1 and 4.4,
-///     decision D6): the terrain document at the identity, the sky document through <see cref="ShadowkeyModelUnits.MeshToZone" />
-///     alone with <see cref="SceneNodePresentation.IsSky" />, and one placement per resolved <c>.ent</c> row of the
-///     Placement-shape document of its slot, built once per slot, so the composer shares meshes, materials and images by
-///     reference.
+///     decision D6): the terrain document at the identity, the sky document through <see cref="ShadowkeyModelUnits.SkyMatrix" />
+///     with <see cref="SceneNodePresentation.IsSky" />, and one placement per composed <c>.ent</c> row
+///     (<see cref="ShadowkeyZonePlacement.IsComposed" />) of the Placement-shape document of its slot, built once per
+///     slot, so the composer shares meshes, materials and images by reference.
 /// </summary>
 /// <remarks>
 ///     <para>
 ///         Placement identities: <c>terrain</c>, <c>sky</c> and <c>ent:&lt;row&gt;</c>; the composer names each placement's
-///         helper root after its identity. Transforms: <see cref="ShadowkeyModelUnits.PlacementMatrix" /> (row vectors, mesh
-///         units into zone units, the basis map inside), exact on quarter turns and float32-rounded otherwise. Angle0 and
-///         Angle1 are not applied. A placement outside the grid or on a blocked cell is placed as stored.
+///         helper root after its identity. Transforms (<c>6r51.app</c>'s mesh composite, read 2026-10-27,
+///         docs/formats/shadowkey-6r51-entity-composite-20261027.md): <see cref="ShadowkeyModelUnits.PlacementMatrix(BethesdaMultitool.Core.Formats.Travels.Shadowkey.ShadowkeyEntity)" />
+///         (row vectors, mesh units into zone units, the basis map inside; all three angles applied on the reader's
+///         mirrored record, the origin drawn 64 below z), exact on quarter turns and float32-rounded otherwise. The sky:
+///         <see cref="ShadowkeyModelUnits.SkyMatrix" />, the placement rule turned a further quarter turn, doubled and
+///         lifted 270, eye-relative through Shared's sky presentation. An id-1 row is the camera start InitLevel reads,
+///         and a row whose id read signed is below 1 creates nothing (0x10025C64): neither is composed. A placement
+///         outside the grid or on a blocked cell is placed as stored; nothing settles a placement at load (the mob floor
+///         clamp runs only while a mob moves).
 ///     </para>
 ///     <para>
 ///         Budgets are checked before composing: more than <see cref="ModelSceneComposer.MaximumPlacements" /> placements
@@ -48,8 +54,8 @@ internal static class ShadowkeyZoneComposition
     }
 
     /// <summary>
-    ///     Composes the zone: the terrain, the sky and every resolved placement (unresolved rows are left out; their
-    ///     census rows are NativeOnly).
+    ///     Composes the zone: the terrain, the sky and every composed placement (unresolved, camera-start and uncreated
+    ///     rows are left out; their census rows are NativeOnly).
     /// </summary>
     /// <exception cref="NotSupportedException">The zone has more placements than the composer admits.</exception>
     public static ModelCompositionResult Compose(ShadowkeyZoneSet zone, IReadOnlyList<ShadowkeyZonePlacement> placements,
@@ -59,7 +65,7 @@ internal static class ShadowkeyZoneComposition
         ArgumentNullException.ThrowIfNull(placements);
         ArgumentNullException.ThrowIfNull(terrain);
         ArgumentNullException.ThrowIfNull(sky);
-        var resolved = placements.Count(static placement => placement.IsResolved);
+        var resolved = placements.Count(static placement => placement.IsComposed);
         if (resolved + 2 > ModelSceneComposer.MaximumPlacements)
         {
             throw new NotSupportedException(string.Create(CultureInfo.InvariantCulture,
@@ -71,12 +77,12 @@ internal static class ShadowkeyZoneComposition
         var list = new List<ModelScenePlacement>(resolved + 2)
         {
             new(TerrainIdentity, terrain, System.Numerics.Matrix4x4.Identity),
-            new(SkyIdentity, sky, ShadowkeyModelUnits.MeshToZone, presentation: new SceneNodePresentation(isSky: true))
+            new(SkyIdentity, sky, ShadowkeyModelUnits.SkyMatrix, presentation: new SceneNodePresentation(isSky: true))
         };
         foreach (var placement in placements)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (!placement.IsResolved || placement.Slot is not { } slot)
+            if (!placement.IsComposed || placement.Slot is not { } slot)
             {
                 continue;
             }

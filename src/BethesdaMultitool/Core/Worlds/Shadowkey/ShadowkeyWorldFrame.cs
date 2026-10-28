@@ -14,8 +14,9 @@ namespace BethesdaMultitool.Core.Worlds.Shadowkey;
 ///         <b>Scene.</b> The scene document is the zone reader's frame (<see cref="ShadowkeyModelUnits" />,
 ///         <c>bmt.shadowkey.zone</c>): mesh units, 256 a tile, +Z up. Tile corner (x, y) is the document point
 ///         (256 x, 256 y, height) with the <c>.zcp</c> height raw (8.8 tiles, so already mesh units), and an <c>.ent</c>
-///         placement stands at its raw 24.8 position (RawX, RawY, RawZ). Both are exact integers, so the one composed
-///         instance is placed with the identity transform.
+///         placement's marker stands at its raw 24.8 position (RawX, RawY); its mesh origin is drawn at height
+///         RawZ - 64 (0x10057190). Both are exact integers, so the one composed instance is placed with the identity
+///         transform.
 ///     </para>
 ///     <para>
 ///         <b>Map.</b> Map units are the same mesh units, and a map point (x, y) is the document point (x, -y, 0):
@@ -32,7 +33,8 @@ namespace BethesdaMultitool.Core.Worlds.Shadowkey;
 ///         round, read from <c>6r51.app</c> 2026-10-26: its zone camera 0x10073760 is a proper rotation of (x, height, row)
 ///         (determinant +1; a mirrored camera draws none of the faces the game draws), so the document's (x, row, height),
 ///         +Z up and right-handed, is the game's picture unmirrored (<see cref="ShadowkeyModelUnits.ZoneBasisEvidence" />).
-///         Still open: the placements' mesh-to-zone x mirror (248 against 251 placements) and compass north. The classic 2D
+///         The placements' x mirror is read (0x10073A70, 2026-10-27) and applied by the mesh reader
+///         (<see cref="ShadowkeyRecordHandedness" />); compass north is still open. The classic 2D
 ///         pane draws grid row 0 at the top of its picture, so this map is that picture turned upside down, which is what
 ///         keeps it the top view of the 3D scene.
 ///     </para>

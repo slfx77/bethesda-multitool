@@ -210,7 +210,9 @@ public class ShadowkeyZoneModelReaderTests
 
         var sky = counted.Nodes.Single(static n => n.Name == ShadowkeyZoneComposition.SkyIdentity);
         Assert.True(sky.Presentation!.IsSky);
-        Assert.Equal(ShadowkeyModelUnits.MeshToZone, sky.LocalTransform);
+        // The sky drawer's composite (2026-10-27): turned, mirrored by the reader, doubled and lifted 270 above the eye.
+        Assert.Equal(ShadowkeyModelUnits.SkyMatrix, sky.LocalTransform);
+        Assert.NotEqual(ShadowkeyModelUnits.MeshToZone, sky.LocalTransform);
         // Its locations index the inflated payload, so the element names the file (cut-2 review finding 6), as a terrain
         // texture's does; the offset is inside the inflated payload, not the compressed file.
         var skin = counted.Images.Single(static i => i.Source?.Container == ShadowkeyModelImages.SkinContainer);
@@ -245,7 +247,9 @@ public class ShadowkeyZoneModelReaderTests
         var turned = document.Nodes.Single(static n => n.Name == "ent:0").LocalTransform;
         var legacy = Matrix4x4.CreateRotationZ(16384 * MathF.Tau / 65536f);
         Assert.NotEqual(legacy.M12, turned.M12);
-        Assert.Equal(new Vector3(256, 255, 0), Vector3.Transform(Vector3.UnitX, turned));
+        // The row stands at (256, 256, 0); its origin is drawn 64 lower (0x10057190), not at the stored 0.
+        Assert.Equal(new Vector3(256, 256, -64), turned.Translation);
+        Assert.Equal(new Vector3(256, 255, -64), Vector3.Transform(Vector3.UnitX, turned));
 
         // Rows 0 and 2 place slot 0: their placed nodes share one mesh.
         int MeshOf(string identity)
@@ -261,6 +265,70 @@ public class ShadowkeyZoneModelReaderTests
         Assert.Empty(document.Animations);
     }
 
+    /// <summary>
+    ///     An id-1 row is the camera start InitLevel writes into the camera entity (0x10025C64), not an entity: it is not
+    ///     composed, its census row is NativeOnly, its native row says cameraStart, and the Information diagnostic counts
+    ///     it; an id below 1 creates nothing. Near miss: the same row with id 2 is composed.
+    /// </summary>
+    [Fact]
+    public void CameraStartAndUncreatedRows_AreNotComposed()
+    {
+        var zone = new ShadowkeyTestBuilder.Zone
+        {
+            Records = [ShadowkeyTestBuilder.GoldenStatic()],
+            Entities = [(1, 0), (2, 0), (0, 0)],
+            Placements = [new(256, 256, 0, 0, 256, 1), new(256, 256, 0, 0, 256, 2), new(256, 256, 0, 0, 256, 0)]
+        };
+
+        var result = ReadZone(zone.Build());
+        var document = result.Document;
+
+        Assert.DoesNotContain(document.Nodes, static n => n.Name == "ent:0");
+        Assert.Contains(document.Nodes, static n => n.Name == "ent:1");
+        Assert.DoesNotContain(document.Nodes, static n => n.Name == "ent:2");
+        Assert.Equal(ModelSourceCoverageKind.NativeOnly, result.Coverage.GetClassification("ent:0").Kind);
+        Assert.Equal(ModelSourceCoverageKind.Typed, result.Coverage.GetClassification("ent:1").Kind);
+        Assert.Equal(ModelSourceCoverageKind.NativeOnly, result.Coverage.GetClassification("ent:2").Kind);
+        var rows = document.NativeStates.Where(static s => s.Kind == ShadowkeyModelNativeState.ZonePlacementsKind)
+            .SelectMany(static s => JsonNode.Parse(s.PayloadJson)!["records"]!.AsArray()).ToList();
+        Assert.True(rows[0]!["cameraStart"]!.GetValue<bool>());
+        Assert.False(rows[0]!["composed"]!.GetValue<bool>());
+        Assert.True(rows[0]!["resolved"]!.GetValue<bool>());
+        Assert.False(rows[1]!["cameraStart"]!.GetValue<bool>());
+        Assert.True(rows[1]!["composed"]!.GetValue<bool>());
+        Assert.False(rows[2]!["composed"]!.GetValue<bool>());
+        var start = Assert.Single(document.Diagnostics, static d => d.Code == ShadowkeyModelDiagnostics.CameraStartRows);
+        Assert.Equal(SceneDiagnosticSeverity.Information, start.Severity);
+        Assert.Contains(document.Diagnostics, static d => d.Code == ShadowkeyModelDiagnostics.UncreatedRows);
+        Assert.DoesNotContain(document.Diagnostics, static d => d.Code == ShadowkeyModelDiagnostics.PlacementUnresolved);
+    }
+
+    /// <summary>
+    ///     Every composed row's origin is drawn 64 below its z whatever its entity (0x10057190 has no kind, model or
+    ///     models.txt term), and a pitched row takes the composite's rows (Angle0 0x4000: [1 0 0] [0 -1 0] [0 0 -1]).
+    ///     Near misses: the stored z (BMT before 2026-10-27) and the -128 settle reading.
+    /// </summary>
+    [Fact]
+    public void TheDrawnHeight_IsZMinus64_ForEveryRow_AndAPitchIsApplied()
+    {
+        var zone = new ShadowkeyTestBuilder.Zone
+        {
+            Records = [ShadowkeyTestBuilder.GoldenStatic(), ShadowkeyTestBuilder.GoldenAnimated()],
+            Entities = [(100, 0), (200, 1)],
+            Placements = [new(256, 256, 1000, 0, 256, 100), new(512, 256, 1000, 0, 512, 200, Angle0: 0x4000)]
+        };
+
+        var document = ReadZone(zone.Build()).Document;
+
+        var flat = document.Nodes.Single(static n => n.Name == "ent:0").LocalTransform;
+        var pitched = document.Nodes.Single(static n => n.Name == "ent:1").LocalTransform;
+        Assert.Equal(936f, flat.M43);
+        Assert.Equal(936f, pitched.M43);
+        Assert.NotEqual(1000f, flat.M43);
+        Assert.NotEqual(872f, flat.M43);
+        Assert.Equal(new Matrix4x4(2, 0, 0, 0, 0, -2, 0, 0, 0, 0, -2, 0, 512, 256, 936, 1), pitched);
+    }
+
     [Fact]
     public void UnresolvedPlacements_AreNativeStateOnly_WithTheDiagnostics()
     {
@@ -273,10 +341,16 @@ public class ShadowkeyZoneModelReaderTests
         Assert.Equal(ModelSourceCoverageKind.Typed, result.Coverage.GetClassification("ent:2").Kind);
         var codes = document.Diagnostics.Select(static d => d.Code).ToHashSet();
         Assert.Contains(ShadowkeyModelDiagnostics.PlacementUnresolved, codes);
-        Assert.Contains(ShadowkeyModelDiagnostics.ChiralityAssumed, codes);
+        Assert.Contains(ShadowkeyModelDiagnostics.PlacementComposite, codes);
         Assert.Contains(ShadowkeyModelDiagnostics.StaticPlacements, codes);
-        Assert.Contains(ShadowkeyModelDiagnostics.PitchRollUnapplied, codes);
         Assert.Contains(ShadowkeyModelDiagnostics.PlacedSkinDefault, codes);
+        // The retired codes are gone, and the composite is Information naming the one tilted row (Angle0 5).
+        Assert.DoesNotContain("bmt.shadowkey.zone.chirality-assumed", codes);
+        Assert.DoesNotContain("bmt.shadowkey.zone.pitch-roll-unapplied", codes);
+        Assert.DoesNotContain(ShadowkeyModelDiagnostics.CameraStartRows, codes);
+        var composite = Assert.Single(document.Diagnostics,
+            static d => d.Code == ShadowkeyModelDiagnostics.PlacementComposite);
+        Assert.Equal(SceneDiagnosticSeverity.Information, composite.Severity);
         Assert.DoesNotContain(codes, static code => code.Contains("magenta", StringComparison.Ordinal));
         var rows = document.NativeStates.Where(static s => s.Kind == ShadowkeyModelNativeState.ZonePlacementsKind)
             .SelectMany(static s => JsonNode.Parse(s.PayloadJson)!["records"]!.AsArray()).ToList();
@@ -374,7 +448,7 @@ public class ShadowkeyZoneModelReaderTests
         Assert.Equal(new[]
             {
                 "zmp:header", "zmp:cells", "zcp:heights", "zcp:bytes-33-34", "sur", "ztx:0", "ztx:1", "pal", "zlu",
-                "zfg", "zsk", "ent:0", "ent:angles-0-1", "zon", "pth", "stn", "sta", "models-list"
+                "zfg", "zsk", "ent:0", "zon", "pth", "stn", "sta", "models-list"
             },
             metadata.Coverage.Elements.Select(static e => e.Identity));
         Assert.Equal(0, metadata.Coverage.DroppedCount);

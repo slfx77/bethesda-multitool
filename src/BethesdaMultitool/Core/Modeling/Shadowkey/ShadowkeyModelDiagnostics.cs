@@ -14,7 +14,12 @@ namespace BethesdaMultitool.Core.Modeling.Shadowkey;
 ///     The retired codes <c>bmt.shadowkey.mesh.magenta-opaque</c> and <c>bmt.shadowkey.zone.placed-magenta-opaque</c>
 ///     announced the old opaque reading, and <c>bmt.shadowkey.zone.tile-texturing-unresolved</c> the untextured gray
 ///     terrain, retired 2026-10-26 when the face rule, the texture coordinates and the light were read from
-///     <c>6R51.APP</c> (<c>docs/formats/shadowkey-6r51-zone-textures-20261026.md</c>).
+///     <c>6R51.APP</c> (<c>docs/formats/shadowkey-6r51-zone-textures-20261026.md</c>). The codes
+///     <c>bmt.shadowkey.zone.chirality-assumed</c> and <c>bmt.shadowkey.zone.pitch-roll-unapplied</c> announced the
+///     unmirrored yaw-only placement map, retired 2026-10-27 when the placed composite was read from <c>6R51.APP</c>
+///     (<see cref="PlacementComposite" />; <c>docs/formats/shadowkey-6r51-entity-composite-20261027.md</c>).
+///     <see cref="Create(string, string)" /> raises a Warning, <see cref="Create(string, string, SceneDiagnosticSeverity)" />
+///     the severity a code states.
 /// </remarks>
 internal static class ShadowkeyModelDiagnostics
 {
@@ -34,10 +39,29 @@ internal static class ShadowkeyModelDiagnostics
     public const string ActorAssembly = "bmt.shadowkey.mesh.actor-assembly";
 
     /// <summary>
-    ///     A closed record winds clockwise seen from outside, so a single-sided material culls its outside (cut-2 review
-    ///     finding 5; 4 of 79 closed retail records).
+    ///     Information: a closed record winds clockwise seen from outside as stored, so the game's unconditional
+    ///     screen-winding cull (0x100566D0) draws its inside, and so does the single-sided document (4 of the closed
+    ///     retail records).
     /// </summary>
     public const string ReversedWinding = "bmt.shadowkey.mesh.reversed-winding";
+
+    /// <summary>
+    ///     Information: the skin is taller than wide, so the game never shows its rows past the width (the rasterizers mask
+    ///     v with the width's mask, 0x1005116C); retail startooth and urn.
+    /// </summary>
+    public const string RowsNeverShown = "bmt.shadowkey.mesh.rows-never-shown";
+
+    /// <summary>
+    ///     A texture coordinate of a skin wider than tall reaches past its rows, where the game reads the words after the
+    ///     skin; the document repeats the skin (no retail face).
+    /// </summary>
+    public const string RowsPastSkin = "bmt.shadowkey.mesh.rows-past-skin";
+
+    /// <summary>
+    ///     The skin width is not a power of two from 2 to 256, which the game draws through a 128-texel mask the document
+    ///     does not model (no retail record).
+    /// </summary>
+    public const string WidthMaskUnmodeled = "bmt.shadowkey.mesh.width-mask-unmodeled";
 
     /// <summary>
     ///     Always on a zone: the terrain is the static union of the faces the game picks by eye height and camera side,
@@ -57,11 +81,30 @@ internal static class ShadowkeyModelDiagnostics
     /// </summary>
     public const string FoldedTriangles = "bmt.shadowkey.zone.folded-triangles";
 
-    /// <summary>A zone places meshes: the proper (unmirrored) mesh-to-zone map is assumed (plan section 4.4).</summary>
-    public const string ChiralityAssumed = "bmt.shadowkey.zone.chirality-assumed";
+    /// <summary>
+    ///     Information: a zone places meshes as <c>6r51.app</c>'s mesh drawer composes them (the record mirrored in x,
+    ///     E = Ry(Angle2 + 0x8000) Rx(Angle0) Rz(-Angle1), drawn 64 below its z), with the counts and the stated
+    ///     approximations.
+    /// </summary>
+    public const string PlacementComposite = "bmt.shadowkey.zone.placement-composite";
 
-    /// <summary>A placement carries a non-zero Angle0 or Angle1, which is not applied (plan section 4.4).</summary>
-    public const string PitchRollUnapplied = "bmt.shadowkey.zone.pitch-roll-unapplied";
+    /// <summary>
+    ///     Information: rows with entity id 1 are the camera start InitLevel reads (0x10025C64), not entities; they are not
+    ///     composed (42 retail rows, two a zone).
+    /// </summary>
+    public const string CameraStartRows = "bmt.shadowkey.zone.camera-start-rows";
+
+    /// <summary>
+    ///     Information: rows whose entity id read signed is below 1 create nothing in the game (InitLevel's signed compare,
+    ///     0x10025C64); they are not composed (no retail row).
+    /// </summary>
+    public const string UncreatedRows = "bmt.shadowkey.zone.uncreated-rows";
+
+    /// <summary>
+    ///     A placement's 8.8 scale has bit 15 set; read signed as the drawer reads +0x5E, it is drawn reflected (no retail
+    ///     placement).
+    /// </summary>
+    public const string ReflectedPlacements = "bmt.shadowkey.zone.reflected-placements";
 
     /// <summary>A placement resolves to an animated record, shown at frame 0 (D6).</summary>
     public const string StaticPlacements = "bmt.shadowkey.zone.static-placements";
@@ -72,15 +115,27 @@ internal static class ShadowkeyModelDiagnostics
     /// <summary>A placed record carries several skins; the placement shows skin 0 (D4, D6).</summary>
     public const string PlacedSkinDefault = "bmt.shadowkey.zone.placed-skin-default";
 
-    /// <summary>A placed record is closed and wound clockwise seen from outside (<see cref="ReversedWinding" />).</summary>
+    /// <summary>
+    ///     Information: a placed record is closed and wound clockwise seen from outside as stored; the game draws its
+    ///     inside, and so does the zone (<see cref="ReversedWinding" />).
+    /// </summary>
     public const string PlacedReversedWinding = "bmt.shadowkey.zone.placed-reversed-winding";
+
+    /// <summary>Information: a placed record's skin is taller than wide (<see cref="RowsNeverShown" />).</summary>
+    public const string PlacedRowsNeverShown = "bmt.shadowkey.zone.placed-rows-never-shown";
 
     /// <summary>A placement resolves to no resident mesh (0 retail); it is kept in native state only.</summary>
     public const string PlacementUnresolved = "bmt.shadowkey.zone.placement-unresolved";
 
-    /// <summary>A raw-text diagnostic.</summary>
+    /// <summary>A raw-text diagnostic, a Warning.</summary>
     public static SceneDiagnostic Create(string code, string message)
     {
         return new SceneDiagnostic(code, DocumentText.Raw(message));
+    }
+
+    /// <summary>A raw-text diagnostic with the severity its code states.</summary>
+    public static SceneDiagnostic Create(string code, string message, SceneDiagnosticSeverity severity)
+    {
+        return new SceneDiagnostic(code, DocumentText.Raw(message), severity);
     }
 }

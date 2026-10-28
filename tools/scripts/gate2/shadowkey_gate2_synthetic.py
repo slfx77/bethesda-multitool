@@ -23,6 +23,9 @@ Its document carries the terrain as the reader writes it since the zone textures
 and sky lids, each only with a triangle), one opaque unlit material and one derived light-row image per (texture, row)
 variant, a Repeat/Nearest sampler, the roofs and sky lids layer sets, and the payload-version-2 cell, prototype,
 surface and terrain rows.
+Every record shows mirrored in x with its corners reversed and a skin's image holds its shown rows (6R51.APP, read
+2026-10-27: ``cover.drawn_positions``, ``cover.drawn_triangles``, ``cover.shown_skin_blocks``); every mesh sampler is
+Repeat/Nearest and the sky node carries ``cover.sky_matrix``.
 A pack record's skin image holds its DISPLAYED texels (``cover.displayed_skin_blocks``) with 0x0F0F at alpha 0 and a Mask
 material where it displays one (reverse-engineered from 6R51.APP 2026-10-12); the sky shows its drawer's 256 x 256
 window (``cover.sky_window_block``, the stored texels one word later on this counted header), opaque.
@@ -49,7 +52,7 @@ MESH_REASONS = {'unused-vertices': 'record vertices no face names: kept in bmt.s
                 'sequence': 'one frame: nothing moves; the sequence and its rate are retained in bmt.shadowkey.mesh.sequences'}
 ZONE_REASON = 'kept as native state (synthetic set)'
 TERRAIN_SAMPLER_ROW = dict(hop.TERRAIN_SAMPLER, usesMipmaps=False)
-DEFAULT_SAMPLER_ROW = {'wrapU': 'Repeat', 'wrapV': 'Repeat', 'minFilter': 'Automatic', 'magFilter': 'Automatic', 'usesMipmaps': False}
+DEFAULT_SAMPLER_ROW = {'wrapU': 'Repeat', 'wrapV': 'Repeat', 'minFilter': 'Nearest', 'magFilter': 'Nearest', 'usesMipmaps': False}
 TERRAIN_LAYER_LABELS = (None, 'Ceiling tops over rooms', 'Ceiling tops over sky cells')
 
 
@@ -191,7 +194,7 @@ def slot_document(source):
     names = [source.name] if skins == 1 else ['%s.skin%02d' % (source.name, k) for k in range(skins)]
     base = hop.owner_positions(record, 0, owners).tolist()
     uvs = cover.texcoords(record).reshape(-1, 2).tolist()
-    triangles = hop.stored_triangles(record)
+    triangles = hop.drawn_triangles(record)
     targets = []
     if source.animated:
         for frame in range(1, record['frames']):
@@ -203,8 +206,9 @@ def slot_document(source):
                        'morphWeights': None, 'extrasJson': None})
         nodes.append(node_row(names[k], hop.IDENTITY, mesh=k))
         block = source.shown[k]
-        images.append(image_row(names[k], hop.SKIN_CONTAINER, block, record['width'], record['height'],
-                                skin_png(block, record['width'], record['height'], keyed=True)))
+        shown = cover.shown_rows(record['width'], record['height'])
+        images.append(image_row(names[k], hop.SKIN_CONTAINER, block, record['width'], shown,
+                                skin_png(block, record['width'], shown, keyed=True)))
         materials.append(material_row(names[k], k, alpha=skin_alpha(block)))
         if skins > 1:
             layers.append({'id': 'skin%02d' % k, 'label': 'Skin %d' % k, 'members': [k], 'defaultOn': k == 0,
@@ -248,7 +252,7 @@ def slot_document(source):
         'sourceProvenance': {'relativePath': source.name + '.bin', 'sha256': source.sha256},
         'scenes': [{'name': source.name, 'rootNodeIndices': list(range(skins)), 'extrasJson': None}],
         'nodes': nodes, 'meshes': meshes, 'materials': materials, 'images': images,
-        'samplers': [{'wrapU': 'Repeat', 'wrapV': 'Repeat', 'minFilter': 'Automatic', 'magFilter': 'Automatic'}],
+        'samplers': [{'wrapU': 'Repeat', 'wrapV': 'Repeat', 'minFilter': 'Nearest', 'magFilter': 'Nearest'}],
         'animations': animations, 'skins': [], 'diagnostics': diagnostic_rows(cover.mesh_diagnostics(record, 'standalone')),
         'defaultSceneIndex': 0, 'extrasJson': None,
         'units': {'metersPerUnit': hop.METERS_PER_UNIT, 'provenance': 'Assumed', 'evidence': 'synthetic'},
@@ -319,31 +323,32 @@ def zone_document(zone):
     meshes.append({'name': zone.stem + ' sky', 'primitives': [primitive_row(
         zone.stem + ' sky', hop.owner_positions(sky, 0, zone.sky_owners).tolist(),
         cover.texcoords(sky, sky=True).reshape(-1, 2).tolist(),
-        hop.stored_triangles(sky), len(materials) - 1, zone.sky_owners, sky['vertices'])], 'morphWeights': None, 'extrasJson': None})
+        hop.drawn_triangles(sky), len(materials) - 1, zone.sky_owners, sky['vertices'])], 'morphWeights': None, 'extrasJson': None})
     nodes.append(node_row(zone.stem + ' sky', hop.IDENTITY, mesh=len(meshes) - 1))
-    nodes.append(node_row('sky', hop.MESH_TO_ZONE, children=[len(nodes) - 1], presentation={'isSky': True, 'billboard': 'None', 'flipbook': None}))
+    nodes.append(node_row('sky', hop.SKY_MATRIX, children=[len(nodes) - 1], presentation={'isSky': True, 'billboard': 'None', 'flipbook': None}))
     # Placements: one Placement-shape document per slot (frame 0, skin 0), shared by reference.
     slot_mesh = {}
     pack_lines = probe.parse_text_table(probe.read(os.path.join(zone.root, 'models.txt')))
     for row in facts['placements']['rows']:
-        index, slot, resolved, raw_scale, x, y, z, angle, m00, m01 = row
-        if not resolved:
+        index, slot, resolved, raw_scale, x, y, z, angle, m00, m01, angle0, angle1, composed, rotation = row
+        if not composed:
             continue
         if slot not in slot_mesh:
             record = zone.records[slot]
             owners = cover.uv_owners(record)
             name = '%03d_%s' % (slot, pack_lines[slot][4])
-            block = cover.displayed_skin_blocks(record)[0]
-            images.append(image_row(name, hop.SKIN_CONTAINER, block, record['width'], record['height'],
-                                    skin_png(block, record['width'], record['height'], keyed=True)))
+            block = cover.shown_skin_blocks(record)[0]
+            shown = cover.shown_rows(record['width'], record['height'])
+            images.append(image_row(name, hop.SKIN_CONTAINER, block, record['width'], shown,
+                                    skin_png(block, record['width'], shown, keyed=True)))
             materials.append(material_row(name, len(images) - 1, alpha=skin_alpha(block), sampler=1))
             meshes.append({'name': name, 'primitives': [primitive_row(
                 name, hop.owner_positions(record, 0, owners).tolist(), cover.texcoords(record).reshape(-1, 2).tolist(),
-                hop.stored_triangles(record), len(materials) - 1, owners, record['vertices'])], 'morphWeights': None, 'extrasJson': None})
+                hop.drawn_triangles(record), len(materials) - 1, owners, record['vertices'])], 'morphWeights': None, 'extrasJson': None})
             slot_mesh[slot] = (len(meshes) - 1, name)
         mesh, name = slot_mesh[slot]
         nodes.append(node_row(name, hop.IDENTITY, mesh=mesh))
-        nodes.append(node_row('ent:%d' % index, [f32(v) for v in hop.placement_matrix(m00, m01, raw_scale, x, y, z)], children=[len(nodes) - 1]))
+        nodes.append(node_row('ent:%d' % index, [f32(v) for v in hop.placement_matrix(rotation, x, y, z)], children=[len(nodes) - 1]))
     native = zone_native_rows(zone)
     roots = [i for i, n in enumerate(nodes) if n['name'] in ('terrain', 'sky') or n['name'].startswith('ent:')]
     palette = {'name': zone.stem + '.pal', 'encoding': 'Rgb8', 'container': zone.stem + '.pal', 'location': None,
@@ -409,7 +414,8 @@ def zone_native_rows(zone):
             e = zone.entities[i]
             records.append({'index': i, 'rawX': e['x'], 'rawY': e['y'], 'rawZ': e['z'], 'angles': list(e['angles']), 'rawScale': e['scale'],
                             'entity': e['entity'], 'name': e['name'], 'script': e['script'], 'slot': placements[i][1],
-                            'resolved': bool(placements[i][2])})
+                            'resolved': bool(placements[i][2]), 'cameraStart': e['entity'] == 1,
+                            'composed': bool(placements[i][12]), 'drawnHeight': cover.s16(e['z']) - cover.PLACED_ORIGIN_DROP})
         rows.append(native_row(hop.ZONE_PLACEMENTS_KIND, {'first': first, 'count': len(records), 'records': records}))
     return rows
 

@@ -97,8 +97,10 @@ internal static class ShadowkeyZoneSceneBuilder
     ///         measured 2026-09-28 by the frame-0 vertices of all 8,258 placements that land in a
     ///         blocked or off-grid cell, 7,687 against 21,017 for the old (x, z, y) with +yaw and
     ///         10,236 for the degrees-x-256 reading (cut-2 plan section 0.2). The model reader's
-    ///         placement matrix is the same map (<c>ShadowkeyModelUnits.PlacementMatrix</c>). The two
-    ///         mostly-zero angle slots are not applied. Turn the yaw off with
+    ///         placement matrix (<c>ShadowkeyModelUnits.PlacementMatrix</c>) is 6r51.app's composite
+    ///         since 2026-10-27 (the record mirrored in x, all three angles, the origin 64 lower); this
+    ///         legacy scene keeps the unmirrored yaw-only map and does not apply the two mostly-zero
+    ///         angle slots. Turn the yaw off with
     ///         <paramref name="applyYaw" /> to see the placements unrotated.
     ///     </para>
     /// </summary>

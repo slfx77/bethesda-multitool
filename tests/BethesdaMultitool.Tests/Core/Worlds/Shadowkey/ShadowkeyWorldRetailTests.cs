@@ -200,7 +200,8 @@ public sealed class ShadowkeyWorldRetailTests
         var instance = Assert.Single(scene.Document.Instances);
         var model = await scene.Document.Content!.LoadModelAsync(instance.ModelKey, token);
         Assert.NotNull(model);
-        Assert.Equal(41, model.Nodes.Count(static node => node.Name.StartsWith("ent:", StringComparison.Ordinal)));
+        // ffarena's 41 .ent rows less its two id-1 rows, the camera start InitLevel reads (0x10025C64), not entities.
+        Assert.Equal(39, model.Nodes.Count(static node => node.Name.StartsWith("ent:", StringComparison.Ordinal)));
         Assert.Single(model.Nodes, static node => node.Name == "terrain");
         Assert.Single(model.Nodes, static node => node.Name == "sky");
     }

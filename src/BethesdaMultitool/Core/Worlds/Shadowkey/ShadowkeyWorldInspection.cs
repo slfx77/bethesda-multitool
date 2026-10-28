@@ -58,8 +58,8 @@ internal static class ShadowkeyWorldInspection
 
     /// <summary>What is known of the placement map's mirror.</summary>
     public const string PlacementMirror =
-        "not established: the zone reader's proper map (x, y, z) to (x, -z, y), against the mirrored map 248 to 251 " +
-        "placements";
+        "read from 6r51.app (0x10073A70): the record is drawn mirrored in x under a proper camera; the zone reader's " +
+        "documents show it so (375 of 380 thin doors in their doorways, 19 without the mirror)";
 
     /// <summary>How the scene is walked.</summary>
     public const string Walk = "on the shown geometry (no walk rule of 6r51.app has been read)";
@@ -222,12 +222,32 @@ internal static class ShadowkeyWorldInspection
             properties.Add(Property("Model", Model(definition.ModelIndex, resolution)));
         }
 
+        if (row.EntityId == 1)
+        {
+            properties.Add(Property("Camera start", "InitLevel 0x10025C64 writes this row into the camera: not an entity"));
+        }
+
         properties.Add(Property("Yaw (Angle2)", string.Create(culture,
             $"{row.Angle2} ({Number(row.Angle2 * 360.0 / ShadowkeyModelUnits.AngleUnitsPerTurn)} degrees at 65,536 a turn)")));
         if (row.Angle0 != 0 || row.Angle1 != 0)
         {
-            properties.Add(Property("Angle0, Angle1", string.Create(culture,
-                $"{row.Angle0}, {row.Angle1} (not applied: their axis and unit are not established)")));
+            properties.Add(Property("Pitch (Angle0), roll (Angle1)", string.Create(culture,
+                $"{row.Angle0}, {row.Angle1} (applied: E = Ry(Angle2 + 0x8000) Rx(Angle0) Rz(-Angle1), 6r51.app 0x10073A70)")));
+        }
+
+        if (row.EntityId != 1)
+        {
+            properties.Add(Property("Heading", ShadowkeyModelUnits.PlacementHeading(row) is { } heading
+                ? string.Create(culture,
+                    $"{Number(heading * 180.0 / Math.PI)} degrees from map +X (the record's +Z, the mesh forward Assumed)")
+                : "none (pitched upright)"));
+            properties.Add(Property("Drawn origin height", string.Create(culture,
+                $"{unchecked((short)row.RawZ) - ShadowkeyModelUnits.PlacedOriginDrop} (the mesh drawer's -64, 0x10057190)")));
+        }
+
+        if (resolution.Entity?.Kind is 2 or 7 && SettleHeight(zone, row) is { } settle)
+        {
+            properties.Add(Property("Mob settle height", settle));
         }
 
         properties.Add(Property("Scale", string.Create(culture, $"{Number(row.Scale)} (raw {row.RawScale})")));
@@ -237,6 +257,38 @@ internal static class ShadowkeyWorldInspection
         {
             properties.Add(Property("Lock (.stn)", string.Join(", ", locks)));
         }
+    }
+
+    /// <summary>
+    ///     The height a kind-2 or kind-7 mob's move clamp keeps it at, floor + 128 (0x10001690, applied only while the mob
+    ///     moves), with whether the row is stored there; null off the grid.
+    /// </summary>
+    private static string? SettleHeight(ShadowkeyWorldZone zone, ShadowkeyEntity row)
+    {
+        if (zone.Map is not { } map || zone.Prototypes is not { } prototypes)
+        {
+            return null;
+        }
+
+        var column = row.RawX >> 8;
+        var line = row.RawY >> 8;
+        if (column < 0 || line < 0 || column >= map.Width || line >= map.Height)
+        {
+            return null;
+        }
+
+        var cell = map.Cell(column, line);
+        if (cell.PrototypeIndex >= prototypes.Count)
+        {
+            return null;
+        }
+
+        var settle = ShadowkeyFloorQuery.Floor(cell, prototypes.Records[cell.PrototypeIndex], row.RawX, row.RawY) + 128;
+        var stored = unchecked((short)row.RawZ) == settle ? "yes" : "no";
+        var deck = (cell.Flags2 & 0x02) != 0 ? "; deck cells not modeled" : string.Empty;
+        return string.Create(CultureInfo.InvariantCulture,
+            $"{settle} (the move clamp's target 0x10001690, the floor 0x1001BD50 + 128, applied only while the mob moves; " +
+            $"stored at it: {stored}{deck})");
     }
 
     /// <summary>The properties a <c>.zon</c> row gives.</summary>

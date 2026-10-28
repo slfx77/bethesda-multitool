@@ -42,15 +42,16 @@ internal static class ShadowkeyModelCoverage
     public const string MeshEvidence =
         "The record's own walk: the header, one element per frame's positions (the vertices faces name), the " +
         "vertices no face names when there are any, the UV and face blocks, the texture header, one element per skin " +
-        "and one per sequence (the texel block splits into its skins).";
+        "(and, for a skin taller than wide, one for the rows the game never shows) and one per sequence (the texel " +
+        "block splits into its skins).";
 
     /// <summary>The zone census evidence.</summary>
     public const string ZoneEvidence =
         "The zone's own files: the .zmp header and cells, the .zcp heights (split into the prototypes a drawn face " +
         "reaches, those an interior cell or a border cell beside one uses, and, when there are any, the rest), bytes 33 " +
         "and 34 of its records, the .sur rows (and their scroll, when a surface scrolls), " +
-        "one element per .ztx texture, the .pal, .zlu, .zfg and .zsk, one element per .ent placement and the placements' " +
-        "angle slots 0 and 1, the .zon, .pth, .stn and .sta files, and the zone's model list.";
+        "one element per .ztx texture, the .pal, .zlu, .zfg and .zsk, one element per .ent placement, the .zon, .pth, " +
+        ".stn and .sta files, and the zone's model list.";
 
     /// <summary>The NativeOnly reasons of the zone census.</summary>
     public static IReadOnlyDictionary<string, string> ZoneReasons { get; } = new Dictionary<string, string>(StringComparer.Ordinal)
@@ -64,12 +65,32 @@ internal static class ShadowkeyModelCoverage
                          "at frame 0 (bmt.shadowkey.zone.surfaces)",
         ["zfg"] = "view-dependent fog, not drawn at zero view distance (bmt.shadowkey.zone.fog; the curve in " +
                   "bmt.shadowkey.zone.terrain)",
-        ["ent:angles-0-1"] = "axis and unit not established (bmt.shadowkey.zone.placements)",
         ["zon"] = "markers wait for the cut-2 marker contract (bmt.shadowkey.zone.triggers)",
         ["pth"] = "markers wait for the cut-2 marker contract (bmt.shadowkey.zone.paths)",
         ["stn"] = "markers wait for the cut-2 marker contract (bmt.shadowkey.zone.locks)",
         ["sta"] = "markers wait for the cut-2 marker contract (bmt.shadowkey.zone.sta)"
     };
+
+    /// <summary>The NativeOnly reason of a skin's rows the game never shows (a skin taller than wide).</summary>
+    public const string UnshownRowsReason =
+        "6r51.app masks v with the skin width's mask (0x1005116C), so rows width..height-1 are never shown; the image " +
+        "holds the shown rows and these stay in bmt.shadowkey.mesh.unshown-rows";
+
+    /// <summary>The NativeOnly reason of an id-1 <c>.ent</c> row.</summary>
+    public const string CameraStartReason =
+        "an id-1 row is the camera start InitLevel writes into the camera entity (0x10025C64), not an entity; not " +
+        "composed, kept in bmt.shadowkey.zone.placements";
+
+    /// <summary>The NativeOnly reason of an <c>.ent</c> row whose id read signed is below 1.</summary>
+    public const string UncreatedReason =
+        "InitLevel creates nothing for an id below 1 (its signed compare at 0x10025C64); not composed, kept in " +
+        "bmt.shadowkey.zone.placements";
+
+    /// <summary>The census identity of skin <paramref name="skin" />'s unshown rows.</summary>
+    public static string UnshownRowsIdentity(int skin)
+    {
+        return string.Create(CultureInfo.InvariantCulture, $"skin:{skin}:unshown-rows");
+    }
 
     /// <summary>The NativeOnly reason of a placement that resolves to no resident mesh.</summary>
     public const string UnresolvedPlacementReason =
@@ -94,9 +115,14 @@ internal static class ShadowkeyModelCoverage
         rows.Add(("uvs", null));
         rows.Add(("faces", null));
         rows.Add(("texture-header", null));
+        var unshown = mesh.Textures.Height > mesh.Textures.Width;
         for (var skin = 0; skin < mesh.Textures.Skins.Count; skin++)
         {
             rows.Add((string.Create(CultureInfo.InvariantCulture, $"skin:{skin}"), null));
+            if (unshown)
+            {
+                rows.Add((UnshownRowsIdentity(skin), UnshownRowsReason));
+            }
         }
 
         var animated = mesh.FrameCount > 1;
@@ -118,14 +144,14 @@ internal static class ShadowkeyModelCoverage
 
     /// <summary>The zone census identities with their classification (Typed unless a reason is given).</summary>
     /// <param name="textureCount">The <c>.ztx</c> texture count.</param>
-    /// <param name="placementsResolved">Per <c>.ent</c> row, whether it resolves to a resident mesh.</param>
+    /// <param name="placements">The <c>.ent</c> rows and where their chains land.</param>
     /// <param name="hasSta">Whether the zone carries a <c>.sta</c> file.</param>
     /// <param name="hasUnplacedPrototypes">Whether some prototype reaches no drawn face (<see cref="HasUnplacedPrototypes" />).</param>
     /// <param name="hasScrollingSurface">Whether some <c>.sur</c> row carries flag 0x40 or 0x80.</param>
     public static IReadOnlyList<(string Identity, string? Reason)> ZoneIdentities(int textureCount,
-        IReadOnlyList<bool> placementsResolved, bool hasSta, bool hasUnplacedPrototypes, bool hasScrollingSurface)
+        IReadOnlyList<ShadowkeyZonePlacement> placements, bool hasSta, bool hasUnplacedPrototypes, bool hasScrollingSurface)
     {
-        ArgumentNullException.ThrowIfNull(placementsResolved);
+        ArgumentNullException.ThrowIfNull(placements);
         var rows = new List<(string, string?)> { Row("zmp:header"), Row("zmp:cells"), Row("zcp:heights") };
         if (hasUnplacedPrototypes)
         {
@@ -148,15 +174,9 @@ internal static class ShadowkeyModelCoverage
         rows.Add(Row("zlu"));
         rows.Add(Row("zfg"));
         rows.Add(Row("zsk"));
-        for (var index = 0; index < placementsResolved.Count; index++)
+        for (var index = 0; index < placements.Count; index++)
         {
-            rows.Add((string.Create(CultureInfo.InvariantCulture, $"ent:{index}"),
-                placementsResolved[index] ? null : UnresolvedPlacementReason));
-        }
-
-        if (placementsResolved.Count > 0)
-        {
-            rows.Add(Row("ent:angles-0-1"));
+            rows.Add((string.Create(CultureInfo.InvariantCulture, $"ent:{index}"), PlacementReason(placements[index])));
         }
 
         rows.Add(Row("zon"));
@@ -172,12 +192,13 @@ internal static class ShadowkeyModelCoverage
     }
 
     /// <summary>The zone census.</summary>
-    public static ModelSourceCoverage Zone(AssetReference source, int textureCount, IReadOnlyList<bool> placementsResolved,
-        bool hasSta, bool hasUnplacedPrototypes, bool hasScrollingSurface, CancellationToken cancellationToken)
+    public static ModelSourceCoverage Zone(AssetReference source, int textureCount,
+        IReadOnlyList<ShadowkeyZonePlacement> placements, bool hasSta, bool hasUnplacedPrototypes,
+        bool hasScrollingSurface, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(source);
         return Build(source, ZoneEvidence, ZoneElementKind,
-            ZoneIdentities(textureCount, placementsResolved, hasSta, hasUnplacedPrototypes, hasScrollingSurface),
+            ZoneIdentities(textureCount, placements, hasSta, hasUnplacedPrototypes, hasScrollingSurface),
             cancellationToken);
     }
 
@@ -221,6 +242,25 @@ internal static class ShadowkeyModelCoverage
 
         return Interior(map, x, y) || Interior(map, x - 1, y) || Interior(map, x + 1, y) || Interior(map, x, y - 1) ||
                Interior(map, x, y + 1);
+    }
+
+    /// <summary>
+    ///     The NativeOnly reason of a placement's <c>ent:&lt;i&gt;</c> element: a camera-start row, a row that creates
+    ///     nothing, an unresolved one, else none (composed).
+    /// </summary>
+    private static string? PlacementReason(ShadowkeyZonePlacement placement)
+    {
+        if (placement.IsCameraStart)
+        {
+            return CameraStartReason;
+        }
+
+        if (!placement.IsCreated)
+        {
+            return UncreatedReason;
+        }
+
+        return placement.IsResolved ? null : UnresolvedPlacementReason;
     }
 
     private static (string, string?) Row(string identity)

@@ -23,8 +23,9 @@ internal enum ShadowkeyAxisConvention
     ///     mapping <c>(x, y, z)</c> to <c>(x, -z, y)</c>: a proper rotation (determinant +1), the
     ///     mesh-to-zone map the cut-2 placement measurement selected (mesh +Y to zone +Z, mesh +Z to
     ///     zone -Y; 7,687 blocked vertices against 21,017 for the old <c>(x, z, y)</c> reflection,
-    ///     <c>ShadowkeyModelUnits.MeshToZone</c>). The x mirror is not measured; the proper map
-    ///     keeps every mesh congruent to its own document.
+    ///     <c>ShadowkeyModelUnits.MeshToZone</c>). 6r51.app mirrors a placed record in x
+    ///     (0x10073A70, read 2026-10-27; <c>ShadowkeyRecordHandedness</c>); this legacy adapter does
+    ///     not apply it.
     /// </summary>
     ZUp
 }

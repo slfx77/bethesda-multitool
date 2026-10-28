@@ -18,7 +18,8 @@ namespace BethesdaMultitool.Tests.Core.Modeling.Shadowkey;
 /// </summary>
 public class ShadowkeyMeshModelAnimationTests : IDisposable
 {
-    private const string GoldenTargets = "63b9a56c725080025ee4cc578df0834700bd8bf22a4851dde1ed49b0ce2af3a6";
+    /// <summary>The oracle's targets digest: frame 1 of every owner with its x negated, as 6r51.app draws it (2026-10-27).</summary>
+    private const string GoldenTargets = "798d89e6e3fc7717098b95607c61f1bfd7920933df0905cd2a7c82b276bef564";
 
     /// <summary>
     ///     The oracle's digests of the golden animated record's DISPLAYED skins (each stored texel block one word later,
@@ -110,7 +111,8 @@ public class ShadowkeyMeshModelAnimationTests : IDisposable
         Assert.Same(target, Assert.Single(second.MorphTargets));
         Assert.Equal(GoldenTargets, Float32Digest(Targets(first)));
         // UV 4 belongs to vertex 0, so its target position is vertex 0's frame-1 position (3, -7, 11).
-        Assert.Equal(new Vector3(3, -7, 11), target.AbsolutePositions![4]);
+        // Frame 1 of vertex 0 is (0, 0, 0) + (3, -7, 11), shown with its x negated.
+        Assert.Equal(new Vector3(-3, -7, 11), target.AbsolutePositions![4]);
         // Control: the relative form (frame 1 minus frame 0) is a different array.
         var relative = target.AbsolutePositions.Select((p, i) => p - first.Vertices[i].Position)
             .SelectMany(static p => new[] { p.X, p.Y, p.Z });

@@ -89,7 +89,10 @@ public sealed class ClassicWorldMapsSourceContractTests
         SourceContract.AssertContainsIgnoringWhitespace("source.EntryForAsset(node.VirtualPath, node.Source)", pane);
     }
 
-    /// <summary>Daggerfall opens unfiltered, including after another source; changing entries retains the user's choice.</summary>
+    /// <summary>
+    ///     Daggerfall and Shadowkey open unfiltered, including after another source; changing entries retains the user's
+    ///     choice.
+    /// </summary>
     [Fact]
     public void DaggerfallFilteringDefault_AppliesOncePerSourceBeforeTheFirstEntry()
     {
@@ -97,7 +100,8 @@ public sealed class ClassicWorldMapsSourceContractTests
         var options = SourceContract.Extract(pane,
             "private static NativeWorldScenePresenterOptions PresenterOptions(", "\n    }\n");
         SourceContract.AssertContainsIgnoringWhitespace(
-            "FilterDistantTextures = source.Profile.Game != BethesdaGame.Daggerfall", options);
+            "FilterDistantTextures = source.Profile.Game is not (BethesdaGame.Daggerfall or BethesdaGame.Shadowkey)",
+            options);
         var open = SourceContract.Extract(pane, "private async Task OpenSourceAsync(", "\n    }\n");
         SourceContract.AssertOrderIgnoringWhitespace(open,
             "if (host.Scene is NativeWorldScenePresenter presenter)",

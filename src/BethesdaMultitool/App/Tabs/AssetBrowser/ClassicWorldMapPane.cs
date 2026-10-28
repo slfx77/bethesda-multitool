@@ -315,7 +315,11 @@ internal sealed class ClassicWorldMapPane : IAsyncDisposable
         _ = OpenSourceAsync(host, source);
     }
 
-    /// <summary>Uses the source's default-off layers and preserves Daggerfall's unfiltered texture sampling.</summary>
+    /// <summary>
+    ///     Uses the source's default-off layers and preserves the unfiltered texture sampling of Daggerfall and Shadowkey,
+    ///     whose engines sample every surface point-wise with no mip chain (6r51.app: one texel fetched with no blend,
+    ///     0x1005116C and 0x10056288, read 2026-10-27).
+    /// </summary>
     /// <param name="source">The source the presenter is created for.</param>
     /// <returns>The settings.</returns>
     private static NativeWorldScenePresenterOptions PresenterOptions(ClassicWorldSource source)
@@ -323,7 +327,7 @@ internal sealed class ClassicWorldMapPane : IAsyncDisposable
         return new NativeWorldScenePresenterOptions
         {
             HiddenLayerSets = source.HiddenLayerSets,
-            FilterDistantTextures = source.Profile.Game != BethesdaGame.Daggerfall
+            FilterDistantTextures = source.Profile.Game is not (BethesdaGame.Daggerfall or BethesdaGame.Shadowkey)
         };
     }
 
