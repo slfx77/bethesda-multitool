@@ -579,12 +579,19 @@ internal static class NifSceneGraphWalker
     ///     overridden matrix directly, including below singular parents. Rewritten billboard frames
     ///     retain the former world-to-parent reconstruction because their traversal parent is synthetic.
     /// </param>
+    /// <param name="billboardNodeFrames">
+    ///     When non-null (with <paramref name="billboardShapes" />), each TES4 shape under a rotate-about-up
+    ///     billboard (modes 1 and 5) maps to the nearest NiBillboardNode's model-space transform taken before the
+    ///     bake strips its rotation: the frame Oblivion.exe faces the node in (design FIRE-1 part C, D-5). The bake
+    ///     itself is unchanged.
+    /// </param>
     internal static void ComputeWorldTransforms(byte[] data, NifInfo nif,
         Dictionary<int, List<int>> nodeChildren, Dictionary<int, Matrix4x4> worldTransforms,
         Dictionary<string, NifAnimationParser.AnimPoseOverride>? animOverrides = null,
         bool treatRootsAsIdentity = false,
         Dictionary<int, NifBillboardMode>? billboardShapes = null,
-        Dictionary<int, Matrix4x4>? localTransforms = null)
+        Dictionary<int, Matrix4x4>? localTransforms = null,
+        Dictionary<int, Matrix4x4>? billboardNodeFrames = null)
     {
         // TES4-era NIFs (Oblivion, 10.x–20.0.0.5) compose the scene root's authored transform UNDER
         // the REFR placement instead of replacing it — ChorrolLODHouse01's root bakes a −90°X
@@ -620,7 +627,8 @@ internal static class NifSceneGraphWalker
             {
                 // This is a root node
                 WalkNode(data, nif, i, Matrix4x4.Identity, nodeChildren, worldTransforms, animOverrides,
-                    treatRootsAsIdentity, billboardShapes, localTransforms: localTransforms);
+                    treatRootsAsIdentity, billboardShapes, localTransforms: localTransforms,
+                    billboardNodeFrames: billboardNodeFrames);
             }
         }
 
@@ -647,7 +655,9 @@ internal static class NifSceneGraphWalker
         bool ignoreOwnTransform = false,
         Dictionary<int, NifBillboardMode>? billboardShapes = null,
         NifBillboardMode? activeBillboardMode = null,
-        Dictionary<int, Matrix4x4>? localTransforms = null)
+        Dictionary<int, Matrix4x4>? localTransforms = null,
+        Dictionary<int, Matrix4x4>? billboardNodeFrames = null,
+        Matrix4x4? activeBillboardFrame = null)
     {
         var block = nif.Blocks[blockIndex];
         // A placed-reference's scene root has its own authored transform replaced by the REFR
@@ -666,6 +676,8 @@ internal static class NifSceneGraphWalker
         {
             activeBillboardMode = NifObjectBlockReader.ReadBillboardMode(
                 data, block, nif.BinaryVersion, nif.IsBigEndian, nif.HasInlineStrings);
+            // The node's own frame, rotation included, before the strip: what Oblivion.exe faces in (FIRE-1 C).
+            activeBillboardFrame = localTransform * parentTransform;
             localTransform = StripRotationPreserveUniformScale(localTransform);
         }
 
@@ -733,9 +745,11 @@ internal static class NifSceneGraphWalker
                     var mode = NifObjectBlockReader.ReadBillboardMode(
                         data, nif.Blocks[childIdx], nif.BinaryVersion, nif.IsBigEndian,
                         nif.HasInlineStrings);
+                    // bbWorld, unstripped, is the frame Oblivion.exe faces the node in (FIRE-1 part C). A billboard
+                    // nested in another takes the outer's stripped frame here (stated approximation A-7).
                     WalkNode(data, nif, childIdx, bbParent, nodeChildren, worldTransforms, animOverrides,
                         true, billboardShapes,
-                        mode, localTransforms);
+                        mode, localTransforms, billboardNodeFrames, bbWorld);
                     if (localTransforms != null)
                     {
                         // The recursive traversal used bbParent, not the retained parent node's world.
@@ -749,7 +763,8 @@ internal static class NifSceneGraphWalker
                 {
                     WalkNode(data, nif, childIdx, worldTransform, nodeChildren, worldTransforms, animOverrides,
                         billboardShapes: billboardShapes, activeBillboardMode: activeBillboardMode,
-                        localTransforms: localTransforms);
+                        localTransforms: localTransforms, billboardNodeFrames: billboardNodeFrames,
+                        activeBillboardFrame: activeBillboardFrame);
                 }
             }
             else if (ShapeTypes.Contains(childType))
@@ -763,6 +778,11 @@ internal static class NifSceneGraphWalker
                 if (activeBillboardMode is { } mode)
                 {
                     billboardShapes?[childIdx] = mode;
+                    if (activeBillboardFrame is { } frame && NifVersions.IsTes4Era(nif.BinaryVersion) &&
+                        NifBillboardFacing.UsesNodeFrame(mode))
+                    {
+                        billboardNodeFrames?[childIdx] = frame;
+                    }
                 }
             }
         }

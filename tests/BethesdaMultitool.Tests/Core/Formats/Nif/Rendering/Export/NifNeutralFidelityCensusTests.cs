@@ -123,6 +123,9 @@ public sealed class NifNeutralFidelityCensusTests
         [nameof(RenderableSubmesh.IsFarLodFallback)] = NifNeutralFidelity.Declined,
 
         // The native writer never reads these, so neither route exports them.
+        // The original-Skyrim carrier feeds ReferenceSubmeshDecoder12; the GLB material preparation reads only
+        // the generic diffuse/tangent-normal paths projected by OriginalSkyrimSkinMaterialPolicy.Apply.
+        [nameof(RenderableSubmesh.OriginalSkyrimSkin)] = NifNeutralFidelity.NotReadByGlbWriter,
         [nameof(RenderableSubmesh.LegacyMaterialName)] = NifNeutralFidelity.NotReadByGlbWriter,
         [nameof(RenderableSubmesh.AuthoredOblivionBodySkinDiffusePath)] = NifNeutralFidelity.NotReadByGlbWriter,
         [nameof(RenderableSubmesh.AuthoredOblivionBodySkinAmbientColor)] = NifNeutralFidelity.NotReadByGlbWriter,
@@ -159,6 +162,9 @@ public sealed class NifNeutralFidelityCensusTests
         // Skinned neutral placements record it in node extras; the native writer ignores it.
         [nameof(RenderableSubmesh.SourceBlockIndex)] = NifNeutralFidelity.NotReadByGlbWriter,
         [nameof(RenderableSubmesh.BillboardMode)] = NifNeutralFidelity.NotReadByGlbWriter,
+        // FIRE-1: world-view-only render state; the export builds its own submeshes (FIRE-6 covers the GLB).
+        [nameof(RenderableSubmesh.BillboardNodeFrame)] = NifNeutralFidelity.NotReadByGlbWriter,
+        [nameof(RenderableSubmesh.LegacyEmissiveSource)] = NifNeutralFidelity.NotReadByGlbWriter,
         [nameof(RenderableSubmesh.IsParticleCloud)] = NifNeutralFidelity.NotReadByGlbWriter,
         [nameof(RenderableSubmesh.ParticleRuntime)] = NifNeutralFidelity.NotReadByGlbWriter
     };

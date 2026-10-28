@@ -12,6 +12,14 @@ internal static class NifRenderPropertyReader
 
     /// <summary>
     ///     Check if any NiStencilProperty in the property refs has DrawMode = DRAW_BOTH (3).
+    ///     <para>
+    ///         Through 20.0.0.5 (nif.xml:12291-12325) the block stores a Flags u16 only through 10.0.1.2, then
+    ///         Stencil Enabled (u8) and six u32 fields (function, ref, mask, fail, z-fail, pass) before Draw Mode,
+    ///         the block's last u32: 31 bytes after NiObjectNET at 10.0.1.x, 29 above. Oblivion.exe's
+    ///         NiStencilProperty::LoadBinary (0x00719110) reads that layout, and its apply (0x0077FC50) sets
+    ///         D3DCULL_NONE for DRAW_BOTH. Every retail TES4 stencil (1,459 visible shapes) stores Draw Mode 3; the
+    ///         old u16 read saw 1 or 0 there (design FIRE-1 part B, D-8 and D-11, verified).
+    ///     </para>
     /// </summary>
     internal static bool ReadIsDoubleSided(byte[] data, NifInfo nif, List<int> propertyRefs)
     {
@@ -36,6 +44,15 @@ internal static class NifRenderPropertyReader
                 return false;
             }
 
+            if (nif.BinaryVersion <= NifVersions.Gamebryo20005)
+            {
+                var drawModeOffset = pos + (nif.BinaryVersion <= NifVersions.Gamebryo10012 ? sizeof(ushort) : 0) +
+                                     sizeof(byte) + 6 * sizeof(uint);
+                return drawModeOffset + sizeof(uint) <= end &&
+                       BinaryUtils.ReadUInt32(data, drawModeOffset, nif.IsBigEndian) == 3;
+            }
+
+            // 20.1.0.3 and later: the StencilFlags bitfield, Draw Mode in bits 10-11 (nif.xml:5482-5496).
             if (pos + 2 > end)
             {
                 return false;
@@ -115,6 +132,56 @@ internal static class NifRenderPropertyReader
         }
 
         return defaultInfo;
+    }
+
+    /// <summary>
+    ///     Reads the first NiVertexColorProperty in the property refs (first wins, like every reader here), or null
+    ///     when the list holds none or the block is truncated. Through 20.0.0.5 (nif.xml:12743-12755) the block
+    ///     stores Flags (u16) then Vertex Mode and Lighting Mode as u32 fields; from 20.1.0.3 both live in the Flags
+    ///     bits (Source Vertex Mode bits 4-5, Lighting Mode bit 3; nif.xml:5519-5527), which this returns in the same
+    ///     two fields. Oblivion.exe's NiVertexColorProperty::LoadBinary (0x00706690) ORs the stored u32 fields,
+    ///     unmasked, into those flags bits (0x0070670C..0x0070675B; design FIRE-1 D-1, verified), so a Flags-only
+    ///     read of a TES4 stream is wrong: 19,448 retail shapes store Flags 0 against u32 (2, 1).
+    /// </summary>
+    internal static VertexColorPropertyInfo? ReadVertexColorProperty(byte[] data, NifInfo nif, List<int> propertyRefs)
+    {
+        foreach (var propRef in propertyRefs)
+        {
+            if (propRef < 0 || propRef >= nif.Blocks.Count)
+            {
+                continue;
+            }
+
+            var propBlock = nif.Blocks[propRef];
+            if (propBlock.TypeName != "NiVertexColorProperty")
+            {
+                continue;
+            }
+
+            var pos = propBlock.DataOffset;
+            var end = propBlock.DataOffset + propBlock.Size;
+            if (!NifBinaryCursor.SkipNiObjectNET(data, ref pos, end, nif.IsBigEndian, nif.HasInlineStrings,
+                    nif.BinaryVersion) || pos + sizeof(ushort) > end)
+            {
+                return null;
+            }
+
+            var flags = BinaryUtils.ReadUInt16(data, pos, nif.IsBigEndian);
+            if (nif.BinaryVersion <= NifVersions.Gamebryo20005)
+            {
+                return pos + sizeof(ushort) + 2 * sizeof(uint) <= end
+                    ? new VertexColorPropertyInfo(
+                        propRef,
+                        flags,
+                        BinaryUtils.ReadUInt32(data, pos + sizeof(ushort), nif.IsBigEndian),
+                        BinaryUtils.ReadUInt32(data, pos + sizeof(ushort) + sizeof(uint), nif.IsBigEndian))
+                    : null;
+            }
+
+            return new VertexColorPropertyInfo(propRef, flags, (uint)((flags >> 4) & 0x3), (uint)((flags >> 3) & 0x1));
+        }
+
+        return null;
     }
 
     /// <summary>
@@ -449,4 +516,15 @@ internal static class NifRenderPropertyReader
         (float R, float G, float B)? Ambient = null,
         (float R, float G, float B)? Diffuse = null,
         string? Name = null);
+
+    /// <summary>
+    ///     Parsed NiVertexColorProperty: its block index, the stored Flags word, and the Vertex Mode and Lighting
+    ///     Mode as the stream stores them (the u32 fields through 20.0.0.5, the Flags bits from 20.1.0.3). Out-of-range
+    ///     stored values are kept as stored; NifLegacyEmissiveLightingPolicy composes them the way Oblivion.exe does.
+    /// </summary>
+    internal readonly record struct VertexColorPropertyInfo(
+        int BlockIndex,
+        ushort Flags,
+        uint SourceVertexMode,
+        uint LightingMode);
 }

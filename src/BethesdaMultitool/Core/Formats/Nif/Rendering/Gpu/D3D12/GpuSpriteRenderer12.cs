@@ -493,6 +493,9 @@ internal sealed unsafe class GpuSpriteRenderer12 : IDisposable
             if (sub.StarfieldMaterialColor.IsVertexLerp) flags |= 4096;
             if (item.StarfieldOpacityPath is not null) flags |= 8192;
 
+            // A TES4 lighting-mode-0 shape's fixed-function glow rides the effect tint, as in the CPU path and the
+            // world view (FIRE-1 part A); every other shape's tint is unchanged.
+            var spriteTint = NifLegacyEmissiveLightingPolicy.ResolveSpriteTint(sub);
             var uniforms = new GpuUniforms
             {
                 ViewProj = viewProj,
@@ -506,7 +509,7 @@ internal sealed unsafe class GpuSpriteRenderer12 : IDisposable
                 TintColor = new Vector4(
                     sub.TintColor?.R ?? 1f, sub.TintColor?.G ?? 1f, sub.TintColor?.B ?? 1f, 0),
                 Flags = new Vector4(flags, sub.SubsurfaceColor.R, sub.SubsurfaceColor.G, sub.SubsurfaceColor.B),
-                EffectTint = new Vector4(sub.EffectTint.R, sub.EffectTint.G, sub.EffectTint.B, 1f)
+                EffectTint = new Vector4(spriteTint.R, spriteTint.G, spriteTint.B, 1f)
             };
 
             // Per-submesh CB lives in a fresh UPLOAD-heap buffer. Persistent-mapped + filled +

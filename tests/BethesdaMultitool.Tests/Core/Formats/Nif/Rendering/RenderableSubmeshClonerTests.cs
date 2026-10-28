@@ -5,6 +5,7 @@ using BethesdaMultitool.Core.Formats.Nif.Materials;
 using BethesdaMultitool.Core.Formats.Nif.Parser;
 using BethesdaMultitool.Core.Formats.Nif.Rendering;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Animation;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.Materials;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Assembly;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Particles;
 using BethesdaMultitool.Core.Formats.SpeedTree;
@@ -82,6 +83,7 @@ public sealed class RenderableSubmeshClonerTests
         nameof(RenderableSubmesh.SoftParticleFalloffDepth),
         nameof(RenderableSubmesh.ShaderMetadata),
         nameof(RenderableSubmesh.IsEmissive),
+        nameof(RenderableSubmesh.LegacyEmissiveSource),
         nameof(RenderableSubmesh.UseVertexColors),
         nameof(RenderableSubmesh.UseVertexAlphaForOpacity),
         nameof(RenderableSubmesh.IsTreeAnimation),
@@ -127,6 +129,7 @@ public sealed class RenderableSubmeshClonerTests
         nameof(RenderableSubmesh.SkyType),
         nameof(RenderableSubmesh.IsBillboard),
         nameof(RenderableSubmesh.BillboardMode),
+        nameof(RenderableSubmesh.BillboardNodeFrame),
         nameof(RenderableSubmesh.IsLeafBillboard),
         nameof(RenderableSubmesh.IsParticleCloud),
         nameof(RenderableSubmesh.ParticleRuntime),
@@ -357,6 +360,7 @@ public sealed class RenderableSubmeshClonerTests
                 MaterialPath = $@"materials\{tag}.bgsm"
             },
             IsEmissive = true,
+            LegacyEmissiveSource = NifLegacyEmissiveSource.VertexColors,
             UseVertexColors = true,
             UseVertexAlphaForOpacity = false,
             IsTreeAnimation = true,
@@ -395,6 +399,7 @@ public sealed class RenderableSubmeshClonerTests
             SkyType = SkyObjectType.Stars,
             IsBillboard = true,
             BillboardMode = NifBillboardMode.AlwaysFaceCenter,
+            BillboardNodeFrame = Matrix4x4.CreateRotationZ(0.84f) * Matrix4x4.CreateTranslation(85f, 86f, 87f),
             IsLeafBillboard = true,
             IsParticleCloud = true,
             ParticleRuntime = particleRuntime,

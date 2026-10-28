@@ -55,7 +55,13 @@ internal static class ReferenceSubmeshDecoder12
         // Emissive (no-lighting/effect) shapes use the existing specular-color constant lane as
         // their material glow tint. Animated emissive wins; authored black is the engine's
         // "unmodulated" case and therefore falls back to white instead of blacking out the mesh.
-        if (submesh.IsEmissive)
+        // A TES4 lighting-mode-0 shape takes its fixed-function glow instead (design FIRE-1 part A):
+        // white on the vertex-color route, the emissive with black kept on the material route.
+        if (submesh.IsEmissive && NifLegacyEmissiveLightingPolicy.ResolveGlow(submesh) is { } legacyGlow)
+        {
+            specularColor = legacyGlow;
+        }
+        else if (submesh.IsEmissive)
         {
             var glow = submesh.AnimatedEmissiveColor ?? submesh.EmissiveColor;
             specularColor = glow is { } value && (value.R > 0f || value.G > 0f || value.B > 0f)
@@ -179,6 +185,10 @@ internal static class ReferenceSubmeshDecoder12
             OblivionOrdinarySpecularPolicy.IsEligible(submesh, diffusePath, normalPath),
             OblivionHairLayerTexturePath:
             OblivionHairLayerPolicy.ResolveTexturePath(submesh, diffusePath),
-            OriginalSkyrimSkin: skinMaterial);
+            OriginalSkyrimSkin: skinMaterial,
+            // Only a billboard of a node-frame mode carries the frame, the invariant the disk cache enforces.
+            BillboardNodeFrame: submesh.IsBillboard && NifBillboardFacing.UsesNodeFrame(submesh.BillboardMode)
+                ? submesh.BillboardNodeFrame
+                : null);
     }
 }

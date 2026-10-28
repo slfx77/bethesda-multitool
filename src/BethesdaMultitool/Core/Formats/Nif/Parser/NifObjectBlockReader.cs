@@ -12,6 +12,15 @@ internal static class NifObjectBlockReader
     ///     Reads the mode appended by <c>NiBillboardNode</c>. NIF 10.1+ serializes a dedicated
     ///     ushort after the inherited <c>NiNode</c> payload; older files pack the four supported
     ///     modes into NiAVObject flag bits 5-6.
+    ///     <para>
+    ///         TES4-era streams (Oblivion) face by the stored value &amp; 7: NiBillboardNode::RotateToCamera tests the
+    ///         in-memory mode &amp; 7 (0x00721BCF), and LoadBinary (0x00722510) ORs bit 3 into the loaded word on every
+    ///         load (0x007225A1), so the stored bit 3 is ignored and Oblivion's stored 9, 13, 12 and 10 face as 1, 5,
+    ///         4 and 2 (design FIRE-1 D-5, verified). Modes 6 and 7 leave the node unfaced in the engine and keep the
+    ///         RotateAboutUp fallback here (no retail node stores them). Fallout 3, New Vegas and Skyrim keep the
+    ///         unmasked value. Unverified for TES4: below 10.1.0.0 the engine takes the mode from another stashed
+    ///         word (verdict C-5), not flags bits 5-6; no retail TES4 billboard is that old.
+    ///     </para>
     /// </summary>
     internal static NifBillboardMode ReadBillboardMode(
         byte[] data,
@@ -29,6 +38,11 @@ internal static class NifObjectBlockReader
             }
 
             var raw = BinaryUtils.ReadUInt16(data, block.DataOffset + block.Size - sizeof(ushort), be);
+            if (NifVersions.IsTes4Era(binaryVersion))
+            {
+                raw &= 0x7;
+            }
+
             return Enum.IsDefined(typeof(NifBillboardMode), raw)
                 ? (NifBillboardMode)raw
                 : NifBillboardMode.RotateAboutUp;

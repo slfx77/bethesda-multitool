@@ -423,6 +423,11 @@ internal static class NifSpriteRenderer
                 continue;
             }
 
+            // A TES4 lighting-mode-0 shape multiplies its fixed-function glow into the unlit texture, as the world
+            // view does (FIRE-1 part A; a black emissive adds nothing); every other shape keeps its tint and the
+            // additive animated emissive.
+            var spriteTint = NifLegacyEmissiveLightingPolicy.ResolveSpriteTint(submesh);
+            var additiveEmissive = NifLegacyEmissiveLightingPolicy.ResolveSpriteAdditiveEmissive(submesh);
             for (var t = 0; t < tris.Length; t += 3)
             {
                 var i0 = tris[t] * 3;
@@ -448,17 +453,17 @@ internal static class NifSpriteRenderer
                     Z2 = pos[i2 + 2],
                     AvgZ = (pos[i0 + 2] + pos[i1 + 2] + pos[i2 + 2]) / 3f,
                     IsEmissive = submesh.IsEmissive,
-                    EmissiveR = submesh.AnimatedEmissiveColor?.R ?? 0f,
-                    EmissiveG = submesh.AnimatedEmissiveColor?.G ?? 0f,
-                    EmissiveB = submesh.AnimatedEmissiveColor?.B ?? 0f,
+                    EmissiveR = additiveEmissive.R,
+                    EmissiveG = additiveEmissive.G,
+                    EmissiveB = additiveEmissive.B,
 #pragma warning disable S1244 // an effect tint of exactly (1,1,1) is the authored no-tint default; exact comparison intended
-                    HasEffectTint = submesh.EffectTint.R != 1f ||
-                                    submesh.EffectTint.G != 1f ||
-                                    submesh.EffectTint.B != 1f,
+                    HasEffectTint = spriteTint.R != 1f ||
+                                    spriteTint.G != 1f ||
+                                    spriteTint.B != 1f,
 #pragma warning restore S1244
-                    EffectTintR = submesh.EffectTint.R,
-                    EffectTintG = submesh.EffectTint.G,
-                    EffectTintB = submesh.EffectTint.B,
+                    EffectTintR = spriteTint.R,
+                    EffectTintG = spriteTint.G,
+                    EffectTintB = spriteTint.B,
                     IsDoubleSided = submesh.IsDoubleSided,
                     HasAlphaBlend = alphaState.HasAlphaBlend,
                     HasAlphaTest = alphaState.HasAlphaTest,

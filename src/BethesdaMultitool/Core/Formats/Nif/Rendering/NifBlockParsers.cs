@@ -358,6 +358,14 @@ internal static class NifBlockParsers
         return NifRenderPropertyReader.ReadIsDoubleSided(data, nif, propertyRefs);
     }
 
+    internal static NifRenderPropertyReader.VertexColorPropertyInfo? ReadVertexColorProperty(
+        byte[] data,
+        NifInfo nif,
+        List<int> propertyRefs)
+    {
+        return NifRenderPropertyReader.ReadVertexColorProperty(data, nif, propertyRefs);
+    }
+
     internal static void ReadAlphaProperty(
         byte[] data,
         NifInfo nif,
