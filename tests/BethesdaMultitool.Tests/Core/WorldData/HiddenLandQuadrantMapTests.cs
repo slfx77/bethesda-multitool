@@ -9,8 +9,10 @@ namespace BethesdaMultitool.Tests.Core.WorldData;
 /// <summary>
 ///     The 2D map draws no terrain where the engine culls a LAND quadrant (<c>CellRecord.HiddenLandQuadrants</c>,
 ///     TestOutput/pnam-parent-terrain-20261022), though the cell keeps the heights the engine loads: the heightmap
-///     aggregate leaves those pixels blank and dry, the water masks are dry there, and the map's framing skips a cell
-///     whose four quadrants are hidden.
+///     aggregate leaves those pixels without height, and the map's framing skips a cell whose four quadrants are
+///     hidden. The cull never touches the water (TestOutput/water-hidden-land-20261027): a cell keeps one water surface
+///     or none, decided over its whole LAND, so a kept cell's water covers its hidden quadrants and a dropped cell's
+///     stay dry.
 /// </summary>
 public sealed class HiddenLandQuadrantMapTests
 {
@@ -31,11 +33,11 @@ public sealed class HiddenLandQuadrantMapTests
     }
 
     [Fact]
-    public void ComputeHeightmapData_LeavesHiddenQuadrantPixelsBlankAndDry()
+    public void ComputeHeightmapData_DrawsAKeptCellsWaterOverItsHiddenQuadrant()
     {
-        // South-west hidden: its heights (-5000, under the water at 0) are neither drawn, nor normalized against, nor
-        // wet. The visible heights run 100 to 200 west to east (near miss: normalizing over every vertex turns the
-        // west edge near white).
+        // South-west hidden: its heights (-5000, under the water at 0) are neither drawn nor normalized against, but
+        // they keep the cell's water, which covers the hidden quadrant. The visible heights run 100 to 200 west to east
+        // (near miss: normalizing over every vertex turns the west edge near white).
         var cell = TerrainCell(0, 0, static (x, y) => x < 16 && y < 16 ? -5000f : 100f + x * 100f / 32f);
         cell.HiddenLandQuadrants = 0x1;
 
@@ -43,47 +45,130 @@ public sealed class HiddenLandQuadrantMapTests
             Assert.NotNull(HeightmapRenderer.ComputeHeightmapData([cell], 0f));
         Assert.Equal(0, grayscale[0]); // north-west corner, height 100: the lowest drawn height
         Assert.Equal(255, grayscale[32]); // north-east corner, height 200
-        Assert.Equal(0, grayscale[32 * width]); // south-west corner, hidden
-        Assert.DoesNotContain(waterMask, static coverage => coverage != 0);
+        Assert.Equal(0, grayscale[32 * width]); // south-west corner, hidden: no height
+        Assert.Equal(180, waterMask[25 * width + 5]); // inside the hidden south-west quadrant: the cell's water
+        Assert.Equal(0, waterMask[5 * width + 25]); // the drawn north-east quadrant, above the water
+        Assert.Equal(60, waterMask[25 * width + 16]); // the shared column after the blur: (3 x 180) / 9
+
+        // Control: the same cell with its hidden quadrant at +50 drops its water, and no pixel is wet (near miss:
+        // filling every hidden quadrant whatever the land).
+        var dry = TerrainCell(0, 0, static (x, y) => x < 16 && y < 16 ? 50f : 100f + x * 100f / 32f);
+        dry.HiddenLandQuadrants = 0x1;
+        var dryMask = Assert.NotNull(HeightmapRenderer.ComputeHeightmapData([dry], 0f)).WaterMask;
+        Assert.DoesNotContain(dryMask, static coverage => coverage != 0);
     }
 
     [Fact]
-    public void ComputeHeightmapData_ClearsTheBlurredWaterOverAHiddenQuadrant()
+    public void ComputeHeightmapData_ClearsTheBlurredWaterOverADroppedCellsHiddenQuadrant()
     {
-        // South-west hidden; the east half (x 16 and up) lies under the water at 0, the west half above it. The 3x3
-        // blur spreads the shared column's water one pixel west, (3 x 180) / 9 = 60: into the visible north-west
-        // quadrant at (15, 10), which keeps it, and into the hidden south-west one at (15, 20), which draws no
-        // terrain for water to lie on (near miss: no ClearHiddenWater, which leaves 60 there).
-        var cell = TerrainCell(0, 0, static (x, _) => x >= 16 ? -100f : 100f);
-        cell.HiddenLandQuadrants = 0x1;
+        // A (0, 0) lies wholly under the water at 0; B (1, 0) lies above it with its west half (south-west and
+        // north-west) hidden, so B drops its water. The 3x3 blur spreads A's edge column one pixel into B's hidden
+        // column 33, (3 x 180) / 9 = 60, which ClearHiddenWater takes back (near miss: no clear, 60); A's own edge
+        // column keeps (6 x 180) / 9 = 120.
+        var a = TerrainCell(0, 0, static (_, _) => -100f);
+        var b = TerrainCell(1, 0, static (_, _) => 100f);
+        b.HiddenLandQuadrants = 0x5;
 
-        var (_, waterMask, width, _, _, _) = Assert.NotNull(HeightmapRenderer.ComputeHeightmapData([cell], 0f));
+        var (_, waterMask, width, _, _, _) = Assert.NotNull(HeightmapRenderer.ComputeHeightmapData([a, b], 0f));
 
-        Assert.Equal(60, waterMask[10 * width + 15]);
-        Assert.Equal(0, waterMask[20 * width + 15]);
-        Assert.Equal(180, waterMask[20 * width + 20]);
+        Assert.Equal(2 * Grid, width);
+        Assert.Equal(0, waterMask[16 * width + 33]);
+        Assert.Equal(120, waterMask[16 * width + 32]);
     }
 
     [Fact]
-    public void WaterMasks_AreDryOverHiddenQuadrants()
+    public void WaterMasks_CoverTheHiddenQuadrantsOfAKeptCell()
     {
-        // Every vertex lies below the water at 0; the north-east quadrant is hidden.
+        // Every vertex lies below the water at 0; the north-east quadrant is hidden: the cell's water covers it.
         var cell = TerrainCell(0, 0, static (_, _) => -100f);
         cell.HiddenLandQuadrants = 0x8;
         var terrain = DecodedTerrainCell.Decode(cell);
 
         var lowRes = Assert.IsType<byte[]>(terrain.GetLowResWaterMask(0f));
-        Assert.Equal(0, lowRes[32]); // top-right: north-east
+        Assert.Equal(180, lowRes[32]); // top-right: north-east
         Assert.NotEqual(0, lowRes[32 * Grid]); // bottom-left: south-west
 
         var hiRes = Assert.IsType<byte[]>(terrain.GetHiResWaterMask(0f, 132));
-        Assert.Equal(0, hiRes[131]);
+        Assert.Equal(180, hiRes[131]);
         Assert.NotEqual(0, hiRes[131 * 132]);
 
         var withNeighbors = Assert.IsType<byte[]>(
             DecodedTerrainCell.BuildLowResWaterMaskWithNeighbors(terrain, null, null, null, null, 0f));
-        Assert.Equal(0, withNeighbors[32]);
+        Assert.Equal(180, withNeighbors[32]);
         Assert.NotEqual(0, withNeighbors[32 * Grid]);
+
+        // Controls: wholly above the water, every mask is null (the cell drops its water).
+        var above = TerrainCell(0, 0, static (_, _) => 100f);
+        above.HiddenLandQuadrants = 0x8;
+        var aboveTerrain = DecodedTerrainCell.Decode(above);
+        Assert.Null(aboveTerrain.GetLowResWaterMask(0f));
+        Assert.Null(aboveTerrain.GetHiResWaterMask(0f, 132));
+        Assert.Null(DecodedTerrainCell.BuildLowResWaterMaskWithNeighbors(aboveTerrain, null, null, null, null, 0f));
+
+        // At +4, inside the high-resolution shoreline band, the mask is built but the cell drops its water: its hidden
+        // quadrant stays dry (near miss: filling the hidden quadrants whenever a mask is built, 180).
+        var shore = TerrainCell(0, 0, static (_, _) => 4f);
+        shore.HiddenLandQuadrants = 0x8;
+        var shoreMask = Assert.IsType<byte[]>(DecodedTerrainCell.Decode(shore).GetHiResWaterMask(0f, 132));
+        Assert.Equal(0, shoreMask[131]);
+        Assert.NotEqual(0, shoreMask[131 * 132]);
+    }
+
+    [Fact]
+    public void ComputeHeightmapData_AdmitsAHiddenCellWhoseWaterIsKept()
+    {
+        // (2, 0) is hidden whole but lies under the water at 0: the engine keeps its water, so with the water drawn the
+        // image spans three cells and (2, 0) shows full coverage over a grayscale of 0 (near miss: width 33, the hidden
+        // cell left out).
+        var shown = TerrainCell(0, 0, static (_, _) => 100f);
+        var hidden = TerrainCell(2, 0, static (_, _) => -100f);
+        hidden.HiddenLandQuadrants = LandQuadrants.All;
+
+        var (grayscale, waterMask, width, _, minCellX, _) =
+            Assert.NotNull(HeightmapRenderer.ComputeHeightmapData([shown, hidden], 0f, includeHiddenLandWater: true));
+
+        Assert.Equal((3 * Grid, 0), (width, minCellX));
+        Assert.Equal(180, waterMask[16 * width + 2 * Grid + 16]);
+        Assert.Equal(0, grayscale[16 * width + 2 * Grid + 16]);
+        Assert.Equal(0, waterMask[16 * width + 33 + 16]); // the absent middle cell, away from the blur
+
+        // A hidden cell holding no heights is admitted on its resolved water alone, with a full mask.
+        var heightless = new CellRecord
+            { FormId = 0x200, GridX = 0, GridY = 0, HiddenLandQuadrants = LandQuadrants.All };
+        var only = Assert.NotNull(
+            HeightmapRenderer.ComputeHeightmapData([heightless], 0f, includeHiddenLandWater: true));
+        Assert.Equal(Grid, only.Width);
+        Assert.All(only.WaterMask, static coverage => Assert.Equal(180, coverage));
+
+        // Water-free (every terrain layer with the water off): the kept hidden cell leaves the extent, which is the
+        // shown cell's alone, so no layer paints its no-terrain fill over land the engine does not draw (near miss:
+        // admitting it whatever the water, width 99), and a square of nothing but such cells has no image.
+        var dryExtent = Assert.NotNull(HeightmapRenderer.ComputeHeightmapData([shown, hidden], 0f));
+        Assert.Equal((Grid, 0), (dryExtent.Width, dryExtent.MinCellX));
+        Assert.Null(HeightmapRenderer.ComputeHeightmapData([heightless], 0f));
+    }
+
+    [Fact]
+    public void GetHiddenLandWaterCells_LeaveOutDryPartlyHiddenAndPersistentCells()
+    {
+        // Water at 0. Only the cell hidden whole whose land dips below it is water over hidden land (near misses: a
+        // partly hidden cell, which is drawn terrain; a dry one; the persistent container; an interior).
+        var kept = TerrainCell(0, 0, static (_, _) => -100f);
+        kept.HiddenLandQuadrants = LandQuadrants.All;
+        var dry = TerrainCell(1, 0, static (_, _) => 100f);
+        dry.HiddenLandQuadrants = LandQuadrants.All;
+        var partly = TerrainCell(2, 0, static (_, _) => -100f);
+        partly.HiddenLandQuadrants = 0x1;
+        var persistent = TerrainCell(3, 0, static (_, _) => -100f) with { IsPersistentCell = true };
+        persistent.HiddenLandQuadrants = LandQuadrants.All;
+        var interior = TerrainCell(4, 0, static (_, _) => -100f) with { Flags = 0x01 };
+        interior.HiddenLandQuadrants = LandQuadrants.All;
+
+        var cells = HeightmapRenderer.GetHiddenLandWaterCells([kept, dry, partly, persistent, interior], 0f);
+
+        var single = Assert.Single(cells);
+        Assert.Same(kept, single.Cell);
+        Assert.Equal(0f, single.WaterHeight);
     }
 
     [Fact]

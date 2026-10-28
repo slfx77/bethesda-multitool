@@ -53,7 +53,9 @@ internal static class WorldHeightNormalizer
     // on a CELL, the water resolver reads the sentinel as "no explicit override — use the
     // worldspace default," whereas a 0 reads as a real sea-level plane and floods the entire
     // cell (the Skyrim "water at the wrong level" bug). On a WRLD, the sentinel instead means
-    // no default water plane exists, so the resolver returns null.
+    // no default water plane exists, so the resolver returns null. The exterior water rule does not read the folded
+    // value: CellRecord.StoredWaterHeight keeps XCLW's raw float, which EngineCellWater reads as each engine does
+    // (Skyrim stores -2147483648 and uses it: the cell is dry).
     internal static float PreserveSentinelOrNormalize(float value)
     {
         return IsReportableHeight(value) ? value : NoWaterSentinel;

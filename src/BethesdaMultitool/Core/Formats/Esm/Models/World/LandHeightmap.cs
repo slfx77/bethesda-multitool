@@ -86,4 +86,65 @@ public record LandHeightmap : IReflectedEsmModel
 
         return heights;
     }
+
+    /// <summary>
+    ///     The lowest of the heights <see cref="CalculateHeights" /> returns, with the same float accumulation and no
+    ///     grid allocated: the minimum GetMinMaxLandHeight takes over a LAND's 33 x 33 vertices (the exterior water
+    ///     rule, <c>EngineCellWater</c>). NegativeInfinity as soon as a height is not finite, or when the deltas do not
+    ///     hold a whole grid: unknown, which keeps the water.
+    /// </summary>
+    internal float CalculateMinimumHeight()
+    {
+        if (ExactHeights is { } exact)
+        {
+            var lowestExact = float.PositiveInfinity;
+            foreach (var value in exact)
+            {
+                if (!float.IsFinite(value))
+                {
+                    return float.NegativeInfinity;
+                }
+
+                if (value < lowestExact)
+                {
+                    lowestExact = value;
+                }
+            }
+
+            return exact.Length == 0 ? float.NegativeInfinity : lowestExact;
+        }
+
+        if (HeightDeltas.Length < 33 * 33)
+        {
+            return float.NegativeInfinity;
+        }
+
+        var lowest = float.PositiveInfinity;
+        var rowStart = HeightOffset * 8;
+        for (var y = 0; y < 33; y++)
+        {
+            var height = rowStart;
+            for (var x = 0; x < 33; x++)
+            {
+                height += HeightDeltas[y * 33 + x] * 8;
+                if (!float.IsFinite(height))
+                {
+                    return float.NegativeInfinity;
+                }
+
+                if (height < lowest)
+                {
+                    lowest = height;
+                }
+
+                if (x == 0)
+                {
+                    // The next row starts from this row's first height, as in CalculateHeights.
+                    rowStart = height;
+                }
+            }
+        }
+
+        return lowest;
+    }
 }

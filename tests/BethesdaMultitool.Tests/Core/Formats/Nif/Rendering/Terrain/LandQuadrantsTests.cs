@@ -119,6 +119,31 @@ public sealed class LandQuadrantsTests
     }
 
     [Fact]
+    public void SetHiddenPixels_WritesOnlyHiddenMaskEntries()
+    {
+        // A kept cell's water over its hidden north-east quadrant: only those entries take the value (near miss:
+        // writing the whole tile, which wets the drawn quadrants' shoreline too).
+        var mask = new byte[Grid * Grid];
+        LandQuadrants.SetHiddenPixels(mask, Grid, 0x8, 180);
+
+        Assert.Equal(180, mask[32]); // north-east
+        Assert.Equal(0, mask[16]); // the shared column stays as it was
+        Assert.Equal(0, mask[32 * Grid + 32]); // south-east
+        Assert.Equal(16 * 16, mask.Count(static value => value == 180)); // the shared row and column stay drawn
+    }
+
+    [Fact]
+    public void CopyHiddenPixels_CopiesOnlyHiddenPixels()
+    {
+        // A 2x2 tile with its south-west quadrant hidden: only the bottom-left pixel's four bytes copy.
+        var source = Enumerable.Range(1, 16).Select(static value => (byte)value).ToArray();
+        var destination = new byte[16];
+        LandQuadrants.CopyHiddenPixels(source, destination, 2, 0x1);
+
+        Assert.Equal(new byte[] { 0, 0, 0, 0, 0, 0, 0, 0, 9, 10, 11, 12, 0, 0, 0, 0 }, destination);
+    }
+
+    [Fact]
     public void Describe_NamesTheHiddenQuadrants()
     {
         Assert.Equal("none", LandQuadrants.Describe(0x00));

@@ -130,6 +130,70 @@ public sealed class WorldPreviewCommandTests
             HeightmapColorScheme.Green, true, TestContext.Current.CancellationToken));
     }
 
+    /// <summary>
+    ///     A selection whose every cell the engine hides whole refuses rather than writing a transparent image, as the
+    ///     windowless terrain capture does: a characterization guard for the culled Oblivion city-world cells, which
+    ///     this behavior already covered, not a test of the cull.
+    /// </summary>
+    [Fact]
+    public void AllHiddenSelectionRefusesAsNoVisibleTerrain()
+    {
+        var hidden = Cell(1, 0, 0, 0);
+        hidden.HiddenLandQuadrants = 15;
+        var world = World([hidden]);
+        var refusal = Assert.Throws<InvalidOperationException>(() => WorldPreviewCommand.Render(Records(world), world,
+            0, 0, 1, HeightmapColorScheme.Green, true, TestContext.Current.CancellationToken));
+        Assert.Equal("The selected region has no visible terrain.", refusal.Message);
+        // Control (near miss: an all-hidden cell admitted to GetTerrainCells, which renders a transparent square).
+        hidden.HiddenLandQuadrants = 0;
+        var drawn = WorldPreviewCommand.Render(Records(world), world, 0, 0, 1, HeightmapColorScheme.Green, true,
+            TestContext.Current.CancellationToken);
+        Assert.Equal(1, drawn.CellCount);
+    }
+
+    /// <summary>
+    ///     Water over hidden land (TestOutput/water-hidden-land-20261027): an Oblivion cell hidden whole whose land
+    ///     dips below the water at 0.0 keeps its water and shows only it; one whose land lies above shows nothing; a
+    ///     drawn cell stays opaque.
+    /// </summary>
+    [Fact]
+    public void HiddenCellsShowOnlyTheWaterTheEngineKeepsOverThem()
+    {
+        var kept = Cell(1, 0, 0, -1);
+        kept.HiddenLandQuadrants = 15;
+        var dropped = Cell(2, 1, 0, 1);
+        dropped.HiddenLandQuadrants = 15;
+        var world = World([kept, dropped, Cell(3, 2, 0, 1)]);
+        var records = new RecordCollection { Game = BethesdaGame.Oblivion, Worldspaces = [world] };
+
+        var preview = WorldPreviewCommand.Render(records, world, 0, 0, 3, HeightmapColorScheme.Green, true,
+            TestContext.Current.CancellationToken);
+
+        // Near misses: refusing the square or a transparent kept cell (width 33 with the hidden cells left out).
+        Assert.Equal((99, 33, 0), (preview.Width, preview.Height, preview.MinX));
+        Assert.Equal(new byte[] { 30, 55, 120, 180 }, Pixel(preview, 16, 16));
+        Assert.Equal(0, Pixel(preview, 49, 16)[3]);
+        Assert.Equal(255, Pixel(preview, 82, 16)[3]);
+    }
+
+    /// <summary>With the water off, a square of only hidden cells refuses, even where their water is kept.</summary>
+    [Fact]
+    public void AHiddenSquareWithItsWaterOffRefuses()
+    {
+        var kept = Cell(1, 0, 0, -1);
+        kept.HiddenLandQuadrants = 15;
+        var world = World([kept]);
+        var records = new RecordCollection { Game = BethesdaGame.Oblivion, Worldspaces = [world] };
+
+        var refusal = Assert.Throws<InvalidOperationException>(() => WorldPreviewCommand.Render(records, world, 0, 0, 1,
+            HeightmapColorScheme.Green, false, TestContext.Current.CancellationToken));
+        Assert.Equal("The selected region has no visible terrain.", refusal.Message);
+        // Control (near miss: the water-off square admitting the water-only cell and writing a transparent image).
+        var wet = WorldPreviewCommand.Render(records, world, 0, 0, 1, HeightmapColorScheme.Green, true,
+            TestContext.Current.CancellationToken);
+        Assert.Equal((byte)180, Pixel(wet, 16, 16)[3]);
+    }
+
     /// <summary>Cancellation before access or in either decoding pass prevents the next cell from being read.</summary>
     [Theory]
     [InlineData(0)]

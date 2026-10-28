@@ -9,6 +9,8 @@ namespace BethesdaMultitool.Core.Formats.Esm.Terrain;
 ///         places quad q at x + (q &amp; 1) * 2048, y + (q &gt;&gt; 1) * 2048 (New Vegas 0x82377E1C, Fallout 3
 ///         0x0071EB99..0x0071EC34, Skyrim 0x005091B5..0x005091F8; read in all three) and culls it by that bit. The
 ///         LAND BTXT/ATXT quadrant byte and TerrainMeshBuilder's index ranges count the quadrants the same way.
+///         Oblivion's Attach3D culls the four together (0x004C58B0..0x004C58C3), so an Oblivion mask is 0 or
+///         <see cref="All" />.
 ///     </para>
 ///     On an n-vertex grid the middle row and column belong to both halves: a vertex there is drawn while any
 ///     quadrant that holds it is.
@@ -123,6 +125,16 @@ internal static class LandQuadrants
     /// </summary>
     internal static void ClearHiddenPixels(Span<byte> mask, int pixelsPerCell, byte hiddenQuadrants)
     {
+        SetHiddenPixels(mask, pixelsPerCell, hiddenQuadrants, 0);
+    }
+
+    /// <summary>
+    ///     Writes <paramref name="value" /> into the hidden quadrants' entries of a one-byte-per-pixel cell tile laid
+    ///     out as for <see cref="ClearHiddenPixels" />: a water coverage mask whose cell keeps its water covers its
+    ///     hidden quadrants (the engine keeps one water surface a cell, decided over the whole LAND).
+    /// </summary>
+    internal static void SetHiddenPixels(Span<byte> mask, int pixelsPerCell, byte hiddenQuadrants, byte value)
+    {
         if ((hiddenQuadrants & All) == 0)
         {
             return;
@@ -134,7 +146,34 @@ internal static class LandQuadrants
             {
                 if (IsPixelHidden(hiddenQuadrants, px, py, pixelsPerCell))
                 {
-                    mask[py * pixelsPerCell + px] = 0;
+                    mask[py * pixelsPerCell + px] = value;
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    ///     Copies the four bytes of each hidden pixel of one square RGBA cell tile,
+    ///     <paramref name="pixelsPerCell" /> on a side with row 0 at the cell's north edge, from
+    ///     <paramref name="sourceRgba" /> into
+    ///     <paramref name="destinationRgba" />: a cell's water tile over its hidden quadrants.
+    /// </summary>
+    internal static void CopyHiddenPixels(ReadOnlySpan<byte> sourceRgba, Span<byte> destinationRgba, int pixelsPerCell,
+        byte hiddenQuadrants)
+    {
+        if ((hiddenQuadrants & All) == 0)
+        {
+            return;
+        }
+
+        for (var py = 0; py < pixelsPerCell; py++)
+        {
+            for (var px = 0; px < pixelsPerCell; px++)
+            {
+                if (IsPixelHidden(hiddenQuadrants, px, py, pixelsPerCell))
+                {
+                    var offset = (py * pixelsPerCell + px) * 4;
+                    sourceRgba.Slice(offset, 4).CopyTo(destinationRgba[offset..]);
                 }
             }
         }

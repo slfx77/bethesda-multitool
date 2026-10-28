@@ -463,8 +463,13 @@ internal static class GrassPlacementBuilder
 
     private static bool PassesWaterGate(float height, float? waterHeight, ushort amount, uint waterState)
     {
-        if (waterHeight is not (> -1e6f and < 1e6f)) return true;
-        var water = waterHeight.Value;
+        // No water, or the FLT_MAX "none" sentinel: every grass passes. Any other finite height compares as the engine
+        // compares it, -FLT_MAX (float.MinValue: a cell whose water the engine drops) and Skyrim's -2^31 included.
+        if (waterHeight is not { } water || !float.IsFinite(water) || WorldHeightNormalizer.IsNoWaterSentinel(water))
+        {
+            return true;
+        }
+
         var distance = (float)amount;
         return waterState switch
         {

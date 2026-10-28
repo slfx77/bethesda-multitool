@@ -71,17 +71,19 @@ bit q, and in Skyrim the cell's own world's WRLD DATA 0x10. The empty-reference 
 never hides a plane of a world that does not remap (FO3NV-B2, SK-B4-cull). Oblivion culls no plane (OB-B1). Collision is
 built before the cull, so a hidden plane still collides.
 
-Oblivion's own cull of a remapped (WNAM child) LAND is Read (OB-B4 (6)): every quad when the cell's reference list
-(+0x48/+0x4C) is empty or CELL DATA has 0x08. BMT draws Oblivion's WNAM children without it; filed, not changed here
-(Oblivion.esm: 1,643 of the 1,989 WNAM-child grid cells hold no reference of their own and 14 set DATA 0x08, an upper
-bound since persistent references are not placed; the composition of the list is Open).
+The Oblivion remap cull package (oblivion-remap-cull-20261027.md) added Oblivion's own cull of a remapped (WNAM child)
+LAND to BMT: all four quads of the LAND of a world whose WNAM resolves, when the cell's object list (+0x48/+0x4C) is
+empty or CELL DATA has 0x08. Oblivion.esm: 1,668 of the 2,001 gridded cells of its 30 WNAM children. The list's
+composition is Read: the cell's own references and the world's persistent references keyed to its grid. A plane lies
+only in a world that does not remap, so the cull never hides one.
 
 ## 5. Water, grass, LOD
 
 - Water: on a cell's first load the loader sets has-water to (lowest land vertex < GetWaterHeight()), which is -FLT_MAX
-  without the flag; for the plane the lowest vertex is the plane's height (FO3NV-B9, SK-B4-water, OB-B4 (2)). A plane
-  keeps its water exactly when the cell flags has-water and the plane lies below the water. Measured with BMT's former
-  every-cell water: The Pitt 10 and Skyrim LabyrinthianMazeWorld 16 hidden planes showed water the game drops.
+  without the flag; for the plane the lowest vertex is the plane's height (FO3NV-B9, SK-B4-water, OB-B4 (2)). The plane
+  keeps its water exactly when it lies below the water; the stored has-water bit decides nothing for an exterior (CELL
+  Load forces it on: exterior-cell-water-20261027.md). Measured with BMT's former every-cell water: The Pitt 10 and
+  Skyrim LabyrinthianMazeWorld 16 hidden planes showed water the game drops.
 - Grass: none on the default plane: Skyrim (SK-A6-grass) and Oblivion (OB-A8) Read; Fallout 3 and New Vegas Inferred
   (FO3NV-A14, UNVERIFIED). New Vegas WastelandNV's two LANDs without VHGT hold DATA and VCLR only, so no grass layer
   either way.
@@ -147,7 +149,7 @@ FalloutNV.esm 6, Skyrim.esm 8, Oblivion.esm 318 (all compressed; review M1).
 |---|---|---|
 | SA-1 | Tiles every terrain cell 8 times, the plane included (O-6) | UV block 16 or 24 Read; shader use Open |
 | SA-2 | A neighbor LAND still blends toward a plane on its own side | Read: the plane side takes no neighbor layer (BMT matches) |
-| SA-4 | The has-water recompute is applied to planes only (BMT reads no vertex minimum for a LAND) | Read |
+| SA-4 | The has-water recompute applies to every exterior cell of the four games over the heights BMT holds (exterior-cell-water-20261027.md); closed | Read |
 | SA-5 | No distant LOD under or beyond a plane | Open |
 | SA-6 | LAND DATA gates are not modeled | Read; 0 cells in the four official orders |
 | SA-7 | Skyrim's stale LoadedLandData base is not modeled: every Skyrim plane, the PNAM remapped default included, is drawn at the default height | A recycled LoadedLandData adds its last LAND's base (SK-B5: mechanism Read and Emulated; in play Inferred, frequency Open); Skyrim.esm 780 planes, the merged official order 2,978, no remapped default in either |

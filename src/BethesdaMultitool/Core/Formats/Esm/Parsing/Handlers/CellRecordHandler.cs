@@ -413,6 +413,7 @@ internal sealed class CellRecordHandler(RecordParserContext context) : RecordHan
         byte? landHideFlags = null;
         uint flags = 0;
         float? waterHeight = null;
+        float? storedWaterHeight = null;
         uint? waterFormId = null;
         string? starfieldWaterType = null;
         uint? encounterZoneFormId = null;
@@ -475,6 +476,7 @@ internal sealed class CellRecordHandler(RecordParserContext context) : RecordHan
                         ? BinaryPrimitives.ReadSingleBigEndian(subData)
                         : BinaryPrimitives.ReadSingleLittleEndian(subData);
                     waterHeight = WorldHeightNormalizer.PreserveSentinelOrNormalize(rawWaterHeight);
+                    storedWaterHeight = rawWaterHeight;
                     break;
                 case "XCWT" when sub.DataLength == 4:
                     waterFormId = RecordParserContext.ReadFormId(subData, record.IsBigEndian);
@@ -598,6 +600,7 @@ internal sealed class CellRecordHandler(RecordParserContext context) : RecordHan
             Flags = flags,
             DataFlagSemantics = CellFlagSemanticsForGame(Context.Game),
             WaterHeight = waterHeight,
+            StoredWaterHeight = storedWaterHeight,
             WaterFormId = waterFormId,
             StarfieldWaterType = starfieldWaterType,
             EncounterZoneFormId = encounterZoneFormId,

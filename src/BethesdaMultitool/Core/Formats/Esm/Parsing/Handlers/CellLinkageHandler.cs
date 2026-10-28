@@ -28,6 +28,14 @@ internal static class CellLinkageHandler
     private const byte SkyrimNoLandscapeFlag = 0x10;
 
     /// <summary>
+    ///     Oblivion CELL DATA bit 3. For an exterior cell only 0x004C9890 reads it, and its one caller is the
+    ///     remap-gated cull (0x004C58A4), so it hides a remapped LAND only; an interior cell's bit 3 is another flag,
+    ///     read by 0x004CA6F0 and 0x004CBE50 (Oblivion 1.2.0416, Read and Emulated;
+    ///     TestOutput/oblivion-remap-cull-20261026).
+    /// </summary>
+    private const uint OblivionHideLandDataFlag = 0x08;
+
+    /// <summary>
     ///     A worldspace's default land height without a DNAM: TESWorldSpace::InitializeData's -2048.0 (New Vegas
     ///     0x823C4598, Fallout 3 0x007C7B0F, Skyrim 0x00551144).
     /// </summary>
@@ -501,6 +509,11 @@ internal static class CellLinkageHandler
     ///         converter's captured-terrain policies (which check <c>SourceParentCellFormId</c>) are unaffected.
     ///     </para>
     ///     <para>
+    ///         Oblivion also culls a remapped LAND (<see cref="ApplyOblivionRemapCull" />): every gridded cell of a
+    ///         world whose WNAM resolves hides all four quadrants when it holds no reference or its CELL DATA has 0x08.
+    ///         The heights the TES4 rule gives the cell stay, as the engine builds the collision before the cull.
+    ///     </para>
+    ///     <para>
     ///         Fallout 3, New Vegas, Skyrim and Oblivion draw TESObjectLAND::CreateLandscape's flat grid in a gridded
     ///         exterior cell of a worldspace that does not remap its LAND when the cell has no LAND record or its LAND
     ///         has no VHGT (<see cref="ApplyEngineDefaultPlanes" />). This form treats <paramref name="worldspaces" /> as
@@ -609,6 +622,7 @@ internal static class CellLinkageHandler
 
         if (game == BethesdaGame.Oblivion)
         {
+            ApplyOblivionRemapCull(worldspaces);
             ApplyOblivionEngineDefaultPlanes(worldspaces, scope);
         }
     }
@@ -649,13 +663,16 @@ internal static class CellLinkageHandler
     ///     <para>
     ///         CreateLandscape's flat plane (<see cref="ApplyEngineDefaultPlanes" />) is re-derived the same way, over the
     ///         merged worlds' DNAM, references and LAND presence: the copy holds no plane its plugin's parse laid down.
-    ///         Oblivion takes that step alone: its WNAM rule is not re-run, a WNAM child's cells stay as merged but for a
-    ///         plane a plugin's parse laid down there (dropped: the merged order remaps that world), and the plane pass
-    ///         runs over the worlds whose WNAM does not resolve. <paramref name="preserveEffectiveTerrain" /> synthesizes
-    ///         no plane. The merge carries no master list, so the pass takes it as a complete load order
-    ///         (<see cref="EngineDefaultLandScope.LoadOrder" />): with a master missing, a CELL that master owns and a
-    ///         world whose parent only it holds may hold a plane the complete order would not (a stated approximation;
-    ///         <c>LoadOrderSelectionView</c> knows its missing masters and lays none there).
+    ///         Oblivion takes that step and its remap cull. Its WNAM rule is not re-run: a WNAM child's cells stay as
+    ///         merged but for a plane a plugin's parse laid down there (dropped: the merged order remaps that world),
+    ///         and the plane pass runs over the worlds whose WNAM does not resolve. The cull is derived again over the
+    ///         merged references and CELL records, each cell whose mask changes copied first
+    ///         (<see cref="ApplyOblivionRemapCullToMergedRecords" />). <paramref name="preserveEffectiveTerrain" />
+    ///         synthesizes no plane; the cull still runs. The merge carries no master list, so the pass takes it as a
+    ///         complete load order (<see cref="EngineDefaultLandScope.LoadOrder" />): with a master missing, a CELL
+    ///         that master owns and a world whose parent only it holds may hold a plane the complete order would not
+    ///         (a stated approximation; <c>LoadOrderSelectionView</c> knows its missing masters and lays none
+    ///         there), and such a world does not remap in the merge, so no remap cull hides its cells (stated as well).
     ///     </para>
     ///     Writes <paramref name="merged" />'s cell and worldspace lists in place, so <paramref name="merged" /> must
     ///     be a MergeWith product, whose lists are its own. Fallout 4 and later are left as merged.
@@ -676,6 +693,8 @@ internal static class CellLinkageHandler
                 ApplyEngineDefaultPlanesToMergedOblivion(merged);
             }
 
+            // A draw rule over the merged references and CELL records: a dump preview keeps its terrain and culls.
+            ApplyOblivionRemapCullToMergedRecords(merged);
             return;
         }
 
@@ -726,7 +745,8 @@ internal static class CellLinkageHandler
     ///     write (one of a world whose WNAM does not resolve, without record heights or a runtime mesh) is copied without
     ///     the plane its plugin's parse laid down, as is any other gridded cell that holds one (a plugin parsed without the
     ///     parent of a WNAM child), and the plane pass runs again over the merged worlds. The merge shares cell instances
-    ///     with the plugins' parses, so every other cell stays the merged instance; the WNAM rule is not re-run.
+    ///     with the plugins' parses, so every other cell stays the merged instance; the WNAM rule is not re-run. The
+    ///     remap cull follows (<see cref="ApplyOblivionRemapCullToMergedRecords" />).
     /// </summary>
     private static void ApplyEngineDefaultPlanesToMergedOblivion(RecordCollection merged)
     {
@@ -1114,6 +1134,20 @@ internal static class CellLinkageHandler
     ///         LoadTempDataFromFile never reads (0 retail groups); and AddReference adds nothing for a NAME naming no
     ///         loaded form, which BMT keeps (0 retail references).
     ///     </para>
+    ///     <para>
+    ///         Oblivion 1.2.0416 (Read and Emulated; TestOutput/oblivion-remap-cull-20261026) holds the same two parts
+    ///         at its cull. The own children: LoadTempDataFromFile (0x004D1340) hands a file's REFR, ACHR and ACRE to
+    ///         the factory, from an ESM the type 9 group and a type 10 group only when it comes before the type 9 or
+    ///         alone, never a type 8, and from an ESP every group at startup (the gates Read, that listing path
+    ///         Inferred); AddReference (0x004D35D0) lists one whose Load returned true, so never a fresh deleted
+    ///         reference or one whose NAME names no TESBoundObject, and an initially disabled one is listed. The
+    ///         world's persistent references keyed to the grid: AddPersistentRef (0x004F0120) skips form flag 0x4000,
+    ///         and 0x004F03F0, run from LoadCell only, lists them (<see cref="TryGetPersistentGrid" />). BMT maps
+    ///         groups 8, 9 and 10 alike and in any order, keeps fresh deleted references, those whose NAME names no
+    ///         bound object and those with form flag 0x4000, and keys every reference of the persistent cell, its type
+    ///         9 group's included, which an ESM never loads: stated approximations that change no retail cell
+    ///         (Measured over Oblivion.esm and the ten official plugins).
+    ///     </para>
     /// </summary>
     private static (HashSet<uint> OwnerCells, HashSet<(int, int)> PersistentGrids) ReferenceLists(
         WorldspaceRecord world, BethesdaGame game)
@@ -1152,8 +1186,10 @@ internal static class CellLinkageHandler
     ///     The grid a worldspace keys a persistent reference to: (int)x &gt;&gt; 12, (int)y &gt;&gt; 12
     ///     (TESWorldSpace::GetKeyForWorldCoord and TESObjectCELL::IsPointInCellExterior, Read). New Vegas (0x823BF710,
     ///     fctiwz) and Skyrim (0x00554D40, __ftol2) truncate toward zero; Fallout 3 (0x007CAF70) converts with the x87
-    ///     fistp, which rounds by the control word: round half to even, the x87 default (Assumed). False for a
-    ///     coordinate no int holds, NaN included.
+    ///     fistp, which rounds by the control word: round half to even, the x87 default (Assumed). Oblivion
+    ///     (GetKeyForWorldCoord 0x004EFE40, IsPointInCell 0x004CC540) converts with fistp too, then shifts right 12:
+    ///     round half to even under 0x027F, the one absolute control word its CRT loads (Read and Emulated over 205
+    ///     edge points; the mode in play Inferred). False for a coordinate no int holds, NaN included.
     /// </summary>
     private static bool TryGetPersistentGrid(PlacedReference reference, BethesdaGame game, out (int, int) grid)
     {
@@ -1169,7 +1205,7 @@ internal static class CellLinkageHandler
 
     private static int PersistentGridOf(float coordinate, BethesdaGame game)
     {
-        var whole = game == BethesdaGame.Fallout3
+        var whole = game is BethesdaGame.Fallout3 or BethesdaGame.Oblivion
             ? (int)MathF.Round(coordinate, MidpointRounding.ToEven)
             : (int)coordinate;
         return whole >> 12;
@@ -1417,7 +1453,9 @@ internal static class CellLinkageHandler
     /// <summary>
     ///     Whether the cells of <paramref name="world" /> load a remapped LAND and so hold no plane of their own:
     ///     TESObjectLAND::SetCell sets 0x400 when GetParentWorld(PU_LAND) returns a parent, PNAM bit 0 and a resolved WNAM
-    ///     (FO3NV-B2, SK-B-remap), in Oblivion when the WNAM resolves (OB-B0). A WNAM cycle counts as remapped.
+    ///     (FO3NV-B2, SK-B-remap), in Oblivion (SetCell 0x004BFDC0) when the WNAM resolves, whatever the parent holds
+    ///     (OB-B0). The plane pass and Oblivion's remap cull (<see cref="ApplyOblivionRemapCull" />) read it. A WNAM
+    ///     cycle counts as remapped.
     /// </summary>
     private static bool IsLandRemapped(WorldspaceRecord world, BethesdaGame game,
         Dictionary<uint, WorldspaceRecord> byFormId)
@@ -1461,6 +1499,122 @@ internal static class CellLinkageHandler
         }
 
         LogEngineDefaultPlanes(tally);
+    }
+
+    /// <summary>
+    ///     Oblivion's cull of a remapped LAND (Oblivion 1.2.0416, read and emulated, independently verified;
+    ///     TestOutput/oblivion-remap-cull-20261026). TESObjectLAND::SetCell (0x004BFDC0) sets 0x400 on every LAND of a
+    ///     world whose WNAM resolves (<see cref="IsLandRemapped" />), its own record's included, and at the end of
+    ///     every TESObjectLAND::Attach3D (0x004C5880..0x004C58C3) the engine ORs APP_CULLED into the Land node of all
+    ///     four quadrants of such a LAND when the cell's object list is empty (<see cref="ReferenceLists" />) or the
+    ///     exterior cell's DATA has 0x08 (<see cref="OblivionHideLandDataFlag" />). It never clears the bit and
+    ///     touches neither the collision Attach3D built first, nor the Water node, nor the cell's other nodes.
+    ///     Oblivion stores no per-quadrant hide data (its XCLC is 8 bytes), so the mask is all four or none, and every
+    ///     gridded cell of a world that does not remap holds none. Writes the parse's own cells in place.
+    /// </summary>
+    private static void ApplyOblivionRemapCull(List<WorldspaceRecord> worldspaces)
+    {
+        var (masks, emptyList, byDataFlag) = OblivionRemapCullMasks(worldspaces);
+        foreach (var (cell, hidden) in masks)
+        {
+            cell.HiddenLandQuadrants = hidden;
+        }
+
+        if (emptyList + byDataFlag > 0)
+        {
+            Logger.Instance.Debug(
+                $"  [Semantic] Oblivion remap cull: {emptyList + byDataFlag} WNAM-child cell(s) hidden whole " +
+                $"({emptyList} with no reference, {byDataFlag} by CELL DATA 0x08)");
+        }
+    }
+
+    /// <summary>
+    ///     <see cref="ApplyOblivionRemapCull" /> over a <see cref="RecordCollection.MergeWith" /> fold. MergeCellPair
+    ///     keeps the overriding cell's mask, while the engine culls by the merged references under the overriding CELL
+    ///     record's DATA: it loads an ESP's records at startup, and LoadCell, which never reloads a CELL record already
+    ///     loaded, adds the master's temporary children (V-4: the gates Read; the ESP startup listing and the
+    ///     override-DATA rule Inferred). So the cull runs again over the merged records. The merge shares the cells
+    ///     no later plugin overrides with that plugin's parse, so a cell whose mask changes is copied before it is
+    ///     written, and the worlds are relinked to the copies.
+    /// </summary>
+    private static void ApplyOblivionRemapCullToMergedRecords(RecordCollection merged)
+    {
+        merged.RelinkWorldspaceCells();
+        var (masks, _, _) = OblivionRemapCullMasks(merged.Worldspaces);
+        var copied = false;
+        for (var i = 0; i < merged.Cells.Count; i++)
+        {
+            var cell = merged.Cells[i];
+            if (masks.TryGetValue(cell, out var hidden) && cell.HiddenLandQuadrants != hidden)
+            {
+                merged.Cells[i] = cell with { HiddenLandQuadrants = hidden };
+                copied = true;
+            }
+        }
+
+        if (copied)
+        {
+            merged.RelinkWorldspaceCells();
+        }
+    }
+
+    /// <summary>
+    ///     The mask <see cref="ApplyOblivionRemapCull" /> gives each gridded cell of <paramref name="worldspaces" />,
+    ///     by cell instance, with how many cells it hides for an empty list and how many for DATA 0x08 alone.
+    /// </summary>
+    private static (Dictionary<CellRecord, byte> Masks, int EmptyList, int ByDataFlag) OblivionRemapCullMasks(
+        List<WorldspaceRecord> worldspaces)
+    {
+        var byFormId = WorldsByFormId(worldspaces);
+        // CellRecord compares by value, so the masks are keyed by instance.
+        var masks = new Dictionary<CellRecord, byte>(ReferenceEqualityComparer.Instance);
+        var emptyList = 0;
+        var byDataFlag = 0;
+        foreach (var ws in worldspaces)
+        {
+            if (ws.Cells.Count == 0)
+            {
+                continue;
+            }
+
+            if (!IsLandRemapped(ws, BethesdaGame.Oblivion, byFormId))
+            {
+                // SetCell leaves 0x400 clear, so Attach3D culls nothing.
+                foreach (var cell in ws.Cells)
+                {
+                    if (IsGridCell(cell))
+                    {
+                        masks[cell] = 0;
+                    }
+                }
+
+                continue;
+            }
+
+            var (ownerCells, persistentGrids) = ReferenceLists(ws, BethesdaGame.Oblivion);
+            foreach (var cell in ws.Cells)
+            {
+                if (!IsGridCell(cell))
+                {
+                    continue;
+                }
+
+                var listed = ownerCells.Contains(cell.FormId) || persistentGrids.Contains(GridOf(cell));
+                var hidden = !listed || (cell.Flags & OblivionHideLandDataFlag) != 0;
+                if (!listed)
+                {
+                    emptyList++;
+                }
+                else if (hidden)
+                {
+                    byDataFlag++;
+                }
+
+                masks[cell] = hidden ? LandQuadrants.All : (byte)0;
+            }
+        }
+
+        return (masks, emptyList, byDataFlag);
     }
 
     private static Dictionary<uint, WorldspaceRecord> WorldsByFormId(List<WorldspaceRecord> worldspaces)
