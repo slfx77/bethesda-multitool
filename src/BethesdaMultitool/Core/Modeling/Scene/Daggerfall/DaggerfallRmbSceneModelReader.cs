@@ -53,6 +53,13 @@ namespace BethesdaMultitool.Core.Modeling.Scene.Daggerfall;
 ///         (<see cref="DaggerfallRmbSceneCell.GroundShifted" />). The ground and scenery rows say which.
 ///     </para>
 ///     <para>
+///         Objects only (an internal constructor; <see cref="DaggerfallRmbSceneInputs.ObjectsOnly" />): a Daggerfall
+///         wilderness reads each of its city's blocks with its models and flats alone and stands it on the location's
+///         plateau, because FALL.EXE's city stamp (sub_88551) writes the block's ground and scenery into the terrain the
+///         wilderness draws; the block document then has no ground node and no scenery flat, its <c>scene.terrain</c> set
+///         is empty, and its presentation row says so.
+///     </para>
+///     <para>
 ///         The oracle for the placements is the legacy <c>DaggerfallBlockSceneAssembler</c>, which took FALL.EXE's RMB
 ///         composition on 2026-10-06: under the document map (s = 256 (Q W + (0, 0, 4096)), Q = diag(1, -1, -1)) every
 ///         sub-block exterior model's transform equals the legacy transform's raised by RE-31's 6 block units (the Bucket-B
@@ -79,6 +86,7 @@ public sealed class DaggerfallRmbSceneModelReader : IModelSourceReader, IModelSo
     private readonly DaggerfallRmbClimate _climate;
     private readonly IXnGineTextureCodec _codec;
     private readonly bool _groundShifted;
+    private readonly bool _objectsOnly;
 
     /// <summary>Creates the reader with the production codec and the presentation-default climate set, unshifted.</summary>
     public DaggerfallRmbSceneModelReader()
@@ -101,6 +109,19 @@ public sealed class DaggerfallRmbSceneModelReader : IModelSourceReader, IModelSo
     }
 
     /// <summary>
+    ///     Creates the reader with the production pixel codec, a climate set, the ground shift and whether the block is read
+    ///     objects only: its models and flats without its ground and scenery, which a Daggerfall wilderness draws from its
+    ///     terrain (FALL.EXE's city stamp sub_88551 writes them there; <see cref="DaggerfallRmbSceneInputs.ObjectsOnly" />).
+    /// </summary>
+    /// <param name="climate">The climate set the remapped block flats and the meshes' sets draw from.</param>
+    /// <param name="groundShifted">Whether the block read alone is stamped one tile row south (no effect objects only).</param>
+    /// <param name="objectsOnly">Whether the read places the models and flats alone.</param>
+    internal DaggerfallRmbSceneModelReader(DaggerfallRmbClimate climate, bool groundShifted, bool objectsOnly)
+        : this(XnGineTextureCodec.Instance, climate, groundShifted, objectsOnly)
+    {
+    }
+
+    /// <summary>
     ///     Creates the reader with a given pixel codec (a spy in tests), the presentation-default climate set and no ground
     ///     shift.
     /// </summary>
@@ -118,12 +139,26 @@ public sealed class DaggerfallRmbSceneModelReader : IModelSourceReader, IModelSo
     ///     own.
     /// </param>
     internal DaggerfallRmbSceneModelReader(IXnGineTextureCodec codec, DaggerfallRmbClimate climate, bool groundShifted)
+        : this(codec, climate, groundShifted, false)
+    {
+    }
+
+    /// <summary>Creates the reader with a given pixel codec, climate set, ground shift and objects-only choice.</summary>
+    /// <param name="codec">Every pixel operation the mesh, sprite and ground reads perform.</param>
+    /// <param name="climate">The climate set the ground, the scenery and the remapped block flats draw from.</param>
+    /// <param name="groundShifted">Whether a block read alone is stamped one tile row south.</param>
+    /// <param name="objectsOnly">
+    ///     Whether the read places the models and flats alone (<see cref="DaggerfallRmbSceneInputs.ObjectsOnly" />).
+    /// </param>
+    internal DaggerfallRmbSceneModelReader(IXnGineTextureCodec codec, DaggerfallRmbClimate climate, bool groundShifted,
+        bool objectsOnly)
     {
         ArgumentNullException.ThrowIfNull(codec);
         ArgumentNullException.ThrowIfNull(climate);
         _codec = codec;
         _climate = climate;
         _groundShifted = groundShifted;
+        _objectsOnly = objectsOnly;
     }
 
     /// <inheritdoc />
@@ -165,7 +200,7 @@ public sealed class DaggerfallRmbSceneModelReader : IModelSourceReader, IModelSo
         var block = DaggerfallRmbSceneBlock.Parse(bytes, fileName);
         var inputs = new DaggerfallRmbSceneInputs(FormatId, Path.GetFileNameWithoutExtension(fileName), block.Sha256,
             [new DaggerfallRmbScenePlacedBlock(null, block, 0, 0, _groundShifted)], true,
-            new Dictionary<DaggerfallRmbSceneBlock, ModelSourceItem>(), _climate);
+            new Dictionary<DaggerfallRmbSceneBlock, ModelSourceItem>(), _climate, _objectsOnly);
         var (document, blocks) = DaggerfallRmbSceneReading.Read(context, _codec, inputs, [], [], cancellationToken);
         var coverage = DaggerfallRmbSceneCoverage.BuildBlock(item.Reference, blocks[0], cancellationToken);
         return new ModelReadResult(document, coverage);

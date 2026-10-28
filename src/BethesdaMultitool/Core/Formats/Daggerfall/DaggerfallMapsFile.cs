@@ -231,7 +231,8 @@ internal sealed class DaggerfallMapsFile
                 BlockIndices = exterior.BlockIndices,
                 BlockNumbers = exterior.BlockNumbers,
                 BlockCharacters = exterior.BlockCharacters,
-                Dungeon = dungeon
+                Dungeon = dungeon,
+                MapTableEntry = entry.ToArray()
             };
         }
 
@@ -562,6 +563,27 @@ internal sealed class DaggerfallLocation
 
     /// <summary>The dungeon attached to this exterior, when MAPDITEM names it.</summary>
     public required DaggerfallDungeon? Dungeon { get; init; }
+
+    /// <summary>
+    ///     The location's 17 MAPTABLE bytes as stored, which FALL.EXE's terrain location pass reads (sub_8649F keys dword +0
+    ///     &amp; 0xFFFFF, sub_88281 flattens from dwords +4 and +8 and byte 7; claims heights-16 and heights-17).
+    /// </summary>
+    public required ReadOnlyMemory<byte> MapTableEntry { get; init; }
+
+    /// <summary>MAPTABLE's X: dword +4 &amp; 0x1FFFFFF (the location's header X on the 410 cities, 4,096 less elsewhere).</summary>
+    public int MapTableX => (int)(BinaryPrimitives.ReadUInt32LittleEndian(MapTableEntry.Span[4..]) & 0x1FF_FFFF);
+
+    /// <summary>MAPTABLE's Z: dword +8 &amp; 0xFFFFFF (the location's header Z on the 410 cities, 4,096 less elsewhere).</summary>
+    public int MapTableZ => (int)(BinaryPrimitives.ReadUInt32LittleEndian(MapTableEntry.Span[8..]) & 0xFF_FFFF);
+
+    /// <summary>Byte 11's low nibble, the flatten's width in blocks (a city's grid width, the grid + 2 elsewhere).</summary>
+    public int MapTableWidthNibble => (int)((BinaryPrimitives.ReadUInt32LittleEndian(MapTableEntry.Span[8..]) >> 24) & 0xF);
+
+    /// <summary>Byte 11's high nibble, the flatten's height in blocks.</summary>
+    public int MapTableHeightNibble => (int)(BinaryPrimitives.ReadUInt32LittleEndian(MapTableEntry.Span[8..]) >> 28);
+
+    /// <summary>MAPTABLE byte 7, whose bits 1 to 5 the flatten tests (0 only for a city, location type 0).</summary>
+    public byte MapTableTypeByte => MapTableEntry.Span[7];
 }
 
 /// <summary>One building of an exterior record.</summary>

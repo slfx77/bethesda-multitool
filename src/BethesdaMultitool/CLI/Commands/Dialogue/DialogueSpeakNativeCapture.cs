@@ -1,3 +1,5 @@
+using System.Text.Json;
+using BethesdaMultitool.CLI.Shared;
 using BethesdaMultitool.Core.Media.Audio.Lip;
 using BethesdaMultitool.Core.Media.Audio.Dialogue;
 using BethesdaMultitool.Core.Actors.Dialogue;
@@ -7,7 +9,6 @@ using BethesdaMultitool.Core.Vfs;
 #if WINDOWS_GUI
 using System.Globalization;
 using System.Security.Cryptography;
-using System.Text.Json;
 using BethesdaMultitool.CLI.Rendering.Npc;
 using BethesdaMultitool.Core.Assets;
 using BethesdaMultitool.Core.Formats.Esm.Analysis.Geometry;
@@ -23,6 +24,11 @@ internal static class DialogueSpeakNativeCapture
     /// <summary>Refuses combinations that cannot describe one complete source-bound native actor.</summary>
     internal static string? Validate(DialogueSpeakRequest request)
     {
+        if (request.HeadSettingsIni is not null && (string.IsNullOrWhiteSpace(request.HeadSettingsIni) ||
+            !request.Gpu || DialogueAudioPayload.IsFuz(request.Lip)))
+        {
+            return CliText.Get("Cli_DialogueSpeak_HeadSettingsUsage");
+        }
         if (!string.IsNullOrWhiteSpace(request.Lip) && DialogueAudioPayload.IsFuz(request.Lip) &&
             (!request.Gpu || string.IsNullOrWhiteSpace(request.Source)))
         {
@@ -147,6 +153,11 @@ internal static class DialogueSpeakNativeCapture
             {
                 throw new NotSupportedException("Native speech requires FNV PC sources with a LIP, or original Skyrim sources with a cataloged FUZ.");
             }
+            if (originalSkyrim && request.HeadSettingsIni is not null)
+                throw new NotSupportedException(CliText.Get("Cli_DialogueSpeak_HeadSettingsUsage"));
+            var headSettings = request.HeadSettingsIni is { } settingsPath
+                ? await FnvSpeechHeadSettings.ReadAsync(settingsPath, cancellationToken).ConfigureAwait(false)
+                : null;
             var resolver = NpcAppearanceResolver.Build(order, selected.Index, cancellationToken);
             LoadOrderRecordVersion? infoSource = null;
             if (fuz is { } originalVoice)
@@ -163,8 +174,8 @@ internal static class DialogueSpeakNativeCapture
                 throw new InvalidDataException("The selected full actor could not be prepared.");
             if (originalSkyrim) prepared.ValidateOriginalSkyrimTimeline(timeline, cancellationToken);
             var playback = ActorSpeechPlayback.Prepare(generation, selected, timeline, prepared,
-                request.UpdatesPerSecond, cancellationToken);
-            if (!originalSkyrim && (prepared.HeadTarget is null || playback.HeadTrackProfileId != FnvPcSpeechHeadMotion.ProfileId))
+                request.UpdatesPerSecond, cancellationToken, headSettings);
+            if (!originalSkyrim && (prepared.HeadTarget is null || playback.FnvHeadSettings is null))
             {
                 throw new InvalidDataException("The selected actor has no admitted witnessed FNV head target/profile.");
             }
@@ -205,6 +216,20 @@ internal static class DialogueSpeakNativeCapture
 #endif
     }
 
+    /// <summary>Records the exact immutable values used, independently of renderer availability or translated captions.</summary>
+    internal static void WriteHeadSettings(Utf8JsonWriter writer, FnvSpeechHeadSettings settings)
+    {
+        writer.WriteStartObject("headSettings");
+        writer.WriteString("source", settings.SourcePath is null ? "engine-defaults" : "explicit-ini");
+        writer.WriteString("path", settings.SourcePath);
+        writer.WriteString("sha256", settings.SourceSha256);
+        writer.WriteNumber("pitch", settings.Pitch);
+        writer.WriteNumber("roll", settings.Roll);
+        writer.WriteNumber("yaw", settings.Yaw);
+        writer.WriteString("precedence", "No automatic installation precedence is inferred.");
+        writer.WriteEndObject();
+    }
+
 #if WINDOWS_GUI
     /// <summary>Records only a successfully uploaded, fenced and retired native sample, with explicit profile limits.</summary>
     private static void WriteReport(Utf8JsonWriter writer, DialogueSpeakRequest request,
@@ -218,8 +243,11 @@ internal static class DialogueSpeakNativeCapture
         writer.WriteString("fidelity", "Source-bound static speech sample; studio rendering, not engine image parity or audio playback.");
         writer.WriteString("profile", playback.HeadTrackProfileId);
         writer.WriteString("profileSource", fuz is null
-            ? "Witnessed FNV PC engine defaults 2.0; selected INI values are not established."
+            ? playback.FnvHeadSettings?.SourcePath is null
+                ? "Witnessed FNV PC engine defaults 2.0; no selected INI input."
+                : "Witnessed FNV PC axis mapping with one explicit INI snapshot; automatic installation precedence is not inferred."
             : "Original Skyrim LE witnessed modifier defaults 2.0 and exact authored morphs; selected INI overrides and head-bone motion are not reproduced.");
+        if (playback.FnvHeadSettings is { } headSettings) WriteHeadSettings(writer, headSettings);
         writer.WriteString("lip", lip.Locator);
         writer.WriteString("lipSha256", Convert.ToHexStringLower(SHA256.HashData(lip.Bytes)));
         writer.WriteString("npcFormId", request.NpcFormId!.Value.ToString("X8", CultureInfo.InvariantCulture));

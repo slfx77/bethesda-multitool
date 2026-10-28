@@ -10,7 +10,12 @@ namespace BethesdaMultitool.Tests.Core.Formats.Daggerfall;
 ///     count-prefixed dungeon table with the fixed 32-slot block list) and can wrap them in an
 ///     XnGine name-record archive on disk. A location given an <see cref="Exterior" /> also writes the record header's
 ///     grid bytes (103, 104, 105), the exterior byte +46 and its own block tables; without one the header bytes stay 0
-///     and the tables hold index i, number 2 i and character 'A' + i % 26.
+///     and the tables hold index i, number 2 i and character 'A' + i % 26. The MAPTABLE entry's byte 11 carries the
+///     flatten's block nibbles as retail's do (FALL.EXE's sub_88281 reads them): a city's (type 0) grid, every other
+///     location's grid + 2, the grid being the header's (<see cref="Exterior" />) when given, else the exterior data's
+///     width and height. The entry is otherwise not retail-shaped (its Z is 256 x latitude, low byte 0, and every
+///     location's X and Z equal its header's, where retail's non-cities sit 4,096 less), and a location given a raw
+///     entry writes those 17 bytes as they are.
 /// </summary>
 internal static class DaggerfallMapsFixture
 {
@@ -31,13 +36,14 @@ internal static class DaggerfallMapsFixture
         IReadOnlyList<Building>? buildings = null,
         IReadOnlyList<DungeonBlock>? dungeon = null,
         int dungeonDoors = 0,
-        Exterior? exterior = null)
+        Exterior? exterior = null,
+        byte[]? tableEntry = null)
     {
         var pixelX = longitude / 128;
         var pixelY = 499 - latitude / 128;
         var mapId = (0x4C << 20) | (pixelY * 1000 + pixelX);
         return new Location(name, mapId, longitude, latitude, locationType, discovered, dungeonType, key,
-            locationId, width, height, portByte, doors, buildings ?? [], dungeon, dungeonDoors, exterior);
+            locationId, width, height, portByte, doors, buildings ?? [], dungeon, dungeonDoors, exterior, tableEntry);
     }
 
     public static byte[] Names(IReadOnlyList<Location> locations)
@@ -59,10 +65,20 @@ internal static class DaggerfallMapsFixture
         {
             var l = locations[i];
             var entry = bytes.AsSpan(i * 17, 17);
+            if (l.TableEntry is { } raw)
+            {
+                raw.AsSpan(0, 17).CopyTo(entry);
+                continue;
+            }
+
             BinaryPrimitives.WriteInt32LittleEndian(entry, l.MapId);
             var bits = ((uint)l.Longitude << 8) | ((uint)l.LocationType << 25) | (l.Discovered ? 1u << 30 : 0u);
             BinaryPrimitives.WriteUInt32LittleEndian(entry[4..], bits);
-            BinaryPrimitives.WriteUInt32LittleEndian(entry[8..], (uint)l.Latitude << 8);
+            var gridWidth = (uint)(l.Grid?.Width ?? l.Width);
+            var gridHeight = (uint)(l.Grid?.Height ?? l.Height);
+            var margin = l.LocationType == 0 ? 0u : 2u;
+            BinaryPrimitives.WriteUInt32LittleEndian(entry[8..], ((uint)l.Latitude << 8) |
+                (((gridWidth + margin) & 0xF) << 24) | (((gridHeight + margin) & 0xF) << 28));
             entry[12] = l.DungeonType;
             BinaryPrimitives.WriteUInt32LittleEndian(entry[13..], l.Key);
         }
@@ -304,5 +320,6 @@ internal static class DaggerfallMapsFixture
         IReadOnlyList<Building> Buildings,
         IReadOnlyList<DungeonBlock>? Dungeon,
         int DungeonDoors = 0,
-        Exterior? Grid = null);
+        Exterior? Grid = null,
+        byte[]? TableEntry = null);
 }

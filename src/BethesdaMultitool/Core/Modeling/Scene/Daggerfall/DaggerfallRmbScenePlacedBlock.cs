@@ -88,6 +88,10 @@ internal sealed record DaggerfallRmbSceneResolvedBlock(
 /// <param name="BlocksAreTheSource">True when the one block is the item itself (its bytes are not counted twice).</param>
 /// <param name="BlockOccurrences">Each distinct block's occurrence (the companion that served it); absent means the item.</param>
 /// <param name="Climate">The climate set the scene's climate-dependent textures come from (<see cref="DaggerfallRmbClimate" />).</param>
+/// <param name="ObjectsOnly">
+///     Whether the scene places the blocks' models and flats alone, neither their ground nor their scenery: a Daggerfall
+///     wilderness draws both from its terrain, into which FALL.EXE's city stamp wrote them (sub_88551).
+/// </param>
 internal sealed record DaggerfallRmbSceneInputs(
     string FormatId,
     string Name,
@@ -95,4 +99,5 @@ internal sealed record DaggerfallRmbSceneInputs(
     IReadOnlyList<DaggerfallRmbScenePlacedBlock> Placed,
     bool BlocksAreTheSource,
     IReadOnlyDictionary<DaggerfallRmbSceneBlock, ModelSourceItem> BlockOccurrences,
-    DaggerfallRmbClimate Climate);
+    DaggerfallRmbClimate Climate,
+    bool ObjectsOnly = false);

@@ -32,6 +32,57 @@ public sealed class DialogueSpeakCommandTests : IDisposable
     private readonly string _directory = Directory.CreateDirectory(Path.Combine(Environment.CurrentDirectory,
         "TestOutput", "bmt-dialogue-speak-" + Guid.NewGuid().ToString("N"))).FullName;
 
+    /// <summary>The new option is explicit and cannot change CPU diagnostics or the independently admitted Skyrim branch.</summary>
+    [Fact]
+    public void ParsesHeadSettingsWithoutBroadeningNativeAdmission()
+    {
+        var parsed = DialogueSpeakCommand.Create().Parse(["input.lip", "--gpu", "--npc", "00092BD2", "--master",
+            "FalloutNV.esm", "--time", "3.297", "--output", _directory, "--head-settings", "selected.ini"]);
+        Assert.Empty(parsed.Errors);
+        Assert.True(DialogueSpeakCommand.TryParseRequest(parsed, out var request, out var error), error);
+        Assert.Equal("selected.ini", request!.HeadSettingsIni);
+        Assert.Null(DialogueSpeakCommand.Validate(request));
+        Assert.NotNull(DialogueSpeakCommand.Validate(request with { Gpu = false, NpcFormId = null }));
+        Assert.NotNull(DialogueSpeakCommand.Validate(request with { HeadSettingsIni = " " }));
+        Assert.NotNull(DialogueSpeakCommand.Validate(request with { Lip = FuzPath, Source = "voices.bsa" }));
+        Assert.Null(DialogueSpeakCommand.Validate(request with { Lip = FuzPath, Source = "voices.bsa", HeadSettingsIni = null }));
+    }
+
+    /// <summary>Native report metadata contains the selected bytes' identity and effective values rather than claiming engine defaults.</summary>
+    [Fact]
+    public void HeadSettingsReportPreservesProvenanceAndInvariantNumbers()
+    {
+        var bytes = System.Text.Encoding.ASCII.GetBytes(
+            BethesdaMultitool.Tests.Core.Media.Audio.Lip.FnvSpeechHeadSettingsTests.Ini("3", "5", "7"));
+        var settings = BethesdaMultitool.Core.Media.Audio.Lip.FnvSpeechHeadSettings.Parse(bytes, Path.Combine(_directory, "selected.ini"));
+        using var buffer = new MemoryStream();
+        using (var writer = new Utf8JsonWriter(buffer))
+        {
+            writer.WriteStartObject(); DialogueSpeakNativeCapture.WriteHeadSettings(writer, settings); writer.WriteEndObject();
+        }
+        using var document = JsonDocument.Parse(buffer.ToArray());
+        var row = document.RootElement.GetProperty("headSettings");
+        Assert.Equal("explicit-ini", row.GetProperty("source").GetString());
+        Assert.Equal(settings.SourcePath, row.GetProperty("path").GetString());
+        Assert.Equal(Convert.ToHexStringLower(SHA256.HashData(bytes)), row.GetProperty("sha256").GetString());
+        Assert.Equal(3f, row.GetProperty("pitch").GetSingle());
+        Assert.Equal(5f, row.GetProperty("roll").GetSingle());
+        Assert.Equal(7f, row.GetProperty("yaw").GetSingle());
+    }
+
+    /// <summary>Unsupported settings combinations stop before source IO or output creation.</summary>
+    [Fact]
+    public async Task CpuHeadSettingsRequestRefusesBeforeOpeningInputs()
+    {
+        var request = Request([0.1], output: _directory) with { HeadSettingsIni = "selected.ini" };
+        using var stdout = new StringWriter(); using var stderr = new StringWriter();
+        var code = await DialogueSpeakCommand.RunAsync(request, stdout, stderr, TestContext.Current.CancellationToken,
+            (_, _) => throw new InvalidOperationException("No source should open."));
+        Assert.Equal(DialogueSpeakCommand.UsageExitCode, code);
+        Assert.Empty(stdout.ToString()); Assert.Contains("--head-settings", stderr.ToString(), StringComparison.Ordinal);
+        Assert.Empty(Directory.EnumerateFileSystemEntries(_directory));
+    }
+
     /// <summary>Removes the temporary directory.</summary>
     public void Dispose()
     {

@@ -24,6 +24,39 @@ public sealed class ActorSpeechPlaybackHeadTests
     private const uint NpcId = 0x1234;
     private static readonly TimeSpan Peak = TimeSpan.FromMilliseconds(50);
 
+    /// <summary>The selected immutable settings travel through exact source admission and survive replay without observing file changes.</summary>
+    [Fact]
+    public void SelectedSettingsRemainBoundToThePreparedSourceAndPlayback()
+    {
+        var settingsBytes = System.Text.Encoding.ASCII.GetBytes(FnvSpeechHeadSettingsTests.Ini("3", "5", "7"));
+        var settings = FnvSpeechHeadSettings.Parse(settingsBytes, "selected.ini");
+        var selected = Selection(); var source = SpeechRigFixture.Head(); var scene = Scene();
+        var prepared = PrepareScene(scene, Rig(source), source, HeadTarget(selected, scene));
+        var playback = ActorSpeechPlayback.Prepare(Generation, selected, Timeline(), prepared, 30,
+            TestContext.Current.CancellationToken, settings);
+        Array.Clear(settingsBytes);
+        Assert.Same(settings, playback.FnvHeadSettings);
+        Assert.Equal(settings.ProfileId, playback.HeadTrackProfileId);
+        var frame = playback.Sample(Generation, Peak);
+        Assert.Equal(new[] { 0.75f, -2.5f, 5.25f }, frame.HeadTransformWeights.ToArray());
+        Assert.Equal(1f, frame.Weights.Span[0]);
+        playback.Sample(Generation, TimeSpan.FromSeconds(2));
+        Assert.Equal(frame.Weights.ToArray(), playback.Sample(Generation, Peak).Weights.ToArray());
+        playback.Reset(Generation);
+        Assert.Equal(frame.Weights.ToArray(), playback.Sample(Generation, Peak).Weights.ToArray());
+        Assert.Throws<InvalidOperationException>(() => playback.Sample(Generation + 1, Peak));
+        Assert.Throws<OperationCanceledException>(() => playback.Sample(Generation, Peak, new CancellationToken(canceled: true)));
+        Assert.Throws<InvalidOperationException>(() => ActorSpeechPlayback.Prepare(Generation, Selection(bodyOffset: 200),
+            Timeline(), prepared, 30, TestContext.Current.CancellationToken, settings));
+        Assert.Throws<InvalidOperationException>(() => ActorSpeechPlayback.Prepare(Generation, Selection(npcOffset: 180),
+            Timeline(), prepared, 30, TestContext.Current.CancellationToken, settings));
+        Assert.Throws<NotSupportedException>(() => ActorSpeechPlayback.Prepare(Generation, Selection(BethesdaGame.Fallout3),
+            Timeline(), prepared, 30, TestContext.Current.CancellationToken, settings));
+        var unbound = PrepareScene(scene, Rig(source), source);
+        Assert.Throws<NotSupportedException>(() => ActorSpeechPlayback.Prepare(Generation, selected, Timeline(), unbound,
+            30, TestContext.Current.CancellationToken, settings));
+    }
+
     [Fact]
     public void ExplicitProfileOwnsScaledTargetsAndReplaysWithoutAccumulation()
     {

@@ -31,6 +31,13 @@ namespace BethesdaMultitool.Core.Worlds.Daggerfall;
 ///         (<c>daggerfall/rmb/231-dry/ground-shifted/WALLAA04.RMB</c>), so the same block placed elsewhere is a different
 ///         document.
 ///     </para>
+///     <para>
+///         Wildernesses: <c>daggerfall/location/17/684/wilderness</c>, the location's resident terrain block (entry, document
+///         and frame); its scene places the ground and sixteen scenery chunks by <see cref="WildernessModel(int, int, string, DaggerfallRmbClimate, string)" />
+///         (<c>daggerfall/wilderness/17/684/126,184/231-winter/ground</c>, <c>.../scenery/0</c> to <c>/15</c>) and the
+///         location's city blocks read objects only by <see cref="BlockObjectsModel" />
+///         (<c>daggerfall/rmb/231-winter/objects/RESIAL07.RMB</c>).
+///     </para>
 /// </remarks>
 internal static class DaggerfallWorldIds
 {
@@ -61,6 +68,28 @@ internal static class DaggerfallWorldIds
     ///     (<see cref="DaggerfallRmbSceneGround.ShiftsGround" />; RE-31, the northmost row of a location with 8 block rows).
     /// </summary>
     public const string GroundShiftedSegment = "ground-shifted";
+
+    /// <summary>The suffix that turns a location's identity into its wilderness's.</summary>
+    public const string WildernessSuffix = "/wilderness";
+
+    /// <summary>
+    ///     The prefix of a wilderness's model keys: then the location's region and index, the scenario's token
+    ///     (<see cref="DaggerfallWildernessScenario.Token" />), the climate set's token and the part
+    ///     (<see cref="GroundPart" /> or <see cref="SceneryPart" />).
+    /// </summary>
+    public const string WildernessModelPrefix = "daggerfall/wilderness/";
+
+    /// <summary>The part of a wilderness's ground model key.</summary>
+    public const string GroundPart = "ground";
+
+    /// <summary>The segment of a wilderness's scenery chunk model key, followed by a slash and the chunk.</summary>
+    public const string ScenerySegment = "scenery";
+
+    /// <summary>
+    ///     The model key segment of a block read objects only (its models and flats, without its ground and scenery, which a
+    ///     wilderness draws from its terrain): <c>daggerfall/rmb/TOKEN/objects/NAME.RMB</c>.
+    /// </summary>
+    public const string ObjectsSegment = "objects";
 
     /// <summary>The root group of the world map entry.</summary>
     public const string WorldGroup = "daggerfall.world";
@@ -174,6 +203,172 @@ internal static class DaggerfallWorldIds
         entryName = name;
         climate = parsed;
         groundShifted = shifted;
+        return true;
+    }
+
+    /// <summary>The entry, document and frame of a location's wilderness.</summary>
+    /// <param name="region">The region index.</param>
+    /// <param name="index">The location's index in the region's MAPNAMES table.</param>
+    /// <returns>The identity.</returns>
+    public static string Wilderness(int region, int index)
+    {
+        return Location(region, index) + WildernessSuffix;
+    }
+
+    /// <summary>The region and location a wilderness identity names, or false for any other identity.</summary>
+    /// <param name="key">An identity.</param>
+    /// <param name="region">The region index on success.</param>
+    /// <param name="index">The location index on success.</param>
+    /// <returns>True for <c>daggerfall/location/R/I/wilderness</c> with decimal R and I.</returns>
+    public static bool TryParseWilderness(string key, out int region, out int index)
+    {
+        return TryParseChild(key, WildernessSuffix, out region, out index);
+    }
+
+    /// <summary>The part of a scenery chunk's model key: <c>scenery/&lt;chunk&gt;</c>.</summary>
+    /// <param name="chunk">The chunk, 0 to 15.</param>
+    /// <returns>The part.</returns>
+    public static string SceneryPart(int chunk)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(chunk);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(chunk, DaggerfallWildernessScenery.ChunkCount);
+        return ScenerySegment + "/" + chunk.ToString(CultureInfo.InvariantCulture);
+    }
+
+    /// <summary>
+    ///     A wilderness model key: <c>daggerfall/wilderness/R/I/SCENARIO/CLIMATE/PART</c> (for example
+    ///     <c>daggerfall/wilderness/17/684/126,184/231-winter/ground</c>). The key names its location, so a model asked for
+    ///     after its level left the source's cache is rebuilt from the catalog (review WR-06); the scenario and the climate
+    ///     set are in it because the resident maps depend on the arrival pixel and the departure's nature table, and the
+    ///     ground and the sprites on the climate set.
+    /// </summary>
+    /// <param name="region">The region index.</param>
+    /// <param name="index">The location index.</param>
+    /// <param name="scenarioToken">The scenario's token.</param>
+    /// <param name="climate">The climate set.</param>
+    /// <param name="part"><see cref="GroundPart" /> or <see cref="SceneryPart" />.</param>
+    /// <returns>The key.</returns>
+    public static string WildernessModel(int region, int index, string scenarioToken, DaggerfallRmbClimate climate,
+        string part)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(region);
+        ArgumentOutOfRangeException.ThrowIfNegative(index);
+        ArgumentException.ThrowIfNullOrWhiteSpace(scenarioToken);
+        ArgumentNullException.ThrowIfNull(climate);
+        ArgumentException.ThrowIfNullOrWhiteSpace(part);
+        return string.Create(CultureInfo.InvariantCulture,
+            $"{WildernessModelPrefix}{region}/{index}/{scenarioToken}/{climate.Token}/{part}");
+    }
+
+    /// <summary>A loaded wilderness's model key for a part.</summary>
+    /// <param name="level">The wilderness.</param>
+    /// <param name="part"><see cref="GroundPart" /> or <see cref="SceneryPart" />.</param>
+    /// <returns>The key.</returns>
+    internal static string WildernessModel(DaggerfallWildernessLevel level, string part)
+    {
+        ArgumentNullException.ThrowIfNull(level);
+        return WildernessModel(level.Document.Region, level.Document.LocationIndex, level.Scenario.Token, level.Climate,
+            part);
+    }
+
+    /// <summary>The parts a wilderness model key names, or false for any other key.</summary>
+    /// <param name="key">A model key.</param>
+    /// <param name="region">The region index on success.</param>
+    /// <param name="index">The location index on success.</param>
+    /// <param name="scenarioToken">The scenario's token on success.</param>
+    /// <param name="climate">The climate set on success.</param>
+    /// <param name="chunk">The scenery chunk on success, or -1 for the ground.</param>
+    /// <returns>True for a key of <see cref="WildernessModel(int, int, string, DaggerfallRmbClimate, string)" />'s form.</returns>
+    public static bool TryParseWildernessModel(string key, out int region, out int index,
+        [NotNullWhen(true)] out string? scenarioToken, [NotNullWhen(true)] out DaggerfallRmbClimate? climate,
+        out int chunk)
+    {
+        ArgumentNullException.ThrowIfNull(key);
+        region = -1;
+        index = -1;
+        scenarioToken = null;
+        climate = null;
+        chunk = -1;
+        if (!key.StartsWith(WildernessModelPrefix, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        var parts = key[WildernessModelPrefix.Length..].Split('/');
+        if (parts.Length is not (5 or 6) || parts[2].Length == 0 ||
+            !int.TryParse(parts[0], NumberStyles.None, CultureInfo.InvariantCulture, out var parsedRegion) ||
+            !int.TryParse(parts[1], NumberStyles.None, CultureInfo.InvariantCulture, out var parsedIndex) ||
+            !DaggerfallRmbClimate.TryParseToken(parts[3], out var parsedClimate))
+        {
+            return false;
+        }
+
+        var parsedChunk = -1;
+        if (parts.Length == 5)
+        {
+            if (!string.Equals(parts[4], GroundPart, StringComparison.Ordinal))
+            {
+                return false;
+            }
+        }
+        else if (!string.Equals(parts[4], ScenerySegment, StringComparison.Ordinal) ||
+                 !int.TryParse(parts[5], NumberStyles.None, CultureInfo.InvariantCulture, out parsedChunk) ||
+                 parsedChunk >= DaggerfallWildernessScenery.ChunkCount)
+        {
+            return false;
+        }
+
+        region = parsedRegion;
+        index = parsedIndex;
+        scenarioToken = parts[2];
+        climate = parsedClimate;
+        chunk = parsedChunk;
+        return true;
+    }
+
+    /// <summary>
+    ///     The model key of an exterior block read objects only (<see cref="ObjectsSegment" />), which a wilderness stands on
+    ///     its plateau: <c>daggerfall/rmb/</c>, the climate set's token, <c>/objects/</c> and the entry name, upper case (for
+    ///     example <c>daggerfall/rmb/231-winter/objects/RESIAL07.RMB</c>). It carries no ground shift: the shift moves only the
+    ///     ground and scenery, which an objects-only block does not draw. <see cref="TryParseBlockModel" /> refuses it (its
+    ///     name holds a slash).
+    /// </summary>
+    /// <param name="entryName">The entry name.</param>
+    /// <param name="climate">The climate set the block's flats and meshes draw from.</param>
+    /// <returns>The key.</returns>
+    public static string BlockObjectsModel(string entryName, DaggerfallRmbClimate climate)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(entryName);
+        ArgumentNullException.ThrowIfNull(climate);
+        return BlockModelPrefix + climate.Token + "/" + ObjectsSegment + "/" + entryName.ToUpperInvariant();
+    }
+
+    /// <summary>The BLOCKS.BSA entry name and climate set an objects-only block key names, or false for any other key.</summary>
+    /// <param name="key">A model key.</param>
+    /// <param name="entryName">The entry name on success.</param>
+    /// <param name="climate">The climate set on success.</param>
+    /// <returns>True for <c>daggerfall/rmb/TOKEN/objects/NAME.RMB</c> with a valid token and a name free of separators.</returns>
+    public static bool TryParseBlockObjectsModel(string key, [NotNullWhen(true)] out string? entryName,
+        [NotNullWhen(true)] out DaggerfallRmbClimate? climate)
+    {
+        ArgumentNullException.ThrowIfNull(key);
+        entryName = null;
+        climate = null;
+        if (!key.StartsWith(BlockModelPrefix, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        var parts = key[BlockModelPrefix.Length..].Split('/');
+        if (parts.Length != 3 || !string.Equals(parts[1], ObjectsSegment, StringComparison.Ordinal) ||
+            parts[2].Length == 0 || !parts[2].EndsWith(".RMB", StringComparison.OrdinalIgnoreCase) ||
+            !DaggerfallRmbClimate.TryParseToken(parts[0], out var parsed))
+        {
+            return false;
+        }
+
+        entryName = parts[2];
+        climate = parsed;
         return true;
     }
 

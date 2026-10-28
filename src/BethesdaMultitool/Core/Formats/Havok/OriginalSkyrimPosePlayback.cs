@@ -25,10 +25,10 @@ internal sealed class OriginalSkyrimPosePlayback
         CurrentSample = Compose(_clocks.Select(clock => clock.LocalTime).ToArray(), cancellationToken);
     }
 
-    /// <summary>Elapsed sum of explicit Float32 update inputs, before the first unhandled source event.</summary>
+    /// <summary>Elapsed sum of explicit Float32 updates; independent leaf clocks retain their authored wraps.</summary>
     internal double ElapsedSeconds { get; private set; }
 
-    /// <summary>Exclusive source-derived presentation boundary; crossing it requires unqualified event/AI handling.</summary>
+    /// <summary>Exclusive unhandled-event boundary; qualified external requests do not truncate frozen-input playback.</summary>
     internal float EndExclusive => _definition.EndExclusive;
 
     /// <summary>Monotonic successful update identity shared by geometry and visibility.</summary>
@@ -97,7 +97,7 @@ internal sealed class OriginalSkyrimPosePlayback
             throw new ArgumentOutOfRangeException(nameof(delta), "A neutral preview update must be finite and nonnegative.");
         var next = elapsed + delta;
         if (!double.IsFinite(next) || next >= EndExclusive)
-            throw new NotSupportedException("Neutral preview continuation reaches the first unhandled clip event (including PickNewIdle); gameplay/AI continuation is not qualified.");
+            throw new NotSupportedException("Neutral preview continuation reaches an unhandled clip event; gameplay/AI continuation is not qualified.");
         return next;
     }
 

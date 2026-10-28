@@ -6,6 +6,7 @@ using System.Text.Json;
 using BethesdaMultitool.CLI.Commands.Render;
 using BethesdaMultitool.Core.Worlds;
 using BethesdaMultitool.Core.Worlds.Arena;
+using BethesdaMultitool.Core.Worlds.Battlespire;
 using BethesdaMultitool.Core.Worlds.Daggerfall;
 using BethesdaMultitool.Core.Worlds.Redguard;
 using SharpGen.Runtime;
@@ -42,13 +43,16 @@ namespace BethesdaMultitool;
 ///         camera input normalizes, and the appearance is the presenter's (0.04 gray, the plan's light at 0.75, ambient
 ///         0.2) with the document's <see cref="WorldSceneDocument.ScreenBackground" /> (a Redguard world's sky as
 ///         RG.EXE paints it, a Daggerfall exterior's sky as FALL.EXE paints it, an Arena city's or wilderness window's sky
-///         and water as ACD.EXE paints them, a Brotherhood of Steel level's black clear,
-///         the solid frame clear of a Battlespire level, a Daggerfall dungeon, a Shadowkey zone or an Oblivion PSP zone)
+///         and water as ACD.EXE paints them, a Battlespire line's sky sheet and water plane as GAME.EXE paints
+///         them, a Brotherhood of Steel level's black clear, the solid frame clear of a Battlespire level with
+///         neither, a Daggerfall dungeon, a Shadowkey zone or an Oblivion PSP zone)
 ///         drawn at the source's first frame: the frame
 ///         the FIRST sky world a presenter shows opens on, before its 12 Hz counter advances, unless the pane showed a
 ///         Brotherhood of Steel level before any Redguard world (the presenter seeds its counter from the first scene
 ///         that declares a background, and that clear declares first frame 0, so the sky opens one drift step before
-///         this frame; the other solid clears declare the sky's first frame, 1). Every retail Redguard sky drifts
+///         this frame; the other solid clears declare the sky's first frame, 1), or showed an animated Battlespire level
+///         or a Redguard sky earlier (the counter then runs on from their frames, the Battlespire environment's at 20 a
+///         second, the Redguard sky's at 12; the receipt states the frame drawn). Every retail Redguard sky drifts
 ///         (SYSTEM.INI sky_move=1), and the presenter's counter is never reset (RG.EXE's sky_frame is not either), so a
 ///         later world in the same Explore &gt; Maps pane, or a recomposed one, presents at the presenter's running count
 ///         instead; the receipt states the frame drawn. The preparation and GPU budgets are the presenter's numbers.
@@ -872,6 +876,11 @@ internal static class ClassicWorldNativeCapture
             else if (screenBackground is ArenaSkyBackground arena)
             {
                 writer.WriteString("description", arena.Renderer.Summary());
+            }
+            else if (screenBackground is BattlespireEnvironmentBackground battlespire)
+            {
+                writer.WriteBoolean("isAnimated", battlespire.Renderer.IsAnimated);
+                writer.WriteString("description", battlespire.Renderer.Summary());
             }
 
             writer.WriteEndObject();

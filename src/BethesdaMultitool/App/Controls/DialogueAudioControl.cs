@@ -76,6 +76,7 @@ public sealed partial class DialogueAudioControl : UserControl, IDisposable, IAs
         if (_disposed) return;
         ResetResponse();
         if (ReferenceEquals(_snapshot, snapshot)) return;
+        ClearSpeechHeadSettings();
         _snapshot = snapshot;
         _index = null;
     }
@@ -433,6 +434,7 @@ public sealed partial class DialogueAudioControl : UserControl, IDisposable, IAs
         DetachPlaybackLayout();
         _generation++;
         ClearEmbeddedSpeech();
+        ClearSpeechHeadSettings();
         ClearSpeechContext();
         _matches.SelectionChanged -= Match_Changed;
         _nativeSession.Failed -= Player_Failed;

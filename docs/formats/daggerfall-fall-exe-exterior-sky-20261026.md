@@ -121,9 +121,12 @@ The default from Daggerfall city's start pose (facing north, A 0, B 0; climate 2
 27, so the band covers native rows 0 to 101 (viewport rows 0 to 550 of 1,080, 11 rows under BMT's horizon at 540); at
 1920 x 1080 native columns -54 to 373, viewport columns 0 to 1,103 image B (quarter 2) and 1,104 to 1,919 image A
 (quarter 3); below the band index 6, shown (235, 239, 231); looking down past 32.9 degrees index 18, (166, 186, 255).
-O8 (recorded): day 363 is a winter month, where FALL.EXE would draw the winter ground for climate classes 1, 3 and 5,
-while BMT's RMB scenes keep their dry summer set (an existing presentation default); the sky is the same on any day of
-variant 0 (12:00, 2 Midyear 3E405, day 511, draws the identical sky).
+O8 (resolved 2026-10-27, owner decision O-W4 M1): day 363 is a winter month, and FALL.EXE's sub_88A68 draws the winter
+ground and nature sets there for climate classes 1, 3 and 5; BMT's exteriors and wildernesses now draw the sets of that
+rule at this moment (`DaggerfallRmbClimate.AtMoment`; Daggerfall city and Holham 303 / 505), where the exteriors kept
+their dry summer set before; a block read alone keeps the presentation default 231 dry. The sky is the same on any day of
+variant 0 (12:00, 2 Midyear 3E405, day 511, draws the identical sky; the wilderness:
+[daggerfall-fall-exe-wilderness-20261027.md](daggerfall-fall-exe-wilderness-20261027.md) section 7).
 
 ## 4. The BMT rule (`DaggerfallSkyRenderer`)
 

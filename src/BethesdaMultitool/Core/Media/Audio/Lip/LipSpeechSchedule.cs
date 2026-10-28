@@ -58,7 +58,7 @@ public sealed class LipSpeechSchedule
     /// <summary>Takes ownership of the copied keyframe arrays; the first duration is r and the row count is implied.</summary>
     private LipSpeechSchedule(int startingFrame, float speechDelaySeconds, float leadInSeconds,
         int audioDelayMilliseconds, double[] durations, float[] targets, bool originalSkyrim,
-        bool witnessedFnvPcHeadDefaults)
+        FnvSpeechHeadSettings? fnvHeadSettings)
     {
         StartingFrame = startingFrame;
         RowCount = durations.Length - 2;
@@ -69,8 +69,7 @@ public sealed class LipSpeechSchedule
         _durations = durations;
         _targets = targets;
         _originalSkyrim = originalSkyrim;
-        HeadTrackProfileId = witnessedFnvPcHeadDefaults ? FnvPcSpeechHeadMotion.ProfileId
-            : originalSkyrim ? OriginalSkyrimHeadTrackProfileId : null;
+        HeadTrackProfileId = fnvHeadSettings?.ProfileId ?? (originalSkyrim ? OriginalSkyrimHeadTrackProfileId : null);
         var total = 0d;
         foreach (var duration in durations)
         {
@@ -111,7 +110,7 @@ public sealed class LipSpeechSchedule
     public double QueueDurationSeconds { get; }
 
     /// <summary>The explicitly selected head-scaling witness, or null for the existing unscaled schedules.</summary>
-    /// <remarks>This identity records engine defaults, never values resolved from a selected installation's INI.</remarks>
+    /// <remarks>FNV distinguishes engine defaults from an explicitly selected immutable INI snapshot.</remarks>
     internal string? HeadTrackProfileId { get; }
 
     /// <summary>Builds the queue, copying the source grid so later evaluation never touches the timeline.</summary>
@@ -124,7 +123,7 @@ public sealed class LipSpeechSchedule
     /// <exception cref="NotSupportedException">The finite delay is negative or the source is outside the verified preview profile.</exception>
     public static LipSpeechSchedule Create(LipTimeline timeline, float speechDelaySeconds,
         CancellationToken cancellationToken = default) =>
-        CreateCore(timeline, speechDelaySeconds, false, false, cancellationToken);
+        CreateCore(timeline, speechDelaySeconds, false, null, cancellationToken);
 
     /// <summary>Creates the independently traced original Skyrim voice-file speech queue.</summary>
     /// <remarks>
@@ -147,7 +146,7 @@ public sealed class LipSpeechSchedule
     /// <exception cref="NotSupportedException">The source or delay is outside the verified preview profile.</exception>
     public static LipSpeechSchedule CreateOriginalSkyrim(LipTimeline timeline, float speechDelaySeconds,
         CancellationToken cancellationToken = default) =>
-        CreateCore(timeline, speechDelaySeconds, true, false, cancellationToken);
+        CreateCore(timeline, speechDelaySeconds, true, null, cancellationToken);
 
     /// <summary>Copies and scales head targets using the explicitly selected New Vegas PC 1.4 default-settings witness.</summary>
     /// <remarks>
@@ -164,11 +163,19 @@ public sealed class LipSpeechSchedule
     /// <exception cref="NotSupportedException">The grid, delay or scaled targets are outside the finite witnessed profile.</exception>
     internal static LipSpeechSchedule CreateWitnessedFnvPcHeadDefaults(LipTimeline timeline, float speechDelaySeconds,
         CancellationToken cancellationToken = default) =>
-        CreateCore(timeline, speechDelaySeconds, false, true, cancellationToken);
+        CreateWitnessedFnvPcHeadSettings(timeline, speechDelaySeconds, FnvSpeechHeadSettings.Defaults, cancellationToken);
+
+    /// <summary>Copies head targets using the witnessed axis mapping and one immutable explicit settings snapshot.</summary>
+    internal static LipSpeechSchedule CreateWitnessedFnvPcHeadSettings(LipTimeline timeline, float speechDelaySeconds,
+        FnvSpeechHeadSettings settings, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        return CreateCore(timeline, speechDelaySeconds, false, settings, cancellationToken);
+    }
 
     /// <summary>Shares source admission and queue ownership while retaining the selected timing arithmetic.</summary>
     private static LipSpeechSchedule CreateCore(LipTimeline timeline, float speechDelaySeconds, bool originalSkyrim,
-        bool witnessedFnvPcHeadDefaults, CancellationToken cancellationToken)
+        FnvSpeechHeadSettings? fnvHeadSettings, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(timeline);
         cancellationToken.ThrowIfCancellationRequested();
@@ -190,9 +197,9 @@ public sealed class LipSpeechSchedule
                 "Original Skyrim speech scheduling requires a nonempty verified flags-0x0D grid.");
         }
 
-        if (witnessedFnvPcHeadDefaults && timeline.Flags != 1)
+        if (fnvHeadSettings is not null && timeline.Flags != 1)
         {
-            throw new NotSupportedException("The witnessed New Vegas PC head-default profile requires a flags-1 grid.");
+            throw new NotSupportedException("The witnessed New Vegas PC head profile requires a flags-1 grid.");
         }
 
         var channels = ChannelCount;
@@ -220,9 +227,9 @@ public sealed class LipSpeechSchedule
                         $"LIP row {row} sets modifier {LipTimeline.Tracks[channel].Name} to the maximum-magnitude float sentinel, which is outside the verified preview profile."));
                 }
 
-                if (witnessedFnvPcHeadDefaults && channel >= FnvPcSpeechHeadMotion.PitchChannel)
+                if (fnvHeadSettings is not null && channel >= FnvPcSpeechHeadMotion.PitchChannel)
                 {
-                    value = FnvPcSpeechHeadMotion.ScaleTarget(value);
+                    value = FnvPcSpeechHeadMotion.ScaleTarget(value, channel, fnvHeadSettings);
                 }
                 else if (originalSkyrim && channel >= 30) // Sixteen phonemes, then modifiers 14/15/16.
                 {
@@ -261,7 +268,7 @@ public sealed class LipSpeechSchedule
         durations[rows + 1] = NeutralTailSeconds;
         cancellationToken.ThrowIfCancellationRequested();
         return new LipSpeechSchedule(timeline.StartingFrame, speechDelaySeconds, leadIn, (int)scaled, durations,
-            targets, originalSkyrim, witnessedFnvPcHeadDefaults);
+            targets, originalSkyrim, fnvHeadSettings);
     }
 
     /// <summary>Returns row j's target endpoint, r + (j + 1) * dt - A, in seconds of decoded audio.</summary>

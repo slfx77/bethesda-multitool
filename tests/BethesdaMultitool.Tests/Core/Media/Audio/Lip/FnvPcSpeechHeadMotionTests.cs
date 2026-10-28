@@ -7,6 +7,73 @@ namespace BethesdaMultitool.Tests.Core.Media.Audio.Lip;
 /// <summary>Exercises the explicitly selected PC defaults and independent retained native head-rotation witnesses.</summary>
 public sealed class FnvPcSpeechHeadMotionTests
 {
+    /// <summary>The external PC scatter witness used unequal settings; these literal outputs distinguish every axis.</summary>
+    /// <remarks>fnv-head-pc-witness-20261026/verify/out_t4_scatter.txt, Part 2; only the admitted phoneme values are neutralized.</remarks>
+    [Theory]
+    [InlineData(1013.25f, 1014.25f, 1015.25f, 1016.25f, 3042.75f, 5076.25f, 7113.75f)]
+    [InlineData(1113.25f, 1114.25f, 1115.25f, 1116.25f, 3342.75f, 5576.25f, 7813.75f)]
+    [InlineData(1213.25f, 1214.25f, 1215.25f, 1216.25f, 3642.75f, 6076.25f, 8513.75f)]
+    public void SelectedAxisTargetsMatchIndependentScatterWitness(float other, float pitch, float roll, float yaw,
+        float expectedPitch, float expectedRoll, float expectedYaw)
+    {
+        var values = new float[LipSpeechFixture.Channels];
+        values[29] = other; values[30] = pitch; values[31] = roll; values[32] = yaw;
+        var settings = FnvSpeechHeadSettings.Parse(System.Text.Encoding.ASCII.GetBytes(
+            FnvSpeechHeadSettingsTests.Ini("3", "5", "7")), "selected.ini");
+        var schedule = LipSpeechSchedule.CreateWitnessedFnvPcHeadSettings(LipSpeechFixture.Wrap(0, values), 0f,
+            settings, TestContext.Current.CancellationToken);
+        Assert.Equal(other, schedule.GetKeyframeTarget(1, 29));
+        Assert.Equal(expectedPitch, schedule.GetKeyframeTarget(1, 30));
+        Assert.Equal(expectedRoll, schedule.GetKeyframeTarget(1, 31));
+        Assert.Equal(expectedYaw, schedule.GetKeyframeTarget(1, 32));
+        Assert.Equal(new[] { other, pitch, roll, yaw }, values[29..]);
+        Assert.Equal(FnvSpeechHeadSettings.SelectedIniProfileId, schedule.HeadTrackProfileId);
+    }
+
+    /// <summary>A selected 2/2/2 file leaves every scheduled target and replayed sample unchanged, including seeks.</summary>
+    [Fact]
+    public void ExplicitDefaultsPreserveExistingNumericalResults()
+    {
+        var source = LipSpeechFixture.WithSample(-5, 3, 0, 30, 0.25f);
+        var selected = FnvSpeechHeadSettings.Parse(System.Text.Encoding.ASCII.GetBytes(
+            FnvSpeechHeadSettingsTests.Ini("2", "2", "2")), "defaults.ini");
+        var prior = LipSpeechSchedule.CreateWitnessedFnvPcHeadDefaults(source, 0.17f);
+        var current = LipSpeechSchedule.CreateWitnessedFnvPcHeadSettings(source, 0.17f, selected);
+        Assert.Equal(prior.AudioDelayMilliseconds, current.AudioDelayMilliseconds);
+        Assert.Equal(prior.QueueDurationSeconds, current.QueueDurationSeconds);
+        for (var row = 0; row < prior.KeyframeCount; row++)
+            for (var channel = 0; channel < LipSpeechFixture.Channels; channel++)
+                Assert.Equal(prior.GetKeyframeTarget(row, channel), current.GetKeyframeTarget(row, channel));
+        var oldCursor = new LipSpeechCursor(prior, 60);
+        var newCursor = new LipSpeechCursor(current, 60);
+        foreach (var time in new[] { 0d, 0.01, 0.1, 2, 0.01, 0 })
+        {
+            var oldWeights = new float[33]; var newWeights = new float[33];
+            oldCursor.Evaluate(time, oldWeights); newCursor.Evaluate(time, newWeights);
+            Assert.Equal(oldWeights, newWeights);
+        }
+    }
+
+    /// <summary>Settings scale the stored target before the quarter-frame interpolation and never clamp it early.</summary>
+    [Fact]
+    public void SelectedSettingsApplyBeforeInterpolationAndRefuseOverflow()
+    {
+        var settings = FnvSpeechHeadSettings.Parse(System.Text.Encoding.ASCII.GetBytes(
+            FnvSpeechHeadSettingsTests.Ini("3", "5", "7")), "selected.ini");
+        var schedule = LipSpeechSchedule.CreateWitnessedFnvPcHeadSettings(
+            LipSpeechFixture.WithSample(0, 1, 0, 30, 1f), 0f, settings);
+        var weights = new float[33]; var head = 0; var elapsed = 0d;
+        schedule.Advance(ref head, ref elapsed, weights, LipSpeechSchedule.RowDurationSeconds / 4d);
+        Assert.Equal(0.75f, weights[30]);
+        var original = LipSpeechFixture.WithSample(0, 1, 0, 32, 1e38f);
+        Assert.Throws<NotSupportedException>(() => LipSpeechSchedule.CreateWitnessedFnvPcHeadSettings(original, 0f, settings));
+        Assert.Equal(1e38f, original.GetValue(0, 32));
+        Assert.Throws<OperationCanceledException>(() => LipSpeechSchedule.CreateWitnessedFnvPcHeadSettings(
+            original, 0f, settings, new CancellationToken(canceled: true)));
+        Assert.Throws<NotSupportedException>(() => LipSpeechSchedule.CreateWitnessedFnvPcHeadSettings(
+            new LipTimeline(156, 152, 1, 0, new float[33], 0x0D), 0f, settings));
+    }
+
     /// <summary>Only the three copied head targets change; the source grid and existing face-track policy are retained.</summary>
     [Fact]
     public void PreparationScalesOnlyCopiedHeadTargets()

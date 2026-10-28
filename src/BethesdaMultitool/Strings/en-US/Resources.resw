@@ -2658,7 +2658,7 @@ Creature type: {3}</value></data>
   <data name="Cli_HavokExportUnsupported" xml:space="preserve"><value>Explicit HKX sampling is supported only by native actor capture, not GLB export.</value></data>
   <data name="Cli_HavokSample" xml:space="preserve"><value>Explicit HKX sample: source={0}, seconds={1:R}</value></data>
   <data name="Cli_HavokPortraitUnavailable" xml:space="preserve"><value>The selected HKX sample has no qualified visible portrait bounds; the requested portrait was not replaced with a full-body capture.</value></data>
-  <data name="Cli_RenderNpcCommand_Create_animationStepsOption_Help" xml:space="preserve"><value>Repeat for each elapsed update delta in seconds to replay the selected original Skyrim neutral idle once before capture. Requires --gpu; stops before its first external gameplay event. No implicit frame rate or full AI simulation.</value></data>
+  <data name="Cli_RenderNpcCommand_Create_animationStepsOption_Help" xml:space="preserve"><value>Repeat for each elapsed update delta in seconds to replay the selected original Skyrim neutral composition before capture. Requires --gpu; keeps actor inputs frozen and stops before any unqualified event. No implicit frame rate or full AI simulation.</value></data>
   <data name="Cli_AnimationStepsInvalid" xml:space="preserve"><value>--animation-step requires at least one finite nonnegative elapsed update delta.</value></data>
   <data name="Cli_AnimationStepsConflictingSample" xml:space="preserve"><value>--animation-step cannot be combined with --havok-animation, --havok-skeleton or --animation-time.</value></data>
   <data name="Cli_AnimationStepsOptionsUnsupported" xml:space="preserve"><value>Authored neutral-idle replay requires --gpu and a complete actor without --cpu, --head-only, --bind-pose or --anim.</value></data>
@@ -2736,9 +2736,10 @@ Creature type: {3}</value></data>
   <data name="Cli_WorldTerrain_TextureReads" xml:space="preserve"><value>Observed texture reads: {0}; selected: {1}. Distinct source results follow.</value></data>
   <data name="Cli_WorldTerrain_TextureSelected" xml:space="preserve"><value>Texture {0}: {1} :: {2} (mount {3}, occurrence {4}); extracted-byte SHA-256: {5}</value></data>
   <data name="Cli_WorldTerrain_TextureUnresolved" xml:space="preserve"><value>Texture {0}: {1}; attempts (mount:status): {2}</value></data>
-  <data name="Cli_WorldTerrain_Scope" xml:space="preserve"><value>Terrain and materials only, with a fitted orthographic camera and neutral lighting; water, weather, placed references and runtime state are not captured.</value></data>
-  <data name="Cli_WorldTerrain_ImageSpace" xml:space="preserve"><value>Display grade: none (default, neutral ACES), automatic (projection-focus CELL/world), or exact IMGS FormID/EditorID; Fallout 3, New Vegas and Skyrim. No weather or runtime modifiers.</value></data>
+  <data name="Cli_WorldTerrain_Scope" xml:space="preserve"><value>Terrain and materials only, with a fitted orthographic camera and neutral lighting. Automatic classic grading previews authored default weather at noon; weather geometry, water, placed references and runtime state are not captured.</value></data>
+  <data name="Cli_WorldTerrain_ImageSpace" xml:space="preserve"><value>Display grade: none (default, neutral ACES), automatic, or exact IMGS FormID/EditorID. Automatic uses the projection-focus CELL/world; Fallout 3 and New Vegas also use the first authored ungated climate weather at noon. Skyrim uses the base IMGS only. Runtime effects and modifier clocks are not simulated.</value></data>
   <data name="Cli_WorldTerrain_ImageSpaceResult" xml:space="preserve"><value>Imagespace: {0}; IMGS {1} ({2}); focus CELL {3}; display {4}; built-in family fallback: {5}. Fresh adaptation history.</value></data>
+  <data name="Cli_WorldTerrain_WeatherGradeResult" xml:space="preserve"><value>Weather grade: {0}; source WRLD {1}; CLMT {2}; WTHR {3}; {4}. Authored preview only; runtime effects and modifier clocks are not simulated.</value></data>
   <data name="Cli_WorldTerrain_Output" xml:space="preserve"><value>PNG: {0}</value></data>
   <data name="Viewer_AnimationLoop.Content" xml:space="preserve"><value>Loop</value></data>
   <data name="Viewer_AnimationLoop.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Loop animation</value></data>
@@ -2747,7 +2748,7 @@ Creature type: {3}</value></data>
   <data name="Cli_WorldNative_Meshes" xml:space="preserve"><value>Ordered mesh archives; omit to discover assets beside the selected plugins</value></data>
   <data name="Cli_WorldNative_Objects" xml:space="preserve"><value>Placed objects: {0} drawn; {1} unresolved model paths; {2} placements have water geometry outside this capture.</value></data>
   <data name="Cli_WorldNative_Missing" xml:space="preserve"><value>Unresolved model: {0}</value></data>
-  <data name="Cli_WorldNative_Scope" xml:space="preserve"><value>Terrain and placed geometry use the native viewer with a fitted orthographic camera, neutral lighting and the selected imagespace. Actors use supported selected-record composition. Water, contextual weather and runtime quest state are not captured.</value></data>
+  <data name="Cli_WorldNative_Scope" xml:space="preserve"><value>Terrain and placed geometry use the native viewer with a fitted orthographic camera, neutral lighting and the selected imagespace. Actors use supported selected-record composition. Automatic classic grading previews authored default weather at noon. Water, weather geometry, weather transitions and runtime quest state are not captured.</value></data>
   <data name="Cli_ModelNative_Help" xml:space="preserve"><value>Capture a named NIF with the native Assets viewer as a transparent isometric PNG (Windows)</value></data>
   <data name="Cli_ModelNative_Source" xml:space="preserve"><value>Loose folder or mesh archive; texture companions follow the Assets viewer's discovery rules</value></data>
   <data name="Cli_ModelNative_Asset" xml:space="preserve"><value>Exact relative NIF path within the source, including its folders</value></data>
@@ -2776,4 +2777,19 @@ Creature type: {3}</value></data>
   <data name="Cli_ModelNative_TimeOutsideClip" xml:space="preserve"><value>The requested time is beyond the selected animation's duration.</value></data>
   <data name="Cli_ModelNative_AnimationCapture" xml:space="preserve"><value>Animation: {0}; sequence: {1}; time: {2} seconds</value></data>
   <data name="Cli_ModelNative_AnimatedComplete" xml:space="preserve"><value>Saved native animated model sample: {0} ({1} x {2})</value></data>
+  <data name="Cli_DialogueSpeak_HeadSettingsHelp" xml:space="preserve"><value>Explicit FNV PC INI with all three Audio head-exaggeration settings; requires --gpu and a source-bound FNV actor. Omit to use witnessed 2.0 defaults. No automatic INI precedence.</value></data>
+  <data name="Cli_DialogueSpeak_HeadSettingsUsage" xml:space="preserve"><value>--head-settings requires a nonempty INI path and --gpu with a selected FNV PC LIP/actor; it is not supported for FUZ or the CPU diagnostic probe.</value></data>
+  <data name="DialogueSpeech_HeadSettingsPath" xml:space="preserve"><value>Head-motion INI file (New Vegas)</value></data>
+  <data name="DialogueSpeech_HeadSettingsPathHint" xml:space="preserve"><value>Enter the full path to an INI file, then choose Apply.</value></data>
+  <data name="DialogueSpeech_HeadSettingsApply" xml:space="preserve"><value>Apply INI</value></data>
+  <data name="DialogueSpeech_HeadSettingsDefaults" xml:space="preserve"><value>Use original defaults</value></data>
+  <data name="DialogueSpeech_HeadSettingsDefaultStatus" xml:space="preserve"><value>Using the original game defaults: pitch, roll and yaw multipliers are 2.0.</value></data>
+  <data name="DialogueSpeech_HeadSettingsLoading" xml:space="preserve"><value>Reading the selected head-motion settings…</value></data>
+  <data name="DialogueSpeech_HeadSettingsSelected" xml:space="preserve"><value>Using {0}
+Pitch {1:G9}; roll {2:G9}; yaw {3:G9}
+SHA-256 {4}</value></data>
+  <data name="DialogueSpeech_HeadSettingsFailed" xml:space="preserve"><value>Head-motion settings could not be loaded: {0}</value></data>
+  <data name="DialogueSpeech_HeadSettingsRequired" xml:space="preserve"><value>Apply a valid INI file or use the original defaults to resume the actor preview. Audio remains available.</value></data>
+  <data name="DialogueSpeech_HeadSettingsReady" xml:space="preserve"><value>Facial and head motion follow the audio controls ({0} updates/s; original speech delay {1:F3} s). Head motion uses the selected INI settings shown in Source details.
+{2}</value></data>
 </root>

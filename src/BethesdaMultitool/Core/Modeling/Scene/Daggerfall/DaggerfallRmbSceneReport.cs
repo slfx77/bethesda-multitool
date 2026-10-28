@@ -206,6 +206,15 @@ internal static class DaggerfallRmbSceneReport
     private static void AddGround(List<SceneDiagnostic> diagnostics, Tally tally, DaggerfallRmbSceneGroundResult ground,
         DaggerfallRmbClimate climate, CultureInfo culture)
     {
+        if (ground.ObjectsOnly)
+        {
+            diagnostics.Add(DaggerfallSceneDiagnostics.Create(DaggerfallRmbSceneDiagnostics.Ground, string.Create(culture,
+                $"objects only: the ground and scenery of the {tally.Blocks} placed block(s) are not drawn here; a " +
+                $"Daggerfall wilderness draws them from its terrain, into which FALL.EXE's city stamp sub_88551 wrote them " +
+                $"(the block's models and flats keep {climate.Describe()})")));
+            return;
+        }
+
         if (ground.Reason is not null)
         {
             diagnostics.Add(DaggerfallSceneDiagnostics.Create(DaggerfallRmbSceneDiagnostics.GroundUnresolved,

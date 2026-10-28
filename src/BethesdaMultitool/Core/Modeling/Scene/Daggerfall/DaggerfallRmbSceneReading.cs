@@ -52,7 +52,10 @@ namespace BethesdaMultitool.Core.Modeling.Scene.Daggerfall;
 ///         A block that places nothing (retail: 22 blocks with no sub-block, model or flat, only ground and scenery) is
 ///         read, not declined: its ground and scenery are placed and a diagnostic says it places no model or flat
 ///         (<see cref="DaggerfallRmbSceneDiagnostics.NothingPlaced" />), so <c>scene info</c> and a world viewer see the
-///         block. Lights do not exist in an RMB; actions neither.
+///         block. Lights do not exist in an RMB; actions neither. An objects-only read
+///         (<see cref="DaggerfallRmbSceneInputs.ObjectsOnly" />, a Daggerfall wilderness's city blocks) builds no ground and
+///         resolves no scenery cell, so it places neither, its <c>scene.terrain</c> set is empty and its ground diagnostic
+///         says the wilderness terrain draws both.
 ///     </para>
 ///     <para>
 ///         The document: the composition under the reader's format id and the scene's name, the RMB units
@@ -95,13 +98,14 @@ internal static class DaggerfallRmbSceneReading
             "placed by the Daggerfall RMB exterior scene " + inputs.Name + " (RMB blocks place Daggerfall's ARCH3D meshes)",
             variants, cancellationToken);
         var stores = new DaggerfallRmbSceneFlatStores(item, context, codec, prePass, cancellationToken);
-        var ground = DaggerfallRmbSceneGround.Build(item, context, codec, inputs.Climate, inputs.Placed,
-            cancellationToken);
+        var ground = inputs.ObjectsOnly
+            ? DaggerfallRmbSceneGroundResult.None
+            : DaggerfallRmbSceneGround.Build(item, context, codec, inputs.Climate, inputs.Placed, cancellationToken);
         var resolved = new List<DaggerfallRmbSceneResolvedBlock>(inputs.Placed.Count);
         foreach (var placed in inputs.Placed)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            resolved.Add(Resolve(placed, inputs.Climate, meshes, stores, ground, cancellationToken));
+            resolved.Add(Resolve(placed, inputs.Climate, meshes, stores, ground, inputs.ObjectsOnly, cancellationToken));
         }
 
         var placements = Placements(resolved, ground, out var terrainIdentities);
@@ -125,10 +129,13 @@ internal static class DaggerfallRmbSceneReading
         return (document, resolved);
     }
 
-    /// <summary>Resolves every object and scenery cell of one placed block through the scene-wide resolvers.</summary>
+    /// <summary>
+    ///     Resolves every object and scenery cell of one placed block through the scene-wide resolvers (no scenery cell in an
+    ///     objects-only read, whose scenery the wilderness terrain draws).
+    /// </summary>
     private static DaggerfallRmbSceneResolvedBlock Resolve(DaggerfallRmbScenePlacedBlock placed,
         DaggerfallRmbClimate climate, DaggerfallSceneMeshes meshes, DaggerfallRmbSceneFlatStores stores,
-        DaggerfallRmbSceneGroundResult ground, CancellationToken cancellationToken)
+        DaggerfallRmbSceneGroundResult ground, bool objectsOnly, CancellationToken cancellationToken)
     {
         var count = placed.Block.Objects.Count;
         var objectMeshes = new DaggerfallSceneMesh?[count];
@@ -153,7 +160,8 @@ internal static class DaggerfallRmbSceneReading
 
         var scenery = new List<DaggerfallRmbSceneScenery>();
         var cells = placed.Block.Block.GroundScenery;
-        for (var index = 0; index < cells.Count; index++)
+        var sceneryCells = objectsOnly ? 0 : cells.Count;
+        for (var index = 0; index < sceneryCells; index++)
         {
             var raw = cells[index].Raw;
             var vertex = DaggerfallRmbSceneGround.StampedVertex(index, placed.GroundShifted);
@@ -255,7 +263,8 @@ internal static class DaggerfallRmbSceneReading
                 (DaggerfallRmbSceneGround.PlacementIdentity, diagnostic)));
         }
 
-        native.Add(DaggerfallRmbSceneNativeState.Presentation(rows.Inputs.Climate, rows.TextureVariants));
+        native.Add(DaggerfallRmbSceneNativeState.Presentation(rows.Inputs.Climate, rows.TextureVariants,
+            rows.Inputs.ObjectsOnly));
         native.AddRange(rows.SceneRows);
         var blockCells = new Dictionary<DaggerfallRmbSceneBlock, List<int>>(ReferenceEqualityComparer.Instance);
         foreach (var block in resolved)

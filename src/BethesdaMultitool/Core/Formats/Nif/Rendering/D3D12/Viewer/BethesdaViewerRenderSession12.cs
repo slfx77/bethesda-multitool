@@ -359,13 +359,16 @@ internal sealed class BethesdaViewerRenderSession12 : IBethesdaSceneViewerRender
     /// <summary>Exclusive first unhandled event boundary of the source-prepared neutral generator.</summary>
     internal float NeutralPosePlaybackEndExclusive => _decodedScene?.InitialHavokPose?.NeutralPosePlaybackEndExclusive ?? float.NaN;
 
+    /// <summary>Finite authored leaf-period horizon used by transport, without resetting the source composition.</summary>
+    private float NeutralPosePlaybackDuration => _decodedScene?.InitialHavokPose?.NeutralPosePlaybackDuration ?? float.NaN;
+
     /// <summary>Elapsed explicit update history of the selected neutral evaluator.</summary>
     internal double NeutralPosePlaybackElapsedSeconds => _animatedPose?.NeutralPosePlaybackElapsedSeconds ?? 0;
 
     private bool HasNeutralPlayback => _speech is null && HasPreparedNeutralPlayback;
 
     private bool HasPreparedNeutralPlayback => _decodedScene?.AnimationClips.Count == 0 &&
-        float.IsFinite(NeutralPosePlaybackEndExclusive) && NeutralPosePlaybackEndExclusive > 0;
+        float.IsFinite(NeutralPosePlaybackDuration) && NeutralPosePlaybackDuration > 0;
 
     private BethesdaViewerAnimationClip CreateNeutralPlaybackClip()
     {
@@ -373,7 +376,8 @@ internal sealed class BethesdaViewerRenderSession12 : IBethesdaSceneViewerRender
             throw new NotSupportedException("Neutral playback requires its qualified original actor composition without another clip or speech override. " +
                 _decodedScene?.InitialHavokPose?.NeutralPosePlaybackUnavailableReason);
         var source = initial.SelectNeutralPosePlayback();
-        return new(NeutralPoseClipName, 0, source.Duration, false, [], [], [], HavokAnimation: source);
+        return new(NeutralPoseClipName, 0, source.Duration, float.IsPositiveInfinity(NeutralPosePlaybackEndExclusive),
+            [], [], [], HavokAnimation: source);
     }
 
     /// <summary>Explicitly selects bounded source-generator playback; default portrait presentation remains static.</summary>
@@ -386,6 +390,8 @@ internal sealed class BethesdaViewerRenderSession12 : IBethesdaSceneViewerRender
         _selectedAnimationClipIndex = _decodedScene!.AnimationClips.Count;
         _animationClockWindow = BethesdaViewerAnimationClockPolicy.Resolve(clip);
         _animationClockSeconds = 0;
+        _animationStopClockSeconds = BethesdaViewerAnimationClockPolicy.GetPlaybackStopClock(
+            clip, _animationClockWindow, _animationClockSeconds);
         _animationPlaying = true;
         ConfigureAnimationPlayer();
     }
@@ -411,6 +417,8 @@ internal sealed class BethesdaViewerRenderSession12 : IBethesdaSceneViewerRender
         _selectedAnimationClipIndex = _decodedScene.AnimationClips.Count;
         _animationClockWindow = BethesdaViewerAnimationClockPolicy.Resolve(clip);
         _animationClockSeconds = elapsed;
+        _animationStopClockSeconds = BethesdaViewerAnimationClockPolicy.GetPlaybackStopClock(
+            clip, _animationClockWindow, _animationClockSeconds);
         _animationPlaying = false;
         _animatedPose = candidate;
         return bounds;
@@ -458,7 +466,7 @@ internal sealed class BethesdaViewerRenderSession12 : IBethesdaSceneViewerRender
             SelectNeutralPosePlayback();
             return;
         }
-        if (playing && _animatedPose?.HasAnimatedGeometry == true && SelectedClip is { } clip &&
+        if (playing && _selectedNeutralClip is null && _animatedPose?.HasAnimatedGeometry == true && SelectedClip is { } clip &&
             (_animationPlaybackEnded || (!clip.Loops &&
                 _animationClockSeconds >= _animationClockWindow.ClampEndClockSeconds)))
         {
@@ -570,15 +578,12 @@ internal sealed class BethesdaViewerRenderSession12 : IBethesdaSceneViewerRender
             try
             {
                 if (float.IsFinite(frame.DeltaSeconds) && frame.DeltaSeconds >= 0 &&
-                    neutralPose.NeutralPosePlaybackElapsedSeconds + frame.DeltaSeconds >= NeutralPosePlaybackEndExclusive)
+                    (neutralPose.NeutralPosePlaybackElapsedSeconds + frame.DeltaSeconds >= NeutralPosePlaybackEndExclusive ||
+                     (!_animationLooping && neutralPose.NeutralPosePlaybackElapsedSeconds + frame.DeltaSeconds >= _animationStopClockSeconds)))
                 {
-                    // Repetition starts a fresh preview. Never extrapolate beyond the prepared source interval.
-                    if (_animationLooping) SelectNeutralPosePlayback();
-                    else
-                    {
-                        _animationPlaying = false;
-                        _animationPlaybackEnded = true;
-                    }
+                    // Unhandled events stop playback. A display-cycle boundary never reactivates the composed graph.
+                    _animationPlaying = false;
+                    _animationPlaybackEnded = true;
                 }
                 else
                 {

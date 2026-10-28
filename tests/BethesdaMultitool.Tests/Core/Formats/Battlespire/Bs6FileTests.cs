@@ -162,6 +162,32 @@ public class Bs6FileTests
         Assert.True(level.Root.Descend().Count() > 30);
     }
 
+    /// <summary>
+    ///     ⚑ <see cref="Bs6File.WaterLevel" /> is GNRL's LAST WATR leaf of at least four bytes, as LoadMap's GNRL loop keeps
+    ///     the last it meets (Assumed beyond retail, where no level holds two): 0 on the level above (a water level at y 0,
+    ///     as retail L4's), 303 after a first 7, 303 when a later leaf is too short to read, and null without one (LoadMap
+    ///     then keeps 10,000, Assumed). ⛔ Near misses: the first WATR (7, what <see cref="Bs6File.Water" /> reads), and null
+    ///     read as 0, which would put a water plane at y 0 on a level that has none.
+    /// </summary>
+    [Fact]
+    public void Parse_ReadsTheWaterLevel()
+    {
+        var plain = Bs6File.Parse(Level(), "L4.BS6");
+        var twice = Bs6File.Parse(
+            Chunk("GNRL", [.. Chunk("WATR", Int32(7)), .. Chunk("RADI", Int32(64)), .. Chunk("WATR", Int32(303))]),
+            "L2.BS6");
+        var shortLeaf = Bs6File.Parse(Chunk("GNRL", [.. Chunk("WATR", Int32(303)), .. Chunk("WATR", 1, 2)]),
+            "SHORT.BS6");
+        var none = Bs6File.Parse(Chunk("GNRL", Chunk("RADI", Int32(64))), "NONE.BS6");
+
+        Assert.Equal(0, plain.WaterLevel);
+        Assert.Equal(303, twice.WaterLevel);
+        Assert.Equal(7, twice.Water);
+        Assert.Equal(303, shortLeaf.WaterLevel);
+        Assert.Null(none.WaterLevel);
+        Assert.Equal(0, none.Water);
+    }
+
     [Theory]
     [InlineData("L8.BS6", true)]
     [InlineData("dmnn.bs6", true)]

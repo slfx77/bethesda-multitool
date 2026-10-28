@@ -3,6 +3,7 @@ using System.Numerics;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.Misc;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.World;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Gpu.D3D12;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.Atmosphere;
 using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.WorldData;
 
@@ -17,10 +18,22 @@ namespace BethesdaMultitool.CLI.Rendering.World;
 internal sealed record WorldTerrainImageSpaceContext(BethesdaGame Game, WorldspaceRecord World,
     IReadOnlyList<WorldspaceRecord> Worlds, IReadOnlyList<ImageSpaceRecord> ImageSpaces, string Selector)
 {
+    /// <summary>Fixed noon display-grade preview; scene lighting remains neutral.</summary>
+    internal const float PreviewGameHour = 12f;
+
+    /// <summary>Retained climates in the selected source namespace.</summary>
+    internal IReadOnlyList<ClimateRecord> Climates { get; init; } = [];
+
+    /// <summary>Retained weather records in the selected source namespace.</summary>
+    internal IReadOnlyList<WeatherRecord> Weathers { get; init; } = [];
+
+    /// <summary>Retained classic weather modifiers; runtime instances are not simulated.</summary>
+    internal IReadOnlyList<ImageSpaceModifierRecord> Modifiers { get; init; } = [];
+
     /// <summary>Selects the projected focus CELL, then resolves authored or shipped fallback display settings.</summary>
     /// <param name="cells">Selected exterior cells and their context halo.</param>
     /// <param name="focus">Center of visible terrain, also used by the fitted projection.</param>
-    /// <returns>Display parameters and the selected source identity; weather and runtime IMAD are not synthesized.</returns>
+    /// <returns>Display parameters and source identity, including authored classic default-weather grading at noon. Runtime state is not synthesized.</returns>
     internal WorldTerrainImageSpace Resolve(IReadOnlyDictionary<(int X, int Y), CellRecord> cells, Vector3 focus)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(Selector);
@@ -72,8 +85,67 @@ internal sealed record WorldTerrainImageSpaceContext(BethesdaGame Game, Worldspa
         {
             settings = GpuTonemapSettings.ApplyImageSpace(settings, imageSpace, hdrEnabled: true);
         }
+        var result = new WorldTerrainImageSpace(settings, id, imageSpace?.EditorId,
+            automatic ? selection.SourceTelemetry : "explicit", cell.CellFormId, imageSpace is null);
+        if (automatic) { result = ApplyAutomaticWeather(result); }
         // One offscreen image starts with fresh adaptation history. No elapsed gameplay is invented.
-        return new(GpuTonemapSettings.ApplyOverrides(settings), id, imageSpace?.EditorId, automatic ? selection.SourceTelemetry : "explicit",
-            cell.CellFormId, imageSpace is null);
+        return result with { Settings = GpuTonemapSettings.ApplyOverrides(result.Settings) };
+    }
+
+    /// <summary>Applies authored classic default-weather grading at the fixed preview hour.</summary>
+    /// <param name="result">Resolved base imagespace before final display overrides.</param>
+    /// <returns>The weather-adjusted grade and provenance, or a labeled route without an authored weather grade.</returns>
+    /// <exception cref="InvalidDataException">Climate inheritance or an authored CLMT, WTHR or IMAD reference is missing or ambiguous.</exception>
+    /// <exception cref="NotSupportedException">Every weather entry requires runtime global values unavailable to this capture.</exception>
+    private WorldTerrainImageSpace ApplyAutomaticWeather(WorldTerrainImageSpace result)
+    {
+        if (Game is not (BethesdaGame.Fallout3 or BethesdaGame.FalloutNewVegas))
+            return result with { WeatherSource = "unsupported-family" };
+        var route = WorldspaceInheritanceResolver.Resolve(World, Worlds, WorldspaceComponent.Climate);
+        if (route.Source is not { } sourceWorld)
+            throw new InvalidDataException($"Terrain climate inheritance is unresolved: {route.Status}.");
+        if (sourceWorld.ClimateFormId is not > 0)
+            return result with { WeatherSource = "no-authored-climate", ClimateWorldFormId = sourceWorld.FormId };
+        var climate = Required(Climates, sourceWorld.ClimateFormId.Value, static record => record.FormId, "CLMT");
+        result = result with { ClimateWorldFormId = sourceWorld.FormId, ClimateFormId = climate.FormId };
+        if (climate.WeatherTypes.Count == 0)
+            return result with { WeatherSource = "no-authored-weather" };
+        // Prefer the same first ungated entry as the viewer. Unlike the GUI fallback, capture
+        // rejects conditional-only lists because no runtime global values are available.
+        var entry = climate.WeatherTypes.FirstOrDefault(candidate => candidate.GlobalFormId == 0)
+            ?? throw new NotSupportedException("The selected climate has only conditional weather; runtime global values are unavailable.");
+        var weather = Required(Weathers, entry.WeatherFormId, static record => record.FormId, "WTHR");
+        var modifiers = new Dictionary<uint, ImageSpaceModifierRecord>();
+        if (weather.ImageSpaceModifiers is { } bands)
+        {
+            var ids = new[] { bands.Sunrise, bands.Day, bands.Sunset, bands.Night, bands.HighNoon ?? bands.Day };
+            foreach (var modifierId in ids.Where(value => value != 0).Distinct())
+                modifiers.Add(modifierId, Required(Modifiers, modifierId, static record => record.FormId, "IMAD"));
+        }
+        var evaluation = WeatherImageSpaceEvaluator.Evaluate(result.Settings, PreviewGameHour,
+            AtmosphereState.ClimateTiming.FromClimateData(climate.Timing), weather, null, 1f, modifiers,
+            modifierElapsedSeconds: null);
+        // A missing runtime clock stays unknown for animated modifiers. Non-animated records use
+        // their authored first values in the existing evaluator, including TranquilityLaneISFX.
+        return result with
+        {
+            Settings = evaluation.Settings, WeatherSource = "climate-default-noon",
+            WeatherFormId = weather.FormId, WeatherEvaluation = evaluation
+        };
+    }
+
+    /// <summary>Resolves one authored record identity without accepting a missing or duplicate occurrence.</summary>
+    /// <typeparam name="T">Retained climate, weather or modifier record type.</typeparam>
+    /// <param name="records">Records in the selected source namespace.</param>
+    /// <param name="id">Required authored FormID.</param>
+    /// <param name="formId">Retrieves a candidate record's FormID.</param>
+    /// <param name="signature">Record signature used to identify an unresolved reference.</param>
+    /// <returns>The unique matching record.</returns>
+    /// <exception cref="InvalidDataException">No record or multiple records have the requested identity.</exception>
+    private static T Required<T>(IReadOnlyList<T> records, uint id, Func<T, uint> formId, string signature)
+    {
+        var matches = records.Where(record => formId(record) == id).Take(2).ToArray();
+        return matches.Length == 1 ? matches[0] : throw new InvalidDataException(
+            $"Authored terrain weather {signature} 0x{id:X8} is {(matches.Length == 0 ? "missing" : "ambiguous")} in the selected source.");
     }
 }

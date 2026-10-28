@@ -42,6 +42,26 @@ internal sealed class BsiImage
     /// </summary>
     public required int DrawScale { get; init; }
 
+    /// <summary>
+    ///     BHDR +8 (u16): the image flags GAME.EXE's texture cache reads (bit 0 the color key; the four retail skies and
+    ///     WATER2.BSI hold 2). Read as stored (docs/formats/battlespire-game-exe-sky-water-20261027.md section 2).
+    /// </summary>
+    public int Flags { get; init; }
+
+    /// <summary>
+    ///     BHDR +0x10 (u16): the frame period in milliseconds GAME.EXE's texture cache <c>sub_8a090</c> picks a frame with,
+    ///     <c>(clock / period) mod frames</c> (0x8A0E3..0x8A106; WATER2.BSI 142, the four retail skies 71). That the period
+    ///     is this field is Inferred from the matching value (W-3 in
+    ///     docs/formats/battlespire-game-exe-sky-water-20261027.md).
+    /// </summary>
+    public int FramePeriod { get; init; }
+
+    /// <summary>
+    ///     BHDR +0x12 (u16): the tint slot GAME.EXE's water draw takes its per-channel table from (<c>[0x419648 + 8 n]</c>,
+    ///     0x6B236..0x6B26E); slot 1 is WATER.001, loaded at start-up (WATER2.BSI holds 1, the four retail skies 0).
+    /// </summary>
+    public int TintIndex { get; init; }
+
     /// <summary>The decoded frames, one <see cref="IndexedBitmap" /> each.</summary>
     public required IReadOnlyList<IndexedBitmap> Frames { get; init; }
 
@@ -445,6 +465,9 @@ internal sealed class BsiFile
             FrameCount = header.FrameCount,
             Compression = header.Compression,
             DrawScale = header.DrawScale,
+            Flags = header.Flags,
+            FramePeriod = header.FramePeriod,
+            TintIndex = header.TintIndex,
             Frames = frames,
             ColorMap = colorMap,
             HighColor = highColor,
@@ -552,7 +575,7 @@ internal sealed class BsiFile
         return builder.ToString();
     }
 
-    /// <summary>The <c>BHDR</c> fields this reader uses (+0, +2, +4, +6, +14, +22 and +24).</summary>
+    /// <summary>The <c>BHDR</c> fields this reader uses (+0, +2, +4, +6, +8, +14, +16, +18, +22 and +24).</summary>
     private sealed record BsiHeader(
         int XOffset,
         int YOffset,
@@ -560,7 +583,10 @@ internal sealed class BsiFile
         int Height,
         int FrameCount,
         int Compression,
-        int DrawScale)
+        int DrawScale,
+        int Flags,
+        int FramePeriod,
+        int TintIndex)
     {
         public static BsiHeader Read(ReadOnlySpan<byte> chunk, string fileName)
         {
@@ -585,7 +611,10 @@ internal sealed class BsiFile
                 height,
                 frames,
                 BinaryPrimitives.ReadInt16LittleEndian(chunk[24..]),
-                BinaryPrimitives.ReadInt16LittleEndian(chunk[22..]));
+                BinaryPrimitives.ReadInt16LittleEndian(chunk[22..]),
+                BinaryPrimitives.ReadUInt16LittleEndian(chunk[8..]),
+                BinaryPrimitives.ReadUInt16LittleEndian(chunk[16..]),
+                BinaryPrimitives.ReadUInt16LittleEndian(chunk[18..]));
         }
     }
 }

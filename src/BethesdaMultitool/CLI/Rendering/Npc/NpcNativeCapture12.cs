@@ -151,7 +151,7 @@ internal sealed class NpcNativeCapture12 : IDisposable
         ArgumentNullException.ThrowIfNull(prepared);
         ArgumentNullException.ThrowIfNull(playback);
         var admittedProfile = prepared.Scene.Game == BethesdaGame.FalloutNewVegas && prepared.HeadTarget is { } head &&
-                playback.HeadTrackProfileId == FnvPcSpeechHeadMotion.ProfileId && prepared.Scene.ActorPortrait?.HeadNode == head.NodeIndex ||
+                playback.FnvHeadSettings is not null && prepared.Scene.ActorPortrait?.HeadNode == head.NodeIndex ||
             prepared.Scene.Game == BethesdaGame.Skyrim && prepared.Rig.UsesBakedNeutral && prepared.HeadTarget is null &&
                 playback.HeadTrackProfileId == LipSpeechSchedule.OriginalSkyrimHeadTrackProfileId;
         if (!admittedProfile || prepared.SourceGeneration != playback.SourceGeneration ||

@@ -143,6 +143,10 @@ internal static class DialogueSpeakCommand
         {
             Description = CliText.Get("Cli_DialogueSpeak_GpuHelp")
         });
+        command.Options.Add(new Option<string?>("--head-settings")
+        {
+            Description = CliText.Get("Cli_DialogueSpeak_HeadSettingsHelp")
+        });
         command.Options.Add(new Option<string?>("--npc")
         {
             Description = CliText.Get("Cli_DialogueSpeak_NpcHelp")
@@ -258,7 +262,7 @@ internal static class DialogueSpeakCommand
             OptionValue<string[]?>(result, "--master") ?? [],
             OptionValue<int?>(result, "--cadence") ?? DefaultUpdatesPerSecond, times, interval, policy,
             OptionValue<string?>(result, "--output"), OptionValue<int?>(result, "--size") ?? DefaultSize,
-            OptionValue<bool>(result, "--gpu"), npc);
+            OptionValue<bool>(result, "--gpu"), npc, OptionValue<string?>(result, "--head-settings"));
         error = null;
         return true;
     }

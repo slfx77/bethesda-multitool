@@ -103,9 +103,11 @@ internal static class XnGineTestTextureBuilder
 
     /// <summary>
     ///     A BSI chunk stream: an optional leading BSIF, then per image IFHD (4 zero bytes), BHDR (26 bytes: x/y offsets 0,
-    ///     width at +4, height at +6, frames at +14, the draw scale at +22, compression 0 at +24), HICL, HTBL (when given),
-    ///     CMAP and DATA (the raw frames), then END. Chunk lengths are big-endian. The draw scale is 256 unless the image
-    ///     says otherwise: the value every retail fire sprite carries, one texel per world unit when GAME.EXE draws a FLAT.
+    ///     width at +4, height at +6, the flags at +8, frames at +14, the frame period at +16, the tint slot at +18, the draw
+    ///     scale at +22, compression 0 at +24), HICL, HTBL (when given), CMAP and DATA (the raw frames), then END. Chunk
+    ///     lengths are big-endian. The draw scale is 256 unless the image says otherwise: the value every retail fire sprite
+    ///     carries, one texel per world unit when GAME.EXE draws a FLAT. Flags, period and tint slot are 0 unless the image
+    ///     says otherwise (the retail skies hold 2, 71 and 0, WATER2.BSI 2, 142 and 1).
     /// </summary>
     public static byte[] Bsi(bool leadingBsif, params BsiImage[] images)
     {
@@ -123,6 +125,9 @@ internal static class XnGineTestTextureBuilder
             BinaryPrimitives.WriteInt16LittleEndian(header.AsSpan(6), (short)image.Height);
             BinaryPrimitives.WriteInt16LittleEndian(header.AsSpan(14), (short)image.Frames.Count);
             BinaryPrimitives.WriteInt16LittleEndian(header.AsSpan(22), image.DrawScale);
+            BinaryPrimitives.WriteUInt16LittleEndian(header.AsSpan(8), image.Flags);
+            BinaryPrimitives.WriteUInt16LittleEndian(header.AsSpan(16), image.Period);
+            BinaryPrimitives.WriteUInt16LittleEndian(header.AsSpan(18), image.Tint);
             Chunk(stream, "BHDR", header);
             Chunk(stream, "HICL", image.HighColor);
             if (image.LightRamp is not null)
@@ -221,6 +226,10 @@ internal static class XnGineTestTextureBuilder
     /// <param name="HighColor">The 256-byte HICL.</param>
     /// <param name="LightRamp">The HTBL bytes, or null for none.</param>
     /// <param name="DrawScale">The BHDR +22 word (256 by default).</param>
+    /// <param name="Flags">The BHDR +8 word (0 by default).</param>
+    /// <param name="Period">The BHDR +16 word, the frame period in milliseconds (0 by default).</param>
+    /// <param name="Tint">The BHDR +18 word, the tint slot (0 by default).</param>
     internal sealed record BsiImage(int Width, int Height, IReadOnlyList<byte[]> Frames, byte[] ColorMap,
-        byte[] HighColor, byte[]? LightRamp, short DrawScale = 256);
+        byte[] HighColor, byte[]? LightRamp, short DrawScale = 256, ushort Flags = 0, ushort Period = 0,
+        ushort Tint = 0);
 }

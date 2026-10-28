@@ -7,6 +7,8 @@ using BethesdaMultitool.Core.Modeling;
 using BethesdaMultitool.Core.Modeling.Scene;
 using BethesdaMultitool.Core.Modeling.Scene.Battlespire;
 using BethesdaMultitool.Core.Modeling.Scene.Daggerfall;
+using BethesdaMultitool.Core.Modeling.Xngine;
+using BethesdaMultitool.Core.Rendering.TopDown;
 using Slfx77.Multitool.Core.Models;
 using Slfx77.Multitool.Core.Models.Sources;
 using Slfx77.Multitool.Core.Worlds;
@@ -21,7 +23,11 @@ namespace BethesdaMultitool.Core.Worlds.Daggerfall;
 ///     and one marker per sub-block) and scene document (one instance per block of the RMB scene reader's block document, the
 ///     start pose), the two sharing one frame (<see cref="DaggerfallExteriorFrame" />); and per dungeon, its map document
 ///     (RDB block grid and object markers) and scene document (the dungeon scene reader's composed geometry by key, the
-///     start pose), the two sharing one frame (<see cref="DaggerfallWorldFrame" />).
+///     start pose), the two sharing one frame (<see cref="DaggerfallWorldFrame" />); and per location, its wilderness: the
+///     terrain FALL.EXE keeps resident after a fast travel there (<see cref="DaggerfallWildernessLevel" />), its map document
+///     (the textured top view of its scene, the pixels, plateaus and locations) and scene document (the ground, the scenery
+///     chunks and the town's blocks on its plateau, the engine's ground collision, the sky), the two sharing one frame
+///     (<see cref="DaggerfallWildernessFrame" />).
 /// </summary>
 /// <remarks>
 ///     <para>
@@ -50,16 +56,36 @@ namespace BethesdaMultitool.Core.Worlds.Daggerfall;
 ///         draws it (<see cref="DaggerfallSkyBackground" />): the default moment (<see cref="DaggerfallSkyState.Recommended" />,
 ///         owner decision O1, 2026-10-26) under the location's climate, read through the same PAL.RAW and the sky's own
 ///         files (<see cref="DaggerfallWorldSky" />: the state's SKYnn.DAT at its time step, HAZE.000, NIGHTSKY.COL and the
-///         NITEnnI0.IMG files, each read once); declined with the reason when the install cannot give it.
+///         NITEnnI0.IMG files, each read once); declined with the reason when the install cannot give it. An exterior's
+///         climate set is the one FALL.EXE's sub_88A68 picks at that moment (<see cref="DaggerfallRmbClimate.AtMoment" />,
+///         owner decision O-W4: winter for climate classes 1, 3 and 5).
+///     </para>
+///     <para>
+///         <b>Wildernesses.</b> A wilderness is built from WOODS.WLD's records and REGFLAT.BIN's nature tables (each read
+///         whole once and kept), CLIMATE.PAK at the arrival pixel (the set at the default moment), the location's region
+///         table (the MAPTABLE the travel code loads for its target, review WR-01) and the location's exterior blocks (the
+///         city stamp) by <see cref="DaggerfallTerrainArrival" /> under scenario S0 (owner decision O-W2); its ground and its
+///         sixteen scenery chunks are built from the level the first time a view asks, read for a one-entry WOODS.WLD
+///         occurrence (<see cref="DaggerfallWildernessAssetSource" />) through the same companions with a fresh cache scope,
+///         and kept with the level; its city blocks are the RMB scene reader's block documents read objects only. Its model
+///         keys name their location, so a key asked for after its level left the cache rebuilds the level (review WR-06).
+///         The 2D map's top view is a <see cref="TopDownTileSource" /> whose lazy build runs inside this source's gate and
+///         reads the level's ground and the objects-only blocks through gate-free internals, never
+///         <see cref="LoadModelAsync" /> (review WR-04); it needs no input lease, because the build reads the companions
+///         under the gate, which disposal takes only after every tile source is retired, and a tile's render reads only the
+///         built surfaces.
 ///     </para>
 ///     <para>
 ///         <b>Lifetime and threading.</b> <see cref="Open" /> touches nothing but the directory's existence;
 ///         <see cref="LoadCatalogAsync" /> reads MAPS.BSA and BLOCKS.BSA's directory once and builds the catalog from them
 ///         (no block payload, raster or scene is read for the catalog). The world map is built on its first load and kept;
 ///         the dungeon container and the companions open on the first dungeon or exterior load and stay open until
-///         disposal; the last four loaded dungeons and the last four loaded exteriors are kept.
-///         Loads run one at a time on the thread pool and observe cancellation. The source is immutable for its
+///         disposal; the last four loaded dungeons, the last four loaded exteriors and the last four loaded wildernesses are
+///         kept. Loads run one at a time on the thread pool and observe cancellation. The source is immutable for its
 ///         <see cref="CurrentGeneration" />; a host that reloads the install opens a new source with a new generation.
+///         Disposal (Arena's order, review WR-04) closes admission, cancels the source's lifetime, retires every tile source
+///         and only then takes the gate to release the caches, the dungeon container and the companions: a lazy top-view
+///         build waits on the gate, so the gate is never held while a build is awaited.
 ///     </para>
 ///     <para>
 ///         <b>Shared host.</b> <see cref="DaggerfallWorldDocumentSource" /> presents this source to Shared's
@@ -75,18 +101,31 @@ internal sealed class DaggerfallWorldSource : IWorldCatalogSource, IAsyncDisposa
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly LinkedList<DaggerfallExteriorLevel> _exteriors = new();
     private readonly LinkedList<DaggerfallDungeonLevel> _levels = new();
+    private readonly LinkedList<DaggerfallWildernessLevel> _wildernesses = new();
+    private readonly CancellationTokenSource _lifetime = new();
+    private readonly object _disposeLock = new();
+    private readonly HashSet<TopDownTileSource> _tileSources = [];
     private readonly DaggerfallWorldSky _sky = new();
     private volatile DaggerfallWorldCatalogResult? _catalog;
     private ClassicModelCompanions? _companions;
     private DaggerfallPakFile? _climatePak;
     private bool _climatePakRead;
     private string? _climatePakReason;
-    private bool _disposed;
+    private volatile bool _disposed;
+    private Task? _disposeTask;
     private DaggerfallDungeonSource? _dungeons;
     private ModelSourceItem? _exteriorOwner;
     private Palette? _gamePalette;
     private bool _gamePaletteRead;
     private DaggerfallWorldInstall? _install;
+    private Dictionary<int, (DaggerfallRegion Region, DaggerfallLocation Location)>? _locationsByPixel;
+    private DaggerfallRegFlatFile? _regFlat;
+    private bool _regFlatRead;
+    private string? _regFlatReason;
+    private ModelSourceItem? _wildernessOwner;
+    private DaggerfallWoodsFile? _woods;
+    private bool _woodsRead;
+    private string? _woodsReason;
     private DaggerfallWorldMapResult? _worldMap;
 
     private DaggerfallWorldSource(string installRoot, long generation)
@@ -165,7 +204,7 @@ internal sealed class DaggerfallWorldSource : IWorldCatalogSource, IAsyncDisposa
                 var maps = DaggerfallMapsFile.Open(ArchiveReader.Opener, Require(install, DaggerfallWorldInstall.MapsArchiveName));
                 var (blocks, blocksReason) = ReadBlockDirectory(install);
                 return DaggerfallWorldCatalogBuilder.Build(maps, CurrentGeneration, blocks, blocksReason,
-                    cancellationToken);
+                    WildernessReason(install), cancellationToken);
             }, cancellationToken).ConfigureAwait(false);
             _catalog = built;
             return built;
@@ -212,6 +251,13 @@ internal sealed class DaggerfallWorldSource : IWorldCatalogSource, IAsyncDisposa
             var exterior = await RunAsync(token => ExteriorMap(document, token), cancellationToken)
                 .ConfigureAwait(false);
             return DaggerfallWorldInspection.MapPresentation(entry, exterior);
+        }
+
+        if (document.Kind == DaggerfallWorldDocumentKind.Wilderness)
+        {
+            var wilderness = await RunTaskAsync(token => WildernessMapAsync(document, cancellationToken, token),
+                cancellationToken).ConfigureAwait(false);
+            return DaggerfallWorldInspection.MapPresentation(entry, wilderness);
         }
 
         var dungeon = await RunTaskAsync(async token => DaggerfallDungeonMapBuilder.Build(
@@ -271,6 +317,50 @@ internal sealed class DaggerfallWorldSource : IWorldCatalogSource, IAsyncDisposa
         }, cancellationToken).ConfigureAwait(false);
     }
 
+    /// <summary>
+    ///     Loads the scene of a wilderness entry of the loaded catalog (see the type remarks), its sky as the exteriors'
+    ///     (the default moment under the arrival's climate); its ground, scenery and city blocks load later, through
+    ///     <see cref="Content" />.
+    /// </summary>
+    /// <param name="entry">The entry.</param>
+    /// <param name="cancellationToken">Cancels the load.</param>
+    /// <returns>The scene, or null when the entry offers no wilderness scene.</returns>
+    /// <exception cref="ArgumentException">The entry is stale or not in the loaded catalog.</exception>
+    public async ValueTask<DaggerfallWildernessSceneResult?> LoadWildernessSceneAsync(WorldEntry entry,
+        CancellationToken cancellationToken = default)
+    {
+        var document = Resolve(entry, WorldCapabilities.Scene3D);
+        if (document is not { Kind: DaggerfallWorldDocumentKind.Wilderness })
+        {
+            return null;
+        }
+
+        return await RunAsync(token =>
+        {
+            var level = Wilderness(document, token);
+            var (sky, reason) = _sky.Load(Install, GamePalette(), GamePaletteUnavailableReason,
+                level.Scenario.SkyState(level.Climate.Climate));
+            return DaggerfallWildernessSceneBuilder.Build(level, Content, sky, reason);
+        }, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>Loads a wilderness document's level (the resident terrain after the arrival), the input of both its views.</summary>
+    /// <param name="documentId">A wilderness document identity of the loaded catalog.</param>
+    /// <param name="cancellationToken">Cancels the load.</param>
+    /// <returns>The level, or null for an identity the catalog does not hold as a wilderness.</returns>
+    internal async ValueTask<DaggerfallWildernessLevel?> LoadWildernessAsync(string documentId,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(documentId);
+        if (_catalog is not { } catalog || !catalog.Documents.TryGetValue(documentId, out var document) ||
+            document.Kind != DaggerfallWorldDocumentKind.Wilderness)
+        {
+            return null;
+        }
+
+        return await RunAsync(token => Wilderness(document, token), cancellationToken).ConfigureAwait(false);
+    }
+
     /// <summary>Builds (once) and returns the world map.</summary>
     /// <param name="cancellationToken">Cancels the build.</param>
     /// <returns>The world map.</returns>
@@ -319,9 +409,12 @@ internal sealed class DaggerfallWorldSource : IWorldCatalogSource, IAsyncDisposa
     ///     for a dungeon identity the dungeon's composition by the dungeon scene reader; for an exterior block's key
     ///     (<see cref="DaggerfallWorldIds.BlockModel" />) that one block read by the RMB scene reader under the key's climate
     ///     set and ground shift, as <c>scene info BLOCKS.BSA -e NAME.RMB</c> reads it under the default set, unshifted. A
-    ///     block document depends on the location placing it only through that set and that shift.
+    ///     block document depends on the location placing it only through that set and that shift. For an objects-only
+    ///     block key (<see cref="DaggerfallWorldIds.BlockObjectsModel" />) the block read objects only; for a wilderness key
+    ///     (<see cref="DaggerfallWorldIds.TryParseWildernessModel" />) its ground or one of its scenery chunks, its level
+    ///     rebuilt from the key when it left the cache, null when the key's scenario or climate set is not the level's.
     /// </summary>
-    /// <param name="modelKey">A dungeon identity or an exterior block's key.</param>
+    /// <param name="modelKey">A dungeon identity, an exterior block's key, an objects-only block's key or a wilderness key.</param>
     /// <param name="cancellationToken">Cancels the read.</param>
     /// <returns>
     ///     The model, or null for a key the loaded catalog does not hold (a dungeon without a 3D view, or a block BLOCKS.BSA's
@@ -334,8 +427,28 @@ internal sealed class DaggerfallWorldSource : IWorldCatalogSource, IAsyncDisposa
             DaggerfallWorldIds.TryParseBlockModel(modelKey, out var entryName, out var climate, out var groundShifted))
         {
             return blocksCatalog.Blocks?.Contains(entryName) == true
-                ? await RunTaskAsync(token => ReadBlockModelAsync(entryName, climate, groundShifted, token),
+                ? await RunTaskAsync(token => ReadBlockModelAsync(entryName, climate, groundShifted, false, token),
                     cancellationToken).ConfigureAwait(false)
+                : null;
+        }
+
+        if (_catalog is { } objectsCatalog &&
+            DaggerfallWorldIds.TryParseBlockObjectsModel(modelKey, out var objectsEntry, out var objectsClimate))
+        {
+            return objectsCatalog.Blocks?.Contains(objectsEntry) == true
+                ? await RunTaskAsync(token => ReadBlockModelAsync(objectsEntry, objectsClimate, false, true, token),
+                    cancellationToken).ConfigureAwait(false)
+                : null;
+        }
+
+        if (_catalog is { } wildernessCatalog && DaggerfallWorldIds.TryParseWildernessModel(modelKey, out var region,
+                out var index, out var scenarioToken, out var wildernessClimate, out var chunk))
+        {
+            return wildernessCatalog.Documents.TryGetValue(DaggerfallWorldIds.Wilderness(region, index),
+                       out var wildernessDocument) &&
+                   wildernessDocument.Kind == DaggerfallWorldDocumentKind.Wilderness
+                ? await RunTaskAsync(token => WildernessModelAsync(wildernessDocument, scenarioToken, wildernessClimate,
+                    chunk, token), cancellationToken).ConfigureAwait(false)
                 : null;
         }
 
@@ -350,22 +463,80 @@ internal sealed class DaggerfallWorldSource : IWorldCatalogSource, IAsyncDisposa
     }
 
     /// <inheritdoc />
-    public async ValueTask DisposeAsync()
+    public ValueTask DisposeAsync()
     {
+        lock (_disposeLock)
+        {
+            _disposed = true; // Admission closes before cancellation, task publication or any await.
+            if (_disposeTask is null || _disposeTask.IsFaulted || _disposeTask.IsCanceled)
+            {
+                _disposeTask = DisposeCoreAsync();
+            }
+
+            return new ValueTask(_disposeTask);
+        }
+    }
+
+    private void RemoveRetiredTiles(TopDownTileSource tiles)
+    {
+        lock (_disposeLock)
+        {
+            _tileSources.Remove(tiles);
+        }
+    }
+
+    /// <summary>
+    ///     Retires the tile sources before the gate (a lazy top-view build waits on the gate, so the gate is never held while
+    ///     a build is awaited), then releases the caches, the dungeon container and the companions under the gate.
+    /// </summary>
+    private async Task DisposeCoreAsync()
+    {
+        await Task.Yield(); // Publish the attempt before invoking cancellation or owner callbacks.
+        List<Exception> failures = [];
+        try
+        {
+            await _lifetime.CancelAsync().ConfigureAwait(false);
+        }
+        catch (Exception failure) when (failure is not OutOfMemoryException)
+        {
+            failures.Add(failure);
+        }
+
+        TopDownTileSource[] tiles;
+        lock (_disposeLock)
+        {
+            tiles = [.. _tileSources];
+        }
+
+        foreach (var source in tiles)
+        {
+            try
+            {
+                await source.DisposeAsync().ConfigureAwait(false);
+            }
+            catch (Exception failure) when (failure is not OutOfMemoryException)
+            {
+                failures.Add(failure);
+            }
+        }
+
+        if (failures.Count != 0)
+        {
+            throw new AggregateException("Daggerfall tile retirement failed.", failures);
+        }
+
         await _gate.WaitAsync().ConfigureAwait(false);
         try
         {
-            if (_disposed)
-            {
-                return;
-            }
-
-            _disposed = true;
             _levels.Clear();
             _exteriors.Clear();
+            _wildernesses.Clear();
             _sky.Clear();
             _worldMap = null;
             _climatePak = null;
+            _woods = null;
+            _regFlat = null;
+            _locationsByPixel = null;
             if (_dungeons is not null)
             {
                 await _dungeons.DisposeAsync().ConfigureAwait(false);
@@ -377,6 +548,8 @@ internal sealed class DaggerfallWorldSource : IWorldCatalogSource, IAsyncDisposa
                 await _companions.DisposeAsync().ConfigureAwait(false);
                 _companions = null;
             }
+
+            _lifetime.Dispose();
         }
         finally
         {
@@ -637,11 +810,27 @@ internal sealed class DaggerfallWorldSource : IWorldCatalogSource, IAsyncDisposa
 
     /// <summary>
     ///     A location's climate set as FALL.EXE reads it (RE-31): the CLIMATE.PAK value at the location's origin
-    ///     (<see cref="DaggerfallRmbClimate.PakCell" />), dry (summer by day, no rain: the season and the weather are
-    ///     run-time state, a presentation default); the presentation default set when the install holds no readable
-    ///     CLIMATE.PAK or the cell holds no climate value. CLIMATE.PAK is read once.
+    ///     (<see cref="DaggerfallRmbClimate.PakCell" />), in the variant FALL.EXE's sub_88A68 picks at the default moment
+    ///     (noon of day 363, clear weather; owner decisions O1 and O-W4: winter for climate classes 1, 3 and 5); the
+    ///     presentation default climate 231 at that moment when the install holds no readable CLIMATE.PAK or the cell holds
+    ///     no climate value. CLIMATE.PAK is read once.
     /// </summary>
     private (DaggerfallRmbClimate Climate, string Source) ExteriorClimate(DaggerfallLocation location)
+    {
+        return ClimateAt(location.WorldX, location.WorldY, "the location's origin", DaggerfallSkyState.Recommended);
+    }
+
+    /// <summary>
+    ///     The climate set at an engine position at a moment (see <see cref="ExteriorClimate" />), and where it came from. The
+    ///     variant is the moment's own (<see cref="DaggerfallSkyState.GroundVariant" />): the caller passes the sky state its
+    ///     view draws, so the sky, the ground and the nature always share one moment (design W18).
+    /// </summary>
+    /// <param name="x">The engine X.</param>
+    /// <param name="z">The engine Z.</param>
+    /// <param name="where">What the position is, for the source text.</param>
+    /// <param name="moment">The sky state of the view's moment under a climate value.</param>
+    private (DaggerfallRmbClimate Climate, string Source) ClimateAt(int x, int z, string where,
+        Func<int, DaggerfallSkyState> moment)
     {
         if (!_climatePakRead)
         {
@@ -650,22 +839,23 @@ internal sealed class DaggerfallWorldSource : IWorldCatalogSource, IAsyncDisposa
             _climatePakRead = true;
         }
 
+        var momentDefault = new DaggerfallRmbClimate(DaggerfallRmbClimate.DefaultClimate,
+            moment(DaggerfallRmbClimate.DefaultClimate).GroundVariant);
         if (_climatePak is not { } pak)
         {
-            return (DaggerfallRmbClimate.Default, "the presentation default (" + _climatePakReason + ")");
+            return (momentDefault, "the presentation default climate 231 at the default moment (" + _climatePakReason + ")");
         }
 
         var culture = CultureInfo.InvariantCulture;
-        var (column, row) = DaggerfallRmbClimate.PakCell(location.WorldX, location.WorldY);
-        if (DaggerfallRmbClimate.TryFromPak(pak, location.WorldX, location.WorldY, DaggerfallRmbGroundVariant.Dry,
-                out var climate, out var value))
+        var (column, row) = DaggerfallRmbClimate.PakCell(x, z);
+        if (DaggerfallRmbClimate.TryFromPak(pak, x, z, DaggerfallRmbGroundVariant.Dry, out var climate, out var value))
         {
-            return (climate, string.Create(culture,
-                $"CLIMATE.PAK value {value} at column {column}, row {row}, FALL.EXE's lookup at the location's origin; summer by day, no rain (a presentation default for the season and the weather)"));
+            return (new DaggerfallRmbClimate(climate.Climate, moment(climate.Climate).GroundVariant), string.Create(culture,
+                $"CLIMATE.PAK value {value} at column {column}, row {row}, FALL.EXE's lookup at {where}; the variant sub_88A68 picks at the default moment (noon of day 363, clear weather: owner decisions O1 and O-W4)"));
         }
 
-        return (DaggerfallRmbClimate.Default, string.Create(culture,
-            $"the presentation default (CLIMATE.PAK holds {value} at column {column}, row {row}, not a climate value)"));
+        return (momentDefault, string.Create(culture,
+            $"the presentation default climate 231 at the default moment (CLIMATE.PAK holds {value} at column {column}, row {row}, not a climate value)"));
     }
 
     /// <summary>The occurrence exterior blocks resolve for (<see cref="DaggerfallExteriorAssetSource" />).</summary>
@@ -675,12 +865,12 @@ internal sealed class DaggerfallWorldSource : IWorldCatalogSource, IAsyncDisposa
     }
 
     /// <summary>
-    ///     Reads one exterior block through the RMB scene reader under a climate set and ground shift: the block's
-    ///     BLOCKS.BSA entry as the classic companions serve it as the item, the same companions for its meshes and textures,
-    ///     and a fresh cache scope.
+    ///     Reads one exterior block through the RMB scene reader under a climate set and ground shift, whole or objects only
+    ///     (a wilderness's city block): the block's BLOCKS.BSA entry as the classic companions serve it as the item, the same
+    ///     companions for its meshes and textures, and a fresh cache scope. Gate-free: its callers hold the gate.
     /// </summary>
     private async Task<ModelDocument?> ReadBlockModelAsync(string entryName, DaggerfallRmbClimate climate,
-        bool groundShifted, CancellationToken cancellationToken)
+        bool groundShifted, bool objectsOnly, CancellationToken cancellationToken)
     {
         var companions = Companions();
         var found = await companions.ResolveAsync(ExteriorOwner(), entryName, cancellationToken).ConfigureAwait(false);
@@ -698,8 +888,272 @@ internal sealed class DaggerfallWorldSource : IWorldCatalogSource, IAsyncDisposa
             {
                 var context = new ModelReadContext(item, input, cache, ModelNativeDetail.Metadata, null,
                     companions.ResolveAsync, ModelReadPurpose.Preview);
-                return new DaggerfallRmbSceneModelReader(climate, groundShifted).Read(item, context, cancellationToken)
-                    .Document;
+                return new DaggerfallRmbSceneModelReader(climate, groundShifted, objectsOnly)
+                    .Read(item, context, cancellationToken).Document;
+            }
+            finally
+            {
+                await cache.DisposeAsync().ConfigureAwait(false);
+            }
+        }
+    }
+
+    /// <summary>Why the install cannot build a wilderness (no WOODS.WLD or no REGFLAT.BIN, checked by name), or null.</summary>
+    private static string? WildernessReason(DaggerfallWorldInstall install)
+    {
+        if (install.FindFile(DaggerfallWorldInstall.WoodsFileName) is null)
+        {
+            return "the install holds no " + DaggerfallWorldInstall.WoodsFileName;
+        }
+
+        return install.FindFile(DaggerfallWorldInstall.RegFlatFileName) is null
+            ? "the install holds no " + DaggerfallWorldInstall.RegFlatFileName
+            : null;
+    }
+
+    /// <summary>
+    ///     A loaded wilderness, from the cache of the last few (see <see cref="DaggerfallWildernessLevel" />): the location's
+    ///     arrival under scenario S0 at the default moment, built from WOODS.WLD, REGFLAT.BIN, CLIMATE.PAK, the location's
+    ///     region table and its exterior's blocks.
+    /// </summary>
+    private DaggerfallWildernessLevel Wilderness(DaggerfallWorldDocument document, CancellationToken cancellationToken)
+    {
+        for (var node = _wildernesses.First; node is not null; node = node.Next)
+        {
+            if (string.Equals(node.Value.Document.Id, document.Id, StringComparison.Ordinal))
+            {
+                _wildernesses.Remove(node);
+                _wildernesses.AddFirst(node);
+                return node.Value;
+            }
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
+        var catalog = Catalog;
+        var region = catalog.Region(document.Region);
+        var location = catalog.Location(document.Region, document.LocationIndex) ??
+                       throw new InvalidOperationException("MAPS.BSA holds no location for " + document.Id + ".");
+        var woods = Woods() ?? throw new InvalidOperationException(
+            "The Daggerfall wilderness cannot be built: " + _woodsReason + ".");
+        var regFlat = RegFlat() ?? throw new InvalidOperationException(
+            "The Daggerfall wilderness cannot be built: " + _regFlatReason + ".");
+        DaggerfallExteriorLevel? exterior = null;
+        if (catalog.Documents.TryGetValue(DaggerfallWorldIds.Exterior(document.Region, document.LocationIndex),
+                out var exteriorDocument) && exteriorDocument.Kind == DaggerfallWorldDocumentKind.Exterior)
+        {
+            exterior = Exterior(exteriorDocument, cancellationToken);
+        }
+
+        var scenario = DaggerfallWildernessScenario.Recommended(location.MapPixelX, location.MapPixelY);
+        var arrivalX = scenario.ArrivalColumn * DaggerfallTerrainTables.PixelUnits + DaggerfallTerrainTables.PixelUnits / 2;
+        var arrivalZ = (DaggerfallWoodsFile.Height - scenario.ArrivalRow) * DaggerfallTerrainTables.PixelUnits -
+                       DaggerfallTerrainTables.PixelUnits / 2;
+        var (climate, climateSource) = ClimateAt(arrivalX, arrivalZ, "the arrival pixel's center", scenario.SkyState);
+        cancellationToken.ThrowIfCancellationRequested();
+        var level = DaggerfallWildernessLevel.Load(document, region, location, exterior, scenario, climate,
+            climateSource, woods, regFlat, cancellationToken);
+        _wildernesses.AddFirst(level);
+        while (_wildernesses.Count > CachedLevels)
+        {
+            _wildernesses.RemoveLast();
+        }
+
+        return level;
+    }
+
+    /// <summary>WOODS.WLD, read whole and parsed once; null with the reason when the install holds none readable.</summary>
+    private DaggerfallWoodsFile? Woods()
+    {
+        if (!_woodsRead)
+        {
+            (_woods, _woodsReason) = ReadRaster(DaggerfallWorldInstall.WoodsFileName,
+                static (bytes, name) => DaggerfallWoodsFile.Parse(bytes, name));
+            _woodsRead = true;
+        }
+
+        return _woods;
+    }
+
+    /// <summary>REGFLAT.BIN, parsed once; null with the reason when the install holds none readable.</summary>
+    private DaggerfallRegFlatFile? RegFlat()
+    {
+        if (!_regFlatRead)
+        {
+            (_regFlat, _regFlatReason) = ReadRaster(DaggerfallWorldInstall.RegFlatFileName,
+                static (bytes, name) => DaggerfallRegFlatFile.Parse(bytes, name));
+            _regFlatRead = true;
+        }
+
+        return _regFlat;
+    }
+
+    /// <summary>The occurrence a wilderness's documents are read for (<see cref="DaggerfallWildernessAssetSource" />).</summary>
+    private ModelSourceItem WildernessOwner()
+    {
+        return _wildernessOwner ??= DaggerfallWildernessAssetSource.Owner();
+    }
+
+    /// <summary>Every location whose pixel lies in a wilderness's resident block, with its region, in region then table order.</summary>
+    private List<(DaggerfallRegion Region, DaggerfallLocation Location)> LocationsInBlock(DaggerfallWildernessLevel level)
+    {
+        _locationsByPixel ??= Catalog.Maps.Regions
+            .SelectMany(static region => region.Locations.Select(location => (Region: region, Location: location)))
+            .GroupBy(static pair => pair.Location.WorldPixelId)
+            .ToDictionary(static group => group.Key, static group => group.First());
+        var found = new List<(DaggerfallRegion Region, DaggerfallLocation Location)>();
+        foreach (var pixel in level.Maps.Resident.Order())
+        {
+            if (_locationsByPixel.TryGetValue(pixel, out var pair))
+            {
+                found.Add(pair);
+            }
+        }
+
+        return found;
+    }
+
+    /// <summary>
+    ///     A wilderness's map (see the type remarks), its top view a tile source retired with the entry or the source; it
+    ///     runs under the gate.
+    /// </summary>
+    private async Task<DaggerfallWildernessMapResult> WildernessMapAsync(DaggerfallWorldDocument document,
+        CancellationToken entryLifetime, CancellationToken cancellationToken)
+    {
+        var level = Wilderness(document, cancellationToken);
+        var tiles = new TopDownTileSource(DaggerfallWildernessTopView.Ladder(),
+            buildToken => LoadWildernessSurfacesAsync(document, buildToken), CurrentGeneration,
+            entryLifetime: entryLifetime, ownerLifetime: _lifetime.Token);
+        try
+        {
+            lock (_disposeLock)
+            {
+                ObjectDisposedException.ThrowIf(_disposed, this);
+                _tileSources.Add(tiles);
+            }
+
+            tiles.RetireWithEntry(RemoveRetiredTiles);
+            return DaggerfallWildernessMapBuilder.Build(level, LocationsInBlock(level), this, CurrentGeneration, tiles);
+        }
+        catch (Exception original)
+        {
+            try
+            {
+                await tiles.DisposeAsync().ConfigureAwait(false);
+            }
+            catch (Exception cleanup)
+            {
+                throw new AggregateException("Daggerfall wilderness map preparation and retirement failed.", original,
+                    cleanup);
+            }
+
+            throw;
+        }
+    }
+
+    /// <summary>
+    ///     The top view's surfaces (<see cref="DaggerfallWildernessTopView" />), built inside the gate. Already inside the
+    ///     gate: never call <see cref="LoadModelAsync" /> or the content provider here.
+    /// </summary>
+    private async Task<TopDownSurfaceSet> LoadWildernessSurfacesAsync(DaggerfallWorldDocument document,
+        CancellationToken cancellationToken)
+    {
+        return await RunTaskAsync(async token =>
+        {
+            var level = Wilderness(document, token);
+            return await DaggerfallWildernessTopView.BuildAsync(level,
+                (key, readToken) => new ValueTask<ModelDocument?>(TopViewModelAsync(level, key, readToken)),
+                token).ConfigureAwait(false);
+        }, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>A model of a wilderness's top-view scene, read gate-free: its ground or an objects-only city block.</summary>
+    private async Task<ModelDocument?> TopViewModelAsync(DaggerfallWildernessLevel level, string key,
+        CancellationToken cancellationToken)
+    {
+        if (DaggerfallWorldIds.TryParseWildernessModel(key, out _, out _, out _, out _, out var chunk) && chunk < 0)
+        {
+            return (await WildernessGroundAsync(level, cancellationToken).ConfigureAwait(false)).Document;
+        }
+
+        return DaggerfallWorldIds.TryParseBlockObjectsModel(key, out var entryName, out var climate)
+            ? await ReadBlockModelAsync(entryName, climate, false, true, cancellationToken).ConfigureAwait(false)
+            : null;
+    }
+
+    /// <summary>
+    ///     A wilderness model key's document (review WR-06): its level, rebuilt when it left the cache, then its ground or one
+    ///     of its scenery chunks; null when the key's scenario or climate set is not the level's (a stale key).
+    /// </summary>
+    private async Task<ModelDocument?> WildernessModelAsync(DaggerfallWorldDocument document, string scenarioToken,
+        DaggerfallRmbClimate climate, int chunk, CancellationToken cancellationToken)
+    {
+        var level = Wilderness(document, cancellationToken);
+        if (!string.Equals(level.Scenario.Token, scenarioToken, StringComparison.Ordinal) ||
+            !level.Climate.Equals(climate))
+        {
+            return null;
+        }
+
+        if (chunk < 0)
+        {
+            return (await WildernessGroundAsync(level, cancellationToken).ConfigureAwait(false)).Document;
+        }
+
+        return (await WildernessSceneryAsync(level, cancellationToken).ConfigureAwait(false)).Chunks[chunk];
+    }
+
+    /// <summary>A wilderness's ground document, built once and kept with the level (gate-free: its callers hold the gate).</summary>
+    private async Task<DaggerfallWildernessGroundResult> WildernessGroundAsync(DaggerfallWildernessLevel level,
+        CancellationToken cancellationToken)
+    {
+        if (level.Ground is { } cached)
+        {
+            return cached;
+        }
+
+        var ground = await ReadWildernessAsync(level, (owner, context, token) => DaggerfallWildernessGround.Build(owner,
+            context, XnGineTextureCodec.Instance, level.Maps, level.Climate.GroundArchive, level.Name + " ground",
+            DaggerfallWildernessInspection.GroundRow(level), token), cancellationToken).ConfigureAwait(false);
+        level.Ground = ground;
+        return ground;
+    }
+
+    /// <summary>A wilderness's scenery chunks, built once and kept with the level (gate-free: its callers hold the gate).</summary>
+    private async Task<DaggerfallWildernessSceneryResult> WildernessSceneryAsync(DaggerfallWildernessLevel level,
+        CancellationToken cancellationToken)
+    {
+        if (level.Scenery is { } cached)
+        {
+            return cached;
+        }
+
+        var scenery = await ReadWildernessAsync(level, (owner, context, token) => DaggerfallWildernessScenery.Build(owner,
+            context, XnGineTextureCodec.Instance, level.Maps, level.Climate.NatureArchive, level.Name,
+            DaggerfallWildernessInspection.SceneryRow(level), token), cancellationToken).ConfigureAwait(false);
+        level.Scenery = scenery;
+        return scenery;
+    }
+
+    /// <summary>
+    ///     Runs a wilderness document build in a read context (review WR-07): the one-entry WOODS.WLD occurrence as the item,
+    ///     an empty input (the occurrence is never read), the classic companions for the TEXTURE files and ART_PAL.COL, a
+    ///     fresh cache scope disposed after the build, decoded textures (<see cref="ModelReadPurpose.Preview" />).
+    /// </summary>
+    private async Task<T> ReadWildernessAsync<T>(DaggerfallWildernessLevel level,
+        Func<ModelSourceItem, ModelReadContext, CancellationToken, T> build, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(level);
+        var companions = Companions();
+        var owner = WildernessOwner();
+        var input = new MemoryStream(Array.Empty<byte>(), false);
+        await using (input.ConfigureAwait(false))
+        {
+            var cache = BethesdaSceneRegistration.CreateCache();
+            try
+            {
+                var context = new ModelReadContext(owner, input, cache, ModelNativeDetail.Metadata, null,
+                    companions.ResolveAsync, ModelReadPurpose.Preview);
+                return build(owner, context, cancellationToken);
             }
             finally
             {

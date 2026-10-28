@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: 0BSD
 namespace BethesdaMultitool.Core.Formats.Havok;
 
-/// <summary>Exact source identities and selected states covered by the original Skyrim pre-event transition trace.</summary>
+/// <summary>Exact source identities and selected states covered by the original Skyrim selected-neutral transition trace.</summary>
 /// <remarks>
 /// This is deliberately not a version-independent state-machine interpreter. Edited files, different selected
 /// states and new machines retain static-pose support but require their own continuation qualification.
@@ -20,6 +20,35 @@ internal static class OriginalSkyrimNeutralStateQualification
             [(272, 0), (3712, 0), (5104, 0), (7216, 0), (8624, 0), (9296, 1), (159920, 19), (168640, 19)],
         ["8be23ddabb59ddda520ff10495d7aa6e3f3b6f26294d006ca8036b5c96d1a54d"] = [(288, 1), (608, 13), (2544, 0)]
     };
+
+    /// <summary>Recognizes the one source-proven external idle request while actor inputs and AI response stay frozen.</summary>
+    /// <remarks>
+    /// Original TESV D95A50/D90AC0: none of the 303 selected transitions matches PickNewIdle; all selected
+    /// special-event slots are disabled and state listeners are empty. Clip handleEvent C52180 is a no-op.
+    /// PickNewIdleHandler 8B5970 only requests later AI work through 80D5A0; it does not reset leaf clocks.
+    /// The existing selected-state gate must also pass. This does not simulate an eventual AI response.
+    /// </remarks>
+    /// <param name="graphSha256">Digest of the owned decoded graph bytes.</param>
+    /// <param name="animationSha256">Digest of the owned selected idle animation bytes.</param>
+    /// <param name="clip">The already admitted unit-speed looping clip.</param>
+    /// <param name="triggers">Its complete decoded trigger array.</param>
+    /// <param name="duration">The selected source animation duration.</param>
+    /// <param name="eventName">Graph-local event name at index two.</param>
+    /// <returns>Whether the exact original request is inert for this frozen selected composition.</returns>
+    internal static bool MatchesFrozenIdleRequest(string graphSha256, string animationSha256,
+        Havok2010ClipGenerator clip, Havok2010ClipTriggerArray triggers, float duration, string? eventName)
+    {
+        if (graphSha256 != "8be23ddabb59ddda520ff10495d7aa6e3f3b6f26294d006ca8036b5c96d1a54d" ||
+            animationSha256 is not ("18cb036b010e6fadd9dc382e29bd9d5e1c19a26c6468056600e8e021141e9e89" or
+                "348e928bc36a4410f61157d8110666ab8d7e4d684fa49c5ced22954c8b4ff835") ||
+            clip.Address != new Havok2010Address(2, 2864) || clip.Triggers != new Havok2010Address(2, 3120) ||
+            triggers.Address != clip.Triggers || triggers.Triggers.Length != 1 || eventName != "PickNewIdle" ||
+            clip.CropStartAmountLocalTime != 0 || clip.CropEndAmountLocalTime != 0 || duration != 9.133333206176758f)
+            return false;
+        var trigger = triggers.Triggers[0];
+        return trigger.LocalTime == -2f && trigger.EventId == 2 && trigger.Payload is null &&
+            trigger.RelativeToEndOfClip && !trigger.Acyclic && !trigger.IsAnnotation;
+    }
 
     /// <summary>Matches the actual graph digest, section, machine address and selected state against the bounded proof.</summary>
     internal static bool MatchesSourceProof(string sourceSha256, Havok2010Address machine, int selectedStateId) =>

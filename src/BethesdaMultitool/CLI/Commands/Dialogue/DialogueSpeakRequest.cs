@@ -18,6 +18,7 @@ namespace BethesdaMultitool.CLI.Commands.Dialogue;
 /// <param name="Size">The square PNG edge in pixels.</param>
 /// <param name="Gpu">Captures one complete selected FNV actor with the native renderer.</param>
 /// <param name="NpcFormId">The exact load-order NPC FormID required by native capture.</param>
+/// <param name="HeadSettingsIni">One explicit complete FNV Audio INI input; null retains witnessed engine defaults.</param>
 internal sealed record DialogueSpeakRequest(
     string Lip,
     string? Source,
@@ -32,4 +33,5 @@ internal sealed record DialogueSpeakRequest(
     string? Output,
     int Size,
     bool Gpu = false,
-    uint? NpcFormId = null);
+    uint? NpcFormId = null,
+    string? HeadSettingsIni = null);

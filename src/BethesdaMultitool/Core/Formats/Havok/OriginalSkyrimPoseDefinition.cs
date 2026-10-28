@@ -8,7 +8,7 @@ namespace BethesdaMultitool.Core.Formats.Havok;
 /// <param name="Nodes">Owned operations in child-before-parent order; child references are earlier node indexes.</param>
 /// <param name="Clips">One clock definition per unique active leaf, indexed by each clip node's clock reference.</param>
 /// <param name="RootNode">Index of the complete composed output in <paramref name="Nodes" />.</param>
-/// <param name="EndExclusive">Earliest unhandled event in elapsed seconds; positive infinity when no clip event is present.</param>
+/// <param name="EndExclusive">Earliest unhandled event in elapsed seconds; positive infinity when all emitted events are qualified external requests without an AI response.</param>
 /// <param name="SelectionTrace">Owned source and selection identities explaining the chosen neutral graph.</param>
 /// <param name="Exclusions">Authored behavior deliberately outside this prepared continuation.</param>
 internal sealed record OriginalSkyrimPoseDefinition(
@@ -19,6 +19,11 @@ internal sealed record OriginalSkyrimPoseDefinition(
     ImmutableArray<string> SelectionTrace,
     ImmutableArray<string> Exclusions)
 {
+    /// <summary>Finite timeline horizon: the longest authored leaf period, capped by any unhandled event.</summary>
+    /// <remarks>This is a display and stop horizon, not a common period or a reason to reset other leaves.</remarks>
+    internal float PresentationDuration => Clips.IsDefaultOrEmpty ? float.NaN :
+        Math.Min(EndExclusive, Clips.Max(clip => (float)((double)clip.Duration - clip.CropEnd - clip.CropStart)));
+
     /// <summary>Instantiates independent source clocks; no archive reader or source lease is retained.</summary>
     /// <param name="cancellationToken">Cancels construction and sampling of the initial composed output.</param>
     /// <returns>A fresh playback whose clocks start at their authored crop boundaries and share no mutable state.</returns>

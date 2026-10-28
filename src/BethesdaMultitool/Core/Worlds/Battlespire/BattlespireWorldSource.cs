@@ -1,4 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
 using BethesdaMultitool.Core.Formats.Battlespire;
 using BethesdaMultitool.Core.Modeling;
 using BethesdaMultitool.Core.Modeling.Scene.Battlespire;
@@ -37,6 +38,16 @@ namespace BethesdaMultitool.Core.Worlds.Battlespire;
 ///         before. The floor plan, every export, the <c>scene</c> registry and the Assets pane never read lit.
 ///     </para>
 ///     <para>
+///         <b>Environment</b> (2026-10-27, docs/formats/battlespire-game-exe-sky-water-20261027.md). A scene whose LEVELS.TXT
+///         line turns on a sky sheet or a water plane (retail lines 2 to 7) declares GAME.EXE's view beyond the geometry as
+///         its screen background (<see cref="BattlespireEnvironmentBackground" />): <see cref="BattlespireWorldEnvironment" />
+///         reads the sky image, WATER2, WATER.001 and the haze tables through the same classic companions the model read
+///         uses, once per source; a line whose files do not read keeps its solid clear and says why. The scene of a level no
+///         line reaches carries the door zone records of the reached levels that name it
+///         (<see cref="BattlespireWorldSceneResult.ZoneReferences" />, an index built once from the catalog's summaries), for
+///         the Inspection panel; the scene itself stays the level as loaded alone (owner call O-6).
+///     </para>
+///     <para>
 ///         <b>Lifetime and threading.</b> <see cref="Open" /> touches nothing but the directory's existence;
 ///         <see cref="LoadCatalogAsync" /> reads LEVELS.TXT, BS6.BSA and every loose level once and keeps their bytes
 ///         (under 3 MB on retail). Loads run one at a time on the thread pool, observe cancellation, and keep the last four
@@ -59,10 +70,12 @@ internal sealed class BattlespireWorldSource : IWorldCatalogSource, IAsyncDispos
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly LinkedList<BattlespireWorldLevel> _levels = new();
     private readonly LinkedList<PlanEntry> _plans = new();
+    private readonly BattlespireWorldEnvironment _environment = new();
     private volatile BattlespireWorldCatalogResult? _catalog;
     private ClassicModelCompanions? _companions;
     private bool _disposed;
     private BattlespireWorldInstall? _install;
+    private IReadOnlyDictionary<string, IReadOnlyList<BattlespireZoneReference>>? _zoneIndex;
 
     private BattlespireWorldSource(string root, long generation)
     {
@@ -174,8 +187,9 @@ internal sealed class BattlespireWorldSource : IWorldCatalogSource, IAsyncDispos
     ///     Loads the scene of an entry of the loaded catalog; its geometry loads later, through <see cref="Content" />. A
     ///     level's entry draws it lit by its first LEVELS.TXT line (its only one, except on DMKK), a LEVELS.TXT line's entry
     ///     by that line, and a level no line names unlit; the same line gives the scene its frame clear
-    ///     (<see cref="BattlespireWorldSceneBuilder.FrameClear" />). The start drop reads the level's composition for
-    ///     inspection (the floor plan's read, cached with it) when the level has a LoadMap marker.
+    ///     (<see cref="BattlespireWorldSceneBuilder.FrameClear" />) and, when it turns on a sky sheet or a water plane, its
+    ///     environment background (<see cref="BattlespireWorldEnvironment" />). The start drop reads the level's composition
+    ///     for inspection (the floor plan's read, cached with it) when the level has a LoadMap marker.
     /// </summary>
     /// <param name="entry">The entry.</param>
     /// <param name="cancellationToken">Cancels the load.</param>
@@ -200,7 +214,13 @@ internal sealed class BattlespireWorldSource : IWorldCatalogSource, IAsyncDispos
         {
             var loaded = Level(level, token);
             var geometry = await PlanAsync(level, loaded, token).ConfigureAwait(false);
-            return BattlespireWorldSceneBuilder.Build(loaded, Content, modelKey, light, geometry.Drop, frameClear);
+            var (environment, environmentReason) = await EnvironmentAsync(level, loaded, row, token)
+                .ConfigureAwait(false);
+            var scene = BattlespireWorldSceneBuilder.Build(loaded, Content, modelKey, light, geometry.Drop, frameClear,
+                environment, environmentReason);
+            return row is null && level.Repeat == 0 && ZoneIndex(catalog).TryGetValue(level.Stem, out var references)
+                ? scene with { ZoneReferences = references }
+                : scene;
         }, cancellationToken).ConfigureAwait(false);
     }
 
@@ -275,6 +295,7 @@ internal sealed class BattlespireWorldSource : IWorldCatalogSource, IAsyncDispos
             _disposed = true;
             _levels.Clear();
             _plans.Clear();
+            _environment.Clear();
             if (_companions is not null)
             {
                 await _companions.DisposeAsync().ConfigureAwait(false);
@@ -289,6 +310,10 @@ internal sealed class BattlespireWorldSource : IWorldCatalogSource, IAsyncDispos
 
     private BattlespireWorldInstall Install =>
         _install ?? throw new InvalidOperationException("The Battlespire world catalog has not been loaded.");
+
+    /// <summary>The classic companions over GAMEDATA, opened on first use and shared by the model read and the environment.</summary>
+    private ClassicModelCompanions Companions =>
+        _companions ??= ClassicModelCompanions.OpenDataRoots([Install.GameData], Bs6SceneMemory.MeshCompanionAllowance);
 
     private BattlespireWorldTarget? Resolve(WorldEntry entry, WorldCapabilities capability)
     {
@@ -329,6 +354,55 @@ internal sealed class BattlespireWorldSource : IWorldCatalogSource, IAsyncDispos
         }
 
         return null;
+    }
+
+    /// <summary>
+    ///     The door zone records of the levels LEVELS.TXT reaches, by the upper-case stem of the sub-level each names, built
+    ///     once from the catalog's summaries (<see cref="BattlespireWorldLevelSummary.Zones" />), under the gate. Only a
+    ///     reached level's records count: a record of a sub-level (retail CATCOM's naming INTOMB) is behind a door the
+    ///     player reaches only from another zone, which owner call O-6's follow-up decides. Each level is visited once, under
+    ///     its first line.
+    /// </summary>
+    private IReadOnlyDictionary<string, IReadOnlyList<BattlespireZoneReference>> ZoneIndex(
+        BattlespireWorldCatalogResult catalog)
+    {
+        if (_zoneIndex is { } built)
+        {
+            return built;
+        }
+
+        var index = new Dictionary<string, List<BattlespireZoneReference>>(StringComparer.Ordinal);
+        var visited = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var row in catalog.Table.Rows)
+        {
+            if (!catalog.Levels.TryGetValue(BattlespireWorldIds.Level(row.Stem), out var reached) ||
+                !visited.Add(reached.DocumentId))
+            {
+                continue;
+            }
+
+            foreach (var zone in reached.Zones)
+            {
+                if (string.IsNullOrWhiteSpace(zone.SubLevel))
+                {
+                    continue;
+                }
+
+                var stem = BattlespireWorldIds.Stem(zone.SubLevel);
+                if (!index.TryGetValue(stem, out var references))
+                {
+                    references = [];
+                    index[stem] = references;
+                }
+
+                references.Add(new BattlespireZoneReference(row.Line, row.Code, reached.Stem, zone));
+            }
+        }
+
+        var frozen = index.ToDictionary(static pair => pair.Key,
+            static pair => (IReadOnlyList<BattlespireZoneReference>)pair.Value.AsReadOnly(), StringComparer.Ordinal);
+        _zoneIndex = frozen;
+        return frozen;
     }
 
     private async ValueTask<T> RunAsync<T>(Func<CancellationToken, T> work, CancellationToken cancellationToken)
@@ -444,8 +518,7 @@ internal sealed class BattlespireWorldSource : IWorldCatalogSource, IAsyncDispos
     private async Task<ModelDocument> ReadModelAsync(BattlespireWorldLevelSummary level, ModelReadPurpose purpose,
         BattlespireLevelLight? light, CancellationToken cancellationToken)
     {
-        var companions = _companions ??=
-            ClassicModelCompanions.OpenDataRoots([Install.GameData], Bs6SceneMemory.MeshCompanionAllowance);
+        var companions = Companions;
         var source = new BattlespireWorldAssetSource(level.FileName, level.Bytes, level.DescribeSource());
         var item = new ModelSourceItem(source, source.Entry);
         var cache = BethesdaModelRegistration.CreateCache();
@@ -460,6 +533,70 @@ internal sealed class BattlespireWorldSource : IWorldCatalogSource, IAsyncDispos
         {
             await cache.DisposeAsync().ConfigureAwait(false);
         }
+    }
+
+    /// <summary>
+    ///     The environment a scene's LEVELS.TXT line draws (<see cref="BattlespireWorldEnvironment" />), or why it keeps its
+    ///     solid clear; nothing for a level no line names or a line that turns on neither a sky sheet nor a water plane
+    ///     (owner call O-5 (a)), whose name-encoding problem, if any, is the reason.
+    /// </summary>
+    private async Task<(BattlespireEnvironmentBackground? Background, string? Reason)> EnvironmentAsync(
+        BattlespireWorldLevelSummary level, BattlespireWorldLevel loaded, BattlespireLevelRow? row,
+        CancellationToken cancellationToken)
+    {
+        if (row is null)
+        {
+            return (null, null);
+        }
+
+        var settings = BattlespireEnvironmentSettings.From(row, loaded.File);
+        if (!settings.HasEnvironment)
+        {
+            return (null, settings.SkyReason);
+        }
+
+        return await _environment.LoadAsync(settings, (name, token) => ReadCompanionAsync(level, name, token),
+            cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    ///     Reads one environment file through the classic companions (a findfirst pattern through BSI.BSA's first match in
+    ///     directory order, a table from GAMEDATA without regard to case), the level's bytes as the owner item, as
+    ///     <see cref="ReadModelAsync" /> builds it; a missing, ambiguous or unreadable file gives its reason.
+    /// </summary>
+    private async ValueTask<(byte[]? Bytes, string? Name, string? Reason)> ReadCompanionAsync(
+        BattlespireWorldLevelSummary level, string name, CancellationToken cancellationToken)
+    {
+        var source = new BattlespireWorldAssetSource(level.FileName, level.Bytes, level.DescribeSource());
+        var owner = new ModelSourceItem(source, source.Entry);
+        try
+        {
+            var found = await Companions.ResolveAsync(owner, name, cancellationToken).ConfigureAwait(false);
+            if (found.Count != 1)
+            {
+                return (null, null, found.Count == 0
+                    ? "the install holds no " + name
+                    : string.Create(CultureInfo.InvariantCulture, $"{found.Count} files answer {name}"));
+            }
+
+            var item = found[0];
+            await using var stream = await item.OpenReadAsync(cancellationToken).ConfigureAwait(false);
+            using var copy = new MemoryStream();
+            await stream.CopyToAsync(copy, cancellationToken).ConfigureAwait(false);
+            return (copy.ToArray(), NameOf(item.Reference.Path), null);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException
+                                          or NotSupportedException)
+        {
+            return (null, null, name + " does not read: " + error.Message);
+        }
+    }
+
+    /// <summary>The last segment of a companion's virtual path: the file or archive entry name.</summary>
+    private static string NameOf(string path)
+    {
+        var slash = path.LastIndexOf('/');
+        return slash < 0 ? path : path[(slash + 1)..];
     }
 
     /// <summary>A cached floor plan, or why a level has none, and the start drop found in the same read.</summary>

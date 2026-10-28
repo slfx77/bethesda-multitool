@@ -412,12 +412,17 @@ internal static class DaggerfallRmbSceneNativeState
     /// </summary>
     /// <param name="climate">The scene's climate set.</param>
     /// <param name="variants">The meshes' texture context.</param>
+    /// <param name="objectsOnly">
+    ///     Whether the scene places the blocks' models and flats alone (<see cref="DaggerfallRmbSceneInputs.ObjectsOnly" />):
+    ///     the row then also states <c>objectsOnly</c> and why; a whole block's row is the same as before the option.
+    /// </param>
     /// <returns>The row.</returns>
-    public static SceneNativeState Presentation(DaggerfallRmbClimate climate, DaggerfallTextureVariants variants)
+    public static SceneNativeState Presentation(DaggerfallRmbClimate climate, DaggerfallTextureVariants variants,
+        bool objectsOnly = false)
     {
         ArgumentNullException.ThrowIfNull(climate);
         ArgumentNullException.ThrowIfNull(variants);
-        return Row(PresentationKind, new JsonObject
+        var payload = new JsonObject
         {
             ["climate"] = climate.Climate,
             ["climateIndex"] = climate.ClimateIndex,
@@ -442,7 +447,16 @@ internal static class DaggerfallRmbSceneNativeState
                 "the models', and the two are given apart: FALL.EXE's winter ground also follows the month); the models " +
                 "draw the TEXTURE sets sub_85407 and sub_145CD pick for this climate's digit and weather (" +
                 DaggerfallTextureVariants.RuleId + ", B5); the TEXTURE.210 night lights are not lit by day"
-        }, PayloadVersion);
+        };
+        if (objectsOnly)
+        {
+            payload["objectsOnly"] = true;
+            payload["objectsOnlyReason"] =
+                "the block's models and flats alone: a Daggerfall wilderness draws the block's ground and scenery from " +
+                "its terrain, into which FALL.EXE's city stamp sub_88551 wrote them";
+        }
+
+        return Row(PresentationKind, payload, PayloadVersion);
     }
 
     /// <summary>The meshes row, from the rows the reader built per distinct id.</summary>

@@ -6,9 +6,10 @@ namespace BethesdaMultitool.Tests.Core.Modeling.Scene.Battlespire;
 /// <summary>
 ///     An independent writer of Battlespire <c>.BS6</c> levels for the scene tests (cut-2 SCENE-3D plan, slice S1): a
 ///     GNRL chunk tree of 4-byte ASCII tags and little-endian u32 lengths holding OBJS (LFIL names in 260-byte slots, one
-///     OBJD of IDNB, IDFI, POSI, ANGS and SELE per placement), LITS (one LITD of IDNB, POSI, BRIT, RADI per light), FLAS
-///     (one FLAD of IDNB, FILN, POSI, SCAL per flat, optionally followed by a STRU group of one IDNB kind and one RAWD
-///     payload, as GAME.EXE's STRU loader reads it) and a RADI leaf. Written from the chunk grammar (ariscop's
+///     OBJD of IDNB, IDFI, POSI, ANGS and SELE per placement, optionally followed by a STRU group), LITS (one LITD of IDNB,
+///     POSI, BRIT, RADI per light), FLAS (one FLAD of IDNB, FILN, POSI, SCAL per flat, optionally followed by a STRU group
+///     of one IDNB kind and one RAWD payload, as GAME.EXE's STRU loader reads it), a RADI leaf and, when
+///     <see cref="Water" /> is set, a WATR leaf (the water level LoadMap reads). Written from the chunk grammar (ariscop's
 ///     bs6tool.py, as BMT's parser cites it), not from <c>Bs6File</c>, so a reader is never compared with its own writer.
 /// </summary>
 internal sealed class Bs6TestLevelBuilder
@@ -25,9 +26,13 @@ internal sealed class Bs6TestLevelBuilder
     /// <summary>The RADI leaf's value.</summary>
     public int Radius { get; set; } = 4096;
 
+    /// <summary>The WATR leaf's value, or null to write none.</summary>
+    public int? Water { get; set; }
+
     /// <summary>The number of chunks <see cref="Build" /> writes, GNRL included.</summary>
     public int ChunkCount =>
-        1 + 1 + 1 + _objects.Count * 6 + 1 + _lights.Count * 5 + 1 + _flats.Count * 5 + _structs * 3 + 1;
+        1 + 1 + 1 + _objects.Count * 6 + 1 + _lights.Count * 5 + 1 + _flats.Count * 5 + _structs * 3 + 1 +
+        (Water is null ? 0 : 1);
 
     /// <summary>Adds a mesh name to LFIL and returns its index.</summary>
     public int AddMesh(string name)
@@ -42,6 +47,20 @@ internal sealed class Bs6TestLevelBuilder
     {
         _objects.Add(Group("OBJD", Leaf("IDNB", Int(id)), Leaf("IDFI", Int(meshIndex)), Leaf("POSI", Vector(position)),
             Leaf("ANGS", Vector(angles)), Leaf("SELE", Int(selected))));
+        return this;
+    }
+
+    /// <summary>
+    ///     Adds an OBJD placement followed by one STRU record: a STRU group holding an IDNB of the record's kind and a RAWD of
+    ///     the payload (kind 100 with a 30-byte payload is a door zone record).
+    /// </summary>
+    public Bs6TestLevelBuilder AddObjectWithStruct(int id, int meshIndex, (int X, int Y, int Z) position,
+        (int X, int Y, int Z) angles, int kind, byte[] payload)
+    {
+        _objects.Add(Group("OBJD", Leaf("IDNB", Int(id)), Leaf("IDFI", Int(meshIndex)), Leaf("POSI", Vector(position)),
+            Leaf("ANGS", Vector(angles)), Leaf("SELE", Int(0)),
+            Group("STRU", Leaf("IDNB", Int(kind)), Leaf("RAWD", payload))));
+        _structs++;
         return this;
     }
 
@@ -93,7 +112,9 @@ internal sealed class Bs6TestLevelBuilder
         var objs = Group("OBJS", [Leaf("LFIL", names), .. _objects]);
         var lits = Group("LITS", [.. _lights]);
         var flas = Group("FLAS", [.. _flats]);
-        return Group("GNRL", objs, lits, flas, Leaf("RADI", Int(Radius)));
+        return Water is { } water
+            ? Group("GNRL", objs, lits, flas, Leaf("RADI", Int(Radius)), Leaf("WATR", Int(water)))
+            : Group("GNRL", objs, lits, flas, Leaf("RADI", Int(Radius)));
     }
 
     private static byte[] Group(string tag, params byte[][] children)

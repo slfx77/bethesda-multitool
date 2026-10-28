@@ -28,6 +28,12 @@ namespace BethesdaMultitool.Core.Modeling.Scene.Daggerfall;
 ///         stored climate letter, 6,090 of the 15,251 retail locations) in its dry variant, which draws ground TEXTURE.302
 ///         and nature TEXTURE.504.
 ///     </para>
+///     <para>
+///         A world adapter that shows a moment takes the variant FALL.EXE's sub_88A68 picks for it (<see cref="AtMoment" />,
+///         <see cref="MomentRuleId" />): the Daggerfall world source's exteriors and wildernesses draw the owner's default
+///         moment (noon of day 363, clear weather: owner decisions O1 and O-W4, 2026-10-26 and 2026-10-27), which is winter
+///         for climate classes 1, 3 and 5 (226, 228 and the ocean read as 228, 230 to 232) and dry elsewhere.
+///     </para>
 /// </remarks>
 internal sealed record DaggerfallRmbClimate
 {
@@ -67,6 +73,29 @@ internal sealed record DaggerfallRmbClimate
         "a location's stored climate letter agrees with the map on 15,157 of 15,251 locations); FALL.EXE reads it at the " +
         "player object [0x195AA4] (inferred), which inside a location lies in the location's map pixel, so the scene reads " +
         "it at the location's origin (X, Z)";
+
+    /// <summary>The rule of <see cref="VariantAt" /> and <see cref="AtMoment" />.</summary>
+    public const string MomentRuleId = "bmt.daggerfall.climate-moment/1";
+
+    /// <summary>The evidence of <see cref="MomentRuleId" />.</summary>
+    public const string MomentEvidence =
+        "read and emulated from FALL.EXE 1.07 and the 1.0 CD (claim surface-11, verified 2026-10-27; 720 of 720 emulated " +
+        "states in both builds): sub_88a68 (0x88B01..0x88B87) takes the class c = 0x179D74[climate] (sub_1fff1), the weather " +
+        "w = 0x195E2A[c] & 0x7F and the month (clock mod 518,400) / 43,200, and adds 1 to both sets (winter) when w is 5 or " +
+        "when 0x17A288[month] is 0 and c is 1, 3 or 5, else 2 to the ground set (rain) when w is 4; near misses (states of " +
+        "720 that agree): winter for every class in a winter month 660, rain moving the nature set too 618";
+
+    /// <summary>The game clock's minutes in a month (30 days).</summary>
+    private const uint MinutesPerMonth = 43_200;
+
+    /// <summary>The game clock's minutes in a year (12 months).</summary>
+    private const uint MinutesPerYear = 12 * MinutesPerMonth;
+
+    /// <summary>The weather byte of snow, which makes winter in any month.</summary>
+    private const int SnowWeather = 5;
+
+    /// <summary>The weather byte of rain.</summary>
+    private const int RainWeather = 4;
 
     private static readonly int[] NatureArchives = [503, 503, 510, 500, 502, 501, 504, 504, 508];
 
@@ -181,6 +210,40 @@ internal sealed record DaggerfallRmbClimate
         value = pak[column, row];
         climate = value is >= FirstClimate and <= LastClimate ? new DaggerfallRmbClimate(value, variant) : null;
         return climate is not null;
+    }
+
+    /// <summary>
+    ///     The variant sub_88A68 picks at a moment (see <see cref="MomentEvidence" />): winter when the zone weather (&amp; 0x7F)
+    ///     is 5, or in a winter month (season 0 of <see cref="DaggerfallTerrainTables.MonthSeason" />) for climate classes 1,
+    ///     3 and 5; else rain when the weather is 4; else dry.
+    /// </summary>
+    /// <param name="climate">The CLIMATE.PAK value, 223 to 232 (the ocean is read as 228).</param>
+    /// <param name="clock">The game clock in minutes.</param>
+    /// <param name="zoneWeather">The weather byte of the climate's zone (0x195E2A[class]).</param>
+    /// <returns>The variant.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">The value is no climate.</exception>
+    public static DaggerfallRmbGroundVariant VariantAt(int climate, uint clock, byte zoneWeather)
+    {
+        var climateClass = DaggerfallTextureVariants.ClassOf(climate);
+        var weather = zoneWeather & 0x7F;
+        var month = (int)(clock % MinutesPerYear / MinutesPerMonth);
+        if (weather == SnowWeather ||
+            (DaggerfallTerrainTables.MonthSeason[month] == 0 && climateClass is 1 or 3 or 5))
+        {
+            return DaggerfallRmbGroundVariant.Winter;
+        }
+
+        return weather == RainWeather ? DaggerfallRmbGroundVariant.Rain : DaggerfallRmbGroundVariant.Dry;
+    }
+
+    /// <summary>The set sub_88A68 draws for a climate at a moment (<see cref="VariantAt" />).</summary>
+    /// <param name="climate">The CLIMATE.PAK value, 223 to 232.</param>
+    /// <param name="clock">The game clock in minutes.</param>
+    /// <param name="zoneWeather">The weather byte of the climate's zone.</param>
+    /// <returns>The set.</returns>
+    public static DaggerfallRmbClimate AtMoment(int climate, uint clock, byte zoneWeather)
+    {
+        return new DaggerfallRmbClimate(climate, VariantAt(climate, clock, zoneWeather));
     }
 
     /// <summary>A one-line description: the value, the variant and the two sets.</summary>

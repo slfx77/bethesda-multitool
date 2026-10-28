@@ -320,7 +320,8 @@ public sealed class SkyrimActorSourceRetailTests
         var initial = Assert.IsType<BethesdaViewerHavokAnimation>(viewer.InitialHavokPose);
         Assert.True(initial.IsInitialPose);
         Assert.True(string.IsNullOrEmpty(initial.NeutralPosePlaybackUnavailableReason));
-        Assert.Equal(7.133333206176758f, initial.NeutralPosePlaybackEndExclusive);
+        Assert.Equal(float.PositiveInfinity, initial.NeutralPosePlaybackEndExclusive);
+        Assert.Equal(9.133333206176758f, initial.NeutralPosePlaybackDuration);
         Assert.Contains(initial.NeutralPoseSelectionTrace,
             value => value.EndsWith(":2:4400:hkbManualSelectorGenerator", StringComparison.Ordinal));
     }

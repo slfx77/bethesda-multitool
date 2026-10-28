@@ -142,4 +142,61 @@ public class DaggerfallWoodsFileTests
     {
         Assert.Throws<InvalidDataException>(() => DaggerfallWoodsFile.Parse(new byte[1000], "WOODS.WLD"));
     }
+
+    /// <summary>
+    ///     ⚑ FALL.EXE reads the threshold block where the offset table ends (u32[0] + 0x90 = 2,000,144: sub_C31AE's seek to
+    ///     u32[4] is refused by DOS, claim heights-20 and review WR-13), never at the byte map (u32[7]). The synthetic file's
+    ///     u32[4] is changed to 2,000,148 to separate the two readings: set 0 is still (3, 15, 75, 110), set 3 zero, and
+    ///     the declared word is kept raw. ⚠ Near misses: the u32[4] reading gives set 1 (3, 20, 90, 110) as set 0; the
+    ///     byte map reading gives zeros.
+    /// </summary>
+    [Fact]
+    public void ThresholdSetsAreReadWhereTheOffsetTableEnds()
+    {
+        var file = DaggerfallTerrainFixture.Woods();
+        BinaryPrimitives.WriteUInt32LittleEndian(file.AsSpan(16), 2_000_148);
+
+        var woods = DaggerfallWoodsFile.Parse(file, "WOODS.WLD");
+
+        Assert.Equal(2_000_144, DaggerfallWoodsFile.ThresholdTableOffset);
+        Assert.Equal(2_000_148u, woods.DeclaredThresholdOffset);
+        Assert.Equal(new DaggerfallTerrainThresholds(3, 15, 75, 110), woods.ThresholdSet(0));
+        Assert.Equal(new DaggerfallTerrainThresholds(3, 20, 90, 110), woods.ThresholdSet(1));
+        Assert.Equal(new DaggerfallTerrainThresholds(3, 10, 20, 60), woods.ThresholdSet(2));
+        Assert.Equal(new DaggerfallTerrainThresholds(0, 0, 0, 0), woods.ThresholdSet(3));
+        Assert.Equal(2_001_168, woods.HeightMapOffset);
+        Assert.Equal(10, woods.GetHeight(100, 200));
+        Assert.Throws<ArgumentOutOfRangeException>(() => woods.ThresholdSet(256));
+    }
+
+    /// <summary>
+    ///     A pixel's 47-byte record as sub_C3301 reads it, through the offset table and never clamped: synthetic pixel
+    ///     200100 (A) holds seed 1,234, word +6 302, set 2, byte 9 = 64 (amplitude 2, bias 1) and its 25 grid bytes; the
+    ///     pixel index is row x 1,000 + column. ⚠ Near miss: <see cref="DaggerfallWoodsFile.GetCellGrid" />'s clamping, which
+    ///     <see cref="DaggerfallWoodsFile.ReadRecord" /> does not do (index -1 throws); a record past the file's end throws.
+    /// </summary>
+    [Fact]
+    public void ReadRecordFields()
+    {
+        var file = DaggerfallTerrainFixture.Woods();
+        var woods = DaggerfallWoodsFile.Parse(file, "WOODS.WLD");
+
+        var record = woods.ReadRecord(DaggerfallWoodsFile.PixelIndex(100, 200));
+
+        Assert.Equal(200100, record.PixelIndex);
+        Assert.Equal(1234u, record.Seed);
+        Assert.Equal(302, record.Word6);
+        Assert.Equal(2, record.ThresholdSetIndex);
+        Assert.Equal((2, 1), (record.Amplitude, record.Bias));
+        Assert.False(record.HasExplicitHeights);
+        Assert.Equal([10, 12, 14, 12, 10], record.Grid.Span[..5].ToArray());
+        Assert.Equal(25, record.Grid.Length);
+        Assert.Equal(1u, woods.ReadRecord(0).Seed);
+        Assert.Throws<ArgumentOutOfRangeException>(() => woods.ReadRecord(-1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => DaggerfallWoodsFile.PixelIndex(1000, 0));
+        BinaryPrimitives.WriteUInt32LittleEndian(file.AsSpan(DaggerfallWoodsFile.HeaderLength + 4 * 7),
+            (uint)(file.Length - 20));
+        var broken = DaggerfallWoodsFile.Parse(file, "WOODS.WLD");
+        Assert.Throws<InvalidDataException>(() => broken.ReadRecord(7));
+    }
 }
