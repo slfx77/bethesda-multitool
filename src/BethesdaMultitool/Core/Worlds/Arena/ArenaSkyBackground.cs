@@ -61,6 +61,9 @@ internal sealed class ArenaSkyBackground : IScreenBackgroundSource
         Renderer.Fill(described, pixels);
     }
 
+    /// <summary>Describes the camera-dependent still image; the requested animation frame intentionally has no effect.</summary>
+    /// <param name="request">The view dimensions and camera supplied by Shared.</param>
+    /// <returns>The renderer's validated dimensions, heading, shift and content key.</returns>
     private ArenaSkyImage Image(in ScreenBackgroundRequest request)
     {
         return Renderer.Describe(request.ViewportWidth, request.ViewportHeight, request.Camera);

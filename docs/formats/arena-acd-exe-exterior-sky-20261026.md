@@ -335,6 +335,55 @@ skips the 8-byte header unread; no retail file is affected; review R-26). `Arena
 roll never writes, the fog flag with clear weather (review R-26), and fog outside full day (CCFE 0x110 to 0x2F0), where
 the remaps would read FOG.LGT's rows (2.11), which no golden state reached (review R-3).
 
+### 4.7 Implementation costs and ownership
+
+The following is a source review of the existing loading and rendering paths, not a timing or allocation benchmark.
+`W` and `H` are the output image dimensions (at most 4,096 each); `C` and `R` are the distinct sampled native columns
+and rows, with `C <= W` and `R <= H`. The callable dispositions keep the source order, clipping and integer rules above.
+
+- **`ArenaSkyAssets.Read`:** loading work follows the bytes returned by the caller's reader and all decoded pixels.
+  The page-budget check asks the reader for file lengths, and accepted occurrences can read the same filename again;
+  this layer promises no read deduplication. The DFA decoder materializes every moon or volcano frame before the
+  selected frame is retained, so peak temporary storage includes the full decoded animation. Returned assets retain
+  the selected indexed images, palettes, 800 dither indices, 32,000 water indices and optional light table, with no
+  file handle. Reader caching belongs to the caller. Keep the current refusal and read ordering; changing decoding
+  or adding a cache requires a separately demonstrated loading bottleneck.
+- **`ArenaSkyTables.Read`:** after existing executable-build identification, table extraction and validation visit
+  640 sine words, the star seed and two 16-entry ramps. Only these fixed-size arrays are allocated; the constructor
+  wraps its owned arrays in read-only views without copying the executable image. Keep the measured offsets and
+  validation together, since accepting the wrong table is a fidelity failure.
+- **`ArenaSkyRenderer` construction:** prepares 256 colors, the 264-entry RGB strip, copied dither and water buffers,
+  the clear-weather 40-star field, and placement arrays. A light row also allocates remapped cloud and horizon
+  images; otherwise those decoded images, like sun, moon and stars, are retained by reference. Construction then
+  scans the retained data once for `Identity`. Its pixel work is linear in those buffers, in addition to the star
+  generator's existing random draws and retries. Keep this preparation outside the per-frame path; it performs no I/O.
+- **`ArenaSkyRenderer.Identity`:** one pass over the retained indexed bytes, colors, star data and placements,
+  without payload copies. It runs during construction, not on camera motion. The 16-bit fold is a compact redraw
+  discriminator, not cryptographic source provenance or a collision-free identity. Keep its input ordering and the
+  separate camera fields; the explicit unsigned casts in `Describe` preserve the same valid bit patterns.
+- **`ArenaSkyRenderer.Fill`:** constructs the two axis maps, composes `C * R` byte indices, then writes all `W * H`
+  output pixels. Repeated native rows copy the preceding packed row. Work is `O(W + H + W * H)` plus composition;
+  temporary axis/grid storage is `O(W + H + C * R)`, plus the star-write dictionary below. The grid alone is at most
+  16 MiB; that is not a bound on the caller's output, retained assets or total process memory. Keep the existing
+  distinct-coordinate and repeated-row reuse; no additional image cache is introduced.
+- **`ArenaSkyRenderer.Compose`:** initializes every sampled grid cell, then visits layers in engine order. Fog
+  returns after the base fill. Clear weather additionally records star writes in a temporary dictionary, including
+  unsampled coordinates needed by later stars' dark tests. Cost is `O(C * R)` plus sprite traversal and lookup work.
+  Keep the ordered passes and those unsampled writes; dropping them changes overlap results.
+- **`Canvas.Blit`:** visits source rows, rejects clipped rows, and skips unsampled rows when no star-write sink is
+  required. Remaining rows visit source pixels and look up sampled columns after clipping/transparency checks.
+  For a source of `Ws * Hs`, an upper bound is `O(Hs * (lookup(R) + Ws * lookup(C)))`, plus sink dictionary operations.
+  It allocates no intermediate image; only a supplied sink can grow. Keep the shared clipping and transparency path,
+  since the star sink intentionally records writes even when the final image does not sample their coordinates.
+- **`SampleAxis.IndexOf`:** contiguous coordinates use an `O(1)` offset/range check; sparse coordinates use
+  `O(log N)` binary search over the increasing distinct-coordinate array. Neither branch allocates. `Value` and
+  `Slot` are direct array reads. Keep this existing specialization rather than adding another lookup structure.
+
+The four data records (`ArenaSkyObject`, `ArenaSkyStar`, `ArenaSkyPlacedImage`, `ArenaSkyImage`) have their own source
+files without changing their declarations or ownership. Renderer-only `Placed`, `SampleAxis` and `Canvas` remain
+nested implementation details. These source dispositions do not establish new runtime measurements or expand the
+qualified weather, clock, source-build or viewport behavior.
+
 ## 5. Colors
 
 256 packed colors (`ScreenBackgroundPixels.Pack`): PAL.COL as stored (BMT draws every Arena .COL as stored); entries 1 to

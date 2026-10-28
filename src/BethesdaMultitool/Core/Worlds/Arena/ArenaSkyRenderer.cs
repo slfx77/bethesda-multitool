@@ -7,31 +7,6 @@ using Slfx77.Multitool.Core.Presentation;
 
 namespace BethesdaMultitool.Core.Worlds.Arena;
 
-/// <summary>One frame's sky image: its size, the viewport it is for, the camera terms and its content key.</summary>
-internal readonly record struct ArenaSkyImage
-{
-    /// <summary>The image width in pixels.</summary>
-    public required int Width { get; init; }
-
-    /// <summary>The image height in pixels.</summary>
-    public required int Height { get; init; }
-
-    /// <summary>The viewport width the image is drawn over.</summary>
-    public required int ViewportWidth { get; init; }
-
-    /// <summary>The viewport height the image is drawn over.</summary>
-    public required int ViewportHeight { get; init; }
-
-    /// <summary>The game's heading word, 0 to 511.</summary>
-    public required int Heading { get; init; }
-
-    /// <summary>The band's shift in image rows (<see cref="ArenaSkyCamera.Shift" />).</summary>
-    public required int Shift { get; init; }
-
-    /// <summary>A key that changes whenever the pixels do at the same size.</summary>
-    public required ulong ContentKey { get; init; }
-}
-
 /// <summary>
 ///     One Arena exterior's background as ACD.EXE v1.07 draws it, the steady state of one <see cref="ArenaSkyState" />
 ///     (docs/formats/arena-acd-exe-exterior-sky-20261026.md): every exterior frame, before the floor and the scene,
@@ -103,6 +78,10 @@ internal sealed class ArenaSkyRenderer
     private readonly string _picture;
     private readonly string _buildNote;
 
+    /// <summary>Prepares one validated state's colors, remapped image data, placements and camera-independent key.</summary>
+    /// <param name="state">The fixed sky state accepted by <see cref="Create" />.</param>
+    /// <param name="tables">The measured executable's validated sky tables.</param>
+    /// <param name="assets">The source images already read for this state; no file is read during rendering.</param>
     private ArenaSkyRenderer(ArenaSkyState state, ArenaSkyTables tables, ArenaSkyAssets assets)
     {
         State = state;
@@ -275,8 +254,10 @@ internal sealed class ArenaSkyRenderer
             ViewportHeight = viewportHeight,
             Heading = heading,
             Shift = shift,
-            ContentKey = (_identity << 48) | ((ulong)keyHeading << 39) |
-                         ((ulong)(shift - ArenaSkyCamera.MinimumShift) << 27) | ((ulong)height << 14) | (ulong)width
+            // All packed values are nonnegative: heading 0..511, shifted offset 0..4095, dimensions 1..4096.
+            ContentKey = (_identity << 48) | ((ulong)(uint)keyHeading << 39) |
+                         ((ulong)(uint)(shift - ArenaSkyCamera.MinimumShift) << 27) |
+                         ((ulong)(uint)height << 14) | (uint)width
         };
     }
 
@@ -376,6 +357,11 @@ internal sealed class ArenaSkyRenderer
         return m < size ? m : period - 1 - m;
     }
 
+    /// <summary>Builds the 256 output colors from PAL.COL, the state's sky window and the executable's window ramp.</summary>
+    /// <param name="state">The fixed schedule and weather state.</param>
+    /// <param name="tables">The validated window-color ramp.</param>
+    /// <param name="assets">The original PAL.COL and selected sky-strip palettes.</param>
+    /// <returns>Opaque packed RGBA colors, with only the documented sky and window entries replaced.</returns>
     private static uint[] BuildColors(ArenaSkyState state, ArenaSkyTables tables, ArenaSkyAssets assets)
     {
         var colors = new uint[Palette.EntryCount];
@@ -404,6 +390,11 @@ internal sealed class ArenaSkyRenderer
         return new Placed(placed.Object, image, false, false);
     }
 
+    /// <summary>Describes the selected sky layers and fixed frames without claiming unmodeled weather or motion.</summary>
+    /// <param name="state">The fixed sky state.</param>
+    /// <param name="assets">The source filenames and accepted placement lists.</param>
+    /// <param name="lightRow">The applied NORMAL.LGT row, or null at full daylight.</param>
+    /// <returns>The invariant description embedded in the renderer's summary.</returns>
     private static string Picture(ArenaSkyState state, ArenaSkyAssets assets, int? lightRow)
     {
         var culture = CultureInfo.InvariantCulture;
@@ -446,6 +437,9 @@ internal sealed class ArenaSkyRenderer
         return text;
     }
 
+    /// <summary>Maps each image axis to its distinct native coordinates and output-to-native slot indices.</summary>
+    /// <param name="image">The validated size and shift of a described image.</param>
+    /// <returns>Monotonic column and row maps used by composition and output expansion.</returns>
     private static (SampleAxis Columns, SampleAxis Rows) Axes(in ArenaSkyImage image)
     {
         var (width, height, shift) = (image.Width, image.Height, image.Shift);
@@ -471,6 +465,10 @@ internal sealed class ArenaSkyRenderer
     }
 
     /// <summary>The background over the sampled native pixels, in the order 0000:D4B4 draws it (see the type remarks).</summary>
+    /// <param name="heading">The normalized game heading, zero through 511.</param>
+    /// <param name="columns">The distinct native columns sampled by the target image.</param>
+    /// <param name="rows">The distinct native rows sampled by the target image.</param>
+    /// <returns>A newly allocated row-major grid of palette indices for the sampled coordinates.</returns>
     private byte[] Compose(int heading, SampleAxis columns, SampleAxis rows)
     {
         var grid = new byte[rows.Count * columns.Count];
@@ -646,6 +644,7 @@ internal sealed class ArenaSkyRenderer
     }
 
     /// <summary>A 16-bit FNV-1a digest of everything the pixels depend on besides the camera (the key's top bits).</summary>
+    /// <returns>The folded redraw discriminator; this compact value is not a cryptographic source identity.</returns>
     private ulong Identity()
     {
         unchecked
@@ -710,6 +709,9 @@ internal sealed class ArenaSkyRenderer
         }
     }
 
+    /// <summary>Mixes a decoded image's dimensions and palette indices, or an explicit absent-image marker.</summary>
+    /// <param name="hash">The running FNV-1a state.</param>
+    /// <param name="image">The rendered indexed image, or null.</param>
     private static void MixImage(ref ulong hash, IndexedBitmap? image)
     {
         if (image is null)
@@ -723,6 +725,9 @@ internal sealed class ArenaSkyRenderer
         MixBytes(ref hash, image.Indices);
     }
 
+    /// <summary>Mixes each byte in source order into the renderer's fixed identity state.</summary>
+    /// <param name="hash">The running FNV-1a state.</param>
+    /// <param name="bytes">The original or remapped bytes whose values affect the image.</param>
     private static void MixBytes(ref ulong hash, byte[] bytes)
     {
         foreach (var value in bytes)
@@ -731,6 +736,9 @@ internal sealed class ArenaSkyRenderer
         }
     }
 
+    /// <summary>Folds one value with the existing unchecked 64-bit FNV-1a multiplication.</summary>
+    /// <param name="hash">The running state, updated in place.</param>
+    /// <param name="value">The next value; signed source values are converted explicitly by their callers.</param>
     private static void Mix(ref ulong hash, uint value)
     {
         unchecked
@@ -749,6 +757,9 @@ internal sealed class ArenaSkyRenderer
         private readonly int[] _values;
         private readonly bool _contiguous;
 
+        /// <summary>Retains owned axis arrays and identifies whether native lookup can use a direct offset.</summary>
+        /// <param name="values">Nonempty, strictly increasing distinct native coordinates.</param>
+        /// <param name="slots">Each output coordinate's index into <paramref name="values" />.</param>
         private SampleAxis(int[] values, int[] slots)
         {
             _values = values;
@@ -756,10 +767,13 @@ internal sealed class ArenaSkyRenderer
             _contiguous = values[^1] - values[0] + 1 == values.Length;
         }
 
+        /// <summary>The number of distinct native coordinates in this axis.</summary>
         public int Count => _values.Length;
 
+        /// <summary>The smallest sampled native coordinate.</summary>
         public int First => _values[0];
 
+        /// <summary>The largest sampled native coordinate.</summary>
         public int Last => _values[^1];
 
         /// <summary>Every coordinate of a range, each its own slot.</summary>
@@ -795,17 +809,26 @@ internal sealed class ArenaSkyRenderer
             return new SampleAxis([.. values], slots);
         }
 
+        /// <summary>Returns the native coordinate at a valid distinct-coordinate slot.</summary>
+        /// <param name="slot">An index from zero through <see cref="Count" /> minus one.</param>
+        /// <returns>The native coordinate.</returns>
         public int Value(int slot)
         {
             return _values[slot];
         }
 
+        /// <summary>Returns the distinct-coordinate slot sampled by one output pixel on this axis.</summary>
+        /// <param name="index">A valid output-axis index used to construct this map.</param>
+        /// <returns>The index into the distinct native coordinates.</returns>
         public int Slot(int index)
         {
             return _slots[index];
         }
 
         /// <summary>The slot of a native coordinate, or -1 when the axis does not sample it.</summary>
+        /// <param name="value">The native coordinate to locate.</param>
+        /// <returns>The distinct-coordinate slot, or -1.</returns>
+        /// <remarks>Uses a constant-time range check for contiguous coordinates, otherwise allocation-free binary search.</remarks>
         public int IndexOf(int value)
         {
             if (_contiguous)
@@ -829,6 +852,10 @@ internal sealed class ArenaSkyRenderer
         private readonly SampleAxis _columns;
         private readonly SampleAxis _rows;
 
+        /// <summary>Wraps the caller-owned sampled grid and widens the clip rectangle to include Arena's native view.</summary>
+        /// <param name="grid">The mutable row-major grid, sized to distinct rows times distinct columns.</param>
+        /// <param name="columns">The sampled native columns.</param>
+        /// <param name="rows">The sampled native rows.</param>
         public Canvas(byte[] grid, SampleAxis columns, SampleAxis rows)
         {
             _grid = grid;
@@ -840,14 +867,22 @@ internal sealed class ArenaSkyRenderer
             Bottom = Math.Max(rows.Last, ArenaSkyRules.ViewBottom);
         }
 
+        /// <summary>The inclusive left edge of the widened native view.</summary>
         public int Left { get; }
 
+        /// <summary>The inclusive right edge of the widened native view.</summary>
         public int Right { get; }
 
+        /// <summary>The inclusive top edge of the widened native view.</summary>
         public int Top { get; }
 
+        /// <summary>The inclusive bottom edge of the widened native view.</summary>
         public int Bottom { get; }
 
+        /// <summary>Writes a palette index only when both native coordinates are sampled by the target image.</summary>
+        /// <param name="x">The native column.</param>
+        /// <param name="y">The native row.</param>
+        /// <param name="index">The palette index to write.</param>
         public void Put(int x, int y, byte index)
         {
             var row = _rows.IndexOf(y);
@@ -867,6 +902,15 @@ internal sealed class ArenaSkyRenderer
         ///     An image with its top-left at (x, y), clipped to the rectangle (inclusive); index 0 transparent unless
         ///     opaque; every written pixel also recorded in the sink when one is given (the star pass's dark test).
         /// </summary>
+        /// <param name="x">The source image's native left column.</param>
+        /// <param name="y">The source image's native top row.</param>
+        /// <param name="image">The indexed source image, retained unchanged.</param>
+        /// <param name="clipLeft">The inclusive minimum native column.</param>
+        /// <param name="clipRight">The inclusive maximum native column.</param>
+        /// <param name="clipTop">The inclusive minimum native row.</param>
+        /// <param name="clipBottom">The inclusive maximum native row.</param>
+        /// <param name="opaque">Whether palette index zero is written rather than treated as transparent.</param>
+        /// <param name="sink">Optional star-write history, including written coordinates not sampled by the target.</param>
         public void Blit(int x, int y, IndexedBitmap image, int clipLeft, int clipRight, int clipTop, int clipBottom,
             bool opaque, Dictionary<(int X, int Y), byte>? sink)
         {
