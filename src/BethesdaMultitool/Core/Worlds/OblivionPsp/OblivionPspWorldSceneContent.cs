@@ -5,9 +5,11 @@ using Slfx77.Multitool.Core.Worlds;
 namespace BethesdaMultitool.Core.Worlds.OblivionPsp;
 
 /// <summary>
-///     Resolves an Oblivion PSP scene's content keys for the shared default renderer: a model key is a zone's identity
-///     (<see cref="OblivionPspWorldIds.Zone" />) and resolves to the render world's <c>ModelDocument</c>
-///     (<see cref="OblivionPspWorldSource.LoadModelAsync" />). The scene places no billboard, so no sprite key resolves.
+///     Resolves an Oblivion PSP scene's content keys for the shared default renderer
+///     (<see cref="OblivionPspWorldSource.LoadModelAsync" />): the scene's keys are the zone's parts
+///     (<see cref="OblivionPspWorldIds.TryParsePart" />: the world and sky domes, a lit placement's own document, a shared
+///     unlit model), and the bare zone identity (<see cref="OblivionPspWorldIds.Zone" />) resolves to the whole-zone
+///     document, which the export lane reads. The scene places no billboard, so no sprite key resolves.
 /// </summary>
 /// <param name="source">The world source that owns the install.</param>
 internal sealed class OblivionPspWorldSceneContent(OblivionPspWorldSource source) : IWorldSceneContentProvider

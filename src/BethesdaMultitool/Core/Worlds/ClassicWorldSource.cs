@@ -114,6 +114,23 @@ internal sealed class ClassicWorldSource : IWorldDocumentSource, IClassicWorldTh
         return Inner().LoadSceneAsync(entry, cancellationToken);
     }
 
+    /// <summary>
+    ///     The scene a catalog thumbnail frames its capture by: the adapter's framing scene when it offers one
+    ///     (<see cref="IClassicWorldSceneFramingSource" />, which reads less than the full scene), else the full scene.
+    /// </summary>
+    /// <param name="entry">An entry of the loaded catalog.</param>
+    /// <param name="cancellationToken">Cancels the load.</param>
+    /// <returns>The scene presentation, or null when the entry offers none.</returns>
+    public ValueTask<WorldScenePresentation?> LoadSceneFramingAsync(WorldEntry entry,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+        var inner = Inner();
+        return inner is IClassicWorldSceneFramingSource framing
+            ? framing.LoadSceneFramingAsync(entry, cancellationToken)
+            : inner.LoadSceneAsync(entry, cancellationToken);
+    }
+
     /// <inheritdoc />
     public ValueTask<ThumbnailCacheKey?> GetThumbnailKeyAsync(WorldEntry entry,
         CancellationToken token = default)

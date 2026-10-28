@@ -60,14 +60,15 @@ public sealed class OblivionPspWorldThumbnailIdentityTests
     }
 
     /// <summary>
-    ///     The recipe names the drawing rule: v2 since the additive switch (psp-zone-export), so the tiles stored under v1,
-    ///     which drew table entries 2 and 3 as alpha blend, are never served again. Near miss: the v1 recipe, under which a
-    ///     saved tile keeps its key though its pixels changed.
+    ///     The recipe names the drawing rule: v2 since the additive switch (psp-zone-export), v3 since the split scene
+    ///     (psp-map-and-picking: one instance per drawn placement), so the tiles stored under v1 and v2 are never served
+    ///     again. Near misses: the v1 and v2 recipes, under which a saved tile keeps its key though its composition changed.
     /// </summary>
     [Fact]
-    public void Recipe_IsVersionTwoSinceTheAdditiveSwitch()
+    public void Recipe_IsVersionThreeSinceTheSplitScene()
     {
-        Assert.Equal("bmt/oblivion-psp/map-start/dependencies/v2", OblivionPspWorldThumbnailIdentity.Recipe);
+        Assert.Equal("bmt/oblivion-psp/map-start/dependencies/v3", OblivionPspWorldThumbnailIdentity.Recipe);
+        Assert.NotEqual("bmt/oblivion-psp/map-start/dependencies/v2", OblivionPspWorldThumbnailIdentity.Recipe);
         Assert.NotEqual("bmt/oblivion-psp/map-start/dependencies/v1", OblivionPspWorldThumbnailIdentity.Recipe);
     }
 

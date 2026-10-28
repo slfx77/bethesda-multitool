@@ -1,24 +1,36 @@
+using BethesdaMultitool.Core.Rendering.TopDown;
 using Slfx77.Multitool.Core.Inspection;
 using Slfx77.Multitool.Core.Maps;
 
 namespace BethesdaMultitool.Core.Worlds.OblivionPsp;
 
-/// <summary>An Oblivion PSP zone map, the zone it was built from and its picture's facts.</summary>
+/// <summary>An Oblivion PSP zone map, the zone it was built from, its pictures and its placement instances.</summary>
 /// <param name="Document">The map document.</param>
 /// <param name="Zone">The zone.</param>
-/// <param name="Picture">The top-down picture.</param>
+/// <param name="Picture">The stored-color picture.</param>
+/// <param name="Placements">
+///     The zone's placement instances (<see cref="OblivionPspZoneModelParts.Plan" />), their records only, so a marker's
+///     Inspection shows the same placement block as its 3D element.
+/// </param>
+/// <param name="TopView">The top view's lazy tile source, or null when the caller gave none.</param>
 internal sealed record OblivionPspWorldMapResult(MapDocument Document, OblivionPspWorldZone Zone,
-    OblivionPspWorldPicture Picture);
+    OblivionPspWorldPicture Picture, IReadOnlyList<OblivionPspPlacementInstance> Placements,
+    TopDownTileSource? TopView);
 
 /// <summary>
-///     Builds the map document of one Oblivion PSP zone: the render world drawn from above
-///     (<see cref="OblivionPspWorldMapRaster" />) and the placed entities as markers (<see cref="OblivionPspWorldMarkers" />),
-///     in the frame the scene shares (<see cref="OblivionPspWorldFrame" />).
+///     Builds the map document of one Oblivion PSP zone: the top view of its scene (<see cref="OblivionPspTopView" />), the
+///     render world drawn from above in its stored colors (<see cref="OblivionPspWorldMapRaster" />) and the placed
+///     entities as markers (<see cref="OblivionPspWorldMarkers" />), in the frame the scene shares
+///     (<see cref="OblivionPspWorldFrame" />).
 /// </summary>
 /// <remarks>
 ///     <para>
-///         <b>Layers.</b> The picture; then the entities; then the entrances and exits, which draw last and win a click. No
-///         cell grid: a zone is one world, not a grid of cells.
+///         <b>Layers.</b> The top view (<see cref="OblivionPspTopView.TopLayerId" />, as the 3D view draws the zone: placed
+///         objects, baked lighting, alpha; the default picture, owner call Q4) and the stored-color picture
+///         (<see cref="SurfaceLayerId" />, off), one exclusive group (<see cref="OblivionPspTopView.PictureGroup" />), so one
+///         shows at a time; then the entities; then the entrances and exits, which draw last and win a click. A caller
+///         without a tile source gets the stored picture alone, shown. No cell grid: a zone is one world, not a grid of
+///         cells.
 ///     </para>
 ///     <para>
 ///         <b>Bounds.</b> The picture's rectangle (the world's bounds seen from above) widened to hold every marker; the
@@ -71,14 +83,15 @@ internal static class OblivionPspWorldMapBuilder
         HitPriority = 2
     };
 
-    /// <summary>Builds the map of a zone.</summary>
+    /// <summary>Builds the map of a zone (see the type remarks).</summary>
     /// <param name="geometry">The zone's loaded geometry.</param>
     /// <param name="sourceIdentity">The world source, the inspection domain's source identity.</param>
     /// <param name="generation">The source generation.</param>
+    /// <param name="topView">The top view's tile source, or null for the stored picture alone.</param>
     /// <param name="cancellationToken">Observed while drawing.</param>
     /// <returns>The map.</returns>
     public static OblivionPspWorldMapResult Build(OblivionPspWorldGeometry geometry, object sourceIdentity,
-        long generation, CancellationToken cancellationToken = default)
+        long generation, TopDownTileSource? topView = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(geometry);
         ArgumentNullException.ThrowIfNull(sourceIdentity);
@@ -86,26 +99,37 @@ internal static class OblivionPspWorldMapBuilder
         var picture = OblivionPspWorldMapRaster.Render(geometry, cancellationToken);
         var prelit = zone.World?.IsPrelit == true;
         var markers = OblivionPspWorldMarkers.Build(zone);
-        var layers = new List<MapLayer>(3)
+        var layers = new List<MapLayer>(4);
+        if (topView is not null)
         {
-            new(SurfaceLayerId, prelit ? PrelitLabel : ShadedLabel, [new MapRaster(picture.Image, picture.Bounds)], []),
-            new(EntitiesLayerId, "Entities (placed by their RwMatrix)", [], [])
+            layers.Add(new MapLayer(OblivionPspTopView.TopLayerId, OblivionPspTopView.TopLayerLabel, [], [])
             {
-                Markers = markers.Entities,
-                MarkerStyle = EntityStyle
-            },
-            new(LinksLayerId, "Entrances and exits", [], [])
-            {
-                Markers = markers.Links,
-                MarkerStyle = LinkStyle
-            }
-        };
+                TileSource = topView,
+                ExclusiveGroupId = OblivionPspTopView.PictureGroup
+            });
+        }
+
+        layers.Add(new MapLayer(SurfaceLayerId, prelit ? PrelitLabel : ShadedLabel,
+            [new MapRaster(picture.Image, picture.Bounds)], [], visible: topView is null)
+        {
+            ExclusiveGroupId = topView is null ? null : OblivionPspTopView.PictureGroup
+        });
+        layers.Add(new MapLayer(EntitiesLayerId, "Entities (placed by their RwMatrix)", [], [])
+        {
+            Markers = markers.Entities,
+            MarkerStyle = EntityStyle
+        });
+        layers.Add(new MapLayer(LinksLayerId, "Entrances and exits", [], [])
+        {
+            Markers = markers.Links,
+            MarkerStyle = LinkStyle
+        });
         var id = OblivionPspWorldIds.Zone(zone.EntryName);
         var domain = new InspectionDomain(sourceIdentity, generation, id, typeof(OblivionPspWorldMapBuilder),
             MarkerGranularity, MaterializedMarkerTargets.Count(layers));
         var document = new MapDocument(domain, OblivionPspWorldFrame.Coordinates(id), Bounds(picture.Bounds, layers),
             layers, OblivionPspWorldLegend.Legend);
-        return new OblivionPspWorldMapResult(document, zone, picture);
+        return new OblivionPspWorldMapResult(document, zone, picture, OblivionPspZoneModelParts.Plan(geometry), topView);
     }
 
     /// <summary>The picture's rectangle widened to hold every marker.</summary>

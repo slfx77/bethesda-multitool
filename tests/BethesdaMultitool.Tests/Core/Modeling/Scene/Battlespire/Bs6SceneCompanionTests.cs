@@ -58,6 +58,62 @@ public sealed class Bs6SceneCompanionTests : IDisposable
             resolver: (_, _, _) => ValueTask.FromResult(matches)));
     }
 
+    /// <summary>
+    ///     A warmed lookup projects only its matches, retains case-distinct ambiguity and ordering, and does not narrow
+    ///     later full enumeration. The generous allocation bound excludes archive indexing and payload reads.
+    /// </summary>
+    [Fact]
+    public async Task WarmLookup_DoesNotProjectUnrelatedArchiveEntries()
+    {
+        const int unrelatedCount = 10_000;
+        var entries = new (string Name, byte[] Payload, bool Compressed)[unrelatedCount + 2];
+        for (var i = 0; i < unrelatedCount; i++)
+        {
+            entries[i] = (FormattableString.Invariant($"N{i:D5}.3D"), [0], false);
+        }
+
+        // Reverse case order in the directory: exact lookup must still sort matches ordinally.
+        entries[^2] = ("model.3d", [2], false);
+        entries[^1] = ("MODEL.3D", [1], false);
+        var archive = Path.Combine(_directory, "3D.BSA");
+        File.Copy(_fixture.WriteNamedBsa(entries), archive);
+        await using var companions = ClassicModelCompanions.OpenDataRoots([_directory]);
+        await using var source = new InMemoryAssetSource();
+        var owner = new ModelSourceItem(source, source.Add("LEVEL.BS6", [0]));
+        var token = TestContext.Current.CancellationToken;
+        var warm = await companions.ResolveAsync(owner, "MoDeL.3D", token);
+        Assert.Equal(2, warm.Count);
+
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        var pending = companions.ResolveAsync(owner, "MoDeL.3D", token);
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        Assert.True(pending.IsCompletedSuccessfully);
+        var matches = await pending;
+        Assert.InRange(allocated, 0L, 256L * 1024);
+        Assert.Equal(new[] { "0/3d-bsa/MODEL.3D", "0/3d-bsa/model.3d" },
+            matches.Select(static item => item.Reference.Path));
+        Assert.Equal(warm.Select(static item => item.Reference), matches.Select(static item => item.Reference));
+        for (var i = 0; i < matches.Count; i++)
+        {
+            Assert.Equal(1L, matches[i].Length);
+            Assert.Equal(archive + "|" + (i == 0 ? "MODEL.3D" : "model.3d"), matches[i].Entry.Provenance);
+            await using var stream = await matches[i].OpenReadAsync(token);
+            Assert.Equal(i + 1, stream.ReadByte());
+            Assert.Equal(-1, stream.ReadByte());
+        }
+
+        var count = 0;
+        var firstUnrelatedPresent = false;
+        await foreach (var entry in companions.EnumerateAsync("0/3d-bsa", token))
+        {
+            count++;
+            firstUnrelatedPresent |= entry.Reference.Path == "0/3d-bsa/N00000.3D";
+        }
+
+        Assert.Equal(unrelatedCount + 2, count);
+        Assert.True(firstUnrelatedPresent);
+    }
+
     /// <summary>A three-byte compressed record expanding to eighteen bytes is refused under seventeen, before full extraction.</summary>
     [Fact]
     public async Task CompressedCompanion_UsesBoundedExtraction()

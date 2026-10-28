@@ -65,22 +65,35 @@ internal readonly record struct OblivionPspWorldStart(
     }
 }
 
-/// <summary>An Oblivion PSP zone's scene, the zone it was built from and where it opens.</summary>
+/// <summary>An Oblivion PSP zone's scene, the zone it was built from, where it opens and its placement instances.</summary>
 /// <param name="Document">The scene document.</param>
 /// <param name="Zone">The zone.</param>
 /// <param name="Start">The start the pose was taken from.</param>
+/// <param name="Instances">
+///     The placement instances the document places after instance 0 (their records only, never their documents: design
+///     review S-7), empty for a framing scene (<see cref="OblivionPspWorldSceneBuilder.BuildFraming" />).
+/// </param>
 internal sealed record OblivionPspWorldSceneResult(WorldSceneDocument Document, OblivionPspWorldZone Zone,
-    OblivionPspWorldStart Start);
+    OblivionPspWorldStart Start, IReadOnlyList<OblivionPspPlacementInstance> Instances);
 
 /// <summary>
-///     Builds the scene document of one Oblivion PSP zone: its frame (shared with its map), one instance of the render
-///     world's model (<see cref="OblivionPspWorldModelBuilder" />, loaded by the content provider when a view first needs
-///     it), the start pose, the walk metrics and the zone's frame clear.
+///     Builds the scene document of one Oblivion PSP zone: its frame (shared with its map), the render world and sky domes
+///     as instance 0 (<see cref="OblivionPspWorldIds.World" />, element <see cref="OblivionPspWorldLegend.GeometryElement" />),
+///     then one instance per drawn placement, whose element identity its 2D marker carries
+///     (<see cref="OblivionPspZoneModelParts" />; the models loaded by the content provider when a view first needs them),
+///     the start pose, the walk metrics and the zone's frame clear.
 /// </summary>
 /// <remarks>
 ///     <para>
-///         <b>Frame.</b> <see cref="OblivionPspWorldFrame" />: the world as stored, +Y up, so the one instance is placed with
-///         the identity transform (the <c>CZone</c> entity's matrix is the identity on 281 of 281 zones).
+///         <b>Frame.</b> <see cref="OblivionPspWorldFrame" />: the world as stored, +Y up, so instance 0 is placed with the
+///         identity transform (the <c>CZone</c> entity's matrix is the identity on 281 of 281 zones); each placement's
+///         instance carries its E (system command 1 with the fourth column (0, 0, 0, 1)), its document's root at the
+///         identity.
+///     </para>
+///     <para>
+///         <b>Framing scene</b> (<see cref="BuildFraming" />): the same document with instance 0 alone, read from the zone
+///         with no geometry, so a catalog thumbnail can name its capture before deciding to load anything (design review
+///         M-1); its start pose, bounds, walk metrics and background are the full scene's by construction.
 ///     </para>
 ///     <para>
 ///         <b>Start.</b> No file says where the player enters a zone without a previous one, so the scene opens at a stated
@@ -130,35 +143,28 @@ internal static class OblivionPspWorldSceneBuilder
     /// <summary>The name of the entrance most triggers name.</summary>
     public const string FirstEntrance = "1";
 
-    /// <summary>Builds the scene of a zone.</summary>
-    /// <param name="zone">The zone, which offers a view.</param>
-    /// <param name="content">The provider that resolves the instance's model key.</param>
-    /// <returns>The scene and its start.</returns>
+    /// <summary>Builds the scene of a zone: instance 0, then every placement instance of its parts, in entity order.</summary>
+    /// <param name="parts">The zone's parts (<see cref="OblivionPspZoneModelParts.Build" />).</param>
+    /// <param name="content">The provider that resolves the instances' model keys.</param>
+    /// <returns>The scene, its start and its placement instances.</returns>
     /// <exception cref="ArgumentException">The zone offers no view.</exception>
-    public static OblivionPspWorldSceneResult Build(OblivionPspWorldZone zone, IWorldSceneContentProvider content)
+    public static OblivionPspWorldSceneResult Build(OblivionPspZoneModelParts parts, IWorldSceneContentProvider content)
     {
-        ArgumentNullException.ThrowIfNull(zone);
-        ArgumentNullException.ThrowIfNull(content);
-        if (!zone.HasView || zone.World is not { } world)
-        {
-            throw new ArgumentException("The zone offers no scene: " + zone.Refusal, nameof(zone));
-        }
+        ArgumentNullException.ThrowIfNull(parts);
+        return Build(parts.Zone, content, parts.Instances);
+    }
 
-        var id = OblivionPspWorldIds.Zone(zone.EntryName);
-        var start = Start(zone);
-        var geometry = new WorldSceneInstance(OblivionPspWorldLegend.GeometryElement, id, Matrix4x4.Identity);
-        var document = new WorldSceneDocument(OblivionPspWorldFrame.Coordinates(id), OblivionPspWorldFrame.WorldUp,
-            OblivionPspWorldFrame.DocumentUnits, Bounds(world, start))
-        {
-            Instances = [geometry],
-            StartPose = start.Kind == OblivionPspWorldStartKind.Overview
-                ? null
-                : new CameraPose(start.Eye, start.Forward, OblivionPspWorldFrame.WorldUp),
-            Content = content,
-            MotionOptions = WalkOptions(start.EyeHeight),
-            ScreenBackground = FrameClear(zone)
-        };
-        return new OblivionPspWorldSceneResult(document, zone, start);
+    /// <summary>
+    ///     Builds a zone's framing scene (see the type remarks): instance 0 alone, no geometry read; what a catalog
+    ///     thumbnail names its capture by, never what it draws.
+    /// </summary>
+    /// <param name="zone">The zone, which offers a view.</param>
+    /// <param name="content">The provider that resolves instance 0's model key.</param>
+    /// <returns>The scene and its start, with no placement instance.</returns>
+    /// <exception cref="ArgumentException">The zone offers no view.</exception>
+    public static OblivionPspWorldSceneResult BuildFraming(OblivionPspWorldZone zone, IWorldSceneContentProvider content)
+    {
+        return Build(zone, content, []);
     }
 
     /// <summary>
@@ -263,5 +269,37 @@ internal static class OblivionPspWorldSceneBuilder
 
         var margin = new Vector3(BoundsMargin);
         return new Bounds3(minimum - margin, maximum + margin);
+    }
+
+    private static OblivionPspWorldSceneResult Build(OblivionPspWorldZone zone, IWorldSceneContentProvider content,
+        IReadOnlyList<OblivionPspPlacementInstance> placements)
+    {
+        ArgumentNullException.ThrowIfNull(zone);
+        ArgumentNullException.ThrowIfNull(content);
+        if (!zone.HasView || zone.World is not { } world)
+        {
+            throw new ArgumentException("The zone offers no scene: " + zone.Refusal, nameof(zone));
+        }
+
+        var id = OblivionPspWorldIds.Zone(zone.EntryName);
+        var start = Start(zone);
+        var instances = new List<WorldSceneInstance>(placements.Count + 1)
+        {
+            new(OblivionPspWorldLegend.GeometryElement, OblivionPspWorldIds.World(zone.EntryName), Matrix4x4.Identity)
+        };
+        instances.AddRange(placements.Select(static placement => new WorldSceneInstance(placement.ElementId,
+            placement.ModelKey, placement.Transform, placement.LocalBounds)));
+        var document = new WorldSceneDocument(OblivionPspWorldFrame.Coordinates(id), OblivionPspWorldFrame.WorldUp,
+            OblivionPspWorldFrame.DocumentUnits, Bounds(world, start))
+        {
+            Instances = instances,
+            StartPose = start.Kind == OblivionPspWorldStartKind.Overview
+                ? null
+                : new CameraPose(start.Eye, start.Forward, OblivionPspWorldFrame.WorldUp),
+            Content = content,
+            MotionOptions = WalkOptions(start.EyeHeight),
+            ScreenBackground = FrameClear(zone)
+        };
+        return new OblivionPspWorldSceneResult(document, zone, start, placements);
     }
 }

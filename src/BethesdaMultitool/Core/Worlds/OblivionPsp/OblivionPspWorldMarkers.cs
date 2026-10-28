@@ -1,3 +1,4 @@
+using System.Numerics;
 using BethesdaMultitool.Core.Formats.Travels.OblivionPsp;
 using Slfx77.Multitool.Core.Maps;
 
@@ -21,7 +22,18 @@ internal sealed record OblivionPspWorldMarkerSet(IReadOnlyList<MapMarker> Links,
 ///     </para>
 ///     <para>
 ///         Labels: an entrance by its tag (the <c>CBaseBehaviour</c> name a trigger names), an exit by the zone and
-///         entrance it names, any other entity by its name, else its class. No heading is drawn.
+///         entrance it names, any other entity by its name, else its class.
+///     </para>
+///     <para>
+///         <b>Heading</b> (<see cref="Heading" />; psp-map-and-picking R4): atan2(at.Z, at.X) radians of the matrix's at
+///         row (system command 1's third row), map (x, y) = document (x, z), Shared's convention (from map +X toward map
+///         +Y); it is the map direction of the placement instance's model +Z (E maps model +Z to the at row), so 2D and 3D
+///         agree by construction; that +Z is the object's front is Assumed, as the start pose assumes. None when the at row's
+///         ground part is at most 1e-4 long or not finite (<see cref="OblivionPspWorldFrame.Facing" />'s threshold).
+///         MEASURED over the markers of both layers (instances-11, two investigators and the verifier): 189 of 189, 2,997
+///         of 3,034, 4,547 of 4,589, 4,605 of 4,659, 4,605 of 4,659 and 371 of 371 in the six builds; the degenerate rows are
+///         (0, +-1, 0) on 52 of 54 (two CMoverNodes carry (0, -0.054, 0)). ⚠ Shared draws a heading only through a
+///         footprint or a directional icon, so it is data here (Inspection, hit test, a later footprint).
 ///     </para>
 /// </remarks>
 internal static class OblivionPspWorldMarkers
@@ -44,11 +56,20 @@ internal static class OblivionPspWorldMarkers
 
             var category = OblivionPspWorldLegend.Category(entity.ClassName);
             var marker = new MapMarker(OblivionPspWorldLegend.Element(entity.Ordinal),
-                OblivionPspWorldFrame.ToMap(matrix.Position), Label(entity), category);
+                OblivionPspWorldFrame.ToMap(matrix.Position), Label(entity), category, Heading(matrix.At));
             (category is OblivionPspWorldLegend.Entrance or OblivionPspWorldLegend.Exit ? links : entities).Add(marker);
         }
 
         return new OblivionPspWorldMarkerSet(links, entities);
+    }
+
+    /// <summary>A marker's heading (see the type remarks), or null for a vertical or nonfinite at row.</summary>
+    /// <param name="at">The matrix's at row.</param>
+    /// <returns>The heading in radians, from map +X toward map +Y, or null.</returns>
+    public static double? Heading(Vector3 at)
+    {
+        var length = Math.Sqrt((double)at.X * at.X + (double)at.Z * at.Z);
+        return length > 1e-4 && double.IsFinite(length) ? Math.Atan2(at.Z, at.X) : null;
     }
 
     /// <summary>A marker's label (see the type remarks).</summary>

@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using BethesdaMultitool.Core.Formats.Archives;
 using BethesdaMultitool.Core.Formats.Bsa.Index;
 using BethesdaMultitool.Core.Formats.Redguard;
@@ -38,6 +39,10 @@ internal sealed class ClassicContainerFacts
 {
     /// <summary>Bytes in a ROB segment header, the block that precedes every segment payload.</summary>
     public const int RobSegmentHeaderLength = RedguardRobParser.SegmentHeaderLength;
+
+    // The handle owns one immutable directory. Weak keys let its metadata retire with that handle;
+    // Lazy publication avoids repeated directory materialization during concurrent first queries.
+    private static readonly ConditionalWeakTable<ArchiveHandle, Lazy<DirectoryCensus>> Censuses = new();
 
     private readonly long _storedOffset;
 
@@ -294,28 +299,42 @@ internal sealed class ClassicContainerFacts
     /// <exception cref="InvalidDataException">The entry is not in the directory it was found through.</exception>
     private static (int Index, int Count, int Compressed) Census(ArchiveHandle reader, ArchiveEntry entry)
     {
-        var files = reader.ListFiles();
-        var index = -1;
-        var compressed = 0;
-        for (var i = 0; i < files.Count; i++)
-        {
-            if (files[i].Compressed)
-            {
-                compressed++;
-            }
-
-            if (index < 0 && Equals(files[i].Record, entry.Record))
-            {
-                index = i;
-            }
-        }
-
-        if (index < 0)
+        var census = Censuses.GetValue(reader, static handle => new Lazy<DirectoryCensus>(
+            () => ReadCensus(handle), LazyThreadSafetyMode.ExecutionAndPublication)).Value;
+        if (!census.Indices.TryGetValue(entry.Record, out var index))
         {
             throw new InvalidDataException(
                 $"Archive entry '{entry.FullPath}' is not in the directory of the container it was resolved from.");
         }
 
-        return (index, files.Count, compressed);
+        return (index, census.Count, census.Compressed);
     }
+
+    /// <summary>Indexes the immutable directory once, retaining the first index of each equal format record.</summary>
+    /// <param name="reader">The opened archive whose directory is being indexed.</param>
+    /// <returns>Record indices and the unchanged full-directory entry and compression counts.</returns>
+    private static DirectoryCensus ReadCensus(ArchiveHandle reader)
+    {
+        var files = reader.ListFiles();
+        var indices = new Dictionary<object, int>(files.Count);
+        var compressed = 0;
+        for (var index = 0; index < files.Count; index++)
+        {
+            if (files[index].Compressed)
+            {
+                compressed++;
+            }
+
+            // Equals was the original scan's match rule; a duplicate equal record kept its first index.
+            indices.TryAdd(files[index].Record, index);
+        }
+
+        return new DirectoryCensus(indices, files.Count, compressed);
+    }
+
+    /// <summary>Only immutable directory metadata; no payload bytes or extra archive ownership.</summary>
+    /// <param name="Indices">The first directory index of each equal format record.</param>
+    /// <param name="Count">Every directory entry, including repeated names and ids.</param>
+    /// <param name="Compressed">Every entry carrying the compression flag.</param>
+    private sealed record DirectoryCensus(Dictionary<object, int> Indices, int Count, int Compressed);
 }

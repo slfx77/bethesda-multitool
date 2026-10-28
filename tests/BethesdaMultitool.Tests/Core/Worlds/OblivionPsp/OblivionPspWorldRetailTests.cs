@@ -175,8 +175,10 @@ public sealed class OblivionPspWorldRetailTests
     }
 
     /// <summary>
-    ///     Every zone of a build opens a 3D document: a scene in the zone's frame with one instance (its model key the
-    ///     zone's identity, at the identity) and a start pose at a <c>CPlayerSpawner</c>, by the documented rule: June 2006
+    ///     Every zone of a build opens a 3D document: a scene in the zone's frame whose instance 0 is the world part (the
+    ///     render world element, its model key the zone's identity plus <c>/world</c>, at the identity), followed by one
+    ///     instance per drawn placement (psp-map-and-picking), and a start pose at a <c>CPlayerSpawner</c>, by the
+    ///     documented rule: June 2006
     ///     at "initial" (eyes 1.75 and 1.6 from each zone's camera), every later zone at "1" but 2007-4-27's
     ///     Demo3_Anticlere_1b, whose one spawner is unnamed; every 2007 eye 1.5.
     /// </summary>
@@ -190,9 +192,15 @@ public sealed class OblivionPspWorldRetailTests
             var scene = await source.LoadSceneAsync(entry, token);
             Assert.NotNull(scene);
             Assert.True(scene.Document.Coordinates.HasSameFrame(entry.Coordinates!), entry.Id);
-            var instance = Assert.Single(scene.Document.Instances);
-            Assert.Equal(entry.Id, instance.ModelKey);
+            var instance = scene.Document.Instances[0];
+            Assert.Equal(OblivionPspWorldLegend.GeometryElement, instance.Id);
+            Assert.Equal(entry.Id + "/world", instance.ModelKey);
             Assert.Equal(Matrix4x4.Identity, instance.Transform);
+            var geometry = await source.LoadGeometryAsync(entry, token);
+            Assert.NotNull(geometry);
+            var drawn = geometry.Objects.Placements.Count(static placement => placement.Clump is not null &&
+                SceneAffineTransform.IsFiniteAffine(placement.Placement));
+            Assert.Equal(1 + drawn, scene.Document.Instances.Count);
             Assert.NotNull(scene.Document.StartPose);
             kinds[scene.Start.Kind] = kinds.GetValueOrDefault(scene.Start.Kind) + 1;
             if (date != "2006-6-9")

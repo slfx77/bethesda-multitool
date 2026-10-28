@@ -22,8 +22,11 @@ namespace BethesdaMultitool.Core.Worlds.OblivionPsp;
 ///         sector and material as the world stores them; the world's materials come first, index-aligned with its list.
 ///     </para>
 ///     <para>
-///         <b>Placed objects</b> follow as further scene roots, one node per placement with its atomics as children, their
-///         meshes, materials and images after the world's (images shared by raster name). The placements the game hides
+///         <b>Placed objects</b> follow, in the whole-zone document (<see cref="Build" />, the model key
+///         <see cref="OblivionPspWorldIds.Zone" />), as further scene roots, one node per placement with its atomics as
+///         children, their meshes, materials and images after the world's (images shared by raster name); the viewer's
+///         scene draws them as separate instances instead (<see cref="OblivionPspZoneModelParts" />), its world part
+///         (<see cref="BuildWorldPart" />) holding the render world and the sky domes. The placements the game hides
 ///         at load, and any atomic whose stored flags lack rpATOMICRENDER, are in the default-off <c>scene.editor</c> layer
 ///         set (<see cref="LayerSets" />), which the Oblivion PSP adapter opens turned off. The zone's sky domes follow as
 ///         the last roots, each a camera-centered sky subtree drawn first (<see cref="OblivionPspPlacedObjectModel" />).
@@ -100,7 +103,7 @@ internal static class OblivionPspWorldModelBuilder
     /// <summary>The default-off layer set holding the placements the game hides at load (and any unrendered atomic).</summary>
     public const string EditorLayerSet = SceneLayerKinds.LayerIdPrefix + SceneLayerKinds.Editor;
 
-    /// <summary>Builds the document.</summary>
+    /// <summary>The whole-zone document (the model key <see cref="OblivionPspWorldIds.Zone" />).</summary>
     /// <param name="geometry">The zone's loaded geometry.</param>
     /// <param name="sourceIdentity">The document's source identity (the pack path and entry).</param>
     /// <param name="cancellationToken">Observed per sector and per texture.</param>
@@ -110,8 +113,122 @@ internal static class OblivionPspWorldModelBuilder
     {
         ArgumentNullException.ThrowIfNull(geometry);
         ArgumentException.ThrowIfNullOrWhiteSpace(sourceIdentity);
-        var rules = OblivionPspWorldMaterialRules.Resolve(geometry, cancellationToken);
         var content = new OblivionPspModelContent();
+        var (rules, problems) = AppendWorld(geometry, content, cancellationToken);
+        var objects = OblivionPspPlacedObjectModel.Append(geometry, content, cancellationToken);
+        var nativeStates = OblivionPspWorldNativeState.Rows(geometry, rules);
+        nativeStates.AddRange(OblivionPspPlacedObjectNativeState.Rows(geometry, objects));
+        return new ModelDocument(FormatId, geometry.Zone.EntryName,
+            [new SceneDefinition(geometry.Zone.EntryName, objects.Roots.Prepend(WorldNode).Concat(objects.SkyRoots))],
+            content.Nodes, content.Meshes, content.Materials, content.Images, content.Samplers,
+            sourceIdentity: sourceIdentity,
+            diagnostics: Diagnostics(geometry, problems, objects.Diagnostics), units: OblivionPspWorldFrame.DocumentUnits,
+            sourceBasis: OblivionPspWorldFrame.DocumentBasis, nativeStates: nativeStates,
+            layerSets: LayerSets(objects.HiddenNodes));
+    }
+
+    /// <summary>
+    ///     The world part of a zone's split scene (the model key <see cref="OblivionPspWorldIds.World" />;
+    ///     <see cref="OblivionPspZoneModelParts" />): node 0 the render world, then the sky domes exactly as the whole-zone
+    ///     document carries them; the diagnostics the whole-zone document carries, in its order (the placed objects' from
+    ///     <paramref name="tally" />, which has counted every placement, in entity order, before this call); the world's
+    ///     native rows and the placed objects' node-free summary row
+    ///     (<see cref="OblivionPspPlacedObjectNativeState.SummaryRow" />), the placement and atomic pages staying in the
+    ///     whole-zone document.
+    /// </summary>
+    /// <param name="geometry">The zone's loaded geometry.</param>
+    /// <param name="sourceIdentity">The document's source identity (the pack path and entry).</param>
+    /// <param name="images">The zone's image table.</param>
+    /// <param name="rules">The pack's blend table rule.</param>
+    /// <param name="tally">The zone's placed-object counts, every placement already counted.</param>
+    /// <param name="inPlaceBlendAtomics">The placed atomics drawn in place through a Blend or Additive material.</param>
+    /// <param name="cancellationToken">Observed per sector, texture and dome.</param>
+    /// <returns>The document.</returns>
+    public static ModelDocument BuildWorldPart(OblivionPspWorldGeometry geometry, string sourceIdentity,
+        OblivionPspZoneImages images, OblivionPspBlendTableRules rules, OblivionPspPlacedObjectModel.Tally tally,
+        int inPlaceBlendAtomics, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(geometry);
+        ArgumentException.ThrowIfNullOrWhiteSpace(sourceIdentity);
+        ArgumentNullException.ThrowIfNull(images);
+        ArgumentNullException.ThrowIfNull(rules);
+        ArgumentNullException.ThrowIfNull(tally);
+        var content = new OblivionPspModelContent(images);
+        var (worldRules, problems) = AppendWorld(geometry, content, cancellationToken);
+        var hidden = new List<int>();
+        var skyRoots = OblivionPspPlacedObjectModel.AppendSkyDomes(geometry, content,
+            new Dictionary<OblivionPspPlacedObjectModel.MaterialKey, int>(), rules, tally, hidden, cancellationToken);
+        var nativeStates = OblivionPspWorldNativeState.Rows(geometry, worldRules);
+        if (OblivionPspPlacedObjectNativeState.SummaryRow(geometry, inPlaceBlendAtomics) is { } summary)
+        {
+            nativeStates.Add(summary);
+        }
+
+        return new ModelDocument(FormatId, geometry.Zone.EntryName,
+            [new SceneDefinition(geometry.Zone.EntryName, skyRoots.Prepend(WorldNode))],
+            content.Nodes, content.Meshes, content.Materials, content.Images, content.Samplers,
+            sourceIdentity: sourceIdentity,
+            diagnostics: Diagnostics(geometry, problems, tally.Diagnostics()),
+            units: OblivionPspWorldFrame.DocumentUnits, sourceBasis: OblivionPspWorldFrame.DocumentBasis,
+            nativeStates: nativeStates, layerSets: LayerSets(hidden.AsReadOnly()));
+    }
+
+    /// <summary>
+    ///     One <see cref="PersistentStreamsUnreadCode" /> warning when a recognized pack's persistent streams do not all read;
+    ///     none otherwise, an unrecognized pack included.
+    /// </summary>
+    /// <param name="chain">The zone's texture chain.</param>
+    /// <returns>The diagnostics.</returns>
+    public static IReadOnlyList<SceneDiagnostic> PersistentStreamDiagnostics(OblivionPspTextureChain chain)
+    {
+        ArgumentNullException.ThrowIfNull(chain);
+        if (chain.Persistent.List is not { } list || chain.Persistent.Problems.Count == 0)
+        {
+            return [];
+        }
+
+        return
+        [
+            new SceneDiagnostic(PersistentStreamsUnreadCode, DocumentText.Raw(
+                "the persistent streams of " + list.Build + " do not all read (" +
+                string.Join("; ", chain.Persistent.Problems) + "): a name they may hold is reported unresolved, not " +
+                "untextured as in the game, and a binding past them carries a warning"))
+        ];
+    }
+
+    /// <summary>
+    ///     The document's layer sets: the six conventional sets (<see cref="SceneLayerKinds" />), the placements the game
+    ///     hides at load in the default-off <c>scene.editor</c> set (<see cref="EditorLayerSet" />), the placements that
+    ///     enclose the zone (a placement part's: <see cref="OblivionPspZoneModelParts.IsCeiling" />) in the default-on
+    ///     <c>scene.ceilings</c> set, every other set empty.
+    /// </summary>
+    /// <param name="hiddenNodes">The hidden placements' nodes and the unrendered atomics' nodes.</param>
+    /// <param name="ceilingNodes">The enclosing placements' nodes, or null for none (the whole-zone document's).</param>
+    /// <returns>The layer sets.</returns>
+    public static IReadOnlyList<SceneLayerSet> LayerSets(IReadOnlyList<int> hiddenNodes,
+        IReadOnlyList<int>? ceilingNodes = null)
+    {
+        ArgumentNullException.ThrowIfNull(hiddenNodes);
+        return SceneLayerKinds.CreateLayerSets(kind => kind switch
+        {
+            SceneLayerKinds.Editor => hiddenNodes,
+            SceneLayerKinds.Ceilings => ceilingNodes ?? [],
+            _ => []
+        });
+    }
+
+    /// <summary>
+    ///     Adds the render world's materials (first, index-aligned with the world's list), its one mesh and node 0
+    ///     (<see cref="WorldNode" />, at the identity) to an empty document's lists.
+    /// </summary>
+    /// <param name="geometry">The zone's loaded geometry.</param>
+    /// <param name="content">The document's lists, empty.</param>
+    /// <param name="cancellationToken">Observed per texture and per sector.</param>
+    /// <returns>The world's material rules and the sampler problems its materials raised.</returns>
+    private static (IReadOnlyList<OblivionPspWorldMaterialRule> Rules, List<SceneDiagnostic> Problems) AppendWorld(
+        OblivionPspWorldGeometry geometry, OblivionPspModelContent content, CancellationToken cancellationToken)
+    {
+        var rules = OblivionPspWorldMaterialRules.Resolve(geometry, cancellationToken);
         var problems = new List<SceneDiagnostic>();
         foreach (var rule in rules)
         {
@@ -144,8 +261,14 @@ internal static class OblivionPspWorldModelBuilder
         }
 
         content.Nodes.Add(new SceneNode(NodeName, Matrix4x4.Identity, meshIndex: worldMesh));
-        var objects = OblivionPspPlacedObjectModel.Append(geometry, content, cancellationToken);
-        var diagnostics = geometry.GetTextureProblems()
+        return (rules, problems);
+    }
+
+    /// <summary>The document's diagnostics: the world's, then the placed objects', at most the document's bound.</summary>
+    private static IEnumerable<SceneDiagnostic> Diagnostics(OblivionPspWorldGeometry geometry,
+        List<SceneDiagnostic> problems, IReadOnlyList<SceneDiagnostic> objectDiagnostics)
+    {
+        return geometry.GetTextureProblems()
             .Select(static problem => new SceneDiagnostic(TextureUnresolvedCode, DocumentText.Raw(problem)))
             .Concat(geometry.GetUnboundTextures().Select(static text =>
                 new SceneDiagnostic(TextureUnboundCode, DocumentText.Raw(text), SceneDiagnosticSeverity.Information)))
@@ -155,53 +278,8 @@ internal static class OblivionPspWorldModelBuilder
             .Concat(problems)
             .Concat(geometry.Lights.Problems.Select(static problem =>
                 new SceneDiagnostic(LightUnreadCode, DocumentText.Raw(problem))))
-            .Concat(objects.Diagnostics)
+            .Concat(objectDiagnostics)
             .Take(ModelDocument.MaximumDiagnostics);
-        var nativeStates = OblivionPspWorldNativeState.Rows(geometry, rules);
-        nativeStates.AddRange(OblivionPspPlacedObjectNativeState.Rows(geometry, objects));
-        return new ModelDocument(FormatId, geometry.Zone.EntryName,
-            [new SceneDefinition(geometry.Zone.EntryName, objects.Roots.Prepend(WorldNode).Concat(objects.SkyRoots))],
-            content.Nodes, content.Meshes, content.Materials, content.Images, content.Samplers,
-            sourceIdentity: sourceIdentity,
-            diagnostics: diagnostics, units: OblivionPspWorldFrame.DocumentUnits,
-            sourceBasis: OblivionPspWorldFrame.DocumentBasis, nativeStates: nativeStates,
-            layerSets: LayerSets(objects.HiddenNodes));
-    }
-
-    /// <summary>
-    ///     One <see cref="PersistentStreamsUnreadCode" /> warning when a recognized pack's persistent streams do not all read;
-    ///     none otherwise, an unrecognized pack included.
-    /// </summary>
-    /// <param name="chain">The zone's texture chain.</param>
-    /// <returns>The diagnostics.</returns>
-    public static IReadOnlyList<SceneDiagnostic> PersistentStreamDiagnostics(OblivionPspTextureChain chain)
-    {
-        ArgumentNullException.ThrowIfNull(chain);
-        if (chain.Persistent.List is not { } list || chain.Persistent.Problems.Count == 0)
-        {
-            return [];
-        }
-
-        return
-        [
-            new SceneDiagnostic(PersistentStreamsUnreadCode, DocumentText.Raw(
-                "the persistent streams of " + list.Build + " do not all read (" +
-                string.Join("; ", chain.Persistent.Problems) + "): a name they may hold is reported unresolved, not " +
-                "untextured as in the game, and a binding past them carries a warning"))
-        ];
-    }
-
-    /// <summary>
-    ///     The document's layer sets: the six conventional sets (<see cref="SceneLayerKinds" />), the placements the game
-    ///     hides at load in the default-off <c>scene.editor</c> set (<see cref="EditorLayerSet" />), every other set empty.
-    /// </summary>
-    /// <param name="hiddenNodes">The hidden placements' nodes and the unrendered atomics' nodes.</param>
-    /// <returns>The layer sets.</returns>
-    public static IReadOnlyList<SceneLayerSet> LayerSets(IReadOnlyList<int> hiddenNodes)
-    {
-        ArgumentNullException.ThrowIfNull(hiddenNodes);
-        return SceneLayerKinds.CreateLayerSets(kind =>
-            string.Equals(kind, SceneLayerKinds.Editor, StringComparison.Ordinal) ? hiddenNodes : []);
     }
 
     /// <summary>One primitive per material with a triangle, vertices split per sector (see the type remarks).</summary>

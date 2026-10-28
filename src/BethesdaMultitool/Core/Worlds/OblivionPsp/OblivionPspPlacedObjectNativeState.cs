@@ -89,7 +89,10 @@ internal static class OblivionPspPlacedObjectNativeState
             }
         }
 
-        var rows = new List<SceneNativeState> { Summary(geometry, objects, output) };
+        var rows = new List<SceneNativeState>
+        {
+            Summary(geometry, objects, output.AtomicNodes.Values.Count(static node => node.InPlaceBlend))
+        };
         rows.AddRange(Pages(PlacementsKind, PayloadVersion, PlacementColumns, placements,
             "placement is E, the command-1 rows with the fourth column (0, 0, 0, 1), row-major; node is the placement's " +
             "node (its atomics are its children at Lc)"));
@@ -101,8 +104,29 @@ internal static class OblivionPspPlacedObjectNativeState
         return rows;
     }
 
+    /// <summary>
+    ///     The summary row alone (<see cref="ObjectsKind" />: rules, counts, holders, sky domes and the fidelity lists, no
+    ///     node index), for the world part of a zone's split scene (<see cref="OblivionPspZoneModelParts" />), whose
+    ///     placements are documents of their own; null for a zone without placed objects, as <see cref="Rows" /> gives none.
+    /// </summary>
+    /// <param name="geometry">The zone's loaded geometry.</param>
+    /// <param name="inPlaceBlendAtomics">
+    ///     The placed atomics drawn in place through a material lowered to Blend or Additive (the
+    ///     <c>depth/in-place-blend</c> count), over every placement.
+    /// </param>
+    /// <returns>The row, or null.</returns>
+    public static SceneNativeState? SummaryRow(OblivionPspWorldGeometry geometry, int inPlaceBlendAtomics)
+    {
+        ArgumentNullException.ThrowIfNull(geometry);
+        ArgumentOutOfRangeException.ThrowIfNegative(inPlaceBlendAtomics);
+        var objects = geometry.Objects;
+        return objects.Placements.Count == 0 && objects.SkyDomes.Count == 0 && objects.Holders.Count == 0
+            ? null
+            : Summary(geometry, objects, inPlaceBlendAtomics);
+    }
+
     private static SceneNativeState Summary(OblivionPspWorldGeometry geometry, OblivionPspPlacedObjectSet objects,
-        OblivionPspPlacedObjectOutput output)
+        int inPlaceBlendAtomics)
     {
         var placements = objects.Placements;
         var rules = OblivionPspBlendTableRules.For(geometry.Chain.Persistent.List);
@@ -150,7 +174,7 @@ internal static class OblivionPspPlacedObjectNativeState
             "only between an additive item and a blended one (Inferred).");
         AddIf(approximated, "depth/deferred-opaque", opaqueDeferred,
             "Table entry 4 draws ONE / ZERO with CULLBACK and depth writes off; drawn Opaque, which writes depth.");
-        AddIf(approximated, "depth/in-place-blend", output.AtomicNodes.Values.Count(static node => node.InPlaceBlend),
+        AddIf(approximated, "depth/in-place-blend", inPlaceBlendAtomics,
             "In-place and default-callback atomics draw during the world pass with depth writes on (VERDICT 5.4); those " +
             "whose material lowers to Blend (a texel, material or prelit alpha below opaque) are drawn with no depth " +
             "writes, since Shared ties the depth write to the alpha mode.");
