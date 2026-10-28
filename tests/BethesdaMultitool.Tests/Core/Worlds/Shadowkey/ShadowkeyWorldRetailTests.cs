@@ -24,9 +24,12 @@ namespace BethesdaMultitool.Tests.Core.Worlds.Shadowkey;
 ///         8 to 11; ffarena 64 x 64 with 41 placements. The <c>.zmp</c> headers name four zones in mixed case.
 ///     </para>
 ///     <para>
-///         FormIDs and start cells (<c>retail_pins.json</c>, the record source's documented hash and the adapter's documented
-///         start rule computed in Python): azra SZON 0x487109B2, SENT row 0 0x499B2000, STRG row 0 0x4A9B2000; starts azra
-///         cell (63, 63) feet -2,176, crypt1 (64, 63) feet 0, ffarena (31, 31) feet -2,560, each clearing the 819.3-unit eye.
+///         FormIDs (<c>retail_pins.json</c>, the record source's documented hash computed in Python): azra SZON 0x487109B2,
+///         SENT row 0 0x499B2000, STRG row 0 0x4A9B2000. Starts (2026-10-28, the verifier's readers through
+///         <c>TestOutput/shadowkey-script-state-20261027/design/pins.py</c>): the last entity-id-1 row, azra row 216 feet
+///         (30346, 11904, -3840) yaw 25600, crypt3 row 32 feet (2030, 29068, -3) yaw -31314, ffarena row 2 feet (6150, 7658,
+///         840) yaw 32755 (its row 1's pitch -50 superseded). The 42 id-1 rows (entities.txt id 1 is !EMPTY_CHEST, kind 1)
+///         are the player start, so the props are 5,465 (review D-5), and the 49 arrivals are their own category.
 ///     </para>
 /// </remarks>
 [Collection(SequentialIntegrationGroup.Name)]
@@ -35,8 +38,11 @@ public sealed class ShadowkeyWorldRetailTests
 {
     private const int RetailZones = 21;
 
-    /// <summary>The eye Shared derives for the reader's units (<c>retail_pins.json</c>, eyeHeight).</summary>
-    private const float EyeHeight = 819.30237f;
+    /// <summary>The game's standing eye above the feet (world+0x1A, R12).</summary>
+    private const float EyeHeight = 650f;
+
+    /// <summary>BMT's former eye, Shared's 1.6 m default at the reader's units (<c>retail_pins.json</c>).</summary>
+    private const float FormerEyeHeight = 819.30237f;
 
     /// <summary>The zones in natural stem order.</summary>
     private static readonly string[] ZoneOrder =
@@ -116,7 +122,9 @@ public sealed class ShadowkeyWorldRetailTests
                 .Shapes.Count;
         }
 
-        Assert.Equal(5_507, counts[ShadowkeyWorldLegend.Prop]);
+        Assert.Equal(5_465, counts[ShadowkeyWorldLegend.Prop]);
+        Assert.Equal(42, counts[ShadowkeyWorldLegend.PlayerStart]);
+        Assert.Equal(49, counts[ShadowkeyWorldLegend.Arrival]);
         Assert.Equal(1_532, counts[ShadowkeyWorldLegend.Creature]);
         Assert.Equal(31, counts[ShadowkeyWorldLegend.Item]);
         Assert.Equal(9, counts[ShadowkeyWorldLegend.Merchant]);
@@ -133,20 +141,23 @@ public sealed class ShadowkeyWorldRetailTests
     }
 
     /// <summary>
-    ///     The start rule lands where the Python computation of the same rule lands: azra cell (63, 63) with feet -2,176,
-    ///     crypt1 (64, 63) (its (63, 63) fails the rule) with feet 0, ffarena (31, 31) with feet -2,560; the eye an eye
-    ///     height above the feet at the cell's center.
+    ///     Every zone opens at its last entity-id-1 row, as InitLevel places the camera with no arrival pending (owner call
+    ///     O1): azra row 216, feet (30346, 11904, -3840), eye -3190, yaw 25600 (a new game opens here); crypt3 row 32, yaw
+    ///     -31314; ffarena row 2, pitch 0 (its row 1's -50 is superseded: the near miss of first-wins). The eye stands 650
+    ///     above the feet (near miss: Shared's 819.3) at the row's raw position.
     /// </summary>
     [Fact]
-    public async Task StartCells_FollowTheDocumentedRule()
+    public async Task Starts_AreTheLastStartRows()
     {
         await using var source = OpenRetail();
         var token = TestContext.Current.CancellationToken;
         var catalog = await source.LoadCatalogAsync(token);
 
-        await AssertStartAsync(source, catalog, "azra", 63, 63, -2_176, token);
-        await AssertStartAsync(source, catalog, "crypt1", 64, 63, 0, token);
-        await AssertStartAsync(source, catalog, "ffarena", 31, 31, -2_560, token);
+        await AssertStartAsync(source, catalog, "azra", 216, 30_346, 11_904, -3_840, 25_600, token);
+        await AssertStartAsync(source, catalog, "crypt3", 32, 2_030, 29_068, -3, -31_314, token);
+        var ffarena = await AssertStartAsync(source, catalog, "ffarena", 2, 6_150, 7_658, 840, 32_755, token);
+        Assert.Equal(0, ffarena.Pitch);
+        Assert.Equal(new[] { 1 }, ffarena.SupersededRows);
     }
 
     /// <summary>
@@ -190,35 +201,40 @@ public sealed class ShadowkeyWorldRetailTests
         Assert.True(elements.TryGetTarget(ShadowkeyWorldLegend.Element(ShadowkeyWorldLegend.TriggerFamily, 0),
             out var triggerTarget));
         var trigger = map.Describe(triggerTarget);
-        Assert.Equal("ghasts", trigger.DisplayName);
-        Assert.Contains(Property("Tiles (x, y)", "58 to 65, 8 to 11 (8 x 4 tiles)"), trigger.Properties);
+        Assert.Equal("ghasts -> GhstPass", trigger.DisplayName);
+        Assert.Contains(Property("Tiles (x, y)", "columns 58 to 64, rows 117 to 119 (stored 58, 8, 65, 11; the game " +
+                                                 "tests x0 <= column < x1, H - y1 <= row < H - y0)"), trigger.Properties);
         Assert.Contains(Property("Record", "STRG 0x4A9B2000"), trigger.Properties);
 
         Assert.True(catalog.TryGetEntry("shadowkey/zone/ffarena", out var ffarena));
         var scene = await source.LoadSceneAsync(ffarena, token);
         Assert.NotNull(scene);
-        var instance = Assert.Single(scene.Document.Instances);
-        var model = await scene.Document.Content!.LoadModelAsync(instance.ModelKey, token);
+        // The zone geometry, then ffarena's 41 .ent rows less its two id-1 rows (the player start, not entities), each
+        // its own instance; 10 (slot, skin) keys and the zone's.
+        Assert.Equal(40, scene.Document.Instances.Count);
+        Assert.Equal(11, scene.Document.Instances.Select(static instance => instance.ModelKey).Distinct().Count());
+        var model = await scene.Document.Content!.LoadModelAsync(scene.Document.Instances[0].ModelKey, token);
         Assert.NotNull(model);
-        // ffarena's 41 .ent rows less its two id-1 rows, the camera start InitLevel reads (0x10025C64), not entities.
-        Assert.Equal(39, model.Nodes.Count(static node => node.Name.StartsWith("ent:", StringComparison.Ordinal)));
+        Assert.DoesNotContain(model.Nodes, static node => node.Name.StartsWith("ent:", StringComparison.Ordinal));
         Assert.Single(model.Nodes, static node => node.Name == "terrain");
         Assert.Single(model.Nodes, static node => node.Name == "sky");
     }
 
-    private static async Task AssertStartAsync(ShadowkeyWorldSource source, WorldCatalog catalog, string stem,
-        int column, int row, float feet, CancellationToken token)
+    private static async Task<ShadowkeyWorldStart> AssertStartAsync(ShadowkeyWorldSource source, WorldCatalog catalog,
+        string stem, int row, int x, int y, int feet, int yaw, CancellationToken token)
     {
         Assert.True(catalog.TryGetEntry("shadowkey/zone/" + stem, out var entry));
         var scene = await source.LoadSceneAsync(entry, token);
         Assert.NotNull(scene);
-        Assert.Equal((column, row, true), (scene.Start.Column, scene.Start.Row, scene.Start.ClearsEye));
-        Assert.Equal(feet, scene.Start.Feet);
+        var start = scene.Start;
+        Assert.Equal((ShadowkeyStartKind.EntityRecord, (int?)row, x, y, yaw, true),
+            (start.Kind, start.EntityRow, start.RawX, start.RawY, start.Yaw, start.ClearsEye));
+        Assert.Equal(feet, start.Feet);
         var pose = scene.Document.StartPose;
         Assert.NotNull(pose);
-        Assert.Equal((column + 0.5f) * 256, pose.Position.X);
-        Assert.Equal((row + 0.5f) * 256, pose.Position.Y);
-        Assert.InRange(pose.Position.Z, feet + EyeHeight - 0.01f, feet + EyeHeight + 0.01f);
+        Assert.Equal(new System.Numerics.Vector3(x, y, feet + EyeHeight), pose.Position);
+        Assert.NotEqual(feet + FormerEyeHeight, pose.Position.Z);
+        return start;
     }
 
     private static ShadowkeyWorldSource OpenRetail()

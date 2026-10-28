@@ -20,7 +20,7 @@ internal static class Cut2ShadowkeyExpectations
         "tests/BethesdaMultitool.Tests/Core/Modeling/Samples/cut2-shadowkey-expectations.jsonl";
 
     /// <summary>The schema every line declares.</summary>
-    public const string Schema = "cut2-shadowkey-expectations/2";
+    public const string Schema = "cut2-shadowkey-expectations/3";
 
     private static readonly Lazy<IReadOnlyDictionary<string, JsonObject>> LazyRecords = new(Load);
 

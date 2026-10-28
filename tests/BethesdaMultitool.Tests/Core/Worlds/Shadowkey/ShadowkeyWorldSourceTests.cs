@@ -1,6 +1,11 @@
 using System.Numerics;
+using System.Text.Json.Nodes;
+using BethesdaMultitool.Core.Modeling.Shadowkey;
 using BethesdaMultitool.Core.Worlds.Shadowkey;
+using BethesdaMultitool.Tests.Core.Modeling.Shadowkey;
+using Slfx77.Multitool.Core.Assets;
 using Slfx77.Multitool.Core.Maps;
+using Slfx77.Multitool.Core.Models.Sources;
 using Slfx77.Multitool.Core.Worlds;
 using Xunit;
 
@@ -18,8 +23,15 @@ public sealed class ShadowkeyWorldSourceTests
     private static readonly string[] CatalogOrder =
         ["shadowkey/zone/alpha", "shadowkey/zone/beta", "shadowkey/zone/delta", "shadowkey/zone/gamma"];
 
-    /// <summary>The placement helper roots alpha's model holds: every row but 3, whose id entities.txt lacks.</summary>
-    private static readonly string[] AlphaPlacementRoots = ["ent:0", "ent:1", "ent:2", "ent:4", "ent:5"];
+    /// <summary>The model keys of alpha's placement instances, rows 0, 1, 2, 4 and 5 (row 3 unresolved, 6 and 7 the start).</summary>
+    private static readonly string[] AlphaPlacementKeys =
+    [
+        "shadowkey/slot/0/skin/0", "shadowkey/slot/1/skin/1/frame/1", "shadowkey/slot/0/skin/0",
+        "shadowkey/slot/0/skin/0", "shadowkey/slot/1/skin/0"
+    ];
+
+    /// <summary>The rows alpha's placement instances stand for.</summary>
+    private static readonly int[] AlphaPlacementRows = [0, 1, 2, 4, 5];
 
     /// <summary>The map-unit x edges of alpha's interior cells (1, 1) and (2, 1).</summary>
     private static readonly double[] InteriorXs = [256.0, 512.0, 768.0];
@@ -49,9 +61,9 @@ public sealed class ShadowkeyWorldSourceTests
         Assert.Equal("Alpha", alpha.Label);
         Assert.Equal(WorldEntryKind.Zone, alpha.Kind);
         Assert.True(alpha.HasMap2D && alpha.HasScene3D);
-        Assert.Equal(6L, alpha.ContentCount);
+        Assert.Equal(8L, alpha.ContentCount);
         Assert.Equal(
-            "alpha.zmp, 4 x 3 tiles, placements 6, triggers 3, surfaces 2, meshes 2, sprites 3, SZON 0x48026849",
+            "alpha.zmp, 4 x 3 tiles, placements 8, triggers 3, surfaces 2, meshes 2, sprites 3, SZON 0x48026849",
             alpha.Detail);
         Assert.Equal("shadowkey/zone/alpha", alpha.Coordinates?.WorldId);
         Assert.Equal(new MapRectangle(-256, -1024, 1536, 1280), alpha.DefaultFrame);
@@ -107,10 +119,13 @@ public sealed class ShadowkeyWorldSourceTests
     }
 
     /// <summary>
-    ///     alpha end to end: its map and scene share one frame; the scene's one instance is the zone's model at the identity;
-    ///     and the model, composed by the zone reader from the files beside the <c>.zmp</c>, places one helper root per
-    ///     resident placement (not row 3), puts row 1's root at its raw position, the point the map's door marker stands at,
-    ///     and draws the raised cell's floor quad over exactly map cell (1, 0).
+    ///     alpha end to end: its map and scene share one frame; the scene's first instance is the zone's geometry at the
+    ///     identity (GeometryElement, ordinal 0), then one instance per created resolved row in file order with the row's
+    ///     marker identity, its (slot, skin, frame) key and its placement matrix at its state's scale (row 0's SetScale(512)
+    ///     draws scale 2: M11 = 2, near miss the .ent's 1); row 1's instance translation is the point the map's door marker
+    ///     stands at; the zone model holds no placement and draws the raised cell's floor quad over exactly map cell (1, 0);
+    ///     slot keys resolve to Placement-shape documents, and a skin past the record, a non-canonical spelling and a frame-0
+    ///     suffix do not.
     /// </summary>
     [Fact]
     public async Task Alpha_MapSceneAndModel_ShareTheFrame()
@@ -128,24 +143,31 @@ public sealed class ShadowkeyWorldSourceTests
         Assert.NotNull(scene);
         var coordinates = map.Document.Coordinates;
         Assert.True(scene.Document.Coordinates.HasSameFrame(coordinates));
-        var instance = Assert.Single(scene.Document.Instances);
+        var instances = scene.Document.Instances;
+        Assert.Equal(1 + AlphaPlacementRows.Length, instances.Count);
+        var instance = instances[0];
         Assert.Equal("shadowkey/zone/alpha", instance.ModelKey);
         Assert.Equal(Matrix4x4.Identity, instance.Transform);
         Assert.Equal(ShadowkeyWorldLegend.GeometryElement, instance.Id);
+        Assert.Equal(AlphaPlacementRows.Select(static row => ShadowkeyWorldLegend.Element(ShadowkeyWorldLegend.PlacementFamily, row)),
+            instances.Skip(1).Select(static placed => placed.Id));
+        Assert.Equal(AlphaPlacementKeys, instances.Skip(1).Select(static placed => placed.ModelKey));
+        Assert.Equal(instances.Count, instances.Select(static placed => placed.Id).Distinct().Count());
+        Assert.All(instances.Skip(1), static placed => Assert.NotNull(placed.LocalBounds));
+        Assert.Equal(2f, instances[1].Transform.M11);
+        Assert.NotEqual(1f, instances[1].Transform.M11);
+        Assert.True(coordinates.TryFromWorld(instances[2].Transform.Translation, out var doorPoint));
+        var doorMarker = Assert.Single(map.Document.Layers.SelectMany(static layer => layer.Markers),
+            static marker => marker.Id == ShadowkeyWorldLegend.Element(ShadowkeyWorldLegend.PlacementFamily, 1));
+        Assert.Equal(new MapPoint(640, -128), doorPoint);
+        Assert.Equal(doorMarker.Position, doorPoint);
 
         var model = await scene.Document.Content!.LoadModelAsync(instance.ModelKey, token);
 
         Assert.NotNull(model);
         Assert.Equal("Alpha", model.Name);
-        Assert.Equal(AlphaPlacementRoots,
-            model.Nodes.Select(static node => node.Name).Where(static name => name.StartsWith("ent:", StringComparison.Ordinal))
-                .Order(StringComparer.Ordinal));
-        var door = Assert.Single(model.Nodes, static node => node.Name == "ent:1");
-        Assert.True(coordinates.TryFromWorld(door.LocalTransform.Translation, out var doorPoint));
-        var doorMarker = Assert.Single(map.Document.Layers.SelectMany(static layer => layer.Markers),
-            static marker => marker.Id == ShadowkeyWorldLegend.Element(ShadowkeyWorldLegend.PlacementFamily, 1));
-        Assert.Equal(new MapPoint(640, -128), doorPoint);
-        Assert.Equal(doorMarker.Position, doorPoint);
+        Assert.DoesNotContain(model.Nodes, static node => node.Name.StartsWith("ent:", StringComparison.Ordinal));
+        Assert.Single(model.Nodes, static node => node.Name == "sky");
 
         var terrain = Assert.Single(model.Nodes, static node => node.Name == "terrain");
         Assert.Equal(Matrix4x4.Identity, terrain.LocalTransform);
@@ -169,6 +191,58 @@ public sealed class ShadowkeyWorldSourceTests
         Assert.Null(await source.Content.LoadModelAsync("shadowkey/zone/nope", token));
         Assert.Null(await source.Content.LoadModelAsync("shadowkey/zone/alpha/extra", token));
         Assert.Null(await source.Content.LoadSpriteAsync("anything", token));
+
+        var slot = await source.Content.LoadModelAsync("shadowkey/slot/1/skin/1/frame/1", token);
+        Assert.NotNull(slot);
+        Assert.Equal("models.huge#1/skin/1/frame/1", slot.SourceIdentity);
+        Assert.Same(slot, await source.Content.LoadModelAsync("shadowkey/slot/1/skin/1/frame/1", token));
+        Assert.Null(await source.Content.LoadModelAsync("shadowkey/slot/0/skin/9", token));
+        Assert.Null(await source.Content.LoadModelAsync("shadowkey/slot/0/skin/00", token));
+        Assert.Null(await source.Content.LoadModelAsync("shadowkey/slot/0/skin/0/frame/0", token));
+        Assert.Null(await source.Content.LoadModelAsync("shadowkey/slot/7/skin/0", token));
+    }
+
+    /// <summary>
+    ///     Review D-1: the export path (the zone reader over alpha's <c>.zmp</c> with every companion and script beside it)
+    ///     and the world path (the source's zone state) give every row the same state: slot, skin, scale, name id and frame
+    ///     (near miss: the world path ignoring the scripts would give row 0 the .ent scale 256 and row 1 skin 0).
+    /// </summary>
+    [Fact]
+    public async Task TheExportAndWorldPaths_GiveTheSameState()
+    {
+        using var install = ShadowkeyWorldTestData.CreateInstall();
+        await using var source = ShadowkeyWorldSource.Open(install.Root);
+        var token = TestContext.Current.CancellationToken;
+        var catalog = await source.LoadCatalogAsync(token);
+        var map = await source.LoadMapAsync(Entry(catalog, "shadowkey/zone/alpha"), token);
+        Assert.NotNull(map);
+
+        await using var folder = new FolderAssetSource(install.Root);
+        var path = Path.Combine(install.Root, "alpha.zmp");
+        var item = new ModelSourceItem(folder, new AssetEntry(new AssetReference(folder.Id, "alpha.zmp"),
+            new FileInfo(path).Length, Provenance: path));
+        ModelReadResult read;
+        using (var input = File.OpenRead(path))
+        {
+            read = new ShadowkeyZoneModelReader().Read(item,
+                new ModelReadContext(item, input, new ShadowkeyModelTestSupport.NoCacheScope()), token);
+        }
+
+        var rows = read.Document.NativeStates.Where(static s => s.Kind == ShadowkeyModelNativeState.ZonePlacementsKind)
+            .SelectMany(static s => JsonNode.Parse(s.PayloadJson)!["records"]!.AsArray()).ToList();
+        Assert.Equal(map.State.Placements.Count, rows.Count);
+        for (var i = 0; i < rows.Count; i++)
+        {
+            var effective = rows[i]!["effective"]!;
+            var state = map.State.Placements[i];
+            Assert.Equal((state.Slot, state.Skin, (int)state.RawScale, (int)state.NameId, state.Frame),
+                (effective["slot"]?.GetValue<int>(), effective["skin"]!.GetValue<int>(),
+                    effective["rawScale"]!.GetValue<int>(), effective["nameId"]!.GetValue<int>(),
+                    effective["frame"]!.GetValue<int>()));
+        }
+
+        Assert.Equal((short)512, map.State.Placements[0].RawScale);
+        Assert.Equal(1, map.State.Placements[1].Skin);
     }
 
     /// <summary>

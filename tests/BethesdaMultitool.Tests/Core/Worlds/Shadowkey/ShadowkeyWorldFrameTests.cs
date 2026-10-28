@@ -66,18 +66,28 @@ public sealed class ShadowkeyWorldFrameTests
     }
 
     /// <summary>
-    ///     A trigger over tiles (2, 1) to (3, 2), both inclusive, covers map (512, -768, 512, 512) and centers at
-    ///     (768, -512); a degenerate one (X0 past X1) has no rectangle and keeps the center formula.
+    ///     A trigger is the cells the game tests (R15): grid height 8, stored (1, 2, 3, 5) is columns 1 and 2, rows 8 - 5 = 3
+    ///     to 8 - 2 - 1 = 5, map (256, -1536, 512, 768), centered at (512, -1152). Review D-12: each single-change rival
+    ///     is another rectangle (inclusive and flipped (256, -1792, 768, 1024); half-open and unflipped (256, -1280, 512,
+    ///     768); the former inclusive and unflipped (256, -1536, 768, 1024)). A rectangle with X1 == X0 holds no cell and has
+    ///     none; the center formula still places its dot.
     /// </summary>
     [Fact]
-    public void Triggers_CoverWholeTilesInclusive()
+    public void Triggers_AreTheCellsTheGameTests()
     {
-        var trigger = new ShadowkeyTriggerZone(2, 1, 3, 2, "start");
-        var degenerate = new ShadowkeyTriggerZone(3, 0, 2, 0, string.Empty);
+        var trigger = new ShadowkeyTriggerZone(1, 2, 3, 5, "door");
+        var degenerate = new ShadowkeyTriggerZone(3, 0, 3, 2, string.Empty);
 
-        Assert.Equal(new MapRectangle(512, -768, 512, 512), ShadowkeyWorldFrame.TriggerBounds(trigger));
-        Assert.Equal(new MapPoint(768, -512), ShadowkeyWorldMarkers.TriggerCenter(trigger));
-        Assert.Null(ShadowkeyWorldFrame.TriggerBounds(degenerate));
-        Assert.Equal(new MapPoint(768, -128), ShadowkeyWorldMarkers.TriggerCenter(degenerate));
+        var bounds = ShadowkeyWorldFrame.TriggerBounds(trigger, 8);
+
+        Assert.Equal(new MapRectangle(256, -1536, 512, 768), bounds);
+        Assert.NotEqual(new MapRectangle(256, -1792, 768, 1024), bounds);
+        Assert.NotEqual(new MapRectangle(256, -1280, 512, 768), bounds);
+        Assert.NotEqual(new MapRectangle(256, -1536, 768, 1024), bounds);
+        Assert.Equal(new MapPoint(512, -1152), ShadowkeyWorldMarkers.TriggerCenter(trigger, 8));
+        Assert.True(ShadowkeyWorldFrame.TryGetCell(new MapPoint(256 + 1, -(3 * 256) - 1), 4, 8, out var column, out var row));
+        Assert.Equal((1, 3), (column, row));
+        Assert.Null(ShadowkeyWorldFrame.TriggerBounds(degenerate, 8));
+        Assert.Equal(new MapPoint(768, -1792), ShadowkeyWorldMarkers.TriggerCenter(degenerate, 8));
     }
 }

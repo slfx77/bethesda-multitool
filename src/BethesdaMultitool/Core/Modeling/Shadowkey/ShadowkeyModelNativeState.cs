@@ -32,7 +32,8 @@ namespace BethesdaMultitool.Core.Modeling.Shadowkey;
 ///         <c>.sta</c> records, the placements and the terrain (<see cref="ZoneTerrainKind" />: the rules it was built by,
 ///         its faces and triangles per node and kind, the folds and the light variants). The prototype and placement rows
 ///         split by record range
-///         (<see cref="PrototypesPerRow" />, <see cref="PlacementsPerRow" />) so no payload approaches
+///         (<see cref="PrototypesPerRow" />, <see cref="PlacementsPerRow" />); placement rows also split at the
+///         serialized character budget so variable-length script state stays within
 ///         <see cref="SceneNativeState.MaximumPayloadCharacters" /> (azra's 11,828 prototypes are about 0.8 M characters in
 ///         one piece).
 ///     </para>
@@ -49,6 +50,14 @@ internal static class ShadowkeyModelNativeState
 
     /// <summary>The payload schema version of the zone cells, prototypes, surfaces and terrain rows (2026-10-26).</summary>
     public const int ZoneReadPayloadVersion = 2;
+
+    /// <summary>
+    ///     The payload schema version of the zone placements rows (review D-15: their own constant). Version 2
+    ///     (2026-10-28) adds each record's script state (<c>created</c>, <c>scriptStatus</c>, <c>scriptPath</c>,
+    ///     <c>init</c> and <c>effective</c>); a row of a document read without scripts (the world view's zone instance)
+    ///     carries none of them and stays version 1.
+    /// </summary>
+    public const int ZonePlacementsPayloadVersion = 2;
 
     /// <summary>The mesh header row kind.</summary>
     public const string MeshHeaderKind = "bmt.shadowkey.mesh.header";
@@ -112,7 +121,7 @@ internal static class ShadowkeyModelNativeState
     /// <summary>Prototype records per row.</summary>
     public const int PrototypesPerRow = 2048;
 
-    /// <summary>Placements per row.</summary>
+    /// <summary>Maximum placements per row; script state can require smaller rows.</summary>
     public const int PlacementsPerRow = 1024;
 
     /// <summary>
@@ -402,6 +411,20 @@ internal static class ShadowkeyModelNativeState
     public static IReadOnlyList<SceneNativeState> Zone(ShadowkeyZoneSet zone, IReadOnlyList<ShadowkeyZonePlacement> placements,
         ModelNativeDetail detail, ShadowkeyZoneTerrainResult terrain, int terrainNodeOffset)
     {
+        return Zone(zone, placements, null, detail, terrain, terrainNodeOffset);
+    }
+
+    /// <summary>The zone rows with each placement's script state (see the type remarks).</summary>
+    /// <param name="zone">The zone set.</param>
+    /// <param name="placements">Each placement's chain.</param>
+    /// <param name="states">Each placement's script state, or null for a read without scripts.</param>
+    /// <param name="detail">Whether raw bytes are retained.</param>
+    /// <param name="terrain">The terrain document's result, for the terrain row.</param>
+    /// <param name="terrainNodeOffset">The terrain placement's first node in the composed document.</param>
+    public static IReadOnlyList<SceneNativeState> Zone(ShadowkeyZoneSet zone, IReadOnlyList<ShadowkeyZonePlacement> placements,
+        IReadOnlyList<ShadowkeyPlacementState>? states, ModelNativeDetail detail, ShadowkeyZoneTerrainResult terrain,
+        int terrainNodeOffset)
+    {
         ArgumentNullException.ThrowIfNull(zone);
         ArgumentNullException.ThrowIfNull(placements);
         ArgumentNullException.ThrowIfNull(terrain);
@@ -438,14 +461,13 @@ internal static class ShadowkeyModelNativeState
         if (zone.Sta is { } sta)
         {
             rows.Add(new SceneNativeState(document, ZoneStaKind, PayloadVersion,
-                Entities(sta.Entities, 0, sta.Entities.Count, null).ToJsonString(), zone.Location(zone.Stem + ".sta")));
+                Entities(sta.Entities, 0, sta.Entities.Count, null, null).ToJsonString(), zone.Location(zone.Stem + ".sta")));
         }
 
-        for (var first = 0; first < zone.Placements.Entities.Count; first += PlacementsPerRow)
+        foreach (var payload in PlacementPayloads(zone.Placements.Entities, placements, states))
         {
-            rows.Add(new SceneNativeState(document, ZonePlacementsKind, PayloadVersion,
-                Entities(zone.Placements.Entities, first,
-                    Math.Min(PlacementsPerRow, zone.Placements.Entities.Count - first), placements).ToJsonString(),
+            rows.Add(new SceneNativeState(document, ZonePlacementsKind,
+                states is null ? PayloadVersion : ZonePlacementsPayloadVersion, payload,
                 zone.Location(zone.Stem + ".ent")));
         }
 
@@ -731,39 +753,93 @@ internal static class ShadowkeyModelNativeState
     }
 
     private static JsonObject Entities(IReadOnlyList<ShadowkeyEntity> entities, int first, int count,
-        IReadOnlyList<ShadowkeyZonePlacement>? placements)
+        IReadOnlyList<ShadowkeyZonePlacement>? placements, IReadOnlyList<ShadowkeyPlacementState>? states)
     {
         var rows = new JsonArray();
         for (var i = first; i < first + count; i++)
         {
-            var entity = entities[i];
-            var row = new JsonObject
-            {
-                ["index"] = i,
-                ["rawX"] = entity.RawX,
-                ["rawY"] = entity.RawY,
-                ["rawZ"] = entity.RawZ,
-                ["angles"] = new JsonArray(entity.Angle0, entity.Angle1, entity.Angle2),
-                ["rawScale"] = entity.RawScale,
-                ["entity"] = entity.EntityId,
-                ["name"] = entity.Name,
-                ["script"] = entity.Script
-            };
-            if (placements is not null)
-            {
-                var placement = placements[i];
-                row["slot"] = placement.Slot;
-                row["resolved"] = placement.IsResolved;
-                row["cameraStart"] = placement.IsCameraStart;
-                row["composed"] = placement.IsComposed;
-                row["drawnHeight"] = unchecked((short)entity.RawZ) - ShadowkeyModelUnits.PlacedOriginDrop;
-                row["entityKind"] = placement.Definition?.Kind;
-                row["entityName"] = placement.Definition?.Name;
-            }
-
-            rows.Add((JsonNode)row);
+            rows.Add(Entity(entities, i, placements, states));
         }
 
+        return EntityPayload(first, count, rows);
+    }
+
+    /// <summary>Splits placements without truncating variable-length script expressions or notes.</summary>
+    private static IEnumerable<string> PlacementPayloads(IReadOnlyList<ShadowkeyEntity> entities,
+        IReadOnlyList<ShadowkeyZonePlacement> placements, IReadOnlyList<ShadowkeyPlacementState>? states)
+    {
+        var first = 0;
+        while (first < entities.Count)
+        {
+            var records = new JsonArray();
+            // Reserve the largest count field up front; the final count cannot make this envelope longer.
+            var payload = EntityPayload(first, PlacementsPerRow, records);
+            var characters = payload.ToJsonString().Length;
+            while (first + records.Count < entities.Count && records.Count < PlacementsPerRow)
+            {
+                var index = first + records.Count;
+                var record = Entity(entities, index, placements, states);
+                // Serializing each record measures escaped JSON, not the shorter source strings. The complete
+                // growing array is serialized only once, after the row is closed, avoiding quadratic work.
+                var additional = record.ToJsonString().Length + (records.Count == 0 ? 0 : 1);
+                if (additional > SceneNativeState.MaximumPayloadCharacters - characters)
+                {
+                    if (records.Count == 0)
+                    {
+                        throw new InvalidDataException($"Shadowkey placement {index} cannot fit its native-state payload budget.");
+                    }
+
+                    break;
+                }
+
+                records.Add(record);
+                characters += additional;
+            }
+
+            payload["count"] = records.Count;
+            yield return payload.ToJsonString();
+            first += records.Count;
+        }
+    }
+
+    private static JsonObject Entity(IReadOnlyList<ShadowkeyEntity> entities, int i,
+        IReadOnlyList<ShadowkeyZonePlacement>? placements, IReadOnlyList<ShadowkeyPlacementState>? states)
+    {
+        var entity = entities[i];
+        var row = new JsonObject
+        {
+            ["index"] = i,
+            ["rawX"] = entity.RawX,
+            ["rawY"] = entity.RawY,
+            ["rawZ"] = entity.RawZ,
+            ["angles"] = new JsonArray(entity.Angle0, entity.Angle1, entity.Angle2),
+            ["rawScale"] = entity.RawScale,
+            ["entity"] = entity.EntityId,
+            ["name"] = entity.Name,
+            ["script"] = entity.Script
+        };
+        if (placements is not null)
+        {
+            var placement = placements[i];
+            row["slot"] = placement.Slot;
+            row["resolved"] = placement.IsResolved;
+            row["cameraStart"] = placement.IsCameraStart;
+            row["composed"] = placement.IsComposed;
+            row["drawnHeight"] = unchecked((short)entity.RawZ) - ShadowkeyModelUnits.PlacedOriginDrop;
+            row["entityKind"] = placement.Definition?.Kind;
+            row["entityName"] = placement.Definition?.Name;
+        }
+
+        if (states is not null)
+        {
+            AddState(row, states[i]);
+        }
+
+        return row;
+    }
+
+    private static JsonObject EntityPayload(int first, int count, JsonArray rows)
+    {
         return new JsonObject
         {
             ["first"] = first,
@@ -774,6 +850,41 @@ internal static class ShadowkeyModelNativeState
                        "6r51.app 0x10073A70), u16 8.8 scale; the drawn origin is 64 below z (drawnHeight, 0x10057190); " +
                        "id-1 rows are the camera start (0x10025C64) and rows below 1 create nothing, neither composed; " +
                        "the alignment hole is 0xCCCC fill"
+        };
+    }
+
+    /// <summary>A record's script state: what the row's Init sets and the state the zone draws (version 2).</summary>
+    private static void AddState(JsonObject row, ShadowkeyPlacementState state)
+    {
+        row["created"] = state.IsCreated;
+        row["scriptStatus"] = state.ScriptStatus.ToString();
+        row["scriptPath"] = state.ScriptStatus == ShadowkeyScriptStatus.Loaded ? state.ScriptPath : null;
+        if (state.Init is { } init)
+        {
+            row["init"] = new JsonObject
+            {
+                ["skin"] = init.Skin,
+                ["scale"] = init.Scale,
+                ["scaleExpression"] = init.ScaleExpression,
+                ["model"] = init.Model,
+                ["nameId"] = init.NameId,
+                ["nameRefusal"] = init.NameRefusal,
+                ["playAnimation"] = init.PlayAnimation,
+                ["hidden"] = init.Hidden,
+                ["notApplied"] = init.Notes.Count
+            };
+        }
+
+        row["effective"] = new JsonObject
+        {
+            ["slot"] = state.Slot,
+            ["skin"] = state.Skin,
+            ["rawScale"] = state.RawScale,
+            ["nameId"] = state.NameId,
+            ["name"] = state.Name,
+            ["frame"] = state.Frame,
+            ["hidden"] = state.Hidden,
+            ["notes"] = new JsonArray(state.Notes.Select(static note => (JsonNode?)JsonValue.Create(note)).ToArray())
         };
     }
 

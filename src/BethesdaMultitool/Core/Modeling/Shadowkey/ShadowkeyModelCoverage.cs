@@ -51,7 +51,8 @@ internal static class ShadowkeyModelCoverage
         "reaches, those an interior cell or a border cell beside one uses, and, when there are any, the rest), bytes 33 " +
         "and 34 of its records, the .sur rows (and their scroll, when a surface scrolls), " +
         "one element per .ztx texture, the .pal, .zlu, .zfg and .zsk, one element per .ent placement, the .zon, .pth, " +
-        ".stn and .sta files, and the zone's model list.";
+        ".stn and .sta files, the zone's model list, and one element per script a created row loads with one for what " +
+        "the scripts hold beyond their Init literals.";
 
     /// <summary>The NativeOnly reasons of the zone census.</summary>
     public static IReadOnlyDictionary<string, string> ZoneReasons { get; } = new Dictionary<string, string>(StringComparer.Ordinal)
@@ -68,8 +69,22 @@ internal static class ShadowkeyModelCoverage
         ["zon"] = "markers wait for the cut-2 marker contract (bmt.shadowkey.zone.triggers)",
         ["pth"] = "markers wait for the cut-2 marker contract (bmt.shadowkey.zone.paths)",
         ["stn"] = "markers wait for the cut-2 marker contract (bmt.shadowkey.zone.locks)",
-        ["sta"] = "markers wait for the cut-2 marker contract (bmt.shadowkey.zone.sta)"
+        ["sta"] = "markers wait for the cut-2 marker contract (bmt.shadowkey.zone.sta)",
+        [ScriptCallsOutsideInitIdentity] =
+            "calls outside Init, conditional Init calls, calls on other entities and non-literal arguments are not run " +
+            "(the static zone is the state before the first tick); each row's Init literals are in " +
+            "bmt.shadowkey.zone.placements (init)"
     };
+
+    /// <summary>The census identity of what the loaded scripts hold beyond their Init literals.</summary>
+    public const string ScriptCallsOutsideInitIdentity = "script-calls-outside-init";
+
+    /// <summary>The census identity of one loaded script, by its normalized path.</summary>
+    public static string ScriptIdentity(string path)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        return "script:" + path;
+    }
 
     /// <summary>The NativeOnly reason of a skin's rows the game never shows (a skin taller than wide).</summary>
     public const string UnshownRowsReason =
@@ -151,7 +166,20 @@ internal static class ShadowkeyModelCoverage
     public static IReadOnlyList<(string Identity, string? Reason)> ZoneIdentities(int textureCount,
         IReadOnlyList<ShadowkeyZonePlacement> placements, bool hasSta, bool hasUnplacedPrototypes, bool hasScrollingSurface)
     {
+        return ZoneIdentities(textureCount, placements, hasSta, hasUnplacedPrototypes, hasScrollingSurface, []);
+    }
+
+    /// <summary>
+    ///     The zone census identities with the loaded scripts (<paramref name="scripts" />, normalized paths in ordinal
+    ///     order): after the model list one Typed element per script (its Init literals reach the placements) and, when
+    ///     there is any, <see cref="ScriptCallsOutsideInitIdentity" /> (NativeOnly).
+    /// </summary>
+    public static IReadOnlyList<(string Identity, string? Reason)> ZoneIdentities(int textureCount,
+        IReadOnlyList<ShadowkeyZonePlacement> placements, bool hasSta, bool hasUnplacedPrototypes, bool hasScrollingSurface,
+        IReadOnlyList<string> scripts)
+    {
         ArgumentNullException.ThrowIfNull(placements);
+        ArgumentNullException.ThrowIfNull(scripts);
         var rows = new List<(string, string?)> { Row("zmp:header"), Row("zmp:cells"), Row("zcp:heights") };
         if (hasUnplacedPrototypes)
         {
@@ -188,6 +216,16 @@ internal static class ShadowkeyModelCoverage
         }
 
         rows.Add(Row("models-list"));
+        foreach (var script in scripts)
+        {
+            rows.Add((ScriptIdentity(script), null));
+        }
+
+        if (scripts.Count > 0)
+        {
+            rows.Add(Row(ScriptCallsOutsideInitIdentity));
+        }
+
         return rows.AsReadOnly();
     }
 
@@ -196,9 +234,18 @@ internal static class ShadowkeyModelCoverage
         IReadOnlyList<ShadowkeyZonePlacement> placements, bool hasSta, bool hasUnplacedPrototypes,
         bool hasScrollingSurface, CancellationToken cancellationToken)
     {
+        return Zone(source, textureCount, placements, hasSta, hasUnplacedPrototypes, hasScrollingSurface, [],
+            cancellationToken);
+    }
+
+    /// <summary>The zone census with the loaded scripts (see <see cref="ZoneIdentities(int, IReadOnlyList{ShadowkeyZonePlacement}, bool, bool, bool, IReadOnlyList{string})" />).</summary>
+    public static ModelSourceCoverage Zone(AssetReference source, int textureCount,
+        IReadOnlyList<ShadowkeyZonePlacement> placements, bool hasSta, bool hasUnplacedPrototypes,
+        bool hasScrollingSurface, IReadOnlyList<string> scripts, CancellationToken cancellationToken)
+    {
         ArgumentNullException.ThrowIfNull(source);
         return Build(source, ZoneEvidence, ZoneElementKind,
-            ZoneIdentities(textureCount, placements, hasSta, hasUnplacedPrototypes, hasScrollingSurface),
+            ZoneIdentities(textureCount, placements, hasSta, hasUnplacedPrototypes, hasScrollingSurface, scripts),
             cancellationToken);
     }
 

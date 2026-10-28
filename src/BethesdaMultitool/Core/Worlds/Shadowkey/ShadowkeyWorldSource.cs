@@ -1,4 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
+using System.Text;
+using BethesdaMultitool.Core.Formats.Travels.Shadowkey;
 using BethesdaMultitool.Core.Modeling;
 using BethesdaMultitool.Core.Modeling.Shadowkey;
 using Slfx77.Multitool.Core.Assets;
@@ -10,9 +12,9 @@ namespace BethesdaMultitool.Core.Worlds.Shadowkey;
 
 /// <summary>
 ///     The Shadowkey adapter of the one world viewer (slice S6): the catalog of a Shadowkey application directory's zones,
-///     and per zone its map document (the grid's rasters, structured placement, trigger and path markers, legend, cell
-///     grid) and its scene document (the zone reader's composed geometry by key, the start pose), sharing one frame
-///     (<see cref="ShadowkeyWorldFrame" />).
+///     and per zone its map document (the grid's rasters, structured placement, start, arrival, trigger and path markers,
+///     legend, cell grid) and its scene document (the zone reader's geometry and one instance per created placement by
+///     key, the start pose), sharing one frame (<see cref="ShadowkeyWorldFrame" />).
 /// </summary>
 /// <remarks>
 ///     <para>
@@ -23,8 +25,18 @@ namespace BethesdaMultitool.Core.Worlds.Shadowkey;
 ///         <see cref="ShadowkeyZoneModelReader" />
 ///         (<c>bmt.shadowkey.zone</c>) over the zone's <c>.zmp</c> as an item of a folder source over the application
 ///         directory, its companions resolved by Shared's within-source resolver (the files beside it), exactly as
-///         <c>mesh info &lt;zone&gt;.zmp</c> reads a zone (<c>BethesdaModelWorkflow.IsSiblingCompanionInput</c>). No new
-///         parser.
+///         <c>mesh info &lt;zone&gt;.zmp</c> reads a zone (<c>BethesdaModelWorkflow.IsSiblingCompanionInput</c>), through
+///         <see cref="ShadowkeyZoneModelReader.ReadGeometry" /> (the terrain and the sky); each placement is the
+///         Placement-shape document of its slot, skin and frame from the install's pack
+///         (<see cref="ShadowkeyZoneComposition.SlotDocument(ShadowkeyModelPack, AssetReference, int, int, int, CancellationToken)" />),
+///         by its key <see cref="ShadowkeyWorldIds.Slot" />, cached up to <see cref="SlotDocumentCacheCapacity" /> documents.
+///     </para>
+///     <para>
+///         <b>Script state</b> (2026-10-28, docs/formats/shadowkey-6r51-script-state-20261028.md). A zone's
+///         <see cref="ShadowkeyWorldZoneState" /> (its rows' Init state, its start, the arrivals into it and the loads its
+///         trigger labels reach) is built once, on the zone's first map or scene load, from the install's scripts
+///         (<see cref="ShadowkeyWorldScripts" />), its pack and <c>stringtable.eng</c>, and kept for the source's
+///         generation: a reloaded install is a new source, so a new state (review D-3).
 ///     </para>
 ///     <para>
 ///         <b>Lifetime and threading.</b> <see cref="Open" /> touches nothing but the directory's existence;
@@ -45,8 +57,18 @@ internal sealed class ShadowkeyWorldSource : IWorldCatalogSource, IAsyncDisposab
     // from the disposed flag, not from the semaphore.
     private readonly SemaphoreSlim _gate = new(1, 1);
     private volatile ShadowkeyWorldCatalogResult? _catalog;
+    private readonly Dictionary<string, ShadowkeyWorldZoneState> _states = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, ModelDocument> _slotDocuments = new(StringComparer.Ordinal);
+    private readonly Queue<string> _slotOrder = new();
+    private readonly List<string> _installNotes = [];
     private bool _disposed;
     private ShadowkeyWorldInstall? _install;
+    private ShadowkeyWorldScripts? _scripts;
+    private ShadowkeyModelPack? _pack;
+    private AssetReference? _packReference;
+    private bool _packRead;
+    private ShadowkeyStringTable? _strings;
+    private bool _stringsRead;
 
     private ShadowkeyWorldSource(string root, long generation)
     {
@@ -57,6 +79,12 @@ internal sealed class ShadowkeyWorldSource : IWorldCatalogSource, IAsyncDisposab
 
     /// <summary>The Shadowkey application directory (<c>system\apps\6R51</c>).</summary>
     public string Root { get; }
+
+    /// <summary>
+    ///     The most Placement-shape documents the source keeps (the oldest is dropped first). Retail needs 246 (slot, skin)
+    ///     pairs plus 2 frame variants over all 21 zones.
+    /// </summary>
+    public const int SlotDocumentCacheCapacity = 512;
 
     /// <inheritdoc />
     public long CurrentGeneration { get; }
@@ -147,7 +175,8 @@ internal sealed class ShadowkeyWorldSource : IWorldCatalogSource, IAsyncDisposab
         }
 
         var install = _install ?? throw new InvalidOperationException("The Shadowkey world catalog has not been loaded.");
-        return await RunAsync(token => ShadowkeyWorldMapBuilder.Build(zone, install, this, CurrentGeneration, token),
+        return await RunAsync(
+            token => ShadowkeyWorldMapBuilder.Build(zone, State(zone, token), install, this, CurrentGeneration, token),
             cancellationToken).ConfigureAwait(false);
     }
 
@@ -167,27 +196,166 @@ internal sealed class ShadowkeyWorldSource : IWorldCatalogSource, IAsyncDisposab
             return null;
         }
 
-        return await RunAsync(_ => ShadowkeyWorldSceneBuilder.Build(zone, Content), cancellationToken)
-            .ConfigureAwait(false);
+        return await RunAsync(token => ShadowkeyWorldSceneBuilder.Build(zone, State(zone, token), Content),
+            cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
-    ///     Builds the model document a scene's model key names: the zone's composition by the zone reader, with decoded
-    ///     textures (<see cref="ModelReadPurpose.Preview" />).
+    ///     Builds the model document a scene's model key names: for a zone identity the zone's geometry by the zone reader
+    ///     (<see cref="ShadowkeyZoneModelReader.ReadGeometry" />, with decoded textures, <see cref="ModelReadPurpose.Preview" />),
+    ///     for a slot key (<see cref="ShadowkeyWorldIds.TryParseSlot" />) the Placement-shape document of that slot, skin and
+    ///     frame from the install's pack.
     /// </summary>
-    /// <param name="modelKey">A zone identity.</param>
+    /// <param name="modelKey">A zone identity or a slot key.</param>
     /// <param name="cancellationToken">Cancels the read.</param>
-    /// <returns>The model, or null for a key the loaded catalog does not hold as a zone with a 3D view.</returns>
+    /// <returns>
+    ///     The model, or null for a key the loaded catalog does not hold as a zone with a 3D view, or a slot the pack does not
+    ///     hold, or a skin or frame past its record.
+    /// </returns>
     internal async ValueTask<ModelDocument?> LoadModelAsync(string modelKey, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(modelKey);
-        if (_catalog is not { } catalog || !ShadowkeyWorldIds.TryParseZone(modelKey, out var key) ||
-            !catalog.Zones.TryGetValue(key, out var zone) || !zone.HasScene)
+        if (_catalog is not { } catalog)
+        {
+            return null;
+        }
+
+        if (ShadowkeyWorldIds.TryParseSlot(modelKey, out var slot, out var skin, out var frame))
+        {
+            return await RunAsync(token => SlotModel(modelKey, slot, skin, frame, token), cancellationToken)
+                .ConfigureAwait(false);
+        }
+
+        if (!ShadowkeyWorldIds.TryParseZone(modelKey, out var key) || !catalog.Zones.TryGetValue(key, out var zone) ||
+            !zone.HasScene)
         {
             return null;
         }
 
         return await RunTaskAsync(token => ReadModelAsync(zone, token), cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    ///     The script state of a zone (see the type remarks), built on first need; the caller holds the gate (every load
+    ///     runs under it).
+    /// </summary>
+    /// <param name="zone">The zone, which shows a map.</param>
+    /// <param name="cancellationToken">Cancels the first build.</param>
+    /// <returns>The state.</returns>
+    internal ShadowkeyWorldZoneState State(ShadowkeyWorldZone zone, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(zone);
+        if (_states.TryGetValue(zone.Key, out var cached))
+        {
+            return cached;
+        }
+
+        var install = _install ?? throw new InvalidOperationException("The Shadowkey world catalog has not been loaded.");
+        _scripts ??= new ShadowkeyWorldScripts(install);
+        var pack = Pack(install);
+        var strings = Strings(install);
+        var notes = _installNotes.Concat(install.ScriptNotes).Concat(_scripts.Notes).ToList().AsReadOnly();
+        var state = ShadowkeyWorldZoneState.Build(zone, pack, _scripts, strings, notes, cancellationToken);
+        _states[zone.Key] = state;
+        return state;
+    }
+
+    /// <summary>The install's model pack, parsed once; null when the install holds none or it does not read (noted).</summary>
+    private ShadowkeyModelPack? Pack(ShadowkeyWorldInstall install)
+    {
+        if (_packRead)
+        {
+            return _pack;
+        }
+
+        _packRead = true;
+        try
+        {
+            var index = install.Read(ShadowkeyWorldInstall.PackIndexFileName);
+            var huge = install.Read(ShadowkeyWorldInstall.PackFileName);
+            if (index is null || huge is null)
+            {
+                _installNotes.Add("the install holds no " + ShadowkeyWorldInstall.PackIndexFileName + " and " +
+                                  ShadowkeyWorldInstall.PackFileName + "; no placement state resolves a mesh");
+                return null;
+            }
+
+            var names = install.Read("models.txt");
+            _pack = ShadowkeyModelPack.Parse(index, huge, names is null ? null : Encoding.Latin1.GetString(names),
+                ShadowkeyWorldInstall.PackFileName);
+            var folder = new FolderAssetSource(Root);
+            try
+            {
+                _packReference = new AssetReference(folder.Id,
+                    Path.GetFileName(install.Find(ShadowkeyWorldInstall.PackFileName)) ?? ShadowkeyWorldInstall.PackFileName);
+            }
+            finally
+            {
+                folder.DisposeAsync().AsTask().GetAwaiter().GetResult();
+            }
+        }
+        catch (Exception error) when (error is InvalidDataException or IOException or UnauthorizedAccessException)
+        {
+            _installNotes.Add(ShadowkeyWorldInstall.PackFileName + " does not read: " + error.Message);
+            _pack = null;
+        }
+
+        return _pack;
+    }
+
+    /// <summary>The install's <c>stringtable.eng</c> (owner call O6), parsed once; null when absent or unreadable (noted).</summary>
+    private ShadowkeyStringTable? Strings(ShadowkeyWorldInstall install)
+    {
+        if (_stringsRead)
+        {
+            return _strings;
+        }
+
+        _stringsRead = true;
+        try
+        {
+            if (install.Read(ShadowkeyZoneSet.StringTableFileName) is { } bytes)
+            {
+                _strings = ShadowkeyStringTable.Parse(bytes, ShadowkeyZoneSet.StringTableFileName);
+            }
+            else
+            {
+                _installNotes.Add("the install holds no " + ShadowkeyZoneSet.StringTableFileName + "; no in-game name is read");
+            }
+        }
+        catch (Exception error) when (error is InvalidDataException or IOException or UnauthorizedAccessException)
+        {
+            _installNotes.Add(ShadowkeyZoneSet.StringTableFileName + " does not read: " + error.Message);
+        }
+
+        return _strings;
+    }
+
+    /// <summary>The cached Placement-shape document of a slot key, or null (see <see cref="LoadModelAsync" />).</summary>
+    private ModelDocument? SlotModel(string key, int slot, int skin, int frame, CancellationToken cancellationToken)
+    {
+        if (_slotDocuments.TryGetValue(key, out var cached))
+        {
+            return cached;
+        }
+
+        var install = _install ?? throw new InvalidOperationException("The Shadowkey world catalog has not been loaded.");
+        if (Pack(install) is not { } pack || _packReference is not { } reference || slot >= pack.Count ||
+            pack.Entries[slot].IsEmpty || pack.GetMesh(slot) is not { } mesh || skin >= mesh.Textures.Skins.Count ||
+            frame >= Math.Max(mesh.FrameCount, 1))
+        {
+            return null;
+        }
+
+        var document = ShadowkeyZoneComposition.SlotDocument(pack, reference, slot, skin, frame, cancellationToken);
+        if (_slotDocuments.Count >= SlotDocumentCacheCapacity && _slotOrder.TryDequeue(out var oldest))
+        {
+            _slotDocuments.Remove(oldest);
+        }
+
+        _slotDocuments[key] = document;
+        _slotOrder.Enqueue(key);
+        return document;
     }
 
     /// <inheritdoc />
@@ -251,8 +419,9 @@ internal sealed class ShadowkeyWorldSource : IWorldCatalogSource, IAsyncDisposab
     }
 
     /// <summary>
-    ///     Reads one zone through the zone reader: the zone's <c>.zmp</c> as the item of a folder source over the application
-    ///     directory, Shared's within-source companion resolution (the <c>.zmp</c>'s siblings), and a fresh cache scope.
+    ///     Reads one zone's geometry through the zone reader (<see cref="ShadowkeyZoneModelReader.ReadGeometry" />): the zone's
+    ///     <c>.zmp</c> as the item of a folder source over the application directory, Shared's within-source companion
+    ///     resolution (the <c>.zmp</c>'s siblings), and a fresh cache scope.
     /// </summary>
     private async Task<ModelDocument> ReadModelAsync(ShadowkeyWorldZone zone, CancellationToken cancellationToken)
     {
@@ -272,7 +441,7 @@ internal sealed class ShadowkeyWorldSource : IWorldCatalogSource, IAsyncDisposab
                 using var input = new MemoryStream(bytes, false);
                 var context = new ModelReadContext(item, input, cache, ModelNativeDetail.Metadata, null, null,
                     ModelReadPurpose.Preview);
-                return new ShadowkeyZoneModelReader().Read(item, context, cancellationToken).Document;
+                return ShadowkeyZoneModelReader.ReadGeometry(item, context, cancellationToken);
             }
             finally
             {

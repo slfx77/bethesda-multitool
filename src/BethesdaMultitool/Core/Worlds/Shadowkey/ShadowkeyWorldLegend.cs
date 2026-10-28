@@ -15,17 +15,20 @@ namespace BethesdaMultitool.Core.Worlds.Shadowkey;
 ///         id names (<see cref="ShadowkeyEntityDef.Kind" />, whose names were measured from the scripts each kind points at):
 ///         monsters and NPCs (2), merchants (7), doors (11), trapped doors and chests (12), loot containers (8), traps (10),
 ///         items (3 loose item, 4 weapon, 5 spell, 6 armour, 9 consumable, 14 spell upgrade scroll, 15 shield, 16 special
-///         weapon), static props (1, off by default: 5,507 of the 8,258 retail placements), any other kind, and placements
-///         whose id <c>entities.txt</c> does not hold. Swatches follow the World tab's category palette: OKLCH lightness 0.72
-///         and chroma 0.22 on spaced hues (<see cref="FormatRegistry.OklchToArgb" />).
+///         weapon), static props (1, off by default: 5,465 of the 8,258 retail placements), any other kind, and placements
+///         whose id <c>entities.txt</c> does not hold; then (2026-10-28) the player start (the <c>.ent</c> id-1 rows, 42
+///         retail, whatever kind their id names) and the arrivals the scripts store (<c>SetCameraStart</c>, 49 retail).
+///         Swatches follow the World tab's category palette: OKLCH lightness 0.72 and chroma 0.22 on spaced hues
+///         (<see cref="FormatRegistry.OklchToArgb" />).
 ///     </para>
 ///     <para>
 ///         Element identities (<see cref="MapMarker.Id" />, <c>WorldSceneInstance.Id</c>) name the source row, not the
 ///         category, so they stay stable if a kind moves between categories: the top byte is the family (1 an <c>.ent</c>
-///         row, 2 a <c>.zon</c> row, 3 a <c>.pth</c> point), the low 56 bits the row's ordinal in its file, or for a path
-///         point its path's ordinal above bit 24 and the point's ordinal below. The zone's composed geometry, the scene's
-///         one instance, is <see cref="GeometryElement" /> (top byte 0x40). Identities are unique within a document and
-///         stable across loads of the same files.
+///         row, 2 a <c>.zon</c> row, 3 a <c>.pth</c> point, 4 an arrival into the zone), the low 56 bits the row's ordinal
+///         in its file (an arrival's in the zone's arrival list), or for a path point its path's ordinal above bit 24 and
+///         the point's ordinal below. A placed row's scene instance carries its marker's identity, so one selection holds
+///         across 2D and 3D; the zone's geometry, the scene's first instance, is <see cref="GeometryElement" /> (top byte
+///         0x40). Identities are unique within a document and stable across loads of the same files.
 ///     </para>
 /// </remarks>
 internal static class ShadowkeyWorldLegend
@@ -66,6 +69,12 @@ internal static class ShadowkeyWorldLegend
     /// <summary>Placements whose id <c>entities.txt</c> does not hold.</summary>
     public const int Unresolved = 11;
 
+    /// <summary>The player start: the <c>.ent</c> rows with entity id 1 (InitLevel places the camera at the last).</summary>
+    public const int PlayerStart = 12;
+
+    /// <summary>The arrivals the scripts store (<c>GetPlayer().SetCameraStart</c> after a level load).</summary>
+    public const int Arrival = 13;
+
     /// <summary>The family of an <c>.ent</c> row.</summary>
     public const int PlacementFamily = 1;
 
@@ -74,6 +83,9 @@ internal static class ShadowkeyWorldLegend
 
     /// <summary>The family of a <c>.pth</c> point.</summary>
     public const int PathFamily = 3;
+
+    /// <summary>The family of an arrival into the zone (ordinal: its index in the zone's arrival list).</summary>
+    public const int ArrivalFamily = 4;
 
     /// <summary>The element identity of a zone's composed geometry, its scene's one instance.</summary>
     public const ulong GeometryElement = 0x4000_0000_0000_0000UL;
@@ -95,7 +107,9 @@ internal static class ShadowkeyWorldLegend
         new MapCategory("shadowkey.item", "Items", Swatch(200)),
         new MapCategory("shadowkey.prop", "Static props", Swatch(170), visibleByDefault: false),
         new MapCategory("shadowkey.other", "Other kinds", Swatch(285)),
-        new MapCategory("shadowkey.unresolved", "Unresolved placements", Swatch(110))
+        new MapCategory("shadowkey.unresolved", "Unresolved placements", Swatch(110)),
+        new MapCategory("shadowkey.start", "Player start (.ent entity id 1)", Swatch(225)),
+        new MapCategory("shadowkey.arrival", "Arrivals (SetCameraStart)", Swatch(300))
     ]);
 
     /// <summary>The legend category of an <c>entities.txt</c> kind (see the type remarks).</summary>
@@ -148,13 +162,13 @@ internal static class ShadowkeyWorldLegend
     }
 
     /// <summary>The element identity of a row.</summary>
-    /// <param name="family">The family (<see cref="PlacementFamily" />, <see cref="TriggerFamily" />).</param>
+    /// <param name="family">The family (<see cref="PlacementFamily" /> to <see cref="ArrivalFamily" />).</param>
     /// <param name="ordinal">The row's ordinal in its file, below 2^56.</param>
     /// <returns>The identity.</returns>
     public static ulong Element(int family, long ordinal)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(family, PlacementFamily);
-        ArgumentOutOfRangeException.ThrowIfGreaterThan(family, PathFamily);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(family, ArrivalFamily);
         ArgumentOutOfRangeException.ThrowIfNegative(ordinal);
         ArgumentOutOfRangeException.ThrowIfGreaterThan((ulong)ordinal, OrdinalMask);
         return ((ulong)(uint)family << 56) | (ulong)ordinal;
@@ -181,7 +195,7 @@ internal static class ShadowkeyWorldLegend
     {
         family = (int)(elementId >> 56);
         ordinal = (long)(elementId & OrdinalMask);
-        return family is >= PlacementFamily and <= PathFamily;
+        return family is >= PlacementFamily and <= ArrivalFamily;
     }
 
     /// <summary>A path ordinal's path and point.</summary>

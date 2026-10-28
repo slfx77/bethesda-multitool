@@ -346,8 +346,11 @@ internal static class ShadowkeyTestBuilder
     /// <param name="EntityId">The <c>entities.txt</c> id.</param>
     /// <param name="Angle0">Angle slot 0.</param>
     /// <param name="Angle1">Angle slot 1.</param>
+    /// <param name="Script">
+    ///     The 32-byte script field; the default "script" names no script (its character two before the end is not '.').
+    /// </param>
     internal sealed record Placement(int X, int Y, int Z, int Angle2, ushort Scale, uint EntityId, int Angle0 = 0,
-        int Angle1 = 0)
+        int Angle1 = 0, string Script = "script")
     {
         /// <summary>The 72-byte record: position, angles, scale, the 0xCCCC hole, the id, the name and the script.</summary>
         public byte[] Build(string name)
@@ -363,7 +366,7 @@ internal static class ShadowkeyTestBuilder
             BinaryPrimitives.WriteUInt16LittleEndian(record.AsSpan(26), 0xCCCC);
             BinaryPrimitives.WriteUInt32LittleEndian(record.AsSpan(28), EntityId);
             Field(name, 8, 0xCC).CopyTo(record.AsSpan(32));
-            Field("script", 32, 0xCC).CopyTo(record.AsSpan(40));
+            Field(Script, 32, 0xCC).CopyTo(record.AsSpan(40));
             return record;
         }
     }

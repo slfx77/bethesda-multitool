@@ -40,6 +40,15 @@ reader). The sky is the same composite with its yaw a quarter turn on, scale 2, 
 camera start and a row whose id read signed is below 1 creates nothing: neither is composed. A mesh skin is point
 sampled and both coordinates wrap at the WIDTH, so a skin shows min(w, h) rows (``shown_rows``).
 
+The placements' script state follows the game (read and emulated from 6R51.APP 2026-10-27/28 by investigators and a
+binding independent verifier, ``TestOutput/shadowkey-script-state-20261027``;
+``docs/formats/shadowkey-6r51-script-state-20261028.md``): a created row (id above 1) loads its script only when the
+field's character two before its end is '.', and its Init's last unconditional literals set the drawn state before the
+first tick: SetScale REPLACES the .ent scale (s16), SetSkin picks the 0-based skin (past the record's skins: 0),
+SetModel a resident slot, PlayAnimation the frame (its sequence's start). ``shadowkey_simkin.py`` (beside this file)
+reads the scripts; the placement rotation is taken at the effective scale, the blocked count through the effective
+frame's positions, and the expectation lists each row's state (``placements.state``) and the scripts' census rows.
+
 Subcommands (one process at a time; every one is read-only over the Shadowkey application directory):
 
     manifest     --census <census dir> --out <manifest.json>
@@ -77,9 +86,10 @@ import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import shadowkey_probe as probe  # noqa: E402  (the independent decoder beside this file)
+import shadowkey_simkin as simkin  # noqa: E402  (the script rules beside this file)
 
 SCHEMA = "cut2-shadowkey-cover/1"
-EXPECTATIONS_SCHEMA = "cut2-shadowkey-expectations/2"
+EXPECTATIONS_SCHEMA = "cut2-shadowkey-expectations/3"
 PROBE_BYTES = probe.PROBE_BYTES
 ROOT_TOKEN = ("<Sample>/Builds/The Elder Scrolls Travels - Shadowkey (2004-10-27, N-Gage - Final)/"
               "The Elder Scrolls Travels - Shadowkey/system/apps/6r51")
@@ -112,6 +122,10 @@ MIN_LIGHT, MAX_LIGHT = 0x400, 0x3F00
 # unless composed). The translation is (rawX, rawY, s16(rawZ) - 64).
 PLACEMENT_FIELDS = ["index", "slot", "resolved", "rawScale", "rawX", "rawY", "rawZ", "angle2", "m00", "m01", "angle0",
                     "angle1", "composed", "rotation"]
+# Schema 3 (2026-10-28): the rotation is taken at the row's EFFECTIVE scale (its Init's SetScale literal, else the .ent's),
+# and each row's script state is listed beside the rows, these fields per row (the 14 row columns are unchanged).
+STATE_FIELDS = ["index", "created", "scriptStatus", "scriptPath", "slot", "skin", "rawScale", "frame", "hidden",
+                "scaleExpression"]
 PLACED_ORIGIN_DROP = 64
 SKY_RAW_SCALE = 0x200
 SKY_LIFT = 270
@@ -159,10 +173,14 @@ DIGEST_RULES = {
                           "to rotation[0], rotation[1] at Angle0 = Angle1 = 0)",
     "placements.rotation": "the composite's nine entries row-major (float32), the images of the mirrored record's x, y, "
                            "z: s (c1 c2 - s1 s0 s2, -c1 s2 - s1 s0 c2, s1 c0), s (-s1 c2 - c1 s0 s2, -c1 s0 c2 + s1 s2, "
-                           "c1 c0), s (-c0 s2, -c0 c2, -s0), ck = cos(2 pi s16(Ak) / 65536), s = s16(RawScale) / 256, "
-                           "each entry formed in binary64 and rounded once, exact on quarter turns; translation "
-                           "(rawX, rawY, s16(rawZ) - 64); null unless the row is composed",
-    "blockedVertices": "frame-0 positions (x negated) of every record vertex some face names, per composed placement, "
+                           "c1 c0), s (-c0 s2, -c0 c2, -s0), ck = cos(2 pi s16(Ak) / 65536), s = the row's effective "
+                           "s16 scale / 256 (its Init's SetScale literal, else s16(RawScale)), each entry formed in "
+                           "binary64 and rounded once, exact on quarter turns; translation (rawX, rawY, s16(rawZ) - 64); "
+                           "null unless the row is composed",
+    "placements.state": "per row (STATE_FIELDS): created (id above 1), the script status (NotLoaded, Loaded, Absent, "
+                        "Unparsed), its normalized path, the effective slot, skin, s16 scale and frame, whether Init hides "
+                        "it, and a non-literal SetScale's text",
+    "blockedVertices": "the effective frame's positions (x negated) of every record vertex some face names, per composed placement, "
                        "through the float32 matrix in binary64 (x m11 + y m21 + z m31 + m41, then the y column), "
                        "landing in a blocked or off-grid cell (floor(q / 256)); legacy = the (x, z, y) map with +yaw "
                        "from the matrix's m11 and m12, rows (m11, -m12), (0, 0), (m12, m11)",
@@ -765,7 +783,68 @@ def blocked_count(points, rows, zmp):
     return count
 
 
-def zone_expectation(root, stem, pack, records, entities):
+def script_index(root):
+    """The script files below ``root`` by normalized relative path, the ordinal-first spelling of a key kept."""
+    paths = []
+    for directory, _, names in os.walk(root):
+        for name in names:
+            relative = os.path.relpath(os.path.join(directory, name), root)
+            if simkin.loads_script(relative):
+                paths.append(relative)
+    index = {}
+    for relative in sorted(paths):
+        index.setdefault(simkin.normalize(relative), os.path.join(root, relative))
+    return index
+
+
+_SCRIPTS = {}
+
+
+def parsed_script(index, key):
+    """The parsed script of a normalized key (None when no file has it), parsed once per process."""
+    path = index.get(key)
+    if path is None:
+        return None
+    if path not in _SCRIPTS:
+        _SCRIPTS[path] = simkin.parse(probe.read(path), key)
+    return _SCRIPTS[path]
+
+
+def placement_state(row, slot, resolved, zone_models, records, index):
+    """One row's script state: (status, key, init, slot, skin, s16 scale, frame, resolved), the rules of the module
+    docstring."""
+    signed_id = row["entity"] - (1 << 32) if row["entity"] & 0x80000000 else row["entity"]
+    status, key, init = "NotLoaded", None, None
+    if signed_id > 1 and simkin.loads_script(row["script"]):
+        key = simkin.normalize(row["script"])
+        script = parsed_script(index, key)
+        if script is None:
+            status = "Absent"
+        elif not script["parsed"]:
+            status = "Unparsed"
+        else:
+            status = "Loaded"
+            init = simkin.init_state(script)
+    if init is not None and init["model"] is not None:
+        model = init["model"]
+        zone_row = zone_models[model] if 0 <= model < len(zone_models) else None
+        if zone_row is not None and zone_row[4].lower() != "null.bin" and records.get(model) is not None:
+            slot, resolved = model, True
+    record = records.get(slot) if resolved and slot is not None else None
+    skin = 0
+    if init is not None and init["skin"] is not None and record is not None and init["skin"] < record["skins"]:
+        skin = init["skin"]
+    scale = init["scale"] if init is not None and init["scale"] is not None else s16(row["scale"])
+    frame = 0
+    if init is not None and init["play"] is not None and record is not None:
+        sequence = init["play"]
+        if 0 <= sequence < len(record["sequences"]) and record["sequences"][sequence][0] < record["frames"]:
+            frame = record["sequences"][sequence][0]
+    return status, key, init, slot, skin, scale, frame, resolved
+
+
+def zone_expectation(root, stem, pack, records, entities, index=None):
+    index = script_index(root) if index is None else index
     files = {}
     raw = {}
     inflated = {}
@@ -823,33 +902,55 @@ def zone_expectation(root, stem, pack, records, entities):
     placed_magenta = set()
     placed_reversed = set()
     placed_tall = set()
-    for index, row in enumerate(placements):
+    states = []
+    loaded_scripts = set()
+    tolerated_scripts = set()
+    script_absent = script_unparsed = scale_unknown = hidden = 0
+    for row_index, row in enumerate(placements):
         entity = entities.get(row["entity"])
         slot = int(entity[1]) if entity else None
         zone_row = zone_models[slot] if slot is not None and 0 <= slot < len(zone_models) else None
         record = records.get(slot) if slot is not None else None
         signed_id = row["entity"] - (1 << 32) if row["entity"] & 0x80000000 else row["entity"]
         a0, a1, a2 = row["angles"]
+        chain_resolved = not (zone_row is None or zone_row[4].lower() == "null.bin" or record is None)
+        status, key, init, state_slot, skin, scale, frame, state_resolved = placement_state(
+            row, slot, chain_resolved, zone_models, records, index)
+        hides = signed_id > 1 and init is not None and init["hidden"]
+        states.append([row_index, 1 if signed_id > 1 else 0, status, key if status == "Loaded" else None,
+                       state_slot if state_resolved else None, skin, scale, frame, 1 if hides else 0,
+                       init["scaleExpr"] if init is not None else None])
+        if status == "Loaded":
+            loaded_scripts.add(key)
+            if any(note.startswith(simkin.TOLERATED) for note in parsed_script(index, key)["notes"]):
+                tolerated_scripts.add(key)
+        script_absent += status == "Absent"
+        script_unparsed += status == "Unparsed"
         if row["entity"] == 1:
             camera_starts += 1
         elif signed_id < 1:
             uncreated += 1
-        if zone_row is None or zone_row[4].lower() == "null.bin" or record is None:
+        if not chain_resolved:
             if signed_id > 1:
                 unresolved += 1
-            rows.append([index, slot, 0, row["scale"], row["x"], row["y"], row["z"], a2, None, None, a0, a1, 0, None])
+            rows.append([row_index, slot, 0, row["scale"], row["x"], row["y"], row["z"], a2, None, None, a0, a1, 0, None])
             continue
         resolved += 1
         m00, m01 = placement_entries(a2, row["scale"])
         if signed_id <= 1:
-            rows.append([index, slot, 1, row["scale"], row["x"], row["y"], row["z"], a2, m00, m01, a0, a1, 0, None])
+            rows.append([row_index, slot, 1, row["scale"], row["x"], row["y"], row["z"], a2, m00, m01, a0, a1, 0, None])
             continue
         composed += 1
-        rotation = placement_rotation(a0, a1, a2, row["scale"])
-        rows.append([index, slot, 1, row["scale"], row["x"], row["y"], row["z"], a2, m00, m01, a0, a1, 1, rotation])
+        slot = state_slot
+        record = records.get(slot)
+        if init is not None and init["scaleExpr"] is not None:
+            scale_unknown += 1
+        hidden += hides
+        rotation = placement_rotation(a0, a1, a2, scale & 0xFFFF)
+        rows.append([row_index, slot, 1, row["scale"], row["x"], row["y"], row["z"], a2, m00, m01, a0, a1, 1, rotation])
         if s16(a0) or s16(a1):
             pitch_roll += 1
-        if s16(row["scale"]) < 0:
+        if scale < 0:
             reflected += 1
         if record["frames"] > 1:
             animated += 1
@@ -864,8 +965,9 @@ def zone_expectation(root, stem, pack, records, entities):
         if closed and volume < 0:
             placed_reversed.add(slot)
         used = sorted({record["faces"][6 * f + k] for f in range(record["face_count"]) for k in range(3)})
-        points = [(-record["positions"][3 * v], record["positions"][3 * v + 1], record["positions"][3 * v + 2])
-                  for v in used]
+        base = 3 * frame * record["vertices"]
+        points = [(-record["positions"][base + 3 * v], record["positions"][base + 3 * v + 1],
+                   record["positions"][base + 3 * v + 2]) for v in used]
         blocked_doc += blocked_count(points, matrix_rows(rotation, row["x"], row["y"]), zmp)
         blocked_legacy += blocked_count(points, matrix_rows(rotation, row["x"], row["y"], legacy=True), zmp)
 
@@ -884,6 +986,9 @@ def zone_expectation(root, stem, pack, records, entities):
     if ".sta" in raw:
         coverage.append(["sta", "NativeOnly"])
     coverage.append(["models-list", "Typed"])
+    coverage += [[f"script:{key}", "Typed"] for key in sorted(loaded_scripts)]
+    if loaded_scripts:
+        coverage.append(["script-calls-outside-init", "NativeOnly"])
 
     diagnostics = {"bmt.shadowkey.zone.static-face-selection", "bmt.shadowkey.zone.view-terms-not-drawn"}
     if terrain["kept"]:
@@ -904,7 +1009,17 @@ def zone_expectation(root, stem, pack, records, entities):
     if variant == "uncounted":
         diagnostics.add("bmt.shadowkey.zone.sky-texture-header")
     if placed_multi_skin:
-        diagnostics.add("bmt.shadowkey.zone.placed-skin-default")
+        diagnostics.add("bmt.shadowkey.zone.placed-skin-scripted")
+    if scale_unknown:
+        diagnostics.add("bmt.shadowkey.zone.script-scale-unknown")
+    if script_absent:
+        diagnostics.add("bmt.shadowkey.zone.script-absent")
+    if tolerated_scripts:
+        diagnostics.add("bmt.shadowkey.zone.script-tolerated")
+    if script_unparsed:
+        diagnostics.add("bmt.shadowkey.zone.script-unparsed")
+    if hidden:
+        diagnostics.add("bmt.shadowkey.zone.hidden-at-load")
     if placed_reversed:
         diagnostics.add("bmt.shadowkey.zone.placed-reversed-winding")
     if placed_tall:
@@ -928,7 +1043,9 @@ def zone_expectation(root, stem, pack, records, entities):
         "sky": sky,
         "placements": {"count": len(placements), "resolved": resolved, "composed": composed,
                        "cameraStarts": camera_starts, "uncreated": uncreated, "animated": animated,
-                       "pitchRoll": pitch_roll, "rowFields": PLACEMENT_FIELDS, "rows": rows},
+                       "pitchRoll": pitch_roll, "rowFields": PLACEMENT_FIELDS, "rows": rows,
+                       "stateFields": STATE_FIELDS, "state": states, "scripts": sorted(loaded_scripts),
+                       "toleratedScripts": sorted(tolerated_scripts)},
         "blockedVertices": {"document": blocked_doc, "legacy": blocked_legacy},
         "placedMultiSkinSlots": sorted(placed_multi_skin),
         "placedMagentaSlots": sorted(placed_magenta),
@@ -1197,6 +1314,7 @@ def expectations(root, manifest_path, out):
         if data:
             records[slot] = probe.parse_mesh(data)
     entities = probe.load_entities(root)
+    index = script_index(root)
     lines = [json.dumps({"schema": EXPECTATIONS_SCHEMA, "generator": "tools/scripts/gate2/shadowkey_cover.py "
                                                                      "expectations",
                          "rules": DIGEST_RULES}, sort_keys=False)]
@@ -1208,7 +1326,7 @@ def expectations(root, manifest_path, out):
     for row in document["zones"]:
         record = {"schema": EXPECTATIONS_SCHEMA, "kind": "zone", "name": row["name"], "sha256": row["sha256"],
                   "size": row["size"]}
-        record.update(zone_expectation(root, row["stem"], pack, records, entities))
+        record.update(zone_expectation(root, row["stem"], pack, records, entities, index))
         lines.append(json.dumps(record, separators=(",", ":")))
     for row in document["declineControls"]:
         if row["kind"] == "empty-slot" and row["slot"] != document["declineControls"][0]["slot"]:

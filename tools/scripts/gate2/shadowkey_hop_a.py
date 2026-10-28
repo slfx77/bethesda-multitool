@@ -877,6 +877,9 @@ def placement_geometry(recorder, zone, document, rule='document'):
     controls pass 'swapped-yaw' or 'legacy'), the placed slot, the placed geometry of each distinct slot, and the blocked
     counts through the document's own matrices. Returns the first label each rule reaches, for the controls."""
     rows = zone.facts['placements']['rows']
+    # Schema 3 (2026-10-28): each row's script state; the rotation is already at the effective scale, and a placement
+    # whose Init PlayAnimation sets a frame shows that frame's positions (cover.STATE_FIELDS: frame at 7).
+    frames = {state[0]: state[7] for state in zone.facts['placements'].get('state') or []}
     nodes = node_by_name(document)
     all_nodes = document.get('nodes') or []
     meshes = document.get('meshes') or []
@@ -885,7 +888,8 @@ def placement_geometry(recorder, zone, document, rule='document'):
     blocked_legacy = 0
     first_label = None
     for row in rows:
-        index, slot, resolved, raw_scale, x, y, z, angle, m00, m01, angle0, angle1, composed, rotation = row
+        index, slot, resolved, raw_scale, x, y, z, angle, m00, m01, angle0, angle1, composed, rotation = row[:14]
+        frame = frames.get(index, 0)
         label = 'placements/%d' % index
         hit = nodes.get('ent:%d' % index)
         if (hit is not None) != bool(composed):
@@ -930,10 +934,11 @@ def placement_geometry(recorder, zone, document, rule='document'):
             recorder.fail(label + '/slot', 'value', 'the oracle has no record for slot %d' % slot)
             continue
         owners = cover.uv_owners(record)
-        if slot not in placed_checked:
-            placed_checked.add(slot)
+        if (slot, frame) not in placed_checked:
+            placed_checked.add((slot, frame))
             positions, _, _, _ = vertex_arrays(primitive)
-            recorder.floats('placed/%d/positions' % slot, positions, owner_positions(record, 0, owners))
+            recorder.floats('placed/%d/positions' % slot if frame == 0 else 'placed/%d/frame/%d/positions' % (slot, frame),
+                            positions, owner_positions(record, frame, owners))
             recorder.ints('placed/%d/indices' % slot, primitive.get('indices') or [], drawn_triangles(record))
             recorder.ints('placed/%d/pointIndices' % slot, (primitive.get('pointIndices') or {}).get('values') or [], owners)
             recorder.equal('placed/%d/targets' % slot, len(primitive.get('morphTargets') or []), 0)

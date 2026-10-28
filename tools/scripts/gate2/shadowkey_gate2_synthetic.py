@@ -326,27 +326,32 @@ def zone_document(zone):
         hop.drawn_triangles(sky), len(materials) - 1, zone.sky_owners, sky['vertices'])], 'morphWeights': None, 'extrasJson': None})
     nodes.append(node_row(zone.stem + ' sky', hop.IDENTITY, mesh=len(meshes) - 1))
     nodes.append(node_row('sky', hop.SKY_MATRIX, children=[len(nodes) - 1], presentation={'isSky': True, 'billboard': 'None', 'flipbook': None}))
-    # Placements: one Placement-shape document per slot (frame 0, skin 0), shared by reference.
+    # Placements: one Placement-shape document per (slot, skin, frame) of the rows' script state (schema 3), shared by
+    # reference.
     slot_mesh = {}
     pack_lines = probe.parse_text_table(probe.read(os.path.join(zone.root, 'models.txt')))
+    states = {state[0]: state for state in facts['placements'].get('state') or []}
     for row in facts['placements']['rows']:
-        index, slot, resolved, raw_scale, x, y, z, angle, m00, m01, angle0, angle1, composed, rotation = row
+        index, slot, resolved, raw_scale, x, y, z, angle, m00, m01, angle0, angle1, composed, rotation = row[:14]
         if not composed:
             continue
-        if slot not in slot_mesh:
+        state = states.get(index)
+        skin, frame = (state[5], state[7]) if state else (0, 0)
+        key = (slot, skin, frame)
+        if key not in slot_mesh:
             record = zone.records[slot]
             owners = cover.uv_owners(record)
             name = '%03d_%s' % (slot, pack_lines[slot][4])
-            block = cover.shown_skin_blocks(record)[0]
+            block = cover.shown_skin_blocks(record)[skin]
             shown = cover.shown_rows(record['width'], record['height'])
             images.append(image_row(name, hop.SKIN_CONTAINER, block, record['width'], shown,
                                     skin_png(block, record['width'], shown, keyed=True)))
             materials.append(material_row(name, len(images) - 1, alpha=skin_alpha(block), sampler=1))
             meshes.append({'name': name, 'primitives': [primitive_row(
-                name, hop.owner_positions(record, 0, owners).tolist(), cover.texcoords(record).reshape(-1, 2).tolist(),
+                name, hop.owner_positions(record, frame, owners).tolist(), cover.texcoords(record).reshape(-1, 2).tolist(),
                 hop.drawn_triangles(record), len(materials) - 1, owners, record['vertices'])], 'morphWeights': None, 'extrasJson': None})
-            slot_mesh[slot] = (len(meshes) - 1, name)
-        mesh, name = slot_mesh[slot]
+            slot_mesh[key] = (len(meshes) - 1, name)
+        mesh, name = slot_mesh[key]
         nodes.append(node_row(name, hop.IDENTITY, mesh=mesh))
         nodes.append(node_row('ent:%d' % index, [f32(v) for v in hop.placement_matrix(rotation, x, y, z)], children=[len(nodes) - 1]))
     native = zone_native_rows(zone)

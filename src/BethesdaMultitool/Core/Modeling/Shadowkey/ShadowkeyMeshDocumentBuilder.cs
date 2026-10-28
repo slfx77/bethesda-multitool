@@ -60,7 +60,7 @@ internal static class ShadowkeyMeshDocumentBuilder
         "(0x100566D0..0x10056728, D > 0 drawn, unconditional); the reader's mirror and corner reversal keep the face " +
         "set it draws; the sky's own span loop is not verified (single-sided Assumed)";
 
-    /// <summary>Builds the document.</summary>
+    /// <summary>Builds the document (the Placement shape at skin 0 and frame 0).</summary>
     /// <param name="mesh">The parsed record.</param>
     /// <param name="record">The record's bytes (the texel blocks become the images' originals).</param>
     /// <param name="shape">The document shape.</param>
@@ -74,9 +74,43 @@ internal static class ShadowkeyMeshDocumentBuilder
     public static ModelDocument Build(ShadowkeyMesh mesh, ReadOnlySpan<byte> record, ShadowkeyMeshDocumentShape shape,
         ShadowkeyMeshDocumentSource source, ModelNativeDetail detail, CancellationToken cancellationToken)
     {
+        return Build(mesh, record, shape, source, detail, 0, 0, cancellationToken);
+    }
+
+    /// <summary>Builds the document.</summary>
+    /// <param name="mesh">The parsed record.</param>
+    /// <param name="record">The record's bytes (the texel blocks become the images' originals).</param>
+    /// <param name="shape">The document shape.</param>
+    /// <param name="source">The name, identities and location mapping.</param>
+    /// <param name="detail">Whether native rows retain raw bytes.</param>
+    /// <param name="selectedSkin">
+    ///     The Placement shape's one skin (a script's SetSkin, 0-based as the drawer reads +0xCA): its displayed texels,
+    ///     name and location; the image, material and primitive indices stay 0. Must be 0 for the other shapes.
+    /// </param>
+    /// <param name="baseFrame">
+    ///     The Placement shape's frame (an Init PlayAnimation's sequence start): the positions are that frame's. Must be 0
+    ///     for the other shapes.
+    /// </param>
+    /// <param name="cancellationToken">Observed per skin, per frame and every 1,024 vertices.</param>
+    /// <exception cref="InvalidDataException">
+    ///     A UV index is owned by two vertices or used by no face, or the record is not documentable
+    ///     (<see cref="RequireDocumentable" />).
+    /// </exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    ///     The skin or frame is past the record, or not 0 for a shape other than Placement.
+    /// </exception>
+    public static ModelDocument Build(ShadowkeyMesh mesh, ReadOnlySpan<byte> record, ShadowkeyMeshDocumentShape shape,
+        ShadowkeyMeshDocumentSource source, ModelNativeDetail detail, int selectedSkin, int baseFrame,
+        CancellationToken cancellationToken)
+    {
         ArgumentNullException.ThrowIfNull(mesh);
         ArgumentNullException.ThrowIfNull(source);
         RequireDocumentable(mesh);
+        var placement = shape == ShadowkeyMeshDocumentShape.Placement;
+        ArgumentOutOfRangeException.ThrowIfNegative(selectedSkin);
+        ArgumentOutOfRangeException.ThrowIfNegative(baseFrame);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(selectedSkin, placement ? mesh.Textures.Skins.Count : 1);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(baseFrame, placement ? Math.Max(mesh.FrameCount, 1) : 1);
         var standalone = shape == ShadowkeyMeshDocumentShape.Standalone;
         var animated = standalone && mesh.FrameCount > 1;
         // A sky is drawn by its own drawer: a fixed 256 x 256 window at record word T + 4 whatever the header says, so it
@@ -87,7 +121,8 @@ internal static class ShadowkeyMeshDocumentBuilder
         var textureHeight = sky
             ? ShadowkeyMesh.SkySide
             : ShadowkeyMeshModelGeometry.ShownRows(mesh.Textures.Width, mesh.Textures.Height);
-        var geometry = ShadowkeyMeshModelGeometry.Build(mesh, animated, textureWidth, textureHeight, cancellationToken);
+        var geometry = ShadowkeyMeshModelGeometry.Build(mesh, animated, textureWidth, textureHeight, baseFrame,
+            cancellationToken);
         var skins = shape is ShadowkeyMeshDocumentShape.Placement or ShadowkeyMeshDocumentShape.Sky
             ? 1
             : mesh.Textures.Skins.Count;
@@ -103,15 +138,17 @@ internal static class ShadowkeyMeshDocumentBuilder
         for (var skin = 0; skin < skins; skin++)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var (offset, length) = sky ? mesh.SkyTexelBlock() : mesh.DisplayedSkinTexelBlock(skin);
+            // The record skin this image shows: the Placement shape's one skin is the selected one.
+            var shown = placement ? selectedSkin : skin;
+            var (offset, length) = sky ? mesh.SkyTexelBlock() : mesh.DisplayedSkinTexelBlock(shown);
             IReadOnlyList<ushort> texels = sky
                 ? mesh.SkyTexels()
-                : ShadowkeyMeshTexelFetch.ShownTexels(mesh.DisplayedSkinTexels(skin), mesh.Textures.Width,
+                : ShadowkeyMeshTexelFetch.ShownTexels(mesh.DisplayedSkinTexels(shown), mesh.Textures.Width,
                     mesh.Textures.Height);
             length = 2 * texels.Count;
-            var skinName = ShadowkeyMeshModelLayers.SkinName(source.Name, skin);
+            var skinName = ShadowkeyMeshModelLayers.SkinName(source.Name, shown);
             images.Add(ShadowkeyModelImages.Skin(skinName, texels, record.Slice(offset, length), textureWidth,
-                textureHeight, source.Locate(string.Create(CultureInfo.InvariantCulture, $"skin:{skin}"), offset, length),
+                textureHeight, source.Locate(string.Create(CultureInfo.InvariantCulture, $"skin:{shown}"), offset, length),
                 keyed, layout));
             var cutout = keyed && ShadowkeyModelImages.KeyedTexelCount(texels) > 0;
             materials.Add(new SceneMaterial(skinName, Vector4.One, new SceneTextureBinding(skin, 0),
@@ -140,7 +177,6 @@ internal static class ShadowkeyMeshDocumentBuilder
                 displayed: keyed);
         }
 
-        var placement = shape == ShadowkeyMeshDocumentShape.Placement;
         return new ModelDocument(ShadowkeyModelFormatMetadata.MeshFormatId, source.Name,
             [new SceneDefinition(source.Name, layers.Roots)], layers.Nodes, meshes, materials, images,
             [new SceneSampler(SceneTextureWrap.Repeat, SceneTextureWrap.Repeat, SceneTextureFilter.Nearest,

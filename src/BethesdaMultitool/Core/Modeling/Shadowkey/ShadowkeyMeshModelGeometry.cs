@@ -242,9 +242,23 @@ internal static class ShadowkeyMeshModelGeometry
     public static ShadowkeyMeshModelGeometryResult Build(ShadowkeyMesh mesh, bool includeTargets, int textureWidth,
         int textureHeight, CancellationToken cancellationToken)
     {
+        return Build(mesh, includeTargets, textureWidth, textureHeight, 0, cancellationToken);
+    }
+
+    /// <summary>
+    ///     Builds the UV-domain geometry with its positions at <paramref name="baseFrame" /> (a placement whose Init
+    ///     PlayAnimation sets the frame, docs/formats/shadowkey-6r51-script-state-20261028.md); the texture coordinates as
+    ///     <see cref="Build(ShadowkeyMesh, bool, int, int, CancellationToken)" />.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The frame is past the record.</exception>
+    public static ShadowkeyMeshModelGeometryResult Build(ShadowkeyMesh mesh, bool includeTargets, int textureWidth,
+        int textureHeight, int baseFrame, CancellationToken cancellationToken)
+    {
         ArgumentNullException.ThrowIfNull(mesh);
+        ArgumentOutOfRangeException.ThrowIfNegative(baseFrame);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(baseFrame, Math.Max(mesh.FrameCount, 1));
         var owners = UvOwners(mesh);
-        var basePositions = DrawnOwnerPositions(mesh, owners, 0);
+        var basePositions = DrawnOwnerPositions(mesh, owners, baseFrame);
         var vertices = new SceneVertex[owners.Length];
         for (var i = 0; i < vertices.Length; i++)
         {

@@ -17,17 +17,22 @@ public sealed class ShadowkeyWorldMapDocumentTests
         ShadowkeyWorldMapBuilder.FloorPlanLayerId, ShadowkeyWorldMapBuilder.FloorLayerId,
         ShadowkeyWorldMapBuilder.SolidLayerId, ShadowkeyWorldMapBuilder.CeilingLayerId,
         ShadowkeyWorldMapBuilder.TriggersLayerId, ShadowkeyWorldMapBuilder.PathsLayerId,
-        ShadowkeyWorldMapBuilder.PlacementsLayerId
+        ShadowkeyWorldMapBuilder.PlacementsLayerId, ShadowkeyWorldMapBuilder.ArrivalsLayerId
     ];
 
-    /// <summary>alpha's placement labels, by row: script, script, entity name, instance name, script, entity name.</summary>
-    private static readonly string[] PlacementLabels = ["Goblin", "door", "rock", "ghost", "merchant", "coin"];
+    /// <summary>
+    ///     alpha's placement labels, by row: the in-game names SetName sets (rows 0 and 1; near miss: the script names
+    ///     "Goblin" and "door"), entity name, instance name, script, entity name, then the two start rows.
+    /// </summary>
+    private static readonly string[] PlacementLabels =
+        ["Goblin Chief", "Cell Door", "rock", "ghost", "merchant", "coin", "Player start (superseded)", "Player start"];
 
-    /// <summary>alpha's placement categories, by row: kinds 2, 11, 1, none, 7 and 3.</summary>
+    /// <summary>alpha's placement categories, by row: kinds 2, 11, 1, none, 7 and 3, then the player start twice.</summary>
     private static readonly int[] PlacementCategories =
     [
         ShadowkeyWorldLegend.Creature, ShadowkeyWorldLegend.Door, ShadowkeyWorldLegend.Prop,
-        ShadowkeyWorldLegend.Unresolved, ShadowkeyWorldLegend.Merchant, ShadowkeyWorldLegend.Item
+        ShadowkeyWorldLegend.Unresolved, ShadowkeyWorldLegend.Merchant, ShadowkeyWorldLegend.Item,
+        ShadowkeyWorldLegend.PlayerStart, ShadowkeyWorldLegend.PlayerStart
     ];
 
     /// <summary>The labels of alpha's path points.</summary>
@@ -35,10 +40,11 @@ public sealed class ShadowkeyWorldMapDocumentTests
 
     /// <summary>
     ///     alpha: the game-colored floor plan (shown), then the three diagnostic rasters (hidden), over the grid's
-    ///     rectangle, then triggers, paths and placements; the inverted-row grid; six placements in their kind's category at
-    ///     their raw positions (row 4 outside the grid), three triggers (two with their rectangles as footprints and filled
-    ///     areas, the degenerate one a dot), and the three points of the one non-empty path joined by one line; bounds wide
-    ///     enough for row 4.
+    ///     rectangle, then triggers, paths, placements and arrivals; the inverted-row grid; eight placements in their
+    ///     category at their raw positions (row 4 outside the grid; rows 6 and 7 the player start, the superseded one
+    ///     disabled), three triggers in the game's frame (two with their rectangles as footprints and filled areas, labeled
+    ///     with the zone their handler loads, the degenerate one a dot), the three points of the one non-empty path joined
+    ///     by one line, and beta's arrival, headed a - pi/2 (near miss a + pi/2); bounds wide enough for row 4.
     /// </summary>
     [Fact]
     public async Task Alpha_PlacesEveryRowInItsCategory()
@@ -67,6 +73,11 @@ public sealed class ShadowkeyWorldMapDocumentTests
 
         var placements = document.Layers[6].Markers;
         Assert.Equal(PlacementLabels, placements.Select(static marker => marker.Label));
+        Assert.Equal(MapMarkerStates.Disabled, placements[6].Flags);
+        Assert.Equal(MapMarkerStates.None, placements[7].Flags);
+        var startHeading = Math.Tau * ShadowkeyWorldTestData.StartYaw / 65536 - Math.PI / 2;
+        Assert.Equal(startHeading, placements[7].Heading!.Value, 12);
+        Assert.Equal(-Math.PI / 2, placements[6].Heading!.Value, 12);
         Assert.Equal(PlacementCategories, placements.Select(static marker => marker.CategoryIndex));
         Assert.Equal(new MapPoint(384, -640), placements[0].Position);
         Assert.Equal(new MapPoint(640, -128), placements[1].Position);
@@ -83,11 +94,13 @@ public sealed class ShadowkeyWorldMapDocumentTests
         Assert.Equal(3, triggers.Count);
         Assert.Equal(new MapPoint(256, -128), triggers[0].Position);
         Assert.Equal(new MapMarkerFootprint(-256, -128, 256, 128), triggers[0].Footprint);
-        Assert.Equal("start", triggers[1].Label);
+        Assert.Equal("gate -> beta", triggers[0].Label);
+        Assert.Equal("start -> beta ?", triggers[1].Label);
         Assert.Equal(new MapPoint(768, -512), triggers[1].Position);
         Assert.Equal(new MapMarkerFootprint(-256, -256, 256, 256), triggers[1].Footprint);
         Assert.Equal("Trigger 2", triggers[2].Label);
         Assert.Null(triggers[2].Footprint);
+        Assert.Equal(new MapPoint(640, -768), triggers[2].Position);
         Assert.Equal(2, document.Layers[4].Shapes.Count);
         Assert.All(document.Layers[4].Shapes, static shape => Assert.Equal(MapShapeKind.Polygon, shape.Kind));
 
@@ -99,7 +112,15 @@ public sealed class ShadowkeyWorldMapDocumentTests
         Assert.Equal(MapShapeKind.Polyline, line.Kind);
         Assert.Equal(3, line.Points.Count);
 
-        Assert.Equal(12, document.Domain.TargetCount);
+        var arrival = Assert.Single(document.Layers[7].Markers);
+        Assert.Equal(ShadowkeyWorldLegend.Element(ShadowkeyWorldLegend.ArrivalFamily, 0), arrival.Id);
+        Assert.Equal(new MapPoint(896, -640), arrival.Position);
+        Assert.Equal("From beta (trigger)", arrival.Label);
+        Assert.Equal(ShadowkeyWorldLegend.Arrival, arrival.CategoryIndex);
+        Assert.Equal(startHeading, arrival.Heading!.Value, 12);
+        Assert.NotEqual(startHeading + Math.PI, arrival.Heading!.Value, 3);
+
+        Assert.Equal(15, document.Domain.TargetCount);
         Assert.Equal(new MapRectangle(-512, -2000, 1536, 2000), document.Bounds);
         Assert.Equal("shadowkey/zone/alpha", document.Domain.CatalogIdentity);
     }
@@ -186,7 +207,9 @@ public sealed class ShadowkeyWorldMapDocumentTests
         Assert.NotNull(elements);
 
         var door = Describe(presentation, elements, ShadowkeyWorldLegend.Element(ShadowkeyWorldLegend.PlacementFamily, 1));
-        Assert.Equal("door", door.DisplayName);
+        Assert.Equal("Cell Door", door.DisplayName);
+        Assert.Contains(Property("Script loaded", "yes, from door.s"), door.Properties);
+        Assert.Contains(Property("Skin", "1 (SetSkin)"), door.Properties);
         Assert.Contains(Property("Category", "Doors"), door.Properties);
         Assert.Contains(Property("Tile position (x, y, height)", "2.5, 0.5, 0.25"), door.Properties);
         Assert.Contains(Property("Raw position (24.8)", "640, 128, 64"), door.Properties);
@@ -205,6 +228,8 @@ public sealed class ShadowkeyWorldMapDocumentTests
 
         // The kind-2 goblin stands on the flat cell (1, 2) at its floor 0; the move clamp keeps a moving mob at 128.
         var goblin = Describe(presentation, elements, ShadowkeyWorldLegend.Element(ShadowkeyWorldLegend.PlacementFamily, 0));
+        Assert.Contains(Property("Scale", "2 (raw 512; SetScale replaces the .ent's 256)"), goblin.Properties);
+        Assert.Contains(Property("Skin", "0 (no SetSkin; the creation value is assumed)"), goblin.Properties);
         Assert.Contains(goblin.Properties, static property => property.Key == "Mob settle height" &&
                                                               property.Value.StartsWith("128 (", StringComparison.Ordinal) &&
                                                               property.Value.Contains("stored at it: no", StringComparison.Ordinal));
@@ -216,6 +241,8 @@ public sealed class ShadowkeyWorldMapDocumentTests
         Assert.DoesNotContain(ghost.Properties, static property => property.Key == "Model");
 
         var trader = Describe(presentation, elements, ShadowkeyWorldLegend.Element(ShadowkeyWorldLegend.PlacementFamily, 4));
+        Assert.Contains(trader.Properties, static p => p.Key == "Script loaded" &&
+                                                       p.Value.StartsWith("no: the field passes", StringComparison.Ordinal));
         Assert.Contains(Property("Grid cell (column, row)", "outside the grid"), trader.Properties);
         Assert.Contains(Property("Pitch (Angle0), roll (Angle1)",
                 "5, 0 (applied: E = Ry(Angle2 + 0x8000) Rx(Angle0) Rz(-Angle1), 6r51.app 0x10073A70)"),
@@ -231,9 +258,38 @@ public sealed class ShadowkeyWorldMapDocumentTests
         Assert.DoesNotContain(coin.Properties, static property => property.Key == "Instance name");
 
         var start = Describe(presentation, elements, ShadowkeyWorldLegend.Element(ShadowkeyWorldLegend.TriggerFamily, 1));
-        Assert.Equal("start", start.DisplayName);
+        Assert.Equal("start -> beta ?", start.DisplayName);
         Assert.Contains(Property("Category", "Trigger zones (.zon)"), start.Properties);
-        Assert.Contains(Property("Tiles (x, y)", "2 to 3, 1 to 2 (2 x 2 tiles)"), start.Properties);
+        Assert.Contains(Property("Tiles (x, y)", "columns 2 to 3, rows 1 to 2 (stored 2, 0, 4, 2; the game tests " +
+                                                 "x0 <= column < x1, H - y1 <= row < H - y0)"), start.Properties);
+        Assert.Contains(start.Properties, static p => p.Key == "On entry" &&
+                                                     p.Value.StartsWith("loads beta at its player start", StringComparison.Ordinal) &&
+                                                     p.Value.Contains("without case (not read)", StringComparison.Ordinal));
+        var gate = Describe(presentation, elements, ShadowkeyWorldLegend.Element(ShadowkeyWorldLegend.TriggerFamily, 0));
+        Assert.Contains(gate.Properties, static p => p.Key == "On entry" &&
+                                                    p.Value.StartsWith("loads beta at feet (300, 200, 0)", StringComparison.Ordinal) &&
+                                                    p.Value.Contains("LevelConfirm", StringComparison.Ordinal));
+
+        var player = Describe(presentation, elements, ShadowkeyWorldLegend.Element(ShadowkeyWorldLegend.PlacementFamily, 7));
+        Assert.Equal("Player start", player.DisplayName);
+        Assert.Contains(player.Properties, static p => p.Key == "Player start" &&
+                                                      p.Value.Contains("this row is used", StringComparison.Ordinal));
+        var superseded = Describe(presentation, elements, ShadowkeyWorldLegend.Element(ShadowkeyWorldLegend.PlacementFamily, 6));
+        Assert.Contains(Property("Player start", "the last entity-id-1 row wins: this row is superseded by row 7"),
+            superseded.Properties);
+        // A start row's Angle1 is the camera pitch (+0xA8), reported and not applied: never the placement composite's
+        // "applied" Angle0 pitch (review PB-4; retail ffarena row 1 stores Angle1 -50).
+        Assert.Contains(Property("Pitch (Angle1), roll (Angle0)", "-50, 0, reported, not applied (camera +0xA8, +0xB2)"),
+            superseded.Properties);
+        Assert.DoesNotContain(superseded.Properties, static p => p.Key == "Pitch (Angle0), roll (Angle1)");
+        Assert.DoesNotContain(player.Properties, static p => p.Key.StartsWith("Pitch (", StringComparison.Ordinal));
+
+        var from = Describe(presentation, elements, ShadowkeyWorldLegend.Element(ShadowkeyWorldLegend.ArrivalFamily, 0));
+        Assert.Equal("From beta (trigger)", from.DisplayName);
+        Assert.Contains(Property("Category", "Arrivals (SetCameraStart)"), from.Properties);
+        Assert.Contains(Property("Destination", "Alpha"), from.Properties);
+        Assert.Contains(Property("Feet (x, y, z)", "896, 640, 0"), from.Properties);
+        Assert.Contains(Property("Eye", "650 (feet + 650, written at the first camera update, posture 1)"), from.Properties);
         Assert.Contains(Property("Source", "alpha.zon row 1"), start.Properties);
         Assert.Contains(Property("Record", "STRG 0x4A849001"), start.Properties);
 
