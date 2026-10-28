@@ -1,6 +1,7 @@
 using BethesdaMultitool.Core.Formats.Bsa.Index;
 using BethesdaMultitool.Core.Formats.Nif.Parser;
 using BethesdaMultitool.Core.Formats.Nif.Rendering;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.Materials;
 using BethesdaMultitool.Tests.Helpers;
 using Xunit;
 
@@ -47,6 +48,12 @@ public sealed class SkyrimEffectRetailTests
         Assert.Equal(4, flameCards.Length);
         Assert.All(flameCards, static sub =>
             Assert.Equal(NifBillboardMode.AlwaysFaceCenter, sub.BillboardMode));
+        // FIRE-1 is TES4-only: Skyrim's effect cards take neither the lighting-mode-0 route nor a node frame.
+        Assert.All(flameCards, static sub =>
+        {
+            Assert.Equal(NifLegacyEmissiveSource.None, sub.LegacyEmissiveSource);
+            Assert.Null(sub.BillboardNodeFrame);
+        });
         Assert.Contains(flameCards,
             static sub => sub.ShapeName?.StartsWith("L2_Flames", StringComparison.Ordinal) == true);
         Assert.Contains(flameCards,

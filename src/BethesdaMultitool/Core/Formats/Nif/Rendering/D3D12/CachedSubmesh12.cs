@@ -477,6 +477,13 @@ internal sealed class CachedSubmesh12
     /// </summary>
     public Vector3 BillboardFrontNormal { get; init; } = Vector3.UnitY;
 
+    /// <summary>
+    ///     TES4 rotate-about-up billboards (modes 1 and 5) only: the NiBillboardNode's model-space frame, rotation
+    ///     included. The renderer faces the card in it about the node origin (design FIRE-1 part C); null keeps the
+    ///     <see cref="BillboardFrontNormal" /> route.
+    /// </summary>
+    public Matrix4x4? BillboardNodeFrame { get; init; }
+
     public bool IsLeafBillboard { get; init; }
 
     /// <summary>

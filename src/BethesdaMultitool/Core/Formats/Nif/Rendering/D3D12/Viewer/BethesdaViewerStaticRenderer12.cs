@@ -1030,6 +1030,16 @@ internal sealed class BethesdaViewerStaticRenderer12
             return Matrix4x4.Identity;
         }
 
+        // TES4 rotate-about-up cards face in their recorded node frame, as the world view's reference renderer
+        // faces them (FIRE-1 part C); the standalone viewer draws the model at its origin, so the placement is
+        // identity. No viewer scene collects billboards today (only the world view's decode and the profiler's
+        // bounds pass extract with collectBillboards), so this keeps the two renderers consistent if one does.
+        if (submesh.BillboardNodeFrame is { } nodeFrame && NifBillboardFacing.UsesNodeFrame(submesh.BillboardMode))
+        {
+            return NifBillboardFacing.ResolveNodeFrameWorld(
+                submesh.BillboardMode, nodeFrame, Matrix4x4.Identity, cameraPosition, Vector3.Zero);
+        }
+
         var center = submesh.LocalBoundsCenter;
         var rotation = NifBillboardFacing.ResolveRotation(
             submesh.BillboardMode,

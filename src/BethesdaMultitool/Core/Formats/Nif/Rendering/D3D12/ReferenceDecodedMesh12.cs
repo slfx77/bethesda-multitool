@@ -196,4 +196,7 @@ internal sealed record DecodedSubmesh12(
     // Actor-composed original TESV only; deliberately not persisted as an ordinary archive mesh.
     OriginalSkyrimSkinMaterial? OriginalSkyrimSkin = null,
     // Authored type-6 tint for standalone/actor scenes; VC.g remains the shader's blend weight.
-    Vector3? OriginalSkyrimHairTint = null);
+    Vector3? OriginalSkyrimHairTint = null,
+    // TES4 rotate-about-up billboards (modes 1 and 5) only (v101+): the NiBillboardNode's model-space frame,
+    // rotation included, that Oblivion.exe faces the card in (design FIRE-1 part C). Null keeps ResolveRotation.
+    Matrix4x4? BillboardNodeFrame = null);

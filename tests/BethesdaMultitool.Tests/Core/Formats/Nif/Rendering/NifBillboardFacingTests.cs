@@ -2,6 +2,7 @@ using System.Numerics;
 using BethesdaMultitool.Core.Formats.Nif.Parser;
 using BethesdaMultitool.Core.Formats.Nif.Rendering;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Gpu;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.Materials;
 using BethesdaMultitool.Tests.Helpers;
 using Xunit;
 
@@ -192,6 +193,10 @@ public sealed class NifBillboardFacingTests
         {
             Assert.True(shape.IsBillboard);
             Assert.False(shape.IsDoubleSided);
+            // FIRE-1 is TES4-only: a 20.2.0.7 card takes neither the lighting-mode-0 route nor a node frame.
+            Assert.True(shape.IsEmissive);
+            Assert.Equal(NifLegacyEmissiveSource.None, shape.LegacyEmissiveSource);
+            Assert.Null(shape.BillboardNodeFrame);
 
             var front = NifBillboardFacing.ResolveFrontAxis(
                 GpuMeshUploader.BuildVertices(shape),

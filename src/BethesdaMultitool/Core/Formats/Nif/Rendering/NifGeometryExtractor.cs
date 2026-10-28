@@ -358,10 +358,13 @@ internal static class NifGeometryExtractor
         // Static NIF transforms represent the rest pose — animation overrides are not applied
         // since NiControllerSequence keyframes define runtime motion, not the initial pose.
         // When collectBillboards is set, shapes under a NiBillboardNode bake with the node's rotation
-        // dropped (translation kept) and retain the authored per-frame camera-facing mode.
+        // dropped (translation kept) and retain the authored per-frame camera-facing mode. TES4 rotate-about-up
+        // shapes (modes 1 and 5) also keep the node's unstripped model-space frame, which Oblivion.exe faces in
+        // (design FIRE-1 part C).
         var billboardShapes = collectBillboards ? new Dictionary<int, NifBillboardMode>() : null;
+        var billboardNodeFrames = collectBillboards ? new Dictionary<int, Matrix4x4>() : null;
         NifSceneGraphWalker.ComputeWorldTransforms(data, nif, nodeChildren, nodeTransforms, animOverrides,
-            treatRootsAsIdentity, billboardShapes);
+            treatRootsAsIdentity, billboardShapes, billboardNodeFrames: billboardNodeFrames);
 
         Dictionary<int, ((int BoneIdx, float Weight)[][] PerVertexInfluences, Matrix4x4[] BoneSkinMatrices)>
             shapeSkinning;
@@ -410,6 +413,7 @@ internal static class NifGeometryExtractor
             string? diffusePath = null;
             string? normalMapPath = null;
             var isEmissive = false;
+            var legacyEmissiveSource = NifLegacyEmissiveSource.None;
             var starfieldColorPolicy = default(StarfieldMaterialColorPolicy);
             var starfieldAlphaPolicy = default(StarfieldMaterialAlphaPolicy);
             // Default true: in practice, both hair and environment NIFs ship with BSShaderFlags2
@@ -500,6 +504,20 @@ internal static class NifGeometryExtractor
                 var isEffectShader = shaderMetadata?.PropertyType == "BSEffectShaderProperty";
                 isEmissive = shaderMetadata?.PropertyType is "BSShaderNoLightingProperty"
                     or "BSEffectShaderProperty";
+
+                // TES4 fixed-function lighting (design FIRE-1 part A): Oblivion.exe's render-state apply
+                // 0x00776880 draws a lighting-mode-0 NiVertexColorProperty unlit, source 1 or 3 with the vertex
+                // color and 0 or 2 with the material emissive (Read). That these shader-property-less shapes reach
+                // that fixed-function apply is Inferred (O-9), so the route is a stated approximation.
+                legacyEmissiveSource = NifLegacyEmissiveLightingPolicy.Resolve(
+                    nif.BinaryVersion, shaderMetadata, NifBlockParsers.ReadVertexColorProperty(data, nif, propRefs));
+                if (legacyEmissiveSource != NifLegacyEmissiveSource.None)
+                {
+                    isEmissive = true;
+                    useVertexColors = NifLegacyEmissiveLightingPolicy.UsesVertexColorRgb(legacyEmissiveSource);
+                    useVertexAlpha = useVertexAlpha &&
+                                     NifLegacyEmissiveLightingPolicy.UsesVertexAlpha(legacyEmissiveSource);
+                }
 
                 // FO3/FNV no-lighting view-angle falloff — same engine term the FO4 BGEM path feeds
                 // below (reference.frag |N·V| opacity ramp). Dust-storm shells, light-ray cones, and
@@ -989,6 +1007,11 @@ internal static class NifGeometryExtractor
                 {
                     submesh.IsBillboard = true;
                     submesh.BillboardMode = billboardMode;
+                    // The frame describes the bake's stripped billboard frame, which a bind-pose bake lacks.
+                    if (!bindPoseOnly && billboardNodeFrames?.TryGetValue(shapeIndex, out var nodeFrame) == true)
+                    {
+                        submesh.BillboardNodeFrame = nodeFrame;
+                    }
                 }
 
                 submesh.MaterialDiffuse = materialDiffuse;
@@ -1027,6 +1050,7 @@ internal static class NifGeometryExtractor
                 submesh.SoftParticleFalloffDepth = softParticleFalloffDepth;
                 submesh.UseVertexAlphaForOpacity =
                     nif.Blocks[shapeIndex].TypeName != "BSGeometry" && useVertexAlpha;
+                submesh.LegacyEmissiveSource = isEmissive ? legacyEmissiveSource : NifLegacyEmissiveSource.None;
                 submesh.IsTreeAnimation = isTreeAnimationShape;
                 submesh.ClampTextureU = clampTextureU;
                 submesh.ClampTextureV = clampTextureV;

@@ -143,7 +143,97 @@ public sealed class ReferenceDecodedMeshDiskCache12Tests
         // v97: strict ordinary TES4 source eligibility controls live normal-format specular.
         // v98: the independent TES4 actor-hair layer texture path joins the persistent payload.
         // v100: a Starfield .mesh without the optional meshlet + cull tail decodes instead of failing.
-        Assert.Equal(100, ReferenceDecodedMeshDiskCache12.DecoderVersion);
+        // v101: TES4 lighting-mode-0 shapes decode emissive, the legacy NiStencilProperty Draw Mode is read from its
+        // u32 field, and TES4 rotate-about-up billboards persist their node frame (FIRE-1).
+        Assert.Equal(101, ReferenceDecodedMeshDiskCache12.DecoderVersion);
+        Assert.Null(loaded.BillboardNodeFrame);
+    }
+
+    [Theory]
+    [InlineData(NifBillboardMode.RotateAboutUp)]
+    [InlineData(NifBillboardMode.BsRotateAboutUp)]
+    public void StoreAndTryLoad_RoundTripsTheTes4BillboardNodeFrame(NifBillboardMode mode)
+    {
+        using var tempDir = new TempDirectory();
+        var cache = new ReferenceDecodedMeshDiskCache12(tempDir.Path);
+        var metadata = CreateMetadata(64, 1000);
+        var frame = Matrix4x4.CreateRotationZ(0.7f) * Matrix4x4.CreateScale(1.5f) *
+                    Matrix4x4.CreateTranslation(5f, -6f, 2f);
+        var submesh = Assert.Single(CreatePayload().Submeshes) with
+        {
+            BillboardMode = mode,
+            BillboardNodeFrame = frame
+        };
+
+        cache.Store(metadata, null, CreatePayload() with { Submeshes = [submesh] });
+
+        Assert.True(cache.TryLoad(metadata, null, out var entry));
+        Assert.NotNull(entry.Mesh);
+        var loaded = Assert.Single(entry.Mesh.Submeshes);
+        Assert.Equal(mode, loaded.BillboardMode);
+        Assert.Equal(frame, loaded.BillboardNodeFrame);
+        // The fields after the frame still line up.
+        Assert.Equal(submesh.OblivionHairLayerTexturePath, loaded.OblivionHairLayerTexturePath);
+        Assert.Equal(HavokCollisionProvenance.AbsentOrUnsupported, entry.Mesh.CollisionProvenance);
+    }
+
+    [Fact]
+    public void Store_BillboardNodeFrameOnASubmeshThatDoesNotFaceInANodeFrameDoesNotPublishFile()
+    {
+        using var tempDir = new TempDirectory();
+        var cache = new ReferenceDecodedMeshDiskCache12(tempDir.Path);
+        var metadata = CreateMetadata(64, 1000);
+        var original = Assert.Single(CreatePayload().Submeshes);
+        ReferenceDecodedSubmeshPayload12[] invalid =
+        [
+            original with { BillboardMode = NifBillboardMode.AlwaysFaceCenter, BillboardNodeFrame = Matrix4x4.Identity },
+            original with
+            {
+                IsBillboard = false,
+                BillboardMode = NifBillboardMode.RotateAboutUp,
+                BillboardNodeFrame = Matrix4x4.Identity
+            }
+        ];
+
+        foreach (var submesh in invalid)
+        {
+            cache.Store(metadata, null, CreatePayload() with { Submeshes = [submesh] });
+            Assert.False(File.Exists(cache.GetCachePath(metadata)));
+        }
+
+        // Control: the same submesh on a node-frame mode publishes.
+        cache.Store(metadata, null, CreatePayload() with
+        {
+            Submeshes = [original with { BillboardMode = NifBillboardMode.RotateAboutUp, BillboardNodeFrame = Matrix4x4.Identity }]
+        });
+        Assert.True(File.Exists(cache.GetCachePath(metadata)));
+    }
+
+    [Fact]
+    public void TryLoad_NonFiniteBillboardNodeFrameReturnsMissAndDeletesFile()
+    {
+        using var tempDir = new TempDirectory();
+        var cache = new ReferenceDecodedMeshDiskCache12(tempDir.Path);
+        var metadata = CreateMetadata(64, 1000);
+        const float sentinel = 1234.5f;
+        var frame = Matrix4x4.CreateTranslation(sentinel, 0f, 0f);
+        var submesh = Assert.Single(CreatePayload().Submeshes) with
+        {
+            BillboardMode = NifBillboardMode.RotateAboutUp,
+            BillboardNodeFrame = frame
+        };
+        cache.Store(metadata, null, CreatePayload() with { Submeshes = [submesh] });
+        var path = cache.GetCachePath(metadata);
+        var bytes = File.ReadAllBytes(path);
+        var pattern = BitConverter.GetBytes(sentinel);
+        var offset = bytes.AsSpan().IndexOf(pattern);
+        Assert.True(offset >= 0);
+        Assert.Equal(-1, bytes.AsSpan(offset + pattern.Length).IndexOf(pattern));
+        BinaryPrimitives.WriteSingleLittleEndian(bytes.AsSpan(offset, sizeof(float)), float.NaN);
+        File.WriteAllBytes(path, bytes);
+
+        Assert.False(cache.TryLoad(metadata, null, out _));
+        Assert.False(File.Exists(path));
     }
 
     [Theory]
@@ -657,6 +747,7 @@ public sealed class ReferenceDecodedMeshDiskCache12Tests
     [InlineData(97)] // Missing independent TES4 actor-hair LayerMap path.
     [InlineData(98)] // Missing authored quadratic Vector3 animation tangents.
     [InlineData(99)] // Persisted the tail-less Starfield .mesh shapes as decode failures.
+    [InlineData(100)] // Lit TES4 lighting-mode-0 shapes, single-sided legacy stencils, no billboard node frame.
     public void TryLoad_PredecessorEntryReturnsMissAndDeletesFile(int staleDecoderVersion)
     {
         using var tempDir = new TempDirectory();

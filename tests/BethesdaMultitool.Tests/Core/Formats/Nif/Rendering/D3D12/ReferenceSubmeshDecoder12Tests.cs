@@ -213,4 +213,79 @@ public sealed class ReferenceSubmeshDecoder12Tests
         Assert.False(decoded.SpecularEnabled);
         Assert.Equal(10f, decoded.Glossiness);
     }
+
+    // FIRE-1 part A: the glow lane of a TES4 lighting-mode-0 shape follows its fixed-function route.
+    [Fact]
+    public void DecodeGivesLegacyEmissiveRoutesTheirFixedFunctionGlow()
+    {
+        var blackMaterial = EmissiveSubmesh(NifLegacyEmissiveSource.MaterialEmissive, (0f, 0f, 0f));
+        var vertexRoute = EmissiveSubmesh(NifLegacyEmissiveSource.VertexColors, (0.3f, 0.3f, 0.3f));
+
+        var decodedBlack = Decode(blackMaterial);
+        var decodedVertex = Decode(vertexRoute);
+
+        Assert.True(decodedBlack.IsEmissive);
+        Assert.Equal(Vector3.Zero, decodedBlack.SpecularColor);
+        Assert.True(decodedVertex.IsEmissive);
+        Assert.Equal(Vector3.One, decodedVertex.SpecularColor);
+    }
+
+    // Near miss, pinned unchanged: without a legacy route the shader-property rule turns black white and keeps tints.
+    [Fact]
+    public void DecodeKeepsTheShaderPropertyGlowRuleWithoutALegacyRoute()
+    {
+        Assert.Equal(Vector3.One, Decode(EmissiveSubmesh(NifLegacyEmissiveSource.None, (0f, 0f, 0f))).SpecularColor);
+        Assert.Equal(new Vector3(0.3f, 0.3f, 0.3f),
+            Decode(EmissiveSubmesh(NifLegacyEmissiveSource.None, (0.3f, 0.3f, 0.3f))).SpecularColor);
+    }
+
+    // FIRE-1 part C: only a billboard of a node-frame mode carries the frame into the decoded payload.
+    [Fact]
+    public void DecodeCarriesTheBillboardNodeFrameOnlyForNodeFrameModes()
+    {
+        var frame = Matrix4x4.CreateRotationZ(0.5f) * Matrix4x4.CreateTranslation(5f, 0f, 2f);
+
+        var rotateAboutUp = Decode(BillboardSubmesh(true, NifBillboardMode.RotateAboutUp, frame));
+        var bethesdaRotateAboutUp = Decode(BillboardSubmesh(true, NifBillboardMode.BsRotateAboutUp, frame));
+        var faceCenter = Decode(BillboardSubmesh(true, NifBillboardMode.AlwaysFaceCenter, frame));
+        var notBillboard = Decode(BillboardSubmesh(false, NifBillboardMode.RotateAboutUp, frame));
+
+        Assert.Equal(frame, rotateAboutUp.BillboardNodeFrame);
+        Assert.Equal(frame, bethesdaRotateAboutUp.BillboardNodeFrame);
+        Assert.Null(faceCenter.BillboardNodeFrame);
+        Assert.Null(notBillboard.BillboardNodeFrame);
+    }
+
+    private static DecodedSubmesh12 Decode(RenderableSubmesh source)
+    {
+        return ReferenceSubmeshDecoder12.Decode(
+            source,
+            new ReferenceSubmeshDecodeOptions12(source.DiffuseTexturePath, source.NormalMapTexturePath));
+    }
+
+    private static RenderableSubmesh EmissiveSubmesh(
+        NifLegacyEmissiveSource source,
+        (float R, float G, float B) stored)
+    {
+        return new RenderableSubmesh
+        {
+            Positions = [0f, 0f, 0f, 1f, 0f, 0f, 0f, 1f, 0f],
+            Triangles = [0, 1, 2],
+            IsEmissive = true,
+            LegacyEmissiveSource = source,
+            EmissiveColor = stored
+        };
+    }
+
+    private static RenderableSubmesh BillboardSubmesh(bool isBillboard, NifBillboardMode mode, Matrix4x4 frame)
+    {
+        return new RenderableSubmesh
+        {
+            Positions = [0f, 0f, 0f, 1f, 0f, 0f, 0f, 1f, 0f],
+            Triangles = [0, 1, 2],
+            IsBillboard = isBillboard,
+            BillboardMode = mode,
+            BillboardNodeFrame = frame
+        };
+    }
 }

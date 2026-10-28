@@ -581,7 +581,8 @@ internal sealed class ReferenceMeshDecoder12
                 ExternalEmittanceInfluence: sub.ExternalEmittanceInfluence,
                 IsTreeAnimation: sub.IsTreeAnimation,
                 UsesOblivionOrdinarySpecularPolicy: sub.UsesOblivionOrdinarySpecularPolicy,
-                OblivionHairLayerTexturePath: sub.OblivionHairLayerTexturePath));
+                OblivionHairLayerTexturePath: sub.OblivionHairLayerTexturePath,
+                BillboardNodeFrame: sub.BillboardNodeFrame));
         }
 
         return new ReferenceDecodedMeshPayload12(
@@ -669,7 +670,8 @@ internal sealed class ReferenceMeshDecoder12
                 ExternalEmittanceInfluence: sub.ExternalEmittanceInfluence,
                 IsTreeAnimation: sub.IsTreeAnimation,
                 UsesOblivionOrdinarySpecularPolicy: sub.UsesOblivionOrdinarySpecularPolicy,
-                OblivionHairLayerTexturePath: sub.OblivionHairLayerTexturePath));
+                OblivionHairLayerTexturePath: sub.OblivionHairLayerTexturePath,
+                BillboardNodeFrame: sub.BillboardNodeFrame));
         }
 
         return new DecodedNifMesh12(

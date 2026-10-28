@@ -18,6 +18,9 @@ internal static class NifBillboardFacing
     private const float MinHorizontalCoherence = 0.25f;
     private const float Epsilon = 1e-8f;
 
+    // Oblivion.exe's facing threshold: the float 1e-12 at 0x00A7F7D8 (compares at 0x00721F4C and 0x0072221F).
+    private const float NodeFrameEpsilon = 1e-12f;
+
     /// <summary>
     ///     Returns the area-weighted horizontal front direction established by triangle winding.
     ///     Degenerate, closed, or predominantly horizontal geometry falls back to +Y, preserving
@@ -118,6 +121,141 @@ internal static class NifBillboardFacing
         return ResolveMinimumArc(
             NormalizeOr(authoredFrontNormal, Vector3.UnitY),
             target);
+    }
+
+    /// <summary>
+    ///     True for the two TES4 billboard modes Oblivion.exe faces in the node's own frame: rotate-about-up (1) and
+    ///     Bethesda's mode 5. Only these carry a <c>BillboardNodeFrame</c> (design FIRE-1 part C).
+    /// </summary>
+    internal static bool UsesNodeFrame(NifBillboardMode mode)
+    {
+        return mode is NifBillboardMode.RotateAboutUp or NifBillboardMode.BsRotateAboutUp;
+    }
+
+    /// <summary>
+    ///     Oblivion.exe's <c>NiBillboardNode::RotateToCamera</c> (0x00721B70; design FIRE-1 D-5 Read, D-6
+    ///     Emulated, both verified) in System.Numerics row-vector form, where row i is the image of the node's
+    ///     local axis i. <paramref name="nodeRotation" /> is W0, the node's world rotation (unit rows, no
+    ///     translation); <paramref name="nodePosition" /> and <paramref name="nodeScale" /> are its world
+    ///     translation and uniform scale.
+    ///     <list type="bullet">
+    ///         <item>
+    ///             Mode 1 (0x00721EC0): l = W0^T (c - p) / s; W0 turned about the node's OWN local Y by the azimuth
+    ///             of (l.x, l.z), so local +Z faces the camera in the node frame. Below 1e-12 W0 is kept.
+    ///         </item>
+    ///         <item>
+    ///             Mode 5 (0x00722170): W0 is discarded; d = (c - p) / s and (a, b) = (d.x, d.y) / |(d.x, d.y)| give
+    ///             the fixed Z-up frame [[-b, 0, a], [a, 0, b], [0, 1, 0]] (column form, det +1): local Y up, local
+    ///             +Z toward the camera. Below 1e-12 the rotation is identity.
+    ///         </item>
+    ///     </list>
+    ///     Translation and scale are untouched (the tail at 0x00722292). A NaN eye vector returns W0 or identity
+    ///     here where the engine's compare falls through to NaN (verdict C-6; no retail input reaches it).
+    /// </summary>
+    internal static Matrix4x4 ResolveNodeFrameRotation(
+        NifBillboardMode mode,
+        Matrix4x4 nodeRotation,
+        Vector3 nodePosition,
+        float nodeScale,
+        Vector3 cameraPosition)
+    {
+        if (!UsesNodeFrame(mode))
+        {
+            throw new ArgumentOutOfRangeException(nameof(mode), mode,
+                "Only TES4 rotate-about-up billboards (modes 1 and 5) face in the node frame.");
+        }
+
+        var eye = (cameraPosition - nodePosition) / nodeScale;
+        if (mode == NifBillboardMode.BsRotateAboutUp)
+        {
+            var horizontal = MathF.Sqrt(eye.X * eye.X + eye.Y * eye.Y);
+            if (!(horizontal >= NodeFrameEpsilon))
+            {
+                return Matrix4x4.Identity;
+            }
+
+            var a = eye.X / horizontal;
+            var b = eye.Y / horizontal;
+            return new Matrix4x4(
+                -b, a, 0f, 0f,
+                0f, 0f, 1f, 0f,
+                a, b, 0f, 0f,
+                0f, 0f, 0f, 1f);
+        }
+
+        var localX = Vector3.Dot(eye, new Vector3(nodeRotation.M11, nodeRotation.M12, nodeRotation.M13));
+        var localZ = Vector3.Dot(eye, new Vector3(nodeRotation.M31, nodeRotation.M32, nodeRotation.M33));
+        var length = MathF.Sqrt(localX * localX + localZ * localZ);
+        if (!(length >= NodeFrameEpsilon))
+        {
+            return nodeRotation;
+        }
+
+        // Matrix4x4.CreateRotationY semantics: local +Z goes to (sin, 0, cos) = (l.x, 0, l.z) / |l|. Row form of the
+        // engine's column-vector W0 Ry(theta) is Ry(theta)^T W0^T.
+        var sin = localX / length;
+        var cos = localZ / length;
+        return new Matrix4x4(
+            cos, 0f, -sin, 0f,
+            0f, 1f, 0f, 0f,
+            sin, 0f, cos, 0f,
+            0f, 0f, 0f, 1f) * nodeRotation;
+    }
+
+    /// <summary>
+    ///     The camera-relative world matrix of a TES4 node-frame billboard. The bake left the shape's vertices in the
+    ///     stripped node frame (p_model = t_n + s_n L v, NifSceneGraphWalker), so the result maps p_model to
+    ///     p + s_i R_faced (p_model - t_n) - renderOrigin: the engine's p + s_w R_faced (L v), with p the node's
+    ///     world position through the placement, W0 = node rotation x placement rotation and s_w = s_i s_n. The
+    ///     scale rule is the bake's (row-0 length, 1 when degenerate).
+    /// </summary>
+    internal static Matrix4x4 ResolveNodeFrameWorld(
+        NifBillboardMode mode,
+        Matrix4x4 nodeFrame,
+        Matrix4x4 instanceWorld,
+        Vector3 cameraPosition,
+        Vector3 renderOrigin)
+    {
+        var instanceScale = UniformScaleOr1(instanceWorld);
+        var nodeScale = UniformScaleOr1(nodeFrame);
+        var nodeRotation = UnitRotation(nodeFrame, nodeScale) * UnitRotation(instanceWorld, instanceScale);
+        var nodePosition = Vector3.Transform(nodeFrame.Translation, instanceWorld);
+        var faced = ResolveNodeFrameRotation(
+            mode, nodeRotation, nodePosition, instanceScale * nodeScale, cameraPosition);
+        return Matrix4x4.CreateTranslation(-nodeFrame.Translation) * Matrix4x4.CreateScale(instanceScale) * faced *
+               Matrix4x4.CreateTranslation(nodePosition - renderOrigin);
+    }
+
+    /// <summary>
+    ///     |t_n| + max |v - t_n|: the sphere about the NIF origin that a node-frame card can reach while it turns
+    ///     about its node origin t_n (the physics-lite hinge bound's form).
+    /// </summary>
+    internal static float NodeFrameReach(ReadOnlySpan<GpuMeshUploader.GpuVertex> vertices, Matrix4x4 nodeFrame)
+    {
+        var origin = nodeFrame.Translation;
+        var reach = 0f;
+        foreach (var vertex in vertices)
+        {
+            reach = MathF.Max(reach, Vector3.Distance(vertex.Position, origin));
+        }
+
+        return origin.Length() + reach;
+    }
+
+    private static float UniformScaleOr1(Matrix4x4 transform)
+    {
+        var scale = new Vector3(transform.M11, transform.M12, transform.M13).Length();
+        return float.IsFinite(scale) && scale > float.Epsilon ? scale : 1f;
+    }
+
+    private static Matrix4x4 UnitRotation(Matrix4x4 transform, float scale)
+    {
+        var inverse = 1f / scale;
+        return new Matrix4x4(
+            transform.M11 * inverse, transform.M12 * inverse, transform.M13 * inverse, 0f,
+            transform.M21 * inverse, transform.M22 * inverse, transform.M23 * inverse, 0f,
+            transform.M31 * inverse, transform.M32 * inverse, transform.M33 * inverse, 0f,
+            0f, 0f, 0f, 1f);
     }
 
     private static Matrix4x4 ResolveMinimumArc(Vector3 from, Vector3 to)

@@ -251,8 +251,18 @@ internal sealed class RenderableSubmesh
     /// <summary>Shader property metadata resolved from the source NIF.</summary>
     public NifShaderTextureMetadata? ShaderMetadata { get; init; }
 
-    /// <summary>True if this submesh uses BSShaderNoLightingProperty (self-illuminated, e.g., neon signs).</summary>
+    /// <summary>
+    ///     True if this submesh uses BSShaderNoLightingProperty (self-illuminated, e.g., neon signs), or a TES4
+    ///     lighting-mode-0 NiVertexColorProperty (<see cref="LegacyEmissiveSource" />).
+    /// </summary>
     public bool IsEmissive { get; set; }
+
+    /// <summary>
+    ///     The TES4 lighting-mode-0 route (design FIRE-1 part A; Oblivion.exe's fixed-function state, D-2): the
+    ///     material emissive or the vertex color lights the texture, no scene light. None keeps the shader-property
+    ///     emissive rules.
+    /// </summary>
+    public NifLegacyEmissiveSource LegacyEmissiveSource { get; set; }
 
     /// <summary>True if BSShaderFlags2 bit 5 (Vertex_Colors) is set, meaning vertex colors should modulate the texture.</summary>
     public bool UseVertexColors { get; init; }
@@ -476,6 +486,15 @@ internal sealed class RenderableSubmesh
     ///     treating every node as rotate-about-up collapses its flame cards into a flat glow.
     /// </summary>
     public NifBillboardMode BillboardMode { get; set; } = NifBillboardMode.RotateAboutUp;
+
+    /// <summary>
+    ///     TES4 only: the model-space transform of the nearest <c>NiBillboardNode</c>, its own local rotation
+    ///     included, for modes 1 and 5, which Oblivion.exe faces in this frame (NiBillboardNode::RotateToCamera,
+    ///     design FIRE-1 D-5). The bake still strips the node's rotation; the renderer turns the card about the
+    ///     node origin through <c>NifBillboardFacing.ResolveNodeFrameWorld</c>. Null keeps
+    ///     <c>NifBillboardFacing.ResolveRotation</c> (Fallout 3, New Vegas, Skyrim and every other TES4 mode).
+    /// </summary>
+    public Matrix4x4? BillboardNodeFrame { get; set; }
 
     /// <summary>
     ///     True for SpeedTree leaf cards: each quad is a camera-facing billboard (SpeedTree RT builds

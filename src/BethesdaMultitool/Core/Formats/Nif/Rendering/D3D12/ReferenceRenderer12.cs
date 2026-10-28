@@ -3531,12 +3531,20 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
                         sub.LocalBoundsCenter,
                         sub.BillboardMode,
                         sub.BillboardFrontNormal,
+                        sub.BillboardNodeFrame,
                         sampledSourceWorld,
                         worldCenter,
                         cameraPosition,
                         cameraForward,
                         state.RenderOrigin)
                     : sampledRelativeWorld;
+                if (UsesNodeFrameBillboard(sub))
+                {
+                    // A node-frame card turns about its node origin (FIRE-1 part C), so its bounds center follows
+                    // the faced matrix: the sort distance, center Z, max/min Z and center XY below all take it.
+                    worldCenter = Vector3.Transform(sub.LocalBoundsCenter, world) + state.RenderOrigin;
+                }
+
                 var blendedDraw = new BlendedReferenceDraw(
                     world,
                     sub,
@@ -7179,12 +7187,22 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
     ///         historical +Y route while correctly handling effects such as FNV FireBall09, whose
     ///         single-sided visible front is authored along -Y.
     ///     </para>
+    ///     <para>
+    ///         A TES4 rotate-about-up card with a <paramref name="nodeFrame" /> (modes 1 and 5) instead faces as
+    ///         Oblivion.exe's NiBillboardNode::RotateToCamera does: in its node frame under the placement, turned
+    ///         about the node origin, translation and scale untouched (design FIRE-1 part C, D-5 and D-6 verified).
+    ///     </para>
     /// </summary>
     private static Matrix4x4 BuildBillboardWorld(
-        Vector3 localBoundsCenter, NifBillboardMode mode, Vector3 authoredFrontNormal,
+        Vector3 localBoundsCenter, NifBillboardMode mode, Vector3 authoredFrontNormal, Matrix4x4? nodeFrame,
         Matrix4x4 world, Vector3 worldCenter, Vector3 cameraPosition, Vector3 cameraForward,
         Vector3 renderOrigin)
     {
+        if (nodeFrame is { } frame && NifBillboardFacing.UsesNodeFrame(mode))
+        {
+            return NifBillboardFacing.ResolveNodeFrameWorld(mode, frame, world, cameraPosition, renderOrigin);
+        }
+
         var toCam = cameraPosition - worldCenter;
         // Uniform scale = length of the placement matrix's first row (X axis).
         var scale = new Vector3(world.M11, world.M12, world.M13).Length();
@@ -7195,6 +7213,13 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
         // camera-relative space the reference VS now projects in — see the Render(renderOrigin) docs.
         rs.Translation = worldCenter - Vector3.TransformNormal(localBoundsCenter, rs) - renderOrigin;
         return rs;
+    }
+
+    /// <summary>True when <see cref="BuildBillboardWorld" /> faces this submesh in its TES4 node frame.</summary>
+    private static bool UsesNodeFrameBillboard(CachedSubmesh12 submesh)
+    {
+        return submesh.IsBillboard && submesh.BillboardNodeFrame is not null &&
+               NifBillboardFacing.UsesNodeFrame(submesh.BillboardMode);
     }
 
     private static float ResolveWorldBoundsRadius(CachedSubmesh12 submesh, Matrix4x4 world)
@@ -7321,10 +7346,16 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
             var world = draw.Submesh.IsBillboard
                 ? BuildBillboardWorld(
                     draw.Submesh.LocalBoundsCenter, draw.Submesh.BillboardMode,
-                    draw.Submesh.BillboardFrontNormal, sampledSourceWorld, worldCenter,
-                    cameraPosition, cameraForward,
+                    draw.Submesh.BillboardFrontNormal, draw.Submesh.BillboardNodeFrame, sampledSourceWorld,
+                    worldCenter, cameraPosition, cameraForward,
                     renderOrigin)
                 : sampledRelativeWorld;
+            if (UsesNodeFrameBillboard(draw.Submesh))
+            {
+                // The node-frame card orbits its node origin (FIRE-1 part C): every bound field below follows.
+                worldCenter = Vector3.Transform(draw.Submesh.LocalBoundsCenter, world) + renderOrigin;
+            }
+
             var worldRadius = ResolveWorldBoundsRadius(draw.Submesh, sampledSourceWorld);
             draw = draw with
             {

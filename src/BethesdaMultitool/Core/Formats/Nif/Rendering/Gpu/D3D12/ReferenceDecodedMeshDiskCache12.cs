@@ -129,7 +129,10 @@ internal sealed class ReferenceDecodedMeshDiskCache12 : DiskBlobCache
     // v99: authored quadratic Vector3 translation tangents survive warm animation decode.
     // v100: a Starfield .mesh without the optional meshlet + cull tail (6,470 retail files, all of
     // FaceMeshes) now decodes. Warm v99 entries persisted those shapes as decode failures (empty).
-    internal const int DecoderVersion = 100;
+    // v101: TES4 lighting-mode-0 shapes decode emissive (vertex color or material emissive), the legacy
+    // NiStencilProperty Draw Mode is read from its u32 field, and TES4 rotate-about-up billboards persist their
+    // node frame (design FIRE-1). Warm v100 entries hold lit flame cards, single-sided DRAW_BOTH shapes and no frame.
+    internal const int DecoderVersion = 101;
 
     private const int MaxSubmeshes = 16_384;
     private const int MaxVerticesPerSubmesh = 2_000_000;
@@ -788,6 +791,12 @@ internal sealed class ReferenceDecodedMeshDiskCache12 : DiskBlobCache
         writer.Write(submesh.IsTreeAnimation);
         writer.Write(submesh.UsesOblivionOrdinarySpecularPolicy);
         WriteNullableString(writer, submesh.OblivionHairLayerTexturePath, MaxStringBytes);
+        ValidateBillboardNodeFrame(submesh.IsBillboard, submesh.BillboardMode, submesh.BillboardNodeFrame);
+        writer.Write(submesh.BillboardNodeFrame.HasValue);
+        if (submesh.BillboardNodeFrame is { } billboardNodeFrame)
+        {
+            WriteMatrix(writer, billboardNodeFrame);
+        }
     }
 
     private static ReferenceDecodedSubmeshPayload12 ReadSubmesh(BinaryReader reader)
@@ -890,7 +899,8 @@ internal sealed class ReferenceDecodedMeshDiskCache12 : DiskBlobCache
             reader.ReadSingle(),
             reader.ReadBoolean(),
             reader.ReadBoolean(),
-            ReadNullableString(reader, MaxStringBytes));
+            ReadNullableString(reader, MaxStringBytes),
+            reader.ReadBoolean() ? ReadMatrix(reader) : null);
         if (!Enum.IsDefined(payload.ClassicBasicShaderMode))
         {
             throw new InvalidDataException("Invalid FNV classic basic shader mode in decoded mesh cache.");
@@ -906,6 +916,7 @@ internal sealed class ReferenceDecodedMeshDiskCache12 : DiskBlobCache
             throw new InvalidDataException("Invalid NIF billboard mode in decoded mesh cache.");
         }
 
+        ValidateBillboardNodeFrame(payload.IsBillboard, payload.BillboardMode, payload.BillboardNodeFrame);
         ValidateBgsmEmission(payload.BgsmGlowMapTexturePath, payload.BgsmEmissionColor);
         if (!float.IsFinite(payload.ExternalEmittanceInfluence))
         {
@@ -913,6 +924,31 @@ internal sealed class ReferenceDecodedMeshDiskCache12 : DiskBlobCache
         }
 
         return payload;
+    }
+
+    // v101: only a TES4 rotate-about-up billboard (modes 1 and 5) carries a node frame, and every element is finite.
+    private static void ValidateBillboardNodeFrame(bool isBillboard, NifBillboardMode mode, Matrix4x4? frame)
+    {
+        if (frame is not { } value)
+        {
+            return;
+        }
+
+        if (!isBillboard || !NifBillboardFacing.UsesNodeFrame(mode))
+        {
+            throw new InvalidDataException(
+                "Decoded mesh cache has a billboard node frame on a submesh that does not face in a node frame.");
+        }
+
+        if (!float.IsFinite(value.M11) || !float.IsFinite(value.M12) || !float.IsFinite(value.M13) ||
+            !float.IsFinite(value.M14) || !float.IsFinite(value.M21) || !float.IsFinite(value.M22) ||
+            !float.IsFinite(value.M23) || !float.IsFinite(value.M24) || !float.IsFinite(value.M31) ||
+            !float.IsFinite(value.M32) || !float.IsFinite(value.M33) || !float.IsFinite(value.M34) ||
+            !float.IsFinite(value.M41) || !float.IsFinite(value.M42) || !float.IsFinite(value.M43) ||
+            !float.IsFinite(value.M44))
+        {
+            throw new InvalidDataException("Decoded mesh cache has a non-finite billboard node frame.");
+        }
     }
 
     private static void ValidateBgsmEmission(string? glowMapTexturePath, Vector3 emissionColor)
@@ -1451,4 +1487,6 @@ internal sealed record ReferenceDecodedSubmeshPayload12(
     // v94+: vertex alpha is retained as TREE_ANIM wind data and excluded from pixel coverage.
     bool IsTreeAnimation = false,
     bool UsesOblivionOrdinarySpecularPolicy = false,
-    string? OblivionHairLayerTexturePath = null);
+    string? OblivionHairLayerTexturePath = null,
+    // v101+: TES4 rotate-about-up billboards (modes 1 and 5) only; the node frame Oblivion.exe faces the card in.
+    Matrix4x4? BillboardNodeFrame = null);

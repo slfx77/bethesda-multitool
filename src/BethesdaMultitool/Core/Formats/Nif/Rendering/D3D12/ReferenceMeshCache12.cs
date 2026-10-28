@@ -1883,6 +1883,19 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
             meshLocalRadiusSq = MathF.Max(meshLocalRadiusSq, animatedReach * animatedReach);
         }
 
+        // A TES4 node-frame billboard (design FIRE-1 part C) turns about its node origin, which need not be the NIF
+        // origin: |t_n| + max |v - t_n| bounds every vertex over every facing, as the hinge bound above does.
+        foreach (var sub in decoded.Submeshes)
+        {
+            if (sub.BillboardNodeFrame is not { } billboardNodeFrame)
+            {
+                continue;
+            }
+
+            var reach = NifBillboardFacing.NodeFrameReach(sub.Vertices, billboardNodeFrame);
+            meshLocalRadiusSq = MathF.Max(meshLocalRadiusSq, reach * reach);
+        }
+
         // Degenerate (no vertices) → collapse the AABB to the origin so consumers see min == max and
         // fall back to the sphere rather than an inverted box.
         if (aabbMin.X > aabbMax.X)
@@ -2206,6 +2219,7 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
                     BillboardFrontNormal = sub.IsBillboard
                         ? NifBillboardFacing.ResolveFrontNormal(sub.Vertices, sub.Indices)
                         : Vector3.UnitY,
+                    BillboardNodeFrame = sub.BillboardNodeFrame,
                     IsLeafBillboard = sub.IsLeafBillboard,
                     ParticleCenters = ExtractParticleCenters(sub),
                     LiveParticles = sub.ParticleRuntime is { } runtime
