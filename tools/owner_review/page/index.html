@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Multitool review</title>
+  <link rel="stylesheet" href="review.css">
+  <script defer src="board.js"></script>
+</head>
+<body>
+  <main class="wrap">
+    <header class="page-header">
+      <p class="eyebrow">Multitool review</p>
+      <h1 id="page-title">Review</h1>
+      <p id="updated" class="intro"></p>
+      <div class="header-row"><span id="connection" role="status">Connecting…</span><span id="counts"></span></div>
+      <div id="project-filter-wrap" class="project-filter" hidden><label for="project-filter" id="project-filter-label">Projects</label><select id="project-filter"></select></div>
+      <nav class="jump" aria-label="Sections"><a href="#open" id="jump-open">Open for you</a><a href="#changed" id="jump-changed">What changed</a><a href="#waiting" id="jump-waiting">Waiting on us</a><a href="#archive" id="jump-archive">Archive</a></nav>
+      <p id="reload-banner" class="banner" hidden><span id="reload-text"></span> <button type="button" id="reload-button">Reload</button></p>
+    </header>
+    <section id="open" class="section" aria-labelledby="open-title">
+      <h2 id="open-title">Open for you</h2>
+      <div id="open-cards" class="cards"></div>
+      <p id="open-empty" class="muted" hidden></p>
+      <div id="open-answered" hidden><h3 id="open-answered-title"></h3><div id="open-answered-cards" class="cards"></div></div>
+    </section>
+    <section id="changed" class="section" aria-labelledby="changed-title">
+      <h2 id="changed-title">What changed</h2>
+      <div id="changed-updates"></div>
+      <div id="notes-box"></div>
+    </section>
+    <section id="waiting" class="section" aria-labelledby="waiting-title">
+      <h2 id="waiting-title">Waiting on us</h2>
+      <details id="waiting-list" class="list"><summary id="waiting-summary"></summary><div id="waiting-rows" class="rows"></div></details>
+    </section>
+    <section id="archive" class="section" aria-labelledby="archive-title">
+      <h2 id="archive-title">Archive</h2>
+      <details id="archive-list" class="list">
+        <summary id="archive-summary"></summary>
+        <div class="archive-tools"><label for="archive-search" id="archive-search-label">Search the archive</label><input id="archive-search" type="search"><label class="inline"><input id="archive-mine" type="checkbox"> <span id="archive-mine-label">Your notes only</span></label></div>
+        <div id="archive-rows" class="rows"></div>
+      </details>
+    </section>
+  </main>
+  <dialog id="lightbox" aria-label="Full size picture">
+    <div class="lightbox-toolbar"><a id="full-file" target="_blank" rel="noopener">Open the full picture</a><button id="close-image" type="button">Close</button></div>
+    <img id="full-image" alt="">
+    <p id="full-caption"></p>
+  </dialog>
+  <noscript>This review page needs JavaScript.</noscript>
+</body>
+</html>

@@ -1,0 +1,5 @@
+# The page sources are compared byte for byte with docs/review, and stage refuses a carriage return in one (G1):
+# no line-ending conversion on any checkout (owner review tooling, 2026-10-28).
+*.js -text
+*.html -text
+*.css -text

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Refresh the review's evidence after a build: plan what is due, capture one slot at a time, record provenance.
 
-    python -I -B tools/owner_review/refresh_evidence.py plan
+    python -I -B tools/owner_review/refresh_evidence.py plan   (and the pictures asked of the foundation's build)
     python -I -B tools/owner_review/refresh_evidence.py run --due          (or --slot <slot>)
     python -I -B tools/owner_review/refresh_evidence.py verify --slot <slot>
     python -I -B tools/owner_review/refresh_evidence.py record --slot <slot> --file <png> [--exe <exe>] [--argv ...]
@@ -303,6 +303,37 @@ def due_slots(repo: Repo) -> list[tuple[str, str]]:
     return B.due_slots(model, B.Evidence(model))
 
 
+def foundation_slots(repo: Repo) -> set[str]:
+    """Slots whose cards are all another session's (the foundation's): their pictures come by its intake batches,
+    never from this runner (section 4.5). Read from the card and slot files alone, as B.other_sessions_slots counts
+    them: a card uses the slots it lists and the slots its questions' pictures come from."""
+    source = repo.root / B.SOURCE
+    by_file = {}
+    for path in sorted((source / "evidence").glob("*.json")):
+        slot = B.load_json_file(path, path.name)
+        for capture in slot.get("captures", []) if isinstance(slot, dict) else []:
+            by_file[capture.get("file")] = slot.get("slot")
+    sessions: dict[str, set] = {}
+    for path in sorted((source / "cards").glob("*.json")):
+        card = B.load_json_file(path, path.name)
+        session = card.get("session", B.DEFAULT_SESSION)
+        for slot in card.get("evidence", []):
+            sessions.setdefault(slot, set()).add(session)
+        for wrapper in list(card.get("questions", [])) + list(card.get("related", [])):
+            item = wrapper.get("item") or {}
+            for key in ("media", "extraMedia", "downloads"):
+                for media in item.get(key, []) or []:
+                    if isinstance(media, dict) and media.get("src") in by_file:
+                        sessions.setdefault(by_file[media["src"]], set()).add(session)
+    return {slot for slot, found in sessions.items() if found and B.DEFAULT_SESSION not in found}
+
+
+def requested_pictures(repo: Repo) -> list[dict]:
+    """The Bethesda slots that need a picture from the foundation's build (docs/review-source/intake/requests.json)."""
+    path = repo.root / B.INTAKE_RECORDS / "requests.json"
+    return B.load_json_file(path, path.name).get("requests", []) if path.exists() else []
+
+
 def default_exe(repo: Repo) -> Path:
     return repo.root / "src/BethesdaMultitool/bin/x64/Release/net10.0-windows10.0.19041.0/win-x64/BethesdaMultitool.exe"
 
@@ -515,6 +546,8 @@ def prune(repo: Repo, slot: dict):
 def refresh_one(repo: Repo, name: str, exe: Path, verify_only=False) -> str:
     slot_path, slot = load_slot(repo, name)
     mode = slot["recipe"]["mode"]
+    if name in foundation_slots(repo):
+        return f"{name}: every card showing it is the foundation's: its pictures come by the foundation's intake"
     if mode in ("gui", "game"):
         return f"{name}: {mode} captures are taken in the owner's window (see captures-todo), then `record`"
     steps = slot["recipe"].get("steps")
@@ -608,6 +641,11 @@ def main(argv=None):
             for name, reason in due_slots(repo):
                 _, slot = load_slot(repo, name)
                 print(f"{name}\t{slot['recipe']['mode']}\t{reason}")
+            for request in requested_pictures(repo):
+                # A Bethesda slot whose picture needs the foundation's build: asked in the mailbox line, answered by a
+                # captures/<slot>.json in the foundation's intake (section 3.5).
+                print(f"{request['slot']}\tasked of the foundation's build\tupdate {request['update']}: "
+                      f"{request['what']}")
             return 0
         with B.ReviewLock(repo.root):
             if args.command == "record":

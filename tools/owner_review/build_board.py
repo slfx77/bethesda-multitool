@@ -9,17 +9,23 @@ answer stays bound. Card state lives outside the questions and changes freely.
 
 Run from the repository root with an isolated interpreter:
 
-    python -I -B tools/owner_review/build_board.py inbox
+    python -I -B tools/owner_review/build_board.py inbox [--session foundation] [--json]
+    python -I -B tools/owner_review/build_board.py intake list
+    python -I -B tools/owner_review/build_board.py intake check --from <batch folder>
+    python -I -B tools/owner_review/build_board.py intake apply --from <batch folder>
     python -I -B tools/owner_review/build_board.py stage --update 13 --out TestOutput/review-update-13/stage
     python -I -B tools/owner_review/build_board.py publish --stage TestOutput/review-update-13/stage
 
 The generator never sends a request, never instantiates server.FeedbackStore (that would take the log's writer lock)
 and never writes the feedback log. git is used read-only. `stage` reads no clock: every date comes from the update file.
+`inbox` and `intake check` write nothing and take no lock; `intake apply` writes card and slot files, the intake record
+and new media (never replacing one) under the lock that stage and publish take.
 """
 
 from __future__ import annotations
 
 import argparse
+import copy
 import datetime as dt
 import hashlib
 import html.parser
@@ -27,6 +33,7 @@ import json
 import os
 import re
 import shutil
+import stat
 import subprocess
 import sys
 import time
@@ -51,10 +58,13 @@ ASKING_KINDS = ("decision", "check", "request")
 ORIGINS = ("review-page", "claude-page", "foundation-page", "chat", "ours")
 FOLLOW_STATUS = ("none", "planned", "in-progress", "blocked", "landed-needs-evidence", "done")
 ACTIVE_STATUS = ("planned", "in-progress", "blocked", "landed-needs-evidence")
-WAITS_ON = (None, "owner", "capture", "gui-window", "shared", "other")
+WAITS_ON = (None, "owner", "capture", "gui-window", "shared", "foundation", "other")
 EVIDENCE_CLASSES = ("bmt", "reference", "history")
 EVIDENCE_KINDS = ("image", "audio", "video", "file")
-RECIPE_MODES = ("world", "map", "sprite", "audio", "audio-file", "chart", "gui", "game", "static")
+# `product` is the app's own output at its own size (a thumbnail, a portrait, an actor tile): outside the size rule.
+RECIPE_MODES = ("world", "map", "sprite", "audio", "audio-file", "chart", "gui", "game", "static", "product")
+# Scenes, maps and app screenshots or recordings are at least 1920 x 1080 (owner, September 1 and October 27).
+SIZE_RULE_MODES = ("world", "gui", "map")
 # Explicit map of the migration's evidence statuses (survey/evidence.json and the legacyStatus field) to the form rule.
 LEGACY_STATUS = {"current": "pass", "current-verified": "pass", "probable": "withhold", "probably-current": "withhold",
                  "stale": "withhold", "unknown": "withhold", "reference": "reference", "game-reference": "reference",
@@ -66,22 +76,59 @@ MAX_CATALOG_WARN = 1536 * 1024
 LENGTHS = {"title": 120, "followUp": 200, "reply": 1200, "short": 160, "correction": 400, "summary": 900,
            "detail": 900, "hint": 200, "caption": 300, "headline": 300, "body": 900}
 
-CARD_KEYS = ("schema", "id", "title", "area", "kind", "origin", "created", "createdIn", "urgent", "questions",
-             "related", "body", "history", "evidence", "followUp", "supersededBy", "seeAlso", "corrections",
-             "responses", "external", "legacy")
-QUESTION_KEYS = ("published", "role", "fixes", "visual", "requires", "hold", "page", "item")
+CARD_KEYS = ("schema", "id", "title", "area", "kind", "origin", "created", "createdIn", "project", "session",
+             "urgent", "questions", "related", "body", "history", "evidence", "followUp", "supersededBy", "seeAlso",
+             "corrections", "responses", "external", "legacy")
+# peerItem: a re-ask made from a peer page's question names that question and its frozen hash (section 4.1 f).
+QUESTION_KEYS = ("published", "role", "fixes", "visual", "requires", "hold", "page", "item", "peerItem")
+PEER_ITEM_KEYS = ("log", "id", "itemSha256", "catalog")
 RELATED_KEYS = ("published", "relation", "page", "item")
 FOLLOW_KEYS = ("status", "since", "commits", "waitsOn", "ownerCard", "text", "takenAsRecommended")
-RESPONSE_KEYS = ("update", "at", "text", "short", "about", "priority", "sources")
+# One event's replies are a list of entries (a single object reads as a one-entry list). A published entry is frozen:
+# each receipt records its hash, and a later entry (the foundation's answer after a holding reply) is appended.
+RESPONSE_KEYS = ("update", "at", "by", "holding", "handOff", "text", "short", "about", "priority", "sources")
 NEW_ITEM_KEYS = ("id", "title", "date", "type", "prompt", "summary", "details", "media", "choices")
 NEW_ITEM_REQUIRED = ("id", "title", "date", "type", "summary", "choices")
 SLOT_KEYS = ("schema", "slot", "title", "kind", "class", "watch", "recipe", "captures")
 CAPTURE_KEYS = ("file", "sha256", "capturedAt", "caption", "size", "crop", "build", "base", "argv", "receipt",
-                "original", "legacyStatus", "legacyReason", "verifications")
-BUILD_KEYS = ("bmt", "shared", "exe", "dll", "label", "admittedBy")
+                "receiptSha256", "original", "legacyStatus", "legacyReason", "verifications", "intake")
+# A build names one commit per repository (its configured id, `bmt` and `shared` built in) plus these.
+BUILD_INFO_KEYS = ("exe", "dll", "label", "admittedBy")
 UPDATE_KEYS = ("schema", "id", "at", "headline", "news", "notes")
 EXTERNAL_KEYS = ("id", "origin", "page", "file", "line", "sha256", "key", "at", "approx", "choice", "note",
                  "verbatim", "source", "question")
+CONFIG_REQUIRED = ("logPath", "historyPath", "legacyCatalogUpdated", "guiWindow", "reservedIds", "legacyAnchors",
+                   "wording", "noteItem", "submodule", "buildInputs", "peerLogs", "legacyPlacement", "changedWindowDays")
+CONFIG_OPTIONAL = ("projects", "sessions", "repositories", "intake", "outbox")
+# catalog: the frozen copy of the peer page's catalog; a first re-ask of one of its items must name it (peerItem).
+PEER_KEYS = ("name", "path", "itemPattern", "copy", "origin", "idPrefix", "cards", "sameIdCards", "frozen",
+             "catalog")
+DEFAULT_PROJECTS = ({"id": "bmt", "label": "Bethesda Multitool"}, {"id": "shared", "label": "Shared code"},
+                    {"id": "nmt", "label": "Neversoft Multitool"}, {"id": "awe", "label": "AWE Multitool"},
+                    {"id": "otv", "label": "Oregon Trail"})
+DEFAULT_SESSIONS = ("bethesda", "foundation")
+DEFAULT_PROJECT = "bmt"
+DEFAULT_SESSION = "bethesda"
+IMPORT_SESSION = "foundation"  # an import batch (Bethesda's own folder) writes the foundation's cards
+REPO_ID = re.compile(r"[a-z0-9][a-z0-9-]{0,31}\Z")
+BUILT_IN_REPOSITORIES = ("bmt", "shared")
+REPOSITORY_KEYS = ("path", "ref", "gitlinkOf", "gitlink")
+# The page's sources are tracked here; stage writes each one whose bytes differ from docs/review (section 4.1 m).
+PAGE_SOURCE = "tools/owner_review/page"
+PAGE_FILES = ("index.html", "board.js", "review.css", "pointer.js", "progress-20261017.html", "media-20261017.html")
+INTAKE_RECORDS = f"{SOURCE}/intake"
+STATUS_DAYS = 7     # W7: a waiting foundation card whose status has not moved for this many days
+HOLDING_DAYS = 2    # W9: a note whose newest reply is still a holding reply after this many days
+FOUNDATION_ADMISSION = "the foundation's capture record"
+# Wording the combined page needs; a config that names a key keeps its own text (G12 lints both).
+WORDING_DEFAULTS = {
+    "page": {"countsByProject": "{open} open for you ({projects}) · {waiting} waiting on us · {archive} in the archive",
+             "projectCount": "{count} {project}", "projectFilter": "Projects", "allProjects": "All",
+             "projectOption": "{project}: {count} open", "holdingReply": "Holding reply",
+             "oldCardFrom": {"foundation-page": "The card on the foundation's review page"}},
+    "waitsOn": {"foundation": "Next: the foundation's part"},
+    "sessions": {"foundation": "the foundation's work"},
+}
 
 BANNED_WORDS = re.compile(r"\b(verifiers?|refuted|census|probes?|slices?|pins?|pinned|bucket(?:-b)?|receipts?|"
                           r"analy[sz]ers?)\b", re.IGNORECASE)
@@ -175,6 +222,21 @@ def first_sentence(text: str, limit: int = LENGTHS["short"]) -> str:
 
 def parse_utc(value: str) -> dt.datetime:
     return dt.datetime.fromisoformat(value.replace("Z", "+00:00"))
+
+
+def parse_day(value) -> dt.date | None:
+    """A status date (YYYY-MM-DD, or a UTC time) as a date; None when absent or unreadable."""
+    if not isinstance(value, str):
+        return None
+    try:
+        return dt.date.fromisoformat(value[:10])
+    except ValueError:
+        return None
+
+
+def parse_day_time(value) -> dt.datetime | None:
+    """A UTC time with Z as a datetime; None when absent or in another form."""
+    return parse_utc(value) if isinstance(value, str) and UTC_TIME.fullmatch(value) else None
 
 
 def us_central(value: dt.datetime) -> dt.datetime:
@@ -296,6 +358,151 @@ class Git:
         text = self.run(args, check=False) or ""
         return [line for line in text.splitlines() if line]
 
+    def blob(self, rev: str, path: str, cwd: Path | None = None) -> bytes | None:
+        """A file's bytes at a commit, as git stores them (no line-ending conversion), or None."""
+        result = subprocess.run(["git", "-C", str(cwd or self.root), "cat-file", "blob", f"{rev}:{path}"],
+                                capture_output=True)
+        return result.stdout if result.returncode == 0 else None
+
+
+def split_repo(text: str, known=None) -> tuple[str | None, str]:
+    """'<repo>:<rest>' to (repo, rest); no prefix is bmt. An unknown prefix gives (None, text) when `known` is given."""
+    if ":" in text:
+        prefix, rest = text.split(":", 1)
+        if REPO_ID.fullmatch(prefix):
+            if known is None or prefix in known:
+                return prefix, rest
+            return None, text
+    return "bmt", text
+
+
+class Repositories:
+    """Read-only views of every repository a picture may depend on (section 4.1 c): `bmt` is this checkout at HEAD,
+    `shared` its pinned Shared submodule at HEAD's gitlink, and each configured view a named ref of another checkout
+    (`ref`), or the Shared commit a consumer pins (`gitlinkOf` a configured view, `gitlink` the submodule path), read in
+    its own `path`. Paths resolve against the git work tree, like peer logs. Only BMT HEAD and its gitlink are publish
+    inputs: the other views are read at stage and recorded in the receipt for information."""
+
+    def __init__(self, git: Git, specs: dict, git_root: Path):
+        self.git = git
+        self.specs = specs or {}
+        self.git_root = Path(git_root)
+        self._targets: dict = {}
+        self.used: dict = {}
+
+    @property
+    def ids(self) -> tuple:
+        return BUILT_IN_REPOSITORIES + tuple(sorted(self.specs))
+
+    def known(self, repo) -> bool:
+        return repo in BUILT_IN_REPOSITORIES or repo in self.specs
+
+    def cwd(self, repo) -> Path:
+        if repo == "bmt":
+            return self.git.root
+        if repo == "shared":
+            return self.git.shared_root
+        return (self.git_root / self.specs[repo]["path"]).resolve()
+
+    def target(self, repo) -> str | None:
+        """The commit a view reads now: HEAD, the gitlink, a named ref, or a consumer's gitlink (None if unknown)."""
+        if repo in self._targets:
+            return self._targets[repo]
+        if repo == "bmt":
+            value = self.git.head()
+        elif repo == "shared":
+            value = self.git.gitlink("HEAD")
+        else:
+            spec = self.specs[repo]
+            if spec.get("gitlinkOf"):
+                consumer = spec["gitlinkOf"]
+                value = self.git.run(["rev-parse", f"{self.specs[consumer]['ref']}:{spec['gitlink']}"],
+                                     cwd=self.cwd(consumer), check=False)
+            else:
+                value = self.git.run(["rev-parse", "--verify", "-q", f"{spec['ref']}^{{commit}}"],
+                                     cwd=self.cwd(repo), check=False)
+            self.used[repo] = value
+        self._targets[repo] = value
+        return value
+
+    def resolve(self, repo, ref) -> str | None:
+        return self.git.run(["rev-parse", "--verify", "-q", f"{ref}^{{commit}}"], cwd=self.cwd(repo), check=False)
+
+    def is_ancestor(self, repo, older, newer) -> bool | None:
+        if not older or not newer or not self.resolve(repo, older) or not self.resolve(repo, newer):
+            return None
+        result = subprocess.run(["git", "-C", str(self.cwd(repo)), "merge-base", "--is-ancestor", older, newer],
+                                capture_output=True)
+        return result.returncode == 0
+
+    def commits_touching(self, repo, base, head, paths) -> list[str] | None:
+        if not paths:
+            return []
+        if not self.resolve(repo, base) or not self.resolve(repo, head):
+            return None
+        text = self.git.run(["log", "--format=%H", f"{base}..{head}", "--", *paths], cwd=self.cwd(repo), check=False)
+        if text is None:
+            return None
+        return [line for line in text.splitlines() if line]
+
+    def path_exists(self, repo, rev, path) -> bool:
+        return self.git.run(["cat-file", "-e", f"{rev}:{path.rstrip('/')}"], cwd=self.cwd(repo), check=False) \
+            is not None
+
+    def commit_date(self, repo, sha) -> str | None:
+        return self.git.run(["log", "-1", "--format=%cI", sha], cwd=self.cwd(repo), check=False)
+
+    def blob(self, repo, rev, path) -> bytes | None:
+        return self.git.blob(rev, path, cwd=self.cwd(repo))
+
+    def describe(self, repo) -> str:
+        if repo == "bmt":
+            return "an ancestor of HEAD"
+        if repo == "shared":
+            return "in the pinned Shared commit"
+        return f"in the {repo} commit this stage reads"
+
+
+# --------------------------------------------------------------------------------------------------------------------
+# Replies: one event's list of entries
+
+def reply_entries(value) -> list:
+    return value if isinstance(value, list) else [value]
+
+
+def reply_hash(entry: dict) -> str:
+    """The frozen hash of one normalized reply entry (its keys in RESPONSE_KEYS order)."""
+    return sha256_bytes(server.json_bytes({key: entry.get(key) for key in RESPONSE_KEYS}))
+
+
+REPLY_BASELINE_SUFFIX = ".replyHashes.json"
+REPLY_BASELINE_SCHEMA = "bmt-owner-reply-baseline/1"
+
+
+def current_reply_hashes(cards: dict) -> dict:
+    """{event id: [hash of each entry]} over the normalized cards, first card in card order wins (as G6 reads)."""
+    current = {}
+    for card in cards.values():
+        for event_id, entries in card["responses"].items():
+            current.setdefault(event_id, [reply_hash(entry) for entry in entries])
+    return dict(sorted(current.items()))
+
+
+def receipt_card_inputs(receipt: dict) -> dict:
+    """{card file: SHA-256} of the card files a receipt's stage read."""
+    return {rel: digest for rel, digest in sorted(receipt.get("inputs", {}).items())
+            if rel.startswith(f"{SOURCE}/cards/")}
+
+
+def deep_defaults(target: dict, defaults: dict) -> dict:
+    """Fill keys `target` lacks from `defaults`, recursively; a key `target` names keeps its own value."""
+    for key, value in defaults.items():
+        if key not in target:
+            target[key] = copy.deepcopy(value)
+        elif isinstance(value, dict) and isinstance(target[key], dict):
+            deep_defaults(target[key], value)
+    return target
+
 
 # --------------------------------------------------------------------------------------------------------------------
 # The source model
@@ -322,6 +529,7 @@ class Model:
         self._check_config()
         self.git_root = Path(git_root or root)
         self.git = Git(self.git_root, self.config["submodule"])
+        self.repos = Repositories(self.git, self.config["repositories"], self.git_root)
         self.cards = self._load_cards()
         self.slots = self._load_slots()
         self.updates, self.receipts = self._load_updates()
@@ -334,6 +542,10 @@ class Model:
         self.live_catalog = server.parse_json(self.live_catalog_bytes) if self.live_catalog_bytes is not None else \
             {"version": 1, "updated": self.config["legacyCatalogUpdated"], "items": []}
         self.live_board_bytes = self._read_input(self.review / "board.json")
+        self.page_sources = self._load_page_sources()
+        self.requests = self._load_requests()
+        self.applied = self._load_applied()
+        self.outbox = self._load_outbox()
         self.reserved_ids = self._reserved_ids()
 
     # ---- loading helpers
@@ -373,15 +585,76 @@ class Model:
         config = self.config
         if config.get("schema") != "bmt-owner-review-config/1":
             raise ReviewError("G1", "config.json", "schema must be bmt-owner-review-config/1")
-        required = ("logPath", "historyPath", "legacyCatalogUpdated", "guiWindow", "reservedIds", "legacyAnchors",
-                    "wording", "noteItem", "submodule", "buildInputs", "peerLogs", "legacyPlacement",
-                    "changedWindowDays")
-        missing = [key for key in required if key not in config]
+        missing = [key for key in CONFIG_REQUIRED if key not in config]
         if missing:
             raise ReviewError("G1", "config.json", f"missing keys {missing}")
-        unknown = sorted(set(config) - set(required) - {"schema"})
+        unknown = sorted(set(config) - set(CONFIG_REQUIRED) - set(CONFIG_OPTIONAL) - {"schema"})
         if unknown:
             raise ReviewError("G1", "config.json", f"unknown keys {unknown}")
+        # The keys of the combined page are optional: a config without them reads as before (one project, two
+        # sessions, no other repository, no intake, no outbox).
+        config.setdefault("projects", [dict(project) for project in DEFAULT_PROJECTS])
+        config.setdefault("sessions", list(DEFAULT_SESSIONS))
+        config.setdefault("repositories", {})
+        config.setdefault("intake", {})
+        config.setdefault("outbox", {})
+        projects = config["projects"]
+        if not isinstance(projects, list) or not projects or any(
+                not isinstance(project, dict) or set(project) != {"id", "label"} or
+                not isinstance(project["id"], str) or not REPO_ID.fullmatch(project["id"]) or
+                not isinstance(project["label"], str) or not project["label"].strip() for project in projects):
+            raise ReviewError("G1", "config.json", "projects must be a list of {id, label}")
+        if len({project["id"] for project in projects}) != len(projects):
+            raise ReviewError("G1", "config.json", "project ids repeat")
+        sessions = config["sessions"]
+        if not isinstance(sessions, list) or DEFAULT_SESSION not in sessions or len(set(sessions)) != len(sessions) \
+                or any(not isinstance(session, str) or not REPO_ID.fullmatch(session) for session in sessions):
+            raise ReviewError("G1", "config.json", f"sessions must be unique ids including {DEFAULT_SESSION}")
+        repositories = config["repositories"]
+        if not isinstance(repositories, dict):
+            raise ReviewError("G1", "config.json", "repositories must be an object")
+        for repo, spec in repositories.items():
+            where = f"config.json repositories.{repo}"
+            if not REPO_ID.fullmatch(repo) or repo in BUILT_IN_REPOSITORIES:
+                raise ReviewError("G1", where, f"an id other than {BUILT_IN_REPOSITORIES} ([a-z0-9-])")
+            if not isinstance(spec, dict) or set(spec) - set(REPOSITORY_KEYS) or not isinstance(spec.get("path"), str):
+                raise ReviewError("G1", where, f"keys {REPOSITORY_KEYS}, path required")
+            if spec.get("gitlinkOf"):
+                consumer = repositories.get(spec["gitlinkOf"])
+                if "ref" in spec or not isinstance(spec.get("gitlink"), str) or not isinstance(consumer, dict) or \
+                        not isinstance(consumer.get("ref"), str):
+                    raise ReviewError("G1", where, "a consumer's Shared view names gitlinkOf (a view with a ref) and "
+                                      "gitlink, and no ref")
+            elif not isinstance(spec.get("ref"), str) or "gitlink" in spec:
+                raise ReviewError("G1", where, "a view names its ref (for example refs/heads/main)")
+        for key in ("intake", "outbox"):
+            value = config[key]
+            if not isinstance(value, dict) or any(session not in sessions or not isinstance(path, str)
+                                                  for session, path in value.items()):
+                raise ReviewError("G1", "config.json", f"{key} maps a configured session to a path")
+        for session, path in config["outbox"].items():
+            if not path.startswith(f"{SOURCE}/") or ".." in Path(path).parts or not path.endswith(".jsonl"):
+                raise ReviewError("G1", "config.json", f"outbox {session} must be a .jsonl file under {SOURCE}/")
+        if not isinstance(config["peerLogs"], list):
+            raise ReviewError("G1", "config.json", "peerLogs must be a list")
+        for peer in config["peerLogs"]:
+            if not isinstance(peer, dict) or set(peer) - set(PEER_KEYS):
+                raise ReviewError("G1", "config.json", f"a peerLogs entry has keys {PEER_KEYS}")
+            peer.setdefault("cards", {})
+            peer.setdefault("sameIdCards", False)
+            peer.setdefault("frozen", False)
+            if not isinstance(peer["sameIdCards"], bool) or not isinstance(peer["frozen"], bool):
+                raise ReviewError("G1", "config.json", "sameIdCards and frozen are true or false")
+            peer.setdefault("catalog", None)
+            if peer["catalog"] is not None and (not isinstance(peer["catalog"], str) or
+                                                Path(peer["catalog"]).is_absolute() or
+                                                ".." in Path(peer["catalog"]).parts):
+                raise ReviewError("G1", "config.json", "a peer log's catalog is a repository path or null")
+        if not isinstance(config["wording"], dict):
+            raise ReviewError("G1", "config.json", "wording must be an object")
+        deep_defaults(config["wording"], WORDING_DEFAULTS)
+        self.project_ids = [project["id"] for project in projects]
+        self.sessions = list(sessions)
 
     def _load_cards(self) -> dict:
         folder = self.source / "cards"
@@ -406,7 +679,7 @@ class Model:
         for key, default in (("urgent", False), ("questions", []), ("related", []), ("body", None),
                              ("history", None), ("evidence", []), ("followUp", None), ("supersededBy", None),
                              ("seeAlso", []), ("corrections", []), ("responses", {}), ("external", []),
-                             ("legacy", None)):
+                             ("legacy", None), ("project", DEFAULT_PROJECT), ("session", DEFAULT_SESSION)):
             card.setdefault(key, default)
         for key in ("title", "area", "kind", "origin", "created", "createdIn"):
             if key not in card:
@@ -417,6 +690,10 @@ class Model:
             raise ReviewError("G1", where, f"origin {card['origin']!r}")
         if not isinstance(card["createdIn"], int) or card["createdIn"] < 0:
             raise ReviewError("G1", where, "createdIn must be an update number")
+        if card["project"] not in self.project_ids:
+            raise ReviewError("G1", where, f"project {card['project']!r} is not in the config's projects")
+        if card["session"] not in self.sessions:
+            raise ReviewError("G1", where, f"session {card['session']!r} is not in the config's sessions")
         for question in card["questions"]:
             unknown = [key for key in question if key not in QUESTION_KEYS]
             if unknown:
@@ -435,6 +712,17 @@ class Model:
             if not (item_id == card["id"] or item_id.startswith(card["id"] + ".")):
                 # Only the card's own id and its .rN / .nN revisions are its questions; anything else is related.
                 raise ReviewError("G1", where, f"own question {item_id} must be {card['id']} or {card['id']}.rN/.nN")
+            peer_item = question.get("peerItem")
+            if peer_item is not None:
+                peers = {peer["name"] for peer in self.config["peerLogs"]}
+                if not isinstance(peer_item, dict) or set(peer_item) != set(PEER_ITEM_KEYS) or \
+                        question["role"] != "ask" or peer_item["log"] not in peers or \
+                        not isinstance(peer_item["id"], str) or not server.ITEM_ID.fullmatch(peer_item["id"]) or \
+                        not re.fullmatch(r"[0-9a-f]{64}", str(peer_item["itemSha256"])) or \
+                        not isinstance(peer_item["catalog"], str):
+                    raise ReviewError("G1", where, f"{item_id}: peerItem is an ask's {{log, id, itemSha256, "
+                                      "catalog}}: a configured peer log, its item id, the item's frozen SHA-256 and "
+                                      "the frozen copy of that page's catalog")
         for related in card["related"]:
             unknown = [key for key in related if key not in RELATED_KEYS]
             if unknown:
@@ -457,65 +745,88 @@ class Model:
                 raise ReviewError("G1", where, f"followUp status {follow.get('status')!r}")
             if follow["waitsOn"] not in WAITS_ON:
                 raise ReviewError("G1", where, f"waitsOn {follow['waitsOn']!r}")
-        for event_id, response in card["responses"].items():
-            unknown = [key for key in response if key not in RESPONSE_KEYS]
-            if unknown:
-                raise ReviewError("G1", where, f"unknown response keys {unknown} on {event_id}")
-            for key, default in (("text", None), ("short", None), ("about", []), ("priority", 3),
-                                 ("sources", [])):
-                response.setdefault(key, default)
-            if not isinstance(response.get("update"), int):
-                raise ReviewError("G1", where, f"response {event_id} needs its update number")
+        responses = {}
+        for event_id, value in card["responses"].items():
+            entries = reply_entries(value)
+            if not entries:
+                raise ReviewError("G1", where, f"response {event_id} is an empty list")
+            normalized = []
+            for entry in entries:
+                if not isinstance(entry, dict):
+                    raise ReviewError("G1", where, f"a reply to {event_id} is not an object")
+                unknown = [key for key in entry if key not in RESPONSE_KEYS]
+                if unknown:
+                    raise ReviewError("G1", where, f"unknown response keys {unknown} on {event_id}")
+                defaults = {"at": None, "by": card["session"], "holding": False, "handOff": None, "text": None,
+                            "short": None, "about": [], "priority": 3, "sources": []}
+                entry = {key: entry[key] if key in entry else defaults.get(key) for key in RESPONSE_KEYS}
+                if not isinstance(entry.get("update"), int) or isinstance(entry["update"], bool):
+                    raise ReviewError("G1", where, f"response {event_id} needs its update number")
+                if entry["by"] not in self.sessions or not isinstance(entry["holding"], bool) or \
+                        entry["handOff"] not in [None] + self.sessions:
+                    raise ReviewError("G1", where, f"response {event_id}: by and handOff name configured sessions, "
+                                      "holding is true or false")
+                normalized.append(entry)
+            responses[event_id] = normalized
+        card["responses"] = responses
         return card
 
     def _load_slots(self) -> dict:
         slots = {}
         for path in sorted((self.source / "evidence").glob("*.json")):
-            slot = self._load(path)
-            where = self.rel(path)
-            if not isinstance(slot, dict) or slot.get("schema") != "bmt-owner-evidence/1":
-                raise ReviewError("G1", where, "schema must be bmt-owner-evidence/1")
-            unknown = [key for key in slot if key not in SLOT_KEYS]
-            if unknown:
-                raise ReviewError("G1", where, f"unknown keys {unknown}")
-            name = slot.get("slot")
-            if not isinstance(name, str) or not CARD_ID.fullmatch(name) or path.stem != name:
-                raise ReviewError("G1", where, "slot name must be a valid id equal to the file name")
-            if slot.get("class") not in EVIDENCE_CLASSES or slot.get("kind") not in EVIDENCE_KINDS:
-                raise ReviewError("G1", where, "class or kind")
-            recipe = slot.get("recipe") or {}
-            if recipe.get("mode") not in RECIPE_MODES:
-                raise ReviewError("G1", where, f"recipe mode {recipe.get('mode')!r}")
-            if slot["class"] == "bmt" and not slot.get("watch"):
-                raise ReviewError("G1", where, "a bmt slot needs a non-empty watch list")
-            for capture in slot.get("captures", []):
-                unknown = [key for key in capture if key not in CAPTURE_KEYS]
-                if unknown:
-                    raise ReviewError("G1", where, f"unknown capture keys {unknown}")
-                for key, default in (("size", None), ("crop", None), ("build", {}), ("base", None), ("argv", None),
-                                     ("receipt", None), ("original", None), ("legacyStatus", None),
-                                     ("legacyReason", None), ("verifications", [])):
-                    capture.setdefault(key, default)
-                taken = capture.get("capturedAt")
-                migrated = capture.get("legacyStatus") is not None
-                # New captures carry a UTC time with Z. A migrated capture may know only its day; an image from a
-                # retired page may know neither.
-                if not (UTC_TIME.fullmatch(str(taken)) or (migrated and DATE_ONLY.fullmatch(str(taken))) or
-                        (taken is None and slot["class"] == "history")):
-                    raise ReviewError("G1", where, f"capturedAt must be UTC with Z: {taken!r}")
-                if capture["legacyStatus"] is not None and capture["legacyStatus"] not in LEGACY_STATUS:
-                    raise ReviewError("G1", where, f"legacyStatus {capture['legacyStatus']!r}")
-                for verification in capture["verifications"]:
-                    if not UTC_TIME.fullmatch(str(verification.get("at"))):
-                        raise ReviewError("G1", where, "verification time must be UTC with Z")
-            slots[name] = slot
+            slot = self._normalize_slot(self._load(path), self.rel(path), path.stem)
+            slots[slot["slot"]] = slot
         return slots
+
+    def _normalize_slot(self, slot, where: str, stem: str) -> dict:
+        if not isinstance(slot, dict) or slot.get("schema") != "bmt-owner-evidence/1":
+            raise ReviewError("G1", where, "schema must be bmt-owner-evidence/1")
+        unknown = [key for key in slot if key not in SLOT_KEYS]
+        if unknown:
+            raise ReviewError("G1", where, f"unknown keys {unknown}")
+        name = slot.get("slot")
+        if not isinstance(name, str) or not CARD_ID.fullmatch(name) or stem != name:
+            raise ReviewError("G1", where, "slot name must be a valid id equal to the file name")
+        if slot.get("class") not in EVIDENCE_CLASSES or slot.get("kind") not in EVIDENCE_KINDS:
+            raise ReviewError("G1", where, "class or kind")
+        recipe = slot.get("recipe") or {}
+        if recipe.get("mode") not in RECIPE_MODES:
+            raise ReviewError("G1", where, f"recipe mode {recipe.get('mode')!r}")
+        if slot["class"] == "bmt" and not slot.get("watch"):
+            raise ReviewError("G1", where, "a bmt slot needs a non-empty watch list")
+        for capture in slot.get("captures", []):
+            unknown = [key for key in capture if key not in CAPTURE_KEYS]
+            if unknown:
+                raise ReviewError("G1", where, f"unknown capture keys {unknown}")
+            for key, default in (("size", None), ("crop", None), ("build", {}), ("base", None), ("argv", None),
+                                 ("receipt", None), ("receiptSha256", None), ("original", None),
+                                 ("legacyStatus", None), ("legacyReason", None), ("verifications", []),
+                                 ("intake", None)):
+                capture.setdefault(key, default)
+            taken = capture.get("capturedAt")
+            migrated = capture.get("legacyStatus") is not None
+            # New captures carry a UTC time with Z. A migrated capture may know only its day; an image from a
+            # retired page may know neither.
+            if not (UTC_TIME.fullmatch(str(taken)) or (migrated and DATE_ONLY.fullmatch(str(taken))) or
+                    (taken is None and slot["class"] == "history")):
+                raise ReviewError("G1", where, f"capturedAt must be UTC with Z: {taken!r}")
+            if capture["legacyStatus"] is not None and capture["legacyStatus"] not in LEGACY_STATUS:
+                raise ReviewError("G1", where, f"legacyStatus {capture['legacyStatus']!r}")
+            for verification in capture["verifications"]:
+                if not UTC_TIME.fullmatch(str(verification.get("at"))):
+                    raise ReviewError("G1", where, "verification time must be UTC with Z")
+        return slot
 
     def _load_updates(self):
         updates, receipts = {}, {}
         self._receipt_hashes = {}
+        self.reply_baselines = {}
         for path in sorted((self.source / "updates").glob("*.json")):
             where = self.rel(path)
+            if path.name.endswith(REPLY_BASELINE_SUFFIX):
+                # The reply hashes of an update whose receipt has none, taken on its unchanged card files (an input).
+                self.reply_baselines[int(path.name.split(".")[0])] = (where, self._load(path))
+                continue
             if path.name.endswith(".receipt.json"):
                 # A receipt is publish's output; only earlier updates' receipts are inputs (see _select_update).
                 receipts[int(path.name.split(".")[0])] = load_json_file(path, where)
@@ -650,6 +961,25 @@ class Model:
             committed_records = self._read_jsonl(committed, peer["copy"])
             live_path = peer_path(self.git_root, peer)
             found = live_path.exists()
+            if peer["frozen"]:
+                # A frozen peer log is read from its committed copy alone: the live file is no input and may be gone.
+                # A line the live file holds and the copy lacks is a note saved after the freeze: W3 asks to unfreeze
+                # it for one update, which carries the note (section 5 step 3).
+                if found:
+                    try:
+                        extra = [record for record in self._read_jsonl(live_path.read_bytes(), f"peer:{name}")
+                                 if pattern.search(record["itemId"]) and
+                                 record["id"] not in {known["id"] for known in committed_records}]
+                    except ReviewError as error:
+                        extra = []
+                        self.warnings.append(("W3", f"peer:{name}", f"the frozen peer log does not read: {error}"))
+                    if extra:
+                        self.warnings.append(("W3", f"peer:{name}", f"the frozen peer log holds {len(extra)} line(s) "
+                                              "its committed copy lacks: set frozen to false for this update so "
+                                              "they are carried"))
+                peers[name] = {"config": peer, "committed": committed_records, "committedBytes": committed,
+                               "new": [], "later": [], "found": found, "frozen": True}
+                continue
             live_records = []
             if found:
                 data = live_path.read_bytes()
@@ -682,26 +1012,105 @@ class Model:
                     self.warnings.append(("W6", f"peer:{name}", f"{record['id']} saved {record['savedAt']}, after "
                                           f"--peer-until {self.peer_until}: left for a later update"))
             peers[name] = {"config": peer, "committed": committed_records, "committedBytes": committed,
-                           "new": new, "later": later, "found": found}
+                           "new": new, "later": later, "found": found, "frozen": False}
         return peers
+
+    def _load_page_sources(self) -> dict:
+        """The tracked page files (tools/owner_review/page), when this checkout has them: {name: bytes}."""
+        folder = self.root / PAGE_SOURCE
+        sources = {}
+        if folder.is_dir():
+            for name in PAGE_FILES:
+                path = folder / name
+                if path.is_file():
+                    sources[name] = self._read_input(path)
+        return sources
+
+    def _load_requests(self) -> list:
+        """docs/review-source/intake/requests.json: the pictures Bethesda asked the foundation's build for (3.5)."""
+        path = self.root / INTAKE_RECORDS / "requests.json"
+        if not path.exists():
+            return []
+        value = self._load(path)
+        if not isinstance(value, dict) or value.get("schema") != "bmt-owner-intake-requests/1" or \
+                set(value) - {"schema", "requests"} or not isinstance(value.get("requests"), list):
+            raise ReviewError("G1", self.rel(path), "schema bmt-owner-intake-requests/1 with a requests list")
+        for entry in value["requests"]:
+            if not isinstance(entry, dict) or set(entry) - {"slot", "card", "update", "what"} or \
+                    not isinstance(entry.get("slot"), str) or not isinstance(entry.get("card"), str) or \
+                    not isinstance(entry.get("update"), int) or not isinstance(entry.get("what"), str):
+                raise ReviewError("G1", self.rel(path), "a request is {slot, card, update, what}")
+        return value["requests"]
+
+    def _load_applied(self) -> dict:
+        """docs/review-source/intake/applied.json: every batch applied or refused, by id."""
+        path = self.root / INTAKE_RECORDS / "applied.json"
+        if not path.exists():
+            return {}
+        value = self._load(path)
+        if not isinstance(value, dict) or value.get("schema") != "bmt-owner-intake-applied/1" or \
+                not isinstance(value.get("batches"), list):
+            raise ReviewError("G1", self.rel(path), "schema bmt-owner-intake-applied/1 with a batches list")
+        records = {}
+        for entry in value["batches"]:
+            if not isinstance(entry, dict) or not isinstance(entry.get("batch"), str) or entry["batch"] in records:
+                raise ReviewError("G1", self.rel(path), "every batch is recorded once, by its id")
+            records[entry["batch"]] = entry
+        return records
+
+    def _load_outbox(self) -> dict:
+        """The outbox files publish appends to (3.3 item 2): {session: (path, bytes, {(event, update)})}."""
+        outbox = {}
+        for session, rel in sorted(self.config["outbox"].items()):
+            path = self.root / rel
+            data = self._read_input(path) or b""
+            records = self._read_outbox(data, rel)
+            outbox[session] = {"path": rel, "bytes": data,
+                               "written": {(line["event"]["id"], line["update"]) for line in records}}
+        return outbox
+
+    @staticmethod
+    def _read_outbox(data: bytes, where: str) -> list:
+        if data and not data.endswith(b"\n"):
+            raise ReviewError("G5", where, "the last outbox line is incomplete")
+        records = []
+        for number, line in enumerate(data.splitlines(), 1):
+            try:
+                record = server.parse_json(line)
+            except (ValueError, UnicodeError) as error:
+                raise ReviewError("G5", where, f"line {number}: {error}") from error
+            if not isinstance(record, dict) or record.get("schema") != "multitool-review-outbox/1":
+                raise ReviewError("G5", where, f"line {number} is not an outbox line")
+            records.append(record)
+        return records
+
+    def intake_folders(self) -> dict:
+        """{session: folder}: each session's intake folder, resolved against the git work tree like peer logs."""
+        return {session: (self.git_root / rel).resolve() for session, rel in sorted(self.config["intake"].items())}
 
     def _reserved_ids(self) -> set:
         reserved = set(self.config["reservedIds"])
+
+        class Ids(html.parser.HTMLParser):
+            def __init__(self):
+                super().__init__()
+                self.ids = set()
+
+            def handle_starttag(self, tag, attrs):
+                for key, value in attrs:
+                    if key == "id" and value:
+                        self.ids.add(value)
+
+        # The page that is live and the page stage would publish from its tracked source: both pages' element ids.
+        pages = []
         index = self.review / "index.html"
         if index.exists():
-
-            class Ids(html.parser.HTMLParser):
-                def __init__(self):
-                    super().__init__()
-                    self.ids = set()
-
-                def handle_starttag(self, tag, attrs):
-                    for key, value in attrs:
-                        if key == "id" and value:
-                            self.ids.add(value)
-
+            pages.append(index.read_text(encoding="utf-8"))
+        if "index.html" in self.page_sources:
+            pages.append(self.page_sources["index.html"].decode("utf-8"))
+        for text in pages:
             parser = Ids()
-            parser.feed(index.read_text(encoding="utf-8"))
+            parser.feed(text)
             reserved |= parser.ids
         return reserved
 
@@ -713,6 +1122,7 @@ class Evidence:
     def __init__(self, model: Model):
         self.model = model
         self.git = model.git
+        self.repos = model.repos
         self.head = self.git.head()
         self.pin = self.git.gitlink("HEAD")
         self.by_file: dict[str, tuple[str, int]] = {}
@@ -723,24 +1133,30 @@ class Evidence:
                 self.by_file[capture["file"]] = (name, index)
         self._status: dict = {}
 
-    def split_watch(self, slot) -> tuple[list[str], list[str]]:
-        repo, shared = [], []
+    def watch_by_repo(self, slot) -> dict[str | None, list[str]]:
+        """{repo: paths} of a slot's watch list ('<repo>:<path>', no prefix is bmt); None holds unknown prefixes."""
+        found: dict = {}
         for path in slot.get("watch", []):
-            (shared if path.startswith("shared:") else repo).append(path[len("shared:"):] if path.startswith(
-                "shared:") else path)
-        return repo, shared
+            repo, rest = split_repo(path, self.repos.ids)
+            found.setdefault(repo, []).append(path if repo is None else rest)
+        return found
+
+    def split_watch(self, slot) -> tuple[list[str], list[str]]:
+        found = self.watch_by_repo(slot)
+        return found.get("bmt", []), found.get("shared", [])
+
+    def commits_of(self, build) -> dict:
+        """{repo: commit} of a build or judged base: every known repository it names."""
+        return {repo: build[repo] for repo in self.repos.ids if isinstance(build, dict) and build.get(repo)}
 
     def base_of(self, capture) -> dict | None:
-        if capture["verifications"]:
-            build = capture["verifications"][-1].get("build") or {}
-            if build.get("bmt"):
-                return {"bmt": build["bmt"], "shared": build.get("shared")}
-        build = capture.get("build") or {}
-        if build.get("bmt"):
-            return {"bmt": build["bmt"], "shared": build.get("shared")}
-        base = capture.get("base")
-        if base and base.get("bmt"):
-            return {"bmt": base["bmt"], "shared": base.get("shared")}
+        """The commits a capture is judged from: its latest re-check's build, else its own build, else the base the
+        migration judged; the first that names any repository's commit."""
+        for build in ((capture["verifications"][-1].get("build") or {}) if capture["verifications"] else {},
+                      capture.get("build") or {}, capture.get("base") or {}):
+            commits = self.commits_of(build)
+            if commits:
+                return commits
         return None
 
     def capture_status(self, slot_name: str, index: int) -> dict:
@@ -769,18 +1185,32 @@ class Evidence:
                 if base is None:
                     result.update(state="withheld", reason="unknown")
                 else:
-                    repo_paths, shared_paths = self.split_watch(slot)
-                    changed = self.git.commits_touching(base["bmt"], self.head, repo_paths)
-                    shared_changed = []
-                    if shared_paths and base.get("shared") and self.pin and base["shared"] != self.pin:
-                        shared_changed = self.git.commits_touching(base["shared"], self.pin, shared_paths,
-                                                                   shared=True)
-                    elif shared_paths and not base.get("shared"):
-                        shared_changed = None
-                    if changed is None or shared_changed is None:
+                    # Staleness runs, per repository the slot watches, from the capture's commit to the commit that
+                    # repository's view reads now (bmt: HEAD; shared: the gitlink; others: a named ref or a
+                    # consumer's gitlink). A watched repository the capture names no commit for is unknown.
+                    commits, unknown = [], False
+                    watched = self.watch_by_repo(slot)
+                    for repo in [repo for repo in self.repos.ids if watched.get(repo)] + ([None] if None in watched
+                                                                                           else []):
+                        paths = watched[repo]
+                        if repo is None or not base.get(repo):
+                            unknown = True
+                            break
+                        target = self.repos.target(repo)
+                        if repo == "bmt":
+                            changed = self.repos.commits_touching(repo, base[repo], target, paths)
+                        elif target and base[repo] != target:
+                            changed = self.repos.commits_touching(repo, base[repo], target, paths)
+                        else:
+                            changed = []
+                        if changed is None:
+                            unknown = True
+                            break
+                        commits += changed
+                    if unknown:
                         result.update(state="withheld", reason="unknown")
-                    elif changed or shared_changed:
-                        result.update(state="stale", reason="stale", commits=(changed or []) + (shared_changed or []))
+                    elif commits:
+                        result.update(state="stale", reason="stale", commits=commits)
             if result["state"] == "current" and not latest:
                 result.update(state="withheld", reason="newer")
         self._status[key] = result
@@ -790,8 +1220,9 @@ class Evidence:
         """The build that drew a capture (a later identical verification counts); never the migration's judged base."""
         for build in [(verification.get("build") or {}) for verification in reversed(capture["verifications"])] + [
                 capture.get("build") or {}]:
-            if build.get("bmt"):
-                return {"bmt": build["bmt"], "shared": build.get("shared")}
+            commits = self.commits_of(build)
+            if commits:
+                return commits
         return None
 
     def contains_fixes(self, slot_name: str, index: int, fixes) -> tuple[bool, str | None]:
@@ -804,10 +1235,9 @@ class Evidence:
         if base is None:
             return False, "unknown"
         for fix in fixes:
-            shared = fix.startswith("shared:")
-            sha = fix[len("shared:"):] if shared else fix
-            target = base.get("shared") if shared else base["bmt"]
-            if not target or self.git.is_ancestor(sha, target, shared=shared) is not True:
+            repo, sha = split_repo(fix, self.repos.ids)
+            target = base.get(repo) if repo else None
+            if not target or self.repos.is_ancestor(repo, sha, target) is not True:
                 return False, f"predatesFix:{sha}"
         return True, None
 
@@ -873,6 +1303,51 @@ def image_size(path: Path) -> tuple[int, int] | None:
                     segment = stream.read(5)
                     return int.from_bytes(segment[3:5], "big"), int.from_bytes(segment[1:3], "big")
                 stream.seek(length - 2, 1)
+    return None
+
+
+def video_size(path: Path) -> tuple[int, int] | None:
+    """An MP4 or QuickTime file's frame size: the first track header (moov/trak/tkhd) with a width and height."""
+    with open(path, "rb") as stream:
+        end_of_file = os.fstat(stream.fileno()).st_size
+
+        def boxes(start, end):
+            position = start
+            while position + 8 <= end:
+                stream.seek(position)
+                header = stream.read(8)
+                length, kind, offset = int.from_bytes(header[:4], "big"), header[4:8], 8
+                if length == 1:
+                    length, offset = int.from_bytes(stream.read(8), "big"), 16
+                elif length == 0:
+                    length = end - position
+                if length < offset or position + length > end:
+                    return
+                yield kind, position + offset, position + length
+                position += length
+
+        for kind, body, stop in boxes(0, end_of_file):
+            if kind != b"moov":
+                continue
+            for track, track_body, track_stop in boxes(body, stop):
+                if track != b"trak":
+                    continue
+                for inner, inner_body, inner_stop in boxes(track_body, track_stop):
+                    if inner != b"tkhd":
+                        continue
+                    stream.seek(inner_body)
+                    data = stream.read(min(inner_stop - inner_body, 128))
+                    if not data:
+                        continue
+                    # version and flags, the times, id and duration (20 bytes, 32 in version 1), then reserved,
+                    # layer, group, volume, reserved and the matrix (52 bytes), then width and height in 16.16.
+                    start = 4 + (32 if data[0] == 1 else 20) + 52
+                    if len(data) < start + 8:
+                        continue
+                    width = int.from_bytes(data[start:start + 4], "big") >> 16
+                    height = int.from_bytes(data[start + 4:start + 8], "big") >> 16
+                    if width and height:
+                        return width, height
     return None
 
 
@@ -1071,11 +1546,14 @@ class Stage:
                     self.fail("G7", external_id, f"attached to {attached[external_id]} and {card_id}")
                     continue
                 attached[external_id] = card_id
+        peer_fields = {}
         for name, peer in self.model.peer.items():
             mapping = peer["config"].get("cards", {})
             for record in peer["committed"] + peer["new"]:
                 external_id = f"{peer['config']['idPrefix']}:{record['id']}"
                 card_id = mapping.get(record["itemId"])
+                if card_id is None and peer["config"].get("sameIdCards") and record["itemId"] in self.model.cards:
+                    card_id = record["itemId"]  # an item whose id is a card id belongs to that card; the map wins
                 if card_id is None:
                     self.fail("G7", external_id, f"peer item {record['itemId']} maps to no card")
                     continue
@@ -1085,6 +1563,10 @@ class Stage:
                 self.model.externals.setdefault(external_id, {
                     "id": external_id, "origin": peer["config"]["origin"], "at": record["savedAt"], "approx": False,
                     "choice": record["choice"], "note": record["note"], "verbatim": True, "question": None})
+                # The peer item and the hash it was saved under: a re-ask counts a later answer only on the same
+                # frozen question (section 4.1 f); the event itself keeps no question.
+                peer_fields[external_id] = {"peer": name, "peerItem": record["itemId"],
+                                            "peerItemSha256": record["itemSha256"]}
         for external_id, entry in self.model.externals.items():
             card_id = attached.get(external_id)
             if card_id is None:
@@ -1097,7 +1579,7 @@ class Stage:
                                     "role": "external", "at": entry["at"], "approx": bool(entry.get("approx")),
                                     "choice": entry.get("choice"), "choiceLabel": entry.get("choice"),
                                     "note": entry.get("note") or "", "verbatim": bool(entry.get("verbatim")),
-                                    "page": entry.get("page")})
+                                    "page": entry.get("page"), **peer_fields.get(external_id, {})})
             owners[external_id] = card_id
         for card_id in events:
             events[card_id].sort(key=lambda event: (event["at"], event["id"]))
@@ -1105,28 +1587,102 @@ class Stage:
         self.event_owner = owners
 
     def check_responses(self):
-        """G6: every owner event has a response on its card; every note has reply text."""
+        """G6: every owner event has a response on its card; every note has reply text in its first reply entry;
+        a holding reply has text; a reply entry an earlier update published is unchanged (section 4.1 n)."""
         responded = set()
         for card_id, card in self.model.cards.items():
             ids = {event["id"] for event in self.events[card_id]}
-            for event_id, response in card["responses"].items():
+            for event_id, entries in card["responses"].items():
                 if event_id not in ids:
                     self.fail("G6", card_id, f"response to an unknown event {event_id}")
-                if response["update"] > self.n:
-                    self.fail("G6", card_id, f"response {event_id} names a future update")
-                for about in response["about"]:
-                    if about not in self.model.cards:
-                        self.fail("G6", card_id, f"response {event_id} is about a missing card {about}")
+                for number, response in enumerate(entries, 1):
+                    if response["update"] > self.n:
+                        self.fail("G6", card_id, f"response {event_id} names a future update")
+                    for about in response["about"]:
+                        if about not in self.model.cards:
+                            self.fail("G6", card_id, f"response {event_id} is about a missing card {about}")
+                    if response["holding"] and not (response.get("text") or "").strip():
+                        self.fail("G6", card_id, f"the holding reply {number} to {event_id} needs text")
             for event in self.events[card_id]:
-                response = card["responses"].get(event["id"])
-                if response is None:
+                entries = card["responses"].get(event["id"])
+                if not entries:
                     self.fail("G6", card_id, f"owner event {event['id']} has no response")
                     continue
                 responded.add(event["id"])
                 needs_text = bool(event["note"].strip()) or event["origin"] == "chat"
-                if needs_text and not (response.get("text") or "").strip():
+                if needs_text and not (entries[0].get("text") or "").strip():
                     self.fail("G6", card_id, f"the note of {event['id']} needs reply text")
         self.responded = sorted(responded)
+        # Published replies are frozen: the previous receipt holds each entry's hash, by event id, wherever the event
+        # sits now (a moved event keeps its entries and their hashes). Later entries may follow; none may change.
+        current = current_reply_hashes(self.model.cards)
+        frozen = self.frozen_reply_hashes()
+        for event_id, hashes in sorted((frozen or {}).items()):
+            now = current.get(event_id)
+            if now is None:
+                self.fail("G6", event_id, "a published reply is gone")
+                continue
+            for number, digest in enumerate(hashes, 1):
+                if number > len(now):
+                    self.fail("G6", event_id, f"published reply entry {number} is gone")
+                elif now[number - 1] != digest:
+                    self.fail("G6", event_id, f"published reply entry {number} changed (replies are frozen once "
+                              "published: add a new entry instead)")
+        if frozen is not None:
+            # An entry the previous update did not publish is this update's: it cannot claim an earlier one.
+            for card_id, card in self.model.cards.items():
+                for event_id, entries in card["responses"].items():
+                    for number, entry in enumerate(entries[len(frozen.get(event_id, [])):],
+                                                   len(frozen.get(event_id, [])) + 1):
+                        if entry["update"] < self.n:
+                            self.fail("G6", card_id, f"reply entry {number} to {event_id} is new, yet names update "
+                                      f"{entry['update']}")
+        self.reply_hashes = dict(sorted(current.items()))
+
+    def frozen_reply_hashes(self) -> dict | None:
+        """The reply hashes the previous update published: its receipt's, or, for a receipt written before receipts
+        held them (update 14), its reply baseline (`reply-baseline`, taken on that update's unchanged card files,
+        which must hash as the receipt's inputs). With neither, G6 fails: nothing would hold a published reply."""
+        if self.previous is None:
+            return None
+        if self.previous.get("replyHashes") is not None:
+            return self.previous["replyHashes"]
+        number = max(n for n in self.model.receipts if n < self.n)
+        found = self.model.reply_baselines.get(number)
+        if found is None:
+            self.fail("G6", f"updates/{number:04d}", f"update {number}'s receipt holds no reply hashes: run "
+                      f"reply-baseline --update {number} before any card changes, so its published replies stay frozen")
+            return None
+        where, baseline = found
+        if not isinstance(baseline, dict) or baseline.get("schema") != REPLY_BASELINE_SCHEMA or \
+                baseline.get("update") != number or not isinstance(baseline.get("replyHashes"), dict):
+            self.fail("G6", where, f"a reply baseline is {{schema {REPLY_BASELINE_SCHEMA}, update {number}, cards, "
+                      "receiptSha256, replyHashes}")
+            return None
+        if baseline.get("receiptSha256") != self.model._receipt_hashes[number][1] or \
+                baseline.get("cards") != receipt_card_inputs(self.previous):
+            self.fail("G6", where, f"the reply baseline was not taken on update {number}'s card files (its receipt "
+                      "and card hashes differ)")
+            return None
+        return baseline["replyHashes"]
+
+    def published_at(self, wrapper) -> dt.datetime | None:
+        """When an update published a question: that update's time (stage reads no clock)."""
+        published = wrapper.get("published")
+        if not isinstance(published, list) or not published or published[0] == 0:
+            return None
+        update = self.model.updates.get(published[0])
+        return parse_utc(update["at"]) if update else None
+
+    def peer_answers(self, card_id, wrapper) -> list:
+        """The peer events that answer the frozen peer question a re-ask was made from: the same peer log and item,
+        saved under the frozen item hash (an older or changed body stays history), with a choice."""
+        peer = wrapper.get("peerItem")
+        if not peer:
+            return []
+        return [event for event in self.events[card_id]
+                if event.get("peer") == peer["log"] and event.get("peerItem") == peer["id"] and
+                event.get("peerItemSha256") == peer["itemSha256"] and event.get("choice")]
 
     # ---- states
 
@@ -1146,6 +1702,13 @@ class Stage:
         for event in self.events[card_id]:
             if event["role"] == "external" and event["itemId"] == item_id and event.get("choice"):
                 return True
+        # A re-ask made from a peer page's question: a choice saved there on the same frozen question after the
+        # re-ask was published counts for it, so the owner is not asked twice (the event keeps no question).
+        since = self.published_at(wrapper)
+        if since is not None:
+            for event in self.peer_answers(card_id, wrapper):
+                if parse_utc(event["at"]) > since:
+                    return True
         return False
 
     def compute_states(self):
@@ -1241,25 +1804,31 @@ class Stage:
                 if not owner_card or owner_card not in cards or self.states.get(owner_card, {}).get(
                         "state") != "asking":
                     self.fail("G10", card_id, "a card that waits on the owner names an Open for you card")
+            repos = self.model.repos
             for commit in follow.get("commits", []):
-                if not SHA_FULL.fullmatch(commit):
+                # '<repo>:<sha>' (no prefix is bmt): each commit is in the commit its repository's view reads.
+                repo, sha = split_repo(commit, repos.ids)
+                if repo is None:
+                    self.fail("G1", card_id, f"followUp commit {commit} names an unknown repository")
+                elif not SHA_FULL.fullmatch(sha):
                     self.fail("G1", card_id, f"followUp commit {commit} is not a full SHA")
-                elif self.model.git.is_ancestor(commit, self.evidence.head) is not True:
-                    self.fail("G1", card_id, f"followUp commit {commit} is not an ancestor of HEAD")
+                elif repos.is_ancestor(repo, sha, repos.target(repo)) is not True:
+                    self.fail("G1", card_id, f"followUp commit {commit} is not {repos.describe(repo)}")
             for wrapper in card["questions"]:
                 for fix in wrapper.get("fixes", []):
-                    sha = fix[len("shared:"):] if fix.startswith("shared:") else fix
-                    if not SHA_FULL.fullmatch(sha):
+                    repo, sha = split_repo(fix, repos.ids)
+                    if repo is None:
+                        self.fail("G1", card_id, f"fix {fix} names an unknown repository")
+                    elif not SHA_FULL.fullmatch(sha):
                         self.fail("G1", card_id, f"fix {fix} is not a full SHA")
-                    elif fix.startswith("shared:"):
-                        if self.model.git.is_ancestor(sha, self.evidence.pin, shared=True) is not True:
-                            self.fail("G1", card_id, f"fix {fix} is not in the pinned Shared commit")
-                    elif self.model.git.is_ancestor(sha, self.evidence.head) is not True:
-                        self.fail("G1", card_id, f"fix {fix} is not an ancestor of HEAD")
+                    elif repos.is_ancestor(repo, sha, repos.target(repo)) is not True:
+                        self.fail("G1", card_id, f"fix {fix} is not {repos.describe(repo)}")
                 for required in wrapper.get("requires", []):
                     if wrapper.get("published") and wrapper["published"][0] == self.n and \
                             not self.evidence.requirement_met(required):
                         self.fail("G10", card_id, f"a question published now requires {required}")
+                self.check_peer_item(card_id, wrapper)
+        self.check_reasks_name_their_peer_item()
         # Every live and new question has a card; legacy anchors and itemToCard resolve (G13).
         for anchor, target in self.config["legacyAnchors"].items():
             name = target.lstrip("#")
@@ -1269,16 +1838,96 @@ class Stage:
             elif name not in cards:
                 self.fail("G13", anchor, f"card {name} does not exist")
 
+    def check_peer_item(self, card_id, wrapper):
+        """A re-ask made from a peer page's question names it by a frozen copy of that page's catalog: the item there
+        must hash to the recorded itemSha256 (G13). The update that publishes it must not ask a question the owner
+        already answered on the peer page (G10: place the card by that answer instead)."""
+        peer = wrapper.get("peerItem")
+        if not peer:
+            return
+        where = f"{card_id}/{wrapper['item']['id']}"
+        path = self.model.root / peer["catalog"]
+        if not path.is_file():
+            self.fail("G13", where, f"the frozen peer catalog {peer['catalog']} is missing")
+        else:
+            data = path.read_bytes()
+            self.model.inputs[peer["catalog"]] = sha256_bytes(data)
+            try:
+                catalog = server.parse_json(data)
+                items = [item for item in catalog.get("items", []) if isinstance(item, dict) and
+                         item.get("id") == peer["id"]]
+            except (ValueError, UnicodeError, AttributeError) as error:
+                self.fail("G13", where, f"the frozen peer catalog does not read: {error}")
+                items = None
+            if items is not None and (len(items) != 1 or item_sha256(items[0]) != peer["itemSha256"]):
+                self.fail("G13", where, f"the frozen peer catalog's {peer['id']} does not hash to the recorded "
+                          "itemSha256")
+        since = self.published_at(wrapper)
+        if since is not None and wrapper["published"][0] == self.n:
+            for event in self.peer_answers(card_id, wrapper):
+                if parse_utc(event["at"]) <= since:
+                    self.fail("G10", where, f"the owner already answered {peer['id']} on the peer page ({event['id']}); "
+                              "place the card by that answer instead of asking again")
+
+    def check_reasks_name_their_peer_item(self):
+        """G13: the first re-ask on a card that came from a peer page (its origin is the peer log's, its id an item of
+        that page's frozen catalog) names the peer question in peerItem, or a late answer saved there would never
+        count for it and the owner would be asked twice. The frozen catalogs are the peer log's `catalog` and every
+        catalog a peerItem of that log names. Only questions this update publishes are checked."""
+        for peer in self.config["peerLogs"]:
+            paths = {peer.get("catalog")} if peer.get("catalog") else set()
+            for card in self.model.cards.values():
+                for wrapper in card["questions"]:
+                    named = wrapper.get("peerItem")
+                    if named and named["log"] == peer["name"]:
+                        paths.add(named["catalog"])
+            item_ids = set()
+            for rel in sorted(paths):
+                path = self.model.root / rel
+                if not path.is_file():
+                    self.fail("G13", f"peer:{peer['name']}", f"the frozen peer catalog {rel} is missing")
+                    continue
+                data = path.read_bytes()
+                self.model.inputs[rel] = sha256_bytes(data)
+                try:
+                    item_ids |= {item.get("id") for item in server.parse_json(data).get("items", [])
+                                 if isinstance(item, dict)}
+                except (ValueError, UnicodeError, AttributeError) as error:
+                    self.fail("G13", rel, f"the frozen peer catalog does not read: {error}")
+            for card_id, card in self.model.cards.items():
+                if card["origin"] != peer["origin"] or card_id not in item_ids:
+                    continue
+                asks = [wrapper for wrapper in card["questions"] if wrapper["role"] == "ask" and
+                        isinstance(wrapper.get("published"), list)]
+                asks.sort(key=lambda wrapper: tuple(wrapper["published"]))
+                first = next((wrapper for wrapper in asks if wrapper["item"]["id"] != card_id), None)
+                if first is None or first["published"][0] != self.n or                         any(wrapper["item"]["id"] == card_id for wrapper in asks):
+                    continue
+                named = first.get("peerItem")
+                if not named or named["log"] != peer["name"] or named["id"] != card_id:
+                    self.fail("G13", f"{card_id}/{first['item']['id']}", f"a re-ask of the peer page's question "
+                              f"{card_id} names it in peerItem (log {peer['name']}, its frozen itemSha256 and "
+                              "catalog), so a late answer there counts for it")
+
     def check_evidence(self):
-        """G8: media exist and match; sizes; watch paths exist at HEAD."""
+        """G8: media exist and match; sizes; watch paths exist at HEAD (or at the commit each repository's view
+        reads); builds name one commit per known repository; a foundation picture that asks carries its build."""
+        repos = self.model.repos
         for name, slot in self.model.slots.items():
-            repo_paths, shared_paths = self.evidence.split_watch(slot)
-            for path in repo_paths:
-                if not self.model.git.path_exists("HEAD", path):
-                    self.fail("G8", name, f"watch path {path} does not exist at HEAD")
-            for path in shared_paths:
-                if self.evidence.pin and not self.model.git.path_exists(self.evidence.pin, path, shared=True):
-                    self.fail("G8", name, f"shared watch path {path} does not exist at the pinned commit")
+            for repo, paths in self.evidence.watch_by_repo(slot).items():
+                if repo is None:
+                    self.fail("G8", name, f"watch paths {paths} name an unknown repository")
+                    continue
+                target = repos.target(repo)
+                for path in paths:
+                    if repo == "bmt":
+                        if not self.model.git.path_exists("HEAD", path):
+                            self.fail("G8", name, f"watch path {path} does not exist at HEAD")
+                    elif repo == "shared":
+                        if target and not repos.path_exists(repo, target, path):
+                            self.fail("G8", name, f"shared watch path {path} does not exist at the pinned commit")
+                    elif target and not repos.path_exists(repo, target, path):
+                        self.fail("G8", name, f"{repo} watch path {path} does not exist at {repo}'s commit")
             # The title is drawn as "Coming next" while a slot has no capture, and names the slot everywhere else; it
             # is linted always, with the file-name rule of every caption and label (review 13 S5).
             for problem in media_text_problems(slot.get("title", ""), LENGTHS["caption"]):
@@ -1292,19 +1941,36 @@ class Stage:
                 self.model.inputs[f"{REVIEW}/{capture['file']}"] = digest
                 if digest != capture["sha256"]:
                     self.fail("G8", name, f"{capture['file']} bytes changed (media are immutable)")
-                if slot["kind"] == "image" and slot["class"] == "bmt" and capture.get("legacyStatus") is None and \
-                        slot["recipe"]["mode"] in ("world", "gui") and not capture.get("crop"):
-                    size = image_size(target)
+                if slot["class"] == "bmt" and capture.get("legacyStatus") is None and \
+                        slot["recipe"]["mode"] in SIZE_RULE_MODES and not capture.get("crop") and \
+                        slot["kind"] in ("image", "video"):
+                    # Scenes, maps and app screenshots or recordings: a picture's own size, a recording's frame size
+                    # as recorded when it was taken in (its track header).
+                    size = image_size(target) if slot["kind"] == "image" else (
+                        tuple(capture["size"]) if isinstance(capture.get("size"), list) and
+                        len(capture["size"]) == 2 else None)
                     if size is None or size[0] < 1920 or size[1] < 1080:
-                        self.fail("G8", name, f"{capture['file']} is {size}; renders and screenshots are at least "
-                                  "1920 x 1080 unless shown as a crop beside the full capture")
+                        self.fail("G8", name, f"{capture['file']} is {size}; renders, maps, screenshots and "
+                                  "recordings are at least 1920 x 1080 unless shown as a crop beside the full capture")
                 for build in [capture.get("build") or {}] + [v.get("build") or {} for v in capture["verifications"]]:
-                    for key in ("bmt", "shared"):
-                        if build.get(key) and not SHA_FULL.fullmatch(build[key]):
+                    unknown = sorted(set(build) - set(repos.ids) - set(BUILD_INFO_KEYS))
+                    if unknown:
+                        self.fail("G8", name, f"build keys {unknown} name no known repository")
+                    for key in repos.ids:
+                        if build.get(key) and not SHA_FULL.fullmatch(str(build[key])):
                             self.fail("G8", name, f"build {key} must be a full SHA")
                     if build.get("label"):
                         for problem in media_text_problems(build["label"], LENGTHS["caption"]):
                             self.fail("G12", f"{name} build label", problem)
+                if capture.get("receipt") and capture.get("receiptSha256"):
+                    copy_path = self.model.root / capture["receipt"]
+                    if not copy_path.is_file() or sha256_file(copy_path) != capture["receiptSha256"]:
+                        self.fail("G8", name, f"the copied record {capture['receipt']} is missing or changed")
+                if capture.get("intake") and slot["class"] == "bmt" and (
+                        not self.evidence.commits_of(capture.get("build") or {}) or
+                        (capture.get("build") or {}).get("admittedBy") != FOUNDATION_ADMISSION):
+                    self.fail("G8", name, f"{capture['file']} came by intake: a picture that can ask names its build's "
+                              f"commits and is admitted by {FOUNDATION_ADMISSION!r}")
                 for problem in media_text_problems(capture.get("caption") or "", LENGTHS["caption"]):
                     self.fail("G12", f"{name} caption", problem)
         referenced = set()
@@ -1338,11 +2004,12 @@ class Stage:
                 strings.append(("taken", follow["takenAsRecommended"].get("text", ""), LENGTHS["followUp"]))
             for correction in card["corrections"]:
                 strings.append(("correction", correction["text"], LENGTHS["correction"]))
-            for event_id, response in card["responses"].items():
-                if response.get("text"):
-                    strings.append((f"reply {event_id}", response["text"], LENGTHS["reply"]))
-                if response.get("short"):
-                    strings.append((f"short {event_id}", response["short"], LENGTHS["short"]))
+            for event_id, entries in card["responses"].items():
+                for response in entries:
+                    if response.get("text"):
+                        strings.append((f"reply {event_id}", response["text"], LENGTHS["reply"]))
+                    if response.get("short"):
+                        strings.append((f"short {event_id}", response["short"], LENGTHS["short"]))
             for wrapper in card["questions"]:
                 published = wrapper.get("published")
                 if published is not None and published[0] == 0:
@@ -1371,6 +2038,9 @@ class Stage:
         for where, text in self.wording_strings():
             for problem in text_problems(text, 300):
                 self.fail("G12", f"wording {where}", problem)
+        for project in self.config["projects"]:
+            for problem in text_problems(project["label"], 60):
+                self.fail("G12", f"project {project['id']} label", problem)
         for problem in text_problems(self.update["headline"], LENGTHS["headline"]):
             self.fail("G12", f"update {self.n} headline", problem)
 
@@ -1416,7 +2086,7 @@ class Stage:
             waits = follow.get("waitsOn")
             group = {"blocked": 0, "landed-needs-evidence": 1, "in-progress": 2, "planned": 3}.get(
                 follow.get("status"), 4)
-            sub = {"owner": 0, "shared": 1}.get(waits, 2) if follow.get("status") == "blocked" else 0
+            sub = {"owner": 0, "shared": 1, "foundation": 1}.get(waits, 2) if follow.get("status") == "blocked" else 0
             return (group, sub, follow.get("since") or "9999", card_id)
 
         def archive_key(card_id):
@@ -1449,13 +2119,16 @@ class Stage:
         answered = []
         for card_id, card in cards.items():
             for event in self.events[card_id]:
-                response = card["responses"].get(event["id"])
-                if response is None or response["update"] != self.n or not (response.get("text") or "").strip():
-                    continue
-                first = first_words(event["note"]) if event["note"].strip() else (event["choiceLabel"] or "")
-                answered.append({"event": event["id"], "card": card_id, "first": first,
-                                 "reply": response.get("short") or first_sentence(response["text"]),
-                                 "priority": response.get("priority", 3), "at": event["at"]})
+                # Every reply entry this update wrote: a second entry (the foundation's answer after a holding reply,
+                # a follow-up) shows again; an entry an earlier update wrote, moved with its event, does not.
+                for response in card["responses"].get(event["id"], []):
+                    if response["update"] != self.n or not (response.get("text") or "").strip():
+                        continue
+                    first = first_words(event["note"]) if event["note"].strip() else (event["choiceLabel"] or "")
+                    answered.append({"event": event["id"], "card": card_id, "first": first,
+                                     "reply": response.get("short") or first_sentence(response["text"]),
+                                     "priority": response.get("priority", 3), "holding": response["holding"],
+                                     "at": event["at"]})
         answered.sort(key=lambda entry: (entry["priority"], entry["at"], entry["event"]))
         for entry in answered:
             del entry["at"]
@@ -1468,6 +2141,9 @@ class Stage:
                 continue
             if cards[card_id]["kind"] in ("report", "group") and state == "done" and not self.events[card_id]:
                 continue  # an old report leaving the page is not news
+            legacy = cards[card_id]["legacy"]
+            if isinstance(legacy, dict) and legacy.get("import") == self.n:
+                continue  # a card this update imported straight into the archive: the import's news card counts it
             finished.append({"card": card_id, "why": state,
                              "successor": self.successor(card_id) if state == "superseded" else None})
         withdrawn = []
@@ -1512,7 +2188,8 @@ class Stage:
             # files".
             label = build.get("label") or labels["reference"]
         elif slot["class"] == "history":
-            label = labels["history"]
+            # An imported picture says where it came from ("From the foundation's review page"); else the old page.
+            label = build.get("label") or labels["history"]
         else:
             label = build.get("label") or labels["unknownBuild"]
         verified = None
@@ -1540,23 +2217,28 @@ class Stage:
                             "on": title, "onDate": date, "relation": relation, "at": event["at"],
                             "approx": event["approx"], "choice": event["choiceLabel"], "note": event["note"],
                             "verbatim": event["verbatim"]})
-            response = card["responses"].get(event["id"])
-            if response and (response.get("text") or "").strip():
-                entries.append({"who": "us", "to": event["id"], "update": response["update"],
-                                "text": response["text"]})
+            # Every reply entry in order; a holding one is marked ("Holding reply" on the page).
+            for response in card["responses"].get(event["id"], []):
+                if (response.get("text") or "").strip():
+                    entries.append({"who": "us", "to": event["id"], "update": response["update"],
+                                    "text": response["text"], "by": response["by"], "holding": response["holding"]})
         # Replies that name this card through `about` show here too.
         for other_id, other in self.model.cards.items():
             if other_id == card_id:
                 continue
-            for event_id, response in other["responses"].items():
-                if card_id in response["about"] and (response.get("text") or "").strip():
-                    entries.append({"who": "us", "to": event_id, "update": response["update"],
-                                    "text": response["text"], "from": other_id})
+            for event_id, responses in other["responses"].items():
+                for response in responses:
+                    if card_id in response["about"] and (response.get("text") or "").strip():
+                        entries.append({"who": "us", "to": event_id, "update": response["update"],
+                                        "text": response["text"], "from": other_id, "by": response["by"],
+                                        "holding": response["holding"]})
         return entries
 
     def fix_date(self, commits) -> str | None:
         """'October 22' for the newest of a card's follow-up commits (its committer date, as git records it)."""
-        dates = sorted(filter(None, (self.model.git.commit_date(commit) for commit in commits)))
+        repos = self.model.repos
+        dates = sorted(filter(None, (repos.commit_date(*split_repo(commit))
+                                     for commit in commits if repos.known(split_repo(commit)[0]))))
         if not dates:
             return None
         day = dt.date.fromisoformat(dates[-1][:10])
@@ -1574,10 +2256,9 @@ class Stage:
         if base:
             known = []
             for fix in commits:
-                shared = fix.startswith("shared:")
-                sha = fix[len("shared:"):] if shared else fix
-                target = base.get("shared") if shared else base["bmt"]
-                known.append(self.model.git.is_ancestor(sha, target, shared=shared) if target else None)
+                repo, sha = split_repo(fix, self.model.repos.ids)
+                target = base.get(repo) if repo else None
+                known.append(self.model.repos.is_ancestor(repo, sha, target) if target else None)
             if all(value is True for value in known):
                 return None
             if any(value is False for value in known):
@@ -1632,7 +2313,8 @@ class Stage:
             archived = {"update": self.archived_in[card_id], "why": why}
         taken = follow.get("takenAsRecommended")
         return {
-            "title": card["title"], "area": card["area"], "kind": card["kind"], "state": state["state"],
+            "title": card["title"], "area": card["area"], "project": card["project"], "session": card["session"],
+            "origin": card["origin"], "kind": card["kind"], "state": state["state"],
             "chip": None if archived else self.chip(card_id),
             "status": None if archived else follow.get("text"),
             "since": None if archived else follow.get("since"),
@@ -1667,6 +2349,12 @@ class Stage:
             if entry is not None:
                 media[src] = entry
         updates = self.recent_updates()
+        projects = []
+        for project in self.config["projects"]:
+            counts = {section: sum(1 for card_id in self.sections[section]
+                                   if self.model.cards[card_id]["project"] == project["id"])
+                      for section in ("open", "waiting", "news", "archive")}
+            projects.append({"id": project["id"], "label": project["label"], **counts})
         board = {
             "schema": "bmt-owner-board/1",
             "generator": GENERATOR,
@@ -1677,6 +2365,8 @@ class Stage:
             "updates": updates,
             "sections": {"open": self.sections["open"], "waiting": self.sections["waiting"],
                          "news": self.sections["news"], "archive": self.sections["archive"]},
+            "projects": projects,
+            "defaults": {"project": DEFAULT_PROJECT, "session": DEFAULT_SESSION},
             "cards": cards,
             "itemToCard": item_to_card,
             "legacyAnchors": self.config["legacyAnchors"],
@@ -1701,6 +2391,91 @@ class Stage:
                             "notes": update.get("notes"), "changes": receipt.get("changes", {})})
         return entries
 
+    # ---- the combined page: warnings, the outbox and the page sources
+
+    def check_flow(self):
+        """W7: a waiting card of another session whose status has not moved for STATUS_DAYS days. W8: a ready intake
+        batch this stage did not apply (the folder is listed, never an input). W9: a note whose newest reply is a
+        holding reply, after that session's next applied batch or HOLDING_DAYS days."""
+        now = parse_utc(self.update["at"])
+        for card_id, card in self.model.cards.items():
+            if card["session"] == DEFAULT_SESSION or self.states[card_id]["state"] != "waiting":
+                continue
+            since = self.states[card_id]["follow"].get("since")
+            day = parse_day(since)
+            if day is None:
+                self.warn("W7", card_id, f"a waiting card of the {card['session']} has no status date")
+            elif (now.date() - day).days >= STATUS_DAYS:
+                self.warn("W7", card_id, f"the {card['session']}'s status has not moved since {since}: ask in the "
+                          "mailbox line")
+        for batch in list_batches(self.model):
+            record = self.model.applied.get(batch.batch_id)
+            if batch.ready and record is None:
+                self.warn("W8", batch.where, f"a ready intake batch of the {batch.session} (written {batch.written}) "
+                          "that this stage did not apply")
+            elif batch.ready and record.get("sha256") != batch.sha256:
+                self.warn("W8", batch.where, "the batch changed after it was applied or refused: a changed batch "
+                          "needs a new id")
+        applied = [record for record in self.model.applied.values() if record.get("state") == "applied"]
+        for card_id, card in self.model.cards.items():
+            for event in self.events[card_id]:
+                entries = card["responses"].get(event["id"]) or []
+                if not event["note"].strip() or not entries or not entries[-1]["holding"]:
+                    continue
+                newest = entries[-1]
+                owed = newest["handOff"] or (card["session"] if card["session"] != DEFAULT_SESSION else None)
+                later = [record["batch"] for record in applied if record.get("session") == owed and
+                         isinstance(record.get("appliedFor"), int) and record["appliedFor"] > newest["update"]]
+                at = parse_day_time(newest.get("at"))
+                if later or (at is not None and now - at >= dt.timedelta(days=HOLDING_DAYS)):
+                    self.warn("W9", f"{card_id}/{event['id']}", f"the newest reply (update {newest['update']}) is still "
+                              f"a holding reply" + (f"; batches applied since: {later}" if later else "") +
+                              f": ask the {owed or 'keeper'} for its answer")
+
+    def outbox_lines(self) -> dict:
+        """{path: bytes} of each configured outbox (3.3 item 2): the file as it is plus one line per owner event
+        whose reply entry this update wrote and that is the session's (on its card, on a card waiting on it, or
+        handed to it). A line already written for an event and this update is never written again."""
+        outputs, self.outbox_counts = {}, {}
+        for session, box in self.model.outbox.items():
+            lines = []
+            for card_id, card in self.model.cards.items():
+                follow = card["followUp"] or {}
+                for event in self.events[card_id]:
+                    entries = [entry for entry in card["responses"].get(event["id"], []) if entry["update"] == self.n]
+                    if not entries or (event["id"], self.n) in box["written"]:
+                        continue
+                    why = [reason for reason, matches in (("card", card["session"] == session),
+                                                          ("waitsOn", follow.get("waitsOn") == session),
+                                                          ("handOff", any(entry["handOff"] == session
+                                                                          for entry in entries))) if matches]
+                    if not why:
+                        continue
+                    lines.append({"schema": "multitool-review-outbox/1", "update": self.n, "at": self.update["at"],
+                                  "session": session, "why": why,
+                                  "event": {"id": event["id"], "item": event.get("peerItem") or event["itemId"],
+                                            "card": card_id, "origin": event["origin"], "at": event["at"],
+                                            "choice": event["choice"], "note": event["note"]},
+                                  "replies": entries})
+            lines.sort(key=lambda line: (line["event"]["at"], line["event"]["id"]))
+            self.outbox_counts[session] = len(lines)
+            if lines:
+                outputs[box["path"]] = box["bytes"] + b"".join(server.json_bytes(line) for line in lines)
+        return outputs
+
+    def page_outputs(self) -> dict:
+        """{docs/review/<name>: bytes} for every tracked page source whose bytes differ from the page on disk."""
+        outputs = {}
+        for name, data in self.model.page_sources.items():
+            if b"\r" in data:
+                self.fail("G1", f"{PAGE_SOURCE}/{name}", "carriage return in a page source (line endings changed; "
+                          "check the folder's .gitattributes)")
+                continue
+            live = self.model.review / name
+            if not live.is_file() or live.read_bytes() != data:
+                outputs[f"{REVIEW}/{name}"] = data
+        return outputs
+
     # ---- the whole stage
 
     def run(self):
@@ -1720,10 +2495,12 @@ class Stage:
         self.check_text()
         self.placement()
         self.compute_changes()
+        self.check_flow()
         board = self.render_board()
         if board != self.render_board():
             self.fail("DET", "board.json", "two renders differ")
         self.board_data = board
+        self.extra_outputs = {**self.outbox_lines(), **self.page_outputs()}
         return self
 
 
@@ -1819,12 +2596,33 @@ def needed_slots(model: Model, evidence: Evidence, placement: dict | None = None
     return needed
 
 
+def slot_users(model: Model, evidence: Evidence) -> dict[str, set]:
+    """{slot: card ids} of every card that lists the slot or shows one of its captures in a question."""
+    users: dict[str, set] = {}
+    for card_id, card in model.cards.items():
+        for slot in card["evidence"]:
+            users.setdefault(slot, set()).add(card_id)
+        for wrapper in list(card["questions"]) + list(card["related"]):
+            for src in evidence.question_media(wrapper["item"]):
+                if src in evidence.by_file:
+                    users.setdefault(evidence.by_file[src][0], set()).add(card_id)
+    return users
+
+
+def other_sessions_slots(model: Model, evidence: Evidence) -> set[str]:
+    """Slots whose cards all belong to another session (the foundation): their pictures come by its intake."""
+    return {slot for slot, cards in slot_users(model, evidence).items()
+            if cards and all(model.cards[card_id]["session"] != DEFAULT_SESSION for card_id in cards)}
+
+
 def due_slots(model: Model, evidence: Evidence, placement: dict | None = None) -> list[tuple[str, str]]:
-    """(slot, reason) for every needed slot with no capture, or whose latest capture is stale or withheld."""
+    """(slot, reason) for every needed slot with no capture, or whose latest capture is stale or withheld; a slot
+    whose cards are all the foundation's is never due here (its pictures come by intake, section 4.5)."""
     needed = needed_slots(model, evidence, placement)
+    theirs = other_sessions_slots(model, evidence)
     due = []
     for name, slot in sorted(model.slots.items()):
-        if name not in needed or slot["recipe"]["mode"] == "static":
+        if name not in needed or slot["recipe"]["mode"] == "static" or name in theirs:
             continue
         captures = slot.get("captures", [])
         if not captures:
@@ -1863,6 +2661,12 @@ def captures_todo(stage: Stage) -> str:
             lines.append(f"  args: {json.dumps(recipe['args'], ensure_ascii=False)}")
     if not due:
         lines.append("Nothing is due.")
+    if model.requests:
+        # Bethesda slots that need a picture from the foundation's build (intake/requests.json, section 3.5).
+        lines += ["", "## Asked of the foundation's build", ""]
+        for request in model.requests:
+            lines.append(f"- {request['slot']} for {request['card']} (asked in update {request['update']}): "
+                         f"{request['what']}")
     return "\n".join(lines) + "\n"
 
 
@@ -1936,6 +2740,927 @@ def remove_file(target: Path, attempts: int = 40, delay: float = 0.25):
             time.sleep(delay)
 
 
+# --------------------------------------------------------------------------------------------------------------------
+# Intake: the cards, pictures and replies another session hands in (README "Intake for the foundation", R1 to R12)
+
+BATCH_ID = re.compile(r"[a-z0-9][a-z0-9-]{0,63}\Z")
+BATCH_SCHEMA = "multitool-review-intake/1"
+INTAKE_CARD_SCHEMA = "multitool-review-intake-card/1"
+INTAKE_CAPTURE_SCHEMA = "multitool-review-intake-capture/1"
+APPLIED_SCHEMA = "bmt-owner-intake-applied/1"
+BATCH_KEYS = ("schema", "batch", "written", "basedOnUpdate", "urgent", "note", "files", "import")
+INTAKE_CARD_KEYS = ("schema", "card", "new", "ask", "fixes", "pictures", "status", "body", "replies", "supersededBy",
+                    "seeAlso")
+INTAKE_NEW_KEYS = ("title", "project", "kind", "area", "created")
+INTAKE_ASK_KEYS = ("title", "date", "type", "prompt", "summary", "details", "media", "choices")
+INTAKE_ASK_REQUIRED = ("title", "date", "type", "summary")
+INTAKE_PICTURE_KEYS = ("kind", "mode", "size", "file", "sha256", "capturedAt", "caption", "build", "receipt", "watch")
+INTAKE_STATUS_KEYS = ("status", "since", "waitsOn", "text", "commits")
+INTAKE_REPLY_KEYS = ("text", "short", "handOff", "holding")
+INTAKE_CAPTURE_KEYS = ("schema", "slot", "picture")
+INTAKE_KINDS = ("image", "audio", "video")
+# Intake mode: (the slot's recipe mode, its class). `static` is not accepted from an intake (R6).
+INTAKE_MODES = {"world": ("world", "bmt"), "gui": ("gui", "bmt"), "map": ("map", "bmt"),
+                "product": ("product", "bmt"), "audio": ("audio", "bmt"), "reference": ("game", "reference")}
+INTAKE_DEFAULT_CHOICES = {
+    "check": [{"value": "looks-good", "label": "Looks right"}, {"value": "needs-work", "label": "Needs work"},
+              {"value": "question", "label": "Question / comment"}],
+    "request": [{"value": "looks-good", "label": "Understood"}, {"value": "needs-work", "label": "Not what I meant"},
+                {"value": "question", "label": "Question / comment"}],
+}
+INTAKE_LABEL = "From the foundation's build"
+
+
+BATCH_DRAFT = "batch.draft.json"
+NEVER = dt.datetime.max.replace(tzinfo=dt.timezone.utc)
+
+
+def utc_or_none(value) -> dt.datetime | None:
+    """A UTC time with Z that is also a real time (2026-13-45T25:99Z matches the pattern, not the calendar)."""
+    if not isinstance(value, str) or not UTC_TIME.fullmatch(value):
+        return None
+    try:
+        return parse_utc(value)
+    except ValueError:
+        return None
+
+
+def day_or_none(value) -> dt.date | None:
+    """A YYYY-MM-DD date that is also a real day."""
+    if not isinstance(value, str) or not DATE_ONLY.fullmatch(value):
+        return None
+    try:
+        return dt.date.fromisoformat(value)
+    except ValueError:
+        return None
+
+
+class IntakeBatch:
+    """One batch folder in a session's intake folder. Ready means batch.json exists (R1); it is read, never written.
+    `draft`: `intake check` reads batch.draft.json instead when batch.json is absent, so a batch can be checked
+    before it is marked ready (every rule but readiness; apply and list never read a draft)."""
+
+    def __init__(self, folder: Path, session: str, draft: bool = False):
+        self.folder = Path(folder)
+        self.session = session
+        self.batch_id = self.folder.name
+        self.where = f"intake:{session}/{self.batch_id}"
+        path = self.folder / "batch.json"
+        self.ready = path.is_file()
+        self.draft = False
+        if not self.ready and draft and (self.folder / BATCH_DRAFT).is_file():
+            path, self.ready, self.draft = self.folder / BATCH_DRAFT, True, True
+        self.data, self.sha256, self.written, self.read_error = None, None, None, None
+        if self.ready:
+            raw = path.read_bytes()
+            self.sha256 = sha256_bytes(raw)
+            try:
+                self.data = server.parse_json(raw)
+            except (ValueError, UnicodeError) as error:
+                self.read_error = str(error)
+            if isinstance(self.data, dict) and isinstance(self.data.get("written"), str):
+                self.written = self.data["written"]
+
+    def order_key(self):
+        """R11: by the written time as a time (09:00Z before 09:00:30Z, whatever the precision), then by id; a time
+        that does not read sorts last (and the batch is refused)."""
+        return (utc_or_none(self.written) or NEVER, self.batch_id)
+
+
+def list_batches(model: Model) -> list[IntakeBatch]:
+    """Every batch folder of every configured intake folder: ready ones in R11's order (written, then id), then the
+    rest. The folders are listed, never hashed: they are no stage input (section 4.1 l)."""
+    batches = []
+    for session, folder in model.intake_folders().items():
+        if not folder.is_dir():
+            continue
+        for child in sorted(folder.iterdir()):
+            if child.is_dir() and not child.name.startswith("."):
+                batches.append(IntakeBatch(child, session))
+    return sorted(batches, key=lambda batch: (not batch.ready, batch.order_key()))
+
+
+def batch_from_folder(model: Model, folder: Path, draft: bool = False) -> IntakeBatch:
+    """The batch a --from folder names; its session comes from the configured intake folder that holds it (R2).
+    `draft` (intake check only): read batch.draft.json when batch.json is not written yet."""
+    folder = Path(folder).resolve()
+    for session, root in model.intake_folders().items():
+        if folder.parent == root:
+            return IntakeBatch(folder, session, draft=draft)
+    raise ReviewError("R2", folder.as_posix(), "not a batch folder in a configured intake folder (config intake): the "
+                      "session comes from the folder, never from the batch")
+
+
+def next_update_number(model: Model) -> int:
+    """The update an apply writes for: the newest update file when it has no receipt yet, else none (make one)."""
+    newest = max(model.updates)
+    if newest in model.receipts:
+        raise ReviewError("R11", "updates", f"update {newest} is published: make the next update file "
+                          "(new-update) before applying a batch, or pass --update")
+    return newest
+
+
+class IntakePlan:
+    """What one batch would change: card and slot files (as written), media and record copies, and what it names."""
+
+    def __init__(self, model: Model, batch: IntakeBatch, update: int):
+        self.model = model
+        self.batch = batch
+        self.update = update
+        self.problems: list[str] = []
+        self.cards: dict[str, dict] = {}       # card id: the card file's JSON after the batch
+        self.slots: dict[str, dict] = {}       # slot name: the slot file's JSON after the batch
+        self.media: list[tuple[Path, str, str]] = []    # (original, docs/review/media/<name>, sha256)
+        self.records: list[tuple[Path, str, str]] = []  # (original record, its copy under intake/records, sha256)
+        self.named: list[str] = []             # Bethesda cards the batch names (R12)
+        self.data = batch.data if isinstance(batch.data, dict) else {}
+        self.target_session = IMPORT_SESSION if self.data.get("import") is True else batch.session
+        self._names: set[str] = set()
+        self._stage = None
+
+    def bad(self, rule: str, where: str, text: str):
+        self.problems.append(f"{rule} {where}: {text}")
+
+    # ---- context from the model
+
+    @property
+    def stage(self):
+        """A stage over the model, for the events on each card (collect_events) and the catalog's items."""
+        if self._stage is None:
+            stage = Stage(self.model)
+            stage.build_catalog()
+            stage.collect_events()
+            self._stage = stage
+        return self._stage
+
+    def taken_ids(self) -> set:
+        ids = set(self.model.cards) | set(self.model.reserved_ids)
+        ids |= {item["id"] for item in self.model.live_catalog.get("items", []) if isinstance(item, dict)}
+        for card in self.model.cards.values():
+            for wrapper in list(card["questions"]) + list(card["related"]):
+                ids.add(wrapper["item"]["id"])
+        return ids
+
+    def event_cards(self) -> dict:
+        """{event id: card id}: the stage's owners, plus peer events whose item names a card this batch makes."""
+        owners = dict(self.stage.event_owner)
+        for name, peer in self.model.peer.items():
+            mapping = peer["config"].get("cards", {})
+            for record in peer["committed"] + peer["new"]:
+                external_id = f"{peer['config']['idPrefix']}:{record['id']}"
+                card_id = mapping.get(record["itemId"]) or (record["itemId"] if peer["config"].get("sameIdCards")
+                                                            else None)
+                if card_id and external_id not in owners:
+                    owners[external_id] = card_id
+        return owners
+
+    def raw_card(self, card_id) -> dict:
+        if card_id in self.cards:
+            return self.cards[card_id]
+        path = self.model.source / "cards" / f"{card_id}.json"
+        return load_json_file(path, self.model.rel(path))
+
+    def raw_slot(self, name) -> dict:
+        if name in self.slots:
+            return self.slots[name]
+        path = self.model.source / "evidence" / f"{name}.json"
+        return load_json_file(path, self.model.rel(path))
+
+    def text(self, rule: str, where: str, value, limit: int, media=False, required=True):
+        if value is None and not required:
+            return
+        if not isinstance(value, str) or not value.strip():
+            self.bad(rule, where, "needs plain text")
+            return
+        for problem in (media_text_problems if media else text_problems)(value, limit):
+            self.bad("R5", where, problem)
+
+    def commits(self, where: str, values, rule="R7") -> list:
+        found = []
+        if not isinstance(values, list):
+            self.bad(rule, where, "a list of '<repository>:<full commit>' (no prefix is bmt)")
+            return found
+        for value in values:
+            repo, sha = split_repo(str(value), self.model.repos.ids)
+            if repo is None or not SHA_FULL.fullmatch(sha):
+                self.bad(rule, where, f"{value!r} is not '<known repository>:<40 hex>'")
+            else:
+                found.append(value)
+        return found
+
+    # ---- the batch
+
+    def run(self):
+        """Every rule, as named problems. A value of a shape no rule foresaw is refused as R1 too, never a
+        traceback: check and apply then report it and record nothing for it (apply records a refusal)."""
+        try:
+            self._run()
+        except ReviewError as error:
+            self.bad(error.check, error.where, error.message)
+        except Exception as error:  # noqa: BLE001 (every unforeseen shape becomes a named refusal)
+            self.bad("R1", self.batch.where, f"a value of an unexpected shape stopped the check "
+                     f"({type(error).__name__}: {error})")
+        return self
+
+    def _run(self):
+        batch, data = self.batch, self.data
+        if not batch.ready:
+            self.bad("R1", batch.where, f"no batch.json: the batch is not ready (write it last; intake check also "
+                     f"reads {BATCH_DRAFT} before then)")
+            return self
+        if batch.read_error is not None or not isinstance(batch.data, dict):
+            self.bad("R1", batch.where, f"batch.json does not read as an object: {batch.read_error}")
+            return self
+        unknown = sorted(set(data) - set(BATCH_KEYS))
+        if unknown:
+            why = " (the session comes from the folder, never from the batch)" if "session" in unknown else ""
+            self.bad("R2", batch.where, f"unknown keys {unknown} in batch.json{why}")
+        if data.get("schema") != BATCH_SCHEMA:
+            self.bad("R1", batch.where, f"schema must be {BATCH_SCHEMA}")
+        if data.get("batch") != batch.batch_id or not BATCH_ID.fullmatch(batch.batch_id):
+            self.bad("R1", batch.where, "batch must equal the folder name, an id of [a-z0-9][a-z0-9-]{0,63}")
+        if utc_or_none(data.get("written")) is None:
+            self.bad("R11", batch.where, "written must be a real UTC time with Z")
+        based = data.get("basedOnUpdate")
+        if not isinstance(based, int) or isinstance(based, bool) or based < 0:
+            self.bad("R11", batch.where, "basedOnUpdate must be the update number the batch was written from")
+            based = None
+        elif based not in self.model.receipts:
+            self.bad("R11", batch.where, f"basedOnUpdate {based} is not a published update")
+        if not isinstance(data.get("urgent", False), bool) or not isinstance(data.get("import", False), bool):
+            self.bad("R1", batch.where, "urgent and import are true or false")
+        if data.get("note") is not None and not isinstance(data["note"], str):
+            self.bad("R1", batch.where, "note is text or null")
+        if data.get("import") is True and batch.session != DEFAULT_SESSION:
+            self.bad("R2", batch.where, f"import is accepted only from the {DEFAULT_SESSION}'s own intake folder")
+        record = self.model.applied.get(batch.batch_id)
+        if record is not None:
+            if record.get("sha256") == batch.sha256:
+                self.bad("R1", batch.where, f"already {record.get('state', 'recorded')} for update "
+                         f"{record.get('appliedFor')}: a batch applies once")
+            else:
+                self.bad("R1", batch.where, "changed after it was recorded: a changed batch needs a new id")
+        files = data.get("files")
+        if not isinstance(files, dict) or not files:
+            self.bad("R1", batch.where, "files lists each card and capture file with its SHA-256")
+            return self
+        if self.problems:
+            return self
+        parsed = []
+        for rel, digest in sorted(files.items()):
+            where = f"{batch.where}/{rel}"
+            match = re.fullmatch(r"(cards|captures)/([a-z0-9][a-z0-9-]{0,95})\.json", str(rel))
+            if not match:
+                self.bad("R1", where, "files are cards/<card id>.json or captures/<slot>.json")
+                continue
+            path = batch.folder / rel
+            if not path.is_file():
+                self.bad("R1", where, "listed in batch.json but missing")
+                continue
+            if not re.fullmatch(r"[0-9a-f]{64}", str(digest)) or sha256_file(path) != digest:
+                self.bad("R1", where, "its SHA-256 differs from batch.json (changed after batch.json was written)")
+                continue
+            try:
+                value = load_json_file(path, where)
+            except ReviewError as error:
+                self.bad("R1", where, error.message)
+                continue
+            parsed.append((match.group(1), match.group(2), where, value))
+        if self.problems:
+            return self
+        # New cards first, so that a card may name a card the same batch makes.
+        for kind, name, where, value in parsed:
+            if kind == "cards" and isinstance(value, dict) and value.get("new") is not None:
+                self._names.add(name)
+        for kind, name, where, value in parsed:
+            if kind == "cards":
+                self.card_file(name, where, value, based)
+            else:
+                self.capture_file(name, where, value)
+        for card_id, card in self.cards.items():
+            try:
+                self.model._normalize_card(copy.deepcopy(card), f"{self.batch.where} {card_id}")
+            except ReviewError as error:
+                self.bad("G1", f"{self.batch.where} {card_id}", error.message)
+        for name, slot in self.slots.items():
+            try:
+                self.model._normalize_slot(copy.deepcopy(slot), f"{self.batch.where} {name}", name)
+            except ReviewError as error:
+                self.bad("G1", f"{self.batch.where} {name}", error.message)
+        return self
+
+    # ---- one card file
+
+    def card_file(self, name: str, where: str, value, based):
+        if not isinstance(value, dict):
+            self.bad("R1", where, "a card file is an object")
+            return
+        unknown = sorted(set(value) - set(INTAKE_CARD_KEYS))
+        if unknown:
+            direct = [key for key in unknown if key in CARD_KEYS]
+            if direct:
+                self.bad("R3", where, f"{direct}: a batch never edits a card's questions, published replies, slots "
+                         "or keeper directly; it sends ask, pictures, status, body and replies")
+            other = [key for key in unknown if key not in CARD_KEYS]
+            if other:
+                self.bad("R1", where, f"unknown keys {other}")
+        if value.get("schema") != INTAKE_CARD_SCHEMA or value.get("card") != name:
+            self.bad("R1", where, f"schema {INTAKE_CARD_SCHEMA} and card equal to the file name")
+            return
+        if not CARD_ID.fullmatch(name):
+            self.bad("R10", where, "card ids are [a-z0-9][a-z0-9-]{0,95}")
+            return
+        new = value.get("new")
+        if new is not None:
+            card = self.new_card(name, where, new)
+            if card is None:
+                return
+        else:
+            if name not in self.model.cards:
+                self.bad("R10", where, "no such card: a new card sets new")
+                return
+            if self.model.cards[name]["session"] != self.target_session:
+                self.bad("R3", where, f"a card of the {self.model.cards[name]['session']}: a batch of the "
+                         f"{self.batch.session} changes only {self.target_session} cards")
+                return
+            if based is not None:
+                later = self.changed_after(name, based)
+                if later is not None:
+                    self.bad("R11", where, f"update {later} changed this card after update {based}: write the "
+                             "batch again from the current card")
+                    return
+            card = copy.deepcopy(self.raw_card(name))
+        kind = card["kind"]
+        pictures = {}
+        listed = value.get("pictures") or {}
+        if not isinstance(listed, dict):
+            self.bad("R6", where, "pictures maps a picture name to its picture")
+            listed = {}
+        for picture_name, spec in listed.items():
+            capture = self.picture(f"{where} pictures.{picture_name}", picture_name, spec)
+            if capture is not None:
+                pictures[picture_name] = capture
+        asked = set()
+        ask = value.get("ask")
+        fixes = self.commits(f"{where} fixes", value.get("fixes") or [], "R7")
+        if ask is not None:
+            asked = self.new_question(name, where, card, kind, ask, fixes, pictures)
+        elif value.get("fixes"):
+            self.bad("R4", where, "fixes go with an ask")
+        for picture_name, (slot_name, capture, slot) in pictures.items():
+            self.slots[slot_name] = slot
+            if picture_name not in asked and slot_name not in card.setdefault("evidence", []):
+                card["evidence"].append(slot_name)
+        status = value.get("status")
+        if status is not None:
+            follow = self.follow(where, status)
+            if follow is not None:
+                card["followUp"] = follow
+        body = value.get("body")
+        if body is not None:
+            if not isinstance(body, dict) or set(body) - {"summary", "details"} or \
+                    not isinstance(body.get("details", []), list):
+                self.bad("R1", where, "body is {summary, details}")
+            else:
+                self.text("R5", f"{where} body.summary", body.get("summary"), LENGTHS["body"])
+                for index, detail in enumerate(body.get("details", [])):
+                    self.text("R5", f"{where} body.details[{index}]", detail, LENGTHS["detail"])
+                card["body"] = {"summary": body.get("summary"), "details": list(body.get("details", []))}
+        replies = value.get("replies")
+        if replies is not None:
+            self.replies(name, where, card, replies)
+        for key in ("supersededBy",):
+            target = value.get(key)
+            if target is not None:
+                if not isinstance(target, str) or target not in self.model.cards and target not in self._names or \
+                        target == name:
+                    self.bad("R12", where, f"{key} {target!r} is no other card")
+                else:
+                    card["supersededBy"] = target
+                    self.name_card(target)
+        see_also = value.get("seeAlso")
+        if see_also is not None:
+            if not isinstance(see_also, list):
+                self.bad("R12", where, "seeAlso is a list of card ids")
+            else:
+                for other in see_also:
+                    if not isinstance(other, str) or other not in self.model.cards and other not in self._names or \
+                            other == name:
+                        self.bad("R12", where, f"seeAlso {other!r} is no other card")
+                    elif other not in card.setdefault("seeAlso", []):
+                        card["seeAlso"].append(other)
+                        self.name_card(other)
+                    else:
+                        self.name_card(other)
+        self.cards[name] = card
+
+    def name_card(self, card_id):
+        card = self.model.cards.get(card_id)
+        if card is not None and card["session"] != self.target_session and card_id not in self.named:
+            self.named.append(card_id)
+
+    def changed_after(self, card_id, based) -> int | None:
+        """R11: the first published update after `based` whose card file differs from the one `based` published."""
+        rel = f"{SOURCE}/cards/{card_id}.json"
+        base = (self.model.receipts.get(based) or {}).get("inputs", {}).get(rel)
+        for number, receipt in sorted(self.model.receipts.items()):
+            if number > based and receipt.get("inputs", {}).get(rel) != base:
+                return number
+        return None
+
+    def new_card(self, name, where, new):
+        if not isinstance(new, dict) or set(new) != set(INTAKE_NEW_KEYS):
+            self.bad("R1", where, f"new is {{{', '.join(INTAKE_NEW_KEYS)}}}")
+            return None
+        if name in self.taken_ids():
+            self.bad("R10", where, "the id is taken (a card, a question or a page element): card ids are unique "
+                     "across both sessions")
+            return None
+        if new["project"] not in self.model.project_ids:
+            self.bad("R1", where, f"project {new['project']!r} is not a configured project")
+            return None
+        if new["kind"] not in KINDS or day_or_none(new["created"]) is None:
+            self.bad("R1", where, f"kind is one of {KINDS}; created is YYYY-MM-DD")
+            return None
+        self.text("R5", f"{where} new.title", new["title"], LENGTHS["title"])
+        self.text("R5", f"{where} new.area", new["area"], 60)
+        card = {"schema": "bmt-owner-card/1", "id": name, "title": new["title"], "area": new["area"],
+                "kind": new["kind"], "origin": "foundation-page" if self.data.get("import") else "ours",
+                "created": new["created"], "createdIn": self.update, "project": new["project"],
+                "session": self.target_session, "urgent": False, "questions": [], "related": [], "body": None,
+                "history": None, "evidence": [], "followUp": None, "supersededBy": None, "seeAlso": [],
+                "corrections": [], "responses": {}, "external": [], "legacy": None}
+        if self.data.get("import"):
+            card["legacy"] = {"import": self.update}  # imported straight in: the import's news card counts it
+        return card
+
+    def next_index(self) -> int:
+        """The next free index in this update's publish order (Bethesda gives every new question its slot, R4)."""
+        used = [wrapper["published"][1] for card in self.model.cards.values() for wrapper in card["questions"]
+                if isinstance(wrapper.get("published"), list) and wrapper["published"][0] == self.update]
+        used += [wrapper["published"][1] for card in self.cards.values() for wrapper in card.get("questions", [])
+                 if isinstance(wrapper.get("published"), list) and wrapper["published"][0] == self.update]
+        return max(used, default=-1) + 1
+
+    def new_question(self, name, where, card, kind, ask, fixes, pictures) -> set:
+        if kind not in ASKING_KINDS:
+            self.bad("R4", where, f"a {kind} card asks nothing")
+            return set()
+        if not isinstance(ask, dict):
+            self.bad("R4", where, "ask is an object")
+            return set()
+        # An import batch (Bethesda's own folder) may also name the peer page's question a re-ask is made from.
+        allowed = INTAKE_ASK_KEYS + (("peerItem",) if self.data.get("import") is True else ())
+        unknown = sorted(set(ask) - set(allowed))
+        missing = [key for key in INTAKE_ASK_REQUIRED if key not in ask]
+        if unknown or missing:
+            why = " (peerItem only in an import batch)" if "peerItem" in unknown else ""
+            self.bad("R4", where, f"ask keys {list(allowed)} (unknown {unknown}, missing {missing}){why}")
+            return set()
+        peer_item = ask.get("peerItem")
+        if peer_item is not None:
+            self.check_peer_item(where, peer_item)
+        if ask["type"] != kind.title():
+            self.bad("R4", where, f"type must be {kind.title()} for a {kind} card")
+        self.text("R5", f"{where} ask.title", ask["title"], LENGTHS["title"])
+        self.text("R5", f"{where} ask.date", ask["date"], 40)
+        self.text("R5", f"{where} ask.prompt", ask.get("prompt"), LENGTHS["title"], required=False)
+        self.text("R5", f"{where} ask.summary", ask["summary"], LENGTHS["summary"])
+        details = ask.get("details", [])
+        if not isinstance(details, list):
+            self.bad("R4", where, "details is a list of paragraphs")
+            details = []
+        for index, detail in enumerate(details):
+            self.text("R5", f"{where} ask.details[{index}]", detail, LENGTHS["detail"])
+        choices = ask.get("choices")
+        if kind in ("check", "request"):
+            if choices is not None:
+                self.bad("R4", where, f"a {kind} leaves out choices: apply fills them")
+            choices = copy.deepcopy(INTAKE_DEFAULT_CHOICES[kind])
+        else:
+            if not isinstance(choices, list) or len(choices) < 3 or any(
+                    not isinstance(choice, dict) or set(choice) - {"value", "label", "hint", "recommended"} or
+                    not isinstance(choice.get("value"), str) or not isinstance(choice.get("label"), str)
+                    for choice in choices):
+                self.bad("R4", where, "a decision lists its choices as {value, label, hint, recommended}")
+                return set()
+            if [index for index, choice in enumerate(choices) if choice.get("recommended")] != [0] or \
+                    choices[-1]["value"] != "question" or len({choice["value"] for choice in choices}) != len(choices):
+                self.bad("R4", where, "a decision lists its one recommended choice first and ends with question")
+            for index, choice in enumerate(choices):
+                self.text("R5", f"{where} ask.choices[{index}]", choice["label"], LENGTHS["title"])
+                self.text("R5", f"{where} ask.choices[{index}].hint", choice.get("hint"), LENGTHS["hint"],
+                          required=False)
+        media, asked = [], set()
+        listed = ask.get("media", [])
+        if not isinstance(listed, list):
+            self.bad("R4", where, "media is a list of {picture, caption}")
+            listed = []
+        for index, entry in enumerate(listed):
+            if not isinstance(entry, dict) or set(entry) - {"picture", "caption"} or \
+                    not isinstance(entry.get("picture"), str) or entry["picture"] not in pictures:
+                self.bad("R6", where, f"ask.media[{index}] names a picture of this card file")
+                continue
+            slot_name, capture, slot = pictures[entry["picture"]]
+            # The capture's own build decides (G8 asks the same of it), not only its slot's class: a reference
+            # picture needs none, any other needs its build's commits.
+            if slot["class"] != "reference" and not any(capture["build"].get(repo) for repo in self.model.repos.ids):
+                self.bad("R7", where, f"picture {entry['picture']} has no build commit: it can show on the card, "
+                         "never with a question")
+            caption = entry.get("caption", capture["caption"])
+            self.text("R5", f"{where} ask.media[{index}].caption", caption, LENGTHS["caption"], media=True)
+            media.append({"kind": slot["kind"], "src": capture["file"], "caption": caption})
+            asked.add(entry["picture"])
+        existing = card.get("questions", [])
+        numbers = [int(match.group(1)) for wrapper in existing
+                   if (match := re.fullmatch(re.escape(name) + r"\.r(\d+)", wrapper["item"]["id"]))]
+        # A peer page's question (an imported card's) or the card's own first question counts as revision 1 (I5).
+        first = 1 if any(wrapper["item"]["id"] == name for wrapper in existing) or \
+            card.get("origin") == "foundation-page" else 0
+        number = max(numbers + [first]) + 1
+        item_id = f"{name}.r{number}"
+        if item_id in self.taken_ids():
+            self.bad("R10", where, f"{item_id} is taken")
+        item = {"id": item_id, "title": ask["title"], "date": ask["date"], "type": ask["type"]}
+        if ask.get("prompt"):
+            item["prompt"] = ask["prompt"]
+        item["summary"] = ask["summary"]
+        if details:
+            item["details"] = list(details)
+        if media:
+            item["media"] = media
+        item["choices"] = choices
+        wrapper = {"published": [self.update, self.next_index()], "role": "ask", "fixes": fixes,
+                   "visual": bool(media), "requires": [], "hold": None, "page": None, "item": item}
+        if peer_item is not None:
+            wrapper["peerItem"] = copy.deepcopy(peer_item)  # its shape is G1's, checked when the card is normalized
+        card.setdefault("questions", []).append(wrapper)
+        return asked
+
+    def check_peer_item(self, where, peer_item):
+        """R4 for an import batch's peerItem: the shape G1 asks, and G13's frozen catalog, which must exist and hold
+        the item under the recorded itemSha256 (a late peer answer counts only on that frozen question)."""
+        if not isinstance(peer_item, dict) or set(peer_item) != set(PEER_ITEM_KEYS) or \
+                not all(isinstance(peer_item[key], str) for key in PEER_ITEM_KEYS):
+            self.bad("R4", where, f"peerItem is {{{', '.join(PEER_ITEM_KEYS)}}}, each a string")
+            return
+        catalog_path = self.model.root / peer_item["catalog"]
+        if Path(peer_item["catalog"]).is_absolute() or ".." in Path(peer_item["catalog"]).parts or \
+                not catalog_path.is_file():
+            self.bad("R4", where, f"peerItem's frozen catalog {peer_item['catalog']} is not a file of the repository")
+            return
+        try:
+            catalog = server.parse_json(catalog_path.read_bytes())
+            items = [item for item in catalog.get("items", []) if isinstance(item, dict) and
+                     item.get("id") == peer_item["id"]]
+        except (ValueError, UnicodeError, AttributeError) as error:
+            self.bad("R4", where, f"peerItem's frozen catalog does not read: {error}")
+            return
+        if len(items) != 1 or item_sha256(items[0]) != peer_item["itemSha256"]:
+            self.bad("R4", where, f"peerItem: the frozen catalog's {peer_item['id']} does not hash to its itemSha256")
+
+    def follow(self, where, status) -> dict | None:
+        if not isinstance(status, dict) or set(status) - set(INTAKE_STATUS_KEYS) or "status" not in status:
+            self.bad("R1", where, f"status keys {list(INTAKE_STATUS_KEYS)}")
+            return None
+        if status["status"] not in FOLLOW_STATUS:
+            self.bad("R1", where, f"status {status['status']!r} is not one of {FOLLOW_STATUS}")
+            return None
+        if status.get("waitsOn") not in WAITS_ON or status.get("waitsOn") == "owner":
+            self.bad("R1", where, "waitsOn is a known keeper; a card waiting on the owner is Bethesda's to place")
+            return None
+        if status.get("since") is not None and day_or_none(status["since"]) is None:
+            self.bad("R1", where, "since is a real day as YYYY-MM-DD")
+        self.text("R5", f"{where} status.text", status.get("text"), LENGTHS["followUp"],
+                  required=status["status"] != "done")
+        commits = self.commits(f"{where} status.commits", status.get("commits") or [], "R7")
+        return {"status": status["status"], "since": status.get("since"), "commits": commits,
+                "waitsOn": status.get("waitsOn"), "ownerCard": None, "text": status.get("text"),
+                "takenAsRecommended": None}
+
+    def replies(self, name, where, card, replies):
+        if not isinstance(replies, dict):
+            self.bad("R8", where, "replies maps an event id (as inbox prints it) to a reply")
+            return
+        owners = self.event_cards()
+        written = self.data.get("written")
+        for event_id, reply in replies.items():
+            at = f"{where} replies.{event_id}"
+            if owners.get(event_id) != name:
+                self.bad("R8", at, "no owner event of this card has this id (inbox --session prints them)")
+                continue
+            if not isinstance(reply, dict) or set(reply) - set(INTAKE_REPLY_KEYS) or "text" not in reply:
+                self.bad("R8", at, f"a reply is {{text, short, handOff}}")
+                continue
+            if reply.get("holding") and self.batch.session != DEFAULT_SESSION:
+                self.bad("R8", at, f"holding replies are the {DEFAULT_SESSION}'s")
+                continue
+            self.text("R5", at, reply["text"], LENGTHS["reply"])
+            self.text("R5", f"{at} short", reply.get("short"), LENGTHS["short"], required=False)
+            if reply.get("handOff") not in [None] + self.model.sessions:
+                self.bad("R8", at, f"handOff names a session of {self.model.sessions}")
+                continue
+            entry = {"update": self.update, "at": written, "by": self.batch.session,
+                     "holding": bool(reply.get("holding")), "handOff": reply.get("handOff"), "text": reply["text"],
+                     "short": reply.get("short"), "about": [], "priority": 3,
+                     "sources": [f"intake batch {self.batch.batch_id}"]}
+            responses = card.setdefault("responses", {})
+            # A reply to an event that already has one is a new entry after it (R8); published entries never change.
+            responses[event_id] = reply_entries(responses[event_id]) + [entry] if event_id in responses else [entry]
+
+    # ---- pictures
+
+    def picture(self, where, slot_name, spec, requested=False):
+        """R6, R7: one picture checked against its file; (slot name, capture, slot file after the batch) or None.
+        `requested`: a capture file for a slot intake/requests.json asks for (it may show another session's card)."""
+        if not CARD_ID.fullmatch(str(slot_name)):
+            self.bad("R6", where, "a picture name is a slot id ([a-z0-9][a-z0-9-]{0,95})")
+            return None
+        if not isinstance(spec, dict) or set(spec) - set(INTAKE_PICTURE_KEYS):
+            self.bad("R6", where, f"picture keys {list(INTAKE_PICTURE_KEYS)}")
+            return None
+        kind, mode = spec.get("kind"), spec.get("mode")
+        if not isinstance(kind, str) or not isinstance(mode, str) or kind not in INTAKE_KINDS or \
+                mode not in INTAKE_MODES:
+            self.bad("R6", where, f"kind is one of {INTAKE_KINDS}; mode one of {sorted(INTAKE_MODES)} (static is "
+                     "not accepted from an intake)")
+            return None
+        if (mode == "audio") != (kind == "audio") and mode != "reference":
+            self.bad("R6", where, f"a {mode} picture cannot be {kind}")
+            return None
+        file_text = spec.get("file")
+        if not isinstance(file_text, str):
+            self.bad("R6", where, "file is the original's full path")
+            return None
+        original = Path(file_text)
+        media_root = self.model.git_root.resolve().parent
+        try:
+            info = os.lstat(original)
+        except (OSError, ValueError):  # ValueError: a NUL in the path
+            self.bad("R6", where, f"{file_text!r} is missing or not a path")
+            return None
+        resolved = original.resolve()
+        if not stat.S_ISREG(info.st_mode) or not original.is_absolute() or not resolved.is_relative_to(media_root):
+            self.bad("R6", where, f"{file_text} must be a regular file under {media_root.as_posix()}")
+            return None
+        digest = sha256_file(resolved)
+        if spec.get("sha256") != digest:
+            self.bad("R6", where, f"{file_text} does not have the SHA-256 the batch gives (missing or changed)")
+            return None
+        stamp = utc_or_none(spec.get("capturedAt"))
+        if stamp is None:
+            self.bad("R6", where, "capturedAt is a real UTC time with Z")
+            return None
+        self.text("R5", f"{where} caption", spec.get("caption"), LENGTHS["caption"], media=True)
+        measured = image_size(resolved) if kind == "image" else video_size(resolved) if kind == "video" else None
+        declared = spec.get("size")
+        if declared is not None and (not isinstance(declared, list) or len(declared) != 2):
+            self.bad("R6", where, "size is [width, height]")
+            return None
+        if declared is not None and measured is not None and tuple(declared) != tuple(measured):
+            self.bad("R6", where, f"its declared size {declared} is not the file's {list(measured)}")
+            return None
+        if mode in SIZE_RULE_MODES:
+            if measured is None:
+                self.bad("R6", where, f"the size of a {mode} {kind} could not be read")
+                return None
+            if measured[0] < 1920 or measured[1] < 1080:
+                self.bad("R6", where, f"a {mode} {kind} is at least 1920 x 1080; this one is "
+                         f"{measured[0]} x {measured[1]}")
+                return None
+        if mode == "product" and (declared is None or measured is None):
+            self.bad("R6", where, "a product picture declares its size, equal to the file's")
+            return None
+        recipe_mode, cls = INTAKE_MODES[mode]
+        build = spec.get("build") or {}
+        repos = self.model.repos
+        if not isinstance(build, dict) or set(build) - set(repos.ids) - {"label"}:
+            self.bad("R7", where, f"build names a commit per repository of {list(repos.ids)} and a label")
+            return None
+        commits = {repo: build[repo] for repo in repos.ids if build.get(repo)}
+        for repo, sha in commits.items():
+            if not SHA_FULL.fullmatch(str(sha)) or repos.resolve(repo, sha) is None:
+                self.bad("R7", where, f"build {repo} {sha!r} is no commit of that repository")
+                return None
+        if commits:
+            self.text("R5", f"{where} build.label", build.get("label"), LENGTHS["caption"], media=True)
+        watch = spec.get("watch") or []
+        stored_watch = []
+        if cls == "bmt" and commits:
+            if not isinstance(watch, list) or not watch:
+                self.bad("R7", where, "a picture with a build names the paths it depends on (watch)")
+                return None
+            for path in watch:
+                repo, rest = split_repo(str(path), repos.ids)
+                if repo is None or not rest:
+                    self.bad("R7", where, f"watch {path!r} names no known repository")
+                    return None
+                if repo not in commits:
+                    self.bad("R7", where, f"watch {path!r}: the build names no {repo} commit")
+                    return None
+                if not repos.path_exists(repo, commits[repo], rest):
+                    self.bad("R7", where, f"watch {path!r} is not in the build's {repo} commit")
+                    return None
+                stored_watch.append(rest if repo == "bmt" else f"{repo}:{rest}")
+        elif cls == "bmt":
+            cls = "history"  # no build commit: shown on the card, never with a question (D5)
+        record_rel, record_digest = None, None
+        if spec.get("receipt") is not None:
+            receipt = Path(str(spec["receipt"]))
+            try:
+                receipt_info = os.lstat(receipt)
+            except (OSError, ValueError):
+                self.bad("R7", where, f"its record {spec['receipt']!r} is missing or not a path")
+                return None
+            if not stat.S_ISREG(receipt_info.st_mode) or not receipt.resolve().is_relative_to(media_root):
+                self.bad("R7", where, f"its record must be a regular file under {media_root.as_posix()}")
+                return None
+            record_digest = sha256_file(receipt.resolve())
+            record_rel = f"{INTAKE_RECORDS}/records/{self.batch.batch_id}/{slot_name}{receipt.suffix.lower()}"
+            self.records.append((receipt.resolve(), record_rel, record_digest))
+            self.compare_record(where, receipt.resolve(), commits, stored_watch)
+        target = self.media_name(slot_name, stamp, resolved.suffix.lower())
+        self.media.append((resolved, f"{REVIEW}/{target}", digest))
+        label = build.get("label") if commits else (build.get("label") or INTAKE_LABEL)
+        capture = {"file": target, "sha256": digest, "capturedAt": spec["capturedAt"], "caption": spec.get("caption"),
+                   "size": list(measured) if measured is not None else None, "crop": None,
+                   "build": {**commits, "label": label, "admittedBy": FOUNDATION_ADMISSION if commits else None},
+                   "base": None, "argv": None, "receipt": record_rel, "receiptSha256": record_digest,
+                   "original": {"path": resolved.as_posix(), "sha256": digest}, "legacyStatus": None,
+                   "legacyReason": None, "verifications": [], "intake": self.batch.batch_id}
+        if slot_name in self.slots or slot_name in self.model.slots:
+            slot = copy.deepcopy(self.raw_slot(slot_name))
+            if not requested and not self.slot_is_ours(slot_name):
+                self.bad("R3", where, f"slot {slot_name} shows cards of another session: name the picture anew")
+                return None
+            if slot.get("kind") != kind:
+                self.bad("R6", where, f"slot {slot_name} holds {slot.get('kind')} files")
+                return None
+            # The capture's class must be its slot's: G8 refuses a picture without a build in a slot that can ask,
+            # and a history slot's pictures never ask, so a picture with a build gets a slot of its own.
+            if slot.get("class") != cls:
+                if slot.get("class") == "bmt" and cls == "history":
+                    why = "its pictures can ask, so this one needs its build's commits (build and watch)"
+                elif slot.get("class") == "history" and cls == "bmt":
+                    why = "it is a history slot (pictures without a build): give this picture a new name to ask with it"
+                else:
+                    why = f"this picture is a {cls} picture"
+                self.bad("R7", where, f"slot {slot_name} is a {slot.get('class')} slot: {why}")
+                return None
+            slot.setdefault("captures", []).append(capture)
+        else:
+            slot = {"schema": "bmt-owner-evidence/1", "slot": slot_name, "title": spec.get("caption"), "kind": kind,
+                    "class": cls, "watch": stored_watch, "recipe": {"mode": recipe_mode, "post": [], "steps": None,
+                                                                    "args": None},
+                    "captures": [capture]}
+        return slot_name, capture, slot
+
+    def compare_record(self, where, path: Path, commits: dict, watch: list):
+        """R7: when a capture record lists its input files with SHA-256 ({"inputs": {path: sha256}}, a path as
+        '<repository>:<path>' or bmt's), every watched input must hash as the build's commit holds it."""
+        try:
+            value = load_json_file(path, where, refuse_cr=False)
+        except ReviewError:
+            return
+        inputs = value.get("inputs") if isinstance(value, dict) else None
+        if not isinstance(inputs, dict):
+            return
+        repos = self.model.repos
+        for name, digest in sorted(inputs.items()):
+            repo, rest = split_repo(str(name), repos.ids)
+            if repo is None or repo not in commits:
+                continue
+            key = rest if repo == "bmt" else f"{repo}:{rest}"
+            if not any(key == path or key.startswith(path.rstrip("/") + "/") for path in watch):
+                continue
+            blob = repos.blob(repo, commits[repo], rest)
+            if blob is None or sha256_bytes(blob) != digest:
+                self.bad("R7", where, f"its record's input {name} does not match the build's {repo} commit")
+
+    def media_name(self, slot_name, stamp: dt.datetime, suffix: str) -> str:
+        base = f"media/{slot_name}-{stamp:%Y%m%d-%H%M}"
+        taken = {rel for _, rel, _ in self.media}
+        number = 1
+        while True:
+            name = f"{base}{'' if number == 1 else f'-{number}'}{suffix}"
+            if not (self.model.review / name).exists() and f"{REVIEW}/{name}" not in taken:
+                return name
+            number += 1
+
+    def slot_is_ours(self, slot_name) -> bool:
+        users = slot_users(self.model, self.stage.evidence).get(slot_name, set())
+        return all(self.model.cards[card_id]["session"] == self.target_session for card_id in users)
+
+    # ---- one capture file
+
+    def capture_file(self, name: str, where: str, value):
+        if not isinstance(value, dict) or set(value) != set(INTAKE_CAPTURE_KEYS) or \
+                value.get("schema") != INTAKE_CAPTURE_SCHEMA or value.get("slot") != name:
+            self.bad("R9", where, f"a capture file is {{schema {INTAKE_CAPTURE_SCHEMA}, slot (the file name), picture}}")
+            return
+        if name not in self.model.slots:
+            self.bad("R9", where, "a capture adds a picture to an existing slot")
+            return
+        requested = any(request["slot"] == name for request in self.model.requests)
+        if not self.slot_is_ours(name) and not requested:
+            self.bad("R2", where, f"slot {name} is another session's and not asked for in intake/requests.json")
+            return
+        spec = value["picture"]
+        if not isinstance(spec, dict) or spec.get("kind") != self.model.slots[name]["kind"]:
+            self.bad("R9", where, f"the picture's kind must be the slot's ({self.model.slots[name]['kind']})")
+            return
+        result = self.picture(where, name, spec, requested=True)
+        if result is not None:
+            self.slots[name] = result[2]
+
+
+def intake_record(plan: IntakePlan, state: str, at: str) -> dict:
+    batch = plan.batch
+    return {"batch": batch.batch_id, "session": batch.session, "sha256": batch.sha256, "state": state,
+            "appliedFor": plan.update, "at": at, "written": batch.written,
+            "import": bool(plan.data.get("import")), "cards": sorted(plan.cards) if state == "applied" else [],
+            "slots": sorted(plan.slots) if state == "applied" else [],
+            "media": sorted(rel for _, rel, _ in plan.media) if state == "applied" else [],
+            "named": plan.named, "problems": plan.problems}
+
+
+def applied_bytes(model: Model, record: dict) -> bytes:
+    path = model.root / INTAKE_RECORDS / "applied.json"
+    value = load_json_file(path, "applied.json") if path.exists() else {"schema": APPLIED_SCHEMA, "batches": []}
+    value["batches"].append(record)
+    return dump_json(value)
+
+
+def earlier_unrecorded(model: Model, batch: IntakeBatch) -> list[str]:
+    """R11: ready batches of the same session that come before this one and are neither applied nor refused."""
+    return [other.batch_id for other in list_batches(model)
+            if other.ready and other.session == batch.session and other.batch_id != batch.batch_id and
+            other.order_key() < batch.order_key() and other.batch_id not in model.applied]
+
+
+def apply_batch(model: Model, batch: IntakeBatch, update: int, now: str) -> IntakePlan:
+    """Check one batch and, when it passes, write it: media copies (never replacing), record copies, slot and card
+    files, then the intake record. A refused batch is recorded with its problems (unless it is already recorded).
+    Every file it changes is first copied to TestOutput/review-intake/<batch>/before/; a failed write rolls back."""
+    plan = IntakePlan(model, batch, update).run()
+    earlier = earlier_unrecorded(model, batch)
+    # Waiting for an earlier ready batch is no fault of this one: reported, never recorded, so it applies later
+    # under the same id once those batches are applied or refused.
+    waiting = bool(earlier) and not plan.problems
+    if waiting:
+        plan.bad("R11", batch.where, f"apply the earlier ready batches first: {earlier} (nothing recorded)")
+    applied_rel = f"{INTAKE_RECORDS}/applied.json"
+    if plan.problems:
+        if not waiting and batch.ready and not batch.draft and batch.batch_id not in model.applied and                 isinstance(batch.data, dict):
+            replace_file(model.root / applied_rel, applied_bytes(model, intake_record(plan, "refused", now)))
+        return plan
+    writes: list[tuple[str, bytes]] = []
+    for original, rel, digest in plan.media + plan.records:
+        data = original.read_bytes()
+        if sha256_bytes(data) != digest:
+            raise ReviewError("R6", rel, "the original changed while the batch was applied")
+        writes.append((rel, data))
+    for name, slot in sorted(plan.slots.items()):
+        writes.append((f"{SOURCE}/evidence/{name}.json", dump_json(slot)))
+    for card_id, card in sorted(plan.cards.items()):
+        writes.append((f"{SOURCE}/cards/{card_id}.json", dump_json(card)))
+    writes.append((applied_rel, applied_bytes(model, intake_record(plan, "applied", now))))
+    before = model.root / "TestOutput" / "review-intake" / batch.batch_id / "before"
+    for rel, _ in writes:
+        target = model.root / rel
+        if rel.startswith(f"{REVIEW}/media/") and target.exists():
+            raise ReviewError("R6", rel, "media are never replaced")
+        if target.exists() and not (before / rel).exists():
+            (before / rel).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(target, before / rel)
+    done = []
+    try:
+        for rel, data in writes:
+            target = model.root / rel
+            existed = target.exists()
+            replace_file(target, data)
+            done.append((rel, existed))
+            if target.read_bytes() != data:
+                raise ReviewError("R1", rel, "the written file reads back differently")
+    except BaseException:
+        for rel, existed in reversed(done):
+            target = model.root / rel
+            if existed and (before / rel).exists():
+                replace_file(target, (before / rel).read_bytes())
+            else:
+                remove_file(target)
+        raise
+    return plan
+
+
+def intake_view(model: Model, batch: IntakeBatch) -> dict:
+    record = model.applied.get(batch.batch_id)
+    return {"batch": batch.batch_id, "session": batch.session, "ready": batch.ready, "written": batch.written,
+            "state": (record or {}).get("state") or ("ready" if batch.ready else "not ready"),
+            "appliedFor": (record or {}).get("appliedFor"), "problems": (record or {}).get("problems", []),
+            "changed": bool(record) and record.get("sha256") != batch.sha256}
+
+
 # Write order for a publish: source-side files, new media, then the page's files with catalog.json last, deletions
 # after it (E-8). Unknown paths fall between the pointer pages and catalog.json.
 WRITE_ORDER = ("docs/review-source/", "docs/validation/", "tools/", "docs/review/media/", "docs/review/board.json",
@@ -1973,7 +3698,13 @@ def write_stage(stage: Stage, out: Path, assets: dict | None = None, deletes: li
         if peer["new"]:
             appended = peer["committedBytes"] + b"".join(server.json_bytes(record) for record in peer["new"])
             outputs[peer["config"]["copy"]] = appended
+    # The outbox lines and the changed page sources are outputs like the rest: publish writes them in WRITE_ORDER
+    # and rolls them back with the rest.
+    for rel, data in getattr(stage, "extra_outputs", {}).items():
+        outputs[rel] = data
     for rel, data in (assets or {}).items():
+        if rel in outputs:
+            raise ReviewError("STAGE", rel, "the assets manifest and the stage both write this file")
         outputs[rel] = data
     restart = stage.catalog_data != model.live_catalog_bytes
     published = sorted(stage.items_by_id)
@@ -1995,6 +3726,11 @@ def write_stage(stage: Stage, out: Path, assets: dict | None = None, deletes: li
                              "published": published},
         "placement": placement, "archivedIn": dict(sorted(stage.archived_in.items())),
         "responded": stage.responded, "changes": stage.changes,
+        # Each reply entry's hash by event id: the next update refuses a change to any of them (section 4.1 n).
+        "replyHashes": stage.reply_hashes,
+        # The other repositories' commits this stage read, for information only: publish never compares them.
+        "repositories": dict(sorted(model.repos.used.items())),
+        "outbox": dict(sorted(getattr(stage, "outbox_counts", {}).items())),
     }
     outputs[f"{SOURCE}/updates/{stage.n:04d}.receipt.json"] = dump_json(receipt_update)
     before = {}
@@ -2033,6 +3769,7 @@ def write_stage(stage: Stage, out: Path, assets: dict | None = None, deletes: li
         "deletes": sorted(deletes or []),
         "before": before, "restartRequired": restart,
         "expectedFeedback": receipt_update["expectedFeedback"],
+        "repositories": receipt_update["repositories"],
     }
     if model.peer_until is not None:
         # An earlier update re-staged with peer notes set aside: publish refuses it (see publish).
@@ -2163,27 +3900,118 @@ def command_publish(args):
     return 0
 
 
-def command_inbox(args):
-    root = Path(args.root).resolve()
-    model = Model(root, Path(args.git).resolve() if args.git else root, None)
+def inbox_data(model: Model, session: str | None = None) -> dict:
+    """Every owner event with its replies, for one session or all: holding replies, unanswered events, all events
+    (on the session's cards, on cards waiting on it, or handed to it) and the intake batches. Writes nothing."""
     stage = Stage(model)
     stage.build_catalog()
     stage.collect_events()
-    backup = root / SOURCE / "log-backup" / "feedback.jsonl"
-    known = len(backup.read_bytes().splitlines()) if backup.exists() else 0
-    print(f"Log: {len(model.log)} events ({len(model.log) - known} newer than the committed backup)")
-    for record in model.log[known:]:
-        print(json.dumps(record, ensure_ascii=False))
-    for name, peer in model.peer.items():
-        for record in peer["new"]:
-            print(f"[{name}] " + json.dumps(record, ensure_ascii=False))
+    holding, unanswered, events = [], [], []
     for card_id, card in model.cards.items():
+        follow = card["followUp"] or {}
         for event in stage.events[card_id]:
-            if event["id"] not in card["responses"]:
-                print(f"UNANSWERED on {card_id}: {event['id']} {event['at']} choice={event['choiceLabel']!r}")
-                if event["note"]:
-                    print("  note: " + event["note"])
+            entries = card["responses"].get(event["id"], [])
+            if session is not None and not (card["session"] == session or follow.get("waitsOn") == session or
+                                            any(entry["handOff"] == session for entry in entries)):
+                continue
+            view = {"event": event["id"], "card": card_id, "cardSession": card["session"],
+                    "project": card["project"], "item": event.get("peerItem") or event["itemId"],
+                    "origin": event["origin"], "at": event["at"], "choice": event["choiceLabel"],
+                    "note": event["note"], "replies": entries}
+            if entries and entries[-1]["holding"]:
+                holding.append(view)
+            elif not entries:
+                unanswered.append(view)
+            events.append(view)
+    batches = [intake_view(model, batch) for batch in list_batches(model)
+               if session is None or batch.session == session]
+    return {"schema": "multitool-review-inbox/1", "session": session, "update": model.update["id"],
+            "holding": holding, "unanswered": unanswered, "batches": batches, "events": events}
+
+
+def command_inbox(args):
+    root = Path(args.root).resolve()
+    model = Model(root, Path(args.git).resolve() if args.git else root, None)
+    if args.session is not None and args.session not in model.sessions:
+        raise ReviewError("INBOX", args.session, f"not a configured session: {model.sessions}")
+    data = inbox_data(model, args.session)
+    if args.json:
+        print(json.dumps(data, ensure_ascii=False, indent=1))
+        return 0
+    # Holding replies first: each is an answer still owed (W9).
+    for view in data["holding"]:
+        print(f"HOLDING on {view['card']}: {view['event']} {view['at']} choice={view['choice']!r}")
+        if view["note"]:
+            print("  note: " + view["note"])
+        print("  holding reply: " + (view["replies"][-1].get("text") or ""))
+    for batch in data["batches"]:
+        line = f"BATCH {batch['session']}/{batch['batch']}: {batch['state']}"
+        if batch["written"]:
+            line += f", written {batch['written']}"
+        if batch["changed"]:
+            line += ", changed after it was recorded"
+        print(line)
+        for problem in batch["problems"]:
+            print("  " + problem)
+    if args.session is None:
+        backup = root / SOURCE / "log-backup" / "feedback.jsonl"
+        known = len(backup.read_bytes().splitlines()) if backup.exists() else 0
+        print(f"Log: {len(model.log)} events ({len(model.log) - known} newer than the committed backup)")
+        for record in model.log[known:]:
+            print(json.dumps(record, ensure_ascii=False))
+        for name, peer in model.peer.items():
+            for record in peer["new"]:
+                print(f"[{name}] " + json.dumps(record, ensure_ascii=False))
+    for view in data["unanswered"]:
+        print(f"UNANSWERED on {view['card']} ({view['cardSession']}): {view['event']} {view['at']} "
+              f"choice={view['choice']!r}")
+        if view["note"]:
+            print("  note: " + view["note"])
     return 0
+
+
+def command_intake(args):
+    root = Path(args.root).resolve()
+    git_root = Path(args.git).resolve() if args.git else root
+    if args.intake_command == "list":
+        model = Model(root, git_root, None)
+        for batch in list_batches(model):
+            print(json.dumps(intake_view(model, batch), ensure_ascii=False))
+        return 0
+    if args.intake_command == "check":
+        # Read-only and lock-free. Before the batch is ready it reads batch.draft.json (every rule but readiness), so
+        # the foundation checks its batch, then renames the draft to batch.json; apply never reads a draft.
+        model = Model(root, git_root, None)
+        batch = batch_from_folder(model, Path(args.source), draft=True)
+        newest = max(model.updates)
+        update = args.update if args.update is not None else (newest + 1 if newest in model.receipts else newest)
+        plans = [IntakePlan(model, batch, update).run()]
+    else:
+        now = dt.datetime.now(dt.timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
+        plans = []
+        with ReviewLock(Path(args.lock_root).resolve() if args.lock_root else root):
+            model = Model(root, git_root, None)
+            update = args.update if args.update is not None else next_update_number(model)
+            if update in model.receipts:
+                raise ReviewError("R11", "updates", f"update {update} is published: apply for the next update")
+            if args.ready:
+                names = [batch.batch_id for batch in list_batches(model)
+                         if batch.ready and batch.batch_id not in model.applied]
+                folders = {batch.batch_id: batch.folder for batch in list_batches(model)}
+            else:
+                names = [batch_from_folder(model, Path(args.source)).batch_id]
+                folders = {names[0]: Path(args.source).resolve()}
+            for name in names:
+                model = Model(root, git_root, None)  # every applied batch changes the source
+                plans.append(apply_batch(model, batch_from_folder(model, folders[name]), update, now))
+    for plan in plans:
+        print(json.dumps({"batch": plan.batch.batch_id, "session": plan.batch.session, "update": plan.update,
+                          "draft": plan.batch.draft, "passed": not plan.problems, "problems": plan.problems, "cards": sorted(plan.cards),
+                          "slots": sorted(plan.slots), "media": sorted(rel for _, rel, _ in plan.media),
+                          "namedBethesdaCards": plan.named}, ensure_ascii=False, indent=1))
+        if plan.named:
+            print(f"R12: link back or supersede in this update: {plan.named}")
+    return 0 if all(not plan.problems for plan in plans) else 1
 
 
 def command_preview(args):
@@ -2253,6 +4081,41 @@ def command_new_card(args):
     return 0
 
 
+def command_reply_baseline(args):
+    """Freeze the replies of a published update whose receipt has no reply hashes (one written before receipts held
+    them): hash every reply entry of its card files, refusing unless every card file still hashes as the receipt
+    read it. Run it before anything edits a card; the next stage reads it as that update's replyHashes."""
+    root = Path(args.root).resolve()
+    git_root = Path(args.git).resolve() if args.git else root
+    with ReviewLock(Path(args.lock_root).resolve() if args.lock_root else root):
+        model = Model(root, git_root, None)
+        number = args.update
+        receipt = model.receipts.get(number)
+        if receipt is None or number != max(model.receipts):
+            raise ReviewError("G6", f"updates/{number:04d}", "the newest published update is the one to freeze")
+        if receipt.get("replyHashes") is not None:
+            raise ReviewError("G6", f"updates/{number:04d}", "its receipt holds reply hashes already")
+        target = model.source / "updates" / f"{number:04d}{REPLY_BASELINE_SUFFIX}"
+        if target.exists():
+            raise ReviewError("G6", model.rel(target), "exists: a baseline is taken once")
+        published = receipt_card_inputs(receipt)
+        now = {model.rel(path): sha256_file(path) for path in sorted((model.source / "cards").glob("*.json"))}
+        moved = sorted(rel for rel in set(published) | set(now) if published.get(rel) != now.get(rel))
+        if moved:
+            raise ReviewError("G6", "cards", f"{len(moved)} card files differ from update {number}'s receipt "
+                              f"(first {moved[:5]}): the baseline must be taken on the published cards")
+        value = {"schema": REPLY_BASELINE_SCHEMA, "update": number,
+                 "receiptSha256": model._receipt_hashes[number][1], "cards": published,
+                 "replyHashes": current_reply_hashes(model.cards)}
+        data = dump_json(value)
+        replace_file(target, data)
+        if target.read_bytes() != data:
+            raise ReviewError("G6", model.rel(target), "the written file reads back differently")
+    print(f"{model.rel(target)}: {len(value['replyHashes'])} events, "
+          f"{sum(len(hashes) for hashes in value['replyHashes'].values())} reply entries frozen for update {number}")
+    return 0
+
+
 def command_reask(args):
     root = Path(args.root).resolve()
     path = root / SOURCE / "cards" / f"{args.card}.json"
@@ -2295,7 +4158,25 @@ def main(argv=None):
     pub.add_argument("--check", action="store_true", help="verify only; write nothing")
     pub.set_defaults(func=command_publish)
     inbox = commands.add_parser("inbox")
+    inbox.add_argument("--session", default=None, help="only this session's events (on its cards, waiting on it or "
+                                                        "handed to it), holding replies first")
+    inbox.add_argument("--json", action="store_true", help="the same as JSON, for scripts")
     inbox.set_defaults(func=command_inbox)
+    intake = commands.add_parser("intake", help="batches another session hands in (README: Intake for the foundation)")
+    intake_commands = intake.add_subparsers(dest="intake_command", required=True)
+    intake_commands.add_parser("list")
+    check = intake_commands.add_parser("check", help="read-only, no lock; reads batch.draft.json before batch.json "
+                                                    "exists")
+    check.add_argument("--from", dest="source", required=True, help="the batch folder")
+    check.add_argument("--update", type=int, default=None, help="the update it would apply for (default: the next)")
+    apply_parser = intake_commands.add_parser("apply", help="write a passing batch (under the review lock)")
+    group = apply_parser.add_mutually_exclusive_group(required=True)
+    group.add_argument("--from", dest="source", default=None, help="the batch folder")
+    group.add_argument("--ready", action="store_true", help="every ready batch not yet recorded, in R11's order")
+    apply_parser.add_argument("--update", type=int, default=None,
+                              help="the unpublished update it applies for (default: the newest update file)")
+    apply_parser.add_argument("--lock-root", default=None)
+    intake.set_defaults(func=command_intake)
     preview = commands.add_parser("preview")
     preview.add_argument("--stage", required=True)
     preview.set_defaults(func=command_preview)
@@ -2311,6 +4192,11 @@ def main(argv=None):
     new_card.add_argument("--area", required=True)
     new_card.add_argument("--update", type=int, required=True)
     new_card.set_defaults(func=command_new_card)
+    baseline = commands.add_parser("reply-baseline", help="freeze the replies of the newest published update when "
+                                                         "its receipt holds no reply hashes (update 14)")
+    baseline.add_argument("--update", type=int, required=True)
+    baseline.add_argument("--lock-root", default=None)
+    baseline.set_defaults(func=command_reply_baseline)
     reask = commands.add_parser("reask")
     reask.add_argument("card")
     reask.set_defaults(func=command_reask)
