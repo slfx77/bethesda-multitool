@@ -20,6 +20,13 @@ namespace BethesdaMultitool.Tests.Core.Modeling.Shadowkey;
 ///     by the package's script the way this test computes them (float32 matrix entries from the reader, the documents'
 ///     mirrored frame-0 positions of the used vertices, every transform in binary64;
 ///     <c>stage/retail_pins.py</c>), with the control each pin must fail computed here on the same vertices.
+///     Since the script-state package (<c>docs/formats/shadowkey-6r51-script-state-20261028.md</c>) every composed node
+///     carries its row's Init state: the scale SetScale sets (96 composed rows) and the frame PlayAnimation starts
+///     (delfhide's four sequence-8 rows, frame 116). The census reads the vertices at that frame and builds the former
+///     and untilted controls at the row's effective scale (its native row's <c>effective.rawScale</c>), so each control
+///     differs from the composed matrix by its rule alone. Every pin below was re-derived under that state
+///     (<c>TestOutput/shadowkey-script-state-20261027/stage/pc3/composite_pins_state.py</c>, the staged rules' mirror
+///     applied to the entity-composite script): none moves.
 /// </summary>
 [Trait("Category", TestCategories.BucketB)]
 [Collection(SequentialIntegrationGroup.Name)]
@@ -67,7 +74,8 @@ public sealed class ShadowkeyEntityCompositeRetailTests
     }
 
     /// <summary>
-    ///     P3, over composed placements on open cells: the lowest world height of the placed slot's frame-0 vertices minus
+    ///     P3, over composed placements on open cells: the lowest world height of the placed slot's vertices (at the row's
+    ///     Init frame and scale) minus
     ///     the engine floor at the placement point, on |d| &lt;= 16, up 16 &lt; d &lt;= 64, float d &gt; 64, down
     ///     -64 &lt;= d &lt; -16, sink d &lt; -64. Kind 2 13 / 1,256 / 157 / 7 / 98, kind 7 0 / 9 / 0 / 0 / 0, kind 1 568 /
     ///     620 / 2,286 / 1,172 / 800 (the id-1 rows excluded; review R-1). Control: the former matrix (yaw only, the raw
@@ -264,7 +272,9 @@ public sealed class ShadowkeyEntityCompositeRetailTests
             var y = row["rawY"]!.GetValue<int>();
             var z = unchecked((short)row["rawZ"]!.GetValue<int>());
             var angles = row["angles"]!.AsArray().Select(static a => a!.GetValue<int>()).ToArray();
-            var scale = (ushort)row["rawScale"]!.GetValue<int>();
+            // The scale the node draws: Init's SetScale where it sets one, else the .ent scale (s16, read as the u16 the
+            // matrix takes); the former and untilted controls use it too.
+            var scale = unchecked((ushort)row["effective"]!["rawScale"]!.GetValue<int>());
             var kind = row["entityKind"]?.GetValue<int>() ?? -1;
             if (row["cameraStart"]!.GetValue<bool>())
             {
@@ -393,7 +403,10 @@ public sealed class ShadowkeyEntityCompositeRetailTests
         census.FormerDoorsInDoorways += formerInDoorway ? 1 : 0;
     }
 
-    /// <summary>The distinct frame-0 points of a placed node's slot, as the document shows them (x negated), in binary64.</summary>
+    /// <summary>
+    ///     The distinct points of a placed node's slot at its Init frame (frame 0 unless PlayAnimation starts another), as
+    ///     the document shows them (x negated), in binary64.
+    /// </summary>
     private static List<(double X, double Y, double Z)> Points(ModelDocument document, SceneNode node)
     {
         var primitive = document.Meshes[document.Nodes[Assert.Single(node.Children)].MeshIndex!.Value].Primitives[0];

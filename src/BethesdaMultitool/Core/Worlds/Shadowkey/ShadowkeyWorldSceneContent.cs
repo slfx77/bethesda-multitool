@@ -6,8 +6,10 @@ namespace BethesdaMultitool.Core.Worlds.Shadowkey;
 
 /// <summary>
 ///     Resolves a Shadowkey scene's content keys for the shared default renderer: a model key is a zone's identity
-///     (<see cref="ShadowkeyWorldIds.Zone" />) and resolves to the <c>ModelDocument</c> the zone reader composes for that
-///     zone (<see cref="ShadowkeyWorldSource.LoadModelAsync" />). The scene places no billboard, so no sprite key resolves.
+///     (<see cref="ShadowkeyWorldIds.Zone" />), which resolves to the zone's geometry the zone reader composes for the world
+///     view, or a slot key (<see cref="ShadowkeyWorldIds.Slot" />), which resolves to a placement's Placement-shape document
+///     at its slot, skin and frame (<see cref="ShadowkeyWorldSource.LoadModelAsync" />). The scene places no billboard, so
+///     no sprite key resolves.
 /// </summary>
 /// <param name="source">The world source that owns the install.</param>
 internal sealed class ShadowkeyWorldSceneContent(ShadowkeyWorldSource source) : IWorldSceneContentProvider

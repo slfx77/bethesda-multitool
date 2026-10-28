@@ -17,8 +17,10 @@ namespace BethesdaMultitool.Core.Modeling.Shadowkey;
 ///         <see cref="MaximumSourceBytes" /> and the zone set through the context's companion resolver
 ///         (<see cref="ShadowkeyZoneSet" />); the terrain (<see cref="ShadowkeyZoneTerrain" />), the sky (the <c>.zsk</c>
 ///         payload through <see cref="ShadowkeyMesh.Parse" /> with its detected texture-header variant, the Sky shape of
-///         <see cref="ShadowkeyMeshDocumentBuilder" />) and the placements are composed by
-///         <see cref="ShadowkeyZoneComposition" />.
+///         <see cref="ShadowkeyMeshDocumentBuilder" />) and the placements, each in the state its Init script sets
+///         (<see cref="ShadowkeyZoneSet.ResolveStates" />, docs/formats/shadowkey-6r51-script-state-20261028.md), are composed
+///         by <see cref="ShadowkeyZoneComposition" />. The world view reads <see cref="ReadGeometry" /> instead: the terrain
+///         and the sky alone, every placement being its own scene instance there.
 ///     </para>
 ///     <para>
 ///         The document: the composition re-stated under this reader's format id and the zone name, with the zone's
@@ -81,20 +83,23 @@ public sealed class ShadowkeyZoneModelReader : IModelSourceReader, IModelSourceF
         }
 
         var zmp = ShadowkeyMeshModelReader.ReadBytes(context.Input, MaximumSourceBytes, cancellationToken);
-        var zone = ShadowkeyZoneSet.Read(item, context, zmp, cancellationToken);
+        var zone = ShadowkeyZoneSet.Read(item, context, zmp, true, cancellationToken);
         var placements = zone.Resolve();
+        var states = zone.ResolveStates(placements);
         var terrain = ShadowkeyZoneTerrain.Build(zone, cancellationToken);
         var sky = Sky(zone, context.NativeDetail, cancellationToken);
-        var composition = ShadowkeyZoneComposition.Compose(zone, placements, terrain.Document, sky.Document,
+        var composition = ShadowkeyZoneComposition.Compose(zone, placements, states, terrain.Document, sky.Document,
             cancellationToken);
         var composed = composition.Document;
         var terrainOffset = composition.Placements[0].NodeOffset;
 
         var name = zone.Map.ZoneName.Length > 0 ? zone.Map.ZoneName : zone.Stem;
-        var diagnostics = composed.Diagnostics.Concat(Diagnostics(zone, placements, sky.Mesh, terrain.Census)).ToList();
-        var native = composed.NativeStates.Concat(ShadowkeyModelNativeState.Zone(zone, placements, context.NativeDetail,
-            terrain, terrainOffset));
+        var diagnostics = composed.Diagnostics.Concat(Diagnostics(zone, placements, sky.Mesh, terrain.Census))
+            .Concat(ScriptDiagnostics(zone, placements, states)).ToList();
+        var native = composed.NativeStates.Concat(ShadowkeyModelNativeState.Zone(zone, placements, states,
+            context.NativeDetail, terrain, terrainOffset));
         var layerSets = composed.LayerSets.Concat(ShadowkeyZoneTerrain.LayerSets(terrain, terrainOffset,
+            cancellationToken)).Concat(ShadowkeyZoneComposition.HiddenLayerSets(composed, placements, states,
             cancellationToken));
         var document = new ModelDocument(FormatId, name, composed.Scenes, composed.Nodes, composed.Meshes,
             composed.Materials, composed.Images, composed.Samplers, composed.Animations, composed.DefaultSceneIndex,
@@ -107,8 +112,140 @@ public sealed class ShadowkeyZoneModelReader : IModelSourceReader, IModelSourceF
         var coverage = ShadowkeyModelCoverage.Zone(item.Reference, zone.TextureBytes.Count, placements,
             zone.Sta is not null,
             ShadowkeyModelCoverage.HasUnplacedPrototypes(zone.Map, zone.Prototypes.Count),
-            zone.Surfaces.Any(static surface => surface.ScrollsU || surface.ScrollsV), cancellationToken);
+            zone.Surfaces.Any(static surface => surface.ScrollsU || surface.ScrollsV), LoadedScripts(states),
+            cancellationToken);
         return new ModelReadResult(document, coverage);
+    }
+
+    /// <summary>
+    ///     The world view's zone instance (<c>ShadowkeyWorldSource</c>): the same zone set, terrain and sky as
+    ///     <see cref="Read" />, composed with no placement (<see cref="ShadowkeyZoneComposition.ComposeGeometry" />), the
+    ///     zone's own native rows (the placements' rows as stored) and the terrain's layer sets. No script is read (review
+    ///     D-10): the world source resolves each row's state itself and places it as its own instance.
+    /// </summary>
+    internal static ModelDocument ReadGeometry(ModelSourceItem item, ModelReadContext context,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(item);
+        ArgumentNullException.ThrowIfNull(context);
+        cancellationToken.ThrowIfCancellationRequested();
+        ShadowkeyModelUnits.RequireShadowkey(context.AppOptions);
+        if (item.Length > MaximumSourceBytes)
+        {
+            throw new NotSupportedException(string.Create(CultureInfo.InvariantCulture,
+                $"The .zmp declares {item.Length} bytes, more than the reader's {MaximumSourceBytes}-byte budget."));
+        }
+
+        var zmp = ShadowkeyMeshModelReader.ReadBytes(context.Input, MaximumSourceBytes, cancellationToken);
+        var zone = ShadowkeyZoneSet.Read(item, context, zmp, false, cancellationToken);
+        var placements = zone.Resolve();
+        var terrain = ShadowkeyZoneTerrain.Build(zone, cancellationToken);
+        var sky = Sky(zone, context.NativeDetail, cancellationToken);
+        var composition = ShadowkeyZoneComposition.ComposeGeometry(zone, terrain.Document, sky.Document,
+            cancellationToken);
+        var composed = composition.Document;
+        var terrainOffset = composition.Placements[0].NodeOffset;
+        var name = zone.Map.ZoneName.Length > 0 ? zone.Map.ZoneName : zone.Stem;
+        var diagnostics = composed.Diagnostics.Concat(Diagnostics(zone, [], sky.Mesh, terrain.Census)).ToList();
+        var native = composed.NativeStates.Concat(ShadowkeyModelNativeState.Zone(zone, placements, null,
+            context.NativeDetail, terrain, terrainOffset));
+        var layerSets = composed.LayerSets.Concat(ShadowkeyZoneTerrain.LayerSets(terrain, terrainOffset,
+            cancellationToken));
+        return new ModelDocument(ShadowkeyModelFormatMetadata.ZoneFormatId, name, composed.Scenes, composed.Nodes,
+            composed.Meshes, composed.Materials, composed.Images, composed.Samplers, composed.Animations,
+            composed.DefaultSceneIndex, item.Reference.ToString(), composed.ExtrasJson, composed.Skins, diagnostics,
+            ShadowkeyModelUnits.Units, ShadowkeyModelUnits.ZoneBasis, native, layerSets, composed.Palettes)
+        {
+            SourceProvenance = new SceneSourceProvenance(item.Reference.Path, zone.ZmpSha256),
+            ReflectedFaces = composed.ReflectedFaces
+        };
+    }
+
+    /// <summary>The distinct normalized paths of the scripts the created rows load, ordinal order.</summary>
+    internal static IReadOnlyList<string> LoadedScripts(IReadOnlyList<ShadowkeyPlacementState> states)
+    {
+        ArgumentNullException.ThrowIfNull(states);
+        return states.Where(static state => state.ScriptStatus == ShadowkeyScriptStatus.Loaded)
+            .Select(static state => state.ScriptPath!).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)
+            .ToList().AsReadOnly();
+    }
+
+    /// <summary>
+    ///     The diagnostics of the rows' script state (docs/formats/shadowkey-6r51-script-state-20261028.md), each code at
+    ///     most once.
+    /// </summary>
+    internal static IReadOnlyList<SceneDiagnostic> ScriptDiagnostics(ShadowkeyZoneSet zone,
+        IReadOnlyList<ShadowkeyZonePlacement> placements, IReadOnlyList<ShadowkeyPlacementState> states)
+    {
+        ArgumentNullException.ThrowIfNull(zone);
+        ArgumentNullException.ThrowIfNull(placements);
+        ArgumentNullException.ThrowIfNull(states);
+        var culture = CultureInfo.InvariantCulture;
+        var diagnostics = new List<SceneDiagnostic>();
+        var composed = Enumerable.Range(0, Math.Min(placements.Count, states.Count))
+            .Where(i => placements[i].IsComposed && states[i].Slot is not null).Select(i => states[i]).ToList();
+        var multiSkin = composed.Where(state => zone.Pack.GetMesh(state.Slot!.Value)!.Textures.Skins.Count > 1).ToList();
+        if (multiSkin.Count > 0)
+        {
+            var skinned = composed.Count(static state => state.Init?.Skin is not null);
+            var unset = multiSkin.Count(static state => state.Init?.Skin is null);
+            diagnostics.Add(ShadowkeyModelDiagnostics.Create(ShadowkeyModelDiagnostics.PlacedSkinScripted,
+                string.Create(culture,
+                    $"{skinned} placements show the skin their Init's SetSkin sets (0-based, the drawer's +0xCA, entity " +
+                    $"case 46 0x1006374C); {unset} placements of multi-skin slots set none and show skin 0, the assumed " +
+                    $"creation value (+0xCA at creation is not read)")));
+        }
+
+        var unknownScale = composed.Count(static state => state.Init?.ScaleExpression is not null);
+        if (unknownScale > 0)
+        {
+            diagnostics.Add(ShadowkeyModelDiagnostics.Create(ShadowkeyModelDiagnostics.ScriptScaleUnknown,
+                string.Create(culture,
+                    $"{unknownScale} placements' Init sets a scale that is not a literal (SetScale(Random(...))); the " +
+                    $"game's random scale is not known, so the .ent scale is drawn")));
+        }
+
+        var absent = states.Count(static state => state.ScriptStatus == ShadowkeyScriptStatus.Absent);
+        if (absent > 0)
+        {
+            diagnostics.Add(ShadowkeyModelDiagnostics.Create(ShadowkeyModelDiagnostics.ScriptAbsent,
+                string.Create(culture, $"{absent} created rows: {ShadowkeyScriptFiles.AbsentNote}"),
+                SceneDiagnosticSeverity.Information));
+        }
+
+        var loaded = LoadedScripts(states);
+        var tolerated = loaded.Where(path => zone.Scripts[path].IsTolerated).ToList();
+        if (tolerated.Count > 0)
+        {
+            diagnostics.Add(ShadowkeyModelDiagnostics.Create(ShadowkeyModelDiagnostics.ScriptTolerated,
+                "scripts " + string.Join(", ", tolerated) + " are malformed (a missing ']' or '}' or a body that runs to " +
+                "the end of the file) and are read to the end of the file", SceneDiagnosticSeverity.Information));
+        }
+
+        var unparsed = states.Where(static state => state.ScriptStatus == ShadowkeyScriptStatus.Unparsed)
+            .Select(static state => state.ScriptPath!).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)
+            .ToList();
+        if (unparsed.Count > 0)
+        {
+            diagnostics.Add(ShadowkeyModelDiagnostics.Create(ShadowkeyModelDiagnostics.ScriptUnparsed,
+                "scripts " + string.Join(", ", unparsed.Select(path =>
+                    path + " (" + (zone.Scripts.TryGetValue(path, out var script) ? script.Refusal : null) + ")")) +
+                " yield no method; their rows keep the .ent state"));
+        }
+
+        var hidden = composed.Count(static state => state.Hidden);
+        if (hidden > 0)
+        {
+            diagnostics.Add(ShadowkeyModelDiagnostics.Create(ShadowkeyModelDiagnostics.HiddenAtLoad,
+                string.Create(culture,
+                    $"{hidden} placements' Init calls ShowEntity(false) (entity case 14, vtable +0x58 0x100A2148 sets bit " +
+                    $"0 of +0x60, which the entity draw skips at 0x10065008: read in the staging run, one reader, not " +
+                    $"independently verified); they sit in the layer set " +
+                    $"{ShadowkeyZoneComposition.HiddenLayerSetId}, off by default"),
+                SceneDiagnosticSeverity.Information));
+        }
+
+        return diagnostics;
     }
 
     /// <summary>
@@ -241,9 +378,10 @@ public sealed class ShadowkeyZoneModelReader : IModelSourceReader, IModelSourceF
         {
             diagnostics.Add(ShadowkeyModelDiagnostics.Create(ShadowkeyModelDiagnostics.StaticPlacements,
                 string.Create(culture,
-                    $"{animated} placements resolve to animated records and are shown at frame 0; their clips are in " +
-                    $"the records' own documents (an .ent row names an entity, not a sequence; scripts drive it); the " +
-                    $"drawer draws frame +0x70 >> 8, which an Init block's idle animation sets (0x1005703C)")));
+                    $"{animated} placements resolve to animated records and are shown before the first tick: at the " +
+                    $"frame an Init PlayAnimation sets (its sequence's start, entity case 47 0x100637B8), else frame 0 " +
+                    $"(the creation frame +0x70 is not read); PlayAnimationOffset and SetIdleAnimation play only from " +
+                    $"the first tick (0x1006598C) and are not run; their clips are in the records' own documents")));
         }
 
         if (sky.TextureHeader == ShadowkeyTextureHeader.Uncounted)
@@ -252,15 +390,6 @@ public sealed class ShadowkeyZoneModelReader : IModelSourceReader, IModelSourceF
                 "the sky payload's texture header has no skin count (width and height only, one skin); read as the " +
                 "uncounted variant, as all 9 interior skies are. The sky drawer ignores the header and shows its fixed " +
                 "256 x 256 window, which on this variant is the stored texels two words later"));
-        }
-
-        var multiSkin = resolved.Select(static placement => placement.Slot!.Value).Distinct()
-            .Where(slot => zone.Pack.GetMesh(slot)!.Textures.Skins.Count > 1).Order().ToList();
-        if (multiSkin.Count > 0)
-        {
-            diagnostics.Add(ShadowkeyModelDiagnostics.Create(ShadowkeyModelDiagnostics.PlacedSkinDefault,
-                "placed slots " + string.Join(", ", multiSkin.Select(slot => slot.ToString(culture))) +
-                " carry several skins; each placement shows skin 0 (the entity table or a script picks the skin)"));
         }
 
         var reversed = resolved.Select(static placement => placement.Slot!.Value).Distinct()

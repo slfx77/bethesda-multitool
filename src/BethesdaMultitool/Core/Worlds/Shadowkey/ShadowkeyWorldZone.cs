@@ -32,8 +32,10 @@ namespace BethesdaMultitool.Core.Worlds.Shadowkey;
 ///         see (<see cref="SceneReason" />): a companion the reader requires is absent
 ///         (<see cref="ShadowkeyZoneSet.RequiredFamilies" />, the zone's model list, <c>entities.txt</c>,
 ///         <c>models.idx</c>, <c>models.huge</c>) or above its budget
-///         (<see cref="ShadowkeyZoneSet.MaximumCompanionBytes" />), a small file it parses does not read, or the resident
-///         placements and the terrain and sky exceed the composer's <see cref="ModelSceneComposer.MaximumPlacements" />. The
+///         (<see cref="ShadowkeyZoneSet.MaximumCompanionBytes" />), a small file it parses does not read, or the scene's
+///         instances, the zone geometry plus one per resident placement, exceed the composer's
+///         <see cref="ModelSceneComposer.MaximumPlacements" /> (the world composer composes every instance's document as one
+///         placement; the worst retail zone, raiders, places 1,071 of 4,096). The
 ///         compressed <c>.zsk .ztx .zlu .zfg</c> and the <c>.pal</c> are parsed only by the reader, so a corrupt one shows
 ///         as a failed 3D load; the map's floor plan reads the <c>.ztx</c> and <c>.zlu</c> too, and is left out (the floor
 ///         relief shown, its label naming the file) when either does not read.
@@ -81,6 +83,12 @@ internal sealed class ShadowkeyWorldZone
 
     /// <summary>Whether the <c>.ent</c> file reads (it may hold no row).</summary>
     public bool HasPlacements { get; private init; }
+
+    /// <summary>
+    ///     The zone's parsed model list (<c>&lt;stem&gt;_models.txt</c>), the residency mask a script's SetModel is tested
+    ///     against (review D-1), or null without a list.
+    /// </summary>
+    public ShadowkeyModelTable? Models { get; private init; }
 
     /// <summary>The <c>.sur</c> row count, or null when absent or unreadable.</summary>
     public int? Surfaces { get; private init; }
@@ -171,6 +179,7 @@ internal sealed class ShadowkeyWorldZone
             Surfaces = surfaces?.Count,
             SurfaceRows = surfaces,
             Meshes = models?.ResidentCount,
+            Models = models,
             Sprites = sprites,
             Unreadable = unreadable,
             OpenFrame = FindOpenFrame(map),
@@ -336,9 +345,9 @@ internal sealed class ShadowkeyWorldZone
             return "the zone reader refuses " + ShadowkeyWorldInstall.EntitiesFileName + ", which does not read";
         }
 
-        return resident + 2 > ModelSceneComposer.MaximumPlacements
+        return resident + 1 > ModelSceneComposer.MaximumPlacements
             ? string.Create(CultureInfo.InvariantCulture,
-                $"the zone places {resident} resident meshes plus its terrain and sky, more than the composer's {ModelSceneComposer.MaximumPlacements}")
+                $"the scene places {resident} resident meshes plus the zone geometry, more than the composer's {ModelSceneComposer.MaximumPlacements}")
             : null;
     }
 }

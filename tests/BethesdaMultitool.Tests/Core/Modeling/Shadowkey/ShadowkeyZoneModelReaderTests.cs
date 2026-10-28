@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.Numerics;
+using System.Text;
 using System.Text.Json.Nodes;
 using BethesdaMultitool.Core.Formats.Travels.Shadowkey;
 using BethesdaMultitool.Core.Modeling.Shadowkey;
@@ -266,6 +267,146 @@ public class ShadowkeyZoneModelReaderTests
     }
 
     /// <summary>
+    ///     The rows' Init scripts set the drawn state (docs/formats/shadowkey-6r51-script-state-20261028.md): rows 0 and 2 both
+    ///     place the two-skin animated slot 1; row 2's script sets SetSkin(1), SetScale(512) and PlayAnimation(1), so it
+    ///     draws its own (slot 1, skin 1, frame 1) document with skin 1's displayed texels, at scale 2 (M23 = 2, the
+    ///     row's .ent 256 replaced; near miss RawScale / 256 = 1) and frame 1's positions; row 0 keeps the shared (1, 0, 0)
+    ///     document (near miss: the slot-only cache gives both one mesh). Row 3's field passes the rule but no file has its
+    ///     name; row 1's script hides it at load, in the off-by-default layer set. The native rows carry the state, the
+    ///     census the loaded scripts, and the diagnostics the new codes.
+    /// </summary>
+    [Fact]
+    public void ScriptState_SetsSkinScaleFrameAndHiding()
+    {
+        var zone = new ShadowkeyTestBuilder.Zone
+        {
+            Records = [ShadowkeyTestBuilder.GoldenStatic(), ShadowkeyTestBuilder.GoldenAnimated()],
+            Entities = [(100, 1), (200, 0)],
+            Placements =
+            [
+                new(256, 256, 0, 0, 256, 100, Script: "plain.s"),
+                new(300, 300, 0, 0, 256, 200, Script: @"monsters\Hider.s"),
+                new(400, 400, 0, 0, 256, 100, Script: @"MONSTERS/Skinned.S"),
+                new(500, 500, 0, 0, 256, 100, Script: "teleporter.s")
+            ]
+        };
+        var files = zone.Build();
+        files["plain.s"] = Encoding.Latin1.GetBytes("{ Init[ (s) { SetName(1); } ] }");
+        files["monsters/skinned.s"] = Encoding.Latin1.GetBytes(
+            "{ Init[ (s) { // SetSkin(0);\n SetSkin(1); SetScale(512); PlayAnimation(1); } ] }");
+        files["monsters/Hider.s"] = Encoding.Latin1.GetBytes("{ Init[ (s) { ShowEntity(False); } ] }");
+
+        var result = ReadZone(files);
+        var document = result.Document;
+
+        SceneValidation.ValidateStructure(document);
+        int MeshOf(string identity)
+        {
+            var root = document.Nodes.Single(n => n.Name == identity);
+            return document.Nodes[Assert.Single(root.Children)].MeshIndex!.Value;
+        }
+
+        Assert.NotEqual(MeshOf("ent:0"), MeshOf("ent:2"));
+        var skinned = document.Meshes[MeshOf("ent:2")].Primitives[0];
+        var plain = document.Meshes[MeshOf("ent:0")].Primitives[0];
+        var skinnedImage = document.Images[document.Materials[skinned.MaterialIndex!.Value].Texture!.Value.ImageIndex];
+        var plainImage = document.Images[document.Materials[plain.MaterialIndex!.Value].Texture!.Value.ImageIndex];
+        Assert.NotEqual(plainImage.Source!.Original!.Sha256, skinnedImage.Source!.Original!.Sha256);
+        // Frame 1 of vertex 0 is (3, -7, 11) stored, x shown negated; frame 0 is the origin.
+        Assert.Contains(skinned.Vertices, static v => v.Position == new Vector3(-3, -7, 11));
+        Assert.DoesNotContain(plain.Vertices, static v => v.Position == new Vector3(-3, -7, 11));
+        var scaled = document.Nodes.Single(static n => n.Name == "ent:2").LocalTransform;
+        Assert.Equal(2f, scaled.M23);
+        Assert.NotEqual(1f, scaled.M23);
+
+        var hidden = Assert.Single(document.LayerSets, static s => s.Id == ShadowkeyZoneComposition.HiddenLayerSetId);
+        Assert.False(hidden.DefaultOn);
+        Assert.Equal(document.Nodes.Select((n, i) => (n, i)).Single(static p => p.n.Name == "ent:1").i,
+            Assert.Single(hidden.Members));
+
+        var rows = document.NativeStates.Where(static s => s.Kind == ShadowkeyModelNativeState.ZonePlacementsKind)
+            .SelectMany(static s => JsonNode.Parse(s.PayloadJson)!["records"]!.AsArray()).ToList();
+        Assert.All(document.NativeStates.Where(static s => s.Kind == ShadowkeyModelNativeState.ZonePlacementsKind),
+            static s => Assert.Equal(ShadowkeyModelNativeState.ZonePlacementsPayloadVersion, s.Version));
+        Assert.Equal(1, rows[2]!["effective"]!["skin"]!.GetValue<int>());
+        Assert.Equal(512, rows[2]!["effective"]!["rawScale"]!.GetValue<int>());
+        Assert.Equal(1, rows[2]!["effective"]!["frame"]!.GetValue<int>());
+        Assert.Equal(@"monsters\skinned.s", rows[2]!["scriptPath"]!.GetValue<string>());
+        Assert.Equal("Absent", rows[3]!["scriptStatus"]!.GetValue<string>());
+        Assert.True(rows[1]!["effective"]!["hidden"]!.GetValue<bool>());
+        Assert.Equal(0, rows[0]!["effective"]!["skin"]!.GetValue<int>());
+
+        Assert.Equal(ModelSourceCoverageKind.Typed, result.Coverage.GetClassification(@"script:monsters\skinned.s").Kind);
+        Assert.Equal(ModelSourceCoverageKind.NativeOnly,
+            result.Coverage.GetClassification(ShadowkeyModelCoverage.ScriptCallsOutsideInitIdentity).Kind);
+        var codes = document.Diagnostics.Select(static d => d.Code).ToHashSet();
+        Assert.Contains(ShadowkeyModelDiagnostics.PlacedSkinScripted, codes);
+        Assert.Contains(ShadowkeyModelDiagnostics.ScriptAbsent, codes);
+        Assert.Contains(ShadowkeyModelDiagnostics.HiddenAtLoad, codes);
+        Assert.DoesNotContain(ShadowkeyModelDiagnostics.ScriptTolerated, codes);
+    }
+
+    /// <summary>A parsed script can make nine placement states exceed one native row without exceeding its own budget.</summary>
+    [Fact]
+    public void LongParsedScriptStates_SplitPlacementPayloadsWithoutLosingValues()
+    {
+        const int placementCount = 9;
+        var expression = new string('x', 60_000);
+        var scriptBytes = Encoding.Latin1.GetBytes("{ Init[ (s) { SetScale(" + expression + "); } ] }");
+        Assert.True(scriptBytes.Length < ShadowkeySimkinScript.MaximumBytes);
+        var script = ShadowkeySimkinScript.Parse(scriptBytes, "long.s");
+        Assert.True(script.IsParsed);
+        Assert.Equal(expression, ShadowkeyInitState.FromScript(script).ScaleExpression);
+        // Each state keeps the expression in both init.scaleExpression and effective.notes, even before JSON overhead.
+        Assert.True(placementCount * 2 * expression.Length > SceneNativeState.MaximumPayloadCharacters);
+        var files = new ShadowkeyTestBuilder.Zone
+        {
+            Records = [ShadowkeyTestBuilder.GoldenStatic()],
+            Entities = [(100, 0)],
+            Placements = Enumerable.Range(0, placementCount)
+                .Select(static i => new ShadowkeyTestBuilder.Placement(256 + i, 256, 0, 0, 256, 100, Script: "long.s"))
+                .ToArray()
+        }.Build();
+        files["long.s"] = scriptBytes;
+        var scaleNote = "SetScale(" + expression + "): the random scale is not known; the .ent scale is drawn";
+
+        foreach (var detail in new[] { ModelNativeDetail.Metadata, ModelNativeDetail.Full })
+        {
+            var result = ReadZone(files, detail: detail);
+            SceneValidation.ValidateStructure(result.Document);
+            var states = result.Document.NativeStates
+                .Where(static state => state.Kind == ShadowkeyModelNativeState.ZonePlacementsKind).ToArray();
+            Assert.True(states.Length > 1);
+            var next = 0;
+            foreach (var state in states)
+            {
+                Assert.Equal(ShadowkeyModelNativeState.ZonePlacementsPayloadVersion, state.Version);
+                Assert.InRange(state.PayloadJson.Length, 1, SceneNativeState.MaximumPayloadCharacters);
+                var payload = JsonNode.Parse(state.PayloadJson)!;
+                var records = payload["records"]!.AsArray();
+                Assert.Equal(next, payload["first"]!.GetValue<int>());
+                Assert.Equal(records.Count, payload["count"]!.GetValue<int>());
+                Assert.InRange(records.Count, 1, ShadowkeyModelNativeState.PlacementsPerRow);
+                foreach (var record in records)
+                {
+                    Assert.Equal(next, record!["index"]!.GetValue<int>());
+                    Assert.Equal(256 + next, record["rawX"]!.GetValue<int>());
+                    Assert.Equal("Loaded", record["scriptStatus"]!.GetValue<string>());
+                    Assert.Equal("long.s", record["scriptPath"]!.GetValue<string>());
+                    Assert.Equal(expression, record["init"]!["scaleExpression"]!.GetValue<string>());
+                    Assert.Equal(256, record["effective"]!["rawScale"]!.GetValue<int>());
+                    Assert.Equal(new[] { scaleNote, "no StringTable.eng was read, so the in-game name is not known" },
+                        record["effective"]!["notes"]!.AsArray().Select(static note => note!.GetValue<string>()));
+                    Assert.Equal(ModelSourceCoverageKind.Typed, result.Coverage.GetClassification($"ent:{next}").Kind);
+                    next++;
+                }
+            }
+
+            Assert.Equal(placementCount, next);
+        }
+    }
+
+    /// <summary>
     ///     An id-1 row is the camera start InitLevel writes into the camera entity (0x10025C64), not an entity: it is not
     ///     composed, its census row is NativeOnly, its native row says cameraStart, and the Information diagnostic counts
     ///     it; an id below 1 creates nothing. Near miss: the same row with id 2 is composed.
@@ -343,7 +484,8 @@ public class ShadowkeyZoneModelReaderTests
         Assert.Contains(ShadowkeyModelDiagnostics.PlacementUnresolved, codes);
         Assert.Contains(ShadowkeyModelDiagnostics.PlacementComposite, codes);
         Assert.Contains(ShadowkeyModelDiagnostics.StaticPlacements, codes);
-        Assert.Contains(ShadowkeyModelDiagnostics.PlacedSkinDefault, codes);
+        Assert.Contains(ShadowkeyModelDiagnostics.PlacedSkinScripted, codes);
+        Assert.DoesNotContain("bmt.shadowkey.zone.placed-skin-default", codes);
         // The retired codes are gone, and the composite is Information naming the one tilted row (Angle0 5).
         Assert.DoesNotContain("bmt.shadowkey.zone.chirality-assumed", codes);
         Assert.DoesNotContain("bmt.shadowkey.zone.pitch-roll-unapplied", codes);

@@ -6,10 +6,13 @@ using Slfx77.Multitool.Core.Media;
 
 namespace BethesdaMultitool.Core.Worlds.Shadowkey;
 
-/// <summary>A Shadowkey zone map and the zone it was built from (its inspection reads the rows back).</summary>
+/// <summary>
+///     A Shadowkey zone map, the zone it was built from and the zone's script state (its inspection reads the rows back).
+/// </summary>
 /// <param name="Document">The map document.</param>
 /// <param name="Zone">The zone.</param>
-internal sealed record ShadowkeyWorldMapResult(MapDocument Document, ShadowkeyWorldZone Zone);
+/// <param name="State">The zone's script state.</param>
+internal sealed record ShadowkeyWorldMapResult(MapDocument Document, ShadowkeyWorldZone Zone, ShadowkeyWorldZoneState State);
 
 /// <summary>
 ///     Builds the map document of one Shadowkey zone: the grid's layers as rasters, the zone's small files as structured
@@ -31,7 +34,7 @@ internal sealed record ShadowkeyWorldMapResult(MapDocument Document, ShadowkeyWo
 ///     </para>
 ///     <para>
 ///         <b>Layers.</b> The rasters, then the trigger rectangles (filled translucent, their markers hit last), the paths,
-///         and the placements, which draw last and win a click.
+///         the placements (the player start among them), and the arrivals the scripts store, which draw last.
 ///     </para>
 ///     <para>
 ///         <b>Bounds.</b> The grid's rectangle, every marker position (the three delfhide placements parked outside the grid
@@ -72,6 +75,9 @@ internal static class ShadowkeyWorldMapBuilder
 
     /// <summary>The placement layer.</summary>
     public const string PlacementsLayerId = "shadowkey.placements";
+
+    /// <summary>The arrival layer (<c>SetCameraStart</c>, 2026-10-28).</summary>
+    public const string ArrivalsLayerId = "shadowkey.arrivals";
 
     /// <summary>The inspection granularity: one target per marker.</summary>
     public const string MarkerGranularity = "shadowkey.marker";
@@ -128,16 +134,18 @@ internal static class ShadowkeyWorldMapBuilder
 
     /// <summary>Builds the map of a zone.</summary>
     /// <param name="zone">The zone, which shows a map.</param>
+    /// <param name="state">The zone's script state (names, start, arrivals, exits).</param>
     /// <param name="install">The install the zone's floor-plan files are read from.</param>
     /// <param name="sourceIdentity">The world source, the inspection domain's source identity.</param>
     /// <param name="generation">The source generation.</param>
     /// <param name="cancellationToken">Cancels between layers and between the floor plan's faces.</param>
     /// <returns>The map.</returns>
     /// <exception cref="ArgumentException">The zone shows no map.</exception>
-    public static ShadowkeyWorldMapResult Build(ShadowkeyWorldZone zone, ShadowkeyWorldInstall install,
-        object sourceIdentity, long generation, CancellationToken cancellationToken = default)
+    public static ShadowkeyWorldMapResult Build(ShadowkeyWorldZone zone, ShadowkeyWorldZoneState state,
+        ShadowkeyWorldInstall install, object sourceIdentity, long generation, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(zone);
+        ArgumentNullException.ThrowIfNull(state);
         ArgumentNullException.ThrowIfNull(install);
         ArgumentNullException.ThrowIfNull(sourceIdentity);
         if (zone.Map is not { } map || zone.Prototypes is not { } prototypes)
@@ -149,7 +157,7 @@ internal static class ShadowkeyWorldMapBuilder
             cancellationToken: cancellationToken);
         var grid = ShadowkeyWorldFrame.ZoneBounds(map.Width, map.Height);
         var plan = FloorPlan(zone, install, map, prototypes, picture.Scale, cancellationToken, out var unavailable);
-        var layers = new List<MapLayer>(7);
+        var layers = new List<MapLayer>(8);
         if (plan is { } floorPlan)
         {
             layers.Add(new MapLayer(FloorPlanLayerId, FloorPlanLabel, [new MapRaster(FlipRows(floorPlan), grid)], [], true)
@@ -167,7 +175,7 @@ internal static class ShadowkeyWorldMapBuilder
         layers.Add(Raster(CeilingLayerId, CeilingLabel, picture, Level2DLayer.Ceiling, grid, false));
         cancellationToken.ThrowIfCancellationRequested();
 
-        var markers = ShadowkeyWorldMarkers.Build(zone, cancellationToken);
+        var markers = ShadowkeyWorldMarkers.Build(zone, state, cancellationToken);
         layers.Add(new MapLayer(TriggersLayerId, "Trigger zones (.zon)", [], markers.TriggerAreas)
         {
             Markers = markers.Triggers,
@@ -183,11 +191,16 @@ internal static class ShadowkeyWorldMapBuilder
             Markers = markers.Placements,
             MarkerStyle = PlacementStyle
         });
+        layers.Add(new MapLayer(ArrivalsLayerId, "Arrivals (SetCameraStart)", [], [])
+        {
+            Markers = markers.Arrivals,
+            MarkerStyle = PlacementStyle
+        });
         var domain = new InspectionDomain(sourceIdentity, generation, ShadowkeyWorldIds.Zone(zone.Key),
             typeof(ShadowkeyWorldMapBuilder), MarkerGranularity, MaterializedMarkerTargets.Count(layers));
         var document = new MapDocument(domain, ShadowkeyWorldFrame.Coordinates(zone.Key), Bounds(zone, grid, layers),
             layers, ShadowkeyWorldLegend.Legend, ShadowkeyWorldFrame.Grid());
-        return new ShadowkeyWorldMapResult(document, zone);
+        return new ShadowkeyWorldMapResult(document, zone, state);
     }
 
     /// <summary>
@@ -247,7 +260,7 @@ internal static class ShadowkeyWorldMapBuilder
         return new DecodedImage(render.Width, render.Height, flipped);
     }
 
-    /// <summary>The grid's rectangle widened to hold every marker and every trigger rectangle.</summary>
+    /// <summary>The grid's rectangle widened to hold every marker and every trigger rectangle (in the game's frame).</summary>
     private static MapRectangle Bounds(ShadowkeyWorldZone zone, MapRectangle grid, List<MapLayer> layers)
     {
         double left = grid.X, top = grid.Y, right = grid.X + grid.Width, bottom = grid.Y + grid.Height;
@@ -261,7 +274,7 @@ internal static class ShadowkeyWorldMapBuilder
 
         foreach (var trigger in zone.Triggers)
         {
-            if (ShadowkeyWorldFrame.TriggerBounds(trigger) is { } box)
+            if (zone.Map is { } map && ShadowkeyWorldFrame.TriggerBounds(trigger, map.Height) is { } box)
             {
                 left = Math.Min(left, box.X);
                 top = Math.Min(top, box.Y);

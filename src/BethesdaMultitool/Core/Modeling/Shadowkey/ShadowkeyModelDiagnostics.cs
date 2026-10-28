@@ -112,8 +112,32 @@ internal static class ShadowkeyModelDiagnostics
     /// <summary>The zone's sky payload has the uncounted texture header (plan section 4.5).</summary>
     public const string SkyTextureHeader = "bmt.shadowkey.zone.sky-texture-header";
 
-    /// <summary>A placed record carries several skins; the placement shows skin 0 (D4, D6).</summary>
-    public const string PlacedSkinDefault = "bmt.shadowkey.zone.placed-skin-default";
+    /// <summary>
+    ///     A placed record carries several skins: each placement shows the skin its Init's SetSkin sets (0-based), and one
+    ///     that sets none shows skin 0, the assumed creation value (replaces <c>placed-skin-default</c>, 2026-10-28).
+    /// </summary>
+    public const string PlacedSkinScripted = "bmt.shadowkey.zone.placed-skin-scripted";
+
+    /// <summary>A placement's Init sets a scale that is not a literal; the <c>.ent</c> scale is drawn (35 retail).</summary>
+    public const string ScriptScaleUnknown = "bmt.shadowkey.zone.script-scale-unknown";
+
+    /// <summary>
+    ///     Information: a created row's field passes the script rule but no file has its name (retail teleporter.s, 5 rows).
+    /// </summary>
+    public const string ScriptAbsent = "bmt.shadowkey.zone.script-absent";
+
+    /// <summary>Information: a loaded script is malformed and was read to the end of its file (four retail files).</summary>
+    public const string ScriptTolerated = "bmt.shadowkey.zone.script-tolerated";
+
+    /// <summary>A loaded script yields no method (or is past the reader's budget); its rows keep the <c>.ent</c> state.</summary>
+    public const string ScriptUnparsed = "bmt.shadowkey.zone.script-unparsed";
+
+    /// <summary>
+    ///     Information: placements whose Init calls <c>ShowEntity(false)</c>, which the entity draw skips (0x10065008; the
+    ///     skip read in the staging run, one reader, not independently verified); they are composed in the layer set
+    ///     <c>shadowkey.zone.hidden-at-load</c>, off by default (retail lothcav rows 46, 190).
+    /// </summary>
+    public const string HiddenAtLoad = "bmt.shadowkey.zone.hidden-at-load";
 
     /// <summary>
     ///     Information: a placed record is closed and wound clockwise seen from outside as stored; the game draws its

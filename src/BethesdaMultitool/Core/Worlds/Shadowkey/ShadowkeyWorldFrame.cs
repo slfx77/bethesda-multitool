@@ -115,21 +115,28 @@ internal static class ShadowkeyWorldFrame
     }
 
     /// <summary>
-    ///     The map rectangle a trigger covers: whole tiles X0 to X1 and Y0 to Y1, both inclusive; null for a degenerate
-    ///     rectangle (X0 past X1 or Y0 past Y1), which the reader keeps as data.
+    ///     The map rectangle a trigger covers in the game's frame (2026-10-28, docs/formats/shadowkey-6r51-script-state-20261028.md
+    ///     R15): InitLevel's <c>.zon</c> loader stores the row as (x0, H - y0, x1, H - y1), H the <c>.zmp</c>'s grid height
+    ///     (0x100255EC, 0x10025670), and the per-frame test 0x1001B260 is x0 &lt;= column &lt; x1 and H - y1 &lt;= row &lt;
+    ///     H - y0 of the player's cell; so the rectangle is columns [X0, X1) and rows [H - Y1, H - Y0). Null when it holds no
+    ///     cell (X1 &lt;= X0 or Y1 &lt;= Y0; no retail row). Control (the verifier's, confirmed): over 46 arrivals the
+    ///     arrival's cell lies a median 2.1 tiles from its return exit's nearest cell as the engine tests it, 92.7 as the
+    ///     stored rows read inclusive and unflipped; the staging run's point-to-area measurement over 47 (the Bucket-B pin)
+    ///     gives 1.58 against 91.87.
     /// </summary>
     /// <param name="trigger">The trigger.</param>
-    /// <returns>The rectangle (256 X0, -256 (Y1 + 1), 256 width, 256 height), or null.</returns>
-    public static MapRectangle? TriggerBounds(ShadowkeyTriggerZone trigger)
+    /// <param name="gridHeight">The zone grid's height H in tiles.</param>
+    /// <returns>The rectangle (256 X0, -256 (H - Y0), 256 (X1 - X0), 256 (Y1 - Y0)), or null.</returns>
+    public static MapRectangle? TriggerBounds(ShadowkeyTriggerZone trigger, int gridHeight)
     {
         ArgumentNullException.ThrowIfNull(trigger);
-        if (trigger.Width <= 0 || trigger.Height <= 0)
+        if (trigger.X1 <= trigger.X0 || trigger.Y1 <= trigger.Y0)
         {
             return null;
         }
 
-        return new MapRectangle((double)UnitsPerTile * trigger.X0, -(double)UnitsPerTile * (trigger.Y1 + 1),
-            (double)UnitsPerTile * trigger.Width, (double)UnitsPerTile * trigger.Height);
+        return new MapRectangle((double)UnitsPerTile * trigger.X0, -(double)UnitsPerTile * (gridHeight - trigger.Y0),
+            (double)UnitsPerTile * (trigger.X1 - trigger.X0), (double)UnitsPerTile * (trigger.Y1 - trigger.Y0));
     }
 
     /// <summary>The cell grid: one cell per tile, numbered as the zone numbers its columns and rows.</summary>

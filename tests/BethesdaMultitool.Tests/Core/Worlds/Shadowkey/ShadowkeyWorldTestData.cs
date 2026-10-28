@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Globalization;
 using System.Text;
 using BethesdaMultitool.Tests.Helpers;
 
@@ -15,7 +16,7 @@ namespace BethesdaMultitool.Tests.Core.Worlds.Shadowkey;
 ///         Zones, in natural stem order: <c>alpha</c> (both views; its <c>.zmp</c> header names it <c>Alpha</c>),
 ///         <c>beta</c> (a 2 x 2 map with no <c>.zsk</c>, so no 3D), <c>delta</c> (a <c>.zon</c> only, no view) and
 ///         <c>gamma</c> (a <c>.zmp</c> that is no zone grid, no view). Also present: <c>6R51.APP</c>, <c>StringTable.eng</c>
-///         and <c>monsters\Goblin.s</c> in a subdirectory, which the adapter must not list.
+///         and <c>monsters\Goblin.s</c> in a subdirectory, which the adapter must not list as a zone.
 ///     </para>
 ///     <para>
 ///         alpha's grid is 4 x 3 with prototypes 0 Flat (floor 0, ceiling 0x400), 1 Raised (floor 0x100, ceiling 0x500), 2
@@ -29,11 +30,24 @@ namespace BethesdaMultitool.Tests.Core.Worlds.Shadowkey;
 ///         (a kind-1 prop <c>!rock</c>), <c>noname</c>, no script; 3 (900, 700, 0), 0, 256, 999 (an id <c>entities.txt</c>
 ///         does not hold), <c>ghost</c>; 4 (-512, 2000, 32), 0, 256, 400 (a kind-7 merchant, outside the grid, Angle0 5),
 ///         <c>trader</c>, <c>merchant.s</c>; 5 (832, 192, 0), 0, 256, 500 (a kind-3 item <c>!coin</c> on the solid cell
-///         (3, 0)), no name, no script.
+///         (3, 0)), no name, no script; 6 and 7 the player start, both entity id 1 at raw (640, 384, 0) on the open cell
+///         (2, 1), row 6 Angle2 0 and Angle1 -50 (a camera pitch, as retail ffarena row 1) and row 7 (the one InitLevel
+///         uses, the last) Angle2 25600.
 ///     </para>
 ///     <para>
-///         alpha's triggers: 0 tiles (0, 0) to (1, 0) <c>gate</c>; 1 (2, 1) to (3, 2) <c>start</c>; 2 the degenerate (3, 0)
-///         to (2, 0), unlabeled. Paths: <c>Patrol</c> through raw (256, 256), (512, 256), (512, 512), and an empty
+///         alpha's scripts (2026-10-28): <c>monsters\Goblin.s</c> (row 0) Init <c>// SetSkin(1);</c> (a comment),
+///         <c>SetName(15)</c>, <c>SetScale(512)</c>; <c>door.s</c> (row 1) Init <c>SetName(16)</c>, <c>SetSkin(1)</c>,
+///         <c>PlayAnimation(1)</c> (the golden animated record's sequence 1 starts at frame 1), <c>SetIdleAnimation(0)</c>;
+///         <c>merchant.s</c> (row 4) is absent. The level script <c>alpha.s</c>: EnterZone tests "gate" (loads beta with an
+///         arrival at (300, 200, 0) yaw 16384) and "Start" (loads beta, no arrival; trigger 1 is "start", so it matches
+///         only without case); <c>beta.s</c>'s EnterZone tests "trigger" and loads Alpha with an arrival at (896, 640, 0),
+///         yaw 25600, alpha's one arrival. <c>StringTable.eng</c>: 20 entries, entry n "Name n" but 14 "Unnamed", 15
+///         "Goblin Chief" and 16 "Cell Door".
+///     </para>
+///     <para>
+///         alpha's triggers, stored as the game stores them, (x0, H - y0, x1, H - y1) with H = 3 (2026-10-28): 0 (0, 2, 2, 3)
+///         <c>gate</c>, the cells (0, 0) and (1, 0); 1 (2, 0, 4, 2) <c>start</c>, columns 2 and 3 of rows 1 and 2; 2 the
+///         degenerate (3, 0, 2, 0), unlabeled. Paths: <c>Patrol</c> through raw (256, 256), (512, 256), (512, 512), and an empty
 ///         <c>New Path</c>. Sprites: slots 3, 7 and 11. Pack: slot 0 the golden static record, slot 1 the golden animated one,
 ///         both loaded by alpha's model list.
 ///     </para>
@@ -64,8 +78,33 @@ internal static class ShadowkeyWorldTestData
         new(128, 128, 0, 0, 512, 300, "noname", ""),
         new(900, 700, 0, 0, 256, 999, "ghost", ""),
         new(-512, 2000, 32, 0, 256, 400, "trader", "merchant.s", 5),
-        new(832, 192, 0, 0, 256, 500, "", "")
+        new(832, 192, 0, 0, 256, 500, "", ""),
+        new(640, 384, 0, 0, 256, 1, "noname", "", Angle1: -50),
+        new(640, 384, 0, 25600, 256, 1, "noname", "")
     ];
+
+    /// <summary>The yaw of the player start InitLevel uses (row 7).</summary>
+    public const int StartYaw = 25600;
+
+    /// <summary>monsters\Goblin.s: a commented SetSkin, SetName(15), SetScale(512).</summary>
+    public const string GoblinScript =
+        "{\r\n\tInit[ (s)\r\n\t{\r\n\t\t// SetSkin(1);\r\n\t\tSetName(15);\r\n\t\tSetScale(512);\r\n\t} ]\r\n}\r\n";
+
+    /// <summary>door.s: SetName(16), SetSkin(1), PlayAnimation(1), SetIdleAnimation(0).</summary>
+    public const string DoorScript =
+        "{\r\n\tInit[ (s)\r\n\t{\r\n\t\tSetName(16);\r\n\t\tSetSkin(1);\r\n\t\tPlayAnimation(1);\r\n" +
+        "\t\tSetIdleAnimation(0);\r\n\t} ]\r\n}\r\n";
+
+    /// <summary>alpha.s, the level script.</summary>
+    public const string AlphaLevelScript =
+        "{\r\n\tEnterZone[ (s)\r\n\t{\r\n\t\tif( s = \"gate\" )\r\n\t\t{\r\n\t\t\tLevel.LoadLevel(\"beta\");\r\n" +
+        "\t\t\tGetPlayer().SetCameraStart( 300, 200, 0, 0, 16384, 0 );\r\n\t\t}\r\n" +
+        "\t\tif( s = \"Start\" )\r\n\t\t{\r\n\t\t\tLoadLevel(\"beta\");\r\n\t\t}\r\n\t} ]\r\n}\r\n";
+
+    /// <summary>beta.s: EnterZone "trigger" loads Alpha with an arrival.</summary>
+    public const string BetaLevelScript =
+        "{\r\n\tEnterZone[ (s)\r\n\t{\r\n\t\tif( s = \"trigger\" )\r\n\t\t{\r\n\t\t\tLevel.LoadLevel(\"Alpha\");\r\n" +
+        "\t\t\tGetPlayer().SetCameraStart( 896, 640, 0, 0, 25600, 0 );\r\n\t\t}\r\n\t} ]\r\n}\r\n";
 
     /// <summary>The install-wide <c>entities.txt</c> (id, model slot, kind, name).</summary>
     public const string Entities =
@@ -84,7 +123,7 @@ internal static class ShadowkeyWorldTestData
         }
 
         install.Write("alpha.ent", Placements(AlphaPlacements));
-        install.Write("alpha.zon", Triggers([(0, 0, 1, 0, "gate"), (2, 1, 3, 2, "start"), (3, 0, 2, 0, "")]));
+        install.Write("alpha.zon", Triggers([(0, 2, 2, 3, "gate"), (2, 0, 4, 2, "start"), (3, 0, 2, 0, "")]));
         install.Write("alpha.pth", Paths([("Patrol", [(256u, 256u), (512u, 256u), (512u, 512u)]), ("New Path", [])]));
         install.Write("alpha.stn", Locks([("resistDisarm[15]", "door12")]));
         install.Write("alpha_sprites.txt", Encoding.ASCII.GetBytes("3\r\n7\r\n11\r\n"));
@@ -103,9 +142,42 @@ internal static class ShadowkeyWorldTestData
         install.Write("gamma.zmp", Encoding.ASCII.GetBytes("not a zone grid"));
         install.Write("gamma.zon", Triggers([]));
         install.Write("6R51.APP", []);
-        install.Write("StringTable.eng", []);
-        install.Write("monsters/Goblin.s", Encoding.ASCII.GetBytes("Goblin[]"));
+        install.Write("StringTable.eng", StringTable(20, (14, "Unnamed"), (15, "Goblin Chief"), (16, "Cell Door")));
+        install.Write("monsters/Goblin.s", Encoding.ASCII.GetBytes(GoblinScript));
+        install.Write("door.s", Encoding.ASCII.GetBytes(DoorScript));
+        install.Write("alpha.s", Encoding.ASCII.GetBytes(AlphaLevelScript));
+        install.Write("beta.s", Encoding.ASCII.GetBytes(BetaLevelScript));
         return install;
+    }
+
+    /// <summary>
+    ///     A <c>StringTable.&lt;lang&gt;</c>: u32 count, then per entry a u32 UTF-16 code-unit count (the terminator
+    ///     included) and the little-endian text; entry n is "Name n" unless <paramref name="named" /> names it.
+    /// </summary>
+    public static byte[] StringTable(int count, params (int Index, string Text)[] named)
+    {
+        using var output = new MemoryStream();
+        Span<byte> word = stackalloc byte[4];
+        BinaryPrimitives.WriteUInt32LittleEndian(word, (uint)count);
+        output.Write(word);
+        for (var i = 0; i < count; i++)
+        {
+            var text = "Name " + i.ToString(CultureInfo.InvariantCulture);
+            foreach (var (index, value) in named)
+            {
+                if (index == i)
+                {
+                    text = value;
+                }
+            }
+
+            var units = Encoding.Unicode.GetBytes(text + "\0");
+            BinaryPrimitives.WriteUInt32LittleEndian(word, (uint)(units.Length / 2));
+            output.Write(word);
+            output.Write(units);
+        }
+
+        return output.ToArray();
     }
 
     /// <summary>alpha's zone set (see the type remarks); its small files are replaced by <see cref="CreateInstall" />.</summary>

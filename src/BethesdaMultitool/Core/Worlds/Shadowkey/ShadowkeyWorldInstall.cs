@@ -1,3 +1,5 @@
+using BethesdaMultitool.Core.Formats.Travels.Shadowkey;
+
 namespace BethesdaMultitool.Core.Worlds.Shadowkey;
 
 /// <summary>One zone of an install: its key, the stem as the install spells it, and its <c>.zmp</c> file name, if any.</summary>
@@ -13,8 +15,16 @@ internal sealed record ShadowkeyWorldZoneFile(string Key, string Stem, string? G
 ///     without regard to case, as the install's own tables and the record source treat them.
 /// </summary>
 /// <remarks>
-///     The listing is taken once, when the catalog is built: the source is immutable for its generation, and a host that
-///     reopens the install opens a new source.
+///     <para>
+///         The listing is taken once, when the catalog is built: the source is immutable for its generation, and a host that
+///         reopens the install opens a new source.
+///     </para>
+///     <para>
+///         Scripts live in subdirectories (<c>monsters\Goblin.s</c>), so they have their own index
+///         (<see cref="ScriptIndex" />): a recursive listing below the directory, taken on first need, keyed by
+///         <see cref="ShadowkeyScriptFiles.Normalize" /> through <see cref="ShadowkeyScriptFiles.Index{T}" />, the rule the
+///         zone reader uses too (review D-10). The top-level listing and <see cref="Find" /> are unchanged.
+///     </para>
 /// </remarks>
 internal sealed class ShadowkeyWorldInstall
 {
@@ -40,6 +50,8 @@ internal sealed class ShadowkeyWorldInstall
     public const string SpriteListSuffix = "_sprites.txt";
 
     private readonly Dictionary<string, string> _files;
+    private Dictionary<string, (string RelativePath, string FullPath)>? _scripts;
+    private IReadOnlyList<string> _scriptNotes = [];
 
     private ShadowkeyWorldInstall(string root, Dictionary<string, string> files)
     {
@@ -97,6 +109,42 @@ internal sealed class ShadowkeyWorldInstall
         }
 
         return zones.Values.OrderBy(static zone => zone.Key, StringComparer.Ordinal).ToArray();
+    }
+
+    /// <summary>
+    ///     The script files below the directory by normalized relative path (see the type remarks), each with its relative
+    ///     path as the install spells it and its full path; taken once.
+    /// </summary>
+    public IReadOnlyDictionary<string, (string RelativePath, string FullPath)> ScriptIndex
+    {
+        get
+        {
+            if (_scripts is { } built)
+            {
+                return built;
+            }
+
+            var entries = Directory.EnumerateFiles(Root, "*", SearchOption.AllDirectories)
+                .Select(path => (Path.GetRelativePath(Root, path), (Path.GetRelativePath(Root, path), path)));
+            _scripts = ShadowkeyScriptFiles.Index(entries, out var notes);
+            _scriptNotes = notes;
+            return _scripts;
+        }
+    }
+
+    /// <summary>The spellings <see cref="ScriptIndex" /> shadowed (empty before it is taken).</summary>
+    public IReadOnlyList<string> ScriptNotes => _scriptNotes;
+
+    /// <summary>The full path of the script a field names, or null when it fails the rule or no file has its name.</summary>
+    /// <param name="field">The <c>.ent</c> script field.</param>
+    /// <returns>The full path, or null.</returns>
+    public string? FindScript(string field)
+    {
+        ArgumentNullException.ThrowIfNull(field);
+        return ShadowkeyScriptFiles.LoadsScript(field) &&
+               ScriptIndex.TryGetValue(ShadowkeyScriptFiles.Normalize(field), out var script)
+            ? script.FullPath
+            : null;
     }
 
     /// <summary>A file of the directory by name, or null.</summary>

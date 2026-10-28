@@ -50,7 +50,9 @@ internal sealed record ShadowkeyZoneFileFacts(long Size, string Sha256);
 ///     viewer uses (cut-2 plan section 4.1, decision D1(c)): the <c>.zmp</c> the item names, its companions by stem
 ///     (<c>.zcp .zsk .ztx .zlu .zfg .ent .sur .zon .pth .stn .pal</c>, and <c>.sta</c> when present), the zone's model
 ///     list <c>&lt;stem&gt;_models.txt</c> and the application directory's globals (<c>models.idx</c>,
-///     <c>models.huge</c>, <c>entities.txt</c>, and <c>models.txt</c> for the slot names when present).
+///     <c>models.huge</c>, <c>entities.txt</c>, and <c>models.txt</c> for the slot names when present), and for the
+///     placements' state the scripts their rows load and <c>stringtable.eng</c> when present (2026-10-28,
+///     docs/formats/shadowkey-6r51-script-state-20261028.md).
 /// </summary>
 /// <remarks>
 ///     <para>
@@ -68,11 +70,23 @@ internal sealed record ShadowkeyZoneFileFacts(long Size, string Sha256);
 ///         (<see cref="ShadowkeyCellPrototypes.ValidateSurfaces" />), and every <c>.sur</c> row's drawn texture
 ///         (<see cref="ShadowkeySurface.DrawnTextureIndex" />) a <c>.ztx</c> texture; otherwise the read is invalid data.
 ///     </para>
+///     <para>
+///         Scripts (when the read asks for them): one enumeration of the item's source below the <c>.zmp</c>'s directory,
+///         indexed by <see cref="ShadowkeyScriptFiles.Index{T}" /> (the one rule the world source uses too), then each
+///         distinct script a created row's field names (<see cref="ShadowkeyScriptFiles.LoadsScript" />) read once under
+///         <see cref="ShadowkeySimkinScript.MaximumBytes" /> and parsed (<see cref="ShadowkeySimkinScript.Parse" />). The
+///         string table is the optional companion <c>stringtable.eng</c> (owner call O6: English). Neither the scripts nor
+///         the table join <see cref="FileFacts" /> (the zone's header row lists the zone's own files), and an absent,
+///         unreadable or malformed one never refuses the zone: its rows keep their <c>.ent</c> state with a diagnostic.
+///     </para>
 /// </remarks>
 internal sealed class ShadowkeyZoneSet
 {
     /// <summary>The largest companion the set reads (Assumed; <c>models.huge</c> is 4,907,880 bytes).</summary>
     public const int MaximumCompanionBytes = 64 * 1024 * 1024;
+
+    /// <summary>The string table the in-game names come from (English, owner call O6; <c>.euk</c> is byte-identical).</summary>
+    public const string StringTableFileName = "stringtable.eng";
 
     /// <summary>The companion families a zone requires, besides the <c>.zmp</c> itself.</summary>
     public static IReadOnlyList<string> RequiredFamilies { get; } =
@@ -144,6 +158,21 @@ internal sealed class ShadowkeyZoneSet
     /// <summary>The <c>models.huge</c> occurrence (for the placed records' locations).</summary>
     public AssetReference PackReference { get; private set; } = null!;
 
+    /// <summary>
+    ///     The parsed scripts the created rows load, by <see cref="ShadowkeyScriptFiles.Normalize" />d path; empty when the
+    ///     read did not ask for scripts or no row loads one.
+    /// </summary>
+    public IReadOnlyDictionary<string, ShadowkeySimkinScript> Scripts { get; private set; } =
+        new Dictionary<string, ShadowkeySimkinScript>(StringComparer.Ordinal);
+
+    /// <summary>What the script read noted: a shadowed spelling, a string table that does not read.</summary>
+    public IReadOnlyList<string> ScriptNotes { get; private set; } = [];
+
+    /// <summary>
+    ///     The parsed <c>stringtable.eng</c>, or null when the read did not ask for it, it is absent or it does not read.
+    /// </summary>
+    public ShadowkeyStringTable? Strings { get; private set; }
+
     /// <summary>Every file read, in read order, with its size and SHA-256.</summary>
     public IReadOnlyList<(string Name, ShadowkeyZoneFileFacts Facts)> FileFacts => _files;
 
@@ -187,6 +216,17 @@ internal sealed class ShadowkeyZoneSet
     /// </summary>
     /// <exception cref="InvalidDataException">A file is missing, ambiguous, corrupt or inconsistent with the grid.</exception>
     public static ShadowkeyZoneSet Read(ModelSourceItem item, ModelReadContext context, byte[] zmp,
+        CancellationToken cancellationToken)
+    {
+        return Read(item, context, zmp, true, cancellationToken);
+    }
+
+    /// <summary>
+    ///     Reads and parses a zone set, with the scripts and the string table only when <paramref name="readScripts" />
+    ///     (the world view's geometry read places no placement and skips them, review D-10).
+    /// </summary>
+    /// <exception cref="InvalidDataException">A file is missing, ambiguous, corrupt or inconsistent with the grid.</exception>
+    public static ShadowkeyZoneSet Read(ModelSourceItem item, ModelReadContext context, byte[] zmp, bool readScripts,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(item);
@@ -251,6 +291,11 @@ internal sealed class ShadowkeyZoneSet
         set.Pack = ShadowkeyModelPack.Parse(index, pack, names is null ? null : Encoding.Latin1.GetString(names),
             "models.huge");
         set.PackReference = set._references["models.huge"];
+        if (readScripts)
+        {
+            set.ReadScripts(item, context, cancellationToken);
+        }
+
         return set;
     }
 
@@ -268,6 +313,156 @@ internal sealed class ShadowkeyZoneSet
         }
 
         return placements.AsReadOnly();
+    }
+
+    /// <summary>
+    ///     The effective state of every row (<see cref="ShadowkeyPlacementState" />), one per entry of
+    ///     <paramref name="placements" />, in order.
+    /// </summary>
+    public IReadOnlyList<ShadowkeyPlacementState> ResolveStates(IReadOnlyList<ShadowkeyZonePlacement> placements)
+    {
+        ArgumentNullException.ThrowIfNull(placements);
+        var states = new List<ShadowkeyPlacementState>(placements.Count);
+        foreach (var placement in placements)
+        {
+            string? path = null;
+            ShadowkeyInitState? init = null;
+            var status = placement.IsCreated
+                ? ShadowkeyPlacementState.Script(placement.Entity.Script, FindScript, out path, out init)
+                : ShadowkeyScriptStatus.NotLoaded;
+            states.Add(ShadowkeyPlacementState.Resolve(placement, ZoneModels, Pack, status, path, init, Strings));
+        }
+
+        return states.AsReadOnly();
+    }
+
+    private ShadowkeySimkinScript? FindScript(string key)
+    {
+        return Scripts.GetValueOrDefault(key);
+    }
+
+    /// <summary>Reads the scripts the created rows name and the string table (see the type remarks).</summary>
+    private void ReadScripts(ModelSourceItem item, ModelReadContext context, CancellationToken cancellationToken)
+    {
+        var notes = new List<string>();
+        var wanted = Placements.Entities
+            .Where(static entity => unchecked((int)entity.EntityId) > 1 && ShadowkeyScriptFiles.LoadsScript(entity.Script))
+            .Select(static entity => ShadowkeyScriptFiles.Normalize(entity.Script))
+            .Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList();
+        var scripts = new Dictionary<string, ShadowkeySimkinScript>(StringComparer.Ordinal);
+        if (wanted.Count > 0)
+        {
+            var index = ShadowkeyScriptFiles.Index(EnumerateBelow(item, cancellationToken), out var shadowed);
+            notes.AddRange(shadowed);
+            foreach (var key in wanted)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                if (index.TryGetValue(key, out var entry))
+                {
+                    scripts[key] = ReadScript(item, entry, key, cancellationToken);
+                }
+            }
+        }
+
+        Scripts = scripts;
+        var table = ReadOptional(item, context, StringTableFileName, notes, cancellationToken);
+        if (table is not null)
+        {
+            try
+            {
+                Strings = ShadowkeyStringTable.Parse(table, StringTableFileName);
+            }
+            catch (InvalidDataException error)
+            {
+                notes.Add(error.Message);
+            }
+        }
+
+        ScriptNotes = notes.AsReadOnly();
+    }
+
+    /// <summary>Every file of the item's source below the item's directory, with its path relative to that directory.</summary>
+    private static List<(string RelativePath, AssetEntry Entry)> EnumerateBelow(ModelSourceItem item,
+        CancellationToken cancellationToken)
+    {
+        var path = item.Reference.Path;
+        var slash = path.LastIndexOf('/');
+        var directory = slash < 0 ? string.Empty : path[..slash];
+        var entries = new List<(string RelativePath, AssetEntry Entry)>();
+        var enumerator = item.Source.EnumerateAsync(directory.Length == 0 ? null : directory, cancellationToken)
+            .GetAsyncEnumerator(cancellationToken);
+        try
+        {
+            while (enumerator.MoveNextAsync().AsTask().GetAwaiter().GetResult())
+            {
+                var entry = enumerator.Current;
+                var relative = entry.Reference.Path;
+                if (directory.Length > 0)
+                {
+                    if (!relative.StartsWith(directory + "/", StringComparison.Ordinal))
+                    {
+                        continue;
+                    }
+
+                    relative = relative[(directory.Length + 1)..];
+                }
+
+                entries.Add((relative, entry));
+            }
+        }
+        finally
+        {
+            enumerator.DisposeAsync().AsTask().GetAwaiter().GetResult();
+        }
+
+        return entries;
+    }
+
+    private static ShadowkeySimkinScript ReadScript(ModelSourceItem item, AssetEntry entry, string key,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            using var stream = item.Source.OpenReadAsync(entry.Reference, cancellationToken).AsTask().GetAwaiter()
+                .GetResult();
+            return ShadowkeySimkinScript.Parse(
+                ShadowkeyMeshModelReader.ReadBytes(stream, ShadowkeySimkinScript.MaximumBytes, cancellationToken), key);
+        }
+        catch (Exception error) when (error is NotSupportedException or IOException)
+        {
+            return ShadowkeySimkinScript.Unreadable(key, error.Message);
+        }
+    }
+
+    /// <summary>
+    ///     An optional basename companion's bytes, not recorded among the zone's files; null when none resolves, several
+    ///     do, or it does not read (the last two noted).
+    /// </summary>
+    private static byte[]? ReadOptional(ModelSourceItem item, ModelReadContext context, string name, List<string> notes,
+        CancellationToken cancellationToken)
+    {
+        var found = context.CompanionResolver(item, name, cancellationToken).AsTask().GetAwaiter().GetResult();
+        if (found.Count != 1)
+        {
+            if (found.Count > 1)
+            {
+                notes.Add(string.Create(CultureInfo.InvariantCulture,
+                    $"'{name}' resolves to {found.Count} files; no in-game name is read"));
+            }
+
+            return null;
+        }
+
+        try
+        {
+            using var stream = found[0].OpenReadAsync(cancellationToken).AsTask().GetAwaiter().GetResult();
+            return ShadowkeyMeshModelReader.ReadBytes(stream, MaximumCompanionBytes, cancellationToken);
+        }
+        catch (Exception error) when (error is NotSupportedException or IOException)
+        {
+            notes.Add("'" + name + "' does not read: " + error.Message);
+            return null;
+        }
     }
 
     private void Add(string name, AssetReference reference, byte[] bytes)

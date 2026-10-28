@@ -1,4 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
 
 namespace BethesdaMultitool.Core.Worlds.Shadowkey;
 
@@ -7,6 +8,11 @@ namespace BethesdaMultitool.Core.Worlds.Shadowkey;
 ///     order: <c>shadowkey/zone/azra</c> is the zone's entry, its document, its frame and its model key.
 /// </summary>
 /// <remarks>
+///     <para>
+///         A placement's model key is a pack slot at a skin and frame (<see cref="Slot" />,
+///         <c>shadowkey/slot/&lt;slot&gt;/skin/&lt;skin&gt;[/frame/&lt;f&gt;]</c>), the Placement-shape document the world
+///         source builds from the install's pack; one spelling per variant (no leading zeros, no frame-0 suffix).
+///     </para>
 ///     The stem is lower-cased, as <c>ShadowkeyRecordSource</c>'s name hash normalizes it: the zone files of one zone share
 ///     one stem whatever case the install spells it in (retail ships every file name in lower case, while the <c>.zmp</c>
 ///     headers spell four zones in mixed case, <c>Crypt3</c>, <c>GhstPass</c>, <c>GlacierCrawl</c> and <c>LothCav</c>).
@@ -15,6 +21,9 @@ internal static class ShadowkeyWorldIds
 {
     /// <summary>The prefix of zone entries, documents, frames and model keys.</summary>
     public const string ZonePrefix = "shadowkey/zone/";
+
+    /// <summary>The prefix of a placement's model key.</summary>
+    public const string SlotPrefix = "shadowkey/slot/";
 
     /// <summary>The one root group: every zone.</summary>
     public const string ZonesGroup = "shadowkey.zones";
@@ -35,6 +44,64 @@ internal static class ShadowkeyWorldIds
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(stem);
         return stem.ToLowerInvariant();
+    }
+
+    /// <summary>The model key of a pack slot at a skin and frame (see the type remarks).</summary>
+    /// <param name="slot">The pack slot.</param>
+    /// <param name="skin">The 0-based skin.</param>
+    /// <param name="frame">The frame; 0 adds no suffix.</param>
+    /// <returns>The key.</returns>
+    public static string Slot(int slot, int skin, int frame = 0)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(slot);
+        ArgumentOutOfRangeException.ThrowIfNegative(skin);
+        ArgumentOutOfRangeException.ThrowIfNegative(frame);
+        return frame == 0
+            ? string.Create(CultureInfo.InvariantCulture, $"{SlotPrefix}{slot}/skin/{skin}")
+            : string.Create(CultureInfo.InvariantCulture, $"{SlotPrefix}{slot}/skin/{skin}/frame/{frame}");
+    }
+
+    /// <summary>
+    ///     The slot, skin and frame a model key names, or false for a key that is not in <see cref="Slot" />'s one
+    ///     spelling (a leading zero, a sign, a frame-0 suffix and any other text are refused).
+    /// </summary>
+    /// <param name="modelKey">A model key.</param>
+    /// <param name="slot">The slot on success.</param>
+    /// <param name="skin">The skin on success.</param>
+    /// <param name="frame">The frame on success.</param>
+    /// <returns>True for a canonical slot key.</returns>
+    public static bool TryParseSlot(string modelKey, out int slot, out int skin, out int frame)
+    {
+        ArgumentNullException.ThrowIfNull(modelKey);
+        slot = 0;
+        skin = 0;
+        frame = 0;
+        if (!modelKey.StartsWith(SlotPrefix, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        var parts = modelKey[SlotPrefix.Length..].Split('/');
+        if ((parts.Length != 3 && parts.Length != 5) || parts[1] != "skin" ||
+            (parts.Length == 5 && parts[3] != "frame") ||
+            !TryNumber(parts[0], out var s) || !TryNumber(parts[2], out var k))
+        {
+            return false;
+        }
+
+        var f = 0;
+        if (parts.Length == 5 && (!TryNumber(parts[4], out f) || f == 0))
+        {
+            return false;
+        }
+
+        if (!string.Equals(Slot(s, k, f), modelKey, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        (slot, skin, frame) = (s, k, f);
+        return true;
     }
 
     /// <summary>The key a model key names, or false for a key that is not a zone's identity.</summary>
@@ -58,5 +125,13 @@ internal static class ShadowkeyWorldIds
 
         key = rest;
         return true;
+    }
+
+    /// <summary>A nonnegative decimal number with no sign and no leading zero.</summary>
+    private static bool TryNumber(string text, out int value)
+    {
+        value = 0;
+        return text.Length > 0 && text.All(char.IsAsciiDigit) && (text.Length == 1 || text[0] != '0') &&
+               int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out value);
     }
 }

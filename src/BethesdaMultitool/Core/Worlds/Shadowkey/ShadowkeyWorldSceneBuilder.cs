@@ -8,68 +8,166 @@ using Slfx77.Multitool.Core.Worlds;
 
 namespace BethesdaMultitool.Core.Worlds.Shadowkey;
 
-/// <summary>
-///     Where a zone's scene opens: the cell, whether its ceiling clears the eye, the feet height and the map point.
-/// </summary>
-/// <param name="Column">The cell column.</param>
-/// <param name="Row">The cell row.</param>
-/// <param name="ClearsEye">Whether the cell's lowest ceiling corner clears its highest floor corner by the eye height.</param>
-/// <param name="Feet">The cell's highest floor corner, in mesh units (raw 8.8 tiles).</param>
-internal readonly record struct ShadowkeyWorldStart(int Column, int Row, bool ClearsEye, double Feet)
+/// <summary>Where a zone's start pose comes from.</summary>
+internal enum ShadowkeyStartKind
 {
-    /// <summary>The map point at the cell's center.</summary>
-    public MapPoint Position => ShadowkeyWorldFrame.FromTile(Column + 0.5, Row + 0.5);
+    /// <summary>The zone's last <c>.ent</c> row with entity id 1, as InitLevel places the camera (every retail zone).</summary>
+    EntityRecord,
+
+    /// <summary>A zone with no id-1 row (no retail zone): BMT's grid rule, a presentation choice.</summary>
+    GridFallback
+}
+
+/// <summary>
+///     Where a zone's scene opens: the start row (or the grid rule's cell), the feet, the angles and the cell under the
+///     feet.
+/// </summary>
+/// <param name="Kind">Where the pose comes from.</param>
+/// <param name="Column">The cell column under the feet.</param>
+/// <param name="Row">The cell row under the feet.</param>
+/// <param name="ClearsEye">
+///     An <see cref="ShadowkeyStartKind.EntityRecord" /> start: the eye (feet + 650) lies between the cell's highest floor
+///     corner and its lowest ceiling corner. The grid rule: the cell's lowest ceiling corner clears its highest floor corner
+///     by the eye height.
+/// </param>
+/// <param name="Feet">The feet height in mesh units: the row's z (s16), or the grid cell's highest floor corner.</param>
+internal readonly record struct ShadowkeyWorldStart(ShadowkeyStartKind Kind, int Column, int Row, bool ClearsEye,
+    double Feet)
+{
+    /// <summary>The <c>.ent</c> row of an <see cref="ShadowkeyStartKind.EntityRecord" /> start, else null.</summary>
+    public int? EntityRow { get; init; }
+
+    /// <summary>The earlier id-1 rows the winning row supersedes (InitLevel's loop continues, so the last wins).</summary>
+    public IReadOnlyList<int> SupersededRows { get; init; } = [];
+
+    /// <summary>The raw 24.8 x of the feet (the row's rec+0).</summary>
+    public int RawX { get; init; }
+
+    /// <summary>The raw 24.8 y of the feet (rec+4).</summary>
+    public int RawY { get; init; }
+
+    /// <summary>The yaw (Angle2, rec+0x14, the camera's +0xB6), a binary angle 65,536 a turn.</summary>
+    public int Yaw { get; init; }
+
+    /// <summary>The pitch (Angle1, rec+0x10, +0xA8): reported, not applied (its sense is not established).</summary>
+    public int Pitch { get; init; }
+
+    /// <summary>The roll (Angle0, rec+0x0C, +0xB2): reported, not applied.</summary>
+    public int Roll { get; init; }
+
+    /// <summary>The eye height in mesh units: the feet plus <see cref="ShadowkeyWalkMotion.EyeHeight" />.</summary>
+    public double Eye => Feet + ShadowkeyWalkMotion.EyeHeight;
+
+    /// <summary>The map point of the feet: the row's raw position, or the grid cell's center.</summary>
+    public MapPoint Position => Kind == ShadowkeyStartKind.EntityRecord
+        ? ShadowkeyWorldFrame.FromRaw(RawX, RawY)
+        : ShadowkeyWorldFrame.FromTile(Column + 0.5, Row + 0.5);
+
+    /// <summary>The forward direction in the document: (sin a, cos a, 0) for a row (R13), the map's top for the grid rule.</summary>
+    public Vector3 Forward
+    {
+        get
+        {
+            if (Kind != ShadowkeyStartKind.EntityRecord)
+            {
+                return ShadowkeyWorldFrame.MapUp;
+            }
+
+            var angle = Math.Tau * Yaw / ShadowkeyModelUnits.AngleUnitsPerTurn;
+            return new Vector3((float)Math.Sin(angle), (float)Math.Cos(angle), 0);
+        }
+    }
+
+    /// <summary>The 2D map heading of the start: a - pi/2 in radians from map +X toward map +Y (null for the grid rule).</summary>
+    public double? MapHeading => Kind == ShadowkeyStartKind.EntityRecord
+        ? Math.Tau * Yaw / ShadowkeyModelUnits.AngleUnitsPerTurn - Math.PI / 2
+        : null;
 
     /// <summary>A short description for the Inspection panel.</summary>
     public string Describe()
     {
+        var culture = CultureInfo.InvariantCulture;
+        if (Kind == ShadowkeyStartKind.EntityRecord)
+        {
+            var angles = Pitch != 0 || Roll != 0
+                ? string.Create(culture, $"; pitch {Pitch} and roll {Roll} are not applied (their sense is not established)")
+                : string.Empty;
+            return string.Create(culture,
+                $"the zone's player start, .ent row {EntityRow} (the last entity-id-1 row, as InitLevel places the camera " +
+                $"with no arrival pending; a new game opens azra here): feet ({RawX}, {RawY}, {Feet}), eye {Eye} (feet + " +
+                $"650), yaw {Yaw} ({Math.Round(Yaw * 360.0 / ShadowkeyModelUnits.AngleUnitsPerTurn, 3)} degrees, forward " +
+                $"(sin a, cos a) in raw x, y; Assumed sense, review D-14){angles}");
+        }
+
         return ClearsEye
-            ? string.Create(CultureInfo.InvariantCulture,
-                $"cell {Column}, {Row}: the open cell nearest the grid's center whose ceiling clears the eye (no start is read from the zone)")
-            : string.Create(CultureInfo.InvariantCulture,
-                $"cell {Column}, {Row}: the open cell nearest the grid's center (no start is read from the zone, and no open cell's ceiling clears the eye)");
+            ? string.Create(culture,
+                $"cell {Column}, {Row}: the open cell nearest the grid's center whose ceiling clears the eye (the zone has no entity-id-1 start row)")
+            : string.Create(culture,
+                $"cell {Column}, {Row}: the open cell nearest the grid's center (the zone has no entity-id-1 start row, and no open cell's ceiling clears the eye)");
     }
 }
 
-/// <summary>A Shadowkey zone's scene, the zone it was built from and where it opens.</summary>
+/// <summary>A Shadowkey zone's scene, the zone it was built from, its script state and where it opens.</summary>
 /// <param name="Document">The scene document.</param>
 /// <param name="Zone">The zone.</param>
-/// <param name="Start">The start the pose was taken from.</param>
+/// <param name="State">The zone's script state (its rows, start, arrivals and exits).</param>
 internal sealed record ShadowkeyWorldSceneResult(WorldSceneDocument Document, ShadowkeyWorldZone Zone,
-    ShadowkeyWorldStart Start);
+    ShadowkeyWorldZoneState State)
+{
+    /// <summary>The start the pose was taken from.</summary>
+    public ShadowkeyWorldStart Start => State.Start;
+}
 
 /// <summary>
-///     Builds the scene document of one Shadowkey zone: its frame (shared with its map), one instance of the zone's composed
-///     geometry, the start pose and the black frame clear. The geometry is the <c>ModelDocument</c> the zone reader
-///     composes (<see cref="ShadowkeyZoneModelReader" />, <c>bmt.shadowkey.zone</c>: the terrain of the one face rule, the
-///     sky and every resident placement), which the content provider loads by the instance's model key, the zone's
-///     identity, when a view first needs it.
+///     Builds the scene document of one Shadowkey zone: its frame (shared with its map), the zone's geometry as the first
+///     instance, one instance per created placement, the start pose, the walk's eye and the black frame clear. The geometry
+///     is the <c>ModelDocument</c> the zone reader composes for the world view
+///     (<see cref="ShadowkeyZoneModelReader.ReadGeometry" />: the terrain of the one face rule and the sky), and each
+///     placement's model is the Placement-shape document of its effective slot, skin and frame
+///     (<see cref="ShadowkeyWorldIds.Slot" />, <see cref="ShadowkeyPlacementState" />), both loaded by the content provider
+///     when a view first needs them.
 /// </summary>
 /// <remarks>
 ///     <para>
-///         <b>Frame.</b> <see cref="ShadowkeyWorldFrame" />: the zone reader's document frame (mesh units, +Z up), so the one
+///         <b>Frame.</b> <see cref="ShadowkeyWorldFrame" />: the zone reader's document frame (mesh units, +Z up), so the zone
 ///         instance is placed with the identity transform. Units: the reader's own, <see cref="ShadowkeyModelUnits.Units" />
 ///         (1/512 m per mesh unit, Assumed, RE-6).
 ///     </para>
 ///     <para>
-///         <b>Start.</b> The zone's <c>.ent</c> id-1 rows hold the start pose InitLevel writes into the camera
-///         (0x10025C64; what gates that write, [sp+0xCC], is Open), and the zone scripts call <c>SetCameraStart</c> per
-///         arrival; the scene does not open there yet (the script-state package), so it opens at a documented
-///         presentation choice: the open
-///         cell nearest the grid's center ((W - 1) / 2, (H - 1) / 2), ties to the lower row and then the lower column, whose
-///         lowest ceiling corner clears its highest floor corner by the eye height; else the nearest open cell; else the
-///         grid's center. The eye stands an eye height above the cell's highest floor corner at the cell's center and faces
-///         the map's top (document +Y), also a presentation default.
+///         <b>Instances</b> (2026-10-28, docs/formats/shadowkey-6r51-script-state-20261028.md). First the zone geometry,
+///         <see cref="ShadowkeyWorldLegend.GeometryElement" /> at the identity (ordinal 0, so its composed name stays
+///         <c>4000000000000000#0</c>), then one instance per <c>.ent</c> row InitLevel creates whose slot resolves, in file
+///         order: its id the row's 2D marker's (<see cref="ShadowkeyWorldLegend.Element" /> of
+///         <see cref="ShadowkeyWorldLegend.PlacementFamily" />), so a 3D click names the object and a 2D selection follows
+///         into 3D; its key <see cref="ShadowkeyWorldIds.Slot" />; its transform
+///         <see cref="ShadowkeyModelUnits.PlacementMatrix(ShadowkeyEntity, ushort)" /> at the state's scale (the zone
+///         document's frame is the scene's, so the matrix maps model space straight into document coordinates); its local
+///         bounds the record's drawn positions at its frame; and <see cref="WorldElementStates.Disabled" /> when its Init calls
+///         <c>ShowEntity(false)</c> (owner call O4; the entity draw skips it, 0x10065008, read by one reader in the
+///         staging run). The id-1 rows place no instance:
+///         they are the start.
+///     </para>
+///     <para>
+///         <b>Start</b> (owner call O1). With no arrival pending, InitLevel's id-1 branch (0x10025C68) creates no entity and
+///         writes the row into the camera: feet (rec+0, rec+4, rec+8), yaw rec+0x14, pitch rec+0x10, roll rec+0x0C, eye =
+///         feet + world+0x1A (650) (0x10025D90..0x10025E84; emulated: azra row 216 gives eye -3190); the loop continues, so
+///         the LAST id-1 row wins (ffarena's two differ in pitch, -50 then 0). A new game opens azra this way. The scene
+///         opens there, facing (sin a, cos a) in raw (x, y) (R13, its premise Assumed); a nonzero pitch or roll is reported,
+///         not applied (all retail 0). What gates the camera write ([sp+0xCC]) is Open. The 49 arrivals the scripts store
+///         (<c>SetCameraStart</c>) are 2D markers. A zone with no id-1 row (no retail zone) keeps BMT's grid rule, a
+///         presentation choice: the open cell nearest the grid's center ((W - 1) / 2, (H - 1) / 2), ties to the lower row
+///         and then the lower column, whose lowest ceiling corner clears its highest floor corner by the eye height; else
+///         the nearest open cell; else the grid's center, facing the map's top (document +Y).
 ///     </para>
 ///     <para>
 ///         <b>Walk.</b> No document collision: no walk rule of <c>6r51.app</c> has been read (RE-6), so the shared presenter
 ///         walks on the shown geometry (the terrain's floors, walls and ceiling undersides, the roofs and sky lids at
 ///         ceiling height where the old full ceilings were, and the placed meshes, drawn as <c>6r51.app</c> composes them
 ///         since 2026-10-27: a door leaf now hangs in its doorway, 375 of 380 thin doors, so the walk is blocked at the
-///         doors the game opens by script; whether doors stay colliders is an owner call). No walk metric has
-///         been read either, so <c>MotionOptions</c> stays null and the shared defaults apply at the document's unit scale
-///         (the World tab's 112-unit, 1.6 m eye: about 819 mesh units, 3.2 tiles, under the 4-tile standard room height);
-///         the start pose uses the same eye height (<see cref="WorldSceneCameraPlan.CreateMotionOptions" />).
+///         doors the game opens by script; whether doors stay colliders is an owner call). The eye is the game's,
+///         <see cref="ShadowkeyWalkMotion.EyeHeight" /> (650) above the feet (R12, <see cref="ShadowkeyWalkMotion.Options" />);
+///         no other walk metric has been read, so speeds, jump and gravity stay the shared defaults at the document's unit
+///         scale. The former eye was Shared's 1.6 m default, about 819 mesh units.
 ///     </para>
 ///     <para>
 ///         <b>Bounds.</b> The grid, every open cell's floor and ceiling corners and every placement position, widened on
@@ -113,12 +211,15 @@ internal static class ShadowkeyWorldSceneBuilder
 
     /// <summary>Builds the scene of a zone.</summary>
     /// <param name="zone">The zone, which shows a scene.</param>
-    /// <param name="content">The provider that resolves the instance's model key.</param>
-    /// <returns>The scene and its start.</returns>
+    /// <param name="state">The zone's script state.</param>
+    /// <param name="content">The provider that resolves the instances' model keys.</param>
+    /// <returns>The scene and its state.</returns>
     /// <exception cref="ArgumentException">The zone shows no map.</exception>
-    public static ShadowkeyWorldSceneResult Build(ShadowkeyWorldZone zone, IWorldSceneContentProvider content)
+    public static ShadowkeyWorldSceneResult Build(ShadowkeyWorldZone zone, ShadowkeyWorldZoneState state,
+        IWorldSceneContentProvider content)
     {
         ArgumentNullException.ThrowIfNull(zone);
+        ArgumentNullException.ThrowIfNull(state);
         ArgumentNullException.ThrowIfNull(content);
         if (zone.Map is not { } map || zone.Prototypes is not { } prototypes)
         {
@@ -128,22 +229,86 @@ internal static class ShadowkeyWorldSceneBuilder
         var coordinates = ShadowkeyWorldFrame.Coordinates(zone.Key);
         var up = ShadowkeyWorldFrame.WorldUp;
         var bounds = Bounds(zone, map, prototypes);
-        var eyeHeight = WorldSceneCameraPlan.CreateMotionOptions(
-            new WorldSceneDocument(coordinates, up, ShadowkeyModelUnits.Units, bounds), up).EyeHeight;
-        var start = Start(map, prototypes, eyeHeight);
-        var geometry = new WorldSceneInstance(ShadowkeyWorldLegend.GeometryElement, ShadowkeyWorldIds.Zone(zone.Key),
-            Matrix4x4.Identity);
+        var motion = ShadowkeyWalkMotion.Options(new WorldSceneDocument(coordinates, up, ShadowkeyModelUnits.Units,
+            bounds));
+        var instances = new List<WorldSceneInstance>(state.Placements.Count + 1)
+        {
+            new(ShadowkeyWorldLegend.GeometryElement, ShadowkeyWorldIds.Zone(zone.Key), Matrix4x4.Identity)
+        };
+        for (var index = 0; index < state.Placements.Count && index < zone.Placements.Count; index++)
+        {
+            var placement = state.Placements[index];
+            if (!placement.IsComposed || placement.Slot is not { } slot)
+            {
+                continue;
+            }
+
+            instances.Add(new WorldSceneInstance(
+                ShadowkeyWorldLegend.Element(ShadowkeyWorldLegend.PlacementFamily, index),
+                ShadowkeyWorldIds.Slot(slot, placement.Skin, placement.Frame),
+                ShadowkeyModelUnits.PlacementMatrix(zone.Placements[index], placement.MatrixScale),
+                index < state.LocalBounds.Count ? state.LocalBounds[index] : null,
+                flags: placement.Hidden ? WorldElementStates.Disabled : WorldElementStates.None));
+        }
+
         var document = new WorldSceneDocument(coordinates, up, ShadowkeyModelUnits.Units, bounds)
         {
-            Instances = [geometry],
-            StartPose = StartPose(start, eyeHeight),
+            Instances = instances,
+            StartPose = StartPose(state.Start),
+            MotionOptions = motion,
             Content = content,
             ScreenBackground = FrameClear
         };
-        return new ShadowkeyWorldSceneResult(document, zone, start);
+        return new ShadowkeyWorldSceneResult(document, zone, state);
     }
 
-    /// <summary>Where a zone's scene opens (see the type remarks).</summary>
+    /// <summary>
+    ///     Where a zone's scene opens (see the type remarks): the last <c>.ent</c> row with entity id 1, else the grid rule
+    ///     at the game's eye.
+    /// </summary>
+    /// <param name="zone">The zone.</param>
+    /// <param name="map">The grid.</param>
+    /// <param name="prototypes">The grid's prototypes.</param>
+    /// <returns>The start.</returns>
+    public static ShadowkeyWorldStart Start(ShadowkeyWorldZone zone, ShadowkeyZoneMap map,
+        ShadowkeyCellPrototypes prototypes)
+    {
+        ArgumentNullException.ThrowIfNull(zone);
+        ArgumentNullException.ThrowIfNull(map);
+        ArgumentNullException.ThrowIfNull(prototypes);
+        var rows = Enumerable.Range(0, zone.Placements.Count).Where(i => zone.Placements[i].EntityId == 1).ToList();
+        if (rows.Count == 0)
+        {
+            return Start(map, prototypes, ShadowkeyWalkMotion.EyeHeight);
+        }
+
+        var row = rows[^1];
+        var entity = zone.Placements[row];
+        var feet = unchecked((short)entity.RawZ);
+        var column = entity.RawX >> 8;
+        var line = entity.RawY >> 8;
+        var clears = false;
+        if (column >= 0 && line >= 0 && column < map.Width && line < map.Height && !map.IsBlocked(column, line) &&
+            map.Cell(column, line).PrototypeIndex < prototypes.Count)
+        {
+            var prototype = prototypes.Records[map.Cell(column, line).PrototypeIndex];
+            var eye = feet + ShadowkeyWalkMotion.EyeHeight;
+            clears = prototype.FloorCorners.Max() <= eye && eye <= prototype.CeilingCorners.Min();
+        }
+
+        return new ShadowkeyWorldStart(ShadowkeyStartKind.EntityRecord, column, line, clears, feet)
+        {
+            EntityRow = row,
+            SupersededRows = rows.Take(rows.Count - 1).ToList().AsReadOnly(),
+            RawX = entity.RawX,
+            RawY = entity.RawY,
+            Yaw = entity.Angle2,
+            Pitch = entity.Angle1,
+            Roll = entity.Angle0
+        };
+    }
+
+    /// <summary>The grid rule (a zone with no id-1 row; see the type remarks).</summary>
     /// <param name="map">The grid.</param>
     /// <param name="prototypes">The grid's prototypes.</param>
     /// <param name="eyeHeight">The eye height in mesh units.</param>
@@ -175,29 +340,32 @@ internal static class ShadowkeyWorldSceneBuilder
                 if (distance < nearestDistance)
                 {
                     nearestDistance = distance;
-                    nearest = new ShadowkeyWorldStart(column, row, false, floor);
+                    nearest = new ShadowkeyWorldStart(ShadowkeyStartKind.GridFallback, column, row, false, floor);
                 }
 
                 if (ceiling - floor >= eyeHeight && distance < clearingDistance)
                 {
                     clearingDistance = distance;
-                    clearing = new ShadowkeyWorldStart(column, row, true, floor);
+                    clearing = new ShadowkeyWorldStart(ShadowkeyStartKind.GridFallback, column, row, true, floor);
                 }
             }
         }
 
-        return clearing ?? nearest ?? new ShadowkeyWorldStart(map.Width / 2, map.Height / 2, false, 0);
+        return clearing ?? nearest ??
+            new ShadowkeyWorldStart(ShadowkeyStartKind.GridFallback, map.Width / 2, map.Height / 2, false, 0);
     }
 
-    /// <summary>The start pose: an eye height above the start's feet at the cell's center, facing the map's top.</summary>
+    /// <summary>
+    ///     The start pose: <see cref="ShadowkeyWalkMotion.EyeHeight" /> above the start's feet at its position, facing its
+    ///     <see cref="ShadowkeyWorldStart.Forward" /> (a row's yaw, or the map's top for the grid rule), +Z up.
+    /// </summary>
     /// <param name="start">The start.</param>
-    /// <param name="eyeHeight">The eye height in mesh units.</param>
     /// <returns>The pose.</returns>
-    public static CameraPose StartPose(ShadowkeyWorldStart start, float eyeHeight)
+    public static CameraPose StartPose(ShadowkeyWorldStart start)
     {
         var position = ShadowkeyWorldFrame.ToDocument(start.Position, start.Feet) +
-                       ShadowkeyWorldFrame.WorldUp * eyeHeight;
-        return new CameraPose(position, ShadowkeyWorldFrame.MapUp, ShadowkeyWorldFrame.WorldUp);
+                       ShadowkeyWorldFrame.WorldUp * ShadowkeyWalkMotion.EyeHeight;
+        return new CameraPose(position, start.Forward, ShadowkeyWorldFrame.WorldUp);
     }
 
     /// <summary>The scene's bounds (see the type remarks), in document units.</summary>
