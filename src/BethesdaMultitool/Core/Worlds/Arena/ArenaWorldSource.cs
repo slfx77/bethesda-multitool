@@ -54,6 +54,13 @@ namespace BethesdaMultitool.Core.Worlds.Arena;
 ///         source with a new generation.
 ///     </para>
 ///     <para>
+///         <b>Background.</b> A generated city's and a wilderness window's scene declares ACD.EXE's exterior background
+///         (<see cref="ArenaSkyBackground" />) at the default moment (<see cref="ArenaSkyState.Recommended" />, owner
+///         decision O1), drawn from the city's location record (a window keeps its city's) and the executable's sky tables
+///         the generator read, through one <see cref="ArenaWorldSky" /> per source under the gate; every other document
+///         keeps the viewer's clear color, with the reason (<see cref="ArenaWorldSceneResult" />).
+///     </para>
+///     <para>
 ///         <b>Shared host.</b> <see cref="ArenaWorldDocumentSource" /> presents this source to Shared's
 ///         <c>WorldViewerHost</c> as an <c>IWorldDocumentSource</c>: <see cref="LoadMapAsync" /> returns the map document a
 ///         <c>WorldMapPresentation</c> wraps, and <see cref="LoadSceneAsync" /> the scene document a
@@ -90,6 +97,7 @@ internal sealed class ArenaWorldSource : IWorldCatalogSource, IAsyncDisposable
     private readonly LinkedList<ArenaWorldLevel> _levels = new();
     private readonly CancellationTokenSource _lifetime = new();
     private readonly LinkedList<(string Id, TopDownSurfaceSet Set)> _surfaceSets = new();
+    private readonly ArenaWorldSky _sky = new();
     private (string Id, ModelDocument Model)? _model;
     private int _modelReads;
     private int _surfaceBuilds;
@@ -270,14 +278,32 @@ internal sealed class ArenaWorldSource : IWorldCatalogSource, IAsyncDisposable
     public async ValueTask<WorldSceneDocument?> LoadSceneAsync(WorldEntry entry,
         CancellationToken cancellationToken = default)
     {
+        return (await LoadSceneResultAsync(entry, cancellationToken).ConfigureAwait(false))?.Document;
+    }
+
+    /// <summary>
+    ///     Loads the scene of an entry of the loaded catalog with its background: a generated city's or wilderness window's
+    ///     exterior sky, or why the document declares none (see the type remarks).
+    /// </summary>
+    /// <param name="entry">The entry.</param>
+    /// <param name="cancellationToken">Cancels the load.</param>
+    /// <returns>The scene and its background, or null when the entry offers no scene.</returns>
+    /// <exception cref="ArgumentException">The entry is stale or not in the loaded catalog.</exception>
+    internal async ValueTask<ArenaWorldSceneResult?> LoadSceneResultAsync(WorldEntry entry,
+        CancellationToken cancellationToken = default)
+    {
         var document = Resolve(entry, WorldCapabilities.Scene3D);
         if (document is null)
         {
             return null;
         }
 
-        return await RunAsync(token => ArenaWorldSceneBuilder.Build(Level(document, token), Content),
-            cancellationToken).ConfigureAwait(false);
+        return await RunAsync(token =>
+        {
+            var level = Level(document, token);
+            var (sky, reason) = Sky(document, level);
+            return new ArenaWorldSceneResult(ArenaWorldSceneBuilder.Build(level, Content, sky), sky, reason);
+        }, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>Loads a document's level (planes, .INF, placements), the input of both of its views.</summary>
@@ -363,6 +389,7 @@ internal sealed class ArenaWorldSource : IWorldCatalogSource, IAsyncDisposable
             _catalog = null;
             _cityData = null;
             _automapPalette = null;
+            _sky.Clear();
             _lifetime.Dispose();
         }
         finally { _gate.Release(); }
@@ -723,6 +750,30 @@ internal sealed class ArenaWorldSource : IWorldCatalogSource, IAsyncDisposable
             ["cityWord"] = ArenaWildernessDungeonSeed.CityWord(record).ToString("X8", CultureInfo.InvariantCulture),
             ["window"] = document.Window is { } window ? new JsonArray(window.X, window.Y) : null
         };
+    }
+
+    /// <summary>
+    ///     A document's exterior background (see the type remarks): a generated city's or wilderness window's from the
+    ///     city's location record at the default moment; null with the reason for a map level or chunk opened by file
+    ///     (no location record, owner call O3) and for an interior.
+    /// </summary>
+    private (ArenaSkyRenderer? Sky, string? Reason) Sky(ArenaWorldDocument document, ArenaWorldLevel level)
+    {
+        switch (document.Kind)
+        {
+            case ArenaWorldDocumentKind.City:
+            case ArenaWorldDocumentKind.Wilderness:
+            {
+                var record = World.Cities.Record(document.Province, document.Local);
+                return _sky.Load(Library, World.SkyTables, World.SkyTablesUnavailableReason,
+                    ArenaSkyState.Recommended(record));
+            }
+            case ArenaWorldDocumentKind.MifLevel when level.Kind != ArenaMapKind.Interior:
+            case ArenaWorldDocumentKind.RmdChunk:
+                return (null, ArenaWorldSky.NoLocationReason);
+            default:
+                return (null, ArenaWorldSky.InteriorReason);
+        }
     }
 
     /// <summary>A parsed map, the last one kept: the levels of one map are usually opened together.</summary>

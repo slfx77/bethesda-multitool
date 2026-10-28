@@ -19,6 +19,13 @@ namespace BethesdaMultitool.Core.Formats.Arena.Generation;
 ///         7; re-checked by TestOutput/arena-building-names-re-verify-20261012): each is found exactly
 ///         once by content in each build, at the offsets below.
 ///     </para>
+///     <para>
+///         The exterior sky's tables were measured 2026-10-27 the same way (TestOutput/arena-exterior-sky-20261026, design
+///         check D1, confirmed by its review's check R1): the 640-word sine table, the star seed and the light ramp, with
+///         the window color ramp 0x20 bytes after it, each found exactly once by content in each build and byte-identical
+///         in the three, no relocated word inside any; <see cref="ArenaSkyTables.Read(ArenaExeLoadImage)" /> validates
+///         them.
+///     </para>
 /// </summary>
 /// <param name="Name">Display name of the build.</param>
 /// <param name="ImageLength">Bytes in the unpacked load image (<see cref="ArenaExeLoadImage.Image" />).</param>
@@ -51,6 +58,12 @@ namespace BethesdaMultitool.Core.Formats.Arena.Generation;
 ///     (2, 8) (v1.07 and v1.06 1194:4071..1194:409B). The v1.04 record builder has no such override
 ///     (TestOutput/arena-building-names-re-verify-20261012, REPORT section 6).
 /// </param>
+/// <param name="SkySineTable">The exterior sky's 640-word sine table (v1.07 DGROUP:B03C; 0000:93F0, 9388 and 93BC read it).</param>
+/// <param name="SkyStarSeed">The star field's u32 seed (v1.07 DGROUP:CB6E; 0000:E77A reads it, no code writes it).</param>
+/// <param name="SkyLightRamp">
+///     The sky's 16-word dawn and dusk light ramp (v1.07 DGROUP:3D46; the schedule 0000:039F..04ED), followed 0x20 bytes
+///     later by its 16 window colors (v1.07 DGROUP:3D66).
+/// </param>
 internal sealed record ArenaGenerationBuild(
     string Name,
     int ImageLength,
@@ -72,25 +85,31 @@ internal sealed record ArenaGenerationBuild(
     int NameGenerator,
     int CityTypeWords,
     int ImperialPalaceLevel,
-    bool ForcesFirstTemples)
+    bool ForcesFirstTemples,
+    int SkySineTable,
+    int SkyStarSeed,
+    int SkyLightRamp)
 {
     /// <summary>The CD-ROM release, ACD.EXE v1.07 (image 305,520 bytes; the build the retail saves were made with).</summary>
     public static ArenaGenerationBuild AcdExeV107 { get; } = new(
         "ACD.EXE v1.07", 305_520, 0x3BA0,
         0x47E2, 0x481C, 0x488F, 0x48BB, 0x36FE, 0x3C98, 0x3CF8, 0x1920, 0x3900, 0x3889, 0x3963, 0x871C, 0x876E,
-        0x36416, 0x3978, 0x8A1B, 0x88C5, true);
+        0x36416, 0x3978, 0x8A1B, 0x88C5, true,
+        0xB03C, 0xCB6E, 0x3D46);
 
     /// <summary>The Steam A.EXE v1.06 (image 304,624 bytes).</summary>
     public static ArenaGenerationBuild AExeV106 { get; } = new(
         "A.EXE v1.06", 304_624, 0x3B80,
         0x46A8, 0x46E2, 0x4755, 0x4781, 0x360E, 0x3B5C, 0x3BBC, 0x18EE, 0x3818, 0x37A1, 0x387B, 0x8578, 0x85CA,
-        0x36216, 0x3890, 0x8877, 0x8721, true);
+        0x36216, 0x3890, 0x8877, 0x8721, true,
+        0xAEA6, 0xC9E0, 0x3C0A);
 
     /// <summary>The v1.04 floppy A.EXE (image 299,840 bytes).</summary>
     public static ArenaGenerationBuild AExeV104 { get; } = new(
         "A.EXE v1.04", 299_840, 0x3AA9,
         0x454A, 0x4584, 0x45F7, 0x4623, 0x3602, 0x39F4, 0x3A54, 0x18EE, 0x3706, 0x368F, 0x3769, 0x83FA, 0x844C,
-        0x354B4, 0x377E, 0x86B5, 0x85A3, false);
+        0x354B4, 0x377E, 0x86B5, 0x85A3, false,
+        0xA96A, 0xC4A4, 0x3AA2);
 
     /// <summary>Every build whose tables have been measured.</summary>
     public static IReadOnlyList<ArenaGenerationBuild> Known { get; } = [AcdExeV107, AExeV106, AExeV104];

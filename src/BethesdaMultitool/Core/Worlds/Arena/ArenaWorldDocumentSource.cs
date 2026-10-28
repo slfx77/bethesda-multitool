@@ -94,7 +94,7 @@ internal sealed class ArenaWorldDocumentSource : IClassicWorldDocumentSource
     public async ValueTask<WorldScenePresentation?> LoadSceneAsync(WorldEntry entry,
         CancellationToken cancellationToken = default)
     {
-        var scene = await Source.LoadSceneAsync(entry, cancellationToken).ConfigureAwait(false);
+        var scene = await Source.LoadSceneResultAsync(entry, cancellationToken).ConfigureAwait(false);
         return scene is null ? null : ArenaWorldInspection.ScenePresentation(entry, scene);
     }
 

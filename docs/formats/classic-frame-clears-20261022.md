@@ -10,13 +10,16 @@
 - **Labels:** [Read] code at the stated address; [Emulated] the executable's own bytes run in an emulator; [Measured]
   counted over retail data; [Inferred] reasoning beyond those; [Assumed] a stated choice; [Open] not settled.
 - The Brotherhood of Steel clear (black on both consoles) is `bos-level-worlds.md` section 17.4; Redguard's sky and
-  MainLoop clear are `redguard-rg-exe-sky-20261015.md`. Arena was not examined.
+  MainLoop clear are `redguard-rg-exe-sky-20261015.md`. Arena exteriors: ACD.EXE's sky and water background is the
+  exterior clear (`arena-acd-exe-exterior-sky-20261026.md`); Arena interiors were not examined.
 
 **Verdict.** None of the four engines shows the viewer's linear 0.04 gray, sRGB (56, 56, 56), where no geometry covers
 the view. Each paints its own color first: Battlespire a solid x555 word per level, a Daggerfall building or dungeon
 palette index 0xDF, Shadowkey its sky (black when there is none), an Oblivion PSP zone its CZone command 6 color. BMT
 declares each as a 1 x 1 screen background (`ClassicSolidScreenBackground`, section 5). A Daggerfall exterior's clear is
-its sky (section 2), which BMT draws as `DaggerfallSkyBackground` (daggerfall-fall-exe-exterior-sky-20261026.md).
+its sky (section 2), which BMT draws as `DaggerfallSkyBackground` (daggerfall-fall-exe-exterior-sky-20261026.md). An
+Arena exterior's clear is the sky and water ACD.EXE paints before the scene, which BMT draws as `ArenaSkyBackground`
+(arena-acd-exe-exterior-sky-20261026.md).
 
 | Engine | Background in retail | Varies by | BMT draws |
 |---|---|---|---|
@@ -24,6 +27,7 @@ its sky (section 2), which BMT draws as `DaggerfallSkyBackground` (daggerfall-fa
 | Daggerfall | buildings and dungeons: index 0xDF, (12, 12, 12); under water 0x6B. Exteriors: the SKYnn.DAT band, solid 0x77 in fog, the night sky | time, weather, climate | dungeons: PAL.RAW entry 0xDF; exteriors: FALL.EXE's sky |
 | Shadowkey | the .zsk sky instead of a clear; the no-sky clear is black | zone | black for every zone |
 | Oblivion PSP | RwCameraClear in the zone's CZone command 6 color every frame; a sky dome covers it in 22 of 72 zones | zone | the zone's command 6 RGB |
+| Arena | exteriors: a WATERANI.RCI frame below the horizon, the sky band and its objects above; one index (0x64) over the band in fog by day | time, weather, location | exteriors: ACD.EXE's sky and water; interiors unchanged |
 
 ## 1. Battlespire (GAME.EXE)
 
@@ -138,6 +142,9 @@ its sky (section 2), which BMT draws as `DaggerfallSkyBackground` (daggerfall-fa
   command black (the default); a last command of another length gives no background, and the Inspection line says why.
   The 2007-1-31 clear path is Assumed for 2006-11-21, 2007-1-11 and 2007-2-1, and the whole reading for 2006-6-9 and
   2007-4-27. A zone's CSkyDome draws over the clear first (camera-centered; placed-objects doc section 11).
+- **Arena** (`ArenaSkyBackground`, arena-acd-exe-exterior-sky-20261026.md): generated cities and their wilderness
+  windows draw ACD.EXE's sky and water at the new game's noon in clear weather; interiors and the map levels and chunks
+  opened by file keep the viewer's clear, and the Inspection panel's Background line says why.
 - **Not affected:** `ShadowkeyNativeCapture` (the Assets pane's model-pack preview, a model on the preview's own
   appearance, no zone) keeps the browser's 0.04 gray.
 
@@ -151,4 +158,5 @@ its sky (section 2), which BMT draws as `DaggerfallSkyBackground` (daggerfall-fa
 - Shadowkey: interiors draw black where the game keeps the previous frame (owner).
 - Oblivion PSP: the display pixel format (5650 or 8888); the 2006-6-9 and 2007-4-27 CZone readers; the clear path in
   the builds other than 2007-1-31.
-- Arena was not examined.
+- Arena: exteriors draw ACD.EXE's sky and water (arena-acd-exe-exterior-sky-20261026.md, whose section 8 holds its own
+  open items); the frame clear of Arena interiors was not examined.
