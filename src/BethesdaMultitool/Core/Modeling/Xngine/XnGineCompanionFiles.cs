@@ -22,7 +22,9 @@ namespace BethesdaMultitool.Core.Modeling.Xngine;
 ///         The allowance is the model workflow's 64 MiB companion allowance
 ///         (<see cref="ClassicModelCompanions.CompanionAllowanceBytes" />): the most one retail mesh loads is 2,502,121 bytes
 ///         (Redguard CATACOMB.ROB PIBLRMTP, 15 TEXTURE files plus WORLD.INI and its palette; slice-7 receipt
-///         <c>measure_slice7_textures.json</c>). The per-item cache scope is not used: this per-read store is the cache.
+///         <c>measure_slice7_textures.json</c>). A BMT per-item cache may supply the same raw bytes to nested mesh reads,
+///         after each read resolves the name and applies its own allowance. Other cache implementations retain the
+///         original per-read behavior. No decoded texture or palette interpretation is shared here.
 ///     </para>
 /// </remarks>
 internal sealed class XnGineCompanionFiles
@@ -147,6 +149,16 @@ internal sealed class XnGineCompanionFiles
                 true);
         }
 
+        var cache = (_context.CacheScope as BethesdaModelReadCache)?.Classic;
+        if (cache?.Find(item) is { } known && known.Bytes.LongLength <= remaining)
+        {
+            _cancellationToken.ThrowIfCancellationRequested();
+            var reused = known with { RequestedName = name, Item = item };
+            BytesRead += reused.Bytes.LongLength;
+            Loaded.Add(reused);
+            return (reused, null, true);
+        }
+
         byte[] bytes;
         try
         {
@@ -168,6 +180,7 @@ internal sealed class XnGineCompanionFiles
 
         BytesRead += bytes.LongLength;
         var file = new XnGineCompanionFile(name, item, bytes, Convert.ToHexStringLower(SHA256.HashData(bytes)));
+        cache?.Remember(file);
         Loaded.Add(file);
         return (file, null, true);
     }
@@ -175,6 +188,17 @@ internal sealed class XnGineCompanionFiles
     /// <summary>Reads at most <paramref name="limit" /> + 1 bytes, so an over-limit file is seen without reading it all.</summary>
     private byte[] ReadBounded(Stream stream, long limit)
     {
+        // Classic sources return an ordinary private MemoryStream at offset zero. Its independent copy avoids a
+        // scratch array, repeated MemoryStream growth and another final copy; custom/streaming sources keep the loop.
+        if (stream.GetType() == typeof(MemoryStream) && stream.Position == 0 && stream.Length <= limit)
+        {
+            _cancellationToken.ThrowIfCancellationRequested();
+            var bytes = ((MemoryStream)stream).ToArray();
+            stream.Position = stream.Length;
+            _cancellationToken.ThrowIfCancellationRequested();
+            return bytes;
+        }
+
         using var output = new MemoryStream();
         var buffer = new byte[64 * 1024];
         while (output.Length <= limit)

@@ -204,8 +204,9 @@ public sealed class Cut1cXnGineLegacyTests : IAsyncDisposable
         ModelReadResult result;
         await using (var input = await item.OpenReadAsync(TestContext.Current.CancellationToken))
         {
+            await using var cache = BethesdaModelRegistration.CreateCache();
             result = new XnGineModelReader().Read(item, new ModelReadContext(item, input,
-                BethesdaModelRegistration.CreateCache()), TestContext.Current.CancellationToken);
+                cache), TestContext.Current.CancellationToken);
         }
 
         var document = result.Document;
