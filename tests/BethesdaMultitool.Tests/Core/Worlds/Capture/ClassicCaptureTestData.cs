@@ -6,9 +6,10 @@ using BethesdaMultitool.Core.Worlds.Capture;
 namespace BethesdaMultitool.Tests.Core.Worlds.Capture;
 
 /// <summary>
-///     A synthetic <c>render classic-world</c> receipt in the layout of schema <c>bmt-classic-world-native-capture-v1</c>
+///     A synthetic <c>render classic-world</c> receipt in the layout of schema <c>bmt-classic-world-native-capture-v2</c>
 ///     (the members of <c>ClassicWorldNativeCapture.WriteReceipt</c>, in its order, with a shortened composition), with
-///     every value a comparison test may vary.
+///     every value a comparison test may vary; <see cref="ProgrammedMaterials" /> null with <see cref="Schema" /> set to
+///     <see cref="ClassicCaptureReceipt.SchemaV1" /> writes the earlier layout, which has no palette light object.
 /// </summary>
 internal sealed class ClassicCaptureReceiptBuilder
 {
@@ -53,6 +54,15 @@ internal sealed class ClassicCaptureReceiptBuilder
 
     /// <summary>The composed model's material count (a context leaf).</summary>
     internal int Materials { get; set; } = 24;
+
+    /// <summary>The palette light route's programmed materials; null leaves the paletteLight object out (schema v1).</summary>
+    internal int? ProgrammedMaterials { get; set; } = 0;
+
+    /// <summary>The palette light route's program revision.</summary>
+    internal string ProgramRevision { get; set; } = "shared.palette-light/1";
+
+    /// <summary>The environments the composed document names: id, digest and the state the eye selected.</summary>
+    internal IReadOnlyList<(string Id, string Digest, string State)> Environments { get; set; } = [];
 
     /// <summary>The total elapsed milliseconds (a timing, never compared).</summary>
     internal long ElapsedMilliseconds { get; set; } = 18_765;
@@ -118,6 +128,7 @@ internal sealed class ClassicCaptureReceiptBuilder
             WriteVector(writer, "worldUp", 0, 1, 0);
             writer.WriteEndObject();
             WriteComposition(writer);
+            WritePaletteLight(writer);
             WriteCamera(writer);
             WriteAppearance(writer);
             WriteRequest(writer);
@@ -181,6 +192,30 @@ internal sealed class ClassicCaptureReceiptBuilder
         writer.WriteBoolean("loaded", true);
         writer.WriteNumber("materials", Materials);
         writer.WriteEndObject();
+        writer.WriteEndArray();
+        writer.WriteEndObject();
+    }
+
+    private void WritePaletteLight(Utf8JsonWriter writer)
+    {
+        if (ProgrammedMaterials is not { } programmed) return;
+        writer.WriteStartObject("paletteLight");
+        writer.WriteString("programRevision", ProgramRevision);
+        writer.WriteNumber("programmedMaterials", programmed);
+        writer.WriteBoolean("uncorrectedCameraMembers", true);
+        writer.WriteString("filtering", "programmed materials fetch their index texels exactly");
+        writer.WriteStartArray("environments");
+        foreach (var (id, digest, state) in Environments)
+        {
+            writer.WriteStartObject();
+            writer.WriteString("id", id);
+            writer.WriteString("digest", digest);
+            writer.WriteString("revision", "bmt.redguard.palette-light/1");
+            writer.WriteString("state", state);
+            writer.WriteNumber("states", 1);
+            writer.WriteEndObject();
+        }
+
         writer.WriteEndArray();
         writer.WriteEndObject();
     }

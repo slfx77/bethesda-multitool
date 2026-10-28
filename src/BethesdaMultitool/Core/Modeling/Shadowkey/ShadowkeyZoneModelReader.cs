@@ -6,6 +6,13 @@ using Slfx77.Multitool.Core.Models.Sources;
 
 namespace BethesdaMultitool.Core.Modeling.Shadowkey;
 
+/// <summary>The world view's zone geometry and, when its terrain draws a palette light program, that program's environment.</summary>
+/// <param name="Document">
+///     The zone geometry (<see cref="ShadowkeyZoneModelReader.ReadGeometry(ModelSourceItem, ModelReadContext, ShadowkeyZoneLightRequest, CancellationToken)" />).
+/// </param>
+/// <param name="Environment">The terrain's palette light environment, or null for the light-row variants.</param>
+internal sealed record ShadowkeyZoneGeometry(ModelDocument Document, ScenePaletteLightEnvironment? Environment);
+
 /// <summary>
 ///     The Shadowkey zone reader, <c>bmt.shadowkey.zone</c> (cut-2 plan <c>docs/design/cut2-shadowkey-reader-plan-20260928.md</c>,
 ///     section 4): one zone, read from its <c>.zmp</c> with its companions and the pack, as one composed document of the
@@ -19,8 +26,9 @@ namespace BethesdaMultitool.Core.Modeling.Shadowkey;
 ///         payload through <see cref="ShadowkeyMesh.Parse" /> with its detected texture-header variant, the Sky shape of
 ///         <see cref="ShadowkeyMeshDocumentBuilder" />) and the placements, each in the state its Init script sets
 ///         (<see cref="ShadowkeyZoneSet.ResolveStates" />, docs/formats/shadowkey-6r51-script-state-20261028.md), are composed
-///         by <see cref="ShadowkeyZoneComposition" />. The world view reads <see cref="ReadGeometry" /> instead: the terrain
-///         and the sky alone, every placement being its own scene instance there.
+///         by <see cref="ShadowkeyZoneComposition" />. The world view reads
+///         <see cref="ReadGeometry(ModelSourceItem, ModelReadContext, ShadowkeyZoneLightRequest, CancellationToken)" /> instead: the
+///         terrain and the sky alone, every placement being its own scene instance there.
 ///     </para>
 ///     <para>
 ///         The document: the composition re-stated under this reader's format id and the zone name, with the zone's
@@ -126,6 +134,20 @@ public sealed class ShadowkeyZoneModelReader : IModelSourceReader, IModelSourceF
     internal static ModelDocument ReadGeometry(ModelSourceItem item, ModelReadContext context,
         CancellationToken cancellationToken)
     {
+        return ReadGeometry(item, context, null, cancellationToken).Document;
+    }
+
+    /// <summary>
+    ///     The world view's zone instance as <see cref="ReadGeometry(ModelSourceItem, ModelReadContext, CancellationToken)" />
+    ///     reads it, its terrain drawn by the palette light program <paramref name="light" /> asks for (palette light
+    ///     adoption 7.3, <see cref="ShadowkeyZonePaletteLight" />). The composed document is checked against Shared's rules
+    ///     (<see cref="ScenePaletteLightValidation.CheckDocument" />) before the environment is returned; a document that
+    ///     fails them is read again with the light-row variants, and its terrain row names the problems
+    ///     (<see cref="ShadowkeyZoneTerrainResult.PaletteLightRefusal" />). A null request reads the variants.
+    /// </summary>
+    internal static ShadowkeyZoneGeometry ReadGeometry(ModelSourceItem item, ModelReadContext context,
+        ShadowkeyZoneLightRequest? light, CancellationToken cancellationToken)
+    {
         ArgumentNullException.ThrowIfNull(item);
         ArgumentNullException.ThrowIfNull(context);
         cancellationToken.ThrowIfCancellationRequested();
@@ -139,14 +161,42 @@ public sealed class ShadowkeyZoneModelReader : IModelSourceReader, IModelSourceF
         var zmp = ShadowkeyMeshModelReader.ReadBytes(context.Input, MaximumSourceBytes, cancellationToken);
         var zone = ShadowkeyZoneSet.Read(item, context, zmp, false, cancellationToken);
         var placements = zone.Resolve();
-        var terrain = ShadowkeyZoneTerrain.Build(zone, cancellationToken);
         var sky = Sky(zone, context.NativeDetail, cancellationToken);
+        var terrain = ShadowkeyZoneTerrain.Build(zone, light, cancellationToken);
+        var document = Geometry(item, context, zone, placements, terrain, sky, cancellationToken);
+        if (terrain.PaletteLight is not { } lit)
+        {
+            return new ShadowkeyZoneGeometry(document, null);
+        }
+
+        var environment = lit.Environment;
+        var problems = ScenePaletteLightValidation.CheckDocument(document,
+            id => string.Equals(id, environment.Id, StringComparison.Ordinal) ? environment : null);
+        if (problems.Count == 0)
+        {
+            return new ShadowkeyZoneGeometry(document, environment);
+        }
+
+        var unlit = ShadowkeyZoneTerrain.Build(zone, null, cancellationToken) with
+        {
+            PaletteLightRefusal = string.Join(" ", problems)
+        };
+        return new ShadowkeyZoneGeometry(Geometry(item, context, zone, placements, unlit, sky, cancellationToken),
+            null);
+    }
+
+    /// <summary>Composes the world view's zone document from its built terrain and sky (the lit geometry read above).</summary>
+    private static ModelDocument Geometry(ModelSourceItem item, ModelReadContext context, ShadowkeyZoneSet zone,
+        IReadOnlyList<ShadowkeyZonePlacement> placements, ShadowkeyZoneTerrainResult terrain,
+        (ModelDocument Document, ShadowkeyMesh Mesh) sky, CancellationToken cancellationToken)
+    {
         var composition = ShadowkeyZoneComposition.ComposeGeometry(zone, terrain.Document, sky.Document,
             cancellationToken);
         var composed = composition.Document;
         var terrainOffset = composition.Placements[0].NodeOffset;
         var name = zone.Map.ZoneName.Length > 0 ? zone.Map.ZoneName : zone.Stem;
-        var diagnostics = composed.Diagnostics.Concat(Diagnostics(zone, [], sky.Mesh, terrain.Census)).ToList();
+        var diagnostics = composed.Diagnostics
+            .Concat(Diagnostics(zone, [], sky.Mesh, terrain.Census, terrain.PaletteLight)).ToList();
         var native = composed.NativeStates.Concat(ShadowkeyModelNativeState.Zone(zone, placements, null,
             context.NativeDetail, terrain, terrainOffset));
         var layerSets = composed.LayerSets.Concat(ShadowkeyZoneTerrain.LayerSets(terrain, terrainOffset,
@@ -278,9 +328,13 @@ public sealed class ShadowkeyZoneModelReader : IModelSourceReader, IModelSourceF
         return "inflated:" + stem + ".zsk:";
     }
 
-    /// <summary>The zone's own diagnostics (plan section 4.6), each code at most once.</summary>
+    /// <summary>
+    ///     The zone's own diagnostics (plan section 4.6), each code at most once; a terrain drawn by a palette light program
+    ///     (<paramref name="paletteLight" />) states that program's stand-ins instead of the light-row variants'.
+    /// </summary>
     internal static IReadOnlyList<SceneDiagnostic> Diagnostics(ShadowkeyZoneSet zone,
-        IReadOnlyList<ShadowkeyZonePlacement> placements, ShadowkeyMesh sky, ShadowkeyZoneTerrainCensus terrain)
+        IReadOnlyList<ShadowkeyZonePlacement> placements, ShadowkeyMesh sky, ShadowkeyZoneTerrainCensus terrain,
+        ShadowkeyZonePaletteLightResult? paletteLight = null)
     {
         ArgumentNullException.ThrowIfNull(zone);
         ArgumentNullException.ThrowIfNull(placements);
@@ -298,7 +352,33 @@ public sealed class ShadowkeyZoneModelReader : IModelSourceReader, IModelSourceF
                 "the layer sets shadowkey.zone.roofs and shadowkey.zone.sky-lids, on by default, so an eye above a " +
                 "cell's ceiling sees its top as a ground-textured cap")
         };
-        if (terrain.KeptTriangles > 0)
+        if (paletteLight is { Program: ShadowkeyZoneLightProgram.VertexLight })
+        {
+            // What is drawn under its own code; view-terms-not-drawn keeps only what is not drawn.
+            diagnostics.Add(ShadowkeyModelDiagnostics.Create(ShadowkeyZonePaletteLight.DrawnDiagnostic,
+                "the terrain draws 6r51.app's vertex light through Shared's palette light program " +
+                "(" + ShadowkeyZonePaletteLight.RuleId + "): the stored cell light, minus half the view depth, plus the " +
+                "player light by Chebyshev cell distance (camera +0x228 in its default state, Assumed), clamped once to " +
+                "[0x400, 0x3F00], the .zlu row (L >> 8) + k and the .zfg fog per pixel; rows inside a triangle are " +
+                "interpolated per pixel, where the game draws a shallow span at one row (read, not emulated)",
+                SceneDiagnosticSeverity.Information));
+            diagnostics.Add(ShadowkeyModelDiagnostics.Create(ShadowkeyModelDiagnostics.ViewTermsNotDrawn,
+                "the terrain draws the depth falloff, the player light and the .zfg fog (" +
+                ShadowkeyZonePaletteLight.DrawnDiagnostic + "); not drawn: the texel mask by depth, the far " +
+                "rasterizers' affine spans, the placed meshes' light and fog, entity flicker, the full-bright and " +
+                "quarter-light states and the .sur scroll (4/256 tile per rendered frame)"));
+            return Placed(diagnostics, zone, placements, sky, terrain);
+        }
+
+        if (paletteLight is { Program: ShadowkeyZoneLightProgram.TriangleRow })
+        {
+            diagnostics.Add(ShadowkeyModelDiagnostics.Create(ShadowkeyModelDiagnostics.LightPerTriangle,
+                "each triangle is drawn at one .zlu row, its centroid light's, by a Constant palette light program " +
+                "(" + ShadowkeyZonePaletteLight.RuleId + ", the October 26 stand-in); the game draws a scanline span at " +
+                "one row (L_left + L_right) >> 9 when its end lights differ by at most 0x800 and steps the row per pixel " +
+                "otherwise, so its rows follow the view"));
+        }
+        else if (terrain.KeptTriangles > 0)
         {
             diagnostics.Add(ShadowkeyModelDiagnostics.Create(ShadowkeyModelDiagnostics.LightPerTriangle,
                 string.Create(culture,
@@ -315,6 +395,14 @@ public sealed class ShadowkeyZoneModelReader : IModelSourceReader, IModelSourceF
             "rises 4/3 of a level per tile (15 from 11.25 tiles), and neither is drawn; nor the texel mask by depth, " +
             "the far rasterizers' affine spans, the player light, entity flicker, the full-bright and quarter-light " +
             "states and the .sur scroll (4/256 tile per rendered frame)"));
+        return Placed(diagnostics, zone, placements, sky, terrain);
+    }
+
+    /// <summary>The diagnostics after the light: the folds, the placed composite and the sky (see <see cref="Diagnostics" />).</summary>
+    private static IReadOnlyList<SceneDiagnostic> Placed(List<SceneDiagnostic> diagnostics, ShadowkeyZoneSet zone,
+        IReadOnlyList<ShadowkeyZonePlacement> placements, ShadowkeyMesh sky, ShadowkeyZoneTerrainCensus terrain)
+    {
+        var culture = CultureInfo.InvariantCulture;
         if (terrain.Degenerate + terrain.InvertedDropped + terrain.InvertedKeptTotal > 0)
         {
             diagnostics.Add(ShadowkeyModelDiagnostics.Create(ShadowkeyModelDiagnostics.FoldedTriangles,

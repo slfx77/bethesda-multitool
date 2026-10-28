@@ -19,7 +19,10 @@ namespace BethesdaMultitool.Core.Worlds.Redguard;
 ///     <para>
 ///         The request is passed to the scene reader (<see cref="RedguardSceneTerrainLight" />), which shades the terrain
 ///         on the world view's Preview read only; flats are full-bright in every read, and statics and objects are drawn
-///         as before (RG.EXE's model lighting was not traced). The haze is not drawn.
+///         as before (RG.EXE's model lighting was not traced). The haze is drawn on the terrain only when the source is
+///         attached to a palette light registry (<see cref="RedguardWorldSource.AttachPaletteLights" />: Explore &gt; Maps
+///         and the capture), by Shared palette light programs. RG.EXE hazes every span (Read); BMT does not haze flats,
+///         statics and objects yet (approximation).
 ///     </para>
 /// </remarks>
 internal static class RedguardWorldTerrainLight
@@ -67,8 +70,9 @@ internal static class RedguardWorldTerrainLight
 
     /// <summary>The Inspection panel's description of a level's terrain light, or null when the level has no terrain.</summary>
     /// <param name="level">The level.</param>
+    /// <param name="paletteLights">Whether the terrain is drawn by palette light programs (the haze drawn).</param>
     /// <returns>The description, or null.</returns>
-    public static string? Describe(RedguardWorldLevel level)
+    public static string? Describe(RedguardWorldLevel level, bool paletteLights = false)
     {
         ArgumentNullException.ThrowIfNull(level);
         if (level.Map.Plan.TerrainCandidate is null)
@@ -86,8 +90,15 @@ internal static class RedguardWorldTerrainLight
             return "raw texels: " + reason;
         }
 
-        return string.Create(CultureInfo.InvariantCulture,
-            $"{light.Describe()} ({Basis(world.Index, level.Map)}); one SHADE row per polygon as RG.EXE shades the " +
-            $"scape; flats full-bright; the haze is not drawn");
+        return paletteLights
+            ? string.Create(CultureInfo.InvariantCulture,
+                $"{light.Describe()} ({Basis(world.Index, level.Map)}); one SHADE row per polygon as RG.EXE shades the " +
+                $"scape, then the world's HAZE by each pixel's view depth from {RedguardScenePaletteLight.HazeStart:N0} " +
+                $"to {RedguardScenePaletteLight.HazeEnd:N0} world units (palette light programs; RG.EXE's span rule and " +
+                $"the HAZE row alignment approximated); flats full-bright; RG.EXE hazes every span (Read), but BMT does " +
+                $"not haze flats, statics and objects yet (approximation)")
+            : string.Create(CultureInfo.InvariantCulture,
+                $"{light.Describe()} ({Basis(world.Index, level.Map)}); one SHADE row per polygon as RG.EXE shades the " +
+                $"scape; flats full-bright; the haze is not drawn");
     }
 }

@@ -56,6 +56,15 @@ namespace BethesdaMultitool.Core.Modeling.Scene.Battlespire;
 ///         and notes. A read that decodes no pixel is never lit. The registered reader (<c>scene</c>, <c>mesh convert</c>,
 ///         GLB) has no light and builds exactly the document it built before.
 ///     </para>
+///     <para>
+///         Palette light programs (palette light Stage A, adoption 7.4): a lit reader also given a drawing
+///         <see cref="Bs6ScenePaletteLightRequest" /> (the world view's, when its palette light registry is attached) draws
+///         the level by Shared programs instead of the variants (<see cref="Bs6ScenePaletteLight" />): one document per mesh
+///         and per sprite, each OBJD's placement node named <see cref="Bs6ScenePaletteLight.PlacementName" /> and recorded in
+///         the read's environment, which the reader checks with <see cref="ScenePaletteLightValidation.CheckDocument" /> and
+///         then publishes through the request. A read whose programs do not build or check is read again with the variants,
+///         and its notes say why.
+///     </para>
 /// </remarks>
 public sealed class Bs6SceneModelReader : IModelSourceReader, IModelSourceFormatMetadataProvider
 {
@@ -64,6 +73,7 @@ public sealed class Bs6SceneModelReader : IModelSourceReader, IModelSourceFormat
 
     private readonly IXnGineTextureCodec _codec;
     private readonly BattlespireLevelLight? _light;
+    private readonly Bs6ScenePaletteLightRequest? _paletteLight;
 
     /// <summary>Creates the reader with the production pixel codec.</summary>
     public Bs6SceneModelReader()
@@ -85,14 +95,36 @@ public sealed class Bs6SceneModelReader : IModelSourceReader, IModelSourceFormat
     {
     }
 
+    /// <summary>
+    ///     Creates a lit reader with the production pixel codec that draws by palette light programs when
+    ///     <paramref name="paletteLight" /> draws (the world view's, see the type remarks).
+    /// </summary>
+    /// <param name="light">The level's light, or null for the unlit reader.</param>
+    /// <param name="paletteLight">The world view's palette light inputs, or null for the variants.</param>
+    internal Bs6SceneModelReader(BattlespireLevelLight? light, Bs6ScenePaletteLightRequest? paletteLight)
+        : this(XnGineTextureCodec.Instance, light, paletteLight)
+    {
+    }
+
     /// <summary>Creates the reader with a given pixel codec and, for a lit read, the level's light.</summary>
     /// <param name="codec">Every pixel operation the mesh and sprite reads perform.</param>
     /// <param name="light">The level's light, or null for the unlit reader.</param>
     internal Bs6SceneModelReader(IXnGineTextureCodec codec, BattlespireLevelLight? light)
+        : this(codec, light, null)
+    {
+    }
+
+    /// <summary>Creates the reader with a given pixel codec, the level's light and the palette light inputs.</summary>
+    /// <param name="codec">Every pixel operation the mesh and sprite reads perform.</param>
+    /// <param name="light">The level's light, or null for the unlit reader.</param>
+    /// <param name="paletteLight">The world view's palette light inputs, or null; read only with a light.</param>
+    internal Bs6SceneModelReader(IXnGineTextureCodec codec, BattlespireLevelLight? light,
+        Bs6ScenePaletteLightRequest? paletteLight)
     {
         ArgumentNullException.ThrowIfNull(codec);
         _codec = codec;
         _light = light;
+        _paletteLight = light is null ? null : paletteLight;
     }
 
     /// <inheritdoc />
@@ -130,12 +162,38 @@ public sealed class Bs6SceneModelReader : IModelSourceReader, IModelSourceFormat
 
         context = WithCancellationAwareResolver(context);
         var bytes = ReadBounded(context.Input, MaximumSourceBytes, cancellationToken);
+        var paletteLight = _light is not null && context.Purpose != ModelReadPurpose.Inspection ? _paletteLight : null;
+        if (paletteLight is { Draws: true })
+        {
+            try
+            {
+                return Build(item, context, bytes, paletteLight, cancellationToken);
+            }
+            catch (Exception error) when (error is InvalidDataException or ArgumentException or
+                                              InvalidOperationException)
+            {
+                // The programs did not build or check: the same level with the baked variants, the reason in its notes.
+                paletteLight = paletteLight with { Refusal = "the programs do not build or check: " + error.Message };
+            }
+        }
+
+        return Build(item, context, bytes, paletteLight, cancellationToken);
+    }
+
+    /// <summary>
+    ///     Builds the level's document from its bytes (see the type remarks): lit by the reader's light, by palette light
+    ///     programs when <paramref name="paletteLight" /> draws.
+    /// </summary>
+    /// <exception cref="InvalidDataException">A programmed read does not check (its message lists the problems).</exception>
+    private ModelReadResult Build(ModelSourceItem item, ModelReadContext context, byte[] bytes,
+        Bs6ScenePaletteLightRequest? paletteLight, CancellationToken cancellationToken)
+    {
         var fileName = Path.GetFileName(item.Reference.Path);
         var level = Bs6SceneLevel.Parse(bytes, fileName);
         var file = level.File;
         _ = Bs6SceneMemory.Measure(file, cancellationToken);
         var lighting = _light is not null && context.Purpose != ModelReadPurpose.Inspection
-            ? new Bs6SceneLighting(_light, file.Lights)
+            ? new Bs6SceneLighting(_light, file.Lights, paletteLight)
             : null;
         var meshes = new Bs6SceneMeshes(item, fileName, context, _codec, lighting, cancellationToken);
         var sprites = new Bs6SceneSprites(item, context, _codec, cancellationToken);
@@ -171,12 +229,14 @@ public sealed class Bs6SceneModelReader : IModelSourceReader, IModelSourceFormat
 
         // A lit read lights every placement and drawn flat on its own, in OBJD and then FLAD order (the load order the
         // HTBL-less textures inherit by); an unlit read places each mesh's and sprite's one shape.
+        lighting?.BeginPlacements(level.Sha256, meshes.Resolved.Select(static mesh => mesh.Placement)
+            .Concat(sprites.Resolved.Select(static sprite => sprite.Placement)).OfType<ModelDocument>());
         var objectDocuments = new ModelDocument?[objectMeshes.Length];
         for (var k = 0; k < objectDocuments.Length; k++)
         {
             if (objectMeshes[k] is { Placement: { } shape })
             {
-                objectDocuments[k] = lighting?.PlaceMesh(shape, file.Objects[k], cancellationToken) ?? shape;
+                objectDocuments[k] = lighting?.PlaceObject(shape, file.Objects[k], k, cancellationToken) ?? shape;
             }
         }
 
@@ -189,7 +249,9 @@ public sealed class Bs6SceneModelReader : IModelSourceReader, IModelSourceFormat
             }
         }
 
-        var placements = Bs6SceneComposition.PlaceDocuments(file, objectDocuments, flatDocuments);
+        var environment = lighting?.BuildEnvironment();
+        var programmed = lighting?.DrawsPrograms == true;
+        var placements = Bs6SceneComposition.PlaceDocuments(file, objectDocuments, flatDocuments, programmed);
         if (placements.Count == 0)
         {
             throw new NotSupportedException(string.Create(CultureInfo.InvariantCulture,
@@ -202,6 +264,18 @@ public sealed class Bs6SceneModelReader : IModelSourceReader, IModelSourceFormat
         var document = Restate(item, context, level, composed,
             new PlacedDocuments(objectMeshes, flatSprites, objectDocuments, flatDocuments), flatMarkers, meshes.Resolved,
             sprites.Resolved, lighting, cancellationToken);
+        if (environment is not null)
+        {
+            var problems = ScenePaletteLightValidation.CheckDocument(document,
+                id => string.Equals(id, environment.Id, StringComparison.Ordinal) ? environment : null);
+            if (problems.Count != 0)
+            {
+                throw new InvalidDataException(string.Join(" ", problems));
+            }
+
+            paletteLight!.Publish(environment);
+        }
+
         var coverage = Bs6SceneCoverage.Build(item.Reference, level,
             objectMeshes.Select(static mesh => mesh is { IsResolved: true }).ToList(),
             objectMeshes.Select((mesh, k) => mesh is { IsResolved: true } ? null : ObjectReason(file, k, mesh)).ToList(),
@@ -378,7 +452,7 @@ public sealed class Bs6SceneModelReader : IModelSourceReader, IModelSourceFormat
         }
 
         native.Add(Bs6SceneNativeState.Level(level, item.Reference, context.NativeDetail));
-        native.Add(Bs6SceneNativeState.Placements(level, objectMeshes));
+        native.Add(Bs6SceneNativeState.Placements(level, objectMeshes, lighting?.DrawsPrograms == true));
         native.Add(Bs6SceneNativeState.Flats(level, flatSprites, flatMarkers));
         native.Add(Bs6SceneNativeState.Markers(level, flatMarkers));
         native.Add(Bs6SceneNativeState.Lights(level));

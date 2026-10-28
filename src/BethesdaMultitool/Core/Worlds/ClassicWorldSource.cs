@@ -27,8 +27,17 @@ namespace BethesdaMultitool.Core.Worlds;
 ///         of a 2D/3D switch that leads nowhere. <see cref="OffersScenes" /> tells the host whether to create a 3D presenter.
 ///     </para>
 ///     <para>
+///         <b>Palette lights.</b> The adapter opens attached to <see cref="PaletteLights" /> under the source's generation
+///         (<see cref="ClassicWorldAdapter.Open" />), so a source whose scenes carry Shared palette light programs (a
+///         Redguard world's terrain) registers each program's environment there while its models load. Explore &gt; Maps
+///         passes its pane-wide registry, which its presenter's draw route factory resolves through; any other owner gets
+///         a registry of the source's own, which a capture resolves through.
+///     </para>
+///     <para>
 ///         <b>Disposal.</b> Disposes the adapter once, waiting for a load in progress to observe its cancellation; later
-///         loads throw <see cref="ObjectDisposedException" />, which the host reports as a stale load.
+///         loads throw <see cref="ObjectDisposedException" />, which the host reports as a stale load. Once the adapter is
+///         released, the generation's palette light environments stop resolving
+///         (<see cref="ClassicPaletteLightRegistry.Retire" />).
 ///     </para>
 /// </remarks>
 internal sealed class ClassicWorldSource : IWorldDocumentSource, IClassicWorldThumbnailIdentitySource, IAsyncDisposable
@@ -44,10 +53,12 @@ internal sealed class ClassicWorldSource : IWorldDocumentSource, IClassicWorldTh
     /// <param name="adapter">The adapter registered for that game.</param>
     /// <param name="installRoot">The install root the classic locator detected.</param>
     /// <param name="generation">The nonnegative source generation.</param>
+    /// <param name="paletteLights">The registry the adapter's palette light environments go to, or null for a new one.</param>
     /// <exception cref="ArgumentNullException">The profile or adapter is null.</exception>
     /// <exception cref="ArgumentException">The install root is blank, or the adapter serves another game.</exception>
     /// <exception cref="ArgumentOutOfRangeException">The generation is negative.</exception>
-    internal ClassicWorldSource(GameProfile profile, ClassicWorldAdapter adapter, string installRoot, long generation)
+    internal ClassicWorldSource(GameProfile profile, ClassicWorldAdapter adapter, string installRoot, long generation,
+        ClassicPaletteLightRegistry? paletteLights = null)
     {
         ArgumentNullException.ThrowIfNull(profile);
         ArgumentNullException.ThrowIfNull(adapter);
@@ -63,7 +74,14 @@ internal sealed class ClassicWorldSource : IWorldDocumentSource, IClassicWorldTh
         _adapter = adapter;
         InstallRoot = installRoot;
         CurrentGeneration = generation;
+        PaletteLights = paletteLights ?? new ClassicPaletteLightRegistry();
     }
+
+    /// <summary>
+    ///     The registry this source's palette light environments go to and a draw route factory resolves through (see the
+    ///     type remarks).
+    /// </summary>
+    public ClassicPaletteLightRegistry PaletteLights { get; }
 
     /// <summary>The install's game profile.</summary>
     public GameProfile Profile { get; }
@@ -179,6 +197,9 @@ internal sealed class ClassicWorldSource : IWorldDocumentSource, IClassicWorldTh
             await inner.DisposeAsync().ConfigureAwait(false);
             lock (_sync) _inner = null; // Keep the same failed original reachable for the next explicit retry.
         }
+
+        // Only after the adapter released: a failed release keeps the environments for the retry's documents.
+        PaletteLights.Retire(CurrentGeneration);
     }
 
     /// <summary>The opened adapter, opening it on first use; a failed open is tried again by the next load.</summary>
@@ -187,7 +208,7 @@ internal sealed class ClassicWorldSource : IWorldDocumentSource, IClassicWorldTh
         lock (_sync)
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
-            return _inner ??= _adapter.Open(InstallRoot, CurrentGeneration);
+            return _inner ??= _adapter.Open(InstallRoot, CurrentGeneration, PaletteLights);
         }
     }
 }

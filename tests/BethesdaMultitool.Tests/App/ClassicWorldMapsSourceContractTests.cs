@@ -77,7 +77,7 @@ public sealed class ClassicWorldMapsSourceContractTests
 
         var pane = SourceContract.ReadAppSource("ClassicWorldMapPane.cs");
         SourceContract.AssertOrderIgnoringWhitespace(pane, "source.OffersScenes && _graphics is { } graphics",
-            "_ => host.Scene ?? new NativeWorldScenePresenter(graphics, PresenterOptions(source))",
+            "_ => host.Scene ?? new NativeWorldScenePresenter(graphics, PresenterOptions(source, _paletteLights))",
             "if (source.HiddenLayerSets.Count > 0 && host.Scene is NativeWorldScenePresenter presenter)",
             "_ = HideLayerSetsAsync(presenter, source.HiddenLayerSets);", "_ = OpenSourceAsync(host, source);");
         SourceContract.AssertContainsIgnoringWhitespace(
@@ -100,12 +100,14 @@ public sealed class ClassicWorldMapsSourceContractTests
         var options = SourceContract.Extract(pane,
             "private static NativeWorldScenePresenterOptions PresenterOptions(", "\n    }\n");
         SourceContract.AssertContainsIgnoringWhitespace(
-            "FilterDistantTextures = source.Profile.Game is not (BethesdaGame.Daggerfall or BethesdaGame.Shadowkey)",
-            options);
+            "FilterDistantTextures = FiltersDistantTextures(source)", options);
+        var filters = SourceContract.Extract(pane, "private static bool FiltersDistantTextures(", "\n    }\n");
+        SourceContract.AssertContainsIgnoringWhitespace(
+            "return source.Profile.Game is not (BethesdaGame.Daggerfall or BethesdaGame.Shadowkey);", filters);
         var open = SourceContract.Extract(pane, "private async Task OpenSourceAsync(", "\n    }\n");
         SourceContract.AssertOrderIgnoringWhitespace(open,
             "if (host.Scene is NativeWorldScenePresenter presenter)",
-            "await presenter.SetFilterDistantTexturesAsync(PresenterOptions(source).FilterDistantTextures);",
+            "await presenter.SetFilterDistantTexturesAsync(FiltersDistantTextures(source));",
             "if (_disposed || _closingSource || !ReferenceEquals(source, _source))",
             "return;", "await host.SetSourceAsync(source, CancellationToken.None);");
         Assert.Equal(1, SourceContract.CountOccurrences(pane, "SetFilterDistantTexturesAsync("));

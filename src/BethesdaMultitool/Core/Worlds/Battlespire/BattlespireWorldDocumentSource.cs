@@ -1,4 +1,5 @@
 using BethesdaMultitool.Core.Modeling;
+using Slfx77.Multitool.Core.Models;
 using Slfx77.Multitool.Core.Worlds;
 
 namespace BethesdaMultitool.Core.Worlds.Battlespire;
@@ -16,7 +17,7 @@ namespace BethesdaMultitool.Core.Worlds.Battlespire;
 ///     host's selection use one numbering; the scene presentation names no bridge. The wrapped source reads nothing until the
 ///     catalog loads, and <see cref="Open" /> only checks that the directory exists.
 /// </remarks>
-internal sealed class BattlespireWorldDocumentSource : IClassicWorldDocumentSource
+internal sealed class BattlespireWorldDocumentSource : IClassicWorldDocumentSource, IClassicPaletteLightSource
 {
     /// <summary>Virtual paths use backslashes; a path from elsewhere may use slashes.</summary>
     private static readonly char[] PathSeparators = ['\\', '/'];
@@ -66,6 +67,16 @@ internal sealed class BattlespireWorldDocumentSource : IClassicWorldDocumentSour
         return string.IsNullOrWhiteSpace(stem) ? null : BattlespireWorldIds.Level(stem);
     }
 
+    /// <summary>
+    ///     Attaches the world view's palette light registry: the wrapped source then draws its lit models by palette light
+    ///     programs and publishes each environment (<see cref="BattlespireWorldSource.AttachPaletteLights" />).
+    /// </summary>
+    /// <param name="publish">Registers one environment; thread-safe.</param>
+    public void AttachPaletteLights(Action<ScenePaletteLightEnvironment> publish)
+    {
+        Source.AttachPaletteLights(publish);
+    }
+
     /// <inheritdoc />
     public ValueTask<WorldCatalog> LoadCatalogAsync(CancellationToken cancellationToken = default)
     {
@@ -85,7 +96,9 @@ internal sealed class BattlespireWorldDocumentSource : IClassicWorldDocumentSour
         CancellationToken cancellationToken = default)
     {
         var scene = await Source.LoadSceneAsync(entry, cancellationToken).ConfigureAwait(false);
-        return scene is null ? null : BattlespireWorldInspection.ScenePresentation(entry, scene);
+        return scene is null
+            ? null
+            : BattlespireWorldInspection.ScenePresentation(entry, scene, Source.DrawsPaletteLights);
     }
 
     /// <inheritdoc />

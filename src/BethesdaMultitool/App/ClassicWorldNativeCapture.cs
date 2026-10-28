@@ -34,13 +34,19 @@ namespace BethesdaMultitool;
 ///         <see cref="IWorldDocumentSource.LoadSceneAsync" /> on the thread pool, and the scene is composed the way the
 ///         Shared <c>NativeWorldScenePresenter</c> composes it: <see cref="WorldSceneCompositionPlan.Create" /> with the
 ///         presenter's default excluded states (disabled, helper, level-of-detail stand-ins) and placement ceiling; each
-///         distinct model key loaded once, in plan order, through the document's content provider; one
-///         <see cref="ModelScenePlacement" /> per planned placement whose model loaded (identity <c>{id:X16}#{ordinal}</c>,
+///         distinct model key loaded once, in plan order, through the document's content provider, its source forms
+///         lowered and then the attribute streams its palette light programs select restored
+///         (<see cref="WorldScenePaletteLightStreams.Restore" />); one <see cref="ModelScenePlacement" /> per planned
+///         placement whose model loaded (identity <see cref="WorldScenePlacementName.Format" />, <c>{id:X16}#{ordinal}</c>,
 ///         the instance's exact transform); <see cref="ModelSceneComposer.Compose" /> under the entry's label, over the
 ///         document's units, with no basis and the entry id as source identity; then
 ///         <see cref="WorldSceneCompositionMap.Create" />. <c>WorldSceneModelComposer</c> itself is internal to Shared, so
 ///         its loop is restated here line for line. The composed document is acquired through
-///         <see cref="NativeSceneInput.CreateInSourceCoordinates(ModelDocument, int, IAsyncDisposable)" /> (foundation 04edf8e0), the camera comes from
+///         <see cref="NativeSceneInput.CreateInSourceCoordinates(ModelDocument, Func{INativeSceneDrawRoute}, int, IAsyncDisposable)" />
+///         with Shared's palette light route over the source's registry
+///         (<see cref="ScenePaletteLightRouteFactory.ForDocument" />, <see cref="ClassicWorldSource.PaletteLights" />), as
+///         Explore &gt; Maps' presenter draws every source through its route factory (a document without programs gets an
+///         empty route); the camera comes from
 ///         <see cref="WorldSceneCameraPlan.CreateStartCamera" /> at the output aspect with the world up the presenter's
 ///         camera input normalizes, and the appearance is the presenter's (0.04 gray, the plan's light at 0.75, ambient
 ///         0.2) with the document's <see cref="WorldSceneDocument.ScreenBackground" /> (a Redguard world's sky as
@@ -67,7 +73,11 @@ namespace BethesdaMultitool;
 ///     <para>
 ///         <b>Receipt.</b> Written by hand with <see cref="Utf8JsonWriter" />: the CLI is trimmed and reflection
 ///         serialization throws in it. An install is not a bounded input set, so the inputs it hashes are the profile's
-///         install markers (the files that identified the game), re-hashed before anything is published.
+///         install markers (the files that identified the game), re-hashed before anything is published. Schema v2 adds
+///         <c>paletteLight</c>: the route's program revision, the programmed materials, each environment the composed
+///         document names with its digest, revision and the state the capture's eye selects, and whether Shared exposes the
+///         uncorrected camera to routes; programmed materials fetch their indices exactly, whatever the faithful and
+///         distant-filtering settings.
 ///     </para>
 /// </remarks>
 internal static class ClassicWorldNativeCapture
@@ -82,7 +92,19 @@ internal static class ClassicWorldNativeCapture
     internal static readonly NativeSceneLimits Limits = new(ClassicWorldNativeCaptureOptions.LimitGeometryBytes,
         ClassicWorldNativeCaptureOptions.LimitTextureBytes, ClassicWorldNativeCaptureOptions.LimitDepthBytes);
 
-    private const string Schema = "bmt-classic-world-native-capture-v1";
+    private const string Schema = "bmt-classic-world-native-capture-v2";
+
+    /// <summary>
+    ///     Whether Shared's <c>NativeSceneDrawContext</c> hands a route the uncorrected camera (<c>UncorrectedEye</c>,
+    ///     <c>UncorrectedForward</c>, <c>IsPerspective</c>): true from the palette light
+    ///     Stage A integration on, which this package's apply.py requires of the Shared pin. A constant, not a probe:
+    ///     the members are part of the pinned API this file compiles against.
+    /// </summary>
+    private const bool UncorrectedCameraMembers = true;
+
+    /// <summary>What the receipt states about programmed materials and the texture settings.</summary>
+    private const string PaletteLightFiltering =
+        "programmed materials fetch their index texels at level 0 with point sampling whatever the faithful and distant-filtering settings";
 
     private const string Scope =
         "Native offscreen only; composed and framed as NativeWorldScenePresenter composes and frames a world scene; GUI and release acceptance unrun.";
@@ -182,9 +204,12 @@ internal static class ClassicWorldNativeCapture
         var request = CreateRequest(options.Width, options.Height, CreateAppearance(presentation.Document, camera));
         var composed = composition.Map.Document;
         phase.Restart();
-        // The presenter's exact acquisition: the composed document's default scene in its own coordinates, no lease.
+        // The presenter's exact acquisition: the composed document's default scene in its own coordinates, no lease, drawn
+        // through the palette light route over the registry the source's models registered their environments in, as the
+        // presenter draws every source through its route factory.
+        var routes = ScenePaletteLightRouteFactory.ForDocument(composed, source.PaletteLights.Resolve);
         var image = await NativeOffscreenCapture.CaptureAsync(
-            _ => NativeOffscreenCapture.AdoptInSourceCoordinatesAsync(composed, null), request, token)
+            _ => NativeOffscreenCapture.AdoptInSourceCoordinatesAsync(composed, null, routes), request, token)
             .ConfigureAwait(false);
         var captureMs = phase.ElapsedMilliseconds;
         var adapter = DescribeAdapter();
@@ -274,7 +299,9 @@ internal static class ClassicWorldNativeCapture
                 : lowering.Document;
             var source = WorldSceneSourceLowering.Lower(shown, plan.ModelKeys[model], token);
             sources[model] = source;
-            models[model] = source.Document;
+            // The composer's next call (Shared WorldSceneModelComposer, palette light Stage A): the Vertex and Face streams
+            // a model's palette light programs select come back after the lowering dropped them; nothing else changes.
+            models[model] = WorldScenePaletteLightStreams.Restore(source, token);
         }
 
         var modelsMs = phase.ElapsedMilliseconds;
@@ -296,7 +323,7 @@ internal static class ClassicWorldNativeCapture
             var instanceIndex = plan.InstanceIndices[placement];
             var instance = document.Instances[instanceIndex];
             // The presenter's placement identity: the element identity plus the ordinal, which keeps repeats distinct.
-            var identity = string.Create(CultureInfo.InvariantCulture, $"{instance.Id:X16}#{placement}");
+            var identity = WorldScenePlacementName.Format(instance.Id, placement);
             placements.Add(new ModelScenePlacement(identity, model, instance.Transform));
             elementIds.Add(instance.Id);
             selectable.Add(plan.IsSelectable(placement));
@@ -517,6 +544,8 @@ internal static class ClassicWorldNativeCapture
             WriteComposition(writer, input.Composition, input.Options,
                 ClassicWorldNativeCaptureSelection.HiddenLayerSets(input.Options, source));
             WriteComposed(writer, input.Composition.Map.Document);
+            WritePaletteLight(writer, input.Composition.Map.Document, source.PaletteLights,
+                input.Camera.Camera.Pose.Position);
             WriteCamera(writer, input.Camera, input.Options.Pose);
             WriteAppearance(writer, input.Request);
             WriteRequest(writer, input.Request);
@@ -757,6 +786,51 @@ internal static class ClassicWorldNativeCapture
         writer.WriteNumber("diagnostics", composed.Diagnostics.Count);
         if (composed.Units is { } units) WriteUnits(writer, "units", units);
         else writer.WriteNull("units");
+        writer.WriteEndObject();
+    }
+
+    /// <summary>
+    ///     Writes what the palette light route draws (see the type remarks): the program revision, the programmed materials,
+    ///     each environment the composed document names, ordered by id, with its digest, revision and the state the capture's
+    ///     eye selects (or a note when it does not resolve, which the route refuses), and the camera members' presence.
+    /// </summary>
+    /// <param name="writer">The receipt writer.</param>
+    /// <param name="composed">The composed document.</param>
+    /// <param name="registry">The registry the route resolves through.</param>
+    /// <param name="eye">The capture camera's position in the composed document's coordinates.</param>
+    private static void WritePaletteLight(Utf8JsonWriter writer, ModelDocument composed,
+        ClassicPaletteLightRegistry registry, Vector3 eye)
+    {
+        var programs = composed.Materials.Select(static material => material.Source?.PaletteLight)
+            .OfType<ScenePaletteLightProgram>().ToArray();
+        writer.WriteStartObject("paletteLight");
+        writer.WriteString("programRevision", ScenePaletteLightRoute.ProgramRevision);
+        writer.WriteNumber("programmedMaterials", programs.Length);
+        writer.WriteBoolean("uncorrectedCameraMembers", UncorrectedCameraMembers);
+        writer.WriteString("filtering", PaletteLightFiltering);
+        writer.WriteStartArray("environments");
+        foreach (var id in programs.Select(static program => program.Environment).Distinct(StringComparer.Ordinal)
+                     .Order(StringComparer.Ordinal))
+        {
+            writer.WriteStartObject();
+            writer.WriteString("id", id);
+            if (registry.Resolve(id) is { } environment)
+            {
+                writer.WriteString("digest", environment.Digest);
+                writer.WriteString("revision", environment.Revision);
+                writer.WriteString("state", environment.States[environment.SelectState(eye)].Id);
+                writer.WriteNumber("states", environment.States.Count);
+            }
+            else
+            {
+                writer.WriteNull("digest");
+                writer.WriteString("note", "unresolved: no source generation registered it");
+            }
+
+            writer.WriteEndObject();
+        }
+
+        writer.WriteEndArray();
         writer.WriteEndObject();
     }
 

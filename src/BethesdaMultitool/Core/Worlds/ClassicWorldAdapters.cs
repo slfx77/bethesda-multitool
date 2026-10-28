@@ -101,9 +101,15 @@ internal static class ClassicWorldAdapters
     /// <param name="profile">The session's game profile, or null.</param>
     /// <param name="installRoot">The install root the classic locator detected, or null.</param>
     /// <param name="generation">The nonnegative source generation.</param>
+    /// <param name="paletteLights">
+    ///     The registry the source's palette light environments go to (Explore &gt; Maps passes the pane's, which its
+    ///     presenter's draw route factory resolves through), or null for a registry of the source's own
+    ///     (<see cref="ClassicWorldSource.PaletteLights" />), which a capture resolves through.
+    /// </param>
     /// <returns>The source, which the caller disposes; null without an adapter or an install root.</returns>
     /// <exception cref="ArgumentOutOfRangeException">The generation is negative.</exception>
-    public static ClassicWorldSource? TryOpen(GameProfile? profile, string? installRoot, long generation)
+    public static ClassicWorldSource? TryOpen(GameProfile? profile, string? installRoot, long generation,
+        ClassicPaletteLightRegistry? paletteLights = null)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(generation);
         if (profile is null || Find(profile) is not { } adapter || string.IsNullOrWhiteSpace(installRoot))
@@ -111,6 +117,6 @@ internal static class ClassicWorldAdapters
             return null;
         }
 
-        return new ClassicWorldSource(profile, adapter, installRoot, generation);
+        return new ClassicWorldSource(profile, adapter, installRoot, generation, paletteLights);
     }
 }

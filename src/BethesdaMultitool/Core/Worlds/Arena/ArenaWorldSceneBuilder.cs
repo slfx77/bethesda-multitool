@@ -227,4 +227,15 @@ internal static class ArenaWorldSceneBuilder
 /// <param name="Document">The scene document.</param>
 /// <param name="Sky">The exterior background the document's screen background draws, or null.</param>
 /// <param name="SkyReason">Why there is no background, or null.</param>
-internal sealed record ArenaWorldSceneResult(WorldSceneDocument Document, ArenaSkyRenderer? Sky, string? SkyReason);
+internal sealed record ArenaWorldSceneResult(WorldSceneDocument Document, ArenaSkyRenderer? Sky, string? SkyReason)
+{
+    /// <summary>
+    ///     Says what the scene's lighting is when asked: from the model the source read for it
+    ///     (<see cref="ArenaPaletteLightEnvironment.Describe(Slfx77.Multitool.Core.Models.ModelDocument)" />), else what is
+    ///     expected before the read; null when the source does not say.
+    /// </summary>
+    public Func<string>? LightingSource { get; init; }
+
+    /// <summary>What the scene's lighting is now (<see cref="LightingSource" />), or null when the source did not say.</summary>
+    public string? Lighting => LightingSource?.Invoke();
+}

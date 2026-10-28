@@ -55,6 +55,9 @@ internal static class ArenaWorldInspection
         };
     }
 
+    /// <summary>The scene element property naming the scene's lighting (<see cref="ArenaWorldSceneResult.Lighting" />).</summary>
+    public const string LightingProperty = "Lighting";
+
     /// <summary>The scene presentation of an entry, describing its one geometry element and the scene's background.</summary>
     /// <param name="entry">The entry, which offers a scene.</param>
     /// <param name="scene">The entry's scene and its background (<see cref="ArenaWorldSceneBuilder" />).</param>
@@ -130,6 +133,7 @@ internal static class ArenaWorldInspection
             new KeyValuePair<string, string>("Size (voxels)",
                 string.Create(CultureInfo.InvariantCulture, $"{Voxels(extent.X)} x {Voxels(extent.Z)}")),
             new KeyValuePair<string, string>(ArenaWorldSky.PropertyName, ArenaWorldSky.Describe(scene)),
+            new KeyValuePair<string, string>(LightingProperty, scene.Lighting ?? "not stated"),
             new KeyValuePair<string, string>("Element ID", ElementId(elementId))
         ]);
     }

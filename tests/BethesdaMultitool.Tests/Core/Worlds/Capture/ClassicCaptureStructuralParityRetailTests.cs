@@ -23,14 +23,20 @@ namespace BethesdaMultitool.Tests.Core.Worlds.Capture;
 ///         and the scene composed as the Shared presenter's composer composes it at the presenter's defaults
 ///         (<c>WorldSceneModelComposer.ComposeAsync</c>, internal to Shared and restated here from its source: the plan
 ///         with the disabled, helper and level-of-detail states excluded and at most 4,096 placements; each model loaded
-///         once and lowered by <see cref="WorldSceneLayerLowering" /> then <see cref="WorldSceneSourceLowering" />; one
-///         placement per planned placement whose model loaded; <see cref="ModelSceneComposer.Compose" /> over the
-///         document's units; <see cref="WorldSceneCompositionMap.Create" />), with the layer sets the adapter opens its
+///         once and lowered by <see cref="WorldSceneLayerLowering" /> then <see cref="WorldSceneSourceLowering" />, its
+///         palette light streams restored (<see cref="WorldScenePaletteLightStreams.Restore" />); one placement per planned
+///         placement whose model loaded, named by <see cref="WorldScenePlacementName.Format" />;
+///         <see cref="ModelSceneComposer.Compose" /> over the document's units;
+///         <see cref="WorldSceneCompositionMap.Create" />), with the layer sets the adapter opens its
 ///         scenes with turned off (<see cref="ClassicWorldSource.HiddenLayerSets" />), as Explore &gt; Maps tells its
 ///         presenter and the capture route joins them to its request. The capture route is the Windows build's
 ///         <c>render classic-world</c>, run as a child process (owner decision OD-8: exe-level receipts; this project
 ///         targets net10.0 only). Its receipt must record the same catalog, entry, document facts, composition counts, per
-///         model counts, layer-set decisions, source-form lowering counts and composed counts.
+///         model counts, layer-set decisions, source-form lowering counts and composed counts, and the same palette light
+///         programs and environments (digests from the Explore route's own source registry): Redguard START's terrain,
+///         Arena START.MIF (an interior, lit by ACD.EXE's light since palette light slice 2), Battlespire L1's level
+///         (palette light adoption 7.4) and Shadowkey azra's terrain (6r51.app's vertex light, adoption 7.3) are the lit
+///         worlds, every other gate entry draws no program.
 ///     </para>
 ///     <para>
 ///         The comparison needs no GPU, but the receipt only exists after a native capture, which creates a Direct3D 12
@@ -104,6 +110,9 @@ public sealed class ClassicCaptureStructuralParityRetailTests
         ExpectDocument(checks, presentation.Document);
         ExpectComposition(checks, composition);
         ExpectComposed(checks, composition.Map.Document);
+        ExpectPaletteLight(checks, composition.Map.Document, source.PaletteLights,
+            gate.Game is BethesdaGame.Redguard or BethesdaGame.Arena or BethesdaGame.Battlespire or
+                BethesdaGame.Shadowkey);
         Assert.Empty(checks.Mismatches);
 
         var image = await ClassicCaptureImage.LoadAsync(png, token);
@@ -281,6 +290,38 @@ public sealed class ClassicCaptureStructuralParityRetailTests
         else checks.ExpectString("composed.units", null);
     }
 
+    /// <summary>
+    ///     The receipt's palette light object equals the Explore route's composition: the route's revision, the programmed
+    ///     material count (positive exactly for the lit gate worlds), the camera-member flag, and each environment the
+    ///     composed document names, ordered by id, with the digest the Explore route's registry holds and, for an
+    ///     environment of one state, that state. ⛔ Near miss: an Explore route without the stream restore composes the same
+    ///     counts but its programs read no row stream, which the route refuses; the lit world's positive count is what shows
+    ///     the receipt describes the programmed composition.
+    /// </summary>
+    private static void ExpectPaletteLight(ClassicCaptureReceiptChecks checks, ModelDocument composed,
+        ClassicPaletteLightRegistry registry, bool lit)
+    {
+        var programs = composed.Materials.Select(static material => material.Source?.PaletteLight)
+            .OfType<ScenePaletteLightProgram>().ToArray();
+        Assert.Equal(lit, programs.Length > 0);
+        checks.ExpectString("paletteLight.programRevision", ScenePaletteLightProgram.Revision);
+        checks.ExpectInteger("paletteLight.programmedMaterials", programs.Length);
+        checks.ExpectBoolean("paletteLight.uncorrectedCameraMembers", true);
+        var ids = programs.Select(static program => program.Environment).Distinct(StringComparer.Ordinal)
+            .Order(StringComparer.Ordinal).ToArray();
+        checks.ExpectCount("paletteLight.environments", ids.Length);
+        for (var index = 0; index < ids.Length; index++)
+        {
+            var path = Element("paletteLight.environments", index);
+            var environment = registry.Resolve(ids[index]);
+            Assert.NotNull(environment);
+            checks.ExpectString(path + ".id", ids[index]);
+            checks.ExpectString(path + ".digest", environment.Digest);
+            checks.ExpectString(path + ".revision", environment.Revision);
+            if (environment.States.Count == 1) checks.ExpectString(path + ".state", environment.States[0].Id);
+        }
+    }
+
     private static void ExpectUnits(ClassicCaptureReceiptChecks checks, string path, SceneUnits units)
     {
         checks.ExpectDouble(path + ".metersPerUnit", units.MetersPerUnit);
@@ -404,7 +445,8 @@ public sealed class ClassicCaptureStructuralParityRetailTests
 
                 var layers = WorldSceneLayerLowering.Lower(loaded, key, hidden, token);
                 var sources = WorldSceneSourceLowering.Lower(layers.Document, key, token);
-                models.Add(new ExploreModel(key, sources.Document, layers, sources));
+                models.Add(new ExploreModel(key, WorldScenePaletteLightStreams.Restore(sources, token), layers,
+                    sources));
             }
 
             var placements = new List<ModelScenePlacement>(plan.PlacementCount);
@@ -420,8 +462,7 @@ public sealed class ClassicCaptureStructuralParityRetailTests
                 }
 
                 var instance = document.Instances[plan.InstanceIndices[placement]];
-                placements.Add(new ModelScenePlacement(
-                    string.Create(CultureInfo.InvariantCulture, $"{instance.Id:X16}#{placement}"), model,
+                placements.Add(new ModelScenePlacement(WorldScenePlacementName.Format(instance.Id, placement), model,
                     instance.Transform));
                 elementIds.Add(instance.Id);
                 selectable.Add(plan.IsSelectable(placement));

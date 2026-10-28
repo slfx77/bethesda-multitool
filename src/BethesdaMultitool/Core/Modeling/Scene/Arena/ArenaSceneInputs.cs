@@ -22,4 +22,11 @@ internal sealed record ArenaSceneInputs(
     int DefaultLevel,
     ArenaMifFile? Map,
     SceneNativeState SourceRow,
-    IReadOnlyList<SceneDiagnostic> SourceDiagnostics);
+    IReadOnlyList<SceneDiagnostic> SourceDiagnostics)
+{
+    /// <summary>
+    ///     The world view's palette light request (<see cref="ArenaScenePaletteLight" />), or null: a read nobody asks for
+    ///     light (a conversion, the Assets pane, the CLI) keeps the viewer-lit materials.
+    /// </summary>
+    public ArenaSceneLightRequest? Light { get; init; }
+}

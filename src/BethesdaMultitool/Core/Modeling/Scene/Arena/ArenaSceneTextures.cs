@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using System.Globalization;
 using System.Numerics;
+using System.Security.Cryptography;
 using System.Text.Json.Nodes;
 using BethesdaMultitool.Core.Formats.Arena;
 using BethesdaMultitool.Core.Imaging;
@@ -45,6 +46,19 @@ namespace BethesdaMultitool.Core.Modeling.Scene.Arena;
 ///         second sampler that mirrors in both axes; a dry chasm's bottom is an unlit material of PAL.COL entry 0x70 as
 ///         its base color. <see cref="WaterLines" /> reads a level's water lines from its chasm wall textures' stored
 ///         indices (a raw wall or a .SET tile), so an inspection read resolves them without the codec.
+///     </para>
+///     <para>
+///         Lit reads (palette light adoption 7.2, <see cref="LitMaterialFor" />): the world view asks a material per
+///         (slot, light group). A slot whose image resolves through PAL.COL (opaque, or with index 0 transparent for a keyed
+///         face) and carries its indexed PNG gets a programmed material, named after the slot and the group
+///         (<c>WALL.IMG wall light</c>; a chasm surface keeps <see cref="WaterMaterialName" /> or
+///         <see cref="LavaMaterialName" />), bound to a second, legacy-PNG copy of the slot's image (the copy the programs'
+///         digest and Shared's validation read), double-sided; its program is set by <see cref="FinishPaletteLight" /> once
+///         the document's environment exists. Every other record (an undefined roof, a missing texture, a dry fill, an
+///         embedded palette, an image that does not resolve) keeps the material <see cref="MaterialFor" /> gives it. Each
+///         copy is charged to the scene's pixel budget (<see cref="ArenaSceneMemory.TextureWorkingAllowance" />) with its
+///         index image (<see cref="ArenaScenePaletteLight.LegacyCharge" />); a copy that does not fit leaves its record
+///         unprogrammed and names why in <see cref="PaletteLightRefusal" />, which reads the document again unlit.
 ///     </para>
 /// </remarks>
 internal sealed class ArenaSceneTextures
@@ -140,7 +154,12 @@ internal sealed class ArenaSceneTextures
     private readonly XnGineCompanionFiles _store;
     private readonly List<(string Label, string Reason)> _unresolved = [];
     private readonly Dictionary<string, float> _waterLinesByLabel = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, int> _litByKey = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<int, int> _legacyBySource = [];
+    private readonly Dictionary<int, string> _legacyDigests = [];
+    private readonly List<LitMaterial> _pending = [];
     private long _chargedBytes;
+    private long _legacyCharged;
     private int? _keyedPaletteIndex;
     private bool _mirroredSampler;
     private int? _paletteIndex;
@@ -197,6 +216,196 @@ internal sealed class ArenaSceneTextures
 
     /// <summary>Why PAL.COL is unavailable, or null.</summary>
     public string? PaletteReason { get; private set; }
+
+    /// <summary>Why a legacy-PNG copy did not fit the pixel budget, or null (see the type remarks).</summary>
+    public string? PaletteLightRefusal { get; private set; }
+
+    /// <summary>The bytes charged for the legacy-PNG copies and their index images.</summary>
+    public long LitLegacyBytes => _legacyCharged;
+
+    /// <summary>The SHA-256 of every legacy PNG a programmed material binds (<see cref="LitMaterialFor" />).</summary>
+    public IReadOnlyCollection<string> LitImageDigests => _legacyDigests.Values;
+
+    /// <summary>The programmed materials per light group.</summary>
+    public IReadOnlyDictionary<ArenaSceneLightGroup, int> LitCounts =>
+        _pending.GroupBy(static material => material.Group).ToDictionary(static group => group.Key,
+            static group => group.Count());
+
+    /// <summary>PAL.COL as the scene's textures expand it (loaded on first use), or null with <see cref="PaletteReason" />.</summary>
+    /// <returns>The palette.</returns>
+    public ScenePalette? ColPalette()
+    {
+        if (!_paletteLoaded)
+        {
+            _paletteLoaded = true;
+            _paletteIndex = LoadColPalette();
+        }
+
+        return _paletteIndex is { } index ? _palettes[index] : null;
+    }
+
+    /// <summary>
+    ///     The material a lit level's faces of a record and light group draw with (see the type remarks), created on first
+    ///     use: a programmed material when the record's image is programmable, else <see cref="MaterialFor" />'s.
+    /// </summary>
+    /// <param name="inf">The .INF the level resolved its slots through.</param>
+    /// <param name="record">The assembly's texture record.</param>
+    /// <param name="group">The light group of the faces.</param>
+    /// <returns>The material index.</returns>
+    public int LitMaterialFor(ArenaSceneInf inf, int record, ArenaSceneLightGroup group)
+    {
+        ArgumentNullException.ThrowIfNull(inf);
+        _cancellationToken.ThrowIfCancellationRequested();
+        if (_context.Purpose == ModelReadPurpose.Inspection || record == ArenaSceneAssembler.UndefinedRoofRecord ||
+            record == ArenaSceneAssembler.MissingTextureRecord || record == ArenaChasmSurfaces.DryBottomRecord)
+        {
+            return MaterialFor(inf, record);
+        }
+
+        string name;
+        int? image;
+        int sampler;
+        int? transparent;
+        if (ArenaChasmSurfaces.IsSurfaceRecord(record))
+        {
+            name = record == ArenaChasmSurfaces.WaterRecord ? WaterMaterialName : LavaMaterialName;
+            if (_litByKey.TryGetValue(name, out var knownSurface))
+            {
+                Note(knownSurface, inf.RequestedName, record);
+                return knownSurface;
+            }
+
+            var fileName = ArenaChasmSurfaces.SurfaceFile(record)!;
+            const int lastRow = ArenaChasmSurfaces.CropFirstRow + ArenaChasmSurfaces.CropRowCount - 1;
+            (image, _) = SurfaceImage(fileName, string.Create(CultureInfo.InvariantCulture,
+                $"{fileName}#frame0-rows{ArenaChasmSurfaces.CropFirstRow}-{lastRow}"));
+            sampler = 1;
+            transparent = null;
+        }
+        else
+        {
+            var keyed = ArenaSceneAssembler.IsKeyedRecord(record);
+            var slotIndex = keyed ? ArenaSceneAssembler.KeyedSlot(record) : record;
+            if (slotIndex < 0 || slotIndex >= inf.Textures.Slots.Count)
+            {
+                return MaterialFor(inf, record);
+            }
+
+            var slot = inf.Textures.Slots[slotIndex];
+            var label = keyed ? slot.Label + KeyedSuffix : slot.Label;
+            name = label + " " + ArenaScenePaletteLight.GroupName(group) + " light";
+            if (_litByKey.TryGetValue(name, out var known))
+            {
+                Note(known, inf.RequestedName, record);
+                return known;
+            }
+
+            (image, _) = Image(slot.FileName, slot.SetIndex, label, keyed);
+            sampler = 0;
+            transparent = keyed ? 0 : null;
+        }
+
+        if (image is not { } bound || !Programmable(bound) || LegacyImage(bound) is not { } legacy)
+        {
+            return MaterialFor(inf, record);
+        }
+
+        if (sampler == 1)
+        {
+            _mirroredSampler = true;
+        }
+
+        _materials.Add(new SceneMaterial(name, Vector4.One, new SceneTextureBinding(legacy, sampler),
+            alphaMode: transparent is null ? SceneAlphaMode.Opaque : SceneAlphaMode.Mask, alphaCutoff: 0.5f,
+            doubleSided: true, unlit: true));
+        var index = _materials.Count - 1;
+        _litByKey.Add(name, index);
+        _materialRows.Add(new JsonObject
+        {
+            ["name"] = name,
+            ["file"] = null,
+            ["setIndex"] = null,
+            ["image"] = legacy,
+            ["sourceImage"] = bound,
+            ["textured"] = true,
+            ["alphaMode"] = transparent is null ? "opaque" : "mask",
+            ["lighting"] = "palette-light",
+            ["group"] = ArenaScenePaletteLight.GroupName(group),
+            ["rule"] = ArenaScenePaletteLight.RuleId,
+            ["reason"] = null,
+            ["uses"] = new JsonArray()
+        });
+        _pending.Add(new LitMaterial(index, name, legacy, sampler, group, transparent));
+        Note(index, inf.RequestedName, record);
+        return index;
+    }
+
+    /// <summary>The decoded index image of every legacy PNG a programmed material binds.</summary>
+    /// <returns>The images.</returns>
+    public IReadOnlyList<ScenePaletteIndexImage> LitIndexImages()
+    {
+        var images = new List<ScenePaletteIndexImage>(_legacyDigests.Count);
+        foreach (var index in _legacyDigests.Keys)
+        {
+            images.Add(ScenePaletteIndexImage.Decode(_images[index].LegacyContent));
+        }
+
+        return images;
+    }
+
+    /// <summary>Gives every programmed material its program (<see cref="LitMaterialFor" />), once the environment exists.</summary>
+    /// <param name="program">The program of a group, a base image digest and a transparent index.</param>
+    public void FinishPaletteLight(Func<ArenaSceneLightGroup, string, int?, ScenePaletteLightProgram> program)
+    {
+        ArgumentNullException.ThrowIfNull(program);
+        foreach (var material in _pending)
+        {
+            _materials[material.Index] = ScenePaletteLightMaterials.Create(material.Name,
+                new SceneTextureBinding(material.Image, material.Sampler),
+                program(material.Group, _legacyDigests[material.Image], material.Transparent), doubleSided: true);
+        }
+    }
+
+    /// <summary>
+    ///     Whether an image can carry a program: decoded through PAL.COL (opaque or keyed, never an embedded palette) with
+    ///     its indexed PNG.
+    /// </summary>
+    private bool Programmable(int image)
+    {
+        return _images[image].Source is { StandardPayload: not null, PaletteIndex: { } palette } &&
+               (palette == _paletteIndex || palette == _keyedPaletteIndex);
+    }
+
+    /// <summary>
+    ///     The legacy-PNG copy of a source image a programmed material binds, created once and charged to the pixel budget;
+    ///     null, with <see cref="PaletteLightRefusal" />, when it does not fit.
+    /// </summary>
+    private int? LegacyImage(int source)
+    {
+        if (_legacyBySource.TryGetValue(source, out var known))
+        {
+            return known;
+        }
+
+        var standard = _images[source].Source!.StandardPayload!;
+        var charge = ArenaScenePaletteLight.LegacyCharge(standard);
+        if (charge > ArenaSceneMemory.TextureWorkingAllowance - _chargedBytes)
+        {
+            PaletteLightRefusal ??= string.Create(CultureInfo.InvariantCulture,
+                $"the palette light copy of {_images[source].Name} ({charge} bytes with its index image) exceeds what is " +
+                $"left of the {ArenaSceneMemory.TextureWorkingAllowance}-byte scene texture budget");
+            return null;
+        }
+
+        _chargedBytes += charge;
+        _legacyCharged += charge;
+        var png = standard.Payload.CopyContent();
+        _images.Add(new SceneImage(_images[source].Name + " palette light", png));
+        var index = _images.Count - 1;
+        _legacyBySource.Add(source, index);
+        _legacyDigests.Add(index, Convert.ToHexStringLower(SHA256.HashData(png)));
+        return index;
+    }
 
     /// <summary>The material a face of an assembly record draws with, created on first use.</summary>
     /// <param name="inf">The .INF the level resolved its slots through.</param>
@@ -808,4 +1017,14 @@ internal sealed class ArenaSceneTextures
             colorSpaceEvidence: XnGineModelTextures.ColorSpaceEvidence,
             alphaMeaning: transparent ? SceneAlphaMeaning.Straight : SceneAlphaMeaning.Opaque, layout: "row-major");
     }
+
+    /// <summary>A programmed material waiting for its program.</summary>
+    /// <param name="Index">Its material index.</param>
+    /// <param name="Name">Its name.</param>
+    /// <param name="Image">The legacy PNG image it binds.</param>
+    /// <param name="Sampler">Its sampler (1 mirrors a chasm surface).</param>
+    /// <param name="Group">Its light group.</param>
+    /// <param name="Transparent">0 for a keyed face, else null.</param>
+    private sealed record LitMaterial(int Index, string Name, int Image, int Sampler, ArenaSceneLightGroup Group,
+        int? Transparent);
 }

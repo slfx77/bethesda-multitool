@@ -43,8 +43,38 @@ internal static class NativeOffscreenCapture
         }
     }
 
+    /// <summary>
+    ///     Adopts an already acquired source owner into a source-coordinate input drawn with an application draw route (the
+    ///     classic world capture's palette light route, as Explore &gt; Maps' presenter draws it), releasing the owner when
+    ///     adoption fails.
+    /// </summary>
+    /// <param name="scene">The immutable admitted document, used directly; its default scene is prepared.</param>
+    /// <param name="sourceOwner">An optional source lease the input retains until native retirement.</param>
+    /// <param name="drawRouteFactory">Creates the route for exactly <paramref name="scene" />; Shared owns each route.</param>
+    /// <returns>One native-owned input, including ownership of the lease.</returns>
+    /// <exception cref="ArgumentNullException">The document or factory is null; a lease is released first.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The default scene index is invalid; a lease is released first.</exception>
+    internal static async Task<NativeSceneInput> AdoptInSourceCoordinatesAsync(ModelDocument scene,
+        IAsyncDisposable? sourceOwner, Func<INativeSceneDrawRoute> drawRouteFactory)
+    {
+        try
+        {
+            return NativeSceneInput.CreateInSourceCoordinates(scene, drawRouteFactory, scene.DefaultSceneIndex,
+                sourceOwner);
+        }
+        catch
+        {
+            if (sourceOwner is not null) await sourceOwner.DisposeAsync().ConfigureAwait(false);
+            throw;
+        }
+    }
+
     /// <summary>Returns owned pixels only after native retirement, preserving capture and cleanup failures together.</summary>
-    /// <param name="acquire">The input factory, invoked by native preparation; it should go through <see cref="AdoptInSourceCoordinatesAsync" />.</param>
+    /// <param name="acquire">
+    ///     The input factory, invoked by native preparation; it should go through
+    ///     <see cref="AdoptInSourceCoordinatesAsync(ModelDocument, IAsyncDisposable)" /> or
+    ///     <see cref="AdoptInSourceCoordinatesAsync(ModelDocument, IAsyncDisposable, Func{INativeSceneDrawRoute})" />.
+    /// </param>
     /// <param name="request">Fixed bounded output, camera, appearance, and allocation policy.</param>
     /// <param name="token">Cooperative cancellation; disposal itself is not canceled.</param>
     /// <returns>The detached RGBA image after successful capture-owner disposal.</returns>

@@ -1,6 +1,7 @@
 using System.Numerics;
 using BethesdaMultitool.Core.AssetBrowse;
 using BethesdaMultitool.Core.Games;
+using BethesdaMultitool.Core.Modeling.Scene.Battlespire;
 using BethesdaMultitool.Core.Worlds;
 using BethesdaMultitool.Core.Worlds.Battlespire;
 using BethesdaMultitool.Tests.Helpers;
@@ -170,7 +171,10 @@ public sealed class BattlespireWorldRetailTests
     ///     Explore's own path reaches the source: <c>AssetBrowseSession.TryOpenGameRoot</c> on the install root names
     ///     Battlespire; the registry's source over it lists the 48 levels, finds L9 by its browsed BS6.BSA entry, describes
     ///     the restart marker it opens at (FLAD 19, world position (-236, 208, -734)), and its model, through the scene reader
-    ///     and the companions, is one scene named L9 holding its 15 placements.
+    ///     and the companions, is one scene named L9 holding its 15 placements. The source opens with the palette light
+    ///     registry attached, so the model is drawn by palette light programs and each placement node carries its record's
+    ///     placement name (OBJD category 11), not the unlit read's <c>object:k</c> (the near miss: a source that drew the
+    ///     variants).
     /// </summary>
     [Fact]
     public async Task ExploreSession_OpensL9ThroughTheRegistry()
@@ -209,7 +213,11 @@ public sealed class BattlespireWorldRetailTests
             token);
         Assert.NotNull(model);
         Assert.Equal("L9", model.Scenes[model.DefaultSceneIndex].Name);
-        Assert.Equal(15, model.Nodes.Count(static node => node.Name.StartsWith("object:", StringComparison.Ordinal)));
+        Assert.Equal(15, model.Nodes.Count(static node =>
+            WorldScenePlacementName.TryParse(node.Name, out var instance, out var ordinal) && ordinal == 0 &&
+            instance >> 56 == Bs6ScenePaletteLight.PlacementCategory));
+        Assert.DoesNotContain(model.Nodes, static node => node.Name.StartsWith("object:", StringComparison.Ordinal));
+        Assert.Contains(model.Materials, static material => material.Source?.PaletteLight is not null);
     }
 
     private static BattlespireWorldSource OpenRetail()

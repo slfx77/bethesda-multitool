@@ -79,11 +79,27 @@ internal static class ArenaSceneDocuments
     public static Task<ArenaSceneRead> ReadMifLevelAsync(ClassicModelCompanions companions, ModelSourceItem item,
         string fileName, byte[] bytes, int levelIndex, CancellationToken cancellationToken)
     {
+        return ReadMifLevelAsync(companions, item, fileName, bytes, levelIndex, null, cancellationToken);
+    }
+
+    /// <summary>Reads one level of a <c>.MIF</c> as its own document, lit by palette light programs when asked.</summary>
+    /// <param name="companions">The install's companions.</param>
+    /// <param name="item">The map's occurrence.</param>
+    /// <param name="fileName">The map's file name; its stem names the document and labels the level.</param>
+    /// <param name="bytes">The map's bytes.</param>
+    /// <param name="levelIndex">The level.</param>
+    /// <param name="light">The world view's palette light request (<see cref="ArenaScenePaletteLight" />), or null.</param>
+    /// <param name="cancellationToken">Cancels the read.</param>
+    /// <returns>The read.</returns>
+    public static Task<ArenaSceneRead> ReadMifLevelAsync(ClassicModelCompanions companions, ModelSourceItem item,
+        string fileName, byte[] bytes, int levelIndex, ArenaSceneLightRequest? light,
+        CancellationToken cancellationToken)
+    {
         ArgumentNullException.ThrowIfNull(fileName);
         var source = ArenaMifSceneSource.Read(bytes, fileName, cancellationToken);
         return ReadAsync(companions, item, bytes, (occurrence, context) =>
             ArenaMifSceneModelReader.CreateInputs(source, fileName, occurrence.Reference, context.NativeDetail,
-                levelIndex), cancellationToken);
+                levelIndex) with { Light = light }, cancellationToken);
     }
 
     /// <summary>Reads one <c>.RMD</c> wilderness chunk, textured through the default wilderness .INF.</summary>
@@ -96,11 +112,27 @@ internal static class ArenaSceneDocuments
     public static Task<ArenaSceneRead> ReadRmdChunkAsync(ClassicModelCompanions companions, ModelSourceItem item,
         string fileName, byte[] bytes, CancellationToken cancellationToken)
     {
+        return ReadRmdChunkAsync(companions, item, fileName, bytes, null, cancellationToken);
+    }
+
+    /// <summary>Reads one <c>.RMD</c> wilderness chunk, lit by palette light programs when asked.</summary>
+    /// <param name="companions">The install's companions.</param>
+    /// <param name="item">The chunk's occurrence.</param>
+    /// <param name="fileName">The chunk's file name; its stem names the document and the level.</param>
+    /// <param name="bytes">The chunk's bytes.</param>
+    /// <param name="light">The world view's palette light request, or null.</param>
+    /// <param name="cancellationToken">Cancels the read.</param>
+    /// <returns>The read.</returns>
+    public static Task<ArenaSceneRead> ReadRmdChunkAsync(ClassicModelCompanions companions, ModelSourceItem item,
+        string fileName, byte[] bytes, ArenaSceneLightRequest? light, CancellationToken cancellationToken)
+    {
         ArgumentNullException.ThrowIfNull(fileName);
         var source = ArenaRmdSceneSource.Read(bytes, fileName, cancellationToken);
         return ReadAsync(companions, item, bytes, (occurrence, context) =>
-            ArenaRmdSceneModelReader.CreateInputs(source, fileName, occurrence.Reference, context.NativeDetail),
-            cancellationToken);
+            ArenaRmdSceneModelReader.CreateInputs(source, fileName, occurrence.Reference, context.NativeDetail) with
+            {
+                Light = light
+            }, cancellationToken);
     }
 
     /// <summary>Reads a generated city or wilderness window: one level, no map markers, its own native row.</summary>
@@ -113,8 +145,24 @@ internal static class ArenaSceneDocuments
     public static Task<ArenaSceneRead> ReadGeneratedAsync(ClassicModelCompanions companions, ModelSourceItem item,
         byte[] planeBytes, ArenaSceneGeneratedLevel level, CancellationToken cancellationToken)
     {
+        return ReadGeneratedAsync(companions, item, planeBytes, level, null, cancellationToken);
+    }
+
+    /// <summary>Reads a generated city or wilderness window, lit by palette light programs when asked.</summary>
+    /// <param name="companions">The install's companions.</param>
+    /// <param name="item">The level's occurrence, over <paramref name="planeBytes" />.</param>
+    /// <param name="planeBytes">The level's planes (<see cref="PlaneBytes" />).</param>
+    /// <param name="level">The level.</param>
+    /// <param name="light">The world view's palette light request, or null.</param>
+    /// <param name="cancellationToken">Cancels the read.</param>
+    /// <returns>The read.</returns>
+    public static Task<ArenaSceneRead> ReadGeneratedAsync(ClassicModelCompanions companions, ModelSourceItem item,
+        byte[] planeBytes, ArenaSceneGeneratedLevel level, ArenaSceneLightRequest? light,
+        CancellationToken cancellationToken)
+    {
         ArgumentNullException.ThrowIfNull(level);
-        return ReadAsync(companions, item, planeBytes, (_, _) => GeneratedInputs(level, planeBytes), cancellationToken);
+        return ReadAsync(companions, item, planeBytes,
+            (_, _) => GeneratedInputs(level, planeBytes) with { Light = light }, cancellationToken);
     }
 
     /// <summary>Reads one level of a generated random dungeon, with its generation row and diagnostic.</summary>
@@ -130,11 +178,30 @@ internal static class ArenaSceneDocuments
         byte[] planeBytes, ArenaSceneGeneratedLevel level, ArenaRandomDungeon dungeon, JsonObject seedInputs,
         CancellationToken cancellationToken)
     {
+        return ReadRandomDungeonAsync(companions, item, planeBytes, level, dungeon, seedInputs, null,
+            cancellationToken);
+    }
+
+    /// <summary>Reads one level of a generated random dungeon, lit by palette light programs when asked.</summary>
+    /// <param name="companions">The install's companions.</param>
+    /// <param name="item">The level's occurrence, over <paramref name="planeBytes" />.</param>
+    /// <param name="planeBytes">The level's planes (<see cref="PlaneBytes" />).</param>
+    /// <param name="level">The level, with its parsed-level form.</param>
+    /// <param name="dungeon">The generated dungeon.</param>
+    /// <param name="seedInputs">What the dungeon's seed was computed from, for its row.</param>
+    /// <param name="light">The world view's palette light request, or null.</param>
+    /// <param name="cancellationToken">Cancels the read.</param>
+    /// <returns>The read.</returns>
+    public static Task<ArenaSceneRead> ReadRandomDungeonAsync(ClassicModelCompanions companions, ModelSourceItem item,
+        byte[] planeBytes, ArenaSceneGeneratedLevel level, ArenaRandomDungeon dungeon, JsonObject seedInputs,
+        ArenaSceneLightRequest? light, CancellationToken cancellationToken)
+    {
         ArgumentNullException.ThrowIfNull(level);
         ArgumentNullException.ThrowIfNull(dungeon);
         ArgumentNullException.ThrowIfNull(seedInputs);
         return ReadAsync(companions, item, planeBytes,
-            (_, _) => RandomDungeonInputs(level, planeBytes, dungeon, seedInputs), cancellationToken);
+            (_, _) => RandomDungeonInputs(level, planeBytes, dungeon, seedInputs) with { Light = light },
+            cancellationToken);
     }
 
     /// <summary>A level's three planes as little-endian words, FLOR then MAP1 then MAP2.</summary>

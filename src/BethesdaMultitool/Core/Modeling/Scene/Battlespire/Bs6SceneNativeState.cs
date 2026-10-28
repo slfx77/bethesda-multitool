@@ -99,8 +99,12 @@ internal static class Bs6SceneNativeState
     /// <summary>The placements row.</summary>
     /// <param name="level">The parsed level.</param>
     /// <param name="objectMeshes">Per OBJD, its mesh resolution, or null when its IDFI is out of range.</param>
+    /// <param name="placementNames">
+    ///     Whether the read named its OBJDs for palette light records (<see cref="Bs6SceneComposition.PlacementIdentity" />).
+    /// </param>
     /// <returns>The row.</returns>
-    public static SceneNativeState Placements(Bs6SceneLevel level, IReadOnlyList<Bs6SceneMesh?> objectMeshes)
+    public static SceneNativeState Placements(Bs6SceneLevel level, IReadOnlyList<Bs6SceneMesh?> objectMeshes,
+        bool placementNames = false)
     {
         ArgumentNullException.ThrowIfNull(level);
         ArgumentNullException.ThrowIfNull(objectMeshes);
@@ -121,7 +125,9 @@ internal static class Bs6SceneNativeState
                 ["posi"] = Vector(placed.Position),
                 ["angs"] = Vector(placed.Angles),
                 ["sele"] = placed.Selected,
-                ["identity"] = mesh is { IsResolved: true } ? Bs6SceneComposition.ObjectIdentity(k) : null,
+                ["identity"] = mesh is { IsResolved: true }
+                    ? Bs6SceneComposition.PlacementIdentity(k, placementNames)
+                    : null,
                 ["reason"] = !inRange
                     ? "IDFI indexes outside the level's mesh list"
                     : mesh is { IsResolved: true } ? null : mesh?.Reason

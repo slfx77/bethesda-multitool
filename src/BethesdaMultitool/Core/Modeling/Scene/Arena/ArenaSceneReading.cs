@@ -43,6 +43,19 @@ namespace BethesdaMultitool.Core.Modeling.Scene.Arena;
 ///         Inspection (<see cref="ModelReadPurpose.Inspection" />) decodes no pixel: the images and flat sprites are
 ///         described from their headers alone and never reach the codec.
 ///     </para>
+///     <para>
+///         Palette light (adoption 7.2, <see cref="ArenaScenePaletteLight" />): when the inputs carry the world view's
+///         request (<see cref="ArenaSceneInputs.Light" />) and the read is a one-level, non-inspection read, the level's
+///         state is its interior's (<see cref="ArenaSceneLightMoment.Interior" />) or the exterior's moment from the
+///         request; the level's faces then split by light group (<see cref="ArenaSceneGeometry.LitPrimitives" />), its
+///         slots and flats take programmed materials, the environment is built, the document is checked with
+///         <see cref="ScenePaletteLightValidation.CheckDocument" /> and only then published. A refusal before the build (an
+///         exterior without a moment, an inspection read, several levels) reads unlit in the same pass; a failure after
+///         it (a light table or PAL.COL missing, a legacy copy over its pixel budget, a check failing) reads again unlit;
+///         both say why in the <see cref="ArenaScenePaletteLight.DiagnosticCode" /> diagnostic and in a
+///         <see cref="ArenaScenePaletteLight.RowKind" /> row whose <c>drawn</c> is false (the Inspection reads its lighting
+///         line from that row). A read without a request carries neither.
+///     </para>
 /// </remarks>
 internal static class ArenaSceneReading
 {
@@ -118,19 +131,67 @@ internal static class ArenaSceneReading
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(codec);
         ArgumentNullException.ThrowIfNull(inputs);
+        if (inputs.Light is not { } request)
+        {
+            return Completed(Build(item, context, codec, inputs, null, null, cancellationToken));
+        }
+
+        var refusal = ArenaScenePaletteLight.Refusal(inputs, context.Purpose);
+        if (refusal is null)
+        {
+            var lit = Build(item, context, codec, inputs, request, null, cancellationToken);
+            if (lit.Environment is { } environment)
+            {
+                request.Publish(environment);
+                return Completed(lit);
+            }
+
+            if (lit.Failure is null)
+            {
+                return Completed(lit);
+            }
+
+            refusal = lit.Failure;
+        }
+
+        return Completed(Build(item, context, codec, inputs, null, refusal, cancellationToken));
+    }
+
+    /// <summary>
+    ///     One pass of the read (see the type remarks): lit when <paramref name="request" /> is given and the level's state
+    ///     resolves, unlit otherwise, <paramref name="notLit" /> naming why the lighting is not drawn.
+    /// </summary>
+    private static BuildResult Build(ModelSourceItem item, ModelReadContext context, IArenaSceneTextureCodec codec,
+        ArenaSceneInputs inputs, ArenaSceneLightRequest? request, string? notLit, CancellationToken cancellationToken)
+    {
         var store = new XnGineCompanionFiles(item, context, ArenaSceneMemory.SceneCompanionAllowance, cancellationToken);
+        ArenaSceneLightMoment? moment = null;
         var infs = new ArenaSceneInfs(store);
         var textures = new ArenaSceneTextures(context, store, codec, cancellationToken);
         var meshes = new List<SceneMesh>(inputs.Levels.Count);
         var built = new List<BuiltLevel>(inputs.Levels.Count);
+        var split = new LitSplit();
         foreach (var level in inputs.Levels)
         {
             cancellationToken.ThrowIfCancellationRequested();
             var inf = infs.Resolve(level);
+            if (request is not null && moment is null && notLit is null)
+            {
+                (moment, notLit) = MomentOf(request, level, inf);
+            }
+
             var assembly = ArenaSceneAssembler.Assemble(level.Planes, inf.Textures, level.Kind, level.Label,
                 waterLines: textures.WaterLines(inf));
-            var (faces, ceiling) = ArenaSceneGeometry.Primitives(assembly, level.Label,
-                record => textures.MaterialFor(inf, record), cancellationToken);
+            var (faces, ceiling) = moment is not null
+                ? ArenaSceneGeometry.LitPrimitives(assembly, level.Label,
+                    (record, group) => textures.LitMaterialFor(inf, record, group), cancellationToken)
+                : ArenaSceneGeometry.Primitives(assembly, level.Label, record => textures.MaterialFor(inf, record),
+                    cancellationToken);
+            if (moment is not null)
+            {
+                split.Add(assembly, faces, ceiling);
+            }
+
             int? meshIndex = null;
             if (faces.Count > 0)
             {
@@ -151,6 +212,11 @@ internal static class ArenaSceneReading
         // The flats' elements follow the voxel faces' (see the type remarks).
         var flats = new ArenaSceneFlats(context, store, codec, textures.Images.Count, textures.Materials.Count,
             textures.Palettes.Count, textures.Samplers.Count, meshes.Count, cancellationToken);
+        if (moment is not null)
+        {
+            flats.EnablePaletteLight();
+        }
+
         var scenes = new List<SceneDefinition>(inputs.Levels.Count);
         var nodes = new List<SceneNode>(inputs.Levels.Count);
         var results = new List<ArenaSceneLevelResult>(inputs.Levels.Count);
@@ -198,6 +264,29 @@ internal static class ArenaSceneReading
             results[k] = result with { CeilingNodeIndex = ceilingNode, CeilingMeshIndex = ceilingMesh };
         }
 
+        ScenePaletteLightEnvironment? environment = null;
+        var lightRows = new List<SceneNativeState>();
+        var lightDiagnostics = new List<SceneDiagnostic>();
+        if (moment is not null)
+        {
+            var (lit, failure) = Light(store, textures, flats, moment, inputs.Levels[0].Planes.Width, split, lightRows,
+                lightDiagnostics);
+            if (failure is not null)
+            {
+                return new BuildResult(null, results, null, failure);
+            }
+
+            environment = lit;
+        }
+        else if (notLit is not null)
+        {
+            lightDiagnostics.Add(ArenaSceneDiagnostics.Create(ArenaScenePaletteLight.DiagnosticCode,
+                ArenaScenePaletteLight.NotDrawnNote(notLit)));
+            lightRows.Add(new SceneNativeState(new SceneElementRef(SceneElementKind.Document),
+                ArenaScenePaletteLight.RowKind, ArenaScenePaletteLight.PayloadVersion,
+                ArenaScenePaletteLight.NotDrawnRow(notLit).ToJsonString()));
+        }
+
         var native = new List<SceneNativeState> { inputs.SourceRow };
         native.AddRange(results.Select(ArenaSceneNativeState.Level));
         native.AddRange(infs.Resolved.Select(inf => ArenaSceneNativeState.Inf(inf, context.NativeDetail)));
@@ -211,9 +300,11 @@ internal static class ArenaSceneReading
 
         native.AddRange(textures.Rows());
         native.AddRange(flats.Rows());
+        native.AddRange(lightRows);
         var diagnostics = new List<SceneDiagnostic>(inputs.SourceDiagnostics);
         diagnostics.AddRange(Diagnostics(results, textures, markers));
         diagnostics.AddRange(flats.Diagnostics());
+        diagnostics.AddRange(lightDiagnostics);
         var document = new ModelDocument(inputs.FormatId, inputs.Name, scenes, nodes, meshes,
             materials: textures.Materials.Concat(flats.Materials), images: textures.Images.Concat(flats.Images),
             samplers: textures.Samplers.Concat(flats.Samplers),
@@ -226,7 +317,123 @@ internal static class ArenaSceneReading
         {
             SourceProvenance = new SceneSourceProvenance(item.Reference.Path, inputs.Sha256)
         };
-        return (document, results);
+        if (environment is { } validated)
+        {
+            var problems = ScenePaletteLightValidation.CheckDocument(document,
+                id => string.Equals(id, validated.Id, StringComparison.Ordinal) ? validated : null);
+            if (problems.Count > 0)
+            {
+                return new BuildResult(null, results, null,
+                    "the palette light programs do not validate: " + string.Join(" ", problems));
+            }
+        }
+
+        return new BuildResult(document, results, environment, null);
+    }
+
+    /// <summary>The document and levels of a pass that built one.</summary>
+    private static (ModelDocument Document, IReadOnlyList<ArenaSceneLevelResult> Levels) Completed(BuildResult result)
+    {
+        return (result.Document ?? throw new InvalidOperationException(
+            "An Arena scene pass without palette light failed: " + result.Failure), result.Levels);
+    }
+
+    /// <summary>
+    ///     A level's light state for a request: an interior's own (fog or not, from its .INF), an exterior's the request's
+    ///     moment, or why an exterior has none.
+    /// </summary>
+    private static (ArenaSceneLightMoment? Moment, string? Reason) MomentOf(ArenaSceneLightRequest request,
+        ArenaSceneLevel level, ArenaSceneInf inf)
+    {
+        if (!ArenaFlatRules.IsExterior(level.Kind, level.MifLevel is { Map2.Length: > 0 }))
+        {
+            return (ArenaSceneLightMoment.Interior(inf.Textures.Ceiling.FogInterior), null);
+        }
+
+        return request.Exterior is { } exterior
+            ? (exterior, null)
+            : (null, request.ExteriorReason ??
+                     "an exterior's light follows the moment its sky shows, and this exterior has none");
+    }
+
+    /// <summary>
+    ///     Builds a lit pass's environment and gives every programmed material its program (see the type remarks): the
+    ///     LGT of the state (NORMAL.LGT, or FOG.LGT in fog), PAL.COL as the textures expand it, the flats' lights and every
+    ///     programmed image; adds the native row and the drawn diagnostic.
+    /// </summary>
+    private static (ScenePaletteLightEnvironment? Environment, string? Failure) Light(XnGineCompanionFiles store,
+        ArenaSceneTextures textures, ArenaSceneFlats flats, ArenaSceneLightMoment moment, int width, LitSplit split,
+        List<SceneNativeState> rows, List<SceneDiagnostic> diagnostics)
+    {
+        if (textures.PaletteLightRefusal is { } textureBudget)
+        {
+            return (null, textureBudget);
+        }
+
+        var lightName = moment.Fog ? ArenaScenePaletteLight.FogLightFileName : ArenaSkyRules.NormalLightFileName;
+        var lightFile = store.TryRead(lightName, out var reason);
+        if (lightFile is null)
+        {
+            return (null, lightName + " is unavailable: " + reason);
+        }
+
+        ArenaLightTable table;
+        try
+        {
+            table = ArenaLightTable.Parse(lightFile.Bytes);
+        }
+        catch (InvalidDataException error)
+        {
+            return (null, lightFile.FileName + " does not read as a light table: " + error.Message);
+        }
+
+        if (textures.ColPalette() is not { } palette)
+        {
+            return (null, textures.PaletteReason ?? "PAL.COL is unavailable");
+        }
+
+        try
+        {
+            var flatDigests = flats.PrepareLegacyImages();
+            if (flats.PaletteLightRefusal is { } flatBudget)
+            {
+                return (null, flatBudget);
+            }
+
+            var id = ArenaScenePaletteLight.EnvironmentId(moment, width, lightFile.Sha256, palette, flats.LightSources,
+                textures.LitImageDigests.Concat(flatDigests));
+            var images = new List<ScenePaletteIndexImage>(textures.LitIndexImages());
+            images.AddRange(flats.LitIndexImages());
+            var environment = ArenaScenePaletteLight.Environment(id, width, moment, table, lightFile, palette,
+                flats.LightSources, images);
+
+            ScenePaletteLightProgram Program(ArenaSceneLightGroup group, string digest, int? transparent)
+            {
+                return ArenaScenePaletteLight.Program(group, moment, id, digest, transparent);
+            }
+
+            textures.FinishPaletteLight(Program);
+            flats.FinishPaletteLight(Program);
+            var counts = new Dictionary<ArenaSceneLightGroup, int>();
+            foreach (var (group, count) in textures.LitCounts.Concat(flats.LitCounts))
+            {
+                counts[group] = counts.GetValueOrDefault(group) + count;
+            }
+
+            var cost = new ArenaSceneLightCost(textures.LitImageDigests.Count + flatDigests.Count,
+                textures.LitLegacyBytes + flats.LitLegacyBytes, split.StreamBytes, split.Primitives, split.Unsplit);
+            rows.Add(new SceneNativeState(new SceneElementRef(SceneElementKind.Document), ArenaScenePaletteLight.RowKind,
+                ArenaScenePaletteLight.PayloadVersion,
+                ArenaScenePaletteLight.Row(environment, moment, lightFile, flats.LightSources, counts, cost)
+                    .ToJsonString()));
+            diagnostics.Add(ArenaSceneDiagnostics.Create(ArenaScenePaletteLight.DiagnosticCode,
+                ArenaScenePaletteLight.DrawnNote(moment, environment, counts.Values.Sum())));
+            return (environment, null);
+        }
+        catch (Exception error) when (error is ArgumentException or InvalidDataException)
+        {
+            return (null, "the palette light environment does not build: " + error.Message);
+        }
     }
 
     private static List<SceneDiagnostic> Diagnostics(IReadOnlyList<ArenaSceneLevelResult> results,
@@ -363,4 +570,51 @@ internal static class ArenaSceneReading
         int? MeshIndex,
         int Triangles,
         IReadOnlyList<ScenePrimitive> Ceiling);
+
+    /// <summary>
+    ///     What a lit pass's light groups add to the faces (<see cref="ArenaSceneLightCost" />): the primitives, those the
+    ///     same sub-meshes make unlit (a face and a ceiling primitive per sub-mesh holding each) and the inner-side streams.
+    /// </summary>
+    private sealed class LitSplit
+    {
+        public long StreamBytes { get; private set; }
+
+        public int Primitives { get; private set; }
+
+        public int Unsplit { get; private set; }
+
+        public void Add(ArenaSceneAssembly assembly, IReadOnlyList<ScenePrimitive> faces,
+            IReadOnlyList<ScenePrimitive> ceiling)
+        {
+            Primitives += faces.Count + ceiling.Count;
+            foreach (var primitive in faces.Concat(ceiling))
+            {
+                foreach (var stream in primitive.Attributes)
+                {
+                    if (string.Equals(stream.Name, ArenaScenePaletteLight.InnerSideStream, StringComparison.Ordinal))
+                    {
+                        StreamBytes += (long)stream.Count * 2 * sizeof(int);
+                    }
+                }
+            }
+
+            for (var subMesh = 0; subMesh < assembly.Mesh.SubMeshes.Count; subMesh++)
+            {
+                var quads = assembly.Mesh.SubMeshes[subMesh].Vertices.Count / 4;
+                var ceilingQuads = subMesh < assembly.CeilingQuads.Count ? assembly.CeilingQuads[subMesh].Count : 0;
+                Unsplit += (quads > ceilingQuads ? 1 : 0) + (ceilingQuads > 0 ? 1 : 0);
+            }
+        }
+    }
+
+    /// <summary>What one pass built: the document, or why a lit pass must be read again unlit.</summary>
+    /// <param name="Document">The document, or null after a lit pass failed.</param>
+    /// <param name="Levels">What each level built.</param>
+    /// <param name="Environment">The validated environment of a lit pass, or null.</param>
+    /// <param name="Failure">Why a lit pass failed after its build, or null.</param>
+    private sealed record BuildResult(
+        ModelDocument? Document,
+        IReadOnlyList<ArenaSceneLevelResult> Levels,
+        ScenePaletteLightEnvironment? Environment,
+        string? Failure);
 }

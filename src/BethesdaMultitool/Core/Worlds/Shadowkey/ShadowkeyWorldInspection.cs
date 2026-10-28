@@ -29,7 +29,8 @@ namespace BethesdaMultitool.Core.Worlds.Shadowkey;
 ///     </para>
 ///     <para>
 ///         <b>Scene.</b> A Shadowkey scene places the zone's geometry (<see cref="ShadowkeyWorldLegend.GeometryElement" />),
-///         described by its grid file, how its tiles are drawn (textured as 6r51.app draws them, the light per triangle), its
+///         described by its grid file, how its tiles are drawn (textured as 6r51.app draws them; the light per triangle, or,
+///         while the source draws palette light programs, the vertex light of <see cref="PaletteLitLight" />), its
 ///         light and faces, its placements, the placement mirror, the walk, the screen background its document declares (the
 ///         black frame clear, <see cref="ShadowkeyWorldSceneBuilder.FrameClear" />) and where the scene opened; and one
 ///         instance per created placement, carrying the placement's marker identity, described as its marker is (category
@@ -52,6 +53,23 @@ internal static class ShadowkeyWorldInspection
     /// <summary>How the scene's light is drawn.</summary>
     public const string Light =
         "the cell corner lights at zero view distance: no fog, no depth falloff, no player light";
+
+    /// <summary>
+    ///     How the scene's tiles are drawn while the source draws the vertex light program (a palette light publisher is
+    ///     attached: Explore &gt; Maps and the classic capture).
+    /// </summary>
+    public const string PaletteLitTileTexturing =
+        "textured as 6r51.app draws them: each face's own .sur row (a wall the neighbor's band slot), generated " +
+        "texture coordinates and the corner nudges; each texture drawn by a Shared palette light program through the " +
+        ".zlu (unless the zone's terrain row names a fallback to the per-triangle light-row images)";
+
+    /// <summary>How the scene's light is drawn while the source draws the vertex light program.</summary>
+    public const string PaletteLitLight =
+        "6r51.app's vertex light: the stored cell light minus half the view depth plus the player light by Chebyshev " +
+        "cell distance (camera +0x228 in its default state, Assumed), clamped once to [0x400, 0x3F00], row (L >> 8) + " +
+        "k, interpolated per pixel (the game draws a shallow span at one row: read, not emulated), and the .zfg fog per " +
+        "pixel by view depth; not drawn: the texel mask by depth, the far rasterizers' affine spans, entity flicker, " +
+        "the full-bright and quarter-light states, the placed meshes' light and fog";
 
     /// <summary>The category a placed row's scene instance is described under.</summary>
     public const string PlacementCategory = "Placement";
@@ -104,14 +122,16 @@ internal static class ShadowkeyWorldInspection
     /// <summary>The scene presentation of an entry, describing its one geometry element.</summary>
     /// <param name="entry">The entry, which offers a scene.</param>
     /// <param name="scene">The entry's scene (<see cref="ShadowkeyWorldSceneBuilder" />).</param>
+    /// <param name="paletteLights">Whether its zone terrain is drawn by palette light programs (a publisher is attached).</param>
     /// <returns>The presentation.</returns>
-    public static WorldScenePresentation ScenePresentation(WorldEntry entry, ShadowkeyWorldSceneResult scene)
+    public static WorldScenePresentation ScenePresentation(WorldEntry entry, ShadowkeyWorldSceneResult scene,
+        bool paletteLights = false)
     {
         ArgumentNullException.ThrowIfNull(entry);
         ArgumentNullException.ThrowIfNull(scene);
         return new WorldScenePresentation(entry, scene.Document)
         {
-            DescribeElement = element => DescribeSceneElement(entry, scene, element)
+            DescribeElement = element => DescribeSceneElement(entry, scene, element, paletteLights)
         };
     }
 
@@ -168,9 +188,10 @@ internal static class ShadowkeyWorldInspection
     /// <param name="entry">The entry the scene belongs to.</param>
     /// <param name="scene">The scene.</param>
     /// <param name="elementId">The element identity.</param>
+    /// <param name="paletteLights">Whether its zone terrain is drawn by palette light programs (a publisher is attached).</param>
     /// <returns>The geometry's or a placement's details, or null.</returns>
     public static MapInspectionDetails? DescribeSceneElement(WorldEntry entry, ShadowkeyWorldSceneResult scene,
-        ulong elementId)
+        ulong elementId, bool paletteLights = false)
     {
         ArgumentNullException.ThrowIfNull(entry);
         ArgumentNullException.ThrowIfNull(scene);
@@ -197,12 +218,13 @@ internal static class ShadowkeyWorldInspection
 
         var culture = CultureInfo.InvariantCulture;
         var starts = zone.Placements.Count(static entity => entity.EntityId == 1);
+        var (tiles, light) = paletteLights ? LightText(ShadowkeyPaletteLightEnvironment.Program) : (TileTexturing, Light);
         var properties = new List<KeyValuePair<string, string>>(11)
         {
             Property("Category", GeometryCategory),
             Property("Zone file", zone.GridFileName ?? zone.Stem),
-            Property("Tiles", TileTexturing),
-            Property("Light", Light),
+            Property("Tiles", tiles),
+            Property("Light", light),
             Property("Faces", Faces),
             Property("Placements", string.Create(culture,
                 $"{state.CreatedResolved} placements are separate instances (click one to inspect it); {starts} " +
@@ -215,6 +237,17 @@ internal static class ShadowkeyWorldInspection
             Property("Element ID", ElementId(elementId))
         };
         return new MapInspectionDetails(entry.Label, properties);
+    }
+
+    /// <summary>
+    ///     The Tiles and Light lines of a zone whose terrain draws <paramref name="program" />: the vertex light's, or the
+    ///     stand-in's (one row per triangle at zero view distance, as the light-row images draw it).
+    /// </summary>
+    private static (string Tiles, string Light) LightText(ShadowkeyZoneLightProgram program)
+    {
+        return program == ShadowkeyZoneLightProgram.VertexLight
+            ? (PaletteLitTileTexturing, PaletteLitLight)
+            : (TileTexturing, Light);
     }
 
     /// <summary>Describes a map occurrence through the presentation's bridge.</summary>

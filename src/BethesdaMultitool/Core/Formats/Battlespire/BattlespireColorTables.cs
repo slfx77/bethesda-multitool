@@ -60,13 +60,22 @@ internal sealed class BattlespireColorTables
     private const int EntryBytes = 4;
     private const int ChannelBits = 0x1F;
 
+    private readonly byte[] _bytes;
     private readonly ushort[] _entries;
 
-    private BattlespireColorTables(ushort[] entries, string sha256)
+    private BattlespireColorTables(ushort[] entries, byte[] bytes, string sha256)
     {
         _entries = entries;
+        _bytes = bytes;
         Sha256 = sha256;
     }
+
+    /// <summary>
+    ///     The table's bytes exactly as read, high halves included: what a Shared palette light <c>ChannelTables</c> table
+    ///     carries (its layout is this file's: channel blocks 0x1000 apart, 128 bytes a level, one dword an input), so the
+    ///     geometry's haze reads the file GAME.EXE reads, not this type's 16-bit copy.
+    /// </summary>
+    public ReadOnlySpan<byte> Bytes => _bytes;
 
     /// <summary>The SHA-256 of the table's bytes, lower-case hexadecimal (the renderer's identity and the Inspection).</summary>
     public string Sha256 { get; }
@@ -95,7 +104,7 @@ internal sealed class BattlespireColorTables
             }
         }
 
-        return new BattlespireColorTables(entries, Convert.ToHexStringLower(SHA256.HashData(bytes)));
+        return new BattlespireColorTables(entries, bytes.ToArray(), Convert.ToHexStringLower(SHA256.HashData(bytes)));
     }
 
     /// <summary>The low 16 bits of one entry: the dword at channel x 0x1000 + level x 128 + input x 4.</summary>

@@ -179,6 +179,63 @@ internal sealed record ArenaSceneAssembly(
     ///     (the default-on <c>scene.ceilings</c> layer set) and leave every other face where it was.
     /// </summary>
     public IReadOnlyList<IReadOnlyList<int>> CeilingQuads { get; init; } = [];
+
+    /// <summary>
+    ///     How ACD.EXE lights each quad of <see cref="Mesh" /> (<see cref="ArenaQuadLight" />): for each sub-mesh, in order,
+    ///     one entry per quad in the sub-mesh's quad order (quad q being its vertices 4q to 4q + 3), every quad the assembly
+    ///     emits listed. Only the world view's palette light programs read it; the mesh itself is unchanged.
+    /// </summary>
+    public IReadOnlyList<IReadOnlyList<ArenaQuadLight>> QuadLights { get; init; } = [];
+}
+
+/// <summary>
+///     Which of ACD.EXE's light functions a quad takes (docs/formats/arena-light-and-walk-20261010.md sections 1.3 to 1.6):
+///     the wall function at its end points, the floor function per pixel, or none.
+/// </summary>
+internal enum ArenaQuadLightKind
+{
+    /// <summary>
+    ///     A wall-like side face with an inner side: a solid wall, a transparent wall, a door, a raised platform's side or a
+    ///     MAP2 storey (the wall function; a light on the face's inner side adds DGROUP:BB02, 0000:B6AB -&gt; B7A9).
+    /// </summary>
+    Wall,
+
+    /// <summary>An edge plate or a diagonal: the wall function, never flagging an inner side (section 1.4).</summary>
+    Plate,
+
+    /// <summary>A chasm's wall, the face of a neighbor into the pit, drawn by the floor pass (section 1.7, correction 1).</summary>
+    PitWall,
+
+    /// <summary>A floor, an interior ceiling or a raised platform's underside (the floor function).</summary>
+    Floor,
+
+    /// <summary>A platform top, a block cap or a MAP2 cap: never shaded (0000:8AF2, section 1.6).</summary>
+    Cap,
+
+    /// <summary>A chasm's surface or a dry pit's fill: BMT's stand-in for the screen-space background (section 1.6).</summary>
+    Surface
+}
+
+/// <summary>How one quad is lit (<see cref="ArenaSceneAssembly.QuadLights" />).</summary>
+/// <param name="Kind">The light function the quad takes.</param>
+/// <param name="Side">
+///     For <see cref="ArenaQuadLightKind.Wall" /> and <see cref="ArenaQuadLightKind.PitWall" />, the game's face code: 0 the
+///     voxel's north side, 1 west, 2 south, 3 east (docs/formats/arena-orientation-20261007.md); -1 for every other kind.
+/// </param>
+/// <param name="Plane">
+///     The face's plane coordinate in native units on the axis its code tests (0000:B6AB -&gt; B7A9: face 0 z, 1 x, 2 z,
+///     3 x; x west, z south): a light is on the inner side when its z &gt;= 128 r (0), x &lt; 128 (c + 1) (1), z &lt;
+///     128 (r + 1) (2) or x &gt;= 128 c (3); 0 when <paramref name="Side" /> is -1.
+/// </param>
+internal readonly record struct ArenaQuadLight(ArenaQuadLightKind Kind, int Side, int Plane)
+{
+    /// <summary>A quad of a kind that flags no inner side.</summary>
+    /// <param name="kind">The kind.</param>
+    /// <returns>The light.</returns>
+    public static ArenaQuadLight Of(ArenaQuadLightKind kind)
+    {
+        return new ArenaQuadLight(kind, -1, 0);
+    }
 }
 
 /// <summary>
@@ -744,14 +801,18 @@ internal static class ArenaSceneAssembler
 
         census.CeilingEmitted = ceiling;
 
-        var mesh = context.Build(w, d, out var ceilingQuads);
+        var mesh = context.Build(w, d, out var ceilingQuads, out var quadLights);
         var instances = new List<XnGineMeshInstance>();
         if (mesh.SubMeshes.Count > 0)
         {
             instances.Add(new XnGineMeshInstance(mesh, Matrix4x4.Identity, name));
         }
 
-        return new ArenaSceneAssembly(mesh, instances, census, textures, kind) { CeilingQuads = ceilingQuads };
+        return new ArenaSceneAssembly(mesh, instances, census, textures, kind)
+        {
+            CeilingQuads = ceilingQuads,
+            QuadLights = quadLights
+        };
     }
 
     private static void EmitFloor(Context ctx, int c, int r, ArenaVoxelKind map1Kind)
@@ -804,7 +865,7 @@ internal static class ArenaSceneAssembler
         var surface = ArenaChasmSurfaces.SurfaceRecord(textureId, ctx.Kind);
         if (surface == ArenaChasmSurfaces.DryBottomRecord)
         {
-            ctx.Quad(surface, Face.Top, c, r, bottom, bottom);
+            ctx.Quad(surface, Face.Top, c, r, bottom, bottom, light: ArenaQuadLightKind.Surface);
         }
         else
         {
@@ -834,7 +895,7 @@ internal static class ArenaSceneAssembler
                 continue;
             }
 
-            ctx.Quad(slot, Opposite(face), nc, nr, bottom, 0f, v0, v1);
+            ctx.Quad(slot, Opposite(face), nc, nr, bottom, 0f, v0, v1, light: ArenaQuadLightKind.PitWall);
         }
     }
 
@@ -982,8 +1043,10 @@ internal static class ArenaSceneAssembler
             Face.South => (false, true),
             _ => (true, true)
         };
-        ctx.Quad(slot, face, c, r, yOffset, yOffset + ctx.WallHeight, mirrorU: mirrorOutward);
-        ctx.Quad(slot, face, c, r, yOffset, yOffset + ctx.WallHeight, inward: true, mirrorU: mirrorInward);
+        ctx.Quad(slot, face, c, r, yOffset, yOffset + ctx.WallHeight, mirrorU: mirrorOutward,
+            light: ArenaQuadLightKind.Plate);
+        ctx.Quad(slot, face, c, r, yOffset, yOffset + ctx.WallHeight, inward: true, mirrorU: mirrorInward,
+            light: ArenaQuadLightKind.Plate);
     }
 
     private static void EmitDoor(Context ctx, int c, int r, ushort map1)
@@ -1147,10 +1210,15 @@ internal static class ArenaSceneAssembler
         ///     <paramref name="v1" /> (bottom), or a horizontal face at <paramref name="y0" /> laid as ACD.EXE lays it
         ///     (docs/formats/arena-texture-directions-20261009.md): a floor, a ceiling and an underside with image rows
         ///     running west and columns south from the north-east corner, a <paramref name="cap" /> (a platform top, a block's
-        ///     or MAP2 cap) with rows west and columns north from the south-east corner.
+        ///     or MAP2 cap) with rows west and columns north from the south-east corner. <paramref name="light" /> names the
+        ///     light function when the face's own shape does not (<see cref="ArenaQuadLight" />): by default a cap is
+        ///     <see cref="ArenaQuadLightKind.Cap" />, another horizontal face <see cref="ArenaQuadLightKind.Floor" />, an
+        ///     inward side face <see cref="ArenaQuadLightKind.Plate" /> and an outward one
+        ///     <see cref="ArenaQuadLightKind.Wall" />, a wall-like kind with its side's code and plane.
         /// </summary>
         public void Quad(int slot, Face face, int c, int r, float y0, float y1, float v0 = 0f, float v1 = TextureSize,
-            bool inward = false, bool isCeiling = false, bool cap = false, bool mirrorU = false)
+            bool inward = false, bool isCeiling = false, bool cap = false, bool mirrorU = false,
+            ArenaQuadLightKind? light = null)
         {
             var x0 = Planes.Width - 1 - c;
             var x1 = Planes.Width - c;
@@ -1214,7 +1282,46 @@ internal static class ArenaSceneAssembler
                 n = -n;
             }
 
-            Emit(slot, a, b, cc, dd, n, ua, ub, uc, ud, isCeiling);
+            Emit(slot, QuadLightOf(face, c, r, inward, cap, light), a, b, cc, dd, n, ua, ub, uc, ud, isCeiling);
+        }
+
+        /// <summary>
+        ///     The light of a face of the voxel at (c, r) (see <see cref="Quad" />): a wall-like side face carries the game's
+        ///     face code (north 0, west 1, south 2, east 3) and its plane in native units (x west from the east edge, z south
+        ///     from the north edge, 128 a voxel).
+        /// </summary>
+        private static ArenaQuadLight QuadLightOf(Face face, int c, int r, bool inward, bool cap,
+            ArenaQuadLightKind? light)
+        {
+            const int units = (int)ArenaUnitsPerVoxel;
+            var horizontal = face is Face.Top or Face.Bottom;
+            ArenaQuadLightKind standard;
+            if (cap)
+            {
+                standard = ArenaQuadLightKind.Cap;
+            }
+            else if (horizontal)
+            {
+                standard = ArenaQuadLightKind.Floor;
+            }
+            else
+            {
+                standard = inward ? ArenaQuadLightKind.Plate : ArenaQuadLightKind.Wall;
+            }
+
+            var kind = light ?? standard;
+            if (horizontal || kind is not (ArenaQuadLightKind.Wall or ArenaQuadLightKind.PitWall))
+            {
+                return ArenaQuadLight.Of(kind);
+            }
+
+            return face switch
+            {
+                Face.North => new ArenaQuadLight(kind, 0, units * r),
+                Face.West => new ArenaQuadLight(kind, 1, units * (c + 1)),
+                Face.South => new ArenaQuadLight(kind, 2, units * (r + 1)),
+                _ => new ArenaQuadLight(kind, 3, units * c)
+            };
         }
 
         /// <summary>
@@ -1229,7 +1336,8 @@ internal static class ArenaSceneAssembler
             var z0 = (float)r;
             var z1 = r + 1f;
             const float units = ArenaUnitsPerVoxel;
-            Emit(record, new Vector3(x0, y, z1), new Vector3(x1, y, z1), new Vector3(x1, y, z0), new Vector3(x0, y, z0),
+            Emit(record, ArenaQuadLight.Of(ArenaQuadLightKind.Surface), new Vector3(x0, y, z1), new Vector3(x1, y, z1),
+                new Vector3(x1, y, z0), new Vector3(x0, y, z0),
                 Vector3.UnitY, new Vector2(x0 * units, z1 * units), new Vector2(x1 * units, z1 * units),
                 new Vector2(x1 * units, z0 * units), new Vector2(x0 * units, z0 * units));
         }
@@ -1256,8 +1364,11 @@ internal static class ArenaSceneAssembler
             var normal = Vector3.Normalize(Vector3.Cross(along, Vector3.UnitY));
             const float t = TextureSize;
 
-            Emit(slot, p0, p1, p2, p3, normal, new Vector2(0, t), new Vector2(t, t), new Vector2(t, 0), new Vector2(0, 0));
-            Emit(slot, p1, p0, p3, p2, -normal, new Vector2(t, t), new Vector2(0, t), new Vector2(0, 0), new Vector2(t, 0));
+            var plate = ArenaQuadLight.Of(ArenaQuadLightKind.Plate);
+            Emit(slot, plate, p0, p1, p2, p3, normal, new Vector2(0, t), new Vector2(t, t), new Vector2(t, 0),
+                new Vector2(0, 0));
+            Emit(slot, plate, p1, p0, p3, p2, -normal, new Vector2(t, t), new Vector2(0, t), new Vector2(0, 0),
+                new Vector2(t, 0));
         }
 
         /// <summary>
@@ -1270,10 +1381,11 @@ internal static class ArenaSceneAssembler
         ///     also exchanged each triangle's second and third corner, an extra reversal that fronted
         ///     every exported face away from its normal, and the viewer adapter read these faces
         ///     through the XnGine rotation, which mirrored the level and kept the reflected order.
-        ///     <paramref name="isCeiling" /> lists the quad as an interior ceiling face.
+        ///     <paramref name="isCeiling" /> lists the quad as an interior ceiling face; <paramref name="light" /> is how it is
+        ///     lit (<see cref="ArenaSceneAssembly.QuadLights" />).
         /// </summary>
-        private void Emit(int slot, Vector3 a, Vector3 b, Vector3 c, Vector3 d, Vector3 n, Vector2 ua, Vector2 ub,
-            Vector2 uc, Vector2 ud, bool isCeiling = false)
+        private void Emit(int slot, ArenaQuadLight light, Vector3 a, Vector3 b, Vector3 c, Vector3 d, Vector3 n,
+            Vector2 ua, Vector2 ub, Vector2 uc, Vector2 ud, bool isCeiling = false)
         {
             if (!_chunks.TryGetValue(slot, out var chunks))
             {
@@ -1286,29 +1398,34 @@ internal static class ArenaSceneAssembler
                 new XnGineVertex(new Vector3(a.X, -a.Y, a.Z), flipped, ua),
                 new XnGineVertex(new Vector3(b.X, -b.Y, b.Z), flipped, ub),
                 new XnGineVertex(new Vector3(c.X, -c.Y, c.Z), flipped, uc),
-                new XnGineVertex(new Vector3(d.X, -d.Y, d.Z), flipped, ud), isCeiling);
+                new XnGineVertex(new Vector3(d.X, -d.Y, d.Z), flipped, ud), isCeiling, light);
             Census.Quads++;
         }
 
         /// <summary>
         ///     The mesh, one sub-mesh per slot chunk in slot order, and <paramref name="ceilingQuads" />: for each sub-mesh, in
-        ///     that order, the ordinals of its interior ceiling quads (<see cref="ArenaSceneAssembly.CeilingQuads" />).
+        ///     that order, the ordinals of its interior ceiling quads (<see cref="ArenaSceneAssembly.CeilingQuads" />), and
+        ///     <paramref name="quadLights" />: for each sub-mesh, every quad's light (<see cref="ArenaSceneAssembly.QuadLights" />).
         /// </summary>
-        public XnGineTriangleMesh Build(int width, int depth, out IReadOnlyList<IReadOnlyList<int>> ceilingQuads)
+        public XnGineTriangleMesh Build(int width, int depth, out IReadOnlyList<IReadOnlyList<int>> ceilingQuads,
+            out IReadOnlyList<IReadOnlyList<ArenaQuadLight>> quadLights)
         {
             var subMeshes = new List<XnGineSubMesh>();
             var ceilings = new List<IReadOnlyList<int>>();
+            var lights = new List<IReadOnlyList<ArenaQuadLight>>();
             foreach (var (slot, chunks) in _chunks.OrderBy(kv => kv.Key))
             {
                 var record = slot == MissingTextureRecord ? MissingTextureRecord : slot;
-                foreach (var (subMesh, quads) in chunks.Finish(record))
+                foreach (var (subMesh, quads, quadLight) in chunks.Finish(record))
                 {
                     subMeshes.Add(subMesh);
                     ceilings.Add(quads);
+                    lights.Add(quadLight);
                 }
             }
 
             ceilingQuads = ceilings;
+            quadLights = lights;
             var size = new Vector3(width, WallHeight * 5, depth);
             return new XnGineTriangleMesh(0, MathF.Sqrt(width * width + depth * depth) / 2f, size, subMeshes);
         }
@@ -1316,23 +1433,27 @@ internal static class ArenaSceneAssembler
 
     /// <summary>
     ///     Quads of one texture slot, rolled over into a new sub-mesh at the 16-bit index limit, each chunk with the ordinals
-    ///     of its interior ceiling quads.
+    ///     of its interior ceiling quads and every quad's light.
     /// </summary>
     private sealed class ChunkList
     {
-        private readonly List<(List<XnGineVertex> Vertices, List<int> Indices, List<int> CeilingQuads)> _closed = [];
+        private readonly List<(List<XnGineVertex> Vertices, List<int> Indices, List<int> CeilingQuads,
+            List<ArenaQuadLight> Lights)> _closed = [];
         private List<int> _ceilingQuads = [];
+        private List<ArenaQuadLight> _lights = [];
         private List<XnGineVertex> _vertices = new(4096);
         private List<int> _indices = new(6144);
 
-        public void Add(XnGineVertex a, XnGineVertex b, XnGineVertex c, XnGineVertex d, bool isCeiling)
+        public void Add(XnGineVertex a, XnGineVertex b, XnGineVertex c, XnGineVertex d, bool isCeiling,
+            ArenaQuadLight light)
         {
             if (_vertices.Count + 4 > MaxVerticesPerSubMesh)
             {
-                _closed.Add((_vertices, _indices, _ceilingQuads));
+                _closed.Add((_vertices, _indices, _ceilingQuads, _lights));
                 _vertices = new List<XnGineVertex>(4096);
                 _indices = new List<int>(6144);
                 _ceilingQuads = [];
+                _lights = [];
             }
 
             var baseIndex = _vertices.Count;
@@ -1341,6 +1462,7 @@ internal static class ArenaSceneAssembler
                 _ceilingQuads.Add(baseIndex / 4);
             }
 
+            _lights.Add(light);
             _vertices.Add(a);
             _vertices.Add(b);
             _vertices.Add(c);
@@ -1353,16 +1475,17 @@ internal static class ArenaSceneAssembler
             _indices.Add(baseIndex + 3);
         }
 
-        public IEnumerable<(XnGineSubMesh SubMesh, IReadOnlyList<int> CeilingQuads)> Finish(int record)
+        public IEnumerable<(XnGineSubMesh SubMesh, IReadOnlyList<int> CeilingQuads, IReadOnlyList<ArenaQuadLight> Lights)>
+            Finish(int record)
         {
-            foreach (var (vertices, indices, ceilingQuads) in _closed)
+            foreach (var (vertices, indices, ceilingQuads, lights) in _closed)
             {
-                yield return (new XnGineSubMesh(TextureArchive, record, vertices, indices), ceilingQuads);
+                yield return (new XnGineSubMesh(TextureArchive, record, vertices, indices), ceilingQuads, lights);
             }
 
             if (_vertices.Count > 0)
             {
-                yield return (new XnGineSubMesh(TextureArchive, record, _vertices, _indices), _ceilingQuads);
+                yield return (new XnGineSubMesh(TextureArchive, record, _vertices, _indices), _ceilingQuads, _lights);
             }
         }
     }

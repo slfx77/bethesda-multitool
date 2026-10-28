@@ -42,8 +42,13 @@ namespace BethesdaMultitool.Core.Modeling.Scene.Redguard;
 ///         (<see cref="RedguardSceneTerrainLight" />, which only the world view passes, on a Preview read), the same
 ///         triangles are grouped by texture variant, one unlit material and one image per distinct (record, SHADE row)
 ///         (<see cref="RedguardSceneTerrainShading" />); a light that cannot be resolved leaves the raw texels and says why
-///         (<see cref="RedguardSceneDiagnostics.TerrainShadeUnavailable" />). The document is placed at identity and is the
-///         one member of the default-off <c>scene.terrain</c> layer set.
+///         (<see cref="RedguardSceneDiagnostics.TerrainShadeUnavailable" />). A light that carries a palette light publisher
+///         (<see cref="RedguardSceneTerrainLight.PublishPaletteLight" />, the world view attached to a registry) draws the
+///         terrain by Shared palette light programs instead (<see cref="RedguardSceneTerrainShading.BuildProgrammed" />:
+///         the SHADE row and the HAZE post at display resolution), checked with
+///         <see cref="ScenePaletteLightValidation.CheckDocument" /> before its environment is published; a program that
+///         cannot be built or checked leaves the variants and the scene note says why. The document is placed at identity
+///         and is the one member of the default-off <c>scene.terrain</c> layer set.
 ///     </para>
 ///     <para>
 ///         Until the owner's 2026-10-07 ruling this reader reversed each triangle and inset each UV on top of the builder,
@@ -166,11 +171,33 @@ internal static class RedguardSceneTerrain
         {
             var shading = RedguardSceneTerrainShading.Prepare(light, plan, map, context, source.World.TextureSet,
                 out unshadedReason, cancellationToken);
-            if (shading is not null &&
-                shading.Build(mesh, source.World, codec, out unshadedReason, cancellationToken) is { } shaded)
+            if (shading is not null)
             {
-                return (Shaded(file, source, name, quads, scatter, records, shading, shaded, context.NativeDetail),
-                    quads);
+                var paletteLightReason = shading.PaletteLightReason;
+                if (shading.CanProgram && light.PublishPaletteLight is { } publish)
+                {
+                    if (shading.BuildProgrammed(mesh, source.World, codec, out paletteLightReason, cancellationToken) is
+                        { PaletteLight: { } environment } programmed)
+                    {
+                        var document = Shaded(file, source, name, quads, scatter, records, shading, programmed,
+                            context.NativeDetail, null);
+                        var problems = ScenePaletteLightValidation.CheckDocument(document,
+                            id => string.Equals(id, environment.Id, StringComparison.Ordinal) ? environment : null);
+                        if (problems.Count == 0)
+                        {
+                            publish(environment);
+                            return (document, quads);
+                        }
+
+                        paletteLightReason = string.Join(" ", problems);
+                    }
+                }
+
+                if (shading.Build(mesh, source.World, codec, out unshadedReason, cancellationToken) is { } shaded)
+                {
+                    return (Shaded(file, source, name, quads, scatter, records, shading, shaded, context.NativeDetail,
+                        paletteLightReason), quads);
+                }
             }
         }
 
@@ -261,14 +288,17 @@ internal static class RedguardSceneTerrain
     /// <summary>The terrain document of a shaded terrain (see the type remarks).</summary>
     private static ModelDocument Shaded(XnGineCompanionFile file, RedguardSceneTerrainSource source, string name,
         int quads, int scatter, IReadOnlyList<int> records, RedguardSceneTerrainShading shading,
-        RedguardSceneShadedTerrain shaded, ModelNativeDetail detail)
+        RedguardSceneShadedTerrain shaded, ModelNativeDetail detail, string? paletteLightReason)
     {
         var diagnostics = new List<SceneDiagnostic>
         {
-            Assumed(name, quads,
-                "frame 0 of animated surface records, the whole grid where the engine draws a 31 x 31-quad window around " +
-                "the camera, and no haze"),
-            RedguardSceneDiagnostics.Create(RedguardSceneDiagnostics.TerrainShaded, shading.Note(name, shaded))
+            Assumed(name, quads, shaded.PaletteLight is null
+                ? "frame 0 of animated surface records, the whole grid where the engine draws a 31 x 31-quad window " +
+                  "around the camera, and no haze"
+                : "frame 0 of animated surface records, the whole grid where the engine draws a 31 x 31-quad window " +
+                  "around the camera, and the haze by each pixel's own view depth instead of RG.EXE's span rule"),
+            RedguardSceneDiagnostics.Create(RedguardSceneDiagnostics.TerrainShaded,
+                shading.Note(name, shaded, paletteLightReason))
         };
         AddScatter(diagnostics, name, scatter);
         var native = new List<SceneNativeState> { Row(file, source, quads, scatter, records, shading.Row(shaded), detail) };

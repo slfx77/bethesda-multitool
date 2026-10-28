@@ -6,6 +6,7 @@ using BethesdaMultitool.Core.Worlds;
 using Microsoft.UI.Xaml.Controls;
 using Slfx77.Multitool.Core.Worlds;
 using Slfx77.Multitool.WinUI.Direct3D12;
+using Slfx77.Multitool.WinUI.Direct3D12.Scenes;
 using Slfx77.Multitool.WinUI.Direct3D12.Worlds;
 using Slfx77.Multitool.WinUI.Worlds;
 
@@ -41,6 +42,15 @@ namespace BethesdaMultitool;
 ///         the source opens. Either way the viewer's Layers settings can turn them on again.
 ///     </para>
 ///     <para>
+///         <b>Palette lights.</b> The presenter's draw route factory is Shared's palette light route factory over the
+///         pane's one <see cref="ClassicPaletteLightRegistry" />, for EVERY source, lit or not: the presenter is built once,
+///         from the first source that opens a scene, and its options are fixed then, so a factory set only for lit sources
+///         would depend on the order the sources are opened (a lit source shown after an unlit one would fail pose
+///         admission). Each source is opened over that registry (<see cref="ClassicWorldAdapters.TryOpen" />) and retires
+///         its generation's environments when it is disposed; a document without programs gets an empty route, which draws
+///         every primitive on the stock path.
+///     </para>
+///     <para>
 ///         <b>Assets.</b> A map file selected in Assets (an Arena .MIF or .RMD) opens its catalog entry the next time Maps
 ///         shows, as the classic pane followed the Assets selection, but only when the shown catalog lists it, so a file
 ///         whose name only looks like an entry (an Oblivion PSP pack member that is no zone) never disturbs Maps; an entry
@@ -58,6 +68,9 @@ namespace BethesdaMultitool;
 /// </remarks>
 internal sealed class ClassicWorldMapPane : IAsyncDisposable
 {
+    /// <summary>Every attached source's palette light environments, which the presenter's route factory resolves.</summary>
+    private readonly ClassicPaletteLightRegistry _paletteLights = new();
+
     private readonly ContentControl _slot;
 
     /// <summary>Whether Explore presents Maps; it says so on every presentation change, and nothing presents before.</summary>
@@ -157,7 +170,7 @@ internal sealed class ClassicWorldMapPane : IAsyncDisposable
 
         _sourceClose = null;
         _closingSource = false;
-        _source = ClassicWorldAdapters.TryOpen(session.Profile, session.SourcePath, ++_generation);
+        _source = ClassicWorldAdapters.TryOpen(session.Profile, session.SourcePath, ++_generation, _paletteLights);
     }
 
     /// <summary>Notes whether Maps shows the world viewer; the first showing of a source loads its catalog.</summary>
@@ -305,7 +318,7 @@ internal sealed class ClassicWorldMapPane : IAsyncDisposable
         var host = EnsureHost();
         // One presenter serves every entry and source: the factory returns the host's current one once it exists.
         host.SetScenePresenterFactory(source.OffersScenes && _graphics is { } graphics
-            ? _ => host.Scene ?? new NativeWorldScenePresenter(graphics, PresenterOptions(source))
+            ? _ => host.Scene ?? new NativeWorldScenePresenter(graphics, PresenterOptions(source, _paletteLights))
             : null);
         if (source.HiddenLayerSets.Count > 0 && host.Scene is NativeWorldScenePresenter presenter)
         {
@@ -316,19 +329,31 @@ internal sealed class ClassicWorldMapPane : IAsyncDisposable
     }
 
     /// <summary>
-    ///     Uses the source's default-off layers and preserves the unfiltered texture sampling of Daggerfall and Shadowkey,
+    ///     Uses the source's default-off layers, preserves the unfiltered texture sampling of Daggerfall and Shadowkey,
     ///     whose engines sample every surface point-wise with no mip chain (6r51.app: one texel fetched with no blend,
-    ///     0x1005116C and 0x10056288, read 2026-10-27).
+    ///     0x1005116C and 0x10056288, read 2026-10-27), and draws palette light programs through the pane's registry (see
+    ///     the type remarks).
     /// </summary>
     /// <param name="source">The source the presenter is created for.</param>
+    /// <param name="paletteLights">The pane's registry, which every source fills.</param>
     /// <returns>The settings.</returns>
-    private static NativeWorldScenePresenterOptions PresenterOptions(ClassicWorldSource source)
+    private static NativeWorldScenePresenterOptions PresenterOptions(ClassicWorldSource source,
+        ClassicPaletteLightRegistry paletteLights)
     {
         return new NativeWorldScenePresenterOptions
         {
             HiddenLayerSets = source.HiddenLayerSets,
-            FilterDistantTextures = source.Profile.Game is not (BethesdaGame.Daggerfall or BethesdaGame.Shadowkey)
+            FilterDistantTextures = FiltersDistantTextures(source),
+            DrawRouteFactory = ScenePaletteLightRouteFactory.Create(paletteLights.Resolve)
         };
+    }
+
+    /// <summary>Whether a source's scenes open with distant filtering: every classic world but Daggerfall's and Shadowkey's.</summary>
+    /// <param name="source">The source.</param>
+    /// <returns>True when the presenter filters distant textures for it.</returns>
+    private static bool FiltersDistantTextures(ClassicWorldSource source)
+    {
+        return source.Profile.Game is not (BethesdaGame.Daggerfall or BethesdaGame.Shadowkey);
     }
 
     /// <summary>Turns a source's default-off layer sets off on the presenter an earlier source created.</summary>
@@ -381,7 +406,7 @@ internal sealed class ClassicWorldMapPane : IAsyncDisposable
             // entry; subsequent entry changes and pane switches retain the owner's filtering choice.
             if (host.Scene is NativeWorldScenePresenter presenter)
             {
-                await presenter.SetFilterDistantTexturesAsync(PresenterOptions(source).FilterDistantTextures);
+                await presenter.SetFilterDistantTexturesAsync(FiltersDistantTextures(source));
             }
             if (_disposed || _closingSource || !ReferenceEquals(source, _source))
             {

@@ -1,3 +1,4 @@
+using Slfx77.Multitool.Core.Models;
 using Slfx77.Multitool.Core.Worlds;
 
 namespace BethesdaMultitool.Core.Worlds.Redguard;
@@ -12,9 +13,11 @@ namespace BethesdaMultitool.Core.Worlds.Redguard;
 ///     stale and foreign entries refused with <see cref="ArgumentException" />, and the geometry loaded later through the
 ///     scene's content provider. The map presentation names its materialized marker bridge explicitly, so its descriptions
 ///     and the host's selection use one numbering; the scene presentation names no bridge. The wrapped source reads
-///     nothing until the catalog loads, and <see cref="Open" /> only checks that the directory exists.
+///     nothing until the catalog loads, and <see cref="Open" /> only checks that the directory exists. Attached to a
+///     palette light registry (<see cref="AttachPaletteLights" />), the wrapped source draws its terrains by palette light
+///     programs and the Inspection says the haze is drawn.
 /// </remarks>
-internal sealed class RedguardWorldDocumentSource : IClassicWorldDocumentSource
+internal sealed class RedguardWorldDocumentSource : IClassicWorldDocumentSource, IClassicPaletteLightSource
 {
     /// <summary>Virtual paths use backslashes; a path from elsewhere may use slashes.</summary>
     private static readonly char[] PathSeparators = ['\\', '/'];
@@ -63,6 +66,12 @@ internal sealed class RedguardWorldDocumentSource : IClassicWorldDocumentSource
     }
 
     /// <inheritdoc />
+    public void AttachPaletteLights(Action<ScenePaletteLightEnvironment> publish)
+    {
+        Source.AttachPaletteLights(publish);
+    }
+
+    /// <inheritdoc />
     public ValueTask<WorldCatalog> LoadCatalogAsync(CancellationToken cancellationToken = default)
     {
         return Source.LoadCatalogAsync(cancellationToken);
@@ -81,7 +90,9 @@ internal sealed class RedguardWorldDocumentSource : IClassicWorldDocumentSource
         CancellationToken cancellationToken = default)
     {
         var scene = await Source.LoadSceneAsync(entry, cancellationToken).ConfigureAwait(false);
-        return scene is null ? null : RedguardWorldInspection.ScenePresentation(entry, scene);
+        return scene is null
+            ? null
+            : RedguardWorldInspection.ScenePresentation(entry, scene, Source.DrawsPaletteLights);
     }
 
     /// <inheritdoc />

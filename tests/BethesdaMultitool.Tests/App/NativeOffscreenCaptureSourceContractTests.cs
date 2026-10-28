@@ -24,6 +24,11 @@ public sealed class NativeOffscreenCaptureSourceContractTests
         var helper = SourceContract.ReadAppSource("NativeOffscreenCapture.cs");
         SourceContract.AssertContainsIgnoringWhitespace(
             "NativeSceneInput.CreateInSourceCoordinates(scene, scene.DefaultSceneIndex, sourceOwner)", helper);
+        // The routed overload (palette light Stage A): the same factory with the application's draw route, so the
+        // classic capture draws through the route Explore > Maps' presenter draws through, and nothing else changes.
+        SourceContract.AssertContainsIgnoringWhitespace(
+            "NativeSceneInput.CreateInSourceCoordinates(scene, drawRouteFactory, scene.DefaultSceneIndex, sourceOwner)",
+            helper);
         Assert.Equal(1, SourceContract.CountOccurrences(helper, "new NativeSceneCapture()"));
         Assert.DoesNotContain("new NativeSceneInput(", helper, StringComparison.Ordinal);
         SourceContract.AssertOrder(helper, "image = await capture.CaptureAsync(acquire, request, token)",
@@ -53,9 +58,12 @@ public sealed class NativeOffscreenCaptureSourceContractTests
     /// <summary>
     ///     The classic capture composes as the presenter does: the plan with the presenter's exclusions and ceiling, each
     ///     loaded model's layer sets (with the sets turned off), then its point sampling when faithful, then its source
-    ///     forms lowered once, one placement per loaded model with the
-    ///     presenter's identity, the composer over the document's units with no basis and the entry id, then the
-    ///     composition map; and it acquires the composed document with no lease.
+    ///     forms lowered once and its palette light streams restored after that lowering, as the composer's Stage A call
+    ///     restores them, one placement per loaded model with the presenter's identity through the shared placement-name
+    ///     contract, the composer over the document's units with no basis and the entry id, then the composition map; and
+    ///     it acquires the composed document with no lease, through the palette light route over the source's registry.
+    ///     ⛔ Near miss: <c>models[model] = source.Document</c> (the pre-Stage A line) drops the row streams a Redguard
+    ///     terrain's programs read, and the route then refuses the document.
     /// </summary>
     [Fact]
     public void ClassicCapture_ComposesAsThePresenterComposes()
@@ -67,15 +75,17 @@ public sealed class NativeOffscreenCaptureSourceContractTests
             "WorldSceneLayerLowering.Lower(loaded, plan.ModelKeys[model], hidden, token)",
             "WorldSceneTextureFiltering.PointSample(lowering.Document, token)",
             "WorldSceneSourceLowering.Lower(shown, plan.ModelKeys[model], token)",
-            "models[model] = source.Document",
-            "string.Create(CultureInfo.InvariantCulture, $\"{instance.Id:X16}#{placement}\")",
+            "models[model] = WorldScenePaletteLightStreams.Restore(source, token)",
+            "WorldScenePlacementName.Format(instance.Id, placement)",
             "new ModelScenePlacement(identity, model, instance.Transform)",
             "ModelSceneComposer.Compose(name, placements, document.Units, null, entry.Id, token)",
             "WorldSceneCompositionMap.Create(composition, elementIds, selectable, token)");
         SourceContract.AssertContainsIgnoringWhitespace(
             "WorldElementStates.Disabled | WorldElementStates.Helper | WorldElementStates.LodStandIn", source);
-        SourceContract.AssertContainsIgnoringWhitespace(
-            "NativeOffscreenCapture.AdoptInSourceCoordinatesAsync(composed, null)", source);
+        Assert.DoesNotContain("models[model] = source.Document", source, StringComparison.Ordinal);
+        SourceContract.AssertOrderIgnoringWhitespace(source,
+            "ScenePaletteLightRouteFactory.ForDocument(composed, source.PaletteLights.Resolve)",
+            "NativeOffscreenCapture.AdoptInSourceCoordinatesAsync(composed, null, routes)");
         SourceContract.AssertContainsIgnoringWhitespace("IgnoreOutputAlpha = true", source);
         // The appearance carries the document's screen background (a Redguard world's sky), as the presenter's does:
         // without it a capture of a world with a sky is not the frame Explore > Maps shows (found 2026-10-20, when the
@@ -145,6 +155,42 @@ public sealed class NativeOffscreenCaptureSourceContractTests
             "else if (screenBackground is ArenaSkyBackground arena)",
             "writer.WriteString(\"description\", arena.Renderer.Summary());",
             "writer.WriteEndObject();");
+    }
+
+    /// <summary>
+    ///     The receipt records what the palette light route draws, after the composed counts: the route's revision, the
+    ///     programmed materials, each environment the composed document names with its digest and the state the capture's
+    ///     eye selects, under schema v2; and Explore &gt; Maps' presenter draws every source through the route factory over
+    ///     the pane's one registry, which every source is opened over. ⛔ Near misses: a factory set only for lit sources
+    ///     (the presenter is built once, from the first source, so a lit source shown second would fail pose admission), and
+    ///     a receipt still at v1 (the comparer would read it as drawing no program).
+    /// </summary>
+    [Fact]
+    public void ClassicCapture_ReceiptAndPaneDrawPaletteLightsThroughOneRegistry()
+    {
+        var capture = SourceContract.ReadAppSource("ClassicWorldNativeCapture.cs");
+        SourceContract.AssertContainsIgnoringWhitespace(
+            "private const string Schema = \"bmt-classic-world-native-capture-v2\";", capture);
+        SourceContract.AssertOrderIgnoringWhitespace(capture,
+            "WriteComposed(writer, input.Composition.Map.Document);",
+            "WritePaletteLight(writer, input.Composition.Map.Document, source.PaletteLights,",
+            "WriteCamera(writer, input.Camera, input.Options.Pose);");
+        SourceContract.AssertOrderIgnoringWhitespace(capture,
+            "writer.WriteStartObject(\"paletteLight\");",
+            "writer.WriteString(\"programRevision\", ScenePaletteLightRoute.ProgramRevision);",
+            "writer.WriteNumber(\"programmedMaterials\", programs.Length);",
+            "writer.WriteStartArray(\"environments\");",
+            "writer.WriteString(\"digest\", environment.Digest);",
+            "writer.WriteString(\"state\", environment.States[environment.SelectState(eye)].Id);");
+        var pane = CodeLines(SourceContract.ReadAppSource("ClassicWorldMapPane.cs"));
+        SourceContract.AssertContainsIgnoringWhitespace(
+            "DrawRouteFactory = ScenePaletteLightRouteFactory.Create(paletteLights.Resolve)", pane);
+        SourceContract.AssertContainsIgnoringWhitespace(
+            "ClassicWorldAdapters.TryOpen(session.Profile, session.SourcePath, ++_generation, _paletteLights)", pane);
+        Assert.Equal(1, SourceContract.CountOccurrences(pane, "ClassicPaletteLightRegistry _paletteLights = new()"));
+        Assert.Equal(0, SourceContract.CountOccurrences(pane, "new ClassicPaletteLightRegistry("));
+        Assert.Equal(1, SourceContract.CountOccurrences(pane, "DrawRouteFactory ="));
+        Assert.DoesNotContain("if (source.OffersPaletteLights", pane, StringComparison.Ordinal);
     }
 
     /// <summary>The source without its whole-line comments (<c>//</c> and <c>///</c>): the code a pin is about.</summary>

@@ -19,7 +19,7 @@ internal enum ClassicCaptureVerdict
 /// <param name="Category">
 ///     <c>integrity</c> (a capture is incomplete or does not match its receipt), <c>control</c> (the mirrored control
 ///     stays within the tolerance), or the <see cref="ClassicCaptureFactKind" /> whose fact differs (<c>entry</c>,
-///     <c>inputs</c>, <c>budgets</c>, <c>display</c>, <c>request</c>, <c>adapter</c>).
+///     <c>inputs</c>, <c>budgets</c>, <c>display</c>, <c>request</c>, <c>adapter</c>, <c>lighting</c>).
 /// </param>
 /// <param name="Field">The receipt path, prefixed with the side for an integrity refusal.</param>
 /// <param name="Expected">The accepted capture's value (integrity: what the receipt recorded).</param>
@@ -287,6 +287,9 @@ internal static class ClassicCaptureComparer
             ClassicCaptureFactKind.Budgets => "The capture budgets differ.",
             ClassicCaptureFactKind.Display => "The display settings differ (faithful filtering or hidden layer sets).",
             ClassicCaptureFactKind.Request => "The capture requests differ (size, alpha or clip policy, explicit pose).",
+            ClassicCaptureFactKind.Lighting =>
+                "The palette light programs differ (route revision, environment content or the state drawn); a world " +
+                "whose lighting changed needs its capture accepted again.",
             _ => "The adapters differ; a new adapter needs its own accepted capture."
         };
         return new ClassicCaptureRefusal(kind.ToString().ToLowerInvariant(), path, accepted, candidate, reason);
