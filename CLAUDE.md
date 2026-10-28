@@ -148,6 +148,26 @@ These have been thoroughly investigated. Do not spend time re-researching them:
   Havok2010SplineSamplerRetailTests and BethesdaViewerHavokAnimationRetailTests also need BMT_HAVOK2010_ORACLE_DIR (a
   folder holding meshes\actors\character\animations\female\mt_idle.hkx, meshes\actors\character\character assets
   female\skeleton_female.hkx and hkxcmd-raw-samples-r3.bin; unset = skipped).
+- **Oblivion fire cards: lighting mode 0, legacy stencils, billboard frames** (2026-10-27,
+  FIRE-1, 03786afa3; docs/formats/oblivion-fire-cards-20261027.md): Oblivion.exe's
+  NiVertexColorProperty::LoadBinary (0x00706690) ORs a pre-20.1.0.2 stream's u32 Vertex Mode and Lighting Mode,
+  unmasked, into flags bits 4-5 and 3 (a Flags-only read marks 19,643 visible TES4 shapes lighting mode 0, the u32
+  fields 191). The fixed-function apply 0x00776880 (Read, emulated) turns D3D lighting off for lighting mode 0 with
+  source 1 or 3 (the vertex color shows) and keeps it on with no lights and zero ambient for source 0 or 2 (the
+  material emissive shows); that a shader-property-less TES4 shape reaches that apply is Inferred (O-9: the
+  NiD3DDefaultShader and NiD3DShader paths reach it; which shader the engine binds to these shapes was not traced).
+  BMT: NifLegacyEmissiveLightingPolicy (TES4-era, no shader property; the material alpha still multiplies on the
+  vertex-color route, A-3). A NiStencilProperty below 20.1.0.3 stores Draw Mode as its LAST u32 (Flags u16 only through
+  10.0.1.2; body 31 / 29 B); all 1,459 TES4 stencils are DRAW_BOTH (D3DCULL_NONE, apply 0x0077FC50), which the old u16
+  read saw as 1 or 0; the shared reader makes them double-sided in every path (world view, Model Tools, NPC sprites and
+  exports, body meshes included). NiBillboardNode::RotateToCamera (0x00721B70) faces by the mode & 7 (LoadBinary ORs
+  bit 3 into every loaded mode): mode 1 turns the node about its OWN local Y (W = W0 Ry), mode 5 replaces its rotation
+  with [[-b,0,a],[a,0,b],[0,1,0]] (W0 discarded, det +1); translation and scale untouched; 2,000 emulated trials agree
+  within 1.22e-5. BMT faces TES4 modes 1 and 5 in the recorded BillboardNodeFrame (decoded mesh cache v101); TES4
+  stored 12 and 10 now take the minimum-arc route of modes 4 and 2 (A-11); Fallout 3, New Vegas and Skyrim keep
+  NifBillboardFacing.ResolveRotation. Not done: FlameNode attachment (dungeon standing torches, candles, sconces:
+  FIRE-2), NiParticleSystem (543 of 543 rejected), the NiFlipController flipbook, the cut-2 mode 5 mapping, the GLB
+  export's lighting mode 0.
 
 ## Main App CLI Commands (btool)
 
