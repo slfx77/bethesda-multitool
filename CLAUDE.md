@@ -413,6 +413,21 @@ esm actor-details <source> <form-id> [--level N [--seed S]] [--output <new.json>
 #     Shared's affine lowering (pin a0aa6aec) clears the validator's NODE_MATRIX_NON_TRS errors on the non-TRS
 #     placement matrices, and OblivionPspZoneSceneRetailTests.Validator_AcceptsConvertedOriginalZones asserts no
 #     error on rhalta_7, Rhalta_2 and Hub_3 of 2007-1-31.
+#     ⚑ `815afdca7` (docs/formats/oblivion-psp-zone-instances-20261028.md): the 2D map's default picture is the
+#     TOP VIEW of the 3D scene (OblivionPspTopView over WorldTopDown, lazily tiled; 64 px a unit halved while the finest
+#     level passes 8,192^2 samples: 2007-1-31 40 zones at 64, 28 at 32, 4 at 16), scene.editor and scene.ceilings
+#     hidden, both sides of CULLNONE atomics; the stored-color picture (oblivion-psp.surface) is the second layer of the
+#     same exclusive group. The scene is the world and sky domes (instance 0, key oblivion-psp/zone/<key>/world,
+#     GeometryElement) plus one instance per drawn placement, id = its marker's Element(ordinal), transform E, key
+#     .../entity/<ordinal> when any drawn geometry carries 0x20, else the shared .../model/<GUID N>[/hidden][/ceiling]
+#     (2007-1-31: 1,520 instances, 495 keys); a 3D click and a 2D marker name one element with one placement block. The
+#     bare zone key stays the whole-zone document (export). ⚠ Sky-dome MODELS held by CSceneObject placements are drawn
+#     at E in 3D and put in scene.ceilings by NAME (a drawn material's texture holds "sky": 0 / 24 / 22 / 23 / 23 / 0;
+#     owner call 7.2 (c), Inferred): the enclosure rule selects a strict subset (0 / 24 / 19 / 20 / 20 / 0, missing the
+#     RhaltaOb_6/7/8 cloud layers) and the resource names are empty. ⚠ A scene load now reads the zone's geometry: a
+#     changed entry fails the scene load; catalog thumbnails frame by the geometry-free LoadSceneFramingAsync
+#     (IClassicWorldSceneFramingSource) and load the scene only on a cache miss. ⚠ Marker headings atan2(at.Z, at.X)
+#     (4,605 of 4,659 in 2007-1-31) show only through a footprint or icon in Shared's map. Thumbnail recipe v3.
 #   ⚑⚑ Oblivion PSP TEXTURE BINDING READ in all six builds (2026-10-26 and 2026-10-27; investigators + verifiers;
 #     docs/formats/oblivion-psp-texture-binding-20261026.md): a material binds ONCE, at its stream read, through
 #     RenderWare's DEFAULT find (2006-11-21 EBOOT 0x20B390, 2007-1-11 BOOT.BIN 0x218370; 2006-6-9, 2007-1-31 and
@@ -495,8 +510,9 @@ esm actor-details <source> <form-id> [--level N [--seed S]] [--output <new.json>
 #     Shared linear ones into an sRGB target (about 10 to 15 of 255 either way); the source alpha after the texture
 #     function is untraced; Shared draws every Blend before every Additive; dome glows draw with the zone fog on, placed
 #     ones with it off (BMT draws no fog); in-place Blend atomics write no depth in Shared. The PSP start-view
-#     thumbnail recipe is v2 (stored v1 tiles are not served). MatFX UVs at the identity, not a time of the UV
-#     animation (every 0xA06 callback runs the UV update 0x1561B8 first). Lit only with the GEOMETRY's 0x20, by the
+#     thumbnail recipe is v3 (`815afdca7`: the split scene; stored v1 and v2 tiles are not served).
+#     MatFX UVs at the identity, not a time of the UV animation (every 0xA06 callback runs the UV update 0x1561B8
+#     first). Lit only with the GEOMETRY's 0x20, by the
 #     lights with flags & 1, point lights by sphere overlap. Hub_1's 5 NaN normals read via
 #     RwClumpNormalPolicy.AllowNonfinite. 2007-1-31: 1,448 placements, 3,814 atomics, 128 emitters.
 #   Arena v1.04 FLOPPY INSTALLER ("Bethesda Softworks Install Utility V2.31"): open it by ARENA.H1
@@ -1641,6 +1657,7 @@ classic level export <BS6.BSA|.BS6|dir> -e NAME -o <dir>  # Assemble one level i
 classic map info <file> [-e <entry>]       # Map dimensions, levels, .INF refs, locks/triggers
 classic map export <file> -o <dir>         # Arena: textured top view PNG (below); other formats: layers (--scale px/voxel)
 classic map export <DF root> --world-entry <id> -o <dir>  # Daggerfall: an exterior's, wilderness's or dungeon's textured top view (TEXTURED TOP VIEWS above)
+classic map export <PSP tree|ISO|CHD> --world-entry oblivion-psp/zone/<key> -o <dir>  # Oblivion PSP (`815afdca7`): the 2D map's default top view through the map's own surfaces (BuildTopViewAsync; a failed instance refuses), <entry id>_top.png (e.g. oblivion-psp_zone_shelf_top.png; characters outside A-Z a-z 0-9 _ - . as _), --scale an existing power-of-two level in px a world unit (automatic: the finest within 4,096 px); --colors stored = the stored-color world picture (no placed objects or markers, its own size, no --scale), <entry id>_stored.png; --storey and the Arena options refuse; both PNGs STAGED (OblivionPspTopViewCommandSupport, OblivionPspMapExportCommandTests)
 #   Arena .MIF (LZHUF layers) and .RMD (word-RLE wilderness chunks); -e reads from GLOBAL.BSA.
 #   ⚑ Arena orientation READ from ACD/A.EXE (2026-10-07, v1.04/1.06/1.07): column = x>>7 runs EAST to WEST, row = z>>7 NORTH to SOUTH; heading 0 S / 0x80 W / 0x100 N / 0x180 E, clockwise; 3D view proper, so the ArenaYFlip GLB is not mirrored; the sun rises in compass-WEST. docs/formats/arena-orientation-20261007.md
 #   ⚑ Arena FLATS READ from ACD.EXE (2026-10-09, investigator + verifier, TestOutput/arena-flats-re-20261009{,-verify}/REPORT.md, verifier binding): MAP1 (w>>12)==8 without bit 0x0200 = flat w & 0xFF; low bytes in ITEM[32..81] become entities (unset 0xFF slots match); FLOR low byte n = flat n-1 on a MAP1 block's top, n off a block; FLOR n itself in ITEM[32..95] is deleted (0000:47D7). Anchor = voxel centre, bottom edge at -base + Y; one texel = one unit, x4 F bit 2, x2 F bit 6 on .IMG only; camera-plane billboard; index 0 transparent; .DFA frame = (counter mod 256) mod n. ⛔ "snow deletes items 17-20, 29" is refuted. 9,353 drawn in the 271 INFO levels. BMT: ArenaFlatRules + ArenaSceneFlats (day, clear; frame 0).
@@ -1864,8 +1881,8 @@ classic map export <DF root> --world-entry <id> -o <dir>  # Daggerfall: an exter
 #   (0x1F3848, none in retail). ⚠ 2007-4-27 lights put a NAME at command 0; the layout is decided ONCE PER PACK
 #   (Assumed: retail cannot tell it from a per-zone choice). Binding READ for all six builds (TEXTURE BINDING block
 #   above). ⚠ Shared lowers no blend + alpha test pair: the GE state (ALPHA 0xDF000032 with ATST 0xDBFF0006, depth,
-#   cull, draw order) is a native row (bmt.oblivionpsp.world.render-state). The 2D map keeps the stored colors (owner
-#   call).
+#   cull, draw order) is a native row (bmt.oblivionpsp.world.render-state). The 2D map's stored-color picture keeps
+#   the stored colors (owner call); its default picture is the top view (`815afdca7`, Oblivion PSP WORLDS above).
 # ⚑ Oblivion PSP FRAME CLEAR READ (classic-frame-clears-20261022.md section 4): the 2007-1-31 camera controller
 #   clears every frame (0x21162C; calling it RenderWare's camera clear is Inferred) to zone+0x154, the zone's LAST
 #   CZone command 6 R, G, B (reader 0x889A0 slot 6; alpha ignored; none = black, 0x87D74):
