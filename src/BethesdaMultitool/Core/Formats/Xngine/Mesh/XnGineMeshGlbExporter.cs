@@ -18,6 +18,9 @@ internal sealed record XnGineTexturePng(byte[] Png, int Width, int Height, strin
 {
     /// <summary>Whether the material masks the image's alpha (a cutout at 0.5) rather than drawing it opaque.</summary>
     public bool AlphaMask { get; init; }
+
+    /// <summary>Whether the material bypasses lighting; false preserves the ordinary classic material route.</summary>
+    public bool Unlit { get; init; }
 }
 
 /// <summary>One placed copy of a mesh: the mesh and its transform in the game's Y-down space.</summary>
@@ -205,10 +208,15 @@ internal static class XnGineMeshGlbExporter
     {
         var name = texture?.Name ?? string.Create(CultureInfo.InvariantCulture,
             $"TEXTURE.{subMesh.TextureArchive:D3}#{subMesh.TextureRecord}");
-        var material = new MaterialBuilder(name)
-            .WithDoubleSide(true)
-            .WithMetallicRoughnessShader()
-            .WithMetallicRoughness(0f, 1f);
+        var material = new MaterialBuilder(name).WithDoubleSide(true);
+        if (texture?.Unlit == true)
+        {
+            material.WithUnlitShader();
+        }
+        else
+        {
+            material.WithMetallicRoughnessShader().WithMetallicRoughness(0f, 1f);
+        }
 
         if (texture is not null)
         {

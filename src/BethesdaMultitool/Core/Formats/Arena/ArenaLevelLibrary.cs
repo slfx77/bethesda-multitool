@@ -49,6 +49,9 @@ internal sealed class ArenaLevelLibrary : IDisposable
     /// <summary>Wilderness .INF used for .RMD chunks: temperate climate, clear weather.</summary>
     public const string DefaultWildernessInf = "TWN.INF";
 
+    /// <summary>The synthetic black roof's presentation identity, not an original texture filename.</summary>
+    public const string UndefinedRoofPresentation = "arena.presentation.undefined-roof.solid-black/1";
+
     private readonly ArchiveHandle? _archive;
     private readonly Dictionary<string, string> _archiveEntries;
     private readonly ArchiveHandle? _image;
@@ -379,6 +382,17 @@ internal sealed class ArenaLevelLibrary : IDisposable
                 return null;
             }
 
+            if (record == ArenaSceneAssembler.UndefinedRoofRecord)
+            {
+                if (!_textureCache.TryGetValue(UndefinedRoofPresentation, out var roof))
+                {
+                    roof = UndefinedRoofPng();
+                    _textureCache.Add(UndefinedRoofPresentation, roof);
+                }
+
+                return roof;
+            }
+
             if (ArenaChasmSurfaces.IsSurfaceRecord(record))
             {
                 return ResolveChasmSurfacePng(record);
@@ -393,6 +407,25 @@ internal sealed class ArenaLevelLibrary : IDisposable
 
             var slot = textures.Slots[slotIndex];
             return ResolveTexture(slot.FileName, slot.SetIndex, keyed);
+        };
+    }
+
+    /// <summary>
+    ///     Owner-approved presentation for undefined wall and MAP2 caps: one opaque black texel, independent of
+    ///     PAL.COL or any original texture. Authored platform caps and ceilings do not use this record.
+    /// </summary>
+    public static DecodedTexture UndefinedRoofTexture()
+    {
+        return DecodedTexture.FromBaseLevel([0, 0, 0, 255], 1, 1, generateMipChain: false);
+    }
+
+    /// <summary>The same declared black presentation for legacy GLB export, with lighting disabled.</summary>
+    public static XnGineTexturePng UndefinedRoofPng()
+    {
+        var texture = UndefinedRoofTexture();
+        return new XnGineTexturePng(PngWriter.EncodeRgba(texture.Pixels, 1, 1), 1, 1, UndefinedRoofPresentation)
+        {
+            Unlit = true
         };
     }
 

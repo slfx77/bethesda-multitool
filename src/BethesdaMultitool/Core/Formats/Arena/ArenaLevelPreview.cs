@@ -145,9 +145,17 @@ internal static class ArenaLevelPreview
         var root = ArenaLevelLibrary.FindDataRootNear(meshDirectory);
         if (root is null)
         {
-            // No install, no .INF: the geometry still reads, untextured, through an empty index.
+            // No install, no .INF: authored art is unresolved, but the declared black roof needs neither.
             var bare = ArenaInfVoxelTextures.FromInf(ArenaInfFile.ParseText(string.Empty, "NONE.INF"));
-            return ArenaSceneAssembler.Assemble(planes, bare, kind, label).Instances;
+            var bareAssembly = ArenaSceneAssembler.Assemble(planes, bare, kind, label);
+            var bareLookup = new Dictionary<(int Archive, int Record), XnGineViewerTexture>();
+            AddUndefinedRoofTexture(bareAssembly, generated, bareLookup);
+            if (bareLookup.Count > 0)
+            {
+                textureFor = (archive, record) => bareLookup.GetValueOrDefault((archive, record));
+            }
+
+            return bareAssembly.Instances;
         }
 
         using var library = ArenaLevelLibrary.Open(archiveOpener, root);
@@ -163,6 +171,7 @@ internal static class ArenaLevelPreview
         // Resolved EAGERLY: the library (and its archive) is disposed when this returns, and the
         // adapter asks for textures afterwards.
         var lookup = new Dictionary<(int Archive, int Record), XnGineViewerTexture>();
+        AddUndefinedRoofTexture(assembly, generated, lookup);
         foreach (var slotIndex in assembly.UsedSlots)
         {
             var slot = textures.Slots[slotIndex];
@@ -221,5 +230,25 @@ internal static class ArenaLevelPreview
 
         textureFor = (archive, record) => lookup.GetValueOrDefault((archive, record));
         return assembly.Instances;
+    }
+
+    /// <summary>Registers only existing undefined roof faces under the explicit presentation identity.</summary>
+    private static void AddUndefinedRoofTexture(ArenaSceneAssembly assembly,
+        Dictionary<string, DecodedTexture> generated,
+        Dictionary<(int Archive, int Record), XnGineViewerTexture> lookup)
+    {
+        if (!assembly.Mesh.SubMeshes.Any(static mesh => mesh.TextureRecord == ArenaSceneAssembler.UndefinedRoofRecord))
+        {
+            return;
+        }
+
+        const string path = ArenaLevelLibrary.UndefinedRoofPresentation;
+        if (!generated.ContainsKey(path))
+        {
+            generated[path] = ArenaLevelLibrary.UndefinedRoofTexture();
+        }
+
+        lookup[(ArenaSceneAssembler.TextureArchive, ArenaSceneAssembler.UndefinedRoofRecord)] =
+            new XnGineViewerTexture(path, 1, 1) { Unlit = true };
     }
 }

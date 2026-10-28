@@ -9,7 +9,11 @@ namespace BethesdaMultitool.Core.Formats.Xngine.Mesh;
 ///     under (a generated texture on the scene, or a path the texture sources resolve) and the
 ///     pixel size the mesh's texel UVs are divided by.
 /// </summary>
-internal sealed record XnGineViewerTexture(string Path, int Width, int Height);
+internal sealed record XnGineViewerTexture(string Path, int Width, int Height)
+{
+    /// <summary>Whether the texture bypasses lighting; false preserves ordinary classic materials.</summary>
+    public bool Unlit { get; init; }
+}
 
 /// <summary>
 ///     Adapts a decoded classic (XnGine) mesh into the <see cref="GlbScene" /> the native viewer
@@ -294,7 +298,8 @@ internal static class XnGineViewerSceneAdapter
             Normals = normals,
             UVs = uvs,
             ShapeName = $"archive{subMesh.TextureArchive}_record{subMesh.TextureRecord}",
-            DiffuseTexturePath = texture?.Path
+            DiffuseTexturePath = texture?.Path,
+            IsEmissive = texture?.Unlit == true
         };
     }
 }
