@@ -216,6 +216,14 @@ These have been thoroughly investigated. Do not spend time re-researching them:
   NifBillboardFacing.ResolveRotation. Not done: FlameNode attachment (dungeon standing torches, candles, sconces:
   FIRE-2), NiParticleSystem (543 of 543 rejected), the NiFlipController flipbook, the cut-2 mode 5 mapping, the GLB
   export's lighting mode 0.
+- **Oblivion shields hang from their Prn parent** (2026-10-27, `80ec4f228`; Oblivion.exe, the addresses in
+  NpcWeaponAttachmentResolver): an item with BMDT bit 13 (the shield slot) is a rigid model attached to the node its
+  ONE model root's `Prn` NiStringExtraData names (inline SizedString names; the extra data is found by exact name
+  before its type is checked, 006FF9C0/00479176), the node name compared CASE-SENSITIVELY (NiNode lookup 0070AC00 ->
+  007073F0). 00479288 calls NiNode slot +84 (0070AF00), whose setter 007074B0 changes only the parent pointer, so
+  the model keeps its own local transform (no root rotation cancelled or applied twice). A missing, duplicated or
+  non-string Prn, more than one root or a parent absent from the actor's pose OMITS the shield with a warning:
+  ⛔ never the left-wrist rule BMT used before (Fallout 3's). Actor tiles redraw (ActorThumbnailRecipe revision 13).
 
 ## Main App CLI Commands (btool)
 
@@ -913,7 +921,10 @@ video export <file> -o <dir> [--every N]   # Render frames to PNG (VID also writ
 #   files under it outside nested families, at most 2,048, none when the family root holds over 8,192 entries; never an
 #   .hkx or .af, so Skyrim, Fallout 4, Fallout 76 and Starfield animations are not offered) and binds the chosen KF from
 #   the model's winning source (path, size and source re-checked, 64 MiB bound, no same-named fallback); a new selection
-#   cancels a pending load; embedded clips and the manual Load KF picker are unchanged. TILES
+#   cancels a pending load; embedded clips and the manual Load KF picker are unchanged. The viewer's Loop toggle
+#   (`52285f1dc`; on by default, beside the timeline) repeats a clip that does not loop by itself from its start
+#   and, when off, stops a looping clip at the end of its current pass; the clip's own loop, phase and frequency
+#   never change (BethesdaViewerAnimationClockPolicy.AdvancePlayback). TILES
 #   (AssetModelThumbnailProducer, one capture thread from the first model request): the same preparation captured
 #   windowless at 96 px in straight alpha, the initial pose at time zero, equal-axis orthographic from above the
 #   north-west (+Y, the model's front, toward the lower left; CreateModelThumbnailFrame). ⚠ REFUSED, the reason on the
