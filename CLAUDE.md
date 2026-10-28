@@ -21,6 +21,22 @@ These have been thoroughly investigated. Do not spend time re-researching them:
 - **The MemDebug project has NO PDB symbols loaded** (all functions are `Function_XXXXXXXX`). Name-based lookup won't work. Use address-based lookup with cvdump-extracted addresses.
 - **PPC thunk detection**: `mfspr r12, LR` = bytes `7D 80 42 A6` (NOT `7C 6C 02 A6`). Use Ghidra instruction API (`mfspr` + `bl` mnemonic check).
 - **globals.txt module offsets** (`S_PROCREF: module, offset`) do NOT linearly map to VAs. Use `cvdump -s` output (`S_GPROC32: [section:offset]`) instead.
+- **Fallout 3 / New Vegas skinned draw** (2026-10-08, read in the X360 MemDebug, the FNV PC 1.4 runtime image and the
+  FO3 PC exe and independently verified; blending and specular 2026-10-27, `1488957c8`;
+  docs/formats/fnv-skinned-draw-20261008.md): a skinned shape drawn with a Bethesda shader is placed by
+  `sum_i w_i (BoneWorld_i * SkinToBone_i) v` and its normals by `normalize(sum_i w_i (s_i R_i) n)`; NiSkinData's overall
+  transform and the shape's own world never move a vertex. The native viewer blends those matrices LINEARLY for
+  Fallout 3 and New Vegas positions, normals, tangents and bitangents, in the dynamic pose and in the static pose
+  materializer (BethesdaViewerSkinPose12.UsesLinearSkinning; BethesdaViewerFalloutSkinningTests): rigid joint matrices
+  never authorize dual-quaternion blending. Other games keep their earlier rule (the Oblivion case is a compatibility
+  check, not an engine claim). Scope: the Bethesda hardware-skinned draw; the PC Standard fallback is untraced (Open)
+  and the CPU sprite extractors are unchanged. ⚠ The rule follows the scene's game: actor scenes carry theirs, but a raw
+  NIF scene names its game only from BS 130 (Fallout 4) up (NifBrowserService.DetectViewerGame; the model receipts'
+  captures log game=Unknown), so Model Tools, Explore > Assets and `render model` still blend Fallout 3 and New Vegas
+  skinned models as dual quaternions wherever every joint matrix is rigid. Specular (Read in both FNV images, section
+  10): `Toggles.z` (c27.z) is the material's `m_fShine` (NiMaterialProperty +0x38), 30 without a material; the ordinary
+  directional `LightColors` (c3) is light diffuse x dimmer x forced darkness x LOD dimmer, with no material specular
+  RGB. Tiles stored before `1488957c8` miss: the actor tile recipe is revision 14 and the model tile rule v3.
 - **Child-worldspace terrain, Fallout 3 / New Vegas / Skyrim** (2026-10-22, TestOutput/pnam-parent-terrain-20261022):
   WRLD PNAM bit 0 (PU_LAND) makes EVERY exterior cell of the child LOAD its SOURCE worldspace's same-grid LAND
   (heights, normals, colors, layers), own LAND included: the parent, or further up while each world has bit 0 and a
@@ -105,8 +121,16 @@ These have been thoroughly investigated. Do not spend time re-researching them:
   response and the speaker's VTCK (ValidateOriginalSkyrimVoice), one Face HDPT with one authored role-1 expression TRI,
   and each declared expression HDPT found as the baked FaceGen NIF child named by its literal ASCII EDID (TESV
   PrepareHeadPart; a RACE default without that child stays inactive); morphs are deltas over that baked face.
-  ⚠ Refused before playback, the voice still playing: any nonzero head track 30-32 (how TESV sets the speech
-  controller's head index at +0x148 is unproved) and any nonzero facial track no bound part carries
+  Head tracks 30-32 (modifiers 14-16, HeadPitch, HeadRoll and HeadYaw; `b8438b816`; Read in the shipped 1.9.32 runtime
+  dump, TestOutput/skyrim-le-runtime-dump-20261026/verify V1 and V5): the lip loader 0x00484410, the counterpart of the
+  map's LipSynchAnim::Scatter (name Inferred), doubles them before interpolation (the three `fDialogueHead*Exaggeration`
+  Audio defaults, 2.0 each; an INI override is not inferred), and their only by-name consumer, the .tri morph binding
+  0x005A7870, binds them by name like every modifier; none of the 569 shipped .tri files names them, so in vanilla they
+  move nothing, and never a bone (the variable-index reader survey is not exhaustive). BMT: profile
+  skyrim-le-1.9.32-head-defaults-2.0; a head track that no part's TRI names (every part Missing) is a no-op, and one a
+  modded TRI names plays on its carriers like a facial morph. ⚠ Refused before playback, the voice still playing: any
+  nonzero track whose carriers are incomplete (none, as for an unmapped facial track; a part with an ambiguous or
+  statistical match; a carrier with no attached destination)
   (ActorSpeechScenePreparation.ValidateOriginalSkyrimTimeline).
 - **Original Skyrim actors** (2026-10-24/25; the same TESV.exe + map, so equivalence to the SteamStub-encrypted retail
   exe and to SkyrimSE.exe is not established; docs/formats/skyrim-tesv-shader-semantics-20261012.md sections 8 to 10;
@@ -877,6 +901,40 @@ video export <file> -o <dir> [--every N]   # Render frames to PNG (VID also writ
 #   NifDdxGate.RulesVersion. Format bytes DDXConv does not map (0x43, 0x86) and Oblivion's XDDO/XDDC are declined, on
 #   the tile and in the pane. TGA/BMP/TIFF/JPEG/GIF decode through Magick.NET when name and content agree (sRGB, at
 #   most 4096 on an edge).
+#   ⚑ NIF MODELS in Explore > Assets (2026-10-27: `bc2b46cbf` preview, `4d59fcebc` tiles, `1d2af62bd` and `7983d86bc`
+#   persistence, `79db4e8e4` model-family animation). A node NAMED .nif (AssetNifPreviewSource.IsCandidate: Model kind
+#   and the extension) previews in the pane's native viewer through Model Tools' own adapter: one read of the selected
+#   occurrence, bounded at 64 MiB, a NetImmerse or Gamebryo header required, then a NifBrowserService over its WINNING
+#   loose folder or archive, so textures, external .mesh blobs, the canonical skeleton and the rigid sibling resolve as
+#   in Model Tools > Viewer, for every NIF that viewer reads (big-endian files converted, embedded clips included); an
+#   unresolved blob gives a partial preview that names the located, missing and failed counts. Load animation >
+#   "From model folder" (shown only when the catalog lists a KF) offers the KF catalog Model Tools lists
+#   (NifModelFamilyAnimationResolver: a skinned model, the nearest ancestor skeleton.nif naming every skin bone, the .kf
+#   files under it outside nested families, at most 2,048, none when the family root holds over 8,192 entries; never an
+#   .hkx or .af, so Skyrim, Fallout 4, Fallout 76 and Starfield animations are not offered) and binds the chosen KF from
+#   the model's winning source (path, size and source re-checked, 64 MiB bound, no same-named fallback); a new selection
+#   cancels a pending load; embedded clips and the manual Load KF picker are unchanged. TILES
+#   (AssetModelThumbnailProducer, one capture thread from the first model request): the same preparation captured
+#   windowless at 96 px in straight alpha, the initial pose at time zero, equal-axis orthographic from above the
+#   north-west (+Y, the model's front, toward the lower left; CreateModelThumbnailFrame). ⚠ REFUSED, the reason on the
+#   tile, never drawn over a false backdrop: sky, water, an additive eye overlay, an alpha-to-coverage fallback, an
+#   active ADT material and any blend but SRC_ALPHA/INV_SRC_ALPHA, additive or multiplying (some Fallout 3 refuse piles
+#   and eggs multiply, ZERO/SRC_COLOR). PERSISTENCE (AssetModelThumbnailPersistence, in the application's one 512 MiB
+#   pixel store and its dependency manifests): preparation runs afresh on every lookup and digests every byte it
+#   consumed (NifBrowserPreparationInputs: primary, skeleton, rigid sibling or its absence, external geometry, material
+#   reads; a conflicting, failed or refused step admits nothing); the identity holds the tile rule, the code identity,
+#   the winning source, path, primary SHA-256, that digest, size, scale, game and texture-source order, and stored
+#   pixels are served only after every recorded texture read or miss matches by content (no size or date shortcut: a
+#   same-size rewrite misses, a touched file hits). Stored only from a complete preparation (every external blob found),
+#   complete texture reads and the canonical profile (NativeActorTilePersistencePolicy: 4 samples, HDR, the default
+#   gamma-ACES transform, a session with no animation clip, speech, diagnostic or fallback), so a model with an embedded
+#   clip keeps session artwork; any FALLOUT_VIEWER_* variable turns reads and writes off. `render model` (below)
+#   captures the same frame from the command line. Accepted 2026-10-27: Fallout 3 barrel piles and Vertibird (preview,
+#   tiles, reload, shutdown, disk hits after a restart) and Oblivion's bear and black bear (skeleton and head
+#   companions, fresh-process disk hits; idle.kf chosen, played, paused, sought to 0.5 s, replaced). Every other game is
+#   read from the code. Open: the refused blends, posters of animated models, other families, the default prop lighting
+#   (it draws dark). Receipts: Multitool.Shared TestOutput/deadline-platform-20261024/bmt-assets-nif-20261027
+#   (the preview) and bmt-model-tiles-20261027.
 audio decode <file> -o <dir>               # Decode classic audio to WAV
 audio decode <archive> --all -o <dir>      #   ...or every supported file in an archive (-e for one)
 audio info <file> [-e <entry>]             # Sample rate, depth, duration, loop/text metadata
@@ -1313,6 +1371,12 @@ classic dungeon export <ARENA2|dir> -e NAME -o <dir>  # Assemble a WHOLE dungeon
 #   the dawn quirk. Known (V6, read), not implemented: DAC 1..31 and 255 are global, so FALL.EXE shows exterior
 #   textures of those indices in the sky's colors (BMT draws them through ART_PAL.COL; which textures use them is
 #   Open), and the town automap's code 117 in the sky's entry 3 (BMT keeps PAL.RAW's).
+#   ⚑ Daggerfall TEXTURE SAMPLING: its XnGine models and its flats declare NEAREST samplers (`52285f1dc`;
+#   XnGineModelTextures, where Battlespire's and Redguard's models keep automatic filtering, and DaggerfallSceneFlats),
+#   and Explore > Maps opens a Daggerfall source with the 3D view's distant filtering (display mipmaps) OFF, every other
+#   classic world ON (`c990cb0a1`; ClassicWorldMapPane.PresenterOptions): the source's default applies when it opens or
+#   reloads, before its first entry, and a manual choice holds across that source's entries (GUI-accepted 2026-10-27,
+#   TestOutput/daggerfall-filter-default-20261027/qualification.json).
 #   Daggerfall SAVEn slots (`Core/Formats/Daggerfall/DaggerfallSaveSlot`, Bucket-B only — Steam ships
 #     SAVE0..SAVE5 as autocloud stubs, so a slot is recognised by SAVETREE.DAT, never by the directory).
 #     `SAVETREE.DAT` tiles EXACTLY: 19-B header (i32 version 0x126, i32 X/Y/Z, u16 index of the current
@@ -2121,6 +2185,31 @@ render npc <meshes-bsa> --esm <e> -o <dir>  # Actor sprites, the complete actor 
                                             #   record input, each re-checked before the stored pixels are served; a memory
                                             #   dump never persists, and ANY FALLOUT_VIEWER_* environment variable, even
                                             #   empty, turns tile reads and writes off.
+render model <folder-or-archive> --asset <path.nif> -o <new.png>  # One NIF as its Explore > Assets tile draws it
+                                            #   (`48d99367b`; NativeModelCaptureCommand; Windows build only: the
+                                            #   portable CLI exits 2 after checking its options, before opening a file):
+                                            #   a NIF MODELS tile (Gallery coverage above), with its preparation, frame
+                                            #   and refusals, at --size 64..4096 (default 512): one transparent N x N
+                                            #   PNG of the initial pose. The source is a loose folder (archives inside
+                                            #   it stay unopened leaves) or one BSA or BA2; --asset is the exact path in
+                                            #   that tree (an archive's tree starts at its top folder:
+                                            #   meshes\clutter\barrelpile01.nif), either separator, case ignored; an
+                                            #   absent or ambiguous path, a drive, an empty, . or .. component or a
+                                            #   non-.nif name refuses, never a same-named leaf elsewhere. -o is a new
+                                            #   .png, never overwritten (written beside it, then moved). ⚠ REFUSED (exit
+                                            #   2): incomplete external geometry (a tile draws it partial) and every
+                                            #   draw a tile refuses. --animation <path.kf> [--clip i] [--time s]
+                                            #   (`79db4e8e4`): one KF of the model's family catalog, as the Assets
+                                            #   preview lists it, by its virtual path or its path below the family root;
+                                            #   accepted sequence i (default 0) sampled at s seconds (finite, >= 0,
+                                            #   within the clip; default 0) and framed on that pose; a nonzero --clip or
+                                            #   --time needs --animation, and a KF with no accepted sequence refuses
+                                            #   (exit 2). Prints the binding summary, then the source, asset, primary
+                                            #   SHA-256 and mesh parts. Exit 0; 1 a bad argument, a missing asset or
+                                            #   geometry, an existing output or a read failure; 2 unsupported; 130
+                                            #   canceled. Accepted 2026-10-27 (receipts under NIF MODELS): Fallout 3
+                                            #   barrelpile01 (exit 0) and antrefusepile05 (exit 2), Oblivion bearbody at
+                                            #   512 px, and bearbody with idle.kf at 0 and 0.5 s.
 render classic-world <data-root> --list [-e <filter>]   # A classic install's world catalog (id, views, kind)
 render classic-world <data-root> -e <id> -o <new.png>   # Headless capture of one world's 3D view, composed and
                                             #   lowered exactly as Explore > Maps' presenter does (Windows build only,
@@ -2279,6 +2368,17 @@ dialogue speak <lip> (--speech-delay S | --master P...) [--time T,...] [--interv
                                 #   ONE --time, ordered --master, a FRESH -o (speech-native.png + speech-frames.json;
                                 #   parts, --meshes, --interval and --speech-delay refused), portrait-framed (no bounds
                                 #   = refused, no full-body fallback), the head moving as below.
+                                #   ⚑ Original Skyrim (`b4cbe9e20`): <lip> may instead be a .fuz path inside --source (a
+                                #   FUZ needs --gpu and --source), exactly one cataloged sound\voice entry, read with
+                                #   its own embedded LIP; every --master a Skyrim plugin, none missing; the FUZ's
+                                #   plugin, INFO and response must be one winning INFO's
+                                #   (ValidateOriginalSkyrimResponse), and --npc must have the FUZ's voice type and be
+                                #   the INFO's speaker when it names one (ValidateOriginalSkyrimVoice); the whole grid
+                                #   is checked as the dialogue pane checks it (Original Skyrim speech,
+                                #   DO NOT RE-INVESTIGATE) and played on the original Skyrim clock, and no head bone
+                                #   moves (the report's headTransforms applied: false). Accepted 2026-10-27 on Addvar
+                                #   00013255, INFO 0003FF66 response 1 (exit 0;
+                                #   TestOutput/skyrim-speech-head-tracks-20261027/parity-qualification.json).
 #   ⚑ New Vegas speech HEAD MOTION (2026-10-26, `228780b2c`; the dialogue audio pane and speak --gpu): the target is
 #   BPTD 0x1D's first part in slot order 0..14 with flags & 0x22 (HasIKData + headtracking), its BPNI IKStartNodeName
 #   found ONCE in the assembled skeleton; pitch/roll/yaw (tracks 30-32) are scaled x 2.0 before interpolation (the
@@ -2287,7 +2387,8 @@ dialogue speak <lip> (--speech-delay S | --master P...) [--time T,...] [--interv
 #   -yaw/2, roll/2, -pitch/2 and composed P x S on the posed model-space head, never accumulated (FnvPcSpeechHeadMotion:
 #   the PC 1.4 witness traces 004D5570, 0064A100, 00A6E1F0 and 00C66320, rounding not claimed bit-exact). New Vegas PC
 #   records with every master loaded and a flags-1 LIP only; ⚠ the pane resolves the target uncaught, so a refusal fails
-#   the whole speaking-actor preview (the voice still plays). Fallout 3 and Skyrim stay facial-only. Bucket B:
+#   the whole speaking-actor preview (the voice still plays). Fallout 3 stays facial-only, and original Skyrim moves no
+#   head bone (its head tracks reach only TRI morphs: Original Skyrim speech, DO NOT RE-INVESTIGATE). Bucket B:
 #   ActorSpeechHeadRetailTests (Boone 0x00092BD2).
 
 # LIP commands (facial animation samples; docs/formats/lip-fo3-fnv.md)
