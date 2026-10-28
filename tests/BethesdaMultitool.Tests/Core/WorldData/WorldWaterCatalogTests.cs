@@ -59,17 +59,20 @@ public sealed class WorldWaterCatalogTests
     }
 
     [Theory]
-    [InlineData(BethesdaGame.Oblivion, false, null)]
-    [InlineData(BethesdaGame.Oblivion, true, 50f)]
+    [InlineData(BethesdaGame.Oblivion, false, 0f)]
+    [InlineData(BethesdaGame.Oblivion, true, 0f)]
     [InlineData(BethesdaGame.FalloutNewVegas, false, 50f)]
-    public void Existing_Tes4_water_flag_gate_is_not_applied_to_Fallout_parent_routes(
+    public void HasWaterRuleIgnoresTheStoredFlag_AndOblivionWatersEveryWorldAtZero(
         BethesdaGame game, bool hasWater, float? expected)
     {
+        // Cells at -8. The stored has-water bit decides nothing (CELL Load forces it on): near miss, the former TES4
+        // gate on a WNAM-inherited default (null for the first row). Oblivion's GetWaterHeight is XCLW, else 0.0 in
+        // every world (near miss: the parse's inherited 50); New Vegas keeps its PNAM bit 3 route height, 50.
         var parent = new WorldspaceRecord { FormId = 0x100, DefaultWaterHeight = 50 };
         var child = new WorldspaceRecord { FormId = 0x101, ParentWorldspaceFormId = parent.FormId,
             ParentUseFlags = 8, DefaultWaterHeight = 50, WaterFromParentWorldspace = true };
         var catalog = WorldWaterCatalog.Create([parent, child], game);
-        var cell = FlatCell(0x500, child.FormId) with { Flags = hasWater ? 2u : 0u,
+        var cell = FlatCell(0x500, child.FormId, -1) with { Flags = hasWater ? 2u : 0u,
             WaterHeight = WorldHeightNormalizer.NoWaterSentinel };
         Assert.Equal(expected, catalog.ResolveHeight(cell));
         var mask = HeightmapRenderer.ComputeHeightmapData([cell], waterCatalog: catalog)!.Value.WaterMask;
@@ -113,7 +116,10 @@ public sealed class WorldWaterCatalogTests
             Assert.Same(placements, cache.GetPlacementList(cell));
         }
         worlds[0] = worlds[0] with { DefaultWaterHeight = 100 };
-        Assert.Equal(-100f, catalog.ResolveHeight(dry)); // the former snapshot is unchanged
+        // The dry cell's land at 0 lies above -100: the engine drops its water, and its grass gates against -FLT_MAX.
+        Assert.Null(catalog.ResolveHeight(dry));
+        Assert.Equal(float.MinValue, catalog.ResolveGrassWaterHeight(dry));
+        Assert.Equal(-100f, catalog.Get(0x100).Height); // the former snapshot is unchanged
         Assert.Equal(100f, WorldWaterCatalog.Create(worlds, BethesdaGame.FalloutNewVegas).ResolveHeight(dry));
     }
 
@@ -186,10 +192,10 @@ public sealed class WorldWaterCatalogTests
         Assert.Equal("inherited", appearance.WorldWater!.Status);
     }
 
-    private static CellRecord FlatCell(uint id, uint world) => new()
+    private static CellRecord FlatCell(uint id, uint world, float heightOffset = 0) => new()
     {
         FormId = id, WorldspaceFormId = world, GridX = 0, GridY = 0, CellWorldSize = 4096,
-        Heightmap = new() { HeightOffset = 0, HeightDeltas = new sbyte[1089] },
+        Heightmap = new() { HeightOffset = heightOffset, HeightDeltas = new sbyte[1089] },
         LandVisualData = new() { TextureLayers = Enumerable.Range(0, 4).Select(q => new LandTextureLayer
             { Kind = LandTextureLayerKind.Base, TextureFormId = 0x700, Quadrant = (byte)q }).ToList() }
     };

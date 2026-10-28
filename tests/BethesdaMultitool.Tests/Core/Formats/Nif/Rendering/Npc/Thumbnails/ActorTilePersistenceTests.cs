@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using System.Text;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Thumbnails;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Rasterization;
@@ -290,6 +291,96 @@ public sealed class ActorTilePersistenceTests : IDisposable
         Assert.NotNull(drawn.Image);
         Assert.Equal(0, open.Stores);
         Assert.Equal(1, open.Refused(ActorTileRefusal.StorageUnavailable));
+    }
+
+    /// <summary>
+    ///     A cache turned off in Settings serves nothing and saves nothing: a tile stored before is composed again, the
+    ///     refusal is counted as Off (not as a storage failure) and no tile file is left. Near misses: a cache that still
+    ///     serves the old tile (one hit), or Off counted as StorageUnavailable.
+    /// </summary>
+    [Fact]
+    public async Task AnOffCacheDrawsTilesWithoutReadingOrSaving()
+    {
+        var token = TestContext.Current.CancellationToken;
+        using (var open = await OpenAsync())
+        {
+            Render(new CountingComposer(), open, BooneRow);
+            Assert.Equal(1, open.Stores);
+        }
+
+        Assert.True(Thumbnails().ApplyLimit(ThumbnailCacheLimit.Off, null, token).Succeeded);
+        var composer = new CountingComposer();
+        using var reopened = await OpenAsync();
+
+        var drawn = Render(composer, reopened, BooneRow);
+
+        Assert.Equal(Pixels(Boone), drawn.Image!.Pixels.ToArray());
+        Assert.Equal(0, reopened.Hits);
+        Assert.Equal(1, composer.StatedCompositions);
+        Assert.Equal(0, reopened.Stores);
+        Assert.Equal(1, reopened.Refused(ActorTileRefusal.StorageOff));
+        Assert.Equal(0, reopened.Refused(ActorTileRefusal.StorageUnavailable));
+        Assert.Equal(0, StoredTileCount());
+    }
+
+    /// <summary>
+    ///     A cache at its limit keeps what it has and saves nothing new: the tile is drawn, counted as Full, and every
+    ///     saved thumbnail stays. Near misses: the former eviction (the first saved key gone, the tile stored) and a full
+    ///     cache counted as StorageUnavailable.
+    /// </summary>
+    [Fact]
+    public async Task AFullCacheDrawsTilesWithoutEvicting()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var limit = ThumbnailCacheLimit.FromSteps(1);
+        var owner = Thumbnails();
+        Assert.True(owner.ApplyLimit(limit, null, token).Succeeded);
+        var storage = owner.TryOpen(token);
+        Assert.NotNull(storage);
+        var first = new ThumbnailCacheKey(Encoding.UTF8.GetBytes("fill-0"));
+        var stored = 0;
+        for (var index = 0; stored < limit.EntryBound && index < 64 * limit.EntryBound; index++)
+        {
+            var key = index == 0 ? first : new ThumbnailCacheKey(Encoding.UTF8.GetBytes("fill-" + index));
+            var outcome = storage.Store(key, new DecodedImage(1, 1, new byte[] { 1, 2, 3, 4 }), token);
+            Assert.True(outcome is ThumbnailStoreOutcome.Stored or ThumbnailStoreOutcome.Full, outcome.ToString());
+            if (outcome == ThumbnailStoreOutcome.Stored)
+            {
+                stored++;
+            }
+        }
+
+        Assert.Equal(limit.EntryBound, stored);
+        using var open = await OpenAsync();
+
+        var drawn = Render(new CountingComposer(), open, BooneRow);
+
+        Assert.Equal(Pixels(Boone), drawn.Image!.Pixels.ToArray());
+        Assert.Equal(0, open.Stores);
+        Assert.Equal(1, open.Refused(ActorTileRefusal.StorageFull));
+        Assert.Equal(0, open.Refused(ActorTileRefusal.StorageUnavailable));
+        Assert.Equal(limit.EntryBound, StoredTileCount());
+        Assert.NotNull(storage.TryRead(first, token));
+    }
+
+    /// <summary>
+    ///     How a store outcome is counted. A null open is Off only when the owner reports no error (the owner opens
+    ///     nothing while Off, and keeps the reason of a failed open); a tile too large for the current limit counts as
+    ///     Full because a higher limit would take it.
+    /// </summary>
+    [Theory]
+    [InlineData(ThumbnailStoreOutcome.Stored, null, ActorTileRefusal.None)]
+    [InlineData(ThumbnailStoreOutcome.AlreadyStored, null, ActorTileRefusal.None)]
+    [InlineData(ThumbnailStoreOutcome.Full, null, ActorTileRefusal.StorageFull)]
+    [InlineData(ThumbnailStoreOutcome.TooLarge, null, ActorTileRefusal.StorageFull)]
+    [InlineData(ThumbnailStoreOutcome.Off, null, ActorTileRefusal.StorageOff)]
+    [InlineData(ThumbnailStoreOutcome.Unavailable, null, ActorTileRefusal.StorageUnavailable)]
+    [InlineData(null, null, ActorTileRefusal.StorageOff)]
+    [InlineData(null, "The folder is locked.", ActorTileRefusal.StorageUnavailable)]
+    internal void AStoreOutcomeMapsToItsRefusal(ThumbnailStoreOutcome? outcome, string? ownerError,
+        ActorTileRefusal expected)
+    {
+        Assert.Equal(expected, ActorTilePersistence.StoreRefusal(outcome, ownerError));
     }
 
     /// <summary>A store interrupted by cancellation keeps the drawn tile and stores nothing.</summary>

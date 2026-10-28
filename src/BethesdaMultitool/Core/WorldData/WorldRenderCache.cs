@@ -159,6 +159,16 @@ internal sealed class WorldRenderCache : ITrackableResource
         WaterCatalog is { } catalog ? catalog.ResolveHeight(cell, fallback, fallbackRequiresWater)
             : ResolveEffectiveWaterHeight(cell, fallback, fallbackRequiresWater);
 
+    /// <summary>
+    ///     The water height the grass bake gates against: GetWaterHeight after the has-water recompute
+    ///     (<see cref="WorldWaterCatalog.ResolveGrassWaterHeight" />: a dropped cell gates against -FLT_MAX, passed as
+    ///     <see cref="float.MinValue" />; Oblivion keeps BMT's own route). Without a catalog, as
+    ///     <see cref="GetWaterHeight" />.
+    /// </summary>
+    internal float? GetGrassWaterHeight(CellRecord cell, float? fallback = null, bool fallbackRequiresWater = false) =>
+        WaterCatalog is { } catalog ? catalog.ResolveGrassWaterHeight(cell, fallback, fallbackRequiresWater)
+            : ResolveEffectiveWaterHeight(cell, fallback, fallbackRequiresWater);
+
     internal float? DefaultWaterHeight { get; set; }
 
     /// <summary>
@@ -525,7 +535,7 @@ internal sealed class WorldRenderCache : ITrackableResource
                     landTextures,
                     grasses,
                     Game,
-                    GetWaterHeight(cell, DefaultWaterHeight, DefaultWaterRequiresCellHasWater));
+                    GetGrassWaterHeight(cell, DefaultWaterHeight, DefaultWaterRequiresCellHasWater));
                 if (grassPlacements.Count > 0) built.AddRange(grassPlacements);
             }
         }
@@ -554,6 +564,13 @@ internal sealed class WorldRenderCache : ITrackableResource
             : built.ToArray();
     }
 
+    /// <summary>
+    ///     The catalog-less water resolution (synthetic callers, the model viewer, interiors, unlinked cells and the
+    ///     games without the rule). <see cref="WorldWaterCatalog" /> applies the engines' full has-water rule to the
+    ///     exterior cells of Fallout 3, New Vegas, Skyrim and Oblivion (<see cref="EngineCellWater" />); this one keeps
+    ///     BMT's earlier model: the authored or default height, tested against the land only for CreateLandscape's
+    ///     plane.
+    /// </summary>
     internal static float? ResolveEffectiveWaterHeight(
         CellRecord cell, float? defaultWaterHeight, bool defaultRequiresCellHasWater = false)
     {
@@ -762,6 +779,9 @@ internal sealed class DecodedTerrainCell
     internal const int GridSize = 33;
     internal const int HeightCount = GridSize * GridSize;
 
+    /// <summary>The coverage every water mask plants below the water, before the blur and the shoreline fade.</summary>
+    internal const byte FullWaterCoverage = 180;
+
     private readonly Dictionary<int, byte[]> _waterMaskByHeightBits = new();
 
     private DecodedTerrainCell(
@@ -811,9 +831,10 @@ internal sealed class DecodedTerrainCell
     internal bool MissingTerrain { get; }
 
     /// <summary>
-    ///     The cell's <c>CellRecord.HiddenLandQuadrants</c> when decoded. The heights stay whole (the engine
-    ///     loads and collides with them); the water masks below are dry over a hidden quadrant, which draws no
-    ///     terrain, as the 2D map's terrain layers leave it out.
+    ///     The cell's <c>CellRecord.HiddenLandQuadrants</c> when decoded. The heights stay whole (the engine loads and
+    ///     collides with them, and decides the cell's water over them). A hidden quadrant draws no terrain, as the 2D
+    ///     map's terrain layers leave it out; the water masks below cover it with the cell's water when the cell keeps
+    ///     its water (one water surface a cell, <see cref="EngineCellWater" />) and stay dry over it when it drops it.
     /// </summary>
     internal byte HiddenQuadrants { get; }
     internal bool HasTerrain => Heights.Length == HeightCount;
@@ -869,9 +890,14 @@ internal sealed class DecodedTerrainCell
 
     internal byte[]? GetLowResWaterMask(float? effectiveWaterHeight)
     {
-        if (!HasTerrain || effectiveWaterHeight is not (> -1e6f and < 1e6f))
+        if (effectiveWaterHeight is not (> -1e6f and < 1e6f))
         {
             return null;
+        }
+
+        if (!HasTerrain)
+        {
+            return HiddenLandWaterMask(GridSize);
         }
 
         // Dry-cell early-out, same argument as GetHiResWaterMask but against this path's STRICT `<`
@@ -897,13 +923,15 @@ internal sealed class DecodedTerrainCell
                 {
                     if (HeightAt(px, srcY) < effectiveWaterHeight.Value)
                     {
-                        mask[py * GridSize + px] = 180;
+                        mask[py * GridSize + px] = FullWaterCoverage;
                     }
                 }
             }
 
             BlurWaterMask(mask, GridSize, GridSize);
-            LandQuadrants.ClearHiddenPixels(mask, GridSize, HiddenQuadrants);
+            // Reaching here the cell keeps its water (its lowest vertex lies below it): the one water surface covers
+            // its hidden quadrants.
+            LandQuadrants.SetHiddenPixels(mask, GridSize, HiddenQuadrants, FullWaterCoverage);
             _waterMaskByHeightBits[key] = mask;
             LowResWaterMask = mask;
             return mask;
@@ -947,8 +975,12 @@ internal sealed class DecodedTerrainCell
     internal byte[]? GetHiResWaterMask(float? effectiveWaterHeight, int pixelsPerCell,
         float shorelineSoftnessUnits = 8f)
     {
-        if (!HasTerrain || effectiveWaterHeight is not (> -1e6f and < 1e6f)) return null;
+        if (effectiveWaterHeight is not (> -1e6f and < 1e6f)) return null;
         if (pixelsPerCell < 2) return null;
+        if (!HasTerrain)
+        {
+            return HiddenLandWaterMask(pixelsPerCell);
+        }
 
         var waterH = effectiveWaterHeight.Value;
         // Dry-cell early-out. Every output pixel's height is a bilinear blend of four grid vertices, so
@@ -960,7 +992,6 @@ internal sealed class DecodedTerrainCell
         // texture layer's 1,056 px/cell that is ~1.1M iterations and ~1 MB of LOH churn saved for every
         // dry cell, which is all of them across a desert worldspace.
         if (MinHeight >= waterH + shorelineSoftnessUnits) return null;
-        const byte InteriorIntensity = 180;
         var twoSoft = 2f * shorelineSoftnessUnits;
         var span = (float)(GridSize - 1); // 32 quad-spaces across the cell
         var vertsPerPixel = span / (pixelsPerCell - 1);
@@ -995,13 +1026,16 @@ internal sealed class DecodedTerrainCell
                 var t = (waterH - h + shorelineSoftnessUnits) / twoSoft;
                 byte v;
                 if (t <= 0f) v = 0;
-                else if (t >= 1f) v = InteriorIntensity;
-                else v = (byte)(t * InteriorIntensity);
+                else if (t >= 1f) v = FullWaterCoverage;
+                else v = (byte)(t * FullWaterCoverage);
                 mask[py * pixelsPerCell + px] = v;
             }
         }
 
-        LandQuadrants.ClearHiddenPixels(mask, pixelsPerCell, HiddenQuadrants);
+        // The shoreline band lets a cell whose lowest vertex lies within it of the water reach this line: that cell
+        // drops its water, so its hidden quadrants stay dry.
+        LandQuadrants.SetHiddenPixels(mask, pixelsPerCell, HiddenQuadrants,
+            MinHeight < waterH ? FullWaterCoverage : (byte)0);
         return mask;
     }
 
@@ -1013,9 +1047,14 @@ internal sealed class DecodedTerrainCell
         DecodedTerrainCell? west,
         float? effectiveWaterHeight)
     {
-        if (!self.HasTerrain || effectiveWaterHeight is not (> -1e6f and < 1e6f))
+        if (effectiveWaterHeight is not (> -1e6f and < 1e6f))
         {
             return null;
+        }
+
+        if (!self.HasTerrain)
+        {
+            return self.HiddenLandWaterMask(GridSize);
         }
 
         var waterH = effectiveWaterHeight.Value;
@@ -1131,7 +1170,27 @@ internal sealed class DecodedTerrainCell
             }
         }
 
-        LandQuadrants.ClearHiddenPixels(mask, N, self.HiddenQuadrants);
+        // A kept cell's water covers its hidden quadrants; a cell that drops its water keeps them dry, even where a
+        // neighbor's blur reaches them. A drawn neighbor's border reads this cell's heights, not that cover (SA-10).
+        LandQuadrants.SetHiddenPixels(mask, N, self.HiddenQuadrants,
+            self.MinHeight < waterH ? FullWaterCoverage : (byte)0);
+        return mask;
+    }
+
+    /// <summary>
+    ///     The water mask of a cell with no terrain (BMT holds no heights in it) whose four quadrants the engine hides,
+    ///     whose water a resolver has kept: full coverage over the whole cell (one water surface a cell). Null for any
+    ///     other cell without terrain, which shows no water (SA-11 of exterior-cell-water-20261027.md).
+    /// </summary>
+    private byte[]? HiddenLandWaterMask(int pixelsPerCell)
+    {
+        if (!LandQuadrants.AllHidden(HiddenQuadrants))
+        {
+            return null;
+        }
+
+        var mask = new byte[pixelsPerCell * pixelsPerCell];
+        Array.Fill(mask, FullWaterCoverage);
         return mask;
     }
 

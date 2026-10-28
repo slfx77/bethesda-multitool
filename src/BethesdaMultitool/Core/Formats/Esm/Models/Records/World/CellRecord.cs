@@ -107,7 +107,11 @@ public record CellRecord : IReflectedEsmModel
         DataFlagSemantics == CellDataFlagSemantics.Creation &&
         (Flags & 0x100u) != 0;
 
-    /// <summary>Whether this cell has water.</summary>
+    /// <summary>
+    ///     Whether this cell has water: the DATA bit as stored. For an exterior cell of Fallout 3, New Vegas, Skyrim
+    ///     and Oblivion the engine forces the bit on at CELL Load and keeps water by the land minimum
+    ///     (<c>EngineCellWater</c>), so the stored bit decides nothing there.
+    /// </summary>
     public bool HasWater => (Flags & 0x02) != 0;
 
     /// <summary>
@@ -115,6 +119,15 @@ public record CellRecord : IReflectedEsmModel
     ///     explicit per-cell override, so resolution uses the WRLD default; interiors have no WRLD fallback.
     /// </summary>
     public float? WaterHeight { get; init; }
+
+    /// <summary>
+    ///     XCLW's float exactly as the record stores it, before <c>WorldHeightNormalizer</c> folds a value outside
+    ///     +-100,000 or not finite into the FLT_MAX sentinel <see cref="WaterHeight" /> holds; null without XCLW and
+    ///     for cells no CELL record built (runtime-only dump cells, Morrowind). The exterior water rule reads it
+    ///     (<c>EngineCellWater.CellHeight</c>: Skyrim rounds a value below 2^31 at load, and holds -FLT_MAX and -2^31
+    ///     as -2147483648, which is dry); reports keep <see cref="WaterHeight" />.
+    /// </summary>
+    public float? StoredWaterHeight { get; init; }
 
     /// <summary>
     ///     Runtime-only water corroboration: TESObjectCELL::bAutoWaterLoaded, the engine's own
@@ -257,13 +270,17 @@ public record CellRecord : IReflectedEsmModel
 
     /// <summary>
     ///     The quadrants of this cell's terrain the engine does not draw, bit q for quadrant q as in
-    ///     <see cref="LandHideFlags" />; 0 draws all of it. Set for Fallout 3, New Vegas and Skyrim by
-    ///     <c>CellLinkageHandler.InheritTerrainFromParentWorldspaces</c> from TESObjectLAND::Attach3D's cull: all four
-    ///     when the cell's worldspace remaps its LAND (WRLD PNAM bit 0) and the cell holds no reference, each quadrant
-    ///     whose <see cref="LandHideFlags" /> bit is set, and in Skyrim all four when the cell's worldspace sets WRLD
-    ///     DATA 0x10; 0 for every other game. A draw rule only: <see cref="Heightmap" /> and
-    ///     <see cref="CellRecord.LandVisualData" /> keep the terrain the engine loads and builds collision from before
-    ///     the cull, and the 3D view, its picking and the 2D map leave the hidden quadrants out.
+    ///     <see cref="LandHideFlags" />; 0 draws all of it. Set for Fallout 3, New Vegas, Skyrim and Oblivion by
+    ///     <c>CellLinkageHandler.InheritTerrainFromParentWorldspaces</c> from TESObjectLAND::Attach3D's cull.
+    ///     Fallout 3, New Vegas and Skyrim: all four when the cell's worldspace remaps its LAND (WRLD PNAM bit 0) and
+    ///     the cell holds no reference, each quadrant whose <see cref="LandHideFlags" /> bit is set, and in Skyrim all
+    ///     four when the cell's worldspace sets WRLD DATA 0x10. Oblivion: all four when the cell's worldspace's WNAM
+    ///     resolves and the cell holds no reference or its CELL DATA has 0x08, else none (Oblivion 1.2.0416 culls the
+    ///     four together and stores no hide bits). 0 for every other game. A draw rule only: <see cref="Heightmap" />
+    ///     and <see cref="CellRecord.LandVisualData" /> keep the terrain the engine loads and builds collision from
+    ///     before the cull, and the 3D view, its picking and the 2D map leave the hidden quadrants out. The cell's
+    ///     water is not hidden with them: the engine decides it per cell over the whole LAND (<c>EngineCellWater</c>),
+    ///     and the 2D map draws a kept cell's water over its hidden quadrants.
     /// </summary>
     public byte HiddenLandQuadrants { get; set; }
 

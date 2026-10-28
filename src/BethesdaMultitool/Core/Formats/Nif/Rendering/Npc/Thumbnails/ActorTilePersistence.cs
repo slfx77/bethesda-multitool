@@ -17,7 +17,7 @@ namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Thumbnails;
 ///             When the open is attached it is checked once (<see cref="Evaluate" />): a memory dump, an unstated record
 ///             file and a service whose archives leave no read receipts never persist. Otherwise, the first time a tile
 ///             asks, every record file is read in full and hashed on a background thread (<see cref="ActorSourceContent" />),
-///             once per open; until that finishes tiles are composed and kept in the session cache only. An open whose
+///             once per open; until that finishes tiles are composed without disk persistence. An open whose
 ///             gallery is never shown reads nothing.
 ///         </item>
 ///         <item>
@@ -191,6 +191,27 @@ internal sealed class ActorTilePersistence : IDisposable
         return dependencyRefusal;
     }
 
+    /// <summary>Why the shared pixel store did not keep a tile, or None when it did.</summary>
+    /// <param name="outcome">The store's outcome, or null when the owner opened no cache.</param>
+    /// <param name="ownerError">The owner's last storage error, read after a null open.</param>
+    /// <returns>None for a stored tile (or one already stored), else the refusal to count.</returns>
+    /// <remarks>
+    ///     The owner opens no cache while the limit is Off (no error) or after a retained open failure (an error), so a
+    ///     null open with no error is counted as Off. A tile too large for one part at the current limit counts as
+    ///     Full: a higher limit would admit it.
+    /// </remarks>
+    internal static ActorTileRefusal StoreRefusal(ThumbnailStoreOutcome? outcome, string? ownerError)
+    {
+        return outcome switch
+        {
+            ThumbnailStoreOutcome.Stored or ThumbnailStoreOutcome.AlreadyStored => ActorTileRefusal.None,
+            ThumbnailStoreOutcome.Full or ThumbnailStoreOutcome.TooLarge => ActorTileRefusal.StorageFull,
+            ThumbnailStoreOutcome.Off => ActorTileRefusal.StorageOff,
+            null when ownerError is null => ActorTileRefusal.StorageOff,
+            _ => ActorTileRefusal.StorageUnavailable
+        };
+    }
+
     /// <summary>Tiles not stored for a reason, by reason.</summary>
     /// <param name="refusal">The reason.</param>
     /// <returns>How many times this open refused for it.</returns>
@@ -247,7 +268,11 @@ internal sealed class ActorTilePersistence : IDisposable
         var storage = _thumbnails.TryOpen(cancellationToken);
         if (storage is null)
         {
-            Refuse(ActorTileRefusal.StorageUnavailable);
+            // Off is an ordinary read miss; the subsequent store attempt records it once.
+            if (_thumbnails.LastError is not null)
+            {
+                Refuse(ActorTileRefusal.StorageUnavailable);
+            }
             return null;
         }
 
@@ -310,9 +335,10 @@ internal sealed class ActorTilePersistence : IDisposable
         try
         {
             var storage = _thumbnails.TryOpen(cancellationToken);
-            if (storage is null || !storage.TryStore(key, image, cancellationToken))
+            var storeRefusal = StoreRefusal(storage?.Store(key, image, cancellationToken), _thumbnails.LastError);
+            if (storeRefusal != ActorTileRefusal.None)
             {
-                Refuse(ActorTileRefusal.StorageUnavailable);
+                Refuse(storeRefusal);
                 return false;
             }
 

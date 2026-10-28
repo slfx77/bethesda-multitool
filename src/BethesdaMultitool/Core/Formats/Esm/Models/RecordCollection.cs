@@ -1280,6 +1280,10 @@ public record RecordCollection : IReflectedEsmModel
             CellWorldSize =
             !overrideCell.CellWorldSize.Equals(0f) ? overrideCell.CellWorldSize : baseCell.CellWorldSize,
             WaterHeight = overrideCell.WaterHeight ?? baseCell.WaterHeight,
+            // The raw XCLW float travels with the XCLW the merge keeps (EngineCellWater reads it).
+            StoredWaterHeight = overrideCell.WaterHeight.HasValue
+                ? overrideCell.StoredWaterHeight
+                : baseCell.StoredWaterHeight,
             WaterFormId = overrideCell.WaterFormId ?? baseCell.WaterFormId,
             StarfieldWaterType = overrideCell.StarfieldWaterType ?? baseCell.StarfieldWaterType,
             EncounterZoneFormId = overrideCell.EncounterZoneFormId ?? baseCell.EncounterZoneFormId,

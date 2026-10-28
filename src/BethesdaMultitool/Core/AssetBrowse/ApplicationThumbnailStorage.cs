@@ -8,10 +8,13 @@ namespace BethesdaMultitool.Core.AssetBrowse;
 /// <summary>
 ///     The application's one persistent thumbnail storage, owned here rather than by either browser (plan slice A4;
 ///     moved out of the asset browser's thumbnail loader). The asset browser's DDS/model thumbnails and movie posters and the
-///     Actors tab's tiles store their pixels in the same Shared <see cref="ApplicationThumbnailCache" />, one 512 MiB
-///     budget for the application, each under identities that open with its own recipe or rule, so none can alias
-///     another; actor/model dependency manifests live beside it in <see cref="ActorTileManifestStore" />, and the
-///     movie posters' descriptions in <see cref="VideoPosterDescriptionStore" />.
+///     Actors tab's tiles store their pixels in the same Shared <see cref="ApplicationThumbnailCache" />, one limit for
+///     the application (512 MiB by default; Settings > Thumbnail cache sets Off or 16 MiB steps up to 16 GiB, and a full
+///     store saves nothing new instead of evicting), each under identities that open with its own recipe or rule, so
+///     none can alias another; actor/model dependency manifests live beside it in <see cref="ActorTileManifestStore" />,
+///     and the movie posters' descriptions in <see cref="VideoPosterDescriptionStore" />. Both are registered as the
+///     owner's companions: the Settings section's Clear and Off, and the Assets filter menu's Clear, empty them with the
+///     pixels. They are not counted against the limit (each keeps its own cap).
 ///     Constructing this owner touches no file: storage is opened on the workers that use it.
 /// </summary>
 internal static class ApplicationThumbnailStorage
@@ -33,7 +36,9 @@ internal static class ApplicationThumbnailStorage
         LazyThreadSafetyMode.ExecutionAndPublication);
 
     /// <summary>The shared pixel store for DDS thumbnails, movie posters, actor tiles and model tiles.</summary>
-    internal static ApplicationThumbnailCache Thumbnails { get; } = new(ApplicationId);
+    /// <remarks>Its companions resolve the two record stores only when the cache is cleared or turned off.</remarks>
+    internal static ApplicationThumbnailCache Thumbnails { get; } = CreateOwner(ApplicationId, null,
+        static () => Manifests.Value, static () => Descriptions.Value);
 
     /// <summary>Dependency manifests for actors and static models, under disjoint keys; null if storage is unavailable.</summary>
     internal static ActorTileManifestStore? ActorTileManifests => Manifests.Value;
@@ -44,25 +49,48 @@ internal static class ApplicationThumbnailStorage
     /// <summary>Clears every stored thumbnail, poster, poster description and actor/model dependency manifest.</summary>
     /// <param name="cancellationToken">Cancels between storage operations.</param>
     /// <returns>Whether every store was cleared; previews and in-memory caches are untouched either way.</returns>
+    /// <remarks>The Assets filter menu's Clear; it runs the same owner action as the Settings section's Clear.</remarks>
     internal static bool Clear(CancellationToken cancellationToken)
     {
-        return Clear(Thumbnails, ActorTileManifests, VideoPosterDescriptions, cancellationToken);
+        return Clear(Thumbnails, cancellationToken);
     }
 
-    /// <summary>The clearing rule over explicit stores, so it can be exercised on a test's own directories.</summary>
-    /// <param name="thumbnails">The pixel store.</param>
-    /// <param name="manifests">The manifest store, or null when there is none.</param>
-    /// <param name="descriptions">The poster description store, or null when there is none.</param>
+    /// <summary>The clearing rule over an explicit owner, so it can be exercised on a test's own directories.</summary>
+    /// <param name="thumbnails">The pixel store and its registered companions.</param>
     /// <param name="cancellationToken">Cancels between storage operations.</param>
-    /// <returns>Whether every store was cleared.</returns>
-    internal static bool Clear(ApplicationThumbnailCache thumbnails, ActorTileManifestStore? manifests,
-        VideoPosterDescriptionStore? descriptions, CancellationToken cancellationToken)
+    /// <returns>Whether the pixels and every companion were cleared.</returns>
+    internal static bool Clear(ApplicationThumbnailCache thumbnails, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(thumbnails);
-        var pixelsCleared = thumbnails.Clear(cancellationToken);
-        var manifestsCleared = manifests?.Clear(cancellationToken) ?? true;
-        var descriptionsCleared = descriptions?.Clear(cancellationToken) ?? true;
-        return pixelsCleared && manifestsCleared && descriptionsCleared;
+        var result = thumbnails.Clear(null, cancellationToken);
+        if (result.CompanionError is { } companionError)
+        {
+            Logger.Instance.Warn("[ThumbnailStorage] A thumbnail record store could not be cleared: {0}",
+                companionError);
+        }
+
+        return result.Succeeded && result.CompanionError is null;
+    }
+
+    /// <summary>
+    ///     Creates a pixel store owner with the manifest and poster description stores registered as its companions.
+    /// </summary>
+    /// <param name="applicationId">The owner's application identity.</param>
+    /// <param name="directory">An explicit directory, or null for the per-user cache location.</param>
+    /// <param name="manifests">Resolves the manifest store when it is cleared; it may return null.</param>
+    /// <param name="descriptions">Resolves the poster description store when it is cleared; it may return null.</param>
+    /// <returns>The owner; nothing is opened or created.</returns>
+    internal static ApplicationThumbnailCache CreateOwner(string applicationId, string? directory,
+        Func<ActorTileManifestStore?> manifests, Func<VideoPosterDescriptionStore?> descriptions)
+    {
+        ArgumentNullException.ThrowIfNull(manifests);
+        ArgumentNullException.ThrowIfNull(descriptions);
+        var owner = new ApplicationThumbnailCache(applicationId, directory);
+        owner.AddCompanion(new ThumbnailCacheCompanion(
+            cancellationToken => manifests()?.Clear(cancellationToken) ?? true));
+        owner.AddCompanion(new ThumbnailCacheCompanion(
+            cancellationToken => descriptions()?.Clear(cancellationToken) ?? true));
+        return owner;
     }
 
     /// <summary>Resolves a store's per-user directory beside the thumbnail cache and registers the store.</summary>

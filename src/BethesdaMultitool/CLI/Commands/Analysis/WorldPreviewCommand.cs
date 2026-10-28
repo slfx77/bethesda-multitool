@@ -73,7 +73,8 @@ internal static class WorldPreviewCommand
                 $"Y {(long)preview.MaxY - preview.Height / 33 + 1}..{preview.MaxY}; north is up; {preview.Width} x {preview.Height} pixels.");
             Console.WriteLine($"Visible terrain cells: {preview.CellCount}; engine-default planes: {preview.DefaultPlaneCount}; " +
                 $"authored/runtime/BTD heights: {preview.CellCount - preview.DefaultPlaneCount}.");
-            Console.WriteLine($"Palette: {palette.Name}; water overlay: {showWater}; visible terrain alpha: 255; absent/hidden terrain alpha: 0.");
+            Console.WriteLine($"Palette: {palette.Name}; water overlay: {showWater}; visible terrain alpha: 255; " +
+                "absent terrain alpha: 0; a hidden quadrant shows only the water the engine keeps over it.");
             Console.WriteLine("2D elevation preview normalized within this region; no textures, objects, 3D materials or runtime state are captured.");
             Console.WriteLine("PNG: " + Path.GetFullPath(output));
             return 0;
@@ -145,7 +146,11 @@ internal static class WorldPreviewCommand
         return region;
     }
 
-    /// <summary>Renders only the selected square; hidden/missing coverage has no terrain or water alpha.</summary>
+    /// <summary>
+    ///     Renders only the selected square. Missing coverage has no terrain or water alpha; a hidden quadrant, and a
+    ///     cell the engine hides whole, shows only the water the engine keeps over it (EngineCellWater): the untinted
+    ///     water color at the mask's coverage, none with the water off.
+    /// </summary>
     internal static Preview Render(RecordCollection records, WorldspaceRecord world, int x, int y, int size,
         HeightmapColorScheme palette, bool showWater, CancellationToken token)
     {
@@ -153,22 +158,47 @@ internal static class WorldPreviewCommand
         var visible = HeightmapRenderer.GetTerrainCells(region.Values, cancellationToken: token);
         token.ThrowIfCancellationRequested();
         var water = WorldWaterCatalog.Create(records.Worldspaces, records.Game);
-        var data = HeightmapRenderer.ComputeHeightmapData(visible.Select(item => item.Cell).ToList(),
-            water.Get(world.FormId).Height, waterCatalog: water, cancellationToken: token) ??
-            throw new InvalidOperationException("The selected region has no visible terrain.");
+        var defaultWater = water.Get(world.FormId).Height;
+        // With the water drawn, a cell hidden whole whose water the engine keeps widens the image; with it off, such a
+        // cell shows nothing, so a square of only hidden cells still refuses rather than writing a transparent image.
+        var data = HeightmapRenderer.ComputeHeightmapData(region.Values.ToList(), defaultWater, waterCatalog: water,
+                       includeHiddenLandWater: showWater, cancellationToken: token) ??
+                   throw new InvalidOperationException("The selected region has no visible terrain.");
         token.ThrowIfCancellationRequested();
         var rgba = HeightmapRenderer.ApplyTintAndWater(data.Grayscale, data.WaterMask, data.Width, data.Height, palette, showWater);
         var coverage = visible.ToDictionary(item => (item.Cell.GridX!.Value, item.Cell.GridY!.Value), item => item.Terrain.HiddenQuadrants);
+        HashSet<(int, int)> waterOnly = showWater
+            ? HeightmapRenderer.GetHiddenLandWaterCells(region.Values, defaultWater, waterCatalog: water,
+                    cancellationToken: token)
+                .Select(item => (item.Cell.GridX.GetValueOrDefault(), item.Cell.GridY.GetValueOrDefault()))
+                .ToHashSet()
+            : [];
         for (var py = 0; py < data.Height; py++)
         {
             token.ThrowIfCancellationRequested();
             for (var px = 0; px < data.Width; px++)
             {
                 var grid = (data.MinCellX + px / 33, data.MaxCellY - py / 33);
-                if (!coverage.TryGetValue(grid, out var hidden) || LandQuadrants.IsPixelHidden(hidden, px % 33, py % 33, 33))
+                var drawnTerrain = coverage.TryGetValue(grid, out var hidden);
+                if (drawnTerrain && !LandQuadrants.IsPixelHidden(hidden, px % 33, py % 33, 33))
                 {
-                    rgba[(py * data.Width + px) * 4 + 3] = 0;
+                    continue;
                 }
+
+                // A hidden quadrant or a cell hidden whole: only the water the engine keeps over it. A gap keeps its
+                // blurred bleed hidden.
+                var pixel = (py * data.Width + px) * 4;
+                var waterAlpha = showWater && (drawnTerrain || waterOnly.Contains(grid))
+                    ? data.WaterMask[py * data.Width + px]
+                    : (byte)0;
+                if (waterAlpha > 0)
+                {
+                    rgba[pixel] = HeightmapRenderer.WaterR;
+                    rgba[pixel + 1] = HeightmapRenderer.WaterG;
+                    rgba[pixel + 2] = HeightmapRenderer.WaterB;
+                }
+
+                rgba[pixel + 3] = waterAlpha;
             }
         }
         return new(rgba, data.Width, data.Height, data.MinCellX, data.MaxCellY, visible.Count,

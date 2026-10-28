@@ -16,8 +16,14 @@ namespace BethesdaMultitool.Tests.Core.Parsers;
 ///     TESWorldSpace::FindLandDataInFile finds, stepping to the parent only while each worldspace has bit 0 and a
 ///     parent; Attach3D culls every quad of a remapped LAND whose cell holds no reference, each quad its XCLC hide bit
 ///     names, and in Skyrim every quad of a world with WRLD DATA 0x10 (New Vegas X360 MemDebug, Skyrim TESV.exe, the
-///     2021 Fallout 3 PC build; TestOutput/pnam-parent-terrain-20261022). The TES4-era rule beside it
+///     2021 Fallout 3 PC build; TestOutput/pnam-parent-terrain-20261022). The TES4-era terrain rule beside it
 ///     (<see cref="Tes4ParentTerrainInheritanceTests" />) is unchanged.
+///     <para>
+///         Oblivion has no PNAM: SetCell remaps every LAND of a world whose WNAM resolves, and Attach3D culls the Land
+///         node of all four quads of such a LAND when the cell's object list is empty or its CELL DATA has 0x08
+///         (Oblivion 1.2.0416, read and emulated; TestOutput/oblivion-remap-cull-20261026). The OblivionCull_ cases
+///         pin it beside the TES4 terrain rule, which it leaves as it is.
+///     </para>
 /// </summary>
 public class PnamParentLandInheritanceTests
 {
@@ -26,6 +32,8 @@ public class PnamParentLandInheritanceTests
     private const ushort OasisFlags = 0x0005; // Fallout 3's Oasis: Land and Map
     private const ushort MegatonFlags = 0xFFC5; // Fallout 3's MegatonWorld: bits 0, 2 and 6-15 set
     private const ushort DcWorldFlags = 0xFFC4; // Fallout 3's DCworld01: bits 2 and 6-15 set, bit 0 clear
+    private const uint Tamriel = 0x3C; // Oblivion's root world
+    private const uint AnvilWorld = 0x1C31A; // one of its 25 WNAM children
 
     private static LandHeightmap Heightmap(float baseHeight)
     {
@@ -42,13 +50,15 @@ public class PnamParentLandInheritanceTests
     }
 
     private static CellRecord Cell(uint formId, int gridX, int gridY, LandHeightmap? heightmap = null,
-        LandVisualData? visualData = null, byte? hideFlags = null, PlacedReference[]? references = null)
+        LandVisualData? visualData = null, byte? hideFlags = null, PlacedReference[]? references = null,
+        uint flags = 0)
     {
         var cell = new CellRecord
         {
             FormId = formId,
             GridX = gridX,
             GridY = gridY,
+            Flags = flags,
             Heightmap = heightmap,
             LandVisualData = visualData,
             LandHideFlags = hideFlags
@@ -594,10 +604,12 @@ public class PnamParentLandInheritanceTests
     [Fact]
     public void Tes4RuleIgnoresParentUseFlags()
     {
-        // Oblivion has no PNAM: its rule fills only cells without a heightmap, whatever the flags say, never moves a
-        // cell's own LAND aside (near miss: the PNAM rule replacing the own heights) and hides no quadrant.
+        // Oblivion has no PNAM: its rule fills only cells without a heightmap, whatever the flags say, and never moves
+        // a cell's own LAND aside (near miss: the PNAM rule replacing the own heights). Its remap cull hides the empty
+        // cell whole with the parent's heights kept, and draws the referenced one whatever its stored hide bits (near
+        // miss: GetHideLand's XCLC bits, 0x0F here, which Oblivion's 8-byte XCLC never carries).
         var ownHeightmap = Heightmap(31f);
-        var owned = Cell(0x21, 1, 0, ownHeightmap, hideFlags: 0x0F);
+        var owned = Cell(0x21, 1, 0, ownHeightmap, hideFlags: 0x0F, references: [Reference(0x900)]);
         var landless = Cell(0x20, 0, 0);
         var parentHeightmap = Heightmap(29f);
         var worldspaces = new List<WorldspaceRecord>
@@ -609,8 +621,196 @@ public class PnamParentLandInheritanceTests
         CellLinkageHandler.InheritTerrainFromParentWorldspaces(worldspaces, BethesdaGame.Oblivion);
 
         Assert.Same(parentHeightmap, landless.Heightmap);
+        Assert.Equal(LandQuadrants.All, landless.HiddenLandQuadrants);
         Assert.Same(ownHeightmap, owned.Heightmap);
         Assert.Null(owned.OwnLandHeightmap);
         Assert.Equal(0, owned.HiddenLandQuadrants);
+    }
+
+    [Fact]
+    public void OblivionCull_WnamChildCellWithoutAReferenceIsHiddenWholeAndKeepsItsHeights()
+    {
+        // SetCell sets 0x400 on every LAND of a world whose WNAM resolves, and Attach3D culls the Land node of all four
+        // quads of such a LAND whose cell's object list is empty, after building its collision: the empty child cell
+        // is hidden whole and keeps the parent's heights (near misses: no cull, as before; dropping the heights with
+        // the land), and the referenced one is drawn. Tamriel's cells hold no reference either and stay drawn: their
+        // LAND is not remapped (near miss: the empty-list rule without the 0x400 gate). A second run changes nothing.
+        var parentHeights = Heightmap(-12f);
+        var parentEastHeights = Heightmap(-13f);
+        var tamrielCell = Cell(0x4100, -48, -9, parentHeights);
+        var tamrielEastCell = Cell(0x4101, -47, -9, parentEastHeights);
+        var empty = Cell(0x4200, -48, -9);
+        var referenced = Cell(0x4201, -47, -9, references: [Reference(0x4900)]);
+        var worldspaces = new List<WorldspaceRecord>
+        {
+            World(Tamriel, null, null, tamrielCell, tamrielEastCell),
+            World(AnvilWorld, Tamriel, null, empty, referenced)
+        };
+
+        CellLinkageHandler.InheritTerrainFromParentWorldspaces(worldspaces, BethesdaGame.Oblivion);
+        CellLinkageHandler.InheritTerrainFromParentWorldspaces(worldspaces, BethesdaGame.Oblivion);
+
+        Assert.Equal(LandQuadrants.All, empty.HiddenLandQuadrants);
+        Assert.Same(parentHeights, empty.Heightmap);
+        Assert.Equal(0, referenced.HiddenLandQuadrants);
+        Assert.Same(parentEastHeights, referenced.Heightmap);
+        Assert.Equal(0, tamrielCell.HiddenLandQuadrants);
+        Assert.Equal(0, tamrielEastCell.HiddenLandQuadrants);
+    }
+
+    [Fact]
+    public void OblivionCull_CellDataFlag08HidesAReferencedWnamChildCellOnly()
+    {
+        // For an exterior cell CELL DATA bit 3 is read only by 0x004C9890, whose one caller is the remap-gated cull, so
+        // it hides a referenced cell of a WNAM child whole (near miss: the bit ignored) and nothing in a world that
+        // does not remap (near miss: the bit read outside the remap gate). An interior's bit 3 is another flag: this
+        // interior is gridded and referenced, so only reading the bit there could hide it (near miss: bit 3 read on an
+        // interior). Oblivion stores no hide bits (near miss: 0x05 read as GetHideLand's quadrants, as Fallout 3 to
+        // Skyrim read XCLC byte 8).
+        var hideLand = Cell(0x4210, 0, 0, references: [Reference(0x4910)], flags: 0x0A);
+        var hasWater = Cell(0x4211, 1, 0, references: [Reference(0x4911)], flags: 0x02);
+        var storedHideBits = Cell(0x4212, 2, 0, hideFlags: 0x05, references: [Reference(0x4912)], flags: 0x02);
+        var interior = Cell(0x4213, 3, 0, references: [Reference(0x4913)], flags: 0x09);
+        var tamrielHideLand = Cell(0x4110, 0, 0, Heightmap(29f), references: [Reference(0x4914)], flags: 0x0A);
+        var worldspaces = new List<WorldspaceRecord>
+        {
+            World(Tamriel, null, null, tamrielHideLand),
+            World(AnvilWorld, Tamriel, null, hideLand, hasWater, storedHideBits, interior)
+        };
+
+        CellLinkageHandler.InheritTerrainFromParentWorldspaces(worldspaces, BethesdaGame.Oblivion);
+
+        Assert.Equal(LandQuadrants.All, hideLand.HiddenLandQuadrants);
+        Assert.Equal(0, hasWater.HiddenLandQuadrants);
+        Assert.Equal(0, storedHideBits.HiddenLandQuadrants);
+        Assert.Equal(0, interior.HiddenLandQuadrants);
+        Assert.Equal(0, tamrielHideLand.HiddenLandQuadrants);
+    }
+
+    [Fact]
+    public void OblivionCull_UnresolvedWnamCullsNothing()
+    {
+        // SetCell tests the resolved WNAM: one naming no loaded world leaves 0x400 clear, so neither the empty list nor
+        // DATA 0x08 hides anything, under a load order's scope and a lone plugin's alike (near miss: an unresolved WNAM
+        // taken as remapped, the caution the plane pass takes when a plugin lacks the parent).
+        foreach (var scope in new[] { EngineDefaultLandScope.LoadOrder, EngineDefaultLandScope.Plugin(1) })
+        {
+            var empty = Cell(0x01004220, 5, 5, flags: 0x0A);
+            var worldspaces = new List<WorldspaceRecord> { World(0x01004320, Tamriel, null, empty) };
+
+            CellLinkageHandler.InheritTerrainFromParentWorldspaces(worldspaces, BethesdaGame.Oblivion, scope);
+
+            Assert.Equal(0, empty.HiddenLandQuadrants);
+        }
+    }
+
+    [Theory]
+    [InlineData(4095.5f, 1)] // truncation, floor and floor(x / 4096) give 0
+    [InlineData(-0.6f, -1)] // truncation gives 0
+    [InlineData(-4096.5f, -1)] // half away from zero, floor and floor(x / 4096) give -2
+    public void OblivionCull_PersistentReferenceKeysByRoundHalfToEven(float x, int keyedGridX)
+    {
+        // GetKeyForWorldCoord (0x004EFE40) converts with fistp, round half to even under the CRT's control word, then
+        // shifts right 12 (Read and Emulated; the mode in play Inferred): Fallout 3's key, not the truncation BMT gave
+        // Oblivion before. The world's one persistent reference keeps the cell its position keys to drawn, and the
+        // three empty cells beside it are hidden whole.
+        var cells = new[] { Cell(0x4230, -2, 0), Cell(0x4231, -1, 0), Cell(0x4232, 0, 0), Cell(0x4233, 1, 0) };
+        var persistent = PersistentCell(0x422F, Reference(0x4930, x, 2048f));
+        var worldspaces = new List<WorldspaceRecord>
+        {
+            World(Tamriel, null, null),
+            World(AnvilWorld, Tamriel, null, persistent, cells[0], cells[1], cells[2], cells[3])
+        };
+
+        CellLinkageHandler.InheritTerrainFromParentWorldspaces(worldspaces, BethesdaGame.Oblivion);
+
+        foreach (var cell in cells)
+        {
+            Assert.Equal(cell.GridX == keyedGridX ? (byte)0 : LandQuadrants.All, cell.HiddenLandQuadrants);
+        }
+    }
+
+    [Fact]
+    public void OblivionCull_WnamParentWithoutCellsStillRemaps()
+    {
+        // SetCell asks only whether the WNAM resolves: a parent world without cells still remaps the child, whose empty
+        // cell is culled (near miss: tying the cull to the TES4 fill's nearest ancestor with cells, which finds none
+        // here). The cell holds no heights, where the engine's LAND finds no root LAND and keeps its flat grid.
+        var empty = Cell(0x4240, 3, 3);
+        var worldspaces = new List<WorldspaceRecord>
+        {
+            World(Tamriel, null, null),
+            World(AnvilWorld, Tamriel, null, empty)
+        };
+
+        CellLinkageHandler.InheritTerrainFromParentWorldspaces(worldspaces, BethesdaGame.Oblivion);
+
+        Assert.Equal(LandQuadrants.All, empty.HiddenLandQuadrants);
+        Assert.Null(empty.Heightmap);
+    }
+
+    [Fact]
+    public void OblivionCull_MovedReferencesCountWhereTheEngineListsThem()
+    {
+        // A reference BMT's redistribution moved out of the world's persistent cell counts where its position keys
+        // (0x004F03F0 lists it there), any other for the cell it was loaded under (the factory's AddReference). Near
+        // miss: counting each cell's PlacedObjects where they sit, which draws the host and hides the other two.
+        var keyed = Cell(0x4250, 4, 1);
+        var loadedUnder = Cell(0x4251, 6, 1);
+        var host = Cell(0x4252, 5, 1, references:
+        [
+            Reference(0x4950, 4 * 4096f + 7f, 4096f + 9f, originCell: 0x424F),
+            Reference(0x4951, 5 * 4096f + 7f, 4096f + 9f, originCell: 0x4251)
+        ]);
+        var worldspaces = new List<WorldspaceRecord>
+        {
+            World(Tamriel, null, null, Cell(0x4150, 5, 1, Heightmap(2f))),
+            World(AnvilWorld, Tamriel, null, PersistentCell(0x424F), keyed, loadedUnder, host)
+        };
+
+        CellLinkageHandler.InheritTerrainFromParentWorldspaces(worldspaces, BethesdaGame.Oblivion);
+
+        Assert.Equal(0, keyed.HiddenLandQuadrants);
+        Assert.Equal(0, loadedUnder.HiddenLandQuadrants);
+        Assert.Equal(LandQuadrants.All, host.HiddenLandQuadrants);
+    }
+
+    [Fact]
+    public void OblivionCull_InitiallyDisabledReferenceKeepsTheCellDrawn()
+    {
+        // AddReference (0x004D35D0) lists a reference before any flag test, so an initially disabled one keeps its cell
+        // drawn (near miss: filtering disabled references; retail cannot tell, as no cell's list holds only disabled
+        // ones).
+        var disabledOnly = Cell(0x4260, 7, 7, references: [Reference(0x4960) with { IsInitiallyDisabled = true }]);
+        var worldspaces = new List<WorldspaceRecord>
+        {
+            World(Tamriel, null, null),
+            World(AnvilWorld, Tamriel, null, disabledOnly)
+        };
+
+        CellLinkageHandler.InheritTerrainFromParentWorldspaces(worldspaces, BethesdaGame.Oblivion);
+
+        Assert.Equal(0, disabledOnly.HiddenLandQuadrants);
+    }
+
+    [Fact]
+    public void OblivionCull_WnamCycleIsRemappedAndCulledByItsList()
+    {
+        // Two worlds naming each other: both WNAMs resolve, so both remap and their empty cells are culled. The
+        // engine's FindLandDataInFile would recurse forever there; BMT's remap test asks only whether the WNAM
+        // resolves, and the TES4 fill guards its walk (near miss: a cycle taken as no remap, which draws both). No
+        // retail world has one.
+        var first = Cell(0x4270, 8, 8);
+        var second = Cell(0x4271, 8, 8);
+        var worldspaces = new List<WorldspaceRecord>
+        {
+            World(0x4370, 0x4371, null, first),
+            World(0x4371, 0x4370, null, second)
+        };
+
+        CellLinkageHandler.InheritTerrainFromParentWorldspaces(worldspaces, BethesdaGame.Oblivion);
+
+        Assert.Equal(LandQuadrants.All, first.HiddenLandQuadrants);
+        Assert.Equal(LandQuadrants.All, second.HiddenLandQuadrants);
     }
 }

@@ -148,7 +148,10 @@ internal static class WorldLayerBuildService
 
     private static WorldMapLayerRenderer.LayerBitmap? BuildHeightmap(LayerBuildRequest request)
     {
+        // The cached heightmap is the water-free extent (WorldMapOverlayBuilder): a build that draws water computes
+        // afresh, so its extent admits the cells the engine hides whole whose water it keeps.
         if (request.CachedGrayscale is not null &&
+            !request.ShowWater &&
             request.CachedWidth > 0 &&
             request.CachedHeight > 0 &&
             request.SelectedWorldspace is not null &&
@@ -174,7 +177,8 @@ internal static class WorldLayerBuildService
         var computed = HeightmapRenderer.ComputeHeightmapData(
             request.ActiveCells,
             request.DefaultWaterHeight,
-            request.Cache);
+            request.Cache,
+            includeHiddenLandWater: request.ShowWater);
         if (computed is null)
         {
             return null;

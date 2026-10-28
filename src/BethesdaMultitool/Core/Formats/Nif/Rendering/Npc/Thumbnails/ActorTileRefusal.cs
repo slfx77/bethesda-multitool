@@ -2,7 +2,7 @@ namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Thumbnails;
 
 /// <summary>
 ///     Why an actor tile, or every tile of one open, stays out of the disk cache (plan slice A4). A refused tile is still
-///     drawn and kept in the session cache; it is only never stored or served from disk.
+///     drawn while its tile is realized, then regenerated when needed; it is never stored or served from disk.
 /// </summary>
 internal enum ActorTileRefusal
 {
@@ -62,9 +62,18 @@ internal enum ActorTileRefusal
     /// <summary>The identity exceeds the thumbnail cache's 64 KiB bound or contains text that cannot be encoded strictly.</summary>
     IdentityTooLarge,
 
-    /// <summary>The disk cache could not be opened or refused the tile.</summary>
+    /// <summary>The disk cache could not be opened or failed to store the tile.</summary>
     StorageUnavailable,
 
     /// <summary>The native target, output transform or process overrides differ from the persistent tile recipe.</summary>
-    NativeRenderingProfile
+    NativeRenderingProfile,
+
+    /// <summary>
+    ///     The disk cache is at the limit set in Settings (or the tile can never fit it): it keeps what it has and saves
+    ///     nothing new. The tile remains visible while realized and is regenerated after recycling.
+    /// </summary>
+    StorageFull,
+
+    /// <summary>The thumbnail cache is turned off in Settings: nothing is read from or saved to disk.</summary>
+    StorageOff
 }

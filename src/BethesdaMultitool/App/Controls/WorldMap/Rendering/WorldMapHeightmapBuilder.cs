@@ -68,8 +68,10 @@ internal static class WorldMapHeightmapBuilder
         HeightmapColorScheme colorScheme, bool showWater,
         WorldRenderCache? cache)
     {
-        // Use pre-computed grayscale/waterMask from background thread when available
-        if (cachedGrayscale != null && cachedHmWidth > 0 &&
+        // Use pre-computed grayscale/waterMask from background thread when available. The cache is the water-free
+        // extent (WorldMapOverlayBuilder), so a build that draws water computes afresh: its extent admits the cells the
+        // engine hides whole whose water it keeps.
+        if (cachedGrayscale != null && cachedHmWidth > 0 && !showWater &&
             selectedWorldspace != null && data?.Worldspaces.Count > 0 &&
             ReferenceEquals(selectedWorldspace, data.Worldspaces[0]))
         {
@@ -90,7 +92,8 @@ internal static class WorldMapHeightmapBuilder
             return null;
         }
 
-        var result = HeightmapRenderer.ComputeHeightmapData(activeCells, currentDefaultWaterHeight, cache);
+        var result = HeightmapRenderer.ComputeHeightmapData(activeCells, currentDefaultWaterHeight, cache,
+            includeHiddenLandWater: showWater);
         if (result == null)
         {
             return null;

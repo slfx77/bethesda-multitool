@@ -1126,6 +1126,11 @@ public sealed partial class MainWindow : Window
         ExploreTabContent.SetPresentationActive(ReferenceEquals(_activeContent, ExploreTabContent));
         _workflowStatus.SetWindowMessage(null);
         UpdatePresentedPane();
+        if (ReferenceEquals(_activeContent, SettingsTabContent))
+        {
+            // The thumbnail cache section measures the folder again each time Settings is shown.
+            SettingsTabContent.RefreshShown();
+        }
         Console.WriteLine($"[MainWindow] Navigated to: {item.Tag}");
     }
 

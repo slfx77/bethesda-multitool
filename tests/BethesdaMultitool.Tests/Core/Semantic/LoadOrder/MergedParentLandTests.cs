@@ -15,7 +15,9 @@ namespace BethesdaMultitool.Tests.Core.Semantic.LoadOrder;
 ///     PNAM bit 0 rule and the engine's land cull to itself only.
 ///     <c>CellLinkageHandler.ApplyParentLandRulesToMergedRecords</c> applies them again over the merged records
 ///     (TestOutput/pnam-parent-terrain-20261022, round 4), and re-derives TESObjectLAND::CreateLandscape's flat plane
-///     over them, Oblivion included (TestOutput/flat-default-land-20261026).
+///     over them, Oblivion included (TestOutput/flat-default-land-20261026), and Oblivion's remap cull, which hides
+///     every quad of a WNAM child's cell whose object list is empty or whose CELL DATA has 0x08
+///     (TestOutput/oblivion-remap-cull-20261026).
 /// </summary>
 public sealed class MergedParentLandTests
 {
@@ -44,6 +46,22 @@ public sealed class MergedParentLandTests
     private const uint StripWorld = 0x13B308;
     private const uint StripCell = 0x13B362; // TheStripWorldNew (4,2): XCLC byte 8 = 0x04 in FalloutNV.esm
     private const uint StripReference = 0x930;
+
+    // Oblivion: Tamriel (above) and two of its WNAM children.
+    private const uint AnvilWorld = 0x1C31A;
+    private const uint SkingradWorld = 0x1C31D;
+    private const uint TamrielCellAtAnvil = 0x840; // (-48, -9)
+    private const uint TamrielCellAtSkingrad = 0x841; // (-18, 1)
+    private const uint TamrielLandlessCell = 0x842; // (-17, 1), referenced and LAND-less
+    private const uint AnvilCell = 0x850; // (-48, -9)
+    private const uint SkingradPersistentCell = 0x860;
+    private const uint SkingradCell = 0x861; // (-18, 1)
+    private const uint SkingradCellEast = 0x862; // (-17, 1)
+    private const uint AnvilReference = 0x950;
+    private const uint TamrielReference = 0x951;
+    private const uint PluginPersistentReference = 0x01000960;
+    private const uint PluginChildWorld = 0x01000A00;
+    private const uint PluginChildCell = 0x01000A01; // (-48, -9)
 
     [Fact]
     public void DlcChildCellOverride_DrawsTheMastersSourceLandAndTheMergedReferences()
@@ -275,9 +293,10 @@ public sealed class MergedParentLandTests
     [InlineData(BethesdaGame.Fallout4)]
     public void OtherGamesKeepCellsWithRecordHeightsAsMerged(BethesdaGame game)
     {
-        // The TES4-era rule runs per plugin only and Fallout 4's land rules are unread, so the helper resets nothing;
-        // Oblivion re-derives only CreateLandscape's flat plane, which never writes a cell with record heights, so that
-        // cell stays the merged instance the plugins' parses share (near miss: copying every gridded cell).
+        // The TES4-era rule runs per plugin only and Fallout 4's land rules are unread, so the helper resets nothing.
+        // Oblivion re-derives CreateLandscape's flat plane, which never writes a cell with record heights, and its
+        // remap cull, which copies only a cell whose mask changes (this world does not remap), so that cell stays the
+        // merged instance the plugins' parses share (near miss: copying every gridded cell).
         var first = Parsed(game,
             World(Wasteland, null, null, null, GridCell(WastelandCell, Wasteland, 1, 1, Heightmap(5f, WastelandCell))));
         var merged = first.MergeWith(Parsed(game, World(Megaton, Wasteland, MegatonFlags, null)));
@@ -295,15 +314,19 @@ public sealed class MergedParentLandTests
         // Oblivion draws CreateLandscape's flat plane at -2048.0 in every world whose WNAM does not resolve, whatever its
         // DNAM. A plugin parsed without the child world's parent laid a plane under the child's LAND-less cell; merged,
         // the WNAM resolves, the child remaps and the plane goes (near miss: keeping the plugin's plane). The parent
-        // world's LAND-less referenced cell holds the plane at -256 (near miss: the DNAM's 125).
+        // world's LAND-less referenced cell holds the plane at -256 (near miss: the DNAM's 125). The remapped child's
+        // cells are culled by their lists: the referenced one is drawn and the empty one beside it is hidden whole
+        // (near miss: keeping the lone parse's mask, which culled nothing where the WNAM did not resolve).
         var master = Parsed(BethesdaGame.Oblivion,
             World(Wasteland, null, null, 1000f,
                 GridCell(WastelandCell, Wasteland, 1, 1, Heightmap(5f, WastelandCell)),
                 GridCell(WastelandCellEast, Wasteland, 2, 1, reference: ChildReference + 2)));
         var plugin = Parsed(BethesdaGame.Oblivion,
-            World(Megaton, Wasteland, null, null, GridCell(ChildCellEast, Megaton, 2, 1, reference: ChildReference)));
+            World(Megaton, Wasteland, null, null, GridCell(ChildCellEast, Megaton, 2, 1, reference: ChildReference),
+                GridCell(ChildCell, Megaton, 1, 1)));
         var pluginPlane = Cell(plugin, ChildCellEast).Heightmap;
         Assert.Equal(LandHeightmapOrigin.EngineDefaultNoLand, pluginPlane?.Origin);
+        Assert.Equal(0, Cell(plugin, ChildCell).HiddenLandQuadrants);
 
         var merged = master.MergeWith(plugin);
         merged.RelinkWorldspaceCells();
@@ -312,8 +335,149 @@ public sealed class MergedParentLandTests
         Assert.Null(Cell(merged, ChildCellEast).Heightmap);
         AssertPlane(LandHeightmapOrigin.EngineDefaultNoLand, -256f, Cell(merged, WastelandCellEast).Heightmap);
         Assert.Equal(5f, Cell(merged, WastelandCell).Heightmap?.HeightOffset);
-        // The plugin's parse keeps its plane: the merge copied the cell before writing it.
+        Assert.Equal(0, Cell(merged, ChildCellEast).HiddenLandQuadrants);
+        Assert.Equal(LandQuadrants.All, Cell(merged, ChildCell).HiddenLandQuadrants);
+        Assert.Null(Cell(merged, ChildCell).Heightmap);
+        // The plugin's parse keeps its plane and its mask: the merge copied each cell before writing it.
         Assert.Same(pluginPlane, Cell(plugin, ChildCellEast).Heightmap);
+        Assert.Equal(0, Cell(plugin, ChildCell).HiddenLandQuadrants);
+    }
+
+    [Fact]
+    public void OblivionMerge_MasterReferencesKeepAnOverriddenChildCellDrawn()
+    {
+        // A plugin carries Tamriel and AnvilWorld and overrides a child CELL without its references. Parsed alone, the
+        // override's list is empty, so its parse culls it whole, and the fold keeps that mask (MergeCellPair takes the
+        // override's; the control). In game the master's references are listed in the cell under the override's CELL
+        // record (V-4: the gates Read; the ESP startup listing and the override-DATA rule Inferred), so the merged cell
+        // is drawn (near miss: keeping the override's mask). The plugin's parse keeps its own.
+        var master = Parsed(BethesdaGame.Oblivion,
+            World(Tamriel, null, null, null,
+                GridCell(TamrielCellAtAnvil, Tamriel, -48, -9, Heightmap(5f, TamrielCellAtAnvil))),
+            World(AnvilWorld, Tamriel, null, null,
+                GridCell(AnvilCell, AnvilWorld, -48, -9, reference: AnvilReference, flags: 0x02)));
+        var plugin = Parsed(BethesdaGame.Oblivion,
+            World(Tamriel, null, null, null),
+            World(AnvilWorld, Tamriel, null, null, GridCell(AnvilCell, AnvilWorld, -48, -9, flags: 0x02)));
+        var pluginParsed = Cell(plugin, AnvilCell);
+        Assert.Equal(LandQuadrants.All, pluginParsed.HiddenLandQuadrants);
+
+        var merged = master.MergeWith(plugin);
+        merged.RelinkWorldspaceCells();
+        Assert.Equal(LandQuadrants.All, Cell(merged, AnvilCell).HiddenLandQuadrants);
+        CellLinkageHandler.ApplyParentLandRulesToMergedRecords(merged);
+
+        Assert.Equal(0, Cell(merged, AnvilCell).HiddenLandQuadrants);
+        Assert.Single(Cell(merged, AnvilCell).PlacedObjects);
+        Assert.Equal(LandQuadrants.All, pluginParsed.HiddenLandQuadrants);
+    }
+
+    [Fact]
+    public void OblivionMerge_PluginPersistentReferenceDrawsAnEmptyMasterCell()
+    {
+        // A plugin overrides the child world's persistent cell with a new persistent reference whose position keys to a
+        // master cell that holds none, and leaves that cell alone (DLCFrostcrag and DLCVileLair key theirs to drawn
+        // cells). The master's parse culled the cell whole; merged, 0x004F03F0 lists the reference there, so it is
+        // drawn (near miss: no recompute). The merge shares the master's instance, so the helper copies it (near miss:
+        // writing the master's parse in place).
+        var master = Parsed(BethesdaGame.Oblivion,
+            World(Tamriel, null, null, null,
+                GridCell(TamrielCellAtSkingrad, Tamriel, -18, 1, Heightmap(5f, TamrielCellAtSkingrad))),
+            World(SkingradWorld, Tamriel, null, null,
+                PersistentCell(SkingradPersistentCell, SkingradWorld), GridCell(SkingradCell, SkingradWorld, -18, 1)));
+        var masterParsed = Cell(master, SkingradCell);
+        Assert.Equal(LandQuadrants.All, masterParsed.HiddenLandQuadrants);
+        var plugin = Parsed(BethesdaGame.Oblivion,
+            World(SkingradWorld, Tamriel, null, null,
+                PersistentCell(SkingradPersistentCell, SkingradWorld, Reference(PluginPersistentReference, -18, 1))));
+
+        var merged = master.MergeWith(plugin);
+        merged.RelinkWorldspaceCells();
+        Assert.Same(masterParsed, Cell(merged, SkingradCell));
+        CellLinkageHandler.ApplyParentLandRulesToMergedRecords(merged);
+
+        var cell = Cell(merged, SkingradCell);
+        Assert.Equal(0, cell.HiddenLandQuadrants);
+        Assert.NotSame(masterParsed, cell);
+        Assert.Equal(LandQuadrants.All, masterParsed.HiddenLandQuadrants);
+        var world = Assert.Single(merged.Worldspaces, static candidate => candidate.FormId == SkingradWorld);
+        Assert.Contains(world.Cells, candidate => ReferenceEquals(candidate, cell));
+    }
+
+    [Theory]
+    [InlineData(0x02u, 0x0Au, LandQuadrants.All)]
+    [InlineData(0x0Au, 0x02u, (byte)0)]
+    public void OblivionMerge_OverrideDataGovernsTheHideLandFlag(uint masterFlags, uint overrideFlags, byte expected)
+    {
+        // LoadCell never reloads a CELL record already loaded, so the DATA in effect is the one an ESP's override
+        // loaded at startup (V-4: the gates Read; the ESP startup listing and the override-DATA rule Inferred), as
+        // MergeCellPair keeps it. The master's reference keeps the list from being empty, so DATA 0x08 alone decides
+        // (near misses: the master's DATA winning; DATA 0x08 ignored).
+        var master = Parsed(BethesdaGame.Oblivion,
+            World(Tamriel, null, null, null),
+            World(AnvilWorld, Tamriel, null, null,
+                GridCell(AnvilCell, AnvilWorld, -48, -9, reference: AnvilReference, flags: masterFlags)));
+        var plugin = Parsed(BethesdaGame.Oblivion,
+            World(AnvilWorld, Tamriel, null, null, GridCell(AnvilCell, AnvilWorld, -48, -9, flags: overrideFlags)));
+
+        var merged = master.MergeWith(plugin);
+        merged.RelinkWorldspaceCells();
+        CellLinkageHandler.ApplyParentLandRulesToMergedRecords(merged);
+
+        Assert.Equal(overrideFlags, Cell(merged, AnvilCell).Flags);
+        Assert.Equal(expected, Cell(merged, AnvilCell).HiddenLandQuadrants);
+    }
+
+    [Fact]
+    public void OblivionMerge_PluginWithoutTheParentWorldRemapsOnceMerged()
+    {
+        // A plugin adds a child world whose WNAM names a master world it does not carry. Alone the WNAM does not
+        // resolve, so nothing is culled; merged it resolves, and the plugin's empty cell is hidden whole (V-4: the
+        // gates Read, the ESP startup listing Inferred; near miss: keeping the lone parse's mask). The plugin's parse
+        // keeps its own.
+        var master = Parsed(BethesdaGame.Oblivion,
+            World(Tamriel, null, null, null,
+                GridCell(TamrielCellAtAnvil, Tamriel, -48, -9, Heightmap(5f, TamrielCellAtAnvil))));
+        var plugin = Parsed(BethesdaGame.Oblivion,
+            World(PluginChildWorld, Tamriel, null, null, GridCell(PluginChildCell, PluginChildWorld, -48, -9)));
+        Assert.Equal(0, Cell(plugin, PluginChildCell).HiddenLandQuadrants);
+
+        var merged = master.MergeWith(plugin);
+        merged.RelinkWorldspaceCells();
+        CellLinkageHandler.ApplyParentLandRulesToMergedRecords(merged);
+
+        Assert.Equal(LandQuadrants.All, Cell(merged, PluginChildCell).HiddenLandQuadrants);
+        Assert.Equal(0, Cell(plugin, PluginChildCell).HiddenLandQuadrants);
+    }
+
+    [Fact]
+    public void OblivionMerge_DumpPreviewStillCulls()
+    {
+        // A dump preview keeps the terrain its capture selected and lays no plane, but the cull is a draw rule over the
+        // merged references and CELL records and still runs: the cell the plugin's persistent reference keys to is
+        // drawn and its empty neighbor is hidden whole (near miss: returning before the cull, as the helper did). No
+        // plane is re-derived: Tamriel's referenced LAND-less cell keeps the master parse's instance and its plane
+        // (near miss: running the plane step, which copies it).
+        var master = Parsed(BethesdaGame.Oblivion,
+            World(Tamriel, null, null, null,
+                GridCell(TamrielCellAtSkingrad, Tamriel, -18, 1, Heightmap(5f, TamrielCellAtSkingrad)),
+                GridCell(TamrielLandlessCell, Tamriel, -17, 1, reference: TamrielReference)),
+            World(SkingradWorld, Tamriel, null, null,
+                PersistentCell(SkingradPersistentCell, SkingradWorld), GridCell(SkingradCell, SkingradWorld, -18, 1),
+                GridCell(SkingradCellEast, SkingradWorld, -17, 1)));
+        var masterPlaneCell = Cell(master, TamrielLandlessCell);
+        Assert.Equal(LandHeightmapOrigin.EngineDefaultNoLand, masterPlaneCell.Heightmap?.Origin);
+        var plugin = Parsed(BethesdaGame.Oblivion,
+            World(SkingradWorld, Tamriel, null, null,
+                PersistentCell(SkingradPersistentCell, SkingradWorld, Reference(PluginPersistentReference, -18, 1))));
+
+        var preview = master.MergeWith(plugin);
+        preview.RelinkWorldspaceCells();
+        CellLinkageHandler.ApplyParentLandRulesToMergedRecords(preview, preserveEffectiveTerrain: true);
+
+        Assert.Equal(0, Cell(preview, SkingradCell).HiddenLandQuadrants);
+        Assert.Equal(LandQuadrants.All, Cell(preview, SkingradCellEast).HiddenLandQuadrants);
+        Assert.Same(masterPlaneCell, Cell(preview, TamrielLandlessCell));
     }
 
     [Fact]
@@ -501,12 +665,12 @@ public sealed class MergedParentLandTests
     }
 
     private static CellRecord GridCell(uint formId, uint world, int gridX, int gridY, LandHeightmap? heightmap = null,
-        byte? hideFlags = null, uint? reference = null)
+        byte? hideFlags = null, uint? reference = null, uint flags = 0)
     {
         var cell = new CellRecord
         {
-            FormId = formId, WorldspaceFormId = world, GridX = gridX, GridY = gridY, Heightmap = heightmap,
-            LandHideFlags = hideFlags
+            FormId = formId, WorldspaceFormId = world, GridX = gridX, GridY = gridY, Flags = flags,
+            Heightmap = heightmap, LandHideFlags = hideFlags
         };
         if (reference is { } referenceFormId)
         {

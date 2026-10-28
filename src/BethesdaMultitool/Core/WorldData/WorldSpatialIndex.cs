@@ -230,7 +230,9 @@ internal sealed class WorldSpatialIndex
             // also admitted quads on the CELL water flag or an in-range WaterHeight — precisely the
             // two runtime fields that are routinely stale on captured cells (xex21's Strip carried
             // 27 garbage in-range overrides at heights from 6 to 18,070, the "blue quads floating
-            // at random levels" render). ESM/ESP views are unchanged.
+            // at random levels" render). ESM/ESP views take the engines' has-water rule from
+            // WorldWaterCatalog.ResolveHeight above (EngineCellWater), which drops a quad whose land minimum is not
+            // below it; the dump gates below add the runtime-field checks.
             if (data.IsMemoryDump)
             {
                 if (cell.Heightmap is null && cell.RuntimeTerrainMesh is null)

@@ -48,9 +48,13 @@ internal static class EngineDefaultLandPlane
     ///     Whether a cell's water survives its first load when the cell draws the flat plane: the loaders set the
     ///     has-water flag to (lowest land vertex below GetWaterHeight()), and GetWaterHeight is -FLT_MAX without the flag
     ///     (FO3NV-B9, SK-B4-water, OB-B4). The plane's lowest vertex is its height (Skyrim's GetMinMaxLandHeight returns the
-    ///     default height for a LAND without DATA bit 0), so the water stays exactly when the cell flags Has-Water and
-    ///     <paramref name="waterHeight" /> lies above the plane. True for a cell without a plane: BMT keeps every other
-    ///     cell's water as before (the recompute over record heights is not modeled).
+    ///     default height for a LAND without DATA bit 0). This is the catalog-less fallback of
+    ///     <c>WorldRenderCache.ResolveEffectiveWaterHeight</c> (interiors, unlinked cells, callers without a
+    ///     <c>WorldWaterCatalog</c>), and it keeps a stored Has-Water gate the engine does not apply to an exterior
+    ///     (CELL Load forces the bit on): the water stays when the cell flags Has-Water and
+    ///     <paramref name="waterHeight" /> lies above the plane; true for a cell without a plane. The catalog applies
+    ///     the engines' full rule to every exterior cell of Fallout 3, New Vegas, Skyrim and Oblivion
+    ///     (<c>EngineCellWater</c>, docs/formats/exterior-cell-water-20261027.md), the record heights included.
     /// </summary>
     internal static bool KeepsWater(CellRecord cell, float waterHeight)
     {

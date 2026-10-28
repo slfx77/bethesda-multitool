@@ -93,7 +93,9 @@ internal static class WorldMapLayerRenderer
         List<CellRecord> cellSource, float? defaultWaterHeight, bool showWater,
         WorldRenderCache? cache = null)
     {
-        var hm = HeightmapRenderer.ComputeHeightmapData(cellSource, defaultWaterHeight, cache);
+        // Water-free, the extent is the drawn terrain's: a cell hidden whole widens it only when its water is drawn.
+        var hm = HeightmapRenderer.ComputeHeightmapData(cellSource, defaultWaterHeight, cache,
+            includeHiddenLandWater: showWater);
         if (hm == null) return null;
         var (_, waterMask, width, height, minX, maxY) = hm.Value;
 
@@ -139,7 +141,9 @@ internal static class WorldMapLayerRenderer
         List<CellRecord> cellSource, float? defaultWaterHeight, bool showWater,
         WorldRenderCache? cache = null)
     {
-        var hm = HeightmapRenderer.ComputeHeightmapData(cellSource, defaultWaterHeight, cache);
+        // As RenderVertexColors: a cell hidden whole widens the extent only when its water is drawn.
+        var hm = HeightmapRenderer.ComputeHeightmapData(cellSource, defaultWaterHeight, cache,
+            includeHiddenLandWater: showWater);
         if (hm == null) return null;
         var (_, waterMask, width, height, minX, maxY) = hm.Value;
 
@@ -187,7 +191,8 @@ internal static class WorldMapLayerRenderer
 
         // ComputeHeightmapData sizes a 33 px/cell grid over cells WITH terrain data; we use only its
         // (minX, maxY) + cell extent. Cells with grid coords but outside that terrain extent (sparse
-        // outliers) are skipped below so they can't overflow the buffer.
+        // outliers) are skipped below so they can't overflow the buffer. The extent is the drawn terrain's alone (no
+        // water-only cell widens it): this aggregate draws no tile for a cell hidden whole.
         var hm = HeightmapRenderer.ComputeHeightmapData(cellSource, defaultWaterHeight, cache);
         if (hm == null) return null;
         var (_, _, hmWidth, hmHeight, minX, maxY) = hm.Value;
@@ -282,6 +287,20 @@ internal static class WorldMapLayerRenderer
         var result = new Dictionary<(int gx, int gy), byte[]>();
         foreach (var cell in EnumerateCellsWithGrid(cellSource))
         {
+            // A cell the engine hides whole shows only the water it keeps over it (EngineCellWater), as the live tiles
+            // do; a cell that drops it shows nothing.
+            if (showWater && LandQuadrants.AllHidden(cell.HiddenLandQuadrants))
+            {
+                var hiddenCellWater = BuildCellWaterTile(cell, defaultWaterHeight, pixelsPerCell, cache, cellByGrid,
+                    waterPalette);
+                if (hiddenCellWater is not null)
+                {
+                    result[(cell.GridX.GetValueOrDefault(), cell.GridY.GetValueOrDefault())] = hiddenCellWater;
+                }
+
+                continue;
+            }
+
             // Drawn terrain only, as in the aggregate above.
             if (!WorldMapViewportMath.HasTerrainData(cell)) continue;
             var bytes = WorldMapTextureBlitter.RenderTerrainTextureCellOverview(
@@ -289,6 +308,17 @@ internal static class WorldMapLayerRenderer
             if (bytes is null) continue;
             LandQuadrants.FillHiddenPixels(bytes, pixelsPerCell, 0, 0, pixelsPerCell, cell.HiddenLandQuadrants,
                 HiddenAsTransparent);
+            // A kept cell's water covers its hidden quadrants: the live view's premultiplied water tile over them.
+            if (showWater && (cell.HiddenLandQuadrants & LandQuadrants.All) != 0)
+            {
+                var hiddenWater = BuildCellWaterTile(cell, defaultWaterHeight, pixelsPerCell, cache, cellByGrid,
+                    waterPalette);
+                if (hiddenWater is not null)
+                {
+                    LandQuadrants.CopyHiddenPixels(hiddenWater, bytes, pixelsPerCell, cell.HiddenLandQuadrants);
+                }
+            }
+
             result[(cell.GridX!.Value, cell.GridY!.Value)] = bytes;
         }
 
@@ -383,6 +413,19 @@ internal static class WorldMapLayerRenderer
                                     cell, defaultWaterHeight, pixelsPerCell, cache, cellByGrid, waterPalette);
                                 channel.Writer.TryWrite(new TerrainTextureCellResult(
                                     cell.GridX!.Value, cell.GridY!.Value, pixelsPerCell, bytes, water));
+                            }
+                            else if (LandQuadrants.AllHidden(cell.HiddenLandQuadrants))
+                            {
+                                // A cell the engine hides whole still shows the water it keeps (EngineCellWater): a
+                                // transparent terrain tile under its water tile. A cell that drops it yields no tile.
+                                var hiddenCellWater = BuildCellWaterTile(
+                                    cell, defaultWaterHeight, pixelsPerCell, cache, cellByGrid, waterPalette);
+                                if (hiddenCellWater is not null)
+                                {
+                                    channel.Writer.TryWrite(new TerrainTextureCellResult(
+                                        cell.GridX.GetValueOrDefault(), cell.GridY.GetValueOrDefault(), pixelsPerCell,
+                                        new byte[pixelsPerCell * pixelsPerCell * 4], hiddenCellWater));
+                                }
                             }
                         }
                         catch (OperationCanceledException)
@@ -690,12 +733,18 @@ internal static class WorldMapLayerRenderer
             }
         }
 
-        if (cells.Count == 0) return null;
+        // A cell the engine hides whole still shows the water it keeps (EngineCellWater), over the black background,
+        // when the water is drawn; water-free, it neither widens the extent nor gets the black fill.
+        var waterOnly = showWater
+            ? HeightmapRenderer.GetHiddenLandWaterCells(cellSource, defaultWaterHeight, cache, cache?.WaterCatalog)
+            : new List<(CellRecord Cell, float WaterHeight)>();
+        if (cells.Count == 0 && waterOnly.Count == 0) return null;
 
-        var minX = cells.Min(c => c.Cell.GridX!.Value);
-        var maxX = cells.Max(c => c.Cell.GridX!.Value);
-        var minY = cells.Min(c => c.Cell.GridY!.Value);
-        var maxY = cells.Max(c => c.Cell.GridY!.Value);
+        var gridCells = cells.Select(static c => c.Cell).Concat(waterOnly.Select(static w => w.Cell)).ToList();
+        var minX = gridCells.Min(static c => c.GridX.GetValueOrDefault());
+        var maxX = gridCells.Max(static c => c.GridX.GetValueOrDefault());
+        var minY = gridCells.Min(static c => c.GridY.GetValueOrDefault());
+        var maxY = gridCells.Max(static c => c.GridY.GetValueOrDefault());
         var width = (maxX - minX + 1) * HmGridSize;
         var height = (maxY - minY + 1) * HmGridSize;
 
@@ -725,19 +774,31 @@ internal static class WorldMapLayerRenderer
             var waterH = cache is not null ? cache.GetWaterHeight(cell, defaultWaterHeight)
                 : WorldMapWaterRenderer.ResolveWaterHeight(cell, defaultWaterHeight);
             if (!waterH.HasValue || waterH.Value is <= -1e6f or >= 1e6f) continue;
+            // The cell's one water surface covers its hidden quadrants when it keeps its water (EngineCellWater).
+            var coversHiddenLand = terrain.MinHeight < waterH.Value;
             for (var py = 0; py < HmGridSize; py++)
             {
                 for (var px = 0; px < HmGridSize; px++)
                 {
-                    if (LandQuadrants.IsPixelHidden(terrain.HiddenQuadrants, px, py, HmGridSize)) continue;
-                    if (terrain.HeightAt(px, HmGridSize - 1 - py) >= waterH.Value) continue;
                     var imgX = imgCellX * HmGridSize + px;
                     var imgY = imgCellY * HmGridSize + py;
+                    if (LandQuadrants.IsPixelHidden(terrain.HiddenQuadrants, px, py, HmGridSize))
+                    {
+                        if (coversHiddenLand)
+                        {
+                            waterMask[imgY * width + imgX] = DecodedTerrainCell.FullWaterCoverage;
+                        }
+
+                        continue;
+                    }
+
+                    if (terrain.HeightAt(px, HmGridSize - 1 - py) >= waterH.Value) continue;
                     waterMask[imgY * width + imgX] = 180;
                 }
             }
         }
 
+        HeightmapRenderer.FillWaterOnlyCells(waterMask, width, minX, maxY, waterOnly);
         HeightmapRenderer.BlurWaterMask(waterMask, width, height);
         if (showWater) WorldMapWaterRenderer.OverlayWater(rgba, waterMask, width, height);
         return new LayerBitmap(rgba, width, height, minX, maxY);
@@ -1035,7 +1096,9 @@ internal static class WorldMapLayerRenderer
         List<CellRecord> cellSource, float? defaultWaterHeight,
         WorldRenderCache? cache = null, WaterColorPalette? waterPalette = null)
     {
-        var hm = HeightmapRenderer.ComputeHeightmapData(cellSource, defaultWaterHeight, cache);
+        // The water layer draws the water kept over a cell hidden whole, so its extent admits those cells.
+        var hm = HeightmapRenderer.ComputeHeightmapData(cellSource, defaultWaterHeight, cache,
+            includeHiddenLandWater: true);
         if (hm == null) return null;
         var (_, waterMask, width, height, minX, maxY) = hm.Value;
 
@@ -1046,7 +1109,11 @@ internal static class WorldMapLayerRenderer
             var tile = new byte[mask.Length * 4];
             // Preserve the aggregate's blurred edge pixels even in gaps without a CELL.
             var anyWater = WorldMapWaterRenderer.WriteWaterTilePixels(rgba, waterMask, width * height, waterPalette);
-            foreach (var (cell, _) in HeightmapRenderer.GetTerrainCells(cellSource, cache))
+            // The cells the aggregate's mask covers: drawn terrain, and the hidden cells whose water the engine keeps.
+            var paletteCells = HeightmapRenderer.GetTerrainCells(cellSource, cache).Select(static item => item.Cell)
+                .Concat(HeightmapRenderer.GetHiddenLandWaterCells(cellSource, defaultWaterHeight, cache,
+                    cache.WaterCatalog).Select(static item => item.Cell));
+            foreach (var cell in paletteCells)
             {
                 var x = (cell.GridX!.Value - minX) * HmGridSize;
                 var y = (maxY - cell.GridY!.Value) * HmGridSize;
