@@ -113,7 +113,7 @@ internal static class OriginalSkyrimPreviewContextPreparation
             rightHandWeaponType, leftHandArmor), null);
     }
 
-    /// <summary>Admits explicit empty hands or one composed sheathed sword or dagger, preserving selected-item failures.</summary>
+    /// <summary>Admits explicit empty hands or one composed sheathed physical weapon, preserving selected-item failures.</summary>
     private static string? ResolveRightHand(NpcCompositionPlan plan, out uint? weaponFormId,
         out OriginalSkyrimWeaponType? weaponType)
     {
@@ -144,13 +144,15 @@ internal static class OriginalSkyrimPreviewContextPreparation
         }
         if (selected.SourceKind is not (WeaponVisualSourceKind.EsmPackage or WeaponVisualSourceKind.EsmBestWeapon or
             WeaponVisualSourceKind.GeneratedPreviewInventory) ||
-            selected.SkyrimWeaponType is not (OriginalSkyrimWeaponType.OneHandSword or OriginalSkyrimWeaponType.OneHandDagger) ||
+            selected.SkyrimWeaponType is not (OriginalSkyrimWeaponType.OneHandSword or OriginalSkyrimWeaponType.OneHandDagger or
+                OriginalSkyrimWeaponType.OneHandAxe or OriginalSkyrimWeaponType.OneHandMace or
+                OriginalSkyrimWeaponType.TwoHandSword or OriginalSkyrimWeaponType.TwoHandAxe) ||
             selected.WeaponFormId is not > 0 || string.IsNullOrWhiteSpace(selected.MeshPath) ||
             selected.AttachmentMode != WeaponAttachmentMode.HolsterPose || selected.IsEmbeddedWeapon ||
             !selected.RenderStandaloneMesh || selected.AmmoFormId.HasValue || selected.AddonMeshes is { Count: > 0 } ||
             weapon.AddonMeshes.Count != 0)
         {
-            return "The selected weapon context is unsupported; only one original Skyrim sheathed sword or dagger is prepared.";
+            return "The selected weapon context is unsupported; only one original Skyrim sheathed sword, dagger, axe, mace, greatsword or battleaxe is prepared.";
         }
         weaponFormId = selected.WeaponFormId;
         // TESV GetEquipTypeID 0046D060 returns the WEAP subtype through 004092D0, without a sheathing test.

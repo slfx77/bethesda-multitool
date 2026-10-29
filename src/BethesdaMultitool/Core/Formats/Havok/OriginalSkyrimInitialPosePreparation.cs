@@ -51,7 +51,7 @@ internal sealed class OriginalSkyrimInitialPosePreparation
     /// <param name="project">Owned parsed project and character sources with their resolved relative asset paths.</param>
     /// <param name="read">Reader that returns owned packfiles through the caller's existing source-selection policy.</param>
     /// <param name="adjustment">Qualified finite weapon-adjustment input in the inclusive range zero to one.</param>
-    /// <param name="rightHand">Neutral supported right-hand context: empty zero, sword one or dagger two.</param>
+    /// <param name="rightHand">Neutral supported right-hand context: empty zero or a sheathed physical weapon subtype one through six.</param>
     /// <param name="leftHand">Neutral supported left-hand context: zero or shield context ten.</param>
     /// <param name="token">Cancellation for source acquisition and subsequent traversal.</param>
     /// <exception cref="NotSupportedException">Actor inputs are outside the qualified initial-pose profile.</exception>
@@ -63,7 +63,7 @@ internal sealed class OriginalSkyrimInitialPosePreparation
         _project = project;
         _read = read;
         _token = token;
-        if (!float.IsFinite(adjustment) || adjustment is < 0 or > 1 || rightHand is not (0 or 1 or 2) || leftHand is not (0 or 10))
+        if (!float.IsFinite(adjustment) || adjustment is < 0 or > 1 || rightHand is not (0 or 1 or 2 or 3 or 4 or 5 or 6) || leftHand is not (0 or 10))
         {
             throw new NotSupportedException("The initial pose requires qualified neutral hands and weapon adjustment.");
         }
