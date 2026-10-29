@@ -109,9 +109,11 @@ internal static class ArmorRecordScanner
             }
         }
 
-        if (bipedFlags == 0 ||
+        // A Skyrim template supplies the child's biped and armature components during InitItem.
+        // Keep that reference even when the child has no local appearance to display.
+        if (!(game == BethesdaGame.Skyrim && templateArmorFormId is > 0) && (bipedFlags == 0 ||
             (maleBipedModel == null && femaleBipedModel == null && !bipedModelListFormId.HasValue &&
-             addonFormIds.Count == 0 && !templateArmorFormId.HasValue))
+             addonFormIds.Count == 0 && !templateArmorFormId.HasValue)))
         {
             return null;
         }

@@ -1,14 +1,21 @@
 // SPDX-License-Identifier: 0BSD
+using System.Numerics;
 using System.Security.Cryptography;
+using BethesdaMultitool.CLI.Rendering.Npc;
 using BethesdaMultitool.Core.Assets;
 using BethesdaMultitool.Core.Formats.Esm.Plugin.AssetPacking;
+using BethesdaMultitool.Core.Formats.Esm.Records;
+using BethesdaMultitool.Core.Formats.Esm.Runtime;
 using BethesdaMultitool.Core.Formats.Havok;
 using BethesdaMultitool.Core.Formats.Nif.Parser;
 using BethesdaMultitool.Core.Formats.Nif.Rendering;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.D3D12.Viewer;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Export;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Assembly;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Composition;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.NpcAssembly;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.Viewer;
 using BethesdaMultitool.Tests.Helpers;
 using Xunit;
 
@@ -23,6 +30,97 @@ public sealed class OriginalSkyrimStaffRetailTests
     private const string StaffClip = Directory + "Animations/StaffRight_Idle.hkx";
     private const string StaffModel = "meshes/weapons/staff01/staff01.nif";
     private const string StaffModelDigest = "5648ef204d88947ae391e0673e6f3937b431f4a12529afa1e901df18ee1f698f";
+
+    /// <summary>The unchanged full Brelyna selection resolves templated clothing and the authored staff pose while retaining the hidden staff's source evidence.</summary>
+    [Fact]
+    public async Task DefaultBrelynaRetainsArmorTemplateProvenanceAndHiddenStaffThroughNativePreparationAsync()
+    {
+        BucketBTestGuard.SkipUnlessEnabled();
+        const uint brelyna = 0x0001C196;
+        const string selectedStaffPath = @"meshes\Weapons\DragonPriest\DragonPriestStaff3rd.nif";
+        var token = TestContext.Current.CancellationToken;
+        var master = RealAssetPaths.Masters.Skyrim();
+        Assert.SkipWhen(master is null, RealAssetPaths.SkipMessage("Installed original Skyrim.esm"));
+        Assert.Equal(249371467L, new FileInfo(master!).Length);
+        await using (var stream = File.OpenRead(master!))
+        {
+            Assert.Equal("bc84992ac392672ae38dfa400307baef1e5c84d7c19aea3a7caf552916a5b6ed",
+                Convert.ToHexStringLower(await SHA256.HashDataAsync(stream, token)));
+        }
+        var archives = BsaDiscovery.Discover(master!);
+        Assert.SkipWhen(!archives.HasMeshes, RealAssetPaths.SkipMessage("Installed original Skyrim meshes/animations"));
+        var loaded = await RealAssetEsmCache.LoadAsync(master!, token);
+        Assert.NotNull(loaded.Accessor);
+        var scan = Assert.IsType<EsmRecordScanResult>(loaded.RawResult.EsmRecords);
+        Assert.Single(scan.MainRecords, item => item.FormId == brelyna && item.RecordType == "NPC_");
+        var resolver = NpcAppearanceResolver.Build(new MmfMemoryAccessor(loaded.Accessor), loaded.RawResult.FileSize,
+            scan.MainRecords, scan.BigEndianRecords > 0, scan.Game, cancellationToken: token);
+        resolver.DescribeSingleSource(master!);
+        var appearance = Assert.IsType<NpcAppearance>(resolver.ResolveHeadOnly(brelyna, "Skyrim.esm"));
+        Assert.Equal("BrelynaMaryon", appearance.EditorId);
+        Assert.True(appearance.IsFemale);
+        Assert.Empty(appearance.SourcePreparationIssues);
+        var robe = AssertTemplateEquipment(appearance, master!, 0x0010D670, 0x0010CEE4, 4, [0x0010D690]);
+        // The parent has two authored hood ARMAs; normal race/sex selection decides which applies.
+        var hood = AssertTemplateEquipment(appearance, master!, 0x0010DD3B, 0x0010D2B5, 0x1002,
+            [0x0010D69C, 0x0010D69E]);
+        var selected = Assert.IsType<WeaponVisual>(appearance.WeaponVisual);
+        Assert.Equal(0x0004DEE3u, selected.WeaponFormId);
+        Assert.Equal("StaffLightningBolt", selected.EditorId);
+        Assert.Equal(OriginalSkyrimWeaponType.Staff, selected.SkyrimWeaponType);
+        Assert.Equal(WeaponVisualSourceKind.EsmBestWeapon, selected.SourceKind);
+        Assert.Equal(WeaponAttachmentMode.HolsterPose, selected.AttachmentMode);
+        Assert.True(selected.IsVisible);
+        Assert.True(SamePath(selectedStaffPath, selected.MeshPath));
+        Assert.Null(selected.HolsterProfileKey);
+
+        using var service = NpcBrowserService.TryCreateFromResolver(resolver, master!, archives,
+            cancellationToken: token, selectedSources: NpcOriginalSkyrimSources.FromParsedSource(loaded, token));
+        Assert.NotNull(service);
+        var scene = service.BuildViewerScene(brelyna, new NpcCompositionOptions(), cancellationToken: token);
+        Assert.NotNull(scene);
+        Assert.Empty(scene.AnimationClips);
+        Assert.Empty(scene.FixedHavokAttachments);
+        Assert.Contains(scene.MeshParts, part => SamePath(part.Submesh.SourceNifPath, appearance.FaceGenNifPath));
+        var initial = Assert.IsType<BethesdaViewerHavokAnimation>(scene.InitialHavokPose);
+        Assert.True(initial.IsInitialPose);
+        Assert.NotEmpty(initial.BoundNodeIndices);
+        var boundNodes = initial.BoundNodeIndices.ToHashSet();
+        Assert.All(scene.MeshParts.Where(part => part.Skin is not null),
+            part => Assert.All(part.Skin!.JointNodeIndices, joint => Assert.Contains(joint, boundNodes)));
+
+        // This is the normal equipped staff context, not a weapon-disabled or bind-pose workaround.
+        // Its selected animation is acquired, but original sheathed slot39 contributes no model geometry.
+        AssertSelectedSourceRead(scene, StaffClip, "Skyrim - Animations.bsa",
+            "a44966394361e33b4125b8580731e83deac3bd44e29ec6185fd0ba23c6b45cf5");
+        AssertSelectedSourceRead(scene, selectedStaffPath, "Skyrim - Meshes.bsa");
+        Assert.Contains(scene.AssetUses.Nodes, node => node.Owner?.Signature == "WEAP" &&
+            node.Owner.FileLocalFormId == 0x0004DEE3 && SamePath(node.RequestedPath, selectedStaffPath));
+        Assert.DoesNotContain(scene.MeshParts, part => SamePath(part.Submesh.SourceNifPath, selectedStaffPath));
+
+        token.ThrowIfCancellationRequested();
+        var decoded = BethesdaViewerSceneDecoder12.Decode(scene);
+        var posed = BethesdaViewerScenePoseMaterializer12.Materialize(decoded);
+        Assert.NotNull(posed.InitialNodeWorlds);
+        Assert.True(posed.Bounds?.IsFinite == true);
+        Assert.Empty(posed.UnsupportedMeshParts);
+        foreach (var item in robe.Concat(hood))
+        {
+            var parts = scene.MeshParts.Select((part, index) => (part, index))
+                .Where(value => SamePath(value.part.Submesh.SourceNifPath, item.MeshPath)).ToArray();
+            Assert.NotEmpty(parts);
+            Assert.Contains(parts, value => posed.IsPartVisible(value.index) && value.part.Submesh.TriangleCount > 0);
+            AssertSelectedSourceRead(scene, item.MeshPath, "Skyrim - Meshes.bsa");
+        }
+        for (var index = 0; index < scene.MeshParts.Count; index++)
+        {
+            var part = scene.MeshParts[index];
+            Assert.Equal(part.Submesh.VertexCount, posed.Mesh.Submeshes[index].Vertices.Length);
+            Assert.Equal(part.Submesh.TriangleCount * 3, posed.Mesh.Submeshes[index].Indices.Length);
+            Assert.All(posed.Mesh.Submeshes[index].Vertices, vertex => AssertFinite(vertex.Position));
+        }
+        Assert.All(initial.BoundNodeIndices, index => AssertFinite(posed.InitialNodeWorlds[index].Translation));
+    }
 
     /// <summary>Both empty and shield left hands retain the authored staff overlay while its validated model stays hidden without a fabricated mount.</summary>
     [Fact]
@@ -148,6 +246,94 @@ public sealed class OriginalSkyrimStaffRetailTests
                 basisPlayback.CurrentSample.Transforms, basisPlayback.CurrentSample.Floats, later.Transforms);
         }
     }
+
+    /// <summary>Checks the selected child identity and each source-owned link from its template to its admitted clothing mesh.</summary>
+    /// <param name="appearance">The unchanged default actor selection.</param>
+    /// <param name="master">The hash-qualified original master path.</param>
+    /// <param name="childId">The outfit's selected ARMO identity.</param>
+    /// <param name="parentId">The independently dumped TNAM supplier.</param>
+    /// <param name="slots">The supplier's authored worn-slot mask.</param>
+    /// <param name="addons">The supplier's authored MODL identities before race/sex admission.</param>
+    /// <returns>The selected clothing parts without replacing their child ownership.</returns>
+    private static EquippedItem[] AssertTemplateEquipment(NpcAppearance appearance, string master,
+        uint childId, uint parentId, uint slots, uint[] addons)
+    {
+        var items = (appearance.EquippedItems ?? []).Where(item => item.SkyrimArmature?.ArmorFormId == childId).ToArray();
+        Assert.NotEmpty(items);
+        var nodes = appearance.AssetUses.Nodes;
+        foreach (var item in items)
+        {
+            var armature = Assert.IsType<OriginalSkyrimArmature>(item.SkyrimArmature);
+            Assert.Contains(armature.AddonFormId, addons);
+            Assert.Equal(slots, item.BipedFlags);
+            Assert.Equal(slots, armature.OwningArmorFlags);
+            Assert.Contains(item.AssetOwners, owner => owner.ArmorFormId == childId && owner.AddonFormId == armature.AddonFormId);
+            var mesh = Assert.Single(nodes, node => node.Component == "equipment-mesh" &&
+                node.Owner?.FileLocalFormId == armature.AddonFormId && SamePath(node.RequestedPath, item.MeshPath));
+            Assert.Equal(armature.EffectiveFemale ? "FemaleModelPath" : "MaleModelPath", mesh.Field);
+            var list = Assert.Single(nodes, node => node.Id == Assert.Single(mesh.Parents));
+            Assert.Equal("equipment-addon", list.Component);
+            Assert.Equal("MODL", list.Field);
+            Assert.Equal(parentId, list.Owner?.FileLocalFormId);
+            var supplier = Assert.Single(nodes, node => node.Id == Assert.Single(list.Parents));
+            Assert.Equal("armor-template-source", supplier.Component);
+            Assert.Equal("template-replacement", supplier.Relation);
+            Assert.Equal(parentId, supplier.Owner?.FileLocalFormId);
+            var template = Assert.Single(nodes, node => node.Id == Assert.Single(supplier.Parents));
+            Assert.Equal("armor-template", template.Component);
+            Assert.Equal("TNAM", template.Field);
+            Assert.Equal("record-reference", template.Relation);
+            Assert.Equal(childId, template.Owner?.FileLocalFormId);
+            var selection = Assert.Single(nodes, node => node.Id == Assert.Single(template.Parents));
+            Assert.Equal("equipment", selection.Component);
+            Assert.Equal("selected-default-outfit-item", selection.Field);
+            Assert.Equal(childId, selection.Owner?.FileLocalFormId);
+            Assert.Contains(nodes, node => node.Component == "equipment-slot" && node.Field == "ETYP" &&
+                node.Owner?.FileLocalFormId == parentId && node.Parents.Contains(supplier.Id));
+            foreach (var node in new[] { mesh, list, supplier, template, selection })
+            {
+                var owner = Assert.IsType<AssetRecordOwner>(node.Owner);
+                Assert.Equal(node == mesh ? "ARMA" : "ARMO", owner.Signature);
+                Assert.Equal("Skyrim.esm", owner.Plugin, ignoreCase: true);
+                Assert.Equal(master, owner.FilePath, ignoreCase: true);
+                Assert.True(owner.RecordOffset >= 0);
+            }
+        }
+        return items;
+    }
+
+    /// <summary>Requires a selected original member receipt, with an independent digest when one is already retained.</summary>
+    /// <param name="scene">The full scene retaining acquisition evidence.</param>
+    /// <param name="path">The selected virtual member.</param>
+    /// <param name="archive">The original supplying archive.</param>
+    /// <param name="digest">An optional existing independently recorded payload hash.</param>
+    private static void AssertSelectedSourceRead(BethesdaViewerScene scene, string path, string archive, string? digest = null)
+    {
+        var reads = scene.AssetReadReceipts.Where(receipt => SamePath(receipt.RequestedPath, path)).ToArray();
+        Assert.NotEmpty(reads);
+        Assert.All(reads, receipt =>
+        {
+            Assert.Equal(AssetSelectionStatus.Selected, receipt.Status);
+            Assert.False(string.IsNullOrWhiteSpace(receipt.PayloadSha256));
+            if (digest is not null)
+            {
+                Assert.Equal(digest, receipt.PayloadSha256);
+            }
+            Assert.NotNull(receipt.Selected);
+            Assert.EndsWith(archive, receipt.Selected.SourcePath, StringComparison.OrdinalIgnoreCase);
+        });
+    }
+
+    /// <summary>Compares virtual member paths without changing their selected archive identities.</summary>
+    /// <param name="first">An acquired source path.</param>
+    /// <param name="second">The expected source path.</param>
+    private static bool SamePath(string? first, string? second) => string.Equals(
+        first?.Replace('\\', '/'), second?.Replace('\\', '/'), StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Rejects nonfinite native positions or joint translations without creating a graphics device.</summary>
+    /// <param name="value">The prepared native coordinate.</param>
+    private static void AssertFinite(Vector3 value) =>
+        Assert.True(float.IsFinite(value.X) && float.IsFinite(value.Y) && float.IsFinite(value.Z));
 
     /// <summary>Pins the independently read original character mask instead of trusting a production-selected mask.</summary>
     /// <param name="project">The original male project and character storage.</param>

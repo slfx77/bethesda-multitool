@@ -25,8 +25,8 @@ internal readonly record struct ActorThumbnailRecipe
     /// <summary>The full-actor native viewer capture; never aliases the legacy CPU head-only tile.</summary>
     internal const string NativeFullActorRenderer = "npc-browser-actor-portrait/bethesda-viewer-native";
 
-    /// <summary>Equipped portrait including original Skyrim weapon rigs, clothing, ammunition and hidden sheathed staffs; HDR/Gamma-ACES with four samples.</summary>
-    internal const int NativeFullActorRevision = 16;
+    /// <summary>Equipped portrait including original Skyrim weapon rigs, templated clothing, ammunition and hidden sheathed staffs; HDR/Gamma-ACES with four samples.</summary>
+    internal const int NativeFullActorRevision = 17;
 
     /// <summary>
     ///     The Actors tab's single-view default azimuth: its PNG export resolves views with this default
