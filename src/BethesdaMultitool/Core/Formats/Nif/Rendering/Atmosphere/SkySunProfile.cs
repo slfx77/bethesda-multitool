@@ -23,7 +23,12 @@ public sealed record SkySunProfile
 
     // Fallout 3 / New Vegas retail PC defaults are authored in Fallout_default.ini [Weather]. Their
     // shared symbol-backed implementation builds the quads directly from these values. The fallback
-    // path GMSTs are FNV's shipped ESM values; a loaded FO3/FNV GMST overrides them at the call site.
+    // path GMSTs are the shipped masters' values: FalloutNV.esm and Fallout3.esm both carry fSunXExtreme
+    // 800, fSunYExtreme -100 and fSunZExtreme -100 (GMSTs 0xA16..0xA18; FNV-DAYLIGHT C17 and the designer's
+    // census D2), and a loaded FO3/FNV GMST overrides them at the call site. The executables' compiled
+    // defaults are -400 / 25 / -100 (X360 .data 0x8323CB68/74/80, PC 0x0104F34C/0x010181E8/0x01024100); a
+    // load order without the masters would get those in the game, which BMT does not reproduce (owner call
+    // 7.3: the engine always runs with its master loaded).
     private static readonly SkySunProfile Fallout = new()
     {
         HasRecoveredTriangleProjection = true,
@@ -31,6 +36,7 @@ public sealed record SkySunProfile
         DefaultGlareHalfExtent = 800f,
         DefaultSunXExtreme = 800f,
         DefaultSunYExtreme = -100f,
+        DefaultSunZExtreme = -100f,
         DefaultAlphaTransitionHours = 2f
     };
 
@@ -80,6 +86,13 @@ public sealed record SkySunProfile
 
     /// <summary>Fallback <c>fSunYExtreme</c> GMST when the loaded plugin does not retain it.</summary>
     public float DefaultSunYExtreme { get; init; }
+
+    /// <summary>
+    ///     Fallback <c>fSunZExtreme</c> GMST. Read only by New Vegas's directional light vector
+    ///     (<see cref="FalloutNewVegasSunLight" />): the sun disc's triangle position has no Z term (FNV-DAYLIGHT
+    ///     C18). Zero, and unused, in every other profile.
+    /// </summary>
+    public float DefaultSunZExtreme { get; init; }
 
     /// <summary>Fallback <c>fSunAlphaTransTime</c> GMST used to pad both ends of the day leg.</summary>
     public float DefaultAlphaTransitionHours { get; init; } = 2f;
@@ -238,6 +251,28 @@ public sealed record SkySunProfile
             yExtreme,
             transition,
             TriangleWindowUsesBeginEnd);
+    }
+
+    /// <summary>
+    ///     Evaluates New Vegas's directional light vector (<see cref="FalloutNewVegasSunLight.Direction" />) with
+    ///     each GMST override that is finite, else this profile's fallback, exactly as
+    ///     <see cref="ResolveTrianglePosition" /> resolves the disc's. The climate is the caller's normalized one.
+    /// </summary>
+    public Vector3 ResolveNewVegasLightDirection(
+        float gameHour,
+        AtmosphereState.ClimateTiming climate,
+        float? sunXExtreme = null,
+        float? sunYExtreme = null,
+        float? sunZExtreme = null,
+        float? alphaTransitionHours = null)
+    {
+        return FalloutNewVegasSunLight.Direction(
+            gameHour,
+            climate,
+            FiniteOr(sunXExtreme, DefaultSunXExtreme),
+            FiniteOr(sunYExtreme, DefaultSunYExtreme),
+            FiniteOr(sunZExtreme, DefaultSunZExtreme),
+            FiniteOr(alphaTransitionHours, DefaultAlphaTransitionHours));
     }
 
     /// <summary>

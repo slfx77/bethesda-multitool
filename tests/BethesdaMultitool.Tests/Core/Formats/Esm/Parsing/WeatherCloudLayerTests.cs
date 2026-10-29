@@ -115,13 +115,20 @@ public class WeatherCloudLayerTests
         Assert.Equal(128f / 127f, speeds[5]);
     }
 
+    /// <summary>
+    ///     Oblivion.exe's WTHR loader 0x4EDF20 stores DNAM at weather+0x18 and CNAM at +0x24, and Clouds::Update
+    ///     textures layer k from weather+(3k+6)x4 (OB-SKYHDR C1, C3): DNAM is layer 0 (Clouds.nif root child 0), as in
+    ///     every later game. Near miss: the former Oblivion branch (CNAM 0, DNAM 1).
+    /// </summary>
     [Fact]
-    public void TryCloudLayerIndex_OblivionKeepsLowerThenUpperIdentity()
+    public void TryCloudLayerIndex_OblivionBindsDnamToChildZero()
     {
-        Assert.True(MiscEnvironmentHandler.TryCloudLayerIndex("CNAM", BethesdaGame.Oblivion, out var lower));
         Assert.True(MiscEnvironmentHandler.TryCloudLayerIndex("DNAM", BethesdaGame.Oblivion, out var upper));
-        Assert.Equal(0, lower);
-        Assert.Equal(1, upper);
+        Assert.True(MiscEnvironmentHandler.TryCloudLayerIndex("CNAM", BethesdaGame.Oblivion, out var lower));
+        Assert.Equal(0, upper);
+        Assert.Equal(1, lower);
+        Assert.True(MiscEnvironmentHandler.TryCloudLayerIndex("DNAM", BethesdaGame.FalloutNewVegas, out var fnv));
+        Assert.Equal(fnv, upper);
     }
 
     [Theory]

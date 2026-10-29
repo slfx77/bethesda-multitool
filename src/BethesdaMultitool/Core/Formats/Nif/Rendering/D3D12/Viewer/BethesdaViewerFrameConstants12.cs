@@ -5,7 +5,10 @@ using Vortice.Direct3D12;
 
 namespace BethesdaMultitool;
 
-/// <summary>Shared neutral native frame constants for viewport and windowless actor presentation.</summary>
+/// <summary>
+///     Shared native frame constants for viewport and windowless presentation: neutral unless the caller supplies a
+///     resolved atmosphere (the world capture's <c>--hour</c>).
+/// </summary>
 internal static class BethesdaViewerFrameConstants12
 {
     // Keep the mandatory b3 upload aligned with NifHeadlessRenderer.BindFlatAtmosphere: ten base
@@ -44,17 +47,23 @@ internal static class BethesdaViewerFrameConstants12
     /// <param name="commandList">The current recording with the native viewer root signature already bound.</param>
     /// <param name="frameIndex">The retired frame slot whose ring storage can be reused.</param>
     /// <param name="ringBuffer">Frame-owned upload storage retained through GPU completion.</param>
+    /// <param name="atmosphere">
+    ///     A resolved atmosphere uploaded in place of the neutral bytes; null keeps the neutral constants byte for
+    ///     byte. The empty point-light and tile allocations are the same either way.
+    /// </param>
     internal static void Bind(
         ID3D12GraphicsCommandList commandList,
         int frameIndex,
-        Core.Formats.Nif.Rendering.Gpu.D3D12.GpuRingBuffer12 ringBuffer)
+        Core.Formats.Nif.Rendering.Gpu.D3D12.GpuRingBuffer12 ringBuffer,
+        Core.Formats.Nif.Rendering.D3D12.AtmosphereConstants12? atmosphere = null)
     {
+        var atmosphereBytes = atmosphere?.ToBytes() ?? NeutralAtmosphereConstants;
         var allocation = ringBuffer.Allocate(frameIndex, NeutralAtmosphereBytes);
         Marshal.Copy(
-            NeutralAtmosphereConstants,
+            atmosphereBytes,
             0,
             allocation.CpuPtr,
-            NeutralAtmosphereConstants.Length);
+            atmosphereBytes.Length);
         commandList.SetGraphicsRootConstantBufferView(
             Core.Formats.Nif.Rendering.Gpu.D3D12.GpuRootSignature12.Slots.AtmosphereCbv,
             allocation.GpuAddress);

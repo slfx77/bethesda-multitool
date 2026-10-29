@@ -251,6 +251,69 @@ public sealed class WorldTerrainImageSpaceTests
         context = context with { Climates = [context.Climates[0] with
         { WeatherTypes = [new(0x400, 100, 0x888)] }] };
         Assert.Throws<NotSupportedException>(() => context.Resolve(new Dictionary<(int, int), CellRecord>(), Vector3.Zero));
+        Assert.Throws<NotSupportedException>(() => context.ResolveWeatherRoute(null));
+        // Near miss: an explicit --weather needs no runtime global and is admitted.
+        Assert.Equal(0x400u, context.ResolveWeatherRoute("0x00000400").Weather?.FormId);
+    }
+
+    /// <summary>The capture's weather route: the first ungated default, or an exact unique selection.</summary>
+    [Fact]
+    public void WeatherRouteTakesTheFirstUngatedDefaultOrTheExactSelection()
+    {
+        var context = WeatherContext("automatic");
+        context = context with
+        {
+            Climates = [context.Climates[0] with { WeatherTypes = [new(0x401, 100, 0x888), new(0x400, 100, 0)] }],
+            Weathers = [.. context.Weathers, new WeatherRecord { FormId = 0x401, EditorId = "GatedStorm" },
+                new WeatherRecord { FormId = 0x402, EditorId = "DuskHaze" }]
+        };
+
+        var climateDefault = context.ResolveWeatherRoute(null);
+        Assert.Equal(0x400u, climateDefault.Weather?.FormId);
+        Assert.Equal(0x300u, climateDefault.Climate?.FormId);
+        Assert.Equal("climate-default", climateDefault.Source);
+        var byEditorId = context.ResolveWeatherRoute("duskhaze");
+        Assert.Equal(0x402u, byEditorId.Weather?.FormId);
+        Assert.Equal("explicit-weather", byEditorId.Source);
+        // A gated climate entry is still selectable by name: the selection replaces the climate list.
+        Assert.Equal(0x401u, context.ResolveWeatherRoute("0x00000401").Weather?.FormId);
+        Assert.Throws<ArgumentException>(() => context.ResolveWeatherRoute("Missing"));
+        var ambiguous = context with { Weathers = [.. context.Weathers, new WeatherRecord { FormId = 0x403, EditorId = "DuskHaze" }] };
+        Assert.Throws<ArgumentException>(() => ambiguous.ResolveWeatherRoute("DuskHaze"));
+    }
+
+    /// <summary>Routes without an authored climate or weather are labeled, not invented.</summary>
+    [Fact]
+    public void WeatherRouteLabelsMissingClimateAndWeather()
+    {
+        var context = WeatherContext("automatic");
+        var noClimate = context with { World = context.World with { ClimateFormId = 0 } };
+        Assert.Null(noClimate.ResolveWeatherRoute(null).Climate);
+        Assert.Equal("no-authored-climate", noClimate.ResolveWeatherRoute(null).Source);
+        var noWeather = context with { Climates = [context.Climates[0] with { WeatherTypes = [] }] };
+        Assert.Null(noWeather.ResolveWeatherRoute(null).Weather);
+        Assert.Equal("no-authored-weather", noWeather.ResolveWeatherRoute(null).Source);
+    }
+
+    /// <summary>
+    ///     --hour moves the automatic grade's evaluation hour and its label; the default stays the noon preview
+    ///     (near miss) so existing receipts keep climate-default-noon.
+    /// </summary>
+    [Fact]
+    public void GameHourMovesTheAutomaticWeatherGradeAndItsLabel()
+    {
+        var noon = WeatherContext("automatic").Resolve(new Dictionary<(int, int), CellRecord>(), Vector3.Zero);
+        var dusk = (WeatherContext("automatic") with { GameHour = 18.5f })
+            .Resolve(new Dictionary<(int, int), CellRecord>(), Vector3.Zero);
+        var explicitWeather = (WeatherContext("automatic") with { WeatherSelector = "0x00000400" })
+            .Resolve(new Dictionary<(int, int), CellRecord>(), Vector3.Zero);
+
+        Assert.Equal("climate-default-noon", noon.WeatherSource);
+        Assert.StartsWith("hour=12 ", noon.WeatherEvaluation?.Telemetry, StringComparison.Ordinal);
+        Assert.Equal("climate-default-18.5h", dusk.WeatherSource);
+        Assert.StartsWith("hour=18.5 ", dusk.WeatherEvaluation?.Telemetry, StringComparison.Ordinal);
+        Assert.Equal("explicit-weather-noon", explicitWeather.WeatherSource);
+        Assert.Equal(0x400u, explicitWeather.WeatherFormId);
     }
 
     private static WorldTerrainImageSpaceContext WeatherContext(string selector)

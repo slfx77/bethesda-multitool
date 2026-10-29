@@ -173,6 +173,42 @@ public sealed class WeatherCloudMotionTests
         Assert.NotEqual(0.02f, resolved.X);
     }
 
+    /// <summary>
+    ///     Oblivion's Clear (0x38EEE: wind 25, DATA bytes 42 and 19) as the parser now shapes it: layer 0 (DNAM) SpeedV
+    ///     19/255, layer 1 (CNAM) SpeedV 42/255. Clouds::Update scrolls V by wind/255 x dt x byte/255 x 0.1, so one 60 s
+    ///     step gives 0.0438293 and 0.0968858, the verifier's emulated values (OB-SKYHDR C16-C18). Near misses: a
+    ///     per-frame step at 60 fps (x60), a game-minute base (half), the U axis.
+    /// </summary>
+    [Fact]
+    public void Resolve_Tes4ClearScrollsVAtEngineRate()
+    {
+        var weather = new WeatherRecord
+        {
+            Data = new WeatherData { WindSpeed = 25, CloudSpeedLower = 42, CloudSpeedUpper = 19 },
+            CloudSpeedsY = [19f / 255f, 42f / 255f],
+            CloudLayers =
+            [
+                new WeatherCloudLayer { SourceIndex = 0, SpeedV = 19f / 255f },
+                new WeatherCloudLayer { SourceIndex = 1, SpeedV = 42f / 255f }
+            ]
+        };
+
+        var upper = WeatherCloudMotion.Resolve(weather, weather.CloudLayers[0], 0, BethesdaGame.Oblivion);
+        var lower = WeatherCloudMotion.Resolve(weather, weather.CloudLayers[1], 1, BethesdaGame.Oblivion);
+        var upperOffset = WeatherCloudTransitionResolver.OffsetAtTime(upper, 60f);
+        var lowerOffset = WeatherCloudTransitionResolver.OffsetAtTime(lower, 60f);
+
+        Assert.Equal(0f, upper.X);
+        Assert.Equal(0f, lower.X);
+        Assert.Equal(0f, upperOffset.X);
+        Assert.Equal(0f, lowerOffset.X);
+        Assert.InRange(upperOffset.Y, 0.0438293f - 2e-6f, 0.0438293f + 2e-6f);
+        Assert.InRange(lowerOffset.Y, 0.0968858f - 2e-6f, 0.0968858f + 2e-6f);
+        // Near misses: x60 (per frame at 60 fps) wraps far from it, and a game-minute base halves it.
+        Assert.True(MathF.Abs(upperOffset.Y - WeatherCloudTransitionResolver.OffsetAtTime(upper * 60f, 60f).Y) > 1e-3f);
+        Assert.True(MathF.Abs(lowerOffset.Y - (0.0968858f / 2f)) > 1e-3f);
+    }
+
     [Fact]
     public void Resolve_MissingWeatherOrOutOfRangeLayer_RemainsStill()
     {

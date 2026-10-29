@@ -885,13 +885,15 @@ public sealed class AtmosphereStateTests
         Assert.Equal(0f, AtmosphereState.HorizonGlow(12f, 5f, 19f, 0.766f));
     }
 
-    // --- FNV/FO3 engine sun path (both retail GMST sets: fSunXExtreme=800 / fSunYExtreme=−100) -------
+    // --- Fallout 3's disc-as-light sun path (both retail GMST sets: fSunXExtreme=800 / fSunYExtreme=-100) -------
+    // FnvSunPathDirection now serves Fallout 3 only; New Vegas lights from FalloutNewVegasSunLight
+    // (FalloutNewVegasSunLightTests). The vectors below are the sun DISC's direction.
 
     [Fact]
     public void FnvSunPath_NoonApex_MatchesEngineConstants()
     {
-        // FNV climate windows 6/8/18/20 → padded day leg 6..20, x=0 (solar noon) at hour 13.
-        // Apex = atan(800/100) ≈ 83°: sunDir.Z = 800/√(800²+100²) ≈ 0.9923, Y on the −south side.
+        // Climate windows 6/8/18/20 -> padded day leg 6..20, x=0 (solar noon) at hour 13.
+        // Disc apex = atan(800/100), about 83 degrees: sunDir.Z = 800/sqrt(800^2+100^2) = 0.9923, Y on the -south side.
         var dir = AtmosphereState.FnvSunPathDirection(13f, 6f, 8f, 18f, 20f);
         Assert.Equal(0.9923f, dir.Z, 3);
         Assert.True(dir.Y < 0f, "engine fSunYExtreme is −100 — the sun sits slightly south of zenith");
@@ -908,13 +910,21 @@ public sealed class AtmosphereStateTests
     }
 
     [Fact]
-    public void Resolve_FalloutNewVegas_UsesEngineTriangleWaveAtNoon()
+    public void Resolve_FalloutNewVegas_LightsFromSunUpdateVectorAtNoon()
     {
         var fnv = AtmosphereState.Resolve(13f, climate: FnvTiming(), game: BethesdaGame.FalloutNewVegas);
+        var fo3 = AtmosphereState.Resolve(13f, climate: FnvTiming(), game: BethesdaGame.Fallout3);
         var generic = AtmosphereState.Resolve(13f, climate: FnvTiming());
 
-        Assert.True(fnv.SunWorldDirection.Z > 0.98f, "FNV noon apex ≈ 83° (engine GMSTs)");
-        Assert.True(generic.SunWorldDirection.Z < 0.85f, "non-FNV games keep the analytic 50° arc");
+        // New Vegas: the light is normalize(x, 100, 100) = (0, 0.707107, 0.707107) at x = 0 (FNV-DAYLIGHT C18,
+        // C20), while the disc keeps the triangle position's near-zenith apex.
+        Assert.Equal(0f, fnv.SunWorldDirection.X, 5);
+        Assert.Equal(0.707107f, fnv.SunWorldDirection.Y, 5);
+        Assert.Equal(0.707107f, fnv.SunWorldDirection.Z, 5);
+        Assert.True(fnv.SunBillboardDirection.Z > 0.98f, "FNV disc apex about 83 degrees (engine GMSTs)");
+        // Near miss: Fallout 3 keeps the disc as its light (Fallout3.exe unread).
+        Assert.True(fo3.SunWorldDirection.Z > 0.98f, "Fallout 3 keeps the disc-as-light apex");
+        Assert.True(generic.SunWorldDirection.Z < 0.85f, "games without a recovered path keep the analytic 50 degree arc");
     }
 
     private static AtmosphereState.ClimateTiming FnvTiming()
@@ -1047,5 +1057,114 @@ public sealed class AtmosphereStateTests
         Assert.Equal(AtmosphereState.WeatherBandKind.Day, blend.From);
         Assert.Equal(AtmosphereState.WeatherBandKind.HighNoon, blend.To);
         Assert.Equal(1f, blend.ToWeight, 6);
+    }
+
+    // --- OB-SKYHDR: Oblivion's NAM0 windows widen by the load order's fDaytimeColorExtension (C20, C21) -------------
+
+    // DefaultClimate (0x15F) TNAM 24 3c 60 78: 6, 10, 16 and 20 h; Oblivion.esm authors fDaytimeColorExtension 1.0.
+    private static readonly AtmosphereState.ClimateTiming Tes4DefaultClimate = new(6f, 10f, 16f, 20f)
+    {
+        DaytimeColorExtensionHours = 1f
+    };
+
+    // Clear (0x38EEE) NAM0 type 9, the retail bytes: sunrise, day, sunset, night.
+    private static readonly WeatherColor ClearUpperClouds = new(
+        new WeatherRgba(255, 225, 196, 0),
+        new WeatherRgba(255, 255, 255, 0),
+        new WeatherRgba(255, 164, 119, 0),
+        new WeatherRgba(6, 15, 26, 0));
+
+    /// <summary>
+    ///     Sky::UpdateColors samples NAM0 over [max(0, srB - e), min(23.99, ssE + e)] (0x53FC10, 0x53FC90). With e = 1 h,
+    ///     Clear's upper clouds (type 9) at 06:00 and 19:30 are the verifier's emulated values. Near misses: the exe
+    ///     default 0.5 (no GMST) and the unwidened windows (BethesdaGame.Unknown) both differ at 06:00 and 19:30.
+    /// </summary>
+    [Fact]
+    public void SampleCloudColor_Tes4WidensByAuthoredExtension()
+    {
+        AssertRgbClose(new Vector3(0.4141176f, 0.3882353f, 0.3686275f),
+            AtmosphereState.SampleCloudColor(ClearUpperClouds, 6f, Tes4DefaultClimate, BethesdaGame.Oblivion));
+        AssertRgbClose(new Vector3(0.6094118f, 0.4094118f, 0.3207843f),
+            AtmosphereState.SampleCloudColor(ClearUpperClouds, 19.5f, Tes4DefaultClimate, BethesdaGame.Oblivion));
+        AssertRgbClose(new Vector3(6f, 15f, 26f) / 255f,
+            AtmosphereState.SampleCloudColor(ClearUpperClouds, 2f, Tes4DefaultClimate, BethesdaGame.Oblivion));
+        AssertRgbClose(Vector3.One,
+            AtmosphereState.SampleCloudColor(ClearUpperClouds, 12f, Tes4DefaultClimate, BethesdaGame.Oblivion));
+
+        var exeDefault = Tes4DefaultClimate with { DaytimeColorExtensionHours = null };
+        foreach (var hour in new[] { 6f, 19.5f })
+        {
+            var widened = AtmosphereState.SampleCloudColor(ClearUpperClouds, hour, Tes4DefaultClimate, BethesdaGame.Oblivion);
+            var halfHour = AtmosphereState.SampleCloudColor(ClearUpperClouds, hour, exeDefault, BethesdaGame.Oblivion);
+            var unwidened = AtmosphereState.SampleCloudColor(ClearUpperClouds, hour, Tes4DefaultClimate, BethesdaGame.Unknown);
+            Assert.True(MathF.Abs(widened.X - halfHour.X) > 0.05f, $"e = 0.5 matched e = 1 at {hour}");
+            Assert.True(MathF.Abs(widened.X - unwidened.X) > 0.05f, $"no widening matched e = 1 at {hour}");
+        }
+    }
+
+    /// <summary>
+    ///     Stars::Update (0x5444AA..0x54457E, emulated; C21) on DefaultClimate with e = 1: 1 up to 5 h, 0.6 at 6, 0.2 at 7,
+    ///     0 from 8 to 18, 0.2 at 19, 0.6 at 20, 1 from 21. Near misses: the former daylight fade (0.25 at 08:00 and
+    ///     18:00) and e = 0.5 (0.7778 at 06:00).
+    /// </summary>
+    [Theory]
+    [InlineData(5f, 1f)]
+    [InlineData(6f, 0.6f)]
+    [InlineData(7f, 0.2f)]
+    [InlineData(8f, 0f)]
+    [InlineData(12f, 0f)]
+    [InlineData(18f, 0f)]
+    [InlineData(19f, 0.2f)]
+    [InlineData(20f, 0.6f)]
+    [InlineData(21f, 1f)]
+    [InlineData(2f, 1f)]
+    public void ResolveStarVisibility_Tes4FollowsExtendedWindows(float hour, float expected)
+    {
+        Assert.Equal(expected, AtmosphereState.ResolveStarVisibility(hour, Tes4DefaultClimate, BethesdaGame.Oblivion), 4);
+
+        // Near miss: the exe default 0.5 h, which no Oblivion.esm load order uses.
+        var halfHour = AtmosphereState.ResolveStarVisibility(
+            6f, Tes4DefaultClimate with { DaytimeColorExtensionHours = 0.5f }, BethesdaGame.Oblivion);
+        Assert.Equal(0.7778f, halfHour, 4);
+        // Near miss: the daylight fade every unread game keeps draws stars at 08:00.
+        Assert.Equal(0.25f, AtmosphereState.ResolveStarVisibility(8f, Tes4DefaultClimate, BethesdaGame.Unknown), 4);
+    }
+
+    /// <summary>
+    ///     Resolve normalizes the climate windows before the star schedule; the authored extension must survive it:
+    ///     07:00 gives 0.2. Near miss: a normalized timing that drops the field gives e = 0.5, 0.3333.
+    /// </summary>
+    [Fact]
+    public void Resolve_KeepsExtensionThroughNormalization()
+    {
+        var resolved = AtmosphereState.Resolve(7f, climate: Tes4DefaultClimate, game: BethesdaGame.Oblivion);
+        var dropped = AtmosphereState.Resolve(
+            7f, climate: Tes4DefaultClimate with { DaytimeColorExtensionHours = null }, game: BethesdaGame.Oblivion);
+
+        Assert.Equal(0.2f, resolved.StarVisibility, 4);
+        Assert.Equal(0.3333f, dropped.StarVisibility, 4);
+    }
+
+    /// <summary>
+    ///     A game that widens by the recovered constant ignores an authored extension (review D11): Skyrim with
+    ///     DaytimeColorExtensionHours = 1 still widens by 0.5 h. Near miss: Oblivion's reading of the same timing.
+    /// </summary>
+    [Fact]
+    public void SampleWeatherColor_SkyrimIgnoresAuthoredExtension()
+    {
+        var skyrimAuthored = AtmosphereState.SampleWeatherColor(ClearUpperClouds, 6f, Tes4DefaultClimate, BethesdaGame.Skyrim);
+        var skyrimDefault = AtmosphereState.SampleWeatherColor(
+            ClearUpperClouds, 6f, Tes4DefaultClimate with { DaytimeColorExtensionHours = null }, BethesdaGame.Skyrim);
+        var oblivion = AtmosphereState.SampleWeatherColor(ClearUpperClouds, 6f, Tes4DefaultClimate, BethesdaGame.Oblivion);
+
+        Assert.Equal(skyrimDefault, skyrimAuthored);
+        Assert.True(MathF.Abs(skyrimAuthored.X - oblivion.X) > 0.05f);
+    }
+
+    private static void AssertRgbClose(Vector3 expected, Vector4 actual)
+    {
+        var difference = Vector3.Abs(expected - new Vector3(actual.X, actual.Y, actual.Z));
+        Assert.True(MathF.Max(difference.X, MathF.Max(difference.Y, difference.Z)) <= 1e-5f,
+            $"Expected {expected}, got {actual}.");
     }
 }

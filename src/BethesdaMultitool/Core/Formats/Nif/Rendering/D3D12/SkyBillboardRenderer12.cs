@@ -102,6 +102,10 @@ internal sealed class SkyBillboardRenderer12 : IDisposable
     /// <param name="sunDiscHalfSize">Caller-resolved authored base-quad half-extent.</param>
     /// <param name="sunGlareHalfSize">Caller-resolved authored maximum glare-quad half-extent.</param>
     /// <param name="moonBlend">The destination blend the game's moons draw with (its SkyMoonProfile).</param>
+    /// <param name="moonShadow">
+    ///     The shadow disc drawn behind each visible moon before its disc, or null for none (Oblivion:
+    ///     <see cref="SkyMoonProfile.MoonShadowTexturePath" />; OB-SKYHDR C22-C24).
+    /// </param>
     public void Render(
         Matrix4x4 viewProj, Vector3 camPos, Vector3 camRight, Vector3 camUp,
         Vector3 sunDir, float sunFade, Vector3 sunColor,
@@ -110,6 +114,7 @@ internal sealed class SkyBillboardRenderer12 : IDisposable
         Vector3 moonDir, float moonFade, Vector3 moonColor, uint moonTex, float moonHalfSize,
         Vector3 moon2Dir, float moon2Fade, Vector3 moon2Color, uint moon2Tex, float moon2HalfSize,
         SkyMoonBlend moonBlend = SkyMoonBlend.AlphaComposite,
+        SkyMoonShadowDraw? moonShadow = null,
         SkyBillboardPass12 pass = SkyBillboardPass12.All)
     {
         if (_disposed) return;
@@ -158,14 +163,18 @@ internal sealed class SkyBillboardRenderer12 : IDisposable
         // BMT's (the engine culls at visibility <= 0; stated approximation SA-M2, at most 0.26 codes added).
         var renderMoons = pass is SkyBillboardPass12.All or SkyBillboardPass12.SunGlareAndMoons;
         var moonPso = moonBlend == SkyMoonBlend.Additive ? _psoAdditive : _psoAlpha;
+        // Oblivion draws a normal-blend shadow disc in the sky-upper color behind each moon, alpha = texel x
+        // min(moon visibility, the stars' alpha) (OB-SKYHDR C22-C24), before the additive disc.
         if (renderMoons && moonFade > 0.001f && moonDir.Z > -0.05f && moonTex != NoTexture)
         {
+            DrawMoonShadow(moonShadow, viewProj, camPos, camRight, camUp, moonDir, moonHalfSize, moonFade);
             Draw(moonPso, viewProj, camPos, camRight, camUp, moonDir,
                 moonHalfSize, moonFade, moonTex, moonColor, 1f);
         }
 
         if (renderMoons && moon2Fade > 0.001f && moon2Dir.Z > -0.05f && moon2Tex != NoTexture)
         {
+            DrawMoonShadow(moonShadow, viewProj, camPos, camRight, camUp, moon2Dir, moon2HalfSize, moon2Fade);
             Draw(moonPso, viewProj, camPos, camRight, camUp, moon2Dir,
                 moon2HalfSize, moon2Fade, moon2Tex, moon2Color, 1f);
         }
@@ -200,6 +209,28 @@ internal sealed class SkyBillboardRenderer12 : IDisposable
         cmd.SetGraphicsRootConstantBufferView(GpuRootSignature12.Slots.PerFrameCbv, alloc.GpuAddress);
         GpuRootSignature12.SetGraphicsBindlessTables(cmd, _cbvSrvUavHeap.BindlessHeapStartGpu);
         cmd.DrawInstanced(4, 1, 0, 0); // triangle-strip quad
+    }
+
+    // The shadow quad shares the moon billboard's center and half-size (stated approximation A-5: the engine's
+    // shadow geometry is unread) and draws through the source-alpha / inverse-source-alpha PSO (the engine's
+    // type 7). Its alpha is texel x min(moon visibility, stars alpha); skipped when that is zero or no texture
+    // resolved.
+    private void DrawMoonShadow(
+        SkyMoonShadowDraw? shadow, Matrix4x4 viewProj, Vector3 camPos, Vector3 camRight, Vector3 camUp,
+        Vector3 dir, float halfSize, float moonFade)
+    {
+        if (shadow is not { } s || s.Texture == NoTexture)
+        {
+            return;
+        }
+
+        var fade = MathF.Min(Math.Clamp(moonFade, 0f, 1f), Math.Clamp(s.StarsAlpha, 0f, 1f));
+        if (fade <= 0.001f)
+        {
+            return;
+        }
+
+        Draw(_psoAlpha, viewProj, camPos, camRight, camUp, dir, halfSize, fade, s.Texture, s.Color, 1f);
     }
 
     /// <summary>Stops drawing and releases the caller-retired billboard family, retaining failed releases for retry.</summary>
@@ -237,4 +268,15 @@ internal sealed class SkyBillboardRenderer12 : IDisposable
         public const uint ByteSize = 64 + (6 * 16); // 160
     }
 }
+
+/// <summary>
+///     The shadow disc a game draws behind each moon (Oblivion, OB-SKYHDR C22-C24): its bindless texture, its color
+///     (NAM0 type 0, sky upper) and the stars' draw alpha that caps its visibility.
+/// </summary>
+/// <param name="Texture">
+///     Bindless index of the shadow texture, or <see cref="SkyBillboardRenderer12.NoTexture" />.
+/// </param>
+/// <param name="Color">The shadow's tint (the resolved sky-upper color).</param>
+/// <param name="StarsAlpha">The stars' draw alpha; the shadow's alpha is min(moon visibility, this).</param>
+internal readonly record struct SkyMoonShadowDraw(uint Texture, Vector3 Color, float StarsAlpha);
 #endif

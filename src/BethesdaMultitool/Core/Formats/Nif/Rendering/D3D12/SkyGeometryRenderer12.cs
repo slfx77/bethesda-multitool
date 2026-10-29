@@ -271,7 +271,10 @@ internal sealed class SkyGeometryRenderer12 : IDisposable
     ///     terrain (depth-off background that terrain overwrites), with the bindless heap bound. Stars use
     ///     <paramref name="starTint" />/<paramref name="starFade" />; clouds use
     ///     <paramref name="cloudTint" />/<paramref name="cloudOpacity" /> (pass 0 opacity/fade to suppress
-    ///     them, e.g. in interiors).
+    ///     them, e.g. in interiors). <paramref name="cloudColorScale" /> multiplies every cloud layer's RGB when it
+    ///     is finite and positive: Oblivion's SKYTEX.pso ends with <c>mul r0.xyz, r0, c4.y</c>, and under HDR
+    ///     0x7BD6B6..0x7BD6ED sets Params.y to the weather's effective LUM ramp no tex (OB-SKYHDR stated
+    ///     approximation A-1); every other caller leaves it 1.
     /// </summary>
     public void Render(
         Matrix4x4 viewProj, Vector3 camPos,
@@ -282,7 +285,8 @@ internal sealed class SkyGeometryRenderer12 : IDisposable
         bool advanceCloudScroll = true,
         float? radiusOverride = null,
         float skyColorBias = 0f,
-        SkyGeometryPass12 pass = SkyGeometryPass12.All)
+        SkyGeometryPass12 pass = SkyGeometryPass12.All,
+        float cloudColorScale = 1f)
     {
         if (_disposed) return;
 
@@ -305,6 +309,13 @@ internal sealed class SkyGeometryRenderer12 : IDisposable
             scrollDeltaSeconds = (float)Stopwatch.GetElapsedTime(_lastScrollTimestamp, now).TotalSeconds;
             _lastScrollTimestamp = now;
             scrollFrame = ++_scrollFrame;
+            if (game == BethesdaGame.Oblivion)
+            {
+                // Oblivion's Clouds::Update integrates the engine timer's frame time, capped at 0.166 s when a
+                // frame takes longer than 166.67 ms (0x47D170, [0xB33E9C]; OB-SKYHDR C16-C18). Pinned captures keep
+                // the uncapped integral OffsetAtTime (stated approximation A-2).
+                scrollDeltaSeconds = Tes4SkyCloudRules.CloudFrameSeconds(scrollDeltaSeconds);
+            }
 
             // Clouds::Update advances the retained offset independently of draw visibility. Do this before
             // opacity, endpoint-weight, texture, or JNAM suppression so a hidden layer cannot freeze and
@@ -434,6 +445,12 @@ internal sealed class SkyGeometryRenderer12 : IDisposable
                     ? WeatherCloudTransitionResolver.BlendSample(
                         currentTint, SampleTint(layer.OutgoingCloudColor), colorWeight)
                     : currentTint;
+                if (float.IsFinite(cloudColorScale) && cloudColorScale > 0f)
+                {
+                    // The shader multiplies texture x tint linearly (no bias for this caller), so scaling the tint
+                    // scales the cloud RGB; alpha is untouched.
+                    tint *= cloudColorScale;
+                }
                 param = cloudOpacity * cloudAlphaFactor * layer.CloudWeatherWeight;
             }
 

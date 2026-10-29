@@ -1,5 +1,7 @@
 using System.Numerics;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Lighting;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.Scene;
+using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Tests.Helpers;
 using Xunit;
 
@@ -11,9 +13,10 @@ namespace BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Lighting;
 ///         Interiors are hard-limited by the per-cell cap alone — the frame-level cap only runs on
 ///         the exterior branch — so the interior ceiling was raised to 64 as an interim measure
 ///         (dense interiors like the Strip casinos popped lights at 16) until the engine-parity
-///         light-volume selection work lands. The exterior cap must stay 16: exteriors accumulate
-///         across every visible cell, and <c>FnvActiveAdtBasePolicy</c> keys on
-///         <c>PlacedLightCount == 0</c>.
+///         light-volume selection work lands. The exterior cap stays 16 for every game but New Vegas:
+///         exteriors accumulate across every visible cell. New Vegas exterior cells take the frame budget
+///         (FNV-DAYLIGHT: the engine has no per-cell or camera-distance cut, C7 and C14), and
+///         <c>FnvActiveAdtBasePolicy</c>'s <c>PlacedLightCount == 0</c> key cannot move under either cap.
 ///     </para>
 ///     <para>
 ///         These used to be source pins that re-extracted the constants from the renderer's text
@@ -37,16 +40,44 @@ public class PlacedLightCapTests
         Assert.True(PlacedLightFrameBudget.MaxPerInteriorCell >= PlacedLightFrameBudget.MaxPerExteriorCell,
             $"Interior cap ({PlacedLightFrameBudget.MaxPerInteriorCell}) < exterior cap "
             + $"({PlacedLightFrameBudget.MaxPerExteriorCell}).");
+        foreach (var game in Enum.GetValues<BethesdaGame>())
+        {
+            Assert.True(PlacedLightFrameBudget.ExteriorCellCap(game) <= PlacedLightFrameBudget.MaxPerFrame,
+                $"{game}'s exterior cell cap exceeds the frame budget.");
+        }
     }
 
     /// <summary>
-    ///     The exterior cap is load-bearing for the active-ADT base route, so pin the value itself
-    ///     rather than only its ordering.
+    ///     Pins the exterior per-cell caps themselves rather than only their ordering: 16 for every game but New
+    ///     Vegas, whose cells take the whole frame budget.
     /// </summary>
-    [Fact]
-    public void ExteriorCap_StaysAtSixteen()
+    [Theory]
+    [InlineData(BethesdaGame.Unknown, 16)]
+    [InlineData(BethesdaGame.Oblivion, 16)]
+    [InlineData(BethesdaGame.Fallout3, 16)]
+    [InlineData(BethesdaGame.FalloutNewVegas, 64)]
+    [InlineData(BethesdaGame.Skyrim, 16)]
+    [InlineData(BethesdaGame.Fallout4, 16)]
+    public void ExteriorCellCap_IsSixteenExceptNewVegas(BethesdaGame game, int expected)
     {
         Assert.Equal(16, PlacedLightFrameBudget.MaxPerExteriorCell);
+        Assert.Equal(expected, PlacedLightFrameBudget.ExteriorCellCap(game));
+    }
+
+    /// <summary>
+    ///     A New Vegas exterior cell with 17 eligible lights keeps all 17 (the engine draws up to 19 point lights
+    ///     a draw, and has no per-cell cut); near misses: the former cap of 16 keeps 16, and Oblivion still does.
+    /// </summary>
+    [Fact]
+    public void NewVegasExteriorCell_KeepsEveryLightWithinTheFrameBudget()
+    {
+        var source = Enumerable.Range(0, 17)
+            .Select(i => MakeLight((uint)i, new Vector3(i, 0f, 0f)) with { Intensity = 1f })
+            .ToArray();
+
+        Assert.Equal(17, AppendedCount(source, PlacedLightFrameBudget.ExteriorCellCap(BethesdaGame.FalloutNewVegas)));
+        Assert.Equal(16, AppendedCount(source, PlacedLightFrameBudget.MaxPerExteriorCell));
+        Assert.Equal(16, AppendedCount(source, PlacedLightFrameBudget.ExteriorCellCap(BethesdaGame.Oblivion)));
     }
 
     [Fact]
@@ -134,12 +165,22 @@ public class PlacedLightCapTests
             source,
             "if (_selectedInterior is { } interior)",
             "AppendCellLights(interior, _camera.Position, MaxPlacedLightsPerInteriorCell);",
-            "AppendCellLights(visibleCell.Cell, cylinder.Position, MaxPlacedLightsPerExteriorCell);",
+            "var exteriorCellCap = PlacedLightFrameBudget.ExteriorCellCap(_data.Game);",
+            "AppendCellLights(visibleCell.Cell, cylinder.Position, exteriorCellCap);",
             "ApplyFramePlacedLightCap(cylinder.Position);");
 
         // No call site may fall back to an unsplit per-cell constant.
         Assert.DoesNotContain("MaxPlacedLightsPerCell,", source, StringComparison.Ordinal);
         Assert.DoesNotContain("const int MaxPlacedLightsPerCell ", source, StringComparison.Ordinal);
+    }
+
+    /// <summary>How many lights the per-cell gather appends from <paramref name="source" /> under a cap.</summary>
+    private static int AppendedCount(PlacedLight[] source, int cap)
+    {
+        var destination = new List<PlacedLight>();
+        PlacedLightSelector.AppendNearest(source, Vector3.Zero, cap, new ReferenceEnabledOverrideStore(), false,
+            destination, []);
+        return destination.Count;
     }
 
     /// <summary>Lights strung out along +X, FormId ascending with distance.</summary>

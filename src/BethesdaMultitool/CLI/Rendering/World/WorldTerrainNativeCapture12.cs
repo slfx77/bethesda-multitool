@@ -24,7 +24,8 @@ namespace BethesdaMultitool.CLI.Rendering.World;
 /// <remarks>
 /// The transferred semantic source, CPU builders, textures and graphics remain owned through retirement.
 /// A failed retirement retains the whole graph on its creating thread, as the native NPC capture does.
-/// This presents terrain, optional placed geometry and explicit CELL water under fixed neutral lighting.
+/// This presents terrain, optional placed geometry and explicit CELL water under fixed neutral lighting, unless --hour
+/// selects the viewer's Fallout 3 / New Vegas atmosphere for one hour and one weather (WorldAtmosphereCaptureContext).
 /// Water uses the viewer's orthographic export path; contextual weather and perspective refraction remain separate.
 /// </remarks>
 internal sealed class WorldTerrainNativeCapture12 : IDisposable
@@ -70,11 +71,12 @@ internal sealed class WorldTerrainNativeCapture12 : IDisposable
     /// <param name="token">Command cancellation, observed throughout the bounded preparation and streaming loop.</param>
     /// <param name="references">Optional selected placed-object and actor sources; null preserves terrain-only capture.</param>
     /// <param name="water">Optional bounded CELL water; null preserves existing dry captures.</param>
+    /// <param name="atmosphere">Optional --hour atmosphere; null keeps the neutral b3 constants byte for byte.</param>
     internal static WorldTerrainCaptureResult Capture(Dictionary<(int X, int Y), CellRecord> cells, BethesdaGame game,
         IReadOnlyDictionary<uint, LandscapeTextureRecord> landTextures, IReadOnlyDictionary<uint, TextureSetRecord> textureSets,
         AssetSourcePlan texturePlan, int imageSize, int x, int y, int cellCount, WorldTerrainImageSpaceContext imageSpace,
         IDisposable? sourceLifetime, CancellationToken token, WorldReferenceCaptureContext? references = null,
-        WorldWaterCaptureContext? water = null)
+        WorldWaterCaptureContext? water = null, WorldAtmosphereCaptureContext? atmosphere = null)
     {
         var owner = new WorldTerrainNativeCapture12(sourceLifetime);
         WorldTerrainCaptureResult? result = null;
@@ -96,7 +98,7 @@ internal sealed class WorldTerrainNativeCapture12 : IDisposable
             using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
             deadline.CancelAfter(TimeSpan.FromMinutes(2));
             result = owner.CaptureCore(cells, game, landTextures, textureSets, texturePlan, imageSize, x, y, cellCount,
-                imageSpace, deadline.Token, references, water);
+                imageSpace, deadline.Token, references, water, atmosphere);
         }
         catch (Exception exception) { failure = exception; }
         finally
@@ -117,7 +119,8 @@ internal sealed class WorldTerrainNativeCapture12 : IDisposable
     private WorldTerrainCaptureResult CaptureCore(Dictionary<(int X, int Y), CellRecord> cells, BethesdaGame game,
         IReadOnlyDictionary<uint, LandscapeTextureRecord> landTextures, IReadOnlyDictionary<uint, TextureSetRecord> textureSets,
         AssetSourcePlan texturePlan, int imageSize, int x, int y, int cellCount, WorldTerrainImageSpaceContext imageSpace,
-        CancellationToken token, WorldReferenceCaptureContext? references, WorldWaterCaptureContext? water)
+        CancellationToken token, WorldReferenceCaptureContext? references, WorldWaterCaptureContext? water,
+        WorldAtmosphereCaptureContext? atmosphere)
     {
         ArgumentNullException.ThrowIfNull(cells);
         ArgumentNullException.ThrowIfNull(landTextures);
@@ -226,18 +229,19 @@ internal sealed class WorldTerrainNativeCapture12 : IDisposable
         if (references is not null)
         {
             _references = new WorldReferenceNativeCapture12();
-            _references.Initialize(_graphics, references);
+            _references.Initialize(_graphics, references, atmosphereLit: atmosphere is not null);
         }
         if (water is not null) { _water = new WorldWaterNativeCapture12(water); }
         _target = GpuOffscreenSceneTarget12.CreateRetained(_graphics.Gpu, imageSize, imageSize, target => _target = target);
         _target.TonemapSettings = display.Settings;
-        return Record(camera, minimum, maximum, cylinder, requiredIds, visible.Count, expectedQuadrants, imageSize, display, token);
+        return Record(camera, minimum, maximum, cylinder, requiredIds, visible.Count, expectedQuadrants, imageSize, display,
+            atmosphere, token);
     }
 
     /// <summary>Runs the existing terrain stream until every required texture and selected cell is ready, then fences readback.</summary>
     private WorldTerrainCaptureResult Record(WorldTerrainCaptureCamera camera, Vector3 minimum, Vector3 maximum, VisibilityCylinder cylinder,
         HashSet<uint> requiredIds, int expectedCells, int expectedQuadrants, int imageSize, WorldTerrainImageSpace display,
-        CancellationToken token)
+        WorldAtmosphereCaptureContext? atmosphere, CancellationToken token)
     {
         var graphics = _graphics!;
         var textures = _textures!;
@@ -260,7 +264,9 @@ internal sealed class WorldTerrainNativeCapture12 : IDisposable
             {
                 var commands = graphics.Recorder.CommandList;
                 target.Bind(commands, new Color4(0.04f, 0.045f, 0.055f, 1f));
-                BethesdaViewerFrameConstants12.Bind(commands, graphics.Recorder.FrameIndex, graphics.RingBuffer);
+                // Packed per frame: the placed-object pass may refit the camera, whose eye is the shading camera.
+                BethesdaViewerFrameConstants12.Bind(commands, graphics.Recorder.FrameIndex, graphics.RingBuffer,
+                    atmosphere?.Pack(display, camera.Eye));
                 if (_references?.PrepareFrame(graphics, ref minimum, ref maximum, token) == true)
                 {
                     camera = WorldTerrainCaptureCamera.Create(minimum, maximum);

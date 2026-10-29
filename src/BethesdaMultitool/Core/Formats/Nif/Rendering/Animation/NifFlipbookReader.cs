@@ -25,6 +25,26 @@ internal sealed record NifFlipbook(string?[] FramePaths, NifFlipControllerPlayba
         };
     }
 
+    /// <summary>Estimates retained flipbook bytes for decoded-mesh cache admission.</summary>
+    /// <returns>A conservative charge for descriptors, arrays, keys and all frame-path characters.</returns>
+    /// <remarks>
+    ///     Strings are charged per occurrence even when a live snapshot shares them: disk-cache reads allocate
+    ///     independent strings. Fresh and warm payloads therefore receive the same charge. This method scans
+    ///     frame paths once, using constant auxiliary space, and does not run on the per-frame playback path.
+    /// </remarks>
+    public long EstimateRetainedBytes()
+    {
+        // Descriptor/array headers, frame references and string overhead, then key data. Strings can be 8 KiB
+        // on disk and become UTF-16 in memory; sharing a path does not remove its conservative charge.
+        var total = 256L + FramePaths.Length * 64L + Playback.Keys.Length * 8L;
+        foreach (var path in FramePaths)
+        {
+            total += (path?.Length ?? 0) * 2L;
+        }
+
+        return total;
+    }
+
     /// <summary>
     ///     The frame a draw shows: the viewer clock (0 when animations are off) through the playback, with an attached
     ///     flame's per-reference phase (R6) when <paramref name="flameAttachmentOrdinal" /> and

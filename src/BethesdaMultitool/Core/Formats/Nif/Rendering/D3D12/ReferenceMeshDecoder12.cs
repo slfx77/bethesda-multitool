@@ -584,6 +584,10 @@ internal sealed class ReferenceMeshDecoder12
         }
     }
 
+    /// <summary>Maps persistable mesh fields to cache records without copying geometry or playback buffers.</summary>
+    /// <param name="decoded">The decoded mesh supplying the borrowed payload buffers and descriptors.</param>
+    /// <returns>New cache records and a submesh list that share the input's persistable data.</returns>
+    /// <remarks>Live-only runtime data is omitted. Work and new record storage are linear in submesh count.</remarks>
     public static ReferenceDecodedMeshPayload12 ToPersistentPayload(DecodedNifMesh12 decoded)
     {
         var submeshes = new List<ReferenceDecodedSubmeshPayload12>(decoded.Submeshes.Count);
@@ -671,6 +675,10 @@ internal sealed class ReferenceMeshDecoder12
             decoded.CollisionProvenance, decoded.Animation, decoded.ContainsParticleSource);
     }
 
+    /// <summary>Wraps cached mesh fields in runtime descriptors without recopying payload buffers.</summary>
+    /// <param name="payload">The cache payload supplying the borrowed geometry and playback data.</param>
+    /// <returns>New runtime records and a submesh list sharing the cached data, with live-only fields unset.</returns>
+    /// <remarks>Work and new record storage are linear in submesh count; this is not a deep copy.</remarks>
     public static DecodedNifMesh12 FromPersistentPayload(ReferenceDecodedMeshPayload12 payload)
     {
         var submeshes = new List<DecodedSubmesh12>(payload.Submeshes.Count);
@@ -763,6 +771,13 @@ internal sealed class ReferenceMeshDecoder12
             payload.CollisionProvenance, payload.Animation, payload.ContainsParticleSource);
     }
 
+    /// <summary>Estimates retained decoded-mesh bytes for the CPU cache admission budget.</summary>
+    /// <param name="decoded">The decoded mesh whose retained geometry and playback data are counted.</param>
+    /// <returns>A conservative charge for the accounted payloads, including flipbook path characters.</returns>
+    /// <remarks>
+    ///     Flipbook strings are charged per occurrence even when a live snapshot shares them: disk-cache reads
+    ///     allocate independent strings. The same accounting therefore admits fresh and warm payloads consistently.
+    /// </remarks>
     public static long EstimateDecodedMeshBytes(DecodedNifMesh12 decoded)
     {
         var vertexSize = System.Runtime.InteropServices.Marshal.SizeOf<GpuMeshUploader.GpuVertex>();
@@ -781,8 +796,7 @@ internal sealed class ReferenceMeshDecoder12
             }
             if (submesh.Flipbook is { } flipbook)
             {
-                // Frame path references plus the key table; the paths themselves are short shared strings.
-                total += flipbook.FramePaths.Length * 64L + flipbook.Playback.Keys.Length * 8L;
+                total += flipbook.EstimateRetainedBytes();
             }
             if (submesh.Skin is { } skin)
             {

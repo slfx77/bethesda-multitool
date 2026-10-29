@@ -39,6 +39,12 @@ public sealed partial class WorldView3DControl
     private bool _authoredAtmospherePolicyEnabled;
     private int _authoredAtmosphereRecoveredSkyLayerCount;
 
+    // Oblivion's MoonShadow.dds bindless index (OB-SKYHDR C22-C24), with the resolver that issued it: the asset
+    // reload path blanks the other sky indices when it recreates the resolver, so this one is used only while it
+    // belongs to the live resolver.
+    private TerrainTextureResolver12? _moonShadowTexResolver;
+    private uint _moonShadowTexIndex = SkyBillboardRenderer12.NoTexture;
+
     private SkyTexturePaths? _resolvedSkyTexturePaths;
     private StarfieldCelestialRoute? _starfieldCelestialRoute;
     private StarfieldEnvironmentApproximationChannels _starfieldEnvironmentAppliedChannels;
@@ -375,7 +381,8 @@ public sealed partial class WorldView3DControl
         var resolved = AtmosphereState.ResolveWeatherTransition(
             gameHour, weather.CurrentWeather, weather.OutgoingWeather, weather.CurrentWeatherWeight,
             _currentClimateTiming, lightingEnabled, _data?.Game ?? default,
-            GmstFloat("fSunXExtreme"), GmstFloat("fSunYExtreme"), GmstFloat("fSunAlphaTransTime"));
+            GmstFloat("fSunXExtreme"), GmstFloat("fSunYExtreme"), GmstFloat("fSunAlphaTransTime"),
+            sunZExtreme: GmstFloat("fSunZExtreme"));
         if (_data?.Game != BethesdaGame.Starfield)
         {
             return resolved;
@@ -400,7 +407,12 @@ public sealed partial class WorldView3DControl
     {
         var skyContext = CurrentSkySceneContext();
         RefreshStarfieldEnvironmentRoutes(skyContext);
-        _currentClimateTiming = AtmosphereState.ClimateTiming.FromClimateData(ResolveClimate(skyContext)?.Timing);
+        // Oblivion widens its NAM0 windows by the load order's fDaytimeColorExtension (Oblivion.esm 1.0, exe
+        // default 0.5; OB-SKYHDR C20); profiles that do not read it ignore the value.
+        _currentClimateTiming = AtmosphereState.ClimateTiming.FromClimateData(ResolveClimate(skyContext)?.Timing) with
+        {
+            DaytimeColorExtensionHours = GmstFloat("fDaytimeColorExtension")
+        };
         _climateDefaultWeather = ResolveClimateDefaultWeather(skyContext);
         _skyTexKey = null; // force the sky textures to re-resolve for the new climate/weather next frame
         ApplyWeatherSelection();
@@ -452,12 +464,16 @@ public sealed partial class WorldView3DControl
         var weatherTransition = ResolveSelectedWeatherTransition(world);
         _weatherImageSpaceTelemetry = weatherTransition.Telemetry;
         var activeWeather = weatherTransition.CurrentWeather;
-        // TES4 has no interior/exterior HDR split — the weather HNAM (with per-field engine-default
-        // substitution) governs everywhere the sky is active.
+        // TES4 splits interior and exterior (OB-SKYHDR H7: interiors take [BlurShaderHDRInterior], never a
+        // weather's HNAM) and lerps every effective HNAM field across a weather transition (H6).
         var settings = game == Core.Games.BethesdaGame.Oblivion
             ? Core.Formats.Nif.Rendering.Gpu.D3D12.GpuTonemapSettings.ApplyOverrides(
-                Core.Formats.Nif.Rendering.Gpu.D3D12.GpuTonemapSettings.ForOblivionWeather(
-                    activeWeather?.Hdr))
+                Core.Formats.Nif.Rendering.Gpu.D3D12.GpuTonemapSettings.ForOblivion(
+                    activeWeather?.Hdr,
+                    weatherTransition.OutgoingWeather?.Hdr,
+                    weatherTransition.CurrentWeatherWeight,
+                    interior,
+                    transitionActive: weatherTransition.OutgoingWeather is not null))
             : Core.Formats.Nif.Rendering.Gpu.D3D12.GpuTonemapSettings.ForGame(game, interior);
         var engineImagespaceFamily = GameProfiles.For(game).UsesEngineImagespaceDefaults;
         // Semantic Creation-family IMGS resolution is independent of the selected display operator;
@@ -673,6 +689,10 @@ public sealed partial class WorldView3DControl
             _moonPhaseTexIndices[i] = Resolve(moonForPhases.PhaseTexturePath(secondary: false, i));
             _moonSecundaPhaseTexIndices[i] = Resolve(moonForPhases.PhaseTexturePath(secondary: true, i));
         }
+
+        // Oblivion's shadow disc behind each moon (OB-SKYHDR C22-C24); NoTexture for every other game.
+        _moonShadowTexIndex = Resolve(moonForPhases.MoonShadowTexturePath);
+        _moonShadowTexResolver = resolver;
 
         // Rebuild the real sky-dome geometry (atmosphere/stars/clouds NIFs) for this climate + weather.
         // The dome layers carry their own per-layer textures, so the single cloud/star indices the old
@@ -958,7 +978,10 @@ public sealed partial class WorldView3DControl
                 cloudOrdinal++;
                 // Skyrim's Clouds.nif root owns 29 shapes directly and in source order. Retail weathers
                 // commonly author only slots 15/19/20 (?0TX/C0TX/D0TX). Bind those textures to root
-                // children 15/19/20, not to the first three dense extracted shapes.
+                // children 15/19/20, not to the first three dense extracted shapes. Oblivion binds root child k
+                // to source layer k (Clouds::Initialize 0x53BDB0, Clouds::Update 0x53B730): child 0 CloudDome:0 =
+                // DNAM + NAM0 type 9 + DATA byte 2, child 1 CloudDome:1 = CNAM + type 2 + byte 1 (OB-SKYHDR R1;
+                // that the extraction order is the root-child order is pinned by OblivionSkyRetailTests).
                 var authoredLayer = weather?.FindCloudLayerBySourceIndex(layerIndex);
                 var cloudPath = authoredLayer?.Texture;
                 var sourceLayerIndex = authoredLayer?.SourceIndex ?? layerIndex;
@@ -1019,8 +1042,12 @@ public sealed partial class WorldView3DControl
                 Uvs = sm.UVs,
                 // The cloud/star caps carry the engine's horizon fade in their per-vertex ALPHA
                 // (cloudcloudy ~2 at the rim → 255 overhead) — hand it to the renderer so the sky fades
-                // exactly as the mesh authors baked it, instead of a guessed shader curve.
-                VertexColors = sm.VertexColors,
+                // exactly as the mesh authors baked it, instead of a guessed shader curve. Oblivion's
+                // Clouds::Initialize also overwrites every cloud vertex's RGB with (1,0,0), keeping that alpha
+                // (0x541790; OB-SKYHDR C8), so its tint is the layer's NAM0 color (BlendColor0).
+                VertexColors = type == SkyObjectType.Clouds && _data?.Game == BethesdaGame.Oblivion
+                    ? Tes4SkyCloudRules.LoadTimeVertexColors(sm.VertexColors, sm.Positions.Length / 3)
+                    : sm.VertexColors,
                 Indices = sm.Triangles,
                 Type = type,
                 TextureIndex = texIndex,
@@ -1031,6 +1058,21 @@ public sealed partial class WorldView3DControl
                 IsOutgoingCloudPass = type == SkyObjectType.Clouds && isOutgoingCloudPass,
                 CloudWeatherWeight = type == SkyObjectType.Clouds ? cloudWeatherWeight : 1f
             });
+        }
+
+        // Clouds::Initialize 0x53BDB0 requires Clouds.nif root children 0 and 1 and raises this text when one is
+        // missing (0xA56BF0; OB-SKYHDR C1). The engine stops there; BMT logs it and draws what it has.
+        if (_skyDiag && _data?.Game == BethesdaGame.Oblivion && submeshes.Any(IsCloudShape) &&
+            cloudOrdinal < Tes4SkyCloudRules.RequiredCloudLayers)
+        {
+            Log.Info(string.Format(System.Globalization.CultureInfo.InvariantCulture,
+                "[SkyGeo]   nif '{0}': {1} ({2} of {3} cloud shapes)", modlPath,
+                Tes4SkyCloudRules.MissingLayerMessage, cloudOrdinal, Tes4SkyCloudRules.RequiredCloudLayers));
+        }
+
+        static bool IsCloudShape(RenderableSubmesh shape)
+        {
+            return (shape.SkyType ?? InferSkyTypeFromName(shape.ShapeName)) == SkyObjectType.Clouds;
         }
     }
 
@@ -1338,7 +1380,8 @@ public sealed partial class WorldView3DControl
                 cloudTint, cloudOpacity, starTint, domeStarFade, _gameHour, _currentClimateTiming,
                 game, animationTimeSeconds, advanceScroll,
                 skyColorBias: transform.Bias,
-                pass: pass);
+                pass: pass,
+                cloudColorScale: transform.CloudScale);
         }
 
         if (exterior && SkyRenderPassPolicy12.UsesFallout3NewVegasSunOrder(game))
@@ -1352,10 +1395,21 @@ public sealed partial class WorldView3DControl
             RenderSkyBillboards(
                 viewProj, atmo, domeCenter, billboardBasis, SkyBillboardPass12.SunGlareAndMoons);
         }
+        else if (exterior && game == BethesdaGame.Oblivion)
+        {
+            // Oblivion's Sky constructor 0x5411D0 attaches the atmosphere, the stars, the object at Sky+0x28
+            // (Inferred to be the sun), the "Moons Root" node and then the clouds to "Sky Root" in that order
+            // (OB-SKYHDR, the investigator's pseudo-code; Clouds::Initialize attaches its node through 0x543D30).
+            // Drawing in that order is Inferred (the sky accumulator's sort is untraced: stated approximation
+            // A-11), so the moons, their shadow discs and the sun draw over the stars and under the clouds.
+            RenderGeometry(SkyGeometryPass12.AtmosphereAndStars, advanceCloudScroll);
+            RenderSkyBillboards(viewProj, atmo, domeCenter, billboardBasis);
+            RenderGeometry(SkyGeometryPass12.Clouds, advanceScroll: false);
+        }
         else
         {
-            // Preserve the existing all-geometry-then-all-billboards ordering for Skyrim, Oblivion,
-            // FO4-family, Starfield, Morrowind, and unknown inputs.
+            // Preserve the existing all-geometry-then-all-billboards ordering for Skyrim, FO4-family,
+            // Starfield, Morrowind, and unknown inputs (and every interior).
             RenderGeometry(SkyGeometryPass12.All, advanceCloudScroll);
             if (exterior)
             {
@@ -1474,9 +1528,9 @@ public sealed partial class WorldView3DControl
         var moonTex = PhaseTextureOrFull(_moonPhaseTexIndices, masserPhase, _moonTexIndex);
         var secundaTex = PhaseTextureOrFull(_moonSecundaPhaseTexIndices, secundaPhase, _moonSecundaTexIndex);
 
-        // Deliberately-black new-moon stubs (FO3/FNV masser_new, and the same Oblivion family) are not
-        // drawn — the shipped asset is an all-black disc that would render as an opaque quad over the
-        // stars. Skipping the draw IS the new-moon look.
+        // Deliberately-black new-moon stubs (FO3/FNV masser_new) are not drawn: skipping the draw IS the new-moon
+        // look. Oblivion hides no phase: its moons draw additively, so its all-zero *_new stubs add nothing
+        // (OB-SKYHDR C22).
         if (moonProfile.HiddenPhaseIndex is { } hidden)
         {
             if (masserPhase == hidden) moonTex = SkyBillboardRenderer12.NoTexture;
@@ -1496,12 +1550,22 @@ public sealed partial class WorldView3DControl
         var moonHalf = _skyBillboards.Radius * primaryFraction;
         var moon2Half = _skyBillboards.Radius * secondaryFraction;
 
+        // Oblivion's shadow disc: colored the NAM0 type 0 sky-upper row (Sky+0x3C), alpha capped by the stars' draw
+        // alpha (OB-SKYHDR C22-C24). The unscaled row equals the scaled one here: TES4's sky transform keeps
+        // Scale 1 and Bias 0.
+        SkyMoonShadowDraw? moonShadow = moonProfile.DrawsMoonShadow &&
+                                        ReferenceEquals(_moonShadowTexResolver, _textureResolver12) &&
+                                        _moonShadowTexIndex != SkyBillboardRenderer12.NoTexture
+            ? new SkyMoonShadowDraw(_moonShadowTexIndex, atmo.SkyTopColor, atmo.StarsDrawAlpha)
+            : null;
+
         _skyBillboards.Render(viewProj, camPos, camRight, camUp,
             sunDir, sunFade, sunTint, sunGlareFade, sunGlareTint,
             sunSizes.Disc, sunSizes.Glare, _sunDiscTexIndex, _sunGlareTexIndex,
             moonDir, moonFade, moonTint, moonTex, moonHalf,
             secundaDir, secundaFade, moonTint, secundaTex, moon2Half,
             moonProfile.MoonBlend,
+            moonShadow,
             pass);
     }
 

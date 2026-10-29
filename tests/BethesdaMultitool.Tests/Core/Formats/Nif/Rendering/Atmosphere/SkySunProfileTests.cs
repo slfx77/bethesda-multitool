@@ -17,13 +17,13 @@ public sealed class SkySunProfileTests
     private static readonly AtmosphereState.ClimateTiming CreationTiming = new(5f, 7f, 17f, 19f);
 
     [Theory]
-    [InlineData(BethesdaGame.Fallout3, 750f, 800f, 800f, -100f)]
-    [InlineData(BethesdaGame.FalloutNewVegas, 750f, 800f, 800f, -100f)]
-    [InlineData(BethesdaGame.Skyrim, 425f, 600f, 400f, 25f)]
-    [InlineData(BethesdaGame.Fallout4, 425f, 600f, 400f, 25f)]
-    [InlineData(BethesdaGame.Oblivion, 250f, 350f, 400f, 25f)]
+    [InlineData(BethesdaGame.Fallout3, 750f, 800f, 800f, -100f, -100f)]
+    [InlineData(BethesdaGame.FalloutNewVegas, 750f, 800f, 800f, -100f, -100f)]
+    [InlineData(BethesdaGame.Skyrim, 425f, 600f, 400f, 25f, 0f)]
+    [InlineData(BethesdaGame.Fallout4, 425f, 600f, 400f, 25f, 0f)]
+    [InlineData(BethesdaGame.Oblivion, 250f, 350f, 400f, 25f, 0f)]
     public void ForGame_RecoveredProfilesExposeRetailDefaults(
-        BethesdaGame game, float disc, float glare, float xExtreme, float yExtreme)
+        BethesdaGame game, float disc, float glare, float xExtreme, float yExtreme, float zExtreme)
     {
         var profile = SkySunProfile.ForGame(game);
 
@@ -32,6 +32,9 @@ public sealed class SkySunProfileTests
         Assert.Equal(glare, profile.DefaultGlareHalfExtent);
         Assert.Equal(xExtreme, profile.DefaultSunXExtreme);
         Assert.Equal(yExtreme, profile.DefaultSunYExtreme);
+        // fSunZExtreme is read only by New Vegas's light vector. The Fallout fallback is the masters' -100
+        // (FalloutNV.esm and Fallout3.esm); the executables compile -100 for Z too, but -400 / 25 for X / Y.
+        Assert.Equal(zExtreme, profile.DefaultSunZExtreme);
         Assert.Equal(2f, profile.DefaultAlphaTransitionHours);
     }
 
@@ -220,30 +223,42 @@ public sealed class SkySunProfileTests
     [Fact]
     public void Resolve_FnvDirectionConsumesLoadedPathGmstOverrides()
     {
-        // Independently normalized raw noon vector (0,300,600).
-        var expected = Vector3.Normalize(new Vector3(0f, 300f, 600f));
-        var actual = AtmosphereState.Resolve(
+        // Independently normalized raw noon disc vector (0,300,600). New Vegas's LIGHT is (x, -Y, -Z) with the
+        // default Z -100: normalize(0, -300, 100) (FNV-DAYLIGHT C18, C20). Fallout 3 keeps the disc as its light.
+        var expectedDisc = Vector3.Normalize(new Vector3(0f, 300f, 600f));
+        var expectedLight = Vector3.Normalize(new Vector3(0f, -300f, 100f));
+        var resolved = AtmosphereState.Resolve(
             13f,
             climate: FalloutTiming,
             game: BethesdaGame.FalloutNewVegas,
             sunXExtreme: 600f,
-            sunYExtreme: 300f).SunWorldDirection;
+            sunYExtreme: 300f);
+        var fallout3 = AtmosphereState.Resolve(
+            13f,
+            climate: FalloutTiming,
+            game: BethesdaGame.Fallout3,
+            sunXExtreme: 600f,
+            sunYExtreme: 300f);
 
-        AssertVectorClose(expected, actual);
+        AssertVectorClose(expectedDisc, resolved.SunBillboardDirection);
+        AssertVectorClose(expectedLight, resolved.SunWorldDirection);
+        AssertVectorClose(expectedDisc, fallout3.SunWorldDirection);
     }
 
     [Fact]
     public void Resolve_FnvDirectionConsumesLoadedAlphaTransitionOverride()
     {
-        // With zero padding the day leg is 7..19; 10:00 is x=+0.5 => (400,-100,400).
-        var expected = Vector3.Normalize(new Vector3(400f, -100f, 400f));
-        var actual = AtmosphereState.Resolve(
+        // With zero padding the day leg is 7..19; 10:00 is x=+0.5 => disc (400,-100,400), light (400,100,100).
+        var expectedDisc = Vector3.Normalize(new Vector3(400f, -100f, 400f));
+        var expectedLight = Vector3.Normalize(new Vector3(400f, 100f, 100f));
+        var resolved = AtmosphereState.Resolve(
             10f,
             climate: FalloutTiming,
             game: BethesdaGame.FalloutNewVegas,
-            sunAlphaTransitionHours: 0f).SunWorldDirection;
+            sunAlphaTransitionHours: 0f);
 
-        AssertVectorClose(expected, actual);
+        AssertVectorClose(expectedDisc, resolved.SunBillboardDirection);
+        AssertVectorClose(expectedLight, resolved.SunWorldDirection);
     }
 
     [Fact]

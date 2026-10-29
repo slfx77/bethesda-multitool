@@ -49,8 +49,77 @@ public sealed class WorldTerrainNativeCaptureCommandTests
         var wet = capture.Parse([.. Arguments("source.esm", "preview.png"), "--water"]);
         Assert.Empty(wet.Errors);
         Assert.True(wet.GetValue(water));
+        // --hour and --weather are absent by default, so the neutral capture's options are unchanged.
+        var hour = Assert.IsType<Option<float?>>(capture.Options.Single(option => option.Name == "--hour"));
+        var weather = Assert.IsType<Option<string?>>(capture.Options.Single(option => option.Name == "--weather"));
+        Assert.Null(parsed.GetValue(hour));
+        Assert.Null(parsed.GetValue(weather));
+        var lit = capture.Parse([.. Arguments("source.esm", "preview.png"), "--hour", "19.5", "--weather", "NVWastelandClear"]);
+        Assert.Empty(lit.Errors);
+        Assert.Equal(19.5f, lit.GetValue(hour));
+        Assert.Equal("NVWastelandClear", lit.GetValue(weather));
         WorldTerrainNativeCaptureCommand.ValidateOptions("TestWorld", int.MinValue + 2, int.MaxValue - 2,
             1, 64, "preview.PNG");
+        WorldTerrainNativeCaptureCommand.ValidateOptions("TestWorld", 0, 0, 1, 64, "preview.png",
+            hour: 0f, weather: "NVWastelandClear");
+        WorldTerrainNativeCaptureCommand.ValidateOptions("TestWorld", 0, 0, 1, 64, "preview.png", hour: 23.99f);
+    }
+
+    /// <summary>
+    ///     --weather needs --hour, and the hour must be a finite game hour in [0, 24); each refuses with exit 1
+    ///     before any source or destination is touched, on every platform (the checks run before the Windows-only
+    ///     capture). Near miss: hour 0 and 23.99 are admitted (RegistrationPreservesExistingRoutesAndUsesBoundedDefaults).
+    /// </summary>
+    [Theory]
+    [InlineData("--weather", "NVWastelandClear")]
+    [InlineData("--hour", "24")]
+    [InlineData("--hour", "1e9")]
+    public async Task LightingRequestsRefuseBeforeCreatingOutput(string option, string value)
+    {
+        var root = UncreatedDirectory();
+        var arguments = Arguments(Path.Combine(root, "missing.esm"), Path.Combine(root, "output", "preview.png"))
+            .Concat([option, value]).ToArray();
+        var parsed = WorldTerrainNativeCaptureCommand.Create().Parse(arguments);
+        Assert.Empty(parsed.Errors);
+        Assert.Equal(1, await parsed.InvokeAsync(cancellationToken: TestContext.Current.CancellationToken));
+        Assert.False(Directory.Exists(root));
+    }
+
+    /// <summary>Hours outside [0, 24), non-finite hours and a blank weather selector are refused by admission.</summary>
+    [Theory]
+    [InlineData(24f, null)]
+    [InlineData(-1f, null)]
+    [InlineData(float.NaN, null)]
+    [InlineData(float.PositiveInfinity, null)]
+    [InlineData(12f, " ")]
+    [InlineData(null, "NVWastelandClear")]
+    public void InvalidLightingRequestIsRejected(float? hour, string? weather)
+    {
+        Assert.ThrowsAny<ArgumentException>(() => WorldTerrainNativeCaptureCommand.ValidateOptions(
+            "TestWorld", 0, 0, 1, 1024, "preview.png", hour: hour, weather: weather));
+    }
+
+    /// <summary>
+    ///     Only a plugin-qualified --weather FormID goes through the load order's resolver, as --imagespace does;
+    ///     a bare FormID and an EditorID stay as written, and without a load order nothing is translated.
+    /// </summary>
+    [Fact]
+    public void WeatherSelectorTranslatesOnlyPluginQualifiedFormIds()
+    {
+        var calls = new List<string>();
+        uint Resolve(string selector)
+        {
+            calls.Add(selector);
+            return 0x0100FFC8;
+        }
+
+        Assert.Equal("0x0100FFC8", WorldTerrainNativeCaptureCommand.TranslateWeatherSelector("DeadMoney.esm:0000FFC8", Resolve));
+        Assert.Equal("0x000FFC88", WorldTerrainNativeCaptureCommand.TranslateWeatherSelector("0x000FFC88", Resolve));
+        Assert.Equal("NVWastelandClear", WorldTerrainNativeCaptureCommand.TranslateWeatherSelector("NVWastelandClear", Resolve));
+        Assert.Null(WorldTerrainNativeCaptureCommand.TranslateWeatherSelector(null, Resolve));
+        Assert.Equal(["DeadMoney.esm:0000FFC8"], calls);
+        // Near miss: with no load order a plugin-qualified selector is passed through unchanged (and then matches no WTHR).
+        Assert.Equal("DeadMoney.esm:0000FFC8", WorldTerrainNativeCaptureCommand.TranslateWeatherSelector("DeadMoney.esm:0000FFC8", null));
     }
 
     /// <summary>Requested geometry and the texture halo must fit before any filesystem or decoder access.</summary>

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: 0BSD
+using System.Globalization;
 using System.Numerics;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.Misc;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.World;
@@ -18,8 +19,21 @@ namespace BethesdaMultitool.CLI.Rendering.World;
 internal sealed record WorldTerrainImageSpaceContext(BethesdaGame Game, WorldspaceRecord World,
     IReadOnlyList<WorldspaceRecord> Worlds, IReadOnlyList<ImageSpaceRecord> ImageSpaces, string Selector)
 {
-    /// <summary>Fixed noon display-grade preview; scene lighting remains neutral.</summary>
+    /// <summary>Default display-grade preview hour (noon); scene lighting remains neutral without <c>--hour</c>.</summary>
     internal const float PreviewGameHour = 12f;
+
+    /// <summary>
+    ///     The hour the automatic classic weather grade evaluates at. <c>--hour</c> sets it, so the display grade and
+    ///     the capture's lighting share one hour; without it the noon preview stays.
+    /// </summary>
+    internal float GameHour { get; init; } = PreviewGameHour;
+
+    /// <summary>
+    ///     An exact WTHR FormID or EditorID (<c>--weather</c>) that replaces the climate's first ungated default
+    ///     weather for both the grade and the lighting; null keeps the climate default. A plugin-qualified FormID is
+    ///     translated into the load order's namespace by the command before it reaches this context.
+    /// </summary>
+    internal string? WeatherSelector { get; init; }
 
     /// <summary>Retained climates in the selected source namespace.</summary>
     internal IReadOnlyList<ClimateRecord> Climates { get; init; } = [];
@@ -92,7 +106,66 @@ internal sealed record WorldTerrainImageSpaceContext(BethesdaGame Game, Worldspa
         return result with { Settings = GpuTonemapSettings.ApplyOverrides(result.Settings) };
     }
 
-    /// <summary>Applies authored classic default-weather grading at the fixed preview hour.</summary>
+    /// <summary>
+    ///     Resolves the climate and the weather a capture uses: the world's climate through component inheritance,
+    ///     then either the first ungated default weather or the exact selected WTHR.
+    /// </summary>
+    /// <param name="weatherSelector">Null for the climate default, else an exact FormID or case-insensitive EditorID.</param>
+    /// <returns>
+    ///     The route. Its climate is null when the source world authors none (<c>no-authored-climate</c>), and its
+    ///     weather is null when the climate lists none and no weather was selected (<c>no-authored-weather</c>).
+    /// </returns>
+    /// <exception cref="InvalidDataException">Climate inheritance or an authored CLMT or WTHR reference is missing or ambiguous.</exception>
+    /// <exception cref="NotSupportedException">Every default weather entry requires runtime global values unavailable to this capture.</exception>
+    /// <exception cref="ArgumentException">The weather selector matches no retained WTHR, or more than one.</exception>
+    internal WeatherRoute ResolveWeatherRoute(string? weatherSelector)
+    {
+        var route = WorldspaceInheritanceResolver.Resolve(World, Worlds, WorldspaceComponent.Climate);
+        if (route.Source is not { } sourceWorld)
+            throw new InvalidDataException($"Terrain climate inheritance is unresolved: {route.Status}.");
+        if (sourceWorld.ClimateFormId is not > 0)
+            return new(sourceWorld, null, null, "no-authored-climate");
+        var climate = Required(Climates, sourceWorld.ClimateFormId.Value, static record => record.FormId, "CLMT");
+        if (weatherSelector is not null)
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(weatherSelector);
+            var requested = CliHelpers.ParseFormId(weatherSelector);
+            var matches = Weathers.Where(record => requested is { } formId ? record.FormId == formId :
+                string.Equals(record.EditorId, weatherSelector, StringComparison.OrdinalIgnoreCase)).Take(2).ToArray();
+            var selected = matches.Length switch
+            {
+                1 => matches[0],
+                0 => throw new ArgumentException($"No weather matches the exact selector '{weatherSelector}'."),
+                _ => throw new ArgumentException($"The weather selector '{weatherSelector}' is ambiguous; use an exact unique FormID.")
+            };
+            return new(sourceWorld, climate, selected, "explicit-weather");
+        }
+        if (climate.WeatherTypes.Count == 0)
+            return new(sourceWorld, climate, null, "no-authored-weather");
+        // Prefer the same first ungated entry as the viewer. Unlike the GUI fallback, capture
+        // rejects conditional-only lists because no runtime global values are available.
+        var entry = climate.WeatherTypes.FirstOrDefault(candidate => candidate.GlobalFormId == 0)
+            ?? throw new NotSupportedException("The selected climate has only conditional weather; runtime global values are unavailable.");
+        return new(sourceWorld, climate, Required(Weathers, entry.WeatherFormId, static record => record.FormId, "WTHR"),
+            "climate-default");
+    }
+
+    /// <summary>
+    ///     The receipt label of an applied weather grade: the route's source plus the hour, kept
+    ///     <c>climate-default-noon</c> at the default 12:00 (existing receipts), else for example
+    ///     <c>climate-default-18.5h</c> or <c>explicit-weather-noon</c>.
+    /// </summary>
+    /// <param name="routeSource">The route's source, climate-default or explicit-weather.</param>
+    /// <param name="hour">The evaluated hour.</param>
+    /// <returns>The label.</returns>
+    internal static string WeatherSourceLabel(string routeSource, float hour)
+    {
+        return routeSource + (hour.Equals(PreviewGameHour)
+            ? "-noon"
+            : "-" + hour.ToString("0.####", CultureInfo.InvariantCulture) + "h");
+    }
+
+    /// <summary>Applies authored classic weather grading at <see cref="GameHour" /> (noon by default).</summary>
     /// <param name="result">Resolved base imagespace before final display overrides.</param>
     /// <returns>The weather-adjusted grade and provenance, or a labeled route without an authored weather grade.</returns>
     /// <exception cref="InvalidDataException">Climate inheritance or an authored CLMT, WTHR or IMAD reference is missing or ambiguous.</exception>
@@ -101,20 +174,12 @@ internal sealed record WorldTerrainImageSpaceContext(BethesdaGame Game, Worldspa
     {
         if (Game is not (BethesdaGame.Fallout3 or BethesdaGame.FalloutNewVegas))
             return result with { WeatherSource = "unsupported-family" };
-        var route = WorldspaceInheritanceResolver.Resolve(World, Worlds, WorldspaceComponent.Climate);
-        if (route.Source is not { } sourceWorld)
-            throw new InvalidDataException($"Terrain climate inheritance is unresolved: {route.Status}.");
-        if (sourceWorld.ClimateFormId is not > 0)
-            return result with { WeatherSource = "no-authored-climate", ClimateWorldFormId = sourceWorld.FormId };
-        var climate = Required(Climates, sourceWorld.ClimateFormId.Value, static record => record.FormId, "CLMT");
-        result = result with { ClimateWorldFormId = sourceWorld.FormId, ClimateFormId = climate.FormId };
-        if (climate.WeatherTypes.Count == 0)
-            return result with { WeatherSource = "no-authored-weather" };
-        // Prefer the same first ungated entry as the viewer. Unlike the GUI fallback, capture
-        // rejects conditional-only lists because no runtime global values are available.
-        var entry = climate.WeatherTypes.FirstOrDefault(candidate => candidate.GlobalFormId == 0)
-            ?? throw new NotSupportedException("The selected climate has only conditional weather; runtime global values are unavailable.");
-        var weather = Required(Weathers, entry.WeatherFormId, static record => record.FormId, "WTHR");
+        var route = ResolveWeatherRoute(WeatherSelector);
+        if (route.Climate is not { } climate)
+            return result with { WeatherSource = route.Source, ClimateWorldFormId = route.SourceWorld.FormId };
+        result = result with { ClimateWorldFormId = route.SourceWorld.FormId, ClimateFormId = climate.FormId };
+        if (route.Weather is not { } weather)
+            return result with { WeatherSource = route.Source };
         var modifiers = new Dictionary<uint, ImageSpaceModifierRecord>();
         if (weather.ImageSpaceModifiers is { } bands)
         {
@@ -122,14 +187,14 @@ internal sealed record WorldTerrainImageSpaceContext(BethesdaGame Game, Worldspa
             foreach (var modifierId in ids.Where(value => value != 0).Distinct())
                 modifiers.Add(modifierId, Required(Modifiers, modifierId, static record => record.FormId, "IMAD"));
         }
-        var evaluation = WeatherImageSpaceEvaluator.Evaluate(result.Settings, PreviewGameHour,
+        var evaluation = WeatherImageSpaceEvaluator.Evaluate(result.Settings, GameHour,
             AtmosphereState.ClimateTiming.FromClimateData(climate.Timing), weather, null, 1f, modifiers,
             modifierElapsedSeconds: null);
         // A missing runtime clock stays unknown for animated modifiers. Non-animated records use
         // their authored first values in the existing evaluator, including TranquilityLaneISFX.
         return result with
         {
-            Settings = evaluation.Settings, WeatherSource = "climate-default-noon",
+            Settings = evaluation.Settings, WeatherSource = WeatherSourceLabel(route.Source, GameHour),
             WeatherFormId = weather.FormId, WeatherEvaluation = evaluation
         };
     }
@@ -148,4 +213,12 @@ internal sealed record WorldTerrainImageSpaceContext(BethesdaGame Game, Worldspa
         return matches.Length == 1 ? matches[0] : throw new InvalidDataException(
             $"Authored terrain weather {signature} 0x{id:X8} is {(matches.Length == 0 ? "missing" : "ambiguous")} in the selected source.");
     }
+
+    /// <summary>The climate and weather a capture uses, and how they were chosen.</summary>
+    /// <param name="SourceWorld">The world that supplies the climate after component inheritance.</param>
+    /// <param name="Climate">The authored climate, or null when the source world authors none.</param>
+    /// <param name="Weather">The selected or first ungated default weather, or null when there is none.</param>
+    /// <param name="Source">climate-default, explicit-weather, no-authored-climate or no-authored-weather.</param>
+    internal readonly record struct WeatherRoute(
+        WorldspaceRecord SourceWorld, ClimateRecord? Climate, WeatherRecord? Weather, string Source);
 }

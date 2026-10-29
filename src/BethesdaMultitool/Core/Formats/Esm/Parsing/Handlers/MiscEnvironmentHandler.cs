@@ -1370,25 +1370,27 @@ internal sealed class MiscEnvironmentHandler(RecordParserContext context) : Reco
             };
         }
 
-        // TES4 keeps the two cloud speeds in DATA and names its textures Lower=CNAM / Upper=DNAM.
+        // TES4 keeps the two cloud speeds in DATA. Oblivion.exe's Clouds::Update 0x53B730 gives source layer 0
+        // (DNAM, Clouds.nif root child 0) DATA byte 2 and layer 1 (CNAM, child 1) byte 1 (0x53B8CB..0x53B8EC), and
+        // SKYCLOUDS.vso adds the accumulated offset to V only (`add r0.y, v1.y, c12.x`): the speeds are V-axis
+        // scalars (OB-SKYHDR C4-C7, C16-C18). TES4 has no QNAM, so the U axis stays empty.
         if (Context.Game == BethesdaGame.Oblivion && weatherData is { } tes4Data)
         {
-            cloudSpeedsX ??=
+            cloudSpeedsY ??=
             [
-                NormalizeLegacyCloudSpeedByte(tes4Data.CloudSpeedLower ?? 0),
-                NormalizeLegacyCloudSpeedByte(tes4Data.CloudSpeedUpper ?? 0)
+                NormalizeLegacyCloudSpeedByte(tes4Data.CloudSpeedUpper ?? 0),
+                NormalizeLegacyCloudSpeedByte(tes4Data.CloudSpeedLower ?? 0)
             ];
         }
 
-        // TES4 also stores its per-layer cloud colors INSIDE NAM0 — categories 2 "Clouds-Lower" and
-        // 9 "Clouds-Upper" (xEdit wbWeatherColors IsTES4 arms; FO3+ repurpose those slots as Unused
-        // and moved cloud colors to the per-layer PNAM parsed above). Route them into the same
-        // cloudColors slots (index 0 → CNAM lower layer, 1 → DNAM upper layer) so the sky renderer
-        // samples the authored time-of-day bands — without this every Oblivion cloud layer fell back
-        // to the white tint and glowed at night.
+        // TES4 also stores its per-layer cloud colors INSIDE NAM0, categories 2 "Clouds-Lower" and 9 "Clouds-Upper"
+        // (xEdit wbWeatherColors IsTES4 arms; the names are UESP's order, Inferred; FO3+ repurpose those slots as
+        // Unused and moved cloud colors to the per-layer PNAM parsed above). Index 0 = DNAM upper = type 9, index 1 =
+        // CNAM lower = type 2: Clouds::Update hands layer 0 Sky+0xA8 (type 9) and layer 1 Sky+0x54 (type 2)
+        // (0x53B792..0x53B8B0; OB-SKYHDR C4-C7). Without this every Oblivion cloud layer fell back to the white tint.
         if (Context.Game == BethesdaGame.Oblivion && cloudColors is null && colors is { Count: >= 10 })
         {
-            cloudColors = [colors[2], colors[9]];
+            cloudColors = [colors[9], colors[2]];
         }
 
         IReadOnlyList<string> textureValues = cloudLayers.Count == 0 ? [] : cloudLayers.Values.ToList();
@@ -1440,23 +1442,11 @@ internal sealed class MiscEnvironmentHandler(RecordParserContext context) : Reco
 
     internal static bool TryCloudLayerIndex(string signature, BethesdaGame game, out int layer)
     {
-        // Oblivion names the lower cloud texture CNAM and upper DNAM. Later engines reverse those
-        // two legacy signatures (DNAM layer 0 / CNAM layer 1).
-        if (game == BethesdaGame.Oblivion)
-        {
-            if (signature == "CNAM")
-            {
-                layer = 0;
-                return true;
-            }
-
-            if (signature == "DNAM")
-            {
-                layer = 1;
-                return true;
-            }
-        }
-
+        // Every game binds DNAM to layer 0 and CNAM to layer 1, Oblivion included: Oblivion.exe's WTHR loader
+        // 0x4EDF20 stores DNAM at weather+0x18 and CNAM at +0x24, and Clouds::Update 0x53B730 textures layer k from
+        // weather+(3k+6)x4 (0x53B9D7), so DNAM is layer 0 on Clouds.nif root child 0 (OB-SKYHDR C1, C3). The game
+        // parameter is retained for signatures that may become game-scoped.
+        _ = game;
         switch (signature)
         {
             case "DNAM":

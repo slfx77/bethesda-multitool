@@ -129,8 +129,9 @@ public sealed class RenderingShaderCompilationTests
     {
         var source = ReadEmbeddedShader("sky_geo.frag.hlsl");
 
-        // Oblivion Clouds.nif uses R for one cap and B for the other. A hard-coded vColor.r
-        // multiplier makes most of the B-selected cap black even though its vertex alpha is visible.
+        // Oblivion's cloud selector is the engine's load-time (1,0,0) overwrite (Tes4SkyCloudRules, 0x541790), so
+        // the magnitude is 1 there; it stays as the fallback for the games whose cloud selector is unread, where a
+        // hard-coded vColor.r multiplier could blacken a B-selected cap whose vertex alpha is visible.
         Assert.Contains(
             "max(input.vColor.r, max(input.vColor.g, input.vColor.b))",
             source,
