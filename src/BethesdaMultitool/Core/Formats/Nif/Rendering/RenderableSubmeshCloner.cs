@@ -43,10 +43,24 @@ internal static class RenderableSubmeshCloner
         return CloneCore(source, source, triangles);
     }
 
+    /// <summary>Copies owned geometry while replacing only its immutable shader descriptor.</summary>
+    /// <param name="source">Borrowed source submesh; no property or buffer is modified.</param>
+    /// <param name="metadata">Read-only replacement descriptor retained by the copy.</param>
+    /// <returns>A new submesh owning every geometry buffer.</returns>
+    /// <exception cref="ArgumentNullException">Either input is null.</exception>
+    /// <remarks>Time and additional storage are linear in the copied geometry buffers.</remarks>
+    internal static RenderableSubmesh DeepCloneWithShaderMetadata(RenderableSubmesh source, NifShaderTextureMetadata metadata)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        ArgumentNullException.ThrowIfNull(metadata);
+        return CloneCore(source, source, metadata: metadata);
+    }
+
     private static RenderableSubmesh CloneCore(
         RenderableSubmesh geometry,
         RenderableSubmesh renderState,
-        ushort[]? triangles = null)
+        ushort[]? triangles = null,
+        NifShaderTextureMetadata? metadata = null)
     {
         return new RenderableSubmesh
         {
@@ -95,7 +109,7 @@ internal static class RenderableSubmeshCloner
             ExternalEmittanceInfluence = renderState.ExternalEmittanceInfluence,
             EffectFalloff = renderState.EffectFalloff,
             SoftParticleFalloffDepth = renderState.SoftParticleFalloffDepth,
-            ShaderMetadata = renderState.ShaderMetadata,
+            ShaderMetadata = metadata ?? renderState.ShaderMetadata,
             IsEmissive = renderState.IsEmissive,
             LegacyEmissiveSource = renderState.LegacyEmissiveSource,
             UseVertexColors = renderState.UseVertexColors,

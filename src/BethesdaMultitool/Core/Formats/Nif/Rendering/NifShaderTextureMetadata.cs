@@ -7,6 +7,7 @@ namespace BethesdaMultitool.Core.Formats.Nif.Rendering;
 /// </summary>
 internal sealed class NifShaderTextureMetadata
 {
+    private IReadOnlyList<string?> _textureSlots = [];
     public string PropertyType { get; init; } = "";
     public uint? ShaderType { get; init; }
     public uint? ShaderFlags { get; init; }
@@ -72,7 +73,20 @@ internal sealed class NifShaderTextureMetadata
     /// </summary>
     public (float StartAngle, float StopAngle, float StartOpacity, float StopOpacity)? NoLightingFalloff { get; init; }
 
-    public IReadOnlyList<string?> TextureSlots { get; init; } = [];
+    public IReadOnlyList<string?> TextureSlots { get => _textureSlots; init => _textureSlots = value; }
+
+    /// <summary>Copies the descriptor with an owned, read-only snapshot of replacement texture slots.</summary>
+    /// <param name="slots">Borrowed complete slot list; neither it nor this descriptor is modified.</param>
+    /// <returns>A new descriptor retaining all nontexture source semantics.</returns>
+    /// <exception cref="ArgumentNullException">The replacement list is null.</exception>
+    /// <remarks>Costs linear time and storage in the slot count; immutable nontexture descriptors remain shared.</remarks>
+    internal NifShaderTextureMetadata WithTextureSlots(IReadOnlyList<string?> slots)
+    {
+        ArgumentNullException.ThrowIfNull(slots);
+        var result = (NifShaderTextureMetadata)MemberwiseClone();
+        result._textureSlots = Array.AsReadOnly(slots.ToArray());
+        return result;
+    }
 
     /// <summary>
     ///     FO4/FO76 external material path (<c>materials\….bgsm</c>/<c>.bgem</c>) from the shader's Name,

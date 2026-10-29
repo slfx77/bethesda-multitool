@@ -120,6 +120,7 @@ public sealed class OriginalSkyrimPreviewContextTests
     [InlineData("mace", 4)]
     [InlineData("two-hand-sword", 5)]
     [InlineData("two-hand-axe", 6)]
+    [InlineData("bow", 7)]
     public void SelectedHolsteredWeaponRetainsOriginalHandType(string? scenario, int expectedType)
     {
         var context = Assert.IsType<OriginalSkyrimPreviewContext>(Prepare(Plan(weapon: Sword(scenario)), Multiplier(.5f)).Context);
@@ -144,7 +145,7 @@ public sealed class OriginalSkyrimPreviewContextTests
     /// <summary>Selected or unresolved items outside the bounded hand context cannot silently become empty hands.</summary>
     [Theory]
     [InlineData("shield")]
-    [InlineData("bow")]
+    [InlineData("bow-ammo")]
     [InlineData("staff")]
     [InlineData("crossbow")]
     [InlineData("dagger-ammo")]
@@ -219,7 +220,7 @@ public sealed class OriginalSkyrimPreviewContextTests
         SkyrimWeaponType = scenario switch
         {
             "dagger" or "dagger-ammo" => OriginalSkyrimWeaponType.OneHandDagger,
-            "bow" => OriginalSkyrimWeaponType.Bow,
+            "bow" or "bow-ammo" => OriginalSkyrimWeaponType.Bow,
             "axe" => OriginalSkyrimWeaponType.OneHandAxe,
             "mace" => OriginalSkyrimWeaponType.OneHandMace,
             "two-hand-sword" => OriginalSkyrimWeaponType.TwoHandSword,
@@ -236,7 +237,7 @@ public sealed class OriginalSkyrimPreviewContextTests
         },
         IsVisible = scenario is not ("unresolved" or "leveled"),
         AttachmentMode = scenario == "drawn" ? WeaponAttachmentMode.EquippedHandMounted : WeaponAttachmentMode.HolsterPose,
-        AmmoFormId = scenario is "ammo" or "dagger-ammo" ? 0x900u : null,
+        AmmoFormId = scenario is "ammo" or "dagger-ammo" or "bow-ammo" ? 0x900u : null,
         AddonMeshes = scenario == "addon" ? [new WeaponAddonVisual { MeshPath = "meshes/extra.nif" }] : null
     };
 

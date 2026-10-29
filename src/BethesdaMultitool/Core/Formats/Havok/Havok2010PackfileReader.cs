@@ -175,7 +175,8 @@ internal static class Havok2010PackfileReader
                             StringPointer(Add(item.Address, 0x74)), StringPointer(Add(item.Address, 0x78)),
                             StringPointer(Add(item.Address, 0x7c)), StringPointer(Add(item.Address, 0x80)))
                         {
-                            CharacterPropertyNames = ReadArray(Add(item.Address, 0x38), 4, StringPointer)
+                            CharacterPropertyNames = ReadArray(Add(item.Address, 0x38), 4, StringPointer),
+                            RetargetingSkeletonMapperFilenames = ReadArray(Add(item.Address, 0x44), 4, StringPointer)
                         });
                         break;
                     case "hkaAnimationContainer":

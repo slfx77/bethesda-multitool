@@ -207,4 +207,122 @@ public sealed class AlternateTextureParserTests
 
         Assert.Empty(AlternateTextureParser.Parse(mods, false));
     }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TryParseComplete_PreservesStoredFieldsAndOrder(bool bigEndian)
+    {
+        var mods = BuildMods(bigEndian, ("Second\0", 0x0016A885u, -1), ("First", 0x00ABCDEFu, 3));
+
+        Assert.True(AlternateTextureParser.TryParseComplete(mods, bigEndian, out var entries));
+        Assert.Equal(new AlternateTextureEntry[]
+        {
+            new("Second", 0x0016A885u, -1),
+            new("First", 0x00ABCDEFu, 3)
+        }, entries);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TryParseComplete_RejectsEveryTruncatedPrefixWithoutPublishingEntries(bool bigEndian)
+    {
+        var full = BuildMods(bigEndian, ("First", 0x0016A885u, 0), ("Second", 0x11u, 1));
+
+        for (var length = 0; length < full.Length; length++)
+        {
+            Assert.False(AlternateTextureParser.TryParseComplete(full.AsSpan(0, length), bigEndian, out var entries));
+            Assert.Empty(entries);
+        }
+
+        var tolerant = Assert.Single(AlternateTextureParser.Parse(full[..^1], bigEndian));
+        Assert.Equal("First", tolerant.ShapeName);
+    }
+
+    [Theory]
+    [InlineData(false, 0u)]
+    [InlineData(false, 1u)]
+    [InlineData(false, 3u)]
+    [InlineData(false, uint.MaxValue)]
+    [InlineData(true, 0u)]
+    [InlineData(true, 1u)]
+    [InlineData(true, 3u)]
+    [InlineData(true, uint.MaxValue)]
+    public void TryParseComplete_RejectsCountMismatch(bool bigEndian, uint declaredCount)
+    {
+        var mods = BuildMods(bigEndian, ("First", 1u, 0), ("Second", 2u, 1));
+        if (bigEndian)
+        {
+            BinaryPrimitives.WriteUInt32BigEndian(mods, declaredCount);
+        }
+        else
+        {
+            BinaryPrimitives.WriteUInt32LittleEndian(mods, declaredCount);
+        }
+
+        Assert.False(AlternateTextureParser.TryParseComplete(mods, bigEndian, out var entries));
+        Assert.Empty(entries);
+        Assert.Equal((int)Math.Min(declaredCount, 2u), AlternateTextureParser.Parse(mods, bigEndian).Count);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TryParseComplete_RejectsTrailingBytesWhileParseKeepsDeclaredEntries(bool bigEndian)
+    {
+        var mods = BuildMods(bigEndian, ("First", 1u, 0));
+        byte[] trailing = [.. mods, 0];
+
+        Assert.False(AlternateTextureParser.TryParseComplete(trailing, bigEndian, out var entries));
+        Assert.Empty(entries);
+        Assert.Equal("First", Assert.Single(AlternateTextureParser.Parse(trailing, bigEndian)).ShapeName);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("\0\0")]
+    public void TryParseComplete_RejectsEmptyNamesWhileParseKeepsOtherEntries(string emptyName)
+    {
+        var mods = BuildMods(false, ("First", 1u, 0), (emptyName, 2u, 1), ("Last", 3u, 2));
+
+        Assert.False(AlternateTextureParser.TryParseComplete(mods, false, out var entries));
+        Assert.Empty(entries);
+        Assert.Equal(new[] { "First", "Last" }, AlternateTextureParser.Parse(mods, false).Select(entry => entry.ShapeName));
+    }
+
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(int.MaxValue)]
+    public void TryParseComplete_RejectsInvalidNameLengths(int nameLength)
+    {
+        var mods = BuildMods(false, ("First", 1u, 0));
+        BinaryPrimitives.WriteInt32LittleEndian(mods.AsSpan(4), nameLength);
+
+        Assert.False(AlternateTextureParser.TryParseComplete(mods, false, out var entries));
+        Assert.Empty(entries);
+        Assert.Empty(AlternateTextureParser.Parse(mods, false));
+    }
+
+    [Fact]
+    public void TryParseComplete_RejectsAllBigEndianEntryFields()
+    {
+        var mods = BuildAllBigEndian(("BB04:13", 0x0016A885u, 1));
+
+        Assert.False(AlternateTextureParser.TryParseComplete(mods, true, out var entries));
+        Assert.Empty(entries);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TryParseComplete_AcceptsOnlyAnExactZeroCountHeader(bool bigEndian)
+    {
+        var mods = BuildMods(bigEndian);
+
+        Assert.True(AlternateTextureParser.TryParseComplete(mods, bigEndian, out var entries));
+        Assert.Empty(entries);
+        Assert.False(AlternateTextureParser.TryParseComplete([.. mods, 0], bigEndian, out entries));
+        Assert.Empty(entries);
+    }
 }

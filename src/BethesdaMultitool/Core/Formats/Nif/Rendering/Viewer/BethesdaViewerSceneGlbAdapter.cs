@@ -83,7 +83,7 @@ internal static class BethesdaViewerSceneGlbAdapter
             throw new NotSupportedException(
                 $"Bethesda viewer scene contract v{source.ContractVersion} is not supported.");
         }
-        if (source.InitialHavokPose is not null)
+        if (source.InitialHavokPose is not null || source.FixedHavokAttachments.Count != 0)
         {
             throw new NotSupportedException(
                 "Export of the source-authored initial HKX pose is not yet supported. Choose Bind Pose and export again; " +

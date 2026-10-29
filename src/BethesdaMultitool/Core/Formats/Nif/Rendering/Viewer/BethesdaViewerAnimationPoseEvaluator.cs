@@ -148,9 +148,8 @@ internal sealed class BethesdaViewerAnimationPoseEvaluator
             EnsureHavokSample(clockSeconds);
             for (var nodeIndex = 0; nodeIndex < _restTransforms.Length; nodeIndex++)
             {
-                var boneIndex = havok.BoneForNode(nodeIndex);
                 var parent = _parentIndices[nodeIndex];
-                var local = boneIndex >= 0 ? _havokNodeLocals[nodeIndex] : _restLocalTransforms[nodeIndex];
+                var local = havok.WritesNode(nodeIndex) ? _havokNodeLocals[nodeIndex] : _restLocalTransforms[nodeIndex];
                 nodeWorlds[nodeIndex] = local * (parent >= 0 ? nodeWorlds[parent] : Matrix4x4.Identity);
                 if (!IsFinite(nodeWorlds[nodeIndex]))
                 {

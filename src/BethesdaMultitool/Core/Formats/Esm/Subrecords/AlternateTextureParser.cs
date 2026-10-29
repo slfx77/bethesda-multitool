@@ -43,23 +43,59 @@ public static class AlternateTextureParser
     /// </param>
     public static List<AlternateTextureEntry> Parse(ReadOnlySpan<byte> mods, bool isBigEndian)
     {
-        var result = new List<AlternateTextureEntry>();
+        _ = ParseCore(mods, isBigEndian, out var result);
+        return result;
+    }
+
+    /// <summary>Decodes alternate textures only when the complete payload matches its declared entry count.</summary>
+    /// <param name="mods">Borrowed subrecord bytes; the method neither changes nor retains them.</param>
+    /// <param name="isBigEndian">Whether only the count is big-endian; entry fields always remain little-endian.</param>
+    /// <param name="entries">A newly allocated list in stored order on success, or an empty list on failure; no partial entries escape.</param>
+    /// <returns>True when every declared entry has a nonempty decoded name and the last entry consumes the payload exactly.</returns>
+    /// <remarks>
+    /// Malformed, truncated and trailing data return false rather than throwing. A zero count is valid only
+    /// with its exact four-byte header. Names use the same ASCII decoding and terminal-NUL trimming as
+    /// <see cref="Parse"/>. Work and allocation are linear in consumed payload bytes and decoded entries;
+    /// the declared count alone does not reserve memory. The caller owns the returned entries and strings.
+    /// </remarks>
+    public static bool TryParseComplete(ReadOnlySpan<byte> mods, bool isBigEndian,
+        out IReadOnlyList<AlternateTextureEntry> entries)
+    {
+        var complete = ParseCore(mods, isBigEndian, out var result);
+        entries = complete ? result : Array.Empty<AlternateTextureEntry>();
+        return complete;
+    }
+
+    /// <summary>Decodes the tolerant entry prefix while recording whether the entire payload is valid.</summary>
+    /// <param name="mods">Borrowed payload bytes, including the declared count.</param>
+    /// <param name="isBigEndian">Selects the count's byte order only.</param>
+    /// <param name="result">Owned decoded nonempty entries in stored order, including a valid prefix on failure.</param>
+    /// <returns>True only for exact count/extent agreement with no empty decoded names.</returns>
+    /// <remarks>
+    /// Malformed input does not throw. Each entry advances by its checked extent, bounding work by available
+    /// bytes even for a corrupt count. Allocations scale with decoded entries and names; input bytes are not retained.
+    /// </remarks>
+    private static bool ParseCore(ReadOnlySpan<byte> mods, bool isBigEndian,
+        out List<AlternateTextureEntry> result)
+    {
+        result = new List<AlternateTextureEntry>();
         if (mods.Length < 4)
         {
-            return result;
+            return false;
         }
 
         var count = isBigEndian
             ? BinaryPrimitives.ReadUInt32BigEndian(mods)
             : BinaryPrimitives.ReadUInt32LittleEndian(mods);
         var pos = 4;
+        var complete = true;
 
         for (var i = 0; i < count; i++)
         {
             // Length-prefixed 3D name. Every entry field is little-endian, whatever the record's byte order.
-            if (pos + 4 > mods.Length)
+            if (mods.Length - pos < 4)
             {
-                break;
+                return false;
             }
 
             var nameLen = BinaryPrimitives.ReadInt32LittleEndian(mods[pos..]);
@@ -70,7 +106,7 @@ public static class AlternateTextureParser
             // summed, so a huge nameLen can't integer-overflow the bounds check.
             if (nameLen < 0 || nameLen > mods.Length - pos - 8)
             {
-                break;
+                return false;
             }
 
             var name = Encoding.ASCII.GetString(mods.Slice(pos, nameLen)).TrimEnd('\0');
@@ -86,8 +122,12 @@ public static class AlternateTextureParser
             {
                 result.Add(new AlternateTextureEntry(name, txstFormId, index));
             }
+            else
+            {
+                complete = false;
+            }
         }
 
-        return result;
+        return complete && pos == mods.Length;
     }
 }

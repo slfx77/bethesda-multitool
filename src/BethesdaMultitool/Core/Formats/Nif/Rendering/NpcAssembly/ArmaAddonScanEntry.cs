@@ -1,3 +1,5 @@
+using BethesdaMultitool.Core.Formats.Esm.Models.Records.Misc;
+
 namespace BethesdaMultitool.Core.Formats.Nif.Rendering.NpcAssembly;
 
 /// <summary>
@@ -23,6 +25,12 @@ internal sealed class ArmaAddonScanEntry
     public IReadOnlyList<string> WeaponAdjustmentIssues { get; init; } = [];
     public uint? MaleTextureSetFormId { get; init; }
     public uint? FemaleTextureSetFormId { get; init; }
-    public bool MaleAlternateTextures { get; init; }
-    public bool FemaleAlternateTextures { get; init; }
+    /// <summary>Complete male MO2S declarations in authored order; indices identify native geometry traversal positions.</summary>
+    public IReadOnlyList<AlternateTextureEntry> MaleAlternateTextures { get; init; } = [];
+    /// <summary>Complete female MO3S declarations in authored order.</summary>
+    public IReadOnlyList<AlternateTextureEntry> FemaleAlternateTextures { get; init; } = [];
+    /// <summary>Malformed or ambiguous male declarations, retained instead of accepting a partial texture list.</summary>
+    public IReadOnlyList<string> MaleAlternateTextureIssues { get; init; } = [];
+    /// <summary>Malformed or ambiguous female declarations, retained for the effective model selection.</summary>
+    public IReadOnlyList<string> FemaleAlternateTextureIssues { get; init; } = [];
 }

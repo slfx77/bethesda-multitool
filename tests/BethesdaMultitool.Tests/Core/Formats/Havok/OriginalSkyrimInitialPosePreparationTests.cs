@@ -51,6 +51,7 @@ public sealed class OriginalSkyrimInitialPosePreparationTests
     [InlineData(4)]
     [InlineData(5)]
     [InlineData(6)]
+    [InlineData(7)]
     public void ReferencesRetainActorAndRootVariablePrecedence(int rightHand)
     {
         var root = Graph(100, Object(100, "hkbManualSelectorGenerator"), Object(110, "hkbBehaviorReferenceGenerator")) with
@@ -80,7 +81,6 @@ public sealed class OriginalSkyrimInitialPosePreparationTests
     /// <param name="rightHand">An unsupported raw hand type.</param>
     [Theory]
     [InlineData(-1)]
-    [InlineData(7)]
     [InlineData(8)]
     [InlineData(9)]
     [InlineData(10)]

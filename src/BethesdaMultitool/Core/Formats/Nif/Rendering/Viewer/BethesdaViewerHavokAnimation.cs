@@ -21,14 +21,17 @@ internal sealed class BethesdaViewerHavokAnimation
     private readonly Havok2010SplineSample? initialSample;
     private readonly OriginalSkyrimPoseDefinition? _neutralDefinition;
     private readonly bool _neutralPlaybackSelected;
+    private readonly ImmutableArray<BethesdaViewerHavokAnimation> _fixedAttachments;
 
     /// <summary>Retains only validated immutable sources and index maps.</summary>
     private BethesdaViewerHavokAnimation(Havok2010Skeleton skeleton, Havok2010SplineSampler sampler,
         ImmutableArray<int> trackBones, ImmutableArray<int> nodeBones, ImmutableArray<int> floatNodes,
         ImmutableArray<float> nodeScales, int rootNode, int anchorNode, float duration, string sourceDigest,
         Havok2010SplineSample? initialSample = null, OriginalSkyrimPoseDefinition? neutralDefinition = null,
-        bool neutralPlaybackSelected = false, string? neutralPlaybackUnavailableReason = null)
+        bool neutralPlaybackSelected = false, string? neutralPlaybackUnavailableReason = null,
+        ImmutableArray<BethesdaViewerHavokAnimation> fixedAttachments = default)
     {
+        _fixedAttachments = fixedAttachments.IsDefault ? [] : fixedAttachments;
         Skeleton = skeleton;
         this.sampler = sampler;
         this.trackBones = trackBones;
@@ -49,7 +52,7 @@ internal sealed class BethesdaViewerHavokAnimation
         AnchorNodeIndex = anchorNode;
         Duration = duration;
         SourceDigest = sourceDigest;
-        BoundNodeIndices = Enumerable.Range(0, nodeBones.Length).Where(index => nodeBones[index] >= 0).ToImmutableArray();
+        BoundNodeIndices = Enumerable.Range(0, nodeBones.Length).Where(WritesNode).ToImmutableArray();
         VisibilityNodeIndices = floatNodes.Distinct().ToImmutableArray();
     }
 
@@ -88,7 +91,7 @@ internal sealed class BethesdaViewerHavokAnimation
             throw new NotSupportedException("This initial actor pose has no bounded qualified neutral playback definition. " + NeutralPosePlaybackUnavailableReason);
         return new(Skeleton, sampler, trackBones, nodeBones, floatNodes, nodeScales, RootNodeIndex,
             AnchorNodeIndex, _neutralDefinition.PresentationDuration, SourceDigest + ":neutral-updates-v2",
-            neutralDefinition: _neutralDefinition, neutralPlaybackSelected: true);
+            neutralDefinition: _neutralDefinition, neutralPlaybackSelected: true, fixedAttachments: _fixedAttachments);
     }
 
     /// <summary>Creates clocks only for an explicitly selected timed binding, never on the immutable scene definition.</summary>
@@ -123,7 +126,26 @@ internal sealed class BethesdaViewerHavokAnimation
     /// <exception cref="NotSupportedException">The clip requires unimplemented motion, blend or float-controller behavior.</exception>
     internal static BethesdaViewerHavokAnimation Create(Havok2010Packfile animationFile,
         Havok2010Packfile skeletonFile, IReadOnlyList<BethesdaViewerNode> sceneNodes,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default) =>
+        CreateCore(animationFile, skeletonFile, sceneNodes, cancellationToken, null);
+
+    /// <summary>Binds either an explicit named clip or a selected character rig whose no-mapper route was qualified.</summary>
+    /// <param name="animationFile">Borrowed parsed source containing one animation binding.</param>
+    /// <param name="skeletonFile">Borrowed parsed source containing the selected animation rig.</param>
+    /// <param name="sceneNodes">Borrowed parent-first destinations retaining exact source lookup names.</param>
+    /// <param name="cancellationToken">Cancels topology validation and compressed sampler preparation.</param>
+    /// <param name="characterSkeleton">Exact rig object from the selected character, or null to require the clip's authored skeleton name.</param>
+    /// <returns>An immutable binding retaining parsed rig and sampler data, with owned destination maps and no archive or GPU ownership.</returns>
+    /// <exception cref="ArgumentNullException">A required source or destination list is null.</exception>
+    /// <exception cref="InvalidDataException">The source maps, names, topology or transforms cannot bind uniquely and completely.</exception>
+    /// <exception cref="NotSupportedException">The clip requires unsupported motion, blend, scale or float-controller behavior.</exception>
+    /// <exception cref="OperationCanceledException">The operation was canceled.</exception>
+    /// <remarks>Scans source and destination lanes, follows nearest mapped ancestors, prepares the source sampler
+    /// and hashes source payloads. Cost depends on source bytes and bone/node counts, with ancestry walks also
+    /// bounded by hierarchy depth; map and world-validation storage is linear in those counts.</remarks>
+    private static BethesdaViewerHavokAnimation CreateCore(Havok2010Packfile animationFile,
+        Havok2010Packfile skeletonFile, IReadOnlyList<BethesdaViewerNode> sceneNodes,
+        CancellationToken cancellationToken, Havok2010Skeleton? characterSkeleton)
     {
         ArgumentNullException.ThrowIfNull(animationFile);
         ArgumentNullException.ThrowIfNull(skeletonFile);
@@ -135,8 +157,9 @@ internal sealed class BethesdaViewerHavokAnimation
         }
         var binding = animationFile.AnimationBindings[0];
         var animations = animationFile.SplineAnimations.Where(value => value.Address == binding.Animation).ToArray();
-        var skeletons = skeletonFile.Skeletons.Where(value =>
-            string.Equals(value.Name, binding.OriginalSkeletonName, StringComparison.Ordinal)).ToArray();
+        var skeletons = skeletonFile.Skeletons.Where(value => characterSkeleton is not null
+            ? ReferenceEquals(value, characterSkeleton)
+            : string.Equals(value.Name, binding.OriginalSkeletonName, StringComparison.Ordinal)).ToArray();
         if (animations.Length != 1 || skeletons.Length != 1 || string.IsNullOrWhiteSpace(binding.OriginalSkeletonName))
         {
             throw new InvalidDataException("HKX animation and named skeleton must resolve uniquely from their authored binding.");
@@ -258,10 +281,58 @@ internal sealed class BethesdaViewerHavokAnimation
         Havok2010Packfile skeletonFile, IReadOnlyList<BethesdaViewerNode> sceneNodes,
         ImmutableArray<Havok2010SplineTransform> initialPose, ImmutableArray<float> initialFloatTracks,
         string sourceDigest, CancellationToken cancellationToken = default,
-        OriginalSkyrimPoseDefinition? preparedPlayback = null, string? neutralPlaybackUnavailableReason = null)
+        OriginalSkyrimPoseDefinition? preparedPlayback = null, string? neutralPlaybackUnavailableReason = null) =>
+        CreateInitialPoseCore(baseAnimationFile, skeletonFile, sceneNodes, initialPose, initialFloatTracks,
+            sourceDigest, cancellationToken, preparedPlayback, neutralPlaybackUnavailableReason, null);
+
+    /// <summary>Binds a prepared private character pose without renaming its animation binding or retargeting its bones.</summary>
+    /// <param name="pose">Borrowed complete result from private-character startup preparation, including its source identity.</param>
+    /// <param name="sceneNodes">Borrowed composed nodes containing that private rig's exact names and ancestry.</param>
+    /// <param name="cancellationToken">Cancels binding and complete pose validation.</param>
+    /// <returns>A fixed private binding owning destination maps and sampled-lane storage, without a private playback clock.</returns>
+    /// <exception cref="ArgumentException">The prepared source identity is empty.</exception>
+    /// <exception cref="InvalidDataException">The private rig is not unique or its prepared lanes and destinations cannot bind.</exception>
+    /// <exception cref="NotSupportedException">The selected source requires unsupported native binding behavior.</exception>
+    /// <exception cref="OperationCanceledException">The operation was canceled.</exception>
+    /// <remarks>The caller must use private-character preparation which refuses authored retargeting mappers.
+    /// Sources remain immutable and archive ownership stays with the caller. Binding performs the same
+    /// source/topology work as <see cref="CreateCore"/>, then copies and validates each prepared pose lane once.</remarks>
+    internal static BethesdaViewerHavokAnimation CreateProjectInitialPose(OriginalSkyrimInitialPose pose,
+        IReadOnlyList<BethesdaViewerNode> sceneNodes, CancellationToken cancellationToken = default)
+    {
+        var skeleton = pose.Skeleton.Skeletons.Length == 1 ? pose.Skeleton.Skeletons[0]
+            : throw new InvalidDataException("A private character requires one selected rig.");
+        return CreateInitialPoseCore(pose.BaseAnimation, pose.Skeleton, sceneNodes, pose.Transforms, pose.Floats,
+            pose.SourceDigest, cancellationToken, null, "Private character inputs remain fixed.", skeleton);
+    }
+
+    /// <summary>Validates every prepared source lane before sealing a fixed pose.</summary>
+    /// <param name="baseAnimationFile">Borrowed parsed base animation supplying track order and binding metadata.</param>
+    /// <param name="skeletonFile">Borrowed parsed rig supplying exact bone and float-slot identities.</param>
+    /// <param name="sceneNodes">Borrowed parent-first native destinations.</param>
+    /// <param name="initialPose">Complete immutable raw bone samples in skeleton order.</param>
+    /// <param name="initialFloatTracks">Complete immutable base float samples in stored track order.</param>
+    /// <param name="sourceDigest">Nonempty identity of all additional prepared sources and the pose recipe.</param>
+    /// <param name="cancellationToken">Cancels source binding and lane validation.</param>
+    /// <param name="preparedPlayback">Optional immutable actor continuation; null for private fixed rigs.</param>
+    /// <param name="neutralPlaybackUnavailableReason">Explanation retained when continuation is unavailable.</param>
+    /// <param name="characterSkeleton">Exact selected private rig, or null for ordinary authored-name binding.</param>
+    /// <returns>A new immutable binding with copied fixed sample lanes and shared immutable source/sampler data.</returns>
+    /// <exception cref="ArgumentNullException">A required source or destination list is null.</exception>
+    /// <exception cref="ArgumentException">The prepared source identity is empty.</exception>
+    /// <exception cref="InvalidDataException">Source binding or prepared transform/float lanes are incomplete or invalid.</exception>
+    /// <exception cref="NotSupportedException">The base animation requires unsupported native binding behavior.</exception>
+    /// <exception cref="OperationCanceledException">The operation was canceled.</exception>
+    /// <remarks>Performs <see cref="CreateCore"/> binding, then linear validation and copying of transform/float
+    /// lanes and destination-map reconstruction. Inputs are unchanged; no stream, archive or GPU ownership transfers.</remarks>
+    private static BethesdaViewerHavokAnimation CreateInitialPoseCore(Havok2010Packfile baseAnimationFile,
+        Havok2010Packfile skeletonFile, IReadOnlyList<BethesdaViewerNode> sceneNodes,
+        ImmutableArray<Havok2010SplineTransform> initialPose, ImmutableArray<float> initialFloatTracks,
+        string sourceDigest, CancellationToken cancellationToken, OriginalSkyrimPoseDefinition? preparedPlayback,
+        string? neutralPlaybackUnavailableReason, Havok2010Skeleton? characterSkeleton)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(sourceDigest);
-        var binding = Create(baseAnimationFile, skeletonFile, sceneNodes, cancellationToken);
+        var binding = CreateCore(baseAnimationFile, skeletonFile, sceneNodes, cancellationToken, characterSkeleton);
         if (initialPose.IsDefault || initialPose.Length != binding.Skeleton.Bones.Length ||
             initialFloatTracks.IsDefault || initialFloatTracks.Length != binding.floatNodes.Length)
         {
@@ -297,6 +368,56 @@ internal sealed class BethesdaViewerHavokAnimation
             neutralPlaybackUnavailableReason: neutralPlaybackUnavailableReason);
     }
 
+    /// <summary>Copies this actor binding with one complete, disjoint, fixed private rig under the exact actor mount.</summary>
+    /// <param name="attachment">Borrowed immutable fixed binding with its own complete, disjoint destinations.</param>
+    /// <param name="sceneNodes">Borrowed parent-first scene used to validate ownership and mount ancestry.</param>
+    /// <param name="mountNode">Exact actor-mapped node under which every private destination must descend.</param>
+    /// <returns>A new composite retaining shared immutable source data; neither input binding is changed.</returns>
+    /// <exception cref="ArgumentNullException">The attachment is null.</exception>
+    /// <exception cref="InvalidDataException">Destinations overlap, are incomplete, or escape the supplied mount.</exception>
+    /// <exception cref="NotSupportedException">The attachment has clocks, visibility tracks or nested attachments.</exception>
+    /// <remarks>Checks each private destination against existing owners and walks its ancestry to the mount,
+    /// then rebuilds destination maps for the returned binding. Work scales with private bone count times
+    /// hierarchy depth plus scene-node count times attachment count; additional storage is linear in
+    /// node/track/attachment counts. No source payload, archive lease or GPU resource is copied or acquired.</remarks>
+    internal BethesdaViewerHavokAnimation WithFixedAttachment(BethesdaViewerHavokAnimation attachment,
+        IReadOnlyList<BethesdaViewerNode> sceneNodes, int mountNode)
+    {
+        ArgumentNullException.ThrowIfNull(attachment);
+        if (sceneNodes.Count != NodeCount || attachment.NodeCount != NodeCount ||
+            (uint)mountNode >= (uint)NodeCount || nodeBones[mountNode] < 0 ||
+            attachment.BoundNodeIndices.Length != attachment.Skeleton.Bones.Length ||
+            attachment.BoundNodeIndices.Any(WritesNode))
+            throw new InvalidDataException("A private rig must completely and exclusively own its node destinations under an actor mount.");
+        if (!attachment.IsInitialPose || attachment._neutralDefinition is not null ||
+            !attachment.VisibilityNodeIndices.IsEmpty || !attachment._fixedAttachments.IsEmpty)
+            throw new NotSupportedException("Only an independently prepared fixed private rig without visibility tracks is supported.");
+        foreach (var node in attachment.BoundNodeIndices)
+        {
+            var ancestor = node;
+            while (ancestor != mountNode)
+            {
+                var parent = sceneNodes[ancestor].ParentIndex ?? -1;
+                if (parent < 0 || parent >= ancestor)
+                    throw new InvalidDataException("A private rig destination escapes its parent-first actor mount.");
+                ancestor = parent;
+            }
+        }
+        return new(Skeleton, sampler, trackBones, nodeBones, floatNodes, nodeScales, RootNodeIndex,
+            AnchorNodeIndex, Duration, SourceDigest + ":fixed:" + attachment.SourceDigest, initialSample,
+            _neutralDefinition, _neutralPlaybackSelected, NeutralPosePlaybackUnavailableReason,
+            [.. _fixedAttachments, attachment]);
+    }
+
+    /// <summary>Whether this binding writes a local transform, including explicitly owned private rigs.</summary>
+    /// <param name="nodeIndex">Scene destination index in the half-open range zero through <see cref="NodeCount"/>.</param>
+    /// <returns>True when the actor or one retained private rig owns the destination's local transform.</returns>
+    /// <exception cref="IndexOutOfRangeException">The index is outside this binding's destination extent.</exception>
+    /// <remarks>Reads immutable ownership maps without changing them. The actor lookup is constant-time;
+    /// a miss scans at most the retained attachment count and does not read source or scene payloads.</remarks>
+    internal bool WritesNode(int nodeIndex) => nodeBones[nodeIndex] >= 0 ||
+        _fixedAttachments.Any(attachment => attachment.nodeBones[nodeIndex] >= 0);
+
     /// <summary>Returns a node's HKX bone index, or minus one for a retained native attachment.</summary>
     internal int BoneForNode(int nodeIndex) => nodeBones[nodeIndex];
 
@@ -323,6 +444,32 @@ internal sealed class BethesdaViewerHavokAnimation
         if (nodeLocals.Length < NodeCount || nodeVisibility.Length < NodeCount ||
             sample.Transforms.Length != trackBones.Length || sample.Floats.Length != floatNodes.Length)
             throw new InvalidDataException("A composed HKX sample must retain its complete source tracks and native destinations.");
+        ApplyLocals(sample, nodeLocals);
+        foreach (var attachment in _fixedAttachments)
+            attachment.ApplyLocals(attachment.initialSample!, nodeLocals);
+        nodeVisibility[..NodeCount].Fill(true);
+        for (var track = 0; track < floatNodes.Length; track++)
+        {
+            // TESV BShkVisibilityController::Sync sets AppCulled exactly when the finite float is zero.
+            // Unwritten slots carry the engine's sentinel, not an invented application of referenceFloats.
+            var value = sample.Floats[track];
+            if (!float.IsFinite(value))
+            {
+                throw new InvalidDataException("HKX visibility produced a nonfinite value.");
+            }
+            nodeVisibility[floatNodes[track]] = value != 0f;
+        }
+    }
+
+    /// <summary>Writes only this rig's transforms; private application must not reset actor visibility.</summary>
+    /// <param name="sample">Borrowed complete transform sample already validated for this binding's track extent.</param>
+    /// <param name="nodeLocals">Caller-owned output storage covering every scene node; only this rig's mapped entries are written.</param>
+    /// <exception cref="InvalidDataException">A sampled transform cannot form a finite supported native basis.</exception>
+    /// <remarks>The caller validates sample and output extents. Work is linear in transform-track plus scene-node
+    /// count, using constant auxiliary storage. Samples are retained unchanged, NIF uniform scale is preserved,
+    /// and this method neither resets visibility nor owns the output buffer.</remarks>
+    private void ApplyLocals(Havok2010SplineSample sample, Span<Matrix4x4> nodeLocals)
+    {
         for (var track = 0; track < trackBones.Length; track++)
         {
             var transform = sample.Transforms[track];
@@ -340,18 +487,6 @@ internal sealed class BethesdaViewerHavokAnimation
                     new Vector3(transform.Translation.X, transform.Translation.Y, transform.Translation.Z),
                     transform.Rotation, nodeScales[node]);
             }
-        }
-        nodeVisibility[..NodeCount].Fill(true);
-        for (var track = 0; track < floatNodes.Length; track++)
-        {
-            // TESV BShkVisibilityController::Sync sets AppCulled exactly when the finite float is zero.
-            // Unwritten slots carry the engine's sentinel, not an invented application of referenceFloats.
-            var value = sample.Floats[track];
-            if (!float.IsFinite(value))
-            {
-                throw new InvalidDataException("HKX visibility produced a nonfinite value.");
-            }
-            nodeVisibility[floatNodes[track]] = value != 0f;
         }
     }
 
