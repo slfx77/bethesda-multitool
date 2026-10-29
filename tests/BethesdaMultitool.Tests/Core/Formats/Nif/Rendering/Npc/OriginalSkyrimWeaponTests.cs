@@ -194,6 +194,58 @@ public sealed class OriginalSkyrimWeaponTests
         Assert.All(scene.MeshParts, part => Assert.Null(part.Skin));
     }
 
+    /// <summary>Qualified physical weapons retain their exact sheathed mount and rigid source transforms instead of using the sword mount.</summary>
+    /// <param name="subtype">The original physical WEAP subtype.</param>
+    /// <param name="mountName">Its independently established skeleton mount.</param>
+    [Theory]
+    [InlineData(3, "WeaponAxe")]
+    [InlineData(4, "WeaponMace")]
+    [InlineData(5, "WeaponBack")]
+    [InlineData(6, "WeaponBack")]
+    public void PhysicalWeaponsRetainTheirExactMountAndSourceGeometry(int subtype, string mountName)
+    {
+        var type = (OriginalSkyrimWeaponType)subtype;
+        var mountWorld = Matrix4x4.CreateRotationX(0.6f) * Matrix4x4.CreateTranslation(20, 30, 40);
+        var swordWorld = Matrix4x4.CreateTranslation(-100, -200, -300);
+        var visual = new WeaponVisual
+        {
+            IsVisible = true, MeshPath = "weapon.nif", SkyrimWeaponType = type,
+            AttachmentMode = WeaponAttachmentMode.HolsterPose
+        };
+        var plan = OriginalSkyrimWeaponAttachment.CreatePlan(visual, new NpcSkeletonComposition
+        {
+            SkeletonNifPath = "skeleton.nif",
+            WeaponAttachmentBones = new Dictionary<string, Matrix4x4>
+                { [mountName] = mountWorld, ["WeaponSword"] = swordWorld }
+        });
+        Assert.Equal(mountName, plan.AttachmentNodeName);
+        Assert.Equal(mountWorld, plan.MainAttachmentTransform);
+        Assert.Null(plan.AttachmentOmitReason);
+        Assert.Null(plan.HolsterPose);
+        Assert.NotNull(OriginalSkyrimWeaponAttachment.CreatePlan(visual, new NpcSkeletonComposition
+        {
+            SkeletonNifPath = "skeleton.nif",
+            WeaponAttachmentBones = new Dictionary<string, Matrix4x4> { ["WeaponSword"] = swordWorld }
+        }).AttachmentOmitReason);
+
+        var bytes = OriginalSkyrimWeaponTestFixture.Create(mountName);
+        var info = Assert.IsType<NifInfo>(NifParser.Parse(bytes));
+        var scene = new GlbScene();
+        var mount = scene.AddNode(mountName, 0, mountWorld, mountWorld, GlbNodeKind.Skeleton);
+        var sword = scene.AddNode("WeaponSword", 0, swordWorld, swordWorld, GlbNodeKind.Skeleton);
+        OriginalSkyrimWeaponAttachment.Add(scene, bytes, info, NifExportExtractor.Extract(bytes, info),
+            "weapon.nif", type, new Dictionary<string, int> { [mountName] = mount, ["WeaponSword"] = sword });
+        var blade = Assert.Single(scene.MeshParts, part => part.Name == "Blade");
+        var bladeNode = scene.Nodes[blade.NodeIndex!.Value];
+        Assert.Equal(mount, scene.Nodes[bladeNode.ParentIndex!.Value].ParentIndex);
+        AssertNear(Vector3.Transform(new Vector3(-1, 6, 11), mountWorld), bladeNode.WorldTransform.Translation);
+        Assert.Equal(new float[] { 0, 0, 0, 2, 0, 0, 0, 3, 0 }, blade.Submesh.Positions);
+        Assert.Equal(new ushort[] { 0, 1, 2 }, blade.Submesh.Triangles);
+        Assert.Equal("weapon.nif", blade.Submesh.SourceNifPath);
+        Assert.Equal(1, blade.Submesh.SourceBlockIndex);
+        Assert.Null(blade.Skin);
+    }
+
     /// <summary>Unsupported authored metadata fails before any attachment nodes are published.</summary>
     [Theory]
     [InlineData("WeaponDagger", 0x0Eu)]

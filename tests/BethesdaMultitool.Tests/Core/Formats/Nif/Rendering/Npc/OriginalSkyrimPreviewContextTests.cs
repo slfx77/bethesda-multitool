@@ -110,12 +110,16 @@ public sealed class OriginalSkyrimPreviewContextTests
             Prepare(Plan(weight: 100), Multiplier(multiplier)).Context).WeaponAdjustment);
     }
 
-    /// <summary>Sheathing does not change the selected sword or dagger's original behavior hand type.</summary>
+    /// <summary>Sheathing preserves each qualified physical weapon's original behavior hand type.</summary>
     /// <param name="scenario">The admitted selected weapon fixture.</param>
     /// <param name="expectedType">Its independently known original WEAP subtype.</param>
     [Theory]
     [InlineData(null, 1)]
     [InlineData("dagger", 2)]
+    [InlineData("axe", 3)]
+    [InlineData("mace", 4)]
+    [InlineData("two-hand-sword", 5)]
+    [InlineData("two-hand-axe", 6)]
     public void SelectedHolsteredWeaponRetainsOriginalHandType(string? scenario, int expectedType)
     {
         var context = Assert.IsType<OriginalSkyrimPreviewContext>(Prepare(Plan(weapon: Sword(scenario)), Multiplier(.5f)).Context);
@@ -141,10 +145,6 @@ public sealed class OriginalSkyrimPreviewContextTests
     [Theory]
     [InlineData("shield")]
     [InlineData("bow")]
-    [InlineData("axe")]
-    [InlineData("mace")]
-    [InlineData("two-hand-sword")]
-    [InlineData("two-hand-axe")]
     [InlineData("staff")]
     [InlineData("crossbow")]
     [InlineData("dagger-ammo")]

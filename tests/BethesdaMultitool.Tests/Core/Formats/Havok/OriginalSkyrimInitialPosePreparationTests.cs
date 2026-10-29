@@ -43,16 +43,21 @@ public sealed class OriginalSkyrimInitialPosePreparationTests
     }
 
     /// <summary>Actor input wins at the root and child graph defaults cannot reset linked root variables.</summary>
-    /// <param name="rightHand">The qualified sword or dagger hand type, selecting a distinct authored child slot.</param>
+    /// <param name="rightHand">A qualified physical weapon type selecting its own authored child slot.</param>
     [Theory]
     [InlineData(1)]
     [InlineData(2)]
+    [InlineData(3)]
+    [InlineData(4)]
+    [InlineData(5)]
+    [InlineData(6)]
     public void ReferencesRetainActorAndRootVariablePrecedence(int rightHand)
     {
         var root = Graph(100, Object(100, "hkbManualSelectorGenerator"), Object(110, "hkbBehaviorReferenceGenerator")) with
         {
             ManualSelectors = [new(A(100), A(500), "hands",
-                rightHand == 1 ? [A(999), A(110)] : [A(999), A(999), A(110)], 0)],
+                Enumerable.Repeat<Havok2010Address?>(A(999), rightHand + 1).ToImmutableArray()
+                    .SetItem(rightHand, A(110)), 0)],
             VariableBindingSets = [new(A(500), [new("selectedGeneratorIndex", 6, -1, 0)], -1)],
             BehaviorReferences = [new(A(110), null, "child", "child.hkx")]
         };
@@ -71,14 +76,10 @@ public sealed class OriginalSkyrimInitialPosePreparationTests
         Assert.Equal(4, result.SelectionTrace.Length);
     }
 
-    /// <summary>Adding dagger support does not admit other equipment contexts or read their unqualified graph sources.</summary>
+    /// <summary>Qualified physical weapons do not admit other equipment contexts or read their unqualified graph sources.</summary>
     /// <param name="rightHand">An unsupported raw hand type.</param>
     [Theory]
     [InlineData(-1)]
-    [InlineData(3)]
-    [InlineData(4)]
-    [InlineData(5)]
-    [InlineData(6)]
     [InlineData(7)]
     [InlineData(8)]
     [InlineData(9)]
