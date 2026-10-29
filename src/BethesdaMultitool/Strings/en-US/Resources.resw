@@ -2726,6 +2726,9 @@ Creature type: {3}</value></data>
   <data name="Cli_WorldTerrain_Input" xml:space="preserve"><value>Original ESM/ESP source; optional explicit load order uses the existing Fallout 3/New Vegas selection policy</value></data>
   <data name="Cli_WorldTerrain_Cells" xml:space="preserve"><value>Cells per side (1-32, default 4); neighboring cell metadata supplies texture-edge context only</value></data>
   <data name="Cli_WorldTerrain_Size" xml:space="preserve"><value>Square PNG width and height in pixels (64-4096, default 1024)</value></data>
+  <data name="Cli_WorldTerrain_Water" xml:space="preserve"><value>Include CELL water using the native orthographic export path; omitted by default. Water animation is held at time zero.</value></data>
+  <data name="Cli_WorldTerrain_WaterResult" xml:space="preserve"><value>CELL water: {0} admitted, {1} drawn; {2} resident authored textures. Pipeline: {3}; technique: {4}; limitation: {5}.</value></data>
+  <data name="Cli_WorldTerrain_WaterScope" xml:space="preserve"><value>Native orthographic capture with neutral lighting and CELL water at time zero. Uses the viewer's orthographic water fallback, without perspective refraction or reflected scene content. Placed geometry appears only with render world; NIF water geometry remains omitted. Weather geometry, noon/night lighting, runtime state and game-pixel parity are not captured.</value></data>
   <data name="Cli_WorldTerrain_Textures" xml:space="preserve"><value>Texture archives in declared priority order; replaces discovery. Otherwise use selected-source loose files and archives through the existing discovery policy</value></data>
   <data name="Cli_WorldTerrain_Unavailable" xml:space="preserve"><value>Native terrain capture requires the Windows build; this portable build does not open inputs or create outputs.</value></data>
   <data name="Cli_WorldTerrain_Loading" xml:space="preserve"><value>Loading terrain source...</value></data>

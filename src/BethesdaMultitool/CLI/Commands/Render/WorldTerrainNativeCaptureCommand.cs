@@ -34,6 +34,7 @@ internal static class WorldTerrainNativeCaptureCommand
         var y = new Option<int>("--y") { Required = true, Description = CliText.Get("Cli_WorldPreview_Y") };
         var cells = new Option<int>("--cells") { DefaultValueFactory = _ => 4, Description = CliText.Get("Cli_WorldTerrain_Cells") };
         var size = new Option<int>("--size") { DefaultValueFactory = _ => 1024, Description = CliText.Get("Cli_WorldTerrain_Size") };
+        var water = new Option<bool>("--water") { Description = CliText.Get("Cli_WorldTerrain_Water") };
         var imageSpace = new Option<string>("--imagespace")
         {
             DefaultValueFactory = _ => "none", Description = CliText.Get("Cli_WorldTerrain_ImageSpace")
@@ -52,7 +53,7 @@ internal static class WorldTerrainNativeCaptureCommand
         };
         var allowMissing = LoadOrderOptions.CreateAllowMissingMastersOption();
         command.Arguments.Add(input);
-        foreach (var option in new Option[] { output, world, x, y, cells, size, imageSpace, textures, loadOrder, allowMissing })
+        foreach (var option in new Option[] { output, world, x, y, cells, size, water, imageSpace, textures, loadOrder, allowMissing })
         {
             command.Options.Add(option);
         }
@@ -70,7 +71,7 @@ internal static class WorldTerrainNativeCaptureCommand
                     parsed.GetValue(x), parsed.GetValue(y), parsed.GetValue(cells), parsed.GetValue(size),
                     parsed.GetValue(textures), parsed.GetValue(loadOrder), parsed.GetValue(allowMissing),
                     parsed.GetValue(imageSpace)!, token, includeReferences,
-                    includeReferences ? parsed.GetValue(meshes) : null);
+                    includeReferences ? parsed.GetValue(meshes) : null, parsed.GetValue(water));
 #else
                 Console.Error.WriteLine(CliText.Get("Cli_WorldTerrain_Unavailable"));
                 return Task.FromResult(2);
@@ -163,10 +164,11 @@ internal static class WorldTerrainNativeCaptureCommand
     /// <param name="token">Cancellation during source loading, native work and publication.</param>
     /// <param name="includeReferences">Whether this is the world command, which includes placed geometry.</param>
     /// <param name="meshArchives">Explicit ordered mesh archives, or null for established discovery.</param>
+    /// <param name="includeWater">Explicitly includes CELL water using the native orthographic export policy.</param>
     /// <returns>Zero for a published PNG, one for failure, two for unsupported input and 130 for cancellation.</returns>
     private static async Task<int> RunAsync(string input, string output, string selector, int x, int y, int cells,
         int imageSize, string[]? textureArchives, string[]? loadOrder, bool allowMissing,
-        string imageSpaceSelector, CancellationToken token, bool includeReferences, string[]? meshArchives)
+        string imageSpaceSelector, CancellationToken token, bool includeReferences, string[]? meshArchives, bool includeWater)
     {
         UnifiedAnalysisResult? loaded = null;
         try
@@ -200,6 +202,8 @@ internal static class WorldTerrainNativeCaptureCommand
             var imageSpaceContext = new WorldTerrainImageSpaceContext(records.Game, world, records.Worldspaces,
                 records.ImageSpaces, imageSpaceSelector)
             { Climates = records.Climate, Weathers = records.Weather, Modifiers = records.ImageSpaceModifiers };
+            var waterContext = includeWater ? new WorldWaterCaptureContext(records.Game, world, records.Worldspaces,
+                records.Water.ToDictionary(record => record.FormId), region, x, y, cells, token) : null;
             WorldReferenceCaptureContext? references = null;
             if (includeReferences)
             {
@@ -215,7 +219,7 @@ internal static class WorldTerrainNativeCaptureCommand
             var transferredSource = loaded;
             loaded = null;
             var captured = WorldTerrainNativeCapture12.Capture(region, records.Game, landTextures, textureSets,
-                texturePlan, imageSize, x, y, cells, imageSpaceContext, transferredSource, token, references);
+                texturePlan, imageSize, x, y, cells, imageSpaceContext, transferredSource, token, references, waterContext);
             token.ThrowIfCancellationRequested();
             await WorldPreviewCommand.SaveRgbaAsync(captured.Image.Pixels, captured.Image.Width, captured.Image.Height,
                 output, token);
@@ -263,7 +267,13 @@ internal static class WorldTerrainNativeCaptureCommand
                         asset.SourcePath, asset.VirtualPath, asset.MountIndex, asset.Occurrence, receipt.PayloadSha256 ?? "-"));
                 }
             }
-            Console.WriteLine(CliText.Get(includeReferences ? "Cli_WorldNative_Scope" : "Cli_WorldTerrain_Scope"));
+            if (captured.Water is { } water)
+            {
+                Console.WriteLine(CliText.Format("Cli_WorldTerrain_WaterResult", water.AdmittedCells, water.DrawnCells,
+                    water.TextureCount, water.Pipeline ?? "-", water.Technique ?? "-", water.Limitation ?? "-"));
+            }
+            Console.WriteLine(CliText.Get(includeWater ? "Cli_WorldTerrain_WaterScope" :
+                includeReferences ? "Cli_WorldNative_Scope" : "Cli_WorldTerrain_Scope"));
             Console.WriteLine(CliText.Format("Cli_WorldTerrain_Output", Path.GetFullPath(output)));
             return 0;
         }
