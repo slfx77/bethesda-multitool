@@ -136,6 +136,26 @@ public class ScriptBytecodeByteOrderSelectorTests
     }
 
     [Fact]
+    public void Select_Fallout3NoLongerNamesFnvOnlyOpcodes()
+    {
+        // 0x1238 is New Vegas's SetReputation, past Fallout 3's last game command 0x1237 (FO3-IDENTITY C13). New Vegas
+        // names it little-endian; Fallout 3's own table names neither reading, so the caller's default stands.
+        var bytecode = Convert.FromHexString("38120000");
+
+        var newVegas = ScriptBytecodeByteOrderSelector.Select(
+            bytecode, [], [], true, ScriptBytecodeByteOrderEvidence.AmbiguousContainerFallback,
+            BethesdaGame.FalloutNewVegas);
+        var fallout3 = ScriptBytecodeByteOrderSelector.Select(
+            bytecode, [], [], true, ScriptBytecodeByteOrderEvidence.AmbiguousContainerFallback,
+            BethesdaGame.Fallout3);
+
+        Assert.False(newVegas.IsBigEndian);
+        Assert.Equal(ScriptBytecodeByteOrderEvidence.FewerUnknownOpcodes, newVegas.Evidence);
+        Assert.True(fallout3.IsBigEndian);
+        Assert.Equal(ScriptBytecodeByteOrderEvidence.AmbiguousContainerFallback, fallout3.Evidence);
+    }
+
+    [Fact]
     public void Select_UnidentifiedGame_WalksWithTheFalloutCommandTable()
     {
         // An empty table would make every function opcode unknown in both orders; Unknown walks

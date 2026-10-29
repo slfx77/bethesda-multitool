@@ -75,8 +75,10 @@ public sealed class FnvPcSpeechHeadMotionTests
     }
 
     /// <summary>Only the three copied head targets change; the source grid and existing face-track policy are retained.</summary>
-    [Fact]
-    public void PreparationScalesOnlyCopiedHeadTargets()
+    [Theory]
+    [InlineData(false, "fnv-pc-1.4-witnessed-head-defaults-2.0")]
+    [InlineData(true, "fo3-pc-1.7.0.4-witnessed-head-defaults-2.0")]
+    public void PreparationScalesOnlyCopiedHeadTargets(bool fallout3, string profile)
     {
         var values = new float[LipSpeechFixture.Channels];
         Array.Fill(values, 0.25f);
@@ -86,8 +88,9 @@ public sealed class FnvPcSpeechHeadMotionTests
         values[32] = 0.25f;
         var original = (float[])values.Clone();
         var timeline = LipSpeechFixture.Wrap(-5, values);
-        var schedule = LipSpeechSchedule.CreateWitnessedFnvPcHeadDefaults(timeline, 0.17f,
-            TestContext.Current.CancellationToken);
+        var schedule = fallout3
+            ? LipSpeechSchedule.CreateWitnessedFallout3PcHeadDefaults(timeline, 0.17f, TestContext.Current.CancellationToken)
+            : LipSpeechSchedule.CreateWitnessedFnvPcHeadDefaults(timeline, 0.17f, TestContext.Current.CancellationToken);
 
         Assert.Equal(original, values);
         for (var channel = 0; channel < 30; channel++)
@@ -99,7 +102,7 @@ public sealed class FnvPcSpeechHeadMotionTests
         Assert.Equal(-3f, schedule.GetKeyframeTarget(1, 31));
         Assert.Equal(0.5f, schedule.GetKeyframeTarget(1, 32));
         Assert.Equal(336, schedule.AudioDelayMilliseconds);
-        Assert.Equal("fnv-pc-1.4-witnessed-head-defaults-2.0", schedule.HeadTrackProfileId);
+        Assert.Equal(profile, schedule.HeadTrackProfileId);
         Array.Fill(values, 0f);
         Assert.Equal(2f, schedule.GetKeyframeTarget(1, 30));
         Assert.Equal(0f, schedule.GetKeyframeTarget(0, 30));
@@ -107,11 +110,15 @@ public sealed class FnvPcSpeechHeadMotionTests
     }
 
     /// <summary>Interpolation sees the scaled target; the current-angle clamp is applied only by quaternion conversion.</summary>
-    [Fact]
-    public void ScaledTargetIsInterpolatedBeforeTheCurrentAngleClamp()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ScaledTargetIsInterpolatedBeforeTheCurrentAngleClamp(bool fallout3)
     {
-        var schedule = LipSpeechSchedule.CreateWitnessedFnvPcHeadDefaults(
-            LipSpeechFixture.WithSample(0, 1, 0, 30, 1f), 0f, TestContext.Current.CancellationToken);
+        var timeline = LipSpeechFixture.WithSample(0, 1, 0, 30, 1f);
+        var schedule = fallout3
+            ? LipSpeechSchedule.CreateWitnessedFallout3PcHeadDefaults(timeline, 0f, TestContext.Current.CancellationToken)
+            : LipSpeechSchedule.CreateWitnessedFnvPcHeadDefaults(timeline, 0f, TestContext.Current.CancellationToken);
         var weights = new float[LipSpeechFixture.Channels];
         var head = 0;
         var elapsed = 0d;
@@ -153,6 +160,23 @@ public sealed class FnvPcSpeechHeadMotionTests
         var source = LipSpeechFixture.WithSample(0, 1, 0, 31, value);
         Assert.Throws<NotSupportedException>(() => LipSpeechSchedule.CreateWitnessedFnvPcHeadDefaults(source, 0f));
         Assert.Equal(BitConverter.SingleToInt32Bits(value), BitConverter.SingleToInt32Bits(source.GetValue(0, 31)));
+    }
+
+    /// <summary>The FO3 factory retains flags-1, finite-target and cancellation admission instead of borrowing another profile.</summary>
+    [Fact]
+    public void Fallout3DefaultsRefuseUnqualifiedGridsAndOverflowWithoutChangingInput()
+    {
+        var source = LipSpeechFixture.WithSample(0, 1, 0, 31, 2e38f);
+        Assert.Throws<NotSupportedException>(() => LipSpeechSchedule.CreateWitnessedFallout3PcHeadDefaults(source, 0f));
+        Assert.Equal(2e38f, source.GetValue(0, 31));
+        Assert.Throws<NotSupportedException>(() => LipSpeechSchedule.CreateWitnessedFallout3PcHeadDefaults(
+            new LipTimeline(156, 152, 1, 0, new float[33], 0x0D), 0f));
+        Assert.Throws<ArgumentNullException>(() => LipSpeechSchedule.CreateWitnessedFallout3PcHeadDefaults(null!, 0f));
+        using var canceled = new CancellationTokenSource();
+        canceled.Cancel();
+        var error = Assert.Throws<OperationCanceledException>(() => LipSpeechSchedule.CreateWitnessedFallout3PcHeadDefaults(
+            LipSpeechFixture.Blank(0, 1), 0f, canceled.Token));
+        Assert.Equal(canceled.Token, error.CancellationToken);
     }
 
     /// <summary>These numeric tuples come from the retained native 00A6E1F0 execution, in its yaw/roll/pitch order.</summary>

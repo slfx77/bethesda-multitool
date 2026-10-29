@@ -34,7 +34,7 @@ internal sealed class ActorSpeechPlayback
     /// <summary>Selects source scheduling and head-target arithmetic; scene and renderer admission remain the caller's responsibility.</summary>
     private ActorSpeechPlayback(long sourceGeneration, LipTimeline timeline, SpeechDelayResolution speechDelay,
         ActorSpeechRig rig, int updatesPerSecond, bool originalSkyrim, FnvSpeechHeadSettings? headSettings,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, bool fallout3HeadDefaults = false)
     {
         ArgumentNullException.ThrowIfNull(timeline);
         ArgumentNullException.ThrowIfNull(speechDelay);
@@ -50,7 +50,9 @@ internal sealed class ActorSpeechPlayback
         _rig = rig;
         FnvHeadSettings = headSettings;
         var schedule = headSettings is not null
-            ? LipSpeechSchedule.CreateWitnessedFnvPcHeadSettings(timeline, delay, headSettings, cancellationToken)
+            ? fallout3HeadDefaults
+                ? LipSpeechSchedule.CreateWitnessedFallout3PcHeadDefaults(timeline, delay, cancellationToken)
+                : LipSpeechSchedule.CreateWitnessedFnvPcHeadSettings(timeline, delay, headSettings, cancellationToken)
             : originalSkyrim
                 ? LipSpeechSchedule.CreateOriginalSkyrim(timeline, delay, cancellationToken)
                 : LipSpeechSchedule.Create(timeline, delay, cancellationToken);
@@ -71,7 +73,8 @@ internal sealed class ActorSpeechPlayback
     /// not establish any head-bone target.</summary>
     internal string? HeadTrackProfileId { get; }
 
-    /// <summary>The settings snapshot actually used for admitted FNV head targets; null for every other profile.</summary>
+    /// <summary>The numerical settings used by admitted FO3/FNV head targets; only FNV accepts an explicit INI snapshot.</summary>
+    /// <remarks>FO3 reuses the immutable 2/2/2 values; HeadTrackProfileId retains its distinct engine witness.</remarks>
     internal FnvSpeechHeadSettings? FnvHeadSettings { get; }
 
     /// <summary>The complete replay steps retained by the existing cursor, excluding fractional transport samples.</summary>
@@ -95,20 +98,29 @@ internal sealed class ActorSpeechPlayback
         ArgumentNullException.ThrowIfNull(prepared);
         cancellationToken.ThrowIfCancellationRequested();
         if (sourceGeneration != prepared.SourceGeneration)
+        {
             throw new InvalidOperationException("The prepared speech actor belongs to a different source generation.");
+        }
         if (headSettings is not null && (selectedSources.Records.Game != BethesdaGame.FalloutNewVegas || prepared.HeadTarget is null))
+        {
             throw new NotSupportedException("Explicit FNV head settings require the selected source-bound FNV PC head target.");
+        }
         if (prepared.HeadTarget is not { } target)
+        {
             return Prepare(sourceGeneration, selectedSources, timeline, prepared.Rig, updatesPerSecond, cancellationToken);
+        }
         target.ValidateSource(prepared.Scene, sourceGeneration, cancellationToken);
         var identity = ActorSourceIdentity.FromSelectedView(selectedSources);
-        if (selectedSources.Records.Game != BethesdaGame.FalloutNewVegas ||
+        var game = selectedSources.Records.Game;
+        if (game is not (BethesdaGame.Fallout3 or BethesdaGame.FalloutNewVegas) || prepared.Scene.Game != game ||
             !Equals(target.Source, identity.ResolveWinningRecord?.Invoke(target.Source.LoadOrderFormId)) ||
             !Equals(target.NpcSource, identity.ResolveWinningRecord?.Invoke(target.NpcFormId)))
-            throw new InvalidOperationException("The prepared head target does not belong to the selected FNV plugin sources.");
+        {
+            throw new InvalidOperationException("The prepared head target does not belong to the selected game's plugin sources.");
+        }
         return new ActorSpeechPlayback(sourceGeneration, timeline,
             selectedSources.ResolveSpeechDelay(cancellationToken), prepared.Rig, updatesPerSecond, false,
-            headSettings ?? FnvSpeechHeadSettings.Defaults, cancellationToken);
+            headSettings ?? FnvSpeechHeadSettings.Defaults, cancellationToken, fallout3HeadDefaults: game == BethesdaGame.Fallout3);
     }
 
     /// <summary>Prepares the witnessed FNV PC engine defaults; the renderer separately requires an exact head target.</summary>
@@ -116,6 +128,13 @@ internal sealed class ActorSpeechPlayback
         SpeechDelayResolution speechDelay, ActorSpeechRig rig, int updatesPerSecond,
         CancellationToken cancellationToken = default) =>
         new(sourceGeneration, timeline, speechDelay, rig, updatesPerSecond, false, FnvSpeechHeadSettings.Defaults, cancellationToken);
+
+    /// <summary>Prepares witnessed FO3 PC defaults; source-bound head admission remains separate from numerical scheduling.</summary>
+    internal static ActorSpeechPlayback CreateWitnessedFallout3PcHeadDefaults(long sourceGeneration, LipTimeline timeline,
+        SpeechDelayResolution speechDelay, ActorSpeechRig rig, int updatesPerSecond,
+        CancellationToken cancellationToken = default) =>
+        new(sourceGeneration, timeline, speechDelay, rig, updatesPerSecond, false, FnvSpeechHeadSettings.Defaults,
+            cancellationToken, fallout3HeadDefaults: true);
 
     /// <summary>Samples the actor at the native audio clock without accumulating deformation between frames.</summary>
     /// <param name="sourceGeneration">The still-current source opening.</param>

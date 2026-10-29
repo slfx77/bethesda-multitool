@@ -30,8 +30,7 @@ public sealed class ActorSpeechHeadRetailTests(ITestOutputHelper output)
         BucketBTestGuard.SkipUnlessEnabled();
         var token = TestContext.Current.CancellationToken;
         var master = RealAssetPaths.Masters.FalloutNv();
-        var voiceArchive = RealAssetPaths.SteamGameFile("Fallout New Vegas", @"Data\Fallout - Voices1.bsa",
-            @"Sample\Builds\Fallout - New Vegas (2022-5-24, Steam - Final)\Data\Fallout - Voices1.bsa");
+        var voiceArchive = RealAssetPaths.SteamGameFile("Fallout New Vegas", @"Data\Fallout - Voices1.bsa");
         Assert.SkipWhen(master is null || voiceArchive is null,
             RealAssetPaths.SkipMessage("Installed FalloutNV.esm and Fallout - Voices1.bsa"));
         Assert.True(string.Equals(Path.GetDirectoryName(master!), Path.GetDirectoryName(voiceArchive!),

@@ -23,13 +23,15 @@ public class ConditionFunctionTableTests
         Assert.Same(ScriptFunctionTable.Get(0x102F), set.Get(0x102F)); // GetItemCount
         Assert.Equal(ScriptFunctionTable.GetName(0x1030), set.GetName(0x1030));
 
-        // FO3 keeps the pre-existing FNV script-opcode compatibility surface, but its raw CTDA
-        // lookup is a separately extracted retail map with FO3-owned definition objects.
+        // FO3 has its own script-opcode table (FO3-IDENTITY R3: Fallout3ScriptFunctionTable, generated from the
+        // retail PC executable) and its raw CTDA lookup is a separately extracted retail map; both own their
+        // definition objects.
         var fallout3 = ScriptFunctionTables.For(BethesdaGame.Fallout3);
         Assert.Equal(BethesdaGame.Fallout3, fallout3.Game);
         Assert.Equal(BethesdaGame.Fallout3, ConditionFunctionTable.For(BethesdaGame.Fallout3).Game);
         Assert.NotSame(set, fallout3);
-        Assert.Same(set.Get(0x102F), fallout3.Get(0x102F));
+        Assert.NotSame(set.Get(0x102F), fallout3.Get(0x102F));
+        Assert.Equal("GetItemCount", fallout3.Get(0x102F)?.Name);
         Assert.Equal(set.GetConditionFunction(0x02F)?.Name,
             fallout3.GetConditionFunction(0x02F)?.Name);
         Assert.NotSame(set.GetConditionFunction(0x02F), fallout3.GetConditionFunction(0x02F));
@@ -136,8 +138,8 @@ public class ConditionFunctionTableTests
         Assert.Same(getDistance, conditions.Get(0x0001));
         Assert.NotSame(fnv.GetConditionFunction(0x0001), getDistance);
 
-        // The script-opcode compatibility table remains separate. Neither a script-only FO3 row nor
-        // a later FNV condition callback can enter FO3's explicit raw-index map through projection.
+        // FO3's own script-opcode table remains separate from its condition map. Neither a script-only FO3 row
+        // nor a later FNV condition callback can enter FO3's explicit raw-index map through projection.
         Assert.Equal("AddItem", scripts.Get(0x1002)?.Name);
         Assert.Null(scripts.GetConditionFunction(0x0002));
         Assert.Equal("GetObjectiveCompleted", scripts.Get(0x11A4)?.Name);

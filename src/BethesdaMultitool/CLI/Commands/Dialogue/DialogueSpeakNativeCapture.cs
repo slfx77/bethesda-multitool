@@ -65,6 +65,24 @@ internal static class DialogueSpeakNativeCapture
         return string.IsNullOrWhiteSpace(request.Output) ? "--gpu requires --output." : null;
     }
 
+    /// <summary>Admits the selected game's native speech input before settings IO; only FNV accepts an explicit INI.</summary>
+    /// <param name="game">The game identified by the loaded original plugin selection.</param>
+    /// <param name="hasFuz">Whether the input is an original cataloged Skyrim FUZ.</param>
+    /// <param name="hasHeadSettings">Whether the caller explicitly selected an INI snapshot.</param>
+    /// <exception cref="NotSupportedException">The game, voice container or settings source is outside the witnessed route.</exception>
+    internal static void ValidateSourceProfile(BethesdaGame game, bool hasFuz, bool hasHeadSettings)
+    {
+        if (game is not (BethesdaGame.Fallout3 or BethesdaGame.FalloutNewVegas or BethesdaGame.Skyrim) ||
+            (game == BethesdaGame.Skyrim) != hasFuz)
+        {
+            throw new NotSupportedException("Native speech requires FO3/FNV PC sources with a LIP, or original Skyrim sources with a cataloged FUZ.");
+        }
+        if (hasHeadSettings && game != BethesdaGame.FalloutNewVegas)
+        {
+            throw new NotSupportedException("Explicit head-settings INI snapshots are supported only for the witnessed FNV PC profile.");
+        }
+    }
+
     /// <summary>Reads the exact cataloged FUZ and its own embedded grid; another voice or LIP is never substituted.</summary>
     internal static (DialogueAudioCandidate Candidate, byte[] Bytes, byte[] LipBytes, LipTimeline Timeline) ReadFuz(
         IGameFileSystem source, string path, CancellationToken cancellationToken)
@@ -148,13 +166,7 @@ internal static class DialogueSpeakNativeCapture
             var selected = await LoadOrderSelectionView.LoadAsync(order, cancellationToken: cancellationToken)
                 .ConfigureAwait(false);
             var originalSkyrim = selected.Records.Game == BethesdaGame.Skyrim;
-            if ((!originalSkyrim && selected.Records.Game != BethesdaGame.FalloutNewVegas) ||
-                originalSkyrim != fuz.HasValue)
-            {
-                throw new NotSupportedException("Native speech requires FNV PC sources with a LIP, or original Skyrim sources with a cataloged FUZ.");
-            }
-            if (originalSkyrim && request.HeadSettingsIni is not null)
-                throw new NotSupportedException(CliText.Get("Cli_DialogueSpeak_HeadSettingsUsage"));
+            ValidateSourceProfile(selected.Records.Game, fuz.HasValue, request.HeadSettingsIni is not null);
             var headSettings = request.HeadSettingsIni is { } settingsPath
                 ? await FnvSpeechHeadSettings.ReadAsync(settingsPath, cancellationToken).ConfigureAwait(false)
                 : null;
@@ -177,7 +189,7 @@ internal static class DialogueSpeakNativeCapture
                 request.UpdatesPerSecond, cancellationToken, headSettings);
             if (!originalSkyrim && (prepared.HeadTarget is null || playback.FnvHeadSettings is null))
             {
-                throw new InvalidDataException("The selected actor has no admitted witnessed FNV head target/profile.");
+                throw new InvalidDataException("The selected actor has no admitted witnessed FO3/FNV head target/profile.");
             }
             var position = TimeSpan.FromSeconds(request.Times[0]);
             var frame = playback.Sample(generation, position, cancellationToken);
@@ -243,9 +255,11 @@ internal static class DialogueSpeakNativeCapture
         writer.WriteString("fidelity", "Source-bound static speech sample; studio rendering, not engine image parity or audio playback.");
         writer.WriteString("profile", playback.HeadTrackProfileId);
         writer.WriteString("profileSource", fuz is null
-            ? playback.FnvHeadSettings?.SourcePath is null
-                ? "Witnessed FNV PC engine defaults 2.0; no selected INI input."
-                : "Witnessed FNV PC axis mapping with one explicit INI snapshot; automatic installation precedence is not inferred."
+            ? prepared.Scene.Game == BethesdaGame.Fallout3
+                ? "Witnessed FO3 PC 1.7.0.4 engine defaults 2.0; selected INI overrides are not reproduced."
+                : playback.FnvHeadSettings?.SourcePath is null
+                    ? "Witnessed FNV PC engine defaults 2.0; no selected INI input."
+                    : "Witnessed FNV PC axis mapping with one explicit INI snapshot; automatic installation precedence is not inferred."
             : "Original Skyrim LE witnessed modifier defaults 2.0 and exact authored morphs; selected INI overrides and head-bone motion are not reproduced.");
         if (playback.FnvHeadSettings is { } headSettings) WriteHeadSettings(writer, headSettings);
         writer.WriteString("lip", lip.Locator);

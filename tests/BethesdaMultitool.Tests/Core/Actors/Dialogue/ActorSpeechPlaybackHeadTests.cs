@@ -138,13 +138,15 @@ public sealed class ActorSpeechPlaybackHeadTests
             TestContext.Current.CancellationToken).HeadTransformWeights.ToArray());
     }
 
-    [Fact]
-    public void ExactPreparedHeadTargetSelectsProfileAndRetainsTheSelectedTiming()
+    [Theory]
+    [InlineData(BethesdaGame.FalloutNewVegas, "fnv-pc-1.4-witnessed-head-defaults-2.0")]
+    [InlineData(BethesdaGame.Fallout3, "fo3-pc-1.7.0.4-witnessed-head-defaults-2.0")]
+    public void ExactPreparedHeadTargetSelectsProfileAndRetainsTheSelectedTiming(BethesdaGame game, string profile)
     {
-        var selected = Selection();
+        var selected = Selection(game);
         var source = SpeechRigFixture.Head();
         var rig = Rig(source);
-        var scene = Scene();
+        var scene = Scene(game);
         var target = HeadTarget(selected, scene);
         var prepared = PrepareScene(scene, rig, source, target);
         var playback = ActorSpeechPlayback.Prepare(Generation, selected, Timeline(), prepared, 30,
@@ -152,7 +154,8 @@ public sealed class ActorSpeechPlaybackHeadTests
 
         Assert.Same(target, prepared.HeadTarget);
         Assert.Same(rig, playback.Rig);
-        Assert.Equal("fnv-pc-1.4-witnessed-head-defaults-2.0", playback.HeadTrackProfileId);
+        Assert.Equal(profile, playback.HeadTrackProfileId);
+        Assert.Same(FnvSpeechHeadSettings.Defaults, playback.FnvHeadSettings);
         Assert.Equal(0f, playback.SpeechDelay.Value);
         Assert.Equal(selected.Order.Entries[0].Path, playback.SpeechDelay.Winner!.SourceName);
         var peak = playback.Sample(Generation, Peak, TestContext.Current.CancellationToken);
@@ -164,21 +167,25 @@ public sealed class ActorSpeechPlaybackHeadTests
     }
 
     [Theory]
-    [InlineData("generation")]
-    [InlineData("game")]
-    [InlineData("physical-winner")]
-    [InlineData("npc-winner")]
-    public void PreparedHeadCannotBeBorrowedByAnotherSourceSelection(string mismatch)
+    [InlineData(BethesdaGame.FalloutNewVegas, "generation")]
+    [InlineData(BethesdaGame.FalloutNewVegas, "game")]
+    [InlineData(BethesdaGame.FalloutNewVegas, "physical-winner")]
+    [InlineData(BethesdaGame.FalloutNewVegas, "npc-winner")]
+    [InlineData(BethesdaGame.Fallout3, "generation")]
+    [InlineData(BethesdaGame.Fallout3, "game")]
+    [InlineData(BethesdaGame.Fallout3, "physical-winner")]
+    [InlineData(BethesdaGame.Fallout3, "npc-winner")]
+    public void PreparedHeadCannotBeBorrowedByAnotherSourceSelection(BethesdaGame game, string mismatch)
     {
-        var selected = Selection();
+        var selected = Selection(game);
         var source = SpeechRigFixture.Head();
-        var scene = Scene();
+        var scene = Scene(game);
         var prepared = PrepareScene(scene, Rig(source), source, HeadTarget(selected, scene));
         var replacement = mismatch switch
         {
-            "game" => Selection(BethesdaGame.Fallout3),
-            "physical-winner" => Selection(bodyOffset: 200),
-            "npc-winner" => Selection(npcOffset: 180),
+            "game" => Selection(game == BethesdaGame.Fallout3 ? BethesdaGame.FalloutNewVegas : BethesdaGame.Fallout3),
+            "physical-winner" => Selection(game, bodyOffset: 200),
+            "npc-winner" => Selection(game, npcOffset: 180),
             _ => selected
         };
         var generation = mismatch == "generation" ? Generation + 1 : Generation;
@@ -212,12 +219,14 @@ public sealed class ActorSpeechPlaybackHeadTests
         Assert.Empty(original.SourceNotes);
     }
 
-    [Fact]
-    public void BoundHeadDoesNotInventMissingSpeechTimingAndCancellationPreventsPreparation()
+    [Theory]
+    [InlineData(BethesdaGame.FalloutNewVegas)]
+    [InlineData(BethesdaGame.Fallout3)]
+    public void BoundHeadDoesNotInventMissingSpeechTimingAndCancellationPreventsPreparation(BethesdaGame game)
     {
-        var selected = Selection(includeDelay: false);
+        var selected = Selection(game, includeDelay: false);
         var source = SpeechRigFixture.Head();
-        var scene = Scene();
+        var scene = Scene(game);
         var prepared = PrepareScene(scene, Rig(source), source, HeadTarget(selected, scene));
         Assert.True(selected.HasCompleteGameSettingSources);
         Assert.Throws<InvalidOperationException>(() => ActorSpeechPlayback.Prepare(Generation, selected,
@@ -227,6 +236,24 @@ public sealed class ActorSpeechPlaybackHeadTests
         var error = Assert.Throws<OperationCanceledException>(() => ActorSpeechPlayback.Prepare(Generation,
             selected, Timeline(), prepared, 30, canceled.Token));
         Assert.Equal(canceled.Token, error.CancellationToken);
+    }
+
+    /// <summary>A genuine FO3 target still cannot borrow FNV's explicit INI route, and refusal leaves default preparation usable.</summary>
+    [Fact]
+    public void Fallout3TargetRefusesExplicitIniWithoutChangingItsDefaultProfile()
+    {
+        var selected = Selection(BethesdaGame.Fallout3);
+        var source = SpeechRigFixture.Head();
+        var scene = Scene(BethesdaGame.Fallout3);
+        var prepared = PrepareScene(scene, Rig(source), source, HeadTarget(selected, scene));
+        var settings = FnvSpeechHeadSettings.Parse(System.Text.Encoding.ASCII.GetBytes(
+            FnvSpeechHeadSettingsTests.Ini("3", "5", "7")), "selected.ini");
+        Assert.Throws<NotSupportedException>(() => ActorSpeechPlayback.Prepare(Generation, selected, Timeline(), prepared,
+            30, TestContext.Current.CancellationToken, settings));
+        var playback = ActorSpeechPlayback.Prepare(Generation, selected, Timeline(), prepared, 30,
+            TestContext.Current.CancellationToken);
+        Assert.Equal("fo3-pc-1.7.0.4-witnessed-head-defaults-2.0", playback.HeadTrackProfileId);
+        Assert.Equal(new[] { 0.5f, -1f, 1.5f }, playback.Sample(Generation, Peak).HeadTransformWeights.ToArray());
     }
 
     private static ActorSpeechRig Rig(ActorSpeechPartSource source) => ActorSpeechRig.Create([source],
@@ -254,8 +281,11 @@ public sealed class ActorSpeechPlaybackHeadTests
     }
 
     private static ActorSpeechHeadTarget HeadTarget(LoadOrderSelectionView selected, BethesdaViewerScene scene) =>
-        ActorSpeechHeadTarget.ResolveNewVegasPc14(selected.Records, ActorSourceIdentity.FromSelectedView(selected),
-            NpcId, Generation, scene, ActorSpeechHeadContext.NonPlayerPreview, TestContext.Current.CancellationToken);
+        selected.Records.Game == BethesdaGame.Fallout3
+            ? ActorSpeechHeadTarget.ResolveFallout3Pc1704(selected.Records, ActorSourceIdentity.FromSelectedView(selected),
+                NpcId, Generation, scene, ActorSpeechHeadContext.NonPlayerPreview, TestContext.Current.CancellationToken)
+            : ActorSpeechHeadTarget.ResolveNewVegasPc14(selected.Records, ActorSourceIdentity.FromSelectedView(selected),
+                NpcId, Generation, scene, ActorSpeechHeadContext.NonPlayerPreview, TestContext.Current.CancellationToken);
 
     private static ActorSpeechScenePreparation PrepareScene(BethesdaViewerScene scene, ActorSpeechRig rig,
         ActorSpeechPartSource source, ActorSpeechHeadTarget? target = null) => ActorSpeechScenePreparation.Create(

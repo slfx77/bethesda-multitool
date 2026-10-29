@@ -3,8 +3,11 @@ using BethesdaMultitool.Core.Games;
 namespace BethesdaMultitool.Core.Formats.Nif.Rendering.D3D12;
 
 /// <summary>
-///     Selects the staged sky route recovered from the FO3/FNV renderer. Later Bethesda games keep
-///     their established unified route until their own pass ordering has an equally strong oracle.
+///     Selects the staged sky route recovered from the FO3/FNV renderer. SkyShaderProperty::GetRenderPasses assigns
+///     identical pass ids per sky-object type in Fallout3.exe 1.7.0.4 (0xBA9230) and FNV PC 1.4 (0xBAE7B0)
+///     (FO3-IDENTITY C6, Read); the order the shader accumulator gives them is the 2026-09-03 New Vegas reading and
+///     was not compared for Fallout 3 (Inferred). Later Bethesda games keep their established unified route until
+///     their own pass ordering has an equally strong oracle.
 /// </summary>
 internal static class SkyRenderPassPolicy12
 {

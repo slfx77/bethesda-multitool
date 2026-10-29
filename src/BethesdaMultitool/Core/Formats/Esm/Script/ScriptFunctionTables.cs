@@ -4,9 +4,11 @@ namespace BethesdaMultitool.Core.Formats.Esm.Script;
 
 /// <summary>
 ///     Game-keyed access to distinct script-opcode and raw condition-index tables. FNV uses the exact
-///     250-callback subset from its pinned final Xbox executable. FO3 uses its own exact 237-callback
-///     condition map from a pinned retail PC executable; its separate script-opcode lookup retains the
-///     pre-existing FNV compatibility table. FO4 and Oblivion use their own explicit subsets. Skyrim has a condition-only
+///     250-callback subset from its pinned final Xbox executable. FO3 uses its own 204 console + 568 game script
+///     commands and its own exact 237-callback condition map, both from the pinned retail PC executable
+///     (FO3-IDENTITY R3: the game commands keep New Vegas's names, New Vegas adds 72 opcodes and optional
+///     parameters, and FO3 inserts SetCameraFOV at console opcode 0x0138, so its 0x0139..0x01CB are New Vegas's
+///     0x0138..0x01CA). FO4 and Oblivion use their own explicit subsets. Skyrim has a condition-only
 ///     raw-index
 ///     table reconciled against its pinned LE executable/map and xEdit. Fallout 76 has a community-sourced
 ///     xEdit condition-only table whose raw keys remain independent of opcodes. Starfield likewise has a
@@ -28,7 +30,7 @@ public static class ScriptFunctionTables
     private static readonly ScriptFunctionSet Fallout3Set =
         new(
             BethesdaGame.Fallout3,
-            ScriptFunctionTable.All,
+            Fallout3ScriptFunctionTable.Functions,
             Fallout3ConditionFunctionTable.ConditionFunctions);
 
     private static readonly ScriptFunctionSet OblivionSet =

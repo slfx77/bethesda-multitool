@@ -618,7 +618,8 @@ internal sealed class DialogueConditionParser(RecordParserContext context) : Rec
             record.FormId,
             Context.ResolveFormName,
             Context.MinidumpInfo is not null,
-            Context.ExternalScriptVariables);
+            Context.ExternalScriptVariables,
+            Context.Game);
         if (resultScripts.Count > 0)
         {
             hasResultScript = true;

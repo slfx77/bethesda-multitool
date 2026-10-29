@@ -1,4 +1,4 @@
-"""Generate Fallout 3's exact retail CTDA condition-function map.
+"""Generate Fallout 3's exact retail CTDA condition-function map and script command table.
 
 The hash-pinned PC executable contains one sequential 0x28-byte game-command
 array.  A row is CTDA-capable only when its callback pointer at
@@ -7,19 +7,28 @@ by the FNV PDB; no FO3 PDB is used.  Names, short names, reference flags,
 parameter display names, raw parameter types, and optional flags are read from
 that Fallout 3 row; the output is not produced by filtering the FNV table.
 
+The same executable holds a second sequential 0x28-byte array of 204 console
+commands (opcodes 0x0100-0x01CB plus a zero-tailed terminal row 0x01CC named
+" ").  Both arrays are emitted, keyed by opcode, as Fallout 3's own script
+command table (Fallout3ScriptFunctionTable.Generated.cs; FO3-IDENTITY R3).
+That the engine's console compiler reads this 0x0100 array is inferred from
+its structure (the game array's row layout and opcode run); the rows
+themselves were read twice (FO3-IDENTITY D-4 and its design review).
+
 The pinned xEdit FO3 definition is an independent community cross-check: its
 237 base-game rows must match the executable's exact keys, names, and first two
 parameter kinds.  Its separately labeled seven-row FOSE block is validated and
 excluded.
 
 The local retail executable is intentionally not distributable.  This
-generator and its deterministic C# output are tracked, so normal builds do not
-depend on the oracle.
+generator and its two deterministic C# outputs are tracked, so normal builds do
+not depend on the oracle.
 
 Usage:
     python tools/extract_fo3_condition_functions.py
     python tools/extract_fo3_condition_functions.py --verify-only
     python tools/extract_fo3_condition_functions.py --exe <Fallout3.exe>
+    python tools/extract_fo3_condition_functions.py --function-output <Fallout3ScriptFunctionTable.Generated.cs>
 """
 
 from __future__ import annotations
@@ -52,6 +61,16 @@ DEFAULT_OUTPUT = (
     / "Script"
     / "Fallout3ConditionFunctionTable.Generated.cs"
 )
+DEFAULT_FUNCTION_OUTPUT = (
+    REPO_ROOT
+    / "src"
+    / "BethesdaMultitool"
+    / "Core"
+    / "Formats"
+    / "Esm"
+    / "Script"
+    / "Fallout3ScriptFunctionTable.Generated.cs"
+)
 DEFAULT_XEDIT = (
     REPO_ROOT
     / "Sample"
@@ -69,6 +88,7 @@ EXPECTED_COFF_TIMESTAMP = 0x60A80E56
 EXPECTED_FILE_VERSION = "1.7.0.4"
 EXPECTED_IMAGE_BASE = 0x00400000
 EXPECTED_GAME_ARRAY_FILE_OFFSET = 0x00D09D88
+EXPECTED_CONSOLE_ARRAY_FILE_OFFSET = 0x00D0F670
 EXPECTED_CODEVIEW_PDB_NAME = "Fallout.pdb"
 EXPECTED_CODEVIEW_GUID = "fa958b2a-dde8-42d1-b407-b864abf11685"
 EXPECTED_CODEVIEW_AGE = 2
@@ -88,6 +108,11 @@ EXPECTED_SENTINEL_OPCODE = GAME_OPCODE_BASE + EXPECTED_GAME_COMMAND_COUNT
 EXPECTED_SENTINEL_NAME = "ADD NEW FUNCTIONS BEFORE THIS ONE!!!"
 EXPECTED_CONDITION_COUNT = 237
 EXPECTED_MAX_CONDITION_INDEX = 0x022E
+CONSOLE_OPCODE_BASE = 0x0100
+EXPECTED_CONSOLE_COMMAND_COUNT = 204
+EXPECTED_CONSOLE_SENTINEL_OPCODE = CONSOLE_OPCODE_BASE + EXPECTED_CONSOLE_COMMAND_COUNT
+EXPECTED_CONSOLE_SENTINEL_NAME = " "
+EXPECTED_CONSOLE_PARAM_TYPES = frozenset({0, 1, 2, 4, 5, 6, 8, 14, 27})
 EXPECTED_FOSE_FUNCTIONS = {
     1024: ("GetFOSEVersion", None, None),
     1025: ("GetFOSERevision", None, None),
@@ -519,6 +544,33 @@ def find_game_array(image: PeImage) -> int:
     return candidates[0]
 
 
+def find_console_array(image: PeImage) -> int:
+    # The same unique eight-row run search as find_game_array, from opcode 0x0100: the row before
+    # the run must not continue it, so exactly one start qualifies.
+    candidates: list[int] = []
+    minimum_run = 8
+    for section in image.sections:
+        if section.name not in (".data", ".rdata"):
+            continue
+        start = section.raw_pointer
+        limit = section.raw_pointer + section.raw_size - minimum_run * FUNCTION_SIZE
+        for offset in range(start, limit + 1, 4):
+            if all(
+                image.read_u32(offset + slot * FUNCTION_SIZE + 8)
+                == CONSOLE_OPCODE_BASE + slot
+                for slot in range(minimum_run)
+            ):
+                candidates.append(offset)
+
+    if candidates != [EXPECTED_CONSOLE_ARRAY_FILE_OFFSET]:
+        raise SystemExit(
+            "unexpected Fallout 3 console-command array candidates: "
+            f"expected [0x{EXPECTED_CONSOLE_ARRAY_FILE_OFFSET:X}], "
+            f"found {[f'0x{item:X}' for item in candidates]}"
+        )
+    return candidates[0]
+
+
 def extract_function(image: PeImage, offset: int, expected_opcode: int) -> Function:
     opcode = image.read_u32(offset + 8)
     if opcode != expected_opcode:
@@ -628,6 +680,30 @@ def extract_table(image: PeImage) -> tuple[list[Function], Function]:
     if nonzero_fields:
         raise SystemExit(
             "Fallout 3 terminal game-command row has nonzero storage: "
+            f"{ {f'0x{field:X}': f'0x{value:08X}' for field, value in nonzero_fields.items()} }"
+        )
+    return commands, sentinel
+
+
+def extract_console_table(image: PeImage) -> tuple[list[Function], Function]:
+    start = find_console_array(image)
+    commands = [
+        extract_function(image, start + slot * FUNCTION_SIZE, CONSOLE_OPCODE_BASE + slot)
+        for slot in range(EXPECTED_CONSOLE_COMMAND_COUNT)
+    ]
+    sentinel_offset = start + EXPECTED_CONSOLE_COMMAND_COUNT * FUNCTION_SIZE
+    sentinel = extract_function(image, sentinel_offset, EXPECTED_CONSOLE_SENTINEL_OPCODE)
+    # The console terminal row carries the name " " and, like the game sentinel, all-zero storage
+    # from +0x0C to +0x24 (help, packed reference/count word, parameters, callbacks, trailing flags).
+    zero_fields = (0x0C, 0x10, 0x14, 0x18, 0x1C, 0x20, 0x24)
+    nonzero_fields = {
+        field: image.read_u32(sentinel_offset + field)
+        for field in zero_fields
+        if image.read_u32(sentinel_offset + field) != 0
+    }
+    if nonzero_fields:
+        raise SystemExit(
+            "Fallout 3 terminal console-command row has nonzero storage: "
             f"{ {f'0x{field:X}': f'0x{value:08X}' for field, value in nonzero_fields.items()} }"
         )
     return commands, sentinel
@@ -791,6 +867,88 @@ def validate_table(commands: list[Function], sentinel: Function) -> list[Functio
     return conditions
 
 
+def validate_function_table(
+    console: list[Function], console_sentinel: Function, commands: list[Function], conditions: list[Function]
+) -> None:
+    if len(console) != EXPECTED_CONSOLE_COMMAND_COUNT:
+        raise SystemExit(
+            f"expected {EXPECTED_CONSOLE_COMMAND_COUNT} console commands, found {len(console)}"
+        )
+    if len(commands) != EXPECTED_GAME_COMMAND_COUNT:
+        raise SystemExit(
+            f"expected {EXPECTED_GAME_COMMAND_COUNT} game commands, found {len(commands)}"
+        )
+    if (
+        console_sentinel.name != EXPECTED_CONSOLE_SENTINEL_NAME
+        or console_sentinel.short_name
+        or console_sentinel.is_reference
+        or console_sentinel.parameters
+        or console_sentinel.is_condition
+    ):
+        raise SystemExit(
+            "unexpected terminal console-command slot: "
+            f"name={console_sentinel.name!r}, short={console_sentinel.short_name!r}, "
+            f"reference={console_sentinel.is_reference}, params={len(console_sentinel.parameters)}, "
+            f"condition=0x{console_sentinel.condition_pointer:08X}"
+        )
+
+    conditional_console = [command for command in console if command.is_condition]
+    if conditional_console:
+        raise SystemExit(
+            "Fallout 3 console commands unexpectedly carry condition callbacks: "
+            f"{[f'0x{command.opcode:04X}' for command in conditional_console]}"
+        )
+    console_param_types = {
+        parameter.raw_type for command in console for parameter in command.parameters
+    }
+    if console_param_types != EXPECTED_CONSOLE_PARAM_TYPES:
+        raise SystemExit(
+            "Fallout 3 console parameter-type domain drift: "
+            f"expected {sorted(EXPECTED_CONSOLE_PARAM_TYPES)}, "
+            f"found {sorted(console_param_types)}"
+        )
+
+    by_opcode = {command.opcode: command for command in console + commands}
+    pinned_names = {
+        0x0137: ("ToggleTrees", "TT"),
+        0x0139: ("Verbose", "VERBOSE"),
+        0x01CB: ("EvalActorTextures", "EAT"),
+        0x1237: ("RemapWaterType", ""),
+    }
+    for opcode, (name, short_name) in pinned_names.items():
+        command = by_opcode[opcode]
+        if command.name != name or command.short_name != short_name:
+            raise SystemExit(
+                f"Fallout 3 opcode 0x{opcode:04X} is {command.name!r}/{command.short_name!r}, "
+                f"not the pinned {name!r}/{short_name!r}"
+            )
+
+    # FO3 inserts SetCameraFOV at 0x0138 (New Vegas later moved it to game opcode 0x1246), so
+    # FO3's 0x0139..0x01CB are New Vegas's 0x0138..0x01CA.
+    camera = by_opcode[0x0138]
+    if (
+        camera.name != "SetCameraFOV"
+        or camera.short_name != "FOV"
+        or camera.is_reference
+        or len(camera.parameters) != 2
+        or any(parameter.raw_type != 2 or not parameter.optional for parameter in camera.parameters)
+    ):
+        raise SystemExit(
+            "Fallout 3 console opcode 0x0138 no longer has its pinned SetCameraFOV signature "
+            "(short name FOV, two optional raw-type-2 floats)"
+        )
+
+    fast_travel = by_opcode[0x1111]
+    if fast_travel.name != "EnableFastTravel" or len(fast_travel.parameters) != 1:
+        raise SystemExit(
+            "Fallout 3 EnableFastTravel no longer has its pinned one-parameter retail signature"
+        )
+
+    condition_opcodes = {command.opcode for command in conditions}
+    if {command.opcode for command in commands if command.is_condition} != condition_opcodes:
+        raise SystemExit("Fallout 3 game-command condition bits disagree with the condition map")
+
+
 def csharp_string(value: str) -> str:
     return (
         value.replace("\\", "\\\\")
@@ -854,11 +1012,64 @@ def generate_csharp(conditions: list[Function]) -> str:
     return "\n".join(lines)
 
 
+def generate_function_table_csharp(console: list[Function], commands: list[Function]) -> str:
+    lines = [
+        "// <auto-generated>",
+        "// Generated by tools/extract_fo3_condition_functions.py from the hash-pinned retail PC executable.",
+        f"// Fallout3.exe {EXPECTED_FILE_VERSION}; {EXPECTED_EXE_SIZE:,} bytes; SHA-256: {EXPECTED_EXE_SHA256}",
+        f"// PE COFF timestamp: 0x{EXPECTED_COFF_TIMESTAMP:08X}; image base: 0x{EXPECTED_IMAGE_BASE:08X}.",
+        f"// CodeView: {EXPECTED_CODEVIEW_PDB_NAME}; GUID {EXPECTED_CODEVIEW_GUID}; age {EXPECTED_CODEVIEW_AGE}.",
+        f"// Fallout 3's own script command table, keyed by opcode: two 0x{FUNCTION_SIZE:X}-byte arrays,",
+        f"// {EXPECTED_CONSOLE_COMMAND_COUNT} console commands at file offset 0x{EXPECTED_CONSOLE_ARRAY_FILE_OFFSET:X} "
+        f"and {EXPECTED_GAME_COMMAND_COUNT} game commands at 0x{EXPECTED_GAME_ARRAY_FILE_OFFSET:X},",
+        "// each with one zero-tailed terminal row (excluded). That the engine's console compiler reads the",
+        "// 0x0100 array is inferred from its structure (FO3-IDENTITY D-4, its rows read twice).",
+        "// Every emitted opcode, name, short name, reference flag, parameter display name/raw type/optional",
+        "// flag and condition-callback bit comes directly from those FO3 arrays and their ParamInfo records.",
+        "// ScriptParamType labels interpret those raw classic ids using the FNV-PDB-pinned enum numbering;",
+        "// this table is not generated by subtracting rows from or copying definitions out of the FNV table.",
+        "// The CTDA condition map stays Fallout3ConditionFunctionTable (237 callback rows).",
+        "// The retail executable is an offline generation oracle; normal builds/runtime have no dependency on it.",
+        "// </auto-generated>",
+        "",
+        "namespace BethesdaMultitool.Core.Formats.Esm.Script;",
+        "",
+        "internal static class Fallout3ScriptFunctionTable",
+        "{",
+        f"    internal const int ConsoleCommandCount = {len(console)};",
+        f"    internal const int GameCommandCount = {len(commands)};",
+        f"    internal const int FunctionCount = {len(console) + len(commands)};",
+        f"    internal const int ConditionCallbackCount = {sum(1 for command in commands if command.is_condition)};",
+        "",
+        "    internal static readonly Dictionary<ushort, ScriptFunctionDef> Functions = new()",
+        "    {",
+    ]
+
+    for function in console + commands:
+        rendered_parameters = ", ".join(
+            f'new("{csharp_string(parameter.name)}", '
+            f"ScriptParamType.{PARAM_TYPE_NAMES[parameter.raw_type]}, "
+            f"{'true' if parameter.optional else 'false'})"
+            for parameter in function.parameters
+        )
+        lines.append(
+            f'        [0x{function.opcode:04X}] = new("{csharp_string(function.name)}", '
+            f'"{csharp_string(function.short_name)}", '
+            f"{'true' if function.is_reference else 'false'}, "
+            f"[{rendered_parameters}], "
+            f"{'true' if function.is_condition else 'false'}),"
+        )
+
+    lines.extend(["    };", "}", ""])
+    return "\n".join(lines)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--exe", type=Path, default=DEFAULT_EXE)
     parser.add_argument("--xedit", type=Path, default=DEFAULT_XEDIT)
     parser.add_argument("-o", "--output", type=Path, default=DEFAULT_OUTPUT)
+    parser.add_argument("--function-output", type=Path, default=DEFAULT_FUNCTION_OUTPUT)
     parser.add_argument("--verify-only", action="store_true")
     args = parser.parse_args()
 
@@ -867,27 +1078,35 @@ def main() -> int:
     image.read_codeview_identity()
     commands, sentinel = extract_table(image)
     conditions = validate_table(commands, sentinel)
+    console, console_sentinel = extract_console_table(image)
+    validate_function_table(console, console_sentinel, commands, conditions)
     xedit_base, _ = load_xedit_condition_functions(args.xedit)
     validate_xedit_crosscheck(conditions, xedit_base)
     generated = generate_csharp(conditions)
+    generated_functions = generate_function_table_csharp(console, commands)
+    outputs = ((args.output, generated), (args.function_output, generated_functions))
 
     if args.verify_only:
-        if not args.output.is_file() or args.output.read_text(encoding="utf-8") != generated:
-            raise SystemExit(f"generated output is stale: {args.output}")
+        for path, text in outputs:
+            if not path.is_file() or path.read_text(encoding="utf-8") != text:
+                raise SystemExit(f"generated output is stale: {path}")
         print(
             f"PASS: {len(commands)} FO3 game commands + one sentinel; "
             f"{len(conditions)} condition callbacks; xEdit base rows match; "
-            f"{len(EXPECTED_FOSE_FUNCTIONS)} FOSE rows excluded"
+            f"{len(EXPECTED_FOSE_FUNCTIONS)} FOSE rows excluded; "
+            f"{len(console)} console commands + one terminal row"
         )
         return 0
 
-    args.output.parent.mkdir(parents=True, exist_ok=True)
-    args.output.write_text(generated, encoding="utf-8", newline="\n")
-    print(f"Wrote {args.output}")
+    for path, text in outputs:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8", newline="\n")
+        print(f"Wrote {path}")
     print(
         f"  {len(commands)} FO3 game commands + one sentinel; "
         f"{len(conditions)} condition callbacks; xEdit base rows match; "
-        f"{len(EXPECTED_FOSE_FUNCTIONS)} FOSE rows excluded"
+        f"{len(EXPECTED_FOSE_FUNCTIONS)} FOSE rows excluded; "
+        f"{len(console)} console commands + one terminal row"
     )
     return 0
 

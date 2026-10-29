@@ -30,8 +30,11 @@ internal enum GpuTonemapMode
     ///     <c>TargetLUM / max(sum(adaptedAvgColor), TargetLUM)</c> plus the BrightPassBlur bloom term
     ///     <c>bloom·(0.5/denom)</c>, followed by the IMGS cinematic transform (saturation → tint →
     ///     contrast/brightness). Operates on gamma-space values exactly like the recovered FNV path.
-    ///     FO3 and Oblivion currently share this classic architecture pending their binary-oracle gates;
-    ///     Oblivion supplies WTHR HNAM parameters and a neutral cinematic grade.
+    ///     FO3 runs New Vegas's code here (FO3-IDENTITY, read in Fallout3.exe 1.7.0.4 against FNV PC 1.4):
+    ///     ImageSpaceEffectHDR::UpdateParams 0xBBD210 = FNV 0xBAE560 and Render 0xBBC8E0 = FNV 0xBADB90 at the
+    ///     call level, and the 42 ISHDR*/ISBPBLUR* shader programs are byte-identical (C1, C5). Oblivion shares
+    ///     the classic architecture pending its own gate; it supplies WTHR HNAM parameters and a neutral
+    ///     cinematic grade.
     /// </summary>
     EngineFo3Fnv = 2,
 
@@ -215,6 +218,8 @@ internal readonly record struct GpuTonemapSettings
     ///     offscreen capture frames compute it from their actual frame delta plus <see cref="EyeAdaptSpeed" />;
     ///     the pass itself supplies a no-history sentinel on the first frame. It also stabilizes the modern
     ///     path's still-provisional sparse average against camera motion.
+    ///     FO3 = FNV (FO3-IDENTITY C1-C3): dt is the engine's timer slot 1, 0 while its predicate 0x8FB8B0 (FNV
+    ///     0x702360; meaning Open) holds, and a dt = 0 frame takes the current luminance (k = 1) in both games.
     /// </summary>
     public float AdaptFactor { get; init; }
 
@@ -242,7 +247,11 @@ internal readonly record struct GpuTonemapSettings
     /// </summary>
     public ulong HistoryKey { get; init; }
 
-    /// <summary>IMGS HDR: eye adaptation speed (temporal blend base; FNV defaults 0.9).</summary>
+    /// <summary>
+    ///     IMGS HDR: eye adaptation speed (temporal blend base). The shipped IMGS 0x160/0x161 value is 0.9
+    ///     (byte-identical records in Fallout3.esm and FalloutNV.esm); the exes' INI defaults are 0.7 exterior and
+    ///     0.5 interior (FO3-IDENTITY C4), which no BMT route uses.
+    /// </summary>
     public float EyeAdaptSpeed { get; init; }
 
     /// <summary>
@@ -344,7 +353,11 @@ internal readonly record struct GpuTonemapSettings
     public float SkyScale { get; init; }
     public string? LutTexturePath { get; init; }
 
-    /// <summary>Shipped FNV DefaultImageSpaceExterior (0x161) with neutral exposure.</summary>
+    /// <summary>
+    ///     Shipped FO3/FNV DefaultImageSpaceExterior (0x161; byte-identical in Fallout3.esm and FalloutNV.esm) with
+    ///     neutral exposure. The tint literals are six-decimal roundings of the record's 154/255, 137/255 and 99/255
+    ///     (7, 1 and 10 ulp away; an applied record carries its own floats).
+    /// </summary>
     public static GpuTonemapSettings EngineExteriorDefaults { get; } = new()
     {
         Mode = GpuTonemapMode.EngineFo3Fnv,
@@ -374,7 +387,10 @@ internal readonly record struct GpuTonemapSettings
         GrassScale = 1.3f
     };
 
-    /// <summary>Shipped FNV DefaultImageSpaceInterior (0x160): neutral cinematic.</summary>
+    /// <summary>
+    ///     Shipped FO3/FNV DefaultImageSpaceInterior (0x160; byte-identical in Fallout3.esm and FalloutNV.esm):
+    ///     neutral cinematic.
+    /// </summary>
     public static GpuTonemapSettings EngineInteriorDefaults { get; } = new()
     {
         Mode = GpuTonemapMode.EngineFo3Fnv,

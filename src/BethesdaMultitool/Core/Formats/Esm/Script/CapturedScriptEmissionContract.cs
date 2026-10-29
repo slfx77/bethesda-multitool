@@ -514,16 +514,19 @@ internal static class CapturedScriptEmissionContract
 
     /// <summary>
     ///     Byte order of an inline (INFO/PACK/TERM) SCDA block, decided by
-    ///     <see cref="ScriptBytecodeByteOrderSelector" /> with the FNV/FO3 command table those
-    ///     blocks are decompiled with. <paramref name="fallbackIsBigEndian" /> is the caller's
-    ///     tie-break: little-endian for on-disk data, the container order for DMP-derived data.
-    ///     Only the order is returned; a caller that records provenance calls the selector itself.
+    ///     <see cref="ScriptBytecodeByteOrderSelector" /> with the command table those blocks are
+    ///     decompiled with (<paramref name="game" />'s, through
+    ///     <see cref="ScriptBytecodeByteOrderSelector.ResolveFunctionSet" />; New Vegas's by default).
+    ///     <paramref name="fallbackIsBigEndian" /> is the caller's tie-break: little-endian for on-disk
+    ///     data, the container order for DMP-derived data. Only the order is returned; a caller that
+    ///     records provenance calls the selector itself.
     /// </summary>
     internal static bool InferBytecodeEndian(
         byte[]? compiledData,
         IReadOnlyList<ScriptVariableInfo> variables,
         IReadOnlyList<uint> referencedObjects,
-        bool fallbackIsBigEndian)
+        bool fallbackIsBigEndian,
+        BethesdaGame game = BethesdaGame.FalloutNewVegas)
     {
         return ScriptBytecodeByteOrderSelector.Select(
                 compiledData,
@@ -531,7 +534,7 @@ internal static class CapturedScriptEmissionContract
                 referencedObjects,
                 fallbackIsBigEndian,
                 ScriptBytecodeByteOrderEvidence.AmbiguousContainerFallback,
-                BethesdaGame.FalloutNewVegas)
+                game)
             .IsBigEndian;
     }
 
