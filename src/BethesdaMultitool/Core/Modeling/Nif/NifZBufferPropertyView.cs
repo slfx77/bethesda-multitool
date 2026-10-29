@@ -11,24 +11,35 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 ///     Test Func is decoded by its declared width of 3 (bits 2-4), the same rule as the stencil test function: nif.xml's
 ///     mask 0x003C spans four bits and contradicts the width. The raw flags stay in native state. From 4.1.0.12 to
 ///     20.0.0.5 the function is the separate uint Function field. Before 4.1.0.12 (cut-2 package K8: NetImmerse 4.0.0.2,
-///     Morrowind) neither is stored (<see cref="IsFunctionStored" /> false): the function is then nif.xml's default for the
-///     later Function field, TEST_LESS_EQUAL, Assumed (<see cref="UnstoredFunctionRule" />). The Morrowind retail flags are
-///     1 (1,069 blocks) and 3 (307) in the three archives, whose bits 2-4 are 0 (TEST_ALWAYS), so reading the flags'
-///     function bits there would disable every depth test the property enables.
+///     Morrowind) neither is stored (<see cref="IsFunctionStored" /> false): Morrowind.exe's creator gives every such
+///     property TestFunc 3 and its loader reads the flags only, and 3 maps to LESSEQUAL (<see cref="UnstoredFunctionRule" />,
+///     Read; MW-K8). Its SetState then uses that function only while Flags bit 0 is set, else ALWAYS, and the write bit
+///     still decides the write (<see cref="Tes3TestOffRule" />). The Morrowind retail flags are 1 (1,070 blocks) and 3
+///     (307) in the three archives (the verifier's census, and the stager's scan, which finds every one of the 1,377
+///     followed by a block type name or the footer; K8's earlier receipt said 1,069), whose bits 2-4 are 0
+///     (TEST_ALWAYS), so reading the flags' function bits there would disable every depth test the property enables.
 /// </remarks>
 internal sealed class NifZBufferPropertyView
 {
     /// <summary>The first version that stores the separate Function field (nif.xml: since 4.1.0.12).</summary>
     public const uint FunctionFieldSince = 0x0401000C;
 
-    /// <summary>The nif.xml default of the Function field, TEST_LESS_EQUAL (TestFunction 3).</summary>
+    /// <summary>
+    ///     The function of a property that stores none: TEST_LESS_EQUAL (TestFunction 3), nif.xml's default for the later
+    ///     field and the value Morrowind.exe's creator sets (0x6e76c0).
+    /// </summary>
     public const long DefaultFunction = 3;
 
-    /// <summary>The rule stated when the version stores no depth function (cut-2 package K8).</summary>
+    /// <summary>The rule stated when the version stores no depth function (cut-2 package K8; MW-K8, Read).</summary>
     public const string UnstoredFunctionRule =
-        "an NiZBufferProperty stores no depth function before 4.1.0.12 (nif.xml's Function field arrives then; the " +
-        "flags' bits 2-4 are 0 on every Morrowind retail block), so the test is LessEqual, nif.xml's default for that " +
-        "field (Assumed)";
+        "an NiZBufferProperty stores no depth function before 4.1.0.12; Morrowind.exe's creator (0x6e76c0) gives every " +
+        "4.0.0.2 property TestFunc 3, its LoadBinary (0x6e9610) reads the flags only, and the renderer maps 3 to " +
+        "D3DCMP_LESSEQUAL (0x6b7d70) (Read)";
+
+    /// <summary>The rule stated for a 4.0.0.2 property whose Flags bit 0 is clear (MW-K8, Read and emulated).</summary>
+    public const string Tes3TestOffRule =
+        "Flags bit 0 clear is ZFUNC ALWAYS with the depth buffer still enabled and Flags bit 1 still deciding the " +
+        "write (Morrowind.exe SetState 0x6b82a0, Read and emulated)";
 
     private NifZBufferPropertyView(ushort flags, uint? legacyFunction, bool isFunctionStored)
     {
@@ -96,7 +107,7 @@ internal sealed class NifZBufferPropertyView
     /// <summary>The decoded members for native state.</summary>
     public JsonObject ToJson()
     {
-        return new JsonObject
+        var json = new JsonObject
         {
             ["flags"] = Flags,
             ["zBufferTest"] = Test,
@@ -104,6 +115,14 @@ internal sealed class NifZBufferPropertyView
             ["testFunc"] = TestFunction,
             ["testFuncRule"] = TestFunctionRule()
         };
+        if (!IsFunctionStored && !Test)
+        {
+            // MW-K8: with no stored function, a clear bit 0 is ALWAYS (Tes3TestOffRule), not a disabled test.
+            json["compare"] = "Always";
+            json["compareRule"] = Tes3TestOffRule;
+        }
+
+        return json;
     }
 
     private string TestFunctionRule()

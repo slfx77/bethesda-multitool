@@ -9,6 +9,12 @@ namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Inspection;
 /// </summary>
 internal static class NifAlphaClassifier
 {
+    /// <summary>Resolves the viewer's transparency, blend and depth rules from a decoded shape and optional diffuse texture.</summary>
+    /// <param name="submesh">Borrowed authored material and engine-family metadata.</param>
+    /// <param name="diffuseTexture">Borrowed decoded texture used only by the existing hair cutout fallback.</param>
+    /// <returns>The draw classification and preserved alpha/blend parameters.</returns>
+    /// <remarks>The fixed-function depth policy adds scalar checks; existing hair detection and texture-alpha inspection
+    /// retain their existing costs. This method does not copy geometry or texture payloads.</remarks>
     internal static NifAlphaRenderState Classify(
         RenderableSubmesh submesh,
         DecodedTexture? diffuseTexture)
@@ -91,9 +97,13 @@ internal static class NifAlphaClassifier
         // Both bits are consumed ONLY by the unified transparency stream's per-draw PSO choice.
         // A shape with no authored evidence (particle-system submeshes never populate
         // ShaderMetadata; NiTexturing-era games and unmatched FNV property types yield null)
-        // MIRRORS the legacy classification instead of taking a lit default: Morrowind authors
-        // its era's z-write channel on NiZBufferProperty (944/948 retail blocks say write-OFF),
-        // and retail NoLighting particles (SandDust02) must keep their soft-particle feathering.
+        // MIRRORS the legacy classification instead of taking a lit default, so retail NoLighting
+        // particles (SandDust02) keep their soft-particle feathering. A Morrowind (4.0.0.2) shape
+        // with an effective NiZBufferProperty takes Morrowind.exe's rule there instead (MW-K8 R1,
+        // NifTes3FixedFunctionPolicy): Flags bit 1 clear turns the write off, the viewer-safety
+        // write-off of the legacy rule still applies to the rest, and Flags 0 (ALWAYS, no write)
+        // is a disabled test. Without the property it keeps the legacy rule (the game's world
+        // object root supplies test + write, LESSEQUAL: design D-2, Inferred).
         bool engineZWriteOff;
         var depthTestOff = false;
         if (submesh.ShaderMetadata is { ShaderFlags: { } shaderFlags, ShaderFlags2: { } shaderFlags2 } metadata)
@@ -116,6 +126,11 @@ internal static class NifAlphaClassifier
                 // depth-writing blends.
                 (hasAlphaBlend && !hasAlphaTest);
             depthTestOff = isNoLighting && (shaderFlags & 0x80000000) == 0;
+        }
+        else if (submesh.Tes3ZBufferFlags is { } tes3ZBufferFlags)
+        {
+            engineZWriteOff = NifTes3FixedFunctionPolicy.ZWriteOff(tes3ZBufferFlags) || !depthWritingBlend;
+            depthTestOff = NifTes3FixedFunctionPolicy.DepthTestOff(tes3ZBufferFlags);
         }
         else
         {

@@ -435,7 +435,8 @@ internal static class NifModelFormatMetadata
                     $"bits), NiSkinInstance and NiSkinData skins (vertex weights are always stored before 4.2.1.0), " +
                     $"NiGeomMorpherController morph targets and the properties are typed as at the Oblivion keys. A " +
                     $"RootCollisionNode is a Collision node and the geometry under it Collision-purpose primitives " +
-                    $"(Assumed: BMT's renderer never draws them). An NiBillboardNode's mode is its Flags bits 5 and 6 " +
+                    $"(Read: Morrowind.exe hides every collision root at attach). An NiBillboardNode's mode is its " +
+                    $"Flags bits 5 and 6 " +
                     $"(nif.xml, before 10.1.0.0). Controllers that predate interpolators (before 10.1.0.104 an " +
                     $"NiKeyframeController, NiGeomMorpherController, NiAlphaController, NiVisController or " +
                     $"NiMaterialColorController links its key data directly) stay native " +
@@ -448,9 +449,11 @@ internal static class NifModelFormatMetadata
                 "Properties and textures effective on drawable placed geometry at the 4.0.0.2 key",
                 string.Create(culture,
                     $"Typed with the legacy NiTexturingProperty rules (Apply Mode; per-map clamp, filter and UV set; the " +
-                    $"TexDesc PS2 and Unknown Short fields stay native) and these Assumed rules (Morrowind.exe has not " +
-                    $"been read): {NifModelTextureSource.MorrowindDdsRule}; {NifZBufferPropertyView.UnstoredFunctionRule}; " +
-                    $"{NifModelMaterialReader.MorrowindSpecularRule}. APPLY_HILIGHT is typed as a product with a " +
+                    $"TexDesc PS2 and Unknown Short fields stay native) and the rules MW-K8 read from Morrowind.exe: " +
+                    $"{NifModelTextureSource.MorrowindDdsRule}; {NifZBufferPropertyView.UnstoredFunctionRule}; " +
+                    $"{NifZBufferPropertyView.Tes3TestOffRule}; {NifModelMaterialReader.MorrowindSpecularRule}; " +
+                    $"{NifModelMaterialReader.MorrowindVertexColorRule}; " +
+                    $"{NifModelMaterialReader.MorrowindWorldVertexColorRule}. APPLY_HILIGHT is typed as a product with a " +
                     $"diagnostic, as at every legacy key. NiWireframeProperty, NiDitherProperty and NiShadeProperty have " +
                     $"no carrier and stay native facts.")),
             new ModelStaticAdmissionRule("scene-graph-oblivion-10x",

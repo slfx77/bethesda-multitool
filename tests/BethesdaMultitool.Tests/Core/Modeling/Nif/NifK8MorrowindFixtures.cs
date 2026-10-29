@@ -97,7 +97,19 @@ internal static class NifK8MorrowindFixtures
             }
         }
 
-        s.Set(root, "NiNode", w => Node(w, "Root", children.ToArray(), []));
+        if (o.AvoidNode)
+        {
+            var avoid = s.Reserve();
+            var avoidShape = s.Reserve();
+            var avoidData = s.Reserve();
+            s.Set(avoidShape, "NiTriShape", w => TriShape(w, "Avoid", avoidData, []));
+            s.Set(avoidData, "NiTriShapeData", w => TriShapeData(w, Positions, null, null, [Uv0], Triangle));
+            s.Set(avoid, "AvoidNode", w => Node(w, "", [avoidShape], [], 10));
+            children.Add(avoid);
+        }
+
+        var textKeys = o.TextKeys is { } keys ? s.Add("NiTextKeyExtraData", w => TextKeyExtraData(w, keys)) : -1;
+        s.Set(root, "NiNode", w => Node(w, "Root", children.ToArray(), [], extraData: textKeys));
         s.Set(shape, "NiTriShape", w => TriShape(w, "Shape", data, properties.ToArray()));
         Vector2[][] uvSets = o.UvSets switch
         {
@@ -344,9 +356,9 @@ internal static class NifK8MorrowindFixtures
     ///     Properties list and Has Bounding Volume (a 32-bit bool, clear).
     /// </summary>
     public static void AvObject(BinaryWriter w, string name, ushort flags, Vector3 translation, int[] properties,
-        int controller)
+        int controller, int extraData = -1)
     {
-        ObjectNet(w, name, controller: controller);
+        ObjectNet(w, name, extraData, controller);
         w.Write(flags);
         Vector(w, translation);
         foreach (var value in new float[] { 1, 0, 0, 0, 1, 0, 0, 0, 1 })
@@ -367,9 +379,9 @@ internal static class NifK8MorrowindFixtures
 
     /// <summary>NiNode at 4.0.0.2: NiAVObject, Children, Effects (none).</summary>
     public static void Node(BinaryWriter w, string name, int[] children, int[] properties, ushort flags = 12,
-        Vector3 translation = default, int controller = -1)
+        Vector3 translation = default, int controller = -1, int extraData = -1)
     {
-        AvObject(w, name, flags, translation, properties, controller);
+        AvObject(w, name, flags, translation, properties, controller, extraData);
         w.Write((uint)children.Length);
         foreach (var child in children)
         {
@@ -503,6 +515,22 @@ internal static class NifK8MorrowindFixtures
     {
         ObjectNet(w, "");
         w.Write(flags);
+    }
+
+    /// <summary>
+    ///     NiTextKeyExtraData at 4.0.0.2 (nif.xml): NiExtraData's Next Extra Data (none) and Num Bytes (0), then Num Text
+    ///     Keys and each key's Time and inline string Value.
+    /// </summary>
+    public static void TextKeyExtraData(BinaryWriter w, (float Time, string Text)[] keys)
+    {
+        w.Write(-1); // Next Extra Data
+        w.Write(0u); // Num Bytes
+        w.Write((uint)keys.Length);
+        foreach (var (time, text) in keys)
+        {
+            w.Write(time);
+            String(w, text);
+        }
     }
 
     /// <summary>NiVertexColorProperty at 4.0.0.2: NiObjectNET, Flags, Vertex Mode, Lighting Mode.</summary>
@@ -665,6 +693,12 @@ internal sealed record NifK8SceneOptions
 
     /// <summary>The value a set Has bool of the geometry data holds.</summary>
     public uint HasFlagValue { get; init; } = NifK8MorrowindFixtures.TrueBool;
+
+    /// <summary>Adds an AvoidNode under the root with its own textureless NiTriShape "Avoid" (MW-K8).</summary>
+    public bool AvoidNode { get; init; }
+
+    /// <summary>An NiTextKeyExtraData on the root with these keys, or none (MW-K8).</summary>
+    public (float Time, string Text)[]? TextKeys { get; init; }
 }
 
 /// <summary>

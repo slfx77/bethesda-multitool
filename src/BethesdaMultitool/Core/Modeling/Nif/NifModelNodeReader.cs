@@ -26,7 +26,9 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 ///     node finds explicit bases whichever document (this file's, or a <c>.kf</c> read over it) carries the channel.
 ///     Roles: Transform for NiNode subclasses and geometry placements, Helper for particles, cameras, lights and any
 ///     other NiAVObject, and since cut-2 package K8 Collision for a RootCollisionNode (Morrowind's collision hull, whose
-///     geometry <see cref="NifModelGeometryReader" /> types as collision). After the sub-readers have run,
+///     geometry <see cref="NifModelGeometryReader" /> types as collision; Morrowind.exe hides every collision root at
+///     attach, 0x4f16cc, Read in MW-K8). An AvoidNode is a Transform node: no code in Morrowind.exe culls it (K8-5c),
+///     and the node equals NiNode in vtable slots 9 to 41 (K8-5a's confirmed part). After the sub-readers have run,
 ///     <see cref="WithPlacements" /> gives occurrences their mesh and skin indices, the Joint role for skin bones and
 ///     their billboards; switch, LOD and hidden layer sets are document-level (<see cref="NifModelLayerReader" />), and
 ///     the hidden flag also stays in native state. Since cut 2, after the animation stage, <see cref="WithCameras" />

@@ -5,6 +5,33 @@ namespace BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Viewer;
 
 public sealed class BethesdaViewerRenderSession12SourceContractTests
 {
+    /// <summary>Windows capture pins the existing material clock after scene setup and retains zero-delta settlement.</summary>
+    [Fact]
+    public void MaterialCaptureClockIsPinnedAfterSceneSetupWithoutChangingPosterDefaults()
+    {
+        // The D3D12 owner is Windows-only; behavioral command tests cover admission and native samples cover pixels.
+        var capture = SourceContract.ReadSource("src", "BethesdaMultitool", "CLI", "Rendering", "Npc", "NpcNativeCapture12.cs");
+        Assert.Contains("float? materialTime = null", capture, StringComparison.Ordinal);
+        Assert.Contains("owner._materialTime = materialTime;", capture, StringComparison.Ordinal);
+        SourceContract.AssertOrder(capture, "session.SetScene(scene);", "session.PrepareCaptureBounds(_animationTime,",
+            "materialTimeSeconds: _materialTime)", "while (true)", "graphics.Recorder.FrameIndex, 0f)");
+        var bounds = SourceContract.Extract(SessionSource(), "internal BethesdaViewerBounds? PrepareCaptureBounds(",
+            "private static BethesdaViewerBounds PrepareAnimatedBounds(");
+        SourceContract.AssertOrder(bounds, "if (materialTimeSeconds is { } materialSeconds)",
+            "!float.IsFinite(materialSeconds) || materialSeconds < 0", "_elapsedSeconds = materialSeconds;",
+            "SetAnimationPlaying(false);", "SeekAnimation(timeSeconds);");
+        var command = SourceContract.ReadSource("src", "BethesdaMultitool", "CLI", "Commands", "Render", "NativeModelCaptureCommand.cs");
+        Assert.Contains("animation is null ? null : time, materialTime: time", command, StringComparison.Ordinal);
+        SourceContract.AssertOrder(command, "var selected = binding.AcceptedClips[clipIndex];",
+            "ValidateAnimationTimeWithinClip(time,", "scene.AnimationClips.Clear();", "scene.AnimationClips.Add(selected);");
+        var renderer = SourceContract.ReadSource("src", "BethesdaMultitool", "Core", "Formats", "Nif", "Rendering",
+            "D3D12", "Viewer", "BethesdaViewerStaticRenderer12.cs");
+        Assert.Contains("ResolveTargetAlpha(elapsedSeconds, animationsEnabled: true)", renderer, StringComparison.Ordinal);
+        Assert.Contains("ResolveDiffuseIndex(elapsedSeconds, animationsEnabled: true, referenceFormId: 0)", renderer, StringComparison.Ordinal);
+        Assert.Contains("WrapUv(submesh.UvScrollVelocity.X, elapsedSeconds)", renderer, StringComparison.Ordinal);
+        Assert.Contains("WrapUv(submesh.UvScrollVelocity.Y, elapsedSeconds)", renderer, StringComparison.Ordinal);
+    }
+
     private static string SessionSource()
     {
         return SourceContract.ReadSource(
@@ -38,6 +65,56 @@ public sealed class BethesdaViewerRenderSession12SourceContractTests
         SourceContract.AssertOrder(seek, "if (timeSeconds != 0)", "SelectNeutralPosePlayback();", "_animationPlaying = wasPlaying;");
         Assert.Contains("float.IsFinite(NeutralPosePlaybackDuration)", source, StringComparison.Ordinal);
         Assert.DoesNotContain("float.IsFinite(NeutralPosePlaybackEndExclusive)", source, StringComparison.Ordinal);
+    }
+
+    /// <summary>Only an owned Actors publication requests automatic playback; refresh, speech and capture cannot opt in.</summary>
+    [Fact]
+    public void ActorsStartPreparedPlaybackOnceForTheCurrentReadyPublication()
+    {
+        // This is WinUI-only event wiring. Existing neutral-pose and original-actor tests execute the binding itself.
+        var browser = SourceContract.ReadAppSource("SingleFileTab.NpcBrowser.cs");
+        var control = SourceContract.ReadSource("src", "BethesdaMultitool", "App", "Controls",
+            "BethesdaSceneViewer", "BethesdaSceneViewerControl.Animation.cs");
+        var load = SourceContract.Extract(browser, "private async Task LoadNpcIntoViewerAsync(NpcListItem npc)",
+            "private async void NpcRenderOption_Changed(");
+        SourceContract.AssertOrder(load, "_npcStartAuthoredIdle = !options.HeadOnly && !options.BindPose && !options.HasHavokSelection",
+            "ReferenceEquals(scene, _npcViewerScene)",
+            "IsCurrentNpcViewerLoad(service, npc, options, generation, cancellationToken)",
+            "NpcSceneViewer.TryStartAuthoredActorPlayback(scene);", "NpcSceneViewer.SetScene(scene);");
+        Assert.DoesNotContain("TryStartNpcAuthoredIdle();", load, StringComparison.Ordinal);
+        var consume = SourceContract.Extract(browser, "private void TryStartNpcAuthoredIdle()",
+            "private void NpcSceneViewer_RenderStateChanged(");
+        SourceContract.AssertOrder(consume, "NpcSceneViewer.RenderState != BethesdaSceneViewerRenderState.Ready",
+            "var start = _npcStartAuthoredIdle;", "_npcStartAuthoredIdle = null;", "start?.Invoke();");
+        var ready = SourceContract.Extract(browser, "private void NpcSceneViewer_RenderStateChanged(",
+            "private void CompleteNpcViewerNativeOutcome(");
+        SourceContract.AssertOrder(ready, "e.State == BethesdaSceneViewerRenderState.Ready",
+            "TryStartNpcAuthoredIdle();", "CompleteNpcViewerNativeOutcome(e.State);");
+        var cancel = SourceContract.Extract(browser, "private async Task CancelNpcViewerLoadAndDrainAsync()",
+            "private void CancelNpcRenderOptionDebounce()");
+        SourceContract.AssertOrder(cancel, "_npcStartAuthoredIdle = null;", "await cancellation.CancelAsync();");
+        var dispose = browser[browser.IndexOf("private void DisposeNpcViewerResources()", StringComparison.Ordinal)..];
+        SourceContract.AssertOrder(dispose, "_npcStartAuthoredIdle = null;", "NpcSceneViewer.Dispose();");
+
+        var activate = SourceContract.Extract(control, "internal bool TryStartAuthoredActorPlayback(",
+            "private void SynchronizeAnimationControls()");
+        foreach (var guard in new[] { "ReferenceEquals(expectedScene, _scene)", "!_hasPresentedFrame", "_speechAttachment is not null",
+                     "_animationKfLoadInProgress", "expectedScene.AnimationClips.Count != 0",
+                     "!float.IsFinite(initial.NeutralPosePlaybackDuration)", "session.SelectedAnimationClipIndex >= 0" })
+        {
+            SourceContract.AssertOrder(activate, guard, "session.SelectAnimationClip(0);");
+        }
+
+        var speech = SourceContract.ReadSource("src", "BethesdaMultitool", "App", "Controls",
+            "DialogueAudioControl.Speech.cs");
+        SourceContract.AssertOrder(speech, "_speechViewer = new BethesdaSceneViewerControl();",
+            "_speechViewer.SetScene(prepared.Scene);", "_speechViewer.AttachSpeechPlayback(");
+        Assert.DoesNotContain("TryStartAuthoredActorPlayback", speech, StringComparison.Ordinal);
+        var session = SessionSource();
+        var setScene = SourceContract.Extract(session, "public void SetScene(", "internal bool TryGetActorPortraitBounds(");
+        Assert.Contains("_selectedAnimationClipIndex = _decodedScene.AnimationClips.Count > 0 ? 0 : -1;", setScene,
+            StringComparison.Ordinal);
+        Assert.DoesNotContain("SelectNeutralPosePlayback();", setScene, StringComparison.Ordinal);
     }
 
     [Fact]

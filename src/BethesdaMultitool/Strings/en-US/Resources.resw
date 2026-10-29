@@ -2779,13 +2779,15 @@ Creature type: {3}</value></data>
   <data name="Viewer_ModelFamilyLoading" xml:space="preserve"><value>Loading {0}…</value></data>
   <data name="Viewer_ModelFamilyFailed" xml:space="preserve"><value>Animation could not be loaded: {0}</value></data>
   <data name="Cli_ModelNative_Animation" xml:space="preserve"><value>Exact KF path from this model's catalog, relative to the source or model family</value></data>
-  <data name="Cli_ModelNative_Time" xml:space="preserve"><value>Animation sample time in seconds, within the selected clip (default 0; requires --animation)</value></data>
+  <data name="Cli_ModelNative_Time" xml:space="preserve"><value>Native material-controller time in seconds (default 0); with --animation, also samples the selected clip within its duration</value></data>
   <data name="Cli_ModelNative_Clip" xml:space="preserve"><value>Zero-based accepted sequence within the KF (default 0; requires --animation)</value></data>
-  <data name="Cli_ModelNative_InvalidTime" xml:space="preserve"><value>Animation time must be finite and nonnegative; clip index must be nonnegative. Both require --animation.</value></data>
+  <data name="Cli_ModelNative_InvalidTime" xml:space="preserve"><value>Capture time must be finite and nonnegative; clip index must be nonnegative and requires --animation.</value></data>
   <data name="Cli_ModelNative_InvalidClip" xml:space="preserve"><value>The requested sequence index is outside this KF's accepted sequences.</value></data>
   <data name="Cli_ModelNative_TimeOutsideClip" xml:space="preserve"><value>The requested time is beyond the selected animation's duration.</value></data>
   <data name="Cli_ModelNative_AnimationCapture" xml:space="preserve"><value>Animation: {0}; sequence: {1}; time: {2} seconds</value></data>
   <data name="Cli_ModelNative_AnimatedComplete" xml:space="preserve"><value>Saved native animated model sample: {0} ({1} x {2})</value></data>
+  <data name="Cli_ModelNative_MaterialCapture" xml:space="preserve"><value>Native material-controller time: {0} seconds</value></data>
+  <data name="Cli_ModelNative_MaterialTimeOverflow" xml:space="preserve"><value>The requested time overflows this model's native material-controller arithmetic.</value></data>
   <data name="Cli_DialogueSpeak_HeadSettingsHelp" xml:space="preserve"><value>Explicit FNV PC INI with all three Audio head-exaggeration settings; requires --gpu and a source-bound FNV actor. Omit to use witnessed 2.0 defaults. No automatic INI precedence.</value></data>
   <data name="Cli_DialogueSpeak_HeadSettingsUsage" xml:space="preserve"><value>--head-settings requires a nonempty INI path and --gpu with a selected FNV PC LIP/actor; it is not supported for FUZ or the CPU diagnostic probe.</value></data>
   <data name="DialogueSpeech_HeadSettingsPath" xml:space="preserve"><value>Head-motion INI file (New Vegas)</value></data>

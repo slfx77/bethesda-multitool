@@ -68,11 +68,13 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 ///         RootCollisionNode (cut-2 package K8; nif.xml defines it for NetImmerse 4.0.0.2 only, "Morrowind-specific node
 ///         for collision mesh"): the geometry placed at or under one of its occurrences is typed with
 ///         <see cref="ScenePrimitivePurpose.Collision" />, never as ordinary visible geometry, and the node carries
-///         <see cref="SceneNodeRole.Collision" /> (<see cref="NifModelNodeReader" />). That the engine does not draw it is
-///         Assumed (Morrowind.exe has not been read): BMT's renderer excludes those shapes
-///         (<c>NifSceneGraphWalker.ClassifyBlocks</c>), and the retail hulls carry no texture (7,292 of 7,353 placed
-///         collision shapes have no property of their own; receipts/k8-features.json). Occurrences of one geometry that
-///         differ in purpose get separate meshes, as differing materials do (no retail geometry is placed both ways).
+///         <see cref="SceneNodeRole.Collision" /> (<see cref="NifModelNodeReader" />). The engine never draws it, Read
+///         (MW-K8): Morrowind.exe hides every collision root at attach (0x4f1670 calls SetAppCulled(1) on it at
+///         0x4f16cc, the verifier's confirmed part of K8-5d), the 16 retail RootCollisionNodes whose own Flags leave
+///         them visible included; BMT's renderer excludes those shapes too (<c>NifSceneGraphWalker.ClassifyBlocks</c>),
+///         and the retail hulls carry no texture (7,292 of 7,353 placed collision shapes have no property of their own).
+///         An AvoidNode stays an ordinary node: no code culls it (K8-5c). Occurrences of one geometry that differ in
+///         purpose get separate meshes, as differing materials do (no retail geometry is placed both ways).
 ///     </para>
 ///     <para>
 ///         Corrupt input throws <see cref="InvalidDataException" />: a geometry whose Data link names a block of the
@@ -101,8 +103,8 @@ internal static class NifModelGeometryReader
 
     /// <summary>The rule a collision primitive's native row states (cut-2 package K8).</summary>
     public const string CollisionPurposeRule =
-        "placed at or under a RootCollisionNode (Morrowind's collision hull): typed as Collision-purpose geometry, not " +
-        "drawn; that the engine never draws it is Assumed (BMT's renderer excludes it; Morrowind.exe not read)";
+        "placed at or under a RootCollisionNode (Morrowind's collision hull): typed as Collision-purpose geometry, never " +
+        "drawn: Morrowind.exe hides every collision root at attach (0x4f1670 calls SetAppCulled(1) at 0x4f16cc) (Read)";
 
     /// <summary>The geometry block types this reader types, with the data type each must reference.</summary>
     private static readonly Dictionary<string, string> DataTypeByGeometryType = new(StringComparer.Ordinal)

@@ -45,6 +45,7 @@ public sealed partial class SingleFileTab
     private BethesdaViewerScene? _npcViewerNativeOutcomeScene;
     private bool _npcViewerNativeReady;
     private BethesdaViewerScene? _npcViewerScene;
+    private Action? _npcStartAuthoredIdle;
     private Task? _webViewInitializationTask;
     private bool _webViewInitialized;
 
@@ -762,6 +763,11 @@ public sealed partial class SingleFileTab
 
     #region 3D Viewer
 
+    /// <summary>Composes the selected actor and publishes it only while its source, options and load generation remain current.</summary>
+    /// <param name="npc">Requested actor row, rechecked after cancellation and asynchronous preparation.</param>
+    /// <returns>A task completing after publication and any required native-readiness or compatibility work.</returns>
+    /// <remarks>The Actors view owns the single pending authored-idle request. Scene construction and export are
+    /// delegated costs; canceled or superseded work cannot replace the current scene.</remarks>
     private async Task LoadNpcIntoViewerAsync(NpcListItem npc)
     {
         await CancelNpcViewerLoadAndDrainAsync();
@@ -823,6 +829,19 @@ public sealed partial class SingleFileTab
             }
 
             _npcViewerScene = scene;
+            // Only this interactive Actors view opts in. Capture/tiles and the separate speech viewer retain
+            // the source-authored static pose. Keep the original request guards until the scene is actually ready.
+            _npcStartAuthoredIdle = !options.HeadOnly && !options.BindPose && !options.HasHavokSelection &&
+                !npc.IsCreature && service.Game == Core.Games.BethesdaGame.Skyrim
+                ? () =>
+                {
+                    if (!_npcViewerDisposed && ReferenceEquals(scene, _npcViewerScene) &&
+                        IsCurrentNpcViewerLoad(service, npc, options, generation, cancellationToken))
+                    {
+                        NpcSceneViewer.TryStartAuthoredActorPlayback(scene);
+                    }
+                }
+                : null;
             // Analysis rebuilds the TabView item collection after startup auto-selection. A
             // delayed SelectionChanged from that rebuild can leave the presenter's cached active
             // flag stale even though Actors is visibly selected. Reassert ownership at the scene
@@ -1615,8 +1634,12 @@ public sealed partial class SingleFileTab
         }
     }
 
+    /// <summary>Clears pending automatic playback, cancels the preceding actor load and waits for that captured operation.</summary>
+    /// <returns>A task completing after the preceding load retires; its expected cancellation is absorbed.</returns>
+    /// <remarks>Snapshots the old task before awaiting cancellation so a newly registered load cannot wait for itself.</remarks>
     private async Task CancelNpcViewerLoadAndDrainAsync()
     {
+        _npcStartAuthoredIdle = null;
         // Snapshot the previous operation before the first await. The selection/options handler
         // stores the newly returned task as soon as CancelAsync yields; reading the field afterward
         // would make this operation await itself forever.
@@ -1653,10 +1676,37 @@ public sealed partial class SingleFileTab
         debounce.Dispose();
     }
 
+    /// <summary>Consumes a publication's automatic-play request once, after its current native scene is ready.</summary>
+    /// <remarks>Clearing before invocation prevents readiness refreshes or reentrant notifications from restarting a paused actor.</remarks>
+    private void TryStartNpcAuthoredIdle()
+    {
+        if (NpcSceneViewer.RenderState != BethesdaSceneViewerRenderState.Ready)
+        {
+            return;
+        }
+
+        var start = _npcStartAuthoredIdle;
+        _npcStartAuthoredIdle = null;
+        start?.Invoke();
+    }
+
+    /// <summary>Consumes current native readiness, starts the pending authored idle once and updates preview ownership.</summary>
+    /// <param name="sender">The subscribed native scene viewer.</param>
+    /// <param name="e">Observable native state; Ready is gated on a successful first Present.</param>
+    /// <remarks>Faults retire the pending automatic-play request. Later readiness refreshes do not restart paused playback.</remarks>
     private void NpcSceneViewer_RenderStateChanged(
         object? sender,
         BethesdaSceneViewerRenderStateChangedEventArgs e)
     {
+        if (e.State == BethesdaSceneViewerRenderState.Ready)
+        {
+            TryStartNpcAuthoredIdle();
+        }
+        else if (e.State == BethesdaSceneViewerRenderState.Faulted)
+        {
+            _npcStartAuthoredIdle = null;
+        }
+
         CompleteNpcViewerNativeOutcome(e.State);
         RefreshNpcInteractionState();
 
@@ -1724,10 +1774,14 @@ public sealed partial class SingleFileTab
         }
     }
 
+    /// <summary>Invalidates actor preview work, releases viewer resources and defers source disposal until borrowers drain.</summary>
+    /// <remarks>Idempotent on the UI thread. Cancellation and event detachment occur before deferred service retirement;
+    /// asset and tile operations keep their source alive until their existing retirement tasks complete.</remarks>
     private void DisposeNpcViewerResources()
     {
         if (_npcViewerDisposed) return;
         _npcViewerDisposed = true;
+        _npcStartAuthoredIdle = null;
         CancelActorDetails();
 
         unchecked

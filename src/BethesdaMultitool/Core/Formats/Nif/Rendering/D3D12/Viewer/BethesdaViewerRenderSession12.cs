@@ -317,13 +317,23 @@ internal sealed class BethesdaViewerRenderSession12 : IBethesdaSceneViewerRender
         }
     }
 
-    /// <summary>Samples an explicitly requested clip before framing, retaining complete visible posed actor bounds.</summary>
+    /// <summary>Samples the requested pose and optional native material clock before fixed-time capture framing.</summary>
     /// <param name="timeSeconds">Explicit nonnegative sample time; the command validates it against the selected clip.</param>
     /// <param name="includeKeyframePoseBounds">Frame an explicitly selected KF sample; ordinary thumbnail framing remains unchanged.</param>
+    /// <param name="materialTimeSeconds">Finite nonnegative UV/alpha/flipbook clock, or null to retain the current material clock.</param>
     /// <returns>Bounds of the geometry that the same fixed-clock native frame will draw.</returns>
     /// <exception cref="InvalidOperationException">An explicit clip cannot produce a complete drawable native pose.</exception>
-    internal BethesdaViewerBounds? PrepareCaptureBounds(float timeSeconds, bool includeKeyframePoseBounds = false)
+    internal BethesdaViewerBounds? PrepareCaptureBounds(float timeSeconds, bool includeKeyframePoseBounds = false,
+        float? materialTimeSeconds = null)
     {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (materialTimeSeconds is { } materialSeconds)
+        {
+            if (!float.IsFinite(materialSeconds) || materialSeconds < 0)
+                throw new ArgumentOutOfRangeException(nameof(materialTimeSeconds));
+            // SetScene has already reset this clock; zero-delta texture-settlement frames retain the sample.
+            _elapsedSeconds = materialSeconds;
+        }
         SetAnimationPlaying(false);
         SeekAnimation(timeSeconds);
         if (EffectiveHavokPose is null && (!includeKeyframePoseBounds || _decodedScene?.AnimationClips.Count is not > 0))

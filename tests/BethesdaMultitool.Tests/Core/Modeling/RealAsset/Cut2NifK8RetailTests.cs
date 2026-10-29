@@ -18,9 +18,10 @@ namespace BethesdaMultitool.Tests.Core.Modeling.RealAsset;
 ///     their base textures supplied from the archive that holds them, compared field by field with the independent
 ///     oracle (<see cref="Cut2NifK8Expectations" />), and whole archives read with the totals the oracle predicts. The
 ///     oracle reads the stored bytes with K8's own TES3 BSA reader and nif.xml 4.0.0.2 interpreter, never BMT's decoder
-///     (TestOutput/cut2-k8-morrowind-reader-20261013/scratch/k8_oracle.py). The units, the depth function, the specular
-///     switch, the .dds spelling and the collision purpose are Assumed (Morrowind.exe has not been read); the oracle
-///     states the rules the reader follows.
+///     (TestOutput/cut2-k8-morrowind-reader-20261013/scratch/k8_oracle.py). The units are Assumed; the depth function,
+///     the specular rule, the .dds spelling and the collision purpose follow MW-K8's read of Morrowind.exe
+///     (docs/formats/morrowind-fixed-function-20261028.md), and the oracle states the rules the reader follows. The
+///     MW-K8 census pins are <see cref="Cut2NifK8FixedFunctionRetailTests" />.
 /// </summary>
 [Collection(SequentialIntegrationGroup.Name)]
 [Trait("Category", TestCategories.BucketB)]
@@ -219,6 +220,22 @@ public sealed class Cut2NifK8RetailTests
                 else
                 {
                     native[(kind, classification.Reason)] = native.GetValueOrDefault((kind, classification.Reason)) + 1;
+                }
+            }
+
+            foreach (var material in result.Document.Materials)
+            {
+                // MW-K8 R1 and R3: no Morrowind material draws specular, and every retail NiZBufferProperty sets Flags
+                // bit 0 (1 and 3 only), so a declared depth state tests with LessEqual.
+                if (material.Source?.SpecularColor is not null)
+                {
+                    Assert.Equal(0f, material.Source.SpecularFactor);
+                }
+
+                if (material.RenderState?.Depth is { } depth)
+                {
+                    Assert.True(depth.Test);
+                    Assert.Equal(SceneCompareFunction.LessEqual, depth.Compare);
                 }
             }
 

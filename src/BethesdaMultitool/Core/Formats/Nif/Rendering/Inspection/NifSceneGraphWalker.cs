@@ -18,7 +18,12 @@ internal static class NifSceneGraphWalker
         // Morrowind-era Bethesda NiNode subclasses (nif.xml module BSLegacy). Without these the
         // subtree is never walked as scene nodes — e.g. i\in_lava_1024.nif roots its renderable
         // magma shapes under NiBSAnimationNode, which left the lava untextured/misplaced.
-        "NiBSAnimationNode", "NiBSParticleNode"
+        "NiBSAnimationNode", "NiBSParticleNode",
+        // MW-K8 (owner call 7.1, the design's recommendation): an AvoidNode is an NiNode that Morrowind.exe never
+        // culls (verifier K8-5c: none of the nine references to its RTTI reaches SetAppCulled; it equals NiNode in
+        // vtable slots 9 to 41, K8-5a's confirmed part), so its shapes are walked and drawn like any node's. That
+        // the game draws them is Inferred (K8-5d); their look over the lava is open (design O-7).
+        "AvoidNode"
     ];
 
     /// <summary>
@@ -53,14 +58,16 @@ internal static class NifSceneGraphWalker
     /// </summary>
     /// <summary>
     ///     Non-rendered container nodes whose descendant shapes are engine metadata, not renderable
-    ///     geometry. Morrowind/older NIFs put a simplified collision mesh under a <c>RootCollisionNode</c>
-    ///     and AI-avoidance volumes under an <c>AvoidNode</c> (both NiNode layout); the engine never
-    ///     draws either. We must skip those shapes — otherwise the untextured hull renders as white
-    ///     panels / a dark blob over the real mesh (in_lava_1024's AvoidNode shape sat right on the
-    ///     lava surface). NOTE: exclusion-only today — if TES3 walk-mode collision ever extracts
-    ///     RootCollisionNode hulls, AvoidNode must NOT feed it (avoid ≠ collide).
+    ///     geometry. Morrowind NIFs put a simplified collision mesh under a <c>RootCollisionNode</c>
+    ///     (NiNode layout), which Morrowind.exe hides at attach: the attach caller 0x4f1670 calls
+    ///     SetAppCulled(1) on every collision root at 0x4f16cc, the 16 retail ones whose own Flags leave
+    ///     them visible included (MW-K8, the verifier's confirmed part of K8-5d, Read). We skip those shapes,
+    ///     or the untextured hull draws over the real mesh. An <c>AvoidNode</c> is not here since MW-K8
+    ///     (owner call 7.1): no code culls it (K8-5c), so it is an ordinary node (<see cref="NodeTypes" />)
+    ///     and its shapes draw (Inferred, K8-5d). NOTE: exclusion-only today; if TES3 walk-mode collision
+    ///     ever extracts RootCollisionNode hulls, AvoidNode must NOT feed it (avoid ≠ collide).
     /// </summary>
-    internal static readonly HashSet<string> CollisionNodeTypes = ["RootCollisionNode", "AvoidNode"];
+    internal static readonly HashSet<string> CollisionNodeTypes = ["RootCollisionNode"];
 
     internal static void ClassifyBlocks(byte[] data, NifInfo nif,
         Dictionary<int, List<int>> nodeChildren, Dictionary<int, int> shapeDataMap,

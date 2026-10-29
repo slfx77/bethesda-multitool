@@ -57,6 +57,14 @@ internal static class RenderableSubmeshCloner
         return CloneCore(source, source, metadata: metadata);
     }
 
+    /// <summary>Copies owned geometry while applying the requested renderer state and descriptor overrides.</summary>
+    /// <param name="geometry">Borrowed source of geometry buffers and hierarchy identity.</param>
+    /// <param name="renderState">Borrowed source of renderer properties and immutable descriptors.</param>
+    /// <param name="triangles">Optional replacement indices, copied before retention.</param>
+    /// <param name="metadata">Optional immutable shader descriptor, retained by reference.</param>
+    /// <returns>A new submesh owning copied geometry and flipbook arrays, with read-only descriptors shared.</returns>
+    /// <remarks>Time and additional storage are linear in the copied buffers and flipbook arrays; scalar policy fields
+    /// do not add geometry copies.</remarks>
     private static RenderableSubmesh CloneCore(
         RenderableSubmesh geometry,
         RenderableSubmesh renderState,
@@ -114,6 +122,8 @@ internal static class RenderableSubmeshCloner
             IsEmissive = renderState.IsEmissive,
             LegacyEmissiveSource = renderState.LegacyEmissiveSource,
             UseVertexColors = renderState.UseVertexColors,
+            Tes3ZBufferFlags = renderState.Tes3ZBufferFlags,
+            EngineSpecularOff = renderState.EngineSpecularOff,
             UseVertexAlphaForOpacity = renderState.UseVertexAlphaForOpacity,
             IsTreeAnimation = renderState.IsTreeAnimation,
             IsDoubleSided = renderState.IsDoubleSided,

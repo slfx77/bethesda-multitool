@@ -40,6 +40,7 @@ internal sealed class NpcNativeCapture12 : IDisposable
     private bool _modelThumbnail;
     private bool _straightAlphaCapture;
     private float _animationTime;
+    private float? _materialTime;
     private bool _modelAnimationSample;
     private float[]? _animationSteps;
     private string? _havokAnimation;
@@ -132,10 +133,16 @@ internal sealed class NpcNativeCapture12 : IDisposable
 
     /// <summary>Captures a complete model in an orthographic prop view using the existing native owner.</summary>
     /// <remarks>Sky, water or other unsupported transparency is refused rather than saved with a false backdrop.</remarks>
+    /// <param name="scene">Prepared scene whose source owner remains alive through capture.</param>
+    /// <param name="size">Square output dimension.</param>
+    /// <param name="cancellationToken">Caller cancellation observed during preparation and capture.</param>
+    /// <param name="animationTime">Optional selected skeletal clip sample; null keeps initial-pose framing.</param>
+    /// <param name="materialTime">Optional native material-controller sample; null retains the static poster clock.</param>
+    /// <returns>Captured pixels after native retirement.</returns>
     internal static SpriteResult CapturePreparedModel(BethesdaViewerScene scene, int size,
-        CancellationToken cancellationToken, float? animationTime = null) =>
+        CancellationToken cancellationToken, float? animationTime = null, float? materialTime = null) =>
         CapturePreparedCore(scene, size, portrait: false, captureDependencies: false, cancellationToken,
-            modelThumbnail: true, animationTime: animationTime).Sprite;
+            modelThumbnail: true, animationTime: animationTime, materialTime: materialTime).Sprite;
 
     /// <summary>Captures the same model framing, retaining native texture dependencies after graphics retirement.</summary>
     internal static (SpriteResult Sprite, IReadOnlyList<AssetSelectionReceipt>? TextureReads, bool ProfileAdmitted)
@@ -190,13 +197,16 @@ internal sealed class NpcNativeCapture12 : IDisposable
     /// <summary>Preserves the one capture and retirement body for ordinary and dependency-stated captures.</summary>
     private static (SpriteResult Sprite, IReadOnlyList<AssetSelectionReceipt>? TextureReads, bool ProfileAdmitted)
         CapturePreparedCore(BethesdaViewerScene scene, int size, bool portrait, bool captureDependencies,
-            CancellationToken cancellationToken, bool modelThumbnail = false, float? animationTime = null)
+            CancellationToken cancellationToken, bool modelThumbnail = false, float? animationTime = null,
+            float? materialTime = null)
     {
         ArgumentNullException.ThrowIfNull(scene);
         ArgumentOutOfRangeException.ThrowIfLessThan(size, 1);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(size, 4096);
         if (animationTime is { } seconds && (!float.IsFinite(seconds) || seconds < 0))
             throw new ArgumentOutOfRangeException(nameof(animationTime));
+        if (materialTime is { } materialSeconds && (!float.IsFinite(materialSeconds) || materialSeconds < 0))
+            throw new ArgumentOutOfRangeException(nameof(materialTime));
         cancellationToken.ThrowIfCancellationRequested();
         SpriteResult? image = null;
         BethesdaViewerRenderSession12? receiptSession = null;
@@ -209,6 +219,7 @@ internal sealed class NpcNativeCapture12 : IDisposable
             owner._portrait = portrait;
             owner._modelThumbnail = modelThumbnail;
             owner._animationTime = animationTime ?? 0;
+            owner._materialTime = materialTime;
             owner._modelAnimationSample = animationTime.HasValue;
             owner.InitializeIndependent(captureDependencies, token);
             receiptSession = owner._session;
@@ -418,7 +429,8 @@ internal sealed class NpcNativeCapture12 : IDisposable
         // Replay the caller's update history once; texture-settlement frames retain the resulting paused pose.
         var captureBounds = _animationSteps is { } steps
             ? session.PrepareNeutralPoseCaptureBounds(steps, _commandCancellationToken)
-            : session.PrepareCaptureBounds(_animationTime, includeKeyframePoseBounds: _modelAnimationSample);
+            : session.PrepareCaptureBounds(_animationTime, includeKeyframePoseBounds: _modelAnimationSample,
+                materialTimeSeconds: _materialTime);
         var camera = new BethesdaSceneViewerCamera();
         if (_portrait && captureBounds is { IsFinite: true } sceneBounds && session.TryGetActorPortraitBounds(out var portraitBounds))
         {

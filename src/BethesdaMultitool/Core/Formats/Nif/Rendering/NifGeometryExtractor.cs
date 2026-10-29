@@ -465,6 +465,7 @@ internal static class NifGeometryExtractor
             var softParticleFalloffDepth = 0f;
             var hasUnsupportedRefraction = false;
             SkyObjectType? skyType = null;
+            ushort? tes3ZBufferFlags = null;
             List<int>? propRefs = null;
             if (shapePropertyMap.TryGetValue(shapeIndex, out propRefs))
             {
@@ -517,6 +518,26 @@ internal static class NifGeometryExtractor
                     useVertexColors = NifLegacyEmissiveLightingPolicy.UsesVertexColorRgb(legacyEmissiveSource);
                     useVertexAlpha = useVertexAlpha &&
                                      NifLegacyEmissiveLightingPolicy.UsesVertexAlpha(legacyEmissiveSource);
+                }
+
+                // Morrowind fixed-function rules (MW-K8 R1, R2; NifTes3FixedFunctionPolicy): an effective
+                // NiVertexColorProperty routes the vertex colors as Morrowind.exe's apply 0x6bb200 does ((0, 1) ignores
+                // them, (1, 0) draws them unlit), and the effective NiZBufferProperty's Flags reach the transparency
+                // stream. No property keeps the world root's draw (design D-1, D-2). The TES4 route above never fires
+                // for 4.0.0.2, so the two cannot both apply.
+                if (NifTes3FixedFunctionPolicy.Applies(nif.BinaryVersion) && shaderMetadata is null)
+                {
+                    var tes3Route = NifTes3FixedFunctionPolicy.VertexColorRoute(
+                        NifBlockParsers.ReadVertexColorProperty(data, nif, propRefs));
+                    if (tes3Route.Source != NifLegacyEmissiveSource.None)
+                    {
+                        legacyEmissiveSource = tes3Route.Source;
+                        isEmissive = true;
+                    }
+
+                    useVertexColors = tes3Route.UseRgb;
+                    useVertexAlpha = useVertexAlpha && tes3Route.UseAlpha;
+                    tes3ZBufferFlags = NifRenderPropertyReader.ReadTes3ZBufferFlags(data, nif, propRefs);
                 }
 
                 // FO3/FNV no-lighting view-angle falloff — same engine term the FO4 BGEM path feeds
@@ -1003,6 +1024,8 @@ internal static class NifGeometryExtractor
             {
                 submesh.SourceBlockIndex = shapeIndex;
                 submesh.SkyType = skyType;
+                submesh.Tes3ZBufferFlags = tes3ZBufferFlags;
+                submesh.EngineSpecularOff = NifTes3FixedFunctionPolicy.Applies(nif.BinaryVersion);
                 if (billboardShapes?.TryGetValue(shapeIndex, out var billboardMode) == true)
                 {
                     submesh.IsBillboard = true;

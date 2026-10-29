@@ -94,6 +94,9 @@ public sealed class NifNeutralFidelityCensusTests
         [nameof(RenderableSubmesh.TintColor)] = NifNeutralFidelity.Carried,
         // Sky material and vertex color are shared; the native mesh-name suffix is carried separately (C3).
         [nameof(RenderableSubmesh.SkyType)] = NifNeutralFidelity.Carried,
+        // MW-K8: NifAlphaClassifier reads it for a metadata-less Morrowind shape; NifExportExtractor never sets it,
+        // so `export nif` submeshes carry null and the classifier keeps its former route there.
+        [nameof(RenderableSubmesh.Tes3ZBufferFlags)] = NifNeutralFidelity.Carried,
 
         // Carried as lit emission; the unlit and malformed states are declined.
         [nameof(RenderableSubmesh.IsEmissive)] = NifNeutralFidelity.CarriedExceptDeclinedStates,
@@ -141,7 +144,12 @@ public sealed class NifNeutralFidelityCensusTests
         [nameof(RenderableSubmesh.SoftParticleFalloffDepth)] = NifNeutralFidelity.NotReadByGlbWriter,
         [nameof(RenderableSubmesh.IsTreeAnimation)] = NifNeutralFidelity.NotReadByGlbWriter,
         [nameof(RenderableSubmesh.MaterialAlphaController)] = NifNeutralFidelity.NotReadByGlbWriter,
+        // Standalone preview flipbooks are not read by the native GLB writer. This records the current export
+        // limitation; it does not claim flipbook animation fidelity in GLB or Blender.
+        [nameof(RenderableSubmesh.Flipbook)] = NifNeutralFidelity.NotReadByGlbWriter,
         [nameof(RenderableSubmesh.SpecularColor)] = NifNeutralFidelity.NotReadByGlbWriter,
+        // MW-K8: read only by NifSpecularPolicy, NifSpriteRenderer, NifGeometryExtractor and the cloner.
+        [nameof(RenderableSubmesh.EngineSpecularOff)] = NifNeutralFidelity.NotReadByGlbWriter,
         [nameof(RenderableSubmesh.MaterialDiffuse)] = NifNeutralFidelity.NotReadByGlbWriter,
         [nameof(RenderableSubmesh.RenderOrder)] = NifNeutralFidelity.NotReadByGlbWriter,
         [nameof(RenderableSubmesh.UsesClassicHairMaterial)] = NifNeutralFidelity.NotReadByGlbWriter,
