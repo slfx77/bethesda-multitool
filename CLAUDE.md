@@ -36,8 +36,36 @@ These have been thoroughly investigated. Do not spend time re-researching them:
   skinned models as dual quaternions wherever every joint matrix is rigid. Specular (Read in both FNV images, section
   10): `Toggles.z` (c27.z) is the material's `m_fShine` (NiMaterialProperty +0x38), 30 without a material; the ordinary
   directional `LightColors` (c3) is light diffuse x dimmer x forced darkness x LOD dimmer, with no material specular
-  RGB. Tiles stored before `1488957c8` miss: the actor tile recipe was revision 14 (15 since `4a3a14b99`) and the model
-  tile rule v3.
+  RGB. Tiles stored before `1488957c8` miss: the actor tile recipe was revision 14 (15 since `4a3a14b99`, 16 since
+  `c5c423b5b`) and the model tile rule v3.
+- **Fallout 3 / New Vegas moon and fog by blend class** (2026-10-28, `8415f3437`;
+  docs/formats/fnv-moon-and-fog-by-blend-class-20261028.md; Read in the X360 2010-8-22 MemDebug, the FNV PC 1.4 runtime
+  image and Fallout3_PC.exe, the pixel math Emulated over 48 shader packages). The moon is one +-iMasserSize quad (GMST
+  85, executable default 94) at local (0, 512, 0) after Rx(-pi/2), with no glare quad: the halo is masser_*.dds's own
+  alpha (Moon::Initialize X360 0x8246A4F8, PC 1.4 0x634E20, builds that quad twice, the Moon Mesh and the Shadow Mesh).
+  It draws SRC_ALPHA / ONE: flags 0x200D plus SkyShader::SetupGeometryConstants' per-geometry SetAlphaBlendFunc(6, 0)
+  for soType 0 and 6 (X360 0x82A921F8, restored in PostGeometry 0x82A92258; PC 0xB8A14B; FO3 0xBA6704). SKYTEX: rgb =
+  texel x white [x pLUMRamp[0] under HDR in packages 010-019, not drawn: SA-M1], a = texel.a x visibility, linear: ⛔ no
+  exponent (BMT's 2.2 and FALLOUT_VIEWER_MOON_HALO are gone, in every game; outside FO3/FNV the linear alpha is unread,
+  SA-M5). Visibility is Moon::GetMoonVisibility over theta = 90 + 15 h with the masters' fade GMSTs 35 / 20 (executable
+  55 / 45): 1 at 03:00, 2/3 at 20:00 and 04:00, culled at 19:00. The Shadow Mesh draws (ZERO, ONE): no color (BMT omits
+  it, SA-M3). ⚠ On a pure black sky INV_SRC_ALPHA and ONE give the same pixels, so only a lit sky (28% of halo texels at
+  (1, 1, 2) / 255) shows the blend. ⚠ BMT's DXT5 decoder rounds the interpolants: masser_full.dds has 10,281 opaque /
+  154,596 halo texels by the format's truncating decode and 11,294 / 153,583 through BMT's (FalloutMoonRetailTests pins
+  both). BMT: SkyMoonProfile.MoonBlend (FO3/FNV Additive) selects SkyBillboardRenderer12's additive PSO;
+  CompositeMoonTexel states the draw on the CPU. Fog in the same games: BSShaderNoLighting sets Toggles.x / y from the
+  NiAlphaProperty destination nibble ONE / SRC_COLOR with NO blend-enable test (X360 0x82ABDE08) and fogs c(1 - f) and
+  lerp(c, 1, saturate(1.5 f)), else lerp(c, F, f); Lighting30's SM3000-023 group fogs c(1 - f) and lerp(c, 1, f), its
+  `_Opt` setter gating the toggles on blend enable; ShadowLightShader has no blend-class branch (it lerps toward its fog
+  input); the additive path is lerp(c, 0, f), fog not disabled. BMT (ClassicFogRule; vEnvMap.w bits 0-1 the blend
+  equation, 2-3 the family, 4 / 5 the toggles; decoded mesh cache v102): BSShaderNoLightingProperty shapes take the
+  NoLighting rule (that the property binds BSShaderNoLighting is Inferred, SA-F0) and every other FO3/FNV draw the
+  Lighting30 form with the `_Opt` gate (SA-F1; which family draws a mesh is Open, B5; SM3037, SM3042 and SM3043 lerp for
+  every class and are drawn with the toggles, SA-F2); other games keep BMT's own rule on the equation alone. Open: the
+  quad's roll against BMT's camera-facing basis (O-M2), the stars mask and the moon's order against the clouds (O-M3): ⚠
+  stars behind the FO3/FNV moon disc show through it in BMT (the stars draw first and the disc adds over them; SA-M6),
+  where the engine's BSSM_SKY_MOON_STARS_MASK pass is named for masking them, mechanism Open; the FO3/FNV sun base,
+  which the same (6, 0) override covers (O-S1, an owner call). Not yet checked in the GUI.
 - **Child-worldspace terrain, Fallout 3 / New Vegas / Skyrim** (2026-10-22, TestOutput/pnam-parent-terrain-20261022):
   WRLD PNAM bit 0 (PU_LAND) makes EVERY exterior cell of the child LOAD its SOURCE worldspace's same-grid LAND
   (heights, normals, colors, layers), own LAND included: the parent, or further up while each world has bit 0 and a
@@ -114,19 +142,53 @@ These have been thoroughly investigated. Do not spend time re-researching them:
   (GrassScatterProfile = the checkerboard; CreateGrass read in the TESV.map image, the shipped build's grass path
   Inferred): the slope gate and fit to slope take that triangle's unit face normal; ON the 128-unit lattice (truncated X
   and Y both multiples of 128) a compare against stale stack bytes may hand them the stored vertex normal instead (Read
-  and Emulated; in play Open; BMT takes the face normal). Oblivion's CreateGrass is unread (bilinear). Since `d9be3b412`
-  the World view's walk and ortho focus stand on the drawn triangle too (TerrainHeightSampler over the render cache's
-  ForRenderCache topology; the walk's placed-mesh candidates unchanged); a caller without a render cache and every other
-  game keep the bilinear sample. Still bilinear in every game, each an owner-approved follow-up: the 2D textured layer
-  and the shoreline mask; and GetCoordData gives an interior grid line and the 1-unit band after it to the PREVIOUS
-  square where BMT's floor gives them to the next (heights agree on the line and can differ in the band, which the walk
-  now reads; the face normal, read by Skyrim grass's slope gate and fit to slope, can differ, and about a third of the
-  modeled placements in SkyrimGrassCheckerboardRetailTests' cells sit on such a line: SA-3). Retail: 54.1% (Skyrim.esm)
-  and 41.9% (Oblivion.esm) of squares are not planar; the even half moved, by |twist| / 2 at the center (Skyrim.esm p99
-  88, max 1,016 units). Open, not settled here: COLLISION, a Havok sampled heightfield (17 x 17 a quadrant) emulated
-  SW-NE in EVERY square in all four games with the rays not re-run, so equal to the drawn surface on even squares only;
-  Skyrim SE's drawing use of its identical list; the 0xC00 checkerboard list's one other reader, a save-path normal
-  rebuild (Oblivion Read; the NV name by analogy Inferred).
+  and Emulated; in play Open; BMT takes the face normal). Oblivion's CreateGrass is read too (`8415f3437`; the Oblivion
+  grass bullet below). Since `d9be3b412` the World view's walk and ortho focus stand on the drawn triangle too
+  (TerrainHeightSampler over the render cache's ForRenderCache topology; the walk's placed-mesh candidates unchanged); a
+  caller without a render cache and every other game keep the bilinear sample. Still bilinear in every game, each an
+  owner-approved follow-up: the 2D textured layer and the shoreline mask; and GetCoordData gives an interior grid line
+  and the 1-unit band after it to the PREVIOUS square where BMT's floor gives them to the next (heights agree on the
+  line and can differ in the band, which the walk now reads; the face normal, read by Skyrim grass's slope gate and fit
+  to slope, can differ, and about a third of the modeled placements in SkyrimGrassCheckerboardRetailTests' cells sit on
+  such a line: SA-3). Retail: 54.1% (Skyrim.esm) and 41.9% (Oblivion.esm) of squares are not planar; the even half
+  moved, by |twist| / 2 at the center (Skyrim.esm p99 88, max 1,016 units). Open, not settled here: COLLISION, a Havok
+  sampled heightfield (17 x 17 a quadrant) emulated SW-NE in EVERY square in all four games with the rays not re-run, so
+  equal to the drawn surface on even squares only; Skyrim SE's drawing use of its identical list; the 0xC00 checkerboard
+  list's one other reader, a save-path normal rebuild (Oblivion Read; the NV name by analogy Inferred).
+- **Oblivion grass (CreateGrass)** (2026-10-28, `8415f3437`; docs/formats/oblivion-grass-creategrass-20261028.md;
+  Oblivion.exe 1.2.0416, Read and Emulated, checked by an independent verifier whose unicorn rig ran the game's own
+  grass code over Oblivion.esm: on three Tamriel cells the investigator's model matched the binary's lists on all 10,592
+  positions and on 10,591 W values and dimmers; the committed C# reproduces all 10,592 rows,
+  Tes4GrassPlacementRetailTests pinning the SHA-256 of the binary's lists). 0x004C0640 builds a LAND's params once at
+  attach: eval cells at quadrant columns and rows 2, 6, 10 and 14; the base texture (1 - the layer opacities), then the
+  layers with an opacity above (double)0.1f; three resolved GNAM GRAS a texture (iMaxGrassTypesPerTexure 2, `jg`); 16 a
+  cell; grid density/100 where the weight exceeds fTexturePctThreshold 0x3E99999A (0.3), cleared when its float-summed
+  mean is below it, so a GRAS of density 30 or less NEVER grows (39 of 108; a cleared parameter still counts).
+  CreateGrass 0x004EA8A0: count = trunc(512/posRange) & 0xFFFF, above 6 set to 6 with the densities DIVIDED IN PLACE by
+  6/count (they rise, and creep on every rebuild); index = round to nearest even (Inferred) of c x 3/count, the fraction
+  possibly negative, a neighbor blended in only where its fraction exceeds 0.01; chance = trunc(d x 32768); MSVC rand
+  (per thread, time-seeded at first use), reseeded by AddGrass with floor(x) << 16 | floor(y) & 0xFFFF for every
+  instance; x = u x posRange + origin + c x 512/count, u from ONE draw doubled, origin = the center vertex - 256; X and
+  Y floored; height = the checkerboard plane (0x004C3030 sends a LATTICE LINE to the PREVIOUS square and quadrant: local
+  768 is square 5 with fx 128), floored after the water gate; normal = the key vertex's stored VNML ALWAYS (the
+  interpolating branch is dead), normalize3(2n) with fit to slope and no vertex lighting; the slope gate on it; each
+  component's min(n/2 + 0.5, 0.97) packed into the position fractions; a candidate the jitter moves off the cell stands
+  on the LAND of the cell under (int)x >> 12, (int)y >> 12 (the west or south neighbor, through TES), colored at the
+  packed position. AddGrass 0x007C4F50: W = floor(hr x u x 100) + v, v = (cr/2 x t + 1 - cr) x dimmer, 0.99 when at
+  least 1 and 0 below 0. GRASS2020 decodes the normal from frac(position) and multiplies frac(W) into the vertex color;
+  yaw c = 2(frac((x + y) x f32(1/17)) - 0.5) (bits 0x3D70F0F1; the listing prints 0.0588235, whose own float is a near
+  miss), s = +sqrt(1 - c^2); scale 1 + 0.01 W ScaleMask; c5 = (0, 0, 2000, 1000) from the CPU, d = the 4-component clip
+  length (about sqrt(2) x depth). BMT: Tes4GrassPlacementRules / Tes4GrassLand / Tes4GrassRandom /
+  Tes4GrassPlacementBuilder (GrassPlacementBuilder dispatches Oblivion there), the record in the matrix w-lanes (decoded
+  normal, frac(W)), which GrassInstancePayload.CarryFrom keeps through the renderer's billboard and animated matrices
+  (FO3/FNV's too), and WorldRenderCache.ExteriorCellsByGrid for the neighbor LAND. Stated: one fixed seed (0x12345678)
+  per cell, the first build, every eval cell built, 53-bit x87, the fit-to-slope frame's in-plane axes and its
+  unnormalized up (89 of 108 GRAS set bit 2), ScaleMask from the uniform-scale flag, d without the near term, BMT's
+  water route (SA-7), a candidate dropped where BMT holds no neighbor terrain, the LAND loader rules (z = round(VHGT
+  sum) x 8), the yaw from the record's absolute x and y (c20 holding the record unchanged is Inferred). Open: the thread
+  and the other rand callers, the record's upload to c20, the nrm-permutation flag, the D3D9 FPU precision, 0x004CACE0,
+  grass on culled quadrants, the threshold-0 near miss's gap to the rig. Bucket B: Tes4GrassPlacementRetailTests
+  (SHA-256 of the binary's lists). The drawn grass and its distance fade are not yet checked in the GUI.
 - **Exterior cell water, Fallout 3 / New Vegas / Skyrim / Oblivion** (2026-10-27, `4a1bfc90e`;
   docs/formats/exterior-cell-water-20261027.md): CELL Load forces has-water ON for every exterior (a created cell too;
   Read in NV X360, Skyrim and Oblivion, Inferred for the FO3 and NV PC), so the stored DATA bit decides nothing; after
@@ -146,13 +208,14 @@ These have been thoroughly investigated. Do not spend time re-researching them:
   BMT holds no terrain in: Skyrim Blackreach, the New Vegas Freeside worlds, Fallout 3 DCStreet02); 2D masks fill a
   kept cell's hidden quadrants, HeightmapRenderer.GetHiddenLandWaterCells admits one hidden whole (2D, exports, `world
   preview` with the water on). Grass gates against the value AFTER the recompute (a dropped cell at -FLT_MAX, passed
-  as float.MinValue; the binding verifier's lean, timing Open); Oblivion's grass keeps BMT's route (its builder reads
-  no water). Stated: the FO3/NV decision takes the engine's height, the drawn height BMT's PNAM bit 3 route (0 retail
-  cells differ; official DLC orders not censused); Skyrim's 48 kept cells hidden only by the empty list draw the first
-  attach (a loading screen's AttachAllLand3D would draw their land: the auto-water REFR joins the list); Oblivion's 3
-  drawn cells decide on BMT's own LAND; MossMotherCavernWorld's 9,999,999 is none. The windowless `render world-terrain`
-  and `render world` draw that water only with --water (`91d5763e5`; the 3D view's admission over the selected cells, so
-  a hidden cell's kept water frames the capture).
+  as float.MinValue; the binding verifier's lean, timing Open); Oblivion's grass keeps BMT's route (its CreateGrass
+  gates on 0x004CACE0, read by the investigator alone as XCLW under CELL DATA bit 1, else -FLT_MAX: the Oblivion grass
+  bullet's SA-7). Stated: the FO3/NV decision takes the engine's height, the drawn height BMT's PNAM bit 3 route (0
+  retail cells differ; official DLC orders not censused); Skyrim's 48 kept cells hidden only by the empty list draw the
+  first attach (a loading screen's AttachAllLand3D would draw their land: the auto-water REFR joins the list);
+  Oblivion's 3 drawn cells decide on BMT's own LAND; MossMotherCavernWorld's 9,999,999 is none. The windowless `render
+  world-terrain` and `render world` draw that water only with --water (`91d5763e5`; the 3D view's admission over the
+  selected cells, so a hidden cell's kept water frames the capture).
 - **Original Skyrim speech** (2026-10-24; the symbol TESV.exe + TESV.map, SHA-256 311e7173.../fed7f0b9...;
   docs/formats/lip-fo3-fnv.md): a voice line is a .fuz with an embedded LIP (flags 0x0D; layout under `lip inspect`,
   pairing under `dialogue audio-catalog`). Clock READ: GetStartingDelay 0x004BC120 q = float32(max(-s, 0) / 30),
@@ -209,25 +272,29 @@ These have been thoroughly investigated. Do not spend time re-researching them:
   TES4 flag 0x80 is set (never judged by its length; no STRINGS, no name). ⚠ OTFT stores ALL its items in ONE INAM
   (PlayerHousecarlOutfit: 4 FormIDs in 16 bytes): SchemaRecordDecoder splits Skyrim's only (Fallout 4 and 76 OTFT share
   the schema shape and are not split). Weapons sheathe on WeaponUtils::GetWeaponBoneName 004ED890's mount for WEAP DNAM
-  byte 0 (1 WeaponSword, 2 WeaponDagger, 3 WeaponAxe, 4 WeaponMace, 5 and 6 WeaponBack, 7 WeaponBow; staff, crossbow and
-  drawn refused): the NIF's one Prn root names it; types 1 to 6 are rigid, their one Scb object reparented straight to
-  the mount (since `9b33bb900` all six, before only swords and daggers), and a bow (`e924967ae`) is skinned to its OWN
-  nodes (no Scb, no controller) and stands in its private character's startup pose (next bullet); the preview takes the
-  highest DATA damage x DNAM speed (BMT's policy: no combat style, never hand-to-hand or DNAM +40 flag 0x40). Ammunition
-  (`4a3a14b99`; OriginalSkyrimAmmunitionResolver, OriginalSkyrimAmmunitionAttachment): with a visible bow, the first
-  positive AMMO of the unchanged base CNTO in stored order (GetBestAmmo replaces only on a strict improvement) hangs
-  from QUIVER through its root's Prn, the root's TRS reset to identity (LoadAndAttachAddOn), its MODS swaps applied as
-  clothing's (a null set 00000028 only hides a shape, so an arrow the count shows again keeps its own textures);
-  AdjustArrowsInQuiver 007EDD30 then, under the first ArrowQuiver, unculls Arrow:0 and culls Arrow1..19 at index >=
-  count (OriginalSkyrimQuiverVisibility). ⚠ A bow with a generated inventory, a positive LVLI stack, a duplicated AMMO
-  stack or an iMaxArrowsInQuiver GMST other than 20, or a skinned, controller-bearing or 0x200 ammunition model, REFUSES
-  the actor (NpcCompositionExportAdapter); a bow with no AMMO draws no quiver. Pinned: Faendal 00013480, his clothes'
-  swap (ARMA 0006C1D4), hunting bow 00013985 and steel arrows 0001397F (OriginalSkyrimBowRetailTests). Actor tiles
-  redraw (ActorThumbnailRecipe revision 15, `4a3a14b99`). Hair, brows and hairlines that BLEND with no alpha test draw
-  ordinary blending, not alpha-to-coverage, and keep BLEND in a GLB (BSBatchRenderer turns coverage off for untested
-  batches; NifAlphaClassifier, `19fbf2cba`). BMT limits, reported as issues: ARMO TNAM templates, leveled outfits and
-  templates, overlapping outfit slots, other template flags (generated equipment withheld), LVLN templates; WEAP MODS
-  swaps are not read.
+  byte 0 (1 WeaponSword, 2 WeaponDagger, 3 WeaponAxe, 4 WeaponMace, 5 and 6 WeaponBack, 7 WeaponBow; crossbow and drawn
+  refused): the NIF's one Prn root names it; types 1 to 6 are rigid, their one Scb object reparented straight to the
+  mount (since `9b33bb900` all six, before only swords and daggers), and a bow (`e924967ae`) is skinned to its OWN nodes
+  (no Scb, no controller) and stands in its private character's startup pose (next bullet); a staff (8, `c5c423b5b`) has
+  no mount and is NOT drawn: TESV AttachToParent 0049993A..00499981 overrides its root Prn with Weapon and culls it
+  while sheathed, even with no Weapon node, so BMT validates a complete LE rigid model (one unique string Prn; no
+  controller, BGED, skin, Scb, ##NifRound or ##LightOn child, 0x200 flag or node effect) and composes nothing
+  (OriginalSkyrimStaffRetailTests: staff01.nif, Prn WeaponStaff08); the preview takes the highest DATA damage x DNAM
+  speed (BMT's policy: no combat style, never hand-to-hand or DNAM +40 flag 0x40). Ammunition (`4a3a14b99`;
+  OriginalSkyrimAmmunitionResolver, OriginalSkyrimAmmunitionAttachment): with a visible bow, the first positive AMMO of
+  the unchanged base CNTO in stored order (GetBestAmmo replaces only on a strict improvement) hangs from QUIVER through
+  its root's Prn, the root's TRS reset to identity (LoadAndAttachAddOn), its MODS swaps applied as clothing's (a null
+  set 00000028 only hides a shape, so an arrow the count shows again keeps its own textures); AdjustArrowsInQuiver
+  007EDD30 then, under the first ArrowQuiver, unculls Arrow:0 and culls Arrow1..19 at index >= count
+  (OriginalSkyrimQuiverVisibility). ⚠ A bow with a generated inventory, a positive LVLI stack, a duplicated AMMO stack
+  or an iMaxArrowsInQuiver GMST other than 20, or a skinned, controller-bearing or 0x200 ammunition model, REFUSES the
+  actor (NpcCompositionExportAdapter); a bow with no AMMO draws no quiver. Pinned: Faendal 00013480, his clothes' swap
+  (ARMA 0006C1D4), hunting bow 00013985 and steel arrows 0001397F (OriginalSkyrimBowRetailTests). Actor tiles redraw
+  (ActorThumbnailRecipe revision 15, `4a3a14b99`; 16 since `c5c423b5b`). Hair, brows and hairlines that BLEND with no
+  alpha test draw ordinary blending, not alpha-to-coverage, and keep BLEND in a GLB (BSBatchRenderer turns coverage off
+  for untested batches; NifAlphaClassifier, `19fbf2cba`). BMT limits, reported as issues: ARMO TNAM templates, leveled
+  outfits and templates, overlapping outfit slots, other template flags (generated equipment withheld), LVLN templates;
+  WEAP MODS swaps are not read.
 - **Original Skyrim actor pose** (2026-10-25/27; the same TESV.exe; docs/formats/nif-animation-engine-behavior-20260925.md
   "Explicit original-Skyrim HKX clip binding"). Havok2010PackfileReader reads ONLY packfile v8 "hk_2010.2.0-r1", 32-bit
   LE layout 04 01 00 01 (the original release's; any other version or layout, external imports or exports, or a known
@@ -246,10 +313,13 @@ These have been thoroughly investigated. Do not spend time re-researching them:
   XOR bit 19 (Actor::PopulateGraphProjectsToLoad; Lydia, ACBS 0x000808B1, takes DefaultMale.hkx); weapAdj =
   clamp(weight / 100 x fBodyMorphWeaponAdjustMult + the occupied slots' ARMA adjustments, 0, 1), the GMST from the
   WINNING source of a complete GMST inventory (absent everywhere: the native 0.5; a malformed or duplicated winner
-  refuses); the right hand empty or one sheathed WEAP of DNAM type 1 to 7 (iRightHandType = the type; swords and
-  daggers, then war axes, maces and both two-handed types since `9b33bb900` and the bow since `e924967ae`; the retail
-  graph's selector sends types 2 to 6 to the sword's child, OriginalSkyrimInitialPoseRetailTests), the left-hand shield
-  context (10) only when the armor's EQUP closure meets DOBJ LHEQ. A bow's private character (`e924967ae`;
+  refuses); the right hand empty or one sheathed WEAP of DNAM type 1 to 8 (iRightHandType = the type; swords and
+  daggers, then war axes, maces and both two-handed types since `9b33bb900`, the bow since `e924967ae` and the staff
+  since `c5c423b5b`; the retail graph's selector sends types 2 to 6 to the sword's child,
+  OriginalSkyrimInitialPoseRetailTests; a staff needs the graph's IsCastingRight authored false (a noncasting start),
+  and its BSBoneSwitchGenerator's RHStaffOnly mask lays StaffRight_Idle's translation and rotation over the Weapon and
+  NPC R MagicNode bones alone, scales and floats kept: OriginalSkyrimStaffRetailTests, both left hands), the left-hand
+  shield context (10) only when the armor's EQUP closure meets DOBJ LHEQ. A bow's private character (`e924967ae`;
   OriginalSkyrimInitialPosePreparation.PreparePrivate): the bow root's one 9-byte BSBehaviorGraphExtraData BGED with
   ControlsBaseSkeleton 0 names its project; one rig, no retargeting mapper (TESV D8AA43), no actor inputs, a complete
   ordinal pose without float tracks, a looping clip at its crop start or a user-controlled one (mode 2) at crop start +
