@@ -61,9 +61,15 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 ///     </para>
 ///     <para>
 ///         Cut-2 package K8: at the NetImmerse 4.0.0.2 key (Morrowind) the legacy properties are typed as at the Oblivion
-///         keys, with two version rules: an NiZBufferProperty stores no depth function before 4.1.0.12, so the test is
-///         LessEqual (<see cref="NifZBufferPropertyView.UnstoredFunctionRule" />), and specular applies only under an
-///         effective NiSpecularProperty whose Flags bit 0 is set (<see cref="MorrowindSpecularRule" />); both Assumed.
+///         keys, with the rules MW-K8 read from Morrowind.exe (docs/formats/morrowind-fixed-function-20261028.md): an
+///         NiZBufferProperty stores no depth function before 4.1.0.12; the engine's creator sets LessEqual
+///         (<see cref="NifZBufferPropertyView.UnstoredFunctionRule" />), its SetState compares with it while Flags bit 0
+///         is set and with Always while it is clear, and the depth test stays enabled
+///         (<see cref="NifZBufferPropertyView.Tes3TestOffRule" />), Read. No NIF value enables specular
+///         (<see cref="MorrowindSpecularRule" />). An NiVertexColorProperty's (Vertex Mode, Lighting Mode) pair routes the
+///         vertex colors as the engine's apply does (<see cref="MorrowindVertexColorRule" />), and a shape with none takes
+///         the game's world-root property, (2, 1) (<see cref="MorrowindWorldVertexColorRule" />, Inferred). The specular
+///         and vertex-color rules rest on PARTIAL verdicts' confirmed parts and are recorded as assumptions.
 ///     </para>
 ///     <para>
 ///         Cut-2 package K10: at the Starfield keys a shape's shader names a CE2 layered material the model reader does
@@ -120,15 +126,39 @@ internal sealed class NifModelMaterialReader
     public const string NonFiniteMaterialReason = "non-finite alpha or diffuse color: kept as native state";
 
     /// <summary>
-    ///     The specular rule at the 4.0.0.2 key (cut-2 package K8), Assumed: nif.xml describes NiSpecularProperty as what
-    ///     "gives specularity to a shape" (Flags bit 0), and Morrowind.exe has not been read. Retail: 6,999 of the 19,416
-    ///     NiMaterialProperty blocks of the three Morrowind archives store a non-zero specular color, and 8
-    ///     NiSpecularProperty blocks (Flags 1, in 3 files) exist (TestOutput/cut2-k8-morrowind-reader-20261013/receipts/
-    ///     k8-features.json).
+    ///     The specular rule at the 4.0.0.2 key (MW-K8): Morrowind.exe's SetState reads specular only through the static
+    ///     default NiSpecularProperty, so no shape draws a highlight. The verifier read and emulated the rule (K8-3's
+    ///     confirmed part; the verdict is PARTIAL over two supporting facts the rule does not use), so it is recorded as a
+    ///     stated approximation. Retail: 6,999 of the 19,416 NiMaterialProperty blocks of the three Morrowind archives
+    ///     store a non-zero specular color, and 8 NiSpecularProperty blocks (Flags 1) exist; neither reaches the device.
     /// </summary>
     public const string MorrowindSpecularRule =
-        "specular applies only where an NiSpecularProperty with Flags bit 0 set is effective (nif.xml: it \"gives " +
-        "specularity to a shape\"); elsewhere the stored specular color is kept with a specular factor of 0 (Assumed)";
+        "Morrowind.exe never enables D3DRS_SPECULARENABLE from a NIF: SetState (0x6b82a0) reads only the static " +
+        "default NiSpecularProperty (Flags 0, [0x7de3d8]); an NiSpecularProperty or a material specular color does not " +
+        "change it, so the stored specular color is kept with a specular factor of 0 (Read and emulated: the " +
+        "verifier's confirmed part of K8-3, a PARTIAL verdict, so a stated approximation)";
+
+    /// <summary>The vertex-color rule at the 4.0.0.2 key for the pairs retail stores (MW-K8 rule R2).</summary>
+    public const string MorrowindVertexColorRule =
+        "Morrowind.exe's vertex-color apply (0x6bb200) from a fresh state: Vertex Mode 0 takes ambient and diffuse from " +
+        "the material (vertex colors ignored), 1 the emissive from the vertex color, 2 ambient and diffuse from it, lit " +
+        "under Lighting Mode 1; Lighting Mode 0 with Vertex Mode 1 turns lighting off, so the vertex color shows unlit " +
+        "(Read and emulated: the verifier's confirmed rows of K8-2b, a PARTIAL verdict, so a stated approximation); " +
+        "the lit alpha follows the diffuse source and the unlit alpha the vertex color (Inferred from the Direct3D 8 " +
+        "fixed-function definition)";
+
+    /// <summary>The pairs no retail shape stores (MW-K8, section 6.1 of the design).</summary>
+    public const string MorrowindUnexercisedVertexColorRule =
+        "Vertex Mode 1 with Lighting Mode 1, and Vertex Mode 0 or 2 with Lighting Mode 0, keep BMT's mapping: no retail " +
+        "shape stores them, and under Lighting Mode 0 with Vertex Mode 0 or 2 the engine keeps the previous draw's " +
+        "ambient and diffuse sources (K8-2b)";
+
+    /// <summary>The rule for a 4.0.0.2 shape with no NiVertexColorProperty (MW-K8 design D-1, Inferred).</summary>
+    public const string MorrowindWorldVertexColorRule =
+        "no NiVertexColorProperty in the file: the shape inherits the game's 'worldRoot vertexColorProperty' (Vertex " +
+        "Mode 2, Lighting Mode 1, attached by 0x417880 to the world root; the designer's and the design review's read, " +
+        "not verified: Inferred), so vertex colors feed ambient and diffuse, lit, their alpha as opacity; the " +
+        "property-state default (0, 1) applies only outside the world root";
 
     /// <summary>The normal-map green convention evidence (RE-13 open).</summary>
     public const string NormalGreenEvidence =
@@ -319,6 +349,16 @@ internal sealed class NifModelMaterialReader
         return index;
     }
 
+    /// <summary>Builds and records one material from its effective property set and geometry usage.</summary>
+    /// <param name="properties">Effective properties supplying material state and provenance.</param>
+    /// <param name="highestUvSet">Highest texture-coordinate set available to this geometry.</param>
+    /// <param name="key">Existing material identity key retained in native facts.</param>
+    /// <param name="skinnedGeometry">Whether this material is used by skinned geometry.</param>
+    /// <param name="geometryStoresColors">Whether the geometry carries authored vertex colors.</param>
+    /// <param name="treeAnimationGeometry">Whether vertex channels carry tree-animation data.</param>
+    /// <returns>The index of the appended material and its parallel provenance entries.</returns>
+    /// <remarks>Delegated property/texture readers determine decode costs; this method retains their material and
+    /// provenance results and sorts the typed block indices before recording ownership.</remarks>
     private int Build(NifModelPropertySet properties, int highestUvSet, string key, bool skinnedGeometry,
         bool geometryStoresColors, bool treeAnimationGeometry)
     {
@@ -364,12 +404,19 @@ internal sealed class NifModelMaterialReader
             ApplyZBuffer(build, zBuffer);
         }
 
+        var morrowind = IsMorrowind;
         if (properties.Get(NifPropertySlot.VertexColor) is { } vertexColor)
         {
             ApplyVertexColor(build, vertexColor);
         }
+        else if (morrowind)
+        {
+            // MW-K8 (R2, design D-1): a 4.0.0.2 shape without the property draws under the world root's (2, 1).
+            build.VertexColorUse = new SceneVertexColorUse(SceneVertexColorSource.AmbientDiffuse,
+                SceneVertexLightingMode.EmissiveAmbientDiffuse, Vector4.One, true);
+            build.Assume(MorrowindWorldVertexColorRule);
+        }
 
-        var morrowind = IsMorrowind;
         if (morrowind)
         {
             ApplyMorrowindSpecular(build);
@@ -1111,6 +1158,9 @@ internal sealed class NifModelMaterialReader
         build.TypedBlocks.Add(block.Index);
     }
 
+    /// <summary>Records a complete depth property and applies its version-specific test, write and comparison rules.</summary>
+    /// <param name="build">Material builder receiving depth state and typed-block provenance.</param>
+    /// <param name="property">Effective depth property identifying the source block.</param>
     private void ApplyZBuffer(NifModelMaterialBuild build, NifModelEffectiveProperty property)
     {
         var block = _state.Blocks[property.BlockIndex];
@@ -1127,8 +1177,18 @@ internal sealed class NifModelMaterialReader
 
         if (!view.IsFunctionStored)
         {
-            // Cut-2 package K8: 4.0.0.2 stores no depth function; nif.xml's default for the later field stands in.
-            build.Assume(NifZBufferPropertyView.UnstoredFunctionRule);
+            // MW-K8 (R1): 4.0.0.2 stores no depth function. The creator's TestFunc 3 (LessEqual) applies while Flags
+            // bit 0 is set and Always while it is clear; the depth test stays enabled (ZENABLE never comes from a
+            // property) and Flags bit 1 decides the write (Read).
+            build.Confirm(NifZBufferPropertyView.UnstoredFunctionRule);
+            if (!view.Test)
+            {
+                build.Confirm(NifZBufferPropertyView.Tes3TestOffRule);
+            }
+
+            build.Depth = new SceneDepthState(true, view.Write, view.Test ? function : SceneCompareFunction.Always);
+            build.TypedBlocks.Add(block.Index);
+            return;
         }
 
         build.Depth = new SceneDepthState(view.Test, view.Write, function);
@@ -1136,32 +1196,31 @@ internal sealed class NifModelMaterialReader
     }
 
     /// <summary>
-    ///     Cut-2 package K8: the 4.0.0.2 specular rule (<see cref="MorrowindSpecularRule" />). An effective
-    ///     NiSpecularProperty is typed (its Flags bit 0 decides); without one enabled, a declared specular color keeps its
-    ///     value with a specular factor of 0.
+    ///     MW-K8 (R3): the 4.0.0.2 specular rule (<see cref="MorrowindSpecularRule" />). An effective NiSpecularProperty
+    ///     is typed with its flags kept and specular disabled whatever they say; a declared specular color keeps its value
+    ///     with a specular factor of 0.
     /// </summary>
     private void ApplyMorrowindSpecular(NifModelMaterialBuild build)
     {
-        var enabled = false;
         if (build.Properties.Get(NifPropertySlot.Specular) is { } property)
         {
             var block = _state.Blocks[property.BlockIndex];
             NifModelPropertyFields.RequireComplete(block);
             var flags = NifModelPropertyFields.Integer(block, block.Root, "Flags").RawBits;
-            enabled = (flags & 1) != 0;
             build.Facts["specular"] = new JsonObject
             {
                 ["block"] = block.Index,
                 ["type"] = block.Type,
                 ["typed"] = true,
                 ["flags"] = flags,
-                ["specularEnabled"] = enabled,
+                ["specularEnabled"] = false,
                 ["rule"] = MorrowindSpecularRule
             };
             build.TypedBlocks.Add(block.Index);
+            build.Assume(MorrowindSpecularRule);
         }
 
-        if (!enabled && build.SpecularColor is not null)
+        if (build.SpecularColor is not null)
         {
             build.SpecularFactor = 0f;
             build.Assume(MorrowindSpecularRule);
@@ -1172,6 +1231,10 @@ internal sealed class NifModelMaterialReader
     private bool IsMorrowind => NifModelProbe.IsMorrowindKey(_state.Info.BinaryVersion, _state.Info.UserVersion,
         _state.Info.BsVersion, _state.Info.IsBigEndian);
 
+    /// <summary>Records a complete vertex-color property and maps supported source and lighting modes.</summary>
+    /// <param name="build">Material builder receiving color usage, native facts and stated engine assumptions.</param>
+    /// <param name="property">Effective vertex-color property identifying the source block.</param>
+    /// <remarks>Undefined modes remain native facts; Morrowind's authored and unexercised pairs retain distinct provenance.</remarks>
     private void ApplyVertexColor(NifModelMaterialBuild build, NifModelEffectiveProperty property)
     {
         var block = _state.Blocks[property.BlockIndex];
@@ -1193,10 +1256,22 @@ internal sealed class NifModelMaterialReader
             return;
         }
 
+        var useAlpha = source == SceneVertexColorSource.AmbientDiffuse;
+        if (IsMorrowind)
+        {
+            // MW-K8 (R2): retail stores (0, 1) and (1, 0); (2, 1) is the world root's. (1, 0) draws the vertex color
+            // unlit, its alpha included. The other pairs keep BMT's mapping.
+            var retailPair = (view.SourceVertexMode, view.LightingMode) is (0, 1) or (1, 0) or (2, 1);
+            useAlpha |= view.SourceVertexMode == 1 && view.LightingMode == 0;
+            build.Assume(retailPair ? MorrowindVertexColorRule : MorrowindUnexercisedVertexColorRule);
+        }
+        else
+        {
+            build.Assume("vertex alpha affects opacity only when vertex colors feed ambient and diffuse (Assumed)");
+        }
+
         build.VertexColorUse = new SceneVertexColorUse(source,
-            NifModelRenderStateMapping.VertexLighting(view.LightingMode), Vector4.One,
-            source == SceneVertexColorSource.AmbientDiffuse);
-        build.Assume("vertex alpha affects opacity only when vertex colors feed ambient and diffuse (Assumed)");
+            NifModelRenderStateMapping.VertexLighting(view.LightingMode), Vector4.One, useAlpha);
     }
 
     /// <summary>Declares the Assumed green-down normal convention once per material.</summary>

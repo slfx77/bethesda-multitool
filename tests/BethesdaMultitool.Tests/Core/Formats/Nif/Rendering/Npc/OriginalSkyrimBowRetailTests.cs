@@ -239,6 +239,33 @@ public sealed class OriginalSkyrimBowRetailTests
             Assert.Equal(new Vector3(translation.X, translation.Y, translation.Z),
                 expectedPrivateLocals[skin.JointNodeIndices[bone]].Translation);
         }
+        // The automatic Actors request selects this already prepared composition, never a guessed single clip.
+        Assert.True(float.IsFinite(initial.NeutralPosePlaybackDuration) && initial.NeutralPosePlaybackDuration > 0,
+            initial.NeutralPosePlaybackUnavailableReason);
+        var neutral = initial.SelectNeutralPosePlayback();
+        AssertCompleteSkinOwnership(scene, neutral);
+        Assert.Contains(privatePose.SourceDigest, neutral.SourceDigest, StringComparison.Ordinal);
+        var neutralClip = new BethesdaViewerAnimationClip("Original prepared actor", 0, neutral.Duration,
+            true, [], [], [], HavokAnimation: neutral);
+        var neutralEvaluator = BethesdaViewerAnimationPoseEvaluator.CreateForPresentation(
+            scene.Nodes.Select(node => node.LocalTransform).ToArray(),
+            scene.Nodes.Select(node => node.ParentIndex).ToArray(), neutralClip, initial)!;
+        var neutralStart = new Matrix4x4[scene.Nodes.Count];
+        var neutralWorlds = new Matrix4x4[scene.Nodes.Count];
+        neutralEvaluator.EvaluateNodeWorlds(0, neutralStart);
+        neutralEvaluator.AdvanceSource(.5f, token);
+        neutralEvaluator.EvaluateNodeWorlds(.5f, neutralWorlds);
+        Assert.Equal(.5d, neutralEvaluator.NeutralPosePlaybackElapsedSeconds);
+        Assert.Contains(initial.BoundNodeIndices, node => !privateNodes.Contains(node) &&
+            neutralStart[node] != neutralWorlds[node]);
+        Assert.All(privateNodes, joint =>
+            Assert.Equal(expectedPrivateLocals[joint] * neutralWorlds[scene.Nodes[joint].ParentIndex!.Value],
+                neutralWorlds[joint]));
+        Assert.Equal(neutralWorlds[quiverMount], neutralWorlds[ammunitionRoot]);
+        Assert.All(quiver, part => AssertFinite(neutralWorlds[part.NodeIndex!.Value].Translation));
+        Assert.Same(initial, scene.InitialHavokPose);
+        Assert.Empty(scene.AnimationClips); // Interactive selection never changes the static capture/export scene.
+
         var explicitBinding = service.AttachExplicitHavokAnimation(scene, ActorIdle, ActorRig, .5f, token);
         Assert.False(explicitBinding.IsInitialPose);
         Assert.Same(initial, scene.InitialHavokPose);

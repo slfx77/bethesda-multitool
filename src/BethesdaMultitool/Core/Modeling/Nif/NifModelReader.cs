@@ -222,11 +222,16 @@ public sealed class NifModelReader : IModelSourceReader, IModelSourceFormatMetad
         var targets = NifModelPropertyTargets.FromResults(materialResult, geometry);
         var animation = NifModelAnimationReader.ReadNif(state, graph, targets, platform, cancellationToken);
 
+        // MW-K8 (R6): a 4.0.0.2 file's text keys are typed as Morrowind.exe's parser reads them (rows and diagnostics
+        // only; no clip, window or phase follows from them).
+        var tes3TextKeys = NifModelTes3TextKeys.Read(state, cancellationToken);
+        state.Diagnostics.AddRange(tes3TextKeys.Diagnostics);
+
         // Cut 2: the cameras, after the animation stage, whose clips decide whether a camera node's rotation is driven.
         var cameras = NifModelCameraReader.Read(state, graph, animation.Clips, cancellationToken);
         CheckRowBudget(blocks.Length, geometry.PrimitiveRows.Count, materialResult.NativeRows.Count,
             textureResult.NativeRows.Count, skinResult.NativeRows.Count, animation.Clips.Count, 0,
-            cameras.NativeRows.Count);
+            cameras.NativeRows.Count, tes3TextKeys.NativeRows.Count);
         state.Diagnostics.AddRange(NifModelAnimationDiagnostics.ForClassifications(animation.Clips.Count,
             NifModelAnimationCoverage.ClassifyFile(state, animation, cancellationToken)));
         state.Diagnostics.AddRange(
@@ -252,7 +257,7 @@ public sealed class NifModelReader : IModelSourceReader, IModelSourceFormatMetad
 
         var clipRows = NifModelAnimationNativeState.Build(state, animation, 0, cancellationToken);
         var prebuiltRows = materialResult.NativeRows.Concat(textureResult.NativeRows).Concat(skinResult.NativeRows)
-            .Concat(clipRows).Concat(cameras.NativeRows).ToArray();
+            .Concat(clipRows).Concat(cameras.NativeRows).Concat(tes3TextKeys.NativeRows).ToArray();
         var nativeStates = NifModelNativeState.Build(state, graph, geometry, prebuiltRows,
             FedTargets(materialResult, textureResult, skinResult, layers), layers.NodeFactsByBlock, cancellationToken);
         var name = Path.GetFileNameWithoutExtension(item.Reference.Path);
@@ -316,17 +321,20 @@ public sealed class NifModelReader : IModelSourceReader, IModelSourceFormatMetad
     /// <param name="clips">The clips (one row each).</param>
     /// <param name="skeletonRows">1 for a <c>.kf</c> (its skeleton provenance row), 0 for a scene graph.</param>
     /// <param name="cameras">The typed cameras (one row each; 0 for a <c>.kf</c>).</param>
+    /// <param name="textKeyRows">The Morrowind text-key rows (<see cref="NifModelTes3TextKeys" />; 0 elsewhere).</param>
     /// <exception cref="NotSupportedException">The rows exceed the budget.</exception>
     internal static void CheckRowBudget(int blocks, int primitives, int materials, int images, int skins, int clips,
-        int skeletonRows, int cameras = 0)
+        int skeletonRows, int cameras = 0, int textKeyRows = 0)
     {
-        var rowCount = 1L + blocks + primitives + materials + images + skins + clips + skeletonRows + cameras;
+        var rowCount = 1L + blocks + primitives + materials + images + skins + clips + skeletonRows + cameras +
+                       textKeyRows;
         if (rowCount > ModelDocument.MaximumNativeStates)
         {
             throw new NotSupportedException(string.Create(CultureInfo.InvariantCulture,
                 $"The NIF's {blocks} blocks, {primitives} primitives, {materials} materials, {images} images, " +
-                $"{skins} skins, {clips} clips, {skeletonRows} skeleton row(s) and {cameras} camera(s) need more " +
-                $"native-state rows than the {ModelDocument.MaximumNativeStates} a document allows."));
+                $"{skins} skins, {clips} clips, {skeletonRows} skeleton row(s), {cameras} camera(s) and " +
+                $"{textKeyRows} text-key row(s) need more native-state rows than the " +
+                $"{ModelDocument.MaximumNativeStates} a document allows."));
         }
     }
 

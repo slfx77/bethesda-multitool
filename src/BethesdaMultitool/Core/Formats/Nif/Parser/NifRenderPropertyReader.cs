@@ -185,6 +185,46 @@ internal static class NifRenderPropertyReader
     }
 
     /// <summary>
+    ///     The Flags of the first NiZBufferProperty in the (inheritance-merged, nearest first) property refs of a
+    ///     NetImmerse 4.0.0.2 shape (Morrowind), or null: for another version, without the property, or when the block
+    ///     is truncated. At 4.0.0.2 the block is NiObjectNET then a u16 Flags and nothing else (nif.xml; Morrowind.exe's
+    ///     LoadBinary 0x6e9610 reads the flags only, MW-K8).
+    /// </summary>
+    internal static ushort? ReadTes3ZBufferFlags(byte[] data, NifInfo nif, List<int> propertyRefs)
+    {
+        if (nif.BinaryVersion != NifVersions.NetImmerse4002)
+        {
+            return null;
+        }
+
+        foreach (var propRef in propertyRefs)
+        {
+            if (propRef < 0 || propRef >= nif.Blocks.Count)
+            {
+                continue;
+            }
+
+            var propBlock = nif.Blocks[propRef];
+            if (propBlock.TypeName != "NiZBufferProperty")
+            {
+                continue;
+            }
+
+            var pos = propBlock.DataOffset;
+            var end = propBlock.DataOffset + propBlock.Size;
+            if (!NifBinaryCursor.SkipNiObjectNET(data, ref pos, end, nif.IsBigEndian, nif.HasInlineStrings,
+                    nif.BinaryVersion) || pos + sizeof(ushort) > end)
+            {
+                return null;
+            }
+
+            return BinaryUtils.ReadUInt16(data, pos, nif.IsBigEndian);
+        }
+
+        return null;
+    }
+
+    /// <summary>
     ///     Read material alpha from NiMaterialProperty.
     /// </summary>
     internal static float ReadMaterialAlpha(byte[] data, NifInfo nif, List<int> propertyRefs)

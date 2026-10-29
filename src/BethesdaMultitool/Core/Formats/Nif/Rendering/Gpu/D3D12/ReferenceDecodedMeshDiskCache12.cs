@@ -137,7 +137,11 @@ internal sealed class ReferenceDecodedMeshDiskCache12 : DiskBlobCache
     // v103: TES4 FlameNode attachments (flame STAT cards carried into their hosts) and NiFlipController playback (the
     // flipbook's frame paths, clock and keys, and the flame attachment ordinal) join the payload (design OB-FIRE2).
     // Warm v102 entries hold hosts without their flames and flame cards that never cycle.
-    internal const int DecoderVersion = 103;
+    // v104: Morrowind (4.0.0.2) fixed-function rules (MW-K8): explicit NiVertexColorProperty routes ((0, 1) ignores
+    // the vertex colors, (1, 0) draws them unlit), the NiZBufferProperty write and test bits in the transparency
+    // stream, no specular, and AvoidNode shapes drawn. Warm v103 entries hold highlighted Morrowind shapes,
+    // vertex-tinted (0, 1) shapes and no AvoidNode geometry.
+    internal const int DecoderVersion = 104;
 
     private const int MaxSubmeshes = 16_384;
     private const int MaxVerticesPerSubmesh = 2_000_000;

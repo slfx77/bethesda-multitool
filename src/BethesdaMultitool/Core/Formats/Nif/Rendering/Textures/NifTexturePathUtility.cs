@@ -141,4 +141,50 @@ internal static class NifTexturePathUtility
         ddsPath = string.Concat(path.AsSpan(0, dot), ".dds");
         return true;
     }
+
+    /// <summary>
+    ///     Morrowind's texture-name swap (MW-K8 rule R4): true only when the path's last four characters are '.' and
+    ///     "tga" or "bmp", ASCII case folded, with <paramref name="ddsPath" /> the path with those three replaced by
+    ///     "dds" (Morrowind.exe ResolveFile 0x47a960 compares the three characters after a '.' at length - 4 with
+    ///     _stricmp and writes 'd', 'd', 's'; the caller tries that spelling first). Every other extension, a .dds name
+    ///     included, is not swapped. <see cref="TrySwapToDdsExtension" /> stays the other games' rule (unread).
+    /// </summary>
+    internal static bool TrySwapTes3TextureExtension(string path, out string ddsPath)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        ddsPath = path;
+        if (path.Length < 4 || path[^4] != '.')
+        {
+            return false;
+        }
+
+        var extension = path.AsSpan(path.Length - 3);
+        if (!AsciiFoldedEquals(extension, "tga") && !AsciiFoldedEquals(extension, "bmp"))
+        {
+            return false;
+        }
+
+        ddsPath = string.Concat(path.AsSpan(0, path.Length - 3), "dds");
+        return true;
+    }
+
+    /// <summary>Compares ASCII letters case folded and every other character exactly (the C locale's _stricmp).</summary>
+    private static bool AsciiFoldedEquals(ReadOnlySpan<char> value, string lower)
+    {
+        if (value.Length != lower.Length)
+        {
+            return false;
+        }
+
+        for (var i = 0; i < value.Length; i++)
+        {
+            var character = value[i] is >= 'A' and <= 'Z' ? (char)(value[i] + 32) : value[i];
+            if (character != lower[i])
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
 }

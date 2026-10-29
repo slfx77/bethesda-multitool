@@ -268,6 +268,21 @@ internal sealed class RenderableSubmesh
     public bool UseVertexColors { get; init; }
 
     /// <summary>
+    ///     The effective NiZBufferProperty Flags of a NetImmerse 4.0.0.2 (Morrowind) shape with no shader metadata, or
+    ///     null for every other shape and a Morrowind shape without one (MW-K8 rule R1;
+    ///     <see cref="Materials.NifTes3FixedFunctionPolicy" />). Read by the transparency stream's z-write and depth-test
+    ///     choice (<see cref="Inspection.NifAlphaClassifier" />).
+    /// </summary>
+    public ushort? Tes3ZBufferFlags { get; set; }
+
+    /// <summary>
+    ///     True for every NetImmerse 4.0.0.2 (Morrowind) shape: Morrowind.exe never enables specular from a NIF (MW-K8
+    ///     rule R3), so <see cref="Materials.NifSpecularPolicy" /> and the CPU rasterizer draw no highlight whatever the
+    ///     material's specular color.
+    /// </summary>
+    public bool EngineSpecularOff { get; set; }
+
+    /// <summary>
     ///     True when the vertex-color alpha channel is authored opacity. False keeps the raw channel
     ///     available as non-opacity shader data while render/export consumers substitute opaque alpha.
     ///     FO3/FNV <c>TallGrassShaderProperty</c> uses this channel as wind amplitude, not coverage.

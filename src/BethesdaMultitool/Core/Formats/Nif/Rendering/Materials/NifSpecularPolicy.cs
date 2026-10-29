@@ -7,8 +7,19 @@ internal static class NifSpecularPolicy
 {
     private const uint SpecularFlag = 1u << 0;
 
+    /// <summary>Checks whether this decoded material can use the viewer's supported sun-specular route.</summary>
+    /// <param name="sub">Borrowed decoded submesh with its game policy and material metadata.</param>
+    /// <returns>False for engine-disabled, emissive or unsupported material inputs; otherwise the family-specific decision.</returns>
+    /// <remarks>Inspects a fixed set of scalar fields and descriptors without scanning or copying geometry.</remarks>
     internal static bool IsEnabled(RenderableSubmesh sub)
     {
+        // MW-K8 (R3): Morrowind.exe's SetState reads specular only from the static default NiSpecularProperty, so no
+        // 4.0.0.2 shape draws a highlight (NifTes3FixedFunctionPolicy).
+        if (sub.EngineSpecularOff)
+        {
+            return false;
+        }
+
         if (sub.IsEmissive || sub.MaterialGlossiness <= 0f)
         {
             return false;

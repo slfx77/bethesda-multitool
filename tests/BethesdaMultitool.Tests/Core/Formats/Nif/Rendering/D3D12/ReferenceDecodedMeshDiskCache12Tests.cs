@@ -147,7 +147,9 @@ public sealed class ReferenceDecodedMeshDiskCache12Tests
         // u32 field, and TES4 rotate-about-up billboards persist their node frame (FIRE-1).
         // v102: the FO3/FNV BSShaderNoLightingProperty identity persists for the per-family fog toggles (FNV-SKYFX).
         // v103: TES4 FlameNode attachments and NiFlipController playback join the payload (OB-FIRE2).
-        Assert.Equal(103, ReferenceDecodedMeshDiskCache12.DecoderVersion);
+        // v104: Morrowind fixed-function rules: vertex-color routes, NiZBufferProperty bits, no specular, AvoidNode
+        // shapes drawn (MW-K8).
+        Assert.Equal(104, ReferenceDecodedMeshDiskCache12.DecoderVersion);
         Assert.Null(loaded.BillboardNodeFrame);
         Assert.Null(loaded.Flipbook);
         Assert.Equal(-1, loaded.FlameAttachmentOrdinal);
@@ -868,6 +870,7 @@ public sealed class ReferenceDecodedMeshDiskCache12Tests
     [InlineData(100)] // Lit TES4 lighting-mode-0 shapes, single-sided legacy stencils, no billboard node frame.
     [InlineData(101)] // Missing the FO3/FNV NoLighting identity the per-family fog toggles key on.
     [InlineData(102)] // TES4 hosts without their FlameNode flames; flipbooks that never cycle.
+    [InlineData(103)] // Highlighted Morrowind shapes, vertex-tinted (0, 1) shapes, no AvoidNode geometry.
     public void TryLoad_PredecessorEntryReturnsMissAndDeletesFile(int staleDecoderVersion)
     {
         using var tempDir = new TempDirectory();

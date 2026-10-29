@@ -1,5 +1,6 @@
 using System.Numerics;
 using BethesdaMultitool.Core.Formats.Nif.Parser;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.Animation;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.FaceGen;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Geometry;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Inspection;
@@ -348,6 +349,14 @@ internal static class NifExportExtractor
                 continue;
             }
 
+            // Retain the same admitted shape-controller scroll as the world extractor. The native
+            // viewer advances this carrier; authored UVs and static export geometry stay unchanged.
+            if (submesh.UVs is not null &&
+                NifUvScrollResolver.TryResolve(data, nif, shapeIndex, out var uvScroll))
+            {
+                submesh.UvScrollVelocity = uvScroll;
+            }
+
             submesh.SourceBlockIndex = shapeIndex;
             submesh.AuthoredOblivionOrdinaryDiffusePath = ordinarySources?.ReadDiffusePath(shapeIndex);
             submesh.HasAuthoredOblivionOrdinaryInputs = submesh.AuthoredOblivionOrdinaryDiffusePath is not null;
@@ -546,6 +555,9 @@ internal static class NifExportExtractor
             DiffuseTexturePath = properties.DiffusePath,
             NormalMapTexturePath = properties.NormalMapPath,
             IsEmissive = properties.IsEmissive,
+            LegacyEmissiveSource = properties.LegacyEmissiveSource,
+            Tes3ZBufferFlags = properties.Tes3ZBufferFlags,
+            EngineSpecularOff = NifTes3FixedFunctionPolicy.Applies(nif.BinaryVersion),
             UseVertexColors = properties.UseVertexColors,
             UseVertexAlphaForOpacity = properties.UseVertexAlphaForOpacity,
             IsTreeAnimation = properties.IsTreeAnimation,
@@ -574,9 +586,13 @@ internal static class NifExportExtractor
     {
         if (!shapePropertyMap.TryGetValue(shapeIndex, out var propRefs))
         {
-            return isTreeAnimationShape
-                ? ShapeProperties.TreeAnimationDefault
-                : ShapeProperties.Default;
+            if (!NifTes3FixedFunctionPolicy.Applies(nif.BinaryVersion))
+            {
+                return isTreeAnimationShape
+                    ? ShapeProperties.TreeAnimationDefault
+                    : ShapeProperties.Default;
+            }
+            propRefs = [];
         }
 
         var shaderMetadata = NifTextureResolver.ReadShaderMetadata(data, nif, propRefs);
@@ -598,6 +614,20 @@ internal static class NifExportExtractor
         // NIFs frequently have vertex color data with the bit cleared yet the engine applies
         // them (e.g., rust shading on environment meshes).
         var useVertexColors = true;
+        var useVertexAlpha = NifVertexColorPolicy.UsesAlphaForOpacity(shaderMetadata, isTreeAnimation);
+        var legacyEmissiveSource = NifLegacyEmissiveSource.None;
+        ushort? tes3ZBufferFlags = null;
+        // ClassifyBlocks already resolved inherited properties. Apply the world extractor's exact-version
+        // MW-K8 policy here too, before the hierarchy builder clones the native material carrier.
+        if (NifTes3FixedFunctionPolicy.Applies(nif.BinaryVersion) && shaderMetadata is null)
+        {
+            var route = NifTes3FixedFunctionPolicy.VertexColorRoute(
+                NifBlockParsers.ReadVertexColorProperty(data, nif, propRefs));
+            legacyEmissiveSource = route.Source;
+            useVertexColors = route.UseRgb;
+            useVertexAlpha = useVertexAlpha && route.UseAlpha;
+            tes3ZBufferFlags = NifRenderPropertyReader.ReadTes3ZBufferFlags(data, nif, propRefs);
+        }
         var isEyeEnvmap = false;
         var envMapScale = 0f;
 
@@ -619,12 +649,12 @@ internal static class NifExportExtractor
             NormalMapPath = shaderMetadata?.NormalMapPath,
             // Self-illuminated (unlit): FO3/FNV BSShaderNoLightingProperty + Skyrim/SE/FO4
             // BSEffectShaderProperty (fire/magic/glow). Mirrors NifGeometryExtractor's emissive rule.
-            IsEmissive = shaderMetadata?.PropertyType is "BSShaderNoLightingProperty"
-                or "BSEffectShaderProperty",
+            IsEmissive = legacyEmissiveSource != NifLegacyEmissiveSource.None ||
+                         shaderMetadata?.PropertyType is "BSShaderNoLightingProperty" or "BSEffectShaderProperty",
+            LegacyEmissiveSource = legacyEmissiveSource,
+            Tes3ZBufferFlags = tes3ZBufferFlags,
             UseVertexColors = useVertexColors,
-            UseVertexAlphaForOpacity = NifVertexColorPolicy.UsesAlphaForOpacity(
-                shaderMetadata,
-                isTreeAnimation),
+            UseVertexAlphaForOpacity = useVertexAlpha,
             IsTreeAnimation = isTreeAnimation,
             IsDoubleSided = NifDoubleSidedPolicy.Resolve(
                 NifBlockParsers.ReadIsDoubleSided(data, nif, propRefs),
@@ -726,6 +756,12 @@ internal static class NifExportExtractor
         public string? NormalMapPath { get; init; }
 
         public bool IsEmissive { get; init; }
+
+        /// <summary>The admitted TES3 fixed-function source; other versions keep their existing shader route.</summary>
+        public NifLegacyEmissiveSource LegacyEmissiveSource { get; init; }
+
+        /// <summary>The inherited TES3 depth flags, or null when no applicable property is present.</summary>
+        public ushort? Tes3ZBufferFlags { get; init; }
 
         public bool UseVertexColors { get; init; }
 

@@ -71,25 +71,30 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 ///         companion, which becomes its own image with origin PlatformCompanion when found. BC5 and BC4 are never merged.
 ///     </para>
 ///     <para>
-///         Morrowind (cut-2 package K8, <see cref="MorrowindDdsRule" />): at the NetImmerse 4.0.0.2 key a name that does
-///         not resolve as stored is retried once with its extension replaced by <c>.dds</c>, BMT's renderer's rule
-///         (<see cref="NifTexturePathUtility.TrySwapToDdsExtension" />, used by NifTextureResolver and
-///         NifGpuTextureResolver), Assumed: Morrowind.exe has not been read. The image keeps the authored name; the request
-///         records the spelling that resolved, and a name missing both ways says so.
+///         Morrowind (cut-2 package K8; MW-K8, <see cref="MorrowindDdsRule" />): at the NetImmerse 4.0.0.2 key a name
+///         whose last four characters are '.' and "tga" or "bmp" (ASCII case folded) is looked up by its <c>.dds</c>
+///         spelling first, then as stored; any other name only as stored
+///         (<see cref="NifTexturePathUtility.TrySwapTes3TextureExtension" />). The image keeps the authored name; the
+///         request records the spelling that resolved, and a name missing every way says which spellings were tried. The
+///         legacy viewer's resolvers keep BMT's game-agnostic rule (NifTextureResolver, NifGpuTextureResolver:
+///         <see cref="NifTexturePathUtility.TrySwapToDdsExtension" />, stored name first).
 ///     </para>
 /// </remarks>
 internal sealed class NifModelTextureSource
 {
     /// <summary>
-    ///     The texture-name rule at the 4.0.0.2 key (cut-2 package K8), Assumed. Retail (the three Morrowind archives'
-    ///     22,021 NiSourceTexture names: 15,031 .tga, 3,576 .bmp, 3,405 .dds, 8 .nif, 1 .psd): 18,535 resolve only by the
-    ///     .dds spelling, 3,401 as stored (every one a .dds), none both ways, and 85 neither
-    ///     (TestOutput/cut2-k8-morrowind-reader-20261013/receipts/k8-features.json), so the order of the two lookups is not
-    ///     tested by retail.
+    ///     The texture-name rule at the 4.0.0.2 key (MW-K8 rule R4). Retail (the three Morrowind archives' 22,021
+    ///     NiSourceTexture references to 4,420 names: .tga 1,910 names, .bmp 1,799, .dds 702, .nif 8, .psd 1): the rule
+    ///     resolves 4,367 names (21,928 references) and leaves 53 (93), every hit a .dds; 3,668 names (18,527 references)
+    ///     resolve only by the .dds spelling (verifier K8-4d, CONFIRMED). The tga/bmp-only set is that census's: BMT's
+    ///     former any-extension rule resolved 8 more names (the textures named *.nif) the engine does not. The .dds-first
+    ///     order is the verifier's read of ResolveFile (K8-4a's confirmed part, a PARTIAL verdict): retail cannot tell it
+    ///     from stored-first (no .tga or .bmp ships in the archives), so it is a stated approximation.
     /// </summary>
     public const string MorrowindDdsRule =
-        "a texture name that does not resolve as stored is retried once with its extension replaced by .dds (BMT's " +
-        "renderer's rule; Assumed, Morrowind.exe not read), and the image keeps the authored name";
+        "Morrowind.exe ResolveFile (0x47a960) swaps tga and bmp after a '.' at length - 4 to dds first and retries as " +
+        "stored; other extensions are tried as stored only (the extension set CONFIRMED by K8-4d; the order the " +
+        "verifier's confirmed part of K8-4a, a stated approximation); the image keeps the authored name";
 
     /// <summary>The native-state kind of the per-image rows.</summary>
     public const string TextureKind = "bmt.nif.texture";
@@ -517,6 +522,17 @@ internal sealed class NifModelTextureSource
             _imageByFedBlock, _diagnostics.ToList());
     }
 
+    /// <summary>Resolves a texture request once, retaining source identity, lookup spelling and any missing-image reason.</summary>
+    /// <param name="name">Authored texture name, retained even when the Morrowind DDS spelling resolves.</param>
+    /// <param name="raw">Borrowed original name bytes for native provenance.</param>
+    /// <param name="role">Material role that requested the image.</param>
+    /// <param name="sourceBlock">Owning source block recorded for a resolved image.</param>
+    /// <param name="origin">Image origin used in the request and source caches.</param>
+    /// <param name="companionOf">Optional source image index for a platform companion.</param>
+    /// <param name="addMissing">Whether an unresolved or ambiguous request should produce a missing-image entry.</param>
+    /// <returns>The existing or appended image index, or null when a missing companion is not materialized.</returns>
+    /// <remarks>Uses the existing caches and resolver. Morrowind adds at most one DDS-first candidate lookup and a
+    /// path-sized spelling allocation; actual source reads and image decoding remain delegated costs.</remarks>
     private int? ResolveCore(string name, ReadOnlyMemory<byte> raw, SceneTextureLayerRole role, int sourceBlock,
         SceneImageOrigin origin, int? companionOf, bool addMissing)
     {
@@ -534,21 +550,30 @@ internal sealed class NifModelTextureSource
             return known;
         }
 
-        var (matches, retried, resolverFailure) = Candidates(name);
         string? ddsSpelling = null;
-        if (matches.Count == 0 && IsMorrowind &&
-            NifTexturePathUtility.TrySwapToDdsExtension(name.Replace('/', '\\'), out var swapped))
+        (IReadOnlyList<ModelSourceItem> Matches, string? Retried, string? Failure) found;
+        if (IsMorrowind && NifTexturePathUtility.TrySwapTes3TextureExtension(name.Replace('/', '\\'), out var swapped))
         {
-            // Cut-2 package K8 (MorrowindDdsRule): the authored .tga or .bmp name, retried as the .dds the archives hold.
+            // MW-K8 (MorrowindDdsRule): an authored .tga or .bmp name is looked up by its .dds spelling first, as
+            // Morrowind.exe's ResolveFile does, then as stored.
             ddsSpelling = swapped;
-            var retry = Candidates(swapped);
-            if (retry.Matches.Count > 0)
+            found = Candidates(swapped);
+            if (found.Matches.Count > 0)
             {
-                (matches, retried, resolverFailure) = retry;
                 request["ddsSpelling"] = swapped;
                 request["ddsRule"] = MorrowindDdsRule;
             }
+            else
+            {
+                found = Candidates(name);
+            }
         }
+        else
+        {
+            found = Candidates(name);
+        }
+
+        var (matches, retried, resolverFailure) = found;
 
         int? index;
         if (matches.Count == 1)
@@ -570,7 +595,9 @@ internal sealed class NifModelTextureSource
                 reason = string.Create(CultureInfo.InvariantCulture,
                     $"no companion matches '{name}' (lookup key '{lookup}'" +
                     $"{(retried is null ? "" : ", basename retry '" + retried + "'")}" +
-                    $"{(ddsSpelling is null ? "" : ", .dds spelling '" + ddsSpelling + "'")})" +
+                    $"{(ddsSpelling is null ? "" : ", .dds spelling '" + ddsSpelling + "' tried first")}" +
+                    $"{(ddsSpelling is null && IsMorrowind ? ", no .dds spelling: Morrowind swaps .tga and .bmp" : "")}" +
+                    $")" +
                     $"{(resolverFailure is null ? "" : ": " + resolverFailure)}");
             }
             else

@@ -361,6 +361,13 @@ internal static class NifSpriteRenderer
             .ToArray();
     }
 
+    /// <summary>Builds raster triangles with the decoded submesh's material, transparency and texture inputs.</summary>
+    /// <param name="model">Borrowed renderable submeshes.</param>
+    /// <param name="textureResolver">Optional owner of decoded textures; absent textures keep the existing flat-shading rules.</param>
+    /// <param name="hasTexture">Set to true if a supported texture is resolved; a prior true value is preserved.</param>
+    /// <returns>Owned triangle records referencing borrowed decoded texture data.</returns>
+    /// <remarks>Triangle traversal and output storage are linear in the supplied triangle indices; texture resolution
+    /// and per-submesh alpha inspection are separate costs. The Morrowind specular rule adds only scalar assignments.</remarks>
     private static List<TriangleData> CollectTriangles(NifRenderableModel model,
         NifTextureResolver? textureResolver, ref bool hasTexture)
     {
@@ -474,9 +481,10 @@ internal static class NifSpriteRenderer
                     MaterialAlpha = alphaState.MaterialAlpha,
                     AlphaRenderMode = alphaState.RenderMode,
                     Glossiness = submesh.MaterialGlossiness,
-                    SpecR = submesh.SpecularColor.R,
-                    SpecG = submesh.SpecularColor.G,
-                    SpecB = submesh.SpecularColor.B,
+                    // MW-K8 (R3): a Morrowind shape draws no highlight; the rasterizer gates specular on this color.
+                    SpecR = submesh.EngineSpecularOff ? 0f : submesh.SpecularColor.R,
+                    SpecG = submesh.EngineSpecularOff ? 0f : submesh.SpecularColor.G,
+                    SpecB = submesh.EngineSpecularOff ? 0f : submesh.SpecularColor.B,
                     IsEyeEnvmap = submesh.IsEyeEnvmap,
                     EnvMapScale = submesh.EnvMapScale,
                     RenderOrder = submesh.RenderOrder,

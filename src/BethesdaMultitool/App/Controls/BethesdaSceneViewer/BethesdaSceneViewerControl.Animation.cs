@@ -30,6 +30,50 @@ public sealed partial class BethesdaSceneViewerControl
         }
     }
 
+    /// <summary>Starts the current actor's already qualified neutral composition when its owning browser requests it.</summary>
+    /// <param name="expectedScene">The exact scene published by the requesting actor/source generation.</param>
+    /// <returns>True only when the unselected prepared entry was activated; existing selections remain untouched.</returns>
+    /// <remarks>UI-thread only. Does not resolve sources, change the static scene, or alter capture/speech defaults.
+    /// Pending or attached speech, explicit clips and an animation load all prevent automatic activation.</remarks>
+    internal bool TryStartAuthoredActorPlayback(BethesdaViewerScene expectedScene)
+    {
+        VerifyUiThread();
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        ArgumentNullException.ThrowIfNull(expectedScene);
+        if (!ReferenceEquals(expectedScene, _scene) || !_sessionInitialized || !_hasPresentedFrame ||
+            _renderState != BethesdaSceneViewerRenderState.Ready ||
+            _renderSession is not { State: BethesdaSceneViewerRenderState.Ready } session ||
+            _speechAttachment is not null || _animationKfLoadInProgress ||
+            expectedScene.Game != Core.Games.BethesdaGame.Skyrim ||
+            expectedScene.Purpose != BethesdaViewerScenePurpose.NpcAppearance ||
+            expectedScene.AnimationClips.Count != 0 ||
+            expectedScene.InitialHavokPose is not { } initial ||
+            !float.IsFinite(initial.NeutralPosePlaybackDuration) || initial.NeutralPosePlaybackDuration <= 0 ||
+            session.SelectedAnimationClipIndex >= 0 || session.AnimationClipNames.Count != 1)
+        {
+            return false;
+        }
+
+        var started = false;
+        try
+        {
+            // The session advertises this entry only for its prepared original actor composition.
+            session.SelectAnimationClip(0);
+            _animationLoadStatus = null;
+            started = true;
+        }
+        catch (Exception error) when (error is NotSupportedException or ArgumentOutOfRangeException)
+        {
+            _animationLoadStatus = Strings.Get("Viewer_AnimationSelectionUnavailable");
+            Log.Warn("BethesdaSceneViewer: authored actor playback was refused: {0}", error.Message);
+        }
+
+        _isAnimationPlaying = session.IsAnimationPlaying;
+        SynchronizeAnimationControls();
+        InvalidateViewport();
+        return started;
+    }
+
     private void SynchronizeAnimationControls()
     {
         if (_disposed)
