@@ -122,6 +122,26 @@ internal static class NpcAppearanceIndexBuilder
             {
                 if (index.Game == BethesdaGame.Skyrim && analyzedRecord.RecordType == "DOBJ")
                     index.HasUnresolvedDefaultObjects = true;
+                if (index.Game == BethesdaGame.Skyrim && analyzedRecord.RecordType == "AMMO")
+                {
+                    index.Ammunition[analyzedRecord.FormId] = new OriginalSkyrimAmmoScanEntry
+                    {
+                        FormId = analyzedRecord.FormId,
+                        PreparationIssues = ["Skyrim AMMO payload is unavailable from its selected descriptor."]
+                    };
+                    RetainOwner(index, analyzedRecord.FormId, new("MappedRecord", analyzedRecord.RecordType,
+                        analyzedRecord.FormId, null, null, null, analyzedRecord.Offset, analyzedRecord.Flags));
+                }
+                if (index.Game == BethesdaGame.Skyrim && analyzedRecord.RecordType == "GMST")
+                {
+                    index.QuiverSettings[analyzedRecord.FormId] = new OriginalSkyrimQuiverSettingScanEntry
+                    {
+                        FormId = analyzedRecord.FormId,
+                        PreparationIssues = ["Skyrim GMST payload is unavailable; a quiver-limit override cannot be excluded."]
+                    };
+                    RetainOwner(index, analyzedRecord.FormId, new("MappedRecord", analyzedRecord.RecordType,
+                        analyzedRecord.FormId, null, null, null, analyzedRecord.Offset, analyzedRecord.Flags));
+                }
                 continue;
             }
 
@@ -240,7 +260,7 @@ internal static class NpcAppearanceIndexBuilder
             "NPC_" or "CREA" or "RACE" or "HAIR" or "EYES" or "HDPT" or
             "ARMO" or "CLOT" or "ARMA" or "WEAP" or "PACK" or "IDLE" or
             "FLST" or "LVLI" or "LVLN" or "CSTY" or "OTFT" ||
-            (game == BethesdaGame.Skyrim && signature is "TXST" or "EQUP" or "DOBJ");
+            (game == BethesdaGame.Skyrim && signature is "TXST" or "EQUP" or "DOBJ" or "AMMO" or "GMST");
     }
 
     private static void ProcessRecord(
@@ -300,6 +320,13 @@ internal static class NpcAppearanceIndexBuilder
             case "WEAP":
                 AddIfPresent(index.Weapons, record.FormId,
                     WeaponRecordScanner.Process(esmData, bigEndian, record, index.Game));
+                break;
+            case "AMMO" when index.Game == BethesdaGame.Skyrim:
+                index.Ammunition[record.FormId] = OriginalSkyrimAmmoRecordScanner.Process(esmData, bigEndian, record);
+                break;
+            case "GMST" when index.Game == BethesdaGame.Skyrim:
+                AddIfPresent(index.QuiverSettings, record.FormId,
+                    OriginalSkyrimAmmoRecordScanner.ProcessQuiverSetting(esmData, bigEndian, record));
                 break;
             case "PACK":
                 AddIfPresent(index.Packages, record.FormId, PackageRecordScanner.Process(esmData, bigEndian, record));

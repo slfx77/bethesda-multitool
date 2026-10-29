@@ -57,6 +57,30 @@ internal static class NpcAppearanceSelection
                 identity.Versions.Any(version => version.Signature == "DOBJ") &&
                 (identity.DeletedByWinner || identity.TypeConflict || identity.HasAmbiguousWinningRecords || identity.Winner.WasClamped)))
             result.HasUnresolvedDefaultObjects = true;
+        if (result is { Game: BethesdaGame.Skyrim })
+        {
+            // Keep an unusable winning identity visible to inventory selection. Otherwise a
+            // malformed first arrow could disappear and silently select a later CNTO entry.
+            foreach (var identity in selection.Records.Values.Where(identity => identity.DeletedByWinner ||
+                         identity.TypeConflict || identity.HasAmbiguousWinningRecords || identity.Winner.WasClamped))
+            {
+                const string issue = "The selected source record is deleted, conflicting, ambiguous or clamped.";
+                if (identity.Versions.Any(version => version.Signature == "AMMO"))
+                    result.Ammunition[identity.LoadOrderFormId] = new OriginalSkyrimAmmoScanEntry
+                    {
+                        FormId = identity.LoadOrderFormId, EditorId = identity.Winner.EditorId,
+                        PreparationIssues = [issue]
+                    };
+                if (identity.Versions.Any(version => version.Signature == "GMST" &&
+                        (string.IsNullOrWhiteSpace(version.EditorId) ||
+                         string.Equals(version.EditorId, "iMaxArrowsInQuiver", StringComparison.OrdinalIgnoreCase))))
+                    result.QuiverSettings[identity.LoadOrderFormId] = new OriginalSkyrimQuiverSettingScanEntry
+                    {
+                        FormId = identity.LoadOrderFormId, EditorId = identity.Winner.EditorId,
+                        PreparationIssues = [issue]
+                    };
+            }
+        }
         return result ?? new NpcAppearanceIndex();
     }
 
@@ -89,6 +113,20 @@ internal static class NpcAppearanceSelection
         target.HasUnresolvedDefaultObjects |= source.HasUnresolvedDefaultObjects;
         foreach (var (id, value) in source.TextureSets) target.TextureSets[map(id)] = value with { FormId = map(id) };
         foreach (var (id, value) in source.Weapons) target.Weapons[map(id)] = Rebase(value, map);
+        foreach (var (id, value) in source.Ammunition)
+            target.Ammunition[map(id)] = value with
+            {
+                FormId = map(id),
+                AlternateTextures = value.AlternateTextures.Select(entry => entry with
+                {
+                    TextureSetFormId = entry.TextureSetFormId is 0 or 0x28 ? entry.TextureSetFormId : map(entry.TextureSetFormId)
+                }).ToArray(),
+                PreparationIssues = value.PreparationIssues.Concat(value.AlternateTextures
+                    .Where(entry => entry.TextureSetFormId is not (0 or 0x28) && isReferenceAvailable is not null && !isReferenceAvailable(entry.TextureSetFormId))
+                    .Select(_ => "Ammunition alternate texture reference is clamped or its owner is unavailable.")).ToArray()
+            };
+        foreach (var (id, value) in source.QuiverSettings)
+            target.QuiverSettings[map(id)] = value with { FormId = map(id) };
         foreach (var (id, value) in source.Packages) target.Packages[map(id)] = Rebase(value, map);
         foreach (var (id, value) in source.Idles) target.Idles[map(id)] = Rebase(value, map);
         foreach (var (id, value) in source.LeveledItemRecords) target.LeveledItemRecords[map(id)] = Rebase(value, map);

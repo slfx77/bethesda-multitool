@@ -85,6 +85,11 @@ internal sealed class NpcAppearance
     // Weapon (resolved from packages + inventory, rendered in holster or equipped space by class)
     public WeaponVisual? WeaponVisual { get; init; }
 
+    /// <summary>Default ammunition selected independently of the weapon record's Fallout ammo link.</summary>
+    public OriginalSkyrimAmmunitionVisual? Ammunition { get; init; }
+    /// <summary>Equipment-only preparation gaps consumed only when a full view includes the selected weapon.</summary>
+    public IReadOnlyList<string> AmmunitionIssues { get; init; } = [];
+
     // Body meshes (from RACE body parts section, after NAM1)
     public string? UpperBodyNifPath { get; init; }
     public string? LowerBodyNifPath { get; init; }
@@ -156,6 +161,8 @@ internal sealed class NpcAppearance
             HairLength = HairLength,
             EquippedItems = EquippedItems,
             WeaponVisual = WeaponVisual,
+            Ammunition = Ammunition,
+            AmmunitionIssues = AmmunitionIssues,
             UpperBodyNifPath = UpperBodyNifPath,
             LowerBodyNifPath = LowerBodyNifPath,
             HandNifPath = HandNifPath,

@@ -15,6 +15,22 @@ namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Export;
 /// </summary>
 internal static class NifExportExtractor
 {
+    /// <summary>Extracts owned scene buffers while preserving original node and geometry block identities.</summary>
+    /// <param name="data">Borrowed original NIF bytes, never modified or retained.</param>
+    /// <param name="nif">Borrowed metadata describing those bytes.</param>
+    /// <param name="animOverrides">Optional borrowed local animation overrides.</param>
+    /// <param name="filterShapeName">Optional shape-name filter applied after visibility decisions.</param>
+    /// <param name="preSkinMorphDeltas">Optional borrowed source-vertex deltas applied before skinning.</param>
+    /// <param name="preSkinMorphTarget">Optional identity contract for the morph deltas.</param>
+    /// <param name="preserveDismemberPartitions">Whether extraction retains dismember-partition geometry.</param>
+    /// <param name="sourceShapeVisibilityOverrides">Optional borrowed map keyed by classified original shape block.
+    /// True restores APP_CULLED geometry; false omits it. Missing keys retain ordinary authored visibility.</param>
+    /// <returns>A detached hierarchy and its extracted mesh parts.</returns>
+    /// <exception cref="InvalidDataException">A visibility key refers to an unclassified or excluded shape,
+    /// or source extraction detects malformed data.</exception>
+    /// <remarks>Visibility policy never admits excluded collision/helper blocks or changes source bytes.
+    /// Its additional work is linear in override keys and classified shapes; temporary storage is bounded
+    /// by classified shapes, in addition to ordinary hierarchy and geometry extraction.</remarks>
     internal static ExtractedScene Extract(
         byte[] data,
         NifInfo nif,
@@ -22,7 +38,8 @@ internal static class NifExportExtractor
         string? filterShapeName = null,
         float[]? preSkinMorphDeltas = null,
         NifPreSkinMorphTarget? preSkinMorphTarget = null,
-        bool preserveDismemberPartitions = false)
+        bool preserveDismemberPartitions = false,
+        IReadOnlyDictionary<int, bool>? sourceShapeVisibilityOverrides = null)
     {
         preSkinMorphTarget?.ValidateSource(data, preSkinMorphDeltas);
         var nodeChildren = new Dictionary<int, List<int>>();
@@ -42,7 +59,8 @@ internal static class NifExportExtractor
             preserveDismemberPartitions);
         var treeAnimationShapes = NifSceneGraphWalker.CollectTreeAnimationShapes(nif, nodeChildren);
 
-        RemoveHiddenShapes(data, nif, shapeDataMap, shapePropertyMap, shapeSkinInstanceMap);
+        RemoveHiddenShapes(data, nif, shapeDataMap, shapePropertyMap, shapeSkinInstanceMap,
+            sourceShapeVisibilityOverrides);
         ApplyShapeFilter(data, nif, shapeDataMap, shapePropertyMap, shapeSkinInstanceMap, filterShapeName);
         NifSceneGraphWalker.ComputeWorldTransforms(data, nif, nodeChildren, worldTransforms, animOverrides,
             localTransforms: localTransforms);
@@ -69,19 +87,47 @@ internal static class NifExportExtractor
         };
     }
 
+    /// <summary>Removes draw-bearing shapes using optional final source visibility and then authored flags.</summary>
+    /// <param name="data">Borrowed immutable source bytes.</param>
+    /// <param name="nif">Borrowed original block metadata.</param>
+    /// <param name="shapeDataMap">Owned classified geometry map, pruned in place.</param>
+    /// <param name="shapePropertyMap">Owned property map, pruned alongside geometry.</param>
+    /// <param name="shapeSkinInstanceMap">Owned skin map, pruned alongside geometry.</param>
+    /// <param name="sourceShapeVisibilityOverrides">Borrowed original-block map; true restores a classified
+    /// shape, false removes it, and absent entries retain ordinary source-flag behavior.</param>
+    /// <exception cref="InvalidDataException">An override key is not a classified shape.</exception>
+    /// <remarks>Does not mutate source bytes, nodes or the borrowed override map. Work is linear in
+    /// override keys plus classified shapes, with a temporary list bounded by classified shapes.</remarks>
     private static void RemoveHiddenShapes(
         byte[] data,
         NifInfo nif,
         Dictionary<int, int> shapeDataMap,
         Dictionary<int, List<int>> shapePropertyMap,
-        Dictionary<int, int> shapeSkinInstanceMap)
+        Dictionary<int, int> shapeSkinInstanceMap,
+        IReadOnlyDictionary<int, bool>? sourceShapeVisibilityOverrides)
     {
         // The hierarchy-preserving export/native-viewer path must honor the same NiAVObject
         // APP_CULLED contract as NifGeometryExtractor. Keeping the nodes is intentional: hidden
         // helper geometry may sit below animated bones whose transforms are still required by a
         // visible skinned mesh. Only its draw-bearing shape is omitted.
+        // An opt-in source policy supplies final visibility by original shape block index. It may
+        // restore APP_CULLED geometry, but cannot admit collision/editor/helper blocks excluded by
+        // classification. Missing entries retain the ordinary source flag behavior.
+        if (sourceShapeVisibilityOverrides is not null)
+        {
+            foreach (var index in sourceShapeVisibilityOverrides.Keys)
+            {
+                if (!shapeDataMap.ContainsKey(index))
+                {
+                    throw new InvalidDataException("Source visibility overrides require classified shape block identities.");
+                }
+            }
+        }
         var hiddenShapes = shapeDataMap.Keys
-            .Where(index => NifBlockParsers.IsHiddenShape(data, nif.Blocks[index], nif))
+            .Where(index => sourceShapeVisibilityOverrides is not null &&
+                            sourceShapeVisibilityOverrides.TryGetValue(index, out var visible)
+                ? !visible
+                : NifBlockParsers.IsHiddenShape(data, nif.Blocks[index], nif))
             .ToArray();
         foreach (var index in hiddenShapes)
         {

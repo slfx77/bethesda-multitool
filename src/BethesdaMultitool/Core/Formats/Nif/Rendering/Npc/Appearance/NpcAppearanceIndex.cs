@@ -59,6 +59,12 @@ internal sealed class NpcAppearanceIndex
     public Dictionary<uint, WeapScanEntry> Weapons { get; } =
         new();
 
+    /// <summary>Original-Skyrim AMMO model declarations, including unusable records with explicit preparation issues.</summary>
+    public Dictionary<uint, OriginalSkyrimAmmoScanEntry> Ammunition { get; } = new();
+
+    /// <summary>Authored quiver-limit settings and unreadable GMSTs that prevent assuming the original default.</summary>
+    public Dictionary<uint, OriginalSkyrimQuiverSettingScanEntry> QuiverSettings { get; } = new();
+
     public Dictionary<uint, PackageScanEntry> Packages { get; } =
         new();
 

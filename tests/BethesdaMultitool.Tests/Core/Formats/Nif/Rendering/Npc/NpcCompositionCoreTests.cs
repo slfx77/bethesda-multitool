@@ -1,4 +1,5 @@
 using BethesdaMultitool.CLI.Rendering.Npc;
+using BethesdaMultitool.Core.Assets;
 using BethesdaMultitool.Core.Formats.Esm.Analysis.FileAnalysis;
 using BethesdaMultitool.Core.Formats.Esm.Enums;
 using BethesdaMultitool.Core.Formats.Esm.Plugin.AssetPacking;
@@ -8,6 +9,7 @@ using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Appearance.Scanning;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Composition;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.NpcAssembly;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Rasterization;
+using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Tests.Helpers;
 using Xunit;
 
@@ -16,6 +18,40 @@ namespace BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Npc;
 [Collection(SequentialIntegrationGroup.Name)]
 public sealed class NpcCompositionCoreTests(SampleFileFixture samples)
 {
+    /// <summary>Ammunition preparation issues block the full equipped view, while head-only and no-weapon views retain normal behavior.</summary>
+    [Theory]
+    [InlineData(false, true, true)]
+    [InlineData(false, false, false)]
+    [InlineData(true, true, false)]
+    [InlineData(true, false, false)]
+    public void SkyrimAmmunitionIssuesRespectCompositionScope(bool headOnly, bool includeWeapon, bool mustRefuse)
+    {
+        using var meshes = MeshArchiveSet.Open(new AssetSourcePlan([]));
+        using var textures = new NifTextureResolver(_ => throw new InvalidOperationException("This scope test must not read textures."));
+        var caches = new NpcCompositionCaches();
+        NpcCompositionPlan Plan(bool hasIssue) => new()
+        {
+            Appearance = new NpcAppearance
+            {
+                Game = BethesdaGame.Skyrim, NpcFormId = 1,
+                AmmunitionIssues = hasIssue ? ["Selected ammunition is unavailable."] : []
+            },
+            Options = new NpcCompositionOptions { HeadOnly = headOnly, IncludeWeapon = includeWeapon },
+            Head = new NpcHeadCompositionPlan()
+        };
+        Assert.Null(NpcCompositionExportAdapter.BuildNpc(Plan(false), meshes, textures, caches));
+        if (mustRefuse)
+        {
+            var exception = Assert.Throws<NotSupportedException>(() =>
+                NpcCompositionExportAdapter.BuildNpc(Plan(true), meshes, textures, caches));
+            Assert.Equal("Selected ammunition is unavailable.", exception.Message);
+        }
+        else
+        {
+            Assert.Null(NpcCompositionExportAdapter.BuildNpc(Plan(true), meshes, textures, caches));
+        }
+    }
+
     [Fact]
     public void CompositionOptions_RenderAndExportMappingsStayAligned()
     {

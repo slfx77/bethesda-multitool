@@ -77,7 +77,7 @@ internal static class OriginalSkyrimAlternateTexturePolicy
     /// <exception cref="InvalidDataException">A block, footer or child reference is malformed, repeated or cyclic.</exception>
     /// <exception cref="NotSupportedException">The revision, root count or runtime class cannot be qualified.</exception>
     /// <remarks>Iterative traversal uses linear time and storage in blocks and child references, with no recursive stack growth.</remarks>
-    private static List<int> GeometryOrder(byte[] data, NifInfo info)
+    internal static List<int> GeometryOrder(byte[] data, NifInfo info)
     {
         if (info.IsBigEndian || info.BinaryVersion != 0x14020007 || info.UserVersion != 12 || info.BsVersion != 83)
             throw new NotSupportedException("Skyrim alternate textures require original LE NIF sources.");

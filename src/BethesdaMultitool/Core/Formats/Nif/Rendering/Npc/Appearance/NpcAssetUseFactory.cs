@@ -172,6 +172,34 @@ internal static class NpcAssetUseFactory
         }
         if (npc.Game == BethesdaGame.Skyrim && npc.BodyTint is not null)
             graph.Add(npcOwner, "body-tint", "QNAM", null, "record-data", [actor]);
+        if (npc.Ammunition is { } ammunition)
+        {
+            var selection = graph.Add(Owner(ammunition.InventoryActorFormId, "NPC_"), "ammunition-selection",
+                "CNTO.Item/Count", null, "unchanged-base-inventory-selection", [actor]);
+            var model = graph.Add(Owner(ammunition.FormId, "AMMO"), "ammunition-mesh", "MODL",
+                ammunition.MeshPath, "record-field", [selection]);
+            foreach (var (entry, textures) in ammunition.AlternateTextures)
+            {
+                if (entry.TextureSetFormId is 0 or 0x28) continue;
+                var textureOwner = Owner(entry.TextureSetFormId, "TXST");
+                var textureSet = graph.Add(textureOwner, "ammunition-texture-set", "MODS/TXST",
+                    null, "record-reference", [model]);
+                if (textures is null) continue;
+                foreach (var (field, path) in new (string, string?)[]
+                {
+                    ("TX00", textures.DiffuseTexture), ("TX01", textures.NormalTexture),
+                    ("TX02", textures.EnvironmentTexture), ("TX03", textures.GlowTexture),
+                    ("TX04", textures.ParallaxTexture), ("TX05", textures.EnvironmentMapTexture),
+                    ("TX06", textures.Texture06), ("TX07", textures.Texture07)
+                })
+                    if (!string.IsNullOrWhiteSpace(path))
+                        Add(textureOwner, "ammunition-texture", field, NpcAppearancePathDeriver.AsTexturePath(path),
+                            "record-field", textureSet);
+            }
+            foreach (var setting in index.QuiverSettings.Values)
+                graph.Add(Owner(setting.FormId, "GMST"), "quiver-count-limit", "iMaxArrowsInQuiver/DATA",
+                    null, "record-data", [selection]);
+        }
         if (npc.WeaponVisual is { } weapon)
         {
             Add(Owner(weapon.WeaponFormId, "WEAP"), "weapon", "ModelPath", weapon.MeshPath, "appearance-selection", actor);
