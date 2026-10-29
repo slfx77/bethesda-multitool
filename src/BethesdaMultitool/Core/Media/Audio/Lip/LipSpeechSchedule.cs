@@ -2,7 +2,7 @@ using System.Globalization;
 
 namespace BethesdaMultitool.Core.Media.Audio.Lip;
 
-/// <summary>A speech-preview queue with explicit New Vegas or original Skyrim timing and source settings.</summary>
+/// <summary>A speech-preview queue with explicit Fallout 3/New Vegas or original Skyrim timing and source settings.</summary>
 /// <remarks>
 ///     <para>
 ///         The legacy creation policy follows Shared docs/m5-lip-clock-binding.md:56-81. For signed start s, setting d and
@@ -10,6 +10,14 @@ namespace BethesdaMultitool.Core.Media.Audio.Lip;
 ///         queue time = decoded audio position + A; row j's target endpoint is r + (j + 1) * dt - A seconds of
 ///         decoded audio. The queue holds an r-second neutral transition, one dt keyframe per row and a 0.2-second
 ///         neutral tail, in that order.
+///     </para>
+///     <para>
+///         Read in both PC executables (FO3-IDENTITY C7, C8): Fallout3.exe 1.7.0.4 ApplyToNode 0x62CFB0, Scatter
+///         0x62D510 (at most 1,000,000 frames), GetStartingDelay 0x7DE020 and the actor start 0x7F55F7 (vtable +0x284
+///         of Actor, Character, Creature and PlayerCharacter); FNV PC 1.4 0x4D5930, 0x4D5570, 0x4D5A90 and 0x8A29DA.
+///         The engine forms the millisecond product in x87, trunc(float32((q + d) x 1000)) with q and d widened; this
+///         float32 form equals it at precision 24, and at precision 53 or 64 over every lead 0..37 at the shipped
+///         fSpeechDelay 0.17f, where q + d and the product are exact in either (first difference at lead 960).
 ///     </para>
 ///     <para>
 ///         Every update blends the current weights toward the queue head by the head's accumulated elapsed time over
@@ -32,6 +40,9 @@ public sealed class LipSpeechSchedule
 {
     /// <summary>Original LE's witnessed modifier defaults; this identity does not admit a head-bone target.</summary>
     internal const string OriginalSkyrimHeadTrackProfileId = "skyrim-le-1.9.32-head-defaults-2.0";
+
+    /// <summary>FO3 PC 1.7.0.4's witnessed modifier defaults; this identity does not admit a head-bone target.</summary>
+    internal const string Fallout3PcHeadTrackProfileId = "fo3-pc-1.7.0.4-witnessed-head-defaults-2.0";
 
     /// <summary>The single-precision keyframe duration the engine submits for every LIP row.</summary>
     public const float RowDurationSeconds = 1f / 30f;
@@ -58,7 +69,7 @@ public sealed class LipSpeechSchedule
     /// <summary>Takes ownership of the copied keyframe arrays; the first duration is r and the row count is implied.</summary>
     private LipSpeechSchedule(int startingFrame, float speechDelaySeconds, float leadInSeconds,
         int audioDelayMilliseconds, double[] durations, float[] targets, bool originalSkyrim,
-        FnvSpeechHeadSettings? fnvHeadSettings)
+        string? headTrackProfileId)
     {
         StartingFrame = startingFrame;
         RowCount = durations.Length - 2;
@@ -69,7 +80,7 @@ public sealed class LipSpeechSchedule
         _durations = durations;
         _targets = targets;
         _originalSkyrim = originalSkyrim;
-        HeadTrackProfileId = fnvHeadSettings?.ProfileId ?? (originalSkyrim ? OriginalSkyrimHeadTrackProfileId : null);
+        HeadTrackProfileId = headTrackProfileId ?? (originalSkyrim ? OriginalSkyrimHeadTrackProfileId : null);
         var total = 0d;
         foreach (var duration in durations)
         {
@@ -173,9 +184,24 @@ public sealed class LipSpeechSchedule
         return CreateCore(timeline, speechDelaySeconds, false, settings, cancellationToken);
     }
 
+    /// <summary>Copies and scales head targets using the witnessed FO3 PC 1.7.0.4 engine defaults.</summary>
+    /// <remarks>
+    ///     Scatter 0062D510 applies the three 2.0 defaults before interpolation. Retained FO3-IDENTITY C9/C10
+    ///     witnesses establish the same axis mapping, clamp and rotation kernel as FNV; this factory retains a
+    ///     separate profile identity and never infers an INI override or a bone target.
+    /// </remarks>
+    /// <param name="timeline">The explicitly selected flags-1 original LIP grid.</param>
+    /// <param name="speechDelaySeconds">The independently resolved source delay, without a fallback.</param>
+    /// <param name="cancellationToken">Cancels admission and target copying.</param>
+    /// <returns>An immutable schedule owning its copied targets and FO3 profile identity.</returns>
+    internal static LipSpeechSchedule CreateWitnessedFallout3PcHeadDefaults(LipTimeline timeline, float speechDelaySeconds,
+        CancellationToken cancellationToken = default) =>
+        CreateCore(timeline, speechDelaySeconds, false, FnvSpeechHeadSettings.Defaults, cancellationToken,
+            Fallout3PcHeadTrackProfileId);
+
     /// <summary>Shares source admission and queue ownership while retaining the selected timing arithmetic.</summary>
     private static LipSpeechSchedule CreateCore(LipTimeline timeline, float speechDelaySeconds, bool originalSkyrim,
-        FnvSpeechHeadSettings? fnvHeadSettings, CancellationToken cancellationToken)
+        FnvSpeechHeadSettings? fnvHeadSettings, CancellationToken cancellationToken, string? headTrackProfileId = null)
     {
         ArgumentNullException.ThrowIfNull(timeline);
         cancellationToken.ThrowIfCancellationRequested();
@@ -199,7 +225,7 @@ public sealed class LipSpeechSchedule
 
         if (fnvHeadSettings is not null && timeline.Flags != 1)
         {
-            throw new NotSupportedException("The witnessed New Vegas PC head profile requires a flags-1 grid.");
+            throw new NotSupportedException("The witnessed FO3/FNV PC head profiles require a flags-1 grid.");
         }
 
         var channels = ChannelCount;
@@ -268,7 +294,7 @@ public sealed class LipSpeechSchedule
         durations[rows + 1] = NeutralTailSeconds;
         cancellationToken.ThrowIfCancellationRequested();
         return new LipSpeechSchedule(timeline.StartingFrame, speechDelaySeconds, leadIn, (int)scaled, durations,
-            targets, originalSkyrim, fnvHeadSettings);
+            targets, originalSkyrim, headTrackProfileId ?? fnvHeadSettings?.ProfileId);
     }
 
     /// <summary>Returns row j's target endpoint, r + (j + 1) * dt - A, in seconds of decoded audio.</summary>

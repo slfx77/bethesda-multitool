@@ -48,6 +48,32 @@ public sealed class DialogueSpeakCommandTests : IDisposable
         Assert.Null(DialogueSpeakCommand.Validate(request with { Lip = FuzPath, Source = "voices.bsa", HeadSettingsIni = null }));
     }
 
+    /// <summary>The existing native command admits FO3/FNV LIP and Skyrim FUZ; only FNV can select an explicit INI.</summary>
+    [Theory]
+    [InlineData(BethesdaGame.Fallout3, false, false)]
+    [InlineData(BethesdaGame.FalloutNewVegas, false, false)]
+    [InlineData(BethesdaGame.FalloutNewVegas, false, true)]
+    [InlineData(BethesdaGame.Skyrim, true, false)]
+    public void NativeSourceProfilesAdmitOnlyTheirWitnessedVoiceAndSettings(BethesdaGame game, bool hasFuz, bool hasSettings)
+    {
+        DialogueSpeakNativeCapture.ValidateSourceProfile(game, hasFuz, hasSettings);
+    }
+
+    /// <summary>Cross-game containers and unqualified INI overrides refuse at the same validation used before native settings IO.</summary>
+    [Theory]
+    [InlineData(BethesdaGame.Fallout3, false, true)]
+    [InlineData(BethesdaGame.Fallout3, true, false)]
+    [InlineData(BethesdaGame.FalloutNewVegas, true, false)]
+    [InlineData(BethesdaGame.Skyrim, false, false)]
+    [InlineData(BethesdaGame.Skyrim, true, true)]
+    [InlineData(BethesdaGame.Oblivion, false, false)]
+    [InlineData(BethesdaGame.Oblivion, true, false)]
+    [InlineData(BethesdaGame.Fallout4, false, false)]
+    public void NativeSourceProfilesRefuseUnsupportedGameContainerOrIni(BethesdaGame game, bool hasFuz, bool hasSettings)
+    {
+        Assert.Throws<NotSupportedException>(() => DialogueSpeakNativeCapture.ValidateSourceProfile(game, hasFuz, hasSettings));
+    }
+
     /// <summary>Native report metadata contains the selected bytes' identity and effective values rather than claiming engine defaults.</summary>
     [Fact]
     public void HeadSettingsReportPreservesProvenanceAndInvariantNumbers()

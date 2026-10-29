@@ -43,22 +43,37 @@ internal sealed class ActorSpeechHeadTarget
     internal int SourceBlockIndex { get; }
 
     /// <summary>
-    /// Resolves only the witnessed PC 1.4 non-player preview rule: selected BPTD 0x1D, then the first
-    /// HasIKData/headtracking part in engine slot order. Missing source evidence never selects an older record.
+    /// Resolves the FNV PC 1.4 non-player preview rule: selected BPTD 0x1D, then the highest
+    /// HasIKData/headtracking slot. An unusable winner never falls back to a lower slot or older record.
     /// </summary>
     internal static ActorSpeechHeadTarget ResolveNewVegasPc14(RecordCollection records, ActorSourceIdentity identity,
         uint npcFormId, long sourceGeneration, BethesdaViewerScene scene, ActorSpeechHeadContext context,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default) =>
+        Resolve(records, identity, npcFormId, sourceGeneration, scene, context, BethesdaGame.FalloutNewVegas,
+            cancellationToken);
+
+    /// <summary>Resolves the FO3 PC 1.7.0.4 non-player preview's selected BPTD 0x1D and highest qualifying IK slot.</summary>
+    /// <remarks>The explicit preview policy does not infer the runtime player's BPTD branch or repair an unusable winner.</remarks>
+    internal static ActorSpeechHeadTarget ResolveFallout3Pc1704(RecordCollection records, ActorSourceIdentity identity,
+        uint npcFormId, long sourceGeneration, BethesdaViewerScene scene, ActorSpeechHeadContext context,
+        CancellationToken cancellationToken = default) =>
+        Resolve(records, identity, npcFormId, sourceGeneration, scene, context, BethesdaGame.Fallout3,
+            cancellationToken);
+
+    /// <summary>Binds the selected game's physical records and highest qualifying slot to one original skeleton node.</summary>
+    private static ActorSpeechHeadTarget Resolve(RecordCollection records, ActorSourceIdentity identity,
+        uint npcFormId, long sourceGeneration, BethesdaViewerScene scene, ActorSpeechHeadContext context,
+        BethesdaGame game, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         ArgumentNullException.ThrowIfNull(records);
         ArgumentNullException.ThrowIfNull(identity);
         ArgumentNullException.ThrowIfNull(scene);
-        if (context != ActorSpeechHeadContext.NonPlayerPreview || records.Game != BethesdaGame.FalloutNewVegas ||
-            scene.Game != BethesdaGame.FalloutNewVegas || scene.Purpose != BethesdaViewerScenePurpose.NpcAppearance ||
+        if (context != ActorSpeechHeadContext.NonPlayerPreview || records.Game != game ||
+            scene.Game != game || scene.Purpose != BethesdaViewerScenePurpose.NpcAppearance ||
             identity.IsPartialCapture || identity.Masters.Any(master => !master.Loaded))
         {
-            throw new NotSupportedException("Head IK binding requires the explicit FNV PC 1.4 non-player preview and complete plugin sources.");
+            throw new NotSupportedException("Head IK binding requires the explicit game's PC non-player preview and complete plugin sources.");
         }
 
         var npcs = records.Npcs.Where(npc => npc.FormId == npcFormId).ToArray();
@@ -68,8 +83,8 @@ internal sealed class ActorSpeechHeadTarget
         }
         var npcSource = RequireWinner(identity, npcFormId, "NPC_", npcs[0].Offset);
 
-        // 0x005F0F80 returns the default global initialized from literal 0x1D at 0x005E53D1.
-        // The separate runtime-player pointer branch is deliberately outside this preview context.
+        // Default BPTD initializers: FNV 0x005E53D1 and FO3 0x0058EE53 use literal 0x1D.
+        // This explicit non-player preview policy does not infer the runtime-player pointer branch.
         const uint defaultBodyPartFormId = 0x1D;
         var source = RequireWinner(identity, defaultBodyPartFormId, "BPTD", null);
         var candidates = records.BodyPartData.Where(record => record.FormId == defaultBodyPartFormId).ToArray();
@@ -89,8 +104,9 @@ internal sealed class ActorSpeechHeadTarget
             }
             slots[part.PartType] = part;
         }
-        // Load 0x005E5220 indexes by BPND+5; BuildIKPartList walks slots 0..14, not file occurrence order.
-        var selected = slots.FirstOrDefault(part => part is not null && (part.Flags & 0x22) == 0x22);
+        // FNV 0x005E5320/0x005AE3D0 and FO3 0x0058ED20 insert qualifying slots 0..14 at the head.
+        // The head-first consumer therefore chooses the highest slot with both flags, not the first serialized part.
+        var selected = slots.LastOrDefault(part => part is not null && (part.Flags & 0x22) == 0x22);
         if (selected is null || string.IsNullOrWhiteSpace(selected.IkStartNodeName))
         {
             throw new InvalidDataException("The selected BPTD has no authored HasIKData/headtracking BPNI target.");

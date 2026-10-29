@@ -157,14 +157,17 @@ internal sealed class NpcNativeCapture12 : IDisposable
     {
         ArgumentNullException.ThrowIfNull(prepared);
         ArgumentNullException.ThrowIfNull(playback);
-        var admittedProfile = prepared.Scene.Game == BethesdaGame.FalloutNewVegas && prepared.HeadTarget is { } head &&
-                playback.FnvHeadSettings is not null && prepared.Scene.ActorPortrait?.HeadNode == head.NodeIndex ||
+        var admittedProfile = prepared.Scene.Game is (BethesdaGame.Fallout3 or BethesdaGame.FalloutNewVegas) &&
+                prepared.HeadTarget is { } head && playback.FnvHeadSettings is { } settings &&
+                playback.HeadTrackProfileId == (prepared.Scene.Game == BethesdaGame.Fallout3
+                    ? LipSpeechSchedule.Fallout3PcHeadTrackProfileId : settings.ProfileId) &&
+                prepared.Scene.ActorPortrait?.HeadNode == head.NodeIndex ||
             prepared.Scene.Game == BethesdaGame.Skyrim && prepared.Rig.UsesBakedNeutral && prepared.HeadTarget is null &&
                 playback.HeadTrackProfileId == LipSpeechSchedule.OriginalSkyrimHeadTrackProfileId;
         if (!admittedProfile || prepared.SourceGeneration != playback.SourceGeneration ||
             !ReferenceEquals(prepared.Rig, playback.Rig) || prepared.Scene.ActorPortrait is null)
         {
-            throw new InvalidOperationException("Native speech requires the exact prepared actor, qualified portrait and witnessed FNV or original Skyrim profile.");
+            throw new InvalidOperationException("Native speech requires the exact prepared actor, qualified portrait and witnessed FO3/FNV or original Skyrim profile.");
         }
         ArgumentOutOfRangeException.ThrowIfLessThan(position, TimeSpan.Zero);
         ArgumentOutOfRangeException.ThrowIfLessThan(size, 32);

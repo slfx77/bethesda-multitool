@@ -3,6 +3,7 @@ using BethesdaMultitool.Core.Formats.Esm.Models;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.AI;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.Quest;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.World;
+using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Utils;
 
 namespace BethesdaMultitool.Core.Formats.Esm.Parsing.Handlers;
@@ -205,11 +206,11 @@ internal sealed class AiRecordHandler(RecordParserContext context) : RecordHandl
             HasUseItemMarker = hasUseItemMarker,
             HasAmbushMarker = hasAmbushMarker,
             OnBegin = onBeginBuilder?.Build(
-                editorId, record.FormId, Context.GetEditorId, Context.MinidumpInfo is not null),
+                editorId, record.FormId, Context.GetEditorId, Context.MinidumpInfo is not null, Context.Game),
             OnEnd = onEndBuilder?.Build(
-                editorId, record.FormId, Context.GetEditorId, Context.MinidumpInfo is not null),
+                editorId, record.FormId, Context.GetEditorId, Context.MinidumpInfo is not null, Context.Game),
             OnChange = onChangeBuilder?.Build(
-                editorId, record.FormId, Context.GetEditorId, Context.MinidumpInfo is not null),
+                editorId, record.FormId, Context.GetEditorId, Context.MinidumpInfo is not null, Context.Game),
             CombatStyleFormId = combatStyleFormId,
             Offset = record.Offset,
             IsBigEndian = record.IsBigEndian
@@ -675,7 +676,8 @@ internal sealed class AiRecordHandler(RecordParserContext context) : RecordHandl
             string? editorId,
             uint packageFormId,
             Func<uint, string?> resolveFormName,
-            bool isDmpDerived)
+            bool isDmpDerived,
+            BethesdaGame game)
         {
             _currentBlock?.SerializedLocals.Complete();
 
@@ -685,7 +687,7 @@ internal sealed class AiRecordHandler(RecordParserContext context) : RecordHandl
                 IdleFormId = _idleFormId,
                 TopicFormId = _topicFormId,
                 Scripts = DialogueResultScriptParser.BuildResultScripts(
-                    _blocks, editorId, packageFormId, resolveFormName, isDmpDerived)
+                    _blocks, editorId, packageFormId, resolveFormName, isDmpDerived, game: game)
             };
         }
     }

@@ -699,6 +699,38 @@ public sealed class GpuTonemapSettingsTests
         }
     }
 
+    /// <summary>
+    ///     FO3-IDENTITY C1-C3: Fallout3.exe 1.7.0.4 runs New Vegas's ADAPT easing (UpdateParams 0xBBD210 = FNV 0xBAE560):
+    ///     k = EyeAdaptSpeed^clamp(15 dt, 0, 1) weights the current average, and a dt = 0 frame takes it whole. The two
+    ///     games share the family defaults (DefaultImageSpaceInterior/Exterior are byte-identical records, D-2), so the
+    ///     same settings resolve the same factor. Near misses: the unclamped exponent and the inverted weight.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ResolvePerFrameAdaptation_Fallout3IsNewVegasReadRule(bool interior)
+    {
+        var fallout3 = GpuTonemapSettings.ForGame(BethesdaGame.Fallout3, interior);
+        var newVegas = GpuTonemapSettings.ForGame(BethesdaGame.FalloutNewVegas, interior);
+
+        Assert.Equal(newVegas, fallout3);
+        Assert.Equal(GpuTonemapMode.EngineFo3Fnv, fallout3.Mode);
+        Assert.Equal(0.9f, fallout3.EyeAdaptSpeed);
+        foreach (var deltaSeconds in new[] { 0f, 1f / 120f, 1f / 60f, 1f / 15f, 0.1f, 0.5f })
+        {
+            var expected = MathF.Pow(0.9f, Math.Clamp(15f * deltaSeconds, 0f, 1f));
+            Assert.Equal(expected, GpuTonemapSettings.ResolvePerFrameAdaptation(fallout3, deltaSeconds).AdaptFactor);
+            Assert.Equal(expected, GpuTonemapSettings.ResolvePerFrameAdaptation(newVegas, deltaSeconds).AdaptFactor);
+        }
+
+        // The snap: a dt = 0 frame gives k = 0.9^0 = 1, the current luminance (C3), in both games.
+        Assert.Equal(1f, GpuTonemapSettings.ResolvePerFrameAdaptation(fallout3, 0f).AdaptFactor);
+        var half = GpuTonemapSettings.ResolvePerFrameAdaptation(fallout3, 0.5f).AdaptFactor;
+        Assert.Equal(0.9f, half);
+        Assert.NotEqual(MathF.Pow(0.9f, 15f * 0.5f), half);
+        Assert.NotEqual(1f - MathF.Pow(0.9f, 1f), half);
+    }
+
     [Fact]
     public void ResolvePerFrameAdaptation_SkyrimUsesRecoveredSlowAndFastFactors()
     {

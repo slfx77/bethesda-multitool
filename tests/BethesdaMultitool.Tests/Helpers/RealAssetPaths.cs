@@ -1002,4 +1002,22 @@ internal static class RealAssetPaths
             return SampleFile($@"Builds\Fallout - New Vegas (2011-2-15, X360 - Prototype)\FalloutNV\Data\{plugin}");
         }
     }
+
+    /// <summary>
+    ///     Files of the staged Fallout 3 Steam build, <c>Sample/Builds/Fallout 3 (2026-2-15, Steam - Final)</c>: the six
+    ///     masters (<c>Fallout3.esm</c>, <c>Anchorage.esm</c>, <c>ThePitt.esm</c>, <c>BrokenSteel.esm</c>,
+    ///     <c>PointLookout.esm</c>, <c>Zeta.esm</c>) and the archives in its <c>Data</c> folder, among them
+    ///     <c>Fallout - MenuVoices.bsa</c>. Its <c>Fallout3.exe</c> is the 1.7.0.4 image the script command table is
+    ///     generated from. Measured 2026-10-29: this build's <c>Fallout3.esm</c> and the installed
+    ///     <see cref="Masters.Fallout3" /> are the same file (SHA-256 d9fb0a33...0d06, 288,771,262 bytes), unlike the New
+    ///     Vegas pair.
+    /// </summary>
+    public static class Fallout3Builds
+    {
+        /// <summary>A file in the 2026-2-15 Steam build's <c>Data</c> folder.</summary>
+        public static string? Steam2026(string file = "Fallout3.esm")
+        {
+            return SampleFile($@"Builds\Fallout 3 (2026-2-15, Steam - Final)\Data\{file}");
+        }
+    }
 }

@@ -266,6 +266,60 @@ public sealed class LipSpeechScheduleTests
         Assert.Throws<ArgumentOutOfRangeException>(() => schedule.GetKeyframeDurationSeconds(schedule.KeyframeCount));
     }
 
+    /// <summary>
+    ///     FO3-IDENTITY C8 and D-5: Fallout3.exe and FNV start actor speech at trunc(float32((q + d) x 1000)) formed in
+    ///     x87 (fld q, fadd d, fmul 1000, fstp float). Over the retail lead range (signed starting frames down to -37,
+    ///     docs/formats/lip-fo3-fnv.md) at the shipped fSpeechDelay 0.17f, q + d needs at most 28 significant bits and the
+    ///     product at most 38, so the binary64 form is exact at 53 and 64 bits and equals this schedule's float32 form on
+    ///     every lead; the float32 form is also the engine's at precision 24.
+    /// </summary>
+    [Fact]
+    public void AudioDelay_RetailLeadRangeIsPrecisionIndependent()
+    {
+        for (var start = 0; start >= -37; start--)
+        {
+            var schedule = LipSpeechSchedule.Create(LipSpeechFixture.Blank(start, 1), MasterSpeechDelay,
+                TestContext.Current.CancellationToken);
+
+            Assert.Equal(Float32Delay(-start, MasterSpeechDelay), schedule.AudioDelayMilliseconds);
+            Assert.Equal(Binary64Delay(-start, MasterSpeechDelay), schedule.AudioDelayMilliseconds);
+        }
+    }
+
+    /// <summary>
+    ///     The two forms first differ at lead 960 (D-5; also 966 and 975 below 1,000): the schedule keeps the float32
+    ///     form, 32,169 ms, where the x87 form at 53 or 64 bits gives 32,170. This pins BMT's stated approximation, not an
+    ///     engine fact (whether D3D9 leaves the x87 at 24 bits is Open); no retail line has such a lead.
+    /// </summary>
+    [Fact]
+    public void AudioDelay_KeepsTheFloat32FormAtTheFirstDisagreement()
+    {
+        var schedule = LipSpeechSchedule.Create(LipSpeechFixture.Blank(-960, 1), MasterSpeechDelay,
+            TestContext.Current.CancellationToken);
+
+        Assert.Equal(32169, schedule.AudioDelayMilliseconds);
+        Assert.Equal(32169, Float32Delay(960, MasterSpeechDelay));
+        Assert.Equal(32170, Binary64Delay(960, MasterSpeechDelay));
+        for (var lead = 0; lead < 960; lead++)
+        {
+            Assert.Equal(Float32Delay(lead, MasterSpeechDelay), Binary64Delay(lead, MasterSpeechDelay));
+        }
+    }
+
+    /// <summary>trunc(float32(float32(q + d) x 1000f)), q = float32(lead x float32(1/30)): this schedule's form.</summary>
+    private static int Float32Delay(int lead, float delay)
+    {
+        var q = (float)lead * (1f / 30f);
+        return (int)((float)(q + delay) * 1000f);
+    }
+
+    /// <summary>trunc(float32(((double)q + (double)d) x 1000.0)): the actors' x87 form at 53 bits.</summary>
+    private static int Binary64Delay(int lead, float delay)
+    {
+        var q = (float)lead * (1f / 30f);
+        return (int)(float)(((double)q + delay) * 1000d);
+    }
+
     /// <summary>Requires a wrong reading to miss the documented value by at least 100 times the accepted tolerance.</summary>
     private static void AssertRejected(double wrongReading, double documented)
     {

@@ -96,11 +96,19 @@ internal sealed partial class NpcBrowserService
             CaptureReferencedGeneratedTextures(scene, appearance);
             NpcBoundaryVertexStitcher.PopulateViewerSceneBoundaryGroups(scene);
             VerifySpeechReads(sources, meshReads.Receipts, meshObservations.Observations);
-            var headTarget = _game == BethesdaGame.FalloutNewVegas && selectedSources is not null
-                ? ActorSpeechHeadTarget.ResolveNewVegasPc14(selectedSources.Records,
-                    ActorSourceIdentity.FromSelectedView(selectedSources), npcFormId, sourceGeneration, scene,
-                    ActorSpeechHeadContext.NonPlayerPreview, cancellationToken)
-                : null;
+            ActorSpeechHeadTarget? headTarget = null;
+            if (selectedSources is not null)
+            {
+                var identity = ActorSourceIdentity.FromSelectedView(selectedSources);
+                headTarget = _game switch
+                {
+                    BethesdaGame.FalloutNewVegas => ActorSpeechHeadTarget.ResolveNewVegasPc14(selectedSources.Records,
+                        identity, npcFormId, sourceGeneration, scene, ActorSpeechHeadContext.NonPlayerPreview, cancellationToken),
+                    BethesdaGame.Fallout3 => ActorSpeechHeadTarget.ResolveFallout3Pc1704(selectedSources.Records,
+                        identity, npcFormId, sourceGeneration, scene, ActorSpeechHeadContext.NonPlayerPreview, cancellationToken),
+                    _ => null
+                };
+            }
             return ActorSpeechScenePreparation.Create(scene, rig, sourceGeneration, sources, capture, issues,
                 cancellationToken, headTarget);
         }

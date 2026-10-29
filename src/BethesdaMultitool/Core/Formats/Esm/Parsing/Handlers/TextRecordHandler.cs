@@ -236,7 +236,8 @@ internal sealed class TextRecordHandler(RecordParserContext context) : RecordHan
                                           curCompiledData,
                                           curVariables,
                                           curReferencedObjects,
-                                          isDmpDerived && record.IsBigEndian);
+                                          isDmpDerived && record.IsBigEndian,
+                                          Context.Game);
             var bindings = new List<ScriptExternalVariableBinding>();
             var decompiledText = CapturedScriptEmissionContract.DecompileInline(
                 curCompiledData,

@@ -15,28 +15,71 @@ public sealed class ActorSpeechHeadTargetTests
     private const uint NpcId = 0x1234;
     private const long Generation = 19;
 
-    [Fact]
-    public void EngineSlotOrderAndBothFlagsSelectAuthoredIkNameInsteadOfDisplayNames()
+    /// <summary>AddHead reverses slot order in both engines; serialized order and display labels cannot pick a lower slot.</summary>
+    [Theory]
+    [InlineData(BethesdaGame.FalloutNewVegas, false)]
+    [InlineData(BethesdaGame.FalloutNewVegas, true)]
+    [InlineData(BethesdaGame.Fallout3, false)]
+    [InlineData(BethesdaGame.Fallout3, true)]
+    public void EngineSlotOrderAndBothFlagsSelectAuthoredIkNameInsteadOfDisplayNames(BethesdaGame game, bool reverse)
     {
-        var input = Create(Body([
-            new("First serialized", "DamageHigh", "High", 0x22, 8),
-            new("Head flag is not headtracking", "DamageHead", "Decoy", 0x12, 0),
-            new("No IK data", "DamageNoIk", "Decoy", 0x20, 1),
-            new("Selected", "DamageLow", "hEaD-LoW", 0x22, 2)]));
-        input.Scene.AddNode("Head-Low", 0, Matrix4x4.Identity, Matrix4x4.Identity,
+        BodyPartDataPart[] parts =
+        [
+            new("First serialized", "DamageHigh", "hIgH", 0x22, 8),
+            new("Head flag is not headtracking", "DamageHead", "Decoy", 0x12, 14),
+            new("No IK data", "DamageNoIk", "Decoy", 0x20, 13),
+            new("Lower qualifying slot", "DamageLow", "Head-Low", 0x22, 2)
+        ];
+        if (reverse)
+        {
+            Array.Reverse(parts);
+        }
+        var input = Create(Body(parts), game);
+        input.Scene.AddNode("High", 0, Matrix4x4.Identity, Matrix4x4.Identity,
             BethesdaViewerNodeRole.Skeleton, "Other", 90);
-        var expected = AddSkeleton(input.Scene, "Head-Low", 31);
-        AddSkeleton(input.Scene, "High", 32);
+        AddSkeleton(input.Scene, "Head-Low", 31);
+        var expected = AddSkeleton(input.Scene, "High", 32);
 
         var target = Resolve(input);
 
         Assert.Equal(expected, target.NodeIndex);
-        Assert.Equal(31, target.SourceBlockIndex);
-        Assert.Equal(2, target.PartType);
-        Assert.Equal("hEaD-LoW", target.NodeName);
+        Assert.Equal(32, target.SourceBlockIndex);
+        Assert.Equal(8, target.PartType);
+        Assert.Equal("hIgH", target.NodeName);
         Assert.Equal(0x1Du, target.Source.LoadOrderFormId);
         Assert.Equal(NpcId, target.NpcFormId);
         Assert.Equal(Generation, target.SourceGeneration);
+    }
+
+    /// <summary>The highest qualifying slot wins before node validation; a usable lower slot cannot repair that winner.</summary>
+    [Theory]
+    [InlineData(BethesdaGame.FalloutNewVegas, "empty")]
+    [InlineData(BethesdaGame.FalloutNewVegas, "missing")]
+    [InlineData(BethesdaGame.FalloutNewVegas, "duplicate")]
+    [InlineData(BethesdaGame.FalloutNewVegas, "display-only")]
+    [InlineData(BethesdaGame.FalloutNewVegas, "attachment")]
+    [InlineData(BethesdaGame.FalloutNewVegas, "no-block")]
+    [InlineData(BethesdaGame.Fallout3, "empty")]
+    [InlineData(BethesdaGame.Fallout3, "missing")]
+    [InlineData(BethesdaGame.Fallout3, "duplicate")]
+    [InlineData(BethesdaGame.Fallout3, "display-only")]
+    [InlineData(BethesdaGame.Fallout3, "attachment")]
+    [InlineData(BethesdaGame.Fallout3, "no-block")]
+    public void UnusableHighestSlotRefusesInsteadOfFallingBack(BethesdaGame game, string failure)
+    {
+        var input = Create(Body([Part("Lower"), Part(failure == "empty" ? "" : "High") with { PartType = 8 }]), game);
+        AddSkeleton(input.Scene, "Lower", 31);
+        if (failure is not ("empty" or "missing"))
+        {
+            input.Scene.AddNode("High", 0, Matrix4x4.Identity, Matrix4x4.Identity,
+                failure == "attachment" ? BethesdaViewerNodeRole.Attachment : BethesdaViewerNodeRole.Skeleton,
+                failure == "display-only" ? "Other" : "High", failure == "no-block" ? null : 32);
+            if (failure == "duplicate")
+            {
+                AddSkeleton(input.Scene, "HIGH", 33);
+            }
+        }
+        Assert.Throws<InvalidDataException>(() => Resolve(input));
     }
 
     [Fact]
@@ -159,12 +202,15 @@ public sealed class ActorSpeechHeadTargetTests
             input.Identity, NpcId, Generation, input.Scene, context, TestContext.Current.CancellationToken));
     }
 
-    [Fact]
-    public void ForeignGamePartialCaptureAndMissingMasterCannotBorrowTheProfile()
+    [Theory]
+    [InlineData(BethesdaGame.FalloutNewVegas)]
+    [InlineData(BethesdaGame.Fallout3)]
+    public void ForeignGamePartialCaptureAndMissingMasterCannotBorrowTheProfile(BethesdaGame game)
     {
-        var input = Create(Body([Part("Head")]));
+        var input = Create(Body([Part("Head")]), game);
         AddSkeleton(input.Scene, "Head", 31);
-        Assert.Throws<NotSupportedException>(() => Resolve(input with { Records = input.Records with { Game = BethesdaGame.Fallout3 } }));
+        var other = game == BethesdaGame.Fallout3 ? BethesdaGame.FalloutNewVegas : BethesdaGame.Fallout3;
+        Assert.Throws<NotSupportedException>(() => Resolve(input with { Records = input.Records with { Game = other } }));
         Assert.Throws<NotSupportedException>(() => Resolve(input with { Identity = input.Identity with { IsPartialCapture = true } }));
         Assert.Throws<NotSupportedException>(() => Resolve(input with { Identity = input.Identity with { Masters = [new("missing.esm", false)] } }));
         Assert.Throws<InvalidDataException>(() => Resolve(input with { Identity = new ActorSourceIdentity() }));
@@ -187,18 +233,21 @@ public sealed class ActorSpeechHeadTargetTests
         Assert.Throws<OperationCanceledException>(() => target.ValidateSource(input.Scene, Generation, canceled.Token));
     }
 
-    private static ActorSpeechHeadTarget Resolve(Input input) => ActorSpeechHeadTarget.ResolveNewVegasPc14(input.Records,
-        input.Identity, NpcId, Generation, input.Scene, ActorSpeechHeadContext.NonPlayerPreview, TestContext.Current.CancellationToken);
+    private static ActorSpeechHeadTarget Resolve(Input input) => input.Scene.Game == BethesdaGame.Fallout3
+        ? ActorSpeechHeadTarget.ResolveFallout3Pc1704(input.Records, input.Identity, NpcId, Generation, input.Scene,
+            ActorSpeechHeadContext.NonPlayerPreview, TestContext.Current.CancellationToken)
+        : ActorSpeechHeadTarget.ResolveNewVegasPc14(input.Records, input.Identity, NpcId, Generation, input.Scene,
+            ActorSpeechHeadContext.NonPlayerPreview, TestContext.Current.CancellationToken);
 
-    private static Input Create(BodyPartDataRecord body)
+    private static Input Create(BodyPartDataRecord body, BethesdaGame game = BethesdaGame.FalloutNewVegas)
     {
-        var records = Records(body);
+        var records = Records(body) with { Game = game };
         var path = Path.GetFullPath("head-master.esm");
         var order = PluginLoadOrder.Create([path], false, _ => []);
         var index = LoadOrderRecordIndex.Create(order,
             [Version(path, NpcId, "NPC_", 80), Version(path, 0x1D, "BPTD", 100)]);
         var selected = LoadOrderSelectionView.FromSources(order, index, [(order.Entries[0], records)]);
-        return new(selected.Records, ActorSourceIdentity.FromSelectedView(selected), Scene());
+        return new(selected.Records, ActorSourceIdentity.FromSelectedView(selected), Scene(game));
     }
 
     private static RecordCollection Records(BodyPartDataRecord body) => new()
@@ -214,8 +263,8 @@ public sealed class ActorSpeechHeadTargetTests
     };
 
     private static BodyPartDataPart Part(string name) => new("Part", "Different damage node", name, 0x22, 1);
-    private static BethesdaViewerScene Scene() => new("Fixture", BethesdaViewerScenePurpose.NpcAppearance,
-        new BethesdaViewerBounds(Vector3.Zero, Vector3.One), BethesdaGame.FalloutNewVegas);
+    private static BethesdaViewerScene Scene(BethesdaGame game = BethesdaGame.FalloutNewVegas) => new("Fixture",
+        BethesdaViewerScenePurpose.NpcAppearance, new BethesdaViewerBounds(Vector3.Zero, Vector3.One), game);
     private static int AddSkeleton(BethesdaViewerScene scene, string lookup, int block) => scene.AddNode(
         "Display " + block, 0, Matrix4x4.Identity, Matrix4x4.Identity, BethesdaViewerNodeRole.Skeleton, lookup, block);
     private static LoadOrderRecordVersion Version(string path, uint id, string signature, long offset) =>

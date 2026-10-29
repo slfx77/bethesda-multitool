@@ -159,10 +159,12 @@ public sealed class BethesdaViewerSpeechPose12Tests
     }
 
     /// <summary>The same paused sample always starts from the body pose, and detach restores it exactly without a clip.</summary>
-    [Fact]
-    public void HeadPoseDoesNotAccumulateAndDetachRestoresTheCompleteHierarchy()
+    [Theory]
+    [InlineData(BethesdaGame.FalloutNewVegas)]
+    [InlineData(BethesdaGame.Fallout3)]
+    public void HeadPoseDoesNotAccumulateAndDetachRestoresTheCompleteHierarchy(BethesdaGame game)
     {
-        var input = CreateHead();
+        var input = CreateHead(game);
         var frame = HeadFrame(input.Rig);
         var worlds = new Matrix4x4[input.Decoded.Nodes.Count];
         var visibility = new bool[worlds.Length];
@@ -188,10 +190,12 @@ public sealed class BethesdaViewerSpeechPose12Tests
     }
 
     /// <summary>Clip sampling replaces the body pose even at repeated/backward clocks before applying speech once.</summary>
-    [Fact]
-    public void HeadPosePreservesCurrentClipTranslationAndAnimatedDescendantLocals()
+    [Theory]
+    [InlineData(BethesdaGame.FalloutNewVegas)]
+    [InlineData(BethesdaGame.Fallout3)]
+    public void HeadPosePreservesCurrentClipTranslationAndAnimatedDescendantLocals(BethesdaGame game)
     {
-        var input = CreateHead();
+        var input = CreateHead(game);
         var clip = new BethesdaViewerAnimationClip("body", 0, 1, false,
         [
             TranslationTrack(1, new(10, 20, 30), new(30, 20, 30)),
@@ -215,10 +219,12 @@ public sealed class BethesdaViewerSpeechPose12Tests
     }
 
     /// <summary>Only exact source/profile/rig domains authorize the optional head mutation; null retains facial-only behavior.</summary>
-    [Fact]
-    public void HeadAttachmentRejectsForeignSourcesProfilesAndFrames()
+    [Theory]
+    [InlineData(BethesdaGame.FalloutNewVegas)]
+    [InlineData(BethesdaGame.Fallout3)]
+    public void HeadAttachmentRejectsForeignSourcesProfilesAndFrames(BethesdaGame game)
     {
-        var input = CreateHead();
+        var input = CreateHead(game);
         var bindings = new Dictionary<int, ActorSpeechGeometryBinding> { [0] = input.Binding };
         Assert.Throws<InvalidOperationException>(() => new BethesdaViewerSpeechPose12(Create(true).Scene,
             input.Decoded, input.Playback, bindings, () => TimeSpan.Zero, input.Target));
@@ -242,10 +248,12 @@ public sealed class BethesdaViewerSpeechPose12Tests
     }
 
     /// <summary>The actual head mask includes rigid descendants and skin joints while leaving sibling attachments static.</summary>
-    [Fact]
-    public void HeadMaskIncludesRigidAndSkinnedDescendantsOnly()
+    [Theory]
+    [InlineData(BethesdaGame.FalloutNewVegas)]
+    [InlineData(BethesdaGame.Fallout3)]
+    public void HeadMaskIncludesRigidAndSkinnedDescendantsOnly(BethesdaGame game)
     {
-        var input = CreateHead();
+        var input = CreateHead(game);
         var affected = new bool[input.Decoded.Nodes.Count];
         input.Speech.IncludeHeadNodes(affected);
         Assert.Equal(new[] { false, true, true, true, false }, affected);
@@ -257,10 +265,12 @@ public sealed class BethesdaViewerSpeechPose12Tests
     }
 
     /// <summary>Facial local displacement precedes the modified head skin; scene-space seams are reconciled last.</summary>
-    [Fact]
-    public void HeadOffsetSkinsTheMorphedFaceBeforeBoundaryStitching()
+    [Theory]
+    [InlineData(BethesdaGame.FalloutNewVegas)]
+    [InlineData(BethesdaGame.Fallout3)]
+    public void HeadOffsetSkinsTheMorphedFaceBeforeBoundaryStitching(BethesdaGame game)
     {
-        var fixture = Create(true);
+        var fixture = Create(newVegas: game == BethesdaGame.FalloutNewVegas);
         fixture.Scene.MeshParts.Add(new BethesdaViewerMeshPart
         {
             Name = "Unchanged body", NodeIndex = 0,
@@ -296,7 +306,7 @@ public sealed class BethesdaViewerSpeechPose12Tests
         return rig.EvaluateForSource(weights, 7, TestContext.Current.CancellationToken);
     }
 
-    private static HeadInput CreateHead() => CreateHead(Create(true));
+    private static HeadInput CreateHead(BethesdaGame game) => CreateHead(Create(newVegas: game == BethesdaGame.FalloutNewVegas));
 
     private static HeadInput CreateHead((BethesdaViewerScene Scene, ActorSpeechRig Rig, ActorSpeechGeometryBinding Binding) fixture)
     {
@@ -317,7 +327,7 @@ public sealed class BethesdaViewerSpeechPose12Tests
         var order = PluginLoadOrder.Create([path], false, _ => []);
         var records = new RecordCollection
         {
-            Game = BethesdaGame.FalloutNewVegas,
+            Game = fixture.Scene.Game,
             Npcs = [new NpcRecord { FormId = 0x1234, Offset = 80 }],
             BodyPartData = [new BodyPartDataRecord
             {
@@ -331,10 +341,13 @@ public sealed class BethesdaViewerSpeechPose12Tests
             new(Path.GetFileName(path), path, 0x1D, 0x1D, "BPTD", null, 0, 100)
         ]);
         var selected = LoadOrderSelectionView.FromSources(order, index, [(order.Entries[0], records)]);
-        var target = ActorSpeechHeadTarget.ResolveNewVegasPc14(selected.Records, ActorSourceIdentity.FromSelectedView(selected),
-            0x1234, 7, fixture.Scene, ActorSpeechHeadContext.NonPlayerPreview, TestContext.Current.CancellationToken);
+        var target = fixture.Scene.Game == BethesdaGame.Fallout3
+            ? ActorSpeechHeadTarget.ResolveFallout3Pc1704(selected.Records, ActorSourceIdentity.FromSelectedView(selected),
+                0x1234, 7, fixture.Scene, ActorSpeechHeadContext.NonPlayerPreview, TestContext.Current.CancellationToken)
+            : ActorSpeechHeadTarget.ResolveNewVegasPc14(selected.Records, ActorSourceIdentity.FromSelectedView(selected),
+                0x1234, 7, fixture.Scene, ActorSpeechHeadContext.NonPlayerPreview, TestContext.Current.CancellationToken);
         var decoded = BethesdaViewerSceneDecoder12.Decode(fixture.Scene);
-        var playback = Playback(fixture.Rig, witnessedHead: true);
+        var playback = Playback(fixture.Rig, witnessedHead: true, game: fixture.Scene.Game);
         var speech = new BethesdaViewerSpeechPose12(fixture.Scene, decoded, playback,
             new Dictionary<int, ActorSpeechGeometryBinding> { [0] = fixture.Binding }, () => TimeSpan.Zero, target);
         return new(fixture.Scene, decoded, fixture.Rig, fixture.Binding, target, playback, speech);
@@ -344,15 +357,19 @@ public sealed class BethesdaViewerSpeechPose12Tests
         ActorSpeechRig Rig, ActorSpeechGeometryBinding Binding, ActorSpeechHeadTarget Target,
         ActorSpeechPlayback Playback, BethesdaViewerSpeechPose12 Speech);
 
-    private static ActorSpeechPlayback Playback(ActorSpeechRig rig, bool witnessedHead = false)
+    private static ActorSpeechPlayback Playback(ActorSpeechRig rig, bool witnessedHead = false,
+        BethesdaGame game = BethesdaGame.FalloutNewVegas)
     {
         var delay = SpeechDelayResolver.Resolve([new GameSettingSource("original", [new GameSettingRecord
         {
             EditorId = "fSpeechDelay", FloatValue = 0, ValueType = GameSettingType.Float
         }])], TestContext.Current.CancellationToken);
         return witnessedHead
-            ? ActorSpeechPlayback.CreateWitnessedFnvPcHeadDefaults(7, LipSpeechFixture.FirstChannel(0, 1, 1), delay, rig, 30,
-                TestContext.Current.CancellationToken)
+            ? game == BethesdaGame.Fallout3
+                ? ActorSpeechPlayback.CreateWitnessedFallout3PcHeadDefaults(7, LipSpeechFixture.FirstChannel(0, 1, 1), delay, rig, 30,
+                    TestContext.Current.CancellationToken)
+                : ActorSpeechPlayback.CreateWitnessedFnvPcHeadDefaults(7, LipSpeechFixture.FirstChannel(0, 1, 1), delay, rig, 30,
+                    TestContext.Current.CancellationToken)
             : new ActorSpeechPlayback(7, LipSpeechFixture.FirstChannel(0, 1, 1), delay, rig, 30,
                 TestContext.Current.CancellationToken);
     }

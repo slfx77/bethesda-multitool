@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.Quest;
 using BethesdaMultitool.Core.Formats.Esm.Script;
+using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Utils;
 
 namespace BethesdaMultitool.Core.Formats.Esm.Parsing.Handlers;
@@ -12,29 +13,42 @@ namespace BethesdaMultitool.Core.Formats.Esm.Parsing.Handlers;
 /// </summary>
 internal static class DialogueResultScriptParser
 {
+    /// <param name="blocks">The record's result-script blocks, in record order.</param>
+    /// <param name="editorId">The owning record's editor ID, for the scripts' names.</param>
+    /// <param name="infoFormId">The owning record's FormID, for the scripts' names when it has no editor ID.</param>
+    /// <param name="resolveFormName">Names referenced forms in the decompiled text.</param>
+    /// <param name="isDmpDerived">Whether the blocks came from a memory dump.</param>
+    /// <param name="externalVariables">Resolves other scripts' variables, when the caller has them.</param>
+    /// <param name="game">
+    ///     The record's game. Fallout 3 decodes with its own command table (FO3-IDENTITY R3); every other game keeps
+    ///     the New Vegas table these inline blocks have always used.
+    /// </param>
     internal static List<DialogueResultScript> BuildResultScripts(
         List<DialogueResultScriptBuilder> blocks,
         string? editorId,
         uint infoFormId,
         Func<uint, string?> resolveFormName,
         bool isDmpDerived = false,
-        ExternalScriptVariableResolver? externalVariables = null)
+        ExternalScriptVariableResolver? externalVariables = null,
+        BethesdaGame game = BethesdaGame.FalloutNewVegas)
     {
         if (blocks.Count == 0)
         {
             return [];
         }
 
+        var scriptGame = InlineScriptGame(game);
+        var functions = ScriptFunctionTables.For(scriptGame);
         var resultScripts = new List<DialogueResultScript>(blocks.Count);
         for (var i = 0; i < blocks.Count; i++)
         {
             var block = blocks[i];
             block.SerializedLocals.Complete();
-            var isBigEndianBytecode = InferBytecodeEndian(block, isDmpDerived);
+            var isBigEndianBytecode = InferBytecodeEndian(block, isDmpDerived, scriptGame);
             var bindings = new List<ScriptExternalVariableBinding>();
             var decompiledText = TryDecompileResultScript(
                 block, editorId, infoFormId, i, resolveFormName, isBigEndianBytecode,
-                externalVariables?.Track(bindings));
+                externalVariables?.Track(bindings), functions);
             var sourceOrigin = isDmpDerived && !string.IsNullOrEmpty(block.SourceText)
                 ? ScriptSourceTextOrigin.DmpFragment
                 : ScriptSourceTextOrigin.None;
@@ -326,6 +340,16 @@ internal static class DialogueResultScriptParser
             : BinaryPrimitives.ReadUInt32LittleEndian(data);
     }
 
+    /// <summary>
+    ///     The game whose command table an inline (INFO or PACK) result script decodes with: Fallout 3's own, read from
+    ///     Fallout3.exe 1.7.0.4 (FO3-IDENTITY R3), else New Vegas's, which every other game's inline blocks have always
+    ///     used (Oblivion's own table is not routed here).
+    /// </summary>
+    internal static BethesdaGame InlineScriptGame(BethesdaGame game)
+    {
+        return game == BethesdaGame.Fallout3 ? BethesdaGame.Fallout3 : BethesdaGame.FalloutNewVegas;
+    }
+
     private static string? TryDecompileResultScript(
         DialogueResultScriptBuilder block,
         string? editorId,
@@ -333,7 +357,8 @@ internal static class DialogueResultScriptParser
         int index,
         Func<uint, string?> resolveFormName,
         bool isBigEndianBytecode,
-        Func<uint, ushort, string?>? resolveExternalVariable)
+        Func<uint, ushort, string?>? resolveExternalVariable,
+        ScriptFunctionSet functions)
     {
         if (block.CompiledData is not { Length: > 0 })
         {
@@ -351,7 +376,8 @@ internal static class DialogueResultScriptParser
                 resolveFormName,
                 isBigEndianBytecode,
                 scriptName,
-                resolveExternalVariable);
+                resolveExternalVariable,
+                functions);
             return decompiler.Decompile(block.CompiledData);
         }
         catch (Exception ex)
@@ -366,13 +392,14 @@ internal static class DialogueResultScriptParser
     ///     back to little-endian (serialized SCDA is little-endian inside an Xbox 360 ESM too) and a
     ///     DMP fragment keeps that container order, as it always has.
     /// </summary>
-    private static bool InferBytecodeEndian(DialogueResultScriptBuilder block, bool isDmpDerived)
+    private static bool InferBytecodeEndian(DialogueResultScriptBuilder block, bool isDmpDerived, BethesdaGame game)
     {
         return CapturedScriptEmissionContract.InferBytecodeEndian(
             block.CompiledData,
             block.Variables,
             block.ReferencedObjects,
-            isDmpDerived && block.IsBigEndianBytecode);
+            isDmpDerived && block.IsBigEndianBytecode,
+            game);
     }
 
     internal sealed class DialogueResultScriptBuilder

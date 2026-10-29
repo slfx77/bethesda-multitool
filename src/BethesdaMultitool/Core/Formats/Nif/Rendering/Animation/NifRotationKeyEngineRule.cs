@@ -7,19 +7,25 @@ namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Animation;
 ///     RE-17 (docs/formats/nif-animation-engine-behavior-20260925.md): the engine's orientation at each key of a LINEAR or
 ///     CONST quaternion key group, derived from the raw keys exactly as FNV/FO3 do it, and provisionally of a TBC group
 ///     (see the remarks). A pure function over the lossless view (<see cref="NifKeyGroupView" />); the renderer never
-///     calls it.
+///     calls it. Fallout 3's own SSE LINEAR chain (Fallout3.exe 1.7.0.4: GenInterp, Slerp, normalize) equals the
+///     verifier's binary32 model of the whole chain on 289/289, 217/217 and 261/261 sample times (the keys, the segment
+///     midpoints and 200 random times per set; FO3-IDENTITY C12, Emulated), and its normalize on 2,000/2,000; its values
+///     at the keys are this rule. Between keys BMT samples through Shared's double-precision sampler, not that chain. Its
+///     CONST identity is Inferred from the shared fill slot 0xCD23E0 and the same StoreSingleValue.
 /// </summary>
 /// <remarks>
 ///     <para>The three steps, each in binary32 with the documented operation order:</para>
 ///     <list type="number">
 ///         <item>
-///             Chain sign alignment at load (NiRotKey::FillDerivedVals, FNV 0xA28AB0), in file order and in place:
+///             Chain sign alignment at load (NiRotKey::FillDerivedVals, FNV 0xA28AB0, FO3 0xCD23E0), in file order and in place:
 ///             d = ((x1*x0 + w0*w1) + y1*y0) + z1*z0, and key i+1 is negated (all four components) when d &lt; 0. Key i is
-///             the already-negated key, so this is a chain. A dot of +0, -0 or NaN never flips.
+///             the already-negated key, so this is a chain. A dot of +0, -0 or NaN never flips (FO3: comiss 0, d; jbe at
+///             0xCD2470, read by the investigator and re-read by the stager with capstone).
 ///         </item>
 ///         <item>W clamped to [-1, 1] on every key, after all flips (the engine's second pass; it never fires on retail).</item>
 ///         <item>
-///             The exact normalize of NiBlendTransformInterpolator::StoreSingleValue (FNV 0xA38560):
+///             The exact normalize of NiBlendTransformInterpolator::StoreSingleValue (FNV 0xA38560; FO3 inline in
+///             0xCED430, len = float(sqrt(double s)), which equals the correctly rounded float sqrt of a float s):
 ///             s = ((x*x + w*w) + y*y) + z*z, len = sqrt(s), inv = 1/len, each component times inv. Multiplying by the
 ///             reciprocal is not dividing by the length: the two differ in the last bit on retail keys.
 ///         </item>
