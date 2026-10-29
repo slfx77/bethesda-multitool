@@ -3,10 +3,15 @@ using System.Security.Cryptography;
 using BethesdaMultitool.CLI.Rendering.Npc;
 using BethesdaMultitool.Core.Actors;
 using BethesdaMultitool.Core.Assets;
+using BethesdaMultitool.Core.Formats.Esm.Plugin.AssetPacking;
 using BethesdaMultitool.Core.Formats.Esm.Records;
 using BethesdaMultitool.Core.Formats.Esm.Runtime;
+using BethesdaMultitool.Core.Formats.Nif.Parser;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.Export;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.Materials;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Appearance;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Assembly;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.NpcAssembly;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Viewer;
 using BethesdaMultitool.Core.Games;
@@ -23,6 +28,73 @@ namespace BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Npc;
 [Collection(SequentialIntegrationGroup.Name)]
 public sealed class SkyrimActorSourceRetailTests
 {
+    /// <summary>Original baked-head scars retain their authored tangent normals without inventing unused texture maps.</summary>
+    /// <param name="formId">The exact original head member's file-local actor identity.</param>
+    /// <param name="expectedBytes">The independently read decompressed member length.</param>
+    /// <param name="expectedHash">The independently read complete member SHA-256.</param>
+    /// <param name="firstScarBlock">The first independently located scar shape block.</param>
+    /// <param name="secondScarBlock">The other scar shape block, or -1 when only one is authored.</param>
+    [Theory]
+    [InlineData("000a2c90", 356239, "1320c86ea6feb3a4b66d27608378cd0497799dd34f55336491644beea1ed6fbd", 60, 68)]
+    [InlineData("00044237", 370637, "33ba33452542a85f6ecc0347971ab949d06fde4e4423116e87c0f4a7ddc1a2c4", 53, -1)]
+    public void OriginalHeadScarsPreserveRequiredAndUnusedTextureLanes(string formId, int expectedBytes,
+        string expectedHash, int firstScarBlock, int secondScarBlock)
+    {
+        BucketBTestGuard.SkipUnlessEnabled();
+        var token = TestContext.Current.CancellationToken;
+        var master = RealAssetPaths.Masters.Skyrim();
+        Assert.SkipWhen(master is null, RealAssetPaths.SkipMessage("Installed original Skyrim.esm"));
+        var archives = BsaDiscovery.Discover(master!);
+        Assert.SkipWhen(!archives.HasMeshes, RealAssetPaths.SkipMessage("Installed original Skyrim meshes archive"));
+        using var meshes = archives.MeshPlan is { } plan
+            ? MeshArchiveSet.Open(plan)
+            : MeshArchiveSet.Open(archives.MeshesBsaPaths[0], archives.MeshesBsaPaths.Skip(1).ToArray());
+        var path = $"meshes/actors/character/facegendata/facegeom/skyrim.esm/{formId}.nif";
+        var selected = meshes.Selection.Read(path, 4 * 1024 * 1024, token);
+        Assert.Equal(AssetSelectionStatus.Selected, selected.Receipt.Status);
+        var bytes = Assert.IsType<byte[]>(selected.Value);
+        Assert.Equal(expectedBytes, bytes.Length);
+        Assert.Equal(expectedHash, Convert.ToHexStringLower(SHA256.HashData(bytes)));
+        var info = Assert.IsType<NifInfo>(NifParser.Parse(bytes));
+        Assert.False(info.IsBigEndian);
+        Assert.Equal(83u, info.BsVersion);
+        // Match actor assembly: original heads use dismember slots that generic mesh extraction excludes.
+        var extracted = NifExportExtractor.Extract(bytes, info, preserveDismemberPartitions: true);
+        var scars = extracted.MeshParts.Where(part =>
+            ((part.Submesh.ShaderMetadata?.ShaderFlags ?? 0u) & (1u << 21)) != 0).ToArray();
+        int[] expectedBlocks = secondScarBlock < 0 ? [firstScarBlock] : [firstScarBlock, secondScarBlock];
+        Assert.Equal(expectedBlocks, scars.Select(part => part.Submesh.SourceBlockIndex).Order());
+        foreach (var scar in scars)
+        {
+            token.ThrowIfCancellationRequested();
+            var mesh = scar.Submesh;
+            var metadata = mesh.ShaderMetadata!;
+            Assert.Equal(0x8E600303u, metadata.ShaderFlags);
+            Assert.Equal(0x00008080u, metadata.ShaderFlags2);
+            Assert.Equal(8, metadata.TextureSlots.Count);
+            Assert.All(metadata.TextureSlots.Skip(2), Assert.Null);
+            Assert.EndsWith(".dds", metadata.GetTextureSlot(0)!, StringComparison.OrdinalIgnoreCase);
+            Assert.EndsWith("_n.dds", metadata.GetTextureSlot(1)!, StringComparison.OrdinalIgnoreCase);
+            OriginalSkyrimSkinMaterialPolicy.Apply(mesh, null, new Vector3(.5f));
+            var material = Assert.IsType<OriginalSkyrimSkinMaterial>(mesh.OriginalSkyrimSkin);
+            Assert.False(material.IsFacegenHead);
+            Assert.False(material.ModelSpaceNormals);
+            Assert.False(material.SoftLightingEnabled);
+            Assert.Null(material.SubsurfaceTexturePath);
+            Assert.Null(material.SpecularTexturePath);
+            Assert.Equal(material.NormalTexturePath, mesh.NormalMapTexturePath);
+            Assert.Same(metadata, mesh.ShaderMetadata);
+        }
+
+        var head = Assert.Single(extracted.MeshParts, part => part.Submesh.SourceBlockIndex == 14).Submesh;
+        OriginalSkyrimSkinMaterialPolicy.Apply(head, null, null);
+        var headMaterial = Assert.IsType<OriginalSkyrimSkinMaterial>(head.OriginalSkyrimSkin);
+        Assert.True(headMaterial.IsFacegenHead);
+        Assert.True(headMaterial.SoftLightingEnabled);
+        Assert.Equal(@"textures\actors\character\male\malehead_sk.dds", headMaterial.SubsurfaceTexturePath);
+        Assert.Equal(@"textures\actors\character\male\malehead_s.dds", headMaterial.SpecularTexturePath);
+    }
+
     /// <summary>The actual selected shield reaches the original left-hand default through its authored EQUP parent.</summary>
     [Fact]
     public async Task SelectedLydiaShieldRetainsOriginalEquipmentSlotAncestry()
@@ -241,7 +313,7 @@ public sealed class SkyrimActorSourceRetailTests
         Assert.All(weaponParts, part => Assert.Null(part.Skin));
         Assert.Contains(viewer.MeshParts, part => part.Submesh.OriginalSkyrimSkin is { ModelSpaceNormals: true } skin &&
             skin.TintColor == new Vector3(0.8078432083129883f, 0.803921639919281f, 0.8000000715255737f) &&
-            skin.SpecularTexturePath.EndsWith("_S.dds", StringComparison.OrdinalIgnoreCase));
+            skin.SpecularTexturePath?.EndsWith("_S.dds", StringComparison.OrdinalIgnoreCase) == true);
         Assert.All(viewer.MeshParts, part => Assert.NotEmpty(part.Submesh.Triangles));
         Assert.All(armedViewer.MeshParts, part => Assert.NotEmpty(part.Submesh.Triangles));
     }

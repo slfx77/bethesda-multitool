@@ -103,12 +103,60 @@ public sealed class OriginalSkyrimFacegenTests
 
     /// <summary>Rejects absent authored head maps before publishing a material or modifying generic paths.</summary>
     [Theory]
+    [InlineData(2, "subsurface")]
     [InlineData(3, "detail")]
     [InlineData(6, "tint")]
     public void MissingHeadTextureDoesNotPublishPartialMaterial(int missingSlot, string role)
     {
-        var source = Head(missingSlot: missingSlot);
+        var source = Head(missingSlot: missingSlot, softLighting: missingSlot != 2);
         var error = Assert.Throws<NotSupportedException>(() => OriginalSkyrimSkinMaterialPolicy.Apply(source, null, null));
+        Assert.Contains(role, error.Message, StringComparison.Ordinal);
+        Assert.Null(source.OriginalSkyrimSkin);
+        Assert.Equal("original", source.DiffuseTexturePath);
+        Assert.Equal("original-normal", source.NormalMapTexturePath);
+    }
+
+    /// <summary>Original Calder/Felldir scar flags retain tangent-space specular input without unused texture lanes.</summary>
+    [Fact]
+    public void ScarKeepsTangentNormalWithoutSubsurfaceOrSeparateSpecularMaps()
+    {
+        var source = Scar();
+        var metadata = source.ShaderMetadata;
+        OriginalSkyrimSkinMaterialPolicy.Apply(source, null, new Vector3(.5f));
+        var material = Assert.IsType<OriginalSkyrimSkinMaterial>(source.OriginalSkyrimSkin);
+        Assert.False(material.IsFacegenHead);
+        Assert.False(material.ModelSpaceNormals);
+        Assert.False(material.SoftLightingEnabled);
+        Assert.Null(material.SubsurfaceTexturePath);
+        Assert.Null(material.SpecularTexturePath);
+        Assert.Null(material.DetailTexturePath);
+        Assert.Null(material.TintTexturePath);
+        Assert.Equal(33f, material.Specular.W);
+        Assert.Equal(new Vector3(.49803924560546875f), material.TintColor);
+        Assert.Equal(@"textures\actors\character\male\facedetails\faceleftsidegash12.dds", source.DiffuseTexturePath);
+        Assert.Equal(@"textures\actors\character\male\facedetails\faceleftsidegash12_n.dds", source.NormalMapTexturePath);
+        Assert.Same(metadata, source.ShaderMetadata);
+        Assert.All(metadata!.TextureSlots.Skip(2), path => Assert.Equal(string.Empty, path));
+        var constants = new PerDrawConstants { TextureState = new Vector4(1f, 0f, 6f, 2f) };
+        BethesdaViewerOriginalSkyrimSkin12.ApplyMaterialConstants(ref constants, material,
+            new TexIndexQuad(11, 12, 13, 14), 15, 16);
+        Assert.Equal(0x100006u, (uint)constants.TextureState.Z);
+        Assert.Equal(0f, constants.EffectFalloff.Y);
+        Assert.Equal(material.Specular, constants.Specular);
+    }
+
+    /// <summary>Enabling a sampled lane requires its authored map and never publishes a partial material.</summary>
+    /// <param name="additionalFlags">The source normal-space flag added to the scar.</param>
+    /// <param name="additionalFlags2">The source soft-lighting flag added to the scar.</param>
+    /// <param name="role">The independently expected missing texture role.</param>
+    [Theory]
+    [InlineData(0u, 1u << 25, "subsurface")]
+    [InlineData(1u << 12, 0u, "specular")]
+    public void ActiveScarTextureLanesStillRequireTheirAuthoredMaps(uint additionalFlags, uint additionalFlags2, string role)
+    {
+        var source = Scar(additionalFlags, additionalFlags2);
+        var error = Assert.Throws<NotSupportedException>(() =>
+            OriginalSkyrimSkinMaterialPolicy.Apply(source, null, Vector3.One));
         Assert.Contains(role, error.Message, StringComparison.Ordinal);
         Assert.Null(source.OriginalSkyrimSkin);
         Assert.Equal("original", source.DiffuseTexturePath);
@@ -172,7 +220,14 @@ public sealed class OriginalSkyrimFacegenTests
     }
 
     /// <summary>Builds a tiny geometry fixture with independently recorded Addvar shader fields and slot names.</summary>
-    private static RenderableSubmesh Head(int missingSlot = -1, uint additionalFlags = 0, uint additionalFlags2 = 0)
+    /// <param name="missingSlot">The authored texture slot to omit, or -1 to retain every slot.</param>
+    /// <param name="additionalFlags">Additional first-word shader flags for negative controls.</param>
+    /// <param name="additionalFlags2">Additional second-word shader flags for negative controls.</param>
+    /// <param name="softLighting">Whether the head requests the soft-lighting program.</param>
+    /// <param name="metadata">An independently recorded material to use with the same tiny geometry.</param>
+    /// <returns>A submesh whose material has not yet been prepared.</returns>
+    private static RenderableSubmesh Head(int missingSlot = -1, uint additionalFlags = 0, uint additionalFlags2 = 0,
+        bool softLighting = true, NifShaderTextureMetadata? metadata = null)
     {
         string?[] slots =
         [
@@ -190,16 +245,31 @@ public sealed class OriginalSkyrimFacegenTests
             Positions = [0, 0, 0, 1, 0, 0, 0, 1, 0], Triangles = [0, 1, 2], UVs = [0, 0, 1, 0, 0, 1],
             VertexColors = [255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255], UseVertexColors = true,
             DiffuseTexturePath = "original", NormalMapTexturePath = "original-normal",
-            ShaderMetadata = new NifShaderTextureMetadata
+            ShaderMetadata = metadata ?? new NifShaderTextureMetadata
             {
                 PropertyType = "BSLightingShaderProperty", ShaderType = 4,
-                ShaderFlags = 0x82401703u | additionalFlags, ShaderFlags2 = 0x02008021u | additionalFlags2,
+                ShaderFlags = 0x82401703u | additionalFlags,
+                ShaderFlags2 = (softLighting ? 0x02008021u : 0x00008021u) | additionalFlags2,
                 TextureSlots = slots,
                 OriginalSkyrimLighting = new OriginalSkyrimLightingParameters(
                     33f, new Vector3(.6313726f, .7607848f, 1f), 2.6899996f, .4f)
             }
         };
     }
+
+    /// <summary>Reuses the tiny geometry with the independently recorded original scar family, flags, and empty lanes.</summary>
+    /// <param name="additionalFlags">Additional normal-space flags for negative controls.</param>
+    /// <param name="additionalFlags2">Additional soft-lighting flags for negative controls.</param>
+    /// <returns>A tangent-space RGB-tint scar without extra material maps.</returns>
+    private static RenderableSubmesh Scar(uint additionalFlags = 0, uint additionalFlags2 = 0) =>
+        Head(metadata: new NifShaderTextureMetadata
+        {
+            PropertyType = "BSLightingShaderProperty", ShaderType = 5,
+            ShaderFlags = 0x8E600303u | additionalFlags, ShaderFlags2 = 0x00008080u | additionalFlags2,
+            TextureSlots = [@"Actors\Character\Male\FaceDetails\FaceLeftSideGash12.dds",
+                @"Actors\Character\Male\FaceDetails\FaceLeftSideGash12_n.dds", "", "", "", "", "", "", ""],
+            OriginalSkyrimLighting = new OriginalSkyrimLightingParameters(33f, Vector3.One, .5f, .3f)
+        });
 
     /// <summary>Checks independently calculated float results within the existing native-math test tolerance.</summary>
     private static void AssertClose(Vector3 expected, Vector3 actual) =>
