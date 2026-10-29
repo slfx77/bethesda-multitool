@@ -28,6 +28,11 @@ internal static class NpcCompositionExportAdapter
         {
             throw new NotSupportedException(string.Join(" ", plan.Appearance.SourcePreparationIssues));
         }
+        if (plan.Appearance.Game == BethesdaGame.Skyrim && !plan.Options.HeadOnly &&
+            plan.Options.IncludeWeapon && plan.Appearance.AmmunitionIssues.Count > 0)
+        {
+            throw new NotSupportedException(string.Join(" ", plan.Appearance.AmmunitionIssues));
+        }
 
         var scene = plan.Options.HeadOnly
             ? BuildHeadOnlyScene(plan, meshArchives, textureResolver, compositionCaches)
@@ -172,6 +177,8 @@ internal static class NpcCompositionExportAdapter
                 OriginalSkyrimWeaponAttachment.Add(scene,
                     plan.Weapon ?? throw new InvalidDataException("Original Skyrim actor has no weapon composition plan."),
                     meshArchives, skeletonContext.NodeIndicesByBoneName);
+                if (plan.Appearance.Ammunition is { } ammunition)
+                    OriginalSkyrimAmmunitionAttachment.Add(scene, ammunition, meshArchives, skeletonContext.NodeIndicesByBoneName);
             }
         }
         else

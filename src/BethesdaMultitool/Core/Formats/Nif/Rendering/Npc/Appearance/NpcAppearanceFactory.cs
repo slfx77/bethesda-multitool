@@ -235,6 +235,10 @@ internal sealed class NpcAppearanceFactory
             inventoryItems,
             previewPlayerLevel: generation?.Level ?? previewPlayerLevel,
             concreteInventoryOnly: generation is not null);
+        var ammunitionIssues = new List<string>();
+        var ammunition = OriginalSkyrimAmmunitionResolver.Resolve(_index, inventoryItems,
+            weaponVisual, generation is not null, ammunitionIssues);
+        if (ammunition is not null) ammunition = ammunition with { InventoryActorFormId = inventorySourceActor };
         var symmetricCoefficients = NpcFaceGenCoefficientMerger.Merge(
             npc.FaceGenSymmetric,
             SelectGenderValue(
@@ -330,6 +334,8 @@ internal sealed class NpcAppearanceFactory
             RaceFaceGenTextureCoeffs = raceTextureCoefficients,
             EquippedItems = equippedItems,
             WeaponVisual = weaponVisual,
+            Ammunition = ammunition,
+            AmmunitionIssues = ammunitionIssues.AsReadOnly(),
             UpperBodyNifPath = NpcAppearancePathDeriver.AsMeshPath(upperBodyPath),
             LowerBodyNifPath = NpcAppearancePathDeriver.AsMeshPath(lowerBodyPath),
             HandNifPath = NpcAppearancePathDeriver.AsMeshPath(handPath),

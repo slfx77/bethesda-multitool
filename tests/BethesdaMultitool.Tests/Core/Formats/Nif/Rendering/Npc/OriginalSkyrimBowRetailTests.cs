@@ -17,20 +17,21 @@ using Xunit;
 
 namespace BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Npc;
 
-/// <summary>Original Faendal composition retains his selected bow's separately owned startup rig, without claiming drawn gameplay or selected ammunition.</summary>
+/// <summary>Original Faendal composition retains his selected bow's private startup rig and source-selected SteelArrow quiver, without claiming drawn gameplay.</summary>
 [Trait("Category", BucketBTestGuard.Category)]
 [Collection(SequentialIntegrationGroup.Name)]
 public sealed class OriginalSkyrimBowRetailTests
 {
     private const uint Faendal = 0x00013480;
     private const string BowPath = @"meshes\Weapons\Steel\SteelBow.nif";
+    private const string AmmunitionPath = @"meshes\Weapons\Steel\SteelArrow.nif";
     private const string ClothesPath = "meshes/Clothes/FarmClothes02/M/Torso_0.nif";
     private const string ClothesDiffuse = "textures/Clothes/FarmClothes02/Variant/FarmClothesVariantM.dds";
     private const string ClothesNormal = "textures/Clothes/FarmClothes02/M/Farmcloth02Body_n.dds";
     private const string ActorIdle = "meshes/actors/character/Animations/male/MT_Idle.HKX";
     private const string ActorRig = "meshes/actors/character/Character Assets/skeleton.hkx";
 
-    /// <summary>The unchanged default weapon choice, private skin and source-bound startup survive CPU presentation and an explicit actor-clip replacement.</summary>
+    /// <summary>The default bow, actual ammunition count, rigid quiver and private startup survive CPU presentation and an explicit actor-clip replacement.</summary>
     [Fact]
     public async Task DefaultFaendalBowRetainsPrivateStartupThroughNativePreparationAndActorClipReplacement()
     {
@@ -73,9 +74,17 @@ public sealed class OriginalSkyrimBowRetailTests
         Assert.Equal(WeaponAttachmentMode.HolsterPose, selected.AttachmentMode);
         Assert.True(selected.IsVisible);
         Assert.Equal(BowPath, selected.MeshPath, ignoreCase: true);
-        // The original inventory contains twelve Steel Arrows; static presence is not a selected-ammo proof.
+        // Original default ammunition is selected from unchanged CNTO inventory, independently of
+        // WeaponVisual's Fallout-only weapon-to-ammo link. This does not model drawn-arrow gameplay.
         Assert.Null(selected.AmmoFormId);
         Assert.Null(selected.HolsterProfileKey);
+        var ammunition = Assert.IsType<OriginalSkyrimAmmunitionVisual>(appearance.Ammunition);
+        Assert.Equal(0x0001397Fu, ammunition.FormId);
+        Assert.Equal(12, ammunition.Count);
+        Assert.Equal(Faendal, ammunition.InventoryActorFormId);
+        Assert.Equal(AmmunitionPath, ammunition.MeshPath, ignoreCase: true);
+        Assert.Empty(ammunition.AlternateTextures);
+        Assert.Empty(appearance.AmmunitionIssues);
 
         using var service = NpcBrowserService.TryCreateFromResolver(resolver, master!, archives,
             cancellationToken: token, selectedSources: NpcOriginalSkyrimSources.FromParsedSource(loaded, token));
@@ -106,6 +115,32 @@ public sealed class OriginalSkyrimBowRetailTests
             Assert.False(material.IsFacegenHead);
             Assert.False(SamePath(ClothesDiffuse, material.DiffuseTexturePath));
             Assert.True(SamePath(material.DiffuseTexturePath, part.Submesh.DiffuseTexturePath));
+        });
+        var quiver = scene.MeshParts.Where(part => SamePath(part.Submesh.SourceNifPath, AmmunitionPath))
+            .OrderBy(part => part.Submesh.SourceBlockIndex).ToArray();
+        Assert.Equal(new[] { 11, 15, 18, 21, 24, 27, 30 }, quiver.Select(part => part.Submesh.SourceBlockIndex));
+        Assert.Equal(new[] { 88, 88, 88, 88, 88, 308, 216 }, quiver.Select(part => part.Submesh.TriangleCount));
+        Assert.Equal(964, quiver.Sum(part => part.Submesh.TriangleCount));
+        var quiverMount = Assert.Single(scene.Nodes.Select((node, index) => (node, index)),
+            item => item.node.Role == BethesdaViewerNodeRole.Skeleton && item.node.LookupName == "QUIVER").index;
+        var ammunitionRoot = Assert.Single(scene.Nodes.Select((node, index) => (node, index)),
+            item => item.node.ParentIndex == quiverMount && item.node.Role == BethesdaViewerNodeRole.Attachment &&
+                    item.node.SourceBlockIndex == 0 && item.node.Name == "Arrow").index;
+        Assert.Equal(Matrix4x4.Identity, scene.Nodes[ammunitionRoot].LocalTransform);
+        Assert.Equal(scene.Nodes[quiverMount].WorldTransform, scene.Nodes[ammunitionRoot].WorldTransform);
+        Assert.Null(scene.Nodes[ammunitionRoot].LookupName);
+        var quiverBranch = Assert.Single(scene.Nodes.Select((node, index) => (node, index)),
+            item => item.node.ParentIndex == ammunitionRoot && item.node.Role == BethesdaViewerNodeRole.Attachment &&
+                    item.node.SourceBlockIndex == 7 && item.node.Name == "ArrowQuiver").index;
+        Assert.All(quiver, part =>
+        {
+            Assert.Null(part.Skin);
+            Assert.NotNull(part.NodeIndex);
+            var node = scene.Nodes[part.NodeIndex!.Value];
+            Assert.Equal(BethesdaViewerNodeRole.Attachment, node.Role);
+            Assert.Equal(part.Submesh.SourceBlockIndex, node.SourceBlockIndex);
+            Assert.Null(node.LookupName);
+            Assert.Equal(part.Submesh.SourceBlockIndex == 30 ? ammunitionRoot : quiverBranch, node.ParentIndex);
         });
         var bow = Assert.Single(scene.MeshParts, part => SamePath(part.Submesh.SourceNifPath, BowPath));
         Assert.Equal(15, bow.Submesh.SourceBlockIndex);
@@ -161,6 +196,7 @@ public sealed class OriginalSkyrimBowRetailTests
             part => Assert.DoesNotContain(part.Skin!.JointNodeIndices, privateNodes.Contains));
         AssertCompleteSkinOwnership(scene, initial);
         AssertSourceRead(scene, BowPath, "0a28e27934c1332bde66fb5fb6f2b8f3e65564d47b91254d95d12d912bb71b88", "Skyrim - Meshes.bsa");
+        AssertSourceRead(scene, AmmunitionPath, "be4525ece27be5887b3dd50460c811382ee5022ca43915848c5e50501a865e07", "Skyrim - Meshes.bsa");
         AssertSourceRead(scene, ClothesPath, "bd905c5592d640fae9cb4d1672e67d3b527e83c761f712a7ca60c0ebadcc0135", "Skyrim - Meshes.bsa");
         AssertSourceRead(scene, "meshes/Clothes/FarmClothes02/M/Torso_1.nif", "fa87b97a2388f1d462e93a701b1da34d39d2a5ce7eed5eb364382122e3310e68", "Skyrim - Meshes.bsa");
         foreach (var (path, digest) in ExpectedPrivateSources())
@@ -180,6 +216,16 @@ public sealed class OriginalSkyrimBowRetailTests
         Assert.Equal(1727, posed.Mesh.Submeshes[bowIndex].Vertices.Length);
         Assert.Equal(2054 * 3, posed.Mesh.Submeshes[bowIndex].Indices.Length);
         Assert.All(posed.Mesh.Submeshes[bowIndex].Vertices, vertex => AssertFinite(vertex.Position));
+        Assert.Equal(posed.InitialNodeWorlds[quiverMount], posed.InitialNodeWorlds[ammunitionRoot]);
+        Assert.All(quiver, part =>
+        {
+            var index = scene.MeshParts.IndexOf(part);
+            Assert.DoesNotContain(posed.UnsupportedMeshParts, unsupported => unsupported.MeshPartIndex == index);
+            Assert.True(posed.IsPartVisible(index));
+            Assert.Equal(part.Submesh.VertexCount, posed.Mesh.Submeshes[index].Vertices.Length);
+            Assert.Equal(part.Submesh.TriangleCount * 3, posed.Mesh.Submeshes[index].Indices.Length);
+            Assert.All(posed.Mesh.Submeshes[index].Vertices, vertex => AssertFinite(vertex.Position));
+        });
 
         var expectedPrivateLocals = scene.Nodes.Select(node => node.LocalTransform).ToArray();
         privatePose.Evaluate(0, expectedPrivateLocals, new bool[scene.Nodes.Count]);
@@ -216,6 +262,8 @@ public sealed class OriginalSkyrimBowRetailTests
         var worlds = new Matrix4x4[scene.Nodes.Count];
         evaluator.EvaluateNodeWorlds(.5f, worlds);
         Assert.All(privateNodes, joint => AssertFinite(worlds[joint].Translation));
+        Assert.Equal(worlds[quiverMount], worlds[ammunitionRoot]);
+        Assert.All(quiver, part => AssertFinite(worlds[part.NodeIndex!.Value].Translation));
     }
 
     /// <summary>Requires every original actor and private skin joint to be covered by the effective combined binding.</summary>
