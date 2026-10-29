@@ -81,7 +81,7 @@ A standalone companion app for transcribing Fallout: New Vegas voice files using
 
 <!-- compat-matrix:begin (generated from the matrix data; edit the data and re-render, not this table) -->
 
-Verified as of 2026-10-28 (the main branch, including the original-release Skyrim actor, voice and Havok work).
+Verified as of 2026-10-29 (the main branch, including the original-release Skyrim actor, voice and Havok work).
 
 Every game below can be browsed in the app, but no build has every feature yet. Fallout: New Vegas on PC and Xbox 360 comes closest: it draws the full world with placed actors, plays model animations in Model Tools, assembles actors with FaceGen heads and worn gear, steps through dialogue with Back and Forward (with voice on PC), and shows curated record views with script source. Fallout 3 and Oblivion on PC follow, with the gaps named in their cells. The classic games are strongest on maps: Arena, Battlespire, Redguard, every Oblivion PSP prototype and (2D by design) the Steam releases of Fallout, Fallout 2 and Fallout Tactics are Yes.
 

@@ -36,7 +36,8 @@ These have been thoroughly investigated. Do not spend time re-researching them:
   skinned models as dual quaternions wherever every joint matrix is rigid. Specular (Read in both FNV images, section
   10): `Toggles.z` (c27.z) is the material's `m_fShine` (NiMaterialProperty +0x38), 30 without a material; the ordinary
   directional `LightColors` (c3) is light diffuse x dimmer x forced darkness x LOD dimmer, with no material specular
-  RGB. Tiles stored before `1488957c8` miss: the actor tile recipe is revision 14 and the model tile rule v3.
+  RGB. Tiles stored before `1488957c8` miss: the actor tile recipe was revision 14 (15 since `4a3a14b99`) and the model
+  tile rule v3.
 - **Child-worldspace terrain, Fallout 3 / New Vegas / Skyrim** (2026-10-22, TestOutput/pnam-parent-terrain-20261022):
   WRLD PNAM bit 0 (PU_LAND) makes EVERY exterior cell of the child LOAD its SOURCE worldspace's same-grid LAND
   (heights, normals, colors, layers), own LAND included: the parent, or further up while each world has bit 0 and a
@@ -113,16 +114,19 @@ These have been thoroughly investigated. Do not spend time re-researching them:
   (GrassScatterProfile = the checkerboard; CreateGrass read in the TESV.map image, the shipped build's grass path
   Inferred): the slope gate and fit to slope take that triangle's unit face normal; ON the 128-unit lattice (truncated X
   and Y both multiples of 128) a compare against stale stack bytes may hand them the stored vertex normal instead (Read
-  and Emulated; in play Open; BMT takes the face normal). Oblivion's CreateGrass is unread (bilinear). Still bilinear in
-  every game, each an owner-approved follow-up: the walk and the ortho focus, the 2D textured layer and the shoreline
-  mask; and GetCoordData gives an interior grid line and the 1-unit band after it to the PREVIOUS square where BMT's
-  floor gives them to the next (heights agree on the line; the face normal, read by Skyrim grass's slope gate and fit to
-  slope, can differ, and about a third of the modeled placements in SkyrimGrassCheckerboardRetailTests' cells sit on
-  such a line: SA-3). Retail: 54.1% (Skyrim.esm) and 41.9% (Oblivion.esm) of squares are not planar; the even half
-  moved, by |twist| / 2 at the center (Skyrim.esm p99 88, max 1,016 units). Open, not settled here: COLLISION, a Havok
-  sampled heightfield (17 x 17 a quadrant) emulated SW-NE in EVERY square in all four games with the rays not re-run, so
-  equal to the drawn surface on even squares only; Skyrim SE's drawing use of its identical list; the 0xC00 checkerboard
-  list's one other reader, a save-path normal rebuild (Oblivion Read; the NV name by analogy Inferred).
+  and Emulated; in play Open; BMT takes the face normal). Oblivion's CreateGrass is unread (bilinear). Since `d9be3b412`
+  the World view's walk and ortho focus stand on the drawn triangle too (TerrainHeightSampler over the render cache's
+  ForRenderCache topology; the walk's placed-mesh candidates unchanged); a caller without a render cache and every other
+  game keep the bilinear sample. Still bilinear in every game, each an owner-approved follow-up: the 2D textured layer
+  and the shoreline mask; and GetCoordData gives an interior grid line and the 1-unit band after it to the PREVIOUS
+  square where BMT's floor gives them to the next (heights agree on the line and can differ in the band, which the walk
+  now reads; the face normal, read by Skyrim grass's slope gate and fit to slope, can differ, and about a third of the
+  modeled placements in SkyrimGrassCheckerboardRetailTests' cells sit on such a line: SA-3). Retail: 54.1% (Skyrim.esm)
+  and 41.9% (Oblivion.esm) of squares are not planar; the even half moved, by |twist| / 2 at the center (Skyrim.esm p99
+  88, max 1,016 units). Open, not settled here: COLLISION, a Havok sampled heightfield (17 x 17 a quadrant) emulated
+  SW-NE in EVERY square in all four games with the rays not re-run, so equal to the drawn surface on even squares only;
+  Skyrim SE's drawing use of its identical list; the 0xC00 checkerboard list's one other reader, a save-path normal
+  rebuild (Oblivion Read; the NV name by analogy Inferred).
 - **Exterior cell water, Fallout 3 / New Vegas / Skyrim / Oblivion** (2026-10-27, `4a1bfc90e`;
   docs/formats/exterior-cell-water-20261027.md): CELL Load forces has-water ON for every exterior (a created cell too;
   Read in NV X360, Skyrim and Oblivion, Inferred for the FO3 and NV PC), so the stored DATA bit decides nothing; after
@@ -185,11 +189,19 @@ These have been thoroughly investigated. Do not spend time re-researching them:
   HideShowSkinParts 0x0049EB30 maps 130-161 and 230-261 to 30-61, and clothing hides the occupied model's BSDismember
   partitions, never a whole ARMA mask; a shield parents to the literal Shield node through its Prn, local TRS kept (flag
   0x200 refused); body tint = QNAM x 255 truncated, read back x float32 1/255; a biped TXST reaches only
-  Facegen/FacegenRGBTint shapes, shader slots -> TX [00,01,03,04,05,02,06,07]. ARMA weight 0 or 100 takes the `_0` or
-  `_1` model; between, `CreateBody(_0, _1, t = float32(1 - w))`, w = float32(weight / 100), moves POSITIONS only (p =
-  float32(float32(p t) + float32(q (1 - t)))), children paired by ORDINAL and every skin-partition map walked in stored
-  order over the buffer being written, so a vertex two maps share is blended again (⚠ never dedupe them; packed
-  geometry is refused, the exe's packed branch applying no morph; OriginalSkyrimBodyMorph). Templates
+  Facegen/FacegenRGBTint shapes, shader slots -> TX [00,01,03,04,05,02,06,07]. A skin material requires its diffuse and
+  normal maps, slot 2 (soft lighting) only for a baked FaceGen head or SLSF2 bit 25 and slot 7 (specular) only for
+  model-space normals (in tangent space the specular mask is the normal alpha: shader semantics doc rows 1 and 8), so
+  tangent-space scar shapes compose (`844cb9ba5`; OriginalSkyrimSkinMaterialPolicy; pinned heads 000A2C90 and 00044237).
+  ARMA weight 0 or 100 takes the `_0` or `_1` model; between, `CreateBody(_0, _1, t = float32(1 - w))`, w =
+  float32(weight / 100), moves POSITIONS only (p = float32(float32(p t) + float32(q (1 - t)))), children paired by
+  ORDINAL and every skin-partition map walked in stored order over the buffer being written, so a vertex two maps share
+  is blended again (⚠ never dedupe them; packed geometry is refused, the exe's packed branch applying no morph;
+  OriginalSkyrimBodyMorph). Clothing texture swaps (`e924967ae`; OriginalSkyrimAlternateTexturePolicy): the effective
+  sex's ARMA MO2S (male) or MO3S (female), one complete list or a preparation issue; entry i names the i-th NiGeometry
+  in depth-first child order, hidden ones counted (0047C330), and the last entry for an index wins; FormID 0 is skipped,
+  00000028 (CreateNullTextureSet 0056B737) hides the shape, any other TXST replaces all nine slots with the shader flags
+  kept (CreateShaderTextureSet 0056B1B0); after the weight morph, before the skin material selection. Templates
   (TESNPC::CopyFromTemplateForm 0x005EAC70): Use Stats 0x0002 and Use Inventory 0x0100 resolve SEPARATELY up direct
   `NPC_` TPLT parents (at most 16, a cycle refused); ⚠ Use Inventory REPLACES CNTO, DOFT, SOFT and the geared count, an
   empty parent included; Use Stats copies class, level, PC-level match, calc min/max, speed, the HMS offsets, both skill
@@ -198,12 +210,24 @@ These have been thoroughly investigated. Do not spend time re-researching them:
   (PlayerHousecarlOutfit: 4 FormIDs in 16 bytes): SchemaRecordDecoder splits Skyrim's only (Fallout 4 and 76 OTFT share
   the schema shape and are not split). Weapons sheathe on WeaponUtils::GetWeaponBoneName 004ED890's mount for WEAP DNAM
   byte 0 (1 WeaponSword, 2 WeaponDagger, 3 WeaponAxe, 4 WeaponMace, 5 and 6 WeaponBack, 7 WeaponBow; staff, crossbow and
-  drawn refused): the rigid NIF's one Prn root names it and its Scb object is reparented straight to the mount; the
-  preview takes the highest DATA damage x DNAM speed (BMT's policy: no combat style, never hand-to-hand or DNAM +40 flag
-  0x40). Hair, brows and hairlines that BLEND with no alpha test draw ordinary blending, not alpha-to-coverage, and
-  keep BLEND in a GLB (BSBatchRenderer turns coverage off for untested batches; NifAlphaClassifier, `19fbf2cba`). BMT
-  limits, reported as issues: ARMO TNAM templates, leveled outfits and templates, overlapping outfit slots, per-shape
-  alternate textures, other template flags (generated equipment withheld), LVLN templates.
+  drawn refused): the NIF's one Prn root names it; types 1 to 6 are rigid, their one Scb object reparented straight to
+  the mount (since `9b33bb900` all six, before only swords and daggers), and a bow (`e924967ae`) is skinned to its OWN
+  nodes (no Scb, no controller) and stands in its private character's startup pose (next bullet); the preview takes the
+  highest DATA damage x DNAM speed (BMT's policy: no combat style, never hand-to-hand or DNAM +40 flag 0x40). Ammunition
+  (`4a3a14b99`; OriginalSkyrimAmmunitionResolver, OriginalSkyrimAmmunitionAttachment): with a visible bow, the first
+  positive AMMO of the unchanged base CNTO in stored order (GetBestAmmo replaces only on a strict improvement) hangs
+  from QUIVER through its root's Prn, the root's TRS reset to identity (LoadAndAttachAddOn), its MODS swaps applied as
+  clothing's (a null set 00000028 only hides a shape, so an arrow the count shows again keeps its own textures);
+  AdjustArrowsInQuiver 007EDD30 then, under the first ArrowQuiver, unculls Arrow:0 and culls Arrow1..19 at index >=
+  count (OriginalSkyrimQuiverVisibility). ⚠ A bow with a generated inventory, a positive LVLI stack, a duplicated AMMO
+  stack or an iMaxArrowsInQuiver GMST other than 20, or a skinned, controller-bearing or 0x200 ammunition model, REFUSES
+  the actor (NpcCompositionExportAdapter); a bow with no AMMO draws no quiver. Pinned: Faendal 00013480, his clothes'
+  swap (ARMA 0006C1D4), hunting bow 00013985 and steel arrows 0001397F (OriginalSkyrimBowRetailTests). Actor tiles
+  redraw (ActorThumbnailRecipe revision 15, `4a3a14b99`). Hair, brows and hairlines that BLEND with no alpha test draw
+  ordinary blending, not alpha-to-coverage, and keep BLEND in a GLB (BSBatchRenderer turns coverage off for untested
+  batches; NifAlphaClassifier, `19fbf2cba`). BMT limits, reported as issues: ARMO TNAM templates, leveled outfits and
+  templates, overlapping outfit slots, other template flags (generated equipment withheld), LVLN templates; WEAP MODS
+  swaps are not read.
 - **Original Skyrim actor pose** (2026-10-25/27; the same TESV.exe; docs/formats/nif-animation-engine-behavior-20260925.md
   "Explicit original-Skyrim HKX clip binding"). Havok2010PackfileReader reads ONLY packfile v8 "hk_2010.2.0-r1", 32-bit
   LE layout 04 01 00 01 (the original release's; any other version or layout, external imports or exports, or a known
@@ -222,21 +246,29 @@ These have been thoroughly investigated. Do not spend time re-researching them:
   XOR bit 19 (Actor::PopulateGraphProjectsToLoad; Lydia, ACBS 0x000808B1, takes DefaultMale.hkx); weapAdj =
   clamp(weight / 100 x fBodyMorphWeaponAdjustMult + the occupied slots' ARMA adjustments, 0, 1), the GMST from the
   WINNING source of a complete GMST inventory (absent everywhere: the native 0.5; a malformed or duplicated winner
-  refuses); the right hand empty or one sheathed one-handed sword or dagger (iRightHandType 1 or 2), the left-hand
-  shield context (10) only when the armor's EQUP closure meets DOBJ LHEQ. ⚠ Anything else refuses with its reason (no
-  idle or bind-pose fallback; Bind Pose draws the actor), and an initial-pose scene does not export to GLB
-  (BethesdaViewerSceneGlbAdapter). ⚠ The dialogue pane's speaking actor (NpcBrowserService.BuildSpeechScene) takes no
-  initial pose and, in Skyrim, no weapon. Since 2026-10-27 (`54fd705f2`, `52285f1dc`) the actor viewer also offers
-  "Neutral pose" (only with no other clip and no speech; no seeking) and `render npc --gpu --animation-step` replays it
-  by explicit update deltas: each clip runs its own looping clock (getFutureTime 0xF438B0; never elapsed time modulo),
-  a startup state with transitions or enter events plays only where OriginalSkyrimNeutralStateQualification lists it
-  by graph SHA-256, and playback never enters the first clip trigger (PickNewIdle): the viewer starts a fresh preview
-  there while its Loop toggle (on by default) is set, else stops; an annotated clip, an undecoded or unqualified
-  trigger, an event due at activation or a blender sync master withholds it (the scene notes "Timed neutral preview
-  unavailable"). Bucket B: OriginalSkyrimInitialPoseRetailTests, SkyrimActorBehaviorProjectRetailTests;
-  Havok2010SplineSamplerRetailTests and BethesdaViewerHavokAnimationRetailTests also need BMT_HAVOK2010_ORACLE_DIR (a
-  folder holding meshes\actors\character\animations\female\mt_idle.hkx, meshes\actors\character\character assets
-  female\skeleton_female.hkx and hkxcmd-raw-samples-r3.bin; unset = skipped).
+  refuses); the right hand empty or one sheathed WEAP of DNAM type 1 to 7 (iRightHandType = the type; swords and
+  daggers, then war axes, maces and both two-handed types since `9b33bb900` and the bow since `e924967ae`; the retail
+  graph's selector sends types 2 to 6 to the sword's child, OriginalSkyrimInitialPoseRetailTests), the left-hand shield
+  context (10) only when the armor's EQUP closure meets DOBJ LHEQ. A bow's private character (`e924967ae`;
+  OriginalSkyrimInitialPosePreparation.PreparePrivate): the bow root's one 9-byte BSBehaviorGraphExtraData BGED with
+  ControlsBaseSkeleton 0 names its project; one rig, no retargeting mapper (TESV D8AA43), no actor inputs, a complete
+  ordinal pose without float tracks, a looping clip at its crop start or a user-controlled one (mode 2) at crop start +
+  fraction x the cropped duration, with no clock (D875A0/D88BF4); it is bound beside the actor's pose under the unique
+  WeaponBow node and kept with the initial pose, its neutral playback or an explicit HKX
+  (BethesdaViewerHavokAnimation.WithFixedAttachment), not under Bind Pose; draw events are not evaluated. ⚠ Anything
+  else refuses with its reason (no idle or bind-pose fallback; Bind Pose draws the actor), and an initial-pose scene, or
+  one holding a bow's fixed rig, does not export to GLB (BethesdaViewerSceneGlbAdapter). ⚠ The dialogue pane's speaking
+  actor (NpcBrowserService.BuildSpeechScene) takes no initial pose and, in Skyrim, no weapon. Since 2026-10-27
+  (`54fd705f2`, `52285f1dc`) the actor viewer also offers "Neutral pose" (only with no other clip and no speech; no
+  seeking) and `render npc --gpu --animation-step` replays it by explicit update deltas: each clip runs its own looping
+  clock (getFutureTime 0xF438B0; never elapsed time modulo), a startup state with transitions or enter events plays only
+  where OriginalSkyrimNeutralStateQualification lists it by graph SHA-256, and playback never enters the first clip
+  trigger (PickNewIdle): the viewer starts a fresh preview there while its Loop toggle (on by default) is set, else
+  stops; an annotated clip, an undecoded or unqualified trigger, an event due at activation or a blender sync master
+  withholds it (the scene notes "Timed neutral preview unavailable"). Bucket B: OriginalSkyrimInitialPoseRetailTests,
+  SkyrimActorBehaviorProjectRetailTests; Havok2010SplineSamplerRetailTests and BethesdaViewerHavokAnimationRetailTests
+  also need BMT_HAVOK2010_ORACLE_DIR (a folder holding meshes\actors\character\animations\female\mt_idle.hkx,
+  meshes\actors\character\character assets female\skeleton_female.hkx and hkxcmd-raw-samples-r3.bin; unset = skipped).
 - **Oblivion fire cards: lighting mode 0, legacy stencils, billboard frames** (2026-10-27,
   FIRE-1, 03786afa3; docs/formats/oblivion-fire-cards-20261027.md): Oblivion.exe's
   NiVertexColorProperty::LoadBinary (0x00706690) ORs a pre-20.1.0.2 stream's u32 Vertex Mode and Lighting Mode,
