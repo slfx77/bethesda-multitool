@@ -84,11 +84,24 @@ internal sealed class WorldWaterNativeCapture12(WorldWaterCaptureContext context
         _entries.Count, Renderer.LastStats.WaterPipeline, Renderer.LastStats.WaterTechnique,
         Renderer.LastStats.WaterTelemetryUnavailableReason);
 
+    /// <summary>Resolves the authored normal array, falling back to the single noise texture when no array exists.</summary>
+    /// <param name="appearance">Selected material, or null when the renderer uses its default appearance.</param>
+    /// <param name="textures">Borrowed resolver that owns decoded textures and GPU residency.</param>
+    /// <returns>One descriptor per authored normal, one noise descriptor, or null when neither is supplied.</returns>
+    /// <remarks>Allocates one descriptor array proportional to the selected normal count. Descriptors may still be loading;
+    /// <see cref="IsReady"/> checks residency before capture publication.</remarks>
     private uint?[]? ResolveNormals(WaterAppearance? appearance, TerrainTextureResolver12 textures) =>
         appearance?.NormalTextures is { Count: > 0 } normals
             ? normals.Select(path => (uint?)Resolve(path, true, textures)).ToArray()
             : appearance?.NoiseTexture is { Length: > 0 } noise ? [Resolve(noise, true, textures)] : null;
 
+    /// <summary>Reuses this capture's texture entry for the same path and normal-map interpretation.</summary>
+    /// <param name="path">Authored texture path passed unchanged to the existing resolver.</param>
+    /// <param name="normal">Whether the descriptor must use normal-map decoding.</param>
+    /// <param name="textures">Borrowed owner of the cached entry and its GPU resources.</param>
+    /// <returns>The entry's stable descriptor index; availability alone does not establish residency.</returns>
+    /// <remarks>The local dictionary lookup has expected constant cost. A miss delegates loading to the resolver;
+    /// this capture retains the entry for readiness checks without taking over its disposal.</remarks>
     private uint Resolve(string path, bool normal, TerrainTextureResolver12 textures)
     {
         var key = (path, normal);
