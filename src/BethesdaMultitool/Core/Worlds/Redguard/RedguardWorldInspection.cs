@@ -24,13 +24,13 @@ namespace BethesdaMultitool.Core.Worlds.Redguard;
 ///         own outline).
 ///     </para>
 ///     <para>
-///         <b>Scene.</b> A Redguard scene places one element, the map's composed geometry
-///         (<see cref="RedguardWorldLegend.GeometryElement" />), described by its map file, terrain, the palette the scene
+///         <b>Scene.</b> Each drawable static, object or flat uses its map marker's identity and row description. The terrain
+///         (<see cref="RedguardWorldLegend.GeometryElement" />) is described by its map file, terrain, the palette the scene
 ///         reader draws it through, the terrain's light (<see cref="RedguardWorldTerrainLight.Describe" />: the WORLD.INI
 ///         world, its ambient, sun and SHADE table, and why that world), the sky (<see cref="RedguardWorldSky.Describe" />:
 ///         what RG.EXE draws behind the scene and from which inputs, or why the viewer's clear color shows), the walk
-///         (<see cref="RedguardWalkMotion.Summary" />) and where the scene opened; any other identity (a map marker carried
-///         over from 2D) has no scene element and no description.
+///         (<see cref="RedguardWalkMotion.Summary" />) and where the scene opened. Undrawn rows and unknown identities have
+///         no scene element and no description.
 ///     </para>
 /// </remarks>
 internal static class RedguardWorldInspection
@@ -64,7 +64,7 @@ internal static class RedguardWorldInspection
         };
     }
 
-    /// <summary>The scene presentation of an entry, describing its one geometry element.</summary>
+    /// <summary>The scene presentation of an entry, describing its individual drawable rows and terrain.</summary>
     /// <param name="entry">The entry, which offers a scene.</param>
     /// <param name="scene">The entry's scene (<see cref="RedguardWorldSceneBuilder" />).</param>
     /// <param name="paletteLights">Whether the terrain is drawn by palette light programs (the haze drawn).</param>
@@ -89,7 +89,12 @@ internal static class RedguardWorldInspection
     {
         ArgumentNullException.ThrowIfNull(level);
         ArgumentNullException.ThrowIfNull(document);
-        var categories = document.Legend.Categories;
+        return DescribeMarker(level, document.Legend, marker);
+    }
+
+    private static MapInspectionDetails DescribeMarker(RedguardWorldLevel level, MapLegend legend, MapMarker marker)
+    {
+        var categories = legend.Categories;
         var category = marker.CategoryIndex >= 0 && marker.CategoryIndex < categories.Count
             ? categories[marker.CategoryIndex].Label
             : null;
@@ -120,7 +125,7 @@ internal static class RedguardWorldInspection
     /// <param name="scene">The scene.</param>
     /// <param name="elementId">The element identity.</param>
     /// <param name="paletteLights">Whether the terrain is drawn by palette light programs (the haze drawn).</param>
-    /// <returns>The geometry's details, or null.</returns>
+    /// <returns>The placed row's or terrain's details, or null.</returns>
     public static MapInspectionDetails? DescribeSceneElement(WorldEntry entry, RedguardWorldSceneResult scene,
         ulong elementId, bool paletteLights = false)
     {
@@ -128,7 +133,9 @@ internal static class RedguardWorldInspection
         ArgumentNullException.ThrowIfNull(scene);
         if (elementId != RedguardWorldLegend.GeometryElement)
         {
-            return null;
+            return scene.Parts.Markers.TryGetValue(elementId, out var marker)
+                ? DescribeMarker(scene.Level, RedguardWorldLegend.Legend, marker)
+                : null;
         }
 
         var level = scene.Level;

@@ -126,7 +126,7 @@ public sealed class RedguardWorldSourceTests
     }
 
     /// <summary>
-    ///     TEST end to end: its map and scene share one frame; the scene's one instance is the document's model, keyed by the
+    ///     TEST end to end: its map and scene share one frame; the scene's terrain instance is keyed below the
     ///     document's identity because the world view shades the terrain under the document's world (B6): the map's own key
     ///     for world 1, its world-7 document's for world 7, and nothing for a world that has no document; and the model,
     ///     composed by the scene reader with the companions under the data root, is one scene named TEST holding the
@@ -152,13 +152,18 @@ public sealed class RedguardWorldSourceTests
         var coordinates = map.Document.Coordinates;
         Assert.True(scene.Document.Coordinates.HasSameFrame(coordinates));
         Assert.True(night.Document.Coordinates.HasSameFrame(coordinates));
-        var instance = Assert.Single(scene.Document.Instances);
-        Assert.Equal("redguard/map/TEST", instance.ModelKey);
+        var instance = Assert.Single(scene.Document.Instances, static value => value.Id == RedguardWorldLegend.GeometryElement);
+        Assert.Equal("redguard/map/TEST#part/terrain", instance.ModelKey);
         Assert.Equal(Matrix4x4.Identity, instance.Transform);
         Assert.Equal(RedguardWorldLegend.GeometryElement, instance.Id);
-        Assert.Equal("redguard/map/TEST/world/7", Assert.Single(night.Document.Instances).ModelKey);
+        Assert.Equal("redguard/map/TEST/world/7#part/terrain",
+            Assert.Single(night.Document.Instances, static value => value.Id == RedguardWorldLegend.GeometryElement).ModelKey);
 
-        var model = await scene.Document.Content!.LoadModelAsync(instance.ModelKey, token);
+        // The older scene's part still resolves after world 7 replaced the source's one retained parts set.
+        var dayTerrain = await scene.Document.Content!.LoadModelAsync(instance.ModelKey, token);
+        Assert.NotNull(dayTerrain);
+        Assert.Contains(dayTerrain.LayerSets, static layer => layer.Id == "scene.terrain" && layer.Members.Count > 0);
+        var model = await scene.Document.Content.LoadModelAsync("redguard/map/TEST", token);
 
         Assert.NotNull(model);
         // Composition keeps each placed model's own scene after the composed map (scene 0), so the default scene is
@@ -208,7 +213,8 @@ public sealed class RedguardWorldSourceTests
         var hall = await source.LoadSceneAsync(Entry(catalog, "redguard/map/HALL"), token);
         Assert.NotNull(hall);
         Assert.Null(hall.Document.Collision);
-        var model = await source.Content.LoadModelAsync(Assert.Single(hall.Document.Instances).ModelKey, token);
+        Assert.NotEmpty(hall.Document.Instances);
+        var model = await source.Content.LoadModelAsync("redguard/map/HALL", token);
         Assert.NotNull(model);
         Assert.DoesNotContain(model.Nodes, static node => node.Name == "terrain");
         Assert.Null(await source.LoadSceneAsync(Entry(catalog, "redguard/map/LOOSE"), token));

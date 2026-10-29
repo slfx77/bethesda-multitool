@@ -58,21 +58,22 @@ internal readonly record struct RedguardWorldStart(RedguardWorldStartKind Kind, 
 /// <param name="Document">The scene document.</param>
 /// <param name="Level">The loaded level.</param>
 /// <param name="Start">The start the pose was taken from.</param>
+/// <param name="Parts">The drawable RGM rows and their shared model documents.</param>
 internal sealed record RedguardWorldSceneResult(WorldSceneDocument Document, RedguardWorldLevel Level,
-    RedguardWorldStart Start);
+    RedguardWorldStart Start, RedguardWorldParts Parts);
 
 /// <summary>
-///     Builds the scene document of one Redguard world document: its frame (shared with its map), one instance of the map's
-///     composed geometry, the start pose, Cyrus's walk and the sky behind it. The geometry is the <c>ModelDocument</c>
-///     the Redguard scene reader composes (<c>bmt.redguard.rgm</c>, owner ruling D2: statics, objects, flats and terrain),
-///     which the content provider loads by the instance's model key, the document's identity, when a view first needs it:
+///     Builds the scene document of one Redguard world document: its frame (shared with its map), one instance per drawable
+///     RGM row, the start pose, Cyrus's walk and the sky behind it. Each instance reuses the Redguard scene reader's exact
+///     placement document and transform (statics, objects, flats and terrain); the content provider resolves its internal
+///     part key while the unchanged external document key still resolves the whole-map composition:
 ///     the terrain is shaded under the document's WORLD.INI world as RG.EXE shades the scape and the flats are full-bright
 ///     (B6, <see cref="RedguardWorldTerrainLight" />).
 /// </summary>
 /// <remarks>
 ///     <para>
 ///         <b>Frame.</b> <see cref="RedguardWorldFrame" />: the scene reader's document frame (native units under
-///         Q = diag(1, -1, -1), +Y up), so the one instance is placed with the identity transform. Units: the reader's own,
+///         Q = diag(1, -1, -1), +Y up), with the reader's original placement transforms. Units: the reader's own,
 ///         <c>RedguardSceneUnits.Units</c> (1/20,480 m per native unit, Assumed, RE-3).
 ///     </para>
 ///     <para>
@@ -126,18 +127,23 @@ internal static class RedguardWorldSceneBuilder
     /// <summary>Builds the scene of a loaded level.</summary>
     /// <param name="level">The level.</param>
     /// <param name="content">The provider that resolves the instance's model key.</param>
+    /// <param name="parts">The reader's resolved placements and their source row identities.</param>
     /// <returns>The scene and its start.</returns>
-    public static RedguardWorldSceneResult Build(RedguardWorldLevel level, IWorldSceneContentProvider content)
+    public static RedguardWorldSceneResult Build(RedguardWorldLevel level, IWorldSceneContentProvider content,
+        RedguardWorldParts parts)
     {
         ArgumentNullException.ThrowIfNull(level);
         ArgumentNullException.ThrowIfNull(content);
+        ArgumentNullException.ThrowIfNull(parts);
+        if (!string.Equals(parts.DocumentKey, level.Document.ModelKey, StringComparison.Ordinal))
+        {
+            throw new ArgumentException("The scene parts belong to another Redguard document.", nameof(parts));
+        }
         var start = Start(level);
-        var geometry = new WorldSceneInstance(RedguardWorldLegend.GeometryElement, level.Document.ModelKey,
-            Matrix4x4.Identity);
         var document = new WorldSceneDocument(RedguardWorldFrame.Coordinates(level.Document.Stem),
             RedguardWorldFrame.WorldUp, RedguardSceneUnits.Units, Bounds(level))
         {
-            Instances = [geometry],
+            Instances = parts.Instances,
             StartPose = StartPose(start, level.Terrain, RedguardWalkMotion.Options.EyeHeight),
             Content = content,
             MotionOptions = RedguardWalkMotion.Options,
@@ -147,7 +153,7 @@ internal static class RedguardWorldSceneBuilder
                 : null,
             ScreenBackground = level.Sky is { } sky ? new RedguardSkyBackground(sky) : null
         };
-        return new RedguardWorldSceneResult(document, level, start);
+        return new RedguardWorldSceneResult(document, level, start, parts);
     }
 
     /// <summary>Where a level's scene opens (see the type remarks).</summary>

@@ -127,6 +127,19 @@ public sealed class RedguardSceneModelReader : IModelSourceReader, IModelSourceF
     /// <inheritdoc />
     public ModelReadResult Read(ModelSourceItem item, ModelReadContext context, CancellationToken cancellationToken)
     {
+        return ReadWithPlacements(item, context, cancellationToken, out _, out _);
+    }
+
+    /// <summary>
+    ///     The unchanged map read plus its already-resolved placements, for a world view that identifies each RGM row.
+    ///     Documents are immutable and shared between repeated placements; no input stream escapes the read.
+    /// </summary>
+    internal ModelReadResult ReadWithPlacements(ModelSourceItem item, ModelReadContext context,
+        CancellationToken cancellationToken, out IReadOnlyList<ModelScenePlacement> scenePlacements,
+        out RedguardSceneParts sceneParts)
+    {
+        scenePlacements = [];
+        sceneParts = null!;
         ArgumentNullException.ThrowIfNull(item);
         ArgumentNullException.ThrowIfNull(context);
         if (item.Reference != context.Item.Reference || !ReferenceEquals(item.Source, context.Item.Source))
@@ -217,10 +230,13 @@ public sealed class RedguardSceneModelReader : IModelSourceReader, IModelSourceF
                 cancellationToken);
             RedguardSceneLayers.RequireNoSourceLayerSets(composed.Document);
             var companions = Companions(plan, registry, archive, terrain);
-            var document = Restate(item, context, new RedguardSceneParts(source, staticMeshes, objectMeshes, flatQuads,
-                meshes.Resolved, flats.Resolved, terrain, archive, companions), composed, cancellationToken);
+            var parts = new RedguardSceneParts(source, staticMeshes, objectMeshes, flatQuads,
+                meshes.Resolved, flats.Resolved, terrain, archive, companions);
+            var document = Restate(item, context, parts, composed, cancellationToken);
             var coverage = RedguardSceneCoverage.Build(item.Reference, source, staticMeshes, objectMeshes, flatQuads,
                 cancellationToken);
+            scenePlacements = placements;
+            sceneParts = parts;
             return new ModelReadResult(document, coverage);
         }
         finally

@@ -14,7 +14,7 @@ namespace BethesdaMultitool.Tests.Core.Worlds.Redguard;
 ///     Opt-in check (<c>RUN_BUCKET_B=1</c>) that Redguard ISLAND walks as the world presenter walks it (B13): the document's
 ///     ground collision, RG.EXE's terrain (<see cref="RedguardTerrainCollision" />) over <c>scene.terrain</c>, composed with
 ///     geometry collision over everything else, walked with Cyrus's body (<see cref="RedguardWalkMotion" />). The model is
-///     composed as the presenter composes it (its layer sets, then its source forms, lowered; one placement at identity),
+///     composed as the presenter composes it (its layer sets, then its source forms, lowered; one instance per drawn row),
 ///     the ground collision finds the nodes it covers there, and the geometry is Shared's <see cref="SceneSurfaceQuery" />
 ///     over that composition at rest, as <c>NativeSceneGeometryCollisionProvider</c> builds it (sky, billboard, flipbook and
 ///     camera-affected skin nodes left out, the presenter's 2,000,000-triangle budget) with the covered nodes left out too.
@@ -63,17 +63,32 @@ public sealed class RedguardWalkRetailTests
         var ground = document.GroundCollision;
         Assert.NotNull(ground);
         var terrain = Assert.IsType<RedguardTerrainCollision>(ground.Provider);
-        var key = Assert.Single(document.Instances).ModelKey;
-        var model = await document.Content!.LoadModelAsync(key, token);
-        Assert.NotNull(model);
-
-        var layered = WorldSceneLayerLowering.Lower(model, key, token).Document;
-        var shown = WorldSceneSourceLowering.Lower(layered, key, token).Document;
+        var models = new List<ModelDocument>();
+        var placements = new List<ModelScenePlacement>();
+        var lowered = new Dictionary<string, ModelDocument>(StringComparer.Ordinal);
+        foreach (var instance in document.Instances)
+        {
+            var model = await document.Content!.LoadModelAsync(instance.ModelKey, token);
+            Assert.NotNull(model);
+            models.Add(model);
+            if (!lowered.TryGetValue(instance.ModelKey, out var shown))
+            {
+                var layered = WorldSceneLayerLowering.Lower(model, instance.ModelKey, token).Document;
+                shown = WorldSceneSourceLowering.Lower(layered, instance.ModelKey, token).Document;
+                lowered.Add(instance.ModelKey, shown);
+            }
+            placements.Add(new ModelScenePlacement($"{instance.Id:X16}", shown, instance.Transform));
+        }
         var composition = ModelSceneComposer.Compose(island.Label,
-            [new ModelScenePlacement("geometry", shown, Matrix4x4.Identity)], document.Units, null, island.Id, token);
-        var map = WorldSceneCompositionMap.Create(composition, [RedguardWorldLegend.GeometryElement], [true], token);
-        var covered = ground.FindCoveredNodes(map, [model], token);
+            placements, document.Units, null, island.Id, token);
+        var ids = document.Instances.Select(static instance => instance.Id).ToArray();
+        var map = WorldSceneCompositionMap.Create(composition, ids, ids.Select(static _ => true).ToArray(), token);
+        var covered = ground.FindCoveredNodes(map, models, token);
         var composed = composition.Document;
+        var resources = models.Distinct().ToArray();
+        Assert.Equal(resources.Sum(static model => model.Meshes.Count), composed.Meshes.Count);
+        Assert.Equal(resources.Sum(static model => model.Materials.Count), composed.Materials.Count);
+        Assert.Equal(resources.Sum(static model => model.Images.Count), composed.Images.Count);
         var evaluator = ScenePoseEvaluator.CreateInSourceCoordinates(composed, true, token);
         var pose = evaluator.CreateWorkspace(composed.DefaultSceneIndex, token);
         evaluator.EvaluateRest(pose, token);
