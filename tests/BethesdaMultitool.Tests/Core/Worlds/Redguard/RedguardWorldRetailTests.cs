@@ -220,8 +220,8 @@ public sealed class RedguardWorldRetailTests
 
         var scene = await source.LoadSceneAsync(island, token);
         Assert.NotNull(scene);
-        var model = await scene.Document.Content!.LoadModelAsync(Assert.Single(scene.Document.Instances).ModelKey,
-            token);
+        Assert.NotEmpty(scene.Document.Instances);
+        var model = await scene.Document.Content!.LoadModelAsync("redguard/map/ISLAND", token);
         Assert.NotNull(model);
         var whole = model.Scenes[model.DefaultSceneIndex];
         Assert.Equal("ISLAND", whole.Name);

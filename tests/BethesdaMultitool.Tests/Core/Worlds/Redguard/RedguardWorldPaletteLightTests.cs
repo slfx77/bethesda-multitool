@@ -48,7 +48,8 @@ public sealed class RedguardWorldPaletteLightTests
             Assert.NotNull(scene);
             var content = scene.Document.Content;
             Assert.NotNull(content);
-            var key = Assert.Single(scene.Document.Instances).ModelKey;
+            var key = Assert.Single(scene.Document.Instances,
+                static instance => instance.Id == RedguardWorldLegend.GeometryElement).ModelKey;
             var model = await content.LoadModelAsync(key, token);
             Assert.NotNull(model);
             var environment = Assert.Single(registry.Registered(Generation));

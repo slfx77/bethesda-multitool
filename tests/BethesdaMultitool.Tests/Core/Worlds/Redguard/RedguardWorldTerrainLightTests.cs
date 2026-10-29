@@ -55,8 +55,10 @@ public sealed class RedguardWorldTerrainLightTests
 
         Assert.NotNull(map);
         Assert.NotNull(night);
-        Assert.Equal("redguard/map/TEST", Assert.Single(map.Document.Instances).ModelKey);
-        Assert.Equal("redguard/map/TEST/world/7", Assert.Single(night.Document.Instances).ModelKey);
+        Assert.Equal("redguard/map/TEST#part/terrain",
+            Assert.Single(map.Document.Instances, static instance => instance.Id == RedguardWorldLegend.GeometryElement).ModelKey);
+        Assert.Equal("redguard/map/TEST/world/7#part/terrain",
+            Assert.Single(night.Document.Instances, static instance => instance.Id == RedguardWorldLegend.GeometryElement).ModelKey);
         var day = await source.Content.LoadModelAsync("redguard/map/TEST", token);
         var dusk = await source.Content.LoadModelAsync("redguard/map/TEST/world/7", token);
         Assert.NotNull(day);

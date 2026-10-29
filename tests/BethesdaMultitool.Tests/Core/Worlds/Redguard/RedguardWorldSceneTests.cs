@@ -1,5 +1,6 @@
 using System.Numerics;
 using BethesdaMultitool.Core.Worlds.Redguard;
+using Slfx77.Multitool.Core.Models;
 using Slfx77.Multitool.Core.Models.Composition;
 using Slfx77.Multitool.Core.Worlds;
 using Xunit;
@@ -103,8 +104,8 @@ public sealed class RedguardWorldSceneTests
 
     /// <summary>
     ///     TEST's ground collision covers exactly its terrain placement once the model is composed as the world presenter
-    ///     composes it (layer sets, then source forms, lowered; one placement at identity): the helper node named
-    ///     <c>terrain</c> and every node under it, and none of the WALL and DOOR statics' nodes.
+    ///     composes it (layer sets, then source forms, lowered; one instance per drawn RGM row): every node in the
+    ///     terrain document, and none of the WALL and DOOR statics' nodes or the outer placement helper nodes.
     /// </summary>
     /// <remarks>
     ///     The oracle is the model's node names and children, not its layer sets. Control: a set identity the reader does not
@@ -121,31 +122,37 @@ public sealed class RedguardWorldSceneTests
         Assert.NotNull(test);
         var ground = test.Document.GroundCollision;
         Assert.NotNull(ground);
-        var key = Assert.Single(test.Document.Instances).ModelKey;
-        var model = await test.Document.Content!.LoadModelAsync(key, token);
-        Assert.NotNull(model);
-        var layered = WorldSceneLayerLowering.Lower(model, key, token).Document;
-        var shown = WorldSceneSourceLowering.Lower(layered, key, token).Document;
-        var composition = ModelSceneComposer.Compose("TEST",
-            [new ModelScenePlacement("geometry", shown, Matrix4x4.Identity)], test.Document.Units,
-            cancellationToken: token);
-        var map = WorldSceneCompositionMap.Create(composition, [RedguardWorldLegend.GeometryElement], [true], token);
-
-        var covered = ground.FindCoveredNodes(map, [model], token);
-
-        var expected = new SortedSet<int>();
-        var pending = new Stack<int>();
-        pending.Push(Enumerable.Range(0, model.Nodes.Count).Single(node => model.Nodes[node].Name == "terrain"));
-        while (pending.TryPop(out var node))
+        var models = new List<ModelDocument>();
+        var placements = new List<ModelScenePlacement>();
+        var lowered = new Dictionary<string, ModelDocument>(StringComparer.Ordinal);
+        foreach (var instance in test.Document.Instances)
         {
-            if (!expected.Add(node)) continue;
-            foreach (var child in model.Nodes[node].Children) pending.Push(child);
+            var model = await test.Document.Content!.LoadModelAsync(instance.ModelKey, token);
+            Assert.NotNull(model);
+            models.Add(model);
+            if (!lowered.TryGetValue(instance.ModelKey, out var shown))
+            {
+                var layered = WorldSceneLayerLowering.Lower(model, instance.ModelKey, token).Document;
+                shown = WorldSceneSourceLowering.Lower(layered, instance.ModelKey, token).Document;
+                lowered.Add(instance.ModelKey, shown);
+            }
+            placements.Add(new ModelScenePlacement($"{instance.Id:X16}", shown, instance.Transform));
         }
+        var composition = ModelSceneComposer.Compose("TEST",
+            placements, test.Document.Units,
+            cancellationToken: token);
+        var ids = test.Document.Instances.Select(static instance => instance.Id).ToArray();
+        var map = WorldSceneCompositionMap.Create(composition, ids, ids.Select(static _ => true).ToArray(), token);
 
-        Assert.True(expected.Count >= 2);
+        var covered = ground.FindCoveredNodes(map, models, token);
+        var terrainIndex = Array.IndexOf(ids, RedguardWorldLegend.GeometryElement);
+        Assert.True(terrainIndex >= 0);
+        var expected = Enumerable.Range(composition.Placements[terrainIndex].NodeOffset,
+            models[terrainIndex].Nodes.Count).ToArray();
+        Assert.NotEmpty(expected);
         Assert.Equal(expected, Enumerable.Range(0, covered.Length).Where(node => covered[node]));
         Assert.DoesNotContain(true,
-            new WorldSceneGroundCollision(ground.Provider, "terrain").FindCoveredNodes(map, [model], token));
+            new WorldSceneGroundCollision(ground.Provider, "terrain").FindCoveredNodes(map, models, token));
     }
 
     /// <summary>
@@ -180,7 +187,7 @@ public sealed class RedguardWorldSceneTests
     /// <summary>
     ///     The scene's bounds hold the terrain (document X 0 to 255 x 65,536, Z -16,777,216 to -65,536) and every placement,
     ///     widened by at least one cell; the geometry element is described with its map, terrain, the palette the reader
-    ///     draws it through, the walk and where it opens, and a marker identity has no scene element.
+    ///     draws it through, the walk and where it opens. Drawn row identities have their own descriptions.
     /// </summary>
     [Fact]
     public async Task Bounds_HoldTheTerrain_AndTheGeometryIsDescribed()
@@ -207,7 +214,11 @@ public sealed class RedguardWorldSceneTests
         Assert.Contains(new KeyValuePair<string, string>("Walk", RedguardWalkMotion.Summary), details.Properties);
         Assert.Contains(new KeyValuePair<string, string>("Opens at", "MPMK slot 1 (WORLD.INI start_marker)"),
             details.Properties);
-        Assert.Null(scene.DescribeElement!(RedguardWorldLegend.Element(RedguardWorldLegend.Static, 0)));
+        var wall = scene.DescribeElement!(RedguardWorldLegend.Element(RedguardWorldLegend.Static, 0));
+        Assert.NotNull(wall);
+        Assert.Equal("WALL", wall.DisplayName);
+        Assert.Contains(new KeyValuePair<string, string>("Source", "MPSO row 0"), wall.Properties);
+        Assert.Null(scene.DescribeElement!(RedguardWorldLegend.Element(RedguardWorldLegend.Marker, 0)));
     }
 
     private static WorldEntry Entry(WorldCatalog catalog, string id)

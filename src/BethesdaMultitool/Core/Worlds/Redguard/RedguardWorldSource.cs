@@ -7,6 +7,7 @@ using BethesdaMultitool.Core.Modeling;
 using BethesdaMultitool.Core.Modeling.Scene.Redguard;
 using Slfx77.Multitool.Core.Assets;
 using Slfx77.Multitool.Core.Models;
+using Slfx77.Multitool.Core.Models.Composition;
 using Slfx77.Multitool.Core.Models.Sources;
 using Slfx77.Multitool.Core.Worlds;
 
@@ -15,7 +16,7 @@ namespace BethesdaMultitool.Core.Worlds.Redguard;
 /// <summary>
 ///     The Redguard adapter of the one world viewer (slice S6, the first family after Arena): the catalog of a Redguard
 ///     install's maps and WORLD.INI worlds, and per entry its map document (terrain rasters, structured RGM markers,
-///     legend, WLD cell grid) and its scene document (the scene reader's composed geometry by key, the start pose and
+///     legend, WLD cell grid) and its scene document (the scene reader's individual placements by key, the start pose and
 ///     Cyrus's walk, <see cref="RedguardWalkMotion" />), sharing one frame (<see cref="RedguardWorldFrame" />).
 /// </summary>
 /// <remarks>
@@ -41,8 +42,8 @@ namespace BethesdaMultitool.Core.Worlds.Redguard;
 ///         <b>Lifetime and threading.</b> <see cref="Open" /> touches nothing but the directory's existence;
 ///         <see cref="LoadCatalogAsync" /> reads WORLD.INI and every map once (the maps through the RGM reader, for their
 ///         counts, framing and refusals) and builds the catalog once. Loads run one at a time on the thread pool, observe
-///         cancellation, and keep the last four loaded levels, the last parsed map and terrain, every texture set and
-///         palette read, and every sky input read. The source is immutable for its <see cref="CurrentGeneration" />; a
+///         cancellation, and keep the last four loaded levels, one map's drawable parts, the last parsed map and terrain,
+///         every texture set and palette read, and every sky input read. The source is immutable for its <see cref="CurrentGeneration" />; a
 ///         host that reloads the install opens a new source with a new generation.
 ///     </para>
 ///     <para>
@@ -71,6 +72,7 @@ internal sealed class RedguardWorldSource : IWorldCatalogSource, IAsyncDisposabl
     private RedguardWorldInstall? _install;
     private (string Stem, RedguardRgmFile Map)? _lastMap;
     private (string Path, RedguardWldFile? Terrain, string? Reason)? _lastTerrain;
+    private RedguardWorldParts? _parts;
 
     private RedguardWorldSource(string dataRoot, long generation)
     {
@@ -196,7 +198,8 @@ internal sealed class RedguardWorldSource : IWorldCatalogSource, IAsyncDisposabl
     }
 
     /// <summary>
-    ///     Loads the scene of an entry of the loaded catalog; its geometry loads later, through <see cref="Content" />.
+    ///     Loads the scene of an entry of the loaded catalog and resolves its drawable rows. Their shared documents are
+    ///     then available by internal part keys through <see cref="Content" />.
     /// </summary>
     /// <param name="entry">The entry.</param>
     /// <param name="cancellationToken">Cancels the load.</param>
@@ -211,8 +214,12 @@ internal sealed class RedguardWorldSource : IWorldCatalogSource, IAsyncDisposabl
             return null;
         }
 
-        return await RunAsync(token => RedguardWorldSceneBuilder.Build(Level(document, token), Content),
-            cancellationToken).ConfigureAwait(false);
+        return await RunTaskAsync(async token =>
+        {
+            var level = Level(document, token);
+            var parts = await PartsAsync(document, token).ConfigureAwait(false);
+            return RedguardWorldSceneBuilder.Build(level, Content, parts);
+        }, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>Loads a document's level (map, world, terrain, surface art), the input of both of its views.</summary>
@@ -232,29 +239,60 @@ internal sealed class RedguardWorldSource : IWorldCatalogSource, IAsyncDisposabl
     }
 
     /// <summary>
-    ///     Builds the model document a scene's model key names: the map's composition by the Redguard scene reader, with
+    ///     Resolves a scene's internal part key or reads the unchanged external whole-map key through the scene reader, with
     ///     decoded textures (<see cref="ModelReadPurpose.Preview" />) and the terrain shaded under the document's WORLD.INI
     ///     world (<see cref="RedguardWorldTerrainLight" />).
     /// </summary>
-    /// <param name="modelKey">A document identity (<see cref="RedguardWorldDocument.ModelKey" />).</param>
+    /// <param name="modelKey">A document identity (<see cref="RedguardWorldDocument.ModelKey" />) or its internal part key.</param>
     /// <param name="cancellationToken">Cancels the read.</param>
     /// <returns>The model, or null for a key the loaded catalog does not hold as a document of a map with a 3D view.</returns>
     internal async ValueTask<ModelDocument?> LoadModelAsync(string modelKey, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(modelKey);
+        var partSeparator = modelKey.IndexOf("#part/", StringComparison.Ordinal);
+        if (partSeparator >= 0)
+        {
+            if (_catalog is not { } partCatalog ||
+                !partCatalog.Documents.TryGetValue(modelKey[..partSeparator], out var owner))
+            {
+                return null;
+            }
+            return await RunTaskAsync<ModelDocument?>(async token =>
+            {
+                var parts = await PartsAsync(owner, token).ConfigureAwait(false);
+                return parts.TryGetModel(modelKey, out var model) ? model : null;
+            }, cancellationToken).ConfigureAwait(false);
+        }
         if (_catalog is not { } catalog || !catalog.Documents.TryGetValue(modelKey, out var document) ||
             !catalog.Maps.TryGetValue(document.Stem, out var map) || !map.HasScene)
         {
             return null;
         }
 
-        var light = RedguardWorldTerrainLight.Request(document, map);
-        if (light is not null && _paletteLights is { } publish)
-        {
-            light = light with { PublishPaletteLight = publish };
-        }
+        return await RunTaskAsync(async token =>
+            (await ReadModelPartsAsync(map, TerrainLight(document, map), token).ConfigureAwait(false)).Document,
+            cancellationToken).ConfigureAwait(false);
+    }
 
-        return await RunTaskAsync(token => ReadModelAsync(map, light, token), cancellationToken).ConfigureAwait(false);
+    private RedguardSceneTerrainLight? TerrainLight(RedguardWorldDocument document, RedguardWorldMapSummary map)
+    {
+        var light = RedguardWorldTerrainLight.Request(document, map);
+        return light is not null && _paletteLights is { } publish ? light with { PublishPaletteLight = publish } : light;
+    }
+
+    /// <summary>Retains only one map's shared parts, rebuilding an older scene's keys under the same source gate.</summary>
+    private async Task<RedguardWorldParts> PartsAsync(RedguardWorldDocument document, CancellationToken token)
+    {
+        if (_parts is { } cached && string.Equals(cached.DocumentKey, document.ModelKey, StringComparison.Ordinal))
+        {
+            return cached;
+        }
+        var level = Level(document, token);
+        var read = await ReadModelPartsAsync(level.Map, TerrainLight(document, level.Map), token).ConfigureAwait(false);
+        var parts = RedguardWorldParts.Build(level, read.Document, read.Placements, read.Parts, token);
+        token.ThrowIfCancellationRequested();
+        _parts = parts;
+        return parts;
     }
 
     /// <inheritdoc />
@@ -275,6 +313,7 @@ internal sealed class RedguardWorldSource : IWorldCatalogSource, IAsyncDisposabl
             _sky.Clear();
             _lastMap = null;
             _lastTerrain = null;
+            _parts = null;
             if (_companions is not null)
             {
                 await _companions.DisposeAsync().ConfigureAwait(false);
@@ -531,7 +570,8 @@ internal sealed class RedguardWorldSource : IWorldCatalogSource, IAsyncDisposabl
     ///     <c>maps</c>), the classic companions over the data root, a fresh cache scope, and the terrain light of the
     ///     document it is read for (none for an unregistered map or a map without terrain).
     /// </summary>
-    private async Task<ModelDocument> ReadModelAsync(RedguardWorldMapSummary map, RedguardSceneTerrainLight? light,
+    private async Task<(ModelDocument Document, IReadOnlyList<ModelScenePlacement> Placements, RedguardSceneParts Parts)> ReadModelPartsAsync(
+        RedguardWorldMapSummary map, RedguardSceneTerrainLight? light,
         CancellationToken cancellationToken)
     {
         var companions = _companions ??=
@@ -552,7 +592,8 @@ internal sealed class RedguardWorldSource : IWorldCatalogSource, IAsyncDisposabl
                 var context = new ModelReadContext(item, input, cache, ModelNativeDetail.Metadata, null,
                     companions.ResolveAsync, ModelReadPurpose.Preview);
                 var reader = light is null ? new RedguardSceneModelReader() : new RedguardSceneModelReader(light);
-                return reader.Read(item, context, cancellationToken).Document;
+                var result = reader.ReadWithPlacements(item, context, cancellationToken, out var placements, out var parts);
+                return (result.Document, placements, parts);
             }
             finally
             {
