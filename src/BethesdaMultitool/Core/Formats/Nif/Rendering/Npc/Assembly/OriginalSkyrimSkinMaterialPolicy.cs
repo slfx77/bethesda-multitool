@@ -68,19 +68,23 @@ internal static class OriginalSkyrimSkinMaterialPolicy
             throw new NotSupportedException("Original Skyrim skin lighting is not finite.");
         }
         var flags2 = shader.ShaderFlags2.GetValueOrDefault();
+        var softLightingEnabled = (flags2 & (1u << 25)) != 0;
         var specularEnabled = (shader.ShaderFlags.GetValueOrDefault() & 1) != 0 || (flags2 & (1u << 9)) != 0;
         var glossiness = lighting.Glossiness;
         if ((shader.ShaderFlags.GetValueOrDefault() & 1) != 0 && glossiness <= 0f)
         {
             glossiness = 1f;
         }
+        // Tangent-space scars use normal alpha for specular and omit unused skin maps.
+        // Baked Facegen retains its distinct slot-2 requirement even without soft lighting.
         mesh.OriginalSkyrimSkin = new OriginalSkyrimSkinMaterial(Require(diffuse, "diffuse"), Require(normal, "normal"),
-            Require(subsurface, "subsurface"), Require(specular, "specular"), tint, modelSpace)
+            facegenHead || softLightingEnabled ? Require(subsurface, "subsurface") : null,
+            modelSpace ? Require(specular, "specular") : null, tint, modelSpace)
         {
             IsFacegenHead = facegenHead,
             DetailTexturePath = facegenHead ? Require(shader.GetTextureSlot(3), "Facegen detail") : null,
             TintTexturePath = facegenHead ? Require(shader.GetTextureSlot(6), "Facegen tint") : null,
-            SoftLightingEnabled = (flags2 & (1u << 25)) != 0,
+            SoftLightingEnabled = softLightingEnabled,
             SoftLightingRolloff = lighting.LightingEffect1,
             Specular = new Vector4(lighting.SpecularColor * lighting.SpecularStrength,
                 specularEnabled ? glossiness : 0f)

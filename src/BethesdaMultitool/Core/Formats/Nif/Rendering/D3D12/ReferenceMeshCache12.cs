@@ -2037,11 +2037,11 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
                             MaterialTexturePathResolver.BuildStarfieldOpacityMapRequest(
                                 starfieldMaterialPath)))
                         : null;
-                var originalSkyrimSubsurface = sub.OriginalSkyrimSkin is { } originalSkin
-                    ? resources.AcquireTexture(() => ResolveTexture(originalSkin.SubsurfaceTexturePath))
+                var originalSkyrimSubsurface = sub.OriginalSkyrimSkin is { SubsurfaceTexturePath: { } subsurfacePath }
+                    ? resources.AcquireTexture(() => ResolveTexture(subsurfacePath))
                     : null;
-                var originalSkyrimSpecular = sub.OriginalSkyrimSkin is { } originalSpecularSkin
-                    ? resources.AcquireTexture(() => ResolveTexture(originalSpecularSkin.SpecularTexturePath))
+                var originalSkyrimSpecular = sub.OriginalSkyrimSkin is { SpecularTexturePath: { } originalSpecularPath }
+                    ? resources.AcquireTexture(() => ResolveTexture(originalSpecularPath))
                     : null;
                 var originalSkyrimFacegenDetail = sub.OriginalSkyrimSkin is { IsFacegenHead: true, DetailTexturePath: { } detailPath }
                     ? resources.AcquireTexture(() => ResolveTexture(detailPath))

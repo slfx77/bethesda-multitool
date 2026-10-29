@@ -4,14 +4,14 @@ namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Materials;
 
 /// <summary>
 ///     Explicit original-TESV Facegen or FacegenRGBTint inputs after actor texture-set selection.
-///     The source adapter admits the engine profile and supplies TX00, TX01, TX03 and TX07
-///     in that order. RGB-tint uses quantized QNAM; baked heads use their authored tint and detail maps.
+///     The source adapter supplies diffuse/normal maps and only the additional sampled texture lanes.
+///     RGB-tint uses quantized QNAM; baked heads use their authored tint and detail maps.
 /// </summary>
 internal sealed record OriginalSkyrimSkinMaterial(
     string DiffuseTexturePath,
     string NormalTexturePath,
-    string SubsurfaceTexturePath,
-    string SpecularTexturePath,
+    string? SubsurfaceTexturePath,
+    string? SpecularTexturePath,
     Vector3 TintColor,
     bool ModelSpaceNormals)
 {
