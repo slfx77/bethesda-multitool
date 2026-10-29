@@ -2771,14 +2771,41 @@ render world-terrain <plugin> -w <world> --x X --y Y -o <new.png>  # Windowless 
                                             #   and night parity are open. Exit 0, 1, 2 unsupported, 130 canceled.
 render world <plugin> -w <world> --x X --y Y -o <new.png>  # The same capture plus the viewer's placed objects and
                                             #   supported actors (`8cb516243`; --meshes-archive ordered, else discovered
-                                            #   beside the selected plugins), always through a selected load order (the
-                                            #   input alone without --load-order); placements bucketed by world
+                                            #   beside the selected plugins). Fallout 3 and New Vegas go through a
+                                            #   selected load order (the input alone without --load-order);
+                                            #   PluginLoadOrder.Open refuses any other game's order (exit 2), so Skyrim
+                                            #   is refused, and so is an Oblivion --load-order. ⚑ A PC Oblivion input
+                                            #   without --load-order is a STANDALONE source since `c117ef2aa`: its own
+                                            #   semantic parse, terrain, hidden quadrants and records kept as parsed (no
+                                            #   load-order view, so no LAND inheritance is rebuilt over them), -w
+                                            #   resolved in its own records, assets discovered beside it, and actors
+                                            #   from its physical records (CreateStandaloneOblivionActors:
+                                            #   NpcAppearanceResolver over a one-plugin order, each actor keeping its
+                                            #   source path, FormID and record offset; a deleted or duplicated base, or
+                                            #   one whose FormID an unrelated record also uses, gives no actor).
+                                            #   Admitted only for a little-endian master with 20-byte record headers,
+                                            #   TES4 flags & 0x201 = 1, exactly one 12-byte HEDR as its first subrecord,
+                                            #   no MAST and a master count read as 0, else exit 2; a malformed header,
+                                            #   or an appearance record (NPC_ or WEAP in the tests) whose FormID names
+                                            #   an unavailable source slot, exits 1, while other records' slot outliers
+                                            #   (Oblivion.esm holds REFR ones) keep their clamped identities.
+                                            #   Preparation reads, indexes and hashes the whole plugin whatever the
+                                            #   requested cells. Qualified by the foundation (2026-10-29): the 17
+                                            #   WorldOblivionNativeSourceTests cases, the Bucket-B
+                                            #   WorldOblivionNativeSourceRetailTests on the installed Oblivion.esm (ACHR
+                                            #   and ACRE actors, each on its own undeleted record; Tamriel (0, 0)'s LAND
+                                            #   data and hidden quadrants unchanged, its placement list holding grass)
+                                            #   and one inspected 1024 x 1024 capture at Tamriel (0, 0): 2,847 placed
+                                            #   draws, 0 unresolved model paths, terrain, trees, vegetation and ruins
+                                            #   visible. Open: the grass material and its perspective fade, the GUI,
+                                            #   full world parity and drawn Oblivion actors (the inspection names none);
+                                            #   a square capture is no owner review card. Placements bucketed by world
                                             #   position, persistent and cross-cell ones included; NIF water geometry,
                                             #   weather and quest state not drawn (CELL water with --water, as above:
                                             #   blended placements split below and above it as the viewer's orthographic
-                                            #   export draws them). ⚠ UNQUALIFIED: none of the three commits claims
-                                            #   acceptance (`91d5763e5` qualified original Anvil terrain and water
-                                            #   captures).
+                                            #   export draws them). ⚠ Fallout 3 and New Vegas stay UNQUALIFIED: none of
+                                            #   the three earlier commits claims acceptance (`91d5763e5` qualified
+                                            #   original Anvil terrain and water captures).
 
 # Export commands (output: GLB/glTF models)
 export nif <path> -o <dir>                  # Export NIF model to GLB with the native GlbWriter (NifGlbExportDefaults;
