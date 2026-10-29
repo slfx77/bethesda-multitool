@@ -91,23 +91,70 @@ public sealed class SelectionActorTileDependencyReaderTests : IDisposable
         Assert.Equal(2, reader.PayloadReads);
     }
 
-    /// <summary>A miss is verified by a probe alone, and stops verifying once the file exists.</summary>
-    [Fact]
-    public void AMissStaysAMissUntilTheFileAppears()
+    /// <summary>Every missing-input kind stops verifying on reopen when an optional source appears, including mesh/HKX probes.</summary>
+    /// <param name="kind">The lookup retained by the tile manifest.</param>
+    [Theory]
+    [InlineData(ActorTileDependencyKind.TextureRead)]
+    [InlineData(ActorTileDependencyKind.MeshRead)]
+    [InlineData(ActorTileDependencyKind.MeshPathProbe)]
+    [InlineData(ActorTileDependencyKind.MeshBoundedRead)]
+    internal void AMissStaysAMissUntilTheFileAppears(ActorTileDependencyKind kind)
     {
-        Directory.CreateDirectory(Path.Combine(_root, "lower"));
+        var lower = Path.Combine(_root, "lower");
+        Directory.CreateDirectory(lower);
         using var textures = Textures("lower");
-        var receipt = textures.Read(FacePath).Receipt;
-        var stated = Assert.Single(Stated([], [receipt], []).Items);
-        using var meshes = Meshes(WriteArchive("meshes.bsa", [5]));
+        // Bounded proof reads use the legacy archive index, which indexes loose NIF/TRI files from archive parents.
+        var plan = AssetSourcePlan.FromPaths([lower, WriteArchive(Path.Combine("lower", "meshes.bsa"), [5])]);
+        using var meshes = MeshArchiveSet.Open(plan);
+        var path = kind switch
+        {
+            ActorTileDependencyKind.TextureRead => FacePath,
+            ActorTileDependencyKind.MeshBoundedRead => @"meshes\actors\optional.nif",
+            _ => @"meshes\actors\optional.hkx"
+        };
+        using var reads = meshes.Selection.CaptureReads();
+        using var observations = meshes.CaptureObservations();
+        AssetSelectionReceipt[] textureReads = [];
+        switch (kind)
+        {
+            case ActorTileDependencyKind.TextureRead:
+                textureReads = [textures.Read(path).Receipt];
+                break;
+            case ActorTileDependencyKind.MeshRead:
+                Assert.False(meshes.TryExtractFile(path, out _, out _));
+                break;
+            case ActorTileDependencyKind.MeshPathProbe:
+                Assert.False(meshes.TryResolvePath(path, out _, out _));
+                break;
+            case ActorTileDependencyKind.MeshBoundedRead:
+                Assert.False(meshes.TryExtractFileBounded(path, 1024, out _, out _, out _));
+                break;
+            default:
+                throw new ArgumentOutOfRangeException(nameof(kind));
+        }
+        var stated = Assert.Single(Stated(reads.Receipts, textureReads, observations.Observations).Items);
         var reader = new SelectionActorTileDependencyReader(meshes, textures);
 
+        Assert.Equal(kind, stated.Kind);
         Assert.Equal(ActorTileDependencyOutcome.Missing, stated.Outcome);
         Assert.True(stated.Matches(reader.Observe(stated, TestContext.Current.CancellationToken)));
         Assert.Equal(0, reader.PayloadReads);
 
-        WriteLoose("lower", FacePath, [1]);
-        Assert.False(stated.Matches(reader.Observe(stated, TestContext.Current.CancellationToken)));
+        WriteLoose("lower", path, [1]);
+        if (kind == ActorTileDependencyKind.TextureRead)
+            Assert.False(stated.Matches(reader.Observe(stated, TestContext.Current.CancellationToken)));
+        using var reopenedMeshes = MeshArchiveSet.Open(plan);
+        using var reopenedTextures = Textures("lower");
+        var reopened = new SelectionActorTileDependencyReader(reopenedMeshes, reopenedTextures);
+        var observed = reopened.Observe(stated, TestContext.Current.CancellationToken);
+        Assert.False(stated.Matches(observed));
+        if (kind == ActorTileDependencyKind.MeshBoundedRead)
+        {
+            Assert.Equal(ActorTileDependencyOutcome.Read, observed.Outcome);
+            Assert.NotNull(observed.PayloadSha256);
+            Assert.True(reopenedMeshes.TryExtractFileBounded(path, 1024, out var data, out _, out _));
+            Assert.Equal(new byte[] { 1 }, data);
+        }
     }
 
     /// <summary>A mesh read, a probe and a bounded read verify against the same archive and not against a changed one.</summary>

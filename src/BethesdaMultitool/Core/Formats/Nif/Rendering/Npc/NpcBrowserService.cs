@@ -1108,7 +1108,10 @@ internal sealed partial class NpcBrowserService : IDisposable
     ///     when it can: its mesh and texture archives were opened from source plans, so every read leaves a receipt
     ///     carrying the SHA-256 of the bytes it returned, and its game's compositions were reviewed for completeness. A
     ///     memory dump's service and a path-list archive set (no texture source plan) leave no receipts; a game other than
-    ///     Oblivion, Fallout 3 and New Vegas is unreviewed. Their tiles never reach the disk.
+    ///     Oblivion, Fallout 3, New Vegas and Skyrim is unreviewed. Skyrim admission covers only native full-actor tiles;
+    ///     the legacy CPU sprite route remains refused. The native path also reads its authored HKX
+    ///     project, graphs and clips through the mesh selection; its original BS83 composition rejects unsupported
+    ///     source profiles before producing a tile. Other games' tiles never reach the disk.
     /// </summary>
     internal ActorTileRefusal TileDependencyRefusal
     {
@@ -1124,7 +1127,7 @@ internal sealed partial class NpcBrowserService : IDisposable
                 return ActorTileRefusal.NoDependencyReceipts;
             }
 
-            return _game is BethesdaGame.Oblivion or BethesdaGame.Fallout3 or BethesdaGame.FalloutNewVegas
+            return _game is BethesdaGame.Oblivion or BethesdaGame.Fallout3 or BethesdaGame.FalloutNewVegas or BethesdaGame.Skyrim
                 ? ActorTileRefusal.None
                 : ActorTileRefusal.UnreviewedGame;
         }
@@ -1132,6 +1135,10 @@ internal sealed partial class NpcBrowserService : IDisposable
 
     /// <summary>Whether this service can state everything a composition reads: <see cref="TileDependencyRefusal" /> is None.</summary>
     internal bool CanStateTileDependencies => TileDependencyRefusal == ActorTileRefusal.None;
+
+    /// <summary>Skyrim's native qualification does not admit the separate legacy CPU sprite composition or its disk reads.</summary>
+    internal ActorTileRefusal SpriteTileDependencyRefusal =>
+        _game == BethesdaGame.Skyrim ? ActorTileRefusal.UnreviewedGame : TileDependencyRefusal;
 
     /// <summary>Verifies stated tile inputs against this service's own sources, or null when it cannot state them.</summary>
     /// <returns>A reader over this service's mesh and texture source plans; it must not outlive the service.</returns>
@@ -1182,7 +1189,7 @@ internal sealed partial class NpcBrowserService : IDisposable
     /// <returns>The sprite with its statement, the sprite with the reason it has none, or nothing.</returns>
     private ActorSpriteComposition ComposeStated(Func<SpriteResult?> compose, bool dropParsedMeshes)
     {
-        var unstated = TileDependencyRefusal;
+        var unstated = SpriteTileDependencyRefusal;
         if (unstated != ActorTileRefusal.None || _textureResolver.AssetSelection is not { } textures)
         {
             return ActorSpriteComposition.FromUnstated(compose(),

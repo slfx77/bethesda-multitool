@@ -17,8 +17,8 @@ namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Thumbnails;
 ///             When the open is attached it is checked once (<see cref="Evaluate" />): a memory dump, an unstated record
 ///             file and a service whose archives leave no read receipts never persist. Otherwise, the first time a tile
 ///             asks, every record file is read in full and hashed on a background thread (<see cref="ActorSourceContent" />),
-///             once per open; until that finishes tiles are composed without disk persistence. An open whose
-///             gallery is never shown reads nothing.
+///             once per open. The native worker waits cancellably for that identity before its first lookup; callers
+///             that do not wait may compose session-only tiles meanwhile. An open whose gallery is never shown reads nothing.
 ///         </item>
 ///         <item>
 ///             <see cref="TryLoad" />: the manifest stored under the actor's manifest key names every input its tile was
@@ -130,6 +130,17 @@ internal sealed class ActorTilePersistence : IDisposable
 
     /// <summary>Starts the records' hashing if no tile has yet, and completes when it has been computed or refused.</summary>
     internal Task ContentSettled => StartContent();
+
+    /// <summary>Waits on the calling worker for the one record-identity task before deciding a persistent lookup.</summary>
+    /// <param name="cancellationToken">Cancels this tile's wait without canceling hashing shared by later tiles.</param>
+    /// <returns>The settled open refusal, or None when the current sources may be checked against a stored tile.</returns>
+    internal ActorTileRefusal WaitForContent(CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        ContentSettled.WaitAsync(cancellationToken).GetAwaiter().GetResult();
+        cancellationToken.ThrowIfCancellationRequested();
+        return CurrentRefusal;
+    }
 
     /// <summary>Tiles served from disk.</summary>
     internal long Hits => Interlocked.Read(ref _hits);

@@ -66,4 +66,20 @@ public sealed class ActorTilePersistenceSourceContractTests
             "persistence.Dispose();",
             "_observation.CompleteRetirement(this);");
     }
+
+    /// <summary>The native worker settles record identity before disk lookup and any source composition.</summary>
+    [Fact]
+    public void TheNativeWorkerSettlesIdentityBeforeLookupOrCapture()
+    {
+        var producer = SourceContract.ReadAppSource("NativeActorTileProducer.cs");
+        var render = SourceContract.Extract(producer, "private ActorTileResult RenderCore(",
+            "private (SpriteResult? Sprite,");
+
+        SourceContract.AssertOrder(render,
+            "NativeActorTilePersistencePolicy.HasDefaultEnvironment()",
+            "persistence.WaitForContent(cancellationToken)",
+            "persistence.TryLoad(actor, reader, cancellationToken)",
+            "_service.ComposeNativeTileWithDependencies(");
+        Assert.DoesNotContain("ActorTileRefusal.IdentityPending", render, StringComparison.Ordinal);
+    }
 }
