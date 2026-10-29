@@ -36,10 +36,11 @@ internal enum ActorTileRefusal
     NoDependencyReceipts,
 
     /// <summary>
-    ///     The game's compositions have not been reviewed for a complete statement. Oblivion, Fallout 3 and New Vegas were:
-    ///     every mesh and texture their NPC and creature compositions read leaves a receipt or a mesh observation. Later
-    ///     games resolve materials through a parsed-material cache that replays no receipt
-    ///     (NifTextureResolver.TryGetMaterial), so a statement there could omit an input.
+    ///     The game's compositions have not been reviewed for a complete statement. Oblivion, Fallout 3, New Vegas and
+    ///     Skyrim's native full-actor route were: mesh, texture and authored animation reads leave receipts or mesh
+    ///     observations, including warm compositions. Skyrim's legacy CPU sprite route remains refused. Original Skyrim's
+    ///     native composition separately rejects unsupported source profiles. Admission
+    ///     of another game's material, animation and generated-input paths requires its own completeness qualification.
     /// </summary>
     UnreviewedGame,
 

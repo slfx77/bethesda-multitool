@@ -99,6 +99,104 @@ public sealed class ActorTilePersistenceTests : IDisposable
     }
 
     /// <summary>
+    ///     The first native request on a fresh open waits for record identity before looking up real stored pixels,
+    ///     so its capture callback never runs. Canceling that wait releases the fixed worker without canceling the
+    ///     shared hasher; a later request still hits. This checks storage and worker ordering, not native pixel rendering.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task NativeFirstLookupWaitsForIdentityWithoutCapturing(bool cancelFirst)
+    {
+        var recipe = ActorThumbnailRecipe.ActorsTabFullNative(96, 1.0);
+        var composer = new CountingComposer();
+        var token = TestContext.Current.CancellationToken;
+        using (var first = await OpenAsync(recipe))
+        {
+            var composition = composer.RenderNpcWithDependencies(Boone, recipe, token);
+            Assert.True(first.TryStore(BooneRow, composition, new DecodedImage(2, 2, Pixels(Boone)), token));
+        }
+
+        using var release = new ManualResetEventSlim();
+        var hashing = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var hashes = 0;
+        using var reopened = new ActorTilePersistence(Records(), ActorTileRefusal.None, recipe, Thumbnails(), Manifests(),
+            ActorTilePersistentKeys.CodeIdentity, (records, cancellationToken) =>
+            {
+                Interlocked.Increment(ref hashes);
+                hashing.SetResult();
+                release.Wait(cancellationToken);
+                var content = ActorSourceContent.TryCompute(records, cancellationToken, out var refusal);
+                return (content, refusal);
+            });
+        var captures = 0;
+        await using var worker = new NativeCaptureWorker<NpcListItem, DecodedImage>((actor, cancellationToken) =>
+        {
+            if (reopened.WaitForContent(cancellationToken) == ActorTileRefusal.None &&
+                reopened.TryLoad(actor, composer, cancellationToken) is { } stored)
+            {
+                return stored;
+            }
+
+            Interlocked.Increment(ref captures);
+            return new DecodedImage(2, 2, Pixels(actor.FormId));
+        }, static () => { });
+        using var requestCancellation = CancellationTokenSource.CreateLinkedTokenSource(token);
+        var request = Task.Run(() => worker.Render(BooneRow, requestCancellation.Token), token);
+        try
+        {
+            await hashing.Task.WaitAsync(token);
+            Assert.False(request.IsCompleted);
+            Assert.Equal(0, captures);
+            Assert.Equal(0, reopened.Hits);
+            Assert.Equal(0, reopened.Misses);
+            if (cancelFirst)
+            {
+                requestCancellation.Cancel();
+                await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await request);
+                Assert.False(reopened.ContentSettled.IsCompleted);
+                Assert.Equal(0, captures);
+            }
+
+            release.Set();
+            var served = cancelFirst
+                ? await Task.Run(() => worker.Render(BooneRow, token), token)
+                : await request;
+            Assert.Equal(Pixels(Boone), served.Pixels.ToArray());
+            Assert.Equal(0, captures);
+            Assert.Equal(1, hashes);
+            Assert.Equal(1, reopened.Hits);
+            Assert.Equal(0, reopened.Misses);
+            Assert.Equal(0, reopened.VerificationMisses);
+            Assert.Equal(0, reopened.Stores);
+        }
+        finally
+        {
+            release.Set();
+        }
+    }
+
+    /// <summary>A refused open settles immediately without starting record hashing or touching storage.</summary>
+    [Fact]
+    public void ARefusedNativeLookupNeverStartsHashing()
+    {
+        var hashes = 0;
+        using var open = new ActorTilePersistence(Records(), ActorTileRefusal.UnreviewedGame,
+            ActorThumbnailRecipe.ActorsTabFullNative(96, 1.0), Thumbnails(), Manifests(), Guid.Empty,
+            (_, _) =>
+            {
+                Interlocked.Increment(ref hashes);
+                return (null, ActorTileRefusal.SourceUnreadable);
+            });
+
+        Assert.Equal(ActorTileRefusal.UnreviewedGame, open.WaitForContent(TestContext.Current.CancellationToken));
+        Assert.Equal(0, hashes);
+        Assert.Equal(0, open.Hits);
+        Assert.Equal(0, open.Stores);
+        Assert.Equal(0, StoredTileCount());
+    }
+
+    /// <summary>
     ///     A creature tile (plan slice A7) persists the same way under its own record kind: a second open serves it
     ///     without composing, and an NPC row that happened to carry the same FormID would not be served its pixels.
     /// </summary>

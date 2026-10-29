@@ -75,7 +75,7 @@ internal sealed class NativeActorTileProducer : IActorTileProducer, IAsyncDispos
         if (_persistence is { } persistence)
         {
             var refusal = NativeActorTilePersistencePolicy.HasDefaultEnvironment()
-                ? persistence.CurrentRefusal : ActorTileRefusal.NativeRenderingProfile;
+                ? persistence.WaitForContent(cancellationToken) : ActorTileRefusal.NativeRenderingProfile;
             if (refusal == ActorTileRefusal.None && _service.CreateTileDependencyReader() is { } reader &&
                 persistence.TryLoad(actor, reader, cancellationToken) is { } stored &&
                 NativeActorTilePersistencePolicy.HasDefaultEnvironment())
@@ -83,9 +83,8 @@ internal sealed class NativeActorTileProducer : IActorTileProducer, IAsyncDispos
                 cancellationToken.ThrowIfCancellationRequested();
                 return ActorTileResult.Drawn(stored);
             }
-            if ((refusal is ActorTileRefusal.None or ActorTileRefusal.IdentityPending) && _service.CanStateTileDependencies)
+            if (refusal == ActorTileRefusal.None && _service.CanStateTileDependencies)
             {
-                // Record even while record identity is being computed: it may settle during this cold native draw.
                 composition = _service.ComposeNativeTileWithDependencies(() => CaptureActor(actor, true, cancellationToken));
             }
             else

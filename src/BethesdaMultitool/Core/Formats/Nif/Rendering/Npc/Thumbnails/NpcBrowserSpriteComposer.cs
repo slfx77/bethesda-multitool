@@ -18,8 +18,8 @@ internal sealed class NpcBrowserSpriteComposer : IActorSpriteComposer
     {
         ArgumentNullException.ThrowIfNull(service);
         _service = service;
-        DependencyRefusal = service.TileDependencyRefusal;
-        DependencyReader = service.CreateTileDependencyReader();
+        DependencyRefusal = service.SpriteTileDependencyRefusal;
+        DependencyReader = DependencyRefusal == ActorTileRefusal.None ? service.CreateTileDependencyReader() : null;
     }
 
     /// <summary>Why the service cannot state its compositions' inputs, or None (then <see cref="DependencyReader" /> is set).</summary>
