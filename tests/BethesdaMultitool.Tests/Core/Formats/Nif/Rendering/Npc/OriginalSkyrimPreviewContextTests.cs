@@ -121,6 +121,7 @@ public sealed class OriginalSkyrimPreviewContextTests
     [InlineData("two-hand-sword", 5)]
     [InlineData("two-hand-axe", 6)]
     [InlineData("bow", 7)]
+    [InlineData("staff", 8)]
     public void SelectedHolsteredWeaponRetainsOriginalHandType(string? scenario, int expectedType)
     {
         var context = Assert.IsType<OriginalSkyrimPreviewContext>(Prepare(Plan(weapon: Sword(scenario)), Multiplier(.5f)).Context);
@@ -146,7 +147,6 @@ public sealed class OriginalSkyrimPreviewContextTests
     [Theory]
     [InlineData("shield")]
     [InlineData("bow-ammo")]
-    [InlineData("staff")]
     [InlineData("crossbow")]
     [InlineData("dagger-ammo")]
     [InlineData("unresolved")]

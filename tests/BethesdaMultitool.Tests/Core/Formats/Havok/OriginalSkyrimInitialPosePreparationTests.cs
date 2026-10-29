@@ -81,7 +81,6 @@ public sealed class OriginalSkyrimInitialPosePreparationTests
     /// <param name="rightHand">An unsupported raw hand type.</param>
     [Theory]
     [InlineData(-1)]
-    [InlineData(8)]
     [InlineData(9)]
     [InlineData(10)]
     public void UnsupportedRightHandTypesFailBeforeReadingSources(int rightHand)
@@ -90,6 +89,67 @@ public sealed class OriginalSkyrimInitialPosePreparationTests
         Assert.Throws<NotSupportedException>(() => Prepare(Project(), Sources(ReferenceGraph("child.hkx")),
             reads, rightHand: rightHand));
         Assert.Empty(reads);
+    }
+
+    /// <summary>The staff keeps hand type eight and follows its authored noncasting branch rather than empty hands.</summary>
+    [Fact]
+    public void StaffSelectsItsOwnHandAndAuthoredNoncastingBranch()
+    {
+        var root = StaffGraph(0, 0) with
+        {
+            Objects = [Object(10, "hkbBehaviorGraph"), Object(100, "hkbManualSelectorGenerator"),
+                Object(200, "hkbManualSelectorGenerator"), Object(300, "hkbClipGenerator")],
+            ManualSelectors = [new(A(100), A(500), "hands",
+                Enumerable.Repeat<Havok2010Address?>(A(999), 9).ToImmutableArray().SetItem(8, A(200)), 0),
+                new(A(200), A(510), "casting", [A(300), A(999)], 1)],
+            VariableBindingSets = [new(A(500), [new("selectedGeneratorIndex", 6, -1, 0)], -1),
+                new(A(510), [new("selectedGeneratorIndex", 12, -1, 0)], -1)]
+        };
+        var reads = new List<string>();
+        var result = Prepare(Project(), Sources(root), reads, rightHand: 8);
+        Assert.Equal(42f, Assert.Single(result.Transforms).Translation.X);
+        Assert.Equal(new[] { RigPath, RootPath, NormalPath }, reads);
+        Assert.Equal(3, result.SelectionTrace.Length);
+    }
+
+    /// <summary>Missing, true, wrongly typed or malformed authored casting state cannot silently become a sheathed staff pose.</summary>
+    /// <param name="scenario">The unsupported authored startup context.</param>
+    [Theory]
+    [InlineData("missing")]
+    [InlineData("true")]
+    [InlineData("integer")]
+    [InlineData("invalid-boolean")]
+    public void StaffRejectsUnqualifiedCastingContextBeforeReadingClips(string scenario)
+    {
+        var root = scenario == "missing"
+            ? Graph(300, Object(300, "hkbClipGenerator")) with { ClipGenerators = [Clip(300)] }
+            : StaffGraph(scenario == "integer" ? (sbyte)3 : (sbyte)0,
+                scenario == "true" ? 1u : scenario == "invalid-boolean" ? 2u : 0u);
+        var reads = new List<string>();
+        Assert.Throws<NotSupportedException>(() => Prepare(Project(), Sources(root), reads, rightHand: 8));
+        Assert.DoesNotContain(NormalPath, reads);
+    }
+
+    /// <summary>Adds an independently authored casting variable to the ordinary synthetic root graph.</summary>
+    /// <param name="castingType">Raw Havok variable storage type.</param>
+    /// <param name="castingValue">Raw authored startup word.</param>
+    /// <returns>An owned synthetic graph with one selected normal clip.</returns>
+    private static Havok2010Packfile StaffGraph(sbyte castingType, uint castingValue)
+    {
+        var graph = Graph(100, Object(100, "hkbManualSelectorGenerator"), Object(300, "hkbClipGenerator")) with
+        {
+            ManualSelectors = [new(A(100), null, "staff", [A(300)], 0)],
+            ClipGenerators = [Clip(300)]
+        };
+        return graph with
+        {
+            BehaviorGraphData = [graph.BehaviorGraphData[0] with
+                { VariableInfos = graph.BehaviorGraphData[0].VariableInfos.Add(new(0, 0, castingType)) }],
+            BehaviorGraphStrings = [graph.BehaviorGraphStrings[0] with
+                { VariableNames = graph.BehaviorGraphStrings[0].VariableNames.Add("IsCastingRight") }],
+            VariableValueSets = [graph.VariableValueSets[0] with
+                { WordVariableValues = graph.VariableValueSets[0].WordVariableValues.Add(castingValue) }]
+        };
     }
 
     /// <summary>The referenced graph uses the root's real variable, not its conflicting local default.</summary>
