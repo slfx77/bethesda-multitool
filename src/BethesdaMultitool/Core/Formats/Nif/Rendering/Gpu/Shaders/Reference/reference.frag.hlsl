@@ -42,18 +42,25 @@ static const float kEmissiveLumaCap = 6.0;
 // Skyrim BSLightingShader constant fog: q is the linear near→far distance, then the powered amount is
 // capped by FNAM max opacity. That SAME amount blends near→far fog color and the surface→fog result.
 // Legacy weather binds far=near/max=1, reducing exactly to its old single-color powered fog.
-// ADDITIVE draws (dst blend ONE — glow fills, light shafts) fade toward BLACK instead: their blend
-// ADDS the shader output to the framebuffer, so lerping toward the fog COLOR injects fog-colored
-// light at any distance and distant glows never attenuate (the Strip's night dome washing out the
-// wasteland view — backlog A8). Fading the contribution to zero is what the engine's fogged
-// additive pass produces. MULTIPLICATIVE draws (dst * src; baked shadows and other modulate decals) use
-// WHITE as their neutral contribution. Clamp those sources to the normalized legacy output range
-// first: allowing HDR values above one turns a dimming layer into a glow.
+// The surface-to-fog step then depends on the blend class (FNV-SKYFX; ClassicFogRule states the same decode on the
+// CPU). blendOperation is the per-draw fog code: bits 0-1 the blend equation (0 standard, 1 additive, 2
+// multiplicative), bits 2-3 the family (0 BMT's generic rule, 1 a Fallout 3 / New Vegas BSShaderNoLightingProperty
+// shape, 2 every other Fallout 3 / New Vegas draw), bit 4 the engine's Toggles.x / c3.z (destination ONE) and bit 5
+// its Toggles.y / c3.w (destination SRC_COLOR). Fallout 3 / New Vegas, read: BSShaderNoLighting sets the toggles
+// from the NiAlphaProperty destination nibble with no blend-enable test and fogs c(1 - f) under x and
+// lerp(c, 1, saturate(1.5 f)) under y (B1); Lighting30's SM3000-023 group fogs c(1 - f) and lerp(c, 1, f) (B2), its
+// _Opt setter gating the toggles on blend enable, the form every non-NoLighting draw takes here (stated
+// approximation SA-F1: ShadowLightShader lerps toward its fog input for every class, B3). The additive path is
+// lerp(c, 0, f): fog is not disabled there (B4). Other games keep BMT's own rule: ADDITIVE (dst ONE) fades toward
+// black, since lerping an added contribution toward the fog color injects fog-colored light at any distance (the
+// Strip's night dome washing out the wasteland view, backlog A8); MULTIPLICATIVE (dst * src) toward its white
+// neutral. A multiplicative equation clamps its source to the normalized legacy output range first (BMT's rule,
+// SA-F5): allowing HDR values above one turns a dimming layer into a glow.
 float3 ApplyFog(float3 color, float3 worldPos, float blendOperation)
 {
-    bool additive = blendOperation > 0.5 && blendOperation < 1.5;
-    bool multiplicative = blendOperation >= 1.5;
-    if (multiplicative)
+    uint code = (uint)round(blendOperation);
+    uint equation = code & 3u;
+    if (equation == 2u)
     {
         color = saturate(color);
     }
@@ -65,12 +72,31 @@ float3 ApplyFog(float3 color, float3 worldPos, float blendOperation)
 
     float amount = FogAmountAtDistance(length(worldPos - uCameraPosFogPower.xyz));
     float3 fogRgb = FogColorForAmount(amount);
-    return additive
-        ? color * (1.0 - amount)
-        : multiplicative
-            ? lerp(color, 1.0, amount)
-            : lerp(color, fogRgb, amount);
+    uint family = (code >> 2) & 3u;
+    if (family == 0u)
+    {
+        return equation == 1u
+            ? color * (1.0 - amount)
+            : equation == 2u
+                ? lerp(color, 1.0, amount)
+                : lerp(color, fogRgb, amount);
+    }
+
+    if ((code & 16u) != 0u)
+    {
+        return color * (1.0 - amount);
+    }
+
+    if ((code & 32u) != 0u)
+    {
+        return lerp(color, 1.0, family == 1u ? saturate(1.5 * amount) : amount);
+    }
+
+    return lerp(color, fogRgb, amount);
 }
+
+// The blend equation alone (bits 0-1 of the fog code), for the soft-particle neutral.
+uint FogBlendEquation(float code) { return ((uint)round(code)) & 3u; }
 
 #include "shadow_sampling.hlsli"
 
@@ -1364,7 +1390,7 @@ float4 main(PSInput input) : SV_Target
     }
     if (abs(input.vSoftParticle.w) > 0.0)
     {
-        if (input.vEnvMap.w >= 1.5)
+        if (FogBlendEquation(input.vEnvMap.w) == 2u)
         {
             // Multiplicative dst*src effects disappear toward WHITE, their blend-neutral source.
             outputRgb = lerp(1.0, outputRgb, sceneDepthFeather);

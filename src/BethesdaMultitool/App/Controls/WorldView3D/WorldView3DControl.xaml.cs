@@ -657,6 +657,12 @@ public sealed partial class WorldView3DControl : UserControl, IDisposable, ITopD
         data.RenderCache.ExternalEmittanceIndex = data.ExternalEmittanceSourcesByFormId;
         data.RenderCache.LandTextureIndex = data.LandTexturesByFormId;
         data.RenderCache.GrassIndex = data.GrassesByFormId;
+        // Oblivion's grass reads a west or south neighbor's LAND for a candidate its jitter moved there (OB-GRASS).
+        if (data.Game == Core.Games.BethesdaGame.Oblivion)
+        {
+            data.RenderCache.ExteriorCellsByGrid ??= WorldRenderCache.BuildExteriorCellIndex(data.Worldspaces);
+        }
+
         data.RenderCache.Game = data.Game;
         data.RenderCache.DefaultWaterHeight = data.DefaultWaterHeight;
         // XESP enable-parent resolution: parent-gated refs (condition-driven FX like light-ray

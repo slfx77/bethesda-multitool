@@ -114,8 +114,10 @@ internal sealed class WorldWaterCatalog
     ///     decided by, never BMT's drawn PNAM bit 3 route height, which owner call O-1 keeps for the drawn surface
     ///     alone), a dropped cell's -FLT_MAX (<see cref="float.MinValue" />, which the grass gate compares; never
     ///     null, which would plant every grass). Which value the engines' grass code reads is not
-    ///     established (docs/formats/exterior-cell-water-20261027.md, SA-9). Oblivion's grass builder reads no water
-    ///     height, so its gate keeps BMT's own route, as before. Every other cell resolves as
+    ///     established (docs/formats/exterior-cell-water-20261027.md, SA-9). Oblivion's CreateGrass gates against
+    ///     0x004CACE0, which the investigator reads as XCLW when CELL DATA bit 1 is set, else -FLT_MAX (not
+    ///     independently verified: OB-GRASS X2, Open O-2), and BMT keeps its own route for it, as before (stated
+    ///     approximation SA-7). Every other cell resolves as
     ///     <see cref="ResolveHeight" />.
     /// </summary>
     internal float? ResolveGrassWaterHeight(CellRecord cell, float? unlinkedDefault = null,

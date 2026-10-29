@@ -1440,6 +1440,8 @@ public sealed partial class WorldView3DControl
                 secondary: true, _gameHour, _gameDay, _currentClimateTiming,
                 secundaSpeed, secundaInclination)
             : Vector3.UnitZ;
+        // FO3/FNV WTHR records carry no moon-glare row, so MoonGlareColor falls back to white: the engine's
+        // white VertexColor row 0 (FNV-SKYFX A5).
         var moonTint = new Vector3(atmo.MoonGlareColor.X, atmo.MoonGlareColor.Y, atmo.MoonGlareColor.Z);
         var fallbackMoonFade = Math.Clamp(1f - (atmo.SunIntensity * 1.4f), 0f, 1f);
         var recoveredAngularFade = moonProfile.PathFamily is
@@ -1499,6 +1501,7 @@ public sealed partial class WorldView3DControl
             sunSizes.Disc, sunSizes.Glare, _sunDiscTexIndex, _sunGlareTexIndex,
             moonDir, moonFade, moonTint, moonTex, moonHalf,
             secundaDir, secundaFade, moonTint, secundaTex, moon2Half,
+            moonProfile.MoonBlend,
             pass);
     }
 

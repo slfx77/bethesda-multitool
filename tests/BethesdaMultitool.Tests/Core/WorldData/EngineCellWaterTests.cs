@@ -348,9 +348,9 @@ public sealed class EngineCellWaterTests
     [InlineData(false, null)]
     public void OblivionGrassKeepsBmtsOwnWaterRoute(bool hasWater, float? expected)
     {
-        // Oblivion's grass builder reads no water height (0x004C0640..0x004C1022), so its gate keeps BMT's route: the
-        // WNAM-inherited 50 for a cell flagging has-water, none without (near miss: the rule's value, dry at 0.0 over
-        // land at 0).
+        // Oblivion's CreateGrass gates against 0x004CACE0, which the investigator reads as XCLW under CELL DATA bit 1,
+        // else -FLT_MAX (not verified: OB-GRASS X2, Open O-2), so its gate keeps BMT's route (SA-7): the WNAM-inherited
+        // 50 for a cell flagging has-water, none without (near miss: the rule's value, dry at 0.0 over land at 0).
         var world = new WorldspaceRecord
             { FormId = WorldId, DefaultWaterHeight = 50, WaterFromParentWorldspace = true };
         var catalog = WorldWaterCatalog.Create([world], BethesdaGame.Oblivion);

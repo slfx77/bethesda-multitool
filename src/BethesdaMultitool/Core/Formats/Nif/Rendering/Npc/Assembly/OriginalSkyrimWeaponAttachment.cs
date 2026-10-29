@@ -369,7 +369,7 @@ internal static class OriginalSkyrimWeaponAttachment
     }
 
     /// <summary>Matches the original engine's authored scabbard object name.</summary>
-    private static bool IsScabbard(string name) => string.Equals(name, "Scb", StringComparison.Ordinal);
+    private static bool IsScabbard(string? name) => string.Equals(name, "Scb", StringComparison.Ordinal);
 
     /// <summary>Rejects missing source objects and alternate parent-transform semantics before scene mutation.</summary>
     private static void ValidateFlags(byte[] data, NifInfo info, int index, bool requireNoController = false)

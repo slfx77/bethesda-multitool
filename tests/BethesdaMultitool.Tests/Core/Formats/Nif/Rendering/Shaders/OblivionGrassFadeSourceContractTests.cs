@@ -21,8 +21,8 @@ public sealed class OblivionGrassFadeSourceContractTests
     {
         var vs = SourceContract.ReadShaderSource("reference_grass_oblivion.vert.hlsl");
 
-        // The two-sided form: a fade-in factor (neutralized while its CPU fill is unrecovered) times
-        // the linear fade-out. Both saturate, matching retail's max-0/min-1 pair.
+        // The two-sided form: a fade-in factor (the CPU's fixed (0, 0) fill, OB-GRASS C17) times the linear
+        // fade-out. Both saturate, matching retail's max-0/min-1 pair.
         Assert.Contains(
             "saturate((cameraDistance - GrassFadeInStart) / GrassFadeInRange)",
             vs,
@@ -33,17 +33,20 @@ public sealed class OblivionGrassFadeSourceContractTests
             StringComparison.Ordinal);
         Assert.Contains("return fadeIn * fadeOut;", vs, StringComparison.Ordinal);
 
-        // The fade-in pair has no recovered CPU fill: a zero range must pin the factor at 1 rather
-        // than divide by zero or invent values.
+        // The fade-in pair is the CPU's fixed (0, 0) (0x004EBDA0 calls 0x007C2960(0, 0, 2000, 3000)): a zero range
+        // must pin the factor at 1 rather than divide by zero.
         Assert.Contains("static const float GrassFadeInRange = 0.0;", vs, StringComparison.Ordinal);
         Assert.Contains("GrassFadeInRange > 0.0", vs, StringComparison.Ordinal);
 
-        // Documented deviation stays documented: our d is horizontal world distance from the fog
-        // camera (retail's is length(clipPos)) — the same metric the CPU hard cull uses.
+        // d is the engine's clip-space length (GRASS2020's dp4 / rsq / rcp, OB-GRASS C17) with this renderer's
+        // reversed-Z clip z replaced by w (stated approximation SA-6): sqrt(x^2 + y^2 + 2 w^2). Near miss: BMT's
+        // former horizontal world distance from the fog camera.
         Assert.Contains(
-            "length(worldPos.xy - uCameraPosFogPower.xy)",
+            "sqrt(dot(clipPos.xy, clipPos.xy) + 2.0 * clipPos.w * clipPos.w)",
             vs,
             StringComparison.Ordinal);
+        Assert.Contains("float4 clipPos = o.Position;", vs, StringComparison.Ordinal);
+        Assert.DoesNotContain("length(worldPos.xy - uCameraPosFogPower.xy)", vs, StringComparison.Ordinal);
         Assert.Contains("length(clipPos)", vs, StringComparison.Ordinal);
     }
 

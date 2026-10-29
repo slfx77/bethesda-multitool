@@ -189,6 +189,9 @@ internal static class ReferenceSubmeshDecoder12
             // Only a billboard of a node-frame mode carries the frame, the invariant the disk cache enforces.
             BillboardNodeFrame: submesh.IsBillboard && NifBillboardFacing.UsesNodeFrame(submesh.BillboardMode)
                 ? submesh.BillboardNodeFrame
-                : null);
+                : null,
+            // The property type, not the emissive route: an animated emissive controller and TES4 lighting mode 0
+            // also set IsEmissive (FNV-SKYFX SA-F0).
+            IsNoLightingShader: ClassicFogRule.IsNoLightingShaderProperty(submesh.ShaderMetadata));
     }
 }

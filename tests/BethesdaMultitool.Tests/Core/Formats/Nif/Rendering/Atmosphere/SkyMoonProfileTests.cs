@@ -1,3 +1,4 @@
+using System.Numerics;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Atmosphere;
 using BethesdaMultitool.Core.Games;
 using Xunit;
@@ -174,5 +175,82 @@ public sealed class SkyMoonProfileTests
     {
         Assert.Null(SkyMoonProfile.ForGame(BethesdaGame.FalloutNewVegas)
             .HalfSizeFractionFromGmst(null, null));
+    }
+
+    /// <summary>Fallout 3 / New Vegas draw their moon SRC_ALPHA / ONE (FNV-SKYFX A4, A9, A10).</summary>
+    [Theory]
+    [InlineData(BethesdaGame.Fallout3, SkyMoonBlend.Additive)]
+    [InlineData(BethesdaGame.FalloutNewVegas, SkyMoonBlend.Additive)]
+    [InlineData(BethesdaGame.Morrowind, SkyMoonBlend.AlphaComposite)]
+    [InlineData(BethesdaGame.Oblivion, SkyMoonBlend.AlphaComposite)] // near miss: a global additive moon
+    [InlineData(BethesdaGame.Skyrim, SkyMoonBlend.AlphaComposite)]
+    [InlineData(BethesdaGame.Fallout4, SkyMoonBlend.AlphaComposite)]
+    [InlineData(BethesdaGame.Fallout76, SkyMoonBlend.AlphaComposite)]
+    public void ForGame_SelectsTheMoonBlend(BethesdaGame game, SkyMoonBlend expected)
+    {
+        Assert.Equal(expected, SkyMoonProfile.ForGame(game).MoonBlend);
+    }
+
+    /// <summary>
+    ///     The FO3/FNV moon texel adds rgb x alpha x visibility to the sky (R-M1, R-M2). Texel (200, 180, 160, 64) / 255
+    ///     over the night sky (5, 8, 18) / 255 at visibility 1 gives (55.20, 53.18, 58.16) / 255, from the verified
+    ///     model; every near miss misses by more than one code on at least one channel.
+    /// </summary>
+    [Fact]
+    public void FalloutMoonPass_AddsTexelTimesAlphaTimesVisibility()
+    {
+        var fallout = SkyMoonProfile.ForGame(BethesdaGame.FalloutNewVegas);
+        var sky = new Vector3(5f, 8f, 18f) / 255f;
+        var texel = new Vector4(200f, 180f, 160f, 64f) / 255f;
+        var rgb = new Vector3(texel.X, texel.Y, texel.Z);
+        var a = texel.W;
+
+        var drawn = fallout.CompositeMoonTexel(sky, texel, Vector3.One, 1f);
+        AssertClose(new Vector3(55.196f, 53.176f, 58.157f) / 255f, drawn, 1e-4f);
+
+        // INV_SRC_ALPHA, the 2.2 exponent, a = visibility only, and a = texel only while fading at 2/3.
+        AssertMisses(drawn, (sky * (1f - a)) + (rgb * a));
+        AssertMisses(drawn, sky + (rgb * MathF.Pow(a, 2.2f)));
+        AssertMisses(drawn, sky + rgb);
+        var fading = fallout.CompositeMoonTexel(sky, texel, Vector3.One, 2f / 3f);
+        AssertClose(sky + (rgb * a * (2f / 3f)), fading, 1e-6f);
+        AssertMisses(fading, sky + (rgb * a));
+
+        // The games that keep the alpha composite blend over the sky (unread; Oblivion's read is OB-SKYHDR's).
+        var oblivion = SkyMoonProfile.ForGame(BethesdaGame.Oblivion).CompositeMoonTexel(sky, texel, Vector3.One, 1f);
+        AssertClose((sky * (1f - a)) + (rgb * a), oblivion, 1e-6f);
+    }
+
+    /// <summary>
+    ///     The shipped masters' fade GMSTs (35 / 20, FNV-SKYFX A2) give the engine's visibility table (A6): culled at
+    ///     19:00, 2/3 at 20:00 and 04:00, fully drawn at 03:00. Near miss: the executable's 55 / 45 defaults give 03:00
+    ///     no moon, the refuted claim. The masters' values themselves are pinned by FalloutMoonRetailTests.
+    /// </summary>
+    [Theory]
+    [InlineData(19f, 0f)]
+    [InlineData(20f, 2f / 3f)]
+    [InlineData(3f, 1f)]
+    [InlineData(4f, 2f / 3f)]
+    public void ShippedFadeGmsts_GiveTheEngineVisibilityTable(float hour, float expected)
+    {
+        var profile = SkyMoonProfile.ForGame(BethesdaGame.FalloutNewVegas);
+
+        Assert.Equal(expected, profile.RotatedArmDiscFade(false, hour, 0f, 0.25f, 35f, 20f), 4);
+        Assert.Equal(0f, profile.RotatedArmDiscFade(false, 3f, 0f, 0.25f, 55f, 45f), 4);
+        Assert.Equal(85f / 512f, profile.HalfSizeFractionFromGmst(85, null)!.Value, 7);
+    }
+
+    private static void AssertClose(Vector3 expected, Vector3 actual, float tolerance)
+    {
+        var difference = Vector3.Abs(expected - actual);
+        Assert.True(MathF.Max(difference.X, MathF.Max(difference.Y, difference.Z)) <= tolerance,
+            $"Expected {expected}, got {actual}.");
+    }
+
+    private static void AssertMisses(Vector3 drawn, Vector3 nearMiss)
+    {
+        var difference = Vector3.Abs(drawn - nearMiss) * 255f;
+        Assert.True(MathF.Max(difference.X, MathF.Max(difference.Y, difference.Z)) > 1f,
+            $"The near miss {nearMiss} is within one code of {drawn}.");
     }
 }

@@ -145,7 +145,8 @@ public sealed class ReferenceDecodedMeshDiskCache12Tests
         // v100: a Starfield .mesh without the optional meshlet + cull tail decodes instead of failing.
         // v101: TES4 lighting-mode-0 shapes decode emissive, the legacy NiStencilProperty Draw Mode is read from its
         // u32 field, and TES4 rotate-about-up billboards persist their node frame (FIRE-1).
-        Assert.Equal(101, ReferenceDecodedMeshDiskCache12.DecoderVersion);
+        // v102: the FO3/FNV BSShaderNoLightingProperty identity persists for the per-family fog toggles (FNV-SKYFX).
+        Assert.Equal(102, ReferenceDecodedMeshDiskCache12.DecoderVersion);
         Assert.Null(loaded.BillboardNodeFrame);
     }
 
@@ -174,6 +175,34 @@ public sealed class ReferenceDecodedMeshDiskCache12Tests
         Assert.Equal(frame, loaded.BillboardNodeFrame);
         // The fields after the frame still line up.
         Assert.Equal(submesh.OblivionHairLayerTexturePath, loaded.OblivionHairLayerTexturePath);
+        Assert.Equal(HavokCollisionProvenance.AbsentOrUnsupported, entry.Mesh.CollisionProvenance);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void StoreAndTryLoad_RoundTripsTheFalloutNoLightingIdentity(bool isNoLightingShader)
+    {
+        using var tempDir = new TempDirectory();
+        var cache = new ReferenceDecodedMeshDiskCache12(tempDir.Path);
+        var metadata = CreateMetadata(64, 1000);
+        var frame = Matrix4x4.CreateTranslation(1f, 2f, 3f);
+        var submesh = Assert.Single(CreatePayload().Submeshes) with
+        {
+            BillboardMode = NifBillboardMode.RotateAboutUp,
+            BillboardNodeFrame = frame,
+            IsNoLightingShader = isNoLightingShader
+        };
+
+        cache.Store(metadata, null, CreatePayload() with { Submeshes = [submesh] });
+
+        Assert.True(cache.TryLoad(metadata, null, out var entry));
+        Assert.NotNull(entry.Mesh);
+        var loaded = Assert.Single(entry.Mesh.Submeshes);
+        // Near miss: a payload written without the field reads every shape back as not NoLighting.
+        Assert.Equal(isNoLightingShader, loaded.IsNoLightingShader);
+        // The field follows the node frame, which still lines up.
+        Assert.Equal(frame, loaded.BillboardNodeFrame);
         Assert.Equal(HavokCollisionProvenance.AbsentOrUnsupported, entry.Mesh.CollisionProvenance);
     }
 
@@ -748,6 +777,7 @@ public sealed class ReferenceDecodedMeshDiskCache12Tests
     [InlineData(98)] // Missing authored quadratic Vector3 animation tangents.
     [InlineData(99)] // Persisted the tail-less Starfield .mesh shapes as decode failures.
     [InlineData(100)] // Lit TES4 lighting-mode-0 shapes, single-sided legacy stencils, no billboard node frame.
+    [InlineData(101)] // Missing the FO3/FNV NoLighting identity the per-family fog toggles key on.
     public void TryLoad_PredecessorEntryReturnsMissAndDeletesFile(int staleDecoderVersion)
     {
         using var tempDir = new TempDirectory();

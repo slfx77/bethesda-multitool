@@ -1395,8 +1395,9 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
     ///     TES3/TES4-era NiTextureEffect sphere maps, which ride the same window sign convention —
     ///     has its env slot suppressed (x = −1, scale 0) so the glass renders as plain textured
     ///     geometry. Ordinary non-window env maps (FO3/FNV shiny metal, FO4 BGSM cubes) are
-    ///     untouched. The .w lane (blend operation) is preserved — the fog term reads it for every
-    ///     draw regardless of env state.
+    ///     untouched. The .w lane is the per-draw fog code the fog term reads for every draw regardless of env
+    ///     state: the blend equation, and for Fallout 3 / New Vegas the shader family and the engine's
+    ///     destination-blend toggles (<see cref="ClassicFogRule" />, FNV-SKYFX B1, B2).
     /// </summary>
     private Vector4 ResolveEnvMapState(CachedSubmesh12 submesh)
     {
@@ -1408,6 +1409,13 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
             state.Z = 0f;
         }
 
+        state.W = ClassicFogRule.EncodeShaderCode(
+            submesh.BlendOperation,
+            ClassicFogRule.ResolveFamily(
+                _renderCache?.Game ?? BethesdaGame.Unknown,
+                submesh.IsNoLightingShader),
+            submesh.AlphaBlend,
+            submesh.DstBlendMode);
         return state;
     }
 
@@ -7200,7 +7208,9 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
     {
         if (nodeFrame is { } frame && NifBillboardFacing.UsesNodeFrame(mode))
         {
-            return NifBillboardFacing.ResolveNodeFrameWorld(mode, frame, world, cameraPosition, renderOrigin);
+            // A grass placement's per-instance record rides the w-lanes (GrassInstancePayload): keep it.
+            return GrassInstancePayload.CarryFrom(
+                NifBillboardFacing.ResolveNodeFrameWorld(mode, frame, world, cameraPosition, renderOrigin), world);
         }
 
         var toCam = cameraPosition - worldCenter;
@@ -7212,7 +7222,7 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
         // the camera-relative render origin (0 on absolute paths) so the uploaded matrix matches the
         // camera-relative space the reference VS now projects in — see the Render(renderOrigin) docs.
         rs.Translation = worldCenter - Vector3.TransformNormal(localBoundsCenter, rs) - renderOrigin;
-        return rs;
+        return GrassInstancePayload.CarryFrom(rs, world);
     }
 
     /// <summary>True when <see cref="BuildBillboardWorld" /> faces this submesh in its TES4 node frame.</summary>
@@ -7387,7 +7397,8 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
             return restWorld;
         }
 
-        return track.Evaluate(_animationClockSeconds) * restWorld;
+        // delta x placement would rotate a grass placement's w-lane record and add the delta's translation into M44.
+        return GrassInstancePayload.CarryFrom(track.Evaluate(_animationClockSeconds) * restWorld, restWorld);
     }
 
     /// <summary>
@@ -7407,7 +7418,7 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
         }
 
         var sample = descriptor.Evaluate(_animationClockSeconds, placedReferenceSeed);
-        return sample.Applied ? sample.Transform * restWorld : restWorld;
+        return sample.Applied ? GrassInstancePayload.CarryFrom(sample.Transform * restWorld, restWorld) : restWorld;
     }
 
     /// <summary>

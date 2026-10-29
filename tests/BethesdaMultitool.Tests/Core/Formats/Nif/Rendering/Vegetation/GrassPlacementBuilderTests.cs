@@ -42,43 +42,45 @@ public sealed class GrassPlacementBuilderTests
     }
 
     [Fact]
-    public void Profile_OblivionUsesShippedIniDefaultsWithConservativePlacement()
+    public void Profile_OblivionUsesTheReadCreateGrassValues()
     {
-        // Oblivion_default.ini [Grass] (see GrassScatterProfile.ForGame comment): iMinGrassSize=80,
-        // iGrassDensityEvalSize=2, iMaxGrassTypesPerTexure=2 (inclusive → three entries),
-        // fGrassStartFadeDistance=2000 + fGrassEndDistance=3000 (END distance, not a range).
+        // Oblivion.exe 1.2.0416's [Grass] values (OB-GRASS C1): iMinGrassSize 80, iGrassDensityEvalSize 2,
+        // iMaxGrassTypesPerTexure 2 (`jg`: three entries), fTexturePctThreshold 0x3E99999A and an END distance 3000
+        // over the start 2000. X and Y floored, the checkerboard plane, z floored after the water gate
+        // (Tes4GrassPlacementRules). Near misses: BMT's former threshold 0, no quantization, bilinear, unfloored.
         var profile = GrassScatterProfile.ForGame(BethesdaGame.Oblivion);
 
         Assert.True(profile.Supported);
         Assert.Equal(80f, profile.MinGrassSize);
         Assert.Equal(2, profile.EvalRadius);
         Assert.Equal(3, profile.MaxGrassEntriesPerTexture);
-        Assert.Equal(0f, profile.TexturePercentageThreshold);
-        // Quantization/topology/height-floor stay conservative until a TES4 CreateGrass decompile
-        // proves the FNV ancestry values.
-        Assert.Equal(GrassPositionQuantization.None, profile.PositionQuantization);
-        Assert.Null(profile.TerrainTopology);
-        Assert.False(profile.FloorSampledHeight);
+        Assert.Equal(0x3E99999A, BitConverter.SingleToInt32Bits(profile.TexturePercentageThreshold));
+        Assert.Equal(GrassPositionQuantization.FloorWorldUnits, profile.PositionQuantization);
+        Assert.Equal(TerrainTriangleTopology.AlternatingCheckerboard, profile.TerrainTopology);
+        Assert.True(profile.FloorSampledHeight);
         Assert.Equal(2000f, profile.DistanceEnvelope.FadeStart);
         Assert.Equal(1000f, profile.DistanceEnvelope.FadeRange);
         Assert.Equal(3000f, profile.DistanceEnvelope.HardEnd);
     }
 
     [Fact]
-    public void Build_OblivionUsesGenericPlacementTransformWithoutFnvArtifacts()
+    public void Build_OblivionFloorsHeightAndPacksTheNormal()
     {
+        // Oblivion dispatches to Tes4GrassPlacementBuilder: a flat BMT height 123.456 loads as round(15.432) x 8 = 120
+        // (the VHGT unit), floors to 120 and packs the flat normal's 0.97, so every translation z is 120.97 and the
+        // decoded normal's z lane (M34) is 0.94. Near misses: 123.97 without the unit rounding, 123.456 with BMT's
+        // former generic transform.
         var heights = Enumerable.Repeat(123.456f, 33 * 33).ToArray();
         var fixture = CreateFixture(heights, 100, 512f);
 
         var placements = Build(fixture, BethesdaGame.Oblivion);
 
-        Assert.NotEmpty(placements);
+        Assert.Equal(56, placements.Count);
         Assert.All(placements, p =>
         {
-            // No FNV wind contract and no FNV floor/checkerboard artifacts: the sampled flat
-            // height survives un-floored.
             Assert.Equal(0f, p.GrassWaveMultiplier);
-            Assert.Equal(123.456f, p.WorldMatrix.Translation.Z, 3);
+            Assert.Equal(120.970001f, p.WorldMatrix.Translation.Z);
+            Assert.Equal(0.940002441f, p.WorldMatrix.M34);
         });
     }
 

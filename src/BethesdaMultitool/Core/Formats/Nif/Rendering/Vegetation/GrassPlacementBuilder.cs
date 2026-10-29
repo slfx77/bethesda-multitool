@@ -17,6 +17,11 @@ namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Vegetation;
 ///     evaluation chunks, 3x3 texture-presence density maps, one jittered candidate per bin,
 ///     water/slope gates, generation-specific orientation, fit-to-slope, and GRAS height-range
 ///     scaling.
+///     <para>
+///         Oblivion takes its own path: <see cref="Tes4GrassPlacementBuilder" /> over
+///         <see cref="Tes4GrassPlacementRules" />, Oblivion.exe 1.2.0416's CreateGrass (OB-GRASS;
+///         docs/formats/oblivion-grass-creategrass-20261028.md).
+///     </para>
 /// </summary>
 internal static class GrassPlacementBuilder
 {
@@ -39,7 +44,8 @@ internal static class GrassPlacementBuilder
         IReadOnlyDictionary<uint, LandscapeTextureRecord> landTextures,
         IReadOnlyDictionary<uint, GrassRecord> grasses,
         BethesdaGame game,
-        float? effectiveWaterHeight)
+        float? effectiveWaterHeight,
+        Func<int, int, (CellRecord Cell, float[] Heights)?>? neighborCell = null)
     {
         var profile = GrassScatterProfile.ForGame(game);
         var layers = cell.LandVisualData?.TextureLayers;
@@ -48,6 +54,15 @@ internal static class GrassPlacementBuilder
             landTextures.Count == 0 || grasses.Count == 0)
         {
             return Array.Empty<RenderableReference>();
+        }
+
+        // Oblivion.exe 1.2.0416's own CreateGrass (OB-GRASS): its stream, quantization, triangle, normal source, slope
+        // gate, per-GRAS density and per-instance record. neighborCell answers a candidate the jitter moved onto the
+        // west or south neighbor. Every other game keeps the path below.
+        if (game == BethesdaGame.Oblivion)
+        {
+            return Tes4GrassPlacementBuilder.Build(cell, heights, landTextures, grasses, effectiveWaterHeight,
+                neighborCell);
         }
 
         var cellSize = cell.CellWorldSize > 0f ? cell.CellWorldSize : WorldGridConstants.CellSize;
@@ -461,7 +476,11 @@ internal static class GrassPlacementBuilder
         return true;
     }
 
-    private static bool PassesWaterGate(float height, float? waterHeight, ushort amount, uint waterState)
+    /// <summary>
+    ///     The six handled GRAS units-from-water cases. Oblivion.exe's CreateGrass jump table at 0x004EB0C4 holds the
+    ///     same six (types 6 and 7 pass), so Tes4GrassPlacementRules gates through this too.
+    /// </summary>
+    internal static bool PassesWaterGate(float height, float? waterHeight, ushort amount, uint waterState)
     {
         // No water, or the FLT_MAX "none" sentinel: every grass passes. Any other finite height compares as the engine
         // compares it, -FLT_MAX (float.MinValue: a cell whose water the engine drops) and Skyrim's -2^31 included.

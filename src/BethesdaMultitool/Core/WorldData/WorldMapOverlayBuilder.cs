@@ -53,6 +53,10 @@ internal static class WorldMapOverlayBuilder
                 BuildWeatherIndex(semantic.Weather)),
             LandTextureIndex = BuildLandTextureIndex(semantic.LandTextures),
             GrassIndex = BuildGrassIndex(semantic.Grasses),
+            // Oblivion's grass reads a west or south neighbor's LAND for a candidate its jitter moved there (OB-GRASS).
+            ExteriorCellsByGrid = semantic.Game == BethesdaGame.Oblivion
+                ? WorldRenderCache.BuildExteriorCellIndex(semantic.Worldspaces)
+                : null,
             Game = semantic.Game,
             WaterCatalog = waters,
             WaterRecords = BuildWaterIndex(semantic.Water),

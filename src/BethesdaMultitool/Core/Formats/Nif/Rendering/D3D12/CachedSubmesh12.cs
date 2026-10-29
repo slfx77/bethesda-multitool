@@ -185,7 +185,9 @@ internal sealed class CachedSubmesh12
 
     /// <summary>
     ///     Per-draw env-map constants (uEnvMap): x = cube bindless slot, y = scale, z = smoothness,
-    ///     w = <see cref="NifD3D12BlendOperation" /> (consumed by the fog/output-range term).
+    ///     w = <see cref="NifD3D12BlendOperation" /> (consumed by the fog/output-range term). This is the generic
+    ///     fog code; the world renderer replaces w with the per-game code (<see cref="ClassicFogRule" />: for Fallout 3
+    ///     and New Vegas the shader family and the engine's destination-blend toggles join the equation).
     ///     x stays −1 until the entry is RESIDENT as a TextureCube — cold placeholders are 2D SRVs,
     ///     and indexing one through the shader's cube alias would read a mismatched descriptor.
     ///     Deliberately NOT cached: per-frame CB fills re-read it so promotion lands (same pattern
@@ -217,7 +219,8 @@ internal sealed class CachedSubmesh12
     /// <summary>
     ///     Destination blend factor ONE (NIF blend byte 0; 10 = GL src-alpha-saturate approximates
     ///     One in the PSO too) — an additive draw. Rides EnvMapState.w so the fog term can fade
-    ///     additive contributions toward BLACK with distance (engine behavior) instead of lerping
+    ///     additive contributions toward BLACK with distance (the FO3/FNV NoLighting and Lighting30 rule, FNV-SKYFX
+    ///     B1, B2 and B4; BMT's rule for other games) instead of lerping
     ///     toward the fog color, which ADDS fog-colored light to every distant glow (backlog A8:
     ///     the distant Strip glow never attenuated).
     /// </summary>
@@ -432,6 +435,12 @@ internal sealed class CachedSubmesh12
 
     /// <summary>True for the classic scene-lit Lighting30 material path (never full-bright).</summary>
     public bool IsLighting30 { get; init; }
+
+    /// <summary>
+    ///     The shape's shader property is FO3/FNV <c>BSShaderNoLightingProperty</c>: the world renderer gives it
+    ///     BSShaderNoLighting's destination-blend fog toggles (<see cref="ClassicFogRule" />, FNV-SKYFX B1).
+    /// </summary>
+    public bool IsNoLightingShader { get; init; }
 
     /// <summary>
     ///     Audit-only PC-final PS1 basic-bump identity, reused as the strict ordinary-material and
