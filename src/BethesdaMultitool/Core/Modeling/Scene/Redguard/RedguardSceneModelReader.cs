@@ -46,6 +46,14 @@ namespace BethesdaMultitool.Core.Modeling.Scene.Redguard;
 ///         is every chunk and every placement row (<see cref="RedguardSceneCoverage" />).
 ///     </para>
 ///     <para>
+///         Actors (RG-3DC, 2026-10-28). No animated object's MPOB row names a mesh (656 of 656 retail rows), so before
+///         RG-3DC no actor was drawn. An MPOB row whose object owns RAAN entries and has a rest frame (R8, RAGR group 0's
+///         first frame entry through RAAN's flat frame table, <see cref="RedguardSceneSource.ObjectRestFrames" />) places
+///         a still of that frame (<see cref="RedguardSceneMeshes.ResolveFrame" />) at the row's transform, as any object
+///         (R9). Scripts are not run, so every such row is drawn (owner call 7.1, recommendation (a)); a refused animation
+///         table draws the map without actors and says why.
+///     </para>
+///     <para>
 ///         Inspection (<see cref="ModelReadPurpose.Inspection" />) decodes no pixel: the mesh reads, the flats and the
 ///         terrain build their images from record headers alone and never reach the codec, so
 ///         <see cref="SupportsInspectionWithoutPixelDecoding" /> holds.
@@ -149,14 +157,15 @@ public sealed class RedguardSceneModelReader : IModelSourceReader, IModelSourceF
             cancellationToken);
         var (plan, registry) = ReadPlan(store, stem, cancellationToken);
         var terrainSlots = plan.TerrainCandidate is null ? 0 : 1;
-        if ((long)source.PlacementCount + terrainSlots > ModelSceneComposer.MaximumPlacements)
+        if ((long)source.ComposedPlacementCount + terrainSlots > ModelSceneComposer.MaximumPlacements)
         {
             throw new NotSupportedException(string.Create(CultureInfo.InvariantCulture,
-                $"'{fileName}' places {source.PlacementCount} meshes and flats and {terrainSlots} terrain, more than the " +
-                $"composer's {ModelSceneComposer.MaximumPlacements} placements; no mesh companion was loaded."));
+                $"'{fileName}' places {source.ComposedPlacementCount} meshes, actors and flats and {terrainSlots} " +
+                $"terrain, more than the composer's {ModelSceneComposer.MaximumPlacements} placements; no mesh companion " +
+                $"was loaded."));
         }
 
-        var requested = source.MeshNames.Where(RedguardSceneRob.IsSegmentName).ToArray();
+        var requested = source.MeshNames.Concat(source.ActorMeshNames).Where(RedguardSceneRob.IsSegmentName).ToArray();
         var archive = RedguardSceneArchive.Read(store, plan.ArchiveName, requested, cancellationToken);
         var codec = new RedguardSceneTextureCodec(_codec, RedguardSceneMemory.TextureWorkingAllowance,
             cancellationToken);
@@ -178,6 +187,10 @@ public sealed class RedguardSceneModelReader : IModelSourceReader, IModelSourceF
                 if (row.HasMesh && row.MeshStem.Length > 0)
                 {
                     objectMeshes[k] = meshes.Resolve(row.MeshStem);
+                }
+                else if (source.ObjectRestFrames[k] is { } rest)
+                {
+                    objectMeshes[k] = meshes.ResolveFrame(rest.Stem, rest.Frame);
                 }
             }
 
@@ -475,6 +488,7 @@ public sealed class RedguardSceneModelReader : IModelSourceReader, IModelSourceF
                 }
                 : null,
             ["document"] = mesh.Document?.SourceFormat,
+            ["frame"] = mesh.Frame,
             ["placements"] = placements,
             ["resolved"] = mesh.IsResolved,
             ["reason"] = mesh.Reason
@@ -518,7 +532,7 @@ public sealed class RedguardSceneModelReader : IModelSourceReader, IModelSourceF
         }
 
         var placeholders = parts.Meshes.Where(static mesh =>
-            mesh is { IsResolved: true, Origin: RedguardSceneMeshOrigin.Placeholder }).ToList();
+            mesh is { IsResolved: true, Origin: RedguardSceneMeshOrigin.Placeholder, Frame: null }).ToList();
         if (placeholders.Count > 0)
         {
             var uses = parts.StaticMeshes.Concat<RedguardSceneMesh?>(parts.ObjectMeshes)
@@ -526,19 +540,23 @@ public sealed class RedguardSceneModelReader : IModelSourceReader, IModelSourceF
             diagnostics.Add(RedguardSceneDiagnostics.Create(RedguardSceneDiagnostics.PlaceholderKeyframe,
                 string.Create(culture,
                     $"{uses} placement(s) of {placeholders.Count} empty ROB segment(s) are drawn from their loose .3DC: the " +
-                    $"rest pose is the keyframe (frame 0) while the placeholder's bounds row names frame 1 (853 of 853 retail " +
-                    $"map placeholders), the later frames are the .3DC reader's Step pose clip, and its UV and actor-scale " +
-                    $"qualifications stay that reader's diagnostics: " +
+                    $"rest pose is frame 0 while the placeholder's bounds row names frame 1 (853 of 853 retail map " +
+                    $"placeholders; which frame RG.EXE draws for such a row is Open, O-4), the later frames are the .3DC " +
+                    $"reader's Step pose clip, and its UV and actor-scale qualifications stay that reader's diagnostics: " +
                     $"{string.Join(", ", placeholders.Take(16).Select(static mesh => mesh.Name))}")));
         }
 
-        var nonmesh = source.Objects.Count(static row => !row.HasMesh || row.MeshStem.Length == 0);
+        AddActorDiagnostics(diagnostics, parts, culture);
+        var nonmesh = Enumerable.Range(0, source.Objects.Count).Count(k =>
+            source.Objects[k] is var row && (!row.HasMesh || row.MeshStem.Length == 0) &&
+            source.ObjectRestFrames[k] is null);
         if (nonmesh > 0)
         {
             diagnostics.Add(RedguardSceneDiagnostics.Create(RedguardSceneDiagnostics.ObjectsNative,
                 string.Create(culture,
-                    $"{nonmesh} object row(s) name no mesh (markers, emitters, lights, world entries) and are kept in " +
-                    $"{RedguardSceneNativeState.ObjectsKind} until Shared's SceneMarker (SA-L2); none is drawn")));
+                    $"{nonmesh} object row(s) name no mesh and draw no actor (markers, emitters, lights, world entries, " +
+                    $"objects without a rest frame) and are kept in {RedguardSceneNativeState.ObjectsKind} until Shared's " +
+                    $"SceneMarker (SA-L2); none is drawn")));
         }
 
         var unplacedFlats = parts.FlatQuads.Count(static flat => !flat.IsResolved);
@@ -623,8 +641,9 @@ public sealed class RedguardSceneModelReader : IModelSourceReader, IModelSourceF
         {
             diagnostics.Add(RedguardSceneDiagnostics.Create(RedguardSceneDiagnostics.AnimationUndecoded,
                 string.Create(culture,
-                    $"RAGR ({animation} bytes) is not decoded (RE-3): its clips are kept as a native span in " +
-                    $"{RedguardSceneNativeState.MapKind} and no RAGR animation is played")));
+                    $"RAGR ({animation} bytes): only each animated object's group 0 is read, for the frame it first shows " +
+                    $"(R8); its clips are kept as a native span in {RedguardSceneNativeState.MapKind} and no RAGR " +
+                    $"animation is played (actors are stills)")));
         }
 
         // Only images with an original count: a shaded terrain's variants (a world view's) are produced PNGs.
@@ -641,6 +660,59 @@ public sealed class RedguardSceneModelReader : IModelSourceReader, IModelSourceF
         }
 
         return diagnostics;
+    }
+
+    /// <summary>
+    ///     The actor diagnostics: the Information <see cref="RedguardSceneDiagnostics.ActorRestFrames" /> when the map has
+    ///     actor rows, and the Warning <see cref="RedguardSceneDiagnostics.AnimationsUnread" /> when the animation table was
+    ///     refused.
+    /// </summary>
+    private static void AddActorDiagnostics(List<SceneDiagnostic> diagnostics, RedguardSceneParts parts,
+        CultureInfo culture)
+    {
+        var source = parts.Source;
+        if (source.Animations.Reason is { } refused)
+        {
+            diagnostics.Add(RedguardSceneDiagnostics.Create(RedguardSceneDiagnostics.AnimationsUnread,
+                string.Create(culture,
+                    $"the map's animation table (RAHD, RAAN, RAGR) does not read ({refused}), so no actor is drawn")));
+            return;
+        }
+
+        var actorRows = source.ObjectActors.Count(static actor => actor is not null);
+        if (actorRows == 0)
+        {
+            return;
+        }
+
+        var drawn = 0;
+        var stills = new HashSet<RedguardSceneMesh>(ReferenceEqualityComparer.Instance);
+        var reasons = new SortedDictionary<string, int>(StringComparer.Ordinal);
+        for (var k = 0; k < source.Objects.Count; k++)
+        {
+            if (source.ObjectActors[k] is not { } actor)
+            {
+                continue;
+            }
+
+            if (parts.ObjectMeshes[k] is { IsResolved: true } mesh)
+            {
+                drawn++;
+                stills.Add(mesh);
+                continue;
+            }
+
+            var reason = actor.RestFrameReason ?? parts.ObjectMeshes[k]?.Reason ?? "unresolved";
+            reasons[reason] = reasons.GetValueOrDefault(reason) + 1;
+        }
+
+        var missing = string.Join("; ", reasons.Take(8).Select(static pair =>
+            string.Create(CultureInfo.InvariantCulture, $"{pair.Value} x {pair.Key}")));
+        diagnostics.Add(new SceneDiagnostic(RedguardSceneDiagnostics.ActorRestFrames, DocumentText.Raw(string.Create(
+            culture,
+            $"{drawn} actor row(s) drawn at their RAGR group-0 rest frame, {stills.Count} distinct (mesh, frame) stills; " +
+            $"{actorRows - drawn} row(s) without a drawn rest frame{(missing.Length > 0 ? ": " + missing : string.Empty)}; " +
+            $"scripts are not run, so every actor row is drawn")), SceneDiagnosticSeverity.Information));
     }
 
     /// <summary>The u32 row count every chunk of a tag declares, summed (0 when absent or too short to hold one).</summary>

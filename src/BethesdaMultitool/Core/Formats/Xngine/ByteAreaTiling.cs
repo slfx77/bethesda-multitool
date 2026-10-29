@@ -25,7 +25,7 @@ internal readonly record struct ByteAreaOverlap(string Name, int Start, int Cove
 ///     range as its own <c>unclaimed:{start}-{end}</c> area, every overlap, and every area that does not
 ///     fit the length. This is the area-tiling helper the cut-1c plan names (sections 3.3, 4 and 8, slice 4):
 ///     an <c>XnGineMesh</c>'s header areas tile its record with the residue defining <c>unclaimed:*</c>, and a
-///     <c>Redguard3DcFile</c>'s frame blocks tile its file leaving the one <c>unaccounted</c> region.
+///     <c>Redguard3DcFile</c>'s frame blocks tile its file leaving the one <c>cell-index</c> region (RG-3DC C5).
 ///     <para>
 ///         The rule is the gate-1c oracle's M-T tiling (<c>tools/scripts/gate1c/xngine_probe.py</c>,
 ///         <c>area_tiling</c>), restated: areas are visited in start order with a cursor from 0; an area

@@ -20,7 +20,10 @@ for a solid key its palette index and 8-bit colour; ``images`` (one per distinct
 image, in first-use order: the Original range and its SHA-256, the frame-0 indices' SHA-256, the frame and
 image counts, whether frame 0 alone is a derivation) and ``palettes`` (one per distinct palette or
 CMAP+HICL+HTBL triple: the original bytes' SHA-256 (a Battlespire image's HICL, its CMAP only without one), the
-expanded PLTE's SHA-256, the encoding (``rgb8``, ``x555`` or ``vga6``), the tables).
+expanded PLTE's SHA-256, the encoding (``rgb8``, ``x555`` or ``vga6``), the tables); and
+``palette_control`` for a loose Redguard record (``texture_probe.redguard_loose_palette_control``: the
+entries in which the chosen redguard.col and its near miss art_pal.col differ; null elsewhere, or when
+either file is absent).
 
 ``png``: the IHDR fields, the PLTE bytes' SHA-256, whether a tRNS chunk exists, and the SHA-256 of the
 row-major indices after dropping each row's filter byte.
@@ -59,6 +62,7 @@ def extract_mesh(data, plane_header, game, rob_stem, roots):
         "resolutions": rows["resolutions"],
         "images": rows["images"],
         "palettes": palettes,
+        "palette_control": rows["palette_control"],
     }
 
 

@@ -72,7 +72,9 @@ public sealed class Cut1cRedguard3DcTests : IDisposable
 
     /// <summary>
     ///     Hop A7 on all 147 retail files: the payload digest, the frame table (fourth dwords included), the preamble, the
-    ///     unaccounted region, every frame's normal and plane-data digests, the plane list, the stored-UV stream, the
+    ///     cell-index region, every frame's normal and plane-data digests, the plane list, the UV stream's row count (since
+    ///     RG-3DC the stream carries the decoded corner UVs, so its digest DIFFERS from the oracle's stored-slot digest on
+    ///     every file with a textured plane; the decoded words are pinned by Redguard3dcExpanderRetailTests), the
     ///     pose-union triangles per plane, the n-gons whose union differs from the keyframe, and every pose rebuilt as
     ///     integers through <c>PointIndices</c> (keyframe positions, plus narrow deltas or wide absolute positions, each
     ///     with the reader's half turn (x, -y, -z) undone, so a mirror-image reading (x, -y, z) fails the digest of every
@@ -195,10 +197,17 @@ public sealed class Cut1cRedguard3DcTests : IDisposable
         var document = result.Document;
 
         Assert.Equal(file.Sha256, document.SourceProvenance!.Sha256);
+        var originalPath = Path.Combine(RequireRedguard3dart(), file.Entry);
+        var decodedOracle = RunA7(originalPath, decodeUvs: true)[file.Entry]!.AsObject();
+        Assert.Null(decodedOracle["error"]);
+        Assert.Equal(file.Sha256, decodedOracle["payload_sha256"]!.GetValue<string>());
+        var decodedStream = UvStream(document);
+        Assert.Equal(decodedOracle["decoded_uv_stream"]!["rows"]!.GetValue<int>(), decodedStream.Rows);
+        Assert.Equal(decodedOracle["decoded_uv_stream"]!["sha256"]!.GetValue<string>(), decodedStream.Sha256);
         var header = XnGineModelTestSupport.Payload(document, Redguard3DcModelNativeState.HeaderKind);
         Assert.Equal(frames, header["frameCount"]!.GetValue<int>());
         Assert.Equal(wide ? "wide" : "narrow", header["width"]!.GetValue<string>());
-        Assert.Equal(unaccounted, result.Coverage.Elements.Any(e => e.Identity == Redguard3DcModelCoverage.UnaccountedElement));
+        Assert.Equal(unaccounted, result.Coverage.Elements.Any(e => e.Identity == Redguard3DcModelCoverage.CellIndexElement));
         Assert.All(document.Meshes[0].Primitives, p => Assert.Equal(frames - 1, p.MorphTargets.Count));
 
         var clip = Assert.Single(document.Animations);
@@ -530,13 +539,17 @@ public sealed class Cut1cRedguard3DcTests : IDisposable
         return art;
     }
 
-    /// <summary>Runs the A7 driver over a file or directory (one process) and returns its per-file extractions.</summary>
-    private JsonObject RunA7(string input)
+    /// <summary>
+    ///     Runs the A7 driver. The all-file census retains raw fields and poses; each cover file separately opts into
+    ///     the more expensive independent decoded-UV search, whose exact stream is compared before conversion.
+    /// </summary>
+    private JsonObject RunA7(string input, bool decodeUvs = false)
     {
         Assert.SkipWhen(Cut1cOracleProcess.Interpreter is null,
             "hop A7 needs a Python interpreter with numpy on the PATH (python, py -3 or python3).");
         var output = Path.Combine(_directory, "a7-" + Guid.NewGuid().ToString("N") + ".json");
-        var (exitCode, error) = Cut1cOracleProcess.Run("rg3dc_probe_json.py", [input, output],
+        string[] arguments = decodeUvs ? [input, output, "--decode-uv"] : [input, output];
+        var (exitCode, error) = Cut1cOracleProcess.Run("rg3dc_probe_json.py", arguments,
             TestContext.Current.CancellationToken);
         Assert.True(exitCode == 0, $"rg3dc_probe_json.py exited {exitCode}: {error}");
         return JsonNode.Parse(File.ReadAllText(output))!["files"]!.AsObject();
@@ -589,16 +602,17 @@ public sealed class Cut1cRedguard3DcTests : IDisposable
         }
 
         var gap = expected["gap"];
-        var unaccounted = XnGineModelTestSupport.Rows(document, Redguard3DcModelNativeState.UnaccountedKind);
+        var cellIndex = XnGineModelTestSupport.Rows(document, Redguard3DcModelNativeState.CellIndexKind);
         if (gap is null)
         {
-            Check(mismatches, unaccounted.Count == 0, name, "no unaccounted region");
+            Check(mismatches, cellIndex.Count == 0, name, "no cell-index region");
         }
         else
         {
-            var payload = JsonNode.Parse(Assert.Single(unaccounted).PayloadJson)!;
+            var payload = JsonNode.Parse(Assert.Single(cellIndex).PayloadJson)!;
             Check(mismatches, payload["start"]!.GetValue<int>() == gap[0]!.GetValue<int>() &&
-                              payload["length"]!.GetValue<int>() == gap[1]!.GetValue<int>(), name, "unaccounted region");
+                              payload["length"]!.GetValue<int>() == gap[1]!.GetValue<int>(), name, "cell-index region");
+            Check(mismatches, payload["decoded"]!.GetValue<bool>(), name, "cell index decoded");
         }
 
         var planes = XnGineModelTestSupport.Payload(document, XnGineModelNativeState.PlanesKind)["planes"]!.AsArray();
@@ -622,9 +636,10 @@ public sealed class Cut1cRedguard3DcTests : IDisposable
             Check(mismatches, triangles.SequenceEqual(oracleTriangles), name, $"plane {k} triangles");
         }
 
-        var uv = UvStream(document);
-        Check(mismatches, uv.Rows == expected["uv_stream"]!["rows"]!.GetValue<int>() &&
-                          uv.Sha256 == expected["uv_stream"]!["sha256"]!.GetValue<string>(), name, "stored-UV stream");
+        var uv = UvStream(document, restoreRawSlots: true);
+        Check(mismatches, uv.Rows == expected["uv_stream"]!["rows"]!.GetValue<int>(), name, "raw UV stream rows");
+        Check(mismatches, uv.Sha256 == expected["uv_stream"]!["sha256"]!.GetValue<string>(), name,
+            "raw UV stream exactly retained; decoded equality is checked separately on every cover row");
 
         var rule = XnGineModelTestSupport.Payload(document, XnGineModelNativeState.UvRuleKind);
         Check(mismatches, Ints(rule["poseDependentNgonOrdinals"]).SequenceEqual(Ints(expected["union_differs_from_keyframe"])),
@@ -797,10 +812,34 @@ public sealed class Cut1cRedguard3DcTests : IDisposable
     ///     (plane, source corner) ascending, int32 plane, corner and point, then int16 u and v, little-endian. The corners
     ///     come from <see cref="XnGineModelTestSupport.StoredCorners" />: a one-face plane's from its face, a plane whose
     ///     corners repeat a source point from its <c>bmt.xngine.uv-rule</c> entry (none on retail <c>.3DC</c> files).
+    ///     With <paramref name="restoreRawSlots" />, the three retained original slots replace reconstructed values;
+    ///     every textured plane must have exactly one three-slot provenance record.
     /// </summary>
-    private static (int Rows, string Sha256) UvStream(ModelDocument document)
+    private static (int Rows, string Sha256) UvStream(ModelDocument document, bool restoreRawSlots = false)
     {
         var corners = XnGineModelTestSupport.StoredCorners(document);
+        var rawSlots = new Dictionary<int, int[]>();
+        if (restoreRawSlots)
+        {
+            foreach (var row in XnGineModelTestSupport.Rows(document, Redguard3DcModelNativeState.UvWordsKind))
+            {
+                foreach (var plane in JsonNode.Parse(row.PayloadJson)!["planes"]!.AsArray())
+                {
+                    var ordinal = plane!["plane"]!.GetValue<int>();
+                    var slots = Ints(plane["storedSlots"]).ToArray();
+                    Assert.Equal(3, slots.Length);
+                    Assert.True(rawSlots.TryAdd(ordinal, slots), $"Duplicate retained raw UV plane {ordinal}.");
+                }
+            }
+
+            var planes = XnGineModelTestSupport.Payload(document, XnGineModelNativeState.PlanesKind)["planes"]!.AsArray();
+            var textured = planes.Select((plane, ordinal) => (Plane: plane!, Ordinal: ordinal))
+                .Where(static pair => pair.Plane["textureKey"]!.GetValue<uint>() >= 0x100 &&
+                                      pair.Plane["pointCount"]!.GetValue<int>() >= 3)
+                .Select(static pair => pair.Ordinal).ToArray();
+            Assert.Equal(textured, rawSlots.Keys.Order().ToArray());
+        }
+
         using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         var bytes = new byte[16];
         foreach (var ((plane, corner), (point, u, v)) in corners)
@@ -808,8 +847,11 @@ public sealed class Cut1cRedguard3DcTests : IDisposable
             BinaryPrimitives.WriteInt32LittleEndian(bytes, plane);
             BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(4), corner);
             BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(8), point);
-            BinaryPrimitives.WriteInt16LittleEndian(bytes.AsSpan(12), (short)u);
-            BinaryPrimitives.WriteInt16LittleEndian(bytes.AsSpan(14), (short)v);
+            var restored = restoreRawSlots && corner < 3 && rawSlots.TryGetValue(plane, out var slots)
+                ? slots[corner]
+                : unchecked((int)((uint)(ushort)u | ((uint)(ushort)v << 16)));
+            BinaryPrimitives.WriteInt16LittleEndian(bytes.AsSpan(12), unchecked((short)restored));
+            BinaryPrimitives.WriteInt16LittleEndian(bytes.AsSpan(14), unchecked((short)(restored >> 16)));
             hash.AppendData(bytes);
         }
 

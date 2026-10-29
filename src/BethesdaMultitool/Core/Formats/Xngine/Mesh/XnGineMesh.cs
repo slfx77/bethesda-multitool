@@ -35,8 +35,9 @@ internal enum XnGineMeshLayout
 ///             <see cref="Reference" /> applies the reference's packed-UV unfold
 ///             (<see cref="XnGineMesh.UnpackUv" />) to a Daggerfall-layout record whose object id is
 ///             below <see cref="XnGineMesh.PackedUvObjectIdLimit" />. It is the default, so every
-///             legacy caller (the decomposer, the GLB exporter, the viewer, the <c>.3DC</c> keyframe)
-///             reads exactly what it read before the mode existed.
+///             legacy caller (the decomposer, the GLB exporter, the viewer) reads exactly what it read
+///             before the mode existed. A Redguard <c>.3DC</c> frame is parsed <see cref="Stored" /> since
+///             2026-10-28 (<c>Redguard3DcFile.MeshAt</c>): no Redguard record unfolds.
 ///         </item>
 ///         <item>
 ///             <see cref="Stored" /> keeps every value exactly as the record stores it, 14336 and above
@@ -176,7 +177,9 @@ internal sealed class XnGineMesh
     ///     a Daggerfall-layout record with id below <see cref="PackedUvObjectIdLimit" /> (every such value
     ///     is moved by a non-zero multiple of 8192). Measured 2026-09-28: 539 over the 520 ARCH3D records
     ///     below id 905, 0 over the rest (whose 320 fold-range values the gate leaves alone), and 113,017
-    ///     over the 147 Redguard <c>.3DC</c> keyframes, which reach the unfold through their id of 0.
+    ///     over the 147 Redguard <c>.3DC</c> keyframes the former reference-UV keyframe parse unfolded through
+    ///     their id of 0 (retired 2026-10-28: a <c>.3DC</c> frame is now parsed with stored UVs and takes its
+    ///     decoded corner words, <c>Redguard3DcFile.MeshAt</c>).
     /// </summary>
     public required int UnfoldedUvValueCount { get; init; }
 
@@ -252,8 +255,11 @@ internal sealed class XnGineMesh
     ///         <paramref name="suppliedPoints" /> and <paramref name="suppliedNormals" /> replace the
     ///         lists the header points at. Redguard's animated <c>.3DC</c> needs both: its geometry
     ///         is named by a frame table rather than by the header (whose offsets are frame 1's), and
-    ///         it stores no per-plane normal list a <c>.3D</c> reader could use. Everything else —
-    ///         the header, the plane walk and the UV handling — is identical, so it stays shared.
+    ///         its per-frame normals are decoded from the frame's own normal block (RG.EXE's expander
+    ///         0x365D35, <c>Redguard3DcFile.Normals</c>); <c>Redguard3DcFile.MeshAt</c> passes both and
+    ///         then replaces the first three corners' UVs with the words recovered from the stored
+    ///         gradients (<see cref="WithCornerUvs" />). Everything else (the header, the plane walk and
+    ///         the UV handling) is identical, so it stays shared.
     ///     </para>
     ///     <para>
     ///         <paramref name="uvHandling" /> selects whether the first three corners' UVs take the
@@ -421,6 +427,98 @@ internal sealed class XnGineMesh
     public ByteAreaTiling Tiling()
     {
         return ByteAreaTiling.Compute(RecordLength, DeclaredAreas());
+    }
+
+    /// <summary>
+    ///     A copy of the mesh whose plane <c>k</c> takes the UVs of <c>corners[k]</c> on its first
+    ///     <c>corners[k].Length</c> corners (each corner keeps its point index; every later corner keeps its stored
+    ///     values), or is shared unchanged when <c>corners[k]</c> is null. Every other property is shared. Only
+    ///     Redguard's <c>.3DC</c> calls it (<c>Redguard3DcFile.MeshAt</c>): its corner-1 and corner-2 UV slots hold
+    ///     what RG.EXE's 0x348CB0 wrote there (the plane distance and a plane-data pointer), not UVs, and its corner-0
+    ///     slot is stored shifted left 4 (0x34817F), so the words a <c>.3D</c> reader would take from them are
+    ///     replaced by the decoded corner 0 and the recovered corner-1 and corner-2 words. No Daggerfall or Battlespire
+    ///     reading changes.
+    /// </summary>
+    /// <param name="corners">One entry per plane: the replacement UVs of its first corners, or null to keep the plane.</param>
+    /// <returns>The copy.</returns>
+    /// <exception cref="ArgumentException">
+    ///     The list does not hold one entry per plane, or an entry holds more UVs than its plane has corners.
+    /// </exception>
+    internal XnGineMesh WithCornerUvs(IReadOnlyList<(int U, int V)[]?> corners)
+    {
+        ArgumentNullException.ThrowIfNull(corners);
+        if (corners.Count != Planes.Count)
+        {
+            throw new ArgumentException(
+                $"Mesh {ObjectId}: {corners.Count} corner UV entries for {Planes.Count} planes.", nameof(corners));
+        }
+
+        var planes = new XnGinePlane[Planes.Count];
+        for (var k = 0; k < planes.Length; k++)
+        {
+            var plane = Planes[k];
+            if (corners[k] is not { } replacement)
+            {
+                planes[k] = plane;
+                continue;
+            }
+
+            if (replacement.Length > plane.Points.Count)
+            {
+                throw new ArgumentException(
+                    $"Mesh {ObjectId}: plane {k} has {plane.Points.Count} corners, fewer than its {replacement.Length} UVs.",
+                    nameof(corners));
+            }
+
+            var points = new XnGinePlanePoint[plane.Points.Count];
+            for (var q = 0; q < points.Length; q++)
+            {
+                var corner = plane.Points[q];
+                points[q] = q < replacement.Length
+                    ? new XnGinePlanePoint(corner.PointIndex, replacement[q].U, replacement[q].V)
+                    : corner;
+            }
+
+            planes[k] = new XnGinePlane
+            {
+                Index = plane.Index,
+                Unknown1 = plane.Unknown1,
+                TextureBits = plane.TextureBits,
+                TextureKey = plane.TextureKey,
+                TextureArchive = plane.TextureArchive,
+                TextureRecord = plane.TextureRecord,
+                HeaderTail = plane.HeaderTail,
+                Normal = plane.Normal,
+                Points = points,
+                PlaneData = plane.PlaneData
+            };
+        }
+
+        return new XnGineMesh
+        {
+            ObjectId = ObjectId,
+            Layout = Layout,
+            UvHandling = UvHandling,
+            UnfoldedUvValueCount = UnfoldedUvValueCount,
+            Version = Version,
+            VersionTag = VersionTag,
+            Radius = Radius,
+            PlaneDataOffset = PlaneDataOffset,
+            ObjectDataOffset = ObjectDataOffset,
+            ObjectDataCount = ObjectDataCount,
+            Unknown2 = Unknown2,
+            Unknown3 = Unknown3,
+            PointListOffset = PointListOffset,
+            NormalListOffset = NormalListOffset,
+            PlaneListOffset = PlaneListOffset,
+            PlaneListEnd = PlaneListEnd,
+            RecordLength = RecordLength,
+            Points = Points,
+            Planes = planes,
+            UniqueTextures = UniqueTextures,
+            Min = Min,
+            Max = Max
+        };
     }
 
     /// <summary>Reads one plane's header and points, advancing <paramref name="position" />.</summary>

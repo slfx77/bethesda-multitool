@@ -13,8 +13,20 @@ internal static class RedguardSceneDiagnostics
     /// <summary>Statics or objects whose mesh resolves to nothing (absent, unsafe, unreadable, or a missing loose file).</summary>
     public const string MeshUnresolved = "bmt.redguard.rgm.mesh-unresolved";
 
-    /// <summary>Empty ROB segments placed through their loose .3DC (keyframe rest pose; the placeholder bounds name frame 1).</summary>
+    /// <summary>
+    ///     Empty ROB segments a row naming the placeholder places through their loose .3DC (frame 0; the placeholder bounds
+    ///     name frame 1, O-4). An actor's still is reported by <see cref="ActorRestFrames" /> instead.
+    /// </summary>
     public const string PlaceholderKeyframe = "bmt.redguard.rgm.placeholder-keyframe";
+
+    /// <summary>
+    ///     Information: the actor rows drawn as stills of their RAGR group-0 rest frame (RG-3DC R8, R9), the distinct
+    ///     stills, and the rows without one with their reasons; scripts are not run.
+    /// </summary>
+    public const string ActorRestFrames = "bmt.redguard.rgm.actor-rest-frames";
+
+    /// <summary>The map's animation table (RAHD, RAAN, RAGR) does not read, so no actor is drawn.</summary>
+    public const string AnimationsUnread = "bmt.redguard.rgm.animations-unread";
 
     /// <summary>Flats whose texture key resolves to nothing.</summary>
     public const string FlatUnresolved = "bmt.redguard.rgm.flat-unresolved";
@@ -62,7 +74,7 @@ internal static class RedguardSceneDiagnostics
     /// <summary>WORLD.INI is missing or unreadable, so the map is treated as unregistered.</summary>
     public const string RegistryUnavailable = "bmt.redguard.rgm.registry-unavailable";
 
-    /// <summary>Object rows without a mesh (markers, emitters, lights, world entries) are kept as native rows.</summary>
+    /// <summary>Object rows that name no mesh and draw no actor (markers, emitters, lights, world entries) are kept as native rows.</summary>
     public const string ObjectsNative = "bmt.redguard.rgm.objects-native";
 
     /// <summary>The map's lights are kept as native rows (SA-L1).</summary>
@@ -77,7 +89,10 @@ internal static class RedguardSceneDiagnostics
     /// <summary>Collision spheres (RAVC) are kept as native spans; the collision layer is empty.</summary>
     public const string CollisionNative = "bmt.redguard.rgm.collision-native";
 
-    /// <summary>The RAGR chunk is not decoded (RE-3); it is kept as a native span.</summary>
+    /// <summary>
+    ///     The RAGR chunk: only each animated object's group 0 is read (the rest frame, RG-3DC R8); its clips are kept as a
+    ///     native span and none is played. The code keeps its pre-RG-3DC spelling.
+    /// </summary>
     public const string AnimationUndecoded = "bmt.redguard.rgm.ragr-undecoded";
 
     /// <summary>Textures used by several placed documents are carried once per document.</summary>

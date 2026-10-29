@@ -350,11 +350,17 @@ public static class ClassicCommand
                 scene.MissingNames.Count, Markup.Escape(string.Join(", ", scene.MissingNames.Take(12))));
         }
 
-        // An empty ROB placeholder stands for the loose .3DC of its name, drawn in its keyframe pose with the
-        // reference UVs. Both are approximations, so say so; the GUI's 3D level pane shows the same line.
+        // An empty ROB placeholder stands for the loose .3DC of its name, drawn at frame 0 with its recovered UVs
+        // (the frame is an approximation, O-4), and an actor row draws a still of its RAGR rest frame; say so. The
+        // GUI's 3D level pane shows the same lines.
         if (level.LooseKeyframeNote is { } looseNote)
         {
             AnsiConsole.MarkupLine("  {0}", Markup.Escape(looseNote));
+        }
+
+        if (level.ActorNote is { } actorNote)
+        {
+            AnsiConsole.MarkupLine("  {0}", Markup.Escape(actorNote));
         }
 
         if (level.Flats.MissingTextures.Count > 0)
@@ -1255,25 +1261,43 @@ public static class ClassicCommand
         return Path.GetFileName(path).EndsWith(".3DC", StringComparison.OrdinalIgnoreCase);
     }
 
-    /// <summary>Describes one animated Redguard mesh: its keyframe, plus the pose stack.</summary>
+    /// <summary>Describes one animated Redguard mesh: frame 0, the pose stack, the cell index and the UV recovery.</summary>
     private static void Run3dcMeshInfo(string path)
     {
         var name = Path.GetFileName(path);
-        var file = Redguard3DcFile.Parse(File.ReadAllBytes(path), name);
+        PrintRedguard3Dc(name, Redguard3DcFile.Parse(File.ReadAllBytes(path), name));
+    }
 
+    /// <summary>The <c>classic mesh info</c> lines of one parsed <c>.3DC</c>.</summary>
+    private static void PrintRedguard3Dc(string name, Redguard3DcFile file)
+    {
         PrintXnGineMesh(name, file.KeyframeMesh);
         AnsiConsole.MarkupLine(
-            "  frames {0} ({1}), frame record {2} dwords, unaccounted region {3:N0} bytes",
+            "  frames {0} ({1}), frame record {2} dwords, flags 0x{3:X4}, key frame {4}, delta shift {5}",
             file.FrameCount,
-            file.WideFrames ? "32-bit poses" : "16-bit deltas from the keyframe",
+            file.WideFrames ? "32-bit poses" : "16-bit deltas from the key frame",
             file.FrameRecordDwords,
-            file.UnaccountedLength);
+            file.PreambleFlags,
+            file.KeyFrameIndex,
+            file.WideFrames ? 0 : file.DeltaShift);
+        AnsiConsole.MarkupLine(file.CellIndex is { } index
+            ? string.Create(CultureInfo.InvariantCulture,
+                $"  cell index {index.Cells.Count} cells, {index.Length:N0} bytes; face-query count {index.DeclaredCount}")
+            : string.Create(CultureInfo.InvariantCulture,
+                $"  cell index {file.CellIndexLength:N0} bytes, not decoded: {Markup.Escape(file.CellIndexReason ?? string.Empty)}"));
+        var words = file.UvWords;
+        AnsiConsole.MarkupLine(
+            "  UV words: {0} of {1} textured planes exact on every frame, {2} partial, {3} unrecovered; {4:N0} of {5:N0} plane-frames reproduced",
+            words.ExactPlanes, words.TexturedPlanes, words.PartialPlanes, words.UnrecoveredPlanes,
+            words.ReproducedPlaneFrames, words.ValidPlaneFrames);
     }
 
     /// <summary>
-    ///     Exports an animated mesh's keyframe to GLB, untextured: the <c>.3DC</c> UV encoding is undecoded. The
-    ///     Assets pane draws the same keyframe and shows the same note (<see cref="Redguard3DcFile.KeyframePoseNote" />),
-    ///     so neither route claims a textured <c>.3DC</c>.
+    ///     Exports an animated mesh's frame 0 to GLB, TEXTURED as a loose <c>.3D</c> is (RG-3DC): through its UV words
+    ///     recovered from the stored gradients, <c>3dart\TEXTURE.nnn</c> and the standalone palette
+    ///     (<see cref="RedguardLevelLoader.ResolveStandalonePalette" />, RG.EXE's startup palette REDGUARD.COL first) when
+    ///     <c>WORLD.INI</c> is found above the file; bare, saying why, when it is not. The Assets pane draws the same frame
+    ///     and shows the same note (<see cref="Redguard3DcFile.PoseNote" />).
     /// </summary>
     private static void Run3dcMeshExport(string path, string outputDir)
     {
@@ -1281,11 +1305,37 @@ public static class ClassicCommand
         var file = Redguard3DcFile.Parse(File.ReadAllBytes(path), name);
         var decomposed = XnGineMeshDecomposer.Decompose(file.KeyframeMesh);
         var outputPath = Path.Combine(outputDir, Path.GetFileNameWithoutExtension(name).ToUpperInvariant() + ".glb");
-        XnGineMeshGlbExporter.Write(decomposed, outputPath);
+        var dataRoot = RedguardLevelLoader.FindDataRoot(path);
+        if (dataRoot is null)
+        {
+            XnGineMeshGlbExporter.Write(decomposed, outputPath);
+            PrintRedguard3Dc(name, file);
+            AnsiConsole.MarkupLine(
+                "[green]Wrote[/] {0} [grey](untextured: no WORLD.INI above the file, so neither 3dart\\TEXTURE.nnn nor a palette can be found; {1})[/]",
+                Markup.Escape(outputPath), Markup.Escape(file.PoseNote(0)));
+            return;
+        }
 
-        Run3dcMeshInfo(path);
-        AnsiConsole.MarkupLine("[green]Wrote[/] {0} [grey]({1})[/]",
-            Markup.Escape(outputPath), Markup.Escape(file.KeyframePoseNote));
+        var palette = RedguardLevelLoader.ResolveStandalonePalette(dataRoot);
+        var textures = RedguardLevelLoader.OpenTextures(dataRoot, palette);
+        var textured = 0;
+        XnGineMeshGlbExporter.Write(decomposed, outputPath, (textureArchive, record) =>
+        {
+            var png = textures.Resolve(textureArchive, record);
+            if (png is not null)
+            {
+                textured++;
+            }
+
+            return png;
+        });
+
+        PrintRedguard3Dc(name, file);
+        AnsiConsole.MarkupLine(
+            "[green]Wrote[/] {0} [grey]({1} of {2} materials textured through {3}; palette {4}; {5})[/]",
+            Markup.Escape(outputPath), textured, decomposed.SubMeshes.Count,
+            textures.UsesFxArt ? "fxart TEXBSI sets over 3dart\\TEXTURE.nnn" : "3dart\\TEXTURE.nnn",
+            Markup.Escape(palette.Origin), Markup.Escape(file.PoseNote(0)));
     }
 
     /// <summary>True for a Van Buren <c>.grp</c> archive — the extension gates the (magic-less) tiling probe.</summary>

@@ -31,12 +31,15 @@ extraction (or ``{"error": message}`` when the probe refuses the file) carrying:
   ``(K0, K(i), K(i+1))``;
 - ``union_differs_from_keyframe``: the n-gons whose pose-independent kept list differs from the keyframe's own, and
   ``pose_dependent_ngons``: the n-gons some pose keeps differently from the keyframe (``rg3dc_probe``);
-- ``uv_stream``: the stored-UV stream's row count and SHA-256 (``xngine_probe.uv_field_stream``);
+- ``uv_stream``: the original stored-UV stream's row count and SHA-256 (never overwritten);
+- with explicit ``--decode-uv``: ``decoded_planes``, ``decoded_uv_stream`` and
+  ``uv_recovery``, independently reconstructed by R4/R5. No rasterizer equivalence is asserted;
 - ``walk_as_3d_trap``: what a static ``.3D`` walk of the same bytes would read (``rg3dc_probe.walk_as_3d_trap``).
 
 Shares no code with BMT's C# readers; see ``rg3dc_probe.py`` and ``xngine_probe.py`` for the restated layouts.
 """
 
+import argparse
 import hashlib
 import json
 import os
@@ -49,8 +52,8 @@ import rg3dc_probe  # noqa: E402
 import xngine_probe  # noqa: E402
 
 
-def extract(data):
-    """The JSON-ready A7 extraction of one ``.3DC`` file."""
+def extract(data, decode_uv=False):
+    """A7 raw/pose extraction; expensive independent UV search is explicitly requested."""
     parsed = rg3dc_probe.parse(data)
     poses = parsed["poses"]
     planes = parsed["planes"]
@@ -96,7 +99,14 @@ def extract(data):
     differs = [index for index, order in kept["union_kept"].items() if order != kept["keyframe_kept"][index]]
     rows, uv_sha = xngine_probe.uv_field_stream(planes)
     gap = parsed["gap"]
-    return {
+    unreferenced_bytes = bytearray()
+    for index in unreferenced:
+        unreferenced_bytes.extend(struct.pack('<i', index))
+        for f, record in enumerate(parsed['table']):
+            size = 12 if width == 'wide' or f == parsed['key_frame_applied'] else 6
+            offset = record[0] + size * index
+            unreferenced_bytes.extend(data[offset:offset + size])
+    result = {
         "payload_sha256": parsed["payload_sha256"],
         "length": len(data),
         "tag": parsed["header"]["tag"],
@@ -112,10 +122,15 @@ def extract(data):
         "table": parsed["table"],
         "unaccounted": parsed["unaccounted"],
         "gap": list(gap) if gap else None,
+        "flags": parsed['flags'], "key_frame": parsed['key_frame'],
+        "key_frame_applied": parsed['key_frame_applied'], "delta_shift": parsed['delta_shift'],
+        "absolute_targets": parsed['absolute_targets'], "cell_index": parsed['cell_index'],
         "referenced_points": referenced,
         "unreferenced_points": parsed["point_count"] - len(referenced),
         "unreferenced_poses": [{"point": index, "poses": [list(pose[index]) for pose in poses]}
                                for index in unreferenced],
+        "unreferenced_sha256": xngine_probe.sha256_hex(unreferenced_bytes),
+        "cell_index_sha256": xngine_probe.sha256_hex(data[gap[0]:gap[0] + gap[1]]) if gap else None,
         "pose_sha256": pose_digests,
         "keyframe": [list(p) for p in poses[0]],
         "normals_sha256": normals,
@@ -126,13 +141,26 @@ def extract(data):
         "uv_stream": {"rows": len(rows), "sha256": uv_sha},
         "walk_as_3d_trap": rg3dc_probe.walk_as_3d_trap(data, parsed),
     }
+    if decode_uv:
+        import rg3dc_uv_oracle
+        recovery = rg3dc_uv_oracle.recover(data, parsed)
+        decoded_planes = [dict(plane, corners=recovery['planes'][index]['corners'])
+                          for index, plane in enumerate(plane_rows)]
+        decoded_rows, decoded_sha = xngine_probe.uv_field_stream(decoded_planes)
+        result['decoded_planes'] = decoded_planes
+        result['decoded_uv_stream'] = {'rows': len(decoded_rows), 'sha256': decoded_sha}
+        result['uv_recovery'] = {key: value for key, value in recovery.items() if key != 'planes'}
+    return result
 
 
 def main(argv):
-    if len(argv) != 3:
-        sys.stderr.write("usage: rg3dc_probe_json.py <file-or-directory> <output.json>\n")
-        return 2
-    source = argv[1]
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('source')
+    parser.add_argument('output')
+    parser.add_argument('--decode-uv', action='store_true',
+                        help='perform the independently specified R5 search; may be expensive on a whole directory')
+    options = parser.parse_args(argv[1:])
+    source = options.source
     if os.path.isdir(source):
         names = sorted((n for n in os.listdir(source) if n.upper().endswith(".3DC")), key=str.upper)
         paths = [(n, os.path.join(source, n)) for n in names]
@@ -143,10 +171,10 @@ def main(argv):
         with open(path, "rb") as handle:
             data = handle.read()
         try:
-            files[name] = extract(data)
+            files[name] = extract(data, decode_uv=options.decode_uv)
         except xngine_probe.ProbeError as error:
             files[name] = {"error": str(error)}
-    with open(argv[2], "w", encoding="utf-8", newline="\n") as handle:
+    with open(options.output, "w", encoding="utf-8", newline="\n") as handle:
         json.dump({"files": files}, handle, separators=(",", ":"))
     return 0
 

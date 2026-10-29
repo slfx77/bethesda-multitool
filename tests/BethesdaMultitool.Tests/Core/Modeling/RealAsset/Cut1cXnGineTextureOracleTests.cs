@@ -20,8 +20,8 @@ namespace BethesdaMultitool.Tests.Core.Modeling.RealAsset;
 ///     the independent Python oracle <c>tools/scripts/gate1c/texture_probe_json.py</c> (<c>texture_probe.py</c>), which
 ///     resolves each texture key on its own: the companion file and where it is looked for, the Original byte range of a
 ///     TEXTURE record (the descriptor to the end its headers imply) or the whole BSI entry and its SHA-256, the decoded
-///     frame-0 indices, the palette rule (ART_PAL.COL; WORLD.INI, then the stem, then art_pal.col; the image's own HICL,
-///     its CMAP only without one) and the palette expansion (8-bit RGB copied; an HICL entry t = word t &gt;&gt; 1 shifted
+///     frame-0 indices, the palette rule (ART_PAL.COL; WORLD.INI, then the stem, then art_pal.col; a loose Redguard mesh's
+///     redguard.col, then art_pal.col (RG-3DC R7); the image's own HICL, its CMAP only without one) and the palette expansion (8-bit RGB copied; an HICL entry t = word t &gt;&gt; 1 shifted
 ///     right one bit, read x555 and bit-replicated; 6-bit VGA bit-replicated), and the solid colors (sets 000/001 as
 ///     palette index r or 128 + r; Battlespire keys at or above 0xFFF00000 as x555). The reader's PNG payload is judged
 ///     twice without its encoder: its chunks are read back here, and the oracle decodes it with zlib alone.
@@ -79,6 +79,16 @@ public sealed class Cut1cXnGineTextureOracleTests : IAsyncDisposable
         var failures = Compare(read.Result.Document, probe, file.ToString());
         Assert.True(failures.Count == 0,
             $"{file}: {failures.Count} A4x difference(s):{Environment.NewLine}{string.Join(Environment.NewLine, failures)}");
+
+        // The loose Redguard rule's control (RG-3DC R7): where the oracle took redguard.col for a loose mesh that binds a
+        // palette, its near miss art_pal.col must differ on some entry (retail 3dart: 254 of 256), or the palette
+        // comparison above could not tell the rule from the former one.
+        if (probe["palette_control"] is JsonObject control && probe["palettes"]!.AsArray().Count > 0)
+        {
+            var differing = control["differing_entries"]!.GetValue<int>();
+            Assert.True(differing > 0,
+                $"{file}: {control["chosen"]} and {control["rival"]} agree on every entry, so the loose rule is not tested");
+        }
     }
 
     [Fact]

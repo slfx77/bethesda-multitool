@@ -61,8 +61,16 @@ internal static class RedguardSceneFormat
             new ModelStaticAdmissionRule("bmt.redguard.rgm.placeholders",
                 "a ROB segment of size 0 (an empty placeholder)",
                 "the loose 3dart .3DC of the same name, read by bmt.redguard.3dc under the placeholder's ROB facts (the map " +
-                "palette); its keyframe is the rest pose and its later frames a Step pose clip; a nonempty segment never " +
-                "falls back to a loose file"),
+                "palette), textured through its recovered UV words: for a row naming the placeholder its frame 0 with the " +
+                "later frames a Step pose clip, for an actor row a still of its rest frame; a nonempty segment never falls " +
+                "back to a loose file"),
+            new ModelStaticAdmissionRule("bmt.redguard.rgm.actors",
+                "an MPOB row that names no mesh whose RAHD object (matched by label) owns RAAN animation meshes",
+                "one placement, at the row's transform as any object, of a still of the frame RG.EXE first shows: RAGR " +
+                "group 0's first kind-0 entry through RAAN's flat frame table (RG-3DC R8; 0x9225D, 0x1A0D7, 0x1A434), the " +
+                "mesh resolved through the map's ROB (an empty placeholder: its loose .3DC at that frame; an inline segment: " +
+                "frame 0 only); scripts are not run, so every such row is drawn; a row without a rest frame, or a map whose " +
+                "animation table does not read, stays a native row"),
             new ModelStaticAdmissionRule("bmt.redguard.rgm.flats",
                 "an MPSF flat whose TEXTURE.nnn record resolves to an image or a solid swatch",
                 "a double-sided, full-bright (unlit) quad of the record's frame 0 through the map palette, as RG.EXE draws an " +
@@ -87,7 +95,8 @@ internal static class RedguardSceneFormat
             new ModelStaticAdmissionRule("bmt.redguard.rgm.native",
                 "the RAHD object table and every other chunk (scripts, strings, ropes, mesh sizes, navigation graphs, " +
                 "collision spheres, RAGR)",
-                "kept in the bmt.redguard.rgm.map native row (raw bytes with full native detail); RAGR is not decoded (RE-3)")
+                "kept in the bmt.redguard.rgm.map native row (raw bytes with full native detail); of RAGR only each " +
+                "animated object's group 0 is read (the rest frame), and no clip is played")
         ]);
 
     /// <summary>

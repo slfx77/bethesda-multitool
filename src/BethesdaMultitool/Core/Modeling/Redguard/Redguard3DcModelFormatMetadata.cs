@@ -123,9 +123,10 @@ internal static class Redguard3DcModelFormatMetadata
                 "Every read",
                 "Acceptance is exact tiling (Redguard3DcFile): the header, the frame block and table, the plane list and " +
                 "every frame's point, normal and plane-data block cover the file with no overlap and at most the one " +
-                "region the frame block declares. The frame width (int16 deltas or int32 poses) is the reading that " +
-                "tiles; a stack that tiles neither way is invalid data. The header's +24/+48/+52 offsets are never used " +
-                "(they are frame 1's on wide files only)."),
+                "region the frame block declares (the face query's cell index, C5). The frame width is the preamble " +
+                "flags' bit 0 (narrow: 3-dword records, int16 deltas; wide: 4-dword records, int32 poses; RG.EXE's " +
+                "expander 0x365D35), and a stack whose record width contradicts its flags is invalid data (no retail " +
+                "file). The header's +24/+48/+52 offsets are never used (they are frame 1's on wide files only)."),
             new ModelStaticAdmissionRule("v2.5",
                 "Tag v2.5 with the .3DC shape",
                 string.Create(culture,
@@ -140,17 +141,20 @@ internal static class Redguard3DcModelFormatMetadata
                 "NotAModel."),
             new ModelStaticAdmissionRule("poses",
                 "Every read",
-                "The keyframe (frame 0, int32 points) is the base geometry, mapped as a static .3D is (the half turn " +
-                "about X, (X, -Y, -Z), faces in stored corner order, split vertices with explicit source points, " +
-                "xngine.uv16 and xngine.plane). Frames 1 to N-1 become morph targets named 'pose NNN' on every " +
-                "primitive, under the same half turn: a narrow file's int16 deltas exactly as PositionDeltas (added to " +
-                "the keyframe, never accumulated frame to frame), a wide file's int32 poses exactly as " +
-                "AbsolutePositions. A corner is kept when the reference corner test keeps it in any pose."),
+                "Frame 0 is the base geometry, mapped as a static .3D is (the half turn about X, (X, -Y, -Z), faces in " +
+                "stored corner order, split vertices with explicit source points, xngine.uv16 and xngine.plane). A " +
+                "narrow file's frames are its key frame (word +0xE, int32 points) plus each frame's int16 deltas shifted " +
+                "left by byte +0x17, never accumulated frame to frame (C2). Frames 1 to N-1 become morph targets named " +
+                "'pose NNN' on every primitive, under the same half turn: with key frame 0 and shift 0 (every retail " +
+                "narrow file) a narrow file's int16 deltas exactly as PositionDeltas, else the expanded poses as " +
+                "AbsolutePositions, and a wide file's int32 poses exactly as AbsolutePositions. A corner is kept when " +
+                "the reference corner test keeps it in any pose."),
             new ModelStaticAdmissionRule("normals",
                 "Every read",
                 "Flat on both widths (plan decision D4): vertex normals (0, 0, 0) with Flat provenance and no normal " +
-                "deltas. The wide files' authored per-pose normal blocks and the narrow files' undecoded 4-byte blocks " +
-                "are native state."),
+                "deltas. The per-pose normal blocks are decoded (R3: wide int32 triples, narrow three sign-extended " +
+                "10-bit fields, x bits 20..29) and kept as native state; a still (one frame of an actor row) lights with " +
+                "its frame's normals rescaled to unit length (Approximated)."),
             new ModelStaticAdmissionRule("clip",
                 "A stack of two or more frames",
                 string.Create(culture,
@@ -165,12 +169,16 @@ internal static class Redguard3DcModelFormatMetadata
                     $"stack has no clip.")),
             new ModelStaticAdmissionRule("uvs",
                 "Every read",
-                "The .3DC UV encoding is not decoded (plan decision D3): xngine.uv16 keeps the stored values, the portable " +
-                "UVs apply the .3D reference rule without the packed-UV unfold over a 64-texel fallback, and no texture " +
-                "is bound: a textured key's material is a placeholder named TEXTURE.aaa#r, stated by a diagnostic. A " +
-                "solid key of sets 000 and 001 takes palette index r or 128 + r as its base color factor (which needs no " +
-                "UV), from the typed palette of the .3D reader's Redguard rule: a ROB's map palette, else art_pal.col " +
-                "(Assumed for a loose file)."),
+                "RG.EXE's .3DC UVs (RG-3DC): corner 0's slot holds its UV dword shifted left 4 (0x34817F), decoded by an " +
+                "arithmetic shift right 4; corners 1 and 2 hold P0.N and a plane-data pointer (0x348CB0), not UVs, so " +
+                "their words are recovered from each frame's stored u and v gradients by inverting the builder " +
+                "0x348363 (one shared pair per plane and component; stages 1 to 4, exact reproduction the acceptance). " +
+                "xngine.uv16 carries those decoded and recovered values, the portable UVs apply the .3D reference rule " +
+                "to them without the packed-UV unfold, and a textured key binds its TEXTURE.nnn record's image as a .3D's " +
+                "does. A solid key of sets 000 and 001 takes palette index r or 128 + r as its base color factor. The " +
+                "palette is a ROB's map palette, else redguard.col (RG.EXE's startup palette, a stated choice for a loose " +
+                "file), else art_pal.col (Assumed). The per-vertex UVs are interpolated (RG.EXE's span arithmetic is not " +
+                "traced, C3c)."),
             new ModelStaticAdmissionRule("units",
                 "Every read",
                 string.Create(culture,

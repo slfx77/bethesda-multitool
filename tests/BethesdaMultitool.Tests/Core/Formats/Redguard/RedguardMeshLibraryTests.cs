@@ -206,11 +206,43 @@ public sealed class RedguardMeshLibraryTests : IDisposable
         var note = RedguardMeshLibrary.DescribeLooseKeyframes(library.Origins);
         Assert.NotNull(note);
         Assert.StartsWith("1 empty ROB placeholder(s)", note, StringComparison.Ordinal);
-        Assert.Contains("keyframe pose (frame 0; placeholder bounds: frame 1)", note,
-            StringComparison.Ordinal);
-        Assert.Contains("reference UVs", note, StringComparison.Ordinal);
+        Assert.Contains("loose .3DC frame 0 (placeholder bounds: frame 1)", note, StringComparison.Ordinal);
+        Assert.Contains("UVs recovered", note, StringComparison.Ordinal);
+        Assert.DoesNotContain("reference UVs", note, StringComparison.Ordinal);
         Assert.EndsWith(": wagon.3dc", note, StringComparison.Ordinal);
         Assert.DoesNotContain("CRATE", note, StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    ///     RG-3DC R9: <see cref="RedguardMeshLibrary.ResolveFrame" /> draws one frame of a placeholder's loose
+    ///     <c>.3DC</c>: frame 1 is the keyframe plus +256 on every X, so (1, 0, 0), (3, 0, 0) and (1, 2, 0) in world units.
+    ///     The still's origin is keyed <c>WAGON@1</c> and the note lists it as <c>wagon.3dc@1</c>. Near misses: frame 0's
+    ///     positions (what <see cref="RedguardMeshLibrary.Resolve" /> gives) differ; a frame past the file's two is a
+    ///     failure with its reason, not an exception; an inline segment has frame 0 only.
+    /// </summary>
+    [Fact]
+    public void ResolveFrame_DrawsTheNamedFrameOfTheLooseFile_AndRefusesAFramePastIt()
+    {
+        WriteLoose("wagon.3dc", Animated(44, 2));
+        using var library = Open(("WAGON", PlaceholderType, NoPayload), ("CRATE", 0, Inline(24, 3)));
+
+        var still = library.ResolveFrame("WAGON", 1);
+
+        Assert.NotNull(still);
+        Vector3[] frameOne = [new(1, 0, 0), new(1, 2, 0), new(3, 0, 0)];
+        Assert.Equal(frameOne, Positions(still));
+        Assert.NotEqual(Positions(library.Resolve("WAGON")!), Positions(still));
+        Assert.Same(still, library.ResolveFrame("WAGON", 1));
+        Assert.Equal(new RedguardMeshOrigin(RedguardMeshSource.LooseAnimatedStill, "wagon.3dc"),
+            library.Origins["WAGON@1"]);
+        var note = RedguardMeshLibrary.DescribeLooseKeyframes(library.Origins);
+        Assert.EndsWith("1 actor still(s) at their RAGR rest frame, UVs recovered: wagon.3dc@1", note,
+            StringComparison.Ordinal);
+
+        Assert.Null(library.ResolveFrame("WAGON", 2));
+        Assert.Contains("holds 2 frames", library.Failures["WAGON@2"], StringComparison.Ordinal);
+        Assert.NotNull(library.ResolveFrame("CRATE", 0));
+        Assert.Null(library.ResolveFrame("CRATE", 1));
     }
 
     [Fact]
@@ -248,6 +280,35 @@ public sealed class RedguardMeshLibraryTests : IDisposable
         Assert.Null(library.Resolve("STRAY"));
         Assert.Empty(library.Failures);
         Assert.Empty(library.Origins);
+    }
+
+    /// <summary>
+    ///     The token <see cref="RedguardMeshLibrary.Open" /> is given reaches every resolution (review RG3DC-P6: the level
+    ///     pane passes its own, so a superseded preview stops before or inside a loose file's UV-word recovery): a
+    ///     canceled token throws from <see cref="RedguardMeshLibrary.Resolve" /> and
+    ///     <see cref="RedguardMeshLibrary.ResolveFrame" /> and records no failure or origin. Near miss: the same archive
+    ///     opened with a live token resolves both.
+    /// </summary>
+    [Fact]
+    public void Resolve_ObservesTheTokenTheLibraryWasOpenedWith()
+    {
+        WriteLoose("wagon.3dc", Animated(44, 2));
+        var path = Path.Combine(ArtDirectory, RobName);
+        File.WriteAllBytes(path, Rob([("WAGON", PlaceholderType, NoPayload)]));
+        using var canceled = new CancellationTokenSource();
+        canceled.Cancel();
+
+        using (var library = RedguardMeshLibrary.Open(path, _dataRoot, canceled.Token))
+        {
+            Assert.Throws<OperationCanceledException>(() => library.Resolve("WAGON"));
+            Assert.Throws<OperationCanceledException>(() => library.ResolveFrame("WAGON", 1));
+            Assert.Empty(library.Failures);
+            Assert.Empty(library.Origins);
+        }
+
+        using var live = RedguardMeshLibrary.Open(path, _dataRoot, TestContext.Current.CancellationToken);
+        Assert.NotNull(live.Resolve("WAGON"));
+        Assert.NotNull(live.ResolveFrame("WAGON", 1));
     }
 
     private RedguardMeshLibrary Open(params (string Name, uint Type, byte[] Payload)[] segments)
@@ -315,7 +376,8 @@ public sealed class RedguardMeshLibraryTests : IDisposable
     ///     A two-frame "narrow" <c>.3DC</c> that tiles exactly: the 64-byte header (whose +24/+48/+52 carry FRAME 1's
     ///     offsets, as retail does), the six-dword frame block, a three-dword frame table, one textured triangle, then
     ///     each frame's point, normal and plane-data blocks. Frame 0 is the int32 keyframe (0,0,0), (512,0,0),
-    ///     (0,512,0); frame 1 is int16 deltas of +256 on every X.
+    ///     (0,512,0); frame 1 is int16 deltas of +256 on every X. Preamble word +0xC holds the retail narrow flags 0x2011
+    ///     (RG-3DC R1), and the plane data is zero, which the UV words (0, 0) reproduce.
     /// </summary>
     private static byte[] Animated(int archive, int record)
     {
@@ -352,6 +414,7 @@ public sealed class RedguardMeshLibraryTests : IDisposable
         Write(b, 60, planeListOffset);
 
         Write(b, frameBlockOffset, tableOffset);
+        Write(b, frameBlockOffset + 12, 0x2011);
         Write(b, tableOffset, f0Points);
         Write(b, tableOffset + 4, f0Normals);
         Write(b, tableOffset + 8, f0PlaneData);
@@ -410,6 +473,7 @@ public sealed class RedguardMeshLibraryTests : IDisposable
 
         Write(b, frameBlockOffset, tableOffset);
         Write(b, frameBlockOffset + 8, size - points);
+        Write(b, frameBlockOffset + 12, 0x2011);
         Write(b, tableOffset, points);
         Write(b, tableOffset + 4, normals);
         Write(b, tableOffset + 8, planeData);

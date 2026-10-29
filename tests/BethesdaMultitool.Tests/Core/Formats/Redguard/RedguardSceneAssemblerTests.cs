@@ -4,6 +4,7 @@ using System.Text;
 using BethesdaMultitool.Core.Formats.Redguard;
 using BethesdaMultitool.Core.Formats.Xngine.Mesh;
 using Xunit;
+using static BethesdaMultitool.Tests.Helpers.RedguardAnimationTestData;
 
 namespace BethesdaMultitool.Tests.Core.Formats.Redguard;
 
@@ -219,6 +220,49 @@ public sealed class RedguardSceneAssemblerTests
 
         // Yaw 512 turns the door's +X edge onto +Z (see the rotation pins), then the position.
         AssertVector(new Vector3(1200f, -100f, 2140f), Vector3.Transform(new Vector3(40, -100, 0), instance.Transform));
+    }
+
+    /// <summary>
+    ///     RG-3DC R9, the legacy assembler's twin of the scene reader's actors: AVIK's row names no mesh and its object's
+    ///     group 0 names avika001 frame 2, so the assembler asks for ("avika001", 2) and places the still as
+    ///     <c>actor_0_AVIK_avika001@2</c> at the row's transform (native (2560, 0, 512) over 256 = (10, 0, 2), no
+    ///     rotation). Near misses: the overload without a frame resolver places no actor and asks nothing; a resolver that
+    ///     returns null counts the row as placed but unresolved.
+    /// </summary>
+    [Fact]
+    public void Assemble_PlacesAnActorRowAsTheStillOfItsRestFrame()
+    {
+        AnimatedObject avik = new("AVIK", [("3dart\\avika001.3d", 3)], [new Group(0, 1, [Entry(3, 0), Entry(0, 2)])]);
+        var row = new byte[4 + RedguardRgmFile.PlacementRecordLength];
+        BinaryPrimitives.WriteUInt32LittleEndian(row, 1);
+        BinaryPrimitives.WriteUInt16LittleEndian(row.AsSpan(4 + 4), 1);
+        Encoding.ASCII.GetBytes("AVIK").CopyTo(row, 4 + 6);
+        BinaryPrimitives.WriteInt32LittleEndian(row.AsSpan(4 + 26), 2560);
+        BinaryPrimitives.WriteInt32LittleEndian(row.AsSpan(4 + 34), 512);
+        var map = RedguardRgmFile.Parse(Rgm([avik], ("MPOB", row)), "ACTORS.RGM");
+        var still = Mesh(new Vector3(0, 0, 0), new Vector3(1, 0, 0), new Vector3(0, 0, 1));
+        var asked = new List<(string, int)>();
+
+        var assembly = RedguardSceneAssembler.Assemble(map, static _ => null, (stem, frame) =>
+        {
+            asked.Add((stem, frame));
+            return still;
+        });
+
+        Assert.Equal([("avika001", 2)], asked);
+        Assert.Equal((1, 1), (assembly.ActorsPlaced, assembly.ActorsResolved));
+        var instance = Assert.Single(assembly.Instances);
+        Assert.Equal("actor_0_AVIK_avika001@2", instance.Name);
+        AssertVector(new Vector3(10, 0, 2), Vector3.Transform(Vector3.Zero, instance.Transform));
+        Assert.Equal("1 of 1 actor row(s) drawn as stills of their RAGR rest frame (scripts not run)", assembly.ActorNote);
+
+        var without = RedguardSceneAssembler.Assemble(map, static _ => null);
+        Assert.Empty(without.Instances);
+        Assert.Null(without.ActorNote);
+
+        var unresolved = RedguardSceneAssembler.Assemble(map, static _ => null, static (_, _) => null);
+        Assert.Equal((1, 0), (unresolved.ActorsPlaced, unresolved.ActorsResolved));
+        Assert.Empty(unresolved.Instances);
     }
 
     [Fact]

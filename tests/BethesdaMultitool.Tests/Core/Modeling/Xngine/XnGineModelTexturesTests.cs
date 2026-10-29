@@ -442,10 +442,16 @@ public sealed class XnGineModelTexturesTests : IDisposable
         Assert.Single(enough.Images);
     }
 
+    /// <summary>
+    ///     RG-3DC R6: a <c>.3DC</c>'s textured keys bind their TEXTURE record like a static <c>.3D</c>'s (the UVs are
+    ///     recovered, so nothing is left untextured): TEXTURE.003 record 2 decodes once and its material carries the image;
+    ///     the solid key takes its palette color. Control: without a palette the solid key is a placeholder;
+    ///     its UVs use the 64-pixel fallback instead of the resolved 32-pixel swatch.
+    /// </summary>
     [Fact]
-    public void RedguardStack_TakesSolidColors_AndLeavesTexturedKeysUntextured()
+    public void RedguardStack_TakesSolidColors_AndBindsTexturedKeys()
     {
-        var builder = new Redguard3DcTestStackBuilder();
+        var builder = new Redguard3DcTestStackBuilder { ZeroPlaneData = true };
         builder.AddPoint(0, 0, 0);
         builder.AddPoint(256, 0, 0);
         builder.AddPoint(0, 0, 256);
@@ -464,19 +470,56 @@ public sealed class XnGineModelTexturesTests : IDisposable
             ["TEXTURE.003"] = texture
         }, spy).Document;
 
-        Assert.Equal(0, spy.Calls);
-        Assert.Empty(document.Images);
+        Assert.Equal(1, spy.TextureDecodes);
+        Assert.Single(document.Images);
         Assert.Single(document.Palettes);
         Assert.Equal(Linear(5, 250, 35), document.Materials[0].BaseColor);
-        Assert.Equal(("TEXTURE.003#2", Vector4.One), (document.Materials[1].Name, document.Materials[1].BaseColor));
-        Assert.Null(document.Materials[1].Texture);
+        Assert.Equal("TEXTURE.003#2", document.Materials[1].Name);
+        Assert.NotNull(document.Materials[1].Texture);
         Assert.Contains(document.Diagnostics, static d => d.Code == XnGineModelDiagnostics.PaletteAssumed);
 
-        // Control: without a palette the solid key is a placeholder too, and the portable UVs are the same (the 64 fallback).
+        // The solid plane's stored 64 words decode to four texels. A resolved solid swatch is 32 pixels;
+        // without its palette the missing-texture path uses 64. Binding images must not force both to one size.
+        Assert.Equal(new[] { Vector2.Zero, new Vector2(0.125f, 0), new Vector2(0.125f, 0.125f) },
+            document.Meshes[0].Primitives[0].Vertices.Select(static v => v.TexCoord));
         var bare = Read3Dc(stack, new Dictionary<string, byte[]>(), new SpyCodec()).Document;
         Assert.Equal(Vector4.One, bare.Materials[0].BaseColor);
-        Assert.Equal(bare.Meshes[0].Primitives.SelectMany(static p => p.Vertices).Select(static v => v.TexCoord),
-            document.Meshes[0].Primitives.SelectMany(static p => p.Vertices).Select(static v => v.TexCoord));
+        Assert.Equal(new[] { Vector2.Zero, new Vector2(0.0625f, 0), new Vector2(0.0625f, 0.0625f) },
+            bare.Meshes[0].Primitives[0].Vertices.Select(static v => v.TexCoord));
+        // This fixture's textured plane has zero gradient words; both paths retain those zero coordinates.
+        Assert.All(document.Meshes[0].Primitives[1].Vertices, static v => Assert.Equal(Vector2.Zero, v.TexCoord));
+        Assert.All(bare.Meshes[0].Primitives[1].Vertices, static v => Assert.Equal(Vector2.Zero, v.TexCoord));
+    }
+
+    /// <summary>
+    ///     Test 19 (RG-3DC R7, owner call 7.4): a loose Redguard mesh, which names no map, is drawn through
+    ///     <c>redguard.col</c>, the palette RG.EXE holds before any world (C8), when it is there, and through
+    ///     <c>art_pal.col</c> otherwise. The solid key (0, 5) takes entry 5 of whichever applies: (5, 0, 9) from
+    ///     redguard.col, (5, 250, 35) from art_pal.col. Near miss: the former rule (art_pal.col first) gives the latter with
+    ///     both present.
+    /// </summary>
+    [Fact]
+    public void LooseRedguardStack_TakesRedguardCol_BeforeArtPal()
+    {
+        var builder = new Redguard3DcTestStackBuilder { ZeroPlaneData = true };
+        builder.AddPoint(0, 0, 0);
+        builder.AddPoint(256, 0, 0);
+        builder.AddPoint(0, 0, 256);
+        builder.AddPlane(XnGineTestTextureBuilder.Key(0, 5), [(0, 0, 0), (1, 64, 0), (2, 0, 64)]);
+        builder.AddFrame([(0, 0, 0), (1, 0, 0), (0, 0, 1)]);
+        var stack = builder.Build();
+        var startup = XnGineTestTextureBuilder.ColFile(XnGineTestTextureBuilder.Rgb768(static i => ((byte)i, 0, 9)));
+        var artPal = XnGineTestTextureBuilder.ColFile(ArtPalette);
+
+        var both = Read3Dc(stack, new Dictionary<string, byte[]> { ["redguard.col"] = startup, ["art_pal.col"] = artPal },
+            new SpyCodec()).Document;
+        Assert.Equal(startup, Assert.Single(both.Palettes).OriginalContent.ToArray());
+        Assert.Equal(Linear(5, 0, 9), both.Materials[0].BaseColor);
+        Assert.NotEqual(Linear(5, 250, 35), both.Materials[0].BaseColor);
+
+        var artOnly = Read3Dc(stack, new Dictionary<string, byte[]> { ["art_pal.col"] = artPal }, new SpyCodec()).Document;
+        Assert.Equal(artPal, Assert.Single(artOnly.Palettes).OriginalContent.ToArray());
+        Assert.Equal(Linear(5, 250, 35), artOnly.Materials[0].BaseColor);
     }
 
     [Fact]

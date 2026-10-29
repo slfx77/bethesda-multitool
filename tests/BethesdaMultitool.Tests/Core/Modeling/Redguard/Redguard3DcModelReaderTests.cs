@@ -53,14 +53,16 @@ public sealed class Redguard3DcModelReaderTests : IDisposable
     ///     plane 1 key 0x0183 the triangle (p0, p1, p4) whose c0 stores u = 16384, a value in the packed-UV fold range;
     ///     frames 1 and 2 are <see cref="DeltasOne" /> and <see cref="DeltasTwo" /> from the keyframe (a narrow stack
     ///     stores them; a wide one stores keyframe + delta as int32 poses, so both widths describe the same poses); a
-    ///     40-byte unaccounted region at the end. With <paramref name="strayPoint" />, a sixth point p5
-    ///     (<see cref="Stray" />, moving by <see cref="StrayDeltas" />) that no plane names. <paramref name="tag" /> is the
-    ///     record's tag (a <c>v2.5</c> stack stores its corners as point index x 4).
+    ///     40-byte cell-index region (0xCC filled, so not decodable) at the end. Every plane-data block is zero, which the
+    ///     UV words (0, 0) reproduce on every frame (RG-3DC R5), so both planes' corners 1 and 2 add nothing to corner 0.
+    ///     With <paramref name="strayPoint" />, a sixth point p5 (<see cref="Stray" />, moving by
+    ///     <see cref="StrayDeltas" />) that no plane names. <paramref name="tag" /> is the record's tag (a <c>v2.5</c>
+    ///     stack stores its corners as point index x 4).
     /// </summary>
     private static Redguard3DcTestStackBuilder Stack(bool wide = false, int frames = 3, string tag = "v2.6",
         bool strayPoint = false)
     {
-        var builder = new Redguard3DcTestStackBuilder(tag, wide) { UnaccountedLength = 40 };
+        var builder = new Redguard3DcTestStackBuilder(tag, wide) { UnaccountedLength = 40, ZeroPlaneData = true };
         List<(int X, int Y, int Z)> keyframe = [(0, 0, 0), (256, 0, 0), (256, 0, 256), (0, 0, 256), (128, 256, 0)];
         List<(int X, int Y, int Z)[]> frameDeltas = [DeltasOne, DeltasTwo];
         if (strayPoint)
@@ -121,7 +123,9 @@ public sealed class Redguard3DcModelReaderTests : IDisposable
 
         var codes = document.Diagnostics.Select(d => d.Code).ToList();
         Assert.Contains(ClassicModelUnits.ActorScaleDiagnostic, codes);
-        Assert.Contains(Redguard3DcModelDiagnostics.UvUndecoded, codes);
+        Assert.Contains(Redguard3DcModelDiagnostics.UvRecovered, codes);
+        Assert.DoesNotContain(Redguard3DcModelDiagnostics.UvUnrecovered, codes);
+        Assert.DoesNotContain(Redguard3DcModelDiagnostics.UvPartial, codes);
         Assert.Contains(Redguard3DcModelDiagnostics.PoseRateAssumed, codes);
         Assert.Contains(XnGineModelDiagnostics.TextureSizeAssumed, codes);
 
@@ -328,25 +332,48 @@ public sealed class Redguard3DcModelReaderTests : IDisposable
     }
 
     /// <summary>
-    ///     <c>xngine.uv16</c> keeps the stored values (16384 at plane 1's c0, which the reference unfolds), and the portable
-    ///     UVs are the <c>.3D</c> rule without the unfold: the triangle accumulates c1 and c2, so in face order (c0, c1,
-    ///     c2), the stored order, they are 16384/16/64 = 16, (16448/16/64, 0) = (16.0625, 0) and (16448/16/64, 64/16/64) =
-    ///     (16.0625, 0.0625). Control: the legacy keyframe parse unfolds that value.
+    ///     The UVs RG.EXE stores in a <c>.3DC</c> (RG-3DC R4 to R6): <c>xngine.uv16</c> carries corner 0 decoded from its
+    ///     slot (stored (256, 512), shifted right 4: (16, 32)) and corners 1 and 2 the shared words recovered from the
+    ///     stored gradients (plane A of the design's vectors, u (37, -91), v (5, 12)), never the stale slots (1234, 5678)
+    ///     and (-77, 99) RG.EXE overwrites; the portable UVs are the <c>.3D</c> rule without the unfold over the assumed
+    ///     64-texel size: (16, 32), (53, 37) and (-38, 49) texels, / 16 / 64. In <see cref="Stack" /> plane 1's corner 0
+    ///     stores u = 16384, which decodes to 1024 (not the former raw 16384, nor the reference unfold of it). Control: the
+    ///     former reading (the raw slots, accumulated) gives other coordinates on every corner.
     /// </summary>
     [Fact]
-    public void Uvs_KeepTheStoredValues_AndThePortableRuleSkipsTheUnfold()
+    public void Uvs_AreCornerZeroAndTheRecoveredWords_AndThePortableRuleSkipsTheUnfold()
     {
-        var bytes = Stack().Build();
+        var builder = new Redguard3DcTestStackBuilder(wide: true);
+        builder.AddPoint(0, 0, 0);
+        builder.AddPoint(4096, 0, 0);
+        builder.AddPoint(4096, 4096, 0);
+        builder.AddPlane(0x0182, [(0, 256, 512), (1, 1234, 5678), (2, -77, 99)]);
+        builder.AddFrame([(0, 0, 0), (4096, 512, 0), (4096, 4096, 256)]);
+        builder.AddFrame([(0, 0, 0), (3584, -768, 128), (4096, 4096, -512)]);
+        builder.SetPlaneData(0, 0, [77594624, -190840832, 0, 10485760, 25165824, 0]);
+        builder.SetPlaneData(1, 0, [104408908, -214578041, -16258616, 6748944, 29902659, 2075568]);
+        builder.SetPlaneData(2, 0, [53067382, -162436659, 21884435, 16278992, 19615719, -2475779]);
 
-        var triangle = Redguard3DcModelTestSupport.Read(bytes).Document.Meshes[0].Primitives[1];
+        var triangle = Assert.Single(Redguard3DcModelTestSupport.Read(builder.Build()).Document.Meshes[0].Primitives);
 
-        Assert.Equal(new (short, short)[] { (16384, 0), (64, 0), (0, 64) }, XnGineModelTestSupport.StoredUv(triangle));
-        Assert.Equal(new[] { new Vector2(16, 0), new Vector2(16.0625f, 0), new Vector2(16.0625f, 0.0625f) },
-            triangle.Vertices.Select(v => v.TexCoord).ToArray());
+        Assert.Equal(new (short, short)[] { (16, 32), (37, 5), (-91, 12) }, XnGineModelTestSupport.StoredUv(triangle));
+        var expected = new[]
+        {
+            new Vector2(16 / 1024f, 32 / 1024f), new Vector2(53 / 1024f, 37 / 1024f), new Vector2(-38 / 1024f, 49 / 1024f)
+        };
+        Assert.Equal(expected, triangle.Vertices.Select(v => v.TexCoord).ToArray());
+        var former = new[]
+        {
+            new Vector2(256 / 1024f, 512 / 1024f), new Vector2(1490 / 1024f, 6190 / 1024f),
+            new Vector2(1413 / 1024f, 6289 / 1024f)
+        };
+        Assert.All(former.Zip(triangle.Vertices), pair => Assert.NotEqual(pair.First, pair.Second.TexCoord));
 
-        var legacy = Redguard3DcFile.Parse(bytes, "ACTOR.3DC").KeyframeMesh;
-        Assert.NotEqual(16384, legacy.Planes[1].Points[0].U);
-        Assert.Equal(XnGineMesh.UnpackUv(16384), legacy.Planes[1].Points[0].U);
+        var stack = Redguard3DcModelTestSupport.Read(Stack().Build()).Document.Meshes[0].Primitives[1];
+        Assert.Equal(new (short, short)[] { (1024, 0), (0, 0), (0, 0) }, XnGineModelTestSupport.StoredUv(stack));
+        // The fixture's control, through the production rival: the reference unfold of the stored 16384 is not the
+        // value the reader produced, so the pin above separates the two readings.
+        Assert.NotEqual((int)XnGineModelTestSupport.StoredUv(stack)[0].U, XnGineMesh.UnpackUv(16384));
     }
 
     /// <summary>
@@ -376,7 +403,7 @@ public sealed class Redguard3DcModelReaderTests : IDisposable
         Assert.Equal(1, rule["poseDependentNgons"]!.GetValue<int>());
         Assert.Contains(document.Diagnostics, d => d.Code == Redguard3DcModelDiagnostics.PoseDependentCorners);
 
-        var keyframe = Redguard3DcFile.Parse(bytes, "P.3DC").Keyframe;
+        var keyframe = Redguard3DcFile.Parse(bytes, "P.3DC").KeyPose;
         var keyframeOnly = XnGineTriangulation.Triangulate(0, keyframe.ToList(), new XnGineMeshPoint(0, -256, 0));
         Assert.Equal(new[] { 1, 3, 0 }, keyframeOnly.KeptCorners.ToArray());
         var keyframeOnlyIndices = keyframeOnly.Triangles.SelectMany(t => new[] { t.A, t.B, t.C }).ToArray();
@@ -583,7 +610,7 @@ public sealed class Redguard3DcModelReaderTests : IDisposable
     {
         const int frames = 200;
         const int primitives = 52;
-        var builder = new Redguard3DcTestStackBuilder();
+        var builder = new Redguard3DcTestStackBuilder { ZeroPlaneData = true };
         builder.AddPoint(0, 0, 0);
         builder.AddPoint(256, 0, 0);
         builder.AddPoint(0, 0, 256);
@@ -618,8 +645,10 @@ public sealed class Redguard3DcModelReaderTests : IDisposable
 
     /// <summary>
     ///     The census is the header counts plus the tiling: header, frame-block, frame-table (plus its fourth dwords on a
-    ///     wide stack), two planes, three blocks per frame and the unaccounted region. Typed: header, table, planes and
-    ///     every point block. Control: dropping one plane's classification fails the independent count.
+    ///     wide stack), two planes, three blocks per frame and the cell-index region. Typed: header, table, planes, every
+    ///     point block, every normal block (decoded, RG-3DC R3) and every plane-data block the recovered UV words reproduce
+    ///     (all of <see cref="Stack" />'s). NativeOnly: the preamble and the cell index (here undecodable fill). Control:
+    ///     dropping one plane's classification fails the independent count.
     /// </summary>
     [Theory]
     [InlineData(false, 15)]
@@ -632,15 +661,22 @@ public sealed class Redguard3DcModelReaderTests : IDisposable
 
         Assert.Equal(elements, coverage.TotalCount);
         var kinds = coverage.Classifications.ToDictionary(c => c.ElementIdentity, c => c.Kind);
-        foreach (var typed in new[] { "header", "frame-table", "plane:0", "plane:1", "frame:0:points", "frame:1:points", "frame:2:points" })
+        foreach (var typed in new[]
+                 {
+                     "header", "frame-table", "plane:0", "plane:1", "frame:0:points", "frame:1:points", "frame:2:points",
+                     "frame:0:normals", "frame:2:plane-data"
+                 })
         {
             Assert.Equal(ModelSourceCoverageKind.Typed, kinds[typed]);
         }
 
-        foreach (var native in new[] { "frame-block", "frame:0:normals", "frame:2:plane-data", "unaccounted" })
+        foreach (var native in new[] { "frame-block", Redguard3DcModelCoverage.CellIndexElement })
         {
             Assert.Equal(ModelSourceCoverageKind.NativeOnly, kinds[native]);
         }
+
+        Assert.Equal(Redguard3DcModelCoverage.PlaneDataTypedReason(2, 2),
+            coverage.Classifications.Single(c => c.ElementIdentity == "frame:2:plane-data").Reason);
 
         Assert.Equal(wide, kinds.ContainsKey(Redguard3DcModelCoverage.FourthDwordsElement));
         var normals = coverage.Classifications.Single(c => c.ElementIdentity == "frame:1:normals");
@@ -656,8 +692,9 @@ public sealed class Redguard3DcModelReaderTests : IDisposable
 
     /// <summary>
     ///     The native rows: the header with the frame layout and the frame-1 offsets note, the six preamble dwords, the
-    ///     frame table with every block's digest, the unaccounted region, the planes and the rule row; with full detail
-    ///     one raw row per frame block.
+    ///     frame table with every block's digest, the cell-index region (here 0xCC fill, so not decoded and the reason
+    ///     said), the UV words, the planes and the rule row; with full detail one raw row per frame block. The preamble's
+    ///     dword 3 is the wide flags 0x4012 (16402) with key frame 0.
     /// </summary>
     [Fact]
     public void NativeRows_CarryTheFrameStack()
@@ -676,7 +713,7 @@ public sealed class Redguard3DcModelReaderTests : IDisposable
         Assert.Equal(layout.Points[1], header["plus48"]!.GetValue<int>());
 
         var preamble = XnGineModelTestSupport.Payload(document, Redguard3DcModelNativeState.PreambleKind);
-        Assert.Equal(new[] { 88, 11, 40, 8209, 44, 55 },
+        Assert.Equal(new[] { 88, 11, 40, 16402, 44, 55 },
             preamble["dwords"]!.AsArray().Select(d => d!.GetValue<int>()).ToArray());
 
         var frames = XnGineModelTestSupport.Payload(document, Redguard3DcModelNativeState.FramesKind)["frames"]!.AsArray();
@@ -690,13 +727,17 @@ public sealed class Redguard3DcModelReaderTests : IDisposable
             Assert.Equal(Convert.ToHexStringLower(SHA256.HashData(expected)), frames[i]!["normalsSha256"]!.GetValue<string>());
         }
 
-        var unaccounted = XnGineModelTestSupport.Payload(document, Redguard3DcModelNativeState.UnaccountedKind);
-        Assert.Equal(layout.UnaccountedStart, unaccounted["start"]!.GetValue<int>());
-        Assert.Equal(40, unaccounted["length"]!.GetValue<int>());
+        var cellIndex = XnGineModelTestSupport.Payload(document, Redguard3DcModelNativeState.CellIndexKind);
+        Assert.Equal(layout.UnaccountedStart, cellIndex["start"]!.GetValue<int>());
+        Assert.Equal(40, cellIndex["length"]!.GetValue<int>());
+        Assert.False(cellIndex["decoded"]!.GetValue<bool>());
+        Assert.False(string.IsNullOrEmpty(cellIndex["reason"]!.GetValue<string>()));
+        var words = XnGineModelTestSupport.Payload(document, Redguard3DcModelNativeState.UvWordsKind);
+        Assert.Equal((2, 2), (words["texturedPlanes"]!.GetValue<int>(), words["exactPlanes"]!.GetValue<int>()));
         Assert.Equal(2, XnGineModelTestSupport.Payload(document, XnGineModelNativeState.PlanesKind)["count"]!.GetValue<int>());
         var rule = XnGineModelTestSupport.Payload(document, XnGineModelNativeState.UvRuleKind);
         Assert.False(rule["unfoldApplied"]!.GetValue<bool>());
-        Assert.False(rule["uvDecoded"]!.GetValue<bool>());
+        Assert.True(rule["uvDecoded"]!.GetValue<bool>());
         Assert.Empty(XnGineModelTestSupport.Rows(document, Redguard3DcModelNativeState.FrameNormalsKind));
 
         var full = Redguard3DcModelTestSupport.Read(bytes, detail: ModelNativeDetail.Full).Document;
@@ -911,10 +952,13 @@ public sealed class Redguard3DcModelReaderTests : IDisposable
         Assert.Equal(2, await Redguard3DcModelTestSupport.PackageVersionAsync(single, _directory, "single"));
     }
 
-    /// <summary>A narrow stack of three points, one triangle and <paramref name="frames" /> frames, every later delta zero.</summary>
+    /// <summary>
+    ///     A narrow stack of three points, one triangle and <paramref name="frames" /> frames, every later delta zero and
+    ///     every plane-data block zero (so the UV recovery ends at stage 1).
+    /// </summary>
     private static byte[] LongStack(int frames)
     {
-        var builder = new Redguard3DcTestStackBuilder();
+        var builder = new Redguard3DcTestStackBuilder { ZeroPlaneData = true };
         builder.AddPoint(0, 0, 0);
         builder.AddPoint(256, 0, 0);
         builder.AddPoint(0, 0, 256);
@@ -930,12 +974,12 @@ public sealed class Redguard3DcModelReaderTests : IDisposable
     /// <summary>
     ///     A narrow stack of <paramref name="frames" /> frames (every later delta zero) whose 255 points lie on a circle of
     ///     radius 10,000 in the XZ plane and whose 73 planes each name all 255 in order: a convex 255-gon, so every corner
-    ///     passes the reference corner test and every plane is drawn.
+    ///     passes the reference corner test and every plane is drawn. Every plane-data block is zero.
     /// </summary>
     private static byte[] PolygonStack(int frames)
     {
         const int corners = 255;
-        var builder = new Redguard3DcTestStackBuilder();
+        var builder = new Redguard3DcTestStackBuilder { ZeroPlaneData = true };
         for (var k = 0; k < corners; k++)
         {
             var angle = 2 * Math.PI * k / corners;

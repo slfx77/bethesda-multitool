@@ -7,6 +7,7 @@ using BethesdaMultitool.Core.Formats.Xngine.Mesh;
 using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Modeling.Units;
 using BethesdaMultitool.Core.Modeling.Xngine;
+using Slfx77.Multitool.Core.Documents;
 using Slfx77.Multitool.Core.Models;
 using Slfx77.Multitool.Core.Models.Catalog;
 using Slfx77.Multitool.Core.Models.Sources;
@@ -14,10 +15,12 @@ using Slfx77.Multitool.Core.Models.Sources;
 namespace BethesdaMultitool.Core.Modeling.Redguard;
 
 /// <summary>
-///     The Redguard <c>.3DC</c> animated-mesh reader, <c>bmt.redguard.3dc</c> (cut-1c plan section 4, slice 6): a frame
-///     stack read straight into Shared's <see cref="ModelDocument" />, its keyframe mapped exactly as the <c>.3D</c>
-///     reader maps a static mesh and its later frames carried as morph targets driven by one Step clip, with an
-///     independent census of every source element.
+///     The Redguard <c>.3DC</c> animated-mesh reader, <c>bmt.redguard.3dc</c> (cut-1c plan section 4, slice 6; RG-3DC
+///     2026-10-28): a frame stack read straight into Shared's <see cref="ModelDocument" />, its frame 0 mapped exactly as
+///     the <c>.3D</c> reader maps a static mesh and its later frames carried as morph targets driven by one Step clip,
+///     textured through the UV words recovered from the stored gradients, with an independent census of every source
+///     element; and, for a map's actor row, one frame as a still
+///     (<see cref="ReadFrame(ModelSourceItem, ModelReadContext, Redguard3DcFile, int, CancellationToken)" />).
 /// </summary>
 /// <remarks>
 ///     <para>
@@ -34,29 +37,33 @@ namespace BethesdaMultitool.Core.Modeling.Redguard;
 ///     </para>
 ///     <para>
 ///         The document: one scene, one Transform node at the identity holding mesh 0, one primitive per texture key
-///         (<see cref="XnGineModelGeometry" /> over the keyframe parsed with STORED UVs, the portable UVs from the
-///         <c>.3D</c> reference rule without the unfold, plan decision D3), the planes triangulated by the pose-union rule
-///         (<see cref="XnGineTriangulation.TriangulatePoses" />: a corner is kept when any pose keeps it), every primitive
-///         Flat (plan decision D4) and carrying the later frames as morph targets (<see cref="Redguard3DcModelPoses" />:
-///         narrow int16 deltas exactly as position deltas, wide int32 poses exactly as absolute positions), the pose clip
-///         (<see cref="Redguard3DcModelAnimation" />, with no authored duration and a derived final key), materials named
-///         <c>TEXTURE.aaa#r</c> as the legacy export names them (<see cref="XnGineModelMaterials" />, slice 7: a solid key of
-///         sets 000 and 001 takes its palette color as the base color factor, which needs no UV, while a textured key stays
-///         an untextured placeholder because the .3DC UV encoding is undecoded, plan decision D3; the palette is the loose
-///         mesh's assumed art_pal.col, or a ROB's map palette), the Redguard actor unit row with its diagnostic, the
-///         <c>.3D</c> reader's Y-up basis,
-///         the source provenance, the native rows (<see cref="Redguard3DcModelNativeState" />) and the coverage
-///         (<see cref="Redguard3DcModelCoverage" />). Every primitive shares one point domain whose identity is the
-///         keyframe point block's (the container or source, the record and frame 0's point offset), never derived from
+///         (<see cref="XnGineModelGeometry" /> over frame 0 parsed with STORED UVs, <see cref="Redguard3DcFile.MeshAt" />:
+///         corner 0 decoded from its slot (R4) and corners 1 and 2 the words recovered from the stored gradients (R5,
+///         <see cref="Redguard3DcUvWords" />), the portable UVs from the <c>.3D</c> reference rule without the unfold
+///         (R6)), the planes triangulated by the pose-union rule (<see cref="XnGineTriangulation.TriangulatePoses" />: a
+///         corner is kept when any pose keeps it), every primitive Flat (plan decision D4) and carrying the later frames
+///         as morph targets (<see cref="Redguard3DcModelPoses" />), the pose clip (<see cref="Redguard3DcModelAnimation" />,
+///         with no authored duration and a derived final key), materials named <c>TEXTURE.aaa#r</c> as the legacy export
+///         names them (<see cref="XnGineModelMaterials" />: a textured key binds its TEXTURE.nnn record's image as a
+///         <c>.3D</c>'s does, <see cref="XnGineTextureMode.BindImages" />, and a solid key of sets 000 and 001 takes its
+///         palette color; the palette is a ROB's map palette, or for a loose file <c>redguard.col</c>, RG.EXE's startup
+///         palette, then <c>art_pal.col</c>), the Redguard actor unit row with its diagnostic, the <c>.3D</c> reader's
+///         Y-up basis, the source provenance, the native rows (<see cref="Redguard3DcModelNativeState" />) and the
+///         coverage (<see cref="Redguard3DcModelCoverage" />). Every primitive shares one point domain whose identity is
+///         frame 0's point block's (the container or source, the record and frame 0's point offset), never derived from
 ///         sizes or positions (Shared SA6). The points no vertex names (7 in 4 retail files) keep their stored value in
 ///         every frame in the <c>bmt.redguard.3dc.unreferenced-points</c> row, which the point blocks' coverage names.
+///         ⚠ Stated approximations: the UVs are per vertex and the GPU interpolates them (RG.EXE's span arithmetic over
+///         corner 0 and the gradient, C3c, is not traced); an n-gon's corners 3 and up keep their frame-0 fit in the
+///         morphing document (design D-5).
 ///     </para>
 ///     <para>
 ///         The game is Redguard by format: a <c>.3DC</c> frame stack is Redguard's own (147 of 147 retail files are 3dart
 ///         actors). The <c>bmt.game</c> option may name <c>redguard</c> or <c>auto</c>; another value throws, because the
 ///         user asserted a game the file cannot belong to. A container or install that names another game is recorded
 ///         with <see cref="XnGineGameIdentity.StepRefutedDiagnostic" /> and skipped. The per-item cache scope is not used,
-///         and no stage decodes a pixel (no image is bound), so <see cref="SupportsInspectionWithoutPixelDecoding" /> holds.
+///         and an inspection read builds its images from record headers alone and never calls the codec, as the
+///         <c>.3D</c> reader's does, so <see cref="SupportsInspectionWithoutPixelDecoding" /> holds.
 ///     </para>
 /// </remarks>
 public sealed class Redguard3DcModelReader : IModelSourceReader, IModelSourceFormatMetadataProvider
@@ -79,7 +86,7 @@ public sealed class Redguard3DcModelReader : IModelSourceReader, IModelSourceFor
     }
 
     /// <summary>Creates the reader with a given codec (a spy in tests) and companion allowance.</summary>
-    /// <param name="codec">Every pixel operation the texture resolution may perform (none under decision D3).</param>
+    /// <param name="codec">Every pixel operation the texture resolution performs (a conversion read only).</param>
     /// <param name="companionAllowanceBytes">The most companion bytes one read loads.</param>
     internal Redguard3DcModelReader(IXnGineTextureCodec codec, long companionAllowanceBytes)
     {
@@ -93,7 +100,7 @@ public sealed class Redguard3DcModelReader : IModelSourceReader, IModelSourceFor
     public string FormatId => Redguard3DcModelFormatMetadata.FormatId;
 
     /// <inheritdoc />
-    /// <remarks>No stage of this reader decodes an image: its textured keys stay untextured (plan decision D3).</remarks>
+    /// <remarks>An inspection read builds its images from record headers alone and never calls the codec (plan decision D9).</remarks>
     public bool SupportsInspectionWithoutPixelDecoding => true;
 
     /// <inheritdoc />
@@ -108,38 +115,14 @@ public sealed class Redguard3DcModelReader : IModelSourceReader, IModelSourceFor
     /// <inheritdoc />
     public ModelReadResult Read(ModelSourceItem item, ModelReadContext context, CancellationToken cancellationToken)
     {
-        ArgumentNullException.ThrowIfNull(item);
-        ArgumentNullException.ThrowIfNull(context);
-        if (item.Reference != context.Item.Reference || !ReferenceEquals(item.Source, context.Item.Source))
-        {
-            throw new ArgumentException("The reader and context must borrow the same source occurrence.",
-                nameof(item));
-        }
-
-        cancellationToken.ThrowIfCancellationRequested();
-        if (item.Length > MaximumSourceBytes)
-        {
-            throw new NotSupportedException(string.Create(CultureInfo.InvariantCulture,
-                $"The .3DC file declares {item.Length} bytes, more than the reader's {MaximumSourceBytes}-byte budget."));
-        }
-
-        var bytes = XnGineModelReader.ReadBytes(context.Input, MaximumSourceBytes, cancellationToken);
-        var sha256 = Convert.ToHexStringLower(SHA256.HashData(bytes));
-        var fileName = Path.GetFileName(item.Reference.Path);
-        Admit(bytes);
-        CheckElementBudget(BinaryPrimitives.ReadInt32LittleEndian(bytes.AsSpan(8)),
-            BinaryPrimitives.ReadInt32LittleEndian(bytes.AsSpan(16)));
-        if (!TryParseStack(bytes, fileName, out var file, out var error))
-        {
-            throw new InvalidDataException(error);
-        }
-
+        var (bytes, sha256, file) = ReadStack(item, context, cancellationToken);
         var container = ClassicContainerFacts.TryQuery(item.Source, item.Reference);
         var diagnostics = new List<SceneDiagnostic>();
         var evidence = ResolveGame(context.AppOptions, container, diagnostics);
 
-        var mesh = file.ParseKeyframeMesh(XnGineUvHandling.Stored);
-        CheckMorphBudget(mesh.Planes.Sum(static plane => (long)plane.Points.Count), file.FrameCount);
+        CheckMorphBudget(file.StoredMesh.Planes.Sum(static plane => (long)plane.Points.Count), file.FrameCount);
+        var words = file.RecoverUvWords(cancellationToken);
+        var mesh = file.MeshAt(0);
         var poses = file.Frames.Select(static frame => frame.Points).ToArray();
         var planes = new XnGineTriangulatedPlane[mesh.Planes.Count];
         var rules = new XnGineUvRuleResult[mesh.Planes.Count];
@@ -169,18 +152,18 @@ public sealed class Redguard3DcModelReader : IModelSourceReader, IModelSourceFor
         var stack = new Redguard3DcModelPoses(file);
         var (keys, _) = XnGineModelGeometry.PrimitiveKeys(mesh, planes);
         var textures = XnGineModelTextures.Resolve(new XnGineTextureRequest(item, context, BethesdaGame.Redguard, container,
-            keys, XnGineTextureMode.UndecodedUvs, _codec, _companionAllowanceBytes), cancellationToken);
+            keys, XnGineTextureMode.BindImages, _codec, _companionAllowanceBytes), cancellationToken);
         diagnostics.AddRange(textures.Diagnostics);
         var geometry = XnGineModelGeometry.Build(mesh, planes, rules, pointDomain, textures.SizeOf, cancellationToken,
             stack);
         var clip = Redguard3DcModelAnimation.Create(file.FrameCount);
-        AddDiagnostics(diagnostics, file, planes, geometry, stack, poseDependent);
+        AddDiagnostics(diagnostics, file, words, planes, geometry, stack, poseDependent);
         var unreferenced = geometry.UnreferencedPoints(file.PointCount);
 
         var tiling = file.Tiling();
         var nativeStates = Redguard3DcModelNativeState.Build(new Redguard3DcModelNativeState.Inputs(item, bytes, sha256,
             file, mesh, evidence, container, planes, rules, geometry, poseDependent, unreferenced, tiling,
-            context.NativeDetail, textures.Resolutions), cancellationToken).Concat(textures.NativeStates).ToList();
+            context.NativeDetail, textures.Resolutions, words), cancellationToken).Concat(textures.NativeStates).ToList();
         var name = Path.GetFileNameWithoutExtension(item.Reference.Path);
         var node = new SceneNode(name, Matrix4x4.Identity, meshIndex: 0) { Role = SceneNodeRole.Transform };
         var units = ClassicModelUnits.ForRedguardActor();
@@ -194,9 +177,181 @@ public sealed class Redguard3DcModelReader : IModelSourceReader, IModelSourceFor
         {
             SourceProvenance = new SceneSourceProvenance(item.Reference.Path, sha256)
         };
-        var coverage = Redguard3DcModelCoverage.Build(item.Reference, bytes, tiling, planes, file.WideFrames,
-            unreferenced.Count, cancellationToken);
+        var coverage = Redguard3DcModelCoverage.Build(item.Reference, bytes, tiling, planes, file, words,
+            unreferenced.Count, null, cancellationToken);
         return new ModelReadResult(document, coverage);
+    }
+
+    /// <summary>
+    ///     Reads one frame of a stack as a STILL (R9, the frame an actor row of a map draws): the same admission, parse,
+    ///     game and texture steps as <see cref="Read" />, then
+    ///     <see cref="ReadFrame(ModelSourceItem, ModelReadContext, Redguard3DcFile, int, CancellationToken)" />.
+    /// </summary>
+    /// <param name="item">The stack's occurrence.</param>
+    /// <param name="context">The read context (the same occurrence).</param>
+    /// <param name="frame">The frame to draw.</param>
+    /// <param name="cancellationToken">Cancels the read.</param>
+    /// <returns>The still's document and the file's coverage.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="frame" /> is not a frame of the stack.</exception>
+    internal ModelReadResult ReadFrame(ModelSourceItem item, ModelReadContext context, int frame,
+        CancellationToken cancellationToken)
+    {
+        var (_, _, file) = ReadStack(item, context, cancellationToken);
+        return ReadFrame(item, context, file, frame, cancellationToken);
+    }
+
+    /// <summary>
+    ///     Reads one frame of an already parsed stack as a STILL (R9; design review D3: the scene passes the parse it
+    ///     shares among a file's frames, so the UV words are recovered once a file, <see cref="Redguard3DcFile.RecoverUvWords" />).
+    ///     The document is <see cref="Redguard3DcFile.StillMeshAt" />'s mesh: the frame's points, its stored normals
+    ///     rescaled to unit length for lighting (an Approximated row, design review D5), every plane triangulated by the
+    ///     <c>.3D</c> reader's own call on that frame
+    ///     (<see cref="XnGineTriangulation.Triangulate(int, IReadOnlyList{XnGineMeshPoint}, XnGineMeshPoint)" />), the R6
+    ///     UVs on that frame's corners, Vertex normals with Authored provenance, no morph target and no clip; named
+    ///     <c>&lt;stem&gt;@&lt;frame:D3&gt;</c> after the occurrence's file stem as stored, with source identity
+    ///     <c>&lt;reference&gt;#frame=&lt;frame&gt;</c>, and its native rows are the stack's plus
+    ///     <see cref="Redguard3DcModelNativeState.StillKind" />.
+    /// </summary>
+    /// <param name="item">The stack's occurrence.</param>
+    /// <param name="context">The read context (the same occurrence); its input is not read.</param>
+    /// <param name="file">The occurrence's parsed stack.</param>
+    /// <param name="frame">The frame to draw.</param>
+    /// <param name="cancellationToken">Cancels the read.</param>
+    /// <returns>The still's document and the file's coverage.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="frame" /> is not a frame of the stack.</exception>
+    internal ModelReadResult ReadFrame(ModelSourceItem item, ModelReadContext context, Redguard3DcFile file, int frame,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(item);
+        ArgumentNullException.ThrowIfNull(context);
+        ArgumentNullException.ThrowIfNull(file);
+        if (item.Reference != context.Item.Reference || !ReferenceEquals(item.Source, context.Item.Source))
+        {
+            throw new ArgumentException("The reader and context must borrow the same source occurrence.",
+                nameof(item));
+        }
+
+        ArgumentOutOfRangeException.ThrowIfNegative(frame);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(frame, file.FrameCount);
+        cancellationToken.ThrowIfCancellationRequested();
+        var bytes = file.Bytes.ToArray();
+        var sha256 = Convert.ToHexStringLower(SHA256.HashData(bytes));
+        var container = ClassicContainerFacts.TryQuery(item.Source, item.Reference);
+        var diagnostics = new List<SceneDiagnostic>();
+        var evidence = ResolveGame(context.AppOptions, container, diagnostics);
+
+        var words = file.RecoverUvWords(cancellationToken);
+        var mesh = file.StillMeshAt(frame);
+        var planes = new XnGineTriangulatedPlane[mesh.Planes.Count];
+        var rules = new XnGineUvRuleResult[mesh.Planes.Count];
+        for (var k = 0; k < planes.Length; k++)
+        {
+            if ((k & 63) == 0)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+            }
+
+            var plane = mesh.Planes[k];
+            var corners = plane.Points.Select(corner => mesh.Points[corner.PointIndex]).ToList();
+            planes[k] = XnGineTriangulation.Triangulate(k, corners, plane.Normal);
+            rules[k] = XnGineUvRule.Compute(XnGineTriangulation.CornerVectors(corners),
+                plane.Points.Select(static corner => new XnGineCornerUv(corner.U, corner.V)).ToArray(), unfold: false);
+        }
+
+        var pointDomain = XnGineModelGeometry.PointDomainId(item.Reference.SourceId, item.Reference.Path, container,
+            file.FrameTable[frame].PointOffset);
+        var (keys, _) = XnGineModelGeometry.PrimitiveKeys(mesh, planes);
+        var textures = XnGineModelTextures.Resolve(new XnGineTextureRequest(item, context, BethesdaGame.Redguard, container,
+            keys, XnGineTextureMode.BindImages, _codec, _companionAllowanceBytes), cancellationToken);
+        diagnostics.AddRange(textures.Diagnostics);
+        var geometry = XnGineModelGeometry.Build(mesh, planes, rules, pointDomain, textures.SizeOf, cancellationToken);
+        diagnostics.Add(XnGineModelDiagnostics.Create(Redguard3DcModelDiagnostics.ActorScaleUnknown,
+            ClassicModelUnits.ActorScaleDiagnosticMessage));
+        AddUvDiagnostics(diagnostics, words);
+        diagnostics.Add(Information(Redguard3DcModelDiagnostics.Still, string.Create(
+            CultureInfo.InvariantCulture,
+            $"frame {frame} of {file.FrameCount} drawn as a still (the rest frame of an actor row, R8): no morph target " +
+            $"and no clip; its stored normals rescaled to unit length for lighting ({Redguard3DcModelNativeState.StillKind})")));
+        XnGineModelDiagnostics.AddGeometry(diagnostics, planes, geometry);
+        var unreferenced = geometry.UnreferencedPoints(file.PointCount);
+
+        var tiling = file.Tiling();
+        var nativeStates = Redguard3DcModelNativeState.Build(new Redguard3DcModelNativeState.Inputs(item, bytes, sha256,
+            file, mesh, evidence, container, planes, rules, geometry, [], unreferenced, tiling,
+            context.NativeDetail, textures.Resolutions, words, frame), cancellationToken).Concat(textures.NativeStates)
+            .ToList();
+        var stem = Path.GetFileNameWithoutExtension(item.Reference.Path);
+        var name = string.Create(CultureInfo.InvariantCulture, $"{stem}@{frame:D3}");
+        var node = new SceneNode(name, Matrix4x4.Identity, meshIndex: 0) { Role = SceneNodeRole.Transform };
+        var units = ClassicModelUnits.ForRedguardActor();
+        var document = new ModelDocument(FormatId, name, [new SceneDefinition(name, [0])], [node],
+            [new SceneMesh(name, geometry.Primitives)], XnGineModelMaterials.Build(textures.Resolutions),
+            images: textures.Images, samplers: textures.Samplers,
+            sourceIdentity: item.Reference + "#frame=" + frame.ToString(CultureInfo.InvariantCulture),
+            diagnostics: diagnostics,
+            units: new SceneUnits(units.MetersPerUnit, units.Provenance, evidence + ": " + units.Evidence),
+            sourceBasis: XnGineModelBasis.Basis, nativeStates: nativeStates, palettes: textures.Palettes)
+        {
+            SourceProvenance = new SceneSourceProvenance(item.Reference.Path, sha256)
+        };
+        var coverage = Redguard3DcModelCoverage.Build(item.Reference, bytes, tiling, planes, file, words,
+            unreferenced.Count, frame, cancellationToken);
+        return new ModelReadResult(document, coverage);
+    }
+
+    /// <summary>The read's shared front: the occurrence checks, the bounded read, the admission, the budgets and the parse.</summary>
+    private static (byte[] Bytes, string Sha256, Redguard3DcFile File) ReadStack(ModelSourceItem item,
+        ModelReadContext context, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(item);
+        ArgumentNullException.ThrowIfNull(context);
+        if (item.Reference != context.Item.Reference || !ReferenceEquals(item.Source, context.Item.Source))
+        {
+            throw new ArgumentException("The reader and context must borrow the same source occurrence.",
+                nameof(item));
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
+        if (item.Length > MaximumSourceBytes)
+        {
+            throw new NotSupportedException(string.Create(CultureInfo.InvariantCulture,
+                $"The .3DC file declares {item.Length} bytes, more than the reader's {MaximumSourceBytes}-byte budget."));
+        }
+
+        var bytes = XnGineModelReader.ReadBytes(context.Input, MaximumSourceBytes, cancellationToken);
+        var sha256 = Convert.ToHexStringLower(SHA256.HashData(bytes));
+        return (bytes, sha256, ParseStack(bytes, Path.GetFileName(item.Reference.Path)));
+    }
+
+    /// <summary>
+    ///     The read's admission, census and clip budgets, then the parse (<see cref="TryParseStack" />), throwing as
+    ///     <see cref="Read" /> does: what a caller that shares one parse among several stills (the Redguard map scene) parses
+    ///     a loose file with before <see cref="ReadFrame(ModelSourceItem, ModelReadContext, Redguard3DcFile, int, CancellationToken)" />.
+    /// </summary>
+    /// <param name="bytes">The whole file, at most <see cref="MaximumSourceBytes" />.</param>
+    /// <param name="fileName">The file's name, for messages.</param>
+    /// <returns>The parsed stack.</returns>
+    /// <exception cref="NotSupportedException">A 3dfx or v2.5 tag, a static mesh, or a budget the header exceeds.</exception>
+    /// <exception cref="InvalidDataException">Another tag, declared sizes outside the file, or a stack that does not tile.</exception>
+    internal static Redguard3DcFile ParseStack(byte[] bytes, string fileName)
+    {
+        ArgumentNullException.ThrowIfNull(bytes);
+        ArgumentNullException.ThrowIfNull(fileName);
+        if (bytes.Length > MaximumSourceBytes)
+        {
+            throw new NotSupportedException(string.Create(CultureInfo.InvariantCulture,
+                $"The .3DC file holds {bytes.Length} bytes, more than the reader's {MaximumSourceBytes}-byte budget."));
+        }
+
+        Admit(bytes);
+        CheckElementBudget(BinaryPrimitives.ReadInt32LittleEndian(bytes.AsSpan(8)),
+            BinaryPrimitives.ReadInt32LittleEndian(bytes.AsSpan(16)));
+        if (!TryParseStack(bytes, fileName, out var file, out var error))
+        {
+            throw new InvalidDataException(error);
+        }
+
+        return file;
     }
 
     /// <summary>
@@ -419,20 +574,74 @@ public sealed class Redguard3DcModelReader : IModelSourceReader, IModelSourceFor
         return evidence;
     }
 
+    /// <summary>
+    ///     The UV diagnostics both document shapes raise: the Information <see cref="Redguard3DcModelDiagnostics.UvRecovered" />
+    ///     with the recovery's totals, and the Warnings <see cref="Redguard3DcModelDiagnostics.UvPartial" />,
+    ///     <see cref="Redguard3DcModelDiagnostics.UvUnrecovered" /> and <see cref="Redguard3DcModelDiagnostics.UvSearchBudget" />
+    ///     when they apply (the planes listed, 16 shown, then "and more").
+    /// </summary>
+    internal static void AddUvDiagnostics(List<SceneDiagnostic> diagnostics, Redguard3DcUvWords words)
+    {
+        ArgumentNullException.ThrowIfNull(diagnostics);
+        ArgumentNullException.ThrowIfNull(words);
+        var culture = CultureInfo.InvariantCulture;
+        diagnostics.Add(Information(Redguard3DcModelDiagnostics.UvRecovered, string.Create(culture,
+            $"UVs as RG.EXE stores them in a .3DC: corner 0 from its slot shifted right 4 (0x34817F stores it shifted " +
+            $"left 4), corners 1 and 2 the shared words recovered from each frame's stored gradients by inverting the " +
+            $"builder 0x348363 ({words.ExactPlanes} of {words.TexturedPlanes} textured planes exact on every frame, " +
+            $"{words.PartialPlanes} partial, {words.UnrecoveredPlanes} unrecovered; {words.ReproducedPlaneFrames} of " +
+            $"{words.ValidPlaneFrames} plane-frames with a basis reproduced, {words.BailPlaneFrames} without one); the .3D " +
+            $"reference rule maps them without the unfold, per vertex (RG.EXE's span arithmetic is not traced)")));
+        AddPlaneList(diagnostics, Redguard3DcModelDiagnostics.UvPartial, words,
+            static plane => plane.UStage == Redguard3DcUvStage.Partial || plane.VStage == Redguard3DcUvStage.Partial,
+            "component(s) reproduce no exact pair on every frame with a basis, so the best pair is kept");
+        AddPlaneList(diagnostics, Redguard3DcModelDiagnostics.UvUnrecovered, words,
+            static plane => plane.UStage == Redguard3DcUvStage.Unrecovered ||
+                            plane.VStage == Redguard3DcUvStage.Unrecovered,
+            "component(s) yield no candidate pair, so their words are (0, 0) and the plane shows its texture at corner " +
+            "0's texel");
+        if (words.SearchBudgetReached)
+        {
+            diagnostics.Add(new SceneDiagnostic(Redguard3DcModelDiagnostics.UvSearchBudget, DocumentText.Raw(
+                string.Create(culture,
+                    $"the widened UV-word search stopped at its {Redguard3DcUvWords.MaximumWidenedEstimates}-estimate " +
+                    $"budget (above every retail file's worst case), so the components it did not reach keep their best " +
+                    $"pair")), SceneDiagnosticSeverity.Warning));
+        }
+    }
+
+    /// <summary>An Information diagnostic with raw text.</summary>
+    private static SceneDiagnostic Information(string code, string message)
+    {
+        return new SceneDiagnostic(code, DocumentText.Raw(message), SceneDiagnosticSeverity.Information);
+    }
+
+    /// <summary>Adds a Warning listing the planes a predicate selects (16 shown), when any.</summary>
+    private static void AddPlaneList(List<SceneDiagnostic> diagnostics, string code, Redguard3DcUvWords words,
+        Func<Redguard3DcPlaneUv, bool> selects, string what)
+    {
+        var selected = words.Planes.Where(plane => plane is not null && selects(plane)).Select(static plane => plane!.Plane)
+            .ToList();
+        if (selected.Count == 0)
+        {
+            return;
+        }
+
+        var shown = string.Join(", ", selected.Take(16).Select(static k => k.ToString(CultureInfo.InvariantCulture)));
+        var more = selected.Count > 16 ? " and more" : string.Empty;
+        diagnostics.Add(new SceneDiagnostic(code, DocumentText.Raw(string.Create(CultureInfo.InvariantCulture,
+            $"{selected.Count} plane(s) whose {what} (planes {shown}{more})")), SceneDiagnosticSeverity.Warning));
+    }
+
     /// <summary>The document diagnostics (plan section 4): the reader's own, then the shared geometry codes.</summary>
-    private static void AddDiagnostics(List<SceneDiagnostic> diagnostics, Redguard3DcFile file,
+    private static void AddDiagnostics(List<SceneDiagnostic> diagnostics, Redguard3DcFile file, Redguard3DcUvWords words,
         IReadOnlyList<XnGineTriangulatedPlane> planes, XnGineModelGeometryResult geometry, Redguard3DcModelPoses stack,
         IReadOnlyList<int> poseDependent)
     {
         var culture = CultureInfo.InvariantCulture;
         diagnostics.Add(XnGineModelDiagnostics.Create(Redguard3DcModelDiagnostics.ActorScaleUnknown,
             ClassicModelUnits.ActorScaleDiagnosticMessage));
-        diagnostics.Add(XnGineModelDiagnostics.Create(Redguard3DcModelDiagnostics.UvUndecoded,
-            "the .3DC UV encoding is not decoded (0 of 3,810 non-zero later corners fit any of 16 readings, and " +
-            "34.8% of keyframe UV values lie in the packed-UV fold range): xngine.uv16 keeps the stored values, the " +
-            "portable UVs apply the .3D reference rule to the keyframe without the unfold over the 64-texel fallback, and " +
-            "no texture is bound (plan decision D3): a textured key keeps a placeholder material, while a solid key of " +
-            "sets 000 and 001 takes its palette color, which needs no UV"));
+        AddUvDiagnostics(diagnostics, words);
         diagnostics.Add(file.FrameCount >= 2
             ? XnGineModelDiagnostics.Create(Redguard3DcModelDiagnostics.PoseRateAssumed, string.Create(culture,
                 $"the {file.FrameCount - 1} later frames play at an Assumed {Redguard3DcModelAnimation.FramesPerSecond} " +

@@ -25,9 +25,11 @@ namespace BethesdaMultitool.Tests.Core.AssetBrowse;
 ///         mesh the way <c>classic mesh export</c> does: a Daggerfall record with its OWN object id (the pane
 ///         used to parse every record as id 0, which unfolds UVs the export leaves alone on 120 retail
 ///         records), a <c>.ROB</c> segment through its archive at its index in its map's palette, a loose
-///         <c>.3D</c> in the standalone palette, and a <c>.3DC</c> ADMITTED in its keyframe pose. The
+///         <c>.3D</c> in the standalone palette, and a <c>.3DC</c> ADMITTED at frame 0. The
 ///         <c>.3DC</c> tests below used to pin the opposite ("point decoding is still an open item"), a reason
-///         the reader had retired: 147 of 147 retail files tile.
+///         the reader had retired: 147 of 147 retail files tile. Since RG-3DC (2026-10-28) a <c>.3DC</c> is TEXTURED
+///         too (its UVs recovered from the stored gradients), and the standalone palette is RG.EXE's startup palette
+///         <c>3dart\REDGUARD.COL</c> first.
 ///     </para>
 ///     <para>
 ///         The record and segment chosen are pinned from a read-only Python census of the retail bytes
@@ -313,11 +315,12 @@ public sealed class ClassicMeshPreviewSourceTests : IDisposable
         Assert.NotNull(scene);
         Assert.NotEmpty(scene.MeshParts);
 
-        // The standalone rule, not the archive rule: a loose mesh belongs to no map, so the note names the first
-        // world whose palette exists (world 0's 3DART\sunset.COL on retail) as the standalone default, and never the
-        // archive rule's registering world ("WORLD.INI world N (STEM)").
+        // The standalone rule, not the archive rule: a loose mesh belongs to no map, so the note names RG.EXE's startup
+        // palette 3dart\REDGUARD.COL (RG-3DC C8, R7), never the archive rule's registering world ("WORLD.INI world N
+        // (STEM)"). Near miss: the former first clause, world 0's 3DART\sunset.COL on retail.
         var note = Assert.Single(scene.SourceNotes, n => n.StartsWith("palette ", StringComparison.Ordinal));
-        Assert.Equal("palette sunset.COL · standalone default: first available WORLD.INI palette (world 0)", note);
+        Assert.StartsWith("palette REDGUARD.COL · RG.EXE's startup palette", note, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("sunset.COL", note, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain(" · WORLD.INI world ", note, StringComparison.Ordinal);
         Assert.Equal(ClassicMeshPreviewSource.PaletteNote(RedguardLevelLoader.ResolveStandalonePalette(
             RedguardLevelLoader.FindDataRoot(loose)!)), note);
@@ -343,30 +346,34 @@ public sealed class ClassicMeshPreviewSourceTests : IDisposable
     }
 
     [Fact]
-    public void AnAnimatedMeshShowsTheKeyframeUntexturedAndSaysSo()
+    public void AnAnimatedMeshShowsFrameZeroTexturedAndSaysSo()
     {
         // BWAGA001.3DC: the one placeholder a retail map places, narrow, 7 frames; its header +48 names 9,144
-        // where frame 0's points start at 10,844, so the .3D misreading is a different shape.
+        // where frame 0's points start at 10,844, so the .3D misreading is a different shape. Since RG-3DC it is drawn
+        // textured through the standalone palette (REDGUARD.COL), its UVs the recovered ones (owner call 7.3: frame 0).
         var path = RequireRedguardFile("BWAGA001.3DC");
         using var session = AssetBrowseSession.OpenFolder(Path.GetDirectoryName(path)!);
         var node = RequireNode(session, "BWAGA001.3DC");
 
         var scene = ClassicMeshPreviewSource.TryLoad(session, node, CancellationToken.None);
         Assert.NotNull(scene);
-        Assert.Equal(0, scene.GeneratedTextures.Count);
-        Assert.All(scene.MeshParts, part => Assert.Null(part.Submesh.DiffuseTexturePath));
+        Assert.True(scene.GeneratedTextures.Count > 0, "a textured .3DC binds its TEXTURE records");
+        Assert.Contains(scene.MeshParts, part => part.Submesh.DiffuseTexturePath is not null);
 
         var file = Redguard3DcFile.Parse(File.ReadAllBytes(path), "BWAGA001.3DC");
-        var note = Assert.Single(scene.SourceNotes);
-        Assert.Equal(file.KeyframePoseNote, note);
-        Assert.Contains("keyframe pose", note, StringComparison.Ordinal);
-        Assert.Contains("UVs undecoded, drawn untextured", note, StringComparison.Ordinal);
+        Assert.Contains(file.PoseNote(0), scene.SourceNotes);
+        Assert.StartsWith("frame 0 of 7; UVs: corner 0 from its slot", file.PoseNote(0), StringComparison.Ordinal);
+        Assert.DoesNotContain(scene.SourceNotes, n => n.Contains("drawn untextured", StringComparison.Ordinal));
+        Assert.Contains(scene.SourceNotes, n => n.StartsWith("palette ", StringComparison.Ordinal));
 
-        // The keyframe's point count, through the same decomposition the export writes, and its positions.
+        // Frame 0's point count, through the same decomposition the export writes, its positions and its UVs.
         var keyframe = XnGineMeshDecomposer.Decompose(file.KeyframeMesh);
-        Assert.Equal(file.PointCount, file.Keyframe.Count);
+        Assert.Equal(file.PointCount, file.KeyPose.Count);
         Assert.Equal(keyframe.VertexCount, scene.MeshParts.Sum(p => p.Submesh.Positions.Length / 3));
         Assert.Equal(AdaptedPositions(keyframe), PartPositions(scene));
+        var dataRoot = RedguardLevelLoader.FindDataRoot(path)!;
+        var textures = RedguardLevelLoader.OpenTextures(dataRoot, RedguardLevelLoader.ResolveStandalonePalette(dataRoot));
+        Assert.Equal(ExportUvs(keyframe, textures.SizeOf), PartUvs(scene));
 
         // ⛔ The control: read as a .3D the same bytes parse without error and give frame 1's region, not the keyframe.
         var misread = XnGineMeshDecomposer.Decompose(XnGineMesh.Parse(File.ReadAllBytes(path), 0));

@@ -31,8 +31,11 @@ internal static class XnGineCensusTags
     /// <summary>The <c>.3DC</c> header row kind.</summary>
     public const string RedguardHeaderKind = Redguard3DcModelNativeState.HeaderKind;
 
-    /// <summary>The <c>.3DC</c> unaccounted-region row kind.</summary>
-    public const string RedguardUnaccountedKind = Redguard3DcModelNativeState.UnaccountedKind;
+    /// <summary>
+    ///     The <c>.3DC</c> row kind behind the cover vocabulary's <c>unaccounted</c> tag: the cell-index row (the region the
+    ///     tiling leaves is the face query's cell index, RG-3DC C5; the tag keeps the manifest's spelling).
+    /// </summary>
+    public const string RedguardUnaccountedKind = Redguard3DcModelNativeState.CellIndexKind;
 
     /// <summary>The <c>.3DC</c> unreferenced-point row kind.</summary>
     public const string RedguardUnreferencedPointsKind = Redguard3DcModelNativeState.UnreferencedPointsKind;

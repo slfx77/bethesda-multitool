@@ -4,6 +4,7 @@ using BethesdaMultitool.Core.Formats.Dds;
 using BethesdaMultitool.Core.Formats.Esm.Analysis.Geometry;
 using BethesdaMultitool.Core.Formats.Xngine.Mesh;
 using BethesdaMultitool.Core.Imaging;
+using BethesdaMultitool.Core.Games;
 
 namespace BethesdaMultitool.Core.Formats.Redguard;
 
@@ -216,11 +217,11 @@ internal sealed class RedguardTextureResolver
             file = null;
             var name = "TEXTURE." + archive.ToString("D3", CultureInfo.InvariantCulture);
             var path = FindFile(_artDirectory, name);
-            if (path is not null && !DaggerfallTextureFile.IsUnsupported(name))
+            if (path is not null)
             {
                 try
                 {
-                    file = DaggerfallTextureFile.Parse(File.ReadAllBytes(path), name);
+                    file = DaggerfallTextureFile.Parse(File.ReadAllBytes(path), name, BethesdaGame.Redguard);
                 }
                 catch (InvalidDataException)
                 {

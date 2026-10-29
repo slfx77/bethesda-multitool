@@ -45,6 +45,8 @@ public sealed class RedguardSceneRetailTests
         var placementsResolved = 0;
         var flats = 0;
         var flatsPlaced = 0;
+        var actors = 0;
+        var actorsResolved = 0;
         var terrains = 0;
         var missing = new List<string>();
         var loose = new List<string>();
@@ -57,6 +59,8 @@ public sealed class RedguardSceneRetailTests
             placementsResolved += level.Scene.PlacementsResolved;
             flats += level.Flats.Placed;
             flatsPlaced += level.Flats.Instances.Count;
+            actors += level.Scene.ActorsPlaced;
+            actorsResolved += level.Scene.ActorsResolved;
             terrains += level.Terrain is null ? 0 : 1;
             missing.AddRange(level.Scene.MissingNames.Select(n => $"{level.Stem}:{n}"));
             loose.AddRange(level.MeshOrigins
@@ -82,6 +86,12 @@ public sealed class RedguardSceneRetailTests
         Assert.Equal(956, flats);
         Assert.Equal(flats, flatsPlaced);
 
+        // RG-3DC (design D-2): 656 MPOB actor rows (a row naming no mesh whose object owns RAAN entries); 30 CATACOMB
+        // rats have no RAGR group 0, so 626 carry a rest frame, and every one draws (591 through a loose .3DC frame, 35
+        // through an inline single-frame segment at frame 0). Recounted on the first run of the package (PACKAGE.md 4.3).
+        Assert.Equal(626, actors);
+        Assert.Equal(actors, actorsResolved);
+
         // ISLAND (three worlds, one terrain), NECRISLE, EXTPALAC (ISLAND.WLD), START and HIDEINT
         // (hideout.WLD) are registered outdoor maps; HIDEOUT.RGM is unregistered and takes the WLD
         // beside it. Six maps carry terrain.
@@ -99,11 +109,16 @@ public sealed class RedguardSceneRetailTests
         Assert.NotNull(level.Terrain);
         Assert.Equal("ISLAND.WLD", level.TerrainName, StringComparer.OrdinalIgnoreCase);
         Assert.Equal("island.COL", level.PaletteName, StringComparer.OrdinalIgnoreCase);
-        Assert.Equal(1_691 + 510 + 576 + 1, level.Instances.Count);
+        // RG-3DC: ISLAND's 172 actor rows draw as stills of their rest frames (the scene reader's 2,950 placements less
+        // the terrain and the 2,777 mesh and flat rows).
+        Assert.Equal((172, 172), (level.Scene.ActorsPlaced, level.Scene.ActorsResolved));
+        Assert.Equal(1_691 + 510 + 576 + 172 + 1, level.Instances.Count);
 
         // Origins of the statics and placements, in world units: the MPSO range and the MPOB/256
-        // range overlap on the same island, which is the position-scale measurement itself.
-        var origins = level.Scene.Instances.Select(i => Vector3.Transform(Vector3.Zero, i.Transform)).ToList();
+        // range overlap on the same island, which is the position-scale measurement itself (actors excluded: they
+        // are pinned by their counts above).
+        var origins = level.Scene.Instances.Where(i => !i.Name.StartsWith("actor_", StringComparison.Ordinal))
+            .Select(i => Vector3.Transform(Vector3.Zero, i.Transform)).ToList();
         Assert.Equal(2_858f, origins.Min(o => o.X), 1f);
         Assert.Equal(57_774f, origins.Max(o => o.X), 1f);
         Assert.Equal(12_081f, origins.Min(o => o.Z), 1f);
@@ -787,11 +802,14 @@ public sealed class RedguardSceneRetailTests
         Assert.True(textured >= scene.MeshParts.Count * 9 / 10,
             $"{textured} of {scene.MeshParts.Count} parts carry a generated texture");
 
-        // The pane reports the approximation the CLI reports: ISLAND's wagon is the one placeholder a
-        // retail map places, drawn from BWAGA001.3DC in its keyframe pose.
-        var note = Assert.Single(scene.SourceNotes);
+        // The pane reports what the CLI reports: ISLAND's wagon is the one placeholder a retail map places, drawn from
+        // BWAGA001.3DC at frame 0, then (RG-3DC) the actor stills in the same note and the actor count in its own.
+        Assert.Equal(2, scene.SourceNotes.Count);
+        var note = scene.SourceNotes[0];
         Assert.StartsWith("1 empty ROB placeholder(s)", note, StringComparison.Ordinal);
-        Assert.EndsWith(": BWAGA001.3DC", note, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains(": BWAGA001.3DC; ", note, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("actor still(s) at their RAGR rest frame", note, StringComparison.Ordinal);
+        Assert.StartsWith("172 of 172 actor row(s) drawn as stills", scene.SourceNotes[1], StringComparison.Ordinal);
     }
 
     [Fact]

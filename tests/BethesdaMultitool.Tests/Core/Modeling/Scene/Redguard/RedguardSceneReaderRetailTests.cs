@@ -50,6 +50,13 @@ public sealed class RedguardSceneReaderRetailTests
     ///     version-1 frame diag(1, -1, 1) (lanes 2, 6, 8, 9 and the z translation negated) each miss all 4,161 statics and
     ///     1,552 objects, and the version-1 frame all 956 flats (receipt <c>redguard_controls.json</c>), so a mirror-image
     ///     scene would fail the comparison above on every placement.
+    ///     <para>
+    ///         RG-3DC (design 4.2 item 8): the 626 MPOB actor rows (a row naming no mesh whose object owns RAAN entries
+    ///         and has a RAGR rest frame; the collection predates them) are placed too, and only they: every other row the
+    ///         oracle calls ineligible stays unplaced. ISLAND composes 2,950 placements (2,778 before) and START 27 (20);
+    ///         ISLAND's AVIK row object:486 draws avika001 frame 1. The mesh rows the collection requests keep their order;
+    ///         the actor stills (and an inline actor segment's whole-mesh row) come on top.
+    ///     </para>
     /// </summary>
     [Fact]
     public async Task EveryMap_MatchesTheIndependentSourceCollection()
@@ -71,7 +78,7 @@ public sealed class RedguardSceneReaderRetailTests
         await using var companions = ClassicModelCompanions.OpenDataRoots([root!], RedguardSceneMemory.CompanionEntryBytes);
         var spy = new XnGineTextureTestSupport.SpyCodec();
         int statics = 0, objects = 0, flats = 0, terrains = 0, placeholders = 0, asymmetric = 0, transposeMisses = 0;
-        int mirrorMisses = 0, frameMisses = 0, flatFrameMisses = 0;
+        int mirrorMisses = 0, frameMisses = 0, flatFrameMisses = 0, actors = 0;
         foreach (var scenePath in scenes)
         {
             using var scene = JsonDocument.Parse(await File.ReadAllBytesAsync(scenePath, token));
@@ -85,6 +92,27 @@ public sealed class RedguardSceneReaderRetailTests
             Assert.Equal(oracle.GetProperty("sourceSha256").GetString(), document.SourceProvenance!.Sha256);
             var placed = document.Nodes.Where(static node => IsPlacement(node.Name))
                 .ToDictionary(static node => node.Name, StringComparer.Ordinal);
+            var objectRows = Rows(document, RedguardSceneNativeState.ObjectsKind)
+                .SelectMany(static part => part.GetProperty("rows").EnumerateArray()).ToList();
+            var actorRows = objectRows.Where(static row => row.TryGetProperty("restFrame", out _)).ToList();
+            var actorIdentities = actorRows
+                .Where(static row => row.GetProperty("identity").ValueKind == JsonValueKind.String)
+                .Select(static row => row.GetProperty("identity").GetString()!).ToHashSet(StringComparer.Ordinal);
+            var actorStems = actorRows.Select(static row => row.GetProperty("restFrame").GetProperty("stem").GetString()!)
+                .ToHashSet(StringComparer.OrdinalIgnoreCase);
+            if (stem == "ISLAND")
+            {
+                Assert.Equal(2_950, placed.Count);
+                var avik = Assert.Single(objectRows, static row =>
+                    row.GetProperty("identity").ValueKind == JsonValueKind.String &&
+                    row.GetProperty("identity").GetString() == "object:486");
+                Assert.Equal(("avika001", 1), (avik.GetProperty("restFrame").GetProperty("stem").GetString(),
+                    avik.GetProperty("restFrame").GetProperty("frame").GetInt32()));
+            }
+            else if (stem == "START")
+            {
+                Assert.Equal(27, placed.Count);
+            }
             foreach (var row in oracle.GetProperty("statics").EnumerateArray())
             {
                 var identity = RedguardSceneComposition.StaticIdentity(row.GetProperty("index").GetInt32());
@@ -109,7 +137,10 @@ public sealed class RedguardSceneReaderRetailTests
             {
                 var identity = RedguardSceneComposition.ObjectIdentity(row.GetProperty("index").GetInt32());
                 var eligible = row.GetProperty("hasMesh").GetBoolean() && row.GetProperty("meshStem").GetString()!.Length > 0;
-                Assert.Equal(eligible, placed.ContainsKey(identity));
+                var actor = actorIdentities.Contains(identity);
+                Assert.False(eligible && actor, stem + " " + identity + " is both a mesh row and an actor");
+                Assert.Equal(eligible || actor, placed.ContainsKey(identity));
+                actors += actor ? 1 : 0;
                 if (eligible)
                 {
                     Matrix(row.GetProperty("documentMatrixColumn"), placed[identity].LocalTransform,
@@ -150,8 +181,21 @@ public sealed class RedguardSceneReaderRetailTests
 
             var meshes = Rows(document, RedguardSceneNativeState.MeshesKind)
                 .SelectMany(static part => part.GetProperty("rows").EnumerateArray()).ToList();
-            Assert.Equal(oracle.GetProperty("meshRequests").EnumerateArray().Select(static value => value.GetString()),
-                meshes.Select(static row => row.GetProperty("name").GetString()));
+            var requests = oracle.GetProperty("meshRequests").EnumerateArray().Select(static value => value.GetString()!)
+                .ToList();
+            var requested = requests.ToHashSet(StringComparer.OrdinalIgnoreCase);
+            Assert.Equal(requests, meshes
+                .Where(static row => row.GetProperty("frame").ValueKind == JsonValueKind.Null)
+                .Select(static row => row.GetProperty("name").GetString()!)
+                .Where(name => requested.Contains(name) || !actorStems.Contains(name)));
+            Assert.All(meshes.Where(static row => row.GetProperty("frame").ValueKind != JsonValueKind.Null),
+                row => Assert.True(row.GetProperty("resolved").GetBoolean(), stem + " " + row.GetProperty("name")));
+            if (stem == "ISLAND")
+            {
+                var still = Assert.Single(meshes, static row =>
+                    string.Equals(row.GetProperty("name").GetString(), "avika001@001", StringComparison.OrdinalIgnoreCase));
+                Assert.Equal(1, still.GetProperty("frame").GetInt32());
+            }
             var byName = meshes.ToDictionary(static row => row.GetProperty("name").GetString()!,
                 StringComparer.OrdinalIgnoreCase);
             foreach (var selected in expected.GetProperty("selectedMeshes").EnumerateArray())
@@ -183,6 +227,7 @@ public sealed class RedguardSceneReaderRetailTests
         }
 
         Assert.Equal((4161, 1552, 956, 6, 1), (statics, objects, flats, terrains, placeholders));
+        Assert.Equal(626, actors);
         Assert.Equal((2142, 2142), (asymmetric, transposeMisses));
         Assert.Equal((5713, 5713, 956), (mirrorMisses, frameMisses, flatFrameMisses));
         Assert.Equal(0, spy.Calls);

@@ -96,7 +96,7 @@ public sealed class ClassicMeshPreviewSourceNotesTests : IDisposable
     }
 
     [Fact]
-    public void AStackThatTilesIsAdmittedInItsKeyframePose_AndTheNoteSaysSo()
+    public void AStackThatTilesIsAdmittedAtFrameZero_AndTheNotesSaySo()
     {
         var bytes = BuildStack();
         File.WriteAllBytes(Path.Combine(_root, "SYNTH.3DC"), bytes);
@@ -112,11 +112,12 @@ public sealed class ClassicMeshPreviewSourceNotesTests : IDisposable
         Assert.Null(part.Submesh.DiffuseTexturePath);
         Assert.Equal(0, scene.GeneratedTextures.Count);
 
+        // No install around the file: drawn bare and saying so (RG-3DC: with an install it is textured), then the pose
+        // note, frame 0 of 2 with the UV recovery's totals.
         var file = Redguard3DcFile.Parse(bytes, "SYNTH.3DC");
-        var note = Assert.Single(scene.SourceNotes);
-        Assert.Equal(file.KeyframePoseNote, note);
-        Assert.StartsWith("keyframe pose (frame 0 of 2)", note, StringComparison.Ordinal);
-        Assert.Contains("UVs undecoded, drawn untextured", note, StringComparison.Ordinal);
+        Assert.Equal(new[] { ClassicMeshPreviewSource.RedguardNoInstallNote, file.PoseNote(0) }, scene.SourceNotes);
+        Assert.StartsWith("frame 0 of 2; UVs: corner 0 from its slot", file.PoseNote(0), StringComparison.Ordinal);
+        Assert.DoesNotContain("UVs undecoded", file.PoseNote(0), StringComparison.Ordinal);
 
         // The keyframe, in the viewer's basis: the triangle at the origin (native units over 256, then the
         // adapter's rotation), not frame 1's copy 1,000 units away. Compared as sets: the corner order the

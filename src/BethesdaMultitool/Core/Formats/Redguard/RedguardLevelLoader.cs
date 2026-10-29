@@ -70,8 +70,8 @@ internal sealed class RedguardLevelAssembly : IDisposable
 
     /// <summary>
     ///     Where each resolved mesh came from, keyed by ROB segment name: the archive's own inline mesh,
-    ///     or the loose <c>.3DC</c> an empty ROB placeholder stands for, drawn in its keyframe pose
-    ///     (see <see cref="RedguardMeshLibrary" />).
+    ///     or the loose <c>.3DC</c> an empty ROB placeholder stands for, drawn at frame 0, and each actor still
+    ///     (keyed <c>SEGMENT@frame</c>; see <see cref="RedguardMeshLibrary" />).
     /// </summary>
     public IReadOnlyDictionary<string, RedguardMeshOrigin> MeshOrigins => _meshes.Origins;
 
@@ -81,6 +81,9 @@ internal sealed class RedguardLevelAssembly : IDisposable
     ///     and the GUI's 3D level pane shows it, so an approximated mesh is never drawn silently.
     /// </summary>
     public string? LooseKeyframeNote => RedguardMeshLibrary.DescribeLooseKeyframes(MeshOrigins);
+
+    /// <summary>The actors placed (<see cref="RedguardSceneAssembly.ActorNote" />), or null when the map has none.</summary>
+    public string? ActorNote => Scene.ActorNote;
 
     public void Dispose()
     {
@@ -111,6 +114,7 @@ internal static class RedguardLevelLoader
     private const string FxArtDirectoryName = "fxart";
     private const string MapsDirectoryName = "maps";
     private const string DefaultPaletteName = "art_pal.col";
+    private const string StartupPaletteName = "REDGUARD.COL";
     private const int MaxAncestorProbes = 4;
 
     /// <summary>
@@ -145,8 +149,13 @@ internal static class RedguardLevelLoader
         return null;
     }
 
-    /// <summary>Loads a map from its file, resolving the install from the file's own location.</summary>
-    public static RedguardLevelAssembly Load(string rgmPath, string? fxArtDirectory = null)
+    /// <summary>
+    ///     Loads a map from its file, resolving the install from the file's own location.
+    ///     <paramref name="cancellationToken" /> is observed by the mesh library (each loose <c>.3DC</c>'s UV-word
+    ///     recovery included).
+    /// </summary>
+    public static RedguardLevelAssembly Load(string rgmPath, string? fxArtDirectory = null,
+        CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(rgmPath);
 
@@ -154,15 +163,19 @@ internal static class RedguardLevelLoader
                        ?? throw new FileNotFoundException(
                            $"No {RegistryFileName} above '{rgmPath}' — a Redguard map resolves its meshes, palette and terrain through its install.",
                            rgmPath);
-        return Load(File.ReadAllBytes(rgmPath), Path.GetFileName(rgmPath), dataRoot, fxArtDirectory);
+        return Load(File.ReadAllBytes(rgmPath), Path.GetFileName(rgmPath), dataRoot, fxArtDirectory,
+            cancellationToken);
     }
 
     /// <summary>
     ///     Loads a map from its bytes and a data root. <paramref name="fxArtDirectory" /> overrides
     ///     the 3dfx art location; by default <c>fxart</c> under the data root is used when present.
+    ///     <paramref name="cancellationToken" /> is observed by the mesh library (each loose <c>.3DC</c>'s UV-word
+    ///     recovery included); a canceled load throws <see cref="OperationCanceledException" />.
     /// </summary>
     public static RedguardLevelAssembly Load(
-        byte[] rgmBytes, string name, string dataRoot, string? fxArtDirectory = null)
+        byte[] rgmBytes, string name, string dataRoot, string? fxArtDirectory = null,
+        CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(rgmBytes);
         ArgumentNullException.ThrowIfNull(name);
@@ -176,14 +189,14 @@ internal static class RedguardLevelLoader
                           $"No {RedguardMeshLibrary.ArtDirectoryName}\\{stem}.ROB under '{dataRoot}': a map's own archive names every mesh it places.",
                           Path.Combine(dataRoot, RedguardMeshLibrary.ArtDirectoryName, stem + ".ROB"));
 
-        var meshes = RedguardMeshLibrary.Open(robPath, dataRoot);
+        var meshes = RedguardMeshLibrary.Open(robPath, dataRoot, cancellationToken);
         try
         {
             var world = RegisteringWorld(dataRoot, stem);
             var palette = ResolvePalette(dataRoot, stem, world);
             var textures = OpenTextures(dataRoot, palette, fxArtDirectory);
 
-            var scene = RedguardSceneAssembler.Assemble(map, meshes.Resolve);
+            var scene = RedguardSceneAssembler.Assemble(map, meshes.Resolve, meshes.ResolveFrame);
             var flats = RedguardSceneAssembler.AssembleFlats(map.Flats, textures.FlatTextureOf);
 
             XnGineMeshInstance? terrain = null;
@@ -248,7 +261,7 @@ internal static class RedguardLevelLoader
     ///     <see cref="RegisteringWorld" />), else a same-stem <c>3dart\&lt;STEM&gt;.COL</c> for a map no world
     ///     registers (<c>HIDEOUT.RGM</c> on retail), else <c>3dart\art_pal.col</c>, the loader's last resort.
     ///     The choice states which clause chose it, so a scene can say so beside its art. Shared by
-    ///     <see cref="Load(byte[], string, string, string)" />, by <see cref="ResolveArchivePalette" /> for a <c>.ROB</c>'s meshes and, through
+    ///     <see cref="Load(byte[], string, string, string, CancellationToken)" />, by <see cref="ResolveArchivePalette" /> for a <c>.ROB</c>'s meshes and, through
     ///     those, by the CLI's exports and the GUI's panes, so every route renders one map's art alike.
     /// </summary>
     /// <param name="dataRoot">The directory holding <c>WORLD.INI</c>.</param>
@@ -307,16 +320,17 @@ internal static class RedguardLevelLoader
 
     /// <summary>
     ///     <b>The standalone palette rule.</b> The <c>.COL</c> a mesh that belongs to no map (a loose
-    ///     <c>3dart\*.3D</c>) is rendered through: the palette of the FIRST <c>WORLD.INI</c> world, in ascending
-    ///     index order, whose <c>world_palette</c> names a file that exists; else <c>3dart\art_pal.col</c>,
-    ///     the loader's last resort. On retail that is world 0's <c>sunset.COL</c>.
+    ///     <c>3dart\*.3D</c> or <c>.3DC</c>) is rendered through: <c>3dart\REDGUARD.COL</c>, the palette RG.EXE holds
+    ///     before any world (C8, Read 2026-10-28: SysStart passes <c>REDGUARD.COL</c> to 0xA810C and 0xAF4B3, "Loading the
+    ///     startup palette", loads it through 0x18B60; byte-identical to <c>island.col</c> on retail); else, as Assumed
+    ///     fallbacks, the palette of the FIRST <c>WORLD.INI</c> world, in ascending index order, whose
+    ///     <c>world_palette</c> names a file that exists, else <c>3dart\art_pal.col</c>, the loader's last resort.
     ///     <para>
-    ///         Stated, not measured: which palette RG.EXE uses outside a map is not established, and the loader
-    ///         knows no game-wide default (<c>art_pal.col</c> is its own fallback, named after Daggerfall's, not
-    ///         a file the game is known to load for the purpose). The first world is the choice because the
-    ///         registry orders its worlds and the loader already lets the first world registering a map win.
-    ///         The choice's <see cref="RedguardPaletteChoice.Origin" /> says exactly which clause applied, and a
-    ///         consumer shows it beside the art rather than implying the palette is the mesh's own.
+    ///         That a mesh outside any world is drawn through the startup palette is a stated choice resting on the Read
+    ///         fact (RG.EXE draws no loose mesh; design review D6). The choice's <see cref="RedguardPaletteChoice.Origin" />
+    ///         says exactly which clause applied, and a consumer shows it beside the art rather than implying the palette
+    ///         is the mesh's own. ⛔ Near miss: world 0's <c>sunset.COL</c> (this rule's former first clause) differs from
+    ///         <c>redguard.col</c> on 47 of 256 entries.
     ///     </para>
     /// </summary>
     /// <param name="dataRoot">The directory holding <c>WORLD.INI</c>.</param>
@@ -326,6 +340,13 @@ internal static class RedguardLevelLoader
     {
         ArgumentNullException.ThrowIfNull(dataRoot);
 
+        var startup = FindFile(Path.Combine(dataRoot, RedguardMeshLibrary.ArtDirectoryName), StartupPaletteName);
+        if (startup is not null)
+        {
+            return new RedguardPaletteChoice(startup,
+                $"{Path.GetFileName(startup)} · RG.EXE's startup palette: SysStart → 0xAF4B3 → 0x18B60, read 2026-10-28");
+        }
+
         if (File.Exists(Path.Combine(dataRoot, RegistryFileName)))
         {
             foreach (var world in RedguardWorldIni.Load(dataRoot).Worlds)
@@ -333,7 +354,7 @@ internal static class RedguardLevelLoader
                 if (world.PalettePath is { } declared && ResolveRelative(dataRoot, declared) is { } declaredPath)
                 {
                     return new RedguardPaletteChoice(declaredPath,
-                        $"{Path.GetFileName(declaredPath)} · standalone default: first available WORLD.INI palette (world {world.Index})");
+                        $"{Path.GetFileName(declaredPath)} · standalone fallback (Assumed): no REDGUARD.COL, first available WORLD.INI palette (world {world.Index})");
                 }
             }
         }

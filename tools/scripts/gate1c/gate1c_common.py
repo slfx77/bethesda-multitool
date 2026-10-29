@@ -47,7 +47,8 @@ MATERIAL_KIND = 'bmt.xngine.material'
 STACK_HEADER_KIND = 'bmt.redguard.3dc.header'
 STACK_PREAMBLE_KIND = 'bmt.redguard.3dc.preamble'
 STACK_FRAMES_KIND = 'bmt.redguard.3dc.frames'
-STACK_UNACCOUNTED_KIND = 'bmt.redguard.3dc.unaccounted'
+STACK_CELL_INDEX_KIND = 'bmt.redguard.3dc.cell-index'
+STACK_UV_WORDS_KIND = 'bmt.redguard.3dc.uv-words'
 STACK_UNREFERENCED_KIND = 'bmt.redguard.3dc.unreferenced-points'
 STACK_CLIP_KIND = 'bmt.redguard.3dc.clip'
 FALLBACK_TEXTURE_SIZE = 64
@@ -303,12 +304,11 @@ class SampleOracle:
     def stack_probe(self):
         if 'stack' not in self._cache:
             import rg3dc_probe_json
-            self._cache['stack'] = rg3dc_probe_json.extract(self.payload)
+            self._cache['stack'] = rg3dc_probe_json.extract(self.payload, decode_uv=True)
         return self._cache['stack']
 
     def texture_rows(self):
-        """The A4x rows: the static probe's ``texture_probe.a4x_rows`` over the sample's data roots and ROB stem, or for a
-        .3DC the keyframe keys resolved the reader's .3DC way (solid keys only; textured keys untextured, plan D3)."""
+        """Independent A4x rows, including R6 stack images, solids and honest missing companions."""
         if 'texture' not in self._cache:
             import texture_probe
             roots = [r for r in self.sample.get('dataRoots') or [] if os.path.isdir(r)]
@@ -331,47 +331,13 @@ class SampleOracle:
 
 
 def stack_texture_rows(probe, roots, rob_stem):
-    """The A4x rows of a .3DC keyframe (plan decision D3): per primitive key, sets 000 and 001 resolve to a solid color
-    through the Redguard palette rule (``texture_probe.redguard_palette_file``: a loose stack takes art_pal.col, a ROB
-    stack its map palette) and every other key stays untextured; no image is ever bound."""
+    """R6 image/solid/missing resolution through the existing independent A4x decoder."""
     import texture_probe
     keys = list(dict.fromkeys(p['key'] for p in probe['planes'] if p['triangles']))
-    resolutions, palettes = [], []
-    palette_state = {}
-    for key in keys:
-        archive, record = texture_probe.redguard_key_parts(key)
-        row = {'key': key, 'archive': archive, 'record': record, 'material': 'TEXTURE.%03d#%d' % (archive, record)}
-        if archive not in texture_probe.DF_SOLID_SETS:
-            row.update({'kind': 'untextured', 'reason': '.3DC UVs are undecoded (plan decision D3)'})
-            resolutions.append(row)
-            continue
-        if 'palette' not in palette_state:
-            rule, name, path = texture_probe.redguard_palette_file(roots, rob_stem)
-            if path is None:
-                palette_state['palette'] = (None, 'the palette %s is unavailable' % name)
-            else:
-                with open(path, 'rb') as handle:
-                    parsed = texture_probe.col_parse(handle.read(), os.path.basename(path))
-                palettes.append({'container': 'COL', 'file': os.path.basename(path), 'path': path, 'rule': rule,
-                                 'sha256': parsed['sha256'], 'plte_sha256': parsed['plte_sha256'], 'plte': parsed['rgb'],
-                                 'encoding': 'rgb8', 'entries': 256, 'tables': []})
-                palette_state['palette'] = (0, None)
-        palette, reason = palette_state['palette']
-        if palette is None:
-            row.update({'kind': 'missing', 'reason': reason})
-        else:
-            index = record if archive == 0 else 128 + record
-            plte = palettes[palette]['plte']
-            row.update({'kind': 'solid', 'palette': palette, 'paletteIndex': index, 'rgb8': list(plte[index * 3:index * 3 + 3])})
-        resolutions.append(row)
-    return {'keys': keys, 'resolutions': resolutions, 'images': [], 'palettes': palettes}
-
+    return texture_probe.a4x_rows(None, 8, 'redguard', roots, rob_stem, primitive_keys=keys)
 
 def expected_texture_size(resolution, game, stack):
-    """The texel size a primitive's portable UVs divide by (the uv-rule row's ``textureSizes``, restated): a .3DC key the
-    64-texel fallback (D3), an image its own size, a solid its legacy swatch (32, or 4 for Battlespire), else 64."""
-    if stack:
-        return FALLBACK_TEXTURE_SIZE, FALLBACK_TEXTURE_SIZE
+    """Image dimensions, solid swatch size, or the unresolved 64-texel fallback, also for decoded stacks."""
     kind = resolution.get('kind')
     if kind == 'image':
         return int(resolution['width']), int(resolution['height'])

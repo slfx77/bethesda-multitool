@@ -16,9 +16,13 @@ namespace BethesdaMultitool.Core.Worlds.Redguard;
 ///         his feet (the collision origin his spheres hang from) and the camera aims at its TARGET, SYSTEM.INI
 ///         <c>[camera] target_offset_y=-14000</c> native units from the origin (Y down): 54.6875 world units above it,
 ///         116.6875 above the feet. The walk mode stands its eye at that target, the height the game looks from; the Shared
-///         contract needs only that the walk body and the options agree on it. (CYRUS's attribute byte 105 gives
-///         (105 - 127) x 500 = -11,000 native units instead, about 105 above the feet, through FUN_00021C74; which camera
-///         mode uses which was not traced.)
+///         contract needs only that the walk body and the options agree on it. Which camera uses which is READ (RG-3DC C7,
+///         2026-10-28): 0x1FCEB stores <c>target_offset_y</c> as set A and builds set B (target 0x1900, the rest halved),
+///         and 0x20027 picks set B only when the player's attribute 0x69 is 1; CYRUS holds 0 in all 27 RGMs (that RAAT
+///         reaches the player's +0x241 is Inferred), so play starts in set A, this eye. The attribute camera, CYRUS's
+///         attribute byte 105 giving (105 - 127) x 500 = -11,000 native units, about 105 above the feet, through
+///         FUN_00021C74, belongs to the six showObj*/lookObj script cameras (script table 0x3AB4BF), not to play. No value
+///         changes.
 ///     </para>
 ///     <para>
 ///         <b>Body.</b> Two spheres of radius 24 at y -42 and -12 from the origin (BuildSphereObject on CYRUS's MPSZ row,

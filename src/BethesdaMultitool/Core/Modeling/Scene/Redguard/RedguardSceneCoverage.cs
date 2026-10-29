@@ -10,11 +10,12 @@ namespace BethesdaMultitool.Core.Modeling.Scene.Redguard;
 ///     its record offset; each classified once.
 /// </summary>
 /// <remarks>
-///     Typed: the MPSO, MPOB and MPSF chunks (their counts tile them) and every row whose mesh, or flat key, is placed.
-///     NativeOnly, with the row that keeps it: a row that is not placed (a nonmesh object, an unresolved mesh or key),
-///     the RAHD object table (validated for tiling only), the lights and markers (until SA-L1 and SA-L2), and every chunk
-///     the scene does not interpret (scripts, strings, ropes, mesh sizes, navigation graphs, collision spheres, RAGR, any
-///     unknown tag). Nothing is Dropped.
+///     Typed: the MPSO, MPOB and MPSF chunks (their counts tile them), the RAAN chunk when the animation table reads and
+///     names an actor (its entries name the actor meshes, RG-3DC), and every row whose mesh, actor still or flat key is
+///     placed. NativeOnly, with the row that keeps it: a row that is not placed (a nonmesh object, an actor without a
+///     rest frame, an unresolved mesh or key), the RAHD object table (validated for tiling only), the lights and markers
+///     (until SA-L1 and SA-L2), and every chunk the scene does not interpret (scripts, strings, ropes, mesh sizes,
+///     navigation graphs, collision spheres, RAGR beyond its group 0, any unknown tag). Nothing is Dropped.
 /// </remarks>
 internal static class RedguardSceneCoverage
 {
@@ -50,7 +51,8 @@ internal static class RedguardSceneCoverage
             cancellationToken.ThrowIfCancellationRequested();
             var identity = string.Create(CultureInfo.InvariantCulture, $"chunk@{chunk.Offset - 8}");
             elements.Add(new ModelSourceElement(identity, chunk.Tag));
-            rows.Add(chunk.Tag is "MPSO" or "MPOB" or "MPSF"
+            var typedAnimation = chunk.Tag == "RAAN" && source.Animations is { IsRefused: false, Objects.Count: > 0 };
+            rows.Add(chunk.Tag is "MPSO" or "MPOB" or "MPSF" || typedAnimation
                 ? new ModelSourceClassification(identity, ModelSourceCoverageKind.Typed)
                 : new ModelSourceClassification(identity, ModelSourceCoverageKind.NativeOnly, ChunkReason(chunk.Tag)));
             switch (chunk.Tag)
@@ -70,12 +72,25 @@ internal static class RedguardSceneCoverage
                     {
                         cancellationToken.ThrowIfCancellationRequested();
                         var mesh = objects[k];
+                        string reason;
+                        if (mesh is not null)
+                        {
+                            reason = mesh.Reason + "; kept in " + RedguardSceneNativeState.ObjectsKind;
+                        }
+                        else if (source.ObjectActors[k] is { RestFrameReason: { } why })
+                        {
+                            reason = "an actor row with no rest frame (" + why + "): kept in " +
+                                     RedguardSceneNativeState.ObjectsKind;
+                        }
+                        else
+                        {
+                            reason = string.Create(CultureInfo.InvariantCulture,
+                                $"a row of type {source.Objects[k].Type} that names no mesh (a marker, emitter, " +
+                                $"light or world entry): kept in {RedguardSceneNativeState.ObjectsKind} until SA-L2");
+                        }
+
                         Row(elements, rows, "mpob", chunk.Offset + 4 + 66 * k, "MPOB row", mesh is { IsResolved: true },
-                            mesh is null
-                                ? string.Create(CultureInfo.InvariantCulture,
-                                    $"a row of type {source.Objects[k].Type} that names no mesh (a marker, emitter, light or " +
-                                    $"world entry): kept in {RedguardSceneNativeState.ObjectsKind} until SA-L2")
-                                : mesh.Reason + "; kept in " + RedguardSceneNativeState.ObjectsKind);
+                            reason);
                     }
 
                     break;
@@ -110,7 +125,10 @@ internal static class RedguardSceneCoverage
             "MPRP" => "ropes and chains are not drawn: kept in " + RedguardSceneNativeState.MapKind + " (raw bytes)",
             "RAVC" => "collision spheres anchored at model vertices (anchor model not established): kept in " +
                       RedguardSceneNativeState.MapKind + "; the scene.collision layer is empty",
-            "RAGR" => "not decoded (RE-3): kept in " + RedguardSceneNativeState.MapKind + " (raw bytes), reported Degraded",
+            "RAGR" => "each animated object's group 0 is read for its rest frame (RG-3DC R8); every other entry kept in " +
+                      RedguardSceneNativeState.MapKind + " (raw bytes), reported Degraded",
+            "RAAN" => "the animation meshes: read with the animation table, which names no actor here (or does not " +
+                      "read); kept in " + RedguardSceneNativeState.MapKind + " (raw bytes)",
             "WDNM" => "AI navigation graphs: kept in " + RedguardSceneNativeState.MapKind + " (raw bytes)",
             "MPSZ" => "mesh bounding sizes: kept in " + RedguardSceneNativeState.MapKind + " (raw bytes)",
             _ => "not interpreted by the scene (" + tag + "): kept in " + RedguardSceneNativeState.MapKind +

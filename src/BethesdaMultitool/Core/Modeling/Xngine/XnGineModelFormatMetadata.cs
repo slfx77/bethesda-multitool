@@ -209,7 +209,8 @@ internal static class XnGineModelFormatMetadata
                     $"One typed palette per distinct palette (deduplicated by the SHA-256 of its original bytes and " +
                     $"tables within a container kind), each image bound by its ordinal. Daggerfall: ART_PAL.COL. Redguard: " +
                     $"a ROB segment takes the world palette WORLD.INI names for the ROB's map, then <stem>.COL, then " +
-                    $"art_pal.col; a loose mesh art_pal.col (Assumed, {XnGineModelDiagnostics.PaletteAssumed}). A .COL " +
+                    $"art_pal.col; a loose mesh redguard.col (RG.EXE's startup palette, a stated choice), else " +
+                    $"art_pal.col (Assumed, {XnGineModelDiagnostics.PaletteAssumed}). A .COL " +
                     $"is Rgb8, the whole 776-byte file kept as the original ({XnGineModelPalettes.ColRuleId}). Battlespire: " +
                     $"the image's own HICL, the table GAME.EXE draws it through, X555, entry t = word t >> 1 shifted right " +
                     $"one bit, each channel widened by bit replication ({BsiDisplayPalette.HighColorRuleId}, Assumed for the " +

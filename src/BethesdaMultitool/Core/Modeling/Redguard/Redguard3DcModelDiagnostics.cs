@@ -15,8 +15,23 @@ internal static class Redguard3DcModelDiagnostics
     /// </summary>
     public const string ActorScaleUnknown = ClassicModelUnits.ActorScaleDiagnostic;
 
-    /// <summary>Every <c>.3DC</c> document: the UV encoding is not decoded (plan decision D3).</summary>
-    public const string UvUndecoded = "bmt.redguard.3dc.uv-undecoded";
+    /// <summary>
+    ///     Every <c>.3DC</c> document (Information): corner 0 is decoded from its slot and corners 1 and 2 recovered from the
+    ///     stored gradients (RG-3DC R4, R5), with the recovery's totals.
+    /// </summary>
+    public const string UvRecovered = "bmt.redguard.3dc.uv-recovered";
+
+    /// <summary>Textured planes a component of which reproduces no exact pair on every frame with a basis (stage 3).</summary>
+    public const string UvPartial = "bmt.redguard.3dc.uv-partial";
+
+    /// <summary>Textured planes a component of which yields no candidate pair (stage 4): its words are (0, 0).</summary>
+    public const string UvUnrecovered = "bmt.redguard.3dc.uv-unrecovered";
+
+    /// <summary>The widened UV-word search stopped at its per-file budget (never on retail).</summary>
+    public const string UvSearchBudget = "bmt.redguard.3dc.uv-search-budget";
+
+    /// <summary>A still (Information): one frame drawn with no morph target and no clip, the rest frame of an actor row.</summary>
+    public const string Still = "bmt.redguard.3dc.still";
 
     /// <summary>A stack with a clip: the 15 frames per second rate and the Step interpolation are Assumed.</summary>
     public const string PoseRateAssumed = "bmt.redguard.3dc.pose-rate-assumed";

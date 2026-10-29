@@ -7,7 +7,8 @@ namespace BethesdaMultitool.Core.Modeling.Scene.Redguard;
 /// <summary>
 ///     The map's placements through Shared's <see cref="ModelSceneComposer" /> (cut-2 SCENE-3D plan, slice S2), the
 ///     precedent of the Battlespire level scene: one placement per resolved MPSO static and MPOB object of its mesh's
-///     placement-shape document (<see cref="RedguardSceneMeshes" />), one per resolved MPSF flat of its key's quad
+///     placement-shape document (<see cref="RedguardSceneMeshes" />; an actor row's is the still of its rest frame,
+///     RG-3DC R9), one per resolved MPSF flat of its key's quad
 ///     (<see cref="RedguardSceneFlats" />) and the terrain at identity (<see cref="RedguardSceneTerrain" />), each document
 ///     object placed again for every use, so the composer shares meshes, materials, images and palettes.
 /// </summary>
@@ -21,7 +22,7 @@ namespace BethesdaMultitool.Core.Modeling.Scene.Redguard;
 ///     <para>
 ///         Bounds, checked before composing: more than <see cref="ModelSceneComposer.MaximumPlacements" /> placements is
 ///         <see cref="NotSupportedException" />. Measured: ISLAND places 1,691 statics, 510 objects, 576 flats and its
-///         terrain, 2,778 placements.
+///         terrain, 2,778 placements, and since RG-3DC its 172 actor stills too, 2,950 (design D-2; the largest map).
 ///     </para>
 /// </remarks>
 internal static class RedguardSceneComposition

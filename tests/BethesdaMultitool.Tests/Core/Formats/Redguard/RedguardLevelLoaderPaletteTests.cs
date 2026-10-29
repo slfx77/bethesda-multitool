@@ -6,9 +6,10 @@ namespace BethesdaMultitool.Tests.Core.Formats.Redguard;
 /// <summary>
 ///     Synthetic vectors for <see cref="RedguardLevelLoader" />'s three named palette rules over a temporary
 ///     install: the map rule (the registering world's palette, else the same-stem <c>.COL</c>, else
-///     <c>art_pal.col</c>), the archive rule (a <c>.ROB</c>'s stem is its map's), and the standalone rule (the
-///     first world naming a palette that exists, else <c>art_pal.col</c>). Each choice must say which clause chose
-///     it, because a mesh is drawn in that palette on the clause's authority alone.
+///     <c>art_pal.col</c>), the archive rule (a <c>.ROB</c>'s stem is its map's), and the standalone rule (RG.EXE's
+///     startup palette <c>3dart\REDGUARD.COL</c>, RG-3DC C8; else the first world naming a palette that exists, else
+///     <c>art_pal.col</c>). Each choice must say which clause chose it, because a mesh is drawn in that palette on the
+///     clause's authority alone.
 ///     <para>
 ///         The registry here declares world 0 with a palette that does NOT exist on disk and world 1 with one
 ///         that does, so a rule that took the first world's declaration without checking the file would name a
@@ -99,7 +100,33 @@ public sealed class RedguardLevelLoaderPaletteTests : IDisposable
         // World 0 names missing.COL, which is not there, so the first world NAMING ONE that exists is world 1.
         var choice = RedguardLevelLoader.ResolveStandalonePalette(_root);
         Assert.Equal(Path.Combine(Art, "island.col"), choice.FilePath);
-        Assert.Equal("island.col · standalone default: first available WORLD.INI palette (world 1)", choice.Origin);
+        Assert.Equal(
+            "island.col · standalone fallback (Assumed): no REDGUARD.COL, first available WORLD.INI palette (world 1)",
+            choice.Origin);
+    }
+
+    /// <summary>
+    ///     Test 18 (RG-3DC R7): with <c>3dart\REDGUARD.COL</c>, RG.EXE's startup palette (C8), present, the standalone rule
+    ///     takes it before every WORLD.INI world and before <c>art_pal.col</c>, and says so. Near miss: the same install
+    ///     without it takes the first world's palette, the rule's former first clause (world 0's sunset.col on retail,
+    ///     which differs from redguard.col on 47 of 256 entries).
+    /// </summary>
+    [Fact]
+    public void TheStandaloneRuleTakesRedguardCol_FirstOfAll()
+    {
+        WriteRegistry();
+        WritePalette("island.col");
+        WritePalette("art_pal.col");
+        WritePalette("REDGUARD.COL");
+
+        var choice = RedguardLevelLoader.ResolveStandalonePalette(_root);
+        Assert.Equal("REDGUARD.COL", choice.FileName, ignoreCase: true);
+        Assert.StartsWith("REDGUARD.COL · RG.EXE's startup palette", choice.Origin, StringComparison.OrdinalIgnoreCase);
+
+        File.Delete(Path.Combine(Art, "REDGUARD.COL"));
+        var withoutIt = RedguardLevelLoader.ResolveStandalonePalette(_root);
+        Assert.Equal(Path.Combine(Art, "island.col"), withoutIt.FilePath);
+        Assert.NotEqual(choice.FilePath, withoutIt.FilePath);
     }
 
     [Fact]

@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Numerics;
+using BethesdaMultitool.Core.Formats.Redguard;
 using BethesdaMultitool.Core.Modeling.Redguard;
 using BethesdaMultitool.Core.Modeling.Xngine;
 using Slfx77.Multitool.Core.Models;
@@ -21,6 +22,16 @@ namespace BethesdaMultitool.Core.Modeling.Scene.Redguard;
 ///         of its name, read by <see cref="Redguard3DcModelReader" /> (its keyframe is the rest pose, its later frames a
 ///         Step pose clip); a name the ROB does not hold, an unsafe name, an unreadable record and a missing loose file stay
 ///         unresolved with their reason, never an arbitrary pick.
+///     </para>
+///     <para>
+///         Actors (RG-3DC R9). An MPOB row that names no mesh but whose object owns RAAN entries draws the still of its rest
+///         frame (<see cref="ResolveFrame" />, keyed by stem and frame without regard to case, in first-use order beside the
+///         names): an empty placeholder's loose <c>.3DC</c> read at that frame by
+///         <see cref="Redguard3DcModelReader.ReadFrame(ModelSourceItem, ModelReadContext, Redguard3DcFile, int, CancellationToken)" />,
+///         an inline segment at frame 0 only (a single-mesh segment names no other pose). Each loose file is served and
+///         parsed ONCE per scene, whatever names it and however many frames of it are drawn (design review D1 and D3): its
+///         entry is added to the mesh source once, and its one <see cref="Redguard3DcFile" /> is shared by every frame, so
+///         its UV words are recovered once.
 ///     </para>
 ///     <para>
 ///         Reading: the record is served from the scene's <see cref="RedguardSceneMeshSource" /> with its segment's ROB
@@ -47,7 +58,9 @@ internal sealed class RedguardSceneMeshes
     public const string MeshExtension = ".3D";
 
     private readonly RedguardSceneArchive _archive;
+    private readonly Dictionary<string, RedguardSceneMesh> _byFrame = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, RedguardSceneMesh> _byName = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, LooseStack> _loose = new(StringComparer.OrdinalIgnoreCase);
     private readonly CancellationToken _cancellationToken;
     private readonly IXnGineTextureCodec _codec;
     private readonly ModelReadContext _context;
@@ -107,6 +120,31 @@ internal sealed class RedguardSceneMeshes
             mesh = Load(name);
             _byName.Add(name, mesh);
             _order.Add(mesh);
+        }
+
+        return mesh;
+    }
+
+    /// <summary>
+    ///     Resolves one actor still once per (stem, frame) without regard to case (see the type remarks).
+    /// </summary>
+    /// <param name="stem">The rest frame's mesh stem, as RAAN spells it.</param>
+    /// <param name="frame">The rest frame.</param>
+    /// <returns>The resolution, resolved or with its reason.</returns>
+    public RedguardSceneMesh ResolveFrame(string stem, int frame)
+    {
+        ArgumentNullException.ThrowIfNull(stem);
+        ArgumentOutOfRangeException.ThrowIfNegative(frame);
+        _cancellationToken.ThrowIfCancellationRequested();
+        var key = string.Create(CultureInfo.InvariantCulture, $"{stem}@{frame}");
+        if (!_byFrame.TryGetValue(key, out var mesh))
+        {
+            mesh = LoadFrame(stem, frame);
+            _byFrame.Add(key, mesh);
+            if (!_order.Any(existing => ReferenceEquals(existing, mesh)))
+            {
+                _order.Add(mesh);
+            }
         }
 
         return mesh;
@@ -196,17 +234,15 @@ internal sealed class RedguardSceneMeshes
     private RedguardSceneMesh LoadPlaceholder(string name, RedguardSceneMeshBytes segment, string looseName)
     {
         var culture = CultureInfo.InvariantCulture;
-        var file = _store.TryRead(looseName, out var reason);
-        _cancellationToken.ThrowIfCancellationRequested();
-        if (file is null)
+        var stack = Loose(looseName, segment);
+        if (stack.File is not { } file)
         {
             return Unresolved(name, string.Create(culture,
-                    $"{_archive.ArchiveName} segment {segment.Name} is an empty placeholder for {looseName}: {reason}"),
+                    $"{_archive.ArchiveName} segment {segment.Name} is an empty placeholder for {looseName}: {stack.Reason}"),
                 RedguardSceneMeshOrigin.Placeholder, segment);
         }
 
-        var entry = _source.Add(LoosePrefix + file.FileName, file.Bytes, _archive.SegmentFacts(segment), file.Identity);
-        var item = new ModelSourceItem(_source, entry);
+        var item = new ModelSourceItem(_source, stack.Entry!);
         ModelReadResult read;
         try
         {
@@ -229,6 +265,115 @@ internal sealed class RedguardSceneMeshes
         return Accept(name, RedguardSceneMeshOrigin.Placeholder, segment, file.Item, file.Sha256, read);
     }
 
+    private RedguardSceneMesh LoadFrame(string stem, int frame)
+    {
+        var culture = CultureInfo.InvariantCulture;
+        var name = string.Create(culture, $"{stem}@{frame:D3}");
+        if (!RedguardSceneRob.IsSegmentName(stem))
+        {
+            return Unresolved(name, string.Create(culture,
+                $"'{stem}' is not an archive-local ROB segment name (1 to {RedguardSceneRob.MaximumNameLength} printable " +
+                $"characters without path syntax)"), frame: frame);
+        }
+
+        if (_archive.Directory is not { } directory)
+        {
+            return Unresolved(name, string.Create(culture,
+                $"the map's {_archive.ArchiveName} is unavailable: {_archive.Reason}"), frame: frame);
+        }
+
+        if (!directory.Selected.TryGetValue(stem, out var segment))
+        {
+            return Unresolved(name, string.Create(culture,
+                $"{_archive.ArchiveName} holds no segment named {stem} ({directory.EntryCount} segments)"), frame: frame);
+        }
+
+        if (segment.PlaceholderName is not { } looseName)
+        {
+            return frame == 0
+                ? Resolve(stem)
+                : Unresolved(name, string.Create(culture,
+                        $"{segment.Name} is a single-mesh ROB segment; the rest frame {frame} names no pose of it"),
+                    RedguardSceneMeshOrigin.Inline, segment, frame: frame);
+        }
+
+        var stack = Loose(looseName, segment);
+        if (stack.File is not { } file)
+        {
+            return Unresolved(name, string.Create(culture,
+                    $"{_archive.ArchiveName} segment {segment.Name} is an empty placeholder for {looseName}: {stack.Reason}"),
+                RedguardSceneMeshOrigin.Placeholder, segment, frame: frame);
+        }
+
+        if (stack.Parsed is not { } parsed)
+        {
+            return Unresolved(name, string.Create(culture,
+                    $"{_archive.ArchiveName} segment {segment.Name} is an empty placeholder for {file.FileName}, which " +
+                    $"does not read as a Redguard .3DC: {stack.Reason}"),
+                RedguardSceneMeshOrigin.Placeholder, segment, file.Item, file.Sha256, frame);
+        }
+
+        var item = new ModelSourceItem(_source, stack.Entry!);
+        ModelReadResult read;
+        try
+        {
+            using var input = new MemoryStream(file.Bytes, false);
+            var context = new ModelReadContext(item, input, _context.CacheScope, _context.NativeDetail, _options,
+                _resolver, _context.Purpose);
+            read = new Redguard3DcModelReader(_codec, RedguardSceneMemory.MeshReadCompanionAllowance).ReadFrame(item,
+                context, parsed, frame, _cancellationToken);
+            _cancellationToken.ThrowIfCancellationRequested();
+        }
+        catch (Exception error) when (error is InvalidDataException or NotSupportedException or ArgumentException or
+                                          IOException)
+        {
+            return Unresolved(name, string.Create(culture,
+                    $"{file.FileName} does not read at its rest frame {frame}: {error.Message}"),
+                RedguardSceneMeshOrigin.Placeholder, segment, file.Item, file.Sha256, frame);
+        }
+
+        return Accept(name, RedguardSceneMeshOrigin.Placeholder, segment, file.Item, file.Sha256, read) with
+        {
+            Frame = frame
+        };
+    }
+
+    /// <summary>
+    ///     The loose <c>.3DC</c> a placeholder names, read through the scene's store, served under one mesh-source entry
+    ///     and parsed once per scene (design review D1 and D3): every whole-mesh and still resolution of the file shares it.
+    /// </summary>
+    private LooseStack Loose(string looseName, RedguardSceneMeshBytes segment)
+    {
+        if (_loose.TryGetValue(looseName, out var known))
+        {
+            return known;
+        }
+
+        var file = _store.TryRead(looseName, out var reason);
+        _cancellationToken.ThrowIfCancellationRequested();
+        LooseStack stack;
+        if (file is null)
+        {
+            stack = new LooseStack(null, null, null, reason);
+        }
+        else
+        {
+            var entry = _source.Add(LoosePrefix + file.FileName, file.Bytes, _archive.SegmentFacts(segment),
+                file.Identity);
+            try
+            {
+                stack = new LooseStack(file, entry, Redguard3DcModelReader.ParseStack(file.Bytes, file.FileName), null);
+            }
+            catch (Exception error) when (error is InvalidDataException or NotSupportedException or ArgumentException)
+            {
+                stack = new LooseStack(file, entry, null, error.Message);
+            }
+        }
+
+        _loose.Add(looseName, stack);
+        return stack;
+    }
+
     private static RedguardSceneMesh Accept(string name, RedguardSceneMeshOrigin origin, RedguardSceneMeshBytes segment,
         ModelSourceItem? loose, string? looseSha256, ModelReadResult read)
     {
@@ -248,8 +393,19 @@ internal sealed class RedguardSceneMeshes
 
     private static RedguardSceneMesh Unresolved(string name, string reason,
         RedguardSceneMeshOrigin origin = RedguardSceneMeshOrigin.Absent, RedguardSceneMeshBytes? segment = null,
-        ModelSourceItem? loose = null, string? looseSha256 = null)
+        ModelSourceItem? loose = null, string? looseSha256 = null, int? frame = null)
     {
-        return new RedguardSceneMesh(name, origin, segment, loose, looseSha256, null, null, null, reason);
+        return new RedguardSceneMesh(name, origin, segment, loose, looseSha256, null, null, null, reason, frame);
     }
+
+    /// <summary>One loose <c>.3DC</c> of the scene: the companion, its mesh-source entry and its one parse, or why not.</summary>
+    /// <param name="File">The companion, or null when the store could not read it.</param>
+    /// <param name="Entry">Its one entry in the scene's mesh source, or null.</param>
+    /// <param name="Parsed">Its one parse, or null when it does not parse.</param>
+    /// <param name="Reason">Why <paramref name="File" /> or <paramref name="Parsed" /> is null, or null.</param>
+    private sealed record LooseStack(
+        XnGineCompanionFile? File,
+        Slfx77.Multitool.Core.Assets.AssetEntry? Entry,
+        Redguard3DcFile? Parsed,
+        string? Reason);
 }

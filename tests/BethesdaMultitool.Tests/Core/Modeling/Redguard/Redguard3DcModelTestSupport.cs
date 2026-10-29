@@ -354,7 +354,7 @@ internal static class Redguard3DcModelTestSupport
     ///     A hand-laid one-frame v2.6 stack for the declared-size checks (slice-6 review finding 4), written without the
     ///     stack builder so a header can declare what no builder would: the header (+4 <paramref name="pointCount" />,
     ///     +8 one plane, +12 radius 400, +16 one frame, +20 = 64, +44 = 1, +60 = 100), the preamble at 64 (88, 0,
-    ///     <paramref name="unaccounted" />, 0, 0, 0), the one 3-dword frame record at 88 (<paramref name="frame" />), and at
+    ///     <paramref name="unaccounted" />, 0x2011 (the retail narrow flags, RG-3DC R1), 0, 0), the one 3-dword frame record at 88 (<paramref name="frame" />), and at
     ///     100 one triangle keyed 0x0182 whose corners store the byte offsets 0, 12 and 24 (points 0, 1, 2), ending at 132.
     ///     The file is <paramref name="length" /> bytes; <paramref name="keyframe" /> is written from 132 when given.
     /// </summary>
@@ -378,7 +378,7 @@ internal static class Redguard3DcModelTestSupport
         BinaryPrimitives.WriteInt32LittleEndian(span[20..], 64);
         BinaryPrimitives.WriteInt32LittleEndian(span[44..], 1);
         BinaryPrimitives.WriteInt32LittleEndian(span[60..], 100);
-        int[] preamble = [88, 0, unaccounted, 0, 0, 0];
+        int[] preamble = [88, 0, unaccounted, 0x2011, 0, 0];
         for (var i = 0; i < preamble.Length; i++)
         {
             BinaryPrimitives.WriteInt32LittleEndian(span[(64 + 4 * i)..], preamble[i]);
