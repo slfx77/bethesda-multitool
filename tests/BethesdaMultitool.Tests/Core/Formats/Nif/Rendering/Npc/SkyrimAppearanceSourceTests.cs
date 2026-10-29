@@ -426,6 +426,183 @@ public sealed class SkyrimAppearanceSourceTests
         Assert.Equal(chestAddon, chestOwner.AddonFormId);
     }
 
+    /// <summary>Native TNAM replacement discards child components, retains ARMA order and preserves selected identity.</summary>
+    /// <param name="female">The selected actor's sex, independent of the armor supplier.</param>
+    /// <param name="zeroSlot">Whether the terminal parent stores zero ETYP rather than omitting it.</param>
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void ArmorTemplatesReplaceComponentsAndRetainPhysicalProvenance(bool female, bool zeroSlot)
+    {
+        const uint middle = 0x01000A01, terminal = 0x01000A02, outfitId = 0x01000B00;
+        const uint first = 0x01000C00, second = 0x01000C01, wrongRace = 0x01000C02, local = 0x01000C03;
+        var index = Scan(BethesdaGame.Skyrim,
+            BodyNpc(female, SkinId, outfitId), Race("male.nif", "female.nif"),
+            Record("OTFT", outfitId, ("INAM", UInt32(SkinId))),
+            Armor(SkinId, 1, "BODT", [local], middle, 0x01000F01),
+            Armor(middle, 2, "BOD2", [local], terminal, 0x01000F02),
+            Armor(terminal, 4, "BODT", [second, wrongRace, first], equipmentSlot: zeroSlot ? 0u : null),
+            Addon(first, RaceId, 0x14, "first-m.nif", "first-f.nif"),
+            Addon(second, RaceId, 0x24, "second-m.nif", "second-f.nif"),
+            Addon(wrongRace, 0x010008FF, 0x40, "wrong-m.nif", "wrong-f.nif"),
+            Addon(local, RaceId, 1, "local-m.nif", "local-f.nif"));
+
+        var appearance = new NpcAppearanceFactory(index).Build(NpcId, index.Npcs[NpcId], "Skyrim.esm");
+        var outfit = Assert.IsType<List<EquippedItem>>(appearance.EquippedItems);
+        var suffix = female ? "f.nif" : "m.nif";
+        Assert.Equal(new[] { "meshes\\second-" + suffix, "meshes\\first-" + suffix }, outfit.Select(part => part.MeshPath));
+        Assert.Equal(outfit.Select(part => part.MeshPath), appearance.SkinParts.Select(part => part.MeshPath));
+        Assert.Equal(new uint[] { 0x24, 0x14 }, appearance.SkinParts.Select(part => part.BipedFlags));
+        foreach (var part in outfit)
+        {
+            Assert.Equal(4u, part.BipedFlags);
+            var armature = Assert.IsType<OriginalSkyrimArmature>(part.SkyrimArmature);
+            Assert.Equal(SkinId, armature.ArmorFormId);
+            Assert.Equal(SkinId, Assert.Single(part.AssetOwners).ArmorFormId);
+            Assert.Equal(4u, armature.OwningArmorFlags);
+            Assert.Equal(female, armature.EffectiveFemale);
+            var slot = Assert.IsType<OriginalSkyrimEquipmentSlotResolution>(armature.EquipmentSlot);
+            Assert.False(slot.IncludesLeftHand);
+            Assert.Equal(zeroSlot ? 0u : (uint?)null, slot.EquipSlotFormId);
+            Assert.Equal(terminal, Assert.Single(slot.Sources).FileLocalFormId);
+        }
+        Assert.Equal(new[] { local }, index.Armors[SkinId].AddonFormIds);
+        Assert.Equal(middle, index.Armors[SkinId].TemplateArmorFormId);
+        Assert.Equal(1u, index.Armors[SkinId].BipedFlags);
+        Assert.Equal(new[] { second, first }, outfit.Select(part => part.SkyrimArmature!.AddonFormId));
+
+        var nodes = appearance.AssetUses.Nodes.ToDictionary(node => node.Id);
+        foreach (var mesh in nodes.Values.Where(node => node.Component is "equipment-mesh" or "skin-mesh"))
+        {
+            var armatureUse = nodes[Assert.Single(mesh.Parents)];
+            Assert.Equal("MODL", armatureUse.Field);
+            Assert.Equal(terminal, armatureUse.Owner!.FileLocalFormId);
+            var terminalUse = nodes[Assert.Single(armatureUse.Parents)];
+            Assert.Equal("template-replacement", terminalUse.Relation);
+            Assert.Equal(terminal, terminalUse.Owner!.FileLocalFormId);
+            var middleReference = nodes[Assert.Single(terminalUse.Parents)];
+            Assert.Equal("TNAM", middleReference.Field);
+            Assert.Equal(middle, middleReference.Owner!.FileLocalFormId);
+            var middleUse = nodes[Assert.Single(middleReference.Parents)];
+            Assert.Equal(middle, middleUse.Owner!.FileLocalFormId);
+            var childReference = nodes[Assert.Single(middleUse.Parents)];
+            Assert.Equal("TNAM", childReference.Field);
+            Assert.Equal(SkinId, childReference.Owner!.FileLocalFormId);
+            Assert.All(new[] { armatureUse, terminalUse, middleReference, middleUse, childReference }, node =>
+            {
+                Assert.Equal("MappedRecord", node.Owner!.Status);
+                Assert.True(node.Owner.RecordOffset >= 0);
+                Assert.Equal("Skyrim.esm", node.Owner.Plugin);
+            });
+        }
+        Assert.All(nodes.Values.Where(node => node.Component == "equipment-slot"), node =>
+            Assert.Equal(terminal, node.Owner!.FileLocalFormId));
+        Assert.All(nodes.Values.Where(node => node.Component == "equipment"), node =>
+            Assert.Equal(SkinId, node.Owner!.FileLocalFormId));
+    }
+
+    /// <summary>A bare TNAM child has no local slots or models until the native template replacement supplies them.</summary>
+    [Fact]
+    public void ArmorTemplateSuppliesMissingChildComponentsOnlyForSkyrim()
+    {
+        const uint parent = 0x01000A01, addonId = 0x01000C00;
+        var child = Record("ARMO", SkinId, ("TNAM", UInt32(parent)));
+        var index = Scan(BethesdaGame.Skyrim, BodyNpc(false, SkinId, 0), child,
+            Armor(parent, 4, "BODT", [addonId]), Addon(addonId, RaceId, 4, "parent.nif", null));
+        Assert.Equal(0u, index.Armors[SkinId].BipedFlags);
+        Assert.Empty(index.Armors[SkinId].AddonFormIds);
+        var issues = new List<string>();
+
+        var part = Assert.Single(SkyrimNpcSourceResolver.ResolveSkin(index, index.Npcs[NpcId], null, issues));
+
+        Assert.Empty(issues);
+        Assert.Equal("meshes\\parent.nif", part.MeshPath);
+        Assert.Equal(SkinId, part.SkyrimArmature!.ArmorFormId);
+        Assert.Equal(4u, part.SkyrimArmature.OwningArmorFlags);
+        Assert.DoesNotContain(SkinId, Scan(BethesdaGame.Oblivion, child).Armors.Keys);
+        Assert.DoesNotContain(SkinId, Scan(BethesdaGame.FalloutNewVegas, child).Armors.Keys);
+        Assert.DoesNotContain(SkinId, Scan(BethesdaGame.Skyrim, Record("ARMO", SkinId, ("TNAM", UInt32(0)))).Armors.Keys);
+    }
+
+    /// <summary>Unqualified TNAM chains are preview limitations and never fall back to the child's usable mesh.</summary>
+    /// <param name="scenario">The unavailable, conflicting or cyclic physical source.</param>
+    [Theory]
+    [InlineData("missing")]
+    [InlineData("wrong-type")]
+    [InlineData("cycle")]
+    [InlineData("self-cycle")]
+    [InlineData("deleted-parent")]
+    [InlineData("deleted-child")]
+    [InlineData("ambiguous")]
+    [InlineData("clamped")]
+    public void ArmorTemplateSourceFailuresDoNotBorrowLocalAppearance(string scenario)
+    {
+        const uint parent = 0x01000A01, addonId = 0x01000C00;
+        var childBytes = Armor(SkinId, 1, "BODT", [addonId], scenario == "self-cycle" ? SkinId : parent);
+        var parentBytes = Armor(parent, 4, "BODT", [addonId], scenario == "cycle" ? SkinId : null);
+        if (scenario == "deleted-parent") BinaryPrimitives.WriteUInt32LittleEndian(parentBytes.AsSpan(8), 0x20);
+        if (scenario == "deleted-child") BinaryPrimitives.WriteUInt32LittleEndian(childBytes.AsSpan(8), 0x20);
+        var records = new List<byte[]>
+        {
+            BodyNpc(false, SkinId, 0), childBytes,
+            Addon(addonId, RaceId, 1, "usable-local.nif", "usable-local-f.nif")
+        };
+        if (scenario == "wrong-type") records.Add(HeadPart(parent, 1, "wrong-type.nif"));
+        else if (scenario != "missing") records.Add(parentBytes);
+        if (scenario == "ambiguous") records.Add(parentBytes);
+        var index = Scan(BethesdaGame.Skyrim, records.ToArray());
+        if (scenario == "clamped") index.StoredOwners[parent] = index.StoredOwners[parent] with { Status = "MappedWithClamp" };
+        var issues = new List<string>();
+
+        Assert.Empty(SkyrimNpcSourceResolver.ResolveSkin(index, index.Npcs[NpcId], null, issues));
+
+        Assert.Contains("BMT cannot resolve Skyrim ARMO", Assert.Single(issues));
+        Assert.Contains("template", issues[0]);
+    }
+
+    /// <summary>The bounded lookup accepts its final permitted source and rejects one additional ancestor.</summary>
+    /// <param name="count">Number of records including the selected child.</param>
+    /// <param name="accepted">Whether the chain is within the existing 16-record preview bound.</param>
+    [Theory]
+    [InlineData(16, true)]
+    [InlineData(17, false)]
+    public void ArmorTemplateTraversalIsBounded(int count, bool accepted)
+    {
+        const uint addonId = 0x01000C00;
+        var records = new List<byte[]> { BodyNpc(false, SkinId, 0), Addon(addonId, RaceId, 4, "terminal.nif", null) };
+        for (var i = 0; i < count; i++)
+            records.Add(Armor(SkinId + (uint)i, 4, "BODT", [addonId],
+                i + 1 < count ? SkinId + (uint)i + 1 : null));
+        var index = Scan(BethesdaGame.Skyrim, records.ToArray());
+        var issues = new List<string>();
+
+        var parts = SkyrimNpcSourceResolver.ResolveSkin(index, index.Npcs[NpcId], null, issues);
+
+        if (accepted) { Assert.Single(parts); Assert.Empty(issues); }
+        else { Assert.Empty(parts); Assert.Contains("depth", Assert.Single(issues)); }
+    }
+
+    /// <summary>An empty retained terminal component replaces the child instead of retaining its local armatures.</summary>
+    [Fact]
+    public void EmptyTerminalArmaturesDoNotMergeWithChild()
+    {
+        const uint parent = 0x01000A01, addonId = 0x01000C00;
+        var index = Scan(BethesdaGame.Skyrim, BodyNpc(false, SkinId, 0),
+            Armor(SkinId, 1, "BODT", [addonId], parent), Armor(parent, 4, "BODT", [addonId]),
+            Addon(addonId, RaceId, 1, "child.nif", null));
+        // The scanner currently omits empty terminal records; exercise the resolver's replacement
+        // contract with a retained source owner so future scanner support cannot reintroduce merging.
+        index.Armors[parent] = new ArmoScanEntry { BipedFlags = 4, AddonFormIds = [] };
+        var issues = new List<string>();
+
+        Assert.Empty(SkyrimNpcSourceResolver.ResolveSkin(index, index.Npcs[NpcId], null, issues));
+
+        Assert.Contains(issues, issue => issue.Contains("no authored armature", StringComparison.Ordinal));
+        Assert.Equal(new[] { addonId }, index.Armors[SkinId].AddonFormIds);
+    }
+
     /// <summary>Only the verified female-to-male ARMA fallback is admitted; male does not borrow female/world models.</summary>
     /// <param name="female">The sex whose explicit armature path is absent.</param>
     [Theory]
@@ -762,7 +939,7 @@ public sealed class SkyrimAppearanceSourceTests
         foreach (var record in records)
         {
             descriptors.Add(new DetectedMainRecord(Encoding.ASCII.GetString(record, 0, 4),
-                BinaryPrimitives.ReadUInt32LittleEndian(record.AsSpan(4)), 0,
+                BinaryPrimitives.ReadUInt32LittleEndian(record.AsSpan(4)), BinaryPrimitives.ReadUInt32LittleEndian(record.AsSpan(8)),
                 BinaryPrimitives.ReadUInt32LittleEndian(record.AsSpan(12)), offset, false) { HeaderSize = 24 });
             offset += record.Length;
         }
@@ -823,7 +1000,7 @@ public sealed class SkyrimAppearanceSourceTests
         return Record("NPC_", NpcId, fields.ToArray());
     }
 
-    private static byte[] Armor(uint id, uint flags, string biped, uint[] addons, uint? template = null)
+    private static byte[] Armor(uint id, uint flags, string biped, uint[] addons, uint? template = null, uint? equipmentSlot = null)
     {
         var fields = new List<(string sig, byte[] data)>
         {
@@ -834,6 +1011,7 @@ public sealed class SkyrimAppearanceSourceTests
         {
             fields.Add(("TNAM", UInt32(template.Value)));
         }
+        if (equipmentSlot.HasValue) fields.Add(("ETYP", UInt32(equipmentSlot.Value)));
         return Record("ARMO", id, fields.ToArray());
     }
 

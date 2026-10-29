@@ -5,8 +5,8 @@ using BethesdaMultitool.Core.Formats.Nif.Rendering.NpcAssembly;
 namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Appearance;
 
 /// <summary>
-///     Resolves only explicit Skyrim NPC/RACE skin and direct default-outfit references. It does
-///     not choose leveled outfits, template winners or compatible races.
+///     Resolves only explicit Skyrim NPC/RACE skin and direct default-outfit references. It
+///     follows source-qualified armor templates but does not choose leveled outfits or compatible races.
 /// </summary>
 internal static class SkyrimNpcSourceResolver
 {
@@ -105,28 +105,65 @@ internal static class SkyrimNpcSourceResolver
         return items;
     }
 
+    /// <summary>Resolves a bounded, source-qualified Skyrim ARMO replacement chain in selected-to-supplier order.</summary>
+    /// <param name="index">Borrowed appearance records in one mapped identity namespace.</param>
+    /// <param name="armorId">The selected armor identity, which remains the equipped item's identity.</param>
+    /// <param name="issues">Preview limitations, without asserting that the game rejects malformed references.</param>
+    /// <returns>The selected armor and its template ancestors, or an empty list when qualification fails.</returns>
+    /// <remarks>
+    /// Original TESObjectARMO::InitItem initializes the parent before CopyFromTemplate replaces the biped,
+    /// equipment-slot and ordered armature components. It does not merge child values or change child identity.
+    /// At most 16 records are visited; this borrowed, synchronous lookup owns no source or cancellation lifetime.
+    /// </remarks>
+    internal static IReadOnlyList<uint> ResolveArmorSources(NpcAppearanceIndex index, uint armorId, List<string> issues)
+    {
+        var chain = new List<uint>();
+        var current = armorId;
+        var templated = index.Armors.TryGetValue(armorId, out var selected) && selected.TemplateArmorFormId is > 0;
+        while (true)
+        {
+            if (chain.Count >= 16 || chain.Contains(current))
+            {
+                issues.Add($"BMT cannot resolve Skyrim ARMO {armorId:X8}: armor template cycle or depth exceeds the bounded preview.");
+                return [];
+            }
+            if (!index.Armors.TryGetValue(current, out var armor))
+            {
+                issues.Add($"BMT cannot resolve Skyrim ARMO {armorId:X8}: armor template/source {current:X8} is unavailable or requires unsupported selection.");
+                return [];
+            }
+            if (templated)
+            {
+                var owner = index.Owner(current, "ARMO");
+                if (owner.Signature != "ARMO" || owner.Status is not ("Selected" or "MappedRecord" or "StoredBytes") ||
+                    owner.FileLocalFormId is not > 0 || owner.RecordOffset is not >= 0 ||
+                    owner.Flags is not { } flags || (flags & 0x20) != 0)
+                {
+                    issues.Add($"BMT cannot resolve Skyrim ARMO {armorId:X8}: armor template/source {current:X8} is deleted, ambiguous or lacks qualified ownership.");
+                    return [];
+                }
+            }
+            chain.Add(current);
+            if (armor.TemplateArmorFormId is not > 0) return chain;
+            current = armor.TemplateArmorFormId.Value;
+        }
+    }
+
     private static List<EquippedItem> ResolveArmor(
         NpcAppearanceIndex index, NpcScanEntry npc, uint armorId, List<string> issues, bool skin = false)
     {
         var parts = new List<EquippedItem>();
-        if (!index.Armors.TryGetValue(armorId, out var armor))
-        {
-            issues.Add($"Skyrim ARMO {armorId:X8} is unavailable or requires leveled selection.");
-            return parts;
-        }
-
-        if (armor.TemplateArmorFormId is > 0)
-        {
-            issues.Add($"Skyrim ARMO {armorId:X8} requires unresolved template {armor.TemplateArmorFormId:X8}.");
-            return parts;
-        }
+        var sources = ResolveArmorSources(index, armorId, issues);
+        if (sources.Count == 0) return parts;
+        var sourceArmorId = sources[^1];
+        var armor = index.Armors[sourceArmorId];
 
         if (armor.AddonFormIds.Count == 0)
         {
             issues.Add($"Skyrim ARMO {armorId:X8} has no authored armature references.");
         }
 
-        var equipmentSlot = skin ? null : OriginalSkyrimEquipmentSlotResolver.Resolve(index, armorId);
+        var equipmentSlot = skin ? null : OriginalSkyrimEquipmentSlotResolver.Resolve(index, sourceArmorId);
 
         foreach (var addonId in armor.AddonFormIds)
         {

@@ -17,6 +17,21 @@ internal static class NpcAssetUseFactory
             return owner.Plugin is null && owner.Status is "StoredBytes" or "MappedRecord"
                 ? owner with { Plugin = plugin } : owner;
         }
+        (uint FormId, string Link) ArmorSource(uint id, string link)
+        {
+            if (npc.Game != BethesdaGame.Skyrim) return (id, link);
+            // Only successfully prepared parts reach this graph. Repeat the same bounded lookup
+            // over the borrowed snapshot to retain every physical TNAM edge without changing identity.
+            foreach (var parent in SkyrimNpcSourceResolver.ResolveArmorSources(index, id, []).Skip(1))
+            {
+                var reference = graph.Add(Owner(id, "ARMO"), "armor-template", "TNAM", null,
+                    "record-reference", [link]);
+                link = graph.Add(Owner(parent, "ARMO"), "armor-template-source", "ARMO", null,
+                    "template-replacement", [reference]);
+                id = parent;
+            }
+            return (id, link);
+        }
         var npcOwner = runtimeNpc ? AssetRecordOwner.Unavailable("NPC_", npc.NpcFormId) : Owner(npc.NpcFormId, "NPC_");
         var actor = graph.Add(npcOwner, "actor", "NPC_", null, runtimeNpc ? "runtime-record-identity-unavailable" : "selected-record");
         var race = Owner(raceId, "RACE");
@@ -113,8 +128,9 @@ internal static class NpcAssetUseFactory
                 var skinOwner = index.Npcs.TryGetValue(npc.NpcFormId, out var selectedNpc) && selectedNpc.SkinFormId is > 0
                     ? npcOwner : race;
                 var link = graph.Add(skinOwner, "skin", "WNAM", null, "record-reference", [actor, raceLink]);
-                var armor = graph.Add(Owner(source.ArmorFormId, "ARMO"), "skin-armature", "MODL", null,
-                    "record-reference", [link]);
+                var supplier = ArmorSource(source.ArmorFormId, link);
+                var armor = graph.Add(Owner(supplier.FormId, "ARMO"), "skin-armature", "MODL", null,
+                    "record-reference", [supplier.Link]);
                 if (source.AddonFormId is { } addon)
                 {
                     graph.Add(Owner(addon, "ARMA"), "skin-mesh", source.Field, item.MeshPath, "record-field", [armor]);
@@ -136,18 +152,19 @@ internal static class NpcAssetUseFactory
             var armor = graph.Add(Owner(source.ArmorFormId, "ARMO"), "equipment",
                 npc.Game == BethesdaGame.Skyrim ? "selected-default-outfit-item" : "selected-inventory-item",
                 null, "appearance-selection", [inventory]);
+            var supplier = ArmorSource(source.ArmorFormId, armor);
             if (item.SkyrimArmature?.EquipmentSlot is { } slot)
             {
-                var equipmentType = graph.Add(Owner(source.ArmorFormId, "ARMO"), "equipment-slot", "ETYP", null,
-                    slot.IncludesLeftHand.HasValue ? "qualified-slot-context" : "unavailable-slot-context", [armor]);
+                var equipmentType = graph.Add(Owner(supplier.FormId, "ARMO"), "equipment-slot", "ETYP", null,
+                    slot.IncludesLeftHand.HasValue ? "qualified-slot-context" : "unavailable-slot-context", [supplier.Link]);
                 foreach (var dependency in slot.Sources.Where(owner => owner.Signature is "EQUP" or "DOBJ"))
                     graph.Add(dependency, "equipment-slot-source", dependency.Signature == "DOBJ" ? "DNAM/LHEQ" : "PNAM",
                         null, "record-reference", [equipmentType]);
             }
             if (source.AddonFormId is { } addon)
             {
-                var list = graph.Add(Owner(source.ArmorFormId, "ARMO"), "equipment-addon",
-                    npc.Game == BethesdaGame.Skyrim ? "MODL" : "BipedModelListFormId", null, "record-reference", [armor]);
+                var list = graph.Add(Owner(supplier.FormId, "ARMO"), "equipment-addon",
+                    npc.Game == BethesdaGame.Skyrim ? "MODL" : "BipedModelListFormId", null, "record-reference", [supplier.Link]);
                 var entries = source.FormListId is { } listId
                     ? graph.Add(Owner(listId, "FLST"), "equipment-addon-list", "FormIds", null, "record-reference", [list]) : list;
                 graph.Add(Owner(addon, "ARMA"), "equipment-mesh", source.Field, item.MeshPath, "record-field", [entries]);
