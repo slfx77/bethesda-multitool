@@ -5,6 +5,7 @@ using BethesdaMultitool.Core.Formats.Esm.Models.Records.Misc;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.World;
 using BethesdaMultitool.Core.Formats.Esm.Models.World;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Atmosphere;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.Effects;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Lighting;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Textures;
 using BethesdaMultitool.Core.Formats.SaveGame.Models;
@@ -159,6 +160,7 @@ internal static class WorldMapOverlayBuilder
             ModelPathIndex = modelPathIndex,
             SpeedTreeLeafTextures = BuildSpeedTreeLeafTextures(semantic),
             SpeedTreeDimming = BuildSpeedTreeDimming(semantic),
+            FlameForms = game == BethesdaGame.Oblivion ? OblivionFlameForms.Build(semantic) : null,
             CategoryIndex = categoryIndex,
             Resolver = semantic.CreateResolver(),
             MapMarkers = semantic.MapMarkers,
@@ -378,6 +380,7 @@ internal static class WorldMapOverlayBuilder
             ModelPathIndex = modelPathIndex,
             SpeedTreeLeafTextures = BuildSpeedTreeLeafTextures(suppRecords),
             SpeedTreeDimming = BuildSpeedTreeDimming(suppRecords),
+            FlameForms = game == BethesdaGame.Oblivion ? OblivionFlameForms.Build(suppRecords) : null,
             CategoryIndex = categoryIndex,
             Resolver = resolver,
             MapMarkers = suppRecords.MapMarkers,

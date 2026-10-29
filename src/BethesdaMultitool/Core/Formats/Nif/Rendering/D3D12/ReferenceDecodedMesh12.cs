@@ -202,4 +202,10 @@ internal sealed record DecodedSubmesh12(
     Matrix4x4? BillboardNodeFrame = null,
     // FO3/FNV BSShaderNoLightingProperty identity (v102+, FNV-SKYFX): the world renderer gives these shapes
     // BSShaderNoLighting's destination-blend fog toggles (ClassicFogRule). From the shader metadata, never IsEmissive.
-    bool IsNoLightingShader = false);
+    bool IsNoLightingShader = false,
+    // TES4 NiFlipController on the base map (v103+, design OB-FIRE2): one texture path per frame plus the controller's
+    // clock. Null keeps the stored base texture (every other game, and every flip BMT does not play).
+    NifFlipbook? Flipbook = null,
+    // TES4 FlameNode attachment ordinal (v103+): >= 0 marks a flame carried from a flame STAT into this host mesh; the
+    // ordinal keys its per-reference phase (R6) and keeps it out of the visual-soup collision fallback. -1 otherwise.
+    int FlameAttachmentOrdinal = -1);

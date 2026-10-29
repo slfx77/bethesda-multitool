@@ -116,7 +116,8 @@ public sealed class PlacedReferenceExtrasTests
             LinkedRefFormId = 0x13131313,
             LinkedRefChildrenFormIds = SharedLinkedChildren,
             StructuralData = SharedStructuralData,
-            AssignmentSource = "GridMap"
+            AssignmentSource = "GridMap",
+            TurnOffFire = true
         };
     }
 
@@ -221,7 +222,8 @@ public sealed class PlacedReferenceExtrasTests
             LockLevel = null,
             MarkerName = null,
             LinkedRefChildrenFormIds = [],
-            StructuralData = null
+            StructuralData = null,
+            TurnOffFire = false
         };
 
         Assert.Null(reference.Extras);

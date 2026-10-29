@@ -9,9 +9,16 @@ namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Export;
 /// <summary>Builds a <see cref="GlbScene" /> from a single NIF model for export to GLB.</summary>
 internal static class NifExportSceneBuilder
 {
-    internal static GlbScene? Build(byte[] data, NifInfo nif, string sourceLabel)
+    /// <summary>Builds owned hierarchy and geometry, optionally retaining native billboard facing.</summary>
+    /// <param name="data">Borrowed original NIF bytes.</param>
+    /// <param name="nif">Borrowed parsed block metadata.</param>
+    /// <param name="sourceLabel">The source label used by the caller.</param>
+    /// <param name="collectBillboards">True only for native preview; ordinary export and NPC callers retain
+    /// authored transforms because GLB does not represent the camera-facing contract.</param>
+    /// <returns>The detached scene, or null when no geometry was extracted.</returns>
+    internal static GlbScene? Build(byte[] data, NifInfo nif, string sourceLabel, bool collectBillboards = false)
     {
-        var extracted = NifExportExtractor.Extract(data, nif);
+        var extracted = NifExportExtractor.Extract(data, nif, collectBillboards: collectBillboards);
         if (extracted.MeshParts.Count == 0)
         {
             return null;

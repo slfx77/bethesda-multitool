@@ -15,11 +15,18 @@ namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Materials;
 ///     </para>
 ///     <para>
 ///         Inferred, a stated approximation: that a TES4 shape without a shader property reaches 0x00776880 at draw
-///         time. It is called from NiD3DDefaultShader and NiD3DShader slot 10, and BSShader's slot 10 reaches it
-///         through NiD3DShader; which shader the engine binds to these shapes was not traced (design O-9, verdict
-///         C-3). The texture stage was not read either: every textured retail lighting-mode-0 shape uses
-///         APPLY_MODULATE, and the material alpha keeps multiplying on the vertex-color route (approximation A-3,
-///         owner call OC-4).
+///         time. Read (OB-FIRE2 verifier, O9a): 0x00776880 has exactly two callers, NiD3DDefaultShader slot 10
+///         (0x0076C9A0, unconditional) and NiD3DShader slot 10 (0x0077A150, which returns -1 when shader+0x1C is 0 and
+///         calls the apply only when shader+0x21 and renderer(+0x14)+0x8BC are set). BSShader (0x00800FE0) and the
+///         0x007DF570 group (Particle, Water, Bolt, Debug, WaterShaderDisplacement, WaterShaderHeightMap: a jmp to
+///         0x0077A150) reach it; Lighting30, the ShadowLight family, TallGrass, DistantLOD, the 0x008052A0 group and
+///         Blur do not. NiDX9Renderer's draw entries (0x007672F0 and 0x00767520, from 0x007693E0 and 0x0076B160) bind
+///         NiDynamicCast&lt;NiD3DShaderInterface&gt;(geometry+0xBC) and fall back to renderer+0xA94, the
+///         NiD3DDefaultShader made at 0x0076A77F, whose slot 10 calls the apply (call sites 0x00767343, 0x007675A2;
+///         a single read). Still Open (O9b): what writes geometry+0xBC for a TES4 shape with no shader property, and
+///         whether such shapes are drawn through those entries or through BSShader passes. The texture stage was not
+///         read either: every textured retail lighting-mode-0 shape uses APPLY_MODULATE, and the material alpha keeps
+///         multiplying on the vertex-color route (approximation A-3, owner call OC-4).
 ///     </para>
 /// </summary>
 internal static class NifLegacyEmissiveLightingPolicy

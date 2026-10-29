@@ -143,4 +143,7 @@ public sealed record PlacedReferenceExtras : IReflectedEsmModel
 
     /// <summary>How this ref was assigned to its cell during DMP linkage (ParentCell, GridMap, or Virtual).</summary>
     public string? AssignmentSource { get; init; }
+
+    /// <summary>Record header flag 0x80, REFR "Turn Off Fire" (see <see cref="PlacedReference.TurnOffFire" />).</summary>
+    public bool TurnOffFire { get; init; }
 }

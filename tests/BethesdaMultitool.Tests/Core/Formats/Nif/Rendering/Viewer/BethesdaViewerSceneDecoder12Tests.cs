@@ -340,6 +340,46 @@ public sealed class BethesdaViewerSceneDecoder12Tests
         Assert.Empty(decoded.AnimationClips);
     }
 
+    [Fact]
+    public void DecodeOwnsFlipbookArraysAndPreservesPlaybackThroughPoseMaterialization()
+    {
+        var source = Triangle(@"textures\stored.dds");
+        source.Flipbook = new NifFlipbook(
+            [@"textures\frame0.dds", @"textures\frame1.dds", @"textures\frame2.dds"],
+            new NifFlipControllerPlayback(0x8, 1f, 0.25f, 0f, 3f, NifKeyInterpolation.Constant,
+                [new NifFloatKey(0f, 0f), new NifFloatKey(1f, 1f), new NifFloatKey(2f, 2f),
+                    new NifFloatKey(3f, 2f)], null, 3));
+        var scene = new BethesdaViewerScene("flipbook", BethesdaViewerScenePurpose.RawNif,
+            game: BethesdaGame.Oblivion);
+        scene.MeshParts.Add(new BethesdaViewerMeshPart
+        {
+            Name = "card",
+            NodeIndex = BethesdaViewerScene.RootNodeIndex,
+            Submesh = source
+        });
+
+        var decoded = BethesdaViewerSceneDecoder12.Decode(scene);
+        var part = Assert.Single(decoded.MeshParts).Submesh;
+        var snapshot = Assert.IsType<NifFlipbook>(part.Flipbook);
+        Assert.NotSame(source.Flipbook, snapshot);
+        Assert.NotSame(source.Flipbook.FramePaths, snapshot.FramePaths);
+        Assert.NotSame(source.Flipbook.Playback.Keys, snapshot.Playback.Keys);
+        Assert.Equal(source.Flipbook.FramePaths, snapshot.FramePaths);
+        Assert.Equal(source.Flipbook.Playback.Keys, snapshot.Playback.Keys);
+        Assert.Equal(source.DiffuseTexturePath, part.DiffuseTexturePath);
+        Assert.Equal(-1, part.FlameAttachmentOrdinal);
+
+        source.Flipbook.FramePaths[0] = "changed.dds";
+        source.Flipbook.Playback.Keys[0] = new NifFloatKey(0f, 2f);
+        Assert.Equal(@"textures\frame0.dds", snapshot.FramePaths[0]);
+        var posed = BethesdaViewerScenePoseMaterializer12.Materialize(decoded);
+        var presented = Assert.IsType<NifFlipbook>(Assert.Single(posed.Mesh.Submeshes).Flipbook);
+        Assert.Equal([0, 1, 2, 0], new[] { 0.0, 0.75, 1.75, 2.75 }
+            .Select(clock => presented.ResolveFrame(clock, true, -1, 0)));
+        Assert.Equal(@"textures\stored.dds", Assert.Single(posed.Mesh.Submeshes).DiffuseTexturePath);
+        Assert.Equal(3, Assert.Single(posed.Mesh.Submeshes).Vertices.Length);
+    }
+
     // vertexColors flows through the initializer because UseVertexColors / VertexColors are
     // init-only on RenderableSubmesh — a submesh's colour state is fixed at construction.
     private static RenderableSubmesh Triangle(

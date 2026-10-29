@@ -134,7 +134,10 @@ internal sealed class ReferenceDecodedMeshDiskCache12 : DiskBlobCache
     // node frame (design FIRE-1). Warm v100 entries hold lit flame cards, single-sided DRAW_BOTH shapes and no frame.
     // v102: FO3/FNV BSShaderNoLightingProperty identity persists for the engine's per-family fog toggles (FNV-SKYFX).
     // Warm v101 entries cannot tell a NoLighting shape from any other and would fog it by the blend equation alone.
-    internal const int DecoderVersion = 102;
+    // v103: TES4 FlameNode attachments (flame STAT cards carried into their hosts) and NiFlipController playback (the
+    // flipbook's frame paths, clock and keys, and the flame attachment ordinal) join the payload (design OB-FIRE2).
+    // Warm v102 entries hold hosts without their flames and flame cards that never cycle.
+    internal const int DecoderVersion = 103;
 
     private const int MaxSubmeshes = 16_384;
     private const int MaxVerticesPerSubmesh = 2_000_000;
@@ -801,6 +804,9 @@ internal sealed class ReferenceDecodedMeshDiskCache12 : DiskBlobCache
         }
 
         writer.Write(submesh.IsNoLightingShader);
+        ValidateRange(submesh.FlameAttachmentOrdinal, -1, int.MaxValue, nameof(submesh.FlameAttachmentOrdinal));
+        WriteFlipbook(writer, submesh.Flipbook);
+        writer.Write(submesh.FlameAttachmentOrdinal);
     }
 
     private static ReferenceDecodedSubmeshPayload12 ReadSubmesh(BinaryReader reader)
@@ -905,7 +911,9 @@ internal sealed class ReferenceDecodedMeshDiskCache12 : DiskBlobCache
             reader.ReadBoolean(),
             ReadNullableString(reader, MaxStringBytes),
             reader.ReadBoolean() ? ReadMatrix(reader) : null,
-            reader.ReadBoolean());
+            reader.ReadBoolean(),
+            ReadFlipbook(reader),
+            ReadInt32(reader, -1, int.MaxValue));
         if (!Enum.IsDefined(payload.ClassicBasicShaderMode))
         {
             throw new InvalidDataException("Invalid FNV classic basic shader mode in decoded mesh cache.");
@@ -1159,6 +1167,101 @@ internal sealed class ReferenceDecodedMeshDiskCache12 : DiskBlobCache
     private static bool IsFinite(Vector3 value)
     {
         return float.IsFinite(value.X) && float.IsFinite(value.Y) && float.IsFinite(value.Z);
+    }
+
+    // v103: a played TES4 flipbook (NifFlipbookReader admits only playable controllers, so a stored one must be too).
+    /// <summary>Writes an optional playable flipbook using the v103 decoded-mesh layout and admission limits.</summary>
+    /// <param name="writer">The cache payload writer, retained by the caller.</param>
+    /// <param name="flipbook">The descriptor to persist, or null for the absence marker.</param>
+    /// <exception cref="InvalidDataException">The descriptor is unplayable, inconsistent or exceeds a cache limit.</exception>
+    private static void WriteFlipbook(BinaryWriter writer, NifFlipbook? flipbook)
+    {
+        writer.Write(flipbook is not null);
+        if (flipbook is null)
+        {
+            return;
+        }
+
+        var playback = flipbook.Playback;
+        if (!playback.IsPlayable || playback.SourceCount != flipbook.FramePaths.Length)
+        {
+            throw new InvalidDataException("Decoded mesh cache refuses a flipbook that is not played.");
+        }
+
+        ValidateRange(flipbook.FramePaths.Length, 1, NifPropertyControllerReader.MaxFlipSources,
+            nameof(flipbook.FramePaths));
+        ValidateRange(playback.Keys.Length, 0, MaxKeysPerChannel, nameof(playback.Keys));
+        writer.Write(flipbook.FramePaths.Length);
+        foreach (var path in flipbook.FramePaths)
+        {
+            WriteNullableString(writer, path, MaxStringBytes);
+        }
+
+        writer.Write(playback.Flags);
+        writer.Write(playback.Frequency);
+        writer.Write(playback.Phase);
+        writer.Write(playback.StartTime);
+        writer.Write(playback.StopTime);
+        writer.Write((byte)playback.KeyType);
+        writer.Write(playback.Keys.Length);
+        foreach (var key in playback.Keys)
+        {
+            writer.Write(key.Time);
+            writer.Write(key.Value);
+        }
+
+        writer.Write(playback.ConstantValue.HasValue);
+        if (playback.ConstantValue is { } constantValue)
+        {
+            writer.Write(constantValue);
+        }
+    }
+
+    /// <summary>Reads a v103 flipbook, bounding allocations and rejecting descriptors the live reader would not play.</summary>
+    /// <param name="reader">The cache payload reader, retained by the caller.</param>
+    /// <returns>A descriptor with newly allocated frame and key arrays, or null for an absence marker.</returns>
+    /// <exception cref="InvalidDataException">A count, string, key kind or playback descriptor is invalid.</exception>
+    /// <exception cref="EndOfStreamException">The payload ends before the descriptor is complete.</exception>
+    private static NifFlipbook? ReadFlipbook(BinaryReader reader)
+    {
+        if (!reader.ReadBoolean())
+        {
+            return null;
+        }
+
+        var paths = new string?[ReadInt32(reader, 1, NifPropertyControllerReader.MaxFlipSources)];
+        for (var i = 0; i < paths.Length; i++)
+        {
+            paths[i] = ReadNullableString(reader, MaxStringBytes);
+        }
+
+        var flags = reader.ReadUInt16();
+        var frequency = reader.ReadSingle();
+        var phase = reader.ReadSingle();
+        var startTime = reader.ReadSingle();
+        var stopTime = reader.ReadSingle();
+        var keyTypeValue = reader.ReadByte();
+        if (!Enum.IsDefined(typeof(NifKeyInterpolation), keyTypeValue))
+        {
+            throw new InvalidDataException("Invalid flipbook key type in decoded mesh cache.");
+        }
+
+        var keys = new NifFloatKey[ReadInt32(reader, 0, MaxKeysPerChannel)];
+        for (var i = 0; i < keys.Length; i++)
+        {
+            keys[i] = new NifFloatKey(reader.ReadSingle(), reader.ReadSingle());
+        }
+
+        var constantValue = reader.ReadBoolean() ? reader.ReadSingle() : (float?)null;
+        var playback = new NifFlipControllerPlayback(
+            flags, frequency, phase, startTime, stopTime, (NifKeyInterpolation)keyTypeValue, keys, constantValue,
+            paths.Length);
+        if (!playback.IsPlayable)
+        {
+            throw new InvalidDataException("Decoded mesh cache holds a flipbook that is not played.");
+        }
+
+        return new NifFlipbook(paths, playback);
     }
 
     private static void WriteMaterialAlphaController(
@@ -1496,4 +1599,8 @@ internal sealed record ReferenceDecodedSubmeshPayload12(
     // v101+: TES4 rotate-about-up billboards (modes 1 and 5) only; the node frame Oblivion.exe faces the card in.
     Matrix4x4? BillboardNodeFrame = null,
     // v102+: FO3/FNV BSShaderNoLightingProperty identity for the per-family fog toggles (FNV-SKYFX, ClassicFogRule).
-    bool IsNoLightingShader = false);
+    bool IsNoLightingShader = false,
+    // v103+: a played TES4 NiFlipController (design OB-FIRE2), or null.
+    NifFlipbook? Flipbook = null,
+    // v103+: a TES4 FlameNode attachment ordinal, or -1.
+    int FlameAttachmentOrdinal = -1);

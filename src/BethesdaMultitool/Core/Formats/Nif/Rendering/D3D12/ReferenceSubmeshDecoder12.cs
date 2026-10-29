@@ -20,7 +20,9 @@ internal readonly record struct ReferenceSubmeshDecodeOptions12(
     NifSubmeshSkin? Skin = null,
     PhysicsLiteSwayDescriptor? PhysicsLiteSway = null,
     NifRigidNodeAnimation? RigidNodeAnimation = null,
-    bool IncludeParticleRuntime = false);
+    bool IncludeParticleRuntime = false,
+    NifFlipbook? Flipbook = null,
+    int FlameAttachmentOrdinal = -1);
 
 /// <summary>
 ///     The single CPU mapping from Bethesda-native <see cref="RenderableSubmesh" /> semantics to
@@ -192,6 +194,9 @@ internal static class ReferenceSubmeshDecoder12
                 : null,
             // The property type, not the emissive route: an animated emissive controller and TES4 lighting mode 0
             // also set IsEmissive (FNV-SKYFX SA-F0).
-            IsNoLightingShader: ClassicFogRule.IsNoLightingShaderProperty(submesh.ShaderMetadata));
+            IsNoLightingShader: ClassicFogRule.IsNoLightingShaderProperty(submesh.ShaderMetadata),
+            // Discovered beside extraction (NifFlipbookReader, OblivionFlameAttachment), like the animation routes.
+            Flipbook: options.Flipbook,
+            FlameAttachmentOrdinal: options.FlameAttachmentOrdinal);
     }
 }

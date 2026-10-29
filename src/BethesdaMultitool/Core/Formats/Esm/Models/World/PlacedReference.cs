@@ -486,6 +486,21 @@ public record PlacedReference : IReflectedEsmModel
     }
 
     /// <summary>
+    ///     Record header flag 0x80 (bit 7), xEdit's REFR "Turn Off Fire". Its Oblivion meaning is Read in
+    ///     TESObjectREFR::Load3D (0x004E4080): set, the FlameNodes' flames are detached instead of attached (design
+    ///     OB-FIRE2). Carried for every game as the plain header bit; only the Oblivion world view consumes it. Rare
+    ///     (17 of Oblivion.esm's REFRs), so it lives in the side table.
+    /// </summary>
+    public bool TurnOffFire
+    {
+        get => _extras?.TurnOffFire == true;
+        init
+        {
+            if (value || _extras is not null) _extras = Seed with { TurnOffFire = value };
+        }
+    }
+
+    /// <summary>
     ///     True when <see cref="SpecialRenderingFlags" /> marks this reference an imposter —
     ///     authored invisible outside its scripted vantage, so viewers treat it like a disabled ref.
     ///     Null coalesces to 0 first: the lifted <c>null &amp; 0x2 != 0</c> comparison is TRUE in C#,

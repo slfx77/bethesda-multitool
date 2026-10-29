@@ -195,7 +195,9 @@ public sealed partial class WorldView3DControl
                 actorScenes: data.ActorCatalog is { } actorCatalog && data.SourceFilePath is { } actorSource
                     ? new BethesdaMultitool.Core.WorldData.WorldActorSceneSource(
                         actorCatalog, actorSource, meshBsas, textureBsas, meshPlan, texturePlan)
-                    : null);
+                    : null,
+                // Oblivion's FlameNode STAT table (null elsewhere): placed hosts attach their flames (OB-FIRE2).
+                flameForms: data.FlameForms);
             _references = new BethesdaMultitool.Core.Formats.Nif.Rendering.D3D12.ReferenceRenderer12(
                 _gpu12, _commandRecorder12, _ringBuffer12, _rootSignature12,
                 _cbvSrvUavHeap12, _referenceMeshCache12, _deletionQueue12, data.Game,

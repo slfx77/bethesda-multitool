@@ -3382,7 +3382,8 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
                 reference.ModelPath,
                 ref uploadBudget,
                 (pdx * pdx) + (pdy * pdy),
-                reference.AlternateTextures);
+                reference.AlternateTextures,
+                reference.FlamesOff);
         meshResolveMs += ElapsedMilliseconds(resolveStarted);
 
         if (mesh is { IsDisposed: true }) { mesh = null; }
@@ -4823,8 +4824,10 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
             sub.AlphaState,
             sub.RenderState,
             textureState,
+            // A TES4 flipbook (design OB-FIRE2) cycles here on the stored phase: an instanced batch has no single
+            // reference. Attached flames are billboard or blended cards and take the per-draw route below instead.
             new TexIndexQuad(
-                sub.Diffuse.BindlessIndex, sub.Normal.BindlessIndex,
+                sub.ResolveDiffuseIndex(_animationClockSeconds, AnimationsEnabled, 0u), sub.Normal.BindlessIndex,
                 sub.ResolveAuxiliaryTextureIndex(0),
                 sub.GradientMap?.BindlessIndex ?? sub.Lighting30GlowMap?.BindlessIndex ?? 0),
             instanceBase,
@@ -5047,6 +5050,7 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
                 HasSkin: sub.Skin is not null || sub.AnimatedVertexBufferView is not null,
                 HasLiveParticles: sub.LiveParticles is not null || sub.ParticleCenters is not null,
                 HasUvScroll: sub.UvScrollVelocity != Vector2.Zero,
+                HasFlipbook: sub.Flipbook is not null,
                 HasExternalEmittance:
                     sub.UsesExternalEmittance && batch.ExternalEmittanceFormId != 0,
                 DiagnosticsEnabled: GeometryArenaDiagnostics.Enabled,
@@ -6848,8 +6852,10 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
             // OR classic simple-parallax height map,
             // .w = gradient palette OR the classified Lighting30 glow map. TextureState bits
             // disambiguate both unions.
+            // The flipbook frame (design OB-FIRE2): an attached flame takes its reference's phase (PhysicsLiteSeed is
+            // the drawn REFR's FormID on every blended draw).
             TexIndices = new TexIndexQuad(
-                draw.Submesh.Diffuse.BindlessIndex,
+                draw.Submesh.ResolveDiffuseIndex(_animationClockSeconds, AnimationsEnabled, draw.PhysicsLiteSeed),
                 draw.Submesh.Normal.BindlessIndex,
                 draw.Submesh.ResolveAuxiliaryTextureIndex(0),
                 draw.Submesh.GradientMap?.BindlessIndex ??

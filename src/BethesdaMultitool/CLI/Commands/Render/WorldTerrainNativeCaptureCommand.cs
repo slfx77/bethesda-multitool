@@ -294,7 +294,11 @@ internal static class WorldTerrainNativeCaptureCommand
                     ? ResolveTexturePlan(input, sources, meshArchives, token)
                     : AssetSourceDiscovery.Discover(input, sources, includeLooseFiles: true, cancellationToken: token).MeshPlan!;
                 references = new(WorldMapOverlayBuilder.BuildCaptureCache(records, world, actors), input, meshPlan,
-                    texturePlan, SpeedTreeRecordSource.BuildLeafTextureMap(records), SpeedTreeRecordSource.BuildDimmingMap(records))
+                    texturePlan, SpeedTreeRecordSource.BuildLeafTextureMap(records), SpeedTreeRecordSource.BuildDimmingMap(records),
+                    // Capture = live renderer: Oblivion's flame table rides the same mesh cache (design OB-FIRE2).
+                    records.Game == BethesdaMultitool.Core.Games.BethesdaGame.Oblivion
+                        ? BethesdaMultitool.Core.Formats.Nif.Rendering.Effects.OblivionFlameForms.Build(records)
+                        : null)
                 { Cells = WorldReferenceCaptureCells.Select(world, x, y, cells, token) };
             }
             // Capture owns this source even when initialization or retirement fails. Never dispose it twice.

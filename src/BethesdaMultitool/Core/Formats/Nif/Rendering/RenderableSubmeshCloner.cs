@@ -6,6 +6,7 @@ namespace BethesdaMultitool.Core.Formats.Nif.Rendering;
 ///     owned by the returned submesh. Extracted descriptor objects are shared deliberately: strings
 ///     are immutable, value-type render state is copied, and <see cref="NifShaderTextureMetadata" />,
 ///     material-controller, and particle-runtime graphs are consumed as read-only source descriptors.
+///     Flipbook frame-path and key arrays are independently owned by the returned submesh.
 /// </summary>
 internal static class RenderableSubmeshCloner
 {
@@ -81,8 +82,8 @@ internal static class RenderableSubmeshCloner
             SourceBlockIndex = geometry.SourceBlockIndex,
             SourceNifPath = renderState.SourceNifPath ?? geometry.SourceNifPath,
 
-            // Everything below is renderer state. Descriptor references are intentionally shared;
-            // downstream consumers treat them as immutable extraction results.
+            // Everything below is renderer state. Read-only descriptor references are shared;
+            // flipbooks snapshot their mutable frame-path and key arrays below.
             StarfieldMaterialColor = renderState.StarfieldMaterialColor,
             StarfieldMaterialAlpha = renderState.StarfieldMaterialAlpha,
             DiffuseTexturePath = renderState.DiffuseTexturePath,
@@ -124,6 +125,7 @@ internal static class RenderableSubmeshCloner
             DstBlendMode = renderState.DstBlendMode,
             MaterialAlpha = renderState.MaterialAlpha,
             MaterialAlphaController = renderState.MaterialAlphaController,
+            Flipbook = renderState.Flipbook?.Snapshot(),
             MaterialGlossiness = renderState.MaterialGlossiness,
             SpecularColor = renderState.SpecularColor,
             MaterialDiffuse = renderState.MaterialDiffuse,

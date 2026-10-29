@@ -320,6 +320,12 @@ internal sealed class RenderableSubmesh
     /// </summary>
     public NifMaterialAlphaController? MaterialAlphaController { get; set; }
 
+    /// <summary>
+    ///     Optional source-authored base-map flipbook for standalone model playback. The stored
+    ///     diffuse remains the fallback; clone and decoded-viewer boundaries snapshot the mutable arrays.
+    /// </summary>
+    public NifFlipbook? Flipbook { get; set; }
+
     /// <summary>Material glossiness from NiMaterialProperty. Fallout 3 / New Vegas commonly default this to 10.</summary>
     public float MaterialGlossiness { get; init; } = 10f;
 

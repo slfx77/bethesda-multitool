@@ -96,6 +96,7 @@ public sealed class RenderableSubmeshClonerTests
         nameof(RenderableSubmesh.DstBlendMode),
         nameof(RenderableSubmesh.MaterialAlpha),
         nameof(RenderableSubmesh.MaterialAlphaController),
+        nameof(RenderableSubmesh.Flipbook),
         nameof(RenderableSubmesh.MaterialGlossiness),
         nameof(RenderableSubmesh.SpecularColor),
         nameof(RenderableSubmesh.MaterialDiffuse),
@@ -172,6 +173,7 @@ public sealed class RenderableSubmeshClonerTests
     public void GeometryOverlayDeepClonesGeometryAndAppliesEveryRenderStateField()
     {
         var geometry = GeometrySubmesh();
+        geometry.Flipbook = CreateFlipbook("geometry");
         var renderState = FilledSubmesh("resolved");
 
         var clone = RenderableSubmeshCloner.CloneGeometryWithRenderState(geometry, renderState);
@@ -212,6 +214,54 @@ public sealed class RenderableSubmeshClonerTests
         Assert.Equal(geometry.SkyType, clone.SkyType);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void CloneIsolatesFlipbookFramePathsAndPlaybackKeys(bool overlayRenderState)
+    {
+        var source = FilledSubmesh("raw");
+        var geometry = GeometrySubmesh();
+        var geometryFlipbook = CreateFlipbook("geometry");
+        geometry.Flipbook = geometryFlipbook;
+        var clone = overlayRenderState
+            ? RenderableSubmeshCloner.CloneGeometryWithRenderState(geometry, source)
+            : RenderableSubmeshCloner.DeepClone(source);
+        var sourceFlipbook = Assert.IsType<NifFlipbook>(source.Flipbook);
+        var cloneFlipbook = Assert.IsType<NifFlipbook>(clone.Flipbook);
+        AssertFlipbookSnapshot(sourceFlipbook, cloneFlipbook);
+
+        sourceFlipbook.FramePaths[0] = "source-mutation.dds";
+        sourceFlipbook.Playback.Keys[0] = new NifFloatKey(0f, 2f);
+
+        Assert.Equal(@"textures\raw-flip00.dds", cloneFlipbook.FramePaths[0]);
+        Assert.Equal(0, cloneFlipbook.ResolveFrame(0.0, true, -1, 0));
+        Assert.Equal(2, sourceFlipbook.ResolveFrame(0.0, true, -1, 0));
+
+        cloneFlipbook.FramePaths[2] = "clone-mutation.dds";
+        cloneFlipbook.Playback.Keys[1] = new NifFloatKey(1f, 0f);
+
+        Assert.Equal(@"textures\raw-flip02.dds", sourceFlipbook.FramePaths[2]);
+        Assert.Equal(new NifFloatKey(1f, 1f), sourceFlipbook.Playback.Keys[1]);
+        Assert.Equal(0, cloneFlipbook.ResolveFrame(1.0, true, -1, 0));
+        Assert.Equal(1, sourceFlipbook.ResolveFrame(1.0, true, -1, 0));
+        Assert.Equal(@"textures\geometry-flip00.dds", geometryFlipbook.FramePaths[0]);
+        Assert.Equal(new NifFloatKey(0f, 0f), geometryFlipbook.Playback.Keys[0]);
+    }
+
+    [Fact]
+    public void GeometryOverlayDoesNotInheritAFlipbookMissingFromResolvedRenderState()
+    {
+        var geometry = GeometrySubmesh();
+        geometry.Flipbook = CreateFlipbook("geometry");
+        var renderState = FilledSubmesh("resolved");
+        renderState.Flipbook = null;
+
+        var clone = RenderableSubmeshCloner.CloneGeometryWithRenderState(geometry, renderState);
+
+        Assert.Null(clone.Flipbook);
+        Assert.NotNull(geometry.Flipbook);
+    }
+
     private static void AssertEveryWritablePropertyIsCovered()
     {
         Assert.Equal(
@@ -241,6 +291,12 @@ public sealed class RenderableSubmeshClonerTests
         object? actual,
         bool requireIndependentArray)
     {
+        if (expected is NifFlipbook expectedFlipbook)
+        {
+            AssertFlipbookSnapshot(expectedFlipbook, Assert.IsType<NifFlipbook>(actual));
+            return;
+        }
+
         if (expected is Array expectedArray)
         {
             var actualArray = Assert.IsAssignableFrom<Array>(actual);
@@ -255,6 +311,17 @@ public sealed class RenderableSubmeshClonerTests
 
         Assert.True(Equals(expected, actual),
             $"{propertyName} changed: expected '{expected ?? "<null>"}', actual '{actual ?? "<null>"}'.");
+    }
+
+    private static void AssertFlipbookSnapshot(NifFlipbook expected, NifFlipbook actual)
+    {
+        Assert.NotSame(expected, actual);
+        Assert.NotSame(expected.FramePaths, actual.FramePaths);
+        Assert.Equal(expected.FramePaths, actual.FramePaths);
+        Assert.NotSame(expected.Playback, actual.Playback);
+        Assert.NotSame(expected.Playback.Keys, actual.Playback.Keys);
+        Assert.Equal(expected.Playback.Keys, actual.Playback.Keys);
+        Assert.Equal(expected.Playback with { Keys = actual.Playback.Keys }, actual.Playback);
     }
 
     private static PropertyInfo[] WritableProperties()
@@ -283,6 +350,16 @@ public sealed class RenderableSubmeshClonerTests
             SourceBlockIndex = 132,
             SkyType = SkyObjectType.Clouds
         };
+    }
+
+    private static NifFlipbook CreateFlipbook(string tag)
+    {
+        return new NifFlipbook(
+            [$@"textures\{tag}-flip00.dds", null, $@"textures\{tag}-flip02.dds"],
+            new NifFlipControllerPlayback(
+                0x8, 1f, 0f, 0f, 3f, NifKeyInterpolation.Constant,
+                [new NifFloatKey(0f, 0f), new NifFloatKey(1f, 1f), new NifFloatKey(2f, 2f)],
+                null, 3));
     }
 
     private static RenderableSubmesh FilledSubmesh(string tag)
@@ -373,6 +450,7 @@ public sealed class RenderableSubmeshClonerTests
             DstBlendMode = 5,
             MaterialAlpha = 0.48f,
             MaterialAlphaController = alphaController,
+            Flipbook = CreateFlipbook(tag),
             MaterialGlossiness = 49f,
             SpecularColor = (0.50f, 0.51f, 0.52f),
             MaterialDiffuse = (0.53f, 0.54f, 0.55f),
