@@ -37,7 +37,7 @@ These have been thoroughly investigated. Do not spend time re-researching them:
   10): `Toggles.z` (c27.z) is the material's `m_fShine` (NiMaterialProperty +0x38), 30 without a material; the ordinary
   directional `LightColors` (c3) is light diffuse x dimmer x forced darkness x LOD dimmer, with no material specular
   RGB. Tiles stored before `1488957c8` miss: the actor tile recipe was revision 14 (15 since `4a3a14b99`, 16 since
-  `c5c423b5b`) and the model tile rule v3.
+  `c5c423b5b`, 17 since `b8f8ecebf`) and the model tile rule v3.
 - **Fallout 3 / New Vegas moon and fog by blend class** (2026-10-28, `8415f3437`;
   docs/formats/fnv-moon-and-fog-by-blend-class-20261028.md; Read in the X360 2010-8-22 MemDebug, the FNV PC 1.4 runtime
   image and Fallout3_PC.exe, the pixel math Emulated over 48 shader packages). The moon is one +-iMasserSize quad (GMST
@@ -268,17 +268,26 @@ These have been thoroughly investigated. Do not spend time re-researching them:
   (TESNPC::CopyFromTemplateForm 0x005EAC70): Use Stats 0x0002 and Use Inventory 0x0100 resolve SEPARATELY up direct
   `NPC_` TPLT parents (at most 16, a cycle refused); ⚠ Use Inventory REPLACES CNTO, DOFT, SOFT and the geared count, an
   empty parent included; Use Stats copies class, level, PC-level match, calc min/max, speed, the HMS offsets, both skill
-  arrays and the bleedout override, NOT DNAM's health/magicka/stamina. ⚠ A FULL is an lstring ONLY when the plugin's
-  TES4 flag 0x80 is set (never judged by its length; no STRINGS, no name). ⚠ OTFT stores ALL its items in ONE INAM
-  (PlayerHousecarlOutfit: 4 FormIDs in 16 bytes): SchemaRecordDecoder splits Skyrim's only (Fallout 4 and 76 OTFT share
-  the schema shape and are not split). Weapons sheathe on WeaponUtils::GetWeaponBoneName 004ED890's mount for WEAP DNAM
-  byte 0 (1 WeaponSword, 2 WeaponDagger, 3 WeaponAxe, 4 WeaponMace, 5 and 6 WeaponBack, 7 WeaponBow; crossbow and drawn
-  refused): the NIF's one Prn root names it; types 1 to 6 are rigid, their one Scb object reparented straight to the
-  mount (since `9b33bb900` all six, before only swords and daggers), and a bow (`e924967ae`) is skinned to its OWN nodes
-  (no Scb, no controller) and stands in its private character's startup pose (next bullet); a staff (8, `c5c423b5b`) has
-  no mount and is NOT drawn: TESV AttachToParent 0049993A..00499981 overrides its root Prn with Weapon and culls it
-  while sheathed, even with no Weapon node, so BMT validates a complete LE rigid model (one unique string Prn; no
-  controller, BGED, skin, Scb, ##NifRound or ##LightOn child, 0x200 flag or node effect) and composes nothing
+  arrays and the bleedout override, NOT DNAM's health/magicka/stamina. Armor templates (`b8f8ecebf`;
+  SkyrimNpcSourceResolver.ResolveArmorSources): TESObjectARMO::InitItem initializes an ARMO's TNAM template before
+  CopyFromTemplate replaces the child's biped slots, equipment slot and ordered armatures (no merge, the child's
+  identity kept; read in TESV, the resolver's remarks), so BMT follows TNAM from the selected ARMO (at most 16 records,
+  a cycle refused; in a templated chain each record must be a qualified ARMO, not deleted, record flag 0x20) and takes
+  the LAST record's slots, ETYP and armatures while the equipped item keeps the selected FormID (a skin WNAM armor too);
+  the asset uses record each link as armor-template (TNAM) then armor-template-source (NpcAssetUseFactory), and a Skyrim
+  ARMO with a TNAM and no appearance of its own is kept (ArmorRecordScanner). Pinned: Brelyna 0001C196, robe 0010D670 ->
+  0010CEE4 and hood 0010DD3B -> 0010D2B5, her StaffLightningBolt hidden while sheathed (OriginalSkyrimStaffRetailTests);
+  captured windowless full body and portrait, and seen in the Actors gallery (2026-10-29). ⚠ A FULL is an lstring ONLY
+  when the plugin's TES4 flag 0x80 is set (never judged by its length; no STRINGS, no name). ⚠ OTFT stores ALL its items
+  in ONE INAM (PlayerHousecarlOutfit: 4 FormIDs in 16 bytes): SchemaRecordDecoder splits Skyrim's only (Fallout 4 and 76
+  OTFT share the schema shape and are not split). Weapons sheathe on WeaponUtils::GetWeaponBoneName 004ED890's mount for
+  WEAP DNAM byte 0 (1 WeaponSword, 2 WeaponDagger, 3 WeaponAxe, 4 WeaponMace, 5 and 6 WeaponBack, 7 WeaponBow; crossbow
+  and drawn refused): the NIF's one Prn root names it; types 1 to 6 are rigid, their one Scb object reparented straight
+  to the mount (since `9b33bb900` all six, before only swords and daggers), and a bow (`e924967ae`) is skinned to its
+  OWN nodes (no Scb, no controller) and stands in its private character's startup pose (next bullet); a staff (8,
+  `c5c423b5b`) has no mount and is NOT drawn: TESV AttachToParent 0049993A..00499981 overrides its root Prn with Weapon
+  and culls it while sheathed, even with no Weapon node, so BMT validates a complete LE rigid model (one unique string
+  Prn; no controller, BGED, skin, Scb, ##NifRound or ##LightOn child, 0x200 flag or node effect) and composes nothing
   (OriginalSkyrimStaffRetailTests: staff01.nif, Prn WeaponStaff08); the preview takes the highest DATA damage x DNAM
   speed (BMT's policy: no combat style, never hand-to-hand or DNAM +40 flag 0x40). Ammunition (`4a3a14b99`;
   OriginalSkyrimAmmunitionResolver, OriginalSkyrimAmmunitionAttachment): with a visible bow, the first positive AMMO of
@@ -290,9 +299,9 @@ These have been thoroughly investigated. Do not spend time re-researching them:
   or an iMaxArrowsInQuiver GMST other than 20, or a skinned, controller-bearing or 0x200 ammunition model, REFUSES the
   actor (NpcCompositionExportAdapter); a bow with no AMMO draws no quiver. Pinned: Faendal 00013480, his clothes' swap
   (ARMA 0006C1D4), hunting bow 00013985 and steel arrows 0001397F (OriginalSkyrimBowRetailTests). Actor tiles redraw
-  (ActorThumbnailRecipe revision 15, `4a3a14b99`; 16 since `c5c423b5b`). Hair, brows and hairlines that BLEND with no
-  alpha test draw ordinary blending, not alpha-to-coverage, and keep BLEND in a GLB (BSBatchRenderer turns coverage off
-  for untested batches; NifAlphaClassifier, `19fbf2cba`). BMT limits, reported as issues: ARMO TNAM templates, leveled
+  (ActorThumbnailRecipe revision 15, `4a3a14b99`; 16 since `c5c423b5b`, 17 since `b8f8ecebf`). Hair, brows and hairlines
+  that BLEND with no alpha test draw ordinary blending, not alpha-to-coverage, and keep BLEND in a GLB (BSBatchRenderer
+  turns coverage off for untested batches; NifAlphaClassifier, `19fbf2cba`). BMT limits, reported as issues: leveled
   outfits and templates, overlapping outfit slots, other template flags (generated equipment withheld), LVLN templates;
   WEAP MODS swaps are not read.
 - **Original Skyrim actor pose** (2026-10-25/27; the same TESV.exe; docs/formats/nif-animation-engine-behavior-20260925.md
@@ -1445,8 +1454,10 @@ classic mesh export <archive|.3D|dir> -e X -o <dir>  # One mesh -> GLB (half tur
 #     (vertexOffset, normalOffset, planeDataOffset[, unknown]). Frame 0 is an int32 KEYFRAME; later
 #     frames are int32 poses (the same 37) or int16 deltas ADDED TO THE KEYFRAME (110, never
 #     accumulated). Accepted on EXACT TILING, never on the header Radius — a 228-pose mesh matches
-#     that by chance. Info prints the frame count and kind; export writes the keyframe, with normals
-#     computed from the geometry (a .3DC stores none a .3D reader could use).
+#     that by chance. Info prints the frame count and kind, the flags, key frame, shift, cell index and the UV recovery;
+#     export writes frame 0 TEXTURED (since `f14e01917`: the width, key frame, shift, normals and UVs are RG.EXE's, see
+#     "Redguard .3DC READ" under `classic map`; the "unaccounted region" is the face query's cell index and the fourth
+#     record dword is stale).
 classic block info <BLOCKS.BSA|dir> [-e NAME]   # Daggerfall block archive census, or one block:
 #   RMB = sub-blocks (building type/quality/position/rotation, exterior+interior object sets),
 #   RDB = object lists (models/flats/lights/actions) + model references.
@@ -1931,6 +1942,46 @@ classic map export <BoS install|disc image|level .DDF/.CLP> [-e <level>] -o <dir
 #   ⚑ Redguard scape SHADING READ from RG.EXE (B6, 2026-10-10, investigator + verifier): one SHADE row per polygon, world_ambient + floor(-(sun . n) b / 2^31) when facing world_sun (n unnormalized, world units), raw texel at row >= 63; keyed by the WORLD.INI world, not the WLD; the 32-bit product wraps for 107 + 107 border polygons (ISLAND w1, HIDEOUT w17), drawn unshaded; flats full-bright (600/600). World view only: each document its own model key. ⚑ Since `c5ccfcdfc` (palette light Stage A) a source opened over a palette light registry (Explore > Maps' pane registry, a capture's own: ClassicWorldSource.PaletteLights) draws the terrain by Shared palette light programs (RedguardScenePaletteLight): one material per TEXTURE record over its raw frame 0, each triangle's row in an Int32 Face stream (bmt.redguard.scape-row, the closed form), RawFrom 63, SHADE.nnn as the row table, then the world's HAZE.nnn (world_haze, absent 0) per pixel by view depth beyond 3,032 world units (pointer 0x3F00 - 21 (z - 3,032), row 0 at 3,800; engine frame Q / 256), the world palette as stored; the environment is published before the model returns. Approximate, stated: the pixel's own perspective-correct depth (RG.EXE: screen-linear within a span from a first pixel forced to 3,032; 1,205 of 1,425 realistic spans exact), the HAZE table read row-aligned (Assumed, O-R1, RE task RG-H1). Not hazed yet, a deviation from RG.EXE (whose post-pass hazes every span, Read): flats (their Instance post needs the uncorrected camera of a billboard), statics and objects (approximation; their light is a separate, untraced question, owner call O8). Not yet checked in the GUI. A reader with no publisher (RedguardWorldSource.Open alone, conversions, exports) keeps the unlit per-(record, row) variants and no haze; exports keep raw texels. ⚠ SHADE.nnn lives in 3dart: ClassicModelCompanions routes it R/3dart then R, and a miss falls back to raw texels SILENTLY (the first verification build drew it unshaded that way; RedguardWorldTerrainLightTests catches it). HAZE.nnn takes the same route since `c5ccfcdfc` (3dart first, then R; RedguardSceneCompanionResolutionTests). docs/formats/redguard-rg-exe-scape-shading-20261010.md
 #   ⚑ Redguard WORLD-VIEW WALK (B6 + B13, 2026-10-10; `RedguardWalkMotion`): the eye is the camera TARGET, 116.6875 above the feet (Cyrus's origin 62 + SYSTEM.INI target_offset_y -14000 native), NOT the origin; Cyrus's 24-unit radius from 50 to 128 above the feet, unit scale 256 (the lens near plane follows it); NO full collision. A map with a terrain declares RG.EXE's terrain as its GROUND collision (`WorldSceneDocument.GroundCollision` = `RedguardTerrainCollision` over `scene.terrain`): Shared's presenter leaves the covered terrain out of its geometry collision and walks statics and objects as walls, the floor the higher of the terrain (at ANY height: RG.EXE's terrain is never a wall and its floor search has no upper bound) and a mesh within the 50-unit step (ISLAND: 130,050 covered terrain triangles). ⚠ Slides (51.18 to 80.67 degrees) are not modeled: the walk stands on terrain RG.EXE slides Cyrus down. ⚠ Turning the terrain set off under Layers hides its drawing, not its floor.
 #   ⚑ Redguard SKY READ from RG.EXE (2026-10-15, adaptive rule 2026-10-19; investigators + binding verifiers; docs/formats/redguard-rg-exe-sky-20261015.md; core group landed 2026-10-19 in cycle 23, `1575f7f9d`; drawn in the 3D view since cycle 25 through Shared's screen background pass, canonical `64ec2106`): every frame RG.EXE paints its sky into the 3D view before the scene, the band of world_sky's 512 x 512 frame through HAZE.nnn (row 63 at the top, 0 at the foot) over the top half and world_background below; no world_sky or sky_disable 1 = MainLoop's clear (background 0, black). Inputs only through RG.EXE's own readers: SYSTEM.INI via 0x5D9FB ([3dfx] resolution=7 never wins), resolution 2 = 320 x 400, 3 = 640 x 480, 4 DECLINED (mode 0xD has no size, so no larger screen exists); sky_move and sky_disable tested == 1; necrosky.gxa remapped by 0x4C09FA (luma tables linear, 19661/38666/7209). BMT evaluates the native band ADAPTIVELY at the viewport (fy = Vh/H with H the 3D view at screen_scale, fx = fy 4Hs/(3Ws), the verdict's 64-bit floor-division form; images up to 4,096 a side): at the pixel grid it is RG.EXE's frame bit for bit (RedguardSkyRetailTests: 16 emulated golden frames). Drawn in the 3D view by RedguardSkyBackground on WorldSceneDocument.ScreenBackground (Shared's pass also stretches a capped image over a larger viewport); the Inspection "Sky" line names its inputs. `render classic-world` captures draw it too (ClassicWorldNativeCapture applies the document's screen background at the source's first frame, the frame the FIRST sky world a presenter shows opens on (unless the pane showed a Brotherhood of Steel level before any Redguard world: its clear seeds the counter at 0, bos-level-worlds.md 17.4): every retail sky drifts (sky_move=1) and the presenter's counter is never reset, so a later world in the same Maps pane presents at the running count, which the receipt's appearance.screenBackground states with the sky's description; 2026-10-20; ⚠ until then the headless capture ignored it, so cycle 25's capture gate matched a sky-less Redguard START exactly: capture = live renderer needs the sky in both). ⚠ The drift's 12 frames a second are Assumed; camera glide is not modeled; [V2] item 9 (a) met: RG.EXE's own index digests of every synthetic state in all three modes and of 376 retail and golden states (Resources/Redguard/rg-sky-golden-v1.tsv), emulated in TestOutput/redguard-sky-digests-20261019.
+#   ⚑⚑ Redguard .3DC READ from RG.EXE (2026-10-28, `f14e01917`; investigator + binding verifier + design review;
+#     docs/formats/redguard-rg-exe-3dc-20261028.md): a .3DC is RG.EXE's own compiled multi-frame .3D (written under
+#     option 0x10, read back verbatim through header +0x2C bit 0). Preamble word +0xC bit 0 = narrow (3-dword records),
+#     else wide (4); a file whose record width contradicts it is refused (none in retail: 0x2011 on 110 narrow files,
+#     0x4012 on 37 wide); narrow frame f = key (word +0xE) + (int16 << byte +0x17), never accumulated (0x365D35; K = S =
+#     0 on all 110 narrow files); narrow normals 10-bit fields (x bits 20..29; NOT unit length: a still lights with them
+#     rescaled to 256), plane data 6 int16 << 16. ⛔ A .3DC plane's corner-1 and corner-2 UV slots are NOT UVs: 0x348CB0
+#     overwrites them with P0.N and a plane-data pointer; corner 0 is the stored dword << 4 (read back >> 4,
+#     arithmetic). The UVs live in each frame's plane data: the u/v gradients 0x348363 builds from THAT frame's points
+#     and ONE shared corner-1/2 word pair per plane, which BMT recovers by inverting the builder (Redguard3DcUvWords:
+#     window 1 on six sampled frames, then window 8 on every frame, Python round(n / d) rounding, a 2^24-estimate
+#     budget, cached per file content, 512 files; retail narrow 2,750,904 of 2,750,945 valid plane-frames exact, wide
+#     1,014,381 of 1,014,381; combined word digest fb6edf1e...) and feeds the .3D UV rule, so every .3DC draws textured;
+#     the keyframe reading (84,136 narrow / 18,314 wide plane-frames) and the stale slots are ⛔ near misses. The fourth
+#     record dword is stale (never read); the former "unaccounted region" is the face query's cell index (header
+#     +0x1C/+0x20; 146 files, 114,016 entries on plane starts). ⚑ Actors: no animated object's MPOB row names a mesh
+#     (656 of 656), so before `f14e01917` no actor was drawn; an actor row (RedguardRgmAnimations; labels matched
+#     ordinal and exact, BMT's rule) now draws a still of its rest frame = RAGR group 0 (the record whose id is 0) and
+#     its first kind-0 entry, kind-3 entries consumed, through RAAN's flat frame table (0x9225D, 0x1A0D7, 0x1A434; 192
+#     of 212 actors are not on (entry 0, frame 0); CYRUS cyrsa004 f1, GREMLIN grema001 f92), the mesh through the map's
+#     ROB (placeholder -> loose .3DC, one parse per file per scene; an inline segment at frame 0 only), at the row's
+#     transform; scripts not run (every row drawn; 30 CATACOMB rats have no group and are not drawn); ISLAND 2,950
+#     placements, START 27. A table that does not read (or repeats a label) draws the map without actors
+#     (bmt.redguard.rgm.animations-unread). Since `d3dcb424c` the world scene places one instance per drawable static,
+#     object (actors included) and flat row, keyed <map model key>#part/<row>, one shared document per model
+#     (RedguardWorldParts; the terrain is GeometryElement, and the bare map key still composes the whole map), so a 3D
+#     click inspects that row as its 2D marker describes it (Object, Source "MPOB row n, type t", Rest frame "<stem>
+#     frame f of N (RAGR group 0's first frame entry)"). The legacy level path's texture resolver reads TEXTURE.215,
+#     .217 and .436 as Redguard's (DaggerfallTextureFile.Parse with BethesdaGame.Redguard: the by-name refusal is
+#     Daggerfall's alone; RedguardTextureResolverTests). The walk eye stays SYSTEM.INI's target (set A; set B only for
+#     player attribute 0x69 == 1, the attribute camera is the showObj*/lookObj script cameras'). A mesh outside any map
+#     uses 3dart\REDGUARD.COL, RG.EXE's startup palette (= island.col; a stated choice on a Read fact), not world 0's
+#     sunset.col. Assets and `classic mesh export` show frame 0 and `mesh convert` writes frame 0 with the later frames
+#     as morph targets and a pose clip (owner call 7.3); actors do not animate in the world (a Shared world-scene clock
+#     is requested). Stated: the actor origin is the MPOB position (some placed objects hang visibly above the ground in
+#     the inspected START capture, so placement accuracy is not claimed); per-vertex UVs stand in for the unverified
+#     rasterizer (C3c), an n-gon's corners 3 and up keep their frame-0 fit in the morphing document. Checked in the GUI
+#     on START (opened, 3D/2D retention, a character's selection outline, and a click naming SBRENNAN, MPOB row 17, type
+#     257, with its rest frame). Open: the full-map comparison against the independent collection, the original
+#     rasterizer, world animation.
 #   Explore > Maps' Arena 2D map paints the textured TOP VIEW of the scene document (A3, `574d24793`, 2026-10-19), the
 #   picture the CLI writes (A1 below), as a lazily streamed tile layer (`arena.top`): ArenaWorldSource.LoadMapAsync reads
 #   NO model and builds no raster, it attaches a TopDownTileSource over the level's ladder; Shared's map streamer (S0b)
@@ -2630,13 +2681,26 @@ render npc <meshes-bsa> --esm <e> -o <dir>  # Actor sprites, the complete actor 
                                             #   sources only. Oblivion NPCs: authored CNTO plus LVLI candidates, no
                                             #   statistics; an NPC COED empties the inventory as partial, and an LVLG, a
                                             #   COED or LVLF bits beyond 0/1 leave that list unrolled.
-                                            #   GUI: every Explore > Data > Actors gallery tile (and Assets actor node) is
-                                            #   this capture at 96 px, portrait-framed (`27d591291`); ⚠ a tile is stored on
-                                            #   disk (`133499bcb`) only from the canonical profile
-                                            #   (NativeActorTilePersistencePolicy) with a manifest of every mesh, texture and
-                                            #   record input, each re-checked before the stored pixels are served; a memory
-                                            #   dump never persists, and ANY FALLOUT_VIEWER_* environment variable, even
-                                            #   empty, turns tile reads and writes off.
+                                            #   GUI: every Explore > Data > Actors gallery tile (and Assets actor node)
+                                            #   is this capture at 96 px, portrait-framed (`27d591291`); ⚠ a tile is
+                                            #   stored on disk (`133499bcb`) only from the canonical profile
+                                            #   (NativeActorTilePersistencePolicy) with a manifest of every mesh,
+                                            #   texture and record input, each re-checked before the stored pixels are
+                                            #   served, and only for a game whose compositions were reviewed as complete
+                                            #   (NpcBrowserService.TileDependencyRefusal: Oblivion, Fallout 3, New Vegas
+                                            #   and, since `d08aa7a76`, Skyrim, whose native full-actor tiles alone
+                                            #   qualify: its CPU sprite route stays UnreviewedGame,
+                                            #   SpriteTileDependencyRefusal); a memory dump never persists, and ANY
+                                            #   FALLOUT_VIEWER_* environment variable, even empty, turns tile reads and
+                                            #   writes off. The native tile worker waits, cancelably, for the open's one
+                                            #   record-hashing pass before its first lookup
+                                            #   (ActorTilePersistence.WaitForContent, `d08aa7a76`), so a new session's
+                                            #   first tile is served from disk (before, it drew again while the hash was
+                                            #   pending). Accepted 2026-10-29 in the GUI on Brelyna 0001C196's tile:
+                                            #   stored once cold, then served in a fresh process with no native render;
+                                            #   SkyrimActorTileDependencyRetailTests (Bucket B) states her cold and warm
+                                            #   inputs, the hidden staff and the authored HKX included, and an override
+                                            #   of either invalidates the stored tile.
                                             #   ⚑ SETTINGS > THUMBNAIL CACHE (Shared SettingsView, `4a1bfc90e`, Shared
                                             #   a4fabf5be): the page shows Appearance, Language and the shared cache
                                             #   section over ApplicationThumbnailStorage.Thumbnails, the one pixel store
