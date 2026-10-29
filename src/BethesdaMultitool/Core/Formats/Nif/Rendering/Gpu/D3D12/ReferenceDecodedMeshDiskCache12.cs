@@ -132,7 +132,9 @@ internal sealed class ReferenceDecodedMeshDiskCache12 : DiskBlobCache
     // v101: TES4 lighting-mode-0 shapes decode emissive (vertex color or material emissive), the legacy
     // NiStencilProperty Draw Mode is read from its u32 field, and TES4 rotate-about-up billboards persist their
     // node frame (design FIRE-1). Warm v100 entries hold lit flame cards, single-sided DRAW_BOTH shapes and no frame.
-    internal const int DecoderVersion = 101;
+    // v102: FO3/FNV BSShaderNoLightingProperty identity persists for the engine's per-family fog toggles (FNV-SKYFX).
+    // Warm v101 entries cannot tell a NoLighting shape from any other and would fog it by the blend equation alone.
+    internal const int DecoderVersion = 102;
 
     private const int MaxSubmeshes = 16_384;
     private const int MaxVerticesPerSubmesh = 2_000_000;
@@ -797,6 +799,8 @@ internal sealed class ReferenceDecodedMeshDiskCache12 : DiskBlobCache
         {
             WriteMatrix(writer, billboardNodeFrame);
         }
+
+        writer.Write(submesh.IsNoLightingShader);
     }
 
     private static ReferenceDecodedSubmeshPayload12 ReadSubmesh(BinaryReader reader)
@@ -900,7 +904,8 @@ internal sealed class ReferenceDecodedMeshDiskCache12 : DiskBlobCache
             reader.ReadBoolean(),
             reader.ReadBoolean(),
             ReadNullableString(reader, MaxStringBytes),
-            reader.ReadBoolean() ? ReadMatrix(reader) : null);
+            reader.ReadBoolean() ? ReadMatrix(reader) : null,
+            reader.ReadBoolean());
         if (!Enum.IsDefined(payload.ClassicBasicShaderMode))
         {
             throw new InvalidDataException("Invalid FNV classic basic shader mode in decoded mesh cache.");
@@ -1489,4 +1494,6 @@ internal sealed record ReferenceDecodedSubmeshPayload12(
     bool UsesOblivionOrdinarySpecularPolicy = false,
     string? OblivionHairLayerTexturePath = null,
     // v101+: TES4 rotate-about-up billboards (modes 1 and 5) only; the node frame Oblivion.exe faces the card in.
-    Matrix4x4? BillboardNodeFrame = null);
+    Matrix4x4? BillboardNodeFrame = null,
+    // v102+: FO3/FNV BSShaderNoLightingProperty identity for the per-family fog toggles (FNV-SKYFX, ClassicFogRule).
+    bool IsNoLightingShader = false);

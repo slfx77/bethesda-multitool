@@ -30,19 +30,19 @@ internal readonly record struct GrassScatterProfile(
     {
         return game switch
         {
-            // Oblivion_default.ini [Grass]: iMinGrassSize=80, iGrassDensityEvalSize=2,
-            // iMaxGrassTypesPerTexure=2 (sic — same inclusive zero-based semantics as the descendant
-            // FNV loop, so up to three LTEX GNAM entries), fGrassStartFadeDistance=2000 with
-            // fGrassEndDistance=3000 (TES4 authors an END distance, not a range → range 1000).
-            // Position quantization, terrain topology, and height flooring are UNVERIFIED for TES4
-            // (no CreateGrass decompile yet) — conservative None/null/false until recovered; the FNV
-            // values are plausible ancestry but not proven.
-            // The drawn land is the checkerboard (TerrainSurfaceTopology.ForGame), but TES4's grass height and slope
-            // source is still unread. Leads: the grass builder 0x004C0640 that Attach3D calls (0x004C578E), and the
-            // string "TESTerrainLODManager::CreateGrass - NULL land" referenced at 0x004EA950 (1.2.0416).
+            // Oblivion.exe 1.2.0416, read and emulated, verified (OB-GRASS; see
+            // docs/formats/oblivion-grass-creategrass-20261028.md). The [Grass] values the image holds:
+            // iMinGrassSize 80 (0x00B09B20), iGrassDensityEvalSize 2 (0x00B08B64), iMaxGrassTypesPerTexure 2
+            // (0x00B08B5C; the GNAM loop's `jg` takes three), fTexturePctThreshold 0x3E99999A = 0.3 (0x00B08B6C, read
+            // only at 0x004C0689; not in Oblivion_default.ini), fGrassStartFadeDistance 2000 and fGrassEndDistance
+            // 3000 (0x00B09B10, 0x00B09B18: an END distance, so the range is 1000). The placement runs through
+            // Tes4GrassPlacementRules, which this arm configures (minimum size, eval size, entries, threshold);
+            // PositionQuantization, TerrainTopology and FloorSampledHeight document what that path does: X and Y
+            // floored (0x004EAC1A..0x004EAC84), the height the plane of 0x004C3030's checkerboard triangle (a lattice
+            // line goes to the PREVIOUS square), floored after the water gate (0x004EADD5..0x004EAE05).
             BethesdaGame.Oblivion => new GrassScatterProfile(
-                true, 80f, 2, 3, 0f, GrassPositionQuantization.None,
-                null, false,
+                true, 80f, 2, 3, 0.3f, GrassPositionQuantization.FloorWorldUnits,
+                TerrainTriangleTopology.AlternatingCheckerboard, true,
                 new GrassDistanceEnvelope(2000f, 1000f)),
 
             // Shipped iMinGrassSize=80 and iGrassDensityEvalSize=2. The INI's
@@ -106,7 +106,11 @@ internal readonly record struct GrassScatterProfile(
 ///         That ramp IS implemented for TES4 (2026-08-10) in
 ///         <c>reference_grass_oblivion.{vert,frag}.hlsl</c>, driven by this profile's shipped
 ///         envelope values; the CPU hard end (2000 → 3000) is KEPT underneath it — a fully faded
-///         blade must still be culled for draw count, the ramp only hides the boundary. The blend
+///         blade must still be culled for draw count, the ramp only hides the boundary. Since OB-GRASS the
+///         ramp's d is the engine's own, GRASS2020's four-component clip-space length (about sqrt(2) x depth
+///         at screen center; the engine's clip z taken as w, stated approximation SA-6), over the fill
+///         (0, 0, 2000, 1000) Oblivion.exe writes from fGrassStartFadeDistance and fGrassEndDistance
+///         (0x004EBDA0); the CPU hard end stays this horizontal 3000. The blend
 ///         it relies on is the restored path: the 2026-07-25 cutout/A2C reroute was reverted
 ///         2026-07-26 after retail in-game oracles showed soft blade silhouettes.
 ///     </para>

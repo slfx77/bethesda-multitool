@@ -18,7 +18,8 @@ namespace BethesdaMultitool.Core.Formats.Nif.Rendering.D3D12;
 ///     geometry overwrites it and mountains correctly hide the sun.
 ///     <para>
 ///         Two PSOs differ only in blend: source-alpha/inverse-source-alpha for the FO3/FNV sun base
-///         and moons, and source-alpha/one for glare (plus the legacy unified sun route). Each draw is
+///         and the other games' moons, and source-alpha/one for glare, the FO3/FNV moons (the profile's
+///         <see cref="SkyMoonProfile.MoonBlend" />, FNV-SKYFX A4) and the legacy unified sun route. Each draw is
 ///         a 4-vertex triangle-strip quad expanded from <c>SV_VertexID</c> (no vertex buffer), with its
 ///         own b0 CB carrying the world direction, camera basis, texture index, tint and fade. Samples
 ///         the shared bindless <c>textures[]</c> table (slot 4, space1) used by terrain/references.
@@ -44,23 +45,6 @@ internal sealed class SkyBillboardRenderer12 : IDisposable
     /// </summary>
     public float Radius { get; set; } = ClassicRadius;
 
-    // Moon glow-halo suppression exponent (see sky_billboard.frag: alpha = pow(texel.a, exp)). The moon
-    // textures (masser/secunda) bake a bright DISC at alpha~1 plus a soft GLOW HALO at low alpha; drawn
-    // straight (exp=1) the halo reads as an over-opaque smear around the moon (the "moon glow/halo too
-    // opaque" report). exp>1 leaves the disc (alpha~1) intact and drives the halo toward transparent.
-    // 1.0 = disc+halo drawn as authored; higher = more halo suppression. GUI taste tuning is owed —
-    // overridable via FALLOUT_VIEWER_MOON_HALO for that pass.
-    private const float DefaultMoonGlowExponent = 2.2f;
-    private static readonly float MoonGlowExponent = ResolveMoonGlowExponent();
-
-    private static float ResolveMoonGlowExponent()
-    {
-        var raw = Environment.GetEnvironmentVariable("FALLOUT_VIEWER_MOON_HALO");
-        return float.TryParse(raw, System.Globalization.NumberStyles.Float,
-            System.Globalization.CultureInfo.InvariantCulture, out var v) && v >= 1f
-            ? v
-            : DefaultMoonGlowExponent;
-    }
     // Moon half-extents are NOT a shared constant any more: each engine draws a different number of moons
     // at different apparent sizes, so the per-game SkyMoonProfile supplies moonHalfSize/moon2HalfSize per
     // draw (FNV/Skyrim decompile-grounded, the rest hand-tuned). See SkyMoonProfile.
@@ -117,6 +101,7 @@ internal sealed class SkyBillboardRenderer12 : IDisposable
     /// <param name="sunColor">Sun tint (warms at sunrise/sunset).</param>
     /// <param name="sunDiscHalfSize">Caller-resolved authored base-quad half-extent.</param>
     /// <param name="sunGlareHalfSize">Caller-resolved authored maximum glare-quad half-extent.</param>
+    /// <param name="moonBlend">The destination blend the game's moons draw with (its SkyMoonProfile).</param>
     public void Render(
         Matrix4x4 viewProj, Vector3 camPos, Vector3 camRight, Vector3 camUp,
         Vector3 sunDir, float sunFade, Vector3 sunColor,
@@ -124,6 +109,7 @@ internal sealed class SkyBillboardRenderer12 : IDisposable
         float sunDiscHalfSize, float sunGlareHalfSize, uint sunDiscTex, uint sunGlareTex,
         Vector3 moonDir, float moonFade, Vector3 moonColor, uint moonTex, float moonHalfSize,
         Vector3 moon2Dir, float moon2Fade, Vector3 moon2Color, uint moon2Tex, float moon2HalfSize,
+        SkyMoonBlend moonBlend = SkyMoonBlend.AlphaComposite,
         SkyBillboardPass12 pass = SkyBillboardPass12.All)
     {
         if (_disposed) return;
@@ -137,13 +123,13 @@ internal sealed class SkyBillboardRenderer12 : IDisposable
             if (sunGlareFade > 0.001f && sunGlareTex != NoTexture)
             {
                 Draw(_psoAdditive, viewProj, camPos, camRight, camUp, sunDir,
-                    sunGlareHalfSize, sunGlareFade, sunGlareTex, sunGlareColor, 1f, glowExp: 1f);
+                    sunGlareHalfSize, sunGlareFade, sunGlareTex, sunGlareColor, 1f);
             }
 
             if (sunFade > 0.001f && sunDiscTex != NoTexture)
             {
                 Draw(_psoAdditive, viewProj, camPos, camRight, camUp, sunDir,
-                    sunDiscHalfSize, sunFade, sunDiscTex, sunColor, 1f, glowExp: 1f);
+                    sunDiscHalfSize, sunFade, sunDiscTex, sunColor, 1f);
             }
         }
 
@@ -154,7 +140,7 @@ internal sealed class SkyBillboardRenderer12 : IDisposable
             sunFade > 0.001f && sunDir.Z > -0.05f && sunDiscTex != NoTexture)
         {
             Draw(_psoAlpha, viewProj, camPos, camRight, camUp, sunDir,
-                sunDiscHalfSize, sunFade, sunDiscTex, sunColor, 1f, glowExp: 1f);
+                sunDiscHalfSize, sunFade, sunDiscTex, sunColor, 1f);
         }
 
         // The separate glare pass is source-alpha additive and follows clouds in the FO3/FNV sky order.
@@ -162,30 +148,32 @@ internal sealed class SkyBillboardRenderer12 : IDisposable
             sunGlareFade > 0.001f && sunDir.Z > -0.05f && sunGlareTex != NoTexture)
         {
             Draw(_psoAdditive, viewProj, camPos, camRight, camUp, sunDir,
-                sunGlareHalfSize, sunGlareFade, sunGlareTex, sunGlareColor, 1f, glowExp: 1f);
+                sunGlareHalfSize, sunGlareFade, sunGlareTex, sunGlareColor, 1f);
         }
 
-        // Moon(s) (night): alpha-blended lit discs. The primary moon plus an optional second moon
-        // (Secunda for the two-moon TES games), each sized by the caller's per-game SkyMoonProfile.
-        // MoonGlowExponent suppresses the texture's over-opaque glow halo (keeps the disc).
+        // Moon(s) (night): the primary moon plus an optional second moon (Secunda for the two-moon TES games),
+        // each sized by the caller's per-game SkyMoonProfile and drawn through the PSO its MoonBlend selects:
+        // Fallout 3 / New Vegas add the texture's disc and halo, alpha = texel x visibility with no exponent
+        // (FNV-SKYFX R-M1, R-M2); the other games keep the alpha composite (unread). The fade > 0.001 threshold is
+        // BMT's (the engine culls at visibility <= 0; stated approximation SA-M2, at most 0.26 codes added).
         var renderMoons = pass is SkyBillboardPass12.All or SkyBillboardPass12.SunGlareAndMoons;
+        var moonPso = moonBlend == SkyMoonBlend.Additive ? _psoAdditive : _psoAlpha;
         if (renderMoons && moonFade > 0.001f && moonDir.Z > -0.05f && moonTex != NoTexture)
         {
-            Draw(_psoAlpha, viewProj, camPos, camRight, camUp, moonDir,
-                moonHalfSize, moonFade, moonTex, moonColor, 1f, glowExp: MoonGlowExponent);
+            Draw(moonPso, viewProj, camPos, camRight, camUp, moonDir,
+                moonHalfSize, moonFade, moonTex, moonColor, 1f);
         }
 
         if (renderMoons && moon2Fade > 0.001f && moon2Dir.Z > -0.05f && moon2Tex != NoTexture)
         {
-            Draw(_psoAlpha, viewProj, camPos, camRight, camUp, moon2Dir,
-                moon2HalfSize, moon2Fade, moon2Tex, moon2Color, 1f, glowExp: MoonGlowExponent);
+            Draw(moonPso, viewProj, camPos, camRight, camUp, moon2Dir,
+                moon2HalfSize, moon2Fade, moon2Tex, moon2Color, 1f);
         }
     }
 
     private void Draw(
         ID3D12PipelineState pso, Matrix4x4 viewProj, Vector3 camPos, Vector3 camRight, Vector3 camUp,
-        Vector3 dir, float halfSize, float fade, uint texIndex, Vector3 tint, float baseAlpha,
-        float glowExp)
+        Vector3 dir, float halfSize, float fade, uint texIndex, Vector3 tint, float baseAlpha)
     {
         var c = new BillboardConstants
         {
@@ -193,7 +181,7 @@ internal sealed class SkyBillboardRenderer12 : IDisposable
             CenterDirRadius = new Vector4(dir, Radius),
             RightHalfSize = new Vector4(camRight, halfSize),
             UpFade = new Vector4(camUp, fade),
-            CamPos = new Vector4(camPos, glowExp),
+            CamPos = new Vector4(camPos, 0f),
             Tint = new Vector4(tint, baseAlpha),
             TexIndex = texIndex,
         };

@@ -25,44 +25,48 @@
 //     mul oT5.xyz, r2, c7.x       ; * AddlParams.x
 //     mov oT4, c6                 ; ambient travels separately, UNattenuated
 //
-// THAT `frc` IS A NORMAL DECODE, NOT NOISE. It reads as pseudo-random until you notice the engine
-// packs it deliberately: CreateGrass stores each normal component as min((N + 1) / 2, 0.97) in the
-// fractional XYZ of the instance position, so `2 * (frac(p) - 0.5)` recovers min(N, 0.94) exactly.
-// Our own CPU mirror documents the same packing — see GrassPlacementBuilder.ComposeFnvWorldMatrix.
-// The integer part of that same register is still used as the placement translation
-// (`add r1.xyz, r0, c20[a0.w]`), which is what makes the packing free.
+// THAT `frc` IS A NORMAL DECODE, NOT NOISE. Oblivion.exe's CreateGrass (0x004EA8A0) stores each
+// component of the key vertex's normal as min((N + 1) / 2, 0.97) in the fractional XYZ of the
+// floored instance position, so `2 * (frac(p) - 0.5)` recovers min(N, 0.94); AddGrass (0x007C4F50)
+// puts floor(heightRange * u * 100) plus the per-instance dimmer in [0, 0.99] in W (OB-GRASS, read
+// and emulated, verified; docs/formats/oblivion-grass-creategrass-20261028.md).
 //
-// HOW WE GET THE SAME NORMAL. We do not pack anything into a position: GrassPlacementBuilder already
-// composes the terrain normal into the world matrix's up axis (`up = fitToSlope ? terrainNormal :
-// UnitZ`), so we read it straight back out. Note the axis convention — CPU System.Numerics ROWS
-// become HLSL COLUMNS here (the same convention ClassicSpecularLodFade relies on in
-// reference_instanced.vert.hlsl), so the up axis is column 2: (world[0].z, world[1].z, world[2].z).
+// THE RECORD RIDES THE WORLD MATRIX'S w-LANES, as FO3/FNV's does (reference_grass_fnv.vert.hlsl):
+// Tes4GrassPlacementBuilder writes the decoded normal (2 (frac(P) - 0.5), quantized by P's own float
+// precision exactly as the engine's is) into M14..M34 and frac(W) into M44, read here as HLSL
+// world[3] (CPU System.Numerics ROWS become HLSL COLUMNS). The yaw and the height scale GRASS2020
+// derives from the same record (c = 2 (frac((x + y) * f32(1/17)) - 0.5), s = +sqrt(1 - c^2) about Z;
+// 1 + 0.01 W ScaleMask) are composed into the matrix by the CPU from the engine's rules, and its
+// translation is the packed position itself (`add r1.xyz, r0, c20[a0.w]`). The CPU takes x and y as the
+// record's ABSOLUTE world position: that c20 holds the AddGrass record unchanged is Inferred (stated
+// approximation SA-13; the upload from 0x00812510 to c20 is unread, Open O-10). The normal decode survives any
+// integer rebase, the yaw does not (an offset K with K mod 17 != 0 turns every blade).
 //
 // DELIBERATE DEVIATIONS, none of them invented values:
 //   * AddlParams.x -> 1.0. Its provenance is not recovered from the CTAB and no [Grass] INI key is
 //     known to feed it. Shipping 1.0 and saying so beats inventing a number; if it turns out to be
 //     an INI value it becomes a GrassShaderProfile field, following AmbientLightScale's precedent.
-//   * The per-instance dimmer frac(InstanceData).w is NOT applied. It rides the same packed register
-//     we do not reproduce, and GrassPlacementBuilder explicitly declines to fabricate that payload.
-//     Do NOT substitute FNV's frac(W)*0.75+0.25 remap: that is a different variant, and it was
-//     diagnosed for FNV being too BRIGHT, so its sign is wrong here.
+//   * The per-instance dimmer frac(InstanceData).w IS applied, as GRASS2020's `mul r2.xyz, r0.w, v1`.
+//     Do NOT substitute FNV's frac(W)*0.75+0.25 remap: that is a different variant.
 //   * Fog is left to the shared per-pixel ApplyFog in the paired pixel shader. Retail computes a
 //     per-VERTEX linear fog into COLOR0 (oD0), but our fog stage keeps grass coherent with the
 //     terrain it sits on.
-//   * oT5.w — retail's smooth distance envelope — IS applied (EvaluateTes4GrassDistanceFade below).
-//     GRASS2020.vso derives d = length(clipPos) (`dp4 r2.w, r0, r0` / `rsq` / `rcp`, disassembly
-//     lines 81-85) and computes the two-sided linear ramp
+//   * oT5.w, retail's smooth distance envelope, IS applied (EvaluateTes4GrassDistanceFade below).
+//     GRASS2020.vso derives d = length(clipPos), the four-component clip-space length
+//     (`dp4 r2.w, r0, r0` / `rsq` / `rcp`, disassembly lines 81-85), and computes the two-sided
+//     linear ramp
 //         oT5.w = saturate((d - AlphaParam.x) / AlphaParam.y)
 //               * (1 - saturate((d - AlphaParam.z) / AlphaParam.w))
 //     (`add r1.xy, r2.w, -c5.xzzw` / `rcp c5.y` / `rcp c5.w` / `mul` / `max 0` / `min 1` /
 //     `add r0.w, -r1.y, 1` / `mul oT5.w, r1.x, r0.w`, lines 86-97); every paired pixel shader
 //     multiplies it into the blended output alpha (GRASS2002.pso line 2670, and the same closing
-//     `mul` in GRASS2003-2008 at lines 2707/2742/2790/2918/3051/3184). KNOWN DEVIATION: our d is
-//     the HORIZONTAL world distance from the fog camera (uCameraPosFogPower, the fog.hlsli
-//     convention) — the metric GrassDistanceCullPolicy's CPU hard end already uses — not retail's
-//     length(clipPos). One metric for ramp and cull means alpha reaches zero exactly where the
-//     KEPT hard cull (FadeStart + FadeRange, 2000 -> 3000) removes the draw, so the ramp hides
-//     the boundary while the cull keeps the draw count.
+//     `mul` in GRASS2003-2008 at lines 2707/2742/2790/2918/3051/3184). d here is that length with
+//     this renderer's clip x and y and the engine's D3D9 z: BMT's depth is reversed-Z, and the
+//     engine's z_c = (w - n) f / (f - n) is about w - n, so d = sqrt(x^2 + y^2 + 2 w^2) drops the
+//     unread near distance n (stated approximation SA-6; x and y follow the viewer's field of view
+//     and aspect, not the game's). At screen center d is about sqrt(2) x depth, so the fade starts
+//     about 1,414 depth units ahead. The CPU hard cull stays the horizontal 3000
+//     (GrassDistanceCullPolicy).
 //
 // FALSIFIABLE PREDICTION for the oracle pass: because the defect is `dot(cardNormal, sunDir)`
 // collapsing at high sun, the correction must be LARGEST at noon and near-nil at low sun. If a low
@@ -168,8 +172,9 @@ struct VSOutput
 // shader default.
 static const float GrassFadeOutStart = 2000.0;
 static const float GrassFadeOutRange = 1000.0;
-// The fade-IN pair (c5.xy) has no recovered CPU fill and no known [Grass] INI key; a zero range
-// keeps that factor pinned at retail's saturate() ceiling of 1 rather than inventing values.
+// The fade-IN pair (c5.xy) is the CPU's fixed (0, 0): 0x004EBDA0 calls 0x007C2960(0, 0,
+// fGrassStartFadeDistance, fGrassEndDistance), giving c5 = (0, 0, 2000, 1000) (OB-GRASS C17). A zero
+// range keeps that factor at 1, as retail's rcp(0) does for d > 0 (Inferred from vs_2_0 semantics).
 static const float GrassFadeInStart = 0.0;
 static const float GrassFadeInRange = 0.0;
 
@@ -184,30 +189,13 @@ float EvaluateTes4GrassDistanceFade(float cameraDistance)
     return fadeIn * fadeOut;
 }
 
-/// Retail's decoded per-instance normal, recovered from the world matrix instead of a packed
-/// position. Falls back to world up for a degenerate (zero-scale) matrix.
-float3 ResolveTes4GrassPlacementNormal(float4x4 world)
-{
-    float3 up = float3(world[0].z, world[1].z, world[2].z);
-    float lengthSquared = dot(up, up);
-    if (lengthSquared < 1e-8)
-    {
-        return float3(0.0, 0.0, 1.0);
-    }
-
-    float3 normal = up * rsqrt(lengthSquared);
-    // Reproduce the engine's packing ceiling: storing min((N + 1) / 2, 0.97) means the decode can
-    // never return more than 0.94 in a component, so retail's flat-ground tuft lights at 0.94 rather
-    // than 1.0. Clamping here matches that exactly; omitting it would make our grass ~6% brighter
-    // than retail on level ground.
-    return min(normal, 0.94);
-}
-
-/// Retail oT5.rgb, minus the two packed terms we decline to fabricate (see the header).
-float3 EvaluateTes4GrassDiffuse(float3 vertexRgb, float3 placementNormal)
+/// Retail oT5.rgb: frac(W) * vertex color * saturate(N.L) * DiffuseColor (AddlParams.x = 1). The
+/// placement normal is the decoded one, used as decoded (not renormalized, and never above 0.94 in a
+/// component, which the CPU decode already respects: a flat-ground tuft lights at 0.94, not 1.0).
+float3 EvaluateTes4GrassDiffuse(float3 vertexRgb, float3 placementNormal, float dimmer)
 {
     float ndotl = saturate(dot(uSunDirIntensity.xyz, placementNormal));
-    return vertexRgb * ndotl * uSunColorLighting.rgb;
+    return vertexRgb * dimmer * ndotl * uSunColorLighting.rgb;
 }
 
 #ifdef GRASS_INSTANCED
@@ -219,22 +207,24 @@ VSOutput main(VSInput input)
     VSOutput o;
 
 #ifdef GRASS_INSTANCED
-    // Unlike FO3/FNV grass, TES4 packs NOTHING into the matrix's w lanes — GrassPlacementBuilder
-    // gates ComposeFnvWorldMatrix on FalloutNewVegas/Fallout3 and gives Oblivion the plain
-    // ComposeWorldMatrix — so this is an ordinary affine transform and needs no payload rescue.
     float4x4 world = uInstanceWorlds[uInstanceBase + instanceId];
 #else
+    // The per-draw route's billboard and animated matrices keep the placement's w-lanes
+    // (GrassInstancePayload.CarryFrom in ReferenceRenderer12), so both routes read one record.
     float4x4 world = uWorld;
 #endif
+    // The engine's per-instance record: xyz = the decoded normal, w = frac(W), the dimmer.
+    float4 payload = world[3];
 
     float4 worldPos = mul(world, float4(input.aPosition, 1.0));
+    // The record lives in the lanes that would otherwise contribute to w; restore the affine value
+    // before anything downstream uses it.
+    worldPos.w = 1.0;
     o.Position = mul(uViewProj, worldPos);
     o.vWorldPos = worldPos.xyz;
     o.vTexCoord = input.aTexCoord;
 
-    // The terrain normal rides in the world matrix's up axis on BOTH routes (the builder composes it
-    // there), so the recovered GRASS2020 lighting reads identically whichever ABI supplied it.
-    float3 placementNormal = ResolveTes4GrassPlacementNormal(world);
+    float3 placementNormal = payload.xyz;
 
     if (uSunColorLighting.w < 0.5)
     {
@@ -248,13 +238,14 @@ VSOutput main(VSInput input)
     else
     {
         o.vGrassAmbient = uAmbientColor.rgb;
-        o.vGrassDiffuse = EvaluateTes4GrassDiffuse(input.aVertexColor.rgb, placementNormal);
+        o.vGrassDiffuse = EvaluateTes4GrassDiffuse(input.aVertexColor.rgb, placementNormal, payload.w);
     }
 
-    // KNOWN DEVIATION (see header): retail's d is length(clipPos); ours is the horizontal world
-    // distance from the fog camera, the same metric the CPU hard cull applies at 3000.
+    // Retail's d = length(clipPos) (OB-GRASS C17) with the engine's z_c taken as w (SA-6, see the
+    // header): this renderer's reversed-Z clip z is not the engine's.
+    float4 clipPos = o.Position;
     o.vGrassDistanceFade = EvaluateTes4GrassDistanceFade(
-        length(worldPos.xy - uCameraPosFogPower.xy));
+        sqrt(dot(clipPos.xy, clipPos.xy) + 2.0 * clipPos.w * clipPos.w));
 
     o.vAlphaState = uAlphaState;
     o.vTextureState = uTextureState;

@@ -140,6 +140,15 @@ internal sealed class WorldRenderCache : ITrackableResource
 
     internal IReadOnlyDictionary<uint, GrassRecord>? GrassIndex { get; set; }
 
+    /// <summary>
+    ///     Exterior cells by (worldspace, grid X, grid Y), each grid's winner chosen as the 3D view's grid lookup
+    ///     chooses it (<see cref="WorldSpatialIndex.PreferGridLookupCell" />). Oblivion's grass bake reads it: a
+    ///     candidate CreateGrass jitters onto the west or south neighbor stands on that neighbor's LAND, as TES answers
+    ///     it (OB-GRASS; <see cref="BuildExteriorCellIndex" />). Null drops such candidates (SA-5). Set once, before
+    ///     the first cell bake.
+    /// </summary>
+    internal IReadOnlyDictionary<(uint World, int X, int Y), CellRecord>? ExteriorCellsByGrid { get; set; }
+
     /// <summary>Game profile and worldspace water plane used by the engine-family grass rules.</summary>
     internal BethesdaGame Game { get; set; }
 
@@ -529,13 +538,26 @@ internal sealed class WorldRenderCache : ITrackableResource
             var terrain = GetTerrain(cell);
             if (terrain.HasTerrain)
             {
+                // Oblivion: a candidate the jitter moved onto a neighbor cell stands on that cell's LAND (OB-GRASS).
+                Func<int, int, (CellRecord Cell, float[] Heights)?>? neighborCell = null;
+                if (Game == BethesdaGame.Oblivion && ExteriorCellsByGrid is { } exteriorCells &&
+                    cell.WorldspaceFormId is { } worldFormId)
+                {
+                    neighborCell = (neighborX, neighborY) =>
+                        exteriorCells.TryGetValue((worldFormId, neighborX, neighborY), out var neighbor) &&
+                        GetTerrain(neighbor) is { HasTerrain: true } neighborTerrain
+                            ? (neighbor, neighborTerrain.Heights)
+                            : null;
+                }
+
                 var grassPlacements = GrassPlacementBuilder.Build(
                     cell,
                     terrain.Heights,
                     landTextures,
                     grasses,
                     Game,
-                    GetGrassWaterHeight(cell, DefaultWaterHeight, DefaultWaterRequiresCellHasWater));
+                    GetGrassWaterHeight(cell, DefaultWaterHeight, DefaultWaterRequiresCellHasWater),
+                    neighborCell);
                 if (grassPlacements.Count > 0) built.AddRange(grassPlacements);
             }
         }
@@ -562,6 +584,37 @@ internal sealed class WorldRenderCache : ITrackableResource
         return built.Count == 0
             ? Array.Empty<RenderableReference>()
             : built.ToArray();
+    }
+
+    /// <summary>
+    ///     Every exterior cell of <paramref name="worlds" /> with a grid position and a worldspace, keyed by (worldspace,
+    ///     X, Y); a grid two cells claim keeps <see cref="WorldSpatialIndex.PreferGridLookupCell" />'s winner, the 3D
+    ///     view's grid-lookup rule. Feeds <see cref="ExteriorCellsByGrid" />.
+    /// </summary>
+    internal static IReadOnlyDictionary<(uint World, int X, int Y), CellRecord> BuildExteriorCellIndex(
+        IEnumerable<WorldspaceRecord> worlds)
+    {
+        ArgumentNullException.ThrowIfNull(worlds);
+        var index = new Dictionary<(uint World, int X, int Y), CellRecord>();
+        foreach (var world in worlds)
+        {
+            foreach (var cell in world.Cells)
+            {
+                if (cell.IsInterior || cell.GridX is not int gridX || cell.GridY is not int gridY ||
+                    cell.WorldspaceFormId is not uint worldFormId)
+                {
+                    continue;
+                }
+
+                var key = (worldFormId, gridX, gridY);
+                if (!index.TryGetValue(key, out var existing) || WorldSpatialIndex.PreferGridLookupCell(cell, existing))
+                {
+                    index[key] = cell;
+                }
+            }
+        }
+
+        return index;
     }
 
     /// <summary>

@@ -60,10 +60,14 @@ public sealed class Tes4GrassShaderTests
     {
         var source = VertexShader();
 
-        // The world matrix's up axis IS the terrain normal (GrassPlacementBuilder composes
-        // up = fitToSlope ? terrainNormal : UnitZ). CPU System.Numerics rows become HLSL columns
-        // here, so the up axis is column 2 — the same convention ClassicSpecularLodFade relies on.
-        Assert.Contains("float3(world[0].z, world[1].z, world[2].z)", source, StringComparison.Ordinal);
+        // The engine's per-instance record rides the world matrix's w-lanes (HLSL world[3]): xyz the normal
+        // Tes4GrassPlacementBuilder decodes from the packed position, w frac(W). The shader reads it on both routes,
+        // restores w after the transform and lights from it. Near miss: the former up-axis read.
+        Assert.Contains("float4 payload = world[3];", source, StringComparison.Ordinal);
+        Assert.Contains("float3 placementNormal = payload.xyz;", source, StringComparison.Ordinal);
+        Assert.DoesNotContain("float3(world[0].z, world[1].z, world[2].z)", source, StringComparison.Ordinal);
+        SourceContract.AssertOrder(source, "float4 payload = world[3];", "mul(world, float4(input.aPosition, 1.0))",
+            "worldPos.w = 1.0;", "o.Position = mul(uViewProj, worldPos);");
         Assert.Contains("saturate(dot(uSunDirIntensity.xyz, placementNormal))", source, StringComparison.Ordinal);
 
         // The absence of a surface normal is the entire fix, so assert it directly: consuming
@@ -75,10 +79,17 @@ public sealed class Tes4GrassShaderTests
     [Fact]
     public void VertexShaderReproducesTheEnginePackingCeiling()
     {
-        // CreateGrass stores each normal component as min((N + 1) / 2, 0.97), so retail's decode can
-        // never exceed 0.94 — a flat-ground tuft lights at 0.94, not 1.0. Dropping this would make
-        // our grass ~6% brighter than retail on level ground.
-        Assert.Contains("return min(normal, 0.94);", VertexShader(), StringComparison.Ordinal);
+        // CreateGrass stores each normal component as min((N + 1) / 2, 0.97), so retail's decode never exceeds
+        // 0.94: the CPU decode carries that (a flat tuft's lane is 0.94) and the shader uses it unrenormalized.
+        // GRASS2020's `mul r2.xyz, r0.w, v1`: the per-instance dimmer frac(W) scales the vertex color. Near misses:
+        // renormalizing (1.0 on flat ground) and dropping the dimmer.
+        var source = VertexShader();
+        Assert.Contains("return vertexRgb * dimmer * ndotl * uSunColorLighting.rgb;", source, StringComparison.Ordinal);
+        Assert.Contains("EvaluateTes4GrassDiffuse(input.aVertexColor.rgb, placementNormal, payload.w)", source,
+            StringComparison.Ordinal);
+        Assert.DoesNotContain("rsqrt", source, StringComparison.Ordinal);
+        Assert.Equal(0.94f,
+            Tes4GrassPlacementBuilder.DecodePackedNormal(new System.Numerics.Vector3(0.5f, 0.5f, 0.97f)).Z, 3);
     }
 
     [Fact]
@@ -183,5 +194,26 @@ public sealed class Tes4GrassShaderTests
             pair,
             StringComparison.Ordinal);
         Assert.Contains("return null;", pair, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ThePerDrawRouteCarriesThePlacementRecord()
+    {
+        var renderer = SourceContract.ReadSource(
+            "src", "BethesdaMultitool", "Core", "Formats", "Nif", "Rendering", "D3D12",
+            "ReferenceRenderer12.cs");
+
+        // The billboard and animated matrices of the per-draw route (and the animated instanced copies) are derived
+        // from the placement; they must keep its w-lane record (GrassInstancePayload.CarryFrom), or a billboarded or
+        // animated grass submesh reads normal (0, 0, 0) and dimmer 1 (OB-GRASS design review DR-5). Near miss: one
+        // of the four sites left out (both billboard returns, the rigid-node and the physics-lite delta).
+        Assert.Equal(4, SourceContract.CountOccurrences(renderer, "GrassInstancePayload.CarryFrom("));
+        Assert.Contains("return GrassInstancePayload.CarryFrom(rs, world);", renderer, StringComparison.Ordinal);
+        Assert.Contains(
+            "return GrassInstancePayload.CarryFrom(track.Evaluate(_animationClockSeconds) * restWorld, restWorld);",
+            renderer, StringComparison.Ordinal);
+        Assert.Contains(
+            "return sample.Applied ? GrassInstancePayload.CarryFrom(sample.Transform * restWorld, restWorld) : restWorld;",
+            renderer, StringComparison.Ordinal);
     }
 }

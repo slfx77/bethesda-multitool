@@ -199,4 +199,7 @@ internal sealed record DecodedSubmesh12(
     Vector3? OriginalSkyrimHairTint = null,
     // TES4 rotate-about-up billboards (modes 1 and 5) only (v101+): the NiBillboardNode's model-space frame,
     // rotation included, that Oblivion.exe faces the card in (design FIRE-1 part C). Null keeps ResolveRotation.
-    Matrix4x4? BillboardNodeFrame = null);
+    Matrix4x4? BillboardNodeFrame = null,
+    // FO3/FNV BSShaderNoLightingProperty identity (v102+, FNV-SKYFX): the world renderer gives these shapes
+    // BSShaderNoLighting's destination-blend fog toggles (ClassicFogRule). From the shader metadata, never IsEmissive.
+    bool IsNoLightingShader = false);

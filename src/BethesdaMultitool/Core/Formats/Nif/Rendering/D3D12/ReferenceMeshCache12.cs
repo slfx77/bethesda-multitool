@@ -2206,6 +2206,7 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
                     IsBendableSplineWind = sub.IsBendableSplineWind,
                     BendableSplineWindFlexibility = sub.BendableSplineWindFlexibility,
                     IsLighting30 = sub.IsLighting30,
+                    IsNoLightingShader = sub.IsNoLightingShader,
                     ClassicBasicShaderMode = sub.ClassicBasicShaderMode,
                     Lighting30Emission = new Vector4(
                         sub.Lighting30EmissionColor,

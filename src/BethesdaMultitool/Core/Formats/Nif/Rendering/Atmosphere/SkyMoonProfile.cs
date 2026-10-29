@@ -33,6 +33,10 @@ namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Atmosphere;
 ///         without a settings table). Fractions are relative to the billboard radius
 ///         (<c>SkyBillboardRenderer12.Radius</c>).
 ///     </para>
+///     <para>
+///         The Fallout 3 / New Vegas glare is the moon texture's own halo (masser_*.dds alpha), drawn additive with
+///         the disc: Moon::Initialize builds one quad and no glare quad (FNV-SKYFX A1). See <see cref="MoonBlend" />.
+///     </para>
 /// </summary>
 public sealed record SkyMoonProfile
 {
@@ -137,7 +141,8 @@ public sealed record SkyMoonProfile
     private static readonly SkyMoonProfile Fallout = new()
     {
         PathFamily = MoonPathFamily.FalloutRotatedArm,
-        // FNV/FO3 Moon.cpp constructor defaults recovered from the symbol-backed Xbox build.
+        // The executable's static defaults (X360 .data, FNV-SKYFX A2), used only when the load order carries no
+        // fMasserAngleFadeStart / End; the shipped masters carry 35 / 20.
         PrimaryAngleFadeStartDegrees = 55f,
         PrimaryAngleFadeEndDegrees = 45f,
         MoonCount = 1,
@@ -147,7 +152,12 @@ public sealed record SkyMoonProfile
             24f, 0f, 55f, 90f, 20f),
         PrimaryPhaseTexturePattern = @"textures\sky\masser_{0}.dds",
         PhaseTokens = FalloutPhaseTokens,
-        HiddenPhaseIndex = 4 // masser_new.dds is a black stub — skip the draw at new moon
+        HiddenPhaseIndex = 4, // masser_new.dds is a black stub — skip the draw at new moon
+        // SRC_ALPHA / ONE (FNV-SKYFX A4, A9, A10): NiAlphaProperty flags 0x200D plus SkyShader::SetupGeometryConstants'
+        // per-geometry SetAlphaBlendFunc(6, 0) for SO_SUN and SO_MOON (X360 0x82A921F8, restored in PostGeometry
+        // 0x82A92258; PC 1.4 0xB8A14B; Fallout3_PC.exe 0xBA6704). SKYTEX draws rgb = texel x white and
+        // a = texel.a x visibility, linear (A5).
+        MoonBlend = SkyMoonBlend.Additive
     };
 
     // Skyrim: fallback = the shipped Skyrim.esm GMSTs divided by the fixed 512-unit Moon node arm
@@ -199,6 +209,13 @@ public sealed record SkyMoonProfile
 
     /// <summary>Recovered orbit implementation used by this engine family.</summary>
     public MoonPathFamily PathFamily { get; init; }
+
+    /// <summary>
+    ///     The destination blend the engine draws this game's moons with. Fallout 3 / New Vegas: additive
+    ///     (FNV-SKYFX A4, read). The other games keep the alpha composite, which is unread (the Oblivion read is
+    ///     OB-SKYHDR's SKY-RE-08).
+    /// </summary>
+    public SkyMoonBlend MoonBlend { get; init; }
 
     /// <summary>Fallback primary-moon angle where the recovered rotated-arm disc reaches full opacity.</summary>
     public float PrimaryAngleFadeStartDegrees { get; init; }
@@ -295,6 +312,27 @@ public sealed record SkyMoonProfile
     ///     drawing the stub renders an opaque black quad over the stars. Null = draw every phase.
     /// </summary>
     public int? HiddenPhaseIndex { get; init; }
+
+    /// <summary>
+    ///     The CPU statement of one moon texel's draw, the blend the renderer's PSO choice applies (FNV-SKYFX R-M1,
+    ///     R-M2): source = texel.rgb x tint, alpha = texel.a x visibility, linear (no exponent, no threshold);
+    ///     <see cref="SkyMoonBlend.Additive" /> adds source x alpha to the sky, <see cref="SkyMoonBlend.AlphaComposite" />
+    ///     composites over it. For FO3/FNV the tint is white (the WTHR has no moon-glare row). The texel alpha and the
+    ///     visibility are clamped to [0, 1], as the pixel shader's saturate and the host's fade clamp do.
+    /// </summary>
+    /// <param name="destination">The sky color under the texel.</param>
+    /// <param name="texel">The moon texel (rgb, alpha).</param>
+    /// <param name="tint">The moon tint.</param>
+    /// <param name="visibility">The moon's visibility (the recovered angular fade).</param>
+    /// <returns>The composited color.</returns>
+    public Vector3 CompositeMoonTexel(Vector3 destination, Vector4 texel, Vector3 tint, float visibility)
+    {
+        var alpha = Math.Clamp(texel.W, 0f, 1f) * Math.Clamp(visibility, 0f, 1f);
+        var source = new Vector3(texel.X, texel.Y, texel.Z) * tint * alpha;
+        return MoonBlend == SkyMoonBlend.Additive
+            ? destination + source
+            : (destination * (1f - alpha)) + source;
+    }
 
     /// <summary>Evaluates this profile's game-family-specific moon path.</summary>
     public Vector3 Direction(
@@ -416,6 +454,16 @@ public sealed record SkyMoonProfile
             _ => None
         };
     }
+}
+
+/// <summary>The destination blend a game's moon billboards draw with.</summary>
+public enum SkyMoonBlend
+{
+    /// <summary>SRC_ALPHA / INV_SRC_ALPHA: the moon composites over the sky (unread for the games that keep it).</summary>
+    AlphaComposite = 0,
+
+    /// <summary>SRC_ALPHA / ONE: the moon adds texel x alpha x visibility to the sky (Fallout 3 / New Vegas, read).</summary>
+    Additive = 1
 }
 
 /// <summary>Moon trajectory family selected explicitly by game identity.</summary>
