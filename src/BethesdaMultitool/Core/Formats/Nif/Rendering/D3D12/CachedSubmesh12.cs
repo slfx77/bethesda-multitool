@@ -104,6 +104,29 @@ internal sealed class CachedSubmesh12
         OblivionHairLayer?.IsCubemap == true,
         OblivionHairLayer?.Format ?? default);
 
+    /// <summary>
+    ///     The base-map texture a draw binds: the stored diffuse, or for a TES4 flipbook (design OB-FIRE2) the frame
+    ///     NiFlipController::Update selects at the viewer clock, with an attached flame's per-reference phase when the
+    ///     draw names its reference (<paramref name="referenceFormId" /> 0: the stored phase, as an instanced batch
+    ///     draws). A frame still loading shows the stored base texture.
+    /// </summary>
+    /// <param name="clockSeconds">The renderer's animation clock.</param>
+    /// <param name="animationsEnabled">False parks the flipbook at clock 0.</param>
+    /// <param name="referenceFormId">The drawn reference's FormID, or 0.</param>
+    /// <returns>The bindless texture index.</returns>
+    public uint ResolveDiffuseIndex(double clockSeconds, bool animationsEnabled, uint referenceFormId)
+    {
+        if (Flipbook is not { } flipbook || FlipFrames is not { Length: > 0 } frames)
+        {
+            return Diffuse.BindlessIndex;
+        }
+
+        var frame = flipbook.ResolveFrame(clockSeconds, animationsEnabled, FlameAttachmentOrdinal, referenceFormId);
+        return (uint)frame < (uint)frames.Length && frames[frame].IsReady
+            ? frames[frame].BindlessIndex
+            : Diffuse.BindlessIndex;
+    }
+
     /// <summary>Read live descriptor promotion in every static, frozen, instanced and blended draw.</summary>
     public uint ResolveAuxiliaryTextureIndex(uint fallbackIndex) =>
         StarfieldOpacity?.BindlessIndex ?? ClassicParallaxHeightMap?.BindlessIndex ??
@@ -382,7 +405,10 @@ internal sealed class CachedSubmesh12
                                   ClassicEnvMap is not { IsReady: false } &&
                                   ClassicEnvMask is not { IsReady: false } &&
                                   ClassicParallaxHeightMap is not { IsReady: false } &&
-                                  StarfieldOpacity is not { IsReady: false };
+                                  StarfieldOpacity is not { IsReady: false } &&
+                                  // Design review DR-12: a capture waits for every flip frame, so it never records the
+                                  // base texture for a frame still loading.
+                                  (FlipFrames is null || Array.TrueForAll(FlipFrames, static entry => entry.IsReady));
     public required bool HasBump { get; init; }
     public required NifAlphaRenderMode AlphaRenderMode { get; init; }
     public required bool AlphaBlend { get; init; }
@@ -395,6 +421,15 @@ internal sealed class CachedSubmesh12
 
     /// <summary>Optional live material-opacity curve sampled by the blended draw path.</summary>
     public NifMaterialAlphaController? MaterialAlphaController { get; init; }
+
+    /// <summary>A played TES4 NiFlipController (design OB-FIRE2), or null; its frames are <see cref="FlipFrames" />.</summary>
+    public NifFlipbook? Flipbook { get; init; }
+
+    /// <summary>One acquired texture per flipbook frame (released with the mesh), or null without a flipbook.</summary>
+    public GpuTextureCache12.Entry[]? FlipFrames { get; init; }
+
+    /// <summary>A carried TES4 flame's attachment ordinal (the per-reference phase key), or -1.</summary>
+    public int FlameAttachmentOrdinal { get; init; } = -1;
 
     /// <summary>
     ///     Strict FNV BS34 ambient-sway descriptor in baked mesh-root-local coordinates. The phase

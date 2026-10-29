@@ -244,7 +244,8 @@ internal sealed class BethesdaViewerStaticRenderer12
         _starfieldSpecializationUsedCount = starfieldUsed;
         _requiresContinuousFrames = routedDraws.Any(static draw =>
             draw.Submesh.UvScrollVelocity != Vector2.Zero ||
-            draw.Submesh.MaterialAlphaController is not null);
+            draw.Submesh.MaterialAlphaController is not null ||
+            draw.Submesh.Flipbook is not null);
     }
 
     internal int DrawableCount =>
@@ -957,6 +958,11 @@ internal sealed class BethesdaViewerStaticRenderer12
         }
 
         var world = ResolveWorld(submesh, cameraPosition, cameraForward);
+        // Static posters submit zero frame deltas and retain the authored base texture. Live
+        // standalone playback uses the stored controller phase, never a placed-reference phase.
+        var diffuseIndex = elapsedSeconds > 0f
+            ? submesh.ResolveDiffuseIndex(elapsedSeconds, animationsEnabled: true, referenceFormId: 0)
+            : submesh.Diffuse.BindlessIndex;
         var constants = new PerDrawConstants
         {
             World = world,
@@ -964,7 +970,7 @@ internal sealed class BethesdaViewerStaticRenderer12
             RenderState = submesh.RenderState,
             TextureState = submesh.TextureState,
             TexIndices = new TexIndexQuad(
-                independentAlbedo?.BaseMap.BindlessIndex ?? submesh.Diffuse.BindlessIndex,
+                independentAlbedo?.BaseMap.BindlessIndex ?? diffuseIndex,
                 submesh.Normal.BindlessIndex,
                 independentAlbedo?.DeltaMap.BindlessIndex ?? submesh.ResolveAuxiliaryTextureIndex(_neutralTextureIndex),
                 submesh.GradientMap?.BindlessIndex ??
@@ -988,7 +994,7 @@ internal sealed class BethesdaViewerStaticRenderer12
         if (submesh.OriginalSkyrimSkin is { } originalSkin)
         {
             BethesdaViewerOriginalSkyrimSkin12.ApplyMaterialConstants(ref constants, originalSkin,
-                new TexIndexQuad(submesh.Diffuse.BindlessIndex,
+                new TexIndexQuad(diffuseIndex,
                     submesh.Normal.BindlessIndex,
                     submesh.OriginalSkyrimSpecular?.BindlessIndex ?? _neutralTextureIndex,
                     submesh.OriginalSkyrimSubsurface?.BindlessIndex ?? _neutralTextureIndex),
@@ -998,7 +1004,7 @@ internal sealed class BethesdaViewerStaticRenderer12
 
         if (eyeBinding is not null && eyeBounds is { } bound)
         {
-            constants.TexIndices = new TexIndexQuad(submesh.Diffuse.BindlessIndex,
+            constants.TexIndices = new TexIndexQuad(diffuseIndex,
                 submesh.Normal.BindlessIndex, eyeBinding.Cube.BindlessIndex, _neutralTextureIndex);
             constants.EnvMap = new Vector4(bound.Center, bound.Radius);
             constants.UvScroll = new Vector4(BethesdaViewerOblivionEyePolicy.DistanceFade(
@@ -1032,8 +1038,8 @@ internal sealed class BethesdaViewerStaticRenderer12
 
         // TES4 rotate-about-up cards face in their recorded node frame, as the world view's reference renderer
         // faces them (FIRE-1 part C); the standalone viewer draws the model at its origin, so the placement is
-        // identity. No viewer scene collects billboards today (only the world view's decode and the profiler's
-        // bounds pass extract with collectBillboards), so this keeps the two renderers consistent if one does.
+        // identity. TES4 native previews retain this frame during their hierarchy-preserving extraction;
+        // explicit GLB export keeps the authored transforms instead of opting into camera-facing geometry.
         if (submesh.BillboardNodeFrame is { } nodeFrame && NifBillboardFacing.UsesNodeFrame(submesh.BillboardMode))
         {
             return NifBillboardFacing.ResolveNodeFrameWorld(

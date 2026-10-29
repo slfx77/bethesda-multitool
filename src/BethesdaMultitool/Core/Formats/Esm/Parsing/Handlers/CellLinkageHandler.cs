@@ -2065,7 +2065,9 @@ internal static class CellLinkageHandler
             EditorId = r.EditorId,
             Offset = r.Header.Offset,
             IsBigEndian = r.Header.IsBigEndian,
-            AssignmentSource = assignmentSource
+            AssignmentSource = assignmentSource,
+            // Header bit 7: Oblivion's Turn Off Fire (design OB-FIRE2); consumed by the Oblivion world view only.
+            TurnOffFire = (r.Header.Flags & 0x80) != 0
         };
     }
 }

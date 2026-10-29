@@ -115,6 +115,10 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
     private readonly CollisionRecoveryRegistry _collisionRecovery = new();
     private readonly ReferenceDecodedMeshDiskCache12? _persistentDecodedCache;
     private readonly string? _starfieldMaterialDatabaseCacheIdentity;
+    // Oblivion's flame table identity (OblivionFlameForms.Identity over the mounted flame NIFs), or null outside
+    // Oblivion. Folded into every persistent decoded-mesh key so a changed flame record or flame NIF re-decodes the
+    // hosts; the in-memory keys need no flame component because the table is fixed for one cache instance.
+    private readonly string? _flameIdentity;
     // Disk-persist handoff: decode workers enqueue (path, mesh) and free their slot immediately;
     // payload serialization + the atomic file write run on the single background writer below
     // instead of inside the decode task (cold loads were spending decode-worker time on disk I/O).
@@ -170,6 +174,8 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
     /// <param name="geometryResidencyByteBudget">Maximum attributed geometry bytes, including pending and retiring ranges.</param>
     /// <param name="geometryResidencyEntryBudget">Maximum exact range entries, including entries awaiting release.</param>
     /// <param name="geometryBackingByteBudget">Optional physical arena-block ceiling; null uses the attributed byte budget.</param>
+    /// <param name="actorScenes">Optional selected-actor compositions served through synthetic cache keys.</param>
+    /// <param name="flameForms">Oblivion's FlameNode STAT table (design OB-FIRE2), or null outside Oblivion.</param>
     public ReferenceMeshCache12(
         GpuDevice12 gpu,
         MeshArchiveSet meshArchives,
@@ -186,7 +192,8 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
         long geometryResidencyByteBudget = 4L * 1024 * 1024 * 1024,
         int geometryResidencyEntryBudget = 2 * ReferenceMeshCapacityPlanner.CeilingCapacity + 4096,
         long? geometryBackingByteBudget = null,
-        WorldActorSceneSource? actorScenes = null)
+        WorldActorSceneSource? actorScenes = null,
+        OblivionFlameForms? flameForms = null)
     {
         if (capacity <= 0)
             throw new ArgumentOutOfRangeException(nameof(capacity), "Capacity must be > 0.");
@@ -194,12 +201,13 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
         _residency = new ResourceResidencyCache<string, GpuMeshResources12>(
             geometryResidencyByteBudget, geometryResidencyEntryBudget, StringComparer.OrdinalIgnoreCase);
         _meshArchives = meshArchives;
+        _flameIdentity = flameForms?.Identity(meshArchives.GetCacheIdentity);
         _actorScenes = actorScenes;
         _starfieldMaterialDatabaseCacheIdentity = textureResolver.StarfieldMaterialDatabaseCacheIdentity;
         // speedTreeHeights: null — the engine renders .spt geometry at its natural world scale; the old
         // TREE-OBND rescale oversized shrubs (param retained on the decoder until its file frees up).
         _decoder = new ReferenceMeshDecoder12(meshArchives, textureResolver, speedTreeHeights: null,
-            speedTreeLeafTextures, speedTreeDimming);
+            speedTreeLeafTextures, speedTreeDimming, flameForms);
         _textureCache = textureCache;
         _deletionQueue = deletionQueue;
         _recorder = recorder;
@@ -705,12 +713,22 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
     /// </summary>
     public double UploadMillisecondsPerFrame { get; set; } = 4.0;
 
+    /// <summary>Resolves a placed model and its appearance variant, scheduling decode or upload within the frame budget.</summary>
+    /// <param name="commandList">The open direct command list used for any GPU upload.</param>
+    /// <param name="modelPath">The model path in the mounted sources.</param>
+    /// <param name="uploadBudget">The remaining per-frame upload count, reduced when upload work is admitted.</param>
+    /// <param name="priority">Decode queue priority, normally squared distance from the camera.</param>
+    /// <param name="alternateTextures">Optional appearance overrides that distinguish the cached variant.</param>
+    /// <param name="flamesOff">Detach Oblivion flames when this cache has a flame table; otherwise ignored.</param>
+    /// <returns>The resident mesh, or null while pending, missing, refused or disposed.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="commandList" /> is null.</exception>
     public CachedNifMesh12? GetOrUpload(
         ID3D12GraphicsCommandList commandList,
         string modelPath,
         ref int uploadBudget,
         float priority = 0f,
-        AlternateTextureSet? alternateTextures = null)
+        AlternateTextureSet? alternateTextures = null,
+        bool flamesOff = false)
     {
         ArgumentNullException.ThrowIfNull(commandList);
         return GetOrResolve(
@@ -719,7 +737,8 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
             modelPath,
             ref uploadBudget,
             priority,
-            alternateTextures);
+            alternateTextures,
+            flamesOff);
     }
 
     /// <summary>
@@ -812,13 +831,23 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
     ///     collision warmup: positive decoded geometry may populate the CPU collision cache, but it
     ///     must remain GPU-unrealized until the render path returns with an open direct command list.
     /// </summary>
+    /// <param name="commandList">The open direct command list, or null for CPU collision warmup.</param>
+    /// <param name="collisionOnly">Whether resolution must avoid GPU realization.</param>
+    /// <param name="modelPath">The model path in the mounted sources.</param>
+    /// <param name="uploadBudget">The remaining upload allowance, updated by admitted GPU work.</param>
+    /// <param name="priority">Decode queue priority, normally squared camera distance.</param>
+    /// <param name="alternateTextures">Optional appearance overrides used to distinguish the cached variant.</param>
+    /// <param name="flamesOff">Select the detached-flame variant only when an Oblivion flame table is present.</param>
+    /// <returns>The resident mesh when available; otherwise null.</returns>
+    /// <exception cref="ArgumentNullException">GPU resolution is requested without a command list.</exception>
     private CachedNifMesh12? GetOrResolve(
         ID3D12GraphicsCommandList? commandList,
         bool collisionOnly,
         string modelPath,
         ref int uploadBudget,
         float priority = 0f,
-        AlternateTextureSet? alternateTextures = null)
+        AlternateTextureSet? alternateTextures = null,
+        bool flamesOff = false)
     {
         if (!collisionOnly && commandList is null)
         {
@@ -841,6 +870,13 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
             ? _actorScenes.GetCacheIdentity(decodePath) : _meshArchives.GetCacheIdentity(decodePath);
         var cacheKey = alternateTextures is null
             ? sourceCacheKey : sourceCacheKey + "#" + alternateTextures.VariantKey;
+        // An Oblivion reference whose header sets bit 7 (Turn Off Fire) decodes with its flames detached (design
+        // OB-FIRE2 R1), its own variant. Without a flame table the flag changes nothing and keeps the plain key.
+        var detachFlames = flamesOff && _flameIdentity is not null;
+        if (detachFlames)
+        {
+            cacheKey += "#flames-off";
+        }
         // TryGet bumps the hit to MRU — the old explicit Touch.
         if (_meshLru.TryGet(cacheKey, out var existing))
         {
@@ -872,7 +908,8 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
             GradientMapVOverride = alternateTextures?.GradientMapVOverride,
             ExternalEmittanceColor = alternateTextures?.ExternalEmittanceColor,
             HasVariant = alternateTextures is not null,
-            VariantKey = alternateTextures?.VariantKey
+            VariantKey = alternateTextures?.VariantKey,
+            FlamesOff = detachFlames
         };
         // Set evicts LRU entries over capacity, each through onEvicted (the dispose cascade);
         // the just-inserted node always survives its own Set.
@@ -1524,6 +1561,8 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
         var materialSwaps = node.MaterialSwaps;
         var gradientMapVOverride = node.GradientMapVOverride;
         var externalEmittanceColor = node.ExternalEmittanceColor;
+        var flameMode = node.FlamesOff ? OblivionFlameMode.Detach : OblivionFlameMode.Attach;
+        var persistentVariantKey = BuildPersistentVariantKey(variantKey, node.FlamesOff);
         Interlocked.Increment(ref _activeDecodeTasks);
         var task = Task.Run(() =>
         {
@@ -1563,15 +1602,15 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
                 // dense warm area stream in at full disk speed without costing frame time. The
                 // load already stores into the in-memory decoded LRU; returning its mesh matches
                 // the decode contract (null = negative entry ⇒ ResolvedNull downstream).
-                if (TryLoadPersistentDecodedCache(decodePath, variantKey, cacheKey, out var cached))
+                if (TryLoadPersistentDecodedCache(decodePath, persistentVariantKey, cacheKey, out var cached))
                 {
                     return cached.IsNegative ? null : cached.Mesh;
                 }
 
                 var decoded = _decoder.DecodeMesh(
-                    decodePath, overrides, materialSwaps, gradientMapVOverride, externalEmittanceColor);
+                    decodePath, overrides, materialSwaps, gradientMapVOverride, externalEmittanceColor, flameMode);
                 StoreDecodedCache(cacheKey, decoded);
-                StorePersistentDecodedCache(decodePath, variantKey, decoded);
+                StorePersistentDecodedCache(decodePath, persistentVariantKey, decoded);
                 return decoded;
             }
             finally
@@ -1583,6 +1622,18 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
         _decodeTasks.Add(task);
 
         return task;
+    }
+
+    /// <summary>
+    ///     The persistent discriminator of a decode: the MODS/MSWP variant, plus, with an Oblivion flame table, the
+    ///     table's identity and the detach mode (design OB-FIRE2), so attached, detached and pre-flame entries never
+    ///     share a file.
+    /// </summary>
+    private string? BuildPersistentVariantKey(string? variantKey, bool flamesOff)
+    {
+        return _flameIdentity is null
+            ? variantKey
+            : (variantKey ?? string.Empty) + "|tes4-flames:" + _flameIdentity + (flamesOff ? ":off" : string.Empty);
     }
 
     private void PruneCompletedDecodeTasks()
@@ -2012,6 +2063,21 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
                         : sub.DiffuseTexturePath!;
                     diffuse = resources.AcquireTexture(() => ResolveTexture(diffusePath));
                 }
+
+                // A TES4 flipbook binds one texture per frame (design OB-FIRE2). Every frame is acquired with the mesh
+                // and released with it; a frame whose source names no texture shows the stored base map.
+                GpuTextureCache12.Entry[]? flipFrames = null;
+                if (sub.Flipbook is { } flipbook)
+                {
+                    flipFrames = new GpuTextureCache12.Entry[flipbook.FramePaths.Length];
+                    for (var frame = 0; frame < flipFrames.Length; frame++)
+                    {
+                        var framePath = flipbook.FramePaths[frame];
+                        flipFrames[frame] = string.IsNullOrEmpty(framePath)
+                            ? diffuse
+                            : resources.AcquireTexture(() => ResolveTexture(framePath!));
+                    }
+                }
                 // Starfield stores both albedo and normal behind one .mat name; decoded meshes carry
                 // that name only in the diffuse lane. Derive the role-qualified normal request here
                 // (after the persistent decoded-mesh cache) so warm payloads gain slot 1 without a
@@ -2197,6 +2263,9 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
                     DstBlendMode = sub.DstBlendMode,
                     MaterialAlpha = sub.MaterialAlpha,
                     MaterialAlphaController = sub.MaterialAlphaController,
+                    Flipbook = flipFrames is null ? null : sub.Flipbook,
+                    FlipFrames = flipFrames,
+                    FlameAttachmentOrdinal = sub.FlameAttachmentOrdinal,
                     PhysicsLiteSway = sub.PhysicsLiteSway,
                     RigidNodeAnimation = sub.RigidNodeAnimation,
                     DoubleSided = sub.DoubleSided,
@@ -2391,6 +2460,8 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
             foreach (var sub in decoded.Submeshes)
             {
                 if (sub.AlphaBlend || sub.IsEmissive) continue;
+                // An attached flame is a visual effect, never a walkable surface (design OB-FIRE2 R5).
+                if (sub.FlameAttachmentOrdinal >= 0) continue;
                 if (string.Equals(
                         sub.DiffuseTexturePath,
                         RenderableSubmesh.WaterSurfaceTexturePath,
@@ -2531,6 +2602,12 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
         /// persistence entirely and re-decoded from scratch EVERY session; on FO4 (where base-record
         /// MODS makes swapped placements ubiquitous) that erased most of the warm-load win.</summary>
         public string? VariantKey { get; init; }
+
+        /// <summary>
+        ///     True when this node decodes an Oblivion host with its flames detached (REFR header bit 7 set and a flame
+        ///     table present); its cache key carries "#flames-off" and its persistent key the ":off" discriminator.
+        /// </summary>
+        public bool FlamesOff { get; init; }
     }
 
     private readonly record struct DecodedCacheValue(

@@ -44,7 +44,8 @@ internal sealed class WorldReferenceNativeCapture12 : IDisposable
             context.Textures.Mounts.Select(mount => mount.Path).ToArray(), context.Meshes, context.Textures);
         _meshes = new ReferenceMeshCache12(graphics.Gpu, _archives, _cpuTextures, _textures,
             graphics.DeletionQueue, graphics.Recorder, capacity: 2048,
-            speedTreeLeafTextures: context.TreeLeaves, speedTreeDimming: context.TreeDimming, actorScenes: _actors)
+            speedTreeLeafTextures: context.TreeLeaves, speedTreeDimming: context.TreeDimming, actorScenes: _actors,
+            flameForms: context.FlameForms)
         { StreamingThrottled = false };
         _renderer = new ReferenceRenderer12(graphics.Gpu, graphics.Recorder, graphics.RingBuffer,
             graphics.RootSignature, graphics.DescriptorHeap, _meshes, graphics.DeletionQueue,
@@ -71,7 +72,7 @@ internal sealed class WorldReferenceNativeCapture12 : IDisposable
             var mesh = placement.BendableSplineMesh is { } generated
                 ? _meshes.GetOrUploadGenerated(graphics.Recorder.CommandList, generated, ref budget)
                 : _meshes.GetOrUpload(graphics.Recorder.CommandList, placement.ModelPath, ref budget,
-                    alternateTextures: placement.AlternateTextures);
+                    alternateTextures: placement.AlternateTextures, flamesOff: placement.FlamesOff);
             if (mesh is null)
             {
                 _missing.Add(placement.ModelPath);

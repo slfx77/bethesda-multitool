@@ -2,6 +2,7 @@
 using BethesdaMultitool.Core.Assets;
 using BethesdaMultitool.Core.Formats.SpeedTree;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.World;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.Effects;
 using BethesdaMultitool.Core.WorldData;
 
 namespace BethesdaMultitool.CLI.Rendering.World;
@@ -13,9 +14,10 @@ namespace BethesdaMultitool.CLI.Rendering.World;
 /// <param name="Textures">Ordered texture mounts shared with terrain.</param>
 /// <param name="TreeLeaves">Authored TREE leaf bindings.</param>
 /// <param name="TreeDimming">Authored TREE canopy dimming.</param>
+/// <param name="FlameForms">Oblivion's FlameNode STAT table (design OB-FIRE2), or null in every other game.</param>
 internal sealed record WorldReferenceCaptureContext(WorldRenderCache Cache, string PrimaryPath,
     AssetSourcePlan Meshes, AssetSourcePlan Textures, IReadOnlyDictionary<string, string> TreeLeaves,
-    IReadOnlyDictionary<string, SpeedTreeDimming> TreeDimming)
+    IReadOnlyDictionary<string, SpeedTreeDimming> TreeDimming, OblivionFlameForms? FlameForms = null)
 {
     /// <summary>Bounded render buckets, including persistent placements routed by position.</summary>
     internal required Dictionary<(int X, int Y), CellRecord> Cells { get; init; }

@@ -27,7 +27,7 @@ public sealed class NifNativeViewerSceneSourceContractTests
 
         SourceContract.AssertOrder(
             compatibility,
-            "BuildViewerSceneWithDiagnostics(nifData, sourceLabel)",
+            "BuildViewerSceneWithDiagnosticsCore(nifData, sourceLabel, out _)",
             "ExportViewerSceneToGlb(build.Scene)");
         SourceContract.AssertOrder(
             native,

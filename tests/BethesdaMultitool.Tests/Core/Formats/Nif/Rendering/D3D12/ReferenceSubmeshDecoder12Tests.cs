@@ -162,6 +162,37 @@ public sealed class ReferenceSubmeshDecoder12Tests
         Assert.Equal(source.VertexColors[0] / 255f, decoded.Vertices[0].VertexColor.X, 6);
     }
 
+    // Design OB-FIRE2: the flipbook and the flame attachment ordinal are discovered beside extraction and ride the
+    // call-site options, like the animation routes; the defaults keep every other submesh unchanged.
+    [Fact]
+    public void DecodeCarriesTheFlipbookAndFlameOrdinalFromTheOptions()
+    {
+        var source = new RenderableSubmesh
+        {
+            ShapeName = "FlameCard",
+            Positions = [0f, 0f, 0f, 1f, 0f, 0f, 0f, 1f, 0f],
+            Triangles = [0, 1, 2],
+            DiffuseTexturePath = @"textures\fire\a.dds"
+        };
+        var flipbook = new NifFlipbook(
+            [@"textures\fire\a.dds", @"textures\fire\b.dds"],
+            new NifFlipControllerPlayback(0x8, 1f, 0f, 0f, 1f, NifKeyInterpolation.Constant,
+                [new NifFloatKey(0f, 0f), new NifFloatKey(0.5f, 1f), new NifFloatKey(1f, 1f)], null, 2));
+
+        var carried = ReferenceSubmeshDecoder12.Decode(
+            source,
+            new ReferenceSubmeshDecodeOptions12(source.DiffuseTexturePath, null, Flipbook: flipbook,
+                FlameAttachmentOrdinal: 3));
+        var plain = ReferenceSubmeshDecoder12.Decode(
+            source, new ReferenceSubmeshDecodeOptions12(source.DiffuseTexturePath, null));
+
+        Assert.Same(flipbook, carried.Flipbook);
+        Assert.Equal(3, carried.FlameAttachmentOrdinal);
+        Assert.Null(plain.Flipbook);
+        Assert.Equal(-1, plain.FlameAttachmentOrdinal);
+        Assert.Equal(carried with { Flipbook = null, FlameAttachmentOrdinal = -1, Vertices = plain.Vertices }, plain);
+    }
+
     [Fact]
     public void DecodePreservesWaterSentinelAndKeepsLiveParticleGraphExplicitlyGated()
     {

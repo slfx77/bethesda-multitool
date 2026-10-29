@@ -37,7 +37,8 @@ internal enum StaticOpaquePacketFallbackReason
     KeyMismatch,
     ShadowTailAllocationFailed,
     BuildFailed,
-    ExternalEmittance
+    ExternalEmittance,
+    Flipbook
 }
 
 /// <summary>
@@ -66,7 +67,9 @@ internal readonly record struct StaticOpaquePacketFacts(
     bool EnvironmentMapTerminal,
     bool MirrorReplaySupported,
     bool ExactRefilterActive,
-    bool ExactRefilterInputsCaptured);
+    bool ExactRefilterInputsCaptured,
+    // A TES4 NiFlipController changes the bound base texture per frame (design OB-FIRE2): never a frozen packet.
+    bool HasFlipbook = false);
 
 /// <summary>
 ///     Pure, fail-closed eligibility policy for persistent ordinary opaque packets.
@@ -146,6 +149,11 @@ internal static class StaticOpaquePacketPolicy
         if (facts.HasUvScroll)
         {
             return StaticOpaquePacketFallbackReason.UvScroll;
+        }
+
+        if (facts.HasFlipbook)
+        {
+            return StaticOpaquePacketFallbackReason.Flipbook;
         }
 
         if (facts.DiagnosticsEnabled)

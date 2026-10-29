@@ -289,7 +289,8 @@ internal sealed class NifBrowserService : IDisposable
     /// </summary>
     internal NifBrowserGlbBuildResult BuildGlbWithDiagnostics(byte[] nifData, string sourceLabel)
     {
-        var build = BuildViewerSceneWithDiagnostics(nifData, sourceLabel);
+        // GLB has no camera-facing billboard contract; retain authored transforms for this route.
+        var build = BuildViewerSceneWithDiagnosticsCore(nifData, sourceLabel, out _);
         return new NifBrowserGlbBuildResult(
             build.Scene is null ? null : ExportViewerSceneToGlb(build.Scene),
             build.ExternalGeometry);
@@ -367,7 +368,7 @@ internal sealed class NifBrowserService : IDisposable
         INifModelFamilyRigInspector? modelFamilyRigInspector = null)
     {
         return BuildViewerSceneWithDiagnosticsCore(
-            nifData, sourceLabel, out _, sourcePath, modelFamilyRigInspector);
+            nifData, sourceLabel, out _, sourcePath, modelFamilyRigInspector, collectBillboards: true);
     }
 
     /// <summary>Assembles the native scene and captures only the original source's scalar export identity.</summary>
@@ -376,13 +377,16 @@ internal sealed class NifBrowserService : IDisposable
     /// <param name="sourceIdentity">The stream family and endian-conversion state read before conversion.</param>
     /// <param name="sourcePath">An optional source path for model-family resolution.</param>
     /// <param name="modelFamilyRigInspector">An optional existing rig-inspection seam.</param>
+    /// <param name="collectBillboards">Whether a native TES4 preview retains camera-facing billboard frames.
+    /// GLB callers leave this disabled to preserve authored export transforms.</param>
     /// <returns>The native scene and its external-geometry completeness diagnostics.</returns>
     private NifBrowserViewerSceneBuildResult BuildViewerSceneWithDiagnosticsCore(
         byte[] nifData,
         string sourceLabel,
         out (NifExportFamily Family, bool ConvertedFromBigEndian) sourceIdentity,
         string? sourcePath = null,
-        INifModelFamilyRigInspector? modelFamilyRigInspector = null)
+        INifModelFamilyRigInspector? modelFamilyRigInspector = null,
+        bool collectBillboards = false)
     {
         var preparationInputs = new NifBrowserPreparationInputs();
         preparationInputs.AddPayload("primary", sourcePath ?? sourceLabel, null, nifData);
@@ -399,6 +403,25 @@ internal sealed class NifBrowserService : IDisposable
             NifModelFamilyAnimationCatalog? modelFamilyAnimations = null;
             if (exportScene is not null && parsedData is not null && parsedNif is not null)
             {
+                // Bind the primary file before external rigs or siblings can introduce the same
+                // block indices from another NIF. This leaves stored textures and geometry intact.
+                try
+                {
+                    foreach (var refusal in PreparePreviewFlipbooks(exportScene, parsedData, parsedNif))
+                    {
+                        Log.Warn("NifBrowserService: texture flipbook in '{0}' kept its stored base texture: {1}",
+                            sourceLabel, refusal);
+                    }
+                }
+                catch (Exception ex) when (ex is not OutOfMemoryException and
+                                               not StackOverflowException and
+                                               not OperationCanceledException)
+                {
+                    preparationInputs.Refuse();
+                    Log.Warn("NifBrowserService: texture flipbook preparation for '{0}' kept its stored base texture: {1}",
+                        sourceLabel, ex.Message);
+                }
+
                 try
                 {
                     modelFamilyAnimations = modelFamilyRigInspector is null
@@ -700,12 +723,35 @@ internal sealed class NifBrowserService : IDisposable
         }
         else
         {
-            scene = NifExportSceneBuilder.Build(data, nif, sourceLabel);
+            scene = NifExportSceneBuilder.Build(data, nif, sourceLabel,
+                collectBillboards: collectBillboards && NifVersions.IsTes4Era(nif.BinaryVersion));
         }
 
         if (scene == null || scene.MeshParts.Count == 0) return Finish(null);
 
         return Finish(scene, data, nif);
+    }
+
+    /// <summary>
+    ///     Attaches the primary NIF's played texture controllers before model-family assembly.
+    ///     Stored diffuse textures remain the fallback and the time-zero thumbnail source.
+    /// </summary>
+    /// <param name="scene">The primary file's hierarchy-preserving scene.</param>
+    /// <param name="data">The parsed, little-endian primary NIF bytes.</param>
+    /// <param name="nif">The primary file's block table.</param>
+    /// <returns>Reasons a discovered flipbook kept its stored base texture.</returns>
+    internal static IReadOnlyList<string> PreparePreviewFlipbooks(GlbScene scene, byte[] data, NifInfo nif)
+    {
+        ArgumentNullException.ThrowIfNull(scene);
+        var flipbooks = NifFlipbookReader.ReadAll(data, nif, out var refusals);
+        foreach (var part in scene.MeshParts)
+        {
+            if (flipbooks.TryGetValue(part.Submesh.SourceBlockIndex, out var flipbook))
+            {
+                part.Submesh.Flipbook = flipbook;
+            }
+        }
+        return refusals;
     }
 
     /// <summary>

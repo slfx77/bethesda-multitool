@@ -5,6 +5,7 @@ using BethesdaMultitool.Core.Formats.Esm.Models.Records.Misc;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.World;
 using BethesdaMultitool.Core.Formats.Esm.Models.World;
 using BethesdaMultitool.Core.Formats.Esm.Runtime;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.Effects;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Lighting;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Textures;
 using BethesdaMultitool.Core.Formats.SpeedTree;
@@ -105,6 +106,13 @@ internal sealed partial class WorldViewData
     ///     per tree via <c>CSpeedTreeRT::Set{Leaf,Branch}DimmingScalar</c>. Case-insensitive keys.
     /// </summary>
     public Dictionary<string, SpeedTreeDimming> SpeedTreeDimming { get; init; } = [];
+
+    /// <summary>
+    ///     Oblivion's FlameNode STAT table (the winning STAT MODL at FormIDs 0x1E..0x41, design OB-FIRE2), handed to
+    ///     the reference mesh cache so placed torches, candles, sconces and braziers attach their flames as
+    ///     TESObjectREFR::Load3D does. Null in every other game and when no STAT in range has a model.
+    /// </summary>
+    public OblivionFlameForms? FlameForms { get; init; }
 
     public required Dictionary<uint, PlacedObjectCategory> CategoryIndex { get; init; }
     public required FormIdResolver Resolver { get; init; }

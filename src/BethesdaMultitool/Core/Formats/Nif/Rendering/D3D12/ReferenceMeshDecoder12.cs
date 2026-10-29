@@ -1,4 +1,5 @@
 #if WINDOWS_GUI
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Numerics;
 using System.Threading;
@@ -11,6 +12,7 @@ using BethesdaMultitool.Core.Formats.Nif.Parser;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Materials;
 using BethesdaMultitool.Core.Formats.Nif.Rendering;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Animation;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.Effects;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Inspection;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Particles;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Profiling;
@@ -53,6 +55,15 @@ internal sealed class ReferenceMeshDecoder12
     // darkening inputs, CSpeedTreeRT::Set{Leaf,Branch}DimmingScalar).
     private readonly IReadOnlyDictionary<string, SpeedTreeDimming>? _speedTreeDimming;
 
+    // Oblivion's FlameNode table (design OB-FIRE2), or null outside Oblivion: no flame is planned without it.
+    private readonly OblivionFlameForms? _flameForms;
+
+    // Decoded flame STAT models, one per table path (at most 36 keys: the table is the only source of paths). Decode
+    // tasks run concurrently, so each entry is a PublicationOnly Lazy (one published decode, no cached exception);
+    // every attachment deep-copies the shared model (OblivionFlameAttachment.CloneTransformed), which is never mutated.
+    private readonly ConcurrentDictionary<string, Lazy<OblivionFlameModel?>> _flameModels =
+        new(StringComparer.OrdinalIgnoreCase);
+
     /// <summary>First bsVersion whose NIFs keep geometry in external <c>geometries\*.mesh</c> blobs.</summary>
     private const uint StarfieldBsVersion = 170;
 
@@ -68,18 +79,27 @@ internal sealed class ReferenceMeshDecoder12
     private static readonly bool NifAnimationEnabled =
         EnvironmentVariables.Get(EnvironmentVariables.Viewer.NifAnimation) != "0";
 
+    /// <summary>Creates a CPU decoder over caller-owned archive and texture sources with optional world record bindings.</summary>
+    /// <param name="meshArchives">The mounted model sources, which must outlive decoding.</param>
+    /// <param name="textureResolver">The caller-owned texture resolver used during extraction.</param>
+    /// <param name="speedTreeHeights">Optional legacy model-height overrides; null preserves natural tree scale.</param>
+    /// <param name="speedTreeLeafTextures">Optional TREE-record leaf texture bindings by model path.</param>
+    /// <param name="speedTreeDimming">Optional TREE-record canopy dimming and motion settings.</param>
+    /// <param name="flameForms">The fixed Oblivion flame STAT table for this decoder, or null to disable attachments.</param>
     public ReferenceMeshDecoder12(
         MeshArchiveSet meshArchives,
         NifTextureResolver textureResolver,
         IReadOnlyDictionary<string, float>? speedTreeHeights,
         IReadOnlyDictionary<string, string>? speedTreeLeafTextures,
-        IReadOnlyDictionary<string, SpeedTreeDimming>? speedTreeDimming = null)
+        IReadOnlyDictionary<string, SpeedTreeDimming>? speedTreeDimming = null,
+        OblivionFlameForms? flameForms = null)
     {
         _meshArchives = meshArchives;
         _textureResolver = textureResolver;
         _speedTreeHeights = speedTreeHeights;
         _speedTreeLeafTextures = speedTreeLeafTextures;
         _speedTreeDimming = speedTreeDimming;
+        _flameForms = flameForms;
     }
 
     public int TotalMissingModelPaths => Volatile.Read(ref _totalMissingModelPaths);
@@ -112,6 +132,7 @@ internal sealed class ReferenceMeshDecoder12
 
     /// <summary>Extracts <paramref name="modelPath" /> from the mesh archives and decodes it into a
     /// <see cref="DecodedNifMesh12" /> (NIF parse or procedural SpeedTree); null when missing or unusable.</summary>
+    /// <param name="modelPath">The model path to resolve through the mounted archives.</param>
     /// <param name="overrides">
     ///     Optional MODS alternate-texture overrides (shape name → texture paths, case-insensitive).
     ///     When a decoded submesh's <c>ShapeName</c> matches, its diffuse/normal paths are substituted so
@@ -124,12 +145,19 @@ internal sealed class ReferenceMeshDecoder12
     ///     material's render state is read — so alpha/two-sided/specular/gradient all come from the
     ///     REPLACEMENT material. Same variant-keyed caching contract as <paramref name="overrides" />.
     /// </param>
+    /// <param name="gradientMapVOverride">Optional reference gradient row applied during material extraction.</param>
+    /// <param name="externalEmittanceColor">Optional resolved external emittance used when extracting materials.</param>
+    /// <param name="flameMode">
+    ///     Oblivion only: attach the FlameNodes' flames (REFR header bit 7 clear) or detach them (set). Ignored without
+    ///     a flame table, and for every stream that is not TES4-era.
+    /// </param>
     public DecodedNifMesh12? DecodeMesh(
         string modelPath,
         IReadOnlyDictionary<string, ShapeTextureOverride>? overrides = null,
         IReadOnlyDictionary<string, string>? materialSwaps = null,
         float? gradientMapVOverride = null,
-        Vector3? externalEmittanceColor = null)
+        Vector3? externalEmittanceColor = null,
+        OblivionFlameMode flameMode = OblivionFlameMode.Attach)
     {
         var started = RendererProfilerTrace.IsEnabled ? Stopwatch.GetTimestamp() : 0;
         var lookupPath = NormalizeModelPath(modelPath);
@@ -164,6 +192,10 @@ internal sealed class ReferenceMeshDecoder12
                 new Dictionary<int, PhysicsLiteSwayDescriptor>();
             // Baked delta tracks for RIGID node-animated statics (no skin): shape block → track.
             IReadOnlyDictionary<int, NifRigidNodeAnimation>? rigidTracksByShapeBlock = null;
+
+            // TES4 flipbooks by host shape block and the attached flames (design OB-FIRE2); null for other streams.
+            IReadOnlyDictionary<int, NifFlipbook>? hostFlipbooks = null;
+            OblivionFlameAttachmentResult? flames = null;
 
             NifRenderableModel? model;
             NifInfo? nif = null;
@@ -321,6 +353,27 @@ internal sealed class ReferenceMeshDecoder12
                         ? _ => Interlocked.Increment(ref _totalDecodeFailedGeometryBlobs)
                         : null);
 
+                // Oblivion.exe's NiFlipController playback and TESObjectREFR::Load3D's FlameNode attachment (design
+                // OB-FIRE2). Both read TES4-era streams only, so every other game decodes byte-identically.
+                if (model is not null && NifVersions.IsTes4Era(nif.BinaryVersion))
+                {
+                    hostFlipbooks = NifFlipbookReader.ReadAll(nifData, nif, out var flipRefusals);
+                    if (DecodeDiagnosticsEnabled)
+                    {
+                        foreach (var refusal in flipRefusals)
+                        {
+                            Console.WriteLine($"[flip-diag] '{lookupPath}' {refusal}: stored base texture kept");
+                        }
+                    }
+
+                    if (_flameForms is not null &&
+                        OblivionFlameAttachment.Plan(nifData, nif, _flameForms, flameMode) is { HasWork: true } plan)
+                    {
+                        flames = OblivionFlameAttachment.Apply(model, plan, LoadFlameModel);
+                        TraceFlameAttachment(lookupPath, plan, flames);
+                    }
+                }
+
                 // FNV physics-lite is source-graph data, resolved while the full source graph is
                 // available. The parser is deliberately profile-gated to retail
                 // 20.2.0.7 / BS34 and returns no routes when ordinary transform animation exists.
@@ -416,10 +469,16 @@ internal sealed class ReferenceMeshDecoder12
                 // its TXST-resolved paths. Resolved before hasBump so an override normal map is honored.
                 var diffusePath = sub.DiffuseTexturePath;
                 var normalPath = sub.NormalMapTexturePath;
+                var flipbook = hostFlipbooks?.GetValueOrDefault(sub.SourceBlockIndex);
                 if (overrides is not null && sub.ShapeName is { Length: > 0 } shapeName &&
                     overrides.TryGetValue(shapeName, out var textureOverride))
                 {
-                    if (textureOverride.Diffuse is not null) diffusePath = textureOverride.Diffuse;
+                    if (textureOverride.Diffuse is not null)
+                    {
+                        // A MODS base texture replaces the stored base map, so the stored flip no longer drives it.
+                        diffusePath = textureOverride.Diffuse;
+                        flipbook = null;
+                    }
                     if (textureOverride.Normal is not null) normalPath = textureOverride.Normal;
                 }
 
@@ -448,7 +507,8 @@ internal sealed class ReferenceMeshDecoder12
                         skin,
                         sway,
                         rigidAnimation,
-                        ParticleLiveSettings.Enabled));
+                        ParticleLiveSettings.Enabled,
+                        flipbook));
 
                 if (DecodeDiagnosticsEnabled)
                 {
@@ -463,6 +523,24 @@ internal sealed class ReferenceMeshDecoder12
                 }
 
                 submeshes.Add(decodedSubmesh);
+            }
+
+            if (flames is not null)
+            {
+                // Attached flames decode apart from the host loop: no host skin, sway, rigid track or MODS shape
+                // override can bind to them (design review DR-04), and their ordinal keys the per-reference phase.
+                foreach (var flame in flames.Flames)
+                {
+                    var flameSubmesh = flame.Submesh;
+                    if (flameSubmesh.Positions.Length == 0 || flameSubmesh.Triangles.Length == 0) continue;
+                    submeshes.Add(ReferenceSubmeshDecoder12.Decode(
+                        flameSubmesh,
+                        new ReferenceSubmeshDecodeOptions12(
+                            flameSubmesh.DiffuseTexturePath,
+                            flameSubmesh.NormalMapTexturePath,
+                            Flipbook: flame.Flipbook,
+                            FlameAttachmentOrdinal: flame.Ordinal)));
+                }
             }
 
             if (submeshes.Count == 0)
@@ -583,7 +661,9 @@ internal sealed class ReferenceMeshDecoder12
                 UsesOblivionOrdinarySpecularPolicy: sub.UsesOblivionOrdinarySpecularPolicy,
                 OblivionHairLayerTexturePath: sub.OblivionHairLayerTexturePath,
                 BillboardNodeFrame: sub.BillboardNodeFrame,
-                IsNoLightingShader: sub.IsNoLightingShader));
+                IsNoLightingShader: sub.IsNoLightingShader,
+                Flipbook: sub.Flipbook,
+                FlameAttachmentOrdinal: sub.FlameAttachmentOrdinal));
         }
 
         return new ReferenceDecodedMeshPayload12(
@@ -673,7 +753,9 @@ internal sealed class ReferenceMeshDecoder12
                 UsesOblivionOrdinarySpecularPolicy: sub.UsesOblivionOrdinarySpecularPolicy,
                 OblivionHairLayerTexturePath: sub.OblivionHairLayerTexturePath,
                 BillboardNodeFrame: sub.BillboardNodeFrame,
-                IsNoLightingShader: sub.IsNoLightingShader));
+                IsNoLightingShader: sub.IsNoLightingShader,
+                Flipbook: sub.Flipbook,
+                FlameAttachmentOrdinal: sub.FlameAttachmentOrdinal));
         }
 
         return new DecodedNifMesh12(
@@ -696,6 +778,11 @@ internal sealed class ReferenceMeshDecoder12
                 // conservative accounting surcharge; the large indexed mesh arrays dominate and already
                 // live on the definition itself rather than the transient frame snapshot.
                 total += 4096;
+            }
+            if (submesh.Flipbook is { } flipbook)
+            {
+                // Frame path references plus the key table; the paths themselves are short shared strings.
+                total += flipbook.FramePaths.Length * 64L + flipbook.Playback.Keys.Length * 8L;
             }
             if (submesh.Skin is { } skin)
             {
@@ -764,6 +851,92 @@ internal sealed class ReferenceMeshDecoder12
 
         Interlocked.Increment(ref _totalMissingGeometryBlobs);
         return null;
+    }
+
+    /// <summary>The published shared decode of one flame STAT model (concurrent candidates may decode; see <see cref="_flameModels" />).</summary>
+    private OblivionFlameModel? LoadFlameModel(string modelPath)
+    {
+        return _flameModels.GetOrAdd(
+            modelPath,
+            path => new Lazy<OblivionFlameModel?>(() => DecodeFlameModel(path), LazyThreadSafetyMode.PublicationOnly))
+            .Value;
+    }
+
+    /// <summary>
+    ///     Decodes a flame NIF through the host's own branch: big-endian conversion and the same extractor options (the
+    ///     flame has no skin, so skinning is skipped), and no flame planning of its own (the retail flame NIFs set
+    ///     BSX 0x21 / 0x23, bit 4 clear, and hold no FlameNode).
+    /// </summary>
+    private OblivionFlameModel? DecodeFlameModel(string modelPath)
+    {
+        if (!_meshArchives.TryExtractFile(modelPath, out var data, out _) || data.Length == 0)
+        {
+            return null;
+        }
+
+        var nif = NifParser.Parse(data);
+        if (nif is null)
+        {
+            return null;
+        }
+
+        if (nif.IsBigEndian)
+        {
+            var converted = NifConverter.Convert(data);
+            if (!converted.Success || converted.OutputData is null)
+            {
+                return null;
+            }
+
+            data = converted.OutputData;
+            nif = NifParser.Parse(data);
+            if (nif is null)
+            {
+                return null;
+            }
+        }
+
+        var model = NifGeometryExtractor.Extract(
+            data, nif,
+            textureResolver: _textureResolver,
+            bindPoseOnly: false,
+            skipSkinning: true,
+            treatRootsAsIdentity: true,
+            collectBillboards: true,
+            dropBoneAttachedShapes: true);
+        return OblivionFlameModel.FromExtracted(data, nif, model);
+    }
+
+    /// <summary>Emits attachment refusals and counts through the independently enabled decode and profiler diagnostics.</summary>
+    /// <param name="path">The host model path used to identify the diagnostic.</param>
+    /// <param name="plan">The attachment or detach work requested for the host.</param>
+    /// <param name="result">The applied work, including omitted flames and removed host shapes.</param>
+    private static void TraceFlameAttachment(
+        string path, OblivionFlameAttachmentPlan plan, OblivionFlameAttachmentResult result)
+    {
+        if (DecodeDiagnosticsEnabled)
+        {
+            foreach (var diagnostic in result.Diagnostics)
+            {
+                Console.WriteLine($"[flame-diag] '{path}' {diagnostic}");
+            }
+        }
+
+        if (!RendererProfilerTrace.IsEnabled)
+        {
+            return;
+        }
+
+        RendererProfilerTrace.Event("tes4-flame-attachment", new Dictionary<string, object?>
+        {
+            ["path"] = path,
+            ["mode"] = plan.Mode.ToString(),
+            ["flameNodes"] = plan.FlameNodesReached,
+            ["attachments"] = plan.Attachments.Count,
+            ["flameSubmeshes"] = result.Flames.Count,
+            ["droppedHostSubmeshes"] = result.DroppedHostSubmeshes,
+            ["diagnostics"] = result.Diagnostics
+        });
     }
 
     public static string NormalizeModelPath(string modelPath) =>

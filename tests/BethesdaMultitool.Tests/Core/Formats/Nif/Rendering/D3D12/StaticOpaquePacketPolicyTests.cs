@@ -28,7 +28,8 @@ public sealed class StaticOpaquePacketPolicyTests
         EnvironmentPending,
         MirrorReplayUnsupported,
         RefilterInputsMissing,
-        ExternalEmittance
+        ExternalEmittance,
+        Flipbook
     }
 
     public enum KeyDifference
@@ -79,6 +80,7 @@ public sealed class StaticOpaquePacketPolicyTests
     [InlineData(DeniedFact.MirrorReplayUnsupported, 18)]
     [InlineData(DeniedFact.RefilterInputsMissing, 19)]
     [InlineData(DeniedFact.ExternalEmittance, 25)]
+    [InlineData(DeniedFact.Flipbook, 26)]
     public void Changing_any_single_safety_fact_fails_closed(
         DeniedFact deniedFact,
         int expected)
@@ -223,6 +225,7 @@ public sealed class StaticOpaquePacketPolicyTests
             DeniedFact.LiveParticles => EligibleFacts() with { HasLiveParticles = true },
             DeniedFact.UvScroll => EligibleFacts() with { HasUvScroll = true },
             DeniedFact.ExternalEmittance => EligibleFacts() with { HasExternalEmittance = true },
+            DeniedFact.Flipbook => EligibleFacts() with { HasFlipbook = true },
             DeniedFact.Diagnostics => EligibleFacts() with { DiagnosticsEnabled = true },
             DeniedFact.Heatmap => EligibleFacts() with { HeatmapEnabled = true },
             DeniedFact.TexturesPending => EligibleFacts() with { TexturesTerminal = false },

@@ -53,7 +53,10 @@ internal readonly record struct RenderableReference(
     uint BaseFormId = 0,
     // REFR XEMI target. This remains placement state rather than becoming a mesh-cache variant:
     // REGN-backed emittance follows the weather's time-of-day Effect Lighting band at draw time.
-    uint? ExternalEmittanceFormId = null)
+    uint? ExternalEmittanceFormId = null,
+    // Oblivion REFR header bit 7 (Turn Off Fire): Load3D detaches the FlameNodes' flames instead of attaching them
+    // (design OB-FIRE2 R1). A mesh-cache variant of its own, folded into MeshId; false in every other game.
+    bool FlamesOff = false)
 {
     /// <summary>
     ///     Cull-sphere radius (world units) used for a reference whose base record has NO OBND, until its
@@ -283,9 +286,12 @@ internal readonly record struct RenderableReference(
 
         // Fold the alternate-texture variant key into the MeshId so re-skinned placements of a shared
         // NIF get distinct per-frame resolve slots + mesh-cache entries (see ReferenceMeshCache12).
+        // An Oblivion Turn Off Fire reference is its own flame variant (design OB-FIRE2), folded first.
+        var flamesOff = game == BethesdaGame.Oblivion && placement.TurnOffFire;
+        var meshPath = flamesOff ? placement.ModelPath! + "#flames-off" : placement.ModelPath!;
         var meshId = alternateTextures is null
-            ? ComputeMeshId(placement.ModelPath!)
-            : ComputeMeshId(placement.ModelPath! + "#" + alternateTextures.VariantKey);
+            ? ComputeMeshId(meshPath)
+            : ComputeMeshId(meshPath + "#" + alternateTextures.VariantKey);
 
         return new RenderableReference(
             placement.FormId,
@@ -309,7 +315,8 @@ internal readonly record struct RenderableReference(
             category,
             alternateTextures,
             BaseFormId: placement.BaseFormId,
-            ExternalEmittanceFormId: placement.EmittanceFormId);
+            ExternalEmittanceFormId: placement.EmittanceFormId,
+            FlamesOff: flamesOff);
     }
 
     /// <summary>Admits a selected NPC/creature composition through the ordinary placed-mesh transform.</summary>

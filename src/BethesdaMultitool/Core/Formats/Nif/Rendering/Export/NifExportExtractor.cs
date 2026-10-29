@@ -25,6 +25,8 @@ internal static class NifExportExtractor
     /// <param name="preserveDismemberPartitions">Whether extraction retains dismember-partition geometry.</param>
     /// <param name="sourceShapeVisibilityOverrides">Optional borrowed map keyed by classified original shape block.
     /// True restores APP_CULLED geometry; false omits it. Missing keys retain ordinary authored visibility.</param>
+    /// <param name="collectBillboards">Whether the existing scene walk strips billboard rotations and retains
+    /// their camera-facing modes and node frames for native preview. False preserves authored export transforms.</param>
     /// <returns>A detached hierarchy and its extracted mesh parts.</returns>
     /// <exception cref="InvalidDataException">A visibility key refers to an unclassified or excluded shape,
     /// or source extraction detects malformed data.</exception>
@@ -39,7 +41,8 @@ internal static class NifExportExtractor
         float[]? preSkinMorphDeltas = null,
         NifPreSkinMorphTarget? preSkinMorphTarget = null,
         bool preserveDismemberPartitions = false,
-        IReadOnlyDictionary<int, bool>? sourceShapeVisibilityOverrides = null)
+        IReadOnlyDictionary<int, bool>? sourceShapeVisibilityOverrides = null,
+        bool collectBillboards = false)
     {
         preSkinMorphTarget?.ValidateSource(data, preSkinMorphDeltas);
         var nodeChildren = new Dictionary<int, List<int>>();
@@ -62,8 +65,11 @@ internal static class NifExportExtractor
         RemoveHiddenShapes(data, nif, shapeDataMap, shapePropertyMap, shapeSkinInstanceMap,
             sourceShapeVisibilityOverrides);
         ApplyShapeFilter(data, nif, shapeDataMap, shapePropertyMap, shapeSkinInstanceMap, filterShapeName);
+        var billboardShapes = collectBillboards ? new Dictionary<int, NifBillboardMode>() : null;
+        var billboardNodeFrames = collectBillboards ? new Dictionary<int, Matrix4x4>() : null;
         NifSceneGraphWalker.ComputeWorldTransforms(data, nif, nodeChildren, worldTransforms, animOverrides,
-            localTransforms: localTransforms);
+            billboardShapes: billboardShapes, localTransforms: localTransforms,
+            billboardNodeFrames: billboardNodeFrames);
 
         var nodes = ExtractNodes(data, nif, nodeChildren, worldTransforms, localTransforms);
         var meshParts = ExtractMeshParts(
@@ -78,6 +84,22 @@ internal static class NifExportExtractor
             localTransforms,
             preSkinMorphDeltas,
             preSkinMorphTarget);
+
+        if (billboardShapes is not null)
+        {
+            foreach (var part in meshParts)
+            {
+                if (billboardShapes.TryGetValue(part.Submesh.SourceBlockIndex, out var mode))
+                {
+                    part.Submesh.IsBillboard = true;
+                    part.Submesh.BillboardMode = mode;
+                    if (billboardNodeFrames!.TryGetValue(part.Submesh.SourceBlockIndex, out var frame))
+                    {
+                        part.Submesh.BillboardNodeFrame = frame;
+                    }
+                }
+            }
+        }
 
         return new ExtractedScene
         {

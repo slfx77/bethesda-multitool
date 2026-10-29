@@ -146,8 +146,60 @@ public sealed class ReferenceDecodedMeshDiskCache12Tests
         // v101: TES4 lighting-mode-0 shapes decode emissive, the legacy NiStencilProperty Draw Mode is read from its
         // u32 field, and TES4 rotate-about-up billboards persist their node frame (FIRE-1).
         // v102: the FO3/FNV BSShaderNoLightingProperty identity persists for the per-family fog toggles (FNV-SKYFX).
-        Assert.Equal(102, ReferenceDecodedMeshDiskCache12.DecoderVersion);
+        // v103: TES4 FlameNode attachments and NiFlipController playback join the payload (OB-FIRE2).
+        Assert.Equal(103, ReferenceDecodedMeshDiskCache12.DecoderVersion);
         Assert.Null(loaded.BillboardNodeFrame);
+        Assert.Null(loaded.Flipbook);
+        Assert.Equal(-1, loaded.FlameAttachmentOrdinal);
+    }
+
+    [Fact]
+    public void StoreAndTryLoad_RoundTripsTheFlipbookAndTheFlameOrdinal()
+    {
+        using var tempDir = new TempDirectory();
+        var cache = new ReferenceDecodedMeshDiskCache12(tempDir.Path);
+        var metadata = CreateMetadata(64, 1000);
+        var playback = new NifFlipControllerPlayback(0x8, 1f, 3.21f, 0f, 1f, NifKeyInterpolation.Constant,
+            [new NifFloatKey(0f, 0f), new NifFloatKey(0.5f, 1f), new NifFloatKey(1f, 1f)], null, 2);
+        var flipbook = new NifFlipbook([@"textures\fire\a.dds", null], playback);
+        var submesh = Assert.Single(CreatePayload().Submeshes) with
+        {
+            SourceBlockIndex = -1,
+            Flipbook = flipbook,
+            FlameAttachmentOrdinal = 2
+        };
+
+        cache.Store(metadata, null, CreatePayload() with { Submeshes = [submesh] });
+
+        Assert.True(cache.TryLoad(metadata, null, out var entry));
+        Assert.NotNull(entry.Mesh);
+        var loaded = Assert.Single(entry.Mesh.Submeshes);
+        Assert.Equal(2, loaded.FlameAttachmentOrdinal);
+        var loadedFlipbook = Assert.IsType<NifFlipbook>(loaded.Flipbook);
+        Assert.Equal(flipbook.FramePaths, loadedFlipbook.FramePaths);
+        Assert.Equal(playback.Keys, loadedFlipbook.Playback.Keys);
+        Assert.Equal(playback with { Keys = loadedFlipbook.Playback.Keys }, loadedFlipbook.Playback);
+        // The fields before the flipbook still line up.
+        Assert.Equal(submesh.OblivionHairLayerTexturePath, loaded.OblivionHairLayerTexturePath);
+    }
+
+    // A flipbook BMT does not play (inactive here) is never persisted: the store refuses the payload.
+    [Fact]
+    public void Store_AFlipbookThatIsNotPlayedDoesNotPublishFile()
+    {
+        using var tempDir = new TempDirectory();
+        var cache = new ReferenceDecodedMeshDiskCache12(tempDir.Path);
+        var metadata = CreateMetadata(64, 1000);
+        var inactive = new NifFlipControllerPlayback(0x0, 1f, 0f, 0f, 1f, NifKeyInterpolation.Constant,
+            [new NifFloatKey(0f, 0f), new NifFloatKey(1f, 0f)], null, 1);
+        var submesh = Assert.Single(CreatePayload().Submeshes) with
+        {
+            Flipbook = new NifFlipbook([@"textures\fire\a.dds"], inactive)
+        };
+
+        cache.Store(metadata, null, CreatePayload() with { Submeshes = [submesh] });
+
+        Assert.False(File.Exists(cache.GetCachePath(metadata)));
     }
 
     [Theory]
@@ -778,6 +830,7 @@ public sealed class ReferenceDecodedMeshDiskCache12Tests
     [InlineData(99)] // Persisted the tail-less Starfield .mesh shapes as decode failures.
     [InlineData(100)] // Lit TES4 lighting-mode-0 shapes, single-sided legacy stencils, no billboard node frame.
     [InlineData(101)] // Missing the FO3/FNV NoLighting identity the per-family fog toggles key on.
+    [InlineData(102)] // TES4 hosts without their FlameNode flames; flipbooks that never cycle.
     public void TryLoad_PredecessorEntryReturnsMissAndDeletesFile(int staleDecoderVersion)
     {
         using var tempDir = new TempDirectory();
