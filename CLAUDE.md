@@ -58,8 +58,23 @@ These have been thoroughly investigated. Do not spend time re-researching them:
   preview keeps the terrain its capture already selected (captured LAND, optional master hole-fill) and recomputes
   only the hide flags and the cull (ApplyParentLandRulesToMergedRecords preserveEffectiveTerrain, the World Map and
   the renderer profiler for a dump). No New Vegas child sets bit 0 (all
-  0x0004); TES4 keeps its WNAM rule. Its own cull is Read (OB-B4 (6), 2026-10-26): every quad of a remapped LAND whose
-  cell holds no reference or sets CELL DATA 0x08; BMT does not apply it yet (filed on the Oblivion board).
+  0x0004); TES4 keeps its WNAM rule for the terrain; Oblivion's own cull: next bullet.
+- **Oblivion remap cull** (2026-10-27, `4a1bfc90e`;
+  docs/formats/oblivion-remap-cull-20261027.md): in Oblivion 1.2.0416 (read and emulated, binding verifier) every LAND
+  of a world whose WNAM resolves carries 0x400 from SetCell (no PNAM in TES4), reads none of its own geometry and loads
+  the ROOT ancestor's same-grid LAND, and TESObjectLAND::Attach3D culls the Land node of ALL FOUR quads when the cell's
+  object list is empty or its CELL DATA has 0x08 (read for an exterior only there; XCLC is 8 bytes, no hide bits). The
+  list: own REFR/ACHR/ACRE (an ESM's type 9 group, type 10 only before type 9 or alone, never type 8; an ESP's every
+  group, the ESP listing path Inferred; no fresh deleted or non-bound NAME; disabled ones count) plus the world's
+  persistent refs keyed by fistp (round half to even; the x87 mode in play Inferred) >> 12, Fallout 3's key, not New
+  Vegas's truncation. Collision is built first and stays; the Water node is a sibling and stays; whether the culled
+  Land node carries the grass is Open (no QuadNodeChild caller attaches under it). BMT: HiddenLandQuadrants All or 0,
+  set in the parse's TES4 branch and recomputed by the Oblivion branch of ApplyParentLandRulesToMergedRecords (each
+  changed cell copied; a dump preview culls too). Oblivion.esm: 1,668 of the 2,001 gridded cells of its 30 WNAM
+  children hidden whole (1,654 empty, 14 DATA 0x08; the 12 XCLC-less CELLs at (0,0) included), 333 drawn, none
+  elsewhere; the ten official plugins change none. Stated: BMT maps groups 8/9/10 in any order and keeps deleted and
+  non-bound references (0 retail cells); its terrain is still the TES4 rule (own LAND in 212 drawn cells, 175 unlike
+  the root's). Water: see Exterior cell water.
 - **Flat default plane, Fallout 3 / New Vegas / Skyrim / Oblivion** (2026-10-26, TestOutput/flat-default-land-20261026;
   docs/formats/landscape-default-plane-20261026.md): in a world that does not remap its LAND (FO3/NV/Skyrim: no PNAM
   bit 0 parent; Oblivion: no WNAM that resolves) a gridded CELL with no LAND (GetLand makes one) or whose LAND has no
@@ -69,8 +84,8 @@ These have been thoroughly investigated. Do not spend time re-researching them:
   form: FO3/NV Landscape\DirtWasteland01(_N), Skyrim Landscape\Dirt02(_N) (BMT had Dirt01), Oblivion
   Textures\Landscape\Default.DDS (BMT had TerrainHDDirt01); it is also the base of every BTXT-less quadrant and
   FormID-0 ATXT, and a plane's quads take no neighbor layer. Hidden only by XCLC byte 8 bits and Skyrim WRLD DATA 0x10
-  (the empty-list cull needs the remap bit); Oblivion never culls it. Water stays iff the cell flags has-water and the
-  plane lies below it. Read and emulated in NV 1.4, FO3 2021, X360 2010-8-22, the TESV.map exe (2013-07-17; the shipped 1.9.32 dump holds the same Dirt02 defaults) and Oblivion 1.2.0416; 80 of
+  (the empty-list cull needs the remap bit); Oblivion never culls it. Water stays iff the plane lies below it (Exterior
+  cell water: the stored has-water bit decides nothing). Read and emulated in NV 1.4, FO3 2021, X360 2010-8-22, the TESV.map exe (2013-07-17; the shipped 1.9.32 dump holds the same Dirt02 defaults) and Oblivion 1.2.0416; 80 of
   86 claims verified, none refuted. BMT: LandHeightmap.Origin EngineDefaultNoLand/NoHeights (EngineDefaultRemapped for
   the PNAM case) and CellRecord.HasLandRecord from every LAND header (DATA-only LANDs in, Oblivion relics out);
   EngineDefaultLandScope: a dump None, a lone plugin only under its own CELLs and in no world a missing parent may
@@ -108,6 +123,32 @@ These have been thoroughly investigated. Do not spend time re-researching them:
   sampled heightfield (17 x 17 a quadrant) emulated SW-NE in EVERY square in all four games with the rays not re-run, so
   equal to the drawn surface on even squares only; Skyrim SE's drawing use of its identical list; the 0xC00 checkerboard
   list's one other reader, a save-path normal rebuild (Oblivion Read; the NV name by analogy Inferred).
+- **Exterior cell water, Fallout 3 / New Vegas / Skyrim / Oblivion** (2026-10-27, `4a1bfc90e`;
+  docs/formats/exterior-cell-water-20261027.md): CELL Load forces has-water ON for every exterior (a created cell too;
+  Read in NV X360, Skyrim and Oblivion, Inferred for the FO3 and NV PC), so the stored DATA bit decides nothing; after
+  LoadVertices the loader KEEPS it iff the minimum of the WHOLE LAND the cell loaded (culled quadrants included; the
+  source's for a PNAM child, the root's for a WNAM child, the flat default without LAND/VHGT) is STRICTLY below
+  GetWaterHeight() (equality and NaN dry; then GetWaterHeight is -FLT_MAX). The cull never touches water: one bit a
+  cell, and in Skyrim (DefaultProceduralWater.NIF, 1,089 vertices, -2048..2048, at the cell CENTER) and Oblivion (a
+  grid-slot object at the center, extent Inferred) one surface covers it, so a kept cell's hidden quadrants show water
+  (FO3/NV: BGSAutoWater polygons from the LAND triangles crossing the plane, side Inferred). GetWaterHeight: FO3/NV
+  XCLW unless exactly FLT_MAX, else the cell's OWN world's DNAM water, else 0.0 (PNAM bit 3 = water TYPE only); Skyrim
+  XCLW rounded at load below 2^31 (-FLT_MAX, -2^31 -> -2147483648.0: dry), else the PNAM bit 0 chain's DNAM water
+  (none: 0.0); Oblivion XCLW else 0.0, every world. Read in FO3 2021, NV 1.4 and X360, TESV.map and 1.9.32, Oblivion
+  1.2.0416; emulated, binding verifier. Hidden cells: Oblivion keeps 542 of 1,668, Skyrim 51 of 220 (47 at Tamriel's
+  -14,000), FO3 0 of 166, NV 0 of 1. BMT: WorldWaterCatalog + EngineCellWater over EVERY exterior cell of the four
+  games on the heights BMT holds (none: the world's default land height), CellRecord.StoredWaterHeight the raw XCLW;
+  3D one quad per kept cell (37,580 / 27,560 / 9,588 / 16,917 under-land quads gone, and the floating sheets over cells
+  BMT holds no terrain in: Skyrim Blackreach, the New Vegas Freeside worlds, Fallout 3 DCStreet02); 2D masks fill a
+  kept cell's hidden quadrants, HeightmapRenderer.GetHiddenLandWaterCells admits one hidden whole (2D, exports, `world
+  preview` with the water on). Grass gates against the value AFTER the recompute (a dropped cell at -FLT_MAX, passed
+  as float.MinValue; the binding verifier's lean, timing Open); Oblivion's grass keeps BMT's route (its builder reads
+  no water). Stated: the FO3/NV decision takes the engine's height, the drawn height BMT's PNAM bit 3 route (0 retail
+  cells differ; official DLC orders not censused); Skyrim's 48 kept cells hidden only by the empty list draw the first
+  attach (a loading screen's AttachAllLand3D would draw their land: the auto-water REFR joins the list); Oblivion's 3
+  drawn cells decide on BMT's own LAND; MossMotherCavernWorld's 9,999,999 is none. The windowless `render world-terrain`
+  and `render world` draw that water only with --water (`91d5763e5`; the 3D view's admission over the selected cells, so
+  a hidden cell's kept water frames the capture).
 - **Original Skyrim speech** (2026-10-24; the symbol TESV.exe + TESV.map, SHA-256 311e7173.../fed7f0b9...;
   docs/formats/lip-fo3-fnv.md): a voice line is a .fuz with an embedded LIP (flags 0x0D; layout under `lip inspect`,
   pairing under `dialogue audio-catalog`). Clock READ: GetStartingDelay 0x004BC120 q = float32(max(-s, 0) / 30),
@@ -242,9 +283,11 @@ analyze <file>                         # Analyze memory dump structure
 world <markers|cell|persistent|heightmap|preview> <file>  # World/terrain analysis (subcommands only)
 world preview <plugin> -w <world> --x X --y Y -o <new.png>  # Windowless CPU 2D terrain PNG (`6389af243`):
                                        #   --size 1..32 cells a side (default 8) from cell (X, Y), 33 px a cell, north
-                                       #   up, cropped to the visible terrain; engine-default planes drawn and counted,
-                                       #   hidden quadrants and absent cells transparent, the world's water unless
-                                       #   --no-water; --colorful, --load-order. -w is an EXACT EditorID or hex FormID
+                                       #   up, cropped to the visible terrain (with the water on, also to the hidden
+                                       #   cells whose water the engine keeps); engine-default planes drawn and counted,
+                                       #   absent cells transparent, hidden quadrants transparent but for the water the
+                                       #   engine keeps over them, the world's water unless --no-water; --colorful,
+                                       #   --load-order. -w is an EXACT EditorID or hex FormID
                                        #   (plugin:FormID with --load-order), never a substring or a default world; a
                                        #   new .png only, never overwritten. Exit 0, 1, 130 canceled.
 
@@ -659,13 +702,37 @@ sprite info <file> [-e <entry>]            # Frame count/sizes/offsets without w
 #     ⚑ EXCEPT the world view (Explore > Maps, `render classic-world`; B10 2026-10-10): each mesh face draws HTBL row
 #     L >> 9, L = min((b << 8) + A, 0x3F00) (b the plane byte at +1, A = trunc(clamp(LEVELS.TXT 7th token, 0, 16128))) plus
 #     the level's LITD point lights registered as GAME.EXE does (list |P-O|^2 <= (r+R)^2; per face up to 5 whose sphere
-#     reaches it, |n.(l-C)| < r, in front; float32 sum of I' - slope d^2, trunc, 5-light d^2 swap) ONCE AT THE FACE
-#     CENTROID (GAME.EXE: every 8 pixels, so large faces near a light draw darker than in the game), each drawn flat A + every
-#     light in range; unlit per-(texture, row) variants (`BsiDisplayPalette.FromLightRampRow`, `Bs6SceneLighting`; row 31 IS
-#     the HICL image byte for byte), one document per (mesh, rows), one bound image row per variant; HTBL-less textures
-#     inherit the previous ramp in first-use load order. ⚠ Assumed: LITD BRIT/RADI at obj+0x15/+0x21, no flicker, all LITD
-#     lit in record order; the player light, haze and solid planes per row are NOT applied; a level with no LEVELS.TXT line
-#     (L4_OLD) stays unlit. Exports, the Assets pane and the floor plan never read lit.
+#     reaches it, |n.(l-C)| < r, in front; float32 sum of I' - slope d^2, trunc, 5-light d^2 swap), each drawn flat A +
+#     every light with d^2 < r^2; HTBL-less textures inherit the previous ramp in first-use load order. ⚑ Since
+#     `c5ccfcdfc` (palette light Stage A) a source opened over a palette light registry (Explore > Maps, the capture)
+#     draws it by Shared palette light programs (`Bs6ScenePaletteLight`): per PIXEL, one document per mesh (b an Int32
+#     Face stream, the mesh-frame corner / 256 a Float32 Vertex stream, no vertex added: a plane owns its vertices) and
+#     per sprite, each OBJD's placement node named `WorldScenePlacementName` (OBJD element id, top byte 11, ordinal 0)
+#     and keyed to its record (its listed lights R^T (P - O), per triangle up to five registered ordinals; the record
+#     registers every face where GAME.EXE registers each frame only below 0x3F00, which draws the same: the program adds
+#     nothing at 0x3F00); the texture's own HTBL as the row table (32 x 128 x555, column t >> 1); the line's HAZE.nnn by
+#     view depth (fog = trunc(k (start - z)) + 0xF80, level (fog & 0xF80) >> 7, from
+#     `BattlespireEnvironmentSettings.Haze`); x555 bit-replicated; texel 0 keyed on color-keyed textures (BHDR +8 bit 0
+#     of the entry's image 0, Assumed: the span routines' BHDR on a several-image entry is not traced) and every flat
+#     (owner call O4); under water (the uncorrected eye's BS6 y strictly below the line's water level, 10,000 without
+#     water) A 6,144, HAZE.666, far 1,024, start 8; player light off (O3). Solid color planes and stems no BSI.BSA entry
+#     matches are not programmed: they keep their read color, unhazed, in both states (GAME.EXE's fill writer reads the
+#     haze tables). The lighting row's `centroidCheck` reads the drawn document (`Bs6SceneLighting.CheckPlane`: each
+#     triangle's Face stream, its record ordinals and its interpolated Vertex stream, the point inside the plane's face
+#     sphere) and requires the baked rule's L at every programmed triangle's centroid (L1 14,641 plane placements, 0
+#     differ). ⚠ Approximate: lit faces per pixel where GAME.EXE samples every 8 pixels, and their rows and the flats'
+#     use float32 round-to-nearest where GAME.EXE runs 24-bit toward zero (BattlespirePaletteLightRetailTests prints the
+#     measured difference, its oracle's light positions BMT's round-to-nearest ones; no variant-8 or flat row is called
+#     exact until it is reviewed); mesh haze per pixel at the true depth, exact at constant depth up to the rounding
+#     measurement (Shared's trunc(k (start - z)) rounded to nearest against GAME.EXE's trunc(-(k / w - c0)) toward zero,
+#     the same test prints the level differences; GAME.EXE: per pixel pair on sloped spans); a flat hazed once at its
+#     depth. A line whose HAZE.nnn does not read, a mesh the route cannot sample, or a read that does not check keeps
+#     the unlit per-(texture, row) variants (`BsiDisplayPalette.FromLightRampRow`; row 31 IS the HICL image byte for
+#     byte; one document per (mesh, rows)) and its notes say why; a source opened alone (no registry) keeps them too. ⚠
+#     Assumed: LITD BRIT/RADI at obj+0x15/+0x21, no flicker, all LITD lit in record order; solid planes per row are NOT
+#     applied; a level with no LEVELS.TXT line (L4_OLD) stays unlit. Exports, the Assets pane and the floor plan never
+#     read lit. Not yet checked in the GUI; against a v1 capture receipt the gate entry battlespire-l1 refuses with
+#     category `lighting` until a new baseline is accepted.
 #   Redguard fxart\TEXBSI.###: the 3dfx texture sets (Disc 1 only — extract DATA1.CAB first).
 #     Images run to a nine-NUL terminator; each is a 9-byte name + LE u32 body + BE-length
 #     subrecords BSIF/BHDR/DATA/"END " (a still, DATA == width*height) or IFHD/BHDR/CMAP/DATA/"END "
@@ -975,8 +1042,9 @@ video export <file> -o <dir> [--every N]   # Render frames to PNG (VID also writ
 #   north-west (+Y, the model's front, toward the lower left; CreateModelThumbnailFrame). ⚠ REFUSED, the reason on the
 #   tile, never drawn over a false backdrop: sky, water, an additive eye overlay, an alpha-to-coverage fallback, an
 #   active ADT material and any blend but SRC_ALPHA/INV_SRC_ALPHA, additive or multiplying (some Fallout 3 refuse piles
-#   and eggs multiply, ZERO/SRC_COLOR). PERSISTENCE (AssetModelThumbnailPersistence, in the application's one 512 MiB
-#   pixel store and its dependency manifests): preparation runs afresh on every lookup and digests every byte it
+#   and eggs multiply, ZERO/SRC_COLOR). PERSISTENCE (AssetModelThumbnailPersistence, in the application's one pixel
+#   store and its dependency manifests; the store's limit is Settings > Thumbnail cache below): preparation runs afresh
+#   on every lookup and digests every byte it
 #   consumed (NifBrowserPreparationInputs: primary, skeleton, rigid sibling or its absence, external geometry, material
 #   reads; a conflicting, failed or refused step admits nothing); the identity holds the tile rule, the code identity,
 #   the winning source, path, primary SHA-256, that digest, size, scale, game and texture-source order, and stored
@@ -1587,8 +1655,9 @@ classic level export <BS6.BSA|.BS6|dir> -e NAME -o <dir>  # Assemble one level i
 #   Inspection names it); every other line keeps BattlespireWorldSceneBuilder.FrameClear of the light's line (DMKK's
 #   entry 444, its night line 555: owner to confirm; a level no line names 0x0421). The Inspection lists a level's door
 #   zone records (Bs6ZoneRecord) and, for a sub-level, the reached levels' records that name it (INTOMB: L5's, not the
-#   sub-level CATCOM's). Not drawn: haze on the geometry, the water's tint of the geometry behind it, the under-water
-#   ambient, the zone state. ⚠ At yaw 0 the center ray has u = v, so only a yawed pin sees a mirrored map
+#   sub-level CATCOM's). Since `c5ccfcdfc` the world view hazes the geometry and lights it under water (the world-view
+#   light paragraph under `sprite render`); not drawn: the water's tint of the geometry behind it, the zone state. ⚠ At
+#   yaw 0 the center ray has u = v, so only a yawed pin sees a mirrored map
 #   (BattlespireEnvironmentRetailTests).
 #   ⚑⚑ MESH TEXTURES (GAME.EXE read + emulated + independently verified 2026-10-09; `BattlespireBsiLookup`,
 #   `BattlespireTextureResolver`; TestOutput/game-exe-mesh-textures-re-20261009 and its -verify sibling): a plane's
@@ -1669,8 +1738,9 @@ classic map export <BoS install|disc image|level .DDF/.CLP> [-e <level>] -o <dir
 #   BMT (ArenaChasmSurfaces, a stated approximation): walls opaque down to the water line 100*R0/64-2, R0 = the first texel row holding ANY index 0 (WCAS/WATER family 27.6875, every lava texture 32.375, rivers 8.9375, PIT/SEAWALL 98) and 98 for dry pits and EVERY city chasm; one unlit quad there of rows 36..72 of frame 0, world-space, mirrored repeat (the 2D map averages the same rows); dry pits closed by an unlit 0x70 quad at -98. ⛔ OpenTESArena's -83 surface (its "guess-and-checked value") is gone: -25/-50/-10 (swimming) and -80 (dry) are ACD.EXE's EYE targets (FA06..FA5F), used only by the walk collision, which keeps a swimming eye 2 above the drawn water (a river's 8.9375 is above the game's -10 eye).
 #   ⚑ Arena TEXTURES + PLATFORMS READ from ACD.EXE (2026-10-09, investigator + verifier, docs/formats/arena-texture-directions-20261009.md): every .INF chunk is stored TRANSPOSED (0000:B15B); image column 0 at a wall face's left edge seen from outside; an edge plate keys u on the dispatcher's row-pass face, so its N/W/E outward sides read MIRRORED as in the game (N inner side: BMT keeps the rows-south view, owner ruling 2026-10-14); a closed door is the voxel's FOUR wall faces (no plate); floors, ceilings and platform undersides lay rows WEST + columns SOUTH from the NE corner, caps (platform tops, block and MAP2 caps) rows west + columns NORTH from the SE corner; a platform side shows 4(t+1) rows ending at 64 - offset (8h / city 0,16,32,48,36,8,44,16 / wilderness (8h+4)&63), never scaled, the window unclamped; the underside is *BOXCAP two units above the bottom; MAP2 outdoors only, 99-unit storeys, low & 0x3F; texel 0 is see-through where BA7F != 0 (0x9 walls, edges, doors, platform sides: the assembly's keyed records 0x4000 + slot, a masked material). Platform words as loaded: wilderness (w x 192) >> 8, every *CEILING line's second number n >= 32 then (w x n) >> 8 in turn, in EVERY world (heights too; B7b), thickness word 24 + t in interiors AND cities, 40 + t in the wilderness. A solid word has its WHOLE low and high bytes equal (19 retail words differ from a 7-bit compare). ⛔ The OpenTESArena-derived rules drew floors turned 90 degrees, doors as a mid-voxel plate, banner text backwards on edges and city/wilderness platforms at the wrong size.
 #   ⚑ Arena UNDEFINED ROOF CAPS (`d13db12b8`, owner ruling 2026-10-27; docs/formats/arena-texture-directions-20261009.md): *TOP 0 (91 of 93 retail .INFs; "*TOP 0" in the other two) makes ACD.EXE decrement texture id 0 to FFFF before its page division (B2EC) and its page selector reject the result without remapping (5C8A), so a cap draws whatever page was mapped last (seen as roof fragments of unrelated textures in a DOSBox run). BMT keeps the MAP1 wall and terminal MAP2 cap geometry and draws such a cap opaque, unlit SOLID BLACK (until then: the voxel's own wall texture), a stated presentation choice, never claimed as the game's surface; *BOXCAP platform tops and interior ceilings keep their own materials.
-#   ⚑ Arena WALK + *CEILING READ from ACD.EXE (2026-10-10, B7b, investigator + verifier, TestOutput/arena-light-walk-re-20261010{,-verify}, verifier binding; docs/formats/arena-light-and-walk-20261010.md): *CEILING runs on EVERY line in file order (0000:EF7A): the LAST line's first number > 32 is the wall height D80C (else 100), its third number != 0 the fog-interior flag (FogInterior, was OutdoorDungeon), every second number >= 32 scales the platform words in turn and nothing undoes it, the ceiling texture is the one loaded after the LAST line. ⛔ BMT kept the first @FLOORS entry's directive: RD1.INF ends at 100 WITH its 282 scale (RANDOM1's 132 platforms move), RD2.INF at 100 not 120. The number reader 0000:F06B runs on into the next line after a one-number line. Walk (FB81/F697/F73B; masks 2026-10-13, TestOutput/arena-walk-masks-re-20261013{,-verify}, verifier binding, docs/formats/arena-walk-masks-20261013.md): each voxel stamps its mask into a 16 x 16 grid of 8-unit NATIVE cells shifted 11 (walls, 0x9 without bit 0x100, 0xA with it and blocking platforms Full, the 40/41-unit square; 0xD bands |cx-cz| <= 3 / |cx+cz-15| <= 3; collider flats (F bit 0, not an entity) the 40-cell diamond; doors passable, a stated choice: BMT has no click verb), below eye 60 FLOR instead (non-chasm Full, MAP1 ignored: a swimmer stays in its pool, swims under walls and climbs out facing an edge within [-16, +15] of 512), the stale target held per walker (E8BC, through Shared's walker state, `b3336942`; a fresh walker 0; a non-zero word with equal bytes gives 60 whatever bit 15, F9F0), the climb tested against the view heading and rising 6 a frame in place (F478's zero test holds a pure z climb in its clamp frame), then 6 frames of hover; no jump below 60, over an air chasm (the voxel the frame started in, [CB90]) or in the hover; a platform is walked under only when its bottom is ABOVE the eye, else blocked when top + 60 >= D80C or top + 60 - eye > 48; the wilderness (kind Wilderness) skips both, a step of 108; the step is instant. The start pose never opens in water (owner ruling 2026-10-14): IsOpen excludes chasms and a start point in a chasm opens at the nearest open voxel; ACD.EXE copies MHDR start point 0 untested (0000:E90B), no retail start is in one. Census = the verifier's C8 (945 interior / 389 wilderness platforms BMT's step 32 blocked). Motion is stated (ArenaWalkMotion: 364/s = 20 a frame at the INFERRED 18.2 Hz cap, gravity 1,300 fitted to the doubling fall, apex 30, no headroom). Lighting (octagonal distance, two row functions, LGT tables, fog interiors' floors at 320 / walls at 640) is documented, NOT drawn (R7).
-#   ⚑⚑ Arena EXTERIOR SKY READ + EMULATED from ACD.EXE (2026-10-27, investigator + binding verifier, `f02aba4fe`; the design's rule equals ACD.EXE's own frame on 57 of 57 states, every pixel of rows 0..145, 21 near misses each failing; docs/formats/arena-acd-exe-exterior-sky-20261026.md; `ArenaSkyBackground`): every exterior frame 0000:D4B4 draws, before the floor and the scene, a WATERANI.RCI frame (D813 mod 5) on rows 73..145 (DEA8; CB5B = 1 at exterior entry, A4BA), the sky fill on rows 0..72 (table row 27 + y of DITHER.IMG before CCFE 0x200, DITHER2.IMG after, column x & 7), then in clear weather (BB09 0) the 40 stars (seed DGROUP:CB6E, drawn only where strip entry k + p is dark, p the index already under the anchor), the sun (0x100 <= CCFE < 0x300), moon 1 (top-left x >= 0), then the hook: the volcano (Morrowind; VOLCANO2 when max + min / 4 of the distances to (132, 52) is below 150, else VOLCANO3), the clouds (clear only) and 2..5 horizon images from the location's +0x34 seed (High Rock's is 0). DAC 1..8 = DAYTIME.COL (clear) or DREARY.COL entries k..k+7, k = (CCFE - 0x100) >> 1 by day, else 0. Fixed point over the 640-word sine table DGROUP:B03C (no formula reproduces it: read from the executable, `ArenaSkyTables`, offsets measured in all three builds). ⛔ MOON 2 IS NEVER DRAWN FROM ITS FRAME (E6CB decodes it to 0xCCAE, the pointer's address; all three builds). ⛔ VOLCANO3.IMG keeps its header flags (no OR 0x800, 292B:0278): transparent only because the retail file sets 0x800. Fog by day: rows 0..72 one index, 0x64. ⚠ The dawn, dusk and night remaps of the horizon images, clouds and water read the light table the game holds, [CCC2] (2294:032E): FOG.LGT's rows while fog holds, so BMT refuses fog outside full day (not emulated). BMT draws it on the scenes of generated cities and their wilderness windows (a window keeps its city's record): the steady state at 12:00 of the new game's first day (minute 346,320), clear (owner decision O1, 2026-10-27), still (water and VOLCANO2 frame 0), screen-anchored at the viewport (fy = Hi / 147 with Hi the image height, capped at 4,096; fx = 5 fy / 6; floor divisions; the 320 x 147 frame in 5 x 6 blocks at 1600 x 882), the band kept on the lens's horizon when pitched (S = round(M22 tan(pitch) Hi / 2)); a star whose dark test passes strip entry 263 is not drawn (BMT's rule; the game reads heap bytes there); map levels and chunks opened by file carry no location and get no sky, and interiors keep the viewer's clear (the Inspection's Background line says why). Not drawn: rain, snow, lightning, the thick-fog pass, the scene's lighting (Shared's palette light programs), and the scene textures' DAC 1..8 and 0x71 (BMT keeps PAL.COL's). A.EXE v1.06 and v1.04: the tables at their own offsets and the v1.07 rule (re-24's signatures, not emulated; the summary says so).
+#   ⚑ Arena WALK + *CEILING READ from ACD.EXE (2026-10-10, B7b, investigator + verifier, TestOutput/arena-light-walk-re-20261010{,-verify}, verifier binding; docs/formats/arena-light-and-walk-20261010.md): *CEILING runs on EVERY line in file order (0000:EF7A): the LAST line's first number > 32 is the wall height D80C (else 100), its third number != 0 the fog-interior flag (FogInterior, was OutdoorDungeon), every second number >= 32 scales the platform words in turn and nothing undoes it, the ceiling texture is the one loaded after the LAST line. ⛔ BMT kept the first @FLOORS entry's directive: RD1.INF ends at 100 WITH its 282 scale (RANDOM1's 132 platforms move), RD2.INF at 100 not 120. The number reader 0000:F06B runs on into the next line after a one-number line. Walk (FB81/F697/F73B; masks 2026-10-13, TestOutput/arena-walk-masks-re-20261013{,-verify}, verifier binding, docs/formats/arena-walk-masks-20261013.md): each voxel stamps its mask into a 16 x 16 grid of 8-unit NATIVE cells shifted 11 (walls, 0x9 without bit 0x100, 0xA with it and blocking platforms Full, the 40/41-unit square; 0xD bands |cx-cz| <= 3 / |cx+cz-15| <= 3; collider flats (F bit 0, not an entity) the 40-cell diamond; doors passable, a stated choice: BMT has no click verb), below eye 60 FLOR instead (non-chasm Full, MAP1 ignored: a swimmer stays in its pool, swims under walls and climbs out facing an edge within [-16, +15] of 512), the stale target held per walker (E8BC, through Shared's walker state, `b3336942`; a fresh walker 0; a non-zero word with equal bytes gives 60 whatever bit 15, F9F0), the climb tested against the view heading and rising 6 a frame in place (F478's zero test holds a pure z climb in its clamp frame), then 6 frames of hover; no jump below 60, over an air chasm (the voxel the frame started in, [CB90]) or in the hover; a platform is walked under only when its bottom is ABOVE the eye, else blocked when top + 60 >= D80C or top + 60 - eye > 48; the wilderness (kind Wilderness) skips both, a step of 108; the step is instant. The start pose never opens in water (owner ruling 2026-10-14): IsOpen excludes chasms and a start point in a chasm opens at the nearest open voxel; ACD.EXE copies MHDR start point 0 untested (0000:E90B), no retail start is in one. Census = the verifier's C8 (945 interior / 389 wilderness platforms BMT's step 32 blocked). Motion is stated (ArenaWalkMotion: 364/s = 20 a frame at the INFERRED 18.2 Hz cap, gravity 1,300 fitted to the doubling fall, apex 30, no headroom). Lighting (octagonal distance, two row functions, LGT tables, fog interiors' floors at 320 / walls at 640): drawn since `c5ccfcdfc` (palette light Stage A; the Arena LIGHT line below).
+#   ⚑⚑ Arena EXTERIOR SKY READ + EMULATED from ACD.EXE (2026-10-27, investigator + binding verifier, `f02aba4fe`; the design's rule equals ACD.EXE's own frame on 57 of 57 states, every pixel of rows 0..145, 21 near misses each failing; docs/formats/arena-acd-exe-exterior-sky-20261026.md; `ArenaSkyBackground`): every exterior frame 0000:D4B4 draws, before the floor and the scene, a WATERANI.RCI frame (D813 mod 5) on rows 73..145 (DEA8; CB5B = 1 at exterior entry, A4BA), the sky fill on rows 0..72 (table row 27 + y of DITHER.IMG before CCFE 0x200, DITHER2.IMG after, column x & 7), then in clear weather (BB09 0) the 40 stars (seed DGROUP:CB6E, drawn only where strip entry k + p is dark, p the index already under the anchor), the sun (0x100 <= CCFE < 0x300), moon 1 (top-left x >= 0), then the hook: the volcano (Morrowind; VOLCANO2 when max + min / 4 of the distances to (132, 52) is below 150, else VOLCANO3), the clouds (clear only) and 2..5 horizon images from the location's +0x34 seed (High Rock's is 0). DAC 1..8 = DAYTIME.COL (clear) or DREARY.COL entries k..k+7, k = (CCFE - 0x100) >> 1 by day, else 0. Fixed point over the 640-word sine table DGROUP:B03C (no formula reproduces it: read from the executable, `ArenaSkyTables`, offsets measured in all three builds). ⛔ MOON 2 IS NEVER DRAWN FROM ITS FRAME (E6CB decodes it to 0xCCAE, the pointer's address; all three builds). ⛔ VOLCANO3.IMG keeps its header flags (no OR 0x800, 292B:0278): transparent only because the retail file sets 0x800. Fog by day: rows 0..72 one index, 0x64. ⚠ The dawn, dusk and night remaps of the horizon images, clouds and water read the light table the game holds, [CCC2] (2294:032E): FOG.LGT's rows while fog holds, so BMT refuses fog outside full day (not emulated). BMT draws it on the scenes of generated cities and their wilderness windows (a window keeps its city's record): the steady state at 12:00 of the new game's first day (minute 346,320), clear (owner decision O1, 2026-10-27), still (water and VOLCANO2 frame 0), screen-anchored at the viewport (fy = Hi / 147 with Hi the image height, capped at 4,096; fx = 5 fy / 6; floor divisions; the 320 x 147 frame in 5 x 6 blocks at 1600 x 882), the band kept on the lens's horizon when pitched (S = round(M22 tan(pitch) Hi / 2)); a star whose dark test passes strip entry 263 is not drawn (BMT's rule; the game reads heap bytes there); map levels and chunks opened by file carry no location and get no sky, and interiors keep the viewer's clear (the Inspection's Background line says why). Not drawn: rain, snow, lightning, the thick-fog pass. The scene's lighting and its textures' DAC 1..8 and 0x71 are drawn by Shared's palette light programs since `c5ccfcdfc` (the next line), at the sky's own moment. A.EXE v1.06 and v1.04: the tables at their own offsets and the v1.07 rule (re-24's signatures, not emulated; the summary says so).
+#   ⚑ Arena LIGHT drawn (`c5ccfcdfc`, palette light Stage A; docs/formats/arena-light-and-walk-20261010.md section 1, read and emulated): a source opened over a palette light registry (Explore > Maps, a capture: ClassicWorldSource.PaletteLights) reads each one-level document with a light request (ArenaSceneLightRequest; ArenaWorldSource.AttachPaletteLights) and ArenaSceneReading draws ACD.EXE's light by Shared palette light programs (ArenaScenePaletteLight): walls, doors, transparent walls, platform sides, MAP2 storeys, edge plates and diagonals by the wall function at their vertices (OctagonalStepRow, T C8E7, U C8E9, B BB02, Vertex, screen-linear), the inner side from an Int32 x 2 Vertex stream bmt.arena.inner-side (face code N 0 / W 1 / S 2 / E 3 and its plane in native units, -1 for plates and diagonals; SA-8: every assembly quad owns its four vertices, so the stream adds NO vertex); floors, the interior ceiling and platform undersides by the floor function per pixel (OctagonalRampRow I0 13, S 13, T C8E7); flats Instance at the node origin through DGROUP:CCC2 (the route reads the three original-camera members), F bit 3 raw; caps raw; BMT's water and lava quads one Constant row 3C87 >> 8 outdoors at night, dawn and dusk, else raw; the dry fill and the undefined roof caps (d13db12b8) keep their unlit 0x70 and black. Tables: rows 0..12 the LGT, 13..15 C3C6 (0x70, 0x64 in fog); the flats' 13 and 14 the level-load silhouette (16 zeros; an interior's Assumed: entered fresh, clear, by day) or the rebuilt one; PAL.COL with the moment's 0x71 and 1..8. Lights: the player's at the eye (320; fog 640 in the wall pass, a fog interior's floor pass 320), MAP1 0x80xx flats' S: (S << 8) and lit city lamps (0x380 for a stored 0x801D or 0x801E in a city exterior: 2294:02B4 swaps every 0x801E back at night), each shrunk to five eighths, within 2,048 of the eye (strict). States: an interior's own (14 / 13, BB02 8; a fog interior FOG.LGT, no level light); an exterior's from the sky it shows (ArenaPaletteLightEnvironment.Moment over ArenaSkyRenderer: one clock): clear full day RAW with the sky's black 0x71 and day blue 1..8 (so the default noon city draws as before but for those entries), fog by day FOG.LGT 640, night 14 / 13 lamps lit water row 10, dawn / dusk the ramp (n, C8E7 = n + max(n / 2 - 1, 0), C8E9 = max(C8E7 - 1, 0)); an exterior opened by file (no location) keeps the viewer's light, with the reason. The model is checked (ScenePaletteLightValidation.CheckDocument) before its environment is published; any failure (no LGT, no PAL.COL, a legacy copy over the texture or flat pixel budget, which charge each copy and its index image) reads again unlit (diagnostic and native row bmt.arena.palette-light, drawn false with the reason); the Inspection's Lighting line reads that row from the model returned. Approximations (native row bmt.arena.palette-light): walls interpolated in screen space (no column walk, no near-wall checkerboard), floors per pixel (the game's nine knots: 92.4% / 99.8%), level lights selected at the current eye (rebuild key Open), no Light effect or projectile light, pit walls the wall function over the floor pass (Open), undersides the floor function (Inferred), interiors keep PAL.COL's 1..8 and 0x71 (Open), lamps' sprites stay in the day state. Not drawn: the interior horizon band, the thick-fog pass, the ghosts' destination blend. Unattached readers (CLI, Assets, exports, the top view of an unattached source) are unchanged. Against a v1 capture receipt the gate entry arena-start refuses with category `lighting` until a new baseline is accepted. Not yet checked in the GUI.
 #   ⚑ Arena RANDOM DUNGEONS READ from ACD.EXE (2026-10-12, investigator + verifier, verifier binding; docs/formats/arena-random-dungeons-20261012.md; `ArenaRandomDungeonGenerator`): named = CITYDATA locals 34..47 of provinces 0..7 (112), seed 1194:3B0C = NOT(ROL32(x | y << 16 with the province added to the LOW BYTE without carry, 5)) (⚠ the <digits>.MIF oracle cannot see the carry, only emulation does); wilderness = the door flat ITEM[15] (MAP1 0x8025, once each in WILD010/017/049), seed = the city record's +0x34 + ((((wy << 6) & 0xFFFF) + wx) & 0xFFFF), window (cx - (lx < 32), cy - (ly < 32)), -1 on the west/north edge (reachability open). RNG state *= 0x006D002D, next = state >> 16; N = 1 + next % 2 (4 for the active quest target), base = the state after that draw; stairs row first, redrawn until different, [p0, p1, p1, ..., pN]; level L reseeds base + L: tileset (next & 3) * 8, chunks ROW-major (next & 7) + tileset from RANDOM1.MIF, MAP1/FLOR verbatim, TARG + the chunk offset (a chunk past 64 adds none), TRIG/LOCK NOT offset (a game quirk), up 0x1D1D, down 0x1C1C except the last level, ring 0x7800, no MAP2, RD1.INF on every level, start south of the up stair (0000:2978). ⚠⚠ RANDOM1.MIF: the game opens the LOOSE file first (0000:6B26) and the GLOBAL.BSA copy is another revision (25 of 32 levels differ; it reproduces 8 of the 112 named dungeons); BMT reads loose, else GLOBAL.BSA, and records which. Quest chest 0x8000 | ITEM[7] (⛔ not ITEM[13]): a generator option, off. The monster spawner (1194:86F2) is not synthesized.
 #   ⚑ Arena BUILDING NAMES + the IMPERIAL PALACE GATE READ from ACD.EXE (2026-10-12, investigator + verifier, verifier binding; docs/formats/arena-building-names-20261012.md): NAMECHNK.DAT (loose, 58 lists) through 1194:080B (race = the province byte, 8 Imperial; race 1 one word, race 2 "sen", races 8-16 lists 47-49); store templates expand %ef (seed (row << 16) | col, first word), %n (seed (col << 16) | row: the two seeds are SWAPPED) and %ct (lower case, as stored); wilderness taverns (r % 23, r % 23, inland) and temples (r % 3, r % 5) are named by the door's chunk cell, seed (gy << 16) | gx, never by the city. The Imperial City's palace doors (60,127)/(61,127) are a gate to IMPPAL.MIF at main-quest stage 8 only (0000:4192); ⛔ never key Imperial behavior on the location id byte (0, as North Point's). ⚠ v1.04's record builder has no id 0x02/0xE0 temple override (`ArenaGenerationBuild.ForcesFirstTemples`). Not modeled: the Riverbridge 59-byte %nt test, %en's stale coordinates.
 #   ⚑ Arena WILDERNESS WINDOWS (2026-10-12, `ArenaWildernessWindowPlanner`): each city's wilderness entry lists, after window (31, 31) (the city's quarters only, no named door), the windows holding its 2 nearest taverns, 2 nearest temples and 4 nearest dungeon doors, window = (cx - (lx < 32), cy - (ly < 32)) of the pick, one entry per window labeled with every name it shows; key arena/city/p:l/wilderness/x,y, generated only when opened. Retail 1,886 windows (5..8 per city, none on an edge) and 1,059 dungeon entries. ⚠ A Shared map marker cannot open a document: a window's dungeon door names its dungeon, listed as a sibling entry. ⚠ Corners run -1..63 over the game's unbounded y * 64 + x: an edge window wraps to the neighboring row; one reading outside the grid is listed with no view.
@@ -1756,7 +1826,7 @@ classic map export <BoS install|disc image|level .DDF/.CLP> [-e <level>] -o <dir
 #   so the worlds differ only in their layers. ISLAND.WLD and EXTPALAC.WLD differ by exactly two bytes (four
 #   files, three worlds), both in the SURFACE layer at diagonally adjacent cells (cellX 144, cellZ 135) and
 #   (cellX 143, cellZ 136); ⛔ the old reading put them in "layer 7".
-#   ⚑ Redguard scape SHADING READ from RG.EXE (B6, 2026-10-10, investigator + verifier): one SHADE row per polygon, world_ambient + floor(-(sun . n) b / 2^31) when facing world_sun (n unnormalized, world units), raw texel at row >= 63; keyed by the WORLD.INI world, not the WLD; the 32-bit product wraps for 107 + 107 border polygons (ISLAND w1, HIDEOUT w17), drawn unshaded; flats full-bright (600/600); haze view-z 3,032..3,800 not drawn. World view only: each document its own model key, one unlit variant per (record, row) over the world's palette; exports keep raw texels. ⚠ SHADE.nnn lives in 3dart: ClassicModelCompanions routes it R/3dart then R, and a miss falls back to raw texels SILENTLY (the first verification build drew it unshaded that way; RedguardWorldTerrainLightTests catches it). docs/formats/redguard-rg-exe-scape-shading-20261010.md
+#   ⚑ Redguard scape SHADING READ from RG.EXE (B6, 2026-10-10, investigator + verifier): one SHADE row per polygon, world_ambient + floor(-(sun . n) b / 2^31) when facing world_sun (n unnormalized, world units), raw texel at row >= 63; keyed by the WORLD.INI world, not the WLD; the 32-bit product wraps for 107 + 107 border polygons (ISLAND w1, HIDEOUT w17), drawn unshaded; flats full-bright (600/600). World view only: each document its own model key. ⚑ Since `c5ccfcdfc` (palette light Stage A) a source opened over a palette light registry (Explore > Maps' pane registry, a capture's own: ClassicWorldSource.PaletteLights) draws the terrain by Shared palette light programs (RedguardScenePaletteLight): one material per TEXTURE record over its raw frame 0, each triangle's row in an Int32 Face stream (bmt.redguard.scape-row, the closed form), RawFrom 63, SHADE.nnn as the row table, then the world's HAZE.nnn (world_haze, absent 0) per pixel by view depth beyond 3,032 world units (pointer 0x3F00 - 21 (z - 3,032), row 0 at 3,800; engine frame Q / 256), the world palette as stored; the environment is published before the model returns. Approximate, stated: the pixel's own perspective-correct depth (RG.EXE: screen-linear within a span from a first pixel forced to 3,032; 1,205 of 1,425 realistic spans exact), the HAZE table read row-aligned (Assumed, O-R1, RE task RG-H1). Not hazed yet, a deviation from RG.EXE (whose post-pass hazes every span, Read): flats (their Instance post needs the uncorrected camera of a billboard), statics and objects (approximation; their light is a separate, untraced question, owner call O8). Not yet checked in the GUI. A reader with no publisher (RedguardWorldSource.Open alone, conversions, exports) keeps the unlit per-(record, row) variants and no haze; exports keep raw texels. ⚠ SHADE.nnn lives in 3dart: ClassicModelCompanions routes it R/3dart then R, and a miss falls back to raw texels SILENTLY (the first verification build drew it unshaded that way; RedguardWorldTerrainLightTests catches it). HAZE.nnn takes the same route since `c5ccfcdfc` (3dart first, then R; RedguardSceneCompanionResolutionTests). docs/formats/redguard-rg-exe-scape-shading-20261010.md
 #   ⚑ Redguard WORLD-VIEW WALK (B6 + B13, 2026-10-10; `RedguardWalkMotion`): the eye is the camera TARGET, 116.6875 above the feet (Cyrus's origin 62 + SYSTEM.INI target_offset_y -14000 native), NOT the origin; Cyrus's 24-unit radius from 50 to 128 above the feet, unit scale 256 (the lens near plane follows it); NO full collision. A map with a terrain declares RG.EXE's terrain as its GROUND collision (`WorldSceneDocument.GroundCollision` = `RedguardTerrainCollision` over `scene.terrain`): Shared's presenter leaves the covered terrain out of its geometry collision and walks statics and objects as walls, the floor the higher of the terrain (at ANY height: RG.EXE's terrain is never a wall and its floor search has no upper bound) and a mesh within the 50-unit step (ISLAND: 130,050 covered terrain triangles). ⚠ Slides (51.18 to 80.67 degrees) are not modeled: the walk stands on terrain RG.EXE slides Cyrus down. ⚠ Turning the terrain set off under Layers hides its drawing, not its floor.
 #   ⚑ Redguard SKY READ from RG.EXE (2026-10-15, adaptive rule 2026-10-19; investigators + binding verifiers; docs/formats/redguard-rg-exe-sky-20261015.md; core group landed 2026-10-19 in cycle 23, `1575f7f9d`; drawn in the 3D view since cycle 25 through Shared's screen background pass, canonical `64ec2106`): every frame RG.EXE paints its sky into the 3D view before the scene, the band of world_sky's 512 x 512 frame through HAZE.nnn (row 63 at the top, 0 at the foot) over the top half and world_background below; no world_sky or sky_disable 1 = MainLoop's clear (background 0, black). Inputs only through RG.EXE's own readers: SYSTEM.INI via 0x5D9FB ([3dfx] resolution=7 never wins), resolution 2 = 320 x 400, 3 = 640 x 480, 4 DECLINED (mode 0xD has no size, so no larger screen exists); sky_move and sky_disable tested == 1; necrosky.gxa remapped by 0x4C09FA (luma tables linear, 19661/38666/7209). BMT evaluates the native band ADAPTIVELY at the viewport (fy = Vh/H with H the 3D view at screen_scale, fx = fy 4Hs/(3Ws), the verdict's 64-bit floor-division form; images up to 4,096 a side): at the pixel grid it is RG.EXE's frame bit for bit (RedguardSkyRetailTests: 16 emulated golden frames). Drawn in the 3D view by RedguardSkyBackground on WorldSceneDocument.ScreenBackground (Shared's pass also stretches a capped image over a larger viewport); the Inspection "Sky" line names its inputs. `render classic-world` captures draw it too (ClassicWorldNativeCapture applies the document's screen background at the source's first frame, the frame the FIRST sky world a presenter shows opens on (unless the pane showed a Brotherhood of Steel level before any Redguard world: its clear seeds the counter at 0, bos-level-worlds.md 17.4): every retail sky drifts (sky_move=1) and the presenter's counter is never reset, so a later world in the same Maps pane presents at the running count, which the receipt's appearance.screenBackground states with the sky's description; 2026-10-20; ⚠ until then the headless capture ignored it, so cycle 25's capture gate matched a sky-less Redguard START exactly: capture = live renderer needs the sky in both). ⚠ The drift's 12 frames a second are Assumed; camera glide is not modeled; [V2] item 9 (a) met: RG.EXE's own index digests of every synthetic state in all three modes and of 376 retail and golden states (Resources/Redguard/rg-sky-golden-v1.tsv), emulated in TestOutput/redguard-sky-digests-20261019.
 #   Explore > Maps' Arena 2D map paints the textured TOP VIEW of the scene document (A3, `574d24793`, 2026-10-19), the
@@ -1870,12 +1940,31 @@ classic map export <BoS install|disc image|level .DDF/.CLP> [-e <level>] -o <dir
 #   sit below the game's eye, camera +0x224 = feet + 650, read 2026-10-28; 1,151 / 1,083 at BMT's former 819-unit eye;
 #   the roofs-on default is up for an owner recheck at 650, not yet decided); only zero-area triangles dropped, edge-on
 #   slivers kept (⛔ an axis test dropped 1,285 visible ones), inverted ones dropped unless flag 0x08 walls / 0x04
-#   floors; light per TRIANGLE at its centroid row through (texture, row) variant images (9,771; a stated
-#   approximation), zero view distance, no fog. 2D map: lit floor plan, rows in EXACT integers (⛔ a float64 blend drops
-#   a row on 757 pixels); a zone whose visible surface has a texture shift 8..31 keeps the height ramp (c0357b458 bound;
-#   retail 1..7).
+#   floors; light: the world view (a source opened over a palette light registry: Explore > Maps, the classic capture)
+#   draws 6r51.app's VERTEX LIGHT by Shared palette light program since `c5ccfcdfc` (ShadowkeyZonePaletteLight): base
+#   W+0x484 (scalar 0, Inferred) + the STORED cell light (Int32 Vertex stream bmt.shadowkey.zone.cell-light, the .zmp
+#   u16 clamped [0, 0x3F00]; ⛔ not CornerLight's [0x400, 0x3F00], CL-S6), ViewDepthLinear (- floor(z) / 2) and
+#   ChebyshevGridBonus (+12/+8/+4 levels at distance 0/1/2 from the camera's cell to the PASSED cell, an Int32 x 2
+#   Vertex stream bmt.shadowkey.zone.passed-cell: Stage A admits only Vertex inputs before the clamp, and the terrain
+#   shares no vertex, so it costs no vertex; camera +0x228 in its default state, Assumed), ONE clamp [0x400, 0x3F00]
+#   after every term, row (L >> 8) + k (k a Face stream over the stated face list), the .zlu as ColorCodes Rgb444, the
+#   .zfg post per pixel min(15, (floor(z) x 5,461) >> 20) (W+0x5C8 = 0x10000 / 12 as an integer, Inferred: level 15 from
+#   2,881 mesh units, not 2,880), RGB444 x 17 (Assumed); one primitive lit/ztxNN and one material <stem>.ztxNN light per
+#   texture over a copy of its .pal PNG, no variant image; the document is checked (CheckDocument) before its
+#   environment is published, else read again with the variants (native row paletteLight drawn false with the reasons).
+#   Exact at the vertices under those two assumptions; rows inside a triangle interpolated per pixel (the game: one row
+#   per shallow span, read, not emulated); not drawn: the texel mask (C7), the far spans (C6), flicker, full-bright,
+#   quarter light, the scroll. The October 26 stand-in (one row per triangle at its centroid, zero view distance, no
+#   fog) stays a Constant program one switch away (ShadowkeyPaletteLightEnvironment.Program, the palette light design's
+#   owner call O6); unattached readers (mesh info/convert, Assets, gate 2's Hop A, the 2D floor plan) keep the 9,771
+#   variant images. 2D map: lit floor plan, rows in EXACT integers (⛔ a float64 blend drops a row on 757 pixels); a zone
+#   whose visible surface has a texture shift 8..31 keeps the height ramp (c0357b458 bound; retail 1..7).
 #   Bucket B: ShadowkeyZoneTexturesRetailTests pins every zone's terrain and floor-plan digests; gate 2's Hop A checks
 #   each light-row variant image at 128 x 128 (c0357b458; a 256 x 64 reshape of the same indices passed before).
+#   ShadowkeyPaletteLightRetailTests (Bucket B): all 21 zones programmed and valid, and the control: at zero view
+#   distance with the camera's cell out of range the vertex light gives the stand-in's row on every retail triangle (per
+#   zone, mesh, texture and row). Against a v1 capture receipt the gate entry shadowkey-azra refuses with category
+#   `lighting` until a new baseline is accepted. Not yet checked in the GUI.
 # ⚑⚑ Shadowkey PLACED MESHES AND SKY READ from 6R51.APP (2026-10-27, investigators + binding verifier, `d1500069b`;
 #   docs/formats/shadowkey-6r51-entity-composite-20261027.md): the mesh drawer 0x10056EB0 draws record vertex v at
 #   E (s v) + (x, (s16) z - 64, y) in (x, height, row), E = Ry(Angle2 + 0x8000) Rx(+Angle0) Rz(-Angle1) (0x10073A70,
@@ -2446,6 +2535,21 @@ render npc <meshes-bsa> --esm <e> -o <dir>  # Actor sprites, the complete actor 
                                             #   record input, each re-checked before the stored pixels are served; a memory
                                             #   dump never persists, and ANY FALLOUT_VIEWER_* environment variable, even
                                             #   empty, turns tile reads and writes off.
+                                            #   ⚑ SETTINGS > THUMBNAIL CACHE (Shared SettingsView, `4a1bfc90e`, Shared
+                                            #   a4fabf5be): the page shows Appearance, Language and the shared cache
+                                            #   section over ApplicationThumbnailStorage.Thumbnails, the one pixel store
+                                            #   of DDS/DDX tiles, movie posters, model tiles and actor tiles (in use, a
+                                            #   limit of Off or 16 MiB steps to 16 GiB, 512 MiB by default, Clear, the
+                                            #   folder, Open folder; measured again each time Settings is shown). At the
+                                            #   limit nothing is evicted and nothing new is saved: tiles are drawn while
+                                            #   shown and drawn again when a recycled tile returns (an actor tile counts
+                                            #   ActorTileRefusal.StorageFull, Off StorageOff). The actor tile manifests
+                                            #   and poster descriptions are the owner's companions
+                                            #   (ThumbnailCacheCompanion): Clear and Off empty them with the pixels, and
+                                            #   they are not counted against the limit. The Assets filter menu's Clear
+                                            #   runs the same owner Clear. ⚠ A folder whose limit is not 512 MiB (Off
+                                            #   included) makes builds from before this change draw without storage
+                                            #   until 512 MiB is set again. GUI acceptance is open.
 render model <folder-or-archive> --asset <path.nif> -o <new.png>  # One NIF as its Explore > Assets tile draws it
                                             #   (`48d99367b`; NativeModelCaptureCommand; Windows build only: the
                                             #   portable CLI exits 2 after checking its options, before opening a file):
@@ -2479,6 +2583,20 @@ render classic-world <data-root> -e <id> -o <new.png>   # Headless capture of on
                                             #   sampled textures, the viewer's faithful filtering), --hide-layer <set id>
                                             #   (repeatable, e.g. scene.ceilings, as the viewer's Layers settings turn a
                                             #   set off). Exit 2 = unsupported.
+                                            #   ⚑ Palette lights (`c5ccfcdfc`, Shared 31faa56d6): the capture composes
+                                            #   as the presenter does, restoring each model's palette light streams
+                                            #   after the source lowering (WorldScenePaletteLightStreams.Restore) and
+                                            #   naming placements through WorldScenePlacementName, and draws through
+                                            #   Shared's palette light route over the source's registry
+                                            #   (ScenePaletteLightRouteFactory.ForDocument), as Explore > Maps'
+                                            #   presenter draws EVERY source through
+                                            #   ScenePaletteLightRouteFactory.Create over the pane's one
+                                            #   ClassicPaletteLightRegistry (a factory set only for lit sources would
+                                            #   depend on the order sources open: the presenter is built once). Arena,
+                                            #   Battlespire, Redguard and Shadowkey draw programs (their lines above).
+                                            #   Qualified by scoped tests, eight native capture cases and one inspected
+                                            #   Azra still; full game parity, exports, GUI acceptance and paired
+                                            #   native-memory acceptance are open.
                                             #   <data-root> resolves as Explore resolves the path: a directory = the
                                             #   install at or up to four levels above it; a FILE = the install around it
                                             #   first, else the file itself when it IS the install, by Explore's own
@@ -2504,8 +2622,16 @@ render classic-world <data-root> -e <id> -o <new.png>   # Headless capture of on
                                             #   output, $LASTEXITCODE unset, the process still running (measured
                                             #   2026-10-09). Use Start-Process -Wait -RedirectStandardOutput.
 render classic-world-compare <accepted.png> <candidate.png> [--report <new.json>]  # The classic capture parity gate's
-                                            #   comparer (B15; every build, no GPU): receipts must match (entry, inputs by
-                                            #   SHA-256, budgets, display settings, request, adapter) or it REFUSES (exit 2);
+                                            #   comparer (B15; every build, no GPU): receipts must match (entry, inputs
+                                            #   by SHA-256, budgets, display settings, request, adapter, lighting) or it
+                                            #   REFUSES (exit 2). ⚑ Capture receipts are
+                                            #   bmt-classic-world-native-capture-v2 since `c5ccfcdfc`: a paletteLight
+                                            #   object (route revision, programmed materials, each environment's id,
+                                            #   digest and the state the eye selects); the lighting facts are (none) for
+                                            #   a v1 receipt and for a world with no program, so only a re-lit world
+                                            #   refuses against a v1 baseline (category lighting) until a new baseline
+                                            #   is accepted (gate entries redguard-start, arena-start, battlespire-l1
+                                            #   and shadowkey-azra);
                                             #   then exact, or luma deltas within the stated tolerance (exit 0), else exit 4.
                                             #   ⚠ The control: the accepted image against its own horizontal MIRROR must
                                             #   exceed the tolerance, else nothing passes (a chirality regression must show).
@@ -2518,26 +2644,39 @@ render classic-world-compare <accepted.png> <candidate.png> [--report <new.json>
                                             #   under 5% of a core with a Ready thread is STARVED (hybrid CPU: BelowNormal
                                             #   gets no CPU while the E-cores are busy): not counted against the timeout,
                                             #   and past -StarvedLimitMinutes (120) the entry is capture-starved, never
-                                            #   failed as hung. Receipt bmt-classic-capture-gate-v2.
+                                            #   failed as hung. Receipt bmt-classic-capture-gate-v3 (v3: each candidate's
+                                            #   palette light summary; accepted sets may hold v1 or v2 capture receipts).
                                             #   Structural half: ClassicCaptureStructuralParityRetailTests (RUN_BUCKET_B=1 AND
                                             #   RUN_GPU_TESTS=1; needs the -Full build). Design: one-world viewer section 4.2.
 render world-terrain <plugin> -w <world> --x X --y Y -o <new.png>  # Windowless native D3D12 terrain + materials PNG
                                             #   (`6b17b40e9`; Windows build; Oblivion, Fallout 3, NV, Skyrim):
-                                            #   orthographic, neutral light, no water or references; an LTEX without a
-                                            #   selected diffuse fails, no default. --cells 1..32 (4), --size 64..4096
-                                            #   (1024), --textures-archive (ordered; replaces discovery). --imagespace
-                                            #   (`255e90c0e`; FO3, NV, Skyrim): none (default: the neutral ACES grade),
-                                            #   automatic (the viewer's precedence for the CELL under the projection's
-                                            #   focus; an unresolved parent route or a missing authored IMGS refuses) or
-                                            #   one exact IMGS; one fresh adaptation, no weather or IMAD. Exit 0, 1, 2
-                                            #   unsupported, 130 canceled.
+                                            #   orthographic, neutral light, no references, dry unless --water; an LTEX
+                                            #   without a selected diffuse fails, no default. --cells 1..32 (4), --size
+                                            #   64..4096 (1024), --textures-archive (ordered; replaces discovery).
+                                            #   --imagespace (`255e90c0e`; FO3, NV, Skyrim): none (default: the neutral
+                                            #   ACES grade), automatic (the viewer's precedence for the CELL under the
+                                            #   projection's focus; an unresolved parent route or a missing authored
+                                            #   IMGS refuses) or one exact IMGS; one fresh adaptation, no weather or
+                                            #   IMAD. --water (`91d5763e5`): the CELL water the 3D view keeps
+                                            #   (WorldWaterCatalog and its spatial index over the selected cells only: a
+                                            #   hidden cell's kept water frames the capture, and a region with no
+                                            #   terrain but such water is captured; no halo cell adds water), materials
+                                            #   from the camera cell's override, else the world's WATR, else (Fallout 3,
+                                            #   New Vegas) the engine's default WATR, drawn through the viewer's
+                                            #   orthographic water fallback at time zero (no perspective refraction or
+                                            #   reflected scene content); prints the admitted and drawn cells, the
+                                            #   resident textures, the pipeline, technique and limitation. Perspective
+                                            #   and night parity are open. Exit 0, 1, 2 unsupported, 130 canceled.
 render world <plugin> -w <world> --x X --y Y -o <new.png>  # The same capture plus the viewer's placed objects and
                                             #   supported actors (`8cb516243`; --meshes-archive ordered, else discovered
                                             #   beside the selected plugins), always through a selected load order (the
                                             #   input alone without --load-order); placements bucketed by world
-                                            #   position, persistent and cross-cell ones included; water geometry,
-                                            #   weather and quest state not drawn. ⚠ UNQUALIFIED: none of the three
-                                            #   commits claims acceptance.
+                                            #   position, persistent and cross-cell ones included; NIF water geometry,
+                                            #   weather and quest state not drawn (CELL water with --water, as above:
+                                            #   blended placements split below and above it as the viewer's orthographic
+                                            #   export draws them). ⚠ UNQUALIFIED: none of the three commits claims
+                                            #   acceptance (`91d5763e5` qualified original Anvil terrain and water
+                                            #   captures).
 
 # Export commands (output: GLB/glTF models)
 export nif <path> -o <dir>                  # Export NIF model to GLB with the native GlbWriter (NifGlbExportDefaults;
