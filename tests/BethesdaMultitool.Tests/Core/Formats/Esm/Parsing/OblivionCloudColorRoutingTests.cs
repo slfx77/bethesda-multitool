@@ -12,12 +12,11 @@ using static BethesdaMultitool.Tests.Helpers.EsmTestRecordBuilder;
 namespace BethesdaMultitool.Tests.Core.Formats.Esm.Parsing;
 
 /// <summary>
-///     Pins the TES4 cloud-color routing: Oblivion stores its per-layer cloud colors INSIDE NAM0 —
-///     categories 2 "Clouds-Lower" and 9 "Clouds-Upper" (xEdit <c>wbWeatherColors</c> IsTES4 arms) —
-///     while FO3+ repurpose those ordinals as Unused and author the per-layer PNAM instead. The parser
-///     must surface NAM0[2]/NAM0[9] as cloud layers 0 (CNAM lower) / 1 (DNAM upper) so the sky
-///     renderer samples authored time-of-day bands; without the routing every Oblivion cloud layer
-///     fell back to the white tint and glowed at night.
+///     Pins the TES4 cloud routing read in Oblivion.exe 1.2.0416 (OB-SKYHDR C1, C3, C4-C7, C16-C18): Oblivion stores
+///     its per-layer cloud colors INSIDE NAM0, categories 2 "Clouds-Lower" and 9 "Clouds-Upper" (xEdit
+///     <c>wbWeatherColors</c> IsTES4 arms), while FO3+ repurpose those ordinals as Unused and author the per-layer PNAM
+///     instead. Clouds::Update gives source layer 0 (DNAM, Clouds.nif root child 0) NAM0 type 9 and DATA byte 2, and
+///     layer 1 (CNAM, child 1) type 2 and byte 1; the speeds scroll V only.
 /// </summary>
 public sealed class OblivionCloudColorRoutingTests
 {
@@ -50,18 +49,48 @@ public sealed class OblivionCloudColorRoutingTests
         Assert.Equal(10, weather.Colors.Count);
         Assert.Equal(2, weather.CloudLayers.Count);
 
-        // Layer 0 = CNAM lower = NAM0 category 2; layer 1 = DNAM upper = NAM0 category 9 — the
-        // exact same parsed instances, not re-decoded copies.
-        Assert.Same(weather.Colors[2], weather.CloudLayers[0].Color);
-        Assert.Same(weather.Colors[9], weather.CloudLayers[1].Color);
+        // Layer 0 = DNAM upper = NAM0 category 9; layer 1 = CNAM lower = NAM0 category 2: the exact same parsed
+        // instances, not re-decoded copies. Near miss: the former routing put CNAM and category 2 on layer 0.
+        Assert.Equal("clouds\\upper.dds", weather.CloudLayers[0].Texture);
+        Assert.Equal("clouds\\lower.dds", weather.CloudLayers[1].Texture);
+        Assert.Same(weather.Colors[9], weather.CloudLayers[0].Color);
+        Assert.Same(weather.Colors[2], weather.CloudLayers[1].Color);
+        Assert.NotSame(weather.Colors[2], weather.CloudLayers[0].Color);
 
+        // Category 9 starts at byte 144 → its night band (offset +12) decodes R=157.
+        Assert.Equal(157, weather.CloudLayers[0].Color!.Bands.Night.R);
         // Category 2 starts at byte 32 → its sunrise band decodes R=33 G=34 B=35 A=36.
-        var lowerSunrise = weather.CloudLayers[0].Color!.Bands.Sunrise;
+        var lowerSunrise = weather.CloudLayers[1].Color!.Bands.Sunrise;
         Assert.Equal(33, lowerSunrise.R);
         Assert.Equal(34, lowerSunrise.G);
         Assert.Equal(35, lowerSunrise.B);
-        // Category 9 starts at byte 144 → its night band (offset +12) decodes R=157.
-        Assert.Equal(157, weather.CloudLayers[1].Color!.Bands.Night.R);
+    }
+
+    /// <summary>
+    ///     DATA bytes 1 and 2 are V-axis speeds: layer 0 (DNAM) takes byte 2 and layer 1 (CNAM) byte 1
+    ///     (Clouds::Update 0x53B8CB..0x53B8EC; SKYCLOUDS.vso adds the offset to V only). Clear's DATA opens
+    ///     0x19 0x2A 0x13. Near misses: the former [byte 1, byte 2] order on the U axis.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void OblivionData_SpeedsScrollVOnly(bool bigEndian)
+    {
+        byte[] data = [0x19, 0x2A, 0x13, 0xFF, 0xFF, 0xFF, 0, 0, 0, 0, 0xFF, 0x01, 0xFF, 0xFF, 0xFF];
+
+        var weather = ParseWeather(BethesdaGame.Oblivion, bigEndian,
+            ("CNAM", Encoding.ASCII.GetBytes("sky\\cloudsclear02.dds\0")),
+            ("DNAM", Encoding.ASCII.GetBytes("sky\\cloudsclear.dds\0")),
+            ("DATA", data));
+
+        Assert.Equal(25, weather.Data!.WindSpeed);
+        Assert.Empty(weather.CloudSpeedsX);
+        Assert.Equal(new[] { 19f / 255f, 42f / 255f }, weather.CloudSpeedsY);
+        Assert.Equal(19f / 255f, weather.CloudLayers[0].SpeedV);
+        Assert.Equal(42f / 255f, weather.CloudLayers[1].SpeedV);
+        Assert.Equal(0f, weather.CloudLayers[0].SpeedU);
+        Assert.Equal(0f, weather.CloudLayers[1].SpeedU);
+        Assert.NotEqual(42f / 255f, weather.CloudLayers[0].SpeedV);
     }
 
     [Theory]

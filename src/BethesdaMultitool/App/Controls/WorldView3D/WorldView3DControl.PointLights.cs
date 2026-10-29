@@ -27,14 +27,6 @@ public sealed partial class WorldView3DControl
     private const int MaxPlacedLightsPerInteriorCell = PlacedLightFrameBudget.MaxPerInteriorCell;
 
     /// <summary>
-    ///     Exterior per-cell cap — deliberately unchanged at 16: exteriors accumulate across every
-    ///     visible cell before <see cref="ApplyFramePlacedLightCap" />, and
-    ///     <see cref="FnvActiveAdtBasePolicy.IsEligible" /> keys the active ADT base route on
-    ///     <c>PlacedLightCount == 0</c>, so the exterior population must not change here.
-    /// </summary>
-    private const int MaxPlacedLightsPerExteriorCell = PlacedLightFrameBudget.MaxPerExteriorCell;
-
-    /// <summary>
     ///     Whole-frame ceiling on uploaded emitters. The per-cell cap alone bounds nothing outdoors:
     ///     the gather runs per visible cell, so a dense exterior would upload 16 × visibleCells into
     ///     an unbounded shader <c>[loop]</c> that every terrain and reference pixel walks. Selection
@@ -111,9 +103,15 @@ public sealed partial class WorldView3DControl
                     -cylinder.Position.Y,
                     cylinder.Radius,
                     _placedLightCellScratch);
+                // Exterior per-cell cap: 16 for every game but New Vegas, whose cells take the frame budget
+                // (the engine has no per-cell cut; FNV-DAYLIGHT C7 and C14). Exteriors accumulate across every
+                // visible cell before ApplyFramePlacedLightCap, and FnvActiveAdtBasePolicy.IsEligible keys the
+                // active ADT base route on PlacedLightCount == 0, which either cap leaves unchanged
+                // (PlacedLightFrameBudget.ExteriorCellCap).
+                var exteriorCellCap = PlacedLightFrameBudget.ExteriorCellCap(_data.Game);
                 foreach (var visibleCell in _placedLightCellScratch)
                 {
-                    AppendCellLights(visibleCell.Cell, cylinder.Position, MaxPlacedLightsPerExteriorCell);
+                    AppendCellLights(visibleCell.Cell, cylinder.Position, exteriorCellCap);
                 }
 
                 ApplyFramePlacedLightCap(cylinder.Position);

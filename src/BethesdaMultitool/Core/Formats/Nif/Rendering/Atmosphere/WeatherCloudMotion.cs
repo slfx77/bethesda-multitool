@@ -4,13 +4,19 @@ using BethesdaMultitool.Core.Games;
 
 namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Atmosphere;
 
-/// <summary>Resolves authored WTHR cloud motion, including engine-defined legacy defaults.</summary>
+/// <summary>
+///     Resolves authored WTHR cloud motion, including engine-defined legacy defaults. TES4's DATA speed bytes are
+///     V-axis scalars: Oblivion.exe's Clouds::Update 0x53B8B3 accumulates one offset per layer and SKYCLOUDS.vso adds it to V
+///     only (`add r0.y, v1.y, c12.x`; OB-SKYHDR C16-C18), so the parser carries them as each layer's SpeedV and this
+///     resolver needs no TES4 branch.
+/// </summary>
 internal static class WeatherCloudMotion
 {
     /// <summary>
     ///     Skyrim's normalized QNAM/RNAM axes are multiplied by
     ///     <c>fWeatherCloudSpeedMax * Clouds::Update time scale = 0.1 * 0.1</c>.
-    ///     Legacy TES4/FO3/FNV scalar speeds use the authored weather wind instead.
+    ///     Legacy TES4/FO3/FNV scalar speeds use the authored weather wind instead: TES4 scrolls
+    ///     <c>wind/255 x byte/255 x fWeatherCloudSpeedMax(0.1)</c> per real second along V (OB-SKYHDR C16-C18).
     /// </summary>
     internal const float UvPerSecondScale = 0.010f;
 

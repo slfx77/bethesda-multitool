@@ -80,20 +80,43 @@ public sealed class SkyMoonProfileTests
             p => p.Contains("tx_secunda", StringComparison.OrdinalIgnoreCase));
     }
 
+    /// <summary>
+    ///     Oblivion draws its moons SRC_ALPHA / ONE (NiAlphaProperty 0x200D; OB-SKYHDR C22), so the all-zero new-moon
+    ///     stubs draw and add nothing: no phase is hidden, and a MoonShadow disc sits behind each moon (C23, C24). Near
+    ///     miss: Fallout 3 / New Vegas still hide their black masser_new phase (4) and draw no shadow.
+    /// </summary>
     [Theory]
     [InlineData(0d)]
     [InlineData(1d)]
     [InlineData(2d)]
     [InlineData(24d)]
-    public void ForGame_OblivionHidesOpaqueBlackNewMoonStub(double gameDay)
+    public void ForGame_OblivionDrawsNewMoonAdditively(double gameDay)
     {
         var profile = SkyMoonProfile.ForGame(BethesdaGame.Oblivion);
         var phase = MoonSky.PhaseIndex(gameDay, MoonSky.MorrowindPhaseLengthDays);
 
         Assert.Equal(0, phase);
-        Assert.Equal(0, profile.HiddenPhaseIndex);
+        Assert.Null(profile.HiddenPhaseIndex);
+        Assert.Equal(SkyMoonBlend.Additive, profile.MoonBlend);
+        Assert.True(profile.DrawsMoonShadow);
+        Assert.Equal(@"textures\sky\moonshadow.dds", profile.MoonShadowTexturePath);
         Assert.Equal(@"textures\sky\masser_new.dds", profile.PhaseTexturePath(false, phase));
         Assert.Equal(@"textures\sky\secunda_new.dds", profile.PhaseTexturePath(true, phase));
+
+        var fallout = SkyMoonProfile.ForGame(BethesdaGame.FalloutNewVegas);
+        Assert.Equal(4, fallout.HiddenPhaseIndex);
+        Assert.False(fallout.DrawsMoonShadow);
+    }
+
+    /// <summary>Only Oblivion draws the shadow disc (C23, C24); every other game's shadow path is null.</summary>
+    [Fact]
+    public void MoonShadow_IsOblivionOnly()
+    {
+        var games = Enum.GetValues<BethesdaGame>()
+            .Where(game => SkyMoonProfile.ForGame(game).DrawsMoonShadow)
+            .ToArray();
+
+        Assert.Equal([BethesdaGame.Oblivion], games);
     }
 
     [Theory]
@@ -177,12 +200,12 @@ public sealed class SkyMoonProfileTests
             .HalfSizeFractionFromGmst(null, null));
     }
 
-    /// <summary>Fallout 3 / New Vegas draw their moon SRC_ALPHA / ONE (FNV-SKYFX A4, A9, A10).</summary>
+    /// <summary>Fallout 3 / New Vegas (FNV-SKYFX A4, A9, A10) and Oblivion (OB-SKYHDR C22) draw their moons SRC_ALPHA / ONE.</summary>
     [Theory]
     [InlineData(BethesdaGame.Fallout3, SkyMoonBlend.Additive)]
     [InlineData(BethesdaGame.FalloutNewVegas, SkyMoonBlend.Additive)]
-    [InlineData(BethesdaGame.Morrowind, SkyMoonBlend.AlphaComposite)]
-    [InlineData(BethesdaGame.Oblivion, SkyMoonBlend.AlphaComposite)] // near miss: a global additive moon
+    [InlineData(BethesdaGame.Morrowind, SkyMoonBlend.AlphaComposite)] // near miss: a global additive moon
+    [InlineData(BethesdaGame.Oblivion, SkyMoonBlend.Additive)] // NiAlphaProperty 0x200D, OB-SKYHDR C22
     [InlineData(BethesdaGame.Skyrim, SkyMoonBlend.AlphaComposite)]
     [InlineData(BethesdaGame.Fallout4, SkyMoonBlend.AlphaComposite)]
     [InlineData(BethesdaGame.Fallout76, SkyMoonBlend.AlphaComposite)]
@@ -216,9 +239,12 @@ public sealed class SkyMoonProfileTests
         AssertClose(sky + (rgb * a * (2f / 3f)), fading, 1e-6f);
         AssertMisses(fading, sky + (rgb * a));
 
-        // The games that keep the alpha composite blend over the sky (unread; Oblivion's read is OB-SKYHDR's).
+        // Oblivion adds as Fallout does (OB-SKYHDR C22); the games that keep the alpha composite blend over the sky
+        // (unread).
         var oblivion = SkyMoonProfile.ForGame(BethesdaGame.Oblivion).CompositeMoonTexel(sky, texel, Vector3.One, 1f);
-        AssertClose((sky * (1f - a)) + (rgb * a), oblivion, 1e-6f);
+        AssertClose(sky + (rgb * a), oblivion, 1e-6f);
+        var skyrim = SkyMoonProfile.ForGame(BethesdaGame.Skyrim).CompositeMoonTexel(sky, texel, Vector3.One, 1f);
+        AssertClose((sky * (1f - a)) + (rgb * a), skyrim, 1e-6f);
     }
 
     /// <summary>

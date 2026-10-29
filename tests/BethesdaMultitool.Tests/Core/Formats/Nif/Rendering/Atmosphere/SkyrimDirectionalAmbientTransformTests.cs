@@ -94,12 +94,12 @@ public sealed class SkyrimDirectionalAmbientTransformTests
         Assert.Equal(32, Marshal.OffsetOf<SkyrimDirectionalAmbientTransform>(
             nameof(SkyrimDirectionalAmbientTransform.Row2)).ToInt32());
 
-        // The tests-only target deliberately omits the WinUI WorldView3DControl type, so pin its
-        // field order and shared byte-size contract from source while the pure core layout above
-        // remains executable on every test target.
+        // The tests-only target compiles no WINDOWS_GUI code, so pin the viewer's b3 struct (moved out of
+        // WorldView3DControl.Frame.cs into Core by FNV-DAYLIGHT, still WINDOWS_GUI-only) from source while the
+        // pure core layout above remains executable on every test target.
         var worldView = SourceContract.ReadSource(
-            "src", "BethesdaMultitool", "App", "Controls", "WorldView3D",
-            "WorldView3DControl.Frame.cs");
+            "src", "BethesdaMultitool", "Core", "Formats", "Nif", "Rendering", "D3D12",
+            "AtmosphereConstants12.cs");
         SourceContract.AssertOrder(
             worldView,
             "public Vector4 ClipPlane;",
@@ -141,11 +141,17 @@ public sealed class SkyrimDirectionalAmbientTransformTests
                 "float3 normalSquared = unitNormal * unitNormal;");
         }
 
+        // The WINDOWS_GUI-only lifecycle delegates its upload to the shared native writer.
+        var viewerLifecycle = SourceContract.ReadSource(
+            "src", "BethesdaMultitool", "App", "Controls", "BethesdaSceneViewer",
+            "BethesdaSceneViewerControl.Lifecycle.cs");
+        Assert.Contains("BethesdaViewerFrameConstants12.Bind(", viewerLifecycle, StringComparison.Ordinal);
+
         var manualWriters = new[]
         {
             SourceContract.ReadSource(
-                "src", "BethesdaMultitool", "App", "Controls", "BethesdaSceneViewer",
-                "BethesdaSceneViewerControl.Lifecycle.cs"),
+                "src", "BethesdaMultitool", "Core", "Formats", "Nif", "Rendering", "D3D12", "Viewer",
+                "BethesdaViewerFrameConstants12.cs"),
             SourceContract.ReadSource(
                 "src", "BethesdaMultitool", "Core", "Formats", "Nif", "Rendering", "D3D12", "Viewer",
                 "BethesdaViewerRenderSession12.cs"),

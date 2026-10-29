@@ -107,7 +107,12 @@ public record WeatherRecord : IReflectedEsmModel
     /// </summary>
     public IReadOnlyList<float> CloudSpeedsX { get; init; } = [];
 
-    /// <summary>RNAM "Y Cloud Speeds": per-layer V-axis scroll rate, normalized like <see cref="CloudSpeedsX" />.</summary>
+    /// <summary>
+    ///     RNAM "Y Cloud Speeds": per-layer V-axis scroll rate, normalized like <see cref="CloudSpeedsX" />.
+    ///     TES4 has no RNAM: its two DATA speed bytes land here as V-axis scalars, [byte 2, byte 1] for source
+    ///     layers 0 (DNAM) and 1 (CNAM), because Oblivion.exe's SKYCLOUDS.vso adds the accumulated offset to V
+    ///     only (OB-SKYHDR C16-C18).
+    /// </summary>
     public IReadOnlyList<float> CloudSpeedsY { get; init; } = [];
 
     /// <summary>
@@ -393,10 +398,16 @@ public sealed record WeatherData : IReflectedEsmModel
 {
     public byte WindSpeed { get; init; }
 
-    /// <summary>Oblivion DATA byte 1; null for later formats where the byte is unused.</summary>
+    /// <summary>
+    ///     Oblivion DATA byte 1; null for later formats where the byte is unused. It drives source layer 1 (CNAM,
+    ///     Clouds.nif root child CloudDome:1) along V (Clouds::Update 0x53B8CB..0x53B8EC; OB-SKYHDR C4-C7).
+    /// </summary>
     public byte? CloudSpeedLower { get; init; }
 
-    /// <summary>Oblivion DATA byte 2; null for later formats where the byte is unused.</summary>
+    /// <summary>
+    ///     Oblivion DATA byte 2; null for later formats where the byte is unused. It drives source layer 0 (DNAM,
+    ///     Clouds.nif root child CloudDome:0) along V (Clouds::Update 0x53B8CB..0x53B8EC; OB-SKYHDR C4-C7).
+    /// </summary>
     public byte? CloudSpeedUpper { get; init; }
 
     public byte TransDelta { get; init; }

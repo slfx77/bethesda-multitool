@@ -183,6 +183,43 @@ public sealed class ReferenceDecodedMeshDiskCache12Tests
         Assert.Equal(submesh.OblivionHairLayerTexturePath, loaded.OblivionHairLayerTexturePath);
     }
 
+    /// <summary>Long, repeated and null frame paths retain a conservative charge after disk materialization.</summary>
+    [Fact]
+    public void FlipbookEstimateRetainedBytes_AccountsForPathsAcrossDiskRoundTrip()
+    {
+        using var tempDir = new TempDirectory();
+        var cache = new ReferenceDecodedMeshDiskCache12(tempDir.Path);
+        var metadata = CreateMetadata(64, 1000);
+        const int pathLength = 8192;
+        var firstPath = new string('a', pathLength);
+        var secondPath = new string('a', pathLength);
+        Assert.NotSame(firstPath, secondPath);
+        var playback = new NifFlipControllerPlayback(0x8, 1f, 0f, 0f, 1f, NifKeyInterpolation.Constant,
+            [new NifFloatKey(0f, 0f), new NifFloatKey(1f, 3f)], null, 4);
+        var flipbook = new NifFlipbook([firstPath, secondPath, null, firstPath], playback);
+        var baseline = CreatePayload();
+        var payload = baseline with
+        {
+            Submeshes = [Assert.Single(baseline.Submeshes) with { Flipbook = flipbook }]
+        };
+        var freshBytes = flipbook.EstimateRetainedBytes();
+
+        // Three retained strings after deserialization, plus the frame references and key values. This is a
+        // payload lower bound, independent of the estimator's object-header allowances.
+        var retainedPayloadBytes = 3L * pathLength * sizeof(char) + 4L * IntPtr.Size + 2L * 2 * sizeof(float);
+        Assert.True(freshBytes >= retainedPayloadBytes);
+        cache.Store(metadata, null, payload);
+        Assert.True(cache.TryLoad(metadata, null, out var entry));
+        var loaded = Assert.IsType<ReferenceDecodedMeshPayload12>(entry.Mesh);
+        var loadedFlipbook = Assert.IsType<NifFlipbook>(Assert.Single(loaded.Submeshes).Flipbook);
+        Assert.Equal(flipbook.FramePaths, loadedFlipbook.FramePaths);
+        Assert.NotSame(loadedFlipbook.FramePaths[0], loadedFlipbook.FramePaths[3]);
+        Assert.Null(loadedFlipbook.FramePaths[2]);
+        var warmBytes = loadedFlipbook.EstimateRetainedBytes();
+        Assert.Equal(freshBytes, warmBytes);
+        Assert.True(warmBytes >= retainedPayloadBytes);
+    }
+
     // A flipbook BMT does not play (inactive here) is never persisted: the store refuses the payload.
     [Fact]
     public void Store_AFlipbookThatIsNotPlayedDoesNotPublishFile()

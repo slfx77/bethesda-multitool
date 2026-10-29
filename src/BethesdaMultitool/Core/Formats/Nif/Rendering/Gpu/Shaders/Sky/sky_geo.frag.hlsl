@@ -83,11 +83,12 @@ float4 main(PSInput input) : SV_Target
     float2 uv = input.vUv + uScrollMode.xy;
     float4 tex = textures[NonUniformResourceIndex(uTexIndex)].Sample(sSky, uv);
 
-    // Retail SKY*.vso treats vertex RGB as weights for three BlendColor rows. Stars/clouds select one
-    // row, but that row is not consistently R across games/shapes: Oblivion's first Clouds.nif cap uses
-    // R while most vertices in its second cap use B. Collapse the one-hot selector to its magnitude;
-    // hard-coding R turns that second cap black. Multiplying literal RGB here would instead turn the
-    // retail (1,0,0)/(0,0,1) blend selectors into a red/blue tint. The cloud dome's
+    // Retail SKY*.vso treats vertex RGB as weights for three BlendColor rows. Oblivion's selector is read:
+    // its Clouds::Initialize overwrites every cloud vertex's RGB with (1,0,0) and keeps the alpha (0x541790;
+    // BMT's Tes4SkyCloudRules does the same at load), so the tint is BlendColor0 and the magnitude below
+    // is exactly 1 there. The magnitude is kept as the fallback for the games whose cloud selector is
+    // unread (FO3/FNV/Skyrim and later): hard-coding R could blacken a cap whose stored selector is B, and
+    // multiplying literal RGB would turn one-hot (1,0,0)/(0,0,1) selectors into a red/blue tint. The cloud dome's
     // horizon fade is BAKED INTO that vertex alpha (verified in clouds.nif: cloudcloudy's alpha runs ~2 at
     // the rim/horizon to 255 overhead; CloudClear ~70 -> 255; the horizon bands ~170 flat). So the fade is
     // the mesh's `input.vColor.a`, not a guessed shader smoothstep — and stacked caps blend overhead while

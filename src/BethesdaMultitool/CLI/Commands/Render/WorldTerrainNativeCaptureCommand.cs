@@ -2,6 +2,7 @@
 using System.Buffers.Binary;
 using System.CommandLine;
 using BethesdaMultitool.CLI.Commands.Analysis;
+using BethesdaMultitool.CLI.Rendering.World;
 using BethesdaMultitool.Core.Assets;
 using BethesdaMultitool.Core.Analysis;
 using BethesdaMultitool.Core.Formats.Esm.Parsing;
@@ -11,14 +12,16 @@ using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Appearance;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.NpcAssembly;
 using BethesdaMultitool.Core.WorldData;
 #if WINDOWS_GUI
-using BethesdaMultitool.CLI.Rendering.World;
 using BethesdaMultitool.Core.Semantic;
 using BethesdaMultitool.Core.Formats.SpeedTree;
 #endif
 
 namespace BethesdaMultitool.CLI.Commands.Render;
 
-/// <summary>Captures a bounded native terrain/material view under explicit neutral lighting.</summary>
+/// <summary>
+///     Captures a bounded native terrain/material view under explicit neutral lighting, or under the viewer's
+///     Fallout 3 / New Vegas atmosphere at <c>--hour</c>.
+/// </summary>
 internal static class WorldTerrainNativeCaptureCommand
 {
     /// <summary>Creates the same syntax on all platforms without opening sources or starting graphics.</summary>
@@ -40,6 +43,8 @@ internal static class WorldTerrainNativeCaptureCommand
         var cells = new Option<int>("--cells") { DefaultValueFactory = _ => 4, Description = CliText.Get("Cli_WorldTerrain_Cells") };
         var size = new Option<int>("--size") { DefaultValueFactory = _ => 1024, Description = CliText.Get("Cli_WorldTerrain_Size") };
         var water = new Option<bool>("--water") { Description = CliText.Get("Cli_WorldTerrain_Water") };
+        var hour = new Option<float?>("--hour") { Description = CliText.Get("Cli_WorldTerrain_Hour") };
+        var weather = new Option<string?>("--weather") { Description = CliText.Get("Cli_WorldTerrain_Weather") };
         var imageSpace = new Option<string>("--imagespace")
         {
             DefaultValueFactory = _ => "none", Description = CliText.Get("Cli_WorldTerrain_ImageSpace")
@@ -58,7 +63,7 @@ internal static class WorldTerrainNativeCaptureCommand
         };
         var allowMissing = LoadOrderOptions.CreateAllowMissingMastersOption();
         command.Arguments.Add(input);
-        foreach (var option in new Option[] { output, world, x, y, cells, size, water, imageSpace, textures, loadOrder, allowMissing })
+        foreach (var option in new Option[] { output, world, x, y, cells, size, water, hour, weather, imageSpace, textures, loadOrder, allowMissing })
         {
             command.Options.Add(option);
         }
@@ -70,13 +75,15 @@ internal static class WorldTerrainNativeCaptureCommand
                 token.ThrowIfCancellationRequested();
                 ArgumentException.ThrowIfNullOrWhiteSpace(parsed.GetValue(imageSpace));
                 ValidateOptions(parsed.GetValue(world)!, parsed.GetValue(x), parsed.GetValue(y), parsed.GetValue(cells),
-                    parsed.GetValue(size), parsed.GetValue(output)!, parsed.GetValue(loadOrder), parsed.GetValue(allowMissing));
+                    parsed.GetValue(size), parsed.GetValue(output)!, parsed.GetValue(loadOrder), parsed.GetValue(allowMissing),
+                    parsed.GetValue(hour), parsed.GetValue(weather));
 #if WINDOWS_GUI
                 return RunAsync(parsed.GetValue(input)!, parsed.GetValue(output)!, parsed.GetValue(world)!,
                     parsed.GetValue(x), parsed.GetValue(y), parsed.GetValue(cells), parsed.GetValue(size),
                     parsed.GetValue(textures), parsed.GetValue(loadOrder), parsed.GetValue(allowMissing),
                     parsed.GetValue(imageSpace)!, token, includeReferences,
-                    includeReferences ? parsed.GetValue(meshes) : null, parsed.GetValue(water));
+                    includeReferences ? parsed.GetValue(meshes) : null, parsed.GetValue(water),
+                    parsed.GetValue(hour), parsed.GetValue(weather));
 #else
                 Console.Error.WriteLine(CliText.Get("Cli_WorldTerrain_Unavailable"));
                 return Task.FromResult(2);
@@ -101,9 +108,11 @@ internal static class WorldTerrainNativeCaptureCommand
     /// <param name="output">Destination spelling, which must end in .png.</param>
     /// <param name="loadOrder">Existing explicit load-order specifications, if supplied.</param>
     /// <param name="allowMissing">Whether missing masters may be retained by an explicit order.</param>
+    /// <param name="hour">The optional --hour lighting request, a finite game hour in [0, 24).</param>
+    /// <param name="weather">The optional --weather selector, which requires --hour.</param>
     /// <exception cref="ArgumentException">The request cannot be admitted without changing its stated bounds or source policy.</exception>
     internal static void ValidateOptions(string selector, int x, int y, int cells, int imageSize, string output,
-        string[]? loadOrder = null, bool allowMissing = false)
+        string[]? loadOrder = null, bool allowMissing = false, float? hour = null, string? weather = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(selector);
         WorldPreviewCommand.ValidateRegion(x, y, cells);
@@ -125,6 +134,27 @@ internal static class WorldTerrainNativeCaptureCommand
         {
             throw new ArgumentException("--allow-missing-masters requires --load-order.");
         }
+        if (weather is not null)
+        {
+            if (hour is null) { throw new ArgumentException("--weather requires --hour."); }
+            ArgumentException.ThrowIfNullOrWhiteSpace(weather);
+        }
+        if (hour is { } requestedHour) { WorldAtmosphereCaptureContext.ValidateHour(requestedHour); }
+    }
+
+    /// <summary>
+    ///     Translates a plugin-qualified <c>--weather</c> FormID (plugin:FormID) into the selected load order's
+    ///     namespace, as <c>--imagespace</c> and the world selector are; a bare FormID is already in that namespace
+    ///     and an EditorID stays unchanged, matched among the retained WTHR records.
+    /// </summary>
+    /// <param name="selector">The --weather value, or null.</param>
+    /// <param name="resolveTarget">The load order's target resolver, or null without an explicit load order.</param>
+    /// <returns>The selector in the selected source's namespace.</returns>
+    internal static string? TranslateWeatherSelector(string? selector, Func<string, uint>? resolveTarget)
+    {
+        return selector is not null && resolveTarget is not null && selector.LastIndexOf(':') > 0
+            ? $"0x{resolveTarget(selector):X8}"
+            : selector;
     }
 
     /// <summary>Uses the established discovery policy or only the explicitly ordered texture archives.</summary>
@@ -242,10 +272,13 @@ internal static class WorldTerrainNativeCaptureCommand
     /// <param name="includeReferences">Whether this is the world command, which includes placed geometry.</param>
     /// <param name="meshArchives">Explicit ordered mesh archives, or null for established discovery.</param>
     /// <param name="includeWater">Explicitly includes CELL water using the native orthographic export policy.</param>
+    /// <param name="hour">Optional --hour: lights the capture with the viewer's atmosphere at that hour.</param>
+    /// <param name="weatherSelector">Optional --weather: the WTHR that replaces the climate default.</param>
     /// <returns>Zero for a published PNG, one for failure, two for unsupported input and 130 for cancellation.</returns>
     private static async Task<int> RunAsync(string input, string output, string selector, int x, int y, int cells,
         int imageSize, string[]? textureArchives, string[]? loadOrder, bool allowMissing,
-        string imageSpaceSelector, CancellationToken token, bool includeReferences, string[]? meshArchives, bool includeWater)
+        string imageSpaceSelector, CancellationToken token, bool includeReferences, string[]? meshArchives, bool includeWater,
+        float? hour, string? weatherSelector)
     {
         UnifiedAnalysisResult? loaded = null;
         try
@@ -279,9 +312,23 @@ internal static class WorldTerrainNativeCaptureCommand
             {
                 imageSpaceSelector = $"0x{selected.Index.ResolveTarget(imageSpaceSelector, selected.Order):X8}";
             }
+            if (selected is not null)
+            {
+                var loadOrderIndex = selected.Index;
+                var selectedOrder = selected.Order;
+                weatherSelector = TranslateWeatherSelector(weatherSelector,
+                    target => loadOrderIndex.ResolveTarget(target, selectedOrder));
+            }
             var imageSpaceContext = new WorldTerrainImageSpaceContext(records.Game, world, records.Worldspaces,
                 records.ImageSpaces, imageSpaceSelector)
-            { Climates = records.Climate, Weathers = records.Weather, Modifiers = records.ImageSpaceModifiers };
+            {
+                Climates = records.Climate, Weathers = records.Weather, Modifiers = records.ImageSpaceModifiers,
+                GameHour = hour ?? WorldTerrainImageSpaceContext.PreviewGameHour, WeatherSelector = weatherSelector
+            };
+            // Admitted before any native work: an unsupported game exits 2, a missing climate or weather exits 1.
+            var atmosphere = hour is { } litHour
+                ? WorldAtmosphereCaptureContext.Create(imageSpaceContext, litHour, records.GameSettings)
+                : null;
             var waterContext = includeWater ? new WorldWaterCaptureContext(records.Game, world, records.Worldspaces,
                 records.Water.ToDictionary(record => record.FormId), region, x, y, cells, token) : null;
             WorldReferenceCaptureContext? references = null;
@@ -305,7 +352,8 @@ internal static class WorldTerrainNativeCaptureCommand
             var transferredSource = loaded;
             loaded = null;
             var captured = WorldTerrainNativeCapture12.Capture(region, records.Game, landTextures, textureSets,
-                texturePlan, imageSize, x, y, cells, imageSpaceContext, transferredSource, token, references, waterContext);
+                texturePlan, imageSize, x, y, cells, imageSpaceContext, transferredSource, token, references, waterContext,
+                atmosphere);
             token.ThrowIfCancellationRequested();
             await WorldPreviewCommand.SaveRgbaAsync(captured.Image.Pixels, captured.Image.Width, captured.Image.Height,
                 output, token);
@@ -323,6 +371,11 @@ internal static class WorldTerrainNativeCaptureCommand
                 captured.ImageSpace.ClimateFormId?.ToString("X8") ?? "-",
                 captured.ImageSpace.WeatherFormId?.ToString("X8") ?? "-",
                 captured.ImageSpace.WeatherEvaluation?.Telemetry ?? "-"));
+            if (atmosphere is not null)
+            {
+                Console.WriteLine(CliText.Format("Cli_WorldTerrain_AtmosphereResult",
+                    atmosphere.DescribeLighting(captured.ImageSpace)));
+            }
             Console.WriteLine(CliText.Format("Cli_WorldTerrain_TexturePolicy", texturePlan.Policy, texturePlan.Identity));
             foreach (var mount in texturePlan.Mounts) { Console.WriteLine(CliText.Format("Cli_WorldTerrain_TextureSource", mount.Kind, mount.Path)); }
             Console.WriteLine(CliText.Format("Cli_WorldTerrain_TextureReads", captured.TextureReads.Count,
@@ -360,6 +413,8 @@ internal static class WorldTerrainNativeCaptureCommand
             }
             Console.WriteLine(CliText.Get(includeWater ? "Cli_WorldTerrain_WaterScope" :
                 includeReferences ? "Cli_WorldNative_Scope" : "Cli_WorldTerrain_Scope"));
+            // With --hour the content line above still names what is drawn; this line replaces its lighting claim.
+            if (atmosphere is not null) { Console.WriteLine(CliText.Get("Cli_WorldTerrain_LitScope")); }
             Console.WriteLine(CliText.Format("Cli_WorldTerrain_Output", Path.GetFullPath(output)));
             return 0;
         }

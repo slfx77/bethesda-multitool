@@ -832,11 +832,13 @@ public sealed class RecordParser
         {
             result = schemaResult with
             {
-                // Original Skyrim pose inputs need every physical GMST and its raw-field
-                // evidence, including malformed/duplicate overrides. Keep the typed inventory
-                // already parsed above; the selected-source resolver, not this bridge, chooses
-                // precedence. Generic schema records remain available alongside it.
-                GameSettings = _context.Game == BethesdaGame.Skyrim ? result.GameSettings : schemaResult.GameSettings,
+                // Oblivion's atmosphere needs authored GMST values; original Skyrim pose inputs
+                // also need every physical GMST and its raw-field evidence, including malformed/
+                // duplicate overrides. Keep the typed inventory already parsed above; consumers,
+                // not this bridge, choose precedence. Generic schema records remain alongside it.
+                GameSettings = _context.Game is BethesdaGame.Oblivion or BethesdaGame.Skyrim
+                    ? result.GameSettings
+                    : schemaResult.GameSettings,
                 Worldspaces = result.Worldspaces,
                 Cells = result.Cells,
                 Climate = result.Climate,

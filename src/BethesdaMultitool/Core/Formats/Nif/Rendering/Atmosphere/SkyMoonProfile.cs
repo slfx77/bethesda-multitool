@@ -119,7 +119,13 @@ public sealed record SkyMoonProfile
         SecondaryPhaseTexturePattern = @"textures\sky\secunda_{0}.dds",
         PhaseTokens = MorrowindPhaseTokens,
         PhaseLengthDays = MoonSky.MorrowindPhaseLengthDays,
-        HiddenPhaseIndex = 0 // masser_new/secunda_new are opaque black stubs, not visible moon discs
+        // Oblivion.exe 1.2.0416 (OB-SKYHDR C22-C24, Read): the moon's NiAlphaProperty flags are 0x200D, blend
+        // SRC_ALPHA / ONE with no test (0x53CEEE..0x53CF37; type 6, additive in SetupGeometry 0x53D1E8). So every
+        // phase draws, the new-moon stub too: masser_new.dds and secunda_new.dds are 8x8 DXT1 whose 56 data bytes
+        // are all zero, black, and add nothing. Behind each moon the engine draws a normal-blend shadow disc
+        // (type 7, 0x53D231) textured "Textures\Sky\MoonShadow.dds" (0xA56CD8, loaded at 0x53CFB0).
+        MoonBlend = SkyMoonBlend.Additive,
+        MoonShadowTexturePath = @"textures\sky\moonshadow.dds"
     };
 
     // A plain nightly arc for the single-moon Fallout games (no second moon, no per-phase textures).
@@ -212,10 +218,26 @@ public sealed record SkyMoonProfile
 
     /// <summary>
     ///     The destination blend the engine draws this game's moons with. Fallout 3 / New Vegas: additive
-    ///     (FNV-SKYFX A4, read). The other games keep the alpha composite, which is unread (the Oblivion read is
-    ///     OB-SKYHDR's SKY-RE-08).
+    ///     (FNV-SKYFX A4, read). Oblivion: additive (NiAlphaProperty 0x200D, OB-SKYHDR C22, read). The other games
+    ///     keep the alpha composite, which is unread.
     /// </summary>
     public SkyMoonBlend MoonBlend { get; init; }
+
+    /// <summary>
+    ///     The texture of the shadow disc the engine draws behind each moon, or null for a game that draws none.
+    ///     Oblivion: <c>textures\sky\moonshadow.dds</c> (the moon setup at 0x53CFB0 loads
+    ///     "Textures\Sky\MoonShadow.dds", 0xA56CD8). The engine's shadow mesh is type 7 (normal blend, 0x53D231), colored Sky+0x3C..0x44 (NAM0 type 0,
+    ///     sky upper; 0x53C565..0x53C5A5), alpha min(moon visibility, the stars' alpha) (0x53C31D..0x53C347)
+    ///     (OB-SKYHDR C22-C24, Read). Its retail texture is a DXT3 512 x 512 white disc: 4-bit alpha 15 on 198,379
+    ///     texels (radius about 251 px), 0 elsewhere (Measured). BMT draws it at the moon billboard's center and
+    ///     half-size (stated approximation A-5).
+    /// </summary>
+    public string? MoonShadowTexturePath { get; init; }
+
+    /// <summary>
+    ///     True when the engine draws a shadow disc behind each moon (<see cref="MoonShadowTexturePath" />).
+    /// </summary>
+    public bool DrawsMoonShadow => MoonShadowTexturePath is not null;
 
     /// <summary>Fallback primary-moon angle where the recovered rotated-arm disc reaches full opacity.</summary>
     public float PrimaryAngleFadeStartDegrees { get; init; }
@@ -307,9 +329,9 @@ public sealed record SkyMoonProfile
 
     /// <summary>
     ///     Phase index whose shipped texture is a deliberately-black stub the engine relies on a dark
-    ///     night sky to hide (FO3/FNV <c>masser_new.dds</c> = 94-byte black disc; the Oblivion
-    ///     <c>*_new.dds</c> stubs are the same family). The viewer skips the moon draw at this phase —
-    ///     drawing the stub renders an opaque black quad over the stars. Null = draw every phase.
+    ///     night sky to hide (FO3/FNV <c>masser_new.dds</c> = 94-byte black disc). The viewer skips the moon
+    ///     draw at this phase. Null = draw every phase: Oblivion draws its all-zero <c>*_new.dds</c> stubs
+    ///     additively, which adds nothing (OB-SKYHDR C22), so it hides no phase.
     /// </summary>
     public int? HiddenPhaseIndex { get; init; }
 

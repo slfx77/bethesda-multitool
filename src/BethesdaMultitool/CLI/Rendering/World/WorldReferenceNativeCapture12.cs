@@ -32,7 +32,12 @@ internal sealed class WorldReferenceNativeCapture12 : IDisposable
     private bool _prefetchPending;
 
     /// <summary>Installs exact selected asset mounts and the GUI's existing material/actor pipeline.</summary>
-    internal void Initialize(BethesdaSceneViewerGraphicsContext12 graphics, WorldReferenceCaptureContext context)
+    /// <param name="graphics">The capture's graphics context.</param>
+    /// <param name="context">The selected placements and asset mounts.</param>
+    /// <param name="atmosphereLit">True when --hour binds the 3D view's atmosphere (lighting on); false keeps the
+    /// neutral b3 constants, whose lighting lane is off.</param>
+    internal void Initialize(BethesdaSceneViewerGraphicsContext12 graphics, WorldReferenceCaptureContext context,
+        bool atmosphereLit = false)
     {
         _archives = MeshArchiveSet.Open(context.Meshes);
         _cpuTextures = new NifTextureResolver(context.Textures);
@@ -50,6 +55,12 @@ internal sealed class WorldReferenceNativeCapture12 : IDisposable
         _renderer = new ReferenceRenderer12(graphics.Gpu, graphics.Recorder, graphics.RingBuffer,
             graphics.RootSignature, graphics.DescriptorHeap, _meshes, graphics.DeletionQueue,
             context.Cache.Game, _overrides) { StreamingThrottled = false };
+        // The viewer's per-frame material gate (WorldView3DControl.Frame.cs, SetFnvActiveAdtBaseState) in the state
+        // this capture draws: lighting as the bound b3 says, no projected sun shadow, no fog, and no placed lights
+        // (none is ever selected here). So under --hour ordinary New Vegas materials take the active ADT (SLS2000)
+        // route the 3D view takes at that hour with fog off, never the "lighting-disabled" fallback.
+        _renderer.SetFnvActiveAdtBaseState(
+            lightingEnabled: atmosphereLit, projectedSunShadowActive: false, fogEnabled: false);
         _renderer.LoadData(context.Cache, context.Cells, null);
         var visibility = _renderer.VisibilityKey;
         _placements = context.Cells.Values.SelectMany(context.Cache.GetPlacementList)

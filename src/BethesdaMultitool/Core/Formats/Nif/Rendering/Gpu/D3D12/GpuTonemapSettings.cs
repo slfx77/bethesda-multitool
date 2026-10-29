@@ -94,8 +94,12 @@ internal enum GpuTonemapGuiMode
 ///     The two lanes are explicit because Creation games do not agree on the meaning of the field
 ///     historically labelled <c>SkyScale</c>: Skyrim's recovered BSSky shader adds HNAM[7], while
 ///     the still-partial FO4-family route retains its existing multiplicative interpretation.
+///     <see cref="CloudScale" /> multiplies cloud-layer RGB only (Oblivion's SKYTEX.pso
+///     <c>mul r0.xyz, r0, c4.y</c> under HDR, OB-SKYHDR stated approximation A-1); <see cref="Apply" /> leaves it
+///     out because the atmosphere rows do not take it. A <c>default</c> value carries 0, which the sky
+///     renderer treats as neutral (it applies only a finite positive scale).
 /// </summary>
-internal readonly record struct SceneSkyColorTransform(float Scale, float Bias)
+internal readonly record struct SceneSkyColorTransform(float Scale, float Bias, float CloudScale = 1f)
 {
     internal static SceneSkyColorTransform Identity { get; } = new(1f, 0f);
 
@@ -164,6 +168,27 @@ internal readonly record struct GpuTonemapExecutionPlan(
 }
 
 /// <summary>
+///     Which operand the classic ADAPT pass weights by <c>k = EyeAdaptSpeed^clamp(15 dt, 0, 1)</c>. The shader always
+///     computes <c>lerp(previous, current, AdaptFactor)</c>; this selects how
+///     <see cref="GpuTonemapSettings.AdaptFactor" /> is derived from k.
+/// </summary>
+internal enum ClassicAdaptWeighting
+{
+    /// <summary>
+    ///     FO3/FNV ISHDRADAPT: <c>lrp(1 - k, AvgLum, Src0)</c> with Src0 the current frame (FO3-IDENTITY C1/C3),
+    ///     so k is the CURRENT average's weight and <c>AdaptFactor = k</c>.
+    /// </summary>
+    Current = 0,
+
+    /// <summary>
+    ///     TES4 HDR006 (Oblivion.exe 1.2.0416, OB-SKYHDR H1-H4 and B3, Read):
+    ///     <c>lrp r2, 1-k, AvgLum(s1), Src0(s0)</c> = <c>k x s0 + (1 - k) x s1</c> with s0 the history (0x7BE67D) and
+    ///     s1 this frame's 1x1 average (+0x118), so k is the HISTORY's weight and <c>AdaptFactor = 1 - k</c>.
+    /// </summary>
+    History = 1
+}
+
+/// <summary>
 ///     Per-frame tonemap parameters. Engine-mode fields mirror the FO3/FNV IMGS DNAM values that feed
 ///     the engine's ISHDR* shader chain; defaults are the shipped <c>DefaultImageSpaceExterior</c>
 ///     (0x161) / <c>DefaultImageSpaceInterior</c> (0x160) records from FalloutNV.esm.
@@ -183,13 +208,25 @@ internal readonly record struct GpuTonemapSettings
 
     /// <summary>
     ///     Temporal eye-adaptation blend factor for THIS frame: the weight of the CURRENT scene
-    ///     average (engine ADAPT pass: <c>k = EyeAdaptSpeed^clamp(15·dt, 0, 1)</c>, new = (1−k)·prev +
-    ///     k·current). Live and repeated offscreen capture frames compute it from their actual frame
-    ///     delta plus <see cref="EyeAdaptSpeed" />; the pass itself supplies a no-history sentinel on
-    ///     the first frame. It also stabilizes the modern path's still-provisional sparse average
-    ///     against camera motion.
+    ///     average in the shader's <c>lerp(previous, current, AdaptFactor)</c>. With
+    ///     <c>k = EyeAdaptSpeed^clamp(15·dt, 0, 1)</c>, FO3/FNV's ISHDRADAPT gives k to the current average
+    ///     (<see cref="ClassicAdaptWeighting.Current" />: AdaptFactor = k) and TES4's HDR006 gives k to the history
+    ///     (<see cref="ClassicAdaptWeighting.History" />: AdaptFactor = 1 - k; OB-SKYHDR B3). Live and repeated
+    ///     offscreen capture frames compute it from their actual frame delta plus <see cref="EyeAdaptSpeed" />;
+    ///     the pass itself supplies a no-history sentinel on the first frame. It also stabilizes the modern
+    ///     path's still-provisional sparse average against camera motion.
     /// </summary>
     public float AdaptFactor { get; init; }
+
+    /// <summary>Which ADAPT operand k weights (<see cref="ClassicAdaptWeighting" />); FO3/FNV's by default.</summary>
+    public ClassicAdaptWeighting AdaptWeighting { get; init; }
+
+    /// <summary>
+    ///     TES4: the effective WTHR HNAM+0x20 "LUM ramp no tex" value (authored &gt; 0, else the exe default 1.1 at
+    ///     0xB2C73C; lerped across a transition), which SKYTEX.pso multiplies into cloud RGB under HDR as Params.y
+    ///     (0x7BD6B6..0x7BD6ED; OB-SKYHDR stated approximation A-1). Other games leave it 0 and never read it.
+    /// </summary>
+    public float Tes4LumRampNoTex { get; init; }
 
     /// <summary>
     ///     Skyrim HDR's fast adapted-luminance factor for this frame. <see cref="AdaptFactor" /> carries
@@ -367,16 +404,19 @@ internal readonly record struct GpuTonemapSettings
     /// <summary>
     ///     TES4 engine-default HDR values. Semantics + field mapping recovered from the remaster-PDB
     ///     decompile of <c>Sky::UpdateHDRValues</c> (per-field "authored ≤ 0 → engine-default
-    ///     Setting" substitution); numeric defaults are the shipped <c>Oblivion_default.ini</c>
-    ///     <c>[BlurShaderHDR]</c> values — see
-    ///     <c>tools/GhidraProject/tes4_hdr_engine_defaults_decompiled.txt</c>. The bright-pass trio
-    ///     matches FNV (which inherited TES4's settings); TES4 differs on BlurRadius 4 (FNV 8),
+    ///     Setting" substitution, emulated in Oblivion.exe 0x540850: OB-SKYHDR H6); numeric defaults are the
+    ///     shipped <c>Oblivion_default.ini</c> <c>[BlurShaderHDR]</c> values and the exe's own Setting objects
+    ///     0xB06DE4..0xB06E64: see <c>tools/GhidraProject/tes4_hdr_engine_defaults_decompiled.txt</c>. The
+    ///     bright-pass trio matches FNV (which inherited TES4's settings); TES4 differs on BlurRadius 4 (FNV 8),
     ///     EyeAdaptSpeed 0.7, and UpperLumClamp 1.0. Cinematic grade is neutral — TES4 has no IMGS,
-    ///     so none of FNV's exterior tint/saturation may leak in.
+    ///     so none of FNV's exterior tint/saturation may leak in. HDR006 weights the HISTORY by k
+    ///     (<see cref="ClassicAdaptWeighting.History" />), and the LUM ramp no tex default is 1.1 (0xB2C73C).
     /// </summary>
     public static GpuTonemapSettings EngineTes4Defaults { get; } = new()
     {
         Mode = GpuTonemapMode.EngineFo3Fnv,
+        AdaptWeighting = ClassicAdaptWeighting.History,
+        Tes4LumRampNoTex = 1.1f,
         Exposure = 1f,
         EyeAdaptSpeed = 0.7f, // fEyeAdaptSpeed
         EmissiveMult = 1f, // fEmissiveHDRMult
@@ -401,6 +441,29 @@ internal readonly record struct GpuTonemapSettings
         // only for the FO3/FNV scene-light path, so stay neutral here.
         SunlightScale = 1f,
         GrassScale = 1f
+    };
+
+    /// <summary>
+    ///     TES4 interior HDR values: the exe's <c>[BlurShaderHDRInterior]</c> Setting objects 0xB06E6C..0xB06EA4
+    ///     (Oblivion_default.ini:473-481 agrees). Interiors read them through the getters 0x507060..0x5071C5, which
+    ///     select the +4 interior slots by [0xB43074], so a weather's HNAM never reaches an interior frame (OB-SKYHDR
+    ///     H7, confirmed for EyeAdaptSpeed, UpperLumClamp, TargetLum and BrightScale). BlurRadius 7 (getter
+    ///     0x5070E0), BlurPasses 1 (the blur loop's abs([0xB43224]) at 0x7BE849), EmissiveMult 1 (getter 0x507140)
+    ///     and BrightClamp 0.225 are read at their getters by the design review but not confirmed by the verifier,
+    ///     and the radius and emissive consumers are untraced (stated approximation A-10). BrightClamp and
+    ///     BrightScale, exterior and interior, pass through 0xB2C7A4, which one writer sets to 1.0 under HDR
+    ///     (0x6A6AA0); its order against the other four writers is Open (O-1).
+    /// </summary>
+    public static GpuTonemapSettings EngineTes4InteriorDefaults { get; } = EngineTes4Defaults with
+    {
+        EyeAdaptSpeed = 0.5f, // fEyeAdaptSpeed:BlurShaderHDRInterior
+        BlurRadius = 7f, // fBlurRadius:BlurShaderHDRInterior
+        BlurPasses = 1f, // iNumBlurpasses:BlurShaderHDRInterior
+        BrightScale = 2.25f, // fBrightScale:BlurShaderHDRInterior
+        BrightClamp = 0.225f, // fBrightClamp:BlurShaderHDRInterior
+        EmissiveMult = 1f, // fEmissiveHDRMult:BlurShaderHDRInterior
+        TargetLum = 1f, // fTargetLUM:BlurShaderHDRInterior
+        UpperLumClamp = 1f // fUpperLUMClamp:BlurShaderHDRInterior
     };
 
     public static GpuTonemapSettings GammaAcesDefaults { get; } = new()
@@ -617,6 +680,20 @@ internal readonly record struct GpuTonemapSettings
     internal static SceneSkyColorTransform ResolveSceneSkyColorTransform(
         GpuTonemapSettings settings, BethesdaGame game, bool hdrActive, bool isInterior)
     {
+        // Oblivion: under HDR the cloud pixel shader SKYTEX.pso multiplies RGB by Params.y, which 0x7BD6B6..0x7BD6ED
+        // sets to the weather's effective LUM ramp no tex (OB-SKYHDR stated approximation A-1). It depends on the
+        // game and the HDR gate only: a diagnostic display-operator override does not change this scene semantic.
+        // The read gate tests the HDR flag [0xB43070] alone, so no interior term: the clouds draw only where the
+        // exterior sky renders, and there the settings carry the exterior HNAM set (an interior that behaves like an
+        // exterior included). The atmosphere rows keep Scale 1 and Bias 0. With HDR off the engine's value is
+        // uninitialized (Open O-3).
+        if (game == BethesdaGame.Oblivion)
+        {
+            return hdrActive
+                ? new SceneSkyColorTransform(1f, 0f, settings.Tes4LumRampNoTex)
+                : SceneSkyColorTransform.Identity;
+        }
+
         if (!hdrActive || settings.ModernFamily is null)
         {
             return SceneSkyColorTransform.Identity;
@@ -705,6 +782,19 @@ internal readonly record struct GpuTonemapSettings
         if (settings.EyeAdaptSpeed <= 0f)
         {
             return settings;
+        }
+
+        if (settings.AdaptWeighting == ClassicAdaptWeighting.History)
+        {
+            // TES4 HDR006: A = k x history + (1 - k) x average, k = speed^clamp(15 dt, 0, 1) (OB-SKYHDR H1-H4, B3).
+            // The shader weights the current average, so it receives 1 - k. The speed is the effective HNAM value,
+            // unclamped (HDR006 has no clamp; 37 of 37 retail weathers lie in 0.3..0.9). dt = 0 gives 0: the
+            // history holds, as on the engine's paused frame. A speed of 1 or more holds it too (the shader
+            // saturates the weight; the engine's lrp would extrapolate: stated approximation A-9).
+            return settings with
+            {
+                AdaptFactor = 1f - MathF.Pow(settings.EyeAdaptSpeed, Math.Clamp(15f * deltaSeconds, 0f, 1f))
+            };
         }
 
         var speed = Math.Clamp(settings.EyeAdaptSpeed, 0.01f, 0.999f);
@@ -846,7 +936,7 @@ internal readonly record struct GpuTonemapSettings
         var settings = game switch
         {
             BethesdaGame.Morrowind => GammaAcesDefaults with { Mode = GpuTonemapMode.LegacyClamp },
-            BethesdaGame.Oblivion => ForOblivionWeather(null),
+            BethesdaGame.Oblivion => interior ? EngineTes4InteriorDefaults : ForOblivionWeather(null),
             BethesdaGame.Fallout3 or BethesdaGame.FalloutNewVegas =>
                 interior ? EngineInteriorDefaults : EngineExteriorDefaults,
             BethesdaGame.Skyrim => ModernNeutralDefaults(ImageSpaceModernFamily.Skyrim) with
@@ -861,13 +951,13 @@ internal readonly record struct GpuTonemapSettings
     }
 
     /// <summary>
-    ///     Oblivion HDR factory. TES4 has no IMGS cinematic grade (applying FNV's exterior tint was
-    ///     the source of the washed-out/olive image) and no interior/exterior HDR split — one
-    ///     engine-default Setting set covers both. <c>Sky::UpdateHDRValues</c> copies each active
-    ///     weather's HNAM float with a per-field "authored ≤ 0 → engine default" substitution, so an
-    ///     authored 0 never reaches the shader (a 0 BrightClamp turned the bright pass into an
-    ///     everything-pass — the bloomed, clipped "posterized" horizon). TES4's all-zero
-    ///     DefaultWeather placeholder falls out naturally: every field substitutes.
+    ///     Oblivion HDR factory for one exterior weather. TES4 has no IMGS cinematic grade (applying FNV's
+    ///     exterior tint was the source of the washed-out/olive image). <c>Sky::UpdateHDRValues</c> (0x540850)
+    ///     copies each active weather's HNAM float with a per-field "authored ≤ 0 → engine default"
+    ///     substitution, so an authored 0 never reaches the shader (a 0 BrightClamp turned the bright pass into
+    ///     an everything-pass, the bloomed, clipped "posterized" horizon). TES4's all-zero DefaultWeather
+    ///     placeholder falls out naturally: every field substitutes. Interiors and weather transitions go
+    ///     through <see cref="ForOblivion" />.
     /// </summary>
     public static GpuTonemapSettings ForOblivionWeather(WeatherHdr? hdr)
     {
@@ -875,6 +965,7 @@ internal readonly record struct GpuTonemapSettings
         if (hdr is null) return settings;
         return settings with
         {
+            Tes4LumRampNoTex = PositiveOr(hdr.LumRampNoTex, settings.Tes4LumRampNoTex),
             EyeAdaptSpeed = PositiveOr(hdr.EyeAdaptSpeed, settings.EyeAdaptSpeed),
             BlurRadius = PositiveOr(hdr.BlurRadius, settings.BlurRadius),
             BlurPasses = PositiveOr(hdr.BlurPasses, settings.BlurPasses),
@@ -884,6 +975,56 @@ internal readonly record struct GpuTonemapSettings
             BrightScale = PositiveOr(hdr.BrightScale, settings.BrightScale),
             BrightClamp = PositiveOr(hdr.BrightClamp, settings.BrightClamp)
         };
+    }
+
+    /// <summary>
+    ///     Oblivion HDR values for the frame (OB-SKYHDR H6, H7). An interior (BMT's <c>IsInterior &amp;&amp;
+    ///     !BehavesLikeExterior</c>, standing in for [0xB43074]: stated approximation A-7) takes
+    ///     <see cref="EngineTes4InteriorDefaults" />, never a weather's HNAM. An exterior takes each weather's
+    ///     effective fields (<see cref="ForOblivionWeather" />) and, during a transition (an outgoing weather
+    ///     exists), lerps every one of them as <c>outgoing + w x (current - outgoing)</c>, w the current weather's
+    ///     weight (0x540850 with Sky+0xD8; that Sky+0xD8 equals BMT's weather weight is Inferred). BlurPasses takes
+    ///     the current weather's count (the engine's int conversion of the lerped count is unread: stated
+    ///     approximation A-4). Diagnostic overrides stay the caller's (<see cref="ApplyOverrides" />).
+    /// </summary>
+    /// <param name="current">The current weather's HNAM, or null (the engine defaults).</param>
+    /// <param name="outgoing">The outgoing weather's HNAM, or null (the engine defaults).</param>
+    /// <param name="currentWeight">The current weather's weight, clamped to [0, 1]; non-finite counts as 1.</param>
+    /// <param name="interior">Whether the frame is an interior.</param>
+    /// <param name="transitionActive">Whether a weather transition is in progress (an outgoing weather exists).</param>
+    /// <returns>The frame's TES4 settings before the diagnostic overrides.</returns>
+    public static GpuTonemapSettings ForOblivion(
+        WeatherHdr? current, WeatherHdr? outgoing, float currentWeight, bool interior, bool transitionActive)
+    {
+        if (interior)
+        {
+            return EngineTes4InteriorDefaults;
+        }
+
+        var now = ForOblivionWeather(current);
+        if (!transitionActive)
+        {
+            return now;
+        }
+
+        var before = ForOblivionWeather(outgoing);
+        var w = float.IsFinite(currentWeight) ? Math.Clamp(currentWeight, 0f, 1f) : 1f;
+        return now with
+        {
+            EyeAdaptSpeed = LerpTransition(before.EyeAdaptSpeed, now.EyeAdaptSpeed, w),
+            BlurRadius = LerpTransition(before.BlurRadius, now.BlurRadius, w),
+            EmissiveMult = LerpTransition(before.EmissiveMult, now.EmissiveMult, w),
+            TargetLum = LerpTransition(before.TargetLum, now.TargetLum, w),
+            UpperLumClamp = LerpTransition(before.UpperLumClamp, now.UpperLumClamp, w),
+            BrightScale = LerpTransition(before.BrightScale, now.BrightScale, w),
+            BrightClamp = LerpTransition(before.BrightClamp, now.BrightClamp, w),
+            Tes4LumRampNoTex = LerpTransition(before.Tes4LumRampNoTex, now.Tes4LumRampNoTex, w)
+        };
+    }
+
+    private static float LerpTransition(float outgoing, float current, float currentWeight)
+    {
+        return outgoing + (currentWeight * (current - outgoing));
     }
 
     private static float PositiveOr(float authored, float engineDefault)
