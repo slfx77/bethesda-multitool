@@ -5,11 +5,12 @@ using BethesdaMultitool.Core.Formats.Nif.Parser;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Export;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Composition;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.NpcAssembly;
+using BethesdaMultitool.Core.Formats.Nif.Schema;
 using BethesdaMultitool.Core.Utils;
 
 namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Assembly;
 
-/// <summary>Prepares original Skyrim's sheathed Prn hierarchy, rigid scabbards and independently skinned bows.</summary>
+/// <summary>Prepares original Skyrim's sheathed Prn hierarchy, rigid scabbards, private-skinned bows and culled staffs.</summary>
 internal static class OriginalSkyrimWeaponAttachment
 {
     /// <summary>Resolves the original TESV subtype mount without loading a Fallout holster animation.</summary>
@@ -19,6 +20,16 @@ internal static class OriginalSkyrimWeaponAttachment
         if (weapon.AttachmentMode != WeaponAttachmentMode.HolsterPose)
         {
             throw new NotSupportedException("Original Skyrim weapon preparation requires the sheathed preview state.");
+        }
+        if (weapon.SkyrimWeaponType == OriginalSkyrimWeaponType.Staff)
+        {
+            // TESV AttachToParent 0049993A..00499981 culls slot39 while sheathed,
+            // including when the runtime Weapon node is absent. Source validation still runs in Add.
+            return new NpcWeaponCompositionPlan
+            {
+                WeaponVisual = weapon,
+                AttachmentSourceLabel = " (original Skyrim staff intentionally hidden while sheathed)"
+            };
         }
         var mount = ResolveSheathedNode(weapon.SkyrimWeaponType);
         var found = skeleton?.WeaponAttachmentBones?.TryGetValue(mount, out _) == true;
@@ -32,7 +43,7 @@ internal static class OriginalSkyrimWeaponAttachment
         };
     }
 
-    /// <summary>Returns the subtype's original sheathed mount; drawn, staff, crossbow and unrecognized policies remain explicit gaps.</summary>
+    /// <summary>Returns a visible sheathed mount; intentionally hidden staffs have no required mount, and drawn/crossbow policies remain unqualified.</summary>
     /// <exception cref="NotSupportedException">The subtype has no prepared sheathed attachment policy.</exception>
     internal static string ResolveSheathedNode(OriginalSkyrimWeaponType? type) => type switch
     {
@@ -46,7 +57,7 @@ internal static class OriginalSkyrimWeaponAttachment
         _ => throw new NotSupportedException($"Original Skyrim sheathed weapon subtype '{type}' is not prepared.")
     };
 
-    /// <summary>Loads the selected original NIF, retaining rigid or private-skin source transforms and identities.</summary>
+    /// <summary>Loads the selected original NIF, retaining its source identity even when a sheathed staff is intentionally hidden.</summary>
     /// <exception cref="InvalidDataException">A source or hierarchy is missing or malformed.</exception>
     /// <exception cref="NotSupportedException">The NIF revision, skin ownership, parent metadata or transform semantics are unsupported.</exception>
     internal static void Add(GlbScene scene, NpcWeaponCompositionPlan plan, MeshArchiveSet archives,
@@ -65,17 +76,27 @@ internal static class OriginalSkyrimWeaponAttachment
         {
             throw new NotSupportedException("Weapon model is not the supported original Skyrim LE NIF profile.");
         }
+        if (plan.WeaponVisual.SkyrimWeaponType == OriginalSkyrimWeaponType.Staff)
+        {
+            ValidateHiddenStaff(raw.Data, info);
+            return;
+        }
         var extracted = NifExportExtractor.Extract(raw.Data, info);
         Add(scene, raw.Data, info, extracted, path, plan.WeaponVisual.SkyrimWeaponType, bones);
     }
 
-    /// <summary>Attaches a validated rigid or private-skinned hierarchy and reparents a rigid Scb to its authored mount.</summary>
+    /// <summary>Attaches qualified rigid/private hierarchies, or validates then omits the native sheathed staff.</summary>
     /// <exception cref="InvalidDataException">The extracted hierarchy or source identity is invalid.</exception>
     /// <exception cref="NotSupportedException">Skin ownership, an alternate parent transform or the authored mount is unqualified.</exception>
     internal static void Add(GlbScene scene, byte[] data, NifInfo info,
         NifExportExtractor.ExtractedScene extracted, string path, OriginalSkyrimWeaponType? type,
         IReadOnlyDictionary<string, int> bones)
     {
+        if (type == OriginalSkyrimWeaponType.Staff)
+        {
+            ValidateHiddenStaff(data, info);
+            return;
+        }
         var mount = ResolveSheathedNode(type);
         if (!bones.TryGetValue(mount, out var attachment) || attachment < 0 || attachment >= scene.Nodes.Count)
         {
@@ -167,6 +188,116 @@ internal static class OriginalSkyrimWeaponAttachment
             mesh.SourceNifPath = path;
             scene.MeshParts.Add(new GlbMeshPart { Name = part.Name, NodeIndex = node, Submesh = mesh });
         }
+    }
+
+    /// <summary>Validates a complete original rigid staff before honoring native sheathed root culling.</summary>
+    /// <param name="data">Borrowed selected source bytes, never changed or retained.</param>
+    /// <param name="info">Metadata for those same original LE bytes.</param>
+    /// <exception cref="InvalidDataException">Source hierarchy, extra-data, transforms or geometry are incomplete or malformed.</exception>
+    /// <exception cref="NotSupportedException">The model needs an unqualified controller, skin, special child or parent route.</exception>
+    /// <remarks>TESV slot39 overrides a valid Prn with Weapon, then sets APP_CULLED even if that parent is absent.
+    /// Hidden geometry is still decoded and validated here; no destination object is published. Work and temporary
+    /// storage scale with the selected model. This does not admit casting, drawn staffs or private animation graphs.</remarks>
+    private static void ValidateHiddenStaff(byte[] data, NifInfo info)
+    {
+        var geometry = OriginalSkyrimAlternateTexturePolicy.GeometryOrder(data, info);
+        if (info.HasInlineStrings || geometry.Count == 0)
+            throw new NotSupportedException("Original staff culling requires a complete LE rigid model.");
+        var schema = NifSchema.LoadEmbedded();
+        var sourceNodes = new HashSet<int>();
+        for (var index = 0; index < info.Blocks.Count; index++)
+        {
+            var block = info.Blocks[index];
+            if (schema.Inherits(block.TypeName, "NiTimeController") || block.TypeName == "BSBehaviorGraphExtraData")
+                throw new NotSupportedException("Original staff controllers and private behavior require separate qualification.");
+            if (!schema.Inherits(block.TypeName, "NiObjectNET")) continue;
+            var offset = block.DataOffset + (block.TypeName == "BSLightingShaderProperty" ? 4 : 0);
+            var end = block.DataOffset + block.Size;
+            if (offset > end - 8) throw new InvalidDataException("Truncated original staff object header.");
+            var name = BinaryUtils.ReadInt32(data, offset, false);
+            if (name < -1 || name >= info.Strings.Count)
+                throw new InvalidDataException("Invalid original staff object name.");
+            if (BinaryUtils.ReadUInt32(data, offset + 4, false) > 100 ||
+                !NifBinaryCursor.SkipNiObjectNET(data, ref offset, end, false, false, info.BinaryVersion))
+                throw new InvalidDataException("Invalid original staff extra-data header.");
+            if (BinaryUtils.ReadInt32(data, offset - 4, false) != -1)
+                throw new NotSupportedException("Original staff NIF controllers require separate qualification.");
+            if (!schema.Inherits(block.TypeName, "NiAVObject")) continue;
+            var objectName = name < 0 ? null : info.Strings[name];
+            if (IsScabbard(objectName) || objectName is "##NifRound" or "##LightOn")
+                throw new NotSupportedException("Original staff scabbards and special visibility children are unqualified.");
+            if (offset > end - 60) throw new InvalidDataException("Truncated original staff transform.");
+            if ((BinaryUtils.ReadUInt32(data, offset, false) & 0x200) != 0)
+                throw new NotSupportedException("Original staff alternate parent transforms are unqualified.");
+            for (var component = 4; component < 56; component += 4)
+                if (!float.IsFinite(BinaryUtils.ReadFloat(data, offset + component, false)))
+                    throw new InvalidDataException("Original staff has a nonfinite source transform.");
+            if (block.TypeName is "NiNode" or "BSFadeNode")
+            {
+                sourceNodes.Add(index);
+                var childrenOffset = offset + 60;
+                if (childrenOffset > end - 4) throw new InvalidDataException("Truncated staff node children.");
+                var children = BinaryUtils.ReadUInt32(data, childrenOffset, false);
+                var effectsOffset = childrenOffset + 4L + children * 4L;
+                if (effectsOffset > end - 4 || BinaryUtils.ReadUInt32(data, (int)effectsOffset, false) != 0)
+                    throw new NotSupportedException("Original staff node effects are unqualified.");
+            }
+            else if (block.TypeName is not ("NiTriShape" or "NiTriStrips" or "BSLODTriShape"))
+                throw new NotSupportedException("Original staff requires ordinary rigid nodes and geometry.");
+        }
+        foreach (var index in geometry)
+            if (NifSceneGraphBlockReader.ParseShapeSkinInstanceRef(data, info.Blocks[index], info.BsVersion,
+                    info.BinaryVersion, false) != -1)
+                throw new NotSupportedException("Original staff skin ownership is unqualified.");
+
+        var extracted = NifExportExtractor.Extract(data, info,
+            sourceShapeVisibilityOverrides: geometry.ToDictionary(index => index, _ => true));
+        var roots = extracted.Nodes.Where(node => node.ParentBlockIndex is null).ToArray();
+        if (roots.Length != 1 || !sourceNodes.SetEquals(extracted.Nodes.Select(node => node.BlockIndex)) ||
+            extracted.Nodes.Select(node => node.BlockIndex).Distinct().Count() != extracted.Nodes.Count ||
+            extracted.MeshParts.Count != geometry.Count ||
+            !geometry.ToHashSet().SetEquals(extracted.MeshParts.Select(part => part.Submesh.SourceBlockIndex)) ||
+            extracted.MeshParts.Any(part => part.Skin is not null || part.ParentNodeBlockIndex is not { } parent ||
+                !sourceNodes.Contains(parent) || part.Submesh.Positions.Length == 0 || part.Submesh.Triangles.Length == 0 ||
+                part.Submesh.Positions.Any(value => !float.IsFinite(value))))
+            throw new InvalidDataException("Original staff extraction lost part of its authored rigid hierarchy.");
+        ValidateStaffParent(data, info, roots[0].BlockIndex);
+    }
+
+    /// <summary>Requires the unique valid root Prn that enters the native slot39 branch, without inventing its mount.</summary>
+    /// <param name="data">Borrowed original source bytes whose block extents and object headers have been validated.</param>
+    /// <param name="info">Matching original LE block and string metadata.</param>
+    /// <param name="root">The unique validated root node block index.</param>
+    /// <exception cref="InvalidDataException">An extra-data reference, name or Prn string value is malformed.</exception>
+    /// <exception cref="NotSupportedException">The root has no unique string Prn and cannot enter the qualified native staff branch.</exception>
+    /// <remarks>Linear in the bounded root extra-data list. A missing, nonstring or ambiguous Prn stays unsupported.</remarks>
+    private static void ValidateStaffParent(byte[] data, NifInfo info, int root)
+    {
+        var block = info.Blocks[root];
+        var offset = block.DataOffset + 4;
+        var count = BinaryUtils.ReadUInt32(data, offset, false);
+        offset += 4;
+        var seen = new HashSet<int>();
+        string? parent = null;
+        for (var index = 0; index < count; index++, offset += 4)
+        {
+            var reference = BinaryUtils.ReadInt32(data, offset, false);
+            if ((uint)reference >= (uint)info.Blocks.Count || !seen.Add(reference))
+                throw new InvalidDataException("Original staff root has an invalid or repeated extra-data reference.");
+            var extra = info.Blocks[reference];
+            if (extra.Size < 4) throw new InvalidDataException("Invalid original staff root extra data.");
+            var name = BinaryUtils.ReadInt32(data, extra.DataOffset, false);
+            if (name < -1 || name >= info.Strings.Count)
+                throw new InvalidDataException("Invalid original staff extra-data name.");
+            if (name < 0 || info.Strings[name] != "Prn") continue;
+            if (parent is not null || extra.TypeName != "NiStringExtraData" || extra.Size != 8)
+                throw new NotSupportedException("Original staff requires a unique string Prn.");
+            var value = BinaryUtils.ReadInt32(data, extra.DataOffset + 4, false);
+            if ((uint)value >= (uint)info.Strings.Count || string.IsNullOrWhiteSpace(info.Strings[value]))
+                throw new InvalidDataException("Invalid original staff Prn value.");
+            parent = info.Strings[value];
+        }
+        if (parent is null) throw new NotSupportedException("Original staff has no authored string Prn.");
     }
 
     /// <summary>Resolves the selected bow's own authored project through its root BGED metadata.</summary>

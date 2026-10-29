@@ -52,7 +52,7 @@ internal sealed class OriginalSkyrimInitialPosePreparation
     /// <param name="project">Owned parsed project and character sources with their resolved relative asset paths.</param>
     /// <param name="read">Reader that returns owned packfiles through the caller's existing source-selection policy.</param>
     /// <param name="adjustment">Qualified finite weapon-adjustment input in the inclusive range zero to one.</param>
-    /// <param name="rightHand">Neutral supported right-hand context: empty zero or a sheathed physical weapon subtype one through seven.</param>
+    /// <param name="rightHand">Neutral supported right-hand context: empty zero or a sheathed weapon subtype one through eight.</param>
     /// <param name="leftHand">Neutral supported left-hand context: zero or shield context ten.</param>
     /// <param name="token">Cancellation for source acquisition and subsequent traversal.</param>
     /// <param name="privateCharacter">Selects the character-owned rig without actor input overrides or timed continuation.</param>
@@ -66,7 +66,7 @@ internal sealed class OriginalSkyrimInitialPosePreparation
         _project = project;
         _read = read;
         _token = token;
-        if (!float.IsFinite(adjustment) || adjustment is < 0 or > 1 || rightHand is not (0 or 1 or 2 or 3 or 4 or 5 or 6 or 7) || leftHand is not (0 or 10))
+        if (!float.IsFinite(adjustment) || adjustment is < 0 or > 1 || rightHand is not (0 or 1 or 2 or 3 or 4 or 5 or 6 or 7 or 8) || leftHand is not (0 or 10))
         {
             throw new NotSupportedException("The initial pose requires qualified neutral hands and weapon adjustment.");
         }
@@ -258,6 +258,9 @@ internal sealed class OriginalSkyrimInitialPosePreparation
             SetInt("iSyncIdleLocomotion", 0); SetInt("iIsInSneak", 0); SetInt("iSyncTurnState", 1);
             SetInt("iRightHandType", _rightHand); SetInt("iLeftHandType", _leftHand);
             SetReal("weapAdj", _adjustment);
+            if (_rightHand == 8 && (!_variables.TryGetValue("IsCastingRight", out var casting) ||
+                                    casting.Type != 0 || casting.Bits != 0))
+                throw new NotSupportedException("The original staff preview requires an authored noncasting startup context.");
         }
         var previousInstance = _graphInstance;
         _graphInstance = ++_nextGraphInstance;

@@ -141,8 +141,8 @@ public sealed class OriginalSkyrimWeaponTests
             WeaponVisual = new WeaponVisual
             {
                 IsVisible = true,
-                MeshPath = "staff.nif",
-                SkyrimWeaponType = OriginalSkyrimWeaponType.Staff,
+                MeshPath = "crossbow.nif",
+                SkyrimWeaponType = OriginalSkyrimWeaponType.Crossbow,
                 AttachmentMode = WeaponAttachmentMode.HolsterPose
             }
         };
