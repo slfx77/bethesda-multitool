@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.Globalization;
+using BethesdaMultitool.Core.Formats.Redguard;
 using BethesdaMultitool.Core.Formats.Xngine;
 using BethesdaMultitool.Core.Modeling.Xngine;
 using Slfx77.Multitool.Core.Assets;
@@ -13,17 +14,20 @@ namespace BethesdaMultitool.Core.Modeling.Redguard;
 ///     declared byte areas, independently of what the reader builds: <c>header</c>, <c>frame-block</c> (the six-dword
 ///     preamble), <c>frame-table</c>, <c>frame-table:fourth-dwords</c> on a four-dword table, one <c>plane:{k}</c> per
 ///     plane, per frame <c>frame:{i}:points</c>, <c>frame:{i}:normals</c> and <c>frame:{i}:plane-data</c>, and
-///     <c>unaccounted</c> when the tiling leaves the one declared region. No element is Dropped.
+///     <c>cell-index</c> when the tiling leaves the one declared region (the face query's cell index, C5). No element is
+///     Dropped.
 /// </summary>
 /// <remarks>
 ///     Classifications: the header, the frame table (its three offsets per frame) and every frame's point block are
-///     Typed (the keyframe is the base geometry, later blocks the morph targets; when a point reaches no vertex, every
-///     point block's classification says so and names the <c>bmt.redguard.3dc.unreferenced-points</c> row that keeps
-///     their stored values, <see cref="UnreferencedPointsReason" />, slice-6 review finding 2); a plane is Typed
-///     unless it yields no triangle (none on retail), then NativeOnly with the <c>.3D</c> reason; the preamble, the
-///     fourth frame-table dword, every normal and plane-data block and the unaccounted region are NativeOnly, carried
-///     by the <c>bmt.redguard.3dc.*</c> rows. The largest retail file (228 frames, 881 planes at most) stays far below
-///     <see cref="ModelSourceCoverage.MaximumElements" />.
+///     Typed (frame 0 is the base geometry, later blocks the morph targets, or for a still its one frame; when a point
+///     reaches no vertex, every point block's classification says so and names the
+///     <c>bmt.redguard.3dc.unreferenced-points</c> row that keeps their stored values, <see cref="UnreferencedPointsReason" />);
+///     a plane is Typed unless it yields no triangle (none on retail), then NativeOnly with the <c>.3D</c> reason; every
+///     normal block is Typed (decoded, R3; the morphing document's primitives are Flat, decision D4, and a still lights
+///     with its frame's normals); a plane-data block is Typed when the recovered UV words reproduce some textured plane
+///     on it (R5), else NativeOnly; the preamble, the stale fourth frame-table dword (C4) and the cell index are
+///     NativeOnly, carried by the <c>bmt.redguard.3dc.*</c> rows. The largest retail file (228 frames, 881 planes at
+///     most) stays far below <see cref="ModelSourceCoverage.MaximumElements" />.
 /// </remarks>
 internal static class Redguard3DcModelCoverage
 {
@@ -39,8 +43,8 @@ internal static class Redguard3DcModelCoverage
     /// <summary>The fourth frame-table dwords of a four-dword table.</summary>
     public const string FourthDwordsElement = "frame-table:fourth-dwords";
 
-    /// <summary>The unaccounted region.</summary>
-    public const string UnaccountedElement = "unaccounted";
+    /// <summary>The cell index: the one region the tiling leaves (C5; the "unaccounted" region until RG-3DC).</summary>
+    public const string CellIndexElement = "cell-index";
 
     /// <summary>The element kind of the header.</summary>
     public const string HeaderKind = "redguard.3dc.header";
@@ -66,38 +70,47 @@ internal static class Redguard3DcModelCoverage
     /// <summary>The element kind of a frame's plane-data block.</summary>
     public const string FramePlaneDataKind = "redguard.3dc.frame-plane-data";
 
-    /// <summary>The element kind of the unaccounted region.</summary>
-    public const string UnaccountedKind = "redguard.3dc.unaccounted";
+    /// <summary>The element kind of the cell index.</summary>
+    public const string CellIndexKind = "redguard.3dc.cell-index";
 
     /// <summary>The reason of the preamble.</summary>
     public const string FrameBlockReason =
-        "frame-block preamble dwords 1, 3, 4 and 5 undecoded (dword 0 is the frame-table offset, dword 2 the " +
-        "unaccounted length); kept in bmt.redguard.3dc.preamble";
+        "the frame-block preamble (C1: table offset, plane-list length, cell-index length, flags, key frame, the " +
+        "largest delta, the compressed byte and the delta shift; dword 5's low word undecoded); kept in " +
+        "bmt.redguard.3dc.preamble";
 
     /// <summary>The reason of the fourth frame-table dwords.</summary>
     public const string FourthDwordsReason =
-        "the fourth frame-table dword is undecoded (on the 2,218 retail wide records it equals no block offset); kept " +
-        "in bmt.redguard.3dc.frames";
+        "stale (C4): no reader RG.EXE runs on a .3DC reads a wide record's fourth dword, and 0x36D130 never writes it; " +
+        "kept in bmt.redguard.3dc.frames";
 
     /// <summary>The reason of a wide file's normal block.</summary>
     public const string WideNormalsReason =
-        "authored per-pose plane normals (int32 triples, lengths up to about 258: 69,656 of 1,030,183 retail " +
-        "plane-frames exceed 256); Flat shading derives the directions from " +
-        "each pose instead (they agree at cos >= 0.9999 on 997,906 of 1,030,183 retail plane-frames; 15 point the " +
-        "opposite way); kept in bmt.redguard.3dc.frames";
+        "decoded per-pose plane normals (R3: int32 triples verbatim); the morphing document's primitives are Flat " +
+        "(decision D4) and a still lights with its frame's normals rescaled to unit length";
 
     /// <summary>The reason of a narrow file's normal block.</summary>
     public const string NarrowNormalsReason =
-        "4-byte per-plane frame records undecoded (no tried decoding matches); kept in bmt.redguard.3dc.frames";
+        "decoded per-pose plane normals (R3: one u32 a plane of three sign-extended 10-bit fields, x bits 20..29); the " +
+        "morphing document's primitives are Flat (decision D4) and a still lights with its frame's normals rescaled to " +
+        "unit length";
 
-    /// <summary>The reason of a frame's plane-data block.</summary>
+    /// <summary>The reason of a frame's plane-data block no recovered word reproduces.</summary>
     public const string PlaneDataReason =
-        "per-frame plane-data records (24 bytes per plane wide, 12 narrow) undecoded; kept in bmt.redguard.3dc.frames";
+        "the frame's u and v gradients (R3), which the recovered UV words reproduce on none of its textured planes; kept " +
+        "in bmt.redguard.3dc.frames";
 
-    /// <summary>The reason of the unaccounted region.</summary>
-    public const string UnaccountedReason =
-        "the one region the frame block declares (preamble dword 2) and the tiling leaves, undecoded; kept in " +
-        "bmt.redguard.3dc.unaccounted";
+    /// <summary>The reason of the cell index.</summary>
+    public const string CellIndexReason =
+        "the face query's cell index (C5, header +0x1C), decoded in bmt.redguard.3dc.cell-index; never drawn";
+
+    /// <summary>The reason of a plane-data block the recovered words reproduce (R5).</summary>
+    public static string PlaneDataTypedReason(int reproduced, int valid)
+    {
+        return string.Create(CultureInfo.InvariantCulture,
+            $"the frame's u and v gradients (R3), reproduced by the recovered UV words on {reproduced} of {valid} " +
+            $"textured planes with a basis; they give the UVs (R6)");
+    }
 
     /// <summary>
     ///     The reason every Typed point block carries when <paramref name="count" /> points reach no vertex (slice-6 review
@@ -111,7 +124,7 @@ internal static class Redguard3DcModelCoverage
             $"triangle) are kept with their stored values in {Redguard3DcModelNativeState.UnreferencedPointsKind}");
     }
 
-    /// <summary>The elements besides the planes and the frames: header, preamble, table, fourth dwords, unaccounted.</summary>
+    /// <summary>The elements besides the planes and the frames: header, preamble, table, fourth dwords, cell index.</summary>
     public const int FixedElements = 5;
 
     /// <summary>The elements per frame: points, normals, plane data.</summary>
@@ -138,7 +151,7 @@ internal static class Redguard3DcModelCoverage
     /// <summary>
     ///     The independent census of a file: <paramref name="bytes" /> is the whole file (its header supplies the plane
     ///     and frame counts, its frame table the record width), <paramref name="tiling" /> the tiling of its declared
-    ///     areas, whose one gap is the unaccounted region.
+    ///     areas, whose one gap is the cell index.
     /// </summary>
     public static IReadOnlyList<ModelSourceElement> Census(ReadOnlySpan<byte> bytes, ByteAreaTiling tiling)
     {
@@ -174,7 +187,7 @@ internal static class Redguard3DcModelCoverage
 
         if (tiling.Gaps.Count > 0)
         {
-            elements.Add(new ModelSourceElement(UnaccountedElement, UnaccountedKind));
+            elements.Add(new ModelSourceElement(CellIndexElement, CellIndexKind));
         }
 
         return elements;
@@ -182,18 +195,22 @@ internal static class Redguard3DcModelCoverage
 
     /// <summary>
     ///     Classifies every element of <paramref name="census" />: a plane by <paramref name="planes" /> (one entry per
-    ///     plane), a normal block by the frame width (<paramref name="wide" />), a point block with
-    ///     <see cref="UnreferencedPointsReason" /> when <paramref name="unreferencedPoints" /> is positive, everything else
-    ///     by its kind (see the type remarks).
+    ///     plane), a normal block by the frame width, a plane-data block by the recovered words' reproduction on its frame
+    ///     (<paramref name="words" />), a point block with <see cref="UnreferencedPointsReason" /> when
+    ///     <paramref name="unreferencedPoints" /> is positive, everything else by its kind (see the type remarks).
     /// </summary>
     /// <exception cref="InvalidDataException">The census names a plane the triangulation does not describe.</exception>
     public static IReadOnlyList<ModelSourceClassification> Classify(IReadOnlyList<ModelSourceElement> census,
-        IReadOnlyList<XnGineTriangulatedPlane> planes, bool wide, int unreferencedPoints)
+        IReadOnlyList<XnGineTriangulatedPlane> planes, Redguard3DcFile file, Redguard3DcUvWords words,
+        int unreferencedPoints)
     {
         ArgumentNullException.ThrowIfNull(census);
         ArgumentNullException.ThrowIfNull(planes);
+        ArgumentNullException.ThrowIfNull(file);
+        ArgumentNullException.ThrowIfNull(words);
         var rows = new List<ModelSourceClassification>(census.Count);
         var ordinal = 0;
+        var planeDataFrame = 0;
         var pointsReason = unreferencedPoints > 0 ? UnreferencedPointsReason(unreferencedPoints) : null;
         foreach (var element in census)
         {
@@ -205,14 +222,19 @@ internal static class Redguard3DcModelCoverage
                     pointsReason),
                 FrameBlockKind => NativeOnly(element, FrameBlockReason),
                 FourthDwordsKind => NativeOnly(element, FourthDwordsReason),
-                FrameNormalsKind => NativeOnly(element, wide ? WideNormalsReason : NarrowNormalsReason),
-                FramePlaneDataKind => NativeOnly(element, PlaneDataReason),
+                FrameNormalsKind => new ModelSourceClassification(element.Identity, ModelSourceCoverageKind.Typed,
+                    file.WideFrames ? WideNormalsReason : NarrowNormalsReason),
+                FramePlaneDataKind => ClassifyPlaneData(element, words, planeDataFrame),
                 PlaneKind => ClassifyPlane(element, ordinal < planes.Count ? planes[ordinal] : null),
-                _ => NativeOnly(element, UnaccountedReason)
+                _ => NativeOnly(element, CellIndexReason)
             });
             if (element.Kind == PlaneKind)
             {
                 ordinal++;
+            }
+            else if (element.Kind == FramePlaneDataKind)
+            {
+                planeDataFrame++;
             }
         }
 
@@ -221,21 +243,37 @@ internal static class Redguard3DcModelCoverage
 
     /// <summary>
     ///     Builds the coverage of one file: its census and classifications (<paramref name="unreferencedPoints" />, the
-    ///     count of points no primitive vertex names, only shapes the point blocks' reason).
+    ///     count of points no primitive vertex names, only shapes the point blocks' reason; <paramref name="stillFrame" />
+    ///     names the frame a still draws, recorded in the evidence).
     /// </summary>
     public static ModelSourceCoverage Build(AssetReference source, ReadOnlySpan<byte> bytes, ByteAreaTiling tiling,
-        IReadOnlyList<XnGineTriangulatedPlane> planes, bool wide, int unreferencedPoints,
-        CancellationToken cancellationToken)
+        IReadOnlyList<XnGineTriangulatedPlane> planes, Redguard3DcFile file, Redguard3DcUvWords words,
+        int unreferencedPoints, int? stillFrame, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(source);
         var census = Census(bytes, tiling);
+        var drawn = stillFrame is { } frame
+            ? string.Create(CultureInfo.InvariantCulture, $"; frame {frame} drawn as a still")
+            : string.Empty;
         var evidence = string.Create(CultureInfo.InvariantCulture,
             $"Redguard .3DC census: the 64-byte header, the frame-block preamble, the frame table (and its fourth dwords " +
             $"on a four-dword table), one element per plane of the header's plane count ({planes.Count}), three blocks " +
             $"per frame of the header's frame count, and the one region the tiling of the {tiling.Length}-byte file " +
-            $"leaves ({tiling.Gaps.Count} range(s))");
-        return new ModelSourceCoverage(source, evidence, census, Classify(census, planes, wide, unreferencedPoints),
+            $"leaves ({tiling.Gaps.Count} range(s)), the face query's cell index{drawn}");
+        return new ModelSourceCoverage(source, evidence, census, Classify(census, planes, file, words, unreferencedPoints),
             cancellationToken);
+    }
+
+    /// <summary>A plane-data block's classification: Typed when the recovered words reproduce a textured plane on it.</summary>
+    private static ModelSourceClassification ClassifyPlaneData(ModelSourceElement element, Redguard3DcUvWords words,
+        int frame)
+    {
+        var valid = frame < words.ValidByFrame.Count ? words.ValidByFrame[frame] : 0;
+        var reproduced = frame < words.ReproducedByFrame.Count ? words.ReproducedByFrame[frame] : 0;
+        return reproduced > 0
+            ? new ModelSourceClassification(element.Identity, ModelSourceCoverageKind.Typed,
+                PlaneDataTypedReason(reproduced, valid))
+            : NativeOnly(element, PlaneDataReason);
     }
 
     /// <summary>A NativeOnly classification with its reason.</summary>

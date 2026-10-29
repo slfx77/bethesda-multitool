@@ -127,7 +127,10 @@ internal static class ClassicLevelPreviewSource
     ///     Where <c>ARCH3D.BSA</c>, <c>TEXTURE.nnn</c>, <c>3D.BSA</c> and <c>BSI.BSA</c> are read from, or null
     ///     to resolve it through <see cref="ClassicCompanionDirectory.ArchiveDirectory" />.
     /// </param>
-    /// <param name="cancellationToken">Observed before and after assembly.</param>
+    /// <param name="cancellationToken">
+    ///     Observed before and after assembly, and during a Redguard level's assembly by its mesh library (each loose
+    ///     <c>.3DC</c>'s UV-word recovery included).
+    /// </param>
     /// <returns>The scene, or null when the node is not a level or resolves no geometry.</returns>
     internal static BethesdaViewerScene? TryLoadFrom(
         AssetBrowseSession session, AssetNode node, string? archiveDirectory, CancellationToken cancellationToken)
@@ -163,7 +166,7 @@ internal static class ClassicLevelPreviewSource
             var mapFile = ClassicCompanionDirectory.LooseFilePath(session, node);
             var instances = Assemble(
                 bytes, node.Name, sourceDirectory, mapFile, archives, generated, notes, out var textureFor,
-                out var frame);
+                out var frame, cancellationToken);
             if (instances.Count == 0)
             {
                 return null;
@@ -207,13 +210,15 @@ internal static class ClassicLevelPreviewSource
     private static IReadOnlyList<XnGineMeshInstance> Assemble(
         byte[] bytes, string name, string sourceDirectory, string? mapFile, string archiveDirectory,
         Dictionary<string, DecodedTexture> generated, List<string> notes,
-        out Func<int, int, XnGineViewerTexture?>? textureFor, out XnGineGlbFrame frame)
+        out Func<int, int, XnGineViewerTexture?>? textureFor, out XnGineGlbFrame frame,
+        CancellationToken cancellationToken)
     {
         textureFor = null;
         frame = XnGineGlbFrame.HalfTurnAboutX;
         if (RedguardRgmFile.IsRgmFile(bytes))
         {
-            return AssembleRedguard(bytes, name, mapFile, sourceDirectory, generated, notes, out textureFor);
+            return AssembleRedguard(bytes, name, mapFile, sourceDirectory, generated, notes, out textureFor,
+                cancellationToken);
         }
 
         // Arena .MIF, or a compressed .RMD wilderness chunk: a voxel level, built (not placed) by
@@ -386,7 +391,8 @@ internal static class ClassicLevelPreviewSource
     ///     <see cref="RedguardSceneAssembler" />, textured through <c>3dart\TEXTURE.nnn</c> (or the
     ///     3dfx <c>fxart</c> when the install is Disc 1's), the same route <c>classic level export</c>
     ///     takes. What the CLI reports about an approximated mesh (an empty ROB placeholder drawn from its
-    ///     loose <c>.3DC</c> in keyframe pose, <see cref="RedguardLevelAssembly.LooseKeyframeNote" />) and
+    ///     loose <c>.3DC</c> at frame 0, <see cref="RedguardLevelAssembly.LooseKeyframeNote" />), about the actors drawn
+    ///     as stills of their RAGR rest frame (<see cref="RedguardLevelAssembly.ActorNote" />) and
     ///     about a flat drawn with RG.EXE's 16-bit size wrap (<see cref="RedguardFlatAssembly.WrappedScaleNote" />)
     ///     goes into <paramref name="notes" />, so the pane shows the same line.
     ///     <para>
@@ -400,7 +406,7 @@ internal static class ClassicLevelPreviewSource
     private static IReadOnlyList<XnGineMeshInstance> AssembleRedguard(
         byte[] bytes, string name, string? mapFile, string sourceDirectory,
         Dictionary<string, DecodedTexture> generated, List<string> notes,
-        out Func<int, int, XnGineViewerTexture?>? textureFor)
+        out Func<int, int, XnGineViewerTexture?>? textureFor, CancellationToken cancellationToken)
     {
         textureFor = null;
         var dataRoot = (mapFile is null ? null : RedguardLevelLoader.FindDataRoot(mapFile))
@@ -410,7 +416,7 @@ internal static class ClassicLevelPreviewSource
             return [];
         }
 
-        using var level = RedguardLevelLoader.Load(bytes, name, dataRoot);
+        using var level = RedguardLevelLoader.Load(bytes, name, dataRoot, cancellationToken: cancellationToken);
         if (level.Scene.Instances.Count == 0)
         {
             return [];
@@ -419,6 +425,11 @@ internal static class ClassicLevelPreviewSource
         if (level.LooseKeyframeNote is { } looseNote)
         {
             notes.Add(looseNote);
+        }
+
+        if (level.ActorNote is { } actorNote)
+        {
+            notes.Add(actorNote);
         }
 
         if (level.Flats.WrappedScaleNote is { } wrappedNote)

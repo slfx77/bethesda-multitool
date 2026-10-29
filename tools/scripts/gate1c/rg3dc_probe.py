@@ -1,23 +1,15 @@
 # SPDX-License-Identifier: 0BSD
-"""Gate-1c hop A7 oracle: independent Redguard ``.3DC`` decoding.
+"""Independent gate-1c RG-3DC layout and expander oracle (C1/C2/C5).
 
-Restates the layout from the cut-1c plan (sections 0.2, 4 and 6.1) and the planning census
-receipts; shares no code with BMT's C# readers. A ``.3DC`` is a 64-byte ``.3D``-shaped header, a
-frame block at header +20 whose dword 0 is the frame-table offset and dword 2 the length of the
-one unaccounted region, a frame table of ``frame_count`` records of 3 dwords (narrow) or 4 (wide),
-the plane list at header +60, and per frame a points block, a normals block and a plane-data
-block. Acceptance is EXACT TILING: for exactly one width, the declared blocks plus the header,
-frame block, frame table and plane list cover the file with at most one gap of exactly the
-declared unaccounted length.
-
-Poses: frame 0 (the keyframe) is int32 triples; later frames are int32 triples on wide files and
-int16 DELTAS ADDED TO THE KEYFRAME on narrow files, never accumulated frame to frame. The kept
-corner rule for the reader is pose independent: a corner is kept when the reference corner test
-keeps it in at least one pose.
-
-The trap this oracle also demonstrates (plan slice 2): a ``.3DC`` walks as a static ``.3D``
-without error, but the header's +48/+52/+24 offsets are frame 1's on wide files and point at no
-frame on narrow files, so the points such a walk returns are WRONG.
+The original-RG.EXE evidence in RG-3DC/verify/VERDICT.md selects width from
+preamble word+0xC bit0, requires the corresponding table stride and exact tiling,
+and expands narrow frame f from full-int32 frame K (word+0xE) plus signed-int16
+values shifted by byte+0x17, with int32 wrap. Wide frames are verbatim. Frame0
+remains the portable animated document's initial pose, even when K differs.
+The sole gap is retained raw and decoded descriptively as the header+0x1C cell
+index, which may precede or follow frame blocks. Malformed cell contents do not
+become accepted decoded records. Pose-union triangulation remains unchanged.
+No BMT assembly or production output supplies expected values.
 """
 
 import struct
@@ -54,7 +46,7 @@ def _tiling(blocks, length, unaccounted):
     """Exact-tiling check: blocks must fit, must not overlap, and must leave at most one gap of
     exactly the declared unaccounted length."""
     for start, end in blocks:
-        if start < 0 or end > length:
+        if start < 0 or end < start or end > length:
             return {"ok": False, "why": f"block {start}..{end} outside {length}"}
     ordered = sorted(blocks)
     cursor = 0
@@ -89,53 +81,102 @@ def parse(b):
     preamble = [_i32(b, fbo + 4 * i) for i in range(6)]
     table_offset = preamble[0]
     unaccounted = preamble[2]
+    flags, key = struct.unpack_from('<HH', b, fbo + 12)
+    shift = b[fbo + 23]
+    wide = not (flags & 1)
+    if unaccounted < 0 or (not wide and (key >= fc or shift > 31)):
+        raise ProbeError('invalid cell-index length, narrow keyframe, or delta shift')
     if table_offset < 0 or table_offset > plo or plo > n:
         raise ProbeError("frame table does not precede the plane list")
     span = plo - table_offset
     if span % (4 * fc):
         raise ProbeError("frame table is not whole records")
     record_dwords = span // (4 * fc)
-    if record_dwords not in (NARROW_RECORD_DWORDS, WIDE_RECORD_DWORDS):
-        raise ProbeError(f"record of {record_dwords} dwords")
+    declared = WIDE_RECORD_DWORDS if wide else NARROW_RECORD_DWORDS
+    if record_dwords != declared:
+        raise ProbeError(f"flag-declared {declared}-dword records disagree with table stride {record_dwords}")
     table = []
     for i in range(fc):
         o = table_offset + i * record_dwords * 4
         table.append([_i32(b, o + 4 * d) for d in range(record_dwords)])
     planes, plane_list_end = walk_planes(b, h, 8)
-    results = {}
-    for wide in (True, False):
-        blocks = [(0, 64), (fbo, plo), (plo, plane_list_end)]
-        for i, record in enumerate(table):
-            points_offset, normals_offset, plane_data_offset = record[0], record[1], record[2]
-            point_bytes = 12 if (i == 0 or wide) else 6
-            blocks.append((points_offset, points_offset + pc * point_bytes))
-            blocks.append((normals_offset, normals_offset + plc * (12 if wide else 4)))
-            blocks.append((plane_data_offset, plane_data_offset + plc * (24 if wide else 12)))
-        results["wide" if wide else "narrow"] = _tiling(blocks, n, unaccounted)
-    tiled = [k for k, v in results.items() if v["ok"]]
-    if len(tiled) != 1:
-        raise ProbeError("tiling accepts " + (" and ".join(tiled) if tiled else "neither width")
-                         + ": " + "; ".join(f"{k}: {v.get('why', 'ok')}" for k, v in results.items()))
-    width = tiled[0]
-    declared = {"wide": WIDE_RECORD_DWORDS, "narrow": NARROW_RECORD_DWORDS}[width]
-    if record_dwords != declared:
-        raise ProbeError(f"{record_dwords}-dword records but {width} tiling")
-    keyframe = _read_points(b, table[0][0], pc)
-    poses = [keyframe]
-    for i in range(1, fc):
-        if width == "wide":
+    blocks = [(0, 64), (fbo, plo), (plo, plane_list_end)]
+    for i, record in enumerate(table):
+        points_offset, normals_offset, plane_data_offset = record[0], record[1], record[2]
+        point_bytes = 12 if (i == key or wide) else 6
+        blocks.append((points_offset, points_offset + pc * point_bytes))
+        blocks.append((normals_offset, normals_offset + plc * (12 if wide else 4)))
+        blocks.append((plane_data_offset, plane_data_offset + plc * (24 if wide else 12)))
+    tiling = _tiling(blocks, n, unaccounted)
+    if not tiling['ok']:
+        raise ProbeError('flag-declared layout does not tile: ' + tiling['why'])
+    width = 'wide' if wide else 'narrow'
+    keyframe = _read_points(b, table[0 if wide else key][0], pc)
+    poses = []
+    for i in range(fc):
+        if wide or i == key:
             poses.append(_read_points(b, table[i][0], pc))
         else:
             o = table[i][0]
-            poses.append([(keyframe[j][0] + struct.unpack_from("<h", b, o + 6 * j)[0],
-                           keyframe[j][1] + struct.unpack_from("<h", b, o + 6 * j + 2)[0],
-                           keyframe[j][2] + struct.unpack_from("<h", b, o + 6 * j + 4)[0])
+            poses.append([tuple(signed32(keyframe[j][axis] + (delta << shift))
+                                for axis, delta in enumerate(struct.unpack_from('<hhh', b, o + 6 * j)))
                           for j in range(pc)])
-    gap = results[width]["gap"]
+    gap = tiling['gap']
     return {"header": h, "preamble": preamble, "table": table, "record_dwords": record_dwords,
             "width": width, "frame_count": fc, "point_count": pc, "plane_count": plc,
             "planes": planes, "plane_list_end": plane_list_end, "poses": poses,
-            "unaccounted": unaccounted, "gap": gap, "payload_sha256": sha256_hex(b)}
+            "unaccounted": unaccounted, "gap": gap, "payload_sha256": sha256_hex(b),
+            "flags": flags, "key_frame": key, "key_frame_applied": 0 if wide else key, "delta_shift": shift,
+            "absolute_targets": wide or key != 0 or shift != 0,
+            "cell_index": cell_index(b, h, planes, gap)}
+
+
+def signed32(value):
+    value &= 0xffffffff
+    return value - (1 << 32) if value & 0x80000000 else value
+
+
+def decoded_normals(b, parsed, frame):
+    """C2: signed 10-bit XYZ on narrow frames; verbatim int32 on wide frames."""
+    offset = parsed['table'][frame][1]
+    if parsed['width'] == 'wide':
+        return _read_points(b, offset, parsed['plane_count'])
+    result = []
+    for k in range(parsed['plane_count']):
+        word = struct.unpack_from('<I', b, offset + 4 * k)[0]
+        result.append(tuple(((word >> shift) & 1023) - (1024 if (word >> shift) & 512 else 0)
+                            for shift in (20, 10, 0)))
+    return result
+
+
+def cell_index(b, header, planes, gap):
+    """C5 descriptive decode. Malformed content remains raw, never silently discarded."""
+    if gap is None:
+        return None
+    start, length = gap
+    result = {'decoded': False, 'declaredCount': header['object_data_count'], 'cells': []}
+    if header['object_data_offset'] != start:
+        return result
+    plane_starts, position = set(), 0
+    for plane in planes:
+        plane_starts.add(position)
+        position += 8 + 8 * plane['count']
+    position, end = start, start + length
+    cells = []
+    while position < end:
+        if end - position < 18:
+            return result
+        x, y, z, size, count = struct.unpack_from('<iiiiH', b, position)
+        next_position = position + 18 + 6 * count
+        if next_position > end:
+            return result
+        entries = [list(struct.unpack_from('<iH', b, position + 18 + 6 * k)) for k in range(count)]
+        if any(entry[0] not in plane_starts for entry in entries):
+            return result
+        cells.append({'x': x, 'y': y, 'z': z, 'size': size, 'entries': entries})
+        position = next_position
+    result.update(decoded=True, cells=cells, entries=sum(len(c['entries']) for c in cells))
+    return result
 
 
 def _read_points(b, offset, count):
@@ -145,7 +186,7 @@ def _read_points(b, offset, count):
 
 def narrow_deltas(b, parsed, frame):
     """The raw int16 delta triples of one narrow frame (frame >= 1), for bit-flip detection."""
-    if parsed["width"] != "narrow":
+    if parsed["width"] != "narrow" or frame == parsed['key_frame_applied']:
         raise ProbeError("not a narrow file")
     o = parsed["table"][frame][0]
     pc = parsed["point_count"]

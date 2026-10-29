@@ -107,8 +107,15 @@ internal sealed class RedguardRgmFile
     /// <summary><c>MPSZ</c> mesh bounding-size rows.</summary>
     public IReadOnlyList<RedguardRgmMeshSize> MeshSizes { get; private set; } = [];
 
-    /// <summary><c>RAAN</c> animation-mesh entries, in object order.</summary>
+    /// <summary><c>RAAN</c> animation-mesh entries, in object order (read as before, walking each object's count).</summary>
     public IReadOnlyList<RedguardRgmAnimationMesh> AnimationMeshes { get; private set; } = [];
+
+    /// <summary>
+    ///     The animation table over <c>RAHD</c>, <c>RAAN</c> and <c>RAGR</c> (<see cref="RedguardRgmAnimations" />): every
+    ///     animated object's meshes, groups and rest frame (RG-3DC). A table that does not tile is kept refused with its
+    ///     reason and never thrown, so the map still reads.
+    /// </summary>
+    public RedguardRgmAnimationTable Animations { get; private set; } = new([], null);
 
     /// <summary><c>WDNM</c> AI navigation graphs.</summary>
     public IReadOnlyList<RedguardRgmNavigationMap> NavigationMaps { get; private set; } = [];
@@ -158,6 +165,8 @@ internal sealed class RedguardRgmFile
         file.Objects = ReadObjects(span, objectTable, Payload(span, byTag, "RANM"), Payload(span, byTag, "RASB"),
             strings, name);
         file.AnimationMeshes = ReadAnimationMeshes(Payload(span, byTag, "RAAN"), file.Objects, name);
+        file.Animations = RedguardRgmAnimations.Read(Payload(span, byTag, "RAHD"), Payload(span, byTag, "RAAN"),
+            Payload(span, byTag, "RAGR"), CancellationToken.None);
         file.Placements = ReadPlacements(Payload(span, byTag, "MPOB"), name);
         file.StaticMeshes = ReadStaticMeshes(Payload(span, byTag, "MPSO"), name);
         file.Lights = ReadLights(Payload(span, byTag, "MPSL"), name);
@@ -744,7 +753,8 @@ internal readonly record struct RedguardRgmMeshSize(
 
 /// <summary>
 ///     One <c>RAAN</c> entry: an animation mesh an object uses. <see cref="Path" /> says <c>.3d</c>; retail ships it
-///     as <c>.3DC</c>.
+///     as <c>.3DC</c> (or, for an inline ROB segment of the name, as the segment). <see cref="FrameCount" /> equals the
+///     loose <c>.3DC</c>'s frame count on 1,055 of 1,055 retail entries that have one (design D-3).
 /// </summary>
 internal sealed record RedguardRgmAnimationMesh(
     int ObjectIndex,

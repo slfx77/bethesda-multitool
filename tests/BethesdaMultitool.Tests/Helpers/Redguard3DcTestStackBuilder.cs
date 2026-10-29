@@ -4,21 +4,37 @@ using System.Text;
 namespace BethesdaMultitool.Tests.Helpers;
 
 /// <summary>
-///     An independent writer of Redguard <c>.3DC</c> frame stacks for the cut-1c slice-6 tests (plan section 2,
+///     An independent writer of Redguard <c>.3DC</c> frame stacks for the cut-1c slice-6 and RG-3DC tests (plan section 2,
 ///     <c>T/Helpers</c>): the 64-byte header, the frame block at +20 = 64 (six preamble dwords, then the frame table of
 ///     three dwords per frame on a NARROW stack or four on a WIDE one), the plane list with 8-byte plane headers, and per
-///     frame a point block (int32 triples for the keyframe and every wide frame, int16 deltas from the keyframe for a
+///     frame a point block (int32 triples for the key frame and every wide frame, int16 deltas from the key frame for a
 ///     narrow frame), a per-plane normal block (12 bytes wide, 4 narrow) and a per-plane plane-data block (24 bytes wide,
-///     12 narrow), optionally with the one unaccounted region the preamble declares. Written from the plan's layout
-///     (sections 0.2 and 4), not from <c>Redguard3DcFile</c>, so the reader is never compared with its own writer.
+///     12 narrow), optionally with the one region the preamble declares (the cell index). Written from the layout RG.EXE's
+///     expander reads (RG-3DC C1, C2), not from <c>Redguard3DcFile</c>, so the reader is never compared with its own
+///     writer.
 /// </summary>
 /// <remarks>
-///     Layout: header, frame block and table, plane list, the unaccounted region when
-///     <see cref="UnaccountedBeforeFrames" /> is set, then every frame's three blocks back to back, then the region
-///     otherwise. The header's +24/+48/+52 carry frame 1's plane-data, point and normal offsets (the retail wide shape;
-///     0 for a single-frame stack) and +44 is 1, as on 147 of 147 retail files. Normal blocks are filled with
-///     <c>0xA0 + frame</c>, plane-data blocks with <c>0xB0 + frame</c> (both modulo 256, for the long stacks of the
-///     budget tests) and the unaccounted region with <c>0xCC</c>, so a test can tell every block of a short stack apart.
+///     <para>
+///         Layout: header, frame block and table, plane list, the declared region when
+///         <see cref="UnaccountedBeforeFrames" /> is set, then every frame's three blocks back to back, then the region
+///         otherwise. The header's +24/+48/+52 carry frame 1's plane-data, point and normal offsets (the retail wide
+///         shape; 0 for a single-frame stack) and +44 is 1, as on 147 of 147 retail files. Preamble word +0xC is
+///         <see cref="PreambleFlags" /> (0x2011 narrow, 0x4012 wide by default, the retail values), word +0xE
+///         <see cref="KeyFrame" /> and byte +0x17 <see cref="DeltaShift" />.
+///     </para>
+///     <para>
+///         Normal blocks are filled with <c>0xA0 + frame</c>, plane-data blocks with <c>0xB0 + frame</c> (both modulo
+///         256) unless <see cref="ZeroPlaneData" /> is set, and the region with <c>0xCC</c> unless
+///         <see cref="CellIndexBytes" /> supplies it; <see cref="SetNormal" /> and <see cref="SetPlaneData" /> write one
+///         plane's real values over the fill. ⚠ A junk plane-data fill makes the UV-word recovery search widely (stage 2,
+///         every frame at window 8); a long or many-plane stack whose UVs a test does not read sets
+///         <see cref="ZeroPlaneData" />, which every (0, 0) word pair reproduces at once.
+///     </para>
+///     <para>
+///         The key frame: <see cref="AddPoint" /> gives frame <see cref="KeyFrame" />'s int32 points and
+///         <see cref="AddFrame" /> the other frames in physical order (frame 0, 1, ... skipping the key frame), each a
+///         narrow stack's unshifted int16 deltas or a wide stack's int32 pose.
+///     </para>
 /// </remarks>
 internal sealed class Redguard3DcTestStackBuilder
 {
@@ -31,9 +47,17 @@ internal sealed class Redguard3DcTestStackBuilder
     /// <summary>Where the frame table starts: after the six preamble dwords (88 on every retail file).</summary>
     public const int FrameTableOffset = FrameBlockOffset + 24;
 
+    /// <summary>The retail narrow flags (bit 0 narrow, 0x10 written as .3dc, 0x2000 range class).</summary>
+    public const ushort NarrowFlags = 0x2011;
+
+    /// <summary>The retail wide flags (bit 1 uncompressed, 0x10 written as .3dc, 0x4000 range class).</summary>
+    public const ushort WideFlags = 0x4012;
+
     private readonly List<(int X, int Y, int Z)> _keyframe = [];
     private readonly List<byte[]> _planes = [];
     private readonly List<IReadOnlyList<(int X, int Y, int Z)>> _laterFrames = [];
+    private readonly Dictionary<(int Frame, int Plane), (int X, int Y, int Z)> _normals = [];
+    private readonly Dictionary<(int Frame, int Plane), int[]> _planeData = [];
     private readonly string _tag;
 
     /// <summary>Creates a builder for one tag and frame width.</summary>
@@ -56,28 +80,49 @@ internal sealed class Redguard3DcTestStackBuilder
     /// <summary>Header +12, the bounding radius.</summary>
     public uint Radius { get; set; } = 400;
 
-    /// <summary>Preamble dwords 1, 3, 4 and 5 (dword 0 is the table offset, dword 2 the unaccounted length).</summary>
-    public (int One, int Three, int Four, int Five) PreambleWords { get; set; } = (11, 8209, 44, 55);
+    /// <summary>Preamble dwords 1 and 4 and dword 5's low three bytes (byte +0x17 is <see cref="DeltaShift" />).</summary>
+    public (int One, int Four, int Five) PreambleWords { get; set; } = (11, 44, 55);
 
-    /// <summary>The length of the one unaccounted region the preamble declares (0 for none).</summary>
+    /// <summary>Preamble word +0xC, or null for the retail default of the width (<see cref="NarrowFlags" />, <see cref="WideFlags" />).</summary>
+    public ushort? PreambleFlags { get; set; }
+
+    /// <summary>Preamble word +0xE: the key frame (narrow); the frame whose block holds <see cref="AddPoint" />'s int32 points.</summary>
+    public ushort KeyFrame { get; set; }
+
+    /// <summary>Preamble byte +0x17: the delta shift (narrow).</summary>
+    public byte DeltaShift { get; set; }
+
+    /// <summary>The length of the one region the preamble declares (0 for none); ignored when <see cref="CellIndexBytes" /> is set.</summary>
     public int UnaccountedLength { get; set; }
 
-    /// <summary>When true the unaccounted region sits between the plane list and the first frame, else at the end.</summary>
+    /// <summary>When true the declared region sits between the plane list and the first frame, else at the end.</summary>
     public bool UnaccountedBeforeFrames { get; set; }
+
+    /// <summary>
+    ///     The declared region's bytes (a cell index), or null for the 0xCC fill; when set, header +0x1C names the
+    ///     region's start and header +0x20 is <see cref="CellIndexCount" />.
+    /// </summary>
+    public byte[]? CellIndexBytes { get; set; }
+
+    /// <summary>Header +0x20 when <see cref="CellIndexBytes" /> is set: the record count the face query reads.</summary>
+    public int CellIndexCount { get; set; }
+
+    /// <summary>When true every plane-data block not set by <see cref="SetPlaneData" /> is zero instead of 0xB0 + frame.</summary>
+    public bool ZeroPlaneData { get; set; }
 
     /// <summary>A wide record's fourth dword is this plus the frame ordinal.</summary>
     public int FourthDwordBase { get; set; } = 0x1000;
 
-    /// <summary>The number of keyframe points so far.</summary>
+    /// <summary>The number of key-frame points so far.</summary>
     public int PointCount => _keyframe.Count;
 
-    /// <summary>The number of frames so far, the keyframe included.</summary>
+    /// <summary>The number of frames so far, the key frame included.</summary>
     public int FrameCount => 1 + _laterFrames.Count;
 
     /// <summary>Where every block went in the last <see cref="Build" />.</summary>
     public StackLayout Layout { get; private set; } = new(0, 0, [], [], [], -1);
 
-    /// <summary>Adds a keyframe point (int32, native units) and returns its index.</summary>
+    /// <summary>Adds a key-frame point (int32, native units) and returns its index.</summary>
     public int AddPoint(int x, int y, int z)
     {
         _keyframe.Add((x, y, z));
@@ -118,10 +163,10 @@ internal sealed class Redguard3DcTestStackBuilder
     }
 
     /// <summary>
-    ///     Adds a later frame: on a narrow stack each point's int16 DELTA from the keyframe, on a wide stack each point's
-    ///     absolute int32 pose.
+    ///     Adds a frame other than the key frame (in physical order): on a narrow stack each point's int16 DELTA from the
+    ///     key frame, as stored (unshifted), on a wide stack each point's absolute int32 pose.
     /// </summary>
-    /// <exception cref="ArgumentException">The frame does not hold one value per keyframe point, or a delta overflows int16.</exception>
+    /// <exception cref="ArgumentException">The frame does not hold one value per key-frame point, or a delta overflows int16.</exception>
     public Redguard3DcTestStackBuilder AddFrame(IReadOnlyList<(int X, int Y, int Z)> values)
     {
         ArgumentNullException.ThrowIfNull(values);
@@ -141,6 +186,34 @@ internal sealed class Redguard3DcTestStackBuilder
         return this;
     }
 
+    /// <summary>
+    ///     Writes one plane's normal in one frame over the fill: on a narrow stack the packed word
+    ///     <c>(x &amp; 0x3FF) &lt;&lt; 20 | (y &amp; 0x3FF) &lt;&lt; 10 | (z &amp; 0x3FF)</c> (RG.EXE's compressor 0x365B00),
+    ///     on a wide one the int32 triple.
+    /// </summary>
+    public Redguard3DcTestStackBuilder SetNormal(int frame, int plane, int x, int y, int z)
+    {
+        _normals[(frame, plane)] = (x, y, z);
+        return this;
+    }
+
+    /// <summary>
+    ///     Writes one plane's six plane-data values in one frame over the fill: Gu.x, Gu.y, Gu.z, Gv.x, Gv.y, Gv.z, as
+    ///     stored (int16 on a narrow stack, int32 on a wide one).
+    /// </summary>
+    /// <exception cref="ArgumentException">Not six values, or a narrow value outside int16.</exception>
+    public Redguard3DcTestStackBuilder SetPlaneData(int frame, int plane, IReadOnlyList<int> values)
+    {
+        ArgumentNullException.ThrowIfNull(values);
+        if (values.Count != 6 || (!Wide && values.Any(static v => v is < short.MinValue or > short.MaxValue)))
+        {
+            throw new ArgumentException("Six values, int16 on a narrow stack.", nameof(values));
+        }
+
+        _planeData[(frame, plane)] = values.ToArray();
+        return this;
+    }
+
     /// <summary>Writes the stack and records its <see cref="Layout" />.</summary>
     public byte[] Build()
     {
@@ -150,29 +223,31 @@ internal sealed class Redguard3DcTestStackBuilder
         var planeListEnd = planeListOffset + _planes.Sum(p => p.Length);
         var normalLength = _planes.Count * (Wide ? 12 : 4);
         var planeDataLength = _planes.Count * (Wide ? 24 : 12);
+        var regionLength = CellIndexBytes?.Length ?? UnaccountedLength;
         var cursor = planeListEnd;
         var unaccountedStart = -1;
-        if (UnaccountedLength > 0 && UnaccountedBeforeFrames)
+        if (regionLength > 0 && UnaccountedBeforeFrames)
         {
             unaccountedStart = cursor;
-            cursor += UnaccountedLength;
+            cursor += regionLength;
         }
 
+        var key = Wide ? 0 : KeyFrame;
         var points = new int[frames];
         var normals = new int[frames];
         var planeData = new int[frames];
         for (var i = 0; i < frames; i++)
         {
             points[i] = cursor;
-            normals[i] = points[i] + _keyframe.Count * (i == 0 || Wide ? 12 : 6);
+            normals[i] = points[i] + _keyframe.Count * (i == key || Wide ? 12 : 6);
             planeData[i] = normals[i] + normalLength;
             cursor = planeData[i] + planeDataLength;
         }
 
-        if (UnaccountedLength > 0 && !UnaccountedBeforeFrames)
+        if (regionLength > 0 && !UnaccountedBeforeFrames)
         {
             unaccountedStart = cursor;
-            cursor += UnaccountedLength;
+            cursor += regionLength;
         }
 
         var b = new byte[cursor];
@@ -184,13 +259,22 @@ internal sealed class Redguard3DcTestStackBuilder
         BinaryPrimitives.WriteInt32LittleEndian(span[16..], frames);
         BinaryPrimitives.WriteInt32LittleEndian(span[20..], FrameBlockOffset);
         BinaryPrimitives.WriteInt32LittleEndian(span[24..], frames > 1 ? planeData[1] : 0);
+        if (CellIndexBytes is not null)
+        {
+            BinaryPrimitives.WriteInt32LittleEndian(span[28..], unaccountedStart);
+            BinaryPrimitives.WriteInt32LittleEndian(span[32..], CellIndexCount);
+        }
+
         BinaryPrimitives.WriteInt32LittleEndian(span[44..], 1);
         BinaryPrimitives.WriteInt32LittleEndian(span[48..], frames > 1 ? points[1] : 0);
         BinaryPrimitives.WriteInt32LittleEndian(span[52..], frames > 1 ? normals[1] : 0);
         BinaryPrimitives.WriteInt32LittleEndian(span[60..], planeListOffset);
 
-        var (one, three, four, five) = PreambleWords;
-        int[] preamble = [FrameTableOffset, one, UnaccountedLength, three, four, five];
+        var (one, four, five) = PreambleWords;
+        var flags = PreambleFlags ?? (Wide ? WideFlags : NarrowFlags);
+        var three = flags | (KeyFrame << 16);
+        var fiveWord = (five & 0x00FFFFFF) | (DeltaShift << 24);
+        int[] preamble = [FrameTableOffset, one, regionLength, three, four, fiveWord];
         for (var i = 0; i < preamble.Length; i++)
         {
             BinaryPrimitives.WriteInt32LittleEndian(span[(FrameBlockOffset + i * 4)..], preamble[i]);
@@ -217,12 +301,17 @@ internal sealed class Redguard3DcTestStackBuilder
 
         for (var j = 0; j < _keyframe.Count; j++)
         {
-            WritePoint(span[(points[0] + j * 12)..], _keyframe[j]);
+            WritePoint(span[(points[key] + j * 12)..], _keyframe[j]);
         }
 
-        for (var i = 1; i < frames; i++)
+        for (var i = 0; i < frames; i++)
         {
-            var values = _laterFrames[i - 1];
+            if (i == key)
+            {
+                continue;
+            }
+
+            var values = _laterFrames[i < key ? i : i - 1];
             for (var j = 0; j < values.Count; j++)
             {
                 if (Wide)
@@ -241,12 +330,48 @@ internal sealed class Redguard3DcTestStackBuilder
         for (var i = 0; i < frames; i++)
         {
             span.Slice(normals[i], normalLength).Fill(unchecked((byte)(0xA0 + i)));
-            span.Slice(planeData[i], planeDataLength).Fill(unchecked((byte)(0xB0 + i)));
+            span.Slice(planeData[i], planeDataLength).Fill(ZeroPlaneData ? (byte)0 : unchecked((byte)(0xB0 + i)));
+        }
+
+        foreach (var ((frame, plane), (x, y, z)) in _normals)
+        {
+            if (Wide)
+            {
+                WritePoint(span[(normals[frame] + plane * 12)..], (x, y, z));
+            }
+            else
+            {
+                var word = (uint)(x & 0x3FF) << 20 | (uint)(y & 0x3FF) << 10 | (uint)(z & 0x3FF);
+                BinaryPrimitives.WriteUInt32LittleEndian(span[(normals[frame] + plane * 4)..], word);
+            }
+        }
+
+        foreach (var ((frame, plane), values) in _planeData)
+        {
+            for (var c = 0; c < 6; c++)
+            {
+                if (Wide)
+                {
+                    BinaryPrimitives.WriteInt32LittleEndian(span[(planeData[frame] + plane * 24 + 4 * c)..], values[c]);
+                }
+                else
+                {
+                    BinaryPrimitives.WriteInt16LittleEndian(span[(planeData[frame] + plane * 12 + 2 * c)..],
+                        (short)values[c]);
+                }
+            }
         }
 
         if (unaccountedStart >= 0)
         {
-            span.Slice(unaccountedStart, UnaccountedLength).Fill(0xCC);
+            if (CellIndexBytes is { } cells)
+            {
+                cells.CopyTo(span[unaccountedStart..]);
+            }
+            else
+            {
+                span.Slice(unaccountedStart, regionLength).Fill(0xCC);
+            }
         }
 
         Layout = new StackLayout(planeListOffset, planeListEnd, points, normals, planeData, unaccountedStart);
@@ -266,7 +391,7 @@ internal sealed class Redguard3DcTestStackBuilder
     /// <param name="Points">Each frame's point block offset.</param>
     /// <param name="Normals">Each frame's normal block offset.</param>
     /// <param name="PlaneData">Each frame's plane-data block offset.</param>
-    /// <param name="UnaccountedStart">The unaccounted region's start, or -1 when there is none.</param>
+    /// <param name="UnaccountedStart">The declared region's start, or -1 when there is none.</param>
     internal sealed record StackLayout(
         int PlaneListOffset,
         int PlaneListEnd,

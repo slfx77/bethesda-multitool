@@ -8,13 +8,12 @@ using Xunit;
 namespace BethesdaMultitool.Tests.Core.Formats.Redguard;
 
 /// <summary>
-///     The cut-1c accessors added to <see cref="Redguard3DcFile" /> (plan section 8, slice 4): the
+///     The cut-1c accessors added to <see cref="Redguard3DcFile" /> (plan section 8, slice 4; RG-3DC): the
 ///     frame table with its fourth dword surfaced (control: a three-dword table reports none), the
-///     frame-block preamble, header +44, the keyframe, the narrow deltas as stored, each frame's raw
-///     block spans, the declared areas whose tiling leaves exactly the unaccounted region, and the
-///     keyframe mesh re-parsed in stored-UV mode. <see cref="Redguard3dcFileTests" /> is untouched:
-///     the stack built here has the same shape, plus distinctive values in the fields the accessors
-///     surface.
+///     frame-block preamble, header +44 (the compiled flag), the key pose, the narrow deltas as stored, each frame's raw
+///     block spans, the declared areas whose tiling leaves exactly the cell-index region, and frame meshes in stored-UV
+///     mode. The stack built here has <see cref="Redguard3dcFileTests" />'s shape, plus distinctive values in the fields
+///     the accessors surface.
 /// </summary>
 public sealed class Redguard3dcFileAccessorTests
 {
@@ -34,8 +33,8 @@ public sealed class Redguard3dcFileAccessorTests
     ///     A two-frame stack that tiles exactly: header, frame block (preamble + table), plane list,
     ///     then each frame's point, normal and plane-data blocks back to back, then an optional
     ///     trailing region the preamble declares. Fourth dwords (wide only) are <c>0x1000 + frame</c>,
-    ///     preamble dwords 1, 3, 4 and 5 are 11, 33, 44 and 55, header +44 is 1, and the plane's first
-    ///     corner stores u = 16384, a value the reference unfolds.
+    ///     preamble dwords 1, 3, 4 and 5 are 11, 33 (flags 0x0021, bit 0 narrow; 34 = 0x0022 on a wide stack), 44 and 55,
+    ///     header +44 is 1, and the plane's first corner stores u = 16384, a value the former reference reading unfolded.
     /// </summary>
     private static BuiltStack Build(bool wide, int trailingRegion = 0)
     {
@@ -75,7 +74,7 @@ public sealed class Redguard3dcFileAccessorTests
         Write(b, FrameBlockOffset, TableOffset);
         Write(b, FrameBlockOffset + 4, 11);
         Write(b, FrameBlockOffset + 8, trailingRegion);
-        Write(b, FrameBlockOffset + 12, 33);
+        Write(b, FrameBlockOffset + 12, wide ? 34 : 33);
         Write(b, FrameBlockOffset + 16, 44);
         Write(b, FrameBlockOffset + 20, 55);
 
@@ -154,9 +153,10 @@ public sealed class Redguard3dcFileAccessorTests
         Assert.Equal([TableOffset, 11, 40, 33, 44, 55], file.Preamble);
         Assert.Equal(FrameBlockOffset, file.FrameBlockOffset);
         Assert.Equal(TableOffset, file.FrameTableOffset);
-        Assert.Equal(1, file.HeaderUnknown44);
+        Assert.Equal(1, file.CompiledFlag);
         Assert.Equal((PointCount, PlaneCount), (file.PointCount, file.PlaneCount));
-        Assert.Equal(40, file.UnaccountedLength);
+        Assert.Equal(40, file.CellIndexLength);
+        Assert.Equal((0x0021, 0, 0, 44), ((int)file.PreambleFlags, file.KeyFrame, file.DeltaShift, file.StoredMaximum));
     }
 
     [Fact]
@@ -167,11 +167,11 @@ public sealed class Redguard3dcFileAccessorTests
         var deltas = file.NarrowDeltas(1);
         Assert.Equal([new XnGineMeshPoint(1, 2, 3), new XnGineMeshPoint(4, 5, 6), new XnGineMeshPoint(7, 8, 9)], deltas);
 
-        Assert.Equal([new XnGineMeshPoint(0, 0, 0), new XnGineMeshPoint(256, 0, 0), new XnGineMeshPoint(0, 256, 0)], file.Keyframe);
+        Assert.Equal([new XnGineMeshPoint(0, 0, 0), new XnGineMeshPoint(256, 0, 0), new XnGineMeshPoint(0, 256, 0)], file.KeyPose);
         for (var i = 0; i < PointCount; i++)
         {
             var expected = new XnGineMeshPoint(
-                file.Keyframe[i].X + deltas[i].X, file.Keyframe[i].Y + deltas[i].Y, file.Keyframe[i].Z + deltas[i].Z);
+                file.KeyPose[i].X + deltas[i].X, file.KeyPose[i].Y + deltas[i].Y, file.KeyPose[i].Z + deltas[i].Z);
             Assert.Equal(expected, file.Pose(1)[i]);
         }
 
@@ -230,7 +230,7 @@ public sealed class Redguard3dcFileAccessorTests
         Assert.Empty(tiling.OutOfRange);
         var gap = Assert.Single(tiling.Gaps);
         Assert.Equal(new ByteArea($"unclaimed:{stack.Bytes.Length - 40}-{stack.Bytes.Length}", stack.Bytes.Length - 40, stack.Bytes.Length), gap);
-        Assert.Equal(declared.UnaccountedLength, tiling.UnclaimedBytes);
+        Assert.Equal(declared.CellIndexLength, tiling.UnclaimedBytes);
         Assert.Equal(stack.PlaneListEnd, declared.PlaneListEnd);
     }
 
@@ -272,24 +272,27 @@ public sealed class Redguard3dcFileAccessorTests
         Assert.True(Redguard3DcFile.TryParse(source, "N.3DC", out _, out _));
     }
 
+    /// <summary>
+    ///     A frame's mesh is parsed with STORED UVs (RG-3DC): the untextured plane (key 0) keeps the stored 16384, which
+    ///     the former reference keyframe parse unfolded to 0 through the id-0 packed-UV gate, and nothing unfolds. Frame
+    ///     1's mesh takes frame 1's points over the same planes.
+    /// </summary>
     [Fact]
-    public void ParseKeyframeMesh_StoredMode_KeepsTheValueTheKeyframeMeshUnfolds()
+    public void MeshAt_IsTheStoredUvParse_AtEachFramesPoints()
     {
-        // The keyframe is parsed with object id 0, which is below the packed-UV gate, so the legacy
-        // KeyframeMesh reads the stored 16384 as 0. The stored-UV re-parse keeps it.
         var file = Redguard3DcFile.Parse(Build(false).Bytes, "N.3DC");
 
-        Assert.Equal((0, 100), (file.KeyframeMesh.Planes[0].Points[0].U, file.KeyframeMesh.Planes[0].Points[0].V));
-        Assert.Equal(1, file.KeyframeMesh.UnfoldedUvValueCount);
+        var first = file.MeshAt(0);
+        Assert.Same(first, file.KeyframeMesh);
+        Assert.Equal(XnGineUvHandling.Stored, first.UvHandling);
+        Assert.Equal((16384, 100), (first.Planes[0].Points[0].U, first.Planes[0].Points[0].V));
+        Assert.Equal(0, first.UnfoldedUvValueCount);
+        Assert.NotEqual(XnGineMesh.UnpackUv(16384), first.Planes[0].Points[0].U);
 
-        var stored = file.ParseKeyframeMesh(XnGineUvHandling.Stored);
-        Assert.Equal((16384, 100), (stored.Planes[0].Points[0].U, stored.Planes[0].Points[0].V));
-        Assert.Equal(0, stored.UnfoldedUvValueCount);
-        Assert.Equal(file.KeyframeMesh.Points, stored.Points);
-        Assert.Equal(file.KeyframeMesh.Planes[0].Normal, stored.Planes[0].Normal);
-
-        var reference = file.ParseKeyframeMesh(XnGineUvHandling.Reference);
-        Assert.Equal(file.KeyframeMesh.Planes[0].Points, reference.Planes[0].Points);
+        var second = file.MeshAt(1);
+        Assert.Equal(file.Pose(1), second.Points);
+        Assert.Equal(first.Planes.Count, second.Planes.Count);
+        Assert.Throws<ArgumentOutOfRangeException>(() => file.MeshAt(2));
     }
 
     [Fact]
@@ -300,8 +303,8 @@ public sealed class Redguard3dcFileAccessorTests
         Assert.Equal(2, file.FrameCount);
         Assert.Equal(3, file.FrameRecordDwords);
         Assert.False(file.WideFrames);
-        Assert.Equal(40, file.UnaccountedLength);
-        Assert.Equal(file.Frames[0].Points, file.Keyframe);
+        Assert.Equal(40, file.CellIndexLength);
+        Assert.Equal(file.Frames[0].Points, file.KeyPose);
         Assert.Equal(file.Frames[1].Points, file.Pose(1));
         Assert.Same(file.Frames[1].Points, file.Pose(1));
     }

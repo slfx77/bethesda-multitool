@@ -27,9 +27,10 @@ namespace BethesdaMultitool.Core.AssetBrowse;
 ///         (<see cref="DaggerfallMeshTextureSource" />). Redguard: a <c>.ROB</c> segment parsed through its
 ///         archive at its index, a loose <c>.3D</c> as id 0, both through <c>3dart\TEXTURE.nnn</c> in the
 ///         palette <see cref="RedguardLevelLoader" />'s named rules choose (<see cref="RedguardTextureResolver" />).
-///         A <c>.3DC</c> is admitted in its keyframe pose and drawn untextured. Each approximation and each
-///         missing companion is stated in the scene's <see cref="BethesdaViewerScene.SourceNotes" />, never
-///         left to a bare mesh to imply.
+///         A <c>.3DC</c> is admitted at frame 0 (a file names no actor, so no rest frame applies, owner call 7.3) and
+///         textured as a loose <c>.3D</c> is, through its UV words recovered from the stored gradients (RG-3DC). Each
+///         approximation and each missing companion is stated in the scene's
+///         <see cref="BethesdaViewerScene.SourceNotes" />, never left to a bare mesh to imply.
 ///     </para>
 ///     <para>
 ///         ⛔ Until 2026-10-09 every Daggerfall record was parsed with object id 0, which applied the
@@ -77,7 +78,7 @@ internal static class ClassicMeshPreviewSource
     ///     True for a mesh this build can actually display: a static XnGine mesh by its version tag, or a
     ///     Redguard <c>.3DC</c> whose frame stack tiles.
     ///     <para>
-    ///         ⚑ <c>.3DC</c> is ADMITTED since 2026-10-09, in its keyframe pose through
+    ///         ⚑ <c>.3DC</c> is ADMITTED since 2026-10-09, at frame 0 through
     ///         <see cref="Redguard3DcFile.KeyframeMesh" />, the mesh <c>classic mesh export</c> writes for one. The
     ///         extension only routes, as the CLI's <c>Is3dcPath</c> does; what admits the file is CONTENT, the
     ///         exact tiling <see cref="RedguardMeshLibrary.TryParseLoose" /> gates on. A <c>.3DC</c> that does not
@@ -175,7 +176,7 @@ internal static class ClassicMeshPreviewSource
 
             if (IsAnimatedMeshName(node.Name))
             {
-                return LoadAnimatedKeyframe(bytes, node.Name);
+                return LoadAnimatedKeyframe(session, node, bytes, cancellationToken);
             }
 
             return ResolveGame(session) switch
@@ -219,22 +220,44 @@ internal static class ClassicMeshPreviewSource
     }
 
     /// <summary>
-    ///     A Redguard <c>.3DC</c> in its keyframe pose, through the guard the level loader admits a loose file
-    ///     by (<see cref="RedguardMeshLibrary.TryParseLoose" />) and the mesh <c>classic mesh export</c> writes
-    ///     (<see cref="Redguard3DcFile.KeyframeMesh" />). Untextured: the UV encoding is undecoded, and the
-    ///     CLI's export is untextured too, so the pane does not claim what the export does not. The file's own
-    ///     <see cref="Redguard3DcFile.KeyframePoseNote" /> states the pose and the omission.
+    ///     A Redguard <c>.3DC</c> at frame 0 (owner call 7.3: a file names no actor, so it has no defined rest frame),
+    ///     through the guard the level loader admits a loose file by (<see cref="RedguardMeshLibrary.TryParseLoose" />) and
+    ///     the mesh <c>classic mesh export</c> writes (<see cref="Redguard3DcFile.KeyframeMesh" />), TEXTURED as a loose
+    ///     <c>.3D</c> is (<see cref="LoadRedguard" />): the install found from the node's own file, the standalone palette
+    ///     (<see cref="RedguardLevelLoader.ResolveStandalonePalette" />, RG.EXE's startup palette REDGUARD.COL first),
+    ///     <c>3dart\TEXTURE.nnn</c>, with the palette note and the file's <see cref="Redguard3DcFile.PoseNote" />. Without
+    ///     an install it is drawn bare with <see cref="RedguardNoInstallNote" />.
     /// </summary>
-    private static BethesdaViewerScene? LoadAnimatedKeyframe(byte[] bytes, string name)
+    private static BethesdaViewerScene? LoadAnimatedKeyframe(AssetBrowseSession session, AssetNode node, byte[] bytes,
+        CancellationToken cancellationToken)
     {
-        if (!RedguardMeshLibrary.TryParseLoose(bytes, name, out var file, out _))
+        if (!RedguardMeshLibrary.TryParseLoose(bytes, node.Name, out var file, out _))
         {
             return null;
         }
 
+        file.RecoverUvWords(cancellationToken);
+        var notes = new List<string>();
+        var loose = ClassicCompanionDirectory.LooseFilePath(session, node);
+        var dataRoot = (loose is null ? null : RedguardLevelLoader.FindDataRoot(loose))
+                       ?? RedguardLevelLoader.FindDataRoot(session.SourcePath);
         var decomposed = XnGineMeshDecomposer.Decompose(file.KeyframeMesh);
-        return Finish(decomposed, name, null, new Dictionary<string, DecodedTexture>(StringComparer.OrdinalIgnoreCase),
-            [file.KeyframePoseNote]);
+        var generated = new Dictionary<string, DecodedTexture>(StringComparer.OrdinalIgnoreCase);
+        Func<int, int, XnGineViewerTexture?>? textureFor = null;
+        if (dataRoot is not { } root)
+        {
+            notes.Add(RedguardNoInstallNote);
+        }
+        else if (TryChoosePalette(() => RedguardLevelLoader.ResolveStandalonePalette(root), notes) is { } palette)
+        {
+            var textures = RedguardLevelLoader.OpenTextures(root, palette);
+            textureFor = ClassicLevelPreviewSource.ResolveRedguardTextures([decomposed], textures, generated);
+            notes.Add(PaletteNote(palette));
+            AddUnresolvedMaterialsNote(decomposed, generated.Count, @"3dart\TEXTURE.nnn under " + root, notes);
+        }
+
+        notes.Add(file.PoseNote(0));
+        return Finish(decomposed, node.Name, textureFor, generated, notes);
     }
 
     /// <summary>
@@ -361,7 +384,8 @@ internal static class ClassicMeshPreviewSource
     ///     <c>RedguardRobMeshArchive.Parse</c> reads for <c>classic mesh export</c>) in the palette of the map
     ///     the archive belongs to (<see cref="RedguardLevelLoader.ResolveArchivePalette" />); a loose <c>.3D</c>
     ///     is read as id 0 (what a loose file exports as) in the standalone palette
-    ///     (<see cref="RedguardLevelLoader.ResolveStandalonePalette" />, the first world's). The install is
+    ///     (<see cref="RedguardLevelLoader.ResolveStandalonePalette" />: RG.EXE's startup palette REDGUARD.COL, else the
+    ///     first world's). The install is
     ///     found by walking from the mesh's own file to <c>WORLD.INI</c>; the palette clause that applied is
     ///     always stated, because neither palette is provably the mesh's own.
     /// </summary>

@@ -8,8 +8,8 @@ when its count is positive, one ``unclaimed:{start}-{end}`` per range the probe'
 the no-triangle planes, the plane data, the object data and every unclaimed range. ``.3DC`` (plan section 4,
 ``Redguard3DcModelCoverage``'s rule restated from the plan): ``header``, ``frame-block``, ``frame-table``,
 ``frame-table:fourth-dwords`` on a four-dword table, one ``plane:{k}`` per plane, per frame ``frame:{i}:points``,
-``frame:{i}:normals`` and ``frame:{i}:plane-data``, and ``unaccounted`` when the tiling leaves the declared region;
-NativeOnly exactly the preamble, the fourth dwords, every normal and plane-data block, the unaccounted region and any
+``frame:{i}:normals`` and ``frame:{i}:plane-data``, and ``cell-index`` when the tiling leaves the declared region;
+NativeOnly exactly the preamble, fourth dwords, cell index, plane-data blocks with no independently reproduced plane, and any
 no-triangle plane. On both, the point list (every point block on a stack) is Typed with a reason exactly when a point
 reaches no vertex, and nothing is Dropped.
 
@@ -58,13 +58,17 @@ def expected_stack(probe):
     elements += ['plane:%d' % k for k in range(probe['plane_count'])]
     native += ['plane:%d' % p['index'] for p in probe['planes'] if not p['triangles']]
     points = {}
+    recovery = probe.get('uv_recovery')
+    if recovery is None:
+        raise OracleError('A2 .3DC classification requires independent decoded-UV evidence')
     for frame in range(probe['frame_count']):
         elements += ['frame:%d:points' % frame, 'frame:%d:normals' % frame, 'frame:%d:plane-data' % frame]
-        native += ['frame:%d:normals' % frame, 'frame:%d:plane-data' % frame]
+        if recovery['reproduced_by_frame'][frame] == 0:
+            native.append('frame:%d:plane-data' % frame)
         points['frame:%d:points' % frame] = probe['unreferenced_points']
     if probe['gap'] is not None:
-        elements.append('unaccounted')
-        native.append('unaccounted')
+        elements.append('cell-index')
+        native.append('cell-index')
     return elements, set(native), points
 
 

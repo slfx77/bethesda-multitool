@@ -16,6 +16,10 @@ namespace BethesdaMultitool.Core.Modeling.Scene.Redguard;
 /// <param name="Placement">The document without native rows and diagnostics, or null.</param>
 /// <param name="Coverage">The mesh reader's census of the record, or null.</param>
 /// <param name="Reason">Why the name is unresolved, or null.</param>
+/// <param name="Frame">
+///     Null for a name resolved as a whole mesh (a static's or an object's); for an actor row's still (R9), the frame of
+///     the loose <c>.3DC</c> it draws.
+/// </param>
 internal sealed record RedguardSceneMesh(
     string Name,
     RedguardSceneMeshOrigin Origin,
@@ -25,7 +29,8 @@ internal sealed record RedguardSceneMesh(
     ModelDocument? Document,
     ModelDocument? Placement,
     ModelSourceCoverage? Coverage,
-    string? Reason)
+    string? Reason,
+    int? Frame = null)
 {
     /// <summary>Whether the name resolved to a placeable document.</summary>
     public bool IsResolved => Placement is not null;

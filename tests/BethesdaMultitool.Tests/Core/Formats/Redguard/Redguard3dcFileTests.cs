@@ -23,10 +23,12 @@ public sealed class Redguard3dcFileTests
     private const int PlaneCount = 1;
 
     /// <summary>
-    ///     Builds a minimal two-frame mesh that tiles exactly: header, frame block, frame table,
-    ///     plane list, then each frame's point/normal/plane-data blocks back to back.
+    ///     Builds a minimal two-frame mesh that tiles exactly: header, frame block (its flags word, preamble +0xC, the
+    ///     retail 0x2011 narrow or 0x4012 wide, RG-3DC R1), frame table, plane list, then each frame's
+    ///     point/normal/plane-data blocks back to back. Frame 0's narrow normal word is <paramref name="normalWord" />.
     /// </summary>
-    private static byte[] Mesh(bool wide, int trailingRegion = 0, int[]? keyframe = null, short[]? deltas = null)
+    private static byte[] Mesh(bool wide, int trailingRegion = 0, int[]? keyframe = null, short[]? deltas = null,
+        uint normalWord = 0)
     {
         keyframe ??= [0, 0, 0, 256, 0, 0, 0, 256, 0];
         deltas ??= [1, 2, 3, 4, 5, 6, 7, 8, 9];
@@ -63,7 +65,8 @@ public sealed class Redguard3dcFileTests
         Write(b, 60, planeListOffset);
 
         Write(b, frameBlockOffset, tableOffset); // preamble[0]: where the table starts
-        Write(b, frameBlockOffset + 8, trailingRegion); // preamble[2]: the one unaccounted region
+        Write(b, frameBlockOffset + 8, trailingRegion); // preamble[2]: the one declared region (the cell index)
+        Write(b, frameBlockOffset + 12, wide ? 0x4012 : 0x2011); // preamble word +0xC: the flags, bit 0 narrow
 
         Write(b, tableOffset, f0Points);
         Write(b, tableOffset + 4, f0Normals);
@@ -81,6 +84,11 @@ public sealed class Redguard3dcFileTests
         for (var i = 0; i < PointCount * 3; i++)
         {
             Write(b, f0Points + i * 4, keyframe[i]);
+        }
+
+        if (!wide)
+        {
+            BinaryPrimitives.WriteUInt32LittleEndian(b.AsSpan(f0Normals), normalWord);
         }
 
         for (var i = 0; i < PointCount * 3; i++)
@@ -145,7 +153,22 @@ public sealed class Redguard3dcFileTests
         // works only when the region happens to sit before the frames. Here it is simply declared.
         var file = Redguard3DcFile.Parse(Mesh(false, 40), "R.3DC");
 
-        Assert.Equal(40, file.UnaccountedLength);
+        Assert.Equal(40, file.CellIndexLength);
+    }
+
+    /// <summary>
+    ///     R1: the width is the flags' bit 0, not the reading that tiles. A three-dword table under the wide flags 0x4012
+    ///     is refused with both named, although its narrow blocks tile (the reading this replaced accepted it).
+    /// </summary>
+    [Fact]
+    public void Parse_RefusesFlagsThatContradictTheRecordWidth()
+    {
+        var bytes = Mesh(false);
+        Write(bytes, 64 + 12, 0x4012);
+
+        var error = Assert.Throws<InvalidDataException>(() => Redguard3DcFile.Parse(bytes, "FLAGS.3DC"));
+        Assert.Contains("flags 0x4012 declare a wide stack but the frame table has 3-dword records", error.Message,
+            StringComparison.Ordinal);
     }
 
     [Fact]
@@ -168,21 +191,25 @@ public sealed class Redguard3dcFileTests
         Assert.Throws<InvalidDataException>(() => Redguard3DcFile.Parse(bytes, "BAD.3DC"));
     }
 
+    /// <summary>
+    ///     Frame 0's mesh carries frame 0's points and its STORED normal (R3, the expander 0x365D35's 10-bit fields), not
+    ///     one computed from the geometry: the word stores (3, -5, 250). Near miss: the Newell normal of the same points
+    ///     (they lie in z = 0 wound counter-clockwise) is (0, 0, 256), which the reader computed before RG-3DC.
+    /// </summary>
     [Fact]
-    public void KeyframeMesh_CarriesTheKeyframePointsAndNormalsComputedFromThem()
+    public void KeyframeMesh_CarriesTheKeyframePointsAndTheirStoredNormal()
     {
-        var file = Redguard3DcFile.Parse(Mesh(false), "T.3DC");
+        var word = (3u & 0x3FF) << 20 | (uint)(-5 & 0x3FF) << 10 | (250u & 0x3FF);
+        var file = Redguard3DcFile.Parse(Mesh(false, normalWord: word), "T.3DC");
         var mesh = file.KeyframeMesh;
 
         Assert.Equal(PointCount, mesh.Points.Count);
         Assert.Single(mesh.Planes);
         Assert.Equal(256, mesh.Points[1].X);
 
-        // The three points lie in the z = 0 plane wound counter-clockwise, so Newell's method gives
-        // +Z — scaled to the format's fixed point where 256 is 1.0. A .3DC stores no normal list a
-        // .3D reader could use, so this is computed, and a wrong winding would show as -256.
         var normal = mesh.Planes[0].Normal;
-        Assert.Equal((0, 0, 256), (normal.X, normal.Y, normal.Z));
+        Assert.Equal((3, -5, 250), (normal.X, normal.Y, normal.Z));
+        Assert.NotEqual((0, 0, 256), (normal.X, normal.Y, normal.Z));
     }
 
     [Fact]

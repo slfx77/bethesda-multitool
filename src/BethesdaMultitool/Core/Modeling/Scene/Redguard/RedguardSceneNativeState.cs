@@ -74,6 +74,17 @@ internal static class RedguardSceneNativeState
             ["objects"] = source.Objects.Count,
             ["flats"] = source.Flats.Count,
             ["meshRequests"] = new JsonArray(source.MeshNames.Select(static name => (JsonNode?)name).ToArray()),
+            ["actorMeshRequests"] =
+                new JsonArray(source.ActorMeshNames.Select(static name => (JsonNode?)name).ToArray()),
+            ["animations"] = new JsonObject
+            {
+                ["refused"] = source.Animations.Reason,
+                ["animatedObjects"] = source.Animations.Objects.Count,
+                ["actorRows"] = source.ObjectActors.Count(static actor => actor is not null),
+                ["restFrameRows"] = source.ActorPlacementCount,
+                ["rule"] = "RG-3DC R8: RAGR group 0's first kind-0 entry through RAAN's flat frame table (0x9225D, " +
+                           "0x1A0D7, 0x1A434); a row naming no mesh whose object owns RAAN entries draws that frame"
+            },
             ["placementRule"] = RedguardSceneUnits.PlacementRuleId,
             ["placementEvidence"] = RedguardSceneUnits.PlacementEvidence,
             ["frameRule"] = RedguardSceneUnits.FrameRuleId,
@@ -115,9 +126,9 @@ internal static class RedguardSceneNativeState
         });
     }
 
-    /// <summary>The objects rows.</summary>
+    /// <summary>The objects rows (an actor row adds its rest frame, or why it has none).</summary>
     /// <param name="source">The prepared map.</param>
-    /// <param name="meshes">Per MPOB row, its mesh resolution, or null for a row that names no mesh.</param>
+    /// <param name="meshes">Per MPOB row, its mesh resolution (an actor row's still), or null for a row that draws nothing.</param>
     /// <returns>The rows, in parts.</returns>
     public static IEnumerable<SceneNativeState> Objects(RedguardSceneSource source,
         IReadOnlyList<RedguardSceneMesh?> meshes)
@@ -129,7 +140,23 @@ internal static class RedguardSceneNativeState
         {
             var row = source.Objects[k];
             var mesh = meshes[k];
-            return new JsonObject
+            var actor = source.ObjectActors[k];
+            var rest = source.ObjectRestFrames[k];
+            string? rowReason;
+            if (mesh is not null)
+            {
+                rowReason = mesh.IsResolved ? null : mesh.Reason;
+            }
+            else if (actor is { RestFrameReason: { } why })
+            {
+                rowReason = "an actor row with no rest frame: " + why;
+            }
+            else
+            {
+                rowReason = "the row names no mesh (a marker, emitter, light or world entry): kept native until SA-L2";
+            }
+
+            var payload = new JsonObject
             {
                 ["ordinal"] = k,
                 ["offset"] = offset + 66 * k,
@@ -144,10 +171,24 @@ internal static class RedguardSceneNativeState
                 ["world"] = row.WorldIndex,
                 ["lightRadius"] = row.LightRadius,
                 ["identity"] = mesh is { IsResolved: true } ? RedguardSceneComposition.ObjectIdentity(k) : null,
-                ["reason"] = mesh is null
-                    ? "the row names no mesh (a marker, emitter, light or world entry): kept native until SA-L2"
-                    : mesh.IsResolved ? null : mesh.Reason
+                ["reason"] = rowReason
             };
+            if (rest is not null)
+            {
+                payload["restFrame"] = new JsonObject
+                {
+                    ["meshEntry"] = rest.MeshEntry,
+                    ["stem"] = rest.Stem,
+                    ["frame"] = rest.Frame,
+                    ["flatIndex"] = rest.FlatIndex
+                };
+            }
+            else if (actor is { RestFrameReason: { } reason })
+            {
+                payload["restFrameReason"] = reason;
+            }
+
+            return payload;
         });
     }
 

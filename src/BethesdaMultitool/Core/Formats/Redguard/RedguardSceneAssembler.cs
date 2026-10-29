@@ -15,6 +15,21 @@ internal sealed record RedguardSceneAssembly(
 {
     /// <summary>Statics and placements whose mesh could not be resolved.</summary>
     public int Missing => StaticsPlaced - StaticsResolved + PlacementsPlaced - PlacementsResolved;
+
+    /// <summary>Actor rows with a rest frame (RG-3DC R9) the run tried to place.</summary>
+    public int ActorsPlaced { get; init; }
+
+    /// <summary>Of <see cref="ActorsPlaced" />, the rows whose still resolved.</summary>
+    public int ActorsResolved { get; init; }
+
+    /// <summary>
+    ///     One line stating the actors placed, or null when the map has none: how many rows drew a still of their RAGR
+    ///     rest frame and how many did not resolve. The CLI prints it and the GUI's 3D level pane shows it.
+    /// </summary>
+    public string? ActorNote => ActorsPlaced == 0
+        ? null
+        : string.Create(CultureInfo.InvariantCulture,
+            $"{ActorsResolved} of {ActorsPlaced} actor row(s) drawn as stills of their RAGR rest frame (scripts not run)");
 }
 
 /// <summary>What a flat assembly produced, and which texture references could not be sized.</summary>
@@ -217,9 +232,25 @@ internal static class RedguardSceneAssembler
 
     /// <summary>
     ///     Places every static and every placement that names a mesh, resolving names through
-    ///     <paramref name="resolve" />. Missing names are reported, never thrown on.
+    ///     <paramref name="resolve" />, and no actor. Missing names are reported, never thrown on.
     /// </summary>
     public static RedguardSceneAssembly Assemble(RedguardRgmFile map, Func<string, XnGineTriangleMesh?> resolve)
+    {
+        return Assemble(map, resolve, null);
+    }
+
+    /// <summary>
+    ///     Places every static and every placement that names a mesh, resolving names through
+    ///     <paramref name="resolve" />, then (RG-3DC R9) every MPOB row whose object has a rest frame
+    ///     (<see cref="RedguardRgmFile.Animations" />), as a still of that frame resolved through
+    ///     <paramref name="resolveFrame" /> at the row's <see cref="PlacementTransform" />, named
+    ///     <c>actor_{index}_{object}_{stem}@{frame}</c>. Missing names are reported, never thrown on.
+    /// </summary>
+    /// <param name="map">The map.</param>
+    /// <param name="resolve">A mesh name to its decomposed mesh, or null.</param>
+    /// <param name="resolveFrame">An actor's (stem, frame) to its still, or null; no actor is placed without it.</param>
+    public static RedguardSceneAssembly Assemble(RedguardRgmFile map, Func<string, XnGineTriangleMesh?> resolve,
+        Func<string, int, XnGineTriangleMesh?>? resolveFrame)
     {
         ArgumentNullException.ThrowIfNull(map);
         ArgumentNullException.ThrowIfNull(resolve);
@@ -276,8 +307,44 @@ internal static class RedguardSceneAssembler
                     $"object_{placement.Index}_{placement.ObjectName}_{placement.MeshStem}")));
         }
 
+        var actorsPlaced = 0;
+        var actorsResolved = 0;
+        if (resolveFrame is not null)
+        {
+            foreach (var placement in map.Placements)
+            {
+                if (map.Animations.ActorFor(placement)?.RestFrame is not { } rest)
+                {
+                    continue;
+                }
+
+                actorsPlaced++;
+                var still = resolveFrame(rest.Stem, rest.Frame);
+                var label = string.Create(CultureInfo.InvariantCulture, $"{rest.Stem}@{rest.Frame}");
+                if (still is null)
+                {
+                    if (seenMissing.Add(label))
+                    {
+                        missing.Add(label);
+                    }
+
+                    continue;
+                }
+
+                actorsResolved++;
+                instances.Add(new XnGineMeshInstance(
+                    still, PlacementTransform(placement),
+                    string.Create(CultureInfo.InvariantCulture,
+                        $"actor_{placement.Index}_{placement.ObjectName}_{rest.Stem}@{rest.Frame}")));
+            }
+        }
+
         return new RedguardSceneAssembly(
-            instances, map.StaticMeshes.Count, staticsResolved, placementsPlaced, placementsResolved, missing);
+            instances, map.StaticMeshes.Count, staticsResolved, placementsPlaced, placementsResolved, missing)
+        {
+            ActorsPlaced = actorsPlaced,
+            ActorsResolved = actorsResolved
+        };
     }
 
     /// <summary>

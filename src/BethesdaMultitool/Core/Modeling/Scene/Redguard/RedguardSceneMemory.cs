@@ -51,8 +51,8 @@ internal static class RedguardSceneMemory
 
     /// <summary>The estimate of a map of <paramref name="mapBytes" /> bytes and its pre-pass counts (see the type remarks).</summary>
     /// <param name="mapBytes">The RGM's length.</param>
-    /// <param name="distinctMeshes">The distinct mesh names the statics and objects request.</param>
-    /// <param name="placements">The mesh placements and flats, without the terrain.</param>
+    /// <param name="distinctMeshes">The distinct mesh names the statics, objects and actor stills request.</param>
+    /// <param name="placements">The mesh, actor and flat placements, without the terrain.</param>
     /// <returns>The estimate the gate admits against.</returns>
     public static ModelMemoryEstimate Estimate(long mapBytes, int distinctMeshes, int placements)
     {
@@ -113,7 +113,8 @@ internal static class RedguardSceneMemory
         }
 
         cancellationToken.ThrowIfCancellationRequested();
-        estimate = Estimate(source.Bytes.Length, source.MeshNames.Count, source.PlacementCount);
+        estimate = Estimate(source.Bytes.Length, source.MeshNames.Count + source.ActorMeshNames.Count,
+            source.ComposedPlacementCount);
         return true;
     }
 

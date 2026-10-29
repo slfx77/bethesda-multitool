@@ -293,8 +293,9 @@ public sealed class RedguardRetailTests
             frames += mesh.FrameCount;
 
             // ⚑ The frame RECORD width predicts the frame width on every retail file: four dwords
-            // always means full int32 poses. The reader does not depend on that — it accepts on the
-            // tiling — but the two agreeing 147 times is what makes the rule worth stating.
+            // always means full int32 poses. Since RG-3DC the reader takes the width from the
+            // preamble flags' bit 0 (RG.EXE's expander) and refuses a record width that contradicts
+            // it; the two agree 147 times, so no retail file is refused.
             Assert.Equal(mesh.FrameRecordDwords == 4, mesh.WideFrames);
 
             // Every pose holds the mesh's full point count, deltas already resolved.

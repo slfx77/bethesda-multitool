@@ -15,7 +15,8 @@ namespace BethesdaMultitool.Tests.Core.Modeling.Scene.Redguard;
 /// <summary>
 ///     Measures what <see cref="RedguardSceneMemoryTests" /> only pins as policy: whether the largest retail map fits the
 ///     estimate the Shared gate admits it against (<see cref="RedguardSceneMemory.Estimate" />). ISLAND (798,907 bytes,
-///     468 distinct meshes, 2,777 placements and its terrain) is read for CONVERSION through the production pixel codec,
+///     468 distinct meshes, 2,777 placements, since RG-3DC 172 actor stills, and its terrain) is read for CONVERSION
+///     through the production pixel codec,
 ///     and the growth of the process's peak commit over its commit just before the read must stay inside the estimate's
 ///     required available bytes (the 4 GiB floor).
 /// </summary>
@@ -52,7 +53,9 @@ public sealed class RedguardSceneMemoryRetailTests
         }
 
         Assert.Equal((468, 2777), (source.MeshNames.Count, source.PlacementCount));
-        var estimate = RedguardSceneMemory.Estimate(bytes.Length, source.MeshNames.Count, source.PlacementCount);
+        Assert.Equal((172, 2_949), (source.ActorPlacementCount, source.ComposedPlacementCount));
+        var estimate = RedguardSceneMemory.Estimate(bytes.Length, source.MeshNames.Count + source.ActorMeshNames.Count,
+            source.ComposedPlacementCount);
         Assert.Equal(ModelMemoryEstimate.MinimumAvailableBytes, estimate.RequiredAvailableBytes);
 
         await using var companions = ClassicModelCompanions.OpenDataRoots([root], RedguardSceneMemory.CompanionEntryBytes);

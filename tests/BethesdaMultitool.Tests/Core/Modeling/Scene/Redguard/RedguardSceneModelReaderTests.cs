@@ -410,8 +410,8 @@ public sealed class RedguardSceneModelReaderTests
 
     /// <summary>
     ///     Inspection decodes no pixel; conversion decodes each distinct (document, record) once: WALL's record 0 once
-    ///     although WALL is placed twice, the flat's record 1, and nothing for the solid DOOR key or the .3DC (its UVs are
-    ///     undecoded). Rejects per-placement decoding (three) and decoding the .3DC's keys.
+    ///     although WALL is placed twice, the flat's record 1, and nothing for the solid DOOR key or the .3DC's solid key
+    ///     (1, 3) (since RG-3DC a textured .3DC key would decode like any other). Rejects per-placement decoding (three).
     /// </summary>
     [Fact]
     public void Inspection_DecodesNoPixel_ConversionDecodesEachDistinctRecordOnce()

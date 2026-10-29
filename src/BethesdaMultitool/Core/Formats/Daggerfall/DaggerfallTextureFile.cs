@@ -28,7 +28,7 @@ namespace BethesdaMultitool.Core.Formats.Daggerfall;
 ///         the reference.
 ///     </para>
 ///     <para>
-///         Three ways in. <see cref="Parse" /> decodes every record and frame, as the legacy sprite and
+///         Three ways in. <see cref="Parse(ReadOnlySpan{byte}, string)" /> decodes every record and frame, as the legacy sprite and
 ///         texture paths need. <see cref="DecodeRecord" /> decodes one record, the cut-1c conversion path,
 ///         with the by-name refusal scoped to Daggerfall. <see cref="ReadHeaders" /> reads the file header,
 ///         the record headers and the record descriptors and nothing else, the cut-1c inspection path (plan
@@ -94,8 +94,20 @@ internal sealed class DaggerfallTextureFile
     /// <summary>Parses and decodes every record and frame.</summary>
     public static DaggerfallTextureFile Parse(ReadOnlySpan<byte> bytes, string name)
     {
+        return Parse(bytes, name, BethesdaGame.Daggerfall);
+    }
+
+    /// <summary>Parses all records using the owning game's filename exclusions.</summary>
+    /// <param name="bytes">The complete texture archive.</param>
+    /// <param name="name">The archive name, including generated solid-swatch set names.</param>
+    /// <param name="game">Only Daggerfall excludes its three malformed retail archive names.</param>
+    /// <returns>The decoded records and frames.</returns>
+    /// <exception cref="NotSupportedException">Daggerfall excludes the archive by name.</exception>
+    /// <exception cref="InvalidDataException">The header or record data is malformed.</exception>
+    public static DaggerfallTextureFile Parse(ReadOnlySpan<byte> bytes, string name, BethesdaGame game)
+    {
         var upperName = name.ToUpperInvariant();
-        if (IsUnsupported(upperName))
+        if (game == BethesdaGame.Daggerfall && IsUnsupported(upperName))
         {
             throw new NotSupportedException(
                 $"'{name}' is one of the three retail TEXTURE archives with malformed data " +
@@ -129,7 +141,7 @@ internal sealed class DaggerfallTextureFile
     }
 
     /// <summary>
-    ///     Decodes ONE record, the way <see cref="Parse" /> decodes each (the same header checks and the same three storage
+    ///     Decodes ONE record, the way <see cref="Parse(ReadOnlySpan{byte}, string)" /> decodes each (the same header checks and the same three storage
     ///     forms), without decoding any other record: the cut-1c XnGine readers' conversion path, which needs one record
     ///     per texture key.
     ///     <para>
@@ -137,7 +149,7 @@ internal sealed class DaggerfallTextureFile
     ///         whose copies of those files are malformed. Redguard's 3dart sets reuse the numbering with real textures (215
     ///         "hideout 1", 217 "whitewash wood", 436 "coyle", referenced by 1,059 planes; slice-2 measurement M-F), so a
     ///         Redguard caller decodes them; Daggerfall's 215 and 217 stubs would fail the structural checks here anyway (their
-    ///         only record points past the end of the file). <see cref="Parse" /> keeps its unconditional refusal, so every
+    ///         only record points past the end of the file). <see cref="Parse(ReadOnlySpan{byte}, string)" /> keeps its unconditional refusal, so every
     ///         legacy caller behaves as before.
     ///     </para>
     /// </summary>
@@ -145,7 +157,7 @@ internal sealed class DaggerfallTextureFile
     /// <param name="name">The file name (TEXTURE.000 and .001 are the generated swatch tables by name).</param>
     /// <param name="record">The record index.</param>
     /// <param name="game">The game the file belongs to; only Daggerfall refuses the three malformed names.</param>
-    /// <returns>The record with its frames, header view and consumed range, exactly as <see cref="Parse" /> returns it.</returns>
+    /// <returns>The record with its frames, header view and consumed range, exactly as <see cref="Parse(ReadOnlySpan{byte}, string)" /> returns it.</returns>
     /// <exception cref="NotSupportedException">A Daggerfall file refused by name.</exception>
     /// <exception cref="ArgumentOutOfRangeException">The record index is outside the file's record count.</exception>
     /// <exception cref="InvalidDataException">The header, the record's headers or its data are malformed.</exception>
@@ -248,13 +260,13 @@ internal sealed class DaggerfallTextureFile
     ///     4,104-byte set and a 983,853-byte one. Each record's byte range comes from its headers
     ///     (<see cref="DaggerfallTextureRecordHeader.DeclaredEnd" />).
     ///     <para>
-    ///         Unlike <see cref="Parse" /> this does not refuse TEXTURE.215, .217 and .436 by NAME. The
+    ///         Unlike <see cref="Parse(ReadOnlySpan{byte}, string)" /> this does not refuse TEXTURE.215, .217 and .436 by NAME. The
     ///         refusal is Daggerfall's: its 215 and 217 are 46-byte stubs whose only record points past
     ///         the end of the file, which the structural checks here reject the same way, and its 436
     ///         holds five authored-empty records, which read fine. Redguard's 3dart sets reuse the
     ///         numbering with real textures in 215 ("hideout 1"), 217 ("whitewash wood") and 436
     ///         ("coyle"), referenced by 1,059 of its planes (slice-2 measurement M-F), so a by-name
-    ///         refusal here would blind a Redguard reader. <see cref="Parse" /> keeps the refusal, and
+    ///         refusal here would blind a Redguard reader. <see cref="Parse(ReadOnlySpan{byte}, string)" /> keeps the refusal, and
     ///         its callers' behavior, unchanged.
     ///     </para>
     /// </summary>
@@ -305,7 +317,7 @@ internal sealed class DaggerfallTextureFile
 
     /// <summary>
     ///     Reads record <paramref name="r" />'s 20-byte header and the 28-byte descriptor it points at,
-    ///     with the structural checks <see cref="Parse" /> has always made.
+    ///     with the structural checks <see cref="Parse(ReadOnlySpan{byte}, string)" /> has always made.
     /// </summary>
     private static DaggerfallTextureRecordHeader ReadRecordHeader(ReadOnlySpan<byte> bytes, string name, int r, int solidBase)
     {
@@ -362,7 +374,7 @@ internal sealed class DaggerfallTextureFile
             solidBase >= 0 ? solidBase + r : null);
     }
 
-    /// <summary>The storage form the record's headers declare, in the order <see cref="Parse" /> branches on them.</summary>
+    /// <summary>The storage form the record's headers declare, in the order <see cref="Parse(ReadOnlySpan{byte}, string)" /> branches on them.</summary>
     private static DaggerfallTextureRecordForm FormOf(int solidBase, int frameCount, ushort compression)
     {
         if (solidBase >= 0)

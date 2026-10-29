@@ -44,8 +44,9 @@ namespace BethesdaMultitool.Core.Modeling.Xngine;
 ///     <para>
 ///         Palettes (<see cref="XnGineModelPalettes" />): Daggerfall ART_PAL.COL; Redguard, for a ROB segment, the world
 ///         palette WORLD.INI names for the map the ROB's stem names, then <c>&lt;stem&gt;.COL</c>, then <c>art_pal.col</c>
-///         (the rule of BMT's Redguard level loader), and for a loose mesh <c>art_pal.col</c> (Assumed: a loose mesh names
-///         no map); Battlespire, each BSI image's own HICL, the table GAME.EXE draws it through, or its CMAP when it carries
+///         (the rule of BMT's Redguard level loader), and for a loose mesh <c>redguard.col</c>, the palette RG.EXE holds
+///         before any world (SysStart loads <c>3dart\REDGUARD.COL</c>, 0xAF4B3 then 0x18B60, Read; drawing a loose mesh
+///         through it is a stated choice, Assumed, design review D6), else <c>art_pal.col</c> (Assumed); Battlespire, each BSI image's own HICL, the table GAME.EXE draws it through, or its CMAP when it carries
 ///         no HICL (<see cref="BsiDisplayPalette" />). Every image binds its palette by ordinal and its PNG's PLTE holds
 ///         exactly that palette's entries.
 ///     </para>
@@ -64,8 +65,9 @@ namespace BethesdaMultitool.Core.Modeling.Xngine;
 ///     </para>
 ///     <para>
 ///         Sizes: a resolved image's portable UVs divide by its width and height; a solid key by the legacy swatch (32 for
-///         Daggerfall and Redguard, 4 for Battlespire), which the legacy export divides by too; anything else, and every
-///         key of a <c>.3DC</c> (<see cref="XnGineTextureMode.UndecodedUvs" />), by the 64-texel fallback (Assumed).
+///         Daggerfall and Redguard, 4 for Battlespire), which the legacy export divides by too; anything else by the
+///         64-texel fallback (Assumed). A Redguard <c>.3DC</c> binds its images as a <c>.3D</c> does since RG-3DC (its UV
+///         words are recovered from the stored gradients).
 ///     </para>
 /// </remarks>
 internal sealed class XnGineModelTextures
@@ -114,6 +116,13 @@ internal sealed class XnGineModelTextures
 
     /// <summary>The Redguard default palette, as the retail 3dart folder spells it.</summary>
     public const string RedguardDefaultPaletteName = "art_pal.col";
+
+    /// <summary>
+    ///     RG.EXE's startup palette (C8, Read: SysStart passes <c>REDGUARD.COL</c> to 0xA810C, 0xAF4B3 loads it through
+    ///     0x18B60), byte-identical to <c>island.col</c> on retail; a loose mesh's palette before
+    ///     <see cref="RedguardDefaultPaletteName" />.
+    /// </summary>
+    public const string RedguardStandalonePaletteName = "redguard.col";
 
     /// <summary>The color-space declaration every XnGine image carries.</summary>
     public const string ColorSpaceEvidence =
@@ -209,16 +218,9 @@ internal sealed class XnGineModelTextures
 
             var index = key.Archive == 0 ? key.Record : 128 + key.Record;
             var entry = _palettes.Palettes[paletteIndex].Entries[index];
-            var size = _request.Mode == XnGineTextureMode.BindImages ? SwatchSize : XnGineModelGeometry.FallbackTextureSize;
             return new XnGineTextureResolution(key, XnGineTextureResolutionKind.Solid, name,
                 new Vector4(SrgbToLinear(entry.R), SrgbToLinear(entry.G), SrgbToLinear(entry.B), 1f), null, paletteIndex,
-                size, size, SceneValueProvenance.Assumed,
-                _request.Mode == XnGineTextureMode.BindImages ? "solid-swatch" : "fallback", null);
-        }
-
-        if (_request.Mode == XnGineTextureMode.UndecodedUvs)
-        {
-            return Untextured(key, name);
+                SwatchSize, SwatchSize, SceneValueProvenance.Assumed, "solid-swatch", null);
         }
 
         // B5: in a Daggerfall read with a context, FALL.EXE draws the plane from the set sub_145CD picks.
@@ -409,11 +411,6 @@ internal sealed class XnGineModelTextures
         {
             return Missing(key, key.MaterialName, string.Create(culture,
                 $"the key 0x{key.Key:X8} decodes to no BSI name (a leading base-40 digit outside the alphabet)"));
-        }
-
-        if (_request.Mode == XnGineTextureMode.UndecodedUvs)
-        {
-            return Untextured(key, key.MaterialName);
         }
 
         var (file, lookup, reason) = FindBsi(stem);
@@ -663,8 +660,21 @@ internal sealed class XnGineModelTextures
         var culture = CultureInfo.InvariantCulture;
         if (_request.Container is not { Kind: ClassicContainerKind.RedguardRob } container)
         {
+            var startup = ColSelection(RedguardStandalonePaletteName, "Redguard startup palette",
+                SceneValueProvenance.Assumed,
+                "a loose Redguard mesh names no map, so it is drawn through the palette RG.EXE holds before any world " +
+                "(C8, Read: SysStart passes REDGUARD.COL to 0xA810C and 0xAF4B3 loads it through 0x18B60; that a mesh " +
+                "outside a world is drawn through it is a stated choice)");
+            if (startup.Palette is not null)
+            {
+                AddPaletteDiagnostic(startup);
+                return startup;
+            }
+
             var loose = ColSelection(RedguardDefaultPaletteName, "Redguard default palette", SceneValueProvenance.Assumed,
-                "a loose Redguard mesh names no map, so the default art_pal.col is assumed (plan sections 5 and 12)");
+                string.Create(culture,
+                    $"{startup.Reason}; a loose Redguard mesh names no map, so the default art_pal.col is assumed (plan " +
+                    $"sections 5 and 12)"));
             AddPaletteDiagnostic(loose);
             return loose;
         }
@@ -842,15 +852,6 @@ internal sealed class XnGineModelTextures
         return new XnGineTextureResolution(key, XnGineTextureResolutionKind.Missing, name, Vector4.One, null, null,
             XnGineModelGeometry.FallbackTextureSize, XnGineModelGeometry.FallbackTextureSize, SceneValueProvenance.Assumed,
             "fallback", reason);
-    }
-
-    private static XnGineTextureResolution Untextured(XnGineTextureKey key, string name)
-    {
-        return new XnGineTextureResolution(key, XnGineTextureResolutionKind.Untextured, name, Vector4.One, null, null,
-            XnGineModelGeometry.FallbackTextureSize, XnGineModelGeometry.FallbackTextureSize, SceneValueProvenance.Assumed,
-            "fallback",
-            "a .3DC's UV encoding is not decoded (plan decision D3), so its textured keys are not bound; the key stays in " +
-            "bmt.xngine.planes");
     }
 
     private XnGineModelTexturesResult Finish(IReadOnlyList<XnGineTextureResolution> resolutions)

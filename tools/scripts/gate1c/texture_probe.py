@@ -35,7 +35,7 @@ exact Original byte range of a TEXTURE record (the 28-byte descriptor to the end
 imply: a single-frame record spans its 256-byte-stride rows, any other record ends at
 descriptor + declared size), the decoded frame-0 indices, the palette rule (Daggerfall
 ART_PAL.COL; a Redguard ROB's WORLD.INI world palette, then <stem>.COL, then art_pal.col; a
-Battlespire image's own HICL, the table GAME.EXE draws it through, else its own CMAP) and the
+loose Redguard mesh's redguard.col, then art_pal.col (RG-3DC R7); a Battlespire image's own HICL, the table GAME.EXE draws it through, else its own CMAP) and the
 palette expansion (a 776-byte .COL copied as 8-bit RGB; an HICL entry t = little-endian word
 t >> 1 shifted right one bit, read x555 and widened by bit replication (v << 3) | (v >> 2); a
 CMAP widened by bit replication (v << 2) | (v >> 4)), plus the solid colours (sets 000/001 as
@@ -415,6 +415,7 @@ DF_SOLID_SETS = (0, 1)
 COL_LENGTH = 776
 COL_MAGIC = 0xB123
 RG_DEFAULT_PALETTE = "art_pal.col"
+RG_STARTUP_PALETTE = "redguard.col"
 RG_WORLD_INI = "WORLD.INI"
 DF_PALETTE = "ART_PAL.COL"
 BSI_ARCHIVE = "BSI.BSA"
@@ -578,8 +579,13 @@ def parse_world_ini(text):
 def redguard_palette_file(roots, stem):
     """The Redguard palette rule of BMT's level loader, restated: for a ROB stem, the world_palette of
     the first WORLD.INI world whose world_map leaf has that stem, then <stem>.COL, then art_pal.col; a
-    loose mesh (stem None) takes art_pal.col (Assumed). Returns (rule, file name, path or None)."""
+    loose mesh (stem None) takes redguard.col, the palette RG.EXE's SysStart loads before any world (RG-3DC
+    C8; drawing a mesh outside a world through it is BMT's stated choice, owner call 7.4), else art_pal.col
+    (Assumed). Returns (rule, file name, path or None)."""
     if stem is None:
+        path = resolve_companion(roots, RG_STARTUP_PALETTE)
+        if path is not None:
+            return "Redguard startup palette", RG_STARTUP_PALETTE, path
         path = resolve_companion(roots, RG_DEFAULT_PALETTE)
         return "Redguard default palette", RG_DEFAULT_PALETTE, path
     ini = resolve_companion(roots, RG_WORLD_INI)
@@ -599,6 +605,23 @@ def redguard_palette_file(roots, stem):
     if path is not None:
         return "Redguard map palette (<stem>.COL)", stem + ".COL", path
     return "Redguard default palette", RG_DEFAULT_PALETTE, resolve_companion(roots, RG_DEFAULT_PALETTE)
+
+
+def redguard_loose_palette_control(roots):
+    """The control on the loose rule: when redguard.col and art_pal.col both resolve, how many of the 256
+    entries differ between them (the near miss is the former loose rule, art_pal.col). None when either is
+    absent, so the rule cannot be told from its near miss on these roots. A reader taking art_pal.col for
+    a loose mesh fails the palette comparison only where this count is above zero."""
+    startup = resolve_companion(roots, RG_STARTUP_PALETTE)
+    rival = resolve_companion(roots, RG_DEFAULT_PALETTE)
+    if startup is None or rival is None:
+        return None
+    with open(startup, "rb") as handle:
+        chosen = col_parse(handle.read(), os.path.basename(startup))["rgb"]
+    with open(rival, "rb") as handle:
+        other = col_parse(handle.read(), os.path.basename(rival))["rgb"]
+    differing = sum(1 for i in range(256) if chosen[i * 3:i * 3 + 3] != other[i * 3:i * 3 + 3])
+    return {"chosen": os.path.basename(startup), "rival": os.path.basename(rival), "differing_entries": differing}
 
 
 def png_indexed_decode(png):
@@ -672,16 +695,25 @@ def bsi_palette_chunks(entry_bytes):
     return chunks
 
 
-def a4x_rows(payload, plane_header, game, roots, rob_stem=None):
+def a4x_rows(payload, plane_header, game, roots, rob_stem=None, *, primitive_keys=None):
     """The A4x extraction for one mesh: per primitive key (first use over the planes, keys with no drawn
     plane omitted, as the reader's primitives are), how the key resolves against the data roots: a solid
     colour (its palette index or x555 colour), an image (the companion, the record or image, the Original
     range and its SHA-256, the frame-0 indices' SHA-256, the frame and image counts) or nothing, with the
-    palette each binds; plus the distinct images and palettes in first-use order."""
-    from xngine_probe import probe_mesh
-    probe = probe_mesh(payload, plane_header)
-    kept = probe["per_key_kept"]
-    keys = [k for k in probe["texture_keys_first_use"] if kept.get(k, 0) > 0]
+    palette each binds; plus the distinct images and palettes in first-use order.
+    ``primitive_keys`` supplies an independently parsed stack's pose-union key order;
+    when absent, the existing static mesh parse is unchanged."""
+    if primitive_keys is None:
+        from xngine_probe import probe_mesh
+        probe = probe_mesh(payload, plane_header)
+        kept = probe["per_key_kept"]
+        keys = [k for k in probe["texture_keys_first_use"] if kept.get(k, 0) > 0]
+    else:
+        # A frame stack supplies its independently computed pose-union key order;
+        # its header's static point offsets must never be used as a static mesh.
+        keys = list(primitive_keys)
+        if len(keys) != len(set(keys)):
+            raise ProbeError('primitive keys must be distinct and in first-use order')
     resolutions = []
     images = []
     palettes = []
@@ -876,4 +908,6 @@ def a4x_rows(payload, plane_header, game, roots, rob_stem=None):
         row.update({"kind": "image", "image": image, "palette": palette, "material": stem,
                     "width": image0["width"], "height": image0["height"]})
         resolutions.append(row)
-    return {"keys": keys, "resolutions": resolutions, "images": images, "palettes": palettes}
+    control = redguard_loose_palette_control(roots) if game == "redguard" and rob_stem is None else None
+    return {"keys": keys, "resolutions": resolutions, "images": images, "palettes": palettes,
+            "palette_control": control}

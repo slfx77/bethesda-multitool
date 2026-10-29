@@ -1,30 +1,12 @@
 # SPDX-License-Identifier: 0BSD
-"""Hop A7: the Redguard ``.3DC`` reader's exact dump against the independent probe ``rg3dc_probe``.
+"""Gate A7: exact RG-3DC raw retention, expansion, and declared portable UV mapping.
 
-The probe accepts a frame stack only by EXACT TILING (one width tiles the declared blocks with at most the one declared
-unaccounted region), rebuilds every pose as integers (the keyframe; wide int32 poses; narrow int16 deltas added to the
-KEYFRAME, never accumulated) and fans every n-gon over the corners ANY pose keeps (plan section 4). Compared, exactly as
-the test project's ``Cut1cRedguard3DcTests.Compare`` compares the in-process document:
-
-1. payload, header, preamble and frames rows: the digest, every header field, the width and record dwords, the six
-   preamble dwords, every frame record (the fourth dword included) and every normal and plane-data block digest, the
-   unaccounted region;
-2. planes, triangles and stored UVs: the planes row, the keyframe geometry per drawn plane (positions ``(x, -y, -z)``,
-   the half turn about X the static reader applies, zero Flat normals, points, faces in stored corner order, stored UVs,
-   the pose-union triangles written as is), the n-gons whose union differs from the keyframe's own list, and the
-   stored-UV stream digest;
-3. poses: every frame rebuilt as integers from the dump alone through PointIndices (the vertex positions undone, wide
-   absolute targets and narrow deltas alike through ``(x, -y, -z)``, the deltas added to the keyframe) against the
-   probe's per-frame digests over the referenced points; vertices sharing a source point must agree in every pose;
-4. unreferenced points: the points no plane corner names, keyframe and every later value, against the row;
-5. the clip: one Step curve per pose target, keys 0, t/15, (t+1)/15 with the last target held to N/15, no authored
-   duration, 15 frames per second (Assumed);
-6. identity: Redguard, the actor unit row (1/20480), the actor-scale diagnostic, the basis, the container row, no unfold.
-
-Control: one bit of a narrow delta flipped in a copy of the PAYLOAD (frame 1, the first point a plane corner names, x;
-a point no corner names would move no pose digest), probed again and compared with the UNCHANGED dump: the pose
-comparison must report frame 1 where the pristine comparison passed. Not applicable on a wide stack (int32 poses carry
-no delta). Shares no code with BMT.
+C1/C2 flags, K/S, all frames, raw normal/gradient hashes, fourth words and C5 cell
+records are independent input-byte expectations. R4/R5 recovered words and R6
+portable UVs are checked separately from original corner slots. R5 is a deterministic
+application search, not unique authoring evidence; C3c rasterizer use remains open.
+All prior pose/clip/identity/basis checks remain. Negative controls alter one non-key
+narrow delta and one decoded UV word without altering original raw-slot provenance.
 """
 
 import hashlib
@@ -37,14 +19,16 @@ import numpy as np
 import gate1c_common as common
 import hop_a6
 import rg3dc_probe_json
+import rg3dc_probe
 import xngine_probe
 from gate1a_common import HopResult, OracleError, f32
 
-CONTROL_DELTA_BIT = 'one narrow delta bit flipped in a copy of the payload (frame 1, first referenced point, x)'
-CONTROL_ORDER = (CONTROL_DELTA_BIT,)
+CONTROL_DELTA_BIT = 'one narrow delta bit flipped in the first non-key frame of the payload'
+CONTROL_UV_WORD = 'one decoded UV word changed while raw source slots remain unchanged'
+CONTROL_ORDER = (CONTROL_DELTA_BIT, CONTROL_UV_WORD)
 CHECK_NAMES = (
     'payload, header, preamble and frames rows against the probe',
-    'planes, keyframe geometry, pose-union triangles and the stored-UV stream against the probe',
+    'planes, frame-0 geometry, pose-union triangles and exact reconstructed UVs against the probe',
     'every pose rebuilt as integers through PointIndices against the probe digests',
     'unreferenced points against the probe poses',
     'pose clip: Step targets ending at N/15',
@@ -71,8 +55,17 @@ def compare_rows(xdump, probe):
         diffs.append('width or length: dump %r/%r, probe %r/%r' % (header.get('width'), header.get('recordLength'), probe['width'], probe['length']))
     preamble = xdump.payload(common.STACK_PREAMBLE_KIND)
     if preamble.get('dwords') != probe['preamble'] or preamble.get('frameTableOffset') != probe['preamble'][0] or \
-            preamble.get('unaccountedLength') != probe['preamble'][2]:
+            preamble.get('cellIndexLength') != probe['preamble'][2]:
         diffs.append('preamble: dump %r, probe %r' % (preamble.get('dwords'), probe['preamble']))
+    fields = preamble.get('fields') or {}
+    expected_fields = {'planeListLength': probe['preamble'][1], 'flags': probe['flags'],
+                       'narrow': probe['width'] == 'narrow', 'rangeClass': probe['flags'] & 0xf000,
+                       'keyFrame': probe['key_frame'], 'keyFrameApplied': probe['key_frame_applied'],
+                       'storedMaximum': probe['preamble'][4], 'compressedByte': (probe['preamble'][5] >> 16) & 255,
+                       'deltaShift': probe['delta_shift'], 'lowWord5': probe['preamble'][5] & 0xffff}
+    for name, value in expected_fields.items():
+        if fields.get(name) != value:
+            diffs.append('preamble field %s: dump %r, expected %r' % (name, fields.get(name), value))
     frames = xdump.payload(common.STACK_FRAMES_KIND)
     listed = frames.get('frames')
     if isinstance(listed, dict):
@@ -89,14 +82,33 @@ def compare_rows(xdump, probe):
             if row.get('normalsSha256') != probe['normals_sha256'][f] or row.get('planeDataSha256') != probe['plane_data_sha256'][f]:
                 diffs.append('frame %d block digests differ' % f)
     gap = probe['gap']
-    rows = xdump.rows(common.STACK_UNACCOUNTED_KIND)
+    rows = xdump.rows(common.STACK_CELL_INDEX_KIND)
     if gap is None:
         if rows:
-            diffs.append('an unaccounted row is present, the probe tiles without a gap')
+            diffs.append('a cell-index row is present, the probe tiles without a gap')
     else:
         payload = json.loads(rows[0]['payloadJson']) if len(rows) == 1 else {}
         if payload.get('start') != gap[0] or payload.get('length') != gap[1]:
-            diffs.append('unaccounted region: dump %r, probe %r' % ({k: payload.get(k) for k in ('start', 'length')}, gap))
+            diffs.append('cell-index region: dump %r, probe %r' % ({k: payload.get(k) for k in ('start', 'length')}, gap))
+        expected = probe['cell_index']
+        if payload.get('headerOffset') != probe['header']['object_data_offset'] \
+                or payload.get('declaredLength') != probe['unaccounted'] \
+                or payload.get('decoded') != expected['decoded'] \
+                or payload.get('sha256') != probe['cell_index_sha256']:
+            diffs.append('cell-index identity, raw digest or decode result differs')
+        if expected['decoded']:
+            cells = expected['cells']
+            if payload.get('declaredCount') != expected['declaredCount'] \
+                    or payload.get('queried') != (expected['declaredCount'] > 0) \
+                    or payload.get('cells') != len(cells) or payload.get('entries') != expected['entries']:
+                diffs.append('cell-index count/query fields differ')
+            records = [{'origin': [c['x'], c['y'], c['z']], 'size': c['size'], 'entries': c['entries']} for c in cells]
+            if payload.get('records') is not None and payload['records'] != records:
+                diffs.append('cell-index decoded records differ')
+            if payload.get('records') is None and len(rows) == 1:
+                raw = xdump.raw_content(rows[0])
+                if raw is None or common.sha256_hex(raw) != probe['cell_index_sha256']:
+                    diffs.append('summarized cell index has no independently matching raw content')
     return diffs
 
 
@@ -115,8 +127,10 @@ def frames_digest(probe):
 
 def compare_geometry(xdump, probe):
     diffs = []
-    stack_planes = [dict(p, no_triangle=not p['triangles']) for p in probe['planes']]
-    view = dict(probe, planes=stack_planes)
+    if 'decoded_planes' not in probe:
+        raise OracleError('A7 requires explicitly requested independent decoded-UV evidence')
+    stack_planes = [dict(p, no_triangle=not p['triangles']) for p in probe['decoded_planes']]
+    view = dict(probe, planes=stack_planes, uv_stream=probe['decoded_uv_stream'])
     geometry, _ = hop_a6.compare_geometry(xdump, view, keyframe=probe['keyframe'], flat=True)
     diffs += geometry
     row = xdump.payload(common.PLANES_KIND)
@@ -139,6 +153,42 @@ def compare_geometry(xdump, probe):
             diffs.append('primitive %s: normal mode %r, provenance %r, expected Flat (plan D4)' % (
                 prim.name, prim.normal_mode, prim.raw.get('normalProvenance')))
     diffs += hop_a6.compare_rows(xdump, view, points=probe['keyframe'], unreferenced_row=False)
+    diffs += compare_uv_words(xdump, probe)
+    return diffs
+
+
+def compare_uv_words(xdump, probe):
+    """Independent raw slots and selected reconstructed words; no inequality acceptance."""
+    diffs, actual = [], {}
+    rows = xdump.rows(common.STACK_UV_WORDS_KIND)
+    expected = {row['plane']: row for row in probe['uv_recovery']['words']}
+    if not rows:
+        return ['missing UV-word provenance rows']
+    for native in rows:
+        target = native.get('target') or {}
+        if target.get('kind') != 'Document' or target.get('index') is not None:
+            diffs.append('UV-word provenance must target the document')
+        payload = json.loads(native['payloadJson'])
+        if payload.get('texturedPlanes') != len(expected):
+            diffs.append('UV-word textured plane census differs')
+        for row in payload.get('planes') or []:
+            index = row.get('plane')
+            if index in actual:
+                diffs.append('duplicate UV-word plane %r' % index)
+            actual[index] = row
+    if set(actual) != set(expected):
+        diffs.append('UV-word plane identity census differs')
+    for index in sorted(set(actual) & set(expected)):
+        mine, want = actual[index], expected[index]
+        raw = probe['planes'][index]['corners'][:3]
+        slots = [rg3dc_probe.signed32((u & 65535) | ((v & 65535) << 16)) for _, u, v in raw]
+        comparisons = {'storedSlots': slots, 'corner0': [want['u0'], want['v0']],
+                       'words': [want['u1'], want['u2'], want['v1'], want['v2']],
+                       'stages': [want['uStage'], want['vStage']], 'validFrames': want['validFrames'],
+                       'reproducedFrames': want['reproducedFrames']}
+        for name, value in comparisons.items():
+            if mine.get(name) != value:
+                diffs.append('UV-word plane %d %s differs' % (index, name))
     return diffs
 
 
@@ -194,7 +244,7 @@ def pose_digest(pose):
 def compare_poses(xdump, probe):
     diffs = []
     frames = probe['frame_count']
-    wide = probe['width'] == 'wide'
+    wide = probe['absolute_targets']
     poses = rebuild_poses(xdump, frames, wide)
     if sorted(poses[0]) != probe['referenced_points']:
         diffs.append('referenced points: dump %d, probe %d' % (len(poses[0]), len(probe['referenced_points'])))
@@ -229,16 +279,22 @@ def compare_unreferenced(xdump, probe):
         diffs.append('unreferenced point count: dump %d, probe %d' % (len(listed), len(oracle)))
     for mine, theirs in zip(listed, oracle):
         poses = theirs['poses']
-        if mine.get('point') != theirs['point'] or mine.get('keyframe') != poses[0]:
-            diffs.append('unreferenced point %d keyframe differs' % theirs['point'])
+        stored_frames = [mine.get('keyframe')] + list(mine.get('later') or [])
+        if mine.get('point') != theirs['point'] or len(stored_frames) != probe['frame_count'] \
+                or any(not isinstance(value, list) or len(value) != 3 for value in stored_frames):
+            diffs.append('unreferenced point %d identity/frame shape differs' % theirs['point'])
             continue
-        for f, stored in enumerate(mine.get('later') or [], 1):
-            pose = stored if wide else [a + b for a, b in zip(stored, mine['keyframe'])]
+        key = probe['key_frame_applied']
+        for f, stored in enumerate(stored_frames):
+            pose = stored if wide or f == key else [rg3dc_probe.signed32(a + (b << probe['delta_shift']))
+                                                   for a, b in zip(stored_frames[key], stored)]
             if pose != poses[f]:
                 diffs.append('unreferenced point %d frame %d differs' % (theirs['point'], f))
                 break
     raw = xdump.raw_content(rows[0])
-    if raw is not None and common.sha256_hex(raw) != payload.get('sha256'):
+    if payload.get('sha256') != probe['unreferenced_sha256']:
+        diffs.append('unreferenced row digest differs from original input bytes')
+    if raw is not None and common.sha256_hex(raw) != probe['unreferenced_sha256']:
         diffs.append('unreferenced raw content does not hash to the row digest')
     return diffs
 
@@ -305,10 +361,11 @@ def differences(xdump, sample, probe):
 
 
 def flip_delta_bit(payload, probe):
-    """A copy of the payload with bit 0 of frame 1's int16 x delta of the first REFERENCED point flipped (a narrow
-    frame stores three int16 per point); returns (bytes, offset, point)."""
+    """Flip bit 0 of the first non-key frame's int16 x delta of the first referenced
+    point; return (copied payload, offset, point)."""
     point = probe['referenced_points'][0]
-    offset = probe['table'][1][0] + 6 * point
+    frame = next(f for f in range(probe['frame_count']) if f != probe['key_frame_applied'])
+    offset = probe['table'][frame][0] + 6 * point
     mutated = bytearray(payload)
     mutated[offset] ^= 0x01
     return bytes(mutated), offset, point
@@ -333,10 +390,11 @@ def delta_control(xdump, sample, payload, probe, pristine):
         control['detail'] = 'not applicable: the mutated payload does not parse (%s)' % failure
         return control
     found = compare_poses(xdump, doctored)
-    hits = [d for d in found if d.startswith('pose 1 ')]
-    control['detected'] = bool(hits)
-    control['detail'] = 'byte %d (frame 1, point %d, x) bit 0 flipped: %s' % (offset, point, hits[0] if hits else 'NOT detected')
-    control['firstMismatch'] = {'where': 'pose 1', 'kind': 'value', 'detail': hits[0]} if hits else None
+    frame = next(f for f in range(probe['frame_count']) if f != probe['key_frame_applied'])
+    hits = [d for d in found if d.startswith('pose %d ' % frame)]
+    control['detected'] = len(hits) == 1 and len(found) == 1
+    control['detail'] = 'byte %d (frame %d, point %d, x) bit 0 flipped: %s' % (offset, frame, point, hits[0] if hits else 'NOT detected')
+    control['firstMismatch'] = {'where': 'pose %d' % frame, 'kind': 'value', 'detail': hits[0]} if hits else None
     return control
 
 
@@ -356,9 +414,38 @@ def run(sample, oracle, work_dir=None):
         found = differences(xdump, sample, probe)
         hop_a6.record_checks(result, found, CHECK_NAMES)
         result.controls.append(delta_control(xdump, sample, oracle.payload, probe, found))
+        result.controls.append(decoded_uv_control(xdump, probe, found))
     except OracleError as failure:
         result.error = str(failure)
     except Exception as failure:  # noqa: BLE001 - an oracle defect must reach the receipt, not abort the run
         result.error = 'oracle exception %s: %s' % (type(failure).__name__, failure)
         result.traceback = traceback.format_exc()
     return result
+
+
+def decoded_uv_control(xdump, probe, pristine):
+    """A changed decoded word must fail exact stream equality even though it is still unlike stale slots."""
+    control = {'name': CONTROL_UV_WORD, 'detected': None, 'detail': None, 'firstMismatch': None}
+    if pristine.get(CHECK_NAMES[1]):
+        control.update(detected=False, detail='pristine decoded geometry already fails')
+        return control
+    corners = common.stored_corners(common.reader_planes(xdump), common.repeated_point_layout(xdump))
+    omitted = xdump.payload(common.OMITTED_KIND, required=False)
+    for plane in (omitted or {}).get('planes') or []:
+        for q, (point, u, v) in enumerate(zip(plane['points'], plane['u'], plane['v'])):
+            corners[(plane['ordinal'], q)] = (point, u, v)
+    eligible = [(row['plane'], 1) for row in probe['uv_recovery']['words']
+                if (row['plane'], 1) in corners]
+    if not eligible:
+        control['detail'] = 'not applicable: no reconstructed textured corner is represented'
+        return control
+    at = min(eligible)
+    point, u, v = corners[at]
+    corners[at] = (point, u + 1 if u < 32767 else u - 1, v)
+    rows, digest = common.uv_stream_digest(corners)
+    expected = probe['decoded_uv_stream']
+    control['detected'] = (rows, digest) != (expected['rows'], expected['sha256'])
+    control['detail'] = 'decoded plane %d corner %d changed; raw source slots untouched' % at
+    if control['detected']:
+        control['firstMismatch'] = {'where': 'decoded UV stream', 'kind': 'value', 'detail': control['detail']}
+    return control

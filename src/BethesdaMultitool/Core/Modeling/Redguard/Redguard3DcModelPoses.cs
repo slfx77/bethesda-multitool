@@ -13,10 +13,16 @@ namespace BethesdaMultitool.Core.Modeling.Redguard;
 ///     through the vertices' source points:
 ///     <list type="bullet">
 ///         <item>
-///             a NARROW file (int16 deltas) gives <see cref="SceneMorphTarget.PositionDeltas" /> <c>(dx, -dy, -dz)</c>,
-///             exactly the frame's stored deltas (<see cref="Redguard3DcFile.NarrowDeltas" />), which are relative to the
-///             KEYFRAME and never accumulated frame to frame (accumulating them changes a pose on 109 of the 109 retail
-///             narrow files with three or more frames; slice-6 receipt <c>measure_slice6_extra.json</c>);
+///             a NARROW file (int16 deltas) whose key frame is 0 and whose delta shift is 0 (every retail narrow file:
+///             110 of 110) gives <see cref="SceneMorphTarget.PositionDeltas" /> <c>(dx, -dy, -dz)</c>, exactly the frame's
+///             stored deltas (<see cref="Redguard3DcFile.NarrowDeltas" />), which are relative to the KEY frame and never
+///             accumulated frame to frame (accumulating them changes a pose on 109 of the 109 retail narrow files with
+///             three or more frames; slice-6 receipt <c>measure_slice6_extra.json</c>);
+///         </item>
+///         <item>
+///             a narrow file with another key frame or a non-zero shift (none in retail) gives, like a wide one,
+///             <see cref="SceneMorphTarget.AbsolutePositions" /> of every frame's expanded pose (<see cref="Redguard3DcFile.Pose" />,
+///             RG-3DC R2): the base is frame 0, so deltas relative to the key or shifted would misplace the targets;
 ///         </item>
 ///         <item>
 ///             a WIDE file (int32 poses) gives <see cref="SceneMorphTarget.AbsolutePositions" /> <c>(x, -y, -z)</c>,
@@ -46,7 +52,7 @@ internal sealed class Redguard3DcModelPoses : IXnGinePoseStack
     public Redguard3DcModelPoses(Redguard3DcFile file)
     {
         ArgumentNullException.ThrowIfNull(file);
-        Wide = file.WideFrames;
+        Wide = file.WideFrames || file.KeyFrameIndex != 0 || file.DeltaShift != 0;
         _stored = new IReadOnlyList<XnGineMeshPoint>[file.FrameCount - 1];
         var reaches = false;
         for (var frame = 1; frame < file.FrameCount; frame++)
@@ -60,7 +66,10 @@ internal sealed class Redguard3DcModelPoses : IXnGinePoseStack
         ReachesFloatLimit = reaches;
     }
 
-    /// <summary>True when the later frames are int32 poses (absolute targets), false for int16 deltas.</summary>
+    /// <summary>
+    ///     True when the targets are absolute poses (a wide file, or a narrow one with a key frame or a shift other than 0),
+    ///     false for the stored int16 deltas.
+    /// </summary>
     public bool Wide { get; }
 
     /// <summary>True when a later pose's coordinate magnitude reaches 2^24, so its float32 position is rounded.</summary>

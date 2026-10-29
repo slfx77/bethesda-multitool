@@ -10,8 +10,8 @@ and corner swap are not compared here): the position at native scale ``(x, -y, -
 the normal (the legacy's normalized normal with Y and Z negated against
 the reader's normal normalized; skipped on a ``.3DC``, whose reader normals are Flat zeros by plan decision D4), and the
 UV, the legacy texel UV ``U / 16`` times ``1 / size`` with ``size`` the texel size the primitive's key resolves to
-INDEPENDENTLY (the A4x texture oracle: an image's own size, the legacy swatch for a solid, 64 for anything else and for
-every ``.3DC`` key), which must also equal the size the uv-rule row declares.
+INDEPENDENTLY (a .3DC uses the independent R4/R5 words, without legacy packed unfolding; the A4x texture oracle: an image's own size, the legacy swatch for a solid, 64 for anything else and for
+an unresolved ``.3DC`` key), which must also equal the size the uv-rule row declares.
 
 Exclusions, each counted and checked against the plan's documented list rather than silently skipped: a plane the
 legacy keeps and the reader omits must be a zero-normal three-corner plane (D5); a plane whose UVs only the legacy parse
@@ -198,7 +198,7 @@ def run(sample, oracle, work_dir=None):
         stack = oracle.is_stack
         if stack:
             probe = oracle.stack_probe()
-            view = {'points': probe['keyframe'], 'normals': None, 'planes': probe['planes'],
+            view = {'points': probe['keyframe'], 'normals': None, 'planes': probe['decoded_planes'],
                     'excluded': set(probe['union_differs_from_keyframe'])}
         else:
             probe = oracle.static_probe()
@@ -207,7 +207,8 @@ def run(sample, oracle, work_dir=None):
         expected_sizes, declared_sizes, size_diffs = sizes_by_primitive(oracle, xdump)
         rule = xdump.payload(common.UV_RULE_KIND)
         reader_unfold = bool(rule.get('unfoldApplied'))
-        legacy_unfold = legacy_uv.legacy_unfolds(int(sample.get('planeHeader') or 8) == 8, int(sample.get('legacyObjectId') or 0))
+        legacy_unfold = not stack and legacy_uv.legacy_unfolds(
+            int(sample.get('planeHeader') or 8) == 8, int(sample.get('legacyObjectId') or 0))
         found = compare(planes, view, expected_sizes, reader_unfold, legacy_unfold, stack)
         check = result.check(CHECK_TRIANGLES)
         check.data.update({k: found[k] for k in ('planes', 'triangles', 'omitted', 'uvExcluded', 'poseExcluded')})

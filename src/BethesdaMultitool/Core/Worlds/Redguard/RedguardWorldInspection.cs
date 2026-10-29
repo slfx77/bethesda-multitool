@@ -1,4 +1,5 @@
 using System.Globalization;
+using BethesdaMultitool.Core.Formats.Redguard;
 using BethesdaMultitool.Core.Modeling.Scene.Redguard;
 using Slfx77.Multitool.Core.Inspection;
 using Slfx77.Multitool.Core.Maps;
@@ -17,7 +18,8 @@ namespace BethesdaMultitool.Core.Worlds.Redguard;
 ///         category, the world position as the RGM stores it in world units (x, height, z; height is minus the engine's
 ///         Y-down y, and an MPOB row's position is where RG.EXE draws it, pos &gt;&gt; 8), the WLD cell
 ///         (x &gt;&gt; 8, (65,536 - z) &gt;&gt; 8) when the map has a terrain, the source row (chunk and ordinal), what the
-///         row names (object, mesh, world, texture, radius, color, links, routes) and the element identity. Property names
+///         row names (object, mesh, world, texture, radius, color, links, routes), for an actor row the frame it is drawn
+///         at (<see cref="RestFrameProperty" />, RG-3DC) and the element identity. Property names
 ///         are English, as the World tab's object properties are. Rotated footprints are not highlighted (the host draws its
 ///         own outline).
 ///     </para>
@@ -150,6 +152,40 @@ internal static class RedguardWorldInspection
         return new MapInspectionDetails(entry.Label, properties);
     }
 
+    /// <summary>
+    ///     The "Rest frame" property of an actor row (RG-3DC R8): <c>{stem} frame {f} of {N} (RAGR group 0's first frame
+    ///     entry)</c>, N the RAAN entry's frame count; for an actor without a rest frame the reason; null for a row that is
+    ///     no actor (it names a mesh, or its object owns no RAAN entry). The map's animation table refused, the reason.
+    /// </summary>
+    /// <param name="animations">The map's animation table.</param>
+    /// <param name="row">The MPOB row.</param>
+    /// <returns>The property, or null.</returns>
+    internal static KeyValuePair<string, string>? RestFrameProperty(RedguardRgmAnimationTable animations,
+        RedguardRgmPlacement row)
+    {
+        ArgumentNullException.ThrowIfNull(animations);
+        ArgumentNullException.ThrowIfNull(row);
+        if (animations.Reason is { } refused)
+        {
+            return row.HasMesh && row.MeshStem.Length > 0
+                ? null
+                : Property("Rest frame", "not read: the map's animation table does not read (" + refused + ")");
+        }
+
+        if (animations.ActorFor(row) is not { } actor)
+        {
+            return null;
+        }
+
+        if (actor.RestFrame is not { } rest)
+        {
+            return Property("Rest frame", "none: " + actor.RestFrameReason);
+        }
+
+        return Property("Rest frame", string.Create(CultureInfo.InvariantCulture,
+            $"{rest.Stem} frame {rest.Frame} of {actor.Meshes[rest.MeshEntry].FrameCount} (RAGR group 0's first frame entry)"));
+    }
+
     /// <summary>Describes a map occurrence through the presentation's bridge.</summary>
     /// <exception cref="ArgumentException">The occurrence is not a marker of this map.</exception>
     private static MapInspectionDetails DescribeTarget(RedguardWorldLevel level, MapDocument document,
@@ -190,6 +226,11 @@ internal static class RedguardWorldInspection
                 if (row.HasMesh && row.MeshName.Length > 0)
                 {
                     properties.Add(Property("Mesh", row.MeshName));
+                }
+
+                if (RestFrameProperty(map.Animations, row) is { } rest)
+                {
+                    properties.Add(rest);
                 }
 
                 if (row.Type == 6)

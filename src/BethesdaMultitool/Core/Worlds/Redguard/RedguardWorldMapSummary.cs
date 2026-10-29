@@ -109,20 +109,22 @@ internal sealed record RedguardWorldMapSummary(
     }
 
     /// <summary>
-    ///     Why the scene reader would place nothing, or more than the composer admits: it places a static or object only
-    ///     through the map's own ROB, a flat through its TEXTURE file and the terrain through the plan's WLD, and declines a
-    ///     map that places none of them; null when the 3D view is offered.
+    ///     Why the scene reader would place nothing, or more than the composer admits: it places a static, an object or an
+    ///     actor's still (RG-3DC: an MPOB row whose object has a rest frame) only through the map's own ROB, a flat through
+    ///     its TEXTURE file and the terrain through the plan's WLD, and declines a map that places none of them; null when
+    ///     the 3D view is offered (design review D11: the actors count).
     /// </summary>
-    private static string? FindSceneReason(RedguardRgmFile map, RedguardSceneCompanionPlan plan, bool archive,
+    internal static string? FindSceneReason(RedguardRgmFile map, RedguardSceneCompanionPlan plan, bool archive,
         bool terrain)
     {
         var meshes = map.StaticMeshes.Count +
-                     map.Placements.Count(static row => row.HasMesh && row.MeshStem.Length > 0);
+                     map.Placements.Count(static row => row.HasMesh && row.MeshStem.Length > 0) +
+                     map.Placements.Count(row => map.Animations.ActorFor(row)?.RestFrame is not null);
         var placed = meshes + map.Flats.Count + (terrain ? 1 : 0);
         if (placed > ModelSceneComposer.MaximumPlacements)
         {
             return string.Create(CultureInfo.InvariantCulture,
-                $"the map places {placed} meshes, flats and terrain, more than the composer's {ModelSceneComposer.MaximumPlacements}");
+                $"the map places {placed} meshes, actors, flats and terrain, more than the composer's {ModelSceneComposer.MaximumPlacements}");
         }
 
         if ((archive ? meshes : 0) + map.Flats.Count == 0 && !terrain)

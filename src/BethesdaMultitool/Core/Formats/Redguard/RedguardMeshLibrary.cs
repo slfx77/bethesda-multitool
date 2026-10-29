@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
 using BethesdaMultitool.Core.Formats.Xngine.Mesh;
 
 namespace BethesdaMultitool.Core.Formats.Redguard;
@@ -42,12 +43,11 @@ namespace BethesdaMultitool.Core.Formats.Redguard;
 ///         placeholder and resolves only through <c>BWAGA001.3DC</c>. No static lands on a placeholder.
 ///     </para>
 ///     <para>
-///         ⚠ The drawn pose is a stated approximation. This draws the keyframe (frame 0), what
-///         <c>classic mesh export</c> writes for a <c>.3DC</c>, because it is the only pose the existing
-///         <see cref="Redguard3DcFile" /> surface exposes as a whole mesh:
-///         <see cref="Redguard3DcFile.KeyframeMesh" /> carries the planes, UVs and normals, while
-///         <see cref="Redguard3DcFile.Pose" /> gives another frame's points alone. The files point at frame
-///         1, never at frame 0 alone. The placeholder's bounds row equals the bounds of its <c>.3DC</c>'s
+///         ⚠ The pose drawn for a row that NAMES a placeholder is a stated approximation (Open, O-4): this draws
+///         frame 0, what <c>classic mesh export</c> writes for a <c>.3DC</c>
+///         (<see cref="Redguard3DcFile.KeyframeMesh" />, textured through the UV words recovered from the stored
+///         gradients, RG-3DC). The files point at frame 1, never at frame 0 alone. The placeholder's bounds row
+///         equals the bounds of its <c>.3DC</c>'s
 ///         frame 1 on 853 of the 853 map-archive placeholders, and the keyframe's on only 3, where the two
 ///         poses share bounds. The <c>.3DC</c> header's own +48/+52/+24 offsets equal frame 1's frame-table
 ///         record on the 37 four-dword files, and no frame's record on the 110 three-dword files,
@@ -55,11 +55,19 @@ namespace BethesdaMultitool.Core.Formats.Redguard;
 ///         for an object with no animation list is not established. For <c>BWAGA001</c>, the one
 ///         placeholder a retail map places, no coordinate changes by more than 18.2 world units between the
 ///         two poses, and the point that moves farthest (point 21) moves 19.4
-///         (<c>rob_placeholder_census.py</c>). A <c>.3DC</c>'s UV encoding is undecoded, so its texturing
-///         follows <see cref="Redguard3DcFile.KeyframeMesh" />'s reference UV reading, a second
-///         approximation. <see cref="Origins" /> records which meshes came from a loose file, and
-///         <see cref="DescribeLooseKeyframes" /> states both approximations in one line, which
+///         (<c>rob_placeholder_census.py</c>). <see cref="Origins" /> records which meshes came from a loose
+///         file, and <see cref="DescribeLooseKeyframes" /> states the approximation in one line, which
 ///         <c>classic level info|export</c> prints and the GUI's 3D level pane shows.
+///     </para>
+///     <para>
+///         Actors (RG-3DC R9): <see cref="ResolveFrame" /> gives the still of one frame of a placeholder's loose
+///         <c>.3DC</c> (<see cref="Redguard3DcFile.MeshAt" />), or an inline segment at frame 0 only, for the actor row
+///         whose rest frame names it. A loose file is parsed once and shared by every frame drawn from it.
+///     </para>
+///     <para>
+///         A loose <c>.3DC</c>'s UV words are recovered (<see cref="Redguard3DcFile.RecoverUvWords" />) under the token
+///         <see cref="Open" /> was given before its mesh is built, so a superseded level pane stops the recovery; a
+///         canceled recovery throws <see cref="OperationCanceledException" /> and is not kept.
 ///     </para>
 ///     <para>
 ///         Inline meshes are parsed with the Daggerfall 8-byte plane header, Redguard's layout whatever
@@ -88,15 +96,21 @@ internal sealed class RedguardMeshLibrary : IDisposable
 
     private readonly RedguardRobMeshArchive _archive;
     private readonly string _artDirectory;
+    private readonly CancellationToken _cancellationToken;
     private readonly Dictionary<string, XnGineTriangleMesh?> _cache = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, XnGineTriangleMesh?> _frames = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, string> _failures = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, (Redguard3DcFile? File, string? Error)> _parsed =
+        new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, RedguardMeshOrigin> _origins = new(StringComparer.OrdinalIgnoreCase);
     private Dictionary<string, string>? _looseFiles;
 
-    private RedguardMeshLibrary(RedguardRobMeshArchive archive, string artDirectory)
+    private RedguardMeshLibrary(
+        RedguardRobMeshArchive archive, string artDirectory, CancellationToken cancellationToken)
     {
         _archive = archive;
         _artDirectory = artDirectory;
+        _cancellationToken = cancellationToken;
     }
 
     /// <summary>The archive file name.</summary>
@@ -124,44 +138,63 @@ internal sealed class RedguardMeshLibrary : IDisposable
     }
 
     /// <summary>
-    ///     One line stating the approximations behind the meshes that came from a loose <c>.3DC</c>, or null
-    ///     when every resolved mesh is inline: how many empty ROB placeholders were drawn from their loose file,
-    ///     that the pose is the keyframe (frame 0) where the placeholder's bounds name frame 1, that the UVs
-    ///     follow the reference reading, and which files, sorted without regard to case (the first twelve, then
-    ///     a count). <c>classic level info|export</c> and the GUI's 3D level pane both report it through this,
-    ///     so the two say the same thing.
+    ///     One line stating what the meshes that came from a loose <c>.3DC</c> show, or null when every resolved mesh is
+    ///     inline: how many empty ROB placeholders a row naming them drew from their loose file, at frame 0 where the
+    ///     placeholder's bounds name frame 1 (O-4), with the UVs recovered from the stored gradients, and which files
+    ///     (sorted without regard to case, the first twelve, then a count); then, when actors were drawn, how many stills
+    ///     of their RAGR rest frames and of which files (<c>FILE@frame</c>). <c>classic level info|export</c> and the GUI's
+    ///     3D level pane both report it through this, so the two say the same thing.
     /// </summary>
     public static string? DescribeLooseKeyframes(IReadOnlyDictionary<string, RedguardMeshOrigin> origins)
     {
         ArgumentNullException.ThrowIfNull(origins);
 
+        var parts = new List<string>(2);
         var loose = origins.Values
-            .Where(o => o.Source == RedguardMeshSource.LooseAnimatedKeyframe)
-            .Select(o => o.FileName)
+            .Where(static o => o.Source == RedguardMeshSource.LooseAnimatedKeyframe)
+            .Select(static o => o.FileName)
             .Order(StringComparer.OrdinalIgnoreCase)
             .ToList();
-        if (loose.Count == 0)
+        if (loose.Count > 0)
         {
-            return null;
+            parts.Add($"{loose.Count} empty ROB placeholder(s): loose .3DC frame 0 (placeholder bounds: frame 1), " +
+                      $"UVs recovered: {Listed(loose)}");
         }
 
-        var names = string.Join(", ", loose.Take(DescribedFileLimit));
-        var more = loose.Count > DescribedFileLimit ? $" and {loose.Count - DescribedFileLimit} more" : string.Empty;
-        return $"{loose.Count} empty ROB placeholder(s): loose .3DC keyframe pose " +
-               $"(frame 0; placeholder bounds: frame 1), reference UVs: {names}{more}";
+        var stills = origins
+            .Where(static pair => pair.Value.Source == RedguardMeshSource.LooseAnimatedStill)
+            .Select(static pair => pair.Value.FileName + pair.Key[pair.Key.LastIndexOf('@')..])
+            .Order(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        if (stills.Count > 0)
+        {
+            parts.Add($"{stills.Count} actor still(s) at their RAGR rest frame, UVs recovered: {Listed(stills)}");
+        }
+
+        return parts.Count == 0 ? null : string.Join("; ", parts);
+    }
+
+    /// <summary>The first twelve names, then a count of the rest.</summary>
+    private static string Listed(List<string> names)
+    {
+        var listed = string.Join(", ", names.Take(DescribedFileLimit));
+        var more = names.Count > DescribedFileLimit ? $" and {names.Count - DescribedFileLimit} more" : string.Empty;
+        return listed + more;
     }
 
     /// <summary>
     ///     Opens a <c>.ROB</c> archive of an install. <paramref name="dataRoot" /> is the install's data
     ///     root, the directory holding <c>WORLD.INI</c>; its <c>3dart</c> is where the loose <c>.3DC</c>
-    ///     an empty placeholder stands for is looked up.
+    ///     an empty placeholder stands for is looked up. <paramref name="cancellationToken" /> is observed by every
+    ///     resolution and by each loose file's UV-word recovery.
     /// </summary>
-    public static RedguardMeshLibrary Open(string robPath, string dataRoot)
+    public static RedguardMeshLibrary Open(string robPath, string dataRoot,
+        CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(robPath);
         ArgumentNullException.ThrowIfNull(dataRoot);
         return new RedguardMeshLibrary(
-            RedguardRobMeshArchive.Open(robPath), Path.Combine(dataRoot, ArtDirectoryName));
+            RedguardRobMeshArchive.Open(robPath), Path.Combine(dataRoot, ArtDirectoryName), cancellationToken);
     }
 
     /// <summary>
@@ -212,6 +245,7 @@ internal sealed class RedguardMeshLibrary : IDisposable
     public XnGineTriangleMesh? Resolve(string name)
     {
         ArgumentNullException.ThrowIfNull(name);
+        _cancellationToken.ThrowIfCancellationRequested();
 
         if (_cache.TryGetValue(name, out var cached))
         {
@@ -231,6 +265,54 @@ internal sealed class RedguardMeshLibrary : IDisposable
         return mesh;
     }
 
+    /// <summary>
+    ///     The still of one frame for an actor row (R9): an empty placeholder's loose <c>.3DC</c> at
+    ///     <paramref name="frame" /> (<see cref="Redguard3DcFile.MeshAt" />, decomposed), or an inline segment at frame 0
+    ///     only. Null when the archive has no such segment, the placeholder has no loose file, the frame is not one of the
+    ///     file's or names no pose of an inline segment, or the file will not parse (then the reason is in
+    ///     <see cref="Failures" />). Cached per (name, frame).
+    /// </summary>
+    public XnGineTriangleMesh? ResolveFrame(string name, int frame)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        ArgumentOutOfRangeException.ThrowIfNegative(frame);
+        _cancellationToken.ThrowIfCancellationRequested();
+
+        var key = string.Create(CultureInfo.InvariantCulture, $"{name}@{frame}");
+        if (_frames.TryGetValue(key, out var cached))
+        {
+            return cached;
+        }
+
+        XnGineTriangleMesh? mesh = null;
+        var index = _archive.IndexOf(name);
+        if (index >= 0)
+        {
+            if (!_archive.IsEmpty(index))
+            {
+                mesh = frame == 0 ? Resolve(name) : null;
+            }
+            else if (Loose(name, _archive.EntryName(index)) is { } file)
+            {
+                if (frame < file.FrameCount)
+                {
+                    _origins[string.Create(CultureInfo.InvariantCulture, $"{_archive.EntryName(index)}@{frame}")] =
+                        new RedguardMeshOrigin(RedguardMeshSource.LooseAnimatedStill, file.Name);
+                    file.RecoverUvWords(_cancellationToken);
+                    mesh = XnGineMeshDecomposer.Decompose(file.MeshAt(frame));
+                }
+                else
+                {
+                    _failures[key] = string.Create(CultureInfo.InvariantCulture,
+                        $"{file.Name} holds {file.FrameCount} frames, so it has no rest frame {frame}");
+                }
+            }
+        }
+
+        _frames[key] = mesh;
+        return mesh;
+    }
+
     /// <summary>A non-empty segment: the archive's own inline mesh.</summary>
     private XnGineTriangleMesh? ResolveSegment(string name, int index)
     {
@@ -244,8 +326,25 @@ internal sealed class RedguardMeshLibrary : IDisposable
         return XnGineMeshDecomposer.Decompose(parsed);
     }
 
-    /// <summary>An empty segment: the loose <c>.3DC</c> of its name, in its keyframe pose.</summary>
+    /// <summary>An empty segment: the loose <c>.3DC</c> of its name, at frame 0 (O-4).</summary>
     private XnGineTriangleMesh? ResolvePlaceholder(string name, string segmentName)
+    {
+        if (Loose(name, segmentName) is not { } file)
+        {
+            return null;
+        }
+
+        _origins[segmentName] = new RedguardMeshOrigin(RedguardMeshSource.LooseAnimatedKeyframe, file.Name);
+        file.RecoverUvWords(_cancellationToken);
+        return XnGineMeshDecomposer.Decompose(file.KeyframeMesh);
+    }
+
+    /// <summary>
+    ///     The loose <c>.3DC</c> an empty segment stands for, read and parsed once (shared by frame 0 and every still), or
+    ///     null: a miss when no file of the name exists, a failure (with its reason in <see cref="Failures" /> under
+    ///     <paramref name="name" />) when it will not read or parse.
+    /// </summary>
+    private Redguard3DcFile? Loose(string name, string segmentName)
     {
         if (!LooseFiles().TryGetValue(segmentName + PlaceholderMeshExtension, out var path))
         {
@@ -253,27 +352,31 @@ internal sealed class RedguardMeshLibrary : IDisposable
         }
 
         var looseName = Path.GetFileName(path);
-        byte[] bytes;
-        try
+        if (!_parsed.TryGetValue(looseName, out var parsed))
         {
-            bytes = File.ReadAllBytes(path);
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-        {
-            _failures[name] =
-                $"{ArchiveName} segment '{segmentName}' is an empty placeholder for {looseName}, which could not be read: {e.Message}";
-            return null;
+            try
+            {
+                var bytes = File.ReadAllBytes(path);
+                parsed = TryParseLoose(bytes, looseName, out var file, out var error)
+                    ? (file, null)
+                    : (null,
+                        $"{ArchiveName} segment '{segmentName}' is an empty placeholder for {looseName}, which would not parse: {error}");
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                parsed = (null,
+                    $"{ArchiveName} segment '{segmentName}' is an empty placeholder for {looseName}, which could not be read: {e.Message}");
+            }
+
+            _parsed[looseName] = parsed;
         }
 
-        if (!TryParseLoose(bytes, looseName, out var file, out var error))
+        if (parsed.File is null)
         {
-            _failures[name] =
-                $"{ArchiveName} segment '{segmentName}' is an empty placeholder for {looseName}, which would not parse: {error}";
-            return null;
+            _failures[name] = parsed.Error!;
         }
 
-        _origins[segmentName] = new RedguardMeshOrigin(RedguardMeshSource.LooseAnimatedKeyframe, looseName);
-        return XnGineMeshDecomposer.Decompose(file.KeyframeMesh);
+        return parsed.File;
     }
 
     /// <summary>
@@ -362,10 +465,16 @@ internal enum RedguardMeshSource
     RobSegment,
 
     /// <summary>
-    ///     An empty ROB placeholder, resolved through the loose <c>3dart\&lt;NAME&gt;.3DC</c> it stands
-    ///     for and drawn in that file's keyframe (frame 0) pose.
+    ///     An empty ROB placeholder a row names, resolved through the loose <c>3dart\&lt;NAME&gt;.3DC</c> it stands
+    ///     for and drawn at that file's frame 0.
     /// </summary>
-    LooseAnimatedKeyframe
+    LooseAnimatedKeyframe,
+
+    /// <summary>
+    ///     An actor still (RG-3DC R9): one frame of the loose <c>.3DC</c> an empty placeholder stands for, the rest frame
+    ///     of an actor row; its origin is keyed <c>SEGMENT@frame</c>.
+    /// </summary>
+    LooseAnimatedStill
 }
 
 /// <summary>Where one resolved Redguard mesh came from.</summary>

@@ -108,7 +108,9 @@ def stack_record(keyframe, poses, planes, wide=False, tag=b'v2.7', unaccounted=0
         else:
             points = b''.join(struct.pack('<hhh', p[0] - k[0], p[1] - k[1], p[2] - k[2]) for p, k in zip(poses[f - 1], keyframe))
         normals = bytes((f * 7 + i) & 0xFF for i in range(len(planes) * (12 if wide else 4)))
-        plane_data = bytes((f * 3 + i) & 0xFF for i in range(len(planes) * (24 if wide else 12)))
+        # Literal zero gradients have the independently specified solution (0, 0).
+        # Raw corner slots remain nonzero so decoded-versus-stored controls are distinct.
+        plane_data = bytes(len(planes) * (24 if wide else 12))
         record = [cursor, cursor + len(points), cursor + len(points) + len(normals)]
         if wide:
             record.append(1000 + f)
@@ -121,7 +123,7 @@ def stack_record(keyframe, poses, planes, wide=False, tag=b'v2.7', unaccounted=0
     header = struct.pack('<4siiIiiiiiIIIiiIi', tag, len(keyframe), len(planes), 1000, frames, frame_block, frame_one[2],
                          0, 0, 0, 0, 1, frame_one[0], frame_one[1], 0, plane_list)
     record = bytearray(header)
-    record += struct.pack('<iiiiii', table, 7, unaccounted, 8209, 11, 13)
+    record += struct.pack('<iiiiii', table, len(body), unaccounted, 0x4012 if wide else 0x2011, 11, 13)
     for r in records:
         record += struct.pack('<%di' % len(r), *r)
     record += body
@@ -479,17 +481,17 @@ def stack_document(payload, sample, texture_rows=None):
     """The Redguard .3DC reader's exact dump of one frame stack, as the dump envelope."""
     import rg3dc_probe
     import rg3dc_probe_json
-    probe = rg3dc_probe_json.extract(payload)
+    probe = rg3dc_probe_json.extract(payload, decode_uv=True)
     parsed = rg3dc_probe.parse(payload)
     keyframe = [tuple(p) for p in probe['keyframe']]
     poses = [[tuple(p) for p in pose] for pose in parsed['poses'][1:]]
-    planes = probe['planes']
+    planes = probe['decoded_planes']
     triangulations = [{'triangles': [tuple(t) for t in p['triangles']], 'omitted': not p['triangles']} for p in planes]
     rules = [reference_uvs([keyframe[c[0]] for c in p['corners']], p['corners'], False)[0] for p in planes]
     keys = list(dict.fromkeys(p['key'] for p in planes if p['triangles']))
     domain = domain_id(sample, probe['table'][0][0])
     sizes, materials, images, palettes = texture_view(texture_rows, keys, 'Redguard', True)
-    wide = probe['width'] == 'wide'
+    wide = probe['absolute_targets']
     primitives, repeated = build_primitives(keyframe, None, planes, triangulations, keys, sizes, domain, 8, poses=poses, wide=wide,
                                             rules=rules)
     header = probe['header']
@@ -500,7 +502,12 @@ def stack_document(payload, sample, texture_rows=None):
         'recordLength': len(payload), 'sha256': probe['payload_sha256'], 'width': probe['width'], 'frameRecordDwords': probe['record_dwords'],
         'game': 'Redguard', 'gameEvidence': 'synthetic'}),
         native('Document', common.STACK_PREAMBLE_KIND, {'dwords': probe['preamble'], 'frameTableOffset': probe['preamble'][0],
-                                                       'unaccountedLength': probe['preamble'][2]}),
+            'cellIndexLength': probe['preamble'][2], 'fields': {
+                'planeListLength': probe['preamble'][1], 'flags': probe['flags'], 'narrow': probe['width'] == 'narrow',
+                'rangeClass': probe['flags'] & 0xf000, 'keyFrame': probe['key_frame'],
+                'keyFrameApplied': probe['key_frame_applied'], 'storedMaximum': probe['preamble'][4],
+                'compressedByte': (probe['preamble'][5] >> 16) & 255, 'deltaShift': probe['delta_shift'],
+                'lowWord5': probe['preamble'][5] & 0xffff}}),
         native('Mesh', common.PLANES_KIND, {'count': len(planes), 'planes': [
             {'ordinal': p['index'], 'pointCount': p['count'], 'unknown1': p['unknown1'], 'textureKey': p['key'], 'headerTail': p['tail']}
             for p in planes]}, index=0),
@@ -511,12 +518,33 @@ def stack_document(payload, sample, texture_rows=None):
     if probe['unreferenced_poses']:
         points = []
         for entry in probe['unreferenced_poses']:
-            base = entry['poses'][0]
-            later = [pose if wide else [a - b for a, b in zip(pose, base)] for pose in entry['poses'][1:]]
-            points.append({'point': entry['point'], 'keyframe': base, 'later': later})
-        rows.append(native('Mesh', common.STACK_UNREFERENCED_KIND, {'count': len(points), 'points': points}, index=0))
+            stored = []
+            for frame, record in enumerate(probe['table']):
+                absolute = probe['width'] == 'wide' or frame == probe['key_frame_applied']
+                size, encoding = (12, '<iii') if absolute else (6, '<hhh')
+                stored.append(list(struct.unpack_from(encoding, payload, record[0] + size * entry['point'])))
+            points.append({'point': entry['point'], 'keyframe': stored[0], 'later': stored[1:]})
+        rows.append(native('Mesh', common.STACK_UNREFERENCED_KIND, {
+            'count': len(points), 'points': points, 'sha256': probe['unreferenced_sha256']}, index=0))
     if probe['gap'] is not None:
-        rows.append(native('Document', common.STACK_UNACCOUNTED_KIND, {'start': probe['gap'][0], 'length': probe['gap'][1]}))
+        cell_index = probe['cell_index']
+        cells = cell_index.get('cells', [])
+        rows.append(native('Document', common.STACK_CELL_INDEX_KIND, {
+            'start': probe['gap'][0], 'length': probe['gap'][1], 'declaredLength': probe['unaccounted'],
+            'headerOffset': probe['header']['object_data_offset'], 'decoded': cell_index['decoded'],
+            'sha256': probe['cell_index_sha256'], 'declaredCount': cell_index.get('declaredCount'),
+            'queried': cell_index.get('declaredCount', 0) > 0, 'cells': len(cells), 'entries': cell_index.get('entries'),
+            'records': [{'origin': [c['x'], c['y'], c['z']], 'size': c['size'], 'entries': c['entries']} for c in cells]}))
+    uv_words = []
+    for word in probe['uv_recovery']['words']:
+        raw = probe['planes'][word['plane']]['corners'][:3]
+        uv_words.append({'plane': word['plane'],
+            'storedSlots': [rg3dc_probe.signed32((u & 65535) | ((v & 65535) << 16)) for _, u, v in raw],
+            'corner0': [word['u0'], word['v0']], 'words': [word['u1'], word['u2'], word['v1'], word['v2']],
+            'stages': [word['uStage'], word['vStage']], 'validFrames': word['validFrames'],
+            'reproducedFrames': word['reproducedFrames']})
+    rows.append(native('Document', common.STACK_UV_WORDS_KIND, {
+        'texturedPlanes': len(uv_words), 'planes': uv_words}))
     rows.append(native('Document', common.UV_RULE_KIND, {
         'unfoldApplied': False, 'unfoldedValues': 0, 'poseDependentNgonOrdinals': probe['union_differs_from_keyframe'],
         'textureSizes': [{'primitive': i, 'textureKey': k, 'width': sizes[i][0], 'height': sizes[i][1]} for i, k in enumerate(keys)],
@@ -545,7 +573,7 @@ def coverage(payload, sample, stack):
     import hop_a2
     if stack:
         import rg3dc_probe_json
-        probe = rg3dc_probe_json.extract(payload)
+        probe = rg3dc_probe_json.extract(payload, decode_uv=True)
         elements, native_only, points = hop_a2.expected_stack(probe)
     else:
         import xngine_probe_json
