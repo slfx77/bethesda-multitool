@@ -69,7 +69,7 @@ internal static class NpcAppearanceSelection
         foreach (var (id, value) in source.Eyes) target.Eyes[map(id)] = Rebase(value, map);
         foreach (var (id, value) in source.HeadParts) target.HeadParts[map(id)] = Rebase(value, map);
         foreach (var (id, value) in source.Armors) target.Armors[map(id)] = Rebase(value, map, isReferenceAvailable);
-        foreach (var (id, value) in source.ArmorAddons) target.ArmorAddons[map(id)] = Rebase(value, map);
+        foreach (var (id, value) in source.ArmorAddons) target.ArmorAddons[map(id)] = Rebase(value, map, isReferenceAvailable);
         foreach (var (id, value) in source.Outfits) target.Outfits[map(id)] = value.Select(map).ToList();
         foreach (var (id, value) in source.EquipSlots)
             target.EquipSlots[map(id)] = value with
@@ -258,7 +258,8 @@ internal static class NpcAppearanceSelection
             } : null,
     };
 
-    private static ArmaAddonScanEntry Rebase(ArmaAddonScanEntry value, Func<uint, uint> map) => new()
+    private static ArmaAddonScanEntry Rebase(ArmaAddonScanEntry value, Func<uint, uint> map,
+        Func<uint, bool>? isReferenceAvailable) => new()
     {
         EditorId = value.EditorId,
         BipedFlags = value.BipedFlags,
@@ -276,8 +277,15 @@ internal static class NpcAppearanceSelection
         WeaponAdjustmentIssues = value.WeaponAdjustmentIssues,
         MaleTextureSetFormId = MapOptional(value.MaleTextureSetFormId, map),
         FemaleTextureSetFormId = MapOptional(value.FemaleTextureSetFormId, map),
-        MaleAlternateTextures = value.MaleAlternateTextures,
-        FemaleAlternateTextures = value.FemaleAlternateTextures,
+        // Zero is ignored by the loader; 00000028 is TESV's built-in null-texture sentinel, not a plugin-owned record.
+        MaleAlternateTextures = value.MaleAlternateTextures.Select(entry => entry with { TextureSetFormId = entry.TextureSetFormId is 0 or 0x28 ? entry.TextureSetFormId : map(entry.TextureSetFormId) }).ToArray(),
+        FemaleAlternateTextures = value.FemaleAlternateTextures.Select(entry => entry with { TextureSetFormId = entry.TextureSetFormId is 0 or 0x28 ? entry.TextureSetFormId : map(entry.TextureSetFormId) }).ToArray(),
+        MaleAlternateTextureIssues = value.MaleAlternateTextureIssues.Concat(value.MaleAlternateTextures
+            .Where(entry => entry.TextureSetFormId is not (0 or 0x28) && isReferenceAvailable is not null && !isReferenceAvailable(entry.TextureSetFormId))
+            .Select(_ => "Male alternate texture reference is clamped or its owner is unavailable.")).ToArray(),
+        FemaleAlternateTextureIssues = value.FemaleAlternateTextureIssues.Concat(value.FemaleAlternateTextures
+            .Where(entry => entry.TextureSetFormId is not (0 or 0x28) && isReferenceAvailable is not null && !isReferenceAvailable(entry.TextureSetFormId))
+            .Select(_ => "Female alternate texture reference is clamped or its owner is unavailable.")).ToArray(),
     };
 
     private static WeapScanEntry Rebase(WeapScanEntry value, Func<uint, uint> map) => new()

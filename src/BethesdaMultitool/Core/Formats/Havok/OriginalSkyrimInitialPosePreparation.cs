@@ -7,7 +7,7 @@ using BethesdaMultitool.Core.Assets;
 
 namespace BethesdaMultitool.Core.Formats.Havok;
 
-/// <summary>Follows a fresh original-Skyrim third-person graph for the explicitly composed neutral preview.</summary>
+/// <summary>Follows a fresh original-Skyrim character graph for an explicitly composed initial preview.</summary>
 /// <remarks>
 /// This bounded operation follows authored references, startup state IDs, masks and bindings. It is not a gameplay
 /// interpreter: no saved state, queued events, transitions, locomotion clock or world-dependent IK is supplied.
@@ -35,6 +35,7 @@ internal sealed class OriginalSkyrimInitialPosePreparation
     private readonly float _adjustment;
     private readonly int _rightHand;
     private readonly int _leftHand;
+    private readonly bool _privateCharacter;
     private int _visits;
     private int _graphInstance;
     private int _nextGraphInstance;
@@ -47,35 +48,47 @@ internal sealed class OriginalSkyrimInitialPosePreparation
     private bool _hasUnqualifiedStateMachine;
     private readonly Dictionary<Havok2010Packfile, string> _stateSourceHashes = [];
 
-    /// <summary>Initializes one fresh pose traversal with the selected character, rig and actor inputs.</summary>
+    /// <summary>Initializes one fresh pose traversal with the selected character, rig and qualified startup context.</summary>
     /// <param name="project">Owned parsed project and character sources with their resolved relative asset paths.</param>
     /// <param name="read">Reader that returns owned packfiles through the caller's existing source-selection policy.</param>
     /// <param name="adjustment">Qualified finite weapon-adjustment input in the inclusive range zero to one.</param>
-    /// <param name="rightHand">Neutral supported right-hand context: empty zero or a sheathed physical weapon subtype one through six.</param>
+    /// <param name="rightHand">Neutral supported right-hand context: empty zero or a sheathed physical weapon subtype one through seven.</param>
     /// <param name="leftHand">Neutral supported left-hand context: zero or shield context ten.</param>
     /// <param name="token">Cancellation for source acquisition and subsequent traversal.</param>
+    /// <param name="privateCharacter">Selects the character-owned rig without actor input overrides or timed continuation.</param>
     /// <exception cref="NotSupportedException">Actor inputs are outside the qualified initial-pose profile.</exception>
     /// <exception cref="InvalidDataException">The selected character's properties or required relationships are malformed or ambiguous.</exception>
     /// <remarks>The instance retains parsed values for this operation, not a source-session lease; the caller owns reader lifetime.</remarks>
     private OriginalSkyrimInitialPosePreparation(Havok2010CharacterProject project,
-        Func<string, Havok2010Packfile> read, float adjustment, int rightHand, int leftHand, CancellationToken token)
+        Func<string, Havok2010Packfile> read, float adjustment, int rightHand, int leftHand, CancellationToken token,
+        bool privateCharacter = false)
     {
         _project = project;
         _read = read;
         _token = token;
-        if (!float.IsFinite(adjustment) || adjustment is < 0 or > 1 || rightHand is not (0 or 1 or 2 or 3 or 4 or 5 or 6) || leftHand is not (0 or 10))
+        if (!float.IsFinite(adjustment) || adjustment is < 0 or > 1 || rightHand is not (0 or 1 or 2 or 3 or 4 or 5 or 6 or 7) || leftHand is not (0 or 10))
         {
             throw new NotSupportedException("The initial pose requires qualified neutral hands and weapon adjustment.");
         }
         _adjustment = adjustment;
         _rightHand = rightHand;
         _leftHand = leftHand;
+        _privateCharacter = privateCharacter;
         _files.Add(project.ProjectPath, project.ProjectFile);
         _files.Add(project.CharacterPath, project.CharacterFile);
         _rig = Read(project.RigPath);
         var character = One(project.CharacterFile.Characters, item => item.Address ==
             Havok2010CharacterProjectResolver.RootVariant(project.CharacterFile, "hkbCharacterData"), "authored character");
         var strings = One(project.CharacterFile.CharacterStrings, item => item.Address == character.StringData, "character strings");
+        if (_privateCharacter)
+        {
+            // TESV D8AA43..D8AA91 allows differing names only through its mapper lookup. The empty
+            // character mapper inventory establishes the direct numeric-track path for this operation.
+            if (!strings.RetargetingSkeletonMapperFilenames.IsEmpty)
+                throw new NotSupportedException("Private startup retargeting skeleton mappers are not qualified.");
+            _skeleton = One(_rig.Skeletons, _ => true, "one private character animation skeleton");
+            _playbackIssues.Add("Private character inputs are frozen for initial-pose preparation only");
+        }
         var values = One(project.CharacterFile.VariableValueSets, item => item.Address == character.CharacterPropertyValues, "character properties");
         _characterValues = values;
         if (strings.CharacterPropertyNames.Length != character.CharacterPropertyInfos.Length ||
@@ -111,11 +124,53 @@ internal sealed class OriginalSkyrimInitialPosePreparation
             cancellationToken).Evaluate();
     }
 
+    /// <summary>Prepares a private character's authored startup through the retained source selection, without actor overrides.</summary>
+    /// <param name="selection">Borrowed owner of the winning asset sources and their acquisition lifetime.</param>
+    /// <param name="project">Resolved project and character sources belonging to that selection.</param>
+    /// <param name="cancellationToken">Cancels source acquisition, traversal and pose preparation.</param>
+    /// <returns>An immutable fixed pose with its exact consumed-source identity; no archive lease is transferred.</returns>
+    /// <exception cref="ArgumentNullException">The selection or project is null.</exception>
+    /// <exception cref="InvalidDataException">A required source, relationship or pose lane is malformed or ambiguous.</exception>
+    /// <exception cref="NotSupportedException">The private graph requires retargeting or behavior outside the qualified startup profile.</exception>
+    /// <exception cref="OperationCanceledException">The operation was canceled.</exception>
+    /// <remarks>The caller retains the selection. Each additional source is parsed once per preparation;
+    /// work and temporary storage depend on consumed source bytes, visited generators and pose lanes.
+    /// Traversal retains the existing generator limit and source-parser bounds; acquisition failures propagate.</remarks>
+    internal static OriginalSkyrimInitialPose PreparePrivate(AssetSelectionSession selection, Havok2010CharacterProject project,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(selection);
+        return PreparePrivate(project, path => Havok2010CharacterProjectResolver.Read(selection, path, cancellationToken).File,
+            cancellationToken);
+    }
+
+    /// <summary>Prepares a complete private character pose using its unique rig and frozen authored inputs; no retargeting or playback is inferred.</summary>
+    /// <param name="project">Borrowed immutable project and character sources with resolved relative paths.</param>
+    /// <param name="read">Caller-owned reader returning parsed sources under the selected source and cancellation policy.</param>
+    /// <param name="cancellationToken">Cancels traversal and complete pose validation.</param>
+    /// <returns>A fixed pose retaining immutable parsed sources and sampled lanes, without owning the reader.</returns>
+    /// <exception cref="ArgumentNullException">The project or reader is null.</exception>
+    /// <exception cref="InvalidDataException">The rig, graph relationships or sampled lanes are malformed or ambiguous.</exception>
+    /// <exception cref="NotSupportedException">Retargeting or another unqualified startup operation is required.</exception>
+    /// <exception cref="OperationCanceledException">The operation was canceled.</exception>
+    /// <remarks>Reader failures propagate. A per-operation dictionary avoids repeated source parsing;
+    /// traversal is generator-limited, while sampling and composition scale with visited generators and
+    /// bone/float lanes. Parsed source and intermediate pose storage lasts only as long as its owning result or traversal.</remarks>
+    internal static OriginalSkyrimInitialPose PreparePrivate(Havok2010CharacterProject project,
+        Func<string, Havok2010Packfile> read, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(project);
+        ArgumentNullException.ThrowIfNull(read);
+        cancellationToken.ThrowIfCancellationRequested();
+        return new OriginalSkyrimInitialPosePreparation(project, read, 0, 0, 0, cancellationToken,
+            privateCharacter: true).Evaluate();
+    }
+
     /// <summary>Evaluates the root graph and seals the complete normal pose with its consumed-source digest.</summary>
     /// <returns>Immutable bone transforms, source float tracks, source identities, traversal trace and explicit exclusions.</returns>
     /// <exception cref="NotSupportedException">The selected graph cannot produce a complete normal pose in skeleton order.</exception>
     /// <exception cref="OperationCanceledException">The operation was canceled.</exception>
-    /// <remarks>The digest covers project, character, rig and read graph/clip bytes plus the supplied actor inputs.</remarks>
+    /// <remarks>The digest covers project, character, rig and read graph/clip bytes plus the actor inputs or explicit private context.</remarks>
     private OriginalSkyrimInitialPose Evaluate()
     {
         var pose = Graph(_project.BehaviorPath, root: true);
@@ -130,8 +185,9 @@ internal sealed class OriginalSkyrimInitialPosePreparation
         }
         var identities = _files.OrderBy(pair => pair.Key, StringComparer.OrdinalIgnoreCase)
             .Select(pair => pair.Key + ":" + Convert.ToHexStringLower(SHA256.HashData(pair.Value.SourceBytes.AsSpan())));
-        var inputs = string.Join('\n', identities) + "\n" + _adjustment.ToString("R", CultureInfo.InvariantCulture) +
-            ":" + _rightHand.ToString(CultureInfo.InvariantCulture) + ":" + _leftHand.ToString(CultureInfo.InvariantCulture);
+        var inputs = string.Join('\n', identities) + "\n" + (_privateCharacter ? "private-character" :
+            _adjustment.ToString("R", CultureInfo.InvariantCulture) + ":" + _rightHand.ToString(CultureInfo.InvariantCulture) +
+            ":" + _leftHand.ToString(CultureInfo.InvariantCulture));
         _token.ThrowIfCancellationRequested();
         return new(pose.BaseFile, _rig, pose.Transforms, pose.Floats,
             Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(inputs))),
@@ -196,7 +252,7 @@ internal sealed class OriginalSkyrimInitialPosePreparation
             }
             else { _variables.Add(name, (type, values.WordVariableValues[index])); }
         }
-        if (root)
+        if (root && !_privateCharacter)
         {
             SetInt("i1stPerson", 0); SetInt("currentDefaultState", 0); SetInt("iDrunkVariable", 0);
             SetInt("iSyncIdleLocomotion", 0); SetInt("iIsInSneak", 0); SetInt("iSyncTurnState", 1);
@@ -335,9 +391,9 @@ internal sealed class OriginalSkyrimInitialPosePreparation
         return Generator(path, file, names, Required(selected.Generator));
     }
 
-    /// <summary>Samples a qualified clip at its initial crop-start time and selects its authored animation skeleton.</summary>
+    /// <summary>Samples a qualified clip at its initial crop or frozen private fraction time using its selected animation skeleton.</summary>
     /// <param name="graph">Owned source containing the clip generator and its bindings.</param>
-    /// <param name="clip">The authored looping clip with the qualified fresh activation fields.</param>
+    /// <param name="clip">The authored looping or private user-controlled clip with qualified fresh activation fields.</param>
     /// <returns>Raw sampled transforms and floats with their binding; a normal clip also retains its source file.</returns>
     /// <exception cref="InvalidDataException">A required animation name, binding or skeleton relationship is absent or ambiguous.</exception>
     /// <exception cref="NotSupportedException">Activation, rig, crop, extracted motion, track layout or additive floats are unqualified.</exception>
@@ -345,7 +401,8 @@ internal sealed class OriginalSkyrimInitialPosePreparation
     private Pose Clip(Havok2010Packfile graph, Havok2010ClipGenerator clip)
     {
         NoBindings(graph, clip.VariableBindingSet);
-        if (clip.Flags != 0 || clip.Mode != 1 || clip.StartTime != 0 || clip.PlaybackSpeed != 1 ||
+        var userControlled = _privateCharacter && clip.Mode == 2;
+        if (clip.Flags != 0 || (clip.Mode != 1 && !userControlled) || clip.StartTime != 0 || clip.PlaybackSpeed != 1 ||
             clip.EnforcedDuration != 0 || clip.AnimationBindingIndex != -1 ||
             !float.IsFinite(clip.CropStartAmountLocalTime) || clip.CropStartAmountLocalTime < 0 ||
             !float.IsFinite(clip.CropEndAmountLocalTime) || clip.CropEndAmountLocalTime < 0)
@@ -354,12 +411,28 @@ internal sealed class OriginalSkyrimInitialPosePreparation
         var binding = One(source.AnimationBindings, _ => true, "clip binding");
         var animation = One(source.SplineAnimations, item => item.Address == binding.Animation, "bound spline animation");
         _skeleton ??= One(_rig.Skeletons, item => item.Name == binding.OriginalSkeletonName, "the clip's authored skeleton");
-        if (binding.OriginalSkeletonName != Skeleton.Name || animation.ExtractedMotion is not null ||
-            clip.CropStartAmountLocalTime + clip.CropEndAmountLocalTime >= animation.Duration)
+        if ((!_privateCharacter && binding.OriginalSkeletonName != Skeleton.Name) || animation.ExtractedMotion is not null ||
+            (!userControlled && clip.CropStartAmountLocalTime + clip.CropEndAmountLocalTime >= animation.Duration))
         { throw new NotSupportedException("The selected clip has an incompatible rig, motion extraction or crop interval."); }
+        if (_privateCharacter && (binding.BlendHint != 0 || animation.TransformTrackCount != Skeleton.Bones.Length ||
+            !binding.TransformTrackToBoneIndices.IsEmpty || animation.FloatTrackCount != 0 || !binding.FloatTrackToFloatSlotIndices.IsEmpty))
+        { throw new NotSupportedException("Private startup requires a complete normal ordinal pose without float tracks."); }
+        var sampleTime = clip.CropStartAmountLocalTime;
+        if (userControlled)
+        {
+            if (!float.IsFinite(clip.UserControlledTimeFraction) || clip.UserControlledTimeFraction is < 0 or > 1 ||
+                !float.IsFinite(animation.Duration) || animation.Duration <= 0 ||
+                clip.CropStartAmountLocalTime > animation.Duration || clip.CropEndAmountLocalTime > animation.Duration)
+            { throw new NotSupportedException("The private user-controlled clip has an invalid fraction or crop bounds."); }
+            // TESV D875A0/D88BF4: duration is rounded to a real before fraction multiplication;
+            // activation uses the authored fraction, without advancing a playback clock.
+            var duration = (float)Math.Max(0d, (double)animation.Duration -
+                ((double)clip.CropStartAmountLocalTime + clip.CropEndAmountLocalTime));
+            sampleTime = (float)((double)clip.CropStartAmountLocalTime + clip.UserControlledTimeFraction * (double)duration);
+        }
         var sampler = Havok2010SplineSampler.Create(animation, _token);
-        var sample = sampler.Sample(clip.CropStartAmountLocalTime, _token);
-        var firstEventTime = QualifyClipPlayback(graph, source, clip, animation);
+        var sample = sampler.Sample(sampleTime, _token);
+        var firstEventTime = userControlled ? float.PositiveInfinity : QualifyClipPlayback(graph, source, clip, animation);
         _playbackTrace.Add("clip:" + _project.ResolveAnimationPath(clip.AnimationName));
         if (binding.BlendHint == 0 && (sample.Transforms.Length != Skeleton.Bones.Length || !binding.TransformTrackToBoneIndices.IsEmpty))
         { throw new NotSupportedException("The normal startup clip must cover the complete authored skeleton in bone order."); }
@@ -844,7 +917,7 @@ internal sealed class OriginalSkyrimInitialPosePreparation
     private static Havok2010Address Required(Havok2010Address? address) =>
         address ?? throw new InvalidDataException("An active authored relationship is null.");
 
-    /// <summary>Gets the rig skeleton selected by the first active animation binding.</summary>
+    /// <summary>Gets the unique private character rig or the actor skeleton selected by the first active animation binding.</summary>
     /// <value>The retained owned skeleton used for pose sizes, masks and reference transforms.</value>
     /// <exception cref="InvalidDataException">No active clip has selected a skeleton yet.</exception>
     private Havok2010Skeleton Skeleton => _skeleton ??

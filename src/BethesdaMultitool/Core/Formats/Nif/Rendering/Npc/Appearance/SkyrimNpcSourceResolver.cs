@@ -1,4 +1,5 @@
 using BethesdaMultitool.Core.Formats.Esm.Models;
+using BethesdaMultitool.Core.Formats.Esm.Models.Records.Misc;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.NpcAssembly;
 
 namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Appearance;
@@ -152,9 +153,21 @@ internal static class SkyrimNpcSourceResolver
                 continue;
             }
 
-            if (effectiveFemale ? addon.FemaleAlternateTextures : addon.MaleAlternateTextures)
+            var alternateTextures = new List<KeyValuePair<AlternateTextureEntry, TextureSetRecord?>>();
+            var alternateIssues = effectiveFemale ? addon.FemaleAlternateTextureIssues : addon.MaleAlternateTextureIssues;
+            issues.AddRange(alternateIssues.Select(issue => $"Skyrim ARMA {addonId:X8}: {issue}"));
+            foreach (var entry in effectiveFemale ? addon.FemaleAlternateTextures : addon.MaleAlternateTextures)
             {
-                issues.Add($"Skyrim ARMA {addonId:X8} has unresolved per-shape alternate textures.");
+                // UnpackTextureSwapChunkData skips wire FormID 0 before duplicate-index replacement.
+                if (entry.TextureSetFormId == 0) continue;
+                TextureSetRecord? replacement = null;
+                // CreateNullTextureSet registers the built-in hide sentinel as FormID 00000028.
+                if (entry.TextureSetFormId != 0x28 && !index.TextureSets.TryGetValue(entry.TextureSetFormId, out replacement))
+                {
+                    issues.Add($"Skyrim ARMA {addonId:X8} references unavailable alternate texture TXST {entry.TextureSetFormId:X8}.");
+                    continue;
+                }
+                alternateTextures.Add(new(entry, replacement));
             }
 
             var textureSetId = effectiveFemale ? addon.FemaleTextureSetFormId : addon.MaleTextureSetFormId;
@@ -202,6 +215,7 @@ internal static class SkyrimNpcSourceResolver
                     effectiveFemale ? addon.FemalePriority : addon.MalePriority, modelCount,
                     authoredMesh, companion, skin, effectiveFemale, textureSet, normalizedWeight)
                 {
+                    AlternateTextures = alternateTextures.AsReadOnly(),
                     WeaponAdjustment = addon.WeaponAdjustment,
                     WeaponAdjustmentIssues = addon.WeaponAdjustmentIssues,
                     EquipmentSlot = equipmentSlot

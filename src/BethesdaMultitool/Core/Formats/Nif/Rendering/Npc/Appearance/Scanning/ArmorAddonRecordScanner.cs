@@ -1,6 +1,8 @@
 using BethesdaMultitool.Core.Formats.Esm.Conversion.Models;
 using BethesdaMultitool.Core.Formats.Esm.Conversion.Processing;
 using BethesdaMultitool.Core.Formats.Esm.Parsing;
+using BethesdaMultitool.Core.Formats.Esm.Subrecords;
+using BethesdaMultitool.Core.Formats.Esm.Models.Records.Misc;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.NpcAssembly;
 using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Utils;
@@ -40,8 +42,9 @@ internal static class ArmorAddonRecordScanner
         var femaleWeightSlider = false;
         uint? maleTextureSet = null;
         uint? femaleTextureSet = null;
-        var maleAlternateTextures = false;
-        var femaleAlternateTextures = false;
+        var completeFraming = game != BethesdaGame.Skyrim || HasCompleteSubrecordData(recordData, subrecords, bigEndian);
+        var maleAlternateTextures = game == BethesdaGame.Skyrim ? ReadAlternateTextures(subrecords, "MO2S", bigEndian, completeFraming) : (Entries: (IReadOnlyList<AlternateTextureEntry>)[], Issues: (IReadOnlyList<string>)[]);
+        var femaleAlternateTextures = game == BethesdaGame.Skyrim ? ReadAlternateTextures(subrecords, "MO3S", bigEndian, completeFraming) : (Entries: (IReadOnlyList<AlternateTextureEntry>)[], Issues: (IReadOnlyList<string>)[]);
 
         foreach (var subrecord in subrecords)
         {
@@ -69,12 +72,6 @@ internal static class ArmorAddonRecordScanner
                     break;
                 case "NAM1" when game == BethesdaGame.Skyrim && subrecord.Data.Length == 4:
                     femaleTextureSet = BinaryUtils.ReadUInt32(subrecord.Data, 0, bigEndian);
-                    break;
-                case "MO2S" when game == BethesdaGame.Skyrim && subrecord.Data.Length >= 4:
-                    maleAlternateTextures = BinaryUtils.ReadUInt32(subrecord.Data, 0, bigEndian) != 0;
-                    break;
-                case "MO3S" when game == BethesdaGame.Skyrim && subrecord.Data.Length >= 4:
-                    femaleAlternateTextures = BinaryUtils.ReadUInt32(subrecord.Data, 0, bigEndian) != 0;
                     break;
                 case "BODT" or "BOD2" when game == BethesdaGame.Skyrim && subrecord.Data.Length >= 4:
                     bipedFlags = BinaryUtils.ReadUInt32(subrecord.Data, 0, bigEndian);
@@ -126,9 +123,32 @@ internal static class ArmorAddonRecordScanner
             WeaponAdjustmentIssues = weaponAdjustment.Issues,
             MaleTextureSetFormId = maleTextureSet,
             FemaleTextureSetFormId = femaleTextureSet,
-            MaleAlternateTextures = maleAlternateTextures,
-            FemaleAlternateTextures = femaleAlternateTextures
+            MaleAlternateTextures = maleAlternateTextures.Entries,
+            FemaleAlternateTextures = femaleAlternateTextures.Entries,
+            MaleAlternateTextureIssues = maleAlternateTextures.Issues,
+            FemaleAlternateTextureIssues = femaleAlternateTextures.Issues
         };
+    }
+
+    /// <summary>Retains one complete sex-specific model texture list without admitting a decoded prefix.</summary>
+    /// <param name="subrecords">Detached subrecords from this original armor addon.</param>
+    /// <param name="signature">MO2S or MO3S for the model whose texture declarations are requested.</param>
+    /// <param name="bigEndian">Byte order of the count; entry fields retain their own little-endian wire order.</param>
+    /// <param name="completeFraming">Whether the parser consumed every complete subrecord in the original record.</param>
+    /// <returns>Owned complete entries or explicit issues for duplicate or malformed declarations.</returns>
+    /// <remarks>Linear in the record's subrecord count and selected payload size; retains no archive or input span.</remarks>
+    private static (IReadOnlyList<AlternateTextureEntry> Entries, IReadOnlyList<string> Issues) ReadAlternateTextures(
+        IReadOnlyList<AnalyzerSubrecordInfo> subrecords, string signature, bool bigEndian, bool completeFraming)
+    {
+        if (!completeFraming)
+        {
+            return ([], [$"Skyrim ARMA subrecord framing is incomplete or malformed; {signature} alternate textures cannot be established."]);
+        }
+        var fields = subrecords.Where(field => field.Signature == signature).ToArray();
+        if (fields.Length == 0) return ([], []);
+        if (fields.Length != 1) return ([], [$"Duplicate {signature} alternate texture declarations."]);
+        return AlternateTextureParser.TryParseComplete(fields[0].Data, bigEndian, out var entries)
+            ? (entries, []) : ([], [$"Incomplete or malformed {signature} alternate texture declarations."]);
     }
 
     /// <summary>Retains the exact original-TESV ARMA field without guessing a value from incomplete or repeated data.</summary>

@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using System.Text;
 using BethesdaMultitool.Core.Formats.Esm.Models;
+using BethesdaMultitool.Core.Formats.Esm.Models.Records.Misc;
 using BethesdaMultitool.Core.Formats.Esm.Runtime;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Appearance;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.NpcAssembly;
@@ -597,6 +598,162 @@ public sealed class SkyrimAppearanceSourceTests
         }
     }
 
+    /// <summary>Per-shape texture selection follows the effective model sex, including the authored female-to-male fallback.</summary>
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void ArmatureAlternatesFollowTheEffectiveModelSex(bool female, bool fallback)
+    {
+        const uint addonId = 0x01000C00, maleTexture = 0x01000D00, femaleTexture = 0x01000D01;
+        var index = Scan(BethesdaGame.Skyrim, BodyNpc(female, SkinId, 0),
+            Armor(SkinId, 4, "BOD2", [addonId]),
+            Addon(addonId, RaceId, 4, "male.nif", fallback ? null : "female.nif", extra:
+            [
+                ("MO2S", Alternates(("MaleShape", maleTexture, 7), ("HiddenShape", 0u, 2))),
+                ("MO3S", fallback ? new byte[] { 1, 0, 0, 0 } : Alternates(("FemaleShape", femaleTexture, 3)))
+            ]),
+            Record("TXST", maleTexture, ("TX00", Text("male.dds"))),
+            Record("TXST", femaleTexture, ("TX00", Text("female.dds"))));
+        var issues = new List<string>();
+
+        var selected = Assert.Single(SkyrimNpcSourceResolver.ResolveSkin(index, index.Npcs[NpcId], null, issues));
+        var armature = Assert.IsType<OriginalSkyrimArmature>(selected.SkyrimArmature);
+
+        Assert.Empty(issues);
+        Assert.Equal(female && !fallback, armature.EffectiveFemale);
+        Assert.Equal(female && !fallback ? @"meshes\female.nif" : @"meshes\male.nif", selected.MeshPath);
+        var first = armature.AlternateTextures[0];
+        Assert.Equal(female && !fallback ? "FemaleShape" : "MaleShape", first.Key.ShapeName);
+        Assert.Same(index.TextureSets[female && !fallback ? femaleTexture : maleTexture], first.Value);
+        Assert.Single(armature.AlternateTextures);
+    }
+
+    /// <summary>A missing nonzero TXST is an issue; zero is skipped while built-in null texture 0x28 hides its geometry.</summary>
+    [Fact]
+    public void ArmatureAlternatesDistinguishMissingTextureFromNoOpAndNullTextureSet()
+    {
+        const uint addonId = 0x01000C00, missingTexture = 0x01000D00;
+        var index = Scan(BethesdaGame.Skyrim, BodyNpc(false, SkinId, 0),
+            Armor(SkinId, 4, "BOD2", [addonId]),
+            Addon(addonId, RaceId, 4, "male.nif", null, extra:
+            [("MO2S", Alternates(("Missing", missingTexture, 1), ("NoOp", 0u, 2), ("Hidden", 0x28u, 3)))]));
+        var issues = new List<string>();
+
+        var selected = Assert.Single(SkyrimNpcSourceResolver.ResolveSkin(index, index.Npcs[NpcId], null, issues));
+        var armature = Assert.IsType<OriginalSkyrimArmature>(selected.SkyrimArmature);
+
+        Assert.Contains($"TXST {missingTexture:X8}", Assert.Single(issues));
+        var hide = Assert.Single(armature.AlternateTextures);
+        Assert.Equal(new AlternateTextureEntry("Hidden", 0x28, 3), hide.Key);
+        Assert.Null(hide.Value);
+    }
+
+    /// <summary>The wire no-op and built-in null texture are distinct and require no plugin TXST record.</summary>
+    [Theory]
+    [InlineData(0u, false)]
+    [InlineData(0x28u, true)]
+    public void ReservedAlternateTextureIdsDoNotRequirePluginTextureRecords(uint textureId, bool keepsOverride)
+    {
+        const uint addonId = 0x01000C00;
+        var index = Scan(BethesdaGame.Skyrim, BodyNpc(false, SkinId, 0),
+            Armor(SkinId, 4, "BOD2", [addonId]),
+            Addon(addonId, RaceId, 4, "male.nif", null, extra:
+            [("MO2S", Alternates(("Shape", textureId, 1)))]));
+        var issues = new List<string>();
+
+        var part = Assert.Single(SkyrimNpcSourceResolver.ResolveSkin(index, index.Npcs[NpcId], null, issues));
+        var armature = Assert.IsType<OriginalSkyrimArmature>(part.SkyrimArmature);
+
+        Assert.Empty(issues);
+        if (keepsOverride)
+        {
+            var entry = Assert.Single(armature.AlternateTextures);
+            Assert.Equal(new AlternateTextureEntry("Shape", 0x28, 1), entry.Key);
+            Assert.Null(entry.Value);
+        }
+        else Assert.Empty(armature.AlternateTextures);
+    }
+
+    /// <summary>Rebasing preserves reserved IDs and uses the selected TXST rather than an unrebased or earlier source record.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void SelectionRebasesArmatureAlternatesAndRetainsUnavailableOwnerIssues(bool ownerAvailable)
+    {
+        const uint addonId = 0x01000C00, textureId = 0x01000D00, mappedTexture = 0x03000D00;
+        var original = Scan(BethesdaGame.Skyrim, BodyNpc(false, SkinId, 0),
+            Armor(SkinId, 4, "BOD2", [addonId]),
+            Addon(addonId, RaceId, 4, "male.nif", "female.nif", extra:
+            [
+                ("MO2S", Alternates(("Shape", textureId, 7), ("NoOp", 0u, 2), ("Hidden", 0x28u, 3))),
+                ("MO3S", Alternates(("FemaleShape", textureId, 9)))
+            ]), Record("TXST", textureId, ("TX00", Text("earlier.dds"))));
+        var selected = new NpcAppearanceIndex { Game = BethesdaGame.Skyrim };
+        selected.TextureSets[textureId] = new TextureSetRecord { FormId = textureId, DiffuseTexture = "unrebased-decoy.dds" };
+        var checkedReferences = new List<uint>();
+        NpcAppearanceSelection.Append(selected, original, id => id is 0 or 0x28 ? 0xDEAD0000u : (id >> 24) == 1 ? id + 0x02000000 : id,
+            id => { checkedReferences.Add(id); return ownerAvailable || id != textureId; });
+        var winner = new TextureSetRecord { FormId = mappedTexture, DiffuseTexture = "selected-override.dds" };
+        selected.TextureSets[mappedTexture] = winner;
+        var issues = new List<string>();
+
+        var part = Assert.Single(SkyrimNpcSourceResolver.ResolveSkin(selected, selected.Npcs[0x03000800], null, issues));
+        var armature = Assert.IsType<OriginalSkyrimArmature>(part.SkyrimArmature);
+
+        Assert.Equal(new AlternateTextureEntry("Shape", mappedTexture, 7), armature.AlternateTextures[0].Key);
+        Assert.Same(winner, armature.AlternateTextures[0].Value);
+        Assert.Equal(2, armature.AlternateTextures.Count);
+        Assert.Equal(0x28u, armature.AlternateTextures[1].Key.TextureSetFormId);
+        Assert.Null(armature.AlternateTextures[1].Value);
+        Assert.Equal(0u, selected.ArmorAddons[0x03000C00].MaleAlternateTextures[1].TextureSetFormId);
+        Assert.Equal(0x28u, selected.ArmorAddons[0x03000C00].MaleAlternateTextures[2].TextureSetFormId);
+        Assert.Equal(mappedTexture, Assert.Single(selected.ArmorAddons[0x03000C00].FemaleAlternateTextures).TextureSetFormId);
+        Assert.Equal(textureId, original.ArmorAddons[addonId].MaleAlternateTextures[0].TextureSetFormId);
+        Assert.Equal("earlier.dds", original.TextureSets[textureId].DiffuseTexture);
+        Assert.DoesNotContain(0u, checkedReferences);
+        Assert.DoesNotContain(0x28u, checkedReferences);
+        if (ownerAvailable) Assert.Empty(issues);
+        else Assert.Contains("owner is unavailable", Assert.Single(issues));
+    }
+
+    /// <summary>Malformed declarations stay visible at preparation instead of borrowing the other sex's valid list.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void MalformedSelectedArmatureAlternatesReachPreparationIssues(bool female)
+    {
+        const uint addonId = 0x01000C00;
+        var valid = Alternates(("Hidden", 0u, 2));
+        var index = Scan(BethesdaGame.Skyrim, BodyNpc(female, SkinId, 0),
+            Armor(SkinId, 4, "BOD2", [addonId]),
+            Addon(addonId, RaceId, 4, "male.nif", "female.nif", extra:
+            [("MO2S", female ? valid : valid[..^1]), ("MO3S", female ? valid[..^1] : valid)]));
+        var issues = new List<string>();
+
+        var part = Assert.Single(SkyrimNpcSourceResolver.ResolveSkin(index, index.Npcs[NpcId], null, issues));
+
+        Assert.Empty(Assert.IsType<OriginalSkyrimArmature>(part.SkyrimArmature).AlternateTextures);
+        Assert.Contains(female ? "MO3S" : "MO2S", Assert.Single(issues));
+    }
+
+    /// <summary>Builds literal PC alternate-texture payloads without invoking the production parser or writer.</summary>
+    private static byte[] Alternates(params (string Name, uint Texture, int Index)[] entries)
+    {
+        using var stream = new MemoryStream();
+        using var writer = new BinaryWriter(stream, Encoding.ASCII, leaveOpen: true);
+        writer.Write((uint)entries.Length);
+        foreach (var entry in entries)
+        {
+            var name = Encoding.ASCII.GetBytes(entry.Name);
+            writer.Write(name.Length);
+            writer.Write(name);
+            writer.Write(entry.Texture);
+            writer.Write(entry.Index);
+        }
+        return stream.ToArray();
+    }
+
     /// <summary>Uses literal records and retained offsets through the real analyzed-index source path.</summary>
     private static NpcAppearanceIndex Scan(BethesdaGame game, params byte[][] records)
     {
@@ -681,7 +838,8 @@ public sealed class SkyrimAppearanceSourceTests
     }
 
     private static byte[] Addon(uint id, uint race, uint flags, string? male, string? female,
-        uint[]? additionalRaces = null, byte[]? dnam = null, uint? femaleTexture = null)
+        uint[]? additionalRaces = null, byte[]? dnam = null, uint? femaleTexture = null,
+        (string sig, byte[] data)[]? extra = null)
     {
         var fields = new List<(string sig, byte[] data)>
         {
@@ -704,6 +862,7 @@ public sealed class SkyrimAppearanceSourceTests
         {
             fields.Add(("NAM1", UInt32(femaleTexture.Value)));
         }
+        fields.AddRange(extra ?? []);
         return Record("ARMA", id, fields.ToArray());
     }
 

@@ -184,6 +184,14 @@ internal static class NpcExportSceneBuilder
                 companionBytes, companionInfo, companionScene, weight);
         }
 
+        if (source?.SkyrimArmature is { AlternateTextures.Count: > 0 } selectedArmature)
+        {
+            extracted = OriginalSkyrimAlternateTexturePolicy.Apply(raw.Data, raw.Info, extracted,
+                selectedArmature.AlternateTextures);
+            // A complete authored texture-set cull is valid and must not enter the rigid-shield route.
+            if (extracted.MeshParts.Count == 0) return;
+        }
+
         if (source is not null && extracted.MeshParts.All(part => part.Skin is null))
         {
             OriginalSkyrimShieldAttachment.Add(scene, raw.Data, raw.Info, extracted, nifPath,

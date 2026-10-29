@@ -29,6 +29,9 @@ internal sealed record OriginalSkyrimArmature(
     TextureSetRecord? TextureSet,
     float? NormalizedWeight = null)
 {
+    /// <summary>Resolved per-geometry MO2S/MO3S replacements in stored order; a null value denotes built-in FormID 00000028 hiding.</summary>
+    /// <remarks>Detached source values; numeric indices refer to the complete original model hierarchy, before hidden shapes are removed.</remarks>
+    public IReadOnlyList<KeyValuePair<AlternateTextureEntry, TextureSetRecord?>> AlternateTextures { get; init; } = [];
     /// <summary>The selected addon's authored weapon adjustment; null retains an unresolved source value.</summary>
     /// <remarks>This is an occupied-slot pose input, not an inventory-wide sum or a geometry transform.</remarks>
     public float? WeaponAdjustment { get; init; }

@@ -146,13 +146,13 @@ internal static class OriginalSkyrimPreviewContextPreparation
             WeaponVisualSourceKind.GeneratedPreviewInventory) ||
             selected.SkyrimWeaponType is not (OriginalSkyrimWeaponType.OneHandSword or OriginalSkyrimWeaponType.OneHandDagger or
                 OriginalSkyrimWeaponType.OneHandAxe or OriginalSkyrimWeaponType.OneHandMace or
-                OriginalSkyrimWeaponType.TwoHandSword or OriginalSkyrimWeaponType.TwoHandAxe) ||
+                OriginalSkyrimWeaponType.TwoHandSword or OriginalSkyrimWeaponType.TwoHandAxe or OriginalSkyrimWeaponType.Bow) ||
             selected.WeaponFormId is not > 0 || string.IsNullOrWhiteSpace(selected.MeshPath) ||
             selected.AttachmentMode != WeaponAttachmentMode.HolsterPose || selected.IsEmbeddedWeapon ||
             !selected.RenderStandaloneMesh || selected.AmmoFormId.HasValue || selected.AddonMeshes is { Count: > 0 } ||
             weapon.AddonMeshes.Count != 0)
         {
-            return "The selected weapon context is unsupported; only one original Skyrim sheathed sword, dagger, axe, mace, greatsword or battleaxe is prepared.";
+            return "The selected weapon context is unsupported; only one original Skyrim sheathed sword, dagger, axe, mace, greatsword, battleaxe or bow is prepared.";
         }
         weaponFormId = selected.WeaponFormId;
         // TESV GetEquipTypeID 0046D060 returns the WEAP subtype through 004092D0, without a sheathing test.

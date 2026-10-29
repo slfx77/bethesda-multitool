@@ -17,4 +17,7 @@ internal sealed record Havok2010CharacterStringData(Havok2010Address Address,
 {
     /// <summary>Ordered character-local property names, preserving nulls and duplicates for later binding admission.</summary>
     public ImmutableArray<string?> CharacterPropertyNames { get; init; } = [];
+
+    /// <summary>Authored retargeting-mapper sources; a private pose requires this array to be empty.</summary>
+    public ImmutableArray<string?> RetargetingSkeletonMapperFilenames { get; init; } = [];
 }

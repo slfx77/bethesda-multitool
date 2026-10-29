@@ -631,6 +631,9 @@ internal sealed partial class NpcBrowserService : IDisposable
                 BethesdaViewerScenePurpose.NpcAppearance,
                 game: _game,
                 textureSourcePaths: _textureSourcePaths);
+            if (_game == BethesdaGame.Skyrim && !IsDmpMode && !options.HeadOnly &&
+                (!options.BindPose || explicitHavokSelection is not null))
+                PrepareFixedHavokAttachments(viewerScene, plan, cancellationToken);
             if (explicitHavokSelection is { } selected)
             {
                 AttachExplicitHavokAnimation(viewerScene, selected.AnimationPath, selected.SkeletonPath,

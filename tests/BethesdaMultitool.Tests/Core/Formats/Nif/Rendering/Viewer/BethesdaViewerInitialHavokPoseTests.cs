@@ -217,6 +217,122 @@ public sealed class BethesdaViewerInitialHavokPoseTests
         Assert.Equal(2.75, evaluator.NeutralPosePlaybackElapsedSeconds);
     }
 
+    /// <summary>A private skin uses its own fixed joints through the actor mount without changing source rest geometry.</summary>
+    [Fact]
+    public void FixedPrivateRigMaterializesItsSkinThroughTheActorMount()
+    {
+        var (scene, _) = PrivateFixture();
+        var actor = scene.InitialHavokPose!;
+        var attachment = PrivateBinding(scene);
+        var rest = scene.Nodes.Select(node => node.LocalTransform).ToArray();
+        scene.InitialHavokPose = actor.WithFixedAttachment(attachment, scene.Nodes, 2);
+
+        var posed = BethesdaViewerScenePoseMaterializer12.Materialize(BethesdaViewerSceneDecoder12.Decode(scene));
+        Assert.Equal(new Vector3(27, 0, 0), posed.Mesh.Submeshes[2].Vertices[0].Position);
+        Assert.Equal(new Vector3(28, 1, 0), posed.Bounds!.Value.Maximum);
+        Assert.Equal(new Vector3(24, 0, 0), posed.InitialNodeWorlds![5].Translation);
+        Assert.Equal(new Vector3(27, 0, 0), posed.InitialNodeWorlds[6].Translation);
+        Assert.Equal(rest, scene.Nodes.Select(node => node.LocalTransform));
+        Assert.Equal(new[] { 1, 2 }, actor.BoundNodeIndices);
+        Assert.Equal(new[] { 1, 2, 5, 6 }, scene.InitialHavokPose.BoundNodeIndices);
+        Assert.True(scene.InitialHavokPose.WritesNode(5));
+        Assert.True(scene.InitialHavokPose.WritesNode(6));
+        Assert.False(scene.InitialHavokPose.WritesNode(4)); // The authored model root retains its native local transform.
+        Assert.Equal(-1, scene.InitialHavokPose.BoneForNode(5)); // It never becomes an actor-rig bone.
+        Assert.Empty(scene.AnimationClips);
+        Assert.Throws<NotSupportedException>(() => BethesdaViewerSceneGlbAdapter.ToGlbScene(scene));
+        scene.FixedHavokAttachments = [attachment];
+        scene.InitialHavokPose = null; // Explicit actor clips also retain private startup pose ownership.
+        Assert.Throws<NotSupportedException>(() => BethesdaViewerSceneGlbAdapter.ToGlbScene(scene));
+    }
+
+    /// <summary>Neutral updates and explicit actor clips keep the private pose while preserving actor visibility.</summary>
+    /// <param name="neutralPlayback">Whether to use the prepared actor's explicit source-update clock.</param>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void FixedPrivateRigFollowsTheSelectedActorWithoutResettingVisibility(bool neutralPlayback)
+    {
+        var counter = new SampleCounter();
+        var definition = new OriginalSkyrimPoseDefinition([new MovingNode(counter)], [new(2, 0, 0, .9f)],
+            0, .9f, ["synthetic selected graph"], ["No AI or gameplay transitions"]);
+        var (scene, explicitActor) = PrivateFixture(0, definition);
+        var attachment = PrivateBinding(scene);
+        var composed = scene.InitialHavokPose!.WithFixedAttachment(attachment, scene.Nodes, 2);
+        var source = neutralPlayback ? composed.SelectNeutralPosePlayback()
+            : explicitActor.WithFixedAttachment(attachment, scene.Nodes, 2);
+        var clip = new BethesdaViewerAnimationClip("Selected actor with private rig", 0, source.Duration,
+            false, [], [], [], HavokAnimation: source);
+        var evaluator = BethesdaViewerAnimationPoseEvaluator.CreateForPresentation(
+            scene.Nodes.Select(node => node.LocalTransform).ToArray(), scene.Nodes.Select(node => node.ParentIndex).ToArray(),
+            clip, composed)!;
+        var worlds = new Matrix4x4[scene.Nodes.Count];
+        var visible = new bool[scene.Nodes.Count];
+        evaluator.EvaluateNodeWorlds(0, worlds);
+        evaluator.EvaluateNodeVisibility(0, visible);
+        Assert.Equal(neutralPlayback ? 27f : 17f, worlds[6].Translation.X);
+        Assert.Equal(!neutralPlayback, visible[2]);
+        Assert.Equal(!neutralPlayback, visible[6]);
+        if (neutralPlayback) evaluator.AdvanceSource(.5f);
+        evaluator.EvaluateNodeWorlds(.5f, worlds);
+        evaluator.EvaluateNodeVisibility(.5f, visible);
+        Assert.Equal(neutralPlayback ? 29f : 17f, worlds[6].Translation.X);
+        Assert.Equal(2f, worlds[5].Translation.X - worlds[4].Translation.X);
+        Assert.Equal(3f, worlds[6].Translation.X - worlds[5].Translation.X);
+        Assert.True(visible[2]);
+        Assert.True(visible[6]);
+        Assert.Equal(neutralPlayback ? 2 : 0, counter.Calls);
+        Assert.Equal(new[] { 1, 2, 5, 6 }, source.BoundNodeIndices);
+        Assert.Contains(attachment.SourceDigest, source.SourceDigest, StringComparison.Ordinal);
+    }
+
+    /// <summary>Only a complete, independently fixed private rig under the actor's actual mount can be composed.</summary>
+    /// <param name="mutation">The independently invalid ownership or runtime requirement.</param>
+    [Theory]
+    [InlineData("overlap")]
+    [InlineData("incomplete")]
+    [InlineData("outside-parent")]
+    [InlineData("live")]
+    [InlineData("visibility")]
+    [InlineData("private-clock")]
+    public void RejectsUnqualifiedPrivateRigComposition(string mutation)
+    {
+        var (scene, _) = PrivateFixture();
+        var actor = scene.InitialHavokPose!;
+        if (mutation == "incomplete") scene.Nodes[6] = Node("unmapped-private-child", 5, 200, 312);
+        if (mutation == "outside-parent") scene.Nodes[4] = Node("bow-model", 0, 7, 7);
+        var attachment = mutation == "overlap" ? actor : PrivateBinding(scene, mutation);
+
+        if (mutation is "live" or "visibility" or "private-clock")
+            Assert.Throws<NotSupportedException>(() => actor.WithFixedAttachment(attachment, scene.Nodes, 2));
+        else
+            Assert.Throws<InvalidDataException>(() => actor.WithFixedAttachment(attachment, scene.Nodes, 2));
+    }
+
+    /// <summary>The qualified character route preserves different source binding names without weakening explicit clip selection.</summary>
+    [Fact]
+    public void ProjectQualifiedPrivatePosePreservesTheRawBindingName()
+    {
+        var (scene, _) = PrivateFixture();
+        var pose = PrivatePose(bindingName: "exp_private-root");
+        var token = TestContext.Current.CancellationToken;
+        Assert.Throws<InvalidDataException>(() => BethesdaViewerHavokAnimation.Create(
+            pose.BaseAnimation, pose.Skeleton, scene.Nodes, token));
+        Assert.Throws<InvalidDataException>(() => BethesdaViewerHavokAnimation.CreateInitialPose(
+            pose.BaseAnimation, pose.Skeleton, scene.Nodes, pose.Transforms, pose.Floats, pose.SourceDigest, token));
+
+        var prepared = BethesdaViewerHavokAnimation.CreateProjectInitialPose(pose, scene.Nodes, token);
+        var locals = new Matrix4x4[scene.Nodes.Count];
+        prepared.Evaluate(100, locals, new bool[scene.Nodes.Count]);
+        Assert.Equal(new Vector3(2, 0, 0), locals[5].Translation);
+        Assert.Equal(new Vector3(3, 0, 0), locals[6].Translation);
+        Assert.Same(pose.Skeleton.Skeletons[0], prepared.Skeleton);
+        Assert.Equal("private-root", prepared.Skeleton.Name);
+        Assert.Equal("exp_private-root", pose.BaseAnimation.AnimationBindings[0].OriginalSkeletonName);
+        Assert.Empty(pose.BaseAnimation.AnimationBindings[0].TransformTrackToBoneIndices);
+        Assert.Throws<NotSupportedException>(() => prepared.SelectNeutralPosePlayback());
+    }
+
     private sealed class SampleCounter { internal int Calls; }
 
     private sealed record MovingNode(SampleCounter Counter) : OriginalSkyrimPoseDefinition.Node
@@ -231,13 +347,15 @@ public sealed class BethesdaViewerInitialHavokPoseTests
     }
 
     /// <summary>Two static source tracks and a visibility lane independently distinguish initial from source poses.</summary>
-    private static (BethesdaViewerScene Scene, BethesdaViewerHavokAnimation Original) Fixture(float visibility = 1, OriginalSkyrimPoseDefinition? definition = null)
+    private static (BethesdaViewerScene Scene, BethesdaViewerHavokAnimation Original) Fixture(float visibility = 1,
+        OriginalSkyrimPoseDefinition? definition = null, IEnumerable<BethesdaViewerNode>? extraNodes = null)
     {
         var scene = new BethesdaViewerScene("Prepared actor", BethesdaViewerScenePurpose.NpcAppearance,
             game: BethesdaGame.Skyrim);
         scene.Nodes.Add(Node("root", 0, 2, 2));
         scene.Nodes.Add(Node("child", 1, 3, 5));
         scene.Nodes.Add(Node("attachment", 2, 4, 9));
+        if (extraNodes is not null) scene.Nodes.AddRange(extraNodes);
         scene.MeshParts.Add(new BethesdaViewerMeshPart
         {
             Name = "Body", NodeIndex = 1, Submesh = Triangle(), Skin = new()
@@ -268,6 +386,71 @@ public sealed class BethesdaViewerInitialHavokPoseTests
             [new(new(10, 0, 0, 0), Quaternion.Identity, new(1, 1, 1, 0)),
              new(new(5, 0, 0, 0), Quaternion.Identity, new(1, 1, 1, 0))], [visibility], "prepared-test", token, definition);
         return (scene, original);
+    }
+
+    /// <summary>Retains an unbound model root between the actor mount and the separate two-joint private skin.</summary>
+    private static (BethesdaViewerScene Scene, BethesdaViewerHavokAnimation Original) PrivateFixture(
+        float visibility = 1, OriginalSkyrimPoseDefinition? definition = null)
+    {
+        var fixture = Fixture(visibility, definition,
+            [Node("bow-model", 2, 7, 12), Node("private-root", 4, 100, 112), Node("private-child", 5, 200, 312)]);
+        fixture.Scene.MeshParts.Add(new BethesdaViewerMeshPart
+        {
+            Name = "Private skin", Submesh = Triangle(), Skin = new()
+            {
+                JointNodeIndices = [5, 6], InverseBindMatrices = [Matrix4x4.Identity, Matrix4x4.Identity],
+                PerVertexInfluences = [[(1, 1)], [(1, 1)], [(1, 1)]]
+            }
+        });
+        return fixture;
+    }
+
+    /// <summary>Builds the same source pair with one independently varied private runtime obligation.</summary>
+    private static BethesdaViewerHavokAnimation PrivateBinding(BethesdaViewerScene scene, string mutation = "")
+    {
+        var pose = PrivatePose(visibility: mutation == "visibility");
+        var token = TestContext.Current.CancellationToken;
+        if (mutation == "live")
+            return BethesdaViewerHavokAnimation.Create(pose.BaseAnimation, pose.Skeleton, scene.Nodes, token);
+        var playback = mutation == "private-clock"
+            ? new OriginalSkyrimPoseDefinition([new PrivateNode()], [new(2, 0, 0)], 0,
+                float.PositiveInfinity, ["private update source"], []) : null;
+        return BethesdaViewerHavokAnimation.CreateInitialPose(pose.BaseAnimation, pose.Skeleton, scene.Nodes,
+            pose.Transforms, pose.Floats, pose.SourceDigest, token, playback);
+    }
+
+    private sealed record PrivateNode : OriginalSkyrimPoseDefinition.Node
+    {
+        internal override Havok2010SplineSample Evaluate(Havok2010SplineSample[] samples, float[] localTimes,
+            CancellationToken cancellationToken) => new(
+            [new(new(2, 0, 0, 0), Quaternion.Identity, new(1, 1, 1, 0)),
+             new(new(3, 0, 0, 0), Quaternion.Identity, new(1, 1, 1, 0))], []);
+    }
+
+    /// <summary>Encodes two fixed source tracks; the prepared result deliberately differs from native rest locals.</summary>
+    private static OriginalSkyrimInitialPose PrivatePose(string bindingName = "private-root", bool visibility = false)
+    {
+        using var stream = new MemoryStream();
+        using var writer = new BinaryWriter(stream);
+        writer.Write(new byte[] { 0x45, 7, 0, 7, 0x45, 7, 0, 7 });
+        if (visibility) writer.Write(new byte[] { 3, 0, 0, 0 });
+        foreach (var value in new float[] { 2, 0, 0, 1, 1, 1, 3, 0, 0, 1, 1, 1 }) writer.Write(value);
+        var floatOffset = checked((uint)stream.Position);
+        if (visibility) writer.Write(1f);
+        var animation = new Havok2010SplineAnimation(new(0, 10), 5, 1, 2, visibility ? 1 : 0,
+            null, [], 2, 1, 2, visibility ? 12 : 8, 1, 1, 1, [0], visibility ? [floatOffset] : [],
+            [], [], stream.ToArray().ToImmutableArray(), 0);
+        var binding = new Havok2010AnimationBinding(new(0, 20), bindingName, animation.Address, [], [], 0);
+        var skeleton = new Havok2010Skeleton(new(0, 30), "private-root", [-1, 0],
+            [new("private-root", false), new("private-child", false)],
+            [new(new(2, 0, 0), 0, Quaternion.Identity, Vector3.One, 0),
+             new(new(3, 0, 0), 0, Quaternion.Identity, Vector3.One, 0)],
+            visibility ? [1] : [], visibility ? ["hkVis:private-child"] : [], []);
+        return new(new Havok2010Packfile([3], [], [], [], default, [], [], [animation], [binding], []),
+            new Havok2010Packfile([4], [], [], [], default, [], [], [], [], [skeleton]),
+            [new(new(2, 0, 0, 0), Quaternion.Identity, new(1, 1, 1, 0)),
+             new(new(3, 0, 0, 0), Quaternion.Identity, new(1, 1, 1, 0))],
+            visibility ? [1] : [], "fixed-private-test", [], []);
     }
 
     private static BethesdaViewerNode Node(string name, int parent, float localX, float worldX) => new()
