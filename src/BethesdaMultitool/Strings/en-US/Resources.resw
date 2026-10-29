@@ -2749,7 +2749,7 @@ Creature type: {3}</value></data>
   <data name="Viewer_AnimationLoop.Content" xml:space="preserve"><value>Loop</value></data>
   <data name="Viewer_AnimationLoop.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Loop animation</value></data>
   <data name="Viewer_AnimationLoop.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Repeat the selected animation</value></data>
-  <data name="Cli_WorldNative_Help" xml:space="preserve"><value>Capture a bounded native world PNG with terrain, placed objects and supported actors on Windows</value></data>
+  <data name="Cli_WorldNative_Help" xml:space="preserve"><value>Capture a bounded native world PNG with terrain, placed objects and supported actors on Windows For PC Oblivion, use a standalone master without dependencies and omit --load-order.</value></data>
   <data name="Cli_WorldNative_Meshes" xml:space="preserve"><value>Ordered mesh archives; omit to discover assets beside the selected plugins</value></data>
   <data name="Cli_WorldNative_Objects" xml:space="preserve"><value>Placed objects: {0} drawn; {1} unresolved model paths; {2} placements have water geometry outside this capture.</value></data>
   <data name="Cli_WorldNative_Missing" xml:space="preserve"><value>Unresolved model: {0}</value></data>
