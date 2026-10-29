@@ -4,11 +4,12 @@ using BethesdaMultitool.Core.WorldData;
 namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Terrain;
 
 /// <summary>
-///     Bilinear-interpolated terrain height lookup for the v3 walk-mode camera. Given a world
+///     Terrain height lookup for the walk-mode camera and orthographic focus. Given a world
 ///     XY position and the per-cell record dictionary, returns the ground Z by:
 ///     1. Locating the containing exterior cell.
 ///     2. Mapping the world position to a fractional grid coordinate in [0..32] × [0..32].
-///     3. Bilinearly interpolating the four surrounding vertex heights from the LAND heightmap.
+///     3. Sampling the drawn triangle for the four qualified cached games, or retaining the
+///        bilinear fallback for other games and callers without a render cache.
 ///     <para>
 ///         Returns <c>null</c> when the camera is over a cell without a usable heightmap (no
 ///         LAND record, or worldspace edge). The caller should leave the camera Z untouched in
@@ -20,9 +21,19 @@ internal static class TerrainHeightSampler
     private const int CacheGrid = 33; // WorldRenderCache.DecodedTerrainCell is always a flat 33×33 grid.
 
     /// <summary>
-    ///     Returns the bilinearly-interpolated ground height at the given world XY, or <c>null</c> when
-    ///     the position is over a cell with no usable heightmap.
+    ///     Returns the drawn-triangle ground height for cached Fallout 3, New Vegas, Skyrim and Oblivion;
+    ///     other games and uncached callers keep their bilinear height. Returns <c>null</c> when the
+    ///     position is over a cell with no usable heightmap.
     /// </summary>
+    /// <param name="cells">Borrowed exterior cells, indexed by their world grid coordinates.</param>
+    /// <param name="worldX">World-space east coordinate.</param>
+    /// <param name="worldY">World-space north coordinate.</param>
+    /// <param name="cache">Optional owner of decoded terrain and the selected game's topology.</param>
+    /// <param name="cellSize">World-space width of one exterior cell.</param>
+    /// <returns>The sampled height, or null where the selected terrain source cannot be sampled.</returns>
+    /// <remarks>The exploration camera follows the visible surface, not the unqualified Havok heightfield.
+    /// Cached sampling is constant time and allocates no per-sample height buffer; uncached fallback retains
+    /// its existing heightmap decode. Neither source heights nor the cache's visibility mask are changed.</remarks>
     public static float? Sample(
         IReadOnlyDictionary<(int gx, int gy), CellRecord> cells,
         float worldX,
@@ -45,6 +56,17 @@ internal static class TerrainHeightSampler
         else if (!terrain.HasTerrain)
         {
             return null;
+        }
+
+        var topology = TerrainSurfaceTopology.ForRenderCache(cache);
+        if (terrain is not null && topology == TerrainTriangleTopology.AlternatingCheckerboard)
+        {
+            // The renderer and picking already use this topology. OC-1 / SA-1 in
+            // docs/formats/landscape-triangulation-20261027.md chooses that same visible surface
+            // for exploration. Leave the native collision heightfield and grass query-band rules alone.
+            return TerrainSurfaceTopology.TrySampleTriangle(terrain.Heights, CacheGrid,
+                worldX - gx * cellSize, worldY - gy * cellSize, cellSize / (CacheGrid - 1), topology,
+                out var triangleHeight, out _) ? triangleHeight : null;
         }
 
         // Grid resolution: the cache path is 33×33; the native heightmap is 33×33 (Fallout) or 65×65

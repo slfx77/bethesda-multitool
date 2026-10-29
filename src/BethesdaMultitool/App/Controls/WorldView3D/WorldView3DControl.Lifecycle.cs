@@ -53,8 +53,8 @@ public sealed partial class WorldView3DControl
 
         RenderPanel.Focus(FocusState.Programmatic);
 
-        // Walk-mode ground sampling: read the camera's current cell heightmap and bilinearly
-        // interpolate, then take the highest ground under the player's capsule footprint (center + a
+        // Walk-mode ground sampling: follow the drawn terrain triangles for qualified games (the
+        // sampler retains other-game fallbacks), then take the highest ground under the capsule (center + a
         // ring) so the camera rides over thin seams instead of dropping through a single point.
         // _cellGridLookup is set in TryBuildCellGrid. On return the grid persists.
         _controller.GroundHeightSampler = SampleGroundHeightCapsule;
