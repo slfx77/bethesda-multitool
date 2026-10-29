@@ -66,6 +66,28 @@ These have been thoroughly investigated. Do not spend time re-researching them:
   stars behind the FO3/FNV moon disc show through it in BMT (the stars draw first and the disc adds over them; SA-M6),
   where the engine's BSSM_SKY_MOON_STARS_MASK pass is named for masking them, mechanism Open; the FO3/FNV sun base,
   which the same (6, 0) override covers (O-S1, an owner call). Not yet checked in the GUI.
+- **New Vegas daylight** (2026-10-28, `7cb7139cc`; docs/formats/fnv-daylight-20261028.md; X360 MemDebug 2010-8-22 + PDB
+  and the PC 1.4 runtime image, both read; live controls in both April X360 dumps): the NAM0 colors at hour h come from
+  Sky::FillColorBlend (0x8246E040 / PC 0x0063B630) over windows widened by fDaytimeColorExtension 0.5 h (a Setting, no
+  GMST in any retail master), ambient type 3 and sunlight type 4; a float32 model reproduces both dumps' SkyColor[0..9],
+  30 of 30 channels. Sun::Update copies them into the sun light UNSCALED (0x82475748..0x824757C0; never x the disc
+  alpha). ⚠⚠ The LIGHT is not the sun DISC: the disc sits at (x, Y, |X| - |x|), but the light's direction is
+  normalize(-x, fSunYExtreme, fSunZExtreme), and Lighting30Shader::SetupGeometryConstants_Lights negates it into model
+  space (fneg 0x82AAD1BC; PC FCHS 0x00BBC3A9 in the 0x00BBC39C loop over 0x01201C90), so a surface is lit from
+  normalize(x, 100, 100) under FalloutNV.esm's 800 / -100 / -100 (compiled defaults -400 / 25 / -100; Fallout3.esm
+  carries the same three). Jacobstown's live PSLightDir[0] = -m_kWorldDir exactly. ⛔ normalize(disc) misses the live
+  vector by 1.76 / 1.59. The night legs run the same code, so the light keeps shining with the night band: Inferred (no
+  dump runs at night). The land PS shares c1 / c3 / c18 with the meshes and saturates N.L (dp3_sat; the text disassembly
+  drops _sat). At most 19 point lights a draw (iMaxLights 20), no per-cell or camera cut. BMT:
+  FalloutNewVegasSunLight.Direction (SkySunProfile.ResolveNewVegasLightDirection), AtmosphereProfile.FalloutNewVegas
+  (unscaled color, extended NAM0 windows, clouds on the authored windows: CloudColorUsesExtendedWindows false,
+  Clouds::Update unread), fSunZExtreme read; without an authored Sunlight row the placeholder keeps its fade (A-12); New
+  Vegas exterior cells take the 64-light frame budget (PlacedLightFrameBudget.ExteriorCellCap); `render world(-terrain)
+  --hour` uploads the viewer's b3 (AtmosphereConstants12, moved out of Frame.cs). Fallout 3 keeps the disc rule
+  (Fallout3.exe unread). Open: the live fSunlightDimmer 1.21's source, X360 microcode saturation, which 19 lights
+  survive and the pass split beyond them, the water shader's sun vector, the IMAD weights' windows. Qualified by the
+  foundation (2026-10-29) only in two `render world --hour` captures (the --hour entry under `render world-terrain`);
+  not yet checked in the GUI.
 - **Child-worldspace terrain, Fallout 3 / New Vegas / Skyrim** (2026-10-22, TestOutput/pnam-parent-terrain-20261022):
   WRLD PNAM bit 0 (PU_LAND) makes EVERY exterior cell of the child LOAD its SOURCE worldspace's same-grid LAND
   (heights, normals, colors, layers), own LAND included: the parent, or further up while each world has bit 0 and a
@@ -363,11 +385,51 @@ These have been thoroughly investigated. Do not spend time re-researching them:
   exports, body meshes included). NiBillboardNode::RotateToCamera (0x00721B70) faces by the mode & 7 (LoadBinary ORs
   bit 3 into every loaded mode): mode 1 turns the node about its OWN local Y (W = W0 Ry), mode 5 replaces its rotation
   with [[-b,0,a],[a,0,b],[0,1,0]] (W0 discarded, det +1); translation and scale untouched; 2,000 emulated trials agree
-  within 1.22e-5. BMT faces TES4 modes 1 and 5 in the recorded BillboardNodeFrame (decoded mesh cache v101); TES4
-  stored 12 and 10 now take the minimum-arc route of modes 4 and 2 (A-11); Fallout 3, New Vegas and Skyrim keep
-  NifBillboardFacing.ResolveRotation. Not done: FlameNode attachment (dungeon standing torches, candles, sconces:
-  FIRE-2), NiParticleSystem (543 of 543 rejected), the NiFlipController flipbook, the cut-2 mode 5 mapping, the GLB
-  export's lighting mode 0.
+  within 1.22e-5. BMT faces TES4 modes 1 and 5 in the recorded BillboardNodeFrame (decoded mesh cache v101); TES4 stored
+  12 and 10 now take the minimum-arc route of modes 4 and 2 (A-11); Fallout 3, New Vegas and Skyrim keep
+  NifBillboardFacing.ResolveRotation. Not done: NiParticleSystem (543 of 543 rejected, FIRE-3), the cut-2 mode 5
+  mapping, the GLB export's lighting mode 0; FlameNode attachment (FIRE-2) and the NiFlipController flipbook (FIRE-4)
+  landed in `a8bccee1e`: the next bullet.
+- **Oblivion flames: FlameNode attachment and the flipbook** (2026-10-28, `a8bccee1e`;
+  docs/formats/oblivion-flame-attachment-20261028.md; Oblivion.exe 1.2.0416 read by an investigator and an independent
+  verifier, the flip clock and index emulated): TESObjectREFR::Load3D (0x004E4080) attaches flames when the 3D root's
+  extra data named "BSX" has bit 4 and the REFR header bit 7 (Turn Off Fire) is clear (set: detach, the FlameCap hidden,
+  a matched FlameNode's children dropped). The walk examines the root and recurses only into exact-NiNode children (the
+  verifier's read alone, A-1; retail cannot tell it from IsKindOf); a node passing _strnicmp(name, "FlameNode", 9) takes
+  the 3D of the winning STAT at FormID char[9] - 0x12 (digits: 0x1E..0x27, the ten Fire\ models) or tolower(char[9]) -
+  0x39 (letters: 'a' 0x28, 'l' 0x33, 'm' 0x34 XMarkerHeading, 't' 0x3B XMarker; none in retail), its root reset to the
+  identity, so the flame takes the FlameNode's world, scale included (TorchTall01: T 23.6874 up, S 1.0392303); BASE*
+  children (case-sensitive) are detached first; each attachment gives every controller one random phase (rand() % 1000)
+  / 100. 201 FlameNodes in 108 models (72 need the prefix: FlameNode0@#k, and forgeopen01's FlameNode07 is 0x1E, not
+  0x25; none has authored children), placed by 8,841 references, 17 of them Turn Off Fire. ⛔ Not 202: the verifier's
+  string scan took a NiDefaultAVObjectPalette entry of candleskinny01 for a second FlameNode0 with children (block
+  ownership settles it, OblivionFlameAttachmentRetailTests). BMT (OblivionFlameAttachment, OblivionFlameForms; the world
+  view and `render world` only, no load order elsewhere): vertices carried by S(R0)^-1 x F, node frames by R0^-1 x F, a
+  billboard flame root turned off the identity refused; the flame's cards kept out of the host loop with no source block
+  (no host skin, sway, rigid track or MODS override, no Havok, no visual-soup collision); the phase a SplitMix64 of
+  (REFR FormID, ordinal); a Turn Off Fire reference is its own variant (MeshId and cache key "#flames-off"); the
+  decoded-mesh disk key folds the flame table's identity (decoded mesh cache v103). NiFlipController::Update
+  (0x006D1960): scaled = f32(freq t) + phase, LOOP fmod over [start, stop], REVERSE folding the scaled time without
+  subtracting start (C1); STEP takes the next key when p >= 1 (C2), and at or before the first key the first key's
+  value; index TRUNC(value + 0.01) with its low 32 bits clamped unsigned to n - 1 (verifier, unicorn; Ghidra prints
+  ROUND); slot 0 only. The ten flame NIFs' 20 flips drive 22 cards (fireopenmedium and fireopenmediumsmoke each give a
+  second card the same texturing property). BMT (NifFlipbookReader, NifFlipControllerPlayback; TES4-era streams only,
+  480 of 480 game samples; at 10.1.0.104 through 10.1.0.108 the view reads past NiInterpController's Manager Controlled
+  bool, and a set bool refuses as manager-controlled, Inferred: the three retail 10.1.0.106 flips, menu meshes, set it
+  and flags bit 0x20): in the world view every frame is acquired with the mesh, the per-draw route (every retail flame
+  card is a billboard) on the reference's phase, the instanced route on the stored phase, a capture waiting for every
+  frame. Model Tools > Viewer and the Assets preview cycle the flips the selected NIF itself carries, on the viewer
+  clock at the stored phase (NifBrowserService.PreparePreviewFlipbooks; Play, Pause and Seek do not drive them), and a
+  TES4-era native preview keeps each billboard's mode and node frame with the authored rotation left out of its
+  geometry, so the card faces the camera once (NifExportExtractor collectBillboards; GLB builds keep the authored
+  transforms); at time zero, as in the tiles, the stored base map. ⚠ The point light still sits at the REFR origin (the
+  engine hangs it from AttachLight, 39 of 57 LIGH models); actor-held torches and AddFlames / RemoveFlames are not
+  modeled. O-9 stays Inferred: NiDX9Renderer falls back to the NiD3DDefaultShader (renderer+0xA94) when geometry+0xBC is
+  not a NiD3DShaderInterface; the +0xBC writers are unread. Qualified by the foundation (2026-10-29): two world-view
+  frames of Sage Glen Hollow from one camera (the renderer profiler) in which both attached torch flames change, and the
+  original fire\firetorchsmall.nif in Model Tools, upright, camera-facing through a horizontal orbit and visibly
+  animated (a candle opened after it shows no stale flame); the Assets preview, frame parity with the game, particles
+  and animated export are open, and the owner's review is pending.
 - **Oblivion shields hang from their Prn parent** (2026-10-27, `80ec4f228`; Oblivion.exe, the addresses in
   NpcWeaponAttachmentResolver): an item with BMDT bit 13 (the shield slot) is a rigid model attached to the node its
   ONE model root's `Prn` NiStringExtraData names (inline SizedString names; the extra data is found by exact name
@@ -376,6 +438,38 @@ These have been thoroughly investigated. Do not spend time re-researching them:
   the model keeps its own local transform (no root rotation cancelled or applied twice). A missing, duplicated or
   non-string Prn, more than one root or a parent absent from the actor's pose OMITS the shield with a warning:
   ⛔ never the left-wrist rule BMT used before (Fallout 3's). Actor tiles redraw (ActorThumbnailRecipe revision 13).
+- **Oblivion sky: cloud layers, color windows, stars, moons and HDR eye adaptation** (2026-10-28, `7cb7139cc`;
+  docs/formats/oblivion-sky-hdr-20261028.md; Oblivion.exe 1.2.0416 read and emulated, independent verifier;
+  shaderpackage013 disassembled): Clouds.nif root child 0 (CloudDome:0, 289 vertices) is DNAM + NAM0 type 9 + DATA byte
+  2, child 1 (CloudDome:1, 145) CNAM + type 2 + byte 1 (WTHR load 0x4EDF20, Clouds::Initialize 0x53BDB0, Clouds::Update
+  0x53B730). ⛔ Not CNAM first (BMT's mapping until `7cb7139cc`). At load every cloud vertex's RGB becomes (1,0,0) with
+  its alpha kept (0x541790), so the tint is BlendColor0, the hour's NAM0 color; alpha = texture alpha x vertex alpha
+  (Tes4SkyCloudRules). The scroll is V ONLY: wind/255 x byte/255 x 0.1 (fWeatherCloudSpeedMax) per real second, the
+  frame time capped at 0.166 s (timer 0x47D170); Clear after 60 s V 0.0438293 / 0.0968858. Every NAM0 window widens by
+  fDaytimeColorExtension (Oblivion.esm 1.0, exe 0.5; 0x53FC10/0x53FC90;
+  AtmosphereState.ClimateTiming.DaytimeColorExtensionHours from the GMST, which the schema bridge keeps for Oblivion
+  since `7cb7139cc`: RecordParser, MoonGmstRegistryTests), the cloud rows included, and the stars fade on those windows
+  (the CreationColorWindows curve; 0 from 08:00 to 18:00 on DefaultClimate). The moons draw ADDITIVELY (NiAlphaProperty
+  0x200D), so the all-zero *_new stubs add nothing (no hidden phase); a normal-blend MoonShadow.dds disc (white DXT3:
+  4-bit alpha 15 on 198,379 texels, 1 to 14 on 4,100, 0 on 59,665; OblivionSkyRetailTests keeps every bin) in the NAM0
+  type 0 color at min(moon fade, stars alpha) sits behind each moon (shadow geometry Assumed). BMT draws Oblivion's sky
+  as Sky Root's attach order suggests (Sky ctor 0x5411D0: atmosphere, stars, sun, Moons Root, clouds; the draw order
+  itself Inferred): atmosphere and stars, then sun and moons, then clouds. ⚠ HDR006 weights the HISTORY: A = k x history
+  plus (1 - k) x average, k = speed^clamp(15 dt, 0, 1), then the length clamp from above (the 0.01 is a divide guard,
+  never a floor); this is the REVERSE of FO3/FNV's ISHDRADAPT, so the rule is TES4-only (ClassicAdaptWeighting.History;
+  AdaptFactor = 1 - k, the speed unclamped; dt = 0 holds). Nothing but an explicit clear, the 0x405440 reset callback
+  (Inferred: device reset), the multi-GPU per-frame path, construction and destruction resets the history (no
+  cell-change reset). A constant view mean never changes the exposure under yaw: the owner's brightness swing was BMT's
+  reversed weight (90% after one frame where the engine takes about 0.43 s). Interiors take [BlurShaderHDRInterior] (0.5
+  / 1 / 1 / 2.25, radius 7, passes 1, bright clamp 0.225, emissive 1: the last four Read by the design review only),
+  never a weather's HNAM; exterior HNAM fields (> 0 else the INI value) lerp through a transition
+  (GpuTonemapSettings.ForOblivion). Under HDR cloud RGB also takes HNAM+0x20, LUM ramp no tex (SKYTEX.pso Params.y,
+  gated on the HDR flag alone; stated, the 0x540850 mapping single-source: SceneSkyColorTransform.CloudScale). Open: the
+  owner's black fast layer (the authored type 2 night band (4, 12, 23) is the lead), lightning on the lower layer,
+  HDR-off clouds, the 0x53C100 angle fade, the pass-3 mean, 0xB2C7A4's writer order. Bucket B: OblivionSkyRetailTests.
+  Qualified by the foundation (2026-10-29): one world-view capture of Tamriel in Clear at noon (the renderer profiler)
+  shows resolved clouds over the landscape (34 scene meshes missing in it); the day cycle, exposure over time, cloud
+  motion and the moons are not yet checked, nor anything in the GUI, and the owner's review is pending.
 
 ## Main App CLI Commands (btool)
 
@@ -2832,7 +2926,21 @@ render world-terrain <plugin> -w <world> --x X --y Y -o <new.png>  # Windowless 
                                             #   orthographic water fallback at time zero (no perspective refraction or
                                             #   reflected scene content); prints the admitted and drawn cells, the
                                             #   resident textures, the pipeline, technique and limitation. Perspective
-                                            #   and night parity are open. Exit 0, 1, 2 unsupported, 130 canceled.
+                                            #   and night parity are open. --hour h (`7cb7139cc`; 0 up to 24; Fallout 3
+                                            #   and New Vegas only, else exit 2; `render world` takes it too): the 3D
+                                            #   view's b3 atmosphere for one hour and one weather, the climate's first
+                                            #   ungated default or --weather <FormID|plugin:FormID|EditorID> (needs
+                                            #   --hour; a world with no climate or weather exits 1): its light
+                                            #   direction, sun color, ambient and sunlight scale, HDR lane on, no
+                                            #   shadows, fog, sky or placed lights; the automatic grade evaluates at the
+                                            #   same hour and weather (climate-default-<h>h, -noon at 12); prints a
+                                            #   Lighting: line. Without --hour the neutral constants stay byte for byte.
+                                            #   Qualified by the foundation (2026-10-29): two inspected `render world
+                                            #   --water --imagespace none --hour` captures of New Vegas Lake Mead
+                                            #   (WastelandNV (19, 12), one cell, --weather NVWastelandClear) at 12 and
+                                            #   18.5, the placement and framing unchanged and the sunlight color
+                                            #   changed; both are dark, so the brightness is not established. Exit 0, 1,
+                                            #   2 unsupported, 130 canceled.
 render world <plugin> -w <world> --x X --y Y -o <new.png>  # The same capture plus the viewer's placed objects and
                                             #   supported actors (`8cb516243`; --meshes-archive ordered, else discovered
                                             #   beside the selected plugins). Fallout 3 and New Vegas go through a
