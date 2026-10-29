@@ -1,14 +1,19 @@
 // SPDX-License-Identifier: 0BSD
+using System.Buffers.Binary;
 using System.CommandLine;
 using BethesdaMultitool.CLI.Commands.Analysis;
 using BethesdaMultitool.Core.Assets;
+using BethesdaMultitool.Core.Analysis;
+using BethesdaMultitool.Core.Formats.Esm.Parsing;
+using BethesdaMultitool.Core.Games;
+using BethesdaMultitool.Core.Semantic.LoadOrder;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Appearance;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.NpcAssembly;
+using BethesdaMultitool.Core.WorldData;
 #if WINDOWS_GUI
 using BethesdaMultitool.CLI.Rendering.World;
-using BethesdaMultitool.Core.Analysis;
 using BethesdaMultitool.Core.Semantic;
-using BethesdaMultitool.Core.Formats.Nif.Rendering.NpcAssembly;
 using BethesdaMultitool.Core.Formats.SpeedTree;
-using BethesdaMultitool.Core.WorldData;
 #endif
 
 namespace BethesdaMultitool.CLI.Commands.Render;
@@ -148,6 +153,78 @@ internal static class WorldTerrainNativeCaptureCommand
         return new(mounts);
     }
 
+    /// <summary>Builds physical actor winners for a standalone PC Oblivion master without recomposing its terrain.</summary>
+    /// <param name="source">The live semantic source whose records and mapping remain owned by the capture.</param>
+    /// <param name="token">Cooperative cancellation of header validation, record indexing and actor preparation.</param>
+    /// <returns>An actor catalog with exact source paths and record offsets; no ownership is transferred.</returns>
+    /// <exception cref="NotSupportedException">The source is not a little-endian Oblivion master with no dependencies.</exception>
+    /// <exception cref="ArgumentNullException">The source is null.</exception>
+    /// <exception cref="InvalidDataException">The header is malformed, its mapping is unavailable, or an appearance record names an unavailable source slot.</exception>
+    /// <exception cref="OperationCanceledException">Preparation was cancelled.</exception>
+    /// <remarks>
+    ///     Preparation covers the whole plugin, regardless of the requested cell bounds. It indexes all scanned
+    ///     records, then the selected resolver rereads, scans and hashes the source and retains detached appearance
+    ///     data. Reads and hashing cost O(file bytes); record indices and decoded appearance data require additional
+    ///     storage. Cancellation is checked between stages and records, but cannot interrupt synchronous reads or hashing.
+    /// </remarks>
+    internal static WorldActorCatalog CreateStandaloneOblivionActors(UnifiedAnalysisResult source, CancellationToken token)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        token.ThrowIfCancellationRequested();
+        var scan = source.RawResult?.EsmRecords;
+        if (source.FileType != AnalysisFileType.EsmFile || source.Records.Game != BethesdaGame.Oblivion
+            || scan is null || scan.Game != BethesdaGame.Oblivion || scan.PluginMasterCount != 0
+            || scan.IsTes3 || scan.MainRecords.Any(record => record.IsBigEndian || record.HeaderSize != 20))
+        {
+            throw new NotSupportedException("Standalone native world capture requires a PC Oblivion master with no MAST dependencies.");
+        }
+        var accessor = source.Accessor ?? throw new InvalidDataException("The Oblivion source mapping is unavailable.");
+        var prefix = new byte[26];
+        if (accessor.Capacity < prefix.Length || accessor.ReadArray(0, prefix, 0, prefix.Length) != prefix.Length)
+            throw new InvalidDataException("Truncated Oblivion file header.");
+        if (!prefix.AsSpan(0, 4).SequenceEqual("TES4"u8)
+            || PluginFormat.Detect(prefix).RecordHeaderSize != 20)
+            throw new NotSupportedException("Standalone native world capture requires the PC Oblivion record layout.");
+        var size = BinaryPrimitives.ReadUInt32LittleEndian(prefix.AsSpan(4));
+        if (size < 18 || size > 64 * 1024 * 1024 || size + 20L > accessor.Capacity)
+            throw new InvalidDataException("Invalid or truncated Oblivion header payload.");
+        var payload = new byte[(int)size];
+        if (accessor.ReadArray(20, payload, 0, payload.Length) != payload.Length)
+            throw new InvalidDataException("Truncated Oblivion header payload.");
+        var malformed = false;
+        var fields = EsmParser.ParseSubrecords(payload, diagnostic: _ => malformed = true);
+        if (malformed || fields.Count(field => field.Signature == "HEDR") != 1
+            || fields[0].Signature != "HEDR" || fields[0].Data.Length != 12)
+            throw new InvalidDataException("Malformed Oblivion header subrecords.");
+        if ((BinaryPrimitives.ReadUInt32LittleEndian(prefix.AsSpan(8)) & 0x201) != 1
+            || fields.Any(field => field.Signature == "MAST"))
+            throw new NotSupportedException("Standalone native world capture requires a full Oblivion master with no MAST dependencies.");
+        token.ThrowIfCancellationRequested();
+        // The existing order validates the on-disk header again. Complete must not run here: it
+        // would rebuild LAND inheritance using rules that do not cover Oblivion's WNAM semantics.
+        var order = PluginLoadOrder.Create([source.FilePath], false, PluginLoadOrder.ReadMasters);
+        var entry = order.Entries[0];
+        var editorIds = scan.EditorIds.GroupBy(record => record.Offset)
+            .ToDictionary(group => group.Key, group => group.Last().Name);
+        var versions = new List<LoadOrderRecordVersion>();
+        foreach (var record in scan.MainRecords)
+        {
+            token.ThrowIfCancellationRequested();
+            if (record.FormId == 0) continue;
+            var id = order.Map(entry.Path, record.FormId);
+            if (id.WasClamped && NpcAppearanceIndexBuilder.IsAppearanceRecord(record.RecordType, BethesdaGame.Oblivion))
+                throw new InvalidDataException("A standalone Oblivion appearance record names an unavailable source slot.");
+            // Original Oblivion masters contain unrelated REFR source-slot outliers. Retain
+            // their identities and clamp evidence so an alias still excludes an ambiguous actor.
+            versions.Add(new(entry.Name, entry.Path, record.FormId, id.LoadOrderFormId,
+                record.RecordType, editorIds.GetValueOrDefault(record.Offset), record.Flags, record.Offset, id.WasClamped));
+        }
+        var index = LoadOrderRecordIndex.Create(order, versions);
+        // The selected resolver supplies Sources; the standalone resolver's StoredOwners alone
+        // cannot establish world actors. Its decoded appearance values are detached from the map.
+        return new WorldActorCatalog(NpcAppearanceResolver.Build(order, index, token), cancellationToken: token);
+    }
+
 #if WINDOWS_GUI
     /// <summary>Retains semantic-source ownership through native preparation, capture and fenced retirement.</summary>
     /// <param name="input">Primary original plugin source.</param>
@@ -175,8 +252,11 @@ internal static class WorldTerrainNativeCaptureCommand
         {
             token.ThrowIfCancellationRequested();
             WorldPreviewCommand.ValidateDestination(output);
+            var standaloneOblivion = includeReferences && loadOrder is not { Length: > 0 }
+                && GameDetector.DetectFromFile(input).Game == BethesdaGame.Oblivion;
             var selected = await SelectedViewCli.LoadAsync(input,
-                includeReferences && loadOrder is not { Length: > 0 } ? [Path.GetFullPath(input)] : loadOrder,
+                includeReferences && !standaloneOblivion && loadOrder is not { Length: > 0 }
+                    ? [Path.GetFullPath(input)] : loadOrder,
                 allowMissing, token);
             if (selected is null)
             {
@@ -207,7 +287,9 @@ internal static class WorldTerrainNativeCaptureCommand
             WorldReferenceCaptureContext? references = null;
             if (includeReferences)
             {
-                var actors = new WorldActorCatalog(NpcAppearanceResolver.Build(selected!.Order, selected.Index, token), selected, token);
+                var actors = selected is not null
+                    ? new WorldActorCatalog(NpcAppearanceResolver.Build(selected.Order, selected.Index, token), selected, token)
+                    : CreateStandaloneOblivionActors(loaded!, token);
                 var meshPlan = meshArchives is { Length: > 0 }
                     ? ResolveTexturePlan(input, sources, meshArchives, token)
                     : AssetSourceDiscovery.Discover(input, sources, includeLooseFiles: true, cancellationToken: token).MeshPlan!;
