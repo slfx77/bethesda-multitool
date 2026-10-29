@@ -361,15 +361,19 @@ These have been thoroughly investigated. Do not spend time re-researching them:
   one holding a bow's fixed rig, does not export to GLB (BethesdaViewerSceneGlbAdapter). ⚠ The dialogue pane's speaking
   actor (NpcBrowserService.BuildSpeechScene) takes no initial pose and, in Skyrim, no weapon. Since 2026-10-27
   (`54fd705f2`, `52285f1dc`) the actor viewer also offers "Neutral pose" (only with no other clip and no speech; no
-  seeking) and `render npc --gpu --animation-step` replays it by explicit update deltas: each clip runs its own looping
-  clock (getFutureTime 0xF438B0; never elapsed time modulo), a startup state with transitions or enter events plays only
-  where OriginalSkyrimNeutralStateQualification lists it by graph SHA-256, and playback never enters the first clip
-  trigger (PickNewIdle): the viewer starts a fresh preview there while its Loop toggle (on by default) is set, else
-  stops; an annotated clip, an undecoded or unqualified trigger, an event due at activation or a blender sync master
-  withholds it (the scene notes "Timed neutral preview unavailable"). Bucket B: OriginalSkyrimInitialPoseRetailTests,
-  SkyrimActorBehaviorProjectRetailTests; Havok2010SplineSamplerRetailTests and BethesdaViewerHavokAnimationRetailTests
-  also need BMT_HAVOK2010_ORACLE_DIR (a folder holding meshes\actors\character\animations\female\mt_idle.hkx,
-  meshes\actors\character\character assets female\skeleton_female.hkx and hkxcmd-raw-samples-r3.bin; unset = skipped).
+  seeking), which the Actors view starts by itself since `96a527a4e`, once, when the actor's native scene is first ready
+  (a paused actor stays paused; not for head-only, Bind Pose, an HKX selection or a creature; capture, tiles and the
+  dialogue pane's speaking actor keep the static pose; accepted by the foundation in the GUI on Faendal and Lydia,
+  2026-10-29), and `render npc --gpu --animation-step` replays it by explicit update deltas: each clip runs its own
+  looping clock (getFutureTime 0xF438B0; never elapsed time modulo), a startup state with transitions or enter events
+  plays only where OriginalSkyrimNeutralStateQualification lists it by graph SHA-256, and playback never enters the
+  first clip trigger (PickNewIdle): the viewer starts a fresh preview there while its Loop toggle (on by default) is
+  set, else stops; an annotated clip, an undecoded or unqualified trigger, an event due at activation or a blender sync
+  master withholds it (the scene notes "Timed neutral preview unavailable"). Bucket B:
+  OriginalSkyrimInitialPoseRetailTests, SkyrimActorBehaviorProjectRetailTests; Havok2010SplineSamplerRetailTests and
+  BethesdaViewerHavokAnimationRetailTests also need BMT_HAVOK2010_ORACLE_DIR (a folder holding
+  meshes\actors\character\animations\female\mt_idle.hkx, meshes\actors\character\character assets
+  female\skeleton_female.hkx and hkxcmd-raw-samples-r3.bin; unset = skipped).
 - **Oblivion fire cards: lighting mode 0, legacy stencils, billboard frames** (2026-10-27,
   FIRE-1, 03786afa3; docs/formats/oblivion-fire-cards-20261027.md): Oblivion.exe's
   NiVertexColorProperty::LoadBinary (0x00706690) ORs a pre-20.1.0.2 stream's u32 Vertex Mode and Lighting Mode,
@@ -470,6 +474,62 @@ These have been thoroughly investigated. Do not spend time re-researching them:
   Qualified by the foundation (2026-10-29): one world-view capture of Tamriel in Clear at noon (the renderer profiler)
   shows resolved clouds over the landscape (34 scene meshes missing in it); the day cycle, exposure over time, cloud
   motion and the moons are not yet checked, nor anything in the GUI, and the owner's review is pending.
+- **Morrowind fixed-function rules** (2026-10-28, `96a527a4e`; docs/formats/morrowind-fixed-function-20261028.md;
+  Morrowind.exe Steam 2026-6-15, plain x86 PE, base 0x400000, read by an investigator and an independent verifier):
+  SPECULAR is never on for a NIF (SetState 0x6b82a0 reads only the static default NiSpecularProperty [0x7de3d8], Flags
+  0). NiZBufferProperty: ZWRITEENABLE = Flags bit 1, ZFUNC = bit 0 ? the function : ALWAYS, ZENABLE never from a
+  property; 4.0.0.2 stores no function, the creator 0x6e76c0 sets TestFunc 3 = LESSEQUAL (map 0x6b7d70); retail Flags 1
+  on 1,069 blocks and 3 on 307 (⛔ not 1,070: a raw scan read particle payload in bloodsplat3.nif as a property).
+  NiVertexColorProperty (Vertex Mode, Lighting Mode) through the apply 0x6bb200: (0, 1) ignores vertex colors, (1, 0)
+  draws them unlit, (2, 1) ambient + diffuse lit; retail (0, 1) x 553, (1, 0) x 1. ⚠ A shape without its own property
+  keeps BMT's draw: 0x417880 attaches 'worldRoot vertexColorProperty' (2, 1) and 'worldObjectRoot zBufferProperty'
+  (Flags 3) above placed references (the designer's read, not verified: Inferred). Textures: ResolveFile 0x47a960 swaps
+  ONLY .tga/.bmp to .dds, tried first, then as stored (ModelDocument; the legacy resolvers keep their any-extension
+  rule, owner call 7.4): 4,367 of 4,420 retail names resolve; archives Morrowind.bsa then [Archives] 0, 1 ... searched
+  from the LAST HIT (0x4936a0), so 53 byte-different duplicate names depend on lookup history (BMT keeps its file-name
+  order, owner call 7.3). Every collision root is SetAppCulled at attach (0x4f16cc) and no code culls an AvoidNode
+  (K8-5c): NifSceneGraphWalker walks an AvoidNode as a node, but every shape beneath a RootCollisionNode stays out, so
+  in_lava_1024's AvoidNode26 (under RootCollisionNode25) draws nothing. Text keys: 150 groups (0x78a970), kinds
+  (0x78b0a8), names table[kind + 8 key] (0x78abc8) and each group's OWN key list (0x78b300; the design review's and the
+  stager's read, not in the verifier's verdict); frames ROUND(float32(time x 15)) (the product stored to a float before
+  its fistp, 0x4c34a6), half to even (x87 control word Assumed); typed as bmt.nif.tes3-text-keys rows with every note
+  (parts past 1,024 notes or the row budget; a model whose notes pass ModelDocument.MaximumNativeStates or one payload's
+  characters is refused; a bad-note quotation stops at 256 characters), no playback (.kf not read; the 668 retail bad
+  notes are head models' Talk/Blink). The vertex-color rows, the specular rule and the .dds-first order rest on PARTIAL
+  verdicts' confirmed parts. BMT: NifTes3FixedFunctionPolicy in the world extractor and the standalone
+  NifExportExtractor scene (Model Tools > Viewer, the Assets preview, `render model`), NifModelMaterialReader and
+  NifModelTextureSource (ModelDocument), Tes3AnimationGroups, NifModelTes3TextKeys; decoded mesh cache v104. The
+  standalone scene now also keeps the world extractor's NiUVController scroll in every game (NifUvScrollResolver:
+  endpoint slopes, not the stored tangent handles). Open: the passive-decor clip (K8-6b), 0x6bb6c0, the lookup history,
+  the AvoidNode look (O-7). Qualified by the foundation (2026-10-29): 18 hierarchy and 4 original UV cases beside 343
+  synthetic and 29 original ones retained, and the `render model --time` lava and oil captures; general curve and
+  original-game parity and O-7's coplanarity are open; not yet checked in the GUI.
+- **Fallout 3 identity sweep** (2026-10-28, `9d4eef496`; docs/formats/fallout3-identity-20261028.md; Fallout3_PC.exe
+  1.7.0.4 against the FNV PC 1.4 runtime image, independent verifier): Fallout 3 runs New Vegas's code for the ADAPT
+  easing (UpdateParams 0xBBD210 = FNV 0xBAE560: TimingData.z = clamp(15 dt, 0, 1), HDRParam.z = EyeAdaptSpeed; the 42
+  ISHDR*/ISBPBLUR* programs byte-identical), its dt (timer slot 1, 0 while 0x8FB8B0 holds; FNV 0x702360) and its
+  binding, so a dt = 0 frame snaps the adapted value in BOTH games and cannot explain an FO3-only snap; the HDR render
+  sequence (call level); SkyShaderProperty::GetRenderPasses' pass ids (0xBA9230 / 0xBAE7B0; the accumulator's order NOT
+  compared); the LIP clock (ApplyToNode 0x62CFB0, Scatter 0x62D510 at most 1,000,000 frames, actors' x87 start 0x7F55F7,
+  fSpeechDelay 0.17 in both masters, where the x87 and float32 forms agree on every retail lead); the speech head path
+  (2.0 x3, clamp 0x5EBC80, FromEuler 0xC8A8F0 and the inline P x S 0x9E3DF0, both bit-identical to FNV on 2,000 of
+  2,000), whose target is the HIGHEST of slots 0..14 with part flags 2 and 0x20 (the IK list is built AddHead: FO3
+  0x58ED20, FNV 0x5E5320 + 0x5AE3D0), which BMT drives since `9d4eef496` (the HEAD MOTION block under `dialogue speak`);
+  the LINEAR rotation chain (GenInterp 0xCD25C0, Slerp 0xC8B380, FillDerivedVals 0xCD23E0, StoreSingleValue inline in
+  0xCED430): FO3's SSE equals the binary32 model exactly, the FNV x87 binary only at precision 24 (CONST Inferred). ⚠
+  The script command table is NOT New Vegas's: 568 game commands (0x1000-0x1237, names equal; five take one parameter
+  where BMT's FNV table gives two: EnableFastTravel, AddPerk, SetGlobalTimeMultiplier, RemovePerk, HasPerk) and 204
+  console commands, where FO3 inserts SetCameraFOV at 0x0138 (New Vegas's game opcode 0x1246), so its 0x0139..0x01CB are
+  New Vegas's 0x0138..0x01CA; New Vegas adds 72 opcodes. BMT decodes FO3's SCPT, TERM, INFO and PACK scripts through
+  Fallout3ScriptFunctionTable (generated by tools/extract_fo3_condition_functions.py, which re-checks every row; that
+  the console compiler reads that array is Inferred); the ESM source-coverage diagnostic, runtime script blocks and
+  ScriptComparer's name map keep New Vegas's. That no retail FO3 decompile changes is Inferred (C13's site scan and
+  D-6's SCTX name scans; no SCDA scan for console opcodes 0x0138-0x01CC);
+  Fallout3ScriptCommandTableRetailTests.Fallout3Masters_DecompileIdenticallyUnderEitherTable measures it (no run
+  reported). Open: the accumulator order, the HDR callee bodies, the 0x132054D setters, what 0x8FB8B0 means, the D3D9
+  x87 precision. Bucket B: Fallout3ScriptCommandTableRetailTests, Fallout3ImageSpaceDefaultsRetailTests,
+  Fallout3SpeechClockRetailTests. Qualified by the foundation (2026-10-29): 171 synthetic and 15 original-asset cases
+  and the affected builds; the owner's HDR snap report is not yet re-checked in the GUI.
 
 ## Main App CLI Commands (btool)
 
@@ -2827,14 +2887,21 @@ render model <folder-or-archive> --asset <path.nif> -o <new.png>  # One NIF as i
                                             #   (`79db4e8e4`): one KF of the model's family catalog, as the Assets
                                             #   preview lists it, by its virtual path or its path below the family root;
                                             #   accepted sequence i (default 0) sampled at s seconds (finite, >= 0,
-                                            #   within the clip; default 0) and framed on that pose; a nonzero --clip or
-                                            #   --time needs --animation, and a KF with no accepted sequence refuses
-                                            #   (exit 2). Prints the binding summary, then the source, asset, primary
-                                            #   SHA-256 and mesh parts. Exit 0; 1 a bad argument, a missing asset or
-                                            #   geometry, an existing output or a read failure; 2 unsupported; 130
-                                            #   canceled. Accepted 2026-10-27 (receipts under NIF MODELS): Fallout 3
-                                            #   barrelpile01 (exit 0) and antrefusepile05 (exit 2), Oblivion bearbody at
-                                            #   512 px, and bearbody with idle.kf at 0 and 0.5 s.
+                                            #   within the clip; default 0) and framed on that pose; a nonzero --clip
+                                            #   needs --animation, and a KF with no accepted sequence refuses (exit 2).
+                                            #   --time s (since `96a527a4e` also without --animation) is the native
+                                            #   material-controller clock (UV scroll, alpha and flipbook controllers;
+                                            #   with --animation the same s samples both), printed on a "Native
+                                            #   material-controller time" line; a time whose controller arithmetic
+                                            #   overflows is refused before capture. Prints the binding summary, then
+                                            #   the source, asset, primary SHA-256 and mesh parts. Exit 0; 1 a bad
+                                            #   argument, a missing asset or geometry, an existing output or a read
+                                            #   failure; 2 unsupported; 130 canceled. Accepted 2026-10-27 (receipts
+                                            #   under NIF MODELS): Fallout 3 barrelpile01 (exit 0) and antrefusepile05
+                                            #   (exit 2), Oblivion bearbody at 512 px, and bearbody with idle.kf at 0
+                                            #   and 0.5 s; the foundation (2026-10-29): Morrowind in_lava_1024 and
+                                            #   act_hot_oil_512 at 0 and 0.25 s, the 0.25 s images moving (61,928 and
+                                            #   61,165 pixels changed) with byte-identical time-zero controls.
 render classic-world <data-root> --list [-e <filter>]   # A classic install's world catalog (id, views, kind)
 render classic-world <data-root> -e <id> -o <new.png>   # Headless capture of one world's 3D view, composed and
                                             #   lowered exactly as Explore > Maps' presenter does (Windows build only,
@@ -2997,8 +3064,9 @@ mesh info <model> | mesh convert <model> <out>  # The shared model workflow (Mod
                                             #   Morrowind NetImmerse 4.0.0.2, K9 Oblivion Gamebryo 10.x (ten keys: 10.0.1.0/0/0,
                                             #   10.0.1.2/0 BS 1 and 3, 10.1.0.101/10/4, 10.1.0.106/10/5, 10.2.0.0/10 BS 6, 7, 8,
                                             #   9 and 11), K10 Starfield 20.2.0.7/12 BS 172, 173 and 175. Engine rules are
-                                            #   Assumed unless an RE doc reads them
-                                            #   (Skyrim LE: docs/formats/skyrim-tesv-shader-semantics-20261012.md); each game's
+                                            #   Assumed unless an RE doc reads them (Skyrim LE:
+                                            #   docs/formats/skyrim-tesv-shader-semantics-20261012.md; Morrowind:
+                                            #   docs/formats/morrowind-fixed-function-20261028.md); each game's
                                             #   board lists its open engine questions. ⚠ BS 131 and later store a uint Unknown Int
                                             #   where Process Script was (a four-string header walk misreads every Fallout 76
                                             #   file), and a BS 155 shader stores its data ONLY when its Name holds no string
@@ -3069,7 +3137,8 @@ dialogue speak <lip> (--speech-delay S | --master P...) [--time T,...] [--interv
                                 #   kind=nif, --human-parts; resolved in --meshes or --source) one CPU PNG a sample
                                 #   (--size 32..4096). Exit 0, 1, 2 usage, 130. ⚠ The CPU path puts EVERY grid on that
                                 #   clock (LipSpeechSchedule.Create): a Skyrim 0x0D .lip decodes but gets no TESV timing.
-                                #   --gpu --npc <hex> (`228780b2c`, Windows build): ONE complete New Vegas PC actor at
+                                #   --gpu --npc <hex> (`228780b2c`, Windows build): ONE complete New Vegas or (since
+                                #   `9d4eef496`) Fallout 3 PC actor at
                                 #   ONE --time, ordered --master, a FRESH -o (speech-native.png + speech-frames.json;
                                 #   parts, --meshes, --interval and --speech-delay refused), portrait-framed (no bounds
                                 #   = refused, no full-body fallback), the head moving as below.
@@ -3084,17 +3153,24 @@ dialogue speak <lip> (--speech-delay S | --master P...) [--time T,...] [--interv
                                 #   moves (the report's headTransforms applied: false). Accepted 2026-10-27 on Addvar
                                 #   00013255, INFO 0003FF66 response 1 (exit 0;
                                 #   TestOutput/skyrim-speech-head-tracks-20261027/parity-qualification.json).
-#   ⚑ New Vegas speech HEAD MOTION (2026-10-26, `228780b2c`; the dialogue audio pane and speak --gpu): the target is
-#   BPTD 0x1D's first part in slot order 0..14 with flags & 0x22 (HasIKData + headtracking), its BPNI IKStartNodeName
-#   found ONCE in the assembled skeleton; pitch/roll/yaw (tracks 30-32) are scaled x 2.0 before interpolation (the
-#   witnessed fDialogueHead*Exaggeration:Audio DEFAULTS, profile fnv-pc-1.4-witnessed-head-defaults-2.0, never an
-#   install's INI), the current values clamped to +-pi/2 (positive FLT_MAX = 0), Euler-converted with half angles
-#   -yaw/2, roll/2, -pitch/2 and composed P x S on the posed model-space head, never accumulated (FnvPcSpeechHeadMotion:
-#   the PC 1.4 witness traces 004D5570, 0064A100, 00A6E1F0 and 00C66320, rounding not claimed bit-exact). New Vegas PC
-#   records with every master loaded and a flags-1 LIP only; ⚠ the pane resolves the target uncaught, so a refusal fails
-#   the whole speaking-actor preview (the voice still plays). Fallout 3 stays facial-only, and original Skyrim moves no
-#   head bone (its head tracks reach only TRI morphs: Original Skyrim speech, DO NOT RE-INVESTIGATE). Bucket B:
-#   ActorSpeechHeadRetailTests (Boone 0x00092BD2).
+#   ⚑ New Vegas and Fallout 3 speech HEAD MOTION (2026-10-26, `228780b2c`; Fallout 3 since `9d4eef496`; the dialogue
+#   audio pane and speak --gpu): the target is BPTD 0x1D's HIGHEST slot of 0..14 with flags & 0x22 (HasIKData +
+#   headtracking; the IK list is built AddHead, FNV 0x5E5320 + 0x5AE3D0, FO3 0x58ED20; an unusable winner refuses, never
+#   a lower slot; until `9d4eef496` BMT took the lowest, the same part on vanilla, whose only such part is Head), its
+#   BPNI IKStartNodeName found ONCE in the assembled skeleton; pitch/roll/yaw (tracks 30-32) are scaled x 2.0 before
+#   interpolation (the witnessed fDialogueHead*Exaggeration:Audio DEFAULTS, profile
+#   fnv-pc-1.4-witnessed-head-defaults-2.0, never an install's INI), the current values clamped to +-pi/2 (positive
+#   FLT_MAX = 0), Euler-converted with half angles -yaw/2, roll/2, -pitch/2 and composed P x S on the posed model-space
+#   head, never accumulated (FnvPcSpeechHeadMotion: the PC 1.4 witness traces 004D5570, 0064A100, 00A6E1F0 and 00C66320,
+#   rounding not claimed bit-exact). New Vegas or Fallout 3 PC records with every master loaded and a flags-1 LIP only
+#   (Fallout 3: ActorSpeechHeadTarget.ResolveFallout3Pc1704 and Fallout3.exe 1.7.0.4's witnessed defaults, Scatter
+#   0x62D510, profile fo3-pc-1.7.0.4-witnessed-head-defaults-2.0, no INI override reproduced;
+#   docs/formats/fallout3-identity-20261028.md); ⚠ the pane resolves the target uncaught, so a refusal fails the whole
+#   speaking-actor preview (the voice still plays). Original Skyrim moves no head bone (its head tracks reach only TRI
+#   morphs: Original Skyrim speech, DO NOT RE-INVESTIGATE). Bucket B: ActorSpeechHeadRetailTests (Boone 0x00092BD2).
+#   Fallout 3 qualified by the foundation (2026-10-29) on two native 1920 px stills of Lucas Simms (INFO 00017659,
+#   response 1) that verify the source and head binding and the requested pose; the mouth and beard, the GUI's audio
+#   synchronization and out-of-range playback are open.
 
 # LIP commands (facial animation samples; docs/formats/lip-fo3-fnv.md)
 lip inspect <file.lip> [--json] [--samples]  # One bare LIP's stored weights; never retargets, aligns audio or writes
