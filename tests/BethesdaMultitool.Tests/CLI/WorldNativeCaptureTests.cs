@@ -4,6 +4,7 @@ using BethesdaMultitool.CLI.Commands.Render;
 using BethesdaMultitool.CLI.Rendering.World;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.World;
 using BethesdaMultitool.Core.Formats.Esm.Models.World;
+using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Tests.Helpers;
 using Xunit;
 
@@ -98,9 +99,81 @@ public sealed class WorldNativeCaptureTests
         var root = Path.Combine(Path.GetTempPath(), "bmt-world-" + Guid.NewGuid().ToString("N"));
         var parsed = world.Parse([Path.Combine(root, "source.esm"), "--worldspace", "TestWorld",
             "--x", "0", "--y", "0", "--output", Path.Combine(root, "output.png"),
-            "--meshes-archive", Path.Combine(root, "meshes.bsa")]);
+            "--meshes-archive", Path.Combine(root, "meshes.bsa"), "--water"]);
         Assert.Empty(parsed.Errors);
         Assert.Equal(2, await parsed.InvokeAsync(cancellationToken: TestContext.Current.CancellationToken));
         Assert.False(Directory.Exists(root));
+    }
+
+    /// <summary>Water hidden with its LAND still frames a capture; dry and halo cells cannot enlarge it.</summary>
+    [Fact]
+    public void WaterContextKeepsHiddenLandWaterAndExcludesDryAndHaloCells()
+    {
+        var wet = WaterCell(1, 2, -10, hidden: true);
+        var dry = WaterCell(2, 3, 50);
+        var halo = WaterCell(3, 1, -1000) with { WaterHeight = 9000, StoredWaterHeight = 9000 };
+        var world = new WorldspaceRecord { FormId = 0x100, DefaultWaterHeight = 0 };
+        var context = new WorldWaterCaptureContext(BethesdaGame.FalloutNewVegas, world, [world],
+            new Dictionary<uint, WaterRecord>(), new Dictionary<(int, int), CellRecord>
+            { [(2, 0)] = wet, [(3, 0)] = dry, [(1, 0)] = halo }, 2, 0, 2, TestContext.Current.CancellationToken);
+        Assert.Same(wet, Assert.Single(context.Index.WaterCells).Cell);
+        Assert.Equal(2, context.Cells.Count);
+        var minimum = new Vector3(float.MaxValue);
+        var maximum = new Vector3(float.MinValue);
+        context.IncludeBounds(ref minimum, ref maximum);
+        Assert.Equal(new Vector3(8192, 0, 0), minimum);
+        Assert.Equal(new Vector3(12288, 4096, 0), maximum);
+        var camera = WorldTerrainCaptureCamera.Create(minimum, maximum);
+        var cylinder = context.CreateCylinder(camera.Eye);
+        Assert.Equal(camera.Eye, cylinder.Position);
+        Assert.True(cylinder.ContainsCell(2, 0));
+        Assert.Equal(15, wet.HiddenLandQuadrants);
+    }
+
+    /// <summary>Material selection uses the retained CELL override, then the world WATR outside the selected cells.</summary>
+    [Fact]
+    public void WaterContextSelectsCameraCellAppearanceWithoutMutatingSource()
+    {
+        var cell = WaterCell(1, 2, -10) with { WaterFormId = 0x201 };
+        var world = new WorldspaceRecord { FormId = 0x100, DefaultWaterHeight = 0, WaterFormId = 0x200 };
+        var worldWater = new WaterRecord { FormId = 0x200 };
+        var cellWater = new WaterRecord { FormId = 0x201 };
+        var context = new WorldWaterCaptureContext(BethesdaGame.FalloutNewVegas, world, [world],
+            new Dictionary<uint, WaterRecord> { [0x200] = worldWater, [0x201] = cellWater },
+            new Dictionary<(int, int), CellRecord> { [(2, 0)] = cell }, 2, 0, 1, TestContext.Current.CancellationToken);
+        Assert.Same(cellWater, context.Select(new(9000, 100, 1000)).Water);
+        Assert.Same(worldWater, context.Select(new(0, 0, 1000)).Water);
+        Assert.Same(cell, context.Cells[(2, 0)]);
+        Assert.Empty(world.Cells);
+    }
+
+    /// <summary>Cancellation before admission cannot invoke a lazy terrain decoder.</summary>
+    [Fact]
+    public void WaterContextHonorsCancellationBeforeTerrainDecode()
+    {
+        using var cancellation = new CancellationTokenSource();
+        cancellation.Cancel();
+        var cell = new CellRecord { FormId = 1, GridX = 0, GridY = 0,
+            Heightmap = new LandHeightmap { HeightDeltas = [], ExactHeightsProvider = () =>
+                throw new InvalidOperationException("Canceled water admission decoded terrain.") } };
+        var world = new WorldspaceRecord { FormId = 0x100 };
+        Assert.Throws<OperationCanceledException>(() => new WorldWaterCaptureContext(BethesdaGame.FalloutNewVegas,
+            world, [world], new Dictionary<uint, WaterRecord>(),
+            new Dictionary<(int, int), CellRecord> { [(0, 0)] = cell }, 0, 0, 1, cancellation.Token));
+    }
+
+    private static CellRecord WaterCell(uint id, int x, float height, bool hidden = false)
+    {
+        var heights = new float[33, 33];
+        for (var row = 0; row < 33; row++)
+        {
+            for (var column = 0; column < 33; column++) { heights[row, column] = height; }
+        }
+        return new()
+        {
+            FormId = id, WorldspaceFormId = 0x100, GridX = x, GridY = 0, HiddenLandQuadrants = hidden ? (byte)15 : (byte)0,
+            WaterHeight = 0, StoredWaterHeight = 0,
+            Heightmap = new LandHeightmap { HeightDeltas = [], ExactHeights = heights }
+        };
     }
 }

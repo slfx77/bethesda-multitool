@@ -89,11 +89,23 @@ internal sealed class WorldReferenceNativeCapture12 : IDisposable
     }
 
     /// <summary>Records the live opaque and blended material passes with the fitted capture camera.</summary>
-    internal void Render(WorldTerrainCaptureCamera camera, VisibilityCylinder cylinder)
+    internal void Render(WorldTerrainCaptureCamera camera, VisibilityCylinder cylinder, bool deferBlended = false)
     {
-        _renderer!.Render(camera.ViewProjection, cylinder, deferBlended: false,
+        _renderer!.SetTransparencyStreamActive(false);
+        _renderer.Render(camera.ViewProjection, cylinder, deferBlended: deferBlended,
             cameraPosition: camera.Eye, cameraForward: Vector3.Normalize(camera.Center - camera.Eye));
     }
+
+    /// <summary>Uses the viewer's orthographic local-water partition before drawing the surface.</summary>
+    internal void RenderBelowWater(WaterRenderer12 water, float eyeZ)
+    {
+        _renderer!.SetSceneDepth(uint.MaxValue, 1f, 2f);
+        _renderer.RenderBlendedDeferredBelowWater(water, eyeZ);
+    }
+
+    /// <summary>Completes the same deferred list after water, which deliberately does not write depth.</summary>
+    internal void RenderAboveWater(WaterRenderer12 water, float eyeZ) =>
+        _renderer!.RenderBlendedDeferredAtOrAboveWater(water, eyeZ);
 
     /// <summary>Checks fresh renderer counters; permanent missing assets are reported, never treated as pending forever.</summary>
     internal bool IsReady => !_prefetchPending && _renderer!.LastFrameDrawsTruncated == 0 &&

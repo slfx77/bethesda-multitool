@@ -17,4 +17,7 @@ internal sealed record WorldTerrainCaptureResult(SpriteResult Image, int Terrain
 {
     /// <summary>Present only when the command also requested native placed geometry.</summary>
     internal WorldReferenceCaptureResult? References { get; init; }
+
+    /// <summary>Present only for explicitly requested CELL water; describes the orthographic export path.</summary>
+    internal WorldWaterCaptureResult? Water { get; init; }
 }

@@ -221,6 +221,10 @@ internal sealed class TerrainTextureResolver12 : IDisposable
         return _textureCache.GetOrUpload(texturePath, true).BindlessIndex;
     }
 
+    /// <summary>Retains an arbitrary texture in this resolver and exposes its actual readiness to bounded captures.</summary>
+    internal GpuTextureCache12.Entry ResolveTexture(string texturePath, bool isNormalMap) =>
+        _textureCache.GetOrUpload(texturePath, isNormalMap);
+
     /// <summary>
     ///     Uploads (once, keyed) a synthesized RGBA8 texture and returns its stable bindless index.
     ///     Used for the Oblivion water-surface animation frames the engine generates at runtime

@@ -44,6 +44,11 @@ public sealed class WorldTerrainNativeCaptureCommandTests
         Assert.Equal(1024, parsed.GetValue(pixels));
         var imageSpace = Assert.IsType<Option<string>>(capture.Options.Single(option => option.Name == "--imagespace"));
         Assert.Equal("none", parsed.GetValue(imageSpace));
+        var water = Assert.IsType<Option<bool>>(capture.Options.Single(option => option.Name == "--water"));
+        Assert.False(parsed.GetValue(water));
+        var wet = capture.Parse([.. Arguments("source.esm", "preview.png"), "--water"]);
+        Assert.Empty(wet.Errors);
+        Assert.True(wet.GetValue(water));
         WorldTerrainNativeCaptureCommand.ValidateOptions("TestWorld", int.MinValue + 2, int.MaxValue - 2,
             1, 64, "preview.PNG");
     }
