@@ -146,6 +146,46 @@ internal static class AssetLevel2DSource
     }
 
     /// <summary>
+    ///     The classic 2D Maps pane's load of a file: <see cref="TryOpen" />, with any other failure of the readers
+    ///     reported and answered as "cannot open", so the Maps pane says the file could not be read and, outside an
+    ///     installed game, the Assets pane keeps the file's own preview (<see cref="AssetLevel2DOpenStates" />).
+    ///     <para>
+    ///         Cancellation is decided by the token alone. Once it is signaled, whatever the readers throw belongs to a
+    ///         superseded load and is rethrown for the preview job to drop. Before that, every exception is this file's
+    ///         fault, an <see cref="OperationCanceledException" /> a reader raised for its own reasons and an
+    ///         <see cref="OutOfMemoryException" /> included: the job drops an uncanceled cancellation without applying
+    ///         anything, which would leave the card provisional and the previous file's map on the Maps pane, and an
+    ///         allocation past the runtime's array limit (a corrupt size field) surfaces as an out-of-memory exception.
+    ///         Each fault is reported, never swallowed.
+    ///     </para>
+    /// </summary>
+    /// <param name="session">The opened source.</param>
+    /// <param name="node">The file.</param>
+    /// <param name="report">Told of each fault, on the worker that runs the load.</param>
+    /// <param name="cancellationToken">The preview job's token.</param>
+    /// <returns>The source, or null when the file cannot be opened.</returns>
+    /// <exception cref="ArgumentNullException">An argument is null.</exception>
+    /// <exception cref="OperationCanceledException">
+    ///     The token was signaled; any other failure after that is rethrown as it was raised.
+    /// </exception>
+    public static ILevel2DSource? TryOpenForPane(AssetBrowseSession session, AssetNode node, Action<Exception> report,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(session);
+        ArgumentNullException.ThrowIfNull(node);
+        ArgumentNullException.ThrowIfNull(report);
+        try
+        {
+            return TryOpen(session, node, cancellationToken);
+        }
+        catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
+        {
+            report(exception);
+            return null;
+        }
+    }
+
+    /// <summary>
     ///     A Shadowkey zone: the <c>.zmp</c> cell grid plus the <c>.zcp</c> prototype table it
     ///     indexes, both size-prefixed zlib.
     ///     <para>

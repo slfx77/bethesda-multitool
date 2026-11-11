@@ -60,3 +60,23 @@ The local GUI helpers were `TestOutput/actor-explore-smoke/test-thumbnail-ui.ps1
 Final GUI processes 119376 and 23356 exited, and their logs contained no ERR/FTL entries. Their Windows obj/bin DLL copies shared SHA-256 `BF40FF9F3BB14F65C0357D66C72C9C6D13C1B77C19AD0DC0D7ECFB5B59D33FE3`. The key local logs are `dialogue-lip-windows-build.log`, `dialogue-lip-ui.log`, `sidecar-geometry-ui.log`, `thumbnail-tests.log`, `dialogue-plugin-tests.log`, and `accessibility-tests.log`, all under `TestOutput/actor-explore-smoke`.
 
 These results cover the original Explore increment, not every corpus or GUI path. Its subsequent Linux acceptance passed 154 focused tests and 17 actual published-binary synthetic workflow commands; full-matrix locked restore retained all eight application target groups. The generated-inventory and strict TRI additions have their own Windows evidence and require their subsequent Linux snapshot gate. Full analyzer cleanup, complete method complexity review, and synchronized actor animation remain open. Owned-HWND PrintWindow captures were black for WinUI and were discarded; dialogue and geometry claims above rely on UI Automation assertions.
+
+## November 11, 2026: standalone map files
+
+The Assets browser now bases its Map Viewer card on the actual 2D load result for
+files outside an installed game. A declined file returns to its normal preview.
+Arena MIF and compressed RMD files retain their 3D preview and compact Map Viewer
+command; other Arena candidates use the same successful-load rule. The first
+layer draws directly when a source is assigned, without a duplicate selection draw.
+
+Qualified over BMT `1d2af65e4` with exact Shared `1733868e`: locked Fast portable/test
+build (31 warnings, zero errors), 155 focused cases passed, and nine original-game
+cases passed without skips. The accessibility baseline generator was intentionally
+skipped. The Windows build passed with 51 warnings and zero errors. Original Arena
+`START.MIF` also exported a 3200 by 3200 textured top view using the existing CLI.
+Logs and that image are in `TestOutput/resume-map-files-20261111`.
+
+This qualifies routing and portable map rendering. Interactive card presentation,
+first WinUI draw, and rapid replacement remain open. Review found a separate
+failure-retention defect in map disposal and source close; this checkpoint does not
+claim that lifecycle requirement is closed.

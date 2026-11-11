@@ -1,6 +1,9 @@
 using BethesdaMultitool.Core.AssetBrowse;
+using BethesdaMultitool.Core.Formats.Arena;
+using BethesdaMultitool.Core.Formats.Arena.Generation;
 using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Vfs;
+using BethesdaMultitool.Tests.Helpers;
 using Slfx77.Multitool.Core.Browsing;
 using Xunit;
 
@@ -204,25 +207,252 @@ public sealed class AssetPreviewRoutingTests
     }
 
     /// <summary>
-    ///     A classic 2D target (a source without a world adapter) keeps the probes' render, and a Daggerfall block without
-    ///     a target stays with the probes: a block is a building piece, not a map. An actor stays an actor and a folder
-    ///     shows nothing, even with a world entry target.
+    ///     Outside an installed game (no world adapter) a file the classic 2D pane opens shows the map card too: while the
+    ///     pane's load is unfinished (a provisional target) and once it opened the file. A file it could not open has no
+    ///     target and goes to the probes, as does a Daggerfall block without a target (a building piece, not a map). An
+    ///     actor stays an actor and a folder shows nothing, whatever the target. ⛔ Control: the same zone without a target
+    ///     goes to the probes. An Arena level is the one exception
+    ///     (<see cref="AnArenaLevelOutsideAnInstall_KeepsItsPreview" />).
     /// </summary>
     [Fact]
-    public async Task Classic2DTargetsAndBlocks_KeepTheirRender()
+    public async Task AClassic2DTarget_RoutesToTheMapCard()
     {
-        await using var mounted = await MountAsync(null, "CITY.MIF", "B0000002.RDB", "FalloutNV.esm");
-        var classic2D = new AssetMapTarget(AssetMapTargetKind.Classic2D, null, true, null, false);
+        await using var mounted = await MountAsync(null, "AZRA.ZMP", "ARENA2\\WOODS.WLD", "B0000002.RDB",
+            "FalloutNV.esm");
         var actor = AssetNode.CreateActor(mounted.Leaf("FalloutNV.esm"), "Craig Boone", "FalloutNV.esm/NPC_/00092BD2");
 
+        Assert.Equal(AssetPreviewSurface.MapCard, AssetPreviewRouting.Select(mounted.Snapshot, mounted.Leaf("AZRA.ZMP"),
+            nativeDocumentAvailable: true, Classic2D(provisional: true)));
+        Assert.Equal(AssetPreviewSurface.MapCard, AssetPreviewRouting.Select(mounted.Snapshot,
+            mounted.Leaf("ARENA2\\WOODS.WLD"), nativeDocumentAvailable: false, Classic2D(provisional: false)));
         Assert.Equal(AssetPreviewSurface.ContentProbe,
-            AssetPreviewRouting.Select(mounted.Snapshot, mounted.Leaf("CITY.MIF"), nativeDocumentAvailable: true, classic2D));
+            AssetPreviewRouting.Select(mounted.Snapshot, mounted.Leaf("AZRA.ZMP"), nativeDocumentAvailable: true));
         Assert.Equal(AssetPreviewSurface.ContentProbe,
             AssetPreviewRouting.Select(mounted.Snapshot, mounted.Leaf("B0000002.RDB"), nativeDocumentAvailable: true));
         Assert.Equal(AssetPreviewSurface.Actor,
             AssetPreviewRouting.Select(mounted.Snapshot, actor, nativeDocumentAvailable: true, WorldEntry("x/entry")));
+        Assert.Equal(AssetPreviewSurface.Actor, AssetPreviewRouting.Select(mounted.Snapshot, actor,
+            nativeDocumentAvailable: true, Classic2D(provisional: false)));
         Assert.Equal(AssetPreviewSurface.None,
             AssetPreviewRouting.Select(mounted.Snapshot, mounted.Root, nativeDocumentAvailable: true, WorldEntry("x/entry")));
+        Assert.Equal(AssetPreviewSurface.None, AssetPreviewRouting.Select(mounted.Snapshot, mounted.Root,
+            nativeDocumentAvailable: true, Classic2D(provisional: false)));
+        Assert.Equal(0, mounted.FileSystem.ReadCount);
+    }
+
+    /// <summary>
+    ///     A Classic2D target never replaces a file's own preview: a picture keeps its image, a sky set its backdrop, a
+    ///     sound its panel and a movie its player. ⛔ Control: the same target makes a Shadowkey zone a card.
+    /// </summary>
+    /// <param name="path">The selected leaf.</param>
+    /// <param name="expected">Its own surface, kept with the target.</param>
+    [Theory]
+    [InlineData("x.dds", AssetPreviewSurface.Image)]
+    [InlineData("SKY00.DAT", AssetPreviewSurface.Sky)]
+    [InlineData("sound\\a.wav", AssetPreviewSurface.Audio)]
+    [InlineData("movies\\intro.smk", AssetPreviewSurface.NativeVideo)]
+    internal async Task AClassic2DTarget_NeverReplacesAnOwnPreview(string path, AssetPreviewSurface expected)
+    {
+        await using var mounted = await MountAsync(null, path, "AZRA.ZMP");
+
+        Assert.Equal(expected, AssetPreviewRouting.Select(mounted.Snapshot, mounted.Leaf(path),
+            nativeDocumentAvailable: true, Classic2D(provisional: false)));
+        Assert.Equal(AssetPreviewSurface.MapCard, AssetPreviewRouting.Select(mounted.Snapshot, mounted.Leaf("AZRA.ZMP"),
+            nativeDocumentAvailable: true, Classic2D(provisional: false)));
+        Assert.Equal(0, mounted.FileSystem.ReadCount);
+    }
+
+    /// <summary>
+    ///     The owner's exception of 2026-10-28: outside an installed game (a Classic2D target, provisional or final) an
+    ///     Arena .MIF level or .RMD wilderness block keeps the probes, which build its 3D view, instead of the map card,
+    ///     decided by name in any case and without a read; the status row's button stands for it
+    ///     (<see cref="AssetPreviewRouting.KeepsArenaLevelPreview" />). ⛔ Near miss: without the exception every one of
+    ///     these is a card, as a Shadowkey zone with the same target is here.
+    /// </summary>
+    /// <param name="path">The Arena level's virtual path.</param>
+    /// <param name="provisional">Whether the classic 2D pane's load of it is unfinished.</param>
+    [Theory]
+    [InlineData("CITY.MIF", true)]
+    [InlineData("CITY.MIF", false)]
+    [InlineData(@"ARENA\start.mif", false)]
+    [InlineData("WILD010.RMD", true)]
+    [InlineData("wild001.rmd", false)]
+    public async Task AnArenaLevelOutsideAnInstall_KeepsItsPreview(string path, bool provisional)
+    {
+        await using var mounted = await MountAsync(null, path, "AZRA.ZMP");
+        var level = mounted.Leaf(path);
+        Assert.Equal(AssetNodeKind.Map, level.Kind);
+        var target = Classic2D(provisional);
+
+        Assert.Equal(AssetPreviewSurface.ContentProbe,
+            AssetPreviewRouting.Select(mounted.Snapshot, level, nativeDocumentAvailable: true, target));
+        Assert.Equal(AssetPreviewSurface.ContentProbe,
+            AssetPreviewRouting.Select(mounted.Snapshot, level, nativeDocumentAvailable: false, target));
+        Assert.True(AssetPreviewRouting.KeepsArenaLevelPreview(level, target));
+        Assert.Equal(AssetPreviewSurface.MapCard, AssetPreviewRouting.Select(mounted.Snapshot, mounted.Leaf("AZRA.ZMP"),
+            nativeDocumentAvailable: true, target));
+        Assert.False(AssetPreviewRouting.KeepsArenaLevelPreview(mounted.Leaf("AZRA.ZMP"), target));
+        Assert.Equal(0, mounted.FileSystem.ReadCount);
+    }
+
+    /// <summary>
+    ///     Inside an installed game the same Arena level is a world entry and shows the map card, as before the
+    ///     exception; with no target it goes to the probes, as before. ⛔ Near miss: an exception decided by the name alone
+    ///     would keep the probes here too; the same leaf with a Classic2D target does keep them.
+    /// </summary>
+    /// <param name="path">The Arena level's virtual path.</param>
+    [Theory]
+    [InlineData("IMPERIAL.MIF")]
+    [InlineData("WILD010.RMD")]
+    public async Task AnArenaLevelInsideAnInstall_IsStillACard(string path)
+    {
+        await using var mounted = await MountAsync(GameProfiles.For(BethesdaGame.Arena), path);
+        var level = mounted.Leaf(path);
+        var entry = WorldEntry("arena/level");
+
+        Assert.Equal(AssetPreviewSurface.MapCard,
+            AssetPreviewRouting.Select(mounted.Snapshot, level, nativeDocumentAvailable: true, entry));
+        Assert.False(AssetPreviewRouting.KeepsArenaLevelPreview(level, entry));
+        Assert.Equal(AssetPreviewSurface.None, AssetPreviewRouting.WhenProbesDecline(level, entry));
+        Assert.Equal(AssetPreviewSurface.ContentProbe,
+            AssetPreviewRouting.Select(mounted.Snapshot, level, nativeDocumentAvailable: true));
+        Assert.Equal(AssetPreviewSurface.ContentProbe, AssetPreviewRouting.Select(mounted.Snapshot, level,
+            nativeDocumentAvailable: true, Classic2D(provisional: false)));
+        Assert.Equal(0, mounted.FileSystem.ReadCount);
+    }
+
+    /// <summary>
+    ///     Every other map file outside an installed game still shows the card, the exception notwithstanding: Daggerfall's
+    ///     world maps, a Fallout map, a Tactics mission, a Shadowkey zone, an Oblivion mobile level and a Van Buren map,
+    ///     including a name that holds MIF elsewhere than its extension. ⛔ Near miss: an Arena .MIF beside it, with the same
+    ///     target, keeps the probes.
+    /// </summary>
+    /// <param name="path">The map file's virtual path.</param>
+    [Theory]
+    [InlineData(@"ARENA2\WOODS.WLD")]
+    [InlineData(@"ARENA2\CLIMATE.PAK")]
+    [InlineData(@"MAPS\ARTEMPLE.MAP")]
+    [InlineData(@"campaigns\missions\core\mission01.mis")]
+    [InlineData("AZRA.ZMP")]
+    [InlineData("MIF.ZMP")]
+    [InlineData("L01_1.JTM")]
+    [InlineData(@"maps\00001.EMAP")]
+    public async Task ANonArenaMapOutsideAnInstall_StillShowsTheCard(string path)
+    {
+        await using var mounted = await MountAsync(null, path, "CITY.MIF");
+        var map = mounted.Leaf(path);
+        Assert.Equal(AssetNodeKind.Map, map.Kind);
+        var target = Classic2D(provisional: true);
+
+        Assert.Equal(AssetPreviewSurface.MapCard,
+            AssetPreviewRouting.Select(mounted.Snapshot, map, nativeDocumentAvailable: true, target));
+        Assert.False(AssetPreviewRouting.KeepsArenaLevelPreview(map, target));
+        Assert.Equal(AssetPreviewSurface.None, AssetPreviewRouting.WhenProbesDecline(map, target));
+        Assert.Equal(AssetPreviewSurface.ContentProbe, AssetPreviewRouting.Select(mounted.Snapshot,
+            mounted.Leaf("CITY.MIF"), nativeDocumentAvailable: true, target));
+        Assert.Equal(0, mounted.FileSystem.ReadCount);
+    }
+
+    /// <summary>
+    ///     The .RMD case the design names: by name a compressed wilderness block and a raw city quarter are the same, so
+    ///     both keep the probes outside an installed game; the level probe builds a 3D view for the compressed one only,
+    ///     and the raw one, which it declines, shows the card (<see cref="AssetPreviewRouting.WhenProbesDecline" />), as the
+    ///     plan has every map file the Map Viewer opens do. ⛔ Near misses: the raw quarter with no target (the 2D pane
+    ///     refused it) keeps the ordinary no-preview line, and a probe that claimed the raw quarter, or a routing that made
+    ///     both cards, fails here. The bytes are the game's own encoder's (<see cref="ArenaRmdWordEncoder" />).
+    /// </summary>
+    [Fact]
+    public void AnArenaRmdOutsideAnInstall_KeepsItsThreeDView_OnlyWhenCompressed()
+    {
+        var words = new ushort[ArenaLevelPreview.RmdWordCount];
+        for (var i = 0; i < ArenaRmdFile.VoxelsPerLayer; i++)
+        {
+            words[i] = 0x0100;
+            words[ArenaRmdFile.VoxelsPerLayer + i] = (ushort)(i % 7 == 0 ? 0x1111 : 0);
+        }
+
+        var raw = new byte[ArenaRmdFile.UncompressedFileLength];
+        raw[2] = 0x11;
+        var fileSystem = new MemoryGameFileSystem("fixture", ("WILD010.RMD", ArenaRmdWordEncoder.Encode(words)),
+            ("WILD001.RMD", raw));
+        using var session = new AssetBrowseSession(fileSystem, "fixture", "fixture",
+            AssetTreeBuilder.Build(fileSystem, "fixture", cancellationToken: TestContext.Current.CancellationToken));
+        var compressed = Assert.Single(session.Root.Children, node => node.Name == "WILD010.RMD");
+        var quarter = Assert.Single(session.Root.Children, node => node.Name == "WILD001.RMD");
+        var target = Classic2D(provisional: false);
+
+        Assert.True(AssetLevel2DSource.CanOpen(compressed));
+        Assert.True(AssetLevel2DSource.CanOpen(quarter));
+        Assert.Equal(AssetPreviewSurface.ContentProbe,
+            AssetPreviewRouting.Select(null, compressed, nativeDocumentAvailable: true, target));
+        Assert.Equal(AssetPreviewSurface.ContentProbe,
+            AssetPreviewRouting.Select(null, quarter, nativeDocumentAvailable: true, target));
+
+        Assert.True(ClassicLevelPreviewSource.CanPreview(session, compressed));
+        Assert.False(ClassicLevelPreviewSource.CanPreview(session, quarter));
+        Assert.Equal(AssetPreviewSurface.MapCard, AssetPreviewRouting.WhenProbesDecline(quarter, target));
+        Assert.Equal(AssetPreviewSurface.None, AssetPreviewRouting.WhenProbesDecline(quarter, null));
+    }
+
+    /// <summary>
+    ///     What the pane does when an Arena level's target is resolved again across the classic 2D pane's load
+    ///     (provisional, then opens, then refused): kept for its 3D view, it stays on the probes' view with the compact
+    ///     button while it has a target and loses only the button when the pane refuses it; declined by the probes (the
+    ///     card shown), it stays on the card while it has a target and moves to the no-preview line, and back, in place,
+    ///     never routed to the probes again. The compact button never stands beside the card, nor for another map file.
+    ///     ⛔ Near misses: without the declined state the refused level with its card shown is routed again (a second read
+    ///     and probe), and a declined level with a target goes back to the probes; an ordinary map file (a Shadowkey zone)
+    ///     is routed again whenever its card appears or leaves.
+    /// </summary>
+    [Fact]
+    public async Task AnArenaLevel_ReresolvedAcrossTheTwoDLoad_IsNeverProbedTwice()
+    {
+        await using var mounted = await MountAsync(null, "CITY.MIF", "AZRA.ZMP");
+        var level = mounted.Leaf("CITY.MIF");
+        var zone = mounted.Leaf("AZRA.ZMP");
+        var withTarget = new[] { Classic2D(provisional: true), Classic2D(provisional: false) };
+
+        // Kept for its 3D view: no card, so the button stands while there is a target.
+        foreach (var target in withTarget)
+        {
+            var surface = AssetPreviewRouting.AfterReresolve(mounted.Snapshot, level, true, target, probesDeclined: false);
+            Assert.Equal(AssetPreviewSurface.ContentProbe, surface);
+            Assert.False(AssetPreviewRouting.RoutesAgain(surface, mapCardShown: false, probesDeclined: false));
+            Assert.True(AssetPreviewRouting.ShowsCompactButton(level, target, mapCardShown: false));
+            Assert.False(AssetPreviewRouting.ShowsCompactButton(level, target, mapCardShown: true));
+        }
+
+        var kept = AssetPreviewRouting.AfterReresolve(mounted.Snapshot, level, true, null, probesDeclined: false);
+        Assert.Equal(AssetPreviewSurface.ContentProbe, kept);
+        Assert.False(AssetPreviewRouting.RoutesAgain(kept, mapCardShown: false, probesDeclined: false));
+        Assert.False(AssetPreviewRouting.ShowsCompactButton(level, null, mapCardShown: false));
+
+        // Declined by the probes: the card while there is a target, then the no-preview line, then the card again.
+        foreach (var target in withTarget)
+        {
+            var surface = AssetPreviewRouting.AfterReresolve(mounted.Snapshot, level, true, target, probesDeclined: true);
+            Assert.Equal(AssetPreviewSurface.MapCard, surface);
+            Assert.False(AssetPreviewRouting.RoutesAgain(surface, mapCardShown: true, probesDeclined: true));
+            Assert.False(AssetPreviewRouting.RoutesAgain(surface, mapCardShown: false, probesDeclined: true));
+        }
+
+        var refused = AssetPreviewRouting.AfterReresolve(mounted.Snapshot, level, true, null, probesDeclined: true);
+        Assert.Equal(AssetPreviewSurface.None, refused);
+        Assert.False(AssetPreviewRouting.RoutesAgain(refused, mapCardShown: true, probesDeclined: true));
+        Assert.False(AssetPreviewRouting.ShowsCompactButton(level, null, mapCardShown: false));
+
+        // Near misses.
+        Assert.True(AssetPreviewRouting.RoutesAgain(kept, mapCardShown: true, probesDeclined: false));
+        Assert.Equal(AssetPreviewSurface.ContentProbe,
+            AssetPreviewRouting.AfterReresolve(mounted.Snapshot, level, true, withTarget[1], probesDeclined: false));
+        var zoneRefused = AssetPreviewRouting.AfterReresolve(mounted.Snapshot, zone, true, null, probesDeclined: false);
+        Assert.Equal(AssetPreviewSurface.ContentProbe, zoneRefused);
+        Assert.True(AssetPreviewRouting.RoutesAgain(zoneRefused, mapCardShown: true, probesDeclined: false));
+        var zoneOpens = AssetPreviewRouting.AfterReresolve(mounted.Snapshot, zone, true, withTarget[1],
+            probesDeclined: false);
+        Assert.Equal(AssetPreviewSurface.MapCard, zoneOpens);
+        Assert.True(AssetPreviewRouting.RoutesAgain(zoneOpens, mapCardShown: false, probesDeclined: false));
+        Assert.False(AssetPreviewRouting.ShowsCompactButton(zone, withTarget[1], mapCardShown: false));
         Assert.Equal(0, mounted.FileSystem.ReadCount);
     }
 
@@ -293,6 +523,14 @@ public sealed class AssetPreviewRoutingTests
     private static AssetMapTarget WorldEntry(string entryId)
     {
         return new AssetMapTarget(AssetMapTargetKind.WorldEntry, entryId, true, null, false);
+    }
+
+    /// <summary>A Classic2D target (a source without a world adapter), which offers its view.</summary>
+    /// <param name="provisional">Whether the classic 2D pane's load of the file is unfinished.</param>
+    /// <returns>The target.</returns>
+    private static AssetMapTarget Classic2D(bool provisional)
+    {
+        return new AssetMapTarget(AssetMapTargetKind.Classic2D, null, true, null, provisional);
     }
 
     /// <summary>Opens one synthetic source through the real Shared source-retirement boundary.</summary>

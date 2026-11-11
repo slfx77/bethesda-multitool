@@ -20,10 +20,18 @@ public sealed class ClassicWorldAssetEntryTests
     private const string Gamma = "oblivion-psp/zone/gamma";
 
     /// <summary>
+    ///     A classic 2D state that says every file opens: a source with a world adapter never asks it, so the members map
+    ///     through their layer source alone.
+    /// </summary>
+    private static readonly Func<AssetNode, AssetLevel2DOpenState> Every2DFileOpens =
+        static _ => AssetLevel2DOpenState.Opens;
+
+    /// <summary>
     ///     Alpha is a root leaf whose source is GR.ARC and maps to its zone; the loose dictionary Delta.txd maps to Delta;
     ///     with the catalog loaded, Gamma (a zone whose CZone attaches no world) is a target without a view that keeps its
     ///     reason, and BootSequence (no CZone) none. ⛔ Control: the same paths without the GR.ARC layer source map to
-    ///     nothing, so the layer source, not the name, decides.
+    ///     nothing, so the layer source, not the name, decides; and a 2D state that says every file opens adds no target
+    ///     (Alpha before the catalog, BootSequence), since a source with a world adapter never asks it.
     /// </summary>
     [Fact]
     public async Task ABuildTree_MapsItsRootPackMembersThroughTheirLayerSource()
@@ -46,18 +54,18 @@ public sealed class ClassicWorldAssetEntryTests
         Assert.Null(world.EntryForAsset(boot.VirtualPath));
 
         // Before the catalog: the mapping names every member, so none is a map yet.
-        Assert.Null(AssetMapTarget.Resolve(alpha, true, world, null, AssetLevel2DSource.CanOpen));
+        Assert.Null(AssetMapTarget.Resolve(alpha, true, world, null, Every2DFileOpens));
 
         var catalog = await world.LoadCatalogAsync(TestContext.Current.CancellationToken);
 
         Assert.Equal(new AssetMapTarget(AssetMapTargetKind.WorldEntry, Alpha, true, null, false),
-            AssetMapTarget.Resolve(alpha, true, world, catalog, AssetLevel2DSource.CanOpen));
+            AssetMapTarget.Resolve(alpha, true, world, catalog, Every2DFileOpens));
         Assert.Equal(new AssetMapTarget(AssetMapTargetKind.WorldEntry, Delta, true, null, false),
-            AssetMapTarget.Resolve(delta, true, world, catalog, AssetLevel2DSource.CanOpen));
+            AssetMapTarget.Resolve(delta, true, world, catalog, Every2DFileOpens));
         Assert.Equal(new AssetMapTarget(AssetMapTargetKind.WorldEntry, Gamma, false,
                 "its CZone entity attaches no rwID_WORLD resource of the entry", false),
-            AssetMapTarget.Resolve(gamma, true, world, catalog, AssetLevel2DSource.CanOpen));
-        Assert.Null(AssetMapTarget.Resolve(boot, true, world, catalog, AssetLevel2DSource.CanOpen));
+            AssetMapTarget.Resolve(gamma, true, world, catalog, Every2DFileOpens));
+        Assert.Null(AssetMapTarget.Resolve(boot, true, world, catalog, Every2DFileOpens));
         Assert.Empty(ClassicWorldAssetRecall.Check(catalog, Produced(session, world), static _ => false).Failures);
     }
 

@@ -6,8 +6,9 @@ namespace BethesdaMultitool;
 
 /// <summary>
 ///     The Assets pane's one Open in Map Viewer command (assets preview rework D3), behind the map card's button, the
-///     status row's compact button, Ctrl+Shift+M and the gallery's item menu: it resolves a file's target
-///     (<see cref="AssetMapTarget" />), tells the Map Viewer what to open, and asks Explore to show it.
+///     status row's compact button (an Arena level outside an installed game, which keeps its 3D preview), Ctrl+Shift+M
+///     and the gallery's item menu: it resolves a file's target (<see cref="AssetMapTarget" />), tells the Map Viewer what
+///     to open, and asks Explore to show it.
 /// </summary>
 /// <remarks>
 ///     <para>
@@ -18,12 +19,18 @@ namespace BethesdaMultitool;
 ///     </para>
 ///     <para>
 ///         Resolving a file that maps to an entry while no catalog is known starts the source's one background catalog
-///         load (<see cref="ClassicWorldMapPane.EnsureCatalog" />), whose arrival re-resolves the previewed file. A
+///         load (<see cref="ClassicWorldMapPane.EnsureCatalog" />), whose arrival re-resolves the previewed file.
+///     </para>
+///     <para>
+///         Without a world adapter (a source opened outside an installed game) the command keeps what the classic 2D map
+///         pane's last finished load of each file found (<see cref="AssetLevel2DOpenStates" />, recorded by the pane): such
+///         a file is a card until that load says the pane cannot show it, and from then on keeps its own preview. A
 ///         collaborator of the pane, not one of its partial parts; use on the UI thread.
 ///     </para>
 /// </remarks>
 internal sealed class AssetMapCommand
 {
+    private readonly AssetLevel2DOpenStates _level2D = new();
     private readonly Action<AssetMapViewRequest> _mapViewRequested;
     private readonly Func<AssetTreeSelection?> _selection;
     private readonly Action<AssetNode> _showLevel2D;
@@ -87,7 +94,25 @@ internal sealed class AssetMapCommand
             _worldMaps.EnsureCatalog();
         }
 
-        return AssetMapTarget.Resolve(node, MapsRouteOwned, world, catalog, AssetLevel2DSource.CanOpen);
+        return AssetMapTarget.Resolve(node, MapsRouteOwned, world, catalog, _level2D.StateOf);
+    }
+
+    /// <summary>
+    ///     Records a finished load of the classic 2D map pane (a selection's, or this command's own), which decides the
+    ///     target of a file of a source without a world adapter; resolve the previewed file again afterwards.
+    /// </summary>
+    /// <param name="node">The loaded file.</param>
+    /// <param name="opened">Whether the pane shows it.</param>
+    /// <exception cref="ArgumentNullException">The node is null.</exception>
+    internal void RecordLevel2D(AssetNode node, bool opened)
+    {
+        _level2D.Record(node, opened);
+    }
+
+    /// <summary>Forgets every recorded 2D load, when the source closes.</summary>
+    internal void ClearLevel2D()
+    {
+        _level2D.Clear();
     }
 
     /// <summary>

@@ -22,11 +22,20 @@ namespace BethesdaMultitool;
 ///         native document preview (<see cref="AssetNativeDocumentPreview" />), which reads and declines on its own surface.
 ///     </para>
 ///     <para>
-///         A file that opens an entry of the Map Viewer is not rendered (<see cref="AssetPreviewSurface.MapCard" />): a
-///         card names it with the Open in Map Viewer command (<see cref="AssetMapCommand" />), and a file the classic 2D
-///         pane draws keeps its render with a compact button in the status row. The target is resolved again when the
-///         source's catalog arrives or Explore's Maps route changes; the node is routed again only when the card appears
-///         or leaves.
+///         A file that opens in the Map Viewer is not rendered (<see cref="AssetPreviewSurface.MapCard" />): a card names
+///         it with the Open in Map Viewer command (<see cref="AssetMapCommand" />). Outside an installed game the card
+///         stands on the classic 2D pane's own load of the file (<see cref="ShowLevel2D" />): provisional until that load
+///         finishes, kept when the pane shows the file, and gone when it cannot, so the file keeps its own preview. The
+///         target is resolved again when the source's catalog arrives, Explore's Maps route changes or a 2D load
+///         finishes; the node is routed again only when the card appears or leaves.
+///     </para>
+///     <para>
+///         The one exception (the owner's decision of 2026-10-28): outside an installed game an Arena .MIF level or .RMD
+///         wilderness block keeps its 3D preview (<see cref="AssetPreviewRouting.KeepsArenaLevelPreview" />), with the
+///         status row's compact Open in Map Viewer button beside it while it has a target; when the probes build no 3D
+///         view for it (a raw city-quarter .RMD, or a level whose 3D assembly yields no scene, its reason on the status
+///         line), it shows the card instead (<see cref="AssetPreviewRouting.WhenProbesDecline" />) and is not probed again
+///         when its target is resolved again (<see cref="AssetPreviewRouting.AfterReresolve" />).
 ///     </para>
 ///     <para>
 ///         A Daggerfall quest's .QBN or .QRC (<see cref="AssetPreviewSurface.Quest" />) shows the quest page
@@ -51,6 +60,7 @@ public sealed partial class AssetBrowserTab
     private AssetNode? _previewNode;
     private AssetMapTarget? _previewMapTarget;
     private bool _mapCardShown;
+    private bool _previewProbesDeclined;
 
     /// <summary>The single entry point: shows <paramref name="node" /> on its surface and retires every other one.</summary>
     /// <param name="node">The selected current-source node; a folder shows the placeholder.</param>
@@ -59,6 +69,7 @@ public sealed partial class AssetBrowserTab
         // Retire the previous model and its animation work before the next asynchronous preparation.
         HideMesh();
         _previewNode = node;
+        _previewProbesDeclined = false;
         _previewMapTarget = _mapCommand.Resolve(node);
         var surface = AssetPreviewRouting.Select(_sourceSnapshot, node, _nativeDocument is not null, _previewMapTarget);
         AssetPreviewPlaceholder.Visibility = Visibility.Collapsed;
@@ -512,18 +523,37 @@ public sealed partial class AssetBrowserTab
     }
 
     /// <summary>
-    ///     Shows the placeholder naming the node and its kind, or pointing at the Maps view for a file the classic 2D map
-    ///     pane draws (a <see cref="AssetMapTargetKind.Classic2D" /> target).
+    ///     Shows the placeholder naming the node and its kind, also for a map file the classic 2D map pane could not open
+    ///     and the probes do not claim. A file the pane opens shows the map card instead
+    ///     (<see cref="AssetPreviewSurface.MapCard" />), and so does an Arena level kept for its 3D view whose probes
+    ///     build none (<see cref="AssetPreviewRouting.WhenProbesDecline" />).
     /// </summary>
     /// <param name="node">The node with no surface of its own.</param>
     private void ShowNoPreview(AssetNode node)
     {
-        AssetPreviewPlaceholder.Visibility = Visibility.Visible;
-        if (ReferenceEquals(node, _previewNode) && _previewMapTarget is { Kind: AssetMapTargetKind.Classic2D })
+        if (ReferenceEquals(node, _previewNode) &&
+            AssetPreviewRouting.WhenProbesDecline(node, _previewMapTarget) == AssetPreviewSurface.MapCard)
         {
-            RuntimeLocalization.SetText(AssetPreviewPlaceholder, "AssetPreview_ShownInMaps", node.Name);
+            // An Arena level outside an installed game kept the probes for its 3D view and they built none (a raw city
+            // quarter, or an assembly that failed, whose reason the caller then writes on the status line): it has no
+            // preview of its own, so it shows the card as every other file the Map Viewer opens.
+            _previewProbesDeclined = true;
+            AssetPreviewPlaceholder.Visibility = Visibility.Collapsed;
+            ShowMapTarget(node, AssetPreviewSurface.MapCard);
+            SetPreviewStatus(string.Empty);
+            return;
         }
-        else if (AssetThumbnailSource.IsUndecodableMovie(node))
+
+        ShowNoPreviewPlaceholder(node);
+        SetPreviewStatus(string.Empty);
+    }
+
+    /// <summary>Shows the placeholder naming the node and its kind; the status line is left as it is.</summary>
+    /// <param name="node">The node with no surface of its own.</param>
+    private void ShowNoPreviewPlaceholder(AssetNode node)
+    {
+        AssetPreviewPlaceholder.Visibility = Visibility.Visible;
+        if (AssetThumbnailSource.IsUndecodableMovie(node))
         {
             // A Bink 2 movie: the pane names the missing decoder, as the tile does, not a bare "no preview".
             RuntimeLocalization.SetText(AssetPreviewPlaceholder, AssetThumbnailSource.Bink2PreviewKey, node.Name);
@@ -533,13 +563,12 @@ public sealed partial class AssetBrowserTab
             RuntimeLocalization.SetText(AssetPreviewPlaceholder, "AssetPreview_NoPreview", node.Name,
                 new ResourceArgument(AssetKindLabels.CaptionKey(node.Kind)));
         }
-
-        SetPreviewStatus(string.Empty);
     }
 
     /// <summary>
     ///     Shows the map card for a <see cref="AssetPreviewSurface.MapCard" /> node, and the status row's compact Open in
-    ///     Map Viewer button for a <see cref="AssetMapTargetKind.Classic2D" /> target; hides both for anything else.
+    ///     Map Viewer button for an Arena level that keeps its 3D preview while it has a target
+    ///     (<see cref="AssetPreviewRouting.KeepsArenaLevelPreview" />); hides both for anything else.
     /// </summary>
     /// <param name="node">The previewed node.</param>
     /// <param name="surface">Its routed surface.</param>
@@ -548,7 +577,7 @@ public sealed partial class AssetBrowserTab
         var target = _previewMapTarget;
         _mapCardShown = surface == AssetPreviewSurface.MapCard && target is not null;
         AssetMapCard.Visibility = _mapCardShown ? Visibility.Visible : Visibility.Collapsed;
-        AssetPreviewOpenInMapsButton.Visibility = target is { Kind: AssetMapTargetKind.Classic2D }
+        AssetPreviewOpenInMapsButton.Visibility = AssetPreviewRouting.ShowsCompactButton(node, target, _mapCardShown)
             ? Visibility.Visible
             : Visibility.Collapsed;
         if (_mapCardShown && target is not null)
@@ -562,7 +591,7 @@ public sealed partial class AssetBrowserTab
     ///     the button, whose help text then carries the reason.
     /// </summary>
     /// <param name="node">The file.</param>
-    /// <param name="target">Its world entry target.</param>
+    /// <param name="target">Its target: a world entry, or a file the classic 2D map pane opens.</param>
     private void UpdateMapCard(AssetNode node, AssetMapTarget target)
     {
         RuntimeLocalization.SetRaw(AssetMapCardTitle, TextBlock.TextProperty, node.Name);
@@ -590,8 +619,11 @@ public sealed partial class AssetBrowserTab
     }
 
     /// <summary>
-    ///     Resolves the previewed file's target again (a catalog arrived, the Maps route changed): routes the file again
-    ///     when the card appears or leaves, else updates the card and the status row's button in place.
+    ///     Resolves the previewed file's target again (a catalog arrived, the Maps route changed, a 2D load finished):
+    ///     routes the file again when the card appears or leaves, else updates the card and the status row's button in
+    ///     place. An Arena level whose probes already declined it is judged as they left it and moves between the card and
+    ///     the no-preview line in place, its status line kept, so it is neither read nor probed again
+    ///     (<see cref="AssetPreviewRouting.AfterReresolve" />, <see cref="AssetPreviewRouting.RoutesAgain" />).
     /// </summary>
     private void RefreshMapTarget()
     {
@@ -601,8 +633,9 @@ public sealed partial class AssetBrowserTab
         }
 
         var target = _mapCommand.Resolve(node);
-        var surface = AssetPreviewRouting.Select(_sourceSnapshot, node, _nativeDocument is not null, target);
-        if ((surface == AssetPreviewSurface.MapCard) != _mapCardShown)
+        var surface = AssetPreviewRouting.AfterReresolve(_sourceSnapshot, node, _nativeDocument is not null, target,
+            _previewProbesDeclined);
+        if (AssetPreviewRouting.RoutesAgain(surface, _mapCardShown, _previewProbesDeclined))
         {
             // Past the callers' same-node returns: the surface itself changed.
             ShowPreview(node);
@@ -611,6 +644,12 @@ public sealed partial class AssetBrowserTab
 
         _previewMapTarget = target;
         ShowMapTarget(node, surface);
+        if (_previewProbesDeclined)
+        {
+            // The probes declined this file once: the card, or the no-preview line once the 2D pane refused it too.
+            if (_mapCardShown) AssetPreviewPlaceholder.Visibility = Visibility.Collapsed;
+            else ShowNoPreviewPlaceholder(node);
+        }
     }
 
     /// <summary>Returns the pane to its empty prompt when the source closes.</summary>
@@ -619,6 +658,7 @@ public sealed partial class AssetBrowserTab
         _previewNode = null;
         _previewMapTarget = null;
         _mapCardShown = false;
+        _previewProbesDeclined = false;
         AssetMapCard.Visibility = Visibility.Collapsed;
         AssetPreviewOpenInMapsButton.Visibility = Visibility.Collapsed;
         HideImage();
