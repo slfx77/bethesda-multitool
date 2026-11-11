@@ -2,7 +2,9 @@
 
 Lane SF-LAYERS (RE-SF1 redone; the October 13 read was lost). Investigator and independent verifier, then the design
 and its review. BMT's implementation is section 11. Section 12 records SF-E3 (2026-11-11): layer coordinates, samplers,
-replacements and absent textures, read in Starfield.exe with an independent verifier.
+replacements and absent textures, read in Starfield.exe with an independent verifier. Section 13 records SF-E4
+(2026-11-11): the layer count, the program choice, the single-layer program and materials that name no color, read the
+same way.
 
 Labels: **Read** (traced in bytecode or code, with the offset), **Emulated** (run over real inputs, with counts),
 **Measured** (counted over the retail files), **Inferred**, **Assumed**, **Open**. Only claims the verifier CONFIRMED
@@ -144,14 +146,18 @@ reproducible: no population here has 270 or 297 sets, and its sample definition 
   implementation takes the bit patterns. Bytes 1, 64, 128 and 255 decode to 0x3A8397AD, 0x3D522052, 0x3E5D0467 and
   0x3F800439. Its largest difference from the exact sRGB decode over the 256 byte values is 0.000700 (at byte 1);
   the near miss x^2.2 differs by up to 0.008507. The alpha is used as stored.
-- **Reviewer-Read, not verified:** the SINGLE_LAYER program (retail 0x20000807) carries the same decode for layer 0:
-  it loads +136 (listing `r_LayeredMaterial_4_20000807.ll` line 286), tests bit 0 (376-379), applies the same six
-  constants and 99,999.99 (381-420) and otherwise decodes the RGBA8 word at +140 (423-438). Which authored value
-  sets +136 bit i (BMT reads the layer material's ParamBool slot 0) is CPU packing and Inferred.
+- **Read (SF-E4 verifier), not executed:** the SINGLE_LAYER program (retail 0x20000807) carries the same decode for
+  layer 0: SF-E4's verifier found its layer-0 code identical to the GBUFFER program's, 223 normalized lines
+  (SINGLE_LAYER 317-555 against GBUFFER 408-646; section 13), the tint under +136 bit 0 included. In the reviewer's line
+  numbers, it tests bit 0 (listing `r_LayeredMaterial_4_20000807.ll` lines 376-379), applies the same six constants and
+  99,999.99 (381-420) and otherwise decodes the RGBA8 word at +140 (423-438). **Reviewer-Read, not verified:** it loads
+  +136 at line 286, outside the verifier's range. Which authored value sets +136 bit i (BMT reads the layer material's
+  ParamBool slot 0) is CPU packing and Inferred.
 - **Designer-Read, not verified:** otherwise the tint is the RGBA8 word at +140 + 4i, R from bits 16 to 23, G 8 to
   15, B 0 to 7, A 24 to 31, each x 1/255. MaterialLayerEntry +28 bit 0 clear multiplies the color texture by the tint
   RGB; set, it is lerp(texture, tint.rgb, tint.a). The verifier's runs used a white tint with +28 = 0, so only the
-  multiply branch was executed.
+  multiply branch was executed. For layer 0, SF-E4's verifier Read in both programs R in bits 16-23, A in bits 24-31, x
+  1/255, and multiply when +28 bit 0 is clear, else lerp(tex, tint, a), not executed (section 13).
 - **Read (SF-E3 verifier), not executed:** a texture whose heap index is 0 samples as 0: color, normal, scalars and mask
   (SF-E3 listing lines 446-466, 563-581, 584-646, 705-742). It never decides an absent slot: the CPU binds a generated
   constant's index there, never 0 (section 12).
@@ -192,13 +198,18 @@ reproducible: no population here has 270 or 297 sets, and its sample definition 
   ParamBool is the vertex-color flag and which the channel bits, how blender and layer slots are packed, which
   authored value sets the tint-source bit +136 bit i, the normal intensity's source, and the constructor defaults of an
   unauthored blender. Read since SF-E3 (section 12): the offsets the packer 0x1429EEFF0 writes (AC-E1) and what the CPU
-  binds for an absent texture.
+  binds for an absent texture. Read since SF-E4 (section 13): the layer count the CPU writes to CME +0x6C, for category
+  6 the count min(L, B+1, 4).
   Plausible from placement (Measured, editor sources): effective floats 2 and 3 sit mostly on PositionContrast
   blenders (3,199 and 9,052 times; elsewhere 57 and 29) and vary over [0, 1], while floats 0 and 1 occur only there
   and hold the constant 0.5 (6,886 and 6,891 own occurrences). Nothing in the files says which of 2 and 3 is P.
 - **Root defaults.** The compiled database's root blender object (dbID 3, `materials\layered\root\blenders.mat`)
-  owns none of the blender components (Measured), so an unauthored field takes the reflection class's constructor
-  default, which no file holds. For TextureReplacement the code sets root values that differ from its constructor's
+  owns none of the blender components (Measured), so an unauthored field takes a value no file holds: the value of the
+  root the code creates, if the database's roots 2..7 are those roots (O3, Inferred, strengthened; section 13);
+  otherwise, if the loader makes fresh roots (not refuted), the reflection class's constructor default, and then the
+  black class's blender is skipped. SF-E4 Read the code's Blenders root: floats 0..4 = (0, 0.05, 0.5, 1.0, 1.0), bools =
+  1,1,1,1,1,0,1,0, mode setter byte 1. For TextureReplacement the code sets root values that differ from its
+  constructor's
   {false, (0, 0, 0, 1)}, the Blenders root mask {false, (1, 1, 1, 1)} among them; which one an unset color takes is Open
   (section 12).
 - **Other routes.** The Skin5Layer technique (all 28 six-layer editor roots inherit it), the LayeredEffect merge, the
@@ -421,3 +432,176 @@ is unchanged by this: it reads the stack (section 11) and draws layer 0.
     set and 2 without; 84 masks, 10 colors and 7 normals with an unset replacement color.
   - Open item 5: of the 5,569 roots it names, none carries a blender (mask) UV binding, and one (0x7274) carries a
     layer UV binding that no controller drives.
+
+## 13. Layer count, program choice and materials without a color (Read, Measured, Inferred)
+
+Lane SF-E4 (2026-11-11) answers what decides how many layers the game draws, which program draws them, whether the
+single-layer program treats layer 0 as the layered program does, and what a material that names no color becomes. It
+read Starfield.exe, the retail programs of section 1 and the material database. An independent verifier, whose verdict
+binds, checked the pins with its own scripts: the material database dffdfff8...ad1d, 105,037,616 bytes, and the programs
+8903b289 (0x807), 9972bf33 (0x20000807) and 06abca93 (VS), whose SF-E3 listings it read without changing them (listing
+lines below are the 0x807 listing's unless named). Its verdict is settled-in-part. Only what it confirmed is stated as
+fact, with its label as the verdict gives it; a PARTIAL row only in its confirmed part; what it did not check is said to
+be not checked. CME is CommonMaterialEntry and MBE MaterialBlenderEntry. BMT is unchanged by this: it reads the stack
+(section 11) and draws layer 0.
+
+- **Executable.** Starfield.exe, SHA-256 `7e9adb1414a8e1b325e5e1f097b9b17b78deb7eebeda37a333351a43a60f9d28`
+  (7e9adb14...9d28, the executable section 12 read); the verifier checked the mapping at 0x14022527B, which loads
+  "BSMaterial::BlendMode".
+- **Variant numbers.** In "_4_807", the 4 is the package stage and 0x807 the permutation id (technique byte 7, pass bits
+  from 8 up). No id carries a layer count. Technique 7 (LayeredMaterial) of the retail package has 54 pixel programs
+  over 55 rows and 39 vertex programs over 62 rows (the verifier's index walk and the investigator's); 0x807 and
+  0x20000807 use the same VS, 06abca93. Label: CONFIRMED (Read, Measured); the pass and feature names (DEPTH, DITHER,
+  THIN) are Inferred.
+  - CPU: 0x1429E1280 sets bit 0x19, bit 26, bit 27, bit 29 and bit 32 and ORs in 0x807 for pass 4; it ORs 0x207/0x607,
+    0x407, 0xC07, 0x40A07, 0xE07 and 0x1007 for the other passes.
+  - Near miss: "4 layers" or "one variant per layer count": no 2- or 3-layer id exists.
+- **The count.** n = min(CME +0x6C & 15, 5). CME +0x6C = min(+0x38A, 5); +0x38A = min(L, B+1, 4), where L counts layers
+  with a nonzero MaterialID and B counts nonempty BlenderIDs. Label: CONFIRMED (Read); the Measured exceptions are the
+  verifier's, corrected from the investigator's.
+  - Program: n = UMin(CME +108 & 15, 5), and the loop is entered when n > 1 (listing 644-649).
+  - CPU: both packer callers write `+0x6C & 15 = min(+0x38A, 5)` (0x1429DDC4A..0x1429DDC65, 0x1429EFC6E..0x1429EFC95).
+    +0x38A is copied from desc +0x10B4 (0x142905B30). The layer reader 0x1429001B0 increments +0x10B4 for each LayerID
+    slot 0..4 whose layer has a nonzero MaterialID (0x14290029D, 0x1429002A3) and tests nothing else. The blender reader
+    increments +0x10B5 for each nonzero BlenderID slot 0..3 (0x1429006DD, 0x1429006E3, loop bound 0x142900CD2).
+    0x142901360 cuts the count to min(L, B+1, 4) (0x1429013E7..0x14290140C).
+  - Type globals: "Layer" is 0x1461FA274 and "Material" is 0x1461FA260 (registered at 0x1424D217D and 0x1424D21AB), the
+    ids the getters 0x1424E0900 and 0x142535A40 use.
+  - Measured (the census below; two programs): n equals the model's number except on 12 roots. Two are 0x10A and 0x6727
+    (L 1, B 1, n 1); 10 are BaseMaterial roots with no layer at all (n 0: 0x98F, 0x12C9, 0x16F4, 0x25B3, 0x40E3, 0x7D64,
+    0x974D, 0x9776, 0xAD10, 0xB765). A third program finds the slot 1 layer of 0x10A and 0x6727 with MaterialID 0. The
+    verifier's correction: the investigator counted 7. The investigator's "five BaseMaterial roots with two layers and
+    no blender" draw n = 1, which equals BaseMaterial's expected count, so they are not exceptions.
+  - Read (the verifier's added claim 1): the count rule counts by LayerID slot, but per-layer data is stored by slot
+    index (r15 = desc + slot x 0x260 at 0x14290036E), and the builder walks 0..count-1. A root with an empty slot before
+    a filled one would pack the wrong layer. Measured (two programs): no category-6 root has one.
+  - Near miss: "counts layers with content", refuted: 0x2AA7's layer 1 has no texture, color or tint authored, and it
+    counts.
+- **Program choice.** The ShaderModel name gives category 6 for 1-4LayerStandard, Terrain1Layer and BaseMaterial. A
+  count of exactly 1 gives 0x20000807 (SINGLE_LAYER), any other count 0x807. Label: CONFIRMED (Read). The verifier
+  compared no other ShaderModel name: what the other names give is not checked.
+  - CPU: 0x1429094E0 maps the ShaderModel name to a category; for these six names the string globals
+    0x14852E680/690/6A0/6B0/6C0/710 lead to `mov esi,6`. Jump table 0x14290A9A0: category 6 goes to 0x14290A437, then
+    0x142901360, then the builder at 0x14290A8D6 with desc = rbp+0x40. 0x142901360 sets key byte 2 bit 0x40 exactly when
+    the cut count is 1 (0x142901493..0x1429014D6). 0x1429E1EE0 dispatches to 0x1429E1280 at 0x1429E22CC. In pass 4,
+    0x1429E1497 `test r8b,0x40` then `bts r9,0x1D` gives 0x20000807; otherwise the id is 0x807.
+  - The verifier's correction: in 0x1429E3420 the key is read at object +0x330/+0x338/+0x33A (0x1429E3541..0x1429E3567),
+    the same frame offsets the builder writes (0x142905AFA..0x142905B29, rbp+0x330/0x338/0x33A); the investigator's
+    "+0x310" counts from the sub-object at rbp+0x20.
+  - Measured: 0x10A and 0x6727 are 2LayerStandard roots that draw SINGLE_LAYER. Near miss: "the model name sets the
+    count", refuted by them.
+- **The single-layer program.** LayeredMaterial 0x20000807, chosen by key bit 0x40 (count 1), with the same VS. Its
+  layer-0 code equals the GBUFFER layer-0 code: 223 normalized lines are identical, from the channel select to the
+  merge, including all 5 SampleBias samples. Label: CONFIRMED (Read).
+  - That covers the TEXCOORD .xy/.zw choice by +112 bit 0; FMad(u, h(+168 high), h(+172 high)) and FMad(v, low halves);
+    the sampler s(5 + (+208 & 3)) for color and normal and s((2958.z ? 5 : 2) + field) for the scalars; the bias only
+    under entry +28 bit 1; the tint, either the vertex polynomial under +136 bit 0 or the +140 word (R in bits 16-23, A
+    in bits 24-31, x 1/255); multiply when +28 bit 0 is clear, else lerp(tex, tint, a); and no decode after the color
+    sample.
+  - The only difference is that SINGLE_LAYER rebuilds the normal (Dot2) where GBUFFER enters the UMin loop. Added:
+    GBUFFER samples the detail mask before layer 0 and SINGLE_LAYER does not; this affects only blenders. Evidence: the
+    verifier's layer0_compare.txt, GBUFFER lines 408-646 against SINGLE_LAYER 317-555 (the investigator's normalization
+    found 207 identical lines); the single-layer listing's lines 313-457 show the reads.
+  - Not checked by the verifier: that the +140 tint is decoded from sRGB on the CPU (it rests on SF-E2A). The DDS view
+    format stays Open (section 12).
+  - Near miss: "another family, untiled, display-space", refuted by technique byte 7 and the identical code.
+- **Tests before mixing layer i.** Shader: the loop bound; MBE +20 & 59 == 0 skips the blender (listing 684-686); a mask
+  heap index of 0 gives m = 0 (phi at line 742); the mode switch; a texture heap index of 0 samples 0. There is no
+  presence bit and no enable word. Label: PARTIAL: the shader end CONFIRMED (Read); the CPU end NOT CHECKED by the
+  verifier, which relies on the SF-E2A verdict for it: the packer's zero fill after the count (0x1429EF1D0, 0x1429EF340)
+  and the MBE writer 0x1429E7F60.
+  - Near miss: "a weight of 0 marks a layer absent": nothing in the program tests it.
+- **The black class (0x2AA7 Shotty_Suppressor, 0x340D StarbornTempleRings02).** Count 2, program 0x807, albedo 0
+  everywhere, base normal kept exactly, +8 = 0, +12 = 0, +16 = 1. Label: CONFIRMED conditional on O3 (Inferred,
+  strengthened): the program and CPU rules are Read, the inputs Measured, and the unauthored blender values depend on
+  O3, that the database's roots 2..7 are the roots the code creates.
+  - Layer 1's color is the black constant from the texture-set table, O3-independent (SF-E3). The tint is root (1,1,1,0)
+    Lerp, so the color is 0. Blender: authored Linear and ParamBool 4 = true; the rest come from the code root
+    (intensity 1.0, bools 0-3 and 6 true, bool 5 and 7 false, so channels 63, flags 0) with a white mask. So k = 1 and
+    albedo = 0 everywhere. RNM over a flat layer normal returns the base normal exactly. The +8 and +12 channels become
+    0 and +16 becomes 1.
+  - Measured (the verifier's cdb_dump.txt): 0x2AA7: BlenderID[0] 0x22333 (Linear, ParamBool[4] true) over 0xBF0A
+    (PositionContrast, ParamBool[4] false) over 0x3. LayerID[1] 0x22335 ("Layers") has MaterialID 0x5E938 (owns nothing;
+    base 0xBF15, whose TextureSetID is 0xBF16, owns only a name) and an explicit UVStreamID 0. 0x340D: BlenderID 0x2665E
+    has the same two authored values over 0xBF0A. LayerID[1] 0x26660 has MaterialID 0x2666A with TextureSet 0x2666C over
+    0xBF16, owning no file. Objects 0x2..0x7 own no component. The verifier also dumped 0x293D, 0x1E79, 0x218, 0x2649,
+    0x2AAF, 0x3530, 0x3BDF, 0x4122, 0x52E, 0x4233, 0xB329.
+  - O3 (PARTIAL, strengthened). Read: MaterialDB's component database is constructed with start id 1 (0x1424D1F8D `mov
+    [rsp+0x40],1`, then 0x1424D1FA6 calls 0x1424059F0, which stores [r14] into +0x458 at 0x142406120..0x142406123). The
+    allocator returns the value before the increment (0x142406243 `lock xadd [rdi+0x458],esi` then `mov [r14],esi`),
+    after an empty-free-list check. MaterialDB and the six roots are created in order through 0x1424CD4A0, which calls
+    0x1424061E0. So MaterialDB gets 1 and Materials..LayeredMaterials get 2..7, exactly the database ids (no id 1 in the
+    database).
+  - Still unread: (i) that nothing allocates between 0x1424D1FA6 and 0x1424D22E7 (calls 0x1427BAAA0 and 0x14251E9F0) or
+    inside the vtable call at 0x1424D24D3; (ii) how the database loader maps stored dbIDs to runtime objects.
+    Code-derived objects get fresh ids (0x1424CD570 calls 0x1424061E0), so the loader must keep or remap ids.
+  - Root values (Read in 0x1424D1EC0): Blenders root floats 0..4 = (0, 0.05, 0.5, 1.0, 1.0) (0x144F05D00 plus
+    0x144F044E8); bools = 1,1,1,1,1,0,1,0 (0x1424D291F..0x1424D2927); mode setter byte 1 (0x1424D2876). Materials root
+    color (1,1,1,0) (0x144B086B0). Layers root ids 0 (0x1424D2AAC, 0x1424D2ABF).
+  - The rival, that layer 1 is not merged, needs the database's roots 2..7 to be separate objects from the code roots;
+    then the authored bool 4 alone gives channels 4, and 4 & 59 = 0, so the blender would be skipped. Not refuted: its
+    consequence (about 18,000 of 18,222 blenders blend nothing, the investigator's estimate) is implausible, but
+    implausible is not proof. What would settle it: the database loader's object creation, or a runtime memory read of
+    one of these materials' CME +0x6C and blender entry.
+  - Measured (the verifier's added claims 3 and 4): 0x2AA7's layer 1 object is 0x22335, named "Layers" (the root's
+    name), with UVStreamID explicitly 0. 0x340D's layer 1 object reuses the layer-0 object's name. Both look like
+    unconfigured duplicates; the authors nevertheless set the blender to Linear with AdditiveNormal. The medium LOD
+    material of 0x2AA7 (0x22336) also names no color. Over category-6 roots with a LOD0 material: path/path 1,252,
+    path/none 43, repl/repl 160, none/none 65 (lod_census.txt, one program); this is not a broad pattern.
+- **A material that names no color.** It is drawn: the category-6 path never reads a color slot. The base color is the
+  tint over the black constant (texture set present) or over white (none). Label: PARTIAL: the rule CONFIRMED (Read);
+  the counts corrected; draw-side culling Open.
+  - CPU: the only early exit of 0x142909E00 is 0x142909F22, taken when 0x14290CA80 returns other than 1 (what that
+    means: not read); 0x142901360 reads no color.
+  - 0x218, 0x1E79 and 0x293D are black. 0x2649 is (16, 51, 255)/255 = (0.0627, 0.2, 1.0) from layer 2's alpha-255 tint,
+    under O3.
+  - Measured (the verifier's census.txt, one program; a root names no color when it has no path and no enabled
+    replacement): of 11,852 n = 1 roots, 150 name no layer-0 color. 101 are black (63 1LayerStandard, 22 Terrain1Layer,
+    16 BaseMaterial) and 49 are tinted (43 1LayerStandard, 6 BaseMaterial). The verifier's correction: the investigator
+    reported 154, with 20 BaseMaterial black.
+  - Near miss: "the game skips them": no such test in the build path.
+- **Other routes to visible or black.** GBUFFER has no alpha test (ALPHATEST only in other passes); category 6 never
+  gets EMISSIVE, TRANSLUCENCY or HAIR; root ParamBool 0 gives TWOSIDED. Label: CONFIRMED (Read).
+  - AlphaSettings sets desc +0x1060 bit 0 (0x14290A383), which becomes key byte 8 bit 0. Pass 4 never tests it, so
+    GBUFFER has no alpha test; pass 0 adds 0x20000. For category 6, key byte 0 is 0 and key byte 2 bits 0x01 and 0x08
+    are never set, so there is no TRANSLUCENCY, HAIR or EMISSIVE GBUFFER program. Root ParamBool 0 (getter 0x1424E3680,
+    slot 0) gives key bit 0x02, and so TWOSIDED.
+  - Added: key byte 8 bit 1 would make pass 4 return no program (0x1429E1442 leads to r10 = 0). The category-6 path
+    clears it (0x14290A1C8 `and al,0xfc`) and nothing in that path sets it.
+  - Near miss: "an emissive route lights the black object": not through the GBUFFER family.
+- **Count 0** (the verifier's added claim 2, Measured, two programs). 10 category-6 BaseMaterial file roots have no
+  layer (count 0). They draw 0x807 with CME count 0. What a count of 0 does (the readiness helper 0x142900100) is Open.
+- **BMT today.** It draws layer 0 only (section 11). Its DrawnCount, min(L & 15, 5) over the contiguous slots, is not
+  the game's count: computed from that rule by a third program, it is 2 where the game gives 1 on 0x10A and 0x6727 (slot
+  1's layer has no material) and on the BaseMaterial roots 0x35B3, 0x549E and 0x5DAC (two layers, no blender). Those
+  three are the ones it walked of the five BaseMaterial roots it lists with more material layers than blenders + 1;
+  0x8F5B and 0xACC2 were not walked. Measured, one program.
+- **The verifier's corrections**, each stated above: the count exceptions are 12, not 7; the single-layer roots that
+  name no color are 150, not 154; the key is read at +0x330/+0x338/+0x33A, not +0x310; the pass and feature names are
+  Inferred. Its added claims 1 to 4 and the key byte 8 bit 1 claim are stated above too.
+
+Census of the category-6 roots (Measured; the verifier's census.txt, reproduced by a second program): of 48,755 `.mat`
+file roots (48,749 outside the layered root directory, the count of section 10, plus 6 inside it), 17,677 are category-6
+roots. The 12 exceptions are the same in both; a third program also gives 0x10A and 0x6727 a count of 1. The count n by
+ShaderModel:
+
+| ShaderModel | n | Roots |
+| --- | --- | --- |
+| 1LayerStandard | 1 | 9,661 |
+| 2LayerStandard | 1 | 2 |
+| 2LayerStandard | 2 | 2,342 |
+| 3LayerStandard | 3 | 867 |
+| 4LayerStandard | 4 | 2,606 |
+| BaseMaterial | 0 | 10 |
+| BaseMaterial | 1 | 1,803 |
+| Terrain1Layer | 1 | 386 |
+
+- **Not settled** (the verdict's Open list and what the verifier did not check):
+  1. O3's loader mapping (the weakest link), the calls 0x1427BAAA0, 0x14251E9F0 and the vtable call at 0x1424D24D3.
+  2. NOT CHECKED: the packer's zero fill (0x1429EF1D0, 0x1429EF340) and the MBE writer 0x1429E7F60.
+  3. NOT CHECKED: the CPU sRGB decode of the +140 tint (it rests on SF-E2A).
+  4. The meaning of 0x14290CA80's result (the only early exit of 0x142909E00), and any draw-side culling.
+  5. What a count of 0 does (10 layerless BaseMaterial roots; readiness helper 0x142900100).
+  6. The SRV format of a loaded DDS (SF-E3 Open 3).
+  7. The names of the +8, +12 and +16 scalar channels.
+  8. What ShaderModel names other than the six of category 6 give (not compared by the verifier).
