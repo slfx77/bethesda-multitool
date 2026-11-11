@@ -1404,8 +1404,9 @@ video export <file> -o <dir> [--every N]   # Render frames to PNG (VID also writ
 #   Core/AssetBrowse/AssetPreviewRouting.cs (KeepsArenaLevelPreview, WhenProbesDecline, AfterReresolve, RoutesAgain),
 #   AssetLevel2DOpenStates.cs, AssetMapTarget.cs; App/Tabs/AssetBrowser/AssetBrowserTab.Preview.cs (ShowNoPreview,
 #   ShowMapTarget, RefreshMapTarget). Qualified by the foundation: both builds, 155 focused and nine original-game
-#   cases, and START.MIF's textured top-view export; the card, the first draw and rapid replacement are not yet
-#   checked in the GUI, and a failure-retention defect in map disposal and source close found in review stays open.
+#   cases, and START.MIF's textured top-view export; `4068a44ff` closes the map disposal and source-close retention
+#   defect its review found (44 focused cases, both builds); the card, the first draw, rapid replacement and window
+#   close are not yet checked in the GUI.
 audio decode <file> -o <dir>               # Decode classic audio to WAV
 audio decode <archive> --all -o <dir>      #   ...or every supported file in an archive (-e for one)
 audio info <file> [-e <entry>]             # Sample rate, depth, duration, loop/text metadata
