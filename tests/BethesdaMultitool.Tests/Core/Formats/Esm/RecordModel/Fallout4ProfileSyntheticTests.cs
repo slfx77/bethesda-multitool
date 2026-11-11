@@ -159,13 +159,13 @@ public sealed class Fallout4ProfileSyntheticTests
         Assert.Equal(10L, DecodedTreeReader.Int(DecodedTreeReader.ChildByLabel(indx, "Stage Index")));
 
         var model = Quest(tree, BethesdaGame.Fallout4);
-        Assert.Equal(["[10]|Flags 0x01", "[20]|Flags 0x02"], Items(model, "Stages"));
-        Assert.Equal(["[10]|<lstring #7>"], Items(model, "Objectives"));
+        Assert.Equal(["[10]|Flags 0x01|", "[20]|Flags 0x02|"], Items(model, "Stages"));
+        Assert.Equal(["[10]|<lstring #7>|"], Items(model, "Objectives"));
 
         // Near miss: HEAD's reading of the same tree finds no stage index and no objective text.
         var head = Quest(tree, BethesdaGame.FalloutNewVegas);
         Assert.DoesNotContain(head.Sections, section => section.Title == "Stages");
-        Assert.Equal(["[10]|(no text)"], Items(head, "Objectives"));
+        Assert.Equal(["[10]|(no text)|"], Items(head, "Objectives"));
     }
 
     [Fact]

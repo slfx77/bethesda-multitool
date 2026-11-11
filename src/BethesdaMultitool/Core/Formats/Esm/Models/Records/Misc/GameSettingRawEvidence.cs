@@ -1,7 +1,7 @@
 namespace BethesdaMultitool.Core.Formats.Esm.Models.Records.Misc;
 
 /// <summary>Preserves original Skyrim GMST identities and raw-field admission separately from permissive display parsing.</summary>
-internal sealed class GameSettingRawEvidence
+internal sealed class GameSettingRawEvidence : IReflectedEsmModel
 {
     /// <summary>Copies identities and diagnostics so retained source evidence cannot change through caller-owned arrays.</summary>
     internal GameSettingRawEvidence(string[] editorIds, bool isFramingComplete, bool hasCompleteEditorIds,
