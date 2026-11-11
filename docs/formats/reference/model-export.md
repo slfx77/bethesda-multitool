@@ -56,3 +56,17 @@ mesh info <model> | mesh convert <model> <out>  # The shared model workflow (Mod
                                             #   materials in the .cdb (no .mat file ships): one neutral placeholder per shader
                                             #   Name; skins bind by name outside the file and stay unbound.
 ```
+
+## Lit classic exports (`1ff9b2dd2`)
+
+`scene convert` and, for a Shadowkey zone, `mesh convert` take `--light game` (default) or `none`; a bare `--light`,
+also before another option, is a usage error, exit 2. `classic level export`, `classic mesh export` and other formats
+stay unlit; without app option `bmt.light` (inspection, Assets, world views), no change. Readers lower: Shared's writers
+silently write a palette light program in its default palette. Arena: one-level interiors at Static, D1 look (a), in an
+ordinary interior the unlit colors, no torch; exteriors, chunks, multi-level maps raw. Battlespire: the level's own
+LEVELS.TXT line; Redguard: the plan world. The light row is the first diagnostic (none for Shadowkey on `game`), not in
+the file: docs/formats/classic-export-light-20261111.md. Qualified by the foundation (2026-11-11): focused cases
+(SceneConvertLightOptionTests, ClassicExportLightTests, ArenaExportLightTests, Bs6SceneModelReaderLightOptionTests,
+RedguardSceneModelReaderLightOptionTests, ShadowkeyZoneModelReaderLightOptionTests), 8 original-data cases, two
+Battlespire L1 GLBs passing pinned Khronos validation; L1 is Degraded (11,142 triangles exact, 12,585 unbounded), its
+Blender export refused for size pending a Shared follow-up; not yet checked in the GUI.

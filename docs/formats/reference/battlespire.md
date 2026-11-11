@@ -65,9 +65,13 @@ another reference file (the table in CLAUDE.md lists them).
 #     the unlit per-(texture, row) variants (`BsiDisplayPalette.FromLightRampRow`; row 31 IS the HICL image byte for
 #     byte; one document per (mesh, rows)) and its notes say why; a source opened alone (no registry) keeps them too. ⚠
 #     Assumed: LITD BRIT/RADI at obj+0x15/+0x21, no flicker, all LITD lit in record order; solid planes per row are NOT
-#     applied; a level with no LEVELS.TXT line (L4_OLD) stays unlit. Exports, the Assets pane and the floor plan never
-#     read lit. Not yet checked in the GUI; against a v1 capture receipt the gate entry battlespire-l1 refuses with
-#     category `lighting` until a new baseline is accepted.
+#     applied; a level with no LEVELS.TXT line (L4_OLD) stays unlit. Since `1ff9b2dd2` `scene convert` (default
+#     `--light game`) reads a level lit by its own LEVELS.TXT line through the world view's variants (texel 0
+#     transparent on color-keyed textures and flats, Nearest; no haze, under-water state or player light); a level no
+#     line names (L4_OLD), or one with no single readable LEVELS.TXT beside it, exports unlit with a not-applied row
+#     (docs/formats/classic-export-light-20261111.md). `--light none`, `classic level export`, the Assets pane and the
+#     floor plan never read lit. Not yet checked in the GUI; against a v1 capture receipt the gate entry battlespire-l1
+#     refuses with category `lighting` until a new baseline is accepted.
 ```
 
 ## Notes that followed `classic mesh` in the command list

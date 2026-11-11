@@ -297,12 +297,24 @@ render world <plugin> -w <world> --x X --y Y -o <new.png>  # The same capture pl
                                             #   selection leaves its references drawn one by one. The objects line
                                             #   counts each combined model once, not each reference, and lists an
                                             #   existing model with no accepted submeshes as unresolved; Fallout 4 also
-                                            #   prints "The source-read list excludes paged CSG geometry." Qualified by
+                                            #   prints "The source-read list excludes paged CSG geometry." ⚠ A capture
+                                            #   whose mesh, CPU texture or GPU texture session overflows its
+                                            #   4,096-receipt history, or whose GPU read receipts are incomplete,
+                                            #   refuses ("Native object capture source evidence is incomplete.",
+                                            #   followed since `1ff9b2dd2` by each session's Sequence and
+                                            #   ReceiptsTruncated). Since `62531367f` a selected source reads each
+                                            #   material file once while that read stays current (an LRU of 4,096 paths,
+                                            #   the least recent evicted) and replays its receipts, so repeated material
+                                            #   lookups no longer fill the history; failed and fallback reads are not
+                                            #   kept, and more than 4,096 actual reads still overflow it. Qualified by
                                             #   the foundation (2026-11-11) with the focused cases
                                             #   (WorldFallout4NativeSourceTests,
                                             #   WorldReferenceCombinedCaptureCellsTests,
                                             #   WorldCombinedArtPublicationTests) and one hardware 1920 x 1920 capture
                                             #   of Commonwealth (7, -4) showing 2,159 placed objects and no unresolved
-                                            #   model paths; a 3 x 3 capture refuses incomplete source evidence (no
-                                            #   wide-world acceptance); not yet checked in the GUI.
+                                            #   model paths; since `62531367f` its 3 x 3 Commonwealth capture passes in
+                                            #   38.909 s (13,895 placed objects, 7 unresolved model paths, 4 omitted
+                                            #   water placements; 1920 x 1920 at 21.5 h, CommonwealthClear), still
+                                            #   orthographic without sky, fog, shadows, placed lights or water, and
+                                            #   paged CSG read coverage stays open; not yet checked in the GUI.
 ```

@@ -86,7 +86,11 @@
 
     The facing, wrapped and unshaded counts equal the verifier's census (`v1b_wrap_census.json`: unshaded = its "saturate" plus "wrap").
 - **Flats**: full-bright (unlit) in **every** read, so the GLB and the world view agree (`RedguardSceneFlats.FullBright`).
-- **Exports**: a conversion keeps the raw texels (one lit material per record, as before); a terrain light on any read but a Preview read is refused.
+- **Exports**: since `1ff9b2dd2`, `scene convert` (default `--light game`) shades the terrain under the map's plan world
+  by the per-(record, row) variants, without haze and with Nearest samplers; a map no WORLD.INI world registers stays
+  raw with a row (docs/formats/classic-export-light-20261111.md). `--light none`, `classic level export` and any other
+  conversion keep the raw texels (one lit material per record, as before). The world view's terrain light on any read
+  but a Preview read is still refused.
 - **Not drawn**: the haze (view dependent; the faithful view has no fog); frames past frame 0 of the animated records; the statics' and objects' light (RG.EXE's model lighting was not traced, so they keep today's lit materials); the legacy viewer paths (`RedguardLevelLoader`, `classic level export`), whose builder still averages the two triangles' normals per cell for display, which the game never does.
 
 ## 9. Controls
