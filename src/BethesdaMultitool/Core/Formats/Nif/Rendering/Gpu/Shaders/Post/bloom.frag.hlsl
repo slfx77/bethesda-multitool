@@ -156,6 +156,34 @@ float4 mainSkyrimDownsample16(PSInput input) : SV_Target
     return float4(luminance.xxx, 1.0);
 }
 
+// Fallout 4's first luminance level (FO4-NIGHT R2). Shaders011.fxp group 49 (0xBD7A68) sums four filtered taps of
+// fDownSample1024 (0x1438C9640) with Inf/NaN zeroed by an exponent mask and dp3 0.2125/0.7154/0.0721 over the engine's
+// linear scene (C16). BMT's scene is gamma-encoded (SA-1), so each texel is decoded before it is averaged: 16 point
+// taps at the fDownSample1024NoFiltering offsets (0x1438C9680, +-1.5/+-0.5, weight 0x3D800000), each component
+// decoded by 2.2 and zeroed unless finite, then projected to luma. That equals the engine's taps on a uniform image
+// and on texel-aligned multiple-of-4 sources; the per-texel decode and mask order are BMT's (SA-2). Later levels run
+// mainSkyrimDownsample16 over the scalar.
+float4 mainFallout4Luminance16(PSInput input) : SV_Target
+{
+    const float3 Fallout4Luma = float3(0.2125, 0.7154, 0.0721);
+    float weight = asfloat(0x3D800000u);
+    float luminance = 0.0;
+    [unroll]
+    for (int y = 0; y < 4; y++)
+    {
+        [unroll]
+        for (int x = 0; x < 4; x++)
+        {
+            float2 offset = float2((float)x - 1.5, (float)y - 1.5);
+            float3 tap = uSource.SampleLevel(uPointSampler, input.vUv + offset * uBloom1.xy, 0).rgb;
+            tap = pow(max(tap, 0.0), 2.2);
+            tap = isfinite(tap) ? tap : 0.0;
+            luminance += dot(tap, Fallout4Luma) * weight;
+        }
+    }
+    return float4(luminance.xxx, 1.0);
+}
+
 float4 main(PSInput input) : SV_Target
 {
     int radius = clamp((int)uBloom0.z, 1, 7);

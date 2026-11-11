@@ -24,6 +24,13 @@ public static class EsmSchemas
     private static readonly Dictionary<string, RecordDef> Fallout4ByType = Index(Fallout4Schema.Records);
     private static readonly Dictionary<string, RecordDef> Fallout76ByType = Index(Fallout76Schema.Records);
 
+    // Starfield serves only the gated types (StarfieldSchemaGate, SF-SCHEMA R-G1): every other Starfield type has no
+    // RecordDef here, so it lists by EditorID and name with no field tree.
+    private static readonly IReadOnlyList<RecordDef> StarfieldRecords =
+        StarfieldSchema.Records.Where(record => StarfieldSchemaGate.Types.Contains(record.Signature)).ToList();
+
+    private static readonly Dictionary<string, RecordDef> StarfieldByType = Index(StarfieldRecords);
+
     /// <summary>The schema record set for the game, or null when no generated schema exists yet.</summary>
     public static IReadOnlyList<RecordDef>? ForGame(BethesdaGame game)
     {
@@ -36,6 +43,7 @@ public static class EsmSchemas
             BethesdaGame.FalloutNewVegas => FalloutNvSchema.Records,
             BethesdaGame.Fallout4 => Fallout4Schema.Records,
             BethesdaGame.Fallout76 => Fallout76Schema.Records,
+            BethesdaGame.Starfield => StarfieldRecords,
             _ => null
         };
     }
@@ -52,6 +60,7 @@ public static class EsmSchemas
             BethesdaGame.FalloutNewVegas => FalloutNvByType,
             BethesdaGame.Fallout4 => Fallout4ByType,
             BethesdaGame.Fallout76 => Fallout76ByType,
+            BethesdaGame.Starfield => StarfieldByType,
             _ => null
         };
     }
@@ -64,11 +73,14 @@ public static class EsmSchemas
     ///     only <em>enriches</em> — every record gets a parallel DecodedTree (in
     ///     <see cref="Models.RecordCollection.DecodedTreesByFormId" />) without disturbing the typed lists. Morrowind
     ///     never reaches this gate (its own <c>Tes3RecordParser</c> returns early) but is typed-primary too.
+    ///     Starfield is schema-primary over its gated set only (<see cref="StarfieldSchemaGate" />; SF-SCHEMA owner call
+    ///     7.1): its gated types decode, the rest list by name, and its typed GMSTs and dialogue ride the bridge.
     /// </summary>
     public static bool IsSchemaPrimary(BethesdaGame game)
     {
         return game is
-            BethesdaGame.Oblivion or BethesdaGame.Skyrim or BethesdaGame.Fallout4 or BethesdaGame.Fallout76;
+            BethesdaGame.Oblivion or BethesdaGame.Skyrim or BethesdaGame.Fallout4 or BethesdaGame.Fallout76 or
+            BethesdaGame.Starfield;
     }
 
     private static Dictionary<string, RecordDef> Index(IReadOnlyList<RecordDef> records)

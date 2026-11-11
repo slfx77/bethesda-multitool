@@ -20,6 +20,12 @@ namespace BethesdaMultitool.Core.Formats.Nif.Materials;
 ///         COUNTS every object chunk, because component payloads are paired with the component table
 ///         positionally rather than by any embedded key.
 ///     </para>
+///     <para>
+///         SF-LAYERS: <see cref="ResolveLayerStack" /> resolves a material's whole CE2 layer stack (every layer's
+///         texture set, tint and UV stream, and every blender's authored components with presence); the shader's merge
+///         of that stack is read in docs/formats/starfield-ce2-layered-shading-20261029.md and stated in
+///         <see cref="StarfieldLayerMergeRules" />. No renderer draws the upper layers yet.
+///     </para>
 ///     Derived from the MIT-licensed <c>libfo76utils</c> (<c>bsrefl</c>/<c>bsmatcdb</c>) vendored under
 ///     <c>Sample/Reference_Code/nifskope/lib/</c>.
 /// </summary>
@@ -51,10 +57,14 @@ internal sealed partial class StarfieldMaterialDatabase
     private const int MetalnessSlot = 4;
     private const int AmbientOcclusionSlot = 5;
 
+    /// <summary>A blender's own texture slot 0 is its mask (the slot a texture set uses for albedo).</summary>
+    private const int BlenderMaskSlot = 0;
+
     // CE2 derives every material object's runtime type from the file-backed root of its base chain.
-    // The exact roots and type numbers are the switch in libfo76utils/material.cpp. Type 2
-    // (blenders, root file CRC 0x8EBE84FF) has no root check here: nothing in this decoder reads a
-    // blender object, so it is documented rather than declared.
+    // The exact roots and type numbers are the switch in libfo76utils/material.cpp. Type 2 (blenders)
+    // is read by ResolveLayerStack; its root object (dbID 3 in retail, materials\layered\root\blenders.mat)
+    // owns none of the blender components (SF-LAYERS DM2), so an unauthored blender value has no
+    // file-held default.
     private const uint LayeredRootDirectoryCrc = 0x1D95562F; // materials\layered\root
     private const uint MaterialExtension = 0x0074616D; // mat\0
     private const uint LayeredMaterialsRootFileCrc = 0x7EA3660C; // layeredmaterials (type 1)
@@ -62,8 +72,21 @@ internal sealed partial class StarfieldMaterialDatabase
     private const uint MaterialsRootFileCrc = 0x7D1E021B; // materials (type 4)
     private const uint TextureSetsRootFileCrc = 0x06F52154; // texturesets (type 5)
     private const uint UvStreamsRootFileCrc = 0x4298BB09; // uvstreams
+    private const uint BlendersRootFileCrc = 0x8EBE84FF; // blenders (type 2)
 
     private static readonly uint[] Crc32Table = BuildCrc32Table();
+
+    /// <summary>Starfield.exe's BlendMode names (0x140225260..0x1402253B7) with their ordinals.</summary>
+    private static readonly (string Name, StarfieldLayerBlendMode Mode)[] LayerBlendModeNames =
+    [
+        ("Height", StarfieldLayerBlendMode.Height),
+        ("Linear", StarfieldLayerBlendMode.Linear),
+        ("Additive", StarfieldLayerBlendMode.Additive),
+        ("PositionContrast", StarfieldLayerBlendMode.PositionContrast),
+        ("CharacterCombine", StarfieldLayerBlendMode.CharacterCombine),
+        ("Skin", StarfieldLayerBlendMode.Skin)
+    ];
+
     private readonly Dictionary<uint, StarfieldMaterialAlphaBlenderMode> _alphaBlenderModeByObject = [];
     private readonly Dictionary<uint, float> _alphaContrastByObject = [];
     private readonly Dictionary<uint, bool> _alphaHasOpacityByObject = [];
@@ -96,6 +119,49 @@ internal sealed partial class StarfieldMaterialDatabase
 
     /// <summary>Material dbID → its blender objects by blender index.</summary>
     private readonly Dictionary<uint, Dictionary<int, uint>> _blendersByObject = [];
+
+    /// <summary>
+    ///     Blender dbID → its <c>BSMaterial::BlendModeComponent</c>, mapped by name to Starfield.exe's
+    ///     <c>BSMaterial::BlendMode</c> ordinal (SF-LAYERS C7). Exclusive with
+    ///     <see cref="_unknownBlendModeObjects" /> per object, so a nearer unknown name hides a base's mode.
+    /// </summary>
+    private readonly Dictionary<uint, StarfieldLayerBlendMode> _blendModeByObject = [];
+
+    /// <summary>Objects whose BlendModeComponent names no BlendMode, or could not be read.</summary>
+    private readonly HashSet<uint> _unknownBlendModeObjects = [];
+
+    /// <summary>
+    ///     (owner, slot) → <c>BSMaterial::MaterialParamFloat</c>, as authored. Never interpreted: which slot is the
+    ///     PositionContrast position or contrast is the unsettled CPU packing (SF-LAYERS C8).
+    /// </summary>
+    private readonly Dictionary<(uint Owner, int Slot), float> _paramFloatByObjectSlot = [];
+
+    /// <summary>
+    ///     (owner, slot) → <c>BSMaterial::ParamBool</c> for EVERY slot, as authored (SF-LAYERS C8). Slot 0 keeps its
+    ///     owner-typed meanings below (vertex tint on a layer material, two-sided on a root) unchanged.
+    /// </summary>
+    private readonly Dictionary<(uint Owner, int Slot), bool> _paramBoolByObjectSlot = [];
+
+    /// <summary>
+    ///     (owner, slot) of a <c>BSMaterial::MaterialParamFloat</c> that cannot be read. Exclusive with
+    ///     <see cref="_paramFloatByObjectSlot" /> per (owner, slot), as <see cref="_unknownBlendModeObjects" /> is with
+    ///     the modes: the later component of the same owner and slot wins. A malformed NEAREST component makes the slot
+    ///     unresolved for every object that inherits it (never the base's value, never absent).
+    /// </summary>
+    private readonly HashSet<(uint Owner, int Slot)> _malformedParamFloatObjectSlots = [];
+
+    /// <summary>
+    ///     (owner, slot) of a <c>BSMaterial::ParamBool</c> that cannot be read, exclusive with
+    ///     <see cref="_paramBoolByObjectSlot" /> per (owner, slot) like <see cref="_malformedParamFloatObjectSlots" />.
+    ///     Slot 0's owner-typed side effects (<see cref="_malformedTwoSidedObjects" />) are kept apart from it.
+    /// </summary>
+    private readonly HashSet<(uint Owner, int Slot)> _malformedParamBoolObjectSlots = [];
+
+    /// <summary>
+    ///     Owner → the number of <c>BSMaterial::BlendParamFloat</c> / <c>BlendParamBool</c> components it holds:
+    ///     counted, never interpreted (SF-LAYERS O-5; retail holds 18 BlendParamFloat and no BlendParamBool class).
+    /// </summary>
+    private readonly Dictionary<uint, int> _blendParamComponentsByObject = [];
 
     /// <summary>parent dbID → its child dbIDs, from the edge table.</summary>
     private readonly Dictionary<uint, List<uint>> _childrenByObject = [];
@@ -689,6 +755,16 @@ internal sealed partial class StarfieldMaterialDatabase
             return default;
         }
 
+        return ResolveLayerColorPolicy(layer);
+    }
+
+    /// <summary>
+    ///     One layer object's color policy through its <c>MaterialID</c> (the owner-typed ParamBool slot 0 reading:
+    ///     vertex tint on the layer material). Factored out of <see cref="ResolveBaseColorPolicy" />, which calls it
+    ///     with the lowest layer; <see cref="ResolveLayerStack" /> calls it for every layer.
+    /// </summary>
+    private StarfieldMaterialColorPolicy ResolveLayerColorPolicy(uint layer)
+    {
         var material = Inherited(_materialByLayer, layer);
         if (material == 0)
         {
@@ -702,6 +778,500 @@ internal sealed partial class StarfieldMaterialDatabase
             StarfieldMaterialColorOverrideMode.Lerp);
         var color = InheritedOrDefault(_materialColorByObject, material, new Vector4(1f, 1f, 1f, 0f));
         return new StarfieldMaterialColorPolicy(true, usesVertexColor, overrideMode, color);
+    }
+
+    /// <summary>
+    ///     Resolves a material's whole CE2 layer stack (SF-LAYERS R1 to R3): every layer's texture set, tint, flipbook
+    ///     flag and UV stream through the chain <see cref="ResolveSlot" /> follows for layer 0, and every blender
+    ///     slot's AUTHORED components with presence.
+    ///     <para>
+    ///         Each MaterialParamFloat and ParamBool slot is taken from the NEAREST object of the blender's base chain
+    ///         that authored it: a readable component gives its value (a valid child over a malformed base is valid),
+    ///         an unreadable one leaves the slot UNRESOLVED (null, a <c>malformed:</c> issue naming the blender slot,
+    ///         class, index and holding object, and <c>IsResolved</c> false), never the base's value; a slot nobody
+    ///         authored is null with no issue. An indexed DIFF component that changes no field (its first field word
+    ///         is the 0xFFFF terminator) authors nothing and leaves the base's value in force (CV-1: the format's DIFF
+    ///         rule, a DIFF names only the fields it changes; how Starfield.exe applies a fieldless MaterialParamFloat or ParamBool DIFF is not read (Inferred)); a DIFF that
+    ///         names field 0 and cannot be read, or names another field, is unreadable.
+    ///     </para>
+    ///     <para>
+    ///         Nothing here interprets a blender parameter: which float or bool is which engine input is the
+    ///         unsettled CPU packing (C8; docs/formats/starfield-ce2-layered-shading-20261029.md section 9). That
+    ///         BlenderID slot j is the engine's slot-array entry j (the shader's "slot i - 1 mixes layer i", C3) is
+    ///         Inferred. No renderer consumes the stack yet (SF-LAYERS Part B).
+    ///     </para>
+    /// </summary>
+    internal StarfieldLayerStack ResolveLayerStack(string materialPath)
+    {
+        if (!TryResolveRoot(materialPath, out var root))
+        {
+            return StarfieldLayerStack.Unresolved;
+        }
+
+        var issues = new List<string>();
+        var malformed = false;
+        if (!IsObjectTypeRootedAt(root, LayeredMaterialsRootFileCrc) ||
+            InheritedContains(_malformedMaterialGraphObjects, root))
+        {
+            issues.Add(FormattableString.Invariant(
+                $"malformed: the root object {root} is not a well-formed layered material"));
+            malformed = true;
+        }
+
+        var layerSlots = EffectiveSlots(_layersByObject, root);
+        var layers = new List<StarfieldStackLayer>(layerSlots.Count);
+        while (layerSlots.TryGetValue(layers.Count, out var layerObject))
+        {
+            layers.Add(ResolveStackLayer(layers.Count, layerObject, issues, ref malformed));
+        }
+
+        if (layers.Count != layerSlots.Count)
+        {
+            var declared = string.Join(", ", layerSlots.Keys.Order().Select(
+                key => key.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+            issues.Add(FormattableString.Invariant(
+                $"layer-gap: the LayerID slots are {declared}; the stack stops at slot {layers.Count}"));
+        }
+
+        var blenderSlots = EffectiveSlots(_blendersByObject, root);
+        var blenders = new List<StarfieldStackBlender?>(Math.Max(layers.Count - 1, 0));
+        for (var slot = 0; slot + 1 < layers.Count; slot++)
+        {
+            if (blenderSlots.TryGetValue(slot, out var blenderObject))
+            {
+                blenders.Add(ResolveStackBlender(slot, blenderObject, issues, ref malformed));
+                continue;
+            }
+
+            issues.Add(FormattableString.Invariant(
+                $"blender-missing: BlenderID slot {slot} is absent or zero, so layer {slot + 1} is not mixed"));
+            blenders.Add(null);
+        }
+
+        if (layers.Count > StarfieldLayerStack.OpaqueLayerCap)
+        {
+            issues.Add(FormattableString.Invariant(
+                $"over-five-layers: {layers.Count} layers; the opaque merge draws {StarfieldLayerStack.OpaqueLayerCap}"));
+        }
+
+        // The engine masks its stored count with 15 before the cap (C3); that the CPU stores L is Inferred.
+        var count = layers.Count & 15;
+        return new StarfieldLayerStack(
+            !malformed,
+            layers,
+            blenders,
+            Math.Min(count, StarfieldLayerStack.OpaqueLayerCap),
+            Math.Min(count, StarfieldLayerStack.TranslucencyLayerCap),
+            issues);
+    }
+
+    /// <summary>
+    ///     Counts the layer stacks of every file-backed <c>.mat</c> root for the retail pin
+    ///     (<see cref="StarfieldLayerStackCensus" /> states the rules; SF-LAYERS/stage/rederive_census.py derives the
+    ///     same counts in Python with these rules).
+    /// </summary>
+    internal StarfieldLayerStackCensus BuildLayerStackCensus()
+    {
+        var effectiveModes = new int[StarfieldLayerStackCensus.ModeBuckets];
+        var rootedBlenders = 0;
+        foreach (var blender in _blenderObjects)
+        {
+            var mode = ResolveLayerBlendMode(blender, out var unknown);
+            effectiveModes[StarfieldLayerStackCensus.ModeBucket(mode, unknown)]++;
+            if (IsObjectTypeRootedAt(blender, BlendersRootFileCrc))
+            {
+                rootedBlenders++;
+            }
+        }
+
+        var rootBlenderComponents = _objectByResourceId.TryGetValue(
+            (LayeredRootDirectoryCrc, BlendersRootFileCrc, MaterialExtension),
+            out var rootBlender)
+            ? CountOwnBlenderComponents(rootBlender)
+            : 0;
+
+        var roots = _objectByResourceId
+            .Where(entry => entry.Key.Ext == MaterialExtension && entry.Key.Dir != LayeredRootDirectoryCrc)
+            .Select(entry => entry.Value)
+            .Distinct()
+            .ToArray();
+        var multiLayerRoots = 0;
+        var overFive = 0;
+        var gaps = 0;
+        var readSlots = 0;
+        var emptyReadSlots = 0;
+        var readModes = new int[StarfieldLayerStackCensus.ModeBuckets];
+        var unauthoredRoots = 0;
+        var layerOffUvOne = 0;
+        var blenderOffUvOne = 0;
+        var blendersOnMultiLayerRoots = 0;
+        var withoutMask = 0;
+        var presence = new int[4];
+        var unresolvedPositionContrast = 0;
+        foreach (var root in roots)
+        {
+            var layerSlots = EffectiveSlots(_layersByObject, root);
+            if (layerSlots.Count < 2)
+            {
+                continue;
+            }
+
+            multiLayerRoots++;
+            if (layerSlots.Count > StarfieldLayerStack.OpaqueLayerCap)
+            {
+                overFive++;
+            }
+
+            if (!HasContiguousSlots(layerSlots))
+            {
+                gaps++;
+            }
+
+            if (layerSlots.Values.Any(layer => UvChannelOf(layer) != StarfieldMaterialUvChannel.One))
+            {
+                layerOffUvOne++;
+            }
+
+            var blenderSlots = EffectiveSlots(_blendersByObject, root);
+            var anyBlenderOffUvOne = false;
+            foreach (var blender in blenderSlots.Values)
+            {
+                blendersOnMultiLayerRoots++;
+                anyBlenderOffUvOne |= UvChannelOf(blender) != StarfieldMaterialUvChannel.One;
+                if (string.IsNullOrEmpty(ResolveTexturePath(blender, BlenderMaskSlot)))
+                {
+                    withoutMask++;
+                }
+            }
+
+            if (anyBlenderOffUvOne)
+            {
+                blenderOffUvOne++;
+            }
+
+            var readCount = Math.Min(layerSlots.Count, StarfieldLayerStack.OpaqueLayerCap) - 1;
+            var anyUnauthored = false;
+            for (var slot = 0; slot < readCount; slot++)
+            {
+                if (!blenderSlots.TryGetValue(slot, out var readBlender))
+                {
+                    emptyReadSlots++;
+                    continue;
+                }
+
+                readSlots++;
+                var readMode = ResolveLayerBlendMode(readBlender, out var readUnknown);
+                readModes[StarfieldLayerStackCensus.ModeBucket(readMode, readUnknown)]++;
+                anyUnauthored |= readMode is null && !readUnknown;
+                if (readMode == StarfieldLayerBlendMode.PositionContrast)
+                {
+                    // An unresolved float 2 or 3 is neither present nor absent: such a blender is counted apart.
+                    var float2 = InheritedSlotValue(
+                        _paramFloatByObjectSlot, _malformedParamFloatObjectSlots, readBlender, 2, out var holder2);
+                    var float3 = InheritedSlotValue(
+                        _paramFloatByObjectSlot, _malformedParamFloatObjectSlots, readBlender, 3, out var holder3);
+                    if (holder2 != 0 || holder3 != 0)
+                    {
+                        unresolvedPositionContrast++;
+                    }
+                    else
+                    {
+                        presence[(float2.HasValue ? 2 : 0) + (float3.HasValue ? 1 : 0)]++;
+                    }
+                }
+            }
+
+            if (anyUnauthored)
+            {
+                unauthoredRoots++;
+            }
+        }
+
+        return new StarfieldLayerStackCensus(
+            _blenderObjects.Count,
+            rootedBlenders,
+            rootBlenderComponents,
+            effectiveModes,
+            roots.Length,
+            multiLayerRoots,
+            overFive,
+            gaps,
+            readSlots,
+            emptyReadSlots,
+            readModes,
+            unauthoredRoots,
+            layerOffUvOne,
+            blenderOffUvOne,
+            blendersOnMultiLayerRoots,
+            withoutMask,
+            presence,
+            unresolvedPositionContrast,
+            _blendParamComponentsByObject.Values.Sum());
+    }
+
+    /// <summary>One stack layer (R2), recording a malformed graph object as an issue.</summary>
+    private StarfieldStackLayer ResolveStackLayer(int slot, uint layer, List<string> issues, ref bool malformed)
+    {
+        var material = Inherited(_materialByLayer, layer);
+        var textureSet = material != 0 ? Inherited(_textureSetByMaterial, material) : 0;
+        var uvStream = InheritedOrDefault(_uvStreamByObject, layer, 0u);
+        if (!IsObjectTypeRootedAt(layer, LayersRootFileCrc) ||
+            InheritedContains(_malformedMaterialGraphObjects, layer) ||
+            InheritedContains(_malformedUvObjects, layer) ||
+            (material != 0 &&
+             (!IsObjectTypeRootedAt(material, MaterialsRootFileCrc) ||
+              InheritedContains(_malformedMaterialGraphObjects, material))) ||
+            (textureSet != 0 &&
+             (!IsObjectTypeRootedAt(textureSet, TextureSetsRootFileCrc) ||
+              InheritedContains(_malformedTextureObjects, textureSet))) ||
+            !IsUvStreamWellFormed(uvStream))
+        {
+            issues.Add(FormattableString.Invariant($"malformed: layer {slot} (object {layer})"));
+            malformed = true;
+        }
+
+        var uv = ResolveUvStream(uvStream);
+        if (uv.Channel != StarfieldMaterialUvChannel.One)
+        {
+            issues.Add(FormattableString.Invariant(
+                $"uv-channel: layer {slot} samples UV channel index {(int)uv.Channel} (CE2's One is index 1)"));
+        }
+
+        return new StarfieldStackLayer(
+            slot,
+            layer,
+            TextureSetSlot(textureSet, DiffuseSlot),
+            TextureSetSlot(textureSet, NormalSlot),
+            TextureSetSlot(textureSet, OpacitySlot),
+            TextureSetSlot(textureSet, RoughnessSlot),
+            TextureSetSlot(textureSet, MetalnessSlot),
+            TextureSetSlot(textureSet, AmbientOcclusionSlot),
+            ResolveLayerColorPolicy(layer),
+            material != 0 && InheritedOrDefault(_materialIsFlipbookByObject, material, false),
+            uv);
+    }
+
+    /// <summary>One blender's authored components (R3), each inherited per (class, slot) down the base chain.</summary>
+    private StarfieldStackBlender ResolveStackBlender(int slot, uint blender, List<string> issues, ref bool malformed)
+    {
+        var mode = ResolveLayerBlendMode(blender, out var unknownMode);
+        if (unknownMode)
+        {
+            issues.Add(FormattableString.Invariant(
+                $"blend-mode-unknown: blender slot {slot} (object {blender}) names no BSMaterial::BlendMode or cannot be read"));
+        }
+
+        var uvStream = InheritedOrDefault(_uvStreamByObject, blender, 0u);
+        if (!IsObjectTypeRootedAt(blender, BlendersRootFileCrc) ||
+            InheritedContains(_malformedTextureObjects, blender) ||
+            InheritedContains(_malformedUvObjects, blender) ||
+            !IsUvStreamWellFormed(uvStream))
+        {
+            issues.Add(FormattableString.Invariant($"malformed: blender slot {slot} (object {blender})"));
+            malformed = true;
+        }
+
+        var uv = ResolveUvStream(uvStream);
+        if (uv.Channel != StarfieldMaterialUvChannel.One)
+        {
+            issues.Add(FormattableString.Invariant(
+                $"uv-channel: blender slot {slot} samples UV channel index {(int)uv.Channel} (CE2's One is index 1)"));
+        }
+
+        // An unresolved slot (its nearest authored component cannot be read) stays null, as an absent one does, but
+        // is a malformed: issue and leaves the stack unresolved, so no consumer can take it for absent or a default.
+        var floats = new float?[StarfieldLayerStack.BlenderFloatCount];
+        for (var index = 0; index < floats.Length; index++)
+        {
+            floats[index] = InheritedSlotValue(
+                _paramFloatByObjectSlot, _malformedParamFloatObjectSlots, blender, index, out var floatHolder);
+            if (floatHolder != 0)
+            {
+                issues.Add(UnresolvedParamIssue(slot, blender, "BSMaterial::MaterialParamFloat", index, floatHolder));
+                malformed = true;
+            }
+        }
+
+        var bools = new bool?[StarfieldLayerStack.BlenderBoolCount];
+        for (var index = 0; index < bools.Length; index++)
+        {
+            bools[index] = InheritedSlotValue(
+                _paramBoolByObjectSlot, _malformedParamBoolObjectSlots, blender, index, out var boolHolder);
+            if (boolHolder != 0)
+            {
+                issues.Add(UnresolvedParamIssue(slot, blender, "BSMaterial::ParamBool", index, boolHolder));
+                malformed = true;
+            }
+        }
+
+        return new StarfieldStackBlender(
+            slot,
+            blender,
+            mode,
+            floats,
+            bools,
+            SlotFromTextureSet(blender, BlenderMaskSlot),
+            InheritedValueOrNull(_colorChannelByBlender, blender),
+            uv);
+    }
+
+    private StarfieldMaterialSlot TextureSetSlot(uint textureSet, int slot)
+    {
+        return textureSet != 0 ? SlotFromTextureSet(textureSet, slot) : default;
+    }
+
+    /// <summary>
+    ///     The nearest BlendModeComponent in the base chain: its mode, or null with <paramref name="unknown" /> set when
+    ///     that component names no BlendMode; null alone when no object of the chain has one (unauthored).
+    /// </summary>
+    private StarfieldLayerBlendMode? ResolveLayerBlendMode(uint blender, out bool unknown)
+    {
+        unknown = false;
+        var visited = new HashSet<uint>();
+        for (var current = blender; current != 0 && visited.Add(current);)
+        {
+            if (_unknownBlendModeObjects.Contains(current))
+            {
+                unknown = true;
+                return null;
+            }
+
+            if (_blendModeByObject.TryGetValue(current, out var mode))
+            {
+                return mode;
+            }
+
+            current = GetEffectiveBaseObject(current);
+        }
+
+        return null;
+    }
+
+    /// <summary>A UVStreamID target's values; a zero link is CE2's constructor-default stream.</summary>
+    private StarfieldMaterialUvStream ResolveUvStream(uint uvStream)
+    {
+        if (uvStream == 0)
+        {
+            return StarfieldMaterialUvStream.Identity;
+        }
+
+        return new StarfieldMaterialUvStream(
+            new Vector2(
+                InheritedOrDefault(_uvScaleXByObject, uvStream, 1f),
+                InheritedOrDefault(_uvScaleYByObject, uvStream, 1f)),
+            new Vector2(
+                InheritedOrDefault(_uvOffsetXByObject, uvStream, 0f),
+                InheritedOrDefault(_uvOffsetYByObject, uvStream, 0f)),
+            InheritedOrDefault(_uvChannelByObject, uvStream, StarfieldMaterialUvChannel.One),
+            InheritedOrDefault(_uvAddressModeByObject, uvStream, StarfieldMaterialTextureAddressMode.Wrap));
+    }
+
+    /// <summary>A zero link, or a UV stream object of the right runtime type with no malformed component.</summary>
+    private bool IsUvStreamWellFormed(uint uvStream)
+    {
+        return uvStream == 0 ||
+               (IsObjectTypeRootedAt(uvStream, UvStreamsRootFileCrc) &&
+                !InheritedContains(_malformedUvObjects, uvStream));
+    }
+
+    /// <summary>The UV channel an object's UVStreamID selects (One for no stream).</summary>
+    private StarfieldMaterialUvChannel UvChannelOf(uint obj)
+    {
+        var uvStream = InheritedOrDefault(_uvStreamByObject, obj, 0u);
+        return uvStream == 0
+            ? StarfieldMaterialUvChannel.One
+            : InheritedOrDefault(_uvChannelByObject, uvStream, StarfieldMaterialUvChannel.One);
+    }
+
+    /// <summary>
+    ///     Reads one (owner, slot) value on <paramref name="obj" />, then up its base chain, stopping at the NEAREST
+    ///     object that authored the slot. Three answers: a value (that object's component was read); null with
+    ///     <paramref name="malformedHolder" /> set to that object (its component cannot be read: the slot is
+    ///     UNRESOLVED, never a base's value); null with <paramref name="malformedHolder" /> 0 (no object of the chain
+    ///     authored the slot: absent). dbID 0 is no object (the walk stops there), so 0 cannot name a holder.
+    /// </summary>
+    private T? InheritedSlotValue<T>(
+        Dictionary<(uint Owner, int Slot), T> map,
+        HashSet<(uint Owner, int Slot)> malformedSlots,
+        uint obj,
+        int slot,
+        out uint malformedHolder)
+        where T : struct
+    {
+        malformedHolder = 0;
+        var visited = new HashSet<uint>();
+        for (var current = obj; current != 0 && visited.Add(current);)
+        {
+            if (map.TryGetValue((current, slot), out var value))
+            {
+                return value;
+            }
+
+            if (malformedSlots.Contains((current, slot)))
+            {
+                malformedHolder = current;
+                return null;
+            }
+
+            current = GetEffectiveBaseObject(current);
+        }
+
+        return null;
+    }
+
+    /// <summary>The <c>malformed:</c> issue of a blender parameter slot whose nearest authored component cannot be read.</summary>
+    private static string UnresolvedParamIssue(int slot, uint blender, string className, int index, uint holder)
+    {
+        return FormattableString.Invariant(
+            $"malformed: blender slot {slot} (object {blender}) {className} {index} is unresolved: the nearest component, on object {holder}, cannot be read");
+    }
+
+    /// <summary>Reads a value on <paramref name="obj" />, then up its base chain; null when absent.</summary>
+    private T? InheritedValueOrNull<T>(Dictionary<uint, T> map, uint obj)
+        where T : struct
+    {
+        var visited = new HashSet<uint>();
+        for (var current = obj; current != 0 && visited.Add(current);)
+        {
+            if (map.TryGetValue(current, out var value))
+            {
+                return value;
+            }
+
+            current = GetEffectiveBaseObject(current);
+        }
+
+        return null;
+    }
+
+    private static bool HasContiguousSlots(Dictionary<int, uint> slots)
+    {
+        for (var index = 0; index < slots.Count; index++)
+        {
+            if (!slots.ContainsKey(index))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    ///     The blender components an object owns itself (mode, floats, bools, textures, channel, UV stream); an unreadable
+    ///     mode, float or bool is owned too.
+    /// </summary>
+    private int CountOwnBlenderComponents(uint obj)
+    {
+        var count = (_blendModeByObject.ContainsKey(obj) || _unknownBlendModeObjects.Contains(obj)) ? 1 : 0;
+        count += _paramFloatByObjectSlot.Keys.Count(key => key.Owner == obj);
+        count += _malformedParamFloatObjectSlots.Count(key => key.Owner == obj);
+        count += _paramBoolByObjectSlot.Keys.Count(key => key.Owner == obj);
+        count += _malformedParamBoolObjectSlots.Count(key => key.Owner == obj);
+        count += _texturesByObject.TryGetValue(obj, out var textures) ? textures.Count : 0;
+        count += _colorChannelByBlender.ContainsKey(obj) ? 1 : 0;
+        count += _uvStreamByObject.ContainsKey(obj) ? 1 : 0;
+        return count;
     }
 
     private StarfieldMaterialAlphaPolicy ResolveAlphaPolicy(uint root)
@@ -718,31 +1288,12 @@ internal sealed partial class StarfieldMaterialDatabase
         var vertexChannel = InheritedOrDefault(
             _alphaVertexColorChannelByObject, root, StarfieldMaterialColorChannel.Red);
         var uvStream = InheritedOrDefault(_alphaUvStreamByObject, root, 0u);
-        var uvIsWellFormed = uvStream == 0 ||
-                             (IsObjectTypeRootedAt(uvStream, UvStreamsRootFileCrc) &&
-                              !InheritedContains(_malformedUvObjects, uvStream));
-        var uvScale = uvStream == 0
-            ? Vector2.One
-            : new Vector2(
-                InheritedOrDefault(_uvScaleXByObject, uvStream, 1f),
-                InheritedOrDefault(_uvScaleYByObject, uvStream, 1f));
-        var uvOffset = uvStream == 0
-            ? Vector2.Zero
-            : new Vector2(
-                InheritedOrDefault(_uvOffsetXByObject, uvStream, 0f),
-                InheritedOrDefault(_uvOffsetYByObject, uvStream, 0f));
-        var uvAddressMode = uvStream == 0
-            ? StarfieldMaterialTextureAddressMode.Wrap
-            : InheritedOrDefault(
-                _uvAddressModeByObject,
-                uvStream,
-                StarfieldMaterialTextureAddressMode.Wrap);
-        var uvChannel = uvStream == 0
-            ? StarfieldMaterialUvChannel.One
-            : InheritedOrDefault(
-                _uvChannelByObject,
-                uvStream,
-                StarfieldMaterialUvChannel.One);
+        var uvIsWellFormed = IsUvStreamWellFormed(uvStream);
+        var uv = ResolveUvStream(uvStream);
+        var uvScale = uv.Scale;
+        var uvOffset = uv.Offset;
+        var uvAddressMode = uv.AddressMode;
+        var uvChannel = uv.Channel;
         var malformedSettings = InheritedContains(_malformedAlphaSettingsObjects, root) ||
                                 InheritedContains(_malformedMaterialGraphObjects, root);
         var uvUsesIdentityUv0 = uvIsWellFormed &&
@@ -841,7 +1392,7 @@ internal sealed partial class StarfieldMaterialDatabase
         }
 
         // Layer 0 is the base surface. Later layers are decals/wear composited over it, so they are
-        // deliberately not consulted for the base albedo.
+        // deliberately not consulted for the base albedo (layers 1..4: ResolveLayerStack).
         if (LowestLayer(root) is { } layer)
         {
             var material = Inherited(_materialByLayer, layer);
@@ -1577,18 +2128,35 @@ internal sealed partial class StarfieldMaterialDatabase
             // ParamBool slot 0 is type-dependent. ResolveBaseColorPolicy reaches only a LayerID's
             // MaterialID target (type 4), while a root CE2Material (type 1) writes Flag_TwoSided.
             // Keep both interpretations owner-typed so neither can leak into the other.
+            // SF-LAYERS also keeps EVERY slot's value per (owner, slot) for the blender stack, raw, and an unreadable
+            // component as malformed for that (owner, slot), replacing an earlier value (the later component wins). A
+            // DIFF that changes no field (its first field word is the terminator) changes nothing (CV-1).
             case "BSMaterial::ParamBool":
-                if (slot == 0 && TryReadBoolValue(body, isDiff, out var paramValue))
+                if (TryReadBoolValue(body, isDiff, out var paramValue))
                 {
-                    _materialUsesVertexColorByObject[owner] = paramValue;
-                    if (IsObjectTypeRootedAt(owner, LayeredMaterialsRootFileCrc))
+                    _paramBoolByObjectSlot[(owner, slot)] = paramValue;
+                    _malformedParamBoolObjectSlots.Remove((owner, slot));
+                    if (slot == 0)
                     {
-                        SetTwoSidedSetter(owner, TwoSidedSetterKind.ParamBool, paramValue);
+                        _materialUsesVertexColorByObject[owner] = paramValue;
+                        if (IsObjectTypeRootedAt(owner, LayeredMaterialsRootFileCrc))
+                        {
+                            SetTwoSidedSetter(owner, TwoSidedSetterKind.ParamBool, paramValue);
+                        }
                     }
                 }
-                else if (slot == 0 && IsObjectTypeRootedAt(owner, LayeredMaterialsRootFileCrc))
+                else
                 {
-                    _malformedTwoSidedObjects.Add(owner);
+                    if (!IsFieldlessDiff(body, isDiff))
+                    {
+                        _malformedParamBoolObjectSlots.Add((owner, slot));
+                        _paramBoolByObjectSlot.Remove((owner, slot));
+                    }
+
+                    if (slot == 0 && IsObjectTypeRootedAt(owner, LayeredMaterialsRootFileCrc))
+                    {
+                        _malformedTwoSidedObjects.Add(owner);
+                    }
                 }
 
                 break;
@@ -1611,6 +2179,49 @@ internal sealed partial class StarfieldMaterialDatabase
                     _colorChannelByBlender[owner] = parsedChannel;
                 }
 
+                break;
+
+            // SF-LAYERS R3: a blender's mode, by NAME (Starfield.exe's BSMaterial::BlendMode, C7). A numeric
+            // string is not a name. Unknown or unreadable values are kept as "unknown" so they hide a base's mode.
+            case "BSMaterial::BlendModeComponent":
+                if (slot == 0)
+                {
+                    if (TryReadStringValue(body, isDiff, out var layerBlendMode) &&
+                        TryParseLayerBlendMode(layerBlendMode, out var parsedLayerBlendMode))
+                    {
+                        _blendModeByObject[owner] = parsedLayerBlendMode;
+                        _unknownBlendModeObjects.Remove(owner);
+                    }
+                    else
+                    {
+                        _unknownBlendModeObjects.Add(owner);
+                        _blendModeByObject.Remove(owner);
+                    }
+                }
+
+                break;
+
+            // SF-LAYERS R3: one-field float components, every slot, as authored (C8: never interpreted here). An
+            // unreadable one is malformed for its (owner, slot) and replaces an earlier value (the later one wins). A DIFF
+            // that changes no field (its first field word is the terminator) changes nothing (CV-1).
+            case "BSMaterial::MaterialParamFloat":
+                if (TryReadFloatValue(body, isDiff, out var paramFloatValue))
+                {
+                    _paramFloatByObjectSlot[(owner, slot)] = paramFloatValue;
+                    _malformedParamFloatObjectSlots.Remove((owner, slot));
+                }
+                else if (!IsFieldlessDiff(body, isDiff))
+                {
+                    _malformedParamFloatObjectSlots.Add((owner, slot));
+                    _paramFloatByObjectSlot.Remove((owner, slot));
+                }
+
+                break;
+
+            // Counted only (SF-LAYERS O-5). BlendParamBool is not a class in the retail database.
+            case "BSMaterial::BlendParamFloat":
+            case "BSMaterial::BlendParamBool":
+                _blendParamComponentsByObject[owner] = _blendParamComponentsByObject.GetValueOrDefault(owner) + 1;
                 break;
 
             case "BSMaterial::AlphaSettingsComponent":
@@ -2102,6 +2713,54 @@ internal sealed partial class StarfieldMaterialDatabase
 
         value = body[pos] != 0;
         return true;
+    }
+
+    /// <summary>Reads a one-field Float component in packed OBJT or indexed DIFF form.</summary>
+    private static bool TryReadFloatValue(ReadOnlySpan<byte> body, bool isDiff, out float value)
+    {
+        value = 0f;
+        var pos = 4;
+        if (isDiff)
+        {
+            if (pos + 2 > body.Length || BinaryPrimitives.ReadUInt16LittleEndian(body[pos..]) != 0)
+            {
+                return false;
+            }
+
+            pos += 2;
+        }
+
+        return TryReadSingle(body, ref pos, out value);
+    }
+
+    /// <summary>
+    ///     True for an indexed DIFF body whose first field word is the 0xFFFF terminator: a one-field component that
+    ///     changes no field, so the base's value stays in force (SF-LAYERS CV-1: the format's DIFF rule, a DIFF names
+    ///     only the fields it changes; how Starfield.exe applies a fieldless MaterialParamFloat or ParamBool DIFF is not read (Inferred)). A DIFF that
+    ///     names field 0 and cannot be read, or names another field, is not fieldless; a packed OBJT body never is.
+    /// </summary>
+    private static bool IsFieldlessDiff(ReadOnlySpan<byte> body, bool isDiff)
+    {
+        return isDiff && body.Length >= 6 && BinaryPrimitives.ReadUInt16LittleEndian(body[4..]) == ushort.MaxValue;
+    }
+
+    /// <summary>
+    ///     Maps a BlendModeComponent string to Starfield.exe's <c>BSMaterial::BlendMode</c> ordinal by exact name,
+    ///     case ignored (SF-LAYERS C7). Unlike <see cref="TryParseDefinedEnum{T}" /> it accepts no numeric string.
+    /// </summary>
+    private static bool TryParseLayerBlendMode(string value, out StarfieldLayerBlendMode mode)
+    {
+        foreach (var (name, candidate) in LayerBlendModeNames)
+        {
+            if (string.Equals(value, name, StringComparison.OrdinalIgnoreCase))
+            {
+                mode = candidate;
+                return true;
+            }
+        }
+
+        mode = default;
+        return false;
     }
 
     /// <summary>

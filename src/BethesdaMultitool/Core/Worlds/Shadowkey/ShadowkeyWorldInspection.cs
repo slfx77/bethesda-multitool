@@ -67,9 +67,10 @@ internal static class ShadowkeyWorldInspection
     public const string PaletteLitLight =
         "6r51.app's vertex light: the stored cell light minus half the view depth plus the player light by Chebyshev " +
         "cell distance (camera +0x228 in its default state, Assumed), clamped once to [0x400, 0x3F00], row (L >> 8) + " +
-        "k, interpolated per pixel (the game draws a shallow span at one row: read, not emulated), and the .zfg fog per " +
-        "pixel by view depth; not drawn: the texel mask by depth, the far rasterizers' affine spans, entity flicker, " +
-        "the full-bright and quarter-light states, the placed meshes' light and fog";
+        "k, interpolated per pixel (the game draws a span whose end lights differ by at most 0x800 at one row: " +
+        "Emulated), and the .zfg fog per pixel by view depth; not drawn: the texel mask by depth, the far " +
+        "rasterizers' affine spans, entity flicker, the full-bright and quarter-light states, the placed meshes' " +
+        "light and fog";
 
     /// <summary>The category a placed row's scene instance is described under.</summary>
     public const string PlacementCategory = "Placement";

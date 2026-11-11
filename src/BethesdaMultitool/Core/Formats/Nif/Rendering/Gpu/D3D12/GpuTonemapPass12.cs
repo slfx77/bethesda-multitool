@@ -13,8 +13,8 @@ namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Gpu.D3D12;
 ///     Self-contained fullscreen display-composite pass: samples the float scene color
 ///     (<see cref="GpuSceneFormats.SceneColor" /> — a float target that preserves values &gt; 1) and
 ///     maps it to the 8-bit display target (<see cref="GpuSceneFormats.LdrOutput" />). The selected
-///     operator is LegacyClamp, GammaAces, recovered classic FO3/FNV HDR, the partial Creation-era
-///     path, or FO3/FNV's standalone non-HDR cinematic grade (<c>tonemap.frag.hlsl</c>). HDR modes
+///     operator is LegacyClamp, GammaAces, recovered classic FO3/FNV HDR, Oldrim's or Fallout 4's read HDR stage, the
+///     partial Creation-era path, or FO3/FNV's standalone non-HDR cinematic grade (<c>tonemap.frag.hlsl</c>). HDR modes
 ///     retain above-1 scene energy for exposure/bloom; the standalone cinematic path instead grades
 ///     a clamped LDR input without adaptation or bloom.
 ///     <para>
@@ -25,7 +25,7 @@ namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Gpu.D3D12;
 ///     </para>
 ///     <para>
 ///         Retains its root signature (SRV table t0–t2 + 24 root constants b0 + linear/point-clamp static
-///         samplers) and eleven PSOs through Shared's pipeline owner, and owns a small shader-visible
+///         samplers) and twelve PSOs through Shared's pipeline owner, and owns a small shader-visible
 ///         SRV ring heap for the per-call texture views.
 ///         Both scene targets (<see cref="GpuOffscreenSceneTarget12" /> headless +
 ///         <c>GpuSwapChainSurface12</c> live) drive it once per frame; the ring survives the
@@ -77,6 +77,7 @@ internal sealed class GpuTonemapPass12 : IDisposable, IGpuCommandSubmissionParti
     // until the whole immutable tonemap graph exists, then transfer it to the normal Dispose path.
     private readonly TonemapConstructionTransaction? _constructionTransaction = new();
     private readonly ID3D12PipelineState _downsamplePso;
+    private readonly ID3D12PipelineState _fallout4LuminancePso;
 
     private readonly GpuDevice12 _gpu;
 
@@ -151,7 +152,7 @@ internal sealed class GpuTonemapPass12 : IDisposable, IGpuCommandSubmissionParti
         {
             // Retain the shared owner before native initialization so partial pipeline creation is
             // included in constructor rollback. Its handles are borrowed below, never separately owned.
-            _pipelineResources = TrackConstructionResource(new ShaderPipelineResources(device, 11));
+            _pipelineResources = TrackConstructionResource(new ShaderPipelineResources(device, 12));
             // Root: [0] SRV table (t0 = HDR scene, t1 = 1×1 adapted average color, t2 = bloom); [1]
             // 24×32-bit root constants (b0, six float4s — tonemap/cinematic + modern semantic params
             // draws, repacked as bloom params for the bloom draws); linear-clamp s0 plus point-clamp s1
@@ -280,6 +281,13 @@ internal sealed class GpuTonemapPass12 : IDisposable, IGpuCommandSubmissionParti
             var skyrimDownsamplePsoDesc = downsamplePsoDesc;
             skyrimDownsamplePsoDesc.PixelShader = skyrimDownsamplePs;
             _skyrimDownsamplePso = _pipelineResources.CreateGraphics(5, skyrimDownsamplePsoDesc);
+
+            // Fallout 4's first reduction level (FO4-NIGHT R2): 16 point taps decoded by 2.2 and projected to luma.
+            // Its later levels reuse the scalar 16-tap box above (the same fDownSample1024NoFiltering table, C16).
+            var fallout4LuminancePsoDesc = downsamplePsoDesc;
+            fallout4LuminancePsoDesc.PixelShader = CompileEmbeddedShader(
+                "bloom.frag.hlsl", "mainFallout4Luminance16", "ps_5_1");
+            _fallout4LuminancePso = _pipelineResources.CreateGraphics(11, fallout4LuminancePsoDesc);
 
             var bloomPs = CompileEmbeddedShader("bloom.frag.hlsl", "main", "ps_5_1");
             var bloomPsoDesc = psoDesc;
@@ -535,6 +543,7 @@ internal sealed class GpuTonemapPass12 : IDisposable, IGpuCommandSubmissionParti
 
         var bloomActive = executionPlan.BloomActive;
         var skyrimRetailMode = engineMode && settings.Mode == GpuTonemapMode.EngineSkyrim;
+        var fallout4Mode = engineMode && settings.Mode == GpuTonemapMode.EngineFallout4;
         var tes4HdrBloom = engineMode
                            && settings.Mode == GpuTonemapMode.EngineFo3Fnv
                            && settings.ClassicBloomTopology ==
@@ -549,6 +558,13 @@ internal sealed class GpuTonemapPass12 : IDisposable, IGpuCommandSubmissionParti
         {
             classicPlan = ClassicHdrPassPlan.CreateSkyrim(
                 width, height, historyWasPrimed, bloomActive);
+        }
+        else if (fallout4Mode)
+        {
+            // FO4-NIGHT R2: the full ceil(/4) chain down to 1x1 on every frame; ADAPT reads the 1x1 (no fused final
+            // reduction, no bloom). The engine's own level sizes and first source are unread (SA-2).
+            classicPlan = ClassicHdrPassPlan.CreateSkyrim(
+                width, height, historyAvailable: false, bloomEnabled: false);
         }
         else if (tes4HdrBloom)
         {
@@ -691,14 +707,27 @@ internal sealed class GpuTonemapPass12 : IDisposable, IGpuCommandSubmissionParti
             for (var i = 0; i < 16; i++) downsampleConstants[i] = 0f;
             for (var levelIndex = 0; levelIndex < classicPlan.DownsampleDrawCount; levelIndex++)
             {
-                cmd.SetPipelineState(skyrimRetailMode
-                    ? levelIndex switch
+                ID3D12PipelineState levelPso;
+                if (skyrimRetailMode)
+                {
+                    levelPso = levelIndex switch
                     {
                         0 => _downsamplePso,
                         1 => _skyrimLuminancePso,
                         _ => _skyrimDownsamplePso
-                    }
-                    : _downsamplePso);
+                    };
+                }
+                else if (fallout4Mode)
+                {
+                    // Level 0 decodes BMT's gamma scene and projects it to luma; later levels box the scalar.
+                    levelPso = levelIndex == 0 ? _fallout4LuminancePso : _skyrimDownsamplePso;
+                }
+                else
+                {
+                    levelPso = _downsamplePso;
+                }
+
+                cmd.SetPipelineState(levelPso);
                 var level = classicPlan.GetReductionLevel(levelIndex);
                 downsampleConstants[4] = 1f / level.SourceWidth;
                 downsampleConstants[5] = 1f / level.SourceHeight;

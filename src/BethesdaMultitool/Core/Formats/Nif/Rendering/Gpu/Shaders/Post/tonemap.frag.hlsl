@@ -1,14 +1,14 @@
 // Tonemap resolve pass. Samples the HDR scene color (R16G16B16A16_FLOAT, values may exceed 1 —
 // emissive glow, sun specular) and maps it to the 8-bit display range.
 //
-// Seven operators (uParams0.z = mode):
+// Eight operators (uParams0.z = mode):
 //   0 LegacyClamp — plain saturate in this composite. Morrowind and the static
 //     FALLOUT_VIEWER_HDR=0 8-bit scene-target kill-switch land here.
 //   1 GammaAces — decode 2.2 -> exposure -> ACES filmic -> encode 1/2.2. The scene renders in
 //     gamma space (engine-faithful for these D3D9-era games; no sRGB SRVs anywhere), so the
 //     curve must run in display-linear and re-encode — running ACES directly on gamma values
-//     lifted midtones and desaturated ("washed out"). Stand-in for Skyrim/FO4/FO76 until their
-//     imagespace stage is ported.
+//     lifted midtones and desaturated ("washed out"). Stand-in for FO76 until its imagespace
+//     stage is ported.
 //   2 EngineFo3Fnv — the classic FO3/FNV/TES4 engine HDR stage, decompile-grounded from shipped ISHDR*
 //     SM3 shaders + ImageSpaceEffectHDR (docs/research/fnv_engine_hdr_imagespace.md):
 //       L = sum(adaptedAvgSceneColor.rgb)   (avg pass below; steady-state = fully adapted eye)
@@ -17,7 +17,7 @@
 //       cinematic: saturation -> tint -> contrast/brightness (IMGS cinematic block)
 //     bloom (t2) = the BrightPassBlur chain output (bloom.frag.hlsl); uParams3.z gates the term.
 //     Operates on gamma-space values exactly like the engine — no decode/encode by design.
-//   3 CreationModern — default-off evidence-backed increment. FO4 auto exposure (authored
+//   3 CreationModern: default-off Fallout 76 opt-in. FO4-family auto exposure (authored
 //     min/max/middle-gray), cinematic, tint and scene sunlight/sky scales are active. Tonemap-E,
 //     Skyrim White/EyeAdaptStrength, LUT grading and modern bloom topology remain neutral until
 //     their shader/resource oracles are recovered.
@@ -28,6 +28,11 @@
 //   6 EngineSkyrim — shipped Oldrim BSImagespaceShaderHDRTonemapBlendCinematic equation, exact staged
 //     ceil(/4) reduction, exact two-lane light adaptation, and the recovered separable bloom effect.
 //     This provenance does not claim Special Edition parity; SSE remains unverified.
+//   7 EngineFallout4: Fallout 4's ImageSpaceEffectHDR (FO4-NIGHT; Shaders011.fxp group 44 at 0xBD5A9C, C15):
+//     X = HDR[8] / (La + 0.001) raised to HDR[5] then lowered to HDR[4], Hable at x = 2c over F(11.2), saturation,
+//     the premultiplied tint and contrast pivoting on the adapted luminance La. BMT's scene is gamma-encoded, so the
+//     composite decodes it by 2.2 first (SA-1) and encodes the result by 1/2.2 (SA-5); the reduction (bloom.frag.hlsl
+//     mainFallout4Luminance16) decodes too. No bloom, LUT or fade.
 //
 // mainAdapt consumes the classic recursive DownSample16 chain's 1x1 result, or performs Skyrim's
 // fused final 16-tap reduction + ADAPT when history exists. mainAvg is only the modern stand-in.
@@ -98,6 +103,39 @@ float3 ApplySkyrimTonemapBlendCinematic(float3 scene, float3 bloom)
     return uParams1.z * (uParams1.w * graded - adaptedSlow) + adaptedSlow;
 }
 
+// Fallout 4's BSImagespaceShaderHDRTonemapBlendCinematic on the linear scene (FO4-NIGHT C15, C4, C9): the exposure
+// X = HDR[8] / (La + 0.001) (uParams4.z) raised to HDR[5] (uParams4.x) first, then lowered to HDR[4] (uParams4.y);
+// Hable at x = 2c over F(11.2) with E = HDR[1] (uParams4.w; 0.02 above 1); saturation, the tint premultiplied by its
+// amount (ImageSpaceData::SetBaseData) and contrast (brightness c - La) + La. No saturate and no gamma here: the
+// display encode follows in MapDisplayColor (SA-5). Bloom (t1) is not drawn (SA-3); the alpha-4 pass-through is not
+// modeled (SA-7).
+float3 ApplyFallout4TonemapCinematic(float3 linearScene)
+{
+    const float3 Fallout4Luma = float3(0.2125, 0.7154, 0.0721);
+    float adapted = uAvgLum.Sample(uSampler, float2(0.5, 0.5)).x;
+    float exposure = uParams4.z / (adapted + 0.001);
+    if (exposure < uParams4.x)
+    {
+        exposure = uParams4.x;
+    }
+    if (uParams4.y < exposure)
+    {
+        exposure = uParams4.y;
+    }
+
+    float toe = uParams4.w > 1.0 ? 0.02 : uParams4.w;
+    float3 v = linearScene * exposure;
+    float3 x = v + v;
+    float3 curve = (x * (v * 0.3 + 0.05) + toe * 0.2) / (x * (v * 0.3 + 0.5) + 0.06) - toe * 3.333333;
+    float3 c = curve * (1.0 / ((toe * 0.2 + 19.375999) * 0.040856 - toe * 3.333333));
+
+    float luminance = dot(c, Fallout4Luma);
+    c = uParams1.x * (c - luminance) + luminance;
+    float3 tint = uParams2.xyz * uParams2.w;
+    c = uParams2.w * (luminance * tint - c) + c;
+    return uParams1.z * (uParams1.w * c - adapted) + adapted;
+}
+
 float4 MapDisplayColor(float4 hdr, PSInput input)
 {
     // OFF / legacy: composite passthrough. Only the static infrastructure kill-switch also restores
@@ -105,6 +143,14 @@ float4 MapDisplayColor(float4 hdr, PSInput input)
     if (uParams0.y < 0.5 || uParams0.z < 0.5)
     {
         return float4(saturate(hdr.rgb), hdr.a);
+    }
+
+    // EngineFallout4 (mode 7) dispatches before every lower mode test: the Skyrim test below would take it as mode
+    // 6 and the modern range as mode 3. The gamma scene is decoded by 2.2 first (SA-1).
+    if (uParams0.z >= 6.5)
+    {
+        float3 linearScene = pow(max(hdr.rgb, 0.0), 2.2) * uParams0.x;
+        return float4(pow(saturate(ApplyFallout4TonemapCinematic(linearScene)), 1.0 / 2.2), hdr.a);
     }
 
     if (uParams0.z < 1.5)
@@ -269,6 +315,21 @@ float SkyrimFinalLuminance(float2 uv)
 // 1x1 value produced by slot 6.
 float4 mainAdapt(PSInput input) : SV_Target
 {
+    // EngineFallout4 (FO4-NIGHT R4): groups 50/52 compute prev + (cur - prev) k and keep prev when cur is NaN (C16);
+    // the no-history sentinel (> 1) is the cleared-history snap (C7). A NaN factor fails the history test and snaps
+    // too (SA-15). One scalar lane, written to every channel.
+    if (uParams0.z >= 6.5)
+    {
+        float current = uHdr.SampleLevel(uSampler, float2(0.5, 0.5), 0).r;
+        float adaptedLuminance = current;
+        if (uParams3.y <= 1.0)
+        {
+            float previous = uAvgLum.SampleLevel(uSampler, float2(0.5, 0.5), 0).r;
+            adaptedLuminance = isnan(current) ? previous : previous + (current - previous) * uParams3.y;
+        }
+        return float4(adaptedLuminance.xxx, 1.0);
+    }
+
     if (uParams0.z >= 5.5)
     {
         float luminance = uParams3.y > 1.0

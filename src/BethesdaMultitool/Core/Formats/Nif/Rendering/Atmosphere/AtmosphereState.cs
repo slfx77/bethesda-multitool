@@ -27,8 +27,8 @@ namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Atmosphere;
 ///                 the bands cross-fade within the sunrise / sunset windows (pivoting at each window
 ///                 midpoint) and Night is solid outside the daylight span (<c>Sky::FillColorBlend</c>).
 ///                 FNV's additional HighNoon color slot peaks at the engine's fixed 12:00 member, while
-///                 four-band records hold Day through midday. Skyrim's and Fallout 4's exact ±0.5h
-///                 <c>fDaytimeColorExtension</c> is applied by <see cref="Resolve" />; see
+///                 four-band records hold Day through midday. Skyrim's exact ±0.5h and Fallout 4's
+///                 load-order <c>fDaytimeColorExtension</c> (Fallout4.esm 2.0) are applied by <see cref="Resolve" />; see
 ///                 <see cref="SampleBand" />;
 ///             </item>
 ///             <item>
@@ -315,12 +315,14 @@ public static class AtmosphereState
         };
         var sunProfile = SkySunProfile.ForGame(game);
 
-        // Skyrim and Fallout 4 widen weather-color interpolation by fDaytimeColorExtension=.5h. This is
+        // Skyrim (0.5 h) and Fallout 4 (the load order's GMST: Fallout4.esm 2.0, exe default 0.5; FO4-NIGHT K1,
+        // Inferred) widen weather-color interpolation by fDaytimeColorExtension. This is
         // independent of the sun's real horizon/daylight window: colors begin fading in before sunrise
         // and finish after sunset, while directional intensity continues to use the unextended span.
         // FO4 retail proof: Sky::GetBeginSunriseColors subtracts the setting and clamps at 0, while
         // Sky::GetEndSunsetColors adds it and clamps at 23.99 (Fallout4.exe 0x140658080/0x140658200);
-        // the setting object's default at 0x143718C00 is float32 0.5. Oblivion widens every NAM0 row the same way
+        // the setting object's default at 0x143718C00 is float32 0.5 (a GameSetting: the load order's GMST applies).
+        // Oblivion widens every NAM0 row the same way
         // (0x53FC10/0x53FC90) by the load order's fDaytimeColorExtension (OB-SKYHDR C20).
         var (weatherSrB, weatherSsE) = ExtendWeatherColorWindow(game, climate, srB, ssE);
 
@@ -759,7 +761,12 @@ public static class AtmosphereState
     /// </summary>
     internal const float DefaultDaytimeColorExtensionHours = 0.5f;
 
-    private static (float sunriseBegin, float sunsetEnd) ExtendWeatherColorWindow(
+    /// <summary>
+    ///     GetBeginSunriseColors / GetEndSunsetColors: <c>max(srB - e, 0)</c> and <c>min(ssE + e, 23.99)</c> for a game
+    ///     whose profile widens its color windows, e the load order's extension where the profile reads it, else the
+    ///     recovered 0.5 h. The IMGS band schedule shares it for Fallout 4 (WeatherImageSpaceEvaluator, FO4-NIGHT).
+    /// </summary>
+    internal static (float sunriseBegin, float sunsetEnd) ExtendWeatherColorWindow(
         BethesdaGame game, ClimateTiming? timing, float sunriseBegin, float sunsetEnd)
     {
         // FO76/Starfield retain the modern eight-band record layout, but this timing offset has only
@@ -772,7 +779,8 @@ public static class AtmosphereState
         }
 
         // Oblivion reads the extension from its Setting (0xB36668; exe default 0.5, Oblivion.esm authors 1.0;
-        // OB-SKYHDR C20). The other extending games keep the recovered 0.5 h constant.
+        // OB-SKYHDR C20), Fallout 4 from its GameSetting (Fallout4.esm 2.0; FO4-NIGHT K1). The other extending
+        // games keep the recovered 0.5 h constant.
         var daytimeColorExtension = profile.UsesAuthoredDaytimeColorExtension
                                     && timing?.DaytimeColorExtensionHours is { } authored
                                     && float.IsFinite(authored)

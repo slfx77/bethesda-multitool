@@ -20,11 +20,14 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 ///         shapes, the four BS 170 editor primitives counted), and Starfield ships no <c>.mat</c> file: the only
 ///         material data is the compiled CE2 database <c>materials\materialsbeta.cdb</c> (and one per creation), which
 ///         holds 465,403 of those shapes' materials (13,001 more only in a creation's database, 289 in none). A CE2
-///         material is a stack of up to six layers mixed by blender masks, each with its own texture set, UV stream and
-///         shader model; 115,509 of the 465,403 shapes use two or more layers
+///         material is a stack of layers mixed by blenders, each layer with its own texture set and UV stream: layer i
+///         is mixed by the blender in slot i - 1, the opaque merge draws at most five layers and the translucency merge
+///         six (shaderspc_dx12_105.fxp, docs/formats/starfield-ce2-layered-shading-20261029.md); 115,509 of the 465,403
+///         shapes use two or more layers
 ///         (<c>TestOutput/cut2-k10-starfield-nif-reader-20261013/receipts/k10-materials.json</c>). No Shared material
-///         carrier holds a layer stack, and BMT's database reader (StarfieldMaterialDatabase) resolves only the
-///         renderer's own layer-0 approximation, so the model reader does not compose these materials: every shape
+///         carrier holds a layer stack, and the renderer draws only its own layer-0 approximation
+///         (StarfieldMaterialDatabase.ResolveLayerStack reads the stack, nothing draws it yet), so the model reader
+///         does not compose these materials: every shape
 ///         binds this neutral placeholder (<see cref="PlaceholderRule" />), the shader and alpha blocks stay NativeOnly
 ///         (<see cref="ShaderReason" />, <see cref="AlphaReason" />), and the material's native row records the Name,
 ///         its form and the database it would resolve in. The other names (1,783 a Fallout 4 <c>.bgsm</c> or

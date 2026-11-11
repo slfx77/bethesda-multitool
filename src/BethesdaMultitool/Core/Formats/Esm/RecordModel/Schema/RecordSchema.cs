@@ -60,6 +60,12 @@ public sealed record FieldDef(PrimType Type) : MemberDef
 
     /// <summary>Name of a referenced enum/flags symbol, resolved against the game's enum/flags tables.</summary>
     public string? EnumRefName { get; init; }
+
+    /// <summary>
+    ///     For <see cref="PrimType.LenString" />: the width of the little-endian length prefix (1, 2 or 4 bytes; xEdit's
+    ///     <c>wbLenString</c> <c>aPrefix</c>, default 4). Null for every other type.
+    /// </summary>
+    public int? LengthPrefix { get; init; }
 }
 
 /// <summary>A 4-byte FormID, optionally type-checked against a set of allowed target signatures.</summary>
@@ -69,15 +75,34 @@ public sealed record FormIdDef : MemberDef
 }
 
 /// <summary>A struct: an ordered sequence of members; rooted on a subrecord when it has a signature.</summary>
-public sealed record StructDef(IReadOnlyList<MemberDef> Members) : MemberDef;
+public sealed record StructDef(IReadOnlyList<MemberDef> Members) : MemberDef
+{
+    /// <summary>
+    ///     xEdit's <c>aOptionalFromElement</c>: members at or after this index may be absent when the data ends. Null when
+    ///     the definition gives none. Emitted for Starfield only; the decoder reads it only for Starfield (a struct that
+    ///     ends before an earlier member is reported as truncated).
+    /// </summary>
+    public int? OptionalFromElement { get; init; }
+}
 
 /// <summary>An array of a single element type.</summary>
 public sealed record ArrayDef(MemberDef Element) : MemberDef
 {
-    /// <summary>&gt;0 = fixed count; -1 = length-prefixed; 0 = greedy (repeat until the stream/signature changes).</summary>
+    /// <summary>
+    ///     &gt;0 = fixed count; 0 = greedy (repeat until the stream/signature changes, or for an inline array the rest of
+    ///     its data); negative = a count prefix. In <c>StarfieldSchema</c> the count follows xEdit
+    ///     (wbInterface.pas:13933-13950): -1 / -2 / -4 = a little-endian u32 / u16 / u8 count before the elements, 0 = to
+    ///     the end; -241, -253 and -254 (varint and terminator forms) are not decoded. In the seven committed schemas -1
+    ///     ALSO marks an array whose definition gave no count (the generator's HEAD lowering), which the Skyrim OTFT INAM
+    ///     and NPC_ skill matchers rely on.
+    /// </summary>
     public int Count { get; init; }
 
-    /// <summary>Name of a sibling field supplying the count, when the count is dynamic.</summary>
+    /// <summary>
+    ///     Name of a sibling field supplying the count, when the count is dynamic (xEdit's <c>.SetCountPath</c>; emitted
+    ///     for Starfield only). The decoder honors it, for Starfield only, when a sibling decoded earlier in the same struct
+    ///     carries that label; a subrecord signature (KSIZ) or a path with a backslash is not resolved.
+    /// </summary>
     public string? CountRef { get; init; }
 }
 
@@ -126,5 +151,8 @@ public enum PrimType
     ZString,
     LString,
     StringKC,
-    ByteArray
+    ByteArray,
+
+    /// <summary>A string after a little-endian length prefix of <see cref="FieldDef.LengthPrefix" /> bytes (wbLenString).</summary>
+    LenString
 }

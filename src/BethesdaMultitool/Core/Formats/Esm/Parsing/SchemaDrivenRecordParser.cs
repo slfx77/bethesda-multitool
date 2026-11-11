@@ -6,6 +6,7 @@ using BethesdaMultitool.Core.Formats.Esm.Parsing.Dialogue;
 using BethesdaMultitool.Core.Formats.Esm.Parsing.Handlers;
 using BethesdaMultitool.Core.Formats.Esm.RecordModel.Decoding;
 using BethesdaMultitool.Core.Formats.Esm.RecordModel.Schema;
+using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Utils;
 
 namespace BethesdaMultitool.Core.Formats.Esm.Parsing;
@@ -182,7 +183,12 @@ internal sealed class SchemaDrivenRecordParser(RecordParserContext context, IRea
             _context.FormIdToFullName.TryAdd(record.FormId, fullName);
         }
 
-        ExtractDialogue(record, editorId, subrecords);
+        // Starfield has no dialogue extractor (DialogueExtractors.For throws); its typed dialogue rides the
+        // RecordParser bridge instead (SF-SCHEMA R-G3).
+        if (_context.Game != BethesdaGame.Starfield)
+        {
+            ExtractDialogue(record, editorId, subrecords);
+        }
 
         return new GenericEsmRecord
         {

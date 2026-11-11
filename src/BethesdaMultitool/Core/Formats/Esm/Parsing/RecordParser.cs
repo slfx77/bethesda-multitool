@@ -133,7 +133,7 @@ public sealed class RecordParser
             : new RecordParseProgressReporter(progress, _context.ScanResult.MainRecords, schemaPrimary);
 
         // Games whose record layouts diverge from the hand-written FNV/FO3 handlers but that have a
-        // validated generated record schema (Oblivion, Skyrim, FO4, and FO76) are
+        // validated generated record schema (Oblivion, Skyrim, FO4, FO76, and Starfield over its gated types) are
         // read by the schema-driven parser — it decodes every record into a GenericEsmRecord with a
         // labeled field tree, so divergent types are read correctly instead of misparsed through FNV
         // offsets. Gated per game via EsmSchemas, so FNV/FO3 fall through to the typed handlers below.
@@ -282,10 +282,13 @@ public sealed class RecordParser
         phaseSw.Restart();
         // Bridge: schema decode already produced the Dialogue tab's topics/infos/tree (game-aware
         // extractors) and the QUST generics — the typed dialogue below is discarded. The downstream
-        // linking/backfill/tree-build all no-op on these empty lists.
-        var quests = typedForViewerOnly ? new List<QuestRecord>() : _dialogue.ParseQuests();
-        var dialogTopics = typedForViewerOnly ? new List<DialogTopicRecord>() : _dialogue.ParseDialogTopics();
-        var dialogues = typedForViewerOnly ? new List<DialogueRecord>() : _dialogue.ParseDialogue();
+        // linking/backfill/tree-build all no-op on these empty lists. Starfield has no dialogue extractor, so
+        // its typed dialogue (quests, topics, lines and the tree) is parsed here as before and rides the
+        // bridge (SF-SCHEMA R-G3).
+        var parseTypedDialogue = !typedForViewerOnly || _context.Game == BethesdaGame.Starfield;
+        var quests = parseTypedDialogue ? _dialogue.ParseQuests() : new List<QuestRecord>();
+        var dialogTopics = parseTypedDialogue ? _dialogue.ParseDialogTopics() : new List<DialogTopicRecord>();
+        var dialogues = parseTypedDialogue ? _dialogue.ParseDialogue() : new List<DialogueRecord>();
 
         if (_context.RuntimeReader != null)
         {
@@ -836,9 +839,22 @@ public sealed class RecordParser
                 // also need every physical GMST and its raw-field evidence, including malformed/
                 // duplicate overrides. Keep the typed inventory already parsed above; consumers,
                 // not this bridge, choose precedence. Generic schema records remain alongside it.
-                GameSettings = _context.Game is BethesdaGame.Oblivion or BethesdaGame.Skyrim
+                // Starfield keeps its typed GMSTs too: the 3D view reads its game settings through them, as Fallout
+                // 4's atmosphere reads Fallout4.esm's fDaytimeColorExtension 2.0 (FO4-NIGHT K1).
+                GameSettings = _context.Game is BethesdaGame.Oblivion or BethesdaGame.Skyrim or BethesdaGame.Starfield
+                    or BethesdaGame.Fallout4
                     ? result.GameSettings
                     : schemaResult.GameSettings,
+                // Starfield's dialogue is the typed parse (no Starfield dialogue extractor exists; SF-SCHEMA
+                // R-G3); the other schema games keep the schema result's game-aware dialogue.
+                Quests = _context.Game == BethesdaGame.Starfield ? result.Quests : schemaResult.Quests,
+                DialogTopics = _context.Game == BethesdaGame.Starfield
+                    ? result.DialogTopics
+                    : schemaResult.DialogTopics,
+                Dialogues = _context.Game == BethesdaGame.Starfield ? result.Dialogues : schemaResult.Dialogues,
+                DialogueTree = _context.Game == BethesdaGame.Starfield
+                    ? result.DialogueTree
+                    : schemaResult.DialogueTree,
                 Worldspaces = result.Worldspaces,
                 Cells = result.Cells,
                 Climate = result.Climate,

@@ -14,29 +14,146 @@ namespace EsmSchemaGen.Pascal;
 ///     args      := (value (',' value)*)?
 ///     modifier  := '.' IDENT ('(' args ')')?
 ///     </code>
+///     <para>
+///         The extended dialect (SF-SCHEMA, Starfield only) adds three forms: an inline <c>function</c> or
+///         <c>procedure</c> argument is consumed to its matching <c>end</c> as an opaque <see cref="WbCallback" /> (P2);
+///         <c>a + b</c> folds numbers and strings and otherwise becomes a <see cref="WbSetSum" /> (P3); and the first
+///         argument of <c>IfThen(</c> is kept as raw tokens in a <see cref="WbCondition" /> (P6). The default dialect is
+///         HEAD's grammar unchanged.
+///     </para>
 /// </summary>
 public sealed class WbExprParser
 {
     private readonly List<Token> _tokens;
+    private readonly bool _extended;
     private int _pos;
 
-    private WbExprParser(List<Token> tokens) => _tokens = tokens;
+    private WbExprParser(List<Token> tokens, bool extended)
+    {
+        _tokens = tokens;
+        _extended = extended;
+    }
 
     /// <summary>Parse a single expression from raw Pascal source text.</summary>
-    public static WbValue Parse(string source)
+    public static WbValue Parse(string source) => Parse(source, extended: false);
+
+    /// <summary>Parse a single expression from raw Pascal source text in the chosen dialect.</summary>
+    public static WbValue Parse(string source, bool extended)
     {
-        var parser = new WbExprParser(PascalLexer.Tokenize(source));
+        var parser = new WbExprParser(PascalLexer.Tokenize(source, extended), extended);
         var value = parser.ParseValue();
         return value;
     }
 
     /// <summary>Parse from an existing token list, advancing a shared cursor (used by the file walker).</summary>
-    public static WbValue ParseValue(List<Token> tokens, ref int pos)
+    public static WbValue ParseValue(List<Token> tokens, ref int pos) => ParseValue(tokens, ref pos, extended: false);
+
+    /// <summary>Parse from an existing token list in the chosen dialect, advancing a shared cursor.</summary>
+    public static WbValue ParseValue(List<Token> tokens, ref int pos, bool extended)
     {
-        var parser = new WbExprParser(tokens) { _pos = pos };
+        var parser = new WbExprParser(tokens, extended) { _pos = pos };
         var value = parser.ParseValue();
         pos = parser._pos;
         return value;
+    }
+
+    /// <summary>
+    ///     Whether an identifier opens a Pascal block that a matching <c>end</c> closes (<c>begin</c>, <c>case</c>,
+    ///     <c>try</c>, <c>asm</c>), compared ignoring case.
+    /// </summary>
+    public static bool IsBlockOpen(string identifier)
+    {
+        return identifier.Equals("begin", StringComparison.OrdinalIgnoreCase) ||
+               identifier.Equals("case", StringComparison.OrdinalIgnoreCase) ||
+               identifier.Equals("try", StringComparison.OrdinalIgnoreCase) ||
+               identifier.Equals("asm", StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    ///     The index of the <c>end</c> that closes the block opened at <paramref name="openIndex" /> (a <c>begin</c>,
+    ///     <c>case</c>, <c>try</c> or <c>asm</c> identifier), counting nested blocks.
+    /// </summary>
+    /// <exception cref="FormatException">The token list ends before the block closes.</exception>
+    public static int FindBlockEnd(List<Token> tokens, int openIndex)
+    {
+        ArgumentNullException.ThrowIfNull(tokens);
+        var depth = 0;
+        for (var i = openIndex; i < tokens.Count; i++)
+        {
+            var token = tokens[i];
+            if (token.Kind == TokenKind.Eof)
+            {
+                break;
+            }
+
+            if (token.Kind != TokenKind.Ident)
+            {
+                continue;
+            }
+
+            if (IsBlockOpen(token.Text))
+            {
+                depth++;
+            }
+            else if (token.Text.Equals("end", StringComparison.OrdinalIgnoreCase))
+            {
+                depth--;
+                if (depth == 0)
+                {
+                    return i;
+                }
+            }
+        }
+
+        throw new FormatException($"Unterminated block opened at token {openIndex}.");
+    }
+
+    /// <summary>
+    ///     Skips an anonymous <c>function</c> or <c>procedure</c> whose keyword is at <paramref name="keywordIndex" />:
+    ///     its parameter list, its result type and its <c>begin ... end</c> body. Returns the index after the body.
+    /// </summary>
+    /// <exception cref="FormatException">The routine has no body or the token list ends inside it.</exception>
+    public static int SkipRoutine(List<Token> tokens, int keywordIndex)
+    {
+        ArgumentNullException.ThrowIfNull(tokens);
+        var i = keywordIndex + 1;
+        if (i < tokens.Count && tokens[i].Kind == TokenKind.LParen)
+        {
+            var depth = 0;
+            for (; i < tokens.Count; i++)
+            {
+                if (tokens[i].Kind == TokenKind.LParen)
+                {
+                    depth++;
+                }
+                else if (tokens[i].Kind == TokenKind.RParen)
+                {
+                    depth--;
+                    if (depth == 0)
+                    {
+                        i++;
+                        break;
+                    }
+                }
+                else if (tokens[i].Kind == TokenKind.Eof)
+                {
+                    throw new FormatException("Unterminated routine parameter list.");
+                }
+            }
+        }
+
+        while (i < tokens.Count &&
+               !(tokens[i].Kind == TokenKind.Ident && tokens[i].Text.Equals("begin", StringComparison.OrdinalIgnoreCase)))
+        {
+            if (tokens[i].Kind == TokenKind.Eof)
+            {
+                throw new FormatException("Routine without a body.");
+            }
+
+            i++;
+        }
+
+        return FindBlockEnd(tokens, i) + 1;
     }
 
     private Token Peek => _tokens[_pos];
@@ -56,6 +173,31 @@ public sealed class WbExprParser
     }
 
     private WbValue ParseValue()
+    {
+        var left = ParseTerm();
+        while (_extended && Is(TokenKind.Plus))
+        {
+            Next();
+            left = Add(left, ParseTerm());
+        }
+
+        return left;
+    }
+
+    /// <summary>P3: numbers add, strings concatenate, anything else is a set expression the IR builder resolves.</summary>
+    private static WbValue Add(WbValue left, WbValue right)
+    {
+        return (left, right) switch
+        {
+            (WbNum a, WbNum b) => a.IsFloat || b.IsFloat
+                ? new WbNum((long)(a.FloatValue + b.FloatValue), true, a.FloatValue + b.FloatValue)
+                : new WbNum(a.IntValue + b.IntValue, false, a.IntValue + b.IntValue),
+            (WbStr a, WbStr b) => new WbStr(a.Value + b.Value),
+            _ => new WbSetSum(left, right)
+        };
+    }
+
+    private WbValue ParseTerm()
     {
         var left = ParsePrimary();
         if (!Is(TokenKind.Slash))
@@ -100,13 +242,19 @@ public sealed class WbExprParser
             case TokenKind.Minus:
             {
                 Next();
-                var inner = ParseValue();
+                var inner = ParseTerm();
                 return inner switch
                 {
                     WbNum num => new WbNum(-num.IntValue, num.IsFloat, -num.FloatValue),
                     _ => inner
                 };
             }
+            case TokenKind.Ident when _extended &&
+                                      (Peek.Text.Equals("function", StringComparison.OrdinalIgnoreCase) ||
+                                       Peek.Text.Equals("procedure", StringComparison.OrdinalIgnoreCase)):
+                // P2: an inline anonymous routine (a decider or a callback) is consumed whole and kept opaque.
+                _pos = SkipRoutine(_tokens, _pos);
+                return new WbCallback();
             case TokenKind.Ident:
                 return ParseIdentOrCall();
             default:
@@ -134,6 +282,26 @@ public sealed class WbExprParser
     {
         var name = Next().Text;
 
+        // Pascal literals are case-insensitive. Keep the original dialect's exact spelling behavior
+        // unchanged: only the Starfield walker opts into the extended dialect.
+        if (_extended)
+        {
+            if (name.Equals("nil", StringComparison.OrdinalIgnoreCase))
+            {
+                return new WbNil();
+            }
+
+            if (name.Equals("true", StringComparison.OrdinalIgnoreCase))
+            {
+                return new WbBool(true);
+            }
+
+            if (name.Equals("false", StringComparison.OrdinalIgnoreCase))
+            {
+                return new WbBool(false);
+            }
+        }
+
         switch (name)
         {
             case "nil":
@@ -142,6 +310,11 @@ public sealed class WbExprParser
                 return new WbBool(true);
             case "False":
                 return new WbBool(false);
+        }
+
+        if (_extended && name.Equals("IfThen", StringComparison.OrdinalIgnoreCase) && Is(TokenKind.LParen))
+        {
+            return ParseIfThen(name);
         }
 
         IReadOnlyList<WbValue>? args = null;
@@ -158,6 +331,54 @@ public sealed class WbExprParser
         }
 
         return new WbIdent(name);
+    }
+
+    /// <summary>
+    ///     P6: <c>IfThen(condition, a, b)</c>. The condition is an arbitrary Pascal boolean expression, so it is kept
+    ///     as the raw tokens up to the first comma outside parentheses and brackets; the two arms parse as values.
+    /// </summary>
+    private WbCall ParseIfThen(string name)
+    {
+        Expect(TokenKind.LParen);
+        var condition = new List<Token>();
+        var depth = 0;
+        while (true)
+        {
+            var kind = Peek.Kind;
+            if (kind == TokenKind.Eof)
+            {
+                throw new FormatException("Unterminated IfThen condition.");
+            }
+
+            if (depth == 0 && kind == TokenKind.Comma)
+            {
+                break;
+            }
+
+            if (kind is TokenKind.LParen or TokenKind.LBracket)
+            {
+                depth++;
+            }
+            else if (kind is TokenKind.RParen or TokenKind.RBracket)
+            {
+                if (depth == 0)
+                {
+                    throw new FormatException("IfThen with fewer than three arguments.");
+                }
+
+                depth--;
+            }
+
+            condition.Add(Next());
+        }
+
+        Next(); // the comma after the condition
+        var whenTrue = ParseValue();
+        Expect(TokenKind.Comma);
+        var whenFalse = ParseValue();
+        Expect(TokenKind.RParen);
+        var modifiers = ParseModifiers();
+        return new WbCall(name, [new WbCondition(condition), whenTrue, whenFalse], modifiers);
     }
 
     private List<WbValue> ParseArgs()

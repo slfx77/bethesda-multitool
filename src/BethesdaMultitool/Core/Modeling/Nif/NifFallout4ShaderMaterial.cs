@@ -92,9 +92,9 @@ internal static class NifFallout4ShaderMaterial
 
     /// <summary>The reason recorded for the environment term (Shared proposals X6 and P5).</summary>
     public const string EnvironmentReason =
-        "Fallout4.exe's environment rule (how the cube map, its scale and its mask combine with the lit color) has not " +
-        "been read; Shared's layer Constant and an EnvironmentMask layer could carry the scale and the mask once it is, " +
-        "so the layer is declared without them";
+        "Fallout4.exe's environment rule is Read (docs/formats/fallout4-bslighting-materials-20261029.md, R10), but " +
+        "this reader does not lower it yet: the layer is declared without its scale and its mask, which Shared's " +
+        "layer Constant and an EnvironmentMask layer could carry";
 
     /// <summary>The rule recorded for a lighting material file's precedence (Read, FO4-MATERIALS rules R1 to R6).</summary>
     public const string MaterialFileRule =

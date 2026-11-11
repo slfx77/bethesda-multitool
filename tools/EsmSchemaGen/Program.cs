@@ -12,6 +12,9 @@ if (args.Length == 0)
     Console.WriteLine("         EsmSchemaGen read <wbDefinitionsTES3.pas> <esm>    # decode a real TES3 file");
     Console.WriteLine("         EsmSchemaGen emit <wbDefinitions*.pas> <out.cs> [class]");
     Console.WriteLine("         EsmSchemaGen emit-all <xEdit Core dir> <out dir>");
+    Console.WriteLine("  Starfield (one game; never emit-all, which rewrites the committed schemas):");
+    Console.WriteLine("         EsmSchemaGen emit <Core>/wbDefinitionsSF1.pas " +
+                      "src/BethesdaMultitool/Core/Formats/Esm/RecordModel/Generated/StarfieldSchema.g.cs StarfieldSchema");
     return 0;
 }
 
@@ -44,9 +47,27 @@ Console.WriteLine(
     $"{parser.Builder.Symbols.Count} symbol(s), {parser.Builder.EnumSymbols.Count} enum(s), " +
     $"{parser.Builder.FlagsSymbols.Count} flags(s).");
 
+if (parser.Builder.IsStarfield)
+{
+    var templates = parser.Builder.Templates;
+    Console.WriteLine(
+        $"  templates: {templates.GameFunctionCount} game-file function(s), {templates.CommonFunctionCount} Common " +
+        $"function(s), {templates.ProcedureCount} procedure(s)");
+}
+
 var totalMembers = parser.Records.Sum(r => r.Members.Count);
 var unknownMembers = parser.Records.Sum(r => r.Members.Count(m => m is UnknownMemberDef));
 Console.WriteLine($"  top-level members: {totalMembers}, unknown: {unknownMembers}");
+
+var unresolved = parser.Records.SelectMany(record =>
+    SchemaCoverage.FindUnknownMembers(record, parser.Builder.IsStarfield)).ToList();
+var structural = unresolved.Where(occurrence => !occurrence.DocumentedOpaque).ToList();
+Console.WriteLine($"  recursive unknown members: {structural.Count}, " +
+                  $"documented opaque VMAD members: {unresolved.Count - structural.Count}");
+foreach (var occurrence in structural)
+{
+    Console.WriteLine($"    {occurrence.Path}: {occurrence.Member.CallName}");
+}
 
 if (parser.Builder.UnknownCalls.Count > 0)
 {
@@ -148,7 +169,8 @@ static int RunEmit(string pasPath, string outPath, string? className)
         Directory.CreateDirectory(dir);
     }
 
-    File.WriteAllText(outPath, SchemaEmitter.EmitGame(name, parser.Records));
+    File.WriteAllText(outPath, SchemaEmitter.EmitGame(name, parser.Records,
+        factorMembers: parser.Builder.IsStarfield));
     Console.WriteLine($"Emitted {parser.Records.Count} record(s) as {name} -> {outPath}");
     return 0;
 }
@@ -161,7 +183,7 @@ static int RunEmitAll(string coreDir, string outDir)
     [
         ("TES3", "Tes3Schema"), ("TES4", "OblivionSchema"), ("FO3", "Fallout3Schema"),
         ("FNV", "FalloutNvSchema"), ("TES5", "SkyrimSchema"), ("FO4", "Fallout4Schema"),
-        ("FO76", "Fallout76Schema")
+        ("FO76", "Fallout76Schema"), ("SF1", "StarfieldSchema")
     ];
 
     foreach (var (suffix, cls) in games)
@@ -174,7 +196,8 @@ static int RunEmitAll(string coreDir, string outDir)
         }
 
         var parser = DefinitionsFileParser.LoadWithCommon(pas);
-        File.WriteAllText(Path.Combine(outDir, $"{cls}.g.cs"), SchemaEmitter.EmitGame(cls, parser.Records));
+        File.WriteAllText(Path.Combine(outDir, $"{cls}.g.cs"), SchemaEmitter.EmitGame(cls, parser.Records,
+            factorMembers: parser.Builder.IsStarfield));
         Console.WriteLine($"  {suffix}: {parser.Records.Count} records -> {cls}.g.cs");
     }
 
@@ -194,6 +217,7 @@ static string ClassNameFor(string pasPath)
         "TES5" => "SkyrimSchema",
         "FO4" => "Fallout4Schema",
         "FO76" => "Fallout76Schema",
+        "SF1" => "StarfieldSchema",
         _ => suffix + "Schema"
     };
 }

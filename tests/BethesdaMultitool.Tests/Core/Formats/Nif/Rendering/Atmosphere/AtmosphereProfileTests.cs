@@ -71,17 +71,39 @@ public sealed class AtmosphereProfileTests
     }
 
     /// <summary>
-    ///     Only Oblivion reads fDaytimeColorExtension from the load order (Setting 0xB36668; OB-SKYHDR C20). Skyrim,
-    ///     FO4 and New Vegas keep the recovered 0.5 h constant. Near miss: Skyrim reading an authored 1.0.
+    ///     Oblivion (Setting 0xB36668; OB-SKYHDR C20) and Fallout 4 (GameSetting, Fallout4.esm 2.0; FO4-NIGHT K1, owner
+    ///     call 7.1 (a)) read fDaytimeColorExtension from the load order. Skyrim and New Vegas keep the recovered 0.5 h
+    ///     constant, and Fallout 76 does not widen at all. Near miss: Skyrim reading an authored 1.0.
     /// </summary>
     [Fact]
-    public void AuthoredDaytimeColorExtension_IsOblivionOnly()
+    public void AuthoredDaytimeColorExtension_IsOblivionAndFallout4()
     {
         var authored = Enum.GetValues<BethesdaGame>()
             .Where(g => AtmosphereProfile.ForGame(g).UsesAuthoredDaytimeColorExtension)
             .ToArray();
-        Assert.Equal([BethesdaGame.Oblivion], authored);
+        Assert.Equal([BethesdaGame.Oblivion, BethesdaGame.Fallout4], authored);
         Assert.False(AtmosphereProfile.ForGame(BethesdaGame.Skyrim).UsesAuthoredDaytimeColorExtension);
+        Assert.False(AtmosphereProfile.ForGame(BethesdaGame.Fallout76).UsesAuthoredDaytimeColorExtension);
+    }
+
+    /// <summary>
+    ///     FO4-NIGHT C9, C11 (design review DR-13: two data for two read rules): only Fallout 4's IMGS band schedule
+    ///     takes the extended color windows, and only Fallout 4 falls back to DefaultImageSpace 0x167 for a missing
+    ///     band. Near miss: Fallout 76, which shares Fallout 4's record layout, has neither.
+    /// </summary>
+    [Fact]
+    public void ImageSpaceBandRules_AreFallout4Only()
+    {
+        var windows = Enum.GetValues<BethesdaGame>()
+            .Where(g => AtmosphereProfile.ForGame(g).ImageSpaceBandsUseColorWindows)
+            .ToArray();
+        Assert.Equal([BethesdaGame.Fallout4], windows);
+        var fallbacks = Enum.GetValues<BethesdaGame>()
+            .Where(g => AtmosphereProfile.ForGame(g).ImageSpaceBandFallbackFormId is not null)
+            .ToArray();
+        Assert.Equal([BethesdaGame.Fallout4], fallbacks);
+        Assert.Equal(0x00000167u, AtmosphereProfile.ForGame(BethesdaGame.Fallout4).ImageSpaceBandFallbackFormId);
+        Assert.Null(AtmosphereProfile.ForGame(BethesdaGame.Fallout76).ImageSpaceBandFallbackFormId);
     }
 
     [Fact]

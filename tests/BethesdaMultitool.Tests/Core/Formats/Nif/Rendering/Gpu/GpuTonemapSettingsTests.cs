@@ -230,6 +230,8 @@ public sealed class GpuTonemapSettingsTests
     [InlineData(true, (int)GpuTonemapMode.EngineFo3Fnv, true, 0f, true, true, false)]
     [InlineData(true, (int)GpuTonemapMode.CreationModern, true, 1f, false, true, false)]
     [InlineData(true, (int)GpuTonemapMode.EngineSkyrim, true, 1f, true, true, true)]
+    // Fallout 4's read stage reduces and adapts but never schedules the classic bloom graph (FO4-NIGHT SA-3).
+    [InlineData(true, (int)GpuTonemapMode.EngineFallout4, true, 1f, true, true, false)]
     [InlineData(true, (int)GpuTonemapMode.CinematicFo3Fnv, true, 1f, false, false, false)]
     // ClassicSdrBloom schedules the full classic chain (the bright pass thresholds against the
     // adapted average) even though its composite is an SDR clamp.
@@ -435,6 +437,11 @@ public sealed class GpuTonemapSettingsTests
             settings, game, hdrActive, isInterior), 6);
     }
 
+    /// <summary>
+    ///     A Fallout 4-family IMGS keeps its raw scene sunlight multiplier under a display-operator override for Fallout
+    ///     76 (FO4-NIGHT R8 leaves Fallout 76 unchanged). Fallout 4 itself now encodes it for its gamma scene: design
+    ///     review DR-01 moved that expectation to <see cref="SceneScales_Fallout4EncodesSunAndSky" />.
+    /// </summary>
     [Fact]
     public void ResolveSceneSunlightScale_ModernFamilySurvivesDisplayOperatorOverride()
     {
@@ -445,7 +452,72 @@ public sealed class GpuTonemapSettingsTests
         };
 
         Assert.Equal(2.5f, GpuTonemapSettings.ResolveSceneSunlightScale(
-            settings, BethesdaGame.Fallout4, true, true));
+            settings, BethesdaGame.Fallout76, true, true));
+    }
+
+    /// <summary>
+    ///     FO4-NIGHT R8: Fallout 4's HDR[6] (GeometrySetupConstantDirectionalLight's powf(c, 2.2) x HDR[6], C13) and
+    ///     HDR[7] (owner call 7.2 (a)) enter BMT's gamma scene encoded, so the composite's 2.2 decode multiplies the
+    ///     linear light and sky by the authored values, whatever the display operator. Near misses: the raw 4.5, which
+    ///     the decode would turn into 27x linear, and the former test's raw 2.5 for Fallout 4 (now 1.5166; DR-01).
+    ///     Fallout 76 with the same family keeps the raw values; HDR off is neutral.
+    /// </summary>
+    [Fact]
+    public void SceneScales_Fallout4EncodesSunAndSky()
+    {
+        var engine = GpuTonemapSettings.Fallout4EngineDefaults with { SunlightScale = 4.5f, SkyScale = 3f };
+        var gammaOverride = engine with { Mode = GpuTonemapMode.GammaAces };
+        var expectedSun = MathF.Pow(4.5f, 1f / 2.2f);
+        var expectedSky = MathF.Pow(3f, 1f / 2.2f);
+        Assert.Equal(1.98f, expectedSun, 2);
+        Assert.Equal(1.6477f, expectedSky, 4);
+
+        foreach (var settings in new[] { engine, gammaOverride })
+        {
+            var sun = GpuTonemapSettings.ResolveSceneSunlightScale(settings, BethesdaGame.Fallout4, true, false);
+            Assert.Equal(expectedSun, sun, 6);
+            Assert.Equal(expectedSun, GpuTonemapSettings.ResolveSceneSunlightScale(
+                settings, BethesdaGame.Fallout4, true, true), 6);
+            Assert.NotEqual(4.5f, sun);
+            Assert.Equal(new SceneSkyColorTransform(expectedSky, 0f),
+                GpuTonemapSettings.ResolveSceneSkyColorTransform(settings, BethesdaGame.Fallout4, true, false));
+
+            // Fallout 4 grass draws through the shared reference path, lit by the sun term above, and reads no grass
+            // scale, so the grass scale stays HEAD's neutral 1 (final verification F1). Near miss: the encoded sun.
+            Assert.Equal(1f, GpuTonemapSettings.ResolveSceneGrassScale(settings, BethesdaGame.Fallout4, true, false));
+        }
+
+        var former = GpuTonemapSettings.ModernNeutralDefaults(ImageSpaceModernFamily.Fallout4) with
+        {
+            Mode = GpuTonemapMode.GammaAces,
+            SunlightScale = 2.5f
+        };
+        var formerSun = GpuTonemapSettings.ResolveSceneSunlightScale(former, BethesdaGame.Fallout4, true, true);
+        Assert.Equal(1.5166f, formerSun, 4);
+        Assert.NotEqual(2.5f, formerSun);
+
+        // Review PB-02 (SA-10): an IMGS picked whole with an authored SkyScale of 0 (19 of Fallout4.esm's 292 HNAM
+        // IMGS) draws the sky at 1. Near miss: the plain encoded multiplier's 0, a black sky.
+        var zeroSky = engine with { SkyScale = 0f };
+        var zeroTransform = GpuTonemapSettings.ResolveSceneSkyColorTransform(
+            zeroSky, BethesdaGame.Fallout4, true, false);
+        Assert.Equal(new SceneSkyColorTransform(1f, 0f), zeroTransform);
+        Assert.NotEqual(new SceneSkyColorTransform(0f, 0f), zeroTransform);
+        Assert.Equal(0.25f, GpuTonemapSettings.SubstituteFallout4ZeroSkyScale(0.25f));
+
+        var fallout76 = GpuTonemapSettings.ModernNeutralDefaults(ImageSpaceModernFamily.Fallout4) with
+        {
+            SunlightScale = 4.5f,
+            SkyScale = 3f
+        };
+        Assert.Equal(4.5f, GpuTonemapSettings.ResolveSceneSunlightScale(
+            fallout76, BethesdaGame.Fallout76, true, false));
+        Assert.Equal(new SceneSkyColorTransform(3f, 0f),
+            GpuTonemapSettings.ResolveSceneSkyColorTransform(fallout76, BethesdaGame.Fallout76, true, false));
+
+        Assert.Equal(1f, GpuTonemapSettings.ResolveSceneSunlightScale(engine, BethesdaGame.Fallout4, false, false));
+        Assert.Equal(SceneSkyColorTransform.Identity,
+            GpuTonemapSettings.ResolveSceneSkyColorTransform(engine, BethesdaGame.Fallout4, false, false));
     }
 
     [Fact]
@@ -565,6 +637,7 @@ public sealed class GpuTonemapSettingsTests
     [InlineData(BethesdaGame.Fallout3, (int)GpuTonemapMode.EngineFo3Fnv, true)]
     [InlineData(BethesdaGame.Oblivion, (int)GpuTonemapMode.EngineFo3Fnv, true)]
     [InlineData(BethesdaGame.Skyrim, (int)GpuTonemapMode.EngineSkyrim, true)]
+    [InlineData(BethesdaGame.Fallout4, (int)GpuTonemapMode.EngineFallout4, false)]
     [InlineData(BethesdaGame.Morrowind, (int)GpuTonemapMode.LegacyClamp, false)]
     public void ForGame_BloomFollowsEngineMode(BethesdaGame game, int expectedMode, bool expectedBloom)
     {
@@ -667,36 +740,131 @@ public sealed class GpuTonemapSettingsTests
         }
     }
 
+    /// <summary>
+    ///     FO4-NIGHT R1: Fallout 4 always draws its read ImageSpaceEffectHDR stage with DefaultImageSpace 0x167's
+    ///     values, exteriors and interiors alike, whatever FALLOUT_VIEWER_MODERN_IMAGESPACE says, and bloom stays off
+    ///     even under FALLOUT_VIEWER_BLOOM=1. Fallout 76 keeps GammaAces unless the variable opts it into
+    ///     CreationModern (owner call 7.3). Near miss: HEAD's GammaAces for Fallout 4.
+    /// </summary>
     [Fact]
-    public void ModernPipeline_Fallout4IsOptInWhileSkyrimUsesRecoveredRetailRoute()
+    public void Fallout4UsesTheEngineStage_Fallout76KeepsTheModernOptIn()
     {
         var previous = Environment.GetEnvironmentVariable("FALLOUT_VIEWER_MODERN_IMAGESPACE");
         var previousTonemap = Environment.GetEnvironmentVariable("FALLOUT_VIEWER_TONEMAP");
+        var previousBloom = Environment.GetEnvironmentVariable("FALLOUT_VIEWER_BLOOM");
         try
         {
             Environment.SetEnvironmentVariable("FALLOUT_VIEWER_MODERN_IMAGESPACE", null);
             Environment.SetEnvironmentVariable("FALLOUT_VIEWER_TONEMAP", null);
+            Environment.SetEnvironmentVariable("FALLOUT_VIEWER_BLOOM", null);
             var skyrimDefault = GpuTonemapSettings.ForGame(BethesdaGame.Skyrim);
             Assert.Equal(GpuTonemapMode.EngineSkyrim, skyrimDefault.Mode);
             Assert.Equal(ImageSpaceModernFamily.Skyrim, skyrimDefault.ModernFamily);
             Assert.True(skyrimDefault.BloomEnabled);
-            Assert.Equal(GpuTonemapMode.GammaAces, GpuTonemapSettings.ForGame(BethesdaGame.Fallout4).Mode);
-            Assert.Null(GpuTonemapSettings.ForGame(BethesdaGame.Fallout4).ModernFamily);
+            AssertFallout4EngineDefaults(GpuTonemapSettings.ForGame(BethesdaGame.Fallout4));
+            AssertFallout4EngineDefaults(GpuTonemapSettings.ForGame(BethesdaGame.Fallout4, interior: true));
+            Assert.NotEqual(GpuTonemapMode.GammaAces, GpuTonemapSettings.ForGame(BethesdaGame.Fallout4).Mode);
+            var fallout76Default = GpuTonemapSettings.ForGame(BethesdaGame.Fallout76);
+            Assert.Equal(GpuTonemapMode.GammaAces, fallout76Default.Mode);
+            Assert.Null(fallout76Default.ModernFamily);
+
             Environment.SetEnvironmentVariable("FALLOUT_VIEWER_MODERN_IMAGESPACE", "1");
             var skyrimEnabled = GpuTonemapSettings.ForGame(BethesdaGame.Skyrim);
             Assert.Equal(GpuTonemapMode.EngineSkyrim, skyrimEnabled.Mode);
             Assert.Equal(ImageSpaceModernFamily.Skyrim, skyrimEnabled.ModernFamily);
             Assert.True(skyrimEnabled.BloomEnabled);
-            var enabled = GpuTonemapSettings.ForGame(BethesdaGame.Fallout4);
-            Assert.Equal(GpuTonemapMode.CreationModern, enabled.Mode);
-            Assert.Equal(ImageSpaceModernFamily.Fallout4, enabled.ModernFamily);
-            Assert.False(enabled.BloomEnabled); // modern bloom topology is not borrowed from FNV
+            AssertFallout4EngineDefaults(GpuTonemapSettings.ForGame(BethesdaGame.Fallout4));
+            var fallout76Enabled = GpuTonemapSettings.ForGame(BethesdaGame.Fallout76);
+            Assert.Equal(GpuTonemapMode.CreationModern, fallout76Enabled.Mode);
+            Assert.Equal(ImageSpaceModernFamily.Fallout4, fallout76Enabled.ModernFamily);
+            Assert.False(fallout76Enabled.BloomEnabled); // modern bloom topology is not borrowed from FNV
+
+            Environment.SetEnvironmentVariable("FALLOUT_VIEWER_BLOOM", "1");
+            Assert.False(GpuTonemapSettings.ForGame(BethesdaGame.Fallout4).BloomEnabled);
         }
         finally
         {
             Environment.SetEnvironmentVariable("FALLOUT_VIEWER_MODERN_IMAGESPACE", previous);
             Environment.SetEnvironmentVariable("FALLOUT_VIEWER_TONEMAP", previousTonemap);
+            Environment.SetEnvironmentVariable("FALLOUT_VIEWER_BLOOM", previousBloom);
         }
+    }
+
+    /// <summary>
+    ///     FO4-NIGHT R3: the frame's AdaptFactor is k = 1 - powf(1 - 0.01 speed, 30 dt) (C4): speed 3 at 1/60 s gives
+    ///     0x3C77A180 (design/vectors.txt), within 1 ulp of powf. Near misses: the CreationModern snap (1) and the
+    ///     FO3/FNV factor speed^clamp(15 dt) (0.99975 for a clamped speed). dt 0, negative or NaN holds the history.
+    /// </summary>
+    [Fact]
+    public void ResolvePerFrameAdaptation_Fallout4UsesThePowfFactor()
+    {
+        var settings = GpuTonemapSettings.Fallout4EngineDefaults with { EyeAdaptSpeed = 3f };
+
+        var resolved = GpuTonemapSettings.ResolvePerFrameAdaptation(settings, 1f / 60f);
+
+        Assert.InRange(BitConverter.SingleToInt32Bits(resolved.AdaptFactor), 0x3C77A17F, 0x3C77A181);
+        Assert.Equal(Fallout4ImageSpaceReference.ResolveAdaptationFactor(3f, 1f / 60f), resolved.AdaptFactor);
+        Assert.NotEqual(1f, resolved.AdaptFactor);
+        Assert.True(resolved.AdaptFactor < 0.02f);
+        Assert.Equal(0f, GpuTonemapSettings.ResolvePerFrameAdaptation(settings, 0f).AdaptFactor);
+        Assert.Equal(0f, GpuTonemapSettings.ResolvePerFrameAdaptation(settings, -1f).AdaptFactor);
+        Assert.Equal(0f, GpuTonemapSettings.ResolvePerFrameAdaptation(settings, float.NaN).AdaptFactor);
+    }
+
+    /// <summary>
+    ///     Design review DR-03: the GUI's Hdr state keeps Fallout 4's engine stage without bloom, and the Sdr state is
+    ///     LegacyClamp (Fallout 4 has no standalone cinematic effect). The Hdr branch keeps an authored bloom flag, so
+    ///     the guarantee is the mode's traits: EngineFallout4 never schedules bloom. Near miss: EngineSkyrim with the
+    ///     same flags does.
+    /// </summary>
+    [Fact]
+    public void Fallout4EngineDefaults_FinalizeKeepsTheEngineStageWithoutBloom()
+    {
+        const ulong historyKey = 0x0F04;
+        var defaults = GpuTonemapSettings.Fallout4EngineDefaults;
+
+        var hdr = GpuTonemapSettings.FinalizeViewerPostProcessing(
+            defaults, BethesdaGame.Fallout4, GpuTonemapGuiMode.Hdr, true, null, true, historyKey);
+        Assert.Equal(GpuTonemapMode.EngineFallout4, hdr.Mode);
+        Assert.False(hdr.BloomEnabled);
+        Assert.Equal(historyKey, hdr.HistoryKey);
+
+        var sdr = GpuTonemapSettings.FinalizeViewerPostProcessing(
+            defaults, BethesdaGame.Fallout4, GpuTonemapGuiMode.Sdr, true, null, true, historyKey);
+        Assert.Equal(GpuTonemapMode.LegacyClamp, sdr.Mode);
+        Assert.False(sdr.BloomEnabled);
+
+        var authoredBloom = GpuTonemapSettings.FinalizeViewerPostProcessing(
+            defaults with { BloomEnabled = true, BrightScale = 1f },
+            BethesdaGame.Fallout4, GpuTonemapGuiMode.Hdr, true, null, true, historyKey);
+        Assert.True(authoredBloom.BloomEnabled);
+        var plan = GpuTonemapExecutionPlan.Create(
+            true, authoredBloom.Mode, authoredBloom.BloomEnabled, authoredBloom.BrightScale);
+        Assert.True(plan.EngineMode);
+        Assert.True(plan.AdaptiveMode);
+        Assert.False(plan.BloomActive);
+        Assert.True(GpuTonemapExecutionPlan.Create(true, GpuTonemapMode.EngineSkyrim, true, 1f).BloomActive);
+    }
+
+    private static void AssertFallout4EngineDefaults(GpuTonemapSettings settings)
+    {
+        Assert.Equal(GpuTonemapMode.EngineFallout4, settings.Mode);
+        Assert.Equal(ImageSpaceModernFamily.Fallout4, settings.ModernFamily);
+        Assert.False(settings.BloomEnabled);
+        // DefaultImageSpace 0x167 (Fallout4.esm): HNAM 2, 0.02, 0.33, 0.1, 5, 1, 1, 0, 0.18; CNAM 1/1/1; tint amount 0.
+        Assert.Equal(2f, settings.EyeAdaptSpeed);
+        Assert.Equal(0.02f, settings.TonemapE);
+        Assert.Equal(0.33f, settings.BrightClamp);
+        Assert.Equal(0.1f, settings.BrightScale);
+        Assert.Equal(5f, settings.AutoExposureMax);
+        Assert.Equal(1f, settings.AutoExposureMin);
+        Assert.Equal(1f, settings.SunlightScale);
+        Assert.Equal(1f, settings.SkyScale); // SA-10: not the record's 0
+        Assert.Equal(0.18f, settings.MiddleGray);
+        Assert.Equal(1f, settings.Saturation);
+        Assert.Equal(1f, settings.Brightness);
+        Assert.Equal(1f, settings.Contrast);
+        Assert.Equal(0f, settings.TintAmount);
     }
 
     /// <summary>
