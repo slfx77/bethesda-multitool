@@ -20,6 +20,10 @@ namespace BethesdaMultitool.Core.Formats.Nif.Materials;
 ///     5 = env mask, 6 = specular, 7 = wrinkles, 8 = reflectance, 9 = lighting).
 /// </summary>
 /// <remarks>
+///     Fallout 4 (version 2) field roles are Read (FO4-MATERIALS: C11's emulated BSShaderData::LoadBinary, the
+///     precedence in <see cref="Fallout4MaterialPrecedence" />; docs/formats/fallout4-bslighting-materials-20261029.md).
+///     The non-gradient Fallout 4 lighting map reads string 3 and discards it: Fallout4.exe puts it in engine slot 3 (the
+///     lookup texture), never the environment cube (C13, K8).
 ///     The scalar properties carry fo76utils' guards (clamps to 0..1, 0..8 or -256..256), which the renderer
 ///     relies on. Cut-2 package K6: the model reader carries authored values instead, so the parser also keeps
 ///     each guarded scalar exactly as stored in a <c>Stored*</c> property, read at the same offset in the same
@@ -295,6 +299,43 @@ public sealed class BgsmMaterial
     /// <summary>Emissive scale (0–8).</summary>
     public float EmissiveScale { get; private set; }
 
+    /// <summary>
+    ///     The nine texture strings of a Fallout 4 (version 2) lighting file in file order, each exactly as stored
+    ///     (trimmed at its first NUL; empty for an empty string), or an empty list for any other file or a table that
+    ///     does not fit. Fallout4.exe puts string i in engine slot [0, 1, 7, 3, 4, 2, 6, 5, 8][i] (C13; FO4-MATERIALS).
+    /// </summary>
+    public IReadOnlyList<string> Fallout4TextureStrings { get; private set; } = [];
+
+    /// <summary>File byte 57, the environment-mapping enable, as stored (Fallout 4 lighting files; FO4-MATERIALS C11).</summary>
+    public bool StoredEnvironmentEnabled { get; private set; }
+
+    /// <summary>
+    ///     The f32 at file byte 58, the environment scale, read whatever byte 57 says (Fallout 4 lighting files;
+    ///     FO4-MATERIALS C11). <see cref="EnvironmentMapScale" /> keeps fo76utils' product for Fallout 76's route.
+    /// </summary>
+    public float StoredEnvironmentScale { get; private set; }
+
+    /// <summary>The editor alpha-reference byte (strings end + 0): NiAlphaProperty bit 15 (FO4-MATERIALS R3).</summary>
+    public bool StoredEditorAlphaReference { get; private set; }
+
+    /// <summary>The rim-lighting byte (strings end + 1), as stored.</summary>
+    public bool StoredRimLighting { get; private set; }
+
+    /// <summary>The rim power (strings end + 2), as stored.</summary>
+    public float StoredRimPower { get; private set; }
+
+    /// <summary>The backlight power (strings end + 6), as stored: the light pass's back-light weight (FO4-MATERIALS R6).</summary>
+    public float StoredBackLightPower { get; private set; }
+
+    /// <summary>The subsurface-lighting byte (strings end + 10), as stored.</summary>
+    public bool StoredSubsurfaceLighting { get; private set; }
+
+    /// <summary>The subsurface rolloff (strings end + 11), as stored; Fallout4.exe writes 0 when the byte is clear (K1).</summary>
+    public float StoredSubsurfaceRolloff { get; private set; }
+
+    /// <summary>The fresnel power (strings end + 36), as stored. The deferred light pass uses a literal F0 0.2 instead.</summary>
+    public float StoredFresnelPower { get; private set; }
+
     /// <summary>Texture path for an arbitrary slot (0–9), or null.</summary>
     public string? GetTexturePath(int slot)
     {
@@ -341,7 +382,9 @@ public sealed class BgsmMaterial
             }
             else
             {
-                texturePathMap = gradient ? 0x0000000F7F243610UL : 0x0000000F7F244610UL;
+                // FO4-MATERIALS K8: string 3 is the lookup texture (engine slot 3), never the environment cube. The
+                // non-gradient map reads it and discards it (nibble F) instead of sending it to slot 4.
+                texturePathMap = gradient ? 0x0000000F7F243610UL : 0x0000000F7F24F610UL;
             }
 
             pos = 63;
@@ -376,6 +419,13 @@ public sealed class BgsmMaterial
         material.UvScale = new Vector2(
             ReadClamped(data, 20, -256f, 256f), ReadClamped(data, 24, -256f, 256f));
         material.ReadAlphaBlock(data);
+        if (isFallout4 && !isEffect)
+        {
+            material.ReadFallout4TextureStrings(data, pos);
+            material.StoredEnvironmentEnabled = data[57] != 0;
+            material.StoredEnvironmentScale = BinaryPrimitives.ReadSingleLittleEndian(data.AsSpan(58));
+        }
+
         var endPos = material.ReadTexturePaths(data, pos, texturePathMap);
         if (isEffect)
         {
@@ -455,6 +505,18 @@ public sealed class BgsmMaterial
         EmissiveColor = Vector3.Zero;
         EmissiveScale = 0f;
 
+        if (isFallout4 && pos + 15 <= data.Length)
+        {
+            // FO4-MATERIALS C11 (Emulated): editor alpha reference +0, rim lighting +1, rim power +2, backlight +6,
+            // subsurface lighting +10, subsurface rolloff +11, read before the 15 bytes are skipped.
+            StoredEditorAlphaReference = data[pos] != 0;
+            StoredRimLighting = data[pos + 1] != 0;
+            StoredRimPower = BinaryPrimitives.ReadSingleLittleEndian(data.AsSpan(pos + 2));
+            StoredBackLightPower = BinaryPrimitives.ReadSingleLittleEndian(data.AsSpan(pos + 6));
+            StoredSubsurfaceLighting = data[pos + 10] != 0;
+            StoredSubsurfaceRolloff = BinaryPrimitives.ReadSingleLittleEndian(data.AsSpan(pos + 11));
+        }
+
         pos += isFallout4 ? 15 : 24;
         if (pos + 21 > data.Length)
         {
@@ -475,6 +537,11 @@ public sealed class BgsmMaterial
         StoredSmoothness = BinaryPrimitives.ReadSingleLittleEndian(data.AsSpan(pos));
         var smoothness = Math.Clamp(StoredSmoothness, 0f, 8f);
         pos += 4;
+        if (isFallout4 && pos + 4 <= data.Length)
+        {
+            StoredFresnelPower = BinaryPrimitives.ReadSingleLittleEndian(data.AsSpan(pos));
+        }
+
         // The RAW strength as read — fo76utils computes envMapScale before the specular-enable
         // normalization below, so a specular-disabled material can still reflect.
         EnvironmentMapScale = Math.Min(envScale * strength, 8f);
@@ -715,6 +782,35 @@ public sealed class BgsmMaterial
         }
 
         return pos;
+    }
+
+    /// <summary>
+    ///     Records the nine Fallout 4 lighting strings in file order (FO4-MATERIALS; C12's layout: u32 length then the
+    ///     bytes, nine times from byte 63). Leaves <see cref="Fallout4TextureStrings" /> empty when the table does not
+    ///     fit.
+    /// </summary>
+    private void ReadFallout4TextureStrings(byte[] data, int pos)
+    {
+        var strings = new string[9];
+        for (var i = 0; i < strings.Length; i++)
+        {
+            if (pos + 4 > data.Length)
+            {
+                return;
+            }
+
+            var length = BinaryPrimitives.ReadUInt32LittleEndian(data.AsSpan(pos));
+            pos += 4;
+            if (length > (uint)(data.Length - pos))
+            {
+                return;
+            }
+
+            strings[i] = ReadPath(data, pos, (int)length);
+            pos += (int)length;
+        }
+
+        Fallout4TextureStrings = Array.AsReadOnly(strings);
     }
 
     private static string ReadPath(byte[] data, int pos, int length)

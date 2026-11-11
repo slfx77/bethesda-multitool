@@ -43,6 +43,34 @@ internal static class NifGeometryExtractor
     private static readonly bool DropDiagnosticsEnabled =
         Environment.GetEnvironmentVariable("FALLOUT_VIEWER_NIF_DROP_DIAG") == "1";
 
+    /// <summary>
+    ///     A regular (non-effect) BGSM's additive emission: the slot-2 glow path and emissive color x scale, when the
+    ///     material's emission is on and the product is finite, non-negative and not black.
+    /// </summary>
+    private static bool TryResolveBgsmEmission(BgsmMaterial bgsm, out string? glowPath, out Vector3 emission)
+    {
+        var emissiveScale = bgsm.EmissiveScale;
+        var effectiveEmission = bgsm.EmissiveColor * emissiveScale;
+        if (bgsm.EmissiveEnabled &&
+            float.IsFinite(emissiveScale) && emissiveScale > 0f &&
+            float.IsFinite(effectiveEmission.X) &&
+            float.IsFinite(effectiveEmission.Y) &&
+            float.IsFinite(effectiveEmission.Z) &&
+            effectiveEmission.X >= 0f && effectiveEmission.Y >= 0f &&
+            effectiveEmission.Z >= 0f &&
+            (effectiveEmission.X > 0f || effectiveEmission.Y > 0f ||
+             effectiveEmission.Z > 0f))
+        {
+            glowPath = bgsm.GetTexturePath(2);
+            emission = effectiveEmission;
+            return true;
+        }
+
+        glowPath = null;
+        emission = Vector3.Zero;
+        return false;
+    }
+
     private static void LogShapeDrop(byte[] data, NifInfo nif, int shapeIndex, string reason)
     {
         if (!DropDiagnosticsEnabled)
@@ -467,6 +495,7 @@ internal static class NifGeometryExtractor
             SkyObjectType? skyType = null;
             ushort? tes3ZBufferFlags = null;
             List<int>? propRefs = null;
+            Fallout4ResolvedLightingMaterial? fallout4Material = null;
             if (shapePropertyMap.TryGetValue(shapeIndex, out propRefs))
             {
                 // Shader metadata drives vertex color modulation, emissive, and eye envmap flags
@@ -700,12 +729,18 @@ internal static class NifGeometryExtractor
                 // its leaf cards. Also expand the material's texture slots to their real .dds paths:
                 // the normal map (slot 1) otherwise never reaches the submesh (the material path rode in
                 // the diffuse slot only) — this is what enables FO4 bump mapping downstream.
-                var materialPath = shaderMetadata?.MaterialPath
-                                   ?? (diffusePath is not null &&
-                                       (diffusePath.EndsWith(".bgsm", StringComparison.OrdinalIgnoreCase) ||
-                                        diffusePath.EndsWith(".bgem", StringComparison.OrdinalIgnoreCase))
-                                       ? diffusePath
-                                       : null);
+                // FO4-MATERIALS: a Fallout 4 BSLightingShaderProperty binds its material by Fallout4.exe's rule (R1):
+                // the raw Name, no extension test, through BSResource::PrepareName. Only with a texture resolver: the
+                // resolver-less callers (sky loaders, deferred material readers) keep the earlier route.
+                var fallout4Facts = textureResolver is not null ? shaderMetadata?.Fallout4Lighting : null;
+                var materialPath = fallout4Facts is not null
+                    ? Fallout4MaterialName.Prepare(fallout4Facts.MaterialName)
+                    : shaderMetadata?.MaterialPath
+                      ?? (diffusePath is not null &&
+                          (diffusePath.EndsWith(".bgsm", StringComparison.OrdinalIgnoreCase) ||
+                           diffusePath.EndsWith(".bgem", StringComparison.OrdinalIgnoreCase))
+                          ? diffusePath
+                          : null);
                 BgsmMaterial? externalMaterial = null;
 
                 // FO4/FO76 MSWP material swap (REFR XMSP): substitute the placement's replacement
@@ -769,7 +804,75 @@ internal static class NifGeometryExtractor
                         ref materialAlpha);
                 }
 
-                if (materialPath is not null && textureResolver?.TryGetMaterial(materialPath) is { } bgsm)
+                var resolvedMaterial = materialPath is not null ? textureResolver?.TryGetMaterial(materialPath) : null;
+                if (fallout4Facts is not null && resolvedMaterial is not { IsEffect: true })
+                {
+                    // FO4-MATERIALS rules R2 to R6 and R11 (Fallout4MaterialPrecedence): the material file's WHOLE
+                    // texture set with engine defaults (no per-slot block fallback), the alpha property it creates,
+                    // edits or removes, the shaders' a < t test (its byte form here, the float t carried by the decoder),
+                    // its opacity and flag bits REPLACING the block's, and the light-pass scalars.
+                    var fallout4 = Fallout4MaterialPrecedence.Resolve(fallout4Facts, resolvedMaterial, materialPath);
+                    fallout4Material = fallout4;
+                    externalMaterial = resolvedMaterial;
+                    if (fallout4.HasMaterial)
+                    {
+                        var alpha = fallout4.Alpha.State;
+                        hasAlphaBlend = alpha?.BlendEnabled ?? false;
+                        hasAlphaTest = alpha?.TestEnabled ?? false;
+                        srcBlendMode = alpha?.SourceFactor ?? (byte)6;
+                        dstBlendMode = alpha?.DestinationFactor ?? (byte)7;
+                        isDoubleSided = fallout4.IsDoubleSided;
+                        isDecal = fallout4.IsDecal;
+                    }
+
+                    // C24: the shaders discard a < t whatever the stored function. The submesh carries its exact
+                    // 8-bit form, GREATER against the largest discarded byte, for the byte consumers (CPU rasterizer,
+                    // alpha classifier, GLB packer; review PB-2); the D3D12 decoder compares GEQUAL against the float t.
+                    alphaTestFunction = 4;
+                    alphaTestThreshold = Fallout4MaterialPrecedence.AlphaTestGreaterThreshold(
+                        fallout4.Alpha.State?.Threshold ?? (byte)0);
+                    materialAlpha = fallout4.Opacity;
+                    diffusePath = fallout4.Slot(0);
+                    normalMapPath = fallout4.Slot(1);
+                    // With the switch off constant 1.y is 0, so the mask (and the environment weight) is 0 whatever
+                    // _s holds: the map is not bound then, which draws the same pixels.
+                    specularMapPath = fallout4.SpecularScale > 0f ? fallout4.Slot(7) : null;
+                    if (fallout4.EnvironmentEnabled && fallout4.EnvironmentCubePath is { } cubePath)
+                    {
+                        environmentMapPath = cubePath;
+                        environmentMapScale = fallout4.EnvironmentScale;
+                        environmentMapSmoothness = fallout4.Smoothness;
+                    }
+
+                    staticUvOffset = fallout4.UvOffset;
+                    staticUvScale = fallout4.UvScale;
+                    if (fallout4.WrapU is { } wrapU)
+                    {
+                        clampTextureU = !wrapU;
+                    }
+
+                    if (fallout4.WrapV is { } wrapV)
+                    {
+                        clampTextureV = !wrapV;
+                    }
+
+                    if (resolvedMaterial is { } fallout4File)
+                    {
+                        if (TryResolveBgsmEmission(fallout4File, out var glowPath, out var emission))
+                        {
+                            bgsmGlowMapTexturePath = glowPath;
+                            bgsmEmissionColor = emission;
+                        }
+
+                        // R11: the palette lookup keeps BMT's gradient gate (file byte 62; Inferred).
+                        if (!string.IsNullOrEmpty(fallout4File.GradientMap))
+                        {
+                            gradientMapPath = fallout4File.GradientMap;
+                            gradientMapV = fallout4File.GradientMapV;
+                        }
+                    }
+                }
+                else if (resolvedMaterial is { } bgsm)
                 {
                     externalMaterial = bgsm;
                     if (bgsm.IsEffect)
@@ -864,20 +967,10 @@ internal static class NifGeometryExtractor
                         // Regular BGSM emission is an additive material term, not the legacy
                         // NoLighting/BGEM IsEmissive route. Preserve it independently so a later
                         // FO4/FO76 shader can sample slot 2 without changing the base pass identity.
-                        var emissiveScale = bgsm.EmissiveScale;
-                        var effectiveEmission = bgsm.EmissiveColor * emissiveScale;
-                        if (bgsm.EmissiveEnabled &&
-                            float.IsFinite(emissiveScale) && emissiveScale > 0f &&
-                            float.IsFinite(effectiveEmission.X) &&
-                            float.IsFinite(effectiveEmission.Y) &&
-                            float.IsFinite(effectiveEmission.Z) &&
-                            effectiveEmission.X >= 0f && effectiveEmission.Y >= 0f &&
-                            effectiveEmission.Z >= 0f &&
-                            (effectiveEmission.X > 0f || effectiveEmission.Y > 0f ||
-                             effectiveEmission.Z > 0f))
+                        if (TryResolveBgsmEmission(bgsm, out var glowPath, out var emission))
                         {
-                            bgsmGlowMapTexturePath = bgsm.GetTexturePath(2);
-                            bgsmEmissionColor = effectiveEmission;
+                            bgsmGlowMapTexturePath = glowPath;
+                            bgsmEmissionColor = emission;
                         }
                     }
 
@@ -1026,6 +1119,7 @@ internal static class NifGeometryExtractor
                 submesh.SkyType = skyType;
                 submesh.Tes3ZBufferFlags = tes3ZBufferFlags;
                 submesh.EngineSpecularOff = NifTes3FixedFunctionPolicy.Applies(nif.BinaryVersion);
+                submesh.Fallout4Material = fallout4Material;
                 if (billboardShapes?.TryGetValue(shapeIndex, out var billboardMode) == true)
                 {
                     submesh.IsBillboard = true;

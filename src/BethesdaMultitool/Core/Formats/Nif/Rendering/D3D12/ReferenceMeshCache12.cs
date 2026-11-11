@@ -2251,6 +2251,7 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
                     RenderState = BuildRenderState(sub, normalBinding.HasBump),
                     Specular = BuildSpecular(sub),
                     UsesOblivionOrdinarySpecularPolicy = sub.UsesOblivionOrdinarySpecularPolicy,
+                    Fallout4Lighting = sub.Fallout4Lighting,
                     HasBump = normalBinding.HasBump,
                     AlphaRenderMode = sub.AlphaRenderMode,
                     AlphaBlend = sub.AlphaBlend,
@@ -2504,11 +2505,12 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
             sub.AlphaRenderMode == NifAlphaRenderMode.Blend ? 1f : 0f);
     }
 
+    // FO4-MATERIALS: a Fallout 4 lighting draw has no bump-strength scale (its BC5 decode is the engine's, C25).
     private static Vector4 BuildRenderState(DecodedSubmesh12 sub, bool hasBump) =>
         new(
             sub.DoubleSided ? 1f : 0f,
             hasBump ? 1f : 0f,
-            NifNormalMapStrengthPolicy.GenericDefault,
+            sub.Fallout4Lighting is not null ? 1f : NifNormalMapStrengthPolicy.GenericDefault,
             sub.IsEmissive ? 1f : 0f);
 
     // GPU specular term (1A): xyz = specular tint, w = Phong exponent (glossiness). w == 0 is the
@@ -2519,6 +2521,13 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
     // emissive branch reads vSpecular.rgb as the glow color.
     private static Vector4 BuildSpecular(DecodedSubmesh12 sub)
     {
+        // FO4-MATERIALS: the Fallout 4 lighting draw reads vSpecular as constant 1 (smoothness, specular scale,
+        // backlight, rolloff) under texture-state bit 23.
+        if (sub.Fallout4Lighting is { } fallout4Lighting)
+        {
+            return fallout4Lighting;
+        }
+
         if (sub.SpecularEnabled)
         {
             return new Vector4(sub.SpecularColor, MathF.Max(sub.Glossiness, 1f));

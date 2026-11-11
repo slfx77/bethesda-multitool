@@ -19,7 +19,9 @@ namespace BethesdaMultitool.Core.AssetBrowse;
 /// </remarks>
 internal sealed class AssetModelThumbnailPersistence(ApplicationThumbnailCache pixels, ActorTileManifestStore manifests)
 {
-    private const string Rule = "bmt-nif-tile/v3;initial-pose-time-zero;fallout-linear-skin;iso-front-lower-left;msaa4;hdr-gamma-aces;rgba8";
+    // v4: Fallout 4 lighting materials are read (FO4-MATERIALS: Fallout4.exe's material precedence and light pass), so
+    // stored Fallout 4 model tiles miss.
+    private const string Rule = "bmt-nif-tile/v4;initial-pose-time-zero;fallout-linear-skin;fallout4-lighting-read;iso-front-lower-left;msaa4;hdr-gamma-aces;rgba8";
 
     /// <summary>Encodes every fixed capture input plus the same-read primary content and selected occurrence.</summary>
     internal static byte[]? Identity(NifBrowserViewerSceneBuildResult prepared, string source, string path,

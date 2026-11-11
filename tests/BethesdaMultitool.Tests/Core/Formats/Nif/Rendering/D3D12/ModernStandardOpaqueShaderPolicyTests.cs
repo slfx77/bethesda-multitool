@@ -295,6 +295,32 @@ public sealed class ModernStandardOpaqueShaderPolicyTests
             ModernStandardOpaqueShaderPolicy.Resolve(facts));
     }
 
+    /// <summary>
+    ///     FO4-MATERIALS (design review FM-13): a Fallout 4 lighting draw (texture-state bit 23) never enters the opt-in
+    ///     modern specialization, GreaterEqual cutout or not, so the read Fallout4.exe light pass always runs in the
+    ///     uber shader and the opt-in cannot change a Fallout 4 pixel. Near miss: the same Fallout 4 tuple without bit
+    ///     23 is admitted.
+    /// </summary>
+    [Fact]
+    public void Fallout4LightingBit_FailsClosedFromModernStandardSpecialization()
+    {
+        var control = EligibleFacts() with { Game = BethesdaGame.Fallout4 };
+        Assert.Equal(
+            ModernStandardOpaqueShaderVariant.SingleSidedGreaterCutout,
+            ModernStandardOpaqueShaderPolicy.Resolve(control));
+
+        var fallout4Lighting = control with { TextureFeatureMask = 1u | (1u << 23) };
+        Assert.Equal(
+            ModernStandardOpaqueShaderVariant.None,
+            ModernStandardOpaqueShaderPolicy.Resolve(fallout4Lighting));
+        Assert.Equal(
+            ModernStandardOpaqueShaderVariant.None,
+            ModernStandardOpaqueShaderPolicy.Resolve(fallout4Lighting with { AlphaTestFunction = 6 }));
+        Assert.Equal(
+            ModernStandardOpaqueShaderVariant.None,
+            ModernStandardOpaqueShaderPolicy.Resolve(fallout4Lighting with { AlphaTestEnabled = false }));
+    }
+
     private static ModernStandardOpaqueShaderFacts EligibleFacts()
     {
         return new ModernStandardOpaqueShaderFacts(

@@ -234,7 +234,7 @@ public sealed class StarfieldWaterMaterialRouteTests
         var route = SourceContract.Extract(
             extractor,
             "// Starfield's external .mesh colour stream",
-            "if (materialPath is not null && textureResolver?.TryGetMaterial");
+            "var resolvedMaterial = materialPath is not null ? textureResolver?.TryGetMaterial(materialPath) : null;");
 
         SourceContract.AssertOrder(
             route,

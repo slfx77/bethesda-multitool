@@ -150,6 +150,8 @@ public sealed class NifNeutralFidelityCensusTests
         [nameof(RenderableSubmesh.SpecularColor)] = NifNeutralFidelity.NotReadByGlbWriter,
         // MW-K8: read only by NifSpecularPolicy, NifSpriteRenderer, NifGeometryExtractor and the cloner.
         [nameof(RenderableSubmesh.EngineSpecularOff)] = NifNeutralFidelity.NotReadByGlbWriter,
+        // FO4-MATERIALS: read by the D3D12 decoder and the cloner; the GLB writer keeps BMT's earlier Fallout 4 route.
+        [nameof(RenderableSubmesh.Fallout4Material)] = NifNeutralFidelity.NotReadByGlbWriter,
         [nameof(RenderableSubmesh.MaterialDiffuse)] = NifNeutralFidelity.NotReadByGlbWriter,
         [nameof(RenderableSubmesh.RenderOrder)] = NifNeutralFidelity.NotReadByGlbWriter,
         [nameof(RenderableSubmesh.UsesClassicHairMaterial)] = NifNeutralFidelity.NotReadByGlbWriter,

@@ -667,7 +667,8 @@ internal sealed class ReferenceMeshDecoder12
                 BillboardNodeFrame: sub.BillboardNodeFrame,
                 IsNoLightingShader: sub.IsNoLightingShader,
                 Flipbook: sub.Flipbook,
-                FlameAttachmentOrdinal: sub.FlameAttachmentOrdinal));
+                FlameAttachmentOrdinal: sub.FlameAttachmentOrdinal,
+                Fallout4Lighting: sub.Fallout4Lighting));
         }
 
         return new ReferenceDecodedMeshPayload12(
@@ -763,7 +764,8 @@ internal sealed class ReferenceMeshDecoder12
                 BillboardNodeFrame: sub.BillboardNodeFrame,
                 IsNoLightingShader: sub.IsNoLightingShader,
                 Flipbook: sub.Flipbook,
-                FlameAttachmentOrdinal: sub.FlameAttachmentOrdinal));
+                FlameAttachmentOrdinal: sub.FlameAttachmentOrdinal,
+                Fallout4Lighting: sub.Fallout4Lighting));
         }
 
         return new DecodedNifMesh12(

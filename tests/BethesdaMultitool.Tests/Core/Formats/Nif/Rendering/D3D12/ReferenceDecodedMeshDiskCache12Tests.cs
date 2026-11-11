@@ -149,7 +149,10 @@ public sealed class ReferenceDecodedMeshDiskCache12Tests
         // v103: TES4 FlameNode attachments and NiFlipController playback join the payload (OB-FIRE2).
         // v104: Morrowind fixed-function rules: vertex-color routes, NiZBufferProperty bits, no specular, AvoidNode
         // shapes drawn (MW-K8).
-        Assert.Equal(104, ReferenceDecodedMeshDiskCache12.DecoderVersion);
+        // v105: Fallout 4 BSLightingShaderProperty materials: the read precedence and the light-pass constant
+        // (FO4-MATERIALS).
+        Assert.Equal(105, ReferenceDecodedMeshDiskCache12.DecoderVersion);
+        Assert.Null(loaded.Fallout4Lighting);
         Assert.Null(loaded.BillboardNodeFrame);
         Assert.Null(loaded.Flipbook);
         Assert.Equal(-1, loaded.FlameAttachmentOrdinal);
@@ -182,6 +185,34 @@ public sealed class ReferenceDecodedMeshDiskCache12Tests
         Assert.Equal(playback.Keys, loadedFlipbook.Playback.Keys);
         Assert.Equal(playback with { Keys = loadedFlipbook.Playback.Keys }, loadedFlipbook.Playback);
         // The fields before the flipbook still line up.
+        Assert.Equal(submesh.OblivionHairLayerTexturePath, loaded.OblivionHairLayerTexturePath);
+    }
+
+    /// <summary>
+    ///     FO4-MATERIALS: the Fallout 4 lighting constant round-trips after the flame ordinal, and the fields before it
+    ///     still line up. Near miss: a reader that skipped the presence byte would read the constant as absent.
+    /// </summary>
+    [Fact]
+    public void StoreAndTryLoad_RoundTripsTheFallout4LightingConstant()
+    {
+        using var tempDir = new TempDirectory();
+        var cache = new ReferenceDecodedMeshDiskCache12(tempDir.Path);
+        var metadata = CreateMetadata(64, 1000);
+        var lighting = new Vector4(0.6f, 1.1f, 0.25f, 0.5f);
+        var submesh = Assert.Single(CreatePayload().Submeshes) with
+        {
+            SourceBlockIndex = -1,
+            FlameAttachmentOrdinal = 2,
+            Fallout4Lighting = lighting
+        };
+
+        cache.Store(metadata, null, CreatePayload() with { Submeshes = [submesh] });
+
+        Assert.True(cache.TryLoad(metadata, null, out var entry));
+        Assert.NotNull(entry.Mesh);
+        var loaded = Assert.Single(entry.Mesh.Submeshes);
+        Assert.Equal(lighting, loaded.Fallout4Lighting);
+        Assert.Equal(2, loaded.FlameAttachmentOrdinal);
         Assert.Equal(submesh.OblivionHairLayerTexturePath, loaded.OblivionHairLayerTexturePath);
     }
 
@@ -871,6 +902,7 @@ public sealed class ReferenceDecodedMeshDiskCache12Tests
     [InlineData(101)] // Missing the FO3/FNV NoLighting identity the per-family fog toggles key on.
     [InlineData(102)] // TES4 hosts without their FlameNode flames; flipbooks that never cycle.
     [InlineData(103)] // Highlighted Morrowind shapes, vertex-tinted (0, 1) shapes, no AvoidNode geometry.
+    [InlineData(104)] // Per-slot block fallbacks and no Fallout 4 lighting constant (FO4-MATERIALS).
     public void TryLoad_PredecessorEntryReturnsMissAndDeletesFile(int staleDecoderVersion)
     {
         using var tempDir = new TempDirectory();

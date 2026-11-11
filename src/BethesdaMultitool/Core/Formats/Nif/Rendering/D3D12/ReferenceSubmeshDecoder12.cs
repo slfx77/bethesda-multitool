@@ -53,7 +53,11 @@ internal static class ReferenceSubmeshDecoder12
             submesh.SpecularColor.R,
             submesh.SpecularColor.G,
             submesh.SpecularColor.B);
-        var specularEnabled = NifSpecularPolicy.IsEnabled(submesh);
+        // FO4-MATERIALS: a resolved Fallout 4 lighting surface draws the read light pass. Its specular is gated in the
+        // math (constant 1.y is 0 with the switch off), never by NifSpecularPolicy's block-bit and tint gate (C32), and
+        // its smooth/spec map is the resolved engine slot 7 (null for the White default).
+        var fallout4 = submesh.Fallout4Material;
+        var specularEnabled = fallout4 is not null || NifSpecularPolicy.IsEnabled(submesh);
         // Emissive (no-lighting/effect) shapes use the existing specular-color constant lane as
         // their material glow tint. Animated emissive wins; authored black is the engine's
         // "unmodulated" case and therefore falls back to white instead of blacking out the mesh.
@@ -80,6 +84,23 @@ internal static class ReferenceSubmeshDecoder12
             "TallGrassShaderProperty",
             StringComparison.Ordinal);
         var localBounds = NifLocalBoundsResolver.Resolve(submesh);
+        var alphaTestFunction = alphaState.AlphaTestFunction;
+        float alphaTestThreshold;
+        if (submesh.StarfieldMaterialAlpha.IsLayer0OpacityCutout)
+        {
+            alphaTestThreshold = submesh.StarfieldMaterialAlpha.AlphaTestThreshold;
+        }
+        else if (fallout4 is not null && submesh.HasAlphaTest && alphaState.HasAlphaTest)
+        {
+            // FO4-MATERIALS R3 (design review FM-3, review PB-2): the float t of C24 with GEQUAL, never byte / 255. The
+            // submesh carries the test's 8-bit form (GREATER against the largest discarded byte) for byte consumers.
+            alphaTestFunction = 6;
+            alphaTestThreshold = fallout4.AlphaTestThreshold;
+        }
+        else
+        {
+            alphaTestThreshold = alphaState.AlphaTestThreshold / 255f;
+        }
 
         return new DecodedSubmesh12(
             // TallGrass, TREE_ANIM, and CE2 vertex-Lerp consume authored alpha as shader data,
@@ -95,10 +116,8 @@ internal static class ReferenceSubmeshDecoder12
             alphaRenderMode,
             alphaState.HasAlphaBlend,
             alphaState.HasAlphaTest,
-            submesh.StarfieldMaterialAlpha.IsLayer0OpacityCutout
-                ? submesh.StarfieldMaterialAlpha.AlphaTestThreshold
-                : alphaState.AlphaTestThreshold / 255f,
-            alphaState.AlphaTestFunction,
+            alphaTestThreshold,
+            alphaTestFunction,
             alphaState.SrcBlendMode,
             alphaState.DstBlendMode,
             alphaState.MaterialAlpha,
@@ -197,6 +216,10 @@ internal static class ReferenceSubmeshDecoder12
             IsNoLightingShader: ClassicFogRule.IsNoLightingShaderProperty(submesh.ShaderMetadata),
             // Discovered beside extraction (NifFlipbookReader, OblivionFlameAttachment), like the animation routes.
             Flipbook: options.Flipbook,
-            FlameAttachmentOrdinal: options.FlameAttachmentOrdinal);
+            FlameAttachmentOrdinal: options.FlameAttachmentOrdinal,
+            // FO4-MATERIALS R6: constant 1 (smoothness, specular scale, backlight, rolloff) of the read light pass.
+            Fallout4Lighting: fallout4 is null
+                ? null
+                : new Vector4(fallout4.Smoothness, fallout4.SpecularScale, fallout4.Backlight, fallout4.Rolloff));
     }
 }

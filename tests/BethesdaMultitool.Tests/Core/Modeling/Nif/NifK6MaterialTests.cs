@@ -1,5 +1,6 @@
 using System.Numerics;
 using System.Text.Json.Nodes;
+using BethesdaMultitool.Core.Formats.Nif.Materials;
 using BethesdaMultitool.Core.Modeling.Nif;
 using BethesdaMultitool.Tests.Helpers;
 using Slfx77.Multitool.Core.Models;
@@ -92,9 +93,12 @@ public sealed class NifK6MaterialTests
 
     /// <summary>
     ///     A resolved material file's alpha block replaces the NiAlphaProperty's: blend enabled with SRC_ALPHA and
-    ///     INV_SRC_ALPHA, the test enabled at its threshold (100) compared Greater, drawn back to front, and its
-    ///     two-sided flag disables culling. Control: without the file the NiAlphaProperty (no blend, test at 128) and
-    ///     the block's flags (no Double_Sided) decide.
+    ///     INV_SRC_ALPHA, the test enabled at its threshold (100) compared GreaterEqual against the shaders' float
+    ///     threshold (FO4-MATERIALS R3, C24: f32(f32(100 x 1/255) + 0.0039215292)), drawn back to front, and its
+    ///     two-sided flag disables culling. Near miss: HEAD's Greater against 100/255. Control: without the file the
+    ///     NiAlphaProperty (no blend, test at 128) and the block's flags (no Double_Sided) decide, the test compared
+    ///     GreaterEqual against t(128) as the renderer draws every Fallout 4 lighting shape (C24, review PB-3; near miss:
+    ///     the stored Greater against 128/255).
     /// </summary>
     [Fact]
     public async Task MaterialFileAlphaAndTwoSidedWin()
@@ -110,15 +114,130 @@ public sealed class NifK6MaterialTests
         var state = MaterialOf(ReadWith(bytes, companions.ResolveAsync).Document).RenderState!;
         Assert.True(state.Blend!.Enabled);
         Assert.True(state.AlphaTest!.Enabled);
-        Assert.Equal(SceneCompareFunction.Greater, state.AlphaTest.Compare);
-        Assert.Equal(100 / 255.0, state.AlphaTest.Reference);
+        Assert.Equal(SceneCompareFunction.GreaterEqual, state.AlphaTest.Compare);
+        Assert.Equal((double)Fallout4MaterialPrecedence.AlphaTestThreshold(100), state.AlphaTest.Reference);
+        Assert.NotEqual(100 / 255.0, state.AlphaTest.Reference);
+        Assert.Equal(100ul, state.AlphaTest.RawReference);
         Assert.Equal(SceneCullMode.None, state.Cull);
         Assert.NotNull(state.DrawOrder);
 
         var control = MaterialOf(Read(bytes).Document).RenderState!;
         Assert.False(control.Blend?.Enabled ?? false);
-        Assert.Equal(128 / 255.0, control.AlphaTest!.Reference);
+        Assert.Equal(SceneCompareFunction.GreaterEqual, control.AlphaTest!.Compare);
+        Assert.Equal((double)Fallout4MaterialPrecedence.AlphaTestThreshold(128), control.AlphaTest.Reference);
+        Assert.NotEqual(128 / 255.0, control.AlphaTest.Reference);
+        Assert.Equal(128ul, control.AlphaTest.RawReference);
         Assert.NotEqual(SceneCullMode.None, control.Cull);
+    }
+
+    /// <summary>
+    ///     FO4-MATERIALS R5 (SetupShaderFlags 0x1427be3af): a lighting material file's two-sided byte REPLACES the
+    ///     block's Double_Sided, so a block that is two-sided with a one-sided file culls. Near miss: HEAD's OR (84 retail
+    ///     shapes). Control: without the file the block's flag disables culling.
+    /// </summary>
+    [Fact]
+    public async Task LightingMaterialFileTwoSidedReplacesTheBlocksBit()
+    {
+        var shader = new NifK6Lighting
+        {
+            Name = NifK6MaterialFiles.LightingPath,
+            Flags2 = NifK6Lighting.DefaultFlags2 | DoubleSided
+        };
+        var bytes = NifK6Fallout4Fixtures.Scene(shader: shader);
+        var file = NifK6MaterialFiles.Bgsm(new NifK6MaterialHeader { TwoSided = false });
+        await using var companions = Companions(("materials/k6/shape.bgsm", file));
+
+        Assert.NotEqual(SceneCullMode.None, MaterialOf(ReadWith(bytes, companions.ResolveAsync).Document).RenderState!.Cull);
+        Assert.Equal(SceneCullMode.None, MaterialOf(Read(bytes).Document).RenderState!.Cull);
+    }
+
+    /// <summary>
+    ///     FO4-MATERIALS R3 (C6): a lighting material file with neither blend nor test removes a non-blending
+    ///     NiAlphaProperty, so the shape keeps no alpha test; the facts say so. Near miss: keeping the block's test at
+    ///     128. Control: without the file the property's test stays.
+    /// </summary>
+    [Fact]
+    public async Task LightingMaterialFileWithoutAlphaRemovesANonBlendingProperty()
+    {
+        var shader = new NifK6Lighting { Name = NifK6MaterialFiles.LightingPath };
+        var flags = NifTestBlockLayouts.AlphaFlags(false, 6, 7, test: true);
+        var bytes = NifK6Fallout4Fixtures.Scene(shader: shader, alphaFlags: flags);
+        var file = NifK6MaterialFiles.Bgsm(new NifK6MaterialHeader());
+        await using var companions = Companions(("materials/k6/shape.bgsm", file));
+
+        var document = ReadWith(bytes, companions.ResolveAsync).Document;
+        var material = MaterialOf(document);
+        Assert.Null(material.RenderState?.AlphaTest);
+        Assert.Equal("removed",
+            MaterialPayload(document, material)["materialFileAlpha"]!["outcome"]!.GetValue<string>());
+
+        var control = MaterialOf(Read(bytes).Document).RenderState!;
+        Assert.True(control.AlphaTest!.Enabled);
+    }
+
+    /// <summary>
+    ///     FO4-MATERIALS R3 and C24 (integrator review): a lighting material file with neither blend nor test KEEPS a
+    ///     blending NiAlphaProperty, and the shaders still decide its enabled test, so the retained test compares
+    ///     GreaterEqual against t of its raw reference 4 (float bits 0x3CC0C0AC), its enable bit, blend and raw reference
+    ///     staying the property's, as Fallout4MaterialPrecedence.ResolveAlpha hands it to the renderer. Near miss: the
+    ///     code before the correction, which kept the stored compare (Greater) against 4/255. Control: the same blending
+    ///     property with its test disabled is kept with the test still disabled (the renderer draws no test).
+    /// </summary>
+    [Fact]
+    public async Task LightingMaterialFileWithoutAlphaKeepsABlendingPropertyTestedAtTheShaderThreshold()
+    {
+        var shader = new NifK6Lighting { Name = NifK6MaterialFiles.LightingPath };
+        var bytes = WithAlphaThreshold(NifK6Fallout4Fixtures.Scene(shader: shader,
+            alphaFlags: NifTestBlockLayouts.AlphaFlags(true, 6, 7, test: true)), 4);
+        var file = NifK6MaterialFiles.Bgsm(new NifK6MaterialHeader());
+        await using var companions = Companions(("materials/k6/shape.bgsm", file));
+
+        var document = ReadWith(bytes, companions.ResolveAsync).Document;
+        var material = MaterialOf(document);
+        var state = material.RenderState!;
+        Assert.True(state.Blend!.Enabled);
+        Assert.True(state.AlphaTest!.Enabled);
+        Assert.Equal(4ul, state.AlphaTest.RawReference);
+        Assert.Equal(SceneCompareFunction.GreaterEqual, state.AlphaTest.Compare);
+        Assert.Equal(0x3CC0C0AC, BitConverter.SingleToInt32Bits((float)state.AlphaTest.Reference));
+        Assert.NotEqual(4 / 255.0, state.AlphaTest.Reference);
+        Assert.Equal("kept (the property blends)",
+            MaterialPayload(document, material)["materialFileAlpha"]!["outcome"]!.GetValue<string>());
+
+        var untested = WithAlphaThreshold(NifK6Fallout4Fixtures.Scene(shader: shader,
+            alphaFlags: NifTestBlockLayouts.AlphaFlags(true, 6, 7)), 4);
+        await using var untestedCompanions = Companions(("materials/k6/shape.bgsm", file));
+        var control = MaterialOf(ReadWith(untested, untestedCompanions.ResolveAsync).Document).RenderState!;
+        Assert.True(control.Blend!.Enabled);
+        Assert.False(control.AlphaTest!.Enabled);
+        Assert.Equal(4ul, control.AlphaTest.RawReference);
+    }
+
+    /// <summary>
+    ///     FO4-MATERIALS R3 (review F1): the kept-or-removed choice follows the property's STORED blend bit, as
+    ///     Fallout4MaterialPrecedence.ResolveAlpha tests it, so a blending property whose source factor is undefined (11)
+    ///     is kept under a file with neither blend nor test, its test converted (GreaterEqual against t of 4), and the
+    ///     document carries no blend (stated difference: the renderer draws the raw factor codes). Near miss: keying on
+    ///     the typed blend, which is null for undefined factors and REMOVES the property (no alpha test).
+    /// </summary>
+    [Fact]
+    public async Task LightingMaterialFileWithoutAlphaKeepsABlendingPropertyWithUndefinedFactors()
+    {
+        var shader = new NifK6Lighting { Name = NifK6MaterialFiles.LightingPath };
+        var bytes = WithAlphaThreshold(NifK6Fallout4Fixtures.Scene(shader: shader,
+            alphaFlags: NifTestBlockLayouts.AlphaFlags(true, 11, 7, test: true)), 4);
+        await using var companions = Companions(("materials/k6/shape.bgsm",
+            NifK6MaterialFiles.Bgsm(new NifK6MaterialHeader())));
+
+        var document = ReadWith(bytes, companions.ResolveAsync).Document;
+        var material = MaterialOf(document);
+        var state = material.RenderState!;
+        Assert.Null(state.Blend);
+        Assert.True(state.AlphaTest!.Enabled);
+        Assert.Equal(SceneCompareFunction.GreaterEqual, state.AlphaTest.Compare);
+        Assert.Equal(0x3CC0C0AC, BitConverter.SingleToInt32Bits((float)state.AlphaTest.Reference));
+        Assert.Equal("kept (the property blends)",
+            MaterialPayload(document, material)["materialFileAlpha"]!["outcome"]!.GetValue<string>());
     }
 
     /// <summary>
@@ -194,7 +313,7 @@ public sealed class NifK6MaterialTests
         var omitted = Assert.Single(payload["omittedLayers"]!.AsArray(),
             row => row!["source"]!.GetValue<string>() == "texture set slot 1")!["reason"]!.GetValue<string>();
         Assert.Equal(NifFallout4ShaderMaterial.ModelSpaceNormalReason, omitted);
-        Assert.Contains("(R, B, G) x 2 - 1", omitted, StringComparison.Ordinal);
+        Assert.Contains("(R, B, front face ? G : -G) x 2 - 1", omitted, StringComparison.Ordinal);
         Assert.StartsWith("model", payload["normalSpace"]!.GetValue<string>(), StringComparison.Ordinal);
         Assert.Single(document.Diagnostics, row => row.Code == NifFallout4ShaderMaterial.UncarriedDiagnostic);
 
@@ -287,6 +406,19 @@ public sealed class NifK6MaterialTests
         Assert.Equal(new Vector4(2f, 1f, 0.5f, 0.75f), fallback.Source!.BaseColor);
         var controlRamp = fallback.RenderState!.ViewAngleOpacity!;
         Assert.Equal(0.875, controlRamp.StartCosine);
+    }
+
+    /// <summary>
+    ///     Rewrites the NiAlphaProperty's threshold byte of a K6 scene, which the fixture stores as 128 in its last block:
+    ///     the byte just before the footer (Num Roots 1, root 0).
+    /// </summary>
+    private static byte[] WithAlphaThreshold(byte[] scene, byte threshold)
+    {
+        Assert.Equal(128, scene[^9]);
+        Assert.Equal(1u, BitConverter.ToUInt32(scene, scene.Length - 8));
+        Assert.Equal(0, BitConverter.ToInt32(scene, scene.Length - 4));
+        scene[^9] = threshold;
+        return scene;
     }
 
     private static SceneTextureLayer Layer(SceneMaterial material, SceneTextureLayerRole role)

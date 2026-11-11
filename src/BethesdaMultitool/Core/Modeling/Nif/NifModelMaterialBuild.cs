@@ -142,6 +142,12 @@ internal sealed class NifModelMaterialBuild
     public string? MaterialFileAssumedPrefix { get; set; }
 
     /// <summary>
+    ///     True when the effective shader is a Fallout 4 BSLightingShaderProperty (FO4-MATERIALS, review PB-3): its
+    ///     alpha test compares GreaterEqual against the shaders' float threshold whether or not a material file applied.
+    /// </summary>
+    public bool Fallout4LightingShader { get; set; }
+
+    /// <summary>
     ///     True when the placed geometry has a BSLeafAnimNode or BSTreeNode ancestor (cut-2 package K7: BMT's renderer
     ///     reads such a shape's vertex alpha as wind data, not opacity, when the shader stores no vertex-alpha flag).
     /// </summary>

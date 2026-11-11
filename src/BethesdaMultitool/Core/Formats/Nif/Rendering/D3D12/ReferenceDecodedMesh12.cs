@@ -208,4 +208,8 @@ internal sealed record DecodedSubmesh12(
     NifFlipbook? Flipbook = null,
     // TES4 FlameNode attachment ordinal (v103+): >= 0 marks a flame carried from a flame STAT into this host mesh; the
     // ordinal keys its per-reference phase (R6) and keeps it out of the visual-soup collision fallback. -1 otherwise.
-    int FlameAttachmentOrdinal = -1);
+    int FlameAttachmentOrdinal = -1,
+    // Fallout 4 BSLightingShaderProperty surface (v105+, FO4-MATERIALS): constant 1 = (smoothness, specular scale,
+    // backlight, rolloff) of the read deferred light pass; the shader draws it under texture-state bit 23. Null for every
+    // other draw.
+    Vector4? Fallout4Lighting = null);

@@ -356,23 +356,35 @@ internal static class NifModelFormatMetadata
                 "BSLightingShaderProperty and BSEffectShaderProperty linked by drawable placed geometry at the Fallout 4 " +
                 "key",
                 string.Create(culture,
-                    $"Typed with Assumed rules (Fallout4.exe has not been read; every rule is a material 'assumption' " +
-                    $"prefixed \"{NifFallout4ShaderMaterial.AssumedPrefix.TrimEnd()}\", one " +
-                    $"{NifFallout4ShaderMaterial.AssumedDiagnostic} diagnostic per block). When the shader's Name names a " +
-                    $".bgsm or .bgem that resolves through the companion resolver and BMT's BgsmMaterial parses, the file " +
-                    $"supplies the texture paths, the alpha block, the two-sided flag, the UV transform and tile flags, " +
-                    $"and the lighting opacity, specular and emission or the effect base color, falloff and lighting " +
-                    $"switch, taken as stored (BMT's renderer precedence); otherwise the block's own values, with a " +
+                    $"The lighting material precedence is Read (FO4-MATERIALS: Fallout4.exe 1.10.155 with its PDB, " +
+                    $"confirmed in 1.11.240; docs/formats/fallout4-bslighting-materials-20261029.md), each rule a " +
+                    $"material 'assumption' prefixed \"{NifFallout4ShaderMaterial.ReadPrefix.TrimEnd()}\": a non-empty " +
+                    $"lighting Name binds the material through PrepareName (no extension test); when it resolves and " +
+                    $"BMT's BgsmMaterial parses it, the file's WHOLE texture set replaces the block's (an empty slot takes " +
+                    $"the engine default: White for smooth/spec, EyeCubeMap for the cube), its Alpha replaces the block's " +
+                    $"opacity, its alpha block creates, edits or removes the NiAlphaProperty, and its two-sided byte, " +
+                    $"specular switch, decal and Environment_Mapping (file byte 57) replace the block's bits. A lighting " +
+                    $"shader's alpha test, with no file or a version-2 lighting file, compares GreaterEqual " +
+                    $"against the shaders' float " +
+                    $"threshold f32(f32(T x 0x3B808081) + 0x3B80802C) (plus 0x3B808081 when T is 4), whatever the stored " +
+                    $"function. The lighting equation (smoothness x _s.G, mask x _s.R, the light and environment terms) " +
+                    $"has no Shared carrier. The rest is typed with Assumed rules (Fallout4.exe has not been read for " +
+                    $"them; each a material 'assumption' prefixed \"{NifFallout4ShaderMaterial.AssumedPrefix.TrimEnd()}\", " +
+                    $"one {NifFallout4ShaderMaterial.AssumedDiagnostic} diagnostic per block): an effect shader's .bgem " +
+                    $"supplies the texture paths, the alpha block (test compared Greater), the two-sided flag (OR'd with " +
+                    $"Double_Sided), the UV transform and tile flags and the base color, falloff and lighting switch, " +
+                    $"taken as stored (BMT's renderer precedence); otherwise the block's own values, with a " +
                     $"{NifFallout4ShaderMaterial.MaterialFileDiagnostic} diagnostic when a named file was not read. " +
                     $"Lighting textures: diffuse BaseColor, normal Normal (green down, Assumed; a model-space map, " +
-                    $"F4SF1 12 or the material file's byte, is an omitted layer as at the Skyrim keys), glow Glow when the " +
-                    $"emission is on, cube map Environment when the environment scale is above 0, smooth/spec Specular " +
-                    $"(red) when the specular is on; the palette, wrinkle and inner-layer maps are omitted layers. " +
-                    $"Effect textures: base BaseColor, normal Normal, cube map Environment, mask EnvironmentMask. Depth " +
-                    $"from ZBuffer_Test and ZBuffer_Write, no culling with Double_Sided or the material's two-sided " +
-                    $"flag, vertex colors from Vertex_Colors. Smoothness, the greyscale palette, the decal bias (its " +
-                    $"engine value is not read), refraction, the root material, hair and skin tints, the environment " +
-                    $"term and the soft effect are 'uncarried' rows ({NifFallout4ShaderMaterial.UncarriedDiagnostic}); " +
+                    $"F4SF1 12 or the material file's byte, is an omitted layer: Fallout4.exe decodes it in object space, " +
+                    $"which Shared does not declare), glow Glow when the emission is on, cube map Environment when " +
+                    $"Environment_Mapping is on, smooth/spec Specular (red) when the specular is on; the palette, wrinkle " +
+                    $"and inner-layer maps are omitted layers. Effect textures: base BaseColor, normal Normal, cube map " +
+                    $"Environment, mask EnvironmentMask. Depth from ZBuffer_Test and ZBuffer_Write (Assumed); without a " +
+                    $"lighting material file no culling with Double_Sided. Vertex colors from Vertex_Colors. Smoothness, " +
+                    $"the grayscale palette, the decal bias (its engine value is not read), refraction, the root " +
+                    $"material, hair and skin tints, the environment term, the backlight, the subsurface rolloff and the " +
+                    $"soft effect are 'uncarried' rows ({NifFallout4ShaderMaterial.UncarriedDiagnostic}); " +
                     $"BSWaterShaderProperty " +
                     $"is water and BSSkyShaderProperty an untyped shade property, as at the Skyrim keys.")),
             new ModelStaticAdmissionRule("scene-graph-fallout76",
