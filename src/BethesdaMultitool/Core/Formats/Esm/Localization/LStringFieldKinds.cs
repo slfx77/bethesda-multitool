@@ -27,7 +27,16 @@ namespace BethesdaMultitool.Core.Formats.Esm.Localization;
 ///         (0x140307c22, a .STRINGS LoadChunk call) and no generated schema gives TERM a DESC field, so no retail
 ///         value tests it. The Fallout 76 kinds (its executable is encrypted) and the Skyrim kinds (TESV.exe's load
 ///         paths were not read) follow Fallout 4's classes: Inferred, and Measured to agree on every id a table
-///         holds. Starfield and every older game return null (no rule), so their lstrings keep the placeholder.
+///         holds. Every older game returns null (no rule), so its lstrings keep the placeholder.
+///     </para>
+///     <para>
+///         Starfield takes Fallout 4's loader classes unchanged (SF-SCHEMA rule R-D7; no Starfield executable read). Measured
+///         over Starfield.esm and Starfield - Localization.ba2 (C13, C12): every nonzero id of INFO NAM1 is in .ILSTRINGS
+///         (130,276 of 130,284; 8 zero), of NPC_ FULL (2,603) and LCTN FULL (5,863) in .STRINGS, of BOOK DESC in
+///         .DLSTRINGS (942 of 992; 50 zero), of GMST <c>s</c> DATA in .STRINGS (995 of 1,009; 14 zero); the ids of
+///         the first four keys are found in no other table (C13; not measured for GMST). LCTN FULL and GMST DATA are
+///         the measured basis in the decoded (gated) types; every other Starfield
+///         kind is Inferred from Fallout 4 and checked by the Bucket-B control over the gated types.
 ///     </para>
 /// </summary>
 public static class LStringFieldKinds
@@ -37,13 +46,14 @@ public static class LStringFieldKinds
 
     /// <summary>
     ///     The table a localized string field reads, or null when the game has no read rule (every game but Skyrim,
-    ///     Fallout 4 and Fallout 76).
+    ///     Fallout 4, Fallout 76 and Starfield).
     /// </summary>
     public static LStringKind? For(BethesdaGame game, string recordSignature, string subrecordSignature)
     {
         ArgumentNullException.ThrowIfNull(recordSignature);
         ArgumentNullException.ThrowIfNull(subrecordSignature);
-        if (game is not (BethesdaGame.Skyrim or BethesdaGame.Fallout4 or BethesdaGame.Fallout76))
+        if (game is not (BethesdaGame.Skyrim or BethesdaGame.Fallout4 or BethesdaGame.Fallout76 or
+            BethesdaGame.Starfield))
         {
             return null;
         }

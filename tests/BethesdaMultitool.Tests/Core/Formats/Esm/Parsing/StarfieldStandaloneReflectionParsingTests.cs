@@ -54,7 +54,9 @@ public sealed class StarfieldStandaloneReflectionParsingTests
         Assert.Empty(clouds.Definition.Layers);
         Assert.Empty(clouds.Definition.Planes);
         Assert.Equal(voliBytes.Length, clouds.Offset);
-        Assert.Equal(2, parsed.TotalRecordsParsed);
+        // Starfield is schema-primary since SF-SCHEMA (R-G3): each record is listed as a GenericEsmRecord and in its
+        // bridged typed list, and TotalRecordsParsed sums both, as it does for Fallout 4 and Fallout 76.
+        Assert.Equal(4, parsed.TotalRecordsParsed);
     }
 
     [Fact]
@@ -96,7 +98,8 @@ public sealed class StarfieldStandaloneReflectionParsingTests
         Assert.Equal(voliBytes.Length, clouds.Offset);
         Assert.False(clouds.IsBigEndian);
 
-        Assert.Equal(2, parsed.TotalRecordsParsed);
+        // Two records, each a GenericEsmRecord and a bridged typed record (SF-SCHEMA R-G3).
+        Assert.Equal(4, parsed.TotalRecordsParsed);
         Assert.Equal("VolumetricLightingEarth", parsed.FormIdToEditorId[voliFormId]);
         Assert.Equal("CloudsEarth", parsed.FormIdToEditorId[cldfFormId]);
         Assert.DoesNotContain("VOLI", parsed.UnparsedTypeCounts.Keys);

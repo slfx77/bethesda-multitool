@@ -60,6 +60,7 @@ public sealed class MoonGmstRegistryTests
     [Theory]
     [InlineData(BethesdaGame.Oblivion, 20)]
     [InlineData(BethesdaGame.Skyrim, 24)]
+    [InlineData(BethesdaGame.Fallout4, 24)]
     public void ParseAll_SchemaBridgeRetainsAuthoredAtmosphereSetting(BethesdaGame game, int headerSize)
     {
         const uint formId = 0x00014EBB;

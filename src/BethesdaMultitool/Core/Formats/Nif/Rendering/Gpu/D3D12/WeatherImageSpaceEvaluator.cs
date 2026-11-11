@@ -145,10 +145,15 @@ internal static class WeatherImageSpaceEvaluator
     }
 
     /// <summary>
-    ///     Modern WTHR IMSP references point at IMGS (not IMAD) records. FO4 Sky::UpdateHDRValues
-    ///     zeroes an ImageSpaceBaseData and WeightedAdd's the two selected bands × current/outgoing
-    ///     weather, so blend every authored scalar directly and retain each LUT path/weight in telemetry.
+    ///     Modern WTHR IMSP references point at IMGS (not IMAD) records. FO4 Sky::UpdateHDRValues (0x140651CF0)
+    ///     zeroes an ImageSpaceBaseData and WeightedAdd's (0x14284C6F0, linear on every float) the two selected
+    ///     bands x current/outgoing weather, so blend every authored scalar directly and retain each LUT path/weight
+    ///     in telemetry. For a game whose <see cref="AtmosphereProfile.ImageSpaceBandsUseColorWindows" /> is set
+    ///     (Fallout 4) the band windows run from GetBeginSunriseColors to GetEndSunsetColors, and a band whose IMSP is 0
+    ///     or names no held record takes <see cref="AtmosphereProfile.ImageSpaceBandFallbackFormId" />
+    ///     (TESWeather::GetImageSpace 0x140658330; FO4-NIGHT C9, C11).
     /// </summary>
+    /// <param name="game">The records' game: selects the band windows and the missing-band fallback.</param>
     internal static WeatherImageSpaceEvaluation EvaluateModern(
         GpuTonemapSettings baseSettings,
         float gameHour,
@@ -156,16 +161,21 @@ internal static class WeatherImageSpaceEvaluator
         WeatherRecord? currentWeather,
         WeatherRecord? outgoingWeather,
         float currentWeatherWeight,
-        IReadOnlyDictionary<uint, ImageSpaceRecord> imageSpacesByFormId)
+        IReadOnlyDictionary<uint, ImageSpaceRecord> imageSpacesByFormId,
+        BethesdaGame game)
     {
+        var profile = AtmosphereProfile.ForGame(game);
         var currentWeight = outgoingWeather is null ? 1f : Math.Clamp(currentWeatherWeight, 0f, 1f);
         var outgoingWeight = outgoingWeather is null ? 0f : 1f - currentWeight;
         var bands = SelectModernBands(gameHour, timing,
             currentWeather?.ImageSpaceModifiers?.HasModernTransitions == true
-            || outgoingWeather?.ImageSpaceModifiers?.HasModernTransitions == true);
+            || outgoingWeather?.ImageSpaceModifiers?.HasModernTransitions == true,
+            game);
         var contributions = new List<WeatherImageSpaceContribution>(4);
-        AddModernContributions(currentWeather, currentWeight, bands, contributions);
-        AddModernContributions(outgoingWeather, outgoingWeight, bands, contributions);
+        AddModernContributions(currentWeather, currentWeight, bands, profile.ImageSpaceBandFallbackFormId,
+            imageSpacesByFormId, contributions);
+        AddModernContributions(outgoingWeather, outgoingWeight, bands, profile.ImageSpaceBandFallbackFormId,
+            imageSpacesByFormId, contributions);
 
         var weighted = new List<(GpuTonemapSettings Settings, float Weight, string? Lut)>(contributions.Count);
         foreach (var contribution in contributions)
@@ -177,6 +187,15 @@ internal static class WeatherImageSpaceEvaluator
             {
                 s = GpuTonemapSettings.ApplyModernImageSpace(s, imgs);
                 lut = imgs.LutTexturePath;
+                if (game == BethesdaGame.Fallout4)
+                {
+                    // SA-10 (FO4-NIGHT design review DR-02, review PB-02): an authored SkyScale of 0 (19 of
+                    // Fallout4.esm's 292 HNAM IMGS, DefaultImageSpace 0x167 among them) would black out the sky under
+                    // BMT's encoded multiplier (owner call 7.2 (a)), which the game's own sky is not. Its consumer
+                    // (BSSkyShader::SetupGeometry) is unread, so each such band contribution blends as SkyScale 1,
+                    // like the no-record defaults, before the bands are weighted.
+                    s = s with { SkyScale = GpuTonemapSettings.SubstituteFallout4ZeroSkyScale(s.SkyScale) };
+                }
             }
 
             weighted.Add((s, contribution.Weight, lut));
@@ -245,13 +264,24 @@ internal static class WeatherImageSpaceEvaluator
 
     private static void AddModernContributions(
         WeatherRecord? weather, float weatherWeight, IReadOnlyList<BandWeight> bands,
+        uint? fallbackFormId, IReadOnlyDictionary<uint, ImageSpaceRecord> imageSpacesByFormId,
         List<WeatherImageSpaceContribution> destination)
     {
         if (weather?.ImageSpaceModifiers is not { } ids || weatherWeight <= 0f) return;
         foreach (var band in bands)
         {
+            var id = ResolveModifierId(ids, band.Band);
+            // TESWeather::GetImageSpace (0x140658330) reads weather+0xDF8 + 8 idx and falls back to form 0x167
+            // (FO4-NIGHT C9); the contribution records the IMGS actually blended.
+            if (fallbackFormId is { } defaultId
+                && (id == 0 || !imageSpacesByFormId.ContainsKey(id))
+                && imageSpacesByFormId.ContainsKey(defaultId))
+            {
+                id = defaultId;
+            }
+
             destination.Add(new WeatherImageSpaceContribution(weather.FormId, band.Band,
-                ResolveModifierId(ids, band.Band), weatherWeight * band.Weight, 0f));
+                id, weatherWeight * band.Weight, 0f));
         }
     }
 
@@ -291,13 +321,14 @@ internal static class WeatherImageSpaceEvaluator
             TintB = W(static s => s.TintB),
             LutTexturePath = dominant.Lut,
             // The blended Oldrim IMGS values feed its recovered blur route. Special Edition and
-            // FO4/FO76 remain unverified, so the latter family stays neutral here.
+            // FO4/FO76 remain unverified, so the latter family stays neutral here (Fallout 4's EngineFallout4
+            // stage draws no bloom: FO4-NIGHT SA-3).
             BloomEnabled = template.ModernFamily == ImageSpaceModernFamily.Skyrim
         };
     }
 
     private static IReadOnlyList<BandWeight> SelectModernBands(
-        float gameHour, AtmosphereState.ClimateTiming timing, bool eightBands)
+        float gameHour, AtmosphereState.ClimateTiming timing, bool eightBands, BethesdaGame game)
     {
         var hour = gameHour % 24f;
         if (hour < 0f) hour += 24f;
@@ -305,6 +336,15 @@ internal static class WeatherImageSpaceEvaluator
         var srE = Math.Max(srB, timing.SunriseEndHour);
         var ssB = Math.Max(srE, timing.SunsetBeginHour);
         var ssE = Math.Max(ssB, timing.SunsetEndHour);
+        if (AtmosphereProfile.ForGame(game).ImageSpaceBandsUseColorWindows)
+        {
+            // Sky::UpdateHDRValues takes the outer window ends from GetBeginSunriseColors and GetEndSunsetColors
+            // (Fallout4.exe 0x140651CF0; FO4-NIGHT C9, C11): max(srB - ext, 0) and min(ssE + ext, 23.99), ext the
+            // load order's fDaytimeColorExtension (Fallout4.esm 2.0; that the GMST replaces the exe's 0.5 is
+            // Inferred, SA-14).
+            (srB, ssE) = AtmosphereState.ExtendWeatherColorWindow(game, timing, srB, ssE);
+        }
+
         if (!eightBands)
         {
             // Modern four-band WTHR records have no FNV HighNoon slot. Interpolate through the

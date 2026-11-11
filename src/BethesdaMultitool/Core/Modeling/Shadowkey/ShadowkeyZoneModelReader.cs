@@ -360,7 +360,8 @@ public sealed class ShadowkeyZoneModelReader : IModelSourceReader, IModelSourceF
                 "(" + ShadowkeyZonePaletteLight.RuleId + "): the stored cell light, minus half the view depth, plus the " +
                 "player light by Chebyshev cell distance (camera +0x228 in its default state, Assumed), clamped once to " +
                 "[0x400, 0x3F00], the .zlu row (L >> 8) + k and the .zfg fog per pixel; rows inside a triangle are " +
-                "interpolated per pixel, where the game draws a shallow span at one row (read, not emulated)",
+                "interpolated per pixel, where the game draws a span whose end lights differ by at most 0x800 at one " +
+                "row (Emulated)",
                 SceneDiagnosticSeverity.Information));
             diagnostics.Add(ShadowkeyModelDiagnostics.Create(ShadowkeyModelDiagnostics.ViewTermsNotDrawn,
                 "the terrain draws the depth falloff, the player light and the .zfg fog (" +

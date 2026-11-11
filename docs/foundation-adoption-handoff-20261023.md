@@ -27,3 +27,54 @@ Runtime delivery: `cf25683a40db079b47f8f840261f9604bafa46f1` (land), `dcefac4a6c
 Traceability: [original application notes](C:/dev/Multitool/Feedback/BMT-NMT-AMT_Notes.txt), [thumbnail notes](C:/dev/Multitool/Feedback/npc_thumbs.txt), [destination map](C:/dev/Multitool/Multitool.Shared/docs/application-migration-workflows.md), [canonical current record](C:/dev/Multitool/Multitool.Shared/WORKING-STATE.md). Later accepted corrections prevail; this handoff is subordinate to those records.
 
 Exact inputs: [R2 plan](C:/dev/Multitool/BethesdaMultitool/TestOutput/foundation-adoption-20261023/controls-r2/plan.disabled.json), [64-file freeze](C:/dev/Multitool/BethesdaMultitool/TestOutput/foundation-adoption-20261023/controls-r2/source-freeze.json), [three-source repair](C:/dev/Multitool/BethesdaMultitool/TestOutput/foundation-adoption-20261023/r2-source-repair.json), [R1 partial receipt](C:/dev/Multitool/BethesdaMultitool/TestOutput/foundation-adoption-20261023/r1-partial-qualification.json). Committed qualification and cost records reference the original inventories without duplicating source or payloads.
+
+## November 11, 2026: Starfield schema and environment integration
+
+The 81-path candidate over `a8b2b73c2`, retaining Shared
+`1733868e9acce5af76b8e813e53f2ebd9c292db7`, integrates
+[SF-SCHEMA](formats/starfield-record-layouts-20261029.md),
+[FO4-NIGHT](formats/fallout4-hdr-imagespace-20261029.md),
+[SF-LAYERS Part A](formats/starfield-ce2-layered-shading-20261029.md),
+[SK-SPAN metadata and wording](formats/shadowkey-6r51-zone-textures-20261026.md),
+and the [xEdit attribution and MPL-2.0 notice](../THIRD_PARTY_LICENSES).
+The environment-option comment now identifies Fallout 76's opt-in stand-in;
+Fallout 4 uses its recovered image-space route independently. The two inherited
+paths are excluded from the candidate. The exact
+[r4 source scope](../TestOutput/resume-fo4-materials-20261111/runtime-source-scope-r4.json)
+records their identities alongside the owned paths.
+
+[Generator r2](../TestOutput/resume-fo4-materials-20261111/schema-generator-r2/generator-result.json)
+passed 122 cases: 202 records parsed, zero parse failures and zero unexpected
+recursive unknown members. SF1-only constructor factories reduced the generated
+C# to 860,946 bytes while preserving expanded schema metadata/order and fresh
+allocation; all seven legacy generator output identities remain unchanged.
+The generation uses the pinned xEdit definitions, not a Starfield executable read.
+
+[Runtime r3](../TestOutput/resume-fo4-materials-20261111/combined-runtime-r3/)
+passed the locked Fast portable/test build (30 warnings, zero errors; 3m07.29s),
+531 focused cases, five original Fallout 4 cases, the layer source check,
+the original layer census, five windowless GPU cases and the layer shader-compile
+case, all without skips. The small-master loader case passed; the full declared-gate
+census failed on GPOF value-arm selection and SECH echo markers. That failed result
+is retained. The subsequent decoder correction uses the qualified GPOF layout's
+TNAM selector and leading echo markers, with generated-schema regressions and a
+[targeted original replay](../tests/BethesdaMultitool.Tests/Core/Formats/Esm/RecordModel/StarfieldSchemaParseIntegrationTests.cs).
+
+Current [r4](../TestOutput/resume-fo4-materials-20261111/combined-runtime-r4/)
+passes the locked portable/test build (30 warnings, zero errors; 3m06.08s),
+all 51 affected decoder cases, the targeted 20-record original replay and both
+full declared-gate census/small-master cases across all 14 masters (7m08.591s).
+The Windows build passes with 47 warnings and zero errors in 5m04.68s.
+Every test phase has zero skips. Final source/inherited-file checks pass; this
+checkpoint commits the 81 owned paths plus this handoff and preserves the two
+inherited paths and peer documentation. Previously passing r3 shader, GPU and
+unrelated behavior phases are reused; they were not rerun for the decoder fix.
+
+The declared Starfield gate covers the documented layouts and decode checks;
+it does not establish full Starfield semantics or fidelity. Layer Part A supplies
+CPU/HLSL preparation; the renderer still draws layer 0. Shadowkey span metadata
+and wording do not implement screen-span drawing. The xEdit notice preserves the
+upstream terms and source directions; actual delivery source availability remains
+a release obligation. GUI acceptance, other-platform qualification, Full analyzer
+and release quality, broader fidelity and the separate slow-open measurement remain
+open. This batch does not supersede those limits or the historical qualification above.

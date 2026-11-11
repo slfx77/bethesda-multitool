@@ -27,3 +27,21 @@ public sealed record WbList(IReadOnlyList<WbValue> Items) : WbValue;
 
 /// <summary>A fluent modifier in a call chain, e.g. <c>.SetRequired</c> or <c>.SetDefaultNativeValue(1)</c>.</summary>
 public sealed record WbModifier(string Name, IReadOnlyList<WbValue> Args);
+
+/// <summary>
+///     An inline anonymous <c>function(...) begin ... end</c> or <c>procedure(...) begin ... end</c> argument (a decider
+///     or a callback), kept opaque (SF-SCHEMA form P2; extended dialect only).
+/// </summary>
+public sealed record WbCallback : WbValue;
+
+/// <summary>
+///     A Pascal <c>+</c> whose sides are not both numbers or both strings: a set expression such as
+///     <c>sigBaseObjects + [FLST]</c> (form P3), resolved by the IR builder (extended dialect only).
+/// </summary>
+public sealed record WbSetSum(WbValue Left, WbValue Right) : WbValue;
+
+/// <summary>
+///     The raw tokens of an <c>IfThen(condition, a, b)</c> condition (form P6), evaluated by the IR builder over the
+///     game being emitted (extended dialect only).
+/// </summary>
+public sealed record WbCondition(IReadOnlyList<Token> Tokens) : WbValue;

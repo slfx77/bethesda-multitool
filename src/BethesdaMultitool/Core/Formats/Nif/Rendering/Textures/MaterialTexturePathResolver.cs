@@ -239,6 +239,52 @@ internal static class MaterialTexturePathResolver
         };
     }
 
+    /// <summary>
+    ///     Resolves a Starfield material's whole CE2 layer stack (SF-LAYERS Part A) with every texture path normalized
+    ///     as the layer-0 slots are. Null when the path is not a <c>.mat</c> or no material database is found. No
+    ///     renderer calls this yet: the draw route is SF-LAYERS Part B.
+    /// </summary>
+    internal static StarfieldLayerStack? ResolveStarfieldLayerStack(
+        string? materialPath,
+        IReadOnlyList<INifTextureSource> sources)
+    {
+        if (string.IsNullOrWhiteSpace(materialPath) || !IsStarfieldMaterialPath(materialPath))
+        {
+            return null;
+        }
+
+        var database = GetMaterialDatabase(sources);
+        if (database is null)
+        {
+            return null;
+        }
+
+        var stack = database.ResolveLayerStack(materialPath);
+        return stack with
+        {
+            Layers = [.. stack.Layers.Select(NormalizeStackLayer)],
+            Blenders = [.. stack.Blenders.Select(NormalizeStackBlender)]
+        };
+    }
+
+    private static StarfieldStackLayer NormalizeStackLayer(StarfieldStackLayer layer)
+    {
+        return layer with
+        {
+            Color = NormalizeStarfieldSlot(layer.Color),
+            Normal = NormalizeStarfieldSlot(layer.Normal),
+            Opacity = NormalizeStarfieldSlot(layer.Opacity),
+            Roughness = NormalizeStarfieldSlot(layer.Roughness),
+            Metalness = NormalizeStarfieldSlot(layer.Metalness),
+            Occlusion = NormalizeStarfieldSlot(layer.Occlusion)
+        };
+    }
+
+    private static StarfieldStackBlender? NormalizeStackBlender(StarfieldStackBlender? blender)
+    {
+        return blender is null ? null : blender with { Mask = NormalizeStarfieldSlot(blender.Mask) };
+    }
+
     internal static StarfieldMaterialSlot ResolveStarfieldOpacitySlot(
         string materialPath,
         IReadOnlyList<INifTextureSource> sources)

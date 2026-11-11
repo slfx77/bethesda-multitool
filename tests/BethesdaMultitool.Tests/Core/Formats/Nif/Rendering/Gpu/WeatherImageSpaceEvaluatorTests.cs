@@ -406,7 +406,7 @@ public sealed class WeatherImageSpaceEvaluatorTests
         // Sunrise window 6..8 is split into four equal segments. 06:25 is halfway Night(13)
         // -> EarlySunrise(14), so the recovered WeightedAdd result is 13.5.
         var result = WeatherImageSpaceEvaluator.EvaluateModern(
-            basis, 6.25f, Timing, weather, null, 1f, spaces);
+            basis, 6.25f, Timing, weather, null, 1f, spaces, BethesdaGame.Unknown);
 
         Assert.Equal(2, result.Contributions.Count);
         Assert.Equal(13.5f, result.Settings.SunlightScale, 6);
@@ -429,7 +429,7 @@ public sealed class WeatherImageSpaceEvaluatorTests
 
         var result = WeatherImageSpaceEvaluator.EvaluateModern(
             GpuTonemapSettings.ModernNeutralDefaults(ImageSpaceModernFamily.Fallout4),
-            12f, Timing, weather, null, 1f, spaces);
+            12f, Timing, weather, null, 1f, spaces, BethesdaGame.Unknown);
 
         Assert.Single(result.Contributions);
         Assert.Equal(WeatherImageSpaceBand.Day, result.Contributions[0].Band);
@@ -482,7 +482,7 @@ public sealed class WeatherImageSpaceEvaluatorTests
 
         var result = WeatherImageSpaceEvaluator.EvaluateModern(
             basis, 12f, Timing, weather, null, 1f,
-            new Dictionary<uint, ImageSpaceRecord> { [day.FormId] = day });
+            new Dictionary<uint, ImageSpaceRecord> { [day.FormId] = day }, BethesdaGame.Skyrim);
 
         Assert.Equal(GpuTonemapMode.GammaAces, result.Settings.Mode);
         Assert.Equal(ImageSpaceModernFamily.Skyrim, result.Settings.ModernFamily);
@@ -521,6 +521,174 @@ public sealed class WeatherImageSpaceEvaluatorTests
         Assert.Equal(11f, skyrim.BlurRadius);
         Assert.Equal(23f, skyrim.ReceiveBloomThreshold);
         Assert.Equal(47f, skyrim.EyeAdaptStrength);
+    }
+
+    /// <summary>
+    ///     FO4-NIGHT R9 (C11 rule, K1): Fallout 4's IMGS bands run over the color windows widened by the load order's
+    ///     fDaytimeColorExtension. CommonwealthClear's climate 5/9/17/21 h with Fallout4.esm's 2.0 gives the first
+    ///     column of design/vectors.txt's schedule table (each band's id value here equals its IMGS id, so the
+    ///     blended SunlightScale names the bands and weights). Near misses on the same hours: no GMST (the exe's 0.5)
+    ///     and Skyrim's unwidened schedule (HEAD's, byte-identical).
+    /// </summary>
+    [Theory]
+    [InlineData(1f, 13f, 13f, 13f)]
+    [InlineData(3f, 13f, 13f, 13f)]
+    [InlineData(4.5f, 14f, 13f, 13f)]
+    [InlineData(5.625f, 11f, 14f, 13.625f)]
+    [InlineData(6f, 10f, 12.6667f, 14f)]
+    [InlineData(6.75f, 12.5f, 10f, 11f)]
+    [InlineData(7.5f, 15f, 13.3333f, 12.5f)]
+    [InlineData(7.875f, 14f, 15f, 14.375f)]
+    [InlineData(9f, 11f, 11f, 11f)]
+    [InlineData(18.125f, 14.75f, 16f, 15.5f)]
+    [InlineData(18.5f, 16f, 14.6667f, 14f)]
+    [InlineData(19.25f, 14f, 12f, 13.25f)]
+    [InlineData(20f, 12f, 15.3333f, 17f)]
+    [InlineData(20.375f, 13.25f, 17f, 15.5f)]
+    [InlineData(21.5f, 17f, 13f, 13f)]
+    [InlineData(23f, 13f, 13f, 13f)]
+    public void ModernSchedule_Fallout4WidensByTheGmst(
+        float hour, float fallout4Gmst, float fallout4ExeDefault, float skyrimAuthored)
+    {
+        var timing = new AtmosphereState.ClimateTiming(5f, 9f, 17f, 21f) { DaytimeColorExtensionHours = 2f };
+        var weather = EightBandWeather(10, 11, 12, 13);
+        var spaces = Enumerable.Range(10, 8).ToDictionary(i => (uint)i, i => ModernSpace((uint)i, i));
+        var basis = GpuTonemapSettings.Fallout4EngineDefaults;
+
+        var gmst = WeatherImageSpaceEvaluator.EvaluateModern(
+            basis, hour, timing, weather, null, 1f, spaces, BethesdaGame.Fallout4);
+        var exeDefault = WeatherImageSpaceEvaluator.EvaluateModern(
+            basis, hour, timing with { DaytimeColorExtensionHours = null }, weather, null, 1f, spaces,
+            BethesdaGame.Fallout4);
+        var skyrim = WeatherImageSpaceEvaluator.EvaluateModern(
+            basis, hour, timing, weather, null, 1f, spaces, BethesdaGame.Skyrim);
+
+        Assert.Equal(fallout4Gmst, gmst.Settings.SunlightScale, 4);
+        Assert.Equal(fallout4ExeDefault, exeDefault.Settings.SunlightScale, 4);
+        Assert.Equal(skyrimAuthored, skyrim.Settings.SunlightScale, 4);
+    }
+
+    /// <summary>
+    ///     FO4-NIGHT C9: TESWeather::GetImageSpace falls back to DefaultImageSpace 0x167 when a band's IMSP is 0 or
+    ///     names no held record. Design review DR-02 and review PB-02: 0x167 authors SkyScale 0, so the fallback draws
+    ///     SkyScale 1 (SA-10; near miss 0, a black sky), as for TCommonwealthMarshOvercast, whose eight bands are all 0.
+    ///     Near misses: no 0x167 held gives the base settings, and Skyrim ignores 0x167. An authored reference to 0x167,
+    ///     or to any other IMGS authoring SkyScale 0 (IS_CW_ClearNIGHT 0x2330D), also draws 1 (near miss 0), and it
+    ///     blends as 1 with a neighboring band (near miss 0.5 x the neighbor).
+    /// </summary>
+    [Fact]
+    public void ModernSchedule_Fallout4MissingBandUsesDefaultImageSpace()
+    {
+        var timing = new AtmosphereState.ClimateTiming(5f, 9f, 17f, 21f) { DaytimeColorExtensionHours = 2f };
+        var spaces = Enumerable.Range(10, 8).ToDictionary(i => (uint)i, i => ModernSpace((uint)i, i));
+        spaces[0x167] = DefaultImageSpace167();
+        var basis = GpuTonemapSettings.Fallout4EngineDefaults with { EyeAdaptSpeed = 9f };
+        var nightMissing = EightBandWeather(10, 11, 12, 0);
+
+        var fallback = WeatherImageSpaceEvaluator.EvaluateModern(
+            basis, 1f, timing, nightMissing, null, 1f, spaces, BethesdaGame.Fallout4);
+        var contribution = Assert.Single(fallback.Contributions);
+        Assert.Equal(WeatherImageSpaceBand.Night, contribution.Band);
+        Assert.Equal(0x167u, contribution.ModifierFormId);
+        Assert.Equal(2f, fallback.Settings.EyeAdaptSpeed);
+        Assert.Equal(5f, fallback.Settings.AutoExposureMax);
+        Assert.Equal(1f, fallback.Settings.SkyScale);
+        Assert.Equal(0f, spaces[0x167].ModernHdr!.SkyScale);
+
+        var unresolved = WeatherImageSpaceEvaluator.EvaluateModern(
+            basis, 1f, timing, EightBandWeather(10, 11, 12, 0xDEAD), null, 1f, spaces, BethesdaGame.Fallout4);
+        Assert.Equal(0x167u, Assert.Single(unresolved.Contributions).ModifierFormId);
+
+        var withoutDefault = spaces.Where(static p => p.Key != 0x167).ToDictionary(static p => p.Key, static p => p.Value);
+        var bare = WeatherImageSpaceEvaluator.EvaluateModern(
+            basis, 1f, timing, nightMissing, null, 1f, withoutDefault, BethesdaGame.Fallout4);
+        Assert.Equal(0u, Assert.Single(bare.Contributions).ModifierFormId);
+        Assert.Equal(9f, bare.Settings.EyeAdaptSpeed);
+
+        var skyrim = WeatherImageSpaceEvaluator.EvaluateModern(
+            basis, 1f, timing, nightMissing, null, 1f, spaces, BethesdaGame.Skyrim);
+        Assert.Equal(0u, Assert.Single(skyrim.Contributions).ModifierFormId);
+        Assert.Equal(9f, skyrim.Settings.EyeAdaptSpeed);
+
+        var marshOvercast = EightBandWeather(0, 0, 0, 0, early: 0, late: 0, formId: 0x0010F781);
+        foreach (var hour in new[] { 1f, 6.75f, 12f, 19.25f })
+        {
+            var evaluation = WeatherImageSpaceEvaluator.EvaluateModern(
+                basis, hour, timing, marshOvercast, null, 1f, spaces, BethesdaGame.Fallout4);
+            Assert.All(evaluation.Contributions, static c => Assert.Equal(0x167u, c.ModifierFormId));
+            Assert.Equal(1f, evaluation.Settings.SkyScale, 6);
+            Assert.NotEqual(0f, evaluation.Settings.SkyScale);
+        }
+
+        var authored = WeatherImageSpaceEvaluator.EvaluateModern(
+            basis, 1f, timing, EightBandWeather(10, 11, 12, 0x167), null, 1f, spaces, BethesdaGame.Fallout4);
+        Assert.Equal(0x167u, Assert.Single(authored.Contributions).ModifierFormId);
+        Assert.Equal(1f, authored.Settings.SkyScale);
+        Assert.NotEqual(0f, authored.Settings.SkyScale);
+
+        // Review PB-02: an exterior-capable IMGS authoring SkyScale 0, not the fallback, draws 1 too.
+        var clearNight = ModernSpace(0x2330D, 3f);
+        spaces[0x2330D] = clearNight with { ModernHdr = clearNight.ModernHdr! with { SkyScale = 0f } };
+        var authoredNight = WeatherImageSpaceEvaluator.EvaluateModern(
+            basis, 1f, timing, EightBandWeather(10, 11, 12, 0x2330D), null, 1f, spaces, BethesdaGame.Fallout4);
+        Assert.Equal(0x2330Du, Assert.Single(authoredNight.Contributions).ModifierFormId);
+        Assert.Equal(1f, authoredNight.Settings.SkyScale);
+        Assert.Equal(3f, authoredNight.Settings.EyeAdaptSpeed);
+
+        // A weather transition at night, half and half with an outgoing weather whose Night band is 0x10 (SkyScale
+        // 16): (1 + 16) / 2, not (0 + 16) / 2.
+        var transition = WeatherImageSpaceEvaluator.EvaluateModern(
+            basis, 1f, timing, EightBandWeather(10, 11, 12, 0x2330D), EightBandWeather(10, 11, 12, 0x10,
+                formId: 0x201), 0.5f, spaces, BethesdaGame.Fallout4);
+        Assert.Equal(2, transition.Contributions.Count);
+        Assert.Equal(8.5f, transition.Settings.SkyScale, 4);
+        Assert.NotEqual(8f, transition.Settings.SkyScale, 4);
+
+        // Skyrim keeps the authored 0 (its SkyScale is an additive bias).
+        var skyrimAuthored = WeatherImageSpaceEvaluator.EvaluateModern(
+            basis, 1f, timing, EightBandWeather(10, 11, 12, 0x2330D), null, 1f, spaces, BethesdaGame.Skyrim);
+        Assert.Equal(0f, skyrimAuthored.Settings.SkyScale);
+    }
+
+    private static WeatherRecord EightBandWeather(
+        uint sunrise, uint day, uint sunset, uint night, uint? early = null, uint? late = null, uint formId = 0x200)
+    {
+        return new WeatherRecord
+        {
+            FormId = formId,
+            ImageSpaceModifiers = new WeatherTimeBands<uint>(sunrise, day, sunset, night)
+            {
+                EarlySunrise = early ?? 14,
+                LateSunrise = late ?? 15,
+                EarlySunset = early ?? 16,
+                LateSunset = late ?? 17
+            }
+        };
+    }
+
+    /// <summary>Fallout4.esm's DefaultImageSpace 0x167 (VERDICT C3 by hand): HNAM 2, 0.02, 0.33, 0.1, 5, 1, 1, 0, 0.18.</summary>
+    private static ImageSpaceRecord DefaultImageSpace167()
+    {
+        return new ImageSpaceRecord
+        {
+            FormId = 0x167,
+            EditorId = "DefaultImageSpace",
+            ModernHdr = new ImageSpaceModernHdr
+            {
+                Family = ImageSpaceModernFamily.Fallout4,
+                EyeAdaptSpeed = 2f,
+                TonemapE = 0.02f,
+                BloomThreshold = 0.33f,
+                BloomScale = 0.1f,
+                AutoExposureMax = 5f,
+                AutoExposureMin = 1f,
+                SunlightScale = 1f,
+                SkyScale = 0f,
+                MiddleGray = 0.18f
+            },
+            Cinematic = new ImageSpaceCinematic { Saturation = 1f, Brightness = 1f, Contrast = 1f },
+            Tint = new ImageSpaceTint { Amount = 0f, Red = 1f, Green = 1f, Blue = 1f }
+        };
     }
 
     private static ImageSpaceRecord ModernSpace(uint formId, float value)

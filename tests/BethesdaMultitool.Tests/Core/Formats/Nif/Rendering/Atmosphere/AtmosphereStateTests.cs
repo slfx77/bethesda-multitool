@@ -1161,6 +1161,33 @@ public sealed class AtmosphereStateTests
         Assert.True(MathF.Abs(skyrimAuthored.X - oblivion.X) > 0.05f);
     }
 
+    /// <summary>
+    ///     FO4-NIGHT K1 (owner call 7.1 (a)): Fallout 4's color windows widen by the load order's fDaytimeColorExtension.
+    ///     With Fallout4.esm's 2.0 on CommonwealthClear's climate (5/9/17/21 h) 21:30 is solid LateSunset and 04:30 solid
+    ///     EarlySunrise; with no GMST (the exe's 0.5) 21:30 is Night and 04:30 is still Night. The existing Fallout 4
+    ///     star vectors above keep their values: their timing carries no extension, so 0.5 applies.
+    /// </summary>
+    [Fact]
+    public void SelectWeatherBandBlend_Fallout4WidensByTheGmst()
+    {
+        var gmst = new AtmosphereState.ClimateTiming(5f, 9f, 17f, 21f) { DaytimeColorExtensionHours = 2f };
+        var exeDefault = gmst with { DaytimeColorExtensionHours = null };
+
+        var dusk = AtmosphereState.SelectWeatherBandBlend(21.5f, gmst, BethesdaGame.Fallout4, true, false);
+        Assert.Equal(AtmosphereState.WeatherBandKind.LateSunset, dusk.From);
+        Assert.Equal(0f, dusk.ToWeight, 6);
+        var dawn = AtmosphereState.SelectWeatherBandBlend(4.5f, gmst, BethesdaGame.Fallout4, true, false);
+        Assert.Equal(AtmosphereState.WeatherBandKind.EarlySunrise, dawn.From);
+        Assert.Equal(0f, dawn.ToWeight, 6);
+
+        var duskDefault = AtmosphereState.SelectWeatherBandBlend(
+            21.5f, exeDefault, BethesdaGame.Fallout4, true, false);
+        Assert.Equal(AtmosphereState.WeatherBandKind.Night, duskDefault.From);
+        Assert.Equal(AtmosphereState.WeatherBandKind.Night, duskDefault.To);
+        var dawnDefault = AtmosphereState.SelectWeatherBandBlend(4.5f, exeDefault, BethesdaGame.Fallout4, true, false);
+        Assert.Equal(AtmosphereState.WeatherBandKind.Night, dawnDefault.From);
+    }
+
     private static void AssertRgbClose(Vector3 expected, Vector4 actual)
     {
         var difference = Vector3.Abs(expected - new Vector3(actual.X, actual.Y, actual.Z));

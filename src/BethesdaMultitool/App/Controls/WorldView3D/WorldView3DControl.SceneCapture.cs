@@ -2531,12 +2531,29 @@ public sealed partial class WorldView3DControl
         {
             weatherImageSpaceApplication = "skyrim-retail-display-exact-reduction-no-bloom";
         }
+        else if (tonemap.Mode == GpuTonemapMode.EngineFallout4)
+        {
+            weatherImageSpaceApplication = "fallout4-retail-adaptation-tonemap-no-bloom-no-lut";
+        }
         else
         {
             weatherImageSpaceApplication = "scene-physical-only";
         }
 
         fields["weatherImageSpaceApplication"] = weatherImageSpaceApplication;
+        // FO4-NIGHT: the adapted luminance lives on the GPU (the 1x1 history), so the receipt records the stage's
+        // inputs, not the exposure.
+        fields["tonemapFallout4Inputs"] = tonemap.Mode == GpuTonemapMode.EngineFallout4
+            ? new Dictionary<string, object?>
+            {
+                ["autoExposureMin"] = tonemap.AutoExposureMin,
+                ["autoExposureMax"] = tonemap.AutoExposureMax,
+                ["middleGray"] = tonemap.MiddleGray,
+                ["tonemapE"] = tonemap.TonemapE,
+                ["eyeAdaptSpeed"] = tonemap.EyeAdaptSpeed,
+                ["adaptFactor"] = tonemap.AdaptFactor
+            }
+            : null;
         fields["directionalAmbientUploaded"] =
             AuthoredSkyArchitecture.SelectDirectionalAmbientForUpload(
                 game, AuthoredSkyArchitecture.ExplicitOverride, atmo.DirectionalAmbient) is not null;

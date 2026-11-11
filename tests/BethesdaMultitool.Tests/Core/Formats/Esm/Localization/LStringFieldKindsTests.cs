@@ -165,13 +165,35 @@ public class LStringFieldKindsTests
         Assert.Equal(LStringKind.DlStrings, LStringFieldKinds.For(BethesdaGame.Fallout76, "ENTM", "DESC"));
     }
 
+    /// <summary>
+    ///     SF-SCHEMA R-D7 (S9): Starfield takes Fallout 4's loader classes. Measured over Starfield.esm (C13, C12): INFO
+    ///     NAM1 in .ILSTRINGS, BOOK DESC in .DLSTRINGS, LCTN FULL, NPC_ FULL and GMST <c>s</c> DATA in .STRINGS, each id in
+    ///     no other table. LSCR DESC follows Fallout 4's class (Inferred). Near miss: HEAD returned null for Starfield, and
+    ///     the kind by signature would give LSCR DESC .DLSTRINGS.
+    /// </summary>
+    [Fact]
+    public void Starfield_TakesFallout4sLoaderClasses()
+    {
+        Assert.Equal(LStringKind.IlStrings, LStringFieldKinds.For(BethesdaGame.Starfield, "INFO", "NAM1"));
+        Assert.Equal(LStringKind.DlStrings, LStringFieldKinds.For(BethesdaGame.Starfield, "BOOK", "DESC"));
+        Assert.Equal(LStringKind.Strings, LStringFieldKinds.For(BethesdaGame.Starfield, "LCTN", "FULL"));
+        Assert.Equal(LStringKind.Strings, LStringFieldKinds.For(BethesdaGame.Starfield, "NPC_", "FULL"));
+        Assert.Equal(LStringKind.Strings, LStringFieldKinds.For(BethesdaGame.Starfield, "GMST", "DATA"));
+        Assert.Equal(LStringKind.Strings, LStringFieldKinds.For(BethesdaGame.Starfield, "LSCR", "DESC"));
+        Assert.NotEqual(BySignature("DESC"), LStringFieldKinds.For(BethesdaGame.Starfield, "LSCR", "DESC"));
+        foreach (var (record, subrecord) in new[] { ("INFO", "NAM1"), ("BOOK", "DESC"), ("LSCR", "DESC") })
+        {
+            Assert.Equal(LStringFieldKinds.For(BethesdaGame.Fallout4, record, subrecord),
+                LStringFieldKinds.For(BethesdaGame.Starfield, record, subrecord));
+        }
+    }
+
     [Theory]
     [InlineData(BethesdaGame.Unknown)]
     [InlineData(BethesdaGame.Morrowind)]
     [InlineData(BethesdaGame.Oblivion)]
     [InlineData(BethesdaGame.Fallout3)]
     [InlineData(BethesdaGame.FalloutNewVegas)]
-    [InlineData(BethesdaGame.Starfield)]
     public void OtherGames_HaveNoRule(BethesdaGame game)
     {
         Assert.Null(LStringFieldKinds.For(game, "INFO", "NAM1"));

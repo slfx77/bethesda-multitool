@@ -19,7 +19,15 @@ public enum TokenKind
     Assign,
     Minus,
     Slash,
-    Eof
+    Eof,
+
+    // Extended-dialect tokens (Tokenize(src, extended: true), used for wbDefinitionsSF1.pas only). The default
+    // dialect never emits them, so the committed games' token streams are HEAD's.
+    Plus,
+    Colon,
+    Less,
+    Greater,
+    Equal
 }
 
 /// <summary>One lexical token. <see cref="IntValue" />/<see cref="FloatValue" /> are set for numbers.</summary>
@@ -36,10 +44,18 @@ public readonly record struct Token(TokenKind Kind, string Text, long IntValue =
 ///     <c>{$…}</c> directives, <c>(* … *)</c>) are skipped. Unary <c>-</c> and the numeric division
 ///     expressions used as xEdit display metadata (for example <c>1/24</c> and <c>180/pi</c>) are modeled;
 ///     other Pascal operators are outside this constrained grammar.
+///     <para>
+///         The extended dialect (<c>extended: true</c>, SF-SCHEMA form P1 plus the tokens P3, P4 and P6 need) also reads
+///         an exponent float (<c>5.972E24</c>, <c>1E-3</c>) as one Float token and emits <c>+</c>, a lone <c>:</c>,
+///         <c>&lt;</c>, <c>&gt;</c> and <c>=</c> as their own tokens. It is used for the Starfield definitions
+///         (and the Common file parsed with them) only; the default dialect is HEAD's, byte for byte.
+///     </para>
 /// </summary>
 public static class PascalLexer
 {
-    public static List<Token> Tokenize(string src)
+    public static List<Token> Tokenize(string src) => Tokenize(src, extended: false);
+
+    public static List<Token> Tokenize(string src, bool extended)
     {
         var tokens = new List<Token>();
         var i = 0;
@@ -136,6 +152,33 @@ public static class PascalLexer
                 continue;
             }
 
+            if (extended)
+            {
+                switch (c)
+                {
+                    case '+':
+                        tokens.Add(new Token(TokenKind.Plus, "+"));
+                        i++;
+                        continue;
+                    case ':':
+                        tokens.Add(new Token(TokenKind.Colon, ":"));
+                        i++;
+                        continue;
+                    case '<':
+                        tokens.Add(new Token(TokenKind.Less, "<"));
+                        i++;
+                        continue;
+                    case '>':
+                        tokens.Add(new Token(TokenKind.Greater, ">"));
+                        i++;
+                        continue;
+                    case '=':
+                        tokens.Add(new Token(TokenKind.Equal, "="));
+                        i++;
+                        continue;
+                }
+            }
+
             // '.' — but only as member access; we never see float starting with '.'
             if (c == '.')
             {
@@ -211,6 +254,21 @@ public static class PascalLexer
                     }
 
                     i++;
+                }
+
+                // P1: an exponent (digits [. digits] (e|E) [+|-] digits), read as one Float token. Only a digit,
+                // or a sign followed by a digit, after the 'e' starts an exponent, so an identifier that follows a
+                // number is still its own token.
+                if (extended && i + 1 < n && src[i] is 'e' or 'E' &&
+                    (char.IsDigit(src[i + 1]) ||
+                     (src[i + 1] is '+' or '-' && i + 2 < n && char.IsDigit(src[i + 2]))))
+                {
+                    isFloat = true;
+                    i += 2;
+                    while (i < n && char.IsDigit(src[i]))
+                    {
+                        i++;
+                    }
                 }
 
                 var text = src[start..i];

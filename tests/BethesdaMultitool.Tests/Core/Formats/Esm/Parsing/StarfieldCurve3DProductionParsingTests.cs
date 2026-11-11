@@ -33,7 +33,9 @@ public sealed class StarfieldCurve3DProductionParsingTests
         Assert.Equal(4, record.Definition.YCurve.Controls.Count);
         Assert.Equal(2, record.Definition.ZCurve.Controls.Count);
         Assert.DoesNotContain("CUR3", parsed.UnparsedTypeCounts.Keys);
-        Assert.Equal(1, parsed.TotalRecordsParsed);
+        // Starfield is schema-primary since SF-SCHEMA (R-G3): the CUR3 is a GenericEsmRecord and a bridged
+        // Curves3D record, and TotalRecordsParsed sums both, as for Fallout 4 and Fallout 76.
+        Assert.Equal(2, parsed.TotalRecordsParsed);
     }
 
     [Fact]
@@ -57,7 +59,9 @@ public sealed class StarfieldCurve3DProductionParsingTests
         Assert.Equal("BrokenOverride", retained.EditorId);
         Assert.Null(retained.Definition);
         Assert.False(string.IsNullOrWhiteSpace(retained.DecodeFailure));
-        Assert.Equal(1, merged.TotalRecordsParsed);
+        // MergeWith keeps one GenericEsmRecord per FormID (RecordCollection.MergeWith, MergeList by FormId) beside the
+        // one Curves3D record: 2 (SF-SCHEMA R-G3).
+        Assert.Equal(2, merged.TotalRecordsParsed);
     }
 
     [Fact]

@@ -168,7 +168,10 @@ public sealed class ShadowkeyZonePaletteLightTests
     /// <summary>
     ///     The terrain row of a lit read states the program it draws (rule, revision, program, environment id and digest,
     ///     streams, fog, what is not drawn), and its light, fog and quad facts follow that program: the vertex light's rule,
-    ///     the fog drawn per pixel, the face list, no variant list. The diagnostics state what is drawn under their own code
+    ///     the fog drawn per pixel, the face list, no variant list. The light rule and the first item not drawn name
+    ///     the span rule as Emulated (inclusive at 0x800); the October wording ("read, not emulated", no 0x800, an
+    ///     item without "Emulated") fails those pins. The 4-row difference is a tested sample with no bound
+    ///     established: a rule that says "up to 4" fails. The diagnostics state what is drawn under their own code
     ///     (<see cref="ShadowkeyZonePaletteLight.DrawnDiagnostic" />). Near miss: the unrequested read of the same zone has
     ///     no <c>paletteLight</c> member, the stand-in's light rule, the fog not drawn, its variant list and no such
     ///     diagnostic. (The fallback, a lit document Shared's checks refuse, read again with the variants and stated
@@ -201,6 +204,16 @@ public sealed class ShadowkeyZonePaletteLightTests
         Assert.Equal(ShadowkeyZonePaletteLight.NotDrawn(ShadowkeyZoneLightProgram.VertexLight),
             paletteLight["notDrawn"]!.AsArray().Select(static s => s!.GetValue<string>()));
         Assert.Equal(ShadowkeyZonePaletteLight.VertexLightRule, row["lightRule"]!.GetValue<string>());
+        var lightRule = row["lightRule"]!.GetValue<string>();
+        Assert.Contains("Emulated", lightRule, StringComparison.Ordinal);
+        Assert.Contains("0x800", lightRule, StringComparison.Ordinal);
+        Assert.DoesNotContain("not emulated", lightRule, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("as many as 4 rows", lightRule, StringComparison.Ordinal);
+        Assert.Contains("no bound is established", lightRule, StringComparison.Ordinal);
+        Assert.DoesNotContain("up to 4", lightRule, StringComparison.Ordinal);
+        var firstNotDrawn = paletteLight["notDrawn"]!.AsArray()[0]!.GetValue<string>();
+        Assert.Contains("Emulated", firstNotDrawn, StringComparison.Ordinal);
+        Assert.Contains("one row per shallow span", firstNotDrawn, StringComparison.Ordinal);
         Assert.StartsWith("drawn per pixel", row["fogCurve"]!.GetValue<string>(), StringComparison.Ordinal);
         Assert.Contains("face list", row["sourceQuad"]!.GetValue<string>(), StringComparison.Ordinal);
         Assert.DoesNotContain("no face list", row["sourceQuad"]!.GetValue<string>(), StringComparison.Ordinal);

@@ -245,8 +245,9 @@ public class SchemaRecordDecoderLocalizedStringTests
         Assert.Equal("LOOKUP FAILED! (.STRINGS 0xE3060000)", littleEndian.Value);
     }
 
+    // Starfield has Fallout 4's rule since SF-SCHEMA (R-D7): StarfieldSchemaDecoderTests covers its resolution.
     [Theory]
-    [InlineData(BethesdaGame.Starfield)]
+    [InlineData(BethesdaGame.Oblivion)]
     [InlineData(BethesdaGame.Unknown)]
     public void GameWithoutARule_WithTables_KeepsThePlaceholder(BethesdaGame game)
     {

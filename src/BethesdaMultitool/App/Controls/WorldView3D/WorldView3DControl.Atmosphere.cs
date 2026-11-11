@@ -408,7 +408,8 @@ public sealed partial class WorldView3DControl
         var skyContext = CurrentSkySceneContext();
         RefreshStarfieldEnvironmentRoutes(skyContext);
         // Oblivion widens its NAM0 windows by the load order's fDaytimeColorExtension (Oblivion.esm 1.0, exe
-        // default 0.5; OB-SKYHDR C20); profiles that do not read it ignore the value.
+        // default 0.5; OB-SKYHDR C20), and Fallout 4 its colors and IMGS bands (Fallout4.esm 2.0, exe default 0.5;
+        // FO4-NIGHT K1, owner call 7.1 (a)); profiles that do not read it ignore the value.
         _currentClimateTiming = AtmosphereState.ClimateTiming.FromClimateData(ResolveClimate(skyContext)?.Timing) with
         {
             DaytimeColorExtensionHours = GmstFloat("fDaytimeColorExtension")
@@ -577,7 +578,9 @@ public sealed partial class WorldView3DControl
 
         // Creation-era WTHR IMSP entries reference IMGS records directly. FO4's recovered
         // Sky::UpdateHDRValues WeightedAdd path selects two semantic time bands and, during a
-        // weather transition, two weathers (up to four base-data/LUT contributions).
+        // weather transition, two weathers (up to four base-data/LUT contributions). Fallout 4 runs it by
+        // default (its EngineFallout4 settings carry the family; FO4-NIGHT): the band windows follow its color
+        // windows and a missing band takes DefaultImageSpace 0x167.
         // Weather IMAD bands only ride the Automatic resolution — an explicit dropdown pick is an
         // atomic "show me this IMGS" preview and (None) is neutral by definition.
         if (_imagespaceMode == ImagespaceSelectionMode.Automatic && modernImagespaceFamily && !interior
@@ -587,7 +590,7 @@ public sealed partial class WorldView3DControl
             var weatherEvaluation = Core.Formats.Nif.Rendering.Gpu.D3D12.WeatherImageSpaceEvaluator
                 .EvaluateModern(settings, _gameHour, _currentClimateTiming, activeWeather,
                     weatherTransition.OutgoingWeather, weatherTransition.CurrentWeatherWeight,
-                    _data.ImageSpacesByFormId);
+                    _data.ImageSpacesByFormId, game);
             settings = weatherEvaluation.Settings;
             _weatherImageSpaceEvaluation = weatherEvaluation;
             _weatherImageSpaceTelemetry = $"{weatherTransition.Telemetry} {weatherEvaluation.Telemetry}";

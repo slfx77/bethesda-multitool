@@ -59,6 +59,12 @@ public sealed record FieldDef(PrimType Type) : MemberDef
 
     /// <summary>Name of a referenced enum/flags symbol (resolved against the game's enum table later).</summary>
     public string? EnumRefName { get; init; }
+
+    /// <summary>
+    ///     For <see cref="PrimType.LenString" />: the width of the little-endian length prefix (1, 2 or 4 bytes;
+    ///     <c>wbLenString</c>'s <c>aPrefix</c>, default 4). Null for every other type.
+    /// </summary>
+    public int? LengthPrefix { get; init; }
 }
 
 /// <summary>A 4-byte FormID, optionally type-checked against a set of allowed target signatures.</summary>
@@ -68,15 +74,30 @@ public sealed record FormIdDef : MemberDef
 }
 
 /// <summary>A struct: an ordered sequence of members. Has its own signature when rooted on a subrecord.</summary>
-public sealed record StructDef(IReadOnlyList<MemberDef> Members) : MemberDef;
+public sealed record StructDef(IReadOnlyList<MemberDef> Members) : MemberDef
+{
+    /// <summary>
+    ///     xEdit's <c>aOptionalFromElement</c>: members at or after this index may be absent when the data ends.
+    ///     Null when the definition gives none (every member is then expected). Lowered for Starfield only (P10).
+    /// </summary>
+    public int? OptionalFromElement { get; init; }
+}
 
 /// <summary>An array of a single element type.</summary>
 public sealed record ArrayDef(MemberDef Element) : MemberDef
 {
-    /// <summary>&gt;0 = fixed count; -1 = length-prefixed; 0 = greedy (repeat until the stream/signature changes).</summary>
+    /// <summary>
+    ///     &gt;0 = fixed count; -1 = length-prefixed; 0 = greedy (repeat until the stream/signature changes). For the
+    ///     Starfield definitions the count follows xEdit (wbInterface.pas:13933-13950): -1 / -2 / -4 = a u32 / u16 / u8
+    ///     count prefix, 0 = elements to the end of the data (also a count-less <c>wbArray</c>). The committed games keep
+    ///     HEAD's lowering, where -1 also marks an array whose definition gave no count (P11).
+    /// </summary>
     public int Count { get; init; }
 
-    /// <summary>Name of a sibling field that supplies the count, when the count is dynamic.</summary>
+    /// <summary>
+    ///     Name of a sibling field that supplies the count, when the count is dynamic (<c>.SetCountPath(name)</c>,
+    ///     lowered for Starfield only; <c>.SetCountPathOnValue</c> is not a count path).
+    /// </summary>
     public string? CountRef { get; init; }
 }
 
@@ -124,5 +145,8 @@ public enum PrimType
     ZString,
     LString,
     StringKC,
-    ByteArray
+    ByteArray,
+
+    /// <summary>A string after a little-endian length prefix of <see cref="FieldDef.LengthPrefix" /> bytes (wbLenString).</summary>
+    LenString
 }

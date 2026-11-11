@@ -98,10 +98,14 @@ internal sealed record ShadowkeyZonePaletteLightResult(
 ///     <para>
 ///         <b>Exactness.</b> Exact at the vertices with W+0x484 = 0 (Inferred) and the +0x228 bonus in its default state
 ///         (Assumed). Inside a triangle the light is interpolated screen-linearly and floored per pixel; 6r51.app draws a
-///         scanline span at ONE row, (L_left + L_right) &gt;&gt; 9 + k, when its end lights differ by at most 0x800 (read
-///         by the design review, not emulated), so rows inside a triangle are approximate. Not drawn: the texel mask from a
-///         weighted depth of 4 tiles (C7), the far rasterizers' affine spans from 5 tiles (C6), entity flicker, the
-///         full-bright and quarter-light states and the <c>.sur</c> scroll.
+///         scanline span at ONE row, ((L_left + L_right) &gt;&gt; 9) + k, when its left minus right end light lies in
+///         -0x800..+0x800 inclusive, else a per-pixel ramp from the left end light (Emulated: investigator and
+///         verifier, 2026-11-11; docs/formats section 5), so rows inside a triangle are approximate. Where a
+///         triangle's three vertex lights lie within 0x800 of each other its spans mostly draw at one row (Inferred:
+///         the edge walk's fixed-point drift can still make a span of a triangle whose light range is near 0x800
+///         ramp). There the tested samples differed from BMT by as many as 4 rows; no bound is established. Not
+///         drawn: the texel mask from a weighted depth of 4 tiles (C7), the far rasterizers' affine spans from 5
+///         tiles (C6), entity flicker, the full-bright and quarter-light states and the <c>.sur</c> scroll.
 ///     </para>
 ///     <para>
 ///         <b>The stand-in</b> (<see cref="TriangleRowProgram" />, <see cref="ShadowkeyZoneLightProgram.TriangleRow" />):
@@ -188,8 +192,11 @@ internal static class ShadowkeyZonePaletteLight
         "at load) - floor(view depth) / 2 + the player light (+12, +8, +4 levels at Chebyshev cell distance 0, 1, 2 " +
         "from the camera's cell to the passed cell; camera +0x228 in its default state, Assumed), clamped once to " +
         "[0x400, 0x3F00] after every term (0x1005DAA8..0x1005DCA0); row (L >> 8) + k through the .zlu; interpolated " +
-        "screen-linearly and floored per pixel (6r51.app draws a shallow span at one row, (La + Lb) >> 9: read, not " +
-        "emulated)";
+        "screen-linearly and floored per pixel (6r51.app draws a span at one row, ((La + Lb) >> 9) + k, when its " +
+        "left minus right end light lies in -0x800..+0x800 inclusive, else a per-pixel ramp: Emulated, investigator " +
+        "and verifier 2026-11-11; where a triangle's three lights lie within 0x800, the tested samples differed from " +
+        "BMT by as many as 4 rows, and the edge walk's fixed-point drift can still make such a span ramp near 0x800; " +
+        "no bound is established)";
 
     /// <summary>The player light bonus per Chebyshev cell distance, in light units (a level is 256).</summary>
     public static IReadOnlyList<long> PlayerLightBonuses { get; } = [12 * 256, 8 * 256, 4 * 256];
@@ -224,7 +231,7 @@ internal static class ShadowkeyZonePaletteLight
         }
         else
         {
-            items.Insert(0, "one row per shallow span (rows inside a triangle are interpolated per pixel)");
+            items.Insert(0, "one row per shallow span (Emulated; rows inside a triangle are interpolated per pixel)");
         }
 
         return items;

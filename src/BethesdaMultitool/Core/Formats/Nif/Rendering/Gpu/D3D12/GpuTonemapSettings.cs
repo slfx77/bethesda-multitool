@@ -18,7 +18,8 @@ internal enum GpuTonemapMode
 
     /// <summary>
     ///     Gamma-corrected ACES filmic: decode 2.2 → exposure → curve → encode 1/2.2. Stand-in for
-    ///     FO4/FO76 until their imagespace stage is ported, and a diagnostic override for other games.
+    ///     Fallout 76 until its imagespace stage is ported (Fallout 4 draws <see cref="EngineFallout4" />), and a
+    ///     diagnostic override for other games.
     ///     The decode/encode pair fixes the "washed out" look of running ACES directly on gamma-space
     ///     scene values.
     /// </summary>
@@ -39,7 +40,8 @@ internal enum GpuTonemapMode
     EngineFo3Fnv = 2,
 
     /// <summary>
-    ///     Default-off FO4-family increment. Authored auto exposure and cinematic values are active;
+    ///     Default-off Fallout 76 increment (<c>FALLOUT_VIEWER_MODERN_IMAGESPACE</c>; Fallout 4 draws
+    ///     <see cref="EngineFallout4" /> whatever it says). Authored auto exposure and cinematic values are active;
     ///     unrecovered filmic/LUT/bloom topology is deliberately identity/disabled.
     /// </summary>
     CreationModern = 3,
@@ -71,7 +73,16 @@ internal enum GpuTonemapMode
     ///     two-lane light adaptation, and separable bright-pass bloom. This is the Skyrim default;
     ///     the Special Edition imagespace implementation remains unverified.
     /// </summary>
-    EngineSkyrim = 6
+    EngineSkyrim = 6,
+
+    /// <summary>
+    ///     Fallout 4's ImageSpaceEffectHDR (1.10.155 0x142869A50, Steam 1.11.240 0x14220A730; FO4-NIGHT): box-mean
+    ///     luma reduction, powf adaptation, exposure clamped lower (HDR[5]) then upper (HDR[4]), Hable over 2c, the
+    ///     grade pivoting on the adapted luminance (<see cref="Fallout4ImageSpaceReference" />); bloom, LUT and fades
+    ///     not drawn. BMT's Fallout 4 scene is gamma-encoded, so the stage decodes it by 2.2 first and encodes its
+    ///     output by 1/2.2 (docs/formats/fallout4-hdr-imagespace-20261029.md).
+    /// </summary>
+    EngineFallout4 = 7
 }
 
 /// <summary>
@@ -136,6 +147,9 @@ internal readonly record struct GpuTonemapModeTraits(
             // effect shares the same exact two-pass topology and IEEE weight rows as this classic
             // infrastructure; Special Edition remains unverified.
             GpuTonemapMode.EngineSkyrim => new GpuTonemapModeTraits(true, true, true, true),
+            // Fallout 4's read reduction and one-lane adaptation (FO4-NIGHT). Its bloom chain is unread (SA-3), so
+            // the classic bloom graph is never scheduled for it.
+            GpuTonemapMode.EngineFallout4 => new GpuTonemapModeTraits(true, true, true, false),
             // The standalone cinematic effect is an LDR grade, not an HDR display operator.
             GpuTonemapMode.CinematicFo3Fnv => new GpuTonemapModeTraits(false, false, false, false),
             // SDR display, but the classic reduction + adaptation still run: the bloom
@@ -511,6 +525,10 @@ internal readonly record struct GpuTonemapSettings
         SkyScale = 1f
     };
 
+    /// <summary>
+    ///     <c>FALLOUT_VIEWER_MODERN_IMAGESPACE</c>: Fallout 76's explicit opt-in to the CreationModern stand-in. Fallout
+    ///     4 always draws <see cref="GpuTonemapMode.EngineFallout4" /> (FO4-NIGHT), whatever it says.
+    /// </summary>
     internal static bool ModernPipelineEnabled
     {
         get
@@ -657,6 +675,15 @@ internal readonly record struct GpuTonemapSettings
         if (!hdrActive) return 1f;
         if (settings.ModernFamily is not null)
         {
+            // Fallout 4 (FO4-NIGHT, C13's confirmed part): GeometrySetupConstantDirectionalLight multiplies the light
+            // by powf(c, 2.2) x HDR[6] on the CPU, upstream of the display pass. BMT's scene is gamma-encoded, so
+            // HDR[6] enters encoded and the composite's 2.2 decode gives back the engine's linear product, whatever
+            // the display operator. Its other readers (BSEffectShader, AIProcess) are not modeled (SA-12).
+            if (game == BethesdaGame.Fallout4)
+            {
+                return EncodePhysicalScaleForGammaScene(settings.SunlightScale);
+            }
+
             return game == BethesdaGame.Skyrim
                    && settings.Mode is not GpuTonemapMode.CreationModern
                        and not GpuTonemapMode.EngineSkyrim
@@ -691,7 +718,9 @@ internal readonly record struct GpuTonemapSettings
     ///     <c>PParams.y</c>; shipped Oldrim 1.9.32 Atmosphere, Clouds, SkyTexture, and Stars programs
     ///     add that scalar to authored sky RGB.
     ///     It is therefore a raw additive bias, despite the record field's historical "Sky Scale"
-    ///     label. The FO4-family consumer is not yet recovered and retains the prior multiplier.
+    ///     label. Fallout 4's consumer (BSSkyShader::SetupGeometry reads HDR[7]) is unread: BMT applies it as a
+    ///     physical multiplier encoded for its gamma scene (FO4-NIGHT owner call 7.2 (a), Inferred). Fallout 76
+    ///     retains the prior multiplier.
     /// </summary>
     internal static SceneSkyColorTransform ResolveSceneSkyColorTransform(
         GpuTonemapSettings settings, BethesdaGame game, bool hdrActive, bool isInterior)
@@ -722,6 +751,19 @@ internal readonly record struct GpuTonemapSettings
             return new SceneSkyColorTransform(1f, settings.SkyScale);
         }
 
+        // Fallout 4 (FO4-NIGHT owner call 7.2 (a), O-1): HDR[7] as a physical multiplier encoded for the gamma scene,
+        // so the composite's 2.2 decode multiplies the linear sky by HDR[7] (the verifier's R2 reading). Whether
+        // BSSkyShader uses it this way is unread.
+        // An authored 0 is drawn as 1 (SA-10, review PB-02): the game's own sky is not black under those IMGS, so the
+        // plain multiplier cannot hold for them. This covers an IMGS picked whole (cell XCIM, worldspace INAM, an
+        // explicit pick); the weather evaluator substitutes per band before blending. The rule does not test the
+        // interior flag: the sky draws only where an exterior sky renders.
+        if (game == BethesdaGame.Fallout4)
+        {
+            return new SceneSkyColorTransform(
+                EncodePhysicalScaleForGammaScene(SubstituteFallout4ZeroSkyScale(settings.SkyScale)), 0f);
+        }
+
         return settings.Mode is GpuTonemapMode.CreationModern or GpuTonemapMode.EngineSkyrim
             ? new SceneSkyColorTransform(settings.SkyScale, 0f)
             : SceneSkyColorTransform.Identity;
@@ -736,6 +778,17 @@ internal readonly record struct GpuTonemapSettings
     {
         if (!float.IsFinite(authoredScale)) return 1f;
         return MathF.Pow(MathF.Max(authoredScale, 0f), 1f / 2.2f);
+    }
+
+    /// <summary>
+    ///     Fallout 4 stated approximation SA-10 (FO4-NIGHT, review PB-02): an authored HDR[7] SkyScale of exactly 0
+    ///     is drawn as 1. Fallout4.esm authors 0 in 19 of its 292 HNAM IMGS (DefaultImageSpace 0x167 among them), and
+    ///     under BMT's encoded multiplier (owner call 7.2 (a)) each would draw a black sky, which the game's sky is not.
+    ///     BSSkyShader::SetupGeometry's use of HDR[7] is unread (O-1); every other value passes through.
+    /// </summary>
+    internal static float SubstituteFallout4ZeroSkyScale(float skyScale)
+    {
+        return skyScale == 0f ? 1f : skyScale;
     }
 
     public static GpuTonemapSettings ModernNeutralDefaults(ImageSpaceModernFamily family)
@@ -766,6 +819,40 @@ internal readonly record struct GpuTonemapSettings
     }
 
     /// <summary>
+    ///     Fallout 4's defaults (FO4-NIGHT R1), exteriors and interiors alike, under
+    ///     <see cref="GpuTonemapMode.EngineFallout4" />: the shipped DefaultImageSpace 0x167 (Fallout4.esm HNAM 2, 0.02,
+    ///     0.33, 0.1, 5, 1, 1, 0, 0.18; CNAM 1/1/1; TNAM amount 0, RGB 1), the record TESWeather::GetImageSpace
+    ///     (0x140658330) falls back to. SkyScale stays 1, not the record's 0 (SA-10: HDR[7]'s consumer is unread, and 0
+    ///     under BMT's multiplier would black out the sky of a weatherless exterior). Interiors take these values too,
+    ///     although Fallout4.esm also ships DefaultImageSpaceInterior 0x160 (HNAM 2, 7, 0.33, 0.1, 5, 0.5, 1.8, 1.5,
+    ///     0.18): which record the engine uses for an interior without an authored IMGS is unread (SA-16, O-11).
+    ///     Bloom stays off (SA-3).
+    /// </summary>
+    public static GpuTonemapSettings Fallout4EngineDefaults { get; } =
+        ModernNeutralDefaults(ImageSpaceModernFamily.Fallout4) with
+        {
+            Mode = GpuTonemapMode.EngineFallout4,
+            EyeAdaptSpeed = 2f,
+            TonemapE = 0.02f,
+            BrightClamp = 0.33f,
+            BrightScale = 0.1f,
+            AutoExposureMax = 5f,
+            AutoExposureMin = 1f,
+            MiddleGray = 0.18f,
+            SunlightScale = 1f,
+            GrassScale = 1f,
+            SkyScale = 1f,
+            Saturation = 1f,
+            Brightness = 1f,
+            Contrast = 1f,
+            TintAmount = 0f,
+            TintR = 1f,
+            TintG = 1f,
+            TintB = 1f,
+            BloomEnabled = false
+        };
+
+    /// <summary>
     ///     Resolves the temporal weight carried by one live or capture frame. Keeping this policy in
     ///     one place prevents offscreen acceptance captures from silently using the struct defaults
     ///     (instant adaptation) while the visible viewport runs the recovered time-based equation.
@@ -785,6 +872,16 @@ internal readonly record struct GpuTonemapSettings
             {
                 AdaptFactor = factors.Slow,
                 AdaptFactorFast = factors.Fast
+            };
+        }
+
+        if (settings.Mode == GpuTonemapMode.EngineFallout4)
+        {
+            // Fallout 4 UpdateParams (FO4-NIGHT C4): k = 1 - powf(1 - 0.01 HDR[0], 30 dt), one lane, no clamp. The
+            // pass treats a factor above 1 or NaN as its no-history sentinel and snaps (SA-15).
+            return settings with
+            {
+                AdaptFactor = Fallout4ImageSpaceReference.ResolveAdaptationFactor(settings.EyeAdaptSpeed, deltaSeconds)
             };
         }
 
@@ -943,8 +1040,10 @@ internal readonly record struct GpuTonemapSettings
     /// <summary>
     ///     Default operator per game family: FO3/FNV = their IMGS-driven engine HDR stage; Oblivion =
     ///     the same recovered HDR operator with neutral cinematic grading (its values come from WTHR HNAM),
-    ///     Skyrim = its recovered retail HDR route, Morrowind = legacy clamp (pre-HDR engine), and
-    ///     the remaining families = gamma-corrected ACES unless their diagnostic route is enabled.
+    ///     Skyrim = its recovered retail HDR route, Fallout 4 = its read ImageSpaceEffectHDR stage
+    ///     (<see cref="Fallout4EngineDefaults" />, FO4-NIGHT), Morrowind = legacy clamp (pre-HDR engine), and
+    ///     the remaining families = gamma-corrected ACES unless their diagnostic route is enabled (Fallout 76:
+    ///     <c>FALLOUT_VIEWER_MODERN_IMAGESPACE</c>, owner call 7.3).
     ///     <c>FALLOUT_VIEWER_TONEMAP=off|aces|engine|modern|skyrim-retail</c> overrides for A/Bs.
     /// </summary>
     public static GpuTonemapSettings ForGame(BethesdaGame game, bool interior = false)
@@ -959,7 +1058,8 @@ internal readonly record struct GpuTonemapSettings
             {
                 Mode = GpuTonemapMode.EngineSkyrim
             },
-            BethesdaGame.Fallout4 or BethesdaGame.Fallout76 when ModernPipelineEnabled =>
+            BethesdaGame.Fallout4 => Fallout4EngineDefaults,
+            BethesdaGame.Fallout76 when ModernPipelineEnabled =>
                 ModernNeutralDefaults(ImageSpaceModernFamily.Fallout4),
             _ => GammaAcesDefaults
         };
@@ -1083,9 +1183,10 @@ internal readonly record struct GpuTonemapSettings
             settings = settings with { BloomEnabled = true };
         }
 
-        // FO4/FO76 bloom topology has not been recovered. Keep this bounded opt-in from accidentally
-        // running the D3D9-era chain even when the global diagnostic bloom override is enabled.
-        if (settings.Mode == GpuTonemapMode.CreationModern)
+        // FO4/FO76 bloom topology has not been recovered. Keep this bounded opt-in, and Fallout 4's read stage
+        // (FO4-NIGHT SA-3), from accidentally running the D3D9-era chain even when the global diagnostic bloom
+        // override is enabled.
+        if (settings.Mode is GpuTonemapMode.CreationModern or GpuTonemapMode.EngineFallout4)
         {
             settings = settings with { BloomEnabled = false };
         }

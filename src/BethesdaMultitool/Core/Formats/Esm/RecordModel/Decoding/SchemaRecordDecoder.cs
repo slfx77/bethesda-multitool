@@ -26,6 +26,17 @@ public readonly record struct RawSubrecord(string Signature, byte[] Data);
 ///         Localized string fields resolve through the plugin's own tables when the caller passes them
 ///         (<see cref="LStringFieldKinds" />).
 ///     </para>
+///     <para>
+///         Starfield records (SF-SCHEMA; docs/formats/starfield-record-layouts-20261029.md) take their own walk, entered
+///         only when the game is Starfield, so every other game decodes exactly as before (R-D9): members are matched in
+///         record order with a cursor, out-of-order subrecords falling back to the first accepting member (R-D5); a signed
+///         array holds all its elements in one subrecord (R-D1; C10: 218,200 of 924,823 signed-array subrecords in
+///         Starfield.esm hold more than one); inline arrays honor xEdit's counts, -1/-2/-4 prefixes and sibling count
+///         paths (R-D2); length-prefixed strings read their prefix (R-D3); BFCB..BFCE component blocks pick their variant
+///         by the next subrecord's signature and their DATA/DAT2 arm by the block's name (R-D4; C9); GMST DATA takes its
+///         arm by the EDID's first character (R-D6; C12); and an optional <see cref="SchemaDecodeDiagnostics" /> counts
+///         what the decode left unexplained (R-D8).
+///     </para>
 /// </summary>
 public static class SchemaRecordDecoder
 {
@@ -42,7 +53,8 @@ public static class SchemaRecordDecoder
         BethesdaGame game = BethesdaGame.Unknown,
         ushort? formVersion = null,
         Action<SchemaFormIdObservation>? observeFormId = null,
-        LocalizedStringTables? localizedStrings = null)
+        LocalizedStringTables? localizedStrings = null,
+        SchemaDecodeDiagnostics? diagnostics = null)
     {
         ArgumentNullException.ThrowIfNull(schema);
         ArgumentNullException.ThrowIfNull(subrecords);
@@ -50,6 +62,43 @@ public static class SchemaRecordDecoder
         var ctx = new DecodeContext(bigEndian, resolveName, game, schema.Signature, formVersion, localizedStrings);
         ctx.Observations = observeFormId is null ? null : [];
 
+        var output = new List<DecodedNode>();
+        if (ctx.IsStarfield)
+        {
+            // SF-SCHEMA rules R-D1 to R-D8: the ordered walk with whole-payload arrays, component blocks and the
+            // GMST decider. Every other game takes the HEAD walk below, byte for byte (R-D9).
+            ctx.Diagnostics = diagnostics;
+            DecodeStarfieldRecord(schema, subrecords, ctx, output);
+        }
+        else
+        {
+            DecodeRecord(schema, subrecords, ctx, output);
+        }
+
+        if (observeFormId != null)
+        {
+            foreach (var observation in ctx.Observations!)
+            {
+                // CIS text replaces the corresponding CTDA placeholder. Do not turn its old bits
+                // into an edge, even though they were read before the authoritative sibling arrived.
+                var cis = observation.Field == "Parameter #1" ? "CIS1" :
+                    observation.Field == "Parameter #2" ? "CIS2" : null;
+                if (observation.SubrecordSignature == "CTDA" && cis != null &&
+                    subrecords.Skip(observation.SubrecordOrdinal + 1)
+                        .TakeWhile(s => s.Signature is "CIS1" or "CIS2").Any(s => s.Signature == cis))
+                {
+                    continue;
+                }
+                observeFormId(observation);
+            }
+        }
+        return output;
+    }
+
+    /// <summary>The record walk every game but Starfield takes (each signature bound to its first top-level member).</summary>
+    private static void DecodeRecord(
+        RecordDef schema, IReadOnlyList<RawSubrecord> subrecords, DecodeContext ctx, List<DecodedNode> output)
+    {
         // Map each entry-point signature to the top-level member that consumes it. Arrays map via their
         // element's signature(s); a plain signed member maps directly.
         var bySignature = new Dictionary<string, MemberDef>(StringComparer.Ordinal);
@@ -61,7 +110,6 @@ public static class SchemaRecordDecoder
             }
         }
 
-        var output = new List<DecodedNode>();
         var i = 0;
         while (i < subrecords.Count)
         {
@@ -110,25 +158,6 @@ public static class SchemaRecordDecoder
                 i++;
             }
         }
-
-        if (observeFormId != null)
-        {
-            foreach (var observation in ctx.Observations!)
-            {
-                // CIS text replaces the corresponding CTDA placeholder. Do not turn its old bits
-                // into an edge, even though they were read before the authoritative sibling arrived.
-                var cis = observation.Field == "Parameter #1" ? "CIS1" :
-                    observation.Field == "Parameter #2" ? "CIS2" : null;
-                if (observation.SubrecordSignature == "CTDA" && cis != null &&
-                    subrecords.Skip(observation.SubrecordOrdinal + 1)
-                        .TakeWhile(s => s.Signature is "CIS1" or "CIS2").Any(s => s.Signature == cis))
-                {
-                    continue;
-                }
-                observeFormId(observation);
-            }
-        }
-        return output;
     }
 
     /// <summary>The signatures that, when seen in the subrecord stream, begin this member.</summary>
@@ -1258,6 +1287,33 @@ public static class SchemaRecordDecoder
                 var idx = ctx.ReadU32(data, offset);
                 return ($"<lstring #{idx}>", idx, null);
             }
+            case PrimType.LenString:
+            {
+                // wbLenString (SF-SCHEMA R-D3; only the Starfield schema declares it): a 1, 2 or 4-byte
+                // little-endian length, then that many bytes, shown like a zstring (ASCII, trailing NULs trimmed).
+                var width = field.LengthPrefix is 1 or 2 ? field.LengthPrefix.Value : 4;
+                if (available < width)
+                {
+                    size = -1;
+                    return NoValue;
+                }
+
+                long length = width switch
+                {
+                    1 => data[offset],
+                    2 => ctx.ReadU16(data, offset),
+                    _ => ctx.ReadU32(data, offset)
+                };
+                if (length > available - width)
+                {
+                    size = -1;
+                    return NoValue;
+                }
+
+                size = width + (int)length;
+                var text = DecodeString(data, offset + width, (int)length);
+                return (text, text, null);
+            }
             default:
                 // PrimType.ByteArray and any unmodeled type surface as raw bytes.
                 size = field.FixedSize ?? available;
@@ -1345,6 +1401,1021 @@ public static class SchemaRecordDecoder
         return Encoding.ASCII.GetString(data, offset, len);
     }
 
+    // ---- Starfield (SF-SCHEMA R-D1 to R-D8; reached only when the context's game is Starfield) ----
+
+    /// <summary>
+    ///     R-D5 at record level: the members are an ordered list walked with a cursor. A subrecord goes to the first
+    ///     member at or after the cursor that accepts it; a repeating member (a greedy array) keeps the cursor, anything
+    ///     else moves it past. A subrecord no member at or after the cursor accepts falls back to the first member
+    ///     anywhere that accepts it (HEAD's map, SA-3) and is counted OutOfOrder; one no member accepts is a raw node
+    ///     counted Unmatched.
+    /// </summary>
+    private static void DecodeStarfieldRecord(
+        RecordDef schema, IReadOnlyList<RawSubrecord> subrecords, DecodeContext ctx, List<DecodedNode> output)
+    {
+        var members = schema.Members;
+        var cursor = 0;
+        var i = 0;
+        while (i < subrecords.Count)
+        {
+            var sub = subrecords[i];
+            ctx.SubrecordOrdinal = i;
+            ctx.SubrecordSignature = sub.Signature;
+            var index = FindAccepting(members, cursor, members.Count, sub.Signature, ctx);
+            var outOfOrder = false;
+            if (index < 0)
+            {
+                index = FindAccepting(members, 0, members.Count, sub.Signature, ctx);
+                if (index < 0)
+                {
+                    ctx.Report(sub.Signature, SchemaDecodeIssue.Unmatched, sub.Data.Length);
+                    output.Add(RawNode(sub.Signature, sub.Signature, sub.Data));
+                    i++;
+                    continue;
+                }
+
+                outOfOrder = true;
+                ctx.Report(sub.Signature, SchemaDecodeIssue.OutOfOrder, sub.Data.Length);
+            }
+
+            var before = i;
+            var node = DecodeStarfieldMemberAt(members[index], subrecords, ref i, ctx);
+            if (i == before)
+            {
+                // Defensive: an accepting member that consumed nothing. Keep the bytes visible and move on.
+                ctx.Report(sub.Signature, SchemaDecodeIssue.Unmatched, sub.Data.Length);
+                output.Add(RawNode(sub.Signature, sub.Signature, sub.Data));
+                i++;
+                continue;
+            }
+
+            output.Add(node);
+            if (!outOfOrder)
+            {
+                cursor = IsRepeating(members[index]) ? index : index + 1;
+            }
+        }
+    }
+
+    /// <summary>
+    ///     A greedy <c>wbRArray</c> (no signature of its own) repeats; a signed array is ONE subrecord (R-D1) and, like
+    ///     every other member, does not.
+    /// </summary>
+    private static bool IsRepeating(MemberDef member)
+    {
+        return member is ArrayDef array && string.IsNullOrEmpty(array.Signature);
+    }
+
+    private static int FindAccepting(IReadOnlyList<MemberDef> members, int from, int to, string signature,
+        DecodeContext ctx)
+    {
+        for (var k = Math.Max(from, 0); k < Math.Min(to, members.Count); k++)
+        {
+            if (Accepts(members[k], signature, ctx))
+            {
+                return k;
+            }
+        }
+
+        return -1;
+    }
+
+    /// <summary>
+    ///     Whether a member can begin with a subrecord of this signature: HEAD's entry signatures (a signed member its
+    ///     own; an array its element's; a struct its signed children's; a union its variants'), and for Starfield a
+    ///     struct also through its unsigned array and struct children (except for a leading marker union, variants of
+    ///     unsigned unions are only reached inside the struct, so a component block cannot claim a record's own DATA).
+    /// </summary>
+    private static bool Accepts(MemberDef member, string signature, DecodeContext ctx)
+    {
+        if (!IsMemberActive(member, ctx))
+        {
+            return false;
+        }
+
+        if (member.Signature is { Length: > 0 } own)
+        {
+            return string.Equals(own, signature, StringComparison.Ordinal) &&
+                   !(member is ArrayDef outer && !IsMemberActive(outer.Element, ctx));
+        }
+
+        switch (member)
+        {
+            case ArrayDef array:
+                return Accepts(array.Element, signature, ctx);
+            case StructDef structDef:
+                // SF1 SECH Echo starts with an ECHO/ECHD marker union (SF1.pas:17345-17352).
+                // Only its leading markers may open the group; later fields belong inside an opened group.
+                if (structDef.Members.Count > 0 &&
+                    structDef.Members[0] is UnionDef { Signature: null or "", Variants.Count: > 0 } markers &&
+                    markers.Variants.All(variant => variant is EmptyDef { Signature.Length: > 0 }))
+                {
+                    return Accepts(markers, signature, ctx);
+                }
+
+                foreach (var child in structDef.Members)
+                {
+                    if (!IsMemberActive(child, ctx))
+                    {
+                        continue;
+                    }
+
+                    if (child.Signature is { Length: > 0 } childSignature)
+                    {
+                        if (string.Equals(childSignature, signature, StringComparison.Ordinal))
+                        {
+                            return true;
+                        }
+                    }
+                    else if (child is ArrayDef or StructDef && Accepts(child, signature, ctx))
+                    {
+                        return true;
+                    }
+                }
+
+                return false;
+            case UnionDef union:
+                return union.Variants.Any(variant => Accepts(variant, signature, ctx));
+            default:
+                return false;
+        }
+    }
+
+    /// <summary>Decodes the member that accepted <c>subrecords[i]</c>, advancing <paramref name="i" />.</summary>
+    private static DecodedNode DecodeStarfieldMemberAt(
+        MemberDef member, IReadOnlyList<RawSubrecord> subrecords, ref int i, DecodeContext ctx)
+    {
+        switch (member)
+        {
+            case ArrayDef array when string.IsNullOrEmpty(array.Signature):
+                return DecodeStarfieldRepeatingArray(array, subrecords, ref i, ctx);
+            case StructDef group when string.IsNullOrEmpty(group.Signature):
+                return new DecodedNode
+                {
+                    Label = group.Name ?? "Group", Children = DecodeStarfieldGroup(group, subrecords, ref i, ctx)
+                };
+            case UnionDef union when string.IsNullOrEmpty(union.Signature):
+            {
+                // R-D4: an unsigned union (wbRUnion) takes its FIRST variant that accepts the next subrecord
+                // (wbInterface.pas:12707-12722, :12256-12264; C9). An unsigned union with a named decider BMT
+                // does not implement is resolved the same way (stated approximation).
+                var signature = subrecords[i].Signature;
+                var variant = union.Variants.FirstOrDefault(v => Accepts(v, signature, ctx));
+                if (variant is not null)
+                {
+                    return DecodeStarfieldMemberAt(variant, subrecords, ref i, ctx);
+                }
+
+                var sub = subrecords[i];
+                ctx.Report(sub.Signature, SchemaDecodeIssue.Unmatched, sub.Data.Length);
+                i++;
+                return RawNode(sub.Signature, sub.Signature, sub.Data);
+            }
+            default:
+            {
+                var sub = subrecords[i];
+                ctx.SubrecordOrdinal = i;
+                ctx.SubrecordSignature = sub.Signature;
+                var node = DecodeStarfieldSignedMember(member, sub.Signature, sub.Data, ctx);
+                i++;
+                return node;
+            }
+        }
+    }
+
+    /// <summary>A greedy array: consecutive subrecords its element accepts, one element each (or one group each).</summary>
+    private static DecodedNode DecodeStarfieldRepeatingArray(
+        ArrayDef array, IReadOnlyList<RawSubrecord> subrecords, ref int i, DecodeContext ctx)
+    {
+        var element = array.Element;
+        var children = new List<DecodedNode>();
+        var index = 0;
+        while (i < subrecords.Count && Accepts(element, subrecords[i].Signature, ctx))
+        {
+            var before = i;
+            DecodedNode node;
+            if (element is StructDef group && string.IsNullOrEmpty(group.Signature))
+            {
+                node = new DecodedNode
+                {
+                    Label = $"{group.Name ?? "Item"} [{index}]",
+                    Children = DecodeStarfieldGroup(group, subrecords, ref i, ctx)
+                };
+            }
+            else
+            {
+                var decoded = DecodeStarfieldMemberAt(element, subrecords, ref i, ctx);
+                node = decoded with { Label = $"{ElementLabel(element, decoded.Label)} [{index}]" };
+            }
+
+            if (i == before)
+            {
+                break;
+            }
+
+            children.Add(node);
+            index++;
+        }
+
+        return new DecodedNode
+        {
+            Label = array.Name ?? "Array",
+            Value = $"{children.Count} item(s)",
+            Children = children
+        };
+    }
+
+    /// <summary>
+    ///     R-D5 inside a group: the same cursor walk, ending at the first subrecord no member at or after the cursor
+    ///     accepts (counted GroupEnded when one of the group's own members after its first would have taken it before
+    ///     the cursor). A group whose first member is BFCB is a component block (R-D4): its string names the component
+    ///     the DATA and DAT2 deciders read until the block ends.
+    /// </summary>
+    private static List<DecodedNode> DecodeStarfieldGroup(
+        StructDef group, IReadOnlyList<RawSubrecord> subrecords, ref int i, DecodeContext ctx)
+    {
+        var children = new List<DecodedNode>();
+        var members = group.Members;
+        var setsComponent = members.Count > 0 && members[0] is FieldDef { Signature: "BFCB" };
+        var previousComponent = ctx.ComponentName;
+        var gameplayOptionData = GameplayOptionDataUnion(group, ctx);
+        byte? gameplayOptionType = null;
+        try
+        {
+            var cursor = 0;
+            // A completed group must not inspect a sibling subrecord with a reused signature.
+            while (i < subrecords.Count && cursor < members.Count)
+            {
+                var signature = subrecords[i].Signature;
+                var index = FindAccepting(members, cursor, members.Count, signature, ctx);
+                if (index < 0)
+                {
+                    if (FindAccepting(members, 1, cursor, signature, ctx) >= 0)
+                    {
+                        ctx.Report($"{group.Name ?? "Group"}\\{signature}", SchemaDecodeIssue.GroupEnded, 0);
+                    }
+
+                    break;
+                }
+
+                var member = members[index];
+                if (ReferenceEquals(member, gameplayOptionData))
+                {
+                    // The anonymous xEdit callback reads this group's TNAM, not the value's payload length.
+                    // Without a valid selector, leave the data to the record-level unmatched diagnostic.
+                    if (gameplayOptionType is not (0 or 1))
+                    {
+                        break;
+                    }
+
+                    member = gameplayOptionData!.Variants[gameplayOptionType.Value];
+                    if (!IsMemberActive(member, ctx))
+                    {
+                        break;
+                    }
+                }
+
+                var before = i;
+                var node = DecodeStarfieldMemberAt(member, subrecords, ref i, ctx);
+                if (i == before)
+                {
+                    break;
+                }
+
+                children.Add(node);
+                if (gameplayOptionData is not null && index == 0 && subrecords[before].Data.Length == 1)
+                {
+                    gameplayOptionType = subrecords[before].Data[0];
+                }
+
+                if (setsComponent && index == 0)
+                {
+                    ctx.ComponentName = node.Value;
+                }
+
+                cursor = IsRepeating(members[index]) ? index : index + 1;
+            }
+        }
+        finally
+        {
+            if (setsComponent)
+            {
+                ctx.ComponentName = previousComponent;
+            }
+        }
+
+        ApplyConditionStringAuthority(children);
+        return children;
+    }
+
+    /// <summary>
+    ///     The exact GPOF layout selected by its TNAM byte (SF1.pas:19489-19532). The opaque anonymous callback's
+    ///     generated name is not executable authority; qualify the record, group and both retained layouts instead.
+    /// </summary>
+    private static UnionDef? GameplayOptionDataUnion(StructDef group, DecodeContext ctx)
+    {
+        if (ctx.RecordSignature != "GPOF" || group.Name != "Type Data" || group.Members.Count != 2 ||
+            group.Members[0] is not FieldDef { Signature: "TNAM", Type: PrimType.U8 } ||
+            group.Members[1] is not UnionDef
+                { Signature: null or "", Name: "Type Dependent Data", Variants.Count: 2 } union ||
+            union.Variants[0] is not StructDef { Signature: null or "", Members.Count: 3 } boolean ||
+            union.Variants[1] is not StructDef { Signature: null or "", Members.Count: 3 } floating)
+        {
+            return null;
+        }
+
+        return boolean.Members[0] is FieldDef { Signature: "VNAM", Type: PrimType.U8 } &&
+               boolean.Members[1] is FieldDef { Signature: "WNAM", Type: PrimType.U8 } &&
+               boolean.Members[2] is UnusedDef { Signature: "GPOD", Size: 0 } &&
+               floating.Members[0] is FieldDef { Signature: "VNAM", Type: PrimType.Float } &&
+               floating.Members[1] is FieldDef { Signature: "WNAM", Type: PrimType.Float } &&
+               floating.Members[2] is StructDef { Signature: "GPOD", Members.Count: 3 } range &&
+               range.Members.All(member => member is FieldDef { Signature: null or "", Type: PrimType.Float })
+            ? union
+            : null;
+    }
+
+    /// <summary>A member that owns one whole subrecord (Starfield).</summary>
+    private static DecodedNode DecodeStarfieldSignedMember(MemberDef member, string sig, byte[] data, DecodeContext ctx)
+    {
+        var label = member.Name is { Length: > 0 } name ? name : sig;
+        var previousPath = ctx.Path;
+        var previousOpaqueTail = ctx.OpaqueTail;
+        var previousCountValues = ctx.CountValues;
+        ctx.Path = ctx.ComponentName is { Length: > 0 } component ? $"{component}\\{sig}" : sig;
+        ctx.OpaqueTail = false;
+        ctx.CountValues = null;
+        try
+        {
+            switch (member)
+            {
+                case FieldDef field:
+                {
+                    var (value, raw, formId) = DecodeStarfieldScalar(field, data, 0, data.Length, ctx, out var size);
+                    if (size < 0)
+                    {
+                        ctx.Report(null, SchemaDecodeIssue.Truncated, data.Length);
+                    }
+                    else if (size < data.Length && field.Type != PrimType.ByteArray)
+                    {
+                        ctx.Report(null, SchemaDecodeIssue.Leftover, data.Length - size);
+                    }
+
+                    if (field.Type == PrimType.ByteArray && field.FixedSize is not > 0)
+                    {
+                        ctx.Report(null, SchemaDecodeIssue.Opaque, data.Length);
+                    }
+
+                    if (sig == "EDID" && value is not null)
+                    {
+                        ctx.EditorId = value;
+                    }
+
+                    return new DecodedNode
+                    {
+                        Label = label, Value = value, RawValue = raw, FormId = formId, Signature = sig,
+                        StringTable = StringTableOf(field, raw, ctx)
+                    };
+                }
+                case FormIdDef:
+                {
+                    ctx.Field = label;
+                    if (data.Length < 4)
+                    {
+                        ctx.Report(null, SchemaDecodeIssue.Truncated, data.Length);
+                    }
+                    else if (data.Length > 4)
+                    {
+                        ctx.Report(null, SchemaDecodeIssue.Leftover, data.Length - 4);
+                    }
+
+                    var (value, raw, formId) = DecodeFormId(data, 0, data.Length, ctx);
+                    return new DecodedNode
+                        { Label = label, Value = value, RawValue = raw, FormId = formId, Signature = sig };
+                }
+                case StructDef structDef:
+                {
+                    var children = new List<DecodedNode>();
+                    var reached = DecodeStarfieldStructInto(structDef, data, 0, data.Length, ctx, children);
+                    if (reached < data.Length)
+                    {
+                        ctx.Report(null, SchemaDecodeIssue.Leftover, data.Length - reached);
+                    }
+
+                    return new DecodedNode { Label = label, Children = children, Signature = sig };
+                }
+                case ArrayDef array:
+                {
+                    // R-D1: a signed array is ONE subrecord holding all its elements (R-D2 counts).
+                    var children = new List<DecodedNode>();
+                    var reached = DecodeStarfieldInlineArray(array, data, 0, data.Length, ctx, [], children);
+                    if (reached < data.Length)
+                    {
+                        ctx.Report(null, SchemaDecodeIssue.Leftover, data.Length - reached);
+                    }
+
+                    return new DecodedNode
+                    {
+                        Label = label, Value = $"{children.Count} item(s)", Children = children, Signature = sig
+                    };
+                }
+                case UnionDef union when TrySelectSignedFormVersionVariant(union, data.Length, ctx, out var selected):
+                {
+                    var decoded = DecodeStarfieldSignedMember(selected, sig, data, ctx);
+                    return decoded with { Label = label, Signature = sig };
+                }
+                case UnionDef union when TrySelectStarfieldVariant(union, ctx, out var variant):
+                {
+                    var decoded = DecodeStarfieldSignedMember(variant, sig, data, ctx);
+                    return decoded with { Label = label, Signature = sig };
+                }
+                case EmptyDef:
+                    if (data.Length > 0)
+                    {
+                        ctx.Report(null, SchemaDecodeIssue.Leftover, data.Length);
+                    }
+
+                    return new DecodedNode { Label = label, Value = "(present)", Signature = sig };
+                case UnusedDef unused:
+                {
+                    var consumed = StarfieldUnusedSize(unused, data, 0, data.Length, ctx);
+                    if (consumed < 0)
+                    {
+                        ctx.Report(null, SchemaDecodeIssue.Truncated, data.Length);
+                    }
+                    else if (consumed < data.Length)
+                    {
+                        ctx.Report(null, SchemaDecodeIssue.Leftover, data.Length - consumed);
+                    }
+
+                    return RawNode(label, sig, data);
+                }
+                default:
+                    ctx.Report(null, SchemaDecodeIssue.Opaque, data.Length);
+                    return RawNode(label, sig, data);
+            }
+        }
+        finally
+        {
+            ctx.Path = previousPath;
+            ctx.OpaqueTail = previousOpaqueTail;
+            ctx.CountValues = previousCountValues;
+        }
+    }
+
+    /// <summary>
+    ///     The arm a Starfield-specific decider selects: R-D6 GMST DATA by the EDID's first character, R-D4 component
+    ///     DATA and DAT2 by the block's BFCB name (wbDefinitionsCommon.pas:4272-4295; SF1.pas:1738-1810). False for any
+    ///     other decider, or an arm the union does not have.
+    /// </summary>
+    private static bool TrySelectStarfieldVariant(UnionDef union, DecodeContext ctx, out MemberDef variant)
+    {
+        variant = null!;
+        int index;
+        switch (union.DeciderName)
+        {
+            case "wbGMSTUnionDecider":
+                // Pascal "case lEditorID[1] of": case-sensitive; no EDID, an empty one or another character is arm 1.
+                index = ctx.EditorId is { Length: > 0 } editorId
+                    ? editorId[0] switch
+                    {
+                        's' => 0,
+                        'i' => 1,
+                        'f' => 2,
+                        'b' => 3,
+                        'u' => 4,
+                        _ => 1
+                    }
+                    : 1;
+                break;
+            case "wbBFCDATADecider":
+                // The name compare is ordinal and exact (Pascal string '=').
+                index = ctx.ComponentName switch
+                {
+                    "BGSStarDataComponent_Component" => 1,
+                    "BGSOrbitedDataComponent_Component" => 2,
+                    "BGSOrbitalDataComponent_Component" => 3,
+                    "UniqueOverlayList_Component" => 4,
+                    "UniquePatternPlacementInfo_Component" => 5,
+                    "BGSOverlayDesignatedPlacementInfo_Component" => 6,
+                    _ => 0
+                };
+                break;
+            case "wbBFCDAT2Decider":
+                index = ctx.ComponentName switch
+                {
+                    "BlockHeightAdjustment_Component" => 1,
+                    "SurfaceTreePatternSwapInfo_Component" => 2,
+                    "BGSBlockEditorMetaData_Component" => 3,
+                    _ => 0
+                };
+                break;
+            default:
+                return false;
+        }
+
+        if (index >= union.Variants.Count)
+        {
+            return false;
+        }
+
+        variant = union.Variants[index];
+        return true;
+    }
+
+    /// <summary>
+    ///     A scalar read the Starfield way: an unsized zstring stops after its first NUL (xEdit's wbString), and a byte
+    ///     array takes its fixed width, the rest of its data for width 0 or none, a -1/-2/-4 length prefix, or nothing
+    ///     for -255 (wbUnused(-255)). A width that does not fit gives size -1. Everything else is HEAD's
+    ///     <see cref="DecodeScalar" /> (LenString included).
+    /// </summary>
+    private static (string? Value, object? Raw, uint? FormId) DecodeStarfieldScalar(
+        FieldDef field, byte[] data, int offset, int limit, DecodeContext ctx, out int size)
+    {
+        var available = limit - offset;
+        switch (field.Type)
+        {
+            case PrimType.ZString or PrimType.StringKC when field.FixedSize is not > 0:
+            {
+                ctx.Field = field.Name ?? "Field";
+                var nul = available > 0 ? Array.IndexOf(data, (byte)0, offset, available) : -1;
+                size = nul >= 0 ? nul - offset + 1 : Math.Max(available, 0);
+                var text = DecodeString(data, offset, size);
+                return (text, text, null);
+            }
+            case PrimType.ZString or PrimType.StringKC when field.FixedSize > available:
+                ctx.Field = field.Name ?? "Field";
+                size = -1;
+                return NoValue;
+            case PrimType.ByteArray:
+            {
+                ctx.Field = field.Name ?? "Field";
+                var start = offset;
+                int length;
+                switch (field.FixedSize)
+                {
+                    case null or 0:
+                        length = Math.Max(available, 0);
+                        break;
+                    case int fixedSize when fixedSize > 0:
+                        if (fixedSize > available)
+                        {
+                            size = -1;
+                            return NoValue;
+                        }
+
+                        length = fixedSize;
+                        break;
+                    case int code when code is -1 or -2 or -4:
+                    {
+                        var width = PrefixWidth(code);
+                        if (available < width)
+                        {
+                            size = -1;
+                            return NoValue;
+                        }
+
+                        long prefixed = width switch
+                        {
+                            1 => data[offset],
+                            2 => ctx.ReadU16(data, offset),
+                            _ => ctx.ReadU32(data, offset)
+                        };
+                        if (prefixed > available - width)
+                        {
+                            size = -1;
+                            return NoValue;
+                        }
+
+                        start = offset + width;
+                        length = (int)prefixed;
+                        break;
+                    }
+                    case -255:
+                        length = 0;
+                        break;
+                    default:
+                        length = Math.Max(available, 0);
+                        break;
+                }
+
+                size = start - offset + length;
+                var bytes = data[start..(start + length)];
+                return ($"<{length} bytes>", bytes, null);
+            }
+            default:
+                return DecodeScalar(field, data, offset, limit, ctx, null, out size);
+        }
+    }
+
+    /// <summary>The width in bytes of a -1/-2/-4 length prefix code: -1 is 4 bytes, -2 is 2, -4 is 1.</summary>
+    private static int PrefixWidth(int code)
+    {
+        return code switch
+        {
+            -1 => 4,
+            -2 => 2,
+            _ => 1
+        };
+    }
+
+    /// <summary>
+    ///     The bytes a <c>wbUnused</c> takes: its size, the rest of the data for 0, nothing for -255, a -1/-2/-4 length
+    ///     prefix; -1 when its size does not fit.
+    /// </summary>
+    private static int StarfieldUnusedSize(UnusedDef unused, byte[] data, int offset, int limit, DecodeContext ctx)
+    {
+        var available = limit - offset;
+        switch (unused.Size)
+        {
+            case > 0:
+                return unused.Size <= available ? unused.Size : -1;
+            case 0:
+                return Math.Max(available, 0);
+            case -1 or -2 or -4:
+            {
+                var width = PrefixWidth(unused.Size);
+                if (available < width)
+                {
+                    return -1;
+                }
+
+                long length = width switch
+                {
+                    1 => data[offset],
+                    2 => ctx.ReadU16(data, offset),
+                    _ => ctx.ReadU32(data, offset)
+                };
+                return length <= available - width ? width + (int)length : -1;
+            }
+            case -255:
+                return 0;
+            default:
+                return Math.Max(available, 0);
+        }
+    }
+
+    /// <summary>
+    ///     Whether a member may take zero bytes at the end of its data (so a struct that ends before it is not
+    ///     truncated): an inactive member, a count-0 array, a byte array or unused block without a positive width, an
+    ///     unsized zstring, a marker, a struct whose members all may, a union with an arm that may.
+    /// </summary>
+    private static bool CanBeEmpty(MemberDef member, DecodeContext ctx)
+    {
+        if (!IsMemberActive(member, ctx))
+        {
+            return true;
+        }
+
+        return member switch
+        {
+            ArrayDef array => array.Count == 0,
+            UnusedDef unused => unused.Size <= 0 && unused.Size is not (-1 or -2 or -4),
+            EmptyDef => true,
+            FieldDef { Type: PrimType.ByteArray } bytes => bytes.FixedSize is null or 0 or -255,
+            FieldDef { Type: PrimType.ZString or PrimType.StringKC } text => text.FixedSize is not > 0,
+            StructDef structDef => structDef.Members.Select((m, k) => (m, k)).All(entry =>
+                (structDef.OptionalFromElement is { } optional && entry.k >= optional) || CanBeEmpty(entry.m, ctx)),
+            UnionDef union => union.Variants.Any(variant => CanBeEmpty(variant, ctx)),
+            _ => false
+        };
+    }
+
+    /// <summary>
+    ///     R-D2, R-D3 and R-D8 inside a payload: the struct's members in order, each from the bytes after the previous
+    ///     one. A struct whose data ends before a member it requires (below <see cref="StructDef.OptionalFromElement" />,
+    ///     or any when it has none) that cannot be empty is reported Truncated; a member BMT cannot model ends the walk
+    ///     with the rest of the data as one raw node (Opaque). Returns the offset reached.
+    /// </summary>
+    private static int DecodeStarfieldStructInto(
+        StructDef structDef, byte[] data, int offset, int limit, DecodeContext ctx, List<DecodedNode> output)
+    {
+        var members = structDef.Members;
+        for (var k = 0; k < members.Count; k++)
+        {
+            var member = members[k];
+            if (!IsMemberActive(member, ctx))
+            {
+                continue;
+            }
+
+            if (offset >= limit)
+            {
+                // After an opaque raw tail took the rest of the subrecord, nothing is missing: the walk gave up there.
+                for (var rest = k; rest < members.Count && !ctx.OpaqueTail; rest++)
+                {
+                    var required = structDef.OptionalFromElement is not { } optional || rest < optional;
+                    if (required && !CanBeEmpty(members[rest], ctx))
+                    {
+                        ctx.Report(members[rest].Name ?? members[rest].GetType().Name, SchemaDecodeIssue.Truncated, 0);
+                        break;
+                    }
+                }
+
+                break;
+            }
+
+            var leaf = member.Name ?? member.GetType().Name;
+            switch (member)
+            {
+                case FieldDef field:
+                {
+                    var (value, raw, formId) = DecodeStarfieldScalar(field, data, offset, limit, ctx, out var size);
+                    if (size < 0)
+                    {
+                        ctx.Report(leaf, SchemaDecodeIssue.Truncated, limit - offset);
+                        output.Add(RawNode(field.Name ?? "Data", null, data[offset..limit]));
+                        return limit;
+                    }
+
+                    if (field.Type == PrimType.ByteArray && field.FixedSize is not > 0)
+                    {
+                        ctx.Report(leaf, SchemaDecodeIssue.Opaque, size);
+                    }
+
+                    if (raw is long integer && field.Name is { Length: > 0 } countName)
+                    {
+                        (ctx.CountValues ??= new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase))[countName] =
+                            integer;
+                    }
+
+                    output.Add(new DecodedNode
+                    {
+                        Label = field.Name ?? "Field", Value = value, RawValue = raw, FormId = formId,
+                        StringTable = StringTableOf(field, raw, ctx)
+                    });
+                    offset += size;
+                    break;
+                }
+                case FormIdDef formIdDef:
+                {
+                    if (limit - offset < 4)
+                    {
+                        ctx.Report(leaf, SchemaDecodeIssue.Truncated, limit - offset);
+                        output.Add(RawNode(formIdDef.Name ?? "FormID", null, data[offset..limit]));
+                        return limit;
+                    }
+
+                    ctx.Field = formIdDef.Name ?? "FormID";
+                    var (value, raw, formId) = DecodeFormId(data, offset, limit, ctx);
+                    output.Add(new DecodedNode
+                        { Label = formIdDef.Name ?? "FormID", Value = value, RawValue = raw, FormId = formId });
+                    offset += 4;
+                    break;
+                }
+                case UnusedDef unused:
+                {
+                    var consumed = StarfieldUnusedSize(unused, data, offset, limit, ctx);
+                    if (consumed < 0)
+                    {
+                        ctx.Report(leaf, SchemaDecodeIssue.Truncated, limit - offset);
+                        return limit;
+                    }
+
+                    offset += consumed;
+                    break;
+                }
+                case StructDef nested:
+                {
+                    var children = new List<DecodedNode>();
+                    var previousPath = ctx.Path;
+                    ctx.Path = ctx.Path.Length == 0 ? leaf : $"{ctx.Path}\\{leaf}";
+                    try
+                    {
+                        offset = DecodeStarfieldStructInto(nested, data, offset, limit, ctx, children);
+                    }
+                    finally
+                    {
+                        ctx.Path = previousPath;
+                    }
+
+                    output.Add(new DecodedNode { Label = nested.Name ?? "Struct", Children = children });
+                    break;
+                }
+                case ArrayDef inlineArray:
+                {
+                    var children = new List<DecodedNode>();
+                    var previousPath = ctx.Path;
+                    ctx.Path = ctx.Path.Length == 0 ? leaf : $"{ctx.Path}\\{leaf}";
+                    try
+                    {
+                        offset = DecodeStarfieldInlineArray(inlineArray, data, offset, limit, ctx, output, children);
+                    }
+                    finally
+                    {
+                        ctx.Path = previousPath;
+                    }
+
+                    output.Add(new DecodedNode
+                    {
+                        Label = inlineArray.Name ?? "Array", Value = $"{children.Count} item(s)", Children = children
+                    });
+                    break;
+                }
+                case UnionDef union when union.Variants.Count > 0 &&
+                                         !union.Variants.Any(variant => IsMemberActive(variant, ctx)):
+                    // Every arm is version-gated out: the union occupies zero bytes in this layout.
+                    break;
+                case UnionDef union when TryDecodeConditionUnion(union, data, offset, limit, ctx, null, output,
+                    out var conditionNode):
+                    output.Add(conditionNode);
+                    offset += 4;
+                    break;
+                case UnionDef union when TrySelectStarfieldVariant(union, ctx, out var variant):
+                {
+                    var children = new List<DecodedNode>();
+                    offset = DecodeStarfieldStructInto(new StructDef([variant]) { Name = union.Name }, data, offset,
+                        limit, ctx, children);
+                    output.Add(children.Count == 1
+                        ? children[0] with { Label = union.Name ?? children[0].Label }
+                        : new DecodedNode { Label = union.Name ?? "Value", Children = children });
+                    break;
+                }
+                case UnionDef union when TryUniformVariantSize(union, ctx, out var usize) && offset + usize <= limit:
+                    // A union whose decider BMT does not implement but whose arms share one width: the first arm
+                    // keeps the struct aligned (HEAD's representative read).
+                    ctx.Report(leaf, SchemaDecodeIssue.Opaque, usize);
+                    output.Add(DecodeInlineUnion(union, data, offset, limit, ctx, null));
+                    offset += usize;
+                    break;
+                default:
+                    ctx.Report(leaf, SchemaDecodeIssue.Opaque, limit - offset);
+                    ctx.OpaqueTail = true;
+                    output.Add(RawNode(member.Name ?? member.GetType().Name, null, data[offset..limit]));
+                    return limit;
+            }
+        }
+
+        return offset;
+    }
+
+    /// <summary>
+    ///     R-D2: an inline array's elements from <paramref name="offset" />. A <see cref="ArrayDef.CountRef" /> naming a
+    ///     sibling decoded earlier in the same struct gives the count; else Count &gt; 0 that many, 0 to the limit,
+    ///     -1/-2/-4 a little-endian u32/u16/u8 count prefix; any other negative count (varint, terminator) is one opaque
+    ///     node. Elements cut by the end of data are reported Truncated. Returns the offset reached.
+    /// </summary>
+    private static int DecodeStarfieldInlineArray(ArrayDef array, byte[] data, int offset, int limit,
+        DecodeContext ctx, List<DecodedNode> siblings, List<DecodedNode> children)
+    {
+        long? count = null;
+        var position = offset;
+        if (array.CountRef is { Length: > 0 } countRef && !countRef.Contains('\\') &&
+            (FindSiblingRawValue(siblings, countRef) ??
+             (ctx.CountValues is { } decoded && decoded.TryGetValue(countRef, out var enclosing)
+                 ? (long?)enclosing
+                 : null))
+            is { } fromSibling && fromSibling >= 0)
+        {
+            count = fromSibling;
+        }
+        else if (array.Count > 0)
+        {
+            count = array.Count;
+        }
+        else if (array.Count is -1 or -2 or -4)
+        {
+            var width = PrefixWidth(array.Count);
+            if (limit - position < width)
+            {
+                ctx.Report("count", SchemaDecodeIssue.Truncated, limit - position);
+                return limit;
+            }
+
+            count = width switch
+            {
+                1 => data[position],
+                2 => ctx.ReadU16(data, position),
+                _ => ctx.ReadU32(data, position)
+            };
+            position += width;
+        }
+        else if (array.Count < 0)
+        {
+            ctx.Report(null, SchemaDecodeIssue.Opaque, limit - position);
+            ctx.OpaqueTail = true;
+            children.Add(RawNode(array.Name ?? "Array", null, data[position..limit]));
+            return limit;
+        }
+
+        var element = array.Element;
+        if (!IsMemberActive(element, ctx))
+        {
+            return position;
+        }
+
+        var index = 0;
+        while (count is not { } known || index < known)
+        {
+            if (position >= limit)
+            {
+                if (count is not null && !ctx.OpaqueTail && !CanBeEmpty(element, ctx))
+                {
+                    ctx.Report(element.Name ?? "element", SchemaDecodeIssue.Truncated, 0);
+                }
+
+                break;
+            }
+
+            var before = position;
+            position = DecodeStarfieldInlineElement(element, data, position, limit, ctx, index, children);
+            index++;
+            if (position <= before)
+            {
+                break; // a zero-width element: stop rather than loop
+            }
+        }
+
+        return position;
+    }
+
+    private static int DecodeStarfieldInlineElement(MemberDef element, byte[] data, int offset, int limit,
+        DecodeContext ctx, int index, List<DecodedNode> output)
+    {
+        var leaf = element.Name ?? element.GetType().Name;
+        switch (element)
+        {
+            case FieldDef field:
+            {
+                var (value, raw, formId) = DecodeStarfieldScalar(field, data, offset, limit, ctx, out var size);
+                if (size < 0)
+                {
+                    ctx.Report(leaf, SchemaDecodeIssue.Truncated, limit - offset);
+                    output.Add(RawNode($"{field.Name ?? "Item"} [{index}]", null, data[offset..limit]));
+                    return limit;
+                }
+
+                if (field.Type == PrimType.ByteArray && field.FixedSize is not > 0)
+                {
+                    ctx.Report(leaf, SchemaDecodeIssue.Opaque, size);
+                }
+
+                output.Add(new DecodedNode
+                {
+                    Label = $"{field.Name ?? "Item"} [{index}]", Value = value, RawValue = raw, FormId = formId,
+                    StringTable = StringTableOf(field, raw, ctx)
+                });
+                return offset + size;
+            }
+            case FormIdDef formIdDef:
+            {
+                if (limit - offset < 4)
+                {
+                    ctx.Report(leaf, SchemaDecodeIssue.Truncated, limit - offset);
+                    output.Add(RawNode($"{formIdDef.Name ?? "Item"} [{index}]", null, data[offset..limit]));
+                    return limit;
+                }
+
+                ctx.Field = $"{formIdDef.Name ?? "Item"} [{index}]";
+                var (value, raw, formId) = DecodeFormId(data, offset, limit, ctx);
+                output.Add(new DecodedNode
+                    { Label = $"Item [{index}]", Value = value, RawValue = raw, FormId = formId });
+                return offset + 4;
+            }
+            case StructDef structDef:
+            {
+                var children = new List<DecodedNode>();
+                var reached = DecodeStarfieldStructInto(structDef, data, offset, limit, ctx, children);
+                output.Add(new DecodedNode { Label = $"{structDef.Name ?? "Item"} [{index}]", Children = children });
+                return reached;
+            }
+            case ArrayDef nested:
+            {
+                var children = new List<DecodedNode>();
+                var reached = DecodeStarfieldInlineArray(nested, data, offset, limit, ctx, [], children);
+                output.Add(new DecodedNode
+                {
+                    Label = $"{nested.Name ?? "Array"} [{index}]", Value = $"{children.Count} item(s)",
+                    Children = children
+                });
+                return reached;
+            }
+            case UnusedDef unused:
+            {
+                var consumed = StarfieldUnusedSize(unused, data, offset, limit, ctx);
+                if (consumed < 0)
+                {
+                    ctx.Report(leaf, SchemaDecodeIssue.Truncated, limit - offset);
+                    return limit;
+                }
+
+                return offset + consumed;
+            }
+            case UnionDef union when TryUniformVariantSize(union, ctx, out var usize) && offset + usize <= limit:
+            {
+                ctx.Report(leaf, SchemaDecodeIssue.Opaque, usize);
+                var node = DecodeInlineUnion(union, data, offset, limit, ctx, null);
+                output.Add(node with { Label = $"{node.Label} [{index}]" });
+                return offset + usize;
+            }
+            default:
+                ctx.Report(leaf, SchemaDecodeIssue.Opaque, limit - offset);
+                ctx.OpaqueTail = true;
+                output.Add(RawNode($"{leaf} [{index}]", null, data[offset..limit]));
+                return limit;
+        }
+    }
+
     /// <summary>Endian-aware primitive reads, captured once so the scalar switch stays terse.</summary>
     private static bool IsMemberActive(MemberDef member, DecodeContext ctx)
     {
@@ -1379,6 +2450,61 @@ public static class SchemaRecordDecoder
         public FormIdNameResolver? ResolveName { get; } = resolveName;
         public BethesdaGame Game { get; } = game;
         public ushort? FormVersion { get; } = formVersion;
+
+        /// <summary>Whether the Starfield rules apply (SF-SCHEMA R-D9: every other game keeps HEAD's decode).</summary>
+        public bool IsStarfield => Game == BethesdaGame.Starfield;
+
+        /// <summary>
+        ///     The BFCB string of the component block being decoded (Starfield, R-D4), or null outside a block. Read by
+        ///     the <c>wbBFCDATADecider</c> and <c>wbBFCDAT2Decider</c> unions.
+        /// </summary>
+        public string? ComponentName { get; set; }
+
+        /// <summary>The last EDID string the walk decoded (Starfield, R-D6: the GMST DATA decider reads its prefix).</summary>
+        public string? EditorId { get; set; }
+
+        /// <summary>The optional issue sink (Starfield only, R-D8); null when the caller passes none.</summary>
+        public SchemaDecodeDiagnostics? Diagnostics { get; set; }
+
+        /// <summary>The member path the diagnostics report under (signature, then member names).</summary>
+        public string Path { get; set; } = "";
+
+        /// <summary>
+        ///     True once an opaque raw tail took the rest of the current subrecord (Starfield): a member or element the
+        ///     data then lacks is not reported Truncated, since the walk gave up there (counted Opaque instead).
+        /// </summary>
+        public bool OpaqueTail { get; set; }
+
+        /// <summary>
+        ///     The integers decoded so far in the current subrecord, by field name (ignoring case; the last one wins):
+        ///     a count path whose sibling sits in an enclosing struct is found here (Starfield, R-D2).
+        /// </summary>
+        public Dictionary<string, long>? CountValues { get; set; }
+
+        /// <summary>Counts an issue under the current path, extended by <paramref name="leaf" /> when given.</summary>
+        public void Report(string? leaf, SchemaDecodeIssue issue, int bytes)
+        {
+            if (Diagnostics is null)
+            {
+                return;
+            }
+
+            string path;
+            if (leaf is null)
+            {
+                path = Path;
+            }
+            else if (Path.Length == 0)
+            {
+                path = leaf;
+            }
+            else
+            {
+                path = $"{Path}\\{leaf}";
+            }
+
+            Diagnostics.Record(RecordSignature, path, issue, bytes);
+        }
 
         /// <summary>
         ///     The top-level record signature (e.g. "WEAP", "RGDL"), used with <see cref="Game" /> to resolve

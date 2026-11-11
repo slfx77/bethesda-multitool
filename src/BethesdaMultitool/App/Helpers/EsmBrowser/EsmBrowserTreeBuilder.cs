@@ -136,9 +136,11 @@ internal static class EsmBrowserTreeBuilder
         ]);
 
         AddCategory(root, "Game Data", "\uE8F1", [
-            // Skyrim keeps typed GMSTs for source-qualified actor inputs; its schema rows still
-            // own the rich browser detail and must be consumed rather than duplicated under Other.
-            ("Game Settings", result.Game == BethesdaGame.Skyrim && byType.ContainsKey("GMST")
+            // Skyrim keeps typed GMSTs for source-qualified actor inputs, and Starfield for the 3D view's
+            // settings; their schema rows still own the rich browser detail and must be consumed rather than
+            // duplicated under Other.
+            ("Game Settings", result.Game is BethesdaGame.Skyrim or BethesdaGame.Starfield or BethesdaGame.Fallout4 &&
+                              byType.ContainsKey("GMST")
                 ? Pick(Array.Empty<GenericEsmRecord>(), "GMST")
                 : Pick(result.GameSettings, "GMST")),
             ("Globals", Pick(result.Globals, "GLOB")),

@@ -129,6 +129,12 @@ public sealed record AtmosphereProfile
         StarVisibility = StarVisibilityModel.CreationColorWindows
     };
 
+    /// <summary>
+    ///     Fallout 4: the continuous Sun::Update path, the unscaled Sunlight band, and color windows widened by the load
+    ///     order's fDaytimeColorExtension (Fallout4.esm GMST 0x00176863 = 2.0, exe default 0.5; FO4-NIGHT K1, owner
+    ///     call 7.1 (a); that the GMST replaces the exe value is Inferred, SA-14). Its IMGS band schedule takes the
+    ///     same window ends and a missing band falls back to DefaultImageSpace 0x167 (C9, C11).
+    /// </summary>
     private static readonly AtmosphereProfile Fallout4 = new()
     {
         SunPath = SunPathModel.Fo4Continuous,
@@ -136,6 +142,9 @@ public sealed record AtmosphereProfile
         ExtendsWeatherColorWindow = true,
         CloudColorUsesExtendedWindows = true,
         WeatherDayUsesExtendedWindows = false,
+        UsesAuthoredDaytimeColorExtension = true,
+        ImageSpaceBandsUseColorWindows = true,
+        ImageSpaceBandFallbackFormId = 0x00000167,
         StarVisibility = StarVisibilityModel.CreationColorWindows
     };
 
@@ -148,6 +157,9 @@ public sealed record AtmosphereProfile
     {
         ExtendsWeatherColorWindow = false,
         CloudColorUsesExtendedWindows = false,
+        UsesAuthoredDaytimeColorExtension = false,
+        ImageSpaceBandsUseColorWindows = false,
+        ImageSpaceBandFallbackFormId = null,
         StarVisibility = StarVisibilityModel.DaylightFade
     };
 
@@ -166,8 +178,9 @@ public sealed record AtmosphereProfile
     /// <summary>
     ///     True when weather color windows are widened by <c>fDaytimeColorExtension</c> (0.5 h).
     ///     Recovered from Skyrim, FO4 and New Vegas (X360 .data 0x8323CA34, PC 0x011CCBDC; no GMST in any
-    ///     retail New Vegas master; FNV-DAYLIGHT C3) and Oblivion (0x53FC10/0x53FC90; OB-SKYHDR C20), whose
-    ///     width is the load order's GMST (see <see cref="UsesAuthoredDaytimeColorExtension" />). Fallout 3 is
+    ///     retail New Vegas master; FNV-DAYLIGHT C3), Oblivion (0x53FC10/0x53FC90; OB-SKYHDR C20) and Fallout 4
+    ///     (Fallout4.esm authors 2.0; FO4-NIGHT K1), whose width is the load order's GMST (see
+    ///     <see cref="UsesAuthoredDaytimeColorExtension" />). Fallout 3 is
     ///     unread; FO76/Starfield share the modern record layout but stay on authored CLMT bounds until their
     ///     binaries are audited.
     /// </summary>
@@ -175,10 +188,27 @@ public sealed record AtmosphereProfile
 
     /// <summary>
     ///     True when the game reads fDaytimeColorExtension from the load order (TES4: the Setting at 0xB36668, exe
-    ///     default 0.5, which Oblivion.esm authors as 1.0; OB-SKYHDR C20). Otherwise the recovered 0.5 h constant
-    ///     applies. Meaningful only with <see cref="ExtendsWeatherColorWindow" />.
+    ///     default 0.5, which Oblivion.esm authors as 1.0; OB-SKYHDR C20. Fallout 4: a GameSetting registered by
+    ///     initializer 0x1429DA640, exe default 0.5 at 0x143718C00, which Fallout4.esm authors as 2.0; FO4-NIGHT K1,
+    ///     the GMST load itself untraced, Inferred). Otherwise the recovered 0.5 h constant applies. Meaningful only
+    ///     with <see cref="ExtendsWeatherColorWindow" />.
     /// </summary>
     public bool UsesAuthoredDaytimeColorExtension { get; init; }
+
+    /// <summary>
+    ///     True when the weather's IMGS band schedule takes its outer window ends from the extended color windows:
+    ///     Sky::UpdateHDRValues (Fallout4.exe 1.10.155 0x140651CF0) calls GetBeginSunriseColors and GetEndSunsetColors
+    ///     before GetTimes (FO4-NIGHT C9, C11). Fallout 4 only; the other modern games keep the authored climate bounds.
+    /// </summary>
+    public bool ImageSpaceBandsUseColorWindows { get; init; }
+
+    /// <summary>
+    ///     The IMGS a weather band falls back to when its IMSP entry is 0 or names no held record:
+    ///     TESWeather::GetImageSpace (Fallout4.exe 0x140658330) returns form 0x167 (DefaultImageSpace; FO4-NIGHT C9).
+    ///     Null where the fallback is unread (a missing band then keeps the base settings). A separate datum from
+    ///     <see cref="ImageSpaceBandsUseColorWindows" /> (design review DR-13): the two are distinct read rules.
+    /// </summary>
+    public uint? ImageSpaceBandFallbackFormId { get; init; }
 
     /// <summary>
     ///     True when the cloud layers' PNAM colors and JNAM opacities are sampled over the same widened windows

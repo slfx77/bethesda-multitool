@@ -181,6 +181,8 @@ internal static class ShaderPermutations
         new("bloom.frag.hlsl", "mainDownsample16", "ps_5_1", None, "bloom downsample"),
         new("bloom.frag.hlsl", "mainSkyrimLuminance4", "ps_5_1", None, "Skyrim filtered luminance reduction"),
         new("bloom.frag.hlsl", "mainSkyrimDownsample16", "ps_5_1", None, "Skyrim scalar luminance reduction"),
+        new("bloom.frag.hlsl", "mainFallout4Luminance16", "ps_5_1", None,
+            "Fallout 4 decoded luminance reduction (FO4-NIGHT)"),
         new("bloom.frag.hlsl", "main", "ps_5_1", None, "bloom bright-pass"),
         new("bloom.frag.hlsl", "mainBlur", "ps_5_1", None, "bloom separable blur"),
         new("bloom.frag.hlsl", "mainTes4BrightPass", "ps_5_1", None, "TES4 separate HDR bright-pass"),

@@ -228,12 +228,12 @@ public sealed class NativeD3D12ResourceOwnershipSourceContractTests
 
         SourceContract.AssertOrder(
             tonemapConstructor,
-            "_pipelineResources = TrackConstructionResource(new ShaderPipelineResources(device, 10));",
+            "_pipelineResources = TrackConstructionResource(new ShaderPipelineResources(device, 12));",
             "_pipelineResources.Initialize(new VersionedRootSignatureDescription(desc));",
             "_rootSignature = _pipelineResources.RootSignature;",
             "_pso = _pipelineResources.CreateGraphics(0, psoDesc);",
             "_tes4BlurPso = _pipelineResources.CreateGraphics(9, tes4BlurPsoDesc);");
-        Assert.Equal(10, SourceContract.CountOccurrences(tonemapConstructor, "_pipelineResources.CreateGraphics("));
+        Assert.Equal(12, SourceContract.CountOccurrences(tonemapConstructor, "_pipelineResources.CreateGraphics("));
         Assert.DoesNotContain("device.CreateRootSignature", tonemapConstructor, StringComparison.Ordinal);
         Assert.DoesNotContain("device.CreateGraphicsPipelineState", tonemapConstructor, StringComparison.Ordinal);
         Assert.Contains("device.CreateDescriptorHeap<ID3D12DescriptorHeap>", tonemapConstructor,
