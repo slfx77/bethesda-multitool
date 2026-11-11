@@ -537,6 +537,33 @@ These have been thoroughly investigated. Do not spend time re-researching them:
   x87 precision. Bucket B: Fallout3ScriptCommandTableRetailTests, Fallout3ImageSpaceDefaultsRetailTests,
   Fallout3SpeechClockRetailTests. Qualified by the foundation (2026-10-29): 171 synthetic and 15 original-asset cases
   and the affected builds; the owner's HDR snap report is not yet re-checked in the GUI.
+- **Localized strings in record views, Fallout 4 / Fallout 76 / Skyrim** (2026-10-29, `f85904c27`;
+  docs/formats/localized-strings-record-views-20261029.md holds the loader classes, counts and open items; Read in the
+  2019 Fallout4.exe 1.10.155 with its PDB and verified independently; the Fallout 76 and Skyrim kinds are Inferred from
+  it and agree on every value). A localized field reads its table by LOADER CLASS, not by signature: INFO NAM1 reads
+  .ILSTRINGS; TESDescription's DESC, BOOK CNAM and QUST CNAM read .DLSTRINGS; every other lstring reads .STRINGS (FULL,
+  LSCR DESC, DOOR CNAM/ONAM, QUST NNAM/NAM1, INFO RNAM; TERM DESC too, Inferred). A plugin resolves against its OWN
+  tables, never a master's; id 0 is "", an id no table holds shows "LOOKUP FAILED! (.<EXT> 0x<ID8>)". ⛔ Near misses: the
+  kind by signature (Fallout 4 359 values move, Fallout 76 593) and a master's tables for an override. BMT:
+  LStringFieldKinds and SchemaRecordDecoder (Value the text, RawValue the id, DecodedNode.StringTable the table). ⚠
+  Still raw: lstrings in an unsigned array inside a group (quest log entries QUST CNAM, INNR WNAM, Fallout 76 QUST
+  PEWR), GMST string settings, non-localized plugins. Bucket B: LocalizedNestedStringRetailTests. Qualified by the
+  foundation (2026-11-11, `007a3f02c`, together with the profiles below): both builds, the focused tests and 20
+  original-asset cases; not yet checked in the GUI.
+- **Fallout 4 / Fallout 76 record profiles** (2026-10-29, `f85904c27`; docs/formats/fallout4-record-profiles-20261029.md
+  holds the offsets, addresses, counts and open items; Fallout 4 1.10.155 symbol exe and 1.11.240 Steam exe, read and
+  verified independently). The quest, weapon, armor and NPC profiles read Fallout 4's own layouts: QUST DNAM 12 B (u16
+  flags +0, u8 priority +2, f32 delay +4, u8 type +8); WEAP DNAM 132 B (ammo +0, speed +4, capacity u16 +52, type +54 by
+  the PDB's WEAPON_TYPE names, "Gun (9)", secondary damage +55, weight +59, value +63, base damage u16 +67; the
+  Secondary Damage row only for type 9 without ammo); DAMA = (DMGT FormID, u32 value) pairs, 8 B in Fallout 4 and 12 B
+  in Fallout 76; ARMO DATA 12 B (value, weight, health) and FNAM u16 rating; NPC_ ACBS 20 B, where template-use flag n
+  takes TPTA entry n when nonzero, else TPLT (the profile names the rows a template replaces and resolves nothing).
+  Armor shows Male and Female World Model from MOD2 and MOD4 (the foundation's integration correction; ARMA MODL stays a
+  reference). BMT: Fallout4ProfileFields and a Fallout 4 / Fallout 76 branch at the top of each profile's Build (no
+  other game reaches it). ⚠ Fallout 76 takes Fallout 4's reading only where the stored layout is measured unchanged (the
+  three DNAM quests, ARMO DATA/FNAM, ACBS, CRDT) and otherwise shows what is stored (QUST DATA and DAMA as hex, the
+  170-byte WEAP DNAM as "Data (stored)"). Bucket B: Fallout4ProfileRetailTests. Qualified by the foundation with the
+  localized strings above (2026-11-11, `007a3f02c`); not yet checked in the GUI.
 
 ## Main App CLI Commands (btool)
 
