@@ -43,6 +43,12 @@ internal sealed partial class Level2dMapControl : UserControl
 
     private ILevel2DSource? _source;
 
+    /// <summary>
+    ///     True while <see cref="SetSource" /> selects the first layer, which it then draws itself: the picker's selection
+    ///     event does not draw it a second time.
+    /// </summary>
+    private bool _selectingFirstLayer;
+
     public Level2dMapControl()
     {
         _image = new Image
@@ -66,7 +72,13 @@ internal sealed partial class Level2dMapControl : UserControl
 
         _layerPicker = new ComboBox { MinWidth = 140, Margin = new Thickness(0, 0, 8, 0) };
         AutomationProperties.SetName(_layerPicker, "Level layer");
-        _layerPicker.SelectionChanged += (_, _) => ShowSelectedLayer();
+        _layerPicker.SelectionChanged += (_, _) =>
+        {
+            if (!_selectingFirstLayer)
+            {
+                ShowSelectedLayer();
+            }
+        };
 
         _status = new TextBlock { VerticalAlignment = VerticalAlignment.Center, Opacity = 0.7 };
 
@@ -85,7 +97,15 @@ internal sealed partial class Level2dMapControl : UserControl
         Content = root;
     }
 
-    /// <summary>Shows a level, selecting its first layer. Pass null to clear.</summary>
+    /// <summary>
+    ///     Shows a level, selecting and drawing its first layer. Pass null to clear.
+    ///     <para>
+    ///         The first layer is drawn in this call, not by the picker's selection event, so a source whose first render
+    ///         throws fails this call and its caller can say the level cannot be shown (outside an installed game the
+    ///         Assets pane then keeps the file's own preview). The control holds the source either way: pass null to
+    ///         release it.
+    ///     </para>
+    /// </summary>
     public void SetSource(ILevel2DSource? source)
     {
         var previous = _source;
@@ -109,12 +129,21 @@ internal sealed partial class Level2dMapControl : UserControl
             _layerPicker.Items.Add(layer.ToString());
         }
 
-        // Selecting fires SelectionChanged, which paints; an empty layer list would leave the
-        // previous image up, so clear it first.
+        // An empty layer list would leave the previous image up, so clear it first.
         _image.Source = null;
         if (_layerPicker.Items.Count > 0)
         {
-            _layerPicker.SelectedIndex = 0;
+            _selectingFirstLayer = true;
+            try
+            {
+                _layerPicker.SelectedIndex = 0;
+            }
+            finally
+            {
+                _selectingFirstLayer = false;
+            }
+
+            ShowSelectedLayer();
         }
         else
         {

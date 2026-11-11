@@ -7,6 +7,7 @@ using BethesdaMultitool.Core.Diagnostics;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Viewer;
 using BethesdaMultitool.Core.Imaging;
 using BethesdaMultitool.Core.Media.Music;
+using BethesdaMultitool.Core.Rendering.Level2D;
 using BethesdaMultitool.Core.Vfs;
 using BethesdaMultitool.Localization;
 using Microsoft.UI.Xaml;
@@ -211,7 +212,10 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
         args.Handled = _mapCommand.Invoke(node);
     }
 
-    /// <summary>The map card's button and the status row's compact button: opens the previewed file's map in the Map Viewer.</summary>
+    /// <summary>
+    ///     The map card's button and the status row's compact button (an Arena level kept for its 3D preview): opens the
+    ///     previewed file's map in the Map Viewer.
+    /// </summary>
     /// <param name="sender">The button.</param>
     /// <param name="args">The click.</param>
     private void OpenInMaps_Click(object sender, RoutedEventArgs args)
@@ -234,6 +238,17 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
     ///     <para>
     ///         Decoding runs off the UI thread because these are large: Daggerfall's WOODS heightmap
     ///         is 1000x500 before scaling, and an Arena .MIF layer is LZHUF-compressed.
+    ///     </para>
+    ///     <para>
+    ///         Outside an installed game (no world adapter) the Assets card waits on this load: every entry point that
+    ///         previews a file starts it just before <see cref="ShowPreview" />, which shows such a file's card
+    ///         provisionally, and the finished load records whether the Map Viewer shows the file
+    ///         (<see cref="AssetMapCommand.RecordLevel2D" />) before the previewed file is resolved again. A file it shows
+    ///         keeps the card; one it could not open or draw gets its own preview back (the owner's rule of 2026-10-27). An
+    ///         Arena level keeps its 3D preview while the probes build one, and the load decides its status row button;
+    ///         one the probes declined moves between the card and the no-preview line (the owner's decision of
+    ///         2026-10-28, <see cref="AssetPreviewRouting.KeepsArenaLevelPreview" />). A superseded load records
+    ///         nothing.
     ///     </para>
     /// </summary>
     private void ShowLevel2D(AssetNode node)
@@ -259,23 +274,60 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
         }
 
         _ = RunPreviewAsync(_levelLoad,
-            token => AssetLevel2DSource.TryOpen(session, node, token),
+            token => AssetLevel2DSource.TryOpenForPane(session, node,
+                exception => Logger.Instance.Warn("[AssetBrowser] {0} could not be opened for the Map Viewer: {1}",
+                    node.Name, exception.Message), token),
             source =>
             {
-                if (source is null)
+                var opened = false;
+                try
                 {
-                    Level2dMap.SetSource(null);
-                    Level2dMap.Visibility = Visibility.Collapsed;
-                    MapViewerPlaceholder.Visibility = Visibility.Visible;
-                    MapViewerPlaceholder.Text = $"{node.Name} could not be read as a level.";
-                    return;
+                    opened = ShowLevel2DSource(node, source);
                 }
-
-                MapViewerPlaceholder.Visibility = Visibility.Collapsed;
-                Level2dMap.Visibility = Visibility.Visible;
-                Level2dMap.SetSource(source);
+                finally
+                {
+                    // The card's decision runs whatever showing the result did: a file the pane does not show keeps its
+                    // own preview.
+                    _mapCommand.RecordLevel2D(node, opened);
+                    RefreshMapTarget();
+                }
             },
             source => (source as IDisposable)?.Dispose());
+    }
+
+    /// <summary>
+    ///     Shows a finished 2D load in the Map Viewer pane: the map with its first layer drawn
+    ///     (<see cref="Level2dMapControl.SetSource" /> draws it in the call), or the could-not-read line when the load
+    ///     opened nothing or that first draw failed.
+    /// </summary>
+    /// <param name="node">The loaded file.</param>
+    /// <param name="source">The load's result, owned from here on; null when the file could not be opened.</param>
+    /// <returns>Whether the Map Viewer shows the file: false too for a map with no layer to draw.</returns>
+    private bool ShowLevel2DSource(AssetNode node, ILevel2DSource? source)
+    {
+        if (source is not null)
+        {
+            MapViewerPlaceholder.Visibility = Visibility.Collapsed;
+            Level2dMap.Visibility = Visibility.Visible;
+            try
+            {
+                Level2dMap.SetSource(source);
+                // A map with no layer says "no renderable layers" in the pane: nothing the Map Viewer can show either.
+                return source.Layers.Count > 0;
+            }
+            catch (Exception exception)
+            {
+                // The file opened but its first layer did not draw, so the Map Viewer cannot show it.
+                Logger.Instance.Warn("[AssetBrowser] {0} could not be drawn in the Map Viewer: {1}", node.Name,
+                    exception.Message);
+            }
+        }
+
+        Level2dMap.SetSource(null);
+        Level2dMap.Visibility = Visibility.Collapsed;
+        MapViewerPlaceholder.Visibility = Visibility.Visible;
+        MapViewerPlaceholder.Text = $"{node.Name} could not be read as a level.";
+        return false;
     }
 
     /// <summary>
@@ -900,6 +952,8 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
         _selection = null;
         _session = null;
         _levelLoad.Cancel();
+        // The recorded 2D loads belong to this source's tree: outside an installed game they decided its cards.
+        _mapCommand.ClearLevel2D();
         _skyLoad.Cancel();
         SkyBackdropImage.Source = null;
         SkyBackdropImage.Visibility = Visibility.Collapsed;

@@ -326,7 +326,9 @@
                              Style="{StaticResource EmptyTabPlaceholderStyle}"
                              live:RuntimeLocalization.Uid="AssetPreview_Empty" />
 
-                  <!--  A file that opens an entry of the Map Viewer is not rendered here: this card names it and opens it
+                  <!--  A file that opens in the Map Viewer (an entry of the installed game's world or, outside an installed
+                        game, a file the classic 2D map pane opens, but for an Arena level, which keeps its 3D preview and
+                        the compact button below) is not rendered here: this card names it and opens it
                         there (AssetMapCommand). It reads nothing; the button is disabled, with the reason as its help
                         text, for an entry that offers no view.  -->
                   <StackPanel x:Name="AssetMapCard" Grid.Row="0" Visibility="Collapsed" MaxWidth="480"
@@ -487,8 +489,9 @@
 
                   </StackPanel>
 
-                  <!--  The status line, and for a file the classic 2D map pane draws (a source without a world
-                        adapter) the compact Open in Map Viewer button beside it.  -->
+                  <!--  The status line, and beside it the compact Open in Map Viewer button for an Arena .MIF level or
+                        .RMD wilderness block opened outside an installed game, which keeps its 3D preview instead of
+                        the map card (the owner's decision of 2026-10-28; AssetPreviewRouting.KeepsArenaLevelPreview).  -->
                   <Grid Grid.Row="2" Margin="0,8,0,0" ColumnSpacing="8">
                     <Grid.ColumnDefinitions>
                       <ColumnDefinition Width="*" />

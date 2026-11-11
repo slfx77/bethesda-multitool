@@ -1,3 +1,4 @@
+using BethesdaMultitool.Core.Utils;
 using Slfx77.Multitool.Core.Browsing;
 
 namespace BethesdaMultitool.Core.AssetBrowse;
@@ -12,10 +13,13 @@ namespace BethesdaMultitool.Core.AssetBrowse;
 ///         and the caller asks the mesh and level probes, which read the file head, last.
 ///     </para>
 ///     <para>
-///         A file that opens an entry of the Map Viewer is not rendered here (assets preview rework D2): with a
-///         <see cref="AssetMapTargetKind.WorldEntry" /> target, a node that would show nothing or go to the probes shows
-///         the map card instead. Its own picture, sound, movie or sky keeps its preview, and a
-///         <see cref="AssetMapTargetKind.Classic2D" /> target (no world adapter) keeps the probes' render.
+///         A file that opens in the Map Viewer is not rendered here (assets preview rework D2, and outside an installed
+///         game the owner's rule of 2026-10-27): with any target, a world entry or a file the classic 2D pane opens, a node
+///         that would show nothing or go to the probes shows the map card instead. Its own picture, sound, movie or sky
+///         keeps its preview, and a file the 2D pane could not open has no target, so the probes still decide it. Outside
+///         an installed game an Arena .MIF level or .RMD wilderness block keeps the probes, which build its 3D view
+///         (<see cref="KeepsArenaLevelPreview" />, the owner's decision of 2026-10-28), and shows the card only when they
+///         decline it (<see cref="WhenProbesDecline" />).
 ///     </para>
 ///     <para>
 ///         A Daggerfall quest's .QBN or .QRC is its quest page (<see cref="AssetPreviewSurface.Quest" />, decided by
@@ -93,8 +97,103 @@ internal static class AssetPreviewRouting
             _ => AssetPreviewSurface.ContentProbe
         };
 
-        // A map the Map Viewer opens (a BoS level's .DDF or .CLP, an Arena .MIF, Daggerfall's MAPS.BSA) shows its card,
-        // never a render here; every surface above is the file's own preview and wins.
-        return mapTarget is { Kind: AssetMapTargetKind.WorldEntry } ? AssetPreviewSurface.MapCard : surface;
+        // A map the Map Viewer opens (a BoS level's .DDF or .CLP, an Arena .MIF, Daggerfall's MAPS.BSA, outside an
+        // installed game a file the classic 2D pane opens) shows its card; every surface above is its own preview. The
+        // one exception: outside an installed game an Arena level keeps the probes, which build its 3D view.
+        return mapTarget is null || KeepsArenaLevelPreview(node, mapTarget) ? surface : AssetPreviewSurface.MapCard;
+    }
+
+    /// <summary>
+    ///     Whether a file the Map Viewer opens keeps its probes' preview instead of the map card: an Arena <c>.MIF</c>
+    ///     level or <c>.RMD</c> wilderness block of a source opened outside an installed game (a
+    ///     <see cref="AssetMapTargetKind.Classic2D" /> target), whose 3D level the Assets pane is the only place to show
+    ///     there (the owner's decision of 2026-10-28). Decided by name, without a read. Inside an installed game the same
+    ///     file is a world entry, which is a card. A file the probes then decline shows the card after all
+    ///     (<see cref="WhenProbesDecline" />): a raw city-quarter <c>.RMD</c>, which has no 3D view, is told apart only
+    ///     by its bytes.
+    /// </summary>
+    /// <param name="node">The node.</param>
+    /// <param name="mapTarget">Its Map Viewer target, or null for none.</param>
+    /// <returns>True for an Arena level with a <see cref="AssetMapTargetKind.Classic2D" /> target.</returns>
+    /// <exception cref="ArgumentNullException">The node is null.</exception>
+    internal static bool KeepsArenaLevelPreview(AssetNode node, AssetMapTarget? mapTarget)
+    {
+        ArgumentNullException.ThrowIfNull(node);
+        if (mapTarget is not { Kind: AssetMapTargetKind.Classic2D } ||
+            node.Kind is AssetNodeKind.Folder or AssetNodeKind.Actor)
+        {
+            return false;
+        }
+
+        var extension = Path.GetExtension(EnginePath.FileName(node.Name));
+        return extension.Equals(".MIF", StringComparison.OrdinalIgnoreCase) ||
+               extension.Equals(".RMD", StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    ///     What a file routed to <see cref="AssetPreviewSurface.ContentProbe" /> shows once the probes decline it: the map
+    ///     card for an Arena level kept for its 3D view (<see cref="KeepsArenaLevelPreview" />) that the probes do not
+    ///     build, such as a raw city-quarter <c>.RMD</c>, as every other file the Map Viewer opens does; else nothing.
+    /// </summary>
+    /// <param name="node">The node the probes declined.</param>
+    /// <param name="mapTarget">Its Map Viewer target, or null for none.</param>
+    /// <returns><see cref="AssetPreviewSurface.MapCard" /> or <see cref="AssetPreviewSurface.None" />.</returns>
+    /// <exception cref="ArgumentNullException">The node is null.</exception>
+    internal static AssetPreviewSurface WhenProbesDecline(AssetNode node, AssetMapTarget? mapTarget)
+    {
+        return KeepsArenaLevelPreview(node, mapTarget) ? AssetPreviewSurface.MapCard : AssetPreviewSurface.None;
+    }
+
+    /// <summary>
+    ///     Whether the status row's compact Open in Map Viewer button stands: only for an Arena level kept for its 3D
+    ///     preview (<see cref="KeepsArenaLevelPreview" />) while it has a target, and never beside the map card, whose own
+    ///     button does the same.
+    /// </summary>
+    /// <param name="node">The previewed node.</param>
+    /// <param name="mapTarget">Its Map Viewer target, or null for none.</param>
+    /// <param name="mapCardShown">Whether the pane shows the map card.</param>
+    /// <returns>True when the compact button shows.</returns>
+    internal static bool ShowsCompactButton(AssetNode node, AssetMapTarget? mapTarget, bool mapCardShown)
+    {
+        return !mapCardShown && KeepsArenaLevelPreview(node, mapTarget);
+    }
+
+    /// <summary>
+    ///     The surface of the previewed node once its target was resolved again (a catalog arrived, the Maps route
+    ///     changed, a 2D load finished): <see cref="Select" />, except that a node whose probes already declined it is
+    ///     judged as they left it (<see cref="WhenProbesDecline" />: the card while it has a target, else nothing) and never
+    ///     goes to the probes again.
+    /// </summary>
+    /// <param name="snapshot">The current source opening, or null when no source is attached.</param>
+    /// <param name="node">The previewed node.</param>
+    /// <param name="nativeDocumentAvailable">Whether the pane's native document preview is attached.</param>
+    /// <param name="mapTarget">The node's new Map Viewer target, or null for none.</param>
+    /// <param name="probesDeclined">Whether the probes declined the node since it was selected.</param>
+    /// <returns>The surface the node now has.</returns>
+    /// <exception cref="ArgumentNullException">The node is null.</exception>
+    internal static AssetPreviewSurface AfterReresolve(BrowserSnapshot? snapshot, AssetNode node,
+        bool nativeDocumentAvailable, AssetMapTarget? mapTarget, bool probesDeclined)
+    {
+        var surface = Select(snapshot, node, nativeDocumentAvailable, mapTarget);
+        return probesDeclined && surface == AssetPreviewSurface.ContentProbe ? WhenProbesDecline(node, mapTarget) : surface;
+    }
+
+    /// <summary>
+    ///     Whether the pane must route the previewed node again after <see cref="AfterReresolve" />: when the card appears
+    ///     or leaves, except for a node whose probes already declined it, which moves between the card and the no-preview
+    ///     line in place, so that it is neither read nor probed a second time.
+    /// </summary>
+    /// <param name="surface">The node's surface from <see cref="AfterReresolve" />.</param>
+    /// <param name="mapCardShown">Whether the pane shows the map card now.</param>
+    /// <param name="probesDeclined">Whether the probes declined the node since it was selected.</param>
+    /// <returns>True when the pane routes the node again.</returns>
+    internal static bool RoutesAgain(AssetPreviewSurface surface, bool mapCardShown, bool probesDeclined)
+    {
+        if (probesDeclined && surface is AssetPreviewSurface.MapCard or AssetPreviewSurface.None)
+        {
+            return false;
+        }
+
+        return (surface == AssetPreviewSurface.MapCard) != mapCardShown;
     }
 }

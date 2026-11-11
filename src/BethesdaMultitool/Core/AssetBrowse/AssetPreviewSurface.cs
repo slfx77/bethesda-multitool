@@ -16,9 +16,10 @@ internal enum AssetPreviewSurface
     ShadowkeyPack,
 
     /// <summary>
-    ///     A file that opens an entry of the Map Viewer (an <see cref="AssetMapTarget" /> of kind
-    ///     <see cref="AssetMapTargetKind.WorldEntry" />) and has no picture, sound or movie of its own: a card naming it with
-    ///     the Open in Map Viewer command, instead of any render. Nothing is read for it.
+    ///     A file that opens in the Map Viewer (any <see cref="AssetMapTarget" />: a world catalog entry, or outside an
+    ///     installed game a file the classic 2D map pane opens) and has no picture, sound or movie of its own: a card naming
+    ///     it with the Open in Map Viewer command, instead of any render. Nothing is read for it. The one exception: outside
+    ///     an installed game an Arena level keeps its 3D preview (<see cref="AssetPreviewRouting.KeepsArenaLevelPreview" />).
     /// </summary>
     MapCard,
 

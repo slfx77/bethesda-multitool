@@ -115,4 +115,21 @@ public sealed class LocalizedTextValueTests
             "HelpShortcuts.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText"));
     }
 
+    /// <summary>
+    ///     The "shown in the Maps view" line left the catalog with the owner's rule of 2026-10-27: outside an installed
+    ///     game a map the Map Viewer opens is a card, and one it cannot open keeps its own preview. ⛔ Control: the status
+    ///     row's compact button stays, for the Arena levels that keep their 3D preview (the owner's decision of
+    ///     2026-10-28), and so do the card's captions.
+    /// </summary>
+    [Fact]
+    public void TheRetiredMapLineLeftTheCatalog_AndTheCompactButtonStayed()
+    {
+        Assert.False(EnglishResources.All.ContainsKey("AssetPreview_ShownInMaps"));
+        Assert.True(EnglishResources.All.ContainsKey("AssetPreview_OpenInMapsCompact.Content"));
+        Assert.True(EnglishResources.All.ContainsKey("AssetPreview_OpenInMaps.Content"));
+        Assert.True(EnglishResources.All.ContainsKey("AssetMapCard_Opens"));
+        Assert.True(EnglishResources.All.ContainsKey("AssetMapCard_Unavailable"));
+        Assert.True(EnglishResources.All.ContainsKey("AssetMapCard_UnavailableNoReason"));
+    }
+
 }

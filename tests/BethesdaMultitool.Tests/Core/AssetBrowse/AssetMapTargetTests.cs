@@ -11,14 +11,21 @@ namespace BethesdaMultitool.Tests.Core.AssetBrowse;
 
 /// <summary>
 ///     What counts as a map in the Assets pane (assets preview rework D1): a file the attached source's world adapter maps
-///     to a catalog entry, listed once a catalog is known and provisionally before that for an exact adapter; a file the
-///     classic 2D pane draws when the source has no adapter; nothing while Explore does not route Maps to the pane, and
-///     never a folder. Decided by name: no source is opened and nothing is read.
+///     to a catalog entry, listed once a catalog is known and provisionally before that for an exact adapter; when the
+///     source has no adapter (outside an installed game), a file the classic 2D pane draws by its name, provisionally
+///     until the pane's load of it finishes, then as long as the last finished load opened it, and not at all once it
+///     could not; nothing while Explore does not route Maps to the pane, and never a folder. No source is opened and
+///     nothing is read.
 /// </summary>
 public sealed class AssetMapTargetTests
 {
-    /// <summary>A classic 2D predicate that admits nothing, for sources with an adapter (where it is never asked).</summary>
-    private static readonly Func<AssetNode, bool> NoClassic2D = static _ => false;
+    /// <summary>A classic 2D state that admits nothing, for sources with an adapter (where it is never asked).</summary>
+    private static readonly Func<AssetNode, AssetLevel2DOpenState> NoClassic2D =
+        static _ => AssetLevel2DOpenState.NotAMap;
+
+    /// <summary>A classic 2D state that says every file opens, for the cases that must not consult it.</summary>
+    private static readonly Func<AssetNode, AssetLevel2DOpenState> EveryFileOpens =
+        static _ => AssetLevel2DOpenState.Opens;
 
     /// <summary>
     ///     A Brotherhood of Steel level's .DDF and level clump map to their level; the master table and a texture clump do
@@ -142,24 +149,63 @@ public sealed class AssetMapTargetTests
     }
 
     /// <summary>
-    ///     Without a world adapter, a file the classic 2D pane draws is a Classic2D target and anything else none; a folder
-    ///     and an actor never are. ⛔ Control: the real 2D predicate admits a Van Buren .EMAP and an Arena .MIF and refuses a
-    ///     Redguard .RGM.
+    ///     Without a world adapter (a source opened outside an installed game), a file the classic 2D pane draws by its name
+    ///     is a provisional Classic2D target until the pane's load of it finishes, a final one once that load opened it, and
+    ///     none once the last load could not, so the file keeps its own preview (the owner's rule of 2026-10-27).
+    ///     ⛔ Control: every step is the same file through the same store, and the last finished load decides.
+    /// </summary>
+    /// <param name="path">The leaf's virtual path.</param>
+    [Theory]
+    [InlineData("CITY.MIF")]
+    [InlineData(@"maps\a.emap")]
+    [InlineData(@"ARENA2\WOODS.WLD")]
+    public void WithoutAnAdapter_TheClassic2DPanesLoadDecides(string path)
+    {
+        var states = new AssetLevel2DOpenStates();
+        var node = Leaf(path, AssetNodeKind.Map);
+        var provisional = new AssetMapTarget(AssetMapTargetKind.Classic2D, null, true, null, true);
+        var opens = new AssetMapTarget(AssetMapTargetKind.Classic2D, null, true, null, false);
+
+        Assert.Equal(provisional, AssetMapTarget.Resolve(node, true, null, null, states.StateOf));
+        states.Record(node, true);
+        Assert.Equal(opens, AssetMapTarget.Resolve(node, true, null, null, states.StateOf));
+        states.Record(node, false);
+        Assert.Null(AssetMapTarget.Resolve(node, true, null, null, states.StateOf));
+        states.Record(node, true);
+        Assert.Equal(opens, AssetMapTarget.Resolve(node, true, null, null, states.StateOf));
+    }
+
+    /// <summary>
+    ///     A file the pane does not draw by its name (a Redguard .RGM) has no target whatever the store recorded for it; a
+    ///     2D state that says every file opens gives nothing while Explore does not route Maps to the pane, for a folder or
+    ///     for an actor named like a map; and with a world adapter (inside an installed game) the 2D state is never asked.
+    ///     ⛔ Control: the .MIF recorded beside the .RGM gets the final target.
     /// </summary>
     [Fact]
-    public void WithoutAnAdapter_TheClassic2DPaneDecides()
+    public async Task WithoutAnAdapter_OnlyAFileThePaneOpensIsAMap()
     {
-        var classic2D = new AssetMapTarget(AssetMapTargetKind.Classic2D, null, true, null, false);
+        var states = new AssetLevel2DOpenStates();
+        var city = Leaf("CITY.MIF", AssetNodeKind.Map);
+        var island = Leaf("ISLAND.RGM", AssetNodeKind.Map);
+        var actor = AssetNode.CreateActor(Leaf("FalloutNV.esm", AssetNodeKind.Plugin), "CITY.MIF",
+            "FalloutNV.esm/NPC_/00092BD2");
+        states.Record(city, true);
+        states.Record(island, true);
 
-        Assert.Equal(classic2D, AssetMapTarget.Resolve(Leaf(@"maps\a.emap", AssetNodeKind.Map), true, null, null,
-            AssetLevel2DSource.CanOpen));
-        Assert.Equal(classic2D, AssetMapTarget.Resolve(Leaf("CITY.MIF", AssetNodeKind.Map), true, null, null,
-            AssetLevel2DSource.CanOpen));
-        Assert.Null(AssetMapTarget.Resolve(Leaf("ISLAND.RGM", AssetNodeKind.Map), true, null, null, AssetLevel2DSource.CanOpen));
-        Assert.Null(AssetMapTarget.Resolve(Leaf("CITY.MIF", AssetNodeKind.Map), false, null, null, AssetLevel2DSource.CanOpen));
+        Assert.Equal(new AssetMapTarget(AssetMapTargetKind.Classic2D, null, true, null, false),
+            AssetMapTarget.Resolve(city, true, null, null, states.StateOf));
+        Assert.Null(AssetMapTarget.Resolve(island, true, null, null, states.StateOf));
+        Assert.Null(AssetMapTarget.Resolve(city, false, null, null, EveryFileOpens));
         Assert.Null(AssetMapTarget.Resolve(new AssetNode("maps", "maps", AssetNodeKind.Folder, 0), true, null, null,
-            static _ => true));
-        Assert.Throws<ArgumentNullException>(() => AssetMapTarget.Resolve(null!, true, null, null, static _ => true));
+            EveryFileOpens));
+        Assert.Null(AssetMapTarget.Resolve(actor, true, null, null, EveryFileOpens));
+
+        await using var world = Open(BethesdaGame.Arena, 7);
+        Assert.Equal(new AssetMapTarget(AssetMapTargetKind.WorldEntry, "arena/mif/IMPERIAL.MIF", true, null, true),
+            AssetMapTarget.Resolve(Leaf("IMPERIAL.MIF", AssetNodeKind.Map), true, world, null,
+                static _ => throw new InvalidOperationException("The 2D state was asked with a world adapter.")));
+        Assert.Throws<ArgumentNullException>(() => AssetMapTarget.Resolve(null!, true, null, null, states.StateOf));
+        Assert.Throws<ArgumentNullException>(() => AssetMapTarget.Resolve(city, true, null, null, null!));
     }
 
     /// <summary>
