@@ -6,7 +6,8 @@ namespace BethesdaMultitool.Core.Formats.Esm.Presentation.Profiles;
 ///     here; a hit means the curated, profile-driven model is used instead of the generic flat field tree.
 ///     Grows one entry at a time alongside <c>SchemaTreeEnricher.ProfiledTypes</c> (the enricher decides
 ///     which typed-primary records get a tree; this decides which get curated display) as the rollout
-///     proceeds. Today: NPC_.
+///     proceeds. Today: NPC_, ARMO, WEAP, CREA, QUST, PACK and DIAL. The QUST, WEAP, ARMO and NPC_ profiles take
+///     a Fallout 4 and Fallout 76 branch of their own (FO4-PROFILES, <see cref="Fallout4ProfileFields" />).
 /// </summary>
 internal static class RecordProfiles
 {

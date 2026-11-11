@@ -1,3 +1,5 @@
+using BethesdaMultitool.Core.Formats.Esm.Localization;
+
 namespace BethesdaMultitool.Core.Formats.Esm.RecordModel.Decoding;
 
 /// <summary>
@@ -20,6 +22,14 @@ public sealed record DecodedNode : IReflectedEsmModel
 
     /// <summary>Set when this node is a FormID reference, so the GUI can render it as a clickable link.</summary>
     public uint? FormId { get; init; }
+
+    /// <summary>
+    ///     The string table a localized string field was resolved against, when the decoder had the plugin's tables
+    ///     (<see cref="LStringFieldKinds" />); <see cref="RawValue" /> then holds the string id as a
+    ///     <see cref="uint" />. Null for every other node, and for an lstring decoded without tables (its value stays a
+    ///     placeholder).
+    /// </summary>
+    public LStringKind? StringTable { get; init; }
 
     /// <summary>The 4-char subrecord signature this node was decoded from, when it owns one.</summary>
     public string? Signature { get; init; }

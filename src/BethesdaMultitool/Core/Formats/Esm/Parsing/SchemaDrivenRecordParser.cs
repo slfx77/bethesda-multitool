@@ -173,7 +173,8 @@ internal sealed class SchemaDrivenRecordParser(RecordParserContext context, IRea
         if (_treeSource is null && _byType.TryGetValue(record.RecordType, out var def))
         {
             tree = SchemaRecordDecoder.Decode(
-                def, subrecords, record.IsBigEndian, game: _context.Game, formVersion: record.FormVersion);
+                def, subrecords, record.IsBigEndian, game: _context.Game, formVersion: record.FormVersion,
+                localizedStrings: _context.LocalizedStrings);
         }
 
         if (!string.IsNullOrEmpty(fullName))

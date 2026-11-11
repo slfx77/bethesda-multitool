@@ -19,6 +19,13 @@ namespace BethesdaMultitool.Core.Formats.Esm.Presentation.Profiles;
 ///         (inventory) isn't expanded by the generator, so each entry is a top-level raw node decoded here
 ///         (FormID + count). SPECIAL/Skills are FNV/FO3-only (other games' stat models differ — omitted).
 ///     </para>
+///     <para>
+///         Fallout 4 and Fallout 76 replace the level and Actor Flags rows (FO4-PROFILES, 2026-10-29; N1 to N3 and
+///         F3 in docs/formats/fallout4-record-profiles-20261029.md): ACBS is copied raw, the PC level multiplier
+///         (flag bit 7) is the stored level x 0.001 in Fallout 4 (GetLevel; Fallout 76's scale is not read), the
+///         flags are shown in hex, the template-use flags by the PDB's names, and Fallout 4 names the rows a
+///         template replaces (TPTA entry, else TPLT) without resolving the template. No other game reaches it.
+///     </para>
 /// </summary>
 internal sealed class NpcProfile : IRecordProfile
 {
@@ -32,6 +39,19 @@ internal sealed class NpcProfile : IRecordProfile
         IReadOnlyList<DecodedNode> tree, BethesdaGame game, FormIdResolver resolver, RecordCollection? records)
     {
         var isFalloutSpecial = game is BethesdaGame.FalloutNewVegas or BethesdaGame.Fallout3;
+        List<RecordDetailEntry> levelAndFlags;
+        if (Fallout4ProfileFields.Applies(game))
+        {
+            levelAndFlags = Fallout4LevelAndFlags(tree, game);
+        }
+        else
+        {
+            levelAndFlags =
+            [
+                .. Level(tree, game),
+                RecordDetailHelpers.Scalar("Actor Flags", RecordDetailHelpers.ActorFlags(Flags(tree), game, "NPC_"))
+            ];
+        }
 
         var sections = new List<RecordDetailSection>
         {
@@ -43,8 +63,7 @@ internal sealed class NpcProfile : IRecordProfile
                 RefEntry("Race", TopBySignature(tree, "RNAM"), resolver),
                 RefEntry("Class", TopBySignature(tree, "CNAM"), resolver),
                 RecordDetailHelpers.Scalar("Female", Female(tree)),
-                .. Level(tree, game),
-                RecordDetailHelpers.Scalar("Actor Flags", RecordDetailHelpers.ActorFlags(Flags(tree), game, "NPC_"))
+                .. levelAndFlags
             ]),
             RecordDetailHelpers.Section("Appearance",
             [
@@ -144,6 +163,29 @@ internal sealed class NpcProfile : IRecordProfile
             complete ? Int(ChildByLabel(acbs, "Level")) : null,
             complete ? Int(ChildByLabel(acbs, "Calc min")) : null,
             complete ? Int(ChildByLabel(acbs, "Calc max")) : null);
+    }
+
+    // Fallout 4 and Fallout 76 (R7 of FO4-PROFILES): the level rows by game, the flags in hex, the template-use
+    // flags by the PDB enum's names (Fallout 76: hex), and the rows a Fallout 4 template replaces.
+    private static List<RecordDetailEntry> Fallout4LevelAndFlags(IReadOnlyList<DecodedNode> tree, BethesdaGame game)
+    {
+        var acbs = TopBySignature(tree, "ACBS");
+        var templateFlags = Int(ChildByLabel(acbs, "Template Flags"));
+        var complete = templateFlags is not null;
+        var flags = Flags(tree);
+        var templateNames = game == BethesdaGame.Fallout4 ? Fallout4ProfileFields.TemplateUseNames : null;
+        return
+        [
+            .. Fallout4ProfileFields.ActorLevel(game, flags,
+                complete ? Int(ChildByLabel(acbs, "Level")) : null,
+                complete ? Int(ChildByLabel(acbs, "Calc min level")) : null,
+                complete ? Int(ChildByLabel(acbs, "Calc max level")) : null),
+            RecordDetailHelpers.Scalar("Actor Flags", flags is { } value ? $"0x{value:X8}" : null),
+            RecordDetailHelpers.Scalar("Template Flags", templateFlags is { } template and not 0
+                ? Fallout4ProfileFields.FormatFlags((ulong)template, 4, templateNames)
+                : null),
+            Fallout4ProfileFields.TemplateOverrides(tree, game, templateFlags)
+        ];
     }
 
     // HCLR is an R/G/B struct; repack to the 0x00BBGGRR uint NpcRecord.FormatHairColor expects.

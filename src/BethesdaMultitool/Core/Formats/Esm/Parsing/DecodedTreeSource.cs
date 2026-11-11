@@ -115,7 +115,8 @@ internal sealed class DecodedTreeSource
 
             return SchemaRecordDecoder.Decode(
                 def, subrecords, descriptor.IsBigEndian,
-                game: _context.Game, formVersion: descriptor.FormVersion);
+                game: _context.Game, formVersion: descriptor.FormVersion,
+                localizedStrings: _context.LocalizedStrings);
         }
         catch (Exception ex) when (ex is IOException or InvalidDataException or NotSupportedException
                                        or ObjectDisposedException)
