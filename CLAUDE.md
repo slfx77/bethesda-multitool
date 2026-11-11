@@ -87,10 +87,11 @@ file before touching its subject, and do not re-derive what it records.
   unscaled (Fallout 3 keeps the disc rule). The moon halo alpha is linear, no exponent. FO3's script command table is
   not New Vegas's.
 - `docs/formats/reference/terrain-and-water.md`: Child-worldspace terrain, Fallout 3 / New Vegas / Skyrim; Oblivion
-  remap cull; Flat default plane, Fallout 3 / New Vegas / Skyrim / Oblivion; Land triangulation, Fallout 3 / New Vegas
-  / Skyrim / Oblivion; Exterior cell water, Fallout 3 / New Vegas / Skyrim / Oblivion. Do not get wrong: After
-  RecordCollection.MergeWith call ApplyParentLandRulesToMergedRecords. XCLC hide bits come from the winning record
-  only. A square splits SW-NE when c + r is even. Cell water stays iff the LAND minimum is strictly below it.
+  remap cull; Flat default plane, Fallout 3 / New Vegas / Skyrim / Oblivion; Land triangulation, Fallout 3 / New Vegas /
+  Skyrim / Oblivion; Exterior cell water, Fallout 3 / New Vegas / Skyrim / Oblivion; Skyrim land after a loading screen.
+  Do not get wrong: After RecordCollection.MergeWith call ApplyParentLandRulesToMergedRecords. XCLC hide bits come from
+  the winning record only. A square splits SW-NE when c + r is even. Cell water stays iff the LAND minimum is strictly
+  below it.
 - `docs/formats/reference/oblivion-engine.md`: Oblivion grass (CreateGrass); Oblivion fire cards: lighting mode 0,
   legacy stencils, billboard frames; Oblivion flames: FlameNode attachment and the flipbook; Oblivion shields hang
   from their Prn parent; Oblivion sky: cloud layers, color windows, stars, moons and HDR eye adaptation. Do not get

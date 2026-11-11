@@ -125,3 +125,15 @@ another reference file (the table in CLAUDE.md lists them).
   Oblivion's 3 drawn cells decide on BMT's own LAND; MossMotherCavernWorld's 9,999,999 is none. The windowless `render
   world-terrain` and `render world` draw that water only with --water (`91d5763e5`; the 3D view's admission over the
   selected cells, so a hidden cell's kept water frames the capture).
+
+- **Skyrim land after a loading screen** (2026-11-11, `11a8afb39`; exterior-cell-water-20261027.md section 7; TESV.exe
+  2013-07-17 Read and Emulated; the AppCulled skip Inferred; 1.9.32 and quickloads Open): a PNAM bit 0 child cell culled
+  whole only for its empty reference list, whose water EngineCellWater.KeepsWater keeps, is DRAWN, hidden only by its
+  XCLC byte 8 bits, CellRecord.LandShownAfterLoadingScreen set (cell panel "Shown"); one whose bits hide all four, or in
+  a WRLD DATA 0x10 world, stays hidden whole, unflagged. On a loading-screen arrival the land's first Attach3D follows
+  the auto-water reference. Owner's choice: also where a cell streamed in while walking stays hidden in game. A
+  CreateLandscape stand-in keeps the cull unless EngineDefaultLandScope.SourceLandComplete; ⚠ a MergeWith fold lacking
+  the source master counts as complete and draws such a cell flat. Skyrim.esm: 48 drawn, 143 hidden whole, 3 hidden
+  cells keep water; supersedes "draw the first attach" and 191, 51 above. FO3/FNV unchanged. Qualified by the foundation
+  (2026-11-11) with the focused cases and both Skyrim originals (WaterOverHiddenLandRetailTests,
+  PnamParentLandRetailTests); not yet checked in the GUI.

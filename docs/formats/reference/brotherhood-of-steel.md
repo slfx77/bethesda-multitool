@@ -63,6 +63,8 @@ another reference file (the table in CLAUDE.md lists them).
 
 ```text
 classic map export <BoS install|disc image|level .DDF/.CLP> [-e <level>] -o <dir>  # Brotherhood of Steel (`ad9256013`): -e a level identity (bos/level/data/c1/bar), directory code or long name, ignoring case (a level file names its own); --colors textures (default)|lighting|height|automap|all writes <code>_top/_lighting/_height/_automap.png (the ladder level the map's tiles render, the height ramp's range printed; the automap at its 0.12 grid, north up); --scale = pixels per 16 world units, a power of two from the ladder's coarsest level to 64 (4 a unit), automatic within 4,096 pixels; REFUSED by name: a scale the ladder lacks (the range named), an existing output (before any is written), --colors diagnostic or stored, --location, --weather, --thin-walls off; each PNG STAGED (a canceled or failed picture leaves no partial PNG, earlier ones stay); any other input and a Daggerfall --world-entry refuse lighting, height and all (BosMapCommandSupport, BosMapExportCommandTests)
+#   --height-colors gray|amber|green|blue|red|colorful (`11a8afb39`, with height or all): gray keeps <code>_height.png,
+#   another look writes <code>_height-<look>.png
 ```
 
 ## Notes that followed "A CONSOLE DISC IS AN INSTALL" (the `stats <FALLOUTBOS.iso>` paragraph, now in archives-and-disc-images.md)
@@ -277,6 +279,17 @@ classic map export <BoS install|disc image|level .DDF/.CLP> [-e <level>] -o <dir
 #     PATCHES, not the drawn top (chamfer BAR 0.53 vs 2.79): register a layer against the ground, never pin an exact
 #     overlay (the 13.4 center leaves up to 6 texels, LAB_3B). docs/formats/bos-map-layers-20261028.md. Bucket B:
 #     BosLevelWorldAutomapRetailTests, BosLevelWorldTopViewRetailTests, BosLevelSceneAdditiveRetailTests.
+#     ⚑ Height looks (`11a8afb39`, owner 10-28): bos.height colors its 8-bit ramp code by TopDownHeightLook: gray (the
+#     default, the World tab's White, byte for byte the former picture), amber, green, blue, red, colorful, each
+#     HeightmapColorScheme.Shade as the World tab tints, BEFORE the 2 x 2 reductions (a reduced pixel is never a look of
+#     a reduced gray). Maps: a "Height colors" dropdown in Settings for a BoS map (ClassicWorldMapPane is the host's
+#     IWorldViewerPanelProvider); a choice reaches TopDownTileSource.SetHeightLook (generation moves, StatusChanged),
+#     shows the layer and lasts the app's run. CLI --height-colors (with --colors height or all) writes
+#     <code>_height-<look>.png; gray keeps _height.png. Redguard and Daggerfall wilderness heights stay gray. Bucket B:
+#     BosLevelWorldTopViewRetailTests.Bar_HeightLooks_ShadeTheGrayCodes reads PS2 BAR's level-0 window at the fixed
+#     pixel (2628, 7516) (the ladder's center is uniformly code 249): mixed codes, transparency, the wrong reduction
+#     order fails. Qualified by the foundation (2026-11-11) with the focused cases and that original BAR case; not yet
+#     checked in the GUI.
 #     S9c (`1d94cbb8`; .anm and Xbox-hardpoint RE, each investigator + verifier,
 #     docs/formats/bos-actor-animation-20261013.md, spec 15.5): actors rest at frame 0 of their rest animation and hold
 #     every weapon they spawn on BOTH consoles (up to three; the 24 dual-wielders per console add a left-hand weapon)

@@ -140,4 +140,13 @@ another reference file (the table in CLAUDE.md lists them).
 #   at a - pi/2; labels from the in-game name, else the script's; lothcav's two ShowEntity(false) rows Disabled;
 #   lothcav's case-folded "exit" shown and marked as reached only if Simkin folds case; English); D9 and D10 above stay
 #   open.
+#   Labels (`11a8afb39`, owner card 2026-10-28 choice 5): a placement whose Init calls SetName with an id other than 14
+#   ("Unnamed") and a non-empty name reads "<in-game name> (<script stem>)", the stem the stored .ent field after its
+#   last \ or / without .s, not case-folded, omitted when it equals the name ignoring case
+#   (ShadowkeyWorldMarkers.PlacementLabel(row, definition, state): the 2D marker, its hover text, the 2D and 3D titles);
+#   other rows keep the stem, entity, instance fallback. 1,849 retail rows call SetName; how many show both names and
+#   how many still share a label is Open (printed, not pinned, by the Bucket-B
+#   ShadowkeyScriptStateRetailTests.TheLabels_NameTheScriptBesideTheInGameName). English literals as the adapter's other
+#   labels; no Shared change. Qualified by the foundation (2026-11-11) with the focused cases
+#   (ShadowkeyWorldMarkerLabelTests) and that original case (its 1,849 rows asserted); not yet checked in the GUI.
 ```
