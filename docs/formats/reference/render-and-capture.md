@@ -192,38 +192,53 @@ render classic-world-compare <accepted.png> <candidate.png> [--report <new.json>
 ## Notes that followed `render world-terrain` in the command list
 
 ```text
-                                            #   (`6b17b40e9`; Windows build; Oblivion, Fallout 3, NV, Skyrim):
-                                            #   orthographic, neutral light, no references, dry unless --water; an LTEX
-                                            #   without a selected diffuse fails, no default. --cells 1..32 (4), --size
+                                            #   (`6b17b40e9`; Windows build; Oblivion, Fallout 3, NV, Skyrim; Fallout 4
+                                            #   since `8ed5f0ce2`): orthographic, neutral light, no references, dry
+                                            #   unless --water; an LTEX without a selected diffuse fails, no default;
+                                            #   since `8ed5f0ce2` a TXST with no TX00 gives its MNAM material path,
+                                            #   whose diffuse the material loader reads (Fallout 4: LTEX 0x0014EC5C
+                                            #   names TXST 0x0014EC5E, MNAM only:
+                                            #   Landscape\Ground\DebrisGroundTile.BGSM). --cells 1..32 (4), --size
                                             #   64..4096 (1024), --textures-archive (ordered; replaces discovery).
-                                            #   --imagespace (`255e90c0e`; FO3, NV, Skyrim): none (default: the neutral
-                                            #   ACES grade), automatic (the viewer's precedence for the CELL under the
-                                            #   projection's focus; an unresolved parent route or a missing authored
-                                            #   IMGS refuses) or one exact IMGS; one fresh adaptation, no weather or
-                                            #   IMAD. --water (`91d5763e5`): the CELL water the 3D view keeps
-                                            #   (WorldWaterCatalog and its spatial index over the selected cells only: a
-                                            #   hidden cell's kept water frames the capture, and a region with no
-                                            #   terrain but such water is captured; no halo cell adds water), materials
-                                            #   from the camera cell's override, else the world's WATR, else (Fallout 3,
-                                            #   New Vegas) the engine's default WATR, drawn through the viewer's
-                                            #   orthographic water fallback at time zero (no perspective refraction or
-                                            #   reflected scene content); prints the admitted and drawn cells, the
-                                            #   resident textures, the pipeline, technique and limitation. Perspective
-                                            #   and night parity are open. --hour h (`7cb7139cc`; 0 up to 24; Fallout 3
-                                            #   and New Vegas only, else exit 2; `render world` takes it too): the 3D
-                                            #   view's b3 atmosphere for one hour and one weather, the climate's first
-                                            #   ungated default or --weather <FormID|plugin:FormID|EditorID> (needs
-                                            #   --hour; a world with no climate or weather exits 1): its light
-                                            #   direction, sun color, ambient and sunlight scale, HDR lane on, no
-                                            #   shadows, fog, sky or placed lights; the automatic grade evaluates at the
-                                            #   same hour and weather (climate-default-<h>h, -noon at 12); prints a
-                                            #   Lighting: line. Without --hour the neutral constants stay byte for byte.
-                                            #   Qualified by the foundation (2026-10-29): two inspected `render world
-                                            #   --water --imagespace none --hour` captures of New Vegas Lake Mead
-                                            #   (WastelandNV (19, 12), one cell, --weather NVWastelandClear) at 12 and
-                                            #   18.5, the placement and framing unchanged and the sunlight color
-                                            #   changed; both are dark, so the brightness is not established. Exit 0, 1,
-                                            #   2 unsupported, 130 canceled.
+                                            #   --imagespace (`255e90c0e`; FO3, NV, Skyrim; FO4 since `8ed5f0ce2`): none
+                                            #   (default: the neutral ACES grade), automatic (the viewer's precedence
+                                            #   for the CELL under the projection's focus; an unresolved parent route or
+                                            #   a missing authored IMGS refuses) or one exact IMGS; one fresh
+                                            #   adaptation; on FO3, NV and FO4 automatic adds the weather's grade (see
+                                            #   --hour), without modifier clocks. --water (`91d5763e5`): the CELL water
+                                            #   the 3D view keeps (WorldWaterCatalog and its spatial index over the
+                                            #   selected cells only: a hidden cell's kept water frames the capture, and
+                                            #   a region with no terrain but such water is captured; no halo cell adds
+                                            #   water), materials from the camera cell's override, else the world's
+                                            #   WATR, else (Fallout 3, New Vegas) the engine's default WATR, drawn
+                                            #   through the viewer's orthographic water fallback at time zero (no
+                                            #   perspective refraction or reflected scene content); prints the admitted
+                                            #   and drawn cells, the resident textures, the pipeline, technique and
+                                            #   limitation. Perspective and night parity are open. --hour h
+                                            #   (`7cb7139cc`; 0 up to 24; Fallout 3, New Vegas and Fallout 4 (since
+                                            #   `8ed5f0ce2`), else exit 2; `render world` takes it too): the 3D view's
+                                            #   b3 atmosphere for one hour and one weather, the climate's first ungated
+                                            #   default or --weather <FormID|plugin:FormID|EditorID> (needs --hour; a
+                                            #   world with no climate or weather exits 1): its light direction, sun
+                                            #   color, ambient and sunlight scale, HDR lane on, no shadows, fog, sky or
+                                            #   placed lights; the automatic grade evaluates at the same hour and
+                                            #   weather (climate-default-<h>h, -noon at 12); prints a Lighting: line.
+                                            #   Without --hour the neutral constants stay byte for byte. Qualified by
+                                            #   the foundation (2026-10-29): two inspected `render world --water
+                                            #   --imagespace none --hour` captures of New Vegas Lake Mead (WastelandNV
+                                            #   (19, 12), one cell, --weather NVWastelandClear) at 12 and 18.5, the
+                                            #   placement and framing unchanged and the sunlight color changed; both are
+                                            #   dark, so the brightness is not established. Exit 0, 1, 2 unsupported,
+                                            #   130 canceled. Fallout 4 (`8ed5f0ce2`): the climate's color windows widen
+                                            #   by the plugin's fDaytimeColorExtension GMST as in the 3D view (none or a
+                                            #   non-finite value: the viewer's fallback); automatic grades by the
+                                            #   weather's IMGS bands at noon or --hour through the viewer's modern
+                                            #   evaluator (GpuTonemapMode.EngineFallout4), and a band IMGS without
+                                            #   retained Fallout 4 HDR data exits 1; an explicit IMGS or none applies no
+                                            #   weather. Qualified by the foundation (2026-11-11) with the focused cases
+                                            #   (WorldTerrainFallout4Tests, Fallout4LandscapeMaterialTests), the
+                                            #   original Commonwealth case (Fallout4WorldTerrainCaptureRetailTests) and
+                                            #   two inspected 1920 x 1920 terrain captures; not yet checked in the GUI.
 ```
 
 ## Notes that followed `render world` in the command list
@@ -234,24 +249,24 @@ render world <plugin> -w <world> --x X --y Y -o <new.png>  # The same capture pl
                                             #   beside the selected plugins). Fallout 3 and New Vegas go through a
                                             #   selected load order (the input alone without --load-order);
                                             #   PluginLoadOrder.Open refuses any other game's order (exit 2), so Skyrim
-                                            #   is refused, and so is an Oblivion --load-order. ⚑ A PC Oblivion input
-                                            #   without --load-order is a STANDALONE source since `c117ef2aa`: its own
-                                            #   semantic parse, terrain, hidden quadrants and records kept as parsed (no
-                                            #   load-order view, so no LAND inheritance is rebuilt over them), -w
-                                            #   resolved in its own records, assets discovered beside it, and actors
-                                            #   from its physical records (CreateStandaloneOblivionActors:
-                                            #   NpcAppearanceResolver over a one-plugin order, each actor keeping its
-                                            #   source path, FormID and record offset; a deleted or duplicated base, or
-                                            #   one whose FormID an unrelated record also uses, gives no actor).
-                                            #   Admitted only for a little-endian master with 20-byte record headers,
-                                            #   TES4 flags & 0x201 = 1, exactly one 12-byte HEDR as its first subrecord,
-                                            #   no MAST and a master count read as 0, else exit 2; a malformed header,
-                                            #   or an appearance record (NPC_ or WEAP in the tests) whose FormID names
-                                            #   an unavailable source slot, exits 1, while other records' slot outliers
-                                            #   (Oblivion.esm holds REFR ones) keep their clamped identities.
-                                            #   Preparation reads, indexes and hashes the whole plugin whatever the
-                                            #   requested cells. Qualified by the foundation (2026-10-29): the 17
-                                            #   WorldOblivionNativeSourceTests cases, the Bucket-B
+                                            #   is refused, and so is an Oblivion or Fallout 4 --load-order. ⚑ A PC
+                                            #   Oblivion input without --load-order is a STANDALONE source since
+                                            #   `c117ef2aa`: its own semantic parse, terrain, hidden quadrants and
+                                            #   records kept as parsed (no load-order view, so no LAND inheritance is
+                                            #   rebuilt over them), -w resolved in its own records, assets discovered
+                                            #   beside it, and actors from its physical records
+                                            #   (CreateStandaloneOblivionActors: NpcAppearanceResolver over a one-plugin
+                                            #   order, each actor keeping its source path, FormID and record offset; a
+                                            #   deleted or duplicated base, or one whose FormID an unrelated record also
+                                            #   uses, gives no actor). Admitted only for a little-endian master with
+                                            #   20-byte record headers, TES4 flags & 0x201 = 1, exactly one 12-byte HEDR
+                                            #   as its first subrecord, no MAST and a master count read as 0, else exit
+                                            #   2; a malformed header, or an appearance record (NPC_ or WEAP in the
+                                            #   tests) whose FormID names an unavailable source slot, exits 1, while
+                                            #   other records' slot outliers (Oblivion.esm holds REFR ones) keep their
+                                            #   clamped identities. Preparation reads, indexes and hashes the whole
+                                            #   plugin whatever the requested cells. Qualified by the foundation
+                                            #   (2026-10-29): the 17 WorldOblivionNativeSourceTests cases, the Bucket-B
                                             #   WorldOblivionNativeSourceRetailTests on the installed Oblivion.esm (ACHR
                                             #   and ACRE actors, each on its own undeleted record; Tamriel (0, 0)'s LAND
                                             #   data and hidden quadrants unchanged, its placement list holding grass)
@@ -265,5 +280,29 @@ render world <plugin> -w <world> --x X --y Y -o <new.png>  # The same capture pl
                                             #   blended placements split below and above it as the viewer's orthographic
                                             #   export draws them). ⚠ Fallout 3 and New Vegas stay UNQUALIFIED: none of
                                             #   the three earlier commits claims acceptance (`91d5763e5` qualified
-                                            #   original Anvil terrain and water captures).
+                                            #   original Anvil terrain and water captures). ⚑ A PC Fallout 4 input
+                                            #   without --load-order is a STANDALONE source since `f97edbbcd`
+                                            #   (ValidateStandaloneFallout4Source): 24-byte record headers whose first
+                                            #   subrecord is HEDR, TES4 flags & 0x201 = 1, no MAST and a master count
+                                            #   read as 0, else exit 2; a truncated or malformed header, or a HEDR that
+                                            #   is not exactly one 12-byte subrecord, exits 1; the header is bounded by
+                                            #   the file's length, never by the mapping's page padding. No actor
+                                            #   catalog, so no actor is drawn (its help: "Fallout 4 captures static
+                                            #   placed geometry; actor appearance is not supported"). The capture
+                                            #   publishes the mesh cache's precombined art source before its first bake
+                                            #   and clears it first on disposal, so XCRI-listed references hide and
+                                            #   their PreCombined _OC.NIF draw as in the 3D view (fallout4-fallout76.md;
+                                            #   no option turns them off); WorldReferenceCaptureCells keeps a selected
+                                            #   cell's listed references with that cell, and an owner outside the
+                                            #   selection leaves its references drawn one by one. The objects line
+                                            #   counts each combined model once, not each reference, and lists an
+                                            #   existing model with no accepted submeshes as unresolved; Fallout 4 also
+                                            #   prints "The source-read list excludes paged CSG geometry." Qualified by
+                                            #   the foundation (2026-11-11) with the focused cases
+                                            #   (WorldFallout4NativeSourceTests,
+                                            #   WorldReferenceCombinedCaptureCellsTests,
+                                            #   WorldCombinedArtPublicationTests) and one hardware 1920 x 1920 capture
+                                            #   of Commonwealth (7, -4) showing 2,159 placed objects and no unresolved
+                                            #   model paths; a 3 x 3 capture refuses incomplete source evidence (no
+                                            #   wide-world acceptance); not yet checked in the GUI.
 ```

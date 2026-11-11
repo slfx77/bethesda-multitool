@@ -71,3 +71,17 @@ another reference file (the table in CLAUDE.md lists them).
   HDR[7] 0 drawn as 1 (SA-10). No bloom, LUT or fade. Bucket B: Fallout4NightImageSpaceRetailTests. Qualified by the
   foundation (2026-11-11) with the focused cases (Fallout4ImageSpaceReferenceTests) and the five original Fallout 4
   cases; not yet checked in the GUI.
+- **Fallout 4 precombined geometry** (`f97edbbcd`; docs/formats/fallout4-precombined-geometry-20261029.md; Fallout4.exe
+  1.10.155, verified). A REFR its cell's XCRI lists draws no 3D (not an ACHR or item base); each mesh key draws
+  PreCombined\<cell>_<key>_OC.NIF (a cell a DLC plugin defines names its plugin's folder), whose Data Size 0 shapes take
+  vertices from <plugin> - Geometry.csg by (Ba2PathHash(stem), INFLATED-stream offset). XCRI's second count is DWORDS,
+  not pairs. Instance = s (F p) + t; F's nine file floats are column-vector rows (row-vector M[r][c] = f[3c + r]);
+  Fallout 76's Matrix44 file order is row-vector rows: never share the readers. BMT's gate, not the engine's: a key's
+  references hide only where a .csg is mounted and its NIF resolves (view and capture publish the art before any bake);
+  one whose key the list lacks hides if the cell draws any key. Each key has a mesh origin the decode subtracts. The
+  shape builder bounds every vertex field to its descriptor's stride. `render world` buckets placements by position but
+  keeps a selected cell's XCRI-listed references with that cell; an owner outside the selection leaves its references
+  drawn one by one. Qualified by the foundation (2026-11-11) with the focused cases (PrecombinedShapeBuilderTests,
+  WorldReferenceCombinedCaptureCellsTests, WorldCombinedArtPublicationTests) and the 19 selected original-data cases,
+  among them PrecombinedRetailTests, Fallout4CombinedObjectRetailTests, Fallout4CombinedObjectDlcRetailTests and
+  BsVertexDataDecoderRetailTests; not yet checked in the GUI.

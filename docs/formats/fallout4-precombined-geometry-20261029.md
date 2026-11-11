@@ -3,9 +3,9 @@
 ## 1. Scope, builds and what was verified
 
 2026-10-29 (investigation and verification); BMT's implementation designed 2026-11-11 (design revision 4a) and landed
-with this document. Package and receipts: `TestOutput/re-wave-20261029-newgen/FO4-PRECOMBINE/` (`re/REPORT.txt`,
-`verify/VERDICT.md` and its JSON files, `design/DESIGN.md` with one script and one JSON file per measurement,
-`review/design/`, `review/design-r3/`, `review/design-r4/`, `package/`).
+with this document (`f97edbbcd`). Package and receipts: `TestOutput/re-wave-20261029-newgen/FO4-PRECOMBINE/`
+(`re/REPORT.txt`, `verify/VERDICT.md` and its JSON files, `design/DESIGN.md` with one script and one JSON file per
+measurement, `review/design/`, `review/design-r3/`, `review/design-r4/`, `package/`).
 
 Builds:
 - **A**: the 2019 symbol exe `Sample/DebugSymbols/Fallout 4 (PC)/Fallout4.exe`, 1.10.155.0, with its PDB; image base
@@ -238,7 +238,7 @@ the base copy). No name is in two DLC archives. Which archive the engine prefers
 ## 7. What BMT implements
 
 **The rule (R1 to R10).** In the world view (Explore > Maps 3D and the renderer profiler, which host the same control;
-the windowless `render world` capture bakes through the same cache once it admits Fallout 4, see the end of section 7),
+the windowless `render world` capture bakes through the same cache since `f97edbbcd`, see the end of section 7),
 a Fallout 4 cell with XCRI bakes as follows. Floats are float32 throughout with the per-component sum order ((F[c,0] p0
 + F[c,1] p1) + F[c,2] p2) and no fused multiply-add (the engine's SSE order is not traced). The executable is never
 transliterated.
