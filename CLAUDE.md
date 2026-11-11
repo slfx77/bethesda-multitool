@@ -576,6 +576,20 @@ These have been thoroughly investigated. Do not spend time re-researching them:
   texture-array binding open. Bucket B: ObjectLodRetailTests, NifDistantObjectInstancesRetailTests. Qualified by the
   foundation (2026-11-11): both builds, the focused suites, and one original three-tree block saved each way, then
   reopened and rendered in Blender 5.3 (static saved files, not game shading); not yet checked in the GUI.
+- **Fallout 4 BSLightingShader materials** (2026-10-29, `de66dc303`;
+  docs/formats/fallout4-bslighting-materials-20261029.md; Fallout4.exe 1.10.155 + PDB, confirmed in 1.11.240, +
+  Shaders011.fxp, Read): the renderer resolves through Fallout4MaterialPrecedence; the model reader shares its helpers
+  (binding, t, EyeCubeMap). A resolved .bgsm REPLACES the block: its WHOLE texture set (string i to engine slot
+  [0,1,7,3,4,2,6,5,8]; ⛔ no per-slot block fallback; empty _s = White, empty cube = EyeCubeMap.dds), opacity, specular
+  switch, env (byte 57), decal, Double_Sided (⛔ never OR). Alpha: discard a < t, t = f32(f32(ref x 0x3B808081) +
+  0x3B80802C), plus 0x3B808081 at ref 4, whatever the stored function, with or without a .bgsm; the D3D12 decoder
+  compares GEQUAL against float t, the submesh keeps the byte form (GREATER against the largest discarded byte). ⚠ A
+  back face negates only the decoded z (B is NOT flipped). The light is fo4_lighting.hlsli under texture-state bit 23;
+  approximated: forward, the sun only, BMT's ambient, shadows and emission, firefly bound kept (SA-1 to SA-20). Model
+  tile rule v4 and decoded mesh cache v105: stored tiles and meshes rebuild. Qualified by the foundation (2026-11-11):
+  both builds, 372 of 374 focused cases passed (two unrelated Starfield cases skipped), five original Fallout 4 and
+  three WARP cases, two 1920 px native CLI captures (metal highlights, a darker roof); no game-frame, export or GUI
+  equivalence; the census not rerun; not yet checked in the GUI.
 
 ## Main App CLI Commands (btool)
 
