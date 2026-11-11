@@ -1,7 +1,8 @@
 # Starfield CE2 layered materials: how the shader mixes layers (2026-10-29)
 
 Lane SF-LAYERS (RE-SF1 redone; the October 13 read was lost). Investigator and independent verifier, then the design
-and its review. BMT's implementation is section 11.
+and its review. BMT's implementation is section 11. Section 12 records SF-E3 (2026-11-11): layer coordinates, samplers,
+replacements and absent textures, read in Starfield.exe with an independent verifier.
 
 Labels: **Read** (traced in bytecode or code, with the offset), **Emulated** (run over real inputs, with counts),
 **Measured** (counted over the retail files), **Inferred**, **Assumed**, **Open**. Only claims the verifier CONFIRMED
@@ -151,8 +152,9 @@ reproducible: no population here has 270 or 297 sets, and its sample definition 
   15, B 0 to 7, A 24 to 31, each x 1/255. MaterialLayerEntry +28 bit 0 clear multiplies the color texture by the tint
   RGB; set, it is lerp(texture, tint.rgb, tint.a). The verifier's runs used a white tint with +28 = 0, so only the
   multiply branch was executed.
-- **Designer-Read, not verified:** a texture whose heap index is 0 samples as 0, the mask included (listing lines
-  711-731). ⚠ No verifier run took that branch: every mask in its runs was a value (review finding D4).
+- **Read (SF-E3 verifier), not executed:** a texture whose heap index is 0 samples as 0: color, normal, scalars and mask
+  (SF-E3 listing lines 446-466, 563-581, 584-646, 705-742). It never decides an absent slot: the CPU binds a generated
+  constant's index there, never 0 (section 12).
 - **Read, not discriminated:** each layer's normal xy is multiplied by its normal intensity (layer entry +32); the
   verifier's runs left the intensity at 1.0, so no run could tell the multiply from its absence.
 - **Designer-Read, not verified:** after the loop the normal's z is rebuilt as sqrt(1 - saturate(x^2 + y^2)). The
@@ -188,16 +190,19 @@ reproducible: no population here has 270 or 297 sets, and its sample definition 
   and 0. The 6-layer cap belongs to the translucency merges.
 - **CPU packing (UNVERIFIED; the SF-E2 question).** Which authored MaterialParamFloat is P and which is C, which
   ParamBool is the vertex-color flag and which the channel bits, how blender and layer slots are packed, which
-  authored value sets the tint-source bit +136 bit i, what the CPU binds for an absent texture, the normal
-  intensity's source, and the constructor defaults of an unauthored blender.
+  authored value sets the tint-source bit +136 bit i, the normal intensity's source, and the constructor defaults of an
+  unauthored blender. Read since SF-E3 (section 12): the offsets the packer 0x1429EEFF0 writes (AC-E1) and what the CPU
+  binds for an absent texture.
   Plausible from placement (Measured, editor sources): effective floats 2 and 3 sit mostly on PositionContrast
   blenders (3,199 and 9,052 times; elsewhere 57 and 29) and vary over [0, 1], while floats 0 and 1 occur only there
   and hold the constant 0.5 (6,886 and 6,891 own occurrences). Nothing in the files says which of 2 and 3 is P.
 - **Root defaults.** The compiled database's root blender object (dbID 3, `materials\layered\root\blenders.mat`)
   owns none of the blender components (Measured), so an unauthored field takes the reflection class's constructor
-  default, which no file holds.
+  default, which no file holds. For TextureReplacement the code sets root values that differ from its constructor's
+  {false, (0, 0, 0, 1)}, the Blenders root mask {false, (1, 1, 1, 1)} among them; which one an unset color takes is Open
+  (section 12).
 - **Other routes.** The Skin5Layer technique (all 28 six-layer editor roots inherit it), the LayeredEffect merge, the
-  sampler switch at constant register 2958.z and the sampler table are unread.
+  contents of the sampler table s0..s9 are unread; the sampler switch at constant register 2958.z is Read (section 12).
 
 ## 10. Census of the retail sources
 
@@ -248,5 +253,171 @@ roots, 0 to 7 layers: 32, 39,743, 2,948, 1,990, 3,698, 17, 28, 2.
 - Not drawn yet: the renderer still draws layer 0. The draw route (SF-LAYERS Part B) waits for the CPU packing above
   and for the renderer files other packages hold.
 - Stated approximations for Part B: no detail mask (detail = 1, the shader's own result with the present word 0);
-  an absent mask or color texture reads 0 (Designer-Read only); layers 1..4 take normal intensity 1.0; the post-loop
-  z rebuild is Designer-Read; BMT's forward lighting, not the engine's deferred lighting, lights the merged values.
+  an absent mask or color texture reads 0 (refuted by section 12: the game binds a constant, a mask white and a color
+  black on a layer with a texture set, else white); layers 1..4 take normal intensity 1.0; the post-loop z rebuild is
+  Designer-Read; BMT's forward lighting, not the engine's deferred lighting, lights the merged values.
+
+## 12. Coordinates, samplers, replacements and absent textures (Read, Emulated, Measured)
+
+Lane SF-E3 (2026-11-11) answers what sections 7, 9 and 11 assumed or left open: how a layer gets its texture coordinates
+and sampler, what a replacement, an unset replacement color and an absent slot become, whether a mask's coordinates can
+be animated, and in which space the layer colors mix. It read Starfield.exe (SHA-256 7e9adb14...9d28) and the retail
+programs of section 1. An independent verifier, whose verdict binds, reproduced the pixel program pin 8903b289 and the
+material database pin dffdfff8 with its own readers; its verdict is settled-in-part. Only what it confirmed is stated as
+fact, each row with its label word for word; a PARTIAL row only in its confirmed part. Shader lines are in the
+verifier's listing of the GBUFFER 0x807 pixel program (`ps/LayeredMaterial_4_807.ll`); CME is CommonMaterialEntry. BMT
+is unchanged by this: it reads the stack (section 11) and draws layer 0.
+
+- **Coordinates.** Every layer, the base included, samples all its slots at u x h(s.x) + h(o.x) and v x h(s.y) + h(o.y):
+  the layer's own stream, binary16 round to nearest even, FMad in float32, on TEXCOORD0.xy or .zw. Masks do the same
+  with the blender's stream. Label: Read both ends; Emulated (half).
+  - Shader: layer 0 at lines 400-425 loads two dwords at CME +168 and computes u' = FMad(u, f16(w0 >> 16), f16(w1 >>
+    16)) and v' = FMad(v, f16(w0 & 0xFFFF), f16(w1 & 0xFFFF)); layer i at lines 786-815 uses bit i of +112 and +168 +
+    8i. Every sample of a layer takes these coordinates (lines 457, 574, 599, 620, 641 for layer 0; 857, 1153, 1450,
+    1598, 1746 for upper layers). Mask c, lines 697-722: bit c of +216, the words at +240 + 8c.
+  - CPU: 0x142907ED0 fills the descriptor from the getters of BSMaterial::Scale (desc +0/+4), BSMaterial::Offset (desc
+    +8/+0xC), BSMaterial::Channel (desc +0x14) and BSMaterial::TextureAddressModeComponent (desc +0x10, after the remap
+    0x142907FB8..0x142907FEE). 0x142906C94 and 0x14290E613 stage it at layer object +0x140, which the packer 0x1429EEFF0
+    passes at 0x1429EF0E9 for every layer, layer 0 included. 0x1429DB0C0 stores `[rdx] = h(f0) << 16 | h(f1)` and
+    `[rdx+4] = h(f2) << 16 | h(f3)`. The float-to-half routine 0x1402AA050, emulated on the game's bytes, equals IEEE
+    binary16 round-to-nearest-even on 6,015 of 6,015 inputs (truncation matches 3,284).
+  - Near miss: swapped halves, offset first, float32, base left raw: all refuted. On a retail pair, scale (1.1, 1.2) and
+    offset (0.96, 0.9585) at uv (0.5, 0.25), the game gives (1.50977, 1.25854); swapped halves (1.5585, 1.2350); offset
+    first (1.6060, 1.4502); float32 (1.5100, 1.2585); base left raw (0.5, 0.25).
+- **Channel Two.** One bit per layer (+112) and per mask (+216); Two reads .zw, a second half2 vertex stream. Label:
+  Read; the stream's identity Inferred.
+  - The pixel program indexes the pair {x, z} / {y, w} by those bits. The vertex program (its listing lines 288-291,
+    405-470) fills .xy from the half2 stream at geometry block +4 and .zw from the one at +8. VertexUVChannel is One 0
+    and Two 1 (0x140224E61, 0x140224E89); the packer ORs the channel byte in through `[r15+0x10] << r12d`.
+  - Inferred: that the +8 stream is the mesh's second UV set. Measured: 1,610 Channel components in the whole database
+    are DIFFs to Two, a count of components, not of drawn layers.
+  - Near miss: one channel per material, refuted.
+- **Nothing authored.** Scale (1,1), offset (0,0), channel One, Wrap. Label: Read (descriptor init 0x14290CC35).
+  - The init 0x14290CC35..0x14290CC51 writes desc +0 = 1.0, +4 = 1.0, +8 = 0, +0xC = 0, +0x10 = 0 (Wrap) and +0x14 = 0
+    (One). The UVStreams root setter at 0x1424D2A0E was not checked. Measured: 219 full (OBJT) streams in the database
+    hold Scale (1, 1), Offset (0, 0) and Wrap. No near miss was scored.
+- **Address mode and sampler.** 2 bits per layer at +208 and per mask at +220; remap Wrap/Border 0, Mirror 1, Clamp 2;
+  color and normal use s(5+f); scalars and masks use s(2+f), or s(5+f) when the setting (default off) is on. Label:
+  Read; s0..s9 contents Open.
+  - CPU: the enum (0x140226E40) is Wrap 0, Clamp 1, Mirror 2, Border 3, and the remap 0x142907FB8 turns these into 0, 2,
+    1, 0. The packer stores obj +0x160 << 2k into CME +0xD0 (0x1429EF18C..0x1429EF198, stored at 0x1429EF366) and MB
+    +0x6C << 2c into CME +0xDC (0x1429EF305, stored at 0x1429EF36C). Register 2958.z is written at 0x14292244E from the
+    byte at 0x145FA2970, the setting bLayeredMaterialAllSamplersForceUseAnisotropic (registered at 0x14026BF17, default
+    0).
+  - Shader: color and normal sample s(5 + field) (lines 450-455, 847-855, 1135-1150); the three scalars and the mask
+    sample s((2958.z ? 5 : 2) + field) (lines 588-597, 609-618, 630-639, 723-731, 1430-1446).
+  - Not read: s0..s9 are a SAMPLER descriptor table (root parameter 2) filled from the heap, so their filters and
+    address modes are Open. The static samplers are s14/s15/s16, linear Wrap/Clamp/Mirror, and s17/s18/s19, anisotropic
+    x4 Wrap/Mirror/Clamp, in the remap's order. The investigator's inference (base 2 linear, base 5 anisotropic, each
+    Wrap, Mirror, Clamp) is consistent with them but Inferred.
+  - Near miss: raw ordinal as the index, refuted by the remap.
+- **Replacements.** A generated 4x4 texture bound by heap index: color slot SRGB, normal R8G8_SNORM, other slots UNORM
+  (slot 10 SNORM); a mask reads the authored R, rounded. Label: Read.
+  - 0x142906A20 calls 0x142905770 for all 31 slots (0x142906B00..0x142906BF3) with a format code that the jump table of
+    0x1429CFDE0 maps to DXGI: slots 0 and 21 0x28 (29, R8G8B8A8_UNORM_SRGB), slot 1 0x0F (51, R8G8_SNORM), the other
+    slots 0x24 (28, R8G8B8A8_UNORM), slot 10 0x25 (31, R8G8B8A8_SNORM).
+  - Packing (0x142908120): B in byte 0 and R in byte 2. The normal slots 1 and 10 (table 0x144A5B0A0) take x 2 - 1, a
+    clamp to [-1, 1] and x 127 truncated (vcvttps2dq); the others a clamp to [0, 1] and x 255 rounded (vcvtps2dq). The
+    generator 0x142905550 sends codes 0x24, 0x25 and 0x28 to 0x142905672, which exchanges bytes 0 and 2, so the texel is
+    (R, G, B, A), and 0x0F to 0x1429055AB, which writes (byte 2, byte 1), that is (R, G).
+  - Mask (0x142900823..0x14290086B): the same clamp, x 255, rounding and shuffle 0xC6, and white 0xFFFFFFFF when the
+    replacement is disabled, so mask.r = round(255 x clamp(authored R)) / 255. A color-slot replacement is sampled
+    through sRGB (format 29): an authored gray 0.5 samples as about 0.214 linear.
+  - Near miss: a constant packed into the entry, refuted; stored byte 2, refuted by the exchange.
+- **Unset replacement color** (an enabled replacement with no authored color). Inherit reading: the root value (mask
+  white, color black, normal flat, AO white). Default-construct reading: (0,0,0,1). Label: roots and constructor Read;
+  loader Open; inherit favored by Measured plausibility (1,027 normals would read (-1,-1)).
+  - Read: the getter 0x1425387B0 starts from {false, (0, 0, 0, 1)} (0x14253881C..0x14253882B) and copies the nearest
+    owner's whole 20 bytes (0x1425388F8..0x14253890C). The Blenders root setter 0x142539F80 (caller 0x1424D28DB) sets
+    slot 0 to {false, (1, 1, 1, 1)} (bytes 0x145923DA0). The TextureSets root loop 0x1424D2990..0x1424D29F4 sets slot j
+    to table 0x144A59BD0[j] for j = 0..20, all disabled: slot 0 (0, 0, 0, 1), slot 1 (0.5, 0.5, 1, 1), slots 2, 5 and 19
+    white, slots 9, 11, 14, 15, 16 and 20 gray 0.5, the rest black. The reflection constructor of
+    BSMaterial::TextureReplacement, 0x142531790 (registered at 0x1424FE0AF, size 0x14), writes {false, (0, 0, 0, 1)}.
+  - Measured: the database stores TextureReplacement as DIFFs naming only the fields they set: Enabled only 12,966
+    (10,718 with Enabled = 1), Color only 4,481, both 19,393, full OBJT 26. Of the 10,718 that only enable, 10,592 have
+    no color anywhere on their base chain; by slot, normal (1) 1,027, slot 2 820, slot 5 3,167, color (0) 255, slot 4
+    4,697. dbID 176560 '2LayerStandard_TextureSet2' holds the code table's 21 values exactly.
+  - Open: whether the loader seeds such a DIFF from the inherited component or a default-constructed one.
+    Default-constructed, the 1,027 normal replacements would read (-1, -1) and 3,987 slot-2 and slot-5 replacements 0
+    where the root says 1, and a mask would read 0; inherited, they read a flat normal and white, and a mask white. No
+    near miss was scored: this is the verdict's weakest link.
+- **Absent textures** (no path, or a failed load, and no enabled replacement). With a texture set: black / flat / 0 / 0
+  / 1. Without one: white / (0,0) / 0. While loading: checker / flat / 0 / 1 / 1. Label: Read.
+  - CPU: a generated 4x4 constant in the color 0x142908120 packs. With a TextureSetID it is the table 0x144A59BD0 entry
+    for the file slot, not the getter's value (0x1429082CA..0x1429082DF); 0x142908000's jump table maps CPU slots 0, 1,
+    7, 8, 9, 10, 18, 21 to file slots 0, 1, 4, 3, 5, 11, 2, 7, so entry +0 is black (0, 0, 0), +4 a flat normal, +8 0,
+    +12 0 and +16 1. With no TextureSetID (0x142900437 skips 0x142908120) the init values stand: slot 0 0xFFFFFFFF
+    (white), every other slot 0, so the normal is (0, 0) and the scalars 0. An absent mask is white (the mask constant
+    above).
+  - Shader: heap index 0 skips the sample and gives 0 for color, normal, scalars and mask (lines 446-466, 563-581,
+    584-646, 705-742), but the CPU writes the constant's index, never 0, for an absent slot.
+  - While loading (the verifier's correction: not the checker in every slot), the layer writer 0x1429E7C10 substitutes a
+    per-slot default created at 0x142A0F6C8..0x142A0F83C: +0 color and +36 0x145F9F090 (data 0x144DBA080, code 0x24, a
+    4x4 checker); +4 normal 0x145F9F098 (data 0x144DBA040, code 0x25, texels 00 00 7F 7F = (0, 0, 1, 1), flat); +8 and
+    +24 0x145F9F0A0 (data 0x144DBA000, 000000FF, 0); +12, +16 and +20 0x145F9F0A8 (data 0x144DB9F80, FFFFFFFF, 1). The
+    blender mask takes 0x145F9F090. The game draws these defaults; it does not wait.
+  - Near miss: heap index 0 gives 0, true in the shader but never bound for an absent slot.
+- **Mask scrolling.** Yes: offset and scale overrides per blender slot substitute the stream words; 89 BlenderUVOffset
+  nodes in retail (indexes 0/1/2: 63/14/12). Label: Read; Measured.
+  - RTTI `MaterialLayerUVOffsetBinding<BlenderUVStreamAccessor>` has its type descriptor at 0x145CC27F0 and its vtable
+    at 0x144D79780 (slots 0x1424F8130 and 0x1424F8030). The getter 0x1424F8030 reads record `[[0x145975068]+0xF8]+0x3C8`
+    plus 0x80 x n at +0x40 + 4c when bit c of +0x54 is set (c < 4). The scale binding (vtable 0x144D796B8, getter
+    0x1424F8500) reads +0x30 + 4c under +0x50; the layer offset binding (vtable 0x144D78EC8, getter 0x1424F89D0) reads
+    +0x14 + 4k under +0x2C (k < 5).
+  - Both packer callers pass that record as [rsp+0x28] (0x1429DDCEE..0x1429DDD0E, 0x1429EFD19..0x1429EFD2F). The packer
+    turns its bits into 0x1429DB0C0's override flags (layers +0x28 for scale and +0x2C for offset, blenders +0x50 and
+    +0x54), and 0x1429DB0C0 replaces the scale words (0x1429DB12E) or the offset words (0x1429DB144). The index c is the
+    blender slot, so "LayerIndex 0" names blender 0, the one that mixes layer 1.
+  - Measured: no BlenderUVScale node; OpacityBlenderUVOffset with index 1 or 2: 16 (the verifier's count, which corrects
+    the investigator's 6); OpacityBlenderUVScale: 4. Which eligible roots carry them is not measured. No near miss was
+    scored.
+- **Sampling space.** Generated color constants are sRGB; 12,321 of 12,581 color files are stored sRGB; constant and
+  vertex tints are linear. Label: Read; Measured; loaded view Inferred.
+  - Read: the generated color constants use code 0x28, DXGI 29 (R8G8B8A8_UNORM_SRGB); the program feeds the sample
+    straight into tint x texel or the lerp (lines 457-461, 541-556); the vertex tint goes through the section 7
+    polynomial (lines 472-511); the constant tint is decoded from sRGB on the CPU (an earlier verifier's read).
+  - Measured (13 archives): the `_color` files are BC1_UNORM_SRGB 11,974, R8G8B8A8_UNORM_SRGB 346, BC7_UNORM 258,
+    BC7_UNORM_SRGB 1, one R8G8B8A8_UNORM and one B8G8R8A8_UNORM; normals are BC5_SNORM (8,527) plus 63 of DXGI format
+    31.
+  - Inferred: that the view of a loaded DDS uses the resource's own format (no SRV creation code was read). If so, the
+    merge mixes linear color with linear tints. No near miss was scored.
+- **The verifier's added claims** (numbered as in its structured result; the truncation VERDICT.md numbers AC-E7 is
+  under Replacements):
+  - AC-E1 (Read): the CME packer's 11 written offsets are exactly the pixel program's reads: +112, +116+4k, +136,
+    +140+4k, +168+8k, +208, +212, +216, +220, +224+4c and +240+8c (the caller 0x1429DDB90 also writes +0xA0, read at
+    line 320). Its two callers hand the entry to 0x1429E92A0, which uploads 0x120 bytes at index x 288, the stride the
+    program uses for the CommonMaterialEntry buffer (line 306).
+  - AC-E2 (Read): the defaults used while a texture loads are per slot (above), not one magenta texture.
+  - AC-E3 (Read): the TextureReplacement reflection constructor 0x142531790 gives {false, (0, 0, 0, 1)}; under it an
+    unset normal replacement would be (-1, -1), because the slot-1 path applies x 2 - 1 and a truncated x 127.
+  - AC-E4 (Measured): Enabled-only DIFFs 12,966 (10,718 enabled), 10,592 of them with no color anywhere on their chain;
+    dbID 176560 holds the code table's 21 values exactly.
+  - AC-E5 (Read): a color-slot replacement constant is R8G8B8A8_UNORM_SRGB, so its authored value is decoded as sRGB
+    when sampled.
+  - AC-E6 (Read): layer color, normal and scalar samples are SampleBias with the space-3 bias, register (135 + 7k).z,
+    only when layer entry +28 bit 1 is set (lines 443-445, 835-837); the mask always takes it (line 737).
+  - AC-E7 (Read): the root signature declares s0..s9 (space 2) as a sampler-heap table and s14 to s19 as static
+    samplers; the anisotropic order equals the remap order.
+  - AC-E8 (Measured), whole-database UV components: Scale 10,070 (9,301 fully authored and not (1, 1), 3,549 with x !=
+    y, 402 not exact in binary16); Offset 474 (246 non-zero, 148 not exact in binary16); TextureAddressMode 13,232
+    (Clamp 12,999, Mirror 10, Border 3, Wrap 219 (OBJT) plus one Clamp); Channel 1,620 (Two 1,610). Nothing in these
+    counts makes the read rules implausible.
+- **Open** (the verifier's list):
+  1. How the database loader seeds a DIFF component, inherited or default-constructed. It decides the unset replacement
+     color: white or black masks, flat or (-1,-1) normals.
+  2. The contents of the sampler-heap table s0..s9 (filter and address mode).
+  3. The SRV format the engine creates for a loaded DDS.
+  4. Whether any default texture can sit at heap index 0.
+  5. Which of the 5,569 eligible roots carry blender UV-offset or UV-scale bindings driven by controllers.
+  6. Which mesh stream feeds geometry block +8, that is TEXCOORD0.zw.
+  7. The per-root counts (3,305; 3,303 / 2; 84 / 10 / 7) (investigator, not re-measured).
+- **Later counts** (2026-11-11: a census of the material database, re-counted by an independently written reader;
+  it follows SF-E3 and corrects two of its figures):
+  - OpacityBlenderUVOffset nodes number 14 and OpacityBlenderUVScale nodes 2, all with LayerIndex 65535. The 16 and 4
+    above are the Name and Binding strings of the 8 and 2 DIFF nodes among them, each followed by a DIFF field index.
+  - The 12,581 color files are file entries: 12,468 distinct paths plus 113 entries that a second base archive
+    repeats.
+  - Open item 7 is re-measured and holds: 3,305 roots with an absent upper-layer color, 3,303 of them on a texture
+    set and 2 without; 84 masks, 10 colors and 7 normals with an unset replacement color.
+  - Open item 5: of the 5,569 roots it names, none carries a blender (mask) UV binding, and one (0x7274) carries a
+    layer UV binding that no controller drives.

@@ -31,12 +31,18 @@ here, and CLAUDE.md gets only their name.
     1,200 of 1,200 loop runs; the authored PositionContrast sets reproduce 8,118 of 8,118 where a third-party cubic gets
     6,505. The October "1,744 of 2,970" is not reproducible.
   - ⚠ **Not verified by execution** (Designer-Read; the intensity multiply Read, not discriminated): a texture with heap
-    index 0 samples 0 (the mask included); the normal intensity multiply (runs kept it at 1); the post-loop z rebuild
-    sqrt(1 - sat(x^2 + y^2)) and the back-face handling (the rig stops before them); the RGBA8 constant tint and its
-    Lerp branch (runs used white, +28 = 0).
+    index 0 samples 0 (the mask included; Read (SF-E3), not executed; never bound for an absent slot); the normal
+    intensity multiply (runs kept it at 1); the post-loop z rebuild sqrt(1 - sat(x^2 + y^2)) and the back-face handling
+    (the rig stops before them); the RGBA8 constant tint and its Lerp branch (runs used white, +28 = 0).
   - ⚠ **UNVERIFIED: the CPU packing (SF-E2).** Which MaterialParamFloat is P or C, which ParamBool is which flag or
-    channel, which value sets the tint-source bit (+136), the unauthored defaults (the root blender object dbID 3,
-    materials\layered\root\blenders.mat, owns no blender component) and what the CPU binds for an absent texture.
+    channel, which value sets the tint-source bit (+136), and the unauthored defaults (the root blender object dbID 3,
+    materials\layered\root\blenders.mat, owns no blender component).
+  - **Coordinates (SF-E3: Read both ends; Emulated (half)).** Every layer, the base included, samples at its own stream:
+    u x h(s.x) + h(o.x), v x h(s.y) + h(o.y), binary16 round to nearest even; a mask at its blender's.
+  - **Absent textures (SF-E3: Read).** The CPU binds a generated constant, never heap index 0: an absent color on a
+    layer with a texture set is black (without one, white); an absent mask is white (the document's section 12).
+  - **Space (SF-E3: Read; Measured; loaded view Inferred).** The game mixes linear color if a loaded DDS is viewed in
+    its own format (Inferred): its color constants and 12,321 of 12,581 color files are sRGB, its tints linear.
   - **BMT.** StarfieldMaterialDatabase.ResolveLayerStack (layers, tints, UV streams and each blender's AUTHORED values
     with presence, never interpreted; each float and bool slot from the NEAREST authoring object of the base chain, and
     an unreadable nearest component makes the slot unresolved, never the base's value: null, a malformed: issue and
