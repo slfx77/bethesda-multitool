@@ -1,5 +1,55 @@
 # BMT foundation adoption - current managed checkpoint
 
+## Classic scene lighting exports and wider-world diagnosis — November 11, 2026
+
+Classic `scene convert` now defaults to game-light texture baking for Arena,
+Battlespire and Redguard; `--light none` retains plain colors. Shadowkey zone
+`mesh convert` exposes the same choice for its static light. Invalid light values,
+including an adjacent option token, fail before opening the source. Existing
+inspection commands and legacy classic export aliases retain their behavior.
+Shared stays pinned exactly to `995eab2a41a41479f86880e8c8b49d989832f56b`.
+
+The 31 owned paths are qualified against source manifest
+`1195beff96f439f112c26d5adc7fd873f88a6760adff8bc3d8164118b6628571`:
+112 distinct focused cases pass across the initial and corrected runs; all eight
+selected original-data cases pass without skips. The final portable build has
+48 warnings/zero errors (3m12.61s); the Windows build has48 warnings/zero errors
+(5m37.47s). The first Windows invocation refused an incomplete restore target;
+adding the wrapper's `-Full` correctly includes the Windows target. Both inherited
+working paths are byte-exact. These are affected checks, not complete acceptance.
+
+Actual Battlespire L1 saved GLBs were independently reopened in Blender and
+rendered at1920x1080 with the same camera and lighting recipe. Both pass Khronos
+Validator2.0.0-dev.3.10 with zero errors and warnings:
+
+| Output | Bytes | SHA256 |
+| --- | ---: | --- |
+| Game-light GLB | 22,184,804 | `b9ec1d78f9155aaae73ec30011716e89d423b9282c145cf6bf5c50aa0f66568f` |
+| Plain-color GLB | 4,742,284 | `fd247b67e120943a46fe8455e335b8c68d9c716f4aa4ab7f0841b2fcd4e79f87` |
+
+[Lit saved-file render](../TestOutput/resume-classic-lit-export-20261111/saved-r1/game-glb.png),
+[plain-color control](../TestOutput/resume-classic-lit-export-20261111/saved-r1/none-glb.png),
+and [validation/reopen results](../TestOutput/resume-classic-lit-export-20261111/saved-r1/glb-evidence.json).
+The lighting bake retains the L1 LEVELS.TXT reference state (A1024, not underwater).
+It is explicitly Degraded:11,142 triangles have an exact light result;12,585 have
+no proved bound. It does not reproduce per-pixel, animated, camera-relative or
+underwater lighting. These pictures show exported-file behavior, not game parity.
+Arena's recommended ordinary-interior NearPlayer default equals plain colors;
+the owner's Arena choice and later lighting stages remain open.
+
+The independent L1 Blender conversion refused `Source carrier member index
+exceeds 4 MiB` before launching Blender. No `.blend` was produced or accepted.
+Investigation identifies a Shared package scalability limit, including more than
+16,384 stream members for this scene. Limits and metadata retention are unchanged;
+GLB success does not qualify the independent Blender route.
+
+The current Fallout4 3x3 diagnostic identifies the earlier refusal: CPU material/
+texture history reaches4,881 receipts and truncates its4,096-entry history; mesh
+history804 and GPU history1,693 remain untruncated, with complete GPU receipts.
+No larger-region image was accepted. A bounded selected-material cache repair is
+next; the refusal gate remains intact. Full GUI, Linux, lighting fidelity, animated
+conversion and the remaining milestone acceptance remain open.
+
 ## Fallout 4 placed worlds and current Windows delivery — November 11, 2026
 
 The current integration pins Shared `995eab2a41a41479f86880e8c8b49d989832f56b`.

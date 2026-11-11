@@ -18,11 +18,12 @@ namespace BethesdaMultitool.Core.Worlds.Redguard;
 ///     </para>
 ///     <para>
 ///         The request is passed to the scene reader (<see cref="RedguardSceneTerrainLight" />), which shades the terrain
-///         on the world view's Preview read only; flats are full-bright in every read, and statics and objects are drawn
-///         as before (RG.EXE's model lighting was not traced). The haze is drawn on the terrain only when the source is
-///         attached to a palette light registry (<see cref="RedguardWorldSource.AttachPaletteLights" />: Explore &gt; Maps
-///         and the capture), by Shared palette light programs. RG.EXE hazes every span (Read); BMT does not haze flats,
-///         statics and objects yet (approximation).
+///         on the world view's Preview read only (an export of a document reads through <see cref="ExportReader" />);
+///         flats are full-bright in every read, and statics and objects are drawn as before (RG.EXE's model lighting was
+///         not traced). The haze is drawn on the terrain only when the source is attached to a palette light registry
+///         (<see cref="RedguardWorldSource.AttachPaletteLights" />: Explore &gt; Maps and the capture), by Shared palette
+///         light programs. RG.EXE hazes every span (Read); BMT does not haze flats, statics and objects yet
+///         (approximation).
 ///     </para>
 /// </remarks>
 internal static class RedguardWorldTerrainLight
@@ -41,6 +42,23 @@ internal static class RedguardWorldTerrainLight
         return document.WorldIndex is { } world && map.Plan.TerrainCandidate is not null
             ? new RedguardSceneTerrainLight(world, Basis(world, map))
             : null;
+    }
+
+    /// <summary>
+    ///     The scene reader an export of a document reads its map with (LIT-EXPORT stage 1, design 2.3, the world rule): a
+    ///     document under a WORLD.INI world exports under that world (a world's child entry under its own, the map's entry
+    ///     under its plan world), its light marked as an export request; an unregistered map, or a map without terrain,
+    ///     gets the registered reader, whose export states why nothing is lit (no WORLD.INI world registers the map, or the
+    ///     map places no terrain). The light follows the read's <c>bmt.light</c> option as every export does.
+    /// </summary>
+    /// <param name="document">The document.</param>
+    /// <param name="map">The document's map.</param>
+    /// <returns>The reader.</returns>
+    public static RedguardSceneModelReader ExportReader(RedguardWorldDocument document, RedguardWorldMapSummary map)
+    {
+        return Request(document, map) is { } light
+            ? RedguardSceneModelReader.ForExport(light)
+            : new RedguardSceneModelReader();
     }
 
     /// <summary>Why a document is lit by its world, as a clause: the first registering world, or the entry's own.</summary>

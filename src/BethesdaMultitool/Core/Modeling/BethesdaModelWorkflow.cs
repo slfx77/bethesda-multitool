@@ -69,6 +69,18 @@ namespace BethesdaMultitool.Core.Modeling;
 ///         (<see cref="ModelBlendWriter.PreflightPackage" />) neither locates nor runs Blender, so no host Blender state
 ///         can fail it. BMT keeps no read path of its own: the Shared read lifetime is internal to those operations.
 ///     </para>
+///     <para>
+///         The classic games' light in exports (LIT-EXPORT design 2026-11-11, stage 1, section 5): a conversion carries the
+///         export light choice as the <see cref="Scene.ClassicExportLight.AppOption" /> app option
+///         (<see cref="WithExportLight" />; <c>--light game</c>, the default, or <c>--light none</c>), which the Arena,
+///         Battlespire, Redguard and Shadowkey readers (<see cref="ClassicLitFormats" />) read: each lowers its own
+///         document inside the read, so the one document the read returns is what either writer receives, and a document
+///         without programs is never lowered. On <c>none</c> the conversion's registry
+///         (<see cref="WithUnlitExportRow" />) puts the "unlit export requested" row first on those formats' documents. The
+///         commands that report on what a conversion writes describe the default conversion: <see cref="FidelityAsync" />
+///         and <see cref="PackageAsync" /> read with <c>game</c>, as does <see cref="DumpAsync" /> with the Conversion
+///         purpose; inspection and validation read the source without the option, as before.
+///     </para>
 /// </remarks>
 public static class BethesdaModelWorkflow
 {
@@ -356,6 +368,79 @@ public static class BethesdaModelWorkflow
         return options;
     }
 
+    /// <summary>
+    ///     The formats whose conversions take the export light choice (LIT-EXPORT design 2026-11-11, stage 1): the Arena
+    ///     map and wilderness chunk, the Battlespire level, the Redguard map and the Shadowkey zone. Their readers draw the
+    ///     game's light on <c>game</c> and the plain unlit colors on <c>none</c>; every other reader ignores
+    ///     <see cref="Scene.ClassicExportLight.AppOption" />.
+    /// </summary>
+    internal static readonly IReadOnlyList<string> ClassicLitFormats =
+    [
+        Scene.Arena.ArenaSceneFormat.MifFormatId, Scene.Arena.ArenaSceneFormat.RmdFormatId,
+        Scene.Battlespire.Bs6SceneFormat.FormatId, Scene.Redguard.RedguardSceneFormat.FormatId,
+        Shadowkey.ShadowkeyModelFormatMetadata.ZoneFormatId
+    ];
+
+    /// <summary>
+    ///     A copy of an app option bag with the export light choice under <see cref="Scene.ClassicExportLight.AppOption" />
+    ///     (<c>game</c> or <c>none</c>), every other option kept. Only a read whose result a writer receives, or whose
+    ///     report describes what a writer would receive, carries it.
+    /// </summary>
+    /// <param name="appOptions">The bag <see cref="CreateAppOptions" /> built.</param>
+    /// <param name="light">The choice.</param>
+    /// <returns>The new bag; <paramref name="appOptions" /> is not changed.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">The choice is not defined.</exception>
+    internal static IReadOnlyDictionary<string, string> WithExportLight(IReadOnlyDictionary<string, string> appOptions,
+        Scene.ClassicExportLightMode light)
+    {
+        ArgumentNullException.ThrowIfNull(appOptions);
+        return new Dictionary<string, string>(appOptions, StringComparer.Ordinal)
+        {
+            [Scene.ClassicExportLight.AppOption] = Scene.ClassicExportLight.OptionValue(light)
+        };
+    }
+
+    /// <summary>
+    ///     The registry a conversion reads through: every reader of a <see cref="ClassicLitFormats" /> format wrapped so
+    ///     that a read under <c>none</c> returns the reader's own document with
+    ///     <see cref="Scene.ClassicExportLight.NotAppliedRow" /> (<see cref="Scene.ClassicExportLight.UnlitExportReason" />)
+    ///     as its FIRST diagnostic (design 5.5: "An unlit export (--light none) writes one row
+    ///     material.palette-light-not-applied with the reason 'unlit export requested'"), the coverage unchanged; under
+    ///     <c>game</c> or without the option the wrapper returns the reader's result itself (the readers write their own
+    ///     light row). Every other reader, the order and the format ids are kept; a registry with no such reader is
+    ///     returned as it is.
+    /// </summary>
+    /// <param name="readers">The registry.</param>
+    /// <returns>The wrapped registry, or <paramref name="readers" /> itself.</returns>
+    internal static ModelSourceRegistry WithUnlitExportRow(ModelSourceRegistry readers)
+    {
+        ArgumentNullException.ThrowIfNull(readers);
+        if (!readers.Registrations.Any(static registration => IsClassicLitFormat(registration.FormatId)))
+        {
+            return readers;
+        }
+
+        return new ModelSourceRegistry(readers.Registrations.Select(Wrap));
+
+        static IModelSourceReader Wrap(ModelSourceRegistration registration)
+        {
+            if (!IsClassicLitFormat(registration.FormatId))
+            {
+                return registration.Reader;
+            }
+
+            return registration.Reader is IModelSourceFormatMetadataProvider
+                ? new UnlitExportRowMetadataReader(registration.Reader)
+                : new UnlitExportRowReader(registration.Reader);
+        }
+    }
+
+    /// <summary>Whether a format id is one of <see cref="ClassicLitFormats" /> (ordinal).</summary>
+    private static bool IsClassicLitFormat(string formatId)
+    {
+        return ClassicLitFormats.Contains(formatId, StringComparer.Ordinal);
+    }
+
     /// <summary>The inspection request <c>mesh info</c> uses: every registered writer planned with its defaults.</summary>
     /// <param name="item">The planned input; its source stays owned by the caller.</param>
     /// <param name="game">The game whose units apply, or null.</param>
@@ -402,7 +487,8 @@ public static class BethesdaModelWorkflow
 
     /// <summary>
     ///     The request <c>mesh fidelity</c> uses: one writer, with its plan resolved through the writer's own preparation
-    ///     (the read runs with the conversion purpose; no model is written and no tool is started).
+    ///     (the read runs with the conversion purpose; no model is written and no tool is started). It reports on what a
+    ///     conversion writes, so it reads with the default export light choice (<c>game</c>, <see cref="WithExportLight" />).
     /// </summary>
     /// <param name="item">The planned input; its source stays owned by the caller.</param>
     /// <param name="options">The selected writer and scale.</param>
@@ -420,14 +506,18 @@ public static class BethesdaModelWorkflow
         ArgumentNullException.ThrowIfNull(options);
         return new ModelInfoRequest(item, _ => BethesdaModelRegistration.CreateCache(), EstimateMemory,
             writers: [options],
-            appOptions: CreateAppOptions(game, platform: platform, skeleton: skeleton, classicInstall: classicInstall),
+            appOptions: WithExportLight(
+                CreateAppOptions(game, platform: platform, skeleton: skeleton, classicInstall: classicInstall),
+                Scene.ClassicExportLightMode.Game),
             companionResolver: resolver, resolveFidelity: true);
     }
 
     /// <summary>
     ///     The request <c>mesh dump</c> uses (AWE's <c>CreateDumpRequest</c>): the same cache, memory estimate, app options
     ///     and companion resolver as inspection, with the borrowed UTF-8 destination the Shared operation writes the exact
-    ///     schema-version-1 document to and never closes.
+    ///     schema-version-1 document to and never closes. A Conversion-purpose dump states the document a conversion reads,
+    ///     so it carries the default export light choice (<c>game</c>, <see cref="WithExportLight" />); an Inspection dump
+    ///     reads the source without it.
     /// </summary>
     /// <param name="item">The planned input; its source stays owned by the caller through execution and retirement.</param>
     /// <param name="output">The borrowed writable destination.</param>
@@ -449,15 +539,21 @@ public static class BethesdaModelWorkflow
     {
         ArgumentNullException.ThrowIfNull(item);
         ArgumentNullException.ThrowIfNull(output);
+        var appOptions = CreateAppOptions(game, platform: platform, skeleton: skeleton, classicInstall: classicInstall);
+        if (purpose == ModelReadPurpose.Conversion)
+        {
+            appOptions = WithExportLight(appOptions, Scene.ClassicExportLightMode.Game);
+        }
+
         return new ModelDumpRequest(item, output, _ => BethesdaModelRegistration.CreateCache(), EstimateMemory,
-            purpose, includeNative,
-            CreateAppOptions(game, platform: platform, skeleton: skeleton, classicInstall: classicInstall), resolver);
+            purpose, includeNative, appOptions, resolver);
     }
 
     /// <summary>
     ///     The request <c>mesh package</c> uses (AWE's <c>CreatePackageRequest</c>): the same cache, memory estimate, app
     ///     options and companion resolver as conversion, the Blender writer options and the exact zip destination. It
-    ///     neither discovers nor launches Blender.
+    ///     neither discovers nor launches Blender. The package is what a <c>.blend</c> conversion writes, so the read
+    ///     carries the default export light choice (<c>game</c>, <see cref="WithExportLight" />).
     /// </summary>
     /// <param name="item">The planned input; its source stays owned by the caller through execution and retirement.</param>
     /// <param name="output">The zip to publish; resolved to a full path here.</param>
@@ -482,7 +578,8 @@ public static class BethesdaModelWorkflow
         ArgumentException.ThrowIfNullOrWhiteSpace(output);
         return new ModelPackageRequest(item, Path.GetFullPath(output), _ => BethesdaModelRegistration.CreateCache(),
             EstimateMemory, options, ModelNativeDetail.Metadata,
-            CreateAppOptions(game, platform: platform, skeleton: skeleton, classicInstall: classicInstall),
+            WithExportLight(CreateAppOptions(game, platform: platform, skeleton: skeleton, classicInstall: classicInstall),
+                Scene.ClassicExportLightMode.Game),
             resolver, null, sourceSnapshotOutput);
     }
 
@@ -840,12 +937,20 @@ public static class BethesdaModelWorkflow
     ///     The shared external-tool settings the Blender writer locates Blender through (after an explicit
     ///     <c>blender</c> option in <paramref name="options" />), or null for the default per-user store.
     /// </param>
+    /// <param name="gameLight">
+    ///     The export light choice (<c>--light</c>): the model registry's only lit format is the Shadowkey zone, which on
+    ///     true (<c>game</c>, the default) reads exactly as without the option (its static light rows, no light row
+    ///     added) and on false (<c>none</c>) writes the plain unlit colors with the "unlit export requested" row
+    ///     (<see cref="WithUnlitExportRow" />). Every other format, a Battlespire <c>.3D</c> or a Redguard <c>.3DC</c>
+    ///     included, reads as before either way; the Arena, Battlespire and Redguard scenes are lit by
+    ///     <c>BethesdaSceneWorkflow.ConvertAsync</c>.
+    /// </param>
     /// <returns>The Shared per-item results; returned handles are retired before the sources close.</returns>
     /// <exception cref="FileNotFoundException">The skeleton file does not exist.</exception>
     public static async Task<ModelConvertResult> ConvertAsync(string input, string? entry, string output,
         ModelConvertOptions options, string? game, string? platform, IReadOnlyList<string>? dataRoots = null,
         ModelMemoryGate? memory = null, CancellationToken cancellationToken = default, string? skeleton = null,
-        ExternalToolSettings? toolSettings = null)
+        ExternalToolSettings? toolSettings = null, bool gameLight = true)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(input);
         ArgumentNullException.ThrowIfNull(options);
@@ -887,12 +992,15 @@ public static class BethesdaModelWorkflow
                 await ModelInputExpansion.CreateRequestAsync(inputs, output, options, cancellationToken: cancellationToken)
                     .ConfigureAwait(false),
                 _ => BethesdaModelRegistration.CreateCache(), EstimateMemory,
-                appOptions: CreateAppOptions(game, platform: platform, skeleton: skeletonCompanion?.Path,
-                    classicInstall: install),
+                appOptions: WithExportLight(
+                    CreateAppOptions(game, platform: platform, skeleton: skeletonCompanion?.Path, classicInstall: install),
+                    gameLight ? Scene.ClassicExportLightMode.Game : Scene.ClassicExportLightMode.None),
                 companionResolver: resolver);
             var writers = CreateWriters(toolSettings);
-            var result = await new ModelConvertOperation(new ModelOutputPlanner(CreateReaders(), writers), writers,
-                memory ?? ModelProcessMemoryObserver.CreateGate()).ExecuteAsync(request, cancellationToken).ConfigureAwait(false);
+            var result = await new ModelConvertOperation(
+                    new ModelOutputPlanner(WithUnlitExportRow(CreateReaders()), writers), writers,
+                    memory ?? ModelProcessMemoryObserver.CreateGate())
+                .ExecuteAsync(request, cancellationToken).ConfigureAwait(false);
             await RetireReturnedResourcesAsync(result).ConfigureAwait(false);
             return result;
         }
@@ -1300,5 +1408,70 @@ public static class BethesdaModelWorkflow
         {
             return Source.DisposeAsync();
         }
+    }
+
+    /// <summary>
+    ///     A classic lit format's reader in a conversion's registry (<see cref="WithUnlitExportRow" />): probing, the format
+    ///     id and the inspection capability are the reader's; a read under <c>none</c> puts the "unlit export requested"
+    ///     row first on the reader's own document. The choice is checked before the read, so an unknown value is refused
+    ///     before the source is read.
+    /// </summary>
+    private class UnlitExportRowReader : IModelSourceReader
+    {
+        /// <summary>Wraps a reader.</summary>
+        /// <param name="inner">The registered reader.</param>
+        internal UnlitExportRowReader(IModelSourceReader inner)
+        {
+            ArgumentNullException.ThrowIfNull(inner);
+            Inner = inner;
+        }
+
+        /// <inheritdoc />
+        public string FormatId => Inner.FormatId;
+
+        /// <inheritdoc />
+        public bool SupportsInspectionWithoutPixelDecoding => Inner.SupportsInspectionWithoutPixelDecoding;
+
+        /// <summary>The registered reader.</summary>
+        protected IModelSourceReader Inner { get; }
+
+        /// <inheritdoc />
+        public ModelProbeResult Probe(ModelSourceCandidate candidate)
+        {
+            return Inner.Probe(candidate);
+        }
+
+        /// <inheritdoc />
+        /// <exception cref="ArgumentException">The export light option holds a value other than game or none.</exception>
+        public ModelReadResult Read(ModelSourceItem item, ModelReadContext context, CancellationToken cancellationToken)
+        {
+            ArgumentNullException.ThrowIfNull(context);
+            var light = Scene.ClassicExportLight.ModeOf(context.AppOptions);
+            var result = Inner.Read(item, context, cancellationToken);
+            if (light != Scene.ClassicExportLightMode.None)
+            {
+                return result;
+            }
+
+            var row = Scene.ClassicExportLight.NotAppliedRow(Scene.ClassicExportLight.UnlitExportReason);
+            return new ModelReadResult(Scene.ClassicExportLight.WithRow(result.Document, row), result.Coverage);
+        }
+    }
+
+    /// <summary>
+    ///     <see cref="UnlitExportRowReader" /> over a reader that declares its format metadata, which it passes through
+    ///     (the catalog and the scene command's <c>dimension:</c> line read it).
+    /// </summary>
+    private sealed class UnlitExportRowMetadataReader : UnlitExportRowReader, IModelSourceFormatMetadataProvider
+    {
+        /// <summary>Wraps a reader that declares its format metadata.</summary>
+        /// <param name="inner">The registered reader.</param>
+        internal UnlitExportRowMetadataReader(IModelSourceReader inner)
+            : base(inner)
+        {
+        }
+
+        /// <inheritdoc />
+        public ModelSourceFormatMetadata FormatMetadata => ((IModelSourceFormatMetadataProvider)Inner).FormatMetadata;
     }
 }

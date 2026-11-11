@@ -2338,6 +2338,7 @@ Creature type: {3}</value></data>
   <data name="Cli_MeshCommand_CreateSkeletonOption_Description_Help" xml:space="preserve"><value>The skeleton.nif file a .kf animation stream binds to, instead of the nearest ancestor skeleton.nif of the stream's own path; a .nif input ignores it</value></data>
   <data name="Cli_MeshCommand_CreateDataRootOption_Description_Help" xml:space="preserve"><value>A data folder to resolve textures from (loose files over archives); repeat for more. Omitted: the nearest ancestor of the input holding a textures folder, or for an XnGine .3D/.3DC input the classic install it sits in and its own folder</value></data>
   <data name="Cli_MeshCommand_CreateScaleOption_Description_Help" xml:space="preserve"><value>Finite positive multiplier applied after conversion to meters</value></data>
+  <data name="Cli_MeshCommand_CreateLightOption_Description_Help" xml:space="preserve"><value>game (the default) exports a Shadowkey zone with its static light rows, as before; none exports the plain unlit colors. Every other model format, a Battlespire .3D or a Redguard .3DC included, ignores it</value></data>
   <data name="Cli_MeshDebugCommands_CreateValidate_json_Help" xml:space="preserve"><value>Write the result with the shared model information JSON schema</value></data>
   <data name="Cli_MeshDebugCommands_CreateValidate_command_Help" xml:space="preserve"><value>Read a model and validate its normalized structure without decoding pixels or planning a writer</value></data>
   <data name="Cli_MeshDebugCommands_CreateFidelity_format_Help" xml:space="preserve"><value>The writer whose every fidelity row is resolved, without writing a model</value></data>
@@ -2575,6 +2576,7 @@ Creature type: {3}</value></data>
   <data name="Cli_SceneCommand_CreateConvert_all_Help" xml:space="preserve"><value>For a container input, convert every scene it holds</value></data>
   <data name="Cli_SceneCommand_CreateConvert_format_Help" xml:space="preserve"><value>Output writer</value></data>
   <data name="Cli_SceneCommand_CreateConvert_overwrite_Help" xml:space="preserve"><value>Replace existing scene outputs; reports are never overwritten</value></data>
+  <data name="Cli_SceneCommand_CreateLightOption_Description_Help" xml:space="preserve"><value>game (the default) exports an Arena, Battlespire or Redguard scene with the game's own light baked into its textures at one fixed moment (in an ordinary Arena interior this equals the unlit colors, with no torch); none exports the plain unlit colors. Other formats ignore it</value></data>
   <data name="Cli_SceneCommand_CreateConvert_command_Help" xml:space="preserve"><value>Convert scenes through the shared GLB or Blender writer</value></data>
   <data name="Cli_SpriteCommand_Create_command_Help" xml:space="preserve"><value>Render or inspect classic-game 2D sprites/images (PNG output)</value></data>
   <data name="Cli_SpriteCommand_CreateGameOption_Description_Help" xml:space="preserve"><value>Which game's decoders to use: auto (default), arena, daggerfall, battlespire, redguard, stormhold, shadowkey, fallout, tactics or bos</value></data>

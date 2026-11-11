@@ -68,6 +68,14 @@ namespace BethesdaMultitool.Core.Modeling.Scene;
 ///         can build), any other scene item by its length (the level bound when unknown), the classic companion allowance
 ///         and the writer workspace.
 ///     </para>
+///     <para>
+///         Light (LIT-EXPORT design 2026-11-11, stage 1): a conversion carries the export light choice
+///         (<see cref="ClassicExportLight.AppOption" />, <c>game</c> by default or <c>none</c>) and reads through
+///         <see cref="BethesdaModelWorkflow.WithUnlitExportRow" />, as <c>mesh convert</c> does; the Arena, Battlespire and
+///         Redguard readers light their own documents inside the read, so the writer chosen by <c>--format</c> receives the
+///         one lit document. <see cref="InfoAsync" /> reads the source without the choice: an inspection is pixel-free, so
+///         no export light can be drawn there, and its report describes the source read, not a written file.
+///     </para>
 /// </remarks>
 public static class BethesdaSceneWorkflow
 {
@@ -246,14 +254,22 @@ public static class BethesdaSceneWorkflow
     /// <param name="memory">The memory admission gate; null uses the process observer's gate.</param>
     /// <param name="cancellationToken">Cancels planning, reading, writing and external execution.</param>
     /// <param name="toolSettings">The shared external-tool settings, or null for the default per-user store.</param>
-    /// <param name="readers">The reader registry; null uses <see cref="BethesdaSceneRegistration.CreateReaders" />.</param>
+    /// <param name="readers">
+    ///     The reader registry; null uses <see cref="BethesdaSceneRegistration.CreateReaders" />. Either way it is read
+    ///     through <see cref="BethesdaModelWorkflow.WithUnlitExportRow" />.
+    /// </param>
+    /// <param name="gameLight">
+    ///     The export light choice (<c>--light</c>): true (<c>game</c>, the default) draws an Arena, Battlespire or Redguard
+    ///     scene with the game's light, false (<c>none</c>) with the plain unlit colors and the "unlit export requested"
+    ///     row. Every other format reads as before either way.
+    /// </param>
     /// <returns>The Shared per-item results; returned handles are retired before the sources close.</returns>
     /// <exception cref="SceneUsageException">The selection does not fit the input (see the type remarks).</exception>
     /// <exception cref="FileNotFoundException">The input does not exist.</exception>
     public static async Task<ModelConvertResult> ConvertAsync(string input, string? entry, bool all, string output,
         ModelConvertOptions options, string? game, IReadOnlyList<string>? dataRoots = null,
         ModelMemoryGate? memory = null, CancellationToken cancellationToken = default,
-        ExternalToolSettings? toolSettings = null, ModelSourceRegistry? readers = null)
+        ExternalToolSettings? toolSettings = null, ModelSourceRegistry? readers = null, bool gameLight = true)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(input);
         ArgumentNullException.ThrowIfNull(options);
@@ -325,11 +341,14 @@ public static class BethesdaSceneWorkflow
                     .ConfigureAwait(false),
                 _ => BethesdaSceneRegistration.CreateCache(),
                 item => EstimateMemory(item, resolver, cancellationToken),
-                appOptions: BethesdaModelWorkflow.CreateAppOptions(game, classicInstall: install),
+                appOptions: BethesdaModelWorkflow.WithExportLight(
+                    BethesdaModelWorkflow.CreateAppOptions(game, classicInstall: install),
+                    gameLight ? ClassicExportLightMode.Game : ClassicExportLightMode.None),
                 companionResolver: resolver);
             var writers = BethesdaModelWorkflow.CreateWriters(toolSettings);
+            var registry = BethesdaModelWorkflow.WithUnlitExportRow(readers ?? BethesdaSceneRegistration.CreateReaders());
             var result = await new ModelConvertOperation(
-                    new ModelOutputPlanner(readers ?? BethesdaSceneRegistration.CreateReaders(), writers), writers,
+                    new ModelOutputPlanner(registry, writers), writers,
                     memory ?? ModelProcessMemoryObserver.CreateGate())
                 .ExecuteAsync(request, cancellationToken).ConfigureAwait(false);
             await BethesdaModelWorkflow.RetireReturnedResourcesAsync(result).ConfigureAwait(false);

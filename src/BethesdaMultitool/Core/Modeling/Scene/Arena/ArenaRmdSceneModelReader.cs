@@ -28,6 +28,13 @@ namespace BethesdaMultitool.Core.Modeling.Scene.Arena;
 ///         day, clear state, every flat unlit, no lamp swap). An RMD carries no start point, lock or trigger, so there is
 ///         no markers row. The census is the planes and any trailing bytes (<see cref="ArenaSceneCoverage" />).
 ///     </para>
+///     <para>
+///         Export light (LIT-EXPORT stage 1): with <c>bmt.light=game</c> (<see cref="ClassicExportLight.AppOption" />) the
+///         chunk reads with an export light request (<see cref="ArenaSceneExport" />). A chunk read as a file has no location
+///         and so no sky moment: it stays raw with the <c>material.palette-light-not-applied</c> row first, reason
+///         <see cref="ClassicExportLight.NoSkyMomentReason" />. <c>bmt.light=none</c> and a read without the option are
+///         today's read.
+///     </para>
 /// </remarks>
 public sealed class ArenaRmdSceneModelReader : IModelSourceReader, IModelSourceFormatMetadataProvider
 {
@@ -88,7 +95,14 @@ public sealed class ArenaRmdSceneModelReader : IModelSourceReader, IModelSourceF
         var fileName = Path.GetFileName(item.Reference.Path);
         var source = ArenaRmdSceneSource.Read(bytes, fileName, cancellationToken);
         var inputs = CreateInputs(source, fileName, item.Reference, context.NativeDetail);
-        var (document, _) = ArenaSceneReading.Read(item, context, _codec, inputs, cancellationToken);
+        var export = ArenaSceneExport.For(context.AppOptions);
+        var (document, levels) = ArenaSceneReading.Read(item, context, _codec,
+            export is null ? inputs : inputs with { Light = export.Request }, cancellationToken);
+        if (export is not null)
+        {
+            document = export.Lower(document, null, levels, cancellationToken);
+        }
+
         return new ModelReadResult(document, ArenaSceneCoverage.BuildRmd(item.Reference, source, cancellationToken));
     }
 

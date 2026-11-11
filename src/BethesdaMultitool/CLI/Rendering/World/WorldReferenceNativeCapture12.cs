@@ -145,7 +145,12 @@ internal sealed class WorldReferenceNativeCapture12 : IDisposable
         var sessions = new[] { _archives!.Selection, _cpuTextures!.AssetSelection!, _gpuTextures!.AssetSelection! };
         if (sessions.Any(session => session.ReceiptsTruncated) || !_gpuTextures.HasCompleteReadReceipts)
         {
-            throw new InvalidOperationException("Native object capture source evidence is incomplete.");
+            throw new InvalidOperationException(string.Create(System.Globalization.CultureInfo.InvariantCulture,
+                $"Native object capture source evidence is incomplete. " +
+                $"Mesh: Sequence={sessions[0].Sequence}, ReceiptsTruncated={sessions[0].ReceiptsTruncated}; " +
+                $"CPU textures: Sequence={sessions[1].Sequence}, ReceiptsTruncated={sessions[1].ReceiptsTruncated}; " +
+                $"GPU textures: Sequence={sessions[2].Sequence}, ReceiptsTruncated={sessions[2].ReceiptsTruncated}; " +
+                $"GPU HasCompleteReadReceipts={_gpuTextures.HasCompleteReadReceipts}."));
         }
         return new(_renderer!.ReferencesDrawnLastFrame,
             _missing.Concat(_renderer.LastFrameMissingMeshPaths).Distinct(StringComparer.OrdinalIgnoreCase).Order().ToArray(),

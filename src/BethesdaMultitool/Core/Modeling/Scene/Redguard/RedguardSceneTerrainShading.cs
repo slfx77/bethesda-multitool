@@ -54,6 +54,11 @@ namespace BethesdaMultitool.Core.Modeling.Scene.Redguard;
 ///         applies after every span (the world's HAZE.nnn by view-space depth from 3,032 to 3,800 world units), which
 ///         depends on the view.
 ///     </para>
+///     <para>
+///         An export (LIT-EXPORT stage 1, <see cref="Export" />) keeps the variants exactly as the world view builds them
+///         and only changes their sampler to Nearest, so a viewer fetches each variant's palette colors as RG.EXE writes
+///         them instead of blending neighbors; the world view's terrain keeps its sampler.
+///     </para>
 /// </remarks>
 internal sealed class RedguardSceneTerrainShading
 {
@@ -69,6 +74,21 @@ internal sealed class RedguardSceneTerrainShading
     public const string HazeNote =
         "the haze is not drawn: RG.EXE remaps every span through the world's HAZE.nnn by view-space depth, linear within " +
         "the span, from 3,032 to 3,800 world units (0x35A13C, 0x35CF40, 0x353F94), which depends on the view";
+
+    /// <summary>Why an export of a map without terrain carries no game light.</summary>
+    public const string NoTerrainReason =
+        "the map places no terrain, the only part whose game light BMT reads (flats are full-bright in every read; " +
+        "RG.EXE's light on statics and objects was not traced)";
+
+    /// <summary>
+    ///     What an export's light row names as dropped (LIT-EXPORT stated approximation A1): the world's haze, the post a
+    ///     palette light program carries (<see cref="RedguardScenePaletteLight" />), by the name Shared's bake gives a
+    ///     dropped post.
+    /// </summary>
+    public static IReadOnlyList<string> ExportDropped { get; } =
+    [
+        "post IndexRemapByPointer (the world's HAZE.nnn by view depth from 3,032 to 3,800 world units)"
+    ];
 
     private readonly DaggerfallTextureFileHeaders _headers;
     private readonly byte[] _paletteRgb;
@@ -454,6 +474,95 @@ internal sealed class RedguardSceneTerrainShading
             $"{census.Wrapped:N0} wrap RG.EXE's 32-bit product and are {WrapChoice}; {drawn}");
     }
 
+    /// <summary>
+    ///     An export's terrain and light row (LIT-EXPORT stage 1, design 2.3 and 5.5): a terrain the reader shaded under
+    ///     <paramref name="light" /> comes back with every sampler Nearest (each variant's image and material unchanged) and
+    ///     the baked row naming the world, its SHADE table and its palette; a terrain that is absent or could not be shaded
+    ///     comes back as it is, with the not-applied row and why.
+    /// </summary>
+    /// <param name="terrain">The terrain the reader read under <paramref name="light" />.</param>
+    /// <param name="plan">The map's companion plan, whose WORLD.INI bytes name the world.</param>
+    /// <param name="light">The export's world: a Maps entry's own, else the map's plan world.</param>
+    /// <param name="stem">The map's stem.</param>
+    /// <param name="cancellationToken">Cancels the triangle count.</param>
+    /// <returns>The terrain and the row.</returns>
+    /// <exception cref="ArgumentException">The light carries a palette light publisher (an export draws no program).</exception>
+    /// <exception cref="InvalidOperationException">A shaded terrain's world or shading row does not read back.</exception>
+    /// <remarks>
+    ///     The counts: every terrain triangle is exact (one SHADE row per polygon is a Constant row, exact as one variant per
+    ///     (record, row); the closed form is the static state, where RG.EXE's view-space fixed point can move a sloped
+    ///     polygon's row by one with the camera), but for the triangles of polygons whose 32-bit product wraps: those draw
+    ///     unshaded by <see cref="WrapChoice" />, where RG.EXE reads memory BMT cannot reproduce, so they are counted without
+    ///     a proved bound and the row's observed difference (0) is not a measurement (the description says so).
+    /// </remarks>
+    public static (RedguardSceneTerrainResult Terrain, SceneDiagnostic Row) Export(RedguardSceneTerrainResult terrain,
+        RedguardSceneCompanionPlan plan, RedguardSceneTerrainLight light, string stem,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(terrain);
+        ArgumentNullException.ThrowIfNull(plan);
+        ArgumentNullException.ThrowIfNull(light);
+        ArgumentNullException.ThrowIfNull(stem);
+        if (light.PublishPaletteLight is not null)
+        {
+            throw new ArgumentException(
+                "An export's terrain light draws the per-(record, row) variants and carries no palette light publisher.",
+                nameof(light));
+        }
+
+        var culture = CultureInfo.InvariantCulture;
+        if (terrain.Document is not { } document || terrain.Source is not { } source)
+        {
+            return (terrain, ClassicExportLight.NotAppliedRow(terrain.RequestedName is null
+                ? NoTerrainReason
+                : string.Create(culture, $"the terrain {terrain.RequestedName} is not placed ({terrain.Reason})")));
+        }
+
+        if (!document.Diagnostics.Any(static diagnostic => diagnostic.Code == RedguardSceneDiagnostics.TerrainShaded))
+        {
+            return (terrain, ClassicExportLight.NotAppliedRow(string.Create(culture,
+                $"the light of WORLD.INI world {light.WorldIndex} cannot be applied to the terrain (the " +
+                $"{RedguardSceneDiagnostics.TerrainShadeUnavailable} diagnostic says why)")));
+        }
+
+        if (World(plan, light.WorldIndex, out var reason) is not { } world ||
+            RedguardScapeLight.TryRead(world, out reason) is not { } scape)
+        {
+            throw new InvalidOperationException(string.Create(culture,
+                $"The shaded terrain's world {light.WorldIndex} does not read back: {reason}"));
+        }
+
+        var (terrainName, shadeName, paletteName) = ShadedNames(document);
+        var mesh = RedguardTerrainMeshBuilder.Build(source.World, static (_, _) => (1, 1));
+        var triangles = 0;
+        var wrapped = 0;
+        foreach (var subMesh in mesh.SubMeshes)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            for (var t = 0; t < subMesh.TriangleCount; t++)
+            {
+                triangles++;
+                if (ShadeOf(scape, subMesh, t).Wrapped)
+                {
+                    wrapped++;
+                }
+            }
+        }
+
+        var description = string.Create(culture,
+            $"Redguard {stem} under WORLD.INI world {light.WorldIndex} ({light.Basis}), {shadeName}, {paletteName}: the " +
+            $"terrain {terrainName} as RG.EXE shades the scape, one SHADE row per polygon by the closed form and raw " +
+            $"texels from row 63, one variant per (record, row) (on a sloped polygon the engine's row can move by one " +
+            $"with the camera, which a file has none of); {wrapped:N0} triangles of polygons whose 32-bit product wraps " +
+            $"are drawn unshaded, a stated choice where RG.EXE reads memory below its SHADE table, so the observed " +
+            $"difference below is not a measurement; flats full-bright as in every read; statics and objects keep their " +
+            $"read materials (RG.EXE's model light was not traced); one world per file");
+        var nearest = WithNearestSamplers(document);
+        return (terrain with { Document = nearest, Placement = RedguardSceneMeshes.PlacementShape(nearest) },
+            ClassicExportLight.BakedRow(RedguardScenePaletteLight.StateId, description, ExportDropped,
+                triangles - wrapped, 0, wrapped, 0, 0));
+    }
+
     /// <summary>The native row's <c>shading</c> object (see <see cref="RedguardSceneTerrain" />).</summary>
     /// <param name="shaded">The shaded terrain.</param>
     /// <returns>The object.</returns>
@@ -738,10 +847,52 @@ internal sealed class RedguardSceneTerrainShading
     /// </summary>
     private RedguardScapeShade ShadeOf(XnGineSubMesh subMesh, int triangle)
     {
+        return ShadeOf(Light, subMesh, triangle);
+    }
+
+    /// <summary>A triangle's shade under a light (see the instance overload).</summary>
+    private static RedguardScapeShade ShadeOf(RedguardScapeLight light, XnGineSubMesh subMesh, int triangle)
+    {
         var p0 = Point(subMesh.Vertices[subMesh.Indices[3 * triangle]].Position);
         var p1 = Point(subMesh.Vertices[subMesh.Indices[3 * triangle + 1]].Position);
         var p2 = Point(subMesh.Vertices[subMesh.Indices[3 * triangle + 2]].Position);
-        return RedguardScapeShading.Shade(Light, RedguardScapeShading.Normal(p0, p1, p2));
+        return RedguardScapeShading.Shade(light, RedguardScapeShading.Normal(p0, p1, p2));
+    }
+
+    /// <summary>A shaded terrain's WLD, SHADE table and palette names, as its native row records them.</summary>
+    private static (string Terrain, string Shade, string Palette) ShadedNames(ModelDocument document)
+    {
+        var state = document.NativeStates.FirstOrDefault(static candidate =>
+                        string.Equals(candidate.Kind, RedguardSceneTerrain.TerrainKind, StringComparison.Ordinal)) ??
+                    throw new InvalidOperationException("The shaded terrain carries no terrain row.");
+        var payload = JsonNode.Parse(state.PayloadJson);
+        var terrain = payload?["wld"]?.GetValue<string>();
+        var shade = payload?["shading"]?["shade"]?["name"]?.GetValue<string>();
+        var palette = payload?["shading"]?["palette"]?["name"]?.GetValue<string>();
+        return terrain is not null && shade is not null && palette is not null
+            ? (terrain, shade, palette)
+            : throw new InvalidOperationException("The shaded terrain's row names no WLD, SHADE table or palette.");
+    }
+
+    /// <summary>A copy of a document with every sampler Nearest (wrap kept, no anisotropy) and every other member kept.</summary>
+    private static ModelDocument WithNearestSamplers(ModelDocument source)
+    {
+        var samplers = source.Samplers.Select(static sampler => sampler with
+        {
+            MinFilter = SceneTextureFilter.Nearest,
+            MagFilter = SceneTextureFilter.Nearest,
+            Anisotropy = null
+        }).ToArray();
+        return new ModelDocument(source.SourceFormat, source.Name, source.Scenes, source.Nodes, source.Meshes,
+            materials: source.Materials, images: source.Images, samplers: samplers, animations: source.Animations,
+            defaultSceneIndex: source.DefaultSceneIndex, sourceIdentity: source.SourceIdentity,
+            extrasJson: source.ExtrasJson, skins: source.Skins, diagnostics: source.Diagnostics, units: source.Units,
+            sourceBasis: source.SourceBasis, nativeStates: source.NativeStates, layerSets: source.LayerSets,
+            palettes: source.Palettes, cameras: source.Cameras)
+        {
+            SourceProvenance = source.SourceProvenance,
+            ReflectedFaces = source.ReflectedFaces
+        };
     }
 
     private static (long X, long Y, long Z) Point(Vector3 position)

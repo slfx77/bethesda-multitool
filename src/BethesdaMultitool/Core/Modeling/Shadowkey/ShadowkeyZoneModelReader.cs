@@ -1,5 +1,8 @@
 using System.Globalization;
+using System.Numerics;
+using System.Text.Json.Nodes;
 using BethesdaMultitool.Core.Formats.Travels.Shadowkey;
+using BethesdaMultitool.Core.Modeling.Scene;
 using Slfx77.Multitool.Core.Models;
 using Slfx77.Multitool.Core.Models.Catalog;
 using Slfx77.Multitool.Core.Models.Sources;
@@ -51,6 +54,16 @@ internal sealed record ShadowkeyZoneGeometry(ModelDocument Document, ScenePalett
 ///         inspection read without them would make <c>mesh info</c>'s writer plans report every image unsupported,
 ///         a census that conversion contradicts.
 ///     </para>
+///     <para>
+///         The export light (LIT-EXPORT design 2026-11-11, stage 1): this reader's document already is the game's static
+///         light (each triangle through its <c>.zlu</c> row at zero view distance), so <c>--light game</c> and a read
+///         without <see cref="ClassicExportLight.AppOption" /> are the same read. <c>--light none</c>
+///         (<see cref="ClassicExportLightMode.None" />) asks for the unlit export: the terrain draws each texture's base
+///         image (its indices through the zone's <c>.pal</c>, a file 6r51.app never opens) and no light-row variant is
+///         built (<see cref="UnlitTerrain" />). The world view's
+///         <see cref="ReadGeometry(ModelSourceItem, ModelReadContext, ShadowkeyZoneLightRequest, CancellationToken)" />
+///         does not read the option.
+///     </para>
 /// </remarks>
 public sealed class ShadowkeyZoneModelReader : IModelSourceReader, IModelSourceFormatMetadataProvider
 {
@@ -84,6 +97,9 @@ public sealed class ShadowkeyZoneModelReader : IModelSourceReader, IModelSourceF
 
         cancellationToken.ThrowIfCancellationRequested();
         ShadowkeyModelUnits.RequireShadowkey(context.AppOptions);
+        // The export light choice (LIT-EXPORT stage 1): game, or no option, is the read as it was; none is the unlit
+        // export. Any other value throws here, before the zone is read.
+        var unlit = ClassicExportLight.ModeOf(context.AppOptions) == ClassicExportLightMode.None;
         if (item.Length > MaximumSourceBytes)
         {
             throw new NotSupportedException(string.Create(CultureInfo.InvariantCulture,
@@ -95,6 +111,12 @@ public sealed class ShadowkeyZoneModelReader : IModelSourceReader, IModelSourceF
         var placements = zone.Resolve();
         var states = zone.ResolveStates(placements);
         var terrain = ShadowkeyZoneTerrain.Build(zone, cancellationToken);
+        IReadOnlyList<int>? unlitTextures = null;
+        if (unlit)
+        {
+            (terrain, unlitTextures) = UnlitTerrain(terrain, cancellationToken);
+        }
+
         var sky = Sky(zone, context.NativeDetail, cancellationToken);
         var composition = ShadowkeyZoneComposition.Compose(zone, placements, states, terrain.Document, sky.Document,
             cancellationToken);
@@ -102,10 +124,14 @@ public sealed class ShadowkeyZoneModelReader : IModelSourceReader, IModelSourceF
         var terrainOffset = composition.Placements[0].NodeOffset;
 
         var name = zone.Map.ZoneName.Length > 0 ? zone.Map.ZoneName : zone.Stem;
-        var diagnostics = composed.Diagnostics.Concat(Diagnostics(zone, placements, sky.Mesh, terrain.Census))
+        var diagnostics = composed.Diagnostics
+            .Concat(Diagnostics(zone, placements, sky.Mesh, terrain.Census, unlitExport: unlit))
             .Concat(ScriptDiagnostics(zone, placements, states)).ToList();
-        var native = composed.NativeStates.Concat(ShadowkeyModelNativeState.Zone(zone, placements, states,
-            context.NativeDetail, terrain, terrainOffset));
+        var zoneRows = ShadowkeyModelNativeState.Zone(zone, placements, states, context.NativeDetail, terrain,
+            terrainOffset);
+        var native = composed.NativeStates.Concat(unlitTextures is null
+            ? zoneRows
+            : UnlitTerrainRows(zoneRows, unlitTextures));
         var layerSets = composed.LayerSets.Concat(ShadowkeyZoneTerrain.LayerSets(terrain, terrainOffset,
             cancellationToken)).Concat(ShadowkeyZoneComposition.HiddenLayerSets(composed, placements, states,
             cancellationToken));
@@ -209,6 +235,112 @@ public sealed class ShadowkeyZoneModelReader : IModelSourceReader, IModelSourceF
             SourceProvenance = new SceneSourceProvenance(item.Reference.Path, zone.ZmpSha256),
             ReflectedFaces = composed.ReflectedFaces
         };
+    }
+
+    /// <summary>
+    ///     The terrain of an unlit export (<c>--light none</c>, LIT-EXPORT stage 1) from the light-row build
+    ///     (<see cref="ShadowkeyZoneTerrain.Build(ShadowkeyZoneSet, CancellationToken)" />): the same nodes, meshes,
+    ///     primitives, vertices and triangles, each primitive bound to one material per drawn texture instead of its
+    ///     (texture, row) variant; the base images alone (the variants are dropped); the sampler, palette, units and basis
+    ///     as built.
+    /// </summary>
+    /// <remarks>
+    ///     Material i, named as its base image (<c>&lt;stem&gt;.ztxNN</c>), opaque, unlit and single-sided like the variant
+    ///     materials, binds base image <c>Textures[i]</c> with the build's one sampler (Repeat, Nearest); the textures are
+    ///     in the variants' first-use order, so the first texture a triangle draws is material 0. The primitives keep their
+    ///     names (<c>kind/ztxNN/rRR</c>), which still state the row each triangle's light would take. The census is the
+    ///     build's: it counts the variants the light would have made.
+    /// </remarks>
+    /// <param name="terrain">The light-row build.</param>
+    /// <param name="cancellationToken">Cancels the rebuild.</param>
+    /// <returns>The unlit terrain and the texture each of its materials draws, in material order.</returns>
+    /// <exception cref="InvalidOperationException">The build is a palette light build (it has no variant to replace).</exception>
+    internal static (ShadowkeyZoneTerrainResult Terrain, IReadOnlyList<int> Textures) UnlitTerrain(
+        ShadowkeyZoneTerrainResult terrain, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(terrain);
+        if (terrain.PaletteLight is not null)
+        {
+            throw new InvalidOperationException("An unlit export replaces the light-row variants; a palette light build has none.");
+        }
+
+        var source = terrain.Document;
+        var variants = terrain.Census.Variants;
+        var textures = new List<int>();
+        var materialOfTexture = new Dictionary<int, int>();
+        var materialOfVariant = new int[variants.Count];
+        for (var i = 0; i < variants.Count; i++)
+        {
+            var texture = variants[i].Texture;
+            if (!materialOfTexture.TryGetValue(texture, out var material))
+            {
+                material = textures.Count;
+                materialOfTexture.Add(texture, material);
+                textures.Add(texture);
+            }
+
+            materialOfVariant[i] = material;
+        }
+
+        var materials = textures.Select(texture => new SceneMaterial(source.Images[texture].Name, Vector4.One,
+            new SceneTextureBinding(texture, 0), SceneAlphaMode.Opaque, 0.5f, doubleSided: false, unlit: true)).ToList();
+        var meshes = new List<SceneMesh>(source.Meshes.Count);
+        foreach (var mesh in source.Meshes)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            meshes.Add(new SceneMesh(mesh.Name, mesh.Primitives.Select(primitive => primitive.MaterialIndex is { } variant
+                ? primitive.WithMaterialIndex(materialOfVariant[variant])
+                : primitive).ToList(), mesh.ExtrasJson, mesh.MorphWeights));
+        }
+
+        var document = new ModelDocument(source.SourceFormat, source.Name, source.Scenes, source.Nodes, meshes,
+            materials, source.Images.Take(terrain.BaseImageCount).ToList(), source.Samplers, source.Animations,
+            source.DefaultSceneIndex, source.SourceIdentity, source.ExtrasJson, source.Skins, source.Diagnostics,
+            source.Units, source.SourceBasis, source.NativeStates, source.LayerSets, source.Palettes, source.Cameras)
+        {
+            SourceProvenance = source.SourceProvenance,
+            ReflectedFaces = source.ReflectedFaces
+        };
+        return (terrain with { Document = document }, textures.AsReadOnly());
+    }
+
+    /// <summary>
+    ///     The zone rows of an unlit export: the terrain row (<see cref="ShadowkeyModelNativeState.ZoneTerrainKind" />)
+    ///     without its variant list, which names images and materials the unlit document does not hold, and with an
+    ///     <c>unlitExport</c> object (the reason, and the texture each terrain material draws, in material order); every
+    ///     other row as it was.
+    /// </summary>
+    internal static IReadOnlyList<SceneNativeState> UnlitTerrainRows(IEnumerable<SceneNativeState> rows,
+        IReadOnlyList<int> textures)
+    {
+        ArgumentNullException.ThrowIfNull(rows);
+        ArgumentNullException.ThrowIfNull(textures);
+        var result = new List<SceneNativeState>();
+        foreach (var row in rows)
+        {
+            if (!string.Equals(row.Kind, ShadowkeyModelNativeState.ZoneTerrainKind, StringComparison.Ordinal))
+            {
+                result.Add(row);
+                continue;
+            }
+
+            var facts = JsonNode.Parse(row.PayloadJson)!.AsObject();
+            facts.Remove("variantFields");
+            facts.Remove("variants");
+            facts["unlitExport"] = new JsonObject
+            {
+                ["reason"] = ClassicExportLight.UnlitExportReason,
+                ["textures"] = new JsonArray(textures.Select(static texture => (JsonNode?)JsonValue.Create(texture))
+                    .ToArray()),
+                ["note"] = "material i of the terrain draws .ztx texture textures[i] through the zone's .pal (its base " +
+                           "image, terrain image textures[i]); no (texture, row) variant is built, so the game's .zlu " +
+                           "rows are not drawn; the primitive names keep the row each triangle's light would take"
+            };
+            result.Add(new SceneNativeState(row.Target, row.Kind, row.Version, facts.ToJsonString(),
+                row.SourceLocation, row.HasRawContent ? (ReadOnlyMemory<byte>?)row.CopyRawContent() : null));
+        }
+
+        return result.AsReadOnly();
     }
 
     /// <summary>The distinct normalized paths of the scripts the created rows load, ordinal order.</summary>
@@ -330,11 +462,12 @@ public sealed class ShadowkeyZoneModelReader : IModelSourceReader, IModelSourceF
 
     /// <summary>
     ///     The zone's own diagnostics (plan section 4.6), each code at most once; a terrain drawn by a palette light program
-    ///     (<paramref name="paletteLight" />) states that program's stand-ins instead of the light-row variants'.
+    ///     (<paramref name="paletteLight" />) states that program's stand-ins instead of the light-row variants', and an
+    ///     unlit export's terrain (<paramref name="unlitExport" />, <see cref="UnlitTerrain" />) states that it draws no light.
     /// </summary>
     internal static IReadOnlyList<SceneDiagnostic> Diagnostics(ShadowkeyZoneSet zone,
         IReadOnlyList<ShadowkeyZonePlacement> placements, ShadowkeyMesh sky, ShadowkeyZoneTerrainCensus terrain,
-        ShadowkeyZonePaletteLightResult? paletteLight = null)
+        ShadowkeyZonePaletteLightResult? paletteLight = null, bool unlitExport = false)
     {
         ArgumentNullException.ThrowIfNull(zone);
         ArgumentNullException.ThrowIfNull(placements);
@@ -368,6 +501,21 @@ public sealed class ShadowkeyZoneModelReader : IModelSourceReader, IModelSourceF
                 ShadowkeyZonePaletteLight.DrawnDiagnostic + "); not drawn: the texel mask by depth, the far " +
                 "rasterizers' affine spans, the placed meshes' light and fog, entity flicker, the full-bright and " +
                 "quarter-light states and the .sur scroll (4/256 tile per rendered frame)"));
+            return Placed(diagnostics, zone, placements, sky, terrain);
+        }
+
+        if (unlitExport)
+        {
+            // The unlit export (--light none, LIT-EXPORT stage 1): no row is drawn, so neither the per-triangle row nor
+            // the zero-view-distance statement applies; the not-applied light row itself is the workflow's.
+            diagnostics.Add(ShadowkeyModelDiagnostics.Create(ShadowkeyModelDiagnostics.ViewTermsNotDrawn,
+                string.Create(culture,
+                    $"the terrain is the unlit export ({ClassicExportLight.UnlitExportReason}): each triangle shows its " +
+                    $"texture's base image, the indices through the zone's .pal, which 6r51.app never opens (it draws " +
+                    $"every texel through a .zlu row); not drawn: the stored cell light and the light-row offset k, the " +
+                    $"depth falloff, the player light, the .zfg fog, the texel mask by depth, the far rasterizers' affine " +
+                    $"spans, entity flicker, the full-bright and quarter-light states and the .sur scroll; " +
+                    $"{terrain.Variants.Count} (texture, row) variants are not built")));
             return Placed(diagnostics, zone, placements, sky, terrain);
         }
 

@@ -6,6 +6,7 @@ using System.Text;
 using System.Text.Json.Nodes;
 using BethesdaMultitool.Core.Formats.Arena;
 using BethesdaMultitool.Core.Modeling.Xngine;
+using BethesdaMultitool.Core.Worlds;
 using Slfx77.Multitool.Core.Models;
 using Slfx77.Multitool.Core.Models.Sources;
 
@@ -119,6 +120,360 @@ internal sealed record ArenaSceneLightRequest(
     ArenaSceneLightMoment? Exterior,
     string? ExteriorReason);
 
+/// <summary>
+///     How an exported Arena interior shows the player's light (LIT-EXPORT design 2026-11-11, owner decision D1, not yet
+///     answered): the game always lights the area around the player, and without that light every face no level light
+///     reaches is ONE flat color (0x70, the gray 0x64 in a fog interior). The choice is made in one place,
+///     <see cref="ArenaScenePaletteLight.ExportDungeonLook" />.
+/// </summary>
+internal enum ArenaSceneDungeonLook
+{
+    /// <summary>
+    ///     D1 (a), the recommended look: every face as the player's light draws it when the player stands at it, with the
+    ///     level's lights (no frame of the game shows the whole level so; every face looks as it does when reached). Not
+    ///     drawn: ACD.EXE's near walk draws a wall within 500 of the eye as a checkerboard of rows acc &gt;&gt; 8 and
+    ///     (acc + 0x140) &gt;&gt; 8, rows 0 and 1 at distance 0; this look bakes row 0 alone, so its Exact is exact to the
+    ///     program, not to the game.
+    /// </summary>
+    NearPlayer,
+
+    /// <summary>D1 (b): the level's own lights only; every face they do not reach is the one fog color.</summary>
+    LevelLightsOnly,
+
+    /// <summary>D1 (c): the player's light frozen at the map's start point, with the level's lights; the rest as (b).</summary>
+    LanternAtStart
+}
+
+/// <summary>
+///     One Arena export read (LIT-EXPORT stage 1): the light request the shared read takes (its publisher is this
+///     export's own, so nothing reaches a world view's registry) and the lowering of the document it returns, through the
+///     world view's own program builder (<see cref="ArenaScenePaletteLight.Program" />) with the export's choices, then
+///     <see cref="ClassicExportLight.Lower(ModelDocument, ClassicPaletteLightRegistry, string, string, CancellationToken)" />
+///     over a private registry.
+/// </summary>
+/// <remarks>
+///     <para>
+///         <b>The export's choices.</b> Wall rows (walls, doors, platform sides, storeys, plates, diagonals and pit walls)
+///         are Perspective instead of ScreenLinear, so the static bake splits them exactly along integer-row iso-lines
+///         (stated approximation A4: the game interpolates them in screen space); floors stay Pixel rows (the bake's
+///         centroid row with observed differences, A3). An interior takes the look
+///         <see cref="ArenaScenePaletteLight.ExportDungeonLook" /> (D1); an exterior takes its moment with the player's
+///         light dropped, as every look but (a) drops it (D1 is about dungeons; an exterior's night is O5).
+///     </para>
+///     <para>
+///         <b>(a)</b> rebuilds every shaded program (walls, pit walls, floors and ceilings, shaded flats) with the row the
+///         player's light gives at distance 0 (<see cref="ArenaScenePaletteLight.LanternRow" />, row 0 for the 320 and 640
+///         radii): both octagonal terms are a minimum over lights and never below 0, so the row is that one value
+///         everywhere, a Constant row, exact by proof; the level's lights cannot draw below it. With NORMAL.LGT, whose row 0
+///         is the identity, the faces show their raw texels. Exact to the program, not to the game: ACD.EXE's near walk
+///         draws a wall within 500 of the eye as a checkerboard of rows 0 and 1 at distance 0, not drawn here (the world
+///         view's <see cref="ArenaScenePaletteLight.Approximations" /> name it too). <b>(b)</b> keeps the world view's programs (Perspective walls)
+///         and lets the static bake drop the eye-attached light. <b>(c)</b> moves the player's light of both passes from
+///         the eye to MHDR start point 0, which ACD.EXE copies untested (0000:E90B, docs/formats/reference/arena.md), as a
+///         fixed light of the same radius; a read of another level than the map's starting level falls back to (b) and
+///         says so (a parsed MIF always holds four start points, unused ones (0, 0), so slot 0 is used as ACD.EXE uses it).
+///         The static bake also drops the 2,048 eye range (A2).
+///     </para>
+///     <para>
+///         <b>Without light.</b> A read the shared read lit nothing for (an exterior read as a file, which has no location
+///         and so no sky moment; a map of several levels; a failed lit pass) is returned with the
+///         <see cref="ClassicExportLight.NotAppliedCode" /> row FIRST, its reason the read's own (for an exterior file
+///         <see cref="ClassicExportLight.NoSkyMomentReason" />).
+///     </para>
+///     <para>
+///         <b>The read's notes.</b> A lowered document drops the world view's drawn note
+///         (<see cref="ArenaScenePaletteLight.DiagnosticCode" />, which describes programs the written file does not hold)
+///         and marks the <see cref="ArenaScenePaletteLight.RowKind" /> native row as the read's (an <c>export</c> field);
+///         the light row states what the file shows, its dropped stages only those a program's terms read.
+///     </para>
+/// </remarks>
+internal sealed class ArenaSceneExport
+{
+    private ScenePaletteLightEnvironment? _environment;
+
+    /// <summary>Creates one export read.</summary>
+    /// <param name="look">The look of an interior (D1).</param>
+    /// <param name="exterior">The moment of an exterior that carries its location (a Maps entry), or null for a file.</param>
+    /// <exception cref="ArgumentOutOfRangeException">The look is not defined.</exception>
+    public ArenaSceneExport(ArenaSceneDungeonLook look, ArenaSceneLightMoment? exterior = null)
+    {
+        if (!Enum.IsDefined(look))
+        {
+            throw new ArgumentOutOfRangeException(nameof(look));
+        }
+
+        Look = look;
+        Exterior = exterior;
+        Request = new ArenaSceneLightRequest(Publish, exterior,
+            exterior is null ? ClassicExportLight.NoSkyMomentReason : null);
+    }
+
+    /// <summary>The look of an interior.</summary>
+    public ArenaSceneDungeonLook Look { get; }
+
+    /// <summary>The exterior's moment, or null.</summary>
+    public ArenaSceneLightMoment? Exterior { get; }
+
+    /// <summary>The request the shared read takes (<see cref="ArenaSceneInputs.Light" />).</summary>
+    public ArenaSceneLightRequest Request { get; }
+
+    /// <summary>
+    ///     The export read a reader's app options ask for: one in <see cref="ArenaScenePaletteLight.ExportDungeonLook" />
+    ///     for <c>bmt.light=game</c>; null for <c>none</c> (the plain read; the workflow adds the unlit row) and for a read
+    ///     that is not an export (no option: today's read).
+    /// </summary>
+    /// <param name="appOptions">The read's app options.</param>
+    /// <returns>The export, or null.</returns>
+    /// <exception cref="ArgumentException">The option holds another value than <c>game</c> or <c>none</c>.</exception>
+    public static ArenaSceneExport? For(IReadOnlyDictionary<string, string> appOptions)
+    {
+        return ClassicExportLight.ModeOf(appOptions) == ClassicExportLightMode.Game
+            ? new ArenaSceneExport(ArenaScenePaletteLight.ExportDungeonLook)
+            : null;
+    }
+
+    /// <summary>A look's name in the light row, for example <c>D1 look (a)</c>.</summary>
+    /// <param name="look">The look.</param>
+    /// <returns>The name.</returns>
+    public static string LookLabel(ArenaSceneDungeonLook look)
+    {
+        return look switch
+        {
+            ArenaSceneDungeonLook.NearPlayer => "D1 look (a)",
+            ArenaSceneDungeonLook.LevelLightsOnly => "D1 look (b)",
+            ArenaSceneDungeonLook.LanternAtStart => "D1 look (c)",
+            _ => throw new ArgumentOutOfRangeException(nameof(look))
+        };
+    }
+
+    /// <summary>Lowers the document the shared read returned for <see cref="Request" /> (see the type remarks).</summary>
+    /// <param name="document">The document.</param>
+    /// <param name="map">The parsed map, for the start point of look (c), or null for a wilderness chunk.</param>
+    /// <param name="levels">What each level built.</param>
+    /// <param name="cancellationToken">Cancels the bake.</param>
+    /// <returns>The lit document with its light row first, or the read document with the not-applied row first.</returns>
+    /// <exception cref="InvalidOperationException">A program is not one the world view's builder makes for its state.</exception>
+    public ModelDocument Lower(ModelDocument document, ArenaMifFile? map, IReadOnlyList<ArenaSceneLevelResult> levels,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+        ArgumentNullException.ThrowIfNull(levels);
+        if (_environment is not { } environment)
+        {
+            return ClassicExportLight.WithRow(document, ClassicExportLight.NotAppliedRow(NotDrawnReason(document)));
+        }
+
+        var (moment, interior) = MomentOf(environment);
+        var look = interior ? Look : ArenaSceneDungeonLook.LevelLightsOnly;
+        string? startNote = null;
+        var lit = environment;
+        if (look == ArenaSceneDungeonLook.LanternAtStart)
+        {
+            var (start, note) = StartOf(map, levels);
+            startNote = note;
+            if (start is { } at)
+            {
+                lit = WithLanternAt(environment, at);
+            }
+            else
+            {
+                look = ArenaSceneDungeonLook.LevelLightsOnly;
+            }
+        }
+
+        var materials = document.Materials.ToArray();
+        for (var index = 0; index < materials.Length; index++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var material = materials[index];
+            if (material.Source is not { PaletteLight: { } program } source ||
+                !string.Equals(program.Rule.Id, ArenaScenePaletteLight.RuleId, StringComparison.Ordinal) ||
+                !string.Equals(program.Environment, environment.Id, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            var group = ArenaScenePaletteLight.GroupOfProgram(program);
+            var worldView = ArenaScenePaletteLight.Program(group, moment, program.Environment,
+                program.BaseImageDigest, program.TransparentIndex);
+            if (!string.Equals(worldView.Digest, program.Digest, StringComparison.Ordinal))
+            {
+                throw new InvalidOperationException("The material " + material.Name + " carries a program the Arena " +
+                                                    "builder does not make in the state " + moment.StateId + ".");
+            }
+
+            var export = ArenaScenePaletteLight.Program(group, moment, lit.Id, program.BaseImageDigest,
+                program.TransparentIndex, ScenePaletteLightInterpolation.Perspective,
+                look == ArenaSceneDungeonLook.NearPlayer);
+            materials[index] = ScenePaletteLightMaterials.Create(material.Name, source.Layers[0].Binding,
+                export, material.DoubleSided);
+        }
+
+        var registry = new ClassicPaletteLightRegistry();
+        registry.Register(0, lit);
+        return ClassicExportLight.Lower(AsExportRead(document, materials), registry, moment.StateId,
+            Describe(moment, interior, look, startNote), cancellationToken);
+    }
+
+    /// <summary>Keeps the environment the shared read publishes (once, after the document validates).</summary>
+    private void Publish(ScenePaletteLightEnvironment environment)
+    {
+        ArgumentNullException.ThrowIfNull(environment);
+        if (_environment is not null)
+        {
+            throw new InvalidOperationException("An Arena export reads one document; its environment is published once.");
+        }
+
+        _environment = environment;
+    }
+
+    /// <summary>The moment the shared read lit the document in: the exterior's, or an interior's by its state id.</summary>
+    private (ArenaSceneLightMoment Moment, bool Interior) MomentOf(ScenePaletteLightEnvironment environment)
+    {
+        var state = environment.States[0].Id;
+        if (Exterior is { } exterior && string.Equals(state, exterior.StateId, StringComparison.Ordinal))
+        {
+            return (exterior, false);
+        }
+
+        ArenaSceneLightMoment[] interiors = [ArenaSceneLightMoment.Interior(false), ArenaSceneLightMoment.Interior(true)];
+        foreach (var interior in interiors)
+        {
+            if (string.Equals(state, interior.StateId, StringComparison.Ordinal))
+            {
+                return (interior, true);
+            }
+        }
+
+        throw new InvalidOperationException("The palette light environment " + environment.Id + " is in the state " +
+                                            state + ", which no Arena export moment names.");
+    }
+
+    /// <summary>
+    ///     The engine position of MHDR start point 0 (ACD.EXE copies it untested, 0000:E90B; native x west and z south, the
+    ///     engine frame's own), when the read holds exactly the map's starting level; else null, with what was used or why
+    ///     not.
+    /// </summary>
+    private static (Vector3? Start, string Note) StartOf(ArenaMifFile? map, IReadOnlyList<ArenaSceneLevelResult> levels)
+    {
+        if (map is null || levels.Count != 1)
+        {
+            return (null, "no map start point applies to this read, so " +
+                          LookLabel(ArenaSceneDungeonLook.LevelLightsOnly));
+        }
+
+        var level = levels[0].Level.Index;
+        if (level != map.StartingLevelIndex)
+        {
+            return (null, string.Create(CultureInfo.InvariantCulture,
+                $"level {level} is not the map's starting level {map.StartingLevelIndex}, so " +
+                $"{LookLabel(ArenaSceneDungeonLook.LevelLightsOnly)}"));
+        }
+
+        if (map.StartPoints.Count == 0)
+        {
+            return (null, "the map holds no start point, so " + LookLabel(ArenaSceneDungeonLook.LevelLightsOnly));
+        }
+
+        var start = map.StartPoints[0];
+        return (new Vector3(start.X, 0f, start.Y), string.Create(CultureInfo.InvariantCulture,
+            $"MHDR start point 0 (x {start.X}, z {start.Y})"));
+    }
+
+    /// <summary>The environment with every eye-attached light fixed at a position (its offset kept), under its own id.</summary>
+    private static ScenePaletteLightEnvironment WithLanternAt(ScenePaletteLightEnvironment environment, Vector3 start)
+    {
+        var sets = environment.LightSets.Select(set => new ScenePaletteLightSet(set.Id, set.Lights.Select(light =>
+            light.Attachment == ScenePaletteLightAttachment.Eye
+                ? new ScenePaletteLight(start + light.Position, light.Radius, light.RadiusSquared, light.Intensity,
+                    light.Slope)
+                : light), set.EyeRange)).ToArray();
+        return new ScenePaletteLightEnvironment(environment.Id + "/lantern-at-start", environment.EngineFromWorld,
+            environment.States, environment.Tables, environment.Palettes, sets, environment.Scalars,
+            environment.StateSelector, environment.Placements, environment.Images.Values, environment.Revision);
+    }
+
+    /// <summary>The state in words for the light row.</summary>
+    private static string Describe(ArenaSceneLightMoment moment, bool interior, ArenaSceneDungeonLook look,
+        string? startNote)
+    {
+        var culture = CultureInfo.InvariantCulture;
+        var table = moment.Fog ? ArenaScenePaletteLight.FogLightFileName : ArenaSkyRules.NormalLightFileName;
+        if (!interior)
+        {
+            return string.Create(culture,
+                $"Arena exterior at the moment {moment.StateId} of its location's sky, {table}, the player's light dropped");
+        }
+
+        var fog = moment.Fog ? ArenaScenePaletteLight.FogFogColor : ArenaScenePaletteLight.NormalFogColor;
+        return look switch
+        {
+            ArenaSceneDungeonLook.NearPlayer => string.Create(culture,
+                $"Arena {moment.StateId}, {table}, {LookLabel(look)}: every face as the player's light draws it when the " +
+                $"player stands at it (row {ArenaScenePaletteLight.LanternRow(ArenaSceneLightGroup.Wall, moment)} for " +
+                $"walls, {ArenaScenePaletteLight.LanternRow(ArenaSceneLightGroup.Floor, moment)} for floors, ceilings " +
+                $"and flats); no frame of the game shows the whole level so; not drawn: ACD.EXE's checkerboard of rows " +
+                $"0 and 1 on walls within 500 of the eye, so Exact means exact to this program, not to the game"),
+            ArenaSceneDungeonLook.LanternAtStart => string.Create(culture,
+                $"Arena {moment.StateId}, {table}, {LookLabel(look)}: the level's lights and the player's light frozen at " +
+                $"{startNote}; every face neither reaches is the fog color 0x{fog:X2}"),
+            _ => string.Create(culture,
+                $"Arena {moment.StateId}, {table}, {LookLabel(look)}: the level's lights only; every face they do not " +
+                $"reach is the fog color 0x{fog:X2}{(startNote is null ? string.Empty : " (" + startNote + ")")}")
+        };
+    }
+
+    /// <summary>Why the shared read lit nothing: its <see cref="ArenaScenePaletteLight.RowKind" /> row's reason.</summary>
+    private static string NotDrawnReason(ModelDocument document)
+    {
+        foreach (var row in document.NativeStates)
+        {
+            if (!string.Equals(row.Kind, ArenaScenePaletteLight.RowKind, StringComparison.Ordinal) ||
+                JsonNode.Parse(row.PayloadJson) is not JsonObject payload ||
+                payload["drawn"]?.GetValue<bool>() != false ||
+                payload["reason"]?.GetValue<string>() is not { Length: > 0 } reason)
+            {
+                continue;
+            }
+
+            return reason;
+        }
+
+        return "the read drew no palette light program";
+    }
+
+    /// <summary>
+    ///     A copy of the read document with the export's materials, without the world view's drawn note
+    ///     (<see cref="ArenaScenePaletteLight.DiagnosticCode" />: it describes programs the written file does not hold; the
+    ///     export's light row says what the file shows) and with each <see cref="ArenaScenePaletteLight.RowKind" /> native
+    ///     row marked as the read's; every other member kept.
+    /// </summary>
+    private static ModelDocument AsExportRead(ModelDocument source, IEnumerable<SceneMaterial> materials)
+    {
+        var diagnostics = source.Diagnostics.Where(static diagnostic =>
+            !string.Equals(diagnostic.Code, ArenaScenePaletteLight.DiagnosticCode, StringComparison.Ordinal));
+        var native = source.NativeStates.Select(static state =>
+        {
+            if (!string.Equals(state.Kind, ArenaScenePaletteLight.RowKind, StringComparison.Ordinal) ||
+                JsonNode.Parse(state.PayloadJson) is not JsonObject payload)
+            {
+                return state;
+            }
+
+            payload["export"] = "this row describes the read's palette light programs; the export baked them into " +
+                                "variant images (its light row, the first diagnostic) and the written file holds no program";
+            return new SceneNativeState(state.Target, state.Kind, state.Version, payload.ToJsonString(),
+                state.SourceLocation,
+                state.HasRawContent ? new ReadOnlyMemory<byte>(state.CopyRawContent()) : (ReadOnlyMemory<byte>?)null);
+        });
+        return new ModelDocument(source.SourceFormat, source.Name, source.Scenes, source.Nodes, source.Meshes,
+                materials, source.Images, source.Samplers, source.Animations, source.DefaultSceneIndex,
+                source.SourceIdentity, source.ExtrasJson, source.Skins, diagnostics, source.Units,
+                source.SourceBasis, native, source.LayerSets, source.Palettes, source.Cameras)
+            { SourceProvenance = source.SourceProvenance, ReflectedFaces = source.ReflectedFaces };
+    }
+}
+
 /// <summary>One light the level lists (0000:081A and the night lamps, section 1.2), before the five-eighths shrink.</summary>
 /// <param name="Column">The voxel column (0 is the east edge).</param>
 /// <param name="Row">The voxel row (0 is the north edge).</param>
@@ -182,6 +537,11 @@ internal readonly record struct ArenaSceneLightCost(
 ///     </para>
 ///     <para>
 ///         <b>Exactness</b> relative to the listed lights; stated approximations (<see cref="Approximations" />).
+///     </para>
+///     <para>
+///         <b>Exports</b> (LIT-EXPORT stage 1, <see cref="ArenaSceneExport" />): the same builder with the export's choices,
+///         Perspective wall rows and, in D1 look (a), the player's light at distance 0 (<see cref="ExportDungeonLook" />,
+///         <see cref="LanternRow" />); the world view's programs are unchanged (the defaults).
 ///     </para>
 /// </remarks>
 internal static class ArenaScenePaletteLight
@@ -263,6 +623,13 @@ internal static class ArenaScenePaletteLight
 
     /// <summary>The rows of both tables.</summary>
     public const int TableRows = 16;
+
+    /// <summary>
+    ///     How an exported interior shows the player's light: owner decision D1 of the LIT-EXPORT design, unanswered; the
+    ///     recommended look (a) until the owner answers. This member is the ONE place the choice is made
+    ///     (<see cref="ArenaSceneDungeonLook" />).
+    /// </summary>
+    public const ArenaSceneDungeonLook ExportDungeonLook = ArenaSceneDungeonLook.NearPlayer;
 
     /// <summary>What the programs do not reproduce, each where the exact behavior is unknown or not drawn.</summary>
     public static IReadOnlyList<string> Approximations { get; } =
@@ -385,9 +752,22 @@ internal static class ArenaScenePaletteLight
     /// <param name="environmentId">The document's environment id.</param>
     /// <param name="baseImageDigest">The lowercase SHA-256 of the material's base PNG.</param>
     /// <param name="transparentIndex">0 for a keyed face or a flat, else null.</param>
+    /// <param name="wallInterpolation">
+    ///     How the wall function's Vertex row reaches the pixel: ScreenLinear as ACD.EXE's span walker (the world view), or
+    ///     Perspective for an export, which the static bake splits exactly along its integer-row iso-lines (LIT-EXPORT A4).
+    /// </param>
+    /// <param name="nearPlayer">
+    ///     An export in D1 look (a) (<see cref="ArenaSceneDungeonLook.NearPlayer" />): a shaded group (walls, pit walls,
+    ///     floors, shaded flats) takes no row beyond the one the player's light gives at distance 0
+    ///     (<see cref="LanternRow" />). Both octagonal terms are a minimum over lights and never below 0, so at row 0 that
+    ///     is one Constant row 0, exact by proof; any other row would be the clamp's maximum. Raw groups and the water are
+    ///     unchanged.
+    /// </param>
     /// <returns>The program.</returns>
     public static ScenePaletteLightProgram Program(ArenaSceneLightGroup group, ArenaSceneLightMoment moment,
-        string environmentId, string baseImageDigest, int? transparentIndex)
+        string environmentId, string baseImageDigest, int? transparentIndex,
+        ScenePaletteLightInterpolation wallInterpolation = ScenePaletteLightInterpolation.ScreenLinear,
+        bool nearPlayer = false)
     {
         ArgumentNullException.ThrowIfNull(moment);
         var output = new ScenePaletteLightOutput(ScenePaletteLightOutputKind.PaletteEntries, PaletteId, Rule);
@@ -397,6 +777,21 @@ internal static class ArenaScenePaletteLight
         {
             return new ScenePaletteLightProgram(Rule, environmentId, baseImageDigest, RawRow(), output,
                 transparentIndex: transparentIndex);
+        }
+
+        long? ceiling = null;
+        if (nearPlayer && group is ArenaSceneLightGroup.Wall or ArenaSceneLightGroup.PitWall or
+                ArenaSceneLightGroup.Floor or ArenaSceneLightGroup.Flat)
+        {
+            ceiling = LanternRow(group, moment);
+            if (ceiling == 0)
+            {
+                return new ScenePaletteLightProgram(Rule, environmentId, baseImageDigest,
+                    new ScenePaletteLightRow(ScenePaletteLightEvaluation.Constant,
+                        [new ScenePaletteLightBaseTerm(ScenePaletteLightValue.Zero)]), output,
+                    group == ArenaSceneLightGroup.Flat ? FlatTableId : LightTableId,
+                    transparentIndex: transparentIndex);
+            }
         }
 
         ScenePaletteLightBaseTerm[] zero = [new(ScenePaletteLightValue.Zero)];
@@ -416,26 +811,81 @@ internal static class ArenaScenePaletteLight
                 [
                     ScenePaletteLightTerm.OctagonalRampRow(FloorSetId, ScenePaletteLightValue.FromLiteral(FloorRamp),
                         threshold, ScenePaletteLightValue.FromLiteral(FloorRamp), rule: Rule)
-                ]);
+                ], maximum: ceiling);
                 break;
             case ArenaSceneLightGroup.Flat:
                 table = FlatTableId;
                 row = new ScenePaletteLightRow(ScenePaletteLightEvaluation.Instance, zero,
                 [
                     ScenePaletteLightTerm.OctagonalStepRow(FloorSetId, threshold, unlit, penalty, rule: Rule)
-                ]);
+                ], maximum: ceiling);
                 break;
             default:
                 row = new ScenePaletteLightRow(ScenePaletteLightEvaluation.Vertex, zero,
                 [
                     ScenePaletteLightTerm.OctagonalStepRow(group == ArenaSceneLightGroup.PitWall ? FloorSetId : WallSetId,
                         threshold, unlit, penalty, InnerSideInput(), rule: Rule)
-                ], interpolation: ScenePaletteLightInterpolation.ScreenLinear);
+                ], interpolation: wallInterpolation, maximum: ceiling);
                 break;
         }
 
         return new ScenePaletteLightProgram(Rule, environmentId, baseImageDigest, row, output, table,
             transparentIndex: transparentIndex);
+    }
+
+    /// <summary>
+    ///     The row the player's light gives a shaded group at octagonal distance 0 (D1 look (a), LIT-EXPORT O6), by the two
+    ///     functions' own arithmetic (docs/formats/arena-light-and-walk-20261010.md section 1): the wall function over the
+    ///     wall pass's radius for walls, over the floor pass's for pit walls and flats, v = 0 while d &lt; h = r / 2, else
+    ///     1 + (d - h) / max(1, h / 13), U once v reaches T; the floor function 0 while d &lt; h, a light with h = 0 skipped
+    ///     (the initial 13, capped at T). The light on the face's own side adds no penalty: a player standing at a face
+    ///     stands on its visible side. Row 0 for the 320 and 640 radii. This is the accumulator's row only: ACD.EXE's near
+    ///     walk draws a wall within 500 of the eye as a checkerboard of acc &gt;&gt; 8 and (acc + 0x140) &gt;&gt; 8, rows 0
+    ///     and 1 at distance 0, which look (a) does not draw.
+    /// </summary>
+    /// <param name="group">A shaded group (Wall, PitWall, Floor or Flat).</param>
+    /// <param name="moment">The light state.</param>
+    /// <returns>The row.</returns>
+    public static long LanternRow(ArenaSceneLightGroup group, ArenaSceneLightMoment moment)
+    {
+        ArgumentNullException.ThrowIfNull(moment);
+        var radius = group == ArenaSceneLightGroup.Wall ? moment.WallPlayerRadius : moment.FloorPlayerRadius;
+        var half = radius / 2;
+        if (group == ArenaSceneLightGroup.Floor)
+        {
+            return half > 0 ? 0 : Math.Min(FloorRamp, moment.Threshold);
+        }
+
+        var step = half > 0 ? 0 : 1;
+        return step < moment.Threshold ? step : moment.Unlit;
+    }
+
+    /// <summary>
+    ///     The group a program of this builder was made for, read back from its row (<see cref="Program" /> is the only
+    ///     producer): a raw row stands for every raw group (Cap; the raw program does not depend on the group), a Constant
+    ///     row is the water's (Surface), Pixel the floor function's (Floor), Instance a flat's (Flat), and a Vertex row the
+    ///     wall function over the floor pass's set (PitWall) or the wall pass's (Wall).
+    /// </summary>
+    /// <param name="program">A program <see cref="Program" /> built.</param>
+    /// <returns>The group.</returns>
+    public static ArenaSceneLightGroup GroupOfProgram(ScenePaletteLightProgram program)
+    {
+        ArgumentNullException.ThrowIfNull(program);
+        var row = program.Row;
+        if (row.RawFrom is not null)
+        {
+            return ArenaSceneLightGroup.Cap;
+        }
+
+        return row.Evaluation switch
+        {
+            ScenePaletteLightEvaluation.Constant => ArenaSceneLightGroup.Surface,
+            ScenePaletteLightEvaluation.Pixel => ArenaSceneLightGroup.Floor,
+            ScenePaletteLightEvaluation.Instance => ArenaSceneLightGroup.Flat,
+            _ => row.Terms.Count > 0 && string.Equals(row.Terms[0].LightSet, FloorSetId, StringComparison.Ordinal)
+                ? ArenaSceneLightGroup.PitWall
+                : ArenaSceneLightGroup.Wall
+        };
     }
 
     /// <summary>

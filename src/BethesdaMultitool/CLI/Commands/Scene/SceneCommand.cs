@@ -29,7 +29,9 @@ namespace BethesdaMultitool.CLI.Commands.Scene;
 ///         container), which a container input requires; <c>--game</c>; <c>--data-root</c> (repeatable); for
 ///         <c>convert</c>, <c>--format</c>, <c>--scale</c>, <c>--overwrite</c>, <c>--layers default|all|&lt;id,...&gt;</c>,
 ///         <c>--include lights,markers,collision,editor,terrain</c> (<see cref="SceneLayerOptions" />, which keeps the
-///         default-on <c>scene.ceilings</c>) and the three Blender options of <c>mesh convert</c>. <c>scene info</c> adds
+///         default-on <c>scene.ceilings</c>), the three Blender options of <c>mesh convert</c> and its <c>--light game|none</c>
+///         (<see cref="MeshCommand.CreateLightOption" />: the classic games' light in the export, <c>game</c> by default;
+///         <c>scene info</c> takes no light choice, since it reads the source pixel-free). <c>scene info</c> adds
 ///         the <c>dimension:</c> line its reader's format metadata declares (<see cref="SceneDimension" />) after the
 ///         Shared text; its <c>--json</c> is the Shared document, unchanged.
 ///     </para>
@@ -252,19 +254,30 @@ internal static class SceneCommand
     /// <param name="memory">The memory admission gate; null uses the process observer's gate.</param>
     /// <param name="toolSettings">The shared external-tool settings, or null for the default per-user store.</param>
     /// <param name="readers">The reader registry; null uses <see cref="BethesdaSceneRegistration.CreateReaders" />.</param>
+    /// <param name="light">
+    ///     The <c>--light</c> value: <c>game</c> (the default) or <c>none</c> (<see cref="ClassicExportLight.TryParseMode" />);
+    ///     any other value is a usage error, refused before anything is read.
+    /// </param>
     /// <returns>
     ///     The Shared exit code, <see cref="UsageExitCode" /> for a usage error or a preflight refusal, 1 for a failure outside
     ///     a result, or 130 on cancellation.
     /// </returns>
     internal static async Task<int> ExecuteConvertAsync(SceneConvertRequest request, TextWriter standardOutput,
         TextWriter error, CancellationToken cancellationToken, ModelMemoryGate? memory = null,
-        ExternalToolSettings? toolSettings = null, ModelSourceRegistry? readers = null)
+        ExternalToolSettings? toolSettings = null, ModelSourceRegistry? readers = null,
+        string light = ClassicExportLight.GameValue)
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(standardOutput);
         ArgumentNullException.ThrowIfNull(error);
         try
         {
+            if (!ClassicExportLight.TryParseMode(light, out var lightMode))
+            {
+                await error.WriteLineAsync(MeshCommand.LightValueRefusal).ConfigureAwait(false);
+                return UsageExitCode;
+            }
+
             if (!SceneLayerOptions.TryCreate(request.Layers, request.Include, out var layers, out var layerError))
             {
                 await error.WriteLineAsync(layerError).ConfigureAwait(false);
@@ -283,7 +296,7 @@ internal static class SceneCommand
 
             var result = await BethesdaSceneWorkflow.ConvertAsync(request.Input, request.Entry, request.All,
                 request.Output, options, request.Game, request.DataRoots, memory, cancellationToken, toolSettings,
-                readers).ConfigureAwait(false);
+                readers, gameLight: lightMode == ClassicExportLightMode.Game).ConfigureAwait(false);
             ModelConvertTextFormatter.Write(standardOutput, result,
                 result.ExitCode == 130 ? CancellationToken.None : cancellationToken);
             return result.ExitCode;
@@ -362,6 +375,8 @@ internal static class SceneCommand
         var blender = MeshCommand.CreateBlenderOption();
         var blenderMemory = MeshCommand.CreateBlenderMemoryOption();
         var blenderTimeout = MeshCommand.CreateBlenderTimeoutOption();
+        var light = MeshCommand.CreateLightOption();
+        light.Description = CliText.Get("Cli_SceneCommand_CreateLightOption_Description_Help");
         var command = new Command("convert", CliText.Get("Cli_SceneCommand_CreateConvert_command_Help"));
         command.Arguments.Add(input);
         command.Arguments.Add(output);
@@ -377,6 +392,7 @@ internal static class SceneCommand
         command.Options.Add(blender);
         command.Options.Add(blenderMemory);
         command.Options.Add(blenderTimeout);
+        command.Options.Add(light);
         command.Validators.Add(result =>
         {
             MeshCommand.ValidateBlenderOptions(result, format, blender, blenderMemory, blenderTimeout);
@@ -397,7 +413,7 @@ internal static class SceneCommand
                 BlenderMemory = parse.GetValue(blenderMemory),
                 BlenderTimeout = parse.GetValue(blenderTimeout)
             },
-            Console.Out, Console.Error, token));
+            Console.Out, Console.Error, token, light: parse.GetValue(light)!));
         return command;
     }
 }

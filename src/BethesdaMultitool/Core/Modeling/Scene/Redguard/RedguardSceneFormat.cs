@@ -87,7 +87,9 @@ internal static class RedguardSceneFormat
                 "(cx+1, cz+1) diagonal RG.EXE draws and walks; scatter flats (WLD layer 1, zero on every retail file; RG.EXE " +
                 "draws them only when the tile header's +4 word exceeds 1, 0 on every retail tile) are not placed, and a WLD " +
                 "that names any is reported (" + RedguardSceneTerrain.GeometryRule + "); drawn with the raw texels, except " +
-                "on a world view's Preview read, which shades it under a WORLD.INI world's sun as RG.EXE shades the scape (" +
+                "on a world view's Preview read and on an export read with " + ClassicExportLight.AppOption + "=" +
+                ClassicExportLight.GameValue + " (the default of scene convert), which shade it under a WORLD.INI " +
+                "world's sun (an export: the map's plan world) as RG.EXE shades the scape (" +
                 RedguardScapeShading.RuleId + ")"),
             new ModelStaticAdmissionRule("bmt.redguard.rgm.lights-markers",
                 "MPSL lights and MPMK markers",

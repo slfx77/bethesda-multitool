@@ -33,6 +33,15 @@ namespace BethesdaMultitool.Core.Modeling.Scene.Arena;
 ///         Inspection (<see cref="ModelReadPurpose.Inspection" />) decodes no pixel, so
 ///         <see cref="SupportsInspectionWithoutPixelDecoding" /> holds.
 ///     </para>
+///     <para>
+///         Export light (LIT-EXPORT stage 1): a read whose app options carry <c>bmt.light=game</c>
+///         (<see cref="ClassicExportLight.AppOption" />, the workflows' default for a conversion) reads with an export light
+///         request (<see cref="ArenaSceneExport" />) and returns the document lowered by <see cref="ClassicExportLight" />:
+///         a one-level interior in <see cref="ArenaScenePaletteLight.ExportDungeonLook" /> (D1), its light row first. An
+///         exterior read as a file has no location and so no sky moment, and a map of several levels is refused by the
+///         shared read; both stay raw with the <c>material.palette-light-not-applied</c> row first. <c>bmt.light=none</c>
+///         and a read without the option are today's read.
+///     </para>
 /// </remarks>
 public sealed class ArenaMifSceneModelReader : IModelSourceReader, IModelSourceFormatMetadataProvider
 {
@@ -93,7 +102,14 @@ public sealed class ArenaMifSceneModelReader : IModelSourceReader, IModelSourceF
         var fileName = Path.GetFileName(item.Reference.Path);
         var source = ArenaMifSceneSource.Read(bytes, fileName, cancellationToken);
         var inputs = CreateInputs(source, fileName, item.Reference, context.NativeDetail);
-        var (document, _) = ArenaSceneReading.Read(item, context, _codec, inputs, cancellationToken);
+        var export = ArenaSceneExport.For(context.AppOptions);
+        var (document, levels) = ArenaSceneReading.Read(item, context, _codec,
+            export is null ? inputs : inputs with { Light = export.Request }, cancellationToken);
+        if (export is not null)
+        {
+            document = export.Lower(document, source.Map, levels, cancellationToken);
+        }
+
         return new ModelReadResult(document, ArenaSceneCoverage.BuildMif(item.Reference, source, cancellationToken));
     }
 

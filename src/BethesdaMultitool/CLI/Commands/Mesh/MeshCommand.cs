@@ -5,6 +5,7 @@ using System.Globalization;
 using System.Text.Json;
 using BethesdaMultitool.CLI.Shared;
 using BethesdaMultitool.Core.Modeling;
+using BethesdaMultitool.Core.Modeling.Scene;
 using Slfx77.Multitool.Core.Models.Export;
 using Slfx77.Multitool.Core.Models.Inspection;
 using Slfx77.Multitool.Core.Settings;
@@ -33,6 +34,14 @@ internal static class MeshCommand
 
     /// <summary>The plan-error label of a writer preflight refusal, as the Shared convert formatter prints one.</summary>
     internal const string PreflightRefusalPrefix = "plan error [writer-preflight]: ";
+
+    /// <summary>
+    ///     The usage error of a <c>--light</c> value other than <c>game</c> or <c>none</c> handed to
+    ///     <see cref="ExecuteConvertAsync" /> or <c>SceneCommand.ExecuteConvertAsync</c> directly (the parser refuses it
+    ///     on the command line first: <see cref="CreateLightOption" />).
+    /// </summary>
+    internal const string LightValueRefusal =
+        "--light takes " + ClassicExportLight.GameValue + " or " + ClassicExportLight.NoneValue + ".";
 
     /// <summary>The writers <c>mesh convert --format</c> accepts.</summary>
     private static readonly string[] ConvertFormats = ["glb", BethesdaModelWorkflow.BlendFormat];
@@ -127,6 +136,7 @@ internal static class MeshCommand
         var blender = CreateBlenderOption();
         var blenderMemory = CreateBlenderMemoryOption();
         var blenderTimeout = CreateBlenderTimeoutOption();
+        var light = CreateLightOption();
         var command = new Command("convert", CliText.Get("Cli_MeshCommand_CreateConvert_command_Help"));
         command.Arguments.Add(input);
         command.Arguments.Add(output);
@@ -142,6 +152,7 @@ internal static class MeshCommand
         command.Options.Add(blender);
         command.Options.Add(blenderMemory);
         command.Options.Add(blenderTimeout);
+        command.Options.Add(light);
         command.Validators.Add(result =>
             ValidateBlenderOptions(result, format, blender, blenderMemory, blenderTimeout));
         command.SetAction((parse, token) => ExecuteConvertAsync(parse.GetValue(input)!, parse.GetValue(output)!,
@@ -149,8 +160,41 @@ internal static class MeshCommand
             parse.GetValue(overwrite), Console.Out, Console.Error, token, dataRoots: parse.GetValue(dataRoot),
             platform: parse.GetValue(platform), skeleton: parse.GetValue(skeleton), blender: parse.GetValue(blender),
             blenderMemory: parse.GetValue(blenderMemory), blenderTimeout: parse.GetValue(blenderTimeout),
-            layers: parse.GetValue(layers)));
+            layers: parse.GetValue(layers), light: parse.GetValue(light)!));
         return command;
+    }
+
+    /// <summary>
+    ///     The <c>--light</c> option of <c>mesh convert</c> and <c>scene convert</c> (LIT-EXPORT design 2026-11-11, section
+    ///     5): <c>game</c>, the default, exports with the game's own light baked into the textures at one reference state;
+    ///     <c>none</c> writes the plain unlit colors. The parser refuses any other value (a usage error, exit
+    ///     <see cref="UsageExitCode" />). Under <c>mesh convert</c> the only lit format is the Shadowkey zone (its
+    ///     <c>game</c> read is its read without the option), so its help is its own; every other model format, a
+    ///     Battlespire <c>.3D</c> or a Redguard <c>.3DC</c> included, ignores the choice. <c>scene convert</c> replaces the
+    ///     description with its own (Arena, Battlespire and Redguard scenes). The inspecting commands (<c>info</c>,
+    ///     <c>validate</c>) take no choice: they read the source pixel-free.
+    /// </summary>
+    /// <returns>The option.</returns>
+    internal static Option<string> CreateLightOption()
+    {
+        var option = new Option<string>("--light")
+        {
+            Description = CliText.Get("Cli_MeshCommand_CreateLightOption_Description_Help"),
+            HelpName = ClassicExportLight.GameValue + "|" + ClassicExportLight.NoneValue,
+            DefaultValueFactory = _ => ClassicExportLight.GameValue,
+            Arity = ArgumentArity.ExactlyOne
+        };
+        option.AcceptOnlyFromAmong(ClassicExportLight.GameValue, ClassicExportLight.NoneValue);
+        option.Validators.Add(result =>
+        {
+            // An adjacent option token can bypass the parser's allowed-value validation.
+            if (!result.Implicit && (result.Tokens.Count != 1 ||
+                !ClassicExportLight.TryParseMode(result.Tokens[0].Value, out _)))
+            {
+                result.AddError(LightValueRefusal);
+            }
+        });
+        return option;
     }
 
     /// <summary>
@@ -435,18 +479,29 @@ internal static class MeshCommand
     /// <param name="blenderTimeout">The <c>--blender-timeout</c> text, or null for Shared's default.</param>
     /// <param name="toolSettings">The shared external-tool settings, or null for the default per-user store.</param>
     /// <param name="layers">The requested layer selection, or null for source defaults.</param>
+    /// <param name="light">
+    ///     The <c>--light</c> value: <c>game</c> (the default) or <c>none</c> (<see cref="ClassicExportLight.TryParseMode" />);
+    ///     any other value is a usage error (<see cref="LightValueRefusal" />), refused before anything is read.
+    /// </param>
     /// <returns>
-    ///     The Shared exit code, <see cref="UsageExitCode" /> for a preflight refusal, 1 for a failure outside a result,
-    ///     or 130 on cancellation.
+    ///     The Shared exit code, <see cref="UsageExitCode" /> for a preflight refusal or a <c>--light</c> value other than
+    ///     game or none, 1 for a failure outside a result, or 130 on cancellation.
     /// </returns>
     internal static async Task<int> ExecuteConvertAsync(string input, string output, string? entry, string? game,
         string format, double scale, bool overwrite, TextWriter standardOutput, TextWriter error,
         CancellationToken cancellationToken, ModelMemoryGate? memory = null, IReadOnlyList<string>? dataRoots = null,
         string? platform = null, string? skeleton = null, string? blender = null, string? blenderMemory = null,
-        string? blenderTimeout = null, ExternalToolSettings? toolSettings = null, ModelLayerSelection? layers = null)
+        string? blenderTimeout = null, ExternalToolSettings? toolSettings = null, ModelLayerSelection? layers = null,
+        string light = ClassicExportLight.GameValue)
     {
         try
         {
+            if (!ClassicExportLight.TryParseMode(light, out var lightMode))
+            {
+                await error.WriteLineAsync(LightValueRefusal).ConfigureAwait(false);
+                return UsageExitCode;
+            }
+
             var options = CreateConvertOptions(format, scale, overwrite, blender, blenderMemory, blenderTimeout, layers);
             if (await BethesdaModelWorkflow.PreflightWriterAsync(options, toolSettings, cancellationToken)
                     .ConfigureAwait(false) is { } refusal)
@@ -456,7 +511,8 @@ internal static class MeshCommand
             }
 
             var result = await BethesdaModelWorkflow.ConvertAsync(input, entry, output, options, game, platform,
-                dataRoots, memory, cancellationToken, skeleton, toolSettings).ConfigureAwait(false);
+                dataRoots, memory, cancellationToken, skeleton, toolSettings,
+                gameLight: lightMode == ClassicExportLightMode.Game).ConfigureAwait(false);
             ModelConvertTextFormatter.Write(standardOutput, result,
                 result.ExitCode == 130 ? CancellationToken.None : cancellationToken);
             return result.ExitCode;

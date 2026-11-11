@@ -65,7 +65,24 @@ namespace BethesdaMultitool.Core.Modeling.Scene.Redguard;
 ///         Redguard world source passes (the internal constructor), on a <see cref="ModelReadPurpose.Preview" /> read: then
 ///         the terrain is shaded under that WORLD.INI world's sun as RG.EXE shades the scape
 ///         (<see cref="RedguardSceneTerrainShading" />), so the world view draws the game's light and a conversion keeps
-///         the raw texels. Statics and objects are drawn as before: RG.EXE's model lighting was not traced.
+///         the raw texels unless it asks for the export light (below). Statics and objects are drawn as before: RG.EXE's
+///         model lighting was not traced.
+///     </para>
+///     <para>
+///         Export light (LIT-EXPORT stage 1, design 2.3 and 5). A reader without the world view's light (the registered
+///         one, or one made by <see cref="ForExport" />) reads <see cref="ClassicExportLight.AppOption" /> on every read
+///         (an unknown value throws). With <c>game</c> on any read but an inspection it shades the terrain as the world
+///         view does, by the per-(record, row) variants and never by palette light programs (no haze, stated A1), under
+///         the export's world: the world <see cref="ForExport" /> names (a Maps entry's own world), else the map's plan
+///         world (the first WORLD.INI world that registers it: a map read as a file has no entry to name another). The
+///         variants sample Nearest (<see cref="RedguardSceneTerrainShading.Export" />) and the light row is the document's
+///         FIRST diagnostic: <see cref="ClassicExportLight.BakedRow" /> naming the world, its SHADE table and its palette,
+///         or <see cref="ClassicExportLight.NotAppliedRow" /> with why (<see cref="ClassicExportLight.NoWorldReason" /> for
+///         a map no world of a read WORLD.INI registers, <see cref="ClassicExportLight.NoRegistryReason" /> with the
+///         registry's status when WORLD.INI is absent or refused; either keeps its raw texels). One world per file
+///         (stated A8). With <c>none</c>, without the option, or on an inspection, the read is exactly the read before. The world view's reader (a
+///         terrain light from the internal constructor) never reads the option, and its terrain light is still refused on
+///         any read but a Preview read, with the same error.
 ///     </para>
 /// </remarks>
 public sealed class RedguardSceneModelReader : IModelSourceReader, IModelSourceFormatMetadataProvider
@@ -75,6 +92,7 @@ public sealed class RedguardSceneModelReader : IModelSourceReader, IModelSourceF
 
     private readonly IXnGineTextureCodec _codec;
     private readonly RedguardSceneTerrainLight? _terrainLight;
+    private readonly RedguardSceneTerrainLight? _exportWorld;
 
     /// <summary>Creates the reader with the production pixel codec and no terrain light (the raw texels).</summary>
     public RedguardSceneModelReader()
@@ -103,10 +121,57 @@ public sealed class RedguardSceneModelReader : IModelSourceReader, IModelSourceF
     /// <param name="codec">Every pixel operation the mesh, flat and terrain reads perform.</param>
     /// <param name="terrainLight">The world whose light shades the terrain, or null for the raw texels.</param>
     internal RedguardSceneModelReader(IXnGineTextureCodec codec, RedguardSceneTerrainLight? terrainLight)
+        : this(codec, terrainLight, null)
+    {
+    }
+
+    private RedguardSceneModelReader(IXnGineTextureCodec codec, RedguardSceneTerrainLight? terrainLight,
+        RedguardSceneTerrainLight? exportWorld)
     {
         ArgumentNullException.ThrowIfNull(codec);
         _codec = codec;
         _terrainLight = terrainLight;
+        _exportWorld = exportWorld;
+    }
+
+    /// <summary>
+    ///     The reader an export of one world's entry reads a map with (see the type remarks): with <c>bmt.light=game</c>
+    ///     the terrain is shaded under <paramref name="world" /> instead of the plan world; it is marked as an export
+    ///     request, so a conversion read accepts it, and every read without the option is the registered reader's.
+    /// </summary>
+    /// <param name="world">The entry's WORLD.INI world and why it was chosen; it carries no palette light publisher.</param>
+    /// <param name="codec">Every pixel operation the reads perform, or null for the production codec.</param>
+    /// <returns>The reader.</returns>
+    /// <exception cref="ArgumentException">The world carries a palette light publisher (an export draws no program).</exception>
+    internal static RedguardSceneModelReader ForExport(RedguardSceneTerrainLight world, IXnGineTextureCodec? codec = null)
+    {
+        ArgumentNullException.ThrowIfNull(world);
+        if (world.PublishPaletteLight is not null)
+        {
+            throw new ArgumentException(
+                "An export's terrain light draws the per-(record, row) variants and carries no palette light publisher.",
+                nameof(world));
+        }
+
+        return new RedguardSceneModelReader(codec ?? XnGineTextureCodec.Instance, null, world);
+    }
+
+    /// <summary>
+    ///     The terrain light of the plan world, for an export of a map read as a file: the first WORLD.INI world that
+    ///     registers the map, or null for a map no world registers.
+    /// </summary>
+    /// <param name="plan">The map's companion plan.</param>
+    /// <param name="stem">The map's stem.</param>
+    /// <returns>The light, or null.</returns>
+    internal static RedguardSceneTerrainLight? PlanWorldLight(RedguardSceneCompanionPlan plan, string stem)
+    {
+        ArgumentNullException.ThrowIfNull(plan);
+        ArgumentNullException.ThrowIfNull(stem);
+        return plan.WorldIndex is { } world
+            ? new RedguardSceneTerrainLight(world, string.Create(CultureInfo.InvariantCulture,
+                $"the plan world, the first WORLD.INI world that registers {stem}: a map read as a file has no entry " +
+                $"to name another"))
+            : null;
     }
 
     /// <inheritdoc />
@@ -155,6 +220,11 @@ public sealed class RedguardSceneModelReader : IModelSourceReader, IModelSourceF
                 "A Redguard terrain light is a world view's presentation and needs a Preview read; a conversion or an " +
                 "inspection keeps the raw texels.", nameof(context));
         }
+
+        // The export light (see the type remarks): only a reader without the world view's light reads the option.
+        var export = _terrainLight is null &&
+                     ClassicExportLight.ModeOf(context.AppOptions) == ClassicExportLightMode.Game &&
+                     context.Purpose != ModelReadPurpose.Inspection;
 
         if (item.Length > MaximumSourceBytes)
         {
@@ -215,8 +285,20 @@ public sealed class RedguardSceneModelReader : IModelSourceReader, IModelSourceF
                 flatQuads[k] = flats.Resolve(source.Flats[k].TextureArchive, source.Flats[k].TextureRecord);
             }
 
-            var terrain = RedguardSceneTerrain.Read(item, context, codec, store, plan, paletteFacts, _terrainLight,
+            var terrainLight = export ? _exportWorld ?? PlanWorldLight(plan, stem) : _terrainLight;
+            var terrain = RedguardSceneTerrain.Read(item, context, codec, store, plan, paletteFacts, terrainLight,
                 cancellationToken);
+            SceneDiagnostic? exportRow = null;
+            if (export && terrainLight is not null)
+            {
+                (terrain, exportRow) = RedguardSceneTerrainShading.Export(terrain, plan, terrainLight, stem,
+                    cancellationToken);
+            }
+            else if (export)
+            {
+                exportRow = ClassicExportLight.NotAppliedRow(NoWorldReasonOf(registry));
+            }
+
             var placements = RedguardSceneComposition.Placements(source, staticMeshes, objectMeshes, flatQuads, terrain);
             if (placements.Count == 0)
             {
@@ -233,6 +315,12 @@ public sealed class RedguardSceneModelReader : IModelSourceReader, IModelSourceF
             var parts = new RedguardSceneParts(source, staticMeshes, objectMeshes, flatQuads,
                 meshes.Resolved, flats.Resolved, terrain, archive, companions);
             var document = Restate(item, context, parts, composed, cancellationToken);
+            if (exportRow is not null)
+            {
+                // The export's light row goes first: the convert report shows the first source diagnostics.
+                document = ClassicExportLight.WithRow(document, exportRow);
+            }
+
             var coverage = RedguardSceneCoverage.Build(item.Reference, source, staticMeshes, objectMeshes, flatQuads,
                 cancellationToken);
             scenePlacements = placements;
@@ -322,6 +410,25 @@ public sealed class RedguardSceneModelReader : IModelSourceReader, IModelSourceF
                 ["sha256"] = registry.Sha256
             });
         }
+    }
+
+    /// <summary>
+    ///     Why an export finds no world for the map: <see cref="ClassicExportLight.NoWorldReason" /> only when WORLD.INI
+    ///     was read and no world registers the map; otherwise <see cref="ClassicExportLight.NoRegistryReason" /> with the
+    ///     registry's status and reason (absent beside the map, or refused by the plan parser).
+    /// </summary>
+    /// <param name="registry">The registry outcome <see cref="ReadPlan" /> records.</param>
+    /// <returns>The reason.</returns>
+    private static string NoWorldReasonOf(JsonObject registry)
+    {
+        var status = registry["status"]?.GetValue<string>();
+        if (string.Equals(status, "read", StringComparison.Ordinal))
+        {
+            return ClassicExportLight.NoWorldReason;
+        }
+
+        return ClassicExportLight.NoRegistryReason + " (WORLD.INI is " + status + ": " +
+               (registry["reason"]?.GetValue<string>() ?? "no reason given") + ")";
     }
 
     /// <summary>The companion outcomes the map row records.</summary>
