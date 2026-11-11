@@ -2939,14 +2939,14 @@ public static class ClassicCommand
             var root = ArenaTopViewRoot(input, arena);
             layers = root is null
                 ? ArenaMapRenderer.RenderRmd(ArenaRmdFile.Parse(bytes, name), name, outputDir, scale)
-                : ArenaMapRenderer.RenderRmdTopView(bytes, name, root, outputDir, requestedScale, arena.ThinWalls);
+                : ArenaMapRenderer.RenderRmdTopView(bytes, name, root, outputDir, requestedScale, arena.ThinWalls, cancellationToken);
         }
         else
         {
             var root = ArenaTopViewRoot(input, arena);
             layers = root is null
                 ? ArenaMapRenderer.RenderMif(ArenaMifFile.Parse(bytes, name), outputDir, scale)
-                : ArenaMapRenderer.RenderMifTopView(bytes, name, root, outputDir, requestedScale, arena.ThinWalls);
+                : ArenaMapRenderer.RenderMifTopView(bytes, name, root, outputDir, requestedScale, arena.ThinWalls, cancellationToken);
         }
 
         PrintLayers(layers);

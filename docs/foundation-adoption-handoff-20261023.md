@@ -1,5 +1,40 @@
 # BMT foundation adoption - current managed checkpoint
 
+## Selected-material reuse and larger Fallout 4 capture — November 11, 2026
+
+Selected-asset material reads now reuse a bounded 4,096-entry LRU. Each hit checks
+the current source identity and replays the original selected-read receipts into
+the active scope without growing read history. Failed or malformed reads remain
+retryable; source replacement invalidates the cached value. Texture dependencies
+and legacy resolution retain their existing behavior. Four CLI calls now forward
+their existing cancellation tokens during BSA output, XMA conversion and classic
+map rendering. Shared remains pinned to `995eab2a41a41479f86880e8c8b49d989832f56b`.
+
+The four owned runtime/test paths match source manifest
+`8272a4ba9ee2e82730434e1f213677f385c42efbb6b4c785877d896ac229658b`.
+One coherent batch passes: portable 48 warnings/zero errors (3m20.50s), all 64
+focused cases without skips (27.760s, including 17 new material-cache cases), and
+Windows 47 warnings/zero errors (4m46.89s). Compiled copies and both inherited
+working files were checked unchanged. These Fast checks do not clear analyzer debt.
+
+The previously refused original Commonwealth 3x3 capture now passes with the
+same 4,096-receipt limit intact: 13,895 placed objects, seven unresolved model
+paths, 38.909s on the hardware renderer. The inspected 1920x1920 image covers
+cells x=7..9/y=-4..-2 at 21:30 under CommonwealthClear and automatic imagespace.
+It uses the native orthographic world camera. Water, sky, fog, shadows, placed
+lights and runtime weather transitions remain outside this capture; paged CSG
+read coverage and the reported missing assets are not qualified by this success.
+[Actual capture and command record](../TestOutput/resume-classic-lit-export-20261111/material-cache-r1/capture/).
+PNG SHA256: `08ec2679124b9c9e71b0d8fd30421ffceb0eafda37185f608dbd3d662c7c9735`.
+
+The existing lit/plain Battlespire GLBs were also rendered with a closer matching
+perspective camera, fitting the evaluated vertices inside 90% of a 1920x1080
+frame. Both pictures were inspected; source GLB bytes, geometry, materials,
+lighting and the 35/55-degree view are unchanged. This improves review framing,
+not lighting fidelity. [Matching saved-file pictures](../TestOutput/resume-classic-lit-export-20261111/framed-r2/).
+Independent L1 Blender output, lighting fidelity, GUI/Linux acceptance and the
+remaining milestone obligations stay open.
+
 ## Classic scene lighting exports and wider-world diagnosis — November 11, 2026
 
 Classic `scene convert` now defaults to game-light texture baking for Arena,
