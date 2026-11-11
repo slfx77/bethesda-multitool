@@ -1,0 +1,188 @@
+# Oblivion PSP
+
+Moved word for word from CLAUDE.md on 2026-11-11, so that it is read only when this area is worked on.
+A line starting with `#` was a comment in the command list there; each heading says where its
+block sat. New notes for this area go here, not into CLAUDE.md.
+"Above" and "below" in the moved text mean the old single file: the passage meant may now be in
+another reference file (the table in CLAUDE.md lists them).
+
+## Notes that opened the group "Archive commands"
+
+```text
+#   Oblivion PSP GR.ARC: an OPTIONAL "A2.0" tag (the Jun 2006 beta has none), u32 count/dataStart/
+#   nameTableOffset/nameTableSize, 16-byte records, 32-byte-aligned payloads, a NUL-terminated name
+#   table ending exactly at EOF. ⚠ The untagged Jun 2006 revision stores payload offsets RELATIVE
+#   to the data area; alignment is applied in RECORD space and the base added afterwards.
+#   ⚑ An Oblivion PSP UMD image (.iso, or the DVD-shaped .chd under ../Media/<build>/) IS its build's install since
+#     2026-10-15 (`4b735048`): `stats`/`list`/`show`, Explore and the world adapter read GR.ARC INSIDE the image
+#     through `IArchiveBackend.OpenRead` (DiscImageBackend: a window over the file's sectors, DiscImageFileStream,
+#     when the image has no raw sectors; anything else is extracted whole), never extracting the pack (up to 216 MB);
+#     records and catalogs equal the extracted tree's on all six builds, Rhalta_2's map and model on 2007-1-31
+#     (OblivionPspDiscRetailTests). ⚠ The catalog root is labeled by the image's file name (iND-TESTO310107.chd):
+#     the image carries no build name.
+#   ⚑⚑ Oblivion PSP TEXTURENATIVE pixels are SWIZZLED (`RwPspTexture`, `2380fdfe`; read in all six EBOOTs + verified):
+#     bit 0 of the u32 at +0x60 (1 on all 19,801 retail rasters) = every level is stored in 16-byte x 8-row GE blocks
+#     at its OWN row pitch P: byte (row y, column x) at ((y>>3)*(P>>4) + (x>>4))*128 + (y&7)*16 + (x&15). P == 16
+#     is row order at any height; P > 16 with h % 8 != 0 is refused (none in retail). Name = 32 B at +0x6C, mask
+#     name = 32 B at +0x8C (all zero on retail), +0x68 = the loader's filter/addressing word (kept raw). ⛔ BMT read
+#     rows linearly until then and its pixel pins held scrambled images: palette/alpha/count checks are blind to
+#     ARRANGEMENT; the control is the 2007-1-31 LegalScreen, legible only unswizzled. RWS effect-stream image
+#     dictionaries (0x0023 / 0x0018) are LINEAR.
+#   ⚑⚑ Oblivion PSP WORLDS in Explore > Maps (`e7b3d4bc`, phase 1; census + verifier TestOutput/oblivion-psp-world-census*):
+#     a zone = a pack entry whose 0x071C registry declares a CZone (2/61/71/72/72/3 = 281); its CZone attaches ONE
+#     rwID_WORLD (plain RW 3.7 BSP, no native data). ⚠⚠ The 0x0716 +4 word is a NAME string length (not a version word);
+#     payload bounded by the u32 at headerLength + 4, then 0..3 'X'. 0x0704 entities: lead 0 or 0xFFFFFFFF, class then
+#     GUID packet, 8-byte zero terminator; CSystemCommands 0 = attach GUID, 1 = RwMatrix (rows right, up, at, pos; ROW
+#     vectors), collected across both system sections. Frame AS STORED: right-handed, +Y up, CCW fronts, v = 0 top
+#     (legible sign text; never mirror). Textures bind by name, ASCII a..z FOLDED, as the game's find does (TEXTURE
+#     BINDING block below; June 2006 binds in G, its loose NAME.txd, as on a fresh entry). RwWorldReader strict (tiling,
+#     counts, BINMESH strips == list); OblivionPspWorld* adapter (map from above, markers, scene at spawner "1").
+#     Assets maps a file to its zone through the leaf's LAYER SOURCE (assets preview rework B2): a build tree mounts GR.ARC
+#     at the tree root, so a member's path has no pack segment (OblivionPspWorldDocumentSource.EntryForLayeredAsset). That
+#     mapping names every member, zone or not, so it is the one adapter that is NOT exact: Open in Map Viewer waits for
+#     the catalog. An image install shows GR.ARC as one leaf, so no zone has an Assets node there.
+#     ⚑ `scene info|convert` reads a zone (`69a7c34a2`; OblivionPspZoneSceneModelReader, bmt.oblivionpsp.world)
+#     from GR.ARC (by content), the extracted build folder (with --entry or --all) or the UMD image (--entry or --all):
+#     OblivionPspZoneSource lists the catalog's zones (281 of 690 entries; the probe is the catalog's own rule,
+#     OblivionPspWorldCatalogBuilder.DeclaresZone, registry at most 65,524 bytes) and returns the 3D view's document
+#     unchanged, so textures bind through the whole pack (an extracted entry is refused). The sky dome exports at the
+#     origin with isSky (owner card pending). ⚠ The GLB writer lowers Additive to transmission + emission (unlit,
+#     uniform vertex color) or the brightness-alpha BLEND fallback, not to BLEND plus multitoolMaterialPresentation (the
+#     direct SceneGltfBuilder path only); a reopened GLB with a transmission primitive under a sky node is refused
+#     natively (Shared request S-1). OblivionPspWorldInstall.Open also takes a GR.ARC file.
+#     `scene info` on a zone decodes its bound textures and resolves the writer's fidelity under the memory gate
+#     without writing (the reader declares no pixel-free inspection; BethesdaSceneWorkflow resolveFidelity). Exports
+#     from the extracted tree and from the UMD image are byte-identical and pass the Khronos validator with no error:
+#     Shared's affine lowering (pin a0aa6aec) clears the validator's NODE_MATRIX_NON_TRS errors on the non-TRS
+#     placement matrices, and OblivionPspZoneSceneRetailTests.Validator_AcceptsConvertedOriginalZones asserts no
+#     error on rhalta_7, Rhalta_2 and Hub_3 of 2007-1-31.
+#     ⚑ `815afdca7` (docs/formats/oblivion-psp-zone-instances-20261028.md): the 2D map's default picture is the
+#     TOP VIEW of the 3D scene (OblivionPspTopView over WorldTopDown, lazily tiled; 64 px a unit halved while the finest
+#     level passes 8,192^2 samples: 2007-1-31 40 zones at 64, 28 at 32, 4 at 16), scene.editor and scene.ceilings
+#     hidden, both sides of CULLNONE atomics; the stored-color picture (oblivion-psp.surface) is the second layer of the
+#     same exclusive group. The scene is the world and sky domes (instance 0, key oblivion-psp/zone/<key>/world,
+#     GeometryElement) plus one instance per drawn placement, id = its marker's Element(ordinal), transform E, key
+#     .../entity/<ordinal> when any drawn geometry carries 0x20, else the shared .../model/<GUID N>[/hidden][/ceiling]
+#     (2007-1-31: 1,520 instances, 495 keys); a 3D click and a 2D marker name one element with one placement block. The
+#     bare zone key stays the whole-zone document (export). ⚠ Sky-dome MODELS held by CSceneObject placements are drawn
+#     at E in 3D and put in scene.ceilings by NAME (a drawn material's texture holds "sky": 0 / 24 / 22 / 23 / 23 / 0;
+#     owner call 7.2 (c), Inferred): the enclosure rule selects a strict subset (0 / 24 / 19 / 20 / 20 / 0, missing the
+#     RhaltaOb_6/7/8 cloud layers) and the resource names are empty. ⚠ A scene load now reads the zone's geometry: a
+#     changed entry fails the scene load; catalog thumbnails frame by the geometry-free LoadSceneFramingAsync
+#     (IClassicWorldSceneFramingSource) and load the scene only on a cache miss. ⚠ Marker headings atan2(at.Z, at.X)
+#     (4,605 of 4,659 in 2007-1-31) show only through a footprint or icon in Shared's map. Thumbnail recipe v3.
+#   ⚑⚑ Oblivion PSP TEXTURE BINDING READ in all six builds (2026-10-26 and 2026-10-27; investigators + verifiers;
+#     docs/formats/oblivion-psp-texture-binding-20261026.md): a material binds ONCE, at its stream read, through
+#     RenderWare's DEFAULT find (2006-11-21 EBOOT 0x20B390, 2007-1-11 BOOT.BIN 0x218370; 2006-6-9, 2007-1-31 and
+#     2007-2-1 run masked-identical copies, 2007-4-27 another compile of the same rule, emulated; nothing replaces it)
+#     with NO current dictionary (handler A clears it after each dictionary, 0xAD578 / 0xB3B54): every LIVE dictionary
+#     NEWEST FIRST (Create links at the head), ASCII a..z folded, first match; inside a dictionary the LAST stored
+#     raster first (AddTexture inserts at the head), but in G the FIRST stored (ZoneTXD's move, 2006-6-9 0xC9A80,
+#     emulated). Live at a zone world's read: the zone's own dictionary (stored before its world, 61/61 and 71/71,
+#     72/72, 72/72, 3/3; 2006-6-9's zones hold none); still-referenced class and UI streams loaded after the boot
+#     streams (which ones is Open; BMT does not search them, and in the four packs that leave a name unbound no world
+#     result depends on them: D3, D4); the PERSISTENT streams loaded once at boot and never released (2006-11-21
+#     GlobalStream, Heads, Weapons, Effects, Body, Quests, 0x141DC0; 2007-1-11, 2007-1-31 and 2007-2-1 twelve,
+#     0x14D80C / 0x14DEA8 / 0x14DF24; 2007-4-27 GlobalStream, PlayerAnimations, JournalDependant, Heads, Weapons,
+#     Effects, Biped, ThirdPerson, Quests, 0x1C7378; 2006-6-9 GlobalStream alone, 0x131860, flag +0x18 of its smaller
+#     stream object; each loader run as game code, its gates admitting all; 2007-4-27's owner-destructor release sites
+#     are unread, and no 2007-4-27 binding depends on its tail); G, the oldest, filled only by ZoneTXD ('%s-%s.txd'
+#     (old, new) when a zone is current, the purge flag clear and the pack holds it, else '%s.txd'; only 2006-6-9 ships
+#     .txd files). ⛔ Every other zone's own dictionaries are RELEASED AND PURGED before the next zone's stream loads
+#     (0x85D40 / 0x8BE0C), so a name only another zone holds binds NULL and draws untextured, AS IN THE GAME (in
+#     2006-6-9 the previous zone's ZoneTXD textures stay in G until the PostPurge after the next zone's load):
+#     2006-11-21 binds 50 of its 1,483 cross-entry references (Body: GlenpointOb_1 30, Glenpoint_5 20) and leaves 1,433
+#     untextured (GlenpointOb_2/3/4 are AnticlereOb_2/3/4's worlds byte for byte with EMPTY dictionaries; RhaltaOb_7's
+#     RP_Chain); 2007-1-11 binds its 30 (Body); no world result of the other four builds changes. Near misses: any-entry
+#     first match (1,483), previous zone still live, oldest first (Heads); own entry only binds 0. BMT
+#     (OblivionPspTextureChain, OblivionPspPersistentStreamTable, all six rows): a pack whose DIRECTORY SHA-256
+#     (header + records + names; OblivionPspArchive.DirectorySha256) names a read build searches own, then the
+#     persistent dictionaries newest first, then G; a pack outside the table (none in the corpus) keeps own + loose and
+#     reports the rest (texture-unresolved, a warning, plus "this build's persistent streams are not read"). In a
+#     COMPLETE chain (recognized, every dictionary and raster name read, no own dictionary sharing a persistent resource
+#     GUID; retail: every zone) a name no live dictionary holds is Information (texture-unbound), never a first match;
+#     an incomplete one reports the miss as unresolved, warns a binding past the unread part (texture-binding-uncertain)
+#     and the document once (persistent-streams-unread). ⚠ Unbound rests on D3, a measurement (no non-zone,
+#     non-persistent stream holds an unbound name; OblivionPspWorldRetailTests.UnboundNames_NoClassOrUiStreamHoldsThem
+#     pins it for 2006-11-21, 2007-1-11, 2007-1-31 and 2007-2-1; vacuous in 2006-6-9 and 2007-4-27): add a table row
+#     only with it. ⚠ 2006-6-9's zones bind in G, which BMT searches as on a FRESH ENTRY (the loose NAME.txd alone:
+#     ZoneTXD 0x9B234 loads '%s.txd' with no zone current or the purge flag set). On the retail zone-to-zone changes
+#     (purge flag 0) the game loads '%s-%s.txd' (each shipped one is the destination's set minus the source's) in front
+#     of the previous zone's G textures, which the PostPurge after the synchronous load prunes: every copy decodes as
+#     BMT's (1,039 world references, 23 placed keys), only the binding identity differs (native row
+#     textures/zonetxd-fresh-entry, binding Assumed: no read path is known to reach 1_2_Crypt's fresh entry, and a
+#     CEnemyBehaviour.PrisonGuard still live after 1_1_Prison would recolor 8 of its 10 warrior references; Open:
+#     template streams across a zone change). ⚠ Placed models bind the same way (2006-11-21 3 effect keys, Effects;
+#     2007-1-11 CharTestSix's 37 armor keys, 2007-1-31 and 2007-2-1 its 31, BipedArmour, 'Hrud' = raster 39, the LAST
+#     stored of two, and 1, Effects2; the other 8 cross-entry RWS keys of 2007-1-31 / 2007-2-1, held only by other
+#     zones, draw untextured), Assumed that no class or UI stream loaded after the persistent ones holds the name
+#     (native row textures/persistent-binding: 6 of the 31 tail names of 2007-1-31 / 2007-2-1, 32 keys, have
+#     CEnemyBehaviourLoot copies that decode differently).
+#   ⚑⚑ Oblivion PSP PLACED OBJECTS in each zone's model (2026-10-19; binding verifier
+#     TestOutput/oblivion-psp-placed-objects-re-20261016-verify/VERDICT.txt section 5 and corrections C1..C7;
+#     docs/formats/oblivion-psp-placed-objects-20261019.md): 13 drawn classes draw their FIRST rwID_CLUMP
+#     attachment, else the first 0x10 CLUMP of their first rwID_RWS (0x29/0x2A group markers skipped, the 0x23 PI
+#     dictionary NEVER bound); AreaTriggerBox, ZoneTrigger, CPatrolPoint, CZone are data, CSkyDome the sky path:
+#     each dome (0 / 10 / 20 / 22 / 22 / 2 a build, 562 atomics, none lit) is a scene root at the identity carrying
+#     Shared's camera-centered sky presentation (the sky path 0x62474 sets the clone's root to the camera's translation,
+#     identity rotation, the entity's matrix discarded; depth writes off; drawn first), its atomics at Lc in the sky
+#     path's order: the dome is a CLONE (RpClumpClone 0x1D7F0C), whose list is in STREAM order (the stream read adds
+#     at the head, the clone re-adds at the head), so in-place atomics draw in stream order, deferred ones in reverse
+#     (LIFO flush 0x158124); unlit, no fog, CSimpleAnimation not applied. ⛔ A clump read straight from a stream walks
+#     in REVERSE stream order: only the clone restores it.
+#     world = [v,1] x Lc x E: Lc stops BEFORE the clump root (its stored matrix is DISCARDED), E = command 1 with w
+#     forced to (0,0,0,1), scale kept, never transposed. ⛔ Command 4 != 0 hides at load EXCEPT CDoor, CRotator,
+#     CPathFollower (reader 0x4C518 ignores it); a CSceneObject command 0 of 0 hides; hidden placements (and any atomic
+#     whose STORED flags lack rpATOMICRENDER 0x04: none in retail, all store 5) are in the default-off scene.editor set
+#     (22/22/40 retail). 0xA06 {a, b}: b 0 in place (CULLNONE iff a > 0) unless 0xA03 or a material alpha < 255
+#     defers; 1..0xFFFF deferred (depth writes off) through table entry b; bit 31 set = the default callback; 0xA07
+#     index >= 0 = emitter, no mesh. ⛔ Table entry 0 sets NO blend (0x1586AC only draws; VERDICT 5.4's "inherited
+#     SRCALPHA/INVSRCALPHA" is wrong): a table-0 item draws with the previously flushed item's blend, unknowable
+#     statically (240 atomics in 2007-1-31). ⚑ Tables 2, 3 (and the unused 5) draw ADDITIVE, Shared's
+#     SceneAlphaMode.Additive (`69a7c34a2`, verified; docs/formats/oblivion-psp-blend-tables-20261028.md): entries
+#     2/3 emit ALPHA(ADD, SRC_ALPHA, FIX) with DFIX 0xFFFFFF (0x158760; GU factor table 0x2EB000, fix table 0x2EB030;
+#     emulated), entry 3 then stores the blend EQUATION word back to ADD (0x227050(4, 0): driver +0x14C = 0x34F7BC, no
+#     dirty bit, so it shows only at the next blend change; 2007-4-27 sets dirty 0x200). Drawn additive: placed 117 /
+#     1,804 / 2,899 / 2,931 / 2,931 / 265, dome 114 of 562. ⚠ The EBOOTs are PRX: driver addresses need type-A
+#     relocation (0x34F670, not 0x4C338). ⚠ 2006-6-9 is another compile: entry 0 sets SRCALPHA/INVSRCALPHA itself and
+#     entry 3 is REVERSE_SUBTRACT (0x138434; no retail atomic), drawn Blend with a warning; OblivionPspBlendTableRules
+#     picks the column by the pack's persistent row (2007-4-27's entries 0, 4, 5, 6 Assumed standard). An
+#     in-place-table atomic through entry 0 keeps the world's classes. Stated approximations (native rows): table 0
+#     inherits the previous item's blend (drawn Blend); a subtractive particle (fx mode 2, 0x166ED8) flushed before
+#     glows would leave the equation subtractive (emulated; retail occurrence open); the GE adds stored 8-bit values,
+#     Shared linear ones into an sRGB target (about 10 to 15 of 255 either way); the source alpha after the texture
+#     function is untraced; Shared draws every Blend before every Additive; dome glows draw with the zone fog on, placed
+#     ones with it off (BMT draws no fog); in-place Blend atomics write no depth in Shared. The PSP start-view
+#     thumbnail recipe is v3 (`815afdca7`: the split scene; stored v1 and v2 tiles are not served).
+#     MatFX UVs at the identity, not a time of the UV animation (every 0xA06 callback runs the UV update 0x1561B8
+#     first). Lit only with the GEOMETRY's 0x20, by the
+#     lights with flags & 1, point lights by sphere overlap. Hub_1's 5 NaN normals read via
+#     RwClumpNormalPolicy.AllowNonfinite. 2007-1-31: 1,448 placements, 3,814 atomics, 128 emitters.
+```
+
+## Notes that followed `classic map` in the command list
+
+```text
+classic map export <PSP tree|ISO|CHD> --world-entry oblivion-psp/zone/<key> -o <dir>  # Oblivion PSP (`815afdca7`): the 2D map's default top view through the map's own surfaces (BuildTopViewAsync; a failed instance refuses), <entry id>_top.png (e.g. oblivion-psp_zone_shelf_top.png; characters outside A-Z a-z 0-9 _ - . as _), --scale an existing power-of-two level in px a world unit (automatic: the finest within 4,096 px); --colors stored = the stored-color world picture (no placed objects or markers, its own size, no --scale), <entry id>_stored.png; --storey and the Arena options refuse; both PNGs STAGED (OblivionPspTopViewCommandSupport, OblivionPspMapExportCommandTests)
+
+# ⚑ Oblivion PSP WORLD MATERIALS AND LIGHTS READ from the EBOOT (`c4c75c04`; materials investigator + binding
+#   verifier, TestOutput/oblivion-psp-materials-verify-20261014/REPORT.md section 3;
+#   docs/formats/oblivion-psp-world-materials-20261015.md): the GE samples by the BOUND RASTER's +0x68 word, never the
+#   material's (0x1103 -> nearest; RW mirror REPEATS); a MIPMAP raster's GE levels come from its WIDTH (128 four,
+#   64 three), sampled only under a mip min filter and carried as authored mips; Blend / Mask / Opaque over those
+#   levels (2007-1-31 835 / 506 / 15,341; level 0 alone is the near miss). Every world material is unlit with the GE
+#   lighting baked per sector into the vertex colors: unlit = material x prelit ALWAYS (not only with 0x40); lit (the
+#   zone's own CColorLight world lights, flags & 2) = prelit + trunc(255 A [x M with 0x40]) + DMC x light x N.L,
+#   greybox Pp 0 (2007-1-31: 43 of 72 zones lit, Rhalta_2 +30); a world without flag 0x20 draws every sector unlit
+#   (0x1F3848, none in retail). ⚠ 2007-4-27 lights put a NAME at command 0; the layout is decided ONCE PER PACK
+#   (Assumed: retail cannot tell it from a per-zone choice). Binding READ for all six builds (TEXTURE BINDING block
+#   above). ⚠ Shared lowers no blend + alpha test pair: the GE state (ALPHA 0xDF000032 with ATST 0xDBFF0006, depth,
+#   cull, draw order) is a native row (bmt.oblivionpsp.world.render-state). The 2D map's stored-color picture keeps
+#   the stored colors (owner call); its default picture is the top view (`815afdca7`, Oblivion PSP WORLDS above).
+# ⚑ Oblivion PSP FRAME CLEAR READ (classic-frame-clears-20261022.md section 4): the 2007-1-31 camera controller
+#   clears every frame (0x21162C; calling it RenderWare's camera clear is Inferred) to zone+0x154, the zone's LAST
+#   CZone command 6 R, G, B (reader 0x889A0 slot 6; alpha ignored; none = black, 0x87D74):
+#   OblivionPspWorldZone.ClearColor, strictly 4 bytes. Slot 6 also found in 2006-11-21, 2007-1-11 and 2007-2-1
+#   (their clear path Assumed); 2006-6-9 (17 CZone commands, not 18) and 2007-4-27 Open. A CSkyDome (22 of 72
+#   zones) draws over it first, as Shared's camera-centered sky; the display's 5650 or 8888 format is Open.
+```
