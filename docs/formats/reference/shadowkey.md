@@ -65,9 +65,12 @@ another reference file (the table in CLAUDE.md lists them).
 #   per shallow span, Emulated); not drawn: the texel mask (C7), the far spans (C6), flicker, full-bright,
 #   quarter light, the scroll. The October 26 stand-in (one row per triangle at its centroid, zero view distance, no
 #   fog) stays a Constant program one switch away (ShadowkeyPaletteLightEnvironment.Program, the palette light design's
-#   owner call O6); unattached readers (mesh info/convert, Assets, gate 2's Hop A, the 2D floor plan) keep the 9,771
-#   variant images. 2D map: lit floor plan, rows in EXACT integers (⛔ a float64 blend drops a row on 757 pixels); a zone
-#   whose visible surface has a texture shift 8..31 keeps the height ramp (c0357b458 bound; retail 1..7).
+#   owner call O6); unattached readers (mesh info, `mesh convert` on its default `--light game`, Assets, gate 2's Hop A,
+#   the 2D floor plan) keep the 9,771 variant images; since `1ff9b2dd2` `mesh convert --light none` writes the base
+#   images (`<stem>.ztxNN`, the indices through the zone's .pal), no light-row variant
+#   (docs/formats/classic-export-light-20261111.md). 2D map: lit floor plan, rows in EXACT integers (⛔ a float64 blend
+#   drops a row on 757 pixels); a zone whose visible surface has a texture shift 8..31 keeps the height ramp (c0357b458
+#   bound; retail 1..7).
 #   Bucket B: ShadowkeyZoneTexturesRetailTests pins every zone's terrain and floor-plan digests; gate 2's Hop A checks
 #   each light-row variant image at 128 x 128 (c0357b458; a 256 x 64 reshape of the same indices passed before).
 #   ShadowkeyPaletteLightRetailTests (Bucket B): all 21 zones programmed and valid, and the control: at zero view
