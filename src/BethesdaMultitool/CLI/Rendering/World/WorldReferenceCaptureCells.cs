@@ -30,6 +30,16 @@ internal static class WorldReferenceCaptureCells
         {
             token.ThrowIfCancellationRequested();
             if (source.IsInterior) { continue; }
+            CellRecord? combinedOwner = null;
+            HashSet<uint>? combinedReferences = null;
+            if (!source.IsVirtual && !source.IsPersistentCell && source.PlacedObjects.Count != 0 &&
+                source.CombinedReferenceFormIds is { Length: > 0 } combinedIds &&
+                source.GridX is { } sourceX && source.GridY is { } sourceY &&
+                cells.TryGetValue((sourceX, sourceY), out var selectedOwner) && selectedOwner.FormId == source.FormId)
+            {
+                combinedOwner = selectedOwner;
+                combinedReferences = new(combinedIds);
+            }
             foreach (var placement in source.PlacedObjects)
             {
                 token.ThrowIfCancellationRequested();
@@ -43,6 +53,13 @@ internal static class WorldReferenceCaptureCells
                     continue;
                 }
                 seen.Add(placement.FormId, placement);
+                // XCRI names art owned by this physical cell. Keep its listed nonpersistent references with
+                // that selected owner, after the same position gate; never import an outside owner's art.
+                if (!placement.IsPersistent && combinedReferences?.Contains(placement.FormId) == true)
+                {
+                    combinedOwner!.PlacedObjects.Add(placement);
+                    continue;
+                }
                 var key = ((int)gx, (int)gy);
                 if (!cells.TryGetValue(key, out var target))
                 {

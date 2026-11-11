@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: 0BSD
 using System.Numerics;
+using BethesdaMultitool.CLI.Commands.Render;
 using BethesdaMultitool.CLI.Rendering.World;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.World;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Gpu.D3D12;
@@ -26,6 +27,8 @@ public sealed class Fallout4WorldTerrainCaptureRetailTests
         var path = RealAssetPaths.Masters.Fallout4();
         Assert.SkipUnless(path is not null, RealAssetPaths.SkipMessage("Fallout4.esm"));
         var loaded = await RealAssetEsmCache.LoadAsync(path, TestContext.Current.CancellationToken);
+        WorldTerrainNativeCaptureCommand.ValidateStandaloneFallout4Source(loaded, TestContext.Current.CancellationToken);
+        Assert.Equal((byte)'T', loaded.Accessor!.ReadByte(0)); // Admission retains the cache-owned source mapping.
         var records = loaded.Records;
         var world = Assert.Single(records.Worldspaces, value => value.FormId == 0x3Cu);
         Assert.Equal("Commonwealth", world.EditorId);

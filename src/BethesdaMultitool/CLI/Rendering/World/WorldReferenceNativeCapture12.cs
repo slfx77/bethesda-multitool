@@ -9,6 +9,7 @@ using BethesdaMultitool.Core.Formats.Nif.Rendering.Camera;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.D3D12;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Gpu.D3D12;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Scene;
+using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.WorldData;
 using Slfx77.Multitool.Core.Lifetime;
 
@@ -30,6 +31,8 @@ internal sealed class WorldReferenceNativeCapture12 : IDisposable
     private readonly HashSet<uint> _water = [];
     private RetiredResourceDisposal? _retirement;
     private bool _prefetchPending;
+    // The render cache Initialize published the art source to (Fallout 4 only); Dispose clears it first.
+    private WorldRenderCache? _combinedArtRenderCache;
 
     /// <summary>Installs exact selected asset mounts and the GUI's existing material/actor pipeline.</summary>
     /// <param name="graphics">The capture's graphics context.</param>
@@ -44,14 +47,26 @@ internal sealed class WorldReferenceNativeCapture12 : IDisposable
         _gpuTextures = new NifGpuTextureResolver(context.Textures);
         _textures = new GpuTextureCache12(graphics.Gpu, graphics.Recorder, graphics.DescriptorHeap,
             _gpuTextures, graphics.DeletionQueue);
-        _actors = new WorldActorSceneSource(context.Cache.ActorCatalog!, context.PrimaryPath,
-            context.Meshes.Mounts.Select(mount => mount.Path).ToArray(),
-            context.Textures.Mounts.Select(mount => mount.Path).ToArray(), context.Meshes, context.Textures);
+        // A source without an actor catalog (standalone Fallout 4) draws no actor; the mesh cache takes a null source,
+        // as the 3D view's does, and every other placement draws as usual.
+        _actors = context.Cache.ActorCatalog is { } actorCatalog
+            ? new WorldActorSceneSource(actorCatalog, context.PrimaryPath,
+                context.Meshes.Mounts.Select(mount => mount.Path).ToArray(),
+                context.Textures.Mounts.Select(mount => mount.Path).ToArray(), context.Meshes, context.Textures)
+            : null;
         _meshes = new ReferenceMeshCache12(graphics.Gpu, _archives, _cpuTextures, _textures,
             graphics.DeletionQueue, graphics.Recorder, capacity: 2048,
             speedTreeLeafTextures: context.TreeLeaves, speedTreeDimming: context.TreeDimming, actorScenes: _actors,
             flameForms: context.FlameForms)
         { StreamingThrottled = false };
+        // Fallout 4: publish the mesh cache's precombined art source before the first bake (GetPlacementList below), as
+        // WorldView3DControl.Pipeline.cs does, so the capture hides and merges exactly what the 3D view does
+        // (FO4-PRECOMBINE R6b). Dispose clears it before the mesh cache and its archives are released.
+        if (context.Cache.Game == BethesdaGame.Fallout4)
+        {
+            context.Cache.SetCombinedArt(_meshes.CombinedArt);
+            _combinedArtRenderCache = context.Cache;
+        }
         _renderer = new ReferenceRenderer12(graphics.Gpu, graphics.Recorder, graphics.RingBuffer,
             graphics.RootSignature, graphics.DescriptorHeap, _meshes, graphics.DeletionQueue,
             context.Cache.Game, _overrides) { StreamingThrottled = false };
@@ -83,7 +98,8 @@ internal sealed class WorldReferenceNativeCapture12 : IDisposable
             var mesh = placement.BendableSplineMesh is { } generated
                 ? _meshes.GetOrUploadGenerated(graphics.Recorder.CommandList, generated, ref budget)
                 : _meshes.GetOrUpload(graphics.Recorder.CommandList, placement.ModelPath, ref budget,
-                    alternateTextures: placement.AlternateTextures, flamesOff: placement.FlamesOff);
+                    alternateTextures: placement.AlternateTextures, flamesOff: placement.FlamesOff,
+                    combinedGeometryOrigin: placement.CombinedGeometryOrigin);
             if (mesh is null)
             {
                 _missing.Add(placement.ModelPath);
@@ -139,6 +155,9 @@ internal sealed class WorldReferenceNativeCapture12 : IDisposable
     /// <summary>After the parent's GPU fence, stops render/decode producers before releasing their asset sources.</summary>
     public void Dispose()
     {
+        // First: the cache must never hold an art source over the archive set this disposal is about to close.
+        _combinedArtRenderCache?.SetCombinedArt(null);
+        _combinedArtRenderCache = null;
         if (_retirement is null)
         {
             _retirement = new RetiredResourceDisposal();

@@ -32,6 +32,7 @@ internal static class EsmFormIdPropertyRegistry
         "CloudsFormId",
         "CloseSoundFormId",
         "CombatStyleFormId",
+        "CombinedReferenceFormIds",
         "ConditionSpeakerFormId",
         "ConsumeSoundFormId",
         "CountdownSound",

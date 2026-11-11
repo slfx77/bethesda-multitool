@@ -325,6 +325,44 @@ internal static class NifK5SkyrimSeFixtures
         return builder.Build();
     }
 
+    /// <summary>
+    ///     The layout of <see cref="EmptyShapeScene" /> with a shape that DECLARES three vertices and one triangle but
+    ///     stores no vertex data (Data Size 0, then the BS 100 Particle Data Size 0; FO4-PRECOMBINE 3.30): 0 NiNode "Root"
+    ///     [1]; 1 BSTriShape "Shape" (shader 2); 2 BSLightingShaderProperty (texture set 3); 3 BSShaderTextureSet. With
+    ///     <paramref name="listPackedExtra" /> the shape's extra data list names block 4, a
+    ///     BSPackedCombinedSharedGeomDataExtra with no objects laid out at BS 100 as the engine reads it (F1): name (no
+    ///     string), vertex desc, two zero totals and a zero object count; F1's two BS 0x80 uints are absent below BS 128
+    ///     (nif.xml writes them unconditionally; no reader decodes this block).
+    /// </summary>
+    public static byte[] DataSizeZeroWithCountsScene(bool listPackedExtra = false)
+    {
+        var spec = new NifK4Lighting();
+        var builder = new NifTestFileBuilder(false, 100, 12);
+        var root = builder.AddString("Root");
+        var name = builder.AddString("Shape");
+        builder.AddBlock("NiNode", w => Node(w, root, [ShapeBlock], (0f, 0f, 0f)));
+        builder.AddBlock("BSTriShape", w =>
+        {
+            TriShapeHead(w, name, -1, ShaderBlock, -1, StaticAttributes, 1, 3, 0, listPackedExtra ? new[] { 4 } : null);
+            w.U32(0);
+        });
+        builder.AddBlock("BSLightingShaderProperty", w => Lighting(w, spec, 3));
+        builder.AddBlock("BSShaderTextureSet", w => NifTestBlockLayouts.TextureSet(w, spec.Slots));
+        if (listPackedExtra)
+        {
+            builder.AddBlock("BSPackedCombinedSharedGeomDataExtra", w =>
+            {
+                w.StringIndex(-1);
+                var descriptor = Descriptor(StaticAttributes);
+                w.U32((uint)descriptor).U32((uint)(descriptor >> 32));
+                w.U32(0).U32(0);
+                w.U32(0);
+            });
+        }
+
+        return builder.Build();
+    }
+
     /// <summary>A Skyrim SE stream whose only root is an NiControllerSequence (declined before any block decodes).</summary>
     public static byte[] AnimationStream()
     {
@@ -372,9 +410,9 @@ internal static class NifK5SkyrimSeFixtures
     ///     (ushort), Num Vertices (ushort), Data Size.
     /// </summary>
     private static void TriShapeHead(NifTestBlockWriter w, int name, int skin, int shader, int alpha, int attributes,
-        ushort triangles, ushort vertices, uint dataSize)
+        ushort triangles, ushort vertices, uint dataSize, int[]? extraData = null)
     {
-        NifTestBlockLayouts.ObjectNet(w, name);
+        NifTestBlockLayouts.ObjectNet(w, name, extraData);
         AvObject(w, (0f, 0f, 0f));
         w.F32s(1f, 1.5f, 0f, 2f);
         w.Ref(skin).Ref(shader).Ref(alpha);

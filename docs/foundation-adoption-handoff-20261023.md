@@ -1,6 +1,59 @@
 # BMT foundation adoption - current managed checkpoint
 
-## Canonical normalization-bound adoption — November 11, 2026
+## Fallout 4 placed worlds and current Windows delivery — November 11, 2026
+
+The current integration pins Shared `995eab2a41a41479f86880e8c8b49d989832f56b`.
+It admits native `render world` for a standalone original PC Fallout 4 full
+master without dependencies, using the existing terrain, atmosphere/material
+routes and [precombined geometry](formats/fallout4-precombined-geometry-20261029.md).
+XCRI-listed references use available combined art; unavailable art retains the
+individual-reference fallback. Selected physical-cell ownership survives spatial
+rebucketing. Selecting only a neighboring cell does not import the outside
+owner's entire combined mesh. Source records remain unchanged.
+
+The cache now invalidates old placement lists before publishing a new generation
+and verifies the installed array before publishing a spatial index. Malformed CSG
+vertex descriptors receive bounded refusal. Logical EOF validation uses the
+recorded source length, not page padding in a Windows mapping.
+
+Qualification applies to the 64-path frozen candidate based on BMT `7352ee21b`
+plus the exact Shared pin; the two inherited working paths remain unchanged:
+
+- Portable builds pass. The initial focused run retained 282 passing cases;
+  the corrected header suite passes all 29 cases. The 19 selected original-data
+  cases pass across the affected runs: CSG indexes, CDX cell/type keys, 825
+  precombined models, 250 transformed bounds checks, inline decoder comparisons,
+  and original CLI source admission. The CDX test correction masks the interior
+  flag, matching both independent scripts; every expected count remains unchanged.
+- One locked Full Windows publish passes with 22,429 warnings and zero errors
+  in 14m35.56s. The log contains 22,400 unique warning lines; these remain quality
+  debt, not an acceptance waiver. All nine owned assembly/PDB source checks,
+  published notices and CLI startup pass.
+- The original Stormhold PNG converts identically with the stock, rebuilt and
+  restored native image library. The stock library is restored. This is the
+  bounded published PNG replacement gate, not all-codec or Linux qualification.
+- An inspected 1920x1920 hardware capture of Commonwealth cell (7,-4), at21.5h,
+  draws2,159 placed objects with zero unresolved model paths in23.774s.
+  [Actual image](../TestOutput/resume-fo4-night-cli-20261111/placed-capture-cell-r1/commonwealth-21_5-placed-cell.png).
+  It shows the cell's buildings and combined art. A3x3 capture fails after42.159s
+  because source-read evidence is incomplete; no image was accepted for that run.
+  The current error does not distinguish history truncation from GPU receipt
+  completeness. That larger-region failure remains open.
+
+[Exact source freeze and portable logs](../TestOutput/resume-fo4-night-cli-20261111/placed-integration-r3/),
+[Windows qualification](../TestOutput/resume-fo4-night-cli-20261111/windows-delivery/qualify-r1/result.json),
+and [native replacement](../TestOutput/resume-fo4-night-cli-20261111/windows-delivery/native-r1/result.json)
+retain the full identities. Qualification SHA256 is
+`c119ad06694906265046cf91f31518b5d0372b7a29517de6cfb724418e61d658`.
+
+Remaining limitations: paged CSG reads are excluded from source-read receipts;
+first-bake filesystem probing needs measured performance work; diagnostic counters
+can race with obsolete bakes. Capture is orthographic and lacks sky, fog, shadows,
+placed lights and weather transitions. Explicit FO4 load orders and actor
+preparation remain unsupported. GUI acceptance, full rendering parity, Linux,
+local material binding and the remaining quality/release obligations remain open.
+
+## Prior canonical normalization-bound adoption — November 11, 2026
 
 BMT now records exact Shared `fee94feb96ec10d26d1966a4dcebf225fa032939`, following
 its qualified `765d29a9` FO4 terrain/material batch. The four Core production

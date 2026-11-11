@@ -55,8 +55,25 @@ internal sealed class WorldRenderCache : ITrackableResource
     private readonly BoundedDerivedCache<CellRecord, TextureWinnerGrid> _textureWinners =
         new(MaxDerivedCacheBytes);
 
-    // Running stats totals, maintained at the insertion sites so GetStats is O(1). Append-only for
-    // the session (nothing removes from these maps), so the counters never need a subtract path.
+    // Fallout 4 only (design FO4-PRECOMBINE R4R-02): the bounds centers of the references a cell's bake hid under
+    // its precombined art, installed with the cell's placement list (same lock, same generation, bytes counted in the
+    // same TrackInstalled call) and removed with it by SetCombinedArt. Read by CollectFramingCenters.
+    private readonly ConcurrentDictionary<CellRecord, Vector3[]> _combinedHiddenCenters =
+        new(ReferenceEqualityComparer.Instance);
+
+    // Guards the art source, its generation and every install or removal of a Fallout 4 cell WITH XCRI in
+    // _placements, _combinedHiddenCenters and _placementSpatialIndexes. Cells without XCRI never take it.
+    private readonly Lock _combinedArtLock = new();
+
+    private ICombinedArtSource? _combinedArt;
+
+    // Incremented by every change of the art source (under _combinedArtLock). A bake of a cell with XCRI reads it
+    // before it starts and installs its list only when it is unchanged at install time.
+    private long _combinedArtGeneration;
+
+    // Running stats totals, maintained at the insertion sites so GetStats is O(1). Only two paths
+    // subtract: the derived caches' evictions (TrackReleased) and SetCombinedArt's removal of the
+    // Fallout 4 cells with XCRI (TrackRemoved), each subtracting exactly what its install added.
     private long _trackedBytes;
     private long _trackedEntries;
 
@@ -120,6 +137,29 @@ internal sealed class WorldRenderCache : ITrackableResource
     ///     bake time so parent-gated effect meshes don't always draw.
     /// </summary>
     internal IReadOnlyCollection<uint>? XespDisabledRefs { get; set; }
+
+    /// <summary>
+    ///     Fallout 4's bUseCombinedObjects (design FO4-PRECOMBINE R10; the engine's compiled default 1, H5). Read at
+    ///     bake time: false bakes every Fallout 4 cell per reference. Changing it does not rebake a cell already baked
+    ///     (the later settings package adds that). Ignored for every other game.
+    /// </summary>
+    internal bool UseCombinedObjects { get; set; } = true;
+
+    /// <summary>
+    ///     Fallout 4's item-base set (the owning <see cref="WorldViewData.CombinedObjectItemBases" />, R6): a listed
+    ///     reference whose base is in it keeps its own 3D. Set once at LoadData, before any placement list is baked.
+    ///     Null exempts nothing.
+    /// </summary>
+    internal IReadOnlySet<uint>? CombinedObjectItemBases { get; set; }
+
+    /// <summary>
+    ///     The precombined art source the Fallout 4 bake gates its hide on (R6b), set through
+    ///     <see cref="SetCombinedArt" />. Null: no reference pipeline, so every Fallout 4 cell bakes per reference.
+    /// </summary>
+    internal ICombinedArtSource? CombinedArt => Volatile.Read(ref _combinedArt);
+
+    /// <summary>The R6b counters of this cache's Fallout 4 bakes; reset by every change of the art source.</summary>
+    internal CombinedArtCounters CombinedArtCounters { get; } = new();
 
     /// <summary>
     ///     Base-FormID → LIGH record. Set from <see cref="WorldViewData.LightsByFormId" /> before
@@ -220,12 +260,24 @@ internal sealed class WorldRenderCache : ITrackableResource
     ///     <c>ConcurrentDictionary.TryAdd</c>, which returns true for exactly one thread per key —
     ///     under a build race two threads construct, one installs, and only the installer counts.
     ///     Counting the loser would overstate the total by a whole product with nothing ever
-    ///     subtracting it (these maps are append-only for the session).
+    ///     subtracting it (these maps are append-only for the session, except the Fallout 4 cells
+    ///     with XCRI that <see cref="SetCombinedArt" /> removes through <see cref="TrackRemoved" />).
     /// </summary>
     private void TrackInstalled(long bytes)
     {
         Interlocked.Add(ref _trackedBytes, bytes);
         Interlocked.Increment(ref _trackedEntries);
+    }
+
+    /// <summary>
+    ///     Counterpart to <see cref="TrackInstalled" /> for <see cref="SetCombinedArt" />'s removals: subtracts
+    ///     exactly what one install added and ALWAYS decrements the entry count, because a zero-byte product (an
+    ///     empty placed-light list) is one entry too (unlike <see cref="TrackReleased" />, which skips it).
+    /// </summary>
+    private void TrackRemoved(long bytes)
+    {
+        Interlocked.Add(ref _trackedBytes, -bytes);
+        Interlocked.Decrement(ref _trackedEntries);
     }
 
     /// <summary>
@@ -342,7 +394,13 @@ internal sealed class WorldRenderCache : ITrackableResource
             return existing;
         }
 
-        var built = BuildPlacementList(cell);
+        // A Fallout 4 cell with XCRI bakes against the art source, so it installs under the art source's generation.
+        if (IsCombinedArtCell(cell))
+        {
+            return GetCombinedArtPlacementList(cell);
+        }
+
+        var built = BuildPlacementList(cell, out _);
         if (_placements.TryAdd(cell, built))
         {
             TrackInstalled((long)built.Length * Unsafe.SizeOf<RenderableReference>());
@@ -358,6 +416,196 @@ internal sealed class WorldRenderCache : ITrackableResource
         }
 
         return _placements[cell];
+    }
+
+    /// <summary>
+    ///     Publishes the precombined art source the Fallout 4 bake gates its hide on (design FO4-PRECOMBINE R6b, R4-4).
+    ///     A call with the instance already set does nothing. Otherwise, under one lock, it stores the instance,
+    ///     resets <see cref="CombinedArtCounters" /> (counters and logged-once flags), removes the placement list,
+    ///     hidden centers and spatial index of every cell with XCRI, then publishes the new generation. Removals
+    ///     subtract exactly what installs added; those cells bake again under the new source on their next use. Cells
+    ///     without XCRI keep their lists: nothing in them depends on the art source. Every caller is on the UI thread
+    ///     today (the reference pipeline's init and dispose); the generation check guards a later caller that races a
+    ///     bake.
+    /// </summary>
+    /// <param name="art">The new art source, or null (no reference pipeline).</param>
+    internal void SetCombinedArt(ICombinedArtSource? art)
+    {
+        lock (_combinedArtLock)
+        {
+            if (ReferenceEquals(_combinedArt, art))
+            {
+                return;
+            }
+
+            Volatile.Write(ref _combinedArt, art);
+            CombinedArtCounters.Reset();
+
+            foreach (var cell in _placements.Keys)
+            {
+                if (!IsCombinedArtCell(cell) || !_placements.TryRemove(cell, out var list))
+                {
+                    continue;
+                }
+
+                var listBytes = (long)list.Length * Unsafe.SizeOf<RenderableReference>();
+                if (_combinedHiddenCenters.TryRemove(cell, out var centers))
+                {
+                    listBytes += (long)centers.Length * Unsafe.SizeOf<Vector3>();
+                }
+
+                TrackRemoved(listBytes);
+                // The install counted the cell's placed-light list as its own entry; the entry stays in
+                // _placedLights (the rebake assigns the same content) and is counted again by that install.
+                if (_placedLights.TryGetValue(cell, out var lights))
+                {
+                    TrackRemoved((long)lights.Count * Unsafe.SizeOf<PlacedLight>());
+                }
+            }
+
+            foreach (var cell in _placementSpatialIndexes.Keys)
+            {
+                if (IsCombinedArtCell(cell) && _placementSpatialIndexes.TryRemove(cell, out var index))
+                {
+                    TrackRemoved(index.EstimatedBytes);
+                }
+            }
+
+            // A reader cannot observe the new generation while an old placement list remains installed.
+            Interlocked.Increment(ref _combinedArtGeneration);
+        }
+    }
+
+    /// <summary>
+    ///     The framing centers of a cell for the initial interior camera (design FO4-PRECOMBINE C-06, R4R-02): the bounds
+    ///     center of every entry of <see cref="GetPlacementList" /> that is not precombined art, then the centers of the
+    ///     references the bake hid under the art. The result is the set of centers the cell's per-reference bake has,
+    ///     whatever <see cref="UseCombinedObjects" /> and the art source say. It probes no key, changes no counter and
+    ///     logs nothing; a cell already baked costs one dictionary read (two with XCRI).
+    /// </summary>
+    /// <param name="cell">The cell.</param>
+    /// <param name="destination">Receives the centers; not cleared.</param>
+    internal void CollectFramingCenters(CellRecord cell, List<Vector3> destination)
+    {
+        ArgumentNullException.ThrowIfNull(cell);
+        ArgumentNullException.ThrowIfNull(destination);
+        var placements = GetPlacementList(cell);
+        foreach (var placement in placements)
+        {
+            if (!placement.IsCombinedArt)
+            {
+                destination.Add(placement.BoundsCenter);
+            }
+        }
+
+        if (!IsCombinedArtCell(cell))
+        {
+            return;
+        }
+
+        lock (_combinedArtLock)
+        {
+            // The centers belong to the list just read only while that list is still the installed one.
+            if (_placements.TryGetValue(cell, out var installed) && ReferenceEquals(installed, placements) &&
+                _combinedHiddenCenters.TryGetValue(cell, out var hidden))
+            {
+                destination.AddRange(hidden);
+            }
+        }
+    }
+
+    private bool IsCombinedArtCell(CellRecord cell)
+    {
+        return Game == BethesdaGame.Fallout4 && cell.CombinedMeshKeys is not null;
+    }
+
+    /// <summary>
+    ///     <see cref="GetPlacementList" /> for a Fallout 4 cell with XCRI: the bake reads the generation before it
+    ///     starts, and installs its list (with its hidden centers) under the art lock only when the generation is
+    ///     unchanged; otherwise it discards the list and bakes again, so a bake that raced a change of the art source
+    ///     can never leave a stale list behind.
+    /// </summary>
+    private RenderableReference[] GetCombinedArtPlacementList(CellRecord cell)
+    {
+        while (true)
+        {
+            var generation = Interlocked.Read(ref _combinedArtGeneration);
+            var built = BuildPlacementList(cell, out var hiddenCenters);
+            lock (_combinedArtLock)
+            {
+                if (_placements.TryGetValue(cell, out var raced))
+                {
+                    return raced;
+                }
+
+                if (generation != Interlocked.Read(ref _combinedArtGeneration))
+                {
+                    continue;
+                }
+
+                _placements[cell] = built;
+                var listBytes = (long)built.Length * Unsafe.SizeOf<RenderableReference>();
+                if (hiddenCenters is not null)
+                {
+                    _combinedHiddenCenters[cell] = hiddenCenters;
+                    listBytes += (long)hiddenCenters.Length * Unsafe.SizeOf<Vector3>();
+                }
+
+                TrackInstalled(listBytes);
+                if (_placedLights.TryGetValue(cell, out var lights))
+                {
+                    TrackInstalled((long)lights.Count * Unsafe.SizeOf<PlacedLight>());
+                }
+
+                return built;
+            }
+        }
+    }
+
+    /// <summary>
+    ///     Builds a Fallout 4 XCRI cell's index outside the art lock, then publishes it only while both its generation
+    ///     and exact source placement array remain current. An invalidated array cannot become a current index.
+    /// </summary>
+    private ReferencePlacementSpatialIndex GetCombinedArtSpatialIndex(CellRecord cell)
+    {
+        while (true)
+        {
+            var generation = Interlocked.Read(ref _combinedArtGeneration);
+            var placements = GetPlacementList(cell);
+            var mine = ReferencePlacementSpatialIndex.Build(placements);
+            if (TryPublishCombinedArtSpatialIndex(cell, generation, placements, mine) is { } published)
+            {
+                return published;
+            }
+        }
+    }
+
+    /// <summary>Publishes a completed index only if its borrowed placement array is still the installed generation.</summary>
+    /// <param name="cell">The Fallout 4 cell with XCRI whose index was built.</param>
+    /// <param name="generation">The generation observed before obtaining its placement list.</param>
+    /// <param name="placements">The exact immutable placement array used to build the index.</param>
+    /// <param name="built">The completed index over that array; no source ownership is transferred.</param>
+    /// <returns>The installed current index, or null when the caller must discard its build and retry.</returns>
+    internal ReferencePlacementSpatialIndex? TryPublishCombinedArtSpatialIndex(CellRecord cell, long generation,
+        RenderableReference[] placements, ReferencePlacementSpatialIndex built)
+    {
+        lock (_combinedArtLock)
+        {
+            if (_placementSpatialIndexes.TryGetValue(cell, out var raced))
+            {
+                return raced;
+            }
+
+            if (generation != Interlocked.Read(ref _combinedArtGeneration) ||
+                !_placements.TryGetValue(cell, out var installed) || !ReferenceEquals(installed, placements))
+            {
+                return null;
+            }
+
+            _placementSpatialIndexes[cell] = built;
+            TrackInstalled(built.EstimatedBytes);
+            return built;
+        }
     }
 
     /// <summary>
@@ -393,8 +641,14 @@ internal sealed class WorldRenderCache : ITrackableResource
         List<RenderableReference> destination,
         float ringRadius = 0f)
     {
-        if (!_placementSpatialIndexes.TryGetValue(cell, out var index))
+        if (!_placementSpatialIndexes.TryGetValue(cell, out var index) && IsCombinedArtCell(cell))
         {
+            // A Fallout 4 cell with XCRI: installed under the art source's generation, as its list is.
+            index = GetCombinedArtSpatialIndex(cell);
+        }
+        else if (index is null)
+        {
+            // Every other cell, as before.
             var mine = ReferencePlacementSpatialIndex.Build(GetPlacementList(cell));
             if (_placementSpatialIndexes.TryAdd(cell, mine))
             {
@@ -411,8 +665,9 @@ internal sealed class WorldRenderCache : ITrackableResource
         return index.Count;
     }
 
-    private RenderableReference[] BuildPlacementList(CellRecord cell)
+    private RenderableReference[] BuildPlacementList(CellRecord cell, out Vector3[]? hiddenCenters)
     {
+        hiddenCenters = null;
         var placements = cell.PlacedObjects;
         var categoryIndex = CategoryIndex;
         var alternateTextureIndex = AlternateTextureIndex;
@@ -429,6 +684,13 @@ internal sealed class WorldRenderCache : ITrackableResource
         Dictionary<(uint BaseFormId, uint SwapFormId), AlternateTextureSet?>? mergedSwapSets = null;
         var built = new List<RenderableReference>(placements.Count);
         List<PlacedLight>? placedLights = null;
+        // Fallout 4 precombined art (design FO4-PRECOMBINE R6, R6b, R8): null for every other game, for a cell
+        // without XCRI, with the setting off, and wherever BMT cannot draw the art (the cell bakes per reference).
+        // The art source is read ONCE here, at the start of the bake.
+        var combined = Game == BethesdaGame.Fallout4 && UseCombinedObjects
+            ? Fallout4CombinedObjectPolicy.BeginCell(cell, CombinedObjectItemBases, CombinedArt, CombinedArtCounters)
+            : null;
+        List<Vector3>? combinedHiddenCenters = null;
         foreach (var p in placements)
         {
             var xespDisabled = XespDisabledRefs?.Contains(p.FormId) == true;
@@ -451,6 +713,19 @@ internal sealed class WorldRenderCache : ITrackableResource
                 if (ActorCatalog?.Resolve(p) is { } actor &&
                     RenderableReference.TryBuildActor(p, actor, category, xespDisabled, Game) is { } actorReference)
                     built.Add(actorReference);
+                continue;
+            }
+
+            // A reference the engine draws through its cell's precombined art (R6) where BMT draws that art (R6b): it
+            // leaves the list. Its bounds feed its key's renderable (R8) and its center the interior framing.
+            if (combined is not null && combined.Hides(p))
+            {
+                if (RenderableReference.TryBuild(p, category, null, xespDisabled, Game) is { } hiddenBounds)
+                {
+                    combined.AddHiddenBounds(p.FormId, hiddenBounds.BoundsCenter, hiddenBounds.BoundsRadius);
+                    (combinedHiddenCenters ??= []).Add(hiddenBounds.BoundsCenter);
+                }
+
                 continue;
             }
 
@@ -525,6 +800,13 @@ internal sealed class WorldRenderCache : ITrackableResource
             var renderable = RenderableReference.TryBuild(
                 p, category, alternateTextures, xespDisabled, Game);
             if (renderable.HasValue) built.Add(renderable.Value);
+        }
+
+        // One renderable per drawn mesh key, at its mesh origin (R8); the sort below places them.
+        if (combined is not null)
+        {
+            combined.AppendRenderables(GameProfiles.CellWorldSizeOrDefault(Game), built);
+            hiddenCenters = combinedHiddenCenters?.ToArray();
         }
 
         _placedLights[cell] = placedLights is { Count: > 0 }

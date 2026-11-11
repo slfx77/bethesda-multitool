@@ -114,6 +114,13 @@ internal sealed partial class WorldViewData
     /// </summary>
     public OblivionFlameForms? FlameForms { get; init; }
 
+    /// <summary>
+    ///     Fallout 4's item-base set (design FO4-PRECOMBINE R6, <c>Fallout4CombinedObjectPolicy.BuildItemBaseIndex</c>):
+    ///     the bases whose placed references keep their own 3D although a cell's XCRI lists them. Handed to the render
+    ///     cache's per-cell bake. Null in every other game.
+    /// </summary>
+    public IReadOnlySet<uint>? CombinedObjectItemBases { get; init; }
+
     public required Dictionary<uint, PlacedObjectCategory> CategoryIndex { get; init; }
     public required FormIdResolver Resolver { get; init; }
     public required List<PlacedReference> MapMarkers { get; init; }

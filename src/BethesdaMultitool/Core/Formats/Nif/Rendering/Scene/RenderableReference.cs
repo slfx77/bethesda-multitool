@@ -56,8 +56,18 @@ internal readonly record struct RenderableReference(
     uint? ExternalEmittanceFormId = null,
     // Oblivion REFR header bit 7 (Turn Off Fire): Load3D detaches the FlameNodes' flames instead of attaching them
     // (design OB-FIRE2 R1). A mesh-cache variant of its own, folded into MeshId; false in every other game.
-    bool FlamesOff = false)
+    bool FlamesOff = false,
+    // Fallout 4 precombined art (design FO4-PRECOMBINE R8): one renderable per drawn XCRI mesh key of a cell, FormId
+    // and BaseFormId 0, its world matrix the translation by the key's mesh origin. The decode stores every vertex
+    // about that origin (CombinedGeometryOrigin). False for every placed reference.
+    bool IsCombinedArt = false)
 {
+    /// <summary>
+    ///     The mesh origin a precombined renderable's geometry is stored about (R8: the world matrix's translation), or
+    ///     null for every other renderable. The mesh cache keys and decodes a precombined NIF by it.
+    /// </summary>
+    internal Vector3? CombinedGeometryOrigin => IsCombinedArt ? WorldMatrix.Translation : null;
+
     /// <summary>
     ///     Cull-sphere radius (world units) used for a reference whose base record has NO OBND, until its
     ///     mesh first resolves and supplies true bounds. Sized to one exterior cell (4096) so it comfortably

@@ -324,14 +324,17 @@ public sealed partial class WorldView3DControl
     {
         // Prefer the render cache's resolved world-space placements; fall back to the raw record
         // origins when the cell has not been baked yet. Radii are read for the extent only.
+        // The centers are the per-reference bake's (FO4-PRECOMBINE 3.29): a Fallout 4 cell's precombined renderables are
+        // left out and the references they hide are kept, so the initial interior camera does not depend on the art
+        // source. For every other game they are the placement list's own centers.
         var origins = new List<Vector3>();
-        var placements = _data?.RenderCache?.GetPlacementList(interior);
-        if (placements is { Length: > 0 })
+        var framingCenters = new List<Vector3>();
+        _data?.RenderCache?.CollectFramingCenters(interior, framingCenters);
+        foreach (var c in framingCenters)
         {
-            foreach (var placement in placements)
+            if (float.IsFinite(c.X) && float.IsFinite(c.Y) && float.IsFinite(c.Z))
             {
-                var c = placement.BoundsCenter;
-                if (float.IsFinite(c.X) && float.IsFinite(c.Y) && float.IsFinite(c.Z)) origins.Add(c);
+                origins.Add(c);
             }
         }
 

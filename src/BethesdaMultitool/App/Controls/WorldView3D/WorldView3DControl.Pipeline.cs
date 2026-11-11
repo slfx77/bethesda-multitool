@@ -17,6 +17,13 @@ public sealed partial class WorldView3DControl
     private string? _referencePipelineInitError;
 
     /// <summary>
+    ///     The render cache this pipeline published its Fallout 4 precombined art source to (FO4-PRECOMBINE 3.29), or
+    ///     null. Remembered rather than read from <c>_data</c>: <c>LoadData</c> assigns the next world's data before it
+    ///     retires this pipeline, and the old world's cache must not keep a source over a disposed archive set.
+    /// </summary>
+    private WorldRenderCache? _combinedArtRenderCache;
+
+    /// <summary>
     ///     Collects texture-BSA paths from the primary data file plus every Load Order entry.
     ///     Each unique parent directory is globbed once (so a load order with 5 ESMs in the same
     ///     Data folder doesn't issue 5 identical filesystem scans). The result preserves Load
@@ -198,6 +205,15 @@ public sealed partial class WorldView3DControl
                     : null,
                 // Oblivion's FlameNode STAT table (null elsewhere): placed hosts attach their flames (OB-FIRE2).
                 flameForms: data.FlameForms);
+            // Fallout 4 precombined art (FO4-PRECOMBINE R6b): the bake hides a listed reference only where this
+            // pipeline can draw what replaces it. Published before the worldspace selection bakes its first cell, so a
+            // normal load rebakes nothing; a new source (an asset refresh) rebakes the cells with XCRI.
+            if (data.Game == Core.Games.BethesdaGame.Fallout4)
+            {
+                data.RenderCache.SetCombinedArt(_referenceMeshCache12.CombinedArt);
+                _combinedArtRenderCache = data.RenderCache;
+            }
+
             _references = new BethesdaMultitool.Core.Formats.Nif.Rendering.D3D12.ReferenceRenderer12(
                 _gpu12, _commandRecorder12, _ringBuffer12, _rootSignature12,
                 _cbvSrvUavHeap12, _referenceMeshCache12, _deletionQueue12, data.Game,
@@ -270,6 +286,11 @@ public sealed partial class WorldView3DControl
     /// <summary>Releases every resource owned by the placed-object pipeline in safe order.</summary>
     private void DisposeReferencePipeline()
     {
+        // First: the bake must never probe an archive set this disposal is about to close. Clearing the source also
+        // drops the baked lists of the cells with XCRI, so they bake per reference until a new source is set.
+        _combinedArtRenderCache?.SetCombinedArt(null);
+        _combinedArtRenderCache = null;
+
         if (_referenceMeshCache12 is not null || _referenceTextureCache12 is not null)
         {
             _commandRecorder12?.WaitForGpuIdle();

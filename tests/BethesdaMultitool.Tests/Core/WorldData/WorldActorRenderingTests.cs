@@ -96,6 +96,53 @@ public sealed class WorldActorRenderingTests
         Assert.False(actor.IsInitiallyDisabled);
     }
 
+    /// <summary>
+    ///     A source without an actor catalog (a standalone Fallout 4 capture, FO4-PRECOMBINE rider R-b) still builds the
+    ///     capture cache: every ACHR bakes to nothing and placed geometry is unaffected. With a catalog nothing changes:
+    ///     the cache holds that catalog and draws the actor beside the wall. Near misses: the catalog's
+    ///     ArgumentNullException kept (the null build throws), the catalog not stored (no actor in the first list), a
+    ///     bake that gives up without a catalog (no wall in the second list), and the removal of the other two null
+    ///     checks (a NullReferenceException instead of the named ArgumentNullException).
+    /// </summary>
+    [Fact]
+    public void CaptureCacheWithoutActorCatalogDrawsPlacedGeometryOnly()
+    {
+        using var fixture = new ActorFixture("NPC_", false);
+        var catalog = fixture.Build();
+        var actor = new PlacedReference
+        {
+            FormId = 0x02000900, BaseFormId = 0x02000800, RecordType = "ACHR",
+            X = 100, Y = 200, Z = 300, ModelPath = @"characters\skeleton.nif"
+        };
+        var wall = new PlacedReference
+        {
+            FormId = 0x02000902, BaseFormId = 0x02000700, RecordType = "REFR",
+            X = 10, Y = 20, Z = 30, ModelPath = @"architecture\wall.nif"
+        };
+        var cell = new CellRecord { FormId = 0x02001000, PlacedObjects = [actor, wall] };
+        var world = new WorldspaceRecord { FormId = 0x200, Cells = [cell] };
+        var records = new RecordCollection { Cells = [cell], Worldspaces = [world] };
+
+        var withCatalog = WorldMapOverlayBuilder.BuildCaptureCache(records, world, catalog);
+        Assert.Same(catalog, withCatalog.ActorCatalog);
+        var both = withCatalog.GetPlacementList(cell);
+        Assert.Equal([0x02000900u, 0x02000902u], both.Select(r => r.FormId).Order().ToArray());
+        Assert.Equal(Assert.Single(catalog.Actors).CacheKey,
+            Assert.Single(both, reference => reference.FormId == actor.FormId).ModelPath);
+
+        var withoutCatalog = WorldMapOverlayBuilder.BuildCaptureCache(records, world, null);
+        Assert.Null(withoutCatalog.ActorCatalog);
+        var placed = Assert.Single(withoutCatalog.GetPlacementList(cell));
+        Assert.Equal(wall.FormId, placed.FormId);
+        Assert.Equal(wall.ModelPath, placed.ModelPath);
+
+        // The record view and the world are still required.
+        Assert.Throws<ArgumentNullException>("semantic",
+            () => WorldMapOverlayBuilder.BuildCaptureCache(null!, world, null));
+        Assert.Throws<ArgumentNullException>("world",
+            () => WorldMapOverlayBuilder.BuildCaptureCache(records, null!, null));
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

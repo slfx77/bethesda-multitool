@@ -1,0 +1,523 @@
+# Fallout 4 precombined geometry: XCRI, the _OC.NIF files, Geometry.csg and the hide rule
+
+## 1. Scope, builds and what was verified
+
+2026-10-29 (investigation and verification); BMT's implementation designed 2026-11-11 (design revision 4a) and landed
+with this document. Package and receipts: `TestOutput/re-wave-20261029-newgen/FO4-PRECOMBINE/` (`re/REPORT.txt`,
+`verify/VERDICT.md` and its JSON files, `design/DESIGN.md` with one script and one JSON file per measurement,
+`review/design/`, `review/design-r3/`, `review/design-r4/`, `package/`).
+
+Builds:
+- **A**: the 2019 symbol exe `Sample/DebugSymbols/Fallout 4 (PC)/Fallout4.exe`, 1.10.155.0, with its PDB; image base
+  0x140000000. Every address below without a prefix is in A.
+- **S**: the Steam exe, 1.11.240.0, no PDB, code not encrypted.
+- **Data**: the Steam 1.11.240 install: Fallout4.esm (330,776,576 B), DLCCoast.esm (74,565,260 B), the six
+  `* - Geometry.csg` and six `*.cdx` files, `Fallout4 - Meshes.ba2`, `Fallout4 - MeshesExtra.ba2` (1,377,740,102 B)
+  and the DLC `* - Main.ba2`.
+
+An investigator read A and S with capstone and measured the data; an independent verifier wrote its own capstone and
+unicorn rigs and data readers and graded every claim. CONFIRMED: H1, H2, H5, H7, F1, F2, F3, F4, F5, E1 and B1, plus
+three report items (H9, N1, C0). PARTIAL: H3, H8, A1, E2, E3 and E4, used only in the part the verdict confirms.
+Eleven verifier corrections (K1 to K11) overrule the report. The designer's own counts (D1 to D30) are Measured by
+standard-library scripts that read single archive entries or single records by offset; the design reviewers' reads and
+sweep are marked Reviewer-Read and Reviewer-Measured. None of the designer's or reviewers' figures carries an engine rule
+alone.
+
+Labels: Read, Emulated, Measured, Inferred, Assumed, Open.
+
+The verified cells: 0000E095 (Financial22Ext, Commonwealth (7, -4), the exterior with the most keys, 138, among 4,287
+exterior and 313 interior XCRI cells: C0), 0000E059 (exterior), 0003B6ED and 00084A59 (interiors).
+
+## 2. The hide rule (H1, H2, H5, Read)
+
+A placed reference gets no 3D of its own exactly when its cell's ExtraCombinedRefs (built from the cell's XCRI) lists
+its FormID, unless the reference is an actor or its base is an inventory item. There is no enable-parent, scale or XPRI
+test.
+
+- **IsCombinedObjectRef** (0x1403B34B0..0x1403B3575; S 0x1404C9520, shape ratio 0.952): returns 0 when the byte
+  bUseCombinedObjects+8 (0x1436E9C00) is 0. Else it takes extra 0xC5 from cell+0x48, computes BSCRC32 of the FormID at
+  ref+0x14, probes CombinedRefIDMap and returns 1 only on a key match.
+- **CheckRefWants3D** (0x1403B5980..0x1403B5AE0; the cell in rcx, the reference in rdx; S 0x1404CBB20, shape ratio
+  0.970): a null reference, flag 0x800 or flag 0x20 gives 0 (before the combined test). Form type 0x41 (ACHR) takes the
+  actor path, which never calls IsCombinedObjectRef. Otherwise ContainerCanHoldForm(base at ref+0xE0): true (an item)
+  skips the combined test; false in a non-null cell gives 0 when IsCombinedObjectRef is 1. Under pPlayer+0xE00 bit 4,
+  items and references with instance data, a linked ref or a teleport get no 3D either (K10).
+- **The item types.** ContainerCanHoldType (jump table 0x14014F1E0) is 1 only for form types 0x1A, 0x1D, 0x1E, 0x21,
+  0x22, 0x23, 0x2B, 0x2C, 0x2F, 0x30, 0x32, 0x36, 0x38 and 0x8F. The PDB's ENUM_FORM_ID (Designer-Read) names them
+  SCRL, ARMO, BOOK, INGR, LIGH, MISC, WEAP, AMMO, KEYM, ALCH, NOTE, SLGM, LVLI and COBJ (36 is STAT, 37 SCOL, 51 PROJ,
+  65 ACHR). The Steam exe's copies are Inferred equal.
+- **LIGH and PROJ (Reviewer-Read, not independently verified).** ContainerCanHoldForm (0x14014F290, S 0x14030E570):
+  null gives 0; a non-null result of vfunc +0x190 recurses on that result's +0xE0; a LIGH gives bit 1 of the dword at
+  +0x154; a PROJ gives bit 6 of the dword at +0xC0; every other type gives ContainerCanHoldType. The generated schema
+  names those bits LIGH DATA "Can be Carried" and PROJ DNAM "Can Be Picked Up"; that the engine fields are those record
+  flags is Inferred. 0 retail XCRI references have a LIGH or PROJ base.
+- **The setting.** `.data` 0x1436E9BF8 = {vtable, 1, "bUseCombinedObjects:General"} and 0x1436E9C10 = {.., 1,
+  "bAllowPluginPreCalcDataWipe:General"}, the same in S. bUseCombinedObjects has the compiled default 1 in both exes
+  and 12 readers of +8 in A (K3). No shipped INI or My Games INI sets either setting (Measured).
+- **Census (H2's control).** "Hide every XCRI reference" differs from the read test on 0 references: 1,875 in 0000E095,
+  3,621 in 00084A59, 0 of 959,238 over Fallout4.esm.
+- **Partial (H3).** Of the 14 CheckRefWants3D call sites, UpdateReference3D+0x107 skips the 3D load when the gate returns
+  0 (Read); whether a run-time enable reaches it is Open.
+- **The wipe (H8, partial).** ClearPreCalcedData re-adds the combined references only when bAllowPluginPreCalcDataWipe
+  is set; a null record form also triggers it (K4); its final store `mov dword [cell+0xEC], 0` zeroes both VISI (+0xEC)
+  and the PCMB date (+0xEE) (K11). The load pass that calls it is Open.
+
+## 3. XCRI (H7, Read and Measured)
+
+ExtraDataList::Load (0x14008302F..0x1400831FE; S 0x140276DBC `cmp si, 0x72`): u32 m, u32 n, then m u32 mesh keys, then
+n DWORDS (not n pairs). r15 indexes the dwords from u32[2 + m] while r15 < n; each step reads a reference
+(dw[r15++]) and then a mesh key (dw[r15++]) when the word at TESFile+0x2B0 is at least 0x72, else key 0. It is taken
+when the wipe setting is set, else only from a master.
+
+- **Layout (K1).** 4,600 of 4,600 retail XCRI subrecords tile as 8 + 4m + 4n; the pairs layout 8 + 4m + 8n fits 0.
+- **The version word (Inferred).** Whether the word H7 tests is the current record's form version or the file's is not
+  stated by the verdict. BMT takes the CELL record header's form version. Retail cannot discriminate: every XCRI record
+  of Fallout4.esm and the DLC plugins is form version 131.
+- **FormIDs.** The references are stored file-local, like the cell's own REFR FormIDs: DLCCoast.esm's 211,198 pairs
+  carry file index 01 on 189,264 and 00 on 21,934 (Measured, D13). How the engine maps them into load-order space is not
+  read (Inferred to be the cell's own mapping).
+- **Mesh keys** carry flag bits 31 and 30 as stored; the NIF name keeps them (section 6).
+
+Census of Fallout4.esm (D5, D24, Measured): 4,600 XCRI cells, 120,319 keys, 959,238 pairs; no cell has an empty key or
+pair list; no reference repeats inside one cell's pairs and none is listed by two cells.
+- 120,294 listed keys have their `_OC.NIF` in Fallout4 - MeshesExtra.ba2. The other 25 are exactly the 25 keys no pair
+  names; one of them (cell 0000D886, key 32B39DA3) has a NIF in a DLC archive root.
+- 294 pairs in 187 cells name a key their cell's list lacks: 221 distinct (cell, key), 41 pairs with key 0. No archive of
+  the install holds a NIF of any of those names. Of the 292 references found, 245 have no instance of their cell's art
+  at their position and 47 share their position with another listed reference (control: 63,596 of 65,411, 97.2%, of
+  the same cells' references whose key IS listed have one; D25, a position test, no triangle compared).
+- 177 listed references live in world persistent cells (167 in 00018AA2, 6 in 000ADF78, 4 in 00000FEF; K2); on all
+  177 the listing cell's grid is floor(position / 4096) (D4). AssignPersistentRefsToCell (0x140495AF0, Designer-Read)
+  adds a world persistent reference to its grid cell's list; which cell the callers then pass to CheckRefWants3D is not
+  traced. One listed reference record is missing.
+- The 93 `_OC.NIF` of MeshesExtra that no listed key names belong to no cell with XCRI.
+
+The DLC plugins (D13, D26; each has the one master Fallout4.esm; DLCworkshop02 has no XCRI and no `_OC.NIF`):
+
+| plugin | XCRI cells (own / override) | keys | pairs | key NIF in own archive / MeshesExtra only / nowhere | references naming a key without NIF | pairs with an unlisted key |
+|---|---|---|---|---|---|---|
+| DLCRobot.esm | 116 (4 / 112) | 5,756 | 65,761 | 2,554 / 3,202 / 0 | 0 | 11 |
+| DLCworkshop01.esm | 3 (3 / 0) | 27 | 72 | 27 / 0 / 0 | 0 | 0 |
+| DLCCoast.esm | 1,499 (1,219 / 280) | 32,162 | 211,198 | 28,983 / 3,171 / 8 | 2 | 115 |
+| DLCworkshop03.esm | 73 (1 / 72) | 3,414 | 24,881 | 1,575 / 1,839 / 0 | 0 | 3 |
+| DLCNukaWorld.esm | 1,172 (1,021 / 151) | 25,585 | 183,838 | 23,043 / 2,015 / 527 | 2,435 | 55 |
+
+**Cells whose keys have no art in the game's own data.** The keys without a NIF anywhere sit in whole cells: 16 cells of
+Fallout4.esm (38 references), 6 of DLCCoast.esm (13: the exterior cells 010201D9 and 010201DB, one key and one reference
+each, and four master cells whose six keys no pair names) and 9 of DLCNukaWorld.esm (2,435: the interiors
+DLC04WWMineCart01OLD 01052898 and DLC04WWMineCart01OLDDUPLICATE000 01052910, 260 keys and 1,214 references each, and
+seven exterior cells of world 0100290F with one key and one reference each), each plugin read alone. What the engine
+does when a listed key's NIF is missing is not read; H1 hides the references without looking at the art.
+
+## 4. The precombined NIF (F1, F2, F3, N1, Read and Measured)
+
+Every `_OC.NIF` is BS 130. Every shape is a BSTriShape or BSMeshLODTriShape with Data Size 0 that carries exactly one
+BSPackedCombinedSharedGeomDataExtra in its extra data list; it sits at depth 2 under two identity NiNodes, with identity
+rotation and scale 1 on 721,444 of 721,444 shapes (its translation is exactly zero on 3); no shape has the hidden flag,
+a skin or a name (D1, D3). The five DLC archives: 56,182 `_OC.NIF`, 347,267 shapes, the same layout (RM1,
+Reviewer-Measured).
+
+**BSPackedCombinedSharedGeomDataExtra** (LoadBinary 0x142845AC0 = S 0x1421EB790, vtable slot 27), in this order:
+1. NiExtraData.
+2. u64 vertex desc, u32 total vertices, u32 total primitives.
+3. From BS 0x80: two u32 (fExtraLeafAnimDatas by the PDB name; nif.xml's Unknown Flags 1 and 2; meaning Open).
+4. u32 N, then N (u32 file hash, u32 offset): one per object.
+5. Per object: u32 vertices, a u32 read and never used (nif.xml's LOD Levels), three (u32 primitives, u32 index
+   offset), u32 M, then M instances of [BS >= 0x7B: f32 LookupScale] NiTransform [BS >= 0x7E: NiBound], then a u64
+   vertex desc.
+
+LOD offsets are in u16 index units. Each object's desc, vertex count and sum of primitives go to
+BSStaticTriShapeDB::Demand. Every block is consumed to its exact size (1,029 of 1,029 in 0000E095 and 1,356 of 1,356 in
+00084A59), and every object's desc, vertex count and 3 x the sum of its primitives equal its `.csg` record (2,034 of
+2,034 and 3,100 of 3,100). Over all 120,387 base NIFs (D1, D10): 366,160 BSTriShape and 355,284 BSMeshLODTriShape; Num
+Vertices = the extra's total = the sum of verts x M and Num Triangles = the sum of prims x M on all 721,444; the
+largest total is 65,533 vertices; every shape's objects share one desc and the shape desc adds Full_Precision 0x400
+(0x41B over 0x1B on 398,047 shapes, 0x43B over 0x3B on 323,397); a BSMeshLODTriShape's three stored LOD sizes equal
+the instance-weighted sums on 355,284 of 355,284 (without M: 255,949, and 0 of the 99,335 shapes in which some object
+has M > 1); no plain BSTriShape has an object with prims[0] = 0. 169,989 objects are LOD2-only.
+
+**Placement (F2).** NiMatrix3::LoadBinary (0x141B92AF0) stores file float f[r + 3c] at memory [r][c]. TransformPoint
+(0x141B8F870) computes out_c = sum over r of m[r][c] p_r, multiplies by the scale and adds the translation, in float32
+SSE. So an instance vertex is
+
+    w = s (F p) + t,   F row c = f[3c .. 3c + 2]
+
+with F the nine file floats. The vertex lambda (0x142846A50) rotates normal, tangent and bitangent by F with no scale.
+**The matrix sentence:** F's nine file floats are column-vector rows (as a System.Numerics row-vector matrix,
+M[r][c] = f[3c + r], as a NiAVObject rotation reads); Fallout 76's BSDistantObjectInstancedNode Matrix44 file order is
+already row-vector rows (M[r][c] = m[4r + c]). The two file orders are transposes of each other as row-vector matrices:
+never share the readers, and never "fix" one to match the other.
+
+**The stored shape translation (F3).** BuildTriShapeData subtracts the merged local bound center from every float3
+position (0x142843E30..0x142843E73) and writes the center into the shape's local translation (+0x60/+0x64/+0x68; the
+radius to +0x12C). So the stored shape translation never places a vertex: adding it matches 0 vertices.
+
+**Triangle order.** BuildTriShapeData (0x142843CF8..0x142843DF7, Reviewer-Read) wraps a walk of a hash map in a counter
+k = 0..2, so the index segments are LOD-major; inside a segment the objects come in the map's slot order. The segment
+boundaries are Measured (D1, D10).
+
+**Instances store no reference ID** (E4, Read): an instance is LookupScale, NiTransform and NiBound only.
+
+**The attach (A1, partial).** The parent selection and its fallbacks are Read: most interior keys name no form, and
+AttachCombinedObjectArt then falls back to CombinedObjectNode, or to no parent and the always-render path (K5). The
+art sits at world coordinates in four cells (Measured). What child 9 is, the clone node transforms and the bit-31
+consumer are Open.
+
+**The verifier's agreement, both directions (E2, the confirmed part).** Precombined LOD0 triangles matched by the listed
+references' own placed meshes (an order-invariant key): 321,623 of 321,798 (0000E095; the residual 175 triangles of
+one NIF all lie within 1e-2, float rounding at |coordinate| 33,178 to 33,570, K6), 326,902 of 326,902 (0000E059),
+2,134,445 of 2,134,445 (0003B6ED) and 680,900 of 680,900 (00084A59). The other way, the listed references' LOD0
+triangles covered are the same counts of 322,230 / 327,046 / 2,135,453 / 681,092: 607 / 144 / 1,008 / 192 LOD0
+triangles of listed references (0.19% / 0.04% / 0.05% / 0.03%) have no precombined counterpart. That the game hides
+them too is Inferred.
+
+**What changes in a cell (E3, the confirmed part).** References with geometry fall from 1,777 to 57 (0000E095), 1,877
+to 106 (0000E059), 3,663 to 538 (0003B6ED) and 3,460 to 298 (00084A59). Shape-count percentages depend on the counting
+rule (K7). 0000E095 has 487 instances with prims[0] = 0 (K8).
+
+## 5. Geometry.csg and the .cdx index (F4, F5, Read and Measured)
+
+**`<name> - Geometry.csg`** (RegisterID 0x141C83960 accepts 'bpsg' with an 8-byte header or 'bcsg' with a 12-byte one;
+none ships 'bpsg'):
+- 'bcsg', u32 record count R, u32 page count P;
+- a page table of P (u32 zlib size, u32 file offset);
+- R raw 20-byte index entries: u32 logical offset, u64 vertex desc, u32 vertex count, u32 index count;
+- then the zlib pages, each inflating to 65,536 bytes, the last to the remainder.
+
+A record at its logical offset in the INFLATED stream is its vertices (stride (desc & 0xF) x 4) and then u16 indices.
+Demand finds a record by an exact-offset binary search. An object's (file hash, offset) is (BSCRC32 of the lowercased
+"<name> - geometry", the logical offset): Demand forms FileID(file = obj+4, ext = the global 0x145C0C3FC, dir =
+obj+0); that the global holds ExtC is Inferred from F5's type table. Near misses: the raw file offset matches 0 objects
+in all four cells; the zlib CRC-32 of "fallout4 - geometry" gives 0x07F95308, not the stored 0xDDF19A67.
+
+The hash is BMT's committed `Ba2PathHash.Compute`: CRC-32 with the reflected polynomial 0xEDB88320, initial 0, no final
+complement, over the ASCII-lowercased text. It gives the stored hash of all six stems (D12): Fallout4 0xDDF19A67,
+DLCCoast 0x2088054D, DLCNukaWorld 0xE81B308E, DLCRobot 0x3A1B90B8, DLCworkshop01 0x8E566007, DLCworkshop03 0x626DFE98.
+
+Fallout4 - Geometry.csg: 32,370 records; 6,841 pages tiling 702,140 to EOF (240,043,177 bytes); logical stream
+448,313,134 bytes; the last page inflates to 46,894; every index count is a multiple of 3. All six files tile their
+pages to EOF, list their records sorted and contiguous and end at the logical length (D2). The largest record is
+1,430,156 bytes with 57,826 vertices. One Boston cell (0000E095) uses 1,061 records (7,867,552 B) on 435 distinct pages
+(28,508,160 B inflated, 15,221,665 B compressed) spread over 3,987 pages: a cell's objects do not cluster in offset
+order (D17).
+
+**`<name>.cdx`** is the preload manifest, not the lookup: 'bcdx', u32 count n, then n sorted (u64 High, u64 Low) pairs,
+8 + 16n = the file size. Fallout4.cdx has 1,460,027 entries: per type 633,536 / 177,502 / 1,758 / 329,067 / 193,193
+(types 0 to 4), 120,387 (type 6), 4,519 (type 7) and 65 (type 8). TypeToExt (0x1403721B0): 0 ExtC, 1 BGSM, 2 BGEM, 3 and
+4 textures, 5 NIF, 6 none, 7 VisID (the names are Read, K9).
+- Exterior key: ((((world << 12) | (x & 0xFFF)) << 12) | (y & 0xFFF)) << 8 | type. Interior key: (cell << 32) | 0x80 |
+  type. Low = (dir << 32) | file.
+- Ten random entries each land on a valid `.csg` record. ExteriorKey(0x3C, 7, -4) = 0x0000003C007FFC00 holds 2,016
+  entries with type-6 directory 0000E095; the swapped key ExteriorKey(0x3C, -4, 7) holds 283 entries with type-6
+  directory 0000DF1E; InteriorKey(0x0000E095) holds 0 (D30).
+- A cell's type-6 entries are its key list on the two cells checked.
+
+## 6. Names and DLC folders (N1, R7, D14, D20, D26)
+
+`"%s\%08X_%08X_OC.NIF"` sits at 0x142C826D8 and `"%s\%08X_Physics.NIF"` at 0x142C826F0 (Read). MeshesExtra holds
+120,387 `_OC.NIF` and 4,484 `_Physics.NIF`.
+
+The name of a key's NIF is `PreCombined\{id:X8}_{key:X8}_OC.NIF` when the cell's defining plugin is Fallout4.esm, else
+`PreCombined\{plugin file name}\{id:X8}_{key:X8}_OC.NIF`, with id = the cell FormID & 0x00FFFFFF and the key with its
+flag bits. The defining plugin is the plugin the cell FormID's file index names in the file that holds the CELL record:
+`masters[h]` when h is below the master count, else that file itself. "The plugin folder only for a nonzero file index,
+the FormID printed without it" is Inferred from the names, and Measured:
+- DLCCoast - Main.ba2: the rule names 28,983 of its 28,983 `_oc.nif` (27,444 in the plugin folder, 1,539 in the root).
+  Near misses: the plugin folder for every cell names 27,444; the root folder for every cell 1,539; the file index kept
+  inside the plugin folder 0. 3,171 keys of master cells have their NIF only in the base archive, 6 nowhere (D14).
+- Every DLC archive: the rule produces 56,182 of the 56,182 `_oc.nif` names from each plugin's own XCRI, the 2,996
+  root-folder names among them (D26). So "the DLC's CELL override names the root file" is Measured for all five.
+- Every sampled DLC object hash is the hash of that DLC's own "<plugin> - geometry" stem (D7).
+- An ESL plugin's folder and FormID formatting are Open.
+
+**Shared root names (D20).** The DLC archives ship 2,996 root-folder `_OC.NIF` names for 190 Fallout4.esm cells; 1,681
+of them (92 cells: 43 DLCNukaWorld, 30 DLCCoast, 12 DLCRobot, 7 DLCworkshop03) are also in Fallout4 - MeshesExtra.ba2.
+All 1,681 differ in bytes; 1,384 place the same objects; 297 do not (3,274 instances only in the DLC copy, 1,685 only in
+the base copy). No name is in two DLC archives. Which archive the engine prefers for a shared root name is not read.
+
+## 7. What BMT implements
+
+**The rule (R1 to R10).** In the world view (Explore > Maps 3D and the renderer profiler, which host the same control;
+the windowless `render world` capture bakes through the same cache once it admits Fallout 4, see the end of section 7),
+a Fallout 4 cell with XCRI bakes as follows. Floats are float32 throughout with the per-component sum order ((F[c,0] p0
++ F[c,1] p1) + F[c,2] p2) and no fused multiply-add (the engine's SSE order is not traced). The executable is never
+transliterated.
+
+- **R5, the parse.** `CombinedReferenceIndex.TryParse` (length exactly 8 + 4m + 4n, little-endian only; from the CELL
+  header's form version 0x72 n must be even and the dwords are pairs, below it n references with key 0). A refusal is
+  logged once per file and leaves the cell without combined references. `CellRecord` gains `CombinedMeshKeys`,
+  `CombinedReferenceFormIds`, `CombinedReferenceMeshKeys` and `CombinedObjectDefiningPlugin` (the R7 plugin, captured at
+  parse, so a rebased or merged cell keeps it; set only when the XCRI parsed). **`CombinedReferenceFormIds` is the one
+  FormID property** registered in `EsmFormIdPropertyRegistry`: a Load Order rebase maps each element as it maps the
+  cell's REFR FormIDs; the two key arrays are never remapped. `RecordCollection.MergeCellPair` keeps the winning record's
+  four values.
+- **R6, the engine's test** (`Fallout4CombinedObjectPolicy.IsHiddenByCombinedArt`): the game is Fallout 4,
+  `UseCombinedObjects` is true (default true, the engine's bUseCombinedObjects; its checkbox is a later package), the
+  cell's `CombinedReferenceFormIds` holds the placement's FormID, the placement is not an actor, and its base is not in
+  the item-base set: every base record of signature SCRL, ARMO, BOOK, INGR, MISC, WEAP, AMMO, KEYM, ALCH, NOTE, SLGM,
+  LVLI or COBJ (read from `GenericRecords`: a Fallout 4 load keeps no typed item lists), plus a LIGH whose DATA flags
+  carry bit 1 (Reviewer-Read). PROJ is not modeled. Flags 0x800 and 0x20 stay as BMT applies them; no XCRI reference
+  carries either.
+- **R6b, the art gate: BMT's rule, not the engine's.** The engine's gate never looks at the art, and the game always has
+  its art. BMT may not: the `.csg` files or the mesh archive can be absent from what it mounted. So a reference is
+  hidden only where BMT can draw what replaces it:
+  1. With no art source published to the bake, or no `* - Geometry.csg` beside the mounted mesh sources, no reference
+     is hidden and nothing is added: the per-reference bake. Logged once per art source with the cause.
+  2. A key of the cell's key list is DRAWN when its R7 path resolves to one entry of the mounted mesh sources (a
+     `MeshArchiveSet.ContainsRecent` probe, the `Recent` freshness of one 250 ms epoch; no bytes are read). The first
+     key of an art source that does not resolve is logged with its path.
+  3. A reference that passes R6 is hidden exactly when its pair's key is drawn, or its pair's key is not in the cell's
+     key list and the cell has at least one drawn key (the engine hides it, H1, and attaches no art for a key outside
+     the list, Inferred). A reference whose key is listed and not drawn stays a reference, and so does every listed
+     reference of a cell with no drawn key.
+  4. One renderable per drawn key.
+  Counters (per cell bake): cells without art source, cells without a drawn key, keys without model, references kept
+  per reference, references hidden without art.
+- **R7, the mesh path** (`PrecombinedMeshPath`), section 6, without the `meshes\` prefix (as a MODL names a model).
+- **R8, the renderables and the mesh origin.** For each drawn key, in stored order, one `RenderableReference`: bounds the
+  union box of the bound spheres of the hidden references whose pair names the key (a drawn key with no such reference
+  takes the union over all the cell's hidden references; failing that, the no-bounds fallback sphere); origin the box
+  center rounded per component to an integer; `BoundsRadius` half the box diagonal + 1; `WorldMatrix` the translation
+  by the origin; `ModelPath` the R7 path; `MeshId` of path + "#combined-art"; `IsCombinedArt` true; FormId and
+  BaseFormId 0; Category Static. The decode stores every vertex minus the origin, so the drawn vertex is the instance's
+  world vertex: the engine's own split (F3) with BMT's center. Why: once a mesh is resident the renderer culls a
+  reference about `WorldMatrix.Translation` with the radius of the mesh's farthest vertex from its local origin, so a
+  mesh stored at world coordinates under an identity matrix would get a sphere about the world origin. The bake sphere
+  contains every stored instance bound: 3,235 of 3,235 in 0000E095 and 7,226 of 7,226 in 00084A59 (D16).
+- **R9, the shape decode** (`PrecombinedModelGeometry`, `PrecombinedShapeBuilder`, `PackedCombinedGeometryExtra`). A
+  shape takes the precombined path when the NIF is BS 130, its Data Size is 0, its extra data list names a
+  BSPackedCombinedSharedGeomDataExtra and the world view supplied a geometry object (`NifSceneGraphBlockReader
+  .IsPackedCombinedShape`, the one predicate the extractor and the walker both ask). Then:
+  - **The strict-decoder view.** The shape and its extra are decoded by BMT's strict nif.xml decoder
+    (`NifBlockDecoder`, which the Fallout 76 instanced node also uses); both must consume exactly their block, the shape
+    must list exactly one extra, and every Matrix33 is taken as its nine floats in FIELD order, never by nif.xml's
+    element names. No byte-level parser.
+  - A shape whose own rotation is not exactly identity or whose scale is not exactly 1 is refused and counted (0 of
+    721,444 retail shapes). Its translation is ignored (F3).
+  - The sums must agree (D1, D10): the sum of verts x M = total vertices = Num Vertices <= 65,535; the sum of prims x
+    M = total primitives = Num Triangles; a BSMeshLODTriShape's stored LOD sizes = the instance-weighted sums; each
+    record has the object's desc, vertex count and 3 x its primitives; every index offset range lies inside the
+    record; the shape desc equals the object's once Full_Precision is ignored. Else the shape is refused and counted:
+    no partial geometry.
+  - Vertices: each record is decoded once with the RECORD's own desc by the vertex decoder the inline BSTriShape path
+    uses (`BsVertexDataDecoder`, moved out of the inline path unchanged); then w = s (F p) + t per instance, normals,
+    tangents and bitangents rotated by F without the scale, UVs and colors copied; then the parents' world (identity on
+    every retail shape) and the origin subtraction.
+  - Triangles LOD-major: for k in 0..2, for each object in stored order, for each kept instance. BMT concatenates the
+    objects in stored order, not the engine's hash-map slot order; the drawn set is the same. The submesh takes its
+    triangle count and segment sizes from the builder, never from the header or the block tail.
+  - The walker (`NifSceneGraphWalker.ClassifyBlocks`) takes a precombined shape's shader and alpha refs from its header,
+    so the walls carry their materials. The packed extra in the predicate keeps that read off the 335 other BS 130
+    BSTriShape blocks that declare vertices with Data Size 0 (D29: none lists that extra).
+- **R9b, the twin rule for far-only objects (BMT's, not the engine's; the engine's LOD choice is Open).** NEAR is the set
+  of NiTransforms (13 stored floats, compared bit for bit) of every instance of every near-bearing object (prims[0] +
+  prims[1] > 0) in any packed extra of the NIF. An instance of a far-only object (prims[0] = prims[1] = 0, prims[2] > 0)
+  is left out, vertices included, exactly when its NiTransform is in NEAR. A shape left without a triangle gives no
+  submesh. It carries BMT's per-reference rule (a far-only shape is dropped when its source model also has a near
+  shape) onto the only identity the merged data keeps. NEAR is per NIF, so each key decodes alone. Far-only instance
+  triangles and what each candidate rule keeps (D22):
+
+  | cell | far-only triangles | kept: twin on the whole NiTransform (R9b) | twin on the translation alone | whole-cell NEAR | twin in the same shape only |
+  |---|---|---|---|---|---|
+  | 0000E095 | 93,024 | 13,436 | 8,244 | 13,076 | 93,000 |
+  | 0000E059 | 153,691 | 24,790 | 24,790 | 21,864 | 153,691 |
+  | 0003B6ED | 1,414,560 | 222,630 | 108,558 | 222,630 | 1,414,560 |
+  | 00084A59 | 397,820 | 138,081 | 127,329 | 138,081 | 397,820 |
+
+  Today's per-reference view keeps 5,154 / 23,110 / 22,142 far triangles in the first three cells; revision 2's rule
+  (drop every far-only object beside near content) kept 0 / 280 / 0. The two totals count different populations, so D28
+  classes every far-only instance by the listed reference that stands at its position: `all_far` (the per-reference
+  view draws that model's far shapes), `mixed` (it drops them), `several` (references of both kinds share the position),
+  `none` (no listed reference there). Triangles (instances):
+
+  | cell | R9b keeps: all_far | mixed | several | none | R9b leaves out: all_far | mixed | several | none |
+  |---|---|---|---|---|---|---|---|---|
+  | 0000E095 | 3,562 (47) | 6,864 (6) | 992 (17) | 2,018 (39) | 0 | 76,844 (178) | 1,352 (12) | 1,392 (9) |
+  | 0000E059 | 16,182 (63) | 2,080 (5) | 4,026 (12) | 2,502 (33) | 0 | 123,856 (267) | 5,045 (14) | 0 |
+  | 0003B6ED | 22,050 (122) | 148,796 (99) | 92 (1) | 51,692 (712) | 0 | 1,170,260 (772) | 3,510 (9) | 18,160 (35) |
+
+  The kept `mixed` column is the excess over today's view: pipe pieces in the exteriors, brick-room ceilings, corners,
+  doors and walls of 19 models in 0003B6ED. The translation-only twin (owner call option (f)) would cut it to 1,872 (3)
+  / 2,080 (5) / 34,816 (21) triangles but also leaves out five trim caps, a wall cap and a structure beam of far-only
+  models in 0000E095 that share only their position with a near object. 0 instances are left out at a position only a
+  far-only model's reference holds.
+- **The exact-copy segment rule, per object.** The inline path's rule (`NifSubmeshExtractor.SelectLodSegments`: a
+  segment is dropped when an earlier kept segment has at least as many triangles and both box corners lie within 2% of
+  the larger largest extent) runs over each object's own non-empty segments, with boxes over the RECORD's stored
+  positions; a dropped segment is left out of every kept instance (its vertices stay). It never runs on the merged
+  shape, and a precombined submesh is never flagged as a far fallback. D27:
+
+  | cell | triangles before the rule | rule on the merged shape drops | per object drops (objects / instances / triangles) | per-reference view drops (references / triangles) |
+  |---|---|---|---|---|
+  | 0000E095 | 499,517 | 2 segments, 40 | 6 / 9 / 633 | 8 / 633 |
+  | 0000E059 | 537,302 | 7 segments, 3,646 | 6 / 14 / 1,636 | 14 / 1,636 |
+  | 0003B6ED | 2,728,129 | 17 segments, 9,636 | 11 / 16 / 3,408 | 16 / 3,408 |
+  | 00084A59 | 1,291,752 | 2 segments, 19,934 | 0 / 0 / 0 | not scored |
+
+  The per-object rule drops exactly the triangles the per-reference view drops in three of three cells; the merged rule
+  dropped 0 / 2,458 / 7,732 / 19,934 triangles of complementary near content and missed 593 / 448 / 1,504 / 0 real
+  copies. The closest per-object case lies 3.78% of the tolerance from its boundary in 0000E095 and 0000E059, 3.48% in
+  0003B6ED and 98% in 00084A59.
+- **The geometry set** (`CombinedSharedGeometrySet`, `CombinedSharedGeometryFile`). The top-level `* - Geometry.csg`
+  files of the directory of every archive mount and every loose-directory mount, in mount order
+  (`CombinedArtSource.GeometryDirectories`), keyed by `Ba2PathHash` of the file stem; the same stem in a later directory
+  is shadowed (the first wins, as the first mount wins a mesh path), and two different stems with one hash are both
+  refused. Files open lazily; the index and page table are resident; pages inflate through ZLibStream to exactly 65,536
+  bytes (the last to its measured length) with the Adler-32 trailer checked; 256 inflated pages are cached per file
+  (one Boston cell needs 475 inflations with 256 pages, 830 with 64, D17). A missing file or record is a counted miss,
+  never another file's record. Refusals name the file, the field and the offset.
+- **The `.cdx` reader** (`CombinedCellGeometryIndex`) is on no draw path; it serves the consistency pins and a later
+  previs lane.
+- **The bake and its rebake** (`WorldRenderCache`). The art source is read once per bake. Hidden references are
+  skipped after their bounds are taken for R8, and their bounds centers are kept with the cell's list so the interior
+  camera framing (`CollectFramingCenters`) reads the same centers as the per-reference bake without counting or probing
+  anything. The art source is published by the mesh cache (`ReferenceMeshCache12.CombinedArt`) before the first bake,
+  by the 3D view and by the windowless capture alike;
+  a change of it (an asset refresh, a disposal) removes the baked lists, hidden centers and spatial indexes of the cells
+  with XCRI under a generation check, resets the counters, and those cells bake again on their next use. Cells without
+  XCRI and every other game take today's path.
+- **No disk persistence.** A precombined decode is never written to the decoded-mesh disk cache (its geometry is unique
+  to one cell and key and its inputs are `.csg` pages), so the disk cache's decoder version stays 105. It enters the
+  in-memory decoded LRU like any mesh; one evicted from the GPU and that LRU inflates its pages again.
+- **No visual collision soup.** `WalkCollisionFallbackPolicy` refuses the visual-mesh fallback for a path under
+  `precombined\` (after an optional `meshes\`): an `_OC.NIF` carries only bhkNPCollisionObject collision, which BMT does
+  not decode, and its soup (about 13 MB for one dense cell) would push the hidden references' own entries out of the
+  128 MB collision LRU. The walk, the collision overlay and picking still use the hidden references' own records.
+- **What the references keep.** The hidden references keep their records, so picking (by OBND), the Inspection and walk
+  collision still see them.
+
+Bucket B (`RUN_BUCKET_B=1`): `PrecombinedRetailTests` (the six `.csg` files, Fallout4.cdx, four cells decoded with the
+D27 pins and the twin near miss, the MeshesExtra and DLC layout censuses), `Fallout4CombinedObjectRetailTests`
+(Fallout4.esm's hide set pair by pair, the 177 persistent references, the bake bounds),
+`Fallout4CombinedObjectDlcRetailTests` (DLCCoast.esm's XCRI and names) and `BsVertexDataDecoderRetailTests` (the moved vertex loop against a copy of HEAD's, on
+retail Fallout 4 and Skyrim SE meshes). Not yet checked in the GUI.
+
+**The windowless capture.** `render world` admits an original PC Fallout 4 full master without dependencies; explicit Fallout 4 load orders remain unsupported. The capture shares combined geometry, item-base classification and source publication with the viewer. A null actor catalog omits unsupported Fallout 4 actors while retaining placed geometry. Selected physical cells retain XCRI ownership, including listed references positioned across a cell boundary; when the owner cell is outside the selected region, the individual reference remains visible without importing the owner's complete combined mesh. `WorldReferenceCombinedCaptureCellsTests` covers those distinctions.
+
+The source is published before the first placement bake and detached before disposal. There is no CLI option to turn combined geometry off. Capacity starts at 2048 and the existing planner may resize it to the selected mesh-key count. DLC combined models resolve only when the selected mesh plan includes their archives; the default folder discovery can therefore exhibit SA-13, while an explicit base-only archive selection does not imply the same result.
+
+The source-read list currently excludes paged CSG geometry; geometry discovery scans the directories of selected mounts, including sibling geometry files. This is an open receipt-coverage gap, also reported by the command. Draw counts count each combined model once, not each original reference. An existing model with no accepted submeshes is currently included in missing-model diagnostics. The capture remains orthographic and has no sky draw; this integration does not establish full GUI parity.
+
+Concurrent source replacement rejects obsolete placement lists and spatial indexes. An already-running old bake can still increment the shared diagnostic counters after reset; generation-scoped counters/log flags remain open. Current source publication callers are on the UI thread.
+
+## 8. Stated approximations and Open items
+
+Stated approximations:
+- **SA-1, the far rule.** The engine's BSMeshLODTriShape LOD choice is Open. BMT draws every segment of every
+  near-bearing object, drops each object's exact-copy segments and applies R9b to far-only objects. Compared with BMT's
+  own per-reference view (not with the engine), R9b keeps 6 / 5 / 99 far-only instances (6,864 / 2,080 / 148,796
+  triangles) at references of models with near shapes, which today's view drops; whether they show as a doubled or
+  flickering surface is not measured. 360 / 2,926 kept triangles of 0000E095 / 0000E059 have an exact near twin in
+  another `_OC.NIF` of the same cell and stay because NEAR is per NIF. Where a far-only model's reference shares its
+  position with a near one, R9b leaves out 12 / 14 / 9 instances (1,352 / 5,045 / 3,510 triangles).
+- **SA-2, the attach.** Every `_OC.NIF` is drawn as world geometry: no room, portal or multibound parent, no child node
+  9, no always-render distinction, no bit-31 occluder handling.
+- **SA-3, the plugin wipe.** The winning CELL's XCRI is used as stored. A plugin that moves a listed reference shows the
+  art at the old place and hides the moved reference.
+- **SA-4, picking.** A precombined triangle is not pickable; a click finds the source reference by its OBND.
+- **SA-5, collision.** Hidden references keep their own mesh collision for the walk. What the engine collides with in a
+  precombined cell is not read: the `_OC.NIF` files carry bhkNPCollisionObject and bhkPhysicsSystem blocks (191 and 119
+  in the 138 NIFs of 0000E095), and that the `_Physics.NIF` is the cell's collision is Inferred. BMT decodes neither.
+- **SA-6, viewer toggles.** A per-reference enable override, a category toggle or the marker toggle does not split
+  merged geometry; the renderables follow the Static category. A listed marker stays hidden with markers shown.
+- **SA-7, not applied.** LookupScale, the two BS 0x80 values and previs (.uvd, XPRI).
+- **SA-8, floats.** The per-component float32 order is BMT's; BMT's mesh origin is the baked box center, the engine's
+  the merged bound center. Both store positions about a nearby point; the results differ by at most a rounding step.
+- **SA-9, memory and streaming.** The geometry is unique per cell and key, as in the engine: cell (7, -4) is 37.1 MB; a
+  3 x 3 block 241.5 to 256.0 MB; 5 x 5 574.6 to 596.7 MB; 9 x 9 1,497.3 to 1,601.9 MB (D18, at 60 bytes a vertex),
+  against the cache's 4 GiB geometry budget. At the default 4 MiB-a-frame upload budget a dense cell needs at least nine
+  frames. In 0000E095 the 1,875 listed references leave the candidate list and 138 renderables join it, but the 948
+  precombined submeshes are each unique where today's 564 models are instanced. Whether the frame rate rises is not
+  measured.
+  First-bake work also probes each distinct combined path on loose mounts and discovers CSG files on the bake/render path. This can stall dense-cell streaming; no frame-time improvement is established. A cached inventory must preserve loose-file freshness and mount precedence before it replaces these probes.
+- **SA-9a, mesh identity.** The existing renderer uses a 32-bit mesh hash for batch snapshots and bounds. Combined geometry increases the number of distinct keys; collisions remain an open correctness risk, not a uniqueness guarantee.
+- **SA-10, LIGH and PROJ.** The carryable-LIGH exemption follows the reviewer's read with the bit mapped to the DATA flag
+  the schema names (Inferred). PROJ "Can Be Picked Up" is not modeled (Fallout 4 stores it in DNAM; a Fallout 4 load
+  keeps no typed projectile list). Both change 0 retail references. The vfunc +0x190 recursion is not followed.
+- **SA-11, world-persistent references.** The 177 are hidden in the grid cell BMT's redistribution placed them in; that
+  CheckRefWants3D receives that cell is Inferred.
+- **SA-12, index order inside a segment.** Stored object order, not the engine's hash-map order; the same triangle set.
+- **SA-13, archive activation.** BMT mounts every archive of the Data folder in name order and the first holder of a
+  path wins, so a DLC archive's copy of a root-folder `_OC.NIF` wins over the base archive's. With the DLC plugins in
+  the Load Order the DLC's CELL override names that same file (Measured); that the engine's DLC archive also wins is
+  Assumed. With Fallout4.esm opened alone in a folder that holds the DLC archives, 1,681 names in 92 cells draw the
+  DLC's copy under the base master's hide set (in 297 of them 1,685 base instances are missing and 3,274 DLC instances
+  added), and the pair-less key 32B39DA3 of 0000D886 draws its DLC NIF with unmeasured bounds. A donor Data folder can
+  pair a donor's NIF with the primary's `.csg`; the R9 checks refuse most such mismatches, not all. "The game never runs
+  that state" is Assumed.
+- **SA-14, a hidden light source.** A listed reference whose base is a fixed LIGH is hidden and its placed light still
+  lights the scene. 0 retail XCRI references have a LIGH base.
+- **SA-15, the art gate.** BMT hides a reference only where it can draw the art that replaces it. With the complete
+  install the gate differs from the engine's rule only in the cells of section 3 none of whose keys has a NIF: 38
+  references in 16 cells of Fallout4.esm, 13 in 6 cells of DLCCoast.esm and 2,435 in 9 cells of DLCNukaWorld.esm, each
+  plugin read alone. The game hides those references and has no art (Inferred); BMT draws them per reference. A key
+  whose NIF resolves but decodes to nothing (a refused shape, a missing record, an object naming a `.csg` the set
+  lacks, a `.csg` refused when it opens) is a counted, logged hole; 0 retail shapes are refused. The counters count a
+  cell once per bake.
+- **SA-16, references hidden with no art of their own.** With the gate open BMT hides what the engine hides: 256 of
+  Fallout4.esm's 294 references paired with a key their cell's list lacks (the other 38 are in the cells of SA-15), and
+  the DLC plugins add 11, 115, 3 and 55 such pairs; and the 607 / 144 / 1,008 / 192 uncovered LOD0 triangles of section
+  4 go with their references. That the game hides them too is Inferred.
+
+Open:
+- **O-1.** The engine's BSMeshLODTriShape LOD choice and distances (it decides both the per-reference and the
+  precombined view, and settles the far rule).
+- **O-2.** The wipe's calling load pass (H8).
+- **O-3.** The cell child node 9, the clone node transforms and the bit-31 consumer (A1).
+- **O-4.** LookupScale and the two BS 0x80 values.
+- **O-5.** The Steam transfer of AttachCombinedObjectArt, BuildTriShapeData and RegisterID (H9 confirms LoadBinary,
+  IsCombinedObjectRef, CheckRefWants3D and the XCRI parse only).
+- **O-6.** An ESL plugin's precombined folder and FormID formatting.
+- **O-7.** H3's run-time enable path.
+- **O-8.** Why the key list names 25 keys with neither art nor references (that they are the same 25 is Measured).
+- **O-9.** ContainerCanHoldForm's vfunc +0x190 and the identities of its two flag fields.
+- **O-10.** Which cell CheckRefWants3D's callers pass for a world persistent reference.
+- **O-11.** How the engine maps a plugin's XCRI reference FormIDs.
+- **O-12.** Which node transforms make some placed models' shapes differ in their NiTransform in the precombine tool's
+  output (D28 measures that it happens).
+- **O-13.** What the engine does when a listed key's `_OC.NIF` is missing, and so whether the cells of SA-15 are empty
+  in the game.
+- **O-14.** Which list drives the engine's attach, the key list or the pairs' keys, and whether the game shows the
+  references of SA-16 at all.
+- **O-15.** What the engine collides with in a precombined cell: the `_Physics.NIF`, the `_OC.NIF`'s own blocks, or both.
+- **O-16.** Whether H7's version word is the record's form version or the file's.
+- **O-17.** The counts of R6b for a merged Load Order of Fallout4.esm and its DLC (measured per plugin alone).
+- **O-18.** How a `uint[]` property prints in the GUI's record detail and in `show`, and the C# run time of the
+  MeshesExtra census.
+
+## 9. Controls: each rule with its near miss
+
+| rule | holds | near miss, same data |
+|---|---|---|
+| H1, H2 the hide test | 1,875 (0000E095), 3,621 (00084A59), 959,238 (census) references | "hide every XCRI reference" differs on 0 |
+| H7 the XCRI layout | dword layout 4,600 of 4,600 | pairs layout 8 + 4m + 8n: 0 of 4,600 |
+| E1 reference rotation Rx(-x)Ry(-y)Rz(-z) | 200 of 200 (Emulated, max error 2.5e-7) | 22 other order, sign and transpose candidates: 0 of 200 |
+| F1 the extra's read order | every block consumed to its size, 1,029 / 1,356; records agree 2,034 / 3,100 | n/a: the exact block-size consumption is itself the control |
+| F2 w = s (F p) + t, first 400 instances | 19,696 / 23,355 / 88,928 / 8,950 vertices | s (F p + t): 19,244 / 22,077 / 69,860 / 8,950; F transposed: 88 / 4,935 / 32,701 / 4,470 |
+| F3 the stored shape translation | not added: as F2 | added: 0 of 19,696 / 23,355 / 88,928 / 8,950 |
+| F4 the object address | (stem hash, logical offset) in all four cells | the raw file offset: 0 matches |
+| R1 the hash | `Ba2PathHash`: 6 of 6 stems | zlib CRC-32: 0x07F95308 for Fallout4 |
+| F5 the `.cdx` key | ExteriorKey(0x3C, 7, -4): 2,016 entries, type-6 directory 0000E095 | x and y swapped: 283 entries, directory 0000DF1E; the interior form of 0000E095: 0 |
+| D10 the LOD tail | instance-weighted sums: 355,284 of 355,284 | sums without M: 255,949, and 0 of the 99,335 shapes with M > 1 |
+| R7 the mesh name (DLCCoast) | 28,983 of 28,983; every DLC archive 56,182 of 56,182 | the plugin folder for every cell 27,444; the root for every cell 1,539; the file index kept 0 |
+| R8 the bake sphere | 3,235 of 3,235 (0000E095), 7,226 of 7,226 (00084A59) instance bounds inside | reference positions only: 2,465 and 6,048; one sphere per cell: all inside, radius 10,531.4 and 7,334.9 against the rule's median 936.2 and 597.3 |
+| R6b the art gate | with the complete install 958,944 Fallout4.esm references hidden under a drawn key, the verdict's count of references with a listed key | hide every listed reference: also hides 38 / 13 / 2,435 references where BMT has nothing to draw, and 959,238 with no `.csg` mounted; hide only references whose own key is drawn: draws 256 that the game hides |
+| R9b the twin rule | far triangles kept 13,436 / 24,790 / 222,630 | revision 2's rule 0 / 280 / 0; the translation twin 8,244 / 24,790 / 108,558; keep every far-only object 93,024 / 153,691 / 1,414,560 |
+| R9 step 8 per object | drops what the per-reference view drops: 633 / 1,636 / 3,408 | the rule on the merged shape: 40 / 3,646 / 9,636 and 19,934 of complementary content in 00084A59 |
+| R9 the walker and extractor gate | every precombined shape (721,444 + 347,267 carry the extra) | BS 130 and Data Size 0 alone: also 335 other BSTriShape blocks (D29) |
+
+## 10. Where Fallout 76 differs
+
+docs/formats/fallout76-object-lod-20261029.md implements several of the same pieces; Fallout 4 reuses some and must not
+reuse others.
+
+| topic | Fallout 76 object LOD | Fallout 4 precombined |
+|---|---|---|
+| resource hash | `Ba2PathHash.Compute` | the same function, reused (6 of 6 stems) |
+| matrix order | a Matrix44's 16 file floats are already row-vector rows: M[r][c] = m[4r + c] | a Matrix33's 9 file floats are column-vector rows: M[r][c] = f[3c + r]. The two readers are never shared and neither is "fixed" to match the other |
+| matrix fields | read in file order | read in the decoded block's field order, never by nif.xml's element names |
+| instance placement | one draw item per stored transform of a shared model | the instances are merged into one vertex buffer per shape, as the engine does |
+| bounds | per instance, from its translation | one sphere per mesh key from the listed references' OBND spheres, and a mesh origin |
+| a draw item that is no REFR | FormId 0, BaseFormId 0 | the same values; the drawn precedent is grass |
+| what a resource ID addresses | an archive entry (directory hash, file hash, extension) | a `.csg` record: (hash of the file stem, logical offset) |
+| block decode | a typed view over `NifBlockDecoder` (BSDistantObjectInstancedNode) | the same decoder on BSPackedCombinedSharedGeomDataExtra; no hand parser |

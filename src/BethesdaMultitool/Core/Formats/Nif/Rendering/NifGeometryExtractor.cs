@@ -1,4 +1,5 @@
 using System.Numerics;
+using BethesdaMultitool.Core.Formats.Fallout4.Precombined;
 using BethesdaMultitool.Core.Formats.Nif.Materials;
 using BethesdaMultitool.Core.Formats.Nif.Parser;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Animation;
@@ -201,7 +202,8 @@ internal static class NifGeometryExtractor
         bool preserveEmptyModel = false,
         Func<string, byte[]?>? externalMeshLoader = null,
         Action<string>? onExternalMeshDecodeFailure = null,
-        NifPreSkinMorphTarget? preSkinMorphTarget = null)
+        NifPreSkinMorphTarget? preSkinMorphTarget = null,
+        PrecombinedModelGeometry? precombinedGeometry = null)
     {
         preSkinMorphTarget?.ValidateSource(data, preSkinMorphDeltas);
         if (nif.Blocks.Count == 0)
@@ -1112,7 +1114,7 @@ internal static class NifGeometryExtractor
                 hasAlphaBlend, hasAlphaTest, alphaTestThreshold, alphaTestFunction,
                 isEyeEnvmap, envMapScale, srcBlendMode, dstBlendMode, materialAlpha, materialGlossiness,
                 specularColor, useDualQuaternionSkinning, shapeMorphDeltas, externalMeshLoader,
-                onExternalMeshDecodeFailure, starfieldColorPolicy, starfieldAlphaPolicy);
+                onExternalMeshDecodeFailure, starfieldColorPolicy, starfieldAlphaPolicy, precombinedGeometry);
             if (submesh != null)
             {
                 submesh.SourceBlockIndex = shapeIndex;

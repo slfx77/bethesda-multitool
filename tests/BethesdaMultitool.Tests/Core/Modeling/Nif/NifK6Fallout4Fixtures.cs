@@ -407,6 +407,194 @@ internal static class NifK6Fallout4Fixtures
         return builder.Build();
     }
 
+    /// <summary>The block index of shape <paramref name="shape" /> (0-based) in <see cref="PrecombinedScene" />.</summary>
+    public static int PrecombinedShapeBlock(int shape)
+    {
+        return 1 + shape;
+    }
+
+    /// <summary>
+    ///     The block index of the packed extra of shape <paramref name="shape" /> (0-based) in a
+    ///     <see cref="PrecombinedScene" /> of <paramref name="shapeCount" /> shapes.
+    /// </summary>
+    public static int PrecombinedExtraBlock(int shapeCount, int shape)
+    {
+        return shapeCount + 1 + shape;
+    }
+
+    /// <summary>The block index of the shared BSLightingShaderProperty in a <see cref="PrecombinedScene" />.</summary>
+    public static int PrecombinedShaderBlock(int shapeCount)
+    {
+        return 2 * shapeCount + 1;
+    }
+
+    /// <summary>The block index of the NiAlphaProperty in a <see cref="PrecombinedScene" /> written with alpha.</summary>
+    public static int PrecombinedAlphaBlock(int shapeCount)
+    {
+        return 2 * shapeCount + 3;
+    }
+
+    /// <summary>
+    ///     A precombined scene of S shapes (FO4-PRECOMBINE 3.24), every shape of the retail MeshesExtra form: block 0
+    ///     NiNode "Root" whose children are the shapes; blocks 1 to S the shapes (<see cref="NifK6PrecombinedShape" />:
+    ///     its type, attributes, own translation, rotation and scale, header counts, Data Size 0 and no vertex data, then
+    ///     for a BSMeshLODTriShape its LOD sizes), the shape in block i listing its BSPackedCombinedSharedGeomDataExtra,
+    ///     block S + i, as its only extra data and sharing the shader (and the alpha property when <paramref name="alpha" /> is set);
+    ///     blocks S + 1 to 2S the extras (<see cref="PackedExtra" />); block 2S + 1 one BSLightingShaderProperty (texture
+    ///     set 2S + 2); block 2S + 2 the BSShaderTextureSet; block 2S + 3 a NiAlphaProperty when <paramref name="alpha" />
+    ///     is set.
+    /// </summary>
+    public static byte[] PrecombinedScene(IReadOnlyList<NifK6PrecombinedShape> shapes, bool alpha = false)
+    {
+        ArgumentNullException.ThrowIfNull(shapes);
+        var spec = new NifK6Lighting();
+        var count = shapes.Count;
+        var shaderBlock = PrecombinedShaderBlock(count);
+        var alphaBlock = alpha ? PrecombinedAlphaBlock(count) : -1;
+        var builder = new NifTestFileBuilder(false, 130, 12);
+        var root = builder.AddString("Root");
+        var names = new int[count];
+        for (var i = 0; i < count; i++)
+        {
+            names[i] = builder.AddString("Shape" + i.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        }
+
+        var children = new int[count];
+        for (var i = 0; i < count; i++)
+        {
+            children[i] = PrecombinedShapeBlock(i);
+        }
+
+        builder.AddBlock("NiNode", w => Node(w, root, children, (0f, 0f, 0f)));
+        for (var i = 0; i < count; i++)
+        {
+            var shape = shapes[i];
+            var name = names[i];
+            var extra = PrecombinedExtraBlock(count, i);
+            var isLod = shape.ShapeType == "BSMeshLODTriShape";
+            if (!isLod && shape.LodTail is not null)
+            {
+                throw new ArgumentException("Only a BSMeshLODTriShape stores LOD sizes.", nameof(shapes));
+            }
+
+            builder.AddBlock(shape.ShapeType, w =>
+            {
+                TriShapeHead(w, name, -1, shaderBlock, alphaBlock, shape.Attributes, shape.HeaderTriangles,
+                    shape.HeaderVertices, 0, [extra], shape.Translation, shape.Rotation, shape.Scale);
+                if (isLod)
+                {
+                    var (lod0, lod1, lod2) = shape.LodTail ?? (0u, 0u, 0u);
+                    w.U32(lod0).U32(lod1).U32(lod2);
+                }
+            });
+        }
+
+        foreach (var shape in shapes)
+        {
+            builder.AddBlock("BSPackedCombinedSharedGeomDataExtra", w => PackedExtra(w, shape));
+        }
+
+        builder.AddBlock("BSLightingShaderProperty", w => Lighting(w, spec, -1, -1, shaderBlock + 1));
+        builder.AddBlock("BSShaderTextureSet", w => NifTestBlockLayouts.TextureSet(w, spec.Slots));
+        if (alpha)
+        {
+            builder.AddBlock("NiAlphaProperty", w => NifTestBlockLayouts.AlphaProperty(w,
+                NifTestBlockLayouts.AlphaFlags(false, 6, 7, true), 128));
+        }
+
+        return builder.Build();
+    }
+
+    /// <summary>
+    ///     One BSPackedCombinedSharedGeomDataExtra body at BS 130, field by field in F1's order (nif.xml:18710-18726):
+    ///     NiExtraData Name (no string), Vertex Desc (the descriptor of the shape's attributes), Num Vertices and Num
+    ///     Triangles (the shape's header counts, as every retail extra repeats them), the two BS 0x80 uints, Num Data,
+    ///     then Num Data BSPackedGeomObject (Filename Hash, Data Offset), then Num Data BSPackedSharedGeomData (Num Verts,
+    ///     LOD Levels, Tri Count and Tri Offset for LOD0 to LOD2, Num Combined, each BSPackedGeomDataCombined:
+    ///     Grayscale to Palette Scale, NiTransform (Matrix33 in file order, translation, scale) and NiBound (center,
+    ///     radius); then the object's Vertex Desc).
+    /// </summary>
+    public static void PackedExtra(NifTestBlockWriter w, NifK6PrecombinedShape shape)
+    {
+        ArgumentNullException.ThrowIfNull(w);
+        ArgumentNullException.ThrowIfNull(shape);
+        w.StringIndex(-1);
+        var descriptor = Descriptor(shape.Attributes);
+        w.U32((uint)descriptor).U32((uint)(descriptor >> 32));
+        w.U32(shape.HeaderVertices).U32(shape.HeaderTriangles);
+        w.U32(shape.UnknownFlags1).U32(shape.UnknownFlags2);
+        w.U32((uint)shape.Objects.Count);
+        foreach (var item in shape.Objects)
+        {
+            w.U32(item.FileHash).U32(item.Offset);
+        }
+
+        foreach (var item in shape.Objects)
+        {
+            w.U32(item.Vertices).U32(item.DiscardedLodLevels);
+            w.U32(item.Primitives.Item1).U32(item.IndexOffsets.Item1);
+            w.U32(item.Primitives.Item2).U32(item.IndexOffsets.Item2);
+            w.U32(item.Primitives.Item3).U32(item.IndexOffsets.Item3);
+            w.U32((uint)item.Instances.Count);
+            foreach (var instance in item.Instances)
+            {
+                w.F32(instance.LookupScale);
+                NifTestBlockLayouts.Transform(w, instance.Rotation, instance.Translation, instance.Scale);
+                w.F32s(instance.Bound.X, instance.Bound.Y, instance.Bound.Z, instance.Bound.R);
+            }
+
+            w.U32((uint)item.VertexDesc).U32((uint)(item.VertexDesc >> 32));
+        }
+    }
+
+    /// <summary>
+    ///     The inline BSMeshLODTriShape of <see cref="MeshLodScene" /> over caller-supplied geometry: 0 NiNode "Root" [1];
+    ///     1 BSMeshLODTriShape "Shape" (no shader, <see cref="VertexBit" /> only, half positions) storing
+    ///     <paramref name="positions" /> (each component exact as a half float) and <paramref name="triangles" />, then
+    ///     LOD0, LOD1 and LOD2 Size (<paramref name="lod0" />, <paramref name="lod1" />, <paramref name="lod2" />).
+    /// </summary>
+    public static byte[] MeshLodGeometryScene((float X, float Y, float Z)[] positions, ushort[] triangles, uint lod0,
+        uint lod1, uint lod2)
+    {
+        ArgumentNullException.ThrowIfNull(positions);
+        ArgumentNullException.ThrowIfNull(triangles);
+        if (triangles.Length % 3 != 0)
+        {
+            throw new ArgumentException("A triangle list holds whole triangles.", nameof(triangles));
+        }
+
+        foreach (var (x, y, z) in positions)
+        {
+            if ((float)(Half)x != x || (float)(Half)y != y || (float)(Half)z != z)
+            {
+                throw new ArgumentException("Every position component must be exact as a half float.",
+                    nameof(positions));
+            }
+        }
+
+        var builder = new NifTestFileBuilder(false, 130, 12);
+        var root = builder.AddString("Root");
+        var name = builder.AddString("Shape");
+        builder.AddBlock("NiNode", w => Node(w, root, [ShapeBlock], (0f, 0f, 0f)));
+        builder.AddBlock("BSMeshLODTriShape", w =>
+        {
+            TriShapeHead(w, name, -1, -1, -1, VertexBit, (uint)(triangles.Length / 3), (ushort)positions.Length,
+                (uint)(Stride(VertexBit) * positions.Length + triangles.Length * 2));
+            foreach (var (x, y, z) in positions)
+            {
+                w.U16(Half(x)).U16(Half(y)).U16(Half(z)).U16(0);
+            }
+
+            foreach (var index in triangles)
+            {
+                w.U16(index);
+            }
+
+            w.U32(lod0).U32(lod1).U32(lod2);
+        });
+        return builder.Build();
+    }
+
     /// <summary>A Fallout 4 stream whose only root is an NiControllerSequence (declined before any block
     /// decodes).</summary>
     public static byte[] AnimationStream()
@@ -449,24 +637,28 @@ internal static class NifK6Fallout4Fixtures
         }
     }
 
-    private static void AvObject(NifTestBlockWriter w, (float X, float Y, float Z) translation)
+    private static void AvObject(NifTestBlockWriter w, (float X, float Y, float Z) translation,
+        float[]? rotation = null, float scale = 1f)
     {
         w.U32(0x0E).F32s(translation.X, translation.Y, translation.Z);
-        w.F32s(Identity);
-        w.F32(1f).Ref(-1);
+        w.F32s(rotation ?? Identity);
+        w.F32(scale).Ref(-1);
     }
 
     /// <summary>
-    ///     The BSTriShape fields before its vertex data (nif.xml BSTriShape at BS 130): NiObjectNET, NiAVObject,
-    ///     Bounding Sphere (center (1, 1.5, 0), radius 2: it holds every fixture position), Skin, Shader Property,
-    ///     Alpha Property, Vertex Desc (written as two little-endian uints), Num Triangles (uint at BS 130), Num
-    ///     Vertices (ushort), Data Size.
+    ///     The BSTriShape fields before its vertex data (nif.xml BSTriShape at BS 130): NiObjectNET (with
+    ///     <paramref name="extraData" /> as its Extra Data List), NiAVObject (translation, rotation in Matrix33 file order
+    ///     and scale; the identity transform by default), Bounding Sphere (center (1, 1.5, 0), radius 2: it holds every
+    ///     fixture position), Skin, Shader Property, Alpha Property, Vertex Desc (written as two little-endian uints), Num
+    ///     Triangles (uint at BS 130), Num Vertices (ushort), Data Size. The defaults write the bytes every scene before
+    ///     FO4-PRECOMBINE wrote.
     /// </summary>
     private static void TriShapeHead(NifTestBlockWriter w, int name, int skin, int shader, int alpha, int attributes,
-        uint triangles, ushort vertices, uint dataSize)
+        uint triangles, ushort vertices, uint dataSize, int[]? extraData = null,
+        (float X, float Y, float Z)? translation = null, float[]? rotation = null, float scale = 1f)
     {
-        NifTestBlockLayouts.ObjectNet(w, name);
-        AvObject(w, (0f, 0f, 0f));
+        NifTestBlockLayouts.ObjectNet(w, name, extraData);
+        AvObject(w, translation ?? (0f, 0f, 0f), rotation, scale);
         w.F32s(1f, 1.5f, 0f, 2f);
         w.Ref(skin).Ref(shader).Ref(alpha);
         var descriptor = Descriptor(attributes);
@@ -587,3 +779,66 @@ internal static class NifK6Fallout4Fixtures
         w.F32(effect.EnvironmentMapScale);
     }
 }
+
+/// <summary>
+///     One shape of <see cref="NifK6Fallout4Fixtures.PrecombinedScene" />: a BSTriShape or BSMeshLODTriShape with Data
+///     Size 0 whose packed extra lists <paramref name="Objects" />.
+/// </summary>
+/// <param name="ShapeType">"BSTriShape" or "BSMeshLODTriShape".</param>
+/// <param name="Attributes">The vertex attributes of the shape's (and the extra's) descriptor.</param>
+/// <param name="Translation">The shape's own translation (F3: it never places a vertex).</param>
+/// <param name="Rotation">The shape's own rotation, nine floats in Matrix33 file order.</param>
+/// <param name="Scale">The shape's own scale.</param>
+/// <param name="HeaderTriangles">Num Triangles of the shape, also written as the extra's total.</param>
+/// <param name="HeaderVertices">Num Vertices of the shape, also written as the extra's total.</param>
+/// <param name="LodTail">The stored LOD sizes of a BSMeshLODTriShape (null writes zeros); null for a BSTriShape.</param>
+/// <param name="Objects">The extra's objects in stored order.</param>
+/// <param name="UnknownFlags1">The extra's first BS 0x80 uint.</param>
+/// <param name="UnknownFlags2">The extra's second BS 0x80 uint.</param>
+internal sealed record NifK6PrecombinedShape(
+    string ShapeType,
+    int Attributes,
+    (float X, float Y, float Z) Translation,
+    float[] Rotation,
+    float Scale,
+    uint HeaderTriangles,
+    ushort HeaderVertices,
+    (uint, uint, uint)? LodTail,
+    IReadOnlyList<NifK6PrecombinedObject> Objects,
+    uint UnknownFlags1 = 0,
+    uint UnknownFlags2 = 0);
+
+/// <summary>
+///     One BSPackedGeomObject and its BSPackedSharedGeomData, as <see cref="NifK6Fallout4Fixtures.PackedExtra" />
+///     writes them.
+/// </summary>
+/// <param name="FileHash">Filename Hash.</param>
+/// <param name="Offset">Data Offset.</param>
+/// <param name="Vertices">Num Verts.</param>
+/// <param name="DiscardedLodLevels">LOD Levels (read and discarded by the engine).</param>
+/// <param name="Primitives">Tri Count LOD0, LOD1 and LOD2.</param>
+/// <param name="IndexOffsets">Tri Offset LOD0, LOD1 and LOD2 (index offsets).</param>
+/// <param name="Instances">The BSPackedGeomDataCombined entries.</param>
+/// <param name="VertexDesc">The object's Vertex Desc.</param>
+internal sealed record NifK6PrecombinedObject(
+    uint FileHash,
+    uint Offset,
+    uint Vertices,
+    uint DiscardedLodLevels,
+    (uint, uint, uint) Primitives,
+    (uint, uint, uint) IndexOffsets,
+    IReadOnlyList<NifK6PrecombinedInstance> Instances,
+    ulong VertexDesc);
+
+/// <summary>One BSPackedGeomDataCombined (72 bytes at BS 130).</summary>
+/// <param name="LookupScale">Grayscale to Palette Scale.</param>
+/// <param name="Rotation">The NiTransform's Matrix33, nine floats in file order.</param>
+/// <param name="Translation">The NiTransform's translation.</param>
+/// <param name="Scale">The NiTransform's scale.</param>
+/// <param name="Bound">The NiBound (center, radius).</param>
+internal sealed record NifK6PrecombinedInstance(
+    float LookupScale,
+    float[] Rotation,
+    (float X, float Y, float Z) Translation,
+    float Scale,
+    (float X, float Y, float Z, float R) Bound);

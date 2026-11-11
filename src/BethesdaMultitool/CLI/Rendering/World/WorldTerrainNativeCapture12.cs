@@ -133,10 +133,6 @@ internal sealed class WorldTerrainNativeCapture12 : IDisposable
         {
             throw new NotSupportedException("Native terrain capture currently supports the 4096-unit Oblivion, Fallout 3, New Vegas, Skyrim and Fallout 4 profiles.");
         }
-        if (game == BethesdaGame.Fallout4 && references is not null)
-        {
-            throw new NotSupportedException("Fallout 4 placed-reference capture is not qualified; use render world-terrain for terrain-only capture.");
-        }
         if (cellCount is < 1 or > 32 || (long)x - 2 < int.MinValue || (long)y - 2 < int.MinValue ||
             (long)x + cellCount + 1 > int.MaxValue || (long)y + cellCount + 1 > int.MaxValue ||
             cells.Count > (cellCount + 2) * (cellCount + 2))
