@@ -372,6 +372,11 @@ public sealed class NifHalfTextureFallbackTests
         /// <inheritdoc />
         public byte[] RelayoutDdx(byte[] ddx, DecodeDiagnostics diagnostics) => NifTextureCodec.Instance.RelayoutDdx(ddx, diagnostics);
         /// <inheritdoc />
+        public byte[] EncodeBc5SnormFloatExr(ReadOnlyMemory<byte> content, long maximumDecodedBytes,
+            long maximumEncodedBytes, CancellationToken cancellationToken) =>
+            throw new InvalidOperationException("This fixture must not invoke signed pixel decoding.");
+
+        /// <inheritdoc />
         public byte[] EncodeHalfExr(int width, int height, ReadOnlyMemory<byte> pixels, long maximumBytes, CancellationToken token)
         {
             Encodes++;

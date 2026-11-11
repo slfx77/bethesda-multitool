@@ -178,7 +178,7 @@ placement and retained document lifetime. Seven original grid/block/digest check
 expansion cases pass after correcting the test-only source-space vertex helper; unaffected focused coverage
 is retained from the earlier run. These checks qualify document construction, not saved-file conversion.
 
-Independent conversion attempts on this same block both fail. GLB refuses the three BC5_SNORM (legacy BC5S)
+At checkpoint 88f7cefb9, independent conversion attempts on this same block both fail. GLB refuses the three BC5_SNORM (legacy BC5S)
 normal maps because its shared image preparation accepts only unsigned block data. Blender independently
 receives the original signed DDS and fails image-dimension admission. Neither attempt produced a saved
 GLB, blend file or render. Signed image decoding and explicit normal interpretation are the next export
@@ -187,3 +187,30 @@ work; dropping those maps or substituting unsigned samples would not qualify the
 The affected locked Fast portable build passes29warnings/0errors after the final test-helper correction;
 Windows passes51warnings/0errors in10m13.92s. Across initial and affected reruns165distinct focused cases
 and8original cases are qualified, with no skips. Existing warning/advisory debt remains open.
+
+### Signed-normal conversion (November 11, 2026)
+
+Shared `7d023bdf` adds explicit BC5_SNORM decoding with a rational-palette-to-Float32 component bound of `2^-25`.
+BMT's conversion-only texture adapter retains the original DDS and its mip declarations, and supplies a bounded
+FLOAT EXR derivation for Blender. Shared compares that derivation's samples against the source before admission.
+The Blender normal nodes reconstruct positive Z after sampling; native preview and inspection do not use this
+conversion fallback. Decoder rounding does not establish source-game filtering or shading equivalence.
+
+The original `appalachia.8.-102.19.bto` block now converts independently to a packed `.blend` of **4,748,537 bytes**.
+Blender 5.3 reopens that saved file and renders its five mesh objects (322 evaluated vertices, representing the three
+placements) at 1920x1080 without material overrides. The saved file's SHA256 is
+`f5d4a76de841c367b1382c330e96a5b1882de8201561b6c0c946a94887adfcae`.
+The rendered PNG's SHA256 is `cf351ae920d2856d9185e3e244afe4e4adaf62714717e5a2a19e8b61a9d66292`.
+Both are in `TestOutput/resume-object-lod-20261111`; the `.blend` follows the CLI's archive-relative output layout.
+This is static saved-file evidence, not original-game lighting, animation, or native world LOD acceptance.
+
+GLB independently prepares the signed normals as PNG16 with separate decode and measured storage bounds, but
+this block still refuses conversion: a normal texture and its scalar companion have different dimensions, while
+the current scalar-to-normal-alpha packing requires equal dimensions. No GLB file or Khronos validation result
+is claimed for this block. Preserving independent scalar sampling is the remaining writer work; resizing or
+dropping either map is not an accepted workaround.
+
+The final affected portable/test build passes29warnings/0errors. The corrected texture-domain suite passes47/47;
+together with the unaffected earlier cases,380distinct focused cases are qualified with no skips. The Windows
+build passes52warnings/0errors in5m48.87s. This checkpoint uses exact Shared `7d023bdf`; existing diagnostics,
+native world rendering and complete application acceptance remain open.

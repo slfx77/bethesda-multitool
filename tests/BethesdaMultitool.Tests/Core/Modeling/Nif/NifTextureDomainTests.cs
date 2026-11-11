@@ -20,7 +20,8 @@ namespace BethesdaMultitool.Tests.Core.Modeling.Nif;
 ///     BA2 extraction writes for R8G8B8A8_SNORM) is described with its true compression, channels, bits per pixel and
 ///     numeric domain, and reported by a <see cref="NifModelTextureSource.TextureDomainKind" /> native row and a
 ///     <see cref="NifModelTextureSource.TextureDomainDiagnostic" /> diagnostic; the BC5 normal's Z rule follows the
-///     declared domain; and the Shared GLB writer never plans those images Exact or Converted. Each test names its control.
+///     declared domain; and the Shared GLB writer reports signed BC5 normal lowering with separate decode/store bounds,
+///     while other unsupported domains remain refused. Derived-output bookkeeping retains both signed approximation rows.
 /// </summary>
 public sealed class NifTextureDomainTests
 {
@@ -183,13 +184,11 @@ public sealed class NifTextureDomainTests
     }
 
     /// <summary>
-    ///     The Shared GLB writer never plans a signed, floating-point or BC6H image Exact or Converted: its pixels row is
-    ///     Degraded <c>image.unsupported</c>, so the texture is reported, not silently decoded as unsigned. Control: a BC7
+    ///     Other signed, floating-point and BC6H domains remain unsupported: their pixels row is Degraded
+    ///     <c>image.unsupported</c>, so the texture is reported, not silently decoded as unsigned. Control: a BC7
     ///     image through the same plan resolves Converted, so the Degraded rows are the formats' and not the harness's.
     /// </summary>
     [Theory]
-    [InlineData("dxgi:84")]
-    [InlineData("fourcc:BC5S")]
     [InlineData("dxgi:81")]
     [InlineData("dxgi:31")]
     [InlineData("bump:q8w8v8u8")]
@@ -216,6 +215,66 @@ public sealed class NifTextureDomainTests
         var resolved = controlWriter.ResolveFidelity(control, TestContext.Current.CancellationToken);
         Assert.Equal(ModelFidelityOutcome.Converted, Assert.Single(resolved.Rows,
             r => r.FeatureId == "pixels" && r.Target.Kind == SceneElementKind.Image).Outcome);
+    }
+
+    /// <summary>
+    ///     Explicitly signed BC5 normals resolve through PNG16 with separate Float32 decode and measured signed-store
+    ///     bounds. Both DDS identities retain original bytes and never claim exact signed pixels or lossless conversion.
+    ///     Nonzero signed endpoint samples distinguish this path from an unsigned decode or an all-zero placeholder.
+    /// </summary>
+    [Theory]
+    [InlineData("dxgi:84")]
+    [InlineData("fourcc:BC5S")]
+    public async Task SignedBc5Normals_ResolveBoundedGlbLoweringAndRetainOriginal(string declaration)
+    {
+        var block = new byte[16];
+        block[0] = block[1] = unchecked((byte)-64);
+        block[8] = block[9] = 32;
+        var dds = declaration == "dxgi:84"
+            ? SyntheticDds.Dx10(84, 4, 4, block)
+            : SyntheticDds.FourCc("BC5S", 4, 4, block);
+        var (plan, writer) = await PlanGlbAsync(dds, normal: true);
+        var source = Assert.Single(plan.Document.Images).Source!;
+        var normal = Assert.IsType<SceneNormalZReconstruction>(Assert.Single(source.DisplayTransforms));
+        Assert.True(normal.InputSigned);
+        Assert.True(normal.PositiveZ);
+        Assert.Null(source.StandardPayload);
+        Assert.Equal(dds, source.Original!.CopyContent());
+
+        var resolved = writer.ResolveFidelity(plan, TestContext.Current.CancellationToken);
+        var decode = Assert.Single(resolved.Rows,
+            r => r.Target.Kind == SceneElementKind.Image && r.FeatureId == "pixels/signed-decode");
+        Assert.Equal(ModelFidelityOutcome.Approximated, decode.Outcome);
+        Assert.Equal("image.bc5-snorm-float32-rounded", decode.ReasonCode);
+        Assert.NotNull(decode.Bounds);
+        Assert.Equal(1d / 33554432, decode.Bounds.MaximumError);
+        Assert.Equal(1d / 33554432, decode.Bounds.ObservedError);
+        Assert.True(decode.Bounds.IsWithinLimit);
+
+        var store = Assert.Single(resolved.Rows,
+            r => r.Target.Kind == SceneElementKind.Image && r.FeatureId == "pixels/signed-store");
+        Assert.Equal(ModelFidelityOutcome.Approximated, store.Outcome);
+        Assert.Equal("image.signed-normal-png16-quantized", store.ReasonCode);
+        Assert.False(store.IsPending);
+        Assert.NotNull(store.Bounds);
+        Assert.Equal("signed-normal-sample-quantization", store.Bounds.Domain);
+        Assert.Equal("signed-normal-component", store.Bounds.Unit);
+        Assert.Equal(1d / ushort.MaxValue + 1e-15, store.Bounds.MaximumError);
+        Assert.True(store.Bounds.ObservedError > 0);
+        Assert.True(store.Bounds.IsWithinLimit);
+        var pixels = Assert.Single(resolved.Rows,
+            r => r.Target.Kind == SceneElementKind.Image && r.FeatureId == "pixels");
+        Assert.Equal(ModelFidelityOutcome.Converted, pixels.Outcome);
+        Assert.Equal("image.only-derived-output", pixels.ReasonCode);
+        // Resource compaction removes the intermediate PNG. The dedicated signed rows above must survive
+        // that bookkeeping; they describe the approximation still present in the material-specific output.
+        Assert.DoesNotContain(resolved.Rows,
+            r => r.Target.Kind == SceneElementKind.Image &&
+                 r.FeatureId.StartsWith("pixels/signed-", StringComparison.Ordinal) &&
+                 r.Outcome is ModelFidelityOutcome.Exact or ModelFidelityOutcome.Converted);
+        Assert.Equal(dds, source.Original.CopyContent());
+        Assert.Equal(Convert.ToHexStringLower(SHA256.HashData(dds)), source.Original.Sha256);
+        Assert.Null(source.StandardPayload);
     }
 
     /// <summary>
@@ -328,12 +387,15 @@ public sealed class NifTextureDomainTests
         return [.. Ba2DdsHeaderWriter.BuildHeader(texture, 1), .. new byte[surfaceBytes]];
     }
 
-    /// <summary>Plans the Shared GLB writer over a fixture whose one texture is <paramref name="dds" />.</summary>
-    private static async Task<(ModelWritePlan Plan, ModelGlbWriter Writer)> PlanGlbAsync(byte[] dds)
+    /// <summary>Plans the Shared GLB writer over one texture, bound as diffuse or explicitly as a normal.</summary>
+    private static async Task<(ModelWritePlan Plan, ModelGlbWriter Writer)> PlanGlbAsync(byte[] dds, bool normal = false)
     {
         var cancellationToken = TestContext.Current.CancellationToken;
+        var nif = normal
+            ? NifModelTextureSourceTests.PerPixel(0, "", TexturePath)
+            : NifModelTextureSourceTests.PerPixel(0, TexturePath);
         var document = NifModelTextureSourceTests
-            .ReadTextures(NifModelTextureSourceTests.PerPixel(0, TexturePath), (TexturePath, dds)).Document;
+            .ReadTextures(nif, (TexturePath, dds)).Document;
         var writer = new ModelGlbWriter();
         var environment = await writer.PreflightAsync(new Dictionary<string, string>(), cancellationToken);
         return (writer.Plan(document, environment, new ModelConvertOptions("glb"), cancellationToken), writer);
