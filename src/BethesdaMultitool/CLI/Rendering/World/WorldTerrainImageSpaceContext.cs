@@ -23,7 +23,7 @@ internal sealed record WorldTerrainImageSpaceContext(BethesdaGame Game, Worldspa
     internal const float PreviewGameHour = 12f;
 
     /// <summary>
-    ///     The hour the automatic classic weather grade evaluates at. <c>--hour</c> sets it, so the display grade and
+    ///     The game hour the automatic weather grade evaluates at. <c>--hour</c> sets it, so the display grade and
     ///     the capture's lighting share one hour; without it the noon preview stays.
     /// </summary>
     internal float GameHour { get; init; } = PreviewGameHour;
@@ -41,13 +41,16 @@ internal sealed record WorldTerrainImageSpaceContext(BethesdaGame Game, Worldspa
     /// <summary>Retained weather records in the selected source namespace.</summary>
     internal IReadOnlyList<WeatherRecord> Weathers { get; init; } = [];
 
+    /// <summary>Selected-source GMST records used by the viewer's authored weather-color windows.</summary>
+    internal IReadOnlyList<GameSettingRecord> GameSettings { get; init; } = [];
+
     /// <summary>Retained classic weather modifiers; runtime instances are not simulated.</summary>
     internal IReadOnlyList<ImageSpaceModifierRecord> Modifiers { get; init; } = [];
 
     /// <summary>Selects the projected focus CELL, then resolves authored or shipped fallback display settings.</summary>
     /// <param name="cells">Selected exterior cells and their context halo.</param>
     /// <param name="focus">Center of visible terrain, also used by the fitted projection.</param>
-    /// <returns>Display parameters and source identity, including authored classic default-weather grading at noon. Runtime state is not synthesized.</returns>
+    /// <returns>Display parameters and source identity, including authored default-weather grading at the selected game hour. Runtime state is not synthesized.</returns>
     internal WorldTerrainImageSpace Resolve(IReadOnlyDictionary<(int X, int Y), CellRecord> cells, Vector3 focus)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(Selector);
@@ -55,10 +58,11 @@ internal sealed record WorldTerrainImageSpaceContext(BethesdaGame Game, Worldspa
         {
             return new(GpuTonemapSettings.GammaAcesDefaults, null, null, "neutral", null, false);
         }
-        if (Game is not (BethesdaGame.Fallout3 or BethesdaGame.FalloutNewVegas or BethesdaGame.Skyrim))
+        if (Game is not (BethesdaGame.Fallout3 or BethesdaGame.FalloutNewVegas or BethesdaGame.Skyrim or BethesdaGame.Fallout4))
         {
-            throw new NotSupportedException("Terrain imagespace selection supports Fallout 3, New Vegas and Skyrim.");
+            throw new NotSupportedException("Terrain imagespace selection supports Fallout 3, New Vegas, Skyrim and Fallout 4.");
         }
+        if (Game == BethesdaGame.Fallout4) { WorldAtmosphereCaptureContext.ValidateHour(GameHour); }
         var cell = ImageSpaceSelectionResolver.ResolveExteriorCell(cells, focus.X, focus.Y, 4096f,
             ImageSpaceCellContextSource.ProjectionFocusGrid);
         var automatic = string.Equals(Selector, "automatic", StringComparison.OrdinalIgnoreCase);
@@ -165,14 +169,27 @@ internal sealed record WorldTerrainImageSpaceContext(BethesdaGame Game, Worldspa
             : "-" + hour.ToString("0.####", CultureInfo.InvariantCulture) + "h");
     }
 
-    /// <summary>Applies authored classic weather grading at <see cref="GameHour" /> (noon by default).</summary>
+    /// <summary>Uses the viewer's climate timing and selected-source daylight-window GMST.</summary>
+    /// <param name="climate">The uniquely resolved authored climate.</param>
+    /// <returns>The same timing supplied to both scene lighting and modern weather imagespace evaluation.</returns>
+    internal AtmosphereState.ClimateTiming ResolveClimateTiming(ClimateRecord climate)
+    {
+        var settings = GameSettingRegistry.BuildIndex(GameSettings);
+        return AtmosphereState.ClimateTiming.FromClimateData(climate.Timing) with
+        {
+            DaytimeColorExtensionHours = settings.TryGetValue("fDaytimeColorExtension", out var setting)
+                ? setting.FloatValue : null
+        };
+    }
+
+    /// <summary>Applies authored classic or Fallout 4 weather grading at <see cref="GameHour" /> (noon by default).</summary>
     /// <param name="result">Resolved base imagespace before final display overrides.</param>
     /// <returns>The weather-adjusted grade and provenance, or a labeled route without an authored weather grade.</returns>
     /// <exception cref="InvalidDataException">Climate inheritance or an authored CLMT, WTHR or IMAD reference is missing or ambiguous.</exception>
     /// <exception cref="NotSupportedException">Every weather entry requires runtime global values unavailable to this capture.</exception>
     private WorldTerrainImageSpace ApplyAutomaticWeather(WorldTerrainImageSpace result)
     {
-        if (Game is not (BethesdaGame.Fallout3 or BethesdaGame.FalloutNewVegas))
+        if (Game is not (BethesdaGame.Fallout3 or BethesdaGame.FalloutNewVegas or BethesdaGame.Fallout4))
             return result with { WeatherSource = "unsupported-family" };
         var route = ResolveWeatherRoute(WeatherSelector);
         if (route.Climate is not { } climate)
@@ -180,6 +197,40 @@ internal sealed record WorldTerrainImageSpaceContext(BethesdaGame Game, Worldspa
         result = result with { ClimateWorldFormId = route.SourceWorld.FormId, ClimateFormId = climate.FormId };
         if (route.Weather is not { } weather)
             return result with { WeatherSource = route.Source };
+        if (Game == BethesdaGame.Fallout4)
+        {
+            // The GUI applies WTHR IMSP only in Automatic mode. These are IMGS references,
+            // not classic IMADs; one still has one weather and no invented outgoing transition.
+            if (weather.ImageSpaceModifiers is null)
+            {
+                return result with { WeatherSource = WeatherSourceLabel(route.Source, GameHour), WeatherFormId = weather.FormId };
+            }
+            var imageSpaces = new Dictionary<uint, ImageSpaceRecord>();
+            foreach (var record in ImageSpaces)
+            {
+                if (!imageSpaces.TryAdd(record.FormId, record))
+                {
+                    throw new InvalidDataException($"Terrain weather IMGS 0x{record.FormId:X8} is ambiguous.");
+                }
+            }
+            var modern = WeatherImageSpaceEvaluator.EvaluateModern(result.Settings, GameHour,
+                ResolveClimateTiming(climate), weather, null, 1f, imageSpaces, Game);
+            foreach (var contribution in modern.Contributions)
+            {
+                // EvaluateModern implements the measured missing-band fallback to DefaultImageSpace.
+                // If neither the band nor that fallback is retained, do not capture an invented grade.
+                if (!imageSpaces.TryGetValue(contribution.ModifierFormId, out var record)
+                    || record.ModernHdr?.Family != ImageSpaceModernFamily.Fallout4)
+                {
+                    throw new InvalidDataException($"Terrain weather IMGS 0x{contribution.ModifierFormId:X8} has no retained Fallout 4 HDR data.");
+                }
+            }
+            return result with
+            {
+                Settings = modern.Settings, WeatherSource = WeatherSourceLabel(route.Source, GameHour),
+                WeatherFormId = weather.FormId, WeatherEvaluation = modern
+            };
+        }
         var modifiers = new Dictionary<uint, ImageSpaceModifierRecord>();
         if (weather.ImageSpaceModifiers is { } bands)
         {

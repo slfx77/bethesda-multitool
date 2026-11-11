@@ -18,17 +18,17 @@ namespace BethesdaMultitool.Tests.CLI;
 public sealed class WorldAtmosphereCaptureContextTests
 {
     /// <summary>
-    ///     --hour is admitted for Fallout 3 and New Vegas only (owner call 7.6). This is the test the command cannot
+    ///     --hour is admitted for Fallout 3, New Vegas and Fallout 4. This is the test the command cannot
     ///     carry: on the portable build the command returns 2 for every valid request (design review DR-05). Near
-    ///     miss: Fallout 3 and New Vegas are admitted.
+    ///     miss: Skyrim and Oblivion remain unsupported for capture lighting.
     /// </summary>
     [Theory]
     [InlineData(BethesdaGame.Skyrim, false)]
     [InlineData(BethesdaGame.Oblivion, false)]
-    [InlineData(BethesdaGame.Fallout4, false)]
+    [InlineData(BethesdaGame.Fallout4, true)]
     [InlineData(BethesdaGame.Fallout3, true)]
     [InlineData(BethesdaGame.FalloutNewVegas, true)]
-    public void Create_AdmitsFallout3AndNewVegasOnly(BethesdaGame game, bool admitted)
+    public void Create_AdmitsQualifiedFalloutFamiliesOnly(BethesdaGame game, bool admitted)
     {
         var route = Route() with { Game = game };
         if (admitted)

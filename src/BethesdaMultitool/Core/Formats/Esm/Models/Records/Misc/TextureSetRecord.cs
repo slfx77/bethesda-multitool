@@ -18,6 +18,12 @@ public record TextureSetRecord : IReflectedEsmModel
     /// <summary>Diffuse/color map texture path (TX00).</summary>
     public string? DiffuseTexture { get; init; }
 
+    /// <summary>
+    ///     Authored Fallout 4 / Fallout 76 material path (MNAM), retained separately from the
+    ///     inline texture slots. A material-only landscape texture set resolves its diffuse through this path.
+    /// </summary>
+    public string? MaterialPath { get; init; }
+
     /// <summary>Normal/bump map texture path (TX01).</summary>
     public string? NormalTexture { get; init; }
 

@@ -78,3 +78,44 @@ upstream terms and source directions; actual delivery source availability remain
 a release obligation. GUI acceptance, other-platform qualification, Full analyzer
 and release quality, broader fidelity and the separate slow-open measurement remain
 open. This batch does not supersede those limits or the historical qualification above.
+
+
+## November 11, 2026: Fallout 4 terrain CLI and material references
+
+The twelve-path follow-up over `575b80b96`, consuming canonical Shared
+`765d29a9f6d45dc93af05bafb18564c44dba57fb`, admits standalone original Fallout 4
+terrain capture through the existing modern weather, GMST, IMGS and HDR route.
+The authored two-hour daylight extension participates in both lighting and
+imagespace selection. Explicit imagespace choices remain atomic, neutral `none`
+keeps its existing behavior, and placed references/load-order inputs remain
+refused until their separate implementation qualifies.
+
+The first actual capture exposed an omitted source binding: LTEX `0014EC5C`
+links TXST `0014EC5E`, whose MNAM names `Landscape\Ground\DebrisGroundTile.BGSM`
+without an inline TX00. TXST now retains that path; the existing shared terrain
+lookup returns it when inline diffuse is absent, and the existing asset/material
+resolver loads its actual diffuse. Existing inline texture precedence and strict
+missing-material failure are preserved. LTEX.MNAM remains its distinct MATT ID.
+This also repairs the shared lookup used by the GUI; actual GUI acceptance is
+separate. Normal-map extraction from this material and full material parity are
+not claimed by the diffuse repair.
+
+The initial candidate passed105 focused CLI cases and one original Commonwealth
+case, portable79warnings/zeroerrors3m58.24 and Windows48warnings/zeroerrors5m29.29.
+The material repair passes39 affected cases (5.432s) and the augmented original
+case (14.388s), all with zero skips. Its corrected portable build passes
+30warnings/zeroerrors3m22.65 and Windows47warnings/zeroerrors5m09.04. The unchanged
+105 CLI cases are reused rather than rerun. Frozen source identities and logs are
+in [material-r2](../TestOutput/resume-fo4-night-cli-20261111/material-r2/).
+
+Two actual1920x1920 windowless captures pass using original Commonwealth cell
+(7,-4), hour21.5, CommonwealthClear and automatic imagespace, with the same
+orthographic fit and texture inputs: normal recovered Fallout4 display and a
+child-process-only ACES control. Nine selected texture/material reads resolve,
+including three original BGSM references. Both images were visually inspected;
+the Fallout4 display retains lighter dusk detail than the control. They show
+terrain only, without placed objects, water, fog, sky, shadows or local lights.
+This is CLI capture and selected source-binding acceptance, not complete world,
+GUI or original-game visual equivalence. Current clean consumer integration,
+Full publish/diagnostics, Linux and remaining fidelity gates retain their own
+open status. Both inherited paths and peer documentation remain preserved.

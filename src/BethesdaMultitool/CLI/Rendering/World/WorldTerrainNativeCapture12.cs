@@ -25,7 +25,7 @@ namespace BethesdaMultitool.CLI.Rendering.World;
 /// The transferred semantic source, CPU builders, textures and graphics remain owned through retirement.
 /// A failed retirement retains the whole graph on its creating thread, as the native NPC capture does.
 /// This presents terrain, optional placed geometry and explicit CELL water under fixed neutral lighting, unless --hour
-/// selects the viewer's Fallout 3 / New Vegas atmosphere for one hour and one weather (WorldAtmosphereCaptureContext).
+/// selects the viewer's Fallout 3 / New Vegas / Fallout 4 atmosphere for one hour and one weather (WorldAtmosphereCaptureContext).
 /// Water uses the viewer's orthographic export path; contextual weather and perspective refraction remain separate.
 /// </remarks>
 internal sealed class WorldTerrainNativeCapture12 : IDisposable
@@ -58,7 +58,7 @@ internal sealed class WorldTerrainNativeCapture12 : IDisposable
 
     /// <summary>Returns detached pixels only after exact selected coverage, texture residency and native retirement succeed.</summary>
     /// <param name="cells">Selected square plus its one-cell context halo; halo geometry is never admitted.</param>
-    /// <param name="game">An existing 4096-unit Oblivion, Fallout 3, New Vegas or Skyrim renderer profile.</param>
+    /// <param name="game">An existing 4096-unit Oblivion, Fallout 3, New Vegas, Skyrim or Fallout 4 renderer profile.</param>
     /// <param name="landTextures">The selected source view's LTEX records.</param>
     /// <param name="textureSets">The same view's TXST records.</param>
     /// <param name="texturePlan">Immutable ordered texture mounts retained by the native resolver.</param>
@@ -129,9 +129,13 @@ internal sealed class WorldTerrainNativeCapture12 : IDisposable
         ArgumentNullException.ThrowIfNull(imageSpace);
         ArgumentOutOfRangeException.ThrowIfLessThan(imageSize, 64);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(imageSize, 4096);
-        if (game is not (BethesdaGame.Oblivion or BethesdaGame.Fallout3 or BethesdaGame.FalloutNewVegas or BethesdaGame.Skyrim))
+        if (game is not (BethesdaGame.Oblivion or BethesdaGame.Fallout3 or BethesdaGame.FalloutNewVegas or BethesdaGame.Skyrim or BethesdaGame.Fallout4))
         {
-            throw new NotSupportedException("Native terrain capture currently supports the 4096-unit Oblivion, Fallout 3, New Vegas and Skyrim profiles.");
+            throw new NotSupportedException("Native terrain capture currently supports the 4096-unit Oblivion, Fallout 3, New Vegas, Skyrim and Fallout 4 profiles.");
+        }
+        if (game == BethesdaGame.Fallout4 && references is not null)
+        {
+            throw new NotSupportedException("Fallout 4 placed-reference capture is not qualified; use render world-terrain for terrain-only capture.");
         }
         if (cellCount is < 1 or > 32 || (long)x - 2 < int.MinValue || (long)y - 2 < int.MinValue ||
             (long)x + cellCount + 1 > int.MaxValue || (long)y + cellCount + 1 > int.MaxValue ||
