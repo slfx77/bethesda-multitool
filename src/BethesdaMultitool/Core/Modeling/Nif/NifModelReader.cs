@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using BethesdaMultitool.Core.Formats.Nif.Decoding;
 using BethesdaMultitool.Core.Formats.Nif.Parser;
 using BethesdaMultitool.Core.Formats.Nif.Schema;
+using BethesdaMultitool.Core.WorldData.ObjectLod;
 using Slfx77.Multitool.Core.Documents;
 using Slfx77.Multitool.Core.Models;
 using Slfx77.Multitool.Core.Models.Catalog;
@@ -107,6 +108,19 @@ public sealed class NifModelReader : IModelSourceReader, IModelSourceFormatMetad
     /// <inheritdoc />
     public ModelReadResult Read(ModelSourceItem item, ModelReadContext context, CancellationToken cancellationToken)
     {
+        return ReadCore(item, context, cancellationToken, allowDistantInstances: true);
+    }
+
+    /// <summary>Reads an instanced mesh using this codec, refusing recursive distant-object payloads.</summary>
+    internal ModelReadResult ReadObjectLodCompanion(ModelSourceItem item, ModelReadContext context,
+        CancellationToken cancellationToken)
+    {
+        return ReadCore(item, context, cancellationToken, allowDistantInstances: false);
+    }
+
+    private ModelReadResult ReadCore(ModelSourceItem item, ModelReadContext context,
+        CancellationToken cancellationToken, bool allowDistantInstances)
+    {
         ArgumentNullException.ThrowIfNull(item);
         ArgumentNullException.ThrowIfNull(context);
         if (item.Reference != context.Item.Reference || !ReferenceEquals(item.Source, context.Item.Source))
@@ -142,6 +156,14 @@ public sealed class NifModelReader : IModelSourceReader, IModelSourceFormatMetad
             is { } rejection)
         {
             throw new NotSupportedException(rejection);
+        }
+
+        if (!allowDistantInstances &&
+            (!NifModelProbe.IsFallout76Key(info.BinaryVersion, info.UserVersion, info.BsVersion, info.IsBigEndian) ||
+             info.Blocks.Any(static block => block.TypeName == ObjectLodInstancedBlock.InstancedNodeType)))
+        {
+            throw new NotSupportedException(
+                "A distant-object mesh must be a Fallout 76 NIF without nested distant-object instances.");
         }
 
         if (info.BlockCount > MaximumBlocks)
@@ -240,9 +262,18 @@ public sealed class NifModelReader : IModelSourceReader, IModelSourceFormatMetad
         state.Diagnostics.AddRange(cameras.Diagnostics);
         graph = NifModelNodeReader.WithCameras(graph, cameras.PlacementByBlock);
 
+        var distantInstances = NifDistantObjectInstances.Read(state, graph, animation.Clips, context, cache, this,
+            cancellationToken);
+
         var dispositions = MergeDispositions(geometry.Dispositions, materialResult.Dispositions,
             textureResult.Dispositions, skinResult.Dispositions, layers.Dispositions, paletteDispositions,
             animation.Dispositions, cameras.Dispositions);
+        if (distantInstances is not null)
+        {
+            dispositions[distantInstances.BlockIndex] =
+                NifModelBlockDisposition.NativeOnly(distantInstances.CoverageReason);
+        }
+
         var particleOnly = NifModelAnimationCoverage.ParticleReach(state, cancellationToken);
         var cameraFovOnly = NifModelAnimationCoverage.CameraFovReach(state, cancellationToken);
         var classifications = new ModelSourceClassification[blocks.Length];
@@ -275,6 +306,11 @@ public sealed class NifModelReader : IModelSourceReader, IModelSourceFormatMetad
         };
         var coverage = NifModelCoverage.Build(item.Reference, decoder.Header, census, classifications,
             cancellationToken);
+        if (distantInstances is not null)
+        {
+            document = distantInstances.Compose(document, cancellationToken);
+        }
+
         return new ModelReadResult(document, coverage);
     }
 

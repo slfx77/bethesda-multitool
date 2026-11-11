@@ -391,8 +391,12 @@ internal static class NifModelFormatMetadata
                     $"(true when the Name field holds a non-empty string; measured against 'the index is set', 'always' " +
                     $"and 'never' on every retail shader, and Assumed for a Name that is not a material path, which no " +
                     $"retail shader stores), so a shader stores its data exactly when its Name holds no string. A " +
-                    $"BSDistantObjectInstancedNode is placed as a node; its Instances (meshes named by a resource hash, " +
-                    $"each with its transforms) and texture arrays stay native, so the instanced copies are not drawn. " +
+                    $"BSDistantObjectInstancedNode in a named .bto expands its resource-ID companions into shared " +
+                    $"model geometry at the measured world transforms, within the per-read resource, placement and " +
+                    $"byte limits. Missing or ambiguous meshes are reported with skipped-instance counts; nested " +
+                    $"instance resources and budget exhaustion refuse the read. The texture " +
+                    $"arrays and unknown per-instance fields remain native; the companion meshes retain their own " +
+                    $"material definitions, so this is partial material support rather than complete LOD parity. " +
                     $"A .kf stream at " +
                     $"this key is declined ({NifModelProbe.LaterCutTwoCategory}: none ships; the animations are Havok " +
                     $".hkx files).")),
