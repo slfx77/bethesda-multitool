@@ -33,9 +33,16 @@ another reference file (the table in CLAUDE.md lists them).
 #   35 nudges grid corner (i, j) half a tile (codes 1..8; UVs follow, the light does not). Triangles (v0,v1,v2),(v0,v2,v3).
 #   ⚠⚠ The .zmp cell u16 at +2 is the 8.8 CORNER LIGHT (calc_lights reproduces 331,776/331,776); vertex L = corner light
 #   - view depth / 2 (+ player light, flicker), clamped [0x400, 0x3F00]; the .zlu row is (L >> 8) + k, k = (flags >> 4)
-#   & 3 adds ROWS (the bank pointers are row offsets). ⚠⚠ NOT per-pixel Gouraud: a scanline span whose end lights differ
-#   by at most 0x800 draws at ONE row, (La + Lb) >> 9 (84.9% of triangles at zero view distance), and only steeper spans
-#   step per pixel, screen-affine (read by the design review in the verifier's listing, not emulated). The game never
+#   & 3 adds ROWS (the bank pointers are row offsets). ⚠⚠ NOT per-pixel Gouraud (EMULATED 2026-11-11, `575b80b96`,
+#   binding verifier: a model exact on 3,415,552 of 3,415,552 game pixels; doc section 5): all four zone rasterizers
+#   draw a scanline at ONE row ((La + Lb) >> 9) + k when its left minus right end light lies in -0x800..+0x800
+#   inclusive, else row ((La + j S) >> 8) + k, S = ((Lb - La) floor(65536 / w)) >> 16; no clamp; edges start at the raw
+#   vertex light, no prestep. Inferred, not emulated: a triangle whose three lights lie within 0x800 (84.9% of retail
+#   triangles at zero view distance) mostly draws one row per scanline (the edge walk's drift can still ramp a light
+#   range near 0x800); BMT, interpolating per pixel, differed there by as many as 4 rows in the tested samples; no bound
+#   is established. The span rule waits for a Shared screen-span interpolation, requested 2026-11-11. Open: 0x100581DC,
+#   an unreferenced 16-bit twin. Qualified by the foundation (2026-11-11) with the focused cases
+#   (ShadowkeyZonePaletteLightTests); not yet checked in the GUI. The game never
 #   opens a .pal. Zone camera proper: (X, row, height) +Z-up right-handed is unmirrored (the placement mirror is read:
 #   see PLACED MESHES AND SKY below).
 #   BMT: the static union, single-sided; roofs and sky lids ON in layer sets shadowkey.zone.roofs / .sky-lids (747 / 798
@@ -55,7 +62,7 @@ another reference file (the table in CLAUDE.md lists them).
 #   texture over a copy of its .pal PNG, no variant image; the document is checked (CheckDocument) before its
 #   environment is published, else read again with the variants (native row paletteLight drawn false with the reasons).
 #   Exact at the vertices under those two assumptions; rows inside a triangle interpolated per pixel (the game: one row
-#   per shallow span, read, not emulated); not drawn: the texel mask (C7), the far spans (C6), flicker, full-bright,
+#   per shallow span, Emulated); not drawn: the texel mask (C7), the far spans (C6), flicker, full-bright,
 #   quarter light, the scroll. The October 26 stand-in (one row per triangle at its centroid, zero view distance, no
 #   fog) stays a Constant program one switch away (ShadowkeyPaletteLightEnvironment.Program, the palette light design's
 #   owner call O6); unattached readers (mesh info/convert, Assets, gate 2's Hop A, the 2D floor plan) keep the 9,771

@@ -61,3 +61,13 @@ another reference file (the table in CLAUDE.md lists them).
   both builds, 372 of 374 focused cases passed (two unrelated Starfield cases skipped), five original Fallout 4 and
   three WARP cases, two 1920 px native CLI captures (metal highlights, a darker roof); no game-frame, export or GUI
   equivalence; the census not rerun; not yet checked in the GUI.
+- **Fallout 4 HDR image space** (2026-10-29, `575b80b96`; docs/formats/fallout4-hdr-imagespace-20261029.md): a Fallout 4
+  night is NOT dark in its light inputs; eye adaptation lights it. ⚠ The exposure clamps to HDR[5] (AutoExposureMin)
+  FIRST, then HDR[4] (AutoExposureMax), though HDR[4] is named TARGET_LUMINANCE_MIN (14 IMGS invert them); luma is a box
+  mean, not a log average; k = 1 - powf(1 - 0.01 speed, 30 dt), no minimum step. ⚠ fDaytimeColorExtension is a
+  GameSetting: Fallout4.esm authors 2.0 (exe 0.5; the override is Inferred); BMT reads it through RecordParser's schema
+  bridge, which keeps Fallout 4's typed GMSTs (without the GMST, 0.5 h). BMT: GpuTonemapMode.EngineFallout4,
+  Fallout4ImageSpaceReference; expected to draw the emulated R2 (night E 4.5, wall 8,12,15; R1 keeps the sky raw);
+  HDR[7] 0 drawn as 1 (SA-10). No bloom, LUT or fade. Bucket B: Fallout4NightImageSpaceRetailTests. Qualified by the
+  foundation (2026-11-11) with the focused cases (Fallout4ImageSpaceReferenceTests) and the five original Fallout 4
+  cases; not yet checked in the GUI.
