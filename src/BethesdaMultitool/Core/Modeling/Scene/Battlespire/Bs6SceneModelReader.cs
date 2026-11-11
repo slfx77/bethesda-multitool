@@ -3,6 +3,7 @@ using System.Text.Json.Nodes;
 using BethesdaMultitool.Core.Formats.Battlespire;
 using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Modeling.Xngine;
+using BethesdaMultitool.Core.Worlds.Battlespire;
 using Slfx77.Multitool.Core.Documents;
 using Slfx77.Multitool.Core.Models;
 using Slfx77.Multitool.Core.Models.Catalog;
@@ -54,7 +55,20 @@ namespace BethesdaMultitool.Core.Modeling.Scene.Battlespire;
 ///         that draw the same rows share one document, and the composed scene binds one image row per variant
 ///         (<see cref="Bs6SceneLightBindings" />). It adds the lighting row (<see cref="Bs6SceneNativeState.LightingKind" />)
 ///         and notes. A read that decodes no pixel is never lit. The registered reader (<c>scene</c>, <c>mesh convert</c>,
-///         GLB) has no light and builds exactly the document it built before.
+///         GLB) has no light and, without the export light option, builds exactly the document it built before.
+///     </para>
+///     <para>
+///         Exports (LIT-EXPORT stage 1): a read without a light of its own whose app options carry
+///         <see cref="ClassicExportLight.AppOption" /> = <c>game</c> (a conversion's default; never an inspection) is read
+///         lit by the level's OWN LEVELS.TXT line, found as the world view finds it: the first line whose level file has the
+///         level's stem (<c>BattlespireWorldSource</c>), asked of the companion resolver as <c>LEVELS.TXT</c> beside the
+///         level, its light <see cref="BattlespireWorldSource.LightOf" />. The read draws the world view's variants with the
+///         export's two differences (<see cref="Bs6SceneLighting" />: texel 0 keyed on colour-keyed textures and flats,
+///         Nearest samplers) and states its light row FIRST (<see cref="ClassicExportLight.BakedRow" />). A level no line
+///         names (retail L4_OLD), or one read where no single LEVELS.TXT answers, is read unlit with the row
+///         <see cref="ClassicExportLight.NotAppliedRow" /> (<see cref="ClassicExportLight.NoLevelsLineReason" />). With
+///         <c>none</c> the read is today's unlit read with no row (the workflow adds the unlit export's row). A reader
+///         created with a light (the world view's) ignores the option.
 ///     </para>
 ///     <para>
 ///         Palette light programs (palette light Stage A, adoption 7.4): a lit reader also given a drawing
@@ -162,12 +176,19 @@ public sealed class Bs6SceneModelReader : IModelSourceReader, IModelSourceFormat
 
         context = WithCancellationAwareResolver(context);
         var bytes = ReadBounded(context.Input, MaximumSourceBytes, cancellationToken);
+        var exportLight = ClassicExportLight.ModeOf(context.AppOptions);
+        if (_light is null && exportLight == ClassicExportLightMode.Game &&
+            context.Purpose != ModelReadPurpose.Inspection)
+        {
+            return ReadExport(item, context, bytes, cancellationToken);
+        }
+
         var paletteLight = _light is not null && context.Purpose != ModelReadPurpose.Inspection ? _paletteLight : null;
         if (paletteLight is { Draws: true })
         {
             try
             {
-                return Build(item, context, bytes, paletteLight, cancellationToken);
+                return Build(item, context, bytes, _light, paletteLight, null, cancellationToken);
             }
             catch (Exception error) when (error is InvalidDataException or ArgumentException or
                                               InvalidOperationException)
@@ -177,23 +198,110 @@ public sealed class Bs6SceneModelReader : IModelSourceReader, IModelSourceFormat
             }
         }
 
-        return Build(item, context, bytes, paletteLight, cancellationToken);
+        return Build(item, context, bytes, _light, paletteLight, null, cancellationToken);
     }
 
     /// <summary>
-    ///     Builds the level's document from its bytes (see the type remarks): lit by the reader's light, by palette light
-    ///     programs when <paramref name="paletteLight" /> draws.
+    ///     An export read (see the type remarks): lit by the level's own LEVELS.TXT line with the export's variants and its
+    ///     light row first, or, when no line names the level, unlit with the not-applied row first.
+    /// </summary>
+    private ModelReadResult ReadExport(ModelSourceItem item, ModelReadContext context, byte[] bytes,
+        CancellationToken cancellationToken)
+    {
+        var fileName = Path.GetFileName(item.Reference.Path);
+        var (row, reason) = LevelsLine(item, context, fileName, cancellationToken);
+        if (row is null)
+        {
+            var unlit = Build(item, context, bytes, null, null, null, cancellationToken);
+            return new ModelReadResult(ClassicExportLight.WithRow(unlit.Document,
+                ClassicExportLight.NotAppliedRow(reason ?? ClassicExportLight.NoLevelsLineReason)), unlit.Coverage);
+        }
+
+        var light = BattlespireWorldSource.LightOf(row);
+        var state = string.Create(CultureInfo.InvariantCulture,
+            $"Battlespire {BattlespireWorldIds.Stem(fileName)}, {light.Source}, A {light.Ambient}, not under water");
+        return Build(item, context, bytes, light, null, state, cancellationToken);
+    }
+
+    /// <summary>
+    ///     The level's own LEVELS.TXT line (see the type remarks): the first line whose level file has the level's stem, in
+    ///     the one <c>LEVELS.TXT</c> the companion resolver answers beside the level; null with the reason when there is
+    ///     none (<see cref="ClassicExportLight.NoLevelsLineReason" />, followed by why when no table reads). The match is on
+    ///     the stem alone: a later level of a name a line already names, which the world view leaves unlit
+    ///     (<c>BattlespireWorldSource.LineOf</c>, Repeat above 0), takes the first level's line here, since a read cannot
+    ///     tell whether its occurrence is the first of its name (stated in the format document, 2.2; no retail install
+    ///     repeats a name).
+    /// </summary>
+    private static (BattlespireLevelRow? Row, string? Reason) LevelsLine(ModelSourceItem item, ModelReadContext context,
+        string fileName, CancellationToken cancellationToken)
+    {
+        var culture = CultureInfo.InvariantCulture;
+        var name = BattlespireLevelTable.FileName;
+        IReadOnlyList<ModelSourceItem> found;
+        try
+        {
+            found = context.CompanionResolver(item, name, cancellationToken).AsTask().GetAwaiter().GetResult();
+        }
+        catch (ArgumentException error)
+        {
+            return (null, ClassicExportLight.NoLevelsLineReason + " (the companion resolver refused " + name + ": " +
+                          error.Message + ")");
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
+        if (found.Count != 1)
+        {
+            return (null, ClassicExportLight.NoLevelsLineReason + (found.Count == 0
+                ? " (no " + name + " answers beside the level)"
+                : string.Create(culture, $" ({found.Count} files answer {name})")));
+        }
+
+        if (found[0].Length > BattlespireLevelTable.MaximumBytes)
+        {
+            return (null, ClassicExportLight.NoLevelsLineReason + string.Create(culture,
+                $" ({name} declares {found[0].Length} bytes, more than the {BattlespireLevelTable.MaximumBytes} read)"));
+        }
+
+        byte[] table;
+        try
+        {
+            using var stream = found[0].OpenReadAsync(cancellationToken).AsTask().GetAwaiter().GetResult();
+            table = ReadBounded(stream, BattlespireLevelTable.MaximumBytes, cancellationToken);
+        }
+        catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException or
+                                          NotSupportedException)
+        {
+            return (null, ClassicExportLight.NoLevelsLineReason + " (" + name + " does not read: " + error.Message + ")");
+        }
+
+        var stem = BattlespireWorldIds.Stem(fileName);
+        foreach (var row in BattlespireLevelTable.Parse(table).Rows)
+        {
+            if (string.Equals(row.Stem, stem, StringComparison.Ordinal))
+            {
+                return (row, null);
+            }
+        }
+
+        return (null, ClassicExportLight.NoLevelsLineReason);
+    }
+
+    /// <summary>
+    ///     Builds the level's document from its bytes (see the type remarks): lit by <paramref name="light" />, by palette
+    ///     light programs when <paramref name="paletteLight" /> draws, as an export with its light row first when
+    ///     <paramref name="exportState" /> is given.
     /// </summary>
     /// <exception cref="InvalidDataException">A programmed read does not check (its message lists the problems).</exception>
     private ModelReadResult Build(ModelSourceItem item, ModelReadContext context, byte[] bytes,
-        Bs6ScenePaletteLightRequest? paletteLight, CancellationToken cancellationToken)
+        BattlespireLevelLight? light, Bs6ScenePaletteLightRequest? paletteLight, string? exportState,
+        CancellationToken cancellationToken)
     {
         var fileName = Path.GetFileName(item.Reference.Path);
         var level = Bs6SceneLevel.Parse(bytes, fileName);
         var file = level.File;
         _ = Bs6SceneMemory.Measure(file, cancellationToken);
-        var lighting = _light is not null && context.Purpose != ModelReadPurpose.Inspection
-            ? new Bs6SceneLighting(_light, file.Lights, paletteLight)
+        var lighting = light is not null && context.Purpose != ModelReadPurpose.Inspection
+            ? new Bs6SceneLighting(light, file.Lights, paletteLight, exportState is not null)
             : null;
         var meshes = new Bs6SceneMeshes(item, fileName, context, _codec, lighting, cancellationToken);
         var sprites = new Bs6SceneSprites(item, context, _codec, cancellationToken);
@@ -274,6 +382,12 @@ public sealed class Bs6SceneModelReader : IModelSourceReader, IModelSourceFormat
             }
 
             paletteLight!.Publish(environment);
+        }
+
+        if (exportState is not null && lighting is not null)
+        {
+            // The export's light row goes first: the convert report shows the first source diagnostics.
+            document = ClassicExportLight.WithRow(document, lighting.ExportRow(exportState));
         }
 
         var coverage = Bs6SceneCoverage.Build(item.Reference, level,
@@ -467,8 +581,11 @@ public sealed class Bs6SceneModelReader : IModelSourceReader, IModelSourceFormat
             sceneDiagnostics.AddRange(lighting.Diagnostics(sharing));
         }
 
+        // An export keeps one more place for its light row, which the read puts first after this.
+        var reserved = lighting is { Export: true } ? 2 : 1;
         var diagnostics = new List<SceneDiagnostic>(scene.Diagnostics);
-        if (diagnostics.Count + placedDiagnostics.Count + sceneDiagnostics.Count + 1 <= ModelDocument.MaximumDiagnostics)
+        if (diagnostics.Count + placedDiagnostics.Count + sceneDiagnostics.Count + reserved <=
+            ModelDocument.MaximumDiagnostics)
         {
             diagnostics.AddRange(placedDiagnostics.Select(static entry => entry.Diagnostic));
         }
@@ -489,8 +606,16 @@ public sealed class Bs6SceneModelReader : IModelSourceReader, IModelSourceFormat
         }
 
         diagnostics.AddRange(sceneDiagnostics);
+        var materials = sharing?.Materials ?? scene.Materials;
+        var samplers = scene.Samplers;
+        if (lighting is { Export: true })
+        {
+            // An export samples its variants Nearest (Bs6SceneLighting.NearestSamplers).
+            (materials, samplers) = Bs6SceneLighting.NearestSamplers(materials, scene.Images, samplers);
+        }
+
         return new ModelDocument(Bs6SceneFormat.FormatId, scene.Name, scene.Scenes, scene.Nodes, scene.Meshes,
-            materials: sharing?.Materials ?? scene.Materials, images: scene.Images, samplers: scene.Samplers,
+            materials: materials, images: scene.Images, samplers: samplers,
             animations: scene.Animations,
             defaultSceneIndex: scene.DefaultSceneIndex, sourceIdentity: item.Reference.ToString(),
             extrasJson: scene.ExtrasJson, skins: scene.Skins, diagnostics: diagnostics, units: Bs6SceneUnits.Units,

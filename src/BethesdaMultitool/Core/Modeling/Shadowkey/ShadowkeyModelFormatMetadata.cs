@@ -187,7 +187,9 @@ internal static class ShadowkeyModelFormatMetadata
                 "through one derived opaque unlit image per (texture, row) it uses, the texture's PNG with .zlu row " +
                 "(L0 + L1 + L2) / 768 + k as its PLTE (each nibble x17), the cell corner lights clamped to [0x400, " +
                 "0x3F00] at zero view distance (the game draws a scanline span at one row when its end lights differ by " +
-                "at most 0x800 and per pixel otherwise; no fog, no depth falloff), one material per variant. The magenta " +
+                "at most 0x800 and per pixel otherwise; no fog, no depth falloff), one material per variant; with " +
+                "bmt.light=none (mesh convert --light none) each triangle draws its texture's base image instead, one " +
+                "material per texture, no variant. The magenta " +
                 "entry (6 in 13 retail zones), which the .zlu maps to 0x0F0F, is drawn as a " +
                 "color, ReverseEngineered (2026-10-12): the .ztx rasterizers (0x10059970, 0x1005A9E0, 0x1005BBC8, " +
                 "0x1005C1A4) store the light-table value with no compare; 85 retail texels use it (erthcave texture 4)."),

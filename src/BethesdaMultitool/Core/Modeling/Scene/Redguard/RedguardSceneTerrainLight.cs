@@ -4,10 +4,14 @@ namespace BethesdaMultitool.Core.Modeling.Scene.Redguard;
 
 /// <summary>
 ///     The WORLD.INI world whose sun and ambient a Redguard map's terrain is shaded under (B6,
-///     <see cref="RedguardSceneTerrainShading" />), which only a world view asks for: the Redguard world source passes it
+///     <see cref="RedguardSceneTerrainShading" />), which a world view asks for (the Redguard world source passes it
 ///     to the scene reader's internal constructor for a
-///     <see cref="Slfx77.Multitool.Core.Models.Sources.ModelReadPurpose.Preview" /> read. The registered reader never
-///     carries one, so a conversion keeps the raw texels.
+///     <see cref="Slfx77.Multitool.Core.Models.Sources.ModelReadPurpose.Preview" /> read) and an export computes for its
+///     world (<see cref="RedguardSceneModelReader.ForExport" />, else
+///     <see cref="RedguardSceneModelReader.PlanWorldLight" />). The registered reader never
+///     carries one, so a conversion keeps the raw texels unless it is an export with <c>bmt.light=game</c>, which shades
+///     under the export's world (<see cref="RedguardSceneModelReader.ForExport" />, else
+///     <see cref="RedguardSceneModelReader.PlanWorldLight" />: the plan world).
 /// </summary>
 /// <param name="WorldIndex">The world's bracketed WORLD.INI index.</param>
 /// <param name="Basis">

@@ -38,8 +38,10 @@ namespace BethesdaMultitool.Core.Modeling.Scene.Redguard;
 ///         (0x334E38/0x334E58, the builder's uv[(rotation + k) &amp; 3]). The builder applies the span at the texture size
 ///         this reader passes, (1, 1), so its texel UVs are the document's UVs, exact in float32. Without a light, each
 ///         record goes through the resolution a mesh plane's key takes (<see cref="XnGineModelTextures" />) with the map's
-///         palette, one material per distinct record: the raw texels, which a conversion keeps. With a light
-///         (<see cref="RedguardSceneTerrainLight" />, which only the world view passes, on a Preview read), the same
+///         palette, one material per distinct record: the raw texels, which a conversion keeps unless it is an export
+///         with <c>bmt.light=game</c> (its world from <see cref="RedguardSceneModelReader.ForExport" /> or
+///         <see cref="RedguardSceneModelReader.PlanWorldLight" />). With a light (<see cref="RedguardSceneTerrainLight" />,
+///         which the world view passes on a Preview read and an export read passes for its world), the same
 ///         triangles are grouped by texture variant, one unlit material and one image per distinct (record, SHADE row)
 ///         (<see cref="RedguardSceneTerrainShading" />); a light that cannot be resolved leaves the raw texels and says why
 ///         (<see cref="RedguardSceneDiagnostics.TerrainShadeUnavailable" />). A light that carries a palette light publisher

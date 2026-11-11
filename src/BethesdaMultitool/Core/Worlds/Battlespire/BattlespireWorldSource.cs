@@ -35,7 +35,9 @@ namespace BethesdaMultitool.Core.Worlds.Battlespire;
 ///         HTBL row GAME.EXE gives it from that ambient and the level's LITD point lights (faces sampled once, at their
 ///         centroid); the model key names the line (<see cref="LoadModelAsync" />). A
 ///         level no line names has no ambient in the game (GAME.EXE loads levels through LEVELS.TXT) and is read unlit, as
-///         before. The floor plan, every export, the <c>scene</c> registry and the Assets pane never read lit.
+///         before. The floor plan, the <c>scene</c> registry's non-export reads and the Assets pane never read lit, nor
+///         does any export but a <c>scene convert</c> with <c>--light game</c> (the default), which reads lit through
+///         <see cref="Bs6SceneModelReader" />'s export light (the level's own LEVELS.TXT line, LIT-EXPORT stage 1).
 ///     </para>
 ///     <para>
 ///         <b>Palette light programs</b> (palette light Stage A, adoption 7.4). When a palette light publisher is attached

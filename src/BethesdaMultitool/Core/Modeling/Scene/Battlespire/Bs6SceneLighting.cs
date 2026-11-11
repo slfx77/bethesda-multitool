@@ -71,6 +71,19 @@ namespace BethesdaMultitool.Core.Modeling.Scene.Battlespire;
 ///         variants and named
 ///         (<c>fallbacks</c>). Everything else (the census, the inheritance, solid and unbound planes) is unchanged.
 ///     </para>
+///     <para>
+///         <b>Exports</b> (LIT-EXPORT stage 1, a read created with <c>export</c>, which only the registered reader's
+///         <c>--light game</c> conversion makes): the same variants, rows and documents, with two differences, both closing
+///         a difference to GAME.EXE that the world view's variants keep: a color-keyed texture (BHDR +8 bit 0 of its image
+///         0, <see cref="ColorKeyed" />) and every drawn flat write texel 0 transparent (a tRNS entry of alpha 0 at index 0
+///         in the variant, alpha meaning Coverage, the material Mask at 0.5), as the programs draw it; and every material
+///         bound to a variant samples Nearest (<see cref="NearestSamplers" />), so a viewer fetches the baked palette colors
+///         instead of blending neighbors. The export's light row (<see cref="ExportRow" />) counts the triangles the variants
+///         draw: exact where the face's light is constant (no light registers, or the face is at 0x3F00), without a proved
+///         bound where lights register (the per-pixel light baked at the centroid, design A3) and on every drawn flat (no
+///         flat row is called exact until it is reviewed, <see cref="Bs6ScenePaletteLight.DrawnNote" />). A read without
+///         <c>export</c> (the world view, the Assets pane) builds exactly what it built before.
+///     </para>
 /// </remarks>
 internal sealed class Bs6SceneLighting
 {
@@ -103,6 +116,28 @@ internal sealed class Bs6SceneLighting
         "meshes; drawn through their HTBL rows like any texture); texel 0 stays opaque as before (GAME.EXE keys it out on " +
         "colour-keyed meshes and on every flat); animated textures show frame 0";
 
+    /// <summary>What an export read does not apply (see the type remarks), and what each would change.</summary>
+    public const string ExportOmissionsNote =
+        "not applied: the player light (owner call O3) and object-carried lights (I 100, r 256): a file has no player and " +
+        "no carried light; haze (HAZE.nnn remaps every pixel's colour by its depth past the level's fog start; a file " +
+        "has no camera, so the default state is baked without it) and the under-water state (A 6,144, HAZE.666, chosen " +
+        "by the eye); the LITD flicker (GAME.EXE scales each radius by 241..256 / 256 per frame; this file takes 256 / " +
+        "256); the door zones' ambients; the tint path of WATER, WATER2 and ENERGY (BHDR +0x12, not traced for meshes; " +
+        "drawn through their HTBL rows like any texture); animated textures show frame 0. Applied as GAME.EXE draws it: " +
+        "texel 0 transparent on colour-keyed textures (BHDR +8 bit 0 of the entry's image 0, Assumed: the span routines' " +
+        "BHDR on a several-image entry is not traced) and on every flat. Lit materials sample Nearest";
+
+    /// <summary>
+    ///     The stages an export drops (design A1), named as the light row names them: the camera-dependent haze post, the
+    ///     under-water state the eye selects, and the player light (off in the world view too, owner call O3).
+    /// </summary>
+    public static IReadOnlyList<string> ExportDropped { get; } =
+    [
+        "post ChannelTables (the line's HAZE.nnn by view depth)",
+        "under-water state (A 6,144, HAZE.666, far 1,024, start 8)",
+        "eye-attached lights (the player light, I 40, r 384; owner call O3)"
+    ];
+
     /// <summary>What a read drawn by palette light programs does not apply (<see cref="Bs6ScenePaletteLight.DrawnNote" />).</summary>
     public const string ProgramOmissionsNote =
         "not applied: the player light (owner call O3) and object-carried lights (I 100, r 256); the LITD flicker " +
@@ -133,6 +168,7 @@ internal sealed class Bs6SceneLighting
     private readonly Dictionary<ModelDocument, Bs6SceneLitMesh> _meshes = new(ReferenceEqualityComparer.Instance);
     private readonly List<ModelDocument> _placedFlats = [];
     private readonly List<ModelDocument> _placedMeshes = [];
+    private readonly Dictionary<Bs6SceneLitMesh, int[]> _planeTriangles = new(ReferenceEqualityComparer.Instance);
     private readonly List<ScenePaletteLightPlacement> _placements = [];
     private readonly List<PlaneCheck> _planeChecks = [];
     private readonly Bs6ScenePaletteLightRequest? _program;
@@ -156,6 +192,8 @@ internal sealed class Bs6SceneLighting
     private readonly Dictionary<string, Bs6SceneLightVariant> _variants = new(StringComparer.Ordinal);
     private int _checkedTriangles;
     private string? _environmentId;
+    private int _exportExact;
+    private int _exportUnsupported;
     private int _planesDiffering;
     private int _planesWithoutTriangles;
 
@@ -166,11 +204,23 @@ internal sealed class Bs6SceneLighting
     ///     The world view's palette light inputs, or null: a drawing request replaces the variants by programs (see the type
     ///     remarks); a refused one keeps the variants and its reason is named in the notes.
     /// </param>
+    /// <param name="export">
+    ///     Whether the read is an export (see the type remarks): texel 0 keyed on colour-keyed textures and flats, Nearest
+    ///     samplers, and the export's light row. An export draws no program.
+    /// </param>
+    /// <exception cref="ArgumentException">An export is given palette light inputs.</exception>
     public Bs6SceneLighting(BattlespireLevelLight light, IReadOnlyList<Bs6Light> levelLights,
-        Bs6ScenePaletteLightRequest? paletteLight = null)
+        Bs6ScenePaletteLightRequest? paletteLight = null, bool export = false)
     {
         ArgumentNullException.ThrowIfNull(light);
         ArgumentNullException.ThrowIfNull(levelLights);
+        if (export && paletteLight is not null)
+        {
+            throw new ArgumentException("An export read bakes the variants; it takes no palette light inputs.",
+                nameof(paletteLight));
+        }
+
+        Export = export;
         Light = light;
         _program = paletteLight is { Draws: true } ? paletteLight : null;
         PaletteLightRefusal = paletteLight is { Draws: false }
@@ -188,6 +238,15 @@ internal sealed class Bs6SceneLighting
 
         PointLights = lights;
     }
+
+    /// <summary>Whether this read is an export (see the type remarks).</summary>
+    public bool Export { get; }
+
+    /// <summary>
+    ///     The triangles an export's variants draw so far, per placement and drawn flat: exact (the face's light is constant)
+    ///     and without a proved bound (lights register on the face, or a flat); zero for a read that is not an export.
+    /// </summary>
+    public (int Exact, int Unsupported) ExportTriangles => (_exportExact, _exportUnsupported);
 
     /// <summary>The level's ambient and rules.</summary>
     public BattlespireLevelLight Light { get; }
@@ -369,7 +428,8 @@ internal sealed class Bs6SceneLighting
         }
         else
         {
-            var rows = Rows(layout, placed);
+            var varies = new bool[layout.PlaneCount];
+            var rows = Rows(layout, placed, varies);
             if (mesh.Unlit is { } reason)
             {
                 document = Keep(shape, new Bs6SceneLightTally { Unlit = reason, UnlitPlanes = layout.PlaneCount });
@@ -390,6 +450,10 @@ internal sealed class Bs6SceneLighting
                 }
 
                 document = lit;
+                if (Export)
+                {
+                    CountExport(mesh, layout, document, varies);
+                }
             }
         }
 
@@ -425,6 +489,14 @@ internal sealed class Bs6SceneLighting
         {
             document = LightSprite(shape, row);
             byRow.Add(row, document);
+        }
+
+        if (Export && !ReferenceEquals(document, shape))
+        {
+            // A drawn flat's row is GAME.EXE's only if the FLAT submit's zero reaches +0x48 (not traced), and a flat a light
+            // reaches is float32 rounded to nearest: no flat row is called exact until it is reviewed.
+            _exportUnsupported += document.Meshes.Sum(static mesh =>
+                mesh.Primitives.Sum(static primitive => primitive.Indices.Count / 3));
         }
 
         _placedFlats.Add(document);
@@ -519,8 +591,20 @@ internal sealed class Bs6SceneLighting
             ["inherited"] = inherited,
             ["unlitDocuments"] = unlit,
             ["solidNote"] = SolidNote,
-            ["omissions"] = DrawsPrograms ? ProgramOmissionsNote : OmissionsNote
+            ["omissions"] = Omissions
         };
+        if (Export)
+        {
+            payload["export"] = new JsonObject
+            {
+                ["texel0"] = "transparent on colour-keyed textures and on every flat",
+                ["sampler"] = "nearest",
+                ["dropped"] = new JsonArray(ExportDropped.Select(static name => (JsonNode?)name).ToArray()),
+                ["exactTriangles"] = _exportExact,
+                ["unsupportedTriangles"] = _exportUnsupported
+            };
+        }
+
         if (DrawsPrograms && Environment is { } environment)
         {
             payload["paletteLight"] = Bs6ScenePaletteLight.Row(environment, _program!, _planeChecks.Count,
@@ -621,8 +705,86 @@ internal sealed class Bs6SceneLighting
         return diagnostics;
     }
 
-    /// <summary>What the read does not apply: the variants' omissions, or the programs'.</summary>
-    private string Omissions => DrawsPrograms ? ProgramOmissionsNote : OmissionsNote;
+    /// <summary>What the read does not apply: the variants' omissions, the programs', or an export's.</summary>
+    private string Omissions => (DrawsPrograms, Export) switch
+    {
+        (true, _) => ProgramOmissionsNote,
+        (_, true) => ExportOmissionsNote,
+        _ => OmissionsNote,
+    };
+
+    /// <summary>
+    ///     The export's light row (LIT-EXPORT design 5.5, <see cref="ClassicExportLight.BakedRow" />): the default state
+    ///     baked at the static moment, the stages it drops (<see cref="ExportDropped" />) and the triangles counted so far
+    ///     (<see cref="ExportTriangles" />); nothing is approximated with a proved bound, and the observed difference of
+    ///     the faces without one is not measured here (stated in the description).
+    /// </summary>
+    /// <param name="stateDescription">The level and its LEVELS.TXT line in words.</param>
+    /// <returns>The row.</returns>
+    /// <exception cref="InvalidOperationException">The read is not an export.</exception>
+    public SceneDiagnostic ExportRow(string stateDescription)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(stateDescription);
+        if (!Export)
+        {
+            throw new InvalidOperationException("Only an export read has an export light row.");
+        }
+
+        return ClassicExportLight.BakedRow(Bs6ScenePaletteLight.DefaultState,
+            stateDescription + "; a face a light registers on takes the row at its centroid and a flat the row at its " +
+            "anchor (design A3; the observed difference of the per-pixel light is not measured here, so the 0 below " +
+            "is not a measurement)",
+            ExportDropped, _exportExact, 0, _exportUnsupported, 0, 0);
+    }
+
+    /// <summary>
+    ///     An export's materials and samplers (see the type remarks): every unlit material bound to a lit variant (an image
+    ///     whose derivation is <see cref="RecipeId" />) samples a Nearest copy of its sampler (same wraps, no anisotropy),
+    ///     found in the list or appended once; every other material and sampler is kept at its index.
+    /// </summary>
+    /// <param name="materials">The composed scene's materials (after <see cref="Bs6SceneLightBindings.Share" />).</param>
+    /// <param name="images">The composed scene's images.</param>
+    /// <param name="samplers">The composed scene's samplers.</param>
+    /// <returns>The materials and the samplers.</returns>
+    public static (IReadOnlyList<SceneMaterial> Materials, IReadOnlyList<SceneSampler> Samplers) NearestSamplers(
+        IReadOnlyList<SceneMaterial> materials, IReadOnlyList<SceneImage> images, IReadOnlyList<SceneSampler> samplers)
+    {
+        ArgumentNullException.ThrowIfNull(materials);
+        ArgumentNullException.ThrowIfNull(images);
+        ArgumentNullException.ThrowIfNull(samplers);
+        var outMaterials = materials.ToArray();
+        var outSamplers = samplers.ToList();
+        for (var m = 0; m < outMaterials.Length; m++)
+        {
+            var material = outMaterials[m];
+            if (material is not { Unlit: true, Source: null, Texture: { } texture } || texture.ImageIndex < 0 ||
+                texture.ImageIndex >= images.Count ||
+                images[texture.ImageIndex].Source is not
+                    { Origin: SceneImageOrigin.Derived, Derivation.Recipe: RecipeId } ||
+                texture.SamplerIndex < 0 || texture.SamplerIndex >= samplers.Count)
+            {
+                continue;
+            }
+
+            var read = samplers[texture.SamplerIndex];
+            var nearest = new SceneSampler(read.WrapU, read.WrapV, SceneTextureFilter.Nearest,
+                SceneTextureFilter.Nearest);
+            var index = outSamplers.IndexOf(nearest);
+            if (index < 0)
+            {
+                outSamplers.Add(nearest);
+                index = outSamplers.Count - 1;
+            }
+
+            if (index != texture.SamplerIndex)
+            {
+                outMaterials[m] = Bs6SceneLitMaterials.With(material, material.Name,
+                    texture with { SamplerIndex = index }, true);
+            }
+        }
+
+        return (outMaterials, outSamplers);
+    }
 
     /// <summary>
     ///     The level's point lights a placement's mesh lists, in its frame: none, when <paramref name="gated" />, if no face
@@ -650,8 +812,96 @@ internal sealed class Bs6SceneLighting
         return [.. listed];
     }
 
+    /// <summary>
+    ///     Counts one placement's lit planes in an export's triangles (see <see cref="ExportTriangles" />): each plane of a
+    ///     layout primitive the placed document draws through a lit variant, by the triangles of its own vertex range in
+    ///     the shape, exact when its light is constant, without a proved bound when lights register on it.
+    /// </summary>
+    private void CountExport(Bs6SceneLitMesh mesh, Bs6ScenePlaneLayout layout, ModelDocument document,
+        bool[] varies)
+    {
+        if (!_planeTriangles.TryGetValue(mesh, out var triangles))
+        {
+            triangles = PlaneTriangles(mesh.Shape, layout);
+            _planeTriangles.Add(mesh, triangles);
+        }
+
+        var primitives = document.Meshes[0].Primitives;
+        var plane = 0;
+        for (var i = 0; i < layout.Primitives.Count; i++)
+        {
+            var spans = layout.Primitives[i].Count;
+            var lit = i < primitives.Count && primitives[i].MaterialIndex is { } index && index >= 0 &&
+                      index < document.Materials.Count && DrawsVariant(document, document.Materials[index]);
+            for (var s = 0; s < spans; s++, plane++)
+            {
+                if (!lit)
+                {
+                    continue;
+                }
+
+                if (varies[plane])
+                {
+                    _exportUnsupported += triangles[plane];
+                }
+                else
+                {
+                    _exportExact += triangles[plane];
+                }
+            }
+        }
+    }
+
+    /// <summary>Whether a material of a placed document draws a lit variant (an unlit material over a derived variant).</summary>
+    private static bool DrawsVariant(ModelDocument document, SceneMaterial material)
+    {
+        return material is { Unlit: true, Source: null, Texture: { } texture } && texture.ImageIndex >= 0 &&
+               texture.ImageIndex < document.Images.Count &&
+               document.Images[texture.ImageIndex].Source is
+                   { Origin: SceneImageOrigin.Derived, Derivation.Recipe: RecipeId };
+    }
+
+    /// <summary>
+    ///     Per drawn plane in layout order, the triangles of the shape's primitive whose three corners lie in the plane's
+    ///     vertex range (as <see cref="CheckPlane" /> takes a plane's triangles).
+    /// </summary>
+    private static int[] PlaneTriangles(ModelDocument shape, Bs6ScenePlaneLayout layout)
+    {
+        var counts = new int[layout.PlaneCount];
+        var primitives = shape.Meshes[0].Primitives;
+        var plane = 0;
+        for (var i = 0; i < layout.Primitives.Count; i++)
+        {
+            foreach (var span in layout.Primitives[i])
+            {
+                if (i < primitives.Count)
+                {
+                    var indices = primitives[i].Indices;
+                    var end = span.FirstVertex + span.VertexCount;
+                    for (var t = 0; t + 2 < indices.Count; t += 3)
+                    {
+                        if (indices[t] >= span.FirstVertex && indices[t] < end && indices[t + 1] >= span.FirstVertex &&
+                            indices[t + 1] < end && indices[t + 2] >= span.FirstVertex && indices[t + 2] < end)
+                        {
+                            counts[plane]++;
+                        }
+                    }
+                }
+
+                plane++;
+            }
+        }
+
+        return counts;
+    }
+
     /// <summary>The row each drawn plane of one placement draws, in layout order, counted in the census.</summary>
-    private int[] Rows(Bs6ScenePlaneLayout layout, Bs6Object placed)
+    /// <param name="layout">The mesh's plane layout.</param>
+    /// <param name="placed">The placement.</param>
+    /// <param name="varies">
+    ///     When given, set per drawn plane in layout order when lights register on it (its light varies over the face).
+    /// </param>
+    private int[] Rows(Bs6ScenePlaneLayout layout, Bs6Object placed, bool[]? varies = null)
     {
         var listed = ListedLights(layout, placed);
         Census.AddPlacement(listed.Length > 0);
@@ -674,6 +924,10 @@ internal sealed class Bs6SceneLighting
                     {
                         row = BsiLightRamp.RowForLight(BattlespirePointLighting.Sample(listed, registered[..lights],
                             span.Sphere.Center, faceLight));
+                        if (varies is not null)
+                        {
+                            varies[index] = true;
+                        }
                     }
                 }
 
@@ -1214,13 +1468,16 @@ internal sealed class Bs6SceneLighting
         }
 
         var edit = new Bs6SceneLightEdit(shape);
-        if (Variant(source, row) is null)
+
+        // GAME.EXE's FLAT span routines skip texel 0 on every flat (lighting doc section 5): an export keys it.
+        var keyed = Export;
+        if (Variant(source, row, keyed) is null)
         {
             tally.NoRampPlanes = 1;
             return Keep(shape, tally);
         }
 
-        edit.SetMaterial(0, LitMaterial(edit, 0, source, row));
+        edit.SetMaterial(0, LitMaterial(edit, 0, source, row, keyed));
         Count(tally, source, 1);
         return Keep(edit.Build(), tally);
     }
@@ -1328,14 +1585,17 @@ internal sealed class Bs6SceneLighting
         IReadOnlyList<int> rows, LitSource source)
     {
         var distinct = Bs6ScenePlaneRows.Distinct(rows);
-        if (distinct.Any(row => Variant(source, row) is null))
+
+        // An export keys texel 0 where GAME.EXE's span routines do: the texture's color key (BHDR +8 bit 0).
+        var keyed = Export && ColorKeyed(edit.Source, source);
+        if (distinct.Any(row => Variant(source, row, keyed) is null))
         {
             return false;
         }
 
         if (distinct.Count == 1)
         {
-            edit.SetMaterial(index, LitMaterial(edit, index, source, distinct[0]));
+            edit.SetMaterial(index, LitMaterial(edit, index, source, distinct[0], keyed));
             return true;
         }
 
@@ -1343,7 +1603,7 @@ internal sealed class Bs6SceneLighting
         for (var r = 0; r < distinct.Count; r++)
         {
             var row = distinct[r];
-            var material = LitMaterial(edit, index, source, row);
+            var material = LitMaterial(edit, index, source, row, keyed);
             int materialIndex;
             if (r == 0)
             {
@@ -1369,25 +1629,64 @@ internal sealed class Bs6SceneLighting
         return true;
     }
 
-    /// <summary>The read material, unlit and bound to its texture's variant at a row, every other property kept.</summary>
-    private SceneMaterial LitMaterial(Bs6SceneLightEdit edit, int index, LitSource source, int row)
+    /// <summary>
+    ///     The read material, unlit and bound to its texture's variant at a row, every other property kept; Mask at 0.5
+    ///     when the variant keys texel 0 (an export's, see the type remarks).
+    /// </summary>
+    private SceneMaterial LitMaterial(Bs6SceneLightEdit edit, int index, LitSource source, int row, bool keyed)
     {
         var read = edit.Source.Materials[index];
-        var image = VariantImage(edit, source, row);
-        return Bs6SceneLitMaterials.With(read, read.Name + Suffix(row), source.Texture with { ImageIndex = image },
+        var image = VariantImage(edit, source, row, keyed);
+        var lit = Bs6SceneLitMaterials.With(read, read.Name + Suffix(row), source.Texture with { ImageIndex = image },
             true);
+        return keyed ? Masked(lit) : lit;
     }
 
-    /// <summary>The document's variant image of a texture at a row, added once.</summary>
-    private int VariantImage(Bs6SceneLightEdit edit, LitSource source, int row)
+    /// <summary>A material with alpha mode Mask at cutoff 0.5, every other property kept.</summary>
+    private static SceneMaterial Masked(SceneMaterial source)
     {
-        var ramp = source.Binding.RampIdentity!;
+        return new SceneMaterial(source.Name, source.BaseColor, source.Texture, SceneAlphaMode.Mask, 0.5f,
+            source.DoubleSided, source.Unlit, source.ExtrasJson)
+        {
+            LightingModel = source.LightingModel,
+            Source = source.Source,
+            RenderState = source.RenderState,
+            NormalTexture = source.NormalTexture,
+            NormalScale = source.NormalScale,
+            MetallicRoughnessTexture = source.MetallicRoughnessTexture,
+            MetallicFactor = source.MetallicFactor,
+            RoughnessFactor = source.RoughnessFactor,
+            IndexOfRefraction = source.IndexOfRefraction,
+            TransmissionFactor = source.TransmissionFactor,
+            TransmissionTexture = source.TransmissionTexture,
+            ClearcoatFactor = source.ClearcoatFactor,
+            ClearcoatRoughnessFactor = source.ClearcoatRoughnessFactor,
+            ClearcoatTexture = source.ClearcoatTexture,
+            ClearcoatRoughnessTexture = source.ClearcoatRoughnessTexture,
+            ClearcoatNormalTexture = source.ClearcoatNormalTexture,
+            ClearcoatNormalScale = source.ClearcoatNormalScale,
+            SpecularTexture = source.SpecularTexture,
+            SpecularFactor = source.SpecularFactor,
+            SpecularColorTexture = source.SpecularColorTexture,
+            SpecularColorFactor = source.SpecularColorFactor,
+            OcclusionTexture = source.OcclusionTexture,
+            OcclusionStrength = source.OcclusionStrength,
+            EmissiveTexture = source.EmissiveTexture,
+            EmissiveFactor = source.EmissiveFactor,
+            EmissiveStrength = source.EmissiveStrength
+        };
+    }
+
+    /// <summary>The document's variant image of a texture at a row (keyed or not), added once.</summary>
+    private int VariantImage(Bs6SceneLightEdit edit, LitSource source, int row, bool keyed)
+    {
+        var ramp = source.Binding.RampIdentity! + (keyed ? "|key0" : string.Empty);
         if (edit.TryGetVariantImage(source.Image, ramp, row, out var known))
         {
             return known;
         }
 
-        var variant = Variant(source, row) ??
+        var variant = Variant(source, row, keyed) ??
                       throw new InvalidOperationException("A variant is produced before its material is built.");
         var culture = CultureInfo.InvariantCulture;
         var details = new JsonObject
@@ -1402,11 +1701,20 @@ internal sealed class Bs6SceneLighting
             ["paletteRule"] = BsiDisplayPalette.LightRampRowRuleId,
             ["frame"] = 0
         };
+        if (keyed)
+        {
+            details["texel0"] = "transparent";
+        }
+
         var reason = source.Binding.Inherited
             ? string.Create(culture,
                 $"GAME.EXE draws {source.Binding.Name} at HTBL row {row} through {source.Binding.RampSource}'s ramp, the " +
                 $"last texture with an HTBL loaded before it (it carries none)")
             : string.Create(culture, $"GAME.EXE draws {source.Binding.Name} at HTBL row {row} of its own ramp");
+        if (keyed)
+        {
+            reason += "; texel 0 is transparent, as GAME.EXE's span routines skip it (the texture's color key, or a flat)";
+        }
         var derivation = new SceneImageDerivation(RecipeId, [source.Image], details.ToJsonString(), reason, variant.Png,
             variant.Descriptor);
         var imageSource = new SceneImageSource(XnGineModelTextures.BsiContainer, variant.Descriptor, null,
@@ -1415,11 +1723,15 @@ internal sealed class Bs6SceneLighting
             new SceneImage(edit.Images[source.Image].Name + Suffix(row), imageSource));
     }
 
-    /// <summary>The read's variant of a texture through its ramp at a row, produced once; null when it cannot be.</summary>
-    private Bs6SceneLightVariant? Variant(LitSource source, int row)
+    /// <summary>
+    ///     The read's variant of a texture through its ramp at a row, produced once; null when it cannot be. A keyed variant
+    ///     (an export's, see the type remarks) is the same indices and row palette with alpha 0 at index 0 (tRNS) and alpha
+    ///     meaning Coverage; an unkeyed one keeps every byte but the PLTE.
+    /// </summary>
+    private Bs6SceneLightVariant? Variant(LitSource source, int row, bool keyed)
     {
         var key = source.Binding.Texture + "|" + source.Binding.RampIdentity + "|" +
-                  row.ToString(CultureInfo.InvariantCulture);
+                  row.ToString(CultureInfo.InvariantCulture) + (keyed ? "|key0" : string.Empty);
         if (_variants.TryGetValue(key, out var known))
         {
             return known;
@@ -1438,7 +1750,7 @@ internal sealed class Bs6SceneLighting
         byte[] png;
         try
         {
-            png = IndexedPngPalette.Replace(source.Png.Content, plte);
+            png = keyed ? KeyedPng(source.Png.Content, plte) : IndexedPngPalette.Replace(source.Png.Content, plte);
         }
         catch (Exception error) when (error is InvalidDataException or ArgumentException)
         {
@@ -1447,9 +1759,43 @@ internal sealed class Bs6SceneLighting
         }
 
         var variant = new Bs6SceneLightVariant(source.Binding.Texture, row,
-            new SceneImagePayload(XnGineModelTextures.PngContainer, png), source.Descriptor);
+            new SceneImagePayload(XnGineModelTextures.PngContainer, png),
+            keyed ? KeyedDescriptor(source.Descriptor) : source.Descriptor);
         _variants.Add(key, variant);
         return variant;
+    }
+
+    /// <summary>
+    ///     A keyed variant's PNG: the read PNG's indices exactly (decoded without expanding to color), the row's RGB per
+    ///     entry, alpha 0 at index 0 and 255 everywhere else (so its tRNS keys exactly index 0).
+    /// </summary>
+    /// <exception cref="InvalidDataException">The read PNG is not an admitted palettized PNG.</exception>
+    /// <exception cref="ArgumentException">The row palette is shorter than the read palette.</exception>
+    private static byte[] KeyedPng(ReadOnlySpan<byte> png, byte[] plte)
+    {
+        var read = ScenePaletteIndexImage.Decode(png);
+        if (read.Palette.Count * 3 > plte.Length)
+        {
+            throw new ArgumentException("The row palette is shorter than the read image's palette.", nameof(plte));
+        }
+
+        var palette = new ScenePaletteEntry[read.Palette.Count];
+        for (var i = 0; i < palette.Length; i++)
+        {
+            var alpha = i == 0 ? (byte)0 : (byte)255;
+            palette[i] = new ScenePaletteEntry(plte[i * 3], plte[i * 3 + 1], plte[i * 3 + 2], alpha);
+        }
+
+        return ScenePaletteIndexImage.EncodePng(read.Width, read.Height, read.Indices, palette);
+    }
+
+    /// <summary>A variant descriptor whose alpha is the color key's coverage, every other field kept.</summary>
+    private static SceneTextureDescriptor KeyedDescriptor(SceneTextureDescriptor read)
+    {
+        return new SceneTextureDescriptor(read.Width, read.Height, read.Depth, read.ArrayLayers, read.IsCube,
+            read.MipLevels, read.PixelFormatNamespace, read.PixelFormatCode, read.BitsPerPixel, read.Channels,
+            read.Compression, read.ColorSpace, read.ColorSpaceProvenance, read.ColorSpaceEvidence,
+            SceneAlphaMeaning.Coverage, read.Layout);
     }
 
     /// <summary>Sums the tallies over every placement and drawn flat.</summary>
