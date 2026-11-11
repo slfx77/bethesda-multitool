@@ -19,7 +19,7 @@ namespace BethesdaMultitool.CLI.Rendering.World;
 ///     sun GMSTs), packed into the same b3 constants. Lighting is on; fog, sky, shadows and placed lights are off
 ///     (stated approximation A-11), and there is no weather transition or modifier clock.
 /// </summary>
-/// <param name="Game">Fallout 3 or New Vegas, each with its own atmosphere rules.</param>
+/// <param name="Game">Fallout 3, New Vegas or Fallout 4, each with its own atmosphere rules.</param>
 /// <param name="GameHour">The requested hour, in [0, 24).</param>
 /// <param name="Climate">The climate timing of the capture's world, after component inheritance.</param>
 /// <param name="Weather">The climate's first ungated default weather, or the <c>--weather</c> selection.</param>
@@ -71,7 +71,7 @@ internal sealed record WorldAtmosphereCaptureContext(
     /// <param name="gameHour">The requested hour.</param>
     /// <param name="gameSettings">The selected source's GMST records; matched by EditorID as the viewer does.</param>
     /// <returns>The admitted context.</returns>
-    /// <exception cref="NotSupportedException">The game is not Fallout 3 or New Vegas (owner call 7.6).</exception>
+    /// <exception cref="NotSupportedException">The game is not Fallout 3, New Vegas or Fallout 4.</exception>
     /// <exception cref="ArgumentOutOfRangeException">The hour is not finite or lies outside [0, 24).</exception>
     /// <exception cref="InvalidDataException">The world authors no climate, or its climate lists no weather.</exception>
     internal static WorldAtmosphereCaptureContext Create(
@@ -81,10 +81,10 @@ internal sealed record WorldAtmosphereCaptureContext(
     {
         ArgumentNullException.ThrowIfNull(route);
         ArgumentNullException.ThrowIfNull(gameSettings);
-        if (route.Game is not (BethesdaGame.Fallout3 or BethesdaGame.FalloutNewVegas))
+        if (route.Game is not (BethesdaGame.Fallout3 or BethesdaGame.FalloutNewVegas or BethesdaGame.Fallout4))
         {
             throw new NotSupportedException(
-                "--hour lighting supports Fallout 3 and New Vegas; other games' daylight has not been read for the capture.");
+                "--hour lighting supports Fallout 3, New Vegas and Fallout 4; other games' daylight has not been read for the capture.");
         }
 
         ValidateHour(gameHour);
@@ -110,7 +110,9 @@ internal sealed record WorldAtmosphereCaptureContext(
         return new WorldAtmosphereCaptureContext(
             route.Game,
             gameHour,
-            AtmosphereState.ClimateTiming.FromClimateData(climate.Timing),
+            route.Game == BethesdaGame.Fallout4
+                ? (route with { GameSettings = gameSettings }).ResolveClimateTiming(climate)
+                : AtmosphereState.ClimateTiming.FromClimateData(climate.Timing),
             weather,
             Gmst("fSunXExtreme"),
             Gmst("fSunYExtreme"),

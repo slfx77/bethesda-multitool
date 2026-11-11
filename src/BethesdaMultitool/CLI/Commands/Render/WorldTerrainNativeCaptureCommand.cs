@@ -20,7 +20,7 @@ namespace BethesdaMultitool.CLI.Commands.Render;
 
 /// <summary>
 ///     Captures a bounded native terrain/material view under explicit neutral lighting, or under the viewer's
-///     Fallout 3 / New Vegas atmosphere at <c>--hour</c>.
+///     Fallout 3 / New Vegas / Fallout 4 atmosphere at <c>--hour</c>.
 /// </summary>
 internal static class WorldTerrainNativeCaptureCommand
 {
@@ -323,6 +323,7 @@ internal static class WorldTerrainNativeCaptureCommand
                 records.ImageSpaces, imageSpaceSelector)
             {
                 Climates = records.Climate, Weathers = records.Weather, Modifiers = records.ImageSpaceModifiers,
+                GameSettings = records.GameSettings,
                 GameHour = hour ?? WorldTerrainImageSpaceContext.PreviewGameHour, WeatherSelector = weatherSelector
             };
             // Admitted before any native work: an unsupported game exits 2, a missing climate or weather exits 1.

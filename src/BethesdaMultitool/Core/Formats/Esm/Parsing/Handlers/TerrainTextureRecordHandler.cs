@@ -55,6 +55,7 @@ internal sealed class TerrainTextureRecordHandler(RecordParserContext context) :
         string? editorId = null;
         ObjectBounds? bounds = null;
         string? tx00 = null, tx01 = null, tx02 = null, tx03 = null, tx04 = null, tx05 = null;
+        string? materialPath = null;
         TxstDecalData? decalData = null;
         ushort txstFlags = 0;
 
@@ -93,6 +94,10 @@ internal sealed class TerrainTextureRecordHandler(RecordParserContext context) :
                 case "TX05":
                     tx05 = EsmStringUtils.ReadNullTermString(subData);
                     break;
+                case "MNAM":
+                    // FO4 / FO76 TXST material; unlike LTEX.MNAM, this is a path, not a MATT FormID.
+                    materialPath = EsmStringUtils.ReadNullTermString(subData);
+                    break;
                 case "DODT" when sub.DataLength == 36:
                     decalData = ReadTxstDecalData(subData, record.IsBigEndian);
                     break;
@@ -110,6 +115,7 @@ internal sealed class TerrainTextureRecordHandler(RecordParserContext context) :
             EditorId = editorId ?? Context.GetEditorId(record.FormId),
             Bounds = bounds,
             DiffuseTexture = tx00,
+            MaterialPath = string.IsNullOrEmpty(materialPath) ? null : materialPath,
             NormalTexture = tx01,
             EnvironmentTexture = tx02,
             GlowTexture = tx03,

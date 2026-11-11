@@ -6,11 +6,15 @@ namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Textures;
 ///     Pure chain walk LTEX FormID → texture-set paths, used by both the 2D map
 ///     (<c>LandscapeTexturePalette</c>, CPU-decode path) and the 3D viewer
 ///     (<c>TerrainTextureResolver</c>, GPU-upload path) so the lookup semantics stay in lock-step.
-///     Two forms are supported:
+///     The following forms are supported:
 ///     <list type="bullet">
 ///         <item>
 ///             FO3 / FNV / Skyrim: LTEX → <see cref="LandscapeTextureRecord.TextureSetFormId" /> (TNAM)
 ///             → the linked <see cref="TextureSetRecord" /> → <see cref="TextureSetRecord.DiffuseTexture" />.
+///         </item>
+///         <item>
+///             Fallout 4: LTEX → TNAM → TXST → MNAM material path when no inline diffuse is present.
+///             The existing material loader resolves the material's diffuse; this walk does not open it.
 ///         </item>
 ///         <item>
 ///             Oblivion (TES4): LTEX has no TNAM/TXST — the diffuse path is the LTEX's
@@ -25,8 +29,8 @@ internal static class LandscapeTexturePathResolver
 {
     /// <summary>
     ///     Resolves an LTEX FormID to its diffuse texture path, preferring the TNAM→TXST chain and
-    ///     falling back to the Oblivion ICON path. Returns null when the LTEX is unknown and no path can
-    ///     be derived from either source.
+    ///     using the linked material path only when no inline diffuse is present, then falling back to
+    ///     LTEX material or Oblivion ICON paths. Returns null when no authored source can be derived.
     /// </summary>
     internal static string? ResolveDiffuse(
         uint ltexFormId,
@@ -35,12 +39,19 @@ internal static class LandscapeTexturePathResolver
     {
         if (!ltexByFormId.TryGetValue(ltexFormId, out var ltex)) return null;
 
-        // FO3 / FNV / Skyrim: LTEX → TNAM → TXST → diffuse path (takes precedence when present).
+        // Keep the existing inline diffuse precedence. The original FO4 LandscapeDebrisGround
+        // TXST has MNAM but no TX00; hand that authored material to the same loader used by meshes.
         if (ltex.TextureSetFormId is uint txstFormId
-            && txstByFormId.TryGetValue(txstFormId, out var txst)
-            && !string.IsNullOrWhiteSpace(txst.DiffuseTexture))
+            && txstByFormId.TryGetValue(txstFormId, out var txst))
         {
-            return txst.DiffuseTexture;
+            if (!string.IsNullOrWhiteSpace(txst.DiffuseTexture))
+            {
+                return txst.DiffuseTexture;
+            }
+            if (!string.IsNullOrWhiteSpace(txst.MaterialPath))
+            {
+                return txst.MaterialPath;
+            }
         }
 
         // Starfield: no TNAM/TXST at all — BNAM names a .mat, whose diffuse lives in the compiled
