@@ -8,7 +8,7 @@ namespace BethesdaMultitool;
 /// <summary>The one acquire-and-capture route every window-free native capture in this application takes.</summary>
 /// <remarks>
 ///     <para>
-///         Inputs are acquired through <see cref="NativeSceneInput.CreateInSourceCoordinates(ModelDocument, int, IAsyncDisposable)" />, as the Shared world
+///         Inputs are acquired through <see cref="NativeSceneInput.CreateInSourceCoordinates(ModelDocument, int, IAsyncDisposable, NativeSceneDepthFormat)" />, as the Shared world
 ///         presenter acquires a composed world scene (foundation 04edf8e0): the document's units and basis are retained,
 ///         never normalized, and cameras and queries are supplied in the document's own coordinates. The legacy
 ///         constructor differs only in its units/basis admission guard (it refuses a document whose units are not one

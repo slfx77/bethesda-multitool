@@ -403,7 +403,8 @@ internal static class AssetLevel2DSource
             // Transfer the private mount to the preview; failed opens and discarded previews
             // must release the archive handles as well as successfully displayed previews.
             files = GameFileSystem.OpenGameRoot(detected.Profile, detected.Root);
-            return OwnedLevel2DSource.Create(files, () => ParseFalloutMap(files, node, bytes));
+            return OwnedLevel2DSource.Create(files, () => ParseFalloutMap(files, node, bytes),
+                session.RetainFailedPreviewCleanup);
         }
 
         return ParseFalloutMap(files, node, bytes);

@@ -37,6 +37,7 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
 
     private readonly ObservableCollection<AssetGalleryItem> _gallery = [];
     private readonly LatestOnlyJob _levelLoad = new();
+    private Task _levelPreviewWork = Task.CompletedTask;
     private readonly LatestOnlyJob _meshLoad = new();
     private readonly LatestOnlyJob _skyLoad = new();
     private readonly ThumbnailCacheObservation _thumbnailObservation = new(ResourceRegistry.Instance);
@@ -54,6 +55,7 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
     private AssetBrowseSession? _session;
     private int _sourceGeneration;
     private Task _sourceCloseWork = Task.CompletedTask;
+    private bool _mapCleanupBlockedClose;
     private long _videoSelectionVersion;
     private bool _nativeVideoShown;
     private bool _flicDisposed;
@@ -273,7 +275,7 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
             return;
         }
 
-        _ = RunPreviewAsync(_levelLoad,
+        _levelPreviewWork = Task.WhenAll(_levelPreviewWork, RunPreviewAsync(_levelLoad,
             token => AssetLevel2DSource.TryOpenForPane(session, node,
                 exception => Logger.Instance.Warn("[AssetBrowser] {0} could not be opened for the Map Viewer: {1}",
                     node.Name, exception.Message), token),
@@ -292,7 +294,7 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
                     RefreshMapTarget();
                 }
             },
-            source => (source as IDisposable)?.Dispose());
+            Level2dMap.DiscardSource));
     }
 
     /// <summary>
@@ -925,7 +927,13 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
         await Task.Yield();
         try
         {
-            await previous;
+            try { await previous; }
+            catch (Exception) when (_mapCleanupBlockedClose)
+            {
+                // The earlier attempt remains faulted for its observers. This explicit close
+                // retries the map owners still retained by the control, not native failures.
+            }
+            _mapCleanupBlockedClose = false;
             await CloseSourceCoreAsync(generation);
             completion.TrySetResult();
         }
@@ -946,18 +954,26 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
         ClearGallerySource();
         // The listed actors belong to this source's tree; their tile loader drains before the source is released.
         await ReleaseActorBranchAsync();
+        _levelLoad.Cancel();
+        await _levelPreviewWork;
+        _levelPreviewWork = Task.CompletedTask;
+        try { Level2dMap.RetireSources(); }
+        catch
+        {
+            _mapCleanupBlockedClose = true;
+            throw;
+        }
+        // Map retirement must succeed before clearing the only retained source lease.
         var lease = _sourceLease;
         _sourceLease = null;
         _sourceSnapshot = null;
         _selection = null;
         _session = null;
-        _levelLoad.Cancel();
         // The recorded 2D loads belong to this source's tree: outside an installed game they decided its cards.
         _mapCommand.ClearLevel2D();
         _skyLoad.Cancel();
         SkyBackdropImage.Source = null;
         SkyBackdropImage.Visibility = Visibility.Collapsed;
-        Level2dMap.SetSource(null);
         Level2dMap.Visibility = Visibility.Collapsed;
         MapViewerPlaceholder.Visibility = Visibility.Visible;
         MapViewerPlaceholder.Text = MapViewerPrompt;
@@ -1049,6 +1065,8 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
         try { await _thumbnailCacheClearWork; }
         catch (Exception failure) { failures.Add(failure); }
         try { _levelLoad.Dispose(); }
+        catch (Exception failure) { failures.Add(failure); }
+        try { await _levelPreviewWork; }
         catch (Exception failure) { failures.Add(failure); }
         try { _skyLoad.Dispose(); }
         catch (Exception failure) { failures.Add(failure); }

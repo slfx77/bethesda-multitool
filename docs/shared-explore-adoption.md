@@ -80,3 +80,25 @@ This qualifies routing and portable map rendering. Interactive card presentation
 first WinUI draw, and rapid replacement remain open. Review found a separate
 failure-retention defect in map disposal and source close; this checkpoint does not
 claim that lifecycle requirement is closed.
+
+## November 11, 2026: map cleanup and source retirement
+
+Map replacement and discarded loads retain failed releases for a later attempt.
+Closing a source drains its map jobs and releases each map before its filesystem;
+a failed inner release cannot prematurely close the private mount. Failed opening
+cleanup transfers that mount to the existing browse session and preserves both
+opening and cleanup errors. Window retirement also waits for successful browser
+session disposal. Successful release stages are not repeated on retry.
+
+The 13-file behavior/test candidate was reviewed over `a79c5315d` with Shared
+`1733868e`; peer documentation `51c83236b` was preserved. One locked Fast batch
+passed the portable/test build (30 warnings, zero errors, 3m34.54s), all 44 focused
+cases without skips (5.420s), and the Windows build (47 warnings, zero errors,
+5m13.79s). Two XML-reference comment corrections were included in those builds.
+All frozen source hashes and the two inherited files matched after validation.
+Logs and the exact source scope are in `TestOutput/resume-map-files-20261111`.
+
+This closes the demonstrated map cleanup/retention defect. Interactive first draw,
+rapid replacement and window-close acceptance remain open; no GUI run or new
+original-map render was needed for these ownership changes. General browse-session
+factory failures outside the private Fallout map path are unchanged.

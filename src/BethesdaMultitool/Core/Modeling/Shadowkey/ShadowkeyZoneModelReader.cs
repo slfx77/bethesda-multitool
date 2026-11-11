@@ -33,7 +33,7 @@ internal sealed record ShadowkeyZoneGeometry(ModelDocument Document, ScenePalett
 ///     <para>
 ///         The document: the composition re-stated under this reader's format id and the zone name, with the zone's
 ///         units and basis (<see cref="ShadowkeyModelUnits" />), the <c>.zmp</c> path and SHA-256 as its provenance, the
-///         composed native rows and diagnostics followed by the zone's own (<see cref="ShadowkeyModelNativeState.Zone" />,
+///         composed native rows and diagnostics followed by the zone's own (<see cref="ShadowkeyModelNativeState.Zone(ShadowkeyZoneSet, IReadOnlyList{ShadowkeyZonePlacement}, IReadOnlyList{ShadowkeyPlacementState}, ModelNativeDetail, ShadowkeyZoneTerrainResult, int)" />,
 ///         <see cref="ShadowkeyModelDiagnostics" />), the composed layer sets followed by the terrain's roofs and sky lids
 ///         (<see cref="ShadowkeyZoneTerrain.LayerSets" />, declared here so the composer's placement scoping does not
 ///         rename them; their members are the terrain placement's node offset plus the terrain's local index), and the

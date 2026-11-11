@@ -66,6 +66,11 @@ public sealed class ClassicWorldMapsSourceContractTests
         SourceContract.AssertOrder(dispose, "await DisposeNativeDocumentPreviewAsync();", "await _worldMaps.DisposeAsync();");
         SourceContract.AssertContainsIgnoringWhitespace("_flic.NativeResourcesRetired && _worldMaps.NativeResourcesRetired",
             SourceContract.ReadAppSource("AssetBrowserTab.Gallery.cs"));
+        var workspace = SourceContract.ReadAppSource("ExploreTab.xaml.cs");
+        Assert.Contains("WindowResourcesRetired => AssetsBrowser.WindowResourcesRetired && _browserRetired;",
+            workspace, StringComparison.Ordinal);
+        SourceContract.AssertOrder(workspace, "if (AssetsBrowser.WindowResourcesRetired)",
+            "await _browser.DisposeAsync();", "_browserRetired = true;");
 
         SourceContract.AssertOrder(SourceContract.ReadAppSource("MainWindow.xaml.cs"),
             "_nativeGraphics = new Direct3D12Graphics();", "ExploreTabContent.EnableWorldScenes(_nativeGraphics);");
