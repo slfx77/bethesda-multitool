@@ -16,8 +16,9 @@ and verifies the installed array before publishing a spatial index. Malformed CS
 vertex descriptors receive bounded refusal. Logical EOF validation uses the
 recorded source length, not page padding in a Windows mapping.
 
-Qualification applies to the 64-path frozen candidate based on BMT `7352ee21b`
-plus the exact Shared pin; the two inherited working paths remain unchanged:
+Qualification applies to the 64-path frozen candidate based on BMT `7352ee21b`,
+now committed as `f97edbbcd1911732991227333b3a14bf6628df75`, plus the exact Shared
+pin; the two inherited working paths remain unchanged:
 
 - Portable builds pass. The initial focused run retained 282 passing cases;
   the corrected header suite passes all 29 cases. The 19 selected original-data
@@ -46,12 +47,30 @@ and [native replacement](../TestOutput/resume-fo4-night-cli-20261111/windows-del
 retain the full identities. Qualification SHA256 is
 `c119ad06694906265046cf91f31518b5d0372b7a29517de6cfb724418e61d658`.
 
+Local native-image material binding now passes for that committed checkpoint and
+published executable SHA256
+`7dd2acf07a5f042f1a1153f5ae36bbea3c779e1916242bbf77b1d40fe87b7e90`.
+The [application sidecar](../../_local-delivery-20261111/BethesdaMultitool/win-x64/IMAGE-NATIVE-SOURCE.md)
+links to the existing common material set, without payload copies. Its final
+[inventory](../../_local-delivery-20261111/native-image-source/inventory-provenance.json)
+SHA256 is `30a607b4f8a1e06e7bd6aa0b655dfddbefdb3496d2026fbeb35cd2ba4184632d`.
+All four application bindings and 21 material inputs verified before and after
+the guarded whole-root move to `_local-delivery-20261111-movecheck-bmt`.
+The original root was restored in `finally` and verified again; the temporary
+root is absent. Existing bindings, history, stock native files and original
+notices remain intact. Native replacement receipt SHA256 is
+`58ed241650d77d00175f146579234ddd4811dd0b9e9ef0775b41c87d0dfbccff`.
+This closes the selected Windows native-image local binding and movable-link
+check. Other component/platform terms, Linux qualification and reconstructed
+Linux relink instructions remain separate; public distribution and its actual
+source-access and recipient-term obligations are not established by this check.
+
 Remaining limitations: paged CSG reads are excluded from source-read receipts;
 first-bake filesystem probing needs measured performance work; diagnostic counters
 can race with obsolete bakes. Capture is orthographic and lacks sky, fog, shadows,
 placed lights and weather transitions. Explicit FO4 load orders and actor
-preparation remain unsupported. GUI acceptance, full rendering parity, Linux,
-local material binding and the remaining quality/release obligations remain open.
+preparation remain unsupported. GUI acceptance, full rendering parity, Linux
+and the remaining quality, licensing and release obligations remain open.
 
 ## Prior canonical normalization-bound adoption — November 11, 2026
 
