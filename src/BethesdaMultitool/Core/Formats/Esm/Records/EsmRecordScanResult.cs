@@ -22,6 +22,19 @@ public record EsmRecordScanResult
     public int? PluginMasterCount { get; set; }
 
     /// <summary>
+    ///     The scanned plugin's own file name (no directory), or null for a memory dump. A Fallout 4 CELL's precombined
+    ///     meshes live under a folder named after the plugin that defines the cell (R7 of the precombined design), so
+    ///     the cell parse resolves that plugin from this name and <see cref="PluginMasterFileNames" />.
+    /// </summary>
+    public string? PluginFileName { get; set; }
+
+    /// <summary>
+    ///     The plugin header's MAST file names in stored order (index i is file index i of a file-local FormID), or
+    ///     null for a memory dump or an unread header.
+    /// </summary>
+    public IReadOnlyList<string>? PluginMasterFileNames { get; set; }
+
+    /// <summary>
     ///     True when the source is a Morrowind (TES3) plugin. TES3 uses a flat record stream with
     ///     4-byte subrecord sizes and wholly different record/subrecord layouts, so the TES4 typed
     ///     parsers do not apply. This framing marker, not <see cref="Game" />, selects the TES3 parser in

@@ -1,5 +1,6 @@
 using System.Numerics;
 using BethesdaMultitool.Core.Diagnostics;
+using BethesdaMultitool.Core.Formats.Fallout4.Precombined;
 using BethesdaMultitool.Core.Formats.Nif.GeometryAnalysis;
 using BethesdaMultitool.Core.Formats.Nif.Materials;
 using BethesdaMultitool.Core.Formats.Nif.Parser;
@@ -46,7 +47,8 @@ internal static class NifSubmeshExtractor
         Func<string, byte[]?>? externalMeshLoader = null,
         Action<string>? onExternalMeshDecodeFailure = null,
         StarfieldMaterialColorPolicy starfieldColorPolicy = default,
-        StarfieldMaterialAlphaPolicy starfieldAlphaPolicy = default)
+        StarfieldMaterialAlphaPolicy starfieldAlphaPolicy = default,
+        PrecombinedModelGeometry? precombinedGeometry = null)
     {
         var dataBlock = nif.Blocks[dataIndex];
         worldTransforms.TryGetValue(shapeIndex, out var transform);
@@ -98,10 +100,17 @@ internal static class NifSubmeshExtractor
                     nif,
                     shapeIndex),
                 // BSTriShape and its variants are self-contained (the shape block IS its own data block,
-                // so dataIndex == shapeIndex). Skyrim SE / Fallout 4 / Fallout 76 geometry.
+                // so dataIndex == shapeIndex). Skyrim SE / Fallout 4 / Fallout 76 geometry. A Fallout 4
+                // precombined shape (Data Size 0 with a packed extra) takes its geometry from the .csg records
+                // through the per-model object when one is supplied (FO4-PRECOMBINE 3.14); without it, it stays
+                // empty as before.
                 "BSTriShape" or "BSSubIndexTriShape" or "BSMeshLODTriShape" or "BSDynamicTriShape"
-                    => ExtractBsTriShape(data, dataBlock, nif.IsBigEndian, nif.BsVersion, nif.BinaryVersion, transform,
-                        shapeName),
+                    => precombinedGeometry is not null &&
+                       NifSceneGraphBlockReader.IsPackedCombinedShape(data, nif, shapeIndex, out _)
+                        ? ExtractPrecombinedShape(data, dataBlock, nif, shapeIndex, transform, shapeName,
+                            precombinedGeometry)
+                        : ExtractBsTriShape(data, dataBlock, nif.IsBigEndian, nif.BsVersion, nif.BinaryVersion,
+                            transform, shapeName),
                 // Starfield. The block holds NO vertex data — it names an external geometries\ blob,
                 // so this arm is inert without a loader (standalone callers that have no archive
                 // simply get no geometry rather than a wrong mesh).
@@ -1034,6 +1043,12 @@ internal static class NifSubmeshExtractor
     ///     gives both the per-attribute presence flags (high 12 bits) and each attribute's byte offset
     ///     within the vertex. Positions are full float3 in Skyrim SE (and FO4 with the Full_Precision
     ///     flag) and half3 otherwise. Static path only: applies the node world transform, no skinning.
+    ///     <para>
+    ///         With <paramref name="precombined" /> (a Fallout 4 precombined shape, FO4-PRECOMBINE 3.14) the geometry
+    ///         is the builder's: <paramref name="transform" /> is then the PARENTS' world (the shape's own translation
+    ///         taken out, F3), and <paramref name="precombinedOrigin" /> is subtracted from every position after it
+    ///         (R9 step 6). The block's own buffers, Num Triangles and LOD tail are not read.
+    ///     </para>
     /// </summary>
     internal static RenderableSubmesh? ExtractBsTriShape(
         byte[] data,
@@ -1042,101 +1057,39 @@ internal static class NifSubmeshExtractor
         uint bsVersion,
         uint binaryVersion,
         Matrix4x4 transform,
-        string? shapeName = null)
+        string? shapeName = null,
+        PrecombinedShapeGeometry? precombined = null,
+        Vector3 precombinedOrigin = default)
     {
+        if (precombined is not null)
+        {
+            return ExtractPrecombinedGeometry(precombined, transform, precombinedOrigin, shapeName);
+        }
+
         var parsed = NifSceneGraphBlockReader.ParseBsTriShape(data, block, bsVersion, binaryVersion, be);
         if (parsed is not { } info || info.NumVertices == 0 || info.NumTriangles == 0)
         {
             return null;
         }
 
-        var vertexSize = (int)(info.VertexDesc & 0xF) * 4;
+        // The one BSVertexData reader of the Rendering path (3.10): the loop that ran here, moved unchanged.
+        // Skyrim SE stores full-precision float3 positions; Fallout 4 uses half3 unless the Full_Precision
+        // attribute (0x400) is set. Without tangents+bitangents the decoder's hasBump gate drops the normal map
+        // (no TBN basis).
+        var buffers = BsVertexDataDecoder.Decode(data, info.VertexBufferOffset, info.NumVertices, info.VertexDesc,
+            bsVersion < 130, be);
+        var positions = buffers.Positions;
+        var normals = buffers.Normals;
+        var tangents = buffers.Tangents;
+        var bitangents = buffers.Bitangents;
+        var uvs = buffers.Uvs;
+        var colors = buffers.Colors;
 
-        // Vertex Attributes occupy the high 12 bits of the descriptor (see nif.xml BSVertexDesc).
-        var attributes = (info.VertexDesc >> 44) & 0xFFF;
-        var hasNormal = (attributes & 0x8) != 0;
-        var hasTangent = (attributes & 0x10) != 0;
-        var hasUv = (attributes & 0x2) != 0;
-        var hasColor = (attributes & 0x20) != 0;
-
-        // Skyrim SE stores full-precision float3 positions; Fallout 4 uses half3 unless the
-        // Full_Precision attribute (0x400) is set.
-        var fullPrecisionPos = bsVersion < 130 || (attributes & 0x400) != 0;
-
-        // Per-attribute byte offsets within the vertex (descriptor nibbles, in 4-byte units).
-        var uvOffset = (int)((info.VertexDesc >> 8) & 0xF) * 4;
-        var normalOffset = (int)((info.VertexDesc >> 16) & 0xF) * 4;
-        var tangentOffset = (int)((info.VertexDesc >> 20) & 0xF) * 4;
-        var colorOffset = (int)((info.VertexDesc >> 24) & 0xF) * 4;
-
-        var positions = new float[info.NumVertices * 3];
-        var normals = hasNormal ? new float[info.NumVertices * 3] : null;
-        // The bitangent is stored split: X rides after the position (half/float), Y in the normal's
-        // 4th byte, Z in the tangent's 4th byte — so reconstructing it needs both attributes present.
-        // Without tangents+bitangents the decoder's hasBump gate drops the normal map (no TBN basis).
-        var tangents = hasTangent ? new float[info.NumVertices * 3] : null;
-        var bitangents = hasTangent && hasNormal ? new float[info.NumVertices * 3] : null;
-        var uvs = hasUv ? new float[info.NumVertices * 2] : null;
-        var colors = hasColor ? new byte[info.NumVertices * 4] : null;
-
-        for (var v = 0; v < info.NumVertices; v++)
+        // The stored triangle list, read once. ParseBsTriShape guarantees it lies inside the block.
+        var storedTriangles = new ushort[info.NumTriangles * 3];
+        for (var i = 0; i < storedTriangles.Length; i++)
         {
-            var vbase = info.VertexBufferOffset + v * vertexSize;
-
-            if (fullPrecisionPos)
-            {
-                positions[v * 3] = BinaryUtils.ReadFloat(data, vbase, be);
-                positions[v * 3 + 1] = BinaryUtils.ReadFloat(data, vbase + 4, be);
-                positions[v * 3 + 2] = BinaryUtils.ReadFloat(data, vbase + 8, be);
-            }
-            else
-            {
-                positions[v * 3] = BinaryUtils.HalfToFloat(BinaryUtils.ReadUInt16(data, vbase, be));
-                positions[v * 3 + 1] = BinaryUtils.HalfToFloat(BinaryUtils.ReadUInt16(data, vbase + 2, be));
-                positions[v * 3 + 2] = BinaryUtils.HalfToFloat(BinaryUtils.ReadUInt16(data, vbase + 4, be));
-            }
-
-            if (normals != null)
-            {
-                // ByteVector3, [0,255] mapped to [-1,1].
-                var n = vbase + normalOffset;
-                normals[v * 3] = data[n] / 127.5f - 1f;
-                normals[v * 3 + 1] = data[n + 1] / 127.5f - 1f;
-                normals[v * 3 + 2] = data[n + 2] / 127.5f - 1f;
-            }
-
-            if (tangents != null)
-            {
-                var t = vbase + tangentOffset;
-                tangents[v * 3] = data[t] / 127.5f - 1f;
-                tangents[v * 3 + 1] = data[t + 1] / 127.5f - 1f;
-                tangents[v * 3 + 2] = data[t + 2] / 127.5f - 1f;
-                if (bitangents != null)
-                {
-                    bitangents[v * 3] = fullPrecisionPos
-                        ? BinaryUtils.ReadFloat(data, vbase + 12, be)
-                        : BinaryUtils.HalfToFloat(BinaryUtils.ReadUInt16(data, vbase + 6, be));
-                    bitangents[v * 3 + 1] = data[vbase + normalOffset + 3] / 127.5f - 1f;
-                    bitangents[v * 3 + 2] = data[t + 3] / 127.5f - 1f;
-                }
-            }
-
-            if (uvs != null)
-            {
-                var u = vbase + uvOffset;
-                uvs[v * 2] = BinaryUtils.HalfToFloat(BinaryUtils.ReadUInt16(data, u, be));
-                uvs[v * 2 + 1] = BinaryUtils.HalfToFloat(BinaryUtils.ReadUInt16(data, u + 2, be));
-            }
-
-            if (colors != null)
-            {
-                // ByteColor4 — already RGBA bytes, matching RenderableSubmesh.VertexColors.
-                var c = vbase + colorOffset;
-                colors[v * 4] = data[c];
-                colors[v * 4 + 1] = data[c + 1];
-                colors[v * 4 + 2] = data[c + 2];
-                colors[v * 4 + 3] = data[c + 3];
-            }
+            storedTriangles[i] = BinaryUtils.ReadUInt16(data, info.TriangleBufferOffset + i * 2, be);
         }
 
         // BSMeshLODTriShape partitions its triangle buffer into up to three consecutive LOD SEGMENTS
@@ -1187,7 +1140,7 @@ internal static class NifSubmeshExtractor
                     segments.Add((lodSum, info.NumTriangles - lodSum));
                 }
 
-                triangleRanges = SelectLodSegments(segments, data, info.TriangleBufferOffset, be, positions);
+                triangleRanges = SelectLodSegments(segments, storedTriangles, positions);
                 // Far-only = the declared partition puts EVERYTHING in the last (LOD2) segment and
                 // covers the whole buffer (an unpartitioned tail is near geometry, so its presence
                 // clears the flag).
@@ -1207,7 +1160,7 @@ internal static class NifSubmeshExtractor
         {
             for (var i = 0; i < count * 3; i++)
             {
-                triangles[w++] = BinaryUtils.ReadUInt16(data, info.TriangleBufferOffset + (first * 3 + i) * 2, be);
+                triangles[w++] = storedTriangles[first * 3 + i];
             }
         }
 
@@ -1226,6 +1179,84 @@ internal static class NifSubmeshExtractor
             Bitangents = transformed.Bitangents,
             BindPosePositions = null,
             IsFarLodFallback = isFarLodFallback
+        };
+    }
+
+    /// <summary>
+    ///     The BSTriShape arm's precombined branch (FO4-PRECOMBINE 3.14): builds the shape through the per-model
+    ///     object and hands the builder's geometry to <see cref="ExtractBsTriShape" /> under the parents' world. The
+    ///     shape's world is <paramref name="transform" />; its own translation never places a vertex (F3), so the
+    ///     parents' world is <paramref name="transform" /> with that translation, carried through the world's linear
+    ///     part, taken out (exact when the parents are identity, every retail shape, D3; the shape's own rotation and
+    ///     scale are refused unless identity and 1, R9 step 3). A refused shape, or one left without a triangle, gives
+    ///     null, as an empty shape does today.
+    /// </summary>
+    private static RenderableSubmesh? ExtractPrecombinedShape(
+        byte[] data,
+        BlockInfo block,
+        NifInfo nif,
+        int shapeIndex,
+        Matrix4x4 transform,
+        string? shapeName,
+        PrecombinedModelGeometry precombinedGeometry)
+    {
+        var geometry = precombinedGeometry.TryBuildShape(shapeIndex, out var localTranslation);
+        if (geometry is null)
+        {
+            return null;
+        }
+
+        var parentsWorld = transform;
+        parentsWorld.Translation = transform.Translation - Vector3.TransformNormal(localTranslation, transform);
+        return ExtractBsTriShape(data, block, nif.IsBigEndian, nif.BsVersion, nif.BinaryVersion, parentsWorld,
+            shapeName, geometry, precombinedGeometry.Origin);
+    }
+
+    /// <summary>
+    ///     The precombined path of <see cref="ExtractBsTriShape" /> (FO4-PRECOMBINE 3.14, PR-05, R9 steps 6 to 8):
+    ///     positions, normals, tangents, bitangents, UVs, colors and triangles come from the builder. The triangle list
+    ///     is the builder's LOD-major list, its segments the non-empty entries of
+    ///     <see cref="PrecombinedShapeGeometry.LodTriangleCounts" />, all kept: <see cref="SelectLodSegments" /> does not
+    ///     run on the merged shape (the builder applied it per object, C-05), and there is no unpartitioned tail and no
+    ///     far flag (R9b applied the far rule per instance). The positions pass through
+    ///     <paramref name="parentsWorld" /> and then have <paramref name="origin" /> subtracted, component by component in
+    ///     float32 (R9 step 6), so the mesh is stored about its own origin (N-01).
+    /// </summary>
+    private static RenderableSubmesh? ExtractPrecombinedGeometry(
+        PrecombinedShapeGeometry precombined,
+        Matrix4x4 parentsWorld,
+        Vector3 origin,
+        string? shapeName)
+    {
+        var triangles = precombined.Triangles;
+        if (triangles.Length == 0 || precombined.Positions.Length == 0)
+        {
+            return null;
+        }
+
+        var transformed = ApplySkinningOrTransform(precombined.Positions, precombined.Normals, precombined.Tangents,
+            precombined.Bitangents, parentsWorld, null, false, shapeName);
+
+        var positions = new float[transformed.Positions.Length];
+        for (var i = 0; i < positions.Length; i += 3)
+        {
+            positions[i] = transformed.Positions[i] - origin.X;
+            positions[i + 1] = transformed.Positions[i + 1] - origin.Y;
+            positions[i + 2] = transformed.Positions[i + 2] - origin.Z;
+        }
+
+        return new RenderableSubmesh
+        {
+            Positions = positions,
+            Triangles = triangles,
+            Normals = transformed.Normals
+                      ?? NifGeometryTransformUtils.RecomputeSmoothNormals(positions, triangles),
+            UVs = precombined.Uvs,
+            VertexColors = precombined.Colors,
+            Tangents = transformed.Tangents,
+            Bitangents = transformed.Bitangents,
+            BindPosePositions = null,
+            IsFarLodFallback = false
         };
     }
 
@@ -1357,19 +1388,23 @@ internal static class NifSubmeshExtractor
     ///     and would z-fight it. Deliberately narrow: TreeElmFree01's coarse LOD1 crown copy has a
     ///     ~25% smaller AABB and is kept (harmless extra alpha cards inside dense foliage, and
     ///     NifSkope draws it too); WoodCrate03's bracing boards extend past the LOD0 box and are kept.
+    ///     <para>
+    ///         <paramref name="segments" /> are (first triangle, triangle count) ranges over
+    ///         <paramref name="triangles" /> (three indices a triangle into <paramref name="positions" />); the result
+    ///         is the kept segments, an ordered subsequence of the input. Internal so that the Fallout 4 precombined
+    ///         builder applies this same rule per object (FO4-PRECOMBINE 3.5, R9 step 8): one rule, one implementation.
+    ///     </para>
     /// </summary>
-    private static List<(int First, int Count)> SelectLodSegments(
+    internal static List<(int First, int Count)> SelectLodSegments(
         List<(int First, int Count)> segments,
-        byte[] data,
-        int triangleBufferOffset,
-        bool be,
+        ushort[] triangles,
         float[] positions)
     {
         var kept = new List<(int First, int Count)>(segments.Count);
         var keptBounds = new List<(Vector3 Min, Vector3 Max)>(segments.Count);
         foreach (var segment in segments)
         {
-            var bounds = SegmentBounds(segment, data, triangleBufferOffset, be, positions);
+            var bounds = SegmentBounds(segment, triangles, positions);
             var isExactCopy = false;
             for (var k = 0; k < kept.Count; k++)
             {
@@ -1391,13 +1426,13 @@ internal static class NifSubmeshExtractor
     }
 
     private static (Vector3 Min, Vector3 Max) SegmentBounds(
-        (int First, int Count) segment, byte[] data, int triangleBufferOffset, bool be, float[] positions)
+        (int First, int Count) segment, ushort[] triangles, float[] positions)
     {
         var min = new Vector3(float.PositiveInfinity);
         var max = new Vector3(float.NegativeInfinity);
         for (var i = 0; i < segment.Count * 3; i++)
         {
-            var vi = BinaryUtils.ReadUInt16(data, triangleBufferOffset + (segment.First * 3 + i) * 2, be);
+            var vi = triangles[segment.First * 3 + i];
             if (vi * 3 + 2 >= positions.Length)
             {
                 continue; // malformed index — bounds stay conservative

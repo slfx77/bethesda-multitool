@@ -5,6 +5,7 @@ using System.Numerics;
 using System.Threading;
 using BethesdaMultitool.Core.Formats.Bsa.Extraction;
 using BethesdaMultitool.Core.Formats.Esm.Plugin.AssetPacking;
+using BethesdaMultitool.Core.Formats.Fallout4.Precombined;
 using BethesdaMultitool.Core.Formats.Nif.Collision;
 using BethesdaMultitool.Core.Formats.Nif.Conversion;
 using BethesdaMultitool.Core.Formats.Nif.Materials;
@@ -72,6 +73,10 @@ internal sealed class ReferenceMeshDecoder12
     private int _totalParseFailedModelPaths;
     private int _totalMissingGeometryBlobs;
     private int _totalDecodeFailedGeometryBlobs;
+    private int _totalPrecombinedShapes;
+    private int _totalRefusedPrecombinedShapes;
+    private int _totalMissingGeometryRecords;
+    private int _totalLeftOutFarTriangles;
 
     // Kill-switch: FALLOUT_VIEWER_NIF_ANIMATION=0 decodes animated/skinned placed NIFs as inert
     // static geometry (pre-v32 behavior). Diagnostic knob — cached entries reflect whichever mode
@@ -130,6 +135,21 @@ internal sealed class ReferenceMeshDecoder12
     /// </summary>
     public int TotalDecodeFailedGeometryBlobs => Volatile.Read(ref _totalDecodeFailedGeometryBlobs);
 
+    /// <summary>
+    ///     Fallout 4 precombined shapes (Data Size 0 with a packed combined extra) the decoder was asked to build from the
+    ///     <c>* - Geometry.csg</c> records (FO4-PRECOMBINE R9), over every precombined decode.
+    /// </summary>
+    public int TotalPrecombinedShapes => Volatile.Read(ref _totalPrecombinedShapes);
+
+    /// <summary>Precombined shapes refused whole (R9 steps 1 to 4): each is a counted hole, never partial geometry.</summary>
+    public int TotalRefusedPrecombinedShapes => Volatile.Read(ref _totalRefusedPrecombinedShapes);
+
+    /// <summary>Objects of refused precombined shapes whose <c>.csg</c> record the mounted geometry set lacks.</summary>
+    public int TotalMissingGeometryRecords => Volatile.Read(ref _totalMissingGeometryRecords);
+
+    /// <summary>Triangles of far-only instances left out by the twin rule (R9b), over the built precombined shapes.</summary>
+    public int TotalLeftOutFarTriangles => Volatile.Read(ref _totalLeftOutFarTriangles);
+
     /// <summary>Extracts <paramref name="modelPath" /> from the mesh archives and decodes it into a
     /// <see cref="DecodedNifMesh12" /> (NIF parse or procedural SpeedTree); null when missing or unusable.</summary>
     /// <param name="modelPath">The model path to resolve through the mounted archives.</param>
@@ -151,13 +171,23 @@ internal sealed class ReferenceMeshDecoder12
     ///     Oblivion only: attach the FlameNodes' flames (REFR header bit 7 clear) or detach them (set). Ignored without
     ///     a flame table, and for every stream that is not TES4-era.
     /// </param>
+    /// <param name="combinedGeometryOrigin">
+    ///     Fallout 4 precombined art only (FO4-PRECOMBINE R8): the mesh origin the decode subtracts from every position
+    ///     of a precombined shape. Null for every other model, which then decodes exactly as before.
+    /// </param>
+    /// <param name="combinedGeometry">
+    ///     The <c>* - Geometry.csg</c> records the precombined shapes read (R9); ignored without
+    ///     <paramref name="combinedGeometryOrigin" />.
+    /// </param>
     public DecodedNifMesh12? DecodeMesh(
         string modelPath,
         IReadOnlyDictionary<string, ShapeTextureOverride>? overrides = null,
         IReadOnlyDictionary<string, string>? materialSwaps = null,
         float? gradientMapVOverride = null,
         Vector3? externalEmittanceColor = null,
-        OblivionFlameMode flameMode = OblivionFlameMode.Attach)
+        OblivionFlameMode flameMode = OblivionFlameMode.Attach,
+        Vector3? combinedGeometryOrigin = null,
+        ICombinedGeometryRecordSource? combinedGeometry = null)
     {
         var started = RendererProfilerTrace.IsEnabled ? Stopwatch.GetTimestamp() : 0;
         var lookupPath = NormalizeModelPath(modelPath);
@@ -318,6 +348,14 @@ internal sealed class ReferenceMeshDecoder12
                     ? NifAnimationDetector.Detect(nifData, nif)
                     : default;
 
+                // Fallout 4 precombined art (FO4-PRECOMBINE R8, R9): a Data Size 0 BS 130 shape with a packed
+                // combined extra reads its geometry from the .csg records, stored about the mesh origin. Built only for
+                // a renderable that carries an origin, so every other model decodes exactly as before.
+                var precombinedModel = combinedGeometryOrigin is { } origin && combinedGeometry is not null &&
+                                       nif.BsVersion == 130
+                    ? new PrecombinedModelGeometry(combinedGeometry, nifData, nif, origin)
+                    : null;
+
                 model = NifGeometryExtractor.Extract(
                     nifData, nif,
                     textureResolver: _textureResolver,
@@ -351,7 +389,16 @@ internal sealed class ReferenceMeshDecoder12
                     externalMeshLoader: nif.BsVersion >= StarfieldBsVersion ? LoadExternalGeometryBlob : null,
                     onExternalMeshDecodeFailure: nif.BsVersion >= StarfieldBsVersion
                         ? _ => Interlocked.Increment(ref _totalDecodeFailedGeometryBlobs)
-                        : null);
+                        : null,
+                    precombinedGeometry: precombinedModel);
+
+                if (precombinedModel is not null)
+                {
+                    Interlocked.Add(ref _totalPrecombinedShapes, precombinedModel.Shapes);
+                    Interlocked.Add(ref _totalRefusedPrecombinedShapes, precombinedModel.RefusedShapes);
+                    Interlocked.Add(ref _totalMissingGeometryRecords, precombinedModel.MissingRecords);
+                    Interlocked.Add(ref _totalLeftOutFarTriangles, precombinedModel.LeftOutFarTriangles);
+                }
 
                 // Oblivion.exe's NiFlipController playback and TESObjectREFR::Load3D's FlameNode attachment (design
                 // OB-FIRE2). Both read TES4-era streams only, so every other game decodes byte-identically.

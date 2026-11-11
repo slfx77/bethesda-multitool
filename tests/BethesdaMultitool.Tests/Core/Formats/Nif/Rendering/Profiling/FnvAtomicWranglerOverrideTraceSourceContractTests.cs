@@ -32,7 +32,7 @@ public sealed class FnvAtomicWranglerOverrideTraceSourceContractTests
         Assert.Contains("alternateTextureIndex.TryGetValue(p.BaseFormId, out var alt)", cache,
             StringComparison.Ordinal);
         Assert.Contains("BaseFormId: placement.BaseFormId", reference, StringComparison.Ordinal);
-        Assert.Contains("placement.ModelPath! + \"#\" + alternateTextures.VariantKey", reference,
+        Assert.Contains("meshPath + \"#\" + alternateTextures.VariantKey", reference,
             StringComparison.Ordinal);
         Assert.Contains("overrides.TryGetValue(shapeName, out var textureOverride)", decoder,
             StringComparison.Ordinal);

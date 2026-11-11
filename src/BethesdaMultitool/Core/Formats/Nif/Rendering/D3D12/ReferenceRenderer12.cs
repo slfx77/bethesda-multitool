@@ -1561,7 +1561,19 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
             }
         }
 
-        return seen.Count;
+        // Fallout 4 precombined art (FO4-PRECOMBINE 3.23): the bake adds one renderable per drawn XCRI mesh key, each
+        // its own cache key. Counted as an integer per cell (no path is built). The references they hide stay counted
+        // above: the over-count this method accepts.
+        var combinedMeshKeys = 0;
+        if (renderCache.Game == BethesdaGame.Fallout4 && renderCache.UseCombinedObjects)
+        {
+            foreach (var cell in cells.Values)
+            {
+                combinedMeshKeys += Fallout4CombinedObjectPolicy.CountMeshKeys(cell);
+            }
+        }
+
+        return seen.Count + combinedMeshKeys;
     }
 
     /// <summary>
@@ -3383,7 +3395,8 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
                 ref uploadBudget,
                 (pdx * pdx) + (pdy * pdy),
                 reference.AlternateTextures,
-                reference.FlamesOff);
+                reference.FlamesOff,
+                reference.CombinedGeometryOrigin);
         meshResolveMs += ElapsedMilliseconds(resolveStarted);
 
         if (mesh is { IsDisposed: true }) { mesh = null; }

@@ -57,7 +57,8 @@ internal static class WalkCollisionFallbackPolicy
 
     /// <summary>
     ///     Visual geometry under the effects folder is presentation, not an inferred walk surface.
-    ///     Authored Havok is checked before this policy and remains authoritative.
+    ///     Authored Havok is checked before this policy and remains authoritative. A Fallout 4
+    ///     precombined model (<see cref="IsPrecombinedModel" />) builds no visual soup either.
     /// </summary>
     public static bool AllowsVisualMeshFallback(
         string? modelPath,
@@ -65,7 +66,33 @@ internal static class WalkCollisionFallbackPolicy
     {
         return !IsEffectModel(modelPath, category) &&
                !IsVegetation(category) &&
-               !IsSpeedTreeModel(modelPath);
+               !IsSpeedTreeModel(modelPath) &&
+               !IsPrecombinedModel(modelPath);
+    }
+
+    /// <summary>
+    ///     True for a Fallout 4 precombined model, a path under the <c>precombined\</c> folder (a leading
+    ///     <c>meshes\</c> is ignored, as in <see cref="IsEffectModel" />; ordinal-ignore-case). Such a mesh merges
+    ///     the art of many hidden references (design FO4-PRECOMBINE R8), and its only collision blocks are
+    ///     bhkNPCollisionObject, which BMT does not decode. No collision query asks for its path: the walk, the
+    ///     collision overlay and picking resolve the hidden references' own models, which keep their collision
+    ///     (SA-5). A visual soup of it (about 13 MB for one dense cell) would only push those entries out of the
+    ///     collision LRU, so it resolves to the authoritative no-collision entry.
+    /// </summary>
+    public static bool IsPrecombinedModel(string? modelPath)
+    {
+        if (string.IsNullOrWhiteSpace(modelPath))
+        {
+            return false;
+        }
+
+        var normalized = modelPath.Replace('/', '\\').TrimStart('\\');
+        if (normalized.StartsWith("meshes\\", StringComparison.OrdinalIgnoreCase))
+        {
+            normalized = normalized[7..];
+        }
+
+        return normalized.StartsWith("precombined\\", StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>

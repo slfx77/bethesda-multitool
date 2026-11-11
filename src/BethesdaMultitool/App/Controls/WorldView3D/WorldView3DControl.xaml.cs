@@ -680,6 +680,9 @@ public sealed partial class WorldView3DControl : UserControl, IDisposable, ITopD
         // And the base-record MODC color remaps (FO4-family gradient-palette row overrides —
         // shipping-crate colorways).
         data.RenderCache.BaseColorRemapIndex = data.BaseColorRemapsByFormId;
+        // Fallout 4 precombined art (FO4-PRECOMBINE R6): a listed reference whose base is an inventory item keeps
+        // its own 3D. Null for every other game.
+        data.RenderCache.CombinedObjectItemBases = data.CombinedObjectItemBases;
         _placedLightClipLoggedCells.Clear();
         if (data.BaseColorRemapsByFormId.Count > 0)
         {

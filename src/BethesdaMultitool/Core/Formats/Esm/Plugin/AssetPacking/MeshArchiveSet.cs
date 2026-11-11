@@ -53,7 +53,8 @@ internal sealed class MeshArchiveSet : IDisposable
 
     private MeshArchiveSet(
         IReadOnlyList<string> archivePaths, bool enableFuzzy, bool includeLooseFiles,
-        IReadOnlyDictionary<string, string>? pathRenames = null, AssetSourcePlan? plan = null)
+        IReadOnlyDictionary<string, string>? pathRenames = null, AssetSourcePlan? plan = null,
+        TimeProvider? clock = null)
     {
         RequiresActualReadReceipt = plan is not null;
         _pathRenames = pathRenames is { Count: > 0 } ? pathRenames : null;
@@ -62,7 +63,7 @@ internal sealed class MeshArchiveSet : IDisposable
             (includeLooseFiles ? archivePaths.Select(Path.GetDirectoryName).OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase)
                 .Select(p => new AssetMount(p, AssetMountKind.LooseDirectory, "explicit-loose")) : [])
             .Concat(archivePaths.Select(p => new AssetMount(p, AssetMountKind.Archive, "explicit"))));
-        _selection = new AssetSelectionSession(plan);
+        _selection = new AssetSelectionSession(plan, clock ?? TimeProvider.System);
         _emptyBaseline = DataFolderIndex.FromArchivePaths([]);
         // Shared handles: the 3D viewer, NPC browser, and headless profiler open overlapping
         // archive sets in one process — the registry dedups the parse + memory map per archive.
@@ -96,10 +97,19 @@ internal sealed class MeshArchiveSet : IDisposable
     internal AssetSelectionSession Selection => _selection;
     internal bool RequiresActualReadReceipt { get; }
 
+    /// <summary>Opens the set over a declared source plan.</summary>
+    /// <param name="plan">The declared mounts in priority order.</param>
+    /// <param name="enableFuzzy">Turns on the renamed-asset fuzzy fallback.</param>
+    /// <param name="pathRenames">A persisted rename map consulted ahead of the fuzzy fallback.</param>
+    /// <param name="clock">
+    ///     Times the selection's revalidation epoch (<see cref="ContainsRecent" />, <see cref="GetCacheIdentity" />);
+    ///     null is the system clock. Tests pass a manual clock.
+    /// </param>
+    /// <returns>The set; the caller disposes it.</returns>
     internal static MeshArchiveSet Open(AssetSourcePlan plan, bool enableFuzzy = false,
-        IReadOnlyDictionary<string, string>? pathRenames = null) => new(
+        IReadOnlyDictionary<string, string>? pathRenames = null, TimeProvider? clock = null) => new(
         plan.Mounts.Where(m => m.Kind == AssetMountKind.Archive).Select(m => m.Path).ToArray(),
-        enableFuzzy, plan.Mounts.Any(m => m.Kind == AssetMountKind.LooseDirectory), pathRenames, plan);
+        enableFuzzy, plan.Mounts.Any(m => m.Kind == AssetMountKind.LooseDirectory), pathRenames, plan, clock);
 
     /// <summary>
     ///     Records, on the calling flow until the scope is disposed, the two lookups this set answers without a read
@@ -291,6 +301,21 @@ internal sealed class MeshArchiveSet : IDisposable
         archivePath = selected.SourcePath;
         resolvedPath = path;
         return true;
+    }
+
+    /// <summary>
+    ///     Whether <paramref name="virtualPath" /> resolves to exactly one entry of the declared mounts, by the
+    ///     selection's <see cref="AssetProbeFreshness.Recent" /> probe: the freshness <see cref="GetCacheIdentity" />
+    ///     uses, so each mount is checked at most once per revalidation epoch and a repeated path in the same epoch
+    ///     costs no stat. Reads no bytes and records no observation. An ambiguous, unavailable or missing path answers
+    ///     false. Fallout 4 precombined art asks it once per mesh key of a cell bake (FO4-PRECOMBINE rule R6b).
+    /// </summary>
+    /// <param name="virtualPath">The data-relative path, either separator, any case.</param>
+    /// <returns>True when the recent probe selects one entry.</returns>
+    internal bool ContainsRecent(string virtualPath)
+    {
+        var resolved = ResolveSelectedPath(Normalize(virtualPath), AssetProbeFreshness.Recent);
+        return _selection.Probe(resolved, AssetProbeFreshness.Recent).Status == AssetSelectionStatus.Selected;
     }
 
     internal MeshArchiveLookupMetadata GetLookupMetadata(string virtualPath)

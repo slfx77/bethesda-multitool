@@ -26,14 +26,17 @@ internal static class WorldMapOverlayBuilder
     /// <summary>Seeds the existing placement cache without computing a whole-world heightmap or navigation indexes.</summary>
     /// <param name="semantic">The same selected record view used to choose the capture cells.</param>
     /// <param name="world">The selected world's inherited water policy, also used by grass placement.</param>
-    /// <param name="actors">Physical actor winners from that record view.</param>
+    /// <param name="actors">
+    ///     Physical actor winners from that record view, or null when the source has no actor catalog (standalone
+    ///     Fallout 4). Null means no actor is drawn: every ACHR and ACRE bakes to nothing, as in the 3D view without a
+    ///     catalog; placed geometry is unaffected.
+    /// </param>
     /// <returns>A lazy cache with material, visibility and actor metadata installed before its first cell bake.</returns>
     internal static WorldRenderCache BuildCaptureCache(RecordCollection semantic, WorldspaceRecord world,
-        WorldActorCatalog actors)
+        WorldActorCatalog? actors)
     {
         ArgumentNullException.ThrowIfNull(semantic);
         ArgumentNullException.ThrowIfNull(world);
-        ArgumentNullException.ThrowIfNull(actors);
         var textureSets = BuildTextureSetIndex(semantic.TextureSets);
         var waters = WorldWaterCatalog.Create(semantic.Worldspaces, semantic.Game);
         var water = waters.Get(world.FormId);
@@ -59,6 +62,11 @@ internal static class WorldMapOverlayBuilder
                 ? WorldRenderCache.BuildExteriorCellIndex(semantic.Worldspaces)
                 : null,
             Game = semantic.Game,
+            // The same item-base set BuildFromRecords gives the 3D view (FO4-PRECOMBINE R6), so the capture hides
+            // exactly the references the view hides.
+            CombinedObjectItemBases = semantic.Game == BethesdaGame.Fallout4
+                ? Fallout4CombinedObjectPolicy.BuildItemBaseIndex(semantic)
+                : null,
             WaterCatalog = waters,
             WaterRecords = BuildWaterIndex(semantic.Water),
             WaterGame = semantic.Game,
@@ -161,6 +169,9 @@ internal static class WorldMapOverlayBuilder
             SpeedTreeLeafTextures = BuildSpeedTreeLeafTextures(semantic),
             SpeedTreeDimming = BuildSpeedTreeDimming(semantic),
             FlameForms = game == BethesdaGame.Oblivion ? OblivionFlameForms.Build(semantic) : null,
+            CombinedObjectItemBases = game == BethesdaGame.Fallout4
+                ? Fallout4CombinedObjectPolicy.BuildItemBaseIndex(semantic)
+                : null,
             CategoryIndex = categoryIndex,
             Resolver = semantic.CreateResolver(),
             MapMarkers = semantic.MapMarkers,
@@ -381,6 +392,9 @@ internal static class WorldMapOverlayBuilder
             SpeedTreeLeafTextures = BuildSpeedTreeLeafTextures(suppRecords),
             SpeedTreeDimming = BuildSpeedTreeDimming(suppRecords),
             FlameForms = game == BethesdaGame.Oblivion ? OblivionFlameForms.Build(suppRecords) : null,
+            CombinedObjectItemBases = game == BethesdaGame.Fallout4
+                ? Fallout4CombinedObjectPolicy.BuildItemBaseIndex(suppRecords)
+                : null,
             CategoryIndex = categoryIndex,
             Resolver = resolver,
             MapMarkers = suppRecords.MapMarkers,

@@ -198,6 +198,40 @@ public record CellRecord : IReflectedEsmModel
     public List<uint> LinkedCellFormIds { get; init; } = [];
 
     /// <summary>
+    ///     Fallout 4: the precombined mesh keys of this cell's XCRI, in stored order, each with its flag bits 31 and
+    ///     30 as stored (H7, Read in Fallout4.exe 1.10.155). Mesh key k names the precombined model
+    ///     <c>PreCombined\{cell:X8}_{k:X8}_OC.NIF</c> (R7). Not a FormID: never remapped. Null when the cell has no
+    ///     XCRI, its XCRI was refused, or the game is not Fallout 4.
+    /// </summary>
+    public uint[]? CombinedMeshKeys { get; init; }
+
+    /// <summary>
+    ///     Fallout 4: the placed references this cell's XCRI lists, in stored order (H7). From CELL form version 0x72
+    ///     XCRI stores (reference, mesh key) pairs, below it references alone. The engine gives a listed reference no
+    ///     3D of its own unless it is an actor or its base is an inventory item (H1, H2); BMT hides it only where it
+    ///     can draw the precombined art (R6b). Stored file-local, so a Load Order rebase maps each element as it
+    ///     maps the cell's REFR FormIDs (registered in <c>EsmFormIdPropertyRegistry</c>; the mapping Inferred).
+    ///     Null when <see cref="CombinedMeshKeys" /> is null.
+    /// </summary>
+    public uint[]? CombinedReferenceFormIds { get; init; }
+
+    /// <summary>
+    ///     Fallout 4: the mesh key paired with each entry of <see cref="CombinedReferenceFormIds" /> (same length and
+    ///     order; 0 for every reference below CELL form version 0x72, H7). Not a FormID: never remapped. Null when
+    ///     <see cref="CombinedMeshKeys" /> is null.
+    /// </summary>
+    public uint[]? CombinedReferenceMeshKeys { get; init; }
+
+    /// <summary>
+    ///     Fallout 4: the file name of the plugin that defines this cell (R7), resolved at parse from the cell's
+    ///     FormID file index in the file that holds the parsed CELL record: that file's master at that index, else
+    ///     the file itself. A cell defined by Fallout4.esm has its precombined meshes in <c>PreCombined\</c>, any
+    ///     other in <c>PreCombined\{plugin}\</c>. Captured at parse, so a rebased or merged cell keeps it. Null when
+    ///     the cell has no combined references or the source is not a plugin.
+    /// </summary>
+    public string? CombinedObjectDefiningPlugin { get; init; }
+
+    /// <summary>
     ///     Associated LAND record heightmap (if found). Settable so the BTD terrain injector can
     ///     attach decoded heights post-parse — Fallout 76 stores heights in external .btd files rather
     ///     than in-record VHGT, and Starfield has no LAND record at all. See

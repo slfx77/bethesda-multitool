@@ -6,6 +6,7 @@ using BethesdaMultitool.Core.Formats.Esm.Models.Records.World;
 using BethesdaMultitool.Core.Formats.Esm.Models.World;
 using BethesdaMultitool.Core.Formats.Esm.Records;
 using BethesdaMultitool.Core.Formats.Esm.Runtime;
+using BethesdaMultitool.Core.Formats.Fallout4.Precombined;
 using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Utils;
 
@@ -16,6 +17,10 @@ internal sealed class CellRecordHandler(RecordParserContext context) : RecordHan
     private const string AssignmentSourceCellGrup = "CellGrup";
     private const string AssignmentSourceRuntimeCellList = "RuntimeCellList";
     private const string AssignmentSourceProximity = "Proximity";
+
+    // Set once the first refused XCRI of this parse has been logged: one handler parses one file, so a refusal is
+    // logged once per file, with the FormID of the first cell that carried it.
+    private int _combinedReferenceRefusalLogged;
 
     /// <summary>
     ///     Side length of an exterior cell in world units, or 0 for an interior (which has no grid, and
@@ -426,6 +431,7 @@ internal sealed class CellRecordHandler(RecordParserContext context) : RecordHan
         uint? embeddedLightingTemplateInheritanceFlags = null;
         Dictionary<string, object?>? lightingData = null;
         List<uint>? radiationRegionFormIds = null;
+        CombinedReferenceArrays? combinedReferences = null;
 
         foreach (var sub in EsmSubrecordUtils.IterateSubrecords(data, dataSize, record.IsBigEndian))
         {
@@ -545,6 +551,26 @@ internal sealed class CellRecordHandler(RecordParserContext context) : RecordHan
                     }
 
                     break;
+                case "XCRI" when Context.Game == BethesdaGame.Fallout4 && !record.IsBigEndian:
+                {
+                    // XCRI (H7, Read in Fallout4.exe 1.10.155): u32 m, u32 n, m precombined mesh keys, then n dwords
+                    // that from form version 0x72 are (reference FormID, mesh key) pairs and below it references
+                    // with key 0. The form version is the CELL record header's (Inferred to be the word the engine
+                    // tests). A refused subrecord leaves the cell without combined references, so every reference of
+                    // the cell is drawn on its own.
+                    if (CombinedReferenceIndex.TryParse(subData, record.FormVersion ?? 0,
+                            out var parsedCombinedReferences, out var combinedReferenceRefusal))
+                    {
+                        combinedReferences = parsedCombinedReferences;
+                    }
+                    else
+                    {
+                        combinedReferences = null;
+                        LogCombinedReferenceRefusalOnce(record.FormId, combinedReferenceRefusal);
+                    }
+
+                    break;
+                }
             }
         }
 
@@ -622,9 +648,30 @@ internal sealed class CellRecordHandler(RecordParserContext context) : RecordHan
             CapturedLandHeightmap = capturedHeightmap,
             LandVisualData = visualData,
             RuntimeTerrainMesh = terrainMesh,
+            CombinedMeshKeys = combinedReferences?.MeshKeys,
+            CombinedReferenceFormIds = combinedReferences?.ReferenceFormIds,
+            CombinedReferenceMeshKeys = combinedReferences?.ReferenceMeshKeys,
+            // R7: the plugin that defines the cell names its precombined mesh folder. Captured here, from the file
+            // that holds this CELL record, so a rebased or merged cell keeps it.
+            CombinedObjectDefiningPlugin = combinedReferences is null
+                ? null
+                : PrecombinedMeshPath.DefiningPlugin(record.FormId, Context.ScanResult.PluginMasterFileNames,
+                    Context.ScanResult.PluginFileName),
             Offset = record.Offset,
             IsBigEndian = record.IsBigEndian
         };
+    }
+
+    private void LogCombinedReferenceRefusalOnce(uint cellFormId, string? refusal)
+    {
+        if (Interlocked.Exchange(ref _combinedReferenceRefusalLogged, 1) != 0)
+        {
+            return;
+        }
+
+        Logger.Instance.Warn(
+            $"[Semantic] CELL 0x{cellFormId:X8}: XCRI refused ({refusal ?? "no reason given"}); its references are " +
+            "drawn on their own. Later refused XCRI subrecords of this file are not logged.");
     }
 
     private CellRecord? ParseCellFromScanResult(DetectedMainRecord record,

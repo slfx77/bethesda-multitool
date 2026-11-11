@@ -1,11 +1,13 @@
 #if WINDOWS_GUI
 using System.Diagnostics;
+using System.Globalization;
 using System.Numerics;
 using System.Threading;
 using System.Threading.Channels;
 using BethesdaMultitool.Core.Diagnostics;
 using BethesdaMultitool.Core.Formats.Esm.Models;
 using BethesdaMultitool.Core.Formats.Esm.Plugin.AssetPacking;
+using BethesdaMultitool.Core.Formats.Fallout4.Precombined;
 using BethesdaMultitool.Core.Formats.Nif.Collision;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Materials;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Profiling;
@@ -119,6 +121,10 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
     // Oblivion. Folded into every persistent decoded-mesh key so a changed flame record or flame NIF re-decodes the
     // hosts; the in-memory keys need no flame component because the table is fixed for one cache instance.
     private readonly string? _flameIdentity;
+    // Fallout 4 precombined art (FO4-PRECOMBINE 3.22): the '* - Geometry.csg' files beside the mounted mesh sources,
+    // enumerated on first use (the bake's art source or a precombined decode), never at construction: this cache is
+    // built for every game. Disposed after the decode workers stop, and only when it was created.
+    private readonly Lazy<CombinedSharedGeometrySet?> _combinedGeometry;
     // Disk-persist handoff: decode workers enqueue (path, mesh) and free their slot immediately;
     // payload serialization + the atomic file write run on the single background writer below
     // instead of inside the decode task (cold loads were spending decode-worker time on disk I/O).
@@ -208,6 +214,10 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
         // TREE-OBND rescale oversized shrubs (param retained on the decoder until its file frees up).
         _decoder = new ReferenceMeshDecoder12(meshArchives, textureResolver, speedTreeHeights: null,
             speedTreeLeafTextures, speedTreeDimming, flameForms);
+        // R3: the directory of every archive mount and every loose-directory mount, in mount order (3.26).
+        _combinedGeometry = new Lazy<CombinedSharedGeometrySet?>(() =>
+            CombinedSharedGeometrySet.ForDirectories(CombinedArtSource.GeometryDirectories(meshArchives.Selection.Plan)));
+        CombinedArt = new CombinedArtSource(meshArchives, _combinedGeometry);
         _textureCache = textureCache;
         _deletionQueue = deletionQueue;
         _recorder = recorder;
@@ -601,6 +611,17 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
     public int TotalParseFailedModelPaths => _decoder.TotalParseFailedModelPaths;
     public int TotalMissingGeometryBlobs => _decoder.TotalMissingGeometryBlobs;
     public int TotalDecodeFailedGeometryBlobs => _decoder.TotalDecodeFailedGeometryBlobs;
+    public int TotalPrecombinedShapes => _decoder.TotalPrecombinedShapes;
+    public int TotalRefusedPrecombinedShapes => _decoder.TotalRefusedPrecombinedShapes;
+    public int TotalMissingGeometryRecords => _decoder.TotalMissingGeometryRecords;
+    public int TotalLeftOutFarTriangles => _decoder.TotalLeftOutFarTriangles;
+
+    /// <summary>
+    ///     What the Fallout 4 bake needs to know about this cache's precombined art (FO4-PRECOMBINE R6b): a
+    ///     <c>* - Geometry.csg</c> is mounted, and a key's <c>_OC.NIF</c> resolves in this cache's mesh sources.
+    ///     The world view publishes it to its render cache for a Fallout 4 load only.
+    /// </summary>
+    internal ICombinedArtSource CombinedArt { get; }
 
     public void ResetFrameStats()
     {
@@ -720,6 +741,10 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
     /// <param name="priority">Decode queue priority, normally squared distance from the camera.</param>
     /// <param name="alternateTextures">Optional appearance overrides that distinguish the cached variant.</param>
     /// <param name="flamesOff">Detach Oblivion flames when this cache has a flame table; otherwise ignored.</param>
+    /// <param name="combinedGeometryOrigin">
+    ///     Fallout 4 precombined art only (FO4-PRECOMBINE R8): the mesh origin its decode subtracts, its own cache
+    ///     variant; null for every other model.
+    /// </param>
     /// <returns>The resident mesh, or null while pending, missing, refused or disposed.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="commandList" /> is null.</exception>
     public CachedNifMesh12? GetOrUpload(
@@ -728,7 +753,8 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
         ref int uploadBudget,
         float priority = 0f,
         AlternateTextureSet? alternateTextures = null,
-        bool flamesOff = false)
+        bool flamesOff = false,
+        Vector3? combinedGeometryOrigin = null)
     {
         ArgumentNullException.ThrowIfNull(commandList);
         return GetOrResolve(
@@ -738,7 +764,8 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
             ref uploadBudget,
             priority,
             alternateTextures,
-            flamesOff);
+            flamesOff,
+            combinedGeometryOrigin);
     }
 
     /// <summary>
@@ -838,6 +865,7 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
     /// <param name="priority">Decode queue priority, normally squared camera distance.</param>
     /// <param name="alternateTextures">Optional appearance overrides used to distinguish the cached variant.</param>
     /// <param name="flamesOff">Select the detached-flame variant only when an Oblivion flame table is present.</param>
+    /// <param name="combinedGeometryOrigin">The Fallout 4 precombined mesh origin (its own variant), or null.</param>
     /// <returns>The resident mesh when available; otherwise null.</returns>
     /// <exception cref="ArgumentNullException">GPU resolution is requested without a command list.</exception>
     private CachedNifMesh12? GetOrResolve(
@@ -847,7 +875,8 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
         ref int uploadBudget,
         float priority = 0f,
         AlternateTextureSet? alternateTextures = null,
-        bool flamesOff = false)
+        bool flamesOff = false,
+        Vector3? combinedGeometryOrigin = null)
     {
         if (!collisionOnly && commandList is null)
         {
@@ -876,6 +905,13 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
         if (detachFlames)
         {
             cacheKey += "#flames-off";
+        }
+        // A Fallout 4 precombined mesh is stored about its mesh origin (FO4-PRECOMBINE R8), so each origin is its own
+        // variant. The origin is integer-valued; invariant culture keeps the key culture-independent.
+        if (combinedGeometryOrigin is { } combinedOrigin)
+        {
+            cacheKey += string.Create(CultureInfo.InvariantCulture,
+                $"#combined-origin:{combinedOrigin.X},{combinedOrigin.Y},{combinedOrigin.Z}");
         }
         // TryGet bumps the hit to MRU — the old explicit Touch.
         if (_meshLru.TryGet(cacheKey, out var existing))
@@ -909,7 +945,8 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
             ExternalEmittanceColor = alternateTextures?.ExternalEmittanceColor,
             HasVariant = alternateTextures is not null,
             VariantKey = alternateTextures?.VariantKey,
-            FlamesOff = detachFlames
+            FlamesOff = detachFlames,
+            CombinedGeometryOrigin = combinedGeometryOrigin
         };
         // Set evicts LRU entries over capacity, each through onEvicted (the dispose cascade);
         // the just-inserted node always survives its own Set.
@@ -942,6 +979,9 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
             shutdown.Add(_decodeQueue.Clear, "queued mesh decodes", 1);
             shutdown.Add(DisposeDecodedLru, "decoded mesh LRU", 1);
             shutdown.Add(_collisionLru, "collision mesh LRU", 1);
+            // After the decode workers stop. Asked when the stage runs, so the geometry set is disposed when any
+            // decode or bake created it and the mesh directories are never enumerated just to be shut down.
+            shutdown.Add(DisposeCombinedGeometry, "precombined geometry files", 1);
             shutdown.Add(_retiredMeshes, "mesh retirement transfers", 2);
             shutdown.Add(_retiredMeshResources, "retired mesh releases", 3);
             shutdown.Add(_residency, "retired mesh residency", 4);
@@ -950,6 +990,15 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
         }
         _disposed = true;
         _shutdownResources.Dispose();
+    }
+
+    /// <summary>Closes the precombined <c>.csg</c> files when the geometry set was created; never forces it.</summary>
+    private void DisposeCombinedGeometry()
+    {
+        if (_combinedGeometry.IsValueCreated)
+        {
+            _combinedGeometry.Value?.Dispose();
+        }
     }
 
     /// <summary>Resolves pending publications and drains decode/persistence producers without pumping the UI thread.</summary>
@@ -1563,6 +1612,7 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
         var externalEmittanceColor = node.ExternalEmittanceColor;
         var flameMode = node.FlamesOff ? OblivionFlameMode.Detach : OblivionFlameMode.Attach;
         var persistentVariantKey = BuildPersistentVariantKey(variantKey, node.FlamesOff);
+        var combinedGeometryOrigin = node.CombinedGeometryOrigin;
         Interlocked.Increment(ref _activeDecodeTasks);
         var task = Task.Run(() =>
         {
@@ -1596,6 +1646,17 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
                     }
                     // Synthetic keys never enter the persistent archive-NIF cache.
                     return actorMesh;
+                }
+                // A Fallout 4 precombined mesh (FO4-PRECOMBINE 3.22) never enters the persistent cache either: its
+                // geometry is unique to one cell and key, and its inputs are the .csg pages, which the disk key does not
+                // name. It decodes about its mesh origin from the mounted geometry set.
+                if (combinedGeometryOrigin is { } combinedOrigin)
+                {
+                    var combinedMesh = _decoder.DecodeMesh(
+                        decodePath, overrides, materialSwaps, gradientMapVOverride, externalEmittanceColor, flameMode,
+                        combinedOrigin, _combinedGeometry.Value);
+                    StoreDecodedCache(cacheKey, combinedMesh);
+                    return combinedMesh;
                 }
                 // Warm path first: the on-disk decoded cache. Loading here (worker thread, decode-
                 // queue priority) instead of inline in the render loop's resolve is what lets a
@@ -2617,6 +2678,12 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
         ///     table present); its cache key carries "#flames-off" and its persistent key the ":off" discriminator.
         /// </summary>
         public bool FlamesOff { get; init; }
+
+        /// <summary>
+        ///     The Fallout 4 precombined mesh origin (FO4-PRECOMBINE R8), or null for every other node. Its cache key
+        ///     carries "#combined-origin:x,y,z", and it never reads or writes the persistent decoded cache.
+        /// </summary>
+        public Vector3? CombinedGeometryOrigin { get; init; }
     }
 
     private readonly record struct DecodedCacheValue(

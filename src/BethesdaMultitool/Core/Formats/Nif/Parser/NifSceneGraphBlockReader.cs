@@ -675,6 +675,41 @@ internal static class NifSceneGraphBlockReader
     internal static BsTriShapeInfo? ParseBsTriShape(
         byte[] data, BlockInfo block, uint bsVersion, uint binaryVersion, bool be)
     {
+        if (ParseBsTriShapeHeader(data, block, bsVersion, binaryVersion, be) is not { } header)
+        {
+            return null;
+        }
+
+        var end = block.DataOffset + block.Size;
+        var vertexSize = (int)(header.VertexDesc & 0xF) * 4;
+        var vertexBufferOffset = header.VertexBufferOffset;
+        var triangleBufferOffset = vertexBufferOffset + header.NumVertices * vertexSize;
+
+        if (vertexSize == 0 ||
+            triangleBufferOffset + header.NumTriangles * 6 > end)
+        {
+            return null;
+        }
+
+        return new BsTriShapeInfo(
+            header.SkinRef,
+            header.ShaderRef,
+            header.AlphaRef,
+            header.VertexDesc,
+            header.NumVertices,
+            header.NumTriangles,
+            vertexBufferOffset,
+            triangleBufferOffset);
+    }
+
+    /// <summary>
+    ///     Parse a BSTriShape block's header fields up to and including Data Size, without requiring the vertex and
+    ///     triangle buffers to be present (FO4-PRECOMBINE 3.15). <see cref="ParseBsTriShape" /> is this walk followed by
+    ///     its buffer check, so the two cannot drift. Returns null when the header itself does not fit the block.
+    /// </summary>
+    internal static BsTriShapeHeader? ParseBsTriShapeHeader(
+        byte[] data, BlockInfo block, uint bsVersion, uint binaryVersion, bool be)
+    {
         var pos = block.DataOffset;
         var end = block.DataOffset + block.Size;
 
@@ -741,27 +776,94 @@ internal static class NifSceneGraphBlockReader
 
         var numVertices = BinaryUtils.ReadUInt16(data, pos, be);
         pos += 2;
-        pos += 4; // Data Size (recomputable from vertexDesc/counts; not needed)
+        // Data Size: 0 on a shape that stores no vertex data (every Fallout 4 precombined shape, which declares its
+        // counts and takes its geometry from a .csg); the inline path recomputes the buffers from vertexDesc/counts.
+        var dataSize = BinaryUtils.ReadUInt32(data, pos, be);
+        pos += 4;
 
-        var vertexSize = (int)(vertexDesc & 0xF) * 4;
-        var vertexBufferOffset = pos;
-        var triangleBufferOffset = vertexBufferOffset + numVertices * vertexSize;
-
-        if (vertexSize == 0 ||
-            triangleBufferOffset + numTriangles * 6 > end)
-        {
-            return null;
-        }
-
-        return new BsTriShapeInfo(
+        return new BsTriShapeHeader(
             skinRef,
             shaderRef,
             alphaRef,
             vertexDesc,
             numVertices,
             numTriangles,
-            vertexBufferOffset,
-            triangleBufferOffset);
+            dataSize,
+            pos);
+    }
+
+    /// <summary>The nif.xml type name of the Fallout 4 precombined shape's packed extra data block.</summary>
+    internal const string PackedCombinedExtraTypeName = "BSPackedCombinedSharedGeomDataExtra";
+
+    /// <summary>
+    ///     True exactly when the shape takes the Fallout 4 precombined path (FO4-PRECOMBINE 3.15, R9, R4-5): the NIF is
+    ///     BS 130, <see cref="ParseBsTriShapeHeader" /> reads the block, its Data Size is 0, and its extra data list names
+    ///     a block of type <c>BSPackedCombinedSharedGeomDataExtra</c>. Both the extractor and the scene-graph walker ask
+    ///     this one predicate, so they cannot disagree about which shapes are precombined. A BS 130 shape that declares
+    ///     counts with Data Size 0 but lists no packed extra (335 retail blocks outside the precombined folders, D29)
+    ///     answers false.
+    /// </summary>
+    /// <remarks>
+    ///     The extra data list is read at the block start as nif.xml's NiObjectNET lays it out at 20.2.0.7: the name's
+    ///     string index (4 bytes; a BS 130 stream has no inline strings), a u32 count, then that many int32 refs. A count
+    ///     that would run past the block, or a ref outside the block table (other than -1, no ref), gives false.
+    /// </remarks>
+    internal static bool IsPackedCombinedShape(byte[] data, NifInfo nif, int shapeIndex, out BsTriShapeHeader header)
+    {
+        header = default;
+        if (nif.BsVersion != 130 || shapeIndex < 0 || shapeIndex >= nif.Blocks.Count)
+        {
+            return false;
+        }
+
+        var block = nif.Blocks[shapeIndex];
+        if (ParseBsTriShapeHeader(data, block, nif.BsVersion, nif.BinaryVersion, nif.IsBigEndian) is not { } parsed ||
+            parsed.DataSize != 0)
+        {
+            return false;
+        }
+
+        var pos = block.DataOffset + 4; // Name (string index)
+        var end = block.DataOffset + block.Size;
+        if (pos + 4 > end)
+        {
+            return false;
+        }
+
+        var count = BinaryUtils.ReadUInt32(data, pos, nif.IsBigEndian);
+        pos += 4;
+        if (count > (uint)((end - pos) / 4))
+        {
+            return false;
+        }
+
+        var listsPackedExtra = false;
+        for (var i = 0; i < (int)count; i++)
+        {
+            var reference = BinaryUtils.ReadInt32(data, pos + i * 4, nif.IsBigEndian);
+            if (reference == -1)
+            {
+                continue;
+            }
+
+            if (reference < 0 || reference >= nif.Blocks.Count)
+            {
+                return false;
+            }
+
+            if (string.Equals(nif.Blocks[reference].TypeName, PackedCombinedExtraTypeName, StringComparison.Ordinal))
+            {
+                listsPackedExtra = true;
+            }
+        }
+
+        if (!listsPackedExtra)
+        {
+            return false;
+        }
+
+        header = parsed;
+        return true;
     }
 
     private static bool SkipNiGeometryHeader(
@@ -848,4 +950,20 @@ internal static class NifSceneGraphBlockReader
         int NumTriangles,
         int VertexBufferOffset,
         int TriangleBufferOffset);
+
+    /// <summary>
+    ///     The header of a BSTriShape-family block up to and including Data Size (FO4-PRECOMBINE 3.15): the refs, the
+    ///     vertex descriptor, the declared counts, Data Size and the offset where the vertex data would begin. Unlike
+    ///     <see cref="BsTriShapeInfo" /> it does not require the buffers to be present, so a Data Size 0 shape that
+    ///     declares counts (a Fallout 4 precombined shape) still yields its shader and alpha refs.
+    /// </summary>
+    internal readonly record struct BsTriShapeHeader(
+        int SkinRef,
+        int ShaderRef,
+        int AlphaRef,
+        ulong VertexDesc,
+        int NumVertices,
+        int NumTriangles,
+        uint DataSize,
+        int VertexBufferOffset);
 }

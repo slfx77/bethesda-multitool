@@ -152,6 +152,13 @@ internal static class NifSceneGraphWalker
                         {
                             (shaderRef, alphaRef) = (info.ShaderRef, info.AlphaRef);
                         }
+                        else if (NifSceneGraphBlockReader.IsPackedCombinedShape(data, nif, i, out var header))
+                        {
+                            // A Fallout 4 precombined shape (FO4-PRECOMBINE 3.17): Data Size 0 with declared counts,
+                            // so ParseBsTriShape finds no buffers; its refs come from the header. The predicate needs
+                            // BS 130 and a listed BSPackedCombinedSharedGeomDataExtra, so no other shape changes.
+                            (shaderRef, alphaRef) = (header.ShaderRef, header.AlphaRef);
+                        }
 
                         var props = new List<int>(2);
                         if (shaderRef >= 0 && shaderRef < nif.Blocks.Count)

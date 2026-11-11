@@ -1,4 +1,5 @@
 using System.Numerics;
+using BethesdaMultitool.Core.Formats.Fallout4.Precombined;
 using BethesdaMultitool.Core.Formats.Nif.Materials;
 using BethesdaMultitool.Core.Formats.Nif.Parser;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Geometry;
@@ -266,7 +267,8 @@ internal static class NifBlockParsers
         Func<string, byte[]?>? externalMeshLoader = null,
         Action<string>? onExternalMeshDecodeFailure = null,
         StarfieldMaterialColorPolicy starfieldColorPolicy = default,
-        StarfieldMaterialAlphaPolicy starfieldAlphaPolicy = default)
+        StarfieldMaterialAlphaPolicy starfieldAlphaPolicy = default,
+        PrecombinedModelGeometry? precombinedGeometry = null)
     {
         return NifSubmeshExtractor.ExtractSubmesh(
             data,
@@ -298,7 +300,8 @@ internal static class NifBlockParsers
             externalMeshLoader,
             onExternalMeshDecodeFailure,
             starfieldColorPolicy,
-            starfieldAlphaPolicy);
+            starfieldAlphaPolicy,
+            precombinedGeometry);
     }
 
     internal static RenderableSubmesh? ExtractTriShapeData(
