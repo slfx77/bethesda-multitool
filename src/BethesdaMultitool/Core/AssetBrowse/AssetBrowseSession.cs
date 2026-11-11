@@ -1,6 +1,7 @@
 using BethesdaMultitool.Core.FileFormat;
 using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Vfs;
+using Slfx77.Multitool.Core.Lifetime;
 
 namespace BethesdaMultitool.Core.AssetBrowse;
 
@@ -16,9 +17,12 @@ public sealed class AssetBrowseSession : IDisposable
 {
     private readonly object _disposeGate = new();
     private readonly IGameFileSystem _fileSystem;
+    private readonly List<IDisposable> _pendingPreviewCleanup = [];
+    private readonly RetiredResourceDisposal _previewCleanup = new();
     private volatile bool _retired;
     private bool _releasing;
     private bool _released;
+    private bool _fileSystemReleased;
 
     /// <summary>Takes ownership of <paramref name="fileSystem" /> (internal for tests).</summary>
     internal AssetBrowseSession(
@@ -64,6 +68,22 @@ public sealed class AssetBrowseSession : IDisposable
     /// </summary>
     public GameProfile? Profile { get; }
 
+    /// <summary>Retains a private preview resource after its failed opening cleanup, without retrying it.</summary>
+    /// <param name="resource">The exact drained resource whose cleanup failed.</param>
+    /// <remarks>
+    ///     Workers may transfer failures while a release is running. Registration runs no external cleanup; a late
+    ///     transfer keeps the session unsettled until a later explicit disposal, even if its main filesystem released.
+    /// </remarks>
+    internal void RetainFailedPreviewCleanup(IDisposable resource)
+    {
+        ArgumentNullException.ThrowIfNull(resource);
+        lock (_disposeGate)
+        {
+            _pendingPreviewCleanup.Add(resource);
+            _released = false;
+        }
+    }
+
     /// <summary>Closes access and attempts the retained filesystem release once; failures remain retryable.</summary>
     /// <remarks>Drain borrowed users first. No external release runs under the ownership lock.</remarks>
     /// <exception cref="InvalidOperationException">Another or reentrant release is still in progress.</exception>
@@ -89,9 +109,31 @@ public sealed class AssetBrowseSession : IDisposable
 
         try
         {
-            _fileSystem.Dispose();
             lock (_disposeGate)
             {
+                // Only this serialized release attempt touches the owner-thread collection.
+                // Keep an ingress entry until registration succeeds; no Dispose runs under this lock.
+                while (_pendingPreviewCleanup.Count != 0)
+                {
+                    _previewCleanup.Add(_pendingPreviewCleanup[0], "Failed private map opening");
+                    _pendingPreviewCleanup.RemoveAt(0);
+                }
+            }
+            _previewCleanup.Dispose();
+            lock (_disposeGate)
+            {
+                if (_pendingPreviewCleanup.Count != 0)
+                    throw new InvalidOperationException("Private map cleanup arrived during session retirement; retry is required.");
+            }
+            if (!_fileSystemReleased)
+            {
+                _fileSystem.Dispose();
+                _fileSystemReleased = true;
+            }
+            lock (_disposeGate)
+            {
+                if (_pendingPreviewCleanup.Count != 0 || _previewCleanup.HasPending)
+                    throw new InvalidOperationException("Private map cleanup remains pending after session retirement.");
                 _released = true;
             }
         }

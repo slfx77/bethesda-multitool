@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices.WindowsRuntime;
+using BethesdaMultitool.Core.Diagnostics;
 using BethesdaMultitool.Core.Imaging;
 using BethesdaMultitool.Core.Rendering.Level2D;
 using Microsoft.UI.Xaml;
@@ -41,7 +42,10 @@ internal sealed partial class Level2dMapControl : UserControl
     private readonly ComboBox _layerPicker;
     private readonly TextBlock _status;
 
-    private ILevel2DSource? _source;
+    private readonly Level2DSourceOwner _sources = new();
+
+    /// <summary>Gets whether displayed and retired sources have all released their resources.</summary>
+    internal bool SourcesRetired => _sources.IsEmpty;
 
     /// <summary>
     ///     True while <see cref="SetSource" /> selects the first layer, which it then draws itself: the picker's selection
@@ -102,19 +106,51 @@ internal sealed partial class Level2dMapControl : UserControl
     ///     <para>
     ///         The first layer is drawn in this call, not by the picker's selection event, so a source whose first render
     ///         throws fails this call and its caller can say the level cannot be shown (outside an installed game the
-    ///         Assets pane then keeps the file's own preview). The control holds the source either way: pass null to
-    ///         release it.
+    ///         Assets pane then keeps the file's own preview). The control holds the source either way: null detaches
+    ///         it, and failed cleanup stays owned until <see cref="RetireSources" /> succeeds.
     ///     </para>
     /// </summary>
     public void SetSource(ILevel2DSource? source)
     {
-        var previous = _source;
-        _source = source;
-        if (!ReferenceEquals(previous, source))
+        _sources.Replace(source);
+        try
         {
-            (previous as IDisposable)?.Dispose();
+            ShowSource(source);
         }
+        finally
+        {
+            // Old-source cleanup is not a first-render failure of the replacement.
+            TryReleaseRetiredSources();
+        }
+    }
 
+    /// <summary>Retains and releases a completed load that lost its selection.</summary>
+    /// <param name="source">The superseded result.</param>
+    internal void DiscardSource(ILevel2DSource? source)
+    {
+        _sources.Discard(source);
+        TryReleaseRetiredSources();
+    }
+
+    /// <summary>Clears presentation and retries all map releases before its source lease can close.</summary>
+    internal void RetireSources()
+    {
+        _sources.Replace(null);
+        ShowSource(null);
+        _sources.DisposeRetired();
+    }
+
+    private void TryReleaseRetiredSources()
+    {
+        try { _sources.DisposeRetired(); }
+        catch (AggregateException failure)
+        {
+            Logger.Instance.Warn("[MapViewer] Previous map cleanup remains pending: {0}", failure.Message);
+        }
+    }
+
+    private void ShowSource(ILevel2DSource? source)
+    {
         _layerPicker.Items.Clear();
 
         if (source is null)
@@ -153,7 +189,7 @@ internal sealed partial class Level2dMapControl : UserControl
 
     private void ShowSelectedLayer()
     {
-        var source = _source;
+        var source = _sources.Current;
         var index = _layerPicker.SelectedIndex;
         if (source is null || index < 0 || index >= source.Layers.Count)
         {

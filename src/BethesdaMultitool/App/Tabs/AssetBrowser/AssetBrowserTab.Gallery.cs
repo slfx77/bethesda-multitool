@@ -34,6 +34,7 @@ public sealed partial class AssetBrowserTab
     /// The independent export action must also have drained and retired its output-before-source prerequisites.</remarks>
     internal bool WindowResourcesRetired => NativeResourcesRetired && _loader is null && _actorTiles is null &&
                                             _actorTilesRetirement.IsCompletedSuccessfully &&
+                                            _levelPreviewWork.IsCompletedSuccessfully && Level2dMap.SourcesRetired &&
                                             _flic.NativeResourcesRetired && _worldMaps.NativeResourcesRetired &&
                                             _assetExportRetirement.IsCompletedSuccessfully;
 

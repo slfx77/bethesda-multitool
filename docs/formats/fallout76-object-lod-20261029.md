@@ -140,7 +140,7 @@ selection without loading a plugin. The model-document continuation below is imp
 view (OBJLOD-C) remains unfinished.
 
 Stated approximations: the selection rule is Fallout 4's (SA-1) with m = 1 (SA-2) at BMT's camera XY (SA-9) and no INI
-read (SA-5), the walk Inferred (SA-11); LOD roots discarded as for placed references (SA-3); materials from the LOD NIFs'
+read (SA-5), the walk Inferred (SA-11); the proposed native placed-reference lane discards LOD roots (SA-3); materials from the LOD NIFs'
 BGSMs, the texture arrays kept as stored and not bound (SA-8); categories from the mesh path (SA-7); levels pop (SA-6);
 the L4 merged geometry placed at the identity, which rests on the Designer-Measured X2 alone, not verified, so
 package C draws an L4 block only wholly outside the full-reference square and skips its shapes whose translation
@@ -158,7 +158,9 @@ model-reader companion contract. `BethesdaTextureCompanions` indexes winning mes
 payloads; the measured BA2 hash locates candidates, and distinct colliding paths remain ambiguous. Resolution
 returns the same retained occurrence as an ordinary path request. A truncated catalog is refused.
 
-The stored matrices use section 4's placement rule. Every unique resolved mesh is read once, and the existing
+The model-document path composes each companion's whole document, including its root; SA-3 above describes
+only the proposed native placed-reference lane. The stored matrices use section 4's placement rule. Every unique
+resolved mesh is read once, and the existing
 `ModelSceneComposer` shares its geometry between placements. Expansion admits the measured static root/node
 convention; unsupported ancestry, transforms or presentation are refused before companion reads. Missing or
 ambiguous resources produce explicitly partial output with placed/skipped transform counts. Malformed, recursive,
@@ -184,9 +186,9 @@ receives the original signed DDS and fails image-dimension admission. Neither at
 GLB, blend file or render. Signed image decoding and explicit normal interpretation are the next export
 work; dropping those maps or substituting unsigned samples would not qualify the original materials.
 
-The affected locked Fast portable build passes29warnings/0errors after the final test-helper correction;
-Windows passes51warnings/0errors in10m13.92s. Across initial and affected reruns165distinct focused cases
-and8original cases are qualified, with no skips. Existing warning/advisory debt remains open.
+The affected locked Fast portable build passes with 29 warnings and 0 errors after the final test-helper correction;
+Windows passes with 51 warnings and 0 errors in 10m13.92s. Across initial and affected reruns, 165 distinct focused cases
+and 8 original cases are qualified, with no skips. Existing warning/advisory debt remains open.
 
 ### Signed-normal conversion (November 11, 2026)
 
@@ -210,9 +212,9 @@ dimensions, while that checkpoint's scalar-to-normal-alpha packing required equa
 produced no GLB file or Khronos validation result. Preserving independent scalar sampling was the remaining
 writer work; resizing or dropping either map was not an accepted workaround.
 
-The final affected portable/test build passes29warnings/0errors. The corrected texture-domain suite passes47/47;
-together with the unaffected earlier cases,380distinct focused cases are qualified with no skips. The Windows
-build passes52warnings/0errors in5m48.87s. This checkpoint uses exact Shared `7d023bdf`; existing diagnostics,
+The final affected portable/test build passes with 29 warnings and 0 errors. The corrected texture-domain suite passes 47/47;
+together with the unaffected earlier cases, 380 distinct focused cases are qualified with no skips. The Windows
+build passes with 52 warnings and 0 errors in 5m48.87s. This checkpoint uses exact Shared `7d023bdf`; existing diagnostics,
 native world rendering and complete application acceptance remain open.
 
 ### Independent scalar sampling and saved GLB (November 11, 2026)

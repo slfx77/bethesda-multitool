@@ -24,6 +24,7 @@ public sealed partial class ExploreTab : UserControl, IAsyncDisposable
     private readonly AppBarButton _cancelWorkspaceButton;
     private readonly AppBarButton _loadOrderWorkspaceButton;
     private readonly BrowserSession _browser = new();
+    private bool _browserRetired;
     private readonly SemaphoreSlim _sourceGate = new(1, 1);
     private readonly DaggerfallQuestPreviewOwner _questPreviews = new();
     private readonly DaggerfallQuestReturnSlot _questReturn = new();
@@ -104,7 +105,7 @@ public sealed partial class ExploreTab : UserControl, IAsyncDisposable
     internal bool NativeResourcesRetired => AssetsBrowser.NativeResourcesRetired;
 
     /// <summary>Publishes the complete scene/thumbnail prerequisite before workspace or window owners can retire.</summary>
-    internal bool WindowResourcesRetired => AssetsBrowser.WindowResourcesRetired;
+    internal bool WindowResourcesRetired => AssetsBrowser.WindowResourcesRetired && _browserRetired;
 
     /// <summary>Stops native activity on outer navigation while retaining the selected asset and camera.</summary>
     /// <param name="active">Whether this Explore workspace is the window's presented destination.</param>
@@ -684,9 +685,13 @@ public sealed partial class ExploreTab : UserControl, IAsyncDisposable
             // Both panes drained their quest pages; their shared preview services retire before the source.
             try { await _questPreviews.DisposeAsync(); }
             catch (Exception exception) { (failures ??= []).Add(exception); }
-            if (WindowResourcesRetired)
+            if (AssetsBrowser.WindowResourcesRetired)
             {
-                try { await _browser.DisposeAsync(); }
+                try
+                {
+                    await _browser.DisposeAsync();
+                    _browserRetired = true;
+                }
                 catch (Exception exception) { (failures ??= []).Add(exception); }
             }
             else

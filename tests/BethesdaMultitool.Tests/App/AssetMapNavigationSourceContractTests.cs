@@ -189,7 +189,7 @@ public sealed class AssetMapNavigationSourceContractTests
     {
         var tab = SourceContract.ReadAppSource("AssetBrowserTab.xaml.cs");
         var showLevel = SourceContract.Extract(tab, "private void ShowLevel2D(AssetNode node)", "\n    }\n");
-        var loadStart = showLevel.IndexOf("_ = RunPreviewAsync(_levelLoad,", StringComparison.Ordinal);
+        var loadStart = showLevel.IndexOf("_levelPreviewWork = Task.WhenAll(_levelPreviewWork, RunPreviewAsync(_levelLoad,", StringComparison.Ordinal);
         Assert.True(loadStart >= 0, "ShowLevel2D no longer starts the pane's load.");
         // Only the world viewer's exit and the not-a-map exit come before the load, each on its own condition, and the
         // load starts a line of the method's own block: a load skipped any other way would leave the card provisional.
@@ -201,7 +201,7 @@ public sealed class AssetMapNavigationSourceContractTests
         Assert.EndsWith("\n        ", beforeLoad, StringComparison.Ordinal);
         var load = showLevel[loadStart..];
         var applyStart = load.IndexOf("source =>", StringComparison.Ordinal);
-        var discardStart = load.LastIndexOf("source =>", StringComparison.Ordinal);
+        var discardStart = load.IndexOf("Level2dMap.DiscardSource", StringComparison.Ordinal);
         Assert.True(applyStart > 0 && discardStart > applyStart, "The pane's load has no apply and discard.");
         var work = load[..applyStart];
         var apply = load[applyStart..discardStart];
@@ -212,7 +212,7 @@ public sealed class AssetMapNavigationSourceContractTests
         SourceContract.AssertOrder(apply, "opened = ShowLevel2DSource(node, source);", "finally",
             "_mapCommand.RecordLevel2D(node, opened);", "RefreshMapTarget();");
         Assert.DoesNotContain("return", apply, StringComparison.Ordinal);
-        Assert.Contains("(source as IDisposable)?.Dispose()", load[discardStart..], StringComparison.Ordinal);
+        Assert.Contains("Level2dMap.DiscardSource", load[discardStart..], StringComparison.Ordinal);
         // The bare TryOpen let a reader fault skip the apply, leaving the previous file's map and the card standing.
         Assert.DoesNotContain("AssetLevel2DSource.TryOpen(", showLevel, StringComparison.Ordinal);
 
@@ -232,10 +232,14 @@ public sealed class AssetMapNavigationSourceContractTests
 
         var close = SourceContract.Extract(tab, "private async Task CloseSourceCoreAsync(int generation)", "\n    }\n");
         SourceContract.AssertOrder(close, "_levelLoad.Cancel();", "_mapCommand.ClearLevel2D();", "ClearPreview();");
+        SourceContract.AssertOrder(close, "await _levelPreviewWork;", "Level2dMap.RetireSources();", "var lease = _sourceLease;",
+            "_sourceLease = null;");
 
         var control = SourceContract.ReadAppSource("Level2dMapControl.cs");
         var setSource = SourceContract.Extract(control, "public void SetSource(ILevel2DSource? source)", "\n    }\n");
-        SourceContract.AssertOrder(setSource, "_selectingFirstLayer = true;", "_layerPicker.SelectedIndex = 0;",
+        SourceContract.AssertOrder(setSource, "_sources.Replace(source);", "ShowSource(source);", "finally", "TryReleaseRetiredSources();");
+        var showSource = SourceContract.Extract(control, "private void ShowSource(ILevel2DSource? source)", "\n    }\n");
+        SourceContract.AssertOrder(showSource, "_selectingFirstLayer = true;", "_layerPicker.SelectedIndex = 0;",
             "_selectingFirstLayer = false;", "ShowSelectedLayer();");
         SourceContract.AssertOrder(control, "_layerPicker.SelectionChanged +=", "if (!_selectingFirstLayer)",
             "ShowSelectedLayer();");

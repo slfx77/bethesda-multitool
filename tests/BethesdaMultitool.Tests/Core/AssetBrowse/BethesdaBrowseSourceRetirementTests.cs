@@ -112,6 +112,51 @@ public sealed class BethesdaBrowseSourceRetirementTests
         Assert.Equal(1, filesystem.Successes);
     }
 
+    [Fact]
+    public async Task PrivateCleanupArrivingDuringMainReleaseRemainsOwnedWithoutRepeatingMainRelease()
+    {
+        var filesystem = new RetirementFilesystem();
+        var privateMount = new RetirementFilesystem { RemainingFailures = 1 };
+        Assert.Throws<IOException>(privateMount.Dispose);
+        var source = Wrap(filesystem);
+        filesystem.OnRelease = () => source.Session.RetainFailedPreviewCleanup(privateMount);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(async () => await source.DisposeAsync());
+        Assert.Equal(1, filesystem.Attempts);
+        Assert.Equal(1, filesystem.Successes);
+        Assert.Equal(1, privateMount.Attempts);
+        Assert.Throws<ObjectDisposedException>(() => source.Session.FileSystem);
+
+        await source.DisposeAsync();
+        await source.DisposeAsync();
+        Assert.Equal(2, privateMount.Attempts);
+        Assert.Equal(1, privateMount.Successes);
+        Assert.Equal(1, filesystem.Attempts);
+    }
+
+    [Fact]
+    public async Task FailedPrivateCleanupRemainsReachableThroughTheBrowserSessionRetry()
+    {
+        var filesystem = new RetirementFilesystem();
+        var privateMount = new RetirementFilesystem { RemainingFailures = 2 };
+        Assert.Throws<IOException>(privateMount.Dispose);
+        var source = Wrap(filesystem);
+        source.Session.RetainFailedPreviewCleanup(privateMount);
+        await using var browser = new BrowserSession();
+        await browser.ReplaceAsync(source, TestContext.Current.CancellationToken);
+
+        await Assert.ThrowsAsync<AggregateException>(async () => await browser.DisposeAsync());
+        Assert.Null(browser.Current);
+        Assert.Equal(2, privateMount.Attempts);
+        Assert.Equal(0, filesystem.Attempts);
+
+        await browser.DisposeAsync();
+        await browser.DisposeAsync();
+        Assert.Equal(3, privateMount.Attempts);
+        Assert.Equal(1, privateMount.Successes);
+        Assert.Equal(1, filesystem.Attempts);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
