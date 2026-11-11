@@ -336,7 +336,14 @@ These have been thoroughly investigated. Do not spend time re-researching them:
   replace the NIF LOCAL, which keeps its own uniform scale (female hands 0.85168 against HKX 1). ⛔ Never apply the HKX
   scale or substitute HKX worlds for NIF worlds. A written `hkVis:<target>` float culls its node at 0, other written
   float controllers are refused, an unwritten slot keeps the engine's sentinel 0x7F7FFFEE (never 0). The actor viewer's
-  Select Skyrim HKX takes such an explicit pair for the preview only (exports and tiles unchanged). ⚑ The Actors 3D
+  Browse button (`3842b1a7e`; "Load animation" before, and Select Skyrim HKX stays in its menu) opens an Animations
+  dialog for such a pair, for the preview only (exports and tiles unchanged): under a search box it lists the animation
+  references of the actor's authored character project (NpcBrowserService.ResolveAuthoredHavokProject, resolved while
+  the dialog is open; an original Skyrim plugin actor, never a dump) by file name (the authored path when two share a
+  name), and Load takes the chosen reference's path with the project's rig path; its Enter paths expander takes the two
+  typed virtual paths instead, as before; a failed discovery says "No discovered animations available." and leaves the
+  typed paths. A listed reference is a lexically resolved path, not proof that the asset exists or binds: how many of an
+  actor's listed animations bind is not measured, and the dialog is not yet checked in the GUI. ⚑ The Actors 3D
   view, gallery tiles, the Assets actor preview and `render npc --gpu` (not a dump, Bind Pose or head-only) stand in the
   INITIAL POSE of a fresh third-person behavior graph (OriginalSkyrimInitialPosePreparation; TESV getStartState D92D10,
   variable links D96270/D8CF30, actor init 7AAB50; at most 512 generators and 32 sources; the static pose takes no
@@ -580,6 +587,20 @@ esm actor-details <source> <form-id> [--level N [--seed S]] [--output <new.json>
                                   #   only (Original Skyrim actors, DO NOT RE-INVESTIGATE), an LVLN template is reported
                                   #   unsupported; --seed also rolls DOFT (sourcePolicy skyrim-authored-inventory-default-
                                   #   outfit-v1), refusing a list with LVLF bits above 2 or an entry-level COED.
+                                  #   ⚑ The GUI's inventory list shows less than this JSON since `3842b1a7e`
+                                  #   (ActorInventoryRow): three columns, Item (the name, indented by nesting depth, a
+                                  #   link to the record; no FormID), Count and Plugin, the file name of the item
+                                  #   record's WINNING plugin, else the unknown-provenance label, never the defining or
+                                  #   declaring plugin. Status, level, chance, flags, global, owner, condition and the
+                                  #   declaring record are no longer shown, nor the three standing Skyrim notices
+                                  #   (SkyrimAuthoredOnly, SkyrimDirectNpcTemplates, SkyrimPreviewPolicy). A generated
+                                  #   preview lists its output in place of the declarations: the generated stacks, then
+                                  #   the default outfit's, each with its generated count and the name and plugin of the
+                                  #   first declaration of that item (its hex FormID when none declares it); the
+                                  #   generation's notices stay. Preview level, seed, Generate preview, Show authored
+                                  #   and Inventory rules sit in a collapsed "Preview generation" expander. Qualified by
+                                  #   the foundation (2026-11-10) on a source-lifetime review, 85 focused cases and the
+                                  #   portable and Windows builds; GUI acceptance is pending.
                                   #   ⚠ The generated Skyrim schema reads NPC_ DNAM's two 18-entry skill arrays as Count
                                   #   -1 (to the end): EsmSchemas applies SkyrimNpcSchema (as SkyrimWaterSchema for WATR
                                   #   DNAM), each only while the generated framing matches exactly.
@@ -1292,13 +1313,19 @@ video export <file> -o <dir> [--every N]   # Render frames to PNG (VID also writ
 #   occurrence, bounded at 64 MiB, a NetImmerse or Gamebryo header required, then a NifBrowserService over its WINNING
 #   loose folder or archive, so textures, external .mesh blobs, the canonical skeleton and the rigid sibling resolve as
 #   in Model Tools > Viewer, for every NIF that viewer reads (big-endian files converted, embedded clips included); an
-#   unresolved blob gives a partial preview that names the located, missing and failed counts. Load animation >
-#   "From model folder" (shown only when the catalog lists a KF) offers the KF catalog Model Tools lists
-#   (NifModelFamilyAnimationResolver: a skinned model, the nearest ancestor skeleton.nif naming every skin bone, the .kf
-#   files under it outside nested families, at most 2,048, none when the family root holds over 8,192 entries; never an
-#   .hkx or .af, so Skyrim, Fallout 4, Fallout 76 and Starfield animations are not offered) and binds the chosen KF from
-#   the model's winning source (path, size and source re-checked, 64 MiB bound, no same-named fallback); a new selection
-#   cancels a pending load; embedded clips and the manual Load KF picker are unchanged. The viewer's Loop toggle
+#   unresolved blob gives a partial preview that names the located, missing and failed counts. The viewer's Browse
+#   button (a split button since `3842b1a7e`, "Load animation" before; its menu keeps "From model folder", shown only
+#   when the catalog lists a KF, Load KF and Select Skyrim HKX) opens the Model animations dialog over the KF catalog
+#   Model Tools lists (NifModelFamilyAnimationResolver: a skinned model, the nearest ancestor skeleton.nif naming every
+#   skin bone, the .kf files under it outside nested families, at most 2,048, none when the family root holds over 8,192
+#   entries; never an .hkx or .af, so Skyrim, Fallout 4, Fallout 76 and Starfield animations are not offered): a search
+#   box over file names and virtual paths, each KF listed by its file name (its path below the family root when two
+#   share a name), and the chosen KF bound from the model's winning source (path, size and source re-checked, 64 MiB
+#   bound, no same-named fallback); with no catalog the button reports "No discovered animations available."; a new
+#   selection cancels a pending load; embedded clips and the menu's manual Load KF picker are unchanged. In Model Tools
+#   > Viewer the same button selects the Animation tab beside the model and focuses its new search box, which filters
+#   the catalog list by relative or virtual path. The Browse routes, both search boxes and the dialog's new list are
+#   read from the code (the foundation's batch used no desktop; GUI acceptance is pending). The viewer's Loop toggle
 #   (`52285f1dc`; on by default, beside the timeline) repeats a clip that does not loop by itself from its start
 #   and, when off, stops a looping clip at the end of its current pass; the clip's own loop, phase and frequency
 #   never change (BethesdaViewerAnimationClockPolicy.AdvancePlayback). TILES
@@ -3118,12 +3145,17 @@ dialogue npc <file> [<npc>] [--list]  # Browse dialogue by NPC
 dialogue player-lines <file> <npc> [-o <out>] [--include-promptless]  # Lines the player can say to an NPC
 dialogue provenance <dmp> <formid> [--hex]  # Where a dump's INFO/DIAL came from (runtime struct, ESM bytes, scripts)
 dialogue views <xml|DialogueViews dir|Scripts.zip> [--json]  # Creation Kit DialogueViews sidecars, never records
-                                #   (bounded; --json carries each document's raw `xml`). The Dialogue tab's pane draws
-                                #   the authored layout (2026-10-24/25): colors ONLY from explicit #AARRGGBB, ZIndex
-                                #   order; tables keep the authored font size, cell alignment, caption and cell colors
-                                #   and styled runs (⚠ a table's font family is not filtered); shape and link labels
-                                #   keep their text, bold, italic, underline, strikeout and a family without : / \ #
-                                #   but no font size or alignment, and shapes and links no pen width or dash.
+                                #   (bounded; --json carries each document's raw `xml`). Explore > Data's Dialogue Views
+                                #   tab (its own tab after Dialogue since `3842b1a7e`, AnalysisSubTab.DialogueViews:
+                                #   offered for plugins, dumps, classic installs and before a source is opened, never
+                                #   for a save; the picker works without a record source and the diagram fills the tab;
+                                #   before, an expander above the Dialogue tab's tree with a 340 px diagram; the tab is
+                                #   not yet checked in the GUI) draws the authored layout (2026-10-24/25): colors ONLY
+                                #   from explicit #AARRGGBB, ZIndex order; tables keep the authored font size, cell
+                                #   alignment, caption and cell colors and styled runs (⚠ a table's font family is not
+                                #   filtered); shape and link labels keep their text, bold, italic, underline, strikeout
+                                #   and a family without : / \ # but no font size or alignment, and shapes and links no
+                                #   pen width or dash.
 dialogue audio <source> --plugin P --info 0xID --response N [--voice V] [--json] [-o <dir> [--force]]
                                 #   One voice file by ORIGINAL plugin/INFO/response; -o exports it as stored. Exit 0,
                                 #   3 missing, 4 ambiguous, 1 failure, 130 canceled.
