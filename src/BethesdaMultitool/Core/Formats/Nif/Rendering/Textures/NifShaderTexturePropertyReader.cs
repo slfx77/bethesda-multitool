@@ -1,4 +1,5 @@
 using System.Numerics;
+using BethesdaMultitool.Core.Formats.Nif.Materials;
 using BethesdaMultitool.Core.Formats.Nif.Parser;
 using BethesdaMultitool.Core.Utils;
 
@@ -33,7 +34,12 @@ internal static class NifShaderTexturePropertyReader
             if (propBlock.TypeName == "BSLightingShaderProperty")
             {
                 var slots = ReadBsLightingShaderTextureSlots(data, nif, propBlock);
-                if (slots.Count == 0)
+                // FO4-MATERIALS (design review FM-2): the Fallout 4 block facts come from the block's OWN inline set
+                // (ReadInlineTextureSet), never from the material-Name slot list above, and they are read before the
+                // empty-slot test so a lighting block with an empty set and an empty Name keeps its engine route.
+                var fallout4Lighting = ReadFallout4LightingBlock(
+                    data, nif, propBlock, ReadFallout4AlphaProperty(data, nif, propertyRefs));
+                if (slots.Count == 0 && fallout4Lighting is null)
                 {
                     continue;
                 }
@@ -52,6 +58,7 @@ internal static class NifShaderTexturePropertyReader
                     ShaderFlags2 = lsFlags2,
                     OriginalSkyrimLighting = ReadOriginalSkyrimLighting(data, nif, propBlock),
                     OriginalSkyrimHairTint = ReadOriginalSkyrimHairTint(data, nif, propBlock),
+                    Fallout4Lighting = fallout4Lighting,
                     UvOffset = uvOffset,
                     UvScale = uvScale,
                     TextureSlots = slots,
@@ -439,6 +446,146 @@ internal static class NifShaderTexturePropertyReader
 
         flags1 = BinaryUtils.ReadUInt32(data, pos, nif.IsBigEndian);
         flags2 = BinaryUtils.ReadUInt32(data, pos + 4, nif.IsBigEndian);
+    }
+
+    /// <summary>
+    ///     Reads the block-side facts of a Fallout 4 (BS 130, little-endian) BSLightingShaderProperty in Fallout4.exe's
+    ///     field order (FO4-MATERIALS C7: BSLightingShaderProperty::LoadBinary 0x1427cc380, BSShaderProperty::LoadBinary
+    ///     0x1427bb850, BSLightingShaderMaterialBase::LoadBinary 0x142826a10): the Shader Type, NiObjectNET (its Name kept
+    ///     raw, with no extension filter: design review FM-11), Shader Flags 1 and 2, UV Offset and Scale, the Texture Set
+    ///     link (its own inline set), Emissive Color and Multiple, Root Material, Texture Clamp Mode, Alpha, Refraction
+    ///     Strength, Smoothness, Specular Color and Strength, Subsurface Rolloff, Rimlight Power, Backlight Power only when
+    ///     Rimlight Power is float32 max, Grayscale to Palette Scale, Fresnel Power, the six wetness floats, then the
+    ///     type tail, of which only the Environment Map type's scale is kept (that tail is exactly 6 bytes: the scale and
+    ///     two SSR bytes, Measured on 2,960 type-1 blocks of a one-in-seven sample of Fallout4 - Meshes.ba2). Returns null
+    ///     for every other file and on any layout mismatch, so the shape keeps BMT's earlier route.
+    /// </summary>
+    internal static Fallout4LightingBlockFacts? ReadFallout4LightingBlock(
+        byte[] data, NifInfo nif, BlockInfo propBlock, Fallout4AlphaPropertyState? alphaProperty)
+    {
+        if (nif.BsVersion != 130 || nif.IsBigEndian || propBlock.TypeName != "BSLightingShaderProperty")
+        {
+            return null;
+        }
+
+        var start = propBlock.DataOffset;
+        var end = start + propBlock.Size;
+        if (start < 0 || end > data.Length || start + 8 > end)
+        {
+            return null;
+        }
+
+        var shaderType = BinaryUtils.ReadUInt32(data, start, false);
+        var nameIndex = BinaryUtils.ReadInt32(data, start + 4, false);
+        var name = nameIndex >= 0 && nameIndex < nif.Strings.Count ? nif.Strings[nameIndex] : null;
+        var pos = start + 4;
+        if (!NifBinaryCursor.SkipNiObjectNET(data, ref pos, end, false) || pos + 88 > end)
+        {
+            return null;
+        }
+
+        var flags1 = BinaryUtils.ReadUInt32(data, pos, false);
+        var flags2 = BinaryUtils.ReadUInt32(data, pos + 4, false);
+        var uvOffset = new Vector2(
+            BinaryUtils.ReadFloat(data, pos + 8, false), BinaryUtils.ReadFloat(data, pos + 12, false));
+        var uvScale = new Vector2(
+            BinaryUtils.ReadFloat(data, pos + 16, false), BinaryUtils.ReadFloat(data, pos + 20, false));
+        var textureSet = ReadInlineTextureSet(data, nif, pos + 24, end);
+        // Texture Set (4), Emissive Color (12), Emissive Multiple (4), Root Material (4).
+        pos += 48;
+        var clamp = BinaryUtils.ReadUInt32(data, pos, false);
+        var alpha = BinaryUtils.ReadFloat(data, pos + 4, false);
+        var smoothness = BinaryUtils.ReadFloat(data, pos + 12, false);
+        var specularStrength = BinaryUtils.ReadFloat(data, pos + 28, false);
+        var rolloff = BinaryUtils.ReadFloat(data, pos + 32, false);
+        var rimlight = BinaryUtils.ReadFloat(data, pos + 36, false);
+        pos += 40;
+        float? backlight = null;
+        if (rimlight == float.MaxValue)
+        {
+            if (pos + 4 > end)
+            {
+                return null;
+            }
+
+            backlight = BinaryUtils.ReadFloat(data, pos, false);
+            pos += 4;
+        }
+
+        // Grayscale to Palette Scale, Fresnel Power, and the six BS 130 wetness floats.
+        pos += 32;
+        if (pos > end)
+        {
+            return null;
+        }
+
+        float? environmentScale = null;
+        if (shaderType == 1)
+        {
+            if (pos + 6 != end)
+            {
+                return null;
+            }
+
+            environmentScale = BinaryUtils.ReadFloat(data, pos, false);
+        }
+
+        return new Fallout4LightingBlockFacts
+        {
+            MaterialName = name,
+            ShaderType = shaderType,
+            Flags1 = flags1,
+            Flags2 = flags2,
+            TextureSet = textureSet,
+            AlphaProperty = alphaProperty,
+            Alpha = alpha,
+            Smoothness = smoothness,
+            SpecularStrength = specularStrength,
+            BacklightPower = backlight,
+            SubsurfaceRolloff = rolloff,
+            UvOffset = uvOffset,
+            UvScale = uvScale,
+            TextureClampMode = clamp,
+            EnvironmentMapScale = environmentScale
+        };
+    }
+
+    /// <summary>
+    ///     The first NiAlphaProperty of a Fallout 4 (BS 130) shape's property list as Fallout4.exe holds it (its u16
+    ///     Flags and threshold byte after NiObjectNET), or null when the shape has none (FO4-MATERIALS R3).
+    /// </summary>
+    internal static Fallout4AlphaPropertyState? ReadFallout4AlphaProperty(
+        byte[] data, NifInfo nif, IReadOnlyList<int> propertyRefs)
+    {
+        if (nif.BsVersion != 130 || nif.IsBigEndian)
+        {
+            return null;
+        }
+
+        foreach (var propRef in propertyRefs)
+        {
+            if (propRef < 0 || propRef >= nif.Blocks.Count || nif.Blocks[propRef].TypeName != "NiAlphaProperty")
+            {
+                continue;
+            }
+
+            return ReadFallout4AlphaProperty(data, nif.Blocks[propRef]);
+        }
+
+        return null;
+    }
+
+    /// <summary>One NiAlphaProperty block's Flags and threshold at BS 130, or null when the block is too short.</summary>
+    internal static Fallout4AlphaPropertyState? ReadFallout4AlphaProperty(byte[] data, BlockInfo block)
+    {
+        var pos = block.DataOffset;
+        var end = Math.Min(data.Length, block.DataOffset + block.Size);
+        if (!NifBinaryCursor.SkipNiObjectNET(data, ref pos, end, false) || pos + 3 > end)
+        {
+            return null;
+        }
+
+        return new Fallout4AlphaPropertyState(BinaryUtils.ReadUInt16(data, pos, false), data[pos + 2]);
     }
 
     private static Materials.OriginalSkyrimLightingParameters? ReadOriginalSkyrimLighting(

@@ -23,6 +23,13 @@ internal sealed class CachedSubmesh12
     internal const uint TreeAnimationTextureFlag = 1u << 17;
     internal const uint BendableSplineWindTextureFlag = 1u << 18;
 
+    /// <summary>
+    ///     Texture-state bit 23: the draw is a Fallout 4 BSLightingShaderProperty surface whose lighting is the read
+    ///     Fallout4.exe light pass (FO4-MATERIALS; reference.frag.hlsl IsFallout4Lighting). Bits 19 to 22 are taken by
+    ///     the TES4 hair layer and the original Skyrim skin union.
+    /// </summary>
+    internal const uint Fallout4LightingTextureFlag = 1u << 23;
+
     private Vector4 _textureState;
     private bool _textureStateCached;
 
@@ -265,6 +272,12 @@ internal sealed class CachedSubmesh12
     public required Vector4 Specular { get; init; }
     public bool UsesOblivionOrdinarySpecularPolicy { get; init; }
 
+    /// <summary>
+    ///     FO4-MATERIALS constant 1 (smoothness, specular scale, backlight, rolloff), or null. When set,
+    ///     <see cref="Specular" /> carries it (the reference shader reads vSpecular as these four values under bit 23).
+    /// </summary>
+    public Vector4? Fallout4Lighting { get; init; }
+
     /// <summary>Reevaluated after texture promotion; pinned fallback pixels are not loaded normals.</summary>
     public Vector4 EffectiveSpecular => OblivionOrdinarySpecularPolicy.Resolve(
         Specular, UsesOblivionOrdinarySpecularPolicy, HasBump,
@@ -364,7 +377,8 @@ internal sealed class CachedSubmesh12
                 (StarfieldOpacity is not null ? (float)StarfieldOpacityTextureFlag : 0f) +
                 (HasBgsmEmission ? (float)BgsmEmissionTextureFlag : 0f) +
                 (IsTreeAnimation ? (float)TreeAnimationTextureFlag : 0f) +
-                (IsBendableSplineWind ? (float)BendableSplineWindTextureFlag : 0f),
+                (IsBendableSplineWind ? (float)BendableSplineWindTextureFlag : 0f) +
+                (Fallout4Lighting is not null ? (float)Fallout4LightingTextureFlag : 0f),
                 textureStateW); // .w >= 0 = palette row; -2/-3 = Starfield constant/vertex Lerp
             if (TexturesReady)
             {

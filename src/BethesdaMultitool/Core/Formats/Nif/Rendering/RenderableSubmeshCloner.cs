@@ -124,6 +124,7 @@ internal static class RenderableSubmeshCloner
             UseVertexColors = renderState.UseVertexColors,
             Tes3ZBufferFlags = renderState.Tes3ZBufferFlags,
             EngineSpecularOff = renderState.EngineSpecularOff,
+            Fallout4Material = renderState.Fallout4Material,
             UseVertexAlphaForOpacity = renderState.UseVertexAlphaForOpacity,
             IsTreeAnimation = renderState.IsTreeAnimation,
             IsDoubleSided = renderState.IsDoubleSided,

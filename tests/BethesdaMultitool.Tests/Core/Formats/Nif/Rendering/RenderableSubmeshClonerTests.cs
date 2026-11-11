@@ -87,6 +87,7 @@ public sealed class RenderableSubmeshClonerTests
         nameof(RenderableSubmesh.UseVertexColors),
         nameof(RenderableSubmesh.Tes3ZBufferFlags),
         nameof(RenderableSubmesh.EngineSpecularOff),
+        nameof(RenderableSubmesh.Fallout4Material),
         nameof(RenderableSubmesh.UseVertexAlphaForOpacity),
         nameof(RenderableSubmesh.IsTreeAnimation),
         nameof(RenderableSubmesh.IsDoubleSided),
@@ -443,6 +444,9 @@ public sealed class RenderableSubmeshClonerTests
             UseVertexColors = true,
             Tes3ZBufferFlags = 1,
             EngineSpecularOff = true,
+            // FO4-MATERIALS (design review FM-8): a non-null resolved surface, so a cloner that drops it fails.
+            Fallout4Material = Fallout4MaterialPrecedence.Resolve(
+                new Fallout4LightingBlockFacts { MaterialName = tag, Flags1 = 1u }, null, tag),
             UseVertexAlphaForOpacity = false,
             IsTreeAnimation = true,
             IsDoubleSided = true,

@@ -30,9 +30,15 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 ///         is visible.
 ///     </para>
 ///     <para>
-///         Every rule is Assumed: Fallout4.exe has not been read. Each material records the rules it applied as
-///         assumptions prefixed <see cref="AssumedPrefix" />, and one <see cref="AssumedDiagnostic" /> per shader block
-///         says so. A stored feature with no Shared carrier is an <c>uncarried</c> row and a carried feature whose
+///         The lighting material precedence is Read (FO4-MATERIALS: Fallout4.exe 1.10.155 with its PDB, confirmed in
+///         the 1.11.240 Steam exe; <see cref="Fallout4MaterialPrecedence" />, the one implementation BMT's renderer also
+///         calls) and recorded under <see cref="ReadPrefix" />: the Name binds through PrepareName with no extension
+///         test, the material's Double_Sided REPLACES the block's, and the material's alpha block creates, edits or
+///         removes the NiAlphaProperty and is compared GreaterEqual against the shaders' float threshold. The lighting
+///         equation (smoothness x _s.G, mask x _s.R, the deferred light and environment terms) has no Shared carrier
+///         (Shared request S-2). The rest (depth, the sampler mapping, the effect shader) is still Assumed and recorded
+///         under <see cref="AssumedPrefix" />, and one <see cref="AssumedDiagnostic" /> per shader block says so. A
+///         stored feature with no Shared carrier is an <c>uncarried</c> row and a carried feature whose
 ///         equation is not established an <c>approximated</c> row, with one <see cref="UncarriedDiagnostic" /> per
 ///         block. Every stored value stays in the material's <c>bmt.nif.material</c> row (<c>shade</c>, and the
 ///         material file's outcome and, when read, its path, size and SHA-256 under <c>materialFile</c>).
@@ -52,12 +58,37 @@ internal static class NifFallout4ShaderMaterial
     /// <summary>The prefix of every rule this mapping records as an assumption.</summary>
     public const string AssumedPrefix = "Fallout 4, Assumed (Fallout4.exe not read): ";
 
+    private const string LightingDiagnosticText =
+        "Its material precedence is Read (FO4-MATERIALS) and its lighting equation has no Shared carrier; its depth " +
+        "and sampler rules are Assumed (Fallout4.exe has not been read for them), recorded as the material's assumptions.";
+
+    private const string EffectDiagnosticText =
+        "Its material follows rules that are Assumed (Fallout4.exe has not been read for them): BMT's renderer " +
+        "precedence and texture roles, recorded as the material's assumptions.";
+
+    /// <summary>The provenance of <see cref="ApplyFallout4BlockAlphaTest" /> for a shader with no applied file.</summary>
+    private const string BlockAlphaTestProvenance = "without a material file the NiAlphaProperty's test";
+
+    /// <summary>
+    ///     The provenance of <see cref="ApplyFallout4BlockAlphaTest" /> for the blending property R3 retains under a
+    ///     version 2 lighting material file whose blend and test bits are both off.
+    /// </summary>
+    private const string RetainedAlphaTestProvenance =
+        "under a version 2 lighting material file whose blend and test bits are both off (R3), the retained " +
+        "blending NiAlphaProperty's test";
+
+    /// <summary>The prefix of every rule read in Fallout4.exe (FO4-MATERIALS).</summary>
+    public const string ReadPrefix =
+        "Fallout 4, Read (Fallout4.exe 1.10.155, confirmed in 1.11.240; FO4-MATERIALS): ";
+
     /// <summary>The evidence the mapping cites.</summary>
     public const string Evidence =
         "field layouts from nif.xml at BS 130 (every retail block tiles exactly); material files read by BgsmMaterial " +
-        "(a fo76utils port; its layout tiles 9,635 of 9,635 retail files under an independent walker); precedence and " +
-        "texture roles as BMT's renderer applies them (NifGeometryExtractor); slot roles of the block's own texture set " +
-        "measured against the material files (TestOutput/cut2-k6-fallout4-reader-20261012/receipts/k6-agreement.json)";
+        "(a fo76utils port; its layout tiles 9,635 of 9,635 retail files under an independent walker, and its Fallout 4 " +
+        "field roles are Read: FO4-MATERIALS C11); the lighting material precedence Read in Fallout4.exe (FO4-MATERIALS " +
+        "claims C1 to C6, C13 to C15 and C24; Fallout4MaterialPrecedence; docs/formats/" +
+        "fallout4-bslighting-materials-20261029.md); slot roles of the block's own texture set measured against the " +
+        "material files (TestOutput/cut2-k6-fallout4-reader-20261012/receipts/k6-agreement.json)";
 
     /// <summary>The reason recorded for the environment term (Shared proposals X6 and P5).</summary>
     public const string EnvironmentReason =
@@ -65,8 +96,17 @@ internal static class NifFallout4ShaderMaterial
         "been read; Shared's layer Constant and an EnvironmentMask layer could carry the scale and the mask once it is, " +
         "so the layer is declared without them";
 
-    /// <summary>The rule recorded for the material file's precedence.</summary>
+    /// <summary>The rule recorded for a lighting material file's precedence (Read, FO4-MATERIALS rules R1 to R6).</summary>
     public const string MaterialFileRule =
+        "a non-empty Name binds the material PrepareName roots at materials\\ (no extension test); when it resolves " +
+        "and parses, its WHOLE texture set replaces the block's (string order to engine slots 0, 1, 7, 3, 4, 2, 6, 5, " +
+        "8; an empty slot takes the engine default: White for smooth/spec, EyeCubeMap for the cube), its Alpha replaces " +
+        "the block's (R4, the verifier-confirmed part of the PARTIAL claim C3), its alpha block creates, edits or removes the NiAlphaProperty (test compared GreaterEqual " +
+        "against the shaders' float threshold), and its specular switch, Environment_Mapping, decal and Double_Sided " +
+        "replace the block's bits; scalars are taken as stored (BgsmMaterial's Stored* values)";
+
+    /// <summary>The rule recorded for an effect material file's precedence (still Assumed).</summary>
+    public const string EffectMaterialFileRule =
         "the material file a .bgsm or .bgem Name names, when it resolves and parses, supplies the texture paths, the " +
         "alpha block (blend enable and factors, test enable and threshold compared Greater), the two-sided flag (OR'd " +
         "with Double_Sided), the UV offset and scale and the tile flags, and (lighting) the opacity, specular and " +
@@ -75,12 +115,12 @@ internal static class NifFallout4ShaderMaterial
 
     /// <summary>
     ///     The omission reason of a model-space normal map (the K4/K5 treatment until Shared declares object-space
-    ///     normal maps: Shared proposal P1).
+    ///     normal maps: Shared proposal P1, the FO4-MATERIALS request S-1).
     /// </summary>
     public const string ModelSpaceNormalReason =
         "a model-space normal map (F4SF1 12 Model_Space_Normals, or the material file's model-space byte): Fallout4.exe " +
-        "has not been read; TESV.exe decodes such a map as (x, y, z) = (R, B, G) x 2 - 1 in object space (pixel shader " +
-        "p405), and Shared declares tangent-space normal layers only, so binding it would draw wrong normals";
+        "decodes it in object space as (x, y, z) = (R, B, front face ? G : -G) x 2 - 1 (FO4-MATERIALS C26, DFPrePass " +
+        "PS 0x2002), and Shared declares tangent-space normal layers only, so binding it would draw wrong normals";
 
     private static readonly SceneTextureSwizzle RedEverywhere = new(SceneTextureChannel.Red, SceneTextureChannel.Red,
         SceneTextureChannel.Red, SceneTextureChannel.Red);
@@ -126,10 +166,13 @@ internal static class NifFallout4ShaderMaterial
         var lighting = string.Equals(block.Type, NifFallout4LightingShaderView.Type, StringComparison.Ordinal);
         var file = MaterialFile(owner, block, NifModelPropertyFields.Name(block) ?? "", lighting);
         build.Fallout4MaterialFile = file?.Material is null ? null : file;
+        build.Fallout4LightingShader = lighting;
         build.Assume(AssumedPrefix + block.Type + " at BS 130: " + Evidence);
         if (file?.Material is not null)
         {
-            build.Assume(AssumedPrefix + "material file precedence: " + MaterialFileRule);
+            build.Assume(lighting
+                ? ReadPrefix + "material file precedence: " + MaterialFileRule
+                : AssumedPrefix + "material file precedence: " + EffectMaterialFileRule);
         }
 
         if (lighting)
@@ -143,14 +186,16 @@ internal static class NifFallout4ShaderMaterial
 
         build.Facts["uncarried"] = rows.Uncarried;
         build.Facts["approximated"] = rows.Approximated;
-        build.Facts["engineRules"] = "Fallout 4: Assumed (Fallout4.exe not read)";
+        build.Facts["engineRules"] = lighting
+            ? "Fallout 4: lighting material precedence Read (FO4-MATERIALS); the lighting equation has no Shared " +
+              "carrier (Shared request S-2); depth, sampler and effect rules Assumed (Fallout4.exe not read for them)"
+            : "Fallout 4: Assumed (Fallout4.exe not read)";
         build.TypedBlocks.Add(block.Index);
         if (owner.FirstCarriedOverReport(block.Index))
         {
             owner.Diagnose(AssumedDiagnostic, string.Create(CultureInfo.InvariantCulture,
-                $"Block {block.Index} ({block.Type}) is a Fallout 4 shader: its fields are nif.xml's at BS 130 and its " +
-                $"material follows rules that are Assumed (Fallout4.exe has not been read): BMT's renderer precedence " +
-                $"and texture roles, recorded as the material's assumptions."));
+                $"Block {block.Index} ({block.Type}) is a Fallout 4 shader: its fields are nif.xml's at BS 130. " +
+                $"{(lighting ? LightingDiagnosticText : EffectDiagnosticText)}"));
         }
 
         var omitted = build.OmittedLayers.Count - omittedBefore;
@@ -168,15 +213,31 @@ internal static class NifFallout4ShaderMaterial
     /// <summary>
     ///     After the alpha property: a resolved material file's alpha block replaces the NiAlphaProperty's blend and
     ///     test (an effect material's only when it enables blend or test, as BMT's renderer does), the property's own
-    ///     values staying in the material's facts.
+    ///     values staying in the material's facts. A Fallout 4 (version 2) lighting file follows Fallout4.exe's rule R3
+    ///     instead (<see cref="ApplyFallout4LightingAlpha" />); a Fallout 76 file keeps this route (design review FM-9).
+    ///     A Fallout 4 lighting shader with no applied file keeps its NiAlphaProperty, its test compared GreaterEqual
+    ///     against the shaders' float threshold (<see cref="ApplyFallout4BlockAlphaTest" />, review PB-3), as does a
+    ///     blending property R3 retains under a version 2 lighting file whose blend and test bits are both off.
     /// </summary>
     public static void ApplyMaterialFileAlpha(NifModelMaterialReader owner, NifModelMaterialBuild build)
     {
         ArgumentNullException.ThrowIfNull(owner);
         ArgumentNullException.ThrowIfNull(build);
+        if (build.Fallout4LightingShader && build.Fallout4MaterialFile?.Material is null)
+        {
+            _ = ApplyFallout4BlockAlphaTest(build, BlockAlphaTestProvenance);
+            return;
+        }
+
         if (build.Fallout4MaterialFile?.Material is not { } material ||
             (material.IsEffect && !material.AlphaBlendEnabled && !material.AlphaTestEnabled))
         {
+            return;
+        }
+
+        if (build.MaterialFileAssumedPrefix is null && material is { IsEffect: false, Version: 2 })
+        {
+            ApplyFallout4LightingAlpha(build, material);
             return;
         }
 
@@ -212,14 +273,147 @@ internal static class NifFallout4ShaderMaterial
                      "blending material draws back to front");
     }
 
+    /// <summary>
+    ///     FO4-MATERIALS R3 (C6, C24): with the file's blend or test on, the NiAlphaProperty is created when absent
+    ///     (flags 0xEC, threshold 0) and takes the file's factors, blend and test bits, threshold and editor bit; with
+    ///     neither on, a non-blending property is removed and a blending one kept, its own test converted as a
+    ///     block-only shader's (<see cref="ApplyFallout4BlockAlphaTest" />). The test compares GreaterEqual against the
+    ///     shaders' float threshold t, which keeps alpha == t and discards a &lt; t, whatever the function.
+    /// </summary>
+    private static void ApplyFallout4LightingAlpha(NifModelMaterialBuild build, BgsmMaterial material)
+    {
+        var hadProperty = build.Facts["alpha"] is not null;
+        // The property's STORED blend bit, as Fallout4MaterialPrecedence.ResolveAlpha tests it: build.Blend is null
+        // when the property's factors are undefined, and keying on it would remove a property the renderer keeps.
+        var blending = build.Facts["alpha"] is JsonObject property && property["alphaBlend"]?.GetValue<bool>() is true;
+        var facts = new JsonObject
+        {
+            ["blend"] = material.AlphaBlendEnabled,
+            ["sourceBlendMode"] = material.SourceBlendMode,
+            ["destinationBlendMode"] = material.DestinationBlendMode,
+            ["test"] = material.AlphaTestEnabled,
+            ["threshold"] = material.AlphaTestThreshold,
+            ["replacesAlphaProperty"] = hadProperty
+        };
+        if (material.AlphaBlendEnabled || material.AlphaTestEnabled)
+        {
+            facts["outcome"] = hadProperty ? "modified" : "created";
+            var source = NifModelRenderStateMapping.BlendFactor(material.SourceBlendMode);
+            var destination = NifModelRenderStateMapping.BlendFactor(material.DestinationBlendMode);
+            if (source is not null && destination is not null)
+            {
+                var equation = new SceneBlendEquation(source, destination, SceneBlendOperation.Add, true);
+                build.Blend = new SceneBlendState(equation, equation, material.AlphaBlendEnabled);
+                build.DrawOrder = material.AlphaBlendEnabled ? new SceneDrawOrder(0, SceneDrawSort.BackToFront) : null;
+            }
+            else
+            {
+                // Stated difference (0 retail files: the largest stored factor is 7): the renderer writes the file's
+                // blend bit and raw factor codes into the property whatever their values.
+                facts["blendFactors"] = "undefined AlphaFunction value: the blend is left as the alpha property set it " +
+                                        "(the renderer writes the file's blend bit and raw factor codes)";
+            }
+
+            var threshold = Fallout4MaterialPrecedence.AlphaTestThreshold(material.AlphaTestThreshold);
+            facts["shaderThreshold"] = NifModelNativeValues.Float(threshold);
+            build.AlphaTest = new SceneAlphaTest(SceneCompareFunction.GreaterEqual, threshold,
+                material.AlphaTestThreshold, material.AlphaTestEnabled);
+        }
+        else if (hadProperty && !blending)
+        {
+            facts["outcome"] = "removed";
+            build.Blend = null;
+            build.AlphaTest = null;
+            build.DrawOrder = null;
+        }
+        else if (hadProperty)
+        {
+            // R3 keeps the blending property as stored and C24 still decides its test: the same conversion as a
+            // block-only shader's, so the document agrees with the renderer (Fallout4MaterialPrecedence.ResolveAlpha
+            // returns the property, its threshold's t compared GEQUAL by ReferenceSubmeshDecoder12).
+            facts["outcome"] = "kept (the property blends)";
+            if (build.Blend is null)
+            {
+                facts["blendFactors"] = "undefined AlphaFunction value on the kept property: the document carries no " +
+                                        "blend, the renderer draws the property's raw factor codes";
+            }
+
+            if (ApplyFallout4BlockAlphaTest(build, RetainedAlphaTestProvenance) is { } threshold)
+            {
+                facts["shaderThreshold"] = NifModelNativeValues.Float(threshold);
+                facts["retainedTest"] =
+                    "the blending NiAlphaProperty retained under this file (blend and test both off): its own enable " +
+                    "bit and raw reference, compared GreaterEqual against t of that reference (C24)";
+            }
+        }
+        else
+        {
+            facts["outcome"] = "none";
+        }
+
+        build.Facts["materialFileAlpha"] = facts;
+        build.Assume(ReadPrefix + "the material file's alpha block (R3: C6 SetupAlphaProperty 0x1427c43b0, C24 " +
+                     "0x142865d15): blend or test on creates the NiAlphaProperty (flags 0xEC, threshold 0) when absent " +
+                     "and writes the factors, the blend and test bits, the threshold and the editor bit; neither on " +
+                     "removes a non-blending property and keeps a blending one as stored; the test keeps alpha >= " +
+                     "f32(f32(T x 1/255) + 0.0039215292) (+ 1/255 when T == 4), whatever the stored function; a " +
+                     "blending material draws back to front");
+    }
+
+    /// <summary>
+    ///     FO4-MATERIALS C24 for a test the NiAlphaProperty itself holds: a lighting shader with no applied material file
+    ///     (review PB-3), or the blending property R3 retains under a version 2 lighting file whose blend and test bits
+    ///     are both off (integrator review). The shaders discard a &lt; t whatever the stored function, so the
+    ///     property's test compares GreaterEqual against t of its stored reference, as BMT's renderer draws it. The
+    ///     enable bit, the blend and the raw reference stay the property's.
+    /// </summary>
+    /// <param name="build">The material build whose NiAlphaProperty test is converted.</param>
+    /// <param name="provenance">Which property this is, worded as the subject of the recorded assumption.</param>
+    /// <returns>The float threshold t, or null when the build holds no test with an 8-bit reference.</returns>
+    private static float? ApplyFallout4BlockAlphaTest(NifModelMaterialBuild build, string provenance)
+    {
+        if (build.AlphaTest is not { RawReference: { } raw } test || raw > byte.MaxValue)
+        {
+            return null;
+        }
+
+        var threshold = Fallout4MaterialPrecedence.AlphaTestThreshold((byte)raw);
+        build.AlphaTest = new SceneAlphaTest(SceneCompareFunction.GreaterEqual, threshold, raw, test.Enabled);
+        if (build.Facts["alpha"] is JsonObject alpha)
+        {
+            alpha["shaderThreshold"] = NifModelNativeValues.Float(threshold);
+            alpha["testReference"] =
+                "alpha >= f32(f32(T x 1/255) + 0.0039215292) (+ 1/255 when T == 4), whatever the stored function " +
+                "(FO4-MATERIALS C24)";
+        }
+
+        build.Assume(ReadPrefix + provenance + " (C24 0x142865d15) keeps alpha >= f32(f32(T x 1/255) + " +
+                     "0.0039215292) (+ 1/255 when T == 4), whatever the stored function");
+        return threshold;
+    }
+
     private static NifFallout4MaterialFile? MaterialFile(NifModelMaterialReader owner, NifDecodedBlock block,
         string name, bool lighting)
     {
-        var trimmed = name.Trim();
-        if (!trimmed.EndsWith(".bgsm", StringComparison.OrdinalIgnoreCase) &&
-            !trimmed.EndsWith(".bgem", StringComparison.OrdinalIgnoreCase))
+        if (lighting)
         {
-            return null;
+            // FO4-MATERIALS R1 (C1, C2): an empty Name binds nothing; any other goes through PrepareName with no
+            // extension test (0 retail lighting Names lack one: design D1).
+            if (Fallout4MaterialName.Prepare(name) is not { } prepared)
+            {
+                return null;
+            }
+
+            name = prepared;
+        }
+        else
+        {
+            var trimmed = name.Trim();
+            if (!trimmed.EndsWith(".bgsm", StringComparison.OrdinalIgnoreCase) &&
+                !trimmed.EndsWith(".bgem", StringComparison.OrdinalIgnoreCase))
+            {
+                return null;
+            }
         }
 
         var file = owner.Textures.ReadMaterialFile(name);
@@ -268,7 +462,7 @@ internal static class NifFallout4ShaderMaterial
         build.Assume(AssumedPrefix + "base color: white, the opacity the material file's Alpha (else the block's)");
         LightingSpecular(owner, build, view, material, facts, rows);
         LightingEmission(owner, build, view, material, facts);
-        RenderState(build, view.ShaderFlags1, view.ShaderFlags2, material);
+        RenderState(build, view.ShaderFlags1, view.ShaderFlags2, material, true);
         var colors = view.Has2(NifFallout4ShaderFlags.VertexColors);
         build.VertexColorUse = new SceneVertexColorUse(
             colors ? SceneVertexColorSource.AmbientDiffuse : SceneVertexColorSource.Ignore,
@@ -345,9 +539,14 @@ internal static class NifFallout4ShaderMaterial
     private static void LightingRows(NifFallout4LightingShaderView view, BgsmMaterial? material, Rows rows)
     {
         rows.Uncarry("Smoothness",
-            NifModelNativeValues.Float(material?.StoredSmoothness ?? view.Smoothness),
-            "the glossiness of Fallout 4's lighting (multiplied by the specular map's green channel) has no Shared " +
-            "carrier for a Blinn-Phong material");
+            material is null
+                ? NifModelNativeValues.Float(view.Smoothness)
+                : new JsonArray(NifModelNativeValues.Float(material.StoredSmoothness),
+                    NifModelNativeValues.Float(material.StoredBackLightPower),
+                    NifModelNativeValues.Float(material.StoredSubsurfaceLighting ? material.StoredSubsurfaceRolloff : 0f)),
+            "Fallout 4's read light pass (FO4-MATERIALS R6 to R8: s = smoothness x _s.G, the backlight power and the " +
+            "subsurface rolloff, listed after the smoothness when a material file supplies them) has no Shared carrier " +
+            "(Shared request S-2)");
         if (view.Has1(NifFallout4ShaderFlags.GreyscaleToPaletteColor) || material?.GradientMap is not null)
         {
             rows.Uncarry("Greyscale to palette", NifModelNativeValues.Float(material?.GradientMapV ??
@@ -416,12 +615,20 @@ internal static class NifFallout4ShaderMaterial
         Conditional(owner, build, block, material.GetTexturePath(2), 2, SceneTextureLayerRole.Glow, sampler, transform,
             material.EmissiveEnabled, "the material file's emission is off");
         Omitted(build, material.GetTexturePath(3), 3, "the greyscale-to-palette lookup has no Shared carrier");
-        var environment = material.EnvironmentMapScale > 0f;
-        Conditional(owner, build, block, material.GetTexturePath(4), 4, SceneTextureLayerRole.Environment, sampler,
-            transform, environment, "the material file's environment scale is 0");
+        // FO4-MATERIALS R5 and R10 (C11, C14): Environment_Mapping is file byte 57; an empty string 4 under it takes
+        // Fallout4.exe's Textures\Shared\Cubemaps\EyeCubeMap.dds.
+        var environment = material.StoredEnvironmentEnabled;
+        var cube = material.GetTexturePath(4);
+        if (environment && string.IsNullOrWhiteSpace(cube))
+        {
+            cube = Fallout4MaterialPrecedence.EyeCubeMapPath;
+        }
+
+        Conditional(owner, build, block, cube, 4, SceneTextureLayerRole.Environment, sampler,
+            transform, environment, "the material file's environment mapping is off");
         if (environment)
         {
-            rows.Uncarry("Environment term", NifModelNativeValues.Float(material.EnvironmentMapScale),
+            rows.Uncarry("Environment term", NifModelNativeValues.Float(material.StoredEnvironmentScale),
                 EnvironmentReason);
         }
 
@@ -594,7 +801,7 @@ internal static class NifFallout4ShaderMaterial
             : "the material file's base color times its scale; the block's Base Color alpha times the file's Alpha";
         build.Assume(AssumedPrefix + "effect base color: RGB x scale (the material file's, else the block's), alpha the " +
                      "block's Base Color alpha times the material file's Alpha (BMT's renderer)");
-        RenderState(build, view.ShaderFlags1, view.ShaderFlags2, material);
+        RenderState(build, view.ShaderFlags1, view.ShaderFlags2, material, false);
         var colors = view.Has2(NifFallout4ShaderFlags.VertexColors);
         build.VertexColorUse = new SceneVertexColorUse(
             colors ? SceneVertexColorSource.AmbientDiffuse : SceneVertexColorSource.Ignore,
@@ -691,12 +898,28 @@ internal static class NifFallout4ShaderMaterial
         }
     }
 
-    /// <summary>Depth and culling from the two flag words and the material file's two-sided flag.</summary>
-    private static void RenderState(NifModelMaterialBuild build, uint flags1, uint flags2, BgsmMaterial? material)
+    /// <summary>
+    ///     Depth and culling from the two flag words and the material file's two-sided flag. A lighting material file's
+    ///     Double_Sided REPLACES the block's (FO4-MATERIALS R5: SetupShaderFlags 0x1427be070 writes flags2 bit 4 from file
+    ///     byte 48, 0x1427be3af); an effect material keeps BMT's OR (Assumed).
+    /// </summary>
+    private static void RenderState(NifModelMaterialBuild build, uint flags1, uint flags2, BgsmMaterial? material,
+        bool lighting)
     {
         build.Depth = new SceneDepthState((flags1 & NifFallout4ShaderFlags.ZBufferTest) != 0,
             (flags2 & NifFallout4ShaderFlags.ZBufferWrite) != 0, SceneCompareFunction.LessEqual);
         build.Assume(AssumedPrefix + "depth: F4SF1 31 ZBuffer_Test and F4SF2 0 ZBuffer_Write, compare LessEqual");
+        if (lighting && material is not null)
+        {
+            if (material.TwoSided)
+            {
+                build.Cull = SceneCullMode.None;
+            }
+
+            build.Assume(ReadPrefix + "culling: the material file's two-sided byte replaces F4SF2 4 Double_Sided");
+            return;
+        }
+
         if ((flags2 & NifFallout4ShaderFlags.DoubleSided) != 0 || material?.TwoSided == true)
         {
             build.Cull = SceneCullMode.None;
@@ -839,7 +1062,7 @@ internal static class NifFallout4ShaderMaterial
         }
 
         var facts = (JsonObject)file.Facts.DeepClone();
-        facts["rule"] = MaterialFileRule;
+        facts["rule"] = file.Material is { IsEffect: true } ? EffectMaterialFileRule : MaterialFileRule;
         return facts;
     }
 

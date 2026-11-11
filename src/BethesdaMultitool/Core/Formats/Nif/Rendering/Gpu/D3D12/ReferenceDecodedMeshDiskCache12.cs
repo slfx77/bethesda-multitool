@@ -141,7 +141,11 @@ internal sealed class ReferenceDecodedMeshDiskCache12 : DiskBlobCache
     // the vertex colors, (1, 0) draws them unlit), the NiZBufferProperty write and test bits in the transparency
     // stream, no specular, and AvoidNode shapes drawn. Warm v103 entries hold highlighted Morrowind shapes,
     // vertex-tinted (0, 1) shapes and no AvoidNode geometry.
-    internal const int DecoderVersion = 104;
+    // v105: Fallout 4 BSLightingShaderProperty materials (FO4-MATERIALS): Fallout4.exe's material precedence (the .bgsm's
+    // whole texture set with engine defaults, its alpha property, opacity and flag bits replacing the block's) and the
+    // light-pass scalars (smoothness, specular scale, backlight, rolloff) appended to the payload. Warm v104 entries hold
+    // per-slot block fallbacks, no smooth/spec map on block-bit-off shapes and no Fallout 4 lighting state.
+    internal const int DecoderVersion = 105;
 
     private const int MaxSubmeshes = 16_384;
     private const int MaxVerticesPerSubmesh = 2_000_000;
@@ -811,6 +815,12 @@ internal sealed class ReferenceDecodedMeshDiskCache12 : DiskBlobCache
         ValidateRange(submesh.FlameAttachmentOrdinal, -1, int.MaxValue, nameof(submesh.FlameAttachmentOrdinal));
         WriteFlipbook(writer, submesh.Flipbook);
         writer.Write(submesh.FlameAttachmentOrdinal);
+        ValidateFallout4Lighting(submesh.Fallout4Lighting);
+        writer.Write(submesh.Fallout4Lighting.HasValue);
+        if (submesh.Fallout4Lighting is { } fallout4Lighting)
+        {
+            WriteVector4(writer, fallout4Lighting);
+        }
     }
 
     private static ReferenceDecodedSubmeshPayload12 ReadSubmesh(BinaryReader reader)
@@ -917,7 +927,8 @@ internal sealed class ReferenceDecodedMeshDiskCache12 : DiskBlobCache
             reader.ReadBoolean() ? ReadMatrix(reader) : null,
             reader.ReadBoolean(),
             ReadFlipbook(reader),
-            ReadInt32(reader, -1, int.MaxValue));
+            ReadInt32(reader, -1, int.MaxValue),
+            reader.ReadBoolean() ? ReadVector4(reader) : null);
         if (!Enum.IsDefined(payload.ClassicBasicShaderMode))
         {
             throw new InvalidDataException("Invalid FNV classic basic shader mode in decoded mesh cache.");
@@ -935,12 +946,25 @@ internal sealed class ReferenceDecodedMeshDiskCache12 : DiskBlobCache
 
         ValidateBillboardNodeFrame(payload.IsBillboard, payload.BillboardMode, payload.BillboardNodeFrame);
         ValidateBgsmEmission(payload.BgsmGlowMapTexturePath, payload.BgsmEmissionColor);
+        ValidateFallout4Lighting(payload.Fallout4Lighting);
         if (!float.IsFinite(payload.ExternalEmittanceInfluence))
         {
             throw new InvalidDataException("Decoded mesh cache has invalid external-emittance influence.");
         }
 
         return payload;
+    }
+
+    // v105: a Fallout 4 lighting constant is finite in every lane (Fallout4MaterialPrecedence takes a non-finite stored
+    // scalar as 0, so a non-finite value here is corruption).
+    private static void ValidateFallout4Lighting(Vector4? value)
+    {
+        if (value is { } lighting &&
+            (!float.IsFinite(lighting.X) || !float.IsFinite(lighting.Y) ||
+             !float.IsFinite(lighting.Z) || !float.IsFinite(lighting.W)))
+        {
+            throw new InvalidDataException("Decoded mesh cache has a non-finite Fallout 4 lighting constant.");
+        }
     }
 
     // v101: only a TES4 rotate-about-up billboard (modes 1 and 5) carries a node frame, and every element is finite.
@@ -1607,4 +1631,6 @@ internal sealed record ReferenceDecodedSubmeshPayload12(
     // v103+: a played TES4 NiFlipController (design OB-FIRE2), or null.
     NifFlipbook? Flipbook = null,
     // v103+: a TES4 FlameNode attachment ordinal, or -1.
-    int FlameAttachmentOrdinal = -1);
+    int FlameAttachmentOrdinal = -1,
+    // v105+: the Fallout 4 lighting constant (smoothness, specular scale, backlight, rolloff), or null (FO4-MATERIALS).
+    Vector4? Fallout4Lighting = null);

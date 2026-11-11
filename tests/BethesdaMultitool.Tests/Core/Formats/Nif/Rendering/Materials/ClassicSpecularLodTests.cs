@@ -243,7 +243,10 @@ public sealed class ClassicSpecularLodTests
         Assert.Contains("specMask * specTerm * input.vSpecularLodFade", directSunSpecular,
             StringComparison.Ordinal);
         Assert.Contains("uSunColorLighting.rgb", directSunSpecular, StringComparison.Ordinal);
-        Assert.DoesNotContain("input.vSpecular.rgb", directSunSpecular, StringComparison.Ordinal);
+        // Skyrim skin shares this block but retains its authored tint; FNV stays untinted.
+        Assert.Contains("(originalSkyrimSkin ? input.vSpecular.rgb : 1.0.xxx)", directSunSpecular,
+            StringComparison.Ordinal);
+        Assert.Equal(1, CountOccurrences(directSunSpecular, "input.vSpecular.rgb"));
     }
 
     private static int CountOccurrences(string source, string value)

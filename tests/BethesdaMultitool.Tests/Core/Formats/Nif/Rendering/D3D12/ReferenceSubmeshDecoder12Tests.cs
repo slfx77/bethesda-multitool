@@ -8,6 +8,7 @@ using BethesdaMultitool.Core.Formats.Nif.Rendering.Materials;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Particles;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Skinning;
 using BethesdaMultitool.Core.Formats.SpeedTree;
+using BethesdaMultitool.Tests.Core.Modeling.Nif;
 using Xunit;
 
 namespace BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.D3D12;
@@ -285,6 +286,62 @@ public sealed class ReferenceSubmeshDecoder12Tests
         Assert.Equal(frame, bethesdaRotateAboutUp.BillboardNodeFrame);
         Assert.Null(faceCenter.BillboardNodeFrame);
         Assert.Null(notBillboard.BillboardNodeFrame);
+    }
+
+    /// <summary>
+    ///     FO4-MATERIALS 3.8 and design review FM-3: a Fallout 4 submesh whose block clears the Specular bit while its
+    ///     .bgsm turns the switch on decodes with its smooth/spec map, constant 1 = (smoothness, scale, backlight,
+    ///     rolloff) and the float threshold t of C24 under GEQUAL. Near miss: HEAD's NifSpecularPolicy dropped the _s map
+    ///     and the specular (28,152 retail shapes), and GEQUAL against 128/255 would pass byte 128 that the engine
+    ///     discards. The submesh carries the extractor's 8-bit form (GREATER 128, review PB-2), which the control without
+    ///     a resolved material keeps.
+    /// </summary>
+    [Fact]
+    public void DecodeCarriesTheFallout4SurfaceTheSmoothSpecMapAndTheFloatThreshold()
+    {
+        var file = Assert.IsType<BgsmMaterial>(BgsmMaterial.Parse(NifK6MaterialFiles.Bgsm(
+            new NifK6MaterialHeader { Test = true, TestThreshold = 128 },
+            specularMult: 1.1f, smoothness: 0.6f)));
+        var facts = new Fallout4LightingBlockFacts { Flags1 = 0x80400000u, Flags2 = 1u };
+        var resolved = Fallout4MaterialPrecedence.Resolve(facts, file, @"materials\k6\shape.bgsm");
+        var source = Fallout4Submesh(resolved);
+
+        var decoded = Decode(source);
+        var control = Decode(Fallout4Submesh(null));
+
+        Assert.True(decoded.SpecularEnabled);
+        Assert.Equal(NifK6MaterialFiles.SmoothSpec, decoded.SpecularMapTexturePath);
+        Assert.Equal(new Vector4(0.6f, 1.1f, 0f, 0f), decoded.Fallout4Lighting);
+        Assert.Equal((byte)6, decoded.AlphaTestFunction);
+        Assert.Equal(0x3F018181, BitConverter.SingleToInt32Bits(decoded.AlphaTestThreshold));
+        Assert.NotEqual(128f / 255f, decoded.AlphaTestThreshold);
+
+        Assert.False(control.SpecularEnabled);
+        Assert.Null(control.SpecularMapTexturePath);
+        Assert.Null(control.Fallout4Lighting);
+        Assert.Equal(128f / 255f, control.AlphaTestThreshold);
+        Assert.Equal((byte)4, control.AlphaTestFunction);
+    }
+
+    private static RenderableSubmesh Fallout4Submesh(Fallout4ResolvedLightingMaterial? material)
+    {
+        return new RenderableSubmesh
+        {
+            Positions = [0f, 0f, 0f, 1f, 0f, 0f, 0f, 1f, 0f],
+            Triangles = [0, 1, 2],
+            DiffuseTexturePath = NifK6MaterialFiles.Diffuse,
+            SpecularMapTexturePath = NifK6MaterialFiles.SmoothSpec,
+            ShaderMetadata = new NifShaderTextureMetadata
+            {
+                PropertyType = "BSLightingShaderProperty",
+                ShaderFlags = 0x80400000u,
+                ShaderFlags2 = 1u
+            },
+            HasAlphaTest = true,
+            AlphaTestThreshold = Fallout4MaterialPrecedence.AlphaTestGreaterThreshold(128),
+            AlphaTestFunction = 4,
+            Fallout4Material = material
+        };
     }
 
     private static DecodedSubmesh12 Decode(RenderableSubmesh source)

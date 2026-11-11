@@ -1,4 +1,5 @@
 using System.Numerics;
+using BethesdaMultitool.Core.Formats.Nif.Materials;
 
 namespace BethesdaMultitool.Core.Formats.Nif.Rendering;
 
@@ -16,6 +17,14 @@ internal sealed class NifShaderTextureMetadata
 
     /// <summary>Strict original-TESV (BS83) inline lighting, before any actor TXST override.</summary>
     public Materials.OriginalSkyrimLightingParameters? OriginalSkyrimLighting { get; init; }
+
+    /// <summary>
+    ///     The block-side facts of a Fallout 4 (BS 130) BSLightingShaderProperty and its shape's NiAlphaProperty in
+    ///     Fallout4.exe's field order, or null for every other block (FO4-MATERIALS; the precedence is
+    ///     <see cref="Fallout4MaterialPrecedence" />). Its texture set is the block's own inline set, never the material
+    ///     Name that <see cref="TextureSlots" /> carries when the inline set has no diffuse.
+    /// </summary>
+    public Fallout4LightingBlockFacts? Fallout4Lighting { get; init; }
 
     /// <summary>Authored BS83 type-6 Hair Tint Color, independent of actor HCLR and diffuse alpha.</summary>
     public Vector3? OriginalSkyrimHairTint { get; init; }

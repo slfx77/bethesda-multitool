@@ -253,7 +253,7 @@ public sealed class StarfieldMaterialColorPolicyTests
         var block = SourceContract.Extract(
             source,
             "if (materialPath is not null && textureResolver is not null &&",
-            "if (materialPath is not null && textureResolver?.TryGetMaterial(materialPath) is { } bgsm)");
+            "var resolvedMaterial = materialPath is not null ? textureResolver?.TryGetMaterial(materialPath) : null;");
 
         SourceContract.AssertOrder(
             block,

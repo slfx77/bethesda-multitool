@@ -99,6 +99,7 @@ float3 ApplyFog(float3 color, float3 worldPos, float blendOperation)
 uint FogBlendEquation(float code) { return ((uint)round(code)) & 3u; }
 
 #include "shadow_sampling.hlsli"
+#include "fo4_lighting.hlsli"
 
 // Per-pixel light factor (rgb) for a world-space normal. When lighting is disabled
 // (uSunColorLighting.w == 0) this returns the EXACT legacy flat shade — scalar 0.4 + 0.6*lambert
@@ -344,7 +345,9 @@ bool PassAlphaTest(float alpha, float threshold, float functionId)
 // bit 16 = regular-lighting FO4/FO76 BGSM emission (EffectFalloff.xyz factor, .w glow slot + 1),
 // bit 17 = TREE_ANIM, bit 18 = FO4 bendable-spline wind
 // (vertex alpha is wind displacement data, never pixel coverage)
-// bits 20/21/22 = original TESV skin / model-space normal / authored Facegen head.
+// bits 20/21/22 = original TESV skin / model-space normal / authored Facegen head,
+// bit 23 = a Fallout 4 BSLightingShaderProperty surface drawn with the read Fallout4.exe light pass (FO4-MATERIALS;
+// vSpecular then carries constant 1 = smoothness, specular scale, backlight, rolloff, and vEnvMap.y the env scale).
 // Facegen head uses EffectFalloff.z/w for detail/tint descriptor indices; x/y retain SSS parameters.
 // (bit 8 is classic parallax).
 uint MaterialTextureFlags(float packedState)
@@ -436,6 +439,12 @@ bool HasSpeedTreeLeafNoSunShadow(float packedState)
 bool HasClassicSphereMapEnvironment(float packedState)
 {
     return (MaterialTextureFlags(packedState) & 16384u) != 0u;
+}
+
+// bit 23 = Fallout 4 BSLightingShaderProperty surface (FO4-MATERIALS; fo4_lighting.hlsli).
+bool IsFallout4Lighting(float packedState)
+{
+    return (MaterialTextureFlags(packedState) & 8388608u) != 0u;
 }
 
 float4 SampleMaterialTexture(uint slot, float2 uv, float packedState)
@@ -943,7 +952,12 @@ float4 main(PSInput input) : SV_Target
 
     float3 normal = normalize(input.vWorldNormal);
     bool flipTangentBasis = input.vRenderState.x > 0.5 && !input.IsFrontFace;
-    if (flipTangentBasis)
+    // FO4-MATERIALS R7 (C25, DFPrePass PS 0x2): on a back face Fallout4.exe negates only the decoded tangent-space z,
+    // so the geometric-normal row flips and T and B do not. The Fallout 4 route therefore keeps the geometric normal
+    // here and flips z in Fo4DecodeNormal (or the whole normal when no map perturbs it, the engine's flat default).
+    bool fallout4Lighting = IsFallout4Lighting(input.vTextureState.z);
+    bool fallout4NormalApplied = false;
+    if (flipTangentBasis && !fallout4Lighting)
     {
         normal = -normal;
     }
@@ -970,6 +984,13 @@ float4 main(PSInput input) : SV_Target
             normalMapAlpha = normalSample.a;
             specMask = SampleMaterialTexture(
                 input.vTexIndices.z, materialUv, input.vTextureState.z).r;
+        }
+        else if (fallout4Lighting)
+        {
+            // C25: xy = rg * 2 - 1 from the map's red and green whatever its format, z rebuilt, no bump scale. A
+            // BC5_SNORM view already returns signed values, so it is mapped back to the UNORM range first.
+            float2 fallout4Rg = input.vTextureState.x > 1.5 ? normalSample.rg * 0.5 + 0.5 : normalSample.rg;
+            mapN = Fo4DecodeNormal(fallout4Rg, !flipTangentBasis);
         }
         else if (input.vTextureState.x > 0.5)
         {
@@ -1011,7 +1032,7 @@ float4 main(PSInput input) : SV_Target
         // tangent/bitangent basis. Green is flipped only when exporting these maps to glTF/OpenGL.
         // The active SLS2000 branch above has no bump-strength constant; this scale belongs only to
         // the viewer's remaining combined-material route.
-        if (!originalSkyrimSkin)
+        if (!originalSkyrimSkin && !fallout4Lighting)
         {
             mapN.xy *= input.vRenderState.z;
         }
@@ -1034,13 +1055,29 @@ float4 main(PSInput input) : SV_Target
         {
             float3 T = input.vTangent * rsqrt(tLenSq);
             float3 B = input.vBitangent * rsqrt(bLenSq);
-            if (flipTangentBasis)
+            if (flipTangentBasis && !fallout4Lighting)
             {
                 B = -B;
             }
             float3x3 TBN = float3x3(T, B, normal);
             normal = normalize(mul(mapN, TBN));
+            fallout4NormalApplied = fallout4Lighting;
         }
+    }
+
+    if (fallout4Lighting && flipTangentBasis && !fallout4NormalApplied)
+    {
+        // No map perturbed the normal: the engine's flat default decodes to z ~ 1 and negates it (SA-5).
+        normal = -normal;
+    }
+
+    // FO4-MATERIALS R7 (C15, C25): _s.R scales the specular mask and _s.G the smoothness; an empty smooth/spec slot is
+    // the engine's White default (1, 1), never "no specular".
+    float2 fallout4SmoothSpec = float2(1.0, 1.0);
+    if (fallout4Lighting && HasMaterialSpecularMap(input.vTextureState.z))
+    {
+        fallout4SmoothSpec = SampleMaterialTexture(
+            input.vTexIndices.z, materialUv, input.vTextureState.z).rg;
     }
 
     // BGEM view-angle falloff (fo76utils getDiffuseColor_Effect): opacity ramps
@@ -1065,6 +1102,8 @@ float4 main(PSInput input) : SV_Target
     // below exactly like the engine's packed-attribute frc. (An earlier wrap-lighting stand-in
     // lived here while the dimmer was missing.)
     bool fullBright = input.vRenderState.w > 0.5;
+    // The read Fallout 4 light pass runs with scene lighting on; the lighting-off diagnostic keeps the legacy flat shade.
+    bool fallout4Lit = fallout4Lighting && !fullBright && uSunColorLighting.w >= 0.5;
     // NoLighting bypasses both scene lighting and its shadow lookup. This is also what keeps that
     // branch entirely independent of Lighting30's IMGS EmissiveMult input. FNV TallGrass draws
     // (runtime bit 12) skip the sun-cascade lookup here: retail shadows only grass's SUN term
@@ -1134,8 +1173,10 @@ float4 main(PSInput input) : SV_Target
         }
         else
         {
+            // FO4-MATERIALS SA-7: the Fallout 4 route takes BMT's ambient and placed lights (Lambert) here with the sun
+            // removed (a zero sun shadow), and lights the sun through Fo4DirectionalLight below.
             shade = AtmosphereLight(
-                normal, input.vWorldPos, input.Position.xy, sunShadow,
+                normal, input.vWorldPos, input.Position.xy, fallout4Lit ? 0.0 : sunShadow,
                 hasLighting30Glow ? 0.0 : emission,
                 hdrActive);
             if (originalSkyrimSkin && input.vEffectFalloff.y > 0.5 && uSunColorLighting.w >= 0.5)
@@ -1170,6 +1211,24 @@ float4 main(PSInput input) : SV_Target
             ? baseLit
             : baseLit * vertexRgb;
 
+    // FO4-MATERIALS R7 to R9 (C25, C27, C28): albedo = diffuse x vertex color, s = sat(smoothness x _s.G),
+    // mask = sat(scale x _s.R); the sun through the read light pass; color = albedo x (ambient + acc) + spec.
+    float3 fallout4Acc = 0.0;
+    float fallout4S = 0.0;
+    float fallout4Mask = 0.0;
+    float3 fallout4View = float3(0.0, 0.0, 1.0);
+    if (fallout4Lit)
+    {
+        float3 fallout4Albedo = sample.rgb * vertexRgb;
+        fallout4S = saturate(input.vSpecular.x * fallout4SmoothSpec.g);
+        fallout4Mask = saturate(input.vSpecular.y * fallout4SmoothSpec.r);
+        fallout4View = normalize(uCameraPosFogPower.xyz - input.vWorldPos);
+        float3 fallout4Spec = 0.0;
+        Fo4DirectionalLight(normal, uSunDirIntensity.xyz, fallout4View, uSunColorLighting.rgb * sunShadow,
+            fallout4Albedo, fallout4S, fallout4Mask, input.vSpecular.z, input.vSpecular.w, fallout4Acc, fallout4Spec);
+        lit = fallout4Albedo * (shade + fallout4Acc) + fallout4Spec;
+    }
+
     // FNV sun specular — grounded in the engine's specular SLS pixel shader (SLS2047.pso):
     //   spec = NormalMap.a * pow(saturate(N·H), shininess); a soft N·L ramp fades it on grazing/
     //   back-lit faces; the specular color is the LIGHT color (no per-material specular tint).
@@ -1181,7 +1240,7 @@ float4 main(PSInput input) : SV_Target
     // exponent is the authored material glossiness: FNV PC UpdateTogglesConstant reads material+0x38
     // into Toggles.z / c27.z (30 when absent), matching the named Xbox function. LightColors/c3 uses
     // light diffuse/dimmers, not material specular RGB. See fnv-skinned-draw-20261008.md section 10.
-    if (uSunColorLighting.w >= 0.5 && input.vRenderState.y > 0.5 && input.vSpecular.w > 0.0 &&
+    if (!fallout4Lighting && uSunColorLighting.w >= 0.5 && input.vRenderState.y > 0.5 && input.vSpecular.w > 0.0 &&
         input.vRenderState.w <= 0.5 && specMask > 0.0)
     {
         float3 V = normalize(uCameraPosFogPower.xyz - input.vWorldPos);
@@ -1278,7 +1337,8 @@ float4 main(PSInput input) : SV_Target
     // fo76utils multiplies by a constant envColor = 1.0 (its renders are always-day); this viewer
     // modulates by the scene shade factor instead — a labeled stand-in pending an FO4
     // BSLightingShader decompile — so night metal doesn't reflect a daylight cube at full strength.
-    if (uSunColorLighting.w >= 0.5 && input.vRenderState.y > 0.5 && HasMaterialSpecularMap(input.vTextureState.z) &&
+    if (!fallout4Lighting && uSunColorLighting.w >= 0.5 && input.vRenderState.y > 0.5 &&
+        HasMaterialSpecularMap(input.vTextureState.z) &&
         input.vRenderState.w <= 0.5 && input.vEnvMap.x >= 0.0 && input.vEnvMap.y > 0.0 &&
         specMask > 0.0)
     {
@@ -1298,6 +1358,22 @@ float4 main(PSInput input) : SV_Target
         // Firefly bound (see the sun-specular block): EnvMapScale reaches 8, so the addend is
         // genuinely unbounded — cap it at the old per-sample LDR ceiling. Non-emissive-gated.
         lit += min(env * saturate(shade) * (input.vEnvMap.y * specMask * gEnv), 1.0);
+    }
+
+    // FO4-MATERIALS R10 (C28): the Fallout 4 environment, only under Environment_Mapping (a resident cube), weighted
+    // 3 x mask x min(1, sqrt(sat(s - 0.3))) x envScale and lit by the diffuse light (BMT's ambient + the sun's acc,
+    // owner call 7.4), at lod 6 (1 - s) + depth / 512 with the radial view distance as the depth (SA-14).
+    if (fallout4Lit && input.vEnvMap.x >= 0.0 && input.vEnvMap.y > 0.0)
+    {
+        float fallout4EnvWeight = Fo4EnvironmentWeight(fallout4Mask, fallout4S, input.vEnvMap.y);
+        if (fallout4EnvWeight > 0.0)
+        {
+            uint fallout4CubeSlot = (uint)input.vEnvMap.x;
+            float fallout4Lod = Fo4EnvironmentLod(fallout4S, length(uCameraPosFogPower.xyz - input.vWorldPos));
+            float3 fallout4Env = cubemaps[NonUniformResourceIndex(fallout4CubeSlot)]
+                .SampleLevel(sPalette, reflect(-fallout4View, normal), fallout4Lod).rgb;
+            lit += fallout4Env * fallout4EnvWeight * (shade + fallout4Acc);
+        }
     }
 
     // Regular FO4/FO76 BGSM glow remains scene-lit and adds its authored emission after the

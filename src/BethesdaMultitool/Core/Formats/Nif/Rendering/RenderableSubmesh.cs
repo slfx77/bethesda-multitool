@@ -283,6 +283,15 @@ internal sealed class RenderableSubmesh
     public bool EngineSpecularOff { get; set; }
 
     /// <summary>
+    ///     The read Fallout 4 BSLightingShaderProperty surface (FO4-MATERIALS: the material precedence of
+    ///     <see cref="Fallout4MaterialPrecedence" /> and the light-pass scalars), or null for every other game and shape.
+    ///     When set, the D3D12 decoder binds the resolved smooth/spec map whatever <see cref="Materials.NifSpecularPolicy" />
+    ///     says and draws the read Fallout 4 lighting (the shader's texture-state bit 23). The record is immutable, so
+    ///     copies share it.
+    /// </summary>
+    public Fallout4ResolvedLightingMaterial? Fallout4Material { get; set; }
+
+    /// <summary>
     ///     True when the vertex-color alpha channel is authored opacity. False keeps the raw channel
     ///     available as non-opacity shader data while render/export consumers substitute opaque alpha.
     ///     FO3/FNV <c>TallGrassShaderProperty</c> uses this channel as wind amplitude, not coverage.

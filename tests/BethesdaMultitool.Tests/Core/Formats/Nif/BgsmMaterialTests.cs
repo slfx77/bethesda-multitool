@@ -271,6 +271,77 @@ public class BgsmMaterialTests
     }
 
     /// <summary>
+    ///     FO4-MATERIALS K8 (C13): string 3 is the lookup texture (engine slot 3), never the environment cube. With the
+    ///     gradient byte (62) clear and string 4 empty, EnvironmentMap and GradientMap stay null and the resolved cube
+    ///     is Fallout4.exe's EyeCubeMap default. Near miss: HEAD's map sent string 3 to slot 4 (the retail
+    ///     ConcreteRoadHW01.BGSM, 183 shapes, design D8). Control: with the gradient byte set string 3 is the palette.
+    /// </summary>
+    [Fact]
+    public void Fallout4_GrayscaleNeverBecomesEnvironment()
+    {
+        const string cube = "Shared/Cubemaps/mipblur_DefaultOutside1_dielectric.dds";
+        var head = BuildBgsm(2, false, 63, "road_d.dds", "road_n.dds", "road_s.dds", cube, "", "", "", "", "");
+        head[57] = 1;
+
+        var mat = BgsmMaterial.Parse(head);
+
+        Assert.NotNull(mat);
+        Assert.Null(mat.EnvironmentMap);
+        Assert.Null(mat.GradientMap);
+        Assert.True(mat.StoredEnvironmentEnabled);
+        Assert.Equal(cube, mat.Fallout4TextureStrings[3]);
+        var resolved = Fallout4MaterialPrecedence.Resolve(new Fallout4LightingBlockFacts(), mat);
+        Assert.Equal(Fallout4MaterialPrecedence.EyeCubeMapPath, resolved.EnvironmentCubePath);
+        Assert.NotEqual(cube, resolved.EnvironmentCubePath);
+        Assert.Equal(cube, resolved.Slot(3));
+
+        head[62] = 1;
+        var gradient = BgsmMaterial.Parse(head);
+        Assert.NotNull(gradient);
+        Assert.Equal(cube, gradient.GradientMap);
+    }
+
+    /// <summary>
+    ///     FO4-MATERIALS C11 (Emulated): after the strings, +0 editor alpha reference, +1 rim lighting, +2 rim power, +6
+    ///     backlight, +10 subsurface lighting, +11 rolloff, +15 the specular enable, +28 the multiplier, +32 the
+    ///     smoothness, +36 the fresnel power. Near miss: a backlight read at +2 would return the rim power 4.
+    /// </summary>
+    [Fact]
+    public void Fallout4_LightPassFields()
+    {
+        var head = BuildBgsm(2, false, 63, "a_d.dds", "a_n.dds", "a_s.dds", "", "", "", "", "", "");
+        var tail = new byte[40];
+        tail[0] = 1;
+        tail[1] = 1;
+        BinaryPrimitives.WriteSingleLittleEndian(tail.AsSpan(2), 4f);
+        BinaryPrimitives.WriteSingleLittleEndian(tail.AsSpan(6), 0.75f);
+        tail[10] = 1;
+        BinaryPrimitives.WriteSingleLittleEndian(tail.AsSpan(11), 0.5f);
+        tail[15] = 1;
+        BinaryPrimitives.WriteSingleLittleEndian(tail.AsSpan(28), 1.25f);
+        BinaryPrimitives.WriteSingleLittleEndian(tail.AsSpan(32), 0.6f);
+        BinaryPrimitives.WriteSingleLittleEndian(tail.AsSpan(36), 5f);
+        using var ms = new MemoryStream();
+        ms.Write(head);
+        ms.Write(tail);
+
+        var mat = BgsmMaterial.Parse(ms.ToArray());
+
+        Assert.NotNull(mat);
+        Assert.True(mat.StoredEditorAlphaReference);
+        Assert.True(mat.StoredRimLighting);
+        Assert.Equal(4f, mat.StoredRimPower);
+        Assert.Equal(0.75f, mat.StoredBackLightPower);
+        Assert.NotEqual(mat.StoredRimPower, mat.StoredBackLightPower);
+        Assert.True(mat.StoredSubsurfaceLighting);
+        Assert.Equal(0.5f, mat.StoredSubsurfaceRolloff);
+        Assert.True(mat.SpecularEnabled);
+        Assert.Equal(1.25f, mat.StoredSpecularStrength);
+        Assert.Equal(0.6f, mat.StoredSmoothness);
+        Assert.Equal(5f, mat.StoredFresnelPower);
+    }
+
+    /// <summary>
     ///     Builds a minimal BGSM with the given version, a header of <paramref name="headerLength" />
     ///     zero bytes (so the gradient flag reads 0 → the non-gradient texture-path map, whose first two
     ///     slots are diffuse then normal), then the supplied texture-path strings.
