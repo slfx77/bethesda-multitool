@@ -43,6 +43,19 @@ here, and CLAUDE.md gets only their name.
     layer with a texture set is black (without one, white); an absent mask is white (the document's section 12).
   - **Space (SF-E3: Read; Measured; loaded view Inferred).** The game mixes linear color if a loaded DDS is viewed in
     its own format (Inferred): its color constants and 12,321 of 12,581 color files are sRGB, its tints linear.
+  - **Count (SF-E4: Read).** For category 6 the game draws min(L, B + 1, 4) layers (CME +0x6C; the loop takes at most
+    5): L counts the LayerID slots 0..4 whose layer has a nonzero MaterialID, nothing else tested; B the nonempty
+    BlenderID slots 0..3. BMT's DrawnCount is not this count (the document's section 13).
+  - **Program (SF-E4: Read; the two roots Measured).** 1/2/3/4LayerStandard, BaseMaterial and Terrain1Layer are category
+    6: 0x807, or 0x20000807 (SINGLE_LAYER) when the count is exactly 1, so the 2LayerStandard roots 0x10A and 0x6727
+    draw SINGLE_LAYER; other ShaderModel names not compared.
+  - **Single layer (SF-E4: Read).** 0x20000807's layer-0 code is 0x807's line for line (223 normalized lines): its own
+    binary16 UV stream, the same samplers, the tint after the sample, no decode after the color sample.
+  - **Black class (SF-E4: CONFIRMED conditional on O3 (Inferred, strengthened)).** 0x2AA7 and 0x340D draw albedo 0
+    everywhere and keep the base normal exactly, if the database's roots 2..7 are the roots the code creates (O3).
+  - **No color (SF-E4: PARTIAL, the rule Read; counts Measured, one program).** A material that names no color is built
+    and drawn, tint over black (over white without a texture set): 150 single-layer category-6 roots name no layer-0
+    color, 101 black and 49 tinted; draw-side culling Open (the document's section 13).
   - **BMT.** StarfieldMaterialDatabase.ResolveLayerStack (layers, tints, UV streams and each blender's AUTHORED values
     with presence, never interpreted; each float and bool slot from the NEAREST authoring object of the base chain, and
     an unreadable nearest component makes the slot unresolved, never the base's value: null, a malformed: issue and
