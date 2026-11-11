@@ -388,11 +388,29 @@ class Repositories:
         self.specs = specs or {}
         self.git_root = Path(git_root)
         self._targets: dict = {}
+        self._former: dict = {}
         self.used: dict = {}
 
     @property
     def ids(self) -> tuple:
         return BUILT_IN_REPOSITORIES + tuple(sorted(self.specs))
+
+    def former_pin(self, repo, sha) -> str | None:
+        """For `shared` only: the newest ancestor of BMT HEAD whose gitlink held `sha`, when the pin has since moved to
+        a line that does not hold it (the pin left a backport line for Shared's main line on November 11, 2026). None
+        when no pin of this history ever held the commit."""
+        if repo != "shared" or not sha:
+            return None
+        if sha not in self._former:
+            found = None
+            changes = self.git.run(["log", "--format=%H", "HEAD", "--", self.git.submodule], check=False) or ""
+            for commit in changes.splitlines():
+                pin = self.git.gitlink(commit)
+                if pin and self.git.is_ancestor(sha, pin, shared=True) is True:
+                    found = commit
+                    break
+            self._former[sha] = found
+        return self._former[sha]
 
     def known(self, repo) -> bool:
         return repo in BUILT_IN_REPOSITORIES or repo in self.specs
@@ -1813,7 +1831,14 @@ class Stage:
                 elif not SHA_FULL.fullmatch(sha):
                     self.fail("G1", card_id, f"followUp commit {commit} is not a full SHA")
                 elif repos.is_ancestor(repo, sha, repos.target(repo)) is not True:
-                    self.fail("G1", card_id, f"followUp commit {commit} is not {repos.describe(repo)}")
+                    # A Shared commit that an earlier pin of this history held stays a true record of that build
+                    # after the pin moves to another line: a warning, never a silent pass. A fix stays strict below.
+                    former = repos.former_pin(repo, sha)
+                    if former is None:
+                        self.fail("G1", card_id, f"followUp commit {commit} is not {repos.describe(repo)}")
+                    else:
+                        self.warn("W10", card_id, f"followUp commit {commit} is not {repos.describe(repo)}: it is in "
+                                  f"the Shared commit that {former} pinned, a line the pin has since left")
             for wrapper in card["questions"]:
                 for fix in wrapper.get("fixes", []):
                     repo, sha = split_repo(fix, repos.ids)

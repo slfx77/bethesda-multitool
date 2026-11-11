@@ -1711,6 +1711,59 @@ class RepositoryTests(unittest.TestCase):
         git(nmt, "commit", "-q", "-m", "later")
         self.assertTrue(B.publish(fixture.root, out)["applied"])
 
+    def test_a_follow_up_commit_on_a_line_the_pin_left_warns_and_a_never_pinned_one_fails(self):
+        fixture = FormRuleTests.make(self)
+        origin = Path(fixture.temporary.name) / "shared-origin"
+        origin.mkdir()
+        git(origin, "init", "-q", "-b", "main")
+        (origin / "src").mkdir()
+        (origin / "src" / "viewer.txt").write_bytes(b"v1\n")
+        git(origin, "add", "-A")
+        git(origin, "commit", "-q", "-m", "v1")
+        first = git(origin, "rev-parse", "HEAD")
+        git(fixture.root, "-c", "protocol.file.allow=always", "submodule", "add", "-q", str(origin),
+            "shared/Multitool.Shared")
+        fixture.commit("pin v1")
+        sub = fixture.root / "shared/Multitool.Shared"
+
+        def shared_commit(branch, text):
+            git(sub, "checkout", "-q", "-b", branch, first)
+            (sub / "src" / "viewer.txt").write_bytes(text)
+            git(sub, "commit", "-q", "-am", branch)
+            return git(sub, "rev-parse", "HEAD")
+
+        backport = shared_commit("backport", b"backport\n")
+        pinned_backport = fixture.commit("pin the backport line")
+        stray = shared_commit("stray", b"stray\n")          # exists in the submodule, never pinned
+        canonical = shared_commit("canonical", b"canonical\n")
+        fixture.commit("move the pin to the canonical line")
+        self.assertEqual(canonical, git(fixture.root, "rev-parse", "HEAD:shared/Multitool.Shared"))
+
+        def stage_with(commit):
+            fixture.update_card("check-two-20261020", followUp={
+                "status": "planned", "text": "We check it next.", "commits": [f"shared:{commit}"]})
+            return fixture.stage()
+
+        stage = stage_with(canonical)
+        self.assertEqual([], stage.failures)
+        self.assertEqual([], [w for w in stage.model.warnings if w[0] == "W10"])
+        stage = stage_with(backport)                        # the near miss a plain ancestor test refuses
+        self.assertEqual([], stage.failures)
+        warnings = [w for w in stage.model.warnings if w[0] == "W10"]
+        self.assertEqual(1, len(warnings))
+        self.assertEqual("check-two-20261020", warnings[0][1])
+        self.assertIn(backport, warnings[0][2])
+        self.assertIn(pinned_backport, warnings[0][2])
+        stage = stage_with(stray)
+        self.assertEqual({"G1"}, fixture.checks(stage))
+        self.assertEqual([], [w for w in stage.model.warnings if w[0] == "W10"])
+        # A question's fix stays strict: the build must hold it.
+        fixture.update_card("check-two-20261020", followUp={"status": "planned", "text": "We check it next."})
+        card = fixture.cards["check-two-20261020"]
+        card["questions"][-1]["fixes"] = [f"shared:{backport}"]
+        fixture.update_card("check-two-20261020", questions=card["questions"])
+        self.assertEqual({"G1"}, fixture.checks(fixture.stage()))
+
     def test_an_unknown_repository_prefix_fails(self):
         fixture = FormRuleTests.make(self)
         slot = json.loads((fixture.root / "docs/review-source/evidence/shot.json").read_bytes())

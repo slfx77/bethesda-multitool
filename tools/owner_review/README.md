@@ -115,7 +115,10 @@ the next update, staged without the flag and answering every note, is published.
 Warnings (in `report/lint.json`; they never stop a stage): W3 a peer log is missing, or a frozen one holds a line its
 committed copy lacks (unfreeze it for one update); W7 a waiting foundation card whose status has not moved for 7 days;
 W8 a ready intake batch this stage did not apply, or one changed after it was recorded; W9 a note whose newest reply is
-still a holding reply after the foundation's next applied batch or 2 days.
+still a holding reply after the foundation's next applied batch or 2 days; W10 a card's `followUp` commit in Shared that
+the pinned Shared commit does not hold, but that an earlier pin of this history held (the pin moved to another line of
+Shared, as on November 11, 2026): the commit stays a true record of that build. A Shared commit no pin ever held still
+fails G1, and a question's `fixes` stay strict.
 
 Forms follow one rule: a question shows its form only while every picture it shows is the latest capture of its slot,
 not out of date (no later commit touched the slot's `watch` paths, in any repository it names), and contains every
