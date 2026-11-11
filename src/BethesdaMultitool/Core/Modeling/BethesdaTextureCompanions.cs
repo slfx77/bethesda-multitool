@@ -1,15 +1,17 @@
 using System.Collections.Concurrent;
 using System.Globalization;
 using System.Runtime.CompilerServices;
+using BethesdaMultitool.Core.Formats.Bsa.Ba2;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Textures;
 using BethesdaMultitool.Core.Vfs;
+using BethesdaMultitool.Core.WorldData.ObjectLod;
 using Slfx77.Multitool.Core.Assets;
 using Slfx77.Multitool.Core.Models.Sources;
 
 namespace BethesdaMultitool.Core.Modeling;
 
 /// <summary>
-///     BMT's texture companion resolver (plan section 4, "Resolution"): an <see cref="IAssetSource" /> over a Bethesda
+///     BMT's texture, material and mesh companion resolver (plan section 4, "Resolution"): an <see cref="IAssetSource" /> over a Bethesda
 ///     virtual file system (<see cref="GameFileSystem.OpenDataFolder" /> per data root: loose files shadow the archives,
 ///     archives in the engine's order) whose <see cref="ResolveAsync" /> is the <see cref="ModelCompanionResolver" /> the
 ///     model workflow hands to the Shared operations.
@@ -40,6 +42,9 @@ public sealed class BethesdaTextureCompanions : IModelCompanionSource
     /// <summary>The default largest texture the resolver reads.</summary>
     public const long DefaultMaximumTextureBytes = 256L * 1024 * 1024;
 
+    /// <summary>The largest complete mesh-name catalog admitted for resource-ID resolution.</summary>
+    internal const int MaximumObjectLodCatalogEntries = 262144;
+
     private readonly IGameFileSystem _fileSystem;
     private readonly ConcurrentDictionary<string, (string Occurrence, string Path)> _byPathAndLayer =
         new(StringComparer.OrdinalIgnoreCase);
@@ -47,6 +52,8 @@ public sealed class BethesdaTextureCompanions : IModelCompanionSource
     private readonly long _maximumTextureBytes;
     private readonly bool _ownsFileSystem;
     private long _nextOccurrence;
+    private readonly object _objectLodGate = new();
+    private Dictionary<ObjectLodResourceId, string[]>? _objectLodPaths;
 
     /// <summary>Creates a resolver over an already opened file system.</summary>
     /// <param name="fileSystem">The layered game file system to resolve against.</param>
@@ -154,8 +161,8 @@ public sealed class BethesdaTextureCompanions : IModelCompanionSource
     }
 
     /// <summary>
-    ///     Resolves an authored texture path (the <see cref="ModelCompanionResolver" /> contract): zero or one occurrence
-    ///     of this source. Names that cannot form a virtual path resolve to nothing rather than throwing.
+    ///     Resolves an authored companion path (zero or one occurrence), or an object LOD resource ID (all matching
+    ///     winning paths, so hash collisions remain ambiguous). Names that cannot form a virtual path resolve to nothing.
     /// </summary>
     public ValueTask<IReadOnlyList<ModelSourceItem>> ResolveAsync(ModelSourceItem owner, string name,
         CancellationToken cancellationToken)
@@ -165,6 +172,26 @@ public sealed class BethesdaTextureCompanions : IModelCompanionSource
         if (string.IsNullOrWhiteSpace(name))
         {
             return ValueTask.FromResult<IReadOnlyList<ModelSourceItem>>([]);
+        }
+
+        if (name.StartsWith(BethesdaObjectLodCompanionRequest.Prefix, StringComparison.Ordinal))
+        {
+            if (!BethesdaObjectLodCompanionRequest.TryParse(name, out var resource))
+            {
+                return ValueTask.FromResult<IReadOnlyList<ModelSourceItem>>([]);
+            }
+
+            var items = new List<ModelSourceItem>();
+            foreach (var path in ObjectLodPaths(resource, cancellationToken))
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                if (ResolvePath(path) is { } item)
+                {
+                    items.Add(item);
+                }
+            }
+
+            return ValueTask.FromResult<IReadOnlyList<ModelSourceItem>>(items.AsReadOnly());
         }
 
         foreach (var candidate in Candidates(name))
@@ -180,20 +207,78 @@ public sealed class BethesdaTextureCompanions : IModelCompanionSource
                 return ValueTask.FromResult<IReadOnlyList<ModelSourceItem>>([]);
             }
 
-            if (_fileSystem.TryStat(path) is not { } stat)
+            if (ResolvePath(path) is not { } item)
             {
                 continue;
             }
 
-            var issued = _byPathAndLayer.GetOrAdd(path + "|" + stat.Source, _ =>
-                (Interlocked.Increment(ref _nextOccurrence).ToString(CultureInfo.InvariantCulture), path));
-            var reference = new AssetReference(Id, issued.Path, issued.Occurrence);
-            _issued.TryAdd(issued.Occurrence, (reference.Path, stat.Source));
-            var entry = new AssetEntry(reference, stat.Size, Provenance: stat.Source);
-            return ValueTask.FromResult<IReadOnlyList<ModelSourceItem>>([new ModelSourceItem(this, entry)]);
+            return ValueTask.FromResult<IReadOnlyList<ModelSourceItem>>([item]);
         }
 
         return ValueTask.FromResult<IReadOnlyList<ModelSourceItem>>([]);
+    }
+
+    /// <summary>Issues the same retained occurrence whether reached by path or by resource ID.</summary>
+    private ModelSourceItem? ResolvePath(string path)
+    {
+        if (_fileSystem.TryStat(path) is not { } stat)
+        {
+            return null;
+        }
+
+        var issued = _byPathAndLayer.GetOrAdd(path + "|" + stat.Source, _ =>
+            (Interlocked.Increment(ref _nextOccurrence).ToString(CultureInfo.InvariantCulture), path));
+        var reference = new AssetReference(Id, issued.Path, issued.Occurrence);
+        _issued.TryAdd(issued.Occurrence, (reference.Path, stat.Source));
+        return new ModelSourceItem(this, new AssetEntry(reference, stat.Size, Provenance: stat.Source));
+    }
+
+    /// <summary>
+    ///     Indexes winning VFS mesh names once, without opening payloads. The measured BA2 path hash supplies the ID;
+    ///     distinct colliding paths remain distinct candidates so the reader can refuse ambiguity. A truncated catalog
+    ///     cannot establish uniqueness and is rejected. The owner drains all callers before source retirement.
+    /// </summary>
+    private IReadOnlyList<string> ObjectLodPaths(ObjectLodResourceId resource, CancellationToken cancellationToken)
+    {
+        lock (_objectLodGate)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (_objectLodPaths is null)
+            {
+                var page = _fileSystem.EnumerateFilesBounded("meshes\\", MaximumObjectLodCatalogEntries);
+                if (page.IsTruncated)
+                {
+                    throw new NotSupportedException(
+                        "The object LOD companion mesh catalog exceeds its complete-enumeration budget.");
+                }
+
+                var paths = new Dictionary<ObjectLodResourceId, HashSet<string>>();
+                foreach (var entry in page.Entries)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    if (!entry.Path.EndsWith(".nif", StringComparison.OrdinalIgnoreCase) ||
+                        !Ba2PathHash.TrySplit(entry.Path, out var directory, out var file, out var extension) ||
+                        !ObjectLodResourceId.TryPackExtension(extension.ToLowerInvariant(), out var packed))
+                    {
+                        continue;
+                    }
+
+                    var id = new ObjectLodResourceId(file, packed, directory);
+                    if (!paths.TryGetValue(id, out var candidates))
+                    {
+                        candidates = new HashSet<string>(PathComparer);
+                        paths.Add(id, candidates);
+                    }
+
+                    candidates.Add(AssetPath.Normalize(entry.Path));
+                }
+
+                _objectLodPaths = paths.ToDictionary(static pair => pair.Key,
+                    static pair => pair.Value.Order(StringComparer.OrdinalIgnoreCase).ToArray());
+            }
+
+            return _objectLodPaths.TryGetValue(resource, out var matches) ? matches : [];
+        }
     }
 
     /// <inheritdoc />
@@ -244,6 +329,7 @@ public sealed class BethesdaTextureCompanions : IModelCompanionSource
     {
         _byPathAndLayer.Clear();
         _issued.Clear();
+        _objectLodPaths = null;
         if (_ownsFileSystem)
         {
             _fileSystem.Dispose();

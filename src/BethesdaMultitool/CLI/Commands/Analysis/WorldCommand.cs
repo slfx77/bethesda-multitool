@@ -26,6 +26,7 @@ public static class WorldCommand
         command.Subcommands.Add(CreatePersistentCommand());
         command.Subcommands.Add(CreateHeightmapCommand());
         command.Subcommands.Add(WorldPreviewCommand.Create());
+        command.Subcommands.Add(WorldLodCommand.Create());
 
         return command;
     }
