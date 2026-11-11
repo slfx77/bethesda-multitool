@@ -30,6 +30,16 @@ namespace BethesdaMultitool.Core.Formats.Esm.Localization;
 ///         <see cref="ReadStringId" />. The Fallout 3 and New Vegas Xbox 360 masters carry
 ///         <c>0x00000011</c>, no localized bit, and stay inline.
 ///     </para>
+///     <para>
+///         Which table a field reads is the engine's loader class, not the signature (<see cref="LStringFieldKinds" />;
+///         docs/formats/localized-strings-record-views-20261029.md). The tables are per plugin: Fallout4.exe resolves
+///         .STRINGS and .ILSTRINGS ids at load against the file being read, keyed by its name, and .DLSTRINGS ids
+///         against the form's last file, with no second lookup in a master (Read, verified). The dictionaries keep the
+///         last entry of a duplicated id, which is the engine's .STRINGS rule; the engine binary-searches .DLSTRINGS
+///         and .ILSTRINGS, and no retail table of the 11 Fallout 4, Fallout 76 and Skyrim plugins measured holds a
+///         duplicate id, so the two cannot differ there (stated approximation). A .DLSTRINGS or .ILSTRINGS entry
+///         whose length word is 0 or 1 reads as empty text, as the engine's reader does.
+///     </para>
 /// </summary>
 public sealed class LocalizedStringTables
 {
@@ -71,6 +81,21 @@ public sealed class LocalizedStringTables
         _dlStrings = dlStrings;
         _ilStrings = ilStrings;
         PluginIsBigEndian = pluginIsBigEndian;
+    }
+
+    /// <summary>
+    ///     Tables built from already-parsed dictionaries, for synthetic tests that need no plugin or archive on disk.
+    /// </summary>
+    internal static LocalizedStringTables Create(
+        IReadOnlyDictionary<uint, string> strings,
+        IReadOnlyDictionary<uint, string> dlStrings,
+        IReadOnlyDictionary<uint, string> ilStrings,
+        bool pluginIsBigEndian)
+    {
+        ArgumentNullException.ThrowIfNull(strings);
+        ArgumentNullException.ThrowIfNull(dlStrings);
+        ArgumentNullException.ThrowIfNull(ilStrings);
+        return new LocalizedStringTables(strings, dlStrings, ilStrings, pluginIsBigEndian);
     }
 
     /// <summary>
@@ -218,7 +243,8 @@ public sealed class LocalizedStringTables
     ///     Parse a Bethesda string table. Layout: <c>count</c> (u32), <c>dataSize</c> (u32), a
     ///     directory of <c>count</c> × { id (u32), offset (u32) }, then the data section. For
     ///     <c>.STRINGS</c> each entry is a null-terminated string at its offset; for
-    ///     <c>.DL/.ILSTRINGS</c> each entry is a u32 length (incl. terminator) followed by the bytes.
+    ///     <c>.DL/.ILSTRINGS</c> each entry is a u32 length (incl. terminator) followed by the bytes; a length of 0
+    ///     or 1 is the empty string, as Fallout4.exe's StringFileInfo reader treats it (claim R6).
     /// </summary>
     internal static Dictionary<uint, string> ParseTable(byte[] data, bool lengthPrefixed)
     {
@@ -278,9 +304,16 @@ public sealed class LocalizedStringTables
         }
 
         var length = (int)BinaryPrimitives.ReadUInt32LittleEndian(data.AsSpan(start, 4));
-        if (length <= 0 || start + 4 + length > data.Length)
+        if (length < 0 || (long)start + 4 + length > data.Length)
         {
             return null;
+        }
+
+        // Fallout4.exe's StringFileInfo::ResolveID hands back its empty global for a length of 1 or less
+        // (0x1401b7adf in the 2019 symbol exe; Read and verified), whatever the byte after the length word holds.
+        if (length <= 1)
+        {
+            return string.Empty;
         }
 
         // Length includes the trailing null terminator.

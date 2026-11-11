@@ -66,8 +66,11 @@ internal static class SchemaTreeEnricher
                 }
 
                 // FormID names resolve at display time (same as the schema-primary path), so no resolver here.
+                // The tables are null for the games this enricher serves (Fallout 3 and New Vegas are not
+                // localized); they are passed so every decoder caller follows one rule.
                 result[record.FormId] = SchemaRecordDecoder.Decode(
-                    def, subs, record.IsBigEndian, game: context.Game, formVersion: record.FormVersion);
+                    def, subs, record.IsBigEndian, game: context.Game, formVersion: record.FormVersion,
+                    localizedStrings: context.LocalizedStrings);
             }
         }
         finally

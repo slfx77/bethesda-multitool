@@ -1,0 +1,373 @@
+using System.Security.Cryptography;
+using System.Text;
+using BethesdaMultitool.Core.Formats.Esm.Localization;
+using BethesdaMultitool.Core.Formats.Esm.RecordModel;
+using BethesdaMultitool.Core.Formats.Esm.RecordModel.Decoding;
+using BethesdaMultitool.Core.Formats.Esm.RecordModel.Schema;
+using BethesdaMultitool.Core.Games;
+using BethesdaMultitool.Core.Vfs;
+using BethesdaMultitool.Tests.Helpers;
+using Xunit;
+
+namespace BethesdaMultitool.Tests.Core.Formats.Esm.RecordModel;
+
+/// <summary>
+///     Nested localized strings over retail plugins (NG-LSTRINGS): every decoded node that names a string table is
+///     listed as <c>record, subrecord, FormID, id, table, outcome</c>, sorted, and the SHA-256 of those lines is pinned
+///     with the per-table counts. Each plugin is loaded alone, so each record resolves against its own plugin's tables,
+///     as Fallout4.exe resolves them (claims R3, R4).
+///     <para>
+///         The figures are the review's reachable pins (review/design/pins_reachable.json), reproduced by the stager
+///         (package/_staging/expected.py) from the verifier's value lists, with the lstring pairs the decoder does not
+///         reach (QUST CNAM, INNR WNAM, Fallout 76 QUST PEWR: open item O-9) counted apart as raw nodes, so a decoder
+///         coverage change is reported apart from a string-rule change. They were predicted from that model, not
+///         from a run of BMT: on a failure the test prints the per-pair counts, to compare with the package's
+///         _staging/expected.json.
+///     </para>
+///     <para>
+///         Each pin names its plugin and string tables by size and SHA-256 and skips on another file (a Steam depot
+///         update), so only the pinned files can fail the counts. Two discriminating controls re-resolve the walked
+///         ids: the kind by signature, and for an override record the master's tables (read alone through
+///         <see cref="LocalizedStringTables.TryLoad" />; the master itself is not loaded). GMST is excluded: its DATA
+///         is a union BMT keeps raw (owner call 7.5). SeventySix.esm needs about 9 GB to load and is not pinned here.
+///     </para>
+/// </summary>
+[Trait("Category", TestCategories.BucketB)]
+[Collection(SequentialIntegrationGroup.Name)]
+public class LocalizedNestedStringRetailTests
+{
+    private static readonly Pin Fallout4Master = new(
+        "Fallout4.esm", BethesdaGame.Fallout4, RealAssetPaths.Masters.Fallout4,
+        330_776_576, "a3fa1e66d75f80f33f864bf471d25b27f48c1cdbb97acb55c4df83b64ccee1d9", Fallout4MasterTables(),
+        ["MESG", "LSCR", "DOOR", "BOOK", "QUST"],
+        new Counts(6238, 4101, 1396, 0, 741, 0), 921,
+        "705d4ca54bd4a43879506819c70bd8b3039335c46614b561c0cb91e8b582aa5e", 359, null,
+        [
+            new Text("MESG", 0x0024A41E, "FULL", 0x00036CB7, LStringKind.Strings, "Weapon Paint Job - Enclave"),
+            new Text("MESG", 0x0024A41D, "FULL", 0x00036CB9, LStringKind.Strings, "Armor Paint Job - Enclave"),
+            new Text("LSCR", 0x00249C70, "DESC", 0x00036497, LStringKind.Strings,
+                "Grown attached to a weapon? Give it a custom name at any Weapons Workbench."),
+            new Text("DOOR", 0x00035E81, "CNAM", 0x0003424A, LStringKind.Strings, "Open")
+        ]);
+
+    private static readonly Pin DlcRobot = new(
+        "DLCRobot.esm", BethesdaGame.Fallout4, () => RealAssetPaths.SteamGameFile("Fallout 4", @"Data\DLCRobot.esm"),
+        8_011_568, "465b904603caf18cdde9f721f82cd82b6414f2d33b4f5275f19e7ea455bf641e",
+        new Tables("0e9e8f735fc17db30e65db7aeea081dafa1efb3519bf9f5fef9933c22771a5d5",
+            "4af412e4f4a3e90a740cd3cdba5d229180479919798ca04a3d2ccdbed70d6c65",
+            "dc005718ed68aa161763dd06f0ccb6e00661098f2768a45d70c6a490175a5cdd"),
+        null,
+        new Counts(7867, 3332, 634, 2547, 1353, 1), 301,
+        "19fb8f94c44d15a06621de1a0f571e4336cc03214a9503fab78d469b86c04e24", 6,
+        new MasterControl(RealAssetPaths.Masters.Fallout4, Fallout4MasterTables(), 51),
+        [
+            new Text("INFO", 0x01002C5B, "NAM1", 0x00001F90, LStringKind.IlStrings,
+                "LOOKUP FAILED! (.ILSTRINGS 0x00001F90)"),
+            // An override of a Fallout4.esm keyword: its own table says "Top Slot", the master's "Yellow 1".
+            new Text("KYWD", 0x00047E2C, "FULL", 0x00000281, LStringKind.Strings, "Top Slot")
+        ]);
+
+    private static readonly Pin Nw = new(
+        "NW.esm", BethesdaGame.Fallout76, () => RealAssetPaths.SteamGameFile("Fallout76", @"Data\NW.esm"),
+        28_319_305, "ed05ad4d9b5e81d74f5b50de7969475e9ec7995fd6df18c0df085e322ef434f8",
+        new Tables("a43d23f76b2d7800c8427c40b6b7875910527f1f9b6ad04f408370494503d483",
+            "eef467f2bf92fa089274ecf7e64ccb7c632785c8bf0efa709b3c7a4aeccf81ef",
+            "34d8d4091b1a5dcc478eeab7f30585366421c3cc072315db64581f7c2814fd93"),
+        null,
+        new Counts(46101, 43960, 93, 1, 2047, 0), 235,
+        "d987cc2c306ca2f9a8010ba760ea75a72a5e3df064c5e46575aebedcd99b2930", 14,
+        new MasterControl(RealAssetPaths.Masters.SeventySix,
+            new Tables("c5b24e2efa50a34cf28e3f73b73fc7e0bcb8f97f1f782361c76cf6f452afc8b6",
+                "2bb46d058acc930a1dbd8a5eee581a1c005d764f4ebac6e8d547fe27290ea5ab",
+                "4cee7b3cb5913d69a09ee695ab705c945a975a35c60354df9583807fa13179b2"), 255),
+        [
+            // QUST NAM1 is .STRINGS in Fallout 76 (the kind by signature reads it from .ILSTRINGS).
+            new Text("QUST", 0x00002315, "NAM1", 0x00040EFD, LStringKind.Strings,
+                "Find the uplink that Madigan failed to set up.")
+        ]);
+
+    private static readonly Pin Update = new(
+        "Update.esm", BethesdaGame.Skyrim, () => RealAssetPaths.SteamGameFile("Skyrim", @"Data\Update.esm"),
+        1_518_686, "b033d2820f129af34b134b79b925318cbc48dd5510a58aaee9d5de2e0b0ba0f4",
+        new Tables("c4f94af29699c3f47f26bc2dea68d5232ee9aa058a9720ba8012935e2d5a86a1",
+            "745ae03f1b3fc788b8fe2106c3b6b6fdc6150390fdc1bc0829eefbd9d5b3719d",
+            "235f619b9272ebae3b36f91cffc0616626ea766f008fdb8ef274941a25a672bb"),
+        null,
+        new Counts(895, 645, 43, 122, 85, 0), 155,
+        "766e9e7f34c892767cb4b77387873acb4c67ed24c28ecbf87826fdfec9731d14", 3,
+        new MasterControl(RealAssetPaths.Masters.Skyrim,
+            new Tables("368306c797c48939b710a801cb76c3b1e092ab85b8a50e876595e7b76d234ef1",
+                "2dcde8ac70c533fc147f2e6ff2a718c669f213578be1d894fabcedfc21a7191e",
+                "fee1f4586b51071d5a99531a658109147b57a129d7d305577b8f2137bef1e727"), 4),
+        [
+            new Text("INFO", 0x00092A41, "NAM1", 0x0000B34D, LStringKind.IlStrings,
+                "You'll never see the sun again. No one escapes Cidhna Mine. No one."),
+            new Text("LSCR", 0x0010D656, "DESC", 0x00011C2C, LStringKind.Strings,
+                "Those with the blood of a werewolf can never gain resting bonuses from sleeping.")
+        ]);
+
+    [Fact]
+    public Task Fallout4Esm_FiveRecordTypes_MatchThePin()
+    {
+        return RunAsync(Fallout4Master);
+    }
+
+    [Fact]
+    public Task DlcRobot_MatchesThePin()
+    {
+        return RunAsync(DlcRobot);
+    }
+
+    [Fact]
+    public Task Fallout76Nw_MatchesThePin()
+    {
+        return RunAsync(Nw);
+    }
+
+    [Fact]
+    public Task SkyrimUpdate_MatchesThePin()
+    {
+        return RunAsync(Update);
+    }
+
+    private static Tables Fallout4MasterTables()
+    {
+        return new Tables("03b8eb754db47383b8fa164bec5b70b2e11a4a6b9f89728562b7437b793ec8a5",
+            "0378120d4d4cfea77f3b4caa10c5fc46680fd4246e7f88ccb676835a0bbbcb95",
+            "e92c983b6860de06a6205f3ece937c0b1b2ead9cbb35ab06bf1173971950eb32");
+    }
+
+    private static async Task RunAsync(Pin pin)
+    {
+        BucketBTestGuard.SkipUnlessEnabled();
+        var path = pin.Resolve();
+        Assert.SkipWhen(path is null, RealAssetPaths.SkipMessage(pin.Plugin));
+        var (size, sha256) = PluginIdentity(path);
+        Assert.SkipWhen(size != pin.Size || !string.Equals(sha256, pin.Sha256, StringComparison.Ordinal),
+            $"{path} is not the pinned file ({pin.Size:N0} B, {pin.Sha256}); the pin needs re-measuring.");
+        var tables = TableIdentity(path);
+        Assert.SkipWhen(tables != pin.Tables,
+            $"{pin.Plugin}'s string tables are not the pinned ones ({tables}); the pin needs re-measuring.");
+
+        var result = await RealAssetEsmCache.LoadAsync(path, TestContext.Current.CancellationToken);
+        var schema = EsmSchemas.IndexForGame(pin.Game);
+        Assert.NotNull(schema);
+
+        var lines = new List<string>();
+        var perPair = new SortedDictionary<string, Dictionary<string, int>>(StringComparer.Ordinal);
+        var counts = new Dictionary<string, int>(StringComparer.Ordinal);
+        var rawPairNodes = 0;
+        var walked = new List<(string Signature, uint FormId, uint Id, LStringKind Kind)>();
+        var texts = new Dictionary<(string, uint, string), DecodedNode>();
+        foreach (var record in result.Records.GenericRecords)
+        {
+            if ((pin.Types is { } types && !types.Contains(record.RecordType)) ||
+                record.RecordType == "GMST" ||
+                record.DecodedTree is not { } tree)
+            {
+                continue;
+            }
+
+            var lstringSignatures = new HashSet<string>(StringComparer.Ordinal);
+            if (schema.TryGetValue(record.RecordType, out var def))
+            {
+                lstringSignatures.UnionWith(SignedLStrings(def.Members));
+            }
+
+            foreach (var node in Walk(tree))
+            {
+                if (node.IsRaw && node.Signature is { } rawSignature && lstringSignatures.Contains(rawSignature))
+                {
+                    rawPairNodes++;
+                    Tally(perPair, $"{record.RecordType} {rawSignature}", "raw");
+                    continue;
+                }
+
+                if (node.StringTable is not { } kind)
+                {
+                    continue;
+                }
+
+                Assert.True(node.Signature is not null,
+                    $"{record.RecordType} {record.FormId:X8}: a node names a table but no signature");
+                var id = Assert.IsType<uint>(node.RawValue);
+                var outcome = Outcome(id, node.Value, kind);
+                var tally = outcome == "Resolved" ? kind.ToString() : outcome;
+                lines.Add($"{record.RecordType}\t{node.Signature}\t{record.FormId:X8}\t{id:X8}\t{kind}\t{outcome}\n");
+                Tally(perPair, $"{record.RecordType} {node.Signature}", tally);
+                counts[tally] = counts.GetValueOrDefault(tally) + 1;
+                walked.Add((node.Signature!, record.FormId, id, kind));
+                texts.TryAdd((record.RecordType, record.FormId, node.Signature!), node);
+            }
+        }
+
+        lines.Sort(StringComparer.Ordinal);
+        var digest = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(string.Concat(lines))));
+        var observed = new Counts(lines.Count, counts.GetValueOrDefault("Strings"),
+            counts.GetValueOrDefault("DlStrings"), counts.GetValueOrDefault("IlStrings"),
+            counts.GetValueOrDefault("Empty"), counts.GetValueOrDefault("NotFound"));
+        var report = string.Join("\n", perPair.Select(pair => $"  {pair.Key}: " + string.Join(", ",
+            pair.Value.OrderBy(kv => kv.Key, StringComparer.Ordinal).Select(kv => $"{kv.Key} {kv.Value}"))));
+        Assert.True(observed == pin.Counts && rawPairNodes == pin.RawPairNodes && digest == pin.Digest,
+            $"{pin.Plugin}: {observed}, raw lstring-pair nodes {rawPairNodes}, sha256 {digest}; pinned {pin.Counts}, " +
+            $"raw {pin.RawPairNodes}, {pin.Digest}. Per pair:\n{report}");
+
+        foreach (var text in pin.Texts)
+        {
+            Assert.True(texts.TryGetValue((text.Record, text.FormId, text.Signature), out var node),
+                $"{text.Record} {text.FormId:X8} {text.Signature}: no node names a table");
+            Assert.Equal(text.Id, node.RawValue);
+            Assert.Equal(text.Kind, node.StringTable);
+            Assert.Equal(text.Value, node.Value);
+        }
+
+        // Control 1: the kind by signature changes this many shown texts (nonzero: it discriminates).
+        var own = LocalizedStringTables.TryLoad(path) ??
+                  throw new InvalidOperationException(pin.Plugin + ": its string tables did not load");
+        var bySignature = walked.Count(value =>
+            !string.Equals(own.Resolve(value.Id, BySignature(value.Signature)), own.Resolve(value.Id, value.Kind),
+                StringComparison.Ordinal));
+        Assert.Equal(pin.SignatureNearMiss, bySignature);
+
+        // Control 2: resolving an override record's ids against its master's tables changes this many.
+        if (pin.Master is { } master)
+        {
+            var masterPath = master.Resolve();
+            Assert.SkipWhen(masterPath is null, RealAssetPaths.SkipMessage("the master of " + pin.Plugin));
+            var masterTables = TableIdentity(masterPath);
+            Assert.SkipWhen(masterTables != master.Tables,
+                $"the master's string tables are not the pinned ones ({masterTables}); the control needs re-measuring.");
+            var masterStrings = LocalizedStringTables.TryLoad(masterPath) ??
+                                throw new InvalidOperationException(masterPath + ": its string tables did not load");
+            var byMaster = walked.Count(value => value.FormId >> 24 == 0 &&
+                                                 !string.Equals(masterStrings.Resolve(value.Id, value.Kind),
+                                                     own.Resolve(value.Id, value.Kind), StringComparison.Ordinal));
+            Assert.Equal(master.NearMiss, byMaster);
+        }
+    }
+
+    private static void Tally(SortedDictionary<string, Dictionary<string, int>> perPair, string pair, string tally)
+    {
+        if (!perPair.TryGetValue(pair, out var row))
+        {
+            row = new Dictionary<string, int>(StringComparer.Ordinal);
+            perPair[pair] = row;
+        }
+
+        row[tally] = row.GetValueOrDefault(tally) + 1;
+    }
+
+    private static string Outcome(uint id, string? value, LStringKind kind)
+    {
+        if (id == 0)
+        {
+            return "Empty";
+        }
+
+        return value == LStringFieldKinds.NotFoundDisplay(id, kind) ? "NotFound" : "Resolved";
+    }
+
+    private static IEnumerable<DecodedNode> Walk(IReadOnlyList<DecodedNode> nodes)
+    {
+        foreach (var node in nodes)
+        {
+            yield return node;
+            foreach (var child in Walk(node.Children))
+            {
+                yield return child;
+            }
+        }
+    }
+
+    private static IEnumerable<string> SignedLStrings(IEnumerable<MemberDef> members)
+    {
+        foreach (var member in members)
+        {
+            switch (member)
+            {
+                case FieldDef { Type: PrimType.LString, Signature: { Length: 4 } signature }:
+                    yield return signature;
+                    break;
+                case StructDef structDef:
+                    foreach (var nested in SignedLStrings(structDef.Members))
+                    {
+                        yield return nested;
+                    }
+
+                    break;
+                case ArrayDef array:
+                    foreach (var nested in SignedLStrings([array.Element]))
+                    {
+                        yield return nested;
+                    }
+
+                    break;
+                case UnionDef union:
+                    foreach (var nested in SignedLStrings(union.Variants))
+                    {
+                        yield return nested;
+                    }
+
+                    break;
+            }
+        }
+    }
+
+    private static LStringKind BySignature(string signature)
+    {
+        return signature switch
+        {
+            "DESC" or "CNAM" => LStringKind.DlStrings,
+            "NAM1" => LStringKind.IlStrings,
+            _ => LStringKind.Strings
+        };
+    }
+
+    private static (long Size, string Sha256) PluginIdentity(string path)
+    {
+        using var stream = File.OpenRead(path);
+        return (stream.Length, Convert.ToHexStringLower(SHA256.HashData(stream)));
+    }
+
+    /// <summary>
+    ///     The SHA-256 of the three tables <see cref="LocalizedStringTables.TryLoad" /> reads for the plugin, found the
+    ///     way it finds them: one Data-folder mount, the full language name and then the two-letter code per layer.
+    /// </summary>
+    private static Tables TableIdentity(string pluginPath)
+    {
+        var directory = Path.GetDirectoryName(Path.GetFullPath(pluginPath))!;
+        var stem = Path.GetFileNameWithoutExtension(pluginPath);
+        using var dataFolder = GameFileSystem.OpenDataFolder(directory, registry: ArchiveHandleRegistry.Shared);
+        return new Tables(Digest("STRINGS"), Digest("DLSTRINGS"), Digest("ILSTRINGS"));
+
+        string Digest(string extension)
+        {
+            var bytes = dataFolder.TryReadFirstAvailable(
+                [$@"Strings\{stem}_English.{extension}", $@"Strings\{stem}_en.{extension}"]);
+            return bytes is null ? "absent" : Convert.ToHexStringLower(SHA256.HashData(bytes));
+        }
+    }
+
+    private sealed record Tables(string Strings, string DlStrings, string IlStrings);
+
+    private sealed record Counts(int Values, int Strings, int DlStrings, int IlStrings, int Empty, int NotFound);
+
+    private sealed record Text(string Record, uint FormId, string Signature, uint Id, LStringKind Kind, string Value);
+
+    private sealed record MasterControl(Func<string?> Resolve, Tables Tables, int NearMiss);
+
+    private sealed record Pin(
+        string Plugin,
+        BethesdaGame Game,
+        Func<string?> Resolve,
+        long Size,
+        string Sha256,
+        Tables Tables,
+        IReadOnlyCollection<string>? Types,
+        Counts Counts,
+        int RawPairNodes,
+        string Digest,
+        int SignatureNearMiss,
+        MasterControl? Master,
+        IReadOnlyList<Text> Texts);
+}

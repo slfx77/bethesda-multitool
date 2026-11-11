@@ -1,3 +1,4 @@
+using System.Globalization;
 using BethesdaMultitool.Core.Formats.Esm.Analysis;
 using BethesdaMultitool.Core.Formats.Esm.Enums;
 using BethesdaMultitool.Core.Formats.Esm.Export.Support;
@@ -22,6 +23,13 @@ namespace BethesdaMultitool.Core.Formats.Esm.Presentation.Profiles;
 ///         DATA/BMDT structs decode as ordinary struct children, read and clamped exactly as the typed
 ///         <see cref="Parsing.Handlers.ArmorDefenseData" /> + <see cref="GameStatNormalizer" /> do.
 ///     </para>
+///     <para>
+///         Fallout 4 and Fallout 76 take their own branch (FO4-PROFILES, 2026-10-29; A1 and A2 in
+///         docs/formats/fallout4-record-profiles-20261029.md): the armor rating is FNAM's u16 at +0 (unscaled:
+///         the x0.01 arm below form version 68 has no retail record), weight, value and health are DATA's, the
+///         typed resistances are DAMA's (Fallout 76: its stored bytes), and there is no DNAM or BMDT to read. No
+///         other game reaches that branch.
+///     </para>
 /// </summary>
 internal sealed class ArmorProfile : IRecordProfile
 {
@@ -31,6 +39,11 @@ internal sealed class ArmorProfile : IRecordProfile
         uint formId, string? editorId, string? displayName,
         IReadOnlyList<DecodedNode> tree, BethesdaGame game, FormIdResolver resolver, RecordCollection? records)
     {
+        if (Fallout4ProfileFields.Applies(game))
+        {
+            return BuildFallout4(formId, editorId, displayName, tree, game, resolver);
+        }
+
         var (damageResistance, damageThreshold) = DefenseStats(tree);
         var data = TopBySignature(tree, "DATA");
         var bmdt = TopBySignature(tree, "BMDT");
@@ -64,6 +77,54 @@ internal sealed class ArmorProfile : IRecordProfile
         };
 
         return RecordDetailHelpers.Model("ARMO", formId, editorId, displayName, sections);
+    }
+
+    // Fallout 4 and Fallout 76 (R6 and R8 of FO4-PROFILES): FNAM rating, DATA value, weight and health, DAMA.
+    private static RecordDetailModel BuildFallout4(
+        uint formId, string? editorId, string? displayName,
+        IReadOnlyList<DecodedNode> tree, BethesdaGame game, FormIdResolver resolver)
+    {
+        var data = TopBySignature(tree, "DATA");
+        var fnam = TopBySignature(tree, "FNAM");
+        var damageTypes = Fallout4ProfileFields.DamageTypes(tree, game, resolver, out var storedDamageTypes);
+
+        return RecordDetailHelpers.Model("ARMO", formId, editorId, displayName,
+        [
+            RecordDetailHelpers.Section("Identity",
+            [
+                RecordDetailHelpers.Scalar("Form ID", $"0x{formId:X8}"),
+                RecordDetailHelpers.Scalar("Editor ID", editorId ?? "(none)"),
+                RecordDetailHelpers.Scalar("Name", displayName ?? "(none)"),
+                RecordDetailHelpers.Link("Equipment Type", FormId(TopBySignature(tree, "ETYP")), resolver)
+            ]),
+            RecordDetailHelpers.Section("Stats",
+            [
+                RecordDetailHelpers.Scalar("Armor Rating",
+                    Int(ChildByLabel(fnam, "Armor Rating"))?.ToString(CultureInfo.InvariantCulture)),
+                RecordDetailHelpers.Scalar("Weight",
+                    Float(ChildByLabel(data, "Weight"))?.ToString("F1", CultureInfo.InvariantCulture)),
+                RecordDetailHelpers.Scalar("Value",
+                    Int(ChildByLabel(data, "Value"))?.ToString(CultureInfo.InvariantCulture)),
+                RecordDetailHelpers.Scalar("Health",
+                    Int(ChildByLabel(data, "Health"))?.ToString(CultureInfo.InvariantCulture)),
+                storedDamageTypes
+            ]),
+            damageTypes,
+            RecordDetailHelpers.Section("Presentation",
+            [
+                RecordDetailHelpers.Scalar("Male World Model", WorldModelPath(tree, "MOD2")),
+                RecordDetailHelpers.Scalar("Female World Model", WorldModelPath(tree, "MOD4")),
+                RecordDetailHelpers.Scalar("Bounds", RecordDetailHelpers.FormatBounds(Bounds(tree)))
+            ])
+        ]);
+    }
+
+    // FO4/76 store world-model filenames in MOD2/MOD4; MODL references an armor addon instead.
+    // Their nested Male/Female model groups currently remain raw nodes in the decoded tree.
+    private static string? WorldModelPath(IReadOnlyList<DecodedNode> tree, string signature)
+    {
+        var data = Bytes(TopBySignature(tree, signature));
+        return data is { Length: > 0 } ? EsmStringUtils.ReadNullTermString(data) : null;
     }
 
     // DNAM: DR (Int16 @0) + DT (float @4), each clamped by the same domain guard the typed handler applies.

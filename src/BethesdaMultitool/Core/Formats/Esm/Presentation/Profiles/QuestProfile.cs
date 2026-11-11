@@ -1,3 +1,4 @@
+using System.Globalization;
 using BethesdaMultitool.Core.Formats.Esm.Export.Support;
 using BethesdaMultitool.Core.Formats.Esm.Models;
 using BethesdaMultitool.Core.Formats.Esm.RecordModel.Decoding;
@@ -25,6 +26,14 @@ namespace BethesdaMultitool.Core.Formats.Esm.Presentation.Profiles;
 ///         stream order) that associates each QSDT with its preceding INDX and flushes on the next INDX/QOBJ —
 ///         mirroring the typed handler.
 ///     </para>
+///     <para>
+///         Fallout 4 and Fallout 76 take their own branch (FO4-PROFILES, 2026-10-29; Q1 to Q5 and F1 in
+///         docs/formats/fallout4-record-profiles-20261029.md): priority, flags, delay and type come from the
+///         12-byte DNAM TESQuest::Load reads (a legacy DATA by its own offsets; a Fallout 76 DATA, whose engine
+///         is not read, as its stored bytes), flags and types are named only where the PDB names them, a stage
+///         index is read through the INDX struct the Fallout 4 schema nests it in, and an objective's text is
+///         its NNAM "Display Text". No other game reaches that branch.
+///     </para>
 /// </summary>
 internal sealed class QuestProfile : IRecordProfile
 {
@@ -34,6 +43,11 @@ internal sealed class QuestProfile : IRecordProfile
         uint formId, string? editorId, string? displayName,
         IReadOnlyList<DecodedNode> tree, BethesdaGame game, FormIdResolver resolver, RecordCollection? records)
     {
+        if (Fallout4ProfileFields.Applies(game))
+        {
+            return BuildFallout4(formId, editorId, displayName, tree, game, resolver);
+        }
+
         var data = TopBySignature(tree, "DATA");
 
         var sections = new List<RecordDetailSection>
@@ -49,11 +63,51 @@ internal sealed class QuestProfile : IRecordProfile
                     (Float(ChildByLabel(data, "Quest Delay")) ?? 0f).ToString("F2")),
                 RecordDetailHelpers.Link("Script", KeepZero(TopBySignature(tree, "SCRI")), resolver)
             ]),
-            RecordDetailHelpers.ListSection("Objectives", ReadObjectives(tree)
+            RecordDetailHelpers.ListSection("Objectives", ReadObjectives(tree, false)
                 .OrderBy(o => o.Index)
                 .Select(o => new RecordDetailListItem { Label = $"[{o.Index}]", Value = o.Desc ?? "(no text)" })
                 .ToList()),
-            RecordDetailHelpers.ListSection("Stages", ReadStages(tree)
+            RecordDetailHelpers.ListSection("Stages", ReadStages(tree, false)
+                .OrderBy(s => s.Index)
+                .Select(s => new RecordDetailListItem { Label = $"[{s.Index}]", Value = $"Flags 0x{s.Flags:X2}" })
+                .ToList())
+        };
+
+        return RecordDetailHelpers.Model("QUST", formId, editorId, displayName, sections);
+    }
+
+    // Fallout 4 and Fallout 76 (R1 to R4 of FO4-PROFILES): the general data per game, flags and types named only
+    // where the PDB names them, the nested stage index and the NNAM display text.
+    private static RecordDetailModel BuildFallout4(
+        uint formId, string? editorId, string? displayName,
+        IReadOnlyList<DecodedNode> tree, BethesdaGame game, FormIdResolver resolver)
+    {
+        var (general, stored) = Fallout4ProfileFields.ReadQuestGeneral(tree, game);
+        var flagNames = game == BethesdaGame.Fallout4 ? Fallout4ProfileFields.QuestFlagNames : null;
+
+        var sections = new List<RecordDetailSection>
+        {
+            RecordDetailHelpers.Section("Identity",
+            [
+                RecordDetailHelpers.Scalar("Form ID", $"0x{formId:X8}"),
+                RecordDetailHelpers.Scalar("Editor ID", editorId ?? "(none)"),
+                RecordDetailHelpers.Scalar("Name", displayName ?? "(none)"),
+                RecordDetailHelpers.Scalar("Priority", general?.Priority?.ToString(CultureInfo.InvariantCulture)),
+                RecordDetailHelpers.Scalar("Flags", general?.Flags is { } flags
+                    ? Fallout4ProfileFields.FormatFlags((ulong)flags, 4, flagNames)
+                    : null),
+                RecordDetailHelpers.Scalar("Delay Time", general?.Delay?.ToString("F2", CultureInfo.InvariantCulture)),
+                RecordDetailHelpers.Scalar("Type", general?.Type is { } type
+                    ? Fallout4ProfileFields.QuestTypeText(type, game)
+                    : null),
+                RecordDetailHelpers.Scalar("General (stored)", Fallout4ProfileFields.FormatStored(stored)),
+                RecordDetailHelpers.Link("Script", KeepZero(TopBySignature(tree, "SCRI")), resolver)
+            ]),
+            RecordDetailHelpers.ListSection("Objectives", ReadObjectives(tree, true)
+                .OrderBy(o => o.Index)
+                .Select(o => new RecordDetailListItem { Label = $"[{o.Index}]", Value = o.Desc ?? "(no text)" })
+                .ToList()),
+            RecordDetailHelpers.ListSection("Stages", ReadStages(tree, true)
                 .OrderBy(s => s.Index)
                 .Select(s => new RecordDetailListItem { Label = $"[{s.Index}]", Value = $"Flags 0x{s.Flags:X2}" })
                 .ToList())
@@ -64,7 +118,9 @@ internal sealed class QuestProfile : IRecordProfile
 
     // Each QOBJ + NNAM is an "Objective [n]" element bundling "Objective Index" + "Description". Consecutive
     // QOBJs (no QSTA between) group as multiple elements under one "Objectives" node, so iterate every child.
-    private static List<(int Index, string? Desc)> ReadObjectives(IReadOnlyList<DecodedNode> tree)
+    // With displayText (Fallout 4 and Fallout 76) the text is NNAM "Display Text", an LString: its string when the
+    // decoder holds one, else the decoder's own value (the string-table placeholder).
+    private static List<(int Index, string? Desc)> ReadObjectives(IReadOnlyList<DecodedNode> tree, bool displayText)
     {
         var objectives = new List<(int, string?)>();
         foreach (var node in tree.Where(n => n.Label == "Objectives"))
@@ -73,7 +129,9 @@ internal sealed class QuestProfile : IRecordProfile
             {
                 if (Int(ChildByLabel(objStruct, "Objective Index")) is { } index)
                 {
-                    objectives.Add(((int)index, Str(ChildByLabel(objStruct, "Description"))));
+                    objectives.Add(((int)index, displayText
+                        ? DisplayText(ChildByLabel(objStruct, "Display Text"))
+                        : Str(ChildByLabel(objStruct, "Description"))));
                 }
             }
         }
@@ -82,8 +140,9 @@ internal sealed class QuestProfile : IRecordProfile
     }
 
     // Stateful walk mirroring the typed handler: a "Stages" node (one INDX) opens a stage; following top-level
-    // QSDT nodes set its flags (last wins); the next INDX or any QOBJ flushes it.
-    private static List<(int Index, byte Flags)> ReadStages(IReadOnlyList<DecodedNode> tree)
+    // QSDT nodes set its flags (last wins); the next INDX or any QOBJ flushes it. With nestedIndex (Fallout 4 and
+    // Fallout 76) the INDX is a struct node "Stage Index" wrapping the u16 "Stage Index", read through it.
+    private static List<(int Index, byte Flags)> ReadStages(IReadOnlyList<DecodedNode> tree, bool nestedIndex)
     {
         var stages = new List<(int, byte)>();
         int? index = null;
@@ -109,7 +168,7 @@ internal sealed class QuestProfile : IRecordProfile
                 foreach (var stageStruct in node.Children)
                 {
                     Flush();
-                    index = Int(ChildByLabel(stageStruct, "Stage Index")) is { } v ? (int)v : null;
+                    index = StageIndex(stageStruct, nestedIndex);
                 }
             }
             else if (node.Signature == "QSDT")
@@ -127,6 +186,22 @@ internal sealed class QuestProfile : IRecordProfile
 
         Flush();
         return stages;
+    }
+
+    private static int? StageIndex(DecodedNode stageStruct, bool nestedIndex)
+    {
+        var node = ChildByLabel(stageStruct, "Stage Index");
+        if (Int(node) is { } direct)
+        {
+            return (int)direct;
+        }
+
+        return nestedIndex && Int(ChildByLabel(node, "Stage Index")) is { } nested ? (int)nested : null;
+    }
+
+    private static string? DisplayText(DecodedNode? node)
+    {
+        return Str(node) ?? node?.Value;
     }
 
     private static uint? KeepZero(DecodedNode? node)

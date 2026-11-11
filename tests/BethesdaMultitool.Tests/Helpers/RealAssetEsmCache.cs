@@ -32,23 +32,61 @@ internal static class RealAssetEsmCache
     ///     Loads (or reuses) the semantic parse of <paramref name="path" />. Least-recently-used
     ///     entries are disposed until the incoming file fits <see cref="SourceByteBudget" />.
     /// </summary>
-    public static async Task<UnifiedAnalysisResult> LoadAsync(string path, CancellationToken cancellationToken)
+    public static Task<UnifiedAnalysisResult> LoadAsync(string path, CancellationToken cancellationToken)
+    {
+        return LoadCoreAsync(path, false, cancellationToken);
+    }
+
+    /// <summary>
+    ///     As <see cref="LoadAsync" />, but every OTHER entry is disposed first, so the result is the only parse
+    ///     resident. For a test whose peak must not depend on which masters earlier classes left in the cache
+    ///     (FalloutNV.esm, Fallout4.esm and NW.esm together fit the budget, about 6 GB of parse by the 10x rule).
+    /// </summary>
+    public static Task<UnifiedAnalysisResult> LoadAloneAsync(string path, CancellationToken cancellationToken)
+    {
+        return LoadCoreAsync(path, true, cancellationToken);
+    }
+
+    private static async Task<UnifiedAnalysisResult> LoadCoreAsync(
+        string path, bool alone, CancellationToken cancellationToken)
     {
         var key = Path.GetFullPath(path);
         await Gate.WaitAsync(cancellationToken);
         try
         {
+            var evictedAny = false;
+            if (alone)
+            {
+                for (var i = Entries.Count - 1; i >= 0; i--)
+                {
+                    if (string.Equals(Entries[i].Path, key, StringComparison.OrdinalIgnoreCase))
+                    {
+                        continue;
+                    }
+
+                    Entries[i].Result.Dispose();
+                    Entries.RemoveAt(i);
+                    evictedAny = true;
+                }
+            }
+
             var index = Entries.FindIndex(e => string.Equals(e.Path, key, StringComparison.OrdinalIgnoreCase));
             if (index >= 0)
             {
                 var hit = Entries[index];
                 Entries.RemoveAt(index);
                 Entries.Add(hit); // most-recently-used last
+                if (evictedAny)
+                {
+                    GC.Collect();
+                    GC.WaitForPendingFinalizers();
+                    GC.Collect();
+                }
+
                 return hit.Result;
             }
 
             var incoming = new FileInfo(key).Length;
-            var evictedAny = false;
             while (Entries.Count > 0 && Entries.Sum(e => e.SourceBytes) + incoming > SourceByteBudget)
             {
                 var evicted = Entries[0];

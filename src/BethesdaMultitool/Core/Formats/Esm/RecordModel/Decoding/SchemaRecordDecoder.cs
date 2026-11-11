@@ -2,6 +2,7 @@ using System.Buffers.Binary;
 using System.Globalization;
 using System.Text;
 using BethesdaMultitool.Core.Formats.Esm.Conversion.Schema;
+using BethesdaMultitool.Core.Formats.Esm.Localization;
 using BethesdaMultitool.Core.Formats.Esm.RecordModel.Schema;
 using BethesdaMultitool.Core.Formats.Esm.Script.Conditions;
 using BethesdaMultitool.Core.Games;
@@ -21,6 +22,10 @@ public readonly record struct RawSubrecord(string Signature, byte[] Data);
 ///     <para>
 ///         PC plugins are little-endian; pass <c>bigEndian: true</c> for an unconverted Xbox 360 record.
 ///     </para>
+///     <para>
+///         Localized string fields resolve through the plugin's own tables when the caller passes them
+///         (<see cref="LStringFieldKinds" />).
+///     </para>
 /// </summary>
 public static class SchemaRecordDecoder
 {
@@ -36,12 +41,13 @@ public static class SchemaRecordDecoder
         FormIdNameResolver? resolveName = null,
         BethesdaGame game = BethesdaGame.Unknown,
         ushort? formVersion = null,
-        Action<SchemaFormIdObservation>? observeFormId = null)
+        Action<SchemaFormIdObservation>? observeFormId = null,
+        LocalizedStringTables? localizedStrings = null)
     {
         ArgumentNullException.ThrowIfNull(schema);
         ArgumentNullException.ThrowIfNull(subrecords);
 
-        var ctx = new DecodeContext(bigEndian, resolveName, game, schema.Signature, formVersion);
+        var ctx = new DecodeContext(bigEndian, resolveName, game, schema.Signature, formVersion, localizedStrings);
         ctx.Observations = observeFormId is null ? null : [];
 
         // Map each entry-point signature to the top-level member that consumes it. Arrays map via their
@@ -427,7 +433,8 @@ public static class SchemaRecordDecoder
                 var (value, raw, formId) = DecodeScalar(field, data, 0, data.Length, ctx, leMap, out _);
                 return new DecodedNode
                 {
-                    Label = label, Value = value, RawValue = raw, FormId = formId, Signature = sig
+                    Label = label, Value = value, RawValue = raw, FormId = formId, Signature = sig,
+                    StringTable = StringTableOf(field, raw, ctx)
                 };
             }
             case FormIdDef:
@@ -543,7 +550,8 @@ public static class SchemaRecordDecoder
 
                     output.Add(new DecodedNode
                     {
-                        Label = field.Name ?? "Field", Value = value, RawValue = raw, FormId = formId
+                        Label = field.Name ?? "Field", Value = value, RawValue = raw, FormId = formId,
+                        StringTable = StringTableOf(field, raw, ctx)
                     });
                     offset += size;
                     break;
@@ -653,7 +661,8 @@ public static class SchemaRecordDecoder
 
                 output.Add(new DecodedNode
                 {
-                    Label = $"{field.Name ?? "Item"} [{index}]", Value = value, RawValue = raw, FormId = formId
+                    Label = $"{field.Name ?? "Item"} [{index}]", Value = value, RawValue = raw, FormId = formId,
+                    StringTable = StringTableOf(field, raw, ctx)
                 });
                 return offset + size;
             }
@@ -754,7 +763,11 @@ public static class SchemaRecordDecoder
             case FieldDef field:
             {
                 var (value, raw, fid) = DecodeScalar(field, data, offset, limit, ctx, leMap, out _);
-                return new DecodedNode { Label = label, Value = value, RawValue = raw, FormId = fid };
+                return new DecodedNode
+                {
+                    Label = label, Value = value, RawValue = raw, FormId = fid,
+                    StringTable = StringTableOf(field, raw, ctx)
+                };
             }
             default:
                 return RawNode(label, null, data[offset..limit]);
@@ -1224,11 +1237,22 @@ public static class SchemaRecordDecoder
             }
             case PrimType.LString:
             {
-                // Localized string: a 4-byte string-table index on lstring plugins. Without the table we
-                // surface the index; the .STRINGS join is a later step.
+                // Localized string: a 4-byte string-table id on lstring plugins. With the plugin's own tables and
+                // a read rule for the game, the field reads the table of its loader class (LStringFieldKinds; R1,
+                // R2): id 0 is "" and an id the table does not hold shows the engine's "LOOKUP FAILED!" with the
+                // table and id (R5). The id stays the raw value, read in the plugin's byte order. Without tables,
+                // or for a game with no rule, the id is surfaced as a placeholder as before.
                 if (!Fits(4, available, out size))
                 {
                     return NoValue;
+                }
+
+                if (ctx.LocalizedStrings is { } tables && ctx.StringTable() is { } lstringKind)
+                {
+                    var stringId = tables.ReadStringId(data.AsSpan(offset, 4));
+                    var text = tables.Resolve(stringId, lstringKind) ??
+                               LStringFieldKinds.NotFoundDisplay(stringId, lstringKind);
+                    return (text, stringId, null);
                 }
 
                 var idx = ctx.ReadU32(data, offset);
@@ -1253,6 +1277,18 @@ public static class SchemaRecordDecoder
 
         size = -1;
         return false;
+    }
+
+    /// <summary>
+    ///     The table a decoded localized string field was resolved against: set only when the field is an lstring,
+    ///     the decode had tables and a rule (<c>DecodeContext.StringTable</c>), and an id was read, so a node
+    ///     that carries a table always holds its <see cref="uint" /> id (a subrecord too short for one has none).
+    /// </summary>
+    private static LStringKind? StringTableOf(FieldDef field, object? raw, DecodeContext ctx)
+    {
+        return field.Type == PrimType.LString && raw is uint && ctx.LocalizedStrings is not null
+            ? ctx.StringTable()
+            : null;
     }
 
     private static (string? Value, object? Raw, uint? FormId) Scalar(object value)
@@ -1328,7 +1364,8 @@ public static class SchemaRecordDecoder
         FormIdNameResolver? resolveName,
         BethesdaGame game,
         string recordSignature,
-        ushort? formVersion)
+        ushort? formVersion,
+        LocalizedStringTables? localizedStrings)
     {
         private ConditionFunctionTable? _conditionTable;
 
@@ -1348,6 +1385,24 @@ public static class SchemaRecordDecoder
         ///     the per-subrecord fixed-LE layout for big-endian records.
         /// </summary>
         public string RecordSignature { get; } = recordSignature;
+
+        /// <summary>
+        ///     The string tables of the plugin whose record is being decoded, or null (a non-localized plugin, a
+        ///     localized plugin whose tables are missing, a caller that passes none).
+        /// </summary>
+        public LocalizedStringTables? LocalizedStrings { get; } = localizedStrings;
+
+        /// <summary>
+        ///     The table the current subrecord's localized string field reads, or null without tables or without a
+        ///     read rule for the game. Keyed by the top-level record and the subrecord being decoded, which every
+        ///     signed-member walk keeps in <see cref="SubrecordSignature" />.
+        /// </summary>
+        public LStringKind? StringTable()
+        {
+            return LocalizedStrings is null
+                ? null
+                : LStringFieldKinds.For(Game, RecordSignature, SubrecordSignature);
+        }
 
         /// <summary>
         ///     The game's condition-function table, or null when the game is unknown.

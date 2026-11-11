@@ -1,3 +1,4 @@
+using System.Globalization;
 using BethesdaMultitool.Core.Formats.Esm.Enums;
 using BethesdaMultitool.Core.Formats.Esm.Export.Support;
 using BethesdaMultitool.Core.Formats.Esm.Models;
@@ -24,6 +25,15 @@ namespace BethesdaMultitool.Core.Formats.Esm.Presentation.Profiles;
 ///         unmapped → top-level raw nodes; MODL/MOD2/NNAM decode as string children. Computed names/DPS are
 ///         taken from a throwaway <see cref="WeaponRecord" /> so the maps match exactly.
 ///     </para>
+///     <para>
+///         Fallout 4 and Fallout 76 take their own branch (FO4-PROFILES, 2026-10-29; W1 to W4 in
+///         docs/formats/fallout4-record-profiles-20261029.md). Fallout 4 reads the 132-byte DNAM by the Fallout 4
+///         schema's labels at the offsets TESObjectWEAP::Data::Load was emulated to read (damage the u16 at +67,
+///         capacity the whole u16 at +52, the type named by the PDB's WEAPON_TYPE), the CRDT LoadCriticalData
+///         reads, and the typed damage of DAMA; the secondary damage shows only where CalculateAttackDamage returns
+///         it (type 9 and no ammo, its ammo argument taken to be the DNAM ammo: Inferred). Fallout 76's 170-byte
+///         DNAM (no executable read) shows its stored schema fields. No other game reaches that branch.
+///     </para>
 /// </summary>
 internal sealed class WeaponProfile : IRecordProfile
 {
@@ -40,11 +50,14 @@ internal sealed class WeaponProfile : IRecordProfile
         uint formId, string? editorId, string? displayName,
         IReadOnlyList<DecodedNode> tree, BethesdaGame game, FormIdResolver resolver, RecordCollection? records)
     {
+        if (Fallout4ProfileFields.Applies(game))
+        {
+            return BuildFallout4(formId, editorId, displayName, tree, game, resolver);
+        }
+
         var data = TopBySignature(tree, "DATA");
         var dnam = TopBySignature(tree, "DNAM");
         var crdt = TopBySignature(tree, "CRDT");
-        var gun = TopByLabel(tree, "Sound - Gun");
-        var modSound = TopByLabel(tree, "Sound - Mod 1");
 
         // DATA (15 bytes): Value / Health / Weight / Base Damage / Clip Size.
         var value = (int)(Int(ChildByLabel(data, "Value")) ?? 0);
@@ -132,7 +145,121 @@ internal sealed class WeaponProfile : IRecordProfile
                 RecordDetailHelpers.Link("Critical Effect", criticalEffect, resolver),
                 RecordDetailHelpers.Link("Impact Data Set", KeepZero(TopBySignature(tree, "INAM")), resolver)
             ]),
-            RecordDetailHelpers.Section("Presentation",
+            PresentationSection(tree, resolver)
+        };
+
+        return RecordDetailHelpers.Model("WEAP", formId, editorId, displayName, sections);
+    }
+
+    // Fallout 4 and Fallout 76 (R5 and R8 of FO4-PROFILES). Fallout 4: DNAM by its schema labels (Data::Load's
+    // map, emulated in both executables), CRDT by LoadCriticalData's order, DAMA as typed damage. Fallout 76: the
+    // DNAM layout changed and no executable is read, so the struct the schema decoded is shown as stored fields.
+    private static RecordDetailModel BuildFallout4(
+        uint formId, string? editorId, string? displayName,
+        IReadOnlyList<DecodedNode> tree, BethesdaGame game, FormIdResolver resolver)
+    {
+        var dnam = TopBySignature(tree, "DNAM");
+        var crdt = TopBySignature(tree, "CRDT");
+        var damageTypes = Fallout4ProfileFields.DamageTypes(tree, game, resolver, out var storedDamageTypes);
+        var criticalDamageMultiplier = Float(ChildByLabel(crdt, "Crit Damage Mult")) is { } multiplier
+            ? FormattableString.Invariant($"x{multiplier:R}")
+            : null;
+        var criticalChargeBonus =
+            Float(ChildByLabel(crdt, "Crit Charge Bonus"))?.ToString("F2", CultureInfo.InvariantCulture);
+        var criticalEffect = FormId(ChildByLabel(crdt, "Crit Effect"));
+        var equipment = FormId(TopBySignature(tree, "ETYP"));
+
+        if (game != BethesdaGame.Fallout4)
+        {
+            return RecordDetailHelpers.Model("WEAP", formId, editorId, displayName,
+            [
+                RecordDetailHelpers.Section("Identity",
+                [
+                    RecordDetailHelpers.Scalar("Form ID", $"0x{formId:X8}"),
+                    RecordDetailHelpers.Scalar("Editor ID", editorId ?? "(none)"),
+                    RecordDetailHelpers.Scalar("Name", displayName ?? "(none)"),
+                    RecordDetailHelpers.Link("Equipment", equipment, resolver)
+                ]),
+                RecordDetailHelpers.Section("Combat",
+                [
+                    RecordDetailHelpers.Scalar("Data (stored)", Fallout4ProfileFields.FormatStored(dnam)),
+                    RecordDetailHelpers.Scalar("Critical Damage Multiplier", criticalDamageMultiplier),
+                    RecordDetailHelpers.Scalar("Critical Charge Bonus", criticalChargeBonus),
+                    storedDamageTypes
+                ]),
+                damageTypes,
+                RecordDetailHelpers.Section("References",
+                [
+                    RecordDetailHelpers.Link("Critical Effect", criticalEffect, resolver),
+                    RecordDetailHelpers.Link("Impact Data Set", KeepZero(TopBySignature(tree, "INAM")), resolver)
+                ]),
+                PresentationSection(tree, resolver)
+            ]);
+        }
+
+        var ammo = FormId(ChildByLabel(dnam, "Ammo"));
+        var weaponType = Int(ChildByLabel(dnam, "Animation Type"));
+
+        // CalculateAttackDamage (A 0x14034D060) returns fSecondaryDamage only with no ammo and eType 9 (WEAPON_GUN).
+        // Its ammo is an argument: CalcWeaponDamage passes its own third argument (A 0x14065F058, 0x14065F131), and
+        // the callers that supply it are not traced, so taking it to be this DNAM's ammo (+0) is Inferred.
+        var secondaryDamage = weaponType == 9 && ammo is null
+            ? Float(ChildByLabel(dnam, "Damage - Secondary"))
+            : null;
+
+        return RecordDetailHelpers.Model("WEAP", formId, editorId, displayName,
+        [
+            RecordDetailHelpers.Section("Identity",
+            [
+                RecordDetailHelpers.Scalar("Form ID", $"0x{formId:X8}"),
+                RecordDetailHelpers.Scalar("Editor ID", editorId ?? "(none)"),
+                RecordDetailHelpers.Scalar("Name", displayName ?? "(none)"),
+                RecordDetailHelpers.Scalar("Type",
+                    weaponType is { } type ? Fallout4ProfileFields.WeaponTypeText(type) : null),
+                RecordDetailHelpers.Link("Equipment", equipment, resolver),
+                RecordDetailHelpers.Link("Skill", FormId(ChildByLabel(dnam, "Skill")), resolver)
+            ]),
+            RecordDetailHelpers.Section("Combat",
+            [
+                RecordDetailHelpers.Scalar("Damage",
+                    Int(ChildByLabel(dnam, "Damage - Base"))?.ToString(CultureInfo.InvariantCulture)),
+                RecordDetailHelpers.Scalar("Secondary Damage",
+                    secondaryDamage?.ToString("F1", CultureInfo.InvariantCulture)),
+                RecordDetailHelpers.Scalar("Attack Speed",
+                    Float(ChildByLabel(dnam, "Speed"))?.ToString("F2", CultureInfo.InvariantCulture)),
+                RecordDetailHelpers.Scalar("Clip Size",
+                    Int(ChildByLabel(dnam, "Capacity"))?.ToString(CultureInfo.InvariantCulture)),
+                RecordDetailHelpers.Scalar("Min Range",
+                    Float(ChildByLabel(dnam, "Min Range"))?.ToString("F1", CultureInfo.InvariantCulture)),
+                RecordDetailHelpers.Scalar("Max Range",
+                    Float(ChildByLabel(dnam, "Max Range"))?.ToString("F1", CultureInfo.InvariantCulture)),
+                RecordDetailHelpers.Scalar("Critical Damage Multiplier", criticalDamageMultiplier),
+                RecordDetailHelpers.Scalar("Critical Charge Bonus", criticalChargeBonus)
+            ]),
+            damageTypes,
+            RecordDetailHelpers.Section("Requirements",
+            [
+                RecordDetailHelpers.Scalar("Weight",
+                    Float(ChildByLabel(dnam, "Weight"))?.ToString("F1", CultureInfo.InvariantCulture)),
+                RecordDetailHelpers.Scalar("Value",
+                    Int(ChildByLabel(dnam, "Value"))?.ToString(CultureInfo.InvariantCulture))
+            ]),
+            RecordDetailHelpers.Section("References",
+            [
+                RecordDetailHelpers.Link("Ammo", ammo, resolver),
+                RecordDetailHelpers.Link("Critical Effect", criticalEffect, resolver),
+                RecordDetailHelpers.Link("Impact Data Set", KeepZero(TopBySignature(tree, "INAM")), resolver)
+            ]),
+            PresentationSection(tree, resolver)
+        ]);
+    }
+
+    // The Presentation section, shared by every game's branch (extracted unchanged from Build).
+    private static RecordDetailSection PresentationSection(IReadOnlyList<DecodedNode> tree, FormIdResolver resolver)
+    {
+        var gun = TopByLabel(tree, "Sound - Gun");
+        var modSound = TopByLabel(tree, "Sound - Mod 1");
+        return RecordDetailHelpers.Section("Presentation",
             [
                 RecordDetailHelpers.Scalar("Model", Str(ChildByLabel(TopByLabel(tree, "Model"), "Model FileName"))),
                 RecordDetailHelpers.Scalar("Shell Casing",
@@ -158,10 +285,7 @@ internal sealed class WeaponProfile : IRecordProfile
                 RecordDetailHelpers.Link("Mod Silenced Dist", null, resolver),
                 RecordDetailHelpers.Link("Mod Silenced 2D", KeepZero(TopBySignature(tree, "WMS2")), resolver),
                 RecordDetailHelpers.Scalar("Mod Variants", ModVariants(tree))
-            ])
-        };
-
-        return RecordDetailHelpers.Model("WEAP", formId, editorId, displayName, sections);
+            ]);
     }
 
     // ETYP int → EquipmentType (the typed handler accepts only -1..13).

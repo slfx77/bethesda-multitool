@@ -44,6 +44,32 @@ public class LocalizedStringTablesTests
     }
 
     /// <summary>
+    ///     A .DLSTRINGS or .ILSTRINGS entry whose length word is 0 or 1 is the empty string, as Fallout4.exe's
+    ///     StringFileInfo reader hands back its empty global for a length of 1 or less (NG-LSTRINGS R6). Near misses:
+    ///     before NG-LSTRINGS a length of 0 dropped the entry (id 1 absent), and a literal one-byte read would show
+    ///     "A" for id 3. An entry that runs past the end of the table stays absent.
+    /// </summary>
+    [Fact]
+    public void ParseTable_LengthZeroAndOneEntries_AreEmpty()
+    {
+        var table = LocalizedStringTables.ParseTable(
+            BuildRawTable(
+                (1u, 0u, Array.Empty<byte>()),
+                (2u, 1u, new byte[] { 0x00 }),
+                (3u, 1u, new[] { (byte)'A' }),
+                (4u, 4u, new byte[] { (byte)'a', (byte)'b', (byte)'c', 0x00 }),
+                (5u, 100u, new[] { (byte)'x' })),
+            true);
+
+        Assert.Equal(string.Empty, table[1]);
+        Assert.Equal(string.Empty, table[2]);
+        Assert.Equal(string.Empty, table[3]);
+        Assert.Equal("abc", table[4]);
+        Assert.False(table.ContainsKey(5));
+        Assert.Equal(4, table.Count);
+    }
+
+    /// <summary>
     ///     The Xbox 360 Skyrim master: type <c>4SET</c>, flags big-endian <c>0x00000091</c>, and FULL storing its
     ///     string ID big-endian (WEAP <c>0x00012EB7</c> holds <c>00 00 06 E3</c>, "Iron Sword", in a little-endian
     ///     table). Before 2026-10-14 the plugin was not recognized as localized at all, and had it been, the ID
@@ -147,6 +173,31 @@ public class LocalizedStringTablesTests
         File.WriteAllBytes(Path.Combine(dir, "Strings", "Test_English.STRINGS"),
             BuildTable(false, (0x6E3u, "Iron Sword")));
         return dir;
+    }
+
+    /// <summary>A length-prefixed table whose entries carry the given length word and bytes, verbatim.</summary>
+    private static byte[] BuildRawTable(params (uint Id, uint Length, byte[] Bytes)[] entries)
+    {
+        var data = new List<byte>();
+        var directory = new List<(uint Id, uint Offset)>();
+        foreach (var (id, length, bytes) in entries)
+        {
+            directory.Add((id, (uint)data.Count));
+            data.AddRange(BitConverter.GetBytes(length));
+            data.AddRange(bytes);
+        }
+
+        var result = new List<byte>();
+        result.AddRange(BitConverter.GetBytes((uint)entries.Length));
+        result.AddRange(BitConverter.GetBytes((uint)data.Count));
+        foreach (var (id, offset) in directory)
+        {
+            result.AddRange(BitConverter.GetBytes(id));
+            result.AddRange(BitConverter.GetBytes(offset));
+        }
+
+        result.AddRange(data);
+        return result.ToArray();
     }
 
     private static byte[] BuildTable(bool lengthPrefixed, params (uint Id, string Text)[] entries)
