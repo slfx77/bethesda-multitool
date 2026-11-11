@@ -104,10 +104,15 @@ file before touching its subject, and do not re-derive what it records.
   for a Morrowind NIF. ResolveFile swaps only .tga/.bmp to .dds, tried first. No shape under a RootCollisionNode is
   drawn. Text-key frames are ROUND(float32(t x 15)), half to even.
 - `docs/formats/reference/fallout4-fallout76.md`: Localized strings in record views, Fallout 4 / Fallout 76 / Skyrim;
-  Fallout 4 / Fallout 76 record profiles; Fallout 76 object LOD; Fallout 4 BSLightingShader materials. Do not get
-  wrong: Lstrings read their table by LOADER CLASS, not signature, from the plugin's OWN tables. FO76 takes FO4's
-  layout only where measured unchanged. LOD Matrix44 floats are in FILE order; never pair a LOD copy with a REFR by
-  position. A resolved Fallout 4 .bgsm REPLACES the block's whole texture set: no per-slot block fallback.
+  Fallout 4 / Fallout 76 record profiles; Fallout 76 object LOD; Fallout 4 BSLightingShader materials; Fallout 4 HDR
+  image space. Do not get wrong: Lstrings read their table by LOADER CLASS, not signature, from the plugin's OWN tables.
+  FO76 takes FO4's layout only where measured unchanged. LOD Matrix44 floats are in FILE order; never pair a LOD copy
+  with a REFR by position. A resolved Fallout 4 .bgsm REPLACES the block's whole texture set: no per-slot block
+  fallback.
+- `docs/formats/reference/starfield.md`: Starfield CE2 layered materials; Starfield record layouts. Do not get wrong:
+  Mask bits 31 and 32 of a Starfield.exe technique id before matching; CreationKit's ids differ. A layer's BlendMode
+  ordinal is not a StarfieldMaterialAlphaBlenderMode: never cast. Never emit-all: it rewrites the seven committed
+  schemas. Only the gated types decode; the Fallout 76 layouts fail on 106 keys.
 
 ## Main App CLI Commands (btool)
 
