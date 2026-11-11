@@ -1395,6 +1395,17 @@ video export <file> -o <dir> [--every N]   # Render frames to PNG (VID also writ
 #   read from the code. Open: the refused blends, posters of animated models, other families, the default prop lighting
 #   (it draws dark). Receipts: Multitool.Shared TestOutput/deadline-platform-20261024/bmt-assets-nif-20261027
 #   (the preview) and bmt-model-tiles-20261027.
+#   ⚑ MAP FILES outside an installed game in Explore > Assets (2026-11-11, `d7d77feea`; owner rules 2026-10-27 and
+#   2026-10-28): a map file the 2D pane opens shows only the Open in Map Viewer card (provisional until the 2D load
+#   finishes; a file it cannot open keeps its own preview). Exception: an Arena .MIF level or compressed .RMD
+#   wilderness block keeps its 3D preview with the compact button; one the probes do not build (a raw city quarter, a
+#   failed assembly) shows the card (or the no-preview line once the 2D pane refuses it) and is not re-probed while
+#   selected. Inside an install nothing changes (a world entry's file is a card). Code:
+#   Core/AssetBrowse/AssetPreviewRouting.cs (KeepsArenaLevelPreview, WhenProbesDecline, AfterReresolve, RoutesAgain),
+#   AssetLevel2DOpenStates.cs, AssetMapTarget.cs; App/Tabs/AssetBrowser/AssetBrowserTab.Preview.cs (ShowNoPreview,
+#   ShowMapTarget, RefreshMapTarget). Qualified by the foundation: both builds, 155 focused and nine original-game
+#   cases, and START.MIF's textured top-view export; the card, the first draw and rapid replacement are not yet
+#   checked in the GUI, and a failure-retention defect in map disposal and source close found in review stays open.
 audio decode <file> -o <dir>               # Decode classic audio to WAV
 audio decode <archive> --all -o <dir>      #   ...or every supported file in an archive (-e for one)
 audio info <file> [-e <entry>]             # Sample rate, depth, duration, loop/text metadata
