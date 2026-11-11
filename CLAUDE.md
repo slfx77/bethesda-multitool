@@ -564,6 +564,16 @@ These have been thoroughly investigated. Do not spend time re-researching them:
   three DNAM quests, ARMO DATA/FNAM, ACBS, CRDT) and otherwise shows what is stored (QUST DATA and DAMA as hex, the
   170-byte WEAP DNAM as "Data (stored)"). Bucket B: Fallout4ProfileRetailTests. Qualified by the foundation with the
   localized strings above (2026-11-11, `007a3f02c`); not yet checked in the GUI.
+- **Fallout 76 object LOD** (2026-10-29, `88f7cefb9`; docs/formats/fallout76-object-lod-20261029.md holds the layouts,
+  counts and open items; data Measured and independently verified; selection Read and Emulated in Fallout 4 1.10.155,
+  Inferred for Fallout 76). Blocks are named by their SW cell aligned to the .lod ORIGIN, not cell 0. ⚠ Read a
+  Matrix44's 16 floats in FILE order (nif.xml's names are column-major); world = node translation + m[12..14], m[15] the
+  REFR scale; resource-ID hashes are CRC-32, initial 0, NO final complement; the selection runs in float32. ⛔ Never pair
+  a copy with a REFR by nearest position. BMT: Core/WorldData/ObjectLod, `world lod`, and NifDistantObjectInstances (the
+  model reader expands a .bto through retained mesh companions). ⚠ GLB and Blender exports of an expanded model fail on
+  signed BC5 normals; no native Assets or world LOD drawing; texture-array binding open. Bucket B: ObjectLodRetailTests,
+  NifDistantObjectInstancesRetailTests. Qualified by the foundation (2026-11-11): both builds, 165 focused and 8
+  original-archive cases; not yet checked in the GUI.
 
 ## Main App CLI Commands (btool)
 
@@ -579,7 +589,7 @@ list <file> [-t TYPE] [-f FILTER]      # Browse reconstructed records
 show <file> <formid-or-editorid>       # Inspect record detail (NPC, quest, etc.)
 diff <fileA> <fileB> [-t TYPE] [-f ID] # Compare records between any two files
 analyze <file>                         # Analyze memory dump structure
-world <markers|cell|persistent|heightmap|preview> <file>  # World/terrain analysis (subcommands only)
+world <markers|cell|persistent|heightmap|preview|lod> <file>  # World/terrain analysis (subcommands only)
 world preview <plugin> -w <world> --x X --y Y -o <new.png>  # Windowless CPU 2D terrain PNG (`6389af243`):
                                        #   --size 1..32 cells a side (default 8) from cell (X, Y), 33 px a cell, north
                                        #   up, cropped to the visible terrain (with the water on, also to the hidden
@@ -589,6 +599,11 @@ world preview <plugin> -w <world> --x X --y Y -o <new.png>  # Windowless CPU 2D 
                                        #   --load-order. -w is an EXACT EditorID or hex FormID
                                        #   (plugin:FormID with --load-order), never a substring or a default world; a
                                        #   new .png only, never overwritten. Exit 0, 1, 130 canceled.
+world lod <data-folder-or-file> -w <world> [--x X --y Y] [--json] [-o <new.json>]  # Object LOD census (`88f7cefb9`)
+                                       #   from mesh archives only, no plugin: .lod grid, blocks per archive and level,
+                                       #   refused names, orphans, instanced blocks decoded; --x/--y: the selection at
+                                       #   that cell's center (Fallout 4 float32 rule, m = 1). -w exact EditorID; -o new
+                                       #   file only. Exit 0, 1 (bad argument, no .lod, a block not read), 130 canceled.
 
 # ESM commands
 esm <file>                      # Default ESM analysis
