@@ -53,15 +53,25 @@ public class AnalysisSubTabPolicyTests
     }
 
     /// <summary>
-    ///     A dump gets the full surface: every enum value, exactly once, in declaration
-    ///     (= display) order.
+    ///     A dump gets the full surface in display order, with authored diagrams beside plugin dialogue.
     /// </summary>
     [Fact]
     public void VisibleFor_Minidump_ShowsEveryTabOnceInDisplayOrder()
     {
-        Assert.Equal(
-            Enum.GetValues<AnalysisSubTab>(),
-            AnalysisSubTabPolicy.VisibleFor(AnalysisFileType.Minidump));
+        AnalysisSubTab[] expected =
+        [
+            AnalysisSubTab.Summary,
+            AnalysisSubTab.Records,
+            AnalysisSubTab.World,
+            AnalysisSubTab.Dialogue,
+            AnalysisSubTab.DialogueViews,
+            AnalysisSubTab.Actors,
+            AnalysisSubTab.Reports,
+            AnalysisSubTab.RawView,
+            AnalysisSubTab.Coverage
+        ];
+        Assert.Equal(expected, AnalysisSubTabPolicy.VisibleFor(AnalysisFileType.Minidump));
+        Assert.Equal(Enum.GetValues<AnalysisSubTab>().Length, expected.Length);
     }
 
     /// <summary>
@@ -79,6 +89,7 @@ public class AnalysisSubTabPolicyTests
             AnalysisSubTab.Records,
             AnalysisSubTab.World,
             AnalysisSubTab.Dialogue,
+            AnalysisSubTab.DialogueViews,
             AnalysisSubTab.Actors,
             AnalysisSubTab.Reports
         ];
@@ -103,8 +114,8 @@ public class AnalysisSubTabPolicyTests
     }
 
     /// <summary>
-    ///     A classic install supplies records, dialogue, and actors. World stays excluded because
-    ///     its views require ESM-shaped WorldViewData with per-cell heightmaps.
+    ///     A classic install supplies records, dialogue, and actors while retaining the independent diagram picker.
+    ///     World stays excluded because its views require ESM-shaped WorldViewData with per-cell heightmaps.
     /// </summary>
     [Fact]
     public void VisibleFor_ClassicGameData_ShowsSummaryRecordsDialogueAndActors()
@@ -114,6 +125,7 @@ public class AnalysisSubTabPolicyTests
             AnalysisSubTab.Summary,
             AnalysisSubTab.Records,
             AnalysisSubTab.Dialogue,
+            AnalysisSubTab.DialogueViews,
             AnalysisSubTab.Actors
         ];
 

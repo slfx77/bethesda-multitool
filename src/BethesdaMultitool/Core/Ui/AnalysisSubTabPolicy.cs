@@ -3,8 +3,8 @@ using BethesdaMultitool.Core.Analysis;
 namespace BethesdaMultitool.Core.Ui;
 
 /// <summary>
-///     A sub-tab of the Single File Analysis tab. Values mirror <c>SingleFileTab</c>'s TabView
-///     items in display order.
+///     A sub-tab of the Single File Analysis tab. Display order is supplied by
+///     <see cref="AnalysisSubTabPolicy" /> independently of these stable identifiers.
 /// </summary>
 public enum AnalysisSubTab
 {
@@ -30,7 +30,10 @@ public enum AnalysisSubTab
     RawView,
 
     /// <summary>DMP gap-coverage analysis.</summary>
-    Coverage
+    Coverage,
+
+    /// <summary>Optional authored Creation Kit diagrams, independent of plugin-derived dialogue.</summary>
+    DialogueViews
 }
 
 /// <summary>
@@ -52,6 +55,7 @@ public static class AnalysisSubTabPolicy
         AnalysisSubTab.Records,
         AnalysisSubTab.World,
         AnalysisSubTab.Dialogue,
+        AnalysisSubTab.DialogueViews,
         AnalysisSubTab.Actors,
         AnalysisSubTab.Reports,
         AnalysisSubTab.RawView,
@@ -69,6 +73,7 @@ public static class AnalysisSubTabPolicy
         AnalysisSubTab.Records,
         AnalysisSubTab.World,
         AnalysisSubTab.Dialogue,
+        AnalysisSubTab.DialogueViews,
         AnalysisSubTab.Actors,
         AnalysisSubTab.Reports
     ];
@@ -90,6 +95,9 @@ public static class AnalysisSubTabPolicy
         // already degrades to a "no dialogue data" message rather than an empty tree — a visible
         // "nothing here" is better than hiding a tab that works for two of the games.
         AnalysisSubTab.Dialogue,
+
+        // The optional sidecar remains usable independently of synthesized plugin dialogue.
+        AnalysisSubTab.DialogueViews,
 
         // Actors is offered because the tab now carries a dedicated classic list beside its ESM
         // browser, fed by ClassicActorList — the browser itself needs raw records plus a meshes

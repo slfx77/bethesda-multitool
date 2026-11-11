@@ -24,9 +24,11 @@ public sealed partial class DialogueViewsControl : UserControl
     private int _generation;
     private CancellationTokenSource? _loading;
 
-    /// <summary>Creates a sidecar picker and zoomable diagram view.</summary>
+    /// <summary>Creates a sidecar picker and a zoomable diagram view that fills its containing tab.</summary>
     public DialogueViewsControl()
     {
+        HorizontalContentAlignment = HorizontalAlignment.Stretch;
+        VerticalContentAlignment = VerticalAlignment.Stretch;
         RuntimeLocalization.Set(_open, ContentControl.ContentProperty, "DialogueViews_Open");
         RuntimeLocalization.Set(_folder, ContentControl.ContentProperty, "DialogueViews_Folder");
         RuntimeLocalization.Set(_status, TextBlock.TextProperty, "DialogueViews_Description");
@@ -39,7 +41,7 @@ public sealed partial class DialogueViewsControl : UserControl
         _documents.SelectionChanged += Documents_SelectionChanged;
         _scroll = new ScrollViewer
         {
-            Content = _canvas, Height = 340, ZoomMode = ZoomMode.Enabled, MinZoomFactor = 0.1f, MaxZoomFactor = 4,
+            Content = _canvas, ZoomMode = ZoomMode.Enabled, MinZoomFactor = 0.1f, MaxZoomFactor = 4,
             HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
             HorizontalScrollMode = ScrollMode.Enabled, VerticalScrollMode = ScrollMode.Enabled,
             Visibility = Visibility.Collapsed
@@ -48,17 +50,16 @@ public sealed partial class DialogueViewsControl : UserControl
         tools.Children.Add(_open);
         tools.Children.Add(_folder);
         tools.Children.Add(_documents);
-        var body = new StackPanel { Spacing = 8 };
+        var body = new Grid { RowSpacing = 8 };
+        body.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        body.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        body.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+        Grid.SetRow(_status, 1);
+        Grid.SetRow(_scroll, 2);
         body.Children.Add(tools);
         body.Children.Add(_status);
         body.Children.Add(_scroll);
-        var expander = new Expander
-        {
-            Content = body,
-            HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch
-        };
-        RuntimeLocalization.Set(expander, Expander.HeaderProperty, "DialogueViews_Title");
-        Content = expander;
+        Content = body;
         Unloaded += OnUnloaded;
     }
 

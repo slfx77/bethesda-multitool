@@ -1092,11 +1092,11 @@
   <data name="ActorInventory_Seed.Header" xml:space="preserve"><value>Inventory preview seed</value></data>
   <data name="ActorInventory_Seed.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Inventory preview seed</value></data>
   <data name="ActorInventory_Generate.Content" xml:space="preserve"><value>Generate preview</value></data>
-  <data name="ActorInventory_AuthoredButton.Content" xml:space="preserve"><value>Show authored inventory</value></data>
+  <data name="ActorInventory_AuthoredButton.Content" xml:space="preserve"><value>Show authored</value></data>
   <data name="ActorInventory_Assumptions.Header" xml:space="preserve"><value>Inventory rules</value></data>
   <data name="ActorInventory_AssumptionsText.Text" xml:space="preserve"><value>Lists use the entered level and authored tiers; Use All ignores level. Chance uses parsed globals. Seed and entry order make results repeatable. The active preview policy controls ownership and outfit handling. No actor scaling, scripts, game randomness, live equipment decisions or game-setting cutoffs. Batch export: Authored only.</value></data>
-  <data name="ActorInventory_ModeAuthored" xml:space="preserve"><value>Inventory declarations and eligible leveled candidates. Select Generate preview to apply an explicit seed.</value></data>
-  <data name="ActorInventory_ModeGenerated" xml:space="preserve"><value>Generated seed {0}, preview level {1}: {2} concrete item stacks.</value></data>
+  <data name="ActorInventory_ModeAuthored" xml:space="preserve"><value>Declared inventory and eligible leveled items</value></data>
+  <data name="ActorInventory_ModeGenerated" xml:space="preserve"><value>Preview: seed {0}, level {1}, {2} stacks</value></data>
   <data name="ActorInventory_SeedRequired" xml:space="preserve"><value>Enter a whole-number seed from 0 through 4294967295.</value></data>
   <data name="ActorInventory_GenerationFailed" xml:space="preserve"><value>Inventory generation failed: {0}</value></data>
   <data name="ActorInventory_BatchUnavailable" xml:space="preserve"><value>Show authored inventory before a batch export. This preview applies only to the selected actor.</value></data>
@@ -1549,10 +1549,10 @@ Creature type: {3}</value></data>
   <data name="DialogueSpeech_SkyrimUnsupported" xml:space="preserve"><value>Speaking-actor preview is not supported for this game and audio format. FUZ audio uses the installed Windows codecs; its embedded LIP can be inspected separately.</value></data>
   <data name="ActorInventory_SkyrimAuthoredOnly" xml:space="preserve"><value>Authored Skyrim fields and nested inventory declarations only. List entries retain their individual counts and levels; none are selected or rolled. Template inheritance, evaluated levels, runtime statistics and seeded inventory are not evaluated here.</value></data>
   <data name="ActorInventory_SkyrimPreviewLoading" xml:space="preserve"><value>Preparing the BMT inventory and default outfit preview for the selected source…</value></data>
-  <data name="ActorInventory_ModeSkyrimPreviewPending" xml:space="preserve"><value>Preparing a Skyrim BMT tool preview…</value></data>
-  <data name="ActorInventory_ModeSkyrimPreviewLevelRequired" xml:space="preserve"><value>The BMT tool preview is paused until a valid whole-number level is supplied. Show authored returns to authored mode.</value></data>
-  <data name="ActorInventory_ModeSkyrimPreviewUnavailable" xml:space="preserve"><value>The BMT tool preview is unavailable. Show authored to restore the authored preview and file actions.</value></data>
-  <data name="ActorInventory_ModeSkyrimGenerated" xml:space="preserve"><value>BMT tool preview, seed {0}, explicit level {1}: {2} inventory stacks and {3} default outfit stacks. Game randomness, template inheritance and live equipment decisions are not reproduced.</value></data>
+  <data name="ActorInventory_ModeSkyrimPreviewPending" xml:space="preserve"><value>Preparing preview…</value></data>
+  <data name="ActorInventory_ModeSkyrimPreviewLevelRequired" xml:space="preserve"><value>Enter a whole-number preview level.</value></data>
+  <data name="ActorInventory_ModeSkyrimPreviewUnavailable" xml:space="preserve"><value>Preview unavailable. Select Show authored to return.</value></data>
+  <data name="ActorInventory_ModeSkyrimGenerated" xml:space="preserve"><value>Preview: seed {0}, level {1}, {2} inventory stacks, {3} outfit stacks</value></data>
   <data name="ActorInventory_SkyrimPreviewPolicy" xml:space="preserve"><value>BMT tool policy: inventory and default outfit share one seeded draw sequence. Rendered armor uses one copy per positive-count concrete outfit item. This is not the game's random state or equipment decision.</value></data>
   <data name="ActorInventory_DeclarationGroup_Inventory" xml:space="preserve"><value>Inventory declaration</value></data>
   <data name="ActorInventory_DeclarationGroup_DefaultOutfit" xml:space="preserve"><value>Default outfit declaration</value></data>
@@ -1582,7 +1582,7 @@ Creature type: {3}</value></data>
   <data name="ActorInventory_SchemaInventoryIncomplete" xml:space="preserve"><value>Some authored inventory declarations are incomplete or cannot be mapped to the selected source namespace. They are omitted; other rows remain authored declarations.</value></data>
   <data name="ActorInventory_SchemaLoading" xml:space="preserve"><value>Reading the selected actor's authored fields…</value></data>
   <data name="ActorInventory_SchemaReadFailed" xml:space="preserve"><value>The selected actor's details could not be read: {0}</value></data>
-  <data name="ActorInventory_ModeSkyrimAuthored" xml:space="preserve"><value>Skyrim authored declarations; no template resolution, level evaluation or random generation.</value></data>
+  <data name="ActorInventory_ModeSkyrimAuthored" xml:space="preserve"><value>Declared inventory</value></data>
   <data name="ActorDetails_SchemaField" xml:space="preserve"><value>{0}: {1}</value></data>
   <data name="ActorDetails_DefiningPlugin" xml:space="preserve"><value>Defining plugin</value></data>
   <data name="ActorDetails_WinningPlugin" xml:space="preserve"><value>Winning plugin</value></data>
@@ -1634,7 +1634,7 @@ Creature type: {3}</value></data>
   <data name="ActorStat_SkyrimSkillOffset_Enchanting" xml:space="preserve"><value>Enchanting skill offset (stored unsigned)</value></data>
   <data name="ActorStat_SkyrimFarModelDistance" xml:space="preserve"><value>Authored far-away model distance</value></data>
   <data name="ActorStat_SkyrimGearedWeapons" xml:space="preserve"><value>Authored geared-up weapons</value></data>
-  <data name="ActorInventory_ModeSkyrimTemplates" xml:space="preserve"><value>Original Skyrim direct-NPC statistics and inventory groups, with their source records. Runtime statistics and game random selection remain unevaluated.</value></data>
+  <data name="ActorInventory_ModeSkyrimTemplates" xml:space="preserve"><value>Declared inventory, including templates</value></data>
   <data name="ActorInventory_SkyrimDirectNpcTemplates" xml:space="preserve"><value>Direct NPC templates supply the displayed statistics and inventory groups. Authored DNAM health, magicka and stamina remain separate; preview draws use the labelled BMT policy.</value></data>
   <data name="ActorInventory_SkyrimTemplateGroupsUnsupported" xml:space="preserve"><value>This template chain requests other Skyrim groups that BMT has not implemented. Its known groups remain inspectable; generated equipment is withheld.</value></data>
   <data name="ActorInventory_SkyrimLeveledTemplateUnsupported" xml:space="preserve"><value>This Skyrim template requires a leveled actor selection. BMT has not chosen an actor or applied a default-actor fallback.</value></data>
@@ -2671,7 +2671,7 @@ Creature type: {3}</value></data>
   <data name="Cli_AnimationStepsSelection" xml:space="preserve"><value>Authored idle selection: {0}</value></data>
   <data name="Cli_AnimationStepsExclusions" xml:space="preserve"><value>Bounded selected-idle replay only, not full AI/gameplay simulation. Exclusions: {0}</value></data>
   <data name="Viewer_NeutralPoseClip" xml:space="preserve"><value>Neutral pose</value></data>
-  <data name="Viewer_LoadAnimation.Content" xml:space="preserve"><value>Load animation…</value></data>
+  <data name="Viewer_LoadAnimation.Content" xml:space="preserve"><value>Browse…</value></data>
   <data name="Viewer_AnimationSelectionLabel.Text" xml:space="preserve"><value>Animation</value></data>
   <data name="Viewer_AnimationClip.PlaceholderText" xml:space="preserve"><value>Select animation</value></data>
   <data name="Viewer_AnimationClip.AutomationProperties.Name" xml:space="preserve"><value>Animation clip</value></data>
@@ -2685,19 +2685,19 @@ Creature type: {3}</value></data>
   <data name="Viewer_NoAnimationLoaded" xml:space="preserve"><value>No animation clip loaded</value></data>
   <data name="Viewer_NeutralPoseSpeechUnavailable" xml:space="preserve"><value>Neutral animation is unavailable during speech playback.</value></data>
   <data name="Viewer_AnimationSelectionUnavailable" xml:space="preserve"><value>This animation is unavailable with the current preview. The previous selection is retained.</value></data>
-  <data name="Viewer_LoadAnimation.AutomationProperties.Name" xml:space="preserve"><value>Load animation</value></data>
-  <data name="Viewer_LoadAnimation.ToolTipService.ToolTip" xml:space="preserve"><value>Choose an animation source for this preview</value></data>
+  <data name="Viewer_LoadAnimation.AutomationProperties.Name" xml:space="preserve"><value>Browse animations</value></data>
+  <data name="Viewer_LoadAnimation.ToolTipService.ToolTip" xml:space="preserve"><value>Browse animations</value></data>
   <data name="Viewer_LoadKf.Text" xml:space="preserve"><value>Load KF…</value></data>
   <data name="Viewer_LoadKf.AutomationProperties.Name" xml:space="preserve"><value>Load KF animation</value></data>
   <data name="Viewer_LoadHavok.Text" xml:space="preserve"><value>Select Skyrim HKX…</value></data>
   <data name="Viewer_LoadHavok.AutomationProperties.Name" xml:space="preserve"><value>Select original Skyrim animation and skeleton</value></data>
-  <data name="Viewer_HavokAnimationPath.Header" xml:space="preserve"><value>Animation path in opened sources</value></data>
-  <data name="Viewer_HavokAnimationPath.AutomationProperties.Name" xml:space="preserve"><value>Animation path in opened sources</value></data>
-  <data name="Viewer_HavokSkeletonPath.Header" xml:space="preserve"><value>Skeleton path in opened sources</value></data>
-  <data name="Viewer_HavokSkeletonPath.AutomationProperties.Name" xml:space="preserve"><value>Skeleton path in opened sources</value></data>
-  <data name="Viewer_HavokSelectionDialog.Title" xml:space="preserve"><value>Select original Skyrim animation</value></data>
-  <data name="Viewer_HavokSelectionDialog.PrimaryButtonText" xml:space="preserve"><value>Load animation</value></data>
-  <data name="Viewer_HavokSelectionDialog.SecondaryButtonText" xml:space="preserve"><value>Clear selection</value></data>
+  <data name="Viewer_HavokAnimationPath.Header" xml:space="preserve"><value>Animation path</value></data>
+  <data name="Viewer_HavokAnimationPath.AutomationProperties.Name" xml:space="preserve"><value>Animation path</value></data>
+  <data name="Viewer_HavokSkeletonPath.Header" xml:space="preserve"><value>Skeleton path</value></data>
+  <data name="Viewer_HavokSkeletonPath.AutomationProperties.Name" xml:space="preserve"><value>Skeleton path</value></data>
+  <data name="Viewer_HavokSelectionDialog.Title" xml:space="preserve"><value>Animations</value></data>
+  <data name="Viewer_HavokSelectionDialog.PrimaryButtonText" xml:space="preserve"><value>Load</value></data>
+  <data name="Viewer_HavokSelectionDialog.SecondaryButtonText" xml:space="preserve"><value>Clear</value></data>
   <data name="Viewer_HavokSelectionHelp" xml:space="preserve"><value>Enter the animation and matching skeleton paths from the opened sources. This affects the preview only; exports and thumbnails are unchanged.</value></data>
   <data name="Viewer_HavokUnsupported" xml:space="preserve"><value>Select a full original Skyrim NPC with Full Body and Idle Pose enabled, and provide both animation and skeleton paths.</value></data>
   <data name="Viewer_HavokNativeRequired" xml:space="preserve"><value>The renderer cannot display this animation. Your previous preview is kept when available.</value></data>
@@ -2803,4 +2803,17 @@ SHA-256 {4}</value></data>
   <data name="DialogueSpeech_HeadSettingsRequired" xml:space="preserve"><value>Apply a valid INI file or use the original defaults to resume the actor preview. Audio remains available.</value></data>
   <data name="DialogueSpeech_HeadSettingsReady" xml:space="preserve"><value>Facial and head motion follow the audio controls ({0} updates/s; original speech delay {1:F3} s). Head motion uses the selected INI settings shown in Source details.
 {2}</value></data>
+  <data name="ActorInventory_ColumnItem.Text" xml:space="preserve"><value>Item</value></data>
+  <data name="ActorInventory_ColumnCount.Text" xml:space="preserve"><value>Count</value></data>
+  <data name="ActorInventory_ColumnPlugin.Text" xml:space="preserve"><value>Plugin</value></data>
+  <data name="ActorInventory_PreviewOptions.Header" xml:space="preserve"><value>Preview generation</value></data>
+  <data name="Tab_DialogueViews.Header" xml:space="preserve"><value>Dialogue Views</value></data>
+  <data name="Tab_DialogueViews.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Dialogue Views</value></data>
+  <data name="Viewer_AnimationSearch.PlaceholderText" xml:space="preserve"><value>Search animations</value></data>
+  <data name="Viewer_AnimationSearch.AutomationProperties.Name" xml:space="preserve"><value>Search animations</value></data>
+  <data name="Viewer_AnimationManualPaths.Header" xml:space="preserve"><value>Enter paths</value></data>
+  <data name="Viewer_AnimationManualPaths.AutomationProperties.Name" xml:space="preserve"><value>Enter animation paths</value></data>
+  <data name="Viewer_AnimationDiscovering" xml:space="preserve"><value>Finding animations…</value></data>
+  <data name="Viewer_AnimationNoMatches" xml:space="preserve"><value>No animations found.</value></data>
+  <data name="Viewer_AnimationDiscoveryUnavailable" xml:space="preserve"><value>No discovered animations available.</value></data>
 </root>

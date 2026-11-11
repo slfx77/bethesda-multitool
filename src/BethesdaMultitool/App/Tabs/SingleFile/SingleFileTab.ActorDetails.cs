@@ -267,9 +267,11 @@ public sealed partial class SingleFileTab
     private void ApplyActorDetailsText(ActorInspection? detail)
     {
         ActorStatisticsList.ItemsSource = ActorStatisticRows(detail);
-        ActorInventoryList.ItemsSource = detail?.Inventory.Select(ToInventoryRow).ToList();
-        ActorInventoryEmpty.Visibility = detail?.Inventory.Count > 0 ? Visibility.Collapsed : Visibility.Visible;
-        if (detail?.InventoryNotice is { } notice)
+        var inventoryRows = ActorInventoryRows(detail);
+        ActorInventoryList.ItemsSource = inventoryRows;
+        ActorInventoryEmpty.Visibility = inventoryRows.Count > 0 ? Visibility.Collapsed : Visibility.Visible;
+        if (detail?.InventoryNotice is { } notice &&
+            notice is not ("SkyrimAuthoredOnly" or "SkyrimDirectNpcTemplates" or "SkyrimPreviewPolicy"))
             RuntimeLocalization.SetText(ActorInventoryNotice, "ActorInventory_" + notice);
         else RuntimeLocalization.SetRaw(ActorInventoryNotice, TextBlock.TextProperty, string.Empty);
         if (detail?.Generation is { Notices.Count: > 0 } generated)
@@ -299,7 +301,9 @@ public sealed partial class SingleFileTab
     {
         if (_actorDisplayedInspection is null || ActorStatisticsList is null || ActorInventoryList is null) return;
         ActorStatisticsList.ItemsSource = ActorStatisticRows(_actorDisplayedInspection);
-        ActorInventoryList.ItemsSource = _actorDisplayedInspection.Inventory.Select(ToInventoryRow).ToList();
+        var inventoryRows = ActorInventoryRows(_actorDisplayedInspection);
+        ActorInventoryList.ItemsSource = inventoryRows;
+        ActorInventoryEmpty.Visibility = inventoryRows.Count > 0 ? Visibility.Collapsed : Visibility.Visible;
     }
 
     private List<KeyValuePair<string, string>> ActorStatisticRows(ActorInspection? detail)
@@ -445,48 +449,43 @@ public sealed partial class SingleFileTab
         }
     }
 
-    /// <summary>Formats candidate and source metadata without implying that a random roll has occurred.</summary>
-    private static ActorInventoryRow ToInventoryRow(ActorInventoryEntry entry)
+    /// <summary>Projects declarations or actual generated stacks without presenting calculation trace rows as items.</summary>
+    /// <param name="detail">The captured inspection whose generation, if present, owns the successful output.</param>
+    /// <returns>Localized rows in declaration order, or inventory followed by default-outfit output order.</returns>
+    private static List<ActorInventoryRow> ActorInventoryRows(ActorInspection? detail)
     {
-        var title = $"{new string(' ', entry.Depth * 2)}{entry.Name} (0x{entry.ItemFormId:X8})";
-        var parts = new List<string>
+        if (detail is null) return [];
+        if (detail.Generation is not { } generation) return detail.Inventory.Select(ToInventoryRow).ToList();
+
+        // Names and winning plugins describe the selected item record. Repeated trace occurrences
+        // share that identity; their declaration counts and success/failure statuses are not output.
+        var references = new Dictionary<uint, ActorInventoryEntry>();
+        foreach (var entry in detail.Inventory) references.TryAdd(entry.ItemFormId, entry);
+        var rows = new List<ActorInventoryRow>();
+        foreach (var item in generation.Items.Concat(generation.DefaultOutfitItems ?? []))
         {
-            Strings.Get("ActorInventory_" + entry.Status),
-            Strings.GetFormat("ActorInventory_Count", entry.Count),
-            Strings.GetFormat("ActorInventory_Source", $"0x{entry.SourceActor:X8}")
-        };
-        if (entry.DeclarationGroup is { } group) parts.Add(Strings.Get("ActorInventory_DeclarationGroup_" + group));
-        if (entry.RequiredLevel is { } level) parts.Add(Strings.GetFormat("ActorInventory_Level", level));
-        if (entry.ChanceNone is { } chance) parts.Add(Strings.GetFormat("ActorInventory_Chance", chance));
-        if (entry.ResolvedChanceNone is { } resolvedChance) parts.Add(Strings.GetFormat("ActorInventory_ResolvedChance", resolvedChance));
-        if (entry.Flags is { } flags) parts.Add(Strings.GetFormat("ActorInventory_Flags", $"0x{flags:X2}"));
-        if (entry.GlobalFormId is { } global) parts.Add(Strings.GetFormat("ActorInventory_Global", $"0x{global:X8}"));
-        if (entry.OwnerFormId is { } owner) parts.Add(Strings.GetFormat("ActorInventory_Owner", $"0x{owner:X8}"));
-        if (entry.ItemCondition is { } condition) parts.Add(Strings.GetFormat("ActorInventory_Condition", condition));
-        if (entry.DeclaringRecordFormId is { } declaring)
-        {
-            parts.Add(Strings.GetFormat("ActorInventory_DeclaringRecord", $"0x{declaring:X8}",
-                entry.DeclaringRecordPlugin ?? Strings.Get("ActorInventory_UnknownProvenance")));
+            var reference = references.GetValueOrDefault(item.ItemFormId);
+            rows.Add(new ActorInventoryRow(item.ItemFormId,
+                reference?.Name ?? $"0x{item.ItemFormId:X8}",
+                item.Count.ToString(System.Globalization.CultureInfo.CurrentCulture),
+                InventoryPluginName(reference?.ItemWinningPlugin)));
         }
-        if (entry.OwnershipRawValue is { } rawOwnership)
-            parts.Add(Strings.GetFormat("ActorInventory_OwnershipRaw", $"0x{rawOwnership:X8}"));
-        if (entry.OwnerFormId is null && entry.OwnershipRawOwnerFormId is { } rawOwner)
-            parts.Add(Strings.GetFormat("ActorInventory_UnmappedOwner", $"0x{rawOwner:X8}"));
-        if (entry.OwnershipGlobalFormId is { } ownershipGlobal)
-            parts.Add(Strings.GetFormat("ActorInventory_OwnershipGlobal", $"0x{ownershipGlobal:X8}"));
-        if (entry.OwnershipRequiredRank is { } rank) parts.Add(Strings.GetFormat("ActorInventory_OwnershipRank", rank));
-        if (entry.DeclaredGlobalValue is { } globalValue)
-            parts.Add(Strings.GetFormat("ActorInventory_DeclaredGlobal", globalValue,
-                entry.GlobalWinningPlugin ?? Strings.Get("ActorInventory_UnknownProvenance")));
-        foreach (var issue in entry.InspectionIssues) parts.Add(Strings.Get("ActorInventory_" + issue));
-        parts.Add(Strings.GetFormat("ActorInventory_SourcePlugin",
-            entry.SourceActorPlugin ?? Strings.Get("ActorInventory_UnknownProvenance")));
-        parts.Add(Strings.GetFormat("ActorInventory_ItemDefiningPlugin",
-            entry.ItemDefiningPlugin ?? Strings.Get("ActorInventory_UnknownProvenance")));
-        parts.Add(Strings.GetFormat("ActorInventory_ItemWinningPlugin",
-            entry.ItemWinningPlugin ?? Strings.Get("ActorInventory_UnknownProvenance")));
-        return new ActorInventoryRow(entry.ItemFormId, title, string.Join(" | ", parts));
+        return rows;
     }
+
+    /// <summary>Formats compact authored columns without replacing unknown winners with declaration sources.</summary>
+    private static ActorInventoryRow ToInventoryRow(ActorInventoryEntry entry) => new(
+        entry.ItemFormId,
+        $"{new string(' ', entry.Depth * 2)}{entry.Name}",
+        entry.Count.ToString(System.Globalization.CultureInfo.CurrentCulture),
+        InventoryPluginName(entry.ItemWinningPlugin));
+
+    /// <summary>Displays the exact winning filename when known, without substituting a defining or declaring plugin.</summary>
+    /// <param name="winningPlugin">The captured physical item's winning plugin, or null when unproved.</param>
+    /// <returns>The winning filename or the localized unknown-provenance label.</returns>
+    private static string InventoryPluginName(string? winningPlugin) => winningPlugin is not null
+        ? Path.GetFileName(winningPlugin)
+        : Strings.Get("ActorInventory_UnknownProvenance");
 
     /// <summary>Opens the selected inventory reference in the existing record browser.</summary>
     private void ActorInventoryReference_Click(object sender, RoutedEventArgs args)

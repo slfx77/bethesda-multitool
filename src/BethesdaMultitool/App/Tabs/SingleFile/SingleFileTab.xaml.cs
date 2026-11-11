@@ -330,6 +330,7 @@ public sealed partial class SingleFileTab : UserControl, IDisposable, IAsyncDisp
         AnalysisSubTab.Records => DataBrowserTab,
         AnalysisSubTab.World => WorldMapTab,
         AnalysisSubTab.Dialogue => DialogueViewerTab,
+        AnalysisSubTab.DialogueViews => DialogueViewsTab,
         AnalysisSubTab.Actors => NpcBrowserTab,
         AnalysisSubTab.Reports => ReportsTab,
         AnalysisSubTab.RawView => RawViewTab,
@@ -345,6 +346,7 @@ public sealed partial class SingleFileTab : UserControl, IDisposable, IAsyncDisp
         if (ReferenceEquals(item, DataBrowserTab)) return AnalysisSubTab.Records;
         if (ReferenceEquals(item, WorldMapTab)) return AnalysisSubTab.World;
         if (ReferenceEquals(item, DialogueViewerTab)) return AnalysisSubTab.Dialogue;
+        if (ReferenceEquals(item, DialogueViewsTab)) return AnalysisSubTab.DialogueViews;
         if (ReferenceEquals(item, NpcBrowserTab)) return AnalysisSubTab.Actors;
         if (ReferenceEquals(item, ReportsTab)) return AnalysisSubTab.Reports;
         if (ReferenceEquals(item, RawViewTab)) return AnalysisSubTab.RawView;
