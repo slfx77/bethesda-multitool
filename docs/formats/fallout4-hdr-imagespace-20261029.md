@@ -92,8 +92,8 @@ of `MapDisplayColor` and `mainAdapt`) and `bloom.frag.hlsl` (`mainFallout4Lumina
   (`AtmosphereProfile.ImageSpaceBandsUseColorWindows`); a band whose IMSP is 0 or names no held record takes 0x167
   (`AtmosphereProfile.ImageSpaceBandFallbackFormId`), whose SkyScale 0 is drawn as 1 (SA-10). The colors, clouds and
   stars widen by the same GMST (`UsesAuthoredDaytimeColorExtension`). The world view reads Fallout4.esm's GMSTs, its
-  sun and moon GMSTs included, only with the RecordParser schema bridge for Fallout 4 (applied with or after the
-  SF-SCHEMA package); without it `fDaytimeColorExtension` is not found and Fallout 4 widens by the exe's 0.5 h.
+  sun and moon GMSTs included, through the RecordParser schema bridge for Fallout 4 (`575b80b96`); without the GMST
+  `fDaytimeColorExtension`, Fallout 4 widens by the exe's 0.5 h.
 
 ### 4.1 Expected values
 

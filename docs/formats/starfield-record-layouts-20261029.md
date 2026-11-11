@@ -1,6 +1,6 @@
 # Starfield record layouts from xEdit SF1 (SF-SCHEMA)
 
-Status: landed with the SF-SCHEMA package (commit: filled in by the integrator). Layouts are xEdit's
+Status: landed with the SF-SCHEMA package (commit `575b80b96`). Layouts are xEdit's
 `wbDefinitionsSF1.pas` at checkout e0e529a2 (with `wbDefinitionsCommon.pas` and `wbInterface.pas`), a FORMAT ORACLE:
 every field name, enum and flag below is xEdit's. Nothing was read in Starfield.exe. Evidence:
 `TestOutput/re-wave-20261029-newgen/SF-SCHEMA/` (re/ the investigator, verify/VERDICT.md the independent verifier,
@@ -86,8 +86,9 @@ dotnet run --no-build --project tools/EsmSchemaGen -c Release -- Sample/Referenc
 dotnet run --no-build --project tools/EsmSchemaGen -c Release -- emit Sample/Reference_Code/TES5Edit/Core/wbDefinitionsSF1.pas src/BethesdaMultitool/Core/Formats/Esm/RecordModel/Generated/StarfieldSchema.g.cs StarfieldSchema
 ```
 
-The first prints the coverage line (expected `parsed 202 record(s), 0 failure(s)`; Inferred until run) and the
-unmapped builders; the integrator records both here and in the commit message.
+The first prints the coverage line (expected `parsed 202 record(s), 0 failure(s)`, which Sf1DefinitionsRealFileTests
+asserts; Inferred until a run is recorded) and the unmapped builders; the integrator records both here and in the commit
+message.
 
 ## 4. Decoder rules (SchemaRecordDecoder; entered only when the game is Starfield)
 
@@ -108,8 +109,9 @@ unmapped builders; the integrator records both here and in the commit message.
   exact name compare; the arm index is the 0-based position, which C9's hand decode confirms).
 - R-D5: members match in record order with a cursor: a subrecord goes to the first member at or after the cursor that
   accepts it (a signed member its signature; an array its element's; a struct its signed children and, through unsigned
-  arrays and structs, theirs, never through an unsigned union; a union its variants'). At record level a subrecord no
-  member after the cursor accepts falls back to the first member anywhere that accepts it (SA-3) and is counted
+  arrays and structs, theirs, never through an unsigned union, except a leading union of signature markers, which alone
+  opens its struct (SECH Echo, `575b80b96`); a union its variants'). At record level a subrecord no member after the
+  cursor accepts falls back to the first member anywhere that accepts it (SA-3) and is counted
   OutOfOrder; inside a group it ends the group (GroupEnded is counted when a member after the group's first would have
   taken it before the cursor). Its control is Inferred: Fact 1 prints the order counts and an estimate of the bindings
   that differ from HEAD's map.
@@ -141,7 +143,7 @@ unmapped builders; the integrator records both here and in the commit message.
 - R-G2: a type stays gated only while Fact 1 finds no Unmatched, Leftover or Truncated issue in any record of it in any
   present master. A type that fails is removed with its reason recorded here (owner call 7.4: small types removed;
   DIAL, GMST, LCTN, COBJ or BIOM failing returns the package to its author).
-  Removed at integration: (none recorded yet).
+  Removed at integration: none; the committed gate (`575b80b96`) holds the 115 types above.
 - R-G3: Starfield is schema-primary like FO4 and FO76. The bridge keeps the typed GMSTs (the 3D view reads them) and the
   typed dialogue (quests, topics, lines, tree), because `DialogueExtractors.For(Starfield)` throws; the schema parser
   does not call the extractor for Starfield. Every listed Starfield record is now a GenericEsmRecord beside its bridged
