@@ -24,6 +24,11 @@ internal sealed class NifTextureResolver : IDisposable
     private readonly ConcurrentDictionary<string, BgsmMaterial?> _materialCache =
         new(StringComparer.OrdinalIgnoreCase);
 
+    private readonly object _selectedMaterialGate = new();
+    private readonly LruCache<string, MaterialEntry> _selectedMaterials = new(
+        "NifSelectedMaterials", ResourceCategory.CpuCache, maxEntries: 4096, comparer: StringComparer.OrdinalIgnoreCase);
+    private bool _selectedMaterialsDisposed;
+
     private readonly List<INifTextureSource> _sources;
     internal AssetSelectionSession? AssetSelection { get; }
     private readonly AssetDependencyCache _dependencies = new();
@@ -80,6 +85,7 @@ internal sealed class NifTextureResolver : IDisposable
 
     public int CacheMisses => (int)_cache.Misses;
     internal int CacheEntryCount => _cache.Count;
+    internal int SelectedMaterialCacheEntryCount { get { lock (_selectedMaterialGate) return _selectedMaterials.Count; } }
 
     /// <summary>Releases rebuildable pixel buffers after a world actor's scene captured its generated pixels.</summary>
     internal void ReleaseDecodedTextures() => _cache.Trim(TrimLevel.Aggressive);
@@ -88,9 +94,14 @@ internal sealed class NifTextureResolver : IDisposable
     {
         _cache.Dispose();
         _generatedInputs.Clear();
-        foreach (var source in _sources)
+        lock (_selectedMaterialGate)
         {
-            source.Dispose();
+            _selectedMaterialsDisposed = true;
+            _selectedMaterials.Dispose();
+            foreach (var source in _sources)
+            {
+                source.Dispose();
+            }
         }
     }
 
@@ -323,18 +334,43 @@ internal sealed class NifTextureResolver : IDisposable
     /// <summary>
     ///     Loads + parses a FO4/FO76 material file so the geometry extractor can apply its render state
     ///     (alpha test/blend, two-sided, specular) — which the engine gives priority over the NIF's
-    ///     inline properties — at decode time. Cached per path (nulls too): a cell's shapes reference the
-    ///     same few materials over and over, and each miss walks every archive source.
+    ///     inline properties — at decode time. Selected sources cache only clean successful reads under a current
+    ///     source identity, replaying their original receipts; failures and fallbacks remain retryable. Other source
+    ///     sets retain the existing path-only cache, including nulls.
     /// </summary>
     internal BgsmMaterial? TryGetMaterial(string materialPath)
     {
-        if (AssetSelection is not null)
-            return MaterialTexturePathResolver.ResolveMaterial(materialPath, _sources);
+        if (AssetSelection is { } selection)
+        {
+            var path = NifTexturePathUtility.Normalize(materialPath);
+            // Serialize first reads and replacement with disposal; LruCache deliberately has no internal lock.
+            lock (_selectedMaterialGate)
+            {
+                ObjectDisposedException.ThrowIf(_selectedMaterialsDisposed, this);
+                var identity = AssetCacheIdentity.Qualify(selection, path, path, freshness: AssetProbeFreshness.Current);
+                if (_selectedMaterials.TryGet(path, out var cached) && cached.Identity == identity)
+                {
+                    selection.ObserveCached(cached.Receipts);
+                    return cached.Material;
+                }
+                _selectedMaterials.Remove(path);
+                using var reads = selection.CaptureReads();
+                var material = MaterialTexturePathResolver.ResolveMaterial(path, _sources);
+                var receipts = reads.Receipts;
+                if (material is not null && receipts.Count > 0 && receipts.All(selection.IsCurrent) &&
+                    identity == AssetCacheIdentity.Qualify(selection, path, path, receipts, AssetProbeFreshness.Current))
+                    _selectedMaterials.Set(path, new MaterialEntry(identity, material, receipts));
+                return material;
+            }
+        }
         return _materialCache.GetOrAdd(
             materialPath,
             static (path, sources) => MaterialTexturePathResolver.ResolveMaterial(path, sources),
             _sources);
     }
+
+    // Material-only receipts must not replace _dependencies: a texture requested by .bgsm also depends on its DDS.
+    private sealed record MaterialEntry(string Identity, BgsmMaterial Material, IReadOnlyList<AssetSelectionReceipt> Receipts);
 
     /// <summary>
     ///     Resolves whether a Starfield material's base layer consumes external-mesh vertex colour

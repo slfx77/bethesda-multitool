@@ -256,7 +256,7 @@ internal static class BsaConvertCommand
                 Directory.CreateDirectory(outputDirPath);
             }
 
-            writer.Write(output);
+            writer.Write(output, cancellationToken);
 
             var outputSize = new FileInfo(output).Length;
             var inputSize = new FileInfo(input).Length;
@@ -417,7 +417,7 @@ internal static class BsaConvertCommand
                     async (xmaFile, ct) =>
                     {
                         var xmaData = await File.ReadAllBytesAsync(xmaFile, ct);
-                        var result = await XmaWavConverter.ConvertAsync(xmaData);
+                        var result = await XmaWavConverter.ConvertAsync(xmaData, ct);
 
                         if (result is { Success: true, OutputData: not null })
                         {
