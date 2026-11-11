@@ -204,13 +204,45 @@ The rendered PNG's SHA256 is `cf351ae920d2856d9185e3e244afe4e4adaf62714717e5a2a1
 Both are in `TestOutput/resume-object-lod-20261111`; the `.blend` follows the CLI's archive-relative output layout.
 This is static saved-file evidence, not original-game lighting, animation, or native world LOD acceptance.
 
-GLB independently prepares the signed normals as PNG16 with separate decode and measured storage bounds, but
-this block still refuses conversion: a normal texture and its scalar companion have different dimensions, while
-the current scalar-to-normal-alpha packing requires equal dimensions. No GLB file or Khronos validation result
-is claimed for this block. Preserving independent scalar sampling is the remaining writer work; resizing or
-dropping either map is not an accepted workaround.
+At Shared `7d023bdf`, GLB independently prepared the signed normals as PNG16 with separate decode and measured
+storage bounds, but this block still refused conversion: a normal texture and its scalar companion have different
+dimensions, while that checkpoint's scalar-to-normal-alpha packing required equal dimensions. That attempt
+produced no GLB file or Khronos validation result. Preserving independent scalar sampling was the remaining
+writer work; resizing or dropping either map was not an accepted workaround.
 
 The final affected portable/test build passes29warnings/0errors. The corrected texture-domain suite passes47/47;
 together with the unaffected earlier cases,380distinct focused cases are qualified with no skips. The Windows
 build passes52warnings/0errors in5m48.87s. This checkpoint uses exact Shared `7d023bdf`; existing diagnostics,
 native world rendering and complete application acceptance remain open.
+
+### Independent scalar sampling and saved GLB (November 11, 2026)
+
+Shared `1733868e` preserves the scalar texture's own dimensions, channel precision, sampler and UV binding in a
+separate alpha image. No map is resized or dropped to match the normal texture. The original three-tree block now
+converts independently to a **1,405,624-byte GLB**, SHA256
+`58211b9917de997f91c8454903047ad955a90b974c63732b4d77746d342fb420`. Khronos validation reports **0 errors, 5 warnings**
+that emissive strength has no effect with zero emissive factors, and **1 empty-node information message**.
+
+Blender 5.3 reopens that saved GLB and renders its five mesh objects (322 evaluated vertices) at 1920x1080 without
+material overrides. The **808,988-byte PNG** has SHA256
+`76496e5d76d651b475f46713c7b32cc5cda0ae85b2e4748d647cd01a68b55605`. The GLB, PNG, render record and Khronos report
+are in `TestOutput/resume-object-lod-20261111`; the GLB follows the same archive-relative output layout as the
+earlier Blender export. That independent `.blend` result is retained, not rerun; its existing PNG is **809,116 bytes**
+with the hash recorded above.
+
+The GLB's embedded fidelity report records 19 exact, 51 converted, 26 approximated, 26 degraded, 7 metadata and
+3 dropped rows, with none pending. The three dropped rows describe opaque source/native metadata; the original
+primary-color byte layout, declarations and unused tuples; and non-opacity vertex alpha on 49 of 67 vertices
+(largest difference 1), written as one so glTF does not incorrectly change opacity. Rendered RGB is retained;
+the omitted alpha's source meaning, possibly a wind weight, is not established.
+
+The existing Blender report records 91 exact, 2 converted, 5 approximated, 11 degraded, 22 metadata and no dropped
+or pending rows. Neither result establishes complete material parity: source Blinn-Phong lighting has no established
+PBR equivalent, some texture transfer is unknown, per-material depth behavior is not reproduced by glTF, and lower
+mip levels are regenerated without an established error bound. These remain static saved-file results, not
+animation, original-game shading or native world LOD acceptance.
+
+BMT's exact Shared `1733868e` adoption portable build passes **80 warnings / 0 errors**, and the texture-domain
+suite passes **47/47**, with no skips. Its Windows build passes **52 warnings / 0 errors in 5m39.97s**. The earlier
+Shared `7d023bdf` Windows result above remains dated to that checkpoint; existing diagnostics and full application
+acceptance remain open.
