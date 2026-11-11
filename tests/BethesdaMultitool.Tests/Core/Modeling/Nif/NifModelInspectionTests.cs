@@ -77,6 +77,11 @@ public class NifModelInspectionTests
         public int HalfEncodes { get; private set; }
 
         /// <inheritdoc />
+        public byte[] EncodeBc5SnormFloatExr(ReadOnlyMemory<byte> content, long maximumDecodedBytes,
+            long maximumEncodedBytes, CancellationToken cancellationToken) =>
+            throw new InvalidOperationException("This fixture must not invoke signed pixel decoding.");
+
+        /// <inheritdoc />
         public byte[] EncodeHalfExr(int width, int height, ReadOnlyMemory<byte> pixels, long maximumBytes,
             CancellationToken cancellationToken)
         {

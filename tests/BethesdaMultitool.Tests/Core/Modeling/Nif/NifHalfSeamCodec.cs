@@ -27,6 +27,11 @@ internal sealed class NifHalfSeamCodec : INifTextureCodec
     public byte[] RelayoutDdx(byte[] bytes, DecodeDiagnostics diagnostics) => NifTextureCodec.Instance.RelayoutDdx(bytes, diagnostics);
 
     /// <inheritdoc />
+    public byte[] EncodeBc5SnormFloatExr(ReadOnlyMemory<byte> content, long maximumDecodedBytes,
+        long maximumEncodedBytes, CancellationToken cancellationToken) =>
+        throw new InvalidOperationException("This fixture must not invoke signed pixel decoding.");
+
+    /// <inheritdoc />
     public byte[] EncodeHalfExr(int width, int height, ReadOnlyMemory<byte> pixels, long maximumBytes, CancellationToken token)
     {
         Encodes++;

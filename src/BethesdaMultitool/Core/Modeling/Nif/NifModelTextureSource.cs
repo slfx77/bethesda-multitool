@@ -120,6 +120,9 @@ internal sealed class NifModelTextureSource
     /// <summary>Diagnostic for an explicit HALF fallback refusal; original bytes and source metadata remain available.</summary>
     public const string HalfFallbackDiagnostic = "bmt.nif.half-fallback";
 
+    /// <summary>A conversion-only signed normal projection was refused; original bytes remain.</summary>
+    public const string SnormFallbackDiagnostic = "bmt.nif.snorm-fallback";
+
     /// <summary>
     ///     Diagnostic code for a DDS whose declared format is signed normalized, floating point or typeless (one per such
     ///     image; see <see cref="TextureDomainKind" />).
@@ -864,9 +867,25 @@ internal sealed class NifModelTextureSource
                     }
                 }
 
+                SceneImageDerivation? signedProjection = null;
+                if (_context.Purpose == ModelReadPurpose.Conversion && format?.Name == "BC5_SNORM")
+                {
+                    signedProjection = NifSnormTextureFallback.TryCreate(bytes, descriptor, _cache, _codec,
+                        _cancellationToken, out var refused);
+                    headerFacts["signedFallback"] = new JsonObject
+                    {
+                        ["status"] = signedProjection is null ? "refused" : "level-zero-float-derivation",
+                        ["reason"] = signedProjection is null ? refused : signedProjection.Reason,
+                        ["outputSha256"] = signedProjection?.Payload?.Sha256,
+                        ["nativePixelsQualified"] = false
+                    };
+                    if (signedProjection is null)
+                        _diagnostics.Add(SnormFallbackDiagnostic,
+                            $"Texture '{name}': signed FLOAT preparation refused ({refused}); original DDS retained.");
+                }
                 return (new SceneImageSource("dds", descriptor, original, location, standard,
                     displayTransforms: NormalZ(compression, format?.Domain == DdsNumericDomain.Snorm),
-                    origin: origin), compression, domain);
+                    derivation: signedProjection, origin: origin), compression, domain);
             }
 
             facts["dds"] = new JsonObject { ["inspection"] = failure.Message, ["header"] = "unreadable" };

@@ -37,4 +37,12 @@ internal sealed class NifTextureCodec : INifTextureCodec
     {
         return OpenExrHalfEncoder.EncodeRgbaHalf(width, height, pixels, maximumBytes, cancellationToken);
     }
+    /// <inheritdoc />
+    public byte[] EncodeBc5SnormFloatExr(ReadOnlyMemory<byte> content, long maximumDecodedBytes,
+        long maximumEncodedBytes, CancellationToken cancellationToken)
+    {
+        var decoded = DdsImageDecoder.DecodeRgbaFloat(content.Span, maximumDecodedBytes, cancellationToken);
+        return OpenExrFloatEncoder.EncodeRgbaFloat(decoded.Width, decoded.Height, decoded.Pixels,
+            maximumEncodedBytes, cancellationToken);
+    }
 }
