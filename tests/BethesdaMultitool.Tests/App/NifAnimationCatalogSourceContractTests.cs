@@ -1,4 +1,5 @@
 using BethesdaMultitool.Tests.Helpers;
+using System.Xml.Linq;
 using Xunit;
 
 namespace BethesdaMultitool.Tests.App;
@@ -13,7 +14,11 @@ public sealed class NifAnimationCatalogSourceContractTests
             "src", "BethesdaMultitool", "App", "Controls", "BethesdaSceneViewer",
             "BethesdaSceneViewerControl.xaml");
 
-        Assert.Contains("<TabViewItem Header=\"Animation\"", tabXaml, StringComparison.Ordinal);
+        XNamespace xaml = "http://schemas.microsoft.com/winfx/2006/xaml";
+        var animationTab = Assert.Single(XDocument.Parse(tabXaml).Descendants(), element =>
+            (string?)element.Attribute(xaml + "Name") == "NifViewerAnimationTab");
+        Assert.Equal("TabViewItem", animationTab.Name.LocalName);
+        Assert.Equal("Animation", (string?)animationTab.Attribute("Header"));
         Assert.Contains("x:Name=\"NifViewerAnimationList\"", tabXaml, StringComparison.Ordinal);
         Assert.Contains("<ItemsStackPanel CacheLength=\"2.0\"", tabXaml, StringComparison.Ordinal);
         Assert.Contains("x:Name=\"NifViewerLoadSelectedAnimationButton\"", tabXaml,
@@ -127,5 +132,70 @@ public sealed class NifAnimationCatalogSourceContractTests
             "SynchronizeRenderState();",
             "SynchronizeAnimationControls();",
             "InvalidateViewport();");
+    }
+
+    /// <summary>Primary Browse reaches existing owner catalogs while the separate external KF command keeps its picker.</summary>
+    [Fact]
+    public void PrimaryBrowseRoutesToOwnerCatalogAndRetainsExternalPicker()
+    {
+        XNamespace xaml = "http://schemas.microsoft.com/winfx/2006/xaml";
+        var markup = XDocument.Parse(SourceContract.ReadAppSource("BethesdaSceneViewerControl.xaml"));
+        var button = Assert.Single(markup.Descendants(), element =>
+            (string?)element.Attribute(xaml + "Name") == "AnimationLoadKfButton");
+        Assert.Equal("SplitButton", button.Name.LocalName);
+        Assert.Equal("AnimationBrowseButton_Click", (string?)button.Attribute("Click"));
+        var external = Assert.Single(button.Descendants(), element =>
+            (string?)element.Attribute("AutomationProperties.AutomationId") == "ViewerLoadKf");
+        Assert.Equal("AnimationLoadKfButton_Click", (string?)external.Attribute("Click"));
+
+        var control = SourceContract.ReadAppSource("BethesdaSceneViewerControl.Animation.cs");
+        var browse = SourceContract.Extract(control, "private void AnimationBrowseButton_Click(",
+            "private void AnimationLoadHavokItem_Click(");
+        SourceContract.AssertOrder(browse, "_disposed || _animationKfLoadInProgress",
+            "HavokAnimationRequested.Invoke", "AnimationBrowseRequested is { } browse",
+            "browse.Invoke", "ModelFamilyAnimationLoader is not null", "AnimationLoadModelFamilyItem_Click");
+        Assert.DoesNotContain("FileOpenPicker", browse, StringComparison.Ordinal);
+        var picker = SourceContract.Extract(control, "private async void AnimationLoadKfButton_Click(",
+            "internal bool ApplyKfBindingResult(");
+        SourceContract.AssertOrder(picker, "new FileOpenPicker", "picker.PickSingleFileAsync()",
+            "generation != _animationKfLoadGeneration", "ReferenceEquals(targetScene, _scene)");
+
+        var owner = SourceContract.ReadAppSource("NifConverterTab.xaml.cs");
+        Assert.Contains("AnimationBrowseRequested += NifSceneViewer_AnimationBrowseRequested", owner, StringComparison.Ordinal);
+        Assert.Contains("AnimationBrowseRequested -= NifSceneViewer_AnimationBrowseRequested", owner, StringComparison.Ordinal);
+        var reveal = SourceContract.Extract(owner, "private void NifSceneViewer_AnimationBrowseRequested(",
+            "private void NifTabView_SelectionChanged(");
+        SourceContract.AssertOrder(reveal, "if (_nifViewerDisposed)",
+            "NifViewerDetailsTabs.SelectedItem = NifViewerAnimationTab;", "NifViewerAnimationSearch.Focus(");
+        Assert.DoesNotContain("LoadSelectedModelFamilyAnimationAsync", reveal, StringComparison.Ordinal);
+
+        var ownerMarkup = XDocument.Parse(SourceContract.ReadAppSource("NifConverterTab.xaml"));
+        var search = Assert.Single(ownerMarkup.Descendants(), element =>
+            (string?)element.Attribute(xaml + "Name") == "NifViewerAnimationSearch");
+        Assert.Equal("NifViewerAnimationSearch_TextChanged", (string?)search.Attribute("TextChanged"));
+        var filter = SourceContract.Extract(owner, "private void FilterNifViewerAnimations()",
+            "private void NifViewerAnimationList_SelectionChanged(");
+        Assert.Contains("_nifViewerAnimationItems.Where", filter, StringComparison.Ordinal);
+        Assert.Contains("filtered.Contains(selected) ? selected : null", filter, StringComparison.Ordinal);
+        Assert.DoesNotContain("new NifViewerAnimationCatalogItem", filter, StringComparison.Ordinal);
+    }
+
+    /// <summary>A filtered choice keeps its catalog object and cannot load or publish after scene replacement.</summary>
+    [Fact]
+    public void FilteredModelCatalogRetainsAssetIdentityAndCurrentSceneChecks()
+    {
+        var source = SourceContract.ReadAppSource("BethesdaSceneViewerControl.ModelFamilyAnimation.cs");
+        Assert.Contains("list.SelectedItem as ModelAnimationChoice", source, StringComparison.Ordinal);
+        Assert.Contains("filtered.Contains(selected) ? selected : null", source, StringComparison.Ordinal);
+        Assert.DoesNotContain("catalog.Animations[list.SelectedIndex]", source, StringComparison.Ordinal);
+        SourceContract.AssertOrder(source, "var choice = await dialog.ShowAsync();",
+            "cancellation.Token.ThrowIfCancellationRequested();",
+            "list.SelectedItem is not ModelAnimationChoice selectedChoice", "generation != _animationKfLoadGeneration",
+            "!ReferenceEquals(scene, _scene)", "return;", "var asset = selectedChoice.Asset;",
+            "await loader(scene, asset, cancellation.Token)", "cancellation.Token.ThrowIfCancellationRequested();",
+            "generation == _animationKfLoadGeneration", "ReferenceEquals(scene, _scene)", "ApplyKfBindingResult(scene, binding)");
+        var cancel = SourceContract.Extract(source, "private void CancelModelFamilyAnimationLoad()",
+            "private async void AnimationLoadModelFamilyItem_Click(");
+        SourceContract.AssertOrder(cancel, "_modelFamilyAnimationCancellation?.Cancel();", "_modelFamilyAnimationDialog?.Hide();");
     }
 }

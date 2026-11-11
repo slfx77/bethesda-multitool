@@ -59,11 +59,70 @@ public sealed class NpcHavokPreviewSelectionTests
             "RestoreNpcAfterHavokFailure(previousScene", "return;", "await InitializeWebViewAsync();");
         SourceContract.AssertOrder(selection, "var result = await dialog.ShowAsync();",
             "generation != _npcViewerLoadGeneration", "ReferenceEquals(service, _npcBrowserService)",
+            "!selected.CanBindHavok(scene.Game, npc.IsCreature)", "RestoreNpcAfterHavokFailure(scene",
+            "return;", "_npcHavokAnimationPath = selected.HavokAnimationPath;",
+            "_npcHavokSkeletonPath = selected.HavokSkeletonPath;",
             "var load = LoadNpcIntoViewerAsync(npc);", "_npcViewerLoadTask = load;", "await load;");
-        SourceContract.AssertOrder(workflow, "if (options.HasHavokSelection)", "!options.CanBindHavok(scene.Game, npc.IsCreature)",
-            "service.AttachExplicitHavokAnimation(scene", "return scene;");
+        SourceContract.AssertOrder(workflow, "if (options.HasHavokSelection)", "!options.CanBindHavok(service.Game, npc.IsCreature)",
+            "throw new NotSupportedException", "havokSelection = new(options.HavokAnimationPath!, options.HavokSkeletonPath!, 0f);",
+            "service.BuildViewerScene(", "havokSelection);", "if (havokSelection is not null && scene is null)",
+            "throw new NotSupportedException", "return scene;");
         Assert.Contains("Equals(options, BuildNpcPreviewOptions())", browser, StringComparison.Ordinal);
         Assert.Contains("_npcViewerLoadTask, tileRetirement", browser, StringComparison.Ordinal);
         Assert.Contains("ClearNpcHavokSelection();", browser, StringComparison.Ordinal);
+    }
+
+    /// <summary>The optional catalog read joins actor retirement without making the dialog await its own later load.</summary>
+    [Fact]
+    public void AuthoredCatalogLookupUsesExistingRetirementAndRejectsStalePublication()
+    {
+        // WinUI owns this wiring; the portable resolver tests already cover authored references and source reads.
+        var source = SourceContract.ReadAppSource("SingleFileTab.NpcHavok.cs");
+        var clear = SourceContract.Extract(source, "private void ClearNpcHavokSelection()",
+            "private async void NpcSceneViewer_HavokAnimationRequested(");
+        var current = SourceContract.Extract(source, "bool IsCurrentSelection()",
+            "async Task PopulateChoicesAsync()");
+        var lookup = SourceContract.Extract(source, "async Task PopulateChoicesAsync()",
+            "search.TextChanged +=");
+
+        SourceContract.AssertOrder(clear, "_npcHavokProjectCts?.Cancel();", "_npcHavokDialog?.Hide();");
+        SourceContract.AssertOrder(lookup, "var lookup = Task.Run(", "service.ResolveAuthoredHavokProject(",
+            "_npcViewerLoadCts = cancellation;", "_npcViewerLoadTask = lookup;", "var result = await lookup;",
+            "if (cancellation.IsCancellationRequested || !IsCurrentSelection())", "return;", "project = result.Project;");
+        // Expected discovery failures settle the tracked task normally so another selection's drain stays usable.
+        Assert.Contains("Error: error.Message", lookup, StringComparison.Ordinal);
+        SourceContract.AssertOrder(lookup, "lookupTask is { IsCompleted: true }",
+            "ReferenceEquals(_npcViewerLoadTask, lookupTask)", "_npcViewerLoadTask = null;");
+        SourceContract.AssertOrder(lookup, "ReferenceEquals(_npcViewerLoadCts, cancellation)", "_npcViewerLoadCts = null;");
+        Assert.DoesNotContain("_npcViewerLoadTask = populate", source, StringComparison.Ordinal);
+        Assert.Contains("!_npcViewerDisposed", current, StringComparison.Ordinal);
+        Assert.Contains("generation == _npcViewerLoadGeneration", current, StringComparison.Ordinal);
+        Assert.Contains("ReferenceEquals(service, _npcBrowserService)", current, StringComparison.Ordinal);
+        Assert.Contains("ReferenceEquals(scene, _npcViewerScene)", current, StringComparison.Ordinal);
+        Assert.Contains("IsCurrentNpcSelection(npc)", current, StringComparison.Ordinal);
+        Assert.Contains("Equals(options, BuildNpcRenderOptions())", current, StringComparison.Ordinal);
+    }
+
+    /// <summary>Filtering retains authored row identity and selected-path fallback without choosing a clip implicitly.</summary>
+    [Fact]
+    public void AuthoredBrowserUsesSelectedReferenceAndRigWhileKeepingManualPaths()
+    {
+        var source = SourceContract.ReadAppSource("SingleFileTab.NpcHavok.cs");
+        var filter = SourceContract.Extract(source, "void FilterChoices()", "bool IsCurrentSelection()");
+        var apply = SourceContract.Extract(source, "var result = await dialog.ShowAsync();", "catch (Exception exception)");
+
+        Assert.Contains("list.SelectedItem as ActorAnimationChoice", filter, StringComparison.Ordinal);
+        Assert.Contains("filtered.Contains(selected) ? selected : null", filter, StringComparison.Ordinal);
+        Assert.DoesNotContain("project.Animations[list.SelectedIndex]", source, StringComparison.Ordinal);
+        SourceContract.AssertOrder(apply, "cancellation.Cancel();", "await populate;",
+            "generation != _npcViewerLoadGeneration", "ReferenceEquals(service, _npcBrowserService)",
+            "ReferenceEquals(scene, _npcViewerScene)", "IsCurrentNpcSelection(npc)",
+            "Equals(options, BuildNpcRenderOptions())", "var selected = options with",
+            "(list.SelectedItem as ActorAnimationChoice)?.Reference.AssetPath", "project?.RigPath",
+            "selected.CanBindHavok(scene.Game, npc.IsCreature)", "LoadNpcIntoViewerAsync(npc)");
+        Assert.Contains("animation.Text.Trim()", apply, StringComparison.Ordinal);
+        Assert.Contains("skeleton.Text.Trim()", apply, StringComparison.Ordinal);
+        Assert.Contains("result != ContentDialogResult.Primary ? null", apply, StringComparison.Ordinal);
+        Assert.Contains("manual.Expanding +=", source, StringComparison.Ordinal);
     }
 }

@@ -28,6 +28,7 @@ public sealed partial class NifConverterTab : NifFileConverterBase
     private CancellationTokenSource? _nifViewerAnimationLoadCts;
     private int _nifViewerAnimationLoadGeneration;
     private bool _nifViewerAnimationLoadInProgress;
+    private IReadOnlyList<NifViewerAnimationCatalogItem> _nifViewerAnimationItems = [];
     private Task? _nifViewerAnimationLoadTask;
     private bool _nifViewerDisposed;
     private CancellationTokenSource? _nifViewerLoadCts;
@@ -50,6 +51,7 @@ public sealed partial class NifConverterTab : NifFileConverterBase
         SetupTextBoxContextMenus();
         NifSceneViewer.EmptySceneMessage = Strings.Get("Viewer_SelectNif");
         NifSceneViewer.RenderStateChanged += NifSceneViewer_RenderStateChanged;
+        NifSceneViewer.AnimationBrowseRequested += NifSceneViewer_AnimationBrowseRequested;
         NifSceneViewer.AttachRenderSession(new BethesdaViewerRenderSession12());
         Loaded += NifConverterTab_Loaded;
     }
@@ -336,6 +338,14 @@ public sealed partial class NifConverterTab : NifFileConverterBase
     #endregion
 
     #region NIF Viewer
+
+    /// <summary>Opens the discovered animation list for the current model.</summary>
+    private void NifSceneViewer_AnimationBrowseRequested(object? sender, EventArgs e)
+    {
+        if (_nifViewerDisposed) return;
+        NifViewerDetailsTabs.SelectedItem = NifViewerAnimationTab;
+        NifViewerAnimationSearch.Focus(FocusState.Programmatic);
+    }
 
     private void NifTabView_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
@@ -706,6 +716,7 @@ public sealed partial class NifConverterTab : NifFileConverterBase
         NifViewerSearchBox.IsEnabled = !isLoading;
         NifViewerTreeView.IsEnabled = !isLoading;
         NifViewerAnimationList.IsEnabled = !isLoading && !_nifViewerAnimationLoadInProgress;
+        NifViewerAnimationSearch.IsEnabled = NifViewerAnimationList.IsEnabled;
         NifViewerLoadSelectedAnimationButton.IsEnabled =
             !isLoading &&
             !_nifViewerAnimationLoadInProgress &&
@@ -1009,9 +1020,11 @@ public sealed partial class NifConverterTab : NifFileConverterBase
         NifModelFamilyAnimationCatalog? catalog,
         string? status = null)
     {
-        NifViewerAnimationList.ItemsSource =
+        _nifViewerAnimationItems =
             NifConverterViewModel.BuildAnimationCatalogItems(catalog);
         NifViewerAnimationList.SelectedItem = null;
+        NifViewerAnimationSearch.Text = string.Empty;
+        FilterNifViewerAnimations();
         NifViewerAnimationSourcesText.Text = status ??
                                              NifConverterViewModel.FormatAnimationSources(catalog);
         NifViewerAnimationLoadStatusText.Text = status ?? (catalog switch
@@ -1029,7 +1042,25 @@ public sealed partial class NifConverterTab : NifFileConverterBase
         NifViewerAnimationLoadingRing.IsActive = false;
         NifViewerAnimationLoadingRing.Visibility = Visibility.Collapsed;
         NifViewerAnimationList.IsEnabled = true;
+        NifViewerAnimationSearch.IsEnabled = true;
         NifViewerLoadSelectedAnimationButton.IsEnabled = false;
+    }
+
+    /// <summary>Filters the retained catalog without changing original indices or source identity.</summary>
+    private void NifViewerAnimationSearch_TextChanged(object sender, TextChangedEventArgs args) =>
+        FilterNifViewerAnimations();
+
+    /// <summary>Keeps visible selections and clears a selection hidden by the current query.</summary>
+    private void FilterNifViewerAnimations()
+    {
+        if (NifViewerAnimationList is null || NifViewerAnimationSearch is null) return;
+        var selected = NifViewerAnimationList.SelectedItem as NifViewerAnimationCatalogItem;
+        var query = NifViewerAnimationSearch.Text.Trim();
+        var filtered = _nifViewerAnimationItems.Where(item =>
+            item.RelativePath.Contains(query, StringComparison.OrdinalIgnoreCase) ||
+            item.VirtualPath.Contains(query, StringComparison.OrdinalIgnoreCase)).ToArray();
+        NifViewerAnimationList.ItemsSource = filtered;
+        NifViewerAnimationList.SelectedItem = selected is not null && filtered.Contains(selected) ? selected : null;
     }
 
     private void NifViewerAnimationList_SelectionChanged(
@@ -1091,6 +1122,7 @@ public sealed partial class NifConverterTab : NifFileConverterBase
         var modelGeneration = _nifViewerLoadGeneration;
         _nifViewerAnimationLoadInProgress = true;
         NifViewerAnimationList.IsEnabled = false;
+        NifViewerAnimationSearch.IsEnabled = false;
         NifViewerLoadSelectedAnimationButton.IsEnabled = false;
         NifViewerAnimationLoadingRing.Visibility = Visibility.Visible;
         NifViewerAnimationLoadingRing.IsActive = true;
@@ -1149,6 +1181,7 @@ public sealed partial class NifConverterTab : NifFileConverterBase
                 NifViewerAnimationLoadingRing.IsActive = false;
                 NifViewerAnimationLoadingRing.Visibility = Visibility.Collapsed;
                 NifViewerAnimationList.IsEnabled = true;
+                NifViewerAnimationSearch.IsEnabled = true;
                 NifViewerLoadSelectedAnimationButton.IsEnabled =
                     NifViewerAnimationList.SelectedItem is NifViewerAnimationCatalogItem;
             }
@@ -1450,6 +1483,7 @@ public sealed partial class NifConverterTab : NifFileConverterBase
             _nifViewerAnimationLoadCts?.Cancel();
             _nifViewerAnimationLoadCts = null;
             NifSceneViewer.RenderStateChanged -= NifSceneViewer_RenderStateChanged;
+            NifSceneViewer.AnimationBrowseRequested -= NifSceneViewer_AnimationBrowseRequested;
             NifSceneViewer.ClearScene();
             NifSceneViewer.Dispose();
             CloseNifViewerCompatibilityHost();

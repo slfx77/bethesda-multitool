@@ -22,6 +22,36 @@ public sealed partial class BethesdaSceneViewerControl
     /// <summary>Asks the actor source owner to select and bind an explicit original HKX pair.</summary>
     internal event EventHandler? HavokAnimationRequested;
 
+    /// <summary>Asks a source owner to reveal its existing animation browser outside this viewer.</summary>
+    internal event EventHandler? AnimationBrowseRequested;
+
+    /// <summary>Prefers the retained actor/model catalog; the flyout keeps explicit external-file loading available.</summary>
+    private void AnimationBrowseButton_Click(SplitButton sender, SplitButtonClickEventArgs args)
+    {
+        if (_disposed || _animationKfLoadInProgress)
+        {
+            return;
+        }
+        if (HavokAnimationRequested is not null &&
+            _scene is { Game: Core.Games.BethesdaGame.Skyrim, Purpose: BethesdaViewerScenePurpose.NpcAppearance })
+        {
+            HavokAnimationRequested.Invoke(this, EventArgs.Empty);
+        }
+        else if (AnimationBrowseRequested is { } browse)
+        {
+            browse.Invoke(this, EventArgs.Empty);
+        }
+        else if (ModelFamilyAnimationLoader is not null && _scene?.ModelFamilyAnimations is { Animations.Count: > 0 })
+        {
+            AnimationLoadModelFamilyItem_Click(sender, new RoutedEventArgs());
+        }
+        else
+        {
+            _animationLoadStatus = Strings.Get("Viewer_AnimationDiscoveryUnavailable");
+            SynchronizeAnimationControls();
+        }
+    }
+
     private void AnimationLoadHavokItem_Click(object sender, RoutedEventArgs e)
     {
         if (!_disposed && !_animationKfLoadInProgress)

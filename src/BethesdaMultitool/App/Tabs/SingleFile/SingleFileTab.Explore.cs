@@ -24,9 +24,9 @@ public sealed partial class SingleFileTab
     internal bool IsBusy => _pipelinePhase != AnalysisPipelinePhase.Idle;
     internal AnalysisFileType SourceType => _session.FileType;
 
-    /// <summary>Identifies the Dialogue view whose sidecar picker and states work without a record source.</summary>
+    /// <summary>Identifies the authored Dialogue Views tab whose picker and states work without a record source.</summary>
     internal bool IsStandaloneDialogueViewSelected =>
-        _exploreHost && ReferenceEquals(SubTabView.SelectedItem, DialogueViewerTab);
+        _exploreHost && ReferenceEquals(SubTabView.SelectedItem, DialogueViewsTab);
 
     /// <summary>Forwards retained tab selection so Explore can project its record-only empty state.</summary>
     internal event SelectionChangedEventHandler ExploreSelectionChanged

@@ -69,13 +69,14 @@
                     SelectionChanged="AnimationClipComboBox_SelectionChanged"
                     l10n:RuntimeLocalization.Uid="Viewer_AnimationClip"
                     AutomationProperties.AutomationId="ViewerAnimationClip" />
-          <DropDownButton x:Name="AnimationLoadKfButton"
+          <SplitButton x:Name="AnimationLoadKfButton"
                           Grid.Row="1" Grid.Column="1"
                           Height="32"
                           Padding="8,4"
                           l10n:RuntimeLocalization.Uid="Viewer_LoadAnimation"
-                          AutomationProperties.AutomationId="ViewerLoadAnimation">
-            <DropDownButton.Flyout>
+                          AutomationProperties.AutomationId="ViewerLoadAnimation"
+                          Click="AnimationBrowseButton_Click">
+            <SplitButton.Flyout>
               <MenuFlyout>
                 <MenuFlyoutItem x:Name="AnimationLoadModelFamilyItem"
                                 Click="AnimationLoadModelFamilyItem_Click"
@@ -91,8 +92,8 @@
                                 l10n:RuntimeLocalization.Uid="Viewer_LoadHavok"
                                 AutomationProperties.AutomationId="ViewerLoadHavok" />
               </MenuFlyout>
-            </DropDownButton.Flyout>
-          </DropDownButton>
+            </SplitButton.Flyout>
+          </SplitButton>
         </Grid>
         <Grid Grid.Row="1" ColumnSpacing="8">
           <Grid.ColumnDefinitions>

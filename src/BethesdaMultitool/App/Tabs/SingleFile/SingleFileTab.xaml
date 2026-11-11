@@ -470,16 +470,13 @@
                               IsClosable="False">
           <Grid Padding="0,16,0,0">
             <Grid.RowDefinitions>
-              <RowDefinition Height="Auto" />
               <RowDefinition Height="*" />
               <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
-            <local:DialogueViewsControl x:Name="DialogueViewsSidecar" Grid.Row="0"
-                                        ReferenceRequested="DialogueViews_ReferenceRequested" />
-            <local:DialogueAudioControl x:Name="DialogueAudioPanel" Grid.Row="2" />
+            <local:DialogueAudioControl x:Name="DialogueAudioPanel" Grid.Row="1" />
             <!--  Placeholder (shown before population)  -->
             <StackPanel x:Name="DialogueViewerPlaceholder"
-                        Grid.Row="1"
+                        Grid.Row="0"
                         HorizontalAlignment="Center" VerticalAlignment="Center"
                         Spacing="12">
               <TextBlock x:Name="DialogueViewerStatusText"
@@ -491,7 +488,7 @@
             </StackPanel>
 
             <!--  Main content: picker + conversation  -->
-            <Grid x:Name="DialogueViewerContent" Grid.Row="1" Visibility="Collapsed">
+            <Grid x:Name="DialogueViewerContent" Grid.Row="0" Visibility="Collapsed">
               <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="350" MinWidth="280" />
                 <ColumnDefinition Width="8" />
@@ -621,6 +618,14 @@
                 </Grid>
               </Border>
             </Grid>
+          </Grid>
+        </controls:TabViewItem>
+
+        <controls:TabViewItem x:Name="DialogueViewsTab" live:RuntimeLocalization.Uid="Tab_DialogueViews"
+                              IsClosable="False">
+          <Grid Padding="0,8,0,0">
+            <local:DialogueViewsControl x:Name="DialogueViewsSidecar"
+                                        ReferenceRequested="DialogueViews_ReferenceRequested" />
           </Grid>
         </controls:TabViewItem>
 
@@ -890,7 +895,7 @@
                 <ColumnDefinition Width="8" />
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="8" />
-                <ColumnDefinition x:Name="NpcSidePanelColumn" Width="300" MinWidth="280" />
+                <ColumnDefinition x:Name="NpcSidePanelColumn" Width="400" MinWidth="360" />
               </Grid.ColumnDefinitions>
 
               <toolkit:GridSplitter x:Name="NpcLeftSplitter" Grid.Column="1"
@@ -1195,9 +1200,11 @@
                       </Grid>
                       <Grid x:Name="ActorInventoryPanel" RowSpacing="8" Padding="4,8" Visibility="Collapsed">
                         <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
-                        <ScrollViewer MaxHeight="300" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-                        <StackPanel Spacing="6">
-                          <TextBlock x:Name="ActorInventoryModeText" TextWrapping="Wrap" FontSize="11" />
+                        <StackPanel Spacing="8">
+                          <Expander live:RuntimeLocalization.Uid="ActorInventory_PreviewOptions" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+                            <ScrollViewer MaxHeight="240" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                              <StackPanel Spacing="8">
+                                <TextBlock x:Name="ActorInventoryModeText" TextWrapping="Wrap" Style="{StaticResource CaptionTextBlockStyle}" />
                           <StackPanel Orientation="Horizontal" Spacing="8">
                         <TextBlock live:RuntimeLocalization.Uid="ActorInventory_PreviewLevel"
                                    VerticalAlignment="Center" FontSize="12" />
@@ -1222,20 +1229,40 @@
                           <Expander live:RuntimeLocalization.Uid="ActorInventory_Assumptions" HorizontalAlignment="Stretch">
                             <TextBlock live:RuntimeLocalization.Uid="ActorInventory_AssumptionsText" TextWrapping="Wrap" FontSize="11" />
                           </Expander>
+                              </StackPanel>
+                            </ScrollViewer>
+                          </Expander>
                         </StackPanel>
-                        </ScrollViewer>
                         <TextBlock x:Name="ActorInventoryNotice" Grid.Row="1" TextWrapping="Wrap" FontSize="11" />
                         <TextBlock x:Name="ActorInventoryEmpty" live:RuntimeLocalization.Uid="ActorDetails_NoInventory" Grid.Row="2" TextWrapping="Wrap" />
-                        <ListView x:Name="ActorInventoryList" live:RuntimeLocalization.Uid="ActorDetails_InventoryList" Grid.Row="3" SelectionMode="None">
-                          <ListView.ItemTemplate><DataTemplate>
-                            <StackPanel Spacing="2" Margin="0,4">
-                              <HyperlinkButton Tag="{Binding FormId}" Click="ActorInventoryReference_Click" Padding="0" HorizontalAlignment="Left" AutomationProperties.Name="{Binding Title}">
-                                <TextBlock Text="{Binding Title}" Foreground="{ThemeResource TextFillColorPrimaryBrush}" TextDecorations="Underline" />
-                              </HyperlinkButton>
-                              <TextBlock Text="{Binding Detail}" TextWrapping="Wrap" IsTextSelectionEnabled="True" FontSize="11" Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
-                            </StackPanel>
-                          </DataTemplate></ListView.ItemTemplate>
-                        </ListView>
+                        <Grid Grid.Row="3" RowSpacing="4">
+                          <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
+                          <Grid Margin="12,0,28,0" ColumnSpacing="8">
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="2*" /><ColumnDefinition Width="40" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                            <TextBlock live:RuntimeLocalization.Uid="ActorInventory_ColumnItem" Style="{StaticResource CaptionTextBlockStyle}" />
+                            <TextBlock live:RuntimeLocalization.Uid="ActorInventory_ColumnCount" Grid.Column="1" Style="{StaticResource CaptionTextBlockStyle}" />
+                            <TextBlock live:RuntimeLocalization.Uid="ActorInventory_ColumnPlugin" Grid.Column="2" Style="{StaticResource CaptionTextBlockStyle}" />
+                          </Grid>
+                          <ListView x:Name="ActorInventoryList" live:RuntimeLocalization.Uid="ActorDetails_InventoryList"
+                                    Grid.Row="1" SelectionMode="None" HorizontalContentAlignment="Stretch"
+                                    AutomationProperties.AutomationId="Actors.Inventory">
+                            <ListView.ItemTemplate><DataTemplate x:DataType="local:ActorInventoryRow">
+                              <Grid ColumnSpacing="8" Padding="0,4">
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="2*" /><ColumnDefinition Width="40" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                                <HyperlinkButton Tag="{x:Bind FormId, Mode=OneTime}" Click="ActorInventoryReference_Click"
+                                                 Padding="0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                                                 AutomationProperties.AutomationId="Actors.Inventory.OpenRecord"
+                                                 AutomationProperties.Name="{x:Bind Title, Mode=OneTime}">
+                                  <TextBlock Text="{x:Bind Title, Mode=OneTime}" TextTrimming="CharacterEllipsis"
+                                             Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
+                                </HyperlinkButton>
+                                <TextBlock Grid.Column="1" Text="{x:Bind Count, Mode=OneTime}" VerticalAlignment="Center" />
+                                <TextBlock Grid.Column="2" Text="{x:Bind Plugin, Mode=OneTime}" VerticalAlignment="Center"
+                                           TextTrimming="CharacterEllipsis" IsTextSelectionEnabled="True" />
+                              </Grid>
+                            </DataTemplate></ListView.ItemTemplate>
+                          </ListView>
+                        </Grid>
                       </Grid>
                     </Grid>
                   </Grid>

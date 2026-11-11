@@ -466,7 +466,7 @@
 
           <!-- Right: model information and the independently virtualized Animation catalog. -->
           <Border Grid.Column="4" Style="{StaticResource DarkCardBorderStyle}">
-          <TabView
+          <TabView x:Name="NifViewerDetailsTabs"
                    IsAddTabButtonVisible="False"
                    CanDragTabs="False"
                    CanReorderTabs="False"
@@ -596,7 +596,7 @@
               </ScrollViewer>
             </TabViewItem>
 
-            <TabViewItem Header="Animation" IsClosable="False">
+            <TabViewItem x:Name="NifViewerAnimationTab" Header="Animation" IsClosable="False">
               <Grid Padding="0,4,0,8" RowSpacing="8">
                 <Grid.RowDefinitions>
                   <RowDefinition Height="Auto" />
@@ -605,12 +605,18 @@
                   <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
 
-                <TextBlock
-                  x:Name="NifViewerAnimationSourcesText"
-                  Text="Select a NIF file to discover sibling animations"
-                  FontSize="11"
-                  Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                  TextWrapping="Wrap" />
+                <StackPanel Spacing="8">
+                  <TextBox x:Name="NifViewerAnimationSearch"
+                           live:RuntimeLocalization.Uid="Viewer_AnimationSearch"
+                           TextChanged="NifViewerAnimationSearch_TextChanged"
+                           AutomationProperties.AutomationId="NifViewer.AnimationSearch" />
+                  <TextBlock
+                    x:Name="NifViewerAnimationSourcesText"
+                    Text="Select a NIF file to discover sibling animations"
+                    FontSize="11"
+                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                    TextWrapping="Wrap" />
+                </StackPanel>
 
                 <!-- A ListView with an ItemsStackPanel virtualizes the resolver's bounded 10k page. -->
                 <ListView
