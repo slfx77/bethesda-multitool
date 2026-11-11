@@ -190,6 +190,17 @@ internal static class WorldMapCellPropertyBuilder
                 Category = "Statistics"
             });
         }
+
+        if (cell.LandShownAfterLoadingScreen)
+        {
+            // Skyrim: drawn as the game shows it after a loading-screen arrival
+            // (CellRecord.LandShownAfterLoadingScreen).
+            properties.Add(new EsmPropertyEntry
+            {
+                Name = LandQuadrants.ShownAfterLoadingScreenLabel, Value = LandQuadrants.ShownAfterLoadingScreenValue,
+                Category = "Statistics"
+            });
+        }
     }
 
     private static void AddCellPlacedObjects(

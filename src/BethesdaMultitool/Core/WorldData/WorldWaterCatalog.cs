@@ -147,15 +147,8 @@ internal sealed class WorldWaterCatalog
         }
 
         // Skyrim reads the end of the PNAM bit 0 chain; Fallout 3 and New Vegas the cell's own world (R6, R7).
-        var owner = game == BethesdaGame.Skyrim ? EngineCellWater.SkyrimDefaultSource(world, worlds) : world;
-        return selection with
-        {
-            UsesHasWaterRule = true,
-            EngineDefaultHeight = owner.DefaultWaterHeight ?? 0f,
-            DefaultLandHeight = owner.DefaultLandHeight is { } land && float.IsFinite(land)
-                ? land
-                : EngineCellWater.DefaultLandHeightWithoutDnam
-        };
+        var (water, land) = EngineCellWater.WorldDefaults(world, worlds, game);
+        return selection with { UsesHasWaterRule = true, EngineDefaultHeight = water, DefaultLandHeight = land };
     }
 
     /// <summary>

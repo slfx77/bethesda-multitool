@@ -159,6 +159,100 @@ public sealed class BosMapExportCommandTests : IDisposable
     }
 
     /// <summary>
+    ///     ⚑ <c>--height-colors</c> (owner note of 2026-10-28): <c>--colors height --height-colors amber</c> writes
+    ///     <c>TST_height-amber.png</c>, exactly the height render at the automatic scale (level 0) through the ramp with the
+    ///     Amber look, unpremultiplied, and names the look; plain <c>--colors height</c> keeps <c>TST_height.png</c>, gray
+    ///     (every opaque pixel R = G = B) and named gray; <c>--colors all --height-colors blue</c> writes
+    ///     <c>TST_height-blue.png</c> beside the other three. ⛔ Near misses: the gray picture under the amber name (the
+    ///     amber picture holds a pixel whose channels differ); amber written as <c>TST_height.png</c> (a gray and an amber
+    ///     export would collide); a default other than gray.
+    /// </summary>
+    [Fact]
+    public async Task HeightColors_WritesThePresetPicture()
+    {
+        using var install = BosLevelWorldTestData.CreateTree();
+        var token = TestContext.Current.CancellationToken;
+        var amberOutput = Path.Combine(_work, "amber");
+        var grayOutput = Path.Combine(_work, "gray");
+        var allOutput = Path.Combine(_work, "all-blue");
+
+        var (amberExit, amberText) = await ExportAsync(install.Root, amberOutput, "-e", "TEST_1a", "--colors", "height",
+            "--height-colors", "amber");
+        var (grayExit, grayText) = await ExportAsync(install.Root, grayOutput, "-e", "TEST_1a", "--colors", "height");
+        var (allExit, allText) = await ExportAsync(install.Root, allOutput, "-e", "TEST_1a", "--colors", "all",
+            "--height-colors", "blue");
+
+        Assert.True(amberExit == 0, amberText);
+        Assert.Equal(["TST_height-amber.png"], PngNames(amberOutput));
+        Assert.Contains("colors amber", amberText, StringComparison.Ordinal);
+        await using var source = BosLevelWorldSource.Open(install.Root);
+        await source.LoadCatalogAsync(token);
+        var summary = source.CatalogResult!.Levels[BosLevelWorldTestData.LevelId];
+        var export = await source.PrepareExportAsync(summary, token);
+        var set = await source.LoadSurfacesAsync(summary, BosLevelWorldTopViewPaint.Height, export.Ladder, token);
+        var width = set.Ladder.PixelWidth(0);
+        var height = set.Ladder.PixelHeight(0);
+        var expected = TopDownRasterizer.RenderHeights(set, 0, 0, 0, width, height,
+            BosLevelWorldTopView.HeightRamp(set) with { Look = TopDownHeightLook.Amber }, token);
+        TopDownRasterizer.Unpremultiply(expected);
+        var amber = PngImageDecoder.Decode(
+            await File.ReadAllBytesAsync(Path.Combine(amberOutput, "TST_height-amber.png"), token));
+        Assert.Equal((width, height), (amber.Width, amber.Height));
+        Assert.Equal(expected, amber.Pixels);
+        Assert.True(OpaqueCount(amber.Pixels) > 0);
+        Assert.Contains(Opaque(amber.Pixels), static pixel => pixel.R != pixel.G || pixel.G != pixel.B);
+
+        Assert.True(grayExit == 0, grayText);
+        Assert.Equal(["TST_height.png"], PngNames(grayOutput));
+        Assert.Contains("colors gray", grayText, StringComparison.Ordinal);
+        var gray = PngImageDecoder.Decode(await File.ReadAllBytesAsync(Path.Combine(grayOutput, "TST_height.png"), token));
+        Assert.True(OpaqueCount(gray.Pixels) > 0);
+        Assert.All(Opaque(gray.Pixels), static pixel => Assert.True(pixel.R == pixel.G && pixel.G == pixel.B));
+        Assert.NotEqual(gray.Pixels, amber.Pixels);
+
+        Assert.True(allExit == 0, allText);
+        Assert.Equal(["TST_automap.png", "TST_height-blue.png", "TST_lighting.png", "TST_top.png"], PngNames(allOutput));
+        Assert.Contains("colors blue", allText, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     ⚑ <c>--height-colors</c> is refused, by name and with nothing written, where it does not apply: without the height
+    ///     picture (<c>--colors textures</c>), for an input that is no Brotherhood of Steel install (a stray file), and with
+    ///     <c>--world-entry</c>; and the picture writer refuses a look for the textured picture. ⛔ Near miss: the option
+    ///     silently ignored (exit 0).
+    /// </summary>
+    [Fact]
+    public async Task HeightColors_IsRefusedWhereItDoesNotApply()
+    {
+        using var install = BosLevelWorldTestData.CreateTree();
+        var stray = Path.Combine(_work, "STRAY.MIF");
+        await File.WriteAllBytesAsync(stray, new byte[64], TestContext.Current.CancellationToken);
+
+        var (textures, texturesText) = await ExportAsync(install.Root, Path.Combine(_work, "hx"), "-e", "TEST_1a",
+            "--colors", "textures", "--height-colors", "red");
+        var (arena, arenaText) = await ExportAsync(stray, Path.Combine(_work, "ha"), "--height-colors", "red");
+        var (world, worldText) = await ExportAsync(install.Root, Path.Combine(_work, "hw"), "--world-entry",
+            "daggerfall/location/0/0/exterior", "--height-colors", "amber");
+
+        Assert.Equal(1, textures);
+        Assert.Contains("--height-colors applies to --colors height or all", texturesText, StringComparison.Ordinal);
+        Assert.Empty(PngNames(Path.Combine(_work, "hx")));
+        Assert.Equal(1, arena);
+        Assert.Contains("--height-colors colors a Brotherhood of Steel level's height picture", arenaText,
+            StringComparison.Ordinal);
+        Assert.Empty(PngNames(Path.Combine(_work, "ha")));
+        Assert.Equal(1, world);
+        Assert.Contains("takes no --height-colors", worldText, StringComparison.Ordinal);
+        Assert.Empty(PngNames(Path.Combine(_work, "hw")));
+
+        var set = new TopDownTestScene().Set(TopDownTestScene.Options(1, 1, 8));
+        Assert.Throws<ArgumentException>(() => BosMapCommandSupport.WriteTopView(Path.Combine(_work, "textured.png"),
+            BosLevelWorldTopViewPaint.Textured, set, 0, 64, false, TopDownHeightLook.Amber,
+            TestContext.Current.CancellationToken));
+        Assert.False(File.Exists(Path.Combine(_work, "textured.png")));
+    }
+
+    /// <summary>
     ///     Cancellation at picture generation creates neither a partial final PNG nor a leftover stage. The old direct
     ///     writer left a partial top-view PNG and ignored cancellation for the automap.
     /// </summary>
@@ -201,7 +295,7 @@ public sealed class BosMapExportCommandTests : IDisposable
         if (!automap)
         {
             var set = new TopDownTestScene().Set(TopDownTestScene.Options(1, 1, 8));
-            BosMapCommandSupport.WriteTopView(path, BosLevelWorldTopViewPaint.Textured, set, 0, 64, false,
+            BosMapCommandSupport.WriteTopView(path, BosLevelWorldTopViewPaint.Textured, set, 0, 64, false, null,
                 cancellationToken);
             return;
         }
@@ -219,6 +313,26 @@ public sealed class BosMapExportCommandTests : IDisposable
     {
         return SemanticTes3CommandInvoker.InvokeAsync(ClassicCommand.Create(),
             ["map", "export", input, "-o", output, .. options], TestContext.Current.CancellationToken);
+    }
+
+    /// <summary>The opaque pixels of an RGBA8 image.</summary>
+    private static List<(byte R, byte G, byte B)> Opaque(byte[] rgba)
+    {
+        var pixels = new List<(byte R, byte G, byte B)>();
+        for (var offset = 0; offset + 3 < rgba.Length; offset += 4)
+        {
+            if (rgba[offset + 3] == byte.MaxValue)
+            {
+                pixels.Add((rgba[offset], rgba[offset + 1], rgba[offset + 2]));
+            }
+        }
+
+        return pixels;
+    }
+
+    private static int OpaqueCount(byte[] rgba)
+    {
+        return Opaque(rgba).Count;
     }
 
     private static IEnumerable<string> PngNames(string directory)

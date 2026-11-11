@@ -257,6 +257,59 @@ public sealed class BosLevelWorldMapTests
     }
 
     /// <summary>
+    ///     ⚑ The height layer starts Gray (owner note of 2026-10-28: Gray the default) at the source's generation, and the
+    ///     surface layers carry no look. ⛔ Near misses: a per-game default (the World tab gives every game but New Vegas
+    ///     Green); a look on a surface source.
+    /// </summary>
+    [Fact]
+    public async Task Map_HeightTiles_StartGray()
+    {
+        using var install = CreateTree();
+        await using var source = BosLevelWorldSource.Open(install.Root, 5);
+        var token = TestContext.Current.CancellationToken;
+        var catalog = await source.LoadCatalogAsync(token);
+        Assert.True(catalog.TryGetEntry(LevelId, out var entry));
+
+        var map = await source.LoadMapAsync(entry, token);
+
+        Assert.NotNull(map);
+        Assert.NotNull(map.Tiles);
+        Assert.Same(TopDownHeightLook.Gray, map.Tiles.Height.HeightLook);
+        Assert.Equal(5, map.Tiles.Height.Generation);
+        Assert.Null(map.Tiles.Top.HeightLook);
+        Assert.Null(map.Tiles.Lighting.HeightLook);
+    }
+
+    /// <summary>
+    ///     ⚑ The Maps pane's choice reaches the height layer alone: <see cref="TopDownHeightLook.ApplyTo" /> changes one source
+    ///     (its generation 5 to 6, its look Colorful) and leaves the top view and the lighting at generation 5; the same
+    ///     look again changes none. ⛔ Near misses: applying to every tile source (a surface source refuses a look); a
+    ///     choice found by another layer id.
+    /// </summary>
+    [Fact]
+    public async Task Map_ApplyLook_ChangesTheHeightLayerOnly()
+    {
+        using var install = CreateTree();
+        await using var source = BosLevelWorldSource.Open(install.Root, 5);
+        var token = TestContext.Current.CancellationToken;
+        var catalog = await source.LoadCatalogAsync(token);
+        Assert.True(catalog.TryGetEntry(LevelId, out var entry));
+        var map = await source.LoadMapAsync(entry, token);
+        Assert.NotNull(map);
+        Assert.NotNull(map.Tiles);
+
+        Assert.Equal(1, TopDownHeightLook.ApplyTo(map.Document, TopDownHeightLook.Colorful));
+
+        Assert.Same(TopDownHeightLook.Colorful, map.Tiles.Height.HeightLook);
+        Assert.Equal(6, map.Tiles.Height.Generation);
+        Assert.Equal(5, map.Tiles.Top.Generation);
+        Assert.Equal(5, map.Tiles.Lighting.Generation);
+        Assert.Equal(0, TopDownHeightLook.ApplyTo(map.Document, TopDownHeightLook.Colorful));
+        Assert.Equal(0, TopDownHeightLook.ApplyTo(null, TopDownHeightLook.Amber));
+        Assert.Equal(6, map.Tiles.Height.Generation);
+    }
+
+    /// <summary>
     ///     The legend categories of the drawn classes (0 actor, 1 world object, 2 weapon, 3 item, 13 trap) and the refusal
     ///     of any other class.
     /// </summary>

@@ -33,32 +33,47 @@ public sealed class WaterOverHiddenLandRetailTests
         (0x000A0C2B, 27, 0) // Oasis
     ];
 
-    /// <summary>Skyrim: (world, cells hidden whole, cells partly hidden, hidden cells kept).</summary>
+    /// <summary>
+    ///     Skyrim: (world, cells hidden whole, cells partly hidden, hidden cells kept), with the 48 cells of
+    ///     <see cref="SkyrimLandShownAfterLoadingScreen" /> drawn. At the first attach (the census's figures) Windhelm
+    ///     was (41, 0, 21), Riften (14, 0, 3), Solitude (41, 0, 11), Dragonsreach (22, 0, 1), Katariah (9, 0, 8) and
+    ///     the Pit (16, 0, 7).
+    /// </summary>
     private static readonly (uint World, int Whole, int Part, int Kept)[] SkyrimHiddenCells =
     [
-        (0x0001691D, 41, 0, 21), // WindhelmWorld
-        (0x00016BB4, 14, 0, 3), // RiftenWorld
+        (0x0001691D, 23, 0, 3), // WindhelmWorld
+        (0x00016BB4, 11, 0, 0), // RiftenWorld
         (0x00016D71, 4, 4, 0), // MarkarthWorld
         (0x0001A26F, 48, 5, 0), // WhiterunWorld
-        (0x00037EDF, 41, 0, 11), // SolitudeWorld
-        (0x00046033, 22, 0, 1), // WhiterunDragonsreachWorld
-        (0x000C350D, 9, 0, 8), // KatariahWorld
-        (0x000D45F0, 16, 0, 7), // WindhelmPitWorldspace
+        (0x00037EDF, 30, 0, 0), // SolitudeWorld
+        (0x00046033, 21, 0, 0), // WhiterunDragonsreachWorld
+        (0x000C350D, 1, 0, 0), // KatariahWorld
+        (0x000D45F0, 9, 0, 0), // WindhelmPitWorldspace
         (0x00104217, 16, 0, 0) // LabyrinthianMazeWorld
     ];
 
-    /// <summary>The 51 Skyrim cells hidden whole whose water the engine keeps: Tamriel's sea but four.</summary>
-    private static readonly uint[] SkyrimKeptHiddenCells =
+    /// <summary>
+    ///     The 3 Skyrim cells hidden whole whose water the engine keeps: WindhelmWorld's, each with XCLC byte 8 = 15
+    ///     and references, so GetHideLand hides them at every attach (design measurement m01). 51 at the first attach.
+    /// </summary>
+    private static readonly uint[] SkyrimKeptHiddenCells = [0x0003837C, 0x0003837F, 0x00038382];
+
+    /// <summary>
+    ///     The 48 cells hidden at the first attach by their empty reference list alone (XCLC byte 8 = 0, no own or
+    ///     keyed persistent reference) whose water the engine keeps: drawn as after a loading-screen arrival
+    ///     (<see cref="CellRecord.LandShownAfterLoadingScreen" />), Tamriel's sea but four.
+    /// </summary>
+    private static readonly uint[] SkyrimLandShownAfterLoadingScreen =
     [
         0x0001E12E, 0x0001E12F, 0x0001E130, 0x0001E131, 0x0001E132, 0x0001E133, 0x00027FF7, 0x00037EEB, 0x00037EEC,
-        0x00037EED, 0x00037EEE, 0x00037EEF, 0x00038374, 0x00038375, 0x00038376, 0x00038378, 0x00038379, 0x0003837C,
-        0x0003837F, 0x00038382, 0x00038383, 0x00039864, 0x00042248, 0x0005DB56, 0x00066379, 0x00069F09, 0x00069F0A,
-        0x0006FF4D, 0x0006FF4E, 0x0006FF51, 0x0006FF52, 0x0006FF53, 0x0006FF55, 0x0008128D, 0x00081290, 0x000C350E,
-        0x000C350F, 0x000C3510, 0x000C3819, 0x00105286, 0x001060CF, 0x001060D0, 0x00106E36, 0x001080D0, 0x0010A1B2,
-        0x0010A1B3, 0x0010A1B4, 0x0010A1B7, 0x0010A1B8, 0x0010A1B9, 0x0010A1BC
+        0x00037EED, 0x00037EEE, 0x00037EEF, 0x00038374, 0x00038375, 0x00038376, 0x00038378, 0x00038379, 0x00038383,
+        0x00039864, 0x00042248, 0x0005DB56, 0x00066379, 0x00069F09, 0x00069F0A, 0x0006FF4D, 0x0006FF4E, 0x0006FF51,
+        0x0006FF52, 0x0006FF53, 0x0006FF55, 0x0008128D, 0x00081290, 0x000C350E, 0x000C350F, 0x000C3510, 0x000C3819,
+        0x00105286, 0x001060CF, 0x001060D0, 0x00106E36, 0x001080D0, 0x0010A1B2, 0x0010A1B3, 0x0010A1B4, 0x0010A1B7,
+        0x0010A1B8, 0x0010A1B9, 0x0010A1BC
     ];
 
-    /// <summary>RiftenWorld's three kept cells hold an XCLW rounded to 10,624, Dragonsreach's one to -5,050.</summary>
+    /// <summary>RiftenWorld's three shown cells hold an XCLW rounded to 10,624, Dragonsreach's one to -5,050.</summary>
     private static readonly (uint Cell, float Height)[] SkyrimKeptHiddenCellsOffTheSea =
     [
         (0x00039864, 10_624f), (0x00042248, 10_624f), (0x0005DB56, 10_624f), (0x001080D0, -5_050f)
@@ -212,16 +227,30 @@ public sealed class WaterOverHiddenLandRetailTests
         });
         Assert.Equal(SkyrimHiddenCells, perWorld.ToArray());
 
-        // The 51 kept hidden cells: all hidden whole; 47 take Tamriel's -14,000 through PNAM bit 0 (near miss: the
-        // child's own default, 0.0, keeps or drops 107 hidden cells differently), 4 their rounded XCLW.
+        // The 3 kept hidden cells: all hidden whole by their XCLC bits, at Tamriel's -14,000 through PNAM bit 0 (near
+        // miss: the child's own default, 0.0, keeps or drops 107 hidden cells differently).
         var hidden = grid.Values.Where(static cell => cell.HiddenLandQuadrants != 0).ToList();
         var kept = hidden.Where(cell => catalog.ResolveHeight(cell) is not null).OrderBy(static c => c.FormId).ToList();
         Assert.Equal(SkyrimKeptHiddenCells, kept.Select(static c => c.FormId).ToArray());
         Assert.All(kept, static cell => Assert.True(IsHiddenWhole(cell)));
+        Assert.All(kept, cell => Assert.Equal(-14_000f, catalog.ResolveHeight(cell)));
+        Assert.All(kept, static cell => Assert.False(cell.LandShownAfterLoadingScreen));
+
+        // The 48 cells the empty list alone hid at the first attach, their water kept: drawn as after a loading-screen
+        // arrival, each mask 0 (all store XCLC byte 8 = 0), its water unchanged (Tamriel's -14,000 but four rounded
+        // XCLW), and a terrain cell of the 2D aggregate. Near miss: the first attach's cull (All, as before).
         var offTheSea = SkyrimKeptHiddenCellsOffTheSea.ToDictionary(static row => row.Cell, static row => row.Height);
-        foreach (var cell in kept)
+        var shown = grid.Values.Where(static cell => cell.LandShownAfterLoadingScreen).OrderBy(static c => c.FormId)
+            .ToList();
+        Assert.Equal(SkyrimLandShownAfterLoadingScreen, shown.Select(static c => c.FormId).ToArray());
+        var terrainCells = records.Worldspaces
+            .SelectMany(world => HeightmapRenderer.GetTerrainCells(world.Cells))
+            .Select(static item => item.Cell.FormId).ToHashSet();
+        foreach (var cell in shown)
         {
+            Assert.Equal(0, cell.HiddenLandQuadrants);
             Assert.Equal(offTheSea.GetValueOrDefault(cell.FormId, -14_000f), catalog.ResolveHeight(cell));
+            Assert.Contains(cell.FormId, terrainCells);
         }
 
         var ownDefaultFlips = hidden.Count(cell =>
@@ -233,11 +262,12 @@ public sealed class WaterOverHiddenLandRetailTests
         });
         Assert.Equal(107, ownDefaultFlips);
 
-        // Per quadrant: 29 hidden quadrants of 20 kept cells lie at or above the water on their own (near miss:
-        // deciding each quadrant alone leaves them dry); the engine keeps one bit a cell.
+        // Per quadrant: 6 hidden quadrants of the 3 kept cells lie at or above the water on their own (near miss:
+        // deciding each quadrant alone leaves them dry); the engine keeps one bit a cell. 29 in 20 cells at the first
+        // attach.
         var quadrantFlips = kept.Select(cell => QuadrantsAtOrAboveTheWater(cell, catalog.ResolveHeight(cell)))
             .Where(static count => count > 0).ToList();
-        Assert.Equal((29, 20), (quadrantFlips.Sum(), quadrantFlips.Count));
+        Assert.Equal((6, 3), (quadrantFlips.Sum(), quadrantFlips.Count));
 
         // Equality: LabyrinthianMazeWorld's 14 cells, land minimum -2,048 at the DNAM water -2,048: dry ("<=" keeps).
         foreach (var formId in SkyrimEqualityCells)
@@ -253,12 +283,14 @@ public sealed class WaterOverHiddenLandRetailTests
             formId => Assert.Equal(-14_000f, catalog.ResolveHeight(grid[formId])));
         Assert.All(SkyrimMossMotherCells, formId => Assert.Null(catalog.ResolveHeight(grid[formId])));
 
-        // Controls: before, BMT drew 12 hidden cells' water (MarkarthWorld 8, RiftenWorld 3, Dragonsreach 1); "no
-        // recompute" (the candidate alone) waters all 220.
-        Assert.Equal(12, hidden.Count(cell => DrewWaterBefore(catalog, cell)));
-        Assert.Equal(220, hidden.Count(cell => Candidate(catalog, cell, BethesdaGame.Skyrim) is not null));
+        // Controls: before, BMT drew the water of 8 of the hidden cells (MarkarthWorld's; Riften's 3 and Dragonsreach's
+        // 1 are drawn now: 12 at the first attach); "no recompute" (the candidate alone) waters all 172 (220 at the
+        // first attach).
+        Assert.Equal(8, hidden.Count(cell => DrewWaterBefore(catalog, cell)));
+        Assert.Equal(172, hidden.Count(cell => Candidate(catalog, cell, BethesdaGame.Skyrim) is not null));
 
-        // Kept overall: the engine's 6,393 (6,342 drawn and 51 hidden) less MossMotherCavernWorld's 15.
+        // Kept overall: the engine's 6,393 (6,390 drawn and 3 hidden) less MossMotherCavernWorld's 15; the water does
+        // not move with the land.
         Assert.Equal(6_378, grid.Values.Count(cell => catalog.ResolveHeight(cell) is not null));
 
         // 2D: water over hidden land is exactly the kept hidden cells, each mask full over its hidden quadrants.

@@ -140,7 +140,8 @@ public sealed class ShadowkeyWorldSceneTests
 
         var door = presentation.DescribeElement(ShadowkeyWorldLegend.Element(ShadowkeyWorldLegend.PlacementFamily, 1));
         Assert.NotNull(door);
-        Assert.Equal("Cell Door", door.DisplayName);
+        // The 3D title is the 2D label (near miss: the in-game name alone, the title's former rule kept apart).
+        Assert.Equal("Cell Door (door)", door.DisplayName);
         Assert.Contains(Property("Category", ShadowkeyWorldInspection.PlacementCategory), door.Properties);
         Assert.Contains(Property("Script loaded", "yes, from door.s"), door.Properties);
         Assert.Contains(Property("In-game name", "\"Cell Door\", id 16 (SetName, StringTable.eng)"), door.Properties);

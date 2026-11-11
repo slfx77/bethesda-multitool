@@ -170,6 +170,116 @@ public sealed class BosLevelWorldTopViewRetailTests
             ramp.Describe());
     }
 
+    /// <summary>
+    ///     ⚑ BAR's height picture through the looks (owner note of 2026-10-28): the Height set as the map's height tiles build
+    ///     it and its ramp. (a) Level 0, a 512 x 512 window at pixel (2628, 7516) (corner on a multiple of 4): it holds
+    ///     covered pixels, the look-less render is gray (R = G = B on every opaque pixel), and the Amber render is Amber's
+    ///     color of that gray code on every opaque pixel, opaque; Amber and Colorful are transparent black wherever the gray
+    ///     render is. The window holds at least one aligned 2 x 2 block whose pixels differ in code or coverage, so (b) can
+    ///     fail. (b) Level 2, the same area (128 x 128 at the corner / 4): the Amber and Colorful renders are byte for byte
+    ///     two 2 x 2 reductions of their own level-0 windows, and Colorful's color of the twice-reduced gray (the wrong order,
+    ///     built over its opaque pixels) differs from the level-2 render on at least one pixel, so the wrong order fails (b)
+    ///     here. ⛔ Near misses: a look that recomputes the ramp or reorders the
+    ///     reduction (the look applied after the reduction fails (b)); the look's color of the reduced gray, which cannot
+    ///     hold at a reduced level (the looks truncate, and Colorful is a gradient). Levels above 2 are reductions of a
+    ///     raster sampled at their own base level, which no public call renders, so (b) stops at 2.
+    /// </summary>
+    [Fact]
+    public async Task Bar_HeightLooks_ShadeTheGrayCodes()
+    {
+        var (root, levelId) = Bar("ps2");
+        var token = TestContext.Current.CancellationToken;
+        await using var source = BosLevelWorldSource.Open(root);
+        await source.LoadCatalogAsync(token);
+        var summary = source.CatalogResult!.Levels[levelId];
+        var export = await source.PrepareExportAsync(summary, token);
+        var set = await source.LoadSurfacesAsync(summary, BosLevelWorldTopViewPaint.Height, export.Ladder, token);
+        var ramp = BosLevelWorldTopView.HeightRamp(set);
+        const int Window = 512;
+        // Measured from the original PS2 BAR on 2026-11-11: the center is uniformly code 249.
+        // This fixed quarter/three-quarter window has 200192 covered pixels, 229 gray codes and
+        // 29935 mixed aligned blocks; independent reduction of its gray codes distinguishes both orders.
+        const int left = 2628;
+        const int top = 7516;
+        Assert.Equal(11034, set.Ladder.PixelWidth(0));
+        Assert.Equal(10534, set.Ladder.PixelHeight(0));
+
+        var gray = TopDownRasterizer.RenderHeights(set, 0, left, top, Window, Window, ramp, token);
+        var amber = TopDownRasterizer.RenderHeights(set, 0, left, top, Window, Window,
+            ramp with { Look = TopDownHeightLook.Amber }, token);
+        var colorful = TopDownRasterizer.RenderHeights(set, 0, left, top, Window, Window,
+            ramp with { Look = TopDownHeightLook.Colorful }, token);
+
+        var covered = 0;
+        for (var offset = 0; offset < gray.Length; offset += 4)
+        {
+            if (gray[offset + 3] == 0)
+            {
+                Assert.Equal(new byte[4], gray[offset..(offset + 4)]);
+                Assert.Equal(new byte[4], amber[offset..(offset + 4)]);
+                Assert.Equal(new byte[4], colorful[offset..(offset + 4)]);
+                continue;
+            }
+
+            covered++;
+            Assert.Equal(byte.MaxValue, gray[offset + 3]);
+            Assert.True(gray[offset] == gray[offset + 1] && gray[offset + 1] == gray[offset + 2], $"byte offset {offset}");
+            var (r, g, b) = TopDownHeightLook.Amber.Color(gray[offset]);
+            Assert.Equal(new[] { r, g, b, byte.MaxValue }, amber[offset..(offset + 4)]);
+        }
+
+        Assert.True(covered > 0, "the window holds no covered pixel");
+
+        // Part (b) can tell the two orders apart only over an aligned 2 x 2 block whose four pixels are not one code at one
+        // coverage: over a uniform block the look of the mean equals the mean of the looks.
+        var mixedBlocks = 0;
+        for (var y = 0; y < Window; y += 2)
+        {
+            for (var x = 0; x < Window; x += 2)
+            {
+                var first = (y * Window + x) * 4;
+                foreach (var offset in new[] { first + 4, first + Window * 4, first + Window * 4 + 4 })
+                {
+                    if (gray[offset] != gray[first] || gray[offset + 3] != gray[first + 3])
+                    {
+                        mixedBlocks++;
+                        break;
+                    }
+                }
+            }
+        }
+
+        Assert.True(mixedBlocks > 0, "no aligned 2 x 2 block of the level-0 window mixes codes or coverage");
+        const int Level2 = Window / 4;
+        Assert.Equal(TopDownImage.Reduce(TopDownImage.Reduce(amber, Window, Window), Window / 2, Window / 2),
+            TopDownRasterizer.RenderHeights(set, 2, left / 4, top / 4, Level2, Level2,
+                ramp with { Look = TopDownHeightLook.Amber }, token));
+        var colorfulLevel2 = TopDownRasterizer.RenderHeights(set, 2, left / 4, top / 4, Level2, Level2,
+            ramp with { Look = TopDownHeightLook.Colorful }, token);
+        Assert.Equal(TopDownImage.Reduce(TopDownImage.Reduce(colorful, Window, Window), Window / 2, Window / 2),
+            colorfulLevel2);
+
+        // The wrong order, built: Colorful's color of the twice-reduced gray, over its opaque pixels (where the premultiplied
+        // gray is the code), must differ from the level-2 render somewhere, so (b) shows it can fail here.
+        var grayLevel2 = TopDownImage.Reduce(TopDownImage.Reduce(gray, Window, Window), Window / 2, Window / 2);
+        var wrongOrderDiffers = 0;
+        for (var offset = 0; offset < grayLevel2.Length; offset += 4)
+        {
+            if (grayLevel2[offset + 3] != byte.MaxValue)
+            {
+                continue;
+            }
+
+            var (r, g, b) = TopDownHeightLook.Colorful.Color(grayLevel2[offset]);
+            if (colorfulLevel2[offset] != r || colorfulLevel2[offset + 1] != g || colorfulLevel2[offset + 2] != b)
+            {
+                wrongOrderDiffers++;
+            }
+        }
+
+        Assert.True(wrongOrderDiffers > 0, "Colorful of the reduced gray equals the level-2 render on every opaque pixel");
+    }
+
     private static void AssertCornersInside(TopDownSurfaceSet set, MapRectangle bounds, string code)
     {
         const double Slack = 1e-3;

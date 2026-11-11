@@ -17,6 +17,7 @@ using BethesdaMultitool.Core.Formats.Xngine.Mesh;
 using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Imaging;
 using BethesdaMultitool.Core.Modeling.Scene.Daggerfall;
+using BethesdaMultitool.Core.Rendering.TopDown;
 using Spectre.Console;
 using BethesdaMultitool.Core.Utils;
 
@@ -2368,6 +2369,11 @@ public static class ClassicCommand
         colorsOption.AcceptOnlyFromAmong(TexturesColors, DiagnosticColors, AutomapColors,
             OblivionPspTopViewCommandSupport.StoredColors, BosMapCommandSupport.LightingColors,
             BosMapCommandSupport.HeightColors, BosMapCommandSupport.AllColors);
+        var heightColorsOption = new Option<string?>("--height-colors")
+        {
+            Description = CliText.Get("Cli_ClassicCommand_CreateMapExportCommand_heightColorsOption_Help")
+        };
+        heightColorsOption.AcceptOnlyFromAmong([.. TopDownHeightLook.All.Select(static look => look.Id)]);
         var thinWallsOption = new Option<string>("--thin-walls")
         {
             Description = CliText.Get("Cli_ClassicCommand_CreateMapExportCommand_thinWallsOption_Help"),
@@ -2396,6 +2402,7 @@ public static class ClassicCommand
         command.Options.Add(outputOption);
         command.Options.Add(scaleOption);
         command.Options.Add(colorsOption);
+        command.Options.Add(heightColorsOption);
         command.Options.Add(thinWallsOption);
         command.Options.Add(locationOption);
         command.Options.Add(weatherOption);
@@ -2408,8 +2415,9 @@ public static class ClassicCommand
             if (worldEntry is not null)
             {
                 // An Arena or file option given explicitly with a world entry is a usage error (review DR-N3: --weather
-                // and --thin-walls have defaults, so only the parse result says whether they were given).
-                Option[] arenaOptions = [entryOption, locationOption, weatherOption, thinWallsOption];
+                // and --thin-walls have defaults, so only the parse result says whether they were given), and so is
+                // --height-colors, which colors a Brotherhood of Steel level's height picture alone.
+                Option[] arenaOptions = [entryOption, locationOption, weatherOption, thinWallsOption, heightColorsOption];
                 return Guarded(() =>
                 {
                     var given = arenaOptions.Where(option => parseResult.GetResult(option) is { Implicit: false })
@@ -2479,7 +2487,9 @@ public static class ClassicCommand
                         Automap = string.Equals(parseResult.GetValue(colorsOption), AutomapColors,
                             StringComparison.Ordinal),
                         Colors = parseResult.GetValue(colorsOption)!
-                    }, cancellationToken);
+                    },
+                    parseResult.GetValue(heightColorsOption),
+                    cancellationToken);
             });
         });
         return command;
@@ -2844,7 +2854,8 @@ public static class ClassicCommand
     }
 
     private static void RunMapExport(string input, string? entryName, string outputDir, int? requestedScale,
-        string? location, int weather, ArenaMapExportStyle arena, CancellationToken cancellationToken)
+        string? location, int weather, ArenaMapExportStyle arena, string? heightColors,
+        CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         // BEGIN bos-map-layers route
@@ -2852,8 +2863,15 @@ public static class ClassicCommand
         if (BosMapCommandSupport.TryResolve(input, out var bosRoot, out var bosFile))
         {
             PrintLayers(BosMapCommandSupport.Export(bosRoot, bosFile, entryName, outputDir, requestedScale, arena,
-                location, weather, cancellationToken));
+                location, weather, heightColors is null ? null : TopDownHeightLook.FromId(heightColors),
+                cancellationToken));
             return;
+        }
+
+        if (heightColors is not null)
+        {
+            throw new NotSupportedException("--height-colors colors a Brotherhood of Steel level's height picture; the " +
+                                            "input is not a Brotherhood of Steel install, disc image or level file.");
         }
 
         if (arena.Colors is BosMapCommandSupport.LightingColors or BosMapCommandSupport.HeightColors

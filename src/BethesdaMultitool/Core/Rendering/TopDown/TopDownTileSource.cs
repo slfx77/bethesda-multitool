@@ -16,12 +16,16 @@ internal enum TopDownPaint
     Height
 }
 
-/// <summary>A lazy immutable top view, rendered as independent tiles on the requesting workers.</summary>
+/// <summary>
+///     A lazy top view, rendered as independent tiles on the requesting workers; immutable but for a height source's look.
+/// </summary>
 /// <remarks>
 ///     The entry and owner lifetimes cancel construction. A tile's cancellation cancels only that waiter and its
 ///     render. The source retains no tile arrays; Shared owns the tile cache. A new source is needed after retirement.
 ///     A source paints the surfaces' colors or, with <see cref="TopDownPaint.Height" />, the heights through the ramp its
 ///     function computes once from the built set; two sources may share one build function, so one set feeds both.
+///     A height source's look may change (<see cref="SetHeightLook" />); the generation then moves and the view discards
+///     every cached tile of the old look.
 /// </remarks>
 internal sealed class TopDownTileSource : IMapRasterTileLeaseSource, IMapTileSourceStatus, IDisposable, IAsyncDisposable
 {
@@ -43,6 +47,8 @@ internal sealed class TopDownTileSource : IMapRasterTileLeaseSource, IMapTileSou
     private readonly TopDownPaint _paint;
     private readonly Func<TopDownSurfaceSet, TopDownHeightRamp>? _ramp;
     private TopDownHeightRamp? _heightRamp;
+    private TopDownHeightLook? _heightLook;
+    private long _generation;
     private CancellationTokenRegistration _entryRegistration;
     private Action<TopDownTileSource>? _onRetired;
     private bool _entryOwnerRegistered;
@@ -55,7 +61,7 @@ internal sealed class TopDownTileSource : IMapRasterTileLeaseSource, IMapTileSou
     /// <summary>Creates a source without reading a model, constructing surfaces or rendering pixels.</summary>
     /// <param name="ladder">The immutable resolution and tile geometry.</param>
     /// <param name="build">The shared surface construction, called once on first use.</param>
-    /// <param name="generation">The fixed content generation.</param>
+    /// <param name="generation">The content generation at construction; <see cref="SetHeightLook" /> moves it.</param>
     /// <param name="finestMinimumViewDensity">
     ///     Below this density, omit the finest level from covering selection. Arena uses 1 so its 128-pixel voxel
     ///     level is never shrunk; zero uses ordinary covering selection.
@@ -68,11 +74,18 @@ internal sealed class TopDownTileSource : IMapRasterTileLeaseSource, IMapTileSou
     /// <param name="ownerLifetime">The world source lifetime.</param>
     /// <param name="paint">What the tiles paint: the surfaces (the default) or their heights.</param>
     /// <param name="ramp">The height ramp of a built set, called once; required with <see cref="TopDownPaint.Height" />.</param>
-    /// <exception cref="ArgumentException">A height source has no ramp, or a surface source has one.</exception>
+    /// <param name="heightLook">
+    ///     A height source's first look (<see cref="TopDownHeightLook" />), <see cref="TopDownHeightLook.Gray" /> when null;
+    ///     a surface source takes none.
+    /// </param>
+    /// <exception cref="ArgumentException">
+    ///     A height source has no ramp, a surface source has one, or a surface source is given a look.
+    /// </exception>
     public TopDownTileSource(TopDownLevelLadder ladder, Func<CancellationToken, Task<TopDownSurfaceSet>> build,
         long generation = 0, double finestMinimumViewDensity = 0, Func<IAsyncDisposable>? acquireSourceLease = null,
         CancellationToken entryLifetime = default, CancellationToken ownerLifetime = default,
-        TopDownPaint paint = TopDownPaint.Surface, Func<TopDownSurfaceSet, TopDownHeightRamp>? ramp = null)
+        TopDownPaint paint = TopDownPaint.Surface, Func<TopDownSurfaceSet, TopDownHeightRamp>? ramp = null,
+        TopDownHeightLook? heightLook = null)
     {
         ArgumentNullException.ThrowIfNull(ladder);
         ArgumentNullException.ThrowIfNull(build);
@@ -88,8 +101,14 @@ internal sealed class TopDownTileSource : IMapRasterTileLeaseSource, IMapTileSou
                 nameof(ramp));
         }
 
+        if (heightLook is not null && paint != TopDownPaint.Height)
+        {
+            throw new ArgumentException("Only a height top view takes a look.", nameof(heightLook));
+        }
+
         _paint = paint;
         _ramp = ramp;
+        _heightLook = paint == TopDownPaint.Height ? heightLook ?? TopDownHeightLook.Gray : null;
 
         _ladder = ladder;
         _acquireSourceLease = acquireSourceLease ?? (static () => MediaInputLease.Own());
@@ -99,7 +118,7 @@ internal sealed class TopDownTileSource : IMapRasterTileLeaseSource, IMapTileSou
         _ownerLifetime = ownerLifetime;
 
         _finestMinimumViewDensity = finestMinimumViewDensity;
-        Generation = generation;
+        _generation = generation;
         var levels = new MapTileLevel[ladder.LevelCount];
         for (var index = 0; index < levels.Length; index++)
         {
@@ -118,10 +137,45 @@ internal sealed class TopDownTileSource : IMapRasterTileLeaseSource, IMapTileSou
     }
 
     /// <inheritdoc />
-    public long Generation { get; }
+    public long Generation => Interlocked.Read(ref _generation);
 
     /// <summary>What the tiles paint.</summary>
     public TopDownPaint Paint => _paint;
+
+    /// <summary>A height source's current look; null for a surface source.</summary>
+    public TopDownHeightLook? HeightLook => _paint == TopDownPaint.Height ? Volatile.Read(ref _heightLook) : null;
+
+    /// <summary>
+    ///     Repaints the height tiles with another look: the generation moves, so views drop the old look's tiles
+    ///     (<see cref="IMapRasterTileSource.Generation" />), and <see cref="StatusChanged" /> asks them to redraw. The look
+    ///     is written before the generation and read per tile, so a tile requested at the new generation renders the new
+    ///     look.
+    /// </summary>
+    /// <param name="look">The look.</param>
+    /// <returns>False when the look is already set or the source is retired.</returns>
+    /// <exception cref="InvalidOperationException">A surface source.</exception>
+    public bool SetHeightLook(TopDownHeightLook look)
+    {
+        ArgumentNullException.ThrowIfNull(look);
+        if (_paint != TopDownPaint.Height)
+        {
+            throw new InvalidOperationException("Only a height top view takes a look.");
+        }
+
+        lock (_sync)
+        {
+            if (IsRetired || ReferenceEquals(Volatile.Read(ref _heightLook), look))
+            {
+                return false;
+            }
+
+            Volatile.Write(ref _heightLook, look);
+            Interlocked.Increment(ref _generation);
+        }
+
+        StatusChanged?.Invoke(this, EventArgs.Empty);
+        return true;
+    }
 
     /// <inheritdoc />
     public IReadOnlyList<MapTileLevel> Levels { get; }
@@ -233,8 +287,10 @@ internal sealed class TopDownTileSource : IMapRasterTileLeaseSource, IMapTileSou
                 {
                     if (heights is { } ramp)
                     {
-                        TopDownRasterizer.RenderHeightsInto(set, index, left, top, width, height, pixels, ramp,
-                            renderToken);
+                        // The look is read per tile, not captured with the producer, so a new look reaches every
+                        // tile the view requests after the generation moved.
+                        TopDownRasterizer.RenderHeightsInto(set, index, left, top, width, height, pixels,
+                            ramp with { Look = Volatile.Read(ref _heightLook) }, renderToken);
                     }
                     else
                     {

@@ -4,9 +4,10 @@ using Slfx77.Multitool.Core.Models;
 namespace BethesdaMultitool.Core.Rendering.TopDown;
 
 /// <summary>
-///     The gray ramp a top view's height paint encodes a surface height with (bos-map-layers, design 3.A.2; owner call O-5:
+///     The ramp a top view's height paint encodes a surface height with (bos-map-layers, design 3.A.2; owner call O-5:
 ///     gray per level, dark low and light high): v = clamp((h - <see cref="Minimum" />) / (<see cref="Maximum" /> -
 ///     <see cref="Minimum" />), 0, 1), the sRGB byte round(255 v) half up on all three channels; an empty range paints 128.
+///     <see cref="Look" /> colors the code; null paints gray.
 /// </summary>
 /// <param name="Minimum">The height painted black.</param>
 /// <param name="Maximum">The height painted white.</param>
@@ -14,6 +15,12 @@ internal readonly record struct TopDownHeightRamp(double Minimum, double Maximum
 {
     /// <summary>The code an empty range (<see cref="Minimum" /> equal to <see cref="Maximum" />) paints.</summary>
     public const byte FlatCode = 128;
+
+    /// <summary>
+    ///     The preset that colors each code (<see cref="TopDownHeightLook.Color" />), applied before any reduction; null paints
+    ///     the code as gray. <see cref="Of" /> sets none.
+    /// </summary>
+    public TopDownHeightLook? Look { get; init; }
 
     /// <summary>A height's gray code (see the type summary); a height that is not finite paints the range's middle.</summary>
     /// <param name="height">The height.</param>

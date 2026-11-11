@@ -104,6 +104,33 @@ internal static class EngineCellWater
     }
 
     /// <summary>
+    ///     GetWaterHeight's world default and CreateLandscape's default land height for a cell of
+    ///     <paramref name="world" />, as the has-water rule reads them: Fallout 3 and New Vegas the world's own DNAM,
+    ///     Skyrim the DNAM at the end of the PNAM bit 0 chain (<see cref="SkyrimDefaultSource" />); a missing water
+    ///     0.0, a missing or non-finite land height <see cref="DefaultLandHeightWithoutDnam" />. Not for Oblivion.
+    /// </summary>
+    internal static (float Water, float Land) WorldDefaults(WorldspaceRecord world,
+        IReadOnlyDictionary<uint, WorldspaceRecord> byFormId, BethesdaGame game)
+    {
+        var owner = game == BethesdaGame.Skyrim ? SkyrimDefaultSource(world, byFormId) : world;
+        return (owner.DefaultWaterHeight ?? 0f,
+            owner.DefaultLandHeight is { } land && float.IsFinite(land) ? land : DefaultLandHeightWithoutDnam);
+    }
+
+    /// <summary>
+    ///     Whether the engine keeps <paramref name="cell" />'s water: GetWaterHeight (<see cref="CellHeight" />, else
+    ///     <paramref name="defaultWater" />; the FLT_MAX sentinel is none) strictly above the lowest height it holds
+    ///     (<see cref="LandMinimum" />, else <paramref name="defaultLandHeight" />). The decision
+    ///     WorldWaterCatalog.ApplyHasWaterRule makes, for callers without a catalog (the land cull).
+    /// </summary>
+    internal static bool KeepsWater(CellRecord cell, float defaultWater, float defaultLandHeight, BethesdaGame game)
+    {
+        var water = CellHeight(cell, game) ?? defaultWater;
+        return !WorldHeightNormalizer.IsNoWaterSentinel(water) &&
+               Keeps(LandMinimum(cell) ?? defaultLandHeight, water);
+    }
+
+    /// <summary>
     ///     The lowest height the cell holds: its <see cref="CellRecord.Heightmap" /> (CreateLandscape's plane
     ///     included), else its runtime mesh's reconstructed grid, the heights DecodedTerrainCell draws
     ///     (ToLandHeightmap stores them unchanged as ExactHeights); null when it holds none or the mesh does not

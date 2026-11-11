@@ -51,19 +51,28 @@ public sealed class PnamParentLandRetailTests
     ];
 
     /// <summary>
-    ///     As <see cref="Fallout3Children" />, against Tamriel: 191 hidden whole (178 with no reference, 13 with all
-    ///     four XCLC hide bits), 5 partly, 154 drawn.
+    ///     As <see cref="Fallout3Children" />, against Tamriel: 143 hidden whole (130 with no reference, 13 with all
+    ///     four XCLC hide bits), 5 partly, 202 drawn, 48 of them drawn as after a loading-screen arrival
+    ///     (<see cref="SkyrimLandShownAfterLoadingScreen" />). At the first attach: 191 hidden whole (178 with no
+    ///     reference), 154 drawn.
     /// </summary>
     private static readonly ChildWorldCounts[] SkyrimChildren =
     [
-        new(0x0001691D, 57, 2, 0, 41, 0, 16), // WindhelmWorld
-        new(0x00016BB4, 29, 12, 3, 14, 0, 15), // RiftenWorld
+        new(0x0001691D, 57, 2, 0, 23, 0, 34), // WindhelmWorld
+        new(0x00016BB4, 29, 12, 3, 11, 0, 18), // RiftenWorld
         new(0x0001A26F, 113, 7, 4, 48, 5, 60), // WhiterunWorld: 106 LAND-less cells
-        new(0x00037EDF, 62, 20, 1, 41, 0, 21), // SolitudeWorld
-        new(0x00046033, 48, 0, 0, 22, 0, 26), // WhiterunDragonsreachWorld
-        new(0x000C350D, 12, 0, 0, 9, 0, 3), // KatariahWorld
-        new(0x000D45F0, 29, 1, 0, 16, 0, 13) // WindhelmPitWorldspace
+        new(0x00037EDF, 62, 20, 1, 30, 0, 32), // SolitudeWorld
+        new(0x00046033, 48, 0, 0, 21, 0, 27), // WhiterunDragonsreachWorld
+        new(0x000C350D, 12, 0, 0, 1, 0, 11), // KatariahWorld
+        new(0x000D45F0, 29, 1, 0, 9, 0, 20) // WindhelmPitWorldspace
     ];
+
+    /// <summary>
+    ///     Cells of each Skyrim child, in <see cref="SkyrimChildren" />' order, that its empty reference list would
+    ///     hide at an attach made while walking but whose water is kept, so they are drawn as after a loading-screen
+    ///     arrival (TESV.exe 2013-07-17, Read and Emulated; docs/formats/exterior-cell-water-20261027.md section 7).
+    /// </summary>
+    private static readonly int[] SkyrimLandShownAfterLoadingScreen = [18, 3, 0, 11, 1, 8, 7];
 
     /// <summary>
     ///     Skyrim worlds other than the seven children with hidden land: only XCLC bits and WRLD DATA 0x10 hide it
@@ -111,13 +120,16 @@ public sealed class PnamParentLandRetailTests
         var worlds = result.Records.Worldspaces;
 
         Assert.Equal(SkyrimChildren, UseLandDataChildren(worlds).Select(world => Measure(worlds, world)).ToArray());
+        // The 48 empty-list cells whose water is kept are drawn as after a loading-screen arrival (near miss: the first
+        // attach's cull, 191 hidden whole).
+        Assert.Equal(SkyrimLandShownAfterLoadingScreen, UseLandDataChildren(worlds)
+            .Select(static world => world.Cells.Count(static cell => cell.LandShownAfterLoadingScreen)).ToArray());
         // Near-miss control: a cull that ignored the reference list would hide only the 15 child cells whose four
-        // XCLC bits are set, not 191.
+        // XCLC bits are set, not 143.
         Assert.Equal(15, CellsWithEveryHideBit(worlds));
 
         // 45 cells hold no reference of their own, only the world's persistent references keyed to them; 42 of them
-        // are drawn, the other 3 hidden by their XCLC bits (near miss: counting own children only, which hides
-        // 233 cells, not 191).
+        // are drawn, the other 3 hidden by their XCLC bits (near miss: counting own children only, which hides more).
         Assert.Equal(45, PersistentOnlyCells(worlds));
 
         Assert.Equal(SkyrimHiddenOutsideChildren, HiddenOutsideChildren(worlds));

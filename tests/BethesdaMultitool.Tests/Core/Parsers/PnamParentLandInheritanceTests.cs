@@ -3,6 +3,7 @@ using BethesdaMultitool.Core.Formats.Esm.Models.World;
 using BethesdaMultitool.Core.Formats.Esm.Parsing.Handlers;
 using BethesdaMultitool.Core.Formats.Esm.Terrain;
 using BethesdaMultitool.Core.Games;
+using BethesdaMultitool.Core.WorldData;
 using Xunit;
 
 namespace BethesdaMultitool.Tests.Core.Parsers;
@@ -94,6 +95,15 @@ public class PnamParentLandInheritanceTests
             ParentUseFlags = parentUseFlags,
             Cells = [.. cells]
         };
+    }
+
+    /// <summary>
+    ///     A Tamriel-shaped source world: DNAM water -14,000 and land -27,000, the values Skyrim's child worlds read at
+    ///     the end of their PNAM bit 0 chain.
+    /// </summary>
+    private static WorldspaceRecord SeaSource(params CellRecord[] cells)
+    {
+        return World(0x3C, null, null, cells) with { DefaultWaterHeight = -14_000f, DefaultLandHeight = -27_000f };
     }
 
     private static void AssertEngineFlatDefault(float expectedOffset, LandHeightmap? heightmap)
@@ -517,6 +527,181 @@ public class PnamParentLandInheritanceTests
         CellLinkageHandler.InheritTerrainFromParentWorldspaces(worldspaces, game);
 
         Assert.Equal(expected, cell.HiddenLandQuadrants);
+    }
+
+    [Fact]
+    public void UseLandData_SkyrimEmptyCellWhoseWaterIsKept_DrawsItsLandAsAfterALoadingScreen()
+    {
+        // On a loading-screen arrival TESV's LoadVertices attaches no land under the loading menu, the auto-water
+        // reference joins a kept cell's list, and AttachAllLand3D makes the land's first Attach3D with a non-empty
+        // list: only GetHideLand hides (Read and Emulated in TESV.exe 2013-07-17). BMT draws every such cell so. The
+        // water: the source's DNAM -14,000 at the end of the PNAM bit 0 chain, over land at -14,400 (kept) and
+        // -13,600 (dry). Near misses: the first attach's cull (All, All, All); dropping XCLC after the load (0 for the
+        // 0x05 cell); deciding by the child's own DNAM water -20,000 (the first two dry: All).
+        var kept = Cell(0x20, 0, 0);
+        var keptWithHideBits = Cell(0x21, 1, 0, hideFlags: 0x05);
+        var dry = Cell(0x22, 2, 0);
+        var worldspaces = new List<WorldspaceRecord>
+        {
+            SeaSource(Cell(0x10, 0, 0, Heightmap(-1800f)), Cell(0x11, 1, 0, Heightmap(-1800f)),
+                Cell(0x12, 2, 0, Heightmap(-1700f))),
+            World(0x2, 0x3C, UseLandData, kept, keptWithHideBits, dry) with { DefaultWaterHeight = -20_000f }
+        };
+
+        CellLinkageHandler.InheritTerrainFromParentWorldspaces(worldspaces, BethesdaGame.Skyrim);
+
+        Assert.Equal(0, kept.HiddenLandQuadrants);
+        Assert.True(kept.LandShownAfterLoadingScreen);
+        Assert.Equal(0x05, keptWithHideBits.HiddenLandQuadrants);
+        Assert.True(keptWithHideBits.LandShownAfterLoadingScreen);
+        Assert.Equal(LandQuadrants.All, dry.HiddenLandQuadrants);
+        Assert.False(dry.LandShownAfterLoadingScreen);
+    }
+
+    [Fact]
+    public void UseLandData_SkyrimKeptWaterUnderFourHideBits_IsHiddenWholeAndNotFlagged()
+    {
+        // An empty cell whose water is kept (-14,400 under -14,000) but whose XCLC byte 8 hides all four quads: after
+        // a loading screen GetHideLand still hides every quad, so the cell is hidden whole and not marked as shown
+        // after a loading screen. Near miss: the flag from the list and the water alone (All with the flag true).
+        var cell = Cell(0x20, 0, 0, hideFlags: 0x0F);
+        var worldspaces = new List<WorldspaceRecord>
+        {
+            SeaSource(Cell(0x10, 0, 0, Heightmap(-1800f))),
+            World(0x2, 0x3C, UseLandData, cell)
+        };
+
+        CellLinkageHandler.InheritTerrainFromParentWorldspaces(worldspaces, BethesdaGame.Skyrim);
+
+        Assert.Equal(LandQuadrants.All, cell.HiddenLandQuadrants);
+        Assert.False(cell.LandShownAfterLoadingScreen);
+    }
+
+    [Theory]
+    [InlineData(BethesdaGame.Fallout3)]
+    [InlineData(BethesdaGame.FalloutNewVegas)]
+    public void UseLandData_FalloutKeepsTheFirstAttachCull(BethesdaGame game)
+    {
+        // Fallout 3 and New Vegas keep the first attach (owner call O-1; 0 retail cells keep water in a hidden cell).
+        // The child's own DNAM water (-10,000), which they read, lies above every cell's land, so the has-water rule
+        // keeps all three (checked first). Near miss: the rule without its Skyrim gate (0, 0x05, 0).
+        var first = Cell(0x20, 0, 0) with { WorldspaceFormId = 0x2 };
+        var withHideBits = Cell(0x21, 1, 0, hideFlags: 0x05) with { WorldspaceFormId = 0x2 };
+        var third = Cell(0x22, 2, 0) with { WorldspaceFormId = 0x2 };
+        var worldspaces = new List<WorldspaceRecord>
+        {
+            SeaSource(Cell(0x10, 0, 0, Heightmap(-1800f)), Cell(0x11, 1, 0, Heightmap(-1800f)),
+                Cell(0x12, 2, 0, Heightmap(-1700f))),
+            World(0x2, 0x3C, UseLandData, first, withHideBits, third) with { DefaultWaterHeight = -10_000f }
+        };
+
+        CellLinkageHandler.InheritTerrainFromParentWorldspaces(worldspaces, game);
+
+        var catalog = WorldWaterCatalog.Create(worldspaces, game);
+        foreach (var cell in new[] { first, withHideBits, third })
+        {
+            Assert.NotNull(catalog.ResolveHeight(cell));
+            Assert.Equal(LandQuadrants.All, cell.HiddenLandQuadrants);
+            Assert.False(cell.LandShownAfterLoadingScreen);
+        }
+    }
+
+    [Theory]
+    [InlineData(1250f, 10623.6f, (byte)0, true)] // Riften-shaped: XCLW held as 10,624 over land at 10,000
+    [InlineData(-1800f, -15_000f, LandQuadrants.All, false)] // XCLW below land at -14,400 that the default covers
+    public void UseLandData_SkyrimCellWaterDecidesBeforeTheWorldDefault(float sourceOffset, float storedWater,
+        byte expectedMask, bool expectedShown)
+    {
+        // GetWaterHeight reads the cell's own XCLW (rounded at load) before the world default. Near miss: deciding by
+        // the default (-14,000) alone, which drops the first cell's water (All) and keeps the second's (0).
+        var cell = Cell(0x20, 0, 0) with { StoredWaterHeight = storedWater };
+        var worldspaces = new List<WorldspaceRecord>
+        {
+            SeaSource(Cell(0x10, 0, 0, Heightmap(sourceOffset))),
+            World(0x2, 0x3C, UseLandData, cell)
+        };
+
+        CellLinkageHandler.InheritTerrainFromParentWorldspaces(worldspaces, BethesdaGame.Skyrim);
+
+        Assert.Equal(expectedMask, cell.HiddenLandQuadrants);
+        Assert.Equal(expectedShown, cell.LandShownAfterLoadingScreen);
+    }
+
+    [Fact]
+    public void UseLandData_SkyrimNoLandscapeWorldHidesAWaterKeepingCellWhole()
+    {
+        // WRLD DATA 0x10 is GetHideLand's: it hides all four quads at every attach, the listed water reference or not
+        // (near miss: the after-loading-screen state ignoring it, 0).
+        var cell = Cell(0x20, 0, 0);
+        var worldspaces = new List<WorldspaceRecord>
+        {
+            SeaSource(Cell(0x10, 0, 0, Heightmap(-1800f))),
+            World(0x2, 0x3C, UseLandData, cell) with { Flags = 0x10 }
+        };
+
+        CellLinkageHandler.InheritTerrainFromParentWorldspaces(worldspaces, BethesdaGame.Skyrim);
+
+        Assert.Equal(LandQuadrants.All, cell.HiddenLandQuadrants);
+        Assert.False(cell.LandShownAfterLoadingScreen);
+    }
+
+    [Fact]
+    public void UseLandData_SkyrimEqualityLeavesTheCellHidden()
+    {
+        // Land exactly at the water (-14,000): dry, so no auto-water reference and the first attach's cull stands
+        // (near miss: "<=", which shows it).
+        var cell = Cell(0x20, 0, 0);
+        var worldspaces = new List<WorldspaceRecord>
+        {
+            SeaSource(Cell(0x10, 0, 0, Heightmap(-1750f))),
+            World(0x2, 0x3C, UseLandData, cell)
+        };
+
+        CellLinkageHandler.InheritTerrainFromParentWorldspaces(worldspaces, BethesdaGame.Skyrim);
+
+        Assert.Equal(LandQuadrants.All, cell.HiddenLandQuadrants);
+        Assert.False(cell.LandShownAfterLoadingScreen);
+    }
+
+    [Theory]
+    [InlineData("plugin", false)]
+    [InlineData("dump", false)]
+    [InlineData("parentsIncomplete", false)]
+    [InlineData("unknownLand", false)]
+    [InlineData("loadOrder", true)]
+    public void UseLandData_SkyrimStandInIsShownOnlyInACompleteLoadOrder(string scopeName, bool shown)
+    {
+        // The source has no LAND at (0,0), so the child holds CreateLandscape's stand-in at the source's DNAM land
+        // height (-27,000: VHGT offset -3375), below the water. Only a complete load order knows no file holds a LAND
+        // there; a plugin alone, a dump, or the Load Order view missing a master (a parent world possibly missing, or a
+        // cell of unknown LAND anywhere) may lack it, so the cell keeps the first attach (stated approximation SA-L5).
+        // Near misses: dropping that check (plugin and dump shown, 0); a check of Planes and LandlessOnlyUnderOwnCells
+        // alone (parentsIncomplete and unknownLand shown, 0); requiring record heights in a complete order too (load
+        // order hidden, All).
+        var scope = scopeName switch
+        {
+            "plugin" => EngineDefaultLandScope.Plugin(0),
+            "dump" => EngineDefaultLandScope.None,
+            "parentsIncomplete" => EngineDefaultLandScope.LoadOrder with { ParentWorldsComplete = false },
+            "unknownLand" => EngineDefaultLandScope.LoadOrder with
+            {
+                CellsWithUnknownLand = new HashSet<uint> { 0x99 }
+            },
+            _ => EngineDefaultLandScope.LoadOrder
+        };
+        var cell = Cell(0x20, 0, 0);
+        var worldspaces = new List<WorldspaceRecord>
+        {
+            SeaSource(ReferencedCell(0x10, 5, 5, Heightmap(1f))),
+            World(0x2, 0x3C, UseLandData, cell)
+        };
+
+        CellLinkageHandler.InheritTerrainFromParentWorldspaces(worldspaces, BethesdaGame.Skyrim, scope);
+
+        AssertEngineFlatDefault(-3375f, cell.Heightmap);
+        Assert.Equal(LandHeightmapOrigin.EngineDefaultRemapped, cell.Heightmap!.Origin);
+        Assert.Equal(shown ? (byte)0 : LandQuadrants.All, cell.HiddenLandQuadrants);
+        Assert.Equal(shown, cell.LandShownAfterLoadingScreen);
     }
 
     [Fact]

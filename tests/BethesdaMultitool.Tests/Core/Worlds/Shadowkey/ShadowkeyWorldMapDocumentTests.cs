@@ -21,11 +21,16 @@ public sealed class ShadowkeyWorldMapDocumentTests
     ];
 
     /// <summary>
-    ///     alpha's placement labels, by row: the in-game names SetName sets (rows 0 and 1; near miss: the script names
-    ///     "Goblin" and "door"), entity name, instance name, script, entity name, then the two start rows.
+    ///     alpha's placement labels, by row: the in-game names SetName sets, each followed by its script stem (rows 0 and 1;
+    ///     owner card 2026-10-28, choice 5; near misses: the name alone, which a rule appending the stem only where two rows
+    ///     of a zone share a name also gives here, "Goblin Chief (monsters\Goblin)", "Goblin Chief (goblin)" and "Cell Door
+    ///     (door.s)"), then, unchanged, entity name, instance name, script, entity name and the two start rows.
     /// </summary>
     private static readonly string[] PlacementLabels =
-        ["Goblin Chief", "Cell Door", "rock", "ghost", "merchant", "coin", "Player start (superseded)", "Player start"];
+    [
+        "Goblin Chief (Goblin)", "Cell Door (door)", "rock", "ghost", "merchant", "coin", "Player start (superseded)",
+        "Player start"
+    ];
 
     /// <summary>alpha's placement categories, by row: kinds 2, 11, 1, none, 7 and 3, then the player start twice.</summary>
     private static readonly int[] PlacementCategories =
@@ -207,7 +212,8 @@ public sealed class ShadowkeyWorldMapDocumentTests
         Assert.NotNull(elements);
 
         var door = Describe(presentation, elements, ShadowkeyWorldLegend.Element(ShadowkeyWorldLegend.PlacementFamily, 1));
-        Assert.Equal("Cell Door", door.DisplayName);
+        // The 2D title is the marker's label (near miss: the in-game name alone, a title built apart from the label).
+        Assert.Equal("Cell Door (door)", door.DisplayName);
         Assert.Contains(Property("Script loaded", "yes, from door.s"), door.Properties);
         Assert.Contains(Property("Skin", "1 (SetSkin)"), door.Properties);
         Assert.Contains(Property("Category", "Doors"), door.Properties);

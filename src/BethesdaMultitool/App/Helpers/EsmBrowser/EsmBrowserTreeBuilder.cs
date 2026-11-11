@@ -816,6 +816,12 @@ internal static class EsmBrowserTreeBuilder
                 continue;
             }
 
+            // A draw-rule flag the world map's cell panel states in words (WorldMapCellPropertyBuilder).
+            if (record is CellRecord && prop.Name == nameof(CellRecord.LandShownAfterLoadingScreen))
+            {
+                continue;
+            }
+
             var displayName = EsmPropertyFormatter.FormatPropertyName(prop.Name);
 
             // Delegate to character property builder for actor/NPC-specific subrecords

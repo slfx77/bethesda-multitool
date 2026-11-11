@@ -17,7 +17,10 @@ internal enum BosLevelWorldTopViewPaint
     /// <summary>The S11 vertex lighting alone: the world's lighting surface (<c>BosLevelSceneSurface.Lighting</c>).</summary>
     Lighting,
 
-    /// <summary>The height of the highest drawn OPAQUE or MASK surface of the textured top view, a gray ramp per level.</summary>
+    /// <summary>
+    ///     The height of the highest drawn OPAQUE or MASK surface of the textured top view, a ramp per level, gray by
+    ///     default.
+    /// </summary>
     Height
 }
 
@@ -43,7 +46,8 @@ internal enum BosLevelWorldTopViewPaint
 ///         <b>Layers.</b> <see cref="TopLayerId" /> (visible by default, owner call O-1), <see cref="LightingLayerId" />
 ///         (the world's lighting surface, Cf itself: 0x80 the unlit 1.0 as code 128, cutout holes filled, water left
 ///         out, objects and actors not lit by S11 left out), <see cref="HeightLayerId" /> (the Preview set's highest OPAQUE
-///         or MASK surface on a gray ramp over its corners' range, owner calls O-3 and O-5; not the ground tables'
+///         or MASK surface on a ramp over its corners' range, gray by default (<see cref="TopDownHeightLook" />), owner
+///         calls O-3 and O-5; not the ground tables'
 ///         walkable height, which agrees with it within 0.5 on only 8% to 49% of covered texels, V-2) and the automap, all
 ///         in <see cref="RasterGroupId" />. Actors and their held weapons are left out of the top view and shown as markers
 ///         instead (bos-level-instances, owner call O-4, <see cref="ActorsNote" />): the scene places each as its own
@@ -70,9 +74,10 @@ internal static class BosLevelWorldTopView
 
     /// <summary>
     ///     The height layer's label. Its ramp's range is known only once the surfaces are built (the first tile), and the
-    ///     map load reads no model, so the label names the rule and the CLI prints the range.
+    ///     map load reads no model, so the label names the rule and the CLI prints the range. The layer is colored by the
+    ///     look chosen in Explore &gt; Maps (<see cref="TopDownHeightLook" />, gray by default), so the label names no color.
     /// </summary>
-    public const string HeightLayerLabel = "Height, highest drawn surface (gray, low dark, per level)";
+    public const string HeightLayerLabel = "Height, highest drawn surface (low to high, per level)";
 
     /// <summary>The exclusive group of the four raster layers (the automap's included).</summary>
     public const string RasterGroupId = "bos.raster";

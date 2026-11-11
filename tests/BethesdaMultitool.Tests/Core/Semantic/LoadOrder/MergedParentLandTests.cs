@@ -72,6 +72,9 @@ public sealed class MergedParentLandTests
         // (VHGT offset -3375), hidden whole, and the fold keeps it (control: round 3's World Map). The engine searches
         // Tamriel's files from the last for a LAND at the grid and finds the master's; the master's REFR keeps the
         // overridden cell drawn but for its north-west quadrant, and the DLC's persistent reference draws the other.
+        // The DLC is parsed as RecordParser parses a plugin alone (EngineDefaultLandScope.Plugin): its flat stand-in
+        // lies below Tamriel's default water (0.0), but its LAND is not in the file, so it is not drawn as after a
+        // loading screen (near miss: the stand-in drawn with only its XCLC bit, 0x04, in the parse).
         var masterLand = Heightmap(10f, TamrielCellAtChildGrid);
         var masterVisualData = VisualData(TamrielCellAtChildGrid);
         var masterLandAtEmptyGrid = Heightmap(20f, TamrielCellAtEmptyGrid);
@@ -85,7 +88,7 @@ public sealed class MergedParentLandTests
                 PersistentCell(WhiterunPersistentCell, Whiterun),
                 GridCell(OverriddenChildCell, Whiterun, 6, -3, reference: MasterReference),
                 GridCell(MasterOnlyChildCell, Whiterun, 5, -3)));
-        var dlc = Parsed(BethesdaGame.Skyrim,
+        var dlc = Parsed(BethesdaGame.Skyrim, EngineDefaultLandScope.Plugin(1),
             World(Tamriel, null, null, -27000f,
                 GridCell(DlcTamrielCell, Tamriel, 20, 20, Heightmap(40f, DlcTamrielCell))),
             World(Whiterun, Tamriel, WhiterunFlags, null,
@@ -123,6 +126,7 @@ public sealed class MergedParentLandTests
         Assert.Equal(LandQuadrants.All, masterOnlyParsed.HiddenLandQuadrants);
         Assert.Equal(-3375f, dlcOverrideParsed.Heightmap?.HeightOffset);
         Assert.Equal(LandQuadrants.All, dlcOverrideParsed.HiddenLandQuadrants);
+        Assert.False(dlcOverrideParsed.LandShownAfterLoadingScreen);
     }
 
     [Fact]
@@ -593,6 +597,111 @@ public sealed class MergedParentLandTests
         Assert.Equal(0x02, Cell(loadOrder, StripCell + 1).HiddenLandQuadrants);
     }
 
+    [Fact]
+    public void DumpPreview_SkyrimCapturedLandUnderTheWater_IsDrawnAsAfterALoadingScreen()
+    {
+        // A dump preview keeps its captured terrain and decides the water over it: the captured child cell lies at
+        // -14,400, below Tamriel's DNAM water (-14,000), so it keeps its water, and with an empty reference list it is
+        // drawn as after a loading-screen arrival, hidden only by the master's XCLC byte 8 (0x02). Its master parse,
+        // over Tamriel's LAND at -13,600, leaves it dry and hidden whole. Near misses: skipping the rule under
+        // preserveEffectiveTerrain (All); deciding over the source LAND instead of the captured terrain (-13,600: dry,
+        // All); dropping the master's byte (0).
+        var master = Parsed(BethesdaGame.Skyrim,
+            World(Tamriel, null, null, -27000f,
+                GridCell(TamrielCellAtChildGrid, Tamriel, 1, 1, Heightmap(-1700f, TamrielCellAtChildGrid))) with
+            {
+                DefaultWaterHeight = -14_000f
+            },
+            World(Whiterun, Tamriel, WhiterunFlags, null,
+                GridCell(OverriddenChildCell, Whiterun, 1, 1, hideFlags: 0x02)));
+        Assert.Equal(LandQuadrants.All, Cell(master, OverriddenChildCell).HiddenLandQuadrants);
+        Assert.False(Cell(master, OverriddenChildCell).LandShownAfterLoadingScreen);
+        var captured = GridCell(OverriddenChildCell, Whiterun, 1, 1, Heightmap(-1800f, OverriddenChildCell)) with
+        {
+            HiddenLandQuadrants = LandQuadrants.All
+        };
+        var worlds = new List<WorldspaceRecord>
+        {
+            World(Tamriel, null, null, -27000f) with { DefaultWaterHeight = -14_000f },
+            World(Whiterun, Tamriel, WhiterunFlags, null, captured)
+        };
+        var dump = new RecordCollection
+        {
+            Game = BethesdaGame.Skyrim, Worldspaces = worlds, Cells = [.. worlds.SelectMany(world => world.Cells)]
+        };
+        var merged = master.MergeWith(dump, carryBaseTerrainIntoCells: false);
+        merged.RelinkWorldspaceCells();
+
+        CellLinkageHandler.ApplyParentLandRulesToMergedRecords(merged, master, preserveEffectiveTerrain: true);
+
+        var cell = Cell(merged, OverriddenChildCell);
+        Assert.Same(captured.Heightmap, cell.Heightmap);
+        Assert.Equal(0x02, cell.HiddenLandQuadrants);
+        Assert.True(cell.LandShownAfterLoadingScreen);
+    }
+
+    [Fact]
+    public void DumpPreview_SkyrimCapturedRuntimeMeshUnderTheWater_IsDrawnAsAfterALoadingScreen()
+    {
+        // A dump cell may hold only a runtime terrain mesh (no heightmap). Its LAND is loaded heights, not
+        // CreateLandscape's stand-in, so a dump preview (scope None) decides the water over the mesh: flat at -14,400,
+        // below Tamriel's DNAM water (-14,000), kept; drawn as after a loading-screen arrival, hidden only by the
+        // master's XCLC byte 8 (0x02). Tamriel states no DNAM land height, so the default (-2048) would leave the cell
+        // dry: only the mesh keeps the water. Near misses: HoldsLoadedHeights without its runtime-mesh branch (the
+        // scope withholds the rule: All, flag false); the mesh ignored by the water rule (dry: All).
+        var master = Parsed(BethesdaGame.Skyrim,
+            World(Tamriel, null, null, null,
+                GridCell(TamrielCellAtChildGrid, Tamriel, 1, 1, Heightmap(-1700f, TamrielCellAtChildGrid))) with
+            {
+                DefaultWaterHeight = -14_000f
+            },
+            World(Whiterun, Tamriel, WhiterunFlags, null,
+                GridCell(OverriddenChildCell, Whiterun, 1, 1, hideFlags: 0x02)));
+        Assert.Equal(LandQuadrants.All, Cell(master, OverriddenChildCell).HiddenLandQuadrants);
+        var mesh = FlatRuntimeMesh(1, 1, -14_400f);
+        var captured = GridCell(OverriddenChildCell, Whiterun, 1, 1) with
+        {
+            RuntimeTerrainMesh = mesh, HiddenLandQuadrants = LandQuadrants.All
+        };
+        var worlds = new List<WorldspaceRecord>
+        {
+            World(Tamriel, null, null, null) with { DefaultWaterHeight = -14_000f },
+            World(Whiterun, Tamriel, WhiterunFlags, null, captured)
+        };
+        var dump = new RecordCollection
+        {
+            Game = BethesdaGame.Skyrim, Worldspaces = worlds, Cells = [.. worlds.SelectMany(world => world.Cells)]
+        };
+        var merged = master.MergeWith(dump, carryBaseTerrainIntoCells: false);
+        merged.RelinkWorldspaceCells();
+
+        CellLinkageHandler.ApplyParentLandRulesToMergedRecords(merged, master, preserveEffectiveTerrain: true);
+
+        var cell = Cell(merged, OverriddenChildCell);
+        Assert.Null(cell.Heightmap);
+        Assert.Same(mesh, cell.RuntimeTerrainMesh);
+        Assert.Equal(0x02, cell.HiddenLandQuadrants);
+        Assert.True(cell.LandShownAfterLoadingScreen);
+    }
+
+    /// <summary>A complete 33 x 33 runtime mesh over cell (gridX, gridY), all at <paramref name="z" />.</summary>
+    private static RuntimeTerrainMesh FlatRuntimeMesh(int gridX, int gridY, float z)
+    {
+        var vertices = new float[RuntimeTerrainMesh.VertexCount * 3];
+        for (var y = 0; y < RuntimeTerrainMesh.GridSize; y++)
+        {
+            for (var x = 0; x < RuntimeTerrainMesh.GridSize; x++)
+            {
+                var index = y * RuntimeTerrainMesh.GridSize + x;
+                vertices[index * 3] = gridX * 4096f + x * 128f;
+                vertices[index * 3 + 1] = gridY * 4096f + y * 128f;
+                vertices[index * 3 + 2] = z;
+            }
+        }
+
+        return new RuntimeTerrainMesh { Vertices = vertices };
+    }
+
     /// <summary>A dump with one captured child and one LAND hole, plus both source-world cells captured.</summary>
     private static (RecordCollection Master, RecordCollection Dump, RecordCollection Merged) DumpTerrainPreview(
         bool useMasterTerrain)
@@ -709,8 +818,17 @@ public sealed class MergedParentLandTests
     /// <summary>One plugin's parse: its cells linked to its worldspaces, then the land rules over it alone.</summary>
     private static RecordCollection Parsed(BethesdaGame game, params WorldspaceRecord[] worldspaces)
     {
+        return Parsed(game, EngineDefaultLandScope.LoadOrder, worldspaces);
+    }
+
+    /// <summary>
+    ///     One plugin's parse under <paramref name="scope" /> (RecordParser parses a plugin alone as Plugin).
+    /// </summary>
+    private static RecordCollection Parsed(BethesdaGame game, EngineDefaultLandScope scope,
+        params WorldspaceRecord[] worldspaces)
+    {
         List<WorldspaceRecord> worlds = [.. worldspaces];
-        CellLinkageHandler.InheritTerrainFromParentWorldspaces(worlds, game);
+        CellLinkageHandler.InheritTerrainFromParentWorldspaces(worlds, game, scope);
         return new RecordCollection
         {
             Game = game, Worldspaces = worlds, Cells = [.. worlds.SelectMany(static world => world.Cells)]

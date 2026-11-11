@@ -251,4 +251,10 @@ internal static class LandQuadrants
 
         return string.Join(", ", names);
     }
+
+    /// <summary>The cell panel row for <c>CellRecord.LandShownAfterLoadingScreen</c>.</summary>
+    internal const string ShownAfterLoadingScreenLabel = "Land After Loading Screen";
+
+    /// <summary>The cell panel value when loading-screen terrain is shown.</summary>
+    internal const string ShownAfterLoadingScreenValue = "Shown";
 }

@@ -30,10 +30,13 @@ internal sealed record ShadowkeyWorldMarkerSet(
 ///     <para>
 ///         <b>Placements.</b> Every <c>.ent</c> row at its raw 24.8 position (RawX, -RawY), the point the zone reader
 ///         places its mesh at; the three retail rows parked outside delfhide's grid and the 17 on blocked cells are placed
-///         as stored. The category is the kind column of the row its id names in <c>entities.txt</c>; the label is the
-///         in-game name when the row's Init calls <c>SetName</c> (StringTable.eng, owner call O3;
-///         <see cref="ShadowkeyPlacementState.Name" />), else the row's script field without its directory and its
-///         <c>.s</c>, else the entity's name without its <c>!</c>, else the instance name. The heading
+///         as stored. The category is the kind column of the row its id names in <c>entities.txt</c>; the label
+///         (<see cref="PlacementLabel(ShadowkeyEntity, ShadowkeyEntityDef?, ShadowkeyPlacementState?)" />) is the in-game
+///         name when the row's Init calls <c>SetName</c> with an id other than the creation default 14, "Unnamed"
+///         (StringTable.eng, owner call O3; <see cref="ShadowkeyPlacementState.Name" />), followed by the script stem in
+///         parentheses (owner card 2026-10-28, choice 5: so placements that share a name can be told apart; omitted when
+///         the stem repeats the name), else the script stem (the row's script field without its directory and its
+///         <c>.s</c>), else the entity's name without its <c>!</c>, else the instance name. The heading
 ///         (<see cref="ShadowkeyModelUnits.PlacementHeading" />, owner call O2: the one rule the entity-composite package
 ///         staged) is the yaw of the record's +Z (the declared mesh forward, Assumed) under <c>6r51.app</c>'s placed
 ///         composite (0x10073A70), projected on the ground; null for a placement pitched exactly upright. A row whose Init
@@ -164,9 +167,7 @@ internal static class ShadowkeyWorldMarkers
             }
 
             var placement = index < state.Placements.Count ? state.Placements[index] : null;
-            var label = placement is { IsNamed: true } && placement.Name is { Length: > 0 } name
-                ? name
-                : PlacementLabel(row, resolution.Entity);
+            var label = PlacementLabel(row, resolution.Entity, placement);
             placements.Add(new MapMarker(id, position, label, ShadowkeyWorldLegend.Category(resolution.Entity?.Kind),
                 heading: ShadowkeyModelUnits.PlacementHeading(row),
                 flags: placement is { Hidden: true } ? MapMarkerStates.Disabled : MapMarkerStates.None));
@@ -250,18 +251,9 @@ internal static class ShadowkeyWorldMarkers
     public static string PlacementLabel(ShadowkeyEntity row, ShadowkeyEntityDef? definition)
     {
         ArgumentNullException.ThrowIfNull(row);
-        if (row.Script.Length > 0)
+        if (ScriptStem(row.Script) is { } script)
         {
-            var name = row.Script[(row.Script.LastIndexOfAny(ScriptSeparators) + 1)..];
-            if (name.EndsWith(".s", StringComparison.OrdinalIgnoreCase) && name.Length > 2)
-            {
-                name = name[..^2];
-            }
-
-            if (name.Length > 0)
-            {
-                return name;
-            }
+            return script;
         }
 
         if (definition is not null && definition.Name.TrimStart('!') is { Length: > 0 } entity)
@@ -272,5 +264,49 @@ internal static class ShadowkeyWorldMarkers
         return row.Name.Length > 0
             ? row.Name
             : string.Create(CultureInfo.InvariantCulture, $"entity {row.EntityId}");
+    }
+
+    /// <summary>
+    ///     A script field's file name as stored: after its last <c>\</c> or <c>/</c>, without a trailing <c>.s</c> (any
+    ///     case) when more remains; null when nothing remains. Not case-folded (the field's spelling, not the file's).
+    /// </summary>
+    /// <param name="field">The <c>.ent</c> script field.</param>
+    /// <returns>The stem, or null.</returns>
+    public static string? ScriptStem(string field)
+    {
+        ArgumentNullException.ThrowIfNull(field);
+        var name = field[(field.LastIndexOfAny(ScriptSeparators) + 1)..];
+        if (name.EndsWith(".s", StringComparison.OrdinalIgnoreCase) && name.Length > 2)
+        {
+            name = name[..^2];
+        }
+
+        return name.Length > 0 ? name : null;
+    }
+
+    /// <summary>
+    ///     The label a placement is shown by on the map, in its hover text and as its 2D and 3D inspection title: its
+    ///     in-game name when its Init calls SetName with an id other than the creation default
+    ///     (<see cref="ShadowkeyPlacementState.DefaultNameId" />, "Unnamed") and the name is not empty, followed by its
+    ///     script stem (<see cref="ScriptStem" />) in parentheses unless the stem repeats the name (ignoring case); else
+    ///     <see cref="PlacementLabel(ShadowkeyEntity, ShadowkeyEntityDef?)" />.
+    /// </summary>
+    /// <param name="row">The <c>.ent</c> row.</param>
+    /// <param name="definition">The <c>entities.txt</c> row its id names, or null.</param>
+    /// <param name="state">The row's script state, or null.</param>
+    /// <returns>The label.</returns>
+    public static string PlacementLabel(ShadowkeyEntity row, ShadowkeyEntityDef? definition,
+        ShadowkeyPlacementState? state)
+    {
+        ArgumentNullException.ThrowIfNull(row);
+        if (state is not { IsNamed: true } || state.NameId == ShadowkeyPlacementState.DefaultNameId ||
+            state.Name is not { Length: > 0 } name)
+        {
+            return PlacementLabel(row, definition);
+        }
+
+        return ScriptStem(row.Script) is { } stem && !string.Equals(stem, name, StringComparison.OrdinalIgnoreCase)
+            ? name + " (" + stem + ")"
+            : name;
     }
 }

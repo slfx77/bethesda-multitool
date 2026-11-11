@@ -21,7 +21,7 @@ layers in one exclusive group (MapLayer.ExclusiveGroupId `bos.raster`, so a view
 |---|---|---|
 | `bos.top` | yes (owner call O-1) | the textured top view of the very scene document the 3D view draws |
 | `bos.lighting` | no | the S11 vertex color Cf of the world elements alone |
-| `bos.height` | no | the height of the highest drawn OPAQUE or MASK surface, a gray ramp per level |
+| `bos.height` | no | the height of the highest drawn OPAQUE or MASK surface, a ramp per level, gray by default (section 3) |
 | `bos.automap` | no | the game's own automap, fully revealed, north up (unchanged) |
 | `bos.starts` | yes | the Player1 placements (unchanged) |
 
@@ -66,6 +66,18 @@ point query, spec 12, what the automap traces): the two agree within 0.5 on only
 texels (V-2 CONFIRMED), so they are two layers; the walkable one is a follow-up. The layer's label names the rule; the
 range is known only once the surfaces are built, and `classic map export --colors height` prints it.
 
+Height colors (owner note of 2026-10-28, the presets of the later 3D games, Gray the default, chosen from a dropdown;
+2026-11-11): the 8-bit ramp code is colored by a look (`TopDownHeightLook`) before any reduction, each look a World tab
+heightmap preset applied to the code exactly as the World tab tints its 8-bit gray (`HeightmapColorScheme.Shade`): gray
+(the World tab's White, whose multiplier 255 / 255f is exactly 1, so it draws the code itself, byte for byte the former
+picture; no separate White, owner call O-1), amber (255, 182, 66), green (26, 255, 128), blue (100, 180, 255) and red
+(255, 67, 42), each channel (byte)(code x (tint / 255f)), truncated, and colorful (the World tab's 9-zone elevation
+gradient of code / 255). Because the looks are not linear, a reduced pixel is the mean of the look's colors, never the
+look's color of a reduced gray. Explore > Maps shows a "Height colors" dropdown in the side panel's Settings for a
+level's map; a choice shows the Height layer (owner call O-2) and is kept for the app's run, across levels and sources,
+Gray at each start and never saved (owner call O-3). Stated: colorful has 256 steps per level, and a reduced colorful
+pixel can be a color the gradient never shows.
+
 Actors (owner call O-4): since the per-object instances (Package B, bos-level-instances-20261028.md) the scene places
 every actor and held weapon as its own instance, and the textured and height pictures read only the world, the ground
 and the placed objects (classes 1, 2, 3 and 13, which stay in the picture); actors are shown as markers instead (the
@@ -74,7 +86,9 @@ actors layer), held weapons not at all. The map's Inspection says so.
 ## 4. Streaming and lifetime
 
 `BosLevelWorldSource.LoadMapAsync` reads no model: it creates three `TopDownTileSource`s over the level's ladder (top and
-lighting paint surfaces, height paints heights through the ramp its function computes once from the built set). The
+lighting paint surfaces, height paints heights through the ramp its function computes once from the built set, colored
+by the source's look; the Maps pane's Height colors choice sets the look, which moves the source's generation, so the
+view discards the old look's tiles and briefly shows nothing in that layer until the new tiles arrive). The
 first tile a view asks for builds a surface set inside the source's gate from the one cached Preview model (which the
 presenter's model load reads too) or the cached lighting document; the last two sets are kept by level and picture, and
 the height layer renders the textured set. The tile sources need no input lease: a build reads the install under the
@@ -91,7 +105,10 @@ identity, directory code or long name, ignoring case. `--colors textures|lightin
 ladder level the map's tiles render. `--scale` is pixels per 16 world units, a power of two from the ladder's coarsest
 level to 64 (4 a unit); automatic, the largest within 4,096 pixels. A scale the ladder does not hold, an existing output,
 `--colors diagnostic`, `--location`, `--weather` and `--thin-walls off` are refused by name; Arena refuses `lighting`,
-`height` and `all`.
+`height` and `all`. `--height-colors gray|amber|green|blue|red|colorful` colors the height picture (section 3): gray, the
+default, keeps `<code>_height.png`, another look writes `<code>_height-<look>.png`, and the report names the look. It is
+refused without `height` among the pictures, for any input that is not a Brotherhood of Steel install, disc image or level
+file, and with `--world-entry`.
 
 ## 6. ALPHA_1 0x48: Shared's Additive
 
@@ -130,3 +147,7 @@ Additive material as BLEND with Shared's presentation record is the foundation's
   bos-xbox-bar entries capture the default start pose (owner call O-10).
 - The registration between the top view and the automap is within 1 to 4 automap texels by the game's own placement rule
   and up to about 6 on some levels (V-3): register a layer against the ground, never pin an exact overlay.
+- Height colors: the dropdown is not yet checked in the GUI, and the map shows no legend. The other classic height
+  pictures keep gray (owner call O-4): Redguard's `redguard.height` and the Daggerfall wilderness's
+  `daggerfall.wilderness.heights` are placed rasters with no tile source or generation, and Shadowkey's height ramp is a
+  floor-plan fallback no retail zone shows.

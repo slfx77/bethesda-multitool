@@ -2,7 +2,9 @@ using System.Diagnostics;
 using BethesdaMultitool.Core.AssetBrowse;
 using BethesdaMultitool.Core.Diagnostics;
 using BethesdaMultitool.Core.Games;
+using BethesdaMultitool.Core.Rendering.TopDown;
 using BethesdaMultitool.Core.Worlds;
+using BethesdaMultitool.Core.Worlds.BrotherhoodOfSteel;
 using Microsoft.UI.Xaml.Controls;
 using Slfx77.Multitool.Core.Worlds;
 using Slfx77.Multitool.WinUI.Direct3D12;
@@ -58,6 +60,14 @@ namespace BethesdaMultitool;
 ///         applied with its view: 3D first, and the map when the 3D scene cannot be shown.
 ///     </para>
 ///     <para>
+///         <b>Height colors.</b> For a game whose height layer streams (<see cref="TopDownHeightLook.IsOfferedFor" />:
+///         Brotherhood of Steel) the pane is the host's panel provider and puts a "Height colors" dropdown
+///         (<see cref="ClassicHeightColorsPanel" />) in the side panel's Settings for a map. The choice lives in the pane
+///         for the app's run (owner call O-3: every entry, view and source, Gray at each start, never saved); it is applied
+///         to every map document the host installs (<see cref="TopDownHeightLook.ApplyTo" />), and choosing one also shows
+///         the Height layer (owner call O-2).
+///     </para>
+///     <para>
 ///         <b>Catalog for Assets.</b> The Assets pane asks whether a file is a listed entry before Maps has ever shown
 ///         (<see cref="Catalog" />, <see cref="EnsureCatalog" />): the first such question of a source starts ONE catalog
 ///         load on the thread pool, which the source caches, so the host's own load later returns the same catalog.
@@ -66,7 +76,7 @@ namespace BethesdaMultitool;
 ///     </para>
 ///     Use on the UI thread.
 /// </remarks>
-internal sealed class ClassicWorldMapPane : IAsyncDisposable
+internal sealed class ClassicWorldMapPane : IAsyncDisposable, IWorldViewerPanelProvider
 {
     /// <summary>Every attached source's palette light environments, which the presenter's route factory resolves.</summary>
     private readonly ClassicPaletteLightRegistry _paletteLights = new();
@@ -86,6 +96,16 @@ internal sealed class ClassicWorldMapPane : IAsyncDisposable
     private bool _disposed;
     private long _generation;
     private Direct3D12Graphics? _graphics;
+
+    /// <summary>The Height colors dropdown, created the first time the host asks for it and reused for every entry.</summary>
+    private ClassicHeightColorsPanel? _heightColors;
+
+    /// <summary>The chosen height look, for the app's run (owner call O-3).</summary>
+    private TopDownHeightLook _heightLook = TopDownHeightLook.Gray;
+
+    /// <summary>Whether the terminal disposal has already detached the pane from the host's panel and document events.</summary>
+    private bool _hostPanelDetached;
+
     private WorldViewerHost? _host;
     private bool _opened;
     private PendingEntry? _pending;
@@ -388,11 +408,85 @@ internal sealed class ClassicWorldMapPane : IAsyncDisposable
             source is ClassicWorldSource classic && classic.Profile.Game == BethesdaGame.OblivionPsp
                 ? new ClassicWorldThumbnailProvider(classic)
                 : null);
+        host.SetPanelProvider(this);
+        host.Map.DocumentChanged += MapDocumentChanged;
         NativeResourcesRetired = false;
         host.SetPresentationActive(_active);
         _host = host;
         _slot.Content = host;
         return host;
+    }
+
+    /// <summary>
+    ///     The Height colors dropdown for a map of a game that offers it (see the type remarks), one instance for every
+    ///     entry; nothing for a scene, the export slot or any other game.
+    /// </summary>
+    /// <param name="slot">The side panel slot.</param>
+    /// <param name="mode">The view.</param>
+    /// <param name="entry">The open entry.</param>
+    /// <returns>The dropdown, or null.</returns>
+    public Microsoft.UI.Xaml.FrameworkElement? GetPanel(WorldViewerPanelSlot slot, WorldViewerMode mode,
+        WorldEntry? entry)
+    {
+        if (slot != WorldViewerPanelSlot.Settings || mode != WorldViewerMode.Map2D || entry is null ||
+            _source is not { } source || !TopDownHeightLook.IsOfferedFor(source.Profile.Game))
+        {
+            return null;
+        }
+
+        return _heightColors ??= new ClassicHeightColorsPanel(_heightLook, HeightLookChosen);
+    }
+
+    /// <summary>No inspection content of the pane's own: the host's shared card.</summary>
+    /// <param name="selection">The selection.</param>
+    /// <returns>Null.</returns>
+    public Microsoft.UI.Xaml.FrameworkElement? GetInspectionContent(WorldViewerSelectionEventArgs selection)
+    {
+        return null;
+    }
+
+    /// <summary>Applies the chosen height look to the map document the host just installed (see the type remarks).</summary>
+    /// <param name="sender">The host's map.</param>
+    /// <param name="args">Unused.</param>
+    private void MapDocumentChanged(object? sender, EventArgs args)
+    {
+        ApplyHeightLook();
+    }
+
+    /// <summary>Keeps a choice from the Height colors dropdown, applies it, and shows the Height layer (owner call O-2).</summary>
+    /// <param name="look">The chosen look.</param>
+    private void HeightLookChosen(TopDownHeightLook look)
+    {
+        _heightLook = look;
+        ApplyHeightLook();
+        if (_host is not { } host || host.Map.Document is not { } document ||
+            !document.Layers.Any(static layer =>
+                string.Equals(layer.Id, BosLevelWorldTopView.HeightLayerId, StringComparison.Ordinal)))
+        {
+            return;
+        }
+
+        try
+        {
+            host.Map.SetLayerVisibility(BosLevelWorldTopView.HeightLayerId, true);
+        }
+        catch (Exception failure) when (failure is not OutOfMemoryException)
+        {
+            Logger.Instance.Warn("[Maps] The world viewer could not show the height layer: {0}", failure.Message);
+        }
+    }
+
+    /// <summary>Sets the chosen look on the shown map document's height tile sources.</summary>
+    private void ApplyHeightLook()
+    {
+        try
+        {
+            TopDownHeightLook.ApplyTo(_host?.Map.Document, _heightLook);
+        }
+        catch (Exception failure) when (failure is not OutOfMemoryException)
+        {
+            Logger.Instance.Warn("[Maps] The world viewer could not apply the height colors: {0}", failure.Message);
+        }
     }
 
     /// <summary>Loads the catalog through the host, then opens an entry Assets asked for meanwhile.</summary>
@@ -583,6 +677,14 @@ internal sealed class ClassicWorldMapPane : IAsyncDisposable
         }
         if (_host is { } host)
         {
+            if (!_hostPanelDetached)
+            {
+                // Once only: a retried terminal attempt finds a host that may already refuse calls.
+                _hostPanelDetached = true;
+                host.Map.DocumentChanged -= MapDocumentChanged;
+                host.SetPanelProvider(null);
+            }
+
             await host.ClearSourceAsync();
             await host.DisposeAsync();
             _slot.Content = null;

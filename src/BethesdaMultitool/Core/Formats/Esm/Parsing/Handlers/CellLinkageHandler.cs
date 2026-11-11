@@ -6,6 +6,7 @@ using BethesdaMultitool.Core.Formats.Esm.Models.Records.World;
 using BethesdaMultitool.Core.Formats.Esm.Models.World;
 using BethesdaMultitool.Core.Formats.Esm.Terrain;
 using BethesdaMultitool.Core.Games;
+using BethesdaMultitool.Core.WorldData;
 
 namespace BethesdaMultitool.Core.Formats.Esm.Parsing.Handlers;
 
@@ -532,7 +533,9 @@ internal static class CellLinkageHandler
     ///     scoped by what the collection can know about its LAND (<see cref="EngineDefaultLandScope" />): a memory dump
     ///     <see cref="EngineDefaultLandScope.None" />, a plugin parsed alone
     ///     <see cref="EngineDefaultLandScope.Plugin" />, a load order <see cref="EngineDefaultLandScope.LoadOrder" />.
-    ///     The scope decides the plane only: the PNAM source LAND, the cull and the TES4-era rule run whatever it says.
+    ///     The scope decides the plane, and in Skyrim whether a stand-in cell may be drawn as after a loading screen
+    ///     (<see cref="EngineDefaultLandScope.SourceLandComplete" />): the PNAM source LAND, the cull and the TES4-era
+    ///     rule run whatever it says.
     /// </summary>
     internal static void InheritTerrainFromParentWorldspaces(
         List<WorldspaceRecord> worldspaces, BethesdaGame game, EngineDefaultLandScope scope)
@@ -673,6 +676,11 @@ internal static class CellLinkageHandler
     ///         that master owns and a world whose parent only it holds may hold a plane the complete order would not
     ///         (a stated approximation; <c>LoadOrderSelectionView</c> knows its missing masters and lays none
     ///         there), and such a world does not remap in the merge, so no remap cull hides its cells (stated as well).
+    ///         The same reading reaches Skyrim's after-loading-screen rule (<see cref="ApplySourceLand" />): a fold
+    ///         that lacks the source world's master gives a child cell CreateLandscape's stand-in, and when that
+    ///         stand-in lies below the water the cell is drawn flat where the complete order would load the master's
+    ///         LAND (stated, SA-L5; a dump preview passes <see cref="EngineDefaultLandScope.None" /> and is not
+    ///         concerned).
     ///     </para>
     ///     Writes <paramref name="merged" />'s cell and worldspace lists in place, so <paramref name="merged" /> must
     ///     be a MergeWith product, whose lists are its own. Fallout 4 and later are left as merged.
@@ -727,7 +735,10 @@ internal static class CellLinkageHandler
                 var remapped = cell.WorldspaceFormId is { } worldId && remappedWorlds.Contains(worldId);
                 var hideFlags = LandHideFlagsOf(cell, recordHideFlags);
                 merged.Cells[i] = preserveEffectiveTerrain
-                    ? cell with { LandHideFlags = hideFlags, HiddenLandQuadrants = 0 }
+                    ? cell with
+                    {
+                        LandHideFlags = hideFlags, HiddenLandQuadrants = 0, LandShownAfterLoadingScreen = false
+                    }
                     : WithOwnLandDrawn(cell, remapped, hideFlags);
             }
         }
@@ -814,6 +825,7 @@ internal static class CellLinkageHandler
             OwnLandHeightmap = null,
             OwnLandVisualData = null,
             HiddenLandQuadrants = 0,
+            LandShownAfterLoadingScreen = false,
             LandHideFlags = landHideFlags
         };
     }
@@ -875,7 +887,10 @@ internal static class CellLinkageHandler
     ///         list is empty (<see cref="ReferenceLists" />), or when TESObjectCELL::GetHideLand(q) holds: XCLC byte 8
     ///         bit q (<see cref="CellRecord.LandHideFlags" />), and in Skyrim also the cell's own worldspace's WRLD
     ///         DATA 0x10. Emulated from the three executables over every input combination with no disagreement
-    ///         (TestOutput/pnam-terrain-review-20261022/round3/verify-cull).
+    ///         (TestOutput/pnam-terrain-review-20261022/round3/verify-cull). In Skyrim a cell whose empty list hides
+    ///         it, whose water the has-water rule keeps and whose LAND the collection knows is drawn as after a
+    ///         loading-screen arrival, whose first Attach3D finds the auto-water reference listed (Read and Emulated
+    ///         in TESV.exe 2013-07-17; <see cref="CellRecord.LandShownAfterLoadingScreen" />).
     ///     </para>
     ///     So every exterior cell of a PNAM bit 0 child holds its source's same-grid heights and visual data, by
     ///     reference as the TES4 rule shares them (each keeps its parent-cell provenance stamp), or a flat default
@@ -926,7 +941,8 @@ internal static class CellLinkageHandler
                 sourceGridCache[source.FormId] = sourceByGrid;
             }
 
-            ApplySourceLand(ws, source, sourceByGrid, game, noLandscape, tally, preserveEffectiveTerrain);
+            ApplySourceLand(ws, source, sourceByGrid, game, noLandscape, byFormId, scope, tally,
+                preserveEffectiveTerrain);
         }
 
         // CreateLandscape's flat plane, after every source world has been read so that no source map ever sees one.
@@ -945,7 +961,8 @@ internal static class CellLinkageHandler
                 $"  [Semantic] {tally.DrawnFromSource} child-worldspace cells hold their source worldspace's LAND " +
                 $"and {tally.DrawnDefault} the engine's flat default (WRLD PNAM bit 0), {tally.OwnLandKept} own " +
                 $"LAND(s) kept beside them; terrain hidden in {tally.AllHidden} cell(s), partly in " +
-                $"{tally.PartlyHidden}");
+                $"{tally.PartlyHidden}; land shown as after a loading screen in {tally.ShownAfterLoadingScreen} " +
+                "(Skyrim: empty list, water kept)");
         }
 
         LogEngineDefaultPlanes(tally);
@@ -954,15 +971,28 @@ internal static class CellLinkageHandler
     /// <summary>
     ///     The remapped cells of <paramref name="world" />: each takes what its LAND loads from
     ///     <paramref name="source" /> (<see cref="DrawSourceLand" />) and hides all four quadrants when its reference
-    ///     list is empty, else its hide flags (all four for Skyrim's WRLD DATA 0x10). A dump preview preserves its
-    ///     already-selected effective terrain instead of loading the source LAND again; culling still applies.
+    ///     list is empty, unless in Skyrim its water is kept and its LAND is known (then, as after a loading-screen
+    ///     arrival, only its hide flags), else its hide flags (all four for Skyrim's WRLD DATA 0x10). A dump preview
+    ///     preserves its already-selected effective terrain instead of loading the source LAND again; culling still
+    ///     applies.
     /// </summary>
     private static void ApplySourceLand(WorldspaceRecord world, WorldspaceRecord source,
-        Dictionary<(int, int), CellRecord> sourceByGrid, BethesdaGame game, bool noLandscape, LandRuleTally tally,
+        Dictionary<(int, int), CellRecord> sourceByGrid, BethesdaGame game, bool noLandscape,
+        Dictionary<uint, WorldspaceRecord> byFormId, EngineDefaultLandScope scope, LandRuleTally tally,
         bool preserveEffectiveTerrain)
     {
         var (ownerCells, persistentGrids) = ReferenceLists(world, game);
         var flatHeight = FlatGridHeight(world, source, game);
+        // Skyrim: on a loading-screen arrival (a door, fast travel, a save load) LoadVertices does not attach the
+        // land while the loading menu is open, the auto-water reference joins the cell's list, and AttachAllLand3D
+        // then makes the land's first Attach3D, whose cull finds the list non-empty: only GetHideLand hides (Read and
+        // Emulated in TESV.exe 2013-07-17; exterior-cell-water section 7). A cell that streams in while walking is
+        // culled before the reference is listed and stays hidden until the next loading screen; BMT draws every such
+        // cell as after a loading screen, at the owner's request. Fallout 3 and New Vegas keep the first attach (0
+        // retail cells keep water there; owner call O-1).
+        (float Water, float Land)? waterDefaults = game == BethesdaGame.Skyrim && !noLandscape
+            ? EngineCellWater.WorldDefaults(world, byFormId, game)
+            : null;
         foreach (var cell in world.Cells)
         {
             if (!IsGridCell(cell))
@@ -990,13 +1020,32 @@ internal static class CellLinkageHandler
             }
 
             var hasReferences = ownerCells.Contains(cell.FormId) || persistentGrids.Contains(grid);
-            SetHiddenQuadrants(cell, (noLandscape || !hasReferences) ? LandQuadrants.All : HideFlagsOf(cell), tally);
+            // A cell whose XCLC byte 8 hides all four quads shows no land after a loading screen either: not flagged.
+            var shownAfterLoadingScreen = !hasReferences && waterDefaults is { } defaults &&
+                                          HideFlagsOf(cell) != LandQuadrants.All &&
+                                          (scope.SourceLandComplete || HoldsLoadedHeights(cell)) &&
+                                          EngineCellWater.KeepsWater(cell, defaults.Water, defaults.Land, game);
+            var hidden = noLandscape || (!hasReferences && !shownAfterLoadingScreen)
+                ? LandQuadrants.All
+                : HideFlagsOf(cell);
+            SetHiddenQuadrants(cell, hidden, tally, shownAfterLoadingScreen);
         }
     }
 
     private static bool IsGridCell(CellRecord cell)
     {
         return !cell.IsInterior && !cell.IsPersistentCell && cell.GridX.HasValue && cell.GridY.HasValue;
+    }
+
+    /// <summary>
+    ///     Whether <paramref name="cell" /> holds heights a LAND gave it (a record's or a runtime capture's), not
+    ///     CreateLandscape's stand-in: outside a complete load order the stand-in may sit where a missing file's LAND
+    ///     loads.
+    /// </summary>
+    private static bool HoldsLoadedHeights(CellRecord cell)
+    {
+        return cell.Heightmap is { IsEngineDefault: false } ||
+               (cell.Heightmap is null && cell.RuntimeTerrainMesh is not null);
     }
 
     /// <summary>
@@ -1007,9 +1056,16 @@ internal static class CellLinkageHandler
         return (byte)(cell.LandHideFlags.GetValueOrDefault() & LandQuadrants.All);
     }
 
-    private static void SetHiddenQuadrants(CellRecord cell, byte hidden, LandRuleTally tally)
+    private static void SetHiddenQuadrants(CellRecord cell, byte hidden, LandRuleTally tally,
+        bool shownAfterLoadingScreen = false)
     {
         cell.HiddenLandQuadrants = hidden;
+        cell.LandShownAfterLoadingScreen = shownAfterLoadingScreen;
+        if (shownAfterLoadingScreen)
+        {
+            tally.ShownAfterLoadingScreen++;
+        }
+
         if (LandQuadrants.AllHidden(hidden))
         {
             tally.AllHidden++;
@@ -1062,6 +1118,7 @@ internal static class CellLinkageHandler
         public int OwnLandKept { get; set; }
         public int AllHidden { get; set; }
         public int PartlyHidden { get; set; }
+        public int ShownAfterLoadingScreen { get; set; }
         public int PlanesWithoutLand { get; set; }
         public int PlanesUnderLand { get; set; }
         public int Islands { get; set; }
