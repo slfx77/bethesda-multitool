@@ -89,6 +89,142 @@ public sealed class TopDownHeightPaintTests
         Assert.Equal("z -5 to 12", ramp.Describe());
     }
 
+    /// <summary>
+    ///     ⚑ The scene of <see cref="Paint_IsTheOpaqueWinnersHeightThroughTheRamp" /> through the ramp 0 to 40 with the Amber
+    ///     look: the z 30 pixels paint Amber's color of code 191, (191, 136, 49), the z 10 ones of code 64, (64, 45, 16), both
+    ///     opaque (each channel (byte)(code x (tint / 255f)), the World tab's tint); the same scene through the look-less ramp
+    ///     still paints gray. ⛔ Near misses: the look applied to the height instead of the code; amber drawn as gray;
+    ///     rounding instead of truncation (64's blue would be 17).
+    /// </summary>
+    [Fact]
+    public void Paint_ThroughALook_ColorsTheGrayCode()
+    {
+        var scene = new TopDownTestScene();
+        var floor = scene.AddFactor("floor", new Vector4(1, 0, 0, 1));
+        var glass = scene.AddFactor("glass", new Vector4(0, 0, 1, 0.5f), SceneAlphaMode.Blend);
+        scene.AddQuad((0, 0, 4, 4), 10, floor);
+        scene.AddQuad((0, 0, 2, 4), 30, floor);
+        scene.AddQuad((0, 0, 4, 4), 50, glass);
+        var set = scene.Set(TopDownTestScene.Options(1, 2, 4));
+        var gray = new TopDownHeightRamp(0, 40);
+        var token = TestContext.Current.CancellationToken;
+
+        var amber = TopDownRasterizer.RenderHeights(set, 0, 0, 0, 4, 4, gray with { Look = TopDownHeightLook.Amber },
+            token);
+        var plain = TopDownRasterizer.RenderHeights(set, 0, 0, 0, 4, 4, gray, token);
+
+        Assert.Equal(Rgba(191, 136, 49, 255), TopDownTestScene.Pixel(amber, 4, 0, 1));
+        Assert.Equal(Rgba(64, 45, 16, 255), TopDownTestScene.Pixel(amber, 4, 3, 1));
+        Assert.NotEqual(Rgba(64, 45, 17, 255), TopDownTestScene.Pixel(amber, 4, 3, 1));
+        Assert.Equal(Rgba(191, 191, 191, 255), TopDownTestScene.Pixel(plain, 4, 0, 1));
+        Assert.Equal(Rgba(64, 64, 64, 255), TopDownTestScene.Pixel(plain, 4, 3, 1));
+    }
+
+    /// <summary>
+    ///     The ramp of <see cref="Ramp_SpansTheOpaqueCorners" />'s scene: <see cref="TopDownHeightRamp.Of" /> sets no look,
+    ///     so it still equals the look-less (-5, 12), and a look keeps the range, its text and every code. ⛔ Near misses:
+    ///     <see cref="TopDownHeightRamp.Of" /> returning a look (its equality with the plain ramp breaks); a look that moves
+    ///     the range.
+    /// </summary>
+    [Fact]
+    public void Ramp_WithALook_KeepsItsRangeAndEquality()
+    {
+        var scene = new TopDownTestScene();
+        scene.AddQuad((0, 0, 2, 2), -5, scene.AddFactor("floor", Vector4.One));
+        scene.AddQuad((0, 0, 1, 1), 12, scene.AddFactor("roof", Vector4.One, SceneAlphaMode.Mask));
+        scene.AddQuad((0, 0, 2, 2), 50, scene.AddFactor("glass", new Vector4(1, 1, 1, 0.5f), SceneAlphaMode.Blend));
+        var set = scene.Set(TopDownTestScene.Options(1, 1, 2));
+
+        var ramp = TopDownHeightRamp.Of(set);
+        var amber = ramp with { Look = TopDownHeightLook.Amber };
+
+        Assert.Equal(new TopDownHeightRamp(-5, 12), ramp);
+        Assert.Null(ramp.Look);
+        Assert.Same(TopDownHeightLook.Amber, amber.Look);
+        Assert.NotEqual(ramp, amber);
+        Assert.Equal((ramp.Minimum, ramp.Maximum), (amber.Minimum, amber.Maximum));
+        Assert.Equal("z -5 to 12", amber.Describe());
+        for (var height = -6.0; height <= 13.0; height += 0.25)
+        {
+            Assert.Equal(ramp.Encode(height), amber.Encode(height));
+        }
+    }
+
+    /// <summary>
+    ///     ⚑ A height tile source repaints with a new look: at generation 7 the z 30 pixel of the first scene is gray; after
+    ///     <see cref="TopDownTileSource.SetHeightLook" /> (true) the generation is 8, <see cref="TopDownTileSource.StatusChanged" />
+    ///     was raised once by the source, and the SAME tile now loads amber; setting the same look again changes nothing. A
+    ///     surface source refuses a look, at construction and later. ⛔ Near misses: the look captured with the per-level
+    ///     producer (the second load would still be gray); an unchanged generation (Shared would keep serving the gray
+    ///     tiles); no redraw event.
+    /// </summary>
+    [Fact]
+    public async Task TileSource_SetHeightLook_RepaintsAndMovesTheGeneration()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var set = TwoHeights();
+        using var source = new TopDownTileSource(set.Ladder, _ => Task.FromResult(set), generation: 7,
+            paint: TopDownPaint.Height, ramp: static _ => new TopDownHeightRamp(0, 40));
+        Assert.Same(TopDownHeightLook.Gray, source.HeightLook);
+
+        var before = await source.LoadTileAsync(new MapTileKey(0, 0, 0), token);
+        Assert.NotNull(before);
+        Assert.Equal(Rgba(191, 191, 191, 255), TilePixel(before, 0, 1));
+        var raised = new List<object?>();
+        source.StatusChanged += (sender, _) => raised.Add(sender);
+
+        Assert.True(source.SetHeightLook(TopDownHeightLook.Amber));
+
+        Assert.Equal(8, source.Generation);
+        Assert.Same(TopDownHeightLook.Amber, source.HeightLook);
+        Assert.Same(source, Assert.Single(raised));
+        var after = await source.LoadTileAsync(new MapTileKey(0, 0, 0), token);
+        Assert.NotNull(after);
+        Assert.Equal(Rgba(191, 136, 49, 255), TilePixel(after, 0, 1));
+        Assert.Equal(Rgba(64, 45, 16, 255), TilePixel(after, 3, 1));
+        Assert.False(source.SetHeightLook(TopDownHeightLook.Amber));
+        Assert.Equal(8, source.Generation);
+        Assert.Single(raised);
+
+        using var surface = new TopDownTileSource(set.Ladder, _ => Task.FromResult(set));
+        Assert.Null(surface.HeightLook);
+        Assert.Throws<InvalidOperationException>(() => surface.SetHeightLook(TopDownHeightLook.Amber));
+        Assert.Throws<ArgumentException>(() =>
+            new TopDownTileSource(set.Ladder, _ => Task.FromResult(set), heightLook: TopDownHeightLook.Amber));
+    }
+
+    /// <summary>
+    ///     A retired height source takes no look: <see cref="TopDownTileSource.SetHeightLook" /> returns false and the
+    ///     generation stays. ⛔ Near miss: throwing into the Maps pane when a choice races the entry's retirement.
+    /// </summary>
+    [Fact]
+    public async Task TileSource_SetHeightLook_AfterRetirement_ChangesNothing()
+    {
+        var set = TwoHeights();
+        var source = new TopDownTileSource(set.Ladder, _ => Task.FromResult(set), generation: 7,
+            paint: TopDownPaint.Height, ramp: static _ => new TopDownHeightRamp(0, 40));
+
+        await source.DisposeAsync();
+
+        Assert.False(source.SetHeightLook(TopDownHeightLook.Colorful));
+        Assert.Equal(7, source.Generation);
+    }
+
+    /// <summary>Two opaque quads, z 10 over 0..4 x 0..4 and z 30 over 0..2 x 0..4, at one pixel a unit.</summary>
+    private static TopDownSurfaceSet TwoHeights()
+    {
+        var scene = new TopDownTestScene();
+        var floor = scene.AddFactor("floor", new Vector4(1, 0, 0, 1));
+        scene.AddQuad((0, 0, 4, 4), 10, floor);
+        scene.AddQuad((0, 0, 2, 4), 30, floor);
+        return scene.Set(TopDownTestScene.Options(1, 2, 4));
+    }
+
+    private static (byte R, byte G, byte B, byte A) TilePixel(MapRaster raster, int x, int y)
+    {
+        return TopDownTestScene.Pixel(raster.Image.Pixels.ToArray(), raster.Image.Width, x, y);
+    }
+
     private static (byte R, byte G, byte B, byte A) Rgba(byte r, byte g, byte b, byte a)
     {
         return (r, g, b, a);

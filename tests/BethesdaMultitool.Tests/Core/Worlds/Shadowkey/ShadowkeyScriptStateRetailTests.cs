@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Globalization;
 using System.Security.Cryptography;
 using BethesdaMultitool.Core.Formats.Travels.Shadowkey;
 using BethesdaMultitool.Core.Modeling.Shadowkey;
@@ -333,6 +334,106 @@ public sealed class ShadowkeyScriptStateRetailTests
         Assert.Equal(6, former.Count(static d => d <= 3));
     }
 
+    /// <summary>
+    ///     The labels (owner card 2026-10-28, choice 5): over every zone's placement markers, the 1,849 rows whose Init calls
+    ///     SetName (the census's predicate, <see cref="TheCensus_MatchesTheVerifier" />) read "&lt;in-game name&gt;
+    ///     (&lt;script stem&gt;)", or the name alone when the stem repeats it ignoring case (or is empty), whenever the id is
+    ///     not 14 ("Unnamed") and the name is not empty; the others (SetName(14), an empty name) do not start with their
+    ///     name and " (". The expected text is built here with this test's own split (<see cref="SplitScript" />), never
+    ///     through ShadowkeyWorldMarkers, so a fault the helper and the assertion share cannot pass. The other figures are
+    ///     printed, not pinned (Open until run): rows showing both names, an equal stem, an empty stem, SetName(14), an
+    ///     empty name; in-game names two or more such rows of one zone share (groups, rows) and how many of those rows
+    ///     still share their whole label with another marker of the zone; the stems two folders of one zone hold, and
+    ///     the stems spelled in two cases.
+    /// </summary>
+    [Fact]
+    public async Task TheLabels_NameTheScriptBesideTheInGameName()
+    {
+        await using var source = OpenRetail();
+        var token = TestContext.Current.CancellationToken;
+        var catalog = await source.LoadCatalogAsync(token);
+        int named = 0, both = 0, equal = 0, emptyStem = 0, others = 0, defaultName = 0, emptyName = 0;
+        int sharedGroups = 0, sharedRows = 0, stillShared = 0, folderStems = 0, caseVariants = 0;
+        foreach (var entry in catalog.Entries)
+        {
+            var map = await source.LoadMapAsync(entry, token);
+            Assert.NotNull(map);
+            var markers = map.Document.Layers
+                .Single(static layer => layer.Id == ShadowkeyWorldMapBuilder.PlacementsLayerId).Markers;
+            Assert.Equal(map.Zone.Placements.Count, markers.Count);
+            var labelCounts = markers.GroupBy(static item => item.Label, StringComparer.Ordinal)
+                .ToDictionary(static labels => labels.Key, static labels => labels.Count(), StringComparer.Ordinal);
+            var shown = new List<(string Name, string Label, string Stem, string Folder)>();
+            for (var i = 0; i < map.State.Placements.Count; i++)
+            {
+                var state = map.State.Placements[i];
+                if (!state.IsNamed)
+                {
+                    continue;
+                }
+
+                var marker = markers[i];
+                Assert.Equal(ShadowkeyWorldLegend.Element(ShadowkeyWorldLegend.PlacementFamily, i), marker.Id);
+                named++;
+                var name = state.Name ?? string.Empty;
+                var (folder, stem) = SplitScript(map.Zone.Placements[i].Script);
+                if (state.NameId != ShadowkeyPlacementState.DefaultNameId && name.Length > 0)
+                {
+                    var alone = stem.Length == 0 || string.Equals(stem, name, StringComparison.OrdinalIgnoreCase);
+                    Assert.Equal(alone ? name : name + " (" + stem + ")", marker.Label);
+                    shown.Add((name, marker.Label, stem, folder));
+                    if (stem.Length == 0)
+                    {
+                        emptyStem++;
+                    }
+                    else if (alone)
+                    {
+                        equal++;
+                    }
+                    else
+                    {
+                        both++;
+                    }
+
+                    continue;
+                }
+
+                others++;
+                defaultName += state.NameId == ShadowkeyPlacementState.DefaultNameId ? 1 : 0;
+                emptyName += name.Length == 0 ? 1 : 0;
+                if (name.Length > 0)
+                {
+                    Assert.False(marker.Label.StartsWith(name + " (", StringComparison.Ordinal), marker.Label);
+                }
+            }
+
+            foreach (var group in shown.GroupBy(static row => row.Name, StringComparer.Ordinal)
+                         .Where(static rows => rows.Count() > 1))
+            {
+                sharedGroups++;
+                sharedRows += group.Count();
+                stillShared += group.Count(row => labelCounts[row.Label] > 1);
+            }
+
+            foreach (var group in shown.Where(static row => row.Stem.Length > 0)
+                         .GroupBy(static row => row.Stem, StringComparer.OrdinalIgnoreCase))
+            {
+                folderStems += group.Select(static row => row.Folder).Distinct(StringComparer.OrdinalIgnoreCase).Count() > 1
+                    ? 1
+                    : 0;
+                caseVariants += group.Select(static row => row.Stem).Distinct(StringComparer.Ordinal).Count() > 1 ? 1 : 0;
+            }
+        }
+
+        Assert.Equal(1_849, named);
+        Assert.Equal(named, both + equal + emptyStem + others);
+        TestContext.Current.TestOutputHelper?.WriteLine(string.Create(CultureInfo.InvariantCulture,
+            $"SetName rows {named}: both names {both}, equal stem {equal}, empty stem {emptyStem}, SetName(14) " +
+            $"{defaultName}, empty name {emptyName}; shared in-game names {sharedGroups} groups, {sharedRows} rows, " +
+            $"{stillShared} still sharing the whole label; stems in two folders {folderStems}, stems in two cases " +
+            $"{caseVariants}"));
+    }
+
     /// <summary>The state digest of a zone (see <see cref="Zones" />).</summary>
     private static string Digest(ShadowkeyWorldZoneState state)
     {
@@ -349,6 +450,31 @@ public sealed class ShadowkeyScriptStateRetailTests
         }
 
         return Convert.ToHexStringLower(hash.GetHashAndReset());
+    }
+
+    /// <summary>
+    ///     This test's own split of a script field (never <see cref="ShadowkeyWorldMarkers.ScriptStem" />): the folder
+    ///     through its last <c>\</c> or <c>/</c>, and the rest without <c>.s</c> in either case when more than two
+    ///     characters remain, not case-folded.
+    /// </summary>
+    private static (string Folder, string Stem) SplitScript(string field)
+    {
+        var start = 0;
+        for (var i = 0; i < field.Length; i++)
+        {
+            if (field[i] == '\\' || field[i] == '/')
+            {
+                start = i + 1;
+            }
+        }
+
+        var stem = field[start..];
+        if (stem.Length > 2 && stem[^2] == '.' && (stem[^1] == 's' || stem[^1] == 'S'))
+        {
+            stem = stem[..^2];
+        }
+
+        return (field[..start], stem);
     }
 
     /// <summary>Whether a height lies between the cell's highest floor corner and its lowest ceiling corner.</summary>

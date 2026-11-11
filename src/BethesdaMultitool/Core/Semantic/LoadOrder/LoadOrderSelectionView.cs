@@ -292,6 +292,7 @@ internal sealed class LoadOrderSelectionView
                 OwnLandHeightmap = null,
                 OwnLandVisualData = null,
                 HiddenLandQuadrants = 0,
+                LandShownAfterLoadingScreen = false,
                 RuntimeTerrainMesh = null
             };
         }

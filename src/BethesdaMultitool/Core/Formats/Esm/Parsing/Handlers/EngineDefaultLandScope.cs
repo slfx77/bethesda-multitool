@@ -4,7 +4,8 @@ namespace BethesdaMultitool.Core.Formats.Esm.Parsing.Handlers;
 ///     Which cells of a collection may hold TESObjectLAND::CreateLandscape's flat plane
 ///     (<c>CellLinkageHandler.InheritTerrainFromParentWorldspaces</c>): what the collection can know about a cell's LAND.
 ///     Independent of the merged helper's <c>preserveEffectiveTerrain</c>, which keeps a dump preview's selected terrain
-///     while the PNAM source-LAND rule and the cull still run.
+///     while the PNAM source-LAND rule and the cull still run (the cull reads <see cref="SourceLandComplete" /> for
+///     Skyrim's after-loading-screen rule).
 ///     <list type="bullet">
 ///         <item><see cref="None" />: a memory dump. A LAND the capture lacks is not a LAND the cell lacks.</item>
 ///         <item>
@@ -48,6 +49,15 @@ internal sealed record EngineDefaultLandScope
     ///     a missing master owns with no LAND known): no plane.
     /// </summary>
     internal IReadOnlySet<uint>? CellsWithUnknownLand { get; init; }
+
+    /// <summary>
+    ///     Whether every LAND a cell may load is in the collection: a complete load order with no cell of unknown
+    ///     LAND. A plugin alone, a memory dump and a load order missing a master are not, so a PNAM bit 0 child cell
+    ///     holding CreateLandscape's stand-in there may load a LAND the collection lacks
+    ///     (<c>CellLinkageHandler.ApplySourceLand</c>).
+    /// </summary>
+    internal bool SourceLandComplete =>
+        Planes && ParentWorldsComplete && !LandlessOnlyUnderOwnCells && CellsWithUnknownLand is not { Count: > 0 };
 
     /// <summary>One plugin parsed alone, whose master list holds <paramref name="masterCount" /> files (null: unread).</summary>
     internal static EngineDefaultLandScope Plugin(int? masterCount)

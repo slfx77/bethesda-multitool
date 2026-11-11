@@ -1,4 +1,3 @@
-using BethesdaMultitool.Core.Formats.Esm.Export.Heightmap;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.World;
 using BethesdaMultitool.Core.Formats.Esm.Terrain;
 using BethesdaMultitool.Core.WorldData;
@@ -314,11 +313,8 @@ internal static class HeightmapRenderer
         var pixelCount = width * height;
         var rgba = new byte[pixelCount * 4];
 
-        // Pre-compute tint multipliers (0..1 range)
-        var tR = scheme.R / 255f;
-        var tG = scheme.G / 255f;
-        var tB = scheme.B / 255f;
-        var colorful = scheme.Mode == HeightmapRenderMode.Colorful;
+        // The preset's color of every gray, built once (HeightmapColorScheme.Shade): one table read a channel per pixel
+        var shades = scheme.ShadeTable();
 
         // Water color (untinted)
         const byte waterR = WaterR, waterG = WaterG, waterB = WaterB;
@@ -327,20 +323,11 @@ internal static class HeightmapRenderer
         {
             var gray = grayscale[i];
 
-            byte r, g, b;
-            if (colorful)
-            {
-                // 9-zone HSL elevation gradient. grayscale is the worldspace-global normalized height
-                // (0..255 = globalMin..globalMax), exactly the 0..1 input HeightToColor expects.
-                (r, g, b) = HeightmapColorRenderer.HeightToColor(gray / 255f);
-            }
-            else
-            {
-                // Apply tint: grayscale * tint color
-                r = (byte)(gray * tR);
-                g = (byte)(gray * tG);
-                b = (byte)(gray * tB);
-            }
+            // The tint (grayscale * tint color) or, for Colorful, the 9-zone HSL elevation gradient of the
+            // worldspace-global normalized height (0..255 = globalMin..globalMax).
+            var r = shades[3 * gray];
+            var g = shades[3 * gray + 1];
+            var b = shades[3 * gray + 2];
 
             // Apply water overlay (untinted, proportional blend from blurred mask)
             if (showWater && waterMask[i] > 0)

@@ -273,16 +273,31 @@ public record CellRecord : IReflectedEsmModel
     ///     <see cref="LandHideFlags" />; 0 draws all of it. Set for Fallout 3, New Vegas, Skyrim and Oblivion by
     ///     <c>CellLinkageHandler.InheritTerrainFromParentWorldspaces</c> from TESObjectLAND::Attach3D's cull.
     ///     Fallout 3, New Vegas and Skyrim: all four when the cell's worldspace remaps its LAND (WRLD PNAM bit 0) and
-    ///     the cell holds no reference, each quadrant whose <see cref="LandHideFlags" /> bit is set, and in Skyrim all
-    ///     four when the cell's worldspace sets WRLD DATA 0x10. Oblivion: all four when the cell's worldspace's WNAM
-    ///     resolves and the cell holds no reference or its CELL DATA has 0x08, else none (Oblivion 1.2.0416 culls the
-    ///     four together and stores no hide bits). 0 for every other game. A draw rule only: <see cref="Heightmap" />
-    ///     and <see cref="CellRecord.LandVisualData" /> keep the terrain the engine loads and builds collision from
-    ///     before the cull, and the 3D view, its picking and the 2D map leave the hidden quadrants out. The cell's
-    ///     water is not hidden with them: the engine decides it per cell over the whole LAND (<c>EngineCellWater</c>),
-    ///     and the 2D map draws a kept cell's water over its hidden quadrants.
+    ///     the cell holds no reference, unless in Skyrim its water is kept
+    ///     (<see cref="LandShownAfterLoadingScreen" />), each quadrant whose <see cref="LandHideFlags" /> bit is set,
+    ///     and in Skyrim all four when the cell's worldspace sets WRLD DATA 0x10. Oblivion: all four when the cell's
+    ///     worldspace's WNAM resolves and the cell holds no reference or its CELL DATA has 0x08, else none (Oblivion
+    ///     1.2.0416 culls the four together and stores no hide bits). 0 for every other game. A draw rule only:
+    ///     <see cref="Heightmap" /> and <see cref="CellRecord.LandVisualData" /> keep the terrain the engine loads and
+    ///     builds collision from before the cull, and the 3D view, its picking and the 2D map leave the hidden
+    ///     quadrants out. The cell's water is not hidden with them: the engine decides it per cell over the whole LAND
+    ///     (<c>EngineCellWater</c>), and the 2D map draws a kept cell's water over its hidden quadrants.
     /// </summary>
     public byte HiddenLandQuadrants { get; set; }
+
+    /// <summary>
+    ///     Skyrim: true when this remapped cell's empty reference list would hide its land at an attach made while
+    ///     the player walks, but its water is kept, so it is drawn as after a loading-screen arrival (a door, fast
+    ///     travel, a save load), the state BMT draws at the owner's request. Read and Emulated in TESV.exe 2013-07-17
+    ///     (the TESV.map build): under the loading menu LoadVertices does not attach the land, the auto-water
+    ///     reference joins the cell's list, and AttachAllLand3D then makes the land's first Attach3D, whose cull finds
+    ///     the list non-empty (docs/formats/exterior-cell-water-20261027.md section 7). A cell that streams in while
+    ///     walking stays hidden in the game until the next loading-screen arrival; BMT draws it too.
+    ///     <see cref="HiddenLandQuadrants" /> then holds XCLC byte 8's bits only. False for a cell holding
+    ///     CreateLandscape's stand-in outside a complete load order. Set by <c>CellLinkageHandler</c> with the mask;
+    ///     false everywhere else.
+    /// </summary>
+    public bool LandShownAfterLoadingScreen { get; set; }
 
     /// <summary>Runtime terrain mesh extracted from LoadedLandData heap pointers (if available).</summary>
     // Settable like its terrain siblings above, so AttachTerrainData can assign in place

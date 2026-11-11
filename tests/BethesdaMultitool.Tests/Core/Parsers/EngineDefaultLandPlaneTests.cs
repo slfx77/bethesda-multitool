@@ -287,13 +287,15 @@ public sealed class EngineDefaultLandPlaneTests
         // A PNAM bit 0 child's LAND loads its source's: a cell over source heights holds them, one over a source grid
         // without LAND the remapped flat default, culled whole for its empty reference list; never the plane a world
         // that does not remap lays (near miss: running the plane pass over a remapped world, which would also undo the
-        // cull).
+        // cull). The source's DNAM water lies below the remapped flat default (-2048.0), so Skyrim's has-water rule
+        // drops the empty cell's water and it is not drawn as after a loading screen (Fallout 3 and New Vegas read the
+        // child's own world, and keep the first attach whatever its water).
         var parentHeights = Heights(29f);
         var overLand = Cell(0x20, 0, 0, referenced: true);
         var overNothing = Cell(0x21, 1, 0);
         var worlds = new List<WorldspaceRecord>
         {
-            World(0x1, null, Cell(0x10, 0, 0, parentHeights)),
+            World(0x1, null, Cell(0x10, 0, 0, parentHeights)) with { DefaultWaterHeight = -10_000f },
             World(0x2, null, overLand, overNothing) with { ParentWorldspaceFormId = 0x1, ParentUseFlags = 0x0001 }
         };
 

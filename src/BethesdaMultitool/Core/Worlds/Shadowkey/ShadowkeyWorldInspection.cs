@@ -210,9 +210,8 @@ internal static class ShadowkeyWorldInspection
             AddPlacement(placed, zone, state, (int)ordinal);
             placed.Add(Property("Element ID", ElementId(elementId)));
             var row = zone.Placements[(int)ordinal];
-            var title = state.Placements[(int)ordinal] is { IsNamed: true } named && named.Name is { Length: > 0 } name
-                ? name
-                : ShadowkeyWorldMarkers.PlacementLabel(row, zone.Resolutions[(int)ordinal].Entity);
+            var title = ShadowkeyWorldMarkers.PlacementLabel(row, zone.Resolutions[(int)ordinal].Entity,
+                state.Placements[(int)ordinal]);
             return new MapInspectionDetails(title, placed);
         }
 

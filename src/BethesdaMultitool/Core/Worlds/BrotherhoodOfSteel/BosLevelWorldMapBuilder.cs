@@ -157,7 +157,8 @@ internal static class BosLevelWorldMapBuilder
     public const string LayersNote =
         "one of four layers at a time: the textured top view of the scene the 3D view draws (the default; " +
         BosLevelWorldTopView.ActorsNote + "), the vertex lighting (" + BosLevelWorldTopView.LightingNote +
-        "), the height of the highest drawn surface (a gray ramp per level, not the walkable ground) and the game's " +
+        "), the height of the highest drawn surface (a ramp per level, gray unless Height colors chooses another " +
+        "look, not the walkable ground) and the game's " +
         "own automap, which traces the walkable ground patches";
 
     /// <summary>What a map without its raster layers shows.</summary>

@@ -360,6 +360,84 @@ public sealed class EngineCellWaterTests
         Assert.Equal(expected, catalog.ResolveGrassWaterHeight(cell));
     }
 
+    [Theory]
+    [InlineData(BethesdaGame.Skyrim)]
+    [InlineData(BethesdaGame.Fallout3)]
+    [InlineData(BethesdaGame.FalloutNewVegas)]
+    public void KeepsWaterAgreesWithTheCatalog(BethesdaGame game)
+    {
+        // The land cull decides a cell's water without a catalog (EngineCellWater.WorldDefaults + KeepsWater); over
+        // every case below it must agree with the catalog's has-water rule. Near misses: KeepsWater reading the raw
+        // XCLW (the 10623.6 cell over land 10,623.8: Skyrim holds 10,624, kept; raw, dry), or the child's own DNAM
+        // water in Skyrim (-20,000: its -15,000 cell dry where the chain's -14,000 keeps it). In Fallout 3 and New
+        // Vegas a kept cell draws BMT's route height, so every world here states its DNAM water (a world without one
+        // draws none in those games while the rule keeps it: not a disagreement of the decision, and left out).
+        var tamriel = new WorldspaceRecord { FormId = 0x3C, DefaultWaterHeight = -14_000, DefaultLandHeight = -27_000 };
+        var child = new WorldspaceRecord
+        {
+            FormId = 0x101, ParentWorldspaceFormId = 0x3C, ParentUseFlags = 0x01, DefaultWaterHeight = -20_000
+        };
+        var folded = new WorldspaceRecord
+        {
+            FormId = 0x102, DefaultWaterHeight = WorldHeightNormalizer.NoWaterSentinel, DefaultLandHeight = -2048
+        };
+        var lone = new WorldspaceRecord { FormId = 0x103, DefaultWaterHeight = 0 };
+        List<WorldspaceRecord> worlds = [tamriel, child, folded, lone];
+        var catalog = WorldWaterCatalog.Create(worlds, game);
+        var byFormId = worlds.ToDictionary(static world => world.FormId);
+
+        var cells = new List<CellRecord>();
+        var formId = 0x500u;
+        foreach (var world in worlds)
+        {
+            var id = world.FormId;
+            cells.Add(Cell(formId++, 0, static (_, _) => -15_000f, id));
+            cells.Add(Cell(formId++, 1, static (x, y) => x == 4 && y == 4 ? -14_000f : -13_000f, id));
+            cells.Add(Cell(formId++, 2, static (_, _) => -13_000f, id));
+            cells.Add(Cell(formId++, 3, static (_, _) => 1f, id));
+            cells.Add(Cell(formId++, 4, static (_, _) => -1f, id));
+            cells.Add(Cell(formId++, 5, static (x, _) => x == 0 ? float.NaN : 50_000f, id));
+            cells.Add(Cell(formId++, 6, static (_, _) => 0f, id) with { Heightmap = null });
+            foreach (var stored in new[] { 10623.6f, float.MaxValue, float.NaN, float.MinValue })
+            {
+                cells.Add(Cell(formId++, 7, static (_, _) => 10623.8f, id) with
+                {
+                    StoredWaterHeight = stored,
+                    WaterHeight = WorldHeightNormalizer.PreserveSentinelOrNormalize(stored)
+                });
+                cells.Add(Cell(formId++, 8, static (_, _) => 10_620f, id) with
+                {
+                    StoredWaterHeight = stored,
+                    WaterHeight = WorldHeightNormalizer.PreserveSentinelOrNormalize(stored)
+                });
+            }
+        }
+
+        var kept = 0;
+        foreach (var cell in cells)
+        {
+            var world = byFormId[cell.WorldspaceFormId!.Value];
+            var (water, land) = EngineCellWater.WorldDefaults(world, byFormId, game);
+            var keeps = EngineCellWater.KeepsWater(cell, water, land, game);
+            var catalogKeeps = catalog.ResolveHeight(cell) is not null;
+            Assert.True(keeps == catalogKeeps,
+                $"cell 0x{cell.FormId:X} of world 0x{world.FormId:X}: KeepsWater {keeps}, catalog {catalogKeeps}");
+            kept += keeps ? 1 : 0;
+        }
+
+        // Both outcomes occur, so the agreement is not one-sided.
+        Assert.InRange(kept, 1, cells.Count - 1);
+        var childCell = Assert.Single(cells, cell => cell.WorldspaceFormId == child.FormId && cell.GridX == 0);
+        var (childWater, childLand) = EngineCellWater.WorldDefaults(child, byFormId, game);
+        Assert.Equal(game == BethesdaGame.Skyrim ? -14_000f : -20_000f, childWater);
+        Assert.Equal(game == BethesdaGame.Skyrim ? -27_000f : EngineCellWater.DefaultLandHeightWithoutDnam, childLand);
+        Assert.Equal(game == BethesdaGame.Skyrim, EngineCellWater.KeepsWater(childCell, childWater, childLand, game));
+        var riftenShaped = Assert.Single(cells, cell => cell.WorldspaceFormId == tamriel.FormId && cell.GridX == 7 &&
+                                                         cell.StoredWaterHeight is 10623.6f);
+        Assert.Equal(game == BethesdaGame.Skyrim,
+            EngineCellWater.KeepsWater(riftenShaped, tamriel.DefaultWaterHeight!.Value, -27_000f, game));
+    }
+
     private static WorldspaceRecord SeaLevelWorld(BethesdaGame game)
     {
         return game == BethesdaGame.Oblivion

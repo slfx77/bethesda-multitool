@@ -46,9 +46,10 @@ namespace BethesdaMultitool.Core.Rendering.TopDown;
 ///         <b>Height paint</b> (<see cref="RenderHeightsInto" />). The same pixels, the same base level and the same
 ///         reduction, but each covered pixel of the base render is the OPAQUE and MASK winner's height (the first pass's
 ///         result, before any BLEND or ADDITIVE fragment composites) encoded through a <see cref="TopDownHeightRamp" />
-///         as an opaque gray, an uncovered pixel transparent black; heights are encoded before any reduction, so a reduced
-///         pixel is the premultiplied mean of ramp colors (never the ramp color of a mean height). The direct path never
-///         paints heights.
+///         as an opaque color of the ramp's look, gray by default (<see cref="TopDownHeightRamp.Look" />), an uncovered pixel
+///         transparent black; heights are encoded and colored before any reduction, so a reduced pixel is the premultiplied
+///         mean of ramp colors (never the ramp color of a mean height, nor a look's color of a reduced gray). The direct path
+///         never paints heights.
 ///     </para>
 /// </remarks>
 internal static class TopDownRasterizer
@@ -152,7 +153,10 @@ internal static class TopDownRasterizer
     /// <param name="height">The height.</param>
     /// <param name="ramp">The height ramp.</param>
     /// <param name="cancellationToken">Cancels the render.</param>
-    /// <returns>Premultiplied RGBA8: an opaque gray per covered pixel, transparent black elsewhere.</returns>
+    /// <returns>
+    ///     Premultiplied RGBA8: an opaque color of the ramp's look per covered pixel (gray by default), transparent black
+    ///     elsewhere.
+    /// </returns>
     public static byte[] RenderHeights(TopDownSurfaceSet set, int level, int x, int y, int width, int height,
         TopDownHeightRamp ramp, CancellationToken cancellationToken = default)
     {
@@ -476,10 +480,14 @@ internal static class TopDownRasterizer
         return (int)Math.Clamp(value, -RowLimit, RowLimit);
     }
 
-    /// <summary>The height paint of a drawn canvas: each covered pixel's height as an opaque gray (see the type remarks).</summary>
+    /// <summary>
+    ///     The height paint of a drawn canvas: each covered pixel's height as an opaque color of the ramp's look, gray by
+    ///     default (see the type remarks).
+    /// </summary>
     private static void PaintHeights(Canvas canvas, TopDownHeightRamp ramp)
     {
         var pixels = canvas.Pixels;
+        var look = ramp.Look;
         // Reused scratch is longer than the canvas: only the canvas's own pixels carry this region's coverage.
         var count = canvas.Width * canvas.Height;
         for (var pixel = 0; pixel < count; pixel++)
@@ -490,10 +498,11 @@ internal static class TopDownRasterizer
             }
 
             var code = ramp.Encode(canvas.Heights[pixel]);
+            (byte R, byte G, byte B) color = look is null ? (code, code, code) : look.Color(code);
             var offset = pixel * 4;
-            pixels[offset] = code;
-            pixels[offset + 1] = code;
-            pixels[offset + 2] = code;
+            pixels[offset] = color.R;
+            pixels[offset + 1] = color.G;
+            pixels[offset + 2] = color.B;
             pixels[offset + 3] = byte.MaxValue;
         }
     }
