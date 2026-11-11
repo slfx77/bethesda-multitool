@@ -1,5 +1,20 @@
 # BMT foundation adoption - current managed checkpoint
 
+## Canonical normalization-bound adoption — November 11, 2026
+
+BMT now records exact Shared `fee94feb96ec10d26d1966a4dcebf225fa032939`, following
+its qualified `765d29a9` FO4 terrain/material batch. The four Core production
+changes tighten Granny proof bounds; existing public contracts, tolerances and
+work limits are preserved. Clean AWE-consumer qualification passes 258 Core,
+40 application and 10 Blender cases, with actual PE/PDB/source binding.
+
+BMT has no current production Granny proof producer, so this uses that shared
+numerical qualification; BMT compilation is folded into its next normal feature
+batch. No new BMT build, render or published-binary identity is claimed. The two
+inherited working files remain byte-exact. FO4 review images remain tied to BMT
+`8ed5f0ce` and Shared `765d29a9`.
+
+
 Runtime checkpoint `c994a2709cc57aff7bb87a615314f7ea5f2c1083` on canonical main records exact Shared `4821b836a68d686455f34cc1e48e5a06d060213f`. Five Full targets and all **197 cases / 155 methods** passed with zero errors or changed-hunk diagnostics. The batch returned normally at 2026-10-23T14:35:32.8966461+00:00; no timeout, forced stop or cleanup failure. This is scoped managed consumer qualification; GUI, fidelity and release gates remain open.
 
 The five runtime commits preserve 61 source/test paths plus the Shared gitlink. README, CLAUDE and AGENTS were excluded and remain unchanged. The stopped peer's inherited work and foundation repairs retain their recorded provenance. Only the completed source stack matches the combined qualification.
