@@ -570,10 +570,12 @@ These have been thoroughly investigated. Do not spend time re-researching them:
   Matrix44's 16 floats in FILE order (nif.xml's names are column-major); world = node translation + m[12..14], m[15] the
   REFR scale; resource-ID hashes are CRC-32, initial 0, NO final complement; the selection runs in float32. ⛔ Never pair
   a copy with a REFR by nearest position. BMT: Core/WorldData/ObjectLod, `world lod`, and NifDistantObjectInstances (the
-  model reader expands a .bto through retained mesh companions). ⚠ GLB and Blender exports of an expanded model fail on
-  signed BC5 normals; no native Assets or world LOD drawing; texture-array binding open. Bucket B: ObjectLodRetailTests,
-  NifDistantObjectInstancesRetailTests. Qualified by the foundation (2026-11-11): both builds, 165 focused and 8
-  original-archive cases; not yet checked in the GUI.
+  model reader expands a .bto through retained mesh companions). An expanded block converts to a Blender package
+  (`07da73559`: its signed BC5 normals are decoded, never dropped or read as unsigned) and to GLB (`64d224071`: a
+  scalar companion keeps its own size in a separate alpha image); no native Assets or world LOD drawing;
+  texture-array binding open. Bucket B: ObjectLodRetailTests, NifDistantObjectInstancesRetailTests. Qualified by the
+  foundation (2026-11-11): both builds, the focused suites, and one original three-tree block saved each way, then
+  reopened and rendered in Blender 5.3 (static saved files, not game shading); not yet checked in the GUI.
 
 ## Main App CLI Commands (btool)
 
