@@ -1,0 +1,40 @@
+# Settled: Morrowind engine rules
+
+Moved word for word from CLAUDE.md on 2026-11-11, so that it is read only when this area is worked on.
+These topics are settled: do not re-derive what they record. New settled topics for this area go
+here, and CLAUDE.md gets only their name.
+"Above" and "below" in the moved text mean the old single file: the passage meant may now be in
+another reference file (the table in CLAUDE.md lists them).
+
+## From DO NOT RE-INVESTIGATE
+
+- **Morrowind fixed-function rules** (2026-10-28, `96a527a4e`; docs/formats/morrowind-fixed-function-20261028.md;
+  Morrowind.exe Steam 2026-6-15, plain x86 PE, base 0x400000, read by an investigator and an independent verifier):
+  SPECULAR is never on for a NIF (SetState 0x6b82a0 reads only the static default NiSpecularProperty [0x7de3d8], Flags
+  0). NiZBufferProperty: ZWRITEENABLE = Flags bit 1, ZFUNC = bit 0 ? the function : ALWAYS, ZENABLE never from a
+  property; 4.0.0.2 stores no function, the creator 0x6e76c0 sets TestFunc 3 = LESSEQUAL (map 0x6b7d70); retail Flags 1
+  on 1,069 blocks and 3 on 307 (⛔ not 1,070: a raw scan read particle payload in bloodsplat3.nif as a property).
+  NiVertexColorProperty (Vertex Mode, Lighting Mode) through the apply 0x6bb200: (0, 1) ignores vertex colors, (1, 0)
+  draws them unlit, (2, 1) ambient + diffuse lit; retail (0, 1) x 553, (1, 0) x 1. ⚠ A shape without its own property
+  keeps BMT's draw: 0x417880 attaches 'worldRoot vertexColorProperty' (2, 1) and 'worldObjectRoot zBufferProperty'
+  (Flags 3) above placed references (the designer's read, not verified: Inferred). Textures: ResolveFile 0x47a960 swaps
+  ONLY .tga/.bmp to .dds, tried first, then as stored (ModelDocument; the legacy resolvers keep their any-extension
+  rule, owner call 7.4): 4,367 of 4,420 retail names resolve; archives Morrowind.bsa then [Archives] 0, 1 ... searched
+  from the LAST HIT (0x4936a0), so 53 byte-different duplicate names depend on lookup history (BMT keeps its file-name
+  order, owner call 7.3). Every collision root is SetAppCulled at attach (0x4f16cc) and no code culls an AvoidNode
+  (K8-5c): NifSceneGraphWalker walks an AvoidNode as a node, but every shape beneath a RootCollisionNode stays out, so
+  in_lava_1024's AvoidNode26 (under RootCollisionNode25) draws nothing. Text keys: 150 groups (0x78a970), kinds
+  (0x78b0a8), names table[kind + 8 key] (0x78abc8) and each group's OWN key list (0x78b300; the design review's and the
+  stager's read, not in the verifier's verdict); frames ROUND(float32(time x 15)) (the product stored to a float before
+  its fistp, 0x4c34a6), half to even (x87 control word Assumed); typed as bmt.nif.tes3-text-keys rows with every note
+  (parts past 1,024 notes or the row budget; a model whose notes pass ModelDocument.MaximumNativeStates or one payload's
+  characters is refused; a bad-note quotation stops at 256 characters), no playback (.kf not read; the 668 retail bad
+  notes are head models' Talk/Blink). The vertex-color rows, the specular rule and the .dds-first order rest on PARTIAL
+  verdicts' confirmed parts. BMT: NifTes3FixedFunctionPolicy in the world extractor and the standalone
+  NifExportExtractor scene (Model Tools > Viewer, the Assets preview, `render model`), NifModelMaterialReader and
+  NifModelTextureSource (ModelDocument), Tes3AnimationGroups, NifModelTes3TextKeys; decoded mesh cache v104. The
+  standalone scene now also keeps the world extractor's NiUVController scroll in every game (NifUvScrollResolver:
+  endpoint slopes, not the stored tangent handles). Open: the passive-decor clip (K8-6b), 0x6bb6c0, the lookup history,
+  the AvoidNode look (O-7). Qualified by the foundation (2026-10-29): 18 hierarchy and 4 original UV cases beside 343
+  synthetic and 29 original ones retained, and the `render model --time` lava and oil captures; general curve and
+  original-game parity and O-7's coplanarity are open; not yet checked in the GUI.

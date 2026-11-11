@@ -1,0 +1,138 @@
+# Redguard
+
+Moved word for word from CLAUDE.md on 2026-11-11, so that it is read only when this area is worked on.
+A line starting with `#` was a comment in the command list there; each heading says where its
+block sat. New notes for this area go here, not into CLAUDE.md.
+"Above" and "below" in the moved text mean the old single file: the passage meant may now be in
+another reference file (the table in CLAUDE.md lists them).
+
+## Notes that followed `sprite info` in the command list
+
+```text
+#   Redguard fxart\TEXBSI.###: the 3dfx texture sets (Disc 1 only — extract DATA1.CAB first).
+#     Images run to a nine-NUL terminator; each is a 9-byte name + LE u32 body + BE-length
+#     subrecords BSIF/BHDR/DATA/"END " (a still, DATA == width*height) or IFHD/BHDR/CMAP/DATA/"END "
+#     (animated: DATA opens with height*frameCount LE u32 ROW offsets, so frames share rows).
+#     415 files, 5,602 images, 55 animated; only those 56 carry a palette (6-bit VGA CMAP).
+#   Redguard .GXA: menus/HUD/location art. IFF chunks (BE lengths) BMHD/BPAL/BBMP + "END "; BMHD
+#     carries a LE u16 frame count, BPAL is a 6-bit VGA palette, BBMP is N frames of an 18-byte
+#     header (form, width, height) + raw 8-bit pixels. 60 of 65 retail files decode (320 frames);
+#     the other 5 use a compressed frame form flagged at header +10 and are reported, not guessed.
+#     Two files (GXICONS, gui) write BBMP's length as the ABSOLUTE offset of "END " — accepted exactly.
+```
+
+## Notes that followed `classic text` in the command list
+
+```text
+#   Redguard (pass the install root or ENGLISH.RTX): every line of dialogue/examine/menu text keyed
+#   by the 4-char tag the scripts use (4,866 records, 3,933 voiced); -f matches tag or text.
+```
+
+## Notes that followed `audio info` in the command list
+
+```text
+#   Redguard ENGLISH.RTX: -e is a 4-CHAR TAG (e.g. zbza), --all writes every voiced line as
+#   rtx_NNNN_tag.wav (tag punctuation replaced). Same 27-byte PCM header as MAIN.SFX per line.
+#   Redguard sound/MAIN.SFX: -e is a 0-BASED INDEX (the bank stores no names), --all writes every
+#   sound as sfx_NNN.wav. Same IFF house style as ROB/GXA (BE chunk lengths, "END " terminator):
+#   FXHD = 32-char banner + LE u32 count (118), FXDT = records of a 27-byte header (rate at +8,
+#   length at the UNALIGNED +22, depth flag at +4) + samples. Mono; depth is PER RECORD — 105 are
+#   16-bit SIGNED (unlike every other DOS game here), 13 are 8-bit unsigned — at 11,025 or 22,050 Hz.
+```
+
+## Notes that followed `classic mesh` in the command list
+
+```text
+#   Redguard .ROB: -e is a SEGMENT NAME (with or without the .3D the archive views append). A ROB
+#   is one location's objects — 41 retail archives, 5,870 segments (1,203 empty placeholders),
+#   4,667 uncompressed .3D meshes. Read with Redguard's 8-byte plane header.
+
+#   Redguard .3DC (147 loose files): an ANIMATED mesh — same 64-byte header and plane list as a .3D,
+#     but the geometry is a STACK OF POSES named by a frame table, so it is routed BEFORE the .3D
+#     path. ⚠ A .3DC parses as a .3D with no error and returns the WRONG points: the header's
+#     +48/+52/+24 offsets are frame 1's, not the mesh's. Header +20 gives the frame block (64 on
+#     147/147) whose dword 0 is the table offset (88) and dword 2 the length of one unaccounted
+#     region; the table holds nframes records of 3 dwords (110 files) or 4 (37) —
+#     (vertexOffset, normalOffset, planeDataOffset[, unknown]). Frame 0 is an int32 KEYFRAME; later
+#     frames are int32 poses (the same 37) or int16 deltas ADDED TO THE KEYFRAME (110, never
+#     accumulated). Accepted on EXACT TILING, never on the header Radius — a 228-pose mesh matches
+#     that by chance. Info prints the frame count and kind, the flags, key frame, shift, cell index and the UV recovery;
+#     export writes frame 0 TEXTURED (since `f14e01917`: the width, key frame, shift, normals and UVs are RG.EXE's, see
+#     "Redguard .3DC READ" under `classic map`; the "unaccounted region" is the face query's cell index and the fourth
+#     record dword is stale).
+```
+
+## Notes that followed `classic map` in the command list
+
+```text
+#   Redguard maps\*.WLD (4 outdoor worlds, all exactly 263,432 B; RedguardWldFile, read off RG.EXE's scape
+#   loader 2026-09-08): a 144-byte header (dword 7 = 263,416, the length before the trailer), the tile table,
+#   a 1,024-byte level table, then FOUR tile records (22-byte header + four 16,384-byte quarters) assembled
+#   into four 256 x 256 layers (0 height index + bit 7 split flag, 1 scatter, 2 surface record + quarter
+#   turn, 3 unused) and the 16-byte "TULO" trailer. ⛔ The older "32-byte header + EIGHT 128 x 256 layers"
+#   reading is SUPERSEDED (nine rows and 22 bytes off). Exported as <stem>_height.png, <stem>_surface.png
+#   (<stem>_surface_index.png without the install) and, only when layer 1 holds anything (never on
+#   retail), <stem>_scatter.png. ⚑ RG-F2 (2026-10-06, capstone + unicorn): every quad is drawn and walked
+#   on its (cx, cz)-(cx+1, cz+1) diagonal (renderer FUN_003600E5, ground FUN_00351128: 28,680/28,680
+#   emulated ISLAND samples); the loader ORs bit 7 into every nonplanar cell and never clears it
+#   (0x34FD63), so the stored bit is NOT stale; each cell shows texels 1..63 of its 64 x 64 record; scatter
+#   flats draw only when the tile header's u16 at +4 exceeds 1 (0 on all 16 retail tiles).
+#   ⚑ Re-measured 2026-10-07 under this layout: the whole 144-byte header (the old note's 32 bytes plus 112
+#   zeros), the level table, the four tile headers and the TULO trailer are byte-identical in all four files,
+#   so the worlds differ only in their layers. ISLAND.WLD and EXTPALAC.WLD differ by exactly two bytes (four
+#   files, three worlds), both in the SURFACE layer at diagonally adjacent cells (cellX 144, cellZ 135) and
+#   (cellX 143, cellZ 136); ⛔ the old reading put them in "layer 7".
+#   ⚑ Redguard scape SHADING READ from RG.EXE (B6, 2026-10-10, investigator + verifier): one SHADE row per polygon, world_ambient + floor(-(sun . n) b / 2^31) when facing world_sun (n unnormalized, world units), raw texel at row >= 63; keyed by the WORLD.INI world, not the WLD; the 32-bit product wraps for 107 + 107 border polygons (ISLAND w1, HIDEOUT w17), drawn unshaded; flats full-bright (600/600). World view only: each document its own model key. ⚑ Since `c5ccfcdfc` (palette light Stage A) a source opened over a palette light registry (Explore > Maps' pane registry, a capture's own: ClassicWorldSource.PaletteLights) draws the terrain by Shared palette light programs (RedguardScenePaletteLight): one material per TEXTURE record over its raw frame 0, each triangle's row in an Int32 Face stream (bmt.redguard.scape-row, the closed form), RawFrom 63, SHADE.nnn as the row table, then the world's HAZE.nnn (world_haze, absent 0) per pixel by view depth beyond 3,032 world units (pointer 0x3F00 - 21 (z - 3,032), row 0 at 3,800; engine frame Q / 256), the world palette as stored; the environment is published before the model returns. Approximate, stated: the pixel's own perspective-correct depth (RG.EXE: screen-linear within a span from a first pixel forced to 3,032; 1,205 of 1,425 realistic spans exact), the HAZE table read row-aligned (Assumed, O-R1, RE task RG-H1). Not hazed yet, a deviation from RG.EXE (whose post-pass hazes every span, Read): flats (their Instance post needs the uncorrected camera of a billboard), statics and objects (approximation; their light is a separate, untraced question, owner call O8). Not yet checked in the GUI. A reader with no publisher (RedguardWorldSource.Open alone, conversions, exports) keeps the unlit per-(record, row) variants and no haze; exports keep raw texels. ⚠ SHADE.nnn lives in 3dart: ClassicModelCompanions routes it R/3dart then R, and a miss falls back to raw texels SILENTLY (the first verification build drew it unshaded that way; RedguardWorldTerrainLightTests catches it). HAZE.nnn takes the same route since `c5ccfcdfc` (3dart first, then R; RedguardSceneCompanionResolutionTests). docs/formats/redguard-rg-exe-scape-shading-20261010.md
+#   ⚑ Redguard WORLD-VIEW WALK (B6 + B13, 2026-10-10; `RedguardWalkMotion`): the eye is the camera TARGET, 116.6875 above the feet (Cyrus's origin 62 + SYSTEM.INI target_offset_y -14000 native), NOT the origin; Cyrus's 24-unit radius from 50 to 128 above the feet, unit scale 256 (the lens near plane follows it); NO full collision. A map with a terrain declares RG.EXE's terrain as its GROUND collision (`WorldSceneDocument.GroundCollision` = `RedguardTerrainCollision` over `scene.terrain`): Shared's presenter leaves the covered terrain out of its geometry collision and walks statics and objects as walls, the floor the higher of the terrain (at ANY height: RG.EXE's terrain is never a wall and its floor search has no upper bound) and a mesh within the 50-unit step (ISLAND: 130,050 covered terrain triangles). ⚠ Slides (51.18 to 80.67 degrees) are not modeled: the walk stands on terrain RG.EXE slides Cyrus down. ⚠ Turning the terrain set off under Layers hides its drawing, not its floor.
+#   ⚑ Redguard SKY READ from RG.EXE (2026-10-15, adaptive rule 2026-10-19; investigators + binding verifiers; docs/formats/redguard-rg-exe-sky-20261015.md; core group landed 2026-10-19 in cycle 23, `1575f7f9d`; drawn in the 3D view since cycle 25 through Shared's screen background pass, canonical `64ec2106`): every frame RG.EXE paints its sky into the 3D view before the scene, the band of world_sky's 512 x 512 frame through HAZE.nnn (row 63 at the top, 0 at the foot) over the top half and world_background below; no world_sky or sky_disable 1 = MainLoop's clear (background 0, black). Inputs only through RG.EXE's own readers: SYSTEM.INI via 0x5D9FB ([3dfx] resolution=7 never wins), resolution 2 = 320 x 400, 3 = 640 x 480, 4 DECLINED (mode 0xD has no size, so no larger screen exists); sky_move and sky_disable tested == 1; necrosky.gxa remapped by 0x4C09FA (luma tables linear, 19661/38666/7209). BMT evaluates the native band ADAPTIVELY at the viewport (fy = Vh/H with H the 3D view at screen_scale, fx = fy 4Hs/(3Ws), the verdict's 64-bit floor-division form; images up to 4,096 a side): at the pixel grid it is RG.EXE's frame bit for bit (RedguardSkyRetailTests: 16 emulated golden frames). Drawn in the 3D view by RedguardSkyBackground on WorldSceneDocument.ScreenBackground (Shared's pass also stretches a capped image over a larger viewport); the Inspection "Sky" line names its inputs. `render classic-world` captures draw it too (ClassicWorldNativeCapture applies the document's screen background at the source's first frame, the frame the FIRST sky world a presenter shows opens on (unless the pane showed a Brotherhood of Steel level before any Redguard world: its clear seeds the counter at 0, bos-level-worlds.md 17.4): every retail sky drifts (sky_move=1) and the presenter's counter is never reset, so a later world in the same Maps pane presents at the running count, which the receipt's appearance.screenBackground states with the sky's description; 2026-10-20; ⚠ until then the headless capture ignored it, so cycle 25's capture gate matched a sky-less Redguard START exactly: capture = live renderer needs the sky in both). ⚠ The drift's 12 frames a second are Assumed; camera glide is not modeled; [V2] item 9 (a) met: RG.EXE's own index digests of every synthetic state in all three modes and of 376 retail and golden states (Resources/Redguard/rg-sky-golden-v1.tsv), emulated in TestOutput/redguard-sky-digests-20261019.
+#   ⚑⚑ Redguard .3DC READ from RG.EXE (2026-10-28, `f14e01917`; investigator + binding verifier + design review;
+#     docs/formats/redguard-rg-exe-3dc-20261028.md): a .3DC is RG.EXE's own compiled multi-frame .3D (written under
+#     option 0x10, read back verbatim through header +0x2C bit 0). Preamble word +0xC bit 0 = narrow (3-dword records),
+#     else wide (4); a file whose record width contradicts it is refused (none in retail: 0x2011 on 110 narrow files,
+#     0x4012 on 37 wide); narrow frame f = key (word +0xE) + (int16 << byte +0x17), never accumulated (0x365D35; K = S =
+#     0 on all 110 narrow files); narrow normals 10-bit fields (x bits 20..29; NOT unit length: a still lights with them
+#     rescaled to 256), plane data 6 int16 << 16. ⛔ A .3DC plane's corner-1 and corner-2 UV slots are NOT UVs: 0x348CB0
+#     overwrites them with P0.N and a plane-data pointer; corner 0 is the stored dword << 4 (read back >> 4,
+#     arithmetic). The UVs live in each frame's plane data: the u/v gradients 0x348363 builds from THAT frame's points
+#     and ONE shared corner-1/2 word pair per plane, which BMT recovers by inverting the builder (Redguard3DcUvWords:
+#     window 1 on six sampled frames, then window 8 on every frame, Python round(n / d) rounding, a 2^24-estimate
+#     budget, cached per file content, 512 files; retail narrow 2,750,904 of 2,750,945 valid plane-frames exact, wide
+#     1,014,381 of 1,014,381; combined word digest fb6edf1e...) and feeds the .3D UV rule, so every .3DC draws textured;
+#     the keyframe reading (84,136 narrow / 18,314 wide plane-frames) and the stale slots are ⛔ near misses. The fourth
+#     record dword is stale (never read); the former "unaccounted region" is the face query's cell index (header
+#     +0x1C/+0x20; 146 files, 114,016 entries on plane starts). ⚑ Actors: no animated object's MPOB row names a mesh
+#     (656 of 656), so before `f14e01917` no actor was drawn; an actor row (RedguardRgmAnimations; labels matched
+#     ordinal and exact, BMT's rule) now draws a still of its rest frame = RAGR group 0 (the record whose id is 0) and
+#     its first kind-0 entry, kind-3 entries consumed, through RAAN's flat frame table (0x9225D, 0x1A0D7, 0x1A434; 192
+#     of 212 actors are not on (entry 0, frame 0); CYRUS cyrsa004 f1, GREMLIN grema001 f92), the mesh through the map's
+#     ROB (placeholder -> loose .3DC, one parse per file per scene; an inline segment at frame 0 only), at the row's
+#     transform; scripts not run (every row drawn; 30 CATACOMB rats have no group and are not drawn); ISLAND 2,950
+#     placements, START 27. A table that does not read (or repeats a label) draws the map without actors
+#     (bmt.redguard.rgm.animations-unread). Since `d3dcb424c` the world scene places one instance per drawable static,
+#     object (actors included) and flat row, keyed <map model key>#part/<row>, one shared document per model
+#     (RedguardWorldParts; the terrain is GeometryElement, and the bare map key still composes the whole map), so a 3D
+#     click inspects that row as its 2D marker describes it (Object, Source "MPOB row n, type t", Rest frame "<stem>
+#     frame f of N (RAGR group 0's first frame entry)"). The legacy level path's texture resolver reads TEXTURE.215,
+#     .217 and .436 as Redguard's (DaggerfallTextureFile.Parse with BethesdaGame.Redguard: the by-name refusal is
+#     Daggerfall's alone; RedguardTextureResolverTests). The walk eye stays SYSTEM.INI's target (set A; set B only for
+#     player attribute 0x69 == 1, the attribute camera is the showObj*/lookObj script cameras'). A mesh outside any map
+#     uses 3dart\REDGUARD.COL, RG.EXE's startup palette (= island.col; a stated choice on a Read fact), not world 0's
+#     sunset.col. Assets and `classic mesh export` show frame 0 and `mesh convert` writes frame 0 with the later frames
+#     as morph targets and a pose clip (owner call 7.3); actors do not animate in the world (a Shared world-scene clock
+#     is requested). Stated: the actor origin is the MPOB position (some placed objects hang visibly above the ground in
+#     the inspected START capture, so placement accuracy is not claimed); per-vertex UVs stand in for the unverified
+#     rasterizer (C3c), an n-gon's corners 3 and up keep their frame-0 fit in the morphing document. Checked in the GUI
+#     on START (opened, 3D/2D retention, a character's selection outline, and a click naming SBRENNAN, MPOB row 17, type
+#     257, with its rest frame). Open: the full-map comparison against the independent collection, the original
+#     rasterizer, world animation.
+
+#   Redguard (pass the install root) synthesizes RWLD (29 WORLD.INI worlds), RMAP (27 maps\*.RGM
+#   databases: placement/static/light/flat/marker/rope/nav-graph counts, bounds, entries+exits,
+#   ROB resolution) and ROBJ (1,664 script objects: label, script alias, instances, script bytes,
+#   animation meshes, first placement + mesh) and RTXT (4,866 ENGLISH.RTX lines: text, voiced,
+#   rate/depth/duration; the database is the one SYSTEM.INI's [system] rtx_filename names, ENGDEMO.RTX in the
+#   demo, which is not yet detected as an install; `classic text <dir>` still opens ENGLISH.RTX).
+#   Map identity is a NAME HASH (`ClassicNameHash`) —
+#   WORLD.INI registers ISLAND three times and HIDEOUT never, so the world index cannot key a map.
+#   Format spec: docs/research/redguard_rgm_format.md (every chunk tiles 27/27).
+```

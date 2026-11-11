@@ -1,0 +1,417 @@
+# The Elder Scrolls II: Daggerfall
+
+Moved word for word from CLAUDE.md on 2026-11-11, so that it is read only when this area is worked on.
+A line starting with `#` was a comment in the command list there; each heading says where its
+block sat. New notes for this area go here, not into CLAUDE.md.
+"Above" and "below" in the moved text mean the old single file: the passage meant may now be in
+another reference file (the table in CLAUDE.md lists them).
+
+## Notes that opened the group "Archive commands"
+
+```text
+#   Daggerfall CD ARENA2\PACKED.DAT: ARCH3D.BSA + DAGGER.SND, PKWARE DCL ("implode") — decoder
+#   Core/Compression/PkwareDclDecoder (ported from zlib contrib/blast.c, zlib licence). u32
+#   entryTableOffset, u32 directoryNameOffset, blocks from +8; 25-byte entries (u32 size, u32 0,
+#   13-byte NUL-PADDED name, u32 firstBlock) then a 60-byte NUL-padded destination dir ("ARENA2")
+#   ending exactly at EOF (10,436,188). ⚠⚠ A block header is 36 BYTES (0x491038, 0x4D2038, usize,
+#   csize, csize, usize, 0x80000, a per-block dword, 0x549754) and the DCL stream is the csize bytes
+#   AFTER it. The earlier "28-byte header + payload + 8-byte trailer" reading TILES IDENTICALLY
+#   (36+csize == 28+csize+8) — and taken literally it decodes NOTHING on 134/134, because the bytes
+#   at +28 are that per-block dword (ARCH3D's first is 0x91596081, LE "81 60" — the very bytes once
+#   recorded as "not a bare DCL header"); only "stream at +36, csize-8 bytes" starves late, 5 to
+#   1,037 bytes short, median 23.5, 0 of 134 completing.
+#   ⚠⚠ Each block ENDS ON THE CODEC'S OWN END-OF-STREAM CODE and consumes csize TO THE BYTE (134/134),
+#   so csize is VERIFIED from the payload, not merely bounding it. TWO successive notes got the code's
+#   POSITION wrong: it is not absent (the first error, "2 flush bytes left unread" — an artefact of
+#   stopping the decode at the container's declared size) and it does not "consume the last two bytes
+#   exactly" (the correction, true on 14 of 134). Its 16 bits (1 + seven 0 + eight 1 = length symbol
+#   15 base 264, extra 255 -> 519) END on the last byte: byte-aligned on 14 blocks, spanning the last
+#   THREE bytes on the other 120, 0..7 unused bits left over (0:14, 1:9, 2:18, 3:24, 4:22, 5:14, 6:15,
+#   7:18). Retail tails are that code at all eight offsets and nothing else (01ff/807f/c03f/e01f/
+#   f00f/f807/fc03/fe01). ⚑ 104 + 30 blocks reproduce 27,143,532 / 7,661,766 bytes, md5 26d3e935… /
+#   37c10bc7… — byte-identical to the installed ARCH3D.BSA and DAGGER.SND. That md5 is what SETTLES
+#   the codec: the container tiling was already exact while the payload was undecoded, so tiling could
+#   not discriminate. ⛔ The per-block dword is NOT a checksum (unique on all 134; CRC32/Adler/sum/XOR
+#   of both the compressed and the plain block all refuted).
+#   ⚠ All 134 retail blocks open 00 06 (RAW literals), so the DCL decoder's 256-symbol CODED-literal
+#   table is exercised by no shipped byte — it is pinned instead by a hand-packed vector that codes
+#   all 256 symbols and must decode to the bytes 0..255.
+```
+
+## Notes that followed `sprite info` in the command list
+
+```text
+#     ⚑ FMAP_PAL.COL decodes as FALL.EXE's travel map shows it (2026-10-21, `DaggerfallTravelMapPalette`, routed BY NAME in
+#     `SpriteRenderPipeline` like COLOR.PAL): sub_CD367 (called at 0x9ABB6) shifts every component right by 2 into the DAC,
+#     so the FMAP*.IMG region pictures and the world map's location dots share one decode (stored (220, 177, 177) shows
+#     (223, 178, 178)). It is the one 8-bit source sub_CD367 gets: its four other callers shift 6-bit sources (map.pal, the
+#     palette after a 64,000-byte picture) left by 2 first, so those reach the DAC unchanged, as BMT promotes them. Every
+#     other .COL is still drawn as stored.
+```
+
+## Notes that followed `classic text` in the command list
+
+```text
+#   Daggerfall (pass DF\DAGGER or ARENA2): TEXT.RSC (1,408 records; 0xFF-separated variants
+#   printed as "#id N variant(s)") + BOOKS (91 books, page by page; DOS code page 437 text —
+#   BOK10000 is German with ü/ä/ö/ß) + quests (.QRC message text, each header summarizing the decoded program).
+#   A single .QBN prints its decoded program (docs/formats/daggerfall-qbn-20261013.md): records named from the
+#   symbol table, else QRC macros by hash, else what the install's data names them (L1="Daggerfall" for a permanent
+#   place, P0="Lord Kilbar" for a FACTION.TXT individual: '=' and quotes, never ':'), else I/P/L/C/F/S labels. The
+#   values are named from the files beside it (`b3936f3f`, DaggerfallQuestReferenceIndex): MAPS.BSA places by the
+#   exterior's or the dungeon's own id (an id two locations share is listed, never resolved), FACTION.TXT factions
+#   and individuals with EVERY name an id declares, DAGGER.SND sounds BY ID (the first entry wins: id 220 is entries
+#   300 and 376), anim%04d.vid movies and s%07d.qbn quests. Ops 60 "play sound" (BMT's name) and 63 "add foe face"
+#   read 2026-10-14; op 84's chance is slot 3's +7 (op 9 alone keeps the +5 word). Steam names 10 of 10 op 50 movies
+#   and 30 of 30 op 8 quests (the 1.0 CD 9 and 30); of its 2,478 states 76 take a symbol-table name, 185 a QRC macro
+#   and 2,217 a synthetic label (89%); Npc 50 and Place 29 records take a game-data name. Not named yet: classes,
+#   creatures, items, people groups, faction types (FALL.EXE reads), nor the 1.0 CD's sounds (DAGGER.SND only inside
+#   PACKED.DAT). ⚠⚠ The operand count is COUNT.DAT's (the loader overwrites the file's), and the QRC pairs by the
+#   quest's OWN name only (P0B1XL08 has no text in game).
+```
+
+## Notes that followed `audio info` in the command list
+
+```text
+#   Daggerfall DAGGER.SND: -e takes a SOUND ID, --all writes every record (459 records, one
+#   empty, id 220 used twice so those two files carry an index suffix). Headerless 11,025 Hz
+#   8-bit unsigned mono; `audio info` with no -e prints the archive census.
+```
+
+## Notes that followed `classic block` in the command list
+
+```text
+classic block info <BLOCKS.BSA|dir> [-e NAME]   # Daggerfall block archive census, or one block:
+#   RMB = sub-blocks (building type/quality/position/rotation, exterior+interior object sets),
+#   RDB = object lists (models/flats/lights/actions) + model references.
+classic block export <BLOCKS.BSA|dir> -e NAME -o <dir> [--scale N]  # A TEXTURED GLB of the whole
+#   block (both RMB and RDB) plus PNGs: the RMB automap (64x64 building codes) in FALL.EXE's town automap colors
+#   through the PAL.RAW beside BLOCKS.BSA by default (`3ad7b93d`; `--colors diagnostic` the hues), the diagnostic
+#   ground grid (16x16 tile records; scenery dots); RDB top-down plan. The GLB needs ARCH3D.BSA beside
+#   BLOCKS.BSA, i.e. a real ARENA2. ⚑ Unlike Battlespire's level export these are TEXTURED, because
+#   TEXTURE.nnn is decoded and BSI.BSA is not (B0000002.RDB: 46/46 placements, 86 materials).
+#   Retail: 920 RMB / 187 RDB / 187 RDI + "FOO" (a stray DOS dir listing). RDB width x height is
+#   the number of object LISTS, not spatial cells — objects sit inside one 2,048-unit block, ⚠ with
+#   7 STRAYS reaching 2,712 (measured X 0..2,064, Z 0..2,712 over all 187 retail RDB blocks; the
+#   game-daggerfall board records the strays, this line used to drop them). ⚠ Y spans
+#   -4,608..3,009 because dungeons DESCEND, so RMB's non-negative square does not transfer.
+#   ⚑ All 22,961 modelled RDB objects resolve their ModelIndex to a numbered mesh id — used
+#   DIRECTLY as a slot number into the block's 750-entry reference table, never scaled.
+# ⚠⚠ ROTATIONS ARE 2,048 UNITS PER TURN (512 = 90 deg), so a stored value is DIVIDED by 5.68889.
+#   DaggerfallBlockSceneAssembler MULTIPLIED until 2026-09-06 and skewed every rotated sub-block by
+#   32.36x. Three retail populations settle it: the 9,005 RMB sub-block rotations take EXACTLY the
+#   four values 0/512/1024/1536; 92.07% of the 236,250 per-model rotations lie in [0, 2048); 96.0%
+#   of the 22,961 RDB Y rotations are multiples of 512 (X and Z zero on 97.9% — models stand up).
+#   ⚑ Settled by each block's own 64x64 AUTOMAP, which is independent of the placement fields: on
+#   the population rotation actually MOVES, 2,048/turn puts 32/32 models on a built cell while
+#   63.28/turn manages 5/30 — WORSE than no rotation at all (17/32). ⚠ On the whole corpus the gap
+#   collapses to 0.86 vs 0.80, so only the affected population discriminates. ⚠ That oracle cannot see
+#   the SIGN (both score 32/32), and neither can a block-containment check of rotation alone (0.9997 for
+#   both signs; "no rotation at all" 0.9971, the wrong scale 0.9946).
+# ⚑⚑ SIGN AND FRAME ARE READ FROM FALL.EXE (RE-26, 2026-10-06; 1.07 + the 1.0 CD, capstone + unicorn;
+#   docs/formats/daggerfall-fall-exe-scene-placement-20261006.md): build_rotation_3x3 (0x137000) builds
+#   Rz(Z) Rx(X) Ry(-Y) on the native frame (+X right, +Y DOWN, +Z forward): Y NEGATED, X and Z not,
+#   applied Y then X then Z. Emulated over all 22,961 retail RDB placements: Ry(-Y) 22,961, the unnegated
+#   Y 11,587 (failing exactly the 11,374 with Y % 1024 != 0). ⛔ The sign used to "follow Battlespire's
+#   measured raw-angle convention", which was wrong too (GAME.EXE negates Y the same way, RE-27).
+#   ⛔ Per-object and symmetric-model checks are blind to it: fitted alone, each wrong placement is a
+#   rigid map, only turned by 2Y. RDB positions are placed with nothing negated (0x366B1..0x3670D). RMB:
+#   the sub-block POSITION is the engine's one reflection (Z = Z0 - slot.z about the block's FAR edge,
+#   sub_1E854 0x1E88E..0x1E8C1); model offsets turn by Ry(-yaw) (sub_8302D) and are never reflected.
+#   The engine shows its native frame right-handed (the mode 13h top-left raster is the one inferred
+#   link), so BMT maps it by the half turn Q = diag(1, -1, -1): the reader writes (X, -Y, -Z) in stored
+#   corner order and every scene places a model by Q R Q (det +1). ⛔ Until 2026-10-06 the reader's
+#   (X, -Y, Z) made every standalone mesh the game's MIRROR IMAGE and the scene carried one reflection per
+#   placement to compensate; both are retired. The legacy assemblers took FALL.EXE's rules the same day:
+#   Ry(-Y), and the RMB composition above, which keeps 9,982/9,982 retail exterior sub-block models
+#   inside their block square where the old "mirror once after composing" kept 9,954.
+# ⚑ Both block families route into the GUI 3D level pane and both are probed by CONTENT, not name:
+#   an RDB states its object-root offset as EXACTLY 9,532 at +12; an RMB's sub-block sizes must tile
+#   inside the payload AND its own name must read as text. 920/920 and 187/187, with zero claims on
+#   the 187 RDI or FOO. ⚠ The name check is what carries the 113 RMBs declaring ZERO sub-blocks
+#   (witch covens, carnivals, ruins) — real city blocks made only of loose scenery.
+# ⚑⚑ EXTERIOR (RMB) BLOCK NAMES AND CITY LAYOUT ARE READ FROM FALL.EXE (RE-30 + an independent verifier, 2026-10-08;
+#   docs/formats/daggerfall-fall-exe-rmb-names-20261008.md; `DaggerfallRmbBlockName`, `DaggerfallExteriorLayout`):
+#   name = PREFIX[BI] + c5 + c6 + c7 + c8 + ".RMB" with BI/BN/BC = exterior data +49/+113/+177 per slot and a 45-row
+#   prefix table (TEMP twice, rows 13 and 14); c5 = (BC & 0x10) ? exterior byte +46 : 'A'; c6 = "ALMS"[(BC >> 5) & 3];
+#   temples c7 = 'A' + (BC & 0xF), c8 = BN's first digit; else "0" + BN below 10, else BN's first two digits. Looked up
+#   by the FIRST 8 CHARACTERS, case-insensitive, first match: 45,425/45,425 retail slots in 15,251/15,251 locations.
+#   Grid = record HEADER bytes 103 x 104 (⚠ NOT exterior +40/+41: the two width-0 taverns 36:61 and 37:270 load
+#   nothing); slot = row * w + col, row 0 SOUTH, col 0 west; block origin (X + 4096 col, Z + 4096 (row + 1)), its
+#   north-west corner, X/Z = header int32 +7/+15 as stored; sub-blocks at (X0 + slot.x, Z0 - slot.z); block (row, col)'s
+#   64x64 automap goes to composed cell row h-1-row, automap row 0 north. ⛔ Verifier corrections: 263 RMBs are never
+#   referenced (123 unproducible + 140 producible but unasked, not "123 never asked for"); w/h swapped scores 13,373
+#   (not 11,780); the climate near miss reads column (X >> 15) + 1, raising the ext +46 agreement to 15,157; the debug
+#   blockStr copy is an unbounded strcpy; the 47 h = 8 grids end one unit past their pixel. Explore > Maps opens every
+#   exterior (location > Exterior; its detail opens with the location's name, so the Worlds search finds it): 2D the textured top view of the 3D scene (TEXTURED TOP VIEWS below) + composed automap + blocks + buildings, 3D one RMB block document per slot; a sibling Wilderness entry (location > Wilderness) draws the location's resident terrain block (the WILDERNESS TERRAIN block below).
+#   ⚑ That 2D map's "Automap (game colors)" layer (`3ad7b93d`; hidden under the top view since 2026-10-28, O-1;
+#   docs/formats/arena-daggerfall-automap-colors-20261014.md): FALL.EXE's 26-byte town automap table (1.07 0x17A103,
+#   1.0 0x169FD7) through PAL.RAW, not ART_PAL.COL; codes 0, 250 and 251 undrawn, 117 the sky entry 3; only where the
+#   game opens a town automap (record header byte 105 in {0,1,2,3,5,6,8}: 9,373 locations). It supersedes the
+#   diagnostic hues (then a hidden checkbox), which stay the only, visible automap elsewhere; a block's Inspection keys
+#   the colors.
+#   ⚑ Its BUILDING MARKERS take the town automap's four color classes (2026-10-21, `DaggerfallExteriorLegend`): a building's
+#   class is the one the town automap DRAWS at its sub-block's origin, the pixel under its marker (`OriginCode`: automap row
+#   z / 64, column x / 64), else, on an undrawn code or an origin outside the block (1,805 + 25 retail), the table's class
+#   of code type + 1 (shops and services 0xF0, guilds and temples 0x65, taverns 0xC7, houses and the palace 0x4D; a type
+#   with neither is "other", which no retail block holds). PAL.RAW's entries only where the game opens a town automap (BMT's
+#   hues elsewhere and without PAL.RAW, and the Inspection says why). ⛔ Not the former five OKLCH groups (palace its own,
+#   taverns with guildhalls). Measured over the 920 RMBs: the marker shows the automap pixel's color at 7,175 of the 7,175
+#   drawn origins (type + 1 alone 7,172: GEMSAL03's gem store and HAL's and KRAVAL00's temples sit on house code 19; palace
+#   its own 7,150; taverns with guilds 6,885; the pixel read transposed 6,757); Daggerfall's markers 603 of 603.
+#   ⚑ TEXTURED TOP VIEWS (2026-10-28, `69a7c34a2`, investigators + binding verifier;
+#   docs/formats/daggerfall-top-views-20261028.md): an exterior's and a dungeon's 2D map opens on "Top view
+#   (textures)" (DaggerfallExteriorTopView, DaggerfallDungeonTopView), WorldTopDown over the 3D view's OWN scene document
+#   (DaggerfallExteriorSceneBuilder.Build / DaggerfallDungeonSceneBuilder.Build), its models read by SceneModelAsync, the
+#   same gate-free read LoadModelAsync serves the 3D view (review DR-S9), one TopDownTileSource per layer registered by
+#   DaggerfallWorldSource.RegisterTiles (the wilderness's route; G2: LoadMapAsync reads no model). Exterior: block keys read
+#   WHOLE (ground, season, the north-row stamp in the key), scene.editor hidden, fronts only, flats skipped (billboards);
+#   ladder = the default frame (grid padded 256), 64 px a ground tile down to 1. Pins (V-1/V-2): Daggerfall city 9,889 drawn
+#   ground tiles and 6,495 holes (Wayrest, Sentinel the same), its north block row 95 (195 with the stamp ignored); holes
+#   are transparent. The game automap and the hues stay layers, hidden (O-1). FALL.EXE's automap content sits 32 units
+#   south-east of the geometry in three towns (not Sentinel): never move the overlay. Dungeon: ONE identity instance, fronts
+#   only (with both sides a ceiling's back is the top on 97%+); 31% of the covered area hides a lower floor and floors sit on
+#   a 256 lattice (94%), so the map offers "All" plus one slice per storey (TopDownSurfaceSet.Below: strictly below
+#   256 (k + 1) - 0.5, straddlers clipped), one exclusive group, the start MARKER's storey visible (PH 6, TK 2, SB 7; no
+#   marker: "All"); storeys from the drawn objects' heights (no mesh read); ladder padded 512. ⚠ A failed instance FAILS
+#   the whole top-view layer (TopDownTileSource refuses the set; the CLI too). ⚠ The dungeon grid's orientation has NO
+#   retail control (edge IoU 0.2473 rule vs 0.2458 z flipped): its test is synthetic. ⚠ Slices are a presentation choice:
+#   FALL.EXE's dungeon automap (fog, AMF) is not read. CLI: classic map export <root> --world-entry <catalog id>
+#   [--storey every|all|start|K] [--colors textures|automap|diagnostic] [--scale px a cell]: --scale a power of two
+#   from 1 to 64 px a ground tile (128 for a dungeon), automatic the largest within 4,096 px; --colors automap or
+#   diagnostic only for an exterior (automap only where the game opens one, and with PAL.RAW), written at their own
+#   size (one pixel an automap pixel, 64 a block), so --scale and --storey refuse with them; --storey only for a
+#   dungeon; --entry, --location, --weather or --thin-walls given with --world-entry refuse. The PNG is STAGED
+#   (StagedStreamExport; Arena's top view through TopDownPngExport too): an existing file is replaced only by a
+#   complete image, and a cancel or a failure leaves it (ClassicMapExportCommandTests:
+#   TopView_CanceledBeforeRendering_PreservesDestination and
+#   TopView_PublicationFailure_RemovesStageAndPreservesDestinationDirectory).
+#   ⚠ G1 is OPEN: the four cases of DaggerfallWorldMapOpenBenchmarkTests.MapOpen_MeetsGateG1 (Daggerfall, Wayrest,
+#   Arkbridge, Scourg Barrow) miss their latency or allocation bounds (`69a7c34a2`).
+# ⚑⚑ RMB CONTENT IS READ FROM FALL.EXE (RE-31 + an independent verifier, 2026-10-08; docs/formats/daggerfall-fall-exe-rmb-content-20261008.md):
+#   every RMB model turns by Rz(C) Rx(A) Ry(-B) of its record's +0x30/+0x34/+0x38 (& 0x7FF), a sub-block's yaw added to B; heights over
+#   one flat ground H = 0 (FALL.EXE flattens a city's terrain; a wilderness entry stands each block on its plateau's level): block-level content at y, a sub-block's at y - 6 (FALL.EXE 1.0: y - 4).
+#   Default state (marker option off, by day, entered in play): TEXTURE.199 = editor markers (markers row, never billboards); a block
+#   flat with +0xE != 0 is a kind-8 person (sub_845f1) drawn like a misc flat with its own texture (B5; persons row; FLATS.CFG '?' hides
+#   it only under DAGGER.GRD or a save-load build); archives 502-504/510 draw the climate's nature set, record & 0x3F.
+#   ⚑ Dungeon (RDB) TEXTURE.199 flats are kind-0x22 MARKERS too (role by record & 0x1F; #10 Start exists only in the grid slot whose
+#   entry carries the 0x400 start flag; serials = root u32 +31 plus counter A from 2, or B from 0xFA00 for #11/#18), and every model
+#   plane draws sub_145CD's texture SET for its context (`DaggerfallTextureVariants`; rmb-content doc section 12). B5 + B12, 2026-10-09.
+#   ⚠ Retail sub-block flats store BLOCK-ABSOLUTE positions, so the engine's composition puts 114 of 158 outside their block: placed as the
+#   engine does and reported, never "fixed". Ground: record t & 0x3F, U/V jump tables at 2k + b0/b1 (k = t >> 6), texels 1..63 from the NW
+#   corner; ground set by climate (+1 winter, +2 rain); ⚠ block document keys carry the climate: daggerfall/rmb/<climate>-<variant>/NAME.RMB (an exterior's variant is sub_88A68's at the default moment since 2026-10-27, O-W4 M1: winter for classes 1, 3 and 5, so 231-winter, 223-winter, 224-dry; a wilderness's objects-only reads .../objects/NAME.RMB).
+#   ⚠⚠ NORTH-ROW STAMP (sub_88551 0x885E2..0x885FA, read; measured; seen in the Daggerfall city capture): when the far edge has
+#   (Z0 & 0x7FFF) == 1 the stamp writes the ground AND scenery ONE TILE ROW SOUTH: RMB rows 0..14 on map rows 1..15, RMB row 15 DROPPED,
+#   map row 0 left to the terrain; models, flats and heights do not move. Fires on exactly row 7 of the 47 eight-row locations (288 of
+#   45,425 slots, all WALLAA00/01/04/08). Capture: shifted 95/95 tiles equal, unshifted 103/195, shifted north 36/195. A block does not
+#   know its row: the exterior decides per slot (DaggerfallExteriorSceneBuilder.GroundShifted) and keys the document
+#   daggerfall/rmb/<climate>-<variant>/ground-shifted/NAME.RMB; a layout cell carries GroundShifted.
+```
+
+## Notes that followed `classic dungeon` in the command list
+
+```text
+classic dungeon info <ARENA2|dir> [-e NAME] [-l N]  # List MAPS.BSA dungeons, or one dungeon's
+#   block grid (X, Z, resolved RDB name, start flag). -e is a SUBSTRING of the location name.
+classic dungeon export <ARENA2|dir> -e NAME -o <dir>  # Assemble a WHOLE dungeon into one textured
+#   GLB - every block of its grid, not one block at a time. Privateer's Hold: 5 blocks, 365/365
+#   placements, 478 materials, extents 6,080 x 6,016 (a 3x3 block footprint).
+# ⚑ BLOCK NAMES ARE MEASURED, NOT PORTED: a dungeon block's (BlockIndex, BlockNumber) resolves to
+#   letter + 7 digits + ".RDB", letters "NWLSBM" indexed by BlockIndex. Derived by comparing the
+#   number SET each index uses against the set each letter ships in BLOCKS.BSA over all 62 regions
+#   - 4,232 dungeons, 40,263 references, ALL resolving, and all five sets IDENTICAL (not merely
+#   same-sized). ⚑ The S family settles it: its three non-contiguous strays 204/205/999 appear on
+#   both sides, which chance cannot reproduce. ⚠ Index 2 ('L') is UNUSED by retail and must stay in
+#   the table - dropping it shifts S/B/M down one and mis-resolves three families at once.
+# ⚠⚠ A block's Z GRID INDEX IS NEGATED in a BMT document, its X index is not. FALL.EXE ADDS both
+#   natively (+2048 gx, +2048 gz; 0x366BF..0x3670B, RE-26) and BMT's frame conversion negates Z, so
+#   compose the offset in the SAME frame as the block transform: added natively, negated after a
+#   z-negating conversion. Mixing the two (adding +Z*2048 after the conversion) reflects the whole grid:
+#   every block internally correct, the dungeon laid out backwards. (The legacy per-block transform
+#   mirrored z to 2048-z itself until the 2026-10-06 chirality fix; it now places natively.)
+#   ⚠ load_dungeon_block walks only object lists j*width + i for i, j in {0, 1} (0x35F4A..0x35FEE), so
+#   the game never loads 78 of the 22,961 RDB models (lists 2, 6, 8 and 9 of 4x4 blocks); the cut-2
+#   scene keeps them as native rows with a diagnostic and does not draw them by default (owner ruling
+#   2026-10-06; possible cut content, listed on the game-daggerfall board); since 2026-10-14 (owner
+#   ruling) they are also placed in the scenes' default-off scene.editor layer set as unloaded:k, which
+#   the Daggerfall world adapter opens turned off (Layers shows them).
+#   ⚑ rdb_parse_objects DELETES a model whose slot text's first 3 chars atoi to 703 or 704 when the block's
+#   MAPS.BSA GRID entry is not (0, 0) (1.07 0x362EA..0x36338, 1.0 0x35781..0x357CF; sub_8DA4D; read + emulated
+#   in both builds + verified, 2026-10-08, TestOutput/fall-exe-dungeon-70300-verify-20261008/REPORT.md). Only
+#   "70300" qualifies: 144 records in 142 blocks, 7,214 placements deleted in 3,446 dungeons (loaded lists;
+#   7,287 / 3,456 over every list). ⚠ The code reads the GRID bytes, not the start flag; retail cannot tell
+#   them apart (every start block is at (0, 0)), so only the code and a synthetic test can. Same handling as
+#   the 78: native row (`deleted` true) + `bmt.daggerfall.scene.grid-deleted-models`, not drawn by default
+#   (deleted:k in scene.editor); a block read ALONE has no grid entry and draws it. Tower Kingsley is 13 blocks
+#   (16 is its region): 3 deleted.
+#   ⚑ DUNGEON FRAME CLEAR READ (classic-frame-clears-20261022.md section 2): FALL.EXE fills every pixel no span
+#   covers with palette index 0xDF in buildings and dungeons (sub_50C23; sub_12A98B mode 0): PAL.RAW (3, 3, 3),
+#   (12, 12, 12) promoted; ⛔ not ART_PAL.COL's (15, 15, 15). DaggerfallDungeonSceneBuilder.FrameClear reads the
+#   install's PAL.RAW (retail's color without one). Exteriors: FALL.EXE's sky pass sub_3478D writes every byte of the
+#   3D view before the scene (mode 2 fills nothing), so the sky IS the exterior clear: `DaggerfallSkyBackground` (the
+#   next block).
+#   ⚑⚑ EXTERIOR SKY READ + EMULATED (2026-10-26, investigator + binding verifier: a model equal to FALL.EXE on 3,000 of
+#   3,000 states, 18 near misses each failing; docs/formats/daggerfall-fall-exe-exterior-sky-20261026.md): by day file
+#   T[W[w] x 3 + C[class] x 15 + v], v = rand() % 3 after srand(day); time step f by minute (31 from 08:04 to 15:56);
+#   h = trunc(180 (hi(16 Y C(p)) + hi(48000 (-S(p)))) / 3000) over the 2^28 sine table, Y 450 full / 140 reduced;
+#   rows: image row max(0, 139 - h) + s for s < h + 75, else image A (213, 2); columns from (yaw - 705) & 2047, 511
+#   shown per quarter, image B only in the sun's quarter (0 before noon, 2 from noon), q + 1 not wrapped; steep (h <=
+#   -75) the haze byte 0; fog 0x77; night NITE + 300 stars, 0x0F below; 0xDF over the view when the band shows (h >
+#   -75) and weather' > 1; a steep night view stays 0x0F. DAC 1..31 = the frame palette >> 2 (NIGHTSKY by night), 255
+#   by time, the rest PAL.RAW, promoted. BMT (`DaggerfallSkyBackground` on every exterior and wilderness document): the steady state
+#   at noon of day 363 (variant 0), clear weather (owner decision O1, 2026-10-26), the full view, screen-anchored at the
+#   viewport (fx = 5 fy / 6, X(x) a FLOOR division, never C#'s `/`; the native frame at integer magnifications).
+#   ⛔ Climate 223 indexed raw reads the desert's sky: FALL.EXE stores 228. Not drawn: moons, rain and snow overlays,
+#   the dawn quirk. Known (V6, read), not implemented: DAC 1..31 and 255 are global, so FALL.EXE shows exterior
+#   textures of those indices in the sky's colors (BMT draws them through ART_PAL.COL; which textures use them is
+#   Open), and the town automap's code 117 in the sky's entry 3 (BMT keeps PAL.RAW's).
+#   ⚑ Daggerfall TEXTURE SAMPLING: its XnGine models and its flats declare NEAREST samplers (`52285f1dc`;
+#   XnGineModelTextures, where Battlespire's and Redguard's models keep automatic filtering, and DaggerfallSceneFlats),
+#   and Explore > Maps opens a Daggerfall or Shadowkey source with the 3D view's distant filtering (display mipmaps)
+#   OFF, every other classic world ON (`c990cb0a1`, Shadowkey since `d1500069b`: 6r51.app point-samples every surface,
+#   0x1005116C / 0x10056288; ClassicWorldMapPane.PresenterOptions): the source's default applies when it opens or
+#   reloads, before its first entry, and a manual choice holds across that source's entries (Daggerfall GUI-accepted
+#   2026-10-27, TestOutput/daggerfall-filter-default-20261027/qualification.json; Shadowkey's GUI acceptance is open:
+#   the commit leaves the interactive gates separate). ⚠ `render classic-world` does not read this pane option: it
+#   point-samples only under --faithful.
+#   Daggerfall SAVEn slots (`Core/Formats/Daggerfall/DaggerfallSaveSlot`, Bucket-B only — Steam ships
+#     SAVE0..SAVE5 as autocloud stubs, so a slot is recognised by SAVETREE.DAT, never by the directory).
+#     `SAVETREE.DAT` tiles EXACTLY: 19-B header (i32 version 0x126, i32 X/Y/Z, u16 index of the current
+#     dungeon in its region's MAPDITEM table, u8 environment 1 outside / 2 building / 3 dungeon), an
+#     i32-prefixed building block of 26-B records, then {i32 len; len bytes} records (len 0 = separator)
+#     of a 71-B root + data, and a TRAILER the DFU reference never sees: u32 count, count x 39-B entries
+#     keyed by record id, u32 0. ⚠⚠ DFU's "type 7 Light records are 39 x length" is a MISREADING of that
+#     trailer (its first byte is a record id's low byte) and its break-on-overrun silently discards it.
+#     ⚑ Root byte 35 == 0xFF marks the records that own a trailer entry — 23/23, as a two-way set equality.
+#     Retail SAVE0: 64,836 B = 19 + 4 + 158 records + 2 separators + 4 + 23x39 + 4.
+#   ⛔ A record id is (LocationId << 16) | serial, but the EXTERIOR LocationId is NOT among them: the
+#     census is 0xC382 x125 / 0x0001 x17 / 0x0064 x11 / 0x02BC x3 / 0x5439 x1 / 0x5513 x1 = 158, and
+#     0xC3810001 (the exterior) appears only in SAVEVARS +0x17AC. ⚠ One id is DUPLICATED (0xC382FA01).
+#   ⚠⚠ The Character body's tail fields are at +0x1F9 (u32 51,250), +0x1FD (u32 game-time stamp ==
+#     SAVEVARS gameTime) and +0x20D (gameTime - 1) — NOT +0x1F8/+0x1FC/+0x209, which read 13,120,000 /
+#     134,155,008 / 0. Its +0x230 CAREER is a CLASS??.CFG image, byte-identical to CLASS12.CFG on retail
+#     (runner-up 47/74 over 19 files).
+#   ⛔ A Spell record's Index byte is a SPELL ID, NOT its position in SPELLS.STD and not "position + 1":
+#     the six retail pairs are 10/9, 44/41, 7/6, 44/41, 29/27, 10/9 — "+1" holds on 3 of 6 — and STD id
+#     58 is carried by two records. Find a spell by SEARCHING for a byte-identical 89-B record, never by
+#     indexing. ⚠ Do not let the fixture mislead you: "Free Action" happens to be id 10 at position 9.
+#   `SAVEVARS.DAT`: 62 x 80-B region blocks at 0x3DA, so the table ENDS AT 0x173A. ⛔⛔ 0x1738 is NOT a
+#     free scalar — it is region 61's PriceAdjustment (0x3DA + 61x80 + 78), and a reader that also
+#     surfaces it as "Unknown1738" is reading the same two bytes twice; we shipped that and published
+#     886 as an open question. ⚑ The base is MEASURED, against the NEAR MISS: at 0x3DA the 62 price
+#     adjustments are 757..1246 with region 17 = 813; at 0x3D2 (the base implied by an "end at 0x1732"
+#     typo) all 62 price adjustments, legal reputations and persecuted-temple ids are 0. The only
+#     genuine unknowns left are 0x1748 (8 B) and 0x1796 (525,007).
+#     The file STATES its faction count (u32 @0x17CC = 366) and the 92-B records run to EOF; the reader
+#     refuses a file where the stated count misses EOF (DFU derives it from the length instead).
+#     ⚑ 366/366 resolve against ARENA2\FACTION.TXT — but only if you keep EVERY name an id declares and
+#     TrimEnd BOTH sides. ⚑ Why: the 366 records span only 365 DISTINCT ids, because id 77 is stored
+#     TWICE (slots 129 and 135), once per name FACTION.TXT declares for it ("The Guildmaster" and "The
+#     Master of Initiates"). Measured over all three readings — all-names + TrimEnd: 0 mismatches;
+#     first-name-wins: 1 (id 77); no trim: 1 (id 420, "The Dust Witches ", with a space the game never
+#     trimmed). ⛔ "365 of 366, and the data is just like that" was published once and is WRONG.
+#     gameTime is MINUTES @0x3C9 over 30-day months / 12-month years, minute 0 = 00:00 1 Morning Star
+#     3E404; 524,043 = 22:03, 4 Morning Star 3E405 (`DaggerfallGameTime`).
+#   `RUMOR.DAT` is a pure walk of {34-B header, textLength bytes} — the NUL terminator is INSIDE the
+#     length and 0xFD is the line break. `BIO.DAT` is NUL-separated lines terminated by an EMPTY line
+#     (the file's last byte is a NUL, so a naive split leaves two empties). `IMAGE.RAW` is 4,000 B =
+#     80x50 8-bit indices through ARENA2\ART_PAL.COL (776 B: 8-byte header + 768 palette bytes, max
+#     component 255, so FULL-RANGE 8-bit — promoting it as 6-bit VGA makes it four times too dark).
+#     ⛔⛔ A HEADERLESS image's STRIDE cannot be settled by "the HUD strip is brighter than the view":
+#     measured 76 -> 2.042, 78 -> 2.187, 79 -> 2.201, 80 -> 2.199, so the NEAR MISS SCORES HIGHER than
+#     the truth and every stride from 76 up passes a 1.8 gate (only 40/50/64/72 -> 0.87/0.92/1.24/1.78
+#     fail). ⚑ VERTICAL COHERENCE settles it, as it did for Redguard's WLD rows: the mean absolute
+#     difference between vertically adjacent pixels has a UNIQUE minimum at 80 (11.600) over 60..120,
+#     runners-up 81 (12.674) and 79 (12.697). ⛔ A per-column HUD-boundary standard deviation was tried
+#     and PREFERS THE WRONG ANSWER (79 -> 12.62 vs 80 -> 13.98) — do not re-try it.
+#     `AT<LocationId>.AMF` = u32 game-time + 10,240 B, equal to the type-0x33 DungeonAutomap record's
+#     first 10,240 bytes except root bytes 39-41 and 67-69, which it zeroes.
+```
+
+## Notes that followed `classic map` in the command list
+
+```text
+classic map export <DF root> --world-entry <id> -o <dir>  # Daggerfall: an exterior's, wilderness's or dungeon's textured top view (TEXTURED TOP VIEWS above)
+
+#   Daggerfall WOODS.WLD (1000x500 heightmap -> greyscale PNG; 5x5 sub-grid per pixel read on
+#   demand) and CLIMATE/POLITIC.PAK (1001x500 RLE overlays -> hue-per-value PNG).
+#   ⚠⚠ A PAK's stored column c is map pixel column c - 1: FALL.EXE's climate and region lookups (sub_2010f 0x20125,
+#   sub_20089 0x2009F) both pass the 1-based column (X >> 15) + 2 to the run walk sub_201b8, so map column x reads the
+#   0-based stored column x + 1 and stored column 0 is never read for a location; POLITIC.PAK holds a location's own region
+#   at column mapX + 1 on 15,248 of 15,251 (14,960 at mapX). ⛔ The edge columns cannot say which column is the extra one
+#   (columns 0 to 2 are sea on every row; column 1,000 is land differing from 999 on 3 / 1 rows, as land columns do), so
+#   "the first (or last) column repeats its neighbor" is no evidence either way. Since 2026-10-21 the world map places both
+#   overlays at (-1, 0, 1001, 500) (`DaggerfallWorldFrame.OverlayBounds`; before, the political and climate borders drew
+#   one pixel east of the places); WOODS.WLD stays at (0, 0).
+#   ⚑ The world map's places take the TRAVEL MAP's dot colors and filter groups (2026-10-21, `DaggerfallTravelMapColors`;
+#   FALL.EXE 1.07 tables 0x188774, a dot's FMAP_PAL.COL entry per type, and 0x188782, its filter bit; 1.0 0x1785E8):
+#   FMAP_PAL.COL through the DAC (`DaggerfallTravelMapPalette`, the sprite section's FMAP_PAL.COL line), the legend in the
+#   filter buttons' order (dungeons, homes, temples, towns), a group shown when the filter mask holds its bit: all four in
+#   the mask's initial value 0x0F (the byte at 0x1788E3; only the buttons' click handler sub_9D8BD toggles it, nothing
+#   resets it on open), so homes show as the game starts. The ships are BMT's own and hidden: their filter byte 0x32 at
+#   0x188790 selects bit 18, which the byte-wide mask never holds. ⛔ Daggerfall Unity's indices differ on 7 of 14. Without
+#   FMAP_PAL.COL, BMT's hues.
+#   ⚑⚑ WILDERNESS TERRAIN READ + EMULATED (2026-10-27, two investigators + binding verifier: 38 CONFIRMED, 6 PARTIAL, 0
+#   REFUTED, 6 added claims confirmed; a model equal to FALL.EXE byte for byte on 5 retail blocks, 18 walks, 5 flattens, 3
+#   synthetic states; docs/formats/daggerfall-fall-exe-wilderness-20261027.md). FALL.EXE never reads WOODS.WLD's 1,000 x
+#   500 byte map (= g[0] on 499,999): per map pixel its 47-byte record (u32 +0 seed, byte 8 THRESHOLD SET of the 0x400
+#   block read where the offset table ends, u32[0] + 0x90 = 2,000,144: sub_C31AE's seek to u32[4] is refused by DOS,
+#   Inferred, and retail's u32[4] is the same 2,000,144; sets (3,15,75,110) (3,20,90,110) (3,10,20,60); byte 9 >> 5
+#   amplitude, >> 6 bias; 5 x 5 grid). Four 64 KiB maps (heights, scenery, tiles, wet) hold a 2 x 2 block BY PARITY, slot
+#   (col & 1) + 2 (row & 1), 128 x 128 vertices of 256 units a pixel, addressed FLAT (edges read and write the next
+#   quadrant, row or map; ⛔ a wrapping 64 KiB torus is refuted). Generator 0x153990: s = (s & 0xFFFF) x 797 mod 4,099 (⛔
+#   not the C rand), reseeded per pixel, NEVER for scenery; draws r = next & mask halved while > limit. Build: grid + 0x80
+#   at every 32nd vertex of a 129 x 129 grid, five-level midpoints (top, bottom, center = mean of the two diagonal means,
+#   left, right; noise r & 7 halved while > amp, minus bias; later writes win), rows/cols 0..127 copied; tile = height
+#   band with ONE dithered step down (⛔ water is NOT h <= 3: band-1 vertices dither into it, V-2; band 3 is rock, V-3);
+#   class-0 vertices set their 3 x 3 (8-bit wrapped) to 3 after a stray write at origin + 4 x set; 4-neighbor despeckle;
+#   slope rock (signed |dh| >= 2 of raw bytes, 0x80 skipped); no roads, no rivers (both entries are ret). Full reload
+#   sub_C2FF5: the player's pixel FIRST, then its x partner, row partner, diagonal (V-4: the arrival pixel changes tiles,
+#   scenery and coastal heights); then the autotiler (64d + 16s + 4b + r, 0xFE retries) and bit 7 on non-planar quads
+#   (row/col 255 junk). Location pass sub_88732: a newly resident pixel found by binary search in the TRAVEL TARGET's
+#   region MAPTABLE (the travel code loads it first, 0x87750..0x87766 / 0x1FF84, before the pass at 0x866D2: read by the
+#   design review, WR-01 and WR-12, not independently verified; all 62 ascending; 148 block-mate searches on 71 arrivals
+#   read one entry past the table, measured by the design review (WR-02), taken as no match, A12) is flattened to
+#   floor(border mean) + 1 over 16(n - v) + 8 tiles (MAPTABLE nibbles). With the footprint's first row the tile boundary
+#   (128 - ((Z_n & 0x7FFF) >> 8)) mod 128 of its north edge Z_n = Z + 4096 h, non-cities reach (2, 2, 6, 6) tiles W/N/E/S
+#   beyond the footprint (14,841), cities are inset (6, 6, 2, 2) (310; 4 E or S on the 100 clamped), so 672,708 of
+#   4,385,024 city footprint cells (15.3%) keep their generated heights; ⛔ the row (0x8000 - (Z_n & 0x7FFF)) >> 8 carries
+#   the record's +1 and gives (2, 1, 6, 7) and 26.7%. Then the scenery pass (REGFLAT density clamped to 50, height window
+#   of the LAST record read; the plateau gets scenery too). One ground set (100 digit + 2, +1 winter, +2 rain) and one
+#   nature set (REGFLAT, +1 winter: months 0, 1, 11 for classes 1, 3, 5, or weather 5) for the block. On a travel the pass
+#   uses the DEPARTURE's nature table, then sub_88A68, then the city stamp (sub_88551, RE-31), which REPLACES scenery (an
+#   RMB 0xFF clears a sprite: Holham's 35 blocks write 4,359 tiles and 239 scenery bytes and clear 8,721; slot 0's sprites
+#   6,320 -> 3,114; measured, package receipt p01). Every point FALL.EXE queries for a location's content (misc model and
+#   flat positions, sub-block slots) lies on a WHOLE plateau quad, 1,272,720 of 1,272,720 (measured, package receipt p01;
+#   not independently verified), so a block at the plateau's level is exact (A4). Height: the NW/SE triangle, Cramer
+#   plane, -((y + 0x80) >> 8). BMT (`Core/Formats/Daggerfall/DaggerfallTerrain*`; `DaggerfallWorldSource` lists
+#   `daggerfall/location/R/I/wilderness` after each location's exterior and dungeon, owner decision O-W3 S1): the arrival
+#   state S0 (fresh process, fast travel from the same climate, the target region's table, after the stamp, before any
+#   streaming) of the location's block at O1's moment with sub_88A68's sets (winter for classes 1, 3, 5: O-W4 M1, which
+#   also moved the exteriors' block keys from -dry to -winter): 255 x 255 ground quads, 16 scenery chunks built direct (a
+#   flat is one composition row; flats composed one placement each would charge about four and exceed 65,536), the town's
+#   blocks objects only (daggerfall/rmb/<climate>-<variant>/objects/NAME.RMB) on the plateau (no plateau, no retail case:
+#   each block at the terrain under its center, A13), FALL.EXE's sky as its exterior's, `DaggerfallTerrainCollision` (the
+#   engine height) over scene.terrain; 2D = the top view of the 3D scene. Keys
+#   daggerfall/wilderness/R/I/<col>,<row>/<climate>-<variant>/ground and .../scenery/k rebuild their level on a cache
+#   miss. Bucket B: DaggerfallWildernessRetailTests (golden rows, footprints, quad census, Holham stamped, Daggerfall city
+#   and Holham under the row budget), DaggerfallWildernessCaptureRetailTests (GPU). Not modeled: streaming while walking
+#   (V-1), the 32 x 32 draw window and 512-sprite cap (everything resident drawn), ground shading (lit, flat normals),
+#   land away from locations (O-W3).
+
+#   Daggerfall SKYnn.DAT (32 sets; per time step f 0..31: palette f at 776 f, a 64 x 256 haze table at 0x6100 +
+#   0x4000 f (⛔ NOT padding), image A at 0x86100 + 0x1B800 f, image B at 0x3F6100 + 0x1B800 f) render via
+#   `sprite render`; ⛔ its w/e (west/east) labels are Daggerfall Unity's: FALL.EXE draws B in the sun's quarter and
+#   A in the other three, and takes only entries 1 to 31 of palette f, each >> 2 (the sprite route still draws the
+#   whole palette, O12). SKYPAL.DAT beside them is a palette pair, not a sky set.
+
+#   Daggerfall (pass DF\DAGGER, the dir holding ARENA2) synthesizes DREG (62 regions), DLOC
+#   (15,251 MAPS.BSA locations: type, map pixel, buildings, dungeon blocks), DTXT (1,408 TEXT.RSC
+#   strings with their variants), DBOK (91 books with page text), DMSH (10,251 ARCH3D meshes:
+#   version, points, planes, triangles, textures, size), DBLK (1,295 BLOCKS.BSA entries: RMB
+#   building/object census, RDB object-list census), DQST (234 quests: .QRC messages plus the
+#   decoded .QBN: record counts, opcode census, diagnostics, References (each value the install's data names, e.g.
+#   B0B71Y03's "#61 sound 19 = DAGGER.SND entry 17, 6.89 s") and the listing), DSND (459 sounds), DMUS (131 HMI
+#   songs: tracks, note-ons, length, loop seconds, source name) and DVID (17 movies)
+#   — 29,199 records.
+```

@@ -1,0 +1,144 @@
+# Records, actor details, dialogue, speech and LIP
+
+Moved word for word from CLAUDE.md on 2026-11-11, so that it is read only when this area is worked on.
+A line starting with `#` was a comment in the command list there; each heading says where its
+block sat. New notes for this area go here, not into CLAUDE.md.
+"Above" and "below" in the moved text mean the old single file: the passage meant may now be in
+another reference file (the table in CLAUDE.md lists them).
+
+## Notes that followed `esm actor-details` in the command list
+
+```text
+esm actor-details <source> <form-id> [--level N [--seed S]] [--output <new.json>] [--load-order <plugins...>]
+                                  #   The GUI's Actor details as JSON (statistics, template groups, inventory) from an
+                                  #   ESM/ESP or DMP; --seed (needs --level) adds a seeded inventory preview; --output
+                                  #   refuses an existing file; --engine-profile/--scenario are New Vegas statistics.
+                                  #   Skyrim NPC_ (since 2026-10-24) is read from the schema decode, never through
+                                  #   Fallout's template rules: ACBS/DNAM statistics, CNTO and nested LVLI declarations
+                                  #   with declaringRecordFormId/declaringRecordPlugin, raw COED ownership, a GLOB chance
+                                  #   as its declared value; direct NPC templates resolve Use Stats and Use Inventory
+                                  #   only (Original Skyrim actors, DO NOT RE-INVESTIGATE), an LVLN template is reported
+                                  #   unsupported; --seed also rolls DOFT (sourcePolicy skyrim-authored-inventory-default-
+                                  #   outfit-v1), refusing a list with LVLF bits above 2 or an entry-level COED.
+                                  #   ⚑ The GUI's inventory list shows less than this JSON since `3842b1a7e`
+                                  #   (ActorInventoryRow): three columns, Item (the name, indented by nesting depth, a
+                                  #   link to the record; no FormID), Count and Plugin, the file name of the item
+                                  #   record's WINNING plugin, else the unknown-provenance label, never the defining or
+                                  #   declaring plugin. Status, level, chance, flags, global, owner, condition and the
+                                  #   declaring record are no longer shown, nor the three standing Skyrim notices
+                                  #   (SkyrimAuthoredOnly, SkyrimDirectNpcTemplates, SkyrimPreviewPolicy). A generated
+                                  #   preview lists its output in place of the declarations: the generated stacks, then
+                                  #   the default outfit's, each with its generated count and the name and plugin of the
+                                  #   first declaration of that item (its hex FormID when none declares it); the
+                                  #   generation's notices stay. Preview level, seed, Generate preview, Show authored
+                                  #   and Inventory rules sit in a collapsed "Preview generation" expander. Qualified by
+                                  #   the foundation (2026-11-10) on a source-lifetime review, 85 focused cases and the
+                                  #   portable and Windows builds; GUI acceptance is pending.
+                                  #   ⚠ The generated Skyrim schema reads NPC_ DNAM's two 18-entry skill arrays as Count
+                                  #   -1 (to the end): EsmSchemas applies SkyrimNpcSchema (as SkyrimWaterSchema for WATR
+                                  #   DNAM), each only while the generated framing matches exactly.
+```
+
+## Notes that followed `export scripts` in the command list
+
+```text
+export scripts <esm|dmp> -o <dir>           # One file per SCPT: SCTX VERBATIM (Windows-1252 bytes, no BOM/header) as <EditorID>.gek (FNV/FO3; else .txt; --ext), SCDA reconstruction as <EditorID>.decompiled.gek only when no source (--decompiled missing|all|none), provenance+SHA-256 in scripts.manifest.json; --id 0xFormID|EditorID (repeatable), -f substring, --overwrite, --build-label; exit 1 on unmatched --id or existing target. ⚠ VS Code opens .gek as UTF-8: set files.encoding windows1252 for *.gek or saving corrupts 0x92 (retail 0x001746C1)
+```
+
+## Notes that followed `dialogue views` in the command list
+
+```text
+                                #   (bounded; --json carries each document's raw `xml`). Explore > Data's Dialogue Views
+                                #   tab (its own tab after Dialogue since `3842b1a7e`, AnalysisSubTab.DialogueViews:
+                                #   offered for plugins, dumps, classic installs and before a source is opened, never
+                                #   for a save; the picker works without a record source and the diagram fills the tab;
+                                #   before, an expander above the Dialogue tab's tree with a 340 px diagram; the tab is
+                                #   not yet checked in the GUI) draws the authored layout (2026-10-24/25): colors ONLY
+                                #   from explicit #AARRGGBB, ZIndex order; tables keep the authored font size, cell
+                                #   alignment, caption and cell colors and styled runs (⚠ a table's font family is not
+                                #   filtered); shape and link labels keep their text, bold, italic, underline, strikeout
+                                #   and a family without : / \ # but no font size or alignment, and shapes and links no
+                                #   pen width or dash.
+```
+
+## Notes that followed `dialogue audio` in the command list
+
+```text
+dialogue audio <source> --plugin P --info 0xID --response N [--voice V] [--json] [-o <dir> [--force]]
+                                #   One voice file by ORIGINAL plugin/INFO/response; -o exports it as stored. Exit 0,
+                                #   3 missing, 4 ambiguous, 1 failure, 130 canceled.
+```
+
+## Notes that followed `dialogue audio-catalog` in the command list
+
+```text
+                                #   Both take Skyrim .fuz since 2026-10-24 (DialogueAudioIndex.IsAudioExtension); a FUZ
+                                #   never takes a same-stem .lip: its embedded LIP owns the line.
+```
+
+## Notes that followed `dialogue speak` in the command list
+
+```text
+dialogue speak <lip> (--speech-delay S | --master P...) [--time T,...] [--interval S] [-o <dir>]  # Headless speech
+                                #   probe (`12466062e`; at least one of --time and --interval): one LIP (a file, or a
+                                #   virtual path in --source) on the FO3/FNV preview clock (--cadence 1..1000/s,
+                                #   default 60) -> speech-frames.json (stdout without -o); with face parts (--part
+                                #   kind=nif, --human-parts; resolved in --meshes or --source) one CPU PNG a sample
+                                #   (--size 32..4096). Exit 0, 1, 2 usage, 130. ⚠ The CPU path puts EVERY grid on that
+                                #   clock (LipSpeechSchedule.Create): a Skyrim 0x0D .lip decodes but gets no TESV timing.
+                                #   --gpu --npc <hex> (`228780b2c`, Windows build): ONE complete New Vegas or (since
+                                #   `9d4eef496`) Fallout 3 PC actor at
+                                #   ONE --time, ordered --master, a FRESH -o (speech-native.png + speech-frames.json;
+                                #   parts, --meshes, --interval and --speech-delay refused), portrait-framed (no bounds
+                                #   = refused, no full-body fallback), the head moving as below.
+                                #   ⚑ Original Skyrim (`b4cbe9e20`): <lip> may instead be a .fuz path inside --source (a
+                                #   FUZ needs --gpu and --source), exactly one cataloged sound\voice entry, read with
+                                #   its own embedded LIP; every --master a Skyrim plugin, none missing; the FUZ's
+                                #   plugin, INFO and response must be one winning INFO's
+                                #   (ValidateOriginalSkyrimResponse), and --npc must have the FUZ's voice type and be
+                                #   the INFO's speaker when it names one (ValidateOriginalSkyrimVoice); the whole grid
+                                #   is checked as the dialogue pane checks it (Original Skyrim speech,
+                                #   DO NOT RE-INVESTIGATE) and played on the original Skyrim clock, and no head bone
+                                #   moves (the report's headTransforms applied: false). Accepted 2026-10-27 on Addvar
+                                #   00013255, INFO 0003FF66 response 1 (exit 0;
+                                #   TestOutput/skyrim-speech-head-tracks-20261027/parity-qualification.json).
+#   ⚑ New Vegas and Fallout 3 speech HEAD MOTION (2026-10-26, `228780b2c`; Fallout 3 since `9d4eef496`; the dialogue
+#   audio pane and speak --gpu): the target is BPTD 0x1D's HIGHEST slot of 0..14 with flags & 0x22 (HasIKData +
+#   headtracking; the IK list is built AddHead, FNV 0x5E5320 + 0x5AE3D0, FO3 0x58ED20; an unusable winner refuses, never
+#   a lower slot; until `9d4eef496` BMT took the lowest, the same part on vanilla, whose only such part is Head), its
+#   BPNI IKStartNodeName found ONCE in the assembled skeleton; pitch/roll/yaw (tracks 30-32) are scaled x 2.0 before
+#   interpolation (the witnessed fDialogueHead*Exaggeration:Audio DEFAULTS, profile
+#   fnv-pc-1.4-witnessed-head-defaults-2.0, never an install's INI), the current values clamped to +-pi/2 (positive
+#   FLT_MAX = 0), Euler-converted with half angles -yaw/2, roll/2, -pitch/2 and composed P x S on the posed model-space
+#   head, never accumulated (FnvPcSpeechHeadMotion: the PC 1.4 witness traces 004D5570, 0064A100, 00A6E1F0 and 00C66320,
+#   rounding not claimed bit-exact). New Vegas or Fallout 3 PC records with every master loaded and a flags-1 LIP only
+#   (Fallout 3: ActorSpeechHeadTarget.ResolveFallout3Pc1704 and Fallout3.exe 1.7.0.4's witnessed defaults, Scatter
+#   0x62D510, profile fo3-pc-1.7.0.4-witnessed-head-defaults-2.0, no INI override reproduced;
+#   docs/formats/fallout3-identity-20261028.md); ⚠ the pane resolves the target uncaught, so a refusal fails the whole
+#   speaking-actor preview (the voice still plays). Original Skyrim moves no head bone (its head tracks reach only TRI
+#   morphs: Original Skyrim speech, DO NOT RE-INVESTIGATE). Bucket B: ActorSpeechHeadRetailTests (Boone 0x00092BD2).
+#   Fallout 3 qualified by the foundation (2026-10-29) on two native 1920 px stills of Lucas Simms (INFO 00017659,
+#   response 1) that verify the source and head binding and the requested pose; the mouth and beard, the GUI's audio
+#   synchronization and out-of-range playback are open.
+```
+
+## Notes that followed `lip inspect` in the command list
+
+```text
+lip inspect <file.lip> [--json] [--samples]  # One bare LIP's stored weights; never retargets, aligns audio or writes
+                                #   a game file (--samples implies --json). Revision 1, compressed LE: a nonzero byte is
+                                #   literal, 00 + u16 LE n = n zero bytes (a run may end inside a float). Flags 0x1 =
+                                #   FO3/FNV; 0x0D = ORIGINAL Skyrim since 2026-10-24 (TESV Scatter 0x004BBB20): a u32
+                                #   stored phoneme count, which must be 16, follows frameCount and startingFrame. A row
+                                #   is 16 phonemes + 17 modifiers float32 (132 B) at 30 Hz, timed from the first sample;
+                                #   body = 8 (FO3/FNV) or 12 (Skyrim) + 132 x frames == declared size - 16. Any other
+                                #   revision or flags, a nonfinite weight or trailing bytes: exit 1. Bounds 5 MiB
+                                #   encoded, 64 MiB expanded. ⚠ A Skyrim line is a .fuz ("FUZE", u32 version 1, u32 LIP
+                                #   length L, 0 allowed, L LIP bytes, then a RIFF, XWMA in every retail member, whose
+                                #   size ends exactly at EOF and which is never located by searching for "RIFF";
+                                #   FuzReader, 150,830 LE + SE members, 16 MiB cap): no CLI splits one (the GUI's Inspect
+                                #   LIP reads the embedded LIP). Gates: FuzReaderRetailTests (Bucket B; 0x0D witness
+                                #   dgintimidatequest__0003ff66_1.fuz: 136 rows, start -4, declared 17,980) and
+                                #   LipCorpusTests (Bucket B plus BMT_LIP_CORPUS_ROOT and BMT_LIP_CORPUS_MANIFESTS, else
+                                #   skipped). Special Edition's LIP profile is not established.
+```

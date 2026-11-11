@@ -1,0 +1,143 @@
+# Shadowkey
+
+Moved word for word from CLAUDE.md on 2026-11-11, so that it is read only when this area is worked on.
+A line starting with `#` was a comment in the command list there; each heading says where its
+block sat. New notes for this area go here, not into CLAUDE.md.
+"Above" and "below" in the moved text mean the old single file: the passage meant may now be in
+another reference file (the table in CLAUDE.md lists them).
+
+## Notes that followed `classic map` in the command list
+
+```text
+# ⚑ Shadowkey TEXTURES READ from 6R51.APP (investigator + verifier pairs 2026-10-12; docs/formats/shadowkey-6r51-texture-sampling-20261012.md):
+#   a mesh skin is drawn ONE WORD LATER than stored (record word T + 4 + s*w*h + n, T = the texture count word; the
+#   last skin's last texel shows the sequence-count word): never "fix" the shift back. A displayed 0x0F0F (all 16
+#   bits) is a CUTOUT (no color, no depth) on all 10 mesh rasterizers; ⛔ zone .ztx textures are NOT keyed (palette
+#   index 6 draws magenta although the .zlu maps it to 0x0F0F); sprites key the palette ENTRY 0x0F0F, not an index.
+#   A .zsk sky shows a fixed 256 x 256 window at word T + 4 whatever its header says (counted: stored n + 1;
+#   uncounted: n + 2), unkeyed and unlit. ⚠ Retail's all-zero interior skies cannot tell the uncounted two-word
+#   shift from one word; only a synthetic sky can.
+#   ⚑ FRAME CLEAR READ (classic-frame-clears-20261022.md section 3): 6r51.app draws the .zsk sky INSTEAD of
+#   clearing; its no-sky clear is this[0x630] = 0, shown through .zlu entry 0 = 0 (21 of 21 zones): black.
+#   ShadowkeyWorldSceneBuilder.FrameClear is black for every zone; where an interior's sky cap does not reach, the
+#   game keeps the previous frame, which BMT draws black (stated approximation).
+# ⚑⚑ Shadowkey ZONE TEXTURES READ from 6R51.APP (investigator + binding verifier 2026-10-26, design review applied;
+#   docs/formats/shadowkey-6r51-zone-textures-20261026.md): per INTERIOR cell (the caster never lists a border cell)
+#   floor = .zcp byte 32, ceiling underside 30, ceiling top 31 (open and blocked cells); walls are STEPS painted with
+#   the NEIGHBOR's band slot (east N26 riser / N22 downstand, west 27/23, +row 28/24, -row 29/25; riser when N's floor
+#   is higher at either shared corner, downstand when max(C floor, N ceiling) < C ceiling; raw heights, no full walls;
+#   x edges skip both faces when N byte 22/23 = 0xFF). ⛔ C's own slots, swapped bands and band slots for floors are the
+#   near misses (44,856 / 58,662 / 472,570 faces move). UVs generated: u = (a + offU) << s0, v = (b + offV) << s1,
+#   (a, b) = (X, R) floors and ceilings, (+-R, H) x walls, (+-X, H) row walls; .sur flag 0x02 negates u (and swaps
+#   x-wall modes), 0x01 v, 0x20 hides; byte 7 signed (0x80..0xFF draw texture 0); vertex u, v >> 7 (half texel). Byte
+#   35 nudges grid corner (i, j) half a tile (codes 1..8; UVs follow, the light does not). Triangles (v0,v1,v2),(v0,v2,v3).
+#   ⚠⚠ The .zmp cell u16 at +2 is the 8.8 CORNER LIGHT (calc_lights reproduces 331,776/331,776); vertex L = corner light
+#   - view depth / 2 (+ player light, flicker), clamped [0x400, 0x3F00]; the .zlu row is (L >> 8) + k, k = (flags >> 4)
+#   & 3 adds ROWS (the bank pointers are row offsets). ⚠⚠ NOT per-pixel Gouraud: a scanline span whose end lights differ
+#   by at most 0x800 draws at ONE row, (La + Lb) >> 9 (84.9% of triangles at zero view distance), and only steeper spans
+#   step per pixel, screen-affine (read by the design review in the verifier's listing, not emulated). The game never
+#   opens a .pal. Zone camera proper: (X, row, height) +Z-up right-handed is unmirrored (the placement mirror is read:
+#   see PLACED MESHES AND SKY below).
+#   BMT: the static union, single-sided; roofs and sky lids ON in layer sets shadowkey.zone.roofs / .sky-lids (747 / 798
+#   sit below the game's eye, camera +0x224 = feet + 650, read 2026-10-28; 1,151 / 1,083 at BMT's former 819-unit eye;
+#   the roofs-on default is up for an owner recheck at 650, not yet decided); only zero-area triangles dropped, edge-on
+#   slivers kept (⛔ an axis test dropped 1,285 visible ones), inverted ones dropped unless flag 0x08 walls / 0x04
+#   floors; light: the world view (a source opened over a palette light registry: Explore > Maps, the classic capture)
+#   draws 6r51.app's VERTEX LIGHT by Shared palette light program since `c5ccfcdfc` (ShadowkeyZonePaletteLight): base
+#   W+0x484 (scalar 0, Inferred) + the STORED cell light (Int32 Vertex stream bmt.shadowkey.zone.cell-light, the .zmp
+#   u16 clamped [0, 0x3F00]; ⛔ not CornerLight's [0x400, 0x3F00], CL-S6), ViewDepthLinear (- floor(z) / 2) and
+#   ChebyshevGridBonus (+12/+8/+4 levels at distance 0/1/2 from the camera's cell to the PASSED cell, an Int32 x 2
+#   Vertex stream bmt.shadowkey.zone.passed-cell: Stage A admits only Vertex inputs before the clamp, and the terrain
+#   shares no vertex, so it costs no vertex; camera +0x228 in its default state, Assumed), ONE clamp [0x400, 0x3F00]
+#   after every term, row (L >> 8) + k (k a Face stream over the stated face list), the .zlu as ColorCodes Rgb444, the
+#   .zfg post per pixel min(15, (floor(z) x 5,461) >> 20) (W+0x5C8 = 0x10000 / 12 as an integer, Inferred: level 15 from
+#   2,881 mesh units, not 2,880), RGB444 x 17 (Assumed); one primitive lit/ztxNN and one material <stem>.ztxNN light per
+#   texture over a copy of its .pal PNG, no variant image; the document is checked (CheckDocument) before its
+#   environment is published, else read again with the variants (native row paletteLight drawn false with the reasons).
+#   Exact at the vertices under those two assumptions; rows inside a triangle interpolated per pixel (the game: one row
+#   per shallow span, read, not emulated); not drawn: the texel mask (C7), the far spans (C6), flicker, full-bright,
+#   quarter light, the scroll. The October 26 stand-in (one row per triangle at its centroid, zero view distance, no
+#   fog) stays a Constant program one switch away (ShadowkeyPaletteLightEnvironment.Program, the palette light design's
+#   owner call O6); unattached readers (mesh info/convert, Assets, gate 2's Hop A, the 2D floor plan) keep the 9,771
+#   variant images. 2D map: lit floor plan, rows in EXACT integers (⛔ a float64 blend drops a row on 757 pixels); a zone
+#   whose visible surface has a texture shift 8..31 keeps the height ramp (c0357b458 bound; retail 1..7).
+#   Bucket B: ShadowkeyZoneTexturesRetailTests pins every zone's terrain and floor-plan digests; gate 2's Hop A checks
+#   each light-row variant image at 128 x 128 (c0357b458; a 256 x 64 reshape of the same indices passed before).
+#   ShadowkeyPaletteLightRetailTests (Bucket B): all 21 zones programmed and valid, and the control: at zero view
+#   distance with the camera's cell out of range the vertex light gives the stand-in's row on every retail triangle (per
+#   zone, mesh, texture and row). Against a v1 capture receipt the gate entry shadowkey-azra refuses with category
+#   `lighting` until a new baseline is accepted. Not yet checked in the GUI.
+# ⚑⚑ Shadowkey PLACED MESHES AND SKY READ from 6R51.APP (2026-10-27, investigators + binding verifier, `d1500069b`;
+#   docs/formats/shadowkey-6r51-entity-composite-20261027.md): the mesh drawer 0x10056EB0 draws record vertex v at
+#   E (s v) + (x, (s16) z - 64, y) in (x, height, row), E = Ry(Angle2 + 0x8000) Rx(+Angle0) Rz(-Angle1) (0x10073A70,
+#   binary angles; the unique match of 1,296 products), s = s16 +0x5E / 256; in BMT's (x, row, height) that is the old
+#   proper map with the record's x MIRRORED (36 of 36 yaws), so BMT's reader negates record x and writes each face's
+#   corners (T0, T2, T1) (ShadowkeyRecordHandedness, every mesh document and the Assets preview) and PlacementMatrix
+#   stays proper: Scale x RotZ(A1) x RotX(A0) x MeshToZone x RotZ(-A2) x T(x, y, (s16) z - 64), angles and scale read
+#   s16, exact sines rounded once (the 8.8 table and its truncations not reproduced). ⛔ "The x mirror is not measured
+#   (248 against 251)" is superseded: 375 of 380 thin doors hang in their doorways under the game's composite, 19
+#   without the mirror; an all-vertex blocked score cannot tell them apart. The -64 (0x10057190) hits every entity but
+#   the camera's own (no kind, model or models.txt term). Heights: 1,467 of the 1,531 kind-2 rows on open cells are
+#   stored exactly 128 above the engine floor 0x1001BD50 (integer bilinear under cell flag 0x04, else the flat +2;
+#   ShadowkeyFloorQuery), the mob move clamp's target; that the clamp runs only while a kind-2/7 mob moves and that
+#   SetMob writes stats only are PARTIAL, so nothing settles a placement at load: under the read rules 1,256 of the
+#   1,531 creatures stand 16 to 64 above the floor at frame 0 (rats +42); 157 float higher and 98 sink (the drawn frame
+#   +0x70 >> 8 and a device capture are Open). Id-1 .ent rows (42, two a zone) are the camera start (0x10025C64) and an
+#   id below 1 creates nothing: neither is composed (their 2D dots stay). Sky: the same E with +0xB6 - 0x4000, scale
+#   0x200, lifted 270 from the eye (SkyMatrix: rows [0 -2 0] [0 0 2] [-2 0 0], t (0, 0, 270)). Faces: one unconditional
+#   screen-winding cull (0x100566D0): single-sided; the 4 clockwise closed records show their insides in the game
+#   (ReversedWinding is Information). Texels: point sampled (every Shadowkey sampler Nearest); ⛔ a mesh skin's v wraps
+#   at the WIDTH, not h (one mask, 0x1005116C; Read only): startooth and urn (32 x 64) build 32 x 32 images, the unshown
+#   rows in bmt.shadowkey.mesh.unshown-rows, whole-row chunks of at most 120,000 texels, each with its exact source
+#   extent and SHA-256 (ShadowkeyModelNativeState.UnusedValuesPerRow;
+#   ShadowkeyMeshModelReaderTests.ALargeTallSkin_RetainsEveryUnshownTexelInBoundedNativeRows). Not modeled: flags +0x86
+#   (taken as clear, Inferred), the drawn animation frame (frame 0, or since `2bf1ef0de` an Init PlayAnimation's
+#   sequence start: SCRIPT STATE below), the deck rule 0x1001BEAC. Bucket B: ShadowkeyEntityCompositeRetailTests (since
+#   `2bf1ef0de` at each row's Init frame and scale; no pin moved).
+#   ⚠ OPEN owner calls: D9, the walk collides with the placed meshes, so the doors in their doorways now block it (the
+#     review page recommends walking through doors, kind 11 left out of the walk, as Arena's doors are passable; not
+#     decided, so doors stay colliders until the owner answers); D10, props sink where they are stored low, faithful
+#     under the read rules (of the composed kind-1 placements, 800 sit more than 64 below the floor and 1,172 between 16
+#     and 64 below; weaponrack.bin puts 846 of 2,940 vertices into walls), recommended: keep the game's placement; to be
+#     acknowledged before the capture is re-accepted.
+# ⚑⚑ Shadowkey SCRIPT STATE AND ARRIVALS READ from 6R51.APP (investigators + binding verifier 2026-10-27/28,
+#   `2bf1ef0de`; docs/formats/shadowkey-6r51-script-state-20261028.md): InitLevel loads a row's script only when the
+#   .ent field's char two before its end is '.' (2,443 of 8,216 created rows, 508 files; entities.txt names are never
+#   loaded there), creates no entity for entity id 1 (the 42 start rows) and runs every Init once at zone load, after
+#   every entity exists, before the first tick. Init literals, the last unconditional one winning: SetSkin = byte,
+#   0-BASED, unchecked (1,384 / 904 nonzero; 1-based admits 904); SetScale REPLACES the .ent scale, s16, drawn
+#   (v x s) >> 8 floored (96 change; multiply 90); SetModel = a <zone>_models.txt SLOT (both retail calls no-ops; not an
+#   entities.txt id); SetName = a 0-BASED StringTable id (default 14 "Unnamed"; strings refused); PlayAnimation sets the
+#   frame, PlayAnimationOffset only arms rand() & 15 (delay 0 never plays); ShowEntity(false) sets bit 0 of +0x60
+#   (vtable +0x58 0x100A2148), which the entity draw 0x10065008 skips (lothcav rows 46, 190; the skip read by one reader
+#   in the investigation, not independently verified). Comments // and /* */ are stripped (keeping them moves 40 skins,
+#   52 models). Start: with no arrival pending the camera takes the LAST id-1 row (ffarena's two differ:
+#   pitch -50 then 0); a new game opens azra there (row 216, feet (30346, 11904, -3840), yaw 25600).
+#   GetPlayer().SetCameraStart(x, y, FEET z, pitch, yaw, roll) after a level load in the same block (49, all 21 zones;
+#   16 Level., 33 receiver-less, whose dispatcher is Inferred) replaces it at the next InitLevel. Eye = feet + 650
+#   (world+0x1A, posture 1), not 819 (feet - 650 clears 2 of 42 starts). Yaw = binary angle, forward (sin a, cos a) in
+#   raw (x, y) (its premise Assumed: 10.3 degrees median against the return exit), map heading a - pi/2. ⛔ .zon rows are
+#   stored (x0, H - y0, x1, H - y1) and tested x0 <= col < x1, H - y1 <= row < H - y0: drawn inclusive and unflipped
+#   they sat a median 92.7 tiles from their arrivals (2.1 in the game frame: the verifier's cell-to-cell control over
+#   46; the Bucket-B pin is the investigation's point-to-area 91.87 / 1.58 over 47). BMT: ShadowkeySimkinScript (literal
+#   calls only, no interpreter), ShadowkeyInitState, ShadowkeyPlacementState (the zone reader and the world source
+#   resolve scripts through ShadowkeyScriptFiles' one ordinal-first index); the zone document composes each row at its
+#   (slot, skin, frame) and scale, Init-hidden rows in the default-off layer set shadowkey.zone.hidden-at-load, state in
+#   bmt.shadowkey.zone.placements v2 (rows of at most 1,024 placements, closed early when the next record would pass the
+#   native payload character budget, so no Init expression or note is cut;
+#   ShadowkeyZoneModelReaderTests.LongParsedScriptStates_SplitPlacementPayloadsWithoutLosingValues),
+#   cut2-shadowkey-expectations/3; the world scene is the zone geometry (terrain + sky, GeometryElement first,
+#   4000000000000000#0, ShadowkeyZoneModelReader.ReadGeometry) plus one instance per created row (id = its 2D marker,
+#   key shadowkey/slot/<slot>/skin/<skin>[/frame/<f>], Disabled when hidden), opens at the last id-1 row with the 650
+#   eye; the 2D map shows the start, the arrivals and each trigger's destination, names from stringtable.eng. Stated:
+#   SetScale(Random(...)) keeps the .ent scale (35), idle animations at their start frame, calls outside Init not run,
+#   pitch and roll reported not applied, speeds and jump the shared defaults. Open: the creation skin and frame,
+#   Simkin's string compare (lothcav "exit"), the level-script file rule, world+0x5C0, [sp+0xCC]. Bucket B:
+#   ShadowkeyScriptStateRetailTests (census, per-zone state digests, keys, eye, arrivals, exits). Validated by the
+#   commit's windowless azra default-start capture: 281 instances, 33 models, none missing; lighting, gameplay, GUI and
+#   saved-format qualification are open. The script-state design's owner calls O1 to O6 are recorded at its
+#   recommendations (the start is the last id-1 row; placements face by PlacementHeading, the start and arrival markers
+#   at a - pi/2; labels from the in-game name, else the script's; lothcav's two ShowEntity(false) rows Disabled;
+#   lothcav's case-folded "exit" shown and marked as reached only if Simkin folds case; English); D9 and D10 above stay
+#   open.
+```

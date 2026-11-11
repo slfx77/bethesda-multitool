@@ -1,0 +1,269 @@
+# Render and capture commands
+
+Moved word for word from CLAUDE.md on 2026-11-11, so that it is read only when this area is worked on.
+A line starting with `#` was a comment in the command list there; each heading says where its
+block sat. New notes for this area go here, not into CLAUDE.md.
+"Above" and "below" in the moved text mean the old single file: the passage meant may now be in
+another reference file (the table in CLAUDE.md lists them).
+
+## Notes that followed `render npc` in the command list
+
+```text
+render npc <meshes-bsa> --esm <e> -o <dir>  # Actor sprites, the complete actor (--head-only: the legacy head);
+                                            #   auto-detects texture BSAs; --npc/--npc-file select actors
+                                            #   --dmp <dump>: runtime FaceGen + weapon state
+                                            #   --dmp-equip: + worn armor from runtime biped slots
+                                            #   (player = --npc 0x14; any loaded actor works)
+                                            #   ⚑ --gpu on Skyrim (original release), Oblivion, Fallout 3 or New Vegas is
+                                            #   NATIVE capture (`941dfd028`, `184e5364e`; NpcNativeCapture12; Windows build
+                                            #   only, the portable CLI throws PlatformNotSupportedException): the live
+                                            #   viewer renderer, windowless, one transparent N x N PNG an actor (--size
+                                            #   1..4096) in the viewer's camera, materials and lighting; NPCs of all four,
+                                            #   creatures of Oblivion and New Vegas only (a batch selecting another kind is
+                                            #   refused whole). ⚠ It REFUSES, never ignores, every sprite-only option
+                                            #   (NpcNativeCapturePolicy), and for a creature --head-only, --no-egm and
+                                            #   --no-egt. Without --gpu, or in another game, the sprite path (D3D12 when a
+                                            #   device exists, else CPU). --portrait (native only; not with --head-only or
+                                            #   --glb): head and shoulders 15 deg off the actor's +Y front, facing
+                                            #   image-right, on the NPC Head/Neck/Spine2 rig (Skyrim) or the Bip01
+                                            #   Head/Neck1/Neck/Spine2 rig (BethesdaActorPortraitPolicy); ⚠ Oblivion
+                                            #   headwear joins the head by TES4 BMDT bits 0/1 (Head, Hair) only: Fallout's
+                                            #   other headwear bits are TES4's weapon, back weapon, side weapon and torch
+                                            #   slots. A creature or an ambiguous rig keeps the full-body frame; a Skyrim
+                                            #   scene in an HKX or initial pose with no portrait bounds is refused.
+                                            #   --havok-animation <hkx> --havok-skeleton <hkx> [--animation-time s]: one
+                                            #   explicit original Skyrim HKX sample (virtual paths in the mesh archives,
+                                            #   nothing inferred; s finite, >= 0 and inside the clip, default 0).
+                                            #   --animation-step <s> (repeated; `54fd705f2`): replays the initial pose's
+                                            #   authored neutral playback by those update deltas instead (each finite and
+                                            #   >= 0, at most 100,000; a history reaching the first clip event refuses, and
+                                            #   so does a withheld playback: no static substitute). Each needs --gpu and a
+                                            #   complete original Skyrim NPC (creatures and other games refused), not with
+                                            #   the other, --cpu, --head-only, --bind-pose, --anim or --glb. Without either
+                                            #   a Skyrim actor stands in its initial pose (Original Skyrim actor pose, DO
+                                            #   NOT RE-INVESTIGATE). --level N --seed S (`7880fc51e`; --seed needs
+                                            #   --level): ONE NPC (exactly one --npc/--npc-file match, no creature) at
+                                            #   player level 1..65535 (statistics not scaled) WEARS one repeatable
+                                            #   generated inventory (an empty generation never falls back to the authored
+                                            #   one; an incomplete one draws the known items and says why); PNG and plugin
+                                            #   sources only. Oblivion NPCs: authored CNTO plus LVLI candidates, no
+                                            #   statistics; an NPC COED empties the inventory as partial, and an LVLG, a
+                                            #   COED or LVLF bits beyond 0/1 leave that list unrolled.
+                                            #   GUI: every Explore > Data > Actors gallery tile (and Assets actor node)
+                                            #   is this capture at 96 px, portrait-framed (`27d591291`); ⚠ a tile is
+                                            #   stored on disk (`133499bcb`) only from the canonical profile
+                                            #   (NativeActorTilePersistencePolicy) with a manifest of every mesh,
+                                            #   texture and record input, each re-checked before the stored pixels are
+                                            #   served, and only for a game whose compositions were reviewed as complete
+                                            #   (NpcBrowserService.TileDependencyRefusal: Oblivion, Fallout 3, New Vegas
+                                            #   and, since `d08aa7a76`, Skyrim, whose native full-actor tiles alone
+                                            #   qualify: its CPU sprite route stays UnreviewedGame,
+                                            #   SpriteTileDependencyRefusal); a memory dump never persists, and ANY
+                                            #   FALLOUT_VIEWER_* environment variable, even empty, turns tile reads and
+                                            #   writes off. The native tile worker waits, cancelably, for the open's one
+                                            #   record-hashing pass before its first lookup
+                                            #   (ActorTilePersistence.WaitForContent, `d08aa7a76`), so a new session's
+                                            #   first tile is served from disk (before, it drew again while the hash was
+                                            #   pending). Accepted 2026-10-29 in the GUI on Brelyna 0001C196's tile:
+                                            #   stored once cold, then served in a fresh process with no native render;
+                                            #   SkyrimActorTileDependencyRetailTests (Bucket B) states her cold and warm
+                                            #   inputs, the hidden staff and the authored HKX included, and an override
+                                            #   of either invalidates the stored tile.
+```
+
+## Notes that followed `render model` in the command list
+
+```text
+                                            #   (`48d99367b`; NativeModelCaptureCommand; Windows build only: the
+                                            #   portable CLI exits 2 after checking its options, before opening a file):
+                                            #   a NIF MODELS tile (Gallery coverage above), with its preparation, frame
+                                            #   and refusals, at --size 64..4096 (default 512): one transparent N x N
+                                            #   PNG of the initial pose. The source is a loose folder (archives inside
+                                            #   it stay unopened leaves) or one BSA or BA2; --asset is the exact path in
+                                            #   that tree (an archive's tree starts at its top folder:
+                                            #   meshes\clutter\barrelpile01.nif), either separator, case ignored; an
+                                            #   absent or ambiguous path, a drive, an empty, . or .. component or a
+                                            #   non-.nif name refuses, never a same-named leaf elsewhere. -o is a new
+                                            #   .png, never overwritten (written beside it, then moved). ⚠ REFUSED (exit
+                                            #   2): incomplete external geometry (a tile draws it partial) and every
+                                            #   draw a tile refuses. --animation <path.kf> [--clip i] [--time s]
+                                            #   (`79db4e8e4`): one KF of the model's family catalog, as the Assets
+                                            #   preview lists it, by its virtual path or its path below the family root;
+                                            #   accepted sequence i (default 0) sampled at s seconds (finite, >= 0,
+                                            #   within the clip; default 0) and framed on that pose; a nonzero --clip
+                                            #   needs --animation, and a KF with no accepted sequence refuses (exit 2).
+                                            #   --time s (since `96a527a4e` also without --animation) is the native
+                                            #   material-controller clock (UV scroll, alpha and flipbook controllers;
+                                            #   with --animation the same s samples both), printed on a "Native
+                                            #   material-controller time" line; a time whose controller arithmetic
+                                            #   overflows is refused before capture. Prints the binding summary, then
+                                            #   the source, asset, primary SHA-256 and mesh parts. Exit 0; 1 a bad
+                                            #   argument, a missing asset or geometry, an existing output or a read
+                                            #   failure; 2 unsupported; 130 canceled. Accepted 2026-10-27 (receipts
+                                            #   under NIF MODELS): Fallout 3 barrelpile01 (exit 0) and antrefusepile05
+                                            #   (exit 2), Oblivion bearbody at 512 px, and bearbody with idle.kf at 0
+                                            #   and 0.5 s; the foundation (2026-10-29): Morrowind in_lava_1024 and
+                                            #   act_hot_oil_512 at 0 and 0.25 s, the 0.25 s images moving (61,928 and
+                                            #   61,165 pixels changed) with byte-identical time-zero controls.
+```
+
+## Notes that followed `render classic-world` in the command list
+
+```text
+render classic-world <data-root> -e <id> -o <new.png>   # Headless capture of one world's 3D view, composed and
+                                            #   lowered exactly as Explore > Maps' presenter does (Windows build only,
+                                            #   no window); writes <png>.capture.json beside it. --size WxH (1920x1080
+                                            #   default), --pose x y z yaw pitch, --profile <game>, --faithful (point-
+                                            #   sampled textures, the viewer's faithful filtering), --hide-layer <set id>
+                                            #   (repeatable, e.g. scene.ceilings, as the viewer's Layers settings turn a
+                                            #   set off). Exit 2 = unsupported.
+                                            #   ⚑ Palette lights (`c5ccfcdfc`, Shared 31faa56d6): the capture composes
+                                            #   as the presenter does, restoring each model's palette light streams
+                                            #   after the source lowering (WorldScenePaletteLightStreams.Restore) and
+                                            #   naming placements through WorldScenePlacementName, and draws through
+                                            #   Shared's palette light route over the source's registry
+                                            #   (ScenePaletteLightRouteFactory.ForDocument), as Explore > Maps'
+                                            #   presenter draws EVERY source through
+                                            #   ScenePaletteLightRouteFactory.Create over the pane's one
+                                            #   ClassicPaletteLightRegistry (a factory set only for lit sources would
+                                            #   depend on the order sources open: the presenter is built once). Arena,
+                                            #   Battlespire, Redguard and Shadowkey draw programs (their lines above).
+                                            #   Qualified by scoped tests, eight native capture cases and one inspected
+                                            #   Azra still; full game parity, exports, GUI acceptance and paired
+                                            #   native-memory acceptance are open.
+                                            #   <data-root> resolves as Explore resolves the path: a directory = the
+                                            #   install at or up to four levels above it; a FILE = the install around it
+                                            #   first, else the file itself when it IS the install, by Explore's own
+                                            #   method (AssetBrowseSession.DetectInstallFile: a JAR, then a disc image
+                                            #   the one disc-install rule admits,
+                                            #   ClassicSourceProbe.TryDetectDiscInstall), so the BoS PS2/Xbox
+                                            #   .iso/.xiso/.chd, an Oblivion PSP UMD (.iso or .chd) and the Arena v1.07
+                                            #   CD (the .chd or a 2048-byte-sector .iso) need no --profile and the
+                                            #   adapter opens the image (the UMDs and the CD since 2026-10-15, measured
+                                            #   from the stored CHDs: the 2007-2-1 UMD lists 72 zones and draws
+                                            #   Anticlere_1 within 3 pixels, at most 3 of 255, of the extracted tree; the
+                                            #   CD lists the tree's 890 entries and draws IMPERIAL.MIF byte-identically).
+                                            #   ⚠ A disc image of any other game is REFUSED (usage error with the rule's
+                                            #   reason; Explore opens it as a plain archive; `stats` fails with the same
+                                            #   reason): its readers read directories, so pass the extracted build.
+                                            #   ⚠ A .cue/.bin pair passes none of the disc probe's gates: only
+                                            #   --profile Arena opens one. --profile skips detection (the named game
+                                            #   opens the path as given). A disc-image capture hashes its markers
+                                            #   inside the image (ClassicCaptureMarkers, `69a7c34a2`): the same
+                                            #   relative paths and digests as the extracted tree.
+                                            #   ⚠ The Windows exe is a GUI-subsystem app (PE subsystem 2), so PowerShell's
+                                            #   `& exe ... 2>&1` neither waits nor captures: it returns at once with no
+                                            #   output, $LASTEXITCODE unset, the process still running (measured
+                                            #   2026-10-09). Use Start-Process -Wait -RedirectStandardOutput.
+```
+
+## Notes that followed `render classic-world-compare` in the command list
+
+```text
+render classic-world-compare <accepted.png> <candidate.png> [--report <new.json>]  # The classic capture parity gate's
+                                            #   comparer (B15; every build, no GPU): receipts must match (entry, inputs
+                                            #   by SHA-256, budgets, display settings, request, adapter, lighting) or it
+                                            #   REFUSES (exit 2). ⚑ Capture receipts are
+                                            #   bmt-classic-world-native-capture-v2 since `c5ccfcdfc`: a paletteLight
+                                            #   object (route revision, programmed materials, each environment's id,
+                                            #   digest and the state the eye selects); the lighting facts are (none) for
+                                            #   a v1 receipt and for a world with no program, so only a re-lit world
+                                            #   refuses against a v1 baseline (category lighting) until a new baseline
+                                            #   is accepted (gate entries redguard-start, arena-start, battlespire-l1
+                                            #   and shadowkey-azra);
+                                            #   then exact, or luma deltas within the stated tolerance (exit 0), else exit 4.
+                                            #   ⚠ The control: the accepted image against its own horizontal MIRROR must
+                                            #   exceed the tolerance, else nothing passes (a chirality regression must show).
+                                            #   Driver: tools/scripts/Invoke-ClassicCaptureGate.ps1 (-AcceptedDirectory <set>
+                                            #   -OutputDirectory <new>; without -AcceptedDirectory it captures a baseline).
+                                            #   Seven entries since `69a7c34a2`: the five games, and Oblivion PSP
+                                            #   Rhalta_2 (2007-1-31) from the tree and from its UMD image (entry Media;
+                                            #   -DataRoot keys such an entry by its name, never by its game).
+                                            #   Captures run BelowNormal at any time (OD-4, 2026-10-14). A 30 s window
+                                            #   under 5% of a core with a Ready thread is STARVED (hybrid CPU: BelowNormal
+                                            #   gets no CPU while the E-cores are busy): not counted against the timeout,
+                                            #   and past -StarvedLimitMinutes (120) the entry is capture-starved, never
+                                            #   failed as hung. Receipt bmt-classic-capture-gate-v3 (v3: each candidate's
+                                            #   palette light summary; accepted sets may hold v1 or v2 capture receipts).
+                                            #   Structural half: ClassicCaptureStructuralParityRetailTests (RUN_BUCKET_B=1 AND
+                                            #   RUN_GPU_TESTS=1; needs the -Full build). Design: one-world viewer section 4.2.
+```
+
+## Notes that followed `render world-terrain` in the command list
+
+```text
+                                            #   (`6b17b40e9`; Windows build; Oblivion, Fallout 3, NV, Skyrim):
+                                            #   orthographic, neutral light, no references, dry unless --water; an LTEX
+                                            #   without a selected diffuse fails, no default. --cells 1..32 (4), --size
+                                            #   64..4096 (1024), --textures-archive (ordered; replaces discovery).
+                                            #   --imagespace (`255e90c0e`; FO3, NV, Skyrim): none (default: the neutral
+                                            #   ACES grade), automatic (the viewer's precedence for the CELL under the
+                                            #   projection's focus; an unresolved parent route or a missing authored
+                                            #   IMGS refuses) or one exact IMGS; one fresh adaptation, no weather or
+                                            #   IMAD. --water (`91d5763e5`): the CELL water the 3D view keeps
+                                            #   (WorldWaterCatalog and its spatial index over the selected cells only: a
+                                            #   hidden cell's kept water frames the capture, and a region with no
+                                            #   terrain but such water is captured; no halo cell adds water), materials
+                                            #   from the camera cell's override, else the world's WATR, else (Fallout 3,
+                                            #   New Vegas) the engine's default WATR, drawn through the viewer's
+                                            #   orthographic water fallback at time zero (no perspective refraction or
+                                            #   reflected scene content); prints the admitted and drawn cells, the
+                                            #   resident textures, the pipeline, technique and limitation. Perspective
+                                            #   and night parity are open. --hour h (`7cb7139cc`; 0 up to 24; Fallout 3
+                                            #   and New Vegas only, else exit 2; `render world` takes it too): the 3D
+                                            #   view's b3 atmosphere for one hour and one weather, the climate's first
+                                            #   ungated default or --weather <FormID|plugin:FormID|EditorID> (needs
+                                            #   --hour; a world with no climate or weather exits 1): its light
+                                            #   direction, sun color, ambient and sunlight scale, HDR lane on, no
+                                            #   shadows, fog, sky or placed lights; the automatic grade evaluates at the
+                                            #   same hour and weather (climate-default-<h>h, -noon at 12); prints a
+                                            #   Lighting: line. Without --hour the neutral constants stay byte for byte.
+                                            #   Qualified by the foundation (2026-10-29): two inspected `render world
+                                            #   --water --imagespace none --hour` captures of New Vegas Lake Mead
+                                            #   (WastelandNV (19, 12), one cell, --weather NVWastelandClear) at 12 and
+                                            #   18.5, the placement and framing unchanged and the sunlight color
+                                            #   changed; both are dark, so the brightness is not established. Exit 0, 1,
+                                            #   2 unsupported, 130 canceled.
+```
+
+## Notes that followed `render world` in the command list
+
+```text
+render world <plugin> -w <world> --x X --y Y -o <new.png>  # The same capture plus the viewer's placed objects and
+                                            #   supported actors (`8cb516243`; --meshes-archive ordered, else discovered
+                                            #   beside the selected plugins). Fallout 3 and New Vegas go through a
+                                            #   selected load order (the input alone without --load-order);
+                                            #   PluginLoadOrder.Open refuses any other game's order (exit 2), so Skyrim
+                                            #   is refused, and so is an Oblivion --load-order. ⚑ A PC Oblivion input
+                                            #   without --load-order is a STANDALONE source since `c117ef2aa`: its own
+                                            #   semantic parse, terrain, hidden quadrants and records kept as parsed (no
+                                            #   load-order view, so no LAND inheritance is rebuilt over them), -w
+                                            #   resolved in its own records, assets discovered beside it, and actors
+                                            #   from its physical records (CreateStandaloneOblivionActors:
+                                            #   NpcAppearanceResolver over a one-plugin order, each actor keeping its
+                                            #   source path, FormID and record offset; a deleted or duplicated base, or
+                                            #   one whose FormID an unrelated record also uses, gives no actor).
+                                            #   Admitted only for a little-endian master with 20-byte record headers,
+                                            #   TES4 flags & 0x201 = 1, exactly one 12-byte HEDR as its first subrecord,
+                                            #   no MAST and a master count read as 0, else exit 2; a malformed header,
+                                            #   or an appearance record (NPC_ or WEAP in the tests) whose FormID names
+                                            #   an unavailable source slot, exits 1, while other records' slot outliers
+                                            #   (Oblivion.esm holds REFR ones) keep their clamped identities.
+                                            #   Preparation reads, indexes and hashes the whole plugin whatever the
+                                            #   requested cells. Qualified by the foundation (2026-10-29): the 17
+                                            #   WorldOblivionNativeSourceTests cases, the Bucket-B
+                                            #   WorldOblivionNativeSourceRetailTests on the installed Oblivion.esm (ACHR
+                                            #   and ACRE actors, each on its own undeleted record; Tamriel (0, 0)'s LAND
+                                            #   data and hidden quadrants unchanged, its placement list holding grass)
+                                            #   and one inspected 1024 x 1024 capture at Tamriel (0, 0): 2,847 placed
+                                            #   draws, 0 unresolved model paths, terrain, trees, vegetation and ruins
+                                            #   visible. Open: the grass material and its perspective fade, the GUI,
+                                            #   full world parity and drawn Oblivion actors (the inspection names none);
+                                            #   a square capture is no owner review card. Placements bucketed by world
+                                            #   position, persistent and cross-cell ones included; NIF water geometry,
+                                            #   weather and quest state not drawn (CELL water with --water, as above:
+                                            #   blended placements split below and above it as the viewer's orthographic
+                                            #   export draws them). ⚠ Fallout 3 and New Vegas stay UNQUALIFIED: none of
+                                            #   the three earlier commits claims acceptance (`91d5763e5` qualified
+                                            #   original Anvil terrain and water captures).
+```

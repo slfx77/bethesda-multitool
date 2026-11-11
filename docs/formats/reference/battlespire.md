@@ -1,0 +1,234 @@
+# Battlespire
+
+Moved word for word from CLAUDE.md on 2026-11-11, so that it is read only when this area is worked on.
+A line starting with `#` was a comment in the command list there; each heading says where its
+block sat. New notes for this area go here, not into CLAUDE.md.
+"Above" and "below" in the moved text mean the old single file: the passage meant may now be in
+another reference file (the table in CLAUDE.md lists them).
+
+## Notes that followed `sprite info` in the command list
+
+```text
+#   Battlespire .BSI: chunked images (BIG-endian chunk lengths) that carry their OWN palettes. Every
+#     path (sprite render, browser, flats, mesh textures, model and scene documents) draws through the
+#     HICL, decided in ONE place (Core/Formats/Battlespire/BsiDisplayPalette): texel t = HICL word
+#     t>>1, shifted right one, x555, each channel bit-replicated (v<<3)|(v>>2) (Assumed: the game has no
+#     8-bit value); the CMAP only for an image with no HICL (WHITE.BSI alone). Multi-image files are
+#     labelled iNN_fMM.
+#     ⚑⚑ EVERY TEXEL IS EVEN (0 odd values in 130,605,835 pixels, all 2,621 images): texel t reads
+#     HICL word t/2, so HICL's 128 even slots cover every texel. ⛔ "HICL cannot render indices above
+#     127" was wrong: slot k IS texel 2k.
+#     ⚑⚑ HTBL = 32 ROWS x 128 x555 u16 (8,192 B; GAME.EXE RE + verifier, 2026-10-08): row 31 ==
+#     HICL >> 1 on 2,517/2,517 (row 30: 3, the all-zero palettes); row r channel c = floor(H_c *
+#     (r+1) / 32), H = HICL >> 1, on every sample (floor(c*r/31): 6 images). ⛔ The 2026-09-06 "16
+#     tables x 256" reading is the NEAR MISS over the same bytes: each "table" is rows 2T and 2T+1 side
+#     by side, and it is monotonic in luminance too, so monotonicity never discriminated.
+#     GAME.EXE's 3D renderer (mode 0x10, x555, the only retail mode) draws u16 at HTBL + 256*(L>>9) + t,
+#     L clamped 0..0x3F00, from the entry's LAST HTBL. ⚑ The 2D picture blitter sub_14E1C draws the
+#     HICL too: all 101 call sites pass the picture's 256-aligned HICL, texel t reads the word at byte
+#     t, shifted right one in the default `mode` (3). The CMAP the UI loader copies to +0x2A is never
+#     drawn (read 2026-10-08).
+#     ⚠⚠ CMAP IS HICL's COLOUR SET IN ANOTHER ORDER: all 128 HICL colours occur in CMAP (>> 1) on
+#     2,618/2,620 images, at entry 2k on only 12,000/335,360 slots, so a CMAP render is a PERMUTED
+#     picture. ⛔ The 74 images a coherence metric scored "CMAP more coherent" are metric artifacts
+#     (their CMAP renders are washed out, flat or scrambled: WALL12, CONTROLS, L6SKY, HYES00); no class
+#     of image (UI or other) uses the CMAP.
+#     Lighting, haze, x87 truncation: docs/formats/battlespire-bsi-lighting-20261008.md.
+#     ⚑ EXCEPT the world view (Explore > Maps, `render classic-world`; B10 2026-10-10): each mesh face draws HTBL row
+#     L >> 9, L = min((b << 8) + A, 0x3F00) (b the plane byte at +1, A = trunc(clamp(LEVELS.TXT 7th token, 0, 16128))) plus
+#     the level's LITD point lights registered as GAME.EXE does (list |P-O|^2 <= (r+R)^2; per face up to 5 whose sphere
+#     reaches it, |n.(l-C)| < r, in front; float32 sum of I' - slope d^2, trunc, 5-light d^2 swap), each drawn flat A +
+#     every light with d^2 < r^2; HTBL-less textures inherit the previous ramp in first-use load order. ⚑ Since
+#     `c5ccfcdfc` (palette light Stage A) a source opened over a palette light registry (Explore > Maps, the capture)
+#     draws it by Shared palette light programs (`Bs6ScenePaletteLight`): per PIXEL, one document per mesh (b an Int32
+#     Face stream, the mesh-frame corner / 256 a Float32 Vertex stream, no vertex added: a plane owns its vertices) and
+#     per sprite, each OBJD's placement node named `WorldScenePlacementName` (OBJD element id, top byte 11, ordinal 0)
+#     and keyed to its record (its listed lights R^T (P - O), per triangle up to five registered ordinals; the record
+#     registers every face where GAME.EXE registers each frame only below 0x3F00, which draws the same: the program adds
+#     nothing at 0x3F00); the texture's own HTBL as the row table (32 x 128 x555, column t >> 1); the line's HAZE.nnn by
+#     view depth (fog = trunc(k (start - z)) + 0xF80, level (fog & 0xF80) >> 7, from
+#     `BattlespireEnvironmentSettings.Haze`); x555 bit-replicated; texel 0 keyed on color-keyed textures (BHDR +8 bit 0
+#     of the entry's image 0, Assumed: the span routines' BHDR on a several-image entry is not traced) and every flat
+#     (owner call O4); under water (the uncorrected eye's BS6 y strictly below the line's water level, 10,000 without
+#     water) A 6,144, HAZE.666, far 1,024, start 8; player light off (O3). Solid color planes and stems no BSI.BSA entry
+#     matches are not programmed: they keep their read color, unhazed, in both states (GAME.EXE's fill writer reads the
+#     haze tables). The lighting row's `centroidCheck` reads the drawn document (`Bs6SceneLighting.CheckPlane`: each
+#     triangle's Face stream, its record ordinals and its interpolated Vertex stream, the point inside the plane's face
+#     sphere) and requires the baked rule's L at every programmed triangle's centroid (L1 14,641 plane placements, 0
+#     differ). ⚠ Approximate: lit faces per pixel where GAME.EXE samples every 8 pixels, and their rows and the flats'
+#     use float32 round-to-nearest where GAME.EXE runs 24-bit toward zero (BattlespirePaletteLightRetailTests prints the
+#     measured difference, its oracle's light positions BMT's round-to-nearest ones; no variant-8 or flat row is called
+#     exact until it is reviewed); mesh haze per pixel at the true depth, exact at constant depth up to the rounding
+#     measurement (Shared's trunc(k (start - z)) rounded to nearest against GAME.EXE's trunc(-(k / w - c0)) toward zero,
+#     the same test prints the level differences; GAME.EXE: per pixel pair on sloped spans); a flat hazed once at its
+#     depth. A line whose HAZE.nnn does not read, a mesh the route cannot sample, or a read that does not check keeps
+#     the unlit per-(texture, row) variants (`BsiDisplayPalette.FromLightRampRow`; row 31 IS the HICL image byte for
+#     byte; one document per (mesh, rows)) and its notes say why; a source opened alone (no registry) keeps them too. ⚠
+#     Assumed: LITD BRIT/RADI at obj+0x15/+0x21, no flicker, all LITD lit in record order; solid planes per row are NOT
+#     applied; a level with no LEVELS.TXT line (L4_OLD) stays unlit. Exports, the Assets pane and the floor plan never
+#     read lit. Not yet checked in the GUI; against a v1 capture receipt the gate entry battlespire-l1 refuses with
+#     category `lighting` until a new baseline is accepted.
+```
+
+## Notes that followed `classic mesh` in the command list
+
+```text
+#   Battlespire 3D.BSA / 3D.BS6 / loose .3D: -e is an ENTRY NAME (omit for a loose file). Those
+#   meshes use a 10-BYTE plane header though they also say "v2.7" — the layout follows the game,
+#   not the tag. Textured through BSI.BSA since 2026-09-08 (a plane's dword at +2 is a base-40 BSI stem); the
+#   stem takes GAME.EXE's first-match entry, see the mesh-texture lines under `classic level` below.
+```
+
+## Notes that followed `classic level` in the command list
+
+```text
+classic level info <BS6.BSA|.BS6|dir> [-e NAME]  # Battlespire level census, or one level: its MESH
+#   LIST (LFIL) plus the placements that index it (OBJD.IDFI + POSI/ANGS), lights, flats, bounds and
+#   the authoring directory. Retail: 47 entries = 45 levels, 3,500 listed meshes, 7,428 placements
+#   (7,426 resolving), 1,499 lights, 2,272 flats; ADR.TXT and the entry "C" are not levels.
+classic level export <BS6.BSA|.BS6|dir> -e NAME -o <dir>  # Assemble one level into a single GLB,
+#   each listed mesh placed at its POSI/ANGS (meshes resolve through 3D.BSA, 3D.BS6, then loose .3D).
+#   POSI is in WORLD units (mesh native / 256), SECOND component vertical. ANGS is 2048-per-turn,
+#   components = X/Y/Z, applied Y then X then Z, and GAME.EXE builds Rz(Z) Rx(X) Ry(-Y): Y NEGATED, X
+#   and Z not (RE-27, 2026-10-06: sub_89004 0x89004; the ANGS words obj+1/+3/+5 sign-extended into it at
+#   0x3D8B0..0x3D8F7; 7,426/7,426 placements emulated). ⛔ Recorded UNNEGATED until then: Ry(+Y) fails
+#   exactly the 1,718 placements with Y % 1024 != 0, leaving 38 of 45 levels with no rigid map. Component
+#   0 is the pitch that stands flat-authored geometry up (51% of flat-in-Y placements carry +/-90 deg,
+#   72% of already-tall ones carry none); component 1 is the yaw (dominant on upright meshes 1,286 vs
+#   657); component 2 the rare roll. ⛔ L8's 7volc ring fixes only the X SIGN (raw = 14/14 panels face
+#   inward, negated = 8/14): all 14 panels carry ANGS (512, 0, 0), so it cannot see the Y sign, and
+#   inward facing survives every isometry of the whole scene, so it cannot see chirality; the L8 extents
+#   (18,432 x 5,410 x 16,898) are identical under both Y signs. The level exports as a proper image (the
+#   half turn of `classic mesh export`); before 2026-10-06 it was the game's mirror image.
+#   ⚑ FLATS ARE PLACED AND TEXTURED (2026-09-06): a drawn flat resolves its FILN sprite name through
+#   BSI.BSA, which decodes. ⛔ They were recorded as blocked on the mesh-texture item; that was ASSUMED and
+#   is refuted — a mesh carries an unnamed u16, a flat NAMES its sprite.
+#   ⚠⚠ A raw regex scan for FILN over the file is WRONG (FILN occurs outside FLAT chunks too) and
+#   reported a false 27/28 with a bogus `structs` miss; go through the PARSER.
+#   ⚑⚑ MOST FLADS ARE MARKERS (GAME.EXE's BS6 loader, read + emulated + verified 2026-10-07; `Bs6FlatRules`):
+#   FILN tests at 0x256A0..0x2596F (sub_870A9 = strnicmp, ASCII-folded, n chars: start 5, rstart 6, bstart 6,
+#   restart 6, trigger 7, stuff 5, monster1 8, monster2 8, user 4, so `restarX` matches and `monster` does not)
+#   make object type 0x22, which the dispatcher skips (0x3D780 -> 0x3D79F): 2,182 of the 2,272 retail FLADs.
+#   Only 90 are drawn (the 15 character sprites' 28 + the 62 fires flmw00/flam00/flmw01; L8 17 of 112). Both
+#   readers keep markers with their kind and never billboard them (`Bs6FlatAssembly.Markers`; S1 native row
+#   `bmt.battlespire.bs6.markers`, for a viewer's map markers). ⛔ Until then all 2,272 drew.
+#   ⚑ SIZE TRACED: a texel is s16 BHDR +22 / 256 world units on both axes (fild word at 0x8B747 off a verbatim
+#   BHDR copy, the LAST BHDR binds, times the 1/256 double at 0xD9734 at 0x89DCA; ⛔ not 0xF5968): W*s by H*s.
+#   256 on the fires, 66..125 on the characters. ⛔ The former STATED-ASSUMPTION 1 world unit per pixel drew the
+#   characters 2 to 4 times too big. ⚠ SCAL is NOT the size: 0 on 2,262 of 2,272, and a FLAT adds a constant 0
+#   (0x3DBBE; an object of type 9 adds 0.5, 0x3DB7A, no flat is one).
+#   ⚠ GAME.EXE keys a FILN by its first 6 characters and loads the FIRST BSI.BSA match of `key*.BSI`, so monster1
+#   loads MONSTER2.BSI (index 79, not 1,733): moot, both are markers, and every drawn FILN hits its own entry, so
+#   the readers ask for FILN.BSI. BMT draws the default game state: with [0x16FFCE] set jaciel/faydra/deyanira
+#   (and vatasha, in [0xDA43A] states 7/8) swap to CHILDJAC/CHILDFAY/CHILDDEY/VATCHILD.BSI and josian may hide;
+#   recorded (S1 `stateNote`), not applied.
+#   ⚑ CENTERED on POSI (RE-28 B1, 2026-10-07, read + emulated + verified: a FLAT is submitted with flags 1
+#   at 0x3DBC0, which select the centered handler sub_8B840; retail: the fire sprites stand on the fire
+#   pits, torches and fireplaces below them for 55 of 62 placements centered, 0 of 62 on their base).
+#   ⛔ Built Y-DOWN on its BASE (y in [-h, 0]) until then. Double-sided; u runs along the camera's right,
+#   v down, and no FLAT is ever mirrored (RE-28). The cut-2 `scene` reader declares the engine's
+#   camera-plane billboard locked about +Y (all flats parallel, never aimed at the camera position).
+#   ⚑ WORLD-VIEW WALK (B7a, 2026-10-10; docs/formats/battlespire-game-exe-walk-20261010.md section 6): the 3D view opens at
+#   LoadMap's marker (the first 'start' FLAD unless a STRU record of kind 0x65 holding 0 or 666 names another, L5 -> its user
+#   marker IDNB 635; `Bs6StartMarker`), the feet dropped onto the TOPMOST placed triangle from 64 above to 1,024 below it
+#   (two-sided, above y 10,000, truncated toward zero; `BattlespireStartDrop`, over the floor plan's inspection read), the eye
+#   72 above; `BattlespireWalkMotion` = GAME.EXE's motion and a WalkBody (eye 72, step 29, radius 16, 90 above the feet) at
+#   unit scale 256, no document collision. ⚠ BMT truncates the EXACT height; GAME.EXE's float32 chop lands one unit toward zero
+#   on 255 of 707 start-like FLADs (L2 56 vs the game's 55, L8 79 vs 80): pin BMT's own figures, the game's within one.
+#   ⚑ FRAME CLEAR, SKY SHEET AND WATER READ (docs/formats/classic-frame-clears-20261022.md section 1;
+#   docs/formats/battlespire-game-exe-sky-water-20261027.md): GAME.EXE fills every span no polygon covers with an x555
+#   word (sub_6ee1c, sub_6f8a4): 0x3DEF (123, 123, 123) when the LEVELS.TXT line's haze is 444 (0x26385), else 0x0421
+#   (8, 8, 8); under water 0x109A (33, 33, 214) with HAZE.666, far 1024, start 8 (sub_1109a: water level < eye y,
+#   strictly); bit replication Assumed (<< 3 gives 120). The sky sheet (column 5 not 'x': lines 2, 3, 5, 6, 7) is a
+#   world plane 400 (line 2) or 600 above the FEET (328 / 528 above the eye), drawn first in full rows over its clipped
+#   quad (+-50 x far about the world origin), its texture anchored to the EYE: u = 0.25 (Qx + Qz) + o, v = 0.25 (Qz -
+#   Qx) + o, o = the low 16 bits of bits(float32(-S/2 + s)) / 256, s = ((clock mod 100000) / d) mod trunc S, d = 150
+#   after a load and 100 after the interface closes; HTBL row 31; hazed one level a row. The water (column 4 'Y', not
+#   lines 1, 2, 7) lies at the main BS6's WATR (303 / 0 / 91 / 354 on lines 3 to 6), WATER2 frame (clock / 142) mod 8,
+#   tints what lies FARTHER than the surface through WATER.001 (level texel / 2; R and G nearly cleared), then hazes it
+#   at its own depth. ⛔ A zone is a DOOR STATE ([0x16C1AC], sub_4d153), not the inside of a zone object. BMT: lines 2
+#   to 7 declare BattlespireEnvironmentBackground (per pixel at the view's resolution; the 20 Hz clock and the
+#   interface-closed sky state Assumed; an element whose file is missing or malformed is declined with its reason, the
+#   Inspection names it); every other line keeps BattlespireWorldSceneBuilder.FrameClear of the light's line (DMKK's
+#   entry 444, its night line 555: owner to confirm; a level no line names 0x0421). The Inspection lists a level's door
+#   zone records (Bs6ZoneRecord) and, for a sub-level, the reached levels' records that name it (INTOMB: L5's, not the
+#   sub-level CATCOM's). Since `c5ccfcdfc` the world view hazes the geometry and lights it under water (the world-view
+#   light paragraph under `sprite render`); not drawn: the water's tint of the geometry behind it, the zone state. ⚠ At
+#   yaw 0 the center ray has u = v, so only a yawed pin sees a mirrored map
+#   (BattlespireEnvironmentRetailTests).
+#   ⚑⚑ MESH TEXTURES (GAME.EXE read + emulated + independently verified 2026-10-09; `BattlespireBsiLookup`,
+#   `BattlespireTextureResolver`; TestOutput/game-exe-mesh-textures-re-20261009 and its -verify sibling): a plane's
+#   DWORD at +2 (not a u16) is a base-40 BSI stem (`BattlespireTextureName`), and the stem takes the FIRST BSI.BSA
+#   entry in DIRECTORY order whose upper-cased name starts with it and has ".BSI" after it (sub_73FC8 appends "*.BSI"
+#   at 0x740A3; sub_2E199 walks the 18-byte records in order; sub_2E30C matches without backtracking).
+#   ⛔ NOT STEM.BSI: the exact rule agrees with the game on 694 of 701 retail name keys. strut0 -> STRUT01, presto ->
+#   PRESTO2, keyhol -> KEYHOLE3 and wwheel -> WWHEEL2 found nothing; an earlier longer name shadows gold -> GOLD00,
+#   kepent -> KEPENT2 and post -> POST00. 693 keys resolve (686 exact, 7 prefix) to 691 entries; the 8 hand keys of
+#   EPUNCH.3D match nothing (HAND.BSI is shorter) and draw SOLID 0xFFFE (0x73E0A), white. Solid keys (high word
+#   0xFFFF, and 0xFFF0 in the hi-color mode retail runs) draw x555(low >> 1) with red high: the live fill writer
+#   0x8C094, verified, so BMT's >> 1 and channel order were right. The model and scene documents ask their companion
+#   source for the pattern itself (`ClassicModelCompanions` answers it); a prefix match and an unresolved stem raise
+#   diagnostics and a `bsiLookup` material row. UVs (u0 absolute, deltas, /16), image and frame needed no change.
+#   Battlespire SAVEn (install root, beside GAMEDATA): SAVETREE.DAT + SAVEVARS.DAT + SAVENAME.DAT +
+#     IMAGE.RAW, ALL LITTLE-ENDIAN, read by `Core/Formats/Battlespire/BattlespireSave*`. SAVETREE is a
+#     u32 0x00000100 then records back to back — u32 length (excluding itself), u8 type, a 65-byte
+#     common header (u16 pitch/yaw/roll, f32 X/Y-up/Z, u16 flags, u32 FileID, u32 RecordID, u32
+#     ParentID at +61), then a fixed body. 373,887 B = 557 records ending at 373,700 + a 187-byte
+#     trailer. ⚠⚠ WALK BY THE LENGTH WORD, NEVER BY THE TYPE: the last record has type byte 0 and is
+#     a 184-byte spell tombstone, so a type-sized walk desyncs there; the walk ends at the first ZERO
+#     length word and the trailer (zeros but for 0x02 at rel 10/27/97/104/160) is UNDECODED.
+#     ⚑ Positions are RAW BS6 units, NOT the /256 world units Bs6File callers use (-1122.0 vs POSI
+#     -1122, 125/130). Object RecordID == OBJD.IDNB (130/131) and FileID == IDFI (130/130).
+#   ⚠⚠ Header offsets are counted from the LENGTH WORD, not the type byte — measuring +37/+45 from
+#     the type byte yields a different, meaningless population (300+ non-zero, max 0xFFFFFFFF).
+#     Correctly read, +37 is non-zero on 8 of 557 (max 2,000,001,074) and +45 on 3 (max 8,707,024),
+#     both overshooting the 1,169,900 clock, so NEITHER is a clock value. ⛔ 8,707,024 is +45's
+#     maximum ALONE; it was quoted as the pair's for two rounds.
+#   ⚠⚠ A Player body and a Monster body are NOT interchangeable at the tail: `+803` (SAVEVARID =
+#     StaticEnemy ordinal + 1, 0 = none) is a MONSTER field — 97/97 monsters hold 0..56, the player
+#     holds 0xED07ED00. `BattlespireSaveCharacter` takes a `BattlespireSaveCharacterKind`.
+#   ⚠ ParentID does NOT all resolve, and "resolves to a record" is a WEAK test (Objects with IDNB 0
+#     and 1 exist, so the sentinels resolve by accident). Taxonomy over 557: 1 = on the map 262,
+#     another record 258, player 0xC350 9, 0 on THREE (Player, Options AND one Item), DANGLING 25 —
+#     20 Monsters at 0x12715 (a DYNAMIC id no record carries) and 5 Items at BS6 ids. 532/557.
+#   ⚠ Item names take THREE forms against UESP's ItemList, 275 + 31 + 17 = 323: equal outright,
+#     the SINGULAR of a plural entry (Greave/Greaves, Gauntlet/Gauntlets, Pauldron/Pauldrons,
+#     Boot/Boots — 31 records), or id 19 Clothes named by BSI sub-type. ⚑ ITEM ids resolve through
+#     that list; `BattlespireItemTable` is the ENCHANTMENT oracle (TXT.BSA, 105/105 by id AND name).
+#   ⚠⚠ SAVEVARS' 534-word region at 2,355 is NOT 534 log timestamps — the non-zero words are exactly
+#     indices 0-4 (1,166,615 / 1,146,280 / 1,146,280 / 1,117,955 / 1,120,830) and a quartet at 16-19
+#     (1,169,900 / 127 / 127 / 0x271000; 2,560,000 is PAST the clock). ⛔ The five are UNORDERED
+#     (index 3 < index 4) — "descending, newest first" is refuted by its own numbers. The reader
+#     takes the leading non-zero run BOUNDED AT 16 SLOTS: unbounded, the run reaches the quartet on
+#     any save whose slots 5..15 are written, and this fixture's zeros there are the ONLY thing that
+#     stops it — a guarantee that holds by data is not a guarantee. ⚠ The bound is a CHOICE, the
+#     boundary is OPEN, and `LogTimestampWords` hands back all 534 raw.
+#     ⚑ What discriminates the SAVEVARS block layout is NOT the tiling (fixed sizes tile for any
+#     partition summing to 34,805) but each count word equalling its block's populated slots —
+#     21/56/7/0/3/26, 6/6 — plus the ids resolving in the tree and the level BS6.
+#   ⛔⚠⚠ SAVEVARS opens with the player body and bytes 0..790 match byte for byte, but that does NOT
+#     settle UESP's 787 against 791: body bytes 743..790 are ZERO and SAVEVARS 791..1050 is a zero
+#     gap, so any copy length in 743..1,051 is identical here. OPEN, not refuted.
+#   ⚑ IMAGE.RAW is 80x50 LE u16 x555 (R bits 10-14) — the VESA 15-bit mode PATCH.TXT names. ⛔ Do NOT
+#     reuse BsiFile's HICL expansion (>>11, >>6, >>1): pixel 0x10A4 reads (4,5,4) under x555 and
+#     (2,2,18) under HICL; bit 0 is set on 1,804/4,000 pixels and bit 15 on none. RGB565 is refuted
+#     by channel correlation (0.06/0.25 vs 0.88/0.89). ⚠⚠ Correlation is SYMMETRIC and cannot
+#     separate RGB from BGR, and ⛔ the HUD strip CANNOT either — counted, rows 44..49 are B>R on
+#     52/37/41/39/51/53 vs R>B on 6/23/22/27/16/12, and a BGR render makes the HUD BEZELS brass, so
+#     "the HUD is brass" selects BGR. What settles it is the SCENE: ΣR 21,750 vs ΣB 14,522, R>B on
+#     2,913 pixels vs 273, floor row 35 R>B 76/80 and B>R 0, and the brightest pixel (75,3) =
+#     (31,31,14), a warm lamp BGR turns cyan over a floor it turns blue.
+#   ⛔ Daggerfall Unity's SaveTree framing is REFUTED for Battlespire: this file's version word is
+#     0x100 where DFU demands 0x126, and read DFU's way the first "record" at 0x13 has length 0, so
+#     a length-driven walk dies on its own first record. Only the record ENVELOPE and most type
+#     codes are shared XnGine lineage. ⚠ "and the next a length of 655,556,608" was an invented
+#     illustration — that dword lives at offset 35 and follows from no step the framing takes.
+```
+
+## Notes that followed `classic map` in the command list
+
+```text
+#   Battlespire (pass the install root or GAMEDATA) synthesizes BMSH (2,640 meshes: 3D.BSA minus
+#   its 5 non-mesh strays, plus 245 loose .3D), BTXT (254 TXT.BSA entries) and BLVL (45 BS6 levels:
+#   mesh list/placement/light/flat counts, bounds, most-placed meshes) — 2,939 records.
+```
