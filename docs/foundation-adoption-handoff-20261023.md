@@ -291,3 +291,28 @@ This is CLI capture and selected source-binding acceptance, not complete world,
 GUI or original-game visual equivalence. Current clean consumer integration,
 Full publish/diagnostics, Linux and remaining fidelity gates retain their own
 open status. Both inherited paths and peer documentation remain preserved.
+
+## November 11, 2026: Fallout 76 terrain selection and CLI reporting
+
+The frozen 26-path terrain package A is integrated unchanged, consuming canonical
+Shared `0a91f0be3b2a1b50628748b193af70395e1e3ef6`. It adds bounded H2 terrain
+selection, coarser BTD patches and optional `world lod --terrain` reporting.
+Existing output without `--terrain` remains unchanged.
+
+One locked Fast portable build passes with 97 warnings, zero errors (8m20.56s).
+All 136 test executions / 135 distinct cases pass without skips: fixture 1,
+terrain/CLI 67, existing behavior 36, image/export consumers 10, original terrain
+17 and original object selection 5. The Windows application build passes with
+48 warnings, zero errors (18m27.35s); source and compiled-copy guards pass with
+no MSB3026. Evidence: [FO76 terrain A](../TestOutput/resume-fo76-terrain-a-20261111/).
+The test admission used 2 GiB managed heap / 4 GiB commit headroom; Windows used
+3 GiB / 4.5 GiB, both with one node and the unchanged 1 GiB physical floor.
+Only waiting wrappers were retired before these workloads started; no failed
+compiler attempt or repeated passed test phase is hidden by those adjustments.
+
+This accepts selection, patch construction and reporting, not native terrain
+rendering or original-game visual parity. The H2 level mapping and Fallout 4
+split rule remain inferred for Fallout 76. Edge clamping, two stray fold-end
+triangles, distant water, fade and shadows retain their recorded limitations.
+Native world view package B is separate. The three inherited AGENTS, actor-speech
+and failed L1 Blender-count paths remain byte-exact and outside this commit.

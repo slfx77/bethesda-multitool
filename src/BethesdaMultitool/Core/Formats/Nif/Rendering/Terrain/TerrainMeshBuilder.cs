@@ -72,9 +72,10 @@ internal static class TerrainMeshBuilder
     ///     New Vegas FO3NV-A4, Skyrim SK-A4-colors, Oblivion OB-A3; read and emulated, independently verified). A VCLR
     ///     colour packs alpha 255, as the loaders store (r, g, b) / 255 with alpha 1.0, so the alpha tells the two apart.
     ///     What the engine's land shader does with that alpha is unread; BMT's terrain shaders read RGB only, so no pixel
-    ///     changes. Other games' value is unread too and takes the same form.
+    ///     changes. Other games' value is unread too and takes the same form. Internal so the Fallout 76 terrain LOD
+    ///     patches (<c>TerrainLodPatchBuilder</c>, which carries no vertex colors) write the same value.
     /// </summary>
-    private const uint UntintedWithoutVclr = 0x00FFFFFF;
+    internal const uint UntintedWithoutVclr = 0x00FFFFFF;
 
     /// <summary>Vertex count for an <paramref name="gridSize" />×<paramref name="gridSize" /> cell mesh.</summary>
     public static int VertexCountFor(int gridSize)
@@ -296,7 +297,12 @@ internal static class TerrainMeshBuilder
         }
     }
 
-    private static Vector3 ComputeNormal(float[,] heights, int i, int j, float spacing, int n)
+    /// <summary>
+    ///     The normal of grid vertex (<paramref name="i" />, <paramref name="j" />) of <paramref name="heights" />
+    ///     (indexed <c>[j, i]</c>, row 0 south): central differences inside, one-sided at the grid's edges. Internal for
+    ///     <c>TerrainLodPatchBuilder</c>, which calls it on the interior vertices of a terrain LOD patch only.
+    /// </summary>
+    internal static Vector3 ComputeNormal(float[,] heights, int i, int j, float spacing, int n)
     {
         var lastIndex = n - 1;
         // Central differences in cell-local units, falling back to forward/backward at edges.
