@@ -29,9 +29,10 @@ world preview <plugin> -w <world> --x X --y Y -o <new.png>  # Windowless CPU 2D 
                                        #   file only. Exit 0, 1 (bad argument, no .lod, a block not read), 130 canceled.
                                        #   --terrain (`76cdbf5a5`; needs --x and --y): also the Fallout 76 distant
                                        #   terrain ring from the loose Terrain\<world>.btd beside the archive that holds
-                                       #   the .lod, at that cell's center (Fallout 4's terrain split, Inferred; node L
-                                       #   draws BTD level log2(L) - 1, Inferred, Open; every BTD cell of the near
-                                       #   square counts as full resolution); JSON schema bmt.world-lod/2 (/1 without
+                                       #   the .lod, at that cell's center (BMT's own ring: Fallout 4's terrain split
+                                       #   and node L drawing BTD level log2(L) - 1; NOT the game's method, which is a
+                                       #   clipmap: fallout4-fallout76.md; every BTD cell of the near square counts as
+                                       #   full resolution); JSON schema bmt.world-lod/2 (/1 without
                                        #   --terrain). --radius-cells 4..195 (default 16) needs --terrain. Exit 1 also:
                                        #   no .btd, a Starfield .btd, a .lod level above L32.
 ```
