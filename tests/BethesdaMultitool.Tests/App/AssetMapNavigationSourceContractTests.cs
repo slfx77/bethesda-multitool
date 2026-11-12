@@ -170,6 +170,33 @@ public sealed class AssetMapNavigationSourceContractTests
     }
 
     /// <summary>
+    ///     Under the map card the pane says only that there is no 3D preview: an Arena level outside an installed game
+    ///     whose 3D preview cannot be built shows the card, the short line under it, and the reader's reason in the log
+    ///     (the owner's note of 2026-11-11: the reasons shown in the pane have tended to be too long). ⛔ Control: every
+    ///     other file keeps the full sentence with its reason on the status line; the reason is computed once, before
+    ///     the branch, so the log and the line cannot disagree; and the short line is written only for the file the
+    ///     card is showing.
+    /// </summary>
+    [Fact]
+    public void UnderTheCard_AFailed3DPreviewShowsTheShortLineAndLogsTheReason()
+    {
+        var tab = SourceContract.ReadAppSource("AssetBrowserTab.xaml.cs");
+        var show = SourceContract.Extract(tab, "private void ShowMeshOrLevel(AssetNode node)", "\n    }\n");
+        var failed = SourceContract.Extract(show, "if (scene is null)", "return;");
+
+        SourceContract.AssertOrder(failed, "HideMesh();", "ShowNoPreview(node);",
+            "var reason = prepared.Warning ?? Strings.Get(\"AssetPreview_NoModelGeometry\");",
+            "if (_mapCardShown && ReferenceEquals(node, _previewNode))",
+            "RuntimeLocalization.SetText(AssetPreviewStatusText, \"AssetMapCard_NoModelPreview\");",
+            "Logger.Instance.Info(\"[AssetBrowser] {0} has no 3D preview: {1}\", node.Name, reason);",
+            "else",
+            "RuntimeLocalization.SetText(AssetPreviewStatusText, \"AssetPreview_ModelUnavailable\", node.Name,",
+            "reason);");
+        Assert.Equal(1, SourceContract.CountOccurrences(show, "\"AssetPreview_ModelUnavailable\""));
+        Assert.Equal(1, SourceContract.CountOccurrences(show, "\"AssetMapCard_NoModelPreview\""));
+    }
+
+    /// <summary>
     ///     Outside an installed game the classic 2D pane's load decides a file's card (the owner's rule of 2026-10-27).
     ///     ShowLevel2D starts the load for every map file while the world viewer does not show the source: the world
     ///     viewer's exit and the not-a-map exit are the only ways out before it, and the load runs under no condition.

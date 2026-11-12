@@ -39,7 +39,10 @@ internal readonly record struct CaptureSceneCensus(
     int ReferenceSubmeshDraws,
     int ReferenceMeshMissing,
     int TerrainDraws,
-    int WaterDraws)
+    int WaterDraws,
+    // Pending-work term of the Fallout 76 distant terrain lane, appended last with a default so
+    // every existing construction binds unchanged. Zero whenever the lane is disabled (null stats).
+    int TerrainLodPatchesPending = 0)
 {
     // Stable telemetry code shared with ReferenceRenderer12.BatchReuseBlocker.FrameCeiling. Keep
     // this here so the capture gate can recognize the expected maintenance sweep without taking a
@@ -56,7 +59,8 @@ internal readonly record struct CaptureSceneCensus(
         && TexturePendingUploads == 0 && TexturesWithheld == 0
         && TerrainUploads == 0 && TerrainTextureActiveResolves == 0
         && TerrainTextureResolves == 0 && TerrainTextureUploads == 0
-        && TerrainDrawsTruncated == 0;
+        && TerrainDrawsTruncated == 0
+        && TerrainLodPatchesPending == 0;
 
     /// <summary>
     ///     True when the frame is clean, or when its only pending-work term is the expected
@@ -75,9 +79,13 @@ internal readonly record struct CaptureSceneCensus(
     /// <summary>
     ///     Builds the census from the layers rendered this frame. A null stats parameter means that
     ///     layer is disabled — it contributes nothing (same contract as
-    ///     <see cref="StreamingQuiescence.IsQuiesced" />).
+    ///     <see cref="StreamingQuiescence.IsQuiesced" />). <paramref name="terrainLod" /> is the
+    ///     Fallout 76 distant terrain lane's stats, null when that lane did not draw this frame; it
+    ///     supplies <see cref="TerrainLodPatchesPending" /> and adds its skipped draws to
+    ///     <see cref="TerrainDrawsTruncated" /> (a skipped lane draw is a missing patch on screen).
     /// </summary>
-    public static CaptureSceneCensus From(WorldRenderStats? references, WorldRenderStats? terrain)
+    public static CaptureSceneCensus From(
+        WorldRenderStats? references, WorldRenderStats? terrain, WorldRenderStats? terrainLod = null)
     {
         return new CaptureSceneCensus(
             references?.ReferenceBatchBuildInProgress ?? false,
@@ -95,13 +103,14 @@ internal readonly record struct CaptureSceneCensus(
             terrain?.TextureActiveResolves ?? 0,
             terrain?.TexturePendingResolves ?? 0,
             terrain?.TexturePendingUploads ?? 0,
-            terrain?.TerrainDrawsTruncated ?? 0,
+            (terrain?.TerrainDrawsTruncated ?? 0) + (terrainLod?.TerrainDrawsTruncated ?? 0),
             references?.ReferenceInstances ?? 0,
             references?.ReferenceDrawn ?? 0,
             references?.ReferenceSubmeshDraws ?? 0,
             references?.ReferenceMeshMissing ?? 0,
             terrain?.TerrainDraws ?? 0,
-            (references ?? terrain)?.WaterDraws ?? 0);
+            (references ?? terrain)?.WaterDraws ?? 0,
+            terrainLod?.TerrainLodPatchesPending ?? 0);
     }
 
     /// <summary>
@@ -142,6 +151,7 @@ internal readonly record struct CaptureSceneCensus(
         Pending(nameof(TerrainTextureResolves), TerrainTextureResolves);
         Pending(nameof(TerrainTextureUploads), TerrainTextureUploads);
         Pending(nameof(TerrainDrawsTruncated), TerrainDrawsTruncated);
+        Pending(nameof(TerrainLodPatchesPending), TerrainLodPatchesPending);
 
         void Moved(string name, int now, int was)
         {

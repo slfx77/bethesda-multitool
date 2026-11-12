@@ -399,25 +399,32 @@ public sealed class FnvTerrainNormalMapTests
             normalResolver,
             StringComparison.Ordinal);
 
+        // FO76-TERRLOD 4.12: the slot routing and the BC5 masks moved, unchanged apart from the resolver now being a
+        // parameter, into the helper both terrain renderers share; the near renderer hands it its own resolver.
+        var bindings = SourceContract.ReadSource(
+            "src", "BethesdaMultitool", "Core", "Formats", "Nif", "Rendering", "D3D12",
+            "TerrainDrawBindings12.cs");
+        Assert.Equal(2, SourceContract.CountOccurrences(renderer, "TerrainDrawBindings12.ResolveSlotTextureIndices("));
+        Assert.Equal(2, SourceContract.CountOccurrences(renderer, "_textureResolver, "));
         var slotRouting = Slice(
-            renderer,
-            "private TerrainTextureIndices ResolveSlotTextureIndices(",
-            "private long StartTiming()");
+            bindings,
+            "internal static TerrainTextureIndices ResolveSlotTextureIndices(",
+            "internal static uint BuildNormalBc5Mask(");
         Assert.Contains(
             "for (var slot = 0; slot < CellTerrainTextureSet.MaxSlots; slot++)",
             slotRouting,
             StringComparison.Ordinal);
         Assert.Equal(2,
             slotRouting.Split("indices.NormalIndex[slot] =").Length - 1);
-        Assert.Contains("? _textureResolver.ResolveLandscapeNormal(set!.SlotFormIds[slot])", slotRouting,
+        Assert.Contains("? textureResolver.ResolveLandscapeNormal(set!.SlotFormIds[slot])", slotRouting,
             StringComparison.Ordinal);
-        Assert.Contains(": _textureResolver.EngineDefaultNormal;", slotRouting, StringComparison.Ordinal);
+        Assert.Contains(": textureResolver.EngineDefaultNormal;", slotRouting, StringComparison.Ordinal);
         Assert.Contains("indices.NormalIndex[slot] = normalEntry?.BindlessIndex ?? uint.MaxValue;",
             slotRouting,
             StringComparison.Ordinal);
         Assert.Contains("normalTextureEntries![slot] = normalEntry;", slotRouting,
             StringComparison.Ordinal);
-        Assert.Contains("normalTextureEntries = _textureResolver.LandscapeNormalMappingEnabled",
+        Assert.Contains("normalTextureEntries = textureResolver.LandscapeNormalMappingEnabled",
             slotRouting,
             StringComparison.Ordinal);
         Assert.Contains("indices.NormalIndex[slot] = uint.MaxValue;", slotRouting,
@@ -428,7 +435,7 @@ public sealed class FnvTerrainNormalMapTests
             StringComparison.Ordinal);
         Assert.Contains("BuildNormalBc5SignedMask(entry.NormalTextureEntries)", drawCell,
             StringComparison.Ordinal);
-        var decodeMask = Slice(renderer, "private static uint BuildNormalBc5Mask(", "private long StartTiming()");
+        var decodeMask = Slice(bindings, "internal static uint BuildNormalBc5Mask(", "#endif");
         Assert.Contains(
             "normalTextureEntries[slot]?.NormalDecodeMode == GpuNormalDecodeMode.Bc5ReconstructZ",
             decodeMask,

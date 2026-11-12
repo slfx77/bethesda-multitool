@@ -95,6 +95,52 @@ public sealed class StreamingQuiescenceTests
     }
 
     [Fact]
+    public void TerrainLodPendingPatches_BreakBothModes_DisabledLaneImposesNothing()
+    {
+        // The Fallout 76 distant terrain lane: a planned patch not yet resident keeps a capture
+        // waiting, exactly as a near terrain upload does, in loose and strict mode alike.
+        var lod = Quiet();
+        lod.TerrainLodPatchesPending = 1;
+        Assert.False(StreamingQuiescence.IsQuiesced(Quiet(), Quiet(), false, lod));
+        Assert.False(StreamingQuiescence.IsQuiesced(Quiet(), Quiet(), true, lod));
+        Assert.False(StreamingQuiescence.IsQuiesced(null, null, true, terrainLod: lod));
+
+        // Near miss: null = the lane did not draw this frame (every other game, a projection mode,
+        // terrain hidden); its retained stats are stale and impose nothing, as before.
+        Assert.True(StreamingQuiescence.IsQuiesced(Quiet(), Quiet(), false, null));
+        Assert.True(StreamingQuiescence.IsQuiesced(Quiet(), Quiet(), true, terrainLod: null));
+
+        // The near terrain slot keeps today's rule: only NewUploads gates there.
+        Assert.True(StreamingQuiescence.IsQuiesced(Quiet(), lod, true));
+    }
+
+    [Fact]
+    public void TerrainLodUploads_BreakBothModes_QuietLaneQuiesces()
+    {
+        var lod = Quiet();
+        lod.NewUploads = 2;
+        Assert.False(StreamingQuiescence.IsQuiesced(Quiet(), Quiet(), false, lod));
+        Assert.False(StreamingQuiescence.IsQuiesced(Quiet(), Quiet(), true, lod));
+
+        Assert.True(StreamingQuiescence.IsQuiesced(Quiet(), Quiet(), false, Quiet()));
+        Assert.True(StreamingQuiescence.IsQuiesced(Quiet(), Quiet(), true, Quiet()));
+    }
+
+    [Fact]
+    public void TerrainLodTruncatedDraws_BreakBothModes_NearSlotKeepsItsRule()
+    {
+        // A lane frame that skipped patches for lack of ring space is missing ground on screen: the
+        // gate must not settle on it (near miss: the lane's truncation ignored).
+        var lod = Quiet();
+        lod.TerrainDrawsTruncated = 1;
+        Assert.False(StreamingQuiescence.IsQuiesced(Quiet(), Quiet(), false, lod));
+        Assert.False(StreamingQuiescence.IsQuiesced(Quiet(), Quiet(), true, lod));
+
+        // The near terrain slot keeps today's rule (its truncation is a census term, not a gate term).
+        Assert.True(StreamingQuiescence.IsQuiesced(Quiet(), lod, true));
+    }
+
+    [Fact]
     public async Task PollAsync_ImmediatelyQuiesced_ReturnsTrueWithoutDelay()
     {
         var calls = 0;

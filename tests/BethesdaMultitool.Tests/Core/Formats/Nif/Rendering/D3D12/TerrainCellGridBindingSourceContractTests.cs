@@ -22,6 +22,10 @@ public sealed class TerrainCellGridBindingSourceContractTests
     private static string Renderer => SourceContract.ReadSource(
         "src", "BethesdaMultitool", "Core", "Formats", "Nif", "Rendering", "D3D12", "TerrainRenderer12.cs");
 
+    // FO76-TERRLOD 4.12: the grid binding moved, unchanged, into the helper both terrain renderers share.
+    private static string Bindings => SourceContract.ReadSource(
+        "src", "BethesdaMultitool", "Core", "Formats", "Nif", "Rendering", "D3D12", "TerrainDrawBindings12.cs");
+
     [Fact]
     public void Every_pass_that_binds_a_cells_geometry_also_binds_its_grid()
     {
@@ -32,6 +36,9 @@ public sealed class TerrainCellGridBindingSourceContractTests
 
         Assert.True(geometryBinds >= 3, $"expected at least the colour/shadow/mirror passes, found {geometryBinds}");
         Assert.Equal(geometryBinds, gridBinds);
+        // Every one of them is the shared helper's, not a private copy that could drift from it.
+        Assert.Equal(gridBinds, SourceContract.CountOccurrences(source, "TerrainDrawBindings12.BindCellGrid(cmd, entry)"));
+        Assert.DoesNotContain("void BindCellGrid(", source, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -40,7 +47,7 @@ public sealed class TerrainCellGridBindingSourceContractTests
         // The shadow and depth-only passes deliberately bind no per-cell CB — a ring allocation per
         // cell per cascade was the streaming pressure that path was written to avoid. Root constants
         // are what let the grid reach those passes without reintroducing it.
-        var source = Renderer;
+        var source = Bindings;
 
         Assert.Contains("SetGraphicsRoot32BitConstants(GpuRootSignature12.Slots.TerrainCellGridConstants",
             source, StringComparison.Ordinal);

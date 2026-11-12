@@ -198,6 +198,72 @@ public sealed class CaptureSceneCensusTests
     }
 
     [Fact]
+    public void TerrainLodPendingPatches_AreDirty_Named_AndChangeTheCensus()
+    {
+        // The Fallout 76 distant terrain lane: a planned patch not yet resident is pending work.
+        var lod = new WorldRenderStats { TerrainLodPatchesPending = 1 };
+
+        var census = CaptureSceneCensus.From(CleanRefs(), CleanTerrain(), lod);
+
+        Assert.Equal(1, census.TerrainLodPatchesPending);
+        Assert.False(census.IsClean);
+        Assert.NotEqual(CaptureSceneCensus.From(CleanRefs(), CleanTerrain()), census);
+        Assert.Equal("TerrainLodPatchesPending=1", census.DescribeDirt(census));
+    }
+
+    [Fact]
+    public void TerrainLodTruncatedDraws_AreDirty_AndAddToTheTerrainTerm()
+    {
+        // A lane draw skipped for lack of ring space is a missing patch on screen, as a truncated
+        // near draw is a missing cell: it joins TerrainDrawsTruncated. Near miss: the lane's
+        // truncation ignored (clean), or replacing the near term instead of adding to it (2, not 3).
+        var terrain = CleanTerrain();
+        terrain.TerrainDrawsTruncated = 1;
+        var lod = new WorldRenderStats { TerrainDrawsTruncated = 2 };
+
+        var laneOnly = CaptureSceneCensus.From(CleanRefs(), CleanTerrain(), lod);
+        Assert.Equal(2, laneOnly.TerrainDrawsTruncated);
+        Assert.False(laneOnly.IsClean);
+        Assert.Equal("TerrainDrawsTruncated=2", laneOnly.DescribeDirt(laneOnly));
+
+        Assert.Equal(3, CaptureSceneCensus.From(CleanRefs(), terrain, lod).TerrainDrawsTruncated);
+        Assert.Equal(1, CaptureSceneCensus.From(CleanRefs(), terrain, null).TerrainDrawsTruncated);
+    }
+
+    [Fact]
+    public void TerrainLodPendingPatches_AreNotHiddenByFrameCeilingMaintenance()
+    {
+        var refs = CleanRefs();
+        refs.ReferenceBatchBuildInProgress = true;
+        refs.ReferenceBatchBuildTrigger = CaptureSceneCensus.FrameCeilingBatchBuildTriggerCode;
+        var lod = new WorldRenderStats { TerrainLodPatchesPending = 2 };
+
+        Assert.True(CaptureSceneCensus.From(refs, CleanTerrain())
+            .IsCleanOrFrameCeilingMaintenance(refs.ReferenceBatchBuildTrigger));
+        Assert.False(CaptureSceneCensus.From(refs, CleanTerrain(), lod)
+            .IsCleanOrFrameCeilingMaintenance(refs.ReferenceBatchBuildTrigger));
+    }
+
+    [Fact]
+    public void DisabledTerrainLodLane_LeavesTheCensusAsBefore()
+    {
+        // Near miss of the two tests above: null = the lane did not draw this frame (every other
+        // game, a projection mode, terrain hidden). It must leave the census exactly as before.
+        var before = CaptureSceneCensus.From(CleanRefs(), CleanTerrain());
+        var disabled = CaptureSceneCensus.From(CleanRefs(), CleanTerrain(), null);
+
+        Assert.True(disabled.IsClean);
+        Assert.Equal(0, disabled.TerrainLodPatchesPending);
+        Assert.Equal(before, disabled);
+        Assert.Equal(string.Empty, disabled.DescribeDirt(before));
+
+        // The census carries the lane's pending patches only: its uploads gate through
+        // StreamingQuiescence.IsQuiesced, so a lane with nothing pending leaves the census unchanged.
+        var uploading = new WorldRenderStats { NewUploads = 3 };
+        Assert.Equal(before, CaptureSceneCensus.From(CleanRefs(), CleanTerrain(), uploading));
+    }
+
+    [Fact]
     public void DisabledReferenceLayer_ContributesNothingEvenWhenRetainedStatsAreDirty()
     {
         var retained = CleanRefs();

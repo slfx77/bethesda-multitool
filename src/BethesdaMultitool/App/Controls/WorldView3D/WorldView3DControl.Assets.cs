@@ -7,6 +7,21 @@ public sealed partial class WorldView3DControl
     private WorldAssetBinding? _assetBinding;
     private long _boundAssetRevision = -1;
 
+    // The Fallout 76 distant terrain lane (FO76-TERRLOD 4.11, 4.13): created in RebuildAssetPipelines only when the
+    // loaded game is Fallout 76, so it is null for every other game and every hook that reads it takes today's path.
+    // Loaded per exterior world in TryBuildCellGrid (WorldView3DControl.Cells.cs) from the loose BTD and the world's
+    // .lod, unloaded for interiors.
+    private BethesdaMultitool.Core.Formats.Nif.Rendering.D3D12.TerrainLodRenderer12? _terrainLod;
+
+    // The world's object LOD index (its .lod grid), opened beside the lane for Fallout 76 exterior worlds only and
+    // disposed on every rebuild; FO76-OBJLOD package C is to reuse it instead of opening its own (9.1).
+    private BethesdaMultitool.Core.WorldData.ObjectLod.ObjectLodArchiveIndex? _objectLodIndex;
+
+    // True when the last live frame updated and drew the lane (a perspective frame with terrain shown and the lane
+    // loaded). Projection frames leave the lane's LastStats and drawn set as the last perspective frame left them, so
+    // the capture, the capture gate, the census and the HUD read the lane only while this holds.
+    private bool _terrainLodLiveFrameDrawn;
+
     private void BindAssetSources(WorldViewData data) =>
         _assetBinding = new WorldAssetBinding(data, action => DispatcherQueue.TryEnqueue(() => action()),
             RefreshResidentAssets);
@@ -58,6 +73,12 @@ public sealed partial class WorldView3DControl
         }
         _commandRecorder12?.WaitForGpuIdle();
         DisposeReferencePipeline();
+        // The distant terrain borrows the near terrain's texture resolver: it goes first.
+        _terrainLod?.Dispose();
+        _terrainLod = null;
+        _terrainLodLiveFrameDrawn = false;
+        _objectLodIndex?.Dispose();
+        _objectLodIndex = null;
         _terrain?.Dispose();
         _terrain = null;
         _textureResolver12?.Dispose();
@@ -117,6 +138,29 @@ public sealed partial class WorldView3DControl
                 _terrain = null;
                 _textureResolver12?.Dispose();
                 _textureResolver12 = null;
+            }
+
+            // Fallout 76 alone gets the distant terrain lane (FO76-TERRLOD T9), right after the near terrain and with
+            // the same seven borrowed objects, its texture resolver included. Its own try: a failure leaves the near
+            // terrain drawing as today.
+            if (_data.Game == BethesdaMultitool.Core.Games.BethesdaGame.Fallout76 &&
+                _terrain is not null && _textureResolver12 is not null)
+            {
+                try
+                {
+                    var terrainLod12 = new BethesdaMultitool.Core.Formats.Nif.Rendering.D3D12.TerrainLodRenderer12(
+                        _gpu12, _commandRecorder12!, _ringBuffer12!, _rootSignature12!,
+                        _cbvSrvUavHeap12!, _deletionQueue12!,
+                        _textureResolver12);
+                    terrainLod12.SetDebugModes(_showTerrainTextures, _showVertexColors);
+                    terrainLod12.DetailedProfilingEnabled = _profileLogging;
+                    _terrainLod = terrainLod12;
+                }
+                catch (Exception ex)
+                {
+                    Log.Warn("WorldView3DControl: distant terrain pipeline init failed: {0}", ex.Message);
+                    _terrainLod = null;
+                }
             }
 
             TryInitReferencePipeline(snapshot.Sources);

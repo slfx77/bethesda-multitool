@@ -61,8 +61,9 @@ public sealed class LocalizedTextValueTests
 
     /// <summary>
     ///     The map card, its Open in Map Viewer button, the status row's compact button and the gallery menu item: each is
-    ///     authored, without an em or en dash, and formats with the arguments the pane passes. ⛔ Control: the retired BoS
-    ///     level preview's status texts left the catalog.
+    ///     authored, without an em or en dash, and formats with the arguments the pane passes; the short line under the
+    ///     card (no 3D preview) takes none, so a placeholder in it throws here. ⛔ Control: the retired BoS level
+    ///     preview's status texts left the catalog.
     /// </summary>
     /// <param name="key">The resource key.</param>
     /// <param name="arguments">How many format arguments the pane passes.</param>
@@ -70,6 +71,7 @@ public sealed class LocalizedTextValueTests
     [InlineData("AssetMapCard_Opens", 1)]
     [InlineData("AssetMapCard_Unavailable", 2)]
     [InlineData("AssetMapCard_UnavailableNoReason", 1)]
+    [InlineData("AssetMapCard_NoModelPreview", 0)]
     [InlineData("AssetPreview_OpenInMaps.Content", 0)]
     [InlineData("AssetPreview_OpenInMaps.AutomationProperties.HelpText", 0)]
     [InlineData("AssetPreview_OpenInMaps.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip", 0)]

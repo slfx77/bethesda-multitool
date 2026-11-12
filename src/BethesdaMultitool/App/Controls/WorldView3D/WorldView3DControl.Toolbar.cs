@@ -394,6 +394,7 @@ public sealed partial class WorldView3DControl
         if (_initializing) return;
         _showTerrainTextures = TerrainTexturesToggle.IsChecked == true;
         _terrain?.SetDebugModes(_showTerrainTextures, _showVertexColors);
+        _terrainLod?.SetDebugModes(_showTerrainTextures, _showVertexColors);
     }
 
     private void VertexColorsToggle_Changed(object sender, RoutedEventArgs e)
@@ -401,6 +402,7 @@ public sealed partial class WorldView3DControl
         if (_initializing) return;
         _showVertexColors = VertexColorsToggle.IsChecked == true;
         _terrain?.SetDebugModes(_showTerrainTextures, _showVertexColors);
+        _terrainLod?.SetDebugModes(_showTerrainTextures, _showVertexColors);
     }
 
     private void RefsToggle_Changed(object sender, RoutedEventArgs e)

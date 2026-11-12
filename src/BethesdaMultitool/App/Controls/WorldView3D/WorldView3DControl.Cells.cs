@@ -142,6 +142,7 @@ public sealed partial class WorldView3DControl
         _worldZExtent = ComputeGridZExtent(cellList);
         if (_worldZExtent is { } zext) _cellGrid?.SetWorldZExtent(zext.zMin, zext.zMax);
         _terrain?.LoadData(_cellGridLookup, _spatialIndex, _data.RenderCache);
+        LoadDistantTerrain(_data, activeWorldspace?.EditorId);
         _water?.SetGame(_data.Game);
         BindOblivionDisplacementDiagnostic();
         _water?.SetFnvWaterMaterialCatalog(ResolveFnvWaterMaterialCatalog());
@@ -176,6 +177,92 @@ public sealed partial class WorldView3DControl
             _collisionDebug.XespDisabledRefs = _data.XespDisabledRefs;
             _collisionDebug.DayNightStates = _dayNightStates;
         }
+    }
+
+    /// <summary>
+    ///     Loads the Fallout 76 distant terrain lane for the exterior world just built (FO76-TERRLOD 4.13, T9), after the
+    ///     near terrain loaded the same grid. The lane exists only for Fallout 76 (WorldView3DControl.Assets.cs), so for
+    ///     every other game this returns at once and opens nothing. It needs the world's loose
+    ///     <c>Data\Terrain\&lt;EditorID&gt;.btd</c>, found the way the near terrain's injector finds it (the Data folder
+    ///     is the plugin's own folder, <c>BtdTerrainInjector.LooseBtdPath</c>), and the
+    ///     world's <c>.lod</c> grid from its mesh archives; without both the lane is unloaded and the reason is logged once
+    ///     for this load. Stated limit: the grid is read through <c>ObjectLodArchiveIndex.Open</c>, which returns null when
+    ///     the <c>.lod</c> reads but no aligned object LOD block exists, so a world with a BTD and a <c>.lod</c> but no
+    ///     object LOD blocks gets no distant terrain (as <c>world lod --terrain</c>); the index keeps its archive readers
+    ///     open for the world's life and is reopened after every interior. The near terrain's cells decide where the LOD
+    ///     folds: a cell counts as full resolution when it
+    ///     has a CELL record the near terrain has not found unusable (T3, O-5).
+    /// </summary>
+    /// <param name="data">The loaded data.</param>
+    /// <param name="worldEditorId">The selected exterior world's EditorID; null for the unlinked exterior.</param>
+    private void LoadDistantTerrain(WorldViewData data, string? worldEditorId)
+    {
+        if (_terrainLod is not { } terrainLod)
+        {
+            return;
+        }
+
+        _objectLodIndex?.Dispose();
+        _objectLodIndex = null;
+        var terrain = _terrain;
+        var cellGridLookup = _cellGridLookup;
+        string? btdPath = null;
+        string? absence;
+        if (terrain is null || cellGridLookup is null)
+        {
+            absence = "the near terrain is not loaded";
+        }
+        else if (string.IsNullOrEmpty(worldEditorId))
+        {
+            absence = "the worldspace has no EditorID";
+        }
+        else if (data.SourceFilePath is not { Length: > 0 } sourceFilePath ||
+                 Path.GetDirectoryName(Path.GetFullPath(sourceFilePath)) is not { } dataDirectory)
+        {
+            absence = "the plugin has no folder";
+        }
+        else
+        {
+            btdPath = Core.Formats.Esm.Land.BtdTerrainInjector.LooseBtdPath(dataDirectory, worldEditorId);
+            if (!File.Exists(btdPath))
+            {
+                absence = "no terrain file " + btdPath;
+            }
+            else
+            {
+                try
+                {
+                    _objectLodIndex = Core.WorldData.ObjectLod.ObjectLodArchiveIndex.Open(
+                        data.AssetSnapshot.Sources.MeshesBsaPaths, worldEditorId, out absence);
+                }
+                catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException)
+                {
+                    absence = "the object LOD archives could not be read: " + ex.Message;
+                }
+            }
+        }
+
+        if (_objectLodIndex is { } index && btdPath is not null && terrain is not null && cellGridLookup is not null)
+        {
+            terrainLod.LoadWorld(btdPath, index.Settings,
+                (x, y) => cellGridLookup.ContainsKey((x, y)) && !terrain.IsCellKnownUnusable(x, y));
+            return;
+        }
+
+        terrainLod.Unload();
+        Log.Info("WorldView3DControl: no distant terrain for worldspace '{0}': {1}.",
+            worldEditorId ?? "(unlinked exterior)", absence ?? "the object LOD index did not open");
+    }
+
+    /// <summary>
+    ///     Unloads the distant terrain lane and closes the world's object LOD index (interiors, FO76-TERRLOD T9). A no-op
+    ///     for every game but Fallout 76, whose lane is the only one ever created.
+    /// </summary>
+    private void UnloadDistantTerrain()
+    {
+        _terrainLod?.Unload();
+        _objectLodIndex?.Dispose();
+        _objectLodIndex = null;
     }
 
     /// <summary>
@@ -514,6 +601,7 @@ public sealed partial class WorldView3DControl
         _worldZExtent = ComputeGridZExtent(cellList);
         if (_worldZExtent is { } zext) _cellGrid?.SetWorldZExtent(zext.zMin, zext.zMax);
         _terrain?.LoadData(_cellGridLookup, _spatialIndex, _data.RenderCache);
+        UnloadDistantTerrain();
         _water?.SetGame(_data.Game);
         BindOblivionDisplacementDiagnostic();
         _water?.SetFnvWaterMaterialCatalog(ResolveFnvWaterMaterialCatalog());

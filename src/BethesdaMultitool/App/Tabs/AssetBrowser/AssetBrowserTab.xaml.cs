@@ -835,8 +835,21 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
                     // resolved nothing left the last one on screen beside this node's failure message.
                     HideMesh();
                     ShowNoPreview(node);
-                    RuntimeLocalization.SetText(AssetPreviewStatusText, "AssetPreview_ModelUnavailable", node.Name,
-                        prepared.Warning ?? Strings.Get("AssetPreview_NoModelGeometry"));
+                    var reason = prepared.Warning ?? Strings.Get("AssetPreview_NoModelGeometry");
+                    if (_mapCardShown && ReferenceEquals(node, _previewNode))
+                    {
+                        // The card already names the file and where it opens, so the line under it says only that
+                        // there is no 3D preview; the reader's reason goes to the log (owner note of 2026-11-11: the
+                        // reasons shown in the pane have tended to be too long).
+                        RuntimeLocalization.SetText(AssetPreviewStatusText, "AssetMapCard_NoModelPreview");
+                        Logger.Instance.Info("[AssetBrowser] {0} has no 3D preview: {1}", node.Name, reason);
+                    }
+                    else
+                    {
+                        RuntimeLocalization.SetText(AssetPreviewStatusText, "AssetPreview_ModelUnavailable", node.Name,
+                            reason);
+                    }
+
                     return;
                 }
 
