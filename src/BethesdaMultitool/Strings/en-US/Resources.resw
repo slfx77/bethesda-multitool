@@ -1115,6 +1115,16 @@
   <data name="ActorInventory_PreviewLevelInput.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Whole-number level for every generated item list; no actor scaling. Optional in Authored mode.</value></data>
   <data name="Settings_Pseudo.Content" xml:space="preserve"><value>Pseudo-localization (layout test)</value></data>
   <data name="Settings_ApplyFailed" xml:space="preserve"><value>Could not apply display language: {0}</value></data>
+  <data name="Performance_Title" xml:space="preserve"><value>Performance</value></data>
+  <data name="Performance_Description" xml:space="preserve"><value>Stand-ins trade detail for speed.</value></data>
+  <data name="Performance_DetailGroup.Text" xml:space="preserve"><value>Detail</value></data>
+  <data name="Performance_MergedModelsLabel.Text" xml:space="preserve"><value>Merged models</value></data>
+  <data name="Performance_MergedModelsGame.Text" xml:space="preserve"><value>Fallout 4</value></data>
+  <data name="Performance_MergedModels.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Merged models (Fallout 4)</value></data>
+  <data name="Performance_MergedModels.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Off: each object draws from its own model.</value></data>
+  <data name="Performance_StatusLive" xml:space="preserve"><value>Fallout 4 objects reload now.</value></data>
+  <data name="Performance_StatusNextLoad" xml:space="preserve"><value>Applies at the next Fallout 4 load.</value></data>
+  <data name="Performance_StatusSaveFailed" xml:space="preserve"><value>Not saved; see the log.</value></data>
   <data name="Viewer_SelectNpc" xml:space="preserve"><value>Select an NPC to view</value></data>
   <data name="Viewer_SelectNif" xml:space="preserve"><value>Selected mesh will be shown here</value></data>
   <data name="Viewer_LoadingModel" xml:space="preserve"><value>Loading model...</value></data>

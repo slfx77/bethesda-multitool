@@ -6,13 +6,20 @@ namespace BethesdaMultitool.Tests.App;
 /// <summary>
 ///     Pins only the App wiring of the Settings page that cannot run headless, because App/** is not compiled into the
 ///     test framework: the page is Shared's SettingsView with Appearance, Language and the thumbnail cache section over
-///     the application's one pixel store, in that order, and the window refreshes it each time Settings is shown. The
-///     owner's clearing and Off rules are tested for real in ApplicationThumbnailStorageTests, the actor tiles' refusals
-///     in ActorTilePersistenceTests, and the section itself in Shared.
+///     the application's one pixel store, then BMT's Performance card over the window's settings store, in that order,
+///     and the window refreshes it each time Settings is shown. The owner's clearing and Off rules are tested for real in
+///     ApplicationThumbnailStorageTests, the actor tiles' refusals in ActorTilePersistenceTests, the section itself in
+///     Shared, the Performance values in ViewerDetailSettingsStoreTests and ViewerDetailResolverTests, and the card's
+///     own wiring in PerformanceSettingsSourceContractTests.
 /// </summary>
 public sealed class ApplicationSettingsSourceContractTests
 {
-    /// <summary>The page shows the two common sections, then the cache section over the shared owner.</summary>
+    /// <summary>
+    ///     The page shows the two common sections, then the cache section over the shared owner, then the Performance
+    ///     card (design PERF-SECTION 7) over <c>MainWindow.ViewerDetail</c>, all before the page is initialized (Shared's
+    ///     SettingsView refuses a section added after). Near misses: the card left out, added before the cache section,
+    ///     added after InitializeAsync, or built over a second store instead of the window's.
+    /// </summary>
     [Fact]
     public void TheSettingsPageShowsAppearanceLanguageAndTheThumbnailCache()
     {
@@ -25,8 +32,10 @@ public sealed class ApplicationSettingsSourceContractTests
             ".AddAppearance()",
             ".AddLanguage()",
             ".AddThumbnailCache(ApplicationThumbnailStorage.Thumbnails)",
+            ".AddSection(PerformanceSettingsCard.CreateSection(MainWindow.Instance!.ViewerDetail))",
             "SharedPreferencesHost.Content = _settings;",
             "_settings.InitializeAsync()");
+        Assert.Equal(1, SourceContract.CountOccurrences(tab, ".AddSection("));
         Assert.DoesNotContain("ThemeLanguageSettings", tab, StringComparison.Ordinal);
     }
 

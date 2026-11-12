@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Performance card's rows (design PERF-SECTION 2). The Settings page wraps this control in a SettingsSection whose
+     header and description PerformanceSettingsCard.CreateSection binds. Step P1 builds one row, Merged models; a row
+     appears only once its feature is built. Every interactive control is named through RuntimeLocalization.Uid. -->
+<UserControl x:Class="BethesdaMultitool.PerformanceSettingsCard"
+  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+  xmlns:l10n="using:BethesdaMultitool.Localization">
+  <StackPanel Spacing="8">
+    <TextBlock l10n:RuntimeLocalization.Uid="Performance_DetailGroup"
+               AutomationProperties.HeadingLevel="Level3"
+               FontWeight="SemiBold" />
+    <Grid ColumnSpacing="12">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="*" />
+        <ColumnDefinition Width="Auto" />
+        <ColumnDefinition Width="Auto" />
+      </Grid.ColumnDefinitions>
+      <TextBlock x:Name="MergedModelsLabel"
+                 VerticalAlignment="Center"
+                 TextWrapping="Wrap"
+                 l10n:RuntimeLocalization.Uid="Performance_MergedModelsLabel" />
+      <TextBlock Grid.Column="1"
+                 VerticalAlignment="Center"
+                 Style="{StaticResource CaptionTextBlockStyle}"
+                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                 l10n:RuntimeLocalization.Uid="Performance_MergedModelsGame" />
+      <ToggleSwitch x:Name="MergedModelsToggle"
+                    Grid.Column="2"
+                    MinWidth="0"
+                    IsOn="True"
+                    IsEnabled="False"
+                    Toggled="MergedModelsToggle_Toggled"
+                    l10n:RuntimeLocalization.Uid="Performance_MergedModels"
+                    AutomationProperties.AutomationId="Settings.Performance.MergedModels" />
+    </Grid>
+    <TextBlock x:Name="StatusText"
+               Visibility="Collapsed"
+               TextWrapping="Wrap"
+               AutomationProperties.LiveSetting="Polite"
+               AutomationProperties.AutomationId="Settings.Performance.Status" />
+  </StackPanel>
+</UserControl>

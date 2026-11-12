@@ -11,6 +11,7 @@ using BethesdaMultitool.Core.Formats.Nif.Rendering.Gpu.D3D12;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Scene;
 using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.WorldData;
+using BethesdaMultitool.Core.WorldData.Detail;
 using Slfx77.Multitool.Core.Lifetime;
 
 namespace BethesdaMultitool.CLI.Rendering.World;
@@ -59,6 +60,11 @@ internal sealed class WorldReferenceNativeCapture12 : IDisposable
             speedTreeLeafTextures: context.TreeLeaves, speedTreeDimming: context.TreeDimming, actorScenes: _actors,
             flameForms: context.FlameForms)
         { StreamingThrottled = false };
+        // Merged models (design PERF-SECTION 6): a command-line capture resolves the Performance values with
+        // DetailMode.Defaults and never reads the app's saved settings, so a capture does not change with what someone
+        // saved on the app's Settings page. Set before the first bake; Fallout 4 alone reads it.
+        context.Cache.UseCombinedObjects = ViewerDetailResolver.Resolve(new ViewerDetailSettings(),
+            DetailMode.Defaults, context.Cache.Game, BethesdaMultitool.Core.EnvironmentVariables.Get).MergedModels.Value;
         // Fallout 4: publish the mesh cache's precombined art source before the first bake (GetPlacementList below), as
         // WorldView3DControl.Pipeline.cs does, so the capture hides and merges exactly what the 3D view does
         // (FO4-PRECOMBINE R6b). Dispose clears it before the mesh cache and its archives are released.

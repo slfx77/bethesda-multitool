@@ -22,14 +22,91 @@ public sealed partial class WorldView3DControl
     // the capture, the capture gate, the census and the HUD read the lane only while this holds.
     private bool _terrainLodLiveFrameDrawn;
 
-    private void BindAssetSources(WorldViewData data) =>
+    // The Performance card's store (MainWindow.ViewerDetail) while data is bound, and the dispatcher its Changed event
+    // is marshalled through (design PERF-SECTION 3.2). Null while unbound, and in a host without BMT's main window (the
+    // profilers), which resolves the defaults.
+    private BethesdaMultitool.Core.WorldData.Detail.ViewerDetailSettingsStore? _viewerDetailStore;
+    private Microsoft.UI.Dispatching.DispatcherQueue? _viewerDetailDispatcher;
+
+    private void BindAssetSources(WorldViewData data)
+    {
         _assetBinding = new WorldAssetBinding(data, action => DispatcherQueue.TryEnqueue(() => action()),
             RefreshResidentAssets);
+        BindViewerDetail();
+    }
 
     private void UnbindAssetSources()
     {
+        UnbindViewerDetail();
         _assetBinding?.Dispose();
         _assetBinding = null;
+    }
+
+    /// <summary>Subscribes to the Performance settings while data is bound; <see cref="UnbindViewerDetail" /> ends it.</summary>
+    private void BindViewerDetail()
+    {
+        if (_viewerDetailStore is not null || MainWindow.Instance?.ViewerDetail is not { } store)
+        {
+            return;
+        }
+
+        _viewerDetailDispatcher = DispatcherQueue;
+        _viewerDetailStore = store;
+        store.Changed += OnViewerDetailChanged;
+        store.Restored += OnViewerDetailChanged;
+    }
+
+    /// <summary>Ends the subscription (every unbind: a new load, a reset and the control's disposal).</summary>
+    private void UnbindViewerDetail()
+    {
+        if (_viewerDetailStore is { } store)
+        {
+            store.Changed -= OnViewerDetailChanged;
+            store.Restored -= OnViewerDetailChanged;
+        }
+
+        _viewerDetailStore = null;
+        _viewerDetailDispatcher = null;
+    }
+
+    /// <summary>Raised on the writing thread (Changed, or Restored after a failed write): marshals to the dispatcher.</summary>
+    /// <param name="sender">The store.</param>
+    /// <param name="settings">The settings now stored (the view resolves the store's current values).</param>
+    private void OnViewerDetailChanged(object? sender,
+        BethesdaMultitool.Core.WorldData.Detail.ViewerDetailSettings settings)
+    {
+        QueueApplyViewerDetail();
+    }
+
+    /// <summary>Queues <see cref="ApplyViewerDetail" /> on the UI thread; nothing when unbound.</summary>
+    private void QueueApplyViewerDetail()
+    {
+        _viewerDetailDispatcher?.TryEnqueue(ApplyViewerDetail);
+    }
+
+    /// <summary>
+    ///     Applies a changed Performance setting live (UI thread): when this view draws a Fallout 4 world with its art
+    ///     source published and the resolved Merged models differs from what the pipeline was built with, it reloads
+    ///     through <see cref="RefreshResidentAssets" />, the path an asset change takes (camera, world and panel
+    ///     switches stay). Otherwise nothing drawn depends on it and the next pipeline build resolves it.
+    /// </summary>
+    private void ApplyViewerDetail()
+    {
+        if (_viewerDetailStore is null || _data is not { } data || _resolvedViewerDetail is not { } applied ||
+            _combinedArtRenderCache is null)
+        {
+            return;
+        }
+
+        var resolved = ResolveViewerDetail(data.Game);
+        if (resolved.MergedModels.Value == applied.MergedModels.Value)
+        {
+            return;
+        }
+
+        Log.Info("WorldView3DControl: Merged models {0} (Performance settings); reloading the placed objects.",
+            resolved.MergedModels.Value ? "on" : "off");
+        RefreshResidentAssets();
     }
 
     private void RefreshResidentAssets()

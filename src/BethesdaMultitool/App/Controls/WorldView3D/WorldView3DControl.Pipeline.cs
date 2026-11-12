@@ -4,6 +4,7 @@ using BethesdaMultitool.Core.Formats.Esm.Plugin.AssetPacking;
 using BethesdaMultitool.Core.Formats.Nif.Rendering;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc;
 using BethesdaMultitool.Core.WorldData;
+using BethesdaMultitool.Core.WorldData.Detail;
 using Microsoft.UI.Xaml;
 
 namespace BethesdaMultitool;
@@ -22,6 +23,19 @@ public sealed partial class WorldView3DControl
     ///     retires this pipeline, and the old world's cache must not keep a source over a disposed archive set.
     /// </summary>
     private WorldRenderCache? _combinedArtRenderCache;
+
+    /// <summary>
+    ///     How long a pipeline build waits for the Performance settings' first load (started by <c>MainWindow</c> at
+    ///     startup, a read of one small file). Past it the build draws with the defaults and the load's completion
+    ///     applies the saved values through <see cref="ApplyViewerDetail" />.
+    /// </summary>
+    private static readonly TimeSpan ViewerDetailLoadWait = TimeSpan.FromSeconds(5);
+
+    /// <summary>
+    ///     The Performance values the current reference pipeline was built with (design PERF-SECTION 3.3), or null
+    ///     before the first build. <see cref="ApplyViewerDetail" /> compares a change against it.
+    /// </summary>
+    private ResolvedViewerDetail? _resolvedViewerDetail;
 
     /// <summary>
     ///     Collects texture-BSA paths from the primary data file plus every Load Order entry.
@@ -135,6 +149,20 @@ public sealed partial class WorldView3DControl
         var data = _data;
         if (data is null) return;
 
+        // The Performance card's Merged models (design PERF-SECTION 4): resolved on every build, the first included,
+        // and set before the art source below is published, so every bake of this pipeline reads the user's choice.
+        // A change rebuilds through RefreshResidentAssets (ApplyViewerDetail): DisposeReferencePipeline clears the art
+        // source, which drops the baked lists of every cell with XCRI, and they bake again under the new value.
+        _resolvedViewerDetail = ResolveViewerDetail(data.Game);
+        data.RenderCache.UseCombinedObjects = _resolvedViewerDetail.MergedModels.Value;
+        if (_resolvedViewerDetail.MergedModels is { Applies: true, Source: DetailSource.Saved, Value: false })
+        {
+            // Until P2's receipt, this line is the only record that a build (and its window captures) differs from
+            // render world, which always resolves the defaults (review A4).
+            Log.Info(
+                "WorldView3DControl: Merged models off (saved in Settings > Performance); Fallout 4 references draw from their own models, unlike render world.");
+        }
+
         try
         {
             // Clear any prior failure — this runs again on every ESM switch.
@@ -212,6 +240,7 @@ public sealed partial class WorldView3DControl
             {
                 data.RenderCache.SetCombinedArt(_referenceMeshCache12.CombinedArt);
                 _combinedArtRenderCache = data.RenderCache;
+                MainWindow.Instance?.ReportLiveMergedModels(this, true);
             }
 
             _references = new BethesdaMultitool.Core.Formats.Nif.Rendering.D3D12.ReferenceRenderer12(
@@ -290,6 +319,7 @@ public sealed partial class WorldView3DControl
         // drops the baked lists of the cells with XCRI, so they bake per reference until a new source is set.
         _combinedArtRenderCache?.SetCombinedArt(null);
         _combinedArtRenderCache = null;
+        MainWindow.Instance?.ReportLiveMergedModels(this, false);
 
         if (_referenceMeshCache12 is not null || _referenceTextureCache12 is not null)
         {
@@ -312,5 +342,35 @@ public sealed partial class WorldView3DControl
         _referenceTextureResolver = null;
         _meshArchives?.Dispose();
         _meshArchives = null;
+    }
+
+    /// <summary>
+    ///     Resolves the Performance values for <paramref name="game" /> (design PERF-SECTION 3.3): the saved settings
+    ///     of the window's store with <see cref="DetailMode.Saved" />, after waiting for the store's first load so the
+    ///     first world is not drawn with the defaults by mistake. A host without BMT's main window (the profilers) has no
+    ///     store and resolves with <see cref="DetailMode.Defaults" />.
+    /// </summary>
+    /// <param name="game">The game being drawn.</param>
+    /// <returns>The resolved values.</returns>
+    private ResolvedViewerDetail ResolveViewerDetail(Core.Games.BethesdaGame game)
+    {
+        if (MainWindow.Instance?.ViewerDetail is not { } store)
+        {
+            return ViewerDetailResolver.Resolve(new ViewerDetailSettings(), DetailMode.Defaults, game,
+                Core.EnvironmentVariables.Get);
+        }
+
+        var ready = store.Ready;
+        if (!ready.IsCompleted && !Core.Orchestration.NonPumpingWait.Wait(ready, ViewerDetailLoadWait))
+        {
+            // The load never faults; when it lands, ApplyViewerDetail rebuilds if the saved values differ.
+            Log.Warn(
+                "WorldView3DControl: the Performance settings did not load within {0} s; the defaults apply until they do.",
+                ViewerDetailLoadWait.TotalSeconds);
+            _ = ready.ContinueWith(_ => QueueApplyViewerDetail(), CancellationToken.None,
+                TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+        }
+
+        return ViewerDetailResolver.Resolve(store.Current, DetailMode.Saved, game, Core.EnvironmentVariables.Get);
     }
 }
