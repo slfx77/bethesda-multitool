@@ -65,9 +65,36 @@ another reference file (the table in CLAUDE.md lists them).
   label byte of l04_4b.scr's orphaned marker. Opcodes 5 and 6 read one byte and do nothing with it (Read, all three
   builds). The table is the union of the builds' interpreters. ⚠ A repeated atlas id keeps its FIRST definition
   (every build's loader appends, its lookup returns the first match); four 2007-9-10 atlases repeat one (l03_l3 63,
-  l11_l11 111, l13_clrl 89, l14_l14 22). An atlas pair is a palette substitution (find RGB, replace RGB) that only
-  the 2007-9-10 loader applies; BMT keeps the 66 pairs raw, so l01_1, l03_1, l04_1, l06_1 and l14_1 draw 997
-  common_walls.png tiles in the sheet's stored colors (each such level's detail counts them; l01_r shares the paired
-  atlas and places none). 11 actor atlases carry pairs; the pairs recolor 10 (oh_emperor's one pair matches no
-  palette entry). OPEN: what 65 and 79 change on the actor. Bucket B: OblivionMobileChinaRecordSourceRetailTests,
-  OblivionMobileChinaScriptRetailTests, OblivionMobileChinaWorldRetailTests.
+  l11_l11 111, l13_clrl 89, l14_l14 22). An atlas pair (two big-endian u24s) is a palette substitution that only the
+  2007-9-10 loader makes, on the sheet's first PLTE before it creates the image: every entry equal to a pair's find
+  takes its replace, compared with the entry's stored color (pairs never chain) and the last matching pair wins; tRNS is
+  untouched, so alpha stays with the index; the engine leaves the PLTE CRC stale (BMT rewrites it: its decoder checks
+  it). ⚠ The image belongs to the ENTRY: the engine caches a paired listing under path + ".p" + CRC-32 of its pairs, and
+  l03_l3.cml lists common_walls.png twice, once with pairs (l03_1's 175 tiles 125 to 127 stay in stored colors). The
+  pair index runs per atlas, not per entry: the game cannot load an atlas with two paired entries (none exists; BMT
+  would draw both). BMT applies the pairs per entry wherever it draws tiles (`82b4f73d7`), the 24 on the three level
+  atlases: l01_1, l03_1, l04_1, l06_1 and l14_1 draw 997 recolored common_walls.png tiles (their details count them as
+  palette-paired tiles). The 42 on 11 actor atlases reach no view; they recolor 10 actors in the game (oh_emperor's one
+  pair matches no palette entry). 65 (LEVELUP) raises the actor in a slot to a level, adding 1 to its seven attributes
+  per level; 79 (SETWINGS) draws /wings.png on the actor when its value is 1. Bucket B:
+  OblivionMobileChinaRecordSourceRetailTests, OblivionMobileChinaScriptRetailTests, OblivionMobileChinaWorldRetailTests,
+  OblivionMobileChinaRecolorRetailTests.
+
+## Oblivion mobile: script opcode names
+
+- **Each opcode name says what the interpreter case does** (`82b4f73d7`; every case Read in the English and 2007-9-10
+  listings (79 only in 2007-9-10) and in the 2007-9-20 listing by case body or call list, and checked by independent
+  readers, 2026-11-12; the names are BMT's, the game carries none; no width changed). Script records and decoder
+  messages written before then used names that misstate the case: SOUND (68) and SOUNDT (69) are EFFECT and EFFECTLOOP,
+  an /oh_magic.cml animation at x, y that 69 replays every N seconds until EFFECTCLR (70); the English build references
+  no audio API and no build plays a sound there. LOADIMG (72) is FREEIMG: it loads nothing, it drops every cached image
+  whose name starts with the string, and the 2007-9-10 interpreter reads the string and does nothing; an OMSC record's
+  Images field lists those strings. DIALOG (15) is SPAWN: it creates the actor in a slot from an actor template at x, y,
+  the text being its display name; no dialog opens. SPRPOS (17) is MOVETO, a walk target (TELEPORT, 36, places at once).
+  SHOP (47) is GENLEVEL, a random level from a level-parameters row (the shop is SHOPSAVEMENU, 45). TILE (16), TILECLR
+  (27), TILERECT (50) and TILERECTCLR (51) are TRIGCELL, TRIGCELLCLR, TRIGRECT and TRIGRECTCLR: they set or clear a
+  cell's three script-trigger labels (enter, leave, action key; enter and leave Inferred from the run loop) and never a
+  tile (SETTILE, 18, does). Five more names were vague or wrong: SETMODE (10) is SPLASH, a frame of the interface sprite
+  set over a color fill; SPRCMD (34) is SETATTR, which writes one field of a live actor; SPRX (41) and SPRY (42) are
+  MOVEX and MOVEY, walk targets on one axis; RESETACTOR (67) is RESETTMPL, which restores an actor template and changes
+  no live actor. ⚠ 48 stays OP48: two builds clear the map layers, 2007-9-10 restores a saved map.
