@@ -1,13 +1,15 @@
 # Fallout 76 object LOD: the .lod grid, the .bto blocks and BSDistantObjectInstancedNode
 
 2026-10-29. Measured over the Fallout 76 Steam install (build 26054086, Fallout76.exe 1.7.27.11, COFF 0x6AC6FFFF: its
-code is encrypted, so no Fallout 76 address is used) by an investigator and checked claim by claim by an independent
-verifier with its own BA2, NIF and ESM readers: 18 of 23 graded claims CONFIRMED (A1, A2, B1 to B4, C1 to C7, D1, D2, E2
-to E4), E1 PARTIAL (its rule confirmed, its counts corrected), D3 Open, C3b, E3b and E4b UNVERIFIED; seven verifier
-corrections (K1 to K7) are binding. The selection rule is Read and Emulated in the Fallout 4 1.10.155 symbol exe
-(`Sample/DebugSymbols/Fallout 4 (PC)/Fallout4.exe`, COFF 0x5DAC778E, image base 0x140000000) and Inferred for Fallout 76.
-Package and receipts: `TestOutput/re-wave-20261029-newgen/FO76-OBJLOD/` (`re/REPORT.txt`, `verify/VERDICT.md`,
-`design/DESIGN.md` and its measurements, `review/design/`, `stage/`).
+code is encrypted, so sections 1 to 7 use no Fallout 76 address; section 8 reads the decrypted runtime image of
+November 12) by an investigator and checked claim by claim by an independent verifier with its own BA2, NIF and ESM
+readers: 18 of 23 graded claims CONFIRMED (A1, A2, B1 to B4, C1 to C7, D1, D2, E2 to E4), E1 PARTIAL (its rule
+confirmed, its counts corrected), D3 Open, C3b, E3b and E4b UNVERIFIED; seven verifier corrections (K1 to K7) are
+binding. The selection rule is Read and Emulated in the Fallout 4 1.10.155 symbol exe
+(`Sample/DebugSymbols/Fallout 4 (PC)/Fallout4.exe`, COFF 0x5DAC778E, image base 0x140000000) and Inferred for Fallout 76
+(section 8.1 reads its load gate and split in the runtime image). Package and receipts:
+`TestOutput/re-wave-20261029-newgen/FO76-OBJLOD/` (`re/REPORT.txt`, `verify/VERDICT.md`, `design/DESIGN.md` and its
+measurements, `review/design/`, `stage/`).
 
 Labels: Read, Measured, Emulated, Inferred, Assumed, Open.
 
@@ -104,7 +106,9 @@ All in float32, in this order:
 - `ShouldLoadBlock` (0x1407C73E0): Max² > range (comiss, strict).
 - `ShouldSplitObjects` (0x1407C72E0): false at the manager's minimum level; a locked LOD or node flag bit 14 overrides;
   else thr(L)² x m > range for L = 8, 16, 32 and false for any other level. m = (worldspace +0x220) x ([0x1458D3300] +
-  0x5C), both factors unread (Assumed 1 for Fallout 76).
+  0x5C), both factors unread (Assumed 1 for Fallout 76). In the Fallout 76 runtime image (8.1) the load gate and the
+  L8 / L16 / L32 split are Read inline in UpdateBlocks 0x0CA7C40 in the same form, and m reads 0.0 at the title screen
+  (its run-time value Open).
 
 Emulated under unicorn on 6,000 states (near misses: L1 at level 8 scores 5,567, the multiplier ignored 5,623). The
 float32 rule and a double model select the same blocks at the four cameras below (staging check).
@@ -248,3 +252,247 @@ BMT's exact Shared `1733868e` adoption portable build passes **80 warnings / 0 e
 suite passes **47/47**, with no skips. Its Windows build passes **52 warnings / 0 errors in 5m39.97s**. The earlier
 Shared `7d023bdf` Windows result above remains dated to that checkpoint; existing diagnostics and full application
 acceptance remain open.
+
+## 8. The game's distant ground: the BGSLODTerrain clipmap (read November 12, 2026)
+
+2026-11-12. Read in the Fallout 76 runtime image (Fallout76_runtime_image.bin, taken at the title screen; offset = RVA,
+image base 0x7FF71A4B0000, RVA = pointer - 0x7FF71A4B0000; 16,075 of 16,275 executable pages plain, 434 functions not
+fully readable, none known to be terrain code) by two reads, each an investigator followed by an independent verifier
+with its own loader; the verifiers' labels and corrections are binding. FO76-RT-SCOUT found that the quadtree draws no
+land; FO76-CLIPMAP read BGSLODTerrain, the real Appalachia.btd (by seeking) and the terrain programs of
+shadersfx/shaders012.fxp, the only entry of SeventySix - Shaders.ba2 (disassembled with the system D3DDisassemble,
+nothing compiled). Unlike sections 1 to 7, the addresses here are Fallout 76 RVAs in that image. Settled in part: what
+stays open is 8.9. This section records, for land, that Fallout 76 does not draw its distant ground through Fallout 4's
+quadtree, as BMT assumed in `76cdbf5a5` (docs/formats/reference/fallout4-fallout76.md). Receipts:
+`TestOutput/re-wave-20261029-newgen/FO76-RT-SCOUT/` and `.../FO76-CLIPMAP/` (`re/REPORT-from-journal.md`,
+`verify/VERDICT.md`, `verify/REPORT-from-journal.md`; the verifier's outputs `v_origin.txt`, `v_lod.txt`, `v_bytes.txt`,
+`v_perm.txt`, `vbtd.txt`). "Row n" is a row of FO76-CLIPMAP's verdict, "scout row n" one of FO76-RT-SCOUT's. Shader
+numbers are the verifier's index in its DXBC scan of the package (3,446 programs: 2,667 PS, 633 VS, 133 CS, 8 DS, 5 HS).
+Labels as above, plus PARTIAL, REFUTED, NOT SETTLED and NOT CHECKED.
+
+### 8.1 The quadtree draws no land (scout rows 3 to 8 and 11, Read)
+
+The root wrapper 0x0CA5340 has six call sites (0x0CA220F, 0x0CA223D, 0x0CA230D, 0x0CA23E7, 0x0CA3F12, jmp 0x0CA3FA6) and
+no stored pointer; their content masks are 0xE2, 2, 2, 0x22, 2 + (byte << 5) and 0xE2, and none has bit 0, the land bit.
+UpdateTerrain 0x0CA7A80 is called only at 0x0CA77C9, under test r15b,1. Fallout 4 passes 0xE2, 0x87, 0xA7, 0x87 or 0xA7,
+and 0xE2 at the matching sites: Fallout 76 removed bits 0, 2 and 7 (0x85), and its node Update has no UpdateTrees
+branch. The split rule (0.75 x sqrt(L^2 x 2^23))^2 > range, strict, equals Fallout 4's (float32 radii 8,688.928 /
+17,377.855 / 34,755.711 / 69,511.422 for L4 / L8 / L16 / L32) but runs only as the copy inside UpdateTerrain, which land
+never reaches. Residual: an unknown caller among the 434 unreadable functions.
+
+The quadtree serves object stand-ins. Inside UpdateBlocks 0x0CA7C40 a node loads while range^2 < fBlockMaximumDistance^2
+(0x0CA7CC7) and splits at L8 / L16 / L32 while m x L0^2 / L1^2 / L2^2 > range^2; L4 never splits (PARTIAL: m =
+[world+0x324] x [[0x5C8D670]+0x74] multiplies the squared distance and is 0.0 in this title-screen image; its run-time
+value is Open). The setting objects hold vtable, live value, compiled value and name pointer. Live values (the Prefs
+file the first run wrote, equal to Ultra.ini): fBlockLevel0Distance 60,000, fBlockLevel1Distance 90,000,
+fBlockLevel2Distance 110,000, fBlockMaximumDistance 250,000; compiled 14,336 / 27,876 / 83,232 / 161,232,
+fTreeLoadDistance 25,000, fSplitDistanceMult 0.75; Low / Medium / High / Ultra set fBlockMaximumDistance to 100,000 /
+100,000 / 180,000 / 250,000. The only reader of the tree distance, 0x0CA7460 (ShouldLoadTrees), has no caller ("trees
+load within fTreeLoadDistance": REFUTED; what replaced UpdateTrees is Open). Fallout 76 has no fMeshLODLevel settings (0
+strings; Fallout4.exe has them; Measured). BGSLODTerrain reads none of fBlockLevel0/1/2Distance, fBlockMaximumDistance,
+fTreeLoadDistance and fSplitDistanceMult (scout row 8: their readers are the initializers, RefreshSettings 0x0CA7110 and
+the console command 0x0A6D010; fBlockMaximumDistance and fTreeLoadDistance are also looked up by name at 0x03A4025 and
+copied at 0x03A47F0, role Open, Inferred a graphics-settings snapshot); the role of fDistantLODFadeRadiusInner and Outer
+(100,000 / 142,000, read at 0x08F868E and 0x08F869A) is Open.
+
+### 8.2 The file: Appalachia.btd v6 (rows 2, 3 and 5, Read + Measured)
+
+0x07392B0 reads 'BTDB' and the version and dispatches through table 0x0739644 (v2 0x073A760, v3 0x073AB70, v4 0x073B0E0,
+v5 0x073B6A0, v6 0x073BF70) (the dispatch is the investigator's; the verifier re-read the v6 reader only, and the scout
+had taken those four for sample fills). The v6 reader copies the header to db+0/+4 (minH, maxH), +8/+0xC (res),
++0x18/+0x1C (res >> 6), +0x20/+0x24 (res >> 2) and +0x28..+0x34 (cell bounds), and the per-cell min/max to db+0x70
+(0x073C1CB..0x073C210). It reads only the level-4 base arrays whole (height db+0x228, LTEX word +0x230, color +0x238).
+Block table entries are 8 bytes (u32 offset from the data start, u32 packed size); the first entry of each level is L3
+0, L2 2 n3, L1 2 n3 + 2 n2, L0 + n1, ground cover L0 + n0, so levels 3 and 2 hold two entries a block (height, color).
+Measured (vbtd.txt): version 6, minH -700, maxH 38,209.996, res 25,728 x 25,728, cells -100 to 100 (201 x 201), 43 LTEX,
+39 GCVR, the base 1,608 x 1,608, 201 / 101 / 51 / 26 blocks a side at levels 0 / 1 / 2 / 3, first entries L3 0, L2
+1,352, L1 6,554, L0 16,755, ground cover 57,156, 97,557 entries, data start 19,203,688, and the last block ends exactly
+at the file size 1,555,584,534. A height block decompresses to 49,152 bytes (0x6000 height, then 0x6000 LTEX words),
+entry 1 (the first level-3 color block by that rule) to 32,768, a ground-cover block (57,156) to 16,384. Height = minH +
+u16 x (maxH - minH) / 65,535.
+
+In-block order (row 2, v_perm.txt): the table 0x5B72930 holds 12,288 entries >= 0, exactly 0 to 12,287, the samples a
+128 x 128 block stores; its 4,096 negative entries are exactly the even-x, even-y positions, which the coarser level
+supplies. The investigator found it equal to BMT's LoadBlockLines16 order in 16,384 of 16,384 entries (not compared by
+the verifier). Block caches (0x0743A80, the investigator's): Btd 256 x 0xC000, Color 128 x 0x8000, Bgc 64 x 0x4000 bytes
+(the block counts are the scout's uBtdDataBlockCache, uColorDataBlockCache and uBgcDataBlockCache). Bytes from the file
+(v_bytes.txt; sample coordinates in level-0 samples of the game's mapping, 8.8):
+
+| Cell | Sample (X, Y) | Stored at | Block, index | File offset | Bytes | Height |
+|---|---|---|---|---|---|---|
+| (0,0) | (12,865, 12,865) | level 0 | (100,100), 36,955 | 0x36C9E1C6 | e6 85 | 19,651.82 |
+| (0,0) | (12,872, 12,872) | level 3 | (12,12), 648 | 0x1D8EA6E | c3 86 | 19,783.04 |
+| (0,0) | (12,864, 12,864) | level-4 base | base array | 0x53DEC8 | d1 85 | 19,639.36 |
+| (-30,20) | (9,025, 15,425) | level 0 | (70,120), 40,945 | 0x3D0A99FE | 91 47 | 10,177.70 |
+| (-30,20) | (9,032, 15,432) | level 3 | (8,15), 796 | 0x204CD28 | 46 48 | 10,285.16 |
+| (-30,20) | (9,024, 15,424) | level-4 base | base array | 0x5BB6E8 | 84 47 | 10,169.98 |
+
+### 8.3 What a clipmap level holds (row 1, Read)
+
+The request 0x073F760 takes a rect in level-0 samples (+0..+0xC), a level L < 5 (+0x10) and flags: height (+0x14), LTEX
+(+0x15), ground cover (+0x16, refused unless L = 0, 0x073F7EA) and color (+0x17, refused unless L >= 2, 0x073F7F9). It
+copies the level-4 base arrays to ((i << 4) - x0) >> L (0x073FF1B..0x074006F), then merges the stored levels s = 3 down
+to L (0x073FAC5..0x073FAE5): from block (i >> 7, j >> 7) of level s (0x0740388..0x07403A5), each sample whose entry in
+0x5B72930 is >= 0 goes to ((i << s) - x0) >> L, height at block +0 and LTEX at +0x6000 (0x0740680). Outside the world it
+clamps and fills zero (u16 0, minH). So clipmap level L holds BTD level L. Near miss: "level L reads only stored level
+L", refuted by the merge loop.
+
+### 8.4 The textures and the snap (rows 6 to 9, Read + Emulated)
+
+0x074EA90 creates five arrays (that they are arrays with one mip is Inferred from the call arguments; the programs
+declare Texture2DArray at t0, t1, t25, t26 and t29):
+
+| Array | Texels x slices | Format (DXGI) | Manager slot |
+|---|---|---|---|
+| height | 1024 x 1024 x 5 | R16_UNORM (0x38) | +0xA8 |
+| normal | 1024 x 1024 x 5 | R8G8_SNORM (0x33) | +0xB0 |
+| patch data | 64 x 64 x 5 | R16G16B16A16_FLOAT (0xA) | +0xB8 |
+| LTEX word | 1024 x 1024 x 5 | R16_UNORM (0x38) | +0x1A8 |
+| color | 1024 x 1024 x 3 | R8G8B8A8_UNORM (0x1C) | +0x1C0 |
+
+Positions wrap with & 0x3FF (0x074F425, 0x074F42E): the offset moves by (delta x 16) >> L texels, and a move of
+0x40 << L or more reloads the level (0x074F396). The steps (0x0749120) are 8 / 16 / 32 / 64 / max(128, 8 x the .lod's
+fifth field) in units of 512; the .lod reader 0x0CABBA0 reads i16, i16, u32, u32, u32, and Appalachia.lod (SeventySix -
+Meshes.ba2, entry 19,300 of 65,478, bytes 42 ff 23 ff 00 02 00 00 04 00 00 00 20 00 00 00) is (-190, -221, 512, 4, 32),
+so the steps are 1 / 2 / 4 / 8 / 32 cells (16 for level 4 without the .lod). The origins, in units of 512, are the table
+0x551B558 (x, y pairs 0, 0, 4, 4, 12, 12, 28, 28, 60, 60) + (.lod i16 rem 32) x 8 - the level-4 entry: x -300 / -296 /
+-288 / -272 / -240 (-37.5 / -37 / -36 / -34 / -30 cells), y -292 / -288 / -280 / -264 / -232 (-36.5 / -36 / -35 / -33 /
+-29 cells). Each level's center snaps to the NEAREST step: c = floor((cam / 512 - o) / step + 0.5) x step + o
+(0x074F180..0x074F290; 1/512, 1.0 and 0.5 at 0x4156DDC, 0x4109DE0, 0x4109778). Level L's window is 1,024 texels of 32 x
+2^L units, 8 x 2^L cells, and its sample rect is center x 16 + res/2 +- 512 x 2^L (0x074F350..0x074F385). Worked example
+(v_lod.txt), camera (2,048, 2,048), the center of cell (0,0):
+
+| Level | Center (world) | Window x, y (cells) | Sample rect x, y (level-0 samples) |
+|---|---|---|---|
+| L0 | (2,048, 2,048) | [-3.5, 4.5), [-3.5, 4.5) | [12,416, 13,439], [12,416, 13,439] |
+| L1 | (4,096, 0) | [-7, 9), [-8, 8) | [11,968, 14,015], [11,840, 13,887] |
+| L2 | (0, 4,096) | [-16, 16), [-15, 17) | [10,816, 14,911], [10,944, 15,039] |
+| L3 | (-8,192, -4,096) | [-34, 30), [-33, 31) | [8,512, 16,703], [8,640, 16,831] |
+| L4 | (8,192, 12,288) | [-62, 66), [-61, 67) | [4,928, 21,311], [5,056, 21,439] |
+
+Going +x from that camera the level changes at 16,384 / 34,816 / 63,488 / 120,832 units and the clipmap ends at 268,288;
+for the center of cell (-30,20), camera (-120,832, 83,968), at 16,384 / 34,816 / 71,680 / 145,408 and 260,096 (row 9,
+Emulated). The edges move with the snap, so a test must pin the camera: along an axis they lie 3.5 to 4.5 / 7 to 9 / 14
+to 18 / 28 to 36 cells from the camera and the end 48 to 80 cells (the investigator, from window width and snap step;
+the two examples give 4 / 8.5 / 15.5 / 29.5 / 65.5 and 4 / 8.5 / 17.5 / 35.5 / 63.5). Level 4 reaches 262,144 units from
+its center, at least 196,608 from the camera along an axis (scout row 9). Field of view and resolution do not move the
+edges.
+
+### 8.5 The rings and the shaders (rows 10 to 15, Read)
+
+0x074D3D0 builds one patch list: three u16 control points per patch (patch x, patch y, level) from the coordinate table
+0x5B82EB0 (int32 -32 to 31) and the index table 0x5B82E30 (0x074DB40..0x074DB5B); 64 x 64 patches per level of 16 x 16
+texels (16 << L level-0 samples); a level L > 0 skips the 32 x 32 window level L - 1 covers (0x074DA2D..0x074DA49),
+level 0 skips nothing; a cap check against 0xBE83 = 48,771 (0x074DA5A; what it counts, against the 49,152 control points
+of 16,384 whole patches, is Open). Before the patch loop 0x0736F40 (called at 0x074D930) gives per-row x ranges, so a
+row may be shortened (Inferred: view culling; not read, Open). The drawn level is ring membership: a hard switch, no
+morph and no blend (the domain shader samples one slice once; the pixel shader takes round(v3.z)). Near miss: a
+per-pixel choice against the threshold.
+
+Seams (row 14, the verifier's correction): the domain shader samples level L + 1 at a vertex on the patch boundary
+(domain 0 or 1) when abs(patch.x + 1) >= 31.5 or abs(patch.y + 1) >= 31.5 and L <= 4. With patch indices -32 to 31 that
+is only the +x column and the +y row of patches (index 31), on all four of their edges; the -x and -y outer rows sample
+level L, and their crack handling is left to the hull shader's neighbor logic (Open). At L = 4 the slice index 5 exceeds
+the five slices (Inferred: clamped by the API). Near miss: a symmetric outer ring.
+
+Hull shader (sh/hs_00998, row 11): pow2 partitioning, at most 16; each patch edge gets 16 / 2^n segments, n the number
+of three projected vertical errors that fall under cb7[10].x pixels, measured as screen lengths at a fixed 960 x 540
+(NDC x 960, 540); a coarser neighbor forces one error to cb7[10].x + 1; the program's max(.., 2) is redundant (n <= 3).
+That cb7[10].x is fScrSpaceErrorThreshold (3.0) is NOT SETTLED (row 12): the material writer 0x074E3F1 (the body of
+0x074E360) stores the global 0x551B538 (3.0 in the image; setter 0x074C310) at material +0x180 (0x074E65B), but the code
+that packs the material into CB7 was not found, and a rival reading (another scalar, a scaled threshold) stands. The
+writer also stores the texture arrays (mgr+0xA8/+0xB0/+0xB8 to +0xF8/+0x100/+0x108), the centers ((mgr+0x134 + 8l) << 4
+to +0x128 + 8l), the wrap offsets ((mgr+0x15C + 8l) x 1/1024 to +0x150 + 8l), res >> 6 (+0x178/+0x17C), minH and maxH
+(+0x184/+0x188) and the Diffuse, Normal and Lighting arrays from mgr+0x198 (+0x190/+0x198/+0x1A0); in the programs
+cb7[l] = (center.xy, uv offset.xy).
+
+Domain shader (sh/ds_01003 to 01006, row 13): p = cb7[L].xy + 16 x 2^L x (patch + domain); world xy = 32 p; z = minH + h
+(maxH - minH), h sampled at (p - cb7[L].xy) / (1024 x 2^L) + 0.500488 + cb7[L].zw.
+
+### 8.6 The look (rows 16 to 20, Read in outline)
+
+From ps_00926, one of 10 terrain pixel programs by the verifier's filter (Texture2DArray at t26 to t29; the investigator
+counted 13). Normals come from the R8G8_SNORM clipmap (t25), z = sqrt(1 - x^2 - y^2), then the layers' normal maps. The
+land-texture layers are height-blended: the LTEX word gathered (t26) x 65535 OR 0x38000, the quadrant texture-set map
+(t27) at floor(world / 2048) + 201, a 48-byte slot buffer (t28), the arrays t20 / t21 / t23, at most 24 iterations; the
+6-layer limit and the blend formula were read by the investigator only (weight = saturate(((contrast + 1) a +
+albedo.a - 1) / contrast)). The BTD color (L >= 2, slice max(L, 2) - 2) is an overlay tint (row 18, the verifier's
+correction: log2, the DXBC log, not ln): c = max((rgb x 31.875 - 1) / 30, 0), t = saturate(0.071543 x log2(c / (1 -
+c)) + 0.5); with a = albedo^(1/2.2), t < 0.5 gives 2 a t, else 1 - 2 (1 - t)(1 - a), and the result is raised to 2.2.
+The G-buffer takes albedo x 0.96 and F0 0.04 (row 19). Whether fLODLandSpecPower and fLODLandSpecScale reach these
+programs: NOT CHECKED (row 20, Open).
+
+### 8.7 The loaded cells and water (rows 21 to 23)
+
+Level 0 has no hole, so the clipmap draws the loaded cells' ground too (Read); that no other land renderer exists is
+Open. The cell loader 0x04E6030 calls 0x0735AD0, 0x074A410 and 0x074B280; 0x0735AD0 requests a level-2 rect
+[res/2 + 128c, + 128] with height and LTEX (0x0735C2D..0x0735C80) and builds a 33 x 33 float grid with per-vertex
+material ids, spacing 128, cell 4,096, handed to 0x03E9240 (Inferred from its shape: a physics heightfield).
+bEnableLoadedAreaCrossfading is read only at 0x0CA41A3 and bEnableCrossfading only at 0x0CA541C, 0x0CA54B5, 0x0CA5618
+and 0x0CA5BBF (row 22; that these are quadtree code is the scout's attribution, Inferred). Water is not in this system:
+the header, the request and the programs carry height, LTEX, ground cover and color only (Read); far water is Open, and
+bUseWaterLOD has no code reader (scout row 14).
+
+### 8.8 The sample origin (row 4, Read + Measured)
+
+Level-0 sample s lies at world x = 32 (s - res/2), so cell c's first sample is res/2 + 128c: 12,864 + 128c in Appalachia
+(res 25,728). Read at 0x073A245..0x073A25C (in 0x073A090: res/2 + (cell << 7)), 0x0735C2D..0x0735C64 (in 0x0735AD0) and
+0x074F350..0x074F385 (in 0x074EEF0: center << 4 + res/2); no reader the investigator found indexes samples by the cell
+bounds at db+0x28 (not re-checked by the verifier). The control (v_origin.txt) tests each cell's 9 x 9 level-4 base
+samples, edges inclusive, against the file's own per-cell min/max:
+
+| Shift of 128 (c - CellMin), level-0 samples | Cells outside their stored min/max |
+|---|---|
+| -64 | 36,802 of 40,401 |
+| -48 | 36,614 of 40,401 |
+| -32 | 36,369 of 40,401 |
+| -16 | 36,051 of 40,401 |
+| 0 (BMT) | 35,601 of 40,401 |
+| +16 | 34,991 of 40,401 |
+| +32 | 34,144 of 40,401 |
+| +48 | 32,597 of 40,401 |
+| +64 (the game: res/2 + 128c) | 0 of 40,401 |
+| +80 | 32,651 of 40,401 |
+| +96 | 34,113 of 40,401 |
+| +112 | 34,989 of 40,401 |
+| +128 | 35,199 of 40,000 |
+| +64 on x only | 33,460 of 40,401 |
+| +64 on y only | 33,853 of 40,401 |
+
+For cell (0,0) the game's samples span exactly the stored 18,304.65 to 22,723.18 (BMT's 17,714.49 to 22,099.17); for
+cell (-30,20) they span 10,169.98 to 12,047.94 inside the stored 10,167.61 to 12,047.94 (BMT's 9,263.36 to 11,089.07;
+v_bytes.txt). The investigator's 33,929 for BMT comes from another test; the verifier's 35,601 stands. BMT's mapping is
+64 samples (half a cell, 2,048 units) off on both axes, and BtdFile's note above GetCellHeightRange (the stored
+aggregate "is NOT a tight bound") is that shift.
+
+### 8.9 Open
+
+The verifier's list (FO76-CLIPMAP), copied:
+
+- Whether cb7[10].x is fScrSpaceErrorThreshold: the CB7 packer was not found (REA window 1: references from the material
+  vtable 0x4156B20 and readers of +0x180 in 0x3340000..0x3700000).
+- Whether fLODLandSpecPower and fLODLandSpecScale reach the terrain programs.
+- Crack handling on the -x and -y outer rows of each level (the domain shader samples level L there).
+- What 0x0736F40 computes (per-row patch ranges; possibly view culling) and the meaning of the 0xBE83 cap.
+- Whether any land renderer other than the clipmap exists.
+- The contents of the 64 x 64 x 5 RGBA16F patch texture and the upload and normal-build jobs (0x0757C00..0x0759800).
+- Far water (TESWaterObject and BSWaterShader not traced).
+- The physics-heightfield identity of 0x03E9240 (Inferred from its shape).
+
+Still open from FO76-RT-SCOUT: what replaced UpdateTrees (0x0CA6250, the 0x20 branch of 0x0CA7C40, [mgr+0x40]); the
+object multiplier m at run time; the role of fDistantLODFadeRadiusInner and Outer and of the settings snapshot
+0x03A47F0; what switches BSMeshLODTriShape levels.
+
+### 8.10 What BMT does today against the game
+
+Uncorrected at `0fb896964`: both the selection and the origin are owed to later packages. BMT keeps what the verifier
+lists as valid: the header layout, the block table, the zlib decode, the in-block order (equal to BMT's LoadBlockLines16
+by the investigator's comparison only), the base arrays and SampleToHeight.
+
+| | The game (Fallout 76) | BMT at `0fb896964` |
+|---|---|---|
+| Selection | clipmap rings around snapped centers (8.4, 8.5); the quadtree draws no land (8.1) | TerrainLodSelection.Select and ShouldSplitTerrain: Fallout 4's quadtree split at 0.75 x the node half-diagonal, loading within 161,232 (`76cdbf5a5`, drawn since `4fe01788f` by TerrainLodRenderer12) |
+| Level per node | none: clipmap level L is BTD level L, drawn by ring membership | TerrainLodPatchKey.BtdLevelForNode: a node of L cells draws BTD level log2(L) - 1 (H2) |
+| Origin | cell c begins at level-0 sample res/2 + 128c (12,864 + 128c) | 128 (c - CellMin) = 12,800 + 128c in BtdFile's per-cell accessors (GetCellHeightMap, GetCellHeightSample, GetCellLandTexture, GetCellGroundCover, GetCellTerrainColor, through LoadTile) and in TerrainLodPatchBuilder.Build: 64 samples (2,048 units) off on both axes, near and far ground |
+| Seam | none for the clipmap: level 0 is drawn whole under the camera (8.7; that no other land renderer exists is Open); between levels a hard switch, only the +x and +y outermost patches sampling L + 1 (8.5) | per-cell near terrain plus patches: the fold to MinHeight - 2,048, the near terrain's exit margin, TerrainLodDrawnSet |
+| Look | height-blended land-texture arrays, the BTD color as a log2 overlay tint for L >= 2, normals from the R8G8 clipmap, albedo x 0.96, F0 0.04 (8.6, in outline) | the near land textures at the patch's level (provisional); vertex colors OPEN; normals computed on the CPU from the patch heights (TerrainLodPatchBuilder) |
