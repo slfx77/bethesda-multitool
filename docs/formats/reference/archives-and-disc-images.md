@@ -18,6 +18,20 @@ another reference file (the table in CLAUDE.md lists them).
 #     50" for 1,950 matches). Fixed to report the true count and warn; still never use it for a
 #     census without -l.
 
+#   Exit codes (`a3b6e358e`): every archive subcommand exits 1 when it prints an `Error` line (input not found, a
+#     list/info/extract/compare/convert/validate input that does not open, member not found, rawdump offset past
+#     the end), and `archive extract` also when a member fails; all of these exited 0 before. find, inspect and
+#     file-compare have no catch: an input that does not open ends in the runtime's unhandled-exception print on
+#     stderr, exit not 0 (pinned by a test; the code 1 is Inferred). Still 0: the BA2 notes of
+#     convert/validate/compare, "No files match the filter criteria", validate's FAILED/PARTIAL and file-compare's
+#     MISMATCH, and convert/validate when members fail to extract (they print "Failed: N files" and go on; extract
+#     exits 1 for that). CorpusTool's repoCli extractor runs `archive extract` and accepts exit 0 only unless its
+#     profile says otherwise (sample-corpus.md). A 0-byte file says "'<name>' is empty (0 bytes): there is no
+#     archive to read." (ArchiveProbe, still an EndOfStreamException).
+#   `archive inspect` and `file-compare` take the member whose WHOLE path equals the name (case-insensitive, either
+#     slash) and only then the first path CONTAINING it: before, `itemsin.dat` in Dawnstar's datfiles.lmp answered
+#     `droppeditemsin.dat` (29 of 270 lump members surveyed 2026-11-11 could not be addressed).
+
 #   Steam retail disc .sim + .sid (`Core/Formats/Steam/`) — pass the **.sim**, never a .sid: only the
 #     manifest says which file owns which bytes. Magic 0x3FD04C1F; the record table is 32 B x N
 #     ENDING EXACTLY AT EOF and N is DERIVED (`(len - (stringTableSize + 24)) / 32`), never stored.
