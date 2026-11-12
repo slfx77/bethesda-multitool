@@ -14,10 +14,18 @@ namespace BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Geometry;
 ///     Bucket-B pin of the inline BSTriShape decode refactor (FO4-PRECOMBINE design 3.10, 3.14 and 4.2 B8; N-1, R4R-03,
 ///     R4R-04). The refactor keeps <c>DecoderVersion</c> 105 on the claim that the inline decode's output did not change,
 ///     and the stored decodes of every Fallout 4, Skyrim Special Edition and Fallout 76 inline BSTriShape come from that
-///     loop. This file holds a private copy of HEAD's loop and segment rule (<see cref="HeadInlineDecode" />, transcribed
-///     once from f68ef0d42 and never edited) and compares, on every BSTriShape-family block of six retail models, its
-///     positions, normals, tangents, bitangents, UVs and colors with <see cref="BsVertexDataDecoder.Decode" /> bit for
-///     bit, and its kept triangle list with <see cref="NifSubmeshExtractor.ExtractBsTriShape" />'s index for index.
+///     loop. This file holds a private copy of HEAD's vertex loop (<see cref="HeadInlineDecode" />, transcribed once from
+///     f68ef0d42) and compares, on every BSTriShape-family block of six retail models, its positions, normals,
+///     tangents, bitangents, UVs and colors with <see cref="BsVertexDataDecoder.Decode" /> bit for bit, and the stored
+///     triangle list with <see cref="NifSubmeshExtractor.ExtractBsTriShape" />'s index for index.
+///     <para>
+///         The copy was edited once, by FO4-MESHLOD: its segment rule (HEAD's <c>SelectLodSegments</c> and the 2% box
+///         copy test) is cut, because Fallout4.exe draws every stored step of a BSMeshLODTriShape at level 3, the
+///         first size[0] + size[1] + size[2] stored triangles (FO4-PRECOMBINE2, Read). The vertices are what this
+///         file guards; the triangle selection is pinned in <see cref="MeshLodRetailTests" />. On these models every
+///         BSMeshLODTriShape's sizes sum to its stored count (asserted per block, as on every retail Fallout 4 shape,
+///         FO4-PRECOMBINE2 design d_meshlod.json), so the drawn list is the whole stored list.
+///     </para>
 ///     <para>
 ///         The models, each read as one entry of its archive and checked by SHA-256 first (the hashes are the K6 and K5
 ///         oracles' rows in tests/.../Modeling/Samples/cut2-nif-k6-expectations.jsonl and cut2-nif-k5-expectations.jsonl,
@@ -31,9 +39,8 @@ namespace BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Geometry;
 ///     </para>
 ///     <para>
 ///         Near misses, so the comparison is not vacuous: the private loop run with the precision flag flipped differs on
-///         every model; on the ceiling panel the copy's kept list is one segment (8 triangles) shorter than the full
-///         stored list, so an extractor that kept every segment, or a refactored segment rule that matched nothing,
-///         fails.
+///         every model; on the ceiling panel block 4 draws all 16 stored triangles, where the old box-copy rule kept 8
+///         and level 1 alone draws 8, so an extractor that still drops the copy, or draws only one step, fails.
 ///     </para>
 /// </summary>
 [Collection(SequentialIntegrationGroup.Name)]
@@ -55,15 +62,15 @@ public sealed class BsVertexDataDecoderRetailTests
     /// <param name="skyrimSpecialEdition">True for a Skyrim SE row (the staged build's archive), else Fallout 4.</param>
     /// <param name="entry">The archive entry.</param>
     /// <param name="sha256">The entry's SHA-256.</param>
-    /// <param name="exactCopyBlock">The block whose kept list must be one segment shorter, or -1.</param>
-    /// <param name="exactCopyTriangles">The triangles of that segment.</param>
+    /// <param name="meshLodBlock">The BSMeshLODTriShape block whose drawn count is pinned, or -1.</param>
+    /// <param name="meshLodTriangles">The triangles that block draws (every stored step).</param>
     [Theory]
     [InlineData(false, "meshes/props/nukacolabottleempty.nif",
         "be92e46de65a899ee7bbe9eab22f35b07e11b1b3945748a60fe7d4346cf937da", -1, 0)]
     [InlineData(false, "meshes/scol/fallout4.esm/cm00077e56.nif",
         "2da3b486634f7f641a7c624a955e9909617184cddbb64b9e7ad56d68393a2c4c", -1, 0)]
     [InlineData(false, "meshes/architecture/buildings/metal/metalintceilinga1x1mid01.nif",
-        "214cb3936550b2b153909d148e2ae196d17c07d68f58cf4445ff64a0781feb00", 4, 8)]
+        "214cb3936550b2b153909d148e2ae196d17c07d68f58cf4445ff64a0781feb00", 4, 16)]
     [InlineData(false, "meshes/actors/character/characterassets/malehands.nif",
         "337ef2df53c3252718d76764f68dc2667c3fc35698f5f2a71fdbb724228e7e45", -1, 0)]
     [InlineData(true, "meshes/architecture/farmhouse/farmhouse01.nif",
@@ -71,7 +78,7 @@ public sealed class BsVertexDataDecoderRetailTests
     [InlineData(true, "meshes/dungeons/caves/ice/clutter/caveiiciclemed01.nif",
         "fa226f105ec2ae8c808fd2ef9f796aa778d2febf7932fa5e0a59df735c3a1558", -1, 0)]
     public void InlineDecode_EqualsTheLoopItReplaced(bool skyrimSpecialEdition, string entry, string sha256,
-        int exactCopyBlock, int exactCopyTriangles)
+        int meshLodBlock, int meshLodTriangles)
     {
         BucketBTestGuard.SkipUnlessEnabled();
         var bytes = ReadEntry(skyrimSpecialEdition ? RequireSkyrimSeArchive() : RequireFallout4Archive(), entry);
@@ -81,7 +88,7 @@ public sealed class BsVertexDataDecoderRetailTests
 
         var compared = 0;
         var precisionFlipDiffers = false;
-        var exactCopyChecked = false;
+        var meshLodChecked = false;
         for (var i = 0; i < nif.Blocks.Count; i++)
         {
             var block = nif.Blocks[i];
@@ -107,23 +114,29 @@ public sealed class BsVertexDataDecoderRetailTests
             var flipped = HeadInlineDecode.Decode(bytes, info, nif.BsVersion, be, true);
             precisionFlipDiffers |= !Bits(flipped.Positions).SequenceEqual(Bits(expected.Positions));
 
-            var kept = HeadInlineDecode.KeptTriangles(bytes, block, info, be, expected.Positions);
+            if (block.TypeName == "BSMeshLODTriShape")
+            {
+                // The retail fact the whole-list comparison rests on: the three sizes sum to the stored count.
+                Assert.Equal((long)info.NumTriangles, HeadInlineDecode.LodSum(bytes, block, be));
+            }
+
+            var stored = HeadInlineDecode.StoredTriangles(bytes, info, be);
             var submesh = NifSubmeshExtractor.ExtractBsTriShape(bytes, block, be, nif.BsVersion, nif.BinaryVersion,
                 Matrix4x4.Identity);
             Assert.NotNull(submesh);
-            Assert.Equal(kept, submesh.Triangles);
+            Assert.Equal(stored, submesh.Triangles);
 
-            if (i == exactCopyBlock)
+            if (i == meshLodBlock)
             {
                 Assert.Equal("BSMeshLODTriShape", block.TypeName);
-                Assert.Equal((info.NumTriangles - exactCopyTriangles) * 3, kept.Length);
-                exactCopyChecked = true;
+                Assert.Equal(meshLodTriangles * 3, submesh.Triangles.Length);
+                meshLodChecked = true;
             }
         }
 
         Assert.True(compared > 0, entry + " holds no BSTriShape-family block with geometry");
         Assert.True(precisionFlipDiffers);
-        Assert.Equal(exactCopyBlock >= 0, exactCopyChecked);
+        Assert.Equal(meshLodBlock >= 0, meshLodChecked);
     }
 
     private static void AssertSameBits(float[]? expected, float[]? actual)
@@ -169,12 +182,13 @@ public sealed class BsVertexDataDecoderRetailTests
     }
 
     /// <summary>
-    ///     A private copy of HEAD's inline BSTriShape decode (f68ef0d42, NifSubmeshExtractor.cs: the vertex loop of
-    ///     ExtractBsTriShape at :1082-1138, the segment cut from the stored LOD sizes and the triangle copy that follow it,
-    ///     <c>SelectLodSegments</c> at :1361, <c>SegmentBounds</c> at :1393 and <c>BoundsMatch</c> at :1416), over HEAD's
-    ///     <c>(byte[] data, int offset, bool be)</c> reads. Transcribed once; never edited to follow the production code.
-    ///     The one addition is <c>flipPrecision</c>, the near miss, which inverts <c>fullPrecisionPos</c> after HEAD's
-    ///     line computes it.
+    ///     A private copy of HEAD's inline BSTriShape vertex decode (f68ef0d42, NifSubmeshExtractor.cs: the vertex loop of
+    ///     ExtractBsTriShape at :1082-1138), over HEAD's <c>(byte[] data, int offset, bool be)</c> reads. Transcribed
+    ///     once; never edited to follow the production code. The one addition is <c>flipPrecision</c>, the near miss,
+    ///     which inverts <c>fullPrecisionPos</c> after HEAD's line computes it. FO4-MESHLOD cut HEAD's segment rule from
+    ///     this copy (the cut from the stored LOD sizes, <c>SelectLodSegments</c>, <c>SegmentBounds</c> and
+    ///     <c>BoundsMatch</c>): the copy now reads the stored triangle list whole and the three stored sizes, written
+    ///     here from nif.xml's BSMeshLODTriShape layout (three uints ending the block).
     /// </summary>
     private static class HeadInlineDecode
     {
@@ -274,121 +288,24 @@ public sealed class BsVertexDataDecoderRetailTests
             return new HeadBuffers(positions, normals, tangents, bitangents, uvs, colors);
         }
 
-        internal static ushort[] KeptTriangles(byte[] data, BlockInfo block, NifSceneGraphBlockReader.BsTriShapeInfo info,
-            bool be, float[] positions)
+        /// <summary>The whole stored triangle list, three indices a triangle.</summary>
+        internal static ushort[] StoredTriangles(byte[] data, NifSceneGraphBlockReader.BsTriShapeInfo info, bool be)
         {
-            var triangleRanges = new List<(int First, int Count)> { (0, info.NumTriangles) };
-            if (block.TypeName == "BSMeshLODTriShape" && block.Size >= 12)
+            var triangles = new ushort[info.NumTriangles * 3];
+            for (var i = 0; i < triangles.Length; i++)
             {
-                var lodOffset = block.DataOffset + block.Size - 12;
-                var lod0 = (int)BinaryUtils.ReadUInt32(data, lodOffset, be);
-                var lod1 = (int)BinaryUtils.ReadUInt32(data, lodOffset + 4, be);
-                var lod2 = (int)BinaryUtils.ReadUInt32(data, lodOffset + 8, be);
-                var lodSum = lod0 + lod1 + lod2;
-                // A malformed partition (sizes exceeding the buffer) falls back to the full buffer.
-                if ((lod0 > 0 || lod1 > 0 || lod2 > 0) && lodSum <= info.NumTriangles)
-                {
-                    var segments = new List<(int First, int Count)>(4);
-                    var start = 0;
-                    foreach (var count in new[] { lod0, lod1, lod2 })
-                    {
-                        if (count > 0)
-                        {
-                            segments.Add((start, count));
-                        }
-
-                        start += count;
-                    }
-
-                    // An unpartitioned tail beyond the LOD sum is real geometry: treat as one more segment.
-                    if (lodSum < info.NumTriangles)
-                    {
-                        segments.Add((lodSum, info.NumTriangles - lodSum));
-                    }
-
-                    triangleRanges = SelectLodSegments(segments, data, info.TriangleBufferOffset, be, positions);
-                }
-            }
-
-            var triangleCount = 0;
-            foreach (var (_, count) in triangleRanges)
-            {
-                triangleCount += count;
-            }
-
-            var triangles = new ushort[triangleCount * 3];
-            var w = 0;
-            foreach (var (first, count) in triangleRanges)
-            {
-                for (var i = 0; i < count * 3; i++)
-                {
-                    triangles[w++] = BinaryUtils.ReadUInt16(data, info.TriangleBufferOffset + (first * 3 + i) * 2, be);
-                }
+                triangles[i] = BinaryUtils.ReadUInt16(data, info.TriangleBufferOffset + i * 2, be);
             }
 
             return triangles;
         }
 
-        private static List<(int First, int Count)> SelectLodSegments(
-            List<(int First, int Count)> segments,
-            byte[] data,
-            int triangleBufferOffset,
-            bool be,
-            float[] positions)
+        /// <summary>LOD0 + LOD1 + LOD2 Size, the three uints that end a BSMeshLODTriShape block.</summary>
+        internal static long LodSum(byte[] data, BlockInfo block, bool be)
         {
-            var kept = new List<(int First, int Count)>(segments.Count);
-            var keptBounds = new List<(Vector3 Min, Vector3 Max)>(segments.Count);
-            foreach (var segment in segments)
-            {
-                var bounds = SegmentBounds(segment, data, triangleBufferOffset, be, positions);
-                var isExactCopy = false;
-                for (var k = 0; k < kept.Count; k++)
-                {
-                    if (segment.Count <= kept[k].Count && BoundsMatch(bounds, keptBounds[k]))
-                    {
-                        isExactCopy = true;
-                        break;
-                    }
-                }
-
-                if (!isExactCopy)
-                {
-                    kept.Add(segment);
-                    keptBounds.Add(bounds);
-                }
-            }
-
-            return kept;
-        }
-
-        private static (Vector3 Min, Vector3 Max) SegmentBounds(
-            (int First, int Count) segment, byte[] data, int triangleBufferOffset, bool be, float[] positions)
-        {
-            var min = new Vector3(float.PositiveInfinity);
-            var max = new Vector3(float.NegativeInfinity);
-            for (var i = 0; i < segment.Count * 3; i++)
-            {
-                var vi = BinaryUtils.ReadUInt16(data, triangleBufferOffset + (segment.First * 3 + i) * 2, be);
-                if (vi * 3 + 2 >= positions.Length)
-                {
-                    continue; // malformed index: bounds stay conservative
-                }
-
-                var p = new Vector3(positions[vi * 3], positions[vi * 3 + 1], positions[vi * 3 + 2]);
-                min = Vector3.Min(min, p);
-                max = Vector3.Max(max, p);
-            }
-
-            return (min, max);
-        }
-
-        // AABBs "match" when every face lies within 2% of the reference's largest extent, tight enough
-        // that only true re-tessellations of the same surface qualify (ceiling LOD2 differs by 0.5%).
-        private static bool BoundsMatch((Vector3 Min, Vector3 Max) a, (Vector3 Min, Vector3 Max) b)
-        {
-            var extent = Vector3.Max(b.Max - b.Min, a.Max - a.Min);
-            var tolerance = MathF.Max(MathF.Max(extent.X, extent.Y), MathF.Max(extent.Z, 1f)) * 0.02f;
-            return (a.Min - b.Min).Length() <= tolerance && (a.Max - b.Max).Length() <= tolerance;
+            var lodOffset = block.DataOffset + block.Size - 12;
+            return (long)BinaryUtils.ReadUInt32(data, lodOffset, be) + BinaryUtils.ReadUInt32(data, lodOffset + 4, be) +
+                   BinaryUtils.ReadUInt32(data, lodOffset + 8, be);
         }
     }
 

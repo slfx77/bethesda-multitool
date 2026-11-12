@@ -192,8 +192,7 @@ internal static class NifSubmeshExtractor
             DstBlendMode = dstBlendMode,
             MaterialAlpha = materialAlpha,
             MaterialGlossiness = materialGlossiness,
-            SpecularColor = specularColor,
-            IsFarLodFallback = submesh.IsFarLodFallback
+            SpecularColor = specularColor
         };
     }
 
@@ -1093,77 +1092,34 @@ internal static class NifSubmeshExtractor
             storedTriangles[i] = BinaryUtils.ReadUInt16(data, info.TriangleBufferOffset + i * 2, be);
         }
 
-        // BSMeshLODTriShape partitions its triangle buffer into up to three consecutive LOD SEGMENTS
-        // (sizes trail the block). Full detail draws ALL segments (NifSkope bsshape.cpp
-        // updateLodLevel draws the cumulative prefix; fo76utils reads the whole buffer) — the
-        // segments are COMPLEMENTARY geometry sets, not alternate whole-mesh representations:
-        // WoodCrate03 keeps its outer bracing boards only in segment 2 (segment 0 alone loses 28%
-        // of the crate), and workshop_Res01ModernRubble02B:18 authors the BULK of its rubble in
-        // segment 2 (208-of-6658-tri segment 0). The earlier "first non-empty slice" model
-        // amputated those. Two data-verified exceptions survive from the alternates era:
-        //  • an EXACT-COPY segment — AABB matching an earlier segment within ~2% with no more
-        //    triangles (MetalIntCeilingA1x1Mid01's LOD2 is a coplanar coarse copy of its LOD0
-        //    panel; drawing both z-fights) — is skipped;
-        //  • a shape whose declared content is entirely in the LAST segment (lod0 == 0 AND
-        //    lod1 == 0) is a far stand-in the engine never draws up close (the rubble's L2-only
-        //    floor slab, coplanar with its separate _Foundation ref) — flagged IsFarLodFallback
-        //    for the sibling-drop rule. LOD1 content is NEAR geometry: FO4's DLC03 pines author
-        //    every needle card as (0, N, 0) — L1_TreeRedPineFull01 is (0, 1259, 0) — and the
-        //    engine draws them at point-blank range; the earlier lod0==0 flag amputated every
-        //    needle off Far Harbor's trees because the plain-BSTriShape trunk was a near sibling.
-        var triangleRanges = new List<(int First, int Count)> { (0, info.NumTriangles) };
-        var isFarLodFallback = false;
+        // A BSMeshLODTriShape's three trailing sizes are CUMULATIVE detail steps over its stored triangle list
+        // (FO4-PRECOMBINE2, verified row V1; Read in Fallout4.exe 1.10.155): level L draws the first
+        // 3 x (size[0] + ... + size[L - 1]) stored indices (BSMeshLODTriShape::GetNumPrimitivesAtLodMode at
+        // 0x1428BD260 gives the count, GetStartIndex at 0x1428BD150 the start, 0; BSBatchRenderer::Draw at
+        // 0x14287F164 draws them). Level 3, the nearest, draws size[0] + size[1] + size[2] triangles, and BMT draws
+        // level 3 everywhere. So no step is a far stand-in and no step is skipped as a copy: a (0, 0, n) shape is the
+        // finest detail (workshop_Res01ModernRubble02B's floor slab), and both of MetalIntCeilingA1x1Mid01's coplanar
+        // panels are drawn, as the game draws them. A stored tail beyond the sum is never drawn and an all-zero
+        // partition draws nothing (0 retail shapes of either kind, FO4-PRECOMBINE2 design d_meshlod.json); a sum above
+        // the stored count is clamped to it. BSTriShape and BSSubIndexTriShape draw every stored triangle.
+        var drawnTriangles = info.NumTriangles;
         if (block.TypeName == "BSMeshLODTriShape" && block.Size >= 12)
         {
             var lodOffset = block.DataOffset + block.Size - 12;
-            var lod0 = (int)BinaryUtils.ReadUInt32(data, lodOffset, be);
-            var lod1 = (int)BinaryUtils.ReadUInt32(data, lodOffset + 4, be);
-            var lod2 = (int)BinaryUtils.ReadUInt32(data, lodOffset + 8, be);
-            var lodSum = lod0 + lod1 + lod2;
-            // A malformed partition (sizes exceeding the buffer) falls back to the full buffer.
-            if ((lod0 > 0 || lod1 > 0 || lod2 > 0) && lodSum <= info.NumTriangles)
-            {
-                var segments = new List<(int First, int Count)>(4);
-                var start = 0;
-                foreach (var count in new[] { lod0, lod1, lod2 })
-                {
-                    if (count > 0)
-                    {
-                        segments.Add((start, count));
-                    }
-
-                    start += count;
-                }
-
-                // An unpartitioned tail beyond the LOD sum is real geometry — treat as one more segment.
-                if (lodSum < info.NumTriangles)
-                {
-                    segments.Add((lodSum, info.NumTriangles - lodSum));
-                }
-
-                triangleRanges = SelectLodSegments(segments, storedTriangles, positions);
-                // Far-only = the declared partition puts EVERYTHING in the last (LOD2) segment and
-                // covers the whole buffer (an unpartitioned tail is near geometry, so its presence
-                // clears the flag).
-                isFarLodFallback = lod0 == 0 && lod1 == 0 && lodSum == info.NumTriangles;
-            }
+            var lodSum = (long)BinaryUtils.ReadUInt32(data, lodOffset, be) +
+                         BinaryUtils.ReadUInt32(data, lodOffset + 4, be) +
+                         BinaryUtils.ReadUInt32(data, lodOffset + 8, be);
+            drawnTriangles = (int)Math.Min(lodSum, info.NumTriangles);
         }
 
-        var triangleCount = 0;
-        foreach (var (_, count) in triangleRanges)
+        if (drawnTriangles == 0)
         {
-            triangleCount += count;
+            return null;
         }
 
-        var triangles = new ushort[triangleCount * 3];
-        var w = 0;
-        foreach (var (first, count) in triangleRanges)
-        {
-            for (var i = 0; i < count * 3; i++)
-            {
-                triangles[w++] = storedTriangles[first * 3 + i];
-            }
-        }
+        var triangles = drawnTriangles == info.NumTriangles
+            ? storedTriangles
+            : storedTriangles[..(drawnTriangles * 3)];
 
         var transformed =
             ApplySkinningOrTransform(positions, normals, tangents, bitangents, transform, null, false, shapeName);
@@ -1178,8 +1134,7 @@ internal static class NifSubmeshExtractor
             VertexColors = colors,
             Tangents = transformed.Tangents,
             Bitangents = transformed.Bitangents,
-            BindPosePositions = null,
-            IsFarLodFallback = isFarLodFallback
+            BindPosePositions = null
         };
     }
 
@@ -1214,12 +1169,12 @@ internal static class NifSubmeshExtractor
     }
 
     /// <summary>
-    ///     The precombined path of <see cref="ExtractBsTriShape" /> (FO4-PRECOMBINE 3.14, PR-05, R9 steps 6 to 8):
+    ///     The precombined path of <see cref="ExtractBsTriShape" /> (FO4-PRECOMBINE 3.14, PR-05, R9 steps 6 and 7):
     ///     positions, normals, tangents, bitangents, UVs, colors and triangles come from the builder. The triangle list
     ///     is the builder's LOD-major list, its segments the non-empty entries of
-    ///     <see cref="PrecombinedShapeGeometry.LodTriangleCounts" />, all kept: <see cref="SelectLodSegments" /> does not
-    ///     run on the merged shape (the builder applied it per object, C-05), and there is no unpartitioned tail and no
-    ///     far flag (R9b applied the far rule per instance). The positions pass through
+    ///     <see cref="PrecombinedShapeGeometry.LodTriangleCounts" />, all kept: every segment of every instance is drawn,
+    ///     with no copy rule and no far rule, as Fallout4.exe draws level 3, the nearest step (FO4-PRECOMBINE2, Read in
+    ///     1.10.155), and there is no unpartitioned tail. The positions pass through
     ///     <paramref name="parentsWorld" /> and then have <paramref name="origin" /> subtracted, component by component in
     ///     float32 (R9 step 6), so the mesh is stored about its own origin (N-01).
     /// </summary>
@@ -1256,8 +1211,7 @@ internal static class NifSubmeshExtractor
             VertexColors = precombined.Colors,
             Tangents = transformed.Tangents,
             Bitangents = transformed.Bitangents,
-            BindPosePositions = null,
-            IsFarLodFallback = false
+            BindPosePositions = null
         };
     }
 
@@ -1382,81 +1336,6 @@ internal static class NifSubmeshExtractor
         }
 
         return bitangents;
-    }
-
-    /// <summary>
-    ///     Chooses which BSMeshLODTriShape triangle segments to draw. All segments are kept
-    ///     (complementary geometry — see the call site) EXCEPT exact-copy segments: a later segment
-    ///     whose AABB matches an already-kept segment within ~2% of its extents while adding no more
-    ///     triangles is a coarser coplanar duplicate of the same geometry (the ceiling-panel case)
-    ///     and would z-fight it. Deliberately narrow: TreeElmFree01's coarse LOD1 crown copy has a
-    ///     ~25% smaller AABB and is kept (harmless extra alpha cards inside dense foliage, and
-    ///     NifSkope draws it too); WoodCrate03's bracing boards extend past the LOD0 box and are kept.
-    ///     <para>
-    ///         <paramref name="segments" /> are (first triangle, triangle count) ranges over
-    ///         <paramref name="triangles" /> (three indices a triangle into <paramref name="positions" />); the result
-    ///         is the kept segments, an ordered subsequence of the input. Internal so that the Fallout 4 precombined
-    ///         builder applies this same rule per object (FO4-PRECOMBINE 3.5, R9 step 8): one rule, one implementation.
-    ///     </para>
-    /// </summary>
-    internal static List<(int First, int Count)> SelectLodSegments(
-        List<(int First, int Count)> segments,
-        ushort[] triangles,
-        float[] positions)
-    {
-        var kept = new List<(int First, int Count)>(segments.Count);
-        var keptBounds = new List<(Vector3 Min, Vector3 Max)>(segments.Count);
-        foreach (var segment in segments)
-        {
-            var bounds = SegmentBounds(segment, triangles, positions);
-            var isExactCopy = false;
-            for (var k = 0; k < kept.Count; k++)
-            {
-                if (segment.Count <= kept[k].Count && BoundsMatch(bounds, keptBounds[k]))
-                {
-                    isExactCopy = true;
-                    break;
-                }
-            }
-
-            if (!isExactCopy)
-            {
-                kept.Add(segment);
-                keptBounds.Add(bounds);
-            }
-        }
-
-        return kept;
-    }
-
-    private static (Vector3 Min, Vector3 Max) SegmentBounds(
-        (int First, int Count) segment, ushort[] triangles, float[] positions)
-    {
-        var min = new Vector3(float.PositiveInfinity);
-        var max = new Vector3(float.NegativeInfinity);
-        for (var i = 0; i < segment.Count * 3; i++)
-        {
-            var vi = triangles[segment.First * 3 + i];
-            if (vi * 3 + 2 >= positions.Length)
-            {
-                continue; // malformed index — bounds stay conservative
-            }
-
-            var p = new Vector3(positions[vi * 3], positions[vi * 3 + 1], positions[vi * 3 + 2]);
-            min = Vector3.Min(min, p);
-            max = Vector3.Max(max, p);
-        }
-
-        return (min, max);
-    }
-
-    // AABBs "match" when every face lies within 2% of the reference's largest extent — tight enough
-    // that only true re-tessellations of the same surface qualify (ceiling LOD2 differs by 0.5%).
-    private static bool BoundsMatch((Vector3 Min, Vector3 Max) a, (Vector3 Min, Vector3 Max) b)
-    {
-        var extent = Vector3.Max(b.Max - b.Min, a.Max - a.Min);
-        var tolerance = MathF.Max(MathF.Max(extent.X, extent.Y), MathF.Max(extent.Z, 1f)) * 0.02f;
-        return (a.Min - b.Min).Length() <= tolerance && (a.Max - b.Max).Length() <= tolerance;
     }
 
     private static (

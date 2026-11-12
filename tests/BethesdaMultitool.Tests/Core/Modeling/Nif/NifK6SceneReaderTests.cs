@@ -176,9 +176,15 @@ public sealed class NifK6SceneReaderTests
     }
 
     /// <summary>
-    ///     A BSMeshLODTriShape draws its whole stored triangle list and keeps its three LOD sizes in the primitive's
-    ///     'lod' fact with one LOD-shape diagnostic (Fallout4.exe has not been read; the rule is TESV.exe's, Assumed).
-    ///     Control: a plain BSTriShape raises no LOD-shape diagnostic and carries no 'lod' fact.
+    ///     A BSMeshLODTriShape carries its whole stored triangle list and keeps its three LOD sizes in the primitive's
+    ///     'lod' fact with one LOD-shape diagnostic. Fallout4.exe's rule is Read (1.10.155, FO4-PRECOMBINE2): the sizes
+    ///     are cumulative steps, so with sizes (1, 1, 0) level 1 draws 1 triangle and levels 2 and 3 draw 2, and the
+    ///     drawn level is 3, the nearest. Near misses: "each level draws only its own range" gives levels 1, 1, 0;
+    ///     "level 1 is the finest" names level 1 as drawn; the old label is the string "every stored triangle
+    ///     (Assumed)". Second case, a stored tail beyond the sizes, (1, 0, 0) over 2 stored triangles: the primitive
+    ///     still holds both (the model reader keeps every stored triangle; a reader that cut the tail gives
+    ///     [0, 1, 2]), and the facts say the game draws 1 at every level. Control: a plain BSTriShape raises no
+    ///     LOD-shape diagnostic and carries no 'lod' fact.
     /// </summary>
     [Fact]
     public void MeshLodShapeDrawsEveryTriangle()
@@ -188,8 +194,25 @@ public sealed class NifK6SceneReaderTests
         Assert.Equal([0, 1, 2, 1, 3, 2], primitive.Indices);
         var lod = PayloadOf(document, primitive)["lod"]!.AsObject();
         Assert.Equal([1UL, 1UL, 0UL], lod["sizes"]!.AsArray().Select(size => size!.GetValue<ulong>()));
-        Assert.Equal("every stored triangle (Assumed)", lod["drawnLevel"]!.GetValue<string>());
-        Assert.Single(document.Diagnostics, row => row.Code == NifModelGeometryReader.LodShapeDiagnostic);
+        Assert.Equal(3, lod["drawnLevel"]!.GetValue<int>());
+        Assert.Equal([1UL, 2UL, 2UL],
+            lod["levels"]!.AsArray().Select(level => level!["triangles"]!.GetValue<ulong>()));
+        var rule = lod["rule"]!.GetValue<string>();
+        Assert.StartsWith("Fallout4.exe (Read, 1.10.155): level L draws the first size[0] + ... + size[L - 1] stored " +
+            "triangles", rule, StringComparison.Ordinal);
+        Assert.DoesNotContain("Assumed", rule, StringComparison.Ordinal);
+        var diagnostic = Assert.Single(document.Diagnostics,
+            row => row.Code == NifModelGeometryReader.LodShapeDiagnostic);
+        Assert.EndsWith("(Fallout 4: Fallout4.exe draws level 3, the whole sum, nearest; Read in 1.10.155).",
+            DiagnosticText(diagnostic), StringComparison.Ordinal);
+
+        var tail = Read(NifK6Fallout4Fixtures.MeshLodScene(1, 0, 0)).Document;
+        var tailPrimitive = PrimitiveOf(tail, "Shape");
+        Assert.Equal([0, 1, 2, 1, 3, 2], tailPrimitive.Indices);
+        var tailLod = PayloadOf(tail, tailPrimitive)["lod"]!.AsObject();
+        Assert.Equal(3, tailLod["drawnLevel"]!.GetValue<int>());
+        Assert.Equal([1UL, 1UL, 1UL],
+            tailLod["levels"]!.AsArray().Select(level => level!["triangles"]!.GetValue<ulong>()));
 
         var plain = Read(NifK6Fallout4Fixtures.Scene()).Document;
         Assert.DoesNotContain(plain.Diagnostics, row => row.Code == NifModelGeometryReader.LodShapeDiagnostic);

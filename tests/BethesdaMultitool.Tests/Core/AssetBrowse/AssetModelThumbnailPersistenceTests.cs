@@ -141,7 +141,7 @@ public sealed class AssetModelThumbnailPersistenceTests : IDisposable
         // The owner answers are the recommended ones and provisional; the literal is RESOLUTIONS.md U3's first value.
         const string expected = "starfield-layer-stack/v1;8.1a=root;8.4=refuse;8.6=core;8.8=inherit;8.9=keep;8.10=draw";
         var starfield = GameIdentity(BethesdaGame.Starfield);
-        var fallout4 = GameIdentity(BethesdaGame.Fallout4);
+        var fallout3 = GameIdentity(BethesdaGame.Fallout3);
         Assert.Equal("starfield-layer-stack/v1", AssetModelThumbnailPersistence.StarfieldLayerStackTileRule);
         Assert.Equal(expected, AssetModelThumbnailPersistence.StarfieldLayerStackTileRule + ";" +
             StarfieldBlenderParameterMap.OwnerAnswerRevision);
@@ -153,17 +153,98 @@ public sealed class AssetModelThumbnailPersistenceTests : IDisposable
         Assert.Equal(expected, starfieldNext);
         Assert.True(starfield.AsSpan().IndexOf(Encoding.UTF8.GetBytes(expected)) > 0);
 
-        // Fallout 4: the same scene keeps today's identity, the source policy directly after the game.
-        var (fallout4Rule, fallout4Game, fallout4Next) = ReadThroughGame(fallout4);
-        Assert.Equal(starfieldRule, fallout4Rule);
-        Assert.Equal((int)BethesdaGame.Fallout4, fallout4Game);
-        Assert.Equal(AssetSourcePlan.DeclaredOrderPolicy, fallout4Next);
+        // Fallout 3: the same scene keeps today's identity, the source policy directly after the game. (Fallout 4 took
+        // this control's place before FO4-MESHLOD gave Fallout 4 a marker of its own.)
+        var (fallout3Rule, fallout3Game, fallout3Next) = ReadThroughGame(fallout3);
+        Assert.Equal(starfieldRule, fallout3Rule);
+        Assert.Equal((int)BethesdaGame.Fallout3, fallout3Game);
+        Assert.Equal(AssetSourcePlan.DeclaredOrderPolicy, fallout3Next);
+        Assert.Equal(-1, fallout3.AsSpan().IndexOf("starfield-layer-stack/"u8));
+        Assert.Equal(-1, fallout3.AsSpan().IndexOf(Encoding.UTF8.GetBytes(StarfieldBlenderParameterMap.OwnerAnswerRevision)));
+
+        // Fallout 4 never takes the Starfield marker either.
+        var fallout4 = GameIdentity(BethesdaGame.Fallout4);
         Assert.Equal(-1, fallout4.AsSpan().IndexOf("starfield-layer-stack/"u8));
         Assert.Equal(-1, fallout4.AsSpan().IndexOf(Encoding.UTF8.GetBytes(StarfieldBlenderParameterMap.OwnerAnswerRevision)));
 
         // The marker is written once: one length byte (85 < 128) plus its 85 bytes.
-        Assert.Equal(fallout4.Length + 1 + expected.Length, starfield.Length);
+        Assert.Equal(fallout3.Length + 1 + expected.Length, starfield.Length);
         Assert.DoesNotContain("bmt-nif-tile/v5", Encoding.UTF8.GetString(starfield), StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     FO4-MESHLOD (design 6.1 test 14): Fallout 4 tiles draw every mesh detail step, so a Fallout 4 identity alone
+    ///     takes the marker <c>fallout4-mesh-lod-level3/v1</c>, written once right after the game. Near miss: a global
+    ///     rule bump (<c>bmt-nif-tile/v5</c>) would change every game's identity, and a marker written for every game
+    ///     would change Fallout 3's; <see cref="OtherGames_KeepTheirIdentityByteForByte" /> pins those unchanged.
+    /// </summary>
+    [Fact]
+    public void Fallout4TilesAloneTakeTheMeshLodMarker()
+    {
+        const string marker = "fallout4-mesh-lod-level3/v1";
+        Assert.Equal(marker, AssetModelThumbnailPersistence.Fallout4MeshLodTileRule);
+        var fallout4 = GameIdentity(BethesdaGame.Fallout4);
+        var fallout3 = GameIdentity(BethesdaGame.Fallout3);
+
+        var (fallout4Rule, fallout4Game, fallout4Next) = ReadThroughGame(fallout4);
+        Assert.Equal(TileRuleV4, fallout4Rule);
+        Assert.Equal((int)BethesdaGame.Fallout4, fallout4Game);
+        Assert.Equal(marker, fallout4Next);
+        Assert.Equal(-1, fallout4.AsSpan().IndexOf("starfield-layer-stack/"u8));
+
+        // Fallout 3 holds no marker; Fallout 4 is Fallout 3's layout plus one length byte (27 < 128) and the 27 bytes.
+        Assert.Equal(-1, fallout3.AsSpan().IndexOf("fallout4-mesh-lod"u8));
+        Assert.Equal(fallout3.Length + 1 + marker.Length, fallout4.Length);
+        Assert.DoesNotContain("bmt-nif-tile/v5", Encoding.UTF8.GetString(fallout4), StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     FO4-MESHLOD (design 6.1 test 14): every game but Fallout 4 and Starfield keeps, byte for byte, the identity the
+    ///     rule wrote before the marker, built here field by field in the order the rule writes them. Near miss: a marker
+    ///     written for every game, or a rule bump, changes these bytes and makes every stored tile miss.
+    /// </summary>
+    /// <param name="game">A game other than Fallout 4 and Starfield.</param>
+    [Theory]
+    [InlineData(BethesdaGame.Fallout3)]
+    [InlineData(BethesdaGame.FalloutNewVegas)]
+    [InlineData(BethesdaGame.Oblivion)]
+    [InlineData(BethesdaGame.Skyrim)]
+    [InlineData(BethesdaGame.Morrowind)]
+    [InlineData(BethesdaGame.Fallout76)]
+    public void OtherGames_KeepTheirIdentityByteForByte(BethesdaGame game)
+    {
+        Assert.Equal(IdentityBeforeMeshLod(game), GameIdentity(game));
+    }
+
+    private const string TileRuleV4 =
+        "bmt-nif-tile/v4;initial-pose-time-zero;fallout-linear-skin;fallout4-lighting-read;iso-front-lower-left;msaa4;hdr-gamma-aces;rgba8";
+
+    /// <summary>
+    ///     The identity <see cref="GameIdentity" />'s inputs had before FO4-MESHLOD: the v4 rule, the code, the source,
+    ///     the path, the primary and preparation hashes (both <see cref="PrimaryHash" />), extent 1, scale 1, the game,
+    ///     the source policy and the two texture source paths, with no marker.
+    /// </summary>
+    private byte[] IdentityBeforeMeshLod(BethesdaGame game)
+    {
+        using var buffer = new MemoryStream();
+        using (var writer = new BinaryWriter(buffer, new UTF8Encoding(false, true), leaveOpen: true))
+        {
+            writer.Write(TileRuleV4);
+            writer.Write(Code.ToByteArray());
+            writer.Write("archive.bsa");
+            writer.Write("model.nif");
+            writer.Write(Convert.FromHexString(PrimaryHash));
+            writer.Write(Convert.FromHexString(PrimaryHash));
+            writer.Write(1);
+            writer.Write(1d);
+            writer.Write((int)game);
+            writer.Write(AssetSourcePlan.DeclaredOrderPolicy);
+            writer.Write(2);
+            writer.Write(High);
+            writer.Write(Low);
+        }
+
+        return buffer.ToArray();
     }
 
     private NifBrowserViewerSceneBuildResult PreparedFor(BethesdaGame game) => new(new BethesdaViewerScene("model.nif",

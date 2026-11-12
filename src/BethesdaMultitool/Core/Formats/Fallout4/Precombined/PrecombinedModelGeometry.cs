@@ -10,9 +10,9 @@ namespace BethesdaMultitool.Core.Formats.Fallout4.Precombined;
 /// <summary>
 ///     The state of one precombined NIF decode (FO4-PRECOMBINE 3.6): the record source, the NIF and the mesh origin,
 ///     passed as the one optional parameter of the extractor. On first use it decodes every packed extra of the NIF once
-///     with BMT's strict nif.xml decoder and builds R9b's NEAR set from all of them; <see cref="TryBuildShape" /> then
-///     builds one shape (R9 steps 1 to 5, 7 and 8). The extractor applies the parents' world and subtracts
-///     <see cref="Origin" /> (R9 step 6).
+///     with BMT's strict nif.xml decoder; <see cref="TryBuildShape" /> then builds one shape (R9 steps 1 to 5 and 7),
+///     every instance and every segment (FO4-PRECOMBINE2: Fallout4.exe draws level 3, the whole stored sum, as the
+///     nearest step). The extractor applies the parents' world and subtracts <see cref="Origin" /> (R9 step 6).
 /// </summary>
 /// <remarks>
 ///     <para>
@@ -21,11 +21,11 @@ namespace BethesdaMultitool.Core.Formats.Fallout4.Precombined;
 ///         <see cref="NotSupportedException" />, <see cref="KeyNotFoundException" /> and
 ///         <see cref="InvalidCastException" /> (the set <c>ObjectLodInstancedBlock.TryRead</c> catches) become counted
 ///         refusals, so a bad block never faults the decode task (N-7). A failed first-use read (the decoder, or any
-///         packed extra of the NIF that does not read) refuses every shape of the model: NEAR would be incomplete.
+///         packed extra of the NIF that does not read) refuses every shape of the model: the extras are read together.
 ///     </para>
 ///     <para>
-///         A shape that builds but keeps no triangle (every instance left out by R9b) yields null without counting as a
-///         refusal: "a shape left without a triangle gives no submesh" (R9b).
+///         A shape that builds with no triangle (its stored totals are 0) yields null without counting as a refusal: a
+///         shape without a triangle gives no submesh.
 ///     </para>
 /// </remarks>
 internal sealed class PrecombinedModelGeometry
@@ -38,9 +38,6 @@ internal sealed class PrecombinedModelGeometry
     private readonly HashSet<string> _loggedReasons = new(StringComparer.Ordinal);
     private readonly Lazy<ModelState> _state;
     private readonly ICombinedGeometryRecordSource _source;
-    private int _exactCopyTriangles;
-    private int _leftOutFarInstances;
-    private int _leftOutFarTriangles;
     private int _missingRecords;
     private int _refusedShapes;
     private int _shapes;
@@ -72,15 +69,6 @@ internal sealed class PrecombinedModelGeometry
     /// <summary>Objects of refused shapes whose record the source does not resolve.</summary>
     public int MissingRecords => Volatile.Read(ref _missingRecords);
 
-    /// <summary>Far-only instances R9b left out, over the built shapes.</summary>
-    public int LeftOutFarInstances => Volatile.Read(ref _leftOutFarInstances);
-
-    /// <summary>The triangles of those instances.</summary>
-    public int LeftOutFarTriangles => Volatile.Read(ref _leftOutFarTriangles);
-
-    /// <summary>Triangles the per-object exact-copy rule left out (R9 step 8), over the built shapes.</summary>
-    public int ExactCopyTriangles => Volatile.Read(ref _exactCopyTriangles);
-
     /// <summary>
     ///     Builds one shape: the block must be a complete BSTriShape or BSMeshLODTriShape with Data Size 0 that lists
     ///     exactly one packed extra, its rotation exactly the identity and its scale exactly 1 (R9 step 3, PR-09); its
@@ -90,7 +78,7 @@ internal sealed class PrecombinedModelGeometry
     /// <param name="localTranslation">
     ///     The shape's own translation (F3: it never places a vertex; the extractor takes it out of the shape's world).
     /// </param>
-    /// <returns>The geometry, or null when the shape is refused or keeps no triangle.</returns>
+    /// <returns>The geometry, or null when the shape is refused or stores no triangle.</returns>
     public PrecombinedShapeGeometry? TryBuildShape(int shapeIndex, out Vector3 localTranslation)
     {
         localTranslation = Vector3.Zero;
@@ -142,16 +130,13 @@ internal sealed class PrecombinedModelGeometry
             }
 
             var geometry = PrecombinedShapeBuilder.Build(extra!, ReadVertexDesc(shape), lodSizes, _source,
-                state.Near, out var refusal, out var missing);
+                out var refusal, out var missing);
             if (geometry is null)
             {
                 Refuse(shapeIndex, refusal ?? "the shape builder returned no geometry", missing);
                 return null;
             }
 
-            Interlocked.Add(ref _leftOutFarInstances, geometry.LeftOutFarInstances);
-            Interlocked.Add(ref _leftOutFarTriangles, geometry.LeftOutFarTriangles);
-            Interlocked.Add(ref _exactCopyTriangles, geometry.ExactCopyTriangles);
             localTranslation = translation;
             return geometry.Triangles.Length == 0 ? null : geometry;
         }
@@ -230,7 +215,6 @@ internal sealed class PrecombinedModelGeometry
         {
             var decoder = new NifBlockDecoder(NifSchema.LoadEmbedded(), info, nif);
             var extras = new Dictionary<int, PackedCombinedGeometryExtra>();
-            var near = new HashSet<PackedInstanceTransform>();
             for (var i = 0; i < info.Blocks.Count; i++)
             {
                 if (!string.Equals(info.Blocks[i].TypeName, PackedCombinedGeometryExtra.BlockType,
@@ -246,21 +230,9 @@ internal sealed class PrecombinedModelGeometry
                 }
 
                 extras.Add(i, extra);
-                foreach (var item in extra.Objects)
-                {
-                    if (!item.IsNearBearing)
-                    {
-                        continue;
-                    }
-
-                    foreach (var instance in item.Instances)
-                    {
-                        near.Add(instance.Transform);
-                    }
-                }
             }
 
-            return new ModelState(decoder, extras, near, null);
+            return new ModelState(decoder, extras, null);
         }
         catch (Exception exception) when (IsDecodeFailure(exception))
         {
@@ -322,13 +294,11 @@ internal sealed class PrecombinedModelGeometry
     private sealed record ModelState(
         NifBlockDecoder? Decoder,
         IReadOnlyDictionary<int, PackedCombinedGeometryExtra> Extras,
-        IReadOnlySet<PackedInstanceTransform> Near,
         string? Refusal)
     {
         public static ModelState Failed(NifBlockDecoder? decoder, string refusal)
         {
-            return new ModelState(decoder, new Dictionary<int, PackedCombinedGeometryExtra>(),
-                new HashSet<PackedInstanceTransform>(), refusal);
+            return new ModelState(decoder, new Dictionary<int, PackedCombinedGeometryExtra>(), refusal);
         }
     }
 }

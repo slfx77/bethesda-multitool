@@ -84,30 +84,6 @@ public sealed class SptNeutralSceneExportTests
     }
 
     [Fact]
-    public void FarLodFallback_Declines()
-    {
-        var scene = new GlbScene();
-        var node = scene.AddNode("Tree", GlbScene.RootNodeIndex, Matrix4x4.Identity, Matrix4x4.Identity,
-            GlbNodeKind.Attachment, "Tree");
-        scene.MeshParts.Add(new GlbMeshPart
-        {
-            Name = "Tree",
-            NodeIndex = node,
-            Submesh = new RenderableSubmesh
-            {
-                ShapeName = "Tree",
-                Positions = [0f, 0f, 0f, 1f, 0f, 0f, 0f, 0f, 1f],
-                Triangles = [0, 1, 2],
-                Normals = [0f, 0f, 1f, 0f, 0f, 1f, 0f, 0f, 1f],
-                UVs = [0f, 0f, 1f, 0f, 0f, 1f],
-                IsFarLodFallback = true
-            }
-        });
-
-        Assert.Equal("A far-LOD fallback shape retains the native writer.", Decline(scene));
-    }
-
-    [Fact]
     public void AStillBranchWithDefaultWind_IsCarriedRatherThanDeclined()
     {
         // The decline policy must be narrow. A branch that is not billboarded, carries the default wind
@@ -220,8 +196,7 @@ public sealed class SptNeutralSceneExportTests
             "Maps beyond diffuse retain the native material writer.",
             "SpeedTree billboard orientation is a per-frame runtime behavior and retains the native writer.",
             "SpeedTree wind-rig speeds drive an unbaked vertex animation and retain the native writer.",
-            "SpeedTree level-of-detail selection is a draw-time choice and retains the native writer.",
-            "A far-LOD fallback shape retains the native writer."
+            "SpeedTree level-of-detail selection is a draw-time choice and retains the native writer."
         ];
         foreach (var entry in reasons)
         {

@@ -345,7 +345,8 @@ internal static class NifModelFormatMetadata
                     $"Bitangent is the typed tangent and the Tangent its handedness (measured); texture coordinates half " +
                     $"floats; colors bytes / 255. A shape whose Data Size is 0 (the precombined meshes, whose geometry " +
                     $"the NIF does not store) is \"{NifModelCoverage.EmptyGeometryReason}\". BSSubIndexTriShape segments " +
-                    $"and BSMeshLODTriShape LOD sizes stay native (the whole stored triangle list is drawn, Assumed, " +
+                    $"and BSMeshLODTriShape LOD sizes stay native (the whole stored triangle list is carried; the game " +
+                    $"draws a BSMeshLODTriShape's stored triangle list up to the sum of the three sizes, Read, " +
                     $"with a {NifModelGeometryReader.LodShapeDiagnostic} diagnostic). A shape's Skin names a " +
                     $"BSSkin::Instance: joints are its Bones, inverse binds its BSSkin::BoneData transforms composed as " +
                     $"an NiSkinData Skin Transform (measured), influences the vertex data's four half-float Bone Weights " +

@@ -53,8 +53,7 @@ public sealed class PackedCombinedGeometryExtraTests
         Assert.Equal([2, 1, 0], first.Primitives);
         Assert.Equal([0, 6, 9], first.IndexOffsets);
         Assert.Equal(ObjectDesc, first.VertexDesc);
-        Assert.True(first.IsNearBearing);
-        Assert.False(first.IsFarOnly);
+        Assert.Equal(3, first.TotalPrimitives);
         Assert.Equal(2, first.Instances.Length);
         Assert.Equal(0.5f, first.Instances[0].LookupScale);
         Assert.Equal([.. Distinct, 10f, 20f, 30f, 1.5f], first.Instances[0].Transform.ToArray());
@@ -80,8 +79,7 @@ public sealed class PackedCombinedGeometryExtraTests
         Assert.Equal(1u, second.DiscardedLodLevels);
         Assert.Equal([1, 0, 3], second.Primitives);
         Assert.Equal([0, 3, 3], second.IndexOffsets);
-        Assert.True(second.IsNearBearing);
-        Assert.False(second.IsFarOnly);
+        Assert.Equal(4, second.TotalPrimitives);
         var instance = Assert.Single(second.Instances);
         Assert.Equal(1f, instance.LookupScale);
         Assert.Equal([.. NifK6Fallout4Fixtures.QuarterTurnAboutZ, 100f, 200f, 300f, 2f], instance.Transform.ToArray());

@@ -9,9 +9,10 @@ using Xunit;
 namespace BethesdaMultitool.Tests.Core.Formats.Fallout4.Precombined;
 
 /// <summary>
-///     The precombined shape builder (FO4-PRECOMBINE R9 steps 4, 5, 7 and 8, R9b) over in-memory <c>.csg</c> records.
-///     Each record is laid out here from the BSVertexData field order (half positions unless stated), so the vertex
-///     decoder is never compared with itself.
+///     The precombined shape builder (FO4-PRECOMBINE R9 steps 4, 5 and 7) over in-memory <c>.csg</c> records. Every
+///     instance and every segment is built (FO4-PRECOMBINE2: Fallout4.exe draws level 3, the whole stored sum, as the
+///     nearest step; R9b and the exact-copy rule are retired). Each record is laid out here from the BSVertexData field
+///     order (half positions unless stated), so the vertex decoder is never compared with itself.
 /// </summary>
 public sealed class PrecombinedShapeBuilderTests
 {
@@ -25,7 +26,6 @@ public sealed class PrecombinedShapeBuilderTests
     private static readonly float[] QuarterTurn = NifK6Fallout4Fixtures.QuarterTurnAboutZ;
     private static readonly ulong PositionDesc = Desc(VertexBit);
     private static readonly ulong ShapeDesc = Desc(VertexBit | FullPrecisionBit);
-    private static readonly HashSet<PackedInstanceTransform> NoNear = [];
 
     /// <summary>
     ///     Test 12. The retail vertex half bytes 23 da c7 d1 72 89 (object 0 of <c>0000e095_00000000_oc.nif</c>, vertex 0,
@@ -51,7 +51,7 @@ public sealed class PrecombinedShapeBuilderTests
         source.Add(0xA0000001, 0, PositionDesc, 3, bytes, [0, 1, 2]);
         var extra = Extra(6, 2, Obj(0xA0000001, 0, 3, [1, 0, 0], [0, 3, 3], PositionDesc, retail, synthetic));
 
-        var geometry = Build(extra, null, source, NoNear);
+        var geometry = Build(extra, null, source);
 
         // Vertex 0 decodes to (-196.375, -46.21875, -0.00016617775) and lands where the verifier's float32 model put it.
         Assert.Equal(31022.572265625f, geometry.Positions[0]);
@@ -86,7 +86,7 @@ public sealed class PrecombinedShapeBuilderTests
                 T(Identity, 100f, 0f, 0f)),
             Obj(0xA0000001, 100, 3, [1, 0, 3], [0, 3, 3], PositionDesc, T(Identity, 0f, 100f, 0f)));
 
-        var geometry = Build(extra, (5, 2, 3), source, NoNear);
+        var geometry = Build(extra, (5, 2, 3), source);
 
         Assert.Equal([5, 2, 3], geometry.LodTriangleCounts);
         Assert.Equal([0, 1, 2, 2, 1, 0, 4, 5, 6, 6, 5, 4, 8, 9, 10, 1, 3, 2, 5, 7, 6, 8, 10, 9, 9, 10, 8, 10, 8, 9],
@@ -94,8 +94,6 @@ public sealed class PrecombinedShapeBuilderTests
         Assert.Equal(33, geometry.Positions.Length);
         Assert.Equal([110f, 0f, 0f], geometry.Positions[15..18]);
         Assert.Equal([5f, 100f, 0f], geometry.Positions[27..30]);
-        Assert.Equal(0, geometry.ExactCopyTriangles);
-        Assert.Equal(0, geometry.LeftOutFarInstances);
     }
 
     /// <summary>
@@ -113,7 +111,7 @@ public sealed class PrecombinedShapeBuilderTests
         var extra = Extra(3, 1,
             Obj(0xA0000001, 0, 3, [1, 0, 0], [0, 3, 3], desc, T(QuarterTurn, 0f, 0f, 0f, 3f)));
 
-        var geometry = Build(extra, null, source, NoNear, Desc(attributes | FullPrecisionBit));
+        var geometry = Build(extra, null, source, Desc(attributes | FullPrecisionBit));
 
         var n0 = NifK6Fallout4Fixtures.Unit(255);
         var n1 = NifK6Fallout4Fixtures.Unit(128);
@@ -145,7 +143,7 @@ public sealed class PrecombinedShapeBuilderTests
         source.Add(0xA0000001, 0, desc, 3, vertices, [0, 1, 2]);
         var extra = Extra(3, 1, Obj(0xA0000001, 0, 3, [1, 0, 0], [0, 3, 3], desc, T(Identity, 0f, 0f, 0f)));
 
-        var geometry = Build(extra, null, source, NoNear, shapeDesc);
+        var geometry = Build(extra, null, source, shapeDesc);
 
         Assert.Equal([1f, 2f, 3f, 4f, 5f, 6f, 7f, 8f, 9.5f], geometry.Positions);
         Assert.Equal([0.5f, 0.25f, 0.75f, 0.125f, 1f, 0f], geometry.Uvs);
@@ -160,7 +158,7 @@ public sealed class PrecombinedShapeBuilderTests
         var otherDesc = new MemorySource();
         otherDesc.Add(0xA0000001, 0, Desc(VertexBit | UvBit), 3, Record(VertexBit | UvBit,
             [(1f, 2f, 3f), (4f, 5f, 6f), (7f, 8f, 9.5f)], uvs: [(0f, 0f), (0f, 0f), (0f, 0f)]), [0, 1, 2]);
-        Assert.Null(PrecombinedShapeBuilder.Build(extra, shapeDesc, null, otherDesc, NoNear, out var descRefusal));
+        Assert.Null(PrecombinedShapeBuilder.Build(extra, shapeDesc, null, otherDesc, out var descRefusal));
         Assert.Contains("vertex desc", descRefusal, StringComparison.Ordinal);
 
         var otherCount = new MemorySource();
@@ -168,7 +166,7 @@ public sealed class PrecombinedShapeBuilderTests
                 [(1f, 2f, 3f), (4f, 5f, 6f), (7f, 8f, 9.5f), (0f, 0f, 0f)],
                 uvs: [(0f, 0f), (0f, 0f), (0f, 0f), (0f, 0f)], normal: [128, 128, 255]),
             [0, 1, 2]);
-        Assert.Null(PrecombinedShapeBuilder.Build(extra, shapeDesc, null, otherCount, NoNear, out var countRefusal));
+        Assert.Null(PrecombinedShapeBuilder.Build(extra, shapeDesc, null, otherCount, out var countRefusal));
         Assert.Contains("4 vertices", countRefusal, StringComparison.Ordinal);
     }
 
@@ -195,7 +193,7 @@ public sealed class PrecombinedShapeBuilderTests
                 T(Identity, 20f, 0f, 0f))
         ];
 
-        var control = Build(Extra(10, 18, objects), (4, 2, 12), source, NoNear);
+        var control = Build(Extra(10, 18, objects), (4, 2, 12), source);
         Assert.Equal([4, 2, 12], control.LodTriangleCounts);
 
         AssertRefused(Extra(11, 18, objects), (4, 2, 12), source, "vertices");
@@ -232,7 +230,7 @@ public sealed class PrecombinedShapeBuilderTests
             Obj(0xA0000001, 0, 3, [1, 0, 0], [0, 3, 3], PositionDesc, T(Identity, 0f, 0f, 0f)),
             Obj(0xA0000001, 64, 3, [1, 0, 0], [0, 3, 3], PositionDesc, T(Identity, 0f, 0f, 0f)));
 
-        var geometry = PrecombinedShapeBuilder.Build(extra, ShapeDesc, null, source, NoNear, out var refusal,
+        var geometry = PrecombinedShapeBuilder.Build(extra, ShapeDesc, null, source, out var refusal,
             out var missing);
 
         Assert.Null(geometry);
@@ -241,16 +239,16 @@ public sealed class PrecombinedShapeBuilderTests
     }
 
     /// <summary>
-    ///     Test 17 (R9b). A (4, 0, 0) at T1 and T2; B (0, 0, 6) at T1 and T3; C (0, 2, 0) at T4; NEAR = {T1, T2, T4}. T3
-    ///     has T1's translation and a quarter-turn rotation, so it is no near instance though a translation-only test
-    ///     matches it. B's T1 instance is left out, vertices included; B's T3 instance is kept: (8, 2, 6), 6 far
-    ///     triangles left out, and C's indices start at 9, skipping the left-out instance. A NIF holding only B (NEAR
-    ///     empty) keeps both: (0, 0, 12). Near misses: revision 2's rule (c) drops both B instances, (8, 2, 0); rule (a)
-    ///     keeps both, (8, 2, 12); a twin on the translation alone (owner call 7.2 option (f)) also leaves out T3,
-    ///     (8, 2, 0).
+    ///     Test 17 (FO4-PRECOMBINE2: R9b retired). A (4, 0, 0) at T1 and T2; B (0, 0, 6), a far-only object, at T1 and
+    ///     T3; C (0, 2, 0) at T4. T1 is also a transform of the near object A, the case R9b left out. Every instance is
+    ///     kept: (8, 2, 12), the stored sizes, and 15 vertices. Vertex bases: A 0 and 3, B 6 (T1) and 9 (T3), C 12. So
+    ///     C's LOD1 indices start at 12, after all twelve vertices of A and B, and the LOD2 list opens with B's T1
+    ///     instance (6, 7, 8). B's vertex 1, (2, 0, 0), is (12, 0, 0) under T1 (vertex 7) and (0, 2, 0) + (10, 0, 0) =
+    ///     (10, 2, 0) under the quarter turn T3 (vertex 10). Near miss: R9b left out B's T1 instance, (8, 2, 6), 36
+    ///     position floats, C's indices starting at 9.
     /// </summary>
     [Fact]
-    public void Builder_LeavesOutFarInstancesWithANearTwin()
+    public void Builder_KeepsEveryInstance()
     {
         var t1 = T(Identity, 10f, 0f, 0f);
         var t2 = T(Identity, 20f, 0f, 0f);
@@ -260,32 +258,29 @@ public sealed class PrecombinedShapeBuilderTests
         var a = Obj(0xA0000001, 0, 3, [4, 0, 0], [0, 12, 12], PositionDesc, t1, t2);
         var b = Obj(0xA0000001, 100, 3, [0, 0, 6], [0, 0, 0], PositionDesc, t1, t3);
         var c = Obj(0xA0000001, 200, 3, [0, 2, 0], [0, 0, 6], PositionDesc, t4);
-        HashSet<PackedInstanceTransform> near = [t1, t2, t4];
-        Assert.Equal(t1.Translation, t3.Translation);
 
-        var geometry = Build(Extra(15, 22, a, b, c), (8, 2, 12), source, near);
+        var geometry = Build(Extra(15, 22, a, b, c), (8, 2, 12), source);
 
-        Assert.Equal([8, 2, 6], geometry.LodTriangleCounts);
-        Assert.Equal(1, geometry.LeftOutFarInstances);
-        Assert.Equal(6, geometry.LeftOutFarTriangles);
-        Assert.Equal(36, geometry.Positions.Length);
-        Assert.Equal([9, 10, 11], geometry.Triangles[24..27].Select(i => (int)i));
+        Assert.Equal([8, 2, 12], geometry.LodTriangleCounts);
+        Assert.Equal(45, geometry.Positions.Length);
+        Assert.Equal(66, geometry.Triangles.Length);
+        Assert.Equal([12, 13, 14], geometry.Triangles[24..27].Select(i => (int)i));
         Assert.Equal([6, 7, 8], geometry.Triangles[30..33].Select(i => (int)i));
-        // B's kept vertex 1 is (2, 0, 0) under T3: (0, 2, 0) + (10, 0, 0). Under T1 it would be (12, 0, 0).
-        Assert.Equal([10f, 2f, 0f], geometry.Positions[21..24]);
+        Assert.Equal([9, 10, 11], geometry.Triangles[48..51].Select(i => (int)i));
+        Assert.Equal([12f, 0f, 0f], geometry.Positions[21..24]);
+        Assert.Equal([10f, 2f, 0f], geometry.Positions[30..33]);
 
-        var alone = Build(Extra(6, 12, b), (0, 0, 12), source, NoNear);
+        var alone = Build(Extra(6, 12, b), (0, 0, 12), source);
         Assert.Equal([0, 0, 12], alone.LodTriangleCounts);
-        Assert.Equal(0, alone.LeftOutFarInstances);
     }
 
     /// <summary>
     ///     Test 17's last row: through <see cref="PrecombinedModelGeometry" /> on the two-shape fixture (A in shape 1, B
-    ///     and C in shape 2), NEAR is built across both extras, so shape 2 leaves out B's T1 instance: (0, 2, 6). Near
-    ///     miss: a twin searched in the same shape only (NEAR = {T4}) keeps it, (0, 2, 12).
+    ///     and C in shape 2), shape 2 keeps both of B's instances, though B's T1 instance shares a transform with A in
+    ///     shape 1: (0, 2, 12). Near miss: R9b's NEAR set built across both extras left that instance out, (0, 2, 6).
     /// </summary>
     [Fact]
-    public void ModelGeometry_BuildsNearAcrossTheExtrasOfTheNif()
+    public void ModelGeometry_KeepsEveryInstanceAcrossExtras()
     {
         float[] r3 = QuarterTurn;
         var bound = (0f, 0f, 0f, 1f);
@@ -309,7 +304,9 @@ public sealed class PrecombinedShapeBuilderTests
 
         var second = model.TryBuildShape(NifK6Fallout4Fixtures.PrecombinedShapeBlock(1), out var translation);
         Assert.NotNull(second);
-        Assert.Equal([0, 2, 6], second.LodTriangleCounts);
+        Assert.Equal([0, 2, 12], second.LodTriangleCounts);
+        Assert.Equal(42, second.Triangles.Length);
+        Assert.Equal(27, second.Positions.Length);
         Assert.Equal(new Vector3(5f, 6f, 7f), translation);
 
         var first = model.TryBuildShape(NifK6Fallout4Fixtures.PrecombinedShapeBlock(0), out _);
@@ -319,8 +316,6 @@ public sealed class PrecombinedShapeBuilderTests
         Assert.Equal(new Vector3(1f, 2f, 3f), model.Origin);
         Assert.Equal(2, model.Shapes);
         Assert.Equal(0, model.RefusedShapes);
-        Assert.Equal(1, model.LeftOutFarInstances);
-        Assert.Equal(6, model.LeftOutFarTriangles);
 
         // A block that is not a precombined shape is refused and counted, not thrown.
         Assert.Null(model.TryBuildShape(NifK6Fallout4Fixtures.PrecombinedShaderBlock(2), out _));
@@ -328,16 +323,56 @@ public sealed class PrecombinedShapeBuilderTests
     }
 
     /// <summary>
-    ///     Test 39 (C-05). P (two instances) stores a quad as LOD0 and a second quad over the same corners as LOD2 (an
-    ///     exact copy); Q (one instance) stores a quad as LOD0 and a quad 500 units away as LOD2. Everything lies within
-    ///     1,000 units, so 2% of the merged extent is at most 20 units. The builder drops P's LOD2 for both instances and
-    ///     keeps Q's: (6, 0, 2), 4 exact-copy triangles, every vertex of P still in the buffer. Near miss "the rule on
-    ///     the merged shape", computed here with the same rule over the placed union: Q's far quad moves the merged LOD2
-    ///     box, so every LOD2 triangle stays, (6, 0, 6); "no exact-copy rule" gives (6, 0, 6) too. The converse (R and S
-    ///     swap LOD0 and LOD2): the builder keeps everything, (4, 0, 4), where the merged rule drops all of LOD2.
+    ///     A shape whose one object stores 0 triangles (sizes (0, 0, 0), header 0 triangles and 3 vertices) builds and
+    ///     still gives null, without a refusal: a shape with no stored triangle gives no submesh. Its sibling, one
+    ///     triangle, gives its geometry. Near misses: returning the empty geometry (a submesh with no triangle), or
+    ///     counting the empty shape as refused (RefusedShapes 1).
     /// </summary>
     [Fact]
-    public void Builder_DropsExactCopySegmentsPerObject()
+    public void ModelGeometry_ShapeWithoutStoredTrianglesGivesNull()
+    {
+        var instance = Instance(Identity, (0f, 0f, 0f), (0f, 0f, 0f, 1f));
+        var empty = new NifK6PrecombinedObject(0xA0000001, 300, 3, 0, (0, 0, 0), (0, 0, 0), [instance],
+            PositionDesc);
+        var one = new NifK6PrecombinedObject(0xA0000001, 400, 3, 0, (1, 0, 0), (0, 3, 3), [instance], PositionDesc);
+        var nif = NifK6Fallout4Fixtures.PrecombinedScene(
+        [
+            new NifK6PrecombinedShape("BSTriShape", VertexBit | FullPrecisionBit, (0f, 0f, 0f), Identity, 1f, 0, 3,
+                null, [empty]),
+            new NifK6PrecombinedShape("BSTriShape", VertexBit | FullPrecisionBit, (0f, 0f, 0f), Identity, 1f, 1, 3,
+                null, [one])
+        ]);
+        var source = new MemorySource();
+        source.Add(0xA0000001, 300, PositionDesc, 3, Record(VertexBit, [(0f, 0f, 0f), (1f, 0f, 0f), (0f, 1f, 0f)]),
+            []);
+        source.Add(0xA0000001, 400, PositionDesc, 3, Record(VertexBit, [(0f, 0f, 0f), (1f, 0f, 0f), (0f, 1f, 0f)]),
+            [0, 1, 2]);
+        var info = NifParser.Parse(nif);
+        Assert.NotNull(info);
+        var model = new PrecombinedModelGeometry(source, nif, info, Vector3.Zero);
+
+        Assert.Null(model.TryBuildShape(NifK6Fallout4Fixtures.PrecombinedShapeBlock(0), out _));
+        Assert.Equal(1, model.Shapes);
+        Assert.Equal(0, model.RefusedShapes);
+
+        var sibling = model.TryBuildShape(NifK6Fallout4Fixtures.PrecombinedShapeBlock(1), out _);
+        Assert.NotNull(sibling);
+        Assert.Equal([0, 1, 2], sibling.Triangles.Select(i => (int)i));
+        Assert.Equal(2, model.Shapes);
+        Assert.Equal(0, model.RefusedShapes);
+    }
+
+    /// <summary>
+    ///     Test 39 (FO4-PRECOMBINE2: the exact-copy rule retired). P (two instances) stores a quad as LOD0 and a second
+    ///     quad over the same corners as LOD2 (an exact copy); Q (one instance) stores a quad as LOD0 and a quad 500
+    ///     units away as LOD2. Fallout4.exe draws every segment at level 3, so the builder keeps P's LOD2 copy too:
+    ///     (6, 0, 6), the stored sizes, 16 vertices. Vertex bases: P 0 and 4, Q 8. LOD0: P's [0, 1, 2, 1, 3, 2] at 0 and
+    ///     4, Q's at 8; LOD2: P's [0, 2, 1, 1, 2, 3] at 0 and 4, Q's [4, 5, 6, 5, 7, 6] at 8. Near miss: the per-object
+    ///     copy rule dropped P's LOD2 for both instances, (6, 0, 2). The converse (R and S swap LOD0 and LOD2, both at
+    ///     the origin) keeps everything too, (4, 0, 4).
+    /// </summary>
+    [Fact]
+    public void Builder_KeepsEverySegment()
     {
         (float X, float Y, float Z)[] quad = [(0f, 0f, 0f), (100f, 0f, 0f), (0f, 100f, 0f), (100f, 100f, 0f)];
         (float X, float Y, float Z)[] twoQuads =
@@ -355,35 +390,27 @@ public sealed class PrecombinedShapeBuilderTests
         var p = Obj(0xA0000001, 0, 4, [2, 0, 2], [0, 6, 6], PositionDesc, T(Identity, 0f, 0f, 0f),
             T(Identity, 200f, 0f, 0f));
         var q = Obj(0xA0000001, 100, 8, [2, 0, 2], [0, 6, 6], PositionDesc, T(Identity, 0f, 200f, 0f));
-        var geometry = Build(Extra(16, 12, p, q), (6, 0, 6), source, NoNear);
+        var geometry = Build(Extra(16, 12, p, q), (6, 0, 6), source);
 
-        Assert.Equal([6, 0, 2], geometry.LodTriangleCounts);
-        Assert.Equal(4, geometry.ExactCopyTriangles);
-        Assert.Equal(48, geometry.Positions.Length);
-        Assert.Equal([300f, 100f, 0f], geometry.Positions[21..24]);
-        Assert.Equal([0, 1, 2, 1, 3, 2, 4, 5, 6, 5, 7, 6, 8, 9, 10, 9, 11, 10, 12, 13, 14, 13, 15, 14],
-            geometry.Triangles.Select(i => (int)i));
-
-        // Near miss: the rule on the merged shape (every segment of every instance, the placed union).
-        ushort[] merged =
+        // Every segment of every instance, LOD-major.
+        int[] merged =
         [
             0, 1, 2, 1, 3, 2, 4, 5, 6, 5, 7, 6, 8, 9, 10, 9, 11, 10,
             0, 2, 1, 1, 2, 3, 4, 6, 5, 5, 6, 7, 12, 13, 14, 13, 15, 14
         ];
-        var mergedKept = NifSubmeshExtractor.SelectLodSegments([(0, 6), (6, 6)], merged, geometry.Positions);
-        Assert.Equal([6, 6], mergedKept.Select(segment => segment.Count));
+        Assert.Equal([6, 0, 6], geometry.LodTriangleCounts);
+        Assert.Equal(48, geometry.Positions.Length);
+        Assert.Equal([300f, 100f, 0f], geometry.Positions[21..24]);
+        Assert.Equal(merged, geometry.Triangles.Select(i => (int)i));
 
-        // The converse: R and S swap LOD0 and LOD2; no object has a copy, but the merged boxes coincide.
+        // The converse: R and S swap LOD0 and LOD2. LOD0: R's [0, 1, 2, 1, 3, 2] at 0, S's [4, 5, 6, 5, 7, 6] at 8;
+        // LOD2: R's [4, 5, 6, 5, 7, 6] at 0, S's [0, 1, 2, 1, 3, 2] at 8.
         var r = Obj(0xA0000001, 100, 8, [2, 0, 2], [0, 6, 6], PositionDesc, T(Identity, 0f, 0f, 0f));
         var s = Obj(0xA0000001, 200, 8, [2, 0, 2], [0, 6, 6], PositionDesc, T(Identity, 0f, 0f, 0f));
-        var converse = Build(Extra(16, 8, r, s), (4, 0, 4), source, NoNear);
+        var converse = Build(Extra(16, 8, r, s), (4, 0, 4), source);
         Assert.Equal([4, 0, 4], converse.LodTriangleCounts);
-        Assert.Equal(0, converse.ExactCopyTriangles);
-
-        ushort[] mergedConverse = [0, 1, 2, 1, 3, 2, 12, 13, 14, 13, 15, 14, 4, 5, 6, 5, 7, 6, 8, 9, 10, 9, 11, 10];
-        var converseKept = NifSubmeshExtractor.SelectLodSegments([(0, 4), (4, 4)], mergedConverse,
-            converse.Positions);
-        Assert.Equal([(0, 4)], converseKept);
+        Assert.Equal([0, 1, 2, 1, 3, 2, 12, 13, 14, 13, 15, 14, 4, 5, 6, 5, 7, 6, 8, 9, 10, 9, 11, 10],
+            converse.Triangles.Select(i => (int)i));
     }
 
     /// <summary>Malformed offsets must refuse even when the next vertex or index bytes would satisfy the read.</summary>
@@ -406,7 +433,7 @@ public sealed class PrecombinedShapeBuilderTests
             T(Identity, 0f, 0f, 0f)));
 
         var geometry = PrecombinedShapeBuilder.Build(extra, Desc(attributes | FullPrecisionBit), null, source,
-            NoNear, out var refusal, out var missing);
+            out var refusal, out var missing);
 
         Assert.Null(geometry);
         Assert.Contains(field, refusal, StringComparison.Ordinal);
@@ -441,7 +468,7 @@ public sealed class PrecombinedShapeBuilderTests
         var extra = Extra(3, 1, Obj(0xA0000001, 0, 3, [1, 0, 0], [0, 3, 3], desc,
             T(Identity, 0f, 0f, 0f)));
 
-        var geometry = Build(extra, null, source, NoNear, Desc(attributes | FullPrecisionBit));
+        var geometry = Build(extra, null, source, Desc(attributes | FullPrecisionBit));
 
         Assert.Equal([0f, 0f, 0f, 1f, 0f, 0f, 0f, 1f, 0f], geometry.Positions);
         Assert.Equal([0, 1, 2], geometry.Triangles.Select(i => (int)i));
@@ -503,10 +530,9 @@ public sealed class PrecombinedShapeBuilderTests
     }
 
     private static PrecombinedShapeGeometry Build(PackedCombinedGeometryExtra extra, (int, int, int)? lod,
-        MemorySource source, IReadOnlySet<PackedInstanceTransform> near, ulong? shapeDesc = null)
+        MemorySource source, ulong? shapeDesc = null)
     {
-        var geometry = PrecombinedShapeBuilder.Build(extra, shapeDesc ?? ShapeDesc, lod, source, near,
-            out var refusal);
+        var geometry = PrecombinedShapeBuilder.Build(extra, shapeDesc ?? ShapeDesc, lod, source, out var refusal);
         Assert.True(geometry is not null, refusal);
         Assert.Null(refusal);
         return geometry;
@@ -515,8 +541,7 @@ public sealed class PrecombinedShapeBuilderTests
     private static void AssertRefused(PackedCombinedGeometryExtra extra, (int, int, int)? lod, MemorySource source,
         string reason, ulong? shapeDesc = null)
     {
-        var geometry = PrecombinedShapeBuilder.Build(extra, shapeDesc ?? ShapeDesc, lod, source, NoNear,
-            out var refusal);
+        var geometry = PrecombinedShapeBuilder.Build(extra, shapeDesc ?? ShapeDesc, lod, source, out var refusal);
         Assert.Null(geometry);
         Assert.Contains(reason, refusal, StringComparison.Ordinal);
     }
