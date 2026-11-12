@@ -76,7 +76,6 @@ internal sealed class ReferenceMeshDecoder12
     private int _totalPrecombinedShapes;
     private int _totalRefusedPrecombinedShapes;
     private int _totalMissingGeometryRecords;
-    private int _totalLeftOutFarTriangles;
 
     // Kill-switch: FALLOUT_VIEWER_NIF_ANIMATION=0 decodes animated/skinned placed NIFs as inert
     // static geometry (pre-v32 behavior). Diagnostic knob — cached entries reflect whichever mode
@@ -146,9 +145,6 @@ internal sealed class ReferenceMeshDecoder12
 
     /// <summary>Objects of refused precombined shapes whose <c>.csg</c> record the mounted geometry set lacks.</summary>
     public int TotalMissingGeometryRecords => Volatile.Read(ref _totalMissingGeometryRecords);
-
-    /// <summary>Triangles of far-only instances left out by the twin rule (R9b), over the built precombined shapes.</summary>
-    public int TotalLeftOutFarTriangles => Volatile.Read(ref _totalLeftOutFarTriangles);
 
     /// <summary>Extracts <paramref name="modelPath" /> from the mesh archives and decodes it into a
     /// <see cref="DecodedNifMesh12" /> (NIF parse or procedural SpeedTree); null when missing or unusable.</summary>
@@ -397,7 +393,6 @@ internal sealed class ReferenceMeshDecoder12
                     Interlocked.Add(ref _totalPrecombinedShapes, precombinedModel.Shapes);
                     Interlocked.Add(ref _totalRefusedPrecombinedShapes, precombinedModel.RefusedShapes);
                     Interlocked.Add(ref _totalMissingGeometryRecords, precombinedModel.MissingRecords);
-                    Interlocked.Add(ref _totalLeftOutFarTriangles, precombinedModel.LeftOutFarTriangles);
                 }
 
                 // Oblivion.exe's NiFlipController playback and TESObjectREFR::Load3D's FlameNode attachment (design

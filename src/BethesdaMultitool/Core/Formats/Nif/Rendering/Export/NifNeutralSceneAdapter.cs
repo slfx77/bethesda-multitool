@@ -772,8 +772,6 @@ internal static class NifNeutralSceneAdapter
             return "SpeedTree wind-rig speeds drive an unbaked vertex animation and retain the native writer.";
         if (submesh.SpeedTreeLod is not null)
             return "SpeedTree level-of-detail selection is a draw-time choice and retains the native writer.";
-        if (submesh.IsFarLodFallback)
-            return "A far-LOD fallback shape retains the native writer.";
         return null;
     }
 

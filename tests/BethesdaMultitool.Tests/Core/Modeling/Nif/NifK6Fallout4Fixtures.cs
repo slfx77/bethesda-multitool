@@ -551,10 +551,12 @@ internal static class NifK6Fallout4Fixtures
     ///     The inline BSMeshLODTriShape of <see cref="MeshLodScene" /> over caller-supplied geometry: 0 NiNode "Root" [1];
     ///     1 BSMeshLODTriShape "Shape" (no shader, <see cref="VertexBit" /> only, half positions) storing
     ///     <paramref name="positions" /> (each component exact as a half float) and <paramref name="triangles" />, then
-    ///     LOD0, LOD1 and LOD2 Size (<paramref name="lod0" />, <paramref name="lod1" />, <paramref name="lod2" />).
+    ///     LOD0, LOD1 and LOD2 Size (<paramref name="lod0" />, <paramref name="lod1" />, <paramref name="lod2" />). With
+    ///     <paramref name="shapeType" /> "BSTriShape" the block is a plain shape over the same geometry that stores no
+    ///     sizes (the three size arguments are then unused): it ends at its last index.
     /// </summary>
     public static byte[] MeshLodGeometryScene((float X, float Y, float Z)[] positions, ushort[] triangles, uint lod0,
-        uint lod1, uint lod2)
+        uint lod1, uint lod2, string shapeType = "BSMeshLODTriShape")
     {
         ArgumentNullException.ThrowIfNull(positions);
         ArgumentNullException.ThrowIfNull(triangles);
@@ -576,7 +578,7 @@ internal static class NifK6Fallout4Fixtures
         var root = builder.AddString("Root");
         var name = builder.AddString("Shape");
         builder.AddBlock("NiNode", w => Node(w, root, [ShapeBlock], (0f, 0f, 0f)));
-        builder.AddBlock("BSMeshLODTriShape", w =>
+        builder.AddBlock(shapeType, w =>
         {
             TriShapeHead(w, name, -1, -1, -1, VertexBit, (uint)(triangles.Length / 3), (ushort)positions.Length,
                 (uint)(Stride(VertexBit) * positions.Length + triangles.Length * 2));
@@ -590,8 +592,56 @@ internal static class NifK6Fallout4Fixtures
                 w.U16(index);
             }
 
+            if (shapeType == "BSMeshLODTriShape")
+            {
+                w.U32(lod0).U32(lod1).U32(lod2);
+            }
+        });
+        return builder.Build();
+    }
+
+    /// <summary>The block index of the BSMeshLODTriShape in <see cref="MeshLodBesideNearScene" />.</summary>
+    public const int MeshLodBesideNearLodBlock = 2;
+
+    /// <summary>
+    ///     A plain shape beside a mesh LOD shape under one node (FO4-MESHLOD, the case of workshop_Res01ModernRubble02B's
+    ///     floor slab): 0 NiNode "Root" [1, 2]; 1 BSTriShape "Near" (shader 3, <see cref="VertexBit" /> only) storing the
+    ///     first three <see cref="Positions" /> and one triangle (0, 1, 2); 2 BSMeshLODTriShape "Far" (shader 3,
+    ///     <see cref="VertexBit" /> only) storing the four <see cref="Positions" /> and two triangles (0, 1, 2) and
+    ///     (1, 3, 2), then LOD0, LOD1 and LOD2 Size (<paramref name="lod0" />, <paramref name="lod1" />,
+    ///     <paramref name="lod2" />); 3 BSLightingShaderProperty (texture set 4); 4 BSShaderTextureSet.
+    /// </summary>
+    public static byte[] MeshLodBesideNearScene(uint lod0 = 0, uint lod1 = 0, uint lod2 = 2)
+    {
+        var spec = new NifK6Lighting();
+        var builder = new NifTestFileBuilder(false, 130, 12);
+        var root = builder.AddString("Root");
+        var near = builder.AddString("Near");
+        var far = builder.AddString("Far");
+        builder.AddBlock("NiNode", w => Node(w, root, [ShapeBlock, MeshLodBesideNearLodBlock], (0f, 0f, 0f)));
+        builder.AddBlock("BSTriShape", w =>
+        {
+            TriShapeHead(w, near, -1, 3, -1, VertexBit, 1, 3, (uint)(Stride(VertexBit) * 3 + 6));
+            for (var v = 0; v < 3; v++)
+            {
+                Vertex(w, VertexBit, v, null);
+            }
+
+            w.U16(0).U16(1).U16(2);
+        });
+        builder.AddBlock("BSMeshLODTriShape", w =>
+        {
+            TriShapeHead(w, far, -1, 3, -1, VertexBit, 2, 4, (uint)(Stride(VertexBit) * 4 + 12));
+            for (var v = 0; v < 4; v++)
+            {
+                Vertex(w, VertexBit, v, null);
+            }
+
+            w.U16(0).U16(1).U16(2).U16(1).U16(3).U16(2);
             w.U32(lod0).U32(lod1).U32(lod2);
         });
+        builder.AddBlock("BSLightingShaderProperty", w => Lighting(w, spec, -1, -1, 4));
+        builder.AddBlock("BSShaderTextureSet", w => NifTestBlockLayouts.TextureSet(w, spec.Slots));
         return builder.Build();
     }
 

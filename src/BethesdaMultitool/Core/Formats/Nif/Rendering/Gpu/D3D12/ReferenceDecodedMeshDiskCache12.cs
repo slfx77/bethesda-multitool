@@ -149,7 +149,10 @@ internal sealed class ReferenceDecodedMeshDiskCache12 : DiskBlobCache
     // state (ConstantMultiply / VertexMultiply) and its interpreted stack record (SF-LAYERS Part B). Every submesh's
     // record gains the stack and refusal presence bytes, so a warm v105 entry cannot be read and every game's meshes
     // re-decode once.
-    internal const int DecoderVersion = 106;
+    // v107: Fallout 4 BSMeshLODTriShape draws every step (FO4-MESHLOD): the first size[0] + size[1] + size[2] stored
+    // triangles, Fallout4.exe's level 3, with no copy rule and no far-shape drop. Warm v106 entries miss the near-only
+    // pieces (a (0, 0, n) shape beside a near one) and keep the box-copy drop.
+    internal const int DecoderVersion = 107;
 
     private const int MaxSubmeshes = 16_384;
     private const int MaxVerticesPerSubmesh = 2_000_000;

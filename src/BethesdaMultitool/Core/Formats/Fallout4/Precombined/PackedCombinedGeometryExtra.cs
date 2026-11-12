@@ -234,12 +234,6 @@ internal sealed record PackedCombinedObject(
     PackedCombinedInstance[] Instances,
     ulong VertexDesc)
 {
-    /// <summary>True when the object has triangles only in LOD2 (prims[0] = prims[1] = 0, prims[2] &gt; 0; R9b).</summary>
-    public bool IsFarOnly => Primitives[0] == 0 && Primitives[1] == 0 && Primitives[2] > 0;
-
-    /// <summary>True when the object has LOD0 or LOD1 triangles (prims[0] + prims[1] &gt; 0; R9b's NEAR source).</summary>
-    public bool IsNearBearing => Primitives[0] > 0 || Primitives[1] > 0;
-
     /// <summary>The triangle count of all three segments.</summary>
     public int TotalPrimitives => Primitives[0] + Primitives[1] + Primitives[2];
 }
@@ -256,7 +250,7 @@ internal readonly record struct PackedCombinedInstance(
 /// <summary>
 ///     One stored NiTransform as its 13 floats in file order: the nine Matrix33 floats (F2: F row c = f[3c .. 3c + 2],
 ///     so a placed position is s (F p) + t), the translation and the scale. Equality and hashing compare the bit patterns
-///     (R9b compares transforms bit for bit): +0 and -0 differ, and a NaN equals the same NaN.
+///     (a stored transform is compared bit for bit): +0 and -0 differ, and a NaN equals the same NaN.
 /// </summary>
 internal readonly struct PackedInstanceTransform : IEquatable<PackedInstanceTransform>
 {

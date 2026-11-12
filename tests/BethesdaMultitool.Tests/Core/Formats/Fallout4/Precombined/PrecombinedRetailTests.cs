@@ -37,22 +37,28 @@ public sealed class PrecombinedRetailTests
     private const string PrecombinedFolder = @"meshes\precombined\";
     private const string NifSuffix = "_oc.nif";
 
-    /// <summary>The design's B3 pins per cell (m_objcopy.json, m_rule.json, m_cells.json; see each row's note).</summary>
+    /// <summary>
+    ///     The B3 pins per cell. Since FO4-PRECOMBINE2 (package 1) every instance and every segment is drawn, so the
+    ///     triangles, submeshes and vertices out equal the stored totals. Sources per row: NIFs, shapes, instances and the
+    ///     stored totals as before (FO4-PRECOMBINE design m_objcopy.json, m_rule.json "a", m_pins.json, m_cells.json);
+    ///     the far-only triangles from FO4-PRECOMBINE2 re/lodcells_out.txt "faronly_tris" (0000E095, 0000E059, 0003B6ED)
+    ///     and the old m_objcopy.json row (00084A59); levels 1 and 2 from FO4-PRECOMBINE2 verify/lodcount_out.txt
+    ///     (0000E095, 0000E059, 0003B6ED; the verifier's own count) and m_pins.json "lod0_tris" and "lod1_tris"
+    ///     (00084A59); the stored LOD split from m_pins.json (0000E095, 00084A59) and re/lodcells_out.txt "seg_tris" plus
+    ///     "plain_tris" (0000E059, 0003B6ED: 112,740 + 214,162 = 326,902 and 258,648 + 1,875,797 = 2,134,445; no plain
+    ///     shape stores LOD1 or LOD2 triangles, m_sweep.json "plain_shape_with_lod12" 0). The old far rule plus copy rule
+    ///     output (a near miss) is the previous pin, m_objcopy.json.
+    /// </summary>
     private static readonly Dictionary<string, CellPins> CellPinsByCell = new(StringComparer.Ordinal)
     {
-        // m_objcopy.json "0000E095"; stored totals m_pins.json; objects m_cells.json; LOD split m_pins.json.
-        ["0000E095"] = new CellPins(138, 1_029, 3_235, 651_397, 579_105, 93_024, 79_588, 81, 948, 568_541, 6, 9, 633,
-            498_884, 499_517, 84_780, 2_034, (321_798, 62_078, 195_229)),
-        // m_objcopy.json "00084A59" (no object has an exact-copy segment: 0 / 0 / 0); m_pins.json; m_cells.json.
-        ["00084A59"] = new CellPins(112, 1_356, 7_226, 1_645_380, 1_551_491, 397_820, 259_739, 71, 1_285, 1_408_331, 0, 0,
-            0, 1_291_752, 1_291_752, 270_491, 3_100, (680_900, 14_135, 856_456)),
-        // m_objcopy.json "0000E059"; NIFs, shapes and stored vertices m_rule.json "a"; stored triangles = rule (a)'s
-        // 662,557 plus its 3,646 exact-copy triangles (the design's 666,203).
-        ["0000E059"] = new CellPins(135, 1_080, 3_426, 712_368, 666_203, 153_691, 128_901, 112, 968, 589_196, 6, 14,
-            1_636, 535_666, 537_302, 128_901, null, null),
-        // m_objcopy.json "0003B6ED"; m_rule.json "a" (stored triangles 3,910,423 + 9,636 = 3,920,059).
-        ["0003B6ED"] = new CellPins(440, 3_004, 8_476, 4_324_367, 3_920_059, 1_414_560, 1_191_930, 301, 2_703,
-            2_967_121, 11, 16, 3_408, 2_724_721, 2_728_129, 1_306_002, null, null)
+        ["0000E095"] = new CellPins(138, 1_029, 3_235, 651_397, 579_105, 93_024, 321_798, 383_876,
+            (321_798, 62_078, 195_229), 2_034, 498_884),
+        ["00084A59"] = new CellPins(112, 1_356, 7_226, 1_645_380, 1_551_491, 397_820, 680_900, 695_035,
+            (680_900, 14_135, 856_456), 3_100, 1_291_752),
+        ["0000E059"] = new CellPins(135, 1_080, 3_426, 712_368, 666_203, 153_691, 326_902, 411_025,
+            (326_902, 84_123, 255_178), null, 535_666),
+        ["0003B6ED"] = new CellPins(440, 3_004, 8_476, 4_324_367, 3_920_059, 1_414_560, 2_134_445, 2_182_475,
+            (2_134_445, 48_030, 1_737_584), null, 2_724_721)
     };
 
     /// <summary>The first NIF of two cells (m_cells.json "first", D9).</summary>
@@ -166,21 +172,16 @@ public sealed class PrecombinedRetailTests
     ///     Fallout4 - MeshesExtra.ba2 go through <see cref="NifGeometryExtractor.Extract" /> with a
     ///     <see cref="PrecombinedModelGeometry" /> at origin zero and no texture resolver (D19: no shape of these cells
     ///     carries a refraction flag, the one material-dependent skip). The stored figures come from the typed view of
-    ///     the packed extras; the output figures from the extractor's submeshes and the model's counters.
+    ///     the packed extras; the output figures from the extractor's submeshes and the model's counters; the levels from
+    ///     each shape block's own Num Triangles and LOD sizes by Fallout4.exe's rule (FO4-PRECOMBINE2, Read in 1.10.155:
+    ///     level L of a BSMeshLODTriShape draws its first sizes[0] + ... + sizes[L - 1] triangles, a BSTriShape all of
+    ///     them), as the verifier's lodcount.py counts them.
     ///     <para>
-    ///         Near misses. No exact-copy rule: triangles out plus the exact-copy triangles is the m_objcopy "no rule"
-    ///         figure (499,517 / 1,291,752 / 537,302 / 2,728,129), different from the pin wherever an object has a copy
-    ///         (it cannot fail in 00084A59). The twin on the translation alone (owner call 7.2 option (f)), recomputed here
-    ///         from the stored instances, leaves out 84,780 / 270,491 / 128,901 / 1,306,002 far triangles, not R9b's (it
-    ///         cannot fail in 0000E059, where the two twins agree). The exact-copy rule on the MERGED shape (revision 3)
-    ///         gives 499,477 / 1,271,818 / 533,656 / 2,718,493 triangles out, and revision 2's rules (a) and (c) 930 and
-    ///         1,143 submeshes (m_rule.json): those are Python figures, quoted, not recomputed.
-    ///     </para>
-    ///     <para>
-    ///         The control from outside the precombined data (D27, m_objcopy.json "per_reference_view"): the per-object
-    ///         rule's dropped triangles equal what BMT's per-reference view drops on the same cells' listed references,
-    ///         633 / 1,636 / 3,408. It is a Python measurement, quoted, not recomputed. The verifier's LOD0 totals (321,798
-    ///         and 680,900) are the independent control of the stored LOD split.
+    ///         Every instance and every segment is drawn (level 3, the nearest): triangles out = the stored totals,
+    ///         one submesh per shape, vertices out = the stored vertices. Near misses, each a literal: the old far rule
+    ///         (R9b) plus the exact-copy rule drew 498,884 / 1,291,752 / 535,666 / 2,724,721 triangles; "level 1 is the
+    ///         finest" draws the level 1 pin; "each level draws only its own range" draws LOD2 alone at level 3,
+    ///         195,229 / 856,456 / 255,178 / 1,737,584.
     ///     </para>
     /// </summary>
     [Theory]
@@ -219,7 +220,8 @@ public sealed class PrecombinedRetailTests
             var nif = Assert.IsType<NifInfo>(NifParser.Parse(bytes));
             var decoder = new NifBlockDecoder(NifSchema.LoadEmbedded(), nif, bytes);
             var extras = DecodeExtras(decoder, nif);
-            tally.AddStored(extras.Values, geometry);
+            tally.AddStored(extras.Values);
+            tally.AddLevels(bytes, nif);
 
             var model = new PrecombinedModelGeometry(geometry, bytes, nif, Vector3.Zero);
             var rendered = NifGeometryExtractor.Extract(bytes, nif, precombinedGeometry: model);
@@ -242,32 +244,30 @@ public sealed class PrecombinedRetailTests
         Assert.Equal(pins.StoredVertices, tally.StoredVertices);
         Assert.Equal(pins.StoredTriangles, tally.StoredTriangles);
         Assert.Equal(pins.FarOnlyTriangles, tally.FarOnlyTriangles);
-        Assert.Equal(pins.FarLeftOut, tally.FarLeftOut);
-        Assert.Equal(pins.ShapesWithoutTriangle, tally.Shapes - tally.RefusedShapes - tally.Submeshes);
-        Assert.Equal(pins.Submeshes, tally.Submeshes);
-        Assert.Equal(pins.VerticesOut, tally.VerticesOut);
-        Assert.Equal(pins.CopyObjects, tally.CopyObjects);
-        Assert.Equal(pins.CopyInstances, tally.CopyInstances);
-        Assert.Equal(pins.CopyTriangles, tally.CopyTriangles);
-        Assert.Equal(pins.CopyTriangles, tally.ModelExactCopyTriangles);
-        Assert.Equal(pins.TrianglesOut, tally.TrianglesOut);
+        Assert.Equal(pins.StoredLodSplit, (tally.StoredLod[0], tally.StoredLod[1], tally.StoredLod[2]));
 
-        // Near miss: no exact-copy rule.
-        Assert.Equal(pins.TrianglesWithoutCopyRule, tally.TrianglesOut + tally.ModelExactCopyTriangles);
-        Assert.Equal(pins.CopyTriangles != 0, pins.TrianglesWithoutCopyRule != pins.TrianglesOut);
+        // Every instance and every segment is drawn: the stored totals come out, one submesh a shape.
+        Assert.Equal(pins.Shapes, tally.Submeshes);
+        Assert.Equal(0, tally.Shapes - tally.RefusedShapes - tally.Submeshes);
+        Assert.Equal(pins.StoredVertices, tally.VerticesOut);
+        Assert.Equal(pins.StoredTriangles, tally.TrianglesOut);
 
-        // Near miss: option (f), the twin on the translation alone, recomputed from the stored instances.
-        Assert.Equal(pins.TranslationTwinFarLeftOut, tally.TranslationTwinFarLeftOut);
-        Assert.Equal(cell != "0000E059", tally.TranslationTwinFarLeftOut != tally.FarLeftOut);
+        // The game's levels from the shape blocks: level 3 is everything, the sizes sum to Num Triangles.
+        Assert.Equal(0, tally.LodSumMismatches);
+        Assert.Equal(pins.Level1Triangles, tally.Levels[0]);
+        Assert.Equal(pins.Level2Triangles, tally.Levels[1]);
+        Assert.Equal(pins.StoredTriangles, tally.Levels[2]);
+        Assert.Equal(pins.Level1Triangles, pins.StoredLodSplit.Lod0);
+        Assert.Equal(pins.Level2Triangles, pins.StoredLodSplit.Lod0 + pins.StoredLodSplit.Lod1);
+
+        // Near misses: the old far and copy rules; "level 1 is the finest"; "each level draws only its own range".
+        Assert.NotEqual(pins.OldRulesTrianglesOut, tally.TrianglesOut);
+        Assert.NotEqual(pins.Level1Triangles, tally.TrianglesOut);
+        Assert.NotEqual(pins.StoredLodSplit.Lod2, tally.TrianglesOut);
 
         if (pins.Objects is { } objects)
         {
             Assert.Equal(objects, tally.Objects);
-        }
-
-        if (pins.StoredLodSplit is { } split)
-        {
-            Assert.Equal(split, (tally.StoredLod[0], tally.StoredLod[1], tally.StoredLod[2]));
         }
     }
 
@@ -277,8 +277,9 @@ public sealed class PrecombinedRetailTests
     ///     BSTriShape or BSMeshLODTriShape with Data Size 0 that lists exactly one packed extra consumed exactly; its own
     ///     rotation is the identity and its scale 1; Num Vertices and Num Triangles equal the extra's totals; every
     ///     BSMeshLODTriShape tail equals the instance-weighted sums. Near miss: the sums without the instance count match 0
-    ///     of the 99,335 tails whose shape has an object with more than one instance. R9b's census: far-only objects,
-    ///     instances, those with a twin in NEAR, shapes left without a triangle and NIFs without near content.
+    ///     of the 99,335 tails whose shape has an object with more than one instance. The far-only objects and their
+    ///     instances stay as data facts (the finest step, drawn at level 3, FO4-PRECOMBINE2); with every instance drawn
+    ///     no shape is left without a triangle.
     ///     <para>
     ///         Run time (N-6): the Python sweep took 6 to 9 s with a hand parser; the strict schema walker decodes 721,444
     ///         shape blocks and as many extras field by field, so minutes are expected (Inferred, not measured). The test
@@ -318,9 +319,10 @@ public sealed class PrecombinedRetailTests
         Assert.Equal(0, census.PlainFarOnlyObjects);
         Assert.Equal(169_989, census.FarOnlyObjects);
         Assert.Equal(289_278L, census.FarOnlyInstances);
-        Assert.Equal(150_317L, census.FarOnlyInstancesWithTwin);
-        Assert.Equal(60_470, census.ShapesWithoutTriangle);
-        Assert.Equal(2_157, census.NifsWithoutNear);
+
+        // Every instance is drawn, so no shape is left without a triangle (m_sweep.json "obj_empty" 0). Near miss: R9b
+        // left 60,470 shapes without a triangle.
+        Assert.Equal(0, census.ShapesWithoutTriangle);
     }
 
     /// <summary>
@@ -551,18 +553,11 @@ public sealed class PrecombinedRetailTests
         long StoredVertices,
         long StoredTriangles,
         long FarOnlyTriangles,
-        long FarLeftOut,
-        int ShapesWithoutTriangle,
-        int Submeshes,
-        long VerticesOut,
-        int CopyObjects,
-        long CopyInstances,
-        long CopyTriangles,
-        long TrianglesOut,
-        long TrianglesWithoutCopyRule,
-        long TranslationTwinFarLeftOut,
+        long Level1Triangles,
+        long Level2Triangles,
+        (long Lod0, long Lod1, long Lod2) StoredLodSplit,
         int? Objects,
-        (long Lod0, long Lod1, long Lod2)? StoredLodSplit);
+        long OldRulesTrianglesOut);
 
     private sealed record FirstNifPins(
         string Name,
@@ -586,8 +581,6 @@ public sealed class PrecombinedRetailTests
     /// <summary>B3's running totals over one cell's NIFs.</summary>
     private sealed class CellTally
     {
-        private static readonly HashSet<PackedInstanceTransform> NoNear = [];
-
         public bool FirstNifChecked { get; set; }
         public int TypedShapes { get; private set; }
         public int Objects { get; private set; }
@@ -595,37 +588,20 @@ public sealed class PrecombinedRetailTests
         public long StoredVertices { get; private set; }
         public long StoredTriangles { get; private set; }
         public long[] StoredLod { get; } = new long[3];
+        public long[] Levels { get; } = new long[3];
+        public int LodSumMismatches { get; private set; }
         public long FarOnlyTriangles { get; private set; }
-        public long TranslationTwinFarLeftOut { get; private set; }
-        public int CopyObjects { get; private set; }
-        public long CopyInstances { get; private set; }
-        public long CopyTriangles { get; private set; }
         public int Shapes { get; private set; }
         public int RefusedShapes { get; private set; }
         public int MissingRecords { get; private set; }
-        public long FarLeftOut { get; private set; }
-        public long ModelExactCopyTriangles { get; private set; }
         public int Submeshes { get; private set; }
         public long VerticesOut { get; private set; }
         public long TrianglesOut { get; private set; }
 
-        /// <summary>The stored figures, the option (f) near miss and the per-object exact copies of one NIF.</summary>
-        public void AddStored(IEnumerable<PackedCombinedGeometryExtra> extras, ICombinedGeometryRecordSource source)
+        /// <summary>The stored figures of one NIF, from the typed view of its packed extras.</summary>
+        public void AddStored(IEnumerable<PackedCombinedGeometryExtra> extras)
         {
-            var all = extras.ToList();
-            var nearTranslations = new HashSet<Vector3>();
-            foreach (var extra in all)
-            {
-                foreach (var item in extra.Objects.Where(item => item.IsNearBearing))
-                {
-                    foreach (var instance in item.Instances)
-                    {
-                        nearTranslations.Add(instance.Transform.Translation);
-                    }
-                }
-            }
-
-            foreach (var extra in all)
+            foreach (var extra in extras)
             {
                 TypedShapes++;
                 StoredVertices += extra.TotalVertices;
@@ -640,16 +616,54 @@ public sealed class PrecombinedRetailTests
                         StoredLod[k] += item.Primitives[k] * count;
                     }
 
-                    if (item.IsFarOnly)
+                    // A far-only object (LOD2 triangles only) is the finest step, drawn at level 3.
+                    if (item.Primitives[0] == 0 && item.Primitives[1] == 0 && item.Primitives[2] > 0)
                     {
                         FarOnlyTriangles += item.Primitives[2] * count;
-                        var twins = item.Instances.Count(instance =>
-                            nearTranslations.Contains(instance.Transform.Translation));
-                        TranslationTwinFarLeftOut += item.Primitives[2] * (long)twins;
                     }
-
-                    AddExactCopies(item, source);
                 }
+            }
+        }
+
+        /// <summary>
+        ///     The game's level 1, 2 and 3 triangle counts of one NIF, from each shape block's own Num Triangles and, for a
+        ///     BSMeshLODTriShape, the three sizes in its last 12 bytes: level L draws sizes[0] + ... + sizes[L - 1]; a
+        ///     BSTriShape draws all its triangles at every level.
+        /// </summary>
+        public void AddLevels(byte[] bytes, NifInfo nif)
+        {
+            foreach (var block in nif.Blocks)
+            {
+                var isLod = string.Equals(block.TypeName, "BSMeshLODTriShape", StringComparison.Ordinal);
+                if (!isLod && !string.Equals(block.TypeName, "BSTriShape", StringComparison.Ordinal))
+                {
+                    continue;
+                }
+
+                var header = NifSceneGraphBlockReader.ParseBsTriShapeHeader(bytes, block, nif.BsVersion,
+                    nif.BinaryVersion, false);
+                Assert.NotNull(header);
+                long triangles = header.Value.NumTriangles;
+                if (!isLod)
+                {
+                    Levels[0] += triangles;
+                    Levels[1] += triangles;
+                    Levels[2] += triangles;
+                    continue;
+                }
+
+                var sizes = bytes.AsSpan(block.DataOffset + block.Size - 12, 12);
+                long lod0 = BinaryPrimitives.ReadUInt32LittleEndian(sizes);
+                long lod1 = BinaryPrimitives.ReadUInt32LittleEndian(sizes[4..]);
+                long lod2 = BinaryPrimitives.ReadUInt32LittleEndian(sizes[8..]);
+                if (lod0 + lod1 + lod2 != triangles)
+                {
+                    LodSumMismatches++;
+                }
+
+                Levels[0] += lod0;
+                Levels[1] += lod0 + lod1;
+                Levels[2] += lod0 + lod1 + lod2;
             }
         }
 
@@ -658,8 +672,6 @@ public sealed class PrecombinedRetailTests
             Shapes += model.Shapes;
             RefusedShapes += model.RefusedShapes;
             MissingRecords += model.MissingRecords;
-            FarLeftOut += model.LeftOutFarTriangles;
-            ModelExactCopyTriangles += model.ExactCopyTriangles;
             if (rendered is null)
             {
                 return;
@@ -670,30 +682,6 @@ public sealed class PrecombinedRetailTests
                 Submeshes++;
                 VerticesOut += submesh.Positions.Length / 3;
                 TrianglesOut += submesh.Triangles.Length / 3;
-            }
-        }
-
-        /// <summary>
-        ///     The per-object exact-copy count: the object alone, all its instances kept, through the shape builder (whose
-        ///     rule runs per object, R9 step 8). Only an object with two or more non-empty segments can hold a copy.
-        /// </summary>
-        private void AddExactCopies(PackedCombinedObject item, ICombinedGeometryRecordSource source)
-        {
-            if (item.Primitives.Count(primitives => primitives > 0) < 2)
-            {
-                return;
-            }
-
-            long count = item.Instances.Length;
-            var alone = new PackedCombinedGeometryExtra(item.VertexDesc, (uint)(item.Vertices * count),
-                (uint)(item.TotalPrimitives * count), 0, 0, [item]);
-            var built = PrecombinedShapeBuilder.Build(alone, item.VertexDesc, null, source, NoNear, out var refusal);
-            Assert.True(built is not null, refusal);
-            if (built.ExactCopyTriangles > 0)
-            {
-                CopyObjects++;
-                CopyInstances += count;
-                CopyTriangles += built.ExactCopyTriangles;
             }
         }
     }
@@ -727,9 +715,7 @@ public sealed class PrecombinedRetailTests
         public int PlainFarOnlyObjects { get; private set; }
         public int FarOnlyObjects { get; private set; }
         public long FarOnlyInstances { get; private set; }
-        public long FarOnlyInstancesWithTwin { get; private set; }
         public int ShapesWithoutTriangle { get; private set; }
-        public int NifsWithoutNear { get; private set; }
 
         public void Add(string name, byte[] data)
         {
@@ -763,20 +749,6 @@ public sealed class PrecombinedRetailTests
                     extras.Add(i, extra);
                 }
 
-                var near = new HashSet<PackedInstanceTransform>();
-                foreach (var item in extras.Values.SelectMany(extra => extra.Objects).Where(item => item.IsNearBearing))
-                {
-                    foreach (var instance in item.Instances)
-                    {
-                        near.Add(instance.Transform);
-                    }
-                }
-
-                if (near.Count == 0)
-                {
-                    NifsWithoutNear++;
-                }
-
                 for (var i = 0; i < nif.Blocks.Count; i++)
                 {
                     var type = nif.Blocks[i].TypeName;
@@ -786,7 +758,7 @@ public sealed class PrecombinedRetailTests
                         continue;
                     }
 
-                    AddShape(decoder.Decode(i, NifDecodeMode.Strict), isLod, extras, near);
+                    AddShape(decoder.Decode(i, NifDecodeMode.Strict), isLod, extras);
                 }
             }
             catch (Exception exception) when (exception is InvalidDataException or KeyNotFoundException or
@@ -797,7 +769,7 @@ public sealed class PrecombinedRetailTests
         }
 
         private void AddShape(NifDecodedBlock block, bool isLod,
-            IReadOnlyDictionary<int, PackedCombinedGeometryExtra> extras, IReadOnlySet<PackedInstanceTransform> near)
+            IReadOnlyDictionary<int, PackedCombinedGeometryExtra> extras)
         {
             Shapes++;
             if (isLod)
@@ -858,7 +830,7 @@ public sealed class PrecombinedRetailTests
             var weighted = new long[3];
             var unweighted = new long[3];
             var multiInstance = false;
-            long keptTriangles = 0;
+            long drawnTriangles = 0;
             foreach (var item in extra.Objects)
             {
                 Objects++;
@@ -871,12 +843,14 @@ public sealed class PrecombinedRetailTests
                     unweighted[k] += item.Primitives[k];
                 }
 
-                if (!item.IsFarOnly)
+                // Every instance of every object is drawn (FO4-PRECOMBINE2).
+                drawnTriangles += item.TotalPrimitives * count;
+                if (item.Primitives[0] != 0 || item.Primitives[1] != 0 || item.Primitives[2] == 0)
                 {
-                    keptTriangles += item.TotalPrimitives * count;
                     continue;
                 }
 
+                // A far-only object: LOD2 triangles only (the finest step).
                 if (!isLod)
                 {
                     PlainFarOnlyObjects++;
@@ -884,12 +858,9 @@ public sealed class PrecombinedRetailTests
 
                 FarOnlyObjects++;
                 FarOnlyInstances += count;
-                var twins = item.Instances.Count(instance => near.Contains(instance.Transform));
-                FarOnlyInstancesWithTwin += twins;
-                keptTriangles += item.Primitives[2] * (count - twins);
             }
 
-            if (keptTriangles == 0)
+            if (drawnTriangles == 0)
             {
                 ShapesWithoutTriangle++;
             }

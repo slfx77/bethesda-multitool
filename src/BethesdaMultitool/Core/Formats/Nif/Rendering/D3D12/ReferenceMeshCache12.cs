@@ -633,7 +633,6 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
     public int TotalPrecombinedShapes => _decoder.TotalPrecombinedShapes;
     public int TotalRefusedPrecombinedShapes => _decoder.TotalRefusedPrecombinedShapes;
     public int TotalMissingGeometryRecords => _decoder.TotalMissingGeometryRecords;
-    public int TotalLeftOutFarTriangles => _decoder.TotalLeftOutFarTriangles;
 
     /// <summary>
     ///     What the Fallout 4 bake needs to know about this cache's precombined art (FO4-PRECOMBINE R6b): a

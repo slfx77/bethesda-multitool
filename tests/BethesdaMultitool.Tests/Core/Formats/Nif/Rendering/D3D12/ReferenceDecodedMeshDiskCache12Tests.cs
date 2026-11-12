@@ -152,8 +152,10 @@ public sealed class ReferenceDecodedMeshDiskCache12Tests
         // v105: Fallout 4 BSLightingShaderProperty materials: the read precedence and the light-pass constant
         // (FO4-MATERIALS).
         // v106: a Starfield CE2 layer-stack candidate's raw COLOR, its base-layer fallback state and its stack record
-        // (SF-LAYERS Part B). The assertion names no exact value, so a later bump does not break it.
-        Assert.True(ReferenceDecodedMeshDiskCache12.DecoderVersion >= 106);
+        // (SF-LAYERS Part B).
+        // v107: Fallout 4 BSMeshLODTriShape draws every step, Fallout4.exe's level 3 (FO4-MESHLOD). The assertion names
+        // no exact value, so a later bump does not break it.
+        Assert.True(ReferenceDecodedMeshDiskCache12.DecoderVersion >= 107);
         Assert.Null(loaded.Fallout4Lighting);
         Assert.Null(loaded.StarfieldLayers);
         Assert.Null(loaded.StarfieldLayerRefusal);
@@ -1087,6 +1089,7 @@ public sealed class ReferenceDecodedMeshDiskCache12Tests
     [InlineData(103)] // Highlighted Morrowind shapes, vertex-tinted (0, 1) shapes, no AvoidNode geometry.
     [InlineData(104)] // Per-slot block fallbacks and no Fallout 4 lighting constant (FO4-MATERIALS).
     [InlineData(105)] // No Starfield layer-stack record or refusal, the policy stream on stack candidates (SF-LAYERS B).
+    [InlineData(106)] // Fallout 4 near-only mesh LOD pieces dropped and the box-copy rule applied (FO4-MESHLOD).
     public void TryLoad_PredecessorEntryReturnsMissAndDeletesFile(int staleDecoderVersion)
     {
         using var tempDir = new TempDirectory();

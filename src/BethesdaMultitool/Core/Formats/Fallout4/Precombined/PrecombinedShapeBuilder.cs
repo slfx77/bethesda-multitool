@@ -5,22 +5,21 @@ using BethesdaMultitool.Core.Formats.Nif.Rendering.Geometry;
 namespace BethesdaMultitool.Core.Formats.Fallout4.Precombined;
 
 /// <summary>
-///     The geometry of one precombined shape (FO4-PRECOMBINE R9 steps 5, 7 and 8 and R9b): every kept instance of every
-///     object, placed by s (F p) + t in float32, before the parents' world and the mesh origin (R9 step 6, which the
-///     extractor applies).
+///     The geometry of one precombined shape (FO4-PRECOMBINE R9 steps 5 and 7): every instance of every object, placed
+///     by s (F p) + t in float32, before the parents' world and the mesh origin (R9 step 6, which the extractor
+///     applies). Every segment of every instance is kept: Fallout4.exe draws level 3, the whole stored sum, as the
+///     nearest step (FO4-PRECOMBINE2, Read in 1.10.155), so neither R9b's far rule nor the exact-copy rule applies.
 /// </summary>
-/// <param name="Positions">Three floats a vertex: each object in stored order, each kept instance in order.</param>
+/// <param name="Positions">Three floats a vertex: each object in stored order, each instance in order.</param>
 /// <param name="Normals">Rotated by F without the scale, or null when the attributes hold no normals.</param>
 /// <param name="Tangents">Rotated by F without the scale, or null.</param>
 /// <param name="Bitangents">Rotated by F without the scale, or null (present when both normals and tangents are).</param>
 /// <param name="Uvs">Copied, or null.</param>
 /// <param name="Colors">Copied RGBA bytes, or null.</param>
-/// <param name="Triangles">LOD-major: segment 0 of every object and kept instance, then segment 1, then segment 2.</param>
-/// <param name="LodTriangleCounts">The three segment sizes in triangles, after R9b and the exact-copy rule.</param>
-/// <param name="LeftOutFarInstances">Far-only instances R9b left out (their vertices included).</param>
-/// <param name="LeftOutFarTriangles">The triangles of those instances.</param>
-/// <param name="ExactCopyTriangles">
-///     Triangles the per-object exact-copy rule left out (R9 step 8), counted over kept instances.
+/// <param name="Triangles">LOD-major: segment 0 of every object and instance, then segment 1, then segment 2.</param>
+/// <param name="LodTriangleCounts">
+///     The three stored segment sizes in triangles (instance-weighted), level-major: level L draws the first
+///     <c>LodTriangleCounts[0] + ... + LodTriangleCounts[L - 1]</c> triangles of <paramref name="Triangles" />.
 /// </param>
 internal sealed record PrecombinedShapeGeometry(
     float[] Positions,
@@ -30,25 +29,22 @@ internal sealed record PrecombinedShapeGeometry(
     float[]? Uvs,
     byte[]? Colors,
     ushort[] Triangles,
-    int[] LodTriangleCounts,
-    int LeftOutFarInstances,
-    int LeftOutFarTriangles,
-    int ExactCopyTriangles);
+    int[] LodTriangleCounts);
 
 /// <summary>
 ///     Builds one precombined shape from its packed extra and the <c>.csg</c> records it names (FO4-PRECOMBINE R9 steps
-///     4, 5, 7 and 8, and R9b). Every refusal names its cause and yields no geometry: no partial shape is built.
+///     4, 5 and 7). Every refusal names its cause and yields no geometry: no partial shape is built.
 /// </summary>
 /// <remarks>
 ///     <para>
-///         Step 4 (validation, over the STORED objects, before R9b and step 8): the sum of vertices x instances equals
+///         Step 4 (validation, over the STORED objects): the sum of vertices x instances equals
 ///         the extra's total and is at most 65,535; the sum of primitives x instances equals the extra's total; for a
 ///         BSMeshLODTriShape the instance-weighted segment sums equal the stored LOD sizes; each object's attributes
 ///         equal the shape's once Full_Precision (0x400) is ignored; offs[k] + 3 prims[k] is at most the record's index
 ///         count. Each record must carry the object's descriptor, vertex count and 3 x the object's primitive sum of
 ///         indices. BMT additionally bounds every decoded field to its descriptor's vertex stride, requires every
 ///         index to name a vertex of its record, and requires every segment's index offset to be a whole triangle
-///         (a multiple of 3), so a segment can be handed to the exact-copy rule as a triangle range.
+///         (a multiple of 3), so a segment is a triangle range.
 ///     </para>
 ///     <para>
 ///         Step 5: each record is decoded ONCE with the RECORD's own descriptor by <see cref="BsVertexDataDecoder" />
@@ -58,14 +54,10 @@ internal sealed record PrecombinedShapeGeometry(
 ///         without the scale (SA-8: the order is BMT's choice, the engine's SSE order is not traced).
 ///     </para>
 ///     <para>
-///         Step 8 (C-05): for each object with two or more non-empty segments,
-///         <see cref="NifSubmeshExtractor.SelectLodSegments" /> runs over the object's own segments, its record's indices
-///         and its record's decoded (unplaced) positions; a dropped segment is left out of every kept instance, and its
-///         vertices stay. The builder holds no copy of the 2% test.
-///     </para>
-///     <para>
-///         R9b: an instance of a far-only object (prims[0] = prims[1] = 0, prims[2] &gt; 0) is left out, vertices
-///         included, exactly when its stored transform is in <c>nearTransforms</c> (bit for bit).
+///         Step 7: the triangles are LOD-major, segment k of every object and every instance. Nothing is left out: the
+///         sizes are cumulative steps, level L draws the first prims[0] + ... + prims[L - 1] of them, and level 3, the
+///         nearest, draws every segment of every instance (Fallout4.exe 1.10.155, GetNumPrimitivesAtLodMode and
+///         GetStartIndex, Read). A far-only object (prims[0] = prims[1] = 0) is the finest detail and is drawn.
 ///     </para>
 /// </remarks>
 internal static class PrecombinedShapeBuilder
@@ -81,16 +73,12 @@ internal static class PrecombinedShapeBuilder
     /// <param name="shapeVertexDesc">The shape block's BSVertexDesc (validated only).</param>
     /// <param name="storedLodSizes">The BSMeshLODTriShape's stored LOD sizes, or null for a BSTriShape.</param>
     /// <param name="source">The records.</param>
-    /// <param name="nearTransforms">
-    ///     R9b's NEAR set: the transforms of every instance of every near-bearing object of the NIF.
-    /// </param>
     /// <param name="refusal">Why no geometry was built, or null.</param>
     /// <returns>The geometry, or null with a refusal.</returns>
     internal static PrecombinedShapeGeometry? Build(PackedCombinedGeometryExtra extra, ulong shapeVertexDesc,
-        (int Lod0, int Lod1, int Lod2)? storedLodSizes, ICombinedGeometryRecordSource source,
-        IReadOnlySet<PackedInstanceTransform> nearTransforms, out string? refusal)
+        (int Lod0, int Lod1, int Lod2)? storedLodSizes, ICombinedGeometryRecordSource source, out string? refusal)
     {
-        return Build(extra, shapeVertexDesc, storedLodSizes, source, nearTransforms, out refusal, out _);
+        return Build(extra, shapeVertexDesc, storedLodSizes, source, out refusal, out _);
     }
 
     /// <summary>Builds one shape (see the type remarks) and reports how many objects named no record.</summary>
@@ -98,17 +86,15 @@ internal static class PrecombinedShapeBuilder
     /// <param name="shapeVertexDesc">The shape block's BSVertexDesc (validated only).</param>
     /// <param name="storedLodSizes">The BSMeshLODTriShape's stored LOD sizes, or null for a BSTriShape.</param>
     /// <param name="source">The records.</param>
-    /// <param name="nearTransforms">R9b's NEAR set.</param>
     /// <param name="refusal">Why no geometry was built, or null.</param>
     /// <param name="missingRecords">The objects whose (file hash, offset) the source does not resolve.</param>
     /// <returns>The geometry, or null with a refusal.</returns>
     internal static PrecombinedShapeGeometry? Build(PackedCombinedGeometryExtra extra, ulong shapeVertexDesc,
-        (int Lod0, int Lod1, int Lod2)? storedLodSizes, ICombinedGeometryRecordSource source,
-        IReadOnlySet<PackedInstanceTransform> nearTransforms, out string? refusal, out int missingRecords)
+        (int Lod0, int Lod1, int Lod2)? storedLodSizes, ICombinedGeometryRecordSource source, out string? refusal,
+        out int missingRecords)
     {
         ArgumentNullException.ThrowIfNull(extra);
         ArgumentNullException.ThrowIfNull(source);
-        ArgumentNullException.ThrowIfNull(nearTransforms);
         missingRecords = 0;
 
         refusal = ValidateStoredSums(extra, shapeVertexDesc, storedLodSizes);
@@ -149,7 +135,7 @@ internal static class PrecombinedShapeBuilder
         }
 
         refusal = null;
-        return Assemble(extra, decoded, shapeVertexDesc, nearTransforms);
+        return Assemble(extra, decoded, shapeVertexDesc);
     }
 
     private static string? ValidateStoredSums(PackedCombinedGeometryExtra extra, ulong shapeVertexDesc,
@@ -318,41 +304,13 @@ internal static class PrecombinedShapeBuilder
     }
 
     private static PrecombinedShapeGeometry Assemble(PackedCombinedGeometryExtra extra, DecodedRecord[] decoded,
-        ulong shapeVertexDesc, IReadOnlySet<PackedInstanceTransform> nearTransforms)
+        ulong shapeVertexDesc)
     {
         var objects = extra.Objects;
-        var keptInstances = new List<int>[objects.Count];
-        var keptSegments = new bool[objects.Count][];
-        var leftOutInstances = 0;
-        var leftOutTriangles = 0;
-        var exactCopyTriangles = 0;
         var vertexCount = 0;
         for (var o = 0; o < objects.Count; o++)
         {
-            var item = objects[o];
-            var kept = new List<int>(item.Instances.Length);
-            for (var i = 0; i < item.Instances.Length; i++)
-            {
-                if (item.IsFarOnly && nearTransforms.Contains(item.Instances[i].Transform))
-                {
-                    leftOutInstances++;
-                    leftOutTriangles += item.TotalPrimitives;
-                    continue;
-                }
-
-                kept.Add(i);
-            }
-
-            keptInstances[o] = kept;
-            vertexCount += item.Vertices * kept.Count;
-            keptSegments[o] = SelectObjectSegments(item, decoded[o]);
-            for (var k = 0; k < 3; k++)
-            {
-                if (item.Primitives[k] > 0 && !keptSegments[o][k])
-                {
-                    exactCopyTriangles += item.Primitives[k] * kept.Count;
-                }
-            }
+            vertexCount += objects[o].Vertices * objects[o].Instances.Length;
         }
 
         // Every object's attributes equal the shape's (Full_Precision aside), so the streams are uniform.
@@ -372,11 +330,11 @@ internal static class PrecombinedShapeBuilder
         {
             var item = objects[o];
             var record = decoded[o];
-            bases[o] = new int[keptInstances[o].Count];
-            for (var j = 0; j < keptInstances[o].Count; j++)
+            bases[o] = new int[item.Instances.Length];
+            for (var j = 0; j < item.Instances.Length; j++)
             {
                 bases[o][j] = next;
-                var transform = item.Instances[keptInstances[o][j]].Transform;
+                var transform = item.Instances[j].Transform;
                 for (var v = 0; v < item.Vertices; v++)
                 {
                     var target = next + v;
@@ -392,16 +350,14 @@ internal static class PrecombinedShapeBuilder
             }
         }
 
-        // LOD-major (X5): segment k of every object in stored order, each kept instance in order.
+        // LOD-major (X5): segment k of every object in stored order, each instance in order. The counts equal the
+        // stored sizes, which ValidateStoredSums has already checked against the shape's.
         var lodCounts = new int[3];
         for (var k = 0; k < 3; k++)
         {
             for (var o = 0; o < objects.Count; o++)
             {
-                if (objects[o].Primitives[k] > 0 && keptSegments[o][k])
-                {
-                    lodCounts[k] += objects[o].Primitives[k] * keptInstances[o].Count;
-                }
+                lodCounts[k] += objects[o].Primitives[k] * objects[o].Instances.Length;
             }
         }
 
@@ -412,7 +368,7 @@ internal static class PrecombinedShapeBuilder
             for (var o = 0; o < objects.Count; o++)
             {
                 var item = objects[o];
-                if (item.Primitives[k] == 0 || !keptSegments[o][k])
+                if (item.Primitives[k] == 0)
                 {
                     continue;
                 }
@@ -431,46 +387,7 @@ internal static class PrecombinedShapeBuilder
         }
 
         return new PrecombinedShapeGeometry(positions, normals, tangents, bitangents, uvs, colors, triangles,
-            lodCounts, leftOutInstances, leftOutTriangles, exactCopyTriangles);
-    }
-
-    /// <summary>
-    ///     R9 step 8 for one object: which of its three segments the inline path's exact-copy rule keeps, over the
-    ///     record's own indices and unplaced positions. An object with fewer than two non-empty segments keeps them all.
-    /// </summary>
-    private static bool[] SelectObjectSegments(PackedCombinedObject item, DecodedRecord record)
-    {
-        var kept = new[] { true, true, true };
-        var segments = new List<(int First, int Count)>(3);
-        var segmentLods = new List<int>(3);
-        for (var k = 0; k < 3; k++)
-        {
-            if (item.Primitives[k] > 0)
-            {
-                segments.Add((item.IndexOffsets[k] / 3, item.Primitives[k]));
-                segmentLods.Add(k);
-            }
-        }
-
-        if (segments.Count < 2)
-        {
-            return kept;
-        }
-
-        // The rule returns the kept segments as an ordered subsequence of its input.
-        var selected = NifSubmeshExtractor.SelectLodSegments(segments, record.Indices, record.Buffers.Positions);
-        var next = 0;
-        for (var s = 0; s < segments.Count; s++)
-        {
-            var isKept = next < selected.Count && selected[next] == segments[s];
-            kept[segmentLods[s]] = isKept;
-            if (isKept)
-            {
-                next++;
-            }
-        }
-
-        return kept;
+            lodCounts);
     }
 
     /// <summary>

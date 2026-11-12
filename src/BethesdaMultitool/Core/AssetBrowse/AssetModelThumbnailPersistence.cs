@@ -31,6 +31,11 @@ internal sealed class AssetModelThumbnailPersistence(ApplicationThumbnailCache p
     // The answers are the recommended ones and provisional.
     internal const string StarfieldLayerStackTileRule = "starfield-layer-stack/v1";
 
+    // Fallout 4 tiles draw every mesh detail step (FO4-MESHLOD: a BSMeshLODTriShape draws Fallout4.exe's level 3, the
+    // first size[0] + size[1] + size[2] stored triangles), so only their identities take this marker: stored Fallout 4
+    // tiles miss once, every other game's tiles keep their keys.
+    internal const string Fallout4MeshLodTileRule = "fallout4-mesh-lod-level3/v1";
+
     /// <summary>Encodes every fixed capture input plus the same-read primary content and selected occurrence.</summary>
     internal static byte[]? Identity(NifBrowserViewerSceneBuildResult prepared, string source, string path,
         string primarySha256, int extent, double scale, Guid code)
@@ -56,6 +61,10 @@ internal sealed class AssetModelThumbnailPersistence(ApplicationThumbnailCache p
             if (scene.Game == BethesdaGame.Starfield)
             {
                 writer.Write(StarfieldLayerStackTileRule + ";" + StarfieldBlenderParameterMap.OwnerAnswerRevision);
+            }
+            if (scene.Game == BethesdaGame.Fallout4)
+            {
+                writer.Write(Fallout4MeshLodTileRule);
             }
             writer.Write(AssetSourcePlan.DeclaredOrderPolicy);
             writer.Write(scene.TextureSourcePaths.Count);

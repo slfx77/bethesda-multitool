@@ -182,8 +182,7 @@ internal static class RenderableSubmeshCloner
             ParticleRuntime = renderState.ParticleRuntime,
             IsSpeedTreeBranch = renderState.IsSpeedTreeBranch,
             SpeedTreeWindSpeeds = renderState.SpeedTreeWindSpeeds,
-            SpeedTreeLod = renderState.SpeedTreeLod,
-            IsFarLodFallback = renderState.IsFarLodFallback
+            SpeedTreeLod = renderState.SpeedTreeLod
         };
     }
 }

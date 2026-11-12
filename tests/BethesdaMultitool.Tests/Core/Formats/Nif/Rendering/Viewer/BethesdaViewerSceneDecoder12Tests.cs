@@ -53,8 +53,7 @@ public sealed class BethesdaViewerSceneDecoder12Tests
             AnimatedEmissiveColor = (0.1f, 0.2f, 0.3f),
             EmissiveColor = (0.4f, 0.5f, 0.6f),
             BindPosePositions = bindPose,
-            SourceNifPath = @"meshes\actors\head.nif",
-            IsFarLodFallback = true
+            SourceNifPath = @"meshes\actors\head.nif"
         };
         var jointIndices = new[] { skeletonNode };
         var inverseBinds = new[] { Matrix4x4.CreateTranslation(-4f, -5f, -6f) };
@@ -170,7 +169,6 @@ public sealed class BethesdaViewerSceneDecoder12Tests
         Assert.True(decodedNpc.NativeSemantics.IsFaceGen);
         Assert.Equal(npc.SubsurfaceColor, decodedNpc.NativeSemantics.SubsurfaceColor);
         Assert.Equal(npc.SourceNifPath, decodedNpc.NativeSemantics.SourceNifPath);
-        Assert.True(decodedNpc.NativeSemantics.IsFarLodFallback);
         Assert.NotNull(decodedNpc.NativeSemantics.BindPosePositions);
         Assert.Equal(bindPose, decodedNpc.NativeSemantics.BindPosePositions);
         Assert.NotSame(bindPose, decodedNpc.NativeSemantics.BindPosePositions);

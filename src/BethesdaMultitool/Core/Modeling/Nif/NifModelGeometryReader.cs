@@ -58,11 +58,16 @@ namespace BethesdaMultitool.Core.Modeling.Nif;
 ///         Triangles on 2,458 of 2,458, and 1,719 draw nothing at level 1).
 ///     </para>
 ///     <para>
-///         BSMeshLODTriShape (cut-2 package K6; nif.xml defines it for Fallout 4 only) draws its whole stored triangle
+///         BSMeshLODTriShape (cut-2 package K6; nif.xml defines it for Fallout 4 only) carries its whole stored triangle
 ///         list too, its LOD0, LOD1 and LOD2 Size kept in the same native 'lod' fact with a <see cref="LodShapeDiagnostic" />
-///         diagnostic: Fallout4.exe has not been read, so which level the engine draws, and when, is Assumed from the
-///         BSLODTriShape rule (retail: the three sizes sum to Num Triangles on 15,622 of the 15,622 that store data,
-///         <c>TestOutput/cut2-k6-fallout4-reader-20261012/receipts/k6-census.json</c>).
+///         diagnostic. Fallout4.exe's rule is Read (1.10.155, FO4-PRECOMBINE2): the three sizes are cumulative steps,
+///         level L draws the first size[0] + ... + size[L - 1] stored triangles from index 0
+///         (GetNumPrimitivesAtLodMode 0x1428BD260, GetStartIndex 0x1428BD150, BSBatchRenderer::Draw 0x14287F164), and
+///         level 3 is the nearest; the BSFadeNode mesh LOD picks 1 or 2 by distance (DetermineMeshLODLevel
+///         0x1427D1650). The game draws a tail beyond the sum at no level; the primitive keeps every stored triangle and
+///         its 'lod' fact says which part the game draws (retail: the three sizes sum to Num Triangles on 15,622 of the
+///         15,622 that store data, <c>TestOutput/cut2-k6-fallout4-reader-20261012/receipts/k6-census.json</c>, so the
+///         two agree on every retail shape).
 ///     </para>
 ///     <para>
 ///         RootCollisionNode (cut-2 package K8; nif.xml defines it for NetImmerse 4.0.0.2 only, "Morrowind-specific node
@@ -272,7 +277,7 @@ internal static class NifModelGeometryReader
                 diagnostics.Add(LodShapeDiagnostic, string.Create(CultureInfo.InvariantCulture,
                     $"Block {shape.Index} ({shape.Type}) draws its whole triangle list; its LOD0, LOD1 and LOD2 sizes " +
                     $"{sizes[0]}, {sizes[1]} and {sizes[2]} stay in the primitive's native 'lod' fact (Fallout 4: " +
-                    $"TESV.exe's BSLODTriShape rule, Assumed; Fallout4.exe has not been read)."));
+                    $"Fallout4.exe draws level 3, the whole sum, nearest; Read in 1.10.155)."));
             }
 
             for (var variant = 0; variant < groups.Count; variant++)
@@ -600,12 +605,13 @@ internal static class NifModelGeometryReader
         }
         else if (string.Equals(shape.Type, MeshLodShapeType, StringComparison.Ordinal))
         {
+            // drawnLevel stays LodFacts' 3: Fallout4.exe's nearest level, which BMT's renderer draws (FO4-PRECOMBINE2).
             var lod = LodFacts(shape);
-            lod["drawnLevel"] = "every stored triangle (Assumed)";
-            lod["rule"] = "Fallout 4 (cut-2 package K6): the primitive carries every stored triangle; the LOD0, LOD1 " +
-                          "and LOD2 Size are consecutive triangle counts as in TESV.exe's BSLODTriShape, which level " +
-                          "Fallout4.exe draws is not read (Assumed); the ranges index the stored triangle list, before " +
-                          "degenerate triangles are dropped.";
+            lod["rule"] = "Fallout4.exe (Read, 1.10.155): level L draws the first size[0] + ... + size[L - 1] stored " +
+                          "triangles; the BSFadeNode mesh LOD picks 1 or 2 by distance. The primitive holds every " +
+                          "stored triangle; at level 3 the game draws the first size[0] + size[1] + size[2] of them " +
+                          "(all of them on retail data). The ranges index the stored triangle list, before degenerate " +
+                          "triangles are dropped.";
             payload["lod"] = lod;
         }
 

@@ -53,7 +53,6 @@ public sealed class NifSubmeshExtractorPrecombinedTests
 
         Assert.Equal(expected, submesh.Positions);
         Assert.Equal([0, 1, 2, 3, 4, 5], submesh.Triangles.Select(static i => (int)i));
-        Assert.False(submesh.IsFarLodFallback);
         Assert.NotNull(submesh.Normals);
         Assert.Equal(1, model.Shapes);
         Assert.Equal(0, model.RefusedShapes);
@@ -115,13 +114,13 @@ public sealed class NifSubmeshExtractorPrecombinedTests
     }
 
     /// <summary>
-    ///     Test 20. Inline shapes are unchanged by the refactor onto <see cref="BsVertexDataDecoder" /> and the
-    ///     <c>ushort[]</c> segment rule: the K6 scene decodes to the fixture's own positions, normals, tangents,
-    ///     bitangents, UVs, colors and triangle, also through <see cref="NifSubmeshExtractor.ExtractSubmesh" /> with a
-    ///     precombined object supplied (which it never consults: its shape count stays 0). The first LOD scene stores a
-    ///     100-unit quad as LOD0 and a second quad over the same corners as LOD2 (sizes (2, 0, 2)): the copy is dropped
-    ///     and two triangles come out. Near miss, the second LOD scene: its LOD2 quad is moved 3 units (3% of the extent,
-    ///     over the 2% tolerance), so it is kept and four triangles come out.
+    ///     Test 20. Inline shapes are unchanged by the refactor onto <see cref="BsVertexDataDecoder" />: the K6 scene
+    ///     decodes to the fixture's own positions, normals, tangents, bitangents, UVs, colors and triangle, also through
+    ///     <see cref="NifSubmeshExtractor.ExtractSubmesh" /> with a precombined object supplied (which it never consults:
+    ///     its shape count stays 0). FO4-MESHLOD (design 6.1 test 2): the first LOD scene stores a 100-unit quad as LOD0
+    ///     and a second quad over the same corners as LOD2 (sizes (2, 0, 2)); Fallout4.exe draws both steps at level 3,
+    ///     so all four triangles come out. Near miss: the old 2% box-copy rule dropped the LOD2 quad and gave two. The
+    ///     second LOD scene, its LOD2 quad moved 3 units, gives four as before.
     /// </summary>
     [Fact]
     public void InlineShapes_AreUnchanged()
@@ -142,7 +141,6 @@ public sealed class NifSubmeshExtractorPrecombinedTests
         Assert.Equal([0f, 0f, 1f, 0f, 0f, 1f], submesh.UVs);
         Assert.Equal(new byte[] { 255, 0, 0, 128, 0, 255, 0, 128, 0, 0, 255, 128 }, submesh.VertexColors);
         Assert.Equal([0, 1, 2], submesh.Triangles.Select(static i => (int)i));
-        Assert.False(submesh.IsFarLodFallback);
 
         var unused = new PrecombinedModelGeometry(TriangleSource(), bytes, nif, Vector3.Zero);
         var throughArm = Assert.IsType<RenderableSubmesh>(NifSubmeshExtractor.ExtractSubmesh(bytes, nif, shape, shape,
@@ -155,8 +153,9 @@ public sealed class NifSubmeshExtractorPrecombinedTests
         var copy = DecodeLodScene(NifK6Fallout4Fixtures.MeshLodGeometryScene(quad,
             [0, 1, 2, 1, 3, 2, 0, 2, 1, 1, 2, 3], 2, 0, 2));
         Assert.Equal([0f, 0f, 0f, 100f, 0f, 0f, 0f, 100f, 0f, 100f, 100f, 0f], copy.Positions);
-        Assert.Equal([0, 1, 2, 1, 3, 2], copy.Triangles.Select(static i => (int)i));
-        Assert.False(copy.IsFarLodFallback);
+        Assert.Equal([0, 1, 2, 1, 3, 2, 0, 2, 1, 1, 2, 3], copy.Triangles.Select(static i => (int)i));
+        // Near miss: the old box-copy rule kept the LOD0 quad alone, two triangles.
+        Assert.NotEqual(2, copy.TriangleCount);
 
         (float X, float Y, float Z)[] moved =
         [
@@ -166,7 +165,116 @@ public sealed class NifSubmeshExtractorPrecombinedTests
         var kept = DecodeLodScene(NifK6Fallout4Fixtures.MeshLodGeometryScene(moved,
             [0, 1, 2, 1, 3, 2, 4, 5, 6, 5, 7, 6], 2, 0, 2));
         Assert.Equal([0, 1, 2, 1, 3, 2, 4, 5, 6, 5, 7, 6], kept.Triangles.Select(static i => (int)i));
-        Assert.False(kept.IsFarLodFallback);
+    }
+
+    /// <summary>
+    ///     FO4-MESHLOD (design 6.1 test 1). Four triangles over eight distinct vertices with sizes (1, 1, 2): Fallout4.exe's
+    ///     level 3 draws the first 1 + 1 + 2 stored triangles, all twelve indices in stored order. Near misses: "level 1
+    ///     is the finest" draws one triangle (indices 0 to 2, [0, 1, 2]); "each level draws only its own range" draws
+    ///     two at level 3 (indices 6 to 11, [4, 5, 6, 6, 7, 0]).
+    /// </summary>
+    [Fact]
+    public void MeshLodShape_DrawsEveryStep()
+    {
+        (float X, float Y, float Z)[] ring =
+        [
+            (0f, 0f, 0f), (1f, 0f, 0f), (1f, 1f, 0f), (2f, 1f, 0f),
+            (2f, 2f, 0f), (3f, 2f, 0f), (3f, 3f, 0f), (0f, 3f, 0f)
+        ];
+        ushort[] stored = [0, 1, 2, 2, 3, 4, 4, 5, 6, 6, 7, 0];
+
+        var submesh = DecodeLodScene(NifK6Fallout4Fixtures.MeshLodGeometryScene(ring, stored, 1, 1, 2));
+
+        Assert.Equal([0, 1, 2, 2, 3, 4, 4, 5, 6, 6, 7, 0], submesh.Triangles.Select(static i => (int)i));
+        Assert.Equal(24, submesh.Positions.Length);
+        // The near misses' counts: level 1 alone draws one triangle, level 3's own range two.
+        Assert.Equal(4, submesh.TriangleCount);
+        Assert.NotEqual(1, submesh.TriangleCount);
+        Assert.NotEqual(2, submesh.TriangleCount);
+    }
+
+    /// <summary>
+    ///     FO4-MESHLOD (design 6.1 test 3). The engine's count is the sum of the sizes, clamped to the stored count: sizes
+    ///     (1, 0, 0) over two stored triangles draw one, [0, 1, 2] (near miss, the old rule drew the stored tail as one
+    ///     more segment: two); sizes (0, 0, 0) draw nothing and give no submesh (near miss, the old rule drew the whole
+    ///     buffer: two). Neither case occurs on retail data: 0 tails and 0 all-zero partitions over every
+    ///     BSMeshLODTriShape with its own data in Fallout 4's archives (FO4-PRECOMBINE2 design d_meshlod.json).
+    /// </summary>
+    [Fact]
+    public void MeshLodShape_TailAndEmpty()
+    {
+        (float X, float Y, float Z)[] quad = [(0f, 0f, 0f), (2f, 0f, 0f), (0f, 3f, 0f), (2f, 3f, 0f)];
+        ushort[] stored = [0, 1, 2, 1, 3, 2];
+
+        var tail = DecodeLodScene(NifK6Fallout4Fixtures.MeshLodGeometryScene(quad, stored, 1, 0, 0));
+        Assert.Equal([0, 1, 2], tail.Triangles.Select(static i => (int)i));
+        Assert.Equal(12, tail.Positions.Length);
+
+        var emptyBytes = NifK6Fallout4Fixtures.MeshLodGeometryScene(quad, stored, 0, 0, 0);
+        var emptyNif = Parse(emptyBytes);
+        Assert.Null(NifSubmeshExtractor.ExtractBsTriShape(emptyBytes, emptyNif.Blocks[NifK6Fallout4Fixtures.ShapeBlock],
+            false, emptyNif.BsVersion, emptyNif.BinaryVersion, Matrix4x4.Identity));
+
+        // A sum above the stored count is clamped to it: sizes (2, 1, 0) over two stored triangles draw both.
+        var over = DecodeLodScene(NifK6Fallout4Fixtures.MeshLodGeometryScene(quad, stored, 2, 1, 0));
+        Assert.Equal([0, 1, 2, 1, 3, 2], over.Triangles.Select(static i => (int)i));
+    }
+
+    /// <summary>
+    ///     FO4-MESHLOD (review S3). The size rule is for BSMeshLODTriShape only: a plain BSTriShape of four stored
+    ///     triangles whose last six indices are (1, 0, 2, 0, 0, 0), so that its last 12 bytes read as the small uints
+    ///     (1, 2, 0), draws all four. Near miss: a type-blind rule that read every BSTriShape-family block's last 12
+    ///     bytes as three sizes would cut it to 1 + 2 + 0 = 3 triangles, [0, 1, 2, 1, 3, 2, 1, 0, 2].
+    /// </summary>
+    [Fact]
+    public void PlainShape_IgnoresTrailingBytesThatReadAsSmallSizes()
+    {
+        (float X, float Y, float Z)[] quad = [(0f, 0f, 0f), (2f, 0f, 0f), (0f, 3f, 0f), (2f, 3f, 0f)];
+        ushort[] stored = [0, 1, 2, 1, 3, 2, 1, 0, 2, 0, 0, 0];
+        var bytes = NifK6Fallout4Fixtures.MeshLodGeometryScene(quad, stored, 0, 0, 0, "BSTriShape");
+        var nif = Parse(bytes);
+        var block = nif.Blocks[NifK6Fallout4Fixtures.ShapeBlock];
+
+        // The precondition the near miss needs: the block ends at its last index, whose bytes read as (1, 2, 0).
+        Assert.Equal("BSTriShape", block.TypeName);
+        var tail = bytes.AsSpan(block.DataOffset + block.Size - 12, 12);
+        Assert.Equal(1u, BinaryPrimitives.ReadUInt32LittleEndian(tail));
+        Assert.Equal(2u, BinaryPrimitives.ReadUInt32LittleEndian(tail[4..]));
+        Assert.Equal(0u, BinaryPrimitives.ReadUInt32LittleEndian(tail[8..]));
+
+        var submesh = DecodeLodScene(bytes);
+        Assert.Equal([0, 1, 2, 1, 3, 2, 1, 0, 2, 0, 0, 0], submesh.Triangles.Select(static i => (int)i));
+        Assert.Equal(4, submesh.TriangleCount);
+        // Near miss: the type-blind rule's three triangles.
+        Assert.NotEqual(3, submesh.TriangleCount);
+    }
+
+    /// <summary>
+    ///     FO4-MESHLOD (design 6.1 test 4). A plain BSTriShape of one triangle and a BSMeshLODTriShape whose two triangles
+    ///     are all in LOD2, sizes (0, 0, 2), under one node (<see cref="NifK6Fallout4Fixtures.MeshLodBesideNearScene" />):
+    ///     both are drawn, two submeshes and three triangles, since a (0, 0, n) shape is the finest step, which
+    ///     Fallout4.exe draws at level 3. Near miss: the old sibling drop removed the mesh LOD shape beside a near one,
+    ///     one submesh and one triangle. The second scene, sizes (2, 0, 0), is the control the old rule also kept.
+    /// </summary>
+    [Fact]
+    public void NifGeometryExtractor_KeepsFarOnlyShapeBesideNearShape()
+    {
+        var bytes = NifK6Fallout4Fixtures.MeshLodBesideNearScene();
+        var extracted = NifGeometryExtractor.Extract(bytes, Parse(bytes));
+
+        Assert.NotNull(extracted);
+        var submeshes = extracted.Submeshes.OrderBy(static s => s.SourceBlockIndex).ToList();
+        Assert.Equal([NifK6Fallout4Fixtures.ShapeBlock, NifK6Fallout4Fixtures.MeshLodBesideNearLodBlock],
+            submeshes.Select(static s => s.SourceBlockIndex));
+        Assert.Equal([0, 1, 2], submeshes[0].Triangles.Select(static i => (int)i));
+        Assert.Equal([0, 1, 2, 1, 3, 2], submeshes[1].Triangles.Select(static i => (int)i));
+        Assert.Equal(3, submeshes.Sum(static s => s.TriangleCount));
+        Assert.NotEqual(1, submeshes.Count);
+
+        var nearLod = NifK6Fallout4Fixtures.MeshLodBesideNearScene(2, 0, 0);
+        var control = NifGeometryExtractor.Extract(nearLod, Parse(nearLod));
+        Assert.NotNull(control);
+        Assert.Equal(3, control.Submeshes.Sum(static s => s.TriangleCount));
     }
 
     /// <summary>
@@ -196,12 +304,13 @@ public sealed class NifSubmeshExtractorPrecombinedTests
     }
 
     /// <summary>
-    ///     Test 22 (PR-05). A BSMeshLODTriShape whose header says 18 triangles and whose stored tail is (4, 2, 12):
-    ///     object A (prims (2, 1, 0), two instances) and the far-only object B (prims (0, 0, 6)) at A's two transforms,
-    ///     so R9b leaves B out and the builder returns (4, 2, 0) with six triangles. The extractor draws exactly those six
-    ///     (LOD-major, A's LOD1 triangle kept: its box is not A's LOD0 box), with no far flag. Near misses, each able to
-    ///     fail: feeding the header's Num Triangles (18) adds a tail segment (6, 12) past the six-triangle buffer;
-    ///     reading the block tail (4, 2, 12) fails the inline guard (18 is over 6) and yields one full range.
+    ///     Test 22 (PR-05, FO4-PRECOMBINE2). A BSMeshLODTriShape whose header says 18 triangles and 14 vertices and whose
+    ///     stored sizes are (4, 2, 12): object A (prims (2, 1, 0), two instances) and the far-only object B (prims
+    ///     (0, 0, 6)) at A's two transforms. Every instance and segment is drawn, as Fallout4.exe draws level 3: the
+    ///     builder returns (4, 2, 12), and the extractor draws all 18 triangles LOD-major, the header's count. Vertex
+    ///     bases: A 0 and 4, B 8 and 11. LOD0: A's [0, 1, 2, 2, 1, 0] at 0 and 4; LOD1: A's [1, 3, 2] at 0 and 4; LOD2:
+    ///     B's six [0, 1, 2] at 8, then at 11. Near miss: R9b left out both B instances (B's transforms are A's), so the
+    ///     old builder returned (4, 2, 0), six triangles and 24 position floats.
     /// </summary>
     [Fact]
     public void PrecombinedSegments_FollowTheBuilder()
@@ -226,34 +335,39 @@ public sealed class NifSubmeshExtractorPrecombinedTests
 
         var submesh = Extract(bytes, nif, shape, Matrix4x4.Identity, model);
 
-        Assert.Equal([0, 1, 2, 2, 1, 0, 4, 5, 6, 6, 5, 4, 1, 3, 2, 5, 7, 6],
-            submesh.Triangles.Select(static i => (int)i));
-        Assert.Equal(24, submesh.Positions.Length);
+        Assert.Equal(
+        [
+            0, 1, 2, 2, 1, 0, 4, 5, 6, 6, 5, 4,
+            1, 3, 2, 5, 7, 6,
+            8, 9, 10, 8, 9, 10, 8, 9, 10, 8, 9, 10, 8, 9, 10, 8, 9, 10,
+            11, 12, 13, 11, 12, 13, 11, 12, 13, 11, 12, 13, 11, 12, 13, 11, 12, 13
+        ], submesh.Triangles.Select(static i => (int)i));
+        Assert.Equal(42, submesh.Positions.Length);
         Assert.Equal([25f, 5f, 0f], submesh.Positions[21..24]);
-        Assert.False(submesh.IsFarLodFallback);
-        Assert.Equal(2, model.LeftOutFarInstances);
-        Assert.Equal(12, model.LeftOutFarTriangles);
+        Assert.Equal([10f, 0f, 0f], submesh.Positions[24..27]);
+        Assert.Equal([20f, 1f, 0f], submesh.Positions[39..42]);
         Assert.Equal(0, model.RefusedShapes);
 
-        // The near misses' inputs are real: the header says 18 triangles where the builder draws 6.
+        // The header's counts are what is drawn: 18 triangles over 14 vertices.
         var header = NifSceneGraphBlockReader.ParseBsTriShapeHeader(bytes, nif.Blocks[shape], nif.BsVersion,
             nif.BinaryVersion, false);
         Assert.NotNull(header);
         Assert.Equal(18, header.Value.NumTriangles);
         Assert.Equal(14, header.Value.NumVertices);
         Assert.Equal(0u, header.Value.DataSize);
-        Assert.NotEqual(header.Value.NumTriangles, submesh.Triangles.Length / 3);
+        Assert.Equal(header.Value.NumTriangles, submesh.Triangles.Length / 3);
+        Assert.Equal(header.Value.NumVertices, submesh.Positions.Length / 3);
     }
 
     /// <summary>
     ///     Test 23. The two-shape fixture through <see cref="NifGeometryExtractor.Extract" />: shape 1 near (object A,
-    ///     one LOD0 triangle), shape 2 a BSMeshLODTriShape whose kept content is all LOD2 (a far-only object at a
-    ///     transform no near instance has, so R9b keeps it). Both submeshes come out and neither carries the far flag.
-    ///     Near miss: the far flag set from the builder's sizes (0, 0, 1) would let the per-model far-slice rule
-    ///     (NifGeometryExtractor's sibling drop) remove shape 2.
+    ///     one LOD0 triangle), shape 2 a BSMeshLODTriShape whose content is all LOD2 (a far-only object, the finest
+    ///     step, which Fallout4.exe draws at level 3). Both submeshes come out, one triangle each. Near miss: the old
+    ///     per-model far-slice rule (NifGeometryExtractor's sibling drop, removed by FO4-MESHLOD) would have removed
+    ///     shape 2, whose builder sizes are (0, 0, 1), beside the near shape 1.
     /// </summary>
     [Fact]
-    public void PrecombinedShapes_AreNeverFlaggedFar()
+    public void PrecombinedShapes_DrawEveryStep()
     {
         var objectA = new NifK6PrecombinedObject(FileHash, 0, 3, 0, (1, 0, 0), (0, 3, 3),
             [Instance(Identity, (10f, 0f, 0f), 1f)], PositionDesc);
@@ -279,7 +393,7 @@ public sealed class NifSubmeshExtractorPrecombinedTests
         Assert.Equal(
             [NifK6Fallout4Fixtures.PrecombinedShapeBlock(0), NifK6Fallout4Fixtures.PrecombinedShapeBlock(1)],
             submeshes.Select(static s => s.SourceBlockIndex));
-        Assert.All(submeshes, static s => Assert.False(s.IsFarLodFallback));
+        Assert.All(submeshes, static s => Assert.Equal(1, s.TriangleCount));
         Assert.Equal([0f, 50f, 0f, 2f, 50f, 0f, 0f, 53f, 0f], submeshes[1].Positions);
         Assert.Equal(2, model.Shapes);
         Assert.Equal(0, model.RefusedShapes);

@@ -56,7 +56,6 @@ internal sealed record DecodedBethesdaViewerSubmeshSemantics12(
     string? SourceNifPath,
     SkyObjectType? SkyType,
     byte[]? AuthoredSkyVertexColors,
-    bool IsFarLodFallback,
     ClassicSkinAuthoredAlbedo? AuthoredSkinAlbedo = null,
     bool HasReviewedOblivionEyeSource = false,
     NifLocalBounds? OblivionEyeBounds = null);
@@ -356,7 +355,6 @@ internal static class BethesdaViewerSceneDecoder12
             source.VertexColors is { } skyVertexColors
                 ? (byte[])skyVertexColors.Clone()
                 : null,
-            source.IsFarLodFallback,
             source.AuthoredSkinAlbedo,
             source.HasReviewedOblivionEyeSource,
             source.OblivionEyeBounds);

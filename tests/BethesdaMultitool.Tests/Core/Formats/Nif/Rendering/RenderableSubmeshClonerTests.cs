@@ -141,8 +141,7 @@ public sealed class RenderableSubmeshClonerTests
         nameof(RenderableSubmesh.ParticleRuntime),
         nameof(RenderableSubmesh.IsSpeedTreeBranch),
         nameof(RenderableSubmesh.SpeedTreeWindSpeeds),
-        nameof(RenderableSubmesh.SpeedTreeLod),
-        nameof(RenderableSubmesh.IsFarLodFallback)
+        nameof(RenderableSubmesh.SpeedTreeLod)
     ];
 
     [Fact]
@@ -518,8 +517,7 @@ public sealed class RenderableSubmeshClonerTests
                 3,
                 82f,
                 83f,
-                SpeedTreeLodComponent.Leaf),
-            IsFarLodFallback = true
+                SpeedTreeLodComponent.Leaf)
         };
     }
 }

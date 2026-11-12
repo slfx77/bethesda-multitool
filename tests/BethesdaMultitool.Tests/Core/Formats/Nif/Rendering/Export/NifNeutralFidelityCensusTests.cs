@@ -123,7 +123,6 @@ public sealed class NifNeutralFidelityCensusTests
         [nameof(RenderableSubmesh.IsSpeedTreeBranch)] = NifNeutralFidelity.Declined,
         [nameof(RenderableSubmesh.SpeedTreeWindSpeeds)] = NifNeutralFidelity.Declined,
         [nameof(RenderableSubmesh.SpeedTreeLod)] = NifNeutralFidelity.Declined,
-        [nameof(RenderableSubmesh.IsFarLodFallback)] = NifNeutralFidelity.Declined,
 
         // The native writer never reads these, so neither route exports them.
         // The original-Skyrim carrier feeds ReferenceSubmeshDecoder12; the GLB material preparation reads only
@@ -222,8 +221,6 @@ public sealed class NifNeutralFidelityCensusTests
             [nameof(RenderableSubmesh.SpeedTreeLod)] = (() => Surface(mutate: s => s.SpeedTreeLod =
                     new SpeedTreeLodMetadata(0, 2, 0f, 100f, SpeedTreeLodComponent.Branch)),
                 "SpeedTree level-of-detail selection is a draw-time choice and retains the native writer."),
-            [nameof(RenderableSubmesh.IsFarLodFallback)] = (() => Surface(farLodFallback: true),
-                "A far-LOD fallback shape retains the native writer."),
             [nameof(RenderableSubmesh.IsEmissive)] = (() => Surface(mutate: s =>
             {
                 s.IsEmissive = true;
@@ -343,7 +340,6 @@ public sealed class NifNeutralFidelityCensusTests
     private static RenderableSubmesh Surface(
         StarfieldMaterialColorRenderState color = default,
         StarfieldMaterialAlphaRenderState alpha = default,
-        bool farLodFallback = false,
         Action<RenderableSubmesh>? mutate = null)
     {
         var submesh = new RenderableSubmesh
@@ -354,8 +350,7 @@ public sealed class NifNeutralFidelityCensusTests
             Normals = [0f, 0f, 1f, 0f, 0f, 1f, 0f, 0f, 1f],
             UVs = [0f, 0f, 1f, 0f, 0f, 1f],
             StarfieldMaterialColor = color,
-            StarfieldMaterialAlpha = alpha,
-            IsFarLodFallback = farLodFallback
+            StarfieldMaterialAlpha = alpha
         };
         mutate?.Invoke(submesh);
         return submesh;
