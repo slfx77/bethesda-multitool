@@ -85,6 +85,20 @@ another reference file (the table in CLAUDE.md lists them).
   WorldReferenceCombinedCaptureCellsTests, WorldCombinedArtPublicationTests) and the 19 selected original-data cases,
   among them PrecombinedRetailTests, Fallout4CombinedObjectRetailTests, Fallout4CombinedObjectDlcRetailTests and
   BsVertexDataDecoderRetailTests; not yet checked in the GUI.
+  Second read (2026-11-11; Fallout4.exe 1.10.155 and 1.11.240, verified independently, settled in part; section 11 of
+  the format document holds the addresses, tables and open items). ⚠ A BSMeshLODTriShape's three sizes are CUMULATIVE:
+  level L draws triangles [0, 3 x (prims[0] + ... + prims[L-1])), so level 3 is everything and the NEAREST; L = dist >
+  d1 x s ? 1 : dist > d2 x s ? 2 : 3 (dist from the fade node's bound center, s = 1.2^log2(r/256), mesh LOD off forces
+  3), chosen per merged shape (a BSMergeInstancedTriShape the same); BSTriShape and BSSubIndexTriShape draw everything.
+  ⛔ "(0, 0, n) is far-only" is backwards: those pieces draw only up close, yet BMT at `0c1ad9c3e` still applies R9b and
+  the sibling far rule (3,151,539 triangles in 2,995 models) until the fix being designed lands. d1/d2 are settings x
+  fMeshLODFadeScalar: compiled 3500/2000 exterior, 2600/1950 interior, 2844/2048 trees; the presets set the exterior
+  pair (Low 4000/1600, Medium 6000/3000, High 8000/4000, Ultra 9999999/9999999). A missing _OC.NIF gets no handle,
+  marker or log; zero handles cancel the cell's load; the key list drives load and attach; the references stay hidden
+  (the 38 of SA-15 in every case, and their cells are empty with the base game; BMT at `0c1ad9c3e` draws them one by
+  one). A missing model file draws NOTHING; Marker_Error.NIF (an 84-vertex upright disc in Fallout 4, Fallout 3, New
+  Vegas and Skyrim, never a tombstone) replaces only a file the index holds that loads 0 top-level objects, and by
+  default that index takes loose files only under STRINGS\ and MESHES\DEBRIS\. BMT at `0c1ad9c3e` draws no marker.
 - **Fallout 76 terrain LOD** (`76cdbf5a5`; Appalachia.btd Measured; rule Read in Fallout 4 1.10.155, Inferred for
   Fallout 76): BTD levels are NESTED, level l is level 0 every 2^l samples (spacing 32 << l); no terrain LOD mesh or
   texture ships. Terrain uses the .lod quadtree but splits at 0.75 x the node half-diagonal (float32, strict), NOT
