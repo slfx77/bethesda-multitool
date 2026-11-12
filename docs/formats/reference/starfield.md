@@ -34,9 +34,16 @@ here, and CLAUDE.md gets only their name.
     index 0 samples 0 (the mask included; Read (SF-E3), not executed; never bound for an absent slot); the normal
     intensity multiply (runs kept it at 1); the post-loop z rebuild sqrt(1 - sat(x^2 + y^2)) and the back-face handling
     (the rig stops before them); the RGBA8 constant tint and its Lerp branch (runs used white, +28 = 0).
-  - ⚠ **UNVERIFIED: the CPU packing (SF-E2).** Which MaterialParamFloat is P or C, which ParamBool is which flag or
-    channel, which value sets the tint-source bit (+136), and the unauthored defaults (the root blender object dbID 3,
-    materials\layered\root\blenders.mat, owns no blender component).
+  - **Upper layers drawn (Part B, `fbdc9b496`; CPU packing Read in SF-E2a, the document's section 14).** BMT draws the
+    merge on opaque and cut-out 2/3/4LayerStandard models on the Deferred route at the game's count, in the world view,
+    Model Tools and Assets (previews, tiles): StarfieldBlenderParameterMap; 5,545 of 8,756 roots on the database side
+    (checked; StarfieldBlenderParameterMapRetailTests). Today's look stays, its reason logged and counted (Diagnostics
+    `starfield-layer-stacks`): single-layer roots, VegetationStandard2Layer and BodySkin2Layer (not drawn yet), other
+    models, UV Two, scrolling, Mirror, CharacterCombine, no vertex paint a mixer reads, the texture budget, exports. A
+    stack naming no color draws black or tinted, never white. Owner choices, none approved (OwnerAnswerRevision; the
+    game's side is Read in the document's section 16): root defaults, inherit unset replacements and draw no-color
+    stacks match the game; core list; ⚠ UV Two refused and keep meshes without paint DIFFER from it (the game samples
+    the second set or (0, 1), and reads white paint) until the follow-up package being designed lands.
   - **Coordinates (SF-E3: Read both ends; Emulated (half)).** Every layer, the base included, samples at its own stream:
     u x h(s.x) + h(o.x), v x h(s.y) + h(o.y), binary16 round to nearest even; a mask at its blender's.
   - **Absent textures (SF-E3: Read).** The CPU binds a generated constant, never heap index 0: an absent color on a
@@ -46,16 +53,37 @@ here, and CLAUDE.md gets only their name.
   - **Count (SF-E4: Read).** For category 6 the game draws min(L, B + 1, 4) layers (CME +0x6C; the loop takes at most
     5): L counts the LayerID slots 0..4 whose layer has a nonzero MaterialID, nothing else tested; B the nonempty
     BlenderID slots 0..3. BMT's DrawnCount is not this count (the document's section 13).
-  - **Program (SF-E4: Read; the two roots Measured).** 1/2/3/4LayerStandard, BaseMaterial and Terrain1Layer are category
-    6: 0x807, or 0x20000807 (SINGLE_LAYER) when the count is exactly 1, so the 2LayerStandard roots 0x10A and 0x6727
-    draw SINGLE_LAYER; other ShaderModel names not compared.
-  - **Single layer (SF-E4: Read).** 0x20000807's layer-0 code is 0x807's line for line (223 normalized lines): its own
-    binary16 UV stream, the same samplers, the tint after the sample, no decode after the color sample.
-  - **Black class (SF-E4: CONFIRMED conditional on O3 (Inferred, strengthened)).** 0x2AA7 and 0x340D draw albedo 0
-    everywhere and keep the base normal exactly, if the database's roots 2..7 are the roots the code creates (O3).
+  - **Program (SF-E4, corrected by SF-PARTB-SIX: Read; the two roots Measured).** 1/2/3/4LayerStandard, BaseMaterial and
+    Terrain1Layer are category 6, key type 6: StandardMaterial 0x806, or 0x04000806 when the count is exactly 1, so the
+    2LayerStandard roots 0x10A and 0x6727 draw 0x04000806. ⚠ Not LayeredMaterial 0x807 / 0x20000807 as SF-E4 wrote: the
+    same merge code (1,513 of 1,571 normalized lines), a layer cap of 4, a fixed bias register; the bit-exact runs were
+    made on 0x807. VegetationStandard2Layer is category 8 (Vegetation programs, pixel programs byte-identical to 0x807's
+    and 0x20000807's); BodySkin2Layer is category 0 with translucency: LayeredMaterial's bit-26 rows, cap 6 (the
+    document's section 16).
+  - **Single layer (SF-E4: Read; redone, checked).** 0x20000807's layer-0 code is 0x807's line for line (223 normalized
+    lines): its own binary16 UV stream, the same samplers, the tint after the sample, no decode after the color sample.
+    Category 6's 0x04000806 lies in 0x806 line for line (411 of 411) and shares that layer-0 code with 0x20000807 (381
+    lines in common).
+  - **Black class (SF-E4; O3 Read in SF-PARTB-SIX).** 0x2AA7 and 0x340D draw albedo 0 everywhere and keep the base
+    normal exactly: their blenders' chains end at the code root 3.
   - **No color (SF-E4: PARTIAL, the rule Read; counts Measured, one program).** A material that names no color is built
     and drawn, tint over black (over white without a texture set): 150 single-layer category-6 roots name no layer-0
-    color, 101 black and 49 tinted; draw-side culling Open (the document's section 13).
+    color, 101 black and 49 tinted; 0x14290CA80 is a cache acquire, not a cull (SF-PARTB-SIX: Read); draw-side culling
+    Open (the document's sections 13 and 16).
+  - **Roots (SF-PARTB-SIX: Read, Emulated, Measured).** The database's dbIDs 2..7 ARE the code-built roots (HasData 0,
+    matched by persistent id, CRC-32s of the directory, stem and extension of `Data\Materials\Layered\Root\<name>.mat`;
+    never allocated): every component starts as a copy of its nearest ancestor's, else default-constructed, and the
+    stored DIFF is read over it. Unset blender fields take the Blenders root's values (Linear; floats 0, 0.05, 0.5, 1,
+    1; bools 1,1,1,1,1,0,1,0; white mask); an Enabled-only replacement inherits, else the TextureSets or Blenders root
+    table.
+  - ⚠ **Absent vertex streams (SF-MESH-STREAMS: Read; Emulated).** Every `.mesh` file (creator 0x142935B70) and every
+    geometry stored inline in a NIF (0x142935D90, 0x142935850) is created through 0x14292DB00: an absent second UV set
+    reads (0, 1) and absent vertex colors read WHITE (1, 1, 1, 1), never zero, never the first set, never a refusal;
+    only the morph machinery's 0x14292F0B0 gives zeros (whether a morphed actor draws it: Inferred). Stream type 2 is
+    the first UV array, 3 the second (TEXCOORD0.zw), 4 the colors (BGRA bytes, R from bits 16-23; decode read in
+    LayeredMaterial's VS 06abca93, not yet in category 6's 947082cf); a zero count registers nothing, so the default
+    stays. Under white paint a paint-weighed mixer has k = m and PositionContrast gives f = 1; a channel-Two layer on a
+    mesh without the set samples one texel.
   - **BMT.** StarfieldMaterialDatabase.ResolveLayerStack (layers, tints, UV streams and each blender's AUTHORED values
     with presence, never interpreted; each float and bool slot from the NEAREST authoring object of the base chain, and
     an unreadable nearest component makes the slot unresolved, never the base's value: null, a malformed: issue and
@@ -63,8 +91,8 @@ here, and CLAUDE.md gets only their name.
     first) authors nothing, the base's value kept (the format's rule, not read in Starfield.exe); the census counts
     unresolved PositionContrast floats apart (ReadPositionContrastUnresolvedFloats, not measured on retail); DrawnCount
     min(L & 15, 5)), StarfieldLayerMergeRules (the float32 CPU statement), starfield_layer_stack.hlsli (the same merge,
-    `precise`). The renderer still draws layer 0 (the draw waits for the CPU packing and for renderer files other work
-    holds). Tests: StarfieldLayerMergeRulesTests (default suite, the verifier's model's bits),
+    `precise`). Since Part B the renderer draws the upper layers (the bullet above). Tests:
+    StarfieldLayerMergeRulesTests (default suite, the verifier's model's bits),
     StarfieldLayerStackShaderTests (ShaderCompile; Gpu: WARP against the CPU rules), Bucket B
     StarfieldLayerStackRetailTests (census at materialsbeta.cdb SHA-256 dffdfff8..., BMT's own inheritance rules: 21,998
     blenders, 8,756 multi-layer roots, 18,222 read slots + 105 empty, 3,686 without a mask path). Qualified by the
