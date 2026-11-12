@@ -137,18 +137,40 @@ another reference file (the table in CLAUDE.md lists them).
   per level, and whether the game's depth test shows the coplanar exact duplicates, MetalIntCeilingA1x1Mid01's coplanar
   panels and workshop_Res01ModernRubble02B's floor slab flickering (a capture in 0000E095 is owed). Bucket B: MeshLodRetailTests, PrecombinedRetailTests,
   BsVertexDataDecoderRetailTests. Not yet checked in the GUI.
-- **Fallout 76 terrain LOD** (`76cdbf5a5`; Appalachia.btd Measured; rule Read in Fallout 4 1.10.155, Inferred for
-  Fallout 76): BTD levels are NESTED, level l is level 0 every 2^l samples (spacing 32 << l); no terrain LOD mesh or
-  texture ships. Terrain uses the .lod quadtree but splits at 0.75 x the node half-diagonal (float32, strict), NOT
-  fBlockLevel0..2 (objects only); loads within 161,232. OPEN: node L draws BTD level log2(L) - 1 (H2, Inferred) or
-  log2(L) (H1); a runtime image of Fallout76.exe settles it. ⚠ The .lod origin (-190, -221) is not the BTD's. BMT's own,
-  not the game's: patch borders snap to the level-4 line; a cell folds to MinHeight - 2,048 only when admitted with its
-  near mesh, else draws unfolded; the fold's SW and NE corner cells take the SW-NE diagonal. BMT:
-  Core/WorldData/TerrainLod, `world lod --terrain`. Bucket B: TerrainLodRetailTests. Package B (`4fe01788f`): the 3D
-  world view draws it (TerrainLodRenderer12), in perspective live frames and GUI captures only, never in shadows, the
-  water mirror, projection modes, the 3D export or the 2D map. ⚠ Until a planned patch uploads, last frame's patches
-  over its area stay drawn (TerrainLodDrawnSet), and the capture gate waits on TerrainLodPatchesPending. ⚠ The near
-  terrain's exit margin skips a cell only where the lane draws it that frame (a per-call predicate, null elsewhere). The
-  fold is the vertex shader's TERRAIN_LOD_FOLD variant, strict on both axes; the plain variant is unchanged.
-  Provisional, not owner-approved, not the game's: the near land textures at the patch's level; distant water, vertex
-  colors, the fade between levels and shadows stay OPEN.
+- **Fallout 76 terrain LOD** (`76cdbf5a5`; Appalachia.btd Measured; the game's rule Read in the Fallout 76 runtime image
+  on 2026-11-12 by two reads, each verified independently, settled in part:
+  TestOutput/re-wave-20261029-newgen/FO76-RT-SCOUT and FO76-CLIPMAP; section 8 of
+  docs/formats/fallout76-object-lod-20261029.md holds the addresses, tables and open items): BTD levels are NESTED,
+  level l is level 0 every 2^l samples (spacing 32 << l); no terrain LOD mesh or texture ships. ⛔ The .lod quadtree
+  draws NO land in Fallout 76: its six root updates pass masks without the land bit 0 (0xE2, 2, 2, 0x22,
+  2 + (byte << 5), 0xE2; Fallout 4 passes 0x87 and 0xA7 at the matching sites), so it serves object stand-ins only,
+  whose reach fBlockMaximumDistance bounds (the multiplier m Open); neither H1 nor H2 describes the game. The ground is
+  BGSLODTerrain's clipmap: five levels of 1,024 texels, a texel every 32 << L units; level L holds BTD level L (the
+  level-4 base merged with stored levels 3 down to L), color only for L >= 2, ground cover only for L = 0; each level's
+  center snaps to the NEAREST 1 / 2 / 4 / 8 / 32 cells. The drawn level is ring membership with a hard switch and level
+  0 drawn whole, so the same clipmap draws the loaded cells' ground (that no other land renderer exists is Open): for a
+  camera at the center of cell (0,0) the level edges lie 16,384 / 34,816 / 63,488 / 120,832 units out along +x and the
+  end at 268,288 (Emulated; the edges move with the snap; by the investigator's derivation the end lies 48 to 80 cells
+  out along an axis). ⚠ Only the +x and +y outermost patches of a level sample level L + 1; never a symmetric ring.
+  Tessellation follows the projected error at a fixed 960 x 540; which setting is its threshold is NOT SETTLED.
+  BGSLODTerrain reads none of the block, tree and split distance settings (the role of fDistantLODFadeRadiusInner and
+  Outer is Open). ⚠ The .lod origin (-190, -221) is not the BTD's; its five fields are (-190, -221, 512, 4, 32), and the
+  clipmap's coarsest snap step is max(16, the fifth) cells (32 here). ⚠ SAMPLE ORIGIN: cell c's first level-0 sample is
+  res/2 + 128c (12,864 + 128c in Appalachia), Read at three sites and Measured against the file's own per-cell min/max:
+  0 of 40,401 cells outside; 128 (c - CellMin) leaves 35,601 outside. ⛔ BMT at `0fb896964`, uncorrected: it STILL draws
+  the quadtree patches of `76cdbf5a5` and `4fe01788f` (TerrainLodSelection: Fallout 4's split at 0.75 x the node
+  half-diagonal, float32, strict, loading within 161,232; TerrainLodPatchKey.BtdLevelForNode: node L draws BTD level
+  log2(L) - 1, H2), which are not the game's method, and STILL maps a cell at 128 (c - CellMin) (BtdFile's per-cell
+  accessors, TerrainLodPatchBuilder.Build), half a cell off on both axes for the near and the far ground (BtdFile's note
+  that the stored min/max is "NOT a tight bound" is that shift); both are owed to later packages. BMT's own, not the
+  game's: patch borders snap to the level-4 line; a cell folds to MinHeight - 2,048 only when admitted with its near
+  mesh, else draws unfolded; the fold's SW and NE corner cells take the SW-NE diagonal. BMT: Core/WorldData/TerrainLod,
+  `world lod --terrain`. Bucket B: TerrainLodRetailTests. Package B (`4fe01788f`): the 3D world view draws it
+  (TerrainLodRenderer12), in perspective live frames and GUI captures only, never in shadows, the water mirror,
+  projection modes, the 3D export or the 2D map. ⚠ Until a planned patch uploads, last frame's patches over its area
+  stay drawn (TerrainLodDrawnSet), and the capture gate waits on TerrainLodPatchesPending. ⚠ The near terrain's exit
+  margin skips a cell only where the lane draws it that frame (a per-call predicate, null elsewhere). The fold is the
+  vertex shader's TERRAIN_LOD_FOLD variant, strict on both axes; the plain variant is unchanged. Provisional, not
+  owner-approved, not the game's: the near land textures at the patch's level; in BMT distant water, vertex colors, the
+  fade between levels and shadows stay OPEN (the game: no fade, a hard switch; the BTD color an overlay tint; far water
+  Open).
