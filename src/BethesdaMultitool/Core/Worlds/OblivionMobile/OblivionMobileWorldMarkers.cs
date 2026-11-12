@@ -34,9 +34,9 @@ internal sealed record OblivionMobileWorldMarkerSet(
 ///         the cell each value blocks is not established (the passability raster colors them as blocked).
 ///     </para>
 ///     <para>
-///         <b>Not placed:</b> anything the scripts position. Their opcodes carry position-shaped operands (cell pairs in
-///         <c>TILE</c>, <c>TILECLR</c>, <c>TILERECT</c> and <c>SAYAT</c>, world-unit pairs in <c>SPRPOS</c> and
-///         <c>WALKTO</c>), but the script reader proves their widths, not their meaning, and a script's instructions are not
+///         <b>Not placed:</b> anything the scripts position. Their opcodes carry cells (<c>TRIGCELL</c>,
+///         <c>TRIGCELLCLR</c>, <c>TRIGRECT</c>, <c>PLACELOOT</c>) and world-unit points (<c>SPAWN</c>, <c>MOVETO</c>,
+///         <c>TELEPORT</c>, <c>WALKTO</c>) whose meaning is read from the interpreters, but a script's instructions are not
 ///         tied to a level without following its control flow; so no spawn, actor, door, item or trigger marker is drawn.
 ///     </para>
 ///     <para>

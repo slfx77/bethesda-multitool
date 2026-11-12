@@ -35,6 +35,30 @@ public sealed class OblivionMobileScriptTests
     /// <summary>The four UTF-16 units of the modified UTF-8 fixture: U+0000 and a surrogate pair, then 'A'.</summary>
     private static readonly int[] ModifiedUtf8Units = [0x0000, 0xD83D, 0xDE00, 0x0041];
 
+    /// <summary>
+    ///     The audited mnemonic of every opcode 0 to 79, in code order (the 2026-11-12 reading of all
+    ///     80 interpreter cases; 60 renamed, 20 kept).
+    /// </summary>
+    private static readonly string[] AuditedMnemonics =
+    [
+        "ERR0", "ERR1", "RET", "SAY", "SCREENSIZE",
+        "NOP5", "NOP6", "SETCOLLIDE", "LOADMAP", "NOP9",
+        "SPLASH", "WAIT", "STATE0", "NOP13", "BINDKEY",
+        "SPAWN", "TRIGCELL", "MOVETO", "SETTILE", "PLAYERINPUT",
+        "DESPAWN", "WAITSPR", "SETBLOCK", "CALL", "SPRANIM",
+        "CAMCENTER", "CAMFOLLOW", "TRIGCELLCLR", "UNBINDKEY", "LOADSCR",
+        "NOP30", "NOP31", "ONDEATH", "CLRONDEATH", "SETATTR",
+        "NOP35", "TELEPORT", "GIVE", "TAKE", "MSG",
+        "MSGCLR", "MOVEX", "MOVEY", "LOADUI", "MAINMENU",
+        "SHOPSAVEMENU", "HEADICON", "GENLEVEL", "OP48", "PLACELOOT",
+        "TRIGRECT", "TRIGRECTCLR", "WALKTO", "SAYAT", "NOP54",
+        "NOP55", "LOADLANG", "NOP57", "SETLEVEL", "SETLOOTDROP",
+        "WAITKEY", "ENDING", "NOP62", "NOP63", "SETCOLOR",
+        "LEVELUP", "SCROLLTEXT", "RESETTMPL", "EFFECT", "EFFECTLOOP",
+        "EFFECTCLR", "SETRESPAWN", "FREEIMG", "PLEASEWAIT", "UNLOCKSTATE",
+        "TOGGLEINVULN", "SETHUD", "CREDITS", "COMBATAI", "SETWINGS"
+    ];
+
     private static (byte Id, byte[] Code) Chunk(byte id, params byte[] code)
     {
         return (id, code);
@@ -172,22 +196,22 @@ public sealed class OblivionMobileScriptTests
     }
 
     /// <summary>
-    ///     A zero word in DIALOG's optional slot means "no text and no bytes" — 157 of the 233
-    ///     retail DIALOGs take that branch, so it is the common case rather than an edge one.
+    ///     A zero word in SPAWN's optional name slot means "no text and no bytes": 157 of the 233
+    ///     retail SPAWNs take that branch (an unnamed actor), so it is the common case rather than an edge one.
     /// </summary>
     [Fact]
     public void OptionalCodeTextRef_ZeroWordCarriesNoText()
     {
         var bytes = BuildScript(new[] { Chunk(1, 0x0F, 0x00, 0x00, 0x01, 0x0A, 0x03, 0x71, 0x03, 0x90, 0x02) });
 
-        var script = OblivionMobileScript.Parse(bytes, "dialog.scr");
-        var dialog = script.Chunks[0].Instructions[0];
+        var script = OblivionMobileScript.Parse(bytes, "spawn.scr");
+        var spawn = script.Chunks[0].Instructions[0];
 
-        Assert.Equal("DIALOG", dialog.Mnemonic);
-        Assert.Equal(OblivionMobileOperandKind.NoText, dialog.Operands[0].Kind);
-        Assert.Equal(5, dialog.Operands.Count);
-        Assert.Equal(0x0371, dialog.Operands[3].Value);
-        Assert.Equal(0x0390, dialog.Operands[4].Value);
+        Assert.Equal("SPAWN", spawn.Mnemonic);
+        Assert.Equal(OblivionMobileOperandKind.NoText, spawn.Operands[0].Kind);
+        Assert.Equal(5, spawn.Operands.Count);
+        Assert.Equal(0x0371, spawn.Operands[3].Value);
+        Assert.Equal(0x0390, spawn.Operands[4].Value);
         Assert.Empty(script.LangIds);
     }
 
@@ -258,19 +282,19 @@ public sealed class OblivionMobileScriptTests
     }
 
     /// <summary>
-    ///     Opcode 34's sub-command byte picks the width that follows it — one byte for command 3, a
-    ///     big-endian u16 for command 7, and nothing at all for command 1. All three sit in one
+    ///     Opcode 34's key byte picks the width that follows it: one byte for key 3, a
+    ///     big-endian u16 for key 7, and nothing at all for key 1. All three sit in one
     ///     chunk, so a wrong width leaves the chunk not tiling to the file end.
     /// </summary>
     [Fact]
-    public void SpriteCommand_WidthFollowsItsSubCommandByte()
+    public void SetAttribute_WidthFollowsItsKeyByte()
     {
         var bytes = BuildScript(new[]
         {
             Chunk(1, 0x22, 0x05, 0x03, 0x09, 0x22, 0x05, 0x07, 0x01, 0x2C, 0x22, 0x05, 0x01, 0x02)
         });
 
-        var script = OblivionMobileScript.Parse(bytes, "sprcmd.scr");
+        var script = OblivionMobileScript.Parse(bytes, "setattr.scr");
         var instructions = script.Chunks[0].Instructions;
 
         Assert.Equal(4, instructions.Count);
@@ -319,8 +343,9 @@ public sealed class OblivionMobileScriptTests
     }
 
     /// <summary>
-    ///     Resource names are collected from the three loaders, de-duplicated in first-use order.
-    ///     LOADMAP's pair travels together because the sprite set is only meaningful with its map.
+    ///     Resource names are collected from LOADMAP, LOADSCR and LOADLANG and the image names of
+    ///     FREEIMG, de-duplicated in first-use order. LOADMAP's pair travels together because the
+    ///     sprite set is only meaningful with its map.
     /// </summary>
     [Fact]
     public void ResourceNames_AreCollectedFromTheLoaders()
@@ -377,9 +402,25 @@ public sealed class OblivionMobileScriptTests
     }
 
     /// <summary>
+    ///     Every opcode's mnemonic is the name the interpreter reading gave it, and no two opcodes share
+    ///     one (a per-opcode count field keyed by name would merge them). Near miss: the table before
+    ///     this change fails at code 1 (OP1) and names 72 LOADIMG and 15 DIALOG.
+    /// </summary>
+    [Fact]
+    public void OpcodeTable_MnemonicsAreTheAuditedNames()
+    {
+        var names = Enumerable.Range(0, OblivionMobileScriptOpcodes.MaxOpcode + 1)
+            .Select(c => OblivionMobileScriptOpcodes.Find((byte)c)!.Mnemonic)
+            .ToList();
+
+        Assert.Equal(AuditedMnemonics, names);
+        Assert.Equal(80, names.Distinct(StringComparer.Ordinal).Count());
+    }
+
+    /// <summary>
     ///     The retail bytes of China 2007-9-10 <c>end_16.scr</c> at byte 627: opcode 79 with a slot
-    ///     byte and a value byte, then a sprite command and the RET. Near miss: a row with one operand
-    ///     byte decodes <c>4F 02</c>, then <c>01</c> as OP1, still tiles, and gives four instructions.
+    ///     byte and a value byte, then a SETATTR and the RET. Near miss: a row with one operand
+    ///     byte decodes <c>4F 02</c>, then <c>01</c> as ERR1, still tiles, and gives four instructions.
     /// </summary>
     [Fact]
     public void Opcode79_ReadsASlotByteAndAValueByte()
@@ -392,14 +433,14 @@ public sealed class OblivionMobileScriptTests
         Assert.Equal(3, chunk.Instructions.Count);
         var op79 = chunk.Instructions[0];
         Assert.Equal(79, op79.Opcode);
-        Assert.Equal("OP79", op79.Mnemonic);
+        Assert.Equal("SETWINGS", op79.Mnemonic);
         Assert.Equal(3, op79.Length);
         Assert.Equal(2, op79.Operands.Count);
         Assert.Equal(OblivionMobileOperandKind.ObjectSlot, op79.Operands[0].Kind);
         Assert.Equal(2, op79.Operands[0].Value);
         Assert.Equal(OblivionMobileOperandKind.UInt8, op79.Operands[1].Kind);
         Assert.Equal(1, op79.Operands[1].Value);
-        Assert.Equal(OblivionMobileScriptOpcodes.SpriteCommand, chunk.Instructions[1].Opcode);
+        Assert.Equal(OblivionMobileScriptOpcodes.SetAttribute, chunk.Instructions[1].Opcode);
         Assert.Equal(200, chunk.Instructions[1].Operands[1].SubArgument);
         Assert.Equal(OblivionMobileScriptOpcodes.Return, chunk.Instructions[2].Opcode);
         Assert.Equal(0, chunk.DeadByteCount);
@@ -480,6 +521,21 @@ public sealed class OblivionMobileScriptTests
 
         Assert.Contains("SETCOLOR", error.Message, StringComparison.Ordinal);
         Assert.Contains("needs 3 bytes", error.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     A decoder error names the instruction by its audited mnemonic: FREEIMG declares a 5-byte
+    ///     string and the file ends after one. Near miss: the old table's message says LOADIMG.
+    /// </summary>
+    [Fact]
+    public void OperandPastTheFile_NamesTheAuditedMnemonic()
+    {
+        var bytes = BuildScript(new[] { Chunk(1, 0x48, 0x00, 0x05, 0x2F) });
+
+        var error = Assert.Throws<InvalidDataException>(() => OblivionMobileScript.Parse(bytes, "cut72.scr"));
+
+        Assert.Contains("an operand of FREEIMG", error.Message, StringComparison.Ordinal);
+        Assert.Contains("needs 5 bytes", error.Message, StringComparison.Ordinal);
     }
 
     /// <summary>

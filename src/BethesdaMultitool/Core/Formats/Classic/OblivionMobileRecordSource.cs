@@ -521,7 +521,8 @@ internal static class OblivionMobileRecordSource
         };
 
         // Only a China 2007-9-10 atlas repeats an id (the first definition wins) or carries palette
-        // pairs (kept raw, not applied), so no English or China 2007-9-20 record gains these keys.
+        // pairs (applied to the entry's sheet where a level draws it), so no English or China 2007-9-20
+        // record gains these keys.
         if (atlas.RepeatedTileIds.Count > 0)
         {
             fields["RepeatedTileIds"] = string.Join(", ", atlas.RepeatedTileIds);

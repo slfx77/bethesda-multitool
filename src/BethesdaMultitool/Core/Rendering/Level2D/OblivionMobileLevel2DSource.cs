@@ -21,9 +21,11 @@ namespace BethesdaMultitool.Core.Rendering.Level2D;
 ///         their own cell, and they then occlude the wrong neighbours. Reproduce the walk.
 ///     </para>
 ///     <para>
-///         Tile art is PNG, decoded through <see cref="PngImageDecoder" /> — the same decoder the
-///         sprite pipeline and the asset browser use, so a tileset cannot look different here than
-///         it does in a thumbnail.
+///         Tile art is PNG, decoded through <see cref="PngImageDecoder" />, the same decoder the sprite
+///         pipeline and the asset browser use, and through the tile's atlas entry's palette pairs
+///         (<see cref="OblivionMobileAtlasSheet.ApplyPalettePairs" />, China 2007-9-10 only): a sheet
+///         listed without pairs looks here as it does in its thumbnail, and a paired entry shows the
+///         game's recolored sheet, which no file holds.
 ///     </para>
 /// </summary>
 internal sealed class OblivionMobileLevel2DSource : ILevel2DSource
@@ -91,7 +93,8 @@ internal sealed class OblivionMobileLevel2DSource : ILevel2DSource
     /// <summary>
     ///     Wraps one level. <paramref name="sheetLoader" /> resolves an atlas sheet PATH to its PNG
     ///     bytes — from the JAR, a directory, or anywhere else — and returns null when the sheet is
-    ///     missing, which draws that tile as nothing rather than failing the level.
+    ///     missing, which draws that tile as nothing rather than failing the level. The tile's atlas
+    ///     entry applies its palette pairs to the loaded bytes, so the loader returns the file as stored.
     /// </summary>
     public static OblivionMobileLevel2DSource ForMap(
         OblivionMobileTileMap map,
@@ -184,13 +187,13 @@ internal sealed class OblivionMobileLevel2DSource : ILevel2DSource
         sheet = null;
 
         var id = TileAt(layerIndex, i, j);
-        if (id == 0 || !_atlas.TryGetTile(id, out frame, out var path) ||
+        if (id == 0 || !_atlas.TryGetTileEntry(id, out frame, out var entry) ||
             frame.Width == 0 || frame.Height == 0)
         {
             return false;
         }
 
-        sheet = LoadSheet(path);
+        sheet = LoadSheet(entry);
         return sheet is not null;
     }
 
@@ -206,22 +209,27 @@ internal sealed class OblivionMobileLevel2DSource : ILevel2DSource
         return _map.Cell(tileLayer + 1, i, j);
     }
 
-    /// <summary>Decodes a sheet once and remembers the outcome, including a failure.</summary>
-    private DecodedTexture? LoadSheet(string path)
+    /// <summary>
+    ///     Decodes an entry's sheet once, through the entry's palette pairs, and remembers the outcome, including a
+    ///     failure, under the entry's <see cref="OblivionMobileAtlasSheet.ImageKey" />: never by path alone, since one
+    ///     atlas lists a sheet with and without pairs.
+    /// </summary>
+    private DecodedTexture? LoadSheet(OblivionMobileAtlasSheet entry)
     {
-        if (_sheets.TryGetValue(path, out var cached))
+        var key = entry.ImageKey;
+        if (_sheets.TryGetValue(key, out var cached))
         {
             return cached;
         }
 
         DecodedTexture? decoded = null;
-        var bytes = _sheetLoader(path);
+        var bytes = _sheetLoader(entry.Path);
         if (bytes is not null && PngImageDecoder.HasPngSignature(bytes))
         {
-            decoded = PngImageDecoder.Decode(bytes);
+            decoded = PngImageDecoder.Decode(entry.ApplyPalettePairs(bytes));
         }
 
-        _sheets[path] = decoded;
+        _sheets[key] = decoded;
         return decoded;
     }
 

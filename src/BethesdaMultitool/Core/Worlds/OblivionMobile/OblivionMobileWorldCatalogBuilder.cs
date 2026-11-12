@@ -50,16 +50,15 @@ internal sealed record OblivionMobileWorldCatalogResult(
 ///         occur only inside dialogue and two travel choices, "To Bruma" and "To Imperial City"). The detail names the
 ///         <c>.jtm</c>, its size in cells and its layer count, the atlas it draws with, its live object tiles and half-cell
 ///         blockers, the scripts that load it, its <c>OMAP</c> FormID (the record Explore's records list shows), the tiles
-///         it places in stored sheet colors when there are any (below) and, for a level without tile art, why.
+///         it draws through palette pairs when there are any (below) and, for a level without tile art, why.
 ///         <c>ContentCount</c> is the live object tiles; <c>DefaultFrame</c> the grid's diamond box. A level whose
 ///         <c>.jtm</c> does not read is listed with its reason (<c>UnavailableReason</c>).
 ///     </para>
 ///     <para>
-///         <b>Stored sheet colors.</b> The China 2007-9-10 image loader applies an atlas entry's palette pairs (find RGB,
-///         replace RGB) to its sheet's PNG palette before cutting tiles; this app does not apply them and draws those tiles
-///         in the sheet's stored colors. The detail says so only for a level that places such a tile, and counts them over
-///         every tile layer: "tiles in stored sheet colors N (P palette pairs not applied)". No English or China 2007-9-20
-///         atlas carries a pair.
+///         <b>Palette pairs.</b> The China 2007-9-10 image loader applies an atlas entry's palette pairs (find RGB,
+///         replace RGB) to its sheet's PNG palette before cutting tiles, and so does the 2D source. The detail
+///         counts, over every tile layer, the placed tiles of a level that places such a tile: "palette-paired tiles
+///         N (P pairs)". No English or China 2007-9-20 atlas carries a pair.
 ///     </para>
 /// </remarks>
 internal static class OblivionMobileWorldCatalogBuilder
@@ -182,11 +181,10 @@ internal static class OblivionMobileWorldCatalogBuilder
         parts.Add(string.Create(culture, $"{OblivionMobileRecordSource.TileMapRecordType} 0x{level.FormId:X8}"));
         if (level.Map is { } drawn && level.Atlas is { PairedTileIds.Count: > 0 } recolored)
         {
-            var stored = StoredColorTiles(drawn, recolored.PairedTileIds);
-            if (stored > 0)
+            var paired = PalettePairedTiles(drawn, recolored.PairedTileIds);
+            if (paired > 0)
             {
-                parts.Add(string.Create(culture,
-                    $"tiles in stored sheet colors {stored} ({recolored.PairCount} palette pairs not applied)"));
+                parts.Add(string.Create(culture, $"palette-paired tiles {paired} ({recolored.PairCount} pairs)"));
             }
         }
 
@@ -199,11 +197,10 @@ internal static class OblivionMobileWorldCatalogBuilder
     }
 
     /// <summary>
-    ///     The placed tiles of every tile layer whose id the atlas cuts from an entry with palette pairs: the tiles the
-    ///     China 2007-9-10 engine draws through the entry's palette pairs (all recolored on the five retail levels) and
-    ///     this app draws in the sheet's stored colors.
+    ///     The placed tiles, over every tile layer, cut from an atlas entry with palette pairs, which the China
+    ///     2007-9-10 engine and the 2D source draw through those pairs.
     /// </summary>
-    private static int StoredColorTiles(OblivionMobileTileMap map, IReadOnlySet<byte> pairedTileIds)
+    private static int PalettePairedTiles(OblivionMobileTileMap map, IReadOnlySet<byte> pairedTileIds)
     {
         var count = 0;
         foreach (var layer in map.TileLayers)

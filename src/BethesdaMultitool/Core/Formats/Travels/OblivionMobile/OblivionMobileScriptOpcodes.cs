@@ -4,12 +4,17 @@ namespace BethesdaMultitool.Core.Formats.Travels.OblivionMobile;
 ///     The instruction set of the Oblivion mobile J2ME <c>.scr</c> byte-code: one row per opcode
 ///     an interpreter has a case for, giving the mnemonic and the exact operand widths. Original
 ///     RE (2026-09-05) from the 32 English retail scripts, extended 2026-11-11 to the two China
-///     builds; the names are descriptive, not the engine's.
+///     builds. The mnemonics are this decoder's (the game carries no names), and each says what
+///     the case does: on 2026-11-12 every case was read in the English and China 2007-9-10 javap
+///     listings (0 to 78, and 79 in 2007-9-10), and in the China 2007-9-20 listing by case body
+///     or call list. Where one build's case does nothing, the name says what the others do and
+///     the row's comment says which build ignores it; 48 keeps a placeholder because its builds
+///     do opposite things.
 ///     <para>
 ///         The table is the union of the staged builds' interpreters, and the decoder does not know
 ///         a script's build. The English (2006-7-14) and China 2007-9-20 switches run 0 to 78; the
 ///         China 2007-9-10 switch runs 0 to 79. Every case 0 to 78 reads the same operands in the
-///         three interpreters, and the sprite sub-commands and the definition blocks are read by the
+///         three interpreters, and the SETATTR (34) keys and the definition blocks are read by the
 ///         same code (Read in their javap listings), so every width here is the interpreter's in
 ///         all three builds, with two kinds of conditional second byte that the decoder always
 ///         reads: 78 and 79 read it only when the slot holds an actor, and 14 only when its first
@@ -60,11 +65,20 @@ internal static class OblivionMobileScriptOpcodes
     /// </summary>
     public const byte LoadLang = 56;
 
-    /// <summary>Preloads a PNG. The most common instruction in the corpus by a wide margin (684).</summary>
-    public const byte LoadImage = 72;
+    /// <summary>
+    ///     Releases every cached image whose name starts with the string operand; nothing is loaded.
+    ///     The English engine also empties its second image cache, and the China 2007-9-20 engine
+    ///     clears the image and sprite slots that held a released image. The China 2007-9-10
+    ///     interpreter reads the string and does nothing. The most common instruction in the
+    ///     English scripts (684).
+    /// </summary>
+    public const byte FreeImages = 72;
 
-    /// <summary>Sprite command whose sub-command byte selects the operand width that follows.</summary>
-    public const byte SpriteCommand = 34;
+    /// <summary>
+    ///     Writes one field of a live actor, chosen by a key byte whose value selects the operand
+    ///     width that follows.
+    /// </summary>
+    public const byte SetAttribute = 34;
 
     private const OblivionMobileOperandForm U8 = OblivionMobileOperandForm.UInt8;
     private const OblivionMobileOperandForm U16 = OblivionMobileOperandForm.UInt16;
@@ -93,10 +107,13 @@ internal static class OblivionMobileScriptOpcodes
     }
 
     /// <summary>
-    ///     Operand bytes that follow sub-command <paramref name="subCommand" /> of opcode 34.
-    ///     Sub-commands 2-6, 8-13 and 18-20 take one byte, 7/14/15 take a big-endian u16, and
-    ///     everything else takes nothing at all — which is why a decoder cannot treat 34 as a
-    ///     fixed-width instruction. Retail uses 11 of the sub-commands (14 x69, 7 x32, 15 x29).
+    ///     Operand bytes that follow key <paramref name="subCommand" /> of opcode 34 (SETATTR).
+    ///     A key names the field of the live actor that the case writes, the same field that
+    ///     actor-template key k sets at a spawn; the case then recomputes the actor's derived
+    ///     values. Keys 2-6, 8-13 and 18-20 take one byte, 7/14/15 take a big-endian u16, and
+    ///     every other key takes nothing, which is why a decoder cannot treat 34 as a fixed-width
+    ///     instruction (11 and 12 read their byte and write no field). Retail uses 11 of the keys
+    ///     (14 x69, 7 x32, 15 x29).
     /// </summary>
     public static int SubCommandOperandWidth(byte subCommand)
     {
@@ -130,97 +147,139 @@ internal static class OblivionMobileScriptOpcodes
         Add(table, 2, "RET", true);
         Add(table, 3, "SAY", true, Txt);
 
-        // China 2007-9-10 only, once: l12_12.scr byte 237 (05 01). The engine reads one byte and
-        // does nothing with it, in all three builds.
-        Add(table, 5, "OP5", true, U8);
+        // China 2007-9-10 only, once: l12_12.scr byte 237 (05 01). Every build's case reads one
+        // byte and does nothing with it.
+        Add(table, 5, "NOP5", true, U8);
 
         // China 2007-9-10 only, in l04_4b.scr's five dead bytes (00 06 01 28 02), where 06 is the
-        // label byte of an orphaned marker. The engine reads one byte and drops it.
-        Add(table, 6, "OP6", true, U8);
-        Add(table, 7, "SETFLAG39", true, U8);
+        // label byte of an orphaned marker. Every build's case reads one byte and drops it.
+        Add(table, 6, "NOP6", true, U8);
+
+        // The player's wall collision, 0 off and 1 on; it applies when the player is next
+        // spawned, and in the English build every LOADSCR turns it back on.
+        Add(table, 7, "SETCOLLIDE", true, U8);
         Add(table, 8, "LOADMAP", true, S8, S8);
         Add(table, 9, "NOP9", true, S8);
-        Add(table, 10, "SETMODE", true, U8, U24);
+
+        // Frame N of the interface sprite set over an RGB fill (state 8); the English interpreter
+        // opens the copyright page (state 21) for N = 4 instead, and both China interpreters store
+        // 1 to 4 without a state change, so only 5 and up show there.
+        Add(table, 10, "SPLASH", true, U8, U24);
         Add(table, 11, "WAIT", true, U16);
+
+        // Game state 0, the map with live actors, unless PLEASEWAIT's lock is held or the game is
+        // in state 12.
         Add(table, 12, "STATE0", true);
-        Add(table, 15, "DIALOG", true, Txt0, U8, U8, U16, U16);
-        Add(table, 16, "TILE", true, U8, U8, U8, U8, U8);
-        Add(table, 17, "SPRPOS", true, Oid, U16, U16);
-        Add(table, 18, "OP18", true, U8, U8, U8, U8);
-        Add(table, 19, "OP19", true, U8);
-        Add(table, 20, "OP20", true, U8);
+
+        // Creates the actor in a slot from an actor template and places it; the optional text
+        // is its display name. Slot 0 re-places the existing player. No dialog opens.
+        Add(table, 15, "SPAWN", true, Txt0, U8, U8, U16, U16);
+
+        // A cell's three script triggers: labels CALLed as the player crosses into and out of it
+        // and on the action key there. No tile changes (SETTILE writes tiles).
+        Add(table, 16, "TRIGCELL", true, U8, U8, U8, U8, U8);
+
+        // A walk target: the actor walks there over the following frames (TELEPORT places).
+        Add(table, 17, "MOVETO", true, Oid, U16, U16);
+        Add(table, 18, "SETTILE", true, U8, U8, U8, U8);
+        Add(table, 19, "PLAYERINPUT", true, U8);
+
+        // Removes the actor in a slot. Slot 0 is the player's death path instead: the Continue
+        // screen, then the point SETRESPAWN set.
+        Add(table, 20, "DESPAWN", true, U8);
         Add(table, 21, "WAITSPR", true, Lst);
-        Add(table, 22, "OP22", true, U8, U8, U8);
+        Add(table, 22, "SETBLOCK", true, U8, U8, U8);
         Add(table, 23, "CALL", true, Lab);
         Add(table, 24, "SPRANIM", true, Oid, U8);
-        Add(table, 25, "OP25", true, U16, U16);
-        Add(table, 26, "OP26", true, U8);
-        Add(table, 27, "TILECLR", true, U8, U8);
+        Add(table, 25, "CAMCENTER", true, U16, U16);
+        Add(table, 26, "CAMFOLLOW", true, U8);
+        Add(table, 27, "TRIGCELLCLR", true, U8, U8);
         Add(table, 29, "LOADSCR", true, S8);
-        Add(table, 32, "OP32", true, Oid, U8, U8);
-        Add(table, 34, "SPRCMD", true, Oid, Cmd);
-        Add(table, 35, "OP35", true, U8);
-        Add(table, 36, "OP36", true, Oid, U16, U16);
+        Add(table, 32, "ONDEATH", true, Oid, U8, U8);
+        Add(table, 34, "SETATTR", true, Oid, Cmd);
+        Add(table, 35, "NOP35", true, U8);
+        Add(table, 36, "TELEPORT", true, Oid, U16, U16);
         Add(table, 37, "GIVE", true, Oid, U8, U8);
         Add(table, 39, "MSG", true, Txt, U8, U8, U8);
         Add(table, 40, "MSGCLR", true);
-        Add(table, 41, "SPRX", true, Oid, U16);
-        Add(table, 42, "SPRY", true, Oid, U16);
-        Add(table, 43, "OP43", true, S8);
-        Add(table, 44, "OP44", true);
-        Add(table, 45, "OP45", true);
-        Add(table, 46, "OP46", true, Oid, U8);
-        Add(table, 47, "SHOP", true, U8, U8, U8);
-        Add(table, 49, "OP49", true, U8, U8, U8);
-        Add(table, 50, "TILERECT", true, U8, U8, U8, U8, U8, U8, U8);
-        Add(table, 51, "TILERECTCLR", true, U8, U8, U8, U8);
+        Add(table, 41, "MOVEX", true, Oid, U16);
+        Add(table, 42, "MOVEY", true, Oid, U16);
+        Add(table, 43, "LOADUI", true, S8);
+        Add(table, 44, "MAINMENU", true);
+        Add(table, 45, "SHOPSAVEMENU", true);
+        Add(table, 46, "HEADICON", true, Oid, U8);
+
+        // Generates a random level from a level-parameters row; the shop is SHOPSAVEMENU.
+        Add(table, 47, "GENLEVEL", true, U8, U8, U8);
+        Add(table, 49, "PLACELOOT", true, U8, U8, U8);
+        Add(table, 50, "TRIGRECT", true, U8, U8, U8, U8, U8, U8, U8);
+        Add(table, 51, "TRIGRECTCLR", true, U8, U8, U8, U8);
         Add(table, 52, "WALKTO", true, U8, U8, U16, U16);
         Add(table, 53, "SAYAT", true, U8, U8, Txt);
+
+        // Selects the lang_N.txt overlay; the China 2007-9-10 interpreter reads both operands and
+        // drops them.
         Add(table, 56, "LOADLANG", true, S8, U8);
         Add(table, 58, "SETLEVEL", true, U8, U8);
-        Add(table, 59, "OP59", true, Oid, U8);
-        Add(table, 60, "OP60", true);
-        Add(table, 61, "STATE9", true);
+        Add(table, 59, "SETLOOTDROP", true, Oid, U8);
+        Add(table, 60, "WAITKEY", true);
+        Add(table, 61, "ENDING", true);
         Add(table, 64, "SETCOLOR", true, U24);
 
-        // China 2007-9-10 only, once: end_16.scr byte 188 (41 00 18). The engine reads two bytes.
-        Add(table, 65, "OP65", true, Oid, U8);
-        Add(table, 66, "OP66", true, Txt);
-        Add(table, 67, "RESETACTOR", true, U8);
-        Add(table, 68, "SOUND", true, U8, U16, U16);
-        Add(table, 69, "SOUNDT", true, U8, U16, U16, U8);
-        Add(table, 70, "OP70", true, U16, U16);
-        Add(table, 71, "OP71", true, U16, U16);
-        Add(table, 72, "LOADIMG", true, S16);
-        Add(table, 73, "STATE15", true);
-        Add(table, 74, "OP74", true);
-        Add(table, 75, "OP75", true, Oid);
-        Add(table, 76, "OP76", true, U8);
-        Add(table, 77, "STATE4", true);
-        Add(table, 78, "OP78", true, Oid, U8);
+        // China 2007-9-10 only, once: end_16.scr byte 188 (41 00 18). Raises the actor in the
+        // slot one level at a time to the level byte, each level adding 1 to its seven
+        // attributes; a level at or below the current one changes nothing.
+        Add(table, 65, "LEVELUP", true, Oid, U8);
+        Add(table, 66, "SCROLLTEXT", true, Txt);
+
+        // Restores an actor template to its first-loaded row; no live actor changes.
+        Add(table, 67, "RESETTMPL", true, U8);
+
+        // An /oh_magic.cml effect at x, y: shown once (68), or replayed every N seconds until
+        // EFFECTCLR removes it (69). No build plays a sound here.
+        Add(table, 68, "EFFECT", true, U8, U16, U16);
+        Add(table, 69, "EFFECTLOOP", true, U8, U16, U16, U8);
+        Add(table, 70, "EFFECTCLR", true, U16, U16);
+        Add(table, 71, "SETRESPAWN", true, U16, U16);
+
+        // Releases every cached image whose name starts with the string; nothing is loaded. The
+        // China 2007-9-10 interpreter reads the string and does nothing.
+        Add(table, 72, "FREEIMG", true, S16);
+
+        // The Please Wait screen; it also blocks game-state changes until UNLOCKSTATE.
+        Add(table, 73, "PLEASEWAIT", true);
+        Add(table, 74, "UNLOCKSTATE", true);
+        Add(table, 75, "TOGGLEINVULN", true, Oid);
+        Add(table, 76, "SETHUD", true, U8);
+        Add(table, 77, "CREDITS", true);
+        Add(table, 78, "COMBATAI", true, Oid, U8);
 
         // China 2007-9-10 interpreter only, once: end_16.scr byte 627 (4F 02 01). A slot byte, then
-        // a value byte the engine reads only when the slot holds an actor, as 78. 0, 1 or 2 operand
-        // bytes tile; only 2 decodes without the error opcode 1.
-        Add(table, 79, "OP79", true, Oid, U8);
+        // a value byte the engine reads only when the slot holds an actor, as 78; 1 draws
+        // /wings.png on the actor. 0, 1 or 2 operand bytes tile; only 2 decodes without the error
+        // opcode 1.
+        Add(table, 79, "SETWINGS", true, Oid, U8);
 
         // Unobserved: every interpreter has a case for each, but no staged script reaches them.
         // Widths carried so a script from another build still decodes.
-        Add(table, 1, "OP1", false);
-        Add(table, 4, "OP4", false, U8, U8);
-        Add(table, 13, "OP13", false, U8);
-        Add(table, 14, "OP14", false, U8, Lab);
-        Add(table, 28, "OP28", false, U8);
-        Add(table, 30, "OP30", false);
-        Add(table, 31, "OP31", false);
-        Add(table, 33, "OP33", false, U8, U8);
-        Add(table, 38, "OP38", false, Oid, U8, U8);
+        Add(table, 1, "ERR1", false);
+        Add(table, 4, "SCREENSIZE", false, U8, U8);
+        Add(table, 13, "NOP13", false, U8);
+        Add(table, 14, "BINDKEY", false, U8, Lab);
+        Add(table, 28, "UNBINDKEY", false, U8);
+        Add(table, 30, "NOP30", false);
+        Add(table, 31, "NOP31", false);
+        Add(table, 33, "CLRONDEATH", false, U8, U8);
+        Add(table, 38, "TAKE", false, Oid, U8, U8);
+
+        // The English and China 2007-9-20 cases clear the map's graphic layers; the China
+        // 2007-9-10 case restores a saved map. No one name holds for both.
         Add(table, 48, "OP48", false);
-        Add(table, 54, "OP54", false);
-        Add(table, 55, "OP55", false);
-        Add(table, 57, "OP57", false);
-        Add(table, 62, "OP62", false);
-        Add(table, 63, "OP63", false);
+        Add(table, 54, "NOP54", false);
+        Add(table, 55, "NOP55", false);
+        Add(table, 57, "NOP57", false);
+        Add(table, 62, "NOP62", false);
+        Add(table, 63, "NOP63", false);
 
         return table;
     }
@@ -280,7 +339,7 @@ internal enum OblivionMobileOperandForm
 
 /// <summary>One interpreter case: the opcode, this spec's mnemonic, and its operand widths.</summary>
 /// <param name="Code">The opcode byte.</param>
-/// <param name="Mnemonic">This decoder's name for it. Names are descriptive, not the engine's.</param>
+/// <param name="Mnemonic">This decoder's name for it, saying what the case does; the game carries no names.</param>
 /// <param name="Observed">
 ///     True when a script of a staged build decodes to this opcode, dead bytes included (65 rows:
 ///     the English and China 2007-9-20 scripts use 61, the China 2007-9-10 scripts all 65). It says

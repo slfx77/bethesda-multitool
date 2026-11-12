@@ -265,8 +265,9 @@ public sealed class OblivionMobileChinaRecordSourceRetailTests
 
     /// <summary>
     ///     China 2007-9-10 atlases and scripts. Four atlases define one id twice and name it; fourteen carry palette pairs
-    ///     (66 in all, 8 on each of the three level atlases with a recolored wall sheet), kept raw. Scripts: 397 labels,
-    ///     574 definition blocks, 3,971 instructions, and the five dead bytes of l04_4b alone.
+    ///     (66 in all, 8 on each of the three level atlases with a recolored wall sheet), applied when a level is
+    ///     drawn. Scripts: 397 labels, 574 definition blocks, 3,971 instructions, and the five dead bytes of l04_4b
+    ///     alone.
     /// </summary>
     [Fact]
     public void China0910_AtlasAndScriptRecords_MatchTheMeasuredCensus()

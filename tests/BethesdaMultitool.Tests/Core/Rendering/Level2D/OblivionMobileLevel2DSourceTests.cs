@@ -1,6 +1,7 @@
 using System.Text;
 using BethesdaMultitool.Core.Formats.Esm.Analysis.Geometry;
 using BethesdaMultitool.Core.Formats.Travels.OblivionMobile;
+using BethesdaMultitool.Core.Imaging;
 using BethesdaMultitool.Core.Rendering.Level2D;
 using Xunit;
 
@@ -20,6 +21,15 @@ namespace BethesdaMultitool.Tests.Core.Rendering.Level2D;
 /// </summary>
 public sealed class OblivionMobileLevel2DSourceTests
 {
+    /// <summary>The one-entry palette of the D1 sheet: 20 20 30, the stored wall color.</summary>
+    private static readonly byte[] WallPalette = [0x20, 0x20, 0x30];
+
+    /// <summary>The D1 stored color, (32, 32, 48), opaque.</summary>
+    private static readonly (byte R, byte G, byte B, byte A) StoredWall = (32, 32, 48, 255);
+
+    /// <summary>The D1 color after the pair 20 20 30 to 1C 2B 33: (28, 43, 51), opaque.</summary>
+    private static readonly (byte R, byte G, byte B, byte A) PairedWall = (28, 43, 51, 255);
+
     // ---------------------------------------------------------------- fixture builders
 
     private static byte[] Run(int count, int value)
@@ -68,6 +78,27 @@ public sealed class OblivionMobileLevel2DSourceTests
     {
         var name = Encoding.ASCII.GetBytes(path);
         return [(byte)defaultId, (byte)name.Length, .. name, .. imageAttributes, 0, 0];
+    }
+
+    /// <summary>
+    ///     An image entry as <see cref="Entry" /> writes it, with palette pairs: the pair count, then each find and
+    ///     replace color as 3 big-endian bytes, then sprite count 0.
+    /// </summary>
+    private static byte[] PairedEntry(int defaultId, string path, byte[] imageAttributes, params int[] findReplace)
+    {
+        var name = Encoding.ASCII.GetBytes(path);
+        var pairs = new byte[findReplace.Length * 3];
+        for (var k = 0; k < findReplace.Length; k++)
+        {
+            pairs[k * 3] = (byte)(findReplace[k] >> 16);
+            pairs[k * 3 + 1] = (byte)(findReplace[k] >> 8);
+            pairs[k * 3 + 2] = (byte)findReplace[k];
+        }
+
+        return
+        [
+            (byte)defaultId, (byte)name.Length, .. name, .. imageAttributes, (byte)(findReplace.Length / 2), .. pairs, 0
+        ];
     }
 
     private static byte[] Cml(string prefix, params byte[][] entries)
@@ -251,6 +282,55 @@ public sealed class OblivionMobileLevel2DSourceTests
         source.Render(Level2DLayer.Overlay);
 
         Assert.Equal(1, loads);
+    }
+
+    /// <summary>
+    ///     One sheet listed twice in one atlas, once with a palette pair (20 20 30 to 1C 2B 33) and once without, as
+    ///     <c>l03_l3.cml</c> lists <c>/common_walls.png</c>: each listing draws its own colors, whichever the walk
+    ///     meets first. Map A places the paired tile 1 in cell (0, 0) and the plain tile 2 in cell (1, 0); map B the
+    ///     reverse. By hand: cell (0, 0) blits at screen (-16, 0) and cell (1, 0) at (0, 8), each 32 x 16, so the
+    ///     canvas is 48 x 24 from (-16, 0); canvas (0, 0) lies only in cell (0, 0)'s tile and canvas (47, 23) only in
+    ///     cell (1, 0)'s. Near misses: a cache keyed by path serves the listing met first (cell (0, 0)) to both tiles
+    ///     and fails both maps at (47, 23); recoloring by path, or applying an atlas's pairs to an entry without
+    ///     pairs, recolors both tiles and fails map A at (47, 23) and map B at (0, 0). The loader answers only the
+    ///     path <c>/w.png</c> (<see cref="WallSheetLoader" />): handing it the paired entry's image key in place of
+    ///     its path draws no paired tile, so both renders shrink to 32 x 16 and fail the 48 x 24 checks.
+    /// </summary>
+    [Fact]
+    public void APairedAndAPlainListingOfOneSheet_EachDrawTheirOwnColors()
+    {
+        var sheet = IndexedPngEncoder.Encode(32, 16, new byte[512], WallPalette);
+        var atlas = OblivionMobileAtlas.Parse(
+            Cml(
+                "",
+                PairedEntry(1, "/w.png", Tile(1, 0, 0, 32, 16), 0x202030, 0x1C2B33),
+                Entry(2, "/w.png", Tile(2, 0, 0, 32, 16))),
+            "w.cml");
+
+        var pairedFirst = OblivionMobileLevel2DSource.ForMap(
+            OblivionMobileTileMap.Parse(Jtm(2, 1, Run(2, 1), Literals(1, 2)), "a.jtm"),
+            atlas,
+            WallSheetLoader(sheet)).Render(Level2DLayer.Overlay)!.Value;
+        var plainFirst = OblivionMobileLevel2DSource.ForMap(
+            OblivionMobileTileMap.Parse(Jtm(2, 1, Run(2, 1), Literals(2, 1)), "b.jtm"),
+            atlas,
+            WallSheetLoader(sheet)).Render(Level2DLayer.Overlay)!.Value;
+
+        Assert.Equal((48, 24), (pairedFirst.Width, pairedFirst.Height));
+        Assert.Equal((48, 24), (plainFirst.Width, plainFirst.Height));
+        Assert.Equal(PairedWall, Pixel(pairedFirst, 0, 0));
+        Assert.Equal(StoredWall, Pixel(pairedFirst, 47, 23));
+        Assert.Equal(StoredWall, Pixel(plainFirst, 0, 0));
+        Assert.Equal(PairedWall, Pixel(plainFirst, 47, 23));
+    }
+
+    /// <summary>
+    ///     The D1 sheet loader: it answers only the path <c>/w.png</c>, so an image key handed over as a path
+    ///     gets null.
+    /// </summary>
+    private static Func<string, byte[]?> WallSheetLoader(byte[] sheet)
+    {
+        return path => string.Equals(path, "/w.png", StringComparison.Ordinal) ? sheet : null;
     }
 
     // ---------------------------------------------------------------- passability
