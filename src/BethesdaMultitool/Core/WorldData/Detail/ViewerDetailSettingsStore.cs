@@ -8,22 +8,38 @@ namespace BethesdaMultitool.Core.WorldData.Detail;
 ///     <see cref="WorkflowSettingsStore" /> (design PERF-SECTION 3.2), the file Explore > Assets keeps its layout and
 ///     view keys in.
 ///     <para>
-///         Each row is one ASCII key with one value. A value equal to its default is never written: saving it removes the
-///         key, so a default that changes later reaches everyone who did not choose otherwise. An absent key reads as the
-///         default; a value the row does not know reads as the default and logs one line. Every write goes through
-///         <see cref="WorkflowSettingsStore.Set" />, one key at a time, which keeps the keys other parts of the app own.
+///         The preset is one ASCII key (<see cref="PresetKey" />, absent for Faithful) and each row one more, each with
+///         one value (design PERF-PRESETS 2.1). A row's value equal to the active preset's value is never written: saving
+///         it removes the key, so a preset whose contents change later reaches everyone who did not change that row. An
+///         absent row key reads as the active preset's value; a value the store does not know reads as the preset's
+///         value (for the preset key: Faithful) and logs one line. A row change (<see cref="SaveAsync" />) writes only
+///         the keys whose stored value changes; a preset pick (<see cref="SelectPresetAsync" />) writes every key. Every
+///         write goes through <see cref="WorkflowSettingsStore.Set" />, one key at a time, which keeps the keys other
+///         parts of the app own.
 ///     </para>
 ///     <para>
 ///         The load and the writes run off the calling thread, one after another in the order they were asked for (the
 ///         load first). Neither ever faults: a failed load gives the defaults and a failed write returns false, each with
-///         one log line, and a failed write puts <see cref="Current" /> back to the stored settings unless a later save
-///         is queued. A <see cref="Changed" /> subscriber that throws is logged and never stops a later write. One app
-///         process writes the file; nothing watches it.
+///         one log line. A failed write reads the file back (the keys written before the failure stay in it) and puts
+///         <see cref="Current" /> to what it holds unless a later save is queued. After a failed load or a failed
+///         read-back what the file holds is not known, so the next save writes every key, as a preset pick does (an
+///         unknown value under another key is then removed); a write that lands whole ends that. A
+///         <see cref="Changed" /> subscriber that throws is logged and never stops a later write. One app process writes
+///         the file; nothing watches it.
 ///     </para>
 /// </summary>
 internal sealed class ViewerDetailSettingsStore
 {
-    /// <summary>The Merged models key (Fallout 4). Stored value: <c>off</c>; absent means on.</summary>
+    /// <summary>
+    ///     The preset key. Stored values: <c>performance</c> and <c>quality</c>; absent means Faithful (<c>faithful</c> is
+    ///     read too, never written).
+    /// </summary>
+    internal const string PresetKey = "Viewer.Detail.Preset";
+
+    /// <summary>
+    ///     The Merged models key (Fallout 4). Stored value: <c>on</c> or <c>off</c> where it differs from the active
+    ///     preset's value; absent means the preset's value.
+    /// </summary>
     internal const string MergedModelsKey = "Viewer.Detail.MergedModels";
 
     /// <summary>The file name beside the application's <c>preferences.json</c>, as Explore > Assets builds it.</summary>
@@ -32,16 +48,21 @@ internal sealed class ViewerDetailSettingsStore
     private const string ApplicationId = "BethesdaMultitool";
     private const string OnValue = "on";
     private const string OffValue = "off";
+    private const string FaithfulValue = "faithful";
+    private const string PerformanceValue = "performance";
+    private const string QualityValue = "quality";
     private const int LoggedValueLength = 40;
 
     private readonly Lock _gate = new();
     private readonly WorkflowSettingsStore _store;
     private readonly Action<string> _warn;
+    private readonly Action<string, string?> _write;
     private ViewerDetailSettings _committed = new();
     private ViewerDetailSettings _current = new();
     private Task<ViewerDetailSettings>? _load;
     private bool _saveRequested;
     private long _saveCount;
+    private bool _storedUnknown;
     private Task _work = Task.CompletedTask;
 
     /// <summary>Wraps a workflow store; reads nothing until <see cref="LoadAsync" />.</summary>
@@ -51,6 +72,7 @@ internal sealed class ViewerDetailSettingsStore
     {
         ArgumentNullException.ThrowIfNull(store);
         _store = store;
+        _write = (key, value) => store.Set(key, value);
         if (warn is null)
         {
             _warn = static message => Logger.Instance.Warn(message);
@@ -59,6 +81,22 @@ internal sealed class ViewerDetailSettingsStore
         {
             _warn = warn;
         }
+    }
+
+    /// <summary>
+    ///     Tests only: as the other constructor, but each key is written through <paramref name="write" /> instead of
+    ///     <see cref="WorkflowSettingsStore.Set" /> (a test makes one key's write fail after another landed); the load
+    ///     and the read-back after a failed write still read <paramref name="store" />.
+    /// </summary>
+    /// <param name="store">The workflow store the load and the read-back read.</param>
+    /// <param name="warn">Receives each log line; null writes to <see cref="Logger.Warn(string)" />.</param>
+    /// <param name="write">Writes one key (null removes it); may throw.</param>
+    internal ViewerDetailSettingsStore(
+        WorkflowSettingsStore store, Action<string>? warn, Action<string, string?> write)
+        : this(store, warn)
+    {
+        ArgumentNullException.ThrowIfNull(write);
+        _write = write;
     }
 
     /// <summary>
@@ -78,7 +116,8 @@ internal sealed class ViewerDetailSettingsStore
 
     /// <summary>
     ///     The settings the app runs with: the defaults until the load completes, then the loaded ones; a save replaces
-    ///     them at once, before its write; a failed write puts back the stored settings unless a later save is queued
+    ///     them at once, before its write; a failed write puts back the stored settings (as read back from the file, which
+    ///     keeps any key written before the failure) unless a later save is queued
     ///     (so a later pipeline build never draws a value that is not saved and that no view was told about).
     /// </summary>
     internal ViewerDetailSettings Current
@@ -105,9 +144,19 @@ internal sealed class ViewerDetailSettingsStore
     /// <returns>A new store; the app holds one for its whole life.</returns>
     internal static ViewerDetailSettingsStore ForApplication()
     {
+        return new ViewerDetailSettingsStore(new WorkflowSettingsStore(ApplicationStoragePath()));
+    }
+
+    /// <summary>
+    ///     The application's file, the one path rule of the app's store and of <c>render world --detail saved</c>
+    ///     (<see cref="FileViewerDetailSettingsSource" />): <c>workflows.json</c> beside
+    ///     <c>SettingsLocation.ForApplication("BethesdaMultitool")</c>. Touches no file or directory.
+    /// </summary>
+    /// <returns>The path.</returns>
+    internal static string ApplicationStoragePath()
+    {
         var preferences = SettingsLocation.ForApplication(ApplicationId);
-        return new ViewerDetailSettingsStore(
-            new WorkflowSettingsStore(Path.Combine(Path.GetDirectoryName(preferences)!, WorkflowFileName)));
+        return Path.Combine(Path.GetDirectoryName(preferences)!, WorkflowFileName);
     }
 
     /// <summary>
@@ -124,70 +173,158 @@ internal sealed class ViewerDetailSettingsStore
     }
 
     /// <summary>
-    ///     Makes <paramref name="settings" /> <see cref="Current" /> at once, then writes every key after the load and the
-    ///     writes asked for before it, off the calling thread: a key whose value equals its default is removed, any other
-    ///     is set. Saving <c>new ViewerDetailSettings()</c> is the Defaults button: it removes every key, an unknown value
-    ///     included. With one row this is a per-row save; a step that adds a second row must first make it write only the
-    ///     keys that changed (otherwise a save of one row rewrites the others and removes their unknown values).
+    ///     A row change: makes <paramref name="settings" /> <see cref="Current" /> at once, then, after the load and the
+    ///     writes asked for before it, off the calling thread, writes only the keys whose stored value differs from that
+    ///     of the stored settings the previous write left (a row equal to the active preset's value is removed). A key
+    ///     whose stored value does not change is never touched, so another key's unknown value, or a value another BMT
+    ///     instance saved under another key, stays (P1's review obligation B4). After a failed load or a failed read-back
+    ///     every key is written instead (the stored settings are not known). A preset pick is
+    ///     <see cref="SelectPresetAsync" />.
     /// </summary>
     /// <param name="settings">The settings to store.</param>
     /// <returns>
     ///     True once written; false when the write failed (logged; <see cref="Current" /> goes back to the stored
     ///     settings unless a later save is queued).
     /// </returns>
+    /// <exception cref="ArgumentOutOfRangeException">
+    ///     The settings' <see cref="ViewerDetailSettings.Preset" /> is not a member of <see cref="DetailPreset" />.
+    /// </exception>
     internal Task<bool> SaveAsync(ViewerDetailSettings settings)
     {
         ArgumentNullException.ThrowIfNull(settings);
-        lock (_gate)
+        if (!Enum.IsDefined(settings.Preset))
         {
-            // Marked before the load can start, so a load still running never replaces this request.
-            _saveRequested = true;
-            _current = settings;
-            var sequence = ++_saveCount;
-            _ = StartLoadLocked();
-            var previous = _work;
-            // Task.Run: nothing of the write runs on the caller's thread or inside this lock.
-            var write = Task.Run(() => WriteAfterAsync(previous, settings, sequence));
-            _work = write;
-            return write;
+            throw new ArgumentOutOfRangeException(nameof(settings), settings.Preset, "Unknown detail preset.");
         }
+
+        return Enqueue(settings, writeEveryKey: false);
     }
 
     /// <summary>
-    ///     The keys and values <paramref name="settings" /> is stored as, in row order: null where the value equals its
-    ///     default (the key is removed).
+    ///     A preset pick, and Use preset values with the current preset: makes
+    ///     <see cref="ViewerDetailPresets.Settings(DetailPreset)" /> of <paramref name="preset" /> <see cref="Current" />
+    ///     at once, then writes EVERY key in the order <see cref="SaveAsync" /> writes: the preset key (removed for
+    ///     Faithful) and every row key removed, an unknown value included. Keys this class does not own stay.
+    /// </summary>
+    /// <param name="preset">The preset picked.</param>
+    /// <returns>As <see cref="SaveAsync" />.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="preset" /> is not a member of <see cref="DetailPreset" />.</exception>
+    internal Task<bool> SelectPresetAsync(DetailPreset preset)
+    {
+        return Enqueue(ViewerDetailPresets.Settings(preset), writeEveryKey: true);
+    }
+
+    /// <summary>
+    ///     The keys and values <paramref name="settings" /> is stored as, with <see cref="ViewerDetailPresetTable.Current" />:
+    ///     the preset key first (null for Faithful), then one key per row in row order, null where the row's value equals
+    ///     the active preset's value (the key is removed).
     /// </summary>
     /// <param name="settings">The settings.</param>
     /// <returns>One entry per persisted key.</returns>
     internal static IReadOnlyList<KeyValuePair<string, string?>> Encode(ViewerDetailSettings settings)
     {
+        return Encode(settings, ViewerDetailPresetTable.Current);
+    }
+
+    /// <summary>The keys and values <paramref name="settings" /> is stored as, against <paramref name="table" />.</summary>
+    /// <param name="settings">The settings.</param>
+    /// <param name="table">The preset table (production: <see cref="ViewerDetailPresetTable.Current" />).</param>
+    /// <returns>One entry per persisted key.</returns>
+    internal static IReadOnlyList<KeyValuePair<string, string?>> Encode(
+        ViewerDetailSettings settings, ViewerDetailPresetTable table)
+    {
         ArgumentNullException.ThrowIfNull(settings);
-        var defaults = new ViewerDetailSettings();
+        ArgumentNullException.ThrowIfNull(table);
+        var preset = ViewerDetailPresets.Settings(settings.Preset, table);
         return
         [
-            new KeyValuePair<string, string?>(MergedModelsKey, EncodeToggle(settings.MergedModels, defaults.MergedModels))
+            new KeyValuePair<string, string?>(PresetKey, EncodePreset(settings.Preset)),
+            new KeyValuePair<string, string?>(MergedModelsKey, EncodeToggle(settings.MergedModels, preset.MergedModels))
         ];
     }
 
     /// <summary>
-    ///     Reads the settings from a workflow snapshot. An absent key gives its default; a value the row does not know
-    ///     gives its default and one line to <paramref name="warn" />. Keys this class does not own are ignored.
+    ///     Reads the settings from a workflow snapshot with <see cref="ViewerDetailPresetTable.Current" />: the preset key
+    ///     first, then the stored row keys laid over that preset's values. An absent row key gives the preset's value; a
+    ///     value the store does not know gives the preset's value (for the preset key: Faithful) and one line to
+    ///     <paramref name="warn" />. Keys this class does not own are ignored.
     /// </summary>
     /// <param name="values">The snapshot (<see cref="WorkflowSettingsStore.Load" />).</param>
     /// <param name="warn">Receives one line per unknown value.</param>
     /// <returns>The settings.</returns>
     internal static ViewerDetailSettings Parse(IReadOnlyDictionary<string, string> values, Action<string> warn)
     {
+        return Parse(values, warn, ViewerDetailPresetTable.Current);
+    }
+
+    /// <summary>Reads the settings from a workflow snapshot against <paramref name="table" />.</summary>
+    /// <param name="values">The snapshot (<see cref="WorkflowSettingsStore.Load" />).</param>
+    /// <param name="warn">Receives one line per unknown value.</param>
+    /// <param name="table">The preset table (production: <see cref="ViewerDetailPresetTable.Current" />).</param>
+    /// <returns>The settings.</returns>
+    internal static ViewerDetailSettings Parse(
+        IReadOnlyDictionary<string, string> values, Action<string> warn, ViewerDetailPresetTable table)
+    {
         ArgumentNullException.ThrowIfNull(values);
         ArgumentNullException.ThrowIfNull(warn);
-        var defaults = new ViewerDetailSettings();
-        return defaults with
+        ArgumentNullException.ThrowIfNull(table);
+        var preset = ViewerDetailPresets.Settings(ParsePreset(values, warn), table);
+        return preset with
         {
-            MergedModels = ParseToggle(values, MergedModelsKey, defaults.MergedModels, warn)
+            MergedModels = ParseToggle(values, MergedModelsKey, preset.MergedModels, warn)
         };
     }
 
-    /// <summary>A toggle's stored value: null at its default, else <c>on</c> or <c>off</c>.</summary>
+    /// <summary>The preset key's stored value: null for Faithful, else <c>performance</c> or <c>quality</c>.</summary>
+    private static string? EncodePreset(DetailPreset preset)
+    {
+        return preset switch
+        {
+            DetailPreset.Faithful => null,
+            DetailPreset.Performance => PerformanceValue,
+            DetailPreset.Quality => QualityValue,
+            _ => throw new ArgumentOutOfRangeException(nameof(preset), preset, "Unknown detail preset.")
+        };
+    }
+
+    /// <summary>
+    ///     The preset key's value: absent gives Faithful; <c>faithful</c>, <c>performance</c> and <c>quality</c> are read
+    ///     silently; anything else gives Faithful and logs.
+    /// </summary>
+    private static DetailPreset ParsePreset(IReadOnlyDictionary<string, string> values, Action<string> warn)
+    {
+        if (!values.TryGetValue(PresetKey, out var stored))
+        {
+            return DetailPreset.Faithful;
+        }
+
+        if (string.Equals(stored, FaithfulValue, StringComparison.Ordinal))
+        {
+            return DetailPreset.Faithful;
+        }
+
+        if (string.Equals(stored, PerformanceValue, StringComparison.Ordinal))
+        {
+            return DetailPreset.Performance;
+        }
+
+        if (string.Equals(stored, QualityValue, StringComparison.Ordinal))
+        {
+            return DetailPreset.Quality;
+        }
+
+        warn($"[Performance] {PresetKey} = '{Shown(stored)}' is not 'faithful', 'performance' or 'quality'; " +
+             "Faithful applies");
+        return DetailPreset.Faithful;
+    }
+
+    /// <summary>A stored value as a log line shows it: at most 40 characters, then "...".</summary>
+    private static string Shown(string stored)
+    {
+        return stored.Length <= LoggedValueLength ? stored : stored[..LoggedValueLength] + "...";
+    }
+
+    /// <summary>A toggle's stored value: null at the active preset's value, else <c>on</c> or <c>off</c>.</summary>
     private static string? EncodeToggle(bool value, bool defaultValue)
     {
         if (value == defaultValue)
@@ -199,8 +336,9 @@ internal sealed class ViewerDetailSettingsStore
     }
 
     /// <summary>
-    ///     A toggle's value: absent gives the default; <c>on</c> and <c>off</c> are read whichever is the default (a
-    ///     file written by a build with another default stays meaningful); anything else gives the default and logs.
+    ///     A toggle's value: absent gives the default (the active preset's value); <c>on</c> and <c>off</c> are read
+    ///     whichever is the default (a file written under another preset, or by a build whose preset differs, stays
+    ///     meaningful); anything else gives the default and logs.
     /// </summary>
     private static bool ParseToggle(
         IReadOnlyDictionary<string, string> values, string key, bool defaultValue, Action<string> warn)
@@ -220,10 +358,30 @@ internal sealed class ViewerDetailSettingsStore
             return false;
         }
 
-        var shown = stored.Length <= LoggedValueLength ? stored : stored[..LoggedValueLength] + "...";
         var defaultText = defaultValue ? OnValue : OffValue;
-        warn($"[Performance] {key} = '{shown}' is not 'on' or 'off'; the default '{defaultText}' applies");
+        warn($"[Performance] {key} = '{Shown(stored)}' is not 'on' or 'off'; the default '{defaultText}' applies");
         return defaultValue;
+    }
+
+    /// <summary>
+    ///     Makes <paramref name="settings" /> <see cref="Current" /> at once and queues its write after the load and the
+    ///     writes asked for before it.
+    /// </summary>
+    private Task<bool> Enqueue(ViewerDetailSettings settings, bool writeEveryKey)
+    {
+        lock (_gate)
+        {
+            // Marked before the load can start, so a load still running never replaces this request.
+            _saveRequested = true;
+            _current = settings;
+            var sequence = ++_saveCount;
+            _ = StartLoadLocked();
+            var previous = _work;
+            // Task.Run: nothing of the write runs on the caller's thread or inside this lock.
+            var write = Task.Run(() => WriteAfterAsync(previous, settings, writeEveryKey, sequence));
+            _work = write;
+            return write;
+        }
     }
 
     /// <summary>Starts the load once, as the head of the write chain; the caller holds the gate.</summary>
@@ -242,6 +400,7 @@ internal sealed class ViewerDetailSettingsStore
     private ViewerDetailSettings ReadOnce()
     {
         ViewerDetailSettings loaded;
+        var unknown = false;
         try
         {
             loaded = Parse(_store.Load(), _warn);
@@ -250,11 +409,14 @@ internal sealed class ViewerDetailSettingsStore
         {
             _warn($"[Performance] {_store.StoragePath} could not be read ({failure.Message}); the defaults apply");
             loaded = new ViewerDetailSettings();
+            // What the file holds is not known: the next save writes every key (review STORE-2).
+            unknown = true;
         }
 
         lock (_gate)
         {
             _committed = loaded;
+            _storedUnknown = unknown;
             if (!_saveRequested)
             {
                 _current = loaded;
@@ -266,10 +428,15 @@ internal sealed class ViewerDetailSettingsStore
 
     /// <summary>
     ///     One write on a thread-pool thread, after <paramref name="previous" />; never throws, so the chain of writes
-    ///     always goes on. On a failure, <see cref="Current" /> goes back to the stored settings when this is the last
+    ///     always goes on. With <paramref name="writeEveryKey" /> false (a row change) it writes only the keys whose
+    ///     encoding differs from that of the stored settings, read here, after <paramref name="previous" /> finished, so
+    ///     the comparison is with what the previous write left, never with a value taken when the save was asked for;
+    ///     every key when the stored settings are not known. On a failure the file is read back into the stored
+    ///     settings (not known when that read fails too), and <see cref="Current" /> becomes them when this is the last
     ///     save asked for (<paramref name="sequence" />); a later save's request stays.
     /// </summary>
-    private async Task<bool> WriteAfterAsync(Task previous, ViewerDetailSettings settings, long sequence)
+    private async Task<bool> WriteAfterAsync(
+        Task previous, ViewerDetailSettings settings, bool writeEveryKey, long sequence)
     {
         try
         {
@@ -283,17 +450,60 @@ internal sealed class ViewerDetailSettingsStore
 
         try
         {
-            foreach (var (key, value) in Encode(settings))
+            ViewerDetailSettings committed;
+            bool everyKey;
+            lock (_gate)
             {
-                _store.Set(key, value);
+                committed = _committed;
+                // After a failed load or a failed read-back, _committed is not what the file holds (review STORE-2).
+                everyKey = writeEveryKey || _storedUnknown;
+            }
+
+            var encoded = Encode(settings);
+            // Encode lists the same keys in the same order for any settings, so entry i of both is one key.
+            var stored = everyKey ? null : Encode(committed);
+            for (var index = 0; index < encoded.Count; index++)
+            {
+                var (key, value) = encoded[index];
+                if (stored is null || !string.Equals(stored[index].Value, value, StringComparison.Ordinal))
+                {
+                    _write(key, value);
+                }
             }
         }
         catch (Exception failure)
         {
-            _warn($"[Performance] the settings could not be saved to {_store.StoragePath}: {failure.Message}");
+            // The keys written before the failure stay in the file: read it back, so that the next row save compares
+            // with what the file holds and Current shows it (review STORE-2).
+            ViewerDetailSettings? reread = null;
+            string? rereadFailure = null;
+            try
+            {
+                // Silent: the load already logged the file's unknown values, and the failed write keeps one line (V-1).
+                reread = Parse(_store.Load(), static _ => { });
+            }
+            catch (Exception readFailure)
+            {
+                rereadFailure = readFailure.Message;
+            }
+
+            _warn(rereadFailure is null
+                ? $"[Performance] the settings could not be saved to {_store.StoragePath}: {failure.Message}"
+                : $"[Performance] the settings could not be saved to {_store.StoragePath}: {failure.Message}; " +
+                  $"reading the file back failed too ({rereadFailure}), so the next save writes every key");
             ViewerDetailSettings? restored = null;
             lock (_gate)
             {
+                if (reread is null)
+                {
+                    _storedUnknown = true;
+                }
+                else
+                {
+                    _committed = reread;
+                    _storedUnknown = false;
+                }
+
                 if (sequence == _saveCount)
                 {
                     _current = _committed;
@@ -314,6 +524,7 @@ internal sealed class ViewerDetailSettingsStore
         {
             changed = !_committed.Equals(settings);
             _committed = settings;
+            _storedUnknown = false;
         }
 
         if (changed)

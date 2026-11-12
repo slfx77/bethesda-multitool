@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: 0BSD
 using BethesdaMultitool.Core.Assets;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Rasterization;
+using BethesdaMultitool.Core.WorldData.Detail;
 
 namespace BethesdaMultitool.CLI.Rendering.World;
 
@@ -20,4 +21,10 @@ internal sealed record WorldTerrainCaptureResult(SpriteResult Image, int Terrain
 
     /// <summary>Present only for explicitly requested CELL water; describes the orthographic export path.</summary>
     internal WorldWaterCaptureResult? Water { get; init; }
+
+    /// <summary>
+    ///     The Performance values the run resolved from <c>--detail</c> (design PERF-PRESETS 4), printed as its detail
+    ///     receipt line (<see cref="DetailReceipt.Line" />); set by the command, null only before it is.
+    /// </summary>
+    internal ResolvedViewerDetail? Detail { get; init; }
 }

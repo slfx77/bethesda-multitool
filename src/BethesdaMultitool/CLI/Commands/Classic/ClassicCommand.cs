@@ -2336,9 +2336,9 @@ public static class ClassicCommand
         };
         command.Arguments.Add(inputArg);
         command.Options.Add(entryOption);
-        command.SetAction((parseResult, _) => Guarded(() => RunMapInfo(
+        command.SetAction((parseResult, cancellationToken) => Guarded(() => RunMapInfo(
             parseResult.GetValue(inputArg)!,
-            parseResult.GetValue(entryOption))));
+            parseResult.GetValue(entryOption), cancellationToken)));
         return command;
     }
 
@@ -2432,6 +2432,14 @@ public static class ClassicCommand
                     if (worldEntry.StartsWith("oblivion-psp/", StringComparison.Ordinal))
                     {
                         PrintLayers(OblivionPspTopViewCommandSupport.Export(parseResult.GetValue(inputArg)!, worldEntry,
+                            storey, colors, parseResult.GetValue(scaleOption), parseResult.GetValue(outputOption)!,
+                            cancellationToken));
+                        return;
+                    }
+
+                    if (worldEntry.StartsWith(OblivionMobileMapCommandSupport.IdPrefix, StringComparison.Ordinal))
+                    {
+                        PrintLayers(OblivionMobileMapCommandSupport.Export(parseResult.GetValue(inputArg)!, worldEntry,
                             storey, colors, parseResult.GetValue(scaleOption), parseResult.GetValue(outputOption)!,
                             cancellationToken));
                         return;
@@ -2689,8 +2697,15 @@ public static class ClassicCommand
         }
     }
 
-    private static void RunMapInfo(string input, string? entryName)
+    private static void RunMapInfo(string input, string? entryName, CancellationToken cancellationToken)
     {
+        if (OblivionMobileMapCommandSupport.IsInstall(input))
+        {
+            // An Oblivion mobile JAR or the folder it was unpacked into: the level catalog, or with -e one level's detail.
+            OblivionMobileMapCommandSupport.Info(input, entryName, cancellationToken);
+            return;
+        }
+
         var (bytes, name) = LoadMapSource(input, entryName);
 
         if (VanBurenMapFile.IsMapFile(bytes))
@@ -2882,6 +2897,11 @@ public static class ClassicCommand
                                             "install, disc image or level file).");
         }
         // END bos-map-layers route
+
+        if (OblivionMobileMapCommandSupport.IsInstall(input))
+        {
+            throw new InvalidOperationException(OblivionMobileMapCommandSupport.NeedsWorldEntry);
+        }
 
         if (location is not null)
         {

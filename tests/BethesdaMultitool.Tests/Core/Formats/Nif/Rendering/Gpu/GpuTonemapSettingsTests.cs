@@ -188,7 +188,8 @@ public sealed class GpuTonemapSettingsTests
             TintG = 0.7f,
             TintB = 0.8f,
             TintAmount = 0.9f,
-            CinematicFlags = ImageSpaceCinematicFlags.None
+            CinematicFlags = ImageSpaceCinematicFlags.None,
+            Fallout4Luts = Fallout4LutBlend.Single("Effects\\LUTs\\x.dds")
         };
 
         var neutral = GpuTonemapSettings.WithoutImagespaceModifiers(poisoned);
@@ -204,6 +205,8 @@ public sealed class GpuTonemapSettingsTests
         Assert.Equal(Vector3.One, new Vector3(neutral.TintR, neutral.TintG, neutral.TintB));
         Assert.Equal(0f, neutral.TintAmount);
         Assert.Equal(ImageSpaceCinematicFlags.All, neutral.CinematicFlags);
+        // The GUI's "(None)" names no color table (the identity). Near miss: the incoming blend passed through.
+        Assert.Null(neutral.Fallout4Luts);
     }
 
     [Theory]
@@ -865,6 +868,7 @@ public sealed class GpuTonemapSettingsTests
         Assert.Equal(1f, settings.Brightness);
         Assert.Equal(1f, settings.Contrast);
         Assert.Equal(0f, settings.TintAmount);
+        Assert.Null(settings.Fallout4Luts); // 0x167 names no color table: the identity (L10)
     }
 
     /// <summary>

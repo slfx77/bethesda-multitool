@@ -3,21 +3,21 @@ using BethesdaMultitool.Core.Games;
 namespace BethesdaMultitool.Core.WorldData.Detail;
 
 /// <summary>
-///     The one resolver of the Performance values (design PERF-SECTION 3.3): pure, headless, the same for the 3D view and
-///     the command line.
+///     The one resolver of the Performance values (design PERF-SECTION 3.3, PERF-PRESETS 2): pure, headless, the same for
+///     the 3D view and the command line.
 ///     <para>
-///         Per row, the first layer that has a value wins: (1) a developer environment override, (2) Full detail's forced
-///         value, (3) a saved value that differs from the default, (4) the default. A row that does not apply to the game
-///         is its default with <see cref="ResolvedDetailValue{T}.Applies" /> false. Merged models has no environment
-///         override and Full detail does not exist yet, so for it only layers 3 and 4 exist; a later step inserts its
-///         layer into the row's list in that order, and with Full detail off (its default) every result here stays the
-///         same.
+///         Per applying row, the first layer that has a value wins: (1) a developer environment override, (2) a row
+///         changed from the preset (<see cref="DetailSource.Saved" />), (3) the active preset's value
+///         (<see cref="DetailSource.Default" />, from <see cref="ViewerDetailPresets.Settings(DetailPreset)" />). A row
+///         that does not apply to the game keeps Faithful's value (<c>new ViewerDetailSettings()</c>'s) whatever the
+///         preset, with <see cref="ResolvedDetailValue{T}.Applies" /> false. <see cref="ResolvedDetailValue{T}.GameRead" />
+///         comes from <see cref="ViewerDetailPresetTable.Current" /> per row and never depends on the preset. Merged
+///         models has no environment override, so for it only layers 2 and 3 exist; a later row passes its environment
+///         layer first.
 ///     </para>
 /// </summary>
 internal static class ViewerDetailResolver
 {
-    private static readonly ViewerDetailSettings Defaults = new();
-
     /// <summary>Resolves every row for one game.</summary>
     /// <param name="settings">The saved settings (<see cref="ViewerDetailSettingsStore.Current" />); ignored unless
     ///     <paramref name="mode" /> is <see cref="DetailMode.Saved" />.</param>
@@ -29,26 +29,58 @@ internal static class ViewerDetailResolver
     ///     when their rows are added.
     /// </param>
     /// <returns>The resolved values.</returns>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="mode" /> is not a member of <see cref="DetailMode" />.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    ///     <paramref name="mode" /> is not a member of <see cref="DetailMode" />, or the settings' preset is not a member
+    ///     of <see cref="DetailPreset" />.
+    /// </exception>
     internal static ResolvedViewerDetail Resolve(
         ViewerDetailSettings settings, DetailMode mode, BethesdaGame game, Func<string, string?> environment)
     {
+        return Resolve(settings, mode, game, environment, ViewerDetailPresetTable.Current);
+    }
+
+    /// <summary>
+    ///     As <see cref="Resolve(ViewerDetailSettings, DetailMode, BethesdaGame, Func{string, string?})" />, with every
+    ///     preset value, Faithful's included, and every <see cref="ResolvedDetailValue{T}.GameRead" /> from
+    ///     <paramref name="table" />: the test seam, so a test of the layers does not depend on the owner's values.
+    /// </summary>
+    /// <param name="settings">The saved settings; ignored unless <paramref name="mode" /> is <see cref="DetailMode.Saved" />.</param>
+    /// <param name="mode">Which settings to start from.</param>
+    /// <param name="game">The game being drawn.</param>
+    /// <param name="environment">Reads an environment variable.</param>
+    /// <param name="table">The preset table (production: <see cref="ViewerDetailPresetTable.Current" />).</param>
+    /// <returns>The resolved values.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">
+    ///     <paramref name="mode" /> is not a member of <see cref="DetailMode" />, or the settings' preset is not a member
+    ///     of <see cref="DetailPreset" />.
+    /// </exception>
+    internal static ResolvedViewerDetail Resolve(
+        ViewerDetailSettings settings, DetailMode mode, BethesdaGame game, Func<string, string?> environment,
+        ViewerDetailPresetTable table)
+    {
         ArgumentNullException.ThrowIfNull(settings);
         ArgumentNullException.ThrowIfNull(environment);
+        ArgumentNullException.ThrowIfNull(table);
+        var faithful = ViewerDetailPresets.Settings(DetailPreset.Faithful, table);
         var input = mode switch
         {
             DetailMode.Saved => settings,
-            DetailMode.Defaults => Defaults,
+            DetailMode.Defaults => faithful,
+            DetailMode.Performance => ViewerDetailPresets.Settings(DetailPreset.Performance, table),
+            DetailMode.Quality => ViewerDetailPresets.Settings(DetailPreset.Quality, table),
             _ => throw new ArgumentOutOfRangeException(nameof(mode), mode, "Unknown detail mode.")
         };
+        var preset = ViewerDetailPresets.Settings(input.Preset, table);
 
         return new ResolvedViewerDetail
         {
             Game = game,
             Mode = mode,
-            // bUseCombinedObjects' default is the engine's compiled 1 (FO4-PRECOMBINE H5, Read): gameRead true.
-            MergedModels = Layer(MergedModelsApplies(game), gameRead: true, Defaults.MergedModels,
-                (SavedLayer(input.MergedModels, Defaults.MergedModels), DetailSource.Saved))
+            Preset = input.Preset,
+            // GameRead comes from the table per row and never from the preset.
+            MergedModels = Layer(MergedModelsApplies(game), table.MergedModelsGameRead, faithful.MergedModels,
+                (ChangedLayer(input.MergedModels, preset.MergedModels), DetailSource.Saved),
+                (PresetLayer(preset.MergedModels), DetailSource.Default))
         };
     }
 
@@ -64,13 +96,22 @@ internal static class ViewerDetailResolver
         return game == BethesdaGame.Fallout4;
     }
 
-    /// <summary>The saved layer: the saved value where it differs from the default, else no value.</summary>
-    private static T? SavedLayer<T>(T saved, T defaultValue) where T : struct, IEquatable<T>
+    /// <summary>The changed-row layer: the saved value where it differs from the active preset's value, else no value.</summary>
+    private static T? ChangedLayer<T>(T saved, T presetValue) where T : struct, IEquatable<T>
     {
-        return saved.Equals(defaultValue) ? default(T?) : saved;
+        return saved.Equals(presetValue) ? default(T?) : saved;
     }
 
-    /// <summary>The first layer with a value, in precedence order; the default when none has one or the row does not apply.</summary>
+    /// <summary>The preset's layer: always has a value, so it is the last layer of an applying row.</summary>
+    private static T? PresetLayer<T>(T presetValue) where T : struct
+    {
+        return presetValue;
+    }
+
+    /// <summary>
+    ///     The first layer with a value, in precedence order; <paramref name="defaultValue" /> (Faithful's) when the row
+    ///     does not apply, or when no layer has a value.
+    /// </summary>
     private static ResolvedDetailValue<T> Layer<T>(
         bool applies, bool gameRead, T defaultValue, params ReadOnlySpan<(T? Value, DetailSource Source)> layers)
         where T : struct

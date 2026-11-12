@@ -650,6 +650,231 @@ public sealed class WeatherImageSpaceEvaluatorTests
         Assert.Equal(0f, skyrimAuthored.Settings.SkyScale);
     }
 
+    /// <summary>
+    ///     FO4-IMGSPACE2 L6: Sky::UpdateHDRValues fills the four color-table slots in contribution order, current weather
+    ///     band A (w_A x T), band B (w_B x T), then the outgoing weather's bands ((1 - T) x w_A, (1 - T) x w_B), each with
+    ///     its weight as computed. At 06:36 in a 6/8/18/20 climate with no color extension the four-band schedule gives
+    ///     Sunrise 0.6 and Night 0.4; at T = 0.75 the slots are 0.45, 0.3, 0.15 and 0.1 (float32: 0x3EE66664, 0x3E99999C,
+    ///     0x3E199998, 0x3DCCCCD0). Near miss: HEAD's dominant pick, one table with weight 1 (the current Sunrise band's
+    ///     name only). The weather telemetry's table list stays HEAD's text.
+    /// </summary>
+    [Fact]
+    public void ModernLutSlots_Fallout4FillsFourSlotsInTheGamesOrder()
+    {
+        var spaces = Enumerable.Range(10, 8).ToDictionary(i => (uint)i, i => ModernSpace((uint)i, i));
+
+        var result = WeatherImageSpaceEvaluator.EvaluateModern(
+            GpuTonemapSettings.Fallout4EngineDefaults, 6.6f, NoExtensionTiming, FourBandWeather(10, 11, 12, 13),
+            FourBandWeather(14, 15, 16, 17, formId: 0x201), 0.75f, spaces, BethesdaGame.Fallout4);
+
+        var luts = Assert.NotNull(result.Settings.Fallout4Luts);
+        Assert.Equal("textures\\lut10.dds", luts.Path0);
+        Assert.Equal(0.45f, luts.Weight0, 6);
+        Assert.Equal("textures\\lut13.dds", luts.Path1);
+        Assert.Equal(0.3f, luts.Weight1, 6);
+        Assert.Equal("textures\\lut14.dds", luts.Path2);
+        Assert.Equal(0.15f, luts.Weight2, 6);
+        Assert.Equal("textures\\lut17.dds", luts.Path3);
+        Assert.Equal(0.1f, luts.Weight3, 6);
+        Assert.Equal(4, result.Contributions.Count);
+        for (var slot = 0; slot < Fallout4LutBlend.SlotCount; slot++)
+        {
+            // Exactly the WeightedAdd weight of the slot's contribution: no renormalization.
+            Assert.Equal(result.Contributions[slot].Weight, luts.WeightAt(slot));
+        }
+
+        Assert.NotEqual(Fallout4LutBlend.Single("textures\\lut10.dds"), luts);
+        Assert.Contains(
+            "luts=[textures\\lut10.dds@0.45,textures\\lut13.dds@0.3,textures\\lut14.dds@0.15,textures\\lut17.dds@0.1]" +
+            "(retained-only)",
+            result.Telemetry, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     FO4-IMGSPACE2 L6: the slot order is the contribution order, not the weight order. Early in a transition
+    ///     (T = 0.25) the current weather's bands come first with the smaller weights: (lut10, 0.15), (lut13, 0.1),
+    ///     (lut14, 0.45), (lut17, 0.3) (float32 0x3E199998, 0x3DCCCCD0, 0x3EE66664, 0x3E99999C: fix_vectors.out.txt,
+    ///     section BS-1). Near miss: the slots sorted by descending weight (HEAD's dominant pick sorted so), which gives
+    ///     lut14, lut17, lut10, lut13.
+    /// </summary>
+    [Fact]
+    public void ModernLutSlots_KeepTheGamesOrderWhenItIsNotTheWeightOrder()
+    {
+        var spaces = Enumerable.Range(10, 8).ToDictionary(i => (uint)i, i => ModernSpace((uint)i, i));
+
+        var result = WeatherImageSpaceEvaluator.EvaluateModern(
+            GpuTonemapSettings.Fallout4EngineDefaults, 6.6f, NoExtensionTiming, FourBandWeather(10, 11, 12, 13),
+            FourBandWeather(14, 15, 16, 17, formId: 0x201), 0.25f, spaces, BethesdaGame.Fallout4);
+
+        Assert.Equal(4, result.Contributions.Count);
+        var luts = Assert.NotNull(result.Settings.Fallout4Luts);
+        Assert.Equal("textures\\lut10.dds", luts.Path0);
+        Assert.Equal(0x3E199998u, BitConverter.SingleToUInt32Bits(luts.Weight0));
+        Assert.Equal("textures\\lut13.dds", luts.Path1);
+        Assert.Equal(0x3DCCCCD0u, BitConverter.SingleToUInt32Bits(luts.Weight1));
+        Assert.Equal("textures\\lut14.dds", luts.Path2);
+        Assert.Equal(0x3EE66664u, BitConverter.SingleToUInt32Bits(luts.Weight2));
+        Assert.Equal("textures\\lut17.dds", luts.Path3);
+        Assert.Equal(0x3E99999Cu, BitConverter.SingleToUInt32Bits(luts.Weight3));
+    }
+
+    /// <summary>
+    ///     FO4-IMGSPACE2 L6 and L10: a band whose IMSP is 0 takes DefaultImageSpace 0x167, which names no table, so its
+    ///     slot is empty and keeps its weight (0.4 beside the Sunrise band's 0.6; the identity table draws with it). Near
+    ///     misses: dropping the empty slot and renormalizing (one table with weight 1, HEAD's dominant pick too) and
+    ///     dropping it without renormalizing (slot 1 weight 0).
+    /// </summary>
+    [Fact]
+    public void ModernLutSlots_ABandWithoutATableKeepsAnEmptySlotWithItsWeight()
+    {
+        var spaces = Enumerable.Range(10, 8).ToDictionary(i => (uint)i, i => ModernSpace((uint)i, i));
+        spaces[0x167] = DefaultImageSpace167();
+
+        var result = WeatherImageSpaceEvaluator.EvaluateModern(
+            GpuTonemapSettings.Fallout4EngineDefaults, 6.6f, NoExtensionTiming, FourBandWeather(10, 11, 12, 0),
+            null, 1f, spaces, BethesdaGame.Fallout4);
+
+        Assert.Equal(2, result.Contributions.Count);
+        Assert.Equal(0x167u, result.Contributions[1].ModifierFormId);
+        var luts = Assert.NotNull(result.Settings.Fallout4Luts);
+        Assert.Equal("textures\\lut10.dds", luts.Path0);
+        Assert.Equal(0.6f, luts.Weight0, 6);
+        Assert.Null(luts.Path1);
+        Assert.Equal(0.4f, luts.Weight1, 6);
+        Assert.Null(luts.Path2);
+        Assert.Equal(0f, luts.Weight2);
+        Assert.Null(luts.Path3);
+        Assert.Equal(0f, luts.Weight3);
+        Assert.NotEqual(Fallout4LutBlend.Single("textures\\lut10.dds"), luts);
+    }
+
+    /// <summary>
+    ///     FO4-IMGSPACE2 L6: an empty slot in the middle keeps its place. The current weather of the test above (its Night
+    ///     band takes 0x167, which names no table) in a transition with a four-band outgoing weather at T = 0.75 gives
+    ///     (lut10, 0.45), (empty, 0.3), (lut14, 0.15), (lut17, 0.1): an empty slot followed by named ones. Near misses:
+    ///     compacting the named tables first ((lut10, lut14, lut17, empty)) and removing the empty slot.
+    /// </summary>
+    [Fact]
+    public void ModernLutSlots_AnEmptySlotBeforeNamedOnesKeepsItsPlace()
+    {
+        var spaces = Enumerable.Range(10, 8).ToDictionary(i => (uint)i, i => ModernSpace((uint)i, i));
+        spaces[0x167] = DefaultImageSpace167();
+
+        var result = WeatherImageSpaceEvaluator.EvaluateModern(
+            GpuTonemapSettings.Fallout4EngineDefaults, 6.6f, NoExtensionTiming, FourBandWeather(10, 11, 12, 0),
+            FourBandWeather(14, 15, 16, 17, formId: 0x201), 0.75f, spaces, BethesdaGame.Fallout4);
+
+        Assert.Equal(4, result.Contributions.Count);
+        Assert.Equal(0x167u, result.Contributions[1].ModifierFormId);
+        var luts = Assert.NotNull(result.Settings.Fallout4Luts);
+        Assert.Equal("textures\\lut10.dds", luts.Path0);
+        Assert.Equal(0.45f, luts.Weight0, 6);
+        Assert.Null(luts.Path1);
+        Assert.Equal(0.3f, luts.Weight1, 6);
+        Assert.Equal("textures\\lut14.dds", luts.Path2);
+        Assert.Equal(0.15f, luts.Weight2, 6);
+        Assert.Equal("textures\\lut17.dds", luts.Path3);
+        Assert.Equal(0.1f, luts.Weight3, 6);
+    }
+
+    /// <summary>
+    ///     FO4-IMGSPACE2 L6, nothing renormalizes: a current weather with no image spaces adds no contribution, so in a
+    ///     transition at T = 0.75 only the outgoing weather's bands fill slots, (lut14, 0.15) and (lut17, 0.1), and the two
+    ///     unused slots are empty with weight 0 (the weights sum to 0.25, not 1). Near miss: dividing each slot by the sum
+    ///     (0.6 and 0.4). The missing contribution of a weather without IMSP is BMT's list, not L6 (L6 gives its bands
+    ///     0x167, empty slots of weights 0.45 and 0.3): see FillFallout4LutSlots, departure (a), open for S3 or RD-1.
+    /// </summary>
+    [Fact]
+    public void ModernLutSlots_WeightsBelowOneAreNotRenormalized()
+    {
+        var spaces = Enumerable.Range(10, 8).ToDictionary(i => (uint)i, i => ModernSpace((uint)i, i));
+
+        var result = WeatherImageSpaceEvaluator.EvaluateModern(
+            GpuTonemapSettings.Fallout4EngineDefaults, 6.6f, NoExtensionTiming, new WeatherRecord { FormId = 0x200 },
+            FourBandWeather(14, 15, 16, 17, formId: 0x201), 0.75f, spaces, BethesdaGame.Fallout4);
+
+        Assert.Equal(2, result.Contributions.Count);
+        var luts = Assert.NotNull(result.Settings.Fallout4Luts);
+        Assert.Equal("textures\\lut14.dds", luts.Path0);
+        Assert.Equal(0.15f, luts.Weight0, 6);
+        Assert.Equal("textures\\lut17.dds", luts.Path1);
+        Assert.Equal(0.1f, luts.Weight1, 6);
+        Assert.Null(luts.Path2);
+        Assert.Equal(0f, luts.Weight2);
+        Assert.Null(luts.Path3);
+        Assert.Equal(0f, luts.Weight3);
+    }
+
+    /// <summary>
+    ///     FO4-IMGSPACE2 L6: one weather at T = 1 fills two slots (Sunrise 0.6, Night 0.4) and leaves two empty with weight
+    ///     0. An outgoing weather at T = 1 has weight 0 and adds no slot. Near misses: HEAD's dominant pick (one table
+    ///     with weight 1) and an outgoing weather's names written into slots 2 and 3 with weight 0.
+    /// </summary>
+    [Fact]
+    public void ModernLutSlots_OneWeatherFillsTwoSlots()
+    {
+        var spaces = Enumerable.Range(10, 8).ToDictionary(i => (uint)i, i => ModernSpace((uint)i, i));
+
+        var single = WeatherImageSpaceEvaluator.EvaluateModern(
+            GpuTonemapSettings.Fallout4EngineDefaults, 6.6f, NoExtensionTiming, FourBandWeather(10, 11, 12, 13),
+            null, 1f, spaces, BethesdaGame.Fallout4);
+        var settled = WeatherImageSpaceEvaluator.EvaluateModern(
+            GpuTonemapSettings.Fallout4EngineDefaults, 6.6f, NoExtensionTiming, FourBandWeather(10, 11, 12, 13),
+            FourBandWeather(14, 15, 16, 17, formId: 0x201), 1f, spaces, BethesdaGame.Fallout4);
+
+        foreach (var result in new[] { single, settled })
+        {
+            var luts = Assert.NotNull(result.Settings.Fallout4Luts);
+            Assert.Equal("textures\\lut10.dds", luts.Path0);
+            Assert.Equal(0.6f, luts.Weight0, 6);
+            Assert.Equal("textures\\lut13.dds", luts.Path1);
+            Assert.Equal(0.4f, luts.Weight1, 6);
+            Assert.Null(luts.Path2);
+            Assert.Equal(0f, luts.Weight2);
+            Assert.Null(luts.Path3);
+            Assert.Equal(0f, luts.Weight3);
+            Assert.NotEqual(Fallout4LutBlend.Single("textures\\lut10.dds"), luts);
+        }
+
+        Assert.Equal(single.Settings, settled.Settings);
+    }
+
+    /// <summary>
+    ///     The settings stay value-compared with the slots in them: two evaluations of the same inputs, whose image spaces
+    ///     carry equal names in different string instances, give equal settings. Near miss: a blend compared by
+    ///     reference (an array of slots, or a class) makes them unequal.
+    /// </summary>
+    [Fact]
+    public void ModernLutSlots_TwoEvaluationsOfTheSameInputsAreEqual()
+    {
+        var firstSpaces = Enumerable.Range(10, 8).ToDictionary(i => (uint)i, i => ModernSpace((uint)i, i));
+        var secondSpaces = Enumerable.Range(10, 8).ToDictionary(i => (uint)i, i => ModernSpace((uint)i, i));
+
+        var first = WeatherImageSpaceEvaluator.EvaluateModern(
+            GpuTonemapSettings.Fallout4EngineDefaults, 6.6f, NoExtensionTiming, FourBandWeather(10, 11, 12, 13),
+            FourBandWeather(14, 15, 16, 17, formId: 0x201), 0.75f, firstSpaces, BethesdaGame.Fallout4);
+        var second = WeatherImageSpaceEvaluator.EvaluateModern(
+            GpuTonemapSettings.Fallout4EngineDefaults, 6.6f, NoExtensionTiming, FourBandWeather(10, 11, 12, 13),
+            FourBandWeather(14, 15, 16, 17, formId: 0x201), 0.75f, secondSpaces, BethesdaGame.Fallout4);
+
+        Assert.NotSame(first.Settings.Fallout4Luts?.Path0, second.Settings.Fallout4Luts?.Path0);
+        Assert.Equal(first.Settings.Fallout4Luts, second.Settings.Fallout4Luts);
+        Assert.Equal(first.Settings, second.Settings);
+    }
+
+    /// <summary>A 6/8/18/20 climate with no color-window extension (Fallout 4 reads the GMST value 0 as authored).</summary>
+    private static readonly AtmosphereState.ClimateTiming NoExtensionTiming =
+        new(6f, 8f, 18f, 20f) { DaytimeColorExtensionHours = 0f };
+
+    private static WeatherRecord FourBandWeather(uint sunrise, uint day, uint sunset, uint night, uint formId = 0x200)
+    {
+        return new WeatherRecord
+        {
+            FormId = formId,
+            ImageSpaceModifiers = new WeatherTimeBands<uint>(sunrise, day, sunset, night)
+        };
+    }
+
     private static WeatherRecord EightBandWeather(
         uint sunrise, uint day, uint sunset, uint night, uint? early = null, uint? late = null, uint formId = 0x200)
     {

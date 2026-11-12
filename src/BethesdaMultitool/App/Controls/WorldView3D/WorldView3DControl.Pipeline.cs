@@ -155,12 +155,15 @@ public sealed partial class WorldView3DControl
         // source, which drops the baked lists of every cell with XCRI, and they bake again under the new value.
         _resolvedViewerDetail = ResolveViewerDetail(data.Game);
         data.RenderCache.UseCombinedObjects = _resolvedViewerDetail.MergedModels.Value;
-        if (_resolvedViewerDetail.MergedModels is { Applies: true, Source: DetailSource.Saved, Value: false })
+        // The resolve line (design PERF-PRESETS 7): the preset, the changed rows, the rows unlike the game and the rows
+        // whose game value is not read yet, for every build of this pipeline (a world load and each reload after a
+        // Performance change), so the log always names the values the frames draw with.
+        Log.Info(ViewerDetailPresets.FirstResolveLine(_resolvedViewerDetail));
+        // Fallout 4 references drawn unlike render world's default, Faithful (design PERF-PRESETS 4), whatever the
+        // value's source: a changed row or a preset.
+        if (ViewerDetailPresets.UnlikeRenderWorldLine(_resolvedViewerDetail) is { } unlikeRenderWorld)
         {
-            // Until P2's receipt, this line is the only record that a build (and its window captures) differs from
-            // render world, which always resolves the defaults (review A4).
-            Log.Info(
-                "WorldView3DControl: Merged models off (saved in Settings > Performance); Fallout 4 references draw from their own models, unlike render world.");
+            Log.Info(unlikeRenderWorld);
         }
 
         try

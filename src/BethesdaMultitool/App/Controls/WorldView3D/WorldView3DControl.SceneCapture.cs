@@ -13,6 +13,7 @@ using BethesdaMultitool.Core.Formats.Nif.Rendering.Profiling;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Procedural;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Water;
 using BethesdaMultitool.Core.WorldData;
+using BethesdaMultitool.Core.WorldData.Detail;
 
 namespace BethesdaMultitool;
 
@@ -3051,6 +3052,27 @@ public sealed partial class WorldView3DControl
                 // above-all-water split did not run — the same signature that hid the below split.
                 ["aboveAllWaterDraws"] = _references.LastAboveWaterBlendedDraws
             };
+        }
+
+        // The detail receipt (design PERF-PRESETS 4, PERF-SECTION 6): the values this view's reference pipeline was built
+        // with, the instance the live frame drew with (never resolved again here), written by the function render world
+        // prints with, plus the draw distance and the two memory budgets. _resolvedViewerDetail is set before the
+        // pipeline is known to exist and is not cleared when it is disposed, so the receipt is written only while a
+        // reference pipeline exists; every field is null otherwise.
+        if (_references is not null && _resolvedViewerDetail is { } detail)
+        {
+            foreach (var (name, value) in DetailReceipt.Fields(detail, _renderDistance,
+                         _referenceMeshCache12?.DecodedMeshCacheByteBudget, _ringBuffer12?.BytesPerFrame))
+            {
+                fields[name] = value;
+            }
+        }
+        else
+        {
+            foreach (var name in DetailReceipt.FieldNames)
+            {
+                fields[name] = null;
+            }
         }
 
         fields["speedTreeRuntimeLodEnabled"] =
