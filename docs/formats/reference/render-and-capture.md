@@ -71,6 +71,35 @@ render npc <meshes-bsa> --esm <e> -o <dir>  # Actor sprites, the complete actor 
                                             #   of either invalidates the stored tile.
 ```
 
+## `generate-actor-thumbnails` (the foundation's command, `4fe01788f`)
+
+Its user page is `docs/actor-thumbnail-cli.md`. Read 2026-11-11 from `CLI/Commands/GenerateActorThumbnailsCommand.cs`,
+`CLI/Rendering/Npc/ActorThumbnailBatch.cs`, `ActorThumbnailInstall.cs` and `App/ActorThumbnailNativeBatch.cs`:
+
+- `generate-actor-thumbnails <game-install> -o <dir> [--size N] [--filter F] [--limit N] [--force] [--load-order ...]`
+  writes one PNG per actor (512 x 512 unless `--size`, 1 to 4096) with the Actors tab's own native tile producer and
+  its full equipped recipe (`ActorThumbnailRecipe.ActorsTabFullNative(size, 1)`), one actor at a time.
+- ⚠ Windows build only: the portable build registers the same syntax and exits 2. The Windows exe is GUI-subsystem:
+  run it with `Start-Process -Wait -RedirectStandardOutput`.
+- The install is a folder (the root or its `Data`) with exactly ONE recognized base master; other plugins there are
+  not loaded unless `--load-order` names them (its user page: Fallout 3 and New Vegas only). A classic install is
+  refused. NPCs: Oblivion, Fallout 3, New Vegas and original Skyrim. Creatures: Oblivion and New Vegas only
+  (`NpcNativeCapturePolicy.ValidateSelection`); any other actor is reported `unsupported`.
+- ⚠ An existing file is skipped BEFORE anything is checked or drawn (`skipped-existing`): after a change to the
+  drawing code or to the sources, a rerun keeps the old pictures unless `--force` is given.
+- File name: `npc_` or `creature_`, the FormID as eight hex digits, `-`, then 16 hex digits of the SHA-256 of the
+  ordered source paths (full paths, upper-cased on Windows), `.png`: the same actor from another install or load
+  order gets another name. `--limit` cuts the selection (sorted by display name, then FormID) BEFORE skips, so it
+  does not mean "N new files".
+- Each run writes `actor-thumbnails-<UTC time>-<guid>.jsonl` beside the pictures: a batch line (game, sources,
+  recipe), one line per actor (`written`, `skipped-existing`, `unsupported`, `failed`, `canceled`) and a summary.
+- Exit code: 130 canceled; 1 when an actor failed, no actor matched the filter, the folder is missing or it holds
+  more than one base master; 2 when an actor, the game or the build is unsupported, or no base master is
+  recognized; else 0. Failed wins over unsupported. A failed actor does not stop the batch; a native cleanup that
+  fails does.
+- Tests: `ActorThumbnailBatchTests` (default suite). First accepted run (foundation, 2026-11-11): Boone `00092BD2`
+  from the installed New Vegas at 512 x 512, written, then skipped unchanged; 27.6 s for both runs.
+
 ## Notes that followed `render model` in the command list
 
 ```text

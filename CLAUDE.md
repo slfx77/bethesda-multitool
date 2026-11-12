@@ -51,7 +51,7 @@ A pointer in the Area column names text that sits where a reader would not look.
 | Video: FLIC, VID, Smacker, Bink and the Assets player | `docs/formats/reference/media-video.md` | A FLIC draws as its game's own player draws it (root entries only). Daggerfall VID delays are 185-sample units, NOT milliseconds. Smacker header flag 0x2 is Y-interlaced and 0x4 Y-doubled; its game comes from its location, never its name. A decline is stated, never played another way. |
 | Audio commands (general), RIFF/WAVE | `docs/formats/reference/media-audio.md` | A single-file `audio decode` whose WAV would land on its own input is refused before anything is written. A WAV's duration is its DATA chunk's, not the file length less 44. |
 | Explore > Assets: thumbnails, NIF model previews, tiles, the thumbnail cache (actor tiles: render-and-capture.md) | `docs/formats/reference/assets-gallery.md` | A model tile REFUSES a draw it cannot show truthfully (sky, water, additive, multiply) and is stored only from a complete preparation. Any FALLOUT_VIEWER_* variable turns tile storage off. |
-| Render and capture commands | `docs/formats/reference/render-and-capture.md` | `render npc --gpu` (original Skyrim, Oblivion, FO3, NV) is native capture and REFUSES sprite-only options. The Windows exe is GUI-subsystem: `& exe ... 2>&1` neither waits nor captures; use Start-Process -Wait -RedirectStandardOutput. The capture gate's control: the accepted image against its own mirror must fail. |
+| Render and capture commands | `docs/formats/reference/render-and-capture.md` | `render npc --gpu` (original Skyrim, Oblivion, FO3, NV) is native capture and REFUSES sprite-only options. The Windows exe is GUI-subsystem: `& exe ... 2>&1` neither waits nor captures; use Start-Process -Wait -RedirectStandardOutput. The capture gate's control: the accepted image against its own mirror must fail. `generate-actor-thumbnails` skips an existing PNG before drawing: pass --force after a code or source change. |
 | Model export: export nif, mesh info and mesh convert | `docs/formats/reference/model-export.md` | Cut-2 NIF keys are EXACT (version, user, BS, endian). BS 131+ store a uint where Process Script was; a BS 155 shader holds its data only when its Name is empty (else the .bgsm/.bgem). 4.0.0.2 and 10.x have no Block Size array; below 10.2.0.0 a 4-byte word precedes every block. Shared's writers silently write a palette light program in its default palette: a classic export is lit in its reader. |
 | XnGine shared rules (Daggerfall, Battlespire, Redguard) | `docs/formats/reference/xngine.md` | All three engines display their native frame RIGHT-HANDED: readers and writers use the half turn (X, -Y, -Z) with faces in STORED corner order. The old Y flip wrote every mesh mirrored. Symmetric fixtures cannot see chirality. |
 | The Elder Scrolls: Arena (TEMPLATE.DAT text and the synthesized records: commands-general.md) | `docs/formats/reference/arena.md` | Columns run EAST to WEST, rows NORTH to SOUTH. Every .INF chunk is stored transposed. *CEILING runs on every line: the LAST sets the wall height, but EVERY second number >= 32 rescales the platforms. RANDOM1.MIF is read loose first (the GLOBAL.BSA copy differs). |
@@ -193,6 +193,7 @@ render <path> -o <dir>                     # Render single NIF to PNG
 render <dir> -o <dir>                      # Batch render all NIFs in directory
 render <prefix> --bsa <bsa> -o <dir>       # Batch render NIFs from BSA by prefix
 render npc <meshes-bsa> --esm <e> -o <dir>  # Actor sprites; --gpu is native capture on original Skyrim, Oblivion, FO3 and NV
+generate-actor-thumbnails <install-or-Data> -o <dir> [--filter F] [--limit N] [--size N] [--force]  # Equipped actor portraits of an installed game, one PNG each (Windows build only)
 render model <folder-or-archive> --asset <path.nif> -o <new.png>  # One NIF as its Explore > Assets tile draws it
 render classic-world <data-root> --list [-e <filter>]   # A classic install's world catalog (id, views, kind)
 render classic-world <data-root> -e <id> -o <new.png>  # Headless capture of one classic world's 3D view (Windows build only)
@@ -337,7 +338,7 @@ src/BethesdaMultitool/
 │   │   └── Version/        # version extract/inventory/report/track
 │   ├── Rendering/          # Pipeline implementations for render/export commands
 │   │   ├── Nif/            # NifExportPipeline.cs (NIF→PNG/GLB)
-│   │   ├── Npc/            # NpcRenderPipeline.cs + NpcExportPipeline.cs (head+body+equipment), NpcNativeCapture12.cs (--gpu)
+│   │   ├── Npc/            # NpcRenderPipeline.cs + NpcExportPipeline.cs (head+body+equipment), NpcNativeCapture12.cs (--gpu), ActorThumbnailBatch.cs (generate-actor-thumbnails)
 │   │   └── Gltf/           # GLB validation
 │   ├── Formatters/         # Semdiff formatting, diff resolution
 │   ├── Show/               # Record display renderers (Actor, Item, Quest, Misc, Generic, Magic, WorldObject)
