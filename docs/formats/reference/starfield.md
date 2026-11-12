@@ -34,6 +34,14 @@ here, and CLAUDE.md gets only their name.
     index 0 samples 0 (the mask included; Read (SF-E3), not executed; never bound for an absent slot); the normal
     intensity multiply (runs kept it at 1); the post-loop z rebuild sqrt(1 - sat(x^2 + y^2)) and the back-face handling
     (the rig stops before them); the RGBA8 constant tint and its Lerp branch (runs used white, +28 = 0).
+  - ⚠ **Interim (2026-11-12, SF-NOPIXEL: read and independently verified; no correction is committed).** The next
+    bullet's "Model Tools and Assets" does not hold at this commit: on the single-model routes (Model Tools, Assets
+    previews and tiles, `render model`) the stack is prepared and NOT drawn. Their scene build adds the .mat's own
+    slot-1 normal request (NifBrowserService.AddStarfieldNormalMapRequests), StarfieldMaterialNormalPolicy calls it
+    authored, and the family gate (bump without a derived normal) sends the draw to the generic program at stack
+    index 0; pictures of a cave rock and an Akila floor are identical before and after `fbdc9b496`. Whether the
+    world view draws a stack is not seen in a run. The log line `[Starfield layers] <path>: drew N layers` is
+    written when the stack is prepared and certifies preparation only. This bullet goes when the correction lands.
   - **Upper layers drawn (Part B, `fbdc9b496`; CPU packing Read in SF-E2a, the document's section 14).** BMT draws the
     merge on opaque and cut-out 2/3/4LayerStandard models on the Deferred route at the game's count, in the world view,
     Model Tools and Assets (previews, tiles): StarfieldBlenderParameterMap; 5,545 of 8,756 roots on the database side
