@@ -61,6 +61,18 @@ another reference file (the table in CLAUDE.md lists them).
   both builds, 372 of 374 focused cases passed (two unrelated Starfield cases skipped), five original Fallout 4 and
   three WARP cases, two 1920 px native CLI captures (metal highlights, a darker roof); no game-frame, export or GUI
   equivalence; the census not rerun; not yet checked in the GUI.
+  Default textures (2026-11-11, FO4-DEFAULT-DIFFUSE; 1.10.155 and 1.11, verified independently, settled in part; the
+  format document's R12 to R18, SA-4 and O-3). An empty slot 0 binds DefaultTexture_DiffuseMap: 1 x 1, 1 mip, DXGI 28
+  R8G8B8A8_UNORM, NOT sRGB, stored 0xffff0080 (memory 80 00 FF FF), sampled (0.501961, 0, 1, 1), a violet; abSRGB = 1
+  picks it, not the slot number (slots 0 and 3), on the .bgsm route and (SA-18, Inferred link) the block route. ⚠
+  DFPrePass PS 0x3 takes it undecoded while real diffuse files are sRGB-decoded: carry linear (0.501961, 0, 1), or bytes
+  (188, 0, 255) beside sRGB textures uploaded as UNORM and never decoded. ⛔ Never the BGRA reading (1, 0, 0.502): the
+  NormalMap control refutes it. ⚠ The raw value occurs 7 times in the 1.10 code; only its store is unique. The 11 shapes
+  once counted are the power-armor `*Decal_Blank.BGSM` blanks (Alpha 0.0, blended, Decal; OMOD records and 3 load-screen
+  STATs): very likely invisible (two links Inferred). Census (Measured): 226,009 NIFs, 1,180,038 lighting shapes, 56
+  with an empty slot 0 (14 .bgsm, 28 empty block string, 14 no texture set); 733 more name a file no archive holds
+  (Open). BMT at `0c1ad9c3e` binds white (GPU, model reader; CPU sprites for the blended and vertex-colored ones) and
+  reads no EngineDefaults; no fix is staged yet.
 - **Fallout 4 HDR image space** (2026-10-29, `575b80b96`; docs/formats/fallout4-hdr-imagespace-20261029.md): a Fallout 4
   night is NOT dark in its light inputs; eye adaptation lights it. ⚠ The exposure clamps to HDR[5] (AutoExposureMin)
   FIRST, then HDR[4] (AutoExposureMax), though HDR[4] is named TARGET_LUMINANCE_MIN (14 IMGS invert them); luma is a box
