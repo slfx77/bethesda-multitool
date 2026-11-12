@@ -31,18 +31,17 @@ internal static class BsaValidateCommand
             var input = parseResult.GetValue(inputArg)!;
             var keepTemp = parseResult.GetValue(keepTempOption);
             var verbose = parseResult.GetValue(verboseOption);
-            await RunValidateAsync(input, keepTemp, verbose);
+            return await RunValidateAsync(input, keepTemp, verbose);
         });
 
         return command;
     }
 
-    private static async Task RunValidateAsync(string input, bool keepTemp, bool verbose)
+    private static async Task<int> RunValidateAsync(string input, bool keepTemp, bool verbose)
     {
         if (!File.Exists(input))
         {
-            AnsiConsole.MarkupLine("[red]Error:[/] File not found: {0}", input);
-            return;
+            return ArchiveCommand.Fail("File not found: " + input);
         }
 
         if (Ba2Parser.IsBa2File(input))
@@ -50,7 +49,7 @@ internal static class BsaValidateCommand
             AnsiConsole.MarkupLine(
                 "[yellow]Note:[/] '{0}' is a BA2 (PC) archive. validate performs a BSA extract→repack " +
                 "round-trip and applies only to BSA archives (there is no BA2 writer).", Path.GetFileName(input));
-            return;
+            return 0;
         }
 
         var tempDir = Path.Combine(Path.GetTempPath(), $"bsa_validate_{Guid.NewGuid():N}");
@@ -104,8 +103,8 @@ internal static class BsaValidateCommand
                 AnsiConsole.MarkupLine("  [red]Failed: {0:N0} files[/]", failedCount);
                 foreach (var failed in extractResults.Where(r => !r.Success))
                 {
-                    AnsiConsole.MarkupLine("    [red]\u2022 {0}: {1}[/]", failed.SourcePath,
-                        failed.Error ?? "Unknown error");
+                    AnsiConsole.MarkupLine("    [red]\u2022 {0}: {1}[/]", Markup.Escape(failed.SourcePath),
+                        Markup.Escape(failed.Error ?? "Unknown error"));
                 }
             }
 
@@ -300,11 +299,13 @@ internal static class BsaValidateCommand
         }
         catch (Exception ex)
         {
-            AnsiConsole.MarkupLine("[red]Error during validation:[/] {0}", ex.Message);
+            var exitCode = ArchiveCommand.Fail(ex.Message, "Error during validation:");
             if (verbose)
             {
                 AnsiConsole.WriteException(ex);
             }
+
+            return exitCode;
         }
         finally
         {
@@ -326,6 +327,8 @@ internal static class BsaValidateCommand
                 AnsiConsole.MarkupLine("[dim]Temp files kept at:[/] {0}", tempDir);
             }
         }
+
+        return 0;
     }
 
     private static async Task<string> ComputeFileHashAsync(string filePath)

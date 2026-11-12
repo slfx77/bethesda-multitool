@@ -2,6 +2,7 @@ using System.CommandLine;
 using System.Text;
 using BethesdaMultitool.Core.Formats.Bsa.Index;
 using Spectre.Console;
+using ArchiveEntry = BethesdaMultitool.Core.Formats.Archives.ArchiveEntry;
 
 namespace BethesdaMultitool.CLI.Commands.Bsa;
 
@@ -32,8 +33,7 @@ internal static class BsaFindCommand
             var input = parseResult.GetValue(inputArg)!;
             var pattern = parseResult.GetValue(patternArg)!;
             var limit = parseResult.GetValue(limitOpt);
-            RunFind(input, pattern, limit);
-            return Task.CompletedTask;
+            return Task.FromResult(RunFind(input, pattern, limit));
         });
 
         return command;
@@ -54,19 +54,17 @@ internal static class BsaFindCommand
         {
             var input = parseResult.GetValue(inputArg)!;
             var filename = parseResult.GetValue(filenameArg)!;
-            RunInspect(input, filename);
-            return Task.CompletedTask;
+            return Task.FromResult(RunInspect(input, filename));
         });
 
         return command;
     }
 
-    private static void RunFind(string input, string pattern, int limit)
+    private static int RunFind(string input, string pattern, int limit)
     {
         if (!File.Exists(input))
         {
-            AnsiConsole.MarkupLine("[red]Error:[/] File not found: {0}", input);
-            return;
+            return ArchiveCommand.Fail("File not found: " + input);
         }
 
         using var reader = ArchiveReader.Open(input);
@@ -108,26 +106,24 @@ internal static class BsaFindCommand
         }
 
         AnsiConsole.Write(table);
+
+        return 0;
     }
 
-    private static void RunInspect(string input, string filename)
+    private static int RunInspect(string input, string filename)
     {
         if (!File.Exists(input))
         {
-            AnsiConsole.MarkupLine("[red]Error:[/] File not found: {0}", input);
-            return;
+            return ArchiveCommand.Fail("File not found: " + input);
         }
 
         using var reader = ArchiveReader.Open(input);
 
-        var file = reader.ListFiles().FirstOrDefault(f =>
-            f.FullPath.Equals(filename, StringComparison.OrdinalIgnoreCase) ||
-            f.FullPath.Contains(filename, StringComparison.OrdinalIgnoreCase));
+        var file = FindMember(reader.ListFiles(), filename);
 
         if (file == null)
         {
-            AnsiConsole.MarkupLine("[red]Error:[/] File not found in archive: {0}", Markup.Escape(filename));
-            return;
+            return ArchiveCommand.Fail("File not found in archive: " + filename);
         }
 
         var table = new Table();
@@ -156,5 +152,25 @@ internal static class BsaFindCommand
             var magicStr = Encoding.ASCII.GetString(data, 0, Math.Min(4, readSize));
             AnsiConsole.MarkupLine("[bold]Magic:[/] {0}", Markup.Escape(magicStr.Replace("\0", "\\0")));
         }
+
+        return 0;
+    }
+
+    /// <summary>
+    ///     The member a name addresses: the first whose whole path equals it (case-insensitive, either slash), and
+    ///     only when none does, the first whose path contains it, as before. Listing order decides in both passes.
+    ///     Without the first pass a member whose name ends an earlier member's name could not be addressed
+    ///     (<c>itemsin.dat</c> answered <c>droppeditemsin.dat</c>). Not <see cref="ArchiveHandle.FindEntry" />: its
+    ///     index keeps the last of two equal paths, and the command has always answered the first.
+    /// </summary>
+    /// <param name="files">The archive's listing.</param>
+    /// <param name="name">The name given on the command line.</param>
+    /// <returns>The member, or null when no path equals or contains the name.</returns>
+    internal static ArchiveEntry? FindMember(IReadOnlyList<ArchiveEntry> files, string name)
+    {
+        var wanted = name.Replace('/', '\\');
+        return files.FirstOrDefault(f =>
+                   f.FullPath.Replace('/', '\\').Equals(wanted, StringComparison.OrdinalIgnoreCase))
+               ?? files.FirstOrDefault(f => f.FullPath.Contains(name, StringComparison.OrdinalIgnoreCase));
     }
 }

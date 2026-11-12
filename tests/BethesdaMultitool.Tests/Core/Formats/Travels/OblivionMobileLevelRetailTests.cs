@@ -223,13 +223,16 @@ public sealed class OblivionMobileLevelRetailTests
         var tileIds = 0;
         foreach (var name in names)
         {
-            // Parse rejects a duplicate id, so a clean parse is the "ids unique per file" claim;
-            // the id count below is the independent cross-check on it.
+            // Parse keeps the first definition of a repeated id and names the repeat, so an empty
+            // RepeatedTileIds is the "ids unique per file" claim; the id count below is the
+            // independent cross-check on it. No English atlas carries a palette pair either.
             var atlas = OblivionMobileAtlas.Parse(Read(reader, name), name);
             Assert.Equal(string.Empty, atlas.Prefix);
 
             var whole = atlas.Sheets.Count(s => s.IsWholeImage);
             Assert.Equal(atlas.SpriteCount + whole, atlas.TileIds.Count);
+            Assert.Empty(atlas.RepeatedTileIds);
+            Assert.Empty(atlas.PairedTileIds);
 
             entries += atlas.Sheets.Count;
             sprites += atlas.SpriteCount;

@@ -36,7 +36,8 @@ internal sealed record OblivionMobileWorldCatalogResult(
 ///         skipped and named in the reason of any level left without an atlas. All of it is BIG-endian.
 ///     </para>
 ///     <para>
-///         <b>Order.</b> By stem, in natural order (l01_1, l01_r, l02_1 and on to l14_1). The game stores no level order: a
+///         <b>Order.</b> By stem, in natural order (l01_1, l01_r, l02_1 and on to l14_1; the China 2007-9-10 build's
+///         end_1 sorts first). The game stores no level order: a
 ///         level is entered when a script's <c>LOADMAP</c> runs, and a walk of the <c>LOADSCR</c> chain from
 ///         <c>startup.scr</c> reaches l03_1 before l02_1 and interleaves the shared rooms (l13_clrl, l14_1, l06_a, l06_b)
 ///         with the story levels. The stems number the twelve story levels the game's own help text counts ("12 levels that
@@ -48,9 +49,17 @@ internal sealed record OblivionMobileWorldCatalogResult(
 ///         string of the game names a level (the <c>lang_N.txt</c> tables hold menus, items, help and dialogue; place names
 ///         occur only inside dialogue and two travel choices, "To Bruma" and "To Imperial City"). The detail names the
 ///         <c>.jtm</c>, its size in cells and its layer count, the atlas it draws with, its live object tiles and half-cell
-///         blockers, the scripts that load it, its <c>OMAP</c> FormID (the record Explore's records list shows) and, for a
-///         level without tile art, why. <c>ContentCount</c> is the live object tiles; <c>DefaultFrame</c> the grid's
-///         diamond box. A level whose <c>.jtm</c> does not read is listed with its reason (<c>UnavailableReason</c>).
+///         blockers, the scripts that load it, its <c>OMAP</c> FormID (the record Explore's records list shows), the tiles
+///         it places in stored sheet colors when there are any (below) and, for a level without tile art, why.
+///         <c>ContentCount</c> is the live object tiles; <c>DefaultFrame</c> the grid's diamond box. A level whose
+///         <c>.jtm</c> does not read is listed with its reason (<c>UnavailableReason</c>).
+///     </para>
+///     <para>
+///         <b>Stored sheet colors.</b> The China 2007-9-10 image loader applies an atlas entry's palette pairs (find RGB,
+///         replace RGB) to its sheet's PNG palette before cutting tiles; this app does not apply them and draws those tiles
+///         in the sheet's stored colors. The detail says so only for a level that places such a tile, and counts them over
+///         every tile layer: "tiles in stored sheet colors N (P palette pairs not applied)". No English or China 2007-9-20
+///         atlas carries a pair.
 ///     </para>
 /// </remarks>
 internal static class OblivionMobileWorldCatalogBuilder
@@ -171,12 +180,44 @@ internal static class OblivionMobileWorldCatalogBuilder
         }
 
         parts.Add(string.Create(culture, $"{OblivionMobileRecordSource.TileMapRecordType} 0x{level.FormId:X8}"));
+        if (level.Map is { } drawn && level.Atlas is { PairedTileIds.Count: > 0 } recolored)
+        {
+            var stored = StoredColorTiles(drawn, recolored.PairedTileIds);
+            if (stored > 0)
+            {
+                parts.Add(string.Create(culture,
+                    $"tiles in stored sheet colors {stored} ({recolored.PairCount} palette pairs not applied)"));
+            }
+        }
+
         if (level.HasMap && level.ArtReason is { } reason)
         {
             parts.Add("no tile art: " + reason);
         }
 
         return string.Join(", ", parts);
+    }
+
+    /// <summary>
+    ///     The placed tiles of every tile layer whose id the atlas cuts from an entry with palette pairs: the tiles the
+    ///     China 2007-9-10 engine draws through the entry's palette pairs (all recolored on the five retail levels) and
+    ///     this app draws in the sheet's stored colors.
+    /// </summary>
+    private static int StoredColorTiles(OblivionMobileTileMap map, IReadOnlySet<byte> pairedTileIds)
+    {
+        var count = 0;
+        foreach (var layer in map.TileLayers)
+        {
+            foreach (var id in layer)
+            {
+                if (id != 0 && pairedTileIds.Contains(id))
+                {
+                    count++;
+                }
+            }
+        }
+
+        return count;
     }
 
     /// <summary>Reads one level (see <see cref="OblivionMobileWorldLevel" />).</summary>

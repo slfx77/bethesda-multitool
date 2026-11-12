@@ -1817,7 +1817,7 @@ Creature type: {3}</value></data>
   <data name="Cli_BsaDebugCommand_CreateRawDumpCommand_lengthArg_Help" xml:space="preserve"><value>Number of bytes to dump</value></data>
   <data name="Cli_BsaDebugCommand_CreateFileCompareCommand_command_Help" xml:space="preserve"><value>Compare a file in an archive against an extracted copy</value></data>
   <data name="Cli_BsaDebugCommand_CreateFileCompareCommand_inputArg_Help" xml:space="preserve"><value>Path to BSA or BA2 file</value></data>
-  <data name="Cli_BsaDebugCommand_CreateFileCompareCommand_filenameArg_Help" xml:space="preserve"><value>File path within archive (substring match)</value></data>
+  <data name="Cli_BsaDebugCommand_CreateFileCompareCommand_filenameArg_Help" xml:space="preserve"><value>File path within archive (the exact path, else the first substring match)</value></data>
   <data name="Cli_BsaDebugCommand_CreateFileCompareCommand_extractedArg_Help" xml:space="preserve"><value>Path to extracted file on disk</value></data>
   <data name="Cli_BsaExtractCommand_CreateExtractCommand_command_Help" xml:space="preserve"><value>Extract files from an archive (BSA or BA2)</value></data>
   <data name="Cli_BsaExtractCommand_CreateExtractCommand_inputArg_Help" xml:space="preserve"><value>Path to BSA or BA2 file</value></data>
@@ -1833,7 +1833,7 @@ Creature type: {3}</value></data>
   <data name="Cli_BsaFindCommand_CreateFindCommand_limitOpt_Help" xml:space="preserve"><value>Maximum results to show</value></data>
   <data name="Cli_BsaFindCommand_CreateInspectCommand_command_Help" xml:space="preserve"><value>Inspect a file's metadata and leading bytes in an archive</value></data>
   <data name="Cli_BsaFindCommand_CreateInspectCommand_inputArg_Help" xml:space="preserve"><value>Path to BSA or BA2 file</value></data>
-  <data name="Cli_BsaFindCommand_CreateInspectCommand_filenameArg_Help" xml:space="preserve"><value>File path within archive (substring match)</value></data>
+  <data name="Cli_BsaFindCommand_CreateInspectCommand_filenameArg_Help" xml:space="preserve"><value>File path within archive (the exact path, else the first substring match)</value></data>
   <data name="Cli_BsaValidateCommand_CreateValidateCommand_command_Help" xml:space="preserve"><value>Validate BSA round-trip (extract -&gt; repack -&gt; compare)</value></data>
   <data name="Cli_BsaValidateCommand_CreateValidateCommand_inputArg_Help" xml:space="preserve"><value>Path to BSA file</value></data>
   <data name="Cli_BsaValidateCommand_CreateValidateCommand_keepTempOption_Help" xml:space="preserve"><value>Keep temporary files after validation</value></data>
@@ -1899,7 +1899,7 @@ Creature type: {3}</value></data>
   <data name="Cli_ClassicCommand_CreateMapExportCommand_storeyOption_Help" xml:space="preserve"><value>Daggerfall dungeon --world-entry only: every (the default: "All" and every offered storey), all ("All" only), start (the start marker's storey) or a storey index (heights below 256 (k + 1) block units)</value></data>
   <data name="Cli_ClassicCommand_CreateMapExportCommand_heightColorsOption_Help" xml:space="preserve"><value>Brotherhood of Steel, with --colors height or all: the height picture's colors, the World tab's heightmap presets: gray (the default: dark low, light high), amber, green, blue or red (each the gray times the preset's tint) or colorful (the elevation gradient); a preset other than gray writes &lt;code&gt;_height-&lt;preset&gt;.png</value></data>
   <data name="Cli_ClassicCommand_CreateTextCommand_command_Help" xml:space="preserve"><value>Dump a classic game's authored text (Arena: TEMPLATE.DAT strings + .INF on-screen text; Daggerfall: TEXT.RSC strings + BOOKS + quests; a single .QBN prints its decoded quest program)</value></data>
-  <data name="Cli_ClassicCommand_CreateTextCommand_inputArg_Help" xml:space="preserve"><value>Install/data directory, or a single TEMPLATE.DAT, .INF, TEXT.RSC, BOKnnnnn.TXT, .QRC, .QBN or ENGLISH.RTX file</value></data>
+  <data name="Cli_ClassicCommand_CreateTextCommand_inputArg_Help" xml:space="preserve"><value>Install/data directory, or a single TEMPLATE.DAT, CITYTXT, .INF, TEXT.RSC, BOKnnnnn.TXT, .QRC or .QBN file, or a Redguard .RTX (found by its content)</value></data>
   <data name="Cli_ClassicCommand_CreateTextCommand_filterOption_Help" xml:space="preserve"><value>Only show entries whose text or name contains this substring (case-insensitive)</value></data>
   <data name="Cli_ClassicCommand_CreateTextCommand_sourceOption_Help" xml:space="preserve"><value>Which sources to read: template, inf (Arena), text, books, quests (Daggerfall), or all</value></data>
   <data name="Cli_ClassicCommand_CreateTextCommand_limitOption_Help" xml:space="preserve"><value>Maximum entries to print (0 = no limit)</value></data>

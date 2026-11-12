@@ -3081,30 +3081,52 @@ public static class ClassicCommand
         }
 
         var printed = 0;
+        var isFile = File.Exists(input);
 
-        if (File.Exists(input))
+        if (isFile)
         {
             if (RedguardRtxFile.IsRtxFile(input))
             {
                 RunRedguardText(input, filter, limit, ref printed);
+                WriteFooter(printed);
+                return;
             }
-            else
+
+            if (TryPrintFile(input, filter, limit, ref printed))
             {
-                PrintFile(input, filter, limit, ref printed);
+                WriteFooter(printed);
+                return;
             }
-
-            WriteFooter(printed);
-            return;
         }
-
-        if (!Directory.Exists(input))
+        else if (!Directory.Exists(input))
         {
             throw new FileNotFoundException($"Input not found: {input}", input);
         }
 
-        var (profile, root) = DetectInstall(Path.GetFullPath(input));
+        // A file that reaches this point has a name no single-file reader takes. A J2ME title is its JAR, so a file
+        // the locator detects as an install takes the route of the directory it unpacks to; any other is refused.
+        GameProfile profile;
+        string root;
+        if (isFile)
+        {
+            profile = PackagedInstall(input);
+            root = Path.GetFullPath(input);
+        }
+        else
+        {
+            (profile, root) = DetectInstall(Path.GetFullPath(input));
+        }
+
         AnsiConsole.MarkupLine("[bold cyan]{0}[/] — [grey]{1}[/]", profile.Game, Markup.Escape(root));
         AnsiConsole.WriteLine();
+
+        // The three games read below are read from loose files: an archive of one of them cannot take their route.
+        if (isFile && (profile.Game is BethesdaGame.Arena or BethesdaGame.Daggerfall or BethesdaGame.Redguard))
+        {
+            throw new NotSupportedException(
+                $"'classic text' reads {profile.Game} from its install directory, and '{Path.GetFileName(input)}' " +
+                "packages the install as one archive. Extract it and pass the directory.");
+        }
 
         switch (profile.Game)
         {
@@ -3116,11 +3138,16 @@ public static class ClassicCommand
                     source is "all" or "books", source is "all" or "quests", filter, limit, ref printed);
                 break;
             case BethesdaGame.Redguard:
+            {
+                // Redguard's loose root is the install root (an empty ClassicLooseRoot): joining it as a prefix
+                // gave "\ENGLISH.RTX", which Path.Combine takes as rooted, so the directory printed 0 entries.
+                var looseRoot = HostPath.ResolveDirectory(root, profile.ClassicLooseRoot);
                 RunRedguardText(
-                    HostPath.TryResolveExisting(root, profile.ClassicLooseRoot + "\\" + RedguardRtxFile.FileName)
-                    ?? HostPath.Combine(root, profile.ClassicLooseRoot + "\\" + RedguardRtxFile.FileName),
+                    HostPath.TryResolveExisting(looseRoot, RedguardRtxFile.FileName)
+                    ?? HostPath.Combine(looseRoot, RedguardRtxFile.FileName),
                     filter, limit, ref printed);
                 break;
+            }
             default:
                 throw new NotSupportedException(
                     $"'classic text' does not read {profile.Game} yet — its text formats land with its game vertical. " +
@@ -3155,37 +3182,70 @@ public static class ClassicCommand
             $"'{directory}' is not a recognizable classic game install (no profile's markers matched).");
     }
 
-    private static void PrintFile(string input, string? filter, int limit, ref int printed)
+    /// <summary>
+    ///     The install a single file is: a classic game packaged as one archive, which is how the J2ME titles ship
+    ///     (<see cref="ClassicGameLocator.DetectFromArchive" />). Any other file is one the command does not read.
+    /// </summary>
+    /// <param name="file">An existing file whose name no single-file reader takes.</param>
+    /// <returns>The game's profile.</returns>
+    /// <exception cref="NotSupportedException">The file is no install; the message says what is read.</exception>
+    private static GameProfile PackagedInstall(string file)
+    {
+        return ClassicGameLocator.DetectFromArchive(file) ??
+               throw new NotSupportedException(
+                   $"'classic text' does not read '{Path.GetFileName(file)}'. It reads a classic install directory " +
+                   "(Arena, Daggerfall, Redguard), a single TEMPLATE.DAT, CITYTXT, .INF, TEXT.RSC, BOKnnnnn.TXT, " +
+                   ".QRC or .QBN file, or a Redguard .RTX text database (found by its content under any name). " +
+                   "An Arena string table is read under those two names only.");
+    }
+
+    /// <summary>
+    ///     Prints a single file a reader takes by its name, in any case: an Arena <c>.INF</c>, or one of the two Arena
+    ///     string tables <c>TEMPLATE.DAT</c> and <c>CITYTXT</c> (the city greetings, same grammar); a Daggerfall
+    ///     <c>TEXT.RSC</c>, <c>BOKnnnnn.TXT</c>, <c>.QRC</c> or <c>.QBN</c>. The name decides and the content is never
+    ///     sniffed: a string table under another name is not read, because reading every unknown name as one is what
+    ///     printed a JAR's compressed bytes as text.
+    /// </summary>
+    /// <returns>False when no reader takes the name: nothing was read or printed.</returns>
+    private static bool TryPrintFile(string input, string? filter, int limit, ref int printed)
     {
         var name = Path.GetFileName(input);
-        var bytes = File.ReadAllBytes(input);
         if (name.EndsWith(".INF", StringComparison.OrdinalIgnoreCase))
         {
             // A loose .INF is plaintext, but one the user extracted from GLOBAL.BSA is not.
+            var bytes = File.ReadAllBytes(input);
             var inf = ArenaInfFile.Parse(bytes, name, ArenaInfFile.IsProbablyEncrypted(bytes));
             PrintInf(inf, filter, limit, ref printed);
         }
         else if (name.Equals(DaggerfallTextFile.FileName, StringComparison.OrdinalIgnoreCase))
         {
-            PrintTextRecords(DaggerfallTextFile.Parse(bytes), filter, limit, ref printed);
+            PrintTextRecords(DaggerfallTextFile.Parse(File.ReadAllBytes(input)), filter, limit, ref printed);
         }
         else if (DaggerfallBookFile.IsBookFileName(name))
         {
-            PrintBook(DaggerfallBookFile.Parse(bytes, name), filter, limit, ref printed);
+            PrintBook(DaggerfallBookFile.Parse(File.ReadAllBytes(input), name), filter, limit, ref printed);
         }
         else if (name.EndsWith(".QRC", StringComparison.OrdinalIgnoreCase))
         {
-            PrintQuest(DaggerfallQuestFile.Create(Path.GetFileNameWithoutExtension(name), bytes, null), filter,
-                ref printed);
+            PrintQuest(
+                DaggerfallQuestFile.Create(Path.GetFileNameWithoutExtension(name), File.ReadAllBytes(input), null),
+                filter, ref printed);
         }
         else if (name.EndsWith(".QBN", StringComparison.OrdinalIgnoreCase))
         {
             PrintQuestProgram(input, filter, ref printed);
         }
+        else if (name.Equals("TEMPLATE.DAT", StringComparison.OrdinalIgnoreCase) ||
+                 name.Equals("CITYTXT", StringComparison.OrdinalIgnoreCase))
+        {
+            PrintTemplate(ArenaTemplateDat.Parse(File.ReadAllBytes(input)), filter, limit, ref printed);
+        }
         else
         {
-            PrintTemplate(ArenaTemplateDat.Parse(bytes), filter, limit, ref printed);
+            return false;
         }
+
+        return true;
     }
 
     private static void RunArena(string root, bool wantTemplate, bool wantInf, string? filter, int limit,

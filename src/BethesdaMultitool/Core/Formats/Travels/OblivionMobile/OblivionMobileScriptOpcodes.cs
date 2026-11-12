@@ -1,31 +1,46 @@
 namespace BethesdaMultitool.Core.Formats.Travels.OblivionMobile;
 
 /// <summary>
-///     The instruction set of the Oblivion mobile (2006, J2ME) <c>.scr</c> byte-code — one row per
-///     opcode the interpreter has a case for, giving the mnemonic and the exact operand widths.
-///     Original RE (2026-09-05) from the 32 retail scripts; the widths are proven by tiling, the
-///     names are not (see <see cref="OblivionMobileOpcodeInfo.Observed" />).
+///     The instruction set of the Oblivion mobile J2ME <c>.scr</c> byte-code: one row per opcode
+///     an interpreter has a case for, giving the mnemonic and the exact operand widths. Original
+///     RE (2026-09-05) from the 32 English retail scripts, extended 2026-11-11 to the two China
+///     builds; the names are descriptive, not the engine's.
 ///     <para>
-///         Why the table carries opcodes that never occur: 61 of the 79 codes appear in the retail
-///         corpus, and the other 18 are dead only in *this* build. An operand-width table with
-///         holes cannot skip an instruction it has never seen, so the first script from another
-///         build that uses one would desync the decoder for the rest of the chunk and produce
-///         plausible-looking garbage rather than an error. Every row therefore has a width, and
-///         the rows nothing in the corpus reaches are flagged <c>Observed == false</c> — their
-///         widths are the interpreter's, not something measured here, so treat a decode that
-///         relies on one as unverified.
+///         The table is the union of the staged builds' interpreters, and the decoder does not know
+///         a script's build. The English (2006-7-14) and China 2007-9-20 switches run 0 to 78; the
+///         China 2007-9-10 switch runs 0 to 79. Every case 0 to 78 reads the same operands in the
+///         three interpreters, and the sprite sub-commands and the definition blocks are read by the
+///         same code (Read in their javap listings), so every width here is the interpreter's in
+///         all three builds, with two kinds of conditional second byte that the decoder always
+///         reads: 78 and 79 read it only when the slot holds an actor, and 14 only when its first
+///         byte is 0 to 4. Tiling (each chunk decoding exactly to the next label marker) is the
+///         Measured companion, not the basis: it cannot settle a single-use opcode.
 ///     </para>
 ///     <para>
-///         Opcodes 79 and above are rejected. The interpreter itself ignores them (no operands, no
-///         error), but a decoder cannot tell "a future opcode" from "we lost sync three
-///         instructions ago", and silently continuing is how a desync turns into wrong output
-///         instead of a thrown message naming the byte.
+///         Why the table carries opcodes that never occur: 65 of the 80 codes occur in the staged
+///         scripts (the English and China 2007-9-20 scripts use 61, the China 2007-9-10 scripts all
+///         65), and the other 15 are dead only in these builds. An operand-width table with holes
+///         cannot skip an instruction it has never seen, so the first script from another build
+///         that used one would desync the decoder for the rest of the chunk and produce
+///         plausible-looking garbage rather than an error. Every row therefore has a width, and the
+///         rows no staged script reaches are flagged <c>Observed == false</c> (see
+///         <see cref="OblivionMobileOpcodeInfo.Observed" />).
+///     </para>
+///     <para>
+///         Opcodes 80 and above are rejected. Every interpreter ignores them (no operands, no
+///         error), as the English and China 2007-9-20 ones ignore 79, but a decoder cannot tell "a
+///         future opcode" from "we lost sync three instructions ago", and silently continuing is
+///         how a desync turns into wrong output instead of a thrown message naming the byte.
 ///     </para>
 /// </summary>
 internal static class OblivionMobileScriptOpcodes
 {
-    /// <summary>Highest opcode with an interpreter case; 79 and up are ignored by the engine.</summary>
-    public const byte MaxOpcode = 78;
+    /// <summary>
+    ///     Highest opcode with a case in any staged build's interpreter. 79 has one only in the China
+    ///     2007-9-10 interpreter (the English and China 2007-9-20 switches end at 78 and ignore it);
+    ///     80 and up are ignored by every build.
+    /// </summary>
+    public const byte MaxOpcode = 79;
 
     /// <summary>Pops the call stack. Every retail chunk's last instruction is this one.</summary>
     public const byte Return = 2;
@@ -39,7 +54,10 @@ internal static class OblivionMobileScriptOpcodes
     /// <summary>Replaces the running script with another <c>.scr</c>.</summary>
     public const byte LoadScript = 29;
 
-    /// <summary>Selects the <c>lang_N.txt</c> overlay; the string operand is read and discarded.</summary>
+    /// <summary>
+    ///     Selects the <c>lang_N.txt</c> overlay; the string operand is read and discarded. The China
+    ///     2007-9-10 engine discards both operands (it has one text table and no overlay).
+    /// </summary>
     public const byte LoadLang = 56;
 
     /// <summary>Preloads a PNG. The most common instruction in the corpus by a wide margin (684).</summary>
@@ -65,8 +83,9 @@ internal static class OblivionMobileScriptOpcodes
     private static readonly byte[] SubCommandWidths = BuildSubCommandWidths();
 
     /// <summary>
-    ///     The row for <paramref name="opcode" />, or null when the interpreter has no case for it
-    ///     (79 and above). A caller that gets null must stop rather than assume no operands.
+    ///     The row for <paramref name="opcode" />, or null when no staged build's interpreter has a
+    ///     case for it (80 and above). A caller that gets null must stop rather than assume no
+    ///     operands.
     /// </summary>
     public static OblivionMobileOpcodeInfo? Find(byte opcode)
     {
@@ -104,11 +123,20 @@ internal static class OblivionMobileScriptOpcodes
     {
         var table = new OblivionMobileOpcodeInfo?[MaxOpcode + 1];
 
-        // Observed in the retail corpus: 61 opcodes, 3,844 instructions, widths proven by the
-        // fact that decoding every chunk lands exactly on the next label marker.
+        // Observed: a staged script decodes to each of these 65 opcodes, dead bytes included
+        // (English 61 opcodes over 3,844 instructions; China 2007-9-10 65 over 3,971). Every chunk
+        // decodes exactly to the next label marker.
         Add(table, 0, "ERR0", true);
         Add(table, 2, "RET", true);
         Add(table, 3, "SAY", true, Txt);
+
+        // China 2007-9-10 only, once: l12_12.scr byte 237 (05 01). The engine reads one byte and
+        // does nothing with it, in all three builds.
+        Add(table, 5, "OP5", true, U8);
+
+        // China 2007-9-10 only, in l04_4b.scr's five dead bytes (00 06 01 28 02), where 06 is the
+        // label byte of an orphaned marker. The engine reads one byte and drops it.
+        Add(table, 6, "OP6", true, U8);
         Add(table, 7, "SETFLAG39", true, U8);
         Add(table, 8, "LOADMAP", true, S8, S8);
         Add(table, 9, "NOP9", true, S8);
@@ -154,6 +182,9 @@ internal static class OblivionMobileScriptOpcodes
         Add(table, 60, "OP60", true);
         Add(table, 61, "STATE9", true);
         Add(table, 64, "SETCOLOR", true, U24);
+
+        // China 2007-9-10 only, once: end_16.scr byte 188 (41 00 18). The engine reads two bytes.
+        Add(table, 65, "OP65", true, Oid, U8);
         Add(table, 66, "OP66", true, Txt);
         Add(table, 67, "RESETACTOR", true, U8);
         Add(table, 68, "SOUND", true, U8, U16, U16);
@@ -168,13 +199,15 @@ internal static class OblivionMobileScriptOpcodes
         Add(table, 77, "STATE4", true);
         Add(table, 78, "OP78", true, Oid, U8);
 
-        // Unobserved: the interpreter has a case for each, but nothing in the 32 retail scripts
-        // reaches them. Widths carried so a script from another build still decodes; they are the
-        // one part of this table the fixture bytes do not prove.
+        // China 2007-9-10 interpreter only, once: end_16.scr byte 627 (4F 02 01). A slot byte, then
+        // a value byte the engine reads only when the slot holds an actor, as 78. 0, 1 or 2 operand
+        // bytes tile; only 2 decodes without the error opcode 1.
+        Add(table, 79, "OP79", true, Oid, U8);
+
+        // Unobserved: every interpreter has a case for each, but no staged script reaches them.
+        // Widths carried so a script from another build still decodes.
         Add(table, 1, "OP1", false);
         Add(table, 4, "OP4", false, U8, U8);
-        Add(table, 5, "OP5", false, U8);
-        Add(table, 6, "OP6", false, U8);
         Add(table, 13, "OP13", false, U8);
         Add(table, 14, "OP14", false, U8, Lab);
         Add(table, 28, "OP28", false, U8);
@@ -188,7 +221,6 @@ internal static class OblivionMobileScriptOpcodes
         Add(table, 57, "OP57", false);
         Add(table, 62, "OP62", false);
         Add(table, 63, "OP63", false);
-        Add(table, 65, "OP65", false, Oid, U8);
 
         return table;
     }
@@ -250,8 +282,13 @@ internal enum OblivionMobileOperandForm
 /// <param name="Code">The opcode byte.</param>
 /// <param name="Mnemonic">This decoder's name for it. Names are descriptive, not the engine's.</param>
 /// <param name="Observed">
-///     True when the retail corpus contains at least one of these. False means the width came from
-///     the interpreter's reader rather than from measured bytes.
+///     True when a script of a staged build decodes to this opcode, dead bytes included (65 rows:
+///     the English and China 2007-9-20 scripts use 61, the China 2007-9-10 scripts all 65). It says
+///     the opcode occurs, not that tiling proves its width: 79 tiles with 0, 1 or 2 operand bytes, 5
+///     with any width from 0 to 4, and 6 occurs only as a marker byte. Every width, flagged or not,
+///     is the interpreter's in all three builds. The engine reads the second byte of 78 and 79 only
+///     when the slot holds an actor, and the second byte of 14 only when the first is 0 to 4; the
+///     decoder always reads two.
 /// </param>
 /// <param name="Operands">Operand forms, in the order the bytes follow the opcode.</param>
 internal sealed record OblivionMobileOpcodeInfo(

@@ -197,6 +197,15 @@ internal static class ArchiveProbe
             return new VanBurenGrpBackend(path);
         }
 
+        // An empty file is no archive, and no probe above claims one. Say so here, ahead of the fallback, whose
+        // parser reports its first read running past the end of the stream. The exception type is the one that read
+        // threw, so a caller that catches it still does.
+        var file = new FileInfo(path);
+        if (file.Exists && file.Length == 0)
+        {
+            throw new EndOfStreamException($"'{file.Name}' is empty (0 bytes): there is no archive to read.");
+        }
+
         // Fallback: the historical behavior — hand the file to the BSA extractor, whose parser
         // owns the informative "not a BSA" failure for genuinely unrecognized content.
         return new BsaBackend(new BsaExtractor(path));

@@ -50,7 +50,7 @@ internal static class BsaConvertCommand
             var skipNif = parseResult.GetValue(noNifOption);
             var noCompress = parseResult.GetValue(noCompressOption);
             var verbose = parseResult.GetValue(verboseOption);
-            await RunConvertAsync(input, output, !skipDdx, !skipXma, !skipNif, !noCompress, verbose,
+            return await RunConvertAsync(input, output, !skipDdx, !skipXma, !skipNif, !noCompress, verbose,
                 cancellationToken);
         });
 
@@ -73,7 +73,7 @@ internal static class BsaConvertCommand
         return $"[yellow]Unavailable{reason}[/]";
     }
 
-    private static async Task RunConvertAsync(
+    private static async Task<int> RunConvertAsync(
         string input,
         string output,
         bool convertDdx,
@@ -85,8 +85,7 @@ internal static class BsaConvertCommand
     {
         if (!File.Exists(input))
         {
-            AnsiConsole.MarkupLine("[red]Error:[/] File not found: {0}", input);
-            return;
+            return ArchiveCommand.Fail("File not found: " + input);
         }
 
         if (Ba2Parser.IsBa2File(input))
@@ -94,7 +93,7 @@ internal static class BsaConvertCommand
             AnsiConsole.MarkupLine(
                 "[yellow]Note:[/] '{0}' is a BA2 (PC) archive. convert applies only to BSA (Xbox 360) " +
                 "archives; BA2 is already a PC format with no equivalent operation.", Path.GetFileName(input));
-            return;
+            return 0;
         }
 
         // If output is a directory (or has no extension), auto-generate the BSA filename
@@ -175,7 +174,8 @@ internal static class BsaConvertCommand
                 AnsiConsole.MarkupLine("  [red]Failed: {0:N0} files[/]", extractFailed);
                 foreach (var f in extractResults.Where(r => !r.Success).Take(5))
                 {
-                    AnsiConsole.MarkupLine("    [red]{0}: {1}[/]", f.SourcePath, f.Error ?? "Unknown");
+                    AnsiConsole.MarkupLine("    [red]{0}: {1}[/]", Markup.Escape(f.SourcePath),
+                        Markup.Escape(f.Error ?? "Unknown"));
                 }
             }
 
@@ -291,14 +291,17 @@ internal static class BsaConvertCommand
         catch (OperationCanceledException)
         {
             AnsiConsole.MarkupLine("[yellow]Conversion canceled.[/]");
+            return 130;
         }
         catch (Exception ex)
         {
-            AnsiConsole.MarkupLine("[red]Error during conversion:[/] {0}", ex.Message);
+            var exitCode = ArchiveCommand.Fail(ex.Message, "Error during conversion:");
             if (verbose)
             {
                 AnsiConsole.WriteException(ex);
             }
+
+            return exitCode;
         }
         finally
         {
@@ -314,6 +317,8 @@ internal static class BsaConvertCommand
                 }
             }
         }
+
+        return 0;
     }
 
     /// <summary>

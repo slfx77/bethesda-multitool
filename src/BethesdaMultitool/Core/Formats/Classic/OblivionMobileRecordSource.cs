@@ -15,11 +15,17 @@ namespace BethesdaMultitool.Core.Formats.Classic;
 ///     <list type="table">
 ///         <item>
 ///             <term><c>OMAP</c> (0x4C)</term>
-///             <description>one per <c>.jtm</c> level stem — 17 on retail.</description>
+///             <description>
+///                 one per <c>.jtm</c> level stem: 17 in the English and China 2007-9-20 builds, 18 in the
+///                 China 2007-9-10 build.
+///             </description>
 ///         </item>
 ///         <item>
 ///             <term><c>OATL</c> (0x4C)</term>
-///             <description>one per <c>.cml</c> tile atlas — 21 on retail.</description>
+///             <description>
+///                 one per <c>.cml</c> tile atlas: 21 in the English and China 2007-9-20 builds, 31 in the
+///                 China 2007-9-10 build.
+///             </description>
 ///         </item>
 ///         <item>
 ///             <term><c>OMSC</c> (0x4D)</term>
@@ -27,7 +33,10 @@ namespace BethesdaMultitool.Core.Formats.Classic;
 ///         </item>
 ///         <item>
 ///             <term><c>OMTX</c> (0x4E)</term>
-///             <description>one per <c>lang_N.txt</c> record — 546 on retail.</description>
+///             <description>
+///                 one per text table record: 546 in the English and China 2007-9-20 builds, 574 in the
+///                 China 2007-9-10 build.
+///             </description>
 ///         </item>
 ///     </list>
 ///     <para>
@@ -52,14 +61,20 @@ namespace BethesdaMultitool.Core.Formats.Classic;
 ///         names its atlas; the <c>.scr</c> scripts do, as a <c>LOADMAP</c> pair. So the scripts are
 ///         parsed first and the map records read their atlas, primary sheet and naming scripts out
 ///         of that index — <c>l04_1</c> draws with <c>l01_1.cml</c>, <c>l06_1</c> with
-///         <c>l03_l3.cml</c>, <c>l10_1</c> with <c>l02_l2.cml</c>. <c>l01_r.jtm</c> is an orphan no
-///         script mentions and is recorded as <see cref="Unreferenced" /> rather than guessed at.
+///         <c>l03_l3.cml</c>, <c>l10_1</c> with <c>l02_l2.cml</c>. In the English and China 2007-9-20
+///         builds <c>l01_r.jtm</c> is an orphan no script mentions and is recorded as
+///         <see cref="Unreferenced" /> rather than guessed at; the China 2007-9-10 scripts load it with
+///         <c>l01_1.cml</c> (<c>l04_4r.scr</c>), so that build has no unreferenced map.
 ///     </para>
 ///     <para>
-///         <b>English text.</b> A script's lang ids resolve through <c>lang_0.txt</c> first and then
-///         the overlay in force, which is a property of the LOADSCR chain and not of the file: 12 of
-///         the 32 scripts carry no <c>LOADLANG</c> and inherit their parent's overlay. The walk from
-///         the two roots reaches all 32 and the answer is unique.
+///         <b>Text.</b> Each build's loader opens one family of text tables: <c>lang_N.txt</c>
+///         (English, 2006-7-14), <c>lang_N.dat</c> (China 2007-9-20) or the single <c>lang.dat</c>
+///         (China 2007-9-10). In the first two a script's lang ids resolve through table 0 first and
+///         then the overlay in force, which is a property of the LOADSCR chain and not of the file:
+///         12 of the 32 scripts carry no <c>LOADLANG</c> and inherit their parent's overlay. The walk
+///         from the two roots reaches all 32 and the answer is unique. The China 2007-9-10 engine
+///         answers an id by the record's position in its one table and discards LOADLANG's operands,
+///         so no overlay is ever in force there.
 ///     </para>
 /// </summary>
 internal static class OblivionMobileRecordSource
@@ -88,10 +103,16 @@ internal static class OblivionMobileRecordSource
     /// <summary>The record signature used for a <c>.scr</c> script.</summary>
     public const string ScriptRecordType = "OMSC";
 
-    /// <summary>The record signature used for one <c>lang_N.txt</c> record.</summary>
+    /// <summary>
+    ///     The record signature used for one text table record (<c>lang_N.txt</c>, <c>lang_N.dat</c> or
+    ///     <c>lang.dat</c>).
+    /// </summary>
     public const string TextRecordType = "OMTX";
 
-    /// <summary>Placeholder for a map no script draws (retail: <c>l01_r.jtm</c> alone).</summary>
+    /// <summary>
+    ///     Placeholder for a map no script draws (<c>l01_r.jtm</c> alone in the English and China 2007-9-20 builds;
+    ///     none in the China 2007-9-10 build).
+    /// </summary>
     public const string Unreferenced = "(unreferenced)";
 
     /// <summary>Name-hash width inside the geometry domain, below the family tag bit.</summary>
@@ -112,7 +133,7 @@ internal static class OblivionMobileRecordSource
     /// <summary>Byte offset of the IHDR width; height follows it.</summary>
     private const int PngWidthOffset = 16;
 
-    /// <summary>Read cap for one sheet: the largest retail PNG is <c>ts5.png</c> at 6,633 bytes.</summary>
+    /// <summary>Read cap for one sheet: the largest staged PNG is China 2007-9-10's <c>5.png</c> at 11,325 bytes.</summary>
     private const long MaximumSheetBytes = 1 << 20;
 
     /// <summary>The two scripts nothing LOADSCRs — where the overlay walk starts.</summary>
@@ -135,8 +156,8 @@ internal static class OblivionMobileRecordSource
     /// <summary>
     ///     Reads the mounted install and appends every synthesized record. A family whose files are
     ///     absent simply contributes nothing — the analyzer runs on whatever the install ships, and
-    ///     this JAR is itself a trimmed repack (it is missing <c>/4.png</c>, <c>/lang.cml</c>,
-    ///     <c>/oh_font.cml</c> and <c>/finale.png</c>), so a short collection must still browse.
+    ///     every staged JAR names resources it does not ship (<c>/4.png</c> in each build's
+    ///     <c>startup.cml</c>), so a short collection must still browse.
     /// </summary>
     public static void Populate(IGameFileSystem install, RecordCollection records,
         CancellationToken cancellationToken = default)
@@ -227,22 +248,48 @@ internal static class OblivionMobileRecordSource
     }
 
     /// <summary>
-    ///     The <c>lang_N.txt</c> tables, ascending by index. A <c>.txt</c> whose name carries no
-    ///     index (<c>start.txt</c>, <c>copywrite.txt</c>) is not an overlay and is skipped: it has
-    ///     no place in the <c>overlay * 1024 + id</c> key.
+    ///     The text tables of the one family the build's loader opens, ascending by index, in the
+    ///     order of the profile's third install marker: the <c>lang_N.txt</c> tables (English), else
+    ///     the <c>lang_N.dat</c> tables (China 2007-9-20), else the single <c>lang.dat</c> (China
+    ///     2007-9-10). An install with any <c>lang_N.txt</c> reads exactly as before.
     /// </summary>
     private static List<OblivionMobileLang> ReadLangTables(
         IGameFileSystem install, Dictionary<string, string> assets, CancellationToken cancellationToken)
     {
+        var tables = ReadNumberedLangTables(install, assets, ".txt", false, cancellationToken);
+        if (tables.Count == 0)
+        {
+            tables = ReadNumberedLangTables(install, assets, ".dat", true, cancellationToken);
+        }
+
+        if (tables.Count == 0
+            && assets.TryGetValue(OblivionMobileLang.SingleTableFileName, out var path)
+            && install.TryReadAllBytes(path) is { } bytes)
+        {
+            tables.Add(OblivionMobileLang.ParseBinary(bytes, FileNameOf(path)));
+        }
+
+        return tables;
+    }
+
+    /// <summary>
+    ///     The <c>lang_N</c> tables with <paramref name="extension" />, ascending by index. A file
+    ///     whose name carries no index (<c>start.txt</c>, <c>copywrite.txt</c>) is not an overlay and
+    ///     is skipped: it has no place in the <c>overlay * 1024 + id</c> key.
+    /// </summary>
+    private static List<OblivionMobileLang> ReadNumberedLangTables(
+        IGameFileSystem install, Dictionary<string, string> assets, string extension, bool binary,
+        CancellationToken cancellationToken)
+    {
         var tables = new List<OblivionMobileLang>();
-        foreach (var (name, bytes) in ReadFamily(install, assets, ".txt", cancellationToken))
+        foreach (var (name, bytes) in ReadFamily(install, assets, extension, cancellationToken))
         {
             if (!name.StartsWith("lang_", StringComparison.OrdinalIgnoreCase))
             {
                 continue;
             }
 
-            var table = OblivionMobileLang.Parse(bytes, name);
+            var table = binary ? OblivionMobileLang.ParseBinary(bytes, name) : OblivionMobileLang.Parse(bytes, name);
             if (table.Index >= 0)
             {
                 tables.Add(table);
@@ -473,6 +520,18 @@ internal static class OblivionMobileRecordSource
             ["DrawnMaps"] = drawnMaps is { Count: > 0 } ? string.Join(", ", drawnMaps) : Unreferenced
         };
 
+        // Only a China 2007-9-10 atlas repeats an id (the first definition wins) or carries palette
+        // pairs (kept raw, not applied), so no English or China 2007-9-20 record gains these keys.
+        if (atlas.RepeatedTileIds.Count > 0)
+        {
+            fields["RepeatedTileIds"] = string.Join(", ", atlas.RepeatedTileIds);
+        }
+
+        if (atlas.PairCount > 0)
+        {
+            fields["PalettePairs"] = atlas.PairCount;
+        }
+
         return new GenericEsmRecord
         {
             FormId = ClassicFormIdScheme.Compose(
@@ -547,9 +606,18 @@ internal static class OblivionMobileRecordSource
         var byIndex = langs.ToDictionary(t => t.Index);
         byIndex.TryGetValue(0, out var baseTable);
 
+        // The China 2007-9-10 engine reads LOADLANG's operands and discards them: its one lang.dat
+        // answers every id by position and no overlay is ever in force.
+        var singleTable = baseTable is { LookupByPosition: true };
+
         foreach (var (name, size, script) in scripts)
         {
-            overlays.TryGetValue(name, out var inForce);
+            int? inForce = null;
+            if (!singleTable)
+            {
+                overlays.TryGetValue(name, out inForce);
+            }
+
             var overlay = inForce is { } index && byIndex.TryGetValue(index, out var table) ? table : null;
             yield return BuildScriptRecord(name, size, script, inForce, baseTable, overlay);
         }
@@ -597,8 +665,9 @@ internal static class OblivionMobileRecordSource
     }
 
     /// <summary>
-    ///     One field per referenced lang id, carrying the English text the game would show. Lookup
-    ///     is lang_0 first and then the overlay in force, which is the engine's own order.
+    ///     One field per referenced lang id, carrying the text the game would show (English or
+    ///     Chinese, by build). Lookup is lang_0 first and then the overlay in force, which is the
+    ///     engine's own order; the China 2007-9-10 build has one table and no overlay.
     /// </summary>
     private static void AddResolvedText(
         Dictionary<string, object?> fields,
@@ -693,8 +762,9 @@ internal static class OblivionMobileRecordSource
                 + $"{TextIdsPerOverlay} ids the overlay * {TextIdsPerOverlay} + id record key reserves per overlay.");
         }
 
-        // The 9 ids an overlay shares with lang_0 carry byte-identical text, so this is a flag on a
-        // duplicate rather than a conflict between two readings of the same id.
+        // An overlay record whose id lang_0 also holds is flagged when the two texts are identical
+        // (9 of 9 in the English build, 7 of 9 in China 2007-9-20). The other two, lang_8 id 366 and
+        // lang_10 id 365 of China 2007-9-20, are never shown: the engine answers from lang_0 first.
         var duplicate = table.Index != 0
                         && baseTable?.Find(entry.Id) is { } shared
                         && string.Equals(shared, entry.Text, StringComparison.Ordinal);
@@ -709,6 +779,13 @@ internal static class OblivionMobileRecordSource
             ["Offset"] = entry.Offset,
             ["DuplicatesBaseTable"] = duplicate
         };
+
+        // Only the China 2007-9-10 lang.dat stores an id other than the one looked up (its record
+        // position): keep what the file stores beside it.
+        if (entry.StoredId != entry.Id)
+        {
+            fields["StoredId"] = entry.StoredId;
+        }
 
         var index = (uint)(table.Index * TextIdsPerOverlay + entry.Id);
         return new GenericEsmRecord

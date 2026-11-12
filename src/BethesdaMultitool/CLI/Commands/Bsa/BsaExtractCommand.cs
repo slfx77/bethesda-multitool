@@ -55,19 +55,18 @@ internal static class BsaExtractCommand
             var overwrite = parseResult.GetValue(overwriteOption);
             var convert = parseResult.GetValue(convertOption);
             var verbose = parseResult.GetValue(verboseOption);
-            await RunExtractAsync(input, output, filter, folder, overwrite, convert, verbose);
+            return await RunExtractAsync(input, output, filter, folder, overwrite, convert, verbose);
         });
 
         return command;
     }
 
-    private static async Task RunExtractAsync(string input, string output, string? filter, string? folder,
+    private static async Task<int> RunExtractAsync(string input, string output, string? filter, string? folder,
         bool overwrite, bool convert = false, bool verbose = false)
     {
         if (!File.Exists(input))
         {
-            AnsiConsole.MarkupLine("[red]Error:[/] File not found: {0}", input);
-            return;
+            return ArchiveCommand.Fail("File not found: " + input);
         }
 
         try
@@ -87,14 +86,15 @@ internal static class BsaExtractCommand
             if (entries.Count == 0)
             {
                 AnsiConsole.MarkupLine("[yellow]No files match the filter criteria.[/]");
-                return;
+                return 0;
             }
 
             Directory.CreateDirectory(output);
 
+            int failed;
             if (reader.AsBsaExtractor is { } bsaExtractor)
             {
-                await RunBsaExtractAsync(bsaExtractor, entries, output, overwrite, convert, verbose);
+                failed = await RunBsaExtractAsync(bsaExtractor, entries, output, overwrite, convert, verbose);
             }
             else
             {
@@ -104,12 +104,14 @@ internal static class BsaExtractCommand
                         "[yellow]Note:[/] --convert is ignored for BA2 (already a PC format); extracting as-is.");
                 }
 
-                await RunGenericExtractAsync(reader, entries, output, overwrite);
+                failed = await RunGenericExtractAsync(reader, entries, output, overwrite);
             }
+
+            return failed > 0 ? 1 : 0;
         }
         catch (Exception ex)
         {
-            AnsiConsole.MarkupLine("[red]Error:[/] {0}", ex.Message);
+            return ArchiveCommand.Fail(ex.Message);
         }
     }
 
@@ -151,8 +153,11 @@ internal static class BsaExtractCommand
         };
     }
 
-    /// <summary>BSA extraction: preserves the tuned converter path (per-file XMA/NIF + batch DDX).</summary>
-    private static async Task RunBsaExtractAsync(BsaExtractor extractor, List<ArchiveEntry> entries,
+    /// <summary>
+    ///     BSA extraction: preserves the tuned converter path (per-file XMA/NIF + batch DDX). Returns the number of
+    ///     files that failed.
+    /// </summary>
+    private static async Task<int> RunBsaExtractAsync(BsaExtractor extractor, List<ArchiveEntry> entries,
         string output, bool overwrite, bool convert, bool verbose)
     {
         var ddxBatchAvailable = false;
@@ -269,14 +274,18 @@ internal static class BsaExtractCommand
 
             foreach (var failure in results.Where(r => !r.Success).Take(10))
             {
-                AnsiConsole.MarkupLine("  [red]•[/] {0}: {1}", failure.SourcePath,
-                    failure.Error ?? "Unknown error");
+                AnsiConsole.MarkupLine("  [red]•[/] {0}: {1}", Markup.Escape(failure.SourcePath),
+                    Markup.Escape(failure.Error ?? "Unknown error"));
             }
         }
+
+        return failed;
     }
 
-    /// <summary>BA2 (and any non-converting) extraction via the unified reader.</summary>
-    private static async Task RunGenericExtractAsync(ArchiveHandle reader, List<ArchiveEntry> entries,
+    /// <summary>
+    ///     BA2 (and any non-converting) extraction via the unified reader. Returns the number of files that failed.
+    /// </summary>
+    private static async Task<int> RunGenericExtractAsync(ArchiveHandle reader, List<ArchiveEntry> entries,
         string output, bool overwrite)
     {
         var extracted = 0;
@@ -337,7 +346,8 @@ internal static class BsaExtractCommand
         AnsiConsole.WriteLine();
         foreach (var failure in failures)
         {
-            AnsiConsole.MarkupLine("[red]Failed:[/] {0} ({1})", failure.Path, failure.Error);
+            AnsiConsole.MarkupLine("[red]Failed:[/] {0} ({1})", Markup.Escape(failure.Path),
+                Markup.Escape(failure.Error));
         }
 
         AnsiConsole.MarkupLine("[green]✓ Extracted:[/] {0:N0} files ({1})", extracted,
@@ -346,5 +356,7 @@ internal static class BsaExtractCommand
         {
             AnsiConsole.MarkupLine("[red]✗ Failed:[/] {0:N0} files", failed);
         }
+
+        return failed;
     }
 }

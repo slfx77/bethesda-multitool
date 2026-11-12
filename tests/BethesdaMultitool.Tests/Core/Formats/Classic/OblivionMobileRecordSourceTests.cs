@@ -32,6 +32,18 @@ public sealed class OblivionMobileRecordSourceTests : IDisposable
 
     private const string CollidingStemB = "d0u";
 
+    /// <summary>The <c>File</c> of each text record of the two-table binary install, in record order.</summary>
+    private static readonly string[] BinaryTableFiles = ["lang_0.dat", "lang_0.dat", "lang_3.dat", "lang_3.dat"];
+
+    /// <summary>The text records of the single <c>lang.dat</c> install: keyed by 1-based record position.</summary>
+    private static readonly string[] SingleTableEditorIds = ["Lang0_1", "Lang0_2"];
+
+    /// <summary>The ids the single <c>lang.dat</c> install stores, which its engine never reads.</summary>
+    private static readonly int[] SingleTableStoredIds = [0, 5];
+
+    /// <summary>The first text byte of each record of the single <c>lang.dat</c> install.</summary>
+    private static readonly int[] SingleTableOffsets = [6, 15];
+
     private readonly List<string> _roots = [];
 
     public void Dispose()
@@ -296,6 +308,184 @@ public sealed class OblivionMobileRecordSourceTests : IDisposable
         Assert.Contains("2000", error.Message, StringComparison.Ordinal);
     }
 
+    /// <summary>
+    ///     A China 2007-9-20 install carries <c>lang_N.dat</c> tables instead of <c>lang_N.txt</c>:
+    ///     they are read, keyed by their stored ids and walked with the same overlay rule. Near miss:
+    ///     a source that still reads only <c>.txt</c> gives no text record and "(unresolved)".
+    /// </summary>
+    [Fact]
+    public void BinaryLangTables_AreReadWhenTheInstallHasNoTextTable()
+    {
+        var root = BuildInstall();
+        File.Delete(Path.Combine(root, "lang_0.txt"));
+        File.Delete(Path.Combine(root, "lang_3.txt"));
+        File.WriteAllBytes(Path.Combine(root, "lang_0.dat"), LangBinaryBytes((7, "Loading"), (9, "Exit")));
+        File.WriteAllBytes(Path.Combine(root, "lang_3.dat"), LangBinaryBytes((7, "Loading"), (42, "Overlay line")));
+
+        var records = Populate(root);
+        var text = records.GenericRecords
+            .Where(r => r.RecordType == OblivionMobileRecordSource.TextRecordType)
+            .ToList();
+
+        Assert.Equal(BinaryTableFiles, text.Select(r => Field<string>(r, "File")));
+        Assert.All(text, r => Assert.False(r.Fields.ContainsKey("StoredId")));
+
+        var byFormId = text.ToDictionary(r => r.FormId);
+        var overlayLine = byFormId[ClassicFormIdScheme.Compose(
+            OblivionMobileRecordSource.TextDomain, 3 * OblivionMobileRecordSource.TextIdsPerOverlay + 42)];
+        Assert.Equal("Overlay line", Field<string>(overlayLine, "Text"));
+        Assert.Equal(17, Field<int>(overlayLine, "Offset"));
+        Assert.False(Field<bool>(overlayLine, "DuplicatesBaseTable"));
+
+        var overlaySeven = byFormId[ClassicFormIdScheme.Compose(
+            OblivionMobileRecordSource.TextDomain, 3 * OblivionMobileRecordSource.TextIdsPerOverlay + 7)];
+        Assert.True(Field<bool>(overlaySeven, "DuplicatesBaseTable"));
+
+        var child = records.GenericRecords.Single(r =>
+            r.RecordType == OblivionMobileRecordSource.ScriptRecordType && r.EditorId == "child");
+        Assert.Equal("Overlay line", Field<string>(child, "Lang42"));
+        Assert.Equal("3", Field<string>(child, "OverlayInForce"));
+    }
+
+    /// <summary>
+    ///     The China 2007-9-20 getter answers from table 0 first and only then from the overlay in
+    ///     force, so an overlay text under an id table 0 also holds is never shown (as with
+    ///     <c>lang_8.dat</c> id 366 and <c>lang_10.dat</c> id 365 on retail). Near miss: asking the
+    ///     overlay first gives <c>Lang11</c> "Shadowed".
+    /// </summary>
+    [Fact]
+    public void BinaryLangTables_AnswerFromTheBaseTableBeforeTheOverlay()
+    {
+        var root = BuildInstall();
+        File.Delete(Path.Combine(root, "lang_0.txt"));
+        File.Delete(Path.Combine(root, "lang_3.txt"));
+        File.WriteAllBytes(Path.Combine(root, "child.scr"), ScriptBytes([.. Message(11), .. Message(42), .. Return()]));
+        File.WriteAllBytes(Path.Combine(root, "lang_0.dat"), LangBinaryBytes((7, "Loading"), (11, "Base")));
+        File.WriteAllBytes(Path.Combine(root, "lang_3.dat"), LangBinaryBytes((11, "Shadowed"), (42, "Overlay line")));
+
+        var records = Populate(root);
+
+        var child = records.GenericRecords.Single(r =>
+            r.RecordType == OblivionMobileRecordSource.ScriptRecordType && r.EditorId == "child");
+        Assert.Equal("3", Field<string>(child, "OverlayInForce"));
+        Assert.Equal("Base", Field<string>(child, "Lang11"));
+        Assert.Equal("Overlay line", Field<string>(child, "Lang42"));
+        Assert.Equal(0, Field<int>(child, "UnresolvedLangIds"));
+
+        var shadowed = records.GenericRecords.Single(r =>
+            r.FormId == ClassicFormIdScheme.Compose(
+                OblivionMobileRecordSource.TextDomain, 3 * OblivionMobileRecordSource.TextIdsPerOverlay + 11));
+        Assert.Equal("Shadowed", Field<string>(shadowed, "Text"));
+        Assert.False(Field<bool>(shadowed, "DuplicatesBaseTable"));
+    }
+
+    /// <summary>
+    ///     Each build's loader opens one family, so the source reads one: any <c>lang_N.txt</c>
+    ///     wins over the binary tables. Near miss: reading every family hands the script records
+    ///     three tables of index 0, and keying them by index throws.
+    /// </summary>
+    [Fact]
+    public void TextTablesWin_WhenAnInstallCarriesMoreThanOneFamily()
+    {
+        var root = BuildInstall();
+        File.WriteAllBytes(Path.Combine(root, "lang_0.dat"), LangBinaryBytes((7, "Binary")));
+        File.WriteAllBytes(Path.Combine(root, "lang.dat"), LangBinaryBytes((0, "Single")));
+
+        var text = Populate(root).GenericRecords
+            .Where(r => r.RecordType == OblivionMobileRecordSource.TextRecordType)
+            .ToList();
+
+        Assert.Equal(4, text.Count);
+        Assert.All(text, r => Assert.EndsWith(".txt", Field<string>(r, "File"), StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    ///     The China 2007-9-10 install: one <c>lang.dat</c> keyed by record position, and no overlay
+    ///     in force even where a script carries LOADLANG (that engine discards its operands). Near
+    ///     misses: keyed by stored id, <c>Lang2</c> is "(unresolved)" and a record <c>Lang0_5</c>
+    ///     appears; with the overlay walk left on, startup's overlay in force is "3".
+    /// </summary>
+    [Fact]
+    public void SingleLangDat_IsOneTableKeyedByPosition_WithNoOverlayInForce()
+    {
+        var root = BuildInstall();
+        File.Delete(Path.Combine(root, "lang_0.txt"));
+        File.Delete(Path.Combine(root, "lang_3.txt"));
+        File.WriteAllBytes(Path.Combine(root, "child.scr"), ScriptBytes([.. Message(2), .. Return()]));
+        File.WriteAllBytes(Path.Combine(root, "lang.dat"), LangBinaryBytes((0, "First"), (5, "Second")));
+
+        var records = Populate(root);
+        var text = records.GenericRecords
+            .Where(r => r.RecordType == OblivionMobileRecordSource.TextRecordType)
+            .ToList();
+
+        Assert.Equal(2, text.Count);
+        Assert.Equal(SingleTableEditorIds, text.Select(r => r.EditorId!));
+        Assert.Equal(
+            new[]
+            {
+                ClassicFormIdScheme.Compose(OblivionMobileRecordSource.TextDomain, 1),
+                ClassicFormIdScheme.Compose(OblivionMobileRecordSource.TextDomain, 2)
+            },
+            text.Select(r => r.FormId));
+        Assert.Equal(SingleTableStoredIds, text.Select(r => Field<int>(r, "StoredId")));
+        Assert.Equal(SingleTableOffsets, text.Select(r => Field<int>(r, "Offset")));
+        Assert.All(text, r => Assert.Equal("lang.dat", Field<string>(r, "File")));
+        Assert.All(text, r => Assert.Equal(0, Field<int>(r, "Overlay")));
+
+        var scripts = records.GenericRecords
+            .Where(r => r.RecordType == OblivionMobileRecordSource.ScriptRecordType)
+            .ToDictionary(r => r.EditorId!, StringComparer.Ordinal);
+
+        var child = scripts["child"];
+        Assert.Equal("Second", Field<string>(child, "Lang2"));
+        Assert.Equal(0, Field<int>(child, "UnresolvedLangIds"));
+        Assert.Equal("(none)", Field<string>(child, "OverlayInForce"));
+
+        var startup = scripts["startup"];
+        Assert.Equal("3", Field<string>(startup, "OverlayIndex"));
+        Assert.Equal("(none)", Field<string>(startup, "OverlayInForce"));
+    }
+
+    /// <summary>
+    ///     An atlas record names its repeated ids and counts its palette pairs only when it has
+    ///     some, so no English or China 2007-9-20 record changes. Near miss: unconditional fields
+    ///     change every English atlas record (the first half fails).
+    /// </summary>
+    [Fact]
+    public void AtlasRecord_NamesRepeatedIdsAndPalettePairs_OnlyWhenTheAtlasHasThem()
+    {
+        var plain = Single(Populate(BuildInstall()), OblivionMobileRecordSource.AtlasRecordType);
+
+        Assert.False(plain.Fields.ContainsKey("RepeatedTileIds"));
+        Assert.False(plain.Fields.ContainsKey("PalettePairs"));
+
+        var root = BuildInstall();
+        var name = Encoding.ASCII.GetBytes("/sheet.png");
+        byte[] atlas =
+        [
+            0x00,
+            0x01, (byte)name.Length, .. name, 0x00, 0x00,
+            0x02, 0x10, 0x20, 0x30, 0x40, 0x50, 0x60, 0x11, 0x21, 0x31, 0x41, 0x51, 0x61,
+            0x02,
+            0x02, 0x04, 0x05, 0x00, 0x01, 0x01, 0xE0, 0x00, 0x00, 0x00, 0x00, 0x04, 0x04,
+            0x02, 0x04, 0x05, 0x00, 0x01, 0x01, 0xE0, 0x00, 0x04, 0x00, 0x00, 0x04, 0x04
+        ];
+        File.WriteAllBytes(Path.Combine(root, "demo.cml"), atlas);
+
+        var records = Populate(root);
+        var repeated = Single(records, OblivionMobileRecordSource.AtlasRecordType);
+
+        Assert.Equal(2, Field<int>(repeated, "Sprites"));
+        Assert.Equal(2, Field<int>(repeated, "Frames"));
+        Assert.Equal(1, Field<int>(repeated, "DistinctTileIds"));
+        Assert.Equal("5", Field<string>(repeated, "TileIds"));
+        Assert.Equal("5", Field<string>(repeated, "RepeatedTileIds"));
+        Assert.Equal(2, Field<int>(repeated, "PalettePairs"));
+        Assert.Equal(0, Field<int>(repeated, "OutOfBoundsFrames"));
+        Assert.Equal(0, Field<int>(Single(records, OblivionMobileRecordSource.TileMapRecordType), "UnresolvedTileIds"));
+    }
+
     private static int Count(RecordCollection records, string recordType)
     {
         return records.GenericRecords.Count(r => r.RecordType == recordType);
@@ -447,6 +637,23 @@ public sealed class OblivionMobileRecordSourceTests : IDisposable
     private static byte[] LangBytes(params (string Id, string Text)[] entries)
     {
         return Encoding.ASCII.GetBytes(string.Join("\r\n", entries.Select(e => $"{e.Id} {e.Text}|")));
+    }
+
+    /// <summary>
+    ///     A China binary text table: a big-endian u16 count, then per record the big-endian s16 id,
+    ///     the big-endian u16 byte length and the ASCII text.
+    /// </summary>
+    private static byte[] LangBinaryBytes(params (short Id, string Text)[] entries)
+    {
+        var bytes = new List<byte> { (byte)(entries.Length >> 8), (byte)entries.Length };
+        foreach (var (id, text) in entries)
+        {
+            var encoded = Encoding.ASCII.GetBytes(text);
+            bytes.AddRange([(byte)(id >> 8), (byte)id, (byte)(encoded.Length >> 8), (byte)encoded.Length]);
+            bytes.AddRange(encoded);
+        }
+
+        return [.. bytes];
     }
 }
 
