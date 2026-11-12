@@ -446,6 +446,10 @@ internal static class NifGeometryExtractor
             var legacyEmissiveSource = NifLegacyEmissiveSource.None;
             var starfieldColorPolicy = default(StarfieldMaterialColorPolicy);
             var starfieldAlphaPolicy = default(StarfieldMaterialAlphaPolicy);
+            // SF-LAYERS Part B (item 9): the material's CE2 layer stack and whether its base layer scrolls, resolved
+            // beside the Starfield policies below and decided after the scroll block (B1).
+            StarfieldLayerStack? starfieldLayerStack = null;
+            var starfieldBaseUvAnimated = false;
             // Default true: in practice, both hair and environment NIFs ship with BSShaderFlags2
             // bit 5 (Vertex_Colors) cleared, yet the engine applies vertex colors when present
             // (e.g., rust shading on nv_prospectorsaloon's metal sheets). Treat the flag as
@@ -768,6 +772,11 @@ internal static class NifGeometryExtractor
                     starfieldAlphaPolicy = textureResolver.ResolveStarfieldAlphaPolicy(materialPath);
                     var materialAnimation =
                         textureResolver.ResolveStarfieldBaseLayerUvAnimation(materialPath);
+                    // SF-LAYERS Part B (item 9): the stack through the selected-source database (item 5), and B1 d's
+                    // base fact: the base layer's UV-offset loop resolved with a nonzero velocity.
+                    starfieldLayerStack = textureResolver.ResolveStarfieldLayerStack(materialPath);
+                    starfieldBaseUvAnimated = materialAnimation.IsResolved &&
+                                              materialAnimation.Velocity != Vector2.Zero;
                     if (materialAnimation.IsResolved)
                     {
                         var starfieldUv = textureResolver.ResolveStarfieldOrmPolicy(materialPath);
@@ -1218,6 +1227,43 @@ internal static class NifGeometryExtractor
                 else if (materialUvScrollVelocity != Vector2.Zero)
                 {
                     submesh.UvScrollVelocity = materialUvScrollVelocity;
+                }
+
+                // SF-LAYERS Part B (items 7 and 9; B1, B13, B17): decided once, here, after the static UV bake,
+                // the texture-transform bake and the scroll block above, so the base facts see what they did to
+                // the mesh UVs. A candidate is a Starfield .mat whose stack has at least two authored layers (Part
+                // A's Layers.Count, RESOLUTIONS U8): 0x10A and 0x6727 reach TryBuild and are refused there with
+                // one-layer:, so their refusal is recorded. The refusal is not logged here: it travels through
+                // the decoded mesh to the mesh cache, which records it.
+                if (starfieldLayerStack is { Layers.Count: >= 2 } layerStack)
+                {
+                    var meshUvTransformed =
+                        (submesh.UVs is not null && (staticUvOffset != Vector2.Zero || staticUvScale != Vector2.One))
+                        || (propRefs != null && submesh.UVs != null
+                            && NifTextureAnimationEvaluator.TryResolveBaseUvTransform(data, nif, propRefs, out _))
+                        || submesh.UvScrollVelocity != Vector2.Zero;
+                    var meshVertexColors = submesh.StarfieldMeshVertexColors;
+                    var vertexCount = submesh.VertexCount;
+                    var hasCompleteColors = meshVertexColors is not null &&
+                                            meshVertexColors.LongLength == (long)vertexCount * 4;
+                    // B1 g: only a BSGeometry has a .mesh COLOR stream to judge; any other shape fails g.
+                    var isBsGeometry = nif.Blocks[shapeIndex].TypeName == "BSGeometry";
+                    var baseFacts = new StarfieldLayerStackBaseFacts(
+                        MeshUvTransformed: meshUvTransformed,
+                        BaseUvAnimated: starfieldBaseUvAnimated,
+                        HasCompleteOrNoVertexColors: isBsGeometry && (meshVertexColors is null || hasCompleteColors),
+                        HasVertexColorStream: meshVertexColors is not null);
+                    submesh.StarfieldLayers =
+                        StarfieldBlenderParameterMap.TryBuild(layerStack, baseFacts, out var layerDraw,
+                            out var layerRefusal)
+                            ? new StarfieldLayerStackSource(layerDraw, null, meshVertexColors,
+                                starfieldColorPolicy.ResolveLayerStackFallbackState(vertexCount, hasCompleteColors))
+                            : new StarfieldLayerStackSource(null, layerRefusal, null, default);
+                }
+
+                if (submesh.StarfieldLayers is not { Draw: not null })
+                {
+                    submesh.StarfieldMeshVertexColors = null;
                 }
 
                 // External_Emittance (classic BSShaderFlags bit 29 and Skyrim BSEffect). Lighting30

@@ -39,6 +39,16 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
     private readonly CancellationTokenSource _decodeCancellation = new();
     private static readonly Logger Log = Logger.Instance;
 
+    // SF-LAYERS Part B (B16, owner choice 7 as recommended, provisional): the two texts the no-draw
+    // handling records. The no-color: note is appended LAST to the drawn stack's own notes, in the one
+    // record of that draw (RESOLUTIONS U9); the no-draw: text is a refusal followed by the first one.
+    private const string StarfieldNoColorNote =
+        "no-color: the material names no color; drawn with the game's constants " +
+        "(build path Read; draw-side culling Open)";
+
+    private const string StarfieldNoDrawRefusalText =
+        "no-draw: the material resolves no color in any slot (today's skip, kept); refused first: ";
+
     // Cold NIF conversion allocates heavily and competes with the UI/render thread, so the default
     // scales with cores but stays GC-guarded: HALF the logical processors, clamped to [2, 12]. This
     // leaves headroom for the render + UI + GC threads (full-core saturation caused the GC pauses the
@@ -111,6 +121,11 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
     // thread, so it shares the LruCache single-threaded contract with _meshLru. Positions-only is a
     // fraction of the GPU footprint, so a large byte budget keeps far more meshes warm than residency.
     private readonly LruCache<string, CollisionCacheEntry> _collisionLru;
+    // SF-LAYERS Part B (N7): the world view's Starfield layer-stack log and Diagnostics row
+    // (starfield-layer-stacks). UploadDecodedMesh is static and reaches it only through its trailing
+    // parameter; the registration handle is released with the LRUs.
+    private readonly StarfieldLayerStackDiagnostics _starfieldLayerDiagnostics;
+    private readonly ResourceRegistration _starfieldLayerDiagnosticsRegistration;
     // Geometry stays exclusively in _collisionLru. This registry retains only a bounded
     // plain-path -> resident variant owner and its recovery state, so an independently evicted
     // collision entry can be rebuilt from the exact decoded variant without another GPU upload.
@@ -296,6 +311,10 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
                 sizeOf: static (_, value) => value.ByteSize,
                 comparer: StringComparer.OrdinalIgnoreCase)
             .RegisterWith(ResourceRegistry.Instance, "reference-collision");
+        _starfieldLayerDiagnostics = new StarfieldLayerStackDiagnostics(message => Log.Info(message));
+        _starfieldLayerDiagnosticsRegistration = ResourceRegistry.Instance.Register(
+            _starfieldLayerDiagnostics,
+            StarfieldLayerStackDiagnostics.WorldInstanceTag);
     }
 
     /// <summary>Retains an evicted mesh before clearing its node and invalidates every cached draw snapshot.</summary>
@@ -979,6 +998,7 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
             shutdown.Add(_decodeQueue.Clear, "queued mesh decodes", 1);
             shutdown.Add(DisposeDecodedLru, "decoded mesh LRU", 1);
             shutdown.Add(_collisionLru, "collision mesh LRU", 1);
+            shutdown.Add(_starfieldLayerDiagnosticsRegistration, "Starfield layer-stack diagnostics row", 1);
             // After the decode workers stop. Asked when the stage runs, so the geometry set is disposed when any
             // decode or bake created it and the mesh directories are never enumerated just to be shut down.
             shutdown.Add(DisposeCombinedGeometry, "precombined geometry files", 1);
@@ -1289,7 +1309,7 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
             var resources = GpuMeshResources12.CreateForResidency(_geometryArena.Free, _textureCache.Release);
             entry.Attach(resources);
             var materialization = UploadDecodedMesh(commandList, node.DecodePath, decoded.Mesh,
-                _geometryArena, _deletionQueue, _textureCache, resources);
+                _geometryArena, _deletionQueue, _textureCache, resources, _starfieldLayerDiagnostics);
             var uploadMs = Stopwatch.GetElapsedTime(uploadStarted).TotalMilliseconds;
             _frameUploadMsConsumed += uploadMs;
             RecordUploadThroughput(decoded.ByteSize, uploadMs);
@@ -1835,6 +1855,14 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
     ///     packing/material route. The native asset viewer calls this with its own short-lived arena
     ///     and scene texture cache so Starfield slots, alpha state, environment maps, and authored
     ///     water diversion cannot drift into a second implementation.
+    ///     <para>
+    ///         SF-LAYERS Part B: a Starfield submesh whose decoded layer stack was accepted acquires its upper-layer
+    ///         and mask textures here when <see cref="StarfieldLayerStackBudget.Admit" /> admits it (B21), and every
+    ///         examined stack (drawn, refused, refused by the budget, or hidden as a no-draw material) is recorded
+    ///         once per material path through <paramref name="starfieldLayerDiagnostics" /> (the world cache's own
+    ///         instance, or <see cref="StarfieldLayerStackDiagnostics.Viewer" /> for the native viewer; null records
+    ///         nothing).
+    ///     </para>
     /// </summary>
     internal static MeshMaterializationResult UploadDecodedMesh(
         ID3D12GraphicsCommandList? commandList,
@@ -1843,7 +1871,8 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
         GpuGeometryArena12 geometryArena,
         GpuDeletionQueue12 deletionQueue,
         GpuTextureCache12 textureCache,
-        GpuMeshResources12? residencyResources = null)
+        GpuMeshResources12? residencyResources = null,
+        StarfieldLayerStackDiagnostics? starfieldLayerDiagnostics = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(modelPath);
         ArgumentNullException.ThrowIfNull(decoded);
@@ -2056,11 +2085,32 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
             // building with bright white overlay shapes (13.9k placed instances measured). Skip until
             // normal-mapped decal rendering exists. Materials MISSING from the database keep the
             // white fallback: that is broken content and should stay loudly visible.
+            // SF-LAYERS owner choice 7 (call 8.10), staged as recommended and provisional: a layered
+            // candidate whose stack TryBuild accepted is NOT skipped. It is built stack-only (drawn only as
+            // its stack with the game's constants, never through the white fallback; nothing while its
+            // textures load, in heatmap and mirror frames, in the opt-in packet or under a budget: refusal)
+            // and its draw is recorded below with the no-color: note. A refused candidate keeps today's skip
+            // and is recorded with its first refusal; single-layer no-draw materials keep the skip unrecorded.
+            var starfieldStackOnly = false;
             if (sub.DiffuseTexturePath is { } matPath &&
                 matPath.EndsWith(".mat", StringComparison.OrdinalIgnoreCase) &&
                 textureCache.IsStarfieldNoDrawMaterial(matPath))
             {
-                continue;
+                if (sub.StarfieldLayers is null)
+                {
+                    if (sub.StarfieldLayerRefusal is { } refusedFirst)
+                    {
+                        starfieldLayerDiagnostics?.Record(
+                            matPath,
+                            StarfieldNoDrawRefusalText + refusedFirst,
+                            [],
+                            0);
+                    }
+
+                    continue;
+                }
+
+                starfieldStackOnly = true;
             }
             try
             {
@@ -2164,6 +2214,81 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
                             MaterialTexturePathResolver.BuildStarfieldOpacityMapRequest(
                                 starfieldMaterialPath)))
                         : null;
+                // SF-LAYERS Part B (B16, B21): an accepted layer stack acquires the textures of its upper
+                // layers' colors and normals and of its masks, real paths only (a replacement or absent slot is
+                // a record constant and takes no entry: no synthetic texture, no WhitePixel), through the
+                // same mesh resources as the opacity map, and only when the budget admits it. Decided once per
+                // build of this submesh; an admitted stack is never dropped. Layer 0 is the submesh's own
+                // Diffuse and Normal entries (the .mat's layer-0 slots, read only where they hold a path).
+                StarfieldLayerStackBinding12? starfieldLayers = null;
+                var starfieldLayerBudgetRefused = false;
+                string? starfieldLayerRefusal = null;
+                if (starfieldMaterialPath is not null && sub.StarfieldLayers is { } layerDraw)
+                {
+                    var (descriptorsUsed, descriptorCapacity) = textureCache.PersistentDescriptorUse;
+                    long? localUsageMb = null;
+                    long? localBudgetMb = null;
+                    if (textureCache.TryQueryLocalVideoMemoryMb(out var usageMb, out var budgetMb))
+                    {
+                        localUsageMb = usageMb;
+                        localBudgetMb = budgetMb;
+                    }
+
+                    if (StarfieldLayerStackBudget.Admit(
+                            StarfieldLayerStackBinding12.CountPathEntries(layerDraw),
+                            descriptorsUsed,
+                            descriptorCapacity,
+                            localUsageMb,
+                            localBudgetMb))
+                    {
+                        var upperCount = layerDraw.DrawnCount - 1;
+                        var layerColors = new GpuTextureCache12.Entry?[upperCount];
+                        var layerNormals = new GpuTextureCache12.Entry?[upperCount];
+                        var layerMasks = new GpuTextureCache12.Entry?[upperCount];
+                        for (var j = 0; j < upperCount; j++)
+                        {
+                            var stackLayer = layerDraw.Layers[j + 1];
+                            if (stackLayer.ColorConstant is null)
+                            {
+                                var stackColorPath = stackLayer.Color.TexturePath!;
+                                layerColors[j] = resources.AcquireTexture(() => ResolveTexture(stackColorPath));
+                            }
+
+                            if (stackLayer.NormalConstant is null)
+                            {
+                                var stackNormalPath = stackLayer.Normal.TexturePath!;
+                                layerNormals[j] = resources.AcquireTexture(() =>
+                                    ResolveTexture(stackNormalPath, isNormalMap: true));
+                            }
+
+                            if (layerDraw.Blenders[j].MaskConstant is null)
+                            {
+                                var stackMaskPath = layerDraw.Blenders[j].Mask.TexturePath!;
+                                layerMasks[j] = resources.AcquireTexture(() => ResolveTexture(stackMaskPath));
+                            }
+                        }
+
+                        starfieldLayers = new StarfieldLayerStackBinding12(
+                            layerDraw,
+                            layerColors,
+                            layerNormals,
+                            layerMasks);
+                    }
+                    else
+                    {
+                        starfieldLayerBudgetRefused = true;
+                        starfieldLayerRefusal = StarfieldLayerStackBudget.FormatRefusal(
+                            descriptorsUsed,
+                            descriptorCapacity,
+                            localUsageMb,
+                            localBudgetMb);
+                    }
+                }
+                else if (starfieldMaterialPath is not null)
+                {
+                    starfieldLayerRefusal = sub.StarfieldLayerRefusal;
+                }
+
                 var originalSkyrimSubsurface = sub.OriginalSkyrimSkin is { SubsurfaceTexturePath: { } subsurfacePath }
                     ? resources.AcquireTexture(() => ResolveTexture(subsurfacePath))
                     : null;
@@ -2282,6 +2407,9 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
                     StarfieldMaterialColor = sub.StarfieldMaterialColor,
                     StarfieldMaterialAlpha = sub.StarfieldMaterialAlpha,
                     StarfieldOpacity = starfieldOpacity,
+                    StarfieldLayers = starfieldLayers,
+                    StarfieldLayerBudgetRefused = starfieldLayerBudgetRefused,
+                    StarfieldStackOnly = starfieldStackOnly,
                     HasDerivedStarfieldNormal = normalBinding.IsDerived,
                     SpecularMap = specularMap,
                     OriginalSkyrimSkin = sub.OriginalSkyrimSkin,
@@ -2382,6 +2510,30 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
                     Skin = sub.Skin,
                     RestPoseVertices = sub.Skin is not null ? sub.Vertices : null
                 });
+                // SF-LAYERS Part B: recorded once the submesh is built (N7 keeps only a path's first sighting).
+                // A drawn stack records its notes, a stack-only one with the no-color: note appended LAST in this
+                // same call (RESOLUTIONS U9); a refused one its decoded refusal or the budget: text.
+                if (starfieldMaterialPath is not null)
+                {
+                    if (starfieldLayers is not null)
+                    {
+                        IReadOnlyList<string> starfieldLayerNotes = starfieldLayers.Draw.Notes;
+                        if (starfieldStackOnly)
+                        {
+                            starfieldLayerNotes = [.. starfieldLayers.Draw.Notes, StarfieldNoColorNote];
+                        }
+
+                        starfieldLayerDiagnostics?.Record(
+                            starfieldMaterialPath,
+                            null,
+                            starfieldLayerNotes,
+                            starfieldLayers.Draw.DrawnCount);
+                    }
+                    else if (starfieldLayerRefusal is not null)
+                    {
+                        starfieldLayerDiagnostics?.Record(starfieldMaterialPath, starfieldLayerRefusal, [], 0);
+                    }
+                }
                 if (GeometryArenaDiagnostics.ValidateLevel >= 2)
                 {
                     // Content stamps of the exact packed windows this submesh's views cover, so the

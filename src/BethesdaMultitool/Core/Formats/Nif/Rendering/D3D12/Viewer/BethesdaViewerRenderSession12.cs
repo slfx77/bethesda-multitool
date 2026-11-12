@@ -107,11 +107,16 @@ internal sealed class BethesdaViewerRenderSession12 : IBethesdaSceneViewerRender
     /// <summary>Complete native reads after drained retirement; null if a resolve/upload failed or capture was disabled.</summary>
     internal IReadOnlyList<AssetSelectionReceipt>? CapturedTextureReads => _capturedTextureReads;
 
-    /// <summary>Whether the static composed pose retained the canonical presentation without live deformation or coverage fallback.</summary>
+    /// <summary>
+    ///     Whether the static composed pose retained the canonical presentation without live deformation or coverage
+    ///     fallback, and no Starfield layer stack of the scene was refused by the texture budget (SF-LAYERS B21: such a
+    ///     tile is shown but not stored).
+    /// </summary>
     internal bool HasDefaultTilePresentation => !_classicSkinFactorOneRequested &&
         !_independentSkinAlbedoRequested && !_oblivionEyesRequested &&
         _scene?.AnimationClips.Count == 0 && _speech is null && _animationUploadFallbackCount == 0 &&
-        (_staticRenderer?.AlphaToCoverageFallbackCount ?? 0) == 0;
+        (_staticRenderer?.AlphaToCoverageFallbackCount ?? 0) == 0 &&
+        !(_mesh?.Submeshes.Any(s => s.StarfieldLayerBudgetRefused) ?? false);
 
     /// <summary>Whether every active draw has admitted opacity semantics for straight-alpha actor capture.</summary>
     internal bool SupportsStraightAlphaCapture => StraightAlphaCaptureUnsupportedReason is null;
@@ -914,7 +919,8 @@ internal sealed class BethesdaViewerRenderSession12 : IBethesdaSceneViewerRender
                 posed.Mesh,
                 _geometryArena,
                 graphics.DeletionQueue,
-                _textureCache);
+                _textureCache,
+                starfieldLayerDiagnostics: StarfieldLayerStackDiagnostics.Viewer);
             meshUploadMilliseconds = Stopwatch.GetElapsedTime(meshUploadStarted).TotalMilliseconds;
             if (materialization.Status is MeshMaterializationStatus.RetryableFailure or
                 MeshMaterializationStatus.PhysicalBudgetDeferred)

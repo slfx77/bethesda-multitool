@@ -88,10 +88,12 @@ public sealed class StarfieldConstantLerpRenderPathSourceContractTests
             fragment,
             "#elif REFERENCE_STARFIELD_DIFFUSE_LIT\n",
             "#else\nfloat4 main(PSInput input)");
+        // The generic main's body: its signature sits in the REFERENCE_CAPTURE_COVERAGE split (dc2f858ab), so the
+        // body starts after that split's #endif and is read up to the first ALPHA_TO_COVERAGE block.
         var genericBranch = SourceContract.Extract(
             fragment,
-            "#else\nfloat4 main(PSInput input)",
-            "#endif");
+            "float4 main(PSInput input) : SV_Target\n#endif\n",
+            "#if ALPHA_TO_COVERAGE");
 
         Assert.Contains("StarfieldConstantLerpTextureState = -2f", cached,
             StringComparison.Ordinal);
@@ -108,26 +110,51 @@ public sealed class StarfieldConstantLerpRenderPathSourceContractTests
             StringComparison.Ordinal);
         Assert.Contains("input.vTextureState.w == -3.0", starfieldBranch,
             StringComparison.Ordinal);
+        // SF-LAYERS Part B (B17): a layer stack candidate's base-layer fallback adds constant Multiply (-5, the
+        // material color lane) and vertex Multiply (-6, the raw COLOR) to the same albedo expression.
+        Assert.Contains("input.vTextureState.w == -5.0", starfieldBranch,
+            StringComparison.Ordinal);
+        Assert.Contains("input.vTextureState.w == -6.0", starfieldBranch,
+            StringComparison.Ordinal);
         SourceContract.AssertOrder(
             starfieldBranch,
             "float3 albedo = input.vTextureState.w == -2.0",
             "lerp(sample.rgb, input.vStarfieldMaterialColor.rgb, input.vStarfieldMaterialColor.a)",
             "input.vTextureState.w == -3.0",
             "lerp(sample.rgb, input.vVertexColor.rgb, input.vVertexColor.a)",
+            "input.vTextureState.w == -5.0",
+            "? sample.rgb * input.vStarfieldMaterialColor.rgb",
+            "input.vTextureState.w == -6.0",
+            "? sample.rgb * input.vVertexColor.rgb",
             "float3 lit = albedo * shade;");
         SourceContract.AssertOrder(
             genericBranch,
             "bool starfieldConstantLerp = input.vTextureState.w == -2.0;",
             "bool starfieldVertexLerp = input.vTextureState.w == -3.0;",
+            "bool starfieldConstantMultiply = input.vTextureState.w == -5.0;",
+            "bool starfieldVertexMultiply = input.vTextureState.w == -6.0;",
+            "bool starfieldMaterialLerp = starfieldConstantLerp || starfieldVertexLerp || " +
+            "starfieldConstantMultiply || starfieldVertexMultiply;",
             "sample.rgb = lerp(sample.rgb, input.vEffectFalloff.rgb, input.vEffectFalloff.a);",
             "sample.rgb = lerp(sample.rgb, input.vVertexColor.rgb, input.vVertexColor.a);",
             "vertexRgb = 1.0;",
+            "else if (starfieldConstantMultiply)",
+            "sample.rgb *= input.vEffectFalloff.rgb;",
+            "vertexRgb = 1.0;",
             "fnvActiveAdtBase || starfieldMaterialLerp");
+        // -6 keeps vertexRgb (the vertex tint multiplies later): its tag is read only by the coverage rule.
+        Assert.Equal(2, SourceContract.CountOccurrences(genericBranch, "starfieldVertexMultiply"));
         SourceContract.AssertOrder(
             shadow,
-            "bool starfieldMaterialLerp = input.vTextureState.w == -2.0 || input.vTextureState.w == -3.0;",
+            "bool starfieldMaterialLerp = input.vTextureState.w == -2.0 || input.vTextureState.w == -3.0 || " +
+            "input.vTextureState.w == -5.0 || input.vTextureState.w == -6.0;",
             "input.vAlphaState.w > 0.5 || starfieldMaterialLerp",
             "saturate(alpha * input.vVertexColor.a)");
+        // Near miss: the old two-tag rule, which would read a Multiply fallback's raw vertex alpha as shadow coverage.
+        Assert.DoesNotContain(
+            "bool starfieldMaterialLerp = input.vTextureState.w == -2.0 || input.vTextureState.w == -3.0;",
+            shadow,
+            StringComparison.Ordinal);
     }
 
     private static string D3D12Source(string fileName)

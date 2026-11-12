@@ -29,19 +29,37 @@ internal enum StarfieldMaterialColorChannel : byte
 ///     Persistent renderer operation selected from the broader CE2 material-colour policy. The
 ///     vertex-Lerp case consumes the external mesh colour's alpha as a blend weight; it is distinct
 ///     from both coverage alpha and the constant-Lerp payload below.
+///     <para>
+///         <see cref="StarfieldMaterialColorRenderMode.ConstantMultiply" /> and
+///         <see cref="StarfieldMaterialColorRenderMode.VertexMultiply" /> are carried only by a Starfield
+///         layer-stack candidate (SF-LAYERS Part B, B17), whose vertex buffer holds the raw mesh colour instead of
+///         today's policy stream: they draw the base-layer fallback exactly as today's stream draws it, without
+///         reading that raw colour as the multiplicative vertex lane. In both the vertex alpha is never coverage.
+///     </para>
 /// </summary>
 internal enum StarfieldMaterialColorRenderMode : byte
 {
     None = 0,
     ConstantLerp = 1,
-    VertexLerp = 2
+    VertexLerp = 2,
+
+    /// <summary>
+    ///     Base colour = sample x <see cref="StarfieldMaterialColorRenderState.LinearTint" />.rgb, the policy's
+    ///     constant quantized to today's stream byte (white when today's policy has no stream).
+    /// </summary>
+    ConstantMultiply = 3,
+
+    /// <summary>Base colour = sample x the vertex colour's RGB; the raw vertex alpha is ignored.</summary>
+    VertexMultiply = 4
 }
 
 /// <summary>
 ///     First-class Starfield colour state carried from extraction through the decoded-mesh cache.
 ///     For constant Lerp, <see cref="LinearTint" /> stores CE2-expanded RGB and the original linear
 ///     weight in W. Vertex Lerp instead reads exact RGBA from the vertex stream and keeps this tuple
-///     zero. Neither weight is coverage/opacity.
+///     zero. Neither weight is coverage/opacity. Constant Multiply stores the byte-quantized constant in RGB
+///     (each channel a whole number of 255ths, as today's stream byte) and 1 in W; vertex Multiply keeps the
+///     tuple zero.
 /// </summary>
 internal readonly record struct StarfieldMaterialColorRenderState(
     StarfieldMaterialColorRenderMode Mode,
@@ -52,6 +70,16 @@ internal readonly record struct StarfieldMaterialColorRenderState(
     internal bool IsVertexLerp => Mode == StarfieldMaterialColorRenderMode.VertexLerp;
 
     internal bool IsLerp => IsConstantLerp || IsVertexLerp;
+
+    internal bool IsConstantMultiply => Mode == StarfieldMaterialColorRenderMode.ConstantMultiply;
+
+    internal bool IsVertexMultiply => Mode == StarfieldMaterialColorRenderMode.VertexMultiply;
+
+    /// <summary>
+    ///     True when <see cref="LinearTint" /> travels in the renderer's EffectFalloff lane: constant Lerp and
+    ///     constant Multiply.
+    /// </summary>
+    internal bool UsesEffectFalloffLane => IsConstantLerp || IsConstantMultiply;
 }
 
 /// <summary>
@@ -169,6 +197,87 @@ internal readonly record struct StarfieldMaterialColorPolicy(
     }
 
     /// <summary>
+    ///     The base-layer fallback state of a Starfield layer-stack candidate (SF-LAYERS Part B, B17), whose vertex
+    ///     buffer carries the raw mesh colour rather than the stream <see cref="ResolveSupportedVertexColors" />
+    ///     selects. The state draws exactly what today's stream and <see cref="ResolveRenderState(byte[], int)" />
+    ///     draw for the same material, without reading the raw colour where today's draw does not:
+    ///     <list type="bullet">
+    ///         <item>constant Lerp: today's <see cref="StarfieldMaterialColorRenderMode.ConstantLerp" /> state;</item>
+    ///         <item>
+    ///             vertex Lerp and vertex Multiply (the material's tint comes from the vertex colour and the mesh
+    ///             carries one complete RGBA value per vertex):
+    ///             <see cref="StarfieldMaterialColorRenderMode.VertexLerp" /> as today, and
+    ///             <see cref="StarfieldMaterialColorRenderMode.VertexMultiply" /> (sample x vertex RGB, the alpha
+    ///             unused, as today's stream with alpha 255);
+    ///         </item>
+    ///         <item>
+    ///             every other case: <see cref="StarfieldMaterialColorRenderMode.ConstantMultiply" /> carrying the
+    ///             byte today's constant stream holds, <c>ToUnorm8(SrgbExpand(c)) / 255</c> per channel, or white
+    ///             (1, 1, 1) wherever today's policy has no stream (unresolved, white constant, unrepresentable
+    ///             constant, an incomplete vertex stream, a zero-weight Lerp). W is 1.
+    ///         </item>
+    ///     </list>
+    ///     Today's overloads and <see cref="ResolveSupportedVertexColors" /> are unchanged, so every export path and
+    ///     every submesh that is not a stack candidate keeps its values.
+    /// </summary>
+    /// <param name="vertexCount">The submesh's vertex count.</param>
+    /// <param name="hasCompleteColors">True when the mesh carries exactly one RGBA value per vertex.</param>
+    internal StarfieldMaterialColorRenderState ResolveLayerStackFallbackState(int vertexCount, bool hasCompleteColors)
+    {
+        var constant = ResolveRenderState();
+        if (constant.IsConstantLerp)
+        {
+            return constant;
+        }
+
+        var white = new StarfieldMaterialColorRenderState(
+            StarfieldMaterialColorRenderMode.ConstantMultiply,
+            Vector4.One);
+        var requiredLength = (long)vertexCount * 4;
+        if (!IsResolved || vertexCount <= 0 || requiredLength > int.MaxValue)
+        {
+            return white;
+        }
+
+        if (UsesVertexColorAsTint)
+        {
+            if (!hasCompleteColors)
+            {
+                return white;
+            }
+
+            return OverrideMode switch
+            {
+                StarfieldMaterialColorOverrideMode.Lerp => new StarfieldMaterialColorRenderState(
+                    StarfieldMaterialColorRenderMode.VertexLerp,
+                    Vector4.Zero),
+                StarfieldMaterialColorOverrideMode.Multiply => new StarfieldMaterialColorRenderState(
+                    StarfieldMaterialColorRenderMode.VertexMultiply,
+                    Vector4.Zero),
+                _ => white
+            };
+        }
+
+        if (OverrideMode != StarfieldMaterialColorOverrideMode.Multiply ||
+            !IsRepresentable(Color.X) ||
+            !IsRepresentable(Color.Y) ||
+            !IsRepresentable(Color.Z))
+        {
+            return white;
+        }
+
+        // The same bytes ResolveSupportedVertexColors writes into today's constant stream; an all-255 constant,
+        // which today writes no stream for, gives 1 here as well.
+        return new StarfieldMaterialColorRenderState(
+            StarfieldMaterialColorRenderMode.ConstantMultiply,
+            new Vector4(
+                ToUnorm8(SrgbExpand(Color.X)) / 255f,
+                ToUnorm8(SrgbExpand(Color.Y)) / 255f,
+                ToUnorm8(SrgbExpand(Color.Z)) / 255f,
+                1f));
+    }
+
+    /// <summary>
     ///     Selects the colour stream that the current renderer can represent exactly through either
     ///     its multiplicative lane or its dedicated Starfield vertex-Lerp branch.
     ///     <para>
@@ -209,6 +318,7 @@ internal readonly record struct StarfieldMaterialColorPolicy(
                 // Recovered CE2 shader: tintColor = C; layerBaseMap = mix(layerBaseMap,
                 // tintColor.rgb, tintColor.a). The external stream is already normalized BGRA8
                 // reordered to RGBA8, and neither RGB nor the weight receives a transfer conversion.
+                // A drawn layer stack decodes the vertex tint (SF-LAYERS C11); this lane does not.
                 return decodedColors;
             }
 

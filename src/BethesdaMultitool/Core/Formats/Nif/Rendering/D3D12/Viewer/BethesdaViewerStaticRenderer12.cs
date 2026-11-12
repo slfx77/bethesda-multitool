@@ -41,6 +41,12 @@ internal sealed class BethesdaViewerStaticRenderer12
     private readonly ViewerDraw[] _sky;
     private readonly int _starfieldSpecializationEligibleCount;
     private readonly int _starfieldSpecializationUsedCount;
+    // SF-LAYERS Part B (N3, item 19): this renderer's Starfield layer-stack records, bound to root slot 13 every frame
+    // before its opaque draws (the 448-byte zero record alone when no stack draws; the frame's constant buffer, which
+    // no draw reads, when the ring cannot hold even that).
+    private readonly StarfieldLayerStackFrameTable12 _starfieldStacks = new();
+    // The GPU address of the per-frame constant buffer BindFrame bound last (slot 13's full-ring binding).
+    private ulong _perFrameCbvAddress;
     private readonly ViewerDraw[] _transparent;
     private readonly (int Start, int Length)[] _transparentRenderOrderRanges;
     private readonly float[] _transparentSortKeys;
@@ -189,7 +195,9 @@ internal sealed class BethesdaViewerStaticRenderer12
                     draw,
                     DepthDrawKind.Opaque,
                     specialization.Pipeline,
-                    independentAlbedo));
+                    independentAlbedo,
+                    DrawsStarfieldStack: specialization.Family == OpaqueSpecializationFamily.StarfieldDiffuseLit &&
+                                         specialization.Pipeline is not null));
             }
             else if (!nativeAlphaToCoverage && !draw.Submesh.EngineZWriteOff)
             {
@@ -381,6 +389,7 @@ internal sealed class BethesdaViewerStaticRenderer12
             return 0;
         }
 
+        BeginStarfieldLayerStacks(commandList, frameIndex);
         var draws = 0;
         ID3D12PipelineState? currentPipeline = null;
         foreach (var draw in _sky)
@@ -472,7 +481,8 @@ internal sealed class BethesdaViewerStaticRenderer12
                         elapsedSeconds,
                         nativeAlphaToCoverage,
                         ref currentPipeline,
-                        entry.IndependentAlbedo))
+                        entry.IndependentAlbedo,
+                        starfieldStackIndex: entry.DrawsStarfieldStack ? _starfieldStacks.IndexOf(submesh) : 0))
                 {
                     draws++;
                 }
@@ -499,6 +509,29 @@ internal sealed class BethesdaViewerStaticRenderer12
             }
         }
         return draws;
+    }
+
+    /// <summary>
+    ///     SF-LAYERS Part B (N3, item 19): gives this frame's Starfield layer stacks their record indices, in draw
+    ///     order over the opaque parts drawn by the direct Starfield diffuse-lit family, and binds root slot 13
+    ///     (<see cref="GpuRootSignature12.Slots.StarfieldLayerStacksSrv" />) before the first draw of the frame, to the
+    ///     448-byte zero record alone when no stack draws. The viewer has no heatmap, mirror replay or static packet.
+    /// </summary>
+    private void BeginStarfieldLayerStacks(ID3D12GraphicsCommandList commandList, int frameIndex)
+    {
+        _starfieldStacks.Begin(frameIndex);
+        foreach (var stackEntry in _depthOrdered)
+        {
+            if (!stackEntry.DrawsStarfieldStack ||
+                _isPartVisible?.Invoke(stackEntry.Draw.Submesh.MaterializationSourceIndex) == false)
+            {
+                continue;
+            }
+
+            _starfieldStacks.Add(stackEntry.Draw.Submesh, frameDrawsStacks: true);
+        }
+
+        _starfieldStacks.Bind(commandList, _ringBuffer, _perFrameCbvAddress);
     }
 
     private static string DescribeSpecializationFamily(
@@ -906,6 +939,7 @@ internal sealed class BethesdaViewerStaticRenderer12
         commandList.SetGraphicsRootConstantBufferView(
             GpuRootSignature12.Slots.PerFrameCbv,
             allocation.GpuAddress);
+        _perFrameCbvAddress = allocation.GpuAddress;
         GpuRootSignature12.SetGraphicsBindlessTables(
             commandList,
             _descriptorHeap.BindlessHeapStartGpu);
@@ -926,9 +960,17 @@ internal sealed class BethesdaViewerStaticRenderer12
         ref ID3D12PipelineState? currentPipeline,
         ClassicSkinIndependentGpuBinding12? independentAlbedo = null,
         OblivionEyeGpuBinding12? eyeBinding = null,
-        NifLocalBounds? eyeBounds = null)
+        NifLocalBounds? eyeBounds = null,
+        int starfieldStackIndex = 0)
     {
         if (_isPartVisible?.Invoke(submesh.MaterializationSourceIndex) == false) return false;
+        // SF-LAYERS Part B (B16, owner choice 7, provisional): a draw without a stack index draws B17's fallback;
+        // a stack-only submesh (a material that names no color) draws nothing then, on every route of this renderer.
+        if (starfieldStackIndex == 0 &&
+            StarfieldLayerStackFrameTable12.ChoiceWithoutStack(submesh) == StarfieldLayerDrawChoice.Nothing)
+        {
+            return false;
+        }
         if (independentAlbedo is not null && !independentAlbedo.AdmitDraw()) return false;
         if (eyeBinding is not null && (eyeBounds is null || !eyeBinding.AdmitDraw(submesh.Normal))) return false;
         var indexCount = submesh.EffectiveIndexCount;
@@ -987,8 +1029,9 @@ internal sealed class BethesdaViewerStaticRenderer12
                 1f,
                 0f),
             // The standalone host currently exposes hardware depth but not a sampled scene-depth
-            // alias. Keep soft-particle feathering disabled rather than binding an invalid SRV.
-            SoftParticle = Vector4.Zero,
+            // alias. Keep soft-particle feathering disabled rather than binding an invalid SRV. SF-LAYERS Part B
+            // (item 19): y carries the Starfield layer-stack record index of a Starfield family draw (0 = none).
+            SoftParticle = new Vector4(0f, starfieldStackIndex, 0f, 0f),
         };
 
         if (submesh.OriginalSkyrimSkin is { } originalSkin)
@@ -1058,7 +1101,9 @@ internal sealed class BethesdaViewerStaticRenderer12
 
     private static Vector4 ResolveEffectFalloff(CachedSubmesh12 submesh)
     {
-        if (submesh.StarfieldMaterialColor.IsConstantLerp)
+        // SF-LAYERS Part B (item 19): the constant Lerp and the layer stack's constant Multiply fallback (B17) share
+        // the EffectFalloff lane.
+        if (submesh.StarfieldMaterialColor.UsesEffectFalloffLane)
         {
             return submesh.StarfieldMaterialColor.LinearTint;
         }
@@ -1091,7 +1136,8 @@ internal sealed class BethesdaViewerStaticRenderer12
         ViewerDraw Draw,
         DepthDrawKind Kind,
         ID3D12PipelineState? SpecializedPipeline,
-        ClassicSkinIndependentGpuBinding12? IndependentAlbedo = null);
+        ClassicSkinIndependentGpuBinding12? IndependentAlbedo = null,
+        bool DrawsStarfieldStack = false);
 
     private enum OpaqueSpecializationFamily
     {

@@ -180,6 +180,9 @@ struct VSOutput
 #ifdef REFERENCE_STARFIELD_DIFFUSE_LIT
     // Starfield-only union arm: uEffectFalloff carries CE2-expanded RGB + linear Lerp weight.
     nointerpolation float4 vStarfieldMaterialColor : TEXCOORD10;
+    // SF-LAYERS Part B: uSoftParticle.y = the drawn layer stack's record index (0 = none). TEXCOORD14 is free here:
+    // this permutation defines REFERENCE_SPECIALIZED_DIRECT_VERTEX, which compiles vSoftParticle out.
+    nointerpolation float vStarfieldLayerStack : TEXCOORD14;
 #endif
 #ifndef REFERENCE_SPECIALIZED_DIRECT_VERTEX
     nointerpolation float4 vEffectTint    : TEXCOORD11; // rgb = BGEM tint, w = falloff enabled
@@ -315,6 +318,7 @@ VSOutput main(VSInput input)
 #endif
 #ifdef REFERENCE_STARFIELD_DIFFUSE_LIT
     o.vStarfieldMaterialColor = uEffectFalloff;
+    o.vStarfieldLayerStack = uSoftParticle.y;
 #endif
 #ifndef REFERENCE_SPECIALIZED_DIRECT_VERTEX
     o.vEffectTint = uEffectTint;

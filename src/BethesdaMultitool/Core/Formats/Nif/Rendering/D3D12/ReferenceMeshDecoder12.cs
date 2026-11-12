@@ -715,7 +715,9 @@ internal sealed class ReferenceMeshDecoder12
                 IsNoLightingShader: sub.IsNoLightingShader,
                 Flipbook: sub.Flipbook,
                 FlameAttachmentOrdinal: sub.FlameAttachmentOrdinal,
-                Fallout4Lighting: sub.Fallout4Lighting));
+                Fallout4Lighting: sub.Fallout4Lighting,
+                StarfieldLayers: sub.StarfieldLayers,
+                StarfieldLayerRefusal: sub.StarfieldLayerRefusal));
         }
 
         return new ReferenceDecodedMeshPayload12(
@@ -812,7 +814,9 @@ internal sealed class ReferenceMeshDecoder12
                 IsNoLightingShader: sub.IsNoLightingShader,
                 Flipbook: sub.Flipbook,
                 FlameAttachmentOrdinal: sub.FlameAttachmentOrdinal,
-                Fallout4Lighting: sub.Fallout4Lighting));
+                Fallout4Lighting: sub.Fallout4Lighting,
+                StarfieldLayers: sub.StarfieldLayers,
+                StarfieldLayerRefusal: sub.StarfieldLayerRefusal));
         }
 
         return new DecodedNifMesh12(

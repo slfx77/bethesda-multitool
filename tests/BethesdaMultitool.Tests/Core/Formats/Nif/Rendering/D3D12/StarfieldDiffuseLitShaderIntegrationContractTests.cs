@@ -106,6 +106,28 @@ public sealed class StarfieldDiffuseLitShaderIntegrationContractTests
         Assert.DoesNotContain("vSpecular", input, StringComparison.Ordinal);
         Assert.DoesNotContain("vEnvMap", input, StringComparison.Ordinal);
         Assert.DoesNotContain("vSpecularLodFade", input, StringComparison.Ordinal);
+        // SF-LAYERS Part B: the stack index rides at TEXCOORD14 right after the material color, in the order both
+        // vertex shaders declare it (D3D12 links the stages by register); the two includes close the family block.
+        SourceContract.AssertOrder(
+            input,
+            "nointerpolation float4 vStarfieldMaterialColor : TEXCOORD10;",
+            "nointerpolation float vStarfieldLayerStack : TEXCOORD14;",
+            "#if REFERENCE_STARFIELD_DIFFUSE_LIT_DOUBLE_SIDED",
+            "bool IsFrontFace : SV_IsFrontFace;",
+            "#include \"starfield_layer_stack.hlsli\"",
+            "#include \"starfield_layer_stack_draw.hlsli\"");
+        Assert.Contains(
+            "#include \"starfield_layer_stack.hlsli\"\n#include \"starfield_layer_stack_draw.hlsli\"\n#endif\n\n" +
+            "// Reversed-Z [1,0] depth",
+            shader,
+            StringComparison.Ordinal);
+        Assert.Equal(1, SourceContract.CountOccurrences(shader, "#include \"starfield_layer_stack_draw.hlsli\""));
+        SourceContract.AssertOrder(
+            shader,
+            "SamplerState sClampUV     : register(s6);",
+            "#include \"starfield_layer_stack_draw.hlsli\"",
+            "#elif REFERENCE_STARFIELD_DIFFUSE_LIT\nfloat4 main(StarfieldDiffuseLitPSInput input)");
+        Assert.DoesNotContain("SF_LAYER_STACK_DRAW_EVALUATE_ONLY", shader, StringComparison.Ordinal);
 
         SourceContract.AssertOrder(
             branch,
@@ -117,10 +139,15 @@ public sealed class StarfieldDiffuseLitShaderIntegrationContractTests
             "if (!(sampleAlpha > input.vAlphaState.x)) discard;",
             "float3 normal = normalize(input.vWorldNormal);",
             "#if REFERENCE_STARFIELD_DIFFUSE_LIT_DOUBLE_SIDED",
-            "if (input.vRenderState.y > 0.5)",
+            "bool starfieldLayerStack = input.vStarfieldLayerStack > 0.5;",
+            "if (starfieldLayerStack)",
+            "stack = SfSampleStack((uint)round(input.vStarfieldLayerStack), input.vTexCoord, input.vVertexColor);",
+            "mapN = stack.normal;",
+            "else if (input.vRenderState.y > 0.5)",
             ".Sample(sNormalMap, input.vTexCoord);",
             "if (input.vTextureState.x > 0.5)",
             "mapN.xy *= input.vRenderState.z;",
+            "if (applyMapN)",
             "if (tLenSq > 1e-6 && bLenSq > 1e-6)",
             "? ShadowFactor(input.vWorldPos)",
             "float3 shade = AtmosphereLight(",
@@ -128,11 +155,22 @@ public sealed class StarfieldDiffuseLitShaderIntegrationContractTests
             "? lerp(sample.rgb, input.vStarfieldMaterialColor.rgb, input.vStarfieldMaterialColor.a)",
             ": input.vTextureState.w == -3.0",
             "? lerp(sample.rgb, input.vVertexColor.rgb, input.vVertexColor.a)",
+            ": input.vTextureState.w == -5.0",
+            "? sample.rgb * input.vStarfieldMaterialColor.rgb",
+            ": input.vTextureState.w == -6.0",
+            "? sample.rgb * input.vVertexColor.rgb",
             ": sample.rgb * input.vVertexColor.rgb;",
+            "if (starfieldLayerStack)",
+            "albedo = stack.albedo;",
             "float3 lit = albedo * shade;",
             "lit = min(lit, 1.0);",
             "ApplyFog(lit, input.vWorldPos, 0.0)");
         Assert.Equal(3, SourceContract.CountOccurrences(branch, ".Sample("));
+        // The stack's sampling lives in the include: the branch calls it once and never rescales its merged normal
+        // (each layer's intensity is already in it), so today's HasBump scale stays the only one.
+        Assert.Equal(1, SourceContract.CountOccurrences(branch, "SfSampleStack("));
+        Assert.Equal(1, SourceContract.CountOccurrences(branch, "mapN.xy *= input.vRenderState.z;"));
+        Assert.Equal(1, SourceContract.CountOccurrences(branch, "B = -B;"));
         // Vertex alpha must never scale the SAMPLE alpha in this branch — that is the FNV
         // behaviour this shader deliberately does not inherit. It IS used, by design, as the lerp
         // weight for the vTextureState.w == -3.0 vertex-colour route pinned in the order above,
@@ -181,6 +219,38 @@ public sealed class StarfieldDiffuseLitShaderIntegrationContractTests
             StringComparison.Ordinal);
         Assert.DoesNotContain("SV_InstanceID", shader, StringComparison.Ordinal);
         Assert.DoesNotContain("uInstanceWorlds", shader, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     SF-LAYERS Part B (item 23): both vertex shaders publish the layer stack index (the draw constant's
+    ///     SoftParticle.y) inside the Starfield block right after the material color, at the TEXCOORD14 the compact
+    ///     permutation leaves free (vSoftParticle is compiled out there), as the Starfield pixel input reads it. A
+    ///     source contract in the default suite; the compiled registers are compared by
+    ///     StarfieldLayerStackShaderTests (ShaderCompile).
+    /// </summary>
+    [Theory]
+    [InlineData("reference.vert.hlsl", "#ifndef REFERENCE_SPECIALIZED_DIRECT_VERTEX")]
+    [InlineData("reference_instanced.vert.hlsl", "#ifndef REFERENCE_SPECIALIZED_INSTANCED_VERTEX")]
+    public void VertexShadersPublishTheLayerStackIndexBesideTheMaterialColor(string fileName, string compactGuard)
+    {
+        var shader = SourceContract.ReadShaderSource(fileName);
+        var output = SourceContract.Extract(shader, "struct VSOutput", "VSOutput main(");
+        var starfieldOutput = SourceContract.Extract(output, "#ifdef REFERENCE_STARFIELD_DIFFUSE_LIT\n", "#endif");
+        var main = SourceContract.Extract(shader, "VSOutput main(", "return o;\n}");
+
+        SourceContract.AssertOrder(
+            starfieldOutput,
+            "nointerpolation float4 vStarfieldMaterialColor : TEXCOORD10;",
+            "nointerpolation float vStarfieldLayerStack : TEXCOORD14;");
+        Assert.Equal(1, SourceContract.CountOccurrences(shader, "vStarfieldLayerStack : TEXCOORD14;"));
+        Assert.Contains(compactGuard + "\n    nointerpolation float4 vSoftParticle  : TEXCOORD14;", output,
+            StringComparison.Ordinal);
+        Assert.Contains(
+            "#ifdef REFERENCE_STARFIELD_DIFFUSE_LIT\n    o.vStarfieldMaterialColor = uEffectFalloff;\n" +
+            "    o.vStarfieldLayerStack = uSoftParticle.y;\n#endif",
+            main,
+            StringComparison.Ordinal);
+        Assert.Equal(1, SourceContract.CountOccurrences(shader, "o.vStarfieldLayerStack = "));
     }
 
     /// <summary>Pins all Starfield specialization variants and their retained retirement without changing shader admission.</summary>

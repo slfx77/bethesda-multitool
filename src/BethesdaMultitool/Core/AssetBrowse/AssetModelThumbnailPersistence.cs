@@ -2,8 +2,10 @@
 using System.Security.Cryptography;
 using System.Text;
 using BethesdaMultitool.Core.Assets;
+using BethesdaMultitool.Core.Formats.Nif.Materials;
 using BethesdaMultitool.Core.Formats.Nif.Rendering;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Thumbnails;
+using BethesdaMultitool.Core.Games;
 using Slfx77.Multitool.Core.Caching;
 using Slfx77.Multitool.Core.Media;
 
@@ -22,6 +24,12 @@ internal sealed class AssetModelThumbnailPersistence(ApplicationThumbnailCache p
     // v4: Fallout 4 lighting materials are read (FO4-MATERIALS: Fallout4.exe's material precedence and light pass), so
     // stored Fallout 4 model tiles miss.
     private const string Rule = "bmt-nif-tile/v4;initial-pose-time-zero;fallout-linear-skin;fallout4-lighting-read;iso-front-lower-left;msaa4;hdr-gamma-aces;rgba8";
+
+    // Starfield tiles alone draw the upper layers of layered materials (SF-LAYERS Part B), so only their identities
+    // take this marker and the owner answers in force: stored Starfield tiles miss once, and every other game's
+    // tiles keep their keys. A changed owner answer changes the answer string, and so the identity, with no rule bump.
+    // The answers are the recommended ones and provisional.
+    internal const string StarfieldLayerStackTileRule = "starfield-layer-stack/v1";
 
     /// <summary>Encodes every fixed capture input plus the same-read primary content and selected occurrence.</summary>
     internal static byte[]? Identity(NifBrowserViewerSceneBuildResult prepared, string source, string path,
@@ -45,6 +53,10 @@ internal sealed class AssetModelThumbnailPersistence(ApplicationThumbnailCache p
             writer.Write(extent);
             writer.Write(scale);
             writer.Write((int)scene.Game);
+            if (scene.Game == BethesdaGame.Starfield)
+            {
+                writer.Write(StarfieldLayerStackTileRule + ";" + StarfieldBlenderParameterMap.OwnerAnswerRevision);
+            }
             writer.Write(AssetSourcePlan.DeclaredOrderPolicy);
             writer.Write(scene.TextureSourcePaths.Count);
             foreach (var textureSource in scene.TextureSourcePaths) writer.Write(textureSource);

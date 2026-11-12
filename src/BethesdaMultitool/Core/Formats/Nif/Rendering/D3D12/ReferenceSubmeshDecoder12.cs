@@ -102,13 +102,19 @@ internal static class ReferenceSubmeshDecoder12
             alphaTestThreshold = alphaState.AlphaTestThreshold / 255f;
         }
 
-        return new DecodedSubmesh12(
+        // SF-LAYERS Part B (B13, B17): a drawn Starfield CE2 layer-stack candidate uploads the raw .mesh COLOR stream
+        // (white when the .mesh has none, passed explicitly) and carries its base-layer fallback state; a refused stack
+        // keeps today's vertices and state and carries its first refusal's text. Every other submesh is unchanged.
+        var drawnLayers = submesh.StarfieldLayers is { Draw: not null } layers ? layers : null;
+        var decoded = new DecodedSubmesh12(
             // TallGrass, TREE_ANIM, and CE2 vertex-Lerp consume authored alpha as shader data,
             // never generic surface coverage. Their shader routes explicitly keep it out of the
             // pixel alpha test.
-            GpuMeshUploader.BuildVertices(
-                submesh,
-                isTallGrass || submesh.IsTreeAnimation),
+            drawnLayers is null
+                ? GpuMeshUploader.BuildVertices(submesh, isTallGrass || submesh.IsTreeAnimation)
+                : GpuMeshUploader.BuildVertices(
+                    submesh,
+                    rawColorOverride: drawnLayers.RawVertexColors ?? WhiteVertexColors(submesh.VertexCount)),
             submesh.Triangles,
             diffusePath,
             hasBump ? normalPath : null,
@@ -221,5 +227,27 @@ internal static class ReferenceSubmeshDecoder12
             Fallout4Lighting: fallout4 is null
                 ? null
                 : new Vector4(fallout4.Smoothness, fallout4.SpecularScale, fallout4.Backlight, fallout4.Rolloff));
+
+        return submesh.StarfieldLayers switch
+        {
+            { Draw: { } draw } stack => decoded with
+            {
+                StarfieldMaterialColor = stack.BaseFallback,
+                StarfieldLayers = draw
+            },
+            { Refusal: { } refusal } => decoded with { StarfieldLayerRefusal = refusal },
+            _ => decoded
+        };
+    }
+
+    /// <summary>
+    ///     B13's white stream for a drawn stack whose .mesh has no COLOR stream: 4 bytes of 0xFF a vertex, so the
+    ///     fallback reads a defined, neutral color.
+    /// </summary>
+    private static byte[] WhiteVertexColors(int vertexCount)
+    {
+        var white = new byte[Math.Max(0, vertexCount) * 4];
+        Array.Fill(white, byte.MaxValue);
+        return white;
     }
 }

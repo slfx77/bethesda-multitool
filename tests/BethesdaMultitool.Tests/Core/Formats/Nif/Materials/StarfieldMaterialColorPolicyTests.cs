@@ -200,6 +200,144 @@ public sealed class StarfieldMaterialColorPolicyTests
             policy.ResolveRenderState(null, 2));
     }
 
+    /// <summary>
+    ///     SF-LAYERS Part B, B17: a stack candidate's fallback carries today's constant-stream byte, not the
+    ///     unquantized expansion. (0.25, 0.5, 0.75) expands to (0.05140095, 0.21378447, 0.52255344), x 255 =
+    ///     (13.107, 54.515, 133.251), rounded (13, 55, 133). Near misses: the unquantized expansion (0.21378447
+    ///     against 55 / 255 = 0.21568628), a swapped channel, the authored alpha 0.4 in W, or today's
+    ///     <c>default</c> state (None) that would read the raw mesh colour as the vertex lane.
+    /// </summary>
+    [Fact]
+    public void ResolveLayerStackFallbackState_ConstantMultiplyCarriesTodaysStreamByte()
+    {
+        var policy = new StarfieldMaterialColorPolicy(
+            true,
+            false,
+            StarfieldMaterialColorOverrideMode.Multiply,
+            new Vector4(0.25f, 0.5f, 0.75f, 0.4f));
+
+        var state = policy.ResolveLayerStackFallbackState(3, hasCompleteColors: false);
+
+        Assert.Equal(StarfieldMaterialColorRenderMode.ConstantMultiply, state.Mode);
+        Assert.Equal(new Vector4(13f / 255f, 55f / 255f, 133f / 255f, 1f), state.LinearTint);
+        Assert.NotEqual(0.21378447f, state.LinearTint.Y);
+        Assert.True(state.IsConstantMultiply);
+        Assert.True(state.UsesEffectFalloffLane);
+        Assert.False(state.IsVertexMultiply);
+        Assert.False(state.IsLerp);
+
+        // The fallback's bytes are exactly the stream today's draw uploads for this material.
+        var stream = Assert.IsType<byte[]>(policy.ResolveSupportedVertexColors(null, 3));
+        Assert.Equal(new byte[] { 13, 55, 133, 255 }, stream[..4]);
+        Assert.Equal(default, policy.ResolveRenderState(stream, 3));
+
+        // A stream present on the mesh changes nothing: the constant does not read it.
+        Assert.Equal(state, policy.ResolveLayerStackFallbackState(3, hasCompleteColors: true));
+    }
+
+    /// <summary>
+    ///     B17: "white when the policy has no stream". Every case for which today's
+    ///     <see cref="StarfieldMaterialColorPolicy.ResolveSupportedVertexColors" /> writes no stream draws white, so
+    ///     its fallback is constant Multiply (1, 1, 1, 1). Near miss: returning <c>default</c> (None) here would let the
+    ///     candidate's raw mesh colour tint the base, which today's draw never does.
+    /// </summary>
+    [Fact]
+    public void ResolveLayerStackFallbackState_IsWhiteWhereTodaysPolicyHasNoStream()
+    {
+        StarfieldMaterialColorPolicy[] noStream =
+        [
+            // The white constant: today writes no stream for it.
+            new(true, false, StarfieldMaterialColorOverrideMode.Multiply, new Vector4(1f, 1f, 1f, 1f)),
+            // Unresolved.
+            new(false, false, StarfieldMaterialColorOverrideMode.Multiply, new Vector4(0.25f, 0.5f, 0.75f, 1f)),
+            // Unrepresentable constant.
+            new(true, false, StarfieldMaterialColorOverrideMode.Multiply, new Vector4(1.5f, 0.5f, 0.5f, 1f)),
+            new(true, false, StarfieldMaterialColorOverrideMode.Multiply, new Vector4(float.NaN, 0.5f, 0.5f, 1f)),
+            // The zero-weight Lerp no-op.
+            new(true, false, StarfieldMaterialColorOverrideMode.Lerp, new Vector4(1f, 1f, 1f, 0f))
+        ];
+
+        foreach (var policy in noStream)
+        {
+            Assert.Null(policy.ResolveSupportedVertexColors(new byte[12], 3));
+            var state = policy.ResolveLayerStackFallbackState(3, hasCompleteColors: true);
+            Assert.Equal(StarfieldMaterialColorRenderMode.ConstantMultiply, state.Mode);
+            Assert.Equal(Vector4.One, state.LinearTint);
+        }
+
+        // A vertex tint whose mesh lacks a complete stream: today has no stream, so white.
+        var vertexMultiply = new StarfieldMaterialColorPolicy(
+            true,
+            true,
+            StarfieldMaterialColorOverrideMode.Multiply,
+            new Vector4(0.25f, 0.5f, 0.75f, 1f));
+        var vertexLerp = vertexMultiply with { OverrideMode = StarfieldMaterialColorOverrideMode.Lerp };
+        foreach (var policy in new[] { vertexMultiply, vertexLerp })
+        {
+            Assert.Equal(
+                new StarfieldMaterialColorRenderState(StarfieldMaterialColorRenderMode.ConstantMultiply, Vector4.One),
+                policy.ResolveLayerStackFallbackState(3, hasCompleteColors: false));
+            Assert.Equal(
+                new StarfieldMaterialColorRenderState(StarfieldMaterialColorRenderMode.ConstantMultiply, Vector4.One),
+                policy.ResolveLayerStackFallbackState(0, hasCompleteColors: true));
+        }
+    }
+
+    /// <summary>
+    ///     B17: the vertex-tinted cases follow the mesh colour where today's stream does: Multiply becomes vertex
+    ///     Multiply (sample x vertex RGB, alpha ignored), Lerp stays today's vertex Lerp, and a constant Lerp stays
+    ///     today's constant Lerp. Near misses: vertex Multiply returned as today's <c>default</c> state, or as vertex
+    ///     Lerp (the raw alpha would become a blend weight); the constant Lerp re-quantized.
+    /// </summary>
+    [Fact]
+    public void ResolveLayerStackFallbackState_KeepsTodaysLerpStatesAndAddsVertexMultiply()
+    {
+        var vertexMultiply = new StarfieldMaterialColorPolicy(
+            true,
+            true,
+            StarfieldMaterialColorOverrideMode.Multiply,
+            new Vector4(float.NaN));
+        var multiply = vertexMultiply.ResolveLayerStackFallbackState(2, hasCompleteColors: true);
+        Assert.Equal(StarfieldMaterialColorRenderMode.VertexMultiply, multiply.Mode);
+        Assert.Equal(Vector4.Zero, multiply.LinearTint);
+        Assert.True(multiply.IsVertexMultiply);
+        Assert.False(multiply.UsesEffectFalloffLane);
+        Assert.False(multiply.IsVertexLerp);
+
+        var vertexLerp = vertexMultiply with { OverrideMode = StarfieldMaterialColorOverrideMode.Lerp };
+        var lerp = vertexLerp.ResolveLayerStackFallbackState(2, hasCompleteColors: true);
+        Assert.Equal(
+            new StarfieldMaterialColorRenderState(StarfieldMaterialColorRenderMode.VertexLerp, Vector4.Zero),
+            lerp);
+        Assert.Equal(vertexLerp.ResolveRenderState(new byte[8], 2), lerp);
+
+        var constantLerp = new StarfieldMaterialColorPolicy(
+            true,
+            false,
+            StarfieldMaterialColorOverrideMode.Lerp,
+            new Vector4(0.25f, 0.5f, 0.75f, 0.4f));
+        var constant = constantLerp.ResolveLayerStackFallbackState(2, hasCompleteColors: false);
+        Assert.Equal(constantLerp.ResolveRenderState(), constant);
+        Assert.Equal(StarfieldMaterialColorRenderMode.ConstantLerp, constant.Mode);
+        Assert.Equal(0.21378447f, constant.LinearTint.Y, 6);
+        Assert.True(constant.UsesEffectFalloffLane);
+        Assert.False(constant.IsConstantMultiply);
+    }
+
+    /// <summary>
+    ///     The two new modes take the values the renderer's texture-state tags and the decoded-mesh cache store
+    ///     (3 and 4), after today's three.
+    /// </summary>
+    [Fact]
+    public void RenderMode_MultiplyValuesFollowTodaysModes()
+    {
+        Assert.Equal(0, (byte)StarfieldMaterialColorRenderMode.None);
+        Assert.Equal(1, (byte)StarfieldMaterialColorRenderMode.ConstantLerp);
+        Assert.Equal(2, (byte)StarfieldMaterialColorRenderMode.VertexLerp);
+        Assert.Equal(3, (byte)StarfieldMaterialColorRenderMode.ConstantMultiply);
+        Assert.Equal(4, (byte)StarfieldMaterialColorRenderMode.VertexMultiply);
+    }
+
     [Fact]
     public void ResolveBaseColorPolicy_ReportsAnUnresolvedPath()
     {

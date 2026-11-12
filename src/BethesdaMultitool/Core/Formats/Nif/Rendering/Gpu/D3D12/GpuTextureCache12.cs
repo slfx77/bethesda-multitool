@@ -225,6 +225,22 @@ internal sealed unsafe class GpuTextureCache12 : ITrackableResource, IDisposable
     /// <summary>True after a GPU upload failed; fallback pixels from that transient failure must not be persisted.</summary>
     internal bool HasUploadFailure { get; private set; }
 
+    /// <summary>
+    ///     The persistent descriptor slots in use and the region's capacity on this cache's heap, read for the
+    ///     Starfield layer-stack budget (SF-LAYERS Part B, B21). Reads the heap only; changes nothing.
+    /// </summary>
+    internal (uint Used, uint Capacity) PersistentDescriptorUse => (_heap.PersistentCount, _heap.PersistentCapacity);
+
+    /// <summary>
+    ///     This cache's device's local video memory usage and budget in MB, read for the Starfield layer-stack budget
+    ///     (SF-LAYERS Part B, B21); false when the query fails.
+    /// </summary>
+    /// <param name="currentUsageMb">The current local usage in MB.</param>
+    /// <param name="budgetMb">The reported local budget in MB.</param>
+    /// <returns>True when the query succeeded.</returns>
+    internal bool TryQueryLocalVideoMemoryMb(out long currentUsageMb, out long budgetMb)
+        => _gpu.TryQueryLocalVideoMemoryMb(out currentUsageMb, out budgetMb);
+
     /// <summary>Drains texture users and proves copy retirement before releasing resource and descriptor ownership.</summary>
     /// <remarks>Failed drains or releases remain owned for retry; callers must retain the resolver, device and heap until this succeeds.</remarks>
     public void Dispose()
@@ -841,7 +857,8 @@ internal sealed unsafe class GpuTextureCache12 : ITrackableResource, IDisposable
                     ResourceStates.PixelShaderResource | ResourceStates.NonPixelShaderResource);
                 _gpu.Device.CreateShaderResourceView(c.Texture, c.SrvDesc, node.Entry.PersistentSrv);
                 // Cache charges use allocation footprint; frame pacing uses compressed payload size.
-                node.Entry.ReplaceTexture(c.Texture!, c.SrvDesc, c.Format, c.NormalDecodeMode, c.AllocationBytes);
+                node.Entry.ReplaceTexture(c.Texture!, c.SrvDesc, c.Format, c.NormalDecodeMode, c.AllocationBytes,
+                    c.StoredSrgb);
                 _residentBytes += c.AllocationBytes;
                 node.Dispatched = false;
                 // The resolver relinquished its payload after upload; remove the last node reference.
@@ -1078,7 +1095,7 @@ internal sealed unsafe class GpuTextureCache12 : ITrackableResource, IDisposable
                 : GpuTextureFormatHelpers12.MakeSrvDesc(mipCount, dxgiFormat);
             _completedUploads.Enqueue(new CompletedUpload(
                 cacheKey, texture, srvDesc, payload.Format, payload.NormalDecodeMode,
-                payload.ByteSize, allocationBytes, payload.IsCompressed, copyFenceValue));
+                payload.ByteSize, allocationBytes, payload.IsCompressed, copyFenceValue, payload.StoredSrgb));
             completionPublished = true;
             texture = null; // The completion owns the destination before fallible resolver/trace calls.
             // The decoded CPU payload is now in the GPU staging buffer — release its mip bytes from
@@ -1391,11 +1408,12 @@ internal sealed unsafe class GpuTextureCache12 : ITrackableResource, IDisposable
         long ByteSize,
         long AllocationBytes,
         bool IsCompressed,
-        ulong CopyFenceValue)
+        ulong CopyFenceValue,
+        bool StoredSrgb)
     {
         internal static CompletedUpload Failure(string cacheKey)
         {
-            return new CompletedUpload(cacheKey, null, default, default, default, 0, 0, false, 0);
+            return new CompletedUpload(cacheKey, null, default, default, default, 0, 0, false, 0, false);
         }
     }
 
@@ -1461,6 +1479,14 @@ internal sealed unsafe class GpuTextureCache12 : ITrackableResource, IDisposable
         public bool IsResident { get; private set; }
 
         /// <summary>
+        ///     True once the resident texture's source file stores sRGB texels (its payload's
+        ///     <see cref="GpuTexturePayload.StoredSrgb" />, set by <see cref="ReplaceTexture" />). Only a drawn
+        ///     Starfield layer stack reads it (SF-LAYERS Part B, B23). False while a placeholder, for pinned fallbacks
+        ///     and for synthetic entries.
+        /// </summary>
+        public bool StoredSrgb { get; private set; }
+
+        /// <summary>
         ///     True once the resident texture is a TextureCube SRV (six-face environment map).
         ///     Cold placeholders are 2D, so consumers gating a cube-sampling shader term on this
         ///     never index a mismatched descriptor dimension.
@@ -1483,13 +1509,15 @@ internal sealed unsafe class GpuTextureCache12 : ITrackableResource, IDisposable
             ShaderResourceViewDescription srvDesc,
             GpuTexturePayloadFormat format,
             GpuNormalDecodeMode normalDecodeMode,
-            long byteSize)
+            long byteSize,
+            bool storedSrgb)
         {
             Texture = texture;
             SrvDesc = srvDesc;
             Format = format;
             NormalDecodeMode = normalDecodeMode;
             ByteSize = byteSize;
+            StoredSrgb = storedSrgb;
             IsResident = true;
             IsReady = true;
         }

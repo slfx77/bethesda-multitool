@@ -55,6 +55,8 @@ public sealed class RenderableSubmeshClonerTests
         nameof(RenderableSubmesh.VertexColors),
         nameof(RenderableSubmesh.StarfieldMaterialColor),
         nameof(RenderableSubmesh.StarfieldMaterialAlpha),
+        nameof(RenderableSubmesh.StarfieldMeshVertexColors),
+        nameof(RenderableSubmesh.StarfieldLayers),
         nameof(RenderableSubmesh.Tangents),
         nameof(RenderableSubmesh.Bitangents),
         nameof(RenderableSubmesh.DiffuseTexturePath),
@@ -155,6 +157,11 @@ public sealed class RenderableSubmeshClonerTests
         Assert.Same(source.ShaderMetadata, clone.ShaderMetadata);
         Assert.Same(source.MaterialAlphaController, clone.MaterialAlphaController);
         Assert.Same(source.ParticleRuntime, clone.ParticleRuntime);
+        // SF-LAYERS Part B: the stack source and the raw .mesh COLOR it holds stay one shared array.
+        var cloneLayers = Assert.IsType<StarfieldLayerStackSource>(clone.StarfieldLayers);
+        Assert.Same(source.StarfieldLayers, cloneLayers);
+        Assert.Same(source.StarfieldMeshVertexColors, clone.StarfieldMeshVertexColors);
+        Assert.Same(cloneLayers.RawVertexColors, clone.StarfieldMeshVertexColors);
 
         clone.Positions[0] = -999f;
         clone.BindPosePositions![0] = -888f;
@@ -201,6 +208,10 @@ public sealed class RenderableSubmeshClonerTests
         Assert.Same(renderState.ShaderMetadata, clone.ShaderMetadata);
         Assert.Same(renderState.MaterialAlphaController, clone.MaterialAlphaController);
         Assert.Same(renderState.ParticleRuntime, clone.ParticleRuntime);
+        // SF-LAYERS Part B: both Starfield members are render state (the geometry input has neither).
+        Assert.Null(geometry.StarfieldLayers);
+        Assert.Same(renderState.StarfieldLayers, clone.StarfieldLayers);
+        Assert.Same(renderState.StarfieldMeshVertexColors, clone.StarfieldMeshVertexColors);
     }
 
     [Fact]
@@ -383,6 +394,15 @@ public sealed class RenderableSubmeshClonerTests
                 DiffuseTexturePath = $@"textures\{tag}-particle.dds"
             },
             Matrix4x4.CreateTranslation(43f, 44f, 45f));
+        // SF-LAYERS Part B: a drawn stack whose source holds the submesh's own raw .mesh COLOR array.
+        byte[] starfieldMeshVertexColors = [88, 89, 90, 0x40];
+        var starfieldLayers = new StarfieldLayerStackSource(
+            new StarfieldLayerStackDraw(2, [], [], [$"{tag}-stack-note"]),
+            null,
+            starfieldMeshVertexColors,
+            new StarfieldMaterialColorRenderState(
+                StarfieldMaterialColorRenderMode.VertexMultiply,
+                Vector4.Zero));
 
         return new RenderableSubmesh
         {
@@ -405,6 +425,8 @@ public sealed class RenderableSubmeshClonerTests
             StarfieldMaterialAlpha = new StarfieldMaterialAlphaRenderState(
                 StarfieldMaterialAlphaRenderMode.Layer0OpacityCutout,
                 0.45f),
+            StarfieldMeshVertexColors = starfieldMeshVertexColors,
+            StarfieldLayers = starfieldLayers,
             Tangents = [23f, 24f, 25f],
             Bitangents = [26f, 27f, 28f],
             DiffuseTexturePath = $@"textures\{tag}-diffuse.dds",

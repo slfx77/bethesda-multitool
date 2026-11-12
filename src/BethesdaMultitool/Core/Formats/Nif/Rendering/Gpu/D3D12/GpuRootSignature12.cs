@@ -26,6 +26,11 @@ namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Gpu.D3D12;
 ///             8: one-descriptor UAV table at <c>u0, space0</c> — water prepass output
 ///             (classic noise or opt-in FO4/FO76 dynamic maps). Compute only.
 ///         </item>
+///         <item>
+///             13: root SRV at <c>t11, space0</c>: the Starfield layer-stack records (448 bytes each, record 0 a
+///             zero record; bound every frame, to the frame constants when the ring is full;
+///             <c>starfield_layer_stack_draw.hlsli</c>). PS.
+///         </item>
 ///     </list>
 ///     <para>
 ///         Root CBVs at slots 0/1 are faster than descriptor tables for the
@@ -60,7 +65,7 @@ internal sealed class GpuRootSignature12 : IDisposable
     /// <summary>
     ///     DWORDs in the <see cref="Slots.TerrainCellGridConstants" /> block: <c>origin.x</c>,
     ///     <c>origin.y</c>, <c>spacing</c>, <c>gridSize</c>. Root constants cost one DWORD each of
-    ///     the 64-DWORD root-signature budget, of which this signature now uses 23.
+    ///     the 64-DWORD root-signature budget, of which this signature now uses 25.
     /// </summary>
     public const int TerrainCellGridConstantCount = 4;
 
@@ -254,6 +259,16 @@ internal sealed class GpuRootSignature12 : IDisposable
             new RootDescriptor1(10, 0),
             ShaderVisibility.Pixel);
 
+        // Slot 13: the Starfield layer-stack records at t11, space 0 (SF-LAYERS Part B; 448 bytes each). Appended so
+        // every established slot keeps its ABI. Pixel-only: only the Starfield diffuse-lit reference family reads it,
+        // through starfield_layer_stack_draw.hlsli. The frame binds a ring allocation whose record 0 is a zero record
+        // every frame, whether or not a stack is drawn (the frame's constant buffer, which no draw reads, when the
+        // ring cannot hold it); every other PSO legally ignores the bound root SRV.
+        var starfieldLayerStacks = new RootParameter1(
+            RootParameterType.ShaderResourceView,
+            new RootDescriptor1(11, 0),
+            ShaderVisibility.Pixel);
+
         // Slot 8: one transient UAV descriptor for classic and modern water compute prepasses.
         // The compute and graphics root bindings are independent even when they share this root
         // signature, so dispatching the prepass does not invalidate the scene's graphics b3 binding.
@@ -440,7 +455,7 @@ internal sealed class GpuRootSignature12 : IDisposable
             {
                 perFrame, perDraw, perMode, srvTable, bindlessTable, referenceInstanceSrv,
                 atmosphere, pointLights, waterNoiseUav, bindlessCubeTable, bindlessDepthMsaaTable,
-                terrainCellGrid, pointLightTiles
+                terrainCellGrid, pointLightTiles, starfieldLayerStacks
             },
             staticSamplers);
         var resources = new ShaderPipelineResources(gpu.Device, 0);
@@ -516,5 +531,13 @@ internal sealed class GpuRootSignature12 : IDisposable
         ///     masks for 16x16 screen tiles. Appended so all prior slot numbers stay stable.
         /// </summary>
         public const int PointLightTilesSrv = 12;
+
+        /// <summary>
+        ///     Root SRV at <c>t11, space0</c>: the Starfield layer-stack records (SF-LAYERS Part B), 448 bytes each;
+        ///     record 0 is a zero record, the slot is bound every frame (to the frame constants when the ring cannot
+        ///     hold the zero record, every index 0 then) and index i reads record i. Appended so all prior slot
+        ///     numbers stay stable.
+        /// </summary>
+        public const int StarfieldLayerStacksSrv = 13;
     }
 }

@@ -212,4 +212,10 @@ internal sealed record DecodedSubmesh12(
     // Fallout 4 BSLightingShaderProperty surface (v105+, FO4-MATERIALS): constant 1 = (smoothness, specular scale,
     // backlight, rolloff) of the read deferred light pass; the shader draws it under texture-state bit 23. Null for every
     // other draw.
-    Vector4? Fallout4Lighting = null);
+    Vector4? Fallout4Lighting = null,
+    // v106 (SF-LAYERS Part B): a Starfield CE2 layer-stack candidate's interpreted stack record (N1's draw), whose
+    // vertices then hold the raw .mesh COLOR and whose StarfieldMaterialColor is the base-layer fallback state
+    // (ConstantMultiply / VertexMultiply); or the first refusal's text of a refused stack, which draws as today. At most
+    // one of the two is set; both null for every other submesh.
+    StarfieldLayerStackDraw? StarfieldLayers = null,
+    string? StarfieldLayerRefusal = null);

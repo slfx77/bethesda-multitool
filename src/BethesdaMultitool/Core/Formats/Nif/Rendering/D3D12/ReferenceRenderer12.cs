@@ -267,6 +267,11 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
     private readonly List<MirrorDraw> _mirrorDraws = new(512);
     private bool _mirrorCaptureArmed;
 
+    // SF-LAYERS Part B (N3, item 17): this frame's Starfield layer-stack records, bound to root slot 13 every frame
+    // before the first opaque draw (the 448-byte zero record alone when no stack draws; the frame's constant buffer,
+    // which no draw reads, when the ring cannot hold even that).
+    private readonly StarfieldLayerStackFrameTable12 _starfieldStacks = new();
+
     /// <summary>Arms per-frame mirror-draw capture (call before the main render; the list is
     /// consumed by <see cref="RenderMirrorColor" /> the same frame).</summary>
     public void ArmMirrorCapture()
@@ -3542,6 +3547,13 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
 
             if ((sub.AlphaRenderMode == NifAlphaRenderMode.Blend && !instancedGrass) || sub.IsBillboard)
             {
+                // SF-LAYERS Part B (B16, owner choice 7, provisional): the blended route never draws a layer stack,
+                // so a stack-only submesh (a material that names no color) draws nothing here, never a fallback.
+                if (StarfieldLayerStackFrameTable12.ChoiceWithoutStack(sub) == StarfieldLayerDrawChoice.Nothing)
+                {
+                    continue;
+                }
+
                 var sampledSourceWorld = ApplyRigidNodeAnimation(
                     sub, ApplyPhysicsLiteSway(sub, r.FormId, r.WorldMatrix));
                 var worldCenter = Vector3.Transform(sub.LocalBoundsCenter, sampledSourceWorld);
@@ -3900,6 +3912,69 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
             ModernStandardOpaqueShaderVariant.StarfieldDoubleSidedOpaque or
             ModernStandardOpaqueShaderVariant.StarfieldSingleSidedGreaterCutout or
             ModernStandardOpaqueShaderVariant.StarfieldDoubleSidedGreaterCutout;
+    }
+
+    /// <summary>
+    ///     SF-LAYERS Part B (N3, item 17): gives this frame's Starfield layer stacks their record indices, in
+    ///     first-draw order over the active batches drawn by the Starfield diffuse-lit family, and binds root slot
+    ///     13 (<see cref="GpuRootSignature12.Slots.StarfieldLayerStacksSrv" />) before the packet decision and the
+    ///     first opaque draw, to the 448-byte zero record alone when no stack draws (to this frame's per-frame constant
+    ///     buffer, which no draw reads, when the ring cannot hold even that). Heatmap frames draw no stack.
+    /// </summary>
+    private void BeginStarfieldLayerStacks(
+        ID3D12GraphicsCommandList cmd,
+        int frameIndex,
+        IReadOnlyList<OpaqueBatchState> activeBatches)
+    {
+        _starfieldStacks.Begin(frameIndex);
+        if (_renderCache?.Game == BethesdaGame.Starfield && !_frameHeatmapActive)
+        {
+            for (var batchIndex = 0; batchIndex < activeBatches.Count; batchIndex++)
+            {
+                var batchState = activeBatches[batchIndex];
+                // A batch of shadow-only instances takes an index too while the shadow capture is armed, so a
+                // stack-only submesh casts from its off-screen instances as well (its shadow tail is skipped
+                // without an index).
+                if ((batchState.Instances.Count == 0 &&
+                     (!_shadowCaptureArmed || batchState.ShadowOnlyInstances.Count == 0)) ||
+                    batchState.Submesh.OwnerMesh is { IsDisposed: true } ||
+                    !IsStarfieldLayerStackPso(batchState.Pso))
+                {
+                    continue;
+                }
+
+                _starfieldStacks.Add(batchState.Submesh, frameDrawsStacks: true);
+            }
+        }
+
+        _starfieldStacks.Bind(cmd, _ringBuffer, _deferredPerFrameCbvAddress);
+        LastStats.ReferenceStarfieldStacks = _starfieldStacks.LastStackCount;
+        LastStats.ReferenceStarfieldStacksTruncated = _starfieldStacks.LastTruncatedCount;
+    }
+
+    /// <summary>
+    ///     The stack record index a batch draws with this frame (<c>uSoftParticle.y</c>): its submesh's index when the
+    ///     batch goes through the Starfield diffuse-lit family, else 0 (B17's fallback, or nothing for a stack-only
+    ///     submesh).
+    /// </summary>
+    private int ResolveStarfieldStackIndex(OpaqueBatchState batchState)
+    {
+        return IsStarfieldLayerStackPso(batchState.Pso) ? _starfieldStacks.IndexOf(batchState.Submesh) : 0;
+    }
+
+    /// <summary>True for the four Starfield diffuse-lit family PSOs, the only ones that read a stack record.</summary>
+    private bool IsStarfieldLayerStackPso(ID3D12PipelineState pso)
+    {
+        return IsStarfieldDiffuseLitPso(pso, alphaGreater: false, doubleSided: false) ||
+               IsStarfieldDiffuseLitPso(pso, alphaGreater: false, doubleSided: true) ||
+               IsStarfieldDiffuseLitPso(pso, alphaGreater: true, doubleSided: false) ||
+               IsStarfieldDiffuseLitPso(pso, alphaGreater: true, doubleSided: true);
+    }
+
+    private bool IsStarfieldDiffuseLitPso(ID3D12PipelineState pso, bool alphaGreater, bool doubleSided)
+    {
+        return _pipelines.TryGetStarfieldDiffuseLitPso(alphaGreater, doubleSided, out var family) &&
+               ReferenceEquals(family, pso);
     }
 
     private void ObserveBatchBuildActivity(BatchBuildState state)
@@ -4857,7 +4932,9 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
             EffectFalloff: ResolveEffectFalloffConstants(
                 sub, batchState.ExternalEmittanceFormId),
             EnvMap: ResolveEnvMapState(sub),
-            SoftParticle: Vector4.Zero,
+            // SF-LAYERS Part B (item 17): y carries the Starfield layer-stack record index (0 = none: B17's fallback);
+            // x stays 0, so the uber mirror twin's soft-particle feather stays off.
+            SoftParticle: new Vector4(0f, ResolveStarfieldStackIndex(batchState), 0f, 0f),
             TallGrassWind: sub.IsBendableSplineWind
                 ? splineWind.WindVectorEx
                 : BuildTallGrassWindConstants(
@@ -4901,13 +4978,15 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
         CachedSubmesh12 submesh,
         uint externalEmittanceFormId)
     {
-        if (submesh.StarfieldMaterialColor.IsConstantLerp)
+        // SF-LAYERS Part B (item 17): the constant Lerp and the layer stack's constant Multiply fallback (B17) share
+        // the EffectFalloff lane.
+        if (submesh.StarfieldMaterialColor.UsesEffectFalloffLane)
         {
             System.Diagnostics.Debug.Assert(
                 submesh.StarfieldMaterialPath is not null &&
                 !submesh.HasEffectFalloff &&
                 !submesh.IsLighting30,
-                "Starfield constant Lerp must not alias an active effect/Lighting30 payload.");
+                "Starfield constant Lerp and Multiply must not alias an active effect/Lighting30 payload.");
             return submesh.StarfieldMaterialColor.LinearTint;
         }
 
@@ -4983,6 +5062,13 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
             fallbackReason = StaticOpaquePacketFallbackReason.Heatmap;
             return null;
         }
+        if (_starfieldStacks.LastStackCount > 0)
+        {
+            // SF-LAYERS Part B (item 17): a stack's record index is frame-local and the packet freezes its draw
+            // constants, so a frame that draws a Starfield layer stack keeps the transient route.
+            fallbackReason = StaticOpaquePacketFallbackReason.StarfieldLayerStack;
+            return null;
+        }
 
         var game = _renderCache?.Game switch
         {
@@ -5043,6 +5129,14 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
         {
             var batch = activeBatches[submissionIndex];
             var sub = batch.Submesh;
+            // SF-LAYERS Part B (B16, owner choice 7, provisional): the packet draws no stack, so a stack-only
+            // submesh never enters it (its transient draw then draws nothing); a stack candidate enters with index 0
+            // and draws B17's fallback.
+            if (StarfieldLayerStackFrameTable12.ChoiceWithoutStack(sub) == StarfieldLayerDrawChoice.Nothing)
+            {
+                continue;
+            }
+
             var exactInputsCaptured = !_frameRefilterActive ||
                                       batch.InstanceBounds.Count == batch.Instances.Count;
             var environmentTerminal = sub.EnvMap is null ||
@@ -5250,6 +5344,8 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
         LastStats.ReferenceModernStandardBatches = _opaqueBatches.ModernStandardBatchCount;
         LastStats.ReferenceModernStandardInstances = _opaqueBatches.ModernStandardInstanceCount;
         _opaqueSubmissionPsos.Clear();
+        // SF-LAYERS Part B (item 17): every frame, before the packet decision and the first opaque draw.
+        BeginStarfieldLayerStacks(cmd, frameIndex, activeBatches);
         // Shadow-only casters are uploaded only when the shadow capture is armed this frame (they
         // ride AFTER each batch's main instances in the same block — see the copy pass below).
         var includeShadow = _shadowCaptureArmed;
@@ -5972,6 +6068,16 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
             }
 
             var sub = batchState.Submesh;
+            // SF-LAYERS Part B (B16, owner choice 7, provisional): a stack-only submesh without a stack index this
+            // frame draws nothing (no color, shadow or mirror draw, never a fallback); its copied instance range
+            // still advances the running base.
+            if (ResolveStarfieldStackIndex(batchState) == 0 &&
+                StarfieldLayerStackFrameTable12.ChoiceWithoutStack(sub) == StarfieldLayerDrawChoice.Nothing)
+            {
+                startInstance += (uint)(drawCount + shadowCount);
+                continue;
+            }
+
             // Retail FO3/FNV TallGrass and TES4's instanced blend-grass route have no matching
             // depth/caster permutation. The batch-level grass marker is not game-specific, hence
             // the separate route gates (Skyrim and ordinary FO3/FNV grass must remain untouched).
@@ -6193,9 +6299,11 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
             // window just bound. Decals are coplanar overlays that need their own biased mirror
             // PSO (excluded v1); grass reuses the caster classification — retail's default
             // reflection is land + sky (bUseWaterReflectionsMisc/Statics/Trees ship 0) and no
-            // grass ini exists at all.
+            // grass ini exists at all. SF-LAYERS Part B (B16, B17): the mirror replays through the uber twin, which
+            // draws no stack: a stack candidate replays its B17 fallback, a stack-only submesh is not replayed.
             if (_mirrorCaptureArmed && drawCount > 0 && drawLiveness &&
-                !sub.IsDecal && !grassNeverCasts)
+                !sub.IsDecal && !grassNeverCasts &&
+                StarfieldLayerStackFrameTable12.ChoiceWithoutStack(sub) != StarfieldLayerDrawChoice.Nothing)
             {
                 _mirrorDraws.Add(new MirrorDraw(
                     sub.EffectiveVertexBufferView, sub.IndexBufferView, sub.IndexCount,

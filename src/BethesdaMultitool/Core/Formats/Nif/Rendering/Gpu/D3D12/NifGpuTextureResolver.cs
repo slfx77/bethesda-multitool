@@ -74,7 +74,8 @@ internal sealed class NifGpuTextureResolver : IDisposable
     public NifGpuTextureResolver(params string[] textureSourcePaths)
     {
         _sources = NifTextureArchiveSourceFactory.Create(textureSourcePaths);
-        _sourceSetIdentity = BuildSourceSetIdentity(textureSourcePaths);
+        _sourceSetIdentity = ScopeStarfieldSrgbRevision(BuildSourceSetIdentity(textureSourcePaths),
+            ExistsExactlyInAnySource(@"materials\materialsbeta.cdb"));
         _persistentCache = ReferenceDecodedTextureDiskCache12.CreateFromEnvironment();
         _cache = CreateCache().RegisterWith(ResourceRegistry.Instance);
     }
@@ -107,6 +108,9 @@ internal sealed class NifGpuTextureResolver : IDisposable
 
     public int CacheMisses => (int)_cache.Misses;
     internal int CacheEntryCount => _cache.Count;
+
+    /// <summary>The source-set identity that keys persistent entries (tests read the stored-sRGB scope).</summary>
+    internal string SourceSetIdentity => _sourceSetIdentity;
 
     public void Dispose()
     {
@@ -155,6 +159,20 @@ internal sealed class NifGpuTextureResolver : IDisposable
         }
 
         return builder.ToString();
+    }
+
+    /// <summary>
+    ///     Scopes a source-set identity to the stored-sRGB payload revision (SF-LAYERS Part B, B23): a Starfield
+    ///     source set (one that holds <c>materials\materialsbeta.cdb</c>) appends <c>|sf-srgb-v1</c>, so no persistent
+    ///     entry written before <see cref="GpuTexturePayload.StoredSrgb" /> existed is read for it; every other source
+    ///     set keeps its identity and its warm entries.
+    /// </summary>
+    /// <param name="identity">The source-set identity.</param>
+    /// <param name="holdsStarfieldMaterialDatabase">Whether a source holds the Starfield material database.</param>
+    /// <returns>The identity, with the revision appended when the set is Starfield's.</returns>
+    internal static string ScopeStarfieldSrgbRevision(string identity, bool holdsStarfieldMaterialDatabase)
+    {
+        return holdsStarfieldMaterialDatabase ? string.Concat(identity, "|sf-srgb-v1") : identity;
     }
 
     /// <summary>
@@ -604,6 +622,9 @@ internal sealed class NifGpuTextureResolver : IDisposable
         string? pairStatus = null;
         var ddsData = NifTextureLoader.ConvertDdxNormalPairIfNeeded(
             rawData, path, TryLoadRawFromSources, status => pairStatus = status);
+        // Whether the file stores sRGB texels (B23): read from the DX10 header, never from the name. Every payload
+        // below carries it; only a drawn Starfield layer stack reads it, so no format or SRV changes.
+        var storedSrgb = DdsStoredColorEncoding.IsStoredSrgb(ddsData);
 
         // Leaf atlases skip the BCn pass-through: their shipped mips average foliage color with the
         // atlas background (white for the Oblivion dogwood/maple composites), which washes distant
@@ -618,7 +639,7 @@ internal sealed class NifGpuTextureResolver : IDisposable
                     MipLevels = AlphaWeightedMipChainBuilder.Build(
                         leafDecoded.Pixels, leafDecoded.Width, leafDecoded.Height)
                 };
-                return GpuTexturePayload.FromRgba(rebuilt) with { Derivation = pairStatus };
+                return GpuTexturePayload.FromRgba(rebuilt) with { Derivation = pairStatus, StoredSrgb = storedSrgb };
             }
             // Undecodable as RGBA → fall through to the standard path (better polluted mips than none).
         }
@@ -626,7 +647,7 @@ internal sealed class NifGpuTextureResolver : IDisposable
         var compressed = DdsGpuTexturePayloadParser.Parse(ddsData);
         if (compressed is not null)
         {
-            return compressed with { Derivation = pairStatus };
+            return compressed with { Derivation = pairStatus, StoredSrgb = storedSrgb };
         }
 
         var decoded = DdsTextureDecoder.Decode(ddsData);
@@ -635,7 +656,7 @@ internal sealed class NifGpuTextureResolver : IDisposable
             return null;
         }
 
-        var payload = GpuTexturePayload.FromRgba(decoded) with { Derivation = pairStatus };
+        var payload = GpuTexturePayload.FromRgba(decoded) with { Derivation = pairStatus, StoredSrgb = storedSrgb };
         // BCn parse failed → uncompressed RGBA fallback. This is the slow/large branch: it both
         // costs a full CPU decode here and produces a 4× larger upload than a BCn payload. Large
         // ones are a known per-frame upload spike, so make them visible in the log.

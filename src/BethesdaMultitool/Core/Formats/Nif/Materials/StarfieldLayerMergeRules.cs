@@ -41,7 +41,8 @@ internal readonly record struct StarfieldMergeLayerInput(
 
 /// <summary>
 ///     The inputs that mix one layer: the shader's MaterialBlenderEntry fields (+0 flags, +4 mode, the mask sample
-///     (the heap index at +8 sampled, red channel; 0 for no mask), +12 intensity, +20 channel bits, +24 and +28 the
+///     (the heap index at +8 sampled, red channel; the CPU binds white for an absent mask (SF-E2a row 4); 0 only for a
+///     heap index 0, which the CPU never writes), +12 intensity, +20 channel bits, +24 and +28 the
 ///     PositionContrast parameters; C3: the program loads only offsets 0, 4, 8, 12, 20, 24 and 28 of an entry) plus
 ///     the 2-bit vertex-color channel selector of the LAYER this input mixes.
 /// </summary>
@@ -55,13 +56,13 @@ internal readonly record struct StarfieldMergeLayerInput(
 ///         <see cref="StarfieldLayerMergeRules.MergeWithSlots" /> takes the +212 word instead and ignores it.
 ///     </para>
 ///     <para>
-///         How BMT's authored blender values (<see cref="StarfieldStackBlender" />) become these is the unsettled CPU
-///         packing (C8, SF-E2); nothing in Part A builds this from the database.
+///         How BMT's authored blender values (<see cref="StarfieldStackBlender" />) become these is the CPU packing,
+///         read (SF-E2a): StarfieldBlenderParameterMap builds them from the database (MapBlender, GapDescriptor).
 ///     </para>
 /// </remarks>
 /// <param name="Operator">The mode (+4).</param>
 /// <param name="Flags">Bit 0 the vertex-color flag, bit 1 the detail-mask flag (+0).</param>
-/// <param name="Mask">The mask texture's red sample, 0 when the blender has no mask.</param>
+/// <param name="Mask">The mask texture's red sample. The CPU binds white for an absent mask (SF-E2a row 4); 0 only for a heap index 0, which the CPU never writes.</param>
 /// <param name="Intensity">The mask intensity (+12).</param>
 /// <param name="Channels">The channel bits (+20): 0 color, 1 normal, 2 the reoriented-normal modifier, 3 +8, 4 +12, 5 +16.</param>
 /// <param name="Position">The PositionContrast position P (+24).</param>
@@ -95,6 +96,9 @@ internal readonly record struct StarfieldMergeResult(
 ///     (<c>Starfield - Shaders.ba2</c>, <c>shaderspc_dx12_105.fxp</c>, program LayeredMaterial-MO_GBUFFER- 0x807) and
 ///     executed by an independent DXIL interpreter over the whole program: 307,200 of 307,200 values bit-exact per
 ///     program (SF-LAYERS C3, C5, C6, C11; docs/formats/starfield-ce2-layered-shading-20261029.md sections 4 to 7).
+///     Read November 12 (SF-PARTB-SIX, verified): the category-6 models (2/3/4LayerStandard) are drawn by
+///     StandardMaterial 0x806, whose merge code matches this program's on 1,513 of 1,571 normalized lines (a layer
+///     cap of 4, a fixed bias register, two bindings and the output tail differ); the interpreter was not run on it.
 /// </summary>
 /// <remarks>
 ///     <para>
@@ -164,7 +168,11 @@ internal static class StarfieldLayerMergeRules
     private static readonly float TintF = BitConverter.Int32BitsToSingle(0x3A62EED3); // 0.000865680
     private static readonly float TintLowFactor = BitConverter.Int32BitsToSingle(0x47C34FFF); // 99,999.99
 
-    /// <summary>The operator for an authored mode (the C7 ordinals cast directly); null is <see cref="StarfieldMergeOperator.None" />.</summary>
+    /// <summary>
+    ///     The SHADER's switch value for an authored mode (the C7 ordinals cast directly); null is
+    ///     <see cref="StarfieldMergeOperator.None" />. Not the CPU rule: on the CPU, Height and an unauthored mode become
+    ///     Linear (SF-E2a; StarfieldBlenderParameterMap.MapBlender never calls this).
+    /// </summary>
     internal static StarfieldMergeOperator OperatorFor(StarfieldLayerBlendMode? mode)
     {
         return mode is { } value ? (StarfieldMergeOperator)(byte)value : StarfieldMergeOperator.None;

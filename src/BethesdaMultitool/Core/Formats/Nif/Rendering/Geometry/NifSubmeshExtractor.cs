@@ -165,6 +165,7 @@ internal static class NifSubmeshExtractor
             VertexColors = submesh.VertexColors,
             StarfieldMaterialColor = submesh.StarfieldMaterialColor,
             StarfieldMaterialAlpha = submesh.StarfieldMaterialAlpha,
+            StarfieldMeshVertexColors = submesh.StarfieldMeshVertexColors,
             Tangents = submesh.Tangents,
             Bitangents = submesh.Bitangents,
             BindPosePositions = submesh.BindPosePositions,
@@ -1340,6 +1341,9 @@ internal static class NifSubmeshExtractor
             VertexColors = materialVertexColors,
             StarfieldMaterialColor = colorPolicy.ResolveRenderState(materialVertexColors, vertexCount),
             StarfieldMaterialAlpha = alphaPolicy.ResolveRenderState(),
+            // SF-LAYERS Part B (B13): the .mesh COLOR as decoded, for a layer-stack candidate's vertex buffer.
+            // NifGeometryExtractor clears it on every submesh that does not become a drawn stack.
+            StarfieldMeshVertexColors = mesh.VertexColors,
             Tangents = transformed.Tangents,
             Bitangents = transformed.Bitangents,
             BindPosePositions = null
