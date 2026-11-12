@@ -706,6 +706,14 @@ section 13; SF-PARTB-SIX, section 16) read more, the row says so.
 
 ## 15. BMT (SF-LAYERS Part B)
 
+⚠ Interim (2026-11-12, SF-NOPIXEL: read and independently verified; no correction is committed): the paragraph below
+does not hold for Model Tools, Explore > Assets and `render model` at this commit. There the stack is prepared and NOT
+drawn: the scene build adds the `.mat`'s own slot-1 normal request (`NifBrowserService.AddStarfieldNormalMapRequests`),
+`StarfieldMaterialNormalPolicy` calls it authored, and the family gate (`ModernStandardOpaqueShaderPolicy`: bump
+without a derived normal) sends the draw to the generic program at stack index 0. Whether the world view draws a stack
+is not seen in a run. The line `[Starfield layers] <path>: drew N layers` and the Diagnostics counts are written when
+a stack is prepared. This paragraph goes when the correction lands.
+
 Since `fbdc9b496` BMT draws the upper layers of Starfield's 2-, 3- and 4-layer standard materials in the world view
 (Explore > Maps), Model Tools and Explore > Assets (preview and thumbnails), by the rules of sections 4 to 7 and 12 to
 14 (Part A's merge and the three CPU-side reads). Nothing here is parity with the game: the light, the samplers and the
