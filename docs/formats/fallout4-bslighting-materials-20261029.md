@@ -140,7 +140,12 @@ shapes (design D8). BMT keeps its gradient gate (file byte 62) for the palette l
   material-written bits are unlisted, O-9).
 - SA-2: blended draws take the deferred math; the game draws them forward (group 5: Lambert, emission inside the light).
 - SA-3: PS 0x2/0x3 for every lighting draw (other technique bits Open).
-- SA-4: the 0xffff0080 default diffuse draws as BMT's white fallback (format channel order unread; 11 shapes).
+- SA-4: an empty resolved diffuse slot draws white, not the engine's DefaultTexture_DiffuseMap (R12 to R15: 0xffff0080
+  read as RGBA, linear (0.501961, 0, 1), a violet). At `0c1ad9c3e` the GPU path binds a white pixel, the CPU sprite path
+  draws the blended and vertex-colored untextured submeshes white, the model reader writes a white base color, and
+  Fallout4MaterialPrecedence's EngineDefaults are read by nothing (R18); no fix is staged yet. It concerns 56 lighting
+  shapes over the 8 archives (R16); the 11 base-archive shapes this item once counted are the power-armor decal blanks
+  (Alpha 0.0, blended, Decal), which the game very likely draws at alpha 0 (R17, Inferred) and BMT binds white.
 - SA-5: an empty normal slot draws the geometric normal (the engine's (0x80, 0x80) decodes to (0.0039, 0.0039,
   0.99998)), negated on a back face.
 - SA-6: the block's rolloff without a material is taken as stored.
@@ -170,10 +175,16 @@ shapes (design D8). BMT keeps its gradient gate (file byte 62) for the palette l
 ## Open
 
 - O-1 the geometry and material technique bits (C19) and the shadowed light permutations; O-2 DeferredLightsImpl (the
-  ambient pass, the render-target formats); O-3 the default diffuse's channel order; O-4 the tile byte's U/V order (BMT
-  reads bit 0 as U; 64 resolved shapes carry 1 or 2); O-5 model-space normals in the renderer; O-6 the Eye material from
-  the block's bit 17 (2 shapes); O-7 the emission gate beyond C22 and C10's black default; O-8 C9's indirect caller; O-9
-  the other 27 material-written flag bits.
+  ambient pass, the render-target formats); O-3 the default diffuse: its format and binding are Read and its channel
+  order Read and Emulated (R12 to R14), and its census Measured (R16); still open are whether the block route reaches
+  LoadBaseTextures (SA-18, Inferred), the two Inferred links of the decal blanks' alpha 0 (that the slot SetupGeometry
+  writes into cb2[2].z is the fAlpha the .bgsm's Alpha replaced, and that a blended decal draws through the forward
+  programs, R17), whether a shape whose .bgsm fails to load is drawn (14 shapes, 2 placed), whether the refraction
+  technique samples slot 0 (11 shapes), whether a missing texture file yields null (733 shapes), whether a pow-tint
+  DFPrePass program applies to an empty-diffuse shape, the middle of the abSRGB chain (R15), and any in-game observation
+  of these shapes; O-4 the tile byte's U/V order (BMT reads bit 0 as U; 64 resolved shapes carry 1 or 2); O-5
+  model-space normals in the renderer; O-6 the Eye material from the block's bit 17 (2 shapes); O-7 the emission gate
+  beyond C22 and C10's black default; O-8 C9's indirect caller; O-9 the other 27 material-written flag bits.
 
 ## Tests
 
@@ -215,3 +226,146 @@ Original images, source hashes and exact commands are retained in
 `TestOutput/resume-fo4-materials-20261111/{before,after}/command-receipt.json`.
 No game payload or render is committed to source control. The two inherited
 working-tree paths remain unchanged.
+
+## Default textures and the empty diffuse slot (R12 to R18, read November 11, 2026)
+
+FO4-DEFAULT-DIFFUSE: what Fallout4.exe binds for an empty diffuse slot, and which shapes have one. An investigator and
+an independent verifier, each with their own scripts (capstone, unicorn, an fxp walk through D3DDisassemble, BA2,
+NIF/BGSM and record walkers), over the 1.10.155 symbol exe, the shipped 1.11 exe, Shaders011.fxp, 8 mesh archives
+(Meshes, MeshesExtra and the 6 DLC Main archives) and the 7 masters. Evidence:
+`TestOutput/re-wave-20261029-newgen/FO4-DEFAULT-DIFFUSE/` (`re/`, `verify/VERDICT.md`). Where the two differ, the
+verifier's correction is what is written here. Its verdict: rows a1 to a5, b1, c1, c2 and d settled (R12 to R14, R16's
+counts, R17's identity of the 11 shapes, R18); b2, c3 and c4 settled in part (R15's tint programs and sRGB chain, R17's
+alpha chain, the visibility in R16). Addresses are 1.10.155 unless tagged 1.11.
+
+**R12, the default textures (a1, a5; Read).** CreateDefaultTextures 0x141d21b80 (1.11: 0x14182c5b0, the same calls,
+arguments and members plus one added trailing argument at [rsp+0x48], not identified) creates ten textures on
+BSGraphics::State (gState 0x146541ef0; 1.11 0x143d871a0) through CreateTextureFromBuffer 0x141d0ee20 (1.11 0x14181bcb0;
+PDB parameters auiWidth, auiHeight, apData, abSRGB, abSupportUnorderedAccess, aeUsage, aeFormat, abMipMaps). Every call
+passes abSRGB 0, UAV 0, usage 0, format 0x1c and abMipMaps 0. Each `DefaultTexture_*` name string is passed at the
+creation of the object stored at its member, so the code ties each name to its offset (the investigator's PDB member
+names, such as pDefaultTextureDiffuseMap, agree; the verifier did not re-read them). In creation order:
+
+| # | Texture | gState member | Size | Stored value |
+| --- | --- | --- | --- | --- |
+| 1 | WhiteNoiseMapSmall | +0x100 | 8 x 8 | an 8 x 8 Bayer order, raw values 0..63 (not scaled to 0..255), each byte in all four channels |
+| 2 | WhiteNoiseMap | +0xf8 | 128 x 128 | BSRandom bytes, each in all four channels (investigator only) |
+| 3 | NormalMap | +0x108 | 1 x 1 | 0xffff8080 |
+| 4 | DiffuseMap | +0x110 | 1 x 1 | 0xffff0080 (memory 80 00 FF FF) |
+| 5 | Black | +0xb8 | 1 x 1 | 0xff000000 |
+| 6 | White | +0xc0 | 1 x 1 | 0xffffffff |
+| 7 | Grey | +0xc8 | 1 x 1 | 0x80808080 |
+| 8 | FaceDetailMap | +0xe0 | 1 x 1 | 0x40404040 |
+| 9 | SplineMap | +0x118 | 1 x 1 | 0xff808080 |
+| 10 | DissolvePattern | +0x120 | 4 x 4 | a 4 x 4 Bayer order x 17, each byte in all four channels |
+
+Then HeightMap (+0xd0) and TexEffectMap (+0xf0) take Black. In 1.10.155 the DiffuseMap member has 23 references and
+NormalMap 60 (the investigator's equal 1.11 counts were not re-counted). Near miss: the NormalMap, DiffuseMap, Grey,
+FaceDetailMap and SplineMap values are unique only as their store instruction `C7 01 imm32` (once in each exe; Black and
+White are stored in many places); the raw value 0xffff0080 occurs 7 times in the 1.10 code and 6 times in 1.11, so a
+value search does not find the default.
+
+**R13, format and texel (a2 to a4; Read and Emulated).** CreateTextureFromBuffer copies the format into
+D3D11_TEXTURE2D_DESC.Format as is, so 28 is the DXGI number, R8G8B8A8_UNORM (29 is its _SRGB, 87 B8G8R8A8_UNORM).
+MipLevels = (abMipMaps == 0) (`sete`, 0x141d0ee88): 1 mip. DirectX::MakeSRGB runs only when abSRGB is set (0x141d0ee9c;
+1.11 0x14181bd77), and the view takes the same format with ViewDimension 4 (0x141d0efbc..0x141d0efc6); MakeSRGB emulated
+maps 28 to 29, 87 to 91 and 71 to 72. So neither the texture nor its view is sRGB. The texel is written by
+`mov dword [rcx], 0xffff0080` (0x141d22124) into a 4-byte buffer: memory 80 00 FF FF, sampled (0.501961, 0, 1, 1), a
+violet. Control (Emulated): PS 0x3 samples the normal as t1.zwxy into (R, G), then R*2-1, G*2-1 and z = sqrt(1 -
+min(x^2 + y^2, 1)); read the same way, the NormalMap default 0xffff8080 gives (0.003922, 0.003922, 0.999985), SA-5's
+flat normal. The BGRA reading gives a diffuse of (1, 0, 0.502, 1) and a normal of (1, 0.0039, 0), and fails the control.
+Black and White read alike in both orders and cannot test the order.
+
+**R14, binding (b1; Read).** R2's GetTexturePath 0x1427bd2e0 is BSShaderTextureSet::GetTexture(aiType, aspTexture,
+abSRGB) (vtable +0x158, by RTTI; 1.11 0x14216a1e0, the entry at vtable 0x1424af090 + 0x158): an empty path binds +0x110
+(DiffuseMap) when abSRGB is set, else +0x108 (NormalMap) (`cmovne`, 0x1427bd357..0x1427bd368). The flag picks, not the
+slot number: LoadBaseTextures (0x14282bfe0; the 0x14282c0b0 variant goes through BSTextureSet::GetTexture 0x1427bcd90,
+which falls back to it) passes abSRGB = 1 for slots 0 and 3 and 0 for slots 1, 2 and 7 (0x14282bffc, 0x14282c056), then
+swaps a slot-7 NormalMap default for White (0x14282c067). Envmap, Eye, Glowmap, Parallax, ParallaxOcc, Dismemberment and
+MultiLayerParallax call LoadBaseTextures, Face has an inline copy (slot 0 with abSRGB 1, 0x1428295fc), and no flag test
+intervenes: an empty slot 0 binds DiffuseMap in every lighting class, on the material-file route and, by both reports'
+verdict (b1), the block route (no caller from the block route into LoadBaseTextures is traced here; SA-18's Inferred
+link stands). The material constructor 0x1428259f0 already puts DiffuseMap in slot 0 (mat+0x48, 0x142825a23), and
+LoadTextureSet uses it as the 'slot 0 not loaded yet' sentinel (it loads the set only when mat+0x48 is the default or
+null, 0x1428265a7). BSShaderManager::GetTexture 0x1427d61e0 gives a load that yields null the same default by abSRGB, or
++0xd8 under the cube flag (0x1427d6315..0x1427d632f). A failed BSMaterialDB::Demand skips ApplyMaterialData
+(0x1427c44fe), so the block's set is kept. An empty slot 4 takes +0xd8 (ReflectionCubeMap; the member name is the
+investigator's; that it holds R2's EyeCubeMap.dds was not read here) in both builds: 1.10.155 does it in
+BSLightingShaderMaterialEnvmap::OnLoadTextureSet (0x142827a08 compares slot 4 with DiffuseMap, 0x142827a12 stores
++0xd8), 1.11 inside GetTexture, so it is not new in 1.11. Near miss: 'the slot number picks the default' is refuted by
+slot 3. BMT's slot mapping (Fallout4MaterialPrecedence.cs 283 to 289) gives the same result for slots 0 to 3 and 7.
+
+**R15, pixel side (b2; Read, one link Inferred).** DFPrePass PS 0x3 stores o0.xyz = t0.rgb x COLOR0.rgb x k, k =
+(cb2[4].w == -1) ? 1 : 1 - cb2[4].w x cb12[30].x (k = 1 dry), with no pow, log or exp; o0.w is a constant. Real diffuse
+files are sRGB-decoded: GetTexture passes abSRGB to Demand, and BSGraphics::CreateTexture calls BSGraphics::MakeSRGB
+0x141d36850 under abForceSRGB (0x141d36f84). Both ends are Read; the middle (Demand to ArgsType::QIsSRGB to
+CreateStreamingDDSTexture) is Inferred from PDB names. So the default enters the albedo as linear 0.501961, which an
+sRGB file byte of 188 matches, not 128. ⚠ Carry (0.501961, 0, 1), alpha 1, in a linear pipeline; in a pipeline that
+uploads sRGB textures as UNORM and never decodes them, carry bytes (188, 0, 255) (Emulated; Inferred as a statement
+about such a pipeline). Emulated albedo: ChurchMainATowerA01:6 gives (0.501961, 0, 1); the EditorMarker shape of
+NeuronBridge01NoCollision, vertex color (255, 127, 0), gives (0.501961, 0, 0). Group 8 census (Measured by the
+verifier's one program; the investigator's 446 programs sampling t0 and 24 holding log or exp do not reproduce; the 24
+recurs only as the pow-tint subset): 470 pixel programs, 469 sample t0, 180 hold log or exp: 122 gradient-remap programs
+(technique bit 0x4000000; t0.R^(1/2.2) as the palette coordinate), 24 non-gradient programs with a pow-based tint of t0
+toward cb2[2].rgb by cb2[2].w (0x1040002 and 0x40040002 among them) and 34 elsewhere. None is PS 0x2 or 0x3; whether a
+tint technique applies to an empty-diffuse shape is Open.
+
+**R16, the census (c1, c4; Measured by one program each, both readers agree).** Over Meshes, MeshesExtra and the 6 DLC
+Main archives: 226,009 NIFs and 1,180,038 BS 130 lighting shapes; the base archive alone gives R1's 95,826 shapes,
+77,766 named and 77,097 resolved, every resolved Name a version-2 BGSM. 56 shapes have an empty resolved slot 0
+(Creation Club archives were not scanned):
+
+| Route | Shapes | Archives |
+| --- | --- | --- |
+| .bgsm resolved, string 0 empty | 14 | 11 base, 3 DLCRobot |
+| Block, empty slot-0 string | 28 | 12 base, 16 NukaWorld |
+| Block, no texture set | 14 | 10 base, 4 MeshesExtra |
+
+| Kind | Shapes | Records and facts |
+| --- | --- | --- |
+| Power-armor decal blanks | 14 | R17 |
+| Explosion refraction planes | 11 (7 base, 4 NukaWorld) | 11 Fallout4.esm EXPL, plus 2 DLCRobot and 9 NukaWorld; slot 1 DarkSwirlsInvertTile_n; flags1 0x80418001 (Refraction, Fire_Refraction); vertex colors 0..255 |
+| Editor helpers | 3 | MarkerStingwingAmbush01 (FURN StingwingWallInvAmbush01, 23 references: 21 in Fallout4.esm, 2 in DLCNukaWorld); MarkerBloodbugCeiling1 (FURN BloodBugCeilingInvAmbush01, 9 references); the EditorMarker shape of NeuronBridge01NoCollision (ACTI, 0 references) |
+| Unused quads | 2 | Bld02CornerMetalCom01 and Bld04EndBrickCom01 (4 vertices, 2 triangles), named by no record |
+| Test Pip-Boy on the Nuka-World animatronic | 11 | ARMA DLC04AnimatronicNakedTorso; not hidden |
+| Load-screen body | 1 | BaseMaleBody:0 in STAT LS_DLC04PowerNuka (a load screen, 0 placed references); a candidate to show the default, visibility Open |
+| Unresolved material file, no texture set | 14 | an absolute `C:\Projects\...` .BGSM Name that ships nowhere: BldStreaks01.BGSM (only BldStreaks01.BGEM ships; ChurchMainATowerA01:6, STAT OLDChurchMainATowerA01 with 1 reference, and a precombined copy), BrickWhite01R.BGSM (OldStateHouse Roof001:11, STAT with 3 references, SCOL OldStatehouseLS and 3 precombined copies), BldDustDecal01AlphaDecal.BGSM (5 floor-dust shapes) and SWCobbleStone.BGSM (2 sidewalks), the last 7 named by no record |
+
+Near miss: '11 shapes in all' (SA-4 before this read): 11 is only the base archive's .bgsm route; the DLC archives add 3
+and the block route 42. Where the default can show (no in-game observation): if drawn, the 14 unresolved-material shapes
+are opaque violet x vertex color (the skip of ApplyMaterialData is Read, the draw Inferred; 2 of them are placed: the
+Old North Church tower streaks and the Old State House roof patch); the visibility of the animatronic Pip-Boy and the
+load-screen body is Open; whether the refraction technique samples slot 0 is Open. A further 733 shapes name a diffuse
+file found in no texture archive (temp_v1_d.dds 185, gray.dds 159; Measured by the investigator only): they show the
+default only if BSTextureDB::Demand yields null for a missing file (Open; R14's null-load rule then applies).
+
+**R17, the 11 shapes are power-armor decal blanks (c2, c3; Measured, the alpha chain Read with two links Inferred).**
+The 11 base-archive .bgsm shapes are PA_T45, PA_T51, PA_T60 and PA_X1 Body, T60 LArm, T60 LArm_1st and 5 load-screen
+copies, each on `T60BodyDecal_Blank.BGSM` or `T60LarmDecal_Blank.BGSM`. The file: all nine strings empty, Alpha 0.0,
+blend on with SRC_ALPHA / INV_SRC_ALPHA (factors 6 and 7), test off, threshold 128, Decal on. The block: flags1
+0x8c4002xx (Decal, Dynamic_Decal), Alpha 0, NiAlphaProperty 0x10ED with threshold 128 (rewritten by R3), no vertex
+colors. OMOD records PA_T45_Torso, PA_T51_Torso, PA_T60_Torso, PA_T60_LArm and PA_X01_Torso and the 3 load-screen STATs
+Armor03PowerArmor06T51, Armor03PowerArmor07T60 and FactionBoS0401 name the base NIFs; ARMA records name only the
+DLCRobot copies (R16's 3); no record names either `_1st` NIF by path; 19 MSWP records swap a painted decal in (12 name
+the body blank, 14 the arm blank, 7 both). The alpha chain, Read: CreatePixelShaderFromStream copies each fxp entry's
+32-byte constant table to object+0x58 (0x141d10d9e); all 18 group-5 pixel programs have table byte 6 = 8 (their size
+bytes 08 and 0x26 match CB1[8] and CB2[38]); SetupGeometry writes [rdi+0x28] (times [[rdi+0x48]+0x13c] under the pass
+flag) into dword 8 plus 2, cb2[2].z (0x14289df41..0x14289df6a); all 18 output o0.w = cb2[2].z (Lighting PS 0x1 among
+them). Inferred: (1) that rdi+0x28 is the property's fAlpha, which R4's .bgsm Alpha replaced; (2) that a blended decal
+draws through the forward group 5 (the rival, a deferred decal: all 470 group-8 programs have table byte 6 = 0xff and
+288 output alpha cb2[0].z, a different constant). So, unswapped, the blanks very likely output alpha 0 and are invisible
+(Inferred; not observed in game); if the mapping failed, every unpainted T-45, T-51, T-60 and X-01 torso and T-60 arm
+would draw a blended violet decal.
+
+**R18, BMT at `0c1ad9c3e` (d; Read): white, and no fix is staged yet.** BMT does not bind the engine default.
+Fallout4MaterialPrecedence.cs (6 to 22, 276 to 300) computes EngineDefaults, slot 0 marked Diffuse, and nothing outside
+the file reads them; NifGeometryExtractor.cs 837 takes diffusePath = fallout4.Slot(0), null for an empty slot;
+ReferenceMeshCache12.cs 2088 to 2109 then binds GpuTextureCache12's WhitePixel (line 162; GetOrCreateSynthetic, line
+406, can pin another 1 x 1). DdsGpuTexturePayloadParser.cs 177 to 178 uploads sRGB DDS as UNORM and
+reference.frag.hlsl's bit-23 branch computes albedo = sample.rgb x vertexRgb (line 1222) with no decode, so a carried
+color must state its space (R15). The CPU sprite renderer skips an untextured submesh only when it carries no vertex
+colors and either is not alpha-blended or is emissive without vertex-color data (NifSpriteRenderer.cs 424 to 428): the
+decal blanks and the vertex-colored shapes draw white there. The model reader (GLB, Blender) writes a white base color
+factor with no slot-0 layer (NifFallout4ShaderMaterial.cs 448 to 462; GlbWriter.cs 553 to 554; NifMaterialPreparation.cs
+389 to 393). So every shape of R16, the 11 blanks among them, binds white where the game binds the violet or, for the
+blanks, very likely shows nothing; SA-4 and O-3 state what remains.
