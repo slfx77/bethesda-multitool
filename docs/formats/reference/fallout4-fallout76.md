@@ -85,3 +85,11 @@ another reference file (the table in CLAUDE.md lists them).
   WorldReferenceCombinedCaptureCellsTests, WorldCombinedArtPublicationTests) and the 19 selected original-data cases,
   among them PrecombinedRetailTests, Fallout4CombinedObjectRetailTests, Fallout4CombinedObjectDlcRetailTests and
   BsVertexDataDecoderRetailTests; not yet checked in the GUI.
+- **Fallout 76 terrain LOD** (`76cdbf5a5`; Appalachia.btd Measured; rule Read in Fallout 4 1.10.155, Inferred for
+  Fallout 76): BTD levels are NESTED, level l is level 0 every 2^l samples (spacing 32 << l); no terrain LOD mesh or
+  texture ships. Terrain uses the .lod quadtree but splits at 0.75 x the node half-diagonal (float32, strict), NOT
+  fBlockLevel0..2 (objects only); loads within 161,232. OPEN: node L draws BTD level log2(L) - 1 (H2, Inferred) or
+  log2(L) (H1); a runtime image of Fallout76.exe settles it. ⚠ The .lod origin (-190, -221) is not the BTD's. BMT's own,
+  not the game's: patch borders snap to the level-4 line; a cell folds to MinHeight - 2,048 only when admitted with its
+  near mesh, else draws unfolded; the fold's SW and NE corner cells take the SW-NE diagonal. BMT:
+  Core/WorldData/TerrainLod, `world lod --terrain`; nothing draws it yet. Bucket B: TerrainLodRetailTests.

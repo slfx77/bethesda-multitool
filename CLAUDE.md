@@ -105,10 +105,10 @@ file before touching its subject, and do not re-derive what it records.
   drawn. Text-key frames are ROUND(float32(t x 15)), half to even.
 - `docs/formats/reference/fallout4-fallout76.md`: Localized strings in record views, Fallout 4 / Fallout 76 / Skyrim;
   Fallout 4 / Fallout 76 record profiles; Fallout 76 object LOD; Fallout 4 BSLightingShader materials; Fallout 4 HDR
-  image space; Fallout 4 precombined geometry. Do not get wrong: Lstrings read their table by LOADER CLASS, not
-  signature, from the plugin's OWN tables. FO76 takes FO4's layout only where measured unchanged. LOD Matrix44 floats
-  are in FILE order; never pair a LOD copy with a REFR by position. A resolved Fallout 4 .bgsm REPLACES the block's
-  whole texture set: no per-slot block fallback.
+  image space; Fallout 4 precombined geometry; Fallout 76 terrain LOD. Do not get wrong: Lstrings read their table by
+  LOADER CLASS, not signature, from the plugin's OWN tables. FO76 takes FO4's layout only where measured unchanged. LOD
+  Matrix44 floats are in FILE order; never pair a LOD copy with a REFR by position. A resolved Fallout 4 .bgsm REPLACES
+  the block's whole texture set: no per-slot block fallback.
 - `docs/formats/reference/starfield.md`: Starfield CE2 layered materials; Starfield record layouts. Do not get wrong:
   Mask bits 31 and 32 of a Starfield.exe technique id before matching; CreationKit's ids differ. A layer's BlendMode
   ordinal is not a StarfieldMaterialAlphaBlenderMode: never cast. Never emit-all: it rewrites the seven committed
@@ -132,7 +132,7 @@ diff <fileA> <fileB> [-t TYPE] [-f ID] # Compare records between any two files
 analyze <file>                         # Analyze memory dump structure
 world <markers|cell|persistent|heightmap|preview|lod> <file>  # World/terrain analysis (subcommands only)
 world preview <plugin> -w <world> --x X --y Y -o <new.png>  # Windowless CPU 2D terrain PNG
-world lod <data-folder-or-file> -w <world> [--x X --y Y] [--json] [-o <new.json>]  # Object LOD census (`88f7cefb9`)
+world lod <data-folder-or-file> -w <world> [--x X --y Y [--terrain]] [--json] [-o <new.json>]  # Object LOD census (`88f7cefb9`), Fallout 76 terrain ring
 
 # ESM commands
 esm <file>                      # Default ESM analysis
