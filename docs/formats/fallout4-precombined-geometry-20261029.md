@@ -135,7 +135,8 @@ Vertices = the extra's total = the sum of verts x M and Num Triangles = the sum 
 largest total is 65,533 vertices; every shape's objects share one desc and the shape desc adds Full_Precision 0x400
 (0x41B over 0x1B on 398,047 shapes, 0x43B over 0x3B on 323,397); a BSMeshLODTriShape's three stored LOD sizes equal
 the instance-weighted sums on 355,284 of 355,284 (without M: 255,949, and 0 of the 99,335 shapes in which some object
-has M > 1); no plain BSTriShape has an object with prims[0] = 0. 169,989 objects are LOD2-only.
+has M > 1); no plain BSTriShape has an object with prims[0] = 0. 169,989 objects are LOD2-only. They are the finest
+step: Fallout4.exe draws them only at level 3, the nearest (FO4-PRECOMBINE2, Read, section 11.2).
 
 **Placement (F2).** NiMatrix3::LoadBinary (0x141B92AF0) stores file float f[r + 3c] at memory [r][c]. TransformPoint
 (0x141B8F870) computes out_c = sum over r of m[r][c] p_r, multiplies by the scale and adds the translation, in float32
@@ -170,7 +171,8 @@ one NIF all lie within 1e-2, float rounding at |coordinate| 33,178 to 33,570, K6
 2,134,445 of 2,134,445 (0003B6ED) and 680,900 of 680,900 (00084A59). The other way, the listed references' LOD0
 triangles covered are the same counts of 322,230 / 327,046 / 2,135,453 / 681,092: 607 / 144 / 1,008 / 192 LOD0
 triangles of listed references (0.19% / 0.04% / 0.05% / 0.03%) have no precombined counterpart. That the game hides
-them too is Inferred.
+them too is Inferred. The LOD0 counts of the first three cells are the game's level 1 (321,798 / 326,902 / 2,134,445,
+section 11.3).
 
 **What changes in a cell (E3, the confirmed part).** References with geometry fall from 1,777 to 57 (0000E095), 1,877
 to 106 (0000E059), 3,663 to 538 (0003B6ED) and 3,460 to 298 (00084A59). Shape-count percentages depend on the counting
@@ -304,65 +306,22 @@ transliterated.
     uses (`BsVertexDataDecoder`, moved out of the inline path unchanged); then w = s (F p) + t per instance, normals,
     tangents and bitangents rotated by F without the scale, UVs and colors copied; then the parents' world (identity on
     every retail shape) and the origin subtraction.
-  - Triangles LOD-major: for k in 0..2, for each object in stored order, for each kept instance. BMT concatenates the
-    objects in stored order, not the engine's hash-map slot order; the drawn set is the same. The submesh takes its
-    triangle count and segment sizes from the builder, never from the header or the block tail.
+  - Triangles LOD-major: for k in 0..2, for each object in stored order, for each instance (every instance and every
+    segment since `753d372bd`). BMT concatenates the objects in stored order, not the engine's hash-map slot order; the
+    drawn set is the same. The submesh takes its triangle count and segment sizes from the builder, never from the
+    header or the block tail. Level L is the first 3 x (sizes[0] + ... + sizes[L - 1]) indices of this list
+    (GetStartIndex, GetNumPrimitivesAtLodMode, Read, section 11.1). BMT draws level 3, all of it.
   - The walker (`NifSceneGraphWalker.ClassifyBlocks`) takes a precombined shape's shader and alpha refs from its header,
     so the walls carry their materials. The packed extra in the predicate keeps that read off the 335 other BS 130
     BSTriShape blocks that declare vertices with Data Size 0 (D29: none lists that extra).
-- **R9b, the twin rule for far-only objects (BMT's, not the engine's; its premise is REFUTED by section 11).** The
-  second read (section 11.2, L1 and L6) shows that a far-only object (prims[0] = prims[1] = 0) is near-only detail: the
-  engine draws it only at level 3, the nearest, together with every other segment, and never at a distance. BMT still
-  applies this rule at `0c1ad9c3e`, so it leaves out triangles the game draws up close (79,588 / 128,901 / 1,191,930 in
-  the first three cells, section 11.3), until the fix being designed lands. As implemented: NEAR is the set
-  of NiTransforms (13 stored floats, compared bit for bit) of every instance of every near-bearing object (prims[0] +
-  prims[1] > 0) in any packed extra of the NIF. An instance of a far-only object (prims[0] = prims[1] = 0, prims[2] > 0)
-  is left out, vertices included, exactly when its NiTransform is in NEAR. A shape left without a triangle gives no
-  submesh. It carries BMT's per-reference rule (a far-only shape is dropped when its source model also has a near
-  shape) onto the only identity the merged data keeps. NEAR is per NIF, so each key decodes alone. Far-only instance
-  triangles and what each candidate rule keeps (D22):
-
-  | cell | far-only triangles | kept: twin on the whole NiTransform (R9b) | twin on the translation alone | whole-cell NEAR | twin in the same shape only |
-  |---|---|---|---|---|---|
-  | 0000E095 | 93,024 | 13,436 | 8,244 | 13,076 | 93,000 |
-  | 0000E059 | 153,691 | 24,790 | 24,790 | 21,864 | 153,691 |
-  | 0003B6ED | 1,414,560 | 222,630 | 108,558 | 222,630 | 1,414,560 |
-  | 00084A59 | 397,820 | 138,081 | 127,329 | 138,081 | 397,820 |
-
-  Today's per-reference view keeps 5,154 / 23,110 / 22,142 far triangles in the first three cells; revision 2's rule
-  (drop every far-only object beside near content) kept 0 / 280 / 0. The two totals count different populations, so D28
-  classes every far-only instance by the listed reference that stands at its position: `all_far` (the per-reference
-  view draws that model's far shapes), `mixed` (it drops them), `several` (references of both kinds share the position),
-  `none` (no listed reference there). Triangles (instances):
-
-  | cell | R9b keeps: all_far | mixed | several | none | R9b leaves out: all_far | mixed | several | none |
-  |---|---|---|---|---|---|---|---|---|
-  | 0000E095 | 3,562 (47) | 6,864 (6) | 992 (17) | 2,018 (39) | 0 | 76,844 (178) | 1,352 (12) | 1,392 (9) |
-  | 0000E059 | 16,182 (63) | 2,080 (5) | 4,026 (12) | 2,502 (33) | 0 | 123,856 (267) | 5,045 (14) | 0 |
-  | 0003B6ED | 22,050 (122) | 148,796 (99) | 92 (1) | 51,692 (712) | 0 | 1,170,260 (772) | 3,510 (9) | 18,160 (35) |
-
-  The kept `mixed` column is the excess over today's view: pipe pieces in the exteriors, brick-room ceilings, corners,
-  doors and walls of 19 models in 0003B6ED. The translation-only twin (owner call option (f)) would cut it to 1,872 (3)
-  / 2,080 (5) / 34,816 (21) triangles but also leaves out five trim caps, a wall cap and a structure beam of far-only
-  models in 0000E095 that share only their position with a near object. 0 instances are left out at a position only a
-  far-only model's reference holds.
-- **The exact-copy segment rule, per object.** The inline path's rule (`NifSubmeshExtractor.SelectLodSegments`: a
-  segment is dropped when an earlier kept segment has at least as many triangles and both box corners lie within 2% of
-  the larger largest extent) runs over each object's own non-empty segments, with boxes over the RECORD's stored
-  positions; a dropped segment is left out of every kept instance (its vertices stay). It never runs on the merged
-  shape, and a precombined submesh is never flagged as a far fallback. D27:
-
-  | cell | triangles before the rule | rule on the merged shape drops | per object drops (objects / instances / triangles) | per-reference view drops (references / triangles) |
-  |---|---|---|---|---|
-  | 0000E095 | 499,517 | 2 segments, 40 | 6 / 9 / 633 | 8 / 633 |
-  | 0000E059 | 537,302 | 7 segments, 3,646 | 6 / 14 / 1,636 | 14 / 1,636 |
-  | 0003B6ED | 2,728,129 | 17 segments, 9,636 | 11 / 16 / 3,408 | 16 / 3,408 |
-  | 00084A59 | 1,291,752 | 2 segments, 19,934 | 0 / 0 / 0 | not scored |
-
-  The per-object rule drops exactly the triangles the per-reference view drops in three of three cells; the merged rule
-  dropped 0 / 2,458 / 7,732 / 19,934 triangles of complementary near content and missed 593 / 448 / 1,504 / 0 real
-  copies. The closest per-object case lies 3.78% of the tolerance from its boundary in 0000E095 and 0000E059, 3.48% in
-  0003B6ED and 98% in 00084A59.
+- **R9b and the per-object copy rule: retired (FO4-PRECOMBINE2, `753d372bd`).** Both stood in for O-1. The read
+  (section 11) shows the sizes are cumulative steps and the game draws every segment of every instance at level 3, so
+  the far-only objects (93,024 / 153,691 / 1,414,560 / 397,820 triangles in 0000E095 / 0000E059 / 0003B6ED / 00084A59)
+  are the nearest detail, and no copy rule exists. BMT draws 579,105 / 666,203 / 3,920,059 / 1,551,491 triangles in
+  those cells, the stored totals (before: 498,884 / 535,666 / 2,724,721 / 1,291,752). The same change removed the
+  per-reference box-copy rule (`NifSubmeshExtractor.SelectLodSegments`) and the sibling far rule (section 11.6), so a
+  precombined submesh and a single model's shape alike draw every stored step; no far flag remains. The retired tables
+  (D22, D27, D28) are in git history before `753d372bd`.
 - **The geometry set** (`CombinedSharedGeometrySet`, `CombinedSharedGeometryFile`). The top-level `* - Geometry.csg`
   files of the directory of every archive mount and every loose-directory mount, in mount order
   (`CombinedArtSource.GeometryDirectories`), keyed by `Ba2PathHash` of the file stem; the same stem in a later directory
@@ -382,7 +341,8 @@ transliterated.
   with XCRI under a generation check, resets the counters, and those cells bake again on their next use. Cells without
   XCRI and every other game take today's path.
 - **No disk persistence.** A precombined decode is never written to the decoded-mesh disk cache (its geometry is unique
-  to one cell and key and its inputs are `.csg` pages), so the disk cache's decoder version stays 105. It enters the
+  to one cell and key and its inputs are `.csg` pages), so the merged path never needs a decoder version bump of its
+  own. It enters the
   in-memory decoded LRU like any mesh; one evicted from the GPU and that LRU inflates its pages again.
 - **No visual collision soup.** `WalkCollisionFallbackPolicy` refuses the visual-mesh fallback for a path under
   `precombined\` (after an optional `meshes\`): an `_OC.NIF` carries only bhkNPCollisionObject collision, which BMT does
@@ -391,11 +351,14 @@ transliterated.
 - **What the references keep.** The hidden references keep their records, so picking (by OBND), the Inspection and walk
   collision still see them.
 
-Bucket B (`RUN_BUCKET_B=1`): `PrecombinedRetailTests` (the six `.csg` files, Fallout4.cdx, four cells decoded with the
-D27 pins and the twin near miss, the MeshesExtra and DLC layout censuses), `Fallout4CombinedObjectRetailTests`
-(Fallout4.esm's hide set pair by pair, the 177 persistent references, the bake bounds),
-`Fallout4CombinedObjectDlcRetailTests` (DLCCoast.esm's XCRI and names) and `BsVertexDataDecoderRetailTests` (the moved vertex loop against a copy of HEAD's, on
-retail Fallout 4 and Skyrim SE meshes). Not yet checked in the GUI.
+Bucket B (`RUN_BUCKET_B=1`): `PrecombinedRetailTests` (the six `.csg` files, Fallout4.cdx, four cells decoded to their
+stored totals with their level 1 and level 2 counts and the old rules as near misses, the MeshesExtra and DLC layout
+censuses), `Fallout4CombinedObjectRetailTests` (Fallout4.esm's hide set pair by pair, the 177 persistent references,
+the bake bounds), `Fallout4CombinedObjectDlcRetailTests` (DLCCoast.esm's XCRI and names), `BsVertexDataDecoderRetailTests`
+(the moved vertex loop against a copy of HEAD's, on retail Fallout 4 and Skyrim SE meshes; since `753d372bd` it no
+longer pins the copy rule: its oracle compares the whole stored list) and `MeshLodRetailTests` (six Fallout 4 models
+drawn at level 3 with the old rules as near misses, and the census of Fallout4 - Meshes.ba2: 13,921,108 triangles in
+12,587 BSMeshLODTriShape blocks of 6,189 models). Not yet checked in the GUI.
 
 **The windowless capture.** `render world` admits an original PC Fallout 4 full master without dependencies; explicit Fallout 4 load orders remain unsupported. The capture shares combined geometry, item-base classification and source publication with the viewer. A null actor catalog omits unsupported Fallout 4 actors while retaining placed geometry. Selected physical cells retain XCRI ownership, including listed references positioned across a cell boundary; when the owner cell is outside the selected region, the individual reference remains visible without importing the owner's complete combined mesh. `WorldReferenceCombinedCaptureCellsTests` covers those distinctions.
 
@@ -408,16 +371,17 @@ Concurrent source replacement rejects obsolete placement lists and spatial index
 ## 8. Stated approximations and Open items
 
 Stated approximations:
-- **SA-1, the far rule.** Its premise is REFUTED by section 11: the engine's level 3, the nearest, draws every segment,
-  and the far-only objects are near-only detail drawn only at level 3 (within d2 x s), so at distance 0 the game draws
-  every far-only piece R9b leaves out. BMT still applies R9b, and the per-reference sibling far rule, at `0c1ad9c3e`
-  until the fix being designed lands, and draws no distance step at all. BMT draws every segment of every
-  near-bearing object, drops each object's exact-copy segments and applies R9b to far-only objects. Compared with BMT's
-  own per-reference view (not with the engine), R9b keeps 6 / 5 / 99 far-only instances (6,864 / 2,080 / 148,796
-  triangles) at references of models with near shapes, which today's view drops; whether they show as a doubled or
-  flickering surface is not measured. 360 / 2,926 kept triangles of 0000E095 / 0000E059 have an exact near twin in
-  another `_OC.NIF` of the same cell and stay because NEAR is per NIF. Where a far-only model's reference shares its
-  position with a near one, R9b leaves out 12 / 14 / 9 instances (1,352 / 5,045 / 3,510 triangles).
+- **SA-1, retired (`753d372bd`).** BMT draws level 3 everywhere, the game's nearest step, in merged and single models.
+  Outdoors on Ultra the game draws the same at any practical distance for every model it does not treat as a tree (no
+  preset sets the tree pair, 2844 / 2048; which models are tree class is Open); elsewhere it steps down past d2 x s and
+  d1 x s (L2, section 11.2). The game's steps are a Performance choice once built. Coplanar cases the game also draws
+  at level 3 are not captured in the game: the exact-duplicate triangles the copy rules dropped (161 in 0000E095's
+  merged models, all LOD2; 1,073 per reference in Fallout4 - Meshes.ba2), MetalIntCeilingA1x1Mid01's two panels and
+  workshop_Res01ModernRubble02B's floor slab over its _Foundation. Whether the game's depth test shows them as a doubled
+  or flickering surface is Open (a capture in 0000E095 is owed). Every far-only merged instance at its near twin's
+  transform is drawn too (150,317 in MeshesExtra; 79,588 / 128,901 / 1,191,930 triangles in 0000E095 / 0000E059 /
+  0003B6ED, of which the `mixed` class is 76,844 / 123,856 / 1,170,260): complementary detail of the same model, not a
+  copy, drawn by the game at level 3 (Read).
 - **SA-2, the attach.** Every `_OC.NIF` is drawn as world geometry: no room, portal or multibound parent, no child node
   9, no always-render distinction, no bit-31 occluder handling.
 - **SA-3, the plugin wipe.** The winning CELL's XCRI is used as stored. A plugin that moves a listed reference shows the
@@ -434,9 +398,10 @@ Stated approximations:
 - **SA-9, memory and streaming.** The geometry is unique per cell and key, as in the engine: cell (7, -4) is 37.1 MB; a
   3 x 3 block 241.5 to 256.0 MB; 5 x 5 574.6 to 596.7 MB; 9 x 9 1,497.3 to 1,601.9 MB (D18, at 60 bytes a vertex),
   against the cache's 4 GiB geometry budget. At the default 4 MiB-a-frame upload budget a dense cell needs at least nine
-  frames. In 0000E095 the 1,875 listed references leave the candidate list and 138 renderables join it, but the 948
+  frames. In 0000E095 the 1,875 listed references leave the candidate list and 138 renderables join it, but the 1,029
   precombined submeshes are each unique where today's 564 models are instanced. Whether the frame rate rises is not
-  measured.
+  measured. The D18 memory figures were measured with R9b; the stored totals drawn since `753d372bd` hold 16% to 44%
+  more triangles in the three measured cells (0000E095 +16.1%, 0000E059 +24.4%, 0003B6ED +43.9%); re-measure owed.
   First-bake work also probes each distinct combined path on loose mounts and discovers CSG files on the bake/render path. This can stall dense-cell streaming; no frame-time improvement is established. A cached inventory must preserve loose-file freshness and mount precedence before it replaces these probes.
 - **SA-9a, mesh identity.** The existing renderer uses a 32-bit mesh hash for batch snapshots and bounds. Combined geometry increases the number of distinct keys; collisions remain an open correctness risk, not a uniqueness guarantee.
 - **SA-10, LIGH and PROJ.** The carryable-LIGH exemption follows the reviewer's read with the bit mapped to the DATA flag
@@ -462,7 +427,9 @@ Stated approximations:
   11.4): with the base archives every request of those cells fails and their load is cancelled, so the cells are empty,
   with no marker and no log; with DLCCoast - Main.ba2 mounted 9 of them bind their first key to a collision-only
   `_Physics.NIF` (draws nothing, Inferred) and 7 have none; DLCCoast.esm replaces the list in 14 of the 17 cells with
-  missing keys. The DLC plugins' own cells are not checked. BMT at `0c1ad9c3e` draws all of them per reference. A key
+  missing keys. The DLC plugins' own cells are not checked (that the game hides them is Inferred). BMT draws all 2,486
+  references one by one (R6b): the owner's choice for the 38 (review update 44), asked again with the three counts
+  (FO4-PRECOMBINE2 design, owner choice 1); a stated difference, unchanged by `753d372bd`. A key
   whose NIF resolves but decodes to nothing (a refused shape, a missing record, an object naming a `.csg` the set
   lacks, a `.csg` refused when it opens) is a counted, logged hole; 0 retail shapes are refused. The counters count a
   cell once per bake.
@@ -474,13 +441,6 @@ Stated approximations:
   position, D25); for the uncovered LOD0 triangles it stays Inferred.
 
 Open:
-- **O-1.** Read (section 11.1 and 11.2, A and S): a level draws the cumulative prefix of its sizes, L = dist > d1 x s ?
-  1 : dist > d2 x s ? 2 : 3 with d1 and d2 settings x fMeshLODFadeScalar (the quality presets set the exterior pair),
-  one level per merged shape; the far rule is settled against R9b (SA-1). Still open: that the distance point is the
-  camera; that 0x146721B9C is the cross-fade's frame delta; which fade node a per-reference geometry's shader property
-  +0x48 holds and whether the BSFadeNode wrap of a NiNode root keeps bit 12; that a merged shape's run-time bound radius
-  equals its stored one; whether a BSMergeInstancedTriShape draws the same set per level; whether the launcher copies
-  the preset into Fallout4Prefs.ini; the Steam transfer of BSBatchRenderer::Draw.
 - **O-2.** The wipe's calling load pass (H8).
 - **O-3.** The cell child node 9, the clone node transforms and the bit-31 consumer (A1).
 - **O-4.** LookupScale and the two BS 0x80 values.
@@ -494,18 +454,29 @@ Open:
 - **O-11.** How the engine maps a plugin's XCRI reference FormIDs.
 - **O-12.** Which node transforms make some placed models' shapes differ in their NiTransform in the precombine tool's
   output (D28 measures that it happens).
-- **O-13.** Read (section 11.4): a missing `_OC.NIF` adds no request handle, no marker and no log; a cell with no handle
-  is cancelled; otherwise CreateData pairs keys and handles by index. The cells of SA-15 are empty in the game with the
-  base archives. Still open: two or more missing keys in one cell (CreateData reads past the handles; not reached by
-  Fallout4.esm with the base archives); 0000D886 with DLCCoast - Main.ba2 mounted (one of its two keys present); the DLC
-  plugins' cells; the Steam transfer of CreateData and DoOnCollectionFinished.
-- **O-14.** Read in A and S (section 11.4, X4): the key list drives both the load and the attach; the pairs' keys are
-  not read there; the references of SA-16 stay hidden and get no art of their own. Nothing of it stays open.
 - **O-15.** What the engine collides with in a precombined cell: the `_Physics.NIF`, the `_OC.NIF`'s own blocks, or both.
 - **O-16.** Whether H7's version word is the record's form version or the file's.
 - **O-17.** The counts of R6b for a merged Load Order of Fallout4.esm and its DLC (measured per plugin alone).
 - **O-18.** How a `uint[]` property prints in the GUI's record detail and in `show`, and the C# run time of the
   MeshesExtra census.
+- **O-19 (what the second read leaves open, section 11.8).** That the distance point is the camera; that 0x146721B9C is
+  the cross-fade's frame delta; which fade node a per-reference geometry's shader property +0x48 holds and whether the
+  BSFadeNode wrap of a NiNode root keeps bit 12; which fade nodes take the tree distance pair (+0x11C == 4); that a
+  merged shape's run-time bound radius equals its stored one; whether a BSMergeInstancedTriShape draws the same set per
+  level; the shadow and reflection passes' level; whether the launcher copies the preset into Fallout4Prefs.ini; the
+  Steam transfer of BSBatchRenderer::Draw, CreateData and DoOnCollectionFinished; the outcome with two or more missing
+  keys in one cell (CreateData reads past the handles; not reached by Fallout4.esm with the base archives); the DLC
+  plugins' cells with some but not all keys missing, and Fallout4.esm's cells with the DLC archives mounted (0000D886's
+  missing key is in DLCCoast - Main.ba2).
+
+Answered (FO4-PRECOMBINE2, November 11; section 11):
+- **O-1.** The level rule and its thresholds: level L draws the cumulative prefix of its sizes, L = dist > d1 x s ? 1 :
+  dist > d2 x s ? 2 : 3, d1 and d2 settings x fMeshLODFadeScalar, one level per merged shape (L1, L2, L4, L6). R9b,
+  which stood in for it, is retired (SA-1, `753d372bd`).
+- **O-13.** A missing `_OC.NIF` gets no request, no marker and no log; a cell with no handle is cancelled; otherwise
+  CreateData pairs keys and handles by index (X1 to X3).
+- **O-14.** The key list drives both the load and the attach; the references of SA-16 stay hidden and get no art of
+  their own (X4).
 
 ## 9. Controls: each rule with its near miss
 
@@ -524,8 +495,7 @@ Open:
 | R7 the mesh name (DLCCoast) | 28,983 of 28,983; every DLC archive 56,182 of 56,182 | the plugin folder for every cell 27,444; the root for every cell 1,539; the file index kept 0 |
 | R8 the bake sphere | 3,235 of 3,235 (0000E095), 7,226 of 7,226 (00084A59) instance bounds inside | reference positions only: 2,465 and 6,048; one sphere per cell: all inside, radius 10,531.4 and 7,334.9 against the rule's median 936.2 and 597.3 |
 | R6b the art gate | with the complete install 958,944 Fallout4.esm references hidden under a drawn key, the verdict's count of references with a listed key | hide every listed reference: also hides 38 / 13 / 2,435 references where BMT has nothing to draw, and 959,238 with no `.csg` mounted; hide only references whose own key is drawn: draws 256 that the game hides |
-| R9b the twin rule | far triangles kept 13,436 / 24,790 / 222,630 | revision 2's rule 0 / 280 / 0; the translation twin 8,244 / 24,790 / 108,558; keep every far-only object 93,024 / 153,691 / 1,414,560 |
-| R9 step 8 per object | drops what the per-reference view drops: 633 / 1,636 / 3,408 | the rule on the merged shape: 40 / 3,646 / 9,636 and 19,934 of complementary content in 00084A59 |
+| level 3 = stored triangles | 579,105 / 666,203 / 3,920,059 | the old rules 498,884 / 535,666 / 2,724,721; level 1 as the finest 321,798 / 326,902 / 2,134,445; each level its own range 195,229 / 255,178 / 1,737,584 |
 | R9 the walker and extractor gate | every precombined shape (721,444 + 347,267 carry the extra) | BS 130 and Data Size 0 alone: also 335 other BSTriShape blocks (D29) |
 
 ## 10. Where Fallout 76 differs
@@ -561,7 +531,9 @@ are numbered L1 to L6 (the level), X1 to X5 (an absent merged model) and M1 to M
 **BMT is NOT changed by this section.** Every sentence about BMT says what it does at `0c1ad9c3e` (the reports read the
 same, unmodified source files at `1782961b7`; unchanged in behavior at `fbdc9b496`): it applies R9b and the
 per-reference sibling far rule and so leaves out triangles the game draws up close, it draws the 38 references of SA-15
-one by one, and it draws nothing for a missing or unreadable model. A fix is being designed.
+one by one, and it draws nothing for a missing or unreadable model. Since `753d372bd` (FO4-MESHLOD-1) BMT draws level
+3, every segment of every instance, per reference and in merged models: R9b, the sibling far rule and both copy rules
+are gone (SA-1, section 7). The absent merged model and the missing model are unchanged by it.
 
 **11.1 What a level draws (L1, Read in A and S, CONFIRMED).**
 
@@ -792,7 +764,8 @@ The other games' code (addresses in each Steam exe unless named):
   load; what it serves is Open.
 
 **11.6 What BMT does at `0c1ad9c3e` (Read by both at `1782961b7`, the same source; unchanged in behavior at `fbdc9b496`,
-whose Starfield edits move some of these lines; not yet changed).**
+whose Starfield edits move some of these lines; the first two bullets are retired at `753d372bd`, which draws level 3
+per reference and in merged models; the last two are unchanged).**
 
 - Per-reference models: `NifSubmeshExtractor.cs` keeps every segment and flags a (0, 0, n) shape as a far fallback
   (1115-1147, the flag at 1147) and drops exact-copy segments (`SelectLodSegments`, 1398-1426);
