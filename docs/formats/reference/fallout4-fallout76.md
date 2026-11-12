@@ -96,8 +96,8 @@ another reference file (the table in CLAUDE.md lists them).
   level L draws triangles [0, 3 x (prims[0] + ... + prims[L-1])), so level 3 is everything and the NEAREST; L = dist >
   d1 x s ? 1 : dist > d2 x s ? 2 : 3 (dist from the fade node's bound center, s = 1.2^log2(r/256), mesh LOD off forces
   3), chosen per merged shape (a BSMergeInstancedTriShape the same); BSTriShape and BSSubIndexTriShape draw everything.
-  ⛔ "(0, 0, n) is far-only" is backwards: those pieces draw only up close, yet BMT at `0c1ad9c3e` still applies R9b and
-  the sibling far rule (3,151,539 triangles in 2,995 models) until the fix being designed lands. d1/d2 are settings x
+  ⛔ "(0, 0, n) is far-only" is backwards: those pieces draw only up close; BMT applied R9b and the sibling far rule
+  (3,151,539 triangles in 2,995 models) until `753d372bd` (the next topic). d1/d2 are settings x
   fMeshLODFadeScalar: compiled 3500/2000 exterior, 2600/1950 interior, 2844/2048 trees; the presets set the exterior
   pair (Low 4000/1600, Medium 6000/3000, High 8000/4000, Ultra 9999999/9999999). A missing _OC.NIF gets no handle,
   marker or log; zero handles cancel the cell's load; the key list drives load and attach; the references stay hidden
@@ -105,6 +105,27 @@ another reference file (the table in CLAUDE.md lists them).
   one). A missing model file draws NOTHING; Marker_Error.NIF (an 84-vertex upright disc in Fallout 4, Fallout 3, New
   Vegas and Skyrim, never a tombstone) replaces only a file the index holds that loads 0 top-level objects, and by
   default that index takes loose files only under STRINGS\ and MESHES\DEBRIS\. BMT at `0c1ad9c3e` draws no marker.
+- **Fallout 4 mesh detail steps** (`753d372bd`, FO4-MESHLOD-1; the rule Read in Fallout4.exe 1.10.155, Steam 1.11.240 in
+  part, FO4-PRECOMBINE2; section 11 of docs/formats/fallout4-precombined-geometry-20261029.md holds the addresses). A
+  BSMeshLODTriShape's three sizes are CUMULATIVE steps: level L draws the first 3 x (sizes[0] + ... + sizes[L - 1])
+  indices; level 3, everything, is the NEAREST. BMT draws level 3 everywhere: per reference
+  (NifSubmeshExtractor.ExtractBsTriShape takes the first min(sum, Num Triangles) triangles; a sum of 0 draws nothing;
+  on retail data the sum equals Num Triangles on every shape) and in merged models (every instance, every segment).
+  ⛔ No far rule, no sibling drop, no copy rule, no far flag: each stood in for the unread rule and dropped detail the
+  game draws up close. The model reader keeps every stored triangle and its 'lod' fact says the game draws the sum
+  (drawnLevel 3, Read). The game picks L = dist > d1 x s ? 1 : dist > d2 x s ? 2 : 3, s = 1.2^log2(r/256); the presets
+  set only the exterior pair (Ultra 9999999, so level 3 outdoors except for tree-class models, which use 2844/2048 and
+  are not yet identified), interiors 2600/1950. BMT draws no distance step (a later Performance row). ⚠ The decoded-mesh
+  disk cache version moved with it (every game's decoded meshes re-decode once: the version is global), and a Fallout
+  4-only model tile marker (fallout4-mesh-lod-level3/v1) makes stored Fallout 4 tiles rebuild once while other games
+  keep theirs. `export nif`: the 475 far-only models move from the native GLB writer to the shared neutral writer; the
+  2,995 mixed models already used it and now carry the regained pieces. BMT now also draws the exact-duplicate triangles the
+  copy rules dropped (161 in 0000E095's merged models, 1,073 per reference in Fallout4 - Meshes.ba2) and every far-only
+  merged instance at its near twin's transform (complementary detail of the same model, not a copy), as the game does at
+  level 3. Open: the tree-class fade nodes, the shadow and reflection passes' level, the BSMergeInstancedTriShape set
+  per level, and whether the game's depth test shows the coplanar exact duplicates, MetalIntCeilingA1x1Mid01's coplanar
+  panels and workshop_Res01ModernRubble02B's floor slab flickering (a capture in 0000E095 is owed). Bucket B: MeshLodRetailTests, PrecombinedRetailTests,
+  BsVertexDataDecoderRetailTests. Not yet checked in the GUI.
 - **Fallout 76 terrain LOD** (`76cdbf5a5`; Appalachia.btd Measured; rule Read in Fallout 4 1.10.155, Inferred for
   Fallout 76): BTD levels are NESTED, level l is level 0 every 2^l samples (spacing 32 << l); no terrain LOD mesh or
   texture ships. Terrain uses the .lod quadtree but splits at 0.75 x the node half-diagonal (float32, strict), NOT
