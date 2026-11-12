@@ -92,4 +92,11 @@ another reference file (the table in CLAUDE.md lists them).
   log2(L) (H1); a runtime image of Fallout76.exe settles it. ⚠ The .lod origin (-190, -221) is not the BTD's. BMT's own,
   not the game's: patch borders snap to the level-4 line; a cell folds to MinHeight - 2,048 only when admitted with its
   near mesh, else draws unfolded; the fold's SW and NE corner cells take the SW-NE diagonal. BMT:
-  Core/WorldData/TerrainLod, `world lod --terrain`; nothing draws it yet. Bucket B: TerrainLodRetailTests.
+  Core/WorldData/TerrainLod, `world lod --terrain`. Bucket B: TerrainLodRetailTests. Package B (`4fe01788f`): the 3D
+  world view draws it (TerrainLodRenderer12), in perspective live frames and GUI captures only, never in shadows, the
+  water mirror, projection modes, the 3D export or the 2D map. ⚠ Until a planned patch uploads, last frame's patches
+  over its area stay drawn (TerrainLodDrawnSet), and the capture gate waits on TerrainLodPatchesPending. ⚠ The near
+  terrain's exit margin skips a cell only where the lane draws it that frame (a per-call predicate, null elsewhere). The
+  fold is the vertex shader's TERRAIN_LOD_FOLD variant, strict on both axes; the plain variant is unchanged.
+  Provisional, not owner-approved, not the game's: the near land textures at the patch's level; distant water, vertex
+  colors, the fade between levels and shadows stay OPEN.
