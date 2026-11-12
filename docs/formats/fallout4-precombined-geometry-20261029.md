@@ -107,7 +107,8 @@ Fallout4.esm (38 references), 6 of DLCCoast.esm (13: the exterior cells 010201D9
 each, and four master cells whose six keys no pair names) and 9 of DLCNukaWorld.esm (2,435: the interiors
 DLC04WWMineCart01OLD 01052898 and DLC04WWMineCart01OLDDUPLICATE000 01052910, 260 keys and 1,214 references each, and
 seven exterior cells of world 0100290F with one key and one reference each), each plugin read alone. What the engine
-does when a listed key's NIF is missing is not read; H1 hides the references without looking at the art.
+does when a listed key's NIF is missing is read in section 11.4: no request handle, no marker and no log; a cell with no
+handle at all is cancelled. H1 hides the references without looking at the art.
 
 ## 4. The precombined NIF (F1, F2, F3, N1, Read and Measured)
 
@@ -268,8 +269,8 @@ transliterated.
      key of an art source that does not resolve is logged with its path.
   3. A reference that passes R6 is hidden exactly when its pair's key is drawn, or its pair's key is not in the cell's
      key list and the cell has at least one drawn key (the engine hides it, H1, and attaches no art for a key outside
-     the list, Inferred). A reference whose key is listed and not drawn stays a reference, and so does every listed
-     reference of a cell with no drawn key.
+     the list, Read in section 11.4, X4). A reference whose key is listed and not drawn stays a reference, and so does
+     every listed reference of a cell with no drawn key.
   4. One renderable per drawn key.
   Counters (per cell bake): cells without art source, cells without a drawn key, keys without model, references kept
   per reference, references hidden without art.
@@ -309,7 +310,11 @@ transliterated.
   - The walker (`NifSceneGraphWalker.ClassifyBlocks`) takes a precombined shape's shader and alpha refs from its header,
     so the walls carry their materials. The packed extra in the predicate keeps that read off the 335 other BS 130
     BSTriShape blocks that declare vertices with Data Size 0 (D29: none lists that extra).
-- **R9b, the twin rule for far-only objects (BMT's, not the engine's; the engine's LOD choice is Open).** NEAR is the set
+- **R9b, the twin rule for far-only objects (BMT's, not the engine's; its premise is REFUTED by section 11).** The
+  second read (section 11.2, L1 and L6) shows that a far-only object (prims[0] = prims[1] = 0) is near-only detail: the
+  engine draws it only at level 3, the nearest, together with every other segment, and never at a distance. BMT still
+  applies this rule at `0c1ad9c3e`, so it leaves out triangles the game draws up close (79,588 / 128,901 / 1,191,930 in
+  the first three cells, section 11.3), until the fix being designed lands. As implemented: NEAR is the set
   of NiTransforms (13 stored floats, compared bit for bit) of every instance of every near-bearing object (prims[0] +
   prims[1] > 0) in any packed extra of the NIF. An instance of a far-only object (prims[0] = prims[1] = 0, prims[2] > 0)
   is left out, vertices included, exactly when its NiTransform is in NEAR. A shape left without a triangle gives no
@@ -403,7 +408,10 @@ Concurrent source replacement rejects obsolete placement lists and spatial index
 ## 8. Stated approximations and Open items
 
 Stated approximations:
-- **SA-1, the far rule.** The engine's BSMeshLODTriShape LOD choice is Open. BMT draws every segment of every
+- **SA-1, the far rule.** Its premise is REFUTED by section 11: the engine's level 3, the nearest, draws every segment,
+  and the far-only objects are near-only detail drawn only at level 3 (within d2 x s), so at distance 0 the game draws
+  every far-only piece R9b leaves out. BMT still applies R9b, and the per-reference sibling far rule, at `0c1ad9c3e`
+  until the fix being designed lands, and draws no distance step at all. BMT draws every segment of every
   near-bearing object, drops each object's exact-copy segments and applies R9b to far-only objects. Compared with BMT's
   own per-reference view (not with the engine), R9b keeps 6 / 5 / 99 far-only instances (6,864 / 2,080 / 148,796
   triangles) at references of models with near shapes, which today's view drops; whether they show as a doubled or
@@ -450,18 +458,29 @@ Stated approximations:
 - **SA-15, the art gate.** BMT hides a reference only where it can draw the art that replaces it. With the complete
   install the gate differs from the engine's rule only in the cells of section 3 none of whose keys has a NIF: 38
   references in 16 cells of Fallout4.esm, 13 in 6 cells of DLCCoast.esm and 2,435 in 9 cells of DLCNukaWorld.esm, each
-  plugin read alone. The game hides those references and has no art (Inferred); BMT draws them per reference. A key
+  plugin read alone. The game hides all of them (H1). For Fallout4.esm's 16 cells it attaches no art (Read, section
+  11.4): with the base archives every request of those cells fails and their load is cancelled, so the cells are empty,
+  with no marker and no log; with DLCCoast - Main.ba2 mounted 9 of them bind their first key to a collision-only
+  `_Physics.NIF` (draws nothing, Inferred) and 7 have none; DLCCoast.esm replaces the list in 14 of the 17 cells with
+  missing keys. The DLC plugins' own cells are not checked. BMT at `0c1ad9c3e` draws all of them per reference. A key
   whose NIF resolves but decodes to nothing (a refused shape, a missing record, an object naming a `.csg` the set
   lacks, a `.csg` refused when it opens) is a counted, logged hole; 0 retail shapes are refused. The counters count a
   cell once per bake.
 - **SA-16, references hidden with no art of their own.** With the gate open BMT hides what the engine hides: 256 of
   Fallout4.esm's 294 references paired with a key their cell's list lacks (the other 38 are in the cells of SA-15), and
   the DLC plugins add 11, 115, 3 and 55 such pairs; and the 607 / 144 / 1,008 / 192 uncovered LOD0 triangles of section
-  4 go with their references. That the game hides them too is Inferred.
+  4 go with their references. That the game hides the 294 pairs' references is Read (section 11.4: H1 hides them, their
+  key is never requested or attached, so they get no art of their own; where they show, it is other listed art at their
+  position, D25); for the uncovered LOD0 triangles it stays Inferred.
 
 Open:
-- **O-1.** The engine's BSMeshLODTriShape LOD choice and distances (it decides both the per-reference and the
-  precombined view, and settles the far rule).
+- **O-1.** Read (section 11.1 and 11.2, A and S): a level draws the cumulative prefix of its sizes, L = dist > d1 x s ?
+  1 : dist > d2 x s ? 2 : 3 with d1 and d2 settings x fMeshLODFadeScalar (the quality presets set the exterior pair),
+  one level per merged shape; the far rule is settled against R9b (SA-1). Still open: that the distance point is the
+  camera; that 0x146721B9C is the cross-fade's frame delta; which fade node a per-reference geometry's shader property
+  +0x48 holds and whether the BSFadeNode wrap of a NiNode root keeps bit 12; that a merged shape's run-time bound radius
+  equals its stored one; whether a BSMergeInstancedTriShape draws the same set per level; whether the launcher copies
+  the preset into Fallout4Prefs.ini; the Steam transfer of BSBatchRenderer::Draw.
 - **O-2.** The wipe's calling load pass (H8).
 - **O-3.** The cell child node 9, the clone node transforms and the bit-31 consumer (A1).
 - **O-4.** LookupScale and the two BS 0x80 values.
@@ -475,10 +494,13 @@ Open:
 - **O-11.** How the engine maps a plugin's XCRI reference FormIDs.
 - **O-12.** Which node transforms make some placed models' shapes differ in their NiTransform in the precombine tool's
   output (D28 measures that it happens).
-- **O-13.** What the engine does when a listed key's `_OC.NIF` is missing, and so whether the cells of SA-15 are empty
-  in the game.
-- **O-14.** Which list drives the engine's attach, the key list or the pairs' keys, and whether the game shows the
-  references of SA-16 at all.
+- **O-13.** Read (section 11.4): a missing `_OC.NIF` adds no request handle, no marker and no log; a cell with no handle
+  is cancelled; otherwise CreateData pairs keys and handles by index. The cells of SA-15 are empty in the game with the
+  base archives. Still open: two or more missing keys in one cell (CreateData reads past the handles; not reached by
+  Fallout4.esm with the base archives); 0000D886 with DLCCoast - Main.ba2 mounted (one of its two keys present); the DLC
+  plugins' cells; the Steam transfer of CreateData and DoOnCollectionFinished.
+- **O-14.** Read in A and S (section 11.4, X4): the key list drives both the load and the attach; the pairs' keys are
+  not read there; the references of SA-16 stay hidden and get no art of their own. Nothing of it stays open.
 - **O-15.** What the engine collides with in a precombined cell: the `_Physics.NIF`, the `_OC.NIF`'s own blocks, or both.
 - **O-16.** Whether H7's version word is the record's form version or the file's.
 - **O-17.** The counts of R6b for a merged Load Order of Fallout4.esm and its DLC (measured per plugin alone).
@@ -521,3 +543,301 @@ reuse others.
 | a draw item that is no REFR | FormId 0, BaseFormId 0 | the same values; the drawn precedent is grass |
 | what a resource ID addresses | an archive entry (directory hash, file hash, extension) | a `.csg` record: (hash of the file stem, logical offset) |
 | block decode | a typed view over `NifBlockDecoder` (BSDistantObjectInstancedNode) | the same decoder on BSPackedCombinedSharedGeomDataExtra; no hand parser |
+
+## 11. The second read: mesh detail steps, absent merged models and the error marker
+
+2026-11-11 (investigation and verification, settled in part). Package and receipts:
+`TestOutput/re-wave-20261029-newgen/FO4-PRECOMBINE2/` (`re/REPORT-from-journal.md` with the investigator's scripts and
+`asm/` listings; `verify/REPORT-from-journal.md`, `verify/VERDICT.txt` and the verifier's own scripts). Builds A and S
+as in section 1; every address without a prefix is in A.
+
+An investigator read A and S and measured the data with its own scripts (lodcells.py, meshlod_census.py,
+xcri_missing.py, physnif.py, marker_nif.py); an independent verifier wrote its own PE loader, archive, NIF and ESM
+readers (vt.py, arch.py, lodcount.py, xcri_scan.py, dlc_override.py, settings.py, marker_fo4.py, marker_others.py) and
+graded every row. Where the two differ the verifier's correction is written, not the report's. "Two programs" below
+marks a count both reproduced independently and exactly; "one program" marks a count only one of them made. New claims
+are numbered L1 to L6 (the level), X1 to X5 (an absent merged model) and M1 to M4 (a missing model file).
+
+**BMT is NOT changed by this section.** Every sentence about BMT says what it does at `0c1ad9c3e` (the reports read the
+same, unmodified source files at `1782961b7`; unchanged in behavior at `fbdc9b496`): it applies R9b and the
+per-reference sibling far rule and so leaves out triangles the game draws up close, it draws the 38 references of SA-15
+one by one, and it draws nothing for a missing or unreadable model. A fix is being designed.
+
+**11.1 What a level draws (L1, Read in A and S, CONFIRMED).**
+
+- BSMeshLODTriShape::LoadBinary (0x1428BCF50) reads the three stored LOD sizes (12 bytes) into +0x170 in file order:
+  prims[0], prims[1], prims[2].
+- GetNumPrimitivesAtLodMode (0x1428BD260; S 0x142243780) and GetStartIndex (0x1428BD150; S 0x142243680) take a mode
+  byte. A plain mode L starts at index 0 and counts the CUMULATIVE prefix prims[0] + ... + prims[L-1] (the summing loop
+  at 0x1428BD2C0): level L draws triangles [0, 3 x (prims[0] + ... + prims[L-1])). A mode 0x80|L draws prims[L] alone,
+  starting after the earlier segments.
+- BSBatchRenderer::Draw (0x14287F164..0x14287F197) (A only) passes the pass's mode byte (+0x4E) to both and calls
+  DrawTriShape(start, count). BSLightingShaderProperty::GetRenderPasses (0x1427CD780) sets the mode to 3 by default
+  (+0x1F5) and to the BSFadeNode's level byte (+0x11E) when the shape's flag bit 12 is set (+0x246); only the
+  BSMeshLODTriShape class (0x1467331C0) is asked (+0xA45). The BSTriShape branch (0x14287F26D) draws +0x160, every
+  triangle: a BSTriShape or BSSubIndexTriShape has no LOD.
+- A BSMergeInstancedTriShape (verifier addition, Read) has the same two functions over its own sizes at +0x1A0
+  (0x141CD8030, 0x141CD7FA0); Draw calls them at 0x14287F14E.
+- Level 3 is every segment, which equals Num Triangles (Measured, one program: the LOD sizes sum to Num Triangles on
+  every shape of the three cells of 11.3, 0 mismatches).
+- Near misses: "level 1 is the finest" (as nif.xml's names suggest) is refuted three ways: the default mode is 3, mesh
+  LOD off forces 3 (L2), and dist > d1 gives 1. "Each level draws only its own range" holds only for the 0x80 fade pass;
+  the main pass's start index is 0.
+
+**11.2 How the level is chosen (L2 to L5, Read in A and S; the thresholds CORRECTED by the verifier).**
+
+- **L2, the formula.** DetermineMeshLODLevel (0x1427D1650; S 0x14217DA80, which inlines the distance lookup): L = dist >
+  d1 x s ? 1 : dist > d2 x s ? 2 : 3 (comiss at 0x1427D171B / 0x1427D1727). L is 3 whenever the mesh-LOD-enabled byte
+  0x1438C4E46 (S 0x142F97306, static value 1) is 0; its only writer, BSFadeNode::SetMeshLODEnabled (0x140BB82E0), is
+  called by the scope menu code.
+- **L3, the distance.** ComputeFadeAmount (0x1427D2700; S 0x14217EC00) measures, in game units, from the fade node's
+  world bound center (+0xB0) to the point OnVisible or UpdateFadeAmount passes in; it runs only when the fade node's
+  flag bit 12 is set (UpdateFadeAmount 0x1427D139B). That the point is the camera is Inferred.
+- **L4, the thresholds and the bound scale.** GetMeshLODFadeDistances (0x1427D1860) picks a table by BSShaderManager's
+  interior byte (0x146721BC4); SetupSettings (0x1427D2230) fills the tables as setting x fMeshLODFadeScalar: exterior
+  fMeshLODLevel1/2FadeDist, trees (the +0x11C == 4 RTTI case) fMeshLODLevel1/2FadeTreeDistance, interiors
+  fInteriorMeshLODLevel1/2FadeDist for every type. s = powf(fMeshLODFadePercentDefault, logf(r /
+  fMeshLODFadeBoundDefault) / logf(2)), which is 1.2^log2(r / 256) with the defaults, r the fade node's world bound
+  radius; logf and powf are MSVCR110 imports (Read through the import table), 1 / logf(2.0) comes from the initializer
+  0x142B4A750. It applies under fade-node flag bit 32, and BSFadeNode::Init (0x1427D0AA0) ORs 0x100004000
+  unconditionally, so it is always on.
+- bMeshLODRenderAllLevels (0x1438C4FC0) has one reader, Init (0x1427D0AE4): it only sets the starting level (3 when it
+  is set or fading is off, byte 0x1438C4E44 == 0; else 1). DetermineMeshLODLevel never reads it. Near miss: "a
+  persistent override to the finest level" is refuted. "Always the finest level" is L = 3 on every shape, which the
+  engine forces only with mesh LOD off (the Ultra preset reaches it outdoors at any practical distance).
+
+The compiled defaults (Read in the `.data` of A and S, identical; SetupSettings reads the distance, scalar, bound and
+percent settings):
+
+| setting | default |
+|---|---|
+| fMeshLODLevel1FadeDist:Display (exterior d1) | 3500 |
+| fMeshLODLevel2FadeDist:Display (exterior d2) | 2000 |
+| fInteriorMeshLODLevel1FadeDist:Display | 2600 |
+| fInteriorMeshLODLevel2FadeDist:Display | 1950 |
+| fMeshLODLevel1FadeTreeDistance:Display | 2844 |
+| fMeshLODLevel2FadeTreeDistance:Display | 2048 |
+| fMeshLODFadeScalar:Display | 1 |
+| fMeshLODFadeBoundDefault:Display | 256 |
+| fMeshLODFadePercentDefault:Display | 1.2 |
+| fMeshLODFadeTime:Display | 1 s |
+| bMeshLODRenderAllLevels:LOD | 0 |
+| iFadeNodeMinNearDistance:LOD | 500 |
+
+The shipped quality presets set the exterior pair in [Display] (verifier, Read in the INI files; the investigator gave
+3500 / 2000 as the distances, which are only the compiled defaults). The interior values are not in the presets:
+
+| INI | fMeshLODLevel1FadeDist | fMeshLODLevel2FadeDist |
+|---|---|---|
+| Low | 4000 | 1600 |
+| Medium | 6000 | 3000 |
+| High | 8000 | 4000 |
+| Ultra | 9999999 | 9999999 |
+| Fallout4_Default.ini | 3500 | 2000 |
+
+So on Ultra every exterior mesh-LOD shape draws level 3 at any practical distance; interiors keep 2600 / 1950 x s. That
+the launcher copies the chosen preset into Fallout4Prefs.ini is Inferred (no My Games\Fallout4 folder on the machine),
+so the effective thresholds of a given install are Open.
+
+- **L5, the cross-fade (Read, PARTIAL).** When the level changes and the node was visible within the last 20 frames
+  (0x1427D166A: frame counter - 0x14 against +0x1B0), DetermineMeshLODLevel's state (+0x11D, +0x13C) cross-fades over
+  fMeshLODFadeTime (0x1438C4E58); otherwise the level switches at once. During the fade GetRenderPasses
+  (0x1427CE3FB..0x1427CE405, +0xC85; S 0x14217AD8B) adds one pass with mode 0x80|level that draws the changing segment
+  alone. That the global 0x146721B9C is the frame delta that drives it is Inferred.
+- **L6, merged models: one level per merged shape (Read in A, key instructions in S, CONFIRMED with an addition).**
+  ProcessTriShape (0x14036CC40; S 0x14048F3D0: allocations 0x1E0 / 0x1C0, the 0x1000 OR) creates one BSFadeNode per
+  `_OC.NIF` shape (a BSLeafAnimNode when the source's +0x138 flag bit 61 is set), copies the built shape's bit 12 onto
+  it (0x14036CE92..0x14036CEB2) and calls SetLODMultType(6) above radius 2048. So one level, from the shape's own bound
+  center and radius, holds for all its packed objects and instances; the index buffer is LOD-major (section 4), so level
+  L draws segments 0 to L-1 of every object. Under bAllowMergeInstancing:Display (default 1), when
+  ShouldUseMergeInstancing (0x142845510) is true or bMergeInstancingOnAllCombinedMeshes (default 0) is set, the shape is
+  a BSMergeInstancedTriShape with the same rule (L1); that it draws the same triangle set per level as the plain path is
+  Inferred. Near miss: "per packed object" is refuted: there is no object-level node or bound at run time.
+- **The consequence for R9b (Read).** An object with prims[0] = prims[1] = 0 (R9b's "far-only", the 169,989 LOD2-only
+  objects of section 4) is drawn only at level 3, the NEAREST band: within d2 x s (2000 x s outdoors and 1950 x s
+  indoors with the compiled defaults, or the preset's d2 outdoors). It is near-only detail of the same placed model,
+  drawn together with the rest at level 3, never a distant stand-in. Near miss: R9b's premise that far-only pieces stand
+  in for near twins is refuted.
+- **Per-reference models.** The BSMeshLODTriShape constructor sets bit 12 (0x1428BD11F), and all 6,189 mesh-LOD models
+  store root flag 0x1000 (Measured, two programs). Their roots are NiNode (6,030) or BSLeafAnimNode (159), never a
+  BSFadeNode; DBTraits::Create (0x141C8D8F2) wraps a non-fade root in a BSFadeNode under request flag 0x10 (Read). That
+  the wrap keeps bit 12, and which fade node a geometry's shader property +0x48 holds (Inferred: the reference's root),
+  are Open.
+
+**11.3 The three cells and the census (Measured).** Triangles drawn per level against what BMT draws at `0c1ad9c3e` (at
+every distance):
+
+| cell | keys | level 1 (far) | level 2 | level 3 (distance 0) | BMT at `0c1ad9c3e` |
+|---|---|---|---|---|---|
+| 0000E095 | 138 | 321,798 | 383,876 | 579,105 | 498,884 |
+| 0000E059 | 135 | 326,902 | 411,025 | 666,203 | 535,666 |
+| 0003B6ED | 440 | 2,134,445 | 2,182,475 | 3,920,059 | 2,724,721 |
+
+- The game's three level columns: two programs (lodcells.py; lodcount.py over key lists from the verifier's own ESM
+  walk), exact agreement. Level 1 equals E2's precombined LOD0 count of section 4 in each cell. 0000E095 holds 672
+  BSTriShape and 357 BSMeshLODTriShape.
+- The BMT column (one program, the investigator's): level 3 minus R9b's left-out triangles minus the per-object
+  exact-copy drops of D27 (633 / 1,636 / 3,408). The verifier checked that level 3 minus R9b's left-out triangles gives
+  D27's totals before the exact-copy rule (499,517 / 537,302 / 2,728,129).
+- At distance 0 the game draws every R9b piece, kept (13,436 / 24,790 / 222,630) and left out (79,588 / 128,901 /
+  1,191,930: D28's mixed 76,844 / 123,856 / 1,170,260, several 1,352 / 5,045 / 3,510, none 1,392 / 0 / 18,160). At level
+  1 it draws none of the far-only pieces. The kept and left-out split is the document's and the investigator's (one
+  program, not re-counted by the verifier); that the game draws all of it at distance 0 follows from the Read cumulative
+  rule (L1).
+- The median per-shape d2 x s with the compiled defaults is 2,176 / 2,009 / 1,887 units (one program, the
+  investigator's; not checked by the verifier). That a merged shape's run-time bound radius equals its stored radius is
+  Open; it moves only these medians.
+- **The per-reference census (two programs: meshlod_census.py and lodcount.py).** 34,995 NIFs in Fallout4 - Meshes.ba2
+  (0 parse failures); 6,189 hold a BSMeshLODTriShape, all with root flag 0x1000. BMT's sibling far rule drops 3,151,539
+  triangles in 2,995 models that the game draws within d2 x s (the first example is Sedan03_Postwar.nif); 475 models
+  hold only (0, 0, n) shapes and BMT keeps them. Near miss: "coplanar far copies" is contradicted by the data: the
+  segments are complementary parts (BMT's own comment records WoodCrate03 and the rubble).
+
+**11.4 An absent merged model (X1 to X5, Read in A; DoRequestHandles, the gate and AttachCombinedObjectArt also in S;
+settles O-13 and O-14).**
+
+- **X1, the requests.** The LoadTask constructor (0x14036414F) copies the cell's key list (extra +0x48) into task
+  +0x100. DoRequestHandles (0x14036A210; S 0x14048BEA0) requests one `"%s\%08X_%08X_OC.NIF"` per key in list order
+  (count +0x110), then the cell's `"%s\%08X_Physics.NIF"`, then sets task +0x138 = handle count (+0xC0) - 1.
+- **X2, no handle, no marker, no log.** AddRequest (0x14035C530): SDirectory2::Exists false at 0x14035C74B means no
+  Acquire and status 1; a handle is added only at 0x14035C920 / 0x14035C9F3, never on the exit 0x14035CB0D.
+  RegisterErrorStream (0x141C8EB50) is `xor al, al; ret` and OnErrorImpl a bare `ret`: no retry, no log, and no marker
+  is requested. In S the same gate sits in the helper 0x14048C7D0 (Exists 0x14169ED00) before the Acquire. With zero
+  handles DoOnCollectionFinished (0x14036A1A0) cancels the cell's data and nothing is attached.
+- **X3, pairing by index.** Otherwise CreateData (0x140369240..0x14036926B) pairs key i with handle i by one index and
+  takes the physics handle at +0x138: one missing key shifts every later key's art by one and the last key gets the
+  `_Physics.NIF`. Two or more missing keys read past the handle list; that outcome is Open. With the base archives
+  Fallout4.esm never reaches the shift: none of its 17 cells with missing keys misses only some of them (Measured, one
+  program, xcri_scan.py). With DLCCoast - Main.ba2 mounted, 0000D886 holds one of its two keys (32B39DA3; the
+  investigator's xcri_missing.py lists it as its one partial cell); neither report traces that case. The DLC plugins'
+  cells are not checked.
+- **X4, the key list drives load and attach (O-14).** AttachCombinedObjectArt (0x1403B3C10; S 0x1404C9C70: extra 0xC5,
+  +0x48 / +0x58) returns until UpdateRequest (0x14035D670) has finished, loops over the key list (count +0x58), looks
+  each key's CRC up in the data's map and skips a key without art (0x1403B3D9B..0x1403B3DF5). Neither it nor
+  DoRequestHandles reads the pairs' keys (extra +0x20). H1 never looks at the art, and the callers of
+  ReAddCombinedObjectRefs never test it: the references STAY HIDDEN. Near misses: "the engine shows Marker_Error for a
+  missing `_OC.NIF`" (the Exists gate precedes the create that would load it), "the references are shown again" and "the
+  pairs' keys drive the attach" are refuted.
+- **X5, what "missing" means (verifier correction).** SDirectory2::Exists is a pure index lookup (0x141B71FF0 is
+  BPTree<Archive2::Index>::CursorGoto); names enter the index only through SDirectory2::Register, from archive
+  registration and traversals of names found (RegisterPrefix Traverser::ProcessName 0x141B7E004,
+  RegisterFoundStreamTraverser, GetOrCreateStream, ReplicateAt), so an absent path is always false. The index is
+  narrower than every loose folder: Main_RegisterResourceArchives (0x140D3F411) registers loose files under the
+  sResourcePrefixList prefixes (TEXTURES\, MESHES\, ...) only when bInvalidateOlderFiles:Archive is set (default 0),
+  else under sResourceDataDirsFinal (default STRINGS\, the same in Fallout4_Default.ini), and Main::StartUp
+  (0x140D3680A) registers MESHES\DEBRIS\. So with default INIs a loose-only mesh outside those prefixes is missing to
+  the engine too.
+- **The cells of SA-15 (the 24 keys and the 17, 16 and 38 Measured by two programs, xcri_missing.py and xcri_scan.py;
+  the 25 and the 40 by the verifier alone; the physics and override facts by one, the verifier's, which corrects the
+  report).** 25 listed keys lack a MeshesExtra NIF and 24 lack one anywhere; they sit in 17 cells (40 references), 16 of
+  them (38 references) with no art anywhere (the 17th, 0000D886, has key 32B39DA3 in DLCCoast - Main.ba2), and every
+  pair there carries key 0. The 16 cells' `_Physics.NIF` is in DLCCoast - Main.ba2 for 9 (83DC, 83DE, D84E, D86D, D887,
+  D88D, D88F, D890, D891) and in no archive for 7 (8393, 83B1, D892, D893, DC49, DC4A, DC4B). With the base archives
+  every request of the 16 cells fails, the load is cancelled and the 38 references stay hidden: the cells are empty,
+  with no marker and no log. With DLCCoast - Main.ba2 mounted the 9 cells get one handle, the load is not cancelled and
+  CreateData binds the first listed key to the `_Physics.NIF`, which holds only NiNode, BSXFlags, bhkNPCollisionObject
+  and bhkPhysicsSystem (Measured on 000083DC and 0000D886); that it draws nothing is Inferred. DLCCoast.esm replaces the
+  XCRI of 14 of the 17 cells with its own (all but DC49, DC4A and DC4B; Measured, dlc_override.py). In every case the 38
+  base-master references stay hidden. BMT at `0c1ad9c3e` draws them one by one (R6b).
+- **The references of SA-16 (Read, CONFIRMED).** A reference paired with a key its list lacks is hidden by H1, and its
+  key is never requested or attached: it gets no art of its own. Where it shows, it is other listed art at its position
+  (D25: 47 share a position with another listed reference, 245 do not).
+
+**11.5 A missing model file (M1 to M4, Read in A, in part in S).**
+
+- **M1, the marker's trigger.** TESModelDB::InitSDM (0x14013761F; S 0x1402FC120) sets BSModelDB::ErrorObjectName
+  unconditionally to `Meshes\Marker_Error.NIF`. BSModelDB::DBTraits::Create (0x141C8D6F0; S 0x1417B39B0; the fallback
+  0x141C8D7E2..0x141C8D862, S 0x1417B3AA2..0x1417B3B05) loads it in place of a model only when the model's stream yields
+  0 top-level objects and ErrorObjectName is not empty: no setting, no extra scale, the reference's own transform.
+- **M2, the existence gate.** Every model path read checks Exists first: EntryDBBase<BSModelDB>::Demand (0x140196B42),
+  its Request (0x140198348), GetEntry (0x1401970BE) and BSModelDB::QueuedHandles::AddRequest (0x141C8E6F1, the queued
+  path cell loading uses; no error-stream call; the verifier's addition). BSModelDB::Demand (0x141C8DF50) passes a
+  "create even if absent" byte (0x145E4FCB0; S 0x14356F048) that lies in `.bss` with readers only (A: Request+0x63,
+  Demand+0x8B; S: 0x1417B4163, 0x1417B42CB, 0x1417B4459) and is never written. bForbidNifErrorMarkers (0x14384D118,
+  default 0) has no reader. The Steam bodies of Demand and of the queued AddRequest are NOT CHECKED.
+- **M3, the rule.** Shipped Fallout 4 draws NOTHING for a missing model file. Marker_Error.NIF appears only for a file
+  the index holds that loads 0 top-level objects (corrupt, wrong version, empty, or an index entry whose file vanished).
+  Near misses: "a missing model shows the marker" and "bForbidNifErrorMarkers = 0 turns the markers on" are refuted. BMT
+  at `0c1ad9c3e` draws nothing for a missing or unreadable model and counts the path; it also counts a zero-length file
+  as missing (`ReferenceMeshDecoder12.cs` 204), which the engine would replace with the marker.
+- **A missing texture.** BSTextureDB::Demand (Exists at 0x141C96974, +0x224), its Request (+0xBB) and
+  QueuedHandles::AddRequest call Exists: no texture object is created (Read). What the shader samples instead is Open
+  (BSGraphics::State::CreateDefaultTextures is the Inferred source); missing_image.dds is an interface image
+  (sMissingImage), not a 3D fallback (Inferred from its path).
+- **M4, the marker per game (Measured by both readers; the Oblivion 24-vertex shape by the verifier only).** Not a
+  tombstone in any game: no block or string names one, and the outline is round with no base.
+
+| game (Steam) | archive | blocks | vertices | extent (game units) |
+|---|---|---|---|---|
+| Fallout 4 | Fallout4 - Meshes.ba2 | NiNode "Marker_error", BSTriShape, BSEffectShaderProperty, NiAlphaProperty | 84 (64 triangles) | X and Z +-117.4, Y -28.2 to 28.7: an upright disc 235 x 57, centered, with an inner glyph |
+| Fallout 3, New Vegas | Fallout - Meshes.bsa (the same 6,946 bytes) | BSFadeNode, NiTriStrips, BSShaderNoLightingProperty, NiMaterialProperty, NiAlphaProperty | 84 | the same |
+| Skyrim | Skyrim - Meshes.bsa | BSFadeNode, NiTriShape, BSEffectShaderProperty | 84 | the same |
+| Oblivion | Oblivion - Meshes.bsa (NIF 10.2.0.0) | two NiTriShape | 74 and 24 | (-25.6, -49, -94.2) to (34.2, 49, 110); +-181 x -29.7 to 30.5 x +-181 |
+
+The other games' code (addresses in each Steam exe unless named):
+
+- Fallout 3: the model constructor 0x63B9C0 pushes the marker at 0x63BA3B when a load yields 0 objects ([ebx+0x228] ==
+  0; callers 0x635753, 0x6428E6) (Read). That its caller 0x642800 builds the model after a failed load only under
+  request flag 0x10 is the investigator's read, NOT CHECKED by the verifier; who sets the flag is Open.
+- New Vegas: the strings are present, the `.text` is encrypted (entropy 8.00, a `.bind` section): Inferred to match
+  Fallout 3.
+- Skyrim: the 1.9.32 symbol exe with its TESV.map has Fallout 4's design: BSModelDB::bCreateIfNotExist (0x174469C,
+  `.bss`, readers only: Request+0x4F, Demand), and a miss prints "Could not find model %s" (Request+0xFC, Demand+0x139)
+  (Read). The Steam TESV.exe is encrypted: Inferred to match.
+- Oblivion: the constructor 0x436880 logs "Model Load Error: %s in %s. Will use the default object Marker_Error.NIF."
+  (0x436920) when [edi+0x210] == 0 and loads the marker at 0x43693B (Read). Whether a missing file reaches the
+  constructor is Open.
+- Fallout 3 (0x99B042) and Oblivion (0x69F158) also name a lowercase "marker_error.nif" node created at run time and
+  kept in a global (Fallout 3 0x123BD9C, built by 0x99AF10; Oblivion 0xB3C0CC, built by 0x69F100). It is not a file
+  load; what it serves is Open.
+
+**11.6 What BMT does at `0c1ad9c3e` (Read by both at `1782961b7`, the same source; unchanged in behavior at `fbdc9b496`,
+whose Starfield edits move some of these lines; not yet changed).**
+
+- Per-reference models: `NifSubmeshExtractor.cs` keeps every segment and flags a (0, 0, n) shape as a far fallback
+  (1115-1147, the flag at 1147) and drops exact-copy segments (`SelectLodSegments`, 1398-1426);
+  `NifGeometryExtractor.cs` 1315-1327 drops a flagged shape beside near ones. No distance is evaluated.
+- Merged models: R9b (`PrecombinedShapeBuilder.cs` 336, `PrecombinedModelGeometry.cs` 233 the near set,
+  `PackedCombinedGeometryExtra.cs` 238 IsFarOnly) and the per-object exact-copy rule (`PrecombinedShapeBuilder.cs` 348,
+  its definition at 441), at every distance.
+- An absent merged model: R6b (`Fallout4CombinedObjectPolicy.cs` 177 BeginCell, 215 the art probe, 229 the cell with no
+  drawn key): the key is counted and logged and its references draw one by one.
+- A missing or unreadable model: `ReferenceMeshDecoder12.cs` 204-207 counts the path and returns nothing; 306, 327 and
+  338 count parse failures (the cases the engine replaces with the marker); `ReferenceRenderer12.cs` 3463-3469
+  (MainMissing) handles the null mesh and 4027 copies the frame's list of missing paths. No marker is drawn.
+
+**11.7 Controls: each rule with its near miss.**
+
+| rule | holds | near miss, same data |
+|---|---|---|
+| L1 the cumulative level | level L draws prims[0] + ... + prims[L-1] from index 0 (the summing loop 0x1428BD2C0); the sizes sum to Num Triangles on every shape of the three cells | each level draws only its own range: only the 0x80 fade pass; level 1 the finest: the default mode is 3, mesh LOD off forces 3, dist > d1 gives 1 |
+| L2, L4 the choice | dist > d1 x s ? 1 : dist > d2 x s ? 2 : 3, setting x fMeshLODFadeScalar, the preset's exterior pair | fixed 3500 / 2000 distances: only the compiled defaults; bMeshLODRenderAllLevels as an override: only the starting level |
+| L6 merged models | one BSFadeNode per merged shape, bit 12 copied | one level per packed object: no object node or bound at run time |
+| L6 against R9b | the game draws 579,105 / 666,203 / 3,920,059 triangles at distance 0 (two programs) | BMT at `0c1ad9c3e` 498,884 / 535,666 / 2,724,721 at every distance |
+| the per-reference census | level 3, within d2 x s, draws every segment, (0, 0, n) shapes included; all 6,189 mesh-LOD models store root flag 0x1000 | BMT's sibling rule drops 3,151,539 triangles in 2,995 models; coplanar far copies: the segments are complementary parts |
+| X2 a missing `_OC.NIF` | no handle, no log, no marker; zero handles cancel the load | Marker_Error for a missing `_OC.NIF`: the Exists gate comes first |
+| X4 the attach | the key list drives load and attach | the pairs' keys drive it: never read there; the references shown again: no caller tests the art |
+| X5 Exists | an index lookup of names found: an absent path is always false | true for an absent loose path: names enter only from archives and scans of files that exist |
+| M3 a missing model file | nothing drawn; the marker only for an indexed file that loads 0 top-level objects | the marker for a missing file, or bForbidNifErrorMarkers = 0 turning it on: the setting has no reader |
+| M4 the marker | an 84-vertex upright disc 235 x 57 in Fallout 4, Fallout 3, New Vegas and Skyrim | a tombstone: no block or string names one, the outline is round with no base |
+
+**11.8 Open after the second read.**
+
+- The Steam transfer of CreateData, DoOnCollectionFinished, the BSModelDB::Demand body, the queued
+  BSModelDB::QueuedHandles::AddRequest and BSBatchRenderer::Draw (the other functions of this section were confirmed in
+  S).
+- That the point ComputeFadeAmount receives is the camera; that 0x146721B9C is the cross-fade's frame delta.
+- Whether the launcher copies the preset's [Display] LOD distances into Fallout4Prefs.ini, and so the effective
+  thresholds of a given install.
+- Whether a BSMergeInstancedTriShape draws exactly the triangle set per level of the plain path; that a merged shape's
+  run-time bound radius equals its stored one.
+- That the BSFadeNode wrap of a per-reference NiNode root keeps bit 12; which fade node a geometry's shader property
+  +0x48 holds.
+- The R9b kept and left-out split per cell and the median d2 x s: the document's and the investigator's, not re-counted
+  by the verifier.
+- Two or more missing keys in one cell (CreateData reads past the handles; not reached by Fallout4.esm with the base
+  archives); 0000D886 with DLCCoast - Main.ba2 mounted; the DLC plugins' cells, for example DLCNukaWorld's 527 keys with
+  no NIF.
+- What the shader samples for a missing texture.
+- Fallout 3: who sets model request flag 0x10. Fallout 3's and Oblivion's lowercase marker_error.nif node. Oblivion:
+  whether a missing file reaches the model constructor. New Vegas and Skyrim Steam code (encrypted): Inferred.

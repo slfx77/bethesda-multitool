@@ -106,9 +106,10 @@ file before touching its subject, and do not re-derive what it records.
 - `docs/formats/reference/fallout4-fallout76.md`: Localized strings in record views, Fallout 4 / Fallout 76 / Skyrim;
   Fallout 4 / Fallout 76 record profiles; Fallout 76 object LOD; Fallout 4 BSLightingShader materials; Fallout 4 HDR
   image space; Fallout 4 precombined geometry; Fallout 76 terrain LOD. Do not get wrong: Lstrings read their table by
-  LOADER CLASS, not signature, from the plugin's OWN tables. FO76 takes FO4's layout only where measured unchanged. LOD
-  Matrix44 floats are in FILE order; never pair a LOD copy with a REFR by position. A resolved Fallout 4 .bgsm REPLACES
-  the block's whole texture set: no per-slot block fallback.
+  LOADER CLASS, not signature, from the plugin's OWN tables. FO76 takes FO4's layout only where measured unchanged; its
+  LOD Matrix44 floats are in FILE order, and a LOD copy is never paired with a REFR by position. A resolved Fallout 4
+  .bgsm REPLACES the block's whole texture set: no per-slot block fallback. A BSMeshLODTriShape's sizes are cumulative:
+  level 3 is everything and the NEAREST.
 - `docs/formats/reference/starfield.md`: Starfield CE2 layered materials; Starfield record layouts. Do not get wrong:
   Mask bits 31 and 32 of a Starfield.exe technique id before matching; CreationKit's ids differ. A layer's BlendMode
   ordinal is not a StarfieldMaterialAlphaBlenderMode: never cast. Never emit-all: it rewrites the seven committed
