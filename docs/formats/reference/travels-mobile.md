@@ -47,6 +47,26 @@ another reference file (the table in CLAUDE.md lists them).
 #   keyed by a NAME hash so a cross-build diff over the seven dated betas compares like with like).
 ```
 
+## Oblivion mobile: classic map info and classic map export
+
+- **`classic map export <JAR|folder> --world-entry oblivion-mobile/level/STEM -o <dir>`** (`8ceb7e939`) writes what the
+  2D view draws, one pixel a screen pixel, as new files named after the id (`oblivion-mobile_level_STEM_*.png`):
+  `_floor.png` (every tile layer but the last), `_overlay.png` (the last, the live object layer), `_walls.png` (the
+  passability diamonds, diagnostic colors) and `_composed.png` (floor, then overlay over it, each at its own screen
+  origin as Explore > Maps places them; transparent where neither draws). Each printed line gives the picture's screen
+  origin. A level without an atlas (l01_r of 2006-7-14 and China 2007-9-20) writes `_walls.png` only and says why; a
+  1 x 1 room (l06_a, l06_b; l01_r of China 2007-9-10) has no floor and says so. An existing output refuses the export
+  before any picture is written. `--scale`, `--storey`, any `--colors` but textures and the Arena options are refused;
+  an install without `--world-entry` is refused with the route to take.
+- **`classic map info <JAR|folder>`** lists the levels in catalog order (size, tile layers, the atlas the scripts pair,
+  placed tiles, tile art yes or no; yes means the paired atlas reads); `-e STEM`, `-e STEM.jtm` or
+  `-e oblivion-mobile/level/STEM` prints the detail Explore > Maps shows. A loose `.jtm` is not routed.
+  The command forwards its cancellation token (OblivionMobileMapInfoCancellationTests; the foundation's
+  correction in the same commit).
+- Measured (2026-11-12, an independent Python mirror): no sheet pixel of the three builds has partial alpha, so the
+  composed picture's blend never mixes; the JAR and the Unpacked folder hold byte-identical read files on all three
+  builds. Bucket B: OblivionMobileMapCommandRetailTests.
+
 ## Oblivion mobile: the China builds
 
 - **China 2007-9-20 and 2007-9-10 read** (`a3b6e358e`; javap listings Read, corpus Measured 2026-11-11). The third
