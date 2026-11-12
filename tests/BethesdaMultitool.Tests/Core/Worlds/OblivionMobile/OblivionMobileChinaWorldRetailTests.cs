@@ -25,9 +25,9 @@ namespace BethesdaMultitool.Tests.Core.Worlds.OblivionMobile;
 ///         with <c>l13_clrl.cml</c>), cut by path from shared sheets.
 ///     </para>
 ///     <para>
-///         Stated limit: the China 2007-9-10 image loader applies the atlases' palette pairs to the sheet's PNG palette;
-///         this app keeps them raw, so l01_1 (278), l03_1 (99), l04_1 (284), l06_1 (297) and l14_1 (39) draw 997
-///         <c>/common_walls.png</c> tiles in the sheet's stored colors, and each of those details says so. <c>l01_r</c> draws
+///         The China 2007-9-10 image loader applies the atlases' palette pairs to the sheet's PNG palette, and so does
+///         the 2D source: l01_1 (278), l03_1 (99), l04_1 (284), l06_1 (297) and l14_1 (39) draw 997
+///         <c>/common_walls.png</c> tiles through them, and each of those details counts them. <c>l01_r</c> draws
 ///         with the paired <c>l01_1.cml</c> but places none of them. OMAP FormIDs are the record source's hash, computed in
 ///         Python.
 ///     </para>
@@ -37,8 +37,8 @@ namespace BethesdaMultitool.Tests.Core.Worlds.OblivionMobile;
 public sealed class OblivionMobileChinaWorldRetailTests
 {
     /// <summary>The China 2007-9-10 levels in natural stem order: atlas, live object tiles, half-cell blockers and the
-    ///     tiles drawn in stored sheet colors (0 when the detail carries no such clause).</summary>
-    private static readonly (string Stem, string Atlas, int LiveTiles, int HalfBlockers, int StoredColorTiles)[]
+    ///     tiles drawn through palette pairs (0 when the detail carries no such clause).</summary>
+    private static readonly (string Stem, string Atlas, int LiveTiles, int HalfBlockers, int PalettePairedTiles)[]
         China0910Levels =
         [
             ("end_1", "l13_clrl.cml", 3, 0, 0),
@@ -81,19 +81,19 @@ public sealed class OblivionMobileChinaWorldRetailTests
 
     /// <summary>
     ///     The China 2007-9-10 catalog: 18 levels in natural stem order (end_1 first), all 2D with a map; every detail
-    ///     carries its paired atlas and counts; three details in full; the stored-colors clause on exactly the five levels
-    ///     that place a recolored tile, l01_r excluded although its atlas carries the pairs. Near miss: a clause per atlas
-    ///     would also name l01_r.
+    ///     carries its paired atlas and counts; three details in full; the palette-paired clause on exactly the five
+    ///     levels that place a recolored tile, l01_r excluded although its atlas carries the pairs. Near miss: a clause
+    ///     per atlas would also name l01_r.
     /// </summary>
     [Fact]
-    public async Task China0910_Catalog_ListsTheEighteenLevels_AndStatesTheStoredColors()
+    public async Task China0910_Catalog_ListsTheEighteenLevels_AndCountsThePalettePairedTiles()
     {
         await using var source = Open("2007-9-10", false);
         var catalog = await source.LoadCatalogAsync(TestContext.Current.CancellationToken);
 
         Assert.Equal(China0910Levels.Select(static level => "oblivion-mobile/level/" + level.Stem),
             catalog.Entries.Select(static entry => entry.Id));
-        foreach (var (stem, atlas, live, half, stored) in China0910Levels)
+        foreach (var (stem, atlas, live, half, paired) in China0910Levels)
         {
             Assert.True(catalog.TryGetEntry("oblivion-mobile/level/" + stem, out var entry));
             Assert.Equal(WorldCapabilities.Map2D, entry.Capabilities);
@@ -101,15 +101,15 @@ public sealed class OblivionMobileChinaWorldRetailTests
             Assert.Contains("atlas " + atlas + ",", entry.Detail, StringComparison.Ordinal);
             Assert.Contains(string.Create(CultureInfo.InvariantCulture,
                 $"live object tiles {live}, half-cell blockers {half}"), entry.Detail, StringComparison.Ordinal);
-            if (stored > 0)
+            if (paired > 0)
             {
                 Assert.EndsWith(string.Create(CultureInfo.InvariantCulture,
-                        $", tiles in stored sheet colors {stored} (8 palette pairs not applied)"),
+                        $", palette-paired tiles {paired} (8 pairs)"),
                     entry.Detail, StringComparison.Ordinal);
             }
             else
             {
-                Assert.DoesNotContain("stored sheet colors", entry.Detail, StringComparison.Ordinal);
+                Assert.DoesNotContain("palette-paired tiles", entry.Detail, StringComparison.Ordinal);
             }
         }
 
@@ -121,7 +121,7 @@ public sealed class OblivionMobileChinaWorldRetailTests
         Assert.Equal(
             "l01_1.jtm, 44 x 59 cells, 5 layers, atlas l01_1.cml, live object tiles 18, half-cell blockers 0, " +
             "loaded by l01_1.scr l01_1b.scr l01_1c.scr l01_1r.scr, OMAP 0x4C0F598B, " +
-            "tiles in stored sheet colors 278 (8 palette pairs not applied)", l01.Detail);
+            "palette-paired tiles 278 (8 pairs)", l01.Detail);
         Assert.True(catalog.TryGetEntry("oblivion-mobile/level/l01_r", out var orphan));
         Assert.Equal(
             "l01_r.jtm, 1 x 1 cells, 2 layers, atlas l01_1.cml, live object tiles 1, half-cell blockers 0, " +
@@ -191,7 +191,7 @@ public sealed class OblivionMobileChinaWorldRetailTests
     /// <summary>
     ///     China 2007-9-20 reads as the English build: the 17 levels in the English order, 459 and 292 markers, background
     ///     art on 14 and live art on 16 (l01_r has no atlas), l01_1's pictures at the English rectangles, and no detail
-    ///     with a stored-colors clause (no atlas of this build carries a pair).
+    ///     with a palette-paired clause (no atlas of this build carries a pair).
     /// </summary>
     [Fact]
     public async Task China0920_ReadsAsTheEnglishLevels()
@@ -202,7 +202,7 @@ public sealed class OblivionMobileChinaWorldRetailTests
             Assert.Equal(China0920Stems.Select(static stem => "oblivion-mobile/level/" + stem),
                 catalog.Entries.Select(static entry => entry.Id));
             Assert.All(catalog.Entries, static entry =>
-                Assert.DoesNotContain("stored sheet colors", entry.Detail, StringComparison.Ordinal));
+                Assert.DoesNotContain("palette-paired tiles", entry.Detail, StringComparison.Ordinal));
 
             var map = await LoadAsync(source, "l01_1");
             Assert.Equal(new MapRectangle(-944, 16, 1_568, 808),

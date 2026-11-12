@@ -1,5 +1,8 @@
 using System.Buffers.Binary;
+using System.Diagnostics.CodeAnalysis;
 using System.Text;
+using BethesdaMultitool.Core.Formats.Png;
+using BethesdaMultitool.Core.Formats.Zip;
 
 namespace BethesdaMultitool.Core.Formats.Travels.OblivionMobile;
 
@@ -37,8 +40,10 @@ namespace BethesdaMultitool.Core.Formats.Travels.OblivionMobile;
 ///         The 6-byte pair-table entries are empty on every English and China 2007-9-20 entry. In
 ///         the China 2007-9-10 build each pair is a find RGB and a replace RGB that its image loader
 ///         applies to the sheet's PNG palette (an entry equal to the first color takes the second);
-///         this reader keeps them raw and does not apply them, and names in
-///         <see cref="PairedTileIds" /> the tiles cut from an entry with pairs.
+///         <see cref="OblivionMobileAtlasSheet.ApplyPalettePairs" /> does the same before the 2D source
+///         decodes a sheet, and <see cref="PairedTileIds" /> names the tiles cut from an entry with pairs.
+///         <see cref="TryGetTileEntry" /> hands out the entry a tile is cut from: the entry, not the sheet
+///         path, decides the colors.
 ///     </para>
 ///     <para>
 ///         Measured 2026-09-05 over all 21 retail atlases: every one tiles exactly to EOF, for 48
@@ -64,13 +69,13 @@ internal sealed class OblivionMobileAtlas
     /// </summary>
     public const int PairLength = 6;
 
-    private readonly Dictionary<byte, (OblivionMobileFrame Frame, string SheetPath)> _tilesById;
+    private readonly Dictionary<byte, (OblivionMobileFrame Frame, OblivionMobileAtlasSheet Entry)> _tilesById;
 
     private OblivionMobileAtlas(
         string name,
         string prefix,
         IReadOnlyList<OblivionMobileAtlasSheet> sheets,
-        Dictionary<byte, (OblivionMobileFrame Frame, string SheetPath)> tilesById,
+        Dictionary<byte, (OblivionMobileFrame Frame, OblivionMobileAtlasSheet Entry)> tilesById,
         IReadOnlyList<byte> repeatedTileIds,
         IReadOnlySet<byte> pairedTileIds)
     {
@@ -110,7 +115,7 @@ internal sealed class OblivionMobileAtlas
     ///     the China 2007-9-10 engine cuts from a sheet it loads through that entry's palette pairs.
     ///     The engine recolors them wherever a pair's first color is a palette entry of the sheet
     ///     (13 of the 14 retail entries with pairs; <c>oh_emperor.cml</c>'s one pair matches none),
-    ///     and this reader leaves them in the sheet's stored colors. Decided per entry, not per
+    ///     and the 2D source draws them through the same pairs. Decided per entry, not per
     ///     sheet path (one atlas lists the same PNG twice, once with pairs). Empty on every English
     ///     and China 2007-9-20 atlas.
     /// </summary>
@@ -179,7 +184,7 @@ internal sealed class OblivionMobileAtlas
         var prefix = ReadAscii(bytes, ref position, prefixLength, name, "prefix");
 
         var sheets = new List<OblivionMobileAtlasSheet>();
-        var tilesById = new Dictionary<byte, (OblivionMobileFrame Frame, string SheetPath)>();
+        var tilesById = new Dictionary<byte, (OblivionMobileFrame Frame, OblivionMobileAtlasSheet Entry)>();
         var repeated = new List<byte>();
         var paired = new HashSet<byte>();
         while (position < bytes.Length)
@@ -205,6 +210,7 @@ internal sealed class OblivionMobileAtlas
 
             var spriteCount = ReadByte(bytes, ref position, name, $"the sprite count of '{path}'");
             var sprites = new List<OblivionMobileSprite>(spriteCount);
+            var spriteTiles = new List<(byte Id, OblivionMobileFrame Tile)>(spriteCount);
             for (var s = 0; s < spriteCount; s++)
             {
                 var spriteAttributes = ReadAttributes(bytes, ref position, name);
@@ -222,21 +228,24 @@ internal sealed class OblivionMobileAtlas
                     frames);
                 sprites.Add(sprite);
 
-                // First frame is the tile the map draws; the rest are animation.
-                var tile = frames.Count > 0 ? frames[0] : ToFrame(spriteAttributes);
-                AddTile(tilesById, repeated, paired, sprite.Id, tile, path, pairCount > 0);
+                // First frame is the tile the map draws; the rest are animation. The tiles are added
+                // once their entry exists, in this same order, so the first definition still wins.
+                spriteTiles.Add((sprite.Id, frames.Count > 0 ? frames[0] : ToFrame(spriteAttributes)));
             }
 
             var sheet = new OblivionMobileAtlasSheet(defaultId, path, imageAttributes, pairs, sprites);
             sheets.Add(sheet);
+            foreach (var (spriteId, spriteTile) in spriteTiles)
+            {
+                AddTile(tilesById, repeated, paired, spriteId, spriteTile, sheet);
+            }
 
             if (sheet.IsWholeImage)
             {
                 // No sprites: the entry itself is the tile, and its id falls back to the entry's
                 // default id when the attribute block omits one.
                 AddTile(
-                    tilesById, repeated, paired, imageAttributes.Id ?? defaultId, ToFrame(imageAttributes), path,
-                    pairCount > 0);
+                    tilesById, repeated, paired, imageAttributes.Id ?? defaultId, ToFrame(imageAttributes), sheet);
             }
         }
 
@@ -252,12 +261,32 @@ internal sealed class OblivionMobileAtlas
         if (_tilesById.TryGetValue(id, out var tile))
         {
             frame = tile.Frame;
-            sheetPath = tile.SheetPath;
+            sheetPath = tile.Entry.Path;
             return true;
         }
 
         frame = default;
         sheetPath = string.Empty;
+        return false;
+    }
+
+    /// <summary>
+    ///     Resolves a tile id to its frame and the image entry it is cut from; the entry, not its path, decides the
+    ///     colors (one atlas lists the same PNG twice, once with palette pairs). The frame is the one
+    ///     <see cref="TryGetTile" /> gives; an id the atlas does not define gives false, a default frame and null.
+    /// </summary>
+    public bool TryGetTileEntry(
+        byte id, out OblivionMobileFrame frame, [NotNullWhen(true)] out OblivionMobileAtlasSheet? entry)
+    {
+        if (_tilesById.TryGetValue(id, out var tile))
+        {
+            frame = tile.Frame;
+            entry = tile.Entry;
+            return true;
+        }
+
+        frame = default;
+        entry = null;
         return false;
     }
 
@@ -346,19 +375,18 @@ internal sealed class OblivionMobileAtlas
     ///     <see cref="PairedTileIds" />.
     /// </summary>
     private static void AddTile(
-        Dictionary<byte, (OblivionMobileFrame Frame, string SheetPath)> tiles,
+        Dictionary<byte, (OblivionMobileFrame Frame, OblivionMobileAtlasSheet Entry)> tiles,
         List<byte> repeated,
         HashSet<byte> paired,
         byte id,
         OblivionMobileFrame frame,
-        string sheetPath,
-        bool fromPairedEntry)
+        OblivionMobileAtlasSheet entry)
     {
-        if (!tiles.TryAdd(id, (frame, sheetPath)))
+        if (!tiles.TryAdd(id, (frame, entry)))
         {
             repeated.Add(id);
         }
-        else if (fromPairedEntry)
+        else if (entry.Pairs.Count > 0)
         {
             paired.Add(id);
         }
@@ -418,7 +446,7 @@ internal sealed class OblivionMobileAtlas
 /// <param name="Pairs">
 ///     Raw <c>pairCount * 6</c> pair-table bytes. Each pair is a find RGB and a replace RGB that only
 ///     the China 2007-9-10 loader applies to the sheet's PNG palette; empty in the other two builds.
-///     Kept raw and not applied here.
+///     Applied by <see cref="ApplyPalettePairs" /> when the sheet is drawn.
 /// </param>
 /// <param name="Sprites">
 ///     The sprites cut from the sheet, in file order; lookup is by id, and when a file defines an id
@@ -433,6 +461,123 @@ internal sealed record OblivionMobileAtlasSheet(
 {
     /// <summary>True when the entry declares no sprites, i.e. the whole PNG is one tile.</summary>
     public bool IsWholeImage => Sprites.Count == 0;
+
+    /// <summary>
+    ///     The key the decoded sheet is cached under: the path for an entry without pairs, else the path, a bar and the
+    ///     pair bytes in hex. The China 2007-9-10 engine keys a plain listing by its path and a paired one by the path
+    ///     plus a CRC-32 of its pairs (Read, javap <c>e.a(String, int[])</c> offsets 89 to 125 and 473 to 509), so a
+    ///     paired and a plain listing of one PNG are two images, and two entries with the same pairs share one. The
+    ///     pair bytes stand in for the CRC here: they cannot collide, and the CRC is only the engine's shortcut.
+    /// </summary>
+    public string ImageKey => Pairs.Count == 0 ? Path : Path + "|" + Convert.ToHexString(Pairs.ToArray());
+
+    /// <summary>
+    ///     The sheet's PNG bytes as this entry's image loader sees them (China 2007-9-10; Read, javap
+    ///     <c>e.a(String, int[])</c> offsets 270 to 399): every palette entry whose stored RGB equals a pair's find
+    ///     color takes that pair's replace color. Each entry is compared by its STORED color with every pair, in pair
+    ///     order, so when two pairs share a find the last one wins, and a written color is never compared again (pairs
+    ///     do not chain). <c>tRNS</c> is untouched, so an index keeps its alpha whatever its new color.
+    ///     <para>
+    ///         Returns <paramref name="png" /> itself when the entry has no pairs, when the bytes are not a palette PNG
+    ///         or hold no whole <c>PLTE</c> chunk, or when no entry changes; otherwise a copy of the same length in
+    ///         which only that chunk's data and CRC differ. It never throws but for null: a second <c>PLTE</c>, a
+    ///         missing <c>IEND</c> or bytes after it are kept as they are.
+    ///     </para>
+    ///     <para>
+    ///         Two stated differences from the engine. The engine leaves the <c>PLTE</c> CRC stale (Inferred, not
+    ///         checked on a handset, that the handset's decoder ignores it); this rewrites it, because BMT's decoder
+    ///         checks it. The engine edits the first <c>PLTE</c> byte run of the file; this walks the chunks, which
+    ///         finds the same bytes on every retail sheet (Measured: each of the seven paired sheets holds one
+    ///         <c>PLTE</c>, whose type is that first byte run).
+    ///     </para>
+    /// </summary>
+    /// <param name="png">The sheet's file bytes.</param>
+    /// <returns>The bytes to decode.</returns>
+    public byte[] ApplyPalettePairs(byte[] png)
+    {
+        ArgumentNullException.ThrowIfNull(png);
+        if (Pairs.Count == 0
+            || PngImageDecoder.ReadInfo(png) is not { IsPalettized: true }
+            || !TryFindPalette(png, out var dataOffset, out var dataLength))
+        {
+            return png;
+        }
+
+        ReadOnlySpan<byte> stored = png.AsSpan(dataOffset, dataLength);
+        var palette = stored.ToArray();
+        var pairCount = Pairs.Count / OblivionMobileAtlas.PairLength;
+        for (var entry = 0; entry + 3 <= palette.Length; entry += 3)
+        {
+            var color = Rgb(stored[entry], stored[entry + 1], stored[entry + 2]);
+            for (var pair = 0; pair < pairCount; pair++)
+            {
+                var at = pair * OblivionMobileAtlas.PairLength;
+                if (Rgb(Pairs[at], Pairs[at + 1], Pairs[at + 2]) != color)
+                {
+                    continue;
+                }
+
+                palette[entry] = Pairs[at + 3];
+                palette[entry + 1] = Pairs[at + 4];
+                palette[entry + 2] = Pairs[at + 5];
+            }
+        }
+
+        if (palette.AsSpan().SequenceEqual(stored))
+        {
+            return png;
+        }
+
+        var recolored = (byte[])png.Clone();
+        palette.CopyTo(recolored, dataOffset);
+        var crc = PkZipParser.ComputeCrc32(recolored.AsSpan(dataOffset - 4, dataLength + 4));
+        BinaryPrimitives.WriteUInt32BigEndian(recolored.AsSpan(dataOffset + dataLength, 4), crc);
+        return recolored;
+    }
+
+    /// <summary>A 24-bit color from its three bytes, high byte first.</summary>
+    private static int Rgb(byte red, byte green, byte blue)
+    {
+        return (red << 16) | (green << 8) | blue;
+    }
+
+    /// <summary>
+    ///     Walks the chunks from byte 8 (big-endian length, 4-byte type, data, CRC) to the first <c>PLTE</c> whose data
+    ///     and CRC lie inside the bytes. False at <c>IEND</c>, at a length that runs past the end, or at the end of the
+    ///     bytes. Never throws.
+    /// </summary>
+    private static bool TryFindPalette(ReadOnlySpan<byte> png, out int dataOffset, out int dataLength)
+    {
+        dataOffset = 0;
+        dataLength = 0;
+        var offset = 8;
+        while (offset + 8 <= png.Length)
+        {
+            var length = BinaryPrimitives.ReadUInt32BigEndian(png[offset..]);
+            var type = png.Slice(offset + 4, 4);
+            if (type.SequenceEqual("IEND"u8))
+            {
+                return false;
+            }
+
+            var end = offset + 12L + length;
+            if (end > png.Length)
+            {
+                return false;
+            }
+
+            if (type.SequenceEqual("PLTE"u8))
+            {
+                dataOffset = offset + 8;
+                dataLength = (int)length;
+                return true;
+            }
+
+            offset = (int)end;
+        }
+
+        return false;
+    }
 }
 
 /// <summary>

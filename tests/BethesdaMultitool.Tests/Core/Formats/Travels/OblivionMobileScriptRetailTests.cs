@@ -120,6 +120,16 @@ public sealed class OblivionMobileScriptRetailTests
         ["end_15.scr"] = 7
     };
 
+    /// <summary>The audited mnemonics of <c>startup.scr</c> label 1, the English splash sequence.</summary>
+    private static readonly string[] StartupLabel1Mnemonics =
+    [
+        "LOADUI", "SPLASH", "WAIT", "SPLASH", "WAIT", "SPLASH", "WAIT", "SPLASH", "WAIT", "SPLASH", "WAITKEY",
+        "FREEIMG", "FREEIMG", "FREEIMG", "FREEIMG", "LOADSCR", "RET"
+    ];
+
+    /// <summary>The image names <c>startup.scr</c>'s FREEIMG instructions release, in first-use order.</summary>
+    private static readonly string[] StartupFreedImages = ["/1.png", "/2.png", "/3.png", "/4.png"];
+
     /// <summary>Every <c>.scr</c> in the JAR, paired with the bytes it was decoded from.</summary>
     private static List<(string Name, byte[] Bytes, OblivionMobileScript Script)> LoadEveryScript()
     {
@@ -288,7 +298,7 @@ public sealed class OblivionMobileScriptRetailTests
 
             foreach (var operand in script.Chunks
                          .SelectMany(c => c.Instructions)
-                         .Where(i => i.Opcode == OblivionMobileScriptOpcodes.SpriteCommand)
+                         .Where(i => i.Opcode == OblivionMobileScriptOpcodes.SetAttribute)
                          .Select(i => i.Operands[1]))
             {
                 subCommands[operand.Value] = subCommands.GetValueOrDefault(operand.Value) + 1;
@@ -410,6 +420,27 @@ public sealed class OblivionMobileScriptRetailTests
         var entries = OblivionMobileLang.ParseStartText(bytes, "start.txt");
 
         Assert.Equal(new[] { "Loading", "Press any key", "Resume game?", "Yes", "Exit" }, entries);
+    }
+
+    /// <summary>
+    ///     <c>startup.scr</c> label 1 reads as what the game does: load the interface set, frames 1 to
+    ///     3, the copyright page (4) and frame 5, two seconds apart, wait for a key, release four
+    ///     images, hand over to startup2.scr.
+    ///     Measured 2026-11-12 (<c>OBL-OPNAMES/design/measure/</c>). Near miss: the old table reads OP43,
+    ///     SETMODE, OP60 and LOADIMG here.
+    /// </summary>
+    [Fact]
+    public void StartupScript_ReadsAsTheSplashSequence()
+    {
+        BucketBTestGuard.SkipUnlessEnabled();
+        var loaded = LoadEveryScript();
+
+        var startup = Assert.Single(loaded, l => l.Name.Equals("startup.scr", StringComparison.OrdinalIgnoreCase));
+        var chunk = startup.Script.FindChunk(1);
+
+        Assert.NotNull(chunk);
+        Assert.Equal(StartupLabel1Mnemonics, chunk.Instructions.Select(i => i.Mnemonic));
+        Assert.Equal(StartupFreedImages, startup.Script.Images);
     }
 
     /// <summary>

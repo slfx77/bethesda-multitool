@@ -29,7 +29,7 @@ namespace BethesdaMultitool.Core.Formats.Travels.OblivionMobile;
 ///     <para>
 ///         Measured over the 32 retail scripts (36..3,174 bytes): 394 labels, 570 definition
 ///         blocks, 3,844 instructions, 395 RET, 179 CALLs that all resolve to a label in their own
-///         file, 30 distinct <c>.scr</c> names loaded, 36 PNGs, 331 distinct text ids. Every byte
+///         file, 30 distinct <c>.scr</c> names loaded, 36 distinct image names freed, 331 distinct text ids. Every byte
 ///         of every file is accounted for.
 ///     </para>
 ///     <para>
@@ -148,7 +148,11 @@ internal sealed class OblivionMobileScript
     /// <summary>Distinct map loads (opcode 8): a <c>.jtm</c> tile map and its <c>.cml</c> sprite set.</summary>
     public IReadOnlyList<OblivionMobileMapReference> Maps { get; }
 
-    /// <summary>Distinct PNG names this script preloads (opcode 72), in first-use order.</summary>
+    /// <summary>
+    ///     Distinct strings of this script's FREEIMG instructions (opcode 72), in first-use order. Nothing
+    ///     is loaded: the engine drops every cached image whose name starts with one, and the China
+    ///     2007-9-10 engine reads them and does nothing.
+    /// </summary>
     public IReadOnlyList<string> Images { get; }
 
     /// <summary>Every distinct lang id referenced, from both code operands and block fields, ascending.</summary>
@@ -262,7 +266,7 @@ internal sealed class OblivionMobileScript
             case OblivionMobileScriptOpcodes.LoadScript:
                 AddDistinct(scripts, instruction.Operands[0].Text);
                 break;
-            case OblivionMobileScriptOpcodes.LoadImage:
+            case OblivionMobileScriptOpcodes.FreeImages:
                 AddDistinct(images, instruction.Operands[0].Text);
                 break;
             case OblivionMobileScriptOpcodes.LoadMap:

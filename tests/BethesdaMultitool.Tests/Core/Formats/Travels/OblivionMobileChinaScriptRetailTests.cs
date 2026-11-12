@@ -59,6 +59,12 @@ public sealed class OblivionMobileChinaScriptRetailTests
         (12, 6, 275, 547)
     ];
 
+    /// <summary>The first four instructions of China 2007-9-10 <c>end_16.scr</c> label 6: offset and mnemonic.</summary>
+    private static readonly (int Offset, string Mnemonic)[] Akatosh0910 =
+    [
+        (609, "SPAWN"), (625, "TOGGLEINVULN"), (627, "SETWINGS"), (630, "SETATTR")
+    ];
+
     /// <summary>
     ///     All 32 China 2007-9-10 scripts decode and tile their files exactly; every chunk ends in RET; the opcode and
     ///     block censuses match; every CALL names a label of its own script. Before this package <c>end_16.scr</c>
@@ -117,7 +123,7 @@ public sealed class OblivionMobileChinaScriptRetailTests
 
     /// <summary>
     ///     Opcode 79 occurs once, in <c>end_16.scr</c> at byte 627 (<c>4F 02 01</c>): a slot byte and a value byte, and the
-    ///     next instruction is the sprite command at 630 whose u16 argument is 200. Near miss: a row with one operand byte
+    ///     next instruction is the SETATTR at 630 whose u16 argument is 200. Near miss: a row with one operand byte
     ///     still tiles here but decodes the value byte as opcode 1, which the census above does not contain.
     /// </summary>
     [Fact]
@@ -142,9 +148,27 @@ public sealed class OblivionMobileChinaScriptRetailTests
         Assert.Equal(1, op79.Operands[1].Value);
 
         var next = chunk.Instructions[index + 1];
-        Assert.Equal(OblivionMobileScriptOpcodes.SpriteCommand, next.Opcode);
+        Assert.Equal(OblivionMobileScriptOpcodes.SetAttribute, next.Opcode);
         Assert.Equal(630, next.Offset);
         Assert.Equal(200, next.Operands[1].SubArgument);
+    }
+
+    /// <summary>
+    ///     China 2007-9-10 <c>end_16.scr</c> label 6 opens with the Akatosh scene: spawn slot 2 named
+    ///     "Akatosh", make it invulnerable, give it wings, write one attribute. Measured 2026-11-12
+    ///     (<c>OBL-OPNAMES/design/measure/</c>). Near miss: the old table reads DIALOG, OP75 and OP79.
+    /// </summary>
+    [Fact]
+    public void China0910_AkatoshScene_ReadsByTheAuditedNames()
+    {
+        var loaded = LoadEveryScript("2007-9-10");
+
+        var end16 = Assert.Single(loaded, l => l.Name.Equals("end_16.scr", StringComparison.OrdinalIgnoreCase));
+        var chunk = end16.Script.FindChunk(6);
+
+        Assert.NotNull(chunk);
+        Assert.Equal(Akatosh0910, chunk.Instructions.Take(4).Select(i => (i.Offset, i.Mnemonic)));
+        Assert.Equal("Akatosh", chunk.Instructions[0].Operands[0].Text);
     }
 
     /// <summary>
