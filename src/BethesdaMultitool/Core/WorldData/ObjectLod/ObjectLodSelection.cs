@@ -172,9 +172,10 @@ internal static class ObjectLodSelection
 
     /// <summary>
     ///     The root indices along one axis whose interval lies within <paramref name="reach" /> of the camera (computed in
-    ///     double with a full root side of margin, so every root outside the window has a range far above Max²).
+    ///     double with a full root side of margin, so every root outside the window has a range far above Max²). Internal
+    ///     so the terrain LOD selection (FO76-TERRLOD T1) walks the same roots through this one copy.
     /// </summary>
-    private static (int Min, int Max) RootWindow(int origin, float cellSize, double rootSide, float camera, double reach,
+    internal static (int Min, int Max) RootWindow(int origin, float cellSize, double rootSide, float camera, double reach,
         int roots)
     {
         var start = (double)origin * cellSize;

@@ -2733,13 +2733,15 @@ Creature type: {3}</value></data>
   <data name="Cli_WorldPreview_Size" xml:space="preserve"><value>Cells per side (1-32, default 8); 33 pixels per cell, cropped to visible terrain in this region</value></data>
   <data name="Cli_WorldPreview_Colorful" xml:space="preserve"><value>Use the existing elevation color gradient instead of the game's map tint</value></data>
   <data name="Cli_WorldPreview_NoWater" xml:space="preserve"><value>Omit the selected world's water overlay</value></data>
-  <data name="Cli_WorldLod_Help" xml:space="preserve"><value>Census one world's object LOD from its mesh archives alone, without loading a plugin: the .lod grid, the .bto blocks by archive and level, every instanced block decoded once, and with --x and --y the blocks a camera at that cell's center selects</value></data>
+  <data name="Cli_WorldLod_Help" xml:space="preserve"><value>Census one world's object LOD from its mesh archives alone, without loading a plugin: the .lod grid, the .bto blocks by archive and level, every instanced block decoded once, and with --x and --y the blocks a camera at that cell's center selects, and with --terrain the distant terrain ring Appalachia-style BTD worlds draw</value></data>
   <data name="Cli_WorldLod_Input" xml:space="preserve"><value>A Data folder, or any file inside one (its folder is used)</value></data>
   <data name="Cli_WorldLod_World" xml:space="preserve"><value>Exact world EditorID, ASCII case ignored, never a substring; it names the world's lodsettings file</value></data>
   <data name="Cli_WorldLod_X" xml:space="preserve"><value>Camera cell X; the selection is made at the cell's center (needs --y)</value></data>
   <data name="Cli_WorldLod_Y" xml:space="preserve"><value>Camera cell Y (needs --x)</value></data>
-  <data name="Cli_WorldLod_Json" xml:space="preserve"><value>Write the report as JSON (schema bmt.world-lod/1) to standard output instead of text</value></data>
+  <data name="Cli_WorldLod_Json" xml:space="preserve"><value>Write the report as JSON (schema bmt.world-lod/1, or bmt.world-lod/2 with --terrain) to standard output instead of text</value></data>
   <data name="Cli_WorldLod_Output" xml:space="preserve"><value>New JSON file for the report; existing files are never overwritten</value></data>
+  <data name="Cli_WorldLod_Terrain" xml:space="preserve"><value>Also plan the distant terrain ring from the Data folder's Terrain\&lt;world&gt;.btd for the camera of --x and --y (needs both): selection, patches by level, cells, draws, reach and textures; every BTD cell in the near square is taken as full resolution, since no plugin is opened</value></data>
+  <data name="Cli_WorldLod_RadiusCells" xml:space="preserve"><value>Near terrain render distance in cells for --terrain, 4 to 195 (default 16, the 3D view's default); needs --terrain</value></data>
   <data name="Cli_WorldTerrain_Help" xml:space="preserve"><value>Capture a bounded native 3D terrain/material PNG on Windows under neutral lighting, or with --hour under the 3D view's Fallout 3 / New Vegas / Fallout 4 atmosphere; no window, weather geometry, placed objects or runtime state</value></data>
   <data name="Cli_WorldTerrain_Input" xml:space="preserve"><value>Original ESM/ESP source; optional explicit load order uses the existing Fallout 3/New Vegas selection policy</value></data>
   <data name="Cli_WorldTerrain_Cells" xml:space="preserve"><value>Cells per side (1-32, default 4); neighboring cell metadata supplies texture-edge context only</value></data>

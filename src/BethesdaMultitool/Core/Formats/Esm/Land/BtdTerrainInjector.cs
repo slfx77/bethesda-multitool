@@ -747,6 +747,20 @@ public static class BtdTerrainInjector
     }
 
     /// <summary>
+    ///     The loose terrain file of a worldspace: <c>&lt;Data&gt;\Terrain\&lt;editorId&gt;.btd</c> (Fallout 76's
+    ///     <c>Appalachia.btd</c>). The one spelling of that path: the injector's loose route and the Fallout 76 terrain
+    ///     LOD readers (<c>world lod --terrain</c>) both call it, so the two lookups cannot drift. Whether the file
+    ///     exists is the caller's question.
+    /// </summary>
+    /// <param name="dataDirectory">The game's Data folder.</param>
+    /// <param name="worldEditorId">The worldspace's editor ID.</param>
+    /// <returns>The path; nothing is opened.</returns>
+    internal static string LooseBtdPath(string dataDirectory, string worldEditorId)
+    {
+        return Path.Combine(dataDirectory, "Terrain", worldEditorId + ".btd");
+    }
+
+    /// <summary>
     ///     Finds a worldspace's <c>.btd</c> and opens it, cheapest route first. The mounts are built
     ///     lazily and reused across every worldspace in one <see cref="Inject" /> run.
     ///     <list type="number">
@@ -784,7 +798,7 @@ public static class BtdTerrainInjector
 
         public BtdFile? TryOpen(string editorId)
         {
-            var loosePath = Path.Combine(dataDirectory, "Terrain", editorId + ".btd");
+            var loosePath = LooseBtdPath(dataDirectory, editorId);
             if (File.Exists(loosePath))
             {
                 return new BtdFile(loosePath);

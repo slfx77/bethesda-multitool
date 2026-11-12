@@ -27,7 +27,8 @@ public sealed class WorldLodCommandTests
         var descriptions = lod.Options.Where(option => option.Name != "--help")
             .Select(option => option.Description).Append(lod.Description)
             .Concat(lod.Arguments.Select(argument => argument.Description)).ToArray();
-        Assert.Equal(7, descriptions.Length);
+        // Seven options (with --terrain and --radius-cells, FO76-TERRLOD 4.10), the command and the input argument.
+        Assert.Equal(9, descriptions.Length);
         Assert.All(descriptions, text =>
         {
             Assert.False(string.IsNullOrWhiteSpace(text));
