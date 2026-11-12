@@ -382,6 +382,17 @@ internal sealed class NifTextureResolver : IDisposable
     }
 
     /// <summary>
+    ///     Resolves a Starfield material's whole CE2 layer stack (SF-LAYERS) with its texture paths normalized. Null
+    ///     when the path is not a <c>.mat</c> or no material database is found. Only forwards: the database is read
+    ///     through the same per-source-list cache as every other Starfield material query here, which replays its
+    ///     selected reads' receipts and retries a failed read.
+    /// </summary>
+    internal StarfieldLayerStack? ResolveStarfieldLayerStack(string materialPath)
+    {
+        return MaterialTexturePathResolver.ResolveStarfieldLayerStack(materialPath, _sources);
+    }
+
+    /// <summary>
     ///     Resolves the effective root CE2Material two-sided flag. Null fails closed; the caller may
     ///     OR only a resolved positive value into render state shared by World Viewer and Mesh Viewer.
     /// </summary>

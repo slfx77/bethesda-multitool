@@ -45,6 +45,8 @@ internal sealed class ReferenceDecodedTextureDiskCache12 : DiskBlobCache
     // so its .mat key maps to a different texture than any v5 entry.
     // v7: DX10 BC4/BC5 SNORM stays signed through the GPU payload/SRV. Older cache entries labeled
     // the same compressed bytes UNORM, producing broken FO76/Starfield normals even after this fix.
+    // v7 plus an optional trailing StoredSrgb byte (SF-LAYERS Part B, B23): a missing byte reads as false;
+    // Starfield source sets are keyed |sf-srgb-v1 so no older Starfield entry is read.
     internal const int DecoderVersion = 7;
 
     private const int MaxMipLevels = 24;
@@ -128,6 +130,8 @@ internal sealed class ReferenceDecodedTextureDiskCache12 : DiskBlobCache
             writer.Write(level.Bytes.Length);
             writer.Write(level.Bytes);
         }
+
+        writer.Write((byte)(payload.StoredSrgb ? 1 : 0));
     }
 
     private static GpuTexturePayload ReadPayload(BinaryReader reader)
@@ -157,6 +161,26 @@ internal sealed class ReferenceDecodedTextureDiskCache12 : DiskBlobCache
             levels.Add(new GpuTextureMipPayload(w, h, bytes));
         }
 
-        return new GpuTexturePayload((GpuTexturePayloadFormat)formatValue, width, height, levels, arraySize);
+        return new GpuTexturePayload((GpuTexturePayloadFormat)formatValue, width, height, levels, arraySize)
+        {
+            StoredSrgb = ReadOptionalStoredSrgb(reader)
+        };
+    }
+
+    // The StoredSrgb byte (SF-LAYERS Part B, B23) is optional: an entry written before it ends after the levels and
+    // reads as false. 0 or 1 is the flag; any other value is corruption, which DiskBlobCache turns into a miss.
+    private static bool ReadOptionalStoredSrgb(BinaryReader reader)
+    {
+        if (reader.BaseStream.Position >= reader.BaseStream.Length)
+        {
+            return false;
+        }
+
+        return reader.ReadByte() switch
+        {
+            0 => false,
+            1 => true,
+            _ => throw new InvalidDataException("Invalid texture payload StoredSrgb byte.")
+        };
     }
 }

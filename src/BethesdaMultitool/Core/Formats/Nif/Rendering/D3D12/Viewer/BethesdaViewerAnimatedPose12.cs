@@ -141,6 +141,8 @@ internal sealed class BethesdaViewerAnimatedPose12
                 source.Submesh.Vertices,
                 source.Skin,
                 source.NativeSemantics.TintColor,
+                // SF-LAYERS Part B: a drawn layer stack's vertex buffer holds the raw .mesh COLOR (B13).
+                source.Submesh.StarfieldLayers is not null ||
                 source.Submesh.StarfieldMaterialColor.IsVertexLerp || source.NativeSemantics.IsFaceGen ||
                 source.Submesh.OriginalSkyrimSkin is not null,
                 scene.Nodes.Count,

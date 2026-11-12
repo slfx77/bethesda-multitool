@@ -24,7 +24,8 @@ namespace BethesdaMultitool.Core.Formats.Nif.Materials;
 ///         SF-LAYERS: <see cref="ResolveLayerStack" /> resolves a material's whole CE2 layer stack (every layer's
 ///         texture set, tint and UV stream, and every blender's authored components with presence); the shader's merge
 ///         of that stack is read in docs/formats/starfield-ce2-layered-shading-20261029.md and stated in
-///         <see cref="StarfieldLayerMergeRules" />. No renderer draws the upper layers yet.
+///         <see cref="StarfieldLayerMergeRules" />. The blender values it keeps as authored are interpreted by
+///         StarfieldBlenderParameterMap (SF-E2a).
 ///     </para>
 ///     Derived from the MIT-licensed <c>libfo76utils</c> (<c>bsrefl</c>/<c>bsmatcdb</c>) vendored under
 ///     <c>Sample/Reference_Code/nifskope/lib/</c>.
@@ -59,6 +60,24 @@ internal sealed partial class StarfieldMaterialDatabase
 
     /// <summary>A blender's own texture slot 0 is its mask (the slot a texture set uses for albedo).</summary>
     private const int BlenderMaskSlot = 0;
+
+    /// <summary>
+    ///     The default word of an unset component of a blender mask's enabled TextureReplacement: the Blenders root's
+    ///     slot 0, (1, 1, 1, 1) (Starfield.exe 0x142539F80; SF-E3 (c)). This is the INHERIT reading of owner choice 5
+    ///     (provisional): an unset mask component is white. Only the blender mask takes it; every texture-set slot keeps
+    ///     the TextureSets root table (<see cref="DefaultTextureReplacementRgba" />), so slot 0 of a texture set stays
+    ///     0xFF000000.
+    /// </summary>
+    internal const uint BlenderMaskReplacementDefaultRgba = 0xFFFFFFFFu;
+
+    /// <summary>The LayerID slots the game's layer count tests, 0..4 (SF-E4).</summary>
+    private const int CountedLayerSlots = 5;
+
+    /// <summary>The BlenderID slots the game's blender count tests, 0..3 (SF-E4; B2).</summary>
+    private const int CountedBlenderSlots = 4;
+
+    /// <summary>The MaterialPropertyNode bindings that move a layer's or a mask's UV stream (B22).</summary>
+    private static readonly string[] UvPropertyBindings = ["BlenderUVOffset", "BlenderUVScale", "UVOffset", "UVScale"];
 
     // CE2 derives every material object's runtime type from the file-backed root of its base chain.
     // The exact roots and type numbers are the switch in libfo76utils/material.cpp. Type 2 (blenders)
@@ -131,8 +150,9 @@ internal sealed partial class StarfieldMaterialDatabase
     private readonly HashSet<uint> _unknownBlendModeObjects = [];
 
     /// <summary>
-    ///     (owner, slot) → <c>BSMaterial::MaterialParamFloat</c>, as authored. Never interpreted: which slot is the
-    ///     PositionContrast position or contrast is the unsettled CPU packing (SF-LAYERS C8).
+    ///     (owner, slot) → <c>BSMaterial::MaterialParamFloat</c>, as authored. Not interpreted here: a blender's slots
+    ///     are interpreted by StarfieldBlenderParameterMap (SF-E2a); a texture set's slot 0 is the layer's normal
+    ///     intensity (<see cref="StarfieldStackLayer.NormalIntensity" />, SF-E2a row 15).
     /// </summary>
     private readonly Dictionary<(uint Owner, int Slot), float> _paramFloatByObjectSlot = [];
 
@@ -293,6 +313,25 @@ internal sealed partial class StarfieldMaterialDatabase
 
     /// <summary>Layer/blender dbID → the UV-stream object selected by <c>UVStreamID</c>.</summary>
     private readonly Dictionary<uint, uint> _uvStreamByObject = [];
+
+    /// <summary>
+    ///     Owner → the UV binding nodes of its <c>BSBind::DirectoryComponent</c>s in read order (B22). Diagnostic only:
+    ///     read by <see cref="ResolveLayerStack" /> into <see cref="StarfieldLayerStack.UvBindings" />, never a texture or a
+    ///     refusal.
+    /// </summary>
+    private readonly Dictionary<uint, List<UvBindingNode>> _uvBindingNodesByObject = [];
+
+    /// <summary>
+    ///     Owners with a <c>BSBind::DirectoryComponent</c> this reader could not read. Never a malformed object: the
+    ///     stack only says <see cref="StarfieldLayerStack.UvBindingsUnread" />.
+    /// </summary>
+    private readonly HashSet<uint> _unreadBindingDirectoryObjects = [];
+
+    /// <summary>
+    ///     Owner → the first address element of every mapping of its <c>BSBind::ControllerComponent</c>s, the directory
+    ///     key a controller names (B22's AddressedByController; that it drives the binding is Inferred).
+    /// </summary>
+    private readonly Dictionary<uint, HashSet<string>> _controllerAddressKeysByObject = [];
 
     /// <summary>Objects whose components were successfully decoded (diagnostics).</summary>
     public int TextureObjectCount => _texturesByObject.Count;
@@ -795,10 +834,18 @@ internal sealed partial class StarfieldMaterialDatabase
     ///         names field 0 and cannot be read, or names another field, is unreadable.
     ///     </para>
     ///     <para>
-    ///         Nothing here interprets a blender parameter: which float or bool is which engine input is the
-    ///         unsettled CPU packing (C8; docs/formats/starfield-ce2-layered-shading-20261029.md section 9). That
-    ///         BlenderID slot j is the engine's slot-array entry j (the shader's "slot i - 1 mixes layer i", C3) is
-    ///         Inferred. No renderer consumes the stack yet (SF-LAYERS Part B).
+    ///         Nothing here interprets a blender parameter: StarfieldBlenderParameterMap does (the CPU packing is read,
+    ///         SF-E2a). That BlenderID slot j is the engine's slot-array entry j (the shader's "slot i - 1 mixes layer
+    ///         i", C3) is Inferred.
+    ///     </para>
+    ///     <para>
+    ///         SF-LAYERS Part B adds the facts the draw decides on: the slot masks the game counts with
+    ///         (<c>MaterialLayerSlotMask</c> over LayerID slots 0..4, <c>BlenderSlotMask</c> over BlenderID slots 0..3,
+    ///         both over the effective slots and independent of the gap stop; SF-E4), the root's shader model and route,
+    ///         each layer's normal intensity, texture-set presence and SNORM normal replacement, the replacement slots
+    ///         whose components fall back to a root default, the layers with a UV-offset loop, and the run-time UV
+    ///         binding nodes on the root's chain (B22: a directory this reader cannot parse sets
+    ///         <c>UvBindingsUnread</c> and never adds a <c>malformed:</c> issue).
     ///     </para>
     /// </summary>
     internal StarfieldLayerStack ResolveLayerStack(string materialPath)
@@ -808,6 +855,17 @@ internal sealed partial class StarfieldMaterialDatabase
             return StarfieldLayerStack.Unresolved;
         }
 
+        return ResolveLayerStackOfRoot(root);
+    }
+
+    /// <summary>
+    ///     <see cref="ResolveLayerStack" /> for a root object already known by its dbID. The compiled database keys its
+    ///     file-backed roots by resource CRCs, not by path, so a census over every root (the Bucket-B test of
+    ///     StarfieldBlenderParameterMap) reaches them through <see cref="ResourceIds" /> and this entry. The stack is the
+    ///     one the path entry returns for a path that resolves to <paramref name="root" />.
+    /// </summary>
+    internal StarfieldLayerStack ResolveLayerStackOfRoot(uint root)
+    {
         var issues = new List<string>();
         var malformed = false;
         if (!IsObjectTypeRootedAt(root, LayeredMaterialsRootFileCrc) ||
@@ -819,6 +877,18 @@ internal sealed partial class StarfieldMaterialDatabase
         }
 
         var layerSlots = EffectiveSlots(_layersByObject, root);
+
+        // SF-E4: the game's count tests each LayerID slot 0..4 for a layer whose MaterialID is nonzero, nothing else,
+        // so this mask is taken over the slots themselves, not over the gap-stopped list below.
+        byte materialLayerSlotMask = 0;
+        for (var slot = 0; slot < CountedLayerSlots; slot++)
+        {
+            if (layerSlots.TryGetValue(slot, out var counted) && Inherited(_materialByLayer, counted) != 0)
+            {
+                materialLayerSlotMask |= (byte)(1 << slot);
+            }
+        }
+
         var layers = new List<StarfieldStackLayer>(layerSlots.Count);
         while (layerSlots.TryGetValue(layers.Count, out var layerObject))
         {
@@ -834,6 +904,15 @@ internal sealed partial class StarfieldMaterialDatabase
         }
 
         var blenderSlots = EffectiveSlots(_blendersByObject, root);
+        byte blenderSlotMask = 0;
+        for (var slot = 0; slot < CountedBlenderSlots; slot++)
+        {
+            if (blenderSlots.ContainsKey(slot))
+            {
+                blenderSlotMask |= (byte)(1 << slot);
+            }
+        }
+
         var blenders = new List<StarfieldStackBlender?>(Math.Max(layers.Count - 1, 0));
         for (var slot = 0; slot + 1 < layers.Count; slot++)
         {
@@ -854,15 +933,232 @@ internal sealed partial class StarfieldMaterialDatabase
                 $"over-five-layers: {layers.Count} layers; the opaque merge draws {StarfieldLayerStack.OpaqueLayerCap}"));
         }
 
-        // The engine masks its stored count with 15 before the cap (C3); that the CPU stores L is Inferred.
+        // The game counts the layers with a Material and cuts them by the blender count (SF-E4):
+        // MaterialLayerSlotMask and BlenderSlotMask. DrawnCount stays Part A's census figure, min(L & 15, 5) over the
+        // authored slots.
         var count = layers.Count & 15;
+        var uvBindings = ResolveUvBindings(root, layers, blenders);
         return new StarfieldLayerStack(
             !malformed,
             layers,
             blenders,
             Math.Min(count, StarfieldLayerStack.OpaqueLayerCap),
             Math.Min(count, StarfieldLayerStack.TranslucencyLayerCap),
-            issues);
+            issues,
+            BlenderSlotMask: blenderSlotMask,
+            ShaderModel: InheritedOrDefault(_shaderModelByObject, root, "BaseMaterial"),
+            ShaderRoute: InheritedOrDefault(_shaderRouteByObject, root, StarfieldMaterialShaderRoute.Deferred),
+            DefaultedReplacementSlots: CollectDefaultedReplacementSlots(layers, blenders),
+            UvAnimatedLayerMask: ResolveUvAnimatedLayerMask(root, layers.Count),
+            UvBindings: uvBindings,
+            UvBindingsUnread: InheritedContains(_unreadBindingDirectoryObjects, root),
+            MaterialLayerSlotMask: materialLayerSlotMask);
+    }
+
+    /// <summary>
+    ///     The slots of a stack that resolve to their enabled TextureReplacement (no texture path on the chain, so
+    ///     <see cref="SlotFromTextureSet(uint, int)" /> returned the replacement) and whose checked components are not
+    ///     all authored on the chain: <c>layer {k} color</c> and <c>layer {k} normal</c> (R, G, B and A checked), then
+    ///     <c>blender {j} mask</c> (R and B checked). B1 j's predicate (StarfieldBlenderParameterMap.HasUnsetReplacement)
+    ///     and the <c>replacement-default:</c> note read it; a slot with a path is never named.
+    /// </summary>
+    private List<string> CollectDefaultedReplacementSlots(
+        List<StarfieldStackLayer> layers,
+        List<StarfieldStackBlender?> blenders)
+    {
+        var names = new List<string>();
+        foreach (var layer in layers)
+        {
+            var textureSet = LayerTextureSet(layer.LayerObject);
+            if (layer.Color.ReplacementRgba.HasValue && !ReplacementColorAuthored(textureSet, DiffuseSlot, false))
+            {
+                names.Add(FormattableString.Invariant($"layer {layer.Slot} color"));
+            }
+
+            if (layer.Normal.ReplacementRgba.HasValue && !ReplacementColorAuthored(textureSet, NormalSlot, false))
+            {
+                names.Add(FormattableString.Invariant($"layer {layer.Slot} normal"));
+            }
+        }
+
+        foreach (var blender in blenders)
+        {
+            if (blender is { Mask.ReplacementRgba: not null } &&
+                !ReplacementColorAuthored(blender.BlenderObject, BlenderMaskSlot, true))
+            {
+                names.Add(FormattableString.Invariant($"blender {blender.Slot} mask"));
+            }
+        }
+
+        return names;
+    }
+
+    /// <summary>
+    ///     Whether the replacement color of <paramref name="slot" /> is authored somewhere on <paramref name="textureSet" />'s
+    ///     chain, walked as <see cref="ResolveTextureReplacement" /> walks it: R and B for a blender mask
+    ///     (<paramref name="mask" />), all of R, G, B and A for a layer's slot.
+    /// </summary>
+    private bool ReplacementColorAuthored(uint textureSet, int slot, bool mask)
+    {
+        var r = false;
+        var g = false;
+        var b = false;
+        var a = false;
+        var visited = new HashSet<uint>();
+        for (var current = textureSet; current != 0 && visited.Add(current);)
+        {
+            if (_replacementsByObject.TryGetValue(current, out var replacements) &&
+                replacements.TryGetValue(slot, out var replacement))
+            {
+                r |= replacement.R.HasValue;
+                g |= replacement.G.HasValue;
+                b |= replacement.B.HasValue;
+                a |= replacement.A.HasValue;
+            }
+
+            current = GetEffectiveBaseObject(current);
+        }
+
+        return mask ? r && b : r && g && b && a;
+    }
+
+    /// <summary>
+    ///     Bit i for each layer i in 0 .. min(<paramref name="layerCount" />, 8) - 1 whose UV-offset loop
+    ///     <see cref="ResolveLayerUvAnimation" /> resolves with a nonzero velocity (B1 d reads it for the upper layers).
+    ///     The walk is <see cref="ResolveLayerUvAnimation" />'s, from the root object instead of its path.
+    /// </summary>
+    private byte ResolveUvAnimatedLayerMask(uint root, int layerCount)
+    {
+        byte mask = 0;
+        for (var index = 0; index < Math.Min(layerCount, 8); index++)
+        {
+            var animation = default(StarfieldMaterialUvAnimationPolicy);
+            var visited = new HashSet<uint>();
+            for (var current = root; current != 0 && visited.Add(current);)
+            {
+                if (_uvAnimationsByObject.TryGetValue(current, out var animations) &&
+                    animations.TryGetValue(index, out animation))
+                {
+                    break;
+                }
+
+                current = GetEffectiveBaseObject(current);
+            }
+
+            if (animation.IsResolved && animation.Velocity != Vector2.Zero)
+            {
+                mask |= (byte)(1 << index);
+            }
+        }
+
+        return mask;
+    }
+
+    /// <summary>
+    ///     B22: the UV binding nodes of every <c>BSBind::DirectoryComponent</c> on the root's chain, mapped to the stream
+    ///     they move. A MaterialPropertyNode names its target by Binding and LayerIndex (BlenderUVOffset and
+    ///     BlenderUVScale a blender slot's mask, UVOffset and UVScale a layer); a MaterialUVStreamPropertyNode targets
+    ///     every layer and every blender of the stack whose UV stream chain holds its StreamID. AddressedByController is
+    ///     set when a controller mapping on the root's chain names the node's directory key (Inferred). Equal targets
+    ///     are listed once.
+    /// </summary>
+    private List<StarfieldUvBindingTarget> ResolveUvBindings(
+        uint root,
+        List<StarfieldStackLayer> layers,
+        List<StarfieldStackBlender?> blenders)
+    {
+        var chain = new List<uint>();
+        var visited = new HashSet<uint>();
+        for (var current = root; current != 0 && visited.Add(current);)
+        {
+            chain.Add(current);
+            current = GetEffectiveBaseObject(current);
+        }
+
+        var addressKeys = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var obj in chain)
+        {
+            if (_controllerAddressKeysByObject.TryGetValue(obj, out var keys))
+            {
+                addressKeys.UnionWith(keys);
+            }
+        }
+
+        var targets = new List<StarfieldUvBindingTarget>();
+        foreach (var obj in chain)
+        {
+            if (!_uvBindingNodesByObject.TryGetValue(obj, out var nodes))
+            {
+                continue;
+            }
+
+            foreach (var node in nodes)
+            {
+                var addressed = addressKeys.Contains(node.Key);
+                if (!node.IsStream)
+                {
+                    var isMask = node.Binding.StartsWith("Blender", StringComparison.Ordinal);
+                    AddTarget(targets, new StarfieldUvBindingTarget(isMask, node.LayerIndex, node.Binding, addressed));
+                    continue;
+                }
+
+                foreach (var layer in layers)
+                {
+                    if (ChainContains(InheritedOrDefault(_uvStreamByObject, layer.LayerObject, 0u), node.StreamId))
+                    {
+                        AddTarget(targets, new StarfieldUvBindingTarget(false, layer.Slot, node.Binding, addressed));
+                    }
+                }
+
+                foreach (var blender in blenders)
+                {
+                    if (blender is not null &&
+                        ChainContains(InheritedOrDefault(_uvStreamByObject, blender.BlenderObject, 0u), node.StreamId))
+                    {
+                        AddTarget(targets, new StarfieldUvBindingTarget(true, blender.Slot, node.Binding, addressed));
+                    }
+                }
+            }
+        }
+
+        return targets;
+
+        static void AddTarget(List<StarfieldUvBindingTarget> list, StarfieldUvBindingTarget target)
+        {
+            if (!list.Contains(target))
+            {
+                list.Add(target);
+            }
+        }
+    }
+
+    /// <summary>True when <paramref name="target" /> is <paramref name="start" /> or one of its base objects.</summary>
+    private bool ChainContains(uint start, uint target)
+    {
+        if (target == 0)
+        {
+            return false;
+        }
+
+        var visited = new HashSet<uint>();
+        for (var current = start; current != 0 && visited.Add(current);)
+        {
+            if (current == target)
+            {
+                return true;
+            }
+
+            current = GetEffectiveBaseObject(current);
+        }
+
+        return false;
+    }
+
+    /// <summary>The texture set a layer object's material resolves, 0 when none.</summary>
+    private uint LayerTextureSet(uint layer)
+    {
+        var material = Inherited(_materialByLayer, layer);
+        return material != 0 ? Inherited(_textureSetByMaterial, material) : 0;
     }
 
     /// <summary>
@@ -1037,18 +1333,62 @@ internal sealed partial class StarfieldMaterialDatabase
                 $"uv-channel: layer {slot} samples UV channel index {(int)uv.Channel} (CE2's One is index 1)"));
         }
 
+        // B11: the TextureSet's MaterialParamFloat 0 is the layer's normal intensity (SF-E2a row 15), read with the
+        // blender slots' nearest-authoring rule; an unreadable nearest component is unresolved, never absent.
+        float? normalIntensity = null;
+        if (textureSet != 0)
+        {
+            normalIntensity = InheritedSlotValue(
+                _paramFloatByObjectSlot, _malformedParamFloatObjectSlots, textureSet, 0, out var intensityHolder);
+            if (intensityHolder != 0)
+            {
+                issues.Add(FormattableString.Invariant(
+                    $"malformed: layer {slot} (object {layer}) texture set {textureSet} BSMaterial::MaterialParamFloat 0 is unresolved: the nearest component, on object {intensityHolder}, cannot be read"));
+                malformed = true;
+            }
+        }
+
+        var normal = TextureSetSlot(textureSet, NormalSlot);
+        ushort? normalReplacementSnorm = null;
+        if (normal.ReplacementRgba.HasValue)
+        {
+            // From the resolved floats, never from the RGBA8 word (whose rounding differs: 0.3 packs to 76, and
+            // 76 / 255 truncates to -51 where 0.3 truncates to -50).
+            var replacement = ResolveTextureReplacement(textureSet, NormalSlot, DefaultTextureReplacementRgba(NormalSlot));
+            normalReplacementSnorm = EncodeReplacementNormal(replacement.R, replacement.G);
+        }
+
         return new StarfieldStackLayer(
             slot,
             layer,
             TextureSetSlot(textureSet, DiffuseSlot),
-            TextureSetSlot(textureSet, NormalSlot),
+            normal,
             TextureSetSlot(textureSet, OpacitySlot),
             TextureSetSlot(textureSet, RoughnessSlot),
             TextureSetSlot(textureSet, MetalnessSlot),
             TextureSetSlot(textureSet, AmbientOcclusionSlot),
             ResolveLayerColorPolicy(layer),
             material != 0 && InheritedOrDefault(_materialIsFlipbookByObject, material, false),
-            uv);
+            uv,
+            normalIntensity,
+            textureSet != 0,
+            normalReplacementSnorm);
+    }
+
+    /// <summary>
+    ///     The game's R8G8_SNORM packing of a normal TextureReplacement (SF-E3 (c), AC-E7): each of x (from
+    ///     <paramref name="r" />) and y (from <paramref name="g" />) is (sbyte)trunc(127 x clamp(2c - 1, -1, 1)); x is
+    ///     byte 0 and y byte 1. Float32 arithmetic in that order.
+    /// </summary>
+    private static ushort EncodeReplacementNormal(float r, float g)
+    {
+        static byte Snorm(float component)
+        {
+            var signed = Math.Clamp((float)((float)(2f * component) - 1f), -1f, 1f);
+            return unchecked((byte)(sbyte)(int)MathF.Truncate((float)(127f * signed)));
+        }
+
+        return (ushort)(Snorm(r) | (Snorm(g) << 8));
     }
 
     /// <summary>One blender's authored components (R3), each inherited per (class, slot) down the base chain.</summary>
@@ -1110,7 +1450,7 @@ internal sealed partial class StarfieldMaterialDatabase
             mode,
             floats,
             bools,
-            SlotFromTextureSet(blender, BlenderMaskSlot),
+            SlotFromTextureSet(blender, BlenderMaskSlot, BlenderMaskReplacementDefaultRgba),
             InheritedValueOrNull(_colorChannelByBlender, blender),
             uv);
     }
@@ -1659,13 +1999,23 @@ internal sealed partial class StarfieldMaterialDatabase
     /// </summary>
     private StarfieldMaterialSlot SlotFromTextureSet(uint textureSet, int slot)
     {
+        return SlotFromTextureSet(textureSet, slot, DefaultTextureReplacementRgba(slot));
+    }
+
+    /// <summary>
+    ///     <see cref="SlotFromTextureSet(uint, int)" /> with the default word of an unset replacement component given:
+    ///     the TextureSets root table for a texture set, <see cref="BlenderMaskReplacementDefaultRgba" /> for a blender
+    ///     mask (the only caller that passes another word).
+    /// </summary>
+    private StarfieldMaterialSlot SlotFromTextureSet(uint textureSet, int slot, uint defaultRgba)
+    {
         var path = ResolveTexturePath(textureSet, slot);
         if (path is { Length: > 0 })
         {
             return new StarfieldMaterialSlot(path, null);
         }
 
-        var replacement = ResolveTextureReplacement(textureSet, slot);
+        var replacement = ResolveTextureReplacement(textureSet, slot, defaultRgba);
         return replacement.Enabled
             ? new StarfieldMaterialSlot(null, replacement.Rgba)
             : default;
@@ -1704,7 +2054,20 @@ internal sealed partial class StarfieldMaterialDatabase
         return path;
     }
 
-    private (bool Enabled, uint Rgba) ResolveTextureReplacement(uint textureSet, int slot)
+    /// <summary>
+    ///     One slot's TextureReplacement down the chain: Enabled, the RGBA8 word (<see cref="PackColor" />, rounded half
+    ///     to even) and the resolved floats it packs, each the nearest authored component or
+    ///     <paramref name="defaultRgba" />'s byte / 255.
+    ///     <para>
+    ///         BMT merges the replacement field by field down the chain: that is the INHERIT reading of a DIFF that sets
+    ///         only some fields (SF-E3 (c), Inferred); under default construction the nearest owner's component would be
+    ///         taken whole with unset fields (0, 0, 0, 1). Owner choice 5 (provisional) keeps the inherit reading.
+    ///     </para>
+    /// </summary>
+    private (bool Enabled, uint Rgba, float R, float G, float B, float A) ResolveTextureReplacement(
+        uint textureSet,
+        int slot,
+        uint defaultRgba)
     {
         bool? enabled = null;
         float? r = null;
@@ -1727,14 +2090,11 @@ internal sealed partial class StarfieldMaterialDatabase
             current = GetEffectiveBaseObject(current);
         }
 
-        var defaultRgba = DefaultTextureReplacementRgba(slot);
-        return (
-            enabled ?? false,
-            PackColor(
-                r ?? ((defaultRgba >> 0) & 0xFF) / 255f,
-                g ?? ((defaultRgba >> 8) & 0xFF) / 255f,
-                b ?? ((defaultRgba >> 16) & 0xFF) / 255f,
-                a ?? ((defaultRgba >> 24) & 0xFF) / 255f));
+        var red = r ?? ((defaultRgba >> 0) & 0xFF) / 255f;
+        var green = g ?? ((defaultRgba >> 8) & 0xFF) / 255f;
+        var blue = b ?? ((defaultRgba >> 16) & 0xFF) / 255f;
+        var alpha = a ?? ((defaultRgba >> 24) & 0xFF) / 255f;
+        return (enabled ?? false, PackColor(red, green, blue, alpha), red, green, blue, alpha);
     }
 
     private static uint DefaultTextureReplacementRgba(int slot)
@@ -1886,7 +2246,28 @@ internal sealed partial class StarfieldMaterialDatabase
                 {
                     if (className == "BSBind::ControllerComponent")
                     {
+                        // B22's controller addresses: a read of its own that rewinds the stream, so the reader below
+                        // walks exactly the chunks it walked before.
+                        CaptureControllerAddressKeys(
+                            body,
+                            entry.Owner,
+                            type == ChunkDiff,
+                            data,
+                            pos,
+                            chunksRemaining,
+                            strings);
                         ReadControllerComponent(
+                            body,
+                            entry.Owner,
+                            type == ChunkDiff,
+                            data,
+                            ref pos,
+                            ref chunksRemaining,
+                            strings);
+                    }
+                    else if (className == "BSBind::DirectoryComponent")
+                    {
+                        ReadBindingDirectoryComponent(
                             body,
                             entry.Owner,
                             type == ChunkDiff,
@@ -1908,6 +2289,476 @@ internal sealed partial class StarfieldMaterialDatabase
         // partial database would make the absent fields indistinguishable from CE2 defaults.
         return componentIndex == componentOwners.Count &&
                ComponentChunkCount == ComponentTableCount;
+    }
+
+    /// <summary>
+    ///     B22: reads one <c>BSBind::DirectoryComponent</c> through the database's own class definitions (upDir is a
+    ///     <c>BSBind::Directory</c>, a user class in the next USER or USRD chunk, whose Children map is the MAPC chunk
+    ///     after it; the layout both census r4 readers read, 0 failures over 3,157 OBJT and 899 DIFF directories) and
+    ///     keeps its UV binding nodes. Diagnostic only. A null upDir is an empty directory. A directory it cannot read
+    ///     marks the owner unread and REWINDS the stream, so the main walk sees the chunks it took exactly as before this
+    ///     reader existed: no component pairing moves and no object becomes malformed.
+    /// </summary>
+    private void ReadBindingDirectoryComponent(
+        ReadOnlySpan<byte> body,
+        uint owner,
+        bool isDiff,
+        ReadOnlySpan<byte> data,
+        ref int streamPosition,
+        ref uint chunksRemaining,
+        IReadOnlyDictionary<uint, string> strings)
+    {
+        var startPosition = streamPosition;
+        var startRemaining = chunksRemaining;
+        var bodyPosition = 4; // component class reference
+        if (!TryReadBindingClass(
+                "BSBind::DirectoryComponent",
+                body,
+                ref bodyPosition,
+                isDiff,
+                data,
+                ref streamPosition,
+                ref chunksRemaining,
+                strings,
+                out var directory))
+        {
+            streamPosition = startPosition;
+            chunksRemaining = startRemaining;
+            _unreadBindingDirectoryObjects.Add(owner);
+            return;
+        }
+
+        var nodes = new List<UvBindingNode>();
+        CollectUvBindingNodes(directory, string.Empty, nodes);
+        if (nodes.Count == 0)
+        {
+            return;
+        }
+
+        if (!_uvBindingNodesByObject.TryGetValue(owner, out var owned))
+        {
+            _uvBindingNodesByObject[owner] = owned = [];
+        }
+
+        owned.AddRange(nodes);
+    }
+
+    /// <summary>
+    ///     B22's controller addresses: the first address element of every mapping of one
+    ///     <c>BSBind::ControllerComponent</c>, read with the binding reader on COPIES of the stream position and chunk
+    ///     count, so the stream is left exactly where it was for <see cref="ReadControllerComponent" />. A component it
+    ///     cannot read adds nothing.
+    /// </summary>
+    private void CaptureControllerAddressKeys(
+        ReadOnlySpan<byte> body,
+        uint owner,
+        bool isDiff,
+        ReadOnlySpan<byte> data,
+        int streamPosition,
+        uint chunksRemaining,
+        IReadOnlyDictionary<uint, string> strings)
+    {
+        var bodyPosition = 4; // component class reference
+        if (!TryReadBindingClass(
+                "BSBind::ControllerComponent",
+                body,
+                ref bodyPosition,
+                isDiff,
+                data,
+                ref streamPosition,
+                ref chunksRemaining,
+                strings,
+                out var component) ||
+            BindingField(BindingField(component, "upControllers"), "MappingsA")?.Items is not { } mappings)
+        {
+            return;
+        }
+
+        foreach (var mapping in mappings)
+        {
+            if (BindingField(BindingField(mapping, "Address"), "Path")?.Items is not { Count: > 0 } path ||
+                path[0]?.Scalar is not string key)
+            {
+                continue;
+            }
+
+            if (!_controllerAddressKeysByObject.TryGetValue(owner, out var keys))
+            {
+                _controllerAddressKeysByObject[owner] = keys = new HashSet<string>(StringComparer.Ordinal);
+            }
+
+            keys.Add(key);
+        }
+    }
+
+    /// <summary>
+    ///     Walks a read directory as census r4 walks it: a map's values under their keys, a Directory, DirectoryComponent
+    ///     or Multiplex through its map and class fields, and every other class instance as one node under the nearest
+    ///     map key. Keeps the MaterialPropertyNodes whose Binding moves a UV stream and every
+    ///     MaterialUVStreamPropertyNode. Lists are not walked.
+    /// </summary>
+    private static void CollectUvBindingNodes(BindingValue? value, string key, List<UvBindingNode> nodes)
+    {
+        if (value is null)
+        {
+            return;
+        }
+
+        if (value.Pairs is { } pairs)
+        {
+            foreach (var (pairKey, pairValue) in pairs)
+            {
+                CollectUvBindingNodes(
+                    pairValue,
+                    Convert.ToString(pairKey?.Scalar, System.Globalization.CultureInfo.InvariantCulture) ?? string.Empty,
+                    nodes);
+            }
+
+            return;
+        }
+
+        if (value.ClassName is not { } className || value.Fields is not { } fields)
+        {
+            return;
+        }
+
+        if (className is "BSBind::Directory" or "BSBind::DirectoryComponent" or "BSBind::Multiplex")
+        {
+            foreach (var field in fields.Values)
+            {
+                if (field is { Pairs: not null } or { Fields: not null })
+                {
+                    CollectUvBindingNodes(field, key, nodes);
+                }
+            }
+
+            return;
+        }
+
+        if (className == "BSMaterialBinding::MaterialPropertyNode")
+        {
+            if (BindingField(value, "Binding")?.Scalar is string binding &&
+                Array.IndexOf(UvPropertyBindings, binding) >= 0)
+            {
+                // An unset LayerIndex (a DIFF node that does not name it) is the field's zero default (Assumed).
+                var layerIndex = BindingField(value, "LayerIndex")?.Scalar is ushort index ? index : 0;
+                nodes.Add(new UvBindingNode(key, false, binding, layerIndex, 0));
+            }
+
+            return;
+        }
+
+        if (className == "BSMaterialBinding::MaterialUVStreamPropertyNode")
+        {
+            var streamId = FirstBindingScalar(BindingField(value, "StreamID")) is uint id ? id : 0u;
+            var bindingType = BindingField(value, "BindingType")?.Scalar as string ?? string.Empty;
+            nodes.Add(new UvBindingNode(key, true, "UVStream" + bindingType, 0, streamId));
+        }
+    }
+
+    private static BindingValue? BindingField(BindingValue? value, string name)
+    {
+        return value?.Fields is { } fields && fields.TryGetValue(name, out var field) ? field : null;
+    }
+
+    /// <summary>A scalar, or the first field's scalar of a one-field wrapper class (UVStreamID → ID → Value).</summary>
+    private static object? FirstBindingScalar(BindingValue? value)
+    {
+        for (var depth = 0; value is not null && depth < 8; depth++)
+        {
+            if (value.Scalar is not null)
+            {
+                return value.Scalar;
+            }
+
+            if (value.Fields is not { Count: > 0 } fields)
+            {
+                return null;
+            }
+
+            value = fields.Values.First();
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    ///     The binding reader's class read (Controllers' rule, plus census r4's two additions: a Map field and
+    ///     <c>ClassReference</c>). Every nested chunk is taken only when its type is the one expected, so a failed read
+    ///     never consumes an OBJT or DIFF; the caller rewinds on failure.
+    /// </summary>
+    private bool TryReadBindingClass(
+        string className,
+        ReadOnlySpan<byte> body,
+        ref int bodyPosition,
+        bool isDiff,
+        ReadOnlySpan<byte> data,
+        ref int streamPosition,
+        ref uint chunksRemaining,
+        IReadOnlyDictionary<uint, string> strings,
+        out BindingValue? value)
+    {
+        value = null;
+        if (className == "ClassReference")
+        {
+            // census r4 (measured on BSBind::ComponentProperty): a USER or USRD chunk holding u32 ClassReference,
+            // u32 String, then the class name as a u16-length string.
+            var referencePosition = 8;
+            if (!TryTakeNestedChunk(data, ref streamPosition, ref chunksRemaining, ChunkUser, ChunkUserDiff, out _,
+                    out var referenceBody) ||
+                referenceBody.Length < 10 ||
+                !TryReadControllerString(referenceBody, ref referencePosition, out var referenced))
+            {
+                return false;
+            }
+
+            value = new BindingValue { Scalar = referenced };
+            return true;
+        }
+
+        if (!_controllerClassDefinitions.TryGetValue(className, out var definition))
+        {
+            return false;
+        }
+
+        if (!definition.IsUser)
+        {
+            return TryReadBindingFields(
+                className, definition, body, ref bodyPosition, isDiff, data, ref streamPosition, ref chunksRemaining,
+                strings, out value);
+        }
+
+        if (!TryTakeNestedChunk(data, ref streamPosition, ref chunksRemaining, ChunkUser, ChunkUserDiff,
+                out var chunkType, out var userBody) ||
+            userBody.Length < 8 ||
+            !TryResolveControllerType(BinaryPrimitives.ReadUInt32LittleEndian(userBody), strings, out var declared) ||
+            declared.ClassName != className ||
+            !TryResolveControllerType(BinaryPrimitives.ReadUInt32LittleEndian(userBody[4..]), strings,
+                out var converted) ||
+            converted.ClassName != className)
+        {
+            return false;
+        }
+
+        var userPosition = 8;
+        return TryReadBindingFields(
+            className, definition, userBody, ref userPosition, chunkType == ChunkUserDiff, data, ref streamPosition,
+            ref chunksRemaining, strings, out value);
+    }
+
+    private bool TryReadBindingFields(
+        string className,
+        ControllerClassDefinition definition,
+        ReadOnlySpan<byte> body,
+        ref int bodyPosition,
+        bool isDiff,
+        ReadOnlySpan<byte> data,
+        ref int streamPosition,
+        ref uint chunksRemaining,
+        IReadOnlyDictionary<uint, string> strings,
+        out BindingValue? value)
+    {
+        var fields = new Dictionary<string, BindingValue?>(StringComparer.Ordinal);
+        value = new BindingValue { ClassName = className, Fields = fields };
+        if (!isDiff)
+        {
+            foreach (var field in definition.Fields)
+            {
+                if (!TryReadBindingValue(
+                        field.Type, body, ref bodyPosition, false, data, ref streamPosition, ref chunksRemaining,
+                        strings, out var fieldValue))
+                {
+                    return false;
+                }
+
+                fields[field.Name] = fieldValue;
+            }
+
+            return true;
+        }
+
+        while (bodyPosition + 2 <= body.Length)
+        {
+            var fieldIndex = BinaryPrimitives.ReadUInt16LittleEndian(body[bodyPosition..]);
+            bodyPosition += 2;
+            if (fieldIndex == ushort.MaxValue)
+            {
+                return true;
+            }
+
+            if (fieldIndex >= definition.Fields.Length)
+            {
+                return false;
+            }
+
+            var field = definition.Fields[fieldIndex];
+            if (!TryReadBindingValue(
+                    field.Type, body, ref bodyPosition, true, data, ref streamPosition, ref chunksRemaining, strings,
+                    out var fieldValue))
+            {
+                return false;
+            }
+
+            fields[field.Name] = fieldValue;
+        }
+
+        return false;
+    }
+
+    private bool TryReadBindingValue(
+        ControllerValueType type,
+        ReadOnlySpan<byte> body,
+        ref int bodyPosition,
+        bool isDiff,
+        ReadOnlySpan<byte> data,
+        ref int streamPosition,
+        ref uint chunksRemaining,
+        IReadOnlyDictionary<uint, string> strings,
+        out BindingValue? value)
+    {
+        value = null;
+        switch (type.Kind)
+        {
+            case ControllerValueKind.String:
+            case ControllerValueKind.Bool:
+            case ControllerValueKind.Float:
+            case ControllerValueKind.Int8:
+            case ControllerValueKind.UInt8:
+            case ControllerValueKind.Int16:
+            case ControllerValueKind.UInt16:
+            case ControllerValueKind.Int32:
+            case ControllerValueKind.UInt32:
+            case ControllerValueKind.Int64:
+            case ControllerValueKind.UInt64:
+            case ControllerValueKind.Double:
+                // Inline scalars consume no chunk: Controllers' own reader decodes them.
+                if (!TryReadControllerValue(
+                        type, body, ref bodyPosition, isDiff, data, ref streamPosition, ref chunksRemaining, strings,
+                        out var scalar))
+                {
+                    return false;
+                }
+
+                value = new BindingValue { Scalar = scalar.Scalar };
+                return true;
+            case ControllerValueKind.Ref:
+                if (bodyPosition + 4 > body.Length ||
+                    !TryResolveControllerType(
+                        BinaryPrimitives.ReadUInt32LittleEndian(body[bodyPosition..]), strings, out var referencedType))
+                {
+                    return false;
+                }
+
+                bodyPosition += 4;
+
+                // A reference to no type is a null value (a null upDir: an empty directory).
+                return referencedType.Kind == ControllerValueKind.None ||
+                       TryReadBindingValue(
+                           referencedType, body, ref bodyPosition, isDiff, data, ref streamPosition,
+                           ref chunksRemaining, strings, out value);
+            case ControllerValueKind.List:
+                if (!TryTakeNestedChunk(data, ref streamPosition, ref chunksRemaining, ChunkList, ChunkList, out _,
+                        out var listBody) ||
+                    listBody.Length < 8 ||
+                    !TryResolveControllerType(
+                        BinaryPrimitives.ReadUInt32LittleEndian(listBody), strings, out var elementType))
+                {
+                    return false;
+                }
+
+                var count = BinaryPrimitives.ReadUInt32LittleEndian(listBody[4..]);
+                if (count > 65_536)
+                {
+                    return false;
+                }
+
+                var listPosition = 8;
+                var items = new List<BindingValue?>((int)count);
+                for (var index = 0u; index < count; index++)
+                {
+                    if (!TryReadBindingValue(
+                            elementType, listBody, ref listPosition, isDiff, data, ref streamPosition,
+                            ref chunksRemaining, strings, out var item))
+                    {
+                        return false;
+                    }
+
+                    items.Add(item);
+                }
+
+                value = new BindingValue { Items = items };
+                return true;
+            case ControllerValueKind.Map:
+                // census r4: the next MAPC chunk holds u32 key type, u32 value type, u32 count, then the pairs in the
+                // parent's OBJT or DIFF form.
+                if (!TryTakeNestedChunk(data, ref streamPosition, ref chunksRemaining, ChunkMapc, ChunkMapc, out _,
+                        out var mapBody) ||
+                    mapBody.Length < 12 ||
+                    !TryResolveControllerType(
+                        BinaryPrimitives.ReadUInt32LittleEndian(mapBody), strings, out var keyType) ||
+                    !TryResolveControllerType(
+                        BinaryPrimitives.ReadUInt32LittleEndian(mapBody[4..]), strings, out var valueType))
+                {
+                    return false;
+                }
+
+                var pairCount = BinaryPrimitives.ReadUInt32LittleEndian(mapBody[8..]);
+                if (pairCount > 65_536)
+                {
+                    return false;
+                }
+
+                var mapPosition = 12;
+                var pairs = new List<(BindingValue? Key, BindingValue? Value)>((int)pairCount);
+                for (var index = 0u; index < pairCount; index++)
+                {
+                    if (!TryReadBindingValue(
+                            keyType, mapBody, ref mapPosition, isDiff, data, ref streamPosition, ref chunksRemaining,
+                            strings, out var pairKey) ||
+                        !TryReadBindingValue(
+                            valueType, mapBody, ref mapPosition, isDiff, data, ref streamPosition, ref chunksRemaining,
+                            strings, out var pairValue))
+                    {
+                        return false;
+                    }
+
+                    pairs.Add((pairKey, pairValue));
+                }
+
+                value = new BindingValue { Pairs = pairs };
+                return true;
+            case ControllerValueKind.Class when type.ClassName is { } nestedClass:
+                return TryReadBindingClass(
+                    nestedClass, body, ref bodyPosition, isDiff, data, ref streamPosition, ref chunksRemaining,
+                    strings, out value);
+            default:
+                return false;
+        }
+    }
+
+    /// <summary>
+    ///     Takes the next chunk of the stream only when its type is <paramref name="expected" /> or
+    ///     <paramref name="alternative" />; otherwise nothing is consumed.
+    /// </summary>
+    private static bool TryTakeNestedChunk(
+        ReadOnlySpan<byte> data,
+        ref int streamPosition,
+        ref uint chunksRemaining,
+        uint expected,
+        uint alternative,
+        out uint type,
+        out ReadOnlySpan<byte> body)
+    {
+        type = 0;
+        body = default;
+        if (chunksRemaining == 0 || streamPosition + 8 > data.Length)
+        {
+            return false;
+        }
+
+        var next = BinaryPrimitives.ReadUInt32LittleEndian(data[streamPosition..]);
+        return (next == expected || next == alternative) &&
+               TryReadNestedChunk(data, ref streamPosition, ref chunksRemaining, out type, out body);
     }
 
     /// <summary>
@@ -3647,4 +4498,20 @@ internal sealed partial class StarfieldMaterialDatabase
         float? G,
         float? B,
         float? A);
+
+    /// <summary>
+    ///     One UV binding node of a directory (B22): its directory key, a stream node (StreamID) or a property node
+    ///     (Binding and LayerIndex), and the binding name the notes print.
+    /// </summary>
+    private readonly record struct UvBindingNode(string Key, bool IsStream, string Binding, int LayerIndex, uint StreamId);
+
+    /// <summary>A value read by the binding reader: a scalar, a class's fields, a list's items or a map's pairs.</summary>
+    private sealed class BindingValue
+    {
+        internal string? ClassName { get; init; }
+        internal object? Scalar { get; init; }
+        internal Dictionary<string, BindingValue?>? Fields { get; init; }
+        internal List<BindingValue?>? Items { get; init; }
+        internal List<(BindingValue? Key, BindingValue? Value)>? Pairs { get; init; }
+    }
 }

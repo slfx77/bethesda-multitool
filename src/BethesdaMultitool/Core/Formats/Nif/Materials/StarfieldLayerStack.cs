@@ -59,6 +59,9 @@ internal readonly record struct StarfieldMaterialUvStream(
 /// <param name="Tint">The layer material's color policy (Color, MaterialOverrideColorType, ParamBool slot 0).</param>
 /// <param name="IsFlipbook">True when the layer material's FlipbookComponent enables animated UVs.</param>
 /// <param name="Uv">The layer's UV stream.</param>
+/// <param name="NormalIntensity">The layer material's TextureSet <c>MaterialParamFloat</c> 0 as authored (unclamped; StarfieldBlenderParameterMap.NormalIntensity clamps it, SF-E2a row 15); null when no object of the texture set's chain authors it or the layer has no texture set. An unreadable nearest component is a <c>malformed:</c> issue and leaves this null.</param>
+/// <param name="HasTextureSet">True when the layer's material resolves a nonzero TextureSetID: an absent color is then the game's black, else white (SF-E3 (d)).</param>
+/// <param name="NormalReplacementSnorm">When the normal slot resolves to an enabled TextureReplacement (no path on its chain): the game's R8G8_SNORM packing of the RESOLVED floats, byte 0 = (sbyte)trunc(127 x clamp(2r - 1, -1, 1)), byte 1 the same from g (SF-E3 (c), AC-E7); never derived from the RGBA8 word. Null otherwise.</param>
 internal sealed record StarfieldStackLayer(
     int Slot,
     uint LayerObject,
@@ -70,16 +73,30 @@ internal sealed record StarfieldStackLayer(
     StarfieldMaterialSlot Occlusion,
     StarfieldMaterialColorPolicy Tint,
     bool IsFlipbook,
-    StarfieldMaterialUvStream Uv);
+    StarfieldMaterialUvStream Uv,
+    float? NormalIntensity = null,
+    bool HasTextureSet = false,
+    ushort? NormalReplacementSnorm = null);
+
+/// <summary>
+///     One run-time UV binding node on a material root's chain (a <c>BSBind::DirectoryComponent</c> child; B22): the
+///     stream it targets and the binding it names. Diagnostic only: BMT draws the static stream and names the binding in
+///     the draw's notes (SF-E3 (e); what sets the override bit at run time is Open).
+/// </summary>
+/// <param name="IsMask">True for a blender's mask stream (BlenderUVOffset, BlenderUVScale, or a stream node whose stream a blender uses), false for a layer's stream.</param>
+/// <param name="Index">The blender slot c (a mask) or the layer k (a layer) the node targets: a MaterialPropertyNode's LayerIndex, or the slot whose UV stream chain holds a MaterialUVStreamPropertyNode's StreamID.</param>
+/// <param name="Binding">The node's binding name: BlenderUVOffset, BlenderUVScale, UVOffset or UVScale, or <c>UVStream</c> followed by a stream node's BindingType (for example <c>UVStreamOffset</c>).</param>
+/// <param name="AddressedByController">True when the first address element of a <c>BSBind::ControllerComponent</c> mapping on the root's chain equals the node's directory key (Inferred: that such a controller drives the binding).</param>
+internal sealed record StarfieldUvBindingTarget(bool IsMask, int Index, string Binding, bool AddressedByController);
 
 /// <summary>
 ///     One CE2 blender as AUTHORED: its raw components, each with presence (SF-LAYERS R3).
 /// </summary>
 /// <remarks>
-///     ⚠ UNVERIFIED (C8, the SF-E2 question): which <c>MaterialParamFloat</c> is the PositionContrast position or
-///     contrast, which <c>ParamBool</c> is the vertex-color flag, the detail flag or a channel bit, the constructor
-///     defaults of an unauthored component and the CPU's packing into the shader's MaterialBlenderEntry. These values
-///     are therefore never interpreted here and never the engine's packed entry. The root blender object
+///     The CPU packing is read (SF-E2a): StarfieldBlenderParameterMap interprets these values (which
+///     <c>MaterialParamFloat</c> is the intensity, the PositionContrast position or contrast, which <c>ParamBool</c> is
+///     a flag or a channel bit, and the code root's values for an unauthored component). They are kept here as
+///     authored, with presence, and are never the engine's packed entry. The root blender object
 ///     (<c>materials\layered\root\blenders.mat</c>) owns none of these components (Measured), so a null entry has no
 ///     file-held default.
 /// </remarks>
@@ -102,23 +119,50 @@ internal sealed record StarfieldStackBlender(
     StarfieldMaterialUvStream Uv);
 
 /// <summary>
-///     A CE2 material's layer stack as the database holds it (SF-LAYERS R1). Part A stores it; no renderer draws it
-///     yet (docs/formats/starfield-ce2-layered-shading-20261029.md).
+///     A CE2 material's layer stack as the database holds it (SF-LAYERS R1). StarfieldBlenderParameterMap decides
+///     whether and how it draws (SF-LAYERS Part B; docs/formats/starfield-ce2-layered-shading-20261029.md).
 /// </summary>
+/// <remarks>
+///     The members after <c>Issues</c> are SF-LAYERS Part B's, each with a default so a stack built without
+///     them (<c>Unresolved</c>) is the empty stack. The two lists are never null: a null argument is read as
+///     empty.
+/// </remarks>
 /// <param name="IsResolved">The stack's well-formed flag: false when the path is unknown, any graph object of the stack is malformed, or a blender parameter slot is unresolved; the lists then hold what was read.</param>
 /// <param name="Layers">The inherited LayerID slots 0..L-1; a gap stops the list there (a <c>layer-gap:</c> issue).</param>
 /// <param name="Blenders">Blenders[j] is the blender for layer j + 1, null when that BlenderID slot is absent or zero.</param>
-/// <param name="DrawnCount">min(L &amp; 15, 5): the opaque merge's cap (CommonMaterialEntry; C3).</param>
+/// <param name="DrawnCount">min(L &amp; 15, 5) over the authored slots: Part A's census figure, not the game's count, which is StarfieldBlenderParameterMap.ReadLayerCount (SF-E4).</param>
 /// <param name="TranslucencyDrawnCount">min(L &amp; 15, 6): the translucency merges' cap; recorded, no BMT route uses it.</param>
 /// <param name="Issues">Diagnostics, each starting with a fixed prefix (<c>layer-gap:</c>, <c>blender-missing:</c>, <c>blend-mode-unknown:</c>, <c>over-five-layers:</c>, <c>uv-channel:</c>, <c>malformed:</c>; an unresolved blender parameter slot is a <c>malformed:</c> issue).</param>
+/// <param name="BlenderSlotMask">Bit j (j = 0..3): the root's effective BlenderID slot j is nonzero (B2: the descriptor count c is its popcount; it counts slots, not resolved blenders). Slots above 3 are not in it.</param>
+/// <param name="ShaderModel">The root's effective ShaderModelComponent, "BaseMaterial" when no object of its chain authors one (the constructor default); null only on a stack built without it.</param>
+/// <param name="ShaderRoute">The root's effective ShaderRouteComponent, Deferred when unauthored.</param>
+/// <param name="DefaultedReplacementSlots">The slots that resolve to their enabled TextureReplacement (no texture path on the chain) whose checked components are not all authored on the chain: <c>layer {k} color</c> and <c>layer {k} normal</c> (k = 0..Layers.Count - 1, all of R, G, B, A checked), then <c>blender {j} mask</c> (j = 0..Blenders.Count - 1, R and B checked). Empty when none. A slot with a texture path is never named.</param>
+/// <param name="UvAnimatedLayerMask">Bit i (i = 0..min(L, 8) - 1): ResolveLayerUvAnimation resolves a UV-offset loop for layer i with a nonzero velocity.</param>
+/// <param name="UvBindings">The run-time UV binding nodes on the root's chain, mapped to the layer or mask they target (B22; diagnostic only).</param>
+/// <param name="UvBindingsUnread">True when a <c>BSBind::DirectoryComponent</c> on the root's chain could not be read (never a <c>malformed:</c> issue).</param>
+/// <param name="MaterialLayerSlotMask">Bit k (k = 0..4): the root's effective LayerID slot k is nonzero and its layer resolves a nonzero MaterialID (SF-E4: the game's count L_m is its popcount). Computed over the slots, not over <c>Layers</c>, so a slot past a gap still counts.</param>
 internal sealed record StarfieldLayerStack(
     bool IsResolved,
     IReadOnlyList<StarfieldStackLayer> Layers,
     IReadOnlyList<StarfieldStackBlender?> Blenders,
     int DrawnCount,
     int TranslucencyDrawnCount,
-    IReadOnlyList<string> Issues)
+    IReadOnlyList<string> Issues,
+    byte BlenderSlotMask = 0,
+    string? ShaderModel = null,
+    StarfieldMaterialShaderRoute ShaderRoute = StarfieldMaterialShaderRoute.Deferred,
+    IReadOnlyList<string> DefaultedReplacementSlots = null!,
+    byte UvAnimatedLayerMask = 0,
+    IReadOnlyList<StarfieldUvBindingTarget> UvBindings = null!,
+    bool UvBindingsUnread = false,
+    byte MaterialLayerSlotMask = 0)
 {
+    /// <summary>See the record's <c>DefaultedReplacementSlots</c> parameter; never null.</summary>
+    public IReadOnlyList<string> DefaultedReplacementSlots { get; init; } = DefaultedReplacementSlots ?? [];
+
+    /// <summary>See the record's <c>UvBindings</c> parameter; never null.</summary>
+    public IReadOnlyList<StarfieldUvBindingTarget> UvBindings { get; init; } = UvBindings ?? [];
+
     /// <summary>The opaque route's layer cap (CommonMaterialEntry, retail GBUFFER: n = UMin(count &amp; 15, 5)).</summary>
     internal const int OpaqueLayerCap = 5;
 

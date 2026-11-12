@@ -146,6 +146,8 @@ internal static class BethesdaViewerScenePoseMaterializer12
                 ApplyNativeTint(
                     vertices,
                     part.NativeSemantics.TintColor,
+                    // SF-LAYERS Part B: a drawn layer stack's vertex buffer holds the raw .mesh COLOR (B13).
+                    submesh.StarfieldLayers is not null ||
                     submesh.StarfieldMaterialColor.IsVertexLerp ||
                     part.NativeSemantics.IsFaceGen || submesh.OriginalSkyrimSkin is not null);
                 verticesByPart[partIndex] = vertices;
@@ -640,8 +642,8 @@ internal static class BethesdaViewerScenePoseMaterializer12
         // constants instead of baking an archive texture.
         for (var index = 0; index < vertices.Length; index++)
         {
-            // Preserve authored coverage alpha exactly. Starfield vertex-Lerp bypasses this method
-            // entirely because all four color bytes are shader material data on that route.
+            // Preserve authored coverage alpha exactly. Starfield vertex-Lerp and a drawn Starfield layer
+            // stack bypass this method entirely because all four color bytes are shader material data there.
             vertices[index].VertexColorRgba =
                 (vertices[index].VertexColorRgba & 0xFF000000u) | 0x00FFFFFFu;
         }

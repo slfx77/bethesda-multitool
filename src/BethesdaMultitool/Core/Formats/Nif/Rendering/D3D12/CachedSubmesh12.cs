@@ -18,6 +18,18 @@ internal sealed class CachedSubmesh12
     internal const float StarfieldConstantLerpTextureState = -2f;
     internal const float StarfieldVertexLerpTextureState = -3f;
     internal const float OriginalSkyrimHairTextureState = -4f;
+
+    /// <summary>
+    ///     SF-LAYERS B17: a layer-stack candidate's base-layer fallback with a constant Multiply tint, carried in the
+    ///     EffectFalloff lane (the vertex buffer holds the raw COLOR, whose alpha is never coverage under this tag).
+    /// </summary>
+    internal const float StarfieldConstantMultiplyTextureState = -5f;
+
+    /// <summary>
+    ///     SF-LAYERS B17: a layer-stack candidate's base-layer fallback with a vertex Multiply tint (sample x vertex
+    ///     rgb; the vertex alpha is never coverage under this tag).
+    /// </summary>
+    internal const float StarfieldVertexMultiplyTextureState = -6f;
     internal const uint StarfieldOpacityTextureFlag = 1u << 15;
     internal const uint BgsmEmissionTextureFlag = 1u << 16;
     internal const uint TreeAnimationTextureFlag = 1u << 17;
@@ -65,6 +77,28 @@ internal sealed class CachedSubmesh12
     ///     AlphaSettings path; it shares TexIndices.z only with mutually-exclusive material routes.
     /// </summary>
     public GpuTextureCache12.Entry? StarfieldOpacity { get; init; }
+
+    /// <summary>
+    ///     SF-LAYERS Part B: the accepted layer stack this submesh draws and the upper-layer and mask entries its build
+    ///     acquired, or null (no stack, a refused stack, or one the texture budget refused). Layer 0 is
+    ///     <see cref="Diffuse" /> and <see cref="Normal" />. Until its entries are ready the submesh draws its B17
+    ///     fallback, or nothing when <see cref="StarfieldStackOnly" />.
+    /// </summary>
+    public StarfieldLayerStackBinding12? StarfieldLayers { get; init; }
+
+    /// <summary>
+    ///     True when the texture budget (B21, <c>budget:</c>) refused this submesh's accepted stack at its build: it
+    ///     keeps the base layer until it is built again. Read by the viewer session, which shows but does not store a
+    ///     tile whose scene holds such a mark.
+    /// </summary>
+    public bool StarfieldLayerBudgetRefused { get; init; }
+
+    /// <summary>
+    ///     True for a layered material that names no color in any layer (today's no-draw skip) whose stack was
+    ///     accepted: under owner choice 7 as recommended (provisional) it is drawn only as its stack with the game's
+    ///     constants, never through a fallback, and draws nothing while its stack cannot draw.
+    /// </summary>
+    public bool StarfieldStackOnly { get; init; }
 
     /// <summary>
     ///     True only when <see cref="Normal" /> was derived from slot 1 of
@@ -305,12 +339,14 @@ internal sealed class CachedSubmesh12
                 (StarfieldOpacity is null ? 0 : 1) <= 1,
                 "Specular, classic environment-mask, classic height, and Starfield opacity maps cannot share TexIndices.z.");
             System.Diagnostics.Debug.Assert(
-                !StarfieldMaterialColor.IsLerp ||
+                !(StarfieldMaterialColor.UsesEffectFalloffLane ||
+                  StarfieldMaterialColor.IsVertexLerp ||
+                  StarfieldMaterialColor.IsVertexMultiply) ||
                 (StarfieldMaterialPath is not null &&
                  GradientMap is null &&
                  !HasEffectFalloff &&
                  !IsLighting30),
-                "Starfield Lerp requires the mutually-exclusive Starfield material lane.");
+                "Starfield Lerp and Multiply require the mutually-exclusive Starfield material lane.");
             System.Diagnostics.Debug.Assert(
                 !HasBgsmEmission ||
                 (StarfieldMaterialPath is null &&
@@ -341,6 +377,14 @@ internal sealed class CachedSubmesh12
             else if (StarfieldMaterialColor.IsVertexLerp)
             {
                 textureStateW = StarfieldVertexLerpTextureState;
+            }
+            else if (StarfieldMaterialColor.IsConstantMultiply)
+            {
+                textureStateW = StarfieldConstantMultiplyTextureState;
+            }
+            else if (StarfieldMaterialColor.IsVertexMultiply)
+            {
+                textureStateW = StarfieldVertexMultiplyTextureState;
             }
             else if (GradientMap is not null)
             {
@@ -379,7 +423,7 @@ internal sealed class CachedSubmesh12
                 (IsTreeAnimation ? (float)TreeAnimationTextureFlag : 0f) +
                 (IsBendableSplineWind ? (float)BendableSplineWindTextureFlag : 0f) +
                 (Fallout4Lighting is not null ? (float)Fallout4LightingTextureFlag : 0f),
-                textureStateW); // .w >= 0 = palette row; -2/-3 = Starfield constant/vertex Lerp
+                textureStateW); // .w >= 0 = palette row; -2/-3 = Starfield constant/vertex Lerp; -5/-6 Multiply
             if (TexturesReady)
             {
                 _textureState = state;
@@ -420,6 +464,8 @@ internal sealed class CachedSubmesh12
                                   ClassicEnvMask is not { IsReady: false } &&
                                   ClassicParallaxHeightMap is not { IsReady: false } &&
                                   StarfieldOpacity is not { IsReady: false } &&
+                                  // SF-LAYERS B16: a stack draws only when its own upper and mask entries are ready.
+                                  StarfieldLayers is not { IsReady: false } &&
                                   // Design review DR-12: a capture waits for every flip frame, so it never records the
                                   // base texture for a frame still loading.
                                   (FlipFrames is null || Array.TrueForAll(FlipFrames, static entry => entry.IsReady));

@@ -79,7 +79,7 @@ void main(PSInput input)
     bool starfieldOpacity = (materialFlags & 32768u) != 0u;
     bool treeAnimation = (materialFlags & 131072u) != 0u;
     bool bendableSplineWind = (materialFlags & 262144u) != 0u;
-    bool starfieldMaterialLerp = input.vTextureState.w == -2.0 || input.vTextureState.w == -3.0;
+    bool starfieldMaterialLerp = input.vTextureState.w == -2.0 || input.vTextureState.w == -3.0 || input.vTextureState.w == -5.0 || input.vTextureState.w == -6.0;
     float alpha = starfieldOpacity
         ? SampleMaterialRed(input.vTexIndices.z, input.vTexCoord, input.vTextureState.z)
         : SampleMaterialAlpha(input.vTexIndices.x, input.vTexCoord, input.vTextureState.z);

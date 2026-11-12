@@ -145,7 +145,11 @@ internal sealed class ReferenceDecodedMeshDiskCache12 : DiskBlobCache
     // whole texture set with engine defaults, its alpha property, opacity and flag bits replacing the block's) and the
     // light-pass scalars (smoothness, specular scale, backlight, rolloff) appended to the payload. Warm v104 entries hold
     // per-slot block fallbacks, no smooth/spec map on block-bit-off shapes and no Fallout 4 lighting state.
-    internal const int DecoderVersion = 105;
+    // v106: a Starfield CE2 layer-stack candidate carries the raw .mesh COLOR in its vertices, its base-layer fallback
+    // state (ConstantMultiply / VertexMultiply) and its interpreted stack record (SF-LAYERS Part B). Every submesh's
+    // record gains the stack and refusal presence bytes, so a warm v105 entry cannot be read and every game's meshes
+    // re-decode once.
+    internal const int DecoderVersion = 106;
 
     private const int MaxSubmeshes = 16_384;
     private const int MaxVerticesPerSubmesh = 2_000_000;
@@ -157,6 +161,11 @@ internal sealed class ReferenceDecodedMeshDiskCache12 : DiskBlobCache
     private const int MaxAnimBones = 512;
     private const int MaxKeysPerChannel = 65_536;
     private const int MaxTextKeys = 4_096;
+
+    // v106: a stored layer-stack record's drawn count (SPEC 4.2 item 14: 2..5) and its notes.
+    private const int MinStarfieldLayerStackDrawnCount = 2;
+    private const int MaxStarfieldLayerStackDrawnCount = 5;
+    private const int MaxStarfieldLayerStackNotes = 256;
     private const string FileExtension = ".fdmc";
     private static readonly byte[] Magic = Encoding.ASCII.GetBytes("FNVMC12\0");
 
@@ -821,6 +830,13 @@ internal sealed class ReferenceDecodedMeshDiskCache12 : DiskBlobCache
         {
             WriteVector4(writer, fallout4Lighting);
         }
+
+        WriteStarfieldLayerStack(writer, submesh.StarfieldLayers);
+        WritePresence(writer, submesh.StarfieldLayerRefusal is not null);
+        if (submesh.StarfieldLayerRefusal is { } starfieldLayerRefusal)
+        {
+            WriteString(writer, starfieldLayerRefusal, MaxStringBytes);
+        }
     }
 
     private static ReferenceDecodedSubmeshPayload12 ReadSubmesh(BinaryReader reader)
@@ -928,7 +944,9 @@ internal sealed class ReferenceDecodedMeshDiskCache12 : DiskBlobCache
             reader.ReadBoolean(),
             ReadFlipbook(reader),
             ReadInt32(reader, -1, int.MaxValue),
-            reader.ReadBoolean() ? ReadVector4(reader) : null);
+            reader.ReadBoolean() ? ReadVector4(reader) : null,
+            StarfieldLayers: ReadStarfieldLayerStack(reader),
+            StarfieldLayerRefusal: ReadPresence(reader) ? ReadString(reader, MaxStringBytes) : null);
         if (!Enum.IsDefined(payload.ClassicBasicShaderMode))
         {
             throw new InvalidDataException("Invalid FNV classic basic shader mode in decoded mesh cache.");
@@ -965,6 +983,193 @@ internal sealed class ReferenceDecodedMeshDiskCache12 : DiskBlobCache
         {
             throw new InvalidDataException("Decoded mesh cache has a non-finite Fallout 4 lighting constant.");
         }
+    }
+
+    // v106 (SF-LAYERS Part B): the interpreted layer-stack record, written field by field in SPEC 4.2 item 14's order.
+    // A presence byte is 0 for null and 1 for a value that follows; any other byte, a count out of range or a truncated
+    // record throws inside the reader, which DiskBlobCache reports as a miss. There is no white bit: a drawn stack whose
+    // .mesh has no COLOR stream already holds white in its vertices, and every constant is stored as the draw holds it.
+    private static void WriteStarfieldLayerStack(BinaryWriter writer, StarfieldLayerStackDraw? draw)
+    {
+        WritePresence(writer, draw is not null);
+        if (draw is null)
+        {
+            return;
+        }
+
+        ValidateRange(draw.DrawnCount, MinStarfieldLayerStackDrawnCount, MaxStarfieldLayerStackDrawnCount,
+            nameof(draw.DrawnCount));
+        if (draw.Layers.Count != draw.DrawnCount || draw.Blenders.Count != draw.DrawnCount - 1)
+        {
+            throw new InvalidDataException(
+                "Decoded mesh cache refuses a Starfield layer-stack record whose lists do not match its drawn count.");
+        }
+
+        ValidateRange(draw.Notes.Count, 0, MaxStarfieldLayerStackNotes, nameof(draw.Notes));
+        writer.Write(draw.DrawnCount);
+        writer.Write(draw.Layers.Count);
+        writer.Write(draw.Blenders.Count);
+        foreach (var layer in draw.Layers)
+        {
+            WriteStarfieldMaterialSlot(writer, layer.Color);
+            WriteStarfieldMaterialSlot(writer, layer.Normal);
+            writer.Write(layer.TintLerp);
+            writer.Write(layer.TintFromVertex);
+            writer.Write(layer.TintRgba8);
+            writer.Write(layer.NormalIntensity);
+            WriteVector4(writer, layer.UvTransform);
+            writer.Write(layer.Clamp);
+            WriteOptionalUInt32(writer, layer.ColorConstant);
+            WriteOptionalUInt32(writer, layer.NormalConstant);
+        }
+
+        foreach (var blender in draw.Blenders)
+        {
+            // The merge input's eight members in declaration order (StarfieldMergeBlenderInput), Mask third.
+            var input = blender.Input;
+            writer.Write((int)input.Operator);
+            writer.Write(input.Flags);
+            writer.Write(input.Mask);
+            writer.Write(input.Intensity);
+            writer.Write(input.Channels);
+            writer.Write(input.Position);
+            writer.Write(input.Contrast);
+            writer.Write(input.VertexChannel);
+            WriteStarfieldMaterialSlot(writer, blender.Mask);
+            WriteOptionalUInt32(writer, blender.MaskConstant);
+            WriteVector4(writer, blender.UvTransform);
+            writer.Write(blender.Clamp);
+        }
+
+        writer.Write(draw.Notes.Count);
+        foreach (var note in draw.Notes)
+        {
+            WriteString(writer, note, MaxStringBytes);
+        }
+    }
+
+    /// <summary>Reads a v106 layer-stack record, or null for an absence marker.</summary>
+    /// <param name="reader">The cache payload reader, retained by the caller.</param>
+    /// <returns>A record with newly allocated lists, equal field by field to the one written.</returns>
+    /// <exception cref="InvalidDataException">A presence byte, a flag byte, a count or an operator is invalid.</exception>
+    /// <exception cref="EndOfStreamException">The payload ends before the record is complete.</exception>
+    private static StarfieldLayerStackDraw? ReadStarfieldLayerStack(BinaryReader reader)
+    {
+        if (!ReadPresence(reader))
+        {
+            return null;
+        }
+
+        var drawnCount = ReadInt32(reader, MinStarfieldLayerStackDrawnCount, MaxStarfieldLayerStackDrawnCount);
+        var layers = new StarfieldDrawLayer[ReadInt32(reader, drawnCount, drawnCount)];
+        var blenders = new StarfieldDrawBlender[ReadInt32(reader, drawnCount - 1, drawnCount - 1)];
+        for (var i = 0; i < layers.Length; i++)
+        {
+            layers[i] = new StarfieldDrawLayer(
+                ReadStarfieldMaterialSlot(reader),
+                ReadStarfieldMaterialSlot(reader),
+                ReadFlagByte(reader),
+                ReadFlagByte(reader),
+                reader.ReadUInt32(),
+                reader.ReadSingle(),
+                ReadVector4(reader),
+                ReadFlagByte(reader),
+                ReadOptionalUInt32(reader),
+                ReadOptionalUInt32(reader));
+        }
+
+        for (var i = 0; i < blenders.Length; i++)
+        {
+            var operatorValue = ReadInt32(reader, byte.MinValue, byte.MaxValue);
+            if (!Enum.IsDefined((StarfieldMergeOperator)operatorValue))
+            {
+                throw new InvalidDataException("Invalid Starfield layer-stack operator in decoded mesh cache.");
+            }
+
+            var input = new StarfieldMergeBlenderInput(
+                (StarfieldMergeOperator)operatorValue,
+                reader.ReadUInt32(),
+                reader.ReadSingle(),
+                reader.ReadSingle(),
+                reader.ReadUInt32(),
+                reader.ReadSingle(),
+                reader.ReadSingle(),
+                reader.ReadInt32());
+            blenders[i] = new StarfieldDrawBlender(
+                input,
+                ReadStarfieldMaterialSlot(reader),
+                ReadOptionalUInt32(reader),
+                ReadVector4(reader),
+                ReadFlagByte(reader));
+        }
+
+        var notes = new string[ReadInt32(reader, 0, MaxStarfieldLayerStackNotes)];
+        for (var i = 0; i < notes.Length; i++)
+        {
+            notes[i] = ReadString(reader, MaxStringBytes);
+        }
+
+        return new StarfieldLayerStackDraw(drawnCount, layers, blenders, notes);
+    }
+
+    // v106: a slot as (path presence byte, path string; replacement presence byte, uint32 RGBA).
+    private static void WriteStarfieldMaterialSlot(BinaryWriter writer, StarfieldMaterialSlot slot)
+    {
+        WritePresence(writer, slot.TexturePath is not null);
+        if (slot.TexturePath is { } path)
+        {
+            WriteString(writer, path, MaxStringBytes);
+        }
+
+        WriteOptionalUInt32(writer, slot.ReplacementRgba);
+    }
+
+    private static StarfieldMaterialSlot ReadStarfieldMaterialSlot(BinaryReader reader)
+    {
+        var path = ReadPresence(reader) ? ReadString(reader, MaxStringBytes) : null;
+        return new StarfieldMaterialSlot(path, ReadOptionalUInt32(reader));
+    }
+
+    private static void WriteOptionalUInt32(BinaryWriter writer, uint? value)
+    {
+        WritePresence(writer, value.HasValue);
+        if (value is { } present)
+        {
+            writer.Write(present);
+        }
+    }
+
+    private static uint? ReadOptionalUInt32(BinaryReader reader)
+    {
+        return ReadPresence(reader) ? reader.ReadUInt32() : null;
+    }
+
+    // A presence byte: 0 for null, 1 for a value that follows (BinaryWriter writes a bool as exactly that byte).
+    private static void WritePresence(BinaryWriter writer, bool present)
+    {
+        writer.Write(present);
+    }
+
+    private static bool ReadPresence(BinaryReader reader)
+    {
+        return reader.ReadByte() switch
+        {
+            0 => false,
+            1 => true,
+            _ => throw new InvalidDataException("Invalid presence byte in a decoded mesh cache Starfield record.")
+        };
+    }
+
+    // A flag of the v106 record (TintLerp, TintFromVertex, Clamp): one byte, 0 or 1 as written; any other byte is
+    // corruption, never read as true the way BinaryReader.ReadBoolean would.
+    private static bool ReadFlagByte(BinaryReader reader)
+    {
+        return reader.ReadByte() switch
+        {
+            0 => false,
+            1 => true,
+            _ => throw new InvalidDataException("Invalid flag byte in a decoded mesh cache Starfield record.")
+        };
     }
 
     // v101: only a TES4 rotate-about-up billboard (modes 1 and 5) carries a node frame, and every element is finite.
@@ -1036,6 +1241,15 @@ internal sealed class ReferenceDecodedMeshDiskCache12 : DiskBlobCache
                 IsNormalizedFinite(state.LinearTint.W) &&
                 state.LinearTint.W > 0f,
             StarfieldMaterialColorRenderMode.VertexLerp => state.LinearTint == Vector4.Zero,
+            // v106 (SF-LAYERS Part B, B17): a layer-stack candidate's base-layer fallback. Constant Multiply holds
+            // today's stream byte / 255 in rgb (white when today's policy writes no stream) and 1 in w; vertex
+            // Multiply reads the raw vertex color and carries no constant.
+            StarfieldMaterialColorRenderMode.ConstantMultiply =>
+                IsNormalizedFinite(state.LinearTint.X) &&
+                IsNormalizedFinite(state.LinearTint.Y) &&
+                IsNormalizedFinite(state.LinearTint.Z) &&
+                state.LinearTint.W == 1f,
+            StarfieldMaterialColorRenderMode.VertexMultiply => state.LinearTint == Vector4.Zero,
             _ => false
         };
         if (!valid)
@@ -1633,4 +1847,8 @@ internal sealed record ReferenceDecodedSubmeshPayload12(
     // v103+: a TES4 FlameNode attachment ordinal, or -1.
     int FlameAttachmentOrdinal = -1,
     // v105+: the Fallout 4 lighting constant (smoothness, specular scale, backlight, rolloff), or null (FO4-MATERIALS).
-    Vector4? Fallout4Lighting = null);
+    Vector4? Fallout4Lighting = null,
+    // v106: SF-LAYERS Part B. A drawn Starfield CE2 layer stack's interpreted record, or a refused stack's first
+    // refusal text; each after a presence byte, in that order, after the Fallout 4 lighting block.
+    StarfieldLayerStackDraw? StarfieldLayers = null,
+    string? StarfieldLayerRefusal = null);

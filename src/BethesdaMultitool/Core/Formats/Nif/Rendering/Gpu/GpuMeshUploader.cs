@@ -21,9 +21,19 @@ internal static class GpuMeshUploader
     /// <summary>
     ///     Converts a <see cref="RenderableSubmesh" /> to a GPU vertex array.
     /// </summary>
+    /// <param name="sub">The submesh to convert.</param>
+    /// <param name="preserveAuthoredVertexAlpha">Keeps the raw vertex alpha as shader data (TallGrass, TREE_ANIM).</param>
+    /// <param name="rawColorOverride">
+    ///     SF-LAYERS Part B (B13): 4 bytes a vertex (R, G, B, A) that every vertex takes as its color, byte / 255 with
+    ///     the alpha preserved and no <see cref="NifVertexColorPolicy" /> read. A Starfield CE2 layer-stack candidate
+    ///     passes its raw .mesh COLOR stream (or white, never null). A vertex past the end of a shorter array takes
+    ///     white; extraction admits only complete streams (B1 g), so that is a guard, not a route. Null keeps the
+    ///     policy upload of every other caller.
+    /// </param>
     public static GpuVertex[] BuildVertices(
         RenderableSubmesh sub,
-        bool preserveAuthoredVertexAlpha = false)
+        bool preserveAuthoredVertexAlpha = false,
+        byte[]? rawColorOverride = null)
     {
         var vertexCount = sub.VertexCount;
         var vertices = new GpuVertex[vertexCount];
@@ -48,7 +58,17 @@ internal static class GpuMeshUploader
             if (sub.UVs != null && uvi + 1 < sub.UVs.Length)
                 vertices[i].TexCoord = new Vector2(sub.UVs[uvi], sub.UVs[uvi + 1]);
 
-            if ((NifVertexColorPolicy.HasVertexColorData(sub) || preserveShaderVertexAlpha) &&
+            if (rawColorOverride is not null)
+            {
+                vertices[i].VertexColor = ci + 3 < rawColorOverride.Length
+                    ? new Vector4(
+                        rawColorOverride[ci] / 255f,
+                        rawColorOverride[ci + 1] / 255f,
+                        rawColorOverride[ci + 2] / 255f,
+                        rawColorOverride[ci + 3] / 255f)
+                    : Vector4.One;
+            }
+            else if ((NifVertexColorPolicy.HasVertexColorData(sub) || preserveShaderVertexAlpha) &&
                 sub.VertexColors != null &&
                 ci + 3 < sub.VertexColors.Length)
             {

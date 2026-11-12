@@ -250,10 +250,17 @@ struct StarfieldDiffuseLitPSInput
     float3 vWorldPos : TEXCOORD9;
     // CE2-expanded RGB + linear Lerp weight. It is material composition, never opacity.
     nointerpolation float4 vStarfieldMaterialColor : TEXCOORD10;
+    // SF-LAYERS Part B: the drawn layer stack's record index (0 = no stack; the draw constant's SoftParticle.y).
+    nointerpolation float vStarfieldLayerStack : TEXCOORD14;
 #if REFERENCE_STARFIELD_DIFFUSE_LIT_DOUBLE_SIDED
     bool IsFrontFace : SV_IsFrontFace;
 #endif
 };
+
+// SF-LAYERS Part B: the layer merge (Part A) and the stack draw (record table at t11, space0). Included after
+// textures[], sDiffuse, sNormalMap and sClampUV, which the sampling half of the draw include reads.
+#include "starfield_layer_stack.hlsli"
+#include "starfield_layer_stack_draw.hlsli"
 #endif
 
 // Reversed-Z [1,0] depth to positive perspective view distance (world units), identical to
@@ -682,13 +689,26 @@ float4 main(StarfieldDiffuseLitPSInput input) : SV_Target
     }
 #endif
 
-    // HasBump remains a uniform per-draw choice within this family. This permits Starfield's
-    // diffuse-only and derived-normal materials to share the same four PSOs without a fifth axis.
-    if (input.vRenderState.y > 0.5)
+    // SF-LAYERS Part B (B12): a draw with a layer stack record (index 1 or more) takes its albedo and its
+    // tangent-space normal from the merged stack; every layer, the base included, samples at its own record
+    // transform. The cut-out sample above keeps the raw UV0 and s0. The merged normal already carries each
+    // layer's normal intensity, so vRenderState.z is not applied again. TBN, light and fog are shared.
+    bool starfieldLayerStack = input.vStarfieldLayerStack > 0.5;
+    SfStackResult stack = (SfStackResult)0;
+    bool applyMapN = false;
+    float3 mapN = float3(0.0, 0.0, 1.0);
+    if (starfieldLayerStack)
     {
+        stack = SfSampleStack((uint)round(input.vStarfieldLayerStack), input.vTexCoord, input.vVertexColor);
+        mapN = stack.normal;
+        applyMapN = true;
+    }
+    else if (input.vRenderState.y > 0.5)
+    {
+        // HasBump remains a uniform per-draw choice within this family. This permits Starfield's
+        // diffuse-only and derived-normal materials to share the same four PSOs without a fifth axis.
         float4 normalSample = textures[NonUniformResourceIndex(input.vTexIndices.y)]
             .Sample(sNormalMap, input.vTexCoord);
-        float3 mapN;
         if (input.vTextureState.x > 0.5)
         {
             float2 xy = input.vTextureState.x > 1.5
@@ -702,6 +722,11 @@ float4 main(StarfieldDiffuseLitPSInput input) : SV_Target
         }
 
         mapN.xy *= input.vRenderState.z;
+        applyMapN = true;
+    }
+
+    if (applyMapN)
+    {
         float tLenSq = dot(input.vTangent, input.vTangent);
         float bLenSq = dot(input.vBitangent, input.vBitangent);
         if (tLenSq > 1e-6 && bLenSq > 1e-6)
@@ -726,12 +751,25 @@ float4 main(StarfieldDiffuseLitPSInput input) : SV_Target
     // TextureState.w tags the two recovered CE2 affine colour operations. Constant Lerp carries
     // shader-ready RGB + weight through the draw constant; vertex Lerp consumes external-mesh C
     // exactly as NifSkope's recovered stf_default shader does. Vertex alpha is shader data here,
-    // never coverage. Every other admitted Starfield material retains Multiply.
+    // never coverage. Every other admitted Starfield material retains Multiply. A layer stack
+    // candidate's base-layer fallback (SF-LAYERS Part B, B17) adds two Multiply tags because its
+    // vertex buffer carries the raw COLOR: -5 multiplies by the constant tint in the material color
+    // lane, -6 by the vertex color (the same product as the default arm, tagged so the shadow pass
+    // and the shared shader never read its alpha as coverage).
     float3 albedo = input.vTextureState.w == -2.0
         ? lerp(sample.rgb, input.vStarfieldMaterialColor.rgb, input.vStarfieldMaterialColor.a)
         : input.vTextureState.w == -3.0
             ? lerp(sample.rgb, input.vVertexColor.rgb, input.vVertexColor.a)
-            : sample.rgb * input.vVertexColor.rgb;
+            : input.vTextureState.w == -5.0
+                ? sample.rgb * input.vStarfieldMaterialColor.rgb
+                : input.vTextureState.w == -6.0
+                    ? sample.rgb * input.vVertexColor.rgb
+                    : sample.rgb * input.vVertexColor.rgb;
+    if (starfieldLayerStack)
+    {
+        // The merged stack, re-encoded into the gamma-encoded scene by SfSampleStack (B23).
+        albedo = stack.albedo;
+    }
     float3 lit = albedo * shade;
 
     // The fail-closed contract makes every omitted reflection term identically zero. Preserve the
@@ -791,10 +829,14 @@ float4 main(PSInput input) : SV_Target
     // gradient rows are non-negative and the ordinary sentinel is -1. Apply CE2's recovered
     // material-wide operation here as well as in the specialized Starfield PS, because valid
     // .mat draws that need blending, decals, non-wrap addressing, or another unaudited feature
-    // deliberately fall back to this shared shader. Vertex alpha is the Lerp weight, never coverage.
+    // deliberately fall back to this shared shader. Vertex alpha is the Lerp weight, never coverage,
+    // and the two CE2 Multiply fallbacks of a layer stack (SF-LAYERS Part B, B17: -5 constant tint in
+    // the EffectFalloff lane, -6 vertex tint; the vertex buffer carries the raw COLOR) never read it either.
     bool starfieldConstantLerp = input.vTextureState.w == -2.0;
     bool starfieldVertexLerp = input.vTextureState.w == -3.0;
-    bool starfieldMaterialLerp = starfieldConstantLerp || starfieldVertexLerp;
+    bool starfieldConstantMultiply = input.vTextureState.w == -5.0;
+    bool starfieldVertexMultiply = input.vTextureState.w == -6.0;
+    bool starfieldMaterialLerp = starfieldConstantLerp || starfieldVertexLerp || starfieldConstantMultiply || starfieldVertexMultiply;
     bool originalSkyrimHair = input.vTextureState.w == -4.0;
     if (starfieldConstantLerp)
     {
@@ -804,6 +846,11 @@ float4 main(PSInput input) : SV_Target
     else if (starfieldVertexLerp)
     {
         sample.rgb = lerp(sample.rgb, input.vVertexColor.rgb, input.vVertexColor.a);
+        vertexRgb = 1.0;
+    }
+    else if (starfieldConstantMultiply)
+    {
+        sample.rgb *= input.vEffectFalloff.rgb;
         vertexRgb = 1.0;
     }
 

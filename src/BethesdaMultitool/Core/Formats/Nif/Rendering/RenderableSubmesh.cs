@@ -98,6 +98,23 @@ internal sealed class RenderableSubmesh
     /// </summary>
     public StarfieldMaterialAlphaRenderState StarfieldMaterialAlpha { get; init; }
 
+    /// <summary>
+    ///     SF-LAYERS Part B (B13): the external .mesh COLOR stream as decoded (R, G, B, A per vertex, alpha raw),
+    ///     independent of the base-colour policy that fills <see cref="VertexColors" />. Transient: the extractor
+    ///     sets it on a BSGeometry and clears it on every submesh that does not become a drawn layer stack, so only
+    ///     <see cref="StarfieldLayers" />'s draw carries it on. Settable because that clear happens after
+    ///     construction; never persisted.
+    /// </summary>
+    public byte[]? StarfieldMeshVertexColors { get; set; }
+
+    /// <summary>
+    ///     SF-LAYERS Part B: the Starfield CE2 layer stack decided once at extraction (B1), set only for a Starfield
+    ///     <c>.mat</c> whose stack has at least two authored layers (Part A's <c>Layers.Count</c>). Either the
+    ///     draw (with the raw .mesh COLOR and the base-layer fallback state of B17) or the first refusal's text, in
+    ///     which case the submesh draws as today. Null for every other submesh.
+    /// </summary>
+    public StarfieldLayerStackSource? StarfieldLayers { get; set; }
+
     /// <summary>Tangent X, Y, Z per vertex (optional, for bump mapping). Same length as Positions.</summary>
     public float[]? Tangents { get; set; }
 
@@ -581,3 +598,22 @@ internal sealed class RenderableSubmesh
     public int VertexCount => Positions.Length / 3;
     public int TriangleCount => Triangles.Length / 3;
 }
+
+/// <summary>
+///     SF-LAYERS Part B (item 7): a submesh's Starfield layer stack as extraction decided it. Exactly one of
+///     <paramref name="Draw" /> and <paramref name="Refusal" /> is set. With a refusal the other two members are unused
+///     (null and <c>default</c>) and the submesh draws as today; the refusal is recorded later by the mesh cache, not
+///     logged at extraction.
+/// </summary>
+/// <param name="Draw">The accepted stack (<c>StarfieldBlenderParameterMap.TryBuild</c>), or null when refused.</param>
+/// <param name="Refusal">The first failed eligibility check's text (B1), or null when drawn.</param>
+/// <param name="RawVertexColors">
+///     The raw .mesh COLOR (R, G, B, A per vertex) the candidate's vertex buffer carries (B13); null when the mesh
+///     has no COLOR stream (the decoder then writes white) or when refused.
+/// </param>
+/// <param name="BaseFallback">The base-layer fallback state of B17 (never None for a drawn stack).</param>
+internal sealed record StarfieldLayerStackSource(
+    StarfieldLayerStackDraw? Draw,
+    string? Refusal,
+    byte[]? RawVertexColors,
+    StarfieldMaterialColorRenderState BaseFallback);

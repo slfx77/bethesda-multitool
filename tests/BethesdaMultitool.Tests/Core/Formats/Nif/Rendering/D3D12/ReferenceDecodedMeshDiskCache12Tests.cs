@@ -151,8 +151,12 @@ public sealed class ReferenceDecodedMeshDiskCache12Tests
         // shapes drawn (MW-K8).
         // v105: Fallout 4 BSLightingShaderProperty materials: the read precedence and the light-pass constant
         // (FO4-MATERIALS).
-        Assert.Equal(105, ReferenceDecodedMeshDiskCache12.DecoderVersion);
+        // v106: a Starfield CE2 layer-stack candidate's raw COLOR, its base-layer fallback state and its stack record
+        // (SF-LAYERS Part B). The assertion names no exact value, so a later bump does not break it.
+        Assert.True(ReferenceDecodedMeshDiskCache12.DecoderVersion >= 106);
         Assert.Null(loaded.Fallout4Lighting);
+        Assert.Null(loaded.StarfieldLayers);
+        Assert.Null(loaded.StarfieldLayerRefusal);
         Assert.Null(loaded.BillboardNodeFrame);
         Assert.Null(loaded.Flipbook);
         Assert.Equal(-1, loaded.FlameAttachmentOrdinal);
@@ -674,6 +678,185 @@ public sealed class ReferenceDecodedMeshDiskCache12Tests
         Assert.False(loaded.StarfieldMaterialColor.IsConstantLerp);
     }
 
+    /// <summary>
+    ///     SF-LAYERS Part B, test 19: a three-layer stack record, its base-layer fallback states (modes 3 and 4) and a
+    ///     refused stack's text round-trip field by field, constants and their absence included. Near misses: a reader
+    ///     that dropped the record or the refusal (null back), one that read a null constant as a value or a value as
+    ///     null, and one that stored the merge input without Mask or out of order (the layout pin).
+    /// </summary>
+    [Fact]
+    public void StoreAndTryLoad_RoundTripsTheStarfieldLayerStackRecordFieldByField()
+    {
+        using var tempDir = new TempDirectory();
+        var cache = new ReferenceDecodedMeshDiskCache12(tempDir.Path);
+        var metadata = CreateMetadata(64, 1000);
+        var draw = CreateStarfieldThreeLayerDraw();
+        var payload = CreateStarfieldLayerStackPayload(draw);
+
+        cache.Store(metadata, null, "cdb-layer-stack", payload);
+
+        Assert.True(cache.TryLoad(metadata, null, "cdb-layer-stack", out var entry));
+        var loaded = Assert.IsType<ReferenceDecodedMeshPayload12>(entry.Mesh).Submeshes;
+        Assert.Equal(3, loaded.Count);
+
+        // The drawn stack under constant Multiply.
+        AssertStarfieldLayerStackEqual(draw, loaded[0].StarfieldLayers);
+        Assert.Null(loaded[0].StarfieldLayerRefusal);
+        Assert.Equal(payload.Submeshes[0].StarfieldMaterialColor, loaded[0].StarfieldMaterialColor);
+        Assert.True(loaded[0].StarfieldMaterialColor.IsConstantMultiply);
+        Assert.Equal(payload.Submeshes[0].Vertices[0].VertexColorRgba, loaded[0].Vertices[0].VertexColorRgba);
+
+        // The values U18 fixes, read back.
+        var layers = Assert.IsType<StarfieldLayerStackDraw>(loaded[0].StarfieldLayers).Layers;
+        var blenders = loaded[0].StarfieldLayers!.Blenders;
+        Assert.Null(layers[0].ColorConstant);
+        Assert.Null(layers[0].NormalConstant);
+        Assert.Equal(0xFF000000u, layers[1].ColorConstant);
+        Assert.Equal(0x0000CE32u, layers[1].NormalConstant);
+        Assert.Equal((sbyte)50, unchecked((sbyte)(layers[1].NormalConstant!.Value & 0xFF)));
+        Assert.Equal((sbyte)-50, unchecked((sbyte)((layers[1].NormalConstant!.Value >> 8) & 0xFF)));
+        Assert.Equal(0xFFFFFFFFu, layers[2].ColorConstant);
+        Assert.Null(layers[2].NormalConstant);
+        Assert.Equal(@"textures\sf\l2_normal.dds", layers[2].Normal.TexturePath);
+        Assert.Equal(0.0999755859375f, layers[1].UvTransform.Z);
+        Assert.Equal(0xFFBF4080u, blenders[0].MaskConstant);
+        Assert.Equal(0.5019608f, blenders[0].Input.Mask);
+        Assert.Equal(0xFFFFFFFFu, blenders[1].MaskConstant);
+        Assert.Equal(1f, blenders[1].Input.Mask);
+
+        // The refused stack: no record, its text.
+        Assert.Null(loaded[1].StarfieldLayers);
+        Assert.Equal("no-vertex-colors: test", loaded[1].StarfieldLayerRefusal);
+
+        // The same record under vertex Multiply.
+        AssertStarfieldLayerStackEqual(draw, loaded[2].StarfieldLayers);
+        Assert.Equal(
+            new StarfieldMaterialColorRenderState(StarfieldMaterialColorRenderMode.VertexMultiply, Vector4.Zero),
+            loaded[2].StarfieldMaterialColor);
+        Assert.Null(loaded[2].StarfieldLayerRefusal);
+    }
+
+    /// <summary>
+    ///     Test 19's layout pin: the merge input is stored as its eight members in declaration order, Mask third (after
+    ///     Operator and Flags, before Intensity and Channels). A writer that left Mask out or moved it still round-trips
+    ///     through its own reader, so only the bytes can tell.
+    /// </summary>
+    [Fact]
+    public void Store_WritesTheMergeInputInDeclarationOrderWithMaskThird()
+    {
+        using var tempDir = new TempDirectory();
+        var cache = new ReferenceDecodedMeshDiskCache12(tempDir.Path);
+        var metadata = CreateMetadata(64, 1000);
+        cache.Store(metadata, null, "cdb-layer-stack", CreateSingleStarfieldLayerStackPayload());
+        var bytes = File.ReadAllBytes(cache.GetCachePath(metadata, null, "cdb-layer-stack"));
+
+        // Blender 0's Intensity is the only 0.6875f in the file.
+        var intensity = BitConverter.GetBytes(StarfieldBlender0Intensity);
+        var offset = bytes.AsSpan().IndexOf(intensity);
+        Assert.True(offset >= 12);
+        Assert.Equal(-1, bytes.AsSpan(offset + intensity.Length).IndexOf(intensity));
+
+        Assert.Equal((int)StarfieldMergeOperator.Linear,
+            BinaryPrimitives.ReadInt32LittleEndian(bytes.AsSpan(offset - 12, sizeof(int))));
+        Assert.Equal(3u, BinaryPrimitives.ReadUInt32LittleEndian(bytes.AsSpan(offset - 8, sizeof(uint))));
+        Assert.Equal(0.5019608f, BinaryPrimitives.ReadSingleLittleEndian(bytes.AsSpan(offset - 4, sizeof(float))));
+        Assert.Equal(0x3Bu, BinaryPrimitives.ReadUInt32LittleEndian(bytes.AsSpan(offset + 4, sizeof(uint))));
+        Assert.Equal(0.33f, BinaryPrimitives.ReadSingleLittleEndian(bytes.AsSpan(offset + 8, sizeof(float))));
+        Assert.Equal(0.44f, BinaryPrimitives.ReadSingleLittleEndian(bytes.AsSpan(offset + 12, sizeof(float))));
+        Assert.Equal(2, BinaryPrimitives.ReadInt32LittleEndian(bytes.AsSpan(offset + 16, sizeof(int))));
+    }
+
+    /// <summary>
+    ///     Test 19's near misses: layer 1's ColorConstant presence byte rewritten to 0 (the reader then takes the
+    ///     constant's bytes as the next fields and meets 0xFF where a presence byte must be) or to 2, a truncated record,
+    ///     and a file stamped with the predecessor decoder version are misses that delete the file. Control: the
+    ///     unmodified bytes load.
+    /// </summary>
+    [Fact]
+    public void TryLoad_ACorruptStarfieldLayerStackRecordReturnsMissAndDeletesFile()
+    {
+        using var tempDir = new TempDirectory();
+        var cache = new ReferenceDecodedMeshDiskCache12(tempDir.Path);
+        var metadata = CreateMetadata(64, 1000);
+        cache.Store(metadata, null, "cdb-layer-stack", CreateSingleStarfieldLayerStackPayload());
+        var path = cache.GetCachePath(metadata, null, "cdb-layer-stack");
+        var original = File.ReadAllBytes(path);
+
+        // Layer 1's NormalIntensity is the only 0.3125f in the file; after it come the UV transform (16 bytes) and the
+        // clamp byte, then ColorConstant's presence byte and its uint32 (0xFF000000: 00 00 00 FF).
+        var sentinel = BitConverter.GetBytes(StarfieldLayer1NormalIntensity);
+        var intensityOffset = original.AsSpan().IndexOf(sentinel);
+        Assert.True(intensityOffset >= 0);
+        Assert.Equal(-1, original.AsSpan(intensityOffset + sentinel.Length).IndexOf(sentinel));
+        var presenceOffset = intensityOffset + sizeof(float) + 4 * sizeof(float) + 1;
+        Assert.Equal(1, original[presenceOffset]);
+        Assert.Equal(0xFF000000u,
+            BinaryPrimitives.ReadUInt32LittleEndian(original.AsSpan(presenceOffset + 1, sizeof(uint))));
+
+        Assert.True(cache.TryLoad(metadata, null, "cdb-layer-stack", out _));
+
+        foreach (var presence in new byte[] { 0, 2 })
+        {
+            var corrupt = (byte[])original.Clone();
+            corrupt[presenceOffset] = presence;
+            File.WriteAllBytes(path, corrupt);
+
+            Assert.False(cache.TryLoad(metadata, null, "cdb-layer-stack", out _));
+            Assert.False(File.Exists(path));
+        }
+
+        File.WriteAllBytes(path, original[..(presenceOffset + 3)]);
+        Assert.False(cache.TryLoad(metadata, null, "cdb-layer-stack", out _));
+        Assert.False(File.Exists(path));
+
+        var predecessor = (byte[])original.Clone();
+        BinaryPrimitives.WriteInt32LittleEndian(
+            predecessor.AsSpan(12, sizeof(int)),
+            ReferenceDecodedMeshDiskCache12.DecoderVersion - 1);
+        File.WriteAllBytes(path, predecessor);
+        Assert.False(cache.TryLoad(metadata, null, "cdb-layer-stack", out _));
+        Assert.False(File.Exists(path));
+    }
+
+    /// <summary>
+    ///     The base-layer fallback states a stack candidate can carry (B17): constant Multiply with W 1 and a vertex
+    ///     Multiply with no constant publish; a constant Multiply with another W or a vertex Multiply with a tint is not
+    ///     a state the policy writes and does not publish. Near miss: a validator that still refused modes 3 and 4.
+    /// </summary>
+    [Fact]
+    public void Store_AStarfieldMultiplyStateOutsideTheFallbackDoesNotPublishFile()
+    {
+        using var tempDir = new TempDirectory();
+        var cache = new ReferenceDecodedMeshDiskCache12(tempDir.Path);
+        var metadata = CreateMetadata(64, 1000);
+        var source = Assert.Single(CreatePayload().Submeshes);
+        StarfieldMaterialColorRenderState[] invalid =
+        [
+            new(StarfieldMaterialColorRenderMode.ConstantMultiply, new Vector4(13f / 255f, 55f / 255f, 133f / 255f, 0.4f)),
+            new(StarfieldMaterialColorRenderMode.ConstantMultiply, new Vector4(1.5f, 1f, 1f, 1f)),
+            new(StarfieldMaterialColorRenderMode.VertexMultiply, new Vector4(0f, 0f, 0f, 1f))
+        ];
+
+        foreach (var state in invalid)
+        {
+            cache.Store(metadata, null, new ReferenceDecodedMeshPayload12([source with { StarfieldMaterialColor = state }]));
+            Assert.False(File.Exists(cache.GetCachePath(metadata)));
+        }
+
+        StarfieldMaterialColorRenderState[] valid =
+        [
+            new(StarfieldMaterialColorRenderMode.ConstantMultiply, Vector4.One),
+            new(StarfieldMaterialColorRenderMode.VertexMultiply, Vector4.Zero)
+        ];
+        foreach (var state in valid)
+        {
+            cache.Store(metadata, null, new ReferenceDecodedMeshPayload12([source with { StarfieldMaterialColor = state }]));
+            Assert.True(cache.TryLoad(metadata, null, out var entry));
+            Assert.Equal(state,
+                Assert.Single(Assert.IsType<ReferenceDecodedMeshPayload12>(entry.Mesh).Submeshes).StarfieldMaterialColor);
+        }
+    }
+
     [Fact]
     public void StoreAndTryLoad_RoundTripsClassicParallaxWithoutViolatingTextureIndexUnion()
     {
@@ -903,6 +1086,7 @@ public sealed class ReferenceDecodedMeshDiskCache12Tests
     [InlineData(102)] // TES4 hosts without their FlameNode flames; flipbooks that never cycle.
     [InlineData(103)] // Highlighted Morrowind shapes, vertex-tinted (0, 1) shapes, no AvoidNode geometry.
     [InlineData(104)] // Per-slot block fallbacks and no Fallout 4 lighting constant (FO4-MATERIALS).
+    [InlineData(105)] // No Starfield layer-stack record or refusal, the policy stream on stack candidates (SF-LAYERS B).
     public void TryLoad_PredecessorEntryReturnsMissAndDeletesFile(int staleDecoderVersion)
     {
         using var tempDir = new TempDirectory();
@@ -1025,6 +1209,165 @@ public sealed class ReferenceDecodedMeshDiskCache12Tests
 
         Assert.False(cache.TryLoad(metadata, null, out _));
         Assert.False(File.Exists(path));
+    }
+
+    // Test 19's sentinels: each value occurs once in a one-submesh stack payload, so the tests can find the bytes.
+    private const float StarfieldLayer1NormalIntensity = 0.3125f;
+    private const float StarfieldBlender0Intensity = 0.6875f;
+
+    /// <summary>
+    ///     Test 19's three-layer draw (RESOLUTIONS U18): layer 1 an absent color on a texture set (0xFF000000) and a
+    ///     normal replacement (0x0000CE32, bytes 50 and -50); layer 2 an absent color without a texture set (0xFFFFFFFF)
+    ///     whose NORMAL is the path entry, so its NormalConstant is null; blender 0 a replacement mask (0xFFBF4080, merge
+    ///     input Mask 0.5019608), blender 1 an absent mask (0xFFFFFFFF, Mask 1); layer 1's UV offset holds h(0.1).
+    /// </summary>
+    private static StarfieldLayerStackDraw CreateStarfieldThreeLayerDraw()
+    {
+        StarfieldDrawLayer[] layers =
+        [
+            new StarfieldDrawLayer(
+                new StarfieldMaterialSlot(@"textures\sf\base_color.dds", null),
+                new StarfieldMaterialSlot(@"textures\sf\base_normal.dds", null),
+                TintLerp: true,
+                TintFromVertex: false,
+                TintRgba8: 0x66854020u,
+                NormalIntensity: 1f,
+                UvTransform: new Vector4(1f, 1f, 0f, 0f),
+                Clamp: false,
+                ColorConstant: null,
+                NormalConstant: null),
+            new StarfieldDrawLayer(
+                new StarfieldMaterialSlot(null, null),
+                new StarfieldMaterialSlot(null, 0xFFFF4CB2u),
+                TintLerp: false,
+                TintFromVertex: true,
+                TintRgba8: 0u,
+                NormalIntensity: StarfieldLayer1NormalIntensity,
+                UvTransform: new Vector4((float)(Half)2.2f, (float)(Half)2.2f, (float)(Half)0.1f, 0f),
+                Clamp: true,
+                ColorConstant: 0xFF000000u,
+                NormalConstant: 0x0000CE32u),
+            new StarfieldDrawLayer(
+                new StarfieldMaterialSlot(null, null),
+                new StarfieldMaterialSlot(@"textures\sf\l2_normal.dds", null),
+                TintLerp: true,
+                TintFromVertex: false,
+                TintRgba8: 0x40C08020u,
+                NormalIntensity: 0.75f,
+                UvTransform: new Vector4(4f, 4f, 0.5f, 0.5f),
+                Clamp: false,
+                ColorConstant: 0xFFFFFFFFu,
+                NormalConstant: null)
+        ];
+        StarfieldDrawBlender[] blenders =
+        [
+            new StarfieldDrawBlender(
+                new StarfieldMergeBlenderInput(
+                    StarfieldMergeOperator.Linear, 3u, 0.5019608f, StarfieldBlender0Intensity, 0x3Bu, 0.33f, 0.44f, 2),
+                new StarfieldMaterialSlot(null, 0xFFBF4080u),
+                0xFFBF4080u,
+                new Vector4(1f, 1f, 0f, 0.25f),
+                false),
+            new StarfieldDrawBlender(
+                new StarfieldMergeBlenderInput(StarfieldMergeOperator.Additive, 1u, 1f, 1f, 0x3Bu, 0f, 0f, 0),
+                default,
+                0xFFFFFFFFu,
+                new Vector4(1f, 1f, 0f, 0f),
+                true)
+        ];
+        return new StarfieldLayerStackDraw(
+            3,
+            layers,
+            blenders,
+            ["absent-color: game constant (black on a texture set)", "linear-merge: loaded-texture view Inferred"]);
+    }
+
+    /// <summary>
+    ///     Three submeshes: the stack under constant Multiply (its vertex holding raw COLOR with alpha 0x40), a refused
+    ///     stack with no record, and the same stack under vertex Multiply.
+    /// </summary>
+    private static ReferenceDecodedMeshPayload12 CreateStarfieldLayerStackPayload(StarfieldLayerStackDraw draw)
+    {
+        var source = Assert.Single(CreatePayload().Submeshes);
+        var vertices = (GpuMeshUploader.GpuVertex[])source.Vertices.Clone();
+        vertices[0].VertexColorRgba = 0x401E140Au;
+        var stack = source with
+        {
+            Vertices = vertices,
+            DiffuseTexturePath = @"materials\test\stack.mat",
+            StarfieldMaterialColor = new StarfieldMaterialColorRenderState(
+                StarfieldMaterialColorRenderMode.ConstantMultiply,
+                new Vector4(13f / 255f, 55f / 255f, 133f / 255f, 1f)),
+            StarfieldLayers = draw
+        };
+        return new ReferenceDecodedMeshPayload12(
+        [
+            stack,
+            source with { StarfieldLayerRefusal = "no-vertex-colors: test" },
+            stack with
+            {
+                StarfieldMaterialColor = new StarfieldMaterialColorRenderState(
+                    StarfieldMaterialColorRenderMode.VertexMultiply,
+                    Vector4.Zero)
+            }
+        ]);
+    }
+
+    private static ReferenceDecodedMeshPayload12 CreateSingleStarfieldLayerStackPayload()
+    {
+        var payload = CreateStarfieldLayerStackPayload(CreateStarfieldThreeLayerDraw());
+        return payload with { Submeshes = [payload.Submeshes[0]] };
+    }
+
+    // Field by field: StarfieldLayerStackDraw is a record class whose lists compare by reference.
+    private static void AssertStarfieldLayerStackEqual(StarfieldLayerStackDraw expected, StarfieldLayerStackDraw? actual)
+    {
+        Assert.NotNull(actual);
+        Assert.NotSame(expected, actual);
+        Assert.Equal(expected.DrawnCount, actual.DrawnCount);
+        Assert.Equal(expected.Layers.Count, actual.Layers.Count);
+        for (var i = 0; i < expected.Layers.Count; i++)
+        {
+            var e = expected.Layers[i];
+            var a = actual.Layers[i];
+            Assert.Equal(e.Color.TexturePath, a.Color.TexturePath);
+            Assert.Equal(e.Color.ReplacementRgba, a.Color.ReplacementRgba);
+            Assert.Equal(e.Normal.TexturePath, a.Normal.TexturePath);
+            Assert.Equal(e.Normal.ReplacementRgba, a.Normal.ReplacementRgba);
+            Assert.Equal(e.TintLerp, a.TintLerp);
+            Assert.Equal(e.TintFromVertex, a.TintFromVertex);
+            Assert.Equal(e.TintRgba8, a.TintRgba8);
+            Assert.Equal(e.NormalIntensity, a.NormalIntensity);
+            Assert.Equal(e.UvTransform, a.UvTransform);
+            Assert.Equal(e.Clamp, a.Clamp);
+            Assert.Equal(e.ColorConstant, a.ColorConstant);
+            Assert.Equal(e.NormalConstant, a.NormalConstant);
+            // A member added to the record later and left out of the cache fails here.
+            Assert.Equal(e, a);
+        }
+
+        Assert.Equal(expected.Blenders.Count, actual.Blenders.Count);
+        for (var i = 0; i < expected.Blenders.Count; i++)
+        {
+            var e = expected.Blenders[i];
+            var a = actual.Blenders[i];
+            Assert.Equal(e.Input.Operator, a.Input.Operator);
+            Assert.Equal(e.Input.Flags, a.Input.Flags);
+            Assert.Equal(e.Input.Mask, a.Input.Mask);
+            Assert.Equal(e.Input.Intensity, a.Input.Intensity);
+            Assert.Equal(e.Input.Channels, a.Input.Channels);
+            Assert.Equal(e.Input.Position, a.Input.Position);
+            Assert.Equal(e.Input.Contrast, a.Input.Contrast);
+            Assert.Equal(e.Input.VertexChannel, a.Input.VertexChannel);
+            Assert.Equal(e.Mask.TexturePath, a.Mask.TexturePath);
+            Assert.Equal(e.Mask.ReplacementRgba, a.Mask.ReplacementRgba);
+            Assert.Equal(e.MaskConstant, a.MaskConstant);
+            Assert.Equal(e.UvTransform, a.UvTransform);
+            Assert.Equal(e.Clamp, a.Clamp);
+            Assert.Equal(e, a);
+        }
+
+        Assert.Equal(expected.Notes, actual.Notes);
     }
 
     private static MeshArchiveLookupMetadata CreateMetadata(

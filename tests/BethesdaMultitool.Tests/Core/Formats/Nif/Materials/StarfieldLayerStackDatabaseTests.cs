@@ -1,15 +1,16 @@
-using System.Text;
 using BethesdaMultitool.Core.Formats.Nif.Materials;
 using Xunit;
+using static BethesdaMultitool.Tests.Core.Formats.Nif.Materials.StarfieldCdbFixture;
 
 namespace BethesdaMultitool.Tests.Core.Formats.Nif.Materials;
 
 /// <summary>
 ///     Pins <see cref="StarfieldMaterialDatabase.ResolveLayerStack" /> and
-///     <see cref="StarfieldMaterialDatabase.BuildLayerStackCensus" /> (SF-LAYERS R1 to R3) on synthetic compiled
-///     databases. The builder is this class's own (review finding D7): canonical type roots under
-///     <c>materials\layered\root</c>, then roots, layers, layer materials, texture sets, UV streams and blenders, with
-///     every component in packed OBJT or indexed DIFF form.
+///     <see cref="StarfieldMaterialDatabase.BuildLayerStackCensus" /> (SF-LAYERS R1 to R3, and the members SF-LAYERS
+///     Part B adds) on synthetic compiled databases. The builder is <see cref="StarfieldCdbFixture" /> (review finding
+///     D7; moved out of this class for Part B's test 47): canonical type roots under <c>materials\layered\root</c>,
+///     then roots, layers, layer materials, texture sets, UV streams and blenders, with every component in packed OBJT
+///     or indexed DIFF form.
 /// </summary>
 public sealed class StarfieldLayerStackDatabaseTests
 {
@@ -24,7 +25,7 @@ public sealed class StarfieldLayerStackDatabaseTests
     [InlineData(true)]
     public void ResolveLayerStack_ReadsLayersInSlotOrderAndBlenderJForLayerJPlusOne(bool diff)
     {
-        var fixture = new CdbFixture();
+        var fixture = new StarfieldCdbFixture();
         var root = fixture.AddRoot(MaterialPath, 3);
         var first = fixture.AddBlender(root, 0);
         var second = fixture.AddBlender(root, 1);
@@ -54,7 +55,7 @@ public sealed class StarfieldLayerStackDatabaseTests
     [InlineData(true)]
     public void ResolveLayerStack_KeepsRawBlenderValuesWithPresence(bool diff)
     {
-        var fixture = new CdbFixture();
+        var fixture = new StarfieldCdbFixture();
         var root = fixture.AddRoot(MaterialPath, 3);
         var first = fixture.AddBlender(root, 0);
         fixture.Add(Float(first, 2, 0.25f));
@@ -63,7 +64,7 @@ public sealed class StarfieldLayerStackDatabaseTests
         fixture.Add(Bool(first, 5, false));
         fixture.Add(StringValue(first, "BSMaterial::MRTextureFile", @"Data\Textures\Test\blend_mask.dds"));
         fixture.Add(StringValue(first, "BSMaterial::ColorChannelTypeComponent", "Blue"));
-        var baseBlender = fixture.Object(CdbFixture.BlendersRoot);
+        var baseBlender = fixture.Object(StarfieldCdbFixture.BlendersRoot);
         fixture.Add(Float(baseBlender, 2, 0.1f));
         fixture.Add(Float(baseBlender, 3, 0.2f));
         var derived = fixture.AddBlender(root, 1, baseBlender);
@@ -95,7 +96,7 @@ public sealed class StarfieldLayerStackDatabaseTests
     [InlineData(true)]
     public void ResolveLayerStack_MapsTheModeStringToTheEngineOrdinal(bool diff)
     {
-        var fixture = new CdbFixture();
+        var fixture = new StarfieldCdbFixture();
         var root = fixture.AddRoot(MaterialPath, 6);
         string?[] modes = ["PositionContrast", "skin", "Height", null, "Wave"];
         for (var slot = 0; slot < modes.Length; slot++)
@@ -140,7 +141,7 @@ public sealed class StarfieldLayerStackDatabaseTests
     [Fact]
     public void ResolveLayerStack_CapsDrawnLayersAtFiveAndRecordsSix()
     {
-        var fixture = new CdbFixture();
+        var fixture = new StarfieldCdbFixture();
         var root = fixture.AddRoot(MaterialPath, 6);
         for (var slot = 0; slot < 5; slot++)
         {
@@ -160,7 +161,7 @@ public sealed class StarfieldLayerStackDatabaseTests
     [Fact]
     public void ResolveLayerStack_RecordsAMissingBlenderSlot()
     {
-        var fixture = new CdbFixture();
+        var fixture = new StarfieldCdbFixture();
         var root = fixture.AddRoot(MaterialPath, 3);
         var second = fixture.AddBlender(root, 1);
 
@@ -176,7 +177,7 @@ public sealed class StarfieldLayerStackDatabaseTests
     [Fact]
     public void ResolveLayerStack_StopsAtALayerGap()
     {
-        var fixture = new CdbFixture();
+        var fixture = new StarfieldCdbFixture();
         var root = fixture.AddRoot(MaterialPath, 2);
         fixture.AddLayer(root, 3);
 
@@ -195,9 +196,9 @@ public sealed class StarfieldLayerStackDatabaseTests
     [InlineData(true)]
     public void ResolveLayerStack_ResolvesEachLayersUvStream(bool diff)
     {
-        var fixture = new CdbFixture();
+        var fixture = new StarfieldCdbFixture();
         var root = fixture.AddRoot(MaterialPath, 2);
-        var stream = fixture.Object(CdbFixture.UvStreamsRoot);
+        var stream = fixture.Object(StarfieldCdbFixture.UvStreamsRoot);
         fixture.Add(Id(fixture.Layers[(root, 1)], 0, "BSMaterial::UVStreamID", stream));
         fixture.Add(StringValue(stream, "BSMaterial::Channel", "Two"));
         fixture.AddBlender(root, 0);
@@ -214,9 +215,9 @@ public sealed class StarfieldLayerStackDatabaseTests
     [Fact]
     public void ResolveLayerStack_FailsClosedOnAMistypedLayer()
     {
-        var fixture = new CdbFixture();
+        var fixture = new StarfieldCdbFixture();
         var root = fixture.AddRoot(MaterialPath, 1);
-        fixture.AddLayer(root, 1, CdbFixture.MaterialsRoot);
+        fixture.AddLayer(root, 1, StarfieldCdbFixture.MaterialsRoot);
 
         var stack = fixture.Parse(false).ResolveLayerStack(MaterialPath);
 
@@ -227,7 +228,7 @@ public sealed class StarfieldLayerStackDatabaseTests
     [Fact]
     public void ResolveLayerStack_UnknownPathIsUnresolvedWithoutIssues()
     {
-        var fixture = new CdbFixture();
+        var fixture = new StarfieldCdbFixture();
         fixture.AddRoot(MaterialPath, 2);
 
         var stack = fixture.Parse(false).ResolveLayerStack(@"materials\test\absent.mat");
@@ -246,7 +247,7 @@ public sealed class StarfieldLayerStackDatabaseTests
     [InlineData(true)]
     public void ParamBoolSlotZero_StillMeansVertexTintOnLayerMaterialsAndTwoSidedOnRoots(bool diff)
     {
-        var fixture = new CdbFixture();
+        var fixture = new StarfieldCdbFixture();
         var root = fixture.AddRoot(MaterialPath, 2);
         fixture.Add(Bool(root, 0, true));
         fixture.Add(Bool(fixture.Materials[(root, 1)], 0, true));
@@ -272,7 +273,7 @@ public sealed class StarfieldLayerStackDatabaseTests
     [InlineData(true)]
     public void ResolveBaseColorPolicy_IsUnchangedByTheRefactor(bool diff)
     {
-        var fixture = new CdbFixture();
+        var fixture = new StarfieldCdbFixture();
         var root = fixture.AddRoot(MaterialPath, 2);
         fixture.Add(StringValue(
             fixture.Materials[(root, 1)], "BSMaterial::MaterialOverrideColorTypeComponent", "Multiply"));
@@ -299,7 +300,7 @@ public sealed class StarfieldLayerStackDatabaseTests
     [Fact]
     public void BuildLayerStackCensus_CountsTheFixture()
     {
-        var fixture = new CdbFixture();
+        var fixture = new StarfieldCdbFixture();
         var two = fixture.AddRoot(@"materials\test\two.mat", 2);
         var contrast = fixture.AddBlender(two, 0);
         fixture.Add(StringValue(contrast, "BSMaterial::BlendModeComponent", "PositionContrast"));
@@ -314,8 +315,8 @@ public sealed class StarfieldLayerStackDatabaseTests
         fixture.Add(new Component(linear, 0, "BSMaterial::BlendParamFloat", F32(1f), Concat(U16(0), F32(1f), U16(0xFFFF))));
         // The root blender object's own component, and a referenced blender rooted at materials.mat, not blenders.mat
         // (on the single-layer root, so no multi-layer count moves; its mode is unauthored).
-        fixture.Add(Float(CdbFixture.BlendersRoot, 0, 0.25f));
-        fixture.AddBlender(one, 0, CdbFixture.MaterialsRoot);
+        fixture.Add(Float(StarfieldCdbFixture.BlendersRoot, 0, 0.25f));
+        fixture.AddBlender(one, 0, StarfieldCdbFixture.MaterialsRoot);
 
         var census = fixture.Parse(false).BuildLayerStackCensus();
 
@@ -348,9 +349,9 @@ public sealed class StarfieldLayerStackDatabaseTests
     [Fact]
     public void BuildLayerStackCensus_CountsAnUnresolvedPositionContrastFloatApart()
     {
-        var fixture = new CdbFixture();
+        var fixture = new StarfieldCdbFixture();
         var two = fixture.AddRoot(@"materials\test\two.mat", 2);
-        var baseBlender = fixture.Object(CdbFixture.BlendersRoot);
+        var baseBlender = fixture.Object(StarfieldCdbFixture.BlendersRoot);
         fixture.Add(StringValue(baseBlender, "BSMaterial::BlendModeComponent", "PositionContrast"));
         fixture.Add(Float(baseBlender, 2, 0.4f));
         fixture.Add(Float(baseBlender, 3, 0.6f));
@@ -376,9 +377,9 @@ public sealed class StarfieldLayerStackDatabaseTests
     [InlineData(true)]
     public void ResolveLayerStack_TruncatedFloatOverAValidBaseIsUnresolved(bool diff)
     {
-        var fixture = new CdbFixture();
+        var fixture = new StarfieldCdbFixture();
         var root = fixture.AddRoot(MaterialPath, 2);
-        var baseBlender = fixture.Object(CdbFixture.BlendersRoot);
+        var baseBlender = fixture.Object(StarfieldCdbFixture.BlendersRoot);
         fixture.Add(Float(baseBlender, 2, 0.1f));
         fixture.Add(Float(baseBlender, 3, 0.2f));
         var middle = fixture.Object(baseBlender);
@@ -407,9 +408,9 @@ public sealed class StarfieldLayerStackDatabaseTests
     [InlineData(true)]
     public void ResolveLayerStack_TruncatedBoolOverAValidBaseIsUnresolved(bool diff)
     {
-        var fixture = new CdbFixture();
+        var fixture = new StarfieldCdbFixture();
         var root = fixture.AddRoot(MaterialPath, 2);
-        var baseBlender = fixture.Object(CdbFixture.BlendersRoot);
+        var baseBlender = fixture.Object(StarfieldCdbFixture.BlendersRoot);
         fixture.Add(Bool(baseBlender, 1, true));
         fixture.Add(Bool(baseBlender, 5, false));
         var middle = fixture.Object(baseBlender);
@@ -439,9 +440,9 @@ public sealed class StarfieldLayerStackDatabaseTests
     [InlineData(true)]
     public void ResolveLayerStack_AnUnauthoredSlotInheritsTheBaseValue(bool diff)
     {
-        var fixture = new CdbFixture();
+        var fixture = new StarfieldCdbFixture();
         var root = fixture.AddRoot(MaterialPath, 2);
-        var baseBlender = fixture.Object(CdbFixture.BlendersRoot);
+        var baseBlender = fixture.Object(StarfieldCdbFixture.BlendersRoot);
         fixture.Add(Float(baseBlender, 2, 0.1f));
         fixture.Add(Bool(baseBlender, 1, true));
         var linked = fixture.AddBlender(root, 0, baseBlender);
@@ -468,9 +469,9 @@ public sealed class StarfieldLayerStackDatabaseTests
     [InlineData(true)]
     public void ResolveLayerStack_AValidChildOverAMalformedBaseIsValid(bool diff)
     {
-        var fixture = new CdbFixture();
+        var fixture = new StarfieldCdbFixture();
         var root = fixture.AddRoot(MaterialPath, 2);
-        var baseBlender = fixture.Object(CdbFixture.BlendersRoot);
+        var baseBlender = fixture.Object(StarfieldCdbFixture.BlendersRoot);
         fixture.Add(TruncatedFloat(baseBlender, 2, 0.1f));
         fixture.Add(TruncatedBool(baseBlender, 1));
         var linked = fixture.AddBlender(root, 0, baseBlender);
@@ -498,7 +499,7 @@ public sealed class StarfieldLayerStackDatabaseTests
     [InlineData(true)]
     public void ResolveLayerStack_TheLaterComponentOfTheSameOwnerAndSlotWins(bool diff)
     {
-        var fixture = new CdbFixture();
+        var fixture = new StarfieldCdbFixture();
         var root = fixture.AddRoot(MaterialPath, 3);
         var repaired = fixture.AddBlender(root, 0);
         fixture.Add(TruncatedFloat(repaired, 2, 0.5f));
@@ -531,7 +532,7 @@ public sealed class StarfieldLayerStackDatabaseTests
     [InlineData(true)]
     public void ResolveLayerStack_TheLaterBoolComponentOfTheSameOwnerAndSlotWins(bool diff)
     {
-        var fixture = new CdbFixture();
+        var fixture = new StarfieldCdbFixture();
         var root = fixture.AddRoot(MaterialPath, 3);
         var repaired = fixture.AddBlender(root, 0);
         fixture.Add(TruncatedBool(repaired, 1));
@@ -563,9 +564,9 @@ public sealed class StarfieldLayerStackDatabaseTests
     [Fact]
     public void ResolveLayerStack_AFieldlessDiffLeavesTheBaseValueInForce()
     {
-        var fixture = new CdbFixture();
+        var fixture = new StarfieldCdbFixture();
         var root = fixture.AddRoot(MaterialPath, 2);
-        var baseBlender = fixture.Object(CdbFixture.BlendersRoot);
+        var baseBlender = fixture.Object(StarfieldCdbFixture.BlendersRoot);
         fixture.Add(Float(baseBlender, 2, 0.1f));
         fixture.Add(Bool(baseBlender, 1, true));
         var middle = fixture.Object(baseBlender);
@@ -595,9 +596,9 @@ public sealed class StarfieldLayerStackDatabaseTests
     [Fact]
     public void ResolveLayerStack_ADiffNamingAnotherFieldIsUnresolved()
     {
-        var fixture = new CdbFixture();
+        var fixture = new StarfieldCdbFixture();
         var root = fixture.AddRoot(MaterialPath, 2);
-        var baseBlender = fixture.Object(CdbFixture.BlendersRoot);
+        var baseBlender = fixture.Object(StarfieldCdbFixture.BlendersRoot);
         fixture.Add(Float(baseBlender, 2, 0.1f));
         fixture.Add(Bool(baseBlender, 1, true));
         var middle = fixture.Object(baseBlender);
@@ -631,9 +632,9 @@ public sealed class StarfieldLayerStackDatabaseTests
     [Fact]
     public void ResolveLayerStack_APackedFloatOpeningWithTheTerminatorIsUnresolved()
     {
-        var fixture = new CdbFixture();
+        var fixture = new StarfieldCdbFixture();
         var root = fixture.AddRoot(MaterialPath, 2);
-        var baseBlender = fixture.Object(CdbFixture.BlendersRoot);
+        var baseBlender = fixture.Object(StarfieldCdbFixture.BlendersRoot);
         fixture.Add(Float(baseBlender, 2, 0.1f));
         var middle = fixture.Object(baseBlender);
         fixture.Add(new Component(middle, 2, "BSMaterial::MaterialParamFloat", [0xFF, 0xFF], []));
@@ -650,14 +651,372 @@ public sealed class StarfieldLayerStackDatabaseTests
         Assert.False(stack.IsResolved);
     }
 
-    private static Component Id(uint owner, uint slot, string className, uint value)
+    /// <summary>
+    ///     Part B (B11, B16): each layer's TextureSet MaterialParamFloat 0 as authored, with presence, and whether its
+    ///     material has a texture set. Layer 1 authors 1.5 (kept raw: the map clamps), layer 0 nothing (null), layer 2
+    ///     has a material without a texture set (null, HasTextureSet false). Near misses: a reader that clamped would
+    ///     give 1; a reader that read float 0 from the layer material instead of its texture set would give null for
+    ///     layer 1; a texture-set test on the material id would call layer 2's set present.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ResolveLayerStack_ReadsTheNormalIntensityWithPresence(bool diff)
     {
-        return new Component(owner, slot, className, U32(value), Concat(U16(0), U16(0), U32(value)));
+        var fixture = new StarfieldCdbFixture();
+        var root = fixture.AddRoot(MaterialPath, 2);
+        fixture.Add(Float(fixture.TextureSets[(root, 1)], 0, 1.5f));
+        var bare = fixture.Object(StarfieldCdbFixture.LayersRoot);
+        fixture.Add(Id(root, 2, "BSMaterial::LayerID", bare));
+        fixture.Add(Id(bare, 0, "BSMaterial::MaterialID", fixture.Object(StarfieldCdbFixture.MaterialsRoot)));
+        fixture.AddBlender(root, 0);
+        fixture.AddBlender(root, 1);
+
+        var stack = fixture.Parse(diff).ResolveLayerStack(MaterialPath);
+
+        Assert.True(stack.IsResolved);
+        Assert.Empty(stack.Issues);
+        Assert.Equal(3, stack.Layers.Count);
+        Assert.Null(stack.Layers[0].NormalIntensity);
+        Assert.True(stack.Layers[0].HasTextureSet);
+        Assert.Equal(1.5f, stack.Layers[1].NormalIntensity);
+        Assert.True(stack.Layers[1].HasTextureSet);
+        Assert.Null(stack.Layers[2].NormalIntensity);
+        Assert.False(stack.Layers[2].HasTextureSet);
     }
 
-    private static Component StringValue(uint owner, string className, string value, uint slot = 0)
+    /// <summary>
+    ///     B11: an unreadable nearest normal-intensity component over a valid base value is unresolved: null, a
+    ///     <c>malformed:</c> issue naming the layer, the texture set and the holder, and IsResolved false. Near miss: a
+    ///     reader that skipped the unreadable component would return the base's 0.5 with no issue.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ResolveLayerStack_AnUnreadableNormalIntensityIsMalformed(bool diff)
     {
-        return new Component(owner, slot, className, Str(value), Concat(U16(0), Str(value), U16(0xFFFF)));
+        var fixture = new StarfieldCdbFixture();
+        var root = fixture.AddRoot(MaterialPath, 1);
+        var baseSet = fixture.Object(StarfieldCdbFixture.TextureSetsRoot);
+        fixture.Add(Float(baseSet, 0, 0.5f));
+        var textureSet = fixture.Object(baseSet);
+        fixture.Add(TruncatedFloat(textureSet, 0, 0.25f));
+        var layer = fixture.Object(StarfieldCdbFixture.LayersRoot);
+        var material = fixture.Object(StarfieldCdbFixture.MaterialsRoot);
+        fixture.Add(Id(root, 1, "BSMaterial::LayerID", layer));
+        fixture.Add(Id(layer, 0, "BSMaterial::MaterialID", material));
+        fixture.Add(Id(material, 0, "BSMaterial::TextureSetID", textureSet));
+        fixture.AddBlender(root, 0);
+
+        var stack = fixture.Parse(diff).ResolveLayerStack(MaterialPath);
+
+        Assert.Null(stack.Layers[1].NormalIntensity);
+        Assert.Equal(
+            $"malformed: layer 1 (object {layer}) texture set {textureSet} BSMaterial::MaterialParamFloat 0 is " +
+            $"unresolved: the nearest component, on object {textureSet}, cannot be read",
+            Assert.Single(stack.Issues));
+        Assert.False(stack.IsResolved);
+    }
+
+    /// <summary>
+    ///     B2: BlenderSlotMask holds the root's effective BlenderID slots 0..3, whatever the layer count. A two-layer
+    ///     root whose only blender sits in slot 3 gives 0b1000 (and a slot-4 blender is not in it). Near misses: a mask
+    ///     over the Blenders list (slots below L - 1) would give 0; one without the 0..3 bound would give 0b11000.
+    /// </summary>
+    [Fact]
+    public void ResolveLayerStack_SetsTheBlenderSlotMaskFromTheEffectiveSlots()
+    {
+        var fixture = new StarfieldCdbFixture();
+        var root = fixture.AddRoot(MaterialPath, 2);
+        fixture.AddBlender(root, 3);
+        fixture.AddBlender(root, 4);
+
+        var stack = fixture.Parse(false).ResolveLayerStack(MaterialPath);
+
+        Assert.Equal(0b1000, stack.BlenderSlotMask);
+        Assert.Null(Assert.Single(stack.Blenders));
+    }
+
+    /// <summary>
+    ///     B1 c: the root's ShaderModel and ShaderRoute, as authored, and their constructor defaults (BaseMaterial,
+    ///     Deferred) when no object of the chain authors them. Near misses: an unauthored model read as null (it is
+    ///     BaseMaterial, which B1 c's second text names); the route of the layer instead of the root.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ResolveLayerStack_ReadsTheShaderModelAndRoute(bool diff)
+    {
+        var fixture = new StarfieldCdbFixture();
+        var authored = fixture.AddRoot(MaterialPath, 2);
+        fixture.Add(StringValue(authored, "BSMaterial::ShaderModelComponent", "3LayerStandard"));
+        fixture.Add(StringValue(authored, "BSMaterial::ShaderRouteComponent", "Effect"));
+        fixture.AddRoot(@"materials\test\plain.mat", 2);
+        var db = fixture.Parse(diff);
+
+        var stack = db.ResolveLayerStack(MaterialPath);
+        var plain = db.ResolveLayerStack(@"materials\test\plain.mat");
+
+        Assert.Equal("3LayerStandard", stack.ShaderModel);
+        Assert.Equal(StarfieldMaterialShaderRoute.Effect, stack.ShaderRoute);
+        Assert.Equal("BaseMaterial", plain.ShaderModel);
+        Assert.Equal(StarfieldMaterialShaderRoute.Deferred, plain.ShaderRoute);
+        Assert.Null(StarfieldLayerStack.Unresolved.ShaderModel);
+    }
+
+    /// <summary>
+    ///     B1 j's predicate (owner choice 5, provisional): an enabled blender-mask replacement whose R is authored on a
+    ///     parent and whose B is authored nowhere is named (<c>blender 0 mask</c>) and packs the Blenders root's (1, 1,
+    ///     1, 1) for its unset components; the same replacement with R and B authored is not named; the same
+    ///     replacement under a mask path is not named (the slot does not resolve to it). DIFF only: the packed form
+    ///     always authors all four components. Near misses (asserted): R and B authored gives an empty list; removing
+    ///     the path names the slot (the first root); the TextureSets slot-0 default would pack 0xFF000040.
+    /// </summary>
+    [Fact]
+    public void ResolveLayerStack_NamesTheReplacementSlotsWithUnsetComponents()
+    {
+        var fixture = new StarfieldCdbFixture();
+        var partial = fixture.AddRoot(MaterialPath, 2);
+        var partialParent = fixture.Object(StarfieldCdbFixture.BlendersRoot);
+        fixture.Add(Replacement(partialParent, 0, true, r: 0.25f));
+        fixture.AddBlender(partial, 0, partialParent);
+
+        var whole = fixture.AddRoot(@"materials\test\whole.mat", 2);
+        var wholeParent = fixture.Object(StarfieldCdbFixture.BlendersRoot);
+        fixture.Add(Replacement(wholeParent, 0, true, r: 0.25f, b: 0.5f));
+        fixture.AddBlender(whole, 0, wholeParent);
+
+        var pathed = fixture.AddRoot(@"materials\test\pathed.mat", 2);
+        var pathedParent = fixture.Object(StarfieldCdbFixture.BlendersRoot);
+        fixture.Add(Replacement(pathedParent, 0, true, r: 0.25f));
+        var pathedBlender = fixture.AddBlender(pathed, 0, pathedParent);
+        fixture.Add(StringValue(pathedBlender, "BSMaterial::MRTextureFile", @"Data\Textures\Test\mask.dds"));
+        var db = fixture.Parse(true);
+
+        var partialStack = db.ResolveLayerStack(MaterialPath);
+        var wholeStack = db.ResolveLayerStack(@"materials\test\whole.mat");
+        var pathedStack = db.ResolveLayerStack(@"materials\test\pathed.mat");
+
+        Assert.Equal(["blender 0 mask"], partialStack.DefaultedReplacementSlots);
+        Assert.Equal(0xFFFFFF40u, partialStack.Blenders[0]!.Mask.ReplacementRgba);
+        Assert.NotEqual(0xFF000040u, partialStack.Blenders[0]!.Mask.ReplacementRgba);
+        Assert.Empty(wholeStack.DefaultedReplacementSlots);
+        Assert.Empty(pathedStack.DefaultedReplacementSlots);
+        Assert.Equal(@"Data\Textures\Test\mask.dds", pathedStack.Blenders[0]!.Mask.TexturePath);
+        Assert.True(partialStack.IsResolved);
+        Assert.Empty(partialStack.Issues);
+    }
+
+    /// <summary>
+    ///     B8 and B16: an enabled replacement with no components set packs the Blenders root's 0xFFFFFFFF on a blender
+    ///     mask while a texture set's slot 0 keeps the TextureSets root's 0xFF000000; both slots are named. DIFF only (an
+    ///     Enabled-only replacement). Near miss (asserted): one default table for both would give the mask 0xFF000000.
+    /// </summary>
+    [Fact]
+    public void ResolveLayerStack_TheBlenderMaskDefaultIsWhiteAndTheColorDefaultBlack()
+    {
+        var fixture = new StarfieldCdbFixture();
+        var root = fixture.AddRoot(MaterialPath, 1);
+        fixture.AddLayer(root, 1, colorPath: false);
+        fixture.Add(Replacement(fixture.TextureSets[(root, 1)], 0, true));
+        var blender = fixture.AddBlender(root, 0);
+        fixture.Add(Replacement(blender, 0, true));
+
+        var stack = fixture.Parse(true).ResolveLayerStack(MaterialPath);
+
+        Assert.Equal(StarfieldMaterialDatabase.BlenderMaskReplacementDefaultRgba, stack.Blenders[0]!.Mask.ReplacementRgba);
+        Assert.Equal(0xFFFFFFFFu, stack.Blenders[0]!.Mask.ReplacementRgba);
+        Assert.NotEqual(0xFF000000u, stack.Blenders[0]!.Mask.ReplacementRgba);
+        Assert.Equal(0xFF000000u, stack.Layers[1].Color.ReplacementRgba);
+        Assert.Equal(["layer 1 color", "blender 0 mask"], stack.DefaultedReplacementSlots);
+    }
+
+    /// <summary>
+    ///     F13 and F20: a replacement red of float32 0x3E818182 (0.25294119119644165) is 64.5 after x 255 in float32,
+    ///     and the word rounds it half to even: byte 0 is 64, on a layer's color slot and on a blender mask alike. Near
+    ///     miss (asserted): rounding half up gives 65.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ResolveLayerStack_AReplacementTieRoundsHalfToEven(bool diff)
+    {
+        var red = BitConverter.Int32BitsToSingle(0x3E818182);
+        var fixture = new StarfieldCdbFixture();
+        var root = fixture.AddRoot(MaterialPath, 1);
+        fixture.AddLayer(root, 1, colorPath: false);
+        fixture.Add(Replacement(fixture.TextureSets[(root, 1)], 0, true, red, 1f, 1f, 1f));
+        var blender = fixture.AddBlender(root, 0);
+        fixture.Add(Replacement(blender, 0, true, red, 1f, 1f, 1f));
+
+        var stack = fixture.Parse(diff).ResolveLayerStack(MaterialPath);
+
+        Assert.True(stack.Layers[1].Color.ReplacementRgba.HasValue);
+        Assert.True(stack.Blenders[0]!.Mask.ReplacementRgba.HasValue);
+        var colorRed = stack.Layers[1].Color.ReplacementRgba.GetValueOrDefault() & 0xFF;
+        var maskRed = stack.Blenders[0]!.Mask.ReplacementRgba.GetValueOrDefault() & 0xFF;
+        Assert.Equal(64u, colorRed);
+        Assert.NotEqual(65u, colorRed);
+        Assert.Equal(64u, maskRed);
+        Assert.Empty(stack.DefaultedReplacementSlots);
+    }
+
+    /// <summary>
+    ///     B9 and B16 (F20): a normal replacement (0.7, 0.3, 1, 1) packs to R8G8_SNORM from the RESOLVED floats:
+    ///     trunc(127 x 0.4) = 50 and trunc(127 x -0.4) = -50, so the word is 0xCE32; a layer whose normal has a path
+    ///     carries none. Near miss (asserted): truncating from the packed byte (0.3 packs to 76, and 76 / 255 gives
+    ///     trunc(127 x -0.404) = -51).
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ResolveLayerStack_TruncatesTheNormalReplacementToSnorm(bool diff)
+    {
+        var fixture = new StarfieldCdbFixture();
+        var root = fixture.AddRoot(MaterialPath, 1);
+        fixture.AddLayer(root, 1, normalPath: false);
+        fixture.Add(Replacement(fixture.TextureSets[(root, 1)], 1, true, 0.7f, 0.3f, 1f, 1f));
+        fixture.AddBlender(root, 0);
+
+        var stack = fixture.Parse(diff).ResolveLayerStack(MaterialPath);
+
+        var stored = stack.Layers[1].NormalReplacementSnorm;
+        Assert.True(stored.HasValue);
+        var snorm = stored.GetValueOrDefault();
+        var x = unchecked((sbyte)(byte)(snorm & 0xFF));
+        var y = unchecked((sbyte)(byte)(snorm >> 8));
+        Assert.Equal((ushort)0xCE32, snorm);
+        Assert.Equal(50, x);
+        Assert.Equal(-50, y);
+        Assert.NotEqual(-51, y);
+        Assert.Null(stack.Layers[0].NormalReplacementSnorm);
+        Assert.Null(stack.Layers[1].Color.ReplacementRgba);
+    }
+
+    /// <summary>
+    ///     B1 d: UvAnimatedLayerMask has bit i when ResolveLayerUvAnimation resolves a loop for layer i with a nonzero
+    ///     velocity. A controller mapping <c>UVOffset2</c> (layer 1) to a linear loop moving 0.2 a second gives 0b10.
+    ///     Near miss (asserted): the same loop with zero velocity resolves (IsResolved true) and gives 0. Packed form
+    ///     only (the controller fixture is the packed one Part A's controller tests use).
+    /// </summary>
+    [Fact]
+    public void ResolveLayerStack_MarksTheLayersWithAMovingUvLoop()
+    {
+        var fixture = new StarfieldCdbFixture();
+        AddControllerClasses(fixture);
+        var moving = fixture.AddRoot(MaterialPath, 2);
+        fixture.AddBlender(moving, 0);
+        fixture.Add(UvOffsetController(moving, "UVOffset2", 1f, 0f));
+        var still = fixture.AddRoot(@"materials\test\still.mat", 2);
+        fixture.AddBlender(still, 0);
+        fixture.Add(UvOffsetController(still, "UVOffset2", 0.5f, 0.5f));
+        var db = fixture.Parse(false);
+
+        var movingStack = db.ResolveLayerStack(MaterialPath);
+        var stillStack = db.ResolveLayerStack(@"materials\test\still.mat");
+
+        Assert.Equal(0b10, movingStack.UvAnimatedLayerMask);
+        Assert.True(db.ResolveLayerUvAnimation(@"materials\test\still.mat", 1).IsResolved);
+        Assert.Equal(0, stillStack.UvAnimatedLayerMask);
+        Assert.True(movingStack.IsResolved);
+    }
+
+    /// <summary>
+    ///     B22: the directory reader keeps a MaterialPropertyNode whose Binding moves a mask stream: BlenderUVOffset
+    ///     with LayerIndex 0 on the root gives one target {mask, 0}, no controller addresses it, nothing is unread, no
+    ///     issue, and the component after the directory's nested chunks still pairs (its blend mode reads). Near miss
+    ///     (asserted): a FlowUVOffset node beside it yields no target.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ResolveLayerStack_ReadsTheUvBindingNodesOfTheDirectory(bool diff)
+    {
+        var fixture = new StarfieldCdbFixture();
+        AddDirectoryClasses(fixture);
+        var root = fixture.AddRoot(MaterialPath, 2);
+        fixture.Add(BindingDirectory(root, true, ("MaskOffset", "BlenderUVOffset", 0), ("Flow", "FlowUVOffset", 0)));
+        var blender = fixture.AddBlender(root, 0);
+        fixture.Add(StringValue(blender, "BSMaterial::BlendModeComponent", "Linear"));
+
+        var stack = fixture.Parse(diff).ResolveLayerStack(MaterialPath);
+
+        Assert.Equal([new StarfieldUvBindingTarget(true, 0, "BlenderUVOffset", false)], stack.UvBindings);
+        Assert.False(stack.UvBindingsUnread);
+        Assert.Empty(stack.Issues);
+        Assert.True(stack.IsResolved);
+        Assert.Equal(StarfieldLayerBlendMode.Linear, stack.Blenders[0]!.Mode);
+    }
+
+    /// <summary>
+    ///     B22: a directory the reader cannot read (its Children map chunk is missing) sets UvBindingsUnread, never a
+    ///     <c>malformed:</c> issue, and leaves the stream as it was: the database parses and the next component still
+    ///     pairs. Near misses: a map read that took the next chunk without checking its type and kept the stream where
+    ///     it left it would swallow the BlenderID component's OBJT or DIFF chunk and the database would not parse
+    ///     (Parse asserts a database); a malformed mark would make IsResolved false.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ResolveLayerStack_AnUnreadableDirectoryIsUnreadNeverMalformed(bool diff)
+    {
+        var fixture = new StarfieldCdbFixture();
+        AddDirectoryClasses(fixture);
+        var root = fixture.AddRoot(MaterialPath, 2);
+        fixture.Add(BindingDirectory(root, false, ("MaskOffset", "BlenderUVOffset", 0)));
+        var blender = fixture.AddBlender(root, 0);
+        fixture.Add(StringValue(blender, "BSMaterial::BlendModeComponent", "Linear"));
+
+        var stack = fixture.Parse(diff).ResolveLayerStack(MaterialPath);
+
+        Assert.True(stack.UvBindingsUnread);
+        Assert.Empty(stack.UvBindings);
+        Assert.Empty(stack.Issues);
+        Assert.True(stack.IsResolved);
+        Assert.Equal(StarfieldLayerBlendMode.Linear, stack.Blenders[0]!.Mode);
+    }
+
+    /// <summary>
+    ///     SF-E4 and B6 (test 50 a): MaterialLayerSlotMask has bit k when the effective LayerID slot k (0..4) holds a
+    ///     layer with a nonzero MaterialID. Slots {0: A, 1: B, 2: C} with B lacking a MaterialID give 0b101; B's
+    ///     MaterialID authored only on B's base object gives 0b111. A gap root (slots 0, 1, 3 and 5) gives 0b1011
+    ///     although its list stops at 2 layers, and slot 5 is not counted. Near misses (asserted): Layers.Count is 3 for
+    ///     both first roots (the authored count cannot tell them apart); a mask over the list would give 0b11 for the
+    ///     gap root; a mask without the 0..4 bound 0b101011.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ResolveLayerStack_CountsTheLayerSlotsWithAMaterial(bool diff)
+    {
+        var fixture = new StarfieldCdbFixture();
+        var holed = fixture.AddRoot(MaterialPath, 1);
+        fixture.Add(Id(holed, 1, "BSMaterial::LayerID", fixture.Object(StarfieldCdbFixture.LayersRoot)));
+        fixture.AddLayer(holed, 2);
+
+        var inherited = fixture.AddRoot(@"materials\test\inherited.mat", 1);
+        var layerBase = fixture.Object(StarfieldCdbFixture.LayersRoot);
+        fixture.Add(Id(layerBase, 0, "BSMaterial::MaterialID", fixture.Object(StarfieldCdbFixture.MaterialsRoot)));
+        fixture.Add(Id(inherited, 1, "BSMaterial::LayerID", fixture.Object(layerBase)));
+        fixture.AddLayer(inherited, 2);
+
+        var gapped = fixture.AddRoot(@"materials\test\gapped.mat", 2);
+        fixture.AddLayer(gapped, 3);
+        fixture.AddLayer(gapped, 5);
+        var db = fixture.Parse(diff);
+
+        var holedStack = db.ResolveLayerStack(MaterialPath);
+        var inheritedStack = db.ResolveLayerStack(@"materials\test\inherited.mat");
+        var gappedStack = db.ResolveLayerStack(@"materials\test\gapped.mat");
+
+        Assert.Equal(0b101, holedStack.MaterialLayerSlotMask);
+        Assert.Equal(3, holedStack.Layers.Count);
+        Assert.Equal(0b111, inheritedStack.MaterialLayerSlotMask);
+        Assert.Equal(3, inheritedStack.Layers.Count);
+        Assert.Equal(0b1011, gappedStack.MaterialLayerSlotMask);
+        Assert.Equal(2, gappedStack.Layers.Count);
+        Assert.True(holedStack.IsResolved);
+        Assert.True(inheritedStack.IsResolved);
     }
 
     private static Component Float(uint owner, uint slot, float value)
@@ -703,208 +1062,185 @@ public sealed class StarfieldLayerStackDatabaseTests
         return new Component(owner, slot, className, [], Concat(U16(field), F32(0.9f), U16(0xFFFF)));
     }
 
-    private static byte[] Chunk(string tag, byte[] body)
+    /// <summary>
+    ///     A <c>BSMaterial::TextureReplacement</c>: packed, the Enabled byte and the four floats (only when all four are
+    ///     given); indexed, Enabled (field 0) and the components given, in the Color wrapper (field 1, its Value field 0,
+    ///     the XMFLOAT4 fields 0..3, then the two wrapper terminators), then the terminator.
+    /// </summary>
+    private static Component Replacement(
+        uint owner,
+        uint slot,
+        bool enabled,
+        float? r = null,
+        float? g = null,
+        float? b = null,
+        float? a = null)
     {
-        return Concat(Encoding.ASCII.GetBytes(tag), U32((uint)body.Length), body);
-    }
-
-    private static byte[] Str(string value)
-    {
-        return Concat(U16((ushort)value.Length), Encoding.ASCII.GetBytes(value));
-    }
-
-    private static byte[] F32(float value)
-    {
-        return BitConverter.GetBytes(value);
-    }
-
-    private static byte[] U32(uint value)
-    {
-        return BitConverter.GetBytes(value);
-    }
-
-    private static byte[] U16(ushort value)
-    {
-        return BitConverter.GetBytes(value);
-    }
-
-    private static byte[] Concat(params byte[][] parts)
-    {
-        var result = new List<byte>();
-        foreach (var part in parts)
+        byte[] flag = [enabled ? (byte)1 : (byte)0];
+        byte[] packed = [];
+        if (r is { } pr && g is { } pg && b is { } pb && a is { } pa)
         {
-            result.AddRange(part);
+            packed = Concat(flag, F32(pr), F32(pg), F32(pb), F32(pa));
         }
 
-        return [.. result];
+        var color = new List<byte[]>();
+        float?[] components = [r, g, b, a];
+        for (var index = 0; index < components.Length; index++)
+        {
+            if (components[index] is { } component)
+            {
+                color.Add(Concat(U16((ushort)index), F32(component)));
+            }
+        }
+
+        var diff = new List<byte[]> { U16(0), flag };
+        if (color.Count > 0)
+        {
+            diff.Add(U16(1));
+            diff.Add(U16(0));
+            diff.AddRange(color);
+            diff.Add(U16(0xFFFF));
+            diff.Add(U16(0xFFFF));
+        }
+
+        diff.Add(U16(0xFFFF));
+        return new Component(owner, slot, "BSMaterial::TextureReplacement", packed, Concat([.. diff]));
     }
 
-    private readonly record struct Component(uint Owner, uint Slot, string ClassName, byte[] Packed, byte[] Diff);
+    /// <summary>The controller classes Part A's controller fixture declares (StarfieldMaterialUvAnimationTests).</summary>
+    private static void AddControllerClasses(StarfieldCdbFixture fixture)
+    {
+        fixture.AddClass("BSBind::ControllerComponent", 0, ("upControllers", "Ref"));
+        fixture.AddClass("BSBind::Controllers", 0, ("MappingsA", "List"), ("UseRandomOffset", "Bool"));
+        fixture.AddClass(
+            "BSBind::Controllers::Mapping", 0, ("Address", "BSBind::Address"), ("Controller", "Ref"));
+        fixture.AddClass("BSBind::Address", 0, ("Path", "List"));
+        fixture.AddClass(
+            "BSBind::Float2DCurveController",
+            4,
+            ("Curve", "BSFloat2DCurve"),
+            ("Loop", "Bool"),
+            ("Mask", "String"));
+        fixture.AddClass("BSFloat2DCurve", 0, ("XCurve", "BSFloatCurve"), ("YCurve", "BSFloatCurve"));
+        fixture.AddClass(
+            "BSFloatCurve",
+            0,
+            ("Controls", "List"),
+            ("Type", "String"),
+            ("DefaultValue", "Float"),
+            ("IsSampleInterpolating", "Bool"),
+            ("MaxValue", "Float"),
+            ("MinValue", "Float"),
+            ("MaxInput", "Float"),
+            ("InputDistance", "Float"),
+            ("Edge", "String"));
+        fixture.AddClass("BSFloatCurve::Control", 0, ("Input", "Float"), ("Value", "Float"));
+    }
 
     /// <summary>
-    ///     A compiled-database builder: 21-byte ObjectInfo records, a ComponentInfo table and one payload chunk per
-    ///     component in table order (the database pairs them positionally).
+    ///     A packed <c>BSBind::ControllerComponent</c> on <paramref name="owner" /> with one mapping: address
+    ///     <paramref name="target" />, a looping user Float2DCurveController with period 5 whose X curve holds one point
+    ///     (velocity 0) and whose Y curve runs from <paramref name="yStart" /> at 0 to <paramref name="yEnd" /> at 5. The
+    ///     nested chunks follow in the order the reader takes them: the mapping list, the address path, the controller's
+    ///     USER chunk, then the X and Y control lists.
     /// </summary>
-    private sealed class CdbFixture
+    private static Component UvOffsetController(uint owner, string target, float yStart, float yEnd)
     {
-        internal const uint LayeredMaterialsRoot = 1;
-        internal const uint LayersRoot = 2;
-        internal const uint MaterialsRoot = 3;
-        internal const uint TextureSetsRoot = 4;
-        internal const uint BlendersRoot = 5;
-        internal const uint UvStreamsRoot = 6;
+        return new Component(owner, 0, "BSBind::ControllerComponent", [], [], (type, _) =>
+            new EmittedComponent(
+                Concat(U32(type("BSBind::Controllers")), [0]),
+                [
+                    Chunk("LIST", Concat(
+                        U32(type("BSBind::Controllers::Mapping")),
+                        U32(1),
+                        U32(type("BSBind::Float2DCurveController")))),
+                    Chunk("LIST", Concat(U32(type("String")), U32(1), Str(target))),
+                    Chunk("USER", Concat(
+                        U32(type("BSBind::Float2DCurveController")),
+                        U32(type("BSBind::Float2DCurveController")),
+                        CurveBody(0f, 5f),
+                        CurveBody(0f, 5f),
+                        [1],
+                        Str("X;Y"))),
+                    Chunk("LIST", Concat(U32(type("BSFloatCurve::Control")), U32(1), F32(0f), F32(0.5f))),
+                    Chunk("LIST", Concat(
+                        U32(type("BSFloatCurve::Control")),
+                        U32(2),
+                        F32(0f), F32(yStart),
+                        F32(5f), F32(yEnd)))
+                ]));
+    }
 
-        private static readonly string[] ClassNames =
-        [
-            "BSComponentDB2::DBFileIndex::ObjectInfo",
-            "BSComponentDB2::DBFileIndex::ComponentInfo",
-            "BSMaterial::LayerID",
-            "BSMaterial::BlenderID",
-            "BSMaterial::MaterialID",
-            "BSMaterial::TextureSetID",
-            "BSMaterial::UVStreamID",
-            "BSMaterial::Channel",
-            "BSMaterial::MRTextureFile",
-            "BSMaterial::BlendModeComponent",
-            "BSMaterial::MaterialParamFloat",
-            "BSMaterial::ParamBool",
-            "BSMaterial::BlendParamFloat",
-            "BSMaterial::ColorChannelTypeComponent",
-            "BSMaterial::MaterialOverrideColorTypeComponent"
-        ];
+    /// <summary>One packed BSFloatCurve after its Controls list (a sibling LIST chunk, no inline bytes).</summary>
+    private static byte[] CurveBody(float defaultValue, float period)
+    {
+        return Concat(
+            Str("Linear"),
+            F32(defaultValue),
+            [1],
+            F32(1f),
+            F32(0f),
+            F32(period),
+            F32(period),
+            Str("Clamp"));
+    }
 
-        private readonly List<(uint Id, uint Base, string? Path)> _objects = [];
-        private readonly List<Component> _components = [];
-        private uint _next = 100;
+    /// <summary>
+    ///     The binding directory's classes as the retail database declares them (census r4, explore_directory.txt):
+    ///     DirectoryComponent (upDir, a reference), the user class Directory (Name, Children map, SourceDirectoryHash)
+    ///     and MaterialPropertyNode (Name, Binding, LayerIndex).
+    /// </summary>
+    private static void AddDirectoryClasses(StarfieldCdbFixture fixture)
+    {
+        fixture.AddClass("BSBind::DirectoryComponent", 0, ("upDir", "Ref"));
+        fixture.AddClass(
+            "BSBind::Directory",
+            4,
+            ("Name", "String"),
+            ("Children", "Map"),
+            ("SourceDirectoryHash", "UInt64"));
+        fixture.AddClass(
+            "BSMaterialBinding::MaterialPropertyNode",
+            0,
+            ("Name", "String"),
+            ("Binding", "String"),
+            ("LayerIndex", "UInt16"));
+    }
 
-        internal CdbFixture()
+    /// <summary>
+    ///     A <c>BSBind::DirectoryComponent</c> on <paramref name="owner" /> whose Directory (a USER chunk, USRD in DIFF
+    ///     form) maps each key to a MaterialPropertyNode in a MAPC chunk after it, in the packed or indexed form of the
+    ///     database. Without <paramref name="withMap" /> the MAPC chunk is left out, so the directory cannot be read.
+    /// </summary>
+    private static Component BindingDirectory(
+        uint owner,
+        bool withMap,
+        params (string Key, string Binding, ushort LayerIndex)[] nodes)
+    {
+        return new Component(owner, 0, "BSBind::DirectoryComponent", [], [], (type, diff) =>
         {
-            _objects.Add((LayeredMaterialsRoot, 0, @"materials\layered\root\layeredmaterials.mat"));
-            _objects.Add((LayersRoot, 0, @"materials\layered\root\layers.mat"));
-            _objects.Add((MaterialsRoot, 0, @"materials\layered\root\materials.mat"));
-            _objects.Add((TextureSetsRoot, 0, @"materials\layered\root\texturesets.mat"));
-            _objects.Add((BlendersRoot, 0, @"materials\layered\root\blenders.mat"));
-            _objects.Add((UvStreamsRoot, 0, @"materials\layered\root\uvstreams.mat"));
-        }
-
-        /// <summary>(root, layer slot) to the layer object.</summary>
-        internal Dictionary<(uint Root, int Slot), uint> Layers { get; } = [];
-
-        /// <summary>(root, layer slot) to the layer's material object.</summary>
-        internal Dictionary<(uint Root, int Slot), uint> Materials { get; } = [];
-
-        internal uint Object(uint baseId, string? path = null)
-        {
-            var id = _next++;
-            _objects.Add((id, baseId, path));
-            return id;
-        }
-
-        internal void Add(Component component)
-        {
-            _components.Add(component);
-        }
-
-        /// <summary>A file-backed root with layers 0 .. count - 1, each with a material and a texture set.</summary>
-        internal uint AddRoot(string path, int layerCount)
-        {
-            var root = Object(LayeredMaterialsRoot, path);
-            for (var slot = 0; slot < layerCount; slot++)
+            var directory = U32(type("BSBind::Directory"));
+            var payload = diff ? Concat(U16(0), directory, U16(0xFFFF)) : directory;
+            var user = diff
+                ? Chunk("USRD", Concat(directory, directory, U16(1), U16(0xFFFF)))
+                : Chunk("USER", Concat(directory, directory, Str(string.Empty), U32(0), U32(0)));
+            var pairs = new List<byte[]> { U32(type("String")), U32(type("Ref")), U32((uint)nodes.Length) };
+            foreach (var (key, binding, layerIndex) in nodes)
             {
-                AddLayer(root, slot);
+                pairs.Add(Str(key));
+                pairs.Add(U32(type("BSMaterialBinding::MaterialPropertyNode")));
+                pairs.Add(diff
+                    ? Concat(U16(0), Str(key), U16(1), Str(binding), U16(2), U16(layerIndex), U16(0xFFFF))
+                    : Concat(Str(key), Str(binding), U16(layerIndex)));
             }
 
-            return root;
-        }
-
-        /// <summary>One layer at <paramref name="slot" />: layer, material and texture set with color and normal.</summary>
-        internal uint AddLayer(uint root, int slot, uint layerBase = LayersRoot)
-        {
-            var layer = Object(layerBase);
-            var material = Object(MaterialsRoot);
-            var textureSet = Object(TextureSetsRoot);
-            Add(Id(root, (uint)slot, "BSMaterial::LayerID", layer));
-            Add(Id(layer, 0, "BSMaterial::MaterialID", material));
-            Add(Id(material, 0, "BSMaterial::TextureSetID", textureSet));
-            Add(StringValue(textureSet, "BSMaterial::MRTextureFile", $@"Data\Textures\Test\l{slot}_color.dds"));
-            Add(StringValue(textureSet, "BSMaterial::MRTextureFile", $@"Data\Textures\Test\l{slot}_normal.dds", 1));
-            Layers[(root, slot)] = layer;
-            Materials[(root, slot)] = material;
-            return layer;
-        }
-
-        /// <summary>A blender object under <paramref name="baseId" /> linked at BlenderID <paramref name="slot" />.</summary>
-        internal uint AddBlender(uint root, int slot, uint baseId = BlendersRoot)
-        {
-            var blender = Object(baseId);
-            Add(Id(root, (uint)slot, "BSMaterial::BlenderID", blender));
-            return blender;
-        }
-
-        internal StarfieldMaterialDatabase Parse(bool diff)
-        {
-            return Assert.IsType<StarfieldMaterialDatabase>(StarfieldMaterialDatabase.Parse(Build(diff)));
-        }
-
-        private byte[] Build(bool diff)
-        {
-            var offsets = new Dictionary<string, uint>(StringComparer.Ordinal);
-            var strings = new List<byte>();
-            foreach (var className in ClassNames)
+            var trailing = new List<byte[]> { user };
+            if (withMap)
             {
-                offsets[className] = (uint)strings.Count;
-                strings.AddRange(Encoding.ASCII.GetBytes(className));
-                strings.Add(0);
+                trailing.Add(Chunk("MAPC", Concat([.. pairs])));
             }
 
-            var chunks = new List<byte[]>
-            {
-                Chunk("CLAS", Concat(U32(offsets["BSComponentDB2::DBFileIndex::ObjectInfo"]), U32(1), U16(0), U16(4)))
-            };
-
-            var objects = new List<byte>();
-            objects.AddRange(U32(offsets["BSComponentDB2::DBFileIndex::ObjectInfo"]));
-            objects.AddRange(U32((uint)_objects.Count));
-            foreach (var (id, baseId, path) in _objects)
-            {
-                var resource = path is null ? default : StarfieldMaterialDatabase.ComputeResourceId(path);
-                objects.AddRange(Concat(
-                    U32(resource.File), U32(resource.Ext), U32(resource.Dir), U32(id), U32(baseId), [1]));
-            }
-
-            chunks.Add(Chunk("LIST", [.. objects]));
-
-            var table = new List<byte>();
-            table.AddRange(U32(offsets["BSComponentDB2::DBFileIndex::ComponentInfo"]));
-            table.AddRange(U32((uint)_components.Count));
-            foreach (var component in _components)
-            {
-                table.AddRange(U32(component.Owner));
-                table.AddRange(U32(component.Slot));
-            }
-
-            chunks.Add(Chunk("LIST", [.. table]));
-            foreach (var component in _components)
-            {
-                chunks.Add(Chunk(diff ? "DIFF" : "OBJT", Concat(
-                    U32(offsets[component.ClassName]),
-                    diff ? component.Diff : component.Packed)));
-            }
-
-            var file = new List<byte>();
-            file.AddRange(Encoding.ASCII.GetBytes("BETH"));
-            file.AddRange(U32(8));
-            file.AddRange(U32(4));
-            file.AddRange(U32((uint)chunks.Count + 2));
-            file.AddRange(Encoding.ASCII.GetBytes("STRT"));
-            file.AddRange(U32((uint)strings.Count));
-            file.AddRange(strings);
-            foreach (var chunk in chunks)
-            {
-                file.AddRange(chunk);
-            }
-
-            return [.. file];
-        }
+            return new EmittedComponent(payload, trailing);
+        });
     }
 }

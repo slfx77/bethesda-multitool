@@ -51,6 +51,14 @@ internal sealed record GpuTexturePayload(
 {
     internal IReadOnlyList<BethesdaMultitool.Core.Assets.AssetSelectionReceipt> AssetReadReceipts { get; init; } = [];
     internal string? Derivation { get; init; }
+
+    /// <summary>
+    ///     Whether the source file stores its texels in an sRGB format (a DDS_HEADER_DXT10 dxgiFormat of 29, 72, 75,
+    ///     78, 91, 93 or 99; <see cref="DdsStoredColorEncoding" />). Only a drawn Starfield layer stack reads it (B23):
+    ///     the upload format and the SRV do not change.
+    /// </summary>
+    internal bool StoredSrgb { get; init; }
+
     public int MipCount => MipLevels.Count / Math.Max(ArraySize, 1);
 
     public bool IsCubemap => ArraySize == 6;

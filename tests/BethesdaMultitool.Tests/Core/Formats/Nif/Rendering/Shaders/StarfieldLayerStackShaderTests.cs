@@ -1,4 +1,6 @@
+using System.Buffers.Binary;
 using System.Numerics;
+using System.Text;
 using BethesdaMultitool.Core.Formats.Nif.Materials;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Gpu.D3D12;
 using BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Gpu;
@@ -66,6 +68,163 @@ public sealed class StarfieldLayerStackShaderTests
         Assert.NotEmpty(pixel);
         Assert.NotEmpty(compute);
     }
+
+    /// <summary>
+    ///     SF-LAYERS Part B (test 25): the reference pixel shader of the Starfield diffuse-lit family compiles with the
+    ///     stack draw include (<c>starfield_layer_stack_draw.hlsli</c>), one production permutation of each of the four
+    ///     variants (opaque, cutout, double-sided, double-sided cutout). It is the first compile of the include's
+    ///     sampling half: gradient samples inside the record loops bounded by <c>[unroll(5)]</c> and
+    ///     <c>[unroll(4)]</c>, the t11 record buffer beside the bindless arrays, and the include's names beside the
+    ///     reference shader's own. Near miss: a pixel shader that compiles without the include proves nothing, so the
+    ///     include is asserted first.
+    /// </summary>
+    [Fact]
+    [Trait("Category", TestCategories.ShaderCompile)]
+    public void ReferenceStarfieldFamily_CompilesWithTheStackDrawInclude()
+    {
+        ShaderCompileTestGuard.SkipUnlessEnabled();
+        Assert.Contains(
+            "#include \"starfield_layer_stack_draw.hlsli\"",
+            GpuShaderCompiler12.ReadSource("reference.frag.hlsl"),
+            StringComparison.Ordinal);
+
+        var variants = ShaderPermutations.Reference
+            .Where(permutation =>
+                permutation.File == "reference.frag.hlsl" &&
+                permutation.Profile == "ps_5_1" &&
+                permutation.Macros.Any(macro =>
+                    macro.Name == "REFERENCE_STARFIELD_DIFFUSE_LIT" && macro.Definition == "1"))
+            .ToArray();
+        Assert.Equal(4, variants.Length);
+        foreach (var variant in variants)
+        {
+            var bytecode = GpuShaderCompiler12.Compile(
+                variant.File, variant.EntryPoint, variant.Profile, variant.Macros);
+            Assert.False(bytecode.IsEmpty, variant.Purpose);
+        }
+    }
+
+    /// <summary>
+    ///     SF-LAYERS Part B (item 23): D3D12 links the vertex and pixel stages by the registers in their compiled
+    ///     signatures, and a mismatch fails only at <c>CreateGraphicsPipelineState</c>, where the factory catches it
+    ///     and the whole Starfield family silently falls back to the shared shader. So each Starfield pixel variant is
+    ///     paired with the vertex variant of both vertex shaders that shares its cutout macro, and every TEXCOORD the
+    ///     pixel shader reads must sit in the same register with the same component mask in the vertex output, the
+    ///     new TEXCOORD14 (the stack index) included. Near misses: a vertex shader that declares the stack index before
+    ///     the material color (the two registers swap), or omits it (no match).
+    /// </summary>
+    [Fact]
+    [Trait("Category", TestCategories.ShaderCompile)]
+    public void ReferenceStarfieldFamily_VertexOutputsLinkToThePixelInputsByRegister()
+    {
+        ShaderCompileTestGuard.SkipUnlessEnabled();
+        var pixels = StarfieldReferencePermutations("reference.frag.hlsl", "ps_5_1");
+        Assert.Equal(4, pixels.Length);
+        var pairs = 0;
+        foreach (var vertexFile in new[] { "reference_instanced.vert.hlsl", "reference.vert.hlsl" })
+        {
+            var vertices = StarfieldReferencePermutations(vertexFile, "vs_5_1");
+            Assert.Equal(2, vertices.Length);
+            foreach (var pixel in pixels)
+            {
+                var vertex = vertices.Single(candidate =>
+                    HasMacro(candidate, StarfieldCutoutMacro) == HasMacro(pixel, StarfieldCutoutMacro));
+                var outputs = ReadSignature(CompilePermutation(vertex).Span, output: true);
+                var inputs = ReadSignature(CompilePermutation(pixel).Span, output: false);
+                Assert.Single(inputs, element =>
+                    string.Equals(element.Name, "TEXCOORD", StringComparison.OrdinalIgnoreCase) && element.Index == 14);
+                foreach (var input in inputs.Where(element => element.SystemValue == 0))
+                {
+                    var pair = $"{vertex.Purpose} -> {pixel.Purpose}: {input.Name}{input.Index}";
+                    var match = outputs.SingleOrDefault(element =>
+                                    string.Equals(element.Name, input.Name, StringComparison.OrdinalIgnoreCase) &&
+                                    element.Index == input.Index)
+                                ?? throw new InvalidOperationException(pair + " is not a vertex output");
+                    Assert.True(match.Register == input.Register,
+                        $"{pair}: vertex register {match.Register}, pixel register {input.Register}");
+                    Assert.True(match.Mask == input.Mask, $"{pair}: vertex mask {match.Mask}, pixel mask {input.Mask}");
+                }
+
+                pairs++;
+            }
+        }
+
+        Assert.Equal(8, pairs);
+    }
+
+    private const string StarfieldFamilyMacro = "REFERENCE_STARFIELD_DIFFUSE_LIT";
+    private const string StarfieldCutoutMacro = "REFERENCE_STARFIELD_DIFFUSE_LIT_ALPHA_GREATER";
+
+    private static ShaderPermutation[] StarfieldReferencePermutations(string file, string profile)
+    {
+        return ShaderPermutations.Reference
+            .Where(permutation =>
+                permutation.File == file && permutation.Profile == profile &&
+                HasMacro(permutation, StarfieldFamilyMacro))
+            .ToArray();
+    }
+
+    private static bool HasMacro(ShaderPermutation permutation, string name)
+    {
+        return permutation.Macros.Any(macro => macro.Name == name && macro.Definition == "1");
+    }
+
+    private static ReadOnlyMemory<byte> CompilePermutation(ShaderPermutation permutation)
+    {
+        return GpuShaderCompiler12.Compile(
+            permutation.File, permutation.EntryPoint, permutation.Profile, permutation.Macros);
+    }
+
+    // The DXBC container: "DXBC", a 16-byte checksum, version, total size, chunk count at 28, chunk offsets from 32;
+    // each chunk is a four-character tag, its size and its data. A signature chunk's data holds the element count,
+    // the offset of the first element (both relative to the data), then one element per stride: OSGN / ISGN 24 bytes
+    // (name offset, semantic index, system value, component type, register, mask byte, used-mask byte, two pad
+    // bytes), OSG5 the same after a stream word (28), OSG1 / ISG1 the same after a stream word and before a minimum
+    // precision word (32).
+    private static List<SignatureElement> ReadSignature(ReadOnlySpan<byte> dxbc, bool output)
+    {
+        Assert.True(dxbc.Length >= 32 && dxbc[..4].SequenceEqual("DXBC"u8), "not a DXBC container");
+        var chunkCount = BinaryPrimitives.ReadInt32LittleEndian(dxbc[28..]);
+        for (var c = 0; c < chunkCount; c++)
+        {
+            var chunk = BinaryPrimitives.ReadInt32LittleEndian(dxbc[(32 + c * 4)..]);
+            var tag = Encoding.ASCII.GetString(dxbc.Slice(chunk, 4));
+            var (hasStream, stride) = (output, tag) switch
+            {
+                (true, "OSGN") or (false, "ISGN") => (false, 24),
+                (true, "OSG5") => (true, 28),
+                (true, "OSG1") or (false, "ISG1") => (true, 32),
+                _ => (false, 0)
+            };
+            if (stride == 0)
+            {
+                continue;
+            }
+
+            var data = dxbc[(chunk + 8)..];
+            var count = BinaryPrimitives.ReadInt32LittleEndian(data);
+            var first = BinaryPrimitives.ReadInt32LittleEndian(data[4..]);
+            var elements = new List<SignatureElement>(count);
+            for (var i = 0; i < count; i++)
+            {
+                var element = data[(first + i * stride + (hasStream ? 4 : 0))..];
+                var name = data[BinaryPrimitives.ReadInt32LittleEndian(element)..];
+                elements.Add(new SignatureElement(
+                    Encoding.ASCII.GetString(name[..name.IndexOf((byte)0)]),
+                    BinaryPrimitives.ReadInt32LittleEndian(element[4..]),
+                    BinaryPrimitives.ReadInt32LittleEndian(element[8..]),
+                    BinaryPrimitives.ReadInt32LittleEndian(element[16..]),
+                    element[20]));
+            }
+
+            return elements;
+        }
+
+        throw new InvalidOperationException(
+            $"The DXBC container holds no {(output ? "output" : "input")} signature chunk.");
+    }
+
+    private sealed record SignatureElement(string Name, int Index, int SystemValue, int Register, int Mask);
 
     /// <summary>
     ///     The executed include equals the CPU rules on the merge vectors and on all 256 tint bytes, within the stated

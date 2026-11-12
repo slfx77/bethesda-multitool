@@ -323,6 +323,91 @@ public sealed class ReferenceSubmeshDecoder12Tests
         Assert.Equal((byte)4, control.AlphaTestFunction);
     }
 
+    /// <summary>
+    ///     SF-LAYERS Part B, test 18 (B13, B17): a drawn layer-stack candidate's vertices carry the raw .mesh COLOR
+    ///     (alpha 0x40 stays 0x40), its state is the base-layer fallback and it carries the draw; without a COLOR stream
+    ///     every vertex is white. Near miss: today's policy stream, the constant Multiply color (13, 55, 133) at alpha
+    ///     255, with today's state (None).
+    /// </summary>
+    [Fact]
+    public void DecodeGivesALayerStackCandidateTheRawColorAndTheFallbackState()
+    {
+        byte[] raw = [10, 20, 30, 0x40, 40, 50, 60, 0x40, 70, 80, 90, 0x40];
+        var draw = new StarfieldLayerStackDraw(2, [], [], ["linear-merge: loaded-texture view Inferred"]);
+        var fallback = new StarfieldMaterialColorRenderState(
+            StarfieldMaterialColorRenderMode.ConstantMultiply,
+            new Vector4(13f / 255f, 55f / 255f, 133f / 255f, 1f));
+        var source = StarfieldStackSubmesh();
+        var today = Decode(source);
+        source.StarfieldMeshVertexColors = raw;
+        source.StarfieldLayers = new StarfieldLayerStackSource(draw, null, raw, fallback);
+
+        var decoded = Decode(source);
+
+        Assert.Equal(0x401E140Au, decoded.Vertices[0].VertexColorRgba);
+        Assert.Equal(0x403C3228u, decoded.Vertices[1].VertexColorRgba);
+        Assert.Equal(0x405A5046u, decoded.Vertices[2].VertexColorRgba);
+        Assert.Equal(0x40 / 255f, decoded.Vertices[0].VertexColor.W);
+        Assert.Equal(fallback, decoded.StarfieldMaterialColor);
+        Assert.Same(draw, decoded.StarfieldLayers);
+        Assert.Null(decoded.StarfieldLayerRefusal);
+        Assert.Equal(0xFF85370Du, today.Vertices[0].VertexColorRgba);
+        Assert.Equal(default, today.StarfieldMaterialColor);
+        Assert.Null(today.StarfieldLayers);
+        // The rest of the decode is today's: only the vertices, the state and the draw differ.
+        Assert.Equal(
+            today with { Vertices = decoded.Vertices, StarfieldMaterialColor = fallback, StarfieldLayers = draw },
+            decoded);
+
+        var white = StarfieldStackSubmesh();
+        white.StarfieldLayers = new StarfieldLayerStackSource(draw, null, null, fallback);
+        var whiteDecoded = Decode(white);
+        Assert.Equal(3, whiteDecoded.Vertices.Length);
+        Assert.All(whiteDecoded.Vertices, static vertex => Assert.Equal(0xFFFFFFFFu, vertex.VertexColorRgba));
+        Assert.Equal(fallback, whiteDecoded.StarfieldMaterialColor);
+        Assert.Same(draw, whiteDecoded.StarfieldLayers);
+    }
+
+    /// <summary>
+    ///     SF-LAYERS Part B, test 18: a refused stack keeps today's vertices and state and carries its refusal text.
+    ///     Near miss: a decoder that took the raw-color route or the fallback state for a refusal, or dropped the text.
+    /// </summary>
+    [Fact]
+    public void DecodeKeepsTodaysVerticesAndStateForARefusedLayerStack()
+    {
+        var source = StarfieldStackSubmesh();
+        var today = Decode(source);
+        source.StarfieldLayers = new StarfieldLayerStackSource(
+            null,
+            "no-vertex-colors: test",
+            null,
+            new StarfieldMaterialColorRenderState(StarfieldMaterialColorRenderMode.VertexMultiply, Vector4.Zero));
+
+        var decoded = Decode(source);
+
+        Assert.Equal("no-vertex-colors: test", decoded.StarfieldLayerRefusal);
+        Assert.Null(decoded.StarfieldLayers);
+        Assert.Equal(today.Vertices, decoded.Vertices);
+        Assert.Equal(0xFF85370Du, decoded.Vertices[0].VertexColorRgba);
+        Assert.Equal(today with { Vertices = decoded.Vertices, StarfieldLayerRefusal = "no-vertex-colors: test" },
+            decoded);
+    }
+
+    // Today's extraction of a Starfield constant-Multiply submesh: the policy stream holds the constant's bytes at
+    // alpha 255 and the state is None (StarfieldMaterialColorPolicy's ResolveSupportedVertexColors for 0.25, 0.5, 0.75).
+    private static RenderableSubmesh StarfieldStackSubmesh()
+    {
+        return new RenderableSubmesh
+        {
+            Positions = [0f, 0f, 0f, 1f, 0f, 0f, 0f, 1f, 0f],
+            Triangles = [0, 1, 2],
+            UVs = [0f, 0f, 1f, 0f, 0f, 1f],
+            VertexColors = [13, 55, 133, 255, 13, 55, 133, 255, 13, 55, 133, 255],
+            UseVertexColors = true,
+            DiffuseTexturePath = @"textures\test\stack_color.dds"
+        };
+    }
+
     private static RenderableSubmesh Fallout4Submesh(Fallout4ResolvedLightingMaterial? material)
     {
         return new RenderableSubmesh

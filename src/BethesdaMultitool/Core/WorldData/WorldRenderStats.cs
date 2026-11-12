@@ -220,6 +220,10 @@ internal sealed class WorldRenderStats
     internal int ReferenceStaticOpaquePacketSavedConstantBytes { get; set; }
     internal int ReferenceStaticOpaquePacketSavedArgumentBytes { get; set; }
     internal int ReferenceStaticOpaquePacketFallbackReason { get; set; }
+    // SF-LAYERS Part B (N3): Starfield layer stacks bound with a record this frame, and the stacks that lost their
+    // record because the ring could not hold the frame's table (they drew their base-layer fallback instead).
+    internal int ReferenceStarfieldStacks { get; set; }
+    internal int ReferenceStarfieldStacksTruncated { get; set; }
 
     internal int ReferenceBlendedDraws { get; set; }
 
@@ -490,6 +494,8 @@ internal sealed class WorldRenderStats
         ReferenceStaticOpaquePacketSavedConstantBytes = 0;
         ReferenceStaticOpaquePacketSavedArgumentBytes = 0;
         ReferenceStaticOpaquePacketFallbackReason = 0;
+        ReferenceStarfieldStacks = 0;
+        ReferenceStarfieldStacksTruncated = 0;
         ReferenceBlendedDraws = 0;
         ReferenceFnvSls1009Draws = 0;
         ReferenceFnvSls1009Instances = 0;
@@ -721,6 +727,8 @@ internal sealed class WorldRenderStats
             ReferenceStaticOpaquePacketSavedConstantBytes = ReferenceStaticOpaquePacketSavedConstantBytes,
             ReferenceStaticOpaquePacketSavedArgumentBytes = ReferenceStaticOpaquePacketSavedArgumentBytes,
             ReferenceStaticOpaquePacketFallbackReason = ReferenceStaticOpaquePacketFallbackReason,
+            ReferenceStarfieldStacks = ReferenceStarfieldStacks,
+            ReferenceStarfieldStacksTruncated = ReferenceStarfieldStacksTruncated,
             ReferenceBlendedDraws = ReferenceBlendedDraws,
             ReferenceFnvSls1009Draws = ReferenceFnvSls1009Draws,
             ReferenceFnvSls1009Instances = ReferenceFnvSls1009Instances,

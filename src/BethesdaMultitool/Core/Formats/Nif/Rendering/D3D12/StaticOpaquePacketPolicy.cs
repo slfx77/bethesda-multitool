@@ -38,7 +38,10 @@ internal enum StaticOpaquePacketFallbackReason
     ShadowTailAllocationFailed,
     BuildFailed,
     ExternalEmittance,
-    Flipbook
+    Flipbook,
+    // SF-LAYERS Part B (item 17): the frame draws a Starfield layer stack, whose record index is frame-local, so the
+    // packet (which freezes its draw constants) is not used for that frame.
+    StarfieldLayerStack
 }
 
 /// <summary>
