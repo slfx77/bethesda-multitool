@@ -29,8 +29,7 @@ internal static class BsaDebugCommand
             var file1 = parseResult.GetValue(file1Arg)!;
             var file2 = parseResult.GetValue(file2Arg)!;
             var verbose = parseResult.GetValue(verboseOption);
-            RunCompare(file1, file2, verbose);
-            return Task.CompletedTask;
+            return Task.FromResult(RunCompare(file1, file2, verbose));
         });
 
         return command;
@@ -53,8 +52,7 @@ internal static class BsaDebugCommand
             var input = parseResult.GetValue(inputArg)!;
             var offset = parseResult.GetValue(offsetArg);
             var length = parseResult.GetValue(lengthArg);
-            RunRawDump(input, offset, length);
-            return Task.CompletedTask;
+            return Task.FromResult(RunRawDump(input, offset, length));
         });
 
         return command;
@@ -78,26 +76,23 @@ internal static class BsaDebugCommand
             var input = parseResult.GetValue(inputArg)!;
             var filename = parseResult.GetValue(filenameArg)!;
             var extracted = parseResult.GetValue(extractedArg)!;
-            RunFileCompare(input, filename, extracted);
-            return Task.CompletedTask;
+            return Task.FromResult(RunFileCompare(input, filename, extracted));
         });
 
         return command;
     }
 
-    private static void RunRawDump(string input, long offset, int length)
+    private static int RunRawDump(string input, long offset, int length)
     {
         if (!File.Exists(input))
         {
-            AnsiConsole.MarkupLine("[red]Error:[/] File not found: {0}", input);
-            return;
+            return ArchiveCommand.Fail("File not found: " + input);
         }
 
         using var fs = File.OpenRead(input);
         if (offset >= fs.Length)
         {
-            AnsiConsole.MarkupLine("[red]Error:[/] Offset 0x{0:X8} is beyond file size {1}", offset, fs.Length);
-            return;
+            return ArchiveCommand.Fail($"Offset 0x{offset:X8} is beyond file size {fs.Length}");
         }
 
         fs.Position = offset;
@@ -107,31 +102,29 @@ internal static class BsaDebugCommand
         AnsiConsole.MarkupLine("[bold]Raw dump at offset 0x{0:X8}, {1} bytes:[/]", offset, bytesRead);
         AnsiConsole.WriteLine();
         PrintHexDump(buffer, bytesRead, offset);
+
+        return 0;
     }
 
-    private static void RunFileCompare(string bsaPath, string filename, string extractedPath)
+    private static int RunFileCompare(string bsaPath, string filename, string extractedPath)
     {
         if (!File.Exists(bsaPath))
         {
-            AnsiConsole.MarkupLine("[red]Error:[/] Archive file not found: {0}", bsaPath);
-            return;
+            return ArchiveCommand.Fail("Archive file not found: " + bsaPath);
         }
 
         if (!File.Exists(extractedPath))
         {
-            AnsiConsole.MarkupLine("[red]Error:[/] Extracted file not found: {0}", extractedPath);
-            return;
+            return ArchiveCommand.Fail("Extracted file not found: " + extractedPath);
         }
 
         using var reader = ArchiveReader.Open(bsaPath);
 
-        var file = reader.ListFiles().FirstOrDefault(f =>
-            f.FullPath.Contains(filename, StringComparison.OrdinalIgnoreCase));
+        var file = BsaFindCommand.FindMember(reader.ListFiles(), filename);
 
         if (file == null)
         {
-            AnsiConsole.MarkupLine("[red]Error:[/] File not found in archive: {0}", Markup.Escape(filename));
-            return;
+            return ArchiveCommand.Fail("File not found in archive: " + filename);
         }
 
         var bsaData = reader.Extract(file);
@@ -171,20 +164,20 @@ internal static class BsaDebugCommand
                 }
             }
         }
+
+        return 0;
     }
 
-    private static void RunCompare(string file1Path, string file2Path, bool verbose)
+    private static int RunCompare(string file1Path, string file2Path, bool verbose)
     {
         if (!File.Exists(file1Path))
         {
-            AnsiConsole.MarkupLine("[red]Error:[/] File not found: {0}", file1Path);
-            return;
+            return ArchiveCommand.Fail("File not found: " + file1Path);
         }
 
         if (!File.Exists(file2Path))
         {
-            AnsiConsole.MarkupLine("[red]Error:[/] File not found: {0}", file2Path);
-            return;
+            return ArchiveCommand.Fail("File not found: " + file2Path);
         }
 
         if (Ba2Parser.IsBa2File(file1Path) || Ba2Parser.IsBa2File(file2Path))
@@ -192,7 +185,7 @@ internal static class BsaDebugCommand
             AnsiConsole.MarkupLine(
                 "[yellow]Note:[/] compare inspects BSA header/folder-hash structure and applies only to " +
                 "BSA archives; BA2 is a different container with no equivalent comparison.");
-            return;
+            return 0;
         }
 
         try
@@ -343,8 +336,10 @@ internal static class BsaDebugCommand
         }
         catch (Exception ex)
         {
-            AnsiConsole.MarkupLine("[red]Error comparing BSAs:[/] {0}", ex.Message);
+            return ArchiveCommand.Fail(ex.Message, "Error comparing BSAs:");
         }
+
+        return 0;
     }
 
     /// <summary>

@@ -33,7 +33,8 @@ internal sealed class OblivionMobileWorldDocumentSource : IClassicWorldDocumentS
 
     /// <summary>
     ///     Opens the source over an Oblivion mobile install, the path the classic locator detected: the MIDlet JAR itself (a
-    ///     JAR carrying <c>eso.ver</c>, <c>startup.scr</c> and <c>lang_0.txt</c>, Explore's
+    ///     JAR carrying <c>eso.ver</c>, <c>startup.scr</c> and one base text table (<c>lang_0.txt</c>, <c>lang_0.dat</c> or
+    ///     <c>lang.dat</c>), Explore's
     ///     <c>AssetBrowseSession.TryOpenGameArchive</c>), or the directory it was unpacked into
     ///     (<c>AssetBrowseSession.TryOpenGameRoot</c>). <c>ClassicWorldMapPane</c> hands either through as the session's
     ///     <c>SourcePath</c>.

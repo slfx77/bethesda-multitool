@@ -69,6 +69,26 @@ public sealed class OblivionMobileLevelTests
         ];
     }
 
+    /// <summary>
+    ///     As <see cref="Entry" /> with default id 0 and mask 0, but with one palette pair
+    ///     (<c>01 02 03 04 05 06</c>), the shape of the China 2007-9-10 entries with pairs.
+    /// </summary>
+    private static byte[] PairedEntry(string path, params byte[][] sprites)
+    {
+        var name = Encoding.ASCII.GetBytes(path);
+        return
+        [
+            0,
+            (byte)name.Length,
+            .. name,
+            .. RawMask(0),
+            1, // pairCount
+            0x01, 0x02, 0x03, 0x04, 0x05, 0x06,
+            (byte)sprites.Length,
+            .. sprites.SelectMany(s => s)
+        ];
+    }
+
     private static byte[] Sprite(byte[] spriteAttributes, params byte[][] frames)
     {
         return [.. spriteAttributes, (byte)frames.Length, .. frames.SelectMany(f => f)];
@@ -447,6 +467,8 @@ public sealed class OblivionMobileLevelTests
         Assert.Equal("/b.png", path);
         Assert.False(atlas.TryGetTile(4, out _, out var missing));
         Assert.Equal(string.Empty, missing);
+        Assert.Empty(atlas.RepeatedTileIds);
+        Assert.Empty(atlas.PairedTileIds);
     }
 
     [Fact]
@@ -470,6 +492,56 @@ public sealed class OblivionMobileLevelTests
         Assert.Equal(2 * OblivionMobileAtlas.PairLength, atlas.Sheets[0].Pairs.Count);
         Assert.Equal(0x11, atlas.Sheets[0].Pairs[0]);
         Assert.True(atlas.TryGetTile(6, out _, out _));
+        Assert.Equal(2, atlas.PairCount);
+        Assert.Equal((byte)6, Assert.Single(atlas.PairedTileIds));
+    }
+
+    /// <summary>
+    ///     The kept definition's entry decides whether a tile is in <c>PairedTileIds</c>, not the
+    ///     sheet path and not a later repeat. Near misses: marking every definition gives {12, 14}
+    ///     in the second order; deciding by sheet path gives {12, 13} in the third, where one PNG is
+    ///     listed twice, once with pairs (the retail l03_l3 case, also pinned by the China world
+    ///     retail tests: l03_1 places 99 such tiles).
+    /// </summary>
+    [Fact]
+    public void AtlasParse_PairedTileIdsFollowTheKeptDefinition()
+    {
+        var f = Attributes(
+            (OblivionMobileAttributes.WidthBit, [2]),
+            (OblivionMobileAttributes.HeightBit, [2]));
+
+        var pairedFirst = OblivionMobileAtlas.Parse(
+            Cml(
+                string.Empty,
+                PairedEntry("/w.png", Sprite(SpriteHeader(12), f)),
+                Entry(0, "/b.png", RawMask(0), Sprite(SpriteHeader(12), f), Sprite(SpriteHeader(13), f))),
+            "paired-first.cml");
+
+        Assert.Equal((byte)12, Assert.Single(pairedFirst.PairedTileIds));
+        Assert.Equal(new byte[] { 12 }, pairedFirst.RepeatedTileIds);
+        Assert.Equal(1, pairedFirst.PairCount);
+
+        var plainFirst = OblivionMobileAtlas.Parse(
+            Cml(
+                string.Empty,
+                Entry(0, "/b.png", RawMask(0), Sprite(SpriteHeader(12), f)),
+                PairedEntry("/w.png", Sprite(SpriteHeader(12), f), Sprite(SpriteHeader(14), f))),
+            "plain-first.cml");
+
+        Assert.Equal((byte)14, Assert.Single(plainFirst.PairedTileIds));
+        Assert.Equal(new byte[] { 12 }, plainFirst.RepeatedTileIds);
+        Assert.Equal(1, plainFirst.PairCount);
+
+        var samePath = OblivionMobileAtlas.Parse(
+            Cml(
+                string.Empty,
+                PairedEntry("/w.png", Sprite(SpriteHeader(12), f)),
+                Entry(0, "/w.png", RawMask(0), Sprite(SpriteHeader(13), f))),
+            "same-path.cml");
+
+        Assert.Equal((byte)12, Assert.Single(samePath.PairedTileIds));
+        Assert.Empty(samePath.RepeatedTileIds);
+        Assert.Equal(1, samePath.PairCount);
     }
 
     // ================================================================ .cml rejections
@@ -550,33 +622,70 @@ public sealed class OblivionMobileLevelTests
         Assert.Throws<InvalidDataException>(() => OblivionMobileAtlas.Parse(bytes, "sprites.cml"));
     }
 
+    /// <summary>
+    ///     Four China 2007-9-10 atlases define one id twice; every build's engine keeps the first
+    ///     definition (its loader appends, its lookup returns the first match). The repeat stays
+    ///     listed in its sheet and is named in <c>RepeatedTileIds</c>. Near miss: last definition
+    ///     wins (a dictionary indexer) gives <c>/b.png</c>, width 3.
+    /// </summary>
     [Fact]
-    public void AtlasParse_RejectsADuplicateIdWithinTheFile()
+    public void AtlasParse_ARepeatedIdKeepsItsFirstDefinition()
     {
-        var frame = Attributes(
+        var small = Attributes(
             (OblivionMobileAttributes.WidthBit, [2]),
             (OblivionMobileAttributes.HeightBit, [2]));
+        var large = Attributes(
+            (OblivionMobileAttributes.WidthBit, [3]),
+            (OblivionMobileAttributes.HeightBit, [3]));
         var bytes = Cml(
             string.Empty,
-            Entry(0, "/a.png", RawMask(0), Sprite(SpriteHeader(12), frame)),
-            Entry(0, "/b.png", RawMask(0), Sprite(SpriteHeader(12), frame)));
+            Entry(0, "/a.png", RawMask(0), Sprite(SpriteHeader(12), small)),
+            Entry(0, "/b.png", RawMask(0), Sprite(SpriteHeader(12), large), Sprite(SpriteHeader(13), large)));
 
-        var error = Assert.Throws<InvalidDataException>(() => OblivionMobileAtlas.Parse(bytes, "dup.cml"));
-        Assert.Contains("tile id 12 is defined twice", error.Message, StringComparison.Ordinal);
+        var atlas = OblivionMobileAtlas.Parse(bytes, "dup.cml");
+
+        Assert.True(atlas.TryGetTile(12, out var frame, out var path));
+        Assert.Equal("/a.png", path);
+        Assert.Equal(2, frame.Width);
+        Assert.Equal(new byte[] { 12 }, atlas.RepeatedTileIds);
+        Assert.Equal(new byte[] { 12, 13 }, atlas.TileIds.Order());
+        Assert.Equal(3, atlas.SpriteCount);
+        Assert.Equal(12, atlas.Sheets[1].Sprites[0].Id);
+        Assert.Equal(3, atlas.Sheets[1].Sprites[0].Frames[0].Width);
     }
 
+    /// <summary>
+    ///     A whole-image entry and a sprite that share an id: file order decides, in either order.
+    ///     Near miss: a rule that prefers sprites (or whole images) fails one half.
+    /// </summary>
     [Fact]
-    public void AtlasParse_RejectsAWholeImageIdThatCollidesWithASprite()
+    public void AtlasParse_FileOrderDecidesBetweenASpriteAndAWholeImageEntry()
     {
         var frame = Attributes(
             (OblivionMobileAttributes.WidthBit, [2]),
             (OblivionMobileAttributes.HeightBit, [2]));
-        var bytes = Cml(
-            string.Empty,
-            Entry(0, "/a.png", RawMask(0), Sprite(SpriteHeader(210), frame)),
-            Entry(0, "/c9.png", Attributes((OblivionMobileAttributes.IdBit, [210]))));
+        var sprite = Entry(0, "/a.png", RawMask(0), Sprite(SpriteHeader(210), frame));
+        var whole = Entry(
+            0,
+            "/c9.png",
+            Attributes(
+                (OblivionMobileAttributes.IdBit, [210]),
+                (OblivionMobileAttributes.WidthBit, [16]),
+                (OblivionMobileAttributes.HeightBit, [37])));
 
-        Assert.Throws<InvalidDataException>(() => OblivionMobileAtlas.Parse(bytes, "collide.cml"));
+        var spriteFirst = OblivionMobileAtlas.Parse(Cml(string.Empty, sprite, whole), "sprite-first.cml");
+
+        Assert.True(spriteFirst.TryGetTile(210, out var kept, out var keptPath));
+        Assert.Equal("/a.png", keptPath);
+        Assert.Equal(2, kept.Width);
+        Assert.Equal(new byte[] { 210 }, spriteFirst.RepeatedTileIds);
+
+        var wholeFirst = OblivionMobileAtlas.Parse(Cml(string.Empty, whole, sprite), "whole-first.cml");
+
+        Assert.True(wholeFirst.TryGetTile(210, out var wholeFrame, out var wholePath));
+        Assert.Equal("/c9.png", wholePath);
+        Assert.Equal(16, wholeFrame.Width);
+        Assert.Equal(new byte[] { 210 }, wholeFirst.RepeatedTileIds);
     }
 
     // ================================================================ projection

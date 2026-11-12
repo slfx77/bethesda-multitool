@@ -27,19 +27,26 @@ namespace BethesdaMultitool.Core.Formats.Travels.OblivionMobile;
 ///     </list>
 ///     <para>
 ///         <b>spriteCount == 0 means the whole image is one tile</b>: its id, size and offsets come
-///         from the image's own attribute block instead. Eight retail entries do that — the five
-///         <c>startup.cml</c> splash screens and <c>/c9.png</c> in l02_l2, l03_l3 and l13_clrl (id
-///         210, 16x37, dy -24). Every other entry is a sheet cut into sprites and carries mask 0.
+///         from the image's own attribute block instead. Eight entries do that in the English and China
+///         2007-9-20 builds: the five <c>startup.cml</c> splash screens and <c>/c9.png</c> in l02_l2, l03_l3 and
+///         l13_clrl (id 210, 16x37, dy -24). China 2007-9-10 has 11: those eight, <c>/b.png</c> in l01_1 and two
+///         more <c>startup.cml</c> screens (<c>/main.png</c>, <c>/finale.png</c>). Every other entry is a sheet
+///         cut into sprites and carries mask 0.
 ///     </para>
 ///     <para>
-///         The 6-byte pair-table entries are empty on 48/48 retail entries and this reader keeps
-///         them as raw bytes rather than guessing at a meaning it cannot check.
+///         The 6-byte pair-table entries are empty on every English and China 2007-9-20 entry. In
+///         the China 2007-9-10 build each pair is a find RGB and a replace RGB that its image loader
+///         applies to the sheet's PNG palette (an entry equal to the first color takes the second);
+///         this reader keeps them raw and does not apply them, and names in
+///         <see cref="PairedTileIds" /> the tiles cut from an entry with pairs.
 ///     </para>
 ///     <para>
 ///         Measured 2026-09-05 over all 21 retail atlases: every one tiles exactly to EOF, for 48
 ///         image entries, 513 sprites and 612 frames. All 1,173 attribute masks are &lt;= 0x3FE, i.e.
-///         bits 15..10 are never set. Ids are unique within a file on 21/21 — lookup is by id, so
-///         sprite order in the file is irrelevant. Level atlases are single-frame and never
+///         bits 15..10 are never set. Ids are unique within a file in the English and China
+///         2007-9-20 builds; four China 2007-9-10 atlases repeat one id, and lookup keeps the first
+///         definition, as every build's engine does (its loader appends, its lookup returns the
+///         first match). Level atlases are single-frame and never
 ///         mirrored; the actor sheets (<c>oh_*</c>) use 2-frame cycles and the mirror flag for
 ///         facing pairs. One sprite in <c>oh_magic.cml</c> omits its id and so takes id 0.
 ///     </para>
@@ -51,7 +58,10 @@ namespace BethesdaMultitool.Core.Formats.Travels.OblivionMobile;
 /// </summary>
 internal sealed class OblivionMobileAtlas
 {
-    /// <summary>Bytes in one pair-table entry: two big-endian u24s. Never populated in this build.</summary>
+    /// <summary>
+    ///     Bytes in one pair-table entry: two big-endian u24s, a find RGB and a replace RGB that only
+    ///     the China 2007-9-10 loader applies to the sheet's PNG palette. Empty in the other two builds.
+    /// </summary>
     public const int PairLength = 6;
 
     private readonly Dictionary<byte, (OblivionMobileFrame Frame, string SheetPath)> _tilesById;
@@ -60,12 +70,16 @@ internal sealed class OblivionMobileAtlas
         string name,
         string prefix,
         IReadOnlyList<OblivionMobileAtlasSheet> sheets,
-        Dictionary<byte, (OblivionMobileFrame Frame, string SheetPath)> tilesById)
+        Dictionary<byte, (OblivionMobileFrame Frame, string SheetPath)> tilesById,
+        IReadOnlyList<byte> repeatedTileIds,
+        IReadOnlySet<byte> pairedTileIds)
     {
         Name = name;
         Prefix = prefix;
         Sheets = sheets;
         _tilesById = tilesById;
+        RepeatedTileIds = repeatedTileIds;
+        PairedTileIds = pairedTileIds;
     }
 
     /// <summary>Source file name, for messages.</summary>
@@ -74,11 +88,48 @@ internal sealed class OblivionMobileAtlas
     /// <summary>Path prefix for relative names. Empty on every retail file.</summary>
     public string Prefix { get; }
 
-    /// <summary>The image entries in file order; a level atlas leads with its <c>ts_lvlN.png</c>.</summary>
+    /// <summary>
+    ///     The image entries in file order; a level atlas of the English and China 2007-9-20 builds leads with a
+    ///     <c>ts_lvlN.png</c> (l11_l11 with <c>ts_lvl9.png</c>), one of China 2007-9-10 with a sheet named for a
+    ///     color (<c>ts_green</c>, <c>ts_red</c>, <c>brown</c>, <c>ts_blue_2</c> or <c>gray</c>).
+    /// </summary>
     public IReadOnlyList<OblivionMobileAtlasSheet> Sheets { get; }
 
     /// <summary>Every tile id the atlas defines, across all its sheets. Unique by construction.</summary>
     public IReadOnlyCollection<byte> TileIds => _tilesById.Keys;
+
+    /// <summary>
+    ///     The ids a later sprite or whole-image entry defines again, one entry per repeated
+    ///     definition, in file order. Lookup keeps the first definition; the repeated ones stay
+    ///     listed in <see cref="Sheets" />. Empty on every English and China 2007-9-20 atlas.
+    /// </summary>
+    public IReadOnlyList<byte> RepeatedTileIds { get; }
+
+    /// <summary>
+    ///     The ids whose kept (first) definition is cut from an entry that carries pairs: the tiles
+    ///     the China 2007-9-10 engine cuts from a sheet it loads through that entry's palette pairs.
+    ///     The engine recolors them wherever a pair's first color is a palette entry of the sheet
+    ///     (13 of the 14 retail entries with pairs; <c>oh_emperor.cml</c>'s one pair matches none),
+    ///     and this reader leaves them in the sheet's stored colors. Decided per entry, not per
+    ///     sheet path (one atlas lists the same PNG twice, once with pairs). Empty on every English
+    ///     and China 2007-9-20 atlas.
+    /// </summary>
+    public IReadOnlySet<byte> PairedTileIds { get; }
+
+    /// <summary>Pair-table entries across every sheet (<see cref="PairLength" /> bytes each).</summary>
+    public int PairCount
+    {
+        get
+        {
+            var total = 0;
+            foreach (var sheet in Sheets)
+            {
+                total += sheet.Pairs.Count / PairLength;
+            }
+
+            return total;
+        }
+    }
 
     /// <summary>Sprites across every sheet (whole-image entries contribute none).</summary>
     public int SpriteCount
@@ -115,8 +166,9 @@ internal sealed class OblivionMobileAtlas
 
     /// <summary>
     ///     Decodes a <c>.cml</c>, throwing <see cref="InvalidDataException" /> naming the file and
-    ///     the byte position on truncation, a mask with bits 15..10 set, a name length that runs
-    ///     past EOF, or a tile id used twice in the same file.
+    ///     the byte position on truncation, a mask with bits 15..10 set, or a name length that runs
+    ///     past EOF. A tile id defined twice keeps its first definition and is named in
+    ///     <see cref="RepeatedTileIds" />.
     /// </summary>
     public static OblivionMobileAtlas Parse(ReadOnlySpan<byte> bytes, string name)
     {
@@ -128,6 +180,8 @@ internal sealed class OblivionMobileAtlas
 
         var sheets = new List<OblivionMobileAtlasSheet>();
         var tilesById = new Dictionary<byte, (OblivionMobileFrame Frame, string SheetPath)>();
+        var repeated = new List<byte>();
+        var paired = new HashSet<byte>();
         while (position < bytes.Length)
         {
             var entryStart = position;
@@ -170,7 +224,7 @@ internal sealed class OblivionMobileAtlas
 
                 // First frame is the tile the map draws; the rest are animation.
                 var tile = frames.Count > 0 ? frames[0] : ToFrame(spriteAttributes);
-                AddTile(tilesById, sprite.Id, tile, path, name, position);
+                AddTile(tilesById, repeated, paired, sprite.Id, tile, path, pairCount > 0);
             }
 
             var sheet = new OblivionMobileAtlasSheet(defaultId, path, imageAttributes, pairs, sprites);
@@ -180,11 +234,13 @@ internal sealed class OblivionMobileAtlas
             {
                 // No sprites: the entry itself is the tile, and its id falls back to the entry's
                 // default id when the attribute block omits one.
-                AddTile(tilesById, imageAttributes.Id ?? defaultId, ToFrame(imageAttributes), path, name, position);
+                AddTile(
+                    tilesById, repeated, paired, imageAttributes.Id ?? defaultId, ToFrame(imageAttributes), path,
+                    pairCount > 0);
             }
         }
 
-        return new OblivionMobileAtlas(name, prefix, sheets, tilesById);
+        return new OblivionMobileAtlas(name, prefix, sheets, tilesById, repeated, paired);
     }
 
     /// <summary>
@@ -282,19 +338,29 @@ internal sealed class OblivionMobileAtlas
             attributes.Mirror is not (null or 0));
     }
 
+    /// <summary>
+    ///     Keeps the first definition of <paramref name="id" />, as every build's engine does (its
+    ///     loader appends each record to one chain and its lookup returns the first match). A
+    ///     repeat is recorded in <paramref name="repeated" /> and never changes
+    ///     <paramref name="paired" />: the kept definition's entry decides whether the id is in
+    ///     <see cref="PairedTileIds" />.
+    /// </summary>
     private static void AddTile(
         Dictionary<byte, (OblivionMobileFrame Frame, string SheetPath)> tiles,
+        List<byte> repeated,
+        HashSet<byte> paired,
         byte id,
         OblivionMobileFrame frame,
         string sheetPath,
-        string name,
-        int position)
+        bool fromPairedEntry)
     {
         if (!tiles.TryAdd(id, (frame, sheetPath)))
         {
-            throw new InvalidDataException(
-                $"'{name}': tile id {id} is defined twice — again by '{sheetPath}' before byte {position}. "
-                + "Ids are unique within a file on 21/21 retail atlases, and lookup is by id alone.");
+            repeated.Add(id);
+        }
+        else if (fromPairedEntry)
+        {
+            paired.Add(id);
         }
     }
 
@@ -350,10 +416,14 @@ internal sealed class OblivionMobileAtlas
 /// <param name="Path">JAR resource path of the sheet, e.g. <c>/ts_lvl1.png</c>.</param>
 /// <param name="ImageAttributes">The entry's own block; mask 0 for every sheet that has sprites.</param>
 /// <param name="Pairs">
-///     Raw <c>pairCount * 6</c> pair-table bytes. Empty on 48/48 retail entries; kept unparsed
-///     because nothing in the fixtures pins what the two u24s mean.
+///     Raw <c>pairCount * 6</c> pair-table bytes. Each pair is a find RGB and a replace RGB that only
+///     the China 2007-9-10 loader applies to the sheet's PNG palette; empty in the other two builds.
+///     Kept raw and not applied here.
 /// </param>
-/// <param name="Sprites">The sprites cut from the sheet, in file order (lookup is by id, not order).</param>
+/// <param name="Sprites">
+///     The sprites cut from the sheet, in file order; lookup is by id, and when a file defines an id
+///     twice the first definition in file order wins.
+/// </param>
 internal sealed record OblivionMobileAtlasSheet(
     byte DefaultId,
     string Path,

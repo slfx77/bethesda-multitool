@@ -905,6 +905,33 @@ internal static class RealAssetPaths
                 @"Media\The Elder Scrolls Travels - Oblivion (2006-7-14, J2ME - Final)\elder_scrolls_iv_oblivion.jar");
         }
 
+        /// <summary>
+        ///     The JAR of a China build of Oblivion mobile, or null when it is not staged: <c>2007-9-20</c> (the
+        ///     English data set with <c>lang_N.dat</c> tables) or <c>2007-9-10</c> (the larger data set with one
+        ///     <c>lang.dat</c>).
+        /// </summary>
+        public static string? OblivionMobileChinaJar(string date)
+        {
+            var jar = date switch
+            {
+                "2007-9-20" => "CC0675D2BC1AC110F033C62DFBB49023.jar",
+                "2007-9-10" => "OblivionJ2ME.jar",
+                _ => throw new ArgumentOutOfRangeException(nameof(date), date, "No such staged China build.")
+            };
+            return SampleFile(Path.Combine("Media", OblivionMobileChinaBuild(date), jar));
+        }
+
+        /// <summary>The tree unpacked from that JAR (the build's <c>Unpacked</c> folder), or null.</summary>
+        public static string? OblivionMobileChinaRoot(string date)
+        {
+            return SampleDirectory(Path.Combine("Builds", OblivionMobileChinaBuild(date), "Unpacked"));
+        }
+
+        private static string OblivionMobileChinaBuild(string date)
+        {
+            return $"The Elder Scrolls Travels - Oblivion (China) ({date}, J2ME - Final)";
+        }
+
         /// <summary>The Shadowkey application directory (holds 6R51.APP, the 21 zones and the packs).</summary>
         public static string? ShadowkeyRoot()
         {

@@ -1,4 +1,5 @@
 using BethesdaMultitool.Core.AssetBrowse;
+using BethesdaMultitool.Core.Formats.Travels.OblivionMobile;
 using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Worlds;
 using BethesdaMultitool.Core.Worlds.OblivionMobile;
@@ -191,6 +192,48 @@ public sealed class OblivionMobileWorldSourceTests
         Assert.NotNull(map);
         Assert.Equal(2, map.Document.Layers.Single(static layer =>
             layer.Id == OblivionMobileWorldMapBuilder.LiveTilesLayerId).Markers.Count);
+    }
+
+    /// <summary>
+    ///     A China 2007-9-10 atlas entry may carry palette pairs the game applies and this app does not: the detail counts
+    ///     the placed tiles cut from such an entry, over every tile layer, and says nothing when the level places none
+    ///     (the retail l01_r case: a paired atlas, no such tile). The atlas: whole-image tile 1 on <c>/a.png</c> with three
+    ///     pairs, then whole-image tile 2 on <c>/b.png</c> with none. OMAP 0x4C16AA10 is the record source's hash of
+    ///     "pairs", computed in Python. Near misses: an atlas-level clause fails the second level; counting the live layer
+    ///     only says 1; a clause that counts pair bytes says 18.
+    /// </summary>
+    [Fact]
+    public void Detail_CountsTheTilesDrawnInStoredColors_OnlyWhenTheLevelPlacesOne()
+    {
+        byte[] atlasBytes =
+        [
+            0x00,
+            0x01, 0x06, (byte)'/', (byte)'a', (byte)'.', (byte)'p', (byte)'n', (byte)'g', 0x00, 0x00,
+            0x03,
+            0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0A, 0x0B, 0x0C, 0x0D, 0x0E, 0x0F, 0x10, 0x11, 0x12,
+            0x00,
+            0x02, 0x06, (byte)'/', (byte)'b', (byte)'.', (byte)'p', (byte)'n', (byte)'g', 0x00, 0x00,
+            0x00,
+            0x00
+        ];
+        var atlas = OblivionMobileAtlas.Parse(atlasBytes, "pairs.cml");
+
+        Assert.Equal(3, atlas.PairCount);
+        Assert.Equal((byte)1, Assert.Single(atlas.PairedTileIds));
+
+        var placed = new OblivionMobileWorldLevel("pairs", "pairs.jtm",
+            OblivionMobileTileMap.Parse([1, 1, 0, 1, 1], "pairs.jtm"), null, "pairs.cml", atlas, null, []);
+        Assert.Equal(
+            "pairs.jtm, 1 x 1 cells, 3 layers, atlas pairs.cml, live object tiles 1, half-cell blockers 0, " +
+            "OMAP 0x4C16AA10, tiles in stored sheet colors 2 (3 palette pairs not applied)",
+            OblivionMobileWorldCatalogBuilder.Detail(placed));
+
+        var none = new OblivionMobileWorldLevel("pairs", "pairs.jtm",
+            OblivionMobileTileMap.Parse([1, 1, 0, 2, 2], "pairs.jtm"), null, "pairs.cml", atlas, null, []);
+        Assert.Equal(
+            "pairs.jtm, 1 x 1 cells, 3 layers, atlas pairs.cml, live object tiles 1, half-cell blockers 0, " +
+            "OMAP 0x4C16AA10",
+            OblivionMobileWorldCatalogBuilder.Detail(none));
     }
 
     private static WorldEntry Entry(WorldCatalog catalog, string id)

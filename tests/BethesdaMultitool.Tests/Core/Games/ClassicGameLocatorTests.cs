@@ -193,6 +193,8 @@ public sealed class ClassicGameLocatorTests : IDisposable
     [InlineData(BethesdaGame.Stormhold, "ESGame.class", "charin.dat", "monsterfilenamesin.dat")]
     [InlineData(BethesdaGame.Dawnstar, "ESGame.class", "datfiles.lmp", "imgfiles.lmp")]
     [InlineData(BethesdaGame.OblivionMobile, "eso.ver", "startup.scr", "lang_0.txt")]
+    [InlineData(BethesdaGame.OblivionMobile, "eso.ver", "startup.scr", "lang_0.dat")]
+    [InlineData(BethesdaGame.OblivionMobile, "eso.ver", "startup.scr", "lang.dat")]
     public void DetectFromArchive_ClaimsAJ2meJarFromItsEntryNames(BethesdaGame expected, params string[] markers)
     {
         // A J2ME title IS its JAR: the same marker set that identifies an unpacked directory
@@ -284,9 +286,27 @@ public sealed class ClassicGameLocatorTests : IDisposable
         var dawnstar = MakeInstall("dawnstar", "ESGame.class", "datfiles.lmp", "imgfiles.lmp");
         var oblivion = MakeInstall("oblivion", "eso.ver", "startup.scr", "lang_0.txt");
 
+        // The two China builds: lang_0.dat to lang_12.dat (2007-9-20) and one lang.dat (2007-9-10).
+        var oblivionChina20 = MakeInstall("oblivion-china-0920", "eso.ver", "startup.scr", "lang_0.dat");
+        var oblivionChina10 = MakeInstall("oblivion-china-0910", "eso.ver", "startup.scr", "lang.dat");
+
         Assert.Equal(BethesdaGame.Stormhold, ClassicGameLocator.DetectFromDirectory(stormhold)?.Game);
         Assert.Equal(BethesdaGame.Dawnstar, ClassicGameLocator.DetectFromDirectory(dawnstar)?.Game);
         Assert.Equal(BethesdaGame.OblivionMobile, ClassicGameLocator.DetectFromDirectory(oblivion)?.Game);
+        Assert.Equal(BethesdaGame.OblivionMobile, ClassicGameLocator.DetectFromDirectory(oblivionChina20)?.Game);
+        Assert.Equal(BethesdaGame.OblivionMobile, ClassicGameLocator.DetectFromDirectory(oblivionChina10)?.Game);
+    }
+
+    [Fact]
+    public void DetectFromDirectory_OblivionMobile_NeedsOneOfTheThreeBaseTextTables()
+    {
+        // The third marker names the base table each build's loader opens; an overlay table alone
+        // is not one. Near miss: a wildcard or prefix marker (lang_*) would accept this tree.
+        string[] markers = ["eso.ver", "startup.scr", "lang_1.dat"];
+        var overlayOnly = MakeInstall("oblivion-overlay-only", markers);
+
+        Assert.Null(ClassicGameLocator.DetectFromDirectory(overlayOnly));
+        Assert.Null(ClassicGameLocator.DetectFromArchiveNames(markers));
     }
 
     [Fact]

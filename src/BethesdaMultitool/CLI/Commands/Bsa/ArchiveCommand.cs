@@ -42,6 +42,19 @@ public static class ArchiveCommand
         return group;
     }
 
+    /// <summary>
+    ///     Prints one error line and returns the exit code of a failed archive command. The message is escaped: a
+    ///     path or a parser's message can hold square brackets, which the console would read as markup.
+    /// </summary>
+    /// <param name="message">The message, as plain text.</param>
+    /// <param name="label">The red label before it.</param>
+    /// <returns>1.</returns>
+    internal static int Fail(string message, string label = "Error:")
+    {
+        AnsiConsole.MarkupLine("[red]{0}[/] {1}", label, Markup.Escape(message));
+        return 1;
+    }
+
     private static Command CreateInfoCommand()
     {
         var command = new Command("info", CliText.Get("Cli_ArchiveCommand_CreateInfoCommand_command_Help"));
@@ -49,8 +62,8 @@ public static class ArchiveCommand
         command.Arguments.Add(inputArg);
         command.SetAction((parseResult, _) =>
         {
-            RunInfo(parseResult.GetValue(inputArg)!);
-            return Task.CompletedTask;
+            var exitCode = RunInfo(parseResult.GetValue(inputArg)!);
+            return Task.FromResult(exitCode);
         });
         return command;
     }
@@ -68,19 +81,18 @@ public static class ArchiveCommand
         command.Options.Add(folderOption);
         command.SetAction((parseResult, _) =>
         {
-            RunList(parseResult.GetValue(inputArg)!, parseResult.GetValue(filterOption),
+            var exitCode = RunList(parseResult.GetValue(inputArg)!, parseResult.GetValue(filterOption),
                 parseResult.GetValue(folderOption));
-            return Task.CompletedTask;
+            return Task.FromResult(exitCode);
         });
         return command;
     }
 
-    private static void RunInfo(string input)
+    private static int RunInfo(string input)
     {
         if (!File.Exists(input))
         {
-            AnsiConsole.MarkupLine("[red]Error:[/] File not found: {0}", input);
-            return;
+            return Fail("File not found: " + input);
         }
 
         try
@@ -110,8 +122,10 @@ public static class ArchiveCommand
         }
         catch (Exception ex)
         {
-            AnsiConsole.MarkupLine("[red]Error parsing archive:[/] {0}", ex.Message);
+            return Fail(ex.Message, "Error parsing archive:");
         }
+
+        return 0;
     }
 
     private static void RenderBsaInfoTable(string input, BsaArchive archive)
@@ -241,12 +255,11 @@ public static class ArchiveCommand
         AnsiConsole.Write(folderTable);
     }
 
-    private static void RunList(string input, string? filter, string? folder)
+    private static int RunList(string input, string? filter, string? folder)
     {
         if (!File.Exists(input))
         {
-            AnsiConsole.MarkupLine("[red]Error:[/] File not found: {0}", input);
-            return;
+            return Fail("File not found: " + input);
         }
 
         try
@@ -295,7 +308,9 @@ public static class ArchiveCommand
         }
         catch (Exception ex)
         {
-            AnsiConsole.MarkupLine("[red]Error:[/] {0}", ex.Message);
+            return Fail(ex.Message);
         }
+
+        return 0;
     }
 }

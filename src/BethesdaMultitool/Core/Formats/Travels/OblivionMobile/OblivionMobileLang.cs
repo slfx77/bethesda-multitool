@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.Globalization;
 using System.Text;
 
@@ -34,6 +35,19 @@ namespace BethesdaMultitool.Core.Formats.Travels.OblivionMobile;
 ///         Retail census: 546 records over 13 files — lang_0 305 (ids 1..574), then 34, 46, 9, 16,
 ///         6, 42, 20, 16, 30, 9, 7, 6 for overlays 1..12.
 ///     </para>
+///     <para>
+///         The China builds carry binary tables instead (<see cref="ParseBinary" />; Read in their
+///         loaders, Measured on all 14 retail files, 2026-11-11): a big-endian u16 record count, then
+///         per record a big-endian s16 id, a big-endian u16 byte length and that many bytes of Java
+///         modified UTF-8. China 2007-9-20 ships <c>lang_0.dat</c> to <c>lang_12.dat</c> with the
+///         English ids and the English counts (546 records), looked up as the text tables are: by
+///         stored id, base table first, then the overlay in force. China 2007-9-10 ships one
+///         <c>lang.dat</c> (574 records) that its loader reads once; its getter answers by record
+///         position, 1-based, the stored ids are never read, and its LOADLANG reads its operands and
+///         discards them, so no overlay is ever in force. Trap: the stored id of <c>lang.dat</c> is
+///         the lookup id minus one (0..573 on the retail file), so keying it by stored id shifts every
+///         text by one.
+///     </para>
 /// </summary>
 internal sealed class OblivionMobileLang
 {
@@ -43,13 +57,27 @@ internal sealed class OblivionMobileLang
     /// <summary>Separates the decimal id from the text.</summary>
     public const byte IdSeparator = (byte)' ';
 
+    /// <summary>
+    ///     The China 2007-9-10 build's one text table, the only binary table looked up by record
+    ///     position (its loader hard-codes the name).
+    /// </summary>
+    public const string SingleTableFileName = "lang.dat";
+
+    /// <summary>The big-endian u16 record count that opens a binary table.</summary>
+    public const int BinaryCountLength = 2;
+
+    /// <summary>A binary record's header: a big-endian s16 id, then a big-endian u16 byte length.</summary>
+    public const int BinaryRecordHeaderLength = 4;
+
     private readonly Dictionary<int, string> _byId;
 
-    private OblivionMobileLang(string name, int index, IReadOnlyList<OblivionMobileLangString> strings)
+    private OblivionMobileLang(
+        string name, int index, IReadOnlyList<OblivionMobileLangString> strings, bool lookupByPosition)
     {
         Name = name;
         Index = index;
         Strings = strings;
+        LookupByPosition = lookupByPosition;
 
         // The engine indexes a plain array by id, so a repeated id would leave the LAST text in
         // place. No retail file repeats one; this keeps the same answer if one ever does.
@@ -66,9 +94,17 @@ internal sealed class OblivionMobileLang
     /// <summary>
     ///     The <c>N</c> of <c>lang_N.txt</c> — 0 for the base table, 1..12 for a chapter overlay,
     ///     or -1 when the name does not carry one (this is a naming convention, not a field in the
-    ///     file, so a renamed fixture reports -1 rather than a wrong index).
+    ///     file, so a renamed fixture reports -1 rather than a wrong index), and 0 for the China
+    ///     2007-9-10 build's single <c>lang.dat</c>.
     /// </summary>
     public int Index { get; }
+
+    /// <summary>
+    ///     True only for the China 2007-9-10 <c>lang.dat</c>: its engine answers an id by record
+    ///     position (1-based) and keeps no overlay, so every <see cref="OblivionMobileLangString.Id" />
+    ///     here is a position and <see cref="OblivionMobileLangString.StoredId" /> is what the file stores.
+    /// </summary>
+    public bool LookupByPosition { get; }
 
     /// <summary>Records in file order, which is ascending id order on every retail file.</summary>
     public IReadOnlyList<OblivionMobileLangString> Strings { get; }
@@ -109,7 +145,67 @@ internal sealed class OblivionMobileLang
             RequireLineBreak(bytes, name, ref position);
         }
 
-        return new OblivionMobileLang(name, IndexFromName(name), strings);
+        return new OblivionMobileLang(name, IndexFromName(name), strings, false);
+    }
+
+    /// <summary>
+    ///     Reads a binary table of a China build (<c>lang_N.dat</c> or <c>lang.dat</c>; layout in the
+    ///     class summary). The rule comes from the file name, because each loader hard-codes its own:
+    ///     a file named exactly <c>lang.dat</c> is keyed by 1-based record position, with index 0 and
+    ///     <see cref="LookupByPosition" /> true; any other name is keyed by its stored ids, with the
+    ///     index of its <c>lang_N</c> name (or -1). Each record's offset is its first text byte.
+    ///     Stricter than the engine in three stated ways: bytes after the last record throw (the engine
+    ///     stops reading), a header or text that runs past the end throws, and a malformed text throws
+    ///     (for both the engine's loader stops and keeps what it has read). Throws
+    ///     <see cref="InvalidDataException" /> naming the file for a file too short for its count, a header or
+    ///     text that runs past the end, trailing bytes, or a text that is not Java modified UTF-8.
+    /// </summary>
+    public static OblivionMobileLang ParseBinary(ReadOnlySpan<byte> bytes, string name)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+
+        if (bytes.Length < BinaryCountLength)
+        {
+            throw new InvalidDataException(
+                $"'{name}': the {bytes.Length}-byte file is too short for the {BinaryCountLength}-byte record count.");
+        }
+
+        var byPosition = Path.GetFileName(name).Equals(SingleTableFileName, StringComparison.OrdinalIgnoreCase);
+        int count = BinaryPrimitives.ReadUInt16BigEndian(bytes);
+        var strings = new List<OblivionMobileLangString>(count);
+        var position = BinaryCountLength;
+        for (var record = 0; record < count; record++)
+        {
+            if (position + BinaryRecordHeaderLength > bytes.Length)
+            {
+                throw new InvalidDataException(
+                    $"'{name}': record {record} of {count} needs its {BinaryRecordHeaderLength}-byte header at byte "
+                    + $"{position}, past the {bytes.Length}-byte file.");
+            }
+
+            int storedId = BinaryPrimitives.ReadInt16BigEndian(bytes.Slice(position, 2));
+            int length = BinaryPrimitives.ReadUInt16BigEndian(bytes.Slice(position + 2, 2));
+            position += BinaryRecordHeaderLength;
+            if (position + length > bytes.Length)
+            {
+                throw new InvalidDataException(
+                    $"'{name}': record {record} of {count} declares {length} text bytes at byte {position}, past the "
+                    + $"{bytes.Length}-byte file.");
+            }
+
+            var text = DecodeModifiedUtf8(bytes.Slice(position, length), name, record, position);
+            strings.Add(new OblivionMobileLangString(byPosition ? record + 1 : storedId, text, position, storedId));
+            position += length;
+        }
+
+        if (position != bytes.Length)
+        {
+            throw new InvalidDataException(
+                $"'{name}': {bytes.Length - position} byte(s) follow the last of the {count} record(s), at byte "
+                + $"{position}; a table ends on its last record.");
+        }
+
+        return new OblivionMobileLang(name, byPosition ? 0 : IndexFromName(name), strings, byPosition);
     }
 
     /// <summary>
@@ -197,7 +293,51 @@ internal sealed class OblivionMobileLang
                 $"'{name}': the record at byte {recordStart} contains a line break at byte {recordStart + textStart + breakAt}, before its '|'.");
         }
 
-        return new OblivionMobileLangString(id, Encoding.Latin1.GetString(text), recordStart + textStart);
+        return new OblivionMobileLangString(id, Encoding.Latin1.GetString(text), recordStart + textStart, id);
+    }
+
+    /// <summary>
+    ///     Decodes Java's modified UTF-8 (the published <c>DataInput.readUTF</c> form): one UTF-16
+    ///     unit per group, a byte below 0x80 (0x00 included) alone, <c>110xxxxx 10xxxxxx</c>, or
+    ///     <c>1110xxxx 10xxxxxx 10xxxxxx</c>. A lead <c>10xxxxxx</c> or <c>1111xxxx</c>, a bad
+    ///     continuation byte and a group cut by the end of the text are malformed; overlong forms
+    ///     pass, as in the engine's reader. Unlike <see cref="Encoding.UTF8" />, <c>C0 80</c> is
+    ///     U+0000 and a surrogate is carried as its own three-byte group.
+    /// </summary>
+    private static string DecodeModifiedUtf8(ReadOnlySpan<byte> text, string name, int record, int offset)
+    {
+        var units = new char[text.Length];
+        var count = 0;
+        var index = 0;
+        while (index < text.Length)
+        {
+            int lead = text[index];
+            var size = (lead >> 4) switch
+            {
+                <= 7 => 1,
+                12 or 13 => 2,
+                14 => 3,
+                _ => 0
+            };
+            if (size == 0
+                || index + size > text.Length
+                || (size >= 2 && (text[index + 1] & 0xC0) != 0x80)
+                || (size == 3 && (text[index + 2] & 0xC0) != 0x80))
+            {
+                throw new InvalidDataException(
+                    $"'{name}': the text of record {record} is not Java modified UTF-8 at byte {offset + index}.");
+            }
+
+            units[count++] = size switch
+            {
+                1 => (char)lead,
+                2 => (char)(((lead & 0x1F) << 6) | (text[index + 1] & 0x3F)),
+                _ => (char)(((lead & 0x0F) << 12) | ((text[index + 1] & 0x3F) << 6) | (text[index + 2] & 0x3F))
+            };
+            index += size;
+        }
+
+        return new string(units, 0, count);
     }
 
     private static void RequireLineBreak(ReadOnlySpan<byte> bytes, string name, ref int position)
@@ -236,7 +376,19 @@ internal sealed class OblivionMobileLang
 }
 
 /// <summary>One text record.</summary>
-/// <param name="Id">The decimal id the scripts reference. A single global numbering across all 13 files.</param>
-/// <param name="Text">The text, decoded as ISO-8859-1.</param>
-/// <param name="Offset">Byte offset of the first character of the text (past the id and its space).</param>
-internal sealed record OblivionMobileLangString(int Id, string Text, int Offset);
+/// <param name="Id">
+///     The id the scripts look up: the stored id, except in the China 2007-9-10 <c>lang.dat</c>, where it is the
+///     record's 1-based position.
+/// </param>
+/// <param name="Text">
+///     The text, decoded as ISO-8859-1 from a <c>lang_N.txt</c> table, as Java modified UTF-8 from a <c>.dat</c> table.
+/// </param>
+/// <param name="Offset">
+///     Byte offset of the first text byte (in a <c>.txt</c> table past the id and its space, in a <c>.dat</c> table past
+///     the record's 4-byte header).
+/// </param>
+/// <param name="StoredId">
+///     The id the file stores; equal to <paramref name="Id" /> except in <c>lang.dat</c>, whose engine never reads it
+///     (<paramref name="Id" /> minus 1 on the retail file).
+/// </param>
+internal sealed record OblivionMobileLangString(int Id, string Text, int Offset, int StoredId);

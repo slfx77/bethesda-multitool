@@ -20,6 +20,21 @@ namespace BethesdaMultitool.Tests.Core.Formats.Travels;
 /// </summary>
 public sealed class OblivionMobileScriptTests
 {
+    /// <summary>The ids of the stored-id table fixture, in file order (looked up and stored alike).</summary>
+    private static readonly int[] StoredIdTableIds = [43, 7];
+
+    /// <summary>The first text byte of each record of the stored-id table fixture.</summary>
+    private static readonly int[] StoredIdTableOffsets = [6, 12];
+
+    /// <summary>The lookup ids of the position-keyed <c>lang.dat</c> fixture: the 1-based record positions.</summary>
+    private static readonly int[] PositionTableIds = [1, 2];
+
+    /// <summary>The ids the position-keyed <c>lang.dat</c> fixture stores, which its engine never reads.</summary>
+    private static readonly int[] PositionTableStoredIds = [0, 9];
+
+    /// <summary>The four UTF-16 units of the modified UTF-8 fixture: U+0000 and a surrogate pair, then 'A'.</summary>
+    private static readonly int[] ModifiedUtf8Units = [0x0000, 0xD83D, 0xDE00, 0x0041];
+
     private static (byte Id, byte[] Code) Chunk(byte id, params byte[] code)
     {
         return (id, code);
@@ -333,24 +348,62 @@ public sealed class OblivionMobileScriptTests
     }
 
     /// <summary>
-    ///     Every opcode 0..78 has a width, so a script from another build that uses one of the 18
-    ///     the retail corpus never reaches still decodes instead of desyncing.
+    ///     Every opcode 0..79 has a width, so a script from another build that uses one of the 15
+    ///     no staged script reaches still decodes instead of desyncing. 79 has a case only in the
+    ///     China 2007-9-10 interpreter; 5, 6, 65 and 79 are observed only in that build's scripts.
     /// </summary>
     [Fact]
-    public void OpcodeTable_CoversEveryInterpreterCaseAndStopsAtSeventyNine()
+    public void OpcodeTable_CoversEveryInterpreterCaseAndStopsAtEighty()
     {
         for (byte code = 0; code <= OblivionMobileScriptOpcodes.MaxOpcode; code++)
         {
             Assert.NotNull(OblivionMobileScriptOpcodes.Find(code));
         }
 
-        Assert.Null(OblivionMobileScriptOpcodes.Find(79));
+        Assert.Null(OblivionMobileScriptOpcodes.Find(80));
         Assert.Null(OblivionMobileScriptOpcodes.Find(255));
 
         var observed = Enumerable.Range(0, OblivionMobileScriptOpcodes.MaxOpcode + 1)
             .Count(c => OblivionMobileScriptOpcodes.Find((byte)c)!.Observed);
-        Assert.Equal(61, observed);
-        Assert.Equal(18, OblivionMobileScriptOpcodes.MaxOpcode + 1 - observed);
+        Assert.Equal(65, observed);
+        Assert.Equal(15, OblivionMobileScriptOpcodes.MaxOpcode + 1 - observed);
+        Assert.True(OblivionMobileScriptOpcodes.Find(5)!.Observed);
+        Assert.True(OblivionMobileScriptOpcodes.Find(6)!.Observed);
+        Assert.True(OblivionMobileScriptOpcodes.Find(65)!.Observed);
+        Assert.True(OblivionMobileScriptOpcodes.Find(79)!.Observed);
+        Assert.Equal(
+            new[] { OblivionMobileOperandForm.ObjectSlot, OblivionMobileOperandForm.UInt8 },
+            OblivionMobileScriptOpcodes.Find(79)!.Operands);
+    }
+
+    /// <summary>
+    ///     The retail bytes of China 2007-9-10 <c>end_16.scr</c> at byte 627: opcode 79 with a slot
+    ///     byte and a value byte, then a sprite command and the RET. Near miss: a row with one operand
+    ///     byte decodes <c>4F 02</c>, then <c>01</c> as OP1, still tiles, and gives four instructions.
+    /// </summary>
+    [Fact]
+    public void Opcode79_ReadsASlotByteAndAValueByte()
+    {
+        var bytes = BuildScript(new[] { Chunk(1, 0x4F, 0x02, 0x01, 0x22, 0x02, 0x07, 0x00, 0xC8, 0x02) });
+
+        var script = OblivionMobileScript.Parse(bytes, "end_16.scr");
+        var chunk = Assert.Single(script.Chunks);
+
+        Assert.Equal(3, chunk.Instructions.Count);
+        var op79 = chunk.Instructions[0];
+        Assert.Equal(79, op79.Opcode);
+        Assert.Equal("OP79", op79.Mnemonic);
+        Assert.Equal(3, op79.Length);
+        Assert.Equal(2, op79.Operands.Count);
+        Assert.Equal(OblivionMobileOperandKind.ObjectSlot, op79.Operands[0].Kind);
+        Assert.Equal(2, op79.Operands[0].Value);
+        Assert.Equal(OblivionMobileOperandKind.UInt8, op79.Operands[1].Kind);
+        Assert.Equal(1, op79.Operands[1].Value);
+        Assert.Equal(OblivionMobileScriptOpcodes.SpriteCommand, chunk.Instructions[1].Opcode);
+        Assert.Equal(200, chunk.Instructions[1].Operands[1].SubArgument);
+        Assert.Equal(OblivionMobileScriptOpcodes.Return, chunk.Instructions[2].Opcode);
+        Assert.Equal(0, chunk.DeadByteCount);
+        Assert.False(script.OpcodeCensus.ContainsKey(1));
     }
 
     /// <summary>Sub-command widths are 1 for the common set, 2 for 7/14/15, and 0 for the rest.</summary>
@@ -404,17 +457,17 @@ public sealed class OblivionMobileScriptTests
     }
 
     /// <summary>
-    ///     Opcode 79 and up are ignored by the engine but rejected here: a decoder cannot tell a
+    ///     Opcode 80 and up are ignored by every engine but rejected here: a decoder cannot tell a
     ///     future opcode from a sync it lost three instructions ago.
     /// </summary>
     [Fact]
     public void UnknownOpcode_Throws()
     {
-        var bytes = BuildScript(new[] { Chunk(1, 0x4F, 0x02) });
+        var bytes = BuildScript(new[] { Chunk(1, 0x50, 0x02) });
 
-        var error = Assert.Throws<InvalidDataException>(() => OblivionMobileScript.Parse(bytes, "op79.scr"));
+        var error = Assert.Throws<InvalidDataException>(() => OblivionMobileScript.Parse(bytes, "op80.scr"));
 
-        Assert.Contains("unknown opcode 79", error.Message, StringComparison.Ordinal);
+        Assert.Contains("unknown opcode 80", error.Message, StringComparison.Ordinal);
     }
 
     /// <summary>An operand that needs bytes the file does not have names the width it wanted.</summary>
@@ -562,6 +615,104 @@ public sealed class OblivionMobileScriptTests
         var error = Assert.Throws<InvalidDataException>(() => OblivionMobileLang.Parse(bytes, "lang_0.txt"));
 
         Assert.Contains("joined by CRLF", error.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     A China 2007-9-20 table: a big-endian u16 count, then per record an s16 id, a u16 length
+    ///     and Java modified UTF-8. It is keyed by the ids it stores, as the text tables are. Near
+    ///     miss: a reader keyed by position answers <c>Find(1)</c> with "Hi".
+    /// </summary>
+    [Fact]
+    public void LangBinaryTable_KeysRecordsByTheirStoredId()
+    {
+        byte[] bytes =
+        [
+            0x00, 0x02,
+            0x00, 0x2B, 0x00, 0x02, 0x48, 0x69,
+            0x00, 0x07, 0x00, 0x06, 0xE8, 0xAF, 0xAD, 0xE8, 0xA8, 0x80
+        ];
+
+        var table = OblivionMobileLang.ParseBinary(bytes, "lang_3.dat");
+
+        Assert.Equal(3, table.Index);
+        Assert.False(table.LookupByPosition);
+        Assert.Equal(StoredIdTableIds, table.Strings.Select(s => s.Id));
+        Assert.Equal(StoredIdTableIds, table.Strings.Select(s => s.StoredId));
+        Assert.Equal(StoredIdTableOffsets, table.Strings.Select(s => s.Offset));
+        Assert.Equal("Hi", table.Find(43));
+        Assert.Equal("\u8BED\u8A00", table.Find(7));
+        Assert.Null(table.Find(1));
+        Assert.Null(table.Find(2));
+        Assert.Equal(43, table.MaxId);
+    }
+
+    /// <summary>
+    ///     The China 2007-9-10 <c>lang.dat</c>: its engine answers an id by the record's 1-based
+    ///     position and never reads the stored ids. The same bytes under another name are keyed by
+    ///     their stored ids. Near miss: keying by stored id plus one fits the retail file (its ids are
+    ///     dense) and answers <c>Find(10)</c> with "B" here.
+    /// </summary>
+    [Fact]
+    public void LangBinarySingleTable_IsKeyedByRecordPosition()
+    {
+        byte[] bytes = [0x00, 0x02, 0x00, 0x00, 0x00, 0x01, 0x41, 0x00, 0x09, 0x00, 0x01, 0x42];
+
+        var single = OblivionMobileLang.ParseBinary(bytes, "lang.dat");
+
+        Assert.Equal(0, single.Index);
+        Assert.True(single.LookupByPosition);
+        Assert.Equal(PositionTableIds, single.Strings.Select(s => s.Id));
+        Assert.Equal(PositionTableStoredIds, single.Strings.Select(s => s.StoredId));
+        Assert.Equal("A", single.Find(1));
+        Assert.Equal("B", single.Find(2));
+        Assert.Null(single.Find(0));
+        Assert.Null(single.Find(9));
+        Assert.Null(single.Find(10));
+
+        var numbered = OblivionMobileLang.ParseBinary(bytes, "lang_0.dat");
+
+        Assert.Equal(0, numbered.Index);
+        Assert.False(numbered.LookupByPosition);
+        Assert.Equal("B", numbered.Find(9));
+        Assert.Null(numbered.Find(2));
+    }
+
+    /// <summary>
+    ///     The text is Java modified UTF-8: <c>C0 80</c> is U+0000 and a surrogate is its own
+    ///     three-byte group. Near miss: <c>Encoding.UTF8</c> turns <c>C0 80</c> and each surrogate
+    ///     group into U+FFFD, so the text is not four units long.
+    /// </summary>
+    [Fact]
+    public void LangBinaryText_IsJavaModifiedUtf8()
+    {
+        byte[] bytes = [0x00, 0x01, 0x00, 0x05, 0x00, 0x09, 0xC0, 0x80, 0xED, 0xA0, 0xBD, 0xED, 0xB8, 0x80, 0x41];
+
+        var table = OblivionMobileLang.ParseBinary(bytes, "lang_0.dat");
+        var text = table.Find(5);
+
+        Assert.NotNull(text);
+        Assert.Equal(ModifiedUtf8Units, text.Select(c => (int)c));
+    }
+
+    /// <summary>
+    ///     What the layout cannot hold throws, naming the file. Near misses: a reader that stops after
+    ///     its count accepts the trailing byte, and <c>Encoding.UTF8</c> accepts the four-byte form.
+    /// </summary>
+    [Theory]
+    [InlineData(new byte[] { 0x00 }, "too short")]
+    [InlineData(new byte[] { 0x00, 0x02, 0x00, 0x01, 0x00, 0x01, 0x41 }, "record 1 of 2 needs its 4-byte header at byte 7")]
+    [InlineData(new byte[] { 0x00, 0x01, 0x00, 0x01, 0x00, 0x05, 0x41 }, "declares 5 text bytes at byte 6")]
+    [InlineData(new byte[] { 0x00, 0x01, 0x00, 0x01, 0x00, 0x01, 0x41, 0x00 }, "follow the last")]
+    [InlineData(new byte[] { 0x00, 0x01, 0x00, 0x01, 0x00, 0x01, 0x80 }, "not Java modified UTF-8 at byte 6")]
+    [InlineData(new byte[] { 0x00, 0x01, 0x00, 0x01, 0x00, 0x04, 0xF0, 0x9F, 0x98, 0x80 }, "not Java modified UTF-8 at byte 6")]
+    [InlineData(new byte[] { 0x00, 0x01, 0x00, 0x01, 0x00, 0x02, 0xE8, 0xAF }, "not Java modified UTF-8 at byte 6")]
+    [InlineData(new byte[] { 0x00, 0x01, 0x00, 0x01, 0x00, 0x02, 0xC3, 0x41 }, "not Java modified UTF-8 at byte 6")]
+    public void LangBinaryTable_RejectsWhatTheLayoutCannotHold(byte[] bytes, string expected)
+    {
+        var error = Assert.Throws<InvalidDataException>(() => OblivionMobileLang.ParseBinary(bytes, "lang_0.dat"));
+
+        Assert.Contains("lang_0.dat", error.Message, StringComparison.Ordinal);
+        Assert.Contains(expected, error.Message, StringComparison.Ordinal);
     }
 
     /// <summary><c>start.txt</c> has no ids and no line breaks at all — just terminated entries.</summary>

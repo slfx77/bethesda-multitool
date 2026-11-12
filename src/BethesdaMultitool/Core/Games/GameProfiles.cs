@@ -578,8 +578,11 @@ public static class GameProfiles
                 HasRecordVersionTrailer = false,
                 WorldDimensions = WorldDimensions.TwoDimensional,
                 // Everything is loose at the JAR root: level stems l01..l14 across .scr/.cml/.jtm,
-                // 13 lang_N.txt string tables, PNG tilesets. eso.ver carries the build ("2.424").
-                InstallMarkers = ["eso.ver", "startup.scr", "lang_0.txt"],
+                // the text tables, PNG tilesets. eso.ver holds a version string ("2.424"; "2.386"
+                // in the China 2007-9-10 build). The third marker is the text table each build's
+                // loader opens: lang_0.txt (2006-7-14), lang_0.dat (China 2007-9-20) or lang.dat
+                // (China 2007-9-10).
+                InstallMarkers = ["eso.ver", "startup.scr", "lang_0.txt|lang_0.dat|lang.dat"],
                 Units = ClassicViewerUnits("2D J2ME title: tile maps and sprites, no 3D world unit; no design section 4.1 row.")
             },
             [BethesdaGame.OblivionPsp] = new()
