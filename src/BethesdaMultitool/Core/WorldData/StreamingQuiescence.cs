@@ -42,7 +42,21 @@ internal static class StreamingQuiescence
     public static readonly TimeSpan DefaultSettleTimeout = TimeSpan.FromSeconds(20);
 
     /// <summary>Single-frame quiescence over the stats of the layers that rendered this frame.</summary>
-    public static bool IsQuiesced(WorldRenderStats? references, WorldRenderStats? terrain, bool strict)
+    /// <param name="references">The reference renderer's stats, or null when that layer did not render.</param>
+    /// <param name="terrain">The near terrain renderer's stats, or null when that layer did not render.</param>
+    /// <param name="strict">Also wait out the texture-withheld window (one-shot captures and exports).</param>
+    /// <param name="terrainLod">
+    ///     The Fallout 76 distant terrain lane's stats, or null when that lane did not draw this frame
+    ///     (every other game, the projection modes, terrain hidden). When given, it gates both modes on
+    ///     <see cref="WorldRenderStats.NewUploads" />,
+    ///     <see cref="WorldRenderStats.TerrainLodPatchesPending" /> and
+    ///     <see cref="WorldRenderStats.TerrainDrawsTruncated" /> being zero, so a capture waits for
+    ///     the ring's patches as it waits for near cells, and never settles on a frame whose lane
+    ///     skipped patches for lack of ring space.
+    /// </param>
+    public static bool IsQuiesced(
+        WorldRenderStats? references, WorldRenderStats? terrain, bool strict,
+        WorldRenderStats? terrainLod = null)
     {
         if (references is not null)
         {
@@ -60,6 +74,13 @@ internal static class StreamingQuiescence
             }
 
             if (strict && references.ReferenceTexturePending != 0) return false;
+        }
+
+        if (terrainLod is not null
+            && (terrainLod.NewUploads != 0 || terrainLod.TerrainLodPatchesPending != 0
+                || terrainLod.TerrainDrawsTruncated != 0))
+        {
+            return false;
         }
 
         return terrain is null || terrain.NewUploads == 0;

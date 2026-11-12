@@ -48,6 +48,16 @@ internal sealed class WorldRenderStats
     internal int CellsEvictedForBudget { get; set; }
 
     internal int NewUploads { get; set; }
+
+    /// <summary>
+    ///     Fallout 76 distant terrain (the terrain LOD lane): patches of this frame's ring plan that are
+    ///     not yet resident on the GPU after this frame's uploads, so the lane still draws last frame's
+    ///     patches (or nothing) over their area. Zero once every planned patch has uploaded. Only the
+    ///     terrain LOD renderer's stats set it; the capture gate waits on it like near-terrain uploads
+    ///     (<see cref="StreamingQuiescence.IsQuiesced" />, <see cref="CaptureSceneCensus.From" />).
+    /// </summary>
+    internal int TerrainLodPatchesPending { get; set; }
+
     internal int NewPreUploads { get; set; }
     internal int TextureCacheMisses { get; set; }
     internal int TextureCompressedUploads { get; set; }
@@ -365,6 +375,7 @@ internal sealed class WorldRenderStats
         TerrainDrawsTruncated = 0;
         CellsEvictedForBudget = 0;
         NewUploads = 0;
+        TerrainLodPatchesPending = 0;
         NewPreUploads = 0;
         TextureCacheMisses = 0;
         TextureCompressedUploads = 0;
@@ -595,6 +606,7 @@ internal sealed class WorldRenderStats
             TerrainFrustumRejected = TerrainFrustumRejected,
             TerrainDrawsTruncated = TerrainDrawsTruncated,
             NewUploads = NewUploads,
+            TerrainLodPatchesPending = TerrainLodPatchesPending,
             NewPreUploads = NewPreUploads,
             TextureCacheMisses = TextureCacheMisses,
             TextureCompressedUploads = TextureCompressedUploads,

@@ -355,6 +355,20 @@ internal static class ShaderPermutations
             list.Add(new ShaderPermutation("terrain_textured.frag.hlsl", "main", "ps_5_1", macros, purpose));
         }
 
+        // Fallout 76 distant terrain (FO76-TERRLOD T5): the same vertex shader with the fold compiled in, one per quad
+        // count, exactly TerrainPipelineFactory12.LodVertexMacros. Vertex only: the fold leaves the pixel shader alone,
+        // so the LOD lane pairs these with the plain pixel permutations above.
+        for (var quads = 1; quads <= 4; quads++)
+        {
+            list.Add(new ShaderPermutation(
+                "terrain_textured.vert.hlsl", "main", "vs_5_1",
+                [
+                    new ShaderMacro("TERRAIN_BLEND_QUADS", quads.ToString(CultureInfo.InvariantCulture)),
+                    new ShaderMacro("TERRAIN_LOD_FOLD", "1")
+                ],
+                $"Fallout 76 distant terrain fold, {quads * 4}-slot patches"));
+        }
+
         return list;
     }
 

@@ -22,6 +22,11 @@ namespace BethesdaMultitool.Core.Formats.Nif.Rendering.D3D12;
 ///         shader declares an input the layout omits. The two depth passes compile at quad count 0
 ///         and so need no per-cell variants at all.
 ///     </para>
+///     <para>
+///         The Fallout 76 distant terrain (FO76-TERRLOD) builds its color PSOs through
+///         <see cref="BuildColorPipelineStates" /> too, from <see cref="CompileLodVertexShader" /> and the unchanged
+///         pixel shader; it has no depth-only, shadow or mirror variant.
+///     </para>
 /// </summary>
 internal static class TerrainPipelineFactory12
 {
@@ -30,6 +35,13 @@ internal static class TerrainPipelineFactory12
 
     /// <summary>The macro both terrain shaders switch their layer-weight count on.</summary>
     public const string BlendQuadMacro = "TERRAIN_BLEND_QUADS";
+
+    /// <summary>
+    ///     The macro that compiles the fold of the Fallout 76 distant terrain into the vertex shader (FO76-TERRLOD T5,
+    ///     BMT's own drawing choice). Every line it adds sits inside <c>#if TERRAIN_LOD_FOLD</c>, so a permutation
+    ///     without it preprocesses to the text the shader had before the fold existed.
+    /// </summary>
+    public const string LodFoldMacro = "TERRAIN_LOD_FOLD";
 
     /// <summary>Gets an embedded shader permutation through the application cache and Shared compiler.</summary>
     /// <param name="name">Embedded shader file name.</param>
@@ -43,6 +55,35 @@ internal static class TerrainPipelineFactory12
     /// <returns>Read-only cached vertex bytecode for the requested layer-weight layout.</returns>
     public static ReadOnlyMemory<byte> CompileVertexShader(int blendQuadCount) =>
         GpuShaderCompiler12.Compile(VertexShaderFile, "main", "vs_5_1", BlendQuadMacros(blendQuadCount));
+
+    /// <summary>
+    ///     The Fallout 76 distant-terrain vertex shader (FO76-TERRLOD 4.13): the terrain vertex shader for
+    ///     <paramref name="blendQuadCount" /> layer-weight quads with <see cref="LodFoldMacro" /> defined. Its b2
+    ///     per-mode block is 48 bytes: the plain shader's 16, then the fold rectangle (min x, min y, max x, max y) at
+    ///     byte 16 and the fold parameters (x = the fold floor, an absolute world height) at byte 32. It pairs with
+    ///     <see cref="CompilePixelShader" /> of the same count, which the fold leaves unchanged.
+    /// </summary>
+    /// <param name="blendQuadCount">Layer-weight width, from one through the maximum supported terrain width.</param>
+    /// <returns>Read-only cached vertex bytecode of the fold permutation.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">The layer-weight width is outside the supported range.</exception>
+    public static ReadOnlyMemory<byte> CompileLodVertexShader(int blendQuadCount) =>
+        GpuShaderCompiler12.Compile(VertexShaderFile, "main", "vs_5_1", LodVertexMacros(blendQuadCount));
+
+    /// <summary>
+    ///     The macros of <see cref="CompileLodVertexShader" />: the blend-quad count, then <see cref="LodFoldMacro" />
+    ///     defined as 1. <c>ShaderPermutations.Terrain</c> lists the same four sets, so the shipped bytecode pack
+    ///     holds them.
+    /// </summary>
+    /// <param name="blendQuadCount">Layer-weight width, from one through the maximum supported terrain width.</param>
+    /// <returns>A new macro array.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">The layer-weight width is outside the supported range.</exception>
+    internal static ShaderMacro[] LodVertexMacros(int blendQuadCount)
+    {
+        // No zero-quad fold variant: the distant terrain has no depth-only, shadow or mirror pass (T9).
+        ArgumentOutOfRangeException.ThrowIfLessThan(blendQuadCount, 1);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(blendQuadCount, TerrainVertexLayout.MaxBlendQuads);
+        return [.. BlendQuadMacros(blendQuadCount), new ShaderMacro(LodFoldMacro, "1")];
+    }
 
     /// <summary>Terrain pixel shader for the same count. Never compiled at 0 — see the class remarks.</summary>
     /// <returns>Read-only cached pixel bytecode for the requested layer-weight layout.</returns>

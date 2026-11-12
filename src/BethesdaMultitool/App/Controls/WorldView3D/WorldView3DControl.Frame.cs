@@ -1244,6 +1244,13 @@ public sealed partial class WorldView3DControl
         // Camera and visibility cylinder share the same projection inputs so their visible-cell sets agree.
         var aspect = surface.Width / (float)surface.Height;
         var projectionActive = inputs.ProjectionActive;
+        // The Fallout 76 distant terrain lane (FO76-TERRLOD 4.13, T9) updates and draws only in a perspective frame with
+        // terrain shown and both terrain renderers present. Its field is null for every other game (Assets.cs), so this
+        // is false there and the frame takes today's path: no lane update, today's far plane, a null exit-margin
+        // predicate for the near terrain and no lane draw. The HUD, the capture and the capture gate read the result.
+        var terrainLodDrawn = Core.WorldData.TerrainLod.TerrainLodViewPolicy.LiveFrameDrawsLane(
+            projectionActive, inputs.ShowTerrain, _terrain is not null, _terrainLod?.IsLoaded == true);
+        _terrainLodLiveFrameDrawn = terrainLodDrawn;
         Matrix4x4 viewProjAbsolute, viewProjScene;
         // Translation-free view-projection for the sky dome (camera at the origin). The dome is centered
         // on the camera and rendered with domeCenter = 0, so the large camera world coordinates never
@@ -1292,6 +1299,20 @@ public sealed partial class WorldView3DControl
             // camera, so cover that plus a couple cells of slack. Reversed-Z keeps precision at range.
             _camera.FarPlane = inputs.RenderDistance * 2f + MathF.Abs(inputs.CameraPosition.Z)
                                                     + 2f * inputs.CellSize;
+            if (terrainLodDrawn)
+            {
+                // FO76-TERRLOD 4.11 and T7: plan, upload (recorded on this frame's open command list) and set the drawn
+                // set BEFORE the far plane takes its reach and before the near terrain renders, whose exit margin asks
+                // the drawn set below. The far plane then covers the farthest drawn patch corner:
+                // max(2R, reach) + |z| + 2 cells. The near terrain's residency (last frame's, before its uploads below)
+                // keeps a patch drawn while the near terrain has not built the covered cells it hands back.
+                _terrainLod!.Update(
+                    new Vector2(inputs.CameraPosition.X, inputs.CameraPosition.Y), inputs.RenderDistance,
+                    _terrain!.IsCellResident);
+                _camera.FarPlane = Core.WorldData.TerrainLod.TerrainLodViewPolicy.PerspectiveFarPlane(
+                    inputs.RenderDistance, inputs.CameraPosition.Z, inputs.CellSize, _terrainLod!.Reach);
+            }
+
             var proj = _camera.GetProjectionMatrix(aspect);
             // Camera-relative rendering (default on; FALLOUT_VIEWER_CAMERA_RELATIVE=0 disables). The
             // ABSOLUTE viewProj drives sky + debug overlays (their geometry stays in world space and they
@@ -1540,9 +1561,19 @@ public sealed partial class WorldView3DControl
         // the post-tonemap diagnostics are recorded later in their separate LDR block.
         segmentStarted = StartProfileTimestamp();
         _gpuTimestampProfiler12?.Write(cmd, GpuTimestampRegion.TerrainStart);
+        // FO76-TERRLOD 4.13 (R2-M2): the near terrain skips an exit-margin cell only where the distant terrain draws it
+        // this frame, and only in a frame that draws the lane; every other frame, game and pass passes null (today).
         var visibleTerrain = inputs.ShowTerrain
-            ? _terrain?.Render(viewProjScene, cylinder, sceneRenderOrigin) ?? 0
+            ? _terrain?.Render(viewProjScene, cylinder, sceneRenderOrigin,
+                terrainLodDrawn ? _terrainLod!.DrawsCell : null) ?? 0
             : 0;
+        if (terrainLodDrawn)
+        {
+            // After the near color render, which uploaded this frame's cells: a cell folds exactly when the near
+            // terrain holds its mesh (T3, M4). Inside the terrain timestamp region.
+            _terrainLod!.Render(viewProjScene, sceneRenderOrigin, _terrain!.IsCellResident);
+        }
+
         _gpuTimestampProfiler12?.Write(cmd, GpuTimestampRegion.TerrainEnd);
         var terrainMs = ElapsedMilliseconds(segmentStarted);
         segmentStarted = StartProfileTimestamp();

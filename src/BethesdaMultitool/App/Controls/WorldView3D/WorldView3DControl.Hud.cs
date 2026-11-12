@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Camera;
 using BethesdaMultitool.Core.Games;
+using BethesdaMultitool.Core.WorldData.TerrainLod;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls.Primitives;
 
@@ -90,6 +91,20 @@ public sealed partial class WorldView3DControl
                 $"\nstats cand:{stats.VisibleCandidates} draw:{stats.TerrainDraws} " +
                 $"up:{stats.NewUploads} texMiss:{stats.TextureCacheMisses} " +
                 $"water:{visibleWater} cpu:{stats.CpuFrameMilliseconds:0.0}ms";
+        }
+
+        // The Fallout 76 distant terrain (FO76-TERRLOD 4.13): only while the last live frame drew it (null lane for every
+        // other game; a projection frame or hidden terrain leaves its counters retained, not current). Patches by node
+        // size under the level map package A stages (H2, provisional, owner call 8.4); reach in world units.
+        if (_terrainLodLiveFrameDrawn && _terrainLod is { IsLoaded: true } terrainLod)
+        {
+            text += $"\nDistant terrain: {terrainLod.DrawnPatchCount} patches (" +
+                    $"L4 {terrainLod.DrawnPatchCountAt(TerrainLodPatchKey.BtdLevelForNode(4))} / " +
+                    $"L8 {terrainLod.DrawnPatchCountAt(TerrainLodPatchKey.BtdLevelForNode(8))} / " +
+                    $"L16 {terrainLod.DrawnPatchCountAt(TerrainLodPatchKey.BtdLevelForNode(16))} / " +
+                    $"L32 {terrainLod.DrawnPatchCountAt(TerrainLodPatchKey.BtdLevelForNode(32))}), " +
+                    $"{terrainLod.LastStats.TerrainLodPatchesPending} pending, " +
+                    $"{terrainLod.ResidentBytes / (1024.0 * 1024.0):0.0} MiB, reach {terrainLod.Reach:N0}";
         }
 
         // Reference stats are independent of Terrain; hiding LAND must not hide a current Meshes

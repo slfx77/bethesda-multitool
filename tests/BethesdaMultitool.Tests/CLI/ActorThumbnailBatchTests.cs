@@ -1,0 +1,286 @@
+using System.CommandLine;
+using System.Text.Json;
+using BethesdaMultitool.CLI.Commands;
+using BethesdaMultitool.CLI.Rendering.Npc;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Thumbnails;
+using BethesdaMultitool.Core.Games;
+using Slfx77.Multitool.Core.Media;
+using Xunit;
+
+namespace BethesdaMultitool.Tests.CLI;
+
+/// <summary>Executes the real serial batch and PNG publication policy without allocating a native device.</summary>
+public sealed class ActorThumbnailBatchTests
+{
+    [Theory]
+    [InlineData(0, null)]
+    [InlineData(4097, null)]
+    [InlineData(512, 0)]
+    [InlineData(512, -1)]
+    public void InvalidBoundsAreRefusedBeforeOpeningAnything(int size, int? limit) =>
+        Assert.Throws<ArgumentOutOfRangeException>(() => new ActorThumbnailBatchOptions("game", "output", size, limit: limit));
+
+    [Fact]
+    public void CommandRequiresOutputAndDefaultsTo512WithoutForce()
+    {
+        var command = GenerateActorThumbnailsCommand.Create();
+        Assert.NotEmpty(command.Parse(["game"]).Errors);
+        var parsed = command.Parse(["game", "--output", "output"]);
+        Assert.Empty(parsed.Errors);
+        Assert.Equal(512, parsed.GetValue(Assert.IsType<Option<int>>(command.Options.Single(option => option.Name == "--size"))));
+        Assert.False(parsed.GetValue(Assert.IsType<Option<bool>>(command.Options.Single(option => option.Name == "--force"))));
+    }
+
+    [Theory]
+    [InlineData("--size", "0")]
+    [InlineData("--size", "4097")]
+    [InlineData("--limit", "0")]
+    [InlineData("--size", "not-a-number")]
+    [InlineData("--limit", "2147483648")]
+    public void CommandRejectsInvalidBoundsDuringParsing(string option, string value) =>
+        Assert.NotEmpty(GenerateActorThumbnailsCommand.Create().Parse(["game", "--output", "output", option, value]).Errors);
+
+    [Fact]
+    public async Task PortableExecutionIsExplicitlyUnsupportedWithoutCreatingOutputs()
+    {
+        var path = Path.Combine(Path.GetTempPath(), "actor-cli-" + Guid.NewGuid().ToString("N"));
+        var parsed = GenerateActorThumbnailsCommand.Create().Parse(["missing-game", "--output", path]);
+        Assert.Equal(2, await parsed.InvokeAsync(cancellationToken: TestContext.Current.CancellationToken));
+        Assert.False(Directory.Exists(path));
+    }
+
+    [Theory]
+    [InlineData("Boone")]
+    [InlineData("nPCBOONE")]
+    [InlineData("0x00000021")]
+    public void FilteringUsesTheActorsTabNameEditorIdAndHexIdPolicy(string filter)
+    {
+        var result = ActorThumbnailBatch.Select([Npc(0x21, "Boone"), Npc(0x22, "Lydia"), Creature(0x23, "Dog")], filter, 1);
+        Assert.Equal(0x21u, Assert.Single(result).FormId);
+    }
+
+    [Fact]
+    public void BothActorFamiliesAreSelectedAndLimitFollowsStableSorting()
+    {
+        var result = ActorThumbnailBatch.Select([Npc(2, "Same"), Creature(3, "First"), Npc(1, "Same")], null, 2);
+        Assert.Equal(new uint[] { 3, 1 }, result.Select(actor => actor.FormId));
+        Assert.True(result[0].IsCreature);
+    }
+
+    [Fact]
+    public void SourceIdentityAndActorKindAvoidCollisionsWithoutTrustingLabels()
+    {
+        string[] first = [Path.GetFullPath("game/FalloutNV.esm")];
+        string[] second = [Path.GetFullPath("other/FalloutNV.esm")];
+        var actor = Npc(1, "../unsafe:name");
+        var name = ActorThumbnailBatch.FileName(actor, first);
+        Assert.Equal(name, Path.GetFileName(name));
+        Assert.StartsWith("npc_00000001-", name);
+        Assert.Equal(name, ActorThumbnailBatch.FileName(Npc(1, "renamed"), first));
+        Assert.NotEqual(name, ActorThumbnailBatch.FileName(actor, second));
+        Assert.NotEqual(name, ActorThumbnailBatch.FileName(Creature(1, "same"), first));
+    }
+
+    [Theory]
+    [InlineData("Oblivion.esm")]
+    [InlineData("Fallout3.esm")]
+    [InlineData("FalloutNV.esm")]
+    [InlineData("Skyrim.esm")]
+    public void InstallSelectionDoesNotActivateEveryInstalledPlugin(string master)
+    {
+        var primary = Path.Combine("game", "Data", master);
+        Assert.Equal(primary, ActorThumbnailInstall.SelectPrimary([primary, Path.Combine("game", "Data", "OptionalMod.esp")]));
+    }
+
+    [Fact]
+    public void AmbiguousAndUnknownInstallSelectionsFailInsteadOfPickingAnArbitraryPlugin()
+    {
+        Assert.Throws<ArgumentException>(() => ActorThumbnailInstall.SelectPrimary(["Skyrim.esm", "FalloutNV.esm"]));
+        Assert.Throws<NotSupportedException>(() => ActorThumbnailInstall.SelectPrimary(["OnlyAMod.esp"]));
+    }
+
+    [Fact]
+    public async Task SerialBatchRetainsPartialSuccessAndActualPngs()
+    {
+        using var fixture = new Fixture();
+        var firstPublishedBeforeSecond = false;
+        var producer = new RecordingProducer((actor, _) =>
+        {
+            if (actor.FormId == 2)
+            {
+                firstPublishedBeforeSecond = File.Exists(fixture.Image(Npc(1, "A")));
+                throw new InvalidDataException("broken actor input");
+            }
+            return actor.FormId == 3 ? ActorTileResult.Declined("ActorGallery_NoGeometry") : Pixel();
+        });
+        var result = await fixture.Run(producer, [Npc(1, "A"), Npc(2, "B"), Npc(3, "C"), Creature(4, "D")]);
+        Assert.Equal(new uint[] { 1, 2, 3, 4 }, producer.Visited);
+        Assert.Equal(1, producer.MaximumActive);
+        Assert.True(firstPublishedBeforeSecond);
+        Assert.Equal((2, 0, 1, 1, false, 1), (result.Written, result.Skipped, result.Unsupported, result.Failed, result.Canceled, result.ExitCode));
+        Assert.Equal(2, Directory.GetFiles(fixture.Output, "*.png").Length);
+        Assert.Equal(new byte[] { 137, 80, 78, 71, 13, 10, 26, 10 }, File.ReadAllBytes(fixture.Image(Npc(1, "A")))[..8]);
+        var lines = File.ReadAllLines(result.ReportPath);
+        Assert.Equal(6, lines.Length);
+        Assert.Contains("broken actor input", lines[2]);
+        Assert.Contains("ActorGallery_NoGeometry", lines[3]);
+        using var summary = JsonDocument.Parse(lines[^1]);
+        Assert.Equal(4, summary.RootElement.GetProperty("processed").GetInt32());
+    }
+
+    [Fact]
+    public async Task ExistingOutputIsSkippedBeforeRenderingUnlessForceIsExplicit()
+    {
+        using var fixture = new Fixture();
+        Directory.CreateDirectory(fixture.Output);
+        var actor = Npc(1, "A");
+        var existing = fixture.Image(actor);
+        await File.WriteAllTextAsync(existing, "existing output", TestContext.Current.CancellationToken);
+        var producer = new RecordingProducer((_, _) => Pixel());
+        var skipped = await fixture.Run(producer, [actor]);
+        Assert.Equal(1, skipped.Skipped);
+        Assert.Empty(producer.Visited);
+        Assert.Equal("existing output", File.ReadAllText(existing));
+        var replaced = await fixture.Run(producer, [actor], force: true);
+        Assert.Equal(1, replaced.Written);
+        Assert.Single(producer.Visited);
+        Assert.Equal(137, File.ReadAllBytes(existing)[0]);
+        Assert.NotEqual(skipped.ReportPath, replaced.ReportPath);
+        Assert.True(File.Exists(skipped.ReportPath));
+    }
+
+    [Fact]
+    public async Task FailedForcedRenderPreservesThePreviousPng()
+    {
+        using var fixture = new Fixture();
+        Directory.CreateDirectory(fixture.Output);
+        var actor = Npc(1, "A");
+        await File.WriteAllTextAsync(fixture.Image(actor), "previous", TestContext.Current.CancellationToken);
+        var result = await fixture.Run(new RecordingProducer((_, _) => throw new InvalidDataException("bad source")), [actor], force: true);
+        Assert.Equal(1, result.Failed);
+        Assert.Equal("previous", File.ReadAllText(fixture.Image(actor)));
+    }
+
+    [Fact]
+    public async Task CancellationDoesNotPublishTheCanceledActorAndReportsEarlierSuccess()
+    {
+        using var fixture = new Fixture();
+        using var stop = new CancellationTokenSource();
+        var producer = new RecordingProducer((actor, token) =>
+        {
+            if (actor.FormId == 2)
+            {
+                stop.Cancel();
+                token.ThrowIfCancellationRequested();
+            }
+            return Pixel();
+        });
+        var result = await fixture.Run(producer, [Npc(1, "A"), Npc(2, "B"), Npc(3, "C")], token: stop.Token);
+        Assert.Equal(130, result.ExitCode);
+        Assert.Equal(1, result.Written);
+        Assert.Equal(new uint[] { 1, 2 }, producer.Visited);
+        Assert.Single(Directory.GetFiles(fixture.Output, "*.png"));
+        using var summary = JsonDocument.Parse(File.ReadAllLines(result.ReportPath)[^1]);
+        Assert.True(summary.RootElement.GetProperty("canceled").GetBoolean());
+        Assert.Equal(1, summary.RootElement.GetProperty("remaining").GetInt32());
+    }
+
+    [Fact]
+    public async Task PreCanceledBatchDoesNotCreateOutput()
+    {
+        using var fixture = new Fixture();
+        using var stop = new CancellationTokenSource();
+        stop.Cancel();
+        var producer = new RecordingProducer((_, _) => Pixel());
+        var error = await Assert.ThrowsAsync<OperationCanceledException>(() => fixture.Run(producer, [Npc(1, "A")], token: stop.Token));
+        Assert.Equal(stop.Token, error.CancellationToken);
+        Assert.False(Directory.Exists(fixture.Output));
+        Assert.Empty(producer.Visited);
+    }
+
+    [Fact]
+    public async Task UnsupportedCreatureIsReportedWithoutInvokingTheRenderer()
+    {
+        using var fixture = new Fixture();
+        var producer = new RecordingProducer((_, _) => Pixel());
+        var result = await fixture.Run(producer, [Creature(1, "A")], game: BethesdaGame.Fallout3);
+        Assert.Equal(1, result.Unsupported);
+        Assert.Equal(2, result.ExitCode);
+        Assert.Empty(producer.Visited);
+        Assert.Empty(Directory.GetFiles(fixture.Output, "*.png"));
+        Assert.Contains("currently admits", File.ReadAllText(result.ReportPath));
+    }
+
+    [Fact]
+    public async Task DuplicateActorIdentityFailsBeforePublication()
+    {
+        using var fixture = new Fixture();
+        var producer = new RecordingProducer((_, _) => Pixel());
+        await Assert.ThrowsAsync<InvalidDataException>(() => fixture.Run(producer, [Npc(1, "A"), Npc(1, "B")]));
+        Assert.Empty(producer.Visited);
+        Assert.False(Directory.Exists(fixture.Output));
+    }
+
+    [Fact]
+    public async Task BatchLimitIsAppliedBeforeAnyRendering()
+    {
+        using var fixture = new Fixture();
+        var producer = new RecordingProducer((_, _) => Pixel());
+        var result = await fixture.Run(producer, [Npc(2, "B"), Npc(1, "A")], limit: 1);
+        Assert.Equal(1, result.Written);
+        Assert.Equal(1u, Assert.Single(producer.Visited));
+    }
+
+    [Fact]
+    public async Task UnretiredProducerStopsBeforeTheNextActorAndReportsRemainingWork()
+    {
+        using var fixture = new Fixture();
+        var reusable = true;
+        var producer = new RecordingProducer((_, _) =>
+        {
+            reusable = false;
+            throw new AggregateException("native retirement failed", new IOException("retirement sentinel"));
+        });
+        var result = await fixture.Run(producer, [Npc(1, "A"), Npc(2, "B")], canContinue: () => reusable);
+        Assert.Single(producer.Visited);
+        Assert.Equal(1, result.Failed);
+        Assert.Equal(1, result.ExitCode);
+        using var summary = JsonDocument.Parse(File.ReadAllLines(result.ReportPath)[^1]);
+        Assert.True(summary.RootElement.GetProperty("stopped").GetBoolean());
+        Assert.Equal(1, summary.RootElement.GetProperty("remaining").GetInt32());
+    }
+
+    private static NpcListItem Npc(uint id, string name) => new(id, "Npc" + name, name, false, 1);
+    private static NpcListItem Creature(uint id, string name) => new(id, "Creature" + name, name, "creature.nif", "Creature");
+    private static ActorTileResult Pixel() => ActorTileResult.Drawn(new DecodedImage(1, 1, new byte[] { 21, 35, 49, 255 }));
+
+    private sealed class RecordingProducer(Func<NpcListItem, CancellationToken, ActorTileResult> render) : IActorTileProducer
+    {
+        private int _active;
+        internal List<uint> Visited { get; } = [];
+        internal int MaximumActive { get; private set; }
+        public ActorThumbnailRecipe Recipe => ActorThumbnailRecipe.ActorsTabFullNative(1, 1);
+        public ActorTileResult Render(NpcListItem actor, CancellationToken cancellationToken)
+        {
+            MaximumActive = Math.Max(MaximumActive, Interlocked.Increment(ref _active));
+            try { Visited.Add(actor.FormId); return render(actor, cancellationToken); }
+            finally { Interlocked.Decrement(ref _active); }
+        }
+    }
+
+    private sealed class Fixture : IDisposable
+    {
+        private readonly string _root = Path.Combine(Path.GetTempPath(), "actor-thumbnail-batch-" + Guid.NewGuid().ToString("N"));
+        internal string Output => Path.Combine(_root, "output");
+        private string Primary => Path.Combine(_root, "game", "FalloutNV.esm");
+        internal string Image(NpcListItem actor) => Path.Combine(Output, ActorThumbnailBatch.FileName(actor, [Primary]));
+        internal Task<ActorThumbnailBatchResult> Run(IActorTileProducer producer, IEnumerable<NpcListItem> actors,
+            bool force = false, int? limit = null, BethesdaGame game = BethesdaGame.FalloutNewVegas, CancellationToken? token = null,
+            Func<bool>? canContinue = null) =>
+            ActorThumbnailBatch.RunAsync(new ActorThumbnailBatchOptions(Path.GetDirectoryName(Primary)!, Output, 1,
+                limit: limit, force: force), game, Primary, [Primary], actors, producer,
+                token ?? TestContext.Current.CancellationToken, canContinue);
+        public void Dispose() { if (Directory.Exists(_root)) Directory.Delete(_root, recursive: true); }
+    }
+}

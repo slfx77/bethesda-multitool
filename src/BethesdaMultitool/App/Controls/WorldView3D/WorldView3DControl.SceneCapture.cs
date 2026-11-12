@@ -91,21 +91,28 @@ public sealed partial class WorldView3DControl
         // Disabled layers MUST contribute null: their renderers retain LastStats from the last frame
         // they drew, and waiting on those stale counters can deadlock a capture of the remaining
         // layers. Terrain was previously omitted entirely; references were previously passed even
-        // while the Meshes parent was off.
+        // while the Meshes parent was off. The Fallout 76 distant terrain lane (FO76-TERRLOD 4.13) joins
+        // under the same rule: its stats only while terrain is shown and the last live frame drew it
+        // (null for every other game, whose lane field is null, and after a projection-mode frame).
         StreamingQuiescence.IsQuiesced(
             _showReferences ? _references?.LastStats : null,
             terrain: _showTerrain ? _terrain?.LastStats : null,
-            strict: true);
+            strict: true,
+            terrainLod: Core.WorldData.TerrainLod.TerrainLodViewPolicy.GateStats(
+                _showTerrain, _terrainLodLiveFrameDrawn, _terrainLod?.LastStats));
 
     /// <summary>
     ///     This frame's demand-set census for the capture completion gate (see
     ///     <see cref="CaptureSceneCensus" /> — completion is a FIXPOINT over consecutive censuses,
-    ///     not a single quiescence sample). Disabled layers contribute nothing.
+    ///     not a single quiescence sample). Disabled layers contribute nothing; the distant terrain
+    ///     lane's pending patches count under the quiescence rule above.
     /// </summary>
     internal CaptureSceneCensus Profiler_CaptureSceneCensus =>
         CaptureSceneCensus.From(
             _showReferences ? _references?.LastStats : null,
-            _showTerrain ? _terrain?.LastStats : null);
+            _showTerrain ? _terrain?.LastStats : null,
+            Core.WorldData.TerrainLod.TerrainLodViewPolicy.GateStats(
+                _showTerrain, _terrainLodLiveFrameDrawn, _terrainLod?.LastStats));
 
     /// <summary>
     ///     EditorID of the worldspace picker entry at <paramref name="selectionIndex" /> ("(unlinked
@@ -533,6 +540,20 @@ public sealed partial class WorldView3DControl
         var aspect = w / (float)h;
         _camera.FarPlane = captureInputs.RenderDistance * 2f + MathF.Abs(captureInputs.CameraPosition.Z)
                                                       + 2f * captureInputs.CellSize;
+        // The Fallout 76 distant terrain lane (FO76-TERRLOD 4.13): the capture draws the drawn set the last live frame
+        // planned and uploaded, with the far plane over its reach (T7), so it shows what the live view shows. It does
+        // not update the lane itself: no command list is open here, where the projection needs the reach, and the
+        // capture gate has already waited for the lane's pending patches. False for every other game (no lane) and
+        // after a projection-mode live frame (a stale drawn set).
+        var captureTerrainLodDrawn = Core.WorldData.TerrainLod.TerrainLodViewPolicy.CaptureDrawsLane(
+            captureInputs.ShowTerrain, _terrain is not null, _terrainLod?.IsLoaded == true, _terrainLodLiveFrameDrawn);
+        if (captureTerrainLodDrawn)
+        {
+            _camera.FarPlane = Core.WorldData.TerrainLod.TerrainLodViewPolicy.PerspectiveFarPlane(
+                captureInputs.RenderDistance, captureInputs.CameraPosition.Z, captureInputs.CellSize,
+                _terrainLod!.Reach);
+        }
+
         var proj = _camera.GetProjectionMatrix(aspect);
         var viewProjAbsolute = _camera.GetViewMatrix() * proj;
         var captureCameraRelative = CameraRelativeSceneRendering;
@@ -837,9 +858,16 @@ public sealed partial class WorldView3DControl
                                                        target, captureInputs.World);
                 }
 
+                // As the live frame (FO76-TERRLOD 4.13): the near terrain's exit-margin predicate only when the capture
+                // draws the distant terrain, which then draws after the near color render has uploaded its cells.
                 if (captureTerrainEnabled)
                 {
-                    _terrain!.Render(viewProj, cylinder, captureRenderOrigin);
+                    _terrain!.Render(viewProj, cylinder, captureRenderOrigin,
+                        captureTerrainLodDrawn ? _terrainLod!.DrawsCell : null);
+                    if (captureTerrainLodDrawn)
+                    {
+                        _terrainLod!.Render(viewProj, captureRenderOrigin, _terrain!.IsCellResident);
+                    }
                 }
 
                 // Defer blended reference submeshes until after water so water never paints over them

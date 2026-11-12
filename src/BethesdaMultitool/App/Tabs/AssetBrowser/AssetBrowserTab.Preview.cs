@@ -535,8 +535,9 @@ public sealed partial class AssetBrowserTab
             AssetPreviewRouting.WhenProbesDecline(node, _previewMapTarget) == AssetPreviewSurface.MapCard)
         {
             // An Arena level outside an installed game kept the probes for its 3D view and they built none (a raw city
-            // quarter, or an assembly that failed, whose reason the caller then writes on the status line): it has no
-            // preview of its own, so it shows the card as every other file the Map Viewer opens.
+            // quarter, or an assembly that failed, for which the caller then writes the short "no 3D preview" line and
+            // logs the reason): it has no preview of its own, so it shows the card as every other file the Map Viewer
+            // opens.
             _previewProbesDeclined = true;
             AssetPreviewPlaceholder.Visibility = Visibility.Collapsed;
             ShowMapTarget(node, AssetPreviewSurface.MapCard);

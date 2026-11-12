@@ -47,6 +47,7 @@ public static class Program
         "save",
         "dmp",
         "render",
+        "generate-actor-thumbnails",
         "capture-shadowkey-native",
         "sprite",
         "classic",
@@ -270,6 +271,7 @@ public static class Program
         rootCommand.Subcommands.Add(SaveCommand.Create());
         rootCommand.Subcommands.Add(DmpCommand.Create());
         rootCommand.Subcommands.Add(RenderCommand.Create());
+        rootCommand.Subcommands.Add(CLI.Commands.GenerateActorThumbnailsCommand.Create());
         rootCommand.Subcommands.Add(ShadowkeyNativeCaptureCommand.Create());
         rootCommand.Subcommands.Add(SpriteCommand.Create());
         rootCommand.Subcommands.Add(ClassicCommand.Create());

@@ -96,7 +96,7 @@ public sealed class AssetPaneSceneViewerSourceContractTests
 
         SourceContract.AssertOrder(
             show,
-            "var isLevel = session is not null && ClassicLevelPreviewSource.CanPreview(session, node);",
+            "var isLevel = !isNif && session is not null && ClassicLevelPreviewSource.CanPreview(session, node);",
             "AssetLevel2DSource.ThreeDimensionalOnlyNote(node, isLevel)",
             "MapViewerPlaceholder.Text = mapsNote;",
             "ClassicLevelPreviewSource.TryLoad(session, node, token)",

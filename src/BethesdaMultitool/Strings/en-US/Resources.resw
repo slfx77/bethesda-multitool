@@ -1308,6 +1308,7 @@ Creature type: {3}</value></data>
   <data name="AssetMapCard_Opens" xml:space="preserve"><value>{0} opens in the Map Viewer.</value></data>
   <data name="AssetMapCard_Unavailable" xml:space="preserve"><value>{0} has no map or scene to show: {1}</value></data>
   <data name="AssetMapCard_UnavailableNoReason" xml:space="preserve"><value>{0} has no map or scene to show.</value></data>
+  <data name="AssetMapCard_NoModelPreview" xml:space="preserve"><value>No 3D preview.</value></data>
   <data name="AssetPreview_OpenInMaps.Content" xml:space="preserve"><value>Open in Map Viewer</value></data>
   <data name="AssetPreview_OpenInMaps.AutomationProperties.HelpText" xml:space="preserve"><value>Show this map in Explore &gt; Maps (Ctrl+Shift+M).</value></data>
   <data name="AssetPreview_OpenInMaps.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Show this map in Explore &gt; Maps (Ctrl+Shift+M).</value></data>
@@ -2837,4 +2838,31 @@ SHA-256 {4}</value></data>
   <data name="Viewer_AnimationNoMatches" xml:space="preserve"><value>No animations found.</value></data>
   <data name="Viewer_AnimationDiscoveryUnavailable" xml:space="preserve"><value>No discovered animations available.</value></data>
   <data name="Cli_WorldNative_PrecombinedReadScope" xml:space="preserve"><value>The source-read list excludes paged CSG geometry. CSG discovery includes the selected archives' sibling directories.</value></data>
+  <data name="Cli_ActorThumbnails_Description" xml:space="preserve">
+    <value>Generate native actor thumbnails from a game installation.</value>
+  </data>
+  <data name="Cli_ActorThumbnails_Install" xml:space="preserve">
+    <value>Game installation or Data directory.</value>
+  </data>
+  <data name="Cli_ActorThumbnails_Output" xml:space="preserve">
+    <value>Output directory for PNG thumbnails and the batch report.</value>
+  </data>
+  <data name="Cli_ActorThumbnails_Size" xml:space="preserve">
+    <value>Square thumbnail size, from 1 to 4096 pixels.</value>
+  </data>
+  <data name="Cli_ActorThumbnails_Filter" xml:space="preserve">
+    <value>Match an actor name, editor ID, or hexadecimal FormID (case-insensitive substring).</value>
+  </data>
+  <data name="Cli_ActorThumbnails_Limit" xml:space="preserve">
+    <value>Process at most this many matching actors.</value>
+  </data>
+  <data name="Cli_ActorThumbnails_Force" xml:space="preserve">
+    <value>Replace existing thumbnail PNGs. Otherwise existing files are skipped.</value>
+  </data>
+  <data name="Cli_ActorThumbnails_WindowsRequired" xml:space="preserve">
+    <value>Native actor thumbnails require the Windows application build and Direct3D 12; this portable build has no native actor renderer.</value>
+  </data>
+  <data name="Cli_ActorThumbnails_Canceled" xml:space="preserve">
+    <value>Actor thumbnail generation canceled.</value>
+  </data>
 </root>

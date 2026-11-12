@@ -377,6 +377,27 @@ internal sealed class TerrainRenderer12 : Abstractions.ITerrainRenderer
     public global::BethesdaMultitool.Core.WorldData.WorldRenderStats LastStats { get; } = new();
     public bool DetailedProfilingEnabled { get; set; }
 
+    /// <summary>
+    ///     True when the cell's full-resolution mesh is GPU-resident now. Read by the Fallout 76 distant terrain
+    ///     (FO76-TERRLOD T3, revision 2 M4) after this frame's near color render has uploaded, to fold only the
+    ///     cells the near terrain draws. Does not bump cache recency.
+    /// </summary>
+    /// <param name="gx">The cell X.</param>
+    /// <param name="gy">The cell Y.</param>
+    /// <returns>True for a resident cell.</returns>
+    internal bool IsCellResident(int gx, int gy) => _meshCache.ContainsKey((gx, gy));
+
+    /// <summary>
+    ///     True when the cell is never drawn at full resolution in this worldspace: its build failed
+    ///     <see cref="MaxCellBuildFailures" /> times, or it has no usable heights. The Fallout 76 distant terrain treats
+    ///     such a cell as having no full-resolution cell (FO76-TERRLOD T3), so its LOD draws unfolded instead of
+    ///     leaving a pit.
+    /// </summary>
+    /// <param name="gx">The cell X.</param>
+    /// <param name="gy">The cell Y.</param>
+    /// <returns>True for a cell known unusable.</returns>
+    internal bool IsCellKnownUnusable(int gx, int gy) => _knownUnusableCells.Contains((gx, gy));
+
     // Concurrency ceiling used when streaming is unthrottled (the on-demand top-down overlay
     // depth pre-pass, which has no framerate target).
     private static readonly int UnthrottledMaxConcurrentBuildTasks =
@@ -611,8 +632,22 @@ internal sealed class TerrainRenderer12 : Abstractions.ITerrainRenderer
     ///     world origin subtracted by the terrain vertex shader before <paramref name="viewProj" />;
     ///     carrying it here keeps CPU world-space cell bounds in the same coordinate frame.
     /// </summary>
-    public int Render(Matrix4x4 viewProj, VisibilityCylinder cylinder, Vector3 renderOrigin)
-        => RenderInternal(viewProj, cylinder, colorPass: true, renderOrigin);
+    /// <param name="viewProj">Camera-relative view-projection.</param>
+    /// <param name="cylinder">The streaming square's camera and radius.</param>
+    /// <param name="renderOrigin">The absolute world origin the vertex shader subtracts.</param>
+    /// <param name="exitMarginDrawnElsewhere">
+    ///     Null for every caller but the two perspective color renders that also draw the Fallout 76 distant terrain in
+    ///     the same frame (the live frame and the GUI capture; FO76-TERRLOD T3, revision 2 S2 and revision 2a R2-M2):
+    ///     a cell of the one-cell exit margin is then skipped when this returns true for it, because a resident
+    ///     distant-terrain patch draws that cell this frame. Cells inside the streaming square are never asked.
+    /// </param>
+    /// <returns>The cells drawn.</returns>
+    public int Render(
+        Matrix4x4 viewProj,
+        VisibilityCylinder cylinder,
+        Vector3 renderOrigin,
+        Func<int, int, bool>? exitMarginDrawnElsewhere = null)
+        => RenderInternal(viewProj, cylinder, colorPass: true, renderOrigin, exitMarginDrawnElsewhere);
 
     /// <summary>
     ///     Depth-only render: lays terrain depth into the bound depth buffer without writing color.
@@ -716,7 +751,7 @@ internal sealed class TerrainRenderer12 : Abstractions.ITerrainRenderer
             // The cascades redraw the caster ring several times a frame, so the weights this pass
             // used to fetch and discard were the largest single piece of wasted IA bandwidth here.
             cmd.IASetVertexBuffers(0, entry.VertexView());
-            BindCellGrid(cmd, entry);
+            TerrainDrawBindings12.BindCellGrid(cmd, entry);
             // No per-draw CB: b1 carries the PS's texture indices and this PSO has no PS — skipping
             // it saves one ring allocation per cell per cascade (the old streaming path's real ring
             // pressure) and keeps LastStats untouched.
@@ -791,8 +826,10 @@ internal sealed class TerrainRenderer12 : Abstractions.ITerrainRenderer
             var textureIndices = entry.TextureIndices;
             unsafe
             {
-                textureIndices.NormalDecodeMetadata[0] = BuildNormalBc5Mask(entry.NormalTextureEntries);
-                textureIndices.NormalDecodeMetadata[1] = BuildNormalBc5SignedMask(entry.NormalTextureEntries);
+                textureIndices.NormalDecodeMetadata[0] =
+                    TerrainDrawBindings12.BuildNormalBc5Mask(entry.NormalTextureEntries);
+                textureIndices.NormalDecodeMetadata[1] =
+                    TerrainDrawBindings12.BuildNormalBc5SignedMask(entry.NormalTextureEntries);
                 *(TerrainTextureIndices*)perDrawAlloc.CpuPtr = textureIndices;
             }
             cmd.SetGraphicsRootConstantBufferView(GpuRootSignature12.Slots.PerDrawCbv, perDrawAlloc.GpuAddress);
@@ -810,7 +847,7 @@ internal sealed class TerrainRenderer12 : Abstractions.ITerrainRenderer
 
             cmd.IASetVertexBuffers(0, entry.VertexView());
             cmd.IASetVertexBuffers(1, entry.BlendWeightView());
-            BindCellGrid(cmd, entry);
+            TerrainDrawBindings12.BindCellGrid(cmd, entry);
             DrawVisibleQuadrants(cmd, entry);
             drawn++;
         }
@@ -847,7 +884,8 @@ internal sealed class TerrainRenderer12 : Abstractions.ITerrainRenderer
         Matrix4x4 viewProj,
         VisibilityCylinder cylinder,
         bool colorPass,
-        Vector3 renderOrigin)
+        Vector3 renderOrigin,
+        Func<int, int, bool>? exitMarginDrawnElsewhere = null)
     {
         if ((_spatialIndex is null || _spatialIndex.CellCount == 0) &&
             (_cells is null || _cells.Count == 0))
@@ -965,6 +1003,11 @@ internal sealed class TerrainRenderer12 : Abstractions.ITerrainRenderer
                 {
                     continue; // margin ring is draw-only: never admits new builds
                 }
+                if (!insideAdmit && exitMarginDrawnElsewhere is not null &&
+                    exitMarginDrawnElsewhere(candidate.Key.gx, candidate.Key.gy))
+                {
+                    continue; // FO76-TERRLOD (S2, R2-M2): a resident distant-terrain patch draws this margin cell
+                }
                 var dx = camX - center.X;
                 var dy = -camY - center.Y;
                 _visibleScratch.Add(new VisibleCell(candidate.Key, candidate.Cell, dx * dx + dy * dy));
@@ -980,6 +1023,11 @@ internal sealed class TerrainRenderer12 : Abstractions.ITerrainRenderer
                     !(marginCylinder.ContainsCell(key.gx, key.gy) && _meshCache.ContainsKey(key)))
                 {
                     continue;
+                }
+                if (!insideAdmit && exitMarginDrawnElsewhere is not null &&
+                    exitMarginDrawnElsewhere(key.gx, key.gy))
+                {
+                    continue; // FO76-TERRLOD (S2, R2-M2): a resident distant-terrain patch draws this margin cell
                 }
                 var cellCenterX = (key.gx + 0.5f) * WorldGridConstants.CellSize;
                 var cellCenterY = (key.gy + 0.5f) * WorldGridConstants.CellSize;
@@ -1116,31 +1164,13 @@ internal sealed class TerrainRenderer12 : Abstractions.ITerrainRenderer
                 cmd.IASetVertexBuffers(1, entry.BlendWeightView());
             }
 
-            BindCellGrid(cmd, entry);
+            TerrainDrawBindings12.BindCellGrid(cmd, entry);
 
             var cellDrawStarted = StartTiming();
             DrawCell(cmd, entry);
             LastStats.QuadrantDrawMilliseconds += ElapsedMilliseconds(cellDrawStarted);
             drawn++;
         }
-    }
-
-    /// <summary>
-    ///     Hands the cell's grid to the vertex shader as root constants at <c>b4</c>. Mandatory on
-    ///     EVERY terrain draw, in every pass: <see cref="TerrainVertex" /> carries no X or Y, so a
-    ///     draw that skipped this would place the cell on whatever grid the previous draw left in the
-    ///     root arguments — silently, and most visibly as two cells stacked on the same ground.
-    /// </summary>
-    private static void BindCellGrid(ID3D12GraphicsCommandList cmd, CachedCellMesh12 entry)
-    {
-        Span<uint> constants =
-        [
-            BitConverter.SingleToUInt32Bits(entry.Grid.OriginX),
-            BitConverter.SingleToUInt32Bits(entry.Grid.OriginY),
-            BitConverter.SingleToUInt32Bits(entry.Grid.Spacing),
-            (uint)entry.Grid.GridSize
-        ];
-        cmd.SetGraphicsRoot32BitConstants(GpuRootSignature12.Slots.TerrainCellGridConstants, constants, 0);
     }
 
     private void EnsureSharedIndexBuffer(ID3D12GraphicsCommandList cmd)
@@ -1190,8 +1220,10 @@ internal sealed class TerrainRenderer12 : Abstractions.ITerrainRenderer
             // expose the RGB flat placeholder (decode mode None); an asynchronously promoted Xbox
             // ATI2/BC5 texture changes the same stable Entry to Bc5ReconstructZ without rebuilding
             // this cell or changing its bindless index.
-            textureIndices.NormalDecodeMetadata[0] = BuildNormalBc5Mask(entry.NormalTextureEntries);
-            textureIndices.NormalDecodeMetadata[1] = BuildNormalBc5SignedMask(entry.NormalTextureEntries);
+            textureIndices.NormalDecodeMetadata[0] =
+                TerrainDrawBindings12.BuildNormalBc5Mask(entry.NormalTextureEntries);
+            textureIndices.NormalDecodeMetadata[1] =
+                TerrainDrawBindings12.BuildNormalBc5SignedMask(entry.NormalTextureEntries);
             *(TerrainTextureIndices*)perDrawAlloc.CpuPtr = textureIndices;
         }
         cmd.SetGraphicsRootConstantBufferView(GpuRootSignature12.Slots.PerDrawCbv, perDrawAlloc.GpuAddress);
@@ -1571,7 +1603,8 @@ internal sealed class TerrainRenderer12 : Abstractions.ITerrainRenderer
                 MemoryMarshal.AsBytes<ushort>(cpu.BlendWeights!),
                 debugTag: null, retainAllocation: retain));
 
-            var textureIndices = ResolveSlotTextureIndices(cpu.TextureSet, out var normalTextureEntries);
+            var textureIndices = TerrainDrawBindings12.ResolveSlotTextureIndices(
+                _textureResolver, cpu.TextureSet, out var normalTextureEntries);
 
             var entry = new CachedCellMesh12
             {
@@ -1650,7 +1683,8 @@ internal sealed class TerrainRenderer12 : Abstractions.ITerrainRenderer
                 MemoryMarshal.AsBytes<ushort>(_blendWeightScratch.AsSpan(0, blendUshorts)),
                 debugTag: null, retainAllocation: retain));
 
-            var textureIndices = ResolveSlotTextureIndices(textureSet, out var normalTextureEntries);
+            var textureIndices = TerrainDrawBindings12.ResolveSlotTextureIndices(
+                _textureResolver, textureSet, out var normalTextureEntries);
             var heightBounds = TerrainCellHeightBounds.FromVertices(_vertexScratch);
 
             var entry = new CachedCellMesh12
@@ -1690,89 +1724,6 @@ internal sealed class TerrainRenderer12 : Abstractions.ITerrainRenderer
                 });
             }
         }
-    }
-
-    /// <summary>
-    ///     Resolve the cell-wide diffuse and normal bindless texture indices the terrain shader
-    ///     samples. The engine-default sentinel routes to DirtWasteland01 and its paired normal.
-    ///     Missing authored normals use uint.MaxValue, which the shader maps to an exact flat normal.
-    ///     Non-FNV games fill only that sentinel and remain on their old geometric-normal path.
-    /// </summary>
-    private TerrainTextureIndices ResolveSlotTextureIndices(
-        CellTerrainTextureSet? set,
-        out GpuTextureCache12.Entry?[]? normalTextureEntries)
-    {
-        var active = set?.ActiveSlotCount ?? 0;
-        var indices = new TerrainTextureIndices();
-        normalTextureEntries = _textureResolver.LandscapeNormalMappingEnabled
-            ? new GpuTextureCache12.Entry?[CellTerrainTextureSet.MaxSlots]
-            : null;
-        unsafe
-        {
-            for (var slot = 0; slot < CellTerrainTextureSet.MaxSlots; slot++)
-            {
-                var hasAuthoredLayer = slot < active &&
-                    set!.SlotFormIds[slot] != CellLayerWeightTable.EngineDefaultSentinelFormId;
-                var entry = hasAuthoredLayer
-                    ? _textureResolver.Resolve(set!.SlotFormIds[slot])
-                    : _textureResolver.EngineDefault;
-                indices.Index[slot] = entry.BindlessIndex;
-
-                if (!_textureResolver.LandscapeNormalMappingEnabled)
-                {
-                    indices.NormalIndex[slot] = uint.MaxValue;
-                    continue;
-                }
-
-                var normalEntry = hasAuthoredLayer
-                    ? _textureResolver.ResolveLandscapeNormal(set!.SlotFormIds[slot])
-                    : _textureResolver.EngineDefaultNormal;
-                indices.NormalIndex[slot] = normalEntry?.BindlessIndex ?? uint.MaxValue;
-                normalTextureEntries![slot] = normalEntry;
-            }
-        }
-        return indices;
-    }
-
-    private static uint BuildNormalBc5Mask(GpuTextureCache12.Entry?[]? normalTextureEntries)
-    {
-        if (normalTextureEntries is null)
-        {
-            return 0;
-        }
-
-        uint mask = 0;
-        var count = Math.Min(normalTextureEntries.Length, CellTerrainTextureSet.MaxSlots);
-        for (var slot = 0; slot < count; slot++)
-        {
-            if (normalTextureEntries[slot]?.NormalDecodeMode == GpuNormalDecodeMode.Bc5ReconstructZ ||
-                normalTextureEntries[slot]?.NormalDecodeMode == GpuNormalDecodeMode.Bc5SignedReconstructZ)
-            {
-                mask |= 1u << slot;
-            }
-        }
-
-        return mask;
-    }
-
-    private static uint BuildNormalBc5SignedMask(GpuTextureCache12.Entry?[]? normalTextureEntries)
-    {
-        if (normalTextureEntries is null)
-        {
-            return 0;
-        }
-
-        uint mask = 0;
-        var count = Math.Min(normalTextureEntries.Length, CellTerrainTextureSet.MaxSlots);
-        for (var slot = 0; slot < count; slot++)
-        {
-            if (normalTextureEntries[slot]?.NormalDecodeMode == GpuNormalDecodeMode.Bc5SignedReconstructZ)
-            {
-                mask |= 1u << slot;
-            }
-        }
-
-        return mask;
     }
 
     private long StartTiming() => DetailedProfilingEnabled ? Stopwatch.GetTimestamp() : 0;

@@ -38,7 +38,8 @@ public sealed class TerrainFrustumCullingSourceContractTests
         var renderInternal = SourceContract.Extract(
             renderer,
             "private int RenderInternal(",
-            "private static void BindCellGrid(");
+            // BindCellGrid, which used to follow RenderInternal, moved to TerrainDrawBindings12 (FO76-TERRLOD 4.12).
+            "private void EnsureSharedIndexBuffer(");
         var localFunctionStart = renderInternal.IndexOf(
             "void TryDrawVisibleCell(VisibleCell vc)", StringComparison.Ordinal);
         Assert.True(localFunctionStart >= 0, "missing main-pass draw helper");
@@ -62,10 +63,22 @@ public sealed class TerrainFrustumCullingSourceContractTests
         var frame = SourceContract.ReadAppSource("WorldView3DControl.Frame.cs");
         var capture = SourceContract.ReadAppSource("WorldView3DControl.SceneCapture.cs");
 
-        Assert.Contains("_terrain?.Render(viewProjScene, cylinder, sceneRenderOrigin)", frame,
+        // FO76-TERRLOD 4.13 (R2-M2): both perspective color renders also hand the near terrain the distant terrain's
+        // exit-margin predicate, null unless that frame draws the lane; then the lane draws with the same render origin.
+        Assert.Contains("_terrain?.Render(viewProjScene, cylinder, sceneRenderOrigin,", frame,
             StringComparison.Ordinal);
-        Assert.Contains("_terrain!.Render(viewProj, cylinder, captureRenderOrigin)", capture,
+        SourceContract.AssertContainsIgnoringWhitespace(
+            "_terrain?.Render(viewProjScene, cylinder, sceneRenderOrigin, terrainLodDrawn ? _terrainLod!.DrawsCell : null)",
+            frame);
+        SourceContract.AssertContainsIgnoringWhitespace(
+            "_terrainLod!.Render(viewProjScene, sceneRenderOrigin, _terrain!.IsCellResident);", frame);
+        Assert.Contains("_terrain!.Render(viewProj, cylinder, captureRenderOrigin,", capture,
             StringComparison.Ordinal);
+        SourceContract.AssertContainsIgnoringWhitespace(
+            "_terrain!.Render(viewProj, cylinder, captureRenderOrigin, captureTerrainLodDrawn ? _terrainLod!.DrawsCell : null)",
+            capture);
+        SourceContract.AssertContainsIgnoringWhitespace(
+            "_terrainLod!.Render(viewProj, captureRenderOrigin, _terrain!.IsCellResident);", capture);
     }
 
     [Fact]
