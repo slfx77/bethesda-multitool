@@ -85,10 +85,27 @@ another reference file (the table in CLAUDE.md lists them).
   color-table stage (Fallout4BloomReference, Fallout4ColorLookupTable with the game's acceptance test and identity,
   the library and the upload planner), and four named table slots with weights in GpuTonemapSettings.Fallout4Luts,
   filled by WeatherImageSpaceEvaluator in the game's order and never renormalized. The draw, bloom on and the GUI
-  and command-line wiring are slice S3 (open). A named table whose file is missing draws as the identity in the
-  game, silently (RD-1; Read in 1.10.155 and in the shipped executable). Bucket B:
-  Fallout4NightImageSpaceRetailTests. Qualified by the foundation (2026-11-11) with the focused cases
-  (Fallout4ImageSpaceReferenceTests) and the five original Fallout 4 cases; not yet checked in the GUI.
+  and command-line wiring are slice S3 (open). ⛔ A named table that no archive holds, or that the loader refuses, draws
+  as the identity in the game with its slot's weight, silently (RD-1; Read in 1.10.155 and in the shipped executable):
+  on retail data six names are held by no archive, and seven add-on interiors (DLC03Nucleus, DLC06VaultWorkshop, five
+  Nuka-World cells) reach one (Measured once). Bucket B: Fallout4NightImageSpaceRetailTests. Qualified by the foundation
+  (2026-11-11) with the focused cases (Fallout4ImageSpaceReferenceTests) and the five original Fallout 4 cases; not yet
+  checked in the GUI.
+  Second read and RD-1 (2026-11-11 and 2026-11-12, FO4-IMGSPACE2 and its follow-up; 1.10.155 and the shipped exe, each
+  verified independently, settled in part; section 8 of the format document holds the addresses, tables and open items
+  O-12 to O-19). Bloom (Read): a 4x4 box of the linear scene into RT 0x46 (ceil(W/4)), a per-channel bright pass max(D -
+  HDR[2], 0) x HDR[3] with a 15-tap vertical Gaussian (sigma 3.5) into RT 0x44, 15 horizontal taps into RT 0x45
+  (floor(W/4); all R11G11B10_FLOAT), ADDED to the scene with weight 1 before the exposure and the curve. ⛔ HDR[1]
+  BLOOM_BLUR_RADIUS scales nothing in the bloom (the radius is the constant 7; HDR[1] is the curve's E), and HDR[3] is
+  no composite weight. Color table (Read): its own pass (effect 0x0F, every world frame) after the tonemap, tint and
+  fade; it reads the R11G11B10_FLOAT tonemap target, encodes g = c^(1/2.2) without a saturate, samples uvw = g x 15/16 +
+  1/32 in up to four 16^3 volumes (from a 256 x 16 RGB24 strip: u = x mod 16 red, v = y green, w = x div 16 blue;
+  linear, clamp) and sums them with their raw weights (the weather's w_A T and w_B T, the outgoing weather's (1 - T) w_A
+  and (1 - T) w_B; a cell or room image space one slot of weight 1; an empty name the identity); no gamma follows. ⚠ A
+  room transition (smoothstep over 3.0 s) blends the base data old to new but the tables REVERSED (old t, new 1 - t,
+  then the new alone); a still shows the destination. Gamma is the literal 1/2.2: no setting, no INI key. ⛔ An interior
+  without XCIM or a room image space takes 0x167 DefaultImageSpace, never 0x160 DefaultImageSpaceInterior (1,014 live
+  interiors; Read in both executables); BMT already draws 0x167's values there and draws no room image space.
 - **Fallout 4 precombined geometry** (`f97edbbcd`; docs/formats/fallout4-precombined-geometry-20261029.md; Fallout4.exe
   1.10.155, verified). A REFR its cell's XCRI lists draws no 3D (not an ACHR or item base); each mesh key draws
   PreCombined\<cell>_<key>_OC.NIF (a cell a DLC plugin defines names its plugin's folder), whose Data Size 0 shapes take
