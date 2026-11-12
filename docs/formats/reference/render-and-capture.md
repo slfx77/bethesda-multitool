@@ -345,5 +345,33 @@ render world <plugin> -w <world> --x X --y Y -o <new.png>  # The same capture pl
                                             #   38.909 s (13,895 placed objects, 7 unresolved model paths, 4 omitted
                                             #   water placements; 1920 x 1920 at 21.5 h, CommonwealthClear), still
                                             #   orthographic without sky, fog, shadows, placed lights or water, and
-                                            #   paged CSG read coverage stays open; not yet checked in the GUI.
+                                            #   paged CSG read coverage stays open; not yet checked in the GUI. --detail
+                                            #   (PERF-P2, `8ceb7e939`; `render world-terrain` takes it too): faithful
+                                            #   (the default), performance, quality or saved; full and defaults are
+                                            #   refused by the parser. Every value but saved resolves that preset with
+                                            #   no row changed and never reads workflows.json; saved reads the app's
+                                            #   Settings > Performance choices read-only
+                                            #   (FileViewerDetailSettingsSource, by the app store's own path rule: a
+                                            #   missing, unreadable or invalid file is Faithful plus one stderr line).
+                                            #   The run resolves ONCE: the placed-object pass sets Merged models from
+                                            #   that instance (WorldReferenceCaptureContext.Detail), and one receipt
+                                            #   line follows the result line, its fields in a fixed, append-only order:
+                                            #   detail.mode (saved, faithful, performance, quality), detail.preset,
+                                            #   detail.changedRows (the applying rows changed from the preset), then per
+                                            #   row {value, source (preset or changed), applies, gameRead}, then
+                                            #   detail.renderDistanceUnits, memory.decodedCacheBytes and
+                                            #   memory.uploadRingBytes (null on the command line: no draw distance,
+                                            #   memory not recorded). The default on Fallout 4 prints
+                                            #   detail.mode=faithful; detail.preset=faithful; detail.changedRows=[];
+                                            #   detail.mergedModels={value=true, source=preset, applies=true,
+                                            #   gameRead=true}, then the three nulls; world-terrain draws no references
+                                            #   and prints the receipt of what it resolved. The 3D view's window capture
+                                            #   writes the same seven fields, its draw distance and memory budgets
+                                            #   included, while a reference pipeline exists (else every field null).
+                                            #   ⚠ faithful draws what the command drew before P2 (Merged models on);
+                                            #   --detail quality draws Fallout 4's listed references one by one, so
+                                            #   compare receipts before comparing captures. GameRead never changes with
+                                            #   the preset. Qualified by the foundation (November 12) in its combined
+                                            #   batch: 530 cases and both builds; the capture check with and without
+                                            #   --detail quality is still owed (its capture hit the 4 GiB guard).
 ```
