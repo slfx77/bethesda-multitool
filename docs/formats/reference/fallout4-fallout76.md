@@ -68,9 +68,15 @@ another reference file (the table in CLAUDE.md lists them).
   GameSetting: Fallout4.esm authors 2.0 (exe 0.5; the override is Inferred); BMT reads it through RecordParser's schema
   bridge, which keeps Fallout 4's typed GMSTs (without the GMST, 0.5 h). BMT: GpuTonemapMode.EngineFallout4,
   Fallout4ImageSpaceReference; expected to draw the emulated R2 (night E 4.5, wall 8,12,15; R1 keeps the sky raw);
-  HDR[7] 0 drawn as 1 (SA-10). No bloom, LUT or fade. Bucket B: Fallout4NightImageSpaceRetailTests. Qualified by the
-  foundation (2026-11-11) with the focused cases (Fallout4ImageSpaceReferenceTests) and the five original Fallout 4
-  cases; not yet checked in the GUI.
+  HDR[7] 0 drawn as 1 (SA-10). No bloom, color table (LUT) or fade is DRAWN yet. Since `8ceb7e939` (FO4-BLOOM-LUT,
+  slices S1 and S2) the pieces exist and change no picture: the CPU reference of the game's bloom chain and
+  color-table stage (Fallout4BloomReference, Fallout4ColorLookupTable with the game's acceptance test and identity,
+  the library and the upload planner), and four named table slots with weights in GpuTonemapSettings.Fallout4Luts,
+  filled by WeatherImageSpaceEvaluator in the game's order and never renormalized. The draw, bloom on and the GUI
+  and command-line wiring are slice S3 (open). A named table whose file is missing draws as the identity in the
+  game, silently (RD-1; Read in 1.10.155 and in the shipped executable). Bucket B:
+  Fallout4NightImageSpaceRetailTests. Qualified by the foundation (2026-11-11) with the focused cases
+  (Fallout4ImageSpaceReferenceTests) and the five original Fallout 4 cases; not yet checked in the GUI.
 - **Fallout 4 precombined geometry** (`f97edbbcd`; docs/formats/fallout4-precombined-geometry-20261029.md; Fallout4.exe
   1.10.155, verified). A REFR its cell's XCRI lists draws no 3D (not an ACHR or item base); each mesh key draws
   PreCombined\<cell>_<key>_OC.NIF (a cell a DLC plugin defines names its plugin's folder), whose Data Size 0 shapes take
@@ -85,12 +91,17 @@ another reference file (the table in CLAUDE.md lists them).
   WorldReferenceCombinedCaptureCellsTests, WorldCombinedArtPublicationTests) and the 19 selected original-data cases,
   among them PrecombinedRetailTests, Fallout4CombinedObjectRetailTests, Fallout4CombinedObjectDlcRetailTests and
   BsVertexDataDecoderRetailTests; not yet checked in the GUI. Merged models switch (PERF-P1, `25271ec10`): Settings >
-  Performance > Merged models, default on, stored only as off (key Viewer.Detail.MergedModels in workflows.json); off
-  draws every listed reference from its own model, and a 3D view holding a Fallout 4 world reloads its assets at once
-  (RefreshResidentAssets). ⚠ UseCombinedObjects is set before SetCombinedArt: changing it alone never rebakes a baked
-  cell. `render world` resolves DetailMode.Defaults and never reads workflows.json. Until P2's receipt, a saved off
-  reaches the 3D view and its window captures with only one log line per build, while render world stays on the
-  defaults. The card's place is provisional (owner choices open); not yet checked in the GUI.
+  Performance > Merged models, default on; its key Viewer.Detail.MergedModels (workflows.json) is stored only where the
+  value differs from the active preset's, so under Faithful only as off; off draws every listed reference from its own
+  model, and a 3D view holding a Fallout 4 world reloads its assets at once (RefreshResidentAssets).
+  ⚠ UseCombinedObjects is set before SetCombinedArt: changing it alone never rebakes a baked cell. Presets (PERF-P2,
+  `8ceb7e939`; on the card from P3): Merged models is on under Faithful and Performance, off under Quality;
+  Viewer.Detail.Preset stores performance or quality (absent = Faithful); GameRead stays true under every preset.
+  `render world` draws Faithful unless --detail says otherwise (quality draws the listed references one by one; only
+  saved reads workflows.json) and prints a detail receipt line (detail.mergedModels with its value and source, preset or
+  changed); the 3D view's window captures carry the same fields, and a build whose Merged models is off logs "Merged
+  models off ({preset}); ... unlike render world.". The card's place is provisional (owner choices open); not yet
+  checked in the GUI.
   Second read (2026-11-11; Fallout4.exe 1.10.155 and 1.11.240, verified independently, settled in part; section 11 of
   the format document holds the addresses, tables and open items). ⚠ A BSMeshLODTriShape's three sizes are CUMULATIVE:
   level L draws triangles [0, 3 x (prims[0] + ... + prims[L-1])), so level 3 is everything and the NEAREST; L = dist >
