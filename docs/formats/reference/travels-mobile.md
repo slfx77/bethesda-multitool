@@ -46,3 +46,28 @@ another reference file (the table in CLAUDE.md lists them).
 #   triggers, SSUR surfaces, SMSH meshes, SSPR sprites) and Oblivion PSP 87 (OPAK pack entries,
 #   keyed by a NAME hash so a cross-build diff over the seven dated betas compares like with like).
 ```
+
+## Oblivion mobile: the China builds
+
+- **China 2007-9-20 and 2007-9-10 read** (`a3b6e358e`; javap listings Read, corpus Measured 2026-11-11). The third
+  install marker is the text table each build's loader opens: lang_0.txt (2006-7-14), lang_0.dat (2007-9-20) or
+  lang.dat (2007-9-10). Records: 616, 616, 655 (maps 17/17/18, atlases 21/21/31, scripts 32, text 546/546/574);
+  2007-9-20 is the 2006 data set (32 scripts, 17 maps byte-identical) with Chinese tables and re-cut sheets. A .dat
+  table: big-endian u16 count, then per record s16 id, u16 byte length, Java modified UTF-8 (not Encoding.UTF8).
+  ⚠ lang_N.dat is looked up by STORED id, base table then overlay, as lang_N.txt; lang.dat by record POSITION,
+  1-based: its stored ids 0..573 are never read and its engine discards LOADLANG's operands (one table, no overlay).
+  2007-9-20: lang_8 id 366 and lang_10 id 365 differ from lang_0 and are never shown (the base table answers first).
+  Every case 0 to 78 reads the same operands in the three interpreters (Read), so the opcode table's widths hold
+  for all three (14 reads its second byte only when the first is 0 to 4; the decoder always reads two); tiling
+  only confirms them. Opcode 79 exists only in the 2007-9-10 interpreter: a slot byte, then a value byte the
+  engine reads only when the slot holds an actor (as 78). At its one use (end_16.scr byte 627) 0, 1 or 2 operand
+  bytes tile; only 2 decodes no error opcode. Opcodes 5 and 65 are used once each there; 6 only as the
+  label byte of l04_4b.scr's orphaned marker. Opcodes 5 and 6 read one byte and do nothing with it (Read, all three
+  builds). The table is the union of the builds' interpreters. ⚠ A repeated atlas id keeps its FIRST definition
+  (every build's loader appends, its lookup returns the first match); four 2007-9-10 atlases repeat one (l03_l3 63,
+  l11_l11 111, l13_clrl 89, l14_l14 22). An atlas pair is a palette substitution (find RGB, replace RGB) that only
+  the 2007-9-10 loader applies; BMT keeps the 66 pairs raw, so l01_1, l03_1, l04_1, l06_1 and l14_1 draw 997
+  common_walls.png tiles in the sheet's stored colors (each such level's detail counts them; l01_r shares the paired
+  atlas and places none). 11 actor atlases carry pairs; the pairs recolor 10 (oh_emperor's one pair matches no
+  palette entry). OPEN: what 65 and 79 change on the actor. Bucket B: OblivionMobileChinaRecordSourceRetailTests,
+  OblivionMobileChinaScriptRetailTests, OblivionMobileChinaWorldRetailTests.

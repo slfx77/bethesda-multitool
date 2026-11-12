@@ -48,6 +48,16 @@ world preview <plugin> -w <world> --x X --y Y -o <new.png>  # Windowless CPU 2D 
 ```text
 #   -s/--source template|inf|text|books|quests|all, -f/--filter <substr>, -l/--limit N
 #   Arena: TEMPLATE.DAT strings + .INF on-screen text, riddles and door keys.
+#   A single file is read BY NAME (`a3b6e358e`): TEMPLATE.DAT or CITYTXT (Arena's city greetings, same grammar),
+#     *.INF, TEXT.RSC, BOKnnnnn.TXT, *.QRC or *.QBN in any case; a Redguard RTX is found by its RNAV trailer under
+#     ANY name (ENGDEMO.RTX). Any other name exits 1 with that list and is never read as a TEMPLATE.DAT (before, a
+#     .jar printed its compressed bytes under that heading, exit 0); a renamed TEMPLATE.DAT is refused too. A file
+#     that IS an install (a J2ME JAR, ClassicGameLocator.DetectFromArchive) takes its unpacked directory's route:
+#     "does not read <Game> yet", exit 1, for Stormhold, Dawnstar and Oblivion mobile; an archive of Arena,
+#     Daggerfall or Redguard is told to pass the directory. No disc image route. A Redguard install directory reads
+#     its ENGLISH.RTX again (`a3b6e358e`): since bd387aa39 the empty loose root was joined as "\ENGLISH.RTX", which
+#     Windows takes as the drive root, so the directory printed 0 entries with exit 0 (Read: the old exe was not
+#     run on a Redguard directory).
 ```
 
 ## Notes that followed `classic map` in the command list
