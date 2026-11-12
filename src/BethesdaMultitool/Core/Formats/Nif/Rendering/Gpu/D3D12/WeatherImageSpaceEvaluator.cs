@@ -201,8 +201,11 @@ internal static class WeatherImageSpaceEvaluator
             weighted.Add((s, contribution.Weight, lut));
         }
 
-        if (weighted.Count == 0) weighted.Add((baseSettings, 1f, baseSettings.LutTexturePath));
-        var settings = BlendModernSettings(baseSettings, weighted);
+        // No contribution: the base settings stand, their color-table blend included (the telemetry names its first
+        // slot's table). Otherwise the contributions fill the four slots in the game's order (L6).
+        var lutBlend = weighted.Count == 0 ? baseSettings.Fallout4Luts : FillFallout4LutSlots(weighted);
+        if (weighted.Count == 0) weighted.Add((baseSettings, 1f, baseSettings.Fallout4Luts?.Path0));
+        var settings = BlendModernSettings(baseSettings, weighted, lutBlend);
         var channels = NeutralChannels();
         var telemetry = FormatModernTelemetry(gameHour, contributions, settings, weighted);
         return new WeatherImageSpaceEvaluation(settings, contributions, channels, telemetry);
@@ -285,16 +288,51 @@ internal static class WeatherImageSpaceEvaluator
         }
     }
 
+    /// <summary>
+    ///     Sky::UpdateHDRValues (0x140652006..0x140652350; FO4-IMGSPACE2 L6) fills the four LUT slots in contribution
+    ///     order: the current weather's band A, its band B when weighted, then the outgoing weather's bands. Each slot
+    ///     keeps its WeightedAdd weight as computed (no renormalization, no dominant pick); an IMGS without a TX00 (0x167
+    ///     among them) or a band with no held IMGS is an empty slot that keeps its weight. Unused slots are empty with
+    ///     weight 0.
+    ///     <para>
+    ///         Two departures from L6, both BMT's contribution list as it was before the slots existed, open for S3 or
+    ///         RD-1: (a) a weather with no IMSP subrecord adds no contribution (<c>AddModernContributions</c> returns
+    ///         before the 0x167 fallback), where L6 gives its bands 0x167, empty slots whose weights sum to that
+    ///         weather's weight, so the four weights then sum below 1; (b) at T = 0 the current weather is skipped (weight 0), so the outgoing
+    ///         bands take slots 0 and 1, where L6 keeps the current band A in slot 0 with weight 0 (only the summation
+    ///         order differs).
+    ///     </para>
+    /// </summary>
+    private static Fallout4LutBlend FillFallout4LutSlots(
+        IReadOnlyList<(GpuTonemapSettings Settings, float Weight, string? Lut)> sources)
+    {
+        string? PathAt(int slot)
+        {
+            return slot < sources.Count && sources[slot].Lut is { Length: > 0 } path ? path : null;
+        }
+
+        float WeightAt(int slot)
+        {
+            return slot < sources.Count ? sources[slot].Weight : 0f;
+        }
+
+        return new Fallout4LutBlend(
+            PathAt(0), WeightAt(0),
+            PathAt(1), WeightAt(1),
+            PathAt(2), WeightAt(2),
+            PathAt(3), WeightAt(3));
+    }
+
     private static GpuTonemapSettings BlendModernSettings(
         GpuTonemapSettings template,
-        IReadOnlyList<(GpuTonemapSettings Settings, float Weight, string? Lut)> sources)
+        IReadOnlyList<(GpuTonemapSettings Settings, float Weight, string? Lut)> sources,
+        Fallout4LutBlend? lutBlend)
     {
         float W(Func<GpuTonemapSettings, float> select)
         {
             return sources.Sum(s => select(s.Settings) * s.Weight);
         }
 
-        var dominant = sources.OrderByDescending(s => s.Weight).First();
         return template with
         {
             EyeAdaptSpeed = W(static s => s.EyeAdaptSpeed),
@@ -319,7 +357,7 @@ internal static class WeatherImageSpaceEvaluator
             TintR = W(static s => s.TintR),
             TintG = W(static s => s.TintG),
             TintB = W(static s => s.TintB),
-            LutTexturePath = dominant.Lut,
+            Fallout4Luts = lutBlend,
             // The blended Oldrim IMGS values feed its recovered blur route. Special Edition and
             // FO4/FO76 remain unverified, so the latter family stays neutral here (Fallout 4's EngineFallout4
             // stage draws no bloom: FO4-NIGHT SA-3).

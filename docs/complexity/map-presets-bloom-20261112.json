@@ -1,0 +1,528 @@
+{
+  "schema": "bmt-map-presets-bloom-callable-cost-v1",
+  "status": "SOURCE_REVIEW_ONLY_RUNTIME_AND_DOCUMENTATION_ACCEPTANCE_OPEN",
+  "reviewDate": "2026-11-12",
+  "scope": "New production callables and changed integration glue in the 42-path map/presets/bloom r2 batch. Unchanged bodies, test callable coverage and repository-wide callable closure are excluded.",
+  "formatReference": "docs/complexity/dialogue-catalog-publication-20261023.json",
+  "sourceScope": "source-scope-map-presets-bloom-r2.json",
+  "sourceScopeSha256": "522a9504b11d335d0d444b407976026d1607eae8b3d73468b416a5567d407c92",
+  "requirementTraceability": [
+    "M6 / R6: source-bound callable cost review and truthful documentation; no measured performance acceptance is inferred.",
+    "OBL-MAP-EXPORT: catalog/2D export with cancellation, per-picture staged publication and truthful absent-art reporting.",
+    "PERF-P2: one preset table, settings persistence, CLI selection and same-resolved-instance receipts.",
+    "FO4-BLOOM-LUT S1/S2: CPU reference and settings only; renderer S3 remains open."
+  ],
+  "costVariables": {
+    "C": "Catalog construction and input detection cost delegated to the existing install/catalog readers.",
+    "N": "Map cells, at most 255 * 255 from byte width/height; L is decoded layer count, which is input-dependent.",
+    "P": "Output pixels in a picture; T is total clipped tile-pixel visits; D is cached decoded sheet bytes.",
+    "B": "Bytes in an input/output settings file, DDS source or PNG as specified per entry.",
+    "U": "Distinct table objects or normalized table names admitted by a LUT library during its lifetime.",
+    "Q": "Pending settings-save requests; H is event-subscriber count."
+  },
+  "callables": [
+    {
+      "path": "src/BethesdaMultitool/CLI/Commands/Classic/ClassicCommand.cs",
+      "name": "CreateMapInfoCommand action, CreateMapExportCommand action, RunMapInfo, RunMapExport changed routing only",
+      "change": "Forwards the command token and routes an Oblivion mobile install/catalog id to its adapter; no new extraction or alternate publisher.",
+      "time": "Fixed prefix checks plus delegated install detection/catalog/export costs. RunMapInfo now performs install detection before its unchanged generic path.",
+      "memory": "Fixed dispatch state; payload costs belong to the adapter."
+    },
+    {
+      "path": "src/BethesdaMultitool/CLI/Commands/Classic/OblivionMobileMapCommandSupport.cs",
+      "name": "IsInstall, Info, LevelId",
+      "change": "Opens one disposable install for info, builds its catalog once and prints catalog or selected-level details.",
+      "time": "O(C + catalog entries + emitted characters). LevelId/normalization is O(input name length). Detection delegates directory/archive examination and is not assumed constant I/O.",
+      "memory": "Catalog data plus a list of level references and output strings; no copy of all rendered pictures in Info.",
+      "cancellation": "Initial token check and catalog token propagation. The final catalog-printing loop is synchronous without per-row polling.",
+      "resourceDisposition": "using retires the opened install on normal return and exceptions; no new background owner."
+    },
+    {
+      "path": "src/BethesdaMultitool/CLI/Commands/Classic/OblivionMobileMapCommandSupport.cs",
+      "name": "Export and staged-write callback",
+      "change": "Reuses the existing level renderer and Shared staged publisher; refuses every existing destination before writing the batch.",
+      "time": "O(C + N*L + T + sum(P) + PNG encoding/writes). At most four PNGs; tile traversal and PNG compression are synchronous.",
+      "memory": "Retains floor, overlay, passability and composed RGBA buffers together: O(sum(P) + D), plus the encoder's current whole-PNG byte array and internal encoding temporaries. Four buffers are not a four-pixel memory bound.",
+      "disk": "At most four completed PNGs and one publisher-owned current sibling stage. Each picture publishes independently; cancellation/failure can retain earlier complete pictures.",
+      "cancellation": "Catalog and staged write receive the token. RenderPlaced, Compose and Encode are non-cancelable calls; observation occurs between these stages, not inside their pixel/tile loops.",
+      "resourceDisposition": "Install ownership spans rendering/publication and is disposed by using. Current failed output retirement is delegated to the existing Shared publisher. No newly introduced file-owner leak was identified."
+    },
+    {
+      "path": "src/BethesdaMultitool/CLI/Commands/Classic/OblivionMobileMapCommandSupport.cs",
+      "name": "Compose, Over, Absent",
+      "change": "Combines the two already rendered rectangles at original screen origins; preserves the existing level renderer's alpha rule.",
+      "time": "Compose O(output allocation zeroing + floor pixels + overlay pixels); Over constant arithmetic; Absent fixed layer/art predicates plus string length.",
+      "memory": "Compose allocates one union RGBA canvas. Admitted map/frame types bound union dimensions to at most 8638 by 4574 (byte map dimensions and frame sizes, signed-byte offsets), so this caller's width*height*4 cannot overflow int. Arbitrary synthetic placed-render inputs are not covered by that bound.",
+      "disposition": "No new overflow blocker in the production map route. Partial-alpha composition follows the existing source rather than constituting an independently validated alpha-fidelity claim."
+    },
+    {
+      "path": "src/BethesdaMultitool/Core/Formats/Nif/Rendering/Gpu/D3D12/Fallout4BloomReference.cs",
+      "name": "DownsampleSize, BlurTargetSize, BlurOffsets, StoreR11G11B10, BrightPass, SampleBilinear, Composite and scalar/sample helpers",
+      "change": "CPU reference only. Fixed 4/15-tap constants and preserved operation order; image-size arithmetic has the separately reviewed checked/long overflow correction.",
+      "time": "Scalar methods and one-pixel sampling/composite are O(1); BlurOffsets always 15 elements. RequireImage validates dimensions/length without scanning pixels.",
+      "memory": "O(1), with one 15-float allocation for BlurOffsets.",
+      "disposition": "No GPU conversion or renderer fidelity accepted. Documented R11G11B10 denormal/largest-finite limits and assumed sampling/rounding remain open."
+    },
+    {
+      "path": "src/BethesdaMultitool/Core/Formats/Nif/Rendering/Gpu/D3D12/Fallout4BloomReference.cs",
+      "name": "Downsample, BrightPassVertical, BlurHorizontal",
+      "change": "Whole-image CPU reference passes, currently consumed by tests rather than the production drawing pass.",
+      "time": "Downsample O(4 * target pixels); each blur O(15 * target pixels). Source spans are borrowed, not copied.",
+      "memory": "One Vector3 array per pass (12 bytes per target pixel) plus fixed 15-float blur offsets. Caller controls simultaneous retention of pass outputs.",
+      "cancellation": "No token or within-pass cancellation. This is recorded as reference-helper behavior, not a newly claimed responsive production CPU pipeline."
+    },
+    {
+      "path": "src/BethesdaMultitool/Core/Formats/Nif/Rendering/Gpu/D3D12/Fallout4ColorLookupTable.cs",
+      "name": "FromVolume, TryFromDds, CreateIdentity, Texels, Fallout4LutLoadResult.Load/Refuse/IsLoaded",
+      "change": "Fixed 16-cubed RGBA volume; validates file ranges before reading the 12288-byte strip; rejects short input.",
+      "time": "Fixed 4096-texel conversion/copy for accepted input; constant header checks on rejected input. It does not scan all trailing source bytes.",
+      "memory": "16384 owned volume bytes per successful table; FromVolume copies input, Texels borrows a read-only span. Caller-owned full DDS source allocation is outside TryFromDds.",
+      "disposition": "No new unbounded dimension allocation or resource-owner issue found."
+    },
+    {
+      "path": "src/BethesdaMultitool/Core/Formats/Nif/Rendering/Gpu/D3D12/Fallout4ColorLookupTable.cs",
+      "name": "EncodeGamma, Grade, Sample, TexelIndex, ReadUInt32, EncodeComponent, TexelCoordinate, Trilinear, Bilinear, Lerp",
+      "change": "Per-value CPU grading/sampling with four fixed slots and eight-corner lookup.",
+      "time": "O(1) per value: no data-dependent traversal or allocation proportional to input image size.",
+      "memory": "O(1) temporaries; existing tables borrowed.",
+      "disposition": "Operation-order and non-finite semantics are documented; this review does not validate GPU equivalence."
+    },
+    {
+      "path": "src/BethesdaMultitool/Core/Formats/Nif/Rendering/Gpu/D3D12/Fallout4LutBlend.cs",
+      "name": "Single, PathAt, WeightAt, Empty, BoundTable, Fallout4LutBinding constructor/indexer/Describe, DescribeSlot",
+      "change": "Exactly four value slots, fixed binding array and explicit identity fallback.",
+      "time": "O(1) for selection; Describe O(sum of four path lengths) for formatting.",
+      "memory": "Four-slot array per binding and output-sized string for Describe. No table data copied or loaded."
+    },
+    {
+      "path": "src/BethesdaMultitool/Core/Formats/Nif/Rendering/Gpu/D3D12/Fallout4LutLibrary.cs",
+      "name": "constructor, Resolve, ResolveWithoutLibrary, MissingSlot, ResolveSlot, Load",
+      "change": "Caches loaded/missing/refused table outcomes by normalized name for one library lifetime; raw reader remains caller-owned.",
+      "time": "Four slots per Resolve. Cached lookup expected O(path length); first lookup adds raw-reader I/O/decompression cost and fixed 4096-texel conversion. Cache lock is held while the raw reader executes, serializing misses.",
+      "memory": "O(U) entries/names and 16384 bytes per successful table, plus one raw-reader byte array while loading; no eviction in this class.",
+      "cancellation": "No cancellation token. Future renderer integration must schedule/own loading appropriately rather than claiming it is a cheap render-thread lookup on a cold cache.",
+      "disposition": "No current renderer uses the library; cache lifetime/source replacement and runtime latency remain S3 integration obligations."
+    },
+    {
+      "path": "src/BethesdaMultitool/Core/Formats/Nif/Rendering/Gpu/D3D12/Fallout4LutUploadPlanner.cs",
+      "name": "Plan and Fallout4LutUploadPlan",
+      "change": "Reference-keyed CPU upload decision; source-library switch retires prior table identities.",
+      "time": "Usually four hash lookups; O(U) when library identity changes.",
+      "memory": "O(U) retained table references for the current library, plus O(U) retirement result at a switch. No GPU resource is allocated here.",
+      "disposition": "Future S3 must account for upload failure because Plan marks identities uploaded before actual GPU success, and fence-safe retirement of returned resources. This existing S1/S2 limitation is not evidence of a currently leaking GPU path."
+    },
+    {
+      "path": "src/BethesdaMultitool/Core/Formats/Nif/Rendering/Gpu/D3D12/WeatherImageSpaceEvaluator.cs",
+      "name": "FillFallout4LutSlots (including local PathAt/WeightAt), changed EvaluateModern/BlendModernSettings glue",
+      "change": "Carries four weighted slots rather than sorting for one dominant path; retains prior scalar blend traversal.",
+      "time": "Fixed four slot selections; existing scalar sums O(contribution count), at most four admitted current/outgoing weather bands. No new sort.",
+      "memory": "Fixed value carrier, no textures opened/copied.",
+      "disposition": "Missing-IMSP contribution omission and T=0 order difference remain explicitly documented S3/RD-1 fidelity gaps, not silently accepted as game parity."
+    },
+    {
+      "path": "src/BethesdaMultitool/Core/Formats/Nif/Rendering/Gpu/D3D12/GpuTonemapSettings.cs",
+      "name": "changed preset/default/image-space construction glue",
+      "change": "Carries nullable four-slot names/weights in value settings, identity for no named LUT.",
+      "time": "Fixed value construction, no archive read or shader work.",
+      "memory": "Four existing string references and weights, no decoded resources."
+    },
+    {
+      "path": "src/BethesdaMultitool/Core/WorldData/Detail/ViewerDetailPresets.cs",
+      "name": "Settings overloads, ChangedRows overloads, UnlikeTheGame overloads, NotReadFromTheGame, FirstResolveLine overloads, UnlikeRenderWorldLine overloads, Pick, Names and table initialization",
+      "change": "One current row and three presets; names/log receipts derived from the same table.",
+      "time": "O(rows + emitted characters); current row count is one. No I/O.",
+      "memory": "Small settings/list/string objects proportional to rows and emitted text.",
+      "disposition": "On/On/Off merged-model row is owner-accepted per parent; it does not claim distant LOD parity. No preset-policy decision reopened."
+    },
+    {
+      "path": "src/BethesdaMultitool/Core/WorldData/Detail/ViewerDetailResolver.cs",
+      "name": "Resolve overloads, MergedModelsApplies, ChangedLayer, PresetLayer, Layer",
+      "change": "Pure resolution of one current row and two admitted precedence layers; no environment override reads yet.",
+      "time": "O(rows * precedence layers), currently fixed one by two.",
+      "memory": "Fixed settings/result values and short layer span; no source payload retained."
+    },
+    {
+      "path": "src/BethesdaMultitool/Core/WorldData/Detail/ViewerDetailSettingsStore.cs",
+      "name": "constructors, Current, Ready, ForApplication, ApplicationStoragePath, LoadAsync, StartLoadLocked, ReadOnce",
+      "change": "One lazy settings-file load, snapshot under lock, shared app path rule.",
+      "time": "Path operations O(path length); initial load O(B), where B is the whole workflows.json file, not just the two owned keys. Subsequent Ready/Current access fixed.",
+      "memory": "O(B) underlying workflow snapshot/parse plus fixed current/committed settings and task references.",
+      "cancellation": "No token; background file operation and subscribers are not interruptible through this API."
+    },
+    {
+      "path": "src/BethesdaMultitool/Core/WorldData/Detail/ViewerDetailSettingsStore.cs",
+      "name": "SaveAsync, SelectPresetAsync, Enqueue, WriteAfterAsync, Raise",
+      "change": "Serializes saves behind initial load; writes changed keys for a row edit, both owned keys for a preset pick/unknown state; rereads after failure.",
+      "time": "O(owned keys * B + H) per request, currently at most two writes, plus failure read-back O(B). Subscriber bodies contribute their own cost. No parallel writes are introduced.",
+      "memory": "O(B + Q) transient state: each queued save retains a task/settings request until settled; no queue coalescing or bounded backlog is claimed.",
+      "disk": "Delegates each key update to WorkflowSettingsStore; multiple keys are not one transaction. Earlier successful key writes survive a later failure and read-back reconciles the actual file.",
+      "disposition": "No demonstrated production runaway queue or new ownership leak. Same-key multi-process conflict resolution is not promised by this store."
+    },
+    {
+      "path": "src/BethesdaMultitool/Core/WorldData/Detail/ViewerDetailSettingsStore.cs",
+      "name": "Encode overloads, Parse overloads, EncodePreset, ParsePreset, Shown, EncodeToggle, ParseToggle",
+      "change": "Two owned keys; unknown values retain fallback semantics and bounded displayed value text.",
+      "time": "Fixed owned-key work plus string comparisons on provided values; Shown displays at most 40 characters plus suffix.",
+      "memory": "Fixed two-entry encodings and settings values; no whole-file copy here."
+    },
+    {
+      "path": "src/BethesdaMultitool/Core/WorldData/Detail/FileViewerDetailSettingsSource.cs",
+      "name": "constructors, StoragePath, Read",
+      "change": "CLI opt-in read of the app's settings without legacy migration or writes.",
+      "time": "O(B) whole-file load/parse only for --detail saved; path/stat overhead otherwise.",
+      "memory": "O(B) underlying parsed snapshot, then fixed returned settings.",
+      "disk": "Read-only; missing source returns Faithful with a warning; no directory creation."
+    },
+    {
+      "path": "src/BethesdaMultitool/Core/WorldData/Detail/DetailReceipt.cs",
+      "name": "Fields, Line, ModeName, PresetName, SourceName, Row, Text, FieldNames initialization",
+      "change": "Seven stable fields, one current row, compact machine words shared by CLI/GUI receipts.",
+      "time": "O(fields + rows + serialized characters); current counts seven and one. Text recursion traverses only the locally constructed small dictionary/array schema.",
+      "memory": "Small field list/dictionary/string array plus formatted string; no loaded-world traversal."
+    },
+    {
+      "path": "src/BethesdaMultitool/CLI/Commands/Render/WorldTerrainNativeCaptureCommand.cs",
+      "name": "ParseDetailMode, ResolveDetail and changed Create/RunAsync/output glue",
+      "change": "Validates four words, resolves once before capture, and retains that same instance for output.",
+      "time": "Fixed selection and one-row resolution; only saved mode adds O(B) settings read. No additional mesh bake introduced by this glue.",
+      "memory": "One small resolved record plus formatted receipt; existing capture ownership unchanged."
+    },
+    {
+      "path": "src/BethesdaMultitool/App/Controls/WorldView3D/WorldView3DControl.Pipeline.cs",
+      "name": "changed first-resolve log glue",
+      "change": "Formats once per pipeline build, before first reference bake; unchanged render/cache ownership.",
+      "time": "O(current rows + output text), currently one row.",
+      "memory": "Small temporary strings/lists only."
+    },
+    {
+      "path": "src/BethesdaMultitool/App/Controls/WorldView3D/WorldView3DControl.SceneCapture.cs",
+      "name": "changed capture-state detail field glue",
+      "change": "Copies seven fields only when a reference pipeline exists; otherwise writes seven null values.",
+      "time": "Fixed seven-field work per capture, not per frame.",
+      "memory": "Fixed receipt values; existing capture image/resource ownership unchanged."
+    },
+    {
+      "paths": [
+        "src/BethesdaMultitool/CLI/Rendering/World/WorldReferenceCaptureContext.cs",
+        "src/BethesdaMultitool/CLI/Rendering/World/WorldReferenceNativeCapture12.cs",
+        "src/BethesdaMultitool/CLI/Rendering/World/WorldTerrainCaptureResult.cs",
+        "src/BethesdaMultitool/Core/WorldData/Detail/DetailMode.cs",
+        "src/BethesdaMultitool/Core/WorldData/Detail/DetailPreset.cs",
+        "src/BethesdaMultitool/Core/WorldData/Detail/IViewerDetailSettingsSource.cs",
+        "src/BethesdaMultitool/Core/WorldData/Detail/ResolvedViewerDetail.cs",
+        "src/BethesdaMultitool/Core/WorldData/Detail/ViewerDetailSettings.cs"
+      ],
+      "name": "new enum/property/interface declarations and changed capture constructor assignment only",
+      "change": "Carries one resolved settings instance into cache configuration before first bake; declarations add no work loops.",
+      "time": "O(1) assignment/value construction for current fields.",
+      "memory": "Fixed record fields/string references; unchanged lifetime of existing native capture resources."
+    }
+  ],
+  "findings": [
+    {
+      "id": "DOC-CANCEL-1",
+      "path": "src/BethesdaMultitool/CLI/Commands/Classic/OblivionMobileMapCommandSupport.cs",
+      "line": 143,
+      "severity": "documentation-accuracy",
+      "finding": "The cancellationToken XML text says 'Cancels the build, the renders and the publication'. Export does not pass a token into RenderPlaced or Compose, and whole PNG Encode has no token; cancellation is observed only at stage boundaries.",
+      "smallestAction": "State the stage-boundary behavior accurately; keep prompt cancellation during long render/encode work open if required by consolidated acceptance. Do not claim in-render cancellation from pre-canceled tests.",
+      "productChangeMade": false
+    }
+  ],
+  "missingDocumentation": [
+    {
+      "id": "DOC-MOBILE-CLI",
+      "location": "docs/formats/reference (no oblivion-mobile.md currently present)",
+      "missing": "Durable user-facing command reference for classic map info <JAR|folder> [-e level] and classic map export <JAR|folder> --world-entry oblivion-mobile/level/STEM -o <dir>, exact output naming, absent-art behavior, unsupported flags, stage-boundary cancellation and preservation of earlier complete files. XML, localized help and package notes exist; they are not this command reference."
+    },
+    {
+      "id": "DOC-DETAIL-CLI",
+      "location": "docs/formats/reference/fallout4-fallout76.md (or the existing CLI reference chosen by the integrator)",
+      "missing": "Durable --detail faithful|performance|quality|saved reference, read-only saved-mode behavior, default Faithful independence from app settings, one implemented merged-model row and receipt schema. No such --detail entry was found in tracked docs during this scoped search."
+    },
+    {
+      "id": "DOC-FO4-REFERENCE-STATE",
+      "location": "docs/formats/fallout4-hdr-imagespace-20261029.md:128-129,171",
+      "missing": "Reconcile 'bloom chain ... unread' and 'LUT ... consumer is unread' with the newly integrated S1/S2 CPU references while retaining the true statement that production bloom/LUT drawing is not implemented. Promote the existing package assumptions/open gaps rather than implying S3 completion."
+    }
+  ],
+  "measurement": {
+    "wallSeconds": null,
+    "allocationBytes": null,
+    "peakWorkingSet": null,
+    "diskBytes": null,
+    "performanceAcceptance": false,
+    "measurementLimit": "Source inspection only. No build, test, benchmark, rendering, native execution, WSL or GUI operation was run for this review."
+  },
+  "limits": [
+    "No new correctness blocker established in the reviewed integration; absence of a finding is not whole-milestone acceptance.",
+    "Mobile output memory and cancellation latency remain unmeasured; source type bounds disprove int overflow in the admitted route but do not establish a memory budget or prompt cancellation.",
+    "Actual renderer bloom/LUT wiring, GPU upload-failure recovery, fence-safe retirement and game fidelity remain S3 work.",
+    "Settings behavior and callable costs do not establish visible preset performance/quality gains; actual capture acceptance remains open after the parent-reported capture memory failures.",
+    "This grouped source disposition follows the existing repository review style; it is not an exhaustive syntax-level callable inventory or a substitute for required analyzer/documentation/test acceptance.",
+    "No canonical product file, frozen peer package, inherited file or r1/r2 qualification evidence was modified."
+  ],
+  "sourceHashes": [
+    {
+      "path": "src/BethesdaMultitool/App/Controls/WorldView3D/WorldView3DControl.Pipeline.cs",
+      "sha256": "9501f095b5fee92aa2c0f2fbea04e37a51941293da506df0866580360c1cf329",
+      "bytes": 21931
+    },
+    {
+      "path": "src/BethesdaMultitool/App/Controls/WorldView3D/WorldView3DControl.SceneCapture.cs",
+      "sha256": "49765b75c0e0fad5aab5d14cfa1ea226041d667fc48f66f5a4b43b446f7c0dbc",
+      "bytes": 178310
+    },
+    {
+      "path": "src/BethesdaMultitool/CLI/Commands/Classic/ClassicCommand.cs",
+      "sha256": "16b346a00557f96f9969021eb79d43362b801d4e4bb8c751e97f3a2dd65959cf",
+      "bytes": 164438
+    },
+    {
+      "path": "src/BethesdaMultitool/CLI/Commands/Classic/OblivionMobileMapCommandSupport.cs",
+      "sha256": "ad1426363924329a15f0bd496a617442627a159de32c356cea9411cd3a523496",
+      "bytes": 20202
+    },
+    {
+      "path": "src/BethesdaMultitool/CLI/Commands/Render/WorldTerrainNativeCaptureCommand.cs",
+      "sha256": "d2b26ffa45579600c018bf9abde2da76a79c69e6d616c0a54f340f8391f95fb0",
+      "bytes": 39718
+    },
+    {
+      "path": "src/BethesdaMultitool/CLI/Rendering/World/WorldReferenceCaptureContext.cs",
+      "sha256": "1a3bc9e32d3aec747b26433f177cd38bd44dfb71bb1a727c72b6fba7edae7f0d",
+      "bytes": 1885
+    },
+    {
+      "path": "src/BethesdaMultitool/CLI/Rendering/World/WorldReferenceNativeCapture12.cs",
+      "sha256": "8c17b039ffaeebf1ec4fd25f26538b2ed2ec1317a5c8d55bd9e3a687ca5e9322",
+      "bytes": 11461
+    },
+    {
+      "path": "src/BethesdaMultitool/CLI/Rendering/World/WorldTerrainCaptureResult.cs",
+      "sha256": "0d7c977e5d04834ad84500a1fb81a8de17b74e8f50d17f74a90f11850b9706ce",
+      "bytes": 2040
+    },
+    {
+      "path": "src/BethesdaMultitool/Core/Formats/Nif/Rendering/Gpu/D3D12/Fallout4BloomReference.cs",
+      "sha256": "b9d56dfae15fe0c6709db09dcdf6134bba959e86c420a11e5679751ec5408496",
+      "bytes": 16777
+    },
+    {
+      "path": "src/BethesdaMultitool/Core/Formats/Nif/Rendering/Gpu/D3D12/Fallout4ColorLookupTable.cs",
+      "sha256": "49ccd811f868bde9abc87d47eae610f97e30f400f19c894bc08ed64655e49885",
+      "bytes": 12883
+    },
+    {
+      "path": "src/BethesdaMultitool/Core/Formats/Nif/Rendering/Gpu/D3D12/Fallout4LutBlend.cs",
+      "sha256": "d4a48ca1e18efdce810d54fc93c0d034922f996d1153303521ca2be3ac304c2a",
+      "bytes": 6016
+    },
+    {
+      "path": "src/BethesdaMultitool/Core/Formats/Nif/Rendering/Gpu/D3D12/Fallout4LutLibrary.cs",
+      "sha256": "03dae53af4933153b0efcdfc1c760cf5013a96ce1b50ebab6e663484a886dc52",
+      "bytes": 4804
+    },
+    {
+      "path": "src/BethesdaMultitool/Core/Formats/Nif/Rendering/Gpu/D3D12/Fallout4LutUploadPlanner.cs",
+      "sha256": "9b3a00ebf62ab2a9f48832d8010f96b19463d00c602f424c811426edc3c03b3e",
+      "bytes": 3122
+    },
+    {
+      "path": "src/BethesdaMultitool/Core/Formats/Nif/Rendering/Gpu/D3D12/GpuTonemapSettings.cs",
+      "sha256": "87e8cd786b336e36a32f7ebdb195cadc1923a0d5f1549eeb3c8f93a9de87f92a",
+      "bytes": 61663
+    },
+    {
+      "path": "src/BethesdaMultitool/Core/Formats/Nif/Rendering/Gpu/D3D12/WeatherImageSpaceEvaluator.cs",
+      "sha256": "def7fbfe99ff772b8762f4e3be3c66f15dc2fc909f5b3a65181d4ac8217c2c34",
+      "bytes": 37710
+    },
+    {
+      "path": "src/BethesdaMultitool/Core/WorldData/Detail/DetailMode.cs",
+      "sha256": "2c097d785029710bacb04d84dbcc2fd52595a2bcae621a35f0a9ee2be0190ce4",
+      "bytes": 1286
+    },
+    {
+      "path": "src/BethesdaMultitool/Core/WorldData/Detail/DetailPreset.cs",
+      "sha256": "bb437b3dccd2a03136301460f8fc66b831929a214f339f492a1e4f492d51a475",
+      "bytes": 895
+    },
+    {
+      "path": "src/BethesdaMultitool/Core/WorldData/Detail/DetailReceipt.cs",
+      "sha256": "ef65a1a433338d0375df848f4ee6f0f54bef485d58e5268faac595ded2f442c8",
+      "bytes": 10488
+    },
+    {
+      "path": "src/BethesdaMultitool/Core/WorldData/Detail/FileViewerDetailSettingsSource.cs",
+      "sha256": "88c03255d5ce420b63d0427b34a429dcfad2477337b096ecdba791530a6f2ecd",
+      "bytes": 3006
+    },
+    {
+      "path": "src/BethesdaMultitool/Core/WorldData/Detail/IViewerDetailSettingsSource.cs",
+      "sha256": "9f600819227414af0f32b83be9164f38f3fc85288fa30defabcbba88b8ff791b",
+      "bytes": 1216
+    },
+    {
+      "path": "src/BethesdaMultitool/Core/WorldData/Detail/ResolvedViewerDetail.cs",
+      "sha256": "e047f5a342adac20c5cd9740007805fae15659956348bfb89afde22ea278f1bd",
+      "bytes": 2874
+    },
+    {
+      "path": "src/BethesdaMultitool/Core/WorldData/Detail/ViewerDetailPresets.cs",
+      "sha256": "7dd8cfc4fdffbeda866b8ebeaa873e67c4bfe2e99c3b37a6d56512983b9522f0",
+      "bytes": 13230
+    },
+    {
+      "path": "src/BethesdaMultitool/Core/WorldData/Detail/ViewerDetailResolver.cs",
+      "sha256": "fca5d92a9d73322c4ecf0681b9b97afc8c2abf02687ae1a4ad109afea2f07b4b",
+      "bytes": 7194
+    },
+    {
+      "path": "src/BethesdaMultitool/Core/WorldData/Detail/ViewerDetailSettings.cs",
+      "sha256": "afb02d249800837ed7f3f9a242c35b091c03f1c56cd0311cd1e94408e15e610f",
+      "bytes": 1964
+    },
+    {
+      "path": "src/BethesdaMultitool/Core/WorldData/Detail/ViewerDetailSettingsStore.cs",
+      "sha256": "8f3d7c04c3d862a15afc7e3914585898f76cbfc139210bb28b61ea855ec6890e",
+      "bytes": 25591
+    },
+    {
+      "path": "src/BethesdaMultitool/Strings/en-US/Resources.resw",
+      "sha256": "cec9aab69aa20c81edf9e13b6d4b601653be421f7647a56fb020e4027985b431",
+      "bytes": 336297
+    },
+    {
+      "path": "tests/BethesdaMultitool.Tests/App/PerformanceSettingsSourceContractTests.cs",
+      "sha256": "05af2a7a8910284c25cc70ae205560003a743e6532efecdff1b6c25033b4830e",
+      "bytes": 17330
+    },
+    {
+      "path": "tests/BethesdaMultitool.Tests/CLI/OblivionMobileMapCommandRetailTests.cs",
+      "sha256": "33dcb3733259e2040454e09c23290204f053183c28ed653bff4c939dd76210e3",
+      "bytes": 16309
+    },
+    {
+      "path": "tests/BethesdaMultitool.Tests/CLI/OblivionMobileMapCommandTests.cs",
+      "sha256": "4571200dd2a6eb6f82af2bc3cbf89d9c691d89686f560cac8b353a38c9e0b751",
+      "bytes": 28269
+    },
+    {
+      "path": "tests/BethesdaMultitool.Tests/CLI/OblivionMobileMapInfoCancellationTests.cs",
+      "sha256": "ac0e78bc2d51908cc29d858c5184a6cf6841eba1cf73b8700f071354054e408e",
+      "bytes": 2094
+    },
+    {
+      "path": "tests/BethesdaMultitool.Tests/CLI/WorldTerrainNativeCaptureCommandTests.cs",
+      "sha256": "f9edcb0baf15fbb5e39ca13a417d8aad02cb29c3c498b910a0a79a25515f2be2",
+      "bytes": 31366
+    },
+    {
+      "path": "tests/BethesdaMultitool.Tests/Core/Formats/Nif/Rendering/Gpu/Fallout4BloomReferenceTests.cs",
+      "sha256": "0098edf415583619dd645d746f79b500a9d8af2bdb2f82fb6d093d086fa8731f",
+      "bytes": 23749
+    },
+    {
+      "path": "tests/BethesdaMultitool.Tests/Core/Formats/Nif/Rendering/Gpu/Fallout4ColorLookupTableTests.cs",
+      "sha256": "6b038fa5aef12ff86cf6b72051cfb6a5a075c8dbe1a3208f9974d3eb7188652a",
+      "bytes": 19542
+    },
+    {
+      "path": "tests/BethesdaMultitool.Tests/Core/Formats/Nif/Rendering/Gpu/Fallout4LutLibraryTests.cs",
+      "sha256": "7c15c761778be5836f31a9c6d52505a4c8c33e0e57df92703172351578c8a194",
+      "bytes": 8999
+    },
+    {
+      "path": "tests/BethesdaMultitool.Tests/Core/Formats/Nif/Rendering/Gpu/Fallout4LutUploadPlannerTests.cs",
+      "sha256": "af3916b6ac439843bb51993b66c67a78e5661200c9f3dac0aa10698e21fff56d",
+      "bytes": 4266
+    },
+    {
+      "path": "tests/BethesdaMultitool.Tests/Core/Formats/Nif/Rendering/Gpu/GpuTonemapSettingsTests.cs",
+      "sha256": "f970eb38a4c2dddc05701d854d0d6f7778b97e2e00a1d670ca59154e4bba1a9a",
+      "bytes": 45282
+    },
+    {
+      "path": "tests/BethesdaMultitool.Tests/Core/Formats/Nif/Rendering/Gpu/WeatherImageSpaceEvaluatorTests.cs",
+      "sha256": "04a51af39db727927f613b76d7703c000081ceb4d8fbe115edfe8e81d71fc199",
+      "bytes": 50732
+    },
+    {
+      "path": "tests/BethesdaMultitool.Tests/Core/WorldData/Detail/DetailReceiptTests.cs",
+      "sha256": "9d03a62729b977c77dcdf763b78a2635608460f1ed5ee58479013b5cda6db65d",
+      "bytes": 10859
+    },
+    {
+      "path": "tests/BethesdaMultitool.Tests/Core/WorldData/Detail/FileViewerDetailSettingsSourceTests.cs",
+      "sha256": "882a41b9d50614b85b9b6a23ef5443ee0884a15b19b8541b7c3c587215178d61",
+      "bytes": 6027
+    },
+    {
+      "path": "tests/BethesdaMultitool.Tests/Core/WorldData/Detail/ViewerDetailPresetsTests.cs",
+      "sha256": "1e706d46efb183fe977c5bc08c08220c12f54824bbe21833b8789d020cfe1efc",
+      "bytes": 12407
+    },
+    {
+      "path": "tests/BethesdaMultitool.Tests/Core/WorldData/Detail/ViewerDetailResolverTests.cs",
+      "sha256": "0db14262a1ebacc669ab8d3ecf1c1a21086ab642894ed469078b45422fc10fc7",
+      "bytes": 18052
+    },
+    {
+      "path": "tests/BethesdaMultitool.Tests/Core/WorldData/Detail/ViewerDetailSettingsStoreTests.cs",
+      "sha256": "a387c4aac2515045c99ce9c70b543049324a6c07f75d115ecb5651f605c6ea3a",
+      "bytes": 34422
+    }
+  ],
+  "contextHashes": [
+    {
+      "path": "src/BethesdaMultitool/Core/Formats/Travels/OblivionMobile/OblivionMobileTileMap.cs",
+      "sha256": "59645caf607111b2434e1734874fbeecebd474ba85de296b405543b4f3643e46",
+      "role": "Read-only existing source context for admitted dimensions/render cost; no review of unrelated bodies."
+    },
+    {
+      "path": "src/BethesdaMultitool/Core/Formats/Travels/OblivionMobile/OblivionMobileAtlas.cs",
+      "sha256": "54d2898d7c13035ce77474ef193762f609d15f392acaad7754ca2c2e61111cd7",
+      "role": "Read-only existing source context for admitted dimensions/render cost; no review of unrelated bodies."
+    },
+    {
+      "path": "src/BethesdaMultitool/Core/Formats/Travels/OblivionMobile/OblivionMobileIsometric.cs",
+      "sha256": "b90ba4ebd77605a668ca88f1e6f2b2bf8c493a85815e4214cfa33f4494925c44",
+      "role": "Read-only existing source context for admitted dimensions/render cost; no review of unrelated bodies."
+    },
+    {
+      "path": "src/BethesdaMultitool/Core/Rendering/Level2D/OblivionMobileLevel2DSource.cs",
+      "sha256": "38cc1dfe698a430b91c505ac82d437d1882a015524e2d35c7327eb49662d1ee2",
+      "role": "Read-only existing source context for admitted dimensions/render cost; no review of unrelated bodies."
+    }
+  ],
+  "postQualificationDocumentation": {
+    "path": "src/BethesdaMultitool/CLI/Commands/Classic/OblivionMobileMapCommandSupport.cs",
+    "change": "Only the cancellation XML parameter summary changed: checks occur between stages. Executable C# unchanged from the qualified r2 source.",
+    "sha256": "d89029bb375f4f79eca1e1b71c1d52e4e604887257d6e8dbc416ebc279837b5b"
+  },
+  "validation": {
+    "portable": {
+      "warnings": 41,
+      "errors": 0,
+      "seconds": 109.92
+    },
+    "windows": {
+      "warnings": 6,
+      "errors": 0,
+      "seconds": 361.38
+    },
+    "focused": {
+      "passed": 514,
+      "skipped": 0,
+      "seconds": 12.787
+    },
+    "originalMobile": {
+      "passed": 16,
+      "skipped": 0,
+      "seconds": 15.589
+    },
+    "evidence": "TestOutput/resume-map-presets-bloom-20261112/qualification-combined-r2",
+    "scope": "Required source costs reviewed for these new callable groups. Existing diagnostic debt, measured runtime costs and S3/native/GUI fidelity remain open."
+  }
+}

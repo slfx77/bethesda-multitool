@@ -7,6 +7,10 @@ using BethesdaMultitool.CLI.Rendering.World;
 using BethesdaMultitool.Core.Assets;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.World;
 using BethesdaMultitool.Core.Formats.Esm.Models.World;
+using BethesdaMultitool.Core.Games;
+using BethesdaMultitool.Core.Localization;
+using BethesdaMultitool.Core.WorldData.Detail;
+using BethesdaMultitool.Tests.Core.WorldData.Detail;
 using ImageMagick;
 using Xunit;
 
@@ -97,6 +101,152 @@ public sealed class WorldTerrainNativeCaptureCommandTests
     {
         Assert.ThrowsAny<ArgumentException>(() => WorldTerrainNativeCaptureCommand.ValidateOptions(
             "TestWorld", 0, 0, 1, 1024, "preview.png", hour: hour, weather: weather));
+    }
+
+    /// <summary>
+    ///     T13 (design PERF-PRESETS 8): with no --detail both capture commands resolve Faithful with no row changed and
+    ///     never read the saved settings, even when they hold Quality. Fallout 4's Merged models is (true, Default, true,
+    ///     true), what P1's capture drew, and the receipt says faithful with no changed row. Near misses: a default that
+    ///     reads the saved settings (one read, preset quality, Merged models off), the withdrawn default word "defaults",
+    ///     and a receipt that names the mode "defaults".
+    /// </summary>
+    [Fact]
+    public void Detail_DefaultIsFaithfulAndNeverReadsTheSavedSettings()
+    {
+        foreach (var capture in new[] { WorldTerrainNativeCaptureCommand.Create(), WorldTerrainNativeCaptureCommand.CreateWorld() })
+        {
+            var parsed = capture.Parse(Arguments("source.esm", "preview.png"));
+            Assert.Empty(parsed.Errors);
+            var detail = DetailOption(capture);
+            Assert.Equal("faithful", parsed.GetValue(detail));
+            Assert.Equal(DetailMode.Defaults, WorldTerrainNativeCaptureCommand.ParseDetailMode(parsed.GetValue(detail)!));
+        }
+
+        var saved = new InMemorySettingsSource(new ViewerDetailSettings { Preset = DetailPreset.Quality, MergedModels = false });
+        var warnings = new List<string>();
+        var resolved = WorldTerrainNativeCaptureCommand.ResolveDetail(DetailMode.Defaults, BethesdaGame.Fallout4, saved,
+            warnings.Add);
+
+        Assert.Equal(0, saved.Reads);
+        Assert.Equal(DetailMode.Defaults, resolved.Mode);
+        Assert.Equal(DetailPreset.Faithful, resolved.Preset);
+        Assert.Equal(new ResolvedDetailValue<bool>(true, DetailSource.Default, true, true), resolved.MergedModels);
+        Assert.Equal("detail.mode=faithful; detail.preset=faithful; detail.changedRows=[]; " +
+                     "detail.mergedModels={value=true, source=preset, applies=true, gameRead=true}" + NoHostValues,
+            CommandLineReceipt(resolved));
+        Assert.Empty(warnings);
+    }
+
+    /// <summary>
+    ///     T13: --detail quality and --detail performance resolve those presets and never read the saved settings:
+    ///     Fallout 4's Merged models is the owner's Quality value (Default, applying, its game value read) under Quality
+    ///     and the owner's Performance value under Performance (<see cref="ViewerDetailPresetsTests.OwnerTable" />, the
+    ///     one place the owner's values are written in the tests). Near misses: GameRead false under Quality (a
+    ///     preset-dependent GameRead, review M2), the saved settings read for a preset mode, and Quality and Performance
+    ///     mapped to each other (the preset word and Preset differ).
+    /// </summary>
+    [Fact]
+    public void Detail_PresetValuesResolveThosePresetsWithoutReadingTheSavedSettings()
+    {
+        var owner = ViewerDetailPresetsTests.OwnerTable;
+        var capture = WorldTerrainNativeCaptureCommand.CreateWorld();
+        var detail = DetailOption(capture);
+        var saved = new InMemorySettingsSource(new ViewerDetailSettings { MergedModels = false });
+
+        var quality = capture.Parse([.. Arguments("source.esm", "preview.png"), "--detail", "quality"]);
+        Assert.Empty(quality.Errors);
+        var qualityMode = WorldTerrainNativeCaptureCommand.ParseDetailMode(quality.GetValue(detail)!);
+        Assert.Equal(DetailMode.Quality, qualityMode);
+        var underQuality = WorldTerrainNativeCaptureCommand.ResolveDetail(qualityMode, BethesdaGame.Fallout4, saved,
+            NoWarning);
+        Assert.Equal(DetailPreset.Quality, underQuality.Preset);
+        Assert.Equal(new ResolvedDetailValue<bool>(owner.MergedModels.Quality, DetailSource.Default, true, true),
+            underQuality.MergedModels);
+        Assert.Equal("detail.mode=quality; detail.preset=quality; detail.changedRows=[]; " +
+                     $"detail.mergedModels={{value={Word(owner.MergedModels.Quality)}, source=preset, applies=true, " +
+                     "gameRead=true}" + NoHostValues,
+            CommandLineReceipt(underQuality));
+
+        var performance = capture.Parse([.. Arguments("source.esm", "preview.png"), "--detail", "performance"]);
+        Assert.Empty(performance.Errors);
+        var performanceMode = WorldTerrainNativeCaptureCommand.ParseDetailMode(performance.GetValue(detail)!);
+        Assert.Equal(DetailMode.Performance, performanceMode);
+        var underPerformance = WorldTerrainNativeCaptureCommand.ResolveDetail(performanceMode, BethesdaGame.Fallout4,
+            saved, NoWarning);
+        Assert.Equal(DetailPreset.Performance, underPerformance.Preset);
+        Assert.Equal(new ResolvedDetailValue<bool>(owner.MergedModels.Performance, DetailSource.Default, true, true),
+            underPerformance.MergedModels);
+        Assert.Equal("detail.mode=performance; detail.preset=performance; detail.changedRows=[]; " +
+                     $"detail.mergedModels={{value={Word(owner.MergedModels.Performance)}, source=preset, " +
+                     "applies=true, gameRead=true}" + NoHostValues,
+            CommandLineReceipt(underPerformance));
+
+        Assert.Equal(0, saved.Reads);
+    }
+
+    /// <summary>
+    ///     --detail saved reads the settings source once and resolves what it holds: Quality with Merged models changed
+    ///     from Quality's value (the owner's, <see cref="ViewerDetailPresetsTests.OwnerTable" />) is (that value, Saved,
+    ///     true, true), one changed row, and the receipt writes the row's source "changed". Near misses: saved resolved as
+    ///     the defaults (no read, preset faithful), a receipt that writes the source "saved", and a changed row measured
+    ///     against another preset's value.
+    /// </summary>
+    [Fact]
+    public void Detail_SavedReadsTheSettingsSourceOnce()
+    {
+        var capture = WorldTerrainNativeCaptureCommand.Create();
+        var parsed = capture.Parse([.. Arguments("source.esm", "preview.png"), "--detail", "saved"]);
+        Assert.Empty(parsed.Errors);
+        var mode = WorldTerrainNativeCaptureCommand.ParseDetailMode(parsed.GetValue(DetailOption(capture))!);
+        Assert.Equal(DetailMode.Saved, mode);
+
+        var changedValue = !ViewerDetailPresetsTests.OwnerTable.MergedModels.Quality;
+        var saved = new InMemorySettingsSource(
+            new ViewerDetailSettings { Preset = DetailPreset.Quality, MergedModels = changedValue });
+        var resolved = WorldTerrainNativeCaptureCommand.ResolveDetail(mode, BethesdaGame.Fallout4, saved, NoWarning);
+
+        Assert.Equal(1, saved.Reads);
+        Assert.Equal(DetailPreset.Quality, resolved.Preset);
+        Assert.Equal(new ResolvedDetailValue<bool>(changedValue, DetailSource.Saved, true, true), resolved.MergedModels);
+        Assert.Equal("detail.mode=saved; detail.preset=quality; detail.changedRows=[MergedModels]; " +
+                     $"detail.mergedModels={{value={Word(changedValue)}, source=changed, applies=true, " +
+                     "gameRead=true}" + NoHostValues,
+            CommandLineReceipt(resolved));
+    }
+
+    /// <summary>
+    ///     The withdrawn values "full" and "defaults" (design PERF-PRESETS 4: never shipped) are refused by the parser of
+    ///     both commands with its own error naming the value, and the mapping refuses them too. Near misses: an option
+    ///     without the value list (no parse error), and a mapping that reads an unknown word as faithful.
+    /// </summary>
+    [Theory]
+    [InlineData("full")]
+    [InlineData("defaults")]
+    public void Detail_FullAndDefaultsAreRefusedByTheParser(string value)
+    {
+        foreach (var capture in new[] { WorldTerrainNativeCaptureCommand.Create(), WorldTerrainNativeCaptureCommand.CreateWorld() })
+        {
+            var parsed = capture.Parse([.. Arguments("source.esm", "preview.png"), "--detail", value]);
+            Assert.Contains(parsed.Errors, error => error.Message.Contains($"'{value}'", StringComparison.Ordinal));
+        }
+
+        Assert.Throws<ArgumentException>(() => WorldTerrainNativeCaptureCommand.ParseDetailMode(value));
+    }
+
+    /// <summary>
+    ///     The option's help is the authored Cli_WorldTerrain_Detail entry of the English catalog, the same on both
+    ///     commands (CLI help is never a literal; CliHelpLocalizationTests checks that it is pseudo-localized). Near
+    ///     misses: a literal description, and the option missing from one of the two commands.
+    /// </summary>
+    [Fact]
+    public void Detail_DescriptionIsTheAuthoredEntry()
+    {
+        const string expected = "Performance preset the capture draws with: faithful (default; the game's own best " +
+                                "settings where read), performance, quality, or saved (the choices on the app's " +
+                                "Performance card, read from its workflows.json; no other value reads them)";
+        Assert.Equal(expected, EnglishResources.All["Cli_WorldTerrain_Detail"]);
+        Assert.Equal(expected, DetailOption(WorldTerrainNativeCaptureCommand.Create()).Description);
+        Assert.Equal(expected, DetailOption(WorldTerrainNativeCaptureCommand.CreateWorld()).Description);
     }
 
     /// <summary>
@@ -337,6 +487,34 @@ public sealed class WorldTerrainNativeCaptureCommandTests
 
     private static string[] Arguments(string input, string output) =>
         [input, "--worldspace", "TestWorld", "--output", output, "--x", "0", "--y", "0"];
+
+    private static Option<string> DetailOption(Command capture) =>
+        Assert.IsType<Option<string>>(capture.Options.Single(candidate => candidate.Name == "--detail"));
+
+    private static void NoWarning(string message) => Assert.Fail("Unexpected warning: " + message);
+
+    /// <summary>The command line's three host values: none recorded (the orthographic capture has no draw distance).</summary>
+    private const string NoHostValues =
+        "; detail.renderDistanceUnits=null; memory.decodedCacheBytes=null; memory.uploadRingBytes=null";
+
+    /// <summary>The receipt line as RunAsync prints it.</summary>
+    private static string CommandLineReceipt(ResolvedViewerDetail resolved) =>
+        DetailReceipt.Line(resolved, renderDistanceUnits: null, decodedCacheBytes: null, uploadRingBytes: null);
+
+    /// <summary>A boolean as the receipt writes it.</summary>
+    private static string Word(bool value) => value ? "true" : "false";
+
+    /// <summary>An in-memory saved-settings source that counts its reads (design PERF-SECTION 6: tests never read the user's file).</summary>
+    private sealed class InMemorySettingsSource(ViewerDetailSettings settings) : IViewerDetailSettingsSource
+    {
+        internal int Reads { get; private set; }
+
+        public ViewerDetailSettings Read(Action<string> warn)
+        {
+            Reads++;
+            return settings;
+        }
+    }
 
     private static string UncreatedDirectory() => Path.Combine(Path.GetTempPath(), "bmt-terrain-" + Guid.NewGuid().ToString("N"));
 

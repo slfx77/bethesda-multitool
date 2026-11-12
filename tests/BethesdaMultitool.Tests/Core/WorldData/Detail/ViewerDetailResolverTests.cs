@@ -7,11 +7,15 @@ namespace BethesdaMultitool.Tests.Core.WorldData.Detail;
 /// <summary>
 ///     The Performance resolver (design PERF-SECTION 3.3), step P1: Merged models. Every expected value is a literal
 ///     written from the design (Fallout 4 only; default on, the game's bUseCombinedObjects; saved off wins only in
-///     <see cref="DetailMode.Saved" />), never read back from the code under test.
+///     <see cref="DetailMode.Saved" />), never read back from the code under test. Step P2 (design PERF-PRESETS 2 and
+///     8): the preset as each applying row's baseline, Faithful's value where a row does not apply, and the preset modes.
 /// </summary>
 public sealed class ViewerDetailResolverTests
 {
     private static readonly Func<string, string?> NoEnvironment = static _ => null;
+
+    /// <summary>The P2 tests' table (<see cref="ViewerDetailPresetsTests.TestTable" />): never the owner's values.</summary>
+    private static readonly ViewerDetailPresetTable TestTable = ViewerDetailPresetsTests.TestTable;
 
     /// <summary>
     ///     Fallout 4 with nothing saved: on, from the default, applying, the game's value. Catches a GameRead of false (the
@@ -136,5 +140,203 @@ public sealed class ViewerDetailResolverTests
             null!, DetailMode.Saved, BethesdaGame.Fallout4, NoEnvironment));
         Assert.Throws<ArgumentNullException>(() => ViewerDetailResolver.Resolve(
             new ViewerDetailSettings(), DetailMode.Saved, BethesdaGame.Fallout4, null!));
+    }
+
+    /// <summary>
+    ///     T4 (design PERF-PRESETS 8): the saved Quality preset with no row changed. Fallout 4: off, from the preset
+    ///     (Default), applying, the game's value read. Skyrim: Faithful's on with Applies false, whatever the preset.
+    ///     Catches P1's baseline (Fallout 4 on), a preset-dependent GameRead (false under Quality, review M2), and the
+    ///     preset's value given to a row that does not apply (Skyrim off, review N2).
+    /// </summary>
+    [Fact]
+    public void QualityPreset_ExpandsPerGame()
+    {
+        var quality = Preset(DetailPreset.Quality);
+
+        var fallout4 = Resolve(quality, DetailMode.Saved, BethesdaGame.Fallout4);
+        Assert.Equal(DetailPreset.Quality, fallout4.Preset);
+        Assert.Equal(new ResolvedDetailValue<bool>(false, DetailSource.Default, true, true), fallout4.MergedModels);
+
+        var skyrim = Resolve(quality, DetailMode.Saved, BethesdaGame.Skyrim);
+        Assert.Equal(DetailPreset.Quality, skyrim.Preset);
+        Assert.Equal(new ResolvedDetailValue<bool>(true, DetailSource.Default, false, false), skyrim.MergedModels);
+    }
+
+    /// <summary>
+    ///     The saved Performance preset: Fallout 4 on, from the preset, and the resolved preset is Performance. Catches a
+    ///     resolver that reports every preset other than Quality as Faithful, or reads Performance's value from the
+    ///     Quality column.
+    /// </summary>
+    [Fact]
+    public void PerformancePreset_IsOnFromThePreset()
+    {
+        var resolved = Resolve(Preset(DetailPreset.Performance), DetailMode.Saved, BethesdaGame.Fallout4);
+
+        Assert.Equal(DetailPreset.Performance, resolved.Preset);
+        Assert.Equal(new ResolvedDetailValue<bool>(true, DetailSource.Default, true, true), resolved.MergedModels);
+    }
+
+    /// <summary>
+    ///     T5: one row changed after a preset. Quality with Merged models turned back on: on, from the changed row
+    ///     (Saved), the game's value read. Catches a changed-row layer that compares with P1's global default (on), which
+    ///     reports Default and hides the change.
+    /// </summary>
+    [Fact]
+    public void ChangedRowAfterAPreset_IsSaved()
+    {
+        var resolved = Resolve(
+            Preset(DetailPreset.Quality) with { MergedModels = true }, DetailMode.Saved, BethesdaGame.Fallout4);
+
+        Assert.Equal(DetailPreset.Quality, resolved.Preset);
+        Assert.Equal(new ResolvedDetailValue<bool>(true, DetailSource.Saved, true, true), resolved.MergedModels);
+    }
+
+    /// <summary>
+    ///     T6: the preset modes ignore the saved file. Quality mode with saved Faithful settings: Fallout 4 off from the
+    ///     preset, preset Quality. Performance mode with saved Quality settings: on, preset Performance. Defaults mode
+    ///     with saved Quality and a changed row: Faithful's on, from the preset, preset Faithful. Catches a mode that
+    ///     reads the caller's settings (a capture would follow what someone saved in the app) and a Defaults mode that
+    ///     keeps the saved preset.
+    /// </summary>
+    [Fact]
+    public void PresetModes_IgnoreTheSavedSettings()
+    {
+        var quality = Resolve(Preset(DetailPreset.Faithful), DetailMode.Quality, BethesdaGame.Fallout4);
+        Assert.Equal(DetailMode.Quality, quality.Mode);
+        Assert.Equal(DetailPreset.Quality, quality.Preset);
+        Assert.Equal(new ResolvedDetailValue<bool>(false, DetailSource.Default, true, true), quality.MergedModels);
+
+        var performance = Resolve(Preset(DetailPreset.Quality), DetailMode.Performance, BethesdaGame.Fallout4);
+        Assert.Equal(DetailMode.Performance, performance.Mode);
+        Assert.Equal(DetailPreset.Performance, performance.Preset);
+        Assert.Equal(new ResolvedDetailValue<bool>(true, DetailSource.Default, true, true), performance.MergedModels);
+
+        var defaults = Resolve(
+            Preset(DetailPreset.Quality) with { MergedModels = true }, DetailMode.Defaults, BethesdaGame.Fallout4);
+        Assert.Equal(DetailMode.Defaults, defaults.Mode);
+        Assert.Equal(DetailPreset.Faithful, defaults.Preset);
+        Assert.Equal(new ResolvedDetailValue<bool>(true, DetailSource.Default, true, true), defaults.MergedModels);
+    }
+
+    /// <summary>
+    ///     With nothing saved, the resolved preset is Faithful. Catches a Preset left at a value other than the input's.
+    /// </summary>
+    [Fact]
+    public void NothingSaved_ResolvesFaithful()
+    {
+        var resolved = ViewerDetailResolver.Resolve(
+            new ViewerDetailSettings(), DetailMode.Saved, BethesdaGame.Fallout4, NoEnvironment);
+
+        Assert.Equal(DetailPreset.Faithful, resolved.Preset);
+    }
+
+    /// <summary>
+    ///     A saved preset outside the enum is refused rather than read as Faithful. Catches a resolver that falls back
+    ///     silently and draws a preset nobody chose.
+    /// </summary>
+    [Fact]
+    public void UnknownSavedPreset_IsRefused()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => ViewerDetailResolver.Resolve(
+            new ViewerDetailSettings { Preset = (DetailPreset)99 }, DetailMode.Saved, BethesdaGame.Fallout4,
+            NoEnvironment));
+    }
+
+    /// <summary>
+    ///     T6b: the log's lists. Fallout 4 under Quality: unlike the game names MergedModels, nothing is unread (its game
+    ///     value is read under every preset) and nothing is changed; under Faithful nothing is unlike the game. Quality
+    ///     with the row turned back on: one changed row. Skyrim under Quality with the row changed: every list empty (the
+    ///     row does not apply). Catches the review's M2 lie ("not read: MergedModels" under Quality) and lists that
+    ///     ignore Applies.
+    /// </summary>
+    [Fact]
+    public void LogLists_FollowGameReadAndApplies()
+    {
+        var quality = Preset(DetailPreset.Quality);
+        var fallout4Quality = Resolve(quality, DetailMode.Saved, BethesdaGame.Fallout4);
+        Assert.Equal(new[] { "MergedModels" }, ViewerDetailPresets.UnlikeTheGame(fallout4Quality, TestTable));
+        Assert.Empty(ViewerDetailPresets.NotReadFromTheGame(fallout4Quality));
+        Assert.Empty(ViewerDetailPresets.ChangedRows(fallout4Quality));
+
+        var fallout4Faithful = Resolve(Preset(DetailPreset.Faithful), DetailMode.Saved, BethesdaGame.Fallout4);
+        Assert.Empty(ViewerDetailPresets.UnlikeTheGame(fallout4Faithful, TestTable));
+        Assert.Empty(ViewerDetailPresets.NotReadFromTheGame(fallout4Faithful));
+
+        var changed = Resolve(quality with { MergedModels = true }, DetailMode.Saved, BethesdaGame.Fallout4);
+        Assert.Equal(new[] { "MergedModels" }, ViewerDetailPresets.ChangedRows(changed));
+        Assert.Empty(ViewerDetailPresets.UnlikeTheGame(changed, TestTable));
+
+        var skyrim = Resolve(quality with { MergedModels = true }, DetailMode.Saved, BethesdaGame.Skyrim);
+        Assert.Empty(ViewerDetailPresets.ChangedRows(skyrim));
+        Assert.Empty(ViewerDetailPresets.UnlikeTheGame(skyrim, TestTable));
+        Assert.Empty(ViewerDetailPresets.NotReadFromTheGame(skyrim));
+    }
+
+    /// <summary>
+    ///     The production resolver reads <see cref="ViewerDetailPresetTable.Current" />: under DetailMode.Quality its
+    ///     Fallout 4 Merged models is the owner's Quality value, from the preset, and its GameRead the owner's. Catches a
+    ///     four-argument Resolve that passes another table (the seam's tests would not see it).
+    /// </summary>
+    [Fact]
+    public void ProductionResolve_ReadsTheCurrentTable()
+    {
+        var owner = ViewerDetailPresetsTests.OwnerTable;
+        foreach (var (mode, value) in new[]
+                 {
+                     (DetailMode.Defaults, owner.MergedModels.Faithful),
+                     (DetailMode.Performance, owner.MergedModels.Performance),
+                     (DetailMode.Quality, owner.MergedModels.Quality)
+                 })
+        {
+            var resolved = ViewerDetailResolver.Resolve(
+                new ViewerDetailSettings(), mode, BethesdaGame.Fallout4, NoEnvironment);
+            Assert.Equal(
+                new ResolvedDetailValue<bool>(value, DetailSource.Default, true, owner.MergedModelsGameRead),
+                resolved.MergedModels);
+        }
+    }
+
+    /// <summary>
+    ///     Final verification V-TEST-1: the table overloads read the table they are given. A table unlike
+    ///     <see cref="ViewerDetailPresetTable.Current" /> in every column and in GameRead (Faithful off, Performance off,
+    ///     Quality on, game value not read): Performance with Merged models off on Fallout 4 is off from the preset, not
+    ///     read; on Skyrim the row keeps that table's Faithful value, off; the unlike-render-world line stays silent
+    ///     because that table's Faithful value is off too, while <see cref="TestTable" /> (Faithful on) fires for the same
+    ///     values. Catches a table overload that falls back to the production table (Fallout 4 would read Saved and
+    ///     GameRead true, Skyrim on, and the line would fire).
+    /// </summary>
+    [Fact]
+    public void TableOverloads_ReadTheGivenTable()
+    {
+        var other = new ViewerDetailPresetTable
+        {
+            MergedModels = (Faithful: false, Performance: false, Quality: true),
+            MergedModelsGameRead = false
+        };
+        var performanceOff = new ViewerDetailSettings { Preset = DetailPreset.Performance, MergedModels = false };
+
+        var fallout4 = ViewerDetailResolver.Resolve(
+            performanceOff, DetailMode.Saved, BethesdaGame.Fallout4, NoEnvironment, other);
+        Assert.Equal(DetailPreset.Performance, fallout4.Preset);
+        Assert.Equal(new ResolvedDetailValue<bool>(false, DetailSource.Default, true, false), fallout4.MergedModels);
+
+        var skyrim = ViewerDetailResolver.Resolve(
+            performanceOff, DetailMode.Saved, BethesdaGame.Skyrim, NoEnvironment, other);
+        Assert.Equal(new ResolvedDetailValue<bool>(false, DetailSource.Default, false, false), skyrim.MergedModels);
+
+        Assert.Null(ViewerDetailPresets.UnlikeRenderWorldLine(fallout4, other));
+        Assert.NotNull(ViewerDetailPresets.UnlikeRenderWorldLine(fallout4, TestTable));
+    }
+
+    /// <summary>A preset's settings with no row changed, from the mechanism tests' table.</summary>
+    private static ViewerDetailSettings Preset(DetailPreset preset)
+    {
+        return ViewerDetailPresets.Settings(preset, TestTable);
+    }
+
+    /// <summary>Resolves against the mechanism tests' table, so the owner's values never move these expectations.</summary>
+    private static ResolvedViewerDetail Resolve(ViewerDetailSettings settings, DetailMode mode, BethesdaGame game)
+    {
+        return ViewerDetailResolver.Resolve(settings, mode, game, NoEnvironment, TestTable);
     }
 }

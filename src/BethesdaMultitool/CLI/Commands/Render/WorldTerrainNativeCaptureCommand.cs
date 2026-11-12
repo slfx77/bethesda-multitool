@@ -11,6 +11,7 @@ using BethesdaMultitool.Core.Semantic.LoadOrder;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Appearance;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.NpcAssembly;
 using BethesdaMultitool.Core.WorldData;
+using BethesdaMultitool.Core.WorldData.Detail;
 #if WINDOWS_GUI
 using BethesdaMultitool.Core.Semantic;
 using BethesdaMultitool.Core.Formats.SpeedTree;
@@ -24,6 +25,18 @@ namespace BethesdaMultitool.CLI.Commands.Render;
 /// </summary>
 internal static class WorldTerrainNativeCaptureCommand
 {
+    /// <summary>The <c>--detail</c> value for Faithful with no row changed, the default (<see cref="DetailMode.Defaults" />).</summary>
+    internal const string DetailFaithful = "faithful";
+
+    /// <summary>The <c>--detail</c> value for the Performance preset (<see cref="DetailMode.Performance" />).</summary>
+    internal const string DetailPerformance = "performance";
+
+    /// <summary>The <c>--detail</c> value for the Quality preset (<see cref="DetailMode.Quality" />).</summary>
+    internal const string DetailQuality = "quality";
+
+    /// <summary>The <c>--detail</c> value that reads the app's saved choices (<see cref="DetailMode.Saved" />).</summary>
+    internal const string DetailSaved = "saved";
+
     /// <summary>Creates the same syntax on all platforms without opening sources or starting graphics.</summary>
     /// <returns>A Windows native capture command; valid portable requests return status two without file access.</returns>
     internal static Command Create() => Create(includeReferences: false);
@@ -62,8 +75,15 @@ internal static class WorldTerrainNativeCaptureCommand
             Description = CliText.Get("Cli_WorldNative_Meshes")
         };
         var allowMissing = LoadOrderOptions.CreateAllowMissingMastersOption();
+        // The Performance preset the capture draws with (design PERF-PRESETS 2.4): faithful by default, which never
+        // reads the app's settings; "full" and "defaults" were never shipped and are refused by the parser.
+        var detail = new Option<string>("--detail")
+        {
+            DefaultValueFactory = _ => DetailFaithful, Description = CliText.Get("Cli_WorldTerrain_Detail")
+        };
+        detail.AcceptOnlyFromAmong(DetailFaithful, DetailPerformance, DetailQuality, DetailSaved);
         command.Arguments.Add(input);
-        foreach (var option in new Option[] { output, world, x, y, cells, size, water, hour, weather, imageSpace, textures, loadOrder, allowMissing })
+        foreach (var option in new Option[] { output, world, x, y, cells, size, water, hour, weather, imageSpace, textures, loadOrder, allowMissing, detail })
         {
             command.Options.Add(option);
         }
@@ -77,14 +97,16 @@ internal static class WorldTerrainNativeCaptureCommand
                 ValidateOptions(parsed.GetValue(world)!, parsed.GetValue(x), parsed.GetValue(y), parsed.GetValue(cells),
                     parsed.GetValue(size), parsed.GetValue(output)!, parsed.GetValue(loadOrder), parsed.GetValue(allowMissing),
                     parsed.GetValue(hour), parsed.GetValue(weather));
+                var detailMode = ParseDetailMode(parsed.GetValue(detail)!);
 #if WINDOWS_GUI
                 return RunAsync(parsed.GetValue(input)!, parsed.GetValue(output)!, parsed.GetValue(world)!,
                     parsed.GetValue(x), parsed.GetValue(y), parsed.GetValue(cells), parsed.GetValue(size),
                     parsed.GetValue(textures), parsed.GetValue(loadOrder), parsed.GetValue(allowMissing),
                     parsed.GetValue(imageSpace)!, token, includeReferences,
                     includeReferences ? parsed.GetValue(meshes) : null, parsed.GetValue(water),
-                    parsed.GetValue(hour), parsed.GetValue(weather));
+                    parsed.GetValue(hour), parsed.GetValue(weather), detailMode, new FileViewerDetailSettingsSource());
 #else
+                _ = detailMode;
                 Console.Error.WriteLine(CliText.Get("Cli_WorldTerrain_Unavailable"));
                 return Task.FromResult(2);
 #endif
@@ -140,6 +162,47 @@ internal static class WorldTerrainNativeCaptureCommand
             ArgumentException.ThrowIfNullOrWhiteSpace(weather);
         }
         if (hour is { } requestedHour) { WorldAtmosphereCaptureContext.ValidateHour(requestedHour); }
+    }
+
+    /// <summary>
+    ///     Maps a <c>--detail</c> value to the detail mode (design PERF-PRESETS 4): <c>faithful</c> is
+    ///     <see cref="DetailMode.Defaults" /> (Faithful with no row changed), <c>performance</c> and <c>quality</c> those
+    ///     presets, <c>saved</c> the app's saved choices. The parser admits only these four words.
+    /// </summary>
+    /// <param name="value">The parsed <c>--detail</c> value.</param>
+    /// <returns>The mode.</returns>
+    /// <exception cref="ArgumentException"><paramref name="value" /> is none of the four words.</exception>
+    internal static DetailMode ParseDetailMode(string value)
+    {
+        return value switch
+        {
+            DetailFaithful => DetailMode.Defaults,
+            DetailPerformance => DetailMode.Performance,
+            DetailQuality => DetailMode.Quality,
+            DetailSaved => DetailMode.Saved,
+            _ => throw new ArgumentException(
+                $"--detail must be faithful, performance, quality or saved, not '{value}'.", nameof(value))
+        };
+    }
+
+    /// <summary>
+    ///     Resolves the Performance values a capture draws with and prints in its receipt, once per run. Only
+    ///     <see cref="DetailMode.Saved" /> reads <paramref name="savedSettings" />; every other mode starts from
+    ///     <c>new ViewerDetailSettings()</c>, which the resolver replaces with the mode's preset, so the default capture
+    ///     never reads the app's file and resolves exactly as P1's capture did.
+    /// </summary>
+    /// <param name="mode">The parsed <c>--detail</c> mode.</param>
+    /// <param name="game">The game being captured.</param>
+    /// <param name="savedSettings">The saved settings (production: the app's file, read-only; tests: in memory).</param>
+    /// <param name="warn">Receives a warning line of the saved-settings read (the command line: standard error).</param>
+    /// <returns>The resolved values.</returns>
+    internal static ResolvedViewerDetail ResolveDetail(DetailMode mode, BethesdaGame game,
+        IViewerDetailSettingsSource savedSettings, Action<string> warn)
+    {
+        ArgumentNullException.ThrowIfNull(savedSettings);
+        ArgumentNullException.ThrowIfNull(warn);
+        var settings = mode == DetailMode.Saved ? savedSettings.Read(warn) : new ViewerDetailSettings();
+        return ViewerDetailResolver.Resolve(settings, mode, game, BethesdaMultitool.Core.EnvironmentVariables.Get);
     }
 
     /// <summary>
@@ -325,11 +388,13 @@ internal static class WorldTerrainNativeCaptureCommand
     /// <param name="includeWater">Explicitly includes CELL water using the native orthographic export policy.</param>
     /// <param name="hour">Optional --hour: lights the capture with the viewer's atmosphere at that hour.</param>
     /// <param name="weatherSelector">Optional --weather: the WTHR that replaces the climate default.</param>
+    /// <param name="detailMode">The --detail mode; resolved once per run and printed as the receipt line.</param>
+    /// <param name="detailSettings">The saved settings, read only under --detail saved.</param>
     /// <returns>Zero for a published PNG, one for failure, two for unsupported input and 130 for cancellation.</returns>
     private static async Task<int> RunAsync(string input, string output, string selector, int x, int y, int cells,
         int imageSize, string[]? textureArchives, string[]? loadOrder, bool allowMissing,
         string imageSpaceSelector, CancellationToken token, bool includeReferences, string[]? meshArchives, bool includeWater,
-        float? hour, string? weatherSelector)
+        float? hour, string? weatherSelector, DetailMode detailMode, IViewerDetailSettingsSource detailSettings)
     {
         UnifiedAnalysisResult? loaded = null;
         try
@@ -350,6 +415,8 @@ internal static class WorldTerrainNativeCaptureCommand
             token.ThrowIfCancellationRequested();
             var records = selected?.Records ?? loaded?.Records;
             if (records is null) { return 1; }
+            // One resolution per run: the placed-object pass draws with it and the receipt line prints it.
+            var detail = ResolveDetail(detailMode, records.Game, detailSettings, Console.Error.WriteLine);
             var exactSelector = selected is null ? selector : $"0x{selected.Index.ResolveTarget(selector, selected.Order):X8}";
             var world = WorldPreviewCommand.SelectWorld(records, exactSelector);
             var terrainWorld = includeReferences ? world with { Cells = world.Cells.Where(cell => !cell.IsPersistentCell).ToList() } : world;
@@ -406,14 +473,14 @@ internal static class WorldTerrainNativeCaptureCommand
                     records.Game == BethesdaMultitool.Core.Games.BethesdaGame.Oblivion
                         ? BethesdaMultitool.Core.Formats.Nif.Rendering.Effects.OblivionFlameForms.Build(records)
                         : null)
-                { Cells = WorldReferenceCaptureCells.Select(world, x, y, cells, token) };
+                { Cells = WorldReferenceCaptureCells.Select(world, x, y, cells, token), Detail = detail };
             }
             // Capture owns this source even when initialization or retirement fails. Never dispose it twice.
             var transferredSource = loaded;
             loaded = null;
             var captured = WorldTerrainNativeCapture12.Capture(region, records.Game, landTextures, textureSets,
                 texturePlan, imageSize, x, y, cells, imageSpaceContext, transferredSource, token, references, waterContext,
-                atmosphere);
+                atmosphere) with { Detail = detail };
             token.ThrowIfCancellationRequested();
             await WorldPreviewCommand.SaveRgbaAsync(captured.Image.Pixels, captured.Image.Width, captured.Image.Height,
                 output, token);
@@ -422,6 +489,10 @@ internal static class WorldTerrainNativeCaptureCommand
             Console.WriteLine(CliText.Format("Cli_WorldTerrain_Region", x, (long)x + cells - 1, y, (long)y + cells - 1, imageSize));
             Console.WriteLine(CliText.Format("Cli_WorldTerrain_Result", captured.TerrainCells, captured.TerrainQuadrants,
                 captured.TextureCount, captured.IsSoftwareAdapter ? "WARP" : "hardware"));
+            // The detail receipt (design PERF-PRESETS 4): the same fields, in the same order, as the window capture's.
+            // The orthographic capture has no draw distance, and its memory figures are not recorded in P2: null.
+            Console.WriteLine(DetailReceipt.Line(captured.Detail ?? detail, renderDistanceUnits: null,
+                decodedCacheBytes: null, uploadRingBytes: null));
             Console.WriteLine(CliText.Format("Cli_WorldTerrain_ImageSpaceResult", captured.ImageSpace.Source,
                 captured.ImageSpace.FormId?.ToString("X8") ?? "-", captured.ImageSpace.EditorId ?? "-",
                 captured.ImageSpace.FocusCellFormId?.ToString("X8") ?? "-", captured.ImageSpace.Settings.Mode,

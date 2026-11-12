@@ -365,7 +365,15 @@ internal readonly record struct GpuTonemapSettings
     public float GrassScale { get; init; }
 
     public float SkyScale { get; init; }
-    public string? LutTexturePath { get; init; }
+
+    /// <summary>
+    ///     Creation-era IMGS color tables (TX00) and their WeightedAdd weights in the game's four slot order
+    ///     (FO4-IMGSPACE2 L6 to L8): one image space gives <see cref="Fallout4LutBlend.Single" />, the weather
+    ///     evaluation fills the slots from its band contributions. Null means no table is named: the identity table with
+    ///     weight 1. Names and weights only (value-compared), never loaded tables. Only Fallout 4's engine stage is to
+    ///     draw them; Skyrim and Fallout 76 carry the value and nothing reads it.
+    /// </summary>
+    public Fallout4LutBlend? Fallout4Luts { get; init; }
 
     /// <summary>
     ///     Shipped FO3/FNV DefaultImageSpaceExterior (0x161; byte-identical in Fallout3.esm and FalloutNV.esm) with
@@ -659,7 +667,9 @@ internal readonly record struct GpuTonemapSettings
             CinematicFlags = ImageSpaceCinematicFlags.All,
             SunlightScale = 1f,
             GrassScale = 1f,
-            SkyScale = 1f
+            SkyScale = 1f,
+            // The GUI's "(None)" names no color table: the identity.
+            Fallout4Luts = null
         };
     }
 
@@ -849,7 +859,9 @@ internal readonly record struct GpuTonemapSettings
             TintR = 1f,
             TintG = 1f,
             TintB = 1f,
-            BloomEnabled = false
+            BloomEnabled = false,
+            // 0x167 has no TX00: the identity table (L10).
+            Fallout4Luts = null
         };
 
     /// <summary>
@@ -1021,7 +1033,11 @@ internal readonly record struct GpuTonemapSettings
             };
         }
 
-        return settings with { LutTexturePath = imageSpace.LutTexturePath };
+        // A cell or room IMGS names one table with weight 1 (L8); an absent or empty TX00 names none (the identity).
+        return settings with
+        {
+            Fallout4Luts = imageSpace.LutTexturePath is { Length: > 0 } lutPath ? Fallout4LutBlend.Single(lutPath) : null
+        };
     }
 
     /// <summary>

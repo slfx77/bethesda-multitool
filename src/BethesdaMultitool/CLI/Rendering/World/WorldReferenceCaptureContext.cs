@@ -4,6 +4,7 @@ using BethesdaMultitool.Core.Formats.SpeedTree;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.World;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Effects;
 using BethesdaMultitool.Core.WorldData;
+using BethesdaMultitool.Core.WorldData.Detail;
 
 namespace BethesdaMultitool.CLI.Rendering.World;
 
@@ -21,4 +22,10 @@ internal sealed record WorldReferenceCaptureContext(WorldRenderCache Cache, stri
 {
     /// <summary>Bounded render buckets, including persistent placements routed by position.</summary>
     internal required Dictionary<(int X, int Y), CellRecord> Cells { get; init; }
+
+    /// <summary>
+    ///     The Performance values the command resolved once from <c>--detail</c> for this source's game (design
+    ///     PERF-PRESETS 2.4) and prints as its receipt; the capture sets Merged models from them.
+    /// </summary>
+    internal required ResolvedViewerDetail Detail { get; init; }
 }

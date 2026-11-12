@@ -108,26 +108,103 @@ public sealed class PerformanceSettingsSourceContractTests
     }
 
     /// <summary>
-    ///     The command-line capture sets Merged models from the resolver with DetailMode.Defaults before the first bake and
-    ///     never opens the app's settings store (review M5: a capture must not change with what someone saved in the app,
-    ///     and tests must never read the user's file). Near misses: the store read here, DetailMode.Saved, and the value
-    ///     set after GetPlacementList has baked.
+    ///     Every pipeline build writes the resolve line and, when its Fallout 4 references draw unlike render world's
+    ///     default, the unlike-render-world line, both built by the Core helpers whose literal text
+    ///     ViewerDetailPresetsTests pins headless (design PERF-PRESETS 4 and 7, step P2). Only the call site is a source
+    ///     contract: TryInitReferencePipeline is App code that needs a D3D12 device. Near misses: P1's condition (a line
+    ///     only for a value saved off, silent under the Quality preset, review S4), the old literal kept beside the
+    ///     helper, and its "until P2's receipt" comment left behind.
     /// </summary>
     [Fact]
-    public void TheCommandLineCaptureResolvesTheDefaultsBeforeTheFirstBake()
+    public void ThePipelineLogsTheResolveLineAndTheUnlikeRenderWorldLineFromTheCoreHelpers()
+    {
+        var pipeline = SourceContract.ReadAppSource("WorldView3DControl.Pipeline.cs");
+
+        var init = SourceContract.Extract(pipeline, "private void TryInitReferencePipeline(",
+            "internal string? TryResolveFallbackMeshPath(");
+        SourceContract.AssertOrder(init,
+            "_resolvedViewerDetail = ResolveViewerDetail(data.Game);",
+            "Log.Info(ViewerDetailPresets.FirstResolveLine(_resolvedViewerDetail));",
+            "if (ViewerDetailPresets.UnlikeRenderWorldLine(_resolvedViewerDetail) is { } unlikeRenderWorld)",
+            "Log.Info(unlikeRenderWorld);",
+            "data.RenderCache.SetCombinedArt(_referenceMeshCache12.CombinedArt);");
+        Assert.Equal(1, SourceContract.CountOccurrences(pipeline, "FirstResolveLine("));
+        Assert.Equal(1, SourceContract.CountOccurrences(pipeline, "UnlikeRenderWorldLine("));
+        Assert.DoesNotContain("Source: DetailSource.Saved, Value: false", pipeline, StringComparison.Ordinal);
+        Assert.DoesNotContain("unlike render world.\"", pipeline, StringComparison.Ordinal);
+        Assert.DoesNotContain("Until P2's receipt", pipeline, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     The window capture writes the detail receipt from the view's own resolved values through DetailReceipt.Fields,
+    ///     the function render world prints with (design PERF-PRESETS 4), beside the SpeedTree fields; it never resolves
+    ///     again. The fields and their order are pinned headless in DetailReceiptTests; only the call site is a source
+    ///     contract (App code that needs a D3D12 device). The receipt is written only while a reference pipeline exists:
+    ///     the Pipeline sets _resolvedViewerDetail before it knows whether a pipeline will be built and never clears it.
+    ///     Near misses: a capture that resolves the saved settings again (it could differ from what the frame drew), a
+    ///     receipt keyed on _resolvedViewerDetail alone (a capture with no pipeline, or after a failed build, would record
+    ///     values nothing drew with, review CL-2), and field names written by hand in the App file.
+    /// </summary>
+    [Fact]
+    public void TheWindowCaptureWritesTheReceiptFromTheViewsResolvedValues()
+    {
+        var capture = SourceContract.ReadAppSource("WorldView3DControl.SceneCapture.cs");
+
+        SourceContract.AssertOrderIgnoringWhitespace(capture,
+            "if (_references is not null && _resolvedViewerDetail is { } detail)",
+            "foreach (var (name, value) in DetailReceipt.Fields(detail, _renderDistance, " +
+            "_referenceMeshCache12?.DecodedMeshCacheByteBudget, _ringBuffer12?.BytesPerFrame))",
+            "foreach (var name in DetailReceipt.FieldNames)",
+            "fields[\"speedTreeRuntimeLodEnabled\"] =");
+        Assert.DoesNotContain("ViewerDetailResolver", capture, StringComparison.Ordinal);
+        Assert.DoesNotContain("\"detail.", capture, StringComparison.Ordinal);
+        Assert.DoesNotContain("\"memory.", capture, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     The command-line capture sets Merged models from the values the command resolved once from --detail, before
+    ///     the first bake, and never opens the app's settings store itself (review M5: a capture must not change with what
+    ///     someone saved in the app unless --detail saved says so, and tests must never read the user's file); the command
+    ///     resolves through ResolveDetail (tested headless in WorldTerrainNativeCaptureCommandTests), hands the same
+    ///     instance to the capture and prints it as the receipt line. Near misses: a second resolution inside the capture
+    ///     (the receipt could differ from the draw), the store read here, and the value set after GetPlacementList has
+    ///     baked.
+    /// </summary>
+    [Fact]
+    public void TheCommandLineCaptureDrawsTheValuesItsReceiptPrintsBeforeTheFirstBake()
     {
         var source = SourceContract.ReadSource(
             "src", "BethesdaMultitool", "CLI", "Rendering", "World", "WorldReferenceNativeCapture12.cs");
 
         SourceContract.AssertOrderIgnoringWhitespace(source,
             "_meshes = new ReferenceMeshCache12(",
-            "context.Cache.UseCombinedObjects = ViewerDetailResolver.Resolve(new ViewerDetailSettings(), " +
-            "DetailMode.Defaults, context.Cache.Game, BethesdaMultitool.Core.EnvironmentVariables.Get).MergedModels.Value;",
+            "context.Cache.UseCombinedObjects = context.Detail.MergedModels.Value;",
             "context.Cache.SetCombinedArt(_meshes.CombinedArt);",
             "context.Cache.GetPlacementList");
+        Assert.DoesNotContain("ViewerDetailResolver", source, StringComparison.Ordinal);
         Assert.DoesNotContain("ViewerDetailSettingsStore", source, StringComparison.Ordinal);
         Assert.DoesNotContain("DetailMode.Saved", source, StringComparison.Ordinal);
         Assert.DoesNotContain("workflows.json", source, StringComparison.Ordinal);
+
+        var command = SourceContract.ReadSource(
+            "src", "BethesdaMultitool", "CLI", "Commands", "Render", "WorldTerrainNativeCaptureCommand.cs");
+        var run = command[command.IndexOf("private static async Task<int> RunAsync(", StringComparison.Ordinal)..];
+        SourceContract.AssertOrderIgnoringWhitespace(run,
+            "var detail = ResolveDetail(detailMode, records.Game, detailSettings, Console.Error.WriteLine);",
+            "Detail = detail };",
+            "atmosphere) with { Detail = detail };",
+            "Console.WriteLine(DetailReceipt.Line(captured.Detail ?? detail, renderDistanceUnits: null, " +
+            "decodedCacheBytes: null, uploadRingBytes: null));");
+        Assert.Equal(1, SourceContract.CountOccurrences(command, "ViewerDetailResolver.Resolve("));
+
+        // The action hands RunAsync the PARSED mode and the app's file (review CL-3): a constant mode, or a source over
+        // another file, passes every headless test.
+        SourceContract.AssertOrderIgnoringWhitespace(command,
+            "var detailMode = ParseDetailMode(parsed.GetValue(detail)!);",
+            "#if WINDOWS_GUI",
+            "detailMode, new FileViewerDetailSettingsSource());",
+            "private static async Task<int> RunAsync(");
+        Assert.Equal(1, SourceContract.CountOccurrences(command, "new FileViewerDetailSettingsSource("));
     }
 
     /// <summary>
