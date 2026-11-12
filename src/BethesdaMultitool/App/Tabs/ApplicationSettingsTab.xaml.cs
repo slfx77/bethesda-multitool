@@ -10,7 +10,8 @@ namespace BethesdaMultitool;
 ///     Mounts the common settings page at BMT's existing persistent navigation destination: the shared Appearance and
 ///     Language sections, then the shared thumbnail cache section over the application's one pixel store
 ///     (<see cref="ApplicationThumbnailStorage.Thumbnails" />, which also clears and turns off the actor tile manifests
-///     and the poster descriptions).
+///     and the poster descriptions), then BMT's own Performance card over the window's
+///     <see cref="MainWindow.ViewerDetail" /> store (<see cref="PerformanceSettingsCard" />).
 /// </summary>
 public sealed partial class ApplicationSettingsTab : UserControl, IAsyncDisposable
 {
@@ -26,7 +27,8 @@ public sealed partial class ApplicationSettingsTab : UserControl, IAsyncDisposab
         _settings = new SettingsView(MainWindow.Instance!.Localization, "BethesdaMultitool", root)
             .AddAppearance()
             .AddLanguage()
-            .AddThumbnailCache(ApplicationThumbnailStorage.Thumbnails);
+            .AddThumbnailCache(ApplicationThumbnailStorage.Thumbnails)
+            .AddSection(PerformanceSettingsCard.CreateSection(MainWindow.Instance!.ViewerDetail));
         SharedPreferencesHost.Content = _settings;
         _ = ObserveAsync(_settings.InitializeAsync(), "initialization");
     }

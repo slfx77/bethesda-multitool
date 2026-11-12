@@ -13,6 +13,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using BethesdaMultitool.Core.Diagnostics;
 using BethesdaMultitool.Core.Formats.Bsa.Extraction;
+using BethesdaMultitool.Core.WorldData.Detail;
 using BethesdaMultitool.Localization;
 
 namespace BethesdaMultitool;
@@ -63,10 +64,43 @@ public sealed partial class MainWindow : Window
     /// <summary>The common binding owner for this window's retained controls.</summary>
     public LocalizationController Localization { get; }
 
+    /// <summary>
+    ///     The Performance card's saved values (design PERF-SECTION 3.2), held for the app's life. The constructor starts
+    ///     its one load; the Settings card writes it and every 3D world view reads it and follows its changes.
+    /// </summary>
+    internal ViewerDetailSettingsStore ViewerDetail { get; } = ViewerDetailSettingsStore.ForApplication();
+
+    /// <summary>The 3D views that currently draw a Fallout 4 world with merged models published (UI thread only).</summary>
+    private readonly HashSet<object> _liveMergedModelViews = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>
+    ///     True while a 3D view draws a Fallout 4 world whose merged models follow the Performance card live; the card
+    ///     says so in its status line.
+    /// </summary>
+    internal bool HasLiveMergedModels => _liveMergedModelViews.Count > 0;
+
+    /// <summary>A 3D view reports that it publishes (true) or no longer publishes (false) a Fallout 4 art source.</summary>
+    /// <param name="view">The reporting view.</param>
+    /// <param name="live">Whether the view's merged models now follow the Performance card live.</param>
+    internal void ReportLiveMergedModels(object view, bool live)
+    {
+        ArgumentNullException.ThrowIfNull(view);
+        if (live)
+        {
+            _liveMergedModelViews.Add(view);
+        }
+        else
+        {
+            _liveMergedModelViews.Remove(view);
+        }
+    }
+
     public MainWindow()
     {
         Instance = this;
         Localization = new LocalizationController(DisplayLanguage, BethesdaMultitool.Core.Localization.EnglishResources.All.Keys);
+        // Read once, off the UI thread, before any world view builds its first pipeline (it waits for this load).
+        _ = ViewerDetail.LoadAsync();
         try
         {
             // GuiEntryPoint.ConfigureDiagnostics opens the per-process GUI log BEFORE

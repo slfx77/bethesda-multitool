@@ -399,6 +399,59 @@ public sealed class Fallout4CombinedObjectPolicyTests
         AssertStats(cache, 4, (5 + 2) * entrySize);
     }
 
+    /// <summary>
+    ///     The Performance card's Merged models switch (design PERF-SECTION step P1) on ONE cache, in the order the 3D
+    ///     view's reload runs it: the old art source cleared, the property set, a new art source published. Off after on
+    ///     gives test 27's cell every REFR on its own with no merged model and no key probed; on after off hides the
+    ///     three again under the one merged model; the framing centers are the six per-reference centers throughout.
+    ///     Near miss: a cache that keeps a cell's list when only the property changed serves the merged list with the
+    ///     switch off (or the per-reference list after it is back on).
+    /// </summary>
+    [Fact]
+    public void MergedModelsSwitch_RebakesOneCacheBothWays()
+    {
+        var (cell, records) = ExemptionCell();
+        var cache = Fallout4Cache(Fallout4CombinedObjectPolicy.BuildItemBaseIndex(records));
+        var expectedCenters = SortCenters(PerReferenceList(cell).Select(r => r.BoundsCenter));
+        Assert.Equal(6, expectedCenters.Length);
+
+        cache.SetCombinedArt(CompleteArt(cell));
+        AssertMerged(cache.GetPlacementList(cell));
+        Assert.Equal(expectedCenters, SortCenters(FramingCenters(cache, cell)));
+
+        cache.SetCombinedArt(null);
+        cache.UseCombinedObjects = false;
+        var offArt = CompleteArt(cell);
+        cache.SetCombinedArt(offArt);
+        var off = cache.GetPlacementList(cell);
+        Assert.Equal([StatRef, ScolRef, WeaponRef, CarryableLightRef, FixedLightRef, UnlistedStatRef],
+            off.Select(r => r.FormId).Order().ToArray());
+        Assert.DoesNotContain(off, r => r.IsCombinedArt);
+        Assert.Empty(offArt.Probes);
+        Assert.Equal(expectedCenters, SortCenters(off.Select(r => r.BoundsCenter)));
+        Assert.Equal(expectedCenters, SortCenters(FramingCenters(cache, cell)));
+
+        cache.SetCombinedArt(null);
+        cache.UseCombinedObjects = true;
+        cache.SetCombinedArt(CompleteArt(cell));
+        AssertMerged(cache.GetPlacementList(cell));
+        Assert.Equal(expectedCenters, SortCenters(FramingCenters(cache, cell)));
+
+        static void AssertMerged(RenderableReference[] list)
+        {
+            Assert.Equal([WeaponRef, CarryableLightRef, UnlistedStatRef],
+                list.Where(r => !r.IsCombinedArt).Select(r => r.FormId).Order().ToArray());
+            Assert.Single(list, r => r.IsCombinedArt);
+        }
+
+        static List<Vector3> FramingCenters(WorldRenderCache source, CellRecord framed)
+        {
+            var centers = new List<Vector3>();
+            source.CollectFramingCenters(framed, centers);
+            return centers;
+        }
+    }
+
     [Fact]
     public void FramingCenters_DoNotDependOnTheBake()
     {
