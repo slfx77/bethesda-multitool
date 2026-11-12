@@ -99,15 +99,31 @@ here, and CLAUDE.md gets only their name.
     foundation (2026-11-11) with the focused cases (StarfieldLayerMergeRulesTests, StarfieldLayerStackDatabaseTests) and
     the layer census case (StarfieldLayerStackRetailTests); not yet checked in the GUI.
 - **Starfield record layouts** (2026-11-11, `575b80b96`; docs/formats/starfield-record-layouts-20261029.md holds the
-  forms, gate, pins and open items; xEdit SF1 e0e529a2 is a format oracle, no Starfield.exe read). StarfieldSchema.g.cs
-  comes from `emit wbDefinitionsSF1.pas` (⛔ never emit-all; every SF1 generator form is gated on Game "SF1":
-  GeneratorIdentityRealFileTests), through Starfield-only factory methods (each call builds fresh objects; the seven
-  other games emit as before). Only StarfieldSchemaGate's 115 types decode; others list by name. Starfield-only decoder:
-  a signed array holds every element of its one subrecord; BFCB blocks take their variant by the next signature and
-  DATA/DAT2 by the BFCB name; members match in record order; GMST DATA by EDID prefix; GPOF's Type Dependent Data by its
-  group's TNAM (0 Bool, 1 Float; no guess otherwise); a SECH Echo group opens on its leading ECHO or ECHD marker. ⛔ The
-  Fallout 76 layouts fail on 106 keys. Held: VMAD types, WTHR, PERS, PCCC (STDT, PNDT), KYWD. Bucket B:
-  StarfieldSchemaParseIntegrationTests. Qualified by the foundation (2026-11-11) with the generator cases
+  forms, gate, pins and open items; xEdit SF1 e0e529a2 is a format oracle; Starfield.exe was read only for the eight
+  undeclared keys, below). StarfieldSchema.g.cs comes from `emit wbDefinitionsSF1.pas` (⛔ never emit-all; every SF1
+  generator form is gated on Game "SF1": GeneratorIdentityRealFileTests), through Starfield-only factory methods (each
+  call builds fresh objects; the seven other games emit as before). Only StarfieldSchemaGate's 115 types decode; others
+  list by name. Starfield-only decoder: a signed array holds every element of its one subrecord; BFCB blocks take their
+  variant by the next signature and DATA/DAT2 by the BFCB name; members match in record order; GMST DATA by EDID prefix;
+  GPOF's Type Dependent Data by its group's TNAM (0 Bool, 1 Float; no guess otherwise); a SECH Echo group opens on its
+  leading ECHO or ECHD marker. ⛔ The Fallout 76 layouts fail on 106 keys. Held: VMAD types, WTHR, PERS, PCCC (STDT,
+  PNDT), and KYWD, ARMA, ARMO, WEAP, PERK (the eight keys below: read from Starfield.exe, not declared in BMT yet).
+  Bucket B: StarfieldSchemaParseIntegrationTests. Qualified by the foundation (2026-11-11) with the generator cases
   (Sf1GeneratorFormsTests, Sf1SchemaEmitterSharingTests, Sf1DefinitionsRealFileTests: 202 records, 0 failures), the
   decoder cases (StarfieldSchemaDecoderTests), the 20 original GPOF and SECH records and both the 14-master gate and the
   small-master case; not yet checked in the GUI.
+  - **The eight undeclared keys** (SF-KEYS8: read in Starfield.exe, SHA-256 7e9adb14...; verified; the format document's
+    section 9, its C18 to C25). 9,470 instances over the 14 masters (8,529 is Starfield.esm alone). BMT does not decode
+    them yet: the five types stay held out until a package declares the keys and passes R-G2.
+    - ARMA FLLD: u32 x6, one per model slot MOD2..MOD7, all 1; skipped by load 0x140A77370 (models keep the default 1).
+    - ARMA XFLG: u8, editor copy of the following MOnF (380 of 380); skipped; the game reads MOnF into TESModel+0x1D.
+    - ARMO XFLG: u8, always 0x02, copy of MO2F or MO4F (71 of 71); skipped by load 0x140A7C5D0.
+    - PERK PRUC: u32 per rank, the cost to reach that rank (the Powers menu never reads rank 1's); default
+      floor(DefaultQuantumEssenceUpgradeCost_DO) or 2.
+    - ARMO QUPA: OMOD FormID[size/4] in BGSQualityUpgrade_Component, entry j = tier j+1, zeros skipped (0x140371DE0).
+    - WEAP QUPA: the same (6 or 4 entries); a tier past a nonempty array gives no mod, not the LGDI table.
+    - KYWD WFIR: 4 x u8 [enable (runtime), start, end, strength <= 8], default 00 02 03 01: the fire trigger.
+    - KYWD WAIM: the same layout for the aim trigger (load 0x14036C220: WFIR at +8, WAIM at +0xC).
+    - ⚠ xEdit's WEAP WAIM and WFIR structs (Aim, Firing) must NOT be applied to KYWD: there both are 4 bytes of adaptive
+      trigger data. ⚠ FLLD and XFLG on ARMA and ARMO are skipped by the game's loaders: the game keeps the light layer 1
+      and reads the flags from MOnF. Bit names (xEdit's), the currency and the trigger names stay Inferred.
