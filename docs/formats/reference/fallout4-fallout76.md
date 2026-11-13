@@ -112,6 +112,177 @@ another reference file (the table in CLAUDE.md lists them).
   then the new alone); a still shows the destination. Gamma is the literal 1/2.2: no setting, no INI key. ⛔ An interior
   without XCIM or a room image space takes 0x167 DefaultImageSpace, never 0x160 DefaultImageSpaceInterior (1,014 live
   interiors; Read in both executables); BMT already draws 0x167's values there and draws no room image space.
+- **Fallout 4 directional ambient** (2026-11-13; Fallout4.exe 1.10.155 with its PDB, whose addresses these are unless
+  marked shipped, the shipped Fallout4.exe and its Fallout4 - Shaders.ba2; read by an investigator and verified
+  independently, whose labels and corrections are kept). A weather's eight DALC bands live at TESWeather + 0xE78, 32
+  bytes each: six u32 colors (low byte red), the specular color at +0x18 and the fresnel power (a float) at +0x1C.
+  TESWeather::GetDirectionalAmbientLightingColor 0x1406581E0 reads [weather + 0xE78 + 4 x (8 x band + face)] and the
+  fresnel power sits at +0xE94 + 32 x band (Read; a 16- or 24-byte stride is refuted by the x 8 dword index). The
+  loader's band order and its fill when fewer than eight bands are stored are NOT CHECKED in Fallout 4.
+  Sky::SetDirectionalAmbientBlend 0x140652F30 (one caller, 0x14064F7F4 in Sky::UpdateColors) multiplies each byte by
+  0.003921569 (1/255) with no decode, reads +0xE78 with the band index shifted by 5, writes the six colors to
+  Sky + 0x3B8, the specular color to + 0x400 and the fresnel power to + 0x40C, and passes them to
+  BSShaderManager::SetDirectionalAmbientColors (Read); its four weights, and that its two weathers are the current and
+  the previous one, are Inferred. SetDirectionalAmbientColors (0x1427D64D0; shipped 0x142182770; Emulated in both with a
+  unit impulse per face, identical) packs QDirectionalAmbientTransform 0x146721C30 (columns X, Y, Z and T, w = 1.0 at
+  +0x3C, the specular color and fresnel power at +0x80..+0x8C; the raw colors copied to 0x146722030): a(n) = T + 0.5
+  [n.x (C1 - C0) + n.y (C3 - C2) + n.z (C5 - C4)], T the mean of the six, C0..C5 in record order X+, X-, Y+, Y-, Z+, Z-.
+  ⚠ A face takes the color stored for the OPPOSITE direction (a +Y normal takes T + 0.5 (Y- - Y+)) and the weights are
+  LINEAR in n; the CPU calls no pow. Shaders (Measured): 91 deferred ambient pixel programs carry a three-row dp4 of
+  cb2[6..8] with (n, 1) followed by a log, and one compute program the same on cb0[4..6] (92); one read whole decodes
+  the G-buffer's view-space normal (xy x 4 - 2, z = -(1 - f / 2)), sets w = 1, takes the three dp4, then log, x 2.2, exp
+  (Read). That the CPU folds view-to-world into the rows is Inferred. That the ambient is linearized alone and added to
+  a sun the CPU already raised to 2.2 is the investigator's reading (the verifier re-read only the ambient's pow). ⛔
+  Near misses: squared weights (a six-face lookup) and '+Y takes Y+': refuted by the emulated signs and the shader's
+  three linear dp4. NOT CHECKED: the forward BSLightingShader use of constant 4, the exterior and interior branches of
+  Sky::UpdateColors, the DFLight optional light branch and the LOD terrain's Local matrix. BMT at HEAD: Fallout 4 draws
+  the flat mean T: AtmosphereState.Resolve sets the ambient to the sampled cube's Mean and
+  AuthoredSkyArchitecture.SelectDirectionalAmbientForUpload returns no cube for Fallout 4 by default, so the shaders
+  take AmbientColor; that equals the game's rule only for a normal-independent ambient. BMT also sums ambient and sun in
+  gamma and raises the sum to 2.2 in the composite, where the game linearizes the ambient alone (the investigator's
+  reading; the verifier did not re-read the composite order). SkyrimDirectionalAmbientTransform.Create builds exactly
+  this matrix (x = 0.5 (X- - X+), T = sum / 6); TryCreate admits Skyrim only.
+- **Fallout 76 exterior ambient** (2026-11-13; Fallout 76's dumped running image, addresses at its preferred base
+  0x140000000, its shipped SeventySix - Shaders.ba2 and SeventySix.esm; three reads, each verified independently, the
+  verifiers' corrections written; settled in part). Fallout 76 loads, blends and packs the DALC cube with Fallout 4's
+  arithmetic (Read): 0x1409D13E2..0x1409D1404 stores DALC i at weather + 0xE88 + 32 i in record order, and 0x1409D0F46
+  fills bands 4 to 7 only when fewer than eight are read (band 4, + 0xF08, the byte mean of bands 0 and 3); the blend
+  0x140B4D500 reads [weather + 0xE88 + 4 idx] of up to three weathers, scales by 1/255 and writes Sky + 0x3C8; it has
+  TWO callers, 0x140B4FE34 (only when [Sky + 0x36C] = 3) and 0x140B539FA (a stub from 0x140B539D0 that tail-jumps to the
+  packer); the packer 0x143468BC0 builds Fallout 4's columns (0.5 at 0x144109778, 1/6 at 0x144109DD8, w = 1) and
+  0x143475DF0 copies the 64 bytes to render-state slot + 0x150 (slot = 0x146D6E970 + 0x1B0 x index). A second,
+  non-weather path packs too: a six-color stack loop 0x140B4FE90..0x140B5011C reaches the packer at 0x140B5011C
+  (interiors or templates: Inferred). Its SHADERS do not evaluate it (Measured on the shipped package: 3,446 programs,
+  2,667 pixel and 133 compute, no RDEF): no program of any three-row class evaluates a normal followed by a power, as
+  Fallout 4's 92 do (one representative per class Read, programs 5, 42, 56, 63, 96, 2485, 2605, 2628, 2920 and 2924, all
+  position, shadow or projection transforms; the rest Inferred); the package's own 358 constant names hold no 'mbient';
+  'DirectionalAmbient' and 'AmbientSpecularTintAndFresnelPower' occur 0 times in the image (ASCII or UTF-16) and once in
+  each Fallout 4 executable. The positive: 450 pixel programs carry both L1 spherical-harmonic basis literals 0.2820948
+  and 0.4886025, matching 450 EnvironmentSH name entries (Fallout 4: 0 programs). EnvironmentSH 0x146D70BC0 is written
+  by 0x1434C74C0 from a read-back cubemap of the sky and reads the slot only at + 0x2C: the cube, its projection, its
+  consumers and its settings are the next topic, Fallout 76 sky light. The Enlighten exterior archives hold
+  4,193,662,672 + 4,193,336,444 + 1,753,159,805 = 10,140,158,921 bytes (the interior ones 4.18 GB and 0.68 GB;
+  Measured). ⚠ NOT PROVEN that nothing reads slot + 0x150: the accessor 0x143475A50 has 0 calls and 0 pointers (at the
+  preferred base and at the dump's real base 0x7FF71A4B0000), the 25 direct getter calls (22 to 0x143475A00, 3 to
+  0x143475CC0) and the 168 RIP-relative references into the slot block use other fields or the static initializer
+  0x1403135D5, and no 16-byte load at +0x150 (339, 43 not from the stack) is proven to come from the slot; but getter
+  site 0x1434CF718 stores the slot pointer as member 0 of an object whose constructor 0x1434CF700 has 62 call sites,
+  which no call-site scan follows, and 200 code pages of the dump are encrypted. One observation settles it: the pixel
+  constant buffers of one lit (or deferred) draw in a daytime exterior, searched for the 3 x 4 values 0x143468BC0 builds
+  from the current DALC (absent means unused); statically, a decompile of that object's users. NewWeatherClear_i at
+  12:00 (the Day band unblended, sun 220 from (0.187, -0.544, 0.818), plain Lambert, dimmer 1; Emulated, linear): under
+  Fallout 4's rule a north wall (+Y) gets (0.166, 0.073, 0.289) with no sun and a south wall ambient (0.006, 0.324,
+  0.074), total (0.399, 0.717, 0.467), so the green would sit on sunlit south walls; BMT draws the north wall (0.000,
+  0.511, 0.049) and the south wall (0.671, 0.817, 0.972). BMT at HEAD, a known deviation: the GUI lights every Fallout
+  76 exterior with the climate default (WorldView3DControl.ResolveClimateDefaultWeather, the first WLST entry without a
+  global; region weather runs only for Fallout 3 and New Vegas): APPALACHIA's CNAM 76Climate 0x0000727D lists one
+  weather, NewWeatherClear_i 0x004398AE, at the startup hour 12:00 drawn with its Day DALC cube unblended (Measured: X+
+  (97, 113, 130), X- (75, 93, 111), Y+ (5, 188, 65), Y- (93, 113, 132), Z+ (42, 52, 62), Z- (101, 133, 169)). Since
+  `ba5035b83` (2026-08-31) AuthoredSkyArchitecture.SelectDirectionalAmbientForUpload uploads the six faces for Skyrim
+  and Fallout 76, and SkyrimDirectionalAmbientTransform.TryCreate takes Skyrim alone, so AtmosphereLight in
+  terrain_textured.frag.hlsl and reference.frag.hlsl gives a Fallout 76 surface the face its normal points to, weighted
+  by the squared component: the game's rule under neither reading. ⚠ That Y+ face is the master's only strongly green
+  face among its 984 cubes (G > 1.5 max(R, B) and G > 60: the Day cube of 24 of the 123 weathers and all eight of
+  ATX_Weather_RainbowLightRain; Fallout4.esm has none), so sun-less north-facing surfaces turn green; the weather
+  choice, the band layout, the image space and the tone step are ruled out, and the other five faces lean blue. The flat
+  mean (AtmosphereState.Resolve's ambient, which AtmosphereConstants12.From uploads as AmbientColor, the value
+  water_fo4.frag.hlsl adds under FO76_WATER_OPTICS) carries the same face. A Fallout 76 command-line capture shows none
+  of it: WorldAtmosphereCaptureContext refuses --hour for every game but Fallout 3, New Vegas and Fallout 4, and without
+  it the capture binds neutral lighting constants (BethesdaViewerFrameConstants12).
+- **Fallout 76 sky light** (2026-11-13; Fallout 76's dumped running image at its preferred base 0x140000000, its shader
+  package, SeventySix.esm and meshes\sky\atmosphere.nif; two reads, each verified independently, the second partly on a
+  decompilation REA wrote of a reduced copy of the image, used as a lead and checked against the bytes; where they
+  differ the later verifier's word is written; settled in part). What lights an exterior where Enlighten holds no
+  prepared light data. CUBE (Read): 0x1434BBED0 (one caller, 0x1434BA8D0) steps a state at [0x14560F3FC]: -2 or -1
+  render all six faces (mask 0x3F), then 6; 0 to 5 render face k (mask 1 << k) through 0x1434C6720, one face a frame; 6
+  copies to staging (0x1430E5990); 7 maps the copy, projects it (0x1434C74C0, into the mean 0x146D70BB0 and
+  EnvironmentSH 0x146D70BC0), uploads each face (0x1434BB150) and goes to 8; 10 restarts at 0 (8 and 9 NOT CHECKED).
+  0x1434BF6E0 forces 10 when game time moves more than 2 x uExternalEmittanceUpdateThresholdGameTime (180). A face is 16
+  x 16 ([0x145610488]), DXGI 0xA (R16G16B16A16_FLOAT) when byte [0x14560F3F8] is set, else 0x43; the projector always
+  decodes halves (0x1434C7620). With bEnableSkyEmittance 0, 0x143476670 true or node flag +0xD0 bit 0 the texels, the
+  mean and EnvironmentSH are zeroed (state 9): no sky ambient at all. The cube camera sits at the camera's world
+  position (0x1434C68D4..0x1434C68EC, camera + 0xA0), frustum (-1, 1, 1, -1), near 1, far 2048
+  (0x143532B3E..0x143532B8F; the sky programs write z = w); per face the rows dir; up; right are 0 +X;+Y;-Z, 1 -X;+Y;+Z,
+  2 +Y;-Z;+X, 3 -Y;+Z;+X, 4 +Z;+Y;+X, 5 -Z;+Y;-X, the D3D cube table in world axes, so face 4 looks at world up (rows,
+  not columns: 0x1434B1150 builds the draw matrix with the stored rows as the images of the local axes); that nothing is
+  mirrored is Inferred. Draw list (Read): per face 0x1434C6720 sets draw flag 42 on the node, pushes the node itself,
+  ShadowSceneNode children[0], the BSMultiBoundNode "Sky" [0x145D79530] = Sky + 0x30 that parents the atmosphere node,
+  then the ground square, only where the Enlighten grid holds data (0x1434C6801..0x1434C6896). What else under the node
+  is drawn (clouds, sun, moons, stars) is Open; the target, the clear and the depth state are NOT CHECKED. DOME: the
+  colors at Sky + 0x138, + 0x12C and + 0xD8 (NAM0 types 8, 7 and 0, Horizon, Sky-Lower and Sky-Upper, the names Inferred
+  from the type numbering) go to the sky vertex program as BlendColor 0, 1 and 2 (0x140B41B9F..0x140B41C63); SetColor
+  0x140B4CCB0 takes bytes x 1/255, blends in CIE Lab and stores sRGB, so one weather's slot is byte / 255; the sky setup
+  raises them to 2.2 (0x143559963..0x143559A70) and ps 8 multiplies by PParams.y = slot + 0x1C (Sky Scale) with no
+  exposure (ps 8 Inferred). Sky vs 0: color = v.r BlendColor0 + v.g BlendColor1 + v.b BlendColor2, v the vertex color of
+  atmosphere.nif (302 vertices, 600 triangles, identity transforms, z -30 to 255, radius up to 498.4) (Read). Its
+  moments from the NIF origin per weight (Horizon, Sky-Lower, Sky-Upper), the sphere fraction alpha and the z moment
+  beta times the band factor 2/3 (Measured, 40,000 rays): upper half alpha (0.0164, 0.1843, 0.2983), beta (0.0013,
+  0.0973, 0.4003); lower half alpha (0.0273, 0.4720, 0.0006), beta (-0.0019, -0.4981, -0.0001): the mesh closes below
+  the horizon in the Sky-Lower color. So the dome alone gives EnvSH(n) = K sum (alpha + beta n.z) pow(C / 255, 2.2) over
+  both halves, K = Sky Scale x float 11 (the moments applied; it reproduces the verifier's dome-alone up value below).
+  GROUND (Read): a square, vertices (+-1, +-1, 0) at scale 12288, at the camera less
+  fEnlightenSkyCubemapTerrainGroundOffset 1500 in z (0x1434C676C..0x1434C67A2), covering below -6.96 degrees at the
+  sides and -4.93 at the corners; Sky ps 12: L = tex(uv x 10) x cb6[3].x x (lerp(lerp(C0', C1', sat(v.z + 0.75)), C2',
+  sat(1.9 v.z + 0.35)) + max(cb5[1].z, 0) x cb5[2]), Ci' = Sky Scale x pow(Ci, 2.2), cb6[3].x = slot + 0x40 =
+  fEnlightenSkyCubemapTerrainAlbedoContribution 0.25 (cb6 built at 0x143559DFC), v the unit vector from EyePosition; cb5
+  (0x1434B3DF0) is the sun, color pow(light + 0x15C, 2.2) x [light + 0x16C] x slot + 0x18 and direction
+  -[light + 0x180]. ⚠ Its tenth argument would renormalize that color to unit length and the sky call passes 0
+  (0x143559F09): the lit term is the full 216.8 (177.3 at noon). The texture is Open; that property type 9 (0x1434B9801)
+  selects this technique (flag bit 11, 0x143559DE5) is Inferred. PROJECTION (Read and Emulated): each texel x
+  slot + 0x2C (image-space float 11, the only multiplier), weight 4 / (1 + u^2 + v^2)^1.5, the sum normalized by 4 pi /
+  sum(w), the bands x (1, 2/3, 2/3, 2/3) (0x1434C78AE..0x1434C78F6), XMSHEvalDirection 0x1435AC4E0 (0.282095, -0.4886 y,
+  0.4886 z, -0.4886 x), three float4 (R, G, B): already cosine-convolved and divided by pi (a uniform 1 gives 1 for
+  every normal; an upper-half 1 gives 1.0 up, 0.5 on walls, 0 down). Fallback: 0x146D70BB0 is the plain texel mean;
+  LightProbeFallbackColor = fEnlightenExteriorScale (1.0) x mean with w = 1, or 0 when bEnableNodataFallback is 0
+  (0x1434BC510); its consumers read only .w, as the switch to EnvSH (LightProbe#1 cb2[3].w, Effect#360 cb0[36].w). CAP
+  (Read): PParams.y = min(slot + 0x1C, [0x146DA51AC]) when the cap is above 0 (0x14355986E, its only reader); the cap is
+  0 unless the sky mode [Sky + 0x36C] is 2 (0x140B526BA; in mode 2 the cached image space's + 0x1C, 0x140B52752). Mode 2
+  is an interior with cell flag 0x80 and not 0x100, or an exterior whose worldspace has an interior lighting template
+  and DATA bit 5 clear (with bit 5 set, mode 1; TESWorldSpace + 0x280 = LTMP, stored at 0x1409D7D44, DATA at + 0xD8;
+  that [TES + 0x88] is the worldspace is Inferred); 0 of the 56 WRLD records carry LTMP (Measured), so outdoors is mode
+  3 and Sky Scale is uncapped. CONSUMERS (Read): DFPrePass#800 to #803, the terrain prepass, take 0.6 x EnvSH(n) of the
+  world normal where the cell has no Enlighten lightmap (cb7[9] clear; else 0.6 x the lightmap t34), no clamp, then the
+  exposure cb12[54]; their near field (EnlightenParams.y = 1.0 without a binding x fEnlightenExteriorScale 1.0,
+  0x1434DAB00..0x1434DAC16; fades at 4096, 6144, 34000 and 48000) leaves exactly 0.6 x EnvSH at every distance.
+  LightProbe#1 to #6 blend the probes toward plain EnvSH(n) (EnlightenParams.y x LightProbeAdjustParams.x =
+  fEnlightenExteriorScale x fGlobalProbeScale, both 1); 440 Effect programs carry it too (cb0[37]). COMPOSITE (Read,
+  DFComposite#33): out = albedo x max(t12, w) x m x y + t7 x m x z + emissive, m = min(AO, SSAO), with cb12[55] =
+  (fAmbientOcclusionUndersideShadowInfluence 1.0, fCompositeAmbientOcclusionIndirectLightingInfluence 1.2,
+  fCompositeAmbientOcclusionDirectLightingInfluence 0.85, fCompositeAmbientOcclusionMaximumIrradiance 0.0758) for
+  exteriors (_Exterior:LightingModel) and (0.7636 or 1, 1.0, 0.8, 0.0864) for interiors, written by 0x1430E0670 (floats
+  220 to 223: Emulated) and chosen by [0x146D6F130 + 0x201] (0 = exterior Inferred from the names); the floor 0.0758 is
+  in exposed units; that t7 is the direct light is Inferred. SUN (Read): [light + 0x16C] = 1.0 (Sun constructor
+  0x140B5CE20), the Sun update copies Sky + 0x108 (the Sunlight row) to the light (0x140B5E4CE..0x140B5E504), LightColor
+  = pow(Sunlight, 2.2) x 1.0 x slot + 0x18 (0x14350ED3E..0x14350EDF6); DFLight#2: albedo x LightColor x max(N.L, 0) x
+  shadow; AdaptativeLightParameters (0, 0.8333 / 2^6, 0.8333 / 2^2, flag) against the ambient's clamp cb12[54].z,w
+  = 0.8333 x 2^-(ENAM floats 4 and 5, 6 and 2 here): the sun's exposure equals the ambient's. Ambient and sun add in
+  linear HDR. SCALES: slot + 0x18 Sunlight Scale = IMGS ENAM float 6 (300 in NewWeather_ClearDAY_i 004398A1),
+  slot + 0x1C Sky Scale = float 7 (100), slot + 0x2C = float 11 (1.0; 0.7 to 3.4 over the Clear bands): Measured (the
+  slot defaults match the 499 retail ENAM float by float) and Read (bEnableEnlighten = 1 writes four settings over
+  slot + 0x34..+0x40, ENAM floats 13 to 16, 0x143479000..0x143479038); the IMGS loader is not found. Settings (current =
+  default; of the INI lines read only bEnableEnlighten = 1 sets one): bEnableSkyEmittance 1, bEnableNodataFallback 1,
+  bEnableEnlighten 1 (also in Fallout76.ini), fEnlightenExteriorScale 1.0, fEnlightenSkyCubemapScale 1.0 (bound only in
+  356 Water programs; it does not touch EnvSH). LEVEL, NewWeatherClear_i at 12:00 (Emulated, game linear units; sun
+  216.8, 177.34 on an up face): with the ground's texture at 0 (the texture is Open) EnvSH up (16.34, 28.39, 60.94),
+  wall (10.08, 16.59, 33.37), down (3.83, 4.80, 5.82), at 0.2 wall (14.74, 21.55, 38.88) and down (13.66, 15.28, 17.43);
+  the dome alone (no grid data, no ground) up (14.98, 26.43, 57.60). Up-facing ambient against the sun (luminance):
+  terrain 0.089 to 0.095, probe-lit 0.148 to 0.159; with the composite's 1.2 and 0.85, 0.125 to 0.135 and 0.209 to
+  0.224; blue in linear light. ⛔ Near misses: a black ground (the square is lit and sky-tinted); a disk (a square); a
+  column reading of the face matrix (column 2 also gives six faces; the rows are Read); the cap as 'the three-color
+  atmosphere' (that is sky TYPE 2, property + 0xB8); (0.8, 1, 1, 1) as cb12[55] (it is cb12[56], floats 224 to 227; the
+  floor would be 1.0); a weather or time sun dimmer (none in the Sky code); the ground's sun at unit length (flag 0);
+  0x1434B9040's (0.6, 0, 0, 0.6) as an intensity (probe normal-shift settings). Open: where the Sky node sits against
+  the camera (Sky::Init zeroes its translate at 0x140B4E112, and the sky shader's World is the geometry's world
+  transform minus the frame origin, so it matters: seen from the bound center, z 112.5, terrain would be 0.0755 to
+  0.0814); the dome against ground draw order (both z = w, the ground pushed second); the ground's texture; t7; 115
+  stores to light + 0x16C in the image, none in the Sky code but the Sun constructor's, unclassified. One read settles
+  the placement: the per-frame writer of the Sky node's translate (a caller of NiAVObject::Update on [0x145D79530] or
+  Sky + 0x30 outside Sky::Init), or one daytime frame's DFPrePass#802 cb2[5..7]. BMT at HEAD draws no sky cube and
+  computes no sky projection, and uses no Fallout 76 image-space scale: GpuTonemapSettings.ForGame gives Fallout 76
+  GammaAcesDefaults (no ModernFamily) unless FALLOUT_VIEWER_MODERN_IMAGESPACE is set, so
+  WorldView3DControl.ResolveTonemapSettings returns before the IMGS step, and MiscEnvironmentHandler admits an IMGS ENAM
+  only at 56 bytes or more, so the 326 of 52 bytes and the 30 of 48 are dropped and the 143 of 68 are read in Fallout
+  4's packed layout (Sunlight and Sky Scale at floats 5 and 6, where the game takes 6 and 7).
 - **Fallout 4 precombined geometry** (`f97edbbcd`; docs/formats/fallout4-precombined-geometry-20261029.md; Fallout4.exe
   1.10.155, verified). A REFR its cell's XCRI lists draws no 3D (not an ACHR or item base); each mesh key draws
   PreCombined\<cell>_<key>_OC.NIF (a cell a DLC plugin defines names its plugin's folder), whose Data Size 0 shapes take
