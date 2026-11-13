@@ -51,7 +51,7 @@ internal sealed class WorldWaterCaptureContext
     }
 
     /// <summary>Includes kept water even when its LAND is wholly hidden; dry and halo cells contribute no bounds.</summary>
-    internal void IncludeBounds(ref Vector3 minimum, ref Vector3 maximum)
+    internal void IncludeBounds(ref Vector3 minimum, ref Vector3 maximum, WorldCaptureBounds? framing = null)
     {
         foreach (var water in Index.WaterCells)
         {
@@ -62,6 +62,12 @@ internal sealed class WorldWaterCaptureContext
             }
             minimum = Vector3.Min(minimum, new(water.OriginXY, water.Height));
             maximum = Vector3.Max(maximum, new(water.OriginXY + new Vector2(water.FootprintSize), water.Height));
+            // A rotated rectangle has extrema at either diagonal: both world-bound corners alone are insufficient.
+            for (var corner = 0; corner < 4; corner++)
+            {
+                framing?.Include(new Vector3(water.OriginXY.X + ((corner & 1) == 0 ? 0 : water.FootprintSize),
+                    water.OriginXY.Y + ((corner & 2) == 0 ? 0 : water.FootprintSize), water.Height));
+            }
         }
     }
 

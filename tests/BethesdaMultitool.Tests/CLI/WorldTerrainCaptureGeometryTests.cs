@@ -41,6 +41,53 @@ public sealed class WorldTerrainCaptureGeometryTests
         Assert.Same(heights, cell.Heightmap!.ExactHeights);
     }
 
+    /// <summary>The renderer's sloped vertices fit the unchanged margin instead of an impossible flat peak at every XY corner.</summary>
+    [Theory]
+    [InlineData(33)]
+    [InlineData(129)]
+    public void ProjectedTerrainFitIncludesEveryRendererVertexWithoutUnionBoxWaste(int gridSize)
+    {
+        var heights = new float[gridSize, gridSize];
+        var step = 4096f / (gridSize - 1);
+        for (var row = 0; row < gridSize; row++)
+        {
+            for (var column = 0; column < gridSize; column++) { heights[row, column] = (column - row) * step * 3f; }
+        }
+        var cell = Cell(heights) with { GridX = -16, GridY = -64 };
+        var minimum = new Vector3(float.MaxValue);
+        var maximum = new Vector3(float.MinValue);
+        var framing = new WorldCaptureBounds();
+        WorldTerrainCaptureGeometry.IncludeBounds(cell, DecodedTerrainCell.Decode(cell), gridSize,
+            ref minimum, ref maximum, TestContext.Current.CancellationToken, framing);
+        var camera = WorldTerrainCaptureCamera.Create(minimum, maximum, framing);
+        var unionBox = WorldTerrainCaptureCamera.Create(minimum, maximum);
+        var vertices = new TerrainVertex[gridSize * gridSize];
+        Assert.True(TerrainMeshBuilder.TryBuildVertices(cell, vertices, out var grid));
+        var projectedMinimum = new Vector3(float.MaxValue);
+        var projectedMaximum = new Vector3(float.MinValue);
+        var unionExtent = 0f;
+        for (var index = 0; index < vertices.Length; index++)
+        {
+            // Use the native renderer's producer and shader-position contract as the independent geometry oracle.
+            var point = grid.PositionOf(index, vertices[index].Height);
+            var projected = Vector3.Transform(point, camera.ViewProjection);
+            Assert.InRange(projected.X, -1f / 1.1f - 0.0001f, 1f / 1.1f + 0.0001f);
+            Assert.InRange(projected.Y, -1f / 1.1f - 0.0001f, 1f / 1.1f + 0.0001f);
+            Assert.InRange(projected.Z, 0f, 1f);
+            projectedMinimum = Vector3.Min(projectedMinimum, projected);
+            projectedMaximum = Vector3.Max(projectedMaximum, projected);
+            var loose = Vector3.Transform(point, unionBox.ViewProjection);
+            unionExtent = MathF.Max(unionExtent, MathF.Max(MathF.Abs(loose.X), MathF.Abs(loose.Y)));
+        }
+        var extent = MathF.Max(projectedMaximum.X, projectedMaximum.Y);
+        Assert.InRange(extent, 0.9089f, 0.9093f);
+        Assert.InRange(projectedMaximum.X + projectedMinimum.X, -0.0001f, 0.0001f);
+        Assert.InRange(projectedMaximum.Y + projectedMinimum.Y, -0.0001f, 0.0001f);
+        Assert.True(extent > unionExtent * 1.2f, "The slope must demonstrate empty union-box corner waste.");
+        Assert.Equal(unionBox.Size, camera.Size);
+        Assert.Same(heights, cell.Heightmap!.ExactHeights);
+    }
+
     /// <summary>Classic 33-grid captures retain their original spacing, bounds and decoded height source.</summary>
     [Fact]
     public void Existing33GridKeepsItsBounds()

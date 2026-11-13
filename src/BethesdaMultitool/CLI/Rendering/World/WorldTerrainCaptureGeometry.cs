@@ -79,10 +79,11 @@ internal static class WorldTerrainCaptureGeometry
     /// <param name="minimum">Accumulated lower bound.</param>
     /// <param name="maximum">Accumulated upper bound.</param>
     /// <param name="token">Cancellation before source access and at each native row.</param>
+    /// <param name="framing">Optional camera-oriented extrema, accumulated from the same visible native vertices.</param>
     /// <exception cref="InvalidDataException">A native grid is unavailable, malformed or has a non-finite visible vertex.</exception>
     /// <remarks>O(gridSize squared) work with O(1) auxiliary storage; no native height array is copied or retained.</remarks>
     internal static void IncludeBounds(CellRecord cell, DecodedTerrainCell decoded, int gridSize,
-        ref Vector3 minimum, ref Vector3 maximum, CancellationToken token)
+        ref Vector3 minimum, ref Vector3 maximum, CancellationToken token, WorldCaptureBounds? framing = null)
     {
         ArgumentNullException.ThrowIfNull(cell);
         ArgumentNullException.ThrowIfNull(decoded);
@@ -108,6 +109,7 @@ internal static class WorldTerrainCaptureGeometry
                 var point = new Vector3(cx * CellSize + column * spacing, cy * CellSize + row * spacing, height);
                 minimum = Vector3.Min(minimum, point);
                 maximum = Vector3.Max(maximum, point);
+                framing?.Include(point);
             }
         }
     }
