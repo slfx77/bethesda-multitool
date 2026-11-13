@@ -168,7 +168,10 @@ rows stand for the engine under the unread sky consumer (O-1). Real walls differ
   code, not run; neither occurs while Fallout4.esm is loaded): a band with no record, when the load order does
   not hold 0x167, blends the picked IMGS's own SkyScale, a 0 included, and only an all-zero blend is drawn as 1;
   a negative authored SkyScale clamps to 0 in the encode (negative values in Fallout4.esm are not counted).
-- SA-11. Fallout 4 still uploads the DALC mean, not the directional cube (up-facing surfaces get mean6).
+- SA-11. Fallout 4 still uploads the DALC mean, not the directional cube (up-facing surfaces get mean6). The game
+  evaluates the cube per normal, a(n) = T + 0.5 [n.x (C1 - C0) + n.y (C3 - C2) + n.z (C5 - C4)] before its 2.2 decode,
+  which the mean T equals only for a normal-independent ambient (Fallout 4 directional ambient in
+  reference/fallout4-fallout76.md).
 - SA-12. HDR[6]'s BSEffectShader and AIProcess readers are not modeled.
 - SA-13. The GMST widens the NAM0 and DALC colors, the clouds and the stars too (that DALC follows the schedule is
   Inferred).
@@ -201,9 +204,11 @@ rows stand for the engine under the unread sky consumer (O-1). Real walls differ
   cache-failure path that keeps the previous table (both Inferred, O-15). O-4. The bloom chain: Read (C21 to C26). Still
   open: why masked pixels output the bloom (O-16) and the GPU's R11G11B10 rounding (O-14).
 - O-5. The GMST load into GameSettingCollection (would settle K1's Inferred part).
-- O-6. The DALC schedule and face order. O-7. A cell XCIM IMGS against the weather bands in exteriors: Read (C39): the
-  weather blend when the world is null or world+0x190 is 0, else the cell's XCIM, else 0x167; still open: that +0x190 is
-  LTMP (Inferred, O-18).
+- O-6. The DALC schedule: the blend's four weights and its two weathers (Inferred) and the loader's band order and fill
+  (NOT CHECKED). The face convention is Emulated: record order X+, X-, Y+, Y-, Z+, Z-, each face lighting the opposite
+  normal (Fallout 4 directional ambient in reference/fallout4-fallout76.md). O-7. A cell XCIM IMGS against the weather
+  bands in exteriors: Read (C39): the weather blend when the world is null or world+0x190 is 0, else the cell's XCIM,
+  else 0x167; still open: that +0x190 is LTMP (Inferred, O-18).
 - O-8. A four-IMSP weather's early and late bands (BMT falls back to the main band). O-9. The ENAM-only record's HDR8.
 - O-10. Whether Fallout 76 shares this stage (its exe is unread; it keeps GammaAces).
 - O-11. The interior default IMGS: Read, 0x167, never 0x160 (C39, C40). Still open: that TESWorldSpace +0x190 is LTMP
