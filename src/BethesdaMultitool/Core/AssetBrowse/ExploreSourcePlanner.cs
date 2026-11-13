@@ -1,6 +1,7 @@
 using BethesdaMultitool.Core.Analysis;
 using BethesdaMultitool.Core.FileFormat;
 using BethesdaMultitool.Core.Games;
+using BethesdaMultitool.Core.Utils;
 
 namespace BethesdaMultitool.Core.AssetBrowse;
 
@@ -71,6 +72,18 @@ internal static class ExploreSourcePlanner
                     candidates = nestedCandidates;
                 }
             }
+        }
+
+        // Steam's Arena install wraps the data root in one ARENA directory beside DOSBox. Only this
+        // named, marker-confirmed child is eligible; do not search arbitrary descendants or override
+        // a plugin selection. The selected wrapper remains the reload identity, while both readers
+        // receive the real install root and therefore the existing 2D/3D and generated-world catalog.
+        if (candidates.Count == 0)
+        {
+            var arenaRoot = HostPath.ResolveDirectory(fullPath, "ARENA");
+            if (ClassicGameLocator.DetectFromDirectory(arenaRoot)?.Game == BethesdaGame.Arena)
+                return new ExploreSourcePlan(fullPath, arenaRoot, ExploreAssetSourceKind.Folder,
+                    arenaRoot, AnalysisFileType.ClassicGameData, []);
         }
 
         var primary = candidates.Count == 1 ? candidates[0] : null;

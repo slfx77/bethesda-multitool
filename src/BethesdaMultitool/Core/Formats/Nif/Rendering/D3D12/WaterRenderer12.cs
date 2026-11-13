@@ -177,6 +177,7 @@ internal sealed class WaterRenderer12 : Abstractions.IWaterRenderer,
     private readonly List<global::BethesdaMultitool.Core.WorldData.WorldWaterCell> _visibleWaterScratch = new();
     // Point-query index over _waterCells; see RebuildWaterHeightLookup / TryGetWaterHeightAt.
     private readonly Dictionary<(int gx, int gy), float> _waterHeightByGrid = new();
+    private float _waterGridCellSize = WorldGridConstants.CellSize;
     private readonly List<global::BethesdaMultitool.Core.WorldData.WorldWaterCell> _irregularWaterCells = new();
     // Placed-NIF water geometry (cave/pool/reflecting-pool water embedded in REFR meshes). Owned by
     // ReferenceRenderer12 (which retains ownership while their meshes stream in) and handed here once
@@ -511,6 +512,7 @@ internal sealed class WaterRenderer12 : Abstractions.IWaterRenderer,
     {
         _worldspaceDefaultWaterHeight = worldspaceDefaultWaterHeight;
         _spatialIndex = spatialIndex;
+        _waterGridCellSize = spatialIndex?.CellSize ?? WorldGridConstants.CellSize;
         SetAppearance(appearance, normalMapBindlessIndices);
         _waterCells.Clear();
 
@@ -553,10 +555,15 @@ internal sealed class WaterRenderer12 : Abstractions.IWaterRenderer,
         {
             if (!float.IsFinite(water.Height)) continue;
 
-            var gridAligned =
-                MathF.Abs(water.FootprintSize - WorldGridConstants.CellSize) < 0.5f &&
-                MathF.Abs(water.OriginXY.X - water.Key.gx * WorldGridConstants.CellSize) < 0.5f &&
-                MathF.Abs(water.OriginXY.Y - water.Key.gy * WorldGridConstants.CellSize) < 0.5f;
+            // Keep the existing default-grid tolerance. A newly indexed non-default footprint
+            // must be exactly the exterior cell quad, so near-aligned interiors keep their bounds.
+            var gridAligned = _waterGridCellSize == WorldGridConstants.CellSize
+                ? MathF.Abs(water.FootprintSize - _waterGridCellSize) < 0.5f &&
+                  MathF.Abs(water.OriginXY.X - water.Key.gx * _waterGridCellSize) < 0.5f &&
+                  MathF.Abs(water.OriginXY.Y - water.Key.gy * _waterGridCellSize) < 0.5f
+                : water.FootprintSize == _waterGridCellSize &&
+                  water.OriginXY.X == water.Key.gx * _waterGridCellSize &&
+                  water.OriginXY.Y == water.Key.gy * _waterGridCellSize;
             if (gridAligned)
             {
                 if (!_waterHeightByGrid.TryGetValue(water.Key, out var existing) || water.Height > existing)
@@ -586,16 +593,12 @@ internal sealed class WaterRenderer12 : Abstractions.IWaterRenderer,
     /// </summary>
     public bool TryGetWaterHeightAt(float worldX, float worldY, out float height)
     {
-        var key = (
-            gx: (int)MathF.Floor(worldX / WorldGridConstants.CellSize),
-            gy: (int)MathF.Floor(worldY / WorldGridConstants.CellSize));
-        height = float.NegativeInfinity;
-        var found = false;
-        if (_waterHeightByGrid.TryGetValue(key, out var cellHeight))
-        {
-            height = cellHeight;
-            found = true;
-        }
+        // Non-default grids previously used the inclusive irregular-footprint path. Keep its
+        // boundary overlap rule while giving exterior cells constant-time point queries.
+        var found = WaterGridHeightLookup.TryGetHeightAt(
+            _waterHeightByGrid, _waterGridCellSize,
+            includeUpperEdges: _waterGridCellSize != WorldGridConstants.CellSize,
+            worldX, worldY, out height);
         foreach (var water in _irregularWaterCells)
         {
             if (worldX < water.OriginXY.X || worldX > water.OriginXY.X + water.FootprintSize ||
@@ -639,9 +642,9 @@ internal sealed class WaterRenderer12 : Abstractions.IWaterRenderer,
         in VisibilityCylinder cylinder, float cameraZ, out float height)
     {
         height = 0f;
-        var radiusCells = cylinder.Radius / WorldGridConstants.CellSize;
-        var camGx = cylinder.Position.X / WorldGridConstants.CellSize;
-        var camGy = cylinder.Position.Y / WorldGridConstants.CellSize;
+        var radiusCells = cylinder.Radius / _waterGridCellSize;
+        var camGx = cylinder.Position.X / _waterGridCellSize;
+        var camGy = cylinder.Position.Y / _waterGridCellSize;
         Dictionary<float, int>? counts = null;
         foreach (var (key, cellHeight) in _waterHeightByGrid)
         {

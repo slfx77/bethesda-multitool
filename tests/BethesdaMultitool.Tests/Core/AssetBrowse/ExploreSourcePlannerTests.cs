@@ -1,5 +1,7 @@
 using BethesdaMultitool.Core.Analysis;
 using BethesdaMultitool.Core.AssetBrowse;
+using BethesdaMultitool.Core.Games;
+using BethesdaMultitool.Core.Worlds;
 using Xunit;
 
 namespace BethesdaMultitool.Tests.Core.AssetBrowse;
@@ -137,6 +139,89 @@ public sealed class ExploreSourcePlannerTests : IDisposable
         var first = ExploreSourcePlanner.PlanReplacement(null, candidate);
         Assert.True(first.IsInitialSource);
         Assert.False(first.PreserveLoadOrder);
+    }
+
+    /// <summary>The Arena wrapper opens the child as an identified game, not an anonymous folder.</summary>
+    [Theory]
+    [InlineData("ARENA")]
+    [InlineData("arena")]
+    public async Task ArenaWrapper_UsesTheDetectedChildForAssetsAndWorlds(string childName)
+    {
+        var install = WriteArenaMarkers(childName);
+        File.WriteAllText(Path.Combine(install, "START.MIF"), "map fixture");
+        var plan = ExploreSourcePlanner.Create(_directory, TestContext.Current.CancellationToken);
+        Assert.Equal(_directory, plan.SourcePath);
+        Assert.Equal(install, plan.AssetPath, ignoreCase: true);
+        Assert.Equal(install, plan.AnalysisPath, ignoreCase: true);
+        Assert.Equal(ExploreAssetSourceKind.Folder, plan.AssetKind);
+        Assert.Equal(AnalysisFileType.ClassicGameData, plan.AnalysisType);
+        Assert.Empty(plan.RecordCandidates);
+
+        await using var browse = BethesdaBrowseSource.Open(plan);
+        Assert.Equal(BethesdaGame.Arena, browse.Session.Profile?.Game);
+        Assert.Equal(install, browse.Session.SourcePath, ignoreCase: true);
+        Assert.True(browse.Session.FileSystem.Exists("START.MIF"));
+        Assert.False(browse.Session.FileSystem.Exists(childName + "/START.MIF"));
+        await using var world = ClassicWorldAdapters.TryOpen(browse.Session.Profile, browse.Session.SourcePath, 1);
+        Assert.NotNull(world);
+        Assert.True(world.OffersScenes);
+        Assert.Equal(install, world.InstallRoot, ignoreCase: true);
+        Assert.Equal("arena/mif/START.MIF", world.EntryForAsset("START.MIF"));
+    }
+
+    /// <summary>An exact install remains the selected game even if it contains another ARENA folder.</summary>
+    [Fact]
+    public void ArenaDirectRoot_IsNotRedirectedToItsChild()
+    {
+        WriteArenaMarkers(string.Empty);
+        WriteArenaMarkers("ARENA");
+        var plan = ExploreSourcePlanner.Create(_directory, TestContext.Current.CancellationToken);
+        Assert.Equal(_directory, plan.SourcePath);
+        Assert.Equal(_directory, plan.AssetPath);
+        Assert.Equal(_directory, plan.AnalysisPath);
+        Assert.Equal(AnalysisFileType.ClassicGameData, plan.AnalysisType);
+    }
+
+    /// <summary>A name alone, or an install in an arbitrary descendant, does not select a game.</summary>
+    [Theory]
+    [InlineData("ARENA", false)]
+    [InlineData("other", true)]
+    [InlineData("other/ARENA", true)]
+    public void ArenaWrapper_RequiresCompleteMarkersInTheImmediateNamedChild(string child, bool complete)
+    {
+        var install = WriteArenaMarkers(child);
+        if (!complete) File.Delete(Path.Combine(install, "TEMPLATE.DAT"));
+        var plan = ExploreSourcePlanner.Create(_directory, TestContext.Current.CancellationToken);
+        Assert.Equal(_directory, plan.AssetPath);
+        Assert.Null(plan.AnalysisPath);
+        Assert.Equal(AnalysisFileType.Unknown, plan.AnalysisType);
+    }
+
+    /// <summary>Plugins at either existing discovery location retain precedence and their explicit-choice requirement.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ArenaWrapper_DoesNotResolveAnAmbiguousPluginFolder(bool inData)
+    {
+        WriteArenaMarkers("ARENA");
+        var pluginDirectory = inData ? Directory.CreateDirectory(Path.Combine(_directory, "Data")).FullName : _directory;
+        File.WriteAllBytes(Path.Combine(pluginDirectory, "one.esm"), "TES4"u8.ToArray());
+        File.WriteAllBytes(Path.Combine(pluginDirectory, "two.esm"), "TES4"u8.ToArray());
+        var plan = ExploreSourcePlanner.Create(_directory, TestContext.Current.CancellationToken);
+        Assert.Equal(pluginDirectory, plan.AssetPath);
+        Assert.Equal(ExploreAssetSourceKind.DataDirectory, plan.AssetKind);
+        Assert.Equal(2, plan.RecordCandidates.Count);
+        Assert.Null(plan.AnalysisPath);
+    }
+
+    private string WriteArenaMarkers(string relativeDirectory)
+    {
+        var install = Directory.CreateDirectory(Path.Combine(_directory,
+            relativeDirectory.Replace('/', Path.DirectorySeparatorChar))).FullName;
+        // Identity probes use markers; the private mount tolerates an unreadable archive layer.
+        File.WriteAllBytes(Path.Combine(install, "GLOBAL.BSA"), [0x01]);
+        File.WriteAllBytes(Path.Combine(install, "TEMPLATE.DAT"), [0x02]);
+        return install;
     }
 
     private string WritePlugin(string name)

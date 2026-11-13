@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Collections.Immutable;
+using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
 using BethesdaMultitool.Core.Formats.Bsa.Index;
 using BethesdaMultitool.Core.Formats.Bsa.Models;
@@ -33,6 +34,9 @@ internal sealed class AssetSelectionSession : IDisposable
     private readonly Queue<AssetSelectionReceipt> _receipts = new();
     private readonly Dictionary<string, AssetSelectionReceipt> _last = new(StringComparer.OrdinalIgnoreCase);
     private readonly Revalidation _revalidation;
+    // A recent probe is immutable and reused inside its existing revalidation epoch. Weak keys
+    // retain neither expired probes nor their digests after the epoch/read invalidation releases them.
+    private readonly ConditionalWeakTable<AssetSelectionReceipt, string> _statIdentities = new();
     private long _sequence;
     private bool _disposed;
     private readonly ReaderWriterLockSlim _admission = new(LockRecursionPolicy.SupportsRecursion);
@@ -89,8 +93,19 @@ internal sealed class AssetSelectionSession : IDisposable
     /// </summary>
     internal string StatIdentity(string path, AssetProbeFreshness freshness = AssetProbeFreshness.Current)
     {
+        // Always probe first: expiry, finished reads and mount failures keep their existing semantics.
         var probe = Probe(path, freshness);
-        var text = Plan.Identity + "|" + probe.Status + "|" + string.Join(";", probe.Candidates) +
+        return freshness == AssetProbeFreshness.Recent
+            ? _statIdentities.GetValue(probe, ComputeStatIdentity)
+            : ComputeStatIdentity(probe);
+    }
+
+    /// <summary>Hashes the immutable observation using the established cache-key representation.</summary>
+    /// <param name="probe">The observation returned by this session's required freshness probe.</param>
+    /// <returns>The lowercase SHA-256 digest of its plan, status, candidates and attempts.</returns>
+    private static string ComputeStatIdentity(AssetSelectionReceipt probe)
+    {
+        var text = probe.PlanIdentity + "|" + probe.Status + "|" + string.Join(";", probe.Candidates) +
             "|" + string.Join(";", probe.Attempts);
         return Convert.ToHexStringLower(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(text)));
     }

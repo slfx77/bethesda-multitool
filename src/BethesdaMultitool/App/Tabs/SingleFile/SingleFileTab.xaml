@@ -803,7 +803,6 @@
 
                 <!--  Collapsed strip: shares the column with the panel content, only one is visible.  -->
                 <Border x:Name="WorldRightCollapsedStrip" Grid.Column="2"
-                        Margin="12,0,0,0"
                         Style="{StaticResource CollapsedPanelStripStyle}"
                         Visibility="Collapsed">
                   <Button x:Name="ExpandWorldPanelButton"
@@ -1271,7 +1270,6 @@
 
               <!--  Collapsed strip: shares the column with the controls panel, only one is visible.  -->
               <Border x:Name="NpcSideCollapsedStrip" Grid.Column="4"
-                      Margin="8,0,0,0"
                       Style="{StaticResource CollapsedPanelStripStyle}"
                       Visibility="Collapsed">
                 <Button x:Name="ExpandNpcSidePanelButton"
