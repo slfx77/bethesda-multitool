@@ -1,0 +1,63 @@
+{
+  "changed_callable": "SingleFileTab.AutoOpenRequestedViewAsync",
+  "defect": "Before: 3D mode copied the old 2D worldspace, then SelectAutoWorldspace changed only hidden 2D. Done log described hidden 2D selection, not active 3D.",
+  "after": "Resolve the existing 2D selection first. A mode transition uses the normal handoff; an already-selected 3D mode uses exactly the same CaptureViewFocus/ApplyViewFocus handoff explicitly. The retained-3D branch also calls RefreshExportBounds because EnsureActiveExteriorWorldspace suppresses the selection handler and TryBuildCellGrid does not refresh the export panel.",
+  "preserved": [
+    "Same substring matching and densest fallback; no new initial-worldspace resolver",
+    "Same source-generation cancellation check before UI publication; no new awaits",
+    "Same occupied-cell-bound camera clamping, sort, selection and worldspace identity via existing focus contract",
+    "Same EnsureActiveExteriorWorldspace equality guard; already-selected exterior performs no grid rebuild",
+    "No changes to mount, tree/check catalog, source leases, parsing, GPU settings, visibility/fidelity, or profiler",
+    "Non-3D startup retains existing selection behavior",
+    "Retained 3D refreshes visible export bounds/output-size after handoff, matching the normal mode-change and worldspace-selection routes."
+  ],
+  "cost": "Initial desired nondefault 3D selection may now build a second grid because it correctly reaches the target. This fixes routing, not default-grid duplication or measured startup latency. Existing equality guard prevents a repeat grid when requested world is already active.",
+  "tests": {
+    "new_tests": "None: one WinUI event-order correction; do not add a source-text assertion mirroring the implementation.",
+    "existing_regression_classes": [
+      "BethesdaMultitool.Tests.App.NpcStartupActorSelectionSourceContractTests",
+      "BethesdaMultitool.Tests.App.WorldMapCenteringTests"
+    ],
+    "pending_runtime_acceptance": "Use existing main-GUI startup comparison command with a requested worldspace different from initial index 0; verify active 3D worldspace/grid agrees with the requested world and hidden 2D/log. Also exercise retained 3D mode if source replacement startup is invoked. No runtime performed by this agent. For retained 3D, confirm the Export bounds/output-size readout follows the requested world."
+  },
+  "startup_cost_findings": {
+    "no_skip_flag": "Program Main --file/--asset-source both enter Explore OpenSourceAsync, whose BethesdaBrowseSource.Open completes full GameFileSystem mount + AssetTreeBuilder before records analysis. Existing CLI view flags do not bypass it.",
+    "remaining_costs": "Full VFS layer enumeration/logical AssetTree and AssetTreeSelection ownership remain required by current session contract. UI tree/gallery projection is deferred by bf042. Raw metadata is deferred by 7212. 056608 reuses true BA2 raw readers only across overlapping leases, not logical tree enumeration.",
+    "unproven_optimization": "No confirmed duplicate 3D grid in unchanged startup: index0 initial selection and index0 mode handoff can reuse the active world. The previous plan assumption of a later correct 3D requested-world switch was false. Early requested-worldspace support for BOTH controls would be a separate change and measurement obligation, not implemented here."
+  },
+  "recordedUtc": "2026-11-13T11:24:00.042801+00:00",
+  "baseCommit": "bf0429562244669c407039e3e98292946c6c272e",
+  "sharedCommit": "715bdc576c40f90524617fbcca4f513972b9a001",
+  "sourceFiles": [
+    {
+      "path": "src/BethesdaMultitool/App/Tabs/SingleFile/SingleFileTab.xaml.cs",
+      "base_sha256": "0bc1b1c71e2348f88822a2374ca37458f802015416602f86944aaa87d70e0ad5",
+      "staged_sha256": "99b7cb5493cdecee1aef505f1f058c2954243d689f4c066f0190efa08189c7b3"
+    }
+  ],
+  "validation": {
+    "status": "Windows/profiler build passed; GUI routing and startup timing remain open",
+    "analyzerProfile": "Fast",
+    "warnings": 3,
+    "errors": 0,
+    "elapsedSeconds": 277.22,
+    "inputsSha256": "fa7c5c06d6feaca35fe959dc11f00de62aff2ab9e26a02a6ac90f13bd20106b4",
+    "output": "C:\\dev\\Multitool\\Multitool.Shared\\TestOutput\\bmt-ui-regression-20261113\\integrated-qualification-startup-worldspace-r1-bmt",
+    "evidence": [
+      {
+        "path": "C:\\dev\\Multitool\\Multitool.Shared\\TestOutput\\bmt-ui-regression-20261113\\integrated-qualification-startup-worldspace-r1-bmt\\source-context.txt",
+        "sha256": "1ba222a233192e0d5228a967940ee029ad7d8b6eb839f45951148fe51466acc3"
+      },
+      {
+        "path": "C:\\dev\\Multitool\\Multitool.Shared\\TestOutput\\bmt-ui-regression-20261113\\integrated-qualification-startup-worldspace-r1-bmt\\BMT-windows-msbuild.log",
+        "sha256": "dae6b5daea190e9eb29e3b8d97f994a7e360816ab64da457964f35470b7df4c1"
+      },
+      {
+        "path": "C:\\dev\\Multitool\\Multitool.Shared\\TestOutput\\bmt-ui-regression-20261113\\integrated-qualification-startup-worldspace-r1-bmt\\BMT-windows-build.log",
+        "sha256": "4ed75f6f0f555ae85b9d9cfc236e4df2964594604c989073061356ed9f630506"
+      }
+    ],
+    "guards": "Existing integration runner passed source/inherited/locks and main/profiler output-copy checks before and after compilation. All frozen app files and locks rechecked before commit.",
+    "tests": "No unchanged tests repeated for this one GUI event-order correction; existing independent focus contracts retained. No interactive run or speedup claimed."
+  }
+}
