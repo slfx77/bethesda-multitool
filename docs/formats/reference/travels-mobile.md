@@ -51,8 +51,9 @@ another reference file (the table in CLAUDE.md lists them).
 
 - **`classic map export <JAR|folder> --world-entry oblivion-mobile/level/STEM -o <dir>`** (`8ceb7e939`) writes what the
   2D view draws, one pixel a screen pixel, as new files named after the id (`oblivion-mobile_level_STEM_*.png`):
-  `_floor.png` (every tile layer but the last), `_overlay.png` (the last, the live object layer), `_walls.png` (the
-  passability diamonds, diagnostic colors) and `_composed.png` (floor, then overlay over it, each at its own screen
+  `_floor.png` (every tile layer but the last, one whole layer after another), `_overlay.png` (the last, the live
+  object layer), `_walls.png` (the passability diamonds, diagnostic colors) and `_composed.png` (floor, then overlay
+  over it, each at its own screen
   origin as Explore > Maps places them; transparent where neither draws). Each printed line gives the picture's screen
   origin. A level without an atlas (l01_r of 2006-7-14 and China 2007-9-20) writes `_walls.png` only and says why; a
   1 x 1 room (l06_a, l06_b; l01_r of China 2007-9-10) has no floor and says so. An existing output refuses the export
@@ -66,6 +67,16 @@ another reference file (the table in CLAUDE.md lists them).
 - Measured (2026-11-12, an independent Python mirror): no sheet pixel of the three builds has partial alpha, so the
   composed picture's blend never mixes; the JAR and the Unpacked folder hold byte-identical read files on all three
   builds. Bucket B: OblivionMobileMapCommandRetailTests.
+- **The background is drawn one whole layer after another** (`92dccb534`; Read 2026-11-13 in the three javap listings):
+  the game pre-renders every tile layer but the last into an off-screen image filled first with one color, the
+  layer loop OUTERMOST and inside it the cells first coordinate outer, second inner, both ascending over the visible
+  window (English `b.b(Graphics)` offsets 57 to 334, China 2007-9-20 `e.l()` and 2007-9-10 `d.k()` offsets 56 to
+  332); `paint` draws that image and then the last layer cell by cell with the actors. BMT looped the layers inside
+  each cell until then, so a later cell's low wall covered an earlier cell's roof, torch or floor diamond on a
+  higher layer (sawtooth roof edges, notched wall feet, buried torches). The floor and composed pictures of a level
+  with two or more background layers (13, 13 and 14 levels) can change; measured for ten 2007-9-10 levels (396 to
+  88,497 pixels). Their sizes, origins, alpha and opaque counts cannot change. The fill color is not drawn (Open).
+  Bucket B: OblivionMobileDrawOrderRetailTests.
 
 ## Oblivion mobile: the China builds
 
