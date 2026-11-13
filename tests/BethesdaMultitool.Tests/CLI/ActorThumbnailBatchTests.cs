@@ -163,6 +163,69 @@ public sealed class ActorThumbnailBatchTests
     }
 
     [Fact]
+    public async Task PersistentReuseIsReportedSeparatelyFromRenderingAndExistingOutputs()
+    {
+        using var fixture = new Fixture();
+        Directory.CreateDirectory(fixture.Output);
+        await File.WriteAllTextAsync(fixture.Image(Npc(3, "C")), "existing", TestContext.Current.CancellationToken);
+        var producer = new RecordingProducer((actor, _) => actor.FormId == 1
+            ? ActorTileResult.FromPersistentCache(new DecodedImage(1, 1, new byte[] { 61, 73, 89, 255 }))
+            : Pixel());
+
+        var result = await fixture.Run(producer, [Npc(1, "A"), Npc(2, "B"), Npc(3, "C")]);
+
+        Assert.Equal((2, 1, 1, 0), (result.Written, result.PersistentCacheHits, result.Skipped, result.ExitCode));
+        Assert.Equal(new uint[] { 1, 2 }, producer.Visited);
+        var lines = File.ReadAllLines(result.ReportPath);
+        using var cached = JsonDocument.Parse(lines[1]);
+        using var rendered = JsonDocument.Parse(lines[2]);
+        using var skipped = JsonDocument.Parse(lines[3]);
+        using var summary = JsonDocument.Parse(lines[^1]);
+        Assert.Equal("written", cached.RootElement.GetProperty("status").GetString());
+        Assert.Equal("persistent-cache", cached.RootElement.GetProperty("pixelOrigin").GetString());
+        Assert.Equal("rendered", rendered.RootElement.GetProperty("pixelOrigin").GetString());
+        Assert.Equal("skipped-existing", skipped.RootElement.GetProperty("status").GetString());
+        Assert.Equal(JsonValueKind.Null, skipped.RootElement.GetProperty("pixelOrigin").ValueKind);
+        Assert.Equal(1, summary.RootElement.GetProperty("persistentCacheHits").GetInt32());
+        Assert.NotEqual(File.ReadAllBytes(fixture.Image(Npc(1, "A"))), File.ReadAllBytes(fixture.Image(Npc(2, "B"))));
+        Assert.Equal("existing", File.ReadAllText(fixture.Image(Npc(3, "C"))));
+    }
+
+    [Fact]
+    public async Task ForceOverwritesOutputWithVerifiedCachedPixels()
+    {
+        using var fixture = new Fixture();
+        Directory.CreateDirectory(fixture.Output);
+        var actor = Npc(1, "A");
+        await File.WriteAllTextAsync(fixture.Image(actor), "existing", TestContext.Current.CancellationToken);
+        var producer = new RecordingProducer((_, _) => ActorTileResult.FromPersistentCache(
+            new DecodedImage(1, 1, new byte[] { 61, 73, 89, 255 })));
+
+        var result = await fixture.Run(producer, [actor], force: true);
+
+        Assert.Equal((1, 1, 0, 0), (result.Written, result.PersistentCacheHits, result.Skipped, result.ExitCode));
+        Assert.Single(producer.Visited);
+        Assert.Equal(new byte[] { 137, 80, 78, 71, 13, 10, 26, 10 }, File.ReadAllBytes(fixture.Image(actor))[..8]);
+    }
+
+    [Fact]
+    public async Task FailedPublicationDoesNotCountCachedPixelsAsWritten()
+    {
+        using var fixture = new Fixture();
+        var actor = Npc(1, "A");
+        Directory.CreateDirectory(fixture.Image(actor));
+        var producer = new RecordingProducer((_, _) => ActorTileResult.FromPersistentCache(
+            new DecodedImage(1, 1, new byte[] { 61, 73, 89, 255 })));
+
+        var result = await fixture.Run(producer, [actor]);
+
+        Assert.Equal((0, 0, 1, 1), (result.Written, result.PersistentCacheHits, result.Failed, result.ExitCode));
+        using var failed = JsonDocument.Parse(File.ReadAllLines(result.ReportPath)[1]);
+        Assert.Equal("failed", failed.RootElement.GetProperty("status").GetString());
+        Assert.Equal(JsonValueKind.Null, failed.RootElement.GetProperty("pixelOrigin").ValueKind);
+    }
+
+    [Fact]
     public async Task CancellationDoesNotPublishTheCanceledActorAndReportsEarlierSuccess()
     {
         using var fixture = new Fixture();

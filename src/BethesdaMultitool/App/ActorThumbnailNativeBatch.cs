@@ -1,4 +1,5 @@
 using BethesdaMultitool.CLI.Rendering.Npc;
+using BethesdaMultitool.Core.AssetBrowse;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Thumbnails;
 
@@ -19,7 +20,7 @@ internal static class ActorThumbnailNativeBatch
         {
             await RetireAsync().ConfigureAwait(false);
             var source = await ActorThumbnailInstall.OpenAsync(options, cancellationToken).ConfigureAwait(false);
-            var owner = new Owner(source.Service, ActorThumbnailRecipe.ActorsTabFullNative(options.Size, 1));
+            var owner = new Owner(source.Service, ActorThumbnailRecipe.ActorsTabFullNative(options.Size, 1), source.Records);
             _retained = owner;
             try
             {
@@ -28,7 +29,7 @@ internal static class ActorThumbnailNativeBatch
             }
             finally
             {
-                // If native cleanup fails, retain both producer and source for the next invocation's exact retry.
+                // If native cleanup fails, retain producer, persistence and source for the next invocation's exact retry.
                 await RetireAsync().ConfigureAwait(false);
             }
         }
@@ -43,21 +44,28 @@ internal static class ActorThumbnailNativeBatch
             await producer.DisposeAsync().ConfigureAwait(false);
             owner.Producer = null;
         }
+        owner.Persistence?.Dispose();
+        owner.Persistence = null;
         owner.Service.Dispose();
         _retained = null;
     }
 
-    private sealed class Owner(NpcBrowserService service, ActorThumbnailRecipe recipe) : IActorTileProducer
+    private sealed class Owner(NpcBrowserService service, ActorThumbnailRecipe recipe, ActorRecordSources records) : IActorTileProducer
     {
         internal NpcBrowserService Service { get; } = service;
         internal NativeActorTileProducer? Producer { get; set; }
+        internal ActorTilePersistence? Persistence { get; set; }
         internal bool CanContinue { get; private set; } = true;
         public ActorThumbnailRecipe Recipe { get; } = recipe;
 
         public ActorTileResult Render(NpcListItem actor, CancellationToken cancellationToken)
         {
             if (!CanContinue) throw new InvalidOperationException("The native actor producer still has pending retirement.");
-            var producer = Producer ??= new NativeActorTileProducer(Service, Recipe);
+            cancellationToken.ThrowIfCancellationRequested();
+            // The source owner is already retained before optional storage or the native worker can be created.
+            var persistence = Persistence ??= ActorTilePersistence.Begin(records, Service.TileDependencyRefusal, Recipe,
+                ApplicationThumbnailStorage.Thumbnails, ApplicationThumbnailStorage.ActorTileManifests);
+            var producer = Producer ??= new NativeActorTileProducer(Service, Recipe, persistence);
             try { return producer.Render(actor, cancellationToken); }
             catch (Exception captureFailure)
             {

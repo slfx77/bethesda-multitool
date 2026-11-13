@@ -82,7 +82,7 @@ render npc <meshes-bsa> --esm <e> -o <dir>  # Actor sprites, the complete actor 
                                             #   "Exit codes for invalid options and missing inputs".
 ```
 
-## `generate-actor-thumbnails` (the foundation's command, `4fe01788f`)
+## `generate-actor-thumbnails`
 
 Its user page is `docs/actor-thumbnail-cli.md`. Read 2026-11-11 from `CLI/Commands/GenerateActorThumbnailsCommand.cs`,
 `CLI/Rendering/Npc/ActorThumbnailBatch.cs`, `ActorThumbnailInstall.cs` and `App/ActorThumbnailNativeBatch.cs`:
@@ -98,6 +98,11 @@ Its user page is `docs/actor-thumbnail-cli.md`. Read 2026-11-11 from `CLI/Comman
   (`NpcNativeCapturePolicy.ValidateSelection`); any other actor is reported `unsupported`.
 - ⚠ An existing file is skipped BEFORE anything is checked or drawn (`skipped-existing`): after a change to the
   drawing code or to the sources, a rerun keeps the old pictures unless `--force` is given.
+- The CLI uses the GUI's existing persistent cache, budget and Off setting. Written items report `pixelOrigin`
+  as `persistent-cache` or `rendered`; the summary's `persistentCacheHits` counts successful cached publications,
+  separately from skipped outputs. `--force` overwrites output but permits a verified cache hit. Reuse requires
+  matching complete recipes, source content/order, dependencies and canonical native profile; process overrides
+  and capture-profile fallbacks refuse persistence. Two fresh output directories distinguish reuse from skipping.
 - File name: `npc_` or `creature_`, the FormID as eight hex digits, `-`, then 16 hex digits of the SHA-256 of the
   ordered source paths (full paths, upper-cased on Windows), `.png`: the same actor from another install or load
   order gets another name. `--limit` cuts the selection (sorted by display name, then FormID) BEFORE skips, so it

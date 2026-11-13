@@ -4,6 +4,7 @@ using BethesdaMultitool.Core.AssetBrowse;
 using BethesdaMultitool.Core.Assets;
 using BethesdaMultitool.Core.Formats.Esm.Runtime;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Thumbnails;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.NpcAssembly;
 using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Semantic;
@@ -37,11 +38,23 @@ internal static class ActorThumbnailInstall
         return matches[0];
     }
 
+    /// <summary>States the exact requested record order before parsing, preserving explicit single-plugin load orders.</summary>
+    internal static ActorRecordSources CaptureRecordSources(string primary, string[]? loadOrder)
+    {
+        var explicitOrder = loadOrder is { Length: > 0 };
+        IReadOnlyList<string> paths = explicitOrder
+            ? LoadOrderOptions.ResolvePaths(primary, loadOrder!) : [Path.GetFullPath(primary)];
+        return ActorRecordSources.Capture(explicitOrder ? ActorThumbnailSourceKind.LoadOrder : ActorThumbnailSourceKind.Plugin,
+            paths);
+    }
+
     /// <summary>Prepares detached appearance data and owns archive leases exactly as the existing Actors service does.</summary>
-    internal static async Task<(NpcBrowserService Service, string Primary, IReadOnlyList<string> Sources)> OpenAsync(
+    internal static async Task<(NpcBrowserService Service, string Primary, IReadOnlyList<string> Sources,
+        ActorRecordSources Records)> OpenAsync(
         ActorThumbnailBatchOptions options, CancellationToken cancellationToken)
     {
         var primary = ResolvePrimary(options.Install, cancellationToken);
+        var records = CaptureRecordSources(primary, options.LoadOrder);
         var game = GameDetector.DetectFromFile(primary).Game;
         if (!NpcNativeCapturePolicy.ShouldUseNativeCapture(game, forceGpu: true))
             throw new NotSupportedException($"{game} does not have a qualified native actor assembly route. Supported games: Oblivion, Fallout 3, Fallout: New Vegas, and Skyrim.");
@@ -67,6 +80,6 @@ internal static class ActorThumbnailInstall
                 loaded.RawResult.FileSize, scan, scan.BigEndianRecords > 0, primary, assets,
                 cancellationToken: cancellationToken, selectedSources: originalSkyrim);
         }
-        return (service ?? throw new NotSupportedException("No actor mesh sources or appearance records are available in the selected installation."), primary, sources);
+        return (service ?? throw new NotSupportedException("No actor mesh sources or appearance records are available in the selected installation."), primary, sources, records);
     }
 }
