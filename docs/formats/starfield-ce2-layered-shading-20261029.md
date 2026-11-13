@@ -251,7 +251,9 @@ roots, 0 to 7 layers: 32, 39,743, 2,948, 1,990, 3,698, 17, 28, 2.
   or 3 is unresolved is counted apart from the presence buckets, a count the retail run has not yet reported).
 - `StarfieldLayerMergeRules` states sections 4 to 7 on the CPU in float32, one rounding per operation in the
   listing's order, FMad unfused; `starfield_layer_stack.hlsli` states them in HLSL (`precise` intermediates).
-  StarfieldLayerMergeRulesTests pins the CPU rules to the verifier's model, and a WARP test compares the two.
+  StarfieldLayerMergeRulesTests pins the CPU rules to the verifier's model, and a WARP test compares the two. One
+  statement departs from the listing: both write the reoriented blend's two normalizations as 1 / sqrt, two
+  roundings, where the program has one Rsqrt (`StarfieldLayerMergeRules.Rsqrt`, `SfReoriented`; section 18).
 - Drawn since SF-LAYERS Part B (`fbdc9b496`): section 15. The assumptions Part A listed here for Part B are replaced by
   what Part B reads (sections 12 to 14: the game's constants for absent textures, each layer's normal intensity) and
   by the approximations section 15 states (no detail mask, BMT's forward lighting, among them).
@@ -266,7 +268,8 @@ material database pin dffdfff8 with its own readers; its verdict is settled-in-p
 fact, each row with its label word for word; a PARTIAL row only in its confirmed part. Shader lines are in the
 verifier's listing of the GBUFFER 0x807 pixel program (`ps/LayeredMaterial_4_807.ll`); CME is CommonMaterialEntry. BMT
 draws by these rules since Part B (section 15). Category 6 draws StandardMaterial 0x806 (section 16), whose code
-matches 0x807's on 1,513 of 1,571 normalized lines; the listings here are 0x807's.
+matches 0x807's on 1,513 of 1,571 normalized lines; the listings here are 0x807's. Section 18 reads the same rules
+in 0x806 and in StandardMaterial's vertex program 947082cf, with their own line numbers.
 
 - **Coordinates.** Every layer, the base included, samples all its slots at u x h(s.x) + h(o.x) and v x h(s.y) + h(o.y):
   the layer's own stream, binary16 round to nearest even, FMad in float32, on TEXCOORD0.xy or .zw. Masks do the same
@@ -293,6 +296,10 @@ matches 0x807's on 1,513 of 1,571 normalized lines; the listings here are 0x807'
     `.mesh` file's second UV array, and a `.mesh` file or inline NIF geometry without one reads the default (0, 1).
     Measured: 1,610 Channel components in the whole database are DIFFs to Two, a count of components, not of drawn
     layers.
+  - Read in category 6's own programs (SF-VS-STANDARD, section 18): 0x806 switches layer 0 on +112 bit 0, layer i
+    on +112 bit i and the mask of blender slot c = i - 1 on +216 bit c, as above. Added: the detail mask has its own
+    switch, the CME +48 word (nonzero selects .zw). StandardMaterial's vertex program 947082cf fills .zw from the +8
+    stream exactly as 06abca93 does.
   - Near miss: one channel per material, refuted.
 - **Nothing authored.** Scale (1,1), offset (0,0), channel One, Wrap. Label: Read (descriptor init 0x14290CC35).
   - The init 0x14290CC35..0x14290CC51 writes desc +0 = 1.0, +4 = 1.0, +8 = 0, +0xC = 0, +0x10 = 0 (Wrap) and +0x14 = 0
@@ -721,15 +728,28 @@ every pixel; before-and-after pictures establish neither the game's look nor cor
 the program choice only for these seven one-part models, and the GUI views and their thumbnail cache were not part of
 the run. Before `2feedf974` those three drew no stack (the Route bullet below). Nothing here is parity with the game:
 the light, the samplers and the cases below are BMT's, and the six choices it follows were BMT's own recommendations
-when it was built; the owner asked that each be read from the game. Section 16 reads what the game does for each:
-8.1 a (choice 1), 8.8 (choice 5) and 8.10 (choice 7) match the game; 8.6 (choice 4) draws the core list, so plants and
-body skin are not drawn yet; 8.9 (choice 6) keeps the base layer where the game reads white paint, and 8.4 (choice 3)
-refuses where the game samples the mesh's second UV set or the constant (0, 1): both are stated differences from the
-game until a follow-up package lands.
+when it was built; the owner asked that each be read from the game. Section 16 reads what the game does for each: 8.1 a
+(choice 1), 8.8 (choice 5) and 8.10 (choice 7) match the game; 8.6 (choice 4) draws the core list, so body skin is not
+drawn, and plants are held back because the game moves their vertices (Read: wind, positions only; section 17) and BMT
+draws them still. Since `69fc14d0c` (SF-LAYERS part-b2) 8.9 (choice 6) and 8.4 (choice 3) follow the game's reads: a
+mesh without vertex colors draws its stack with white paint, and a layer or mask on channel Two of a mesh without the
+second UV set samples the game's constant (0, 1); a mesh that has the set still keeps the base layer, because BMT does
+not carry the set yet (a stated difference, section 16). In the integrator's five paired windowless render model
+captures at 1920 x 1920, from a build before the change and the integration candidate committed as `69fc14d0c` (Measured
+with the same d2_compare.py under the thresholds the package stated before any run;
+docs/complexity/starfield-layer-defaults-review-20261113.json), a wall whose stack weighs its masks by the vertex color
+on a mesh without colors changed by at least 8 steps on every covered pixel (share 1.0; its log line went from
+`no-vertex-colors:` to `drew 3 layers`), a pilot seat, three of whose materials put a layer on channel Two, changed by
+at least 3 steps on 0.030 of its covered pixels and stayed within one step on 0.970 (their lines went from `uv-channel:`
+to `drew 3 layers` with the note that channel Two reads the game's default (0, 1)), and the three controls were
+pixel-identical with unchanged coverage: a floor whose stack was drawn before and after, a single-layer wire, and a
+console whose mesh has the second UV set (its line went from `uv-channel:` to `uv-second-set:`, still the base layer).
+The pictures show that the two rules reach the picture in these models from the command line; they establish neither the
+game's look nor the GUI views and their thumbnails, and no game capture was compared.
 
 - **Route.** At extraction, `StarfieldBlenderParameterMap.TryBuild` (Core/Formats/Nif/Materials) turns Part A's stack
   (section 11) into a draw for every `.mat` whose authored stack has two or more layers, or refuses it with a reason;
-  the draw or the refusal travels with the submesh through the decoded-mesh cache (version 107) to the world view's
+  the draw or the refusal travels with the submesh through the decoded-mesh cache (version 108) to the world view's
   `ReferenceRenderer12` and the viewer's `BethesdaViewerStaticRenderer12`. Each drawn stack gets one 448-byte record per
   frame (`StarfieldLayerStackRecordTable`, root slot 13, `t11`), which the Starfield diffuse-lit pixel shader evaluates
   (`starfield_layer_stack_draw.hlsli` over Part A's merge). GLB and Blender exports and the CPU sprite routes keep
@@ -757,20 +777,31 @@ game until a follow-up package lands.
   DX10 header) and color constants are decoded to linear, mixed and tinted in linear light, and re-encoded for BMT's
   gamma-encoded scene before the light (B23; that the game views a loaded DDS in its own format is Inferred, section
   12). The alpha test stays layer 0's opacity at the raw UV0. The z of the merged normal is rebuilt as in section 7 and
-  lit by BMT's forward light (AtmosphereLight).
+  lit by BMT's forward light (AtmosphereLight). Since `69fc14d0c` (part-b2), a layer or mask on channel Two of a mesh
+  without the second UV set samples the game's constant (0, 1) through its own transform: its coordinate is (h(o.x),
+  h(s.y) + h(o.y)) for the whole draw, with zero derivatives (layer flags bit 10, blender word bit 5;
+  `SfStackCoordinate` in the include's evaluation half, its CPU mirror `StarfieldBlenderParameterMap.LayerCoordinate`).
+  The stack's UV transform is `precise` (multiply, then add), which can move a channel-One coordinate by one unit in the
+  last place where the earlier code was fused. A mesh without colors draws its stack with white paint (1, 1, 1, 1) from
+  the vertex buffer, as the game's default buffer reads (section 16): a paint-weighed mixer then has k = m and h = 1,
+  PositionContrast covers fully for P below 1 (0.974 to 0.99999 at P = 1 exactly), and the vertex tint of white is
+  1.000129 (0x3F800439, the decode BMT already applies).
 - **What keeps today's look**, each with the first failed check as its reason, written once per material to the GUI log
   and counted in the Diagnostics tab (`starfield-layer-stacks` for the world view, `starfield-layer-stacks-viewer` for
-  Model Tools, Assets and tiles): an unresolved stack or Part A's `layer-gap:`, `blend-mode-unknown:`, `uv-channel:` (a
-  layer or mask on channel Two; owner choice 3, where the game samples the mesh's second UV set, or the constant (0, 1)
-  on a mesh without one: a stated difference, section 16) or `malformed:` issues; `no-blender:`; `one-layer:` (the game
-  counts one layer with a material and draws its single-layer program: 0x10A and 0x6727); `layer-slots:`;
-  `shader-model:` (every model but 2LayerStandard, 3LayerStandard and 4LayerStandard on the Deferred route, owner choice
-  4: VegetationStandard2Layer and BodySkin2Layer included, which BMT does not draw yet; the game draws plants with
-  LayeredMaterial's pixel programs and body skin with its translucency rows, section 16); `uv-animation:` and
-  `uv-base:`; `address-mirror:`; `character-combine:` (a texture swap, O7 above); `vertex-colors:`; `no-vertex-colors:`
-  (a mixer or tint that reads the vertex color on a mesh without one, owner choice 6, where the game reads white paint
-  (1, 1, 1, 1): a stated difference, section 16); `budget:` (the descriptor reserve of one eighth or local video memory
-  above 80% of the budget; BMT policy). Single-layer materials are unchanged.
+  Model Tools, Assets and tiles): an unresolved stack or Part A's `layer-gap:`, `blend-mode-unknown:` or `malformed:`
+  issues (Part A still raises `uv-channel:` for every slot; since `69fc14d0c` the check below decides from the drawn
+  layers and masks alone); `no-blender:`; `one-layer:` (the game counts one layer with a material and draws its
+  single-layer program: 0x10A and 0x6727); `layer-slots:`; `shader-model:` (every model but 2LayerStandard,
+  3LayerStandard and 4LayerStandard on the Deferred route, owner choice 4: VegetationStandard2Layer `is held back: the
+  game moves its vertices (Inferred: wind sway) and BMT draws them still`, though its pixel programs are
+  LayeredMaterial's; every other model, BodySkin2Layer among them (the game draws body skin with its translucency rows),
+  `is not a model BMT draws through the layered merge`; section 16); `uv-animation:` and `uv-base:`; `uv-channel:` (a
+  drawn layer or mask on channel Zero or Three, whose source is not read; 0 retail roots) and `uv-second-set:` (a drawn
+  layer or mask on channel Two of a mesh that has the second UV set, which BMT does not carry yet; a mesh without it
+  reads the game's default (0, 1), above); `address-mirror:`; `character-combine:` (a texture swap, O7 above);
+  `vertex-colors:` (a COLOR stream that does not hold 4 bytes for every vertex; since `69fc14d0c` a mesh with no COLOR
+  stream draws white paint); `budget:` (the descriptor reserve of one eighth or local video memory above 80% of the
+  budget; BMT policy). Single-layer materials are unchanged.
 - **Fallback.** In Model Tools and Explore > Assets, a stack candidate draws its base layer as before while its textures
   load; in the world view (Explore > Maps) the reference appears once its base and stack textures are all ready, as it
   waits for its base textures today. In heatmap and mirror frames and in the opt-in static packet, a stack candidate
@@ -793,14 +824,41 @@ game until a follow-up package lands.
   re-encoded and lit unclamped, though an Additive merge or a LinearLight or Multiply intensity above 1 can leave 0 to 1
   (the game's G-buffer target, its format and any clamp are not read: Open). The merge BMT evaluates is
   LayeredMaterial's (0x807, sections 4 to 7); the game draws these models with StandardMaterial 0x806, the same merge
-  code with a layer cap of 4, which BMT's count applies (section 16); the bit-exact run was not repeated on 0x806. Owner
-  choices 3 and 6 (8.4, 8.9) differ from the game as stated above.
-- **Retail figures** (the database side; meshes not read): 5,545 of the 8,756 multi-layer roots draw (checked; BMT's
-  Bucket-B test StarfieldBlenderParameterMapRetailTests is a third count and pins it), first refusals `malformed:` and
-  Part A's issues 840, B1 b 46, `shader-model:` 2,318, `uv-animation:` 2, `address-mirror:` 5, `character-combine:`
-  0; VegetationStandard2Layer 98 and BodySkin2Layer 21 held back (checked); 18 drawn stacks name no color (checked, from
-  the material files); some black is visible on 41 (one program); at most 1,331 have a mixer that reads the vertex
-  color, so the meshes decide how many `no-vertex-colors:` keeps (checked over the 5,666 of the five-model rule).
+  code with a layer cap of 4, which BMT's count applies (section 16); the bit-exact run, repeated on 0x806 in section
+  18, matches the albedo; the reoriented normal differs in the last bits. Since `69fc14d0c` owner choices 3 and 6 (8.4,
+  8.9) follow the game for drawn stacks, except on a mesh that has the second UV set (`uv-second-set:`: BMT does not
+  carry the set yet). Still BMT's: a single-layer material and a drawn stack's own fallback treat a missing COLOR stream
+  as no tint, where the game reads white paint there too (its single-layer program 0x04000806 shares the layer-0 code,
+  so a vertex Lerp tint draws white in the game, Inferred; on the material side 189 roots with fewer than 2 layer slots
+  and 30 with 2 or more take their base tint from the vertex color, 0 of them drawn stacks; not bound to meshes); a head
+  or body on the game's morph path (its zero creator) is drawn white like any other `.mesh`, since BMT does not tell it
+  apart; a base layer on channel Two samples (0, 1) in the stack while the cut-out test keeps its raw UV0 (which
+  coordinate the game's alpha test reads there is Open; 0 retail roots); at the constant coordinate BMT's anisotropic
+  samplers (mip bias 0) blend the texels around that point, and the game's sampler state there is not read.
+- **Stated approximations against StandardMaterial** (section 18; Emulated in float32, one rounding per operation).
+  0x806 merges as 0x807 bit for bit for 2 to 4 layers, and given the game's texels, masks, COLOR and coordinates, the
+  albedo BMT's merge computes equals 0x806's on every stack run. Not the normal: BMT writes the reoriented blend's
+  normalizations as 1 / sqrt, two roundings, where 0x806 has one Rsqrt, so the merged normal's xy moves by 1 to 2 units
+  in the last place on 4 of the 10 stacks (`SfReoriented` in `starfield_layer_stack.hlsli`, its CPU statement
+  `StarfieldLayerMergeRules.Rsqrt`). The vertex color reaches BMT through the R8G8B8A8_UNorm input
+  (`GpuMeshBufferFactory12.InputElements`), b / 255 (Inferred), where the game multiplies by float32(1/255): 126 of 256
+  byte values are 1 unit in the last place apart, which reached the merge exit on 15 of 256 bytes with a paint-weighed
+  Linear blender and on none in the PositionContrast stack run at byte 120. BMT applies no sample bias where 0x806 takes
+  the fixed register c135.z (its contents not read); the mip level the game samples a channel-Two constant coordinate at
+  is Inferred (mip 0), and since `69fc14d0c` BMT samples that coordinate through its own anisotropic samplers on a mesh
+  without the second UV set (the bullet above).
+- **Retail figures** (the database side; meshes not read): 5,795 of the 8,756 multi-layer roots draw on a mesh without
+  the second UV set and 5,545 on a mesh with it (one program, the part-b2 design's `d_counts.py` over the census reader;
+  BMT's Bucket-B test StarfieldBlenderParameterMapRetailTests is the second count and pins both; the 5,545 equals Part
+  B's checked figure); first refusals `malformed:` 132, B1 b 46, `shader-model:` 2,776 (VegetationStandard2Layer 98 held
+  back and 12 category-6 roots off the core list among them; BodySkin2Layer has 21 multi-layer roots), `uv-animation:`
+  2, `uv-second-set:` 0 or 250, `uv-channel:` 0, `address-mirror:` 5, `character-combine:` 0. 1,335 drawn stacks
+  (1,331 on a mesh with the second set; 4 of the 1,335 also use channel Two) have a mixer that reads the vertex color
+  and draw with white paint on a mesh without colors (one program; at Part B the 1,331 kept the base layer there); 250
+  have a drawn layer or mask on channel Two (245 a layer, 17 a mask) and draw on a mesh without the set.
+  Of Part B's 5,545, 18 name no color (checked, from the material files) and some black is visible on 41 (one
+  program); neither figure was recounted over the 250 that part-b2 adds. Which models carry these materials is not
+  counted (no NIF binding census).
 - **Tests.** Default suite: StarfieldBlenderParameterMapTests (the parameter map, the count, the refusals, the
   constants, the UV rule and the linear merge, with their near misses), StarfieldLayerStackRecordTableTests and
   StarfieldLayerStackRecordLayoutTests (the record and the stack-or-fallback choice), StarfieldLayerStackBudgetTests,
@@ -810,9 +868,16 @@ game until a follow-up package lands.
   StarfieldMaterialNormalRouteTests (new, six cases: the real producer, decoder, normal policy and family gate on the
   asset and the world route, the Windows-only fact builder mirrored with seven of its fields fixed at the viewer's and
   the cache's values), StarfieldMaterialNormalBindingSourceContractTests (the viewer's three fact lines) and
-  AssetModelThumbnailPersistenceTests (the `starfield-layer-stack/v2` tile marker). Opt-in: the shader compile
-  (`RUN_SHADER_COMPILE_TESTS=1`) and a WARP run of the shader against the CPU rules (`RUN_GPU_TESTS=1`); Bucket B
-  StarfieldBlenderParameterMapRetailTests on the database of section 10.
+  AssetModelThumbnailPersistenceTests (the `starfield-layer-stack/v2` tile marker, and since `69fc14d0c` the read answer
+  string in the identity). Since `69fc14d0c` (part-b2) also: StarfieldLayerMergeRulesTests (white and zero paint, the
+  tint of white), new StarfieldBlenderParameterMapTests cases (paint readers without a COLOR stream, channel Two with
+  and without the second set, `LayerCoordinate`, plants held back, the read answer string),
+  StarfieldLayerStackRecordTableTests and StarfieldLayerStackRecordLayoutTests (the two channel-Two bits),
+  ReferenceDecodedMeshDiskCache12Tests (the channel-Two bytes, version 108), StarfieldMeshFileTests (the mesh's
+  second-set fact), RenderableSubmeshClonerTests and NifNeutralFidelityCensusTests. Opt-in: the shader compile
+  (`RUN_SHADER_COMPILE_TESTS=1`) and a WARP run of the shader against the CPU rules (`RUN_GPU_TESTS=1`; since
+  `69fc14d0c` also `SfStackCoordinate` bit for bit); Bucket B StarfieldBlenderParameterMapRetailTests on the database of
+  section 10 (since `69fc14d0c` two runs, a mesh without and with the second UV set).
 
 ## 16. The six owner choices and the program of category 6, read in the game (Read, Emulated, Measured, Inferred)
 
@@ -970,9 +1035,9 @@ independently written programs agree, "one program" that one program made the co
   - Near misses: "type 2 is the second set" (+0x20 is read first and gets 2), "colors are type 14" (+0x30 gets 4) and "a
     zero-length stream replaces the default" (nothing is registered): all refuted.
 - **The defaults as sampled.** The vertex program decodes a UV word as (f16 of the low half, f16 of the high half) and a
-  color word as bytes 2, 1, 0, 3 over 255 (BGRA in memory). So under 0x14292DB00 an absent second set is (0, 1) for
-  every vertex and an absent color white (1, 1, 1, 1); under 0x14292F0B0, (0, 0) and (0, 0, 0, 0). No fallback to the
-  first set and no refusal. Label: CONFIRMED (Read, Emulated).
+  color word as bytes 2, 1, 0, 3, each times float32(1/255) (BGRA in memory). So under 0x14292DB00 an absent second
+  set is (0, 1) for every vertex and an absent color white (1, 1, 1, 1); under 0x14292F0B0, (0, 0) and (0, 0, 0, 0).
+  No fallback to the first set and no refusal. Label: CONFIRMED (Read, Emulated).
   - Read, VS 06abca93 (LayeredMaterial 0x807 and 0x20000807 share it): record words +4, +8 and +12; the second UV is
     f16(word & 0xFFFF), f16(word >> 16) (listing lines 435-437; the first likewise, 423-425); through the loop phis
     TEXCOORD0 (signature id 0) = (UV1.u, UV1.v, UV2.u, UV2.v) (stores 1019-1022). COLOR (signature id 4) takes bits
@@ -983,10 +1048,13 @@ independently written programs agree, "one program" that one program made the co
     dwords, so only vertex index 65535 would read past them. Measured: the largest vertex count in any retail `.mesh` is
     65,080.
   - Near misses: halves swapped would give (1, 0); RGBA byte order would take R from bits 0-7. The listing refutes both.
-  - Not read: the decode in StandardMaterial's vertex program 947082cf, which category 6 (the models BMT draws) uses;
-    both verifiers listed 06abca93 only. The default buffers are bound per geometry on the CPU (Read), whatever the
+  - Read and Emulated in section 18 (SF-VS-STANDARD): StandardMaterial's vertex program 947082cf, which category 6
+    (the models BMT draws) uses, decodes the second set and the color as 06abca93 does (identical dataflow) and gives
+    (0, 1) and white on these buffers. The default buffers are bound per geometry on the CPU (Read), whatever the
     program.
-- **What the defaults do to a stack.** Label: Emulated; the constant coordinate's mip Inferred.
+- **What the defaults do to a stack.** Label: Emulated; the constant coordinate's mip Inferred. Section 18 runs
+  channel Two, white paint with PositionContrast and the vertex tint on 0x806, and the tints and channel Two on
+  0x04000806: they hold (zero paint on a mixer and the 0x14292F0B0 coordinate were not rerun).
   - Channel Two on a mesh without the set: each layer or mask on channel Two samples one texel for the whole draw, at (0
     x h(s.x) + h(o.x), 1 x h(s.y) + h(o.y)) under 0x14292DB00 and at (h(o.x), h(o.y)) under 0x14292F0B0, with zero
     derivatives, so mip 0 (Inferred from the constant coordinate).
@@ -1023,14 +1091,17 @@ independently written programs agree, "one program" that one program made the co
   - Measured (dxc listings, normalized lines in order): 0x806 matches 0x807 on 1,513 of 1,571 / 1,545 lines. The
     differences: the layer loop caps at UMin(.., 4), not 5; the layer bias register is a fixed c135, not 135 + 7k; two
     resource bindings are dropped; the output tail differs. Section 13's count rule already cuts category 6 to 4 layers.
+    Section 18 runs the bias and reads the tail: the bias register changes only SampleBias arguments (the mip level),
+    and the tail is 0x807's -2.0 albedo scale (CME +160) and its +136 bit-9 normal flip, both absent from 0x806.
   - Measured (the single layer; checked: the SF-MESH-STREAMS investigator and verifier agree): 0x04000806 (411
     normalized lines) lies in 0x806 in order, 411 of 411, as 0x20000807 (437) lies in 0x807, 437 of 437. 0x04000806
     against 0x20000807: 381 lines in common; the hunks are two bindings, the bias register (fixed c135 against 135 + 7 x
     cb0.y), a 29-line normal-transform block that sits elsewhere in LayeredMaterial and a 47-line tail. The layer-0
     sampling, UV and tint code is common, so section 13's single-layer statements about layer 0 hold for 0x04000806 (the
     SF-PARTB-SIX verifier's own normalizer: 382 of 438 / 412).
-  - Not repeated: the bit-exact interpreter runs of sections 4 to 7 were made on 0x807 and LayeredMaterial's other
-    merges, not on 0x806.
+  - Repeated in section 18 (SF-VS-STANDARD, Emulated): 0x806 against 0x807 on ten stacks of 2 to 4 layers, every
+    paired statement, the merge exit and all three targets equal bit for bit; 0x04000806 against 0x20000807 on five
+    runs, equal. The runs of sections 4 to 7 themselves were made on 0x807 and LayeredMaterial's other merges.
   - Near misses: "category 6 draws LayeredMaterial 0x807 / 0x20000807" (SF-E4) is refuted by the type-6 dispatch;
     "StandardMaterial has no single-layer row" (the SF-PARTB-SIX investigator) is refuted: 0x04000806 exists and is
     chosen for a count of 1; "category 6's single layer has its own layer-0 code" is refuted by the 411 of 411.
@@ -1101,26 +1172,33 @@ vertex count, all entries are version 2 and none fails to parse:
   needs each BSGeometry's `.mat` id and `.mesh` names from the NIFs). Its 8,772 differs from BMT's 8,756 (section 10) by
   the count rule; the cause is not traced.
 
-**BMT at `fbdc9b496` against the game.** The owner answer string is
-`8.1a=root;8.4=refuse;8.6=core;8.8=inherit;8.9=keep;8.10=draw`; no code changed for these reads, and two code comments
-name 0x806. Nothing here is parity with the game or an owner's approval:
+**BMT against the game, at `fbdc9b496` and since `69fc14d0c` (SF-LAYERS part-b2).** The owner answer string was
+`8.1a=root;8.4=refuse;8.6=core;8.8=inherit;8.9=keep;8.10=draw` at `fbdc9b496` and is
+`8.1a=root;8.4=default01;8.6=core;8.8=inherit;8.9=white;8.10=draw` since `69fc14d0c`; at `fbdc9b496` no code changed for
+these reads, and two code comments name 0x806. Nothing here is parity with the game or an owner's approval:
 
-| Choice (owner call) | BMT at `fbdc9b496` | The game | Against the game |
-| --- | --- | --- | --- |
-| 1 (8.1 a) | unset blender fields take the code root's values | the same: the database's roots 2..7 are the code roots | matches |
-| 3 (8.4) | a layer or mask on channel Two keeps the base layer (`uv-channel:`) | samples the mesh's second UV array (stream type 3), or the constant (0, 1) where the mesh has none | a stated difference |
-| 4 (8.6) | the core list: 2/3/4LayerStandard draw; VegetationStandard2Layer and BodySkin2Layer keep the base layer (`shader-model:`) | category 6 draws StandardMaterial (the same merge, cap 4); plants draw LayeredMaterial's pixel programs; body skin its translucency rows, cap 6 | the core list draws; plants and body skin are not drawn yet |
-| 5 (8.8) | an unset replacement component takes the inherited, else the root's value | the same: inherited from the nearest ancestor, else the root table | matches |
-| 6 (8.9) | a mixer or tint that reads the vertex color keeps the base layer on a mesh without colors (`no-vertex-colors:`) | white paint (1, 1, 1, 1) for every `.mesh` and inline geometry | a stated difference |
-| 7 (8.10) | drawn as its stack, with the game's constants | built and drawn; draw-side culling Open | matches |
+| Choice (owner call) | BMT at `fbdc9b496` | BMT since `69fc14d0c` | The game | Against the game |
+| --- | --- | --- | --- | --- |
+| 1 (8.1 a) | unset blender fields take the code root's values | unchanged | the same: the database's roots 2..7 are the code roots | matches |
+| 3 (8.4) | a layer or mask on channel Two keeps the base layer (`uv-channel:`) | a drawn layer or mask on channel Two of a mesh without the second UV set samples the constant (0, 1); a mesh with the set keeps the base layer (`uv-second-set:`); channel Zero or Three keeps it (`uv-channel:`, 0 retail roots) | samples the mesh's second UV array (stream type 3, TEXCOORD0.zw), or the constant (0, 1) where the mesh has none | matches on a mesh without the set; a stated difference on a mesh with it, until BMT carries the set |
+| 4 (8.6) | the core list: 2/3/4LayerStandard draw; VegetationStandard2Layer and BodySkin2Layer keep the base layer (`shader-model:`) | the core list; VegetationStandard2Layer is held back because BMT does not draw its vertex displacement; BodySkin2Layer and every other model are not models BMT draws through the layered merge (`shader-model:`) | category 6 draws StandardMaterial (the same merge, cap 4); plants draw LayeredMaterial's pixel programs, and their vertex program adds a wind displacement of the position only (section 17); body skin its translucency rows, cap 6 | the core list draws; plants and body skin are not drawn |
+| 5 (8.8) | an unset replacement component takes the inherited, else the root's value | unchanged | the same: inherited from the nearest ancestor, else the root table | matches |
+| 6 (8.9) | a mixer or tint that reads the vertex color keeps the base layer on a mesh without colors (`no-vertex-colors:`) | the stack draws with white paint (1, 1, 1, 1) from the vertex buffer; the refusal is gone | white paint (1, 1, 1, 1) for every `.mesh` and inline geometry | matches for drawn stacks; single-layer materials and a stack's own fallback still read no tint there (section 15) |
+| 7 (8.10) | drawn as its stack, with the game's constants | unchanged | built and drawn; draw-side culling Open | matches |
 
 - BMT evaluates LayeredMaterial's merge (sections 4 to 7) for the core list; the game's StandardMaterial merge is the
-  same code with a cap of 4, which BMT's count (section 13: min(L, B + 1, 4)) applies; the bit-exact run was not
-  repeated on 0x806 (section 15's stated approximations).
+  same code with a cap of 4, which BMT's count (section 13: min(L, B + 1, 4)) applies; the bit-exact run was repeated on
+  0x806 in section 18: the albedo matches on every stack run, and the reoriented normal's xy differs by 1 to 2 units in
+  the last place on 4 of the 10 (section 15's stated approximations).
 - The notes `defaults:`, `replacement-default:` and `defaults-only-layer:` (section 15) name what is now Read: O3 and
   the inherit reading.
-- No follow-up package is committed: 8.4 and 8.9 are stated differences from the game, and plants
-  and body skin are not drawn.
+- Since `69fc14d0c`: the decode BMT follows for the defaults (the second set in TEXCOORD0.zw, the color bytes each times
+  float32(1/255)) was read in LayeredMaterial's 06abca93 (above) and, on November 13, in StandardMaterial's own
+  947082cf, which category 6 uses (SF-VS-STANDARD, section 18: the same dataflow, no scale, offset or flip on the second
+  set, (0, 1) and white on the default buffers). The second set is not carried to the vertex buffer yet; plants are held
+  back because BMT does not draw their vertex side (section 17); key bit 25 and the per-object switch to technique 13
+  (MeshInstancePatch) are read in section 17: no plant sets bit 25 (0 of 98), and the switch is found written only on
+  the landscape grass, dynamic LOD block and star map surface paths, which BMT's single-model routes do not draw.
 
 **Open after the two reads:**
 
@@ -1139,7 +1217,8 @@ name 0x806. Nothing here is parity with the game or an owner's approval:
      [0x1461FA280] (RVA 0x61FA280), MaterialDB's root id at S + 0x608, the component database at S + 0x90, its B-tree at
      +0x268 and the persistent-id map at [DB] + 0x418.
   8. The decode of StandardMaterial's vertex program 947082cf (category 6), and a bit-exact run of 0x806 and 0x04000806:
-     the listings and runs of sections 4 to 7 and of the defaults above are LayeredMaterial's.
+     Read and Emulated in section 18 (the same decode as 06abca93; 0x806 equals 0x807 for 2 to 4 layers, 0x04000806
+     equals 0x20000807 on five runs). What stays open is section 18's items 17 to 22.
 
 ## 17. Plants: wind, key bit 25 and technique 13, read in the game (Read, Emulated, Measured, Inferred)
 
@@ -1375,3 +1454,142 @@ programs), `w16_cdb_census.txt` (the counts and the 98 dbIDs), `w03_table148.txt
 and `w06_tab148_funcs.txt` (the per-object writers), `w08_vs_lm_veg.txt`, `w15_*.txt` and `w18_*.txt` (the program
 diffs), `w19_ps_806_plant.txt` (the plant pixel program against 0x806), `w11_color_unpack.txt` (the color decode) and
 the dxc listings under `verify/shaders/`, all in `verify/`.
+
+## 18. StandardMaterial's vertex decode and the category-6 merge, read in the game (Read, Emulated, Measured)
+
+Lane SF-VS-STANDARD (2026-11-13) read what sections 12 and 16 took from LayeredMaterial's listings for category 6
+(section 16's Open item 8): how StandardMaterial's vertex program decodes the second UV set and the vertex color,
+which bits of the category-6 pixel programs pick the second set, and whether 0x806 merges as 0x807 does. An
+investigator and an independent verifier, whose corrections win: what is written here is the verifier's final table,
+a correction stated as the corrected value. Both read statically with their own scripts: a walk of the shader package
+of section 1 (the verifier's: the one stored entry, 236 techniques, the walk tiling to 4 bytes of the end), dxc
+listings (Windows Kits 10.0.26100, dxcompiler 1.9.2602.17) and each its own float32 interpreter of the listing text
+(the verifier's semantics: one rounding per operation, FMad unfused, a dot product as rounded products summed left
+to right, Rsqrt one rounding, derivatives 0, textures functions of their heap index and coordinates). No executable
+was opened. BMT's code was read as committed before this read: `starfield_layer_stack.hlsli` as added in
+`575b80b96`, `starfield_layer_stack_draw.hlsli`, `StarfieldLayerMergeRules` and `StarfieldBlenderParameterMap` as
+last changed in `fbdc9b496`, `GpuMeshBufferFactory12` in `ba5035b83`. The verdict is settled-in-part: every row is
+settled but BMT's normals, which is corrected. Receipts: `TestOutput/re-wave-20261029-newgen/SF-VS-STANDARD/`
+(`re/`, `verify/`, `verify/VERDICT.md`). Listing lines are the verifier's (they match the investigator's):
+947082cf's for the vertex side, 0x806's (56180cec) for the pixel side, unless named. CME is CommonMaterialEntry.
+
+- **The programs.** 947082cf (12,664 B) is the only vertex program of 0x806 and 0x04000806: both stage-0 rows are
+  program 5 of StandardMaterial's 20 (27 stage-0 rows; 23 stage-4 rows over 20 programs), no hull, domain or compute
+  row exists for either id, and they are the only StandardMaterial rows with low bits 0x806. Pixel programs 56180cec
+  (0x806) and 0e220651 (0x04000806); 06abca93 serves six LayeredMaterial ids. Label: Measured (the verifier's walk;
+  the investigator's agrees). That category 6 asks for these two ids is section 16's read (0x1429E1790), not re-read
+  here. Near miss: a separate count-1 vertex program, refuted by the one program index and hash.
+- **Stream addressing** (Read). The only input is SV_VertexID. MeshBlock (52 B) words +4 (the first UV), +8 (the
+  second) and +12 (the color) address heap[(w & 0x3FFF) | 0x8000] at byte ((w >> 6) & 0xFFFF00) + 4 (vid & 0xFFFF)
+  (lines 11, 232-234, 922-930, 937-944, 951-958), as section 16 read in 06abca93. Added: the record index is
+  WaveReadLaneFirst of SDrawParams[cb0[0].x + (vid >> 16)].word0 (233-240, 916). The type names come from type
+  annotations: Inferred names, Read uses.
+- **The second UV set** (Read, Emulated). TEXCOORD0.zw = (f16 of the low half, f16 of the high half) of the +8 word,
+  with no scale, offset or flip (lines 948-950, through the phis to the stores 1005-1006); .xy is the +4 word the
+  same way (934-936, stores 1003-1004). Emulated: the word 0x3E003400 gives zw = (0x3E800000, 0x3FC00000) = (0.25,
+  1.5). Near miss: swapped halves would give (1.5, 0.25), refuted.
+- **The vertex color** (Read, Emulated, Measured). COLOR0 = bytes 2, 1, 0, 3 (bits 16-23, 8-15, 0-7, 24-31), each
+  MULTIPLIED (`fmul fast`) by float32(1/255) = 0x3B808081, which the listing spells as the double 0x3F70101020000000
+  (lines 962-975, stores 1016-1019): LayeredMaterial's form, not the Vegetation program's division (section 17's
+  color decode). The probe word 0x80402010 gives (0x40, 0x20, 0x10, 0x80) x float32(1/255). Over the 256 byte values
+  947082cf equals b x float32(1/255) on all 256 and correctly rounded b / 255 on 130; the other 126 are 1 unit in the
+  last place apart; bytes 0, 1, 64, 128 and 255 agree, and 255 gives exactly 1.0 (0x3F800000).
+- **The same decode as 06abca93** (Read, Emulated). The dataflow trees of all eight outputs (TEXCOORD0.xyzw and
+  COLOR0.xyzw) are identical in 947082cf and 06abca93; 06abca93's block under bit 26 (its lines 784-811 and the f16
+  pairs at 804-968) reaches no UV or color output (that it scales positions is Inferred). The verifier's correction:
+  the decode slices do not match line for line in order (36 of 47 / 52: 06abca93 hoists its record loads), so the
+  proof is the dataflow, not a line match. The whole programs match on 638 of 763 / 747 normalized lines in order
+  (15 hunks: the decode moved into a third wave loop, the uint output, and the bit-26 block). The uint is TEXCOORD2
+  in 947082cf and 0x806's pixel input, TEXCOORD1 in 06abca93 and 0x807's: each pair links to its own program.
+- **The defaults** (Emulated: whole-program runs of 947082cf, 06abca93 and 50bce251). On 0x14292DB00's buffers
+  (section 16) TEXCOORD0.zw = (0x00000000, 0x3F800000), that is (0, 1), and COLOR0 = 0x3F800000 four times, white; on
+  0x14292F0B0's every output is 0. TEXCOORD0.xy is unaffected (0x3C003800 gives (0.5, 1.0)).
+- **Channel Two in the category-6 pixel programs** (Read; Emulated for the mask and for 0x04000806). A set bit selects
+  .zw (u from the pair {x, z}, v from {y, w}): layer 0 on CME +112 bit 0 (lines 379-396); layer i on +112 bit i, its
+  words at +168 + 8i (765-786); the mask of blender slot c = i - 1 on +216 bit c, its words at +240 + 8c (668-693,
+  the sample at 708). Added to sections 12 and 13: the detail mask has its own switch, the CME +48 word (nonzero
+  selects .zw; lines 287-288, 332-342), beside its present word +32 (282-283, 331), its index +36 (337, 354) and its
+  transform words +40 and +44 (284-286, 344-353); it is a plain Sample through s14 (357), not a SampleBias.
+  0x04000806 has layer 0 only, on +112 bit 0. Emulated: a slot-1 mask on channel Two of a mesh without the set
+  samples at (0.125, 3.25) = (0 x 2 + 0.125, 1 x 3 + 0.25), and 0x04000806's layer 0 at (0.25, 3.5). Near miss: the
+  mask bit keyed by the layer i, refuted (line 668 shifts +216 by i - 1, line 765 shifts +112 by i).
+- **The vertex color in 0x806** (Read, Emulated). It enters only the vertex tint (section 7's polynomial with the same
+  constants, then the alpha as stored), the detail product (flags & 3 == 3) and the selector
+  UMin((+212 >> 2(i - 1)) & 3, 3) (lines 443-475, 507, 720-723, 735-738, 844-876, 909); the weights are section 5's:
+  k = vc[sel] x m under flag bit 0, else m, and PositionContrast's h = vc[sel], else 0.5, with m2 from m. A whole run
+  under white paint gives the tint's rgb 0x3F800439 for layer 0 and layer i, alpha 0x3F800000; PositionContrast (P
+  0.45, C 0.7) gives h = 1.0 and f = 1.0 exactly, and paint 0.5 gives f bit-equal to the unflagged h = 0.5. 0x04000806
+  under white paint: a Lerp tint 0x3F800439, a Multiply tint the texel x 1.000129; under zero paint the texel and 0.
+  So section 16's "What the defaults do to a stack" holds for both category-6 programs where it was run.
+- **0x806 against 0x807** (Emulated with the verifier's interpreter; Read for the differences). On ten stacks of 2 to
+  4 layers (two layers of PositionContrast with and without the paint flag, under white, 0.5 and byte-120 paint, with a
+  vertex tint; three layers with a mask or a layer on channel Two, with and without the set; four layers of Linear
+  with the reoriented normal, Additive and LinearLight under white and colored paint, and of CharacterCombine, Skin
+  and a reoriented PositionContrast), every paired value statement, the merge exit (0x806 lines 1854-1861, 0x807
+  1883-1890) and SV_Target0 to 2 are equal bit for bit (657 to 868 statements a stack). The control, a count word of
+  5 that the CPU never writes, differs (409 of 786 equal) through the cap: UMin(.., 4) at 0x806's lines 306 and 618
+  against UMin(.., 5) at 0x807's 331 and 647. The bias register (0x806's fixed c135.z at 369; 0x807's
+  c(135 + 7 cb(space5)[0].y).z at 394-399) differs only in SampleBias arguments: with camera index 1, 0x807's take
+  row 142 (0.75 in the run) while 0x806's stay at row 135 (0.25), the mip level only, never merge arithmetic. 0x807's
+  tail is Read: CME +160 == -2.0 multiplies the albedo by cb(space2)[1].z (1979-1993), and +136 bit 9 makes the
+  normal's z -|z| (1994-2016); 0x806 has neither. 0x04000806 against 0x20000807, value by value on five runs (both
+  tints, zero paint, channel Two, colored paint with a normal intensity of 0.7): every paired statement and all three
+  targets equal. Near miss: "0x806 merges differently from 0x807", refuted; the count-5 control shows that the rig
+  sees a difference.
+  - Kept out of every run: the detail mask (0x806 lines 282-368 and 715-730) and the constant Multiply tint's color
+    space (485-500 and 886-902, applied at 513 and 915): a later read (item 20).
+- **BMT against 0x806** (Read, Emulated: a float32 model of `starfield_layer_stack.hlsli` and
+  `starfield_layer_stack_draw.hlsli`, fed the game's texels, masks and COLOR0; the verdict's row is PARTIAL: the albedo
+  CONFIRMED, the normals refuted).
+  - The albedo BMT's merge computes equals 0x806's on every stack when the model is given the coordinates and the
+    paint the game reads: a mesh without colors run with white paint, a channel-Two mask without the set at (0, 1).
+  - ⚠ The reoriented normal: BMT writes 1.0 / sqrt(x), two roundings (`SfReoriented`, `starfield_layer_stack.hlsli`
+    lines 128 and 135; its CPU statement `StarfieldLayerMergeRules.Rsqrt`, `Div(1f, MathF.Sqrt(x))`), where 0x806 and
+    0x807 use one dx.op Rsqrt (0x806 lines 1182, 1196, 1240, 1254, 1316, 1330). The normal's xy differs by 1 to 2
+    units in the last place on 4 of the 10 stacks (S1: 0xBEC9E076 0xBDB1B518 in the game, 0xBEC9E078 0xBDB1B519 in
+    BMT; S4: 0x3EC76448 0x3F0207FF against 0x3EC76449 0x3F020801); a stack without a reoriented blend shows none,
+    and S2b, S3c, S4b and S4c, which have one, show none either. Modelled with one rounding, BMT equals 0x806 on
+    all ten. The two forms differ on 46,130 of 200,000 random float32 inputs (23.07%). On a device both are
+    approximations (item 17).
+  - ⚠ The vertex color: BMT's is the R8G8B8A8_UNorm input (`GpuMeshBufferFactory12.InputElements`), modelled as b /
+    255 (Inferred: the format is declared, no conversion text was read), where the game multiplies by float32(1/255).
+    How far the 1-unit gap reaches depends on the stack: not at all in a PositionContrast stack under byte-120 paint,
+    whose window gives f = 0; with a paint-weighed Linear blender a b / 255 model differs at the merge exit on 15 of
+    256 bytes, and fed the game's COLOR0 on none.
+  - BMT follows 0x807 only where it cannot matter: its cap of 5 (`starfield_layer_stack.hlsli` lines 17 and 331,
+    `starfield_layer_stack_draw.hlsli` line 222) is unreachable, because BMT's count for category 6 is
+    min(L, B + 1, 4) (`StarfieldBlenderParameterMap`, line 233); with a count of 5 BMT's exit is 0x807's, with 4
+    0x806's. Its header cites 0x807. BMT applies no sample bias and has neither of 0x807's tail statements, so there
+    it matches 0x806 by omission.
+  - At `fbdc9b496`, the code this read compared, BMT did not take the game's defaults: a mixer or tint that reads the
+    vertex color on a mesh without a COLOR stream kept the base layer (`no-vertex-colors:`), and a layer or mask on
+    channel Two kept it whether or not the mesh has the set (`uv-channel:`), where the game reads white paint and
+    samples .zw, or (0, 1) without the set (sections 15 and 16). Since `69fc14d0c` (SF-LAYERS part-b2) BMT draws white
+    paint on a mesh without colors and samples (0, 1) for channel Two on a mesh without the set; on a mesh that has the
+    set it still keeps the base layer (`uv-second-set:`). It draws no detail mask (section 15).
+
+**Open after this read** (the verifier's list, numbered on from section 17's):
+
+  17. Device-level last bits: the game's statements are `fast` (a driver may contract them and approximate the divide
+      and Rsqrt) and BMT's `precise`, and Rsqrt and sqrt-then-divide are both hardware approximations (as item 15 for
+      the sway). Every bit-exact statement of this section holds under one rounding per operation, FMad unfused.
+  18. BMT's R8G8B8A8_UNorm vertex-color conversion, modelled as correctly rounded b / 255 (Inferred): it decides
+      whether the 126 one-unit bytes show on a device.
+  19. The mip level of a channel-Two constant coordinate (mip 0, Inferred in section 16) and the sample bias: BMT
+      applies none; the game takes c135.z in 0x806, or the per-view row in 0x807; the register contents are not read.
+  20. The detail mask (0x806 lines 282-368 and 715-730) and the constant Multiply tint's color space (485-500 and
+      886-902, applied at 513 and 915), kept out of every run: a later read.
+  21. For category-6 objects on the MeshInstancePatch route (technique 13): section 17 names the programs
+      (0x2000080D and 0x4000080D; pixel f4e467a9 and 44d3aee0, vertex 0b0cf1f7 and 932b16f7) and item 13 asks for
+      their pixel equality; how 0b0cf1f7 and 932b16f7 decode the second UV set and the color was not read.
+  22. The CPU choice of 0x806 and 0x04000806 for category 6 (section 16, 0x1429E1790) was not re-read in this lane.
+
+**Evidence** (under `TestOutput/re-wave-20261029-newgen/SF-VS-STANDARD/`): the investigator's
+`re/REPORT-from-journal.md`, its scripts w01 to w09 with their outputs and its listings under `re/shaders/`; the
+verifier's `verify/VERDICT.md` and `verify/REPORT-from-journal.md`, `v01_pkg.txt` (the package walk and the program
+index), `v02_lldiff.txt` (the line diffs), `v03_interp.py` (the interpreter), `v04_vs_tree.txt` (the dataflow trees),
+`v05_vs_emu.txt` (the vertex runs and the byte sweep), `v06_ps_runs.txt` (0x806 against 0x807 and the BMT model),
+`v07_debug_s3c.py`, `v08_extra.txt` (white paint, 0x04000806 and the bias), `v09_paint_sweep.txt` (the 15 of 256),
+`v10_single_vs_807.txt` (0x04000806 against 0x20000807) and the dxc listings under `verify/shaders/`
+(`SM_vs_806.ll`, `SM_ps_806.ll`, `SM_ps_4000806.ll`, `LM_vs_807.ll`, `LM_ps_807.ll`, `LM_ps_20000807.ll`,
+`VG_vs_20000808.ll`), all in `verify/`.
