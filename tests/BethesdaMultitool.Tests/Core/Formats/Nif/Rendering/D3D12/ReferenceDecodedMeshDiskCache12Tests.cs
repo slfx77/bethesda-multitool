@@ -155,6 +155,8 @@ public sealed class ReferenceDecodedMeshDiskCache12Tests
         // (SF-LAYERS Part B).
         // v107: Fallout 4 BSMeshLODTriShape draws every step, Fallout4.exe's level 3 (FO4-MESHLOD). The assertion names
         // no exact value, so a later bump does not break it.
+        // v108: Starfield layer stacks follow the game reads: white paint, UV channel Two, new refusal texts
+        // (SF-LAYERS part-b2).
         Assert.True(ReferenceDecodedMeshDiskCache12.DecoderVersion >= 107);
         Assert.Null(loaded.Fallout4Lighting);
         Assert.Null(loaded.StarfieldLayers);
@@ -728,7 +730,7 @@ public sealed class ReferenceDecodedMeshDiskCache12Tests
 
         // The refused stack: no record, its text.
         Assert.Null(loaded[1].StarfieldLayers);
-        Assert.Equal("no-vertex-colors: test", loaded[1].StarfieldLayerRefusal);
+        Assert.Equal("uv-second-set: test", loaded[1].StarfieldLayerRefusal);
 
         // The same record under vertex Multiply.
         AssertStarfieldLayerStackEqual(draw, loaded[2].StarfieldLayers);
@@ -736,6 +738,41 @@ public sealed class ReferenceDecodedMeshDiskCache12Tests
             new StarfieldMaterialColorRenderState(StarfieldMaterialColorRenderMode.VertexMultiply, Vector4.Zero),
             loaded[2].StarfieldMaterialColor);
         Assert.Null(loaded[2].StarfieldLayerRefusal);
+    }
+
+    /// <summary>
+    ///     SF-LAYERS part-b2 test 13: a draw whose layer 2 and blender 0 sample UV channel Two round-trips with both
+    ///     flags set and every other element's clear (one byte each, closing the layer and the blender, v108). Near
+    ///     misses: a cache that dropped the byte on both sides reads the flags back false (the per-element asserts),
+    ///     and the same draw with both flags false is not equal to what was read. Layer 2 is chosen so the expected
+    ///     [false, false, true] matches no other bool of the fixture's layers (review D1): a writer that filled the
+    ///     byte from Clamp or TintFromVertex ([false, true, false]) or TintLerp ([true, false, true]) fails, as a
+    ///     blender byte filled from Clamp ([false, true]) does.
+    /// </summary>
+    [Fact]
+    public void StoreAndTryLoad_RoundTripsTheChannelTwoFlags()
+    {
+        using var tempDir = new TempDirectory();
+        var cache = new ReferenceDecodedMeshDiskCache12(tempDir.Path);
+        var metadata = CreateMetadata(64, 1000);
+        var plain = CreateStarfieldThreeLayerDraw();
+        var layers = plain.Layers.ToArray();
+        layers[2] = layers[2] with { SamplesSecondUv = true };
+        var blenders = plain.Blenders.ToArray();
+        blenders[0] = blenders[0] with { SamplesSecondUv = true };
+        var draw = plain with { Layers = layers, Blenders = blenders };
+
+        cache.Store(metadata, null, "cdb-layer-stack", CreateStarfieldLayerStackPayload(draw));
+
+        Assert.True(cache.TryLoad(metadata, null, "cdb-layer-stack", out var entry));
+        var loaded = Assert.IsType<ReferenceDecodedMeshPayload12>(entry.Mesh).Submeshes;
+        AssertStarfieldLayerStackEqual(draw, loaded[0].StarfieldLayers);
+        var read = Assert.IsType<StarfieldLayerStackDraw>(loaded[0].StarfieldLayers);
+        Assert.Equal(new[] { false, false, true }, read.Layers.Select(layer => layer.SamplesSecondUv).ToArray());
+        Assert.Equal(new[] { true, false }, read.Blenders.Select(blender => blender.SamplesSecondUv).ToArray());
+        Assert.NotEqual(plain.Layers[2], read.Layers[2]);
+        Assert.NotEqual(plain.Blenders[0], read.Blenders[0]);
+        AssertStarfieldLayerStackEqual(draw, loaded[2].StarfieldLayers);
     }
 
     /// <summary>
@@ -1090,6 +1127,7 @@ public sealed class ReferenceDecodedMeshDiskCache12Tests
     [InlineData(104)] // Per-slot block fallbacks and no Fallout 4 lighting constant (FO4-MATERIALS).
     [InlineData(105)] // No Starfield layer-stack record or refusal, the policy stream on stack candidates (SF-LAYERS B).
     [InlineData(106)] // Fallout 4 near-only mesh LOD pieces dropped and the box-copy rule applied (FO4-MESHLOD).
+    [InlineData(107)] // Refusals the game reads otherwise; no channel-Two byte (SF-LAYERS part-b2).
     public void TryLoad_PredecessorEntryReturnsMissAndDeletesFile(int staleDecoderVersion)
     {
         using var tempDir = new TempDirectory();
@@ -1306,7 +1344,7 @@ public sealed class ReferenceDecodedMeshDiskCache12Tests
         return new ReferenceDecodedMeshPayload12(
         [
             stack,
-            source with { StarfieldLayerRefusal = "no-vertex-colors: test" },
+            source with { StarfieldLayerRefusal = "uv-second-set: test" },
             stack with
             {
                 StarfieldMaterialColor = new StarfieldMaterialColorRenderState(
@@ -1345,6 +1383,7 @@ public sealed class ReferenceDecodedMeshDiskCache12Tests
             Assert.Equal(e.Clamp, a.Clamp);
             Assert.Equal(e.ColorConstant, a.ColorConstant);
             Assert.Equal(e.NormalConstant, a.NormalConstant);
+            Assert.Equal(e.SamplesSecondUv, a.SamplesSecondUv);
             // A member added to the record later and left out of the cache fails here.
             Assert.Equal(e, a);
         }
@@ -1367,6 +1406,7 @@ public sealed class ReferenceDecodedMeshDiskCache12Tests
             Assert.Equal(e.MaskConstant, a.MaskConstant);
             Assert.Equal(e.UvTransform, a.UvTransform);
             Assert.Equal(e.Clamp, a.Clamp);
+            Assert.Equal(e.SamplesSecondUv, a.SamplesSecondUv);
             Assert.Equal(e, a);
         }
 

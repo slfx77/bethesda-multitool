@@ -133,6 +133,12 @@ internal struct StarfieldLayerStackRecordGpu
     /// <summary>Layer flags bit 9: the sampled color file is stored sRGB (B23); never set with bit 7.</summary>
     internal const uint LayerColorStoredSrgb = 1u << 9;
 
+    /// <summary>
+    ///     Layer flags bit 10: the layer samples UV channel Two (part-b2). On a mesh without the second set the shader
+    ///     reads the game's default (0, 1) through the layer's transform.
+    /// </summary>
+    internal const uint LayerSamplesSecondUv = 1u << 10;
+
     /// <summary>Blender word bits 0..1: the vertex channel (Red 0 .. Alpha 3).</summary>
     internal const uint BlenderVertexChannelMask = 3u;
 
@@ -144,6 +150,12 @@ internal struct StarfieldLayerStackRecordGpu
 
     /// <summary>Blender word bit 4: the sampled mask file is stored sRGB (B23); never set with bit 3.</summary>
     internal const uint BlenderMaskStoredSrgb = 1u << 4;
+
+    /// <summary>
+    ///     Blender word bit 5: the mask samples UV channel Two (part-b2). On a mesh without the second set the shader
+    ///     reads the game's default (0, 1) through the mask's transform.
+    /// </summary>
+    internal const uint BlenderSamplesSecondUv = 1u << 5;
 
     /// <summary>n, the drawn count (0 for the zero record).</summary>
     public uint Count;

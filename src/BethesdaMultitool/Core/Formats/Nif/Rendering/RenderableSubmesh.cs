@@ -108,6 +108,13 @@ internal sealed class RenderableSubmesh
     public byte[]? StarfieldMeshVertexColors { get; set; }
 
     /// <summary>
+    ///     SF-LAYERS part-b2 (B1 u): true when the external .mesh holds a second UV array
+    ///     (<c>StarfieldMeshFile.Uvs2</c> not null). Read only by the layer-stack decision at extraction; never
+    ///     persisted (the draw holds what it decided).
+    /// </summary>
+    public bool StarfieldMeshHasSecondUvSet { get; set; }
+
+    /// <summary>
     ///     SF-LAYERS Part B: the Starfield CE2 layer stack decided once at extraction (B1), set only for a Starfield
     ///     <c>.mat</c> whose stack has at least two authored layers (Part A's <c>Layers.Count</c>). Either the
     ///     draw (with the raw .mesh COLOR and the base-layer fallback state of B17) or the first refusal's text, in

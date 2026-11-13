@@ -241,8 +241,9 @@ internal static class ReferenceSubmeshDecoder12
     }
 
     /// <summary>
-    ///     B13's white stream for a drawn stack whose .mesh has no COLOR stream: 4 bytes of 0xFF a vertex, so the
-    ///     fallback reads a defined, neutral color.
+    ///     B13's white stream for a drawn stack whose .mesh has no COLOR stream: 4 bytes of 0xFF a vertex, the game's
+    ///     default COLOR0 (white, exactly 1.0 a channel), which every drawn layer and mixer reads as its paint (8.9,
+    ///     Read: SF-MESH-STREAMS, SF-VS-STANDARD).
     /// </summary>
     private static byte[] WhiteVertexColors(int vertexCount)
     {

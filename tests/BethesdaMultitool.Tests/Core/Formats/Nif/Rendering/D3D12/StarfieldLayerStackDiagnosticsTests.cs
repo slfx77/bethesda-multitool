@@ -20,9 +20,11 @@ public sealed class StarfieldLayerStackDiagnosticsTests
 
     private const string DefaultsNote = "defaults: root binding Inferred (O3)";
     private const string PastCountNote = "past-count: layers 2..2 not drawn (the game's cut, Read)";
-    private const string ShaderModelRefusal = "shader-model: VegetationStandard2Layer is not one of the six models";
+    private const string ShaderModelRefusal =
+        "shader-model: Eye1Layer is not a model BMT draws through the layered merge";
     private const string BudgetRefusal = "budget: 6152 of 49152 descriptors free, 7000 of 8192 MB";
-    private const string VertexRefusal = "no-vertex-colors: blender 0 reads the vertex color and the mesh has none";
+    private const string VertexRefusal =
+        "uv-second-set: layer 1 samples the mesh's second UV set, which BMT does not carry yet";
 
     private const string NoDrawRefusal =
         "no-draw: the material resolves no color in any slot (today's skip, kept); refused first: " + VertexRefusal;

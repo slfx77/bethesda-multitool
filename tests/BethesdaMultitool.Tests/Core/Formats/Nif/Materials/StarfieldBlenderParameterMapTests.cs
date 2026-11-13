@@ -1,5 +1,6 @@
 using System.Numerics;
 using BethesdaMultitool.Core.Formats.Nif.Materials;
+using BethesdaMultitool.Core.Formats.Nif.Rendering;
 using Xunit;
 using static BethesdaMultitool.Tests.Core.Formats.Nif.Materials.StarfieldCdbFixture;
 
@@ -10,7 +11,8 @@ namespace BethesdaMultitool.Tests.Core.Formats.Nif.Materials;
 ///     root's values, the gap descriptor, the game's drawn count (SF-E4), eligibility (B1), the constants of SF-E3 and
 ///     the CPU mirrors of the shader's tint and color-space arithmetic. Stacks are built directly (one helper, whose
 ///     MaterialLayerSlotMask defaults to every authored layer, RESOLUTIONS U14) or, where the value comes from the
-///     database, through <see cref="StarfieldCdbFixture" />. The owner choices are the recommended, provisional answers.
+///     database, through <see cref="StarfieldCdbFixture" />. The owner choices are the answers read in Starfield.exe
+///     November 12 (part-b2), plants held back.
 /// </summary>
 public sealed class StarfieldBlenderParameterMapTests
 {
@@ -21,8 +23,20 @@ public sealed class StarfieldBlenderParameterMapTests
         "defaults-only-layer: layer 1 has no color, normal or mask of its own and its mixer takes the root values " +
         "(a template's empty layer; black over the albedo)";
 
-    /// <summary>A mesh with raw UVs, no base loop and a complete COLOR stream: every database-side check decides.</summary>
-    private static readonly StarfieldLayerStackBaseFacts Raw = new(false, false, true, true);
+    /// <summary>The note a draw with a layer or mask on UV channel Two carries once (part-b2, 8.4).</summary>
+    private const string SecondUvNote =
+        "uv-second-set: no second UV set on the mesh; channel Two reads the game's default (0, 1) (Read)";
+
+    /// <summary>
+    ///     A mesh with raw UVs, no base loop, a complete or absent COLOR stream (an absent one draws white paint,
+    ///     part-b2) and no second UV set (channel Two reads the game's default (0, 1), part-b2): every database-side
+    ///     check decides.
+    /// </summary>
+    private static readonly StarfieldLayerStackBaseFacts Raw = new(
+        MeshUvTransformed: false,
+        BaseUvAnimated: false,
+        HasCompleteOrNoVertexColors: true,
+        HasSecondUvSet: false);
 
     /// <summary>
     ///     Test 1 (SF-E2a row 7): all 64 combinations of ParamBool 0, 3, 4, 1, 2, 6 give bits 0..5 in that order. Near
@@ -324,27 +338,15 @@ public sealed class StarfieldBlenderParameterMapTests
     /// <summary>
     ///     Test 13 (B1): one fixture per reason, each refused with its reason's prefix, with the admitted near misses the
     ///     design names. The enabled replacement mask with R 0x80 and B 0x40 is admitted with its constant, and no
-    ///     reason starts with <c>mask-replacement:</c> (B1 i retired). Six fixtures fail two checks each and pin the
-    ///     order (c's model before its route, b before c, c before d, d before e, f before g, g before h); swapping any
-    ///     pair changes the exact text.
+    ///     reason starts with <c>mask-replacement:</c> (B1 i retired) and none with <c>no-vertex-colors:</c> (B1 h
+    ///     deleted, part-b2: test 3). Five fixtures fail two checks each and pin the order (c's model before its route,
+    ///     b before c, c before d, d before e, f before g); swapping any pair changes the exact text. B1 u (channel
+    ///     Two, Zero and Three) and its order (d before u, u before e, u before g) are part-b2 test 4.
     /// </summary>
     [Fact]
     public void Eligibility_RefusesWithItsReason()
     {
         // a. Part A's issues and an unresolved stack.
-        var twoChannel = WithLayer(
-            Stack(2),
-            1,
-            Layer(1) with
-            {
-                Uv = StarfieldMaterialUvStream.Identity with { Channel = StarfieldMaterialUvChannel.Two }
-            }) with
-        {
-            Issues = ["uv-channel: layer 1 samples UV channel index 2 (CE2's One is index 1)"]
-        };
-        Assert.Equal(
-            "uv-channel: layer 1 samples UV channel index 2 (CE2's One is index 1)",
-            Refusal(twoChannel));
         var unresolvedFloat = Stack(2, [Blender(0) with { Floats = [null, null, null, null, null] }]) with
         {
             IsResolved = false,
@@ -370,14 +372,13 @@ public sealed class StarfieldBlenderParameterMapTests
             Refusal(Stack(3, shaderModel: "3LayerStandard", materialLayerSlotMask: 0b101)),
             StringComparison.Ordinal);
 
-        // c. The model, then the route (RESOLUTIONS U5).
+        // c. The model, then the route (RESOLUTIONS U5); plants held back for their vertex side (part-b2 test 8).
         var eye = Refusal(Stack(2, shaderModel: "Eye1Layer"));
         Assert.StartsWith("shader-model:", eye, StringComparison.Ordinal);
-        Assert.Contains("is not one of the six models", eye, StringComparison.Ordinal);
-        Assert.StartsWith(
-            "shader-model:",
-            Refusal(Stack(2, shaderModel: "VegetationStandard2Layer")),
-            StringComparison.Ordinal);
+        Assert.Contains("is not a model BMT draws through the layered merge", eye, StringComparison.Ordinal);
+        Assert.Equal(
+            "shader-model: VegetationStandard2Layer is held back: the game moves its vertices (Inferred: wind sway) and BMT draws them still",
+            Refusal(Stack(2, shaderModel: "VegetationStandard2Layer")));
         Draw(Stack(2, shaderModel: "2LayerStandard"));
         Assert.Equal(
             "shader-model: 2LayerStandard is on the Effect route; only its Deferred draw is read",
@@ -466,39 +467,10 @@ public sealed class StarfieldBlenderParameterMapTests
             Refusal(Stack(2), Raw with { HasCompleteOrNoVertexColors = false }),
             StringComparison.Ordinal);
 
-        // h. A vertex-flag blender on a mesh without COLOR; bool 5 false or a stream admits it.
-        var noColors = Raw with { HasVertexColorStream = false };
-        var vertexFlag = Stack(2, [Blender(0) with { Bools = [null, null, null, null, null, true, null, null] }]);
-        Assert.StartsWith("no-vertex-colors:", Refusal(vertexFlag, noColors), StringComparison.Ordinal);
-        Draw(Stack(2, [Blender(0) with { Bools = [null, null, null, null, null, false, null, null] }]), noColors);
-        Draw(vertexFlag);
-
-        // h counts the gap descriptor (flags bit 0, B5) and a drawn layer tinted by the vertex color; with the stream
-        // both draw.
-        var gapStack = Stack(3, [null, Blender(1)]);
+        // The order a to g: each fixture fails two checks and is refused by the earlier one. The held-back plant on
+        // the Effect route keeps the model's text (the model before the route).
         Assert.Equal(
-            "no-vertex-colors: descriptor 0 weights its mask by the vertex color and the mesh has no COLOR stream",
-            Refusal(gapStack, noColors));
-        Draw(gapStack);
-        var vertexTintedLayer = WithLayer(
-            Stack(2),
-            1,
-            Layer(1) with
-            {
-                Tint = new StarfieldMaterialColorPolicy(
-                    true,
-                    true,
-                    StarfieldMaterialColorOverrideMode.Lerp,
-                    new Vector4(1f, 1f, 1f, 0f))
-            });
-        Assert.Equal(
-            "no-vertex-colors: layer 1 takes its tint from the vertex color and the mesh has no COLOR stream",
-            Refusal(vertexTintedLayer, noColors));
-        Draw(vertexTintedLayer);
-
-        // The order a to h: each fixture fails two checks and is refused by the earlier one.
-        Assert.Equal(
-            "shader-model: VegetationStandard2Layer is not one of the six models the game is read to draw through its layered program (category 6); its program is not read",
+            "shader-model: VegetationStandard2Layer is held back: the game moves its vertices (Inferred: wind sway) and BMT draws them still",
             Refusal(Stack(2, shaderModel: "VegetationStandard2Layer") with
             {
                 ShaderRoute = StarfieldMaterialShaderRoute.Effect
@@ -526,11 +498,6 @@ public sealed class StarfieldBlenderParameterMapTests
             "character-combine: descriptor 0 swaps the layer's textures (channel bits 63)",
             Refusal(Stack(2, [combine]), Raw with { HasCompleteOrNoVertexColors = false }));
 
-        // g before h: both facts are set apart here so that h would refuse too (a truncated stream and no stream).
-        Assert.Equal(
-            "vertex-colors: the mesh COLOR stream does not hold 4 bytes for every vertex",
-            Refusal(vertexFlag, noColors with { HasCompleteOrNoVertexColors = false }));
-
         // The retired B1 i: a replacement mask whose R and B differ draws, its mask reading R.
         var replacementMask = Stack(
             2,
@@ -541,6 +508,277 @@ public sealed class StarfieldBlenderParameterMapTests
         Assert.Equal(0xFF408080u, drawn.Blenders[0].MaskConstant);
         Assert.Equal(0x80u, drawn.Blenders[0].MaskConstant!.Value & 0xFF);
         Assert.Equal(128f / 255f, drawn.Blenders[0].Input.Mask);
+    }
+
+    /// <summary>
+    ///     part-b2 test 3 (8.9, Read: SF-MESH-STREAMS): a .mesh without a COLOR stream reads white paint in the game, so
+    ///     the three stacks the deleted B1 h refused on such a mesh draw, each still reading the paint: a blender whose
+    ///     flags bit 0 (ParamBool 5) weights its mask by the vertex color, the gap descriptor (flags bit 0, B5) and a
+    ///     drawn layer tinted by the vertex color. Near miss kept: g still refuses a truncated COLOR stream, for the same
+    ///     three fixtures, with its own text (B1 g alone, where the order fixture "g before h" was).
+    /// </summary>
+    [Fact]
+    public void Eligibility_PaintReadersDrawWithoutAColorStream()
+    {
+        var vertexFlag = Stack(2, [Blender(0) with { Bools = [null, null, null, null, null, true, null, null] }]);
+        var gapStack = Stack(3, [null, Blender(1)]);
+        var vertexTintedLayer = WithLayer(
+            Stack(2),
+            1,
+            Layer(1) with
+            {
+                Tint = new StarfieldMaterialColorPolicy(
+                    true,
+                    true,
+                    StarfieldMaterialColorOverrideMode.Lerp,
+                    new Vector4(1f, 1f, 1f, 0f))
+            });
+
+        // The draws read the paint (not a rule that drops the reader): the flag, the gap descriptor, the vertex tint.
+        Assert.Equal(1u, Draw(vertexFlag).Blenders[0].Input.Flags & 1u);
+        var gapDraw = Draw(gapStack);
+        Assert.Equal(StarfieldBlenderParameterMap.GapDescriptor, gapDraw.Blenders[0].Input);
+        Assert.Equal(1u, gapDraw.Blenders[0].Input.Flags & 1u);
+        Assert.True(Draw(vertexTintedLayer).Layers[1].TintFromVertex);
+
+        var truncated = Raw with { HasCompleteOrNoVertexColors = false };
+        foreach (var stack in new[] { vertexFlag, gapStack, vertexTintedLayer })
+        {
+            Assert.True(StarfieldBlenderParameterMap.TryBuild(stack, Raw, out _, out var refusal));
+            Assert.DoesNotContain("no-vertex-colors:", refusal, StringComparison.Ordinal);
+            Assert.Equal(
+                "vertex-colors: the mesh COLOR stream does not hold 4 bytes for every vertex",
+                Refusal(stack, truncated));
+        }
+    }
+
+    /// <summary>
+    ///     part-b2 test 4 (8.4, Read: SF-MESH-STREAMS; B1 u): a drawn layer or mask on UV channel Two draws on a mesh
+    ///     without the second set (the game reads its default (0, 1)) with its SamplesSecondUv set and one note, and is
+    ///     refused with <c>uv-second-set:</c> on a mesh that has the set; Zero and Three refuse with
+    ///     <c>uv-channel:</c> either way; Part A's <c>uv-channel:</c> issue no longer refuses (B1 a). Near misses: the
+    ///     base layer on Two (layer 0 is checked like the others), a layer on Two past the count, a mask on Two in a set
+    ///     BlenderID slot past the count and a mask on Two in an unset slot (the gap descriptor) are never checked. Order: d before u, u before e, u before g.
+    /// </summary>
+    [Fact]
+    public void Eligibility_SecondUvSet()
+    {
+        var onTwo = StarfieldMaterialUvStream.Identity with { Channel = StarfieldMaterialUvChannel.Two };
+        var withSet = Raw with { HasSecondUvSet = true };
+
+        // Layer 1 on Two, with Part A's issue (which rule a no longer reads).
+        var layerOnTwo = WithLayer(Stack(2), 1, Layer(1) with { Uv = onTwo }) with
+        {
+            Issues = ["uv-channel: layer 1 samples UV channel index 2 (CE2's One is index 1)"]
+        };
+        var layerDraw = Draw(layerOnTwo);
+        Assert.False(layerDraw.Layers[0].SamplesSecondUv);
+        Assert.True(layerDraw.Layers[1].SamplesSecondUv);
+        Assert.False(layerDraw.Blenders[0].SamplesSecondUv);
+        Assert.Single(layerDraw.Notes, note => note == SecondUvNote);
+        Assert.Equal("linear-merge: loaded-texture view Inferred", layerDraw.Notes[^1]);
+        Assert.Equal(
+            "uv-second-set: layer 1 samples the mesh's second UV set, which BMT does not carry yet",
+            Refusal(layerOnTwo, withSet));
+
+        // Mask 0 on Two.
+        var maskOnTwo = Stack(2, [Blender(0) with { Uv = onTwo }]);
+        var maskDraw = Draw(maskOnTwo);
+        Assert.True(maskDraw.Blenders[0].SamplesSecondUv);
+        Assert.False(maskDraw.Layers[0].SamplesSecondUv);
+        Assert.False(maskDraw.Layers[1].SamplesSecondUv);
+        Assert.Single(maskDraw.Notes, note => note == SecondUvNote);
+        Assert.Equal(
+            "uv-second-set: mask 0 samples the mesh's second UV set, which BMT does not carry yet",
+            Refusal(maskOnTwo, withSet));
+
+        // Zero and Three: no read source, with or without the set.
+        var onThree = onTwo with { Channel = StarfieldMaterialUvChannel.Three };
+        var onZero = onTwo with { Channel = StarfieldMaterialUvChannel.Zero };
+        foreach (var facts in new[] { Raw, withSet })
+        {
+            Assert.Equal(
+                "uv-channel: layer 1 samples UV channel index 3, whose source is not read",
+                Refusal(WithLayer(Stack(2), 1, Layer(1) with { Uv = onThree }), facts));
+            Assert.Equal(
+                "uv-channel: mask 0 samples UV channel index 0, whose source is not read",
+                Refusal(Stack(2, [Blender(0) with { Uv = onZero }]), facts));
+        }
+
+        // Near miss: the base layer is checked like the others (its cut-out sample keeps raw UV0: an Open).
+        var baseOnTwo = WithLayer(Stack(2), 0, Layer(0) with { Uv = onTwo });
+        var baseDraw = Draw(baseOnTwo);
+        Assert.True(baseDraw.Layers[0].SamplesSecondUv);
+        Assert.False(baseDraw.Layers[1].SamplesSecondUv);
+        Assert.Equal(
+            "uv-second-set: layer 0 samples the mesh's second UV set, which BMT does not carry yet",
+            Refusal(baseOnTwo, withSet));
+
+        // Near miss: layer 2 on Two past the count (L_m 3, one blender, n 2) is not checked, even with the set.
+        var pastCount = WithLayer(
+            Stack(3, [Blender(0), null], shaderModel: "3LayerStandard", materialLayerSlotMask: 0b111),
+            2,
+            Layer(2) with { Uv = onTwo });
+        var pastDraw = Draw(pastCount, withSet);
+        Assert.Equal(2, pastDraw.DrawnCount);
+        Assert.DoesNotContain(pastDraw.Layers, layer => layer.SamplesSecondUv);
+        Assert.DoesNotContain(pastDraw.Blenders, blender => blender.SamplesSecondUv);
+        Assert.DoesNotContain(SecondUvNote, pastDraw.Notes);
+
+        // Near miss (review BR-2, final verification V-1): mask 2 on Two in a SET slot past the drawn count (L 4,
+        // L_m 4, c 2, n = min(4, 3, 4) = 3: descriptors 0 and 1, the gap, are drawn) is not checked, even with the
+        // set. A rule u whose mask loop runs over 0..3, 0..L - 2 or 0..L_m - 2 reaches slot 2 and refuses with
+        // "uv-second-set: mask 2".
+        var maskPastCount = Stack(
+            4,
+            [Blender(0), null, Blender(2) with { Uv = onTwo }],
+            shaderModel: "4LayerStandard",
+            blenderSlotMask: 0b101);
+        var maskPastDraw = Draw(maskPastCount, withSet);
+        Assert.Equal(3, maskPastDraw.DrawnCount);
+        Assert.Equal(2, maskPastDraw.Blenders.Count);
+        Assert.Equal(StarfieldBlenderParameterMap.GapDescriptor, maskPastDraw.Blenders[1].Input);
+        Assert.DoesNotContain(maskPastDraw.Layers, layer => layer.SamplesSecondUv);
+        Assert.DoesNotContain(maskPastDraw.Blenders, blender => blender.SamplesSecondUv);
+        Assert.DoesNotContain(SecondUvNote, maskPastDraw.Notes);
+
+        // Near miss: a blender record on Two in an unset slot 0 is the gap descriptor, never checked.
+        var gapOverTwo = Stack(
+            3,
+            [Blender(0) with { Uv = onTwo }, Blender(1)],
+            shaderModel: "3LayerStandard",
+            blenderSlotMask: 0b10);
+        var gapDraw = Draw(gapOverTwo, withSet);
+        Assert.Equal(2, gapDraw.DrawnCount);
+        Assert.Equal(StarfieldBlenderParameterMap.GapDescriptor, gapDraw.Blenders[0].Input);
+        Assert.False(gapDraw.Blenders[0].SamplesSecondUv);
+
+        // Order: d before u, u before e, u before g.
+        Assert.Equal(
+            "uv-animation: layer 1 is a flipbook",
+            Refusal(WithLayer(Stack(2), 1, Layer(1) with { IsFlipbook = true, Uv = onTwo }), withSet));
+        Assert.Equal(
+            "uv-second-set: layer 1 samples the mesh's second UV set, which BMT does not carry yet",
+            Refusal(
+                WithLayer(
+                    Stack(2),
+                    1,
+                    Layer(1) with { Uv = onTwo with { AddressMode = StarfieldMaterialTextureAddressMode.Mirror } }),
+                withSet));
+        var vertexFlag = Stack(2, [Blender(0) with { Bools = [null, null, null, null, null, true, null, null] }]);
+        Assert.Equal(
+            "uv-second-set: layer 1 samples the mesh's second UV set, which BMT does not carry yet",
+            Refusal(
+                WithLayer(vertexFlag, 1, Layer(1) with { Uv = onTwo }),
+                Raw with { HasCompleteOrNoVertexColors = false, HasSecondUvSet = true }));
+    }
+
+    /// <summary>
+    ///     part-b2 review BR-1 and D2: <see cref="StarfieldBlenderParameterMap.BaseFactsFor" />, the facts the extractor
+    ///     hands TryBuild, read from the submesh itself (three vertices). No COLOR stream and a 12-byte stream pass g; an
+    ///     11-byte and a 16-byte stream fail it; a shape that is not a BSGeometry fails it without colors; the second-set
+    ///     member and both UV facts pass through. Through TryBuild: layer 1 on Two draws on the submesh without the set
+    ///     and refuses with the exact <c>uv-second-set:</c> text on the one with it; a paint reader draws on the
+    ///     colorless BSGeometry. Near misses: a hardcoded HasSecondUvSet (false draws the with-set case, true refuses the
+    ///     without-set case); "no colors passes" dropped (the null case refuses with <c>vertex-colors:</c>, rule h under
+    ///     another name); the BSGeometry test dropped (the last case draws).
+    /// </summary>
+    [Fact]
+    public void BaseFactsFor_ReadsTheSubmeshsOwnStreams()
+    {
+        static RenderableSubmesh Mesh(byte[]? colors, bool secondSet) => new()
+        {
+            Positions = new float[9],
+            Triangles = [0, 1, 2],
+            StarfieldMeshVertexColors = colors,
+            StarfieldMeshHasSecondUvSet = secondSet,
+        };
+
+        var withoutSet = StarfieldBlenderParameterMap.BaseFactsFor(
+            Mesh(null, false), isBsGeometry: true, meshUvTransformed: false, baseUvAnimated: false);
+        var withSet = StarfieldBlenderParameterMap.BaseFactsFor(
+            Mesh(null, true), isBsGeometry: true, meshUvTransformed: false, baseUvAnimated: false);
+        Assert.Equal(
+            new StarfieldLayerStackBaseFacts(
+                MeshUvTransformed: false,
+                BaseUvAnimated: false,
+                HasCompleteOrNoVertexColors: true,
+                HasSecondUvSet: false),
+            withoutSet);
+        Assert.Equal(
+            new StarfieldLayerStackBaseFacts(
+                MeshUvTransformed: false,
+                BaseUvAnimated: false,
+                HasCompleteOrNoVertexColors: true,
+                HasSecondUvSet: true),
+            withSet);
+        Assert.Equal(
+            new StarfieldLayerStackBaseFacts(
+                MeshUvTransformed: true,
+                BaseUvAnimated: false,
+                HasCompleteOrNoVertexColors: true,
+                HasSecondUvSet: false),
+            StarfieldBlenderParameterMap.BaseFactsFor(
+                Mesh(new byte[12], false), isBsGeometry: true, meshUvTransformed: true, baseUvAnimated: false));
+        Assert.Equal(
+            new StarfieldLayerStackBaseFacts(
+                MeshUvTransformed: false,
+                BaseUvAnimated: true,
+                HasCompleteOrNoVertexColors: false,
+                HasSecondUvSet: true),
+            StarfieldBlenderParameterMap.BaseFactsFor(
+                Mesh(new byte[11], true), isBsGeometry: true, meshUvTransformed: false, baseUvAnimated: true));
+        Assert.False(
+            StarfieldBlenderParameterMap.BaseFactsFor(
+                Mesh(new byte[16], false), isBsGeometry: true, meshUvTransformed: false, baseUvAnimated: false)
+                .HasCompleteOrNoVertexColors);
+        var notBsGeometry = StarfieldBlenderParameterMap.BaseFactsFor(
+            Mesh(null, false), isBsGeometry: false, meshUvTransformed: false, baseUvAnimated: false);
+        Assert.False(notBsGeometry.HasCompleteOrNoVertexColors);
+
+        var onTwo = StarfieldMaterialUvStream.Identity with { Channel = StarfieldMaterialUvChannel.Two };
+        var layerOnTwo = WithLayer(Stack(2), 1, Layer(1) with { Uv = onTwo });
+        Assert.True(Draw(layerOnTwo, withoutSet).Layers[1].SamplesSecondUv);
+        Assert.Equal(
+            "uv-second-set: layer 1 samples the mesh's second UV set, which BMT does not carry yet",
+            Refusal(layerOnTwo, withSet));
+
+        var vertexFlag = Stack(2, [Blender(0) with { Bools = [null, null, null, null, null, true, null, null] }]);
+        Assert.Equal(1u, Draw(vertexFlag, withoutSet).Blenders[0].Input.Flags & 1u);
+        Assert.Equal(
+            "vertex-colors: the mesh COLOR stream does not hold 4 bytes for every vertex",
+            Refusal(vertexFlag, notBsGeometry));
+    }
+
+    /// <summary>
+    ///     part-b2 test 5: <see cref="StarfieldBlenderParameterMap.LayerCoordinate" />, the CPU mirror of the shader's
+    ///     <c>SfStackCoordinate</c>. Transform (2, 4, 0.125, -0.5) over uv (0.25, 0.75): channel Two gives (0.125, 3.5),
+    ///     the first set (0.625, 2.5); channel Two over uv (0.9, 0.1) gives (0.125, 3.5) again (independent of uv). The
+    ///     product is rounded before the add: uv x 0x3C24A9CF through scale 7 and offset -0.3 gives 0xBE6B28EA (a fused
+    ///     multiply-add gives 0xBE6B28E9). Near misses: no fallback to the first set (the first-set case), a uv-dependent
+    ///     Two (the third case), a fused mirror (the last).
+    /// </summary>
+    [Fact]
+    public void LayerCoordinate_ChannelTwoIsConstant()
+    {
+        var transform = new Vector4(2f, 4f, 0.125f, -0.5f);
+        var uv = new Vector2(0.25f, 0.75f);
+
+        Assert.Equal(new Vector2(0f, 1f), StarfieldBlenderParameterMap.SecondUvDefault);
+        Assert.Equal(new Vector2(0.125f, 3.5f), StarfieldBlenderParameterMap.LayerCoordinate(uv, transform, true));
+        Assert.Equal(new Vector2(0.625f, 2.5f), StarfieldBlenderParameterMap.LayerCoordinate(uv, transform, false));
+        Assert.Equal(
+            new Vector2(0.125f, 3.5f),
+            StarfieldBlenderParameterMap.LayerCoordinate(new Vector2(0.9f, 0.1f), transform, true));
+        Assert.Equal(
+            StarfieldBlenderParameterMap.ApplyUvTransform(uv, transform),
+            StarfieldBlenderParameterMap.LayerCoordinate(uv, transform, false));
+
+        var rounded = StarfieldBlenderParameterMap.LayerCoordinate(
+            new Vector2(BitConverter.UInt32BitsToSingle(0x3C24A9CFu), 0.75f), new Vector4(7f, 4f, -0.3f, -0.5f), false);
+        Assert.Equal(0xBE6B28EAu, BitConverter.SingleToUInt32Bits(rounded.X));
+        Assert.NotEqual(0xBE6B28E9u, BitConverter.SingleToUInt32Bits(rounded.X));
+        Assert.Equal(2.5f, rounded.Y);
     }
 
     /// <summary>
@@ -1044,11 +1282,11 @@ public sealed class StarfieldBlenderParameterMapTests
     }
 
     /// <summary>
-    ///     Test 53 (B1 c, owner choice 4's recommended core list, provisional): the category-6 names are exactly the six;
-    ///     a drawable two-layer stack draws as 2LayerStandard and is refused as VegetationStandard2Layer, BodySkin2Layer
-    ///     and 2LayerStandardEmissive with the "not one of the six models" text. Near miss (asserted): as
-    ///     1LayerStandard it counts 2 and is refused with the "category 6 but off the list" text. Neither text says "is
-    ///     not category 6".
+    ///     Test 53 (B1 c, 8.6: the core list; part-b2 test 7): the category-6 names are exactly the six and the held-back
+    ///     plant list is exactly VegetationStandard2Layer; a drawable two-layer stack draws as 2LayerStandard, is refused
+    ///     as BodySkin2Layer and 2LayerStandardEmissive with the "not a model BMT draws through the layered merge" text
+    ///     and as VegetationStandard2Layer with the held-back text. Near miss (asserted): as 1LayerStandard it counts 2
+    ///     and is refused with the "category 6 but off the list" text. No text says "is not category 6".
     /// </summary>
     [Fact]
     public void ShaderModel_CoreListIsTheReadCategory()
@@ -1059,17 +1297,25 @@ public sealed class StarfieldBlenderParameterMapTests
         Assert.Equal(
             ["2LayerStandard", "3LayerStandard", "4LayerStandard"],
             StarfieldBlenderParameterMap.CoreShaderModels.Order(StringComparer.Ordinal));
+        Assert.Equal(
+            ["VegetationStandard2Layer"],
+            StarfieldBlenderParameterMap.VegetationLayeredShaderModels.Order(StringComparer.Ordinal));
         Assert.DoesNotContain("2layerstandard", StarfieldBlenderParameterMap.CoreShaderModels);
+        Assert.DoesNotContain("vegetationstandard2layer", StarfieldBlenderParameterMap.VegetationLayeredShaderModels);
         Draw(Stack(2, shaderModel: "2LayerStandard"));
 
-        foreach (var model in new[] { "VegetationStandard2Layer", "BodySkin2Layer", "2LayerStandardEmissive" })
+        foreach (var model in new[] { "BodySkin2Layer", "2LayerStandardEmissive" })
         {
             var refusal = Refusal(Stack(2, shaderModel: model));
-            Assert.Equal(
-                $"shader-model: {model} is not one of the six models the game is read to draw through its layered program (category 6); its program is not read",
-                refusal);
+            Assert.Equal($"shader-model: {model} is not a model BMT draws through the layered merge", refusal);
             Assert.DoesNotContain("is not category 6", refusal, StringComparison.Ordinal);
         }
+
+        var plant = Refusal(Stack(2, shaderModel: "VegetationStandard2Layer"));
+        Assert.Equal(
+            "shader-model: VegetationStandard2Layer is held back: the game moves its vertices (Inferred: wind sway) and BMT draws them still",
+            plant);
+        Assert.DoesNotContain("is not category 6", plant, StringComparison.Ordinal);
 
         var oneLayerModel = Stack(2, shaderModel: "1LayerStandard");
         Assert.Equal(2, StarfieldBlenderParameterMap.ReadLayerCount(oneLayerModel));
@@ -1078,6 +1324,42 @@ public sealed class StarfieldBlenderParameterMapTests
             "shader-model: 1LayerStandard is category 6 but off the list (a count above 1 is not measured for it)",
             offList);
         Assert.DoesNotContain("is not category 6", offList, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     part-b2 test 6 (8.6, the plants decision HOLD; design 4b): the Vegetation technique's pixel programs are the
+    ///     layered merge's (Read), but its vertex program adds a displacement (Inferred: wind sway) that BMT does not
+    ///     draw, so a VegetationStandard2Layer stack is refused with the held-back text, on the Deferred and on the
+    ///     Effect route alike (the model before the route). Near misses (asserted): the other Vegetation models, body
+    ///     skin, a single-layer eye and an emissive standard model take the "not a model" text, never the held-back one;
+    ///     the same stack as 2LayerStandard draws.
+    /// </summary>
+    [Fact]
+    public void Vegetation_IsHeldBackForItsVertexSide()
+    {
+        const string heldBack =
+            "shader-model: VegetationStandard2Layer is held back: the game moves its vertices (Inferred: wind sway) and BMT draws them still";
+
+        Assert.Equal(heldBack, Refusal(Stack(2, shaderModel: "VegetationStandard2Layer")));
+        Assert.Equal(
+            heldBack,
+            Refusal(Stack(2, shaderModel: "VegetationStandard2Layer") with
+            {
+                ShaderRoute = StarfieldMaterialShaderRoute.Effect
+            }));
+
+        foreach (var model in new[]
+                 {
+                     "VegetationTranslucent2Layer", "VegetationEmissive2Layer", "BodySkin2Layer", "Eye1Layer",
+                     "2LayerStandardEmissive"
+                 })
+        {
+            Assert.Equal(
+                $"shader-model: {model} is not a model BMT draws through the layered merge",
+                Refusal(Stack(2, shaderModel: model)));
+        }
+
+        Assert.Equal(2, Draw(Stack(2, shaderModel: "2LayerStandard")).DrawnCount);
     }
 
     /// <summary>
@@ -1138,13 +1420,21 @@ public sealed class StarfieldBlenderParameterMapTests
             Draw(stack with { DefaultedReplacementSlots = ["layer 2 color"] }).Notes);
     }
 
-    /// <summary>The owner-answer string the tile identity carries (RESOLUTIONS U3): the six recommended answers.</summary>
+    /// <summary>
+    ///     part-b2 test 9: the owner-answer string the tile identity carries (RESOLUTIONS U3), the six answers as read in
+    ///     Starfield.exe November 12, with the plants held back (8.6=core). Near misses (asserted): the provisional
+    ///     answers 8.4=refuse and 8.9=keep, and the plants-admitted 8.6=core+veg2.
+    /// </summary>
     [Fact]
-    public void OwnerAnswerRevision_NamesTheSixRecommendedAnswers()
+    public void OwnerAnswerRevision_NamesTheSixReadAnswers()
     {
         Assert.Equal(
-            "8.1a=root;8.4=refuse;8.6=core;8.8=inherit;8.9=keep;8.10=draw",
+            "8.1a=root;8.4=default01;8.6=core;8.8=inherit;8.9=white;8.10=draw",
             StarfieldBlenderParameterMap.OwnerAnswerRevision);
+        Assert.Equal(64, StarfieldBlenderParameterMap.OwnerAnswerRevision.Length);
+        Assert.DoesNotContain("8.4=refuse", StarfieldBlenderParameterMap.OwnerAnswerRevision, StringComparison.Ordinal);
+        Assert.DoesNotContain("8.9=keep", StarfieldBlenderParameterMap.OwnerAnswerRevision, StringComparison.Ordinal);
+        Assert.DoesNotContain("veg2", StarfieldBlenderParameterMap.OwnerAnswerRevision, StringComparison.Ordinal);
         Assert.DoesNotContain("8.2=", StarfieldBlenderParameterMap.OwnerAnswerRevision, StringComparison.Ordinal);
     }
 

@@ -6,17 +6,17 @@ using System.Numerics;
 namespace BethesdaMultitool.Core.Formats.Nif.Materials;
 
 /// <summary>
-///     What the extraction knows about a submesh that the stack itself does not hold (B1 d, g and h).
+///     What the extraction knows about a submesh that the stack itself does not hold (B1 d, g and u).
 /// </summary>
 /// <param name="MeshUvTransformed">True when the extractor transformed the mesh UVs before the stack (a static texture transform, a resolved base texture transform or a scroll velocity): the stack needs the raw .mesh UV0 (B1 d, <c>uv-base:</c>).</param>
 /// <param name="BaseUvAnimated">True when the material's base layer resolves a UV-offset loop with a nonzero velocity (B1 d).</param>
-/// <param name="HasCompleteOrNoVertexColors">True when the .mesh COLOR stream is absent or holds exactly 4 bytes a vertex (B1 g).</param>
-/// <param name="HasVertexColorStream">True when the .mesh has a COLOR stream (B1 h).</param>
+/// <param name="HasCompleteOrNoVertexColors">True when the .mesh COLOR stream is absent or holds exactly 4 bytes a vertex (B1 g). An absent stream draws white paint (1, 1, 1, 1), as the game's buffer does (8.9, Read: SF-MESH-STREAMS).</param>
+/// <param name="HasSecondUvSet">True when the .mesh holds a second UV array (the game's stream type 3, SF-MESH-STREAMS): a layer or mask on channel Two then reads it, which BMT does not carry yet. Without it the game reads its default (0, 1) (B1 u).</param>
 internal readonly record struct StarfieldLayerStackBaseFacts(
     bool MeshUvTransformed,
     bool BaseUvAnimated,
     bool HasCompleteOrNoVertexColors,
-    bool HasVertexColorStream);
+    bool HasSecondUvSet);
 
 /// <summary>One drawn layer of a stack (B9 to B11, B14 to B16).</summary>
 /// <param name="Color">The layer's color slot (texture set slot 0) as the database resolved it.</param>
@@ -29,6 +29,7 @@ internal readonly record struct StarfieldLayerStackBaseFacts(
 /// <param name="Clamp">True when the layer's stream addresses Clamp (B15); Wrap and Border wrap.</param>
 /// <param name="ColorConstant">The RGBA8 texel the shader draws instead of a color sample (stored sRGB bytes): a replacement's packed word, 0xFF000000 for an absent color on a texture set, 0xFFFFFFFF without one; null when the slot has a path (B16).</param>
 /// <param name="NormalConstant">The two SNORM bytes (x byte 0, y byte 1) of a normal replacement, 0 for an absent normal; null when the slot has a path (B16).</param>
+/// <param name="SamplesSecondUv">True when the layer samples UV channel Two. Today rule u admits that only on a mesh without the second set, so the shader substitutes the game's default (0, 1); once BMT carries the set (S5) the shader reads it instead (Read: SF-MESH-STREAMS).</param>
 internal readonly record struct StarfieldDrawLayer(
     StarfieldMaterialSlot Color,
     StarfieldMaterialSlot Normal,
@@ -39,7 +40,8 @@ internal readonly record struct StarfieldDrawLayer(
     Vector4 UvTransform,
     bool Clamp,
     uint? ColorConstant,
-    uint? NormalConstant);
+    uint? NormalConstant,
+    bool SamplesSecondUv = false);
 
 /// <summary>One drawn descriptor of a stack (B2 to B5, B8, B14, B15).</summary>
 /// <param name="Input">The merge input (B3 with B4's root values, or B5's gap descriptor). For a sampled mask its <c>Mask</c> is 1 and the shader multiplies the sample; for a constant it is the constant's red byte / 255.</param>
@@ -47,12 +49,14 @@ internal readonly record struct StarfieldDrawLayer(
 /// <param name="MaskConstant">The RGBA8 texel the shader reads instead of a mask sample (the mask reads byte 0): a replacement's packed word, 0xFFFFFFFF for an absent mask; null when the slot has a path (B8).</param>
 /// <param name="UvTransform">The mask's stream (the blender's UV stream) as <see cref="StarfieldDrawLayer.UvTransform" />; the identity for the gap descriptor.</param>
 /// <param name="Clamp">True when the blender's stream addresses Clamp.</param>
+/// <param name="SamplesSecondUv">True when the mask samples UV channel Two. Today rule u admits that only on a mesh without the second set, so the shader substitutes the game's default (0, 1); once BMT carries the set (S5) the shader reads it instead (Read: SF-MESH-STREAMS). False for the gap descriptor (its stream is the identity, channel One).</param>
 internal readonly record struct StarfieldDrawBlender(
     StarfieldMergeBlenderInput Input,
     StarfieldMaterialSlot Mask,
     uint? MaskConstant,
     Vector4 UvTransform,
-    bool Clamp);
+    bool Clamp,
+    bool SamplesSecondUv = false);
 
 /// <summary>A stack <see cref="StarfieldBlenderParameterMap.TryBuild" /> accepted: what the renderer draws.</summary>
 /// <param name="DrawnCount">n, the game's drawn count (B6), 2 to 4.</param>
@@ -94,23 +98,25 @@ internal sealed record StarfieldLayerStackDraw(
 ///         slots 0..3; layer i is mixed by descriptor i - 1.
 ///     </para>
 ///     <para>
-///         The six owner choices of the current card are staged as recommended and are provisional
-///         (<see cref="OwnerAnswerRevision" />): unset blender fields take the root values (8.1 a); a stack on the
-///         second UV set keeps the base layer (8.4); only the core list draws (8.6); an unset replacement component
-///         takes the inherit reading (8.8, B1 j retired, its predicate kept as <see cref="HasUnsetReplacement" />); a
-///         mesh without vertex paint whose mixers read it keeps the base layer (8.9); a stack with no color in any layer
-///         draws as its stack (8.10, decided where the submesh is built).
+///         The six owner choices (<see cref="OwnerAnswerRevision" />) were read in Starfield.exe November 12
+///         (SF-PARTB-SIX, SF-MESH-STREAMS): unset blender fields take the root values (8.1 a); a layer or mask on
+///         channel Two of a mesh without the second UV set samples the default (0, 1), a mesh with it is refused until
+///         BMT carries the set (8.4); the core list draws, VegetationStandard2Layer is held back because BMT does not
+///         draw its vertex displacement (8.6); an unset replacement takes the inherit reading (8.8, B1 j retired, its
+///         predicate kept as <see cref="HasUnsetReplacement" />); a mesh without vertex colors reads white (8.9); a
+///         stack with no color draws (8.10, decided where the submesh is built).
 ///     </para>
 /// </remarks>
 internal static class StarfieldBlenderParameterMap
 {
     /// <summary>
     ///     The answer in force for each owner call that changes what a stack draws, in the card's order: 8.1 a, 8.4,
-    ///     8.6, 8.8, 8.9, 8.10 (8.2 is a stated rule). Each value is the recommended answer, provisional. Changing an
-    ///     answer changes this string and bumps the decoded-mesh cache's DecoderVersion in the same commit; the model
-    ///     tile identity of a Starfield scene carries it.
+    ///     8.6, 8.8, 8.9, 8.10 (8.2 is a stated rule). Each value follows the game as read in Starfield.exe November 12
+    ///     (SF-PARTB-SIX, SF-MESH-STREAMS); 8.6 is the core list with VegetationStandard2Layer held back for its vertex
+    ///     side (part-b2). Changing an answer changes this string and bumps the decoded-mesh cache's DecoderVersion in
+    ///     the same commit; the model tile identity of a Starfield scene carries it.
     /// </summary>
-    internal const string OwnerAnswerRevision = "8.1a=root;8.4=refuse;8.6=core;8.8=inherit;8.9=keep;8.10=draw";
+    internal const string OwnerAnswerRevision = "8.1a=root;8.4=default01;8.6=core;8.8=inherit;8.9=white;8.10=draw";
 
     /// <summary>B1 d's flag bit 0 of a descriptor: the mask is weighted by the vertex color.</summary>
     private const uint VertexColorFlag = 1;
@@ -142,12 +148,23 @@ internal static class StarfieldBlenderParameterMap
     }.ToFrozenSet(StringComparer.Ordinal);
 
     /// <summary>
-    ///     The models whose stacks draw (owner choice 4's recommended list, provisional): the category-6 models whose
-    ///     count can exceed 1 on retail. Ordinal.
+    ///     The models whose stacks draw (8.6): the category-6 models whose count can exceed 1 on retail. Ordinal.
     /// </summary>
     internal static IReadOnlySet<string> CoreShaderModels { get; } = new[]
     {
         "2LayerStandard", "3LayerStandard", "4LayerStandard"
+    }.ToFrozenSet(StringComparer.Ordinal);
+
+    /// <summary>
+    ///     Category 8 (Vegetation technique): its multi-layer pixel program 0x20000808 is LayeredMaterial's 0x807
+    ///     program (8903b289) and 0x30000808 its 0x20000807 (9972bf33), Read; its vertex program 50bce251 passes the
+    ///     merge's inputs (UV0, UV2, color) as LayeredMaterial's 06abca93 does and adds a displacement BMT does not draw
+    ///     (part-b2 design 4b). Held back by B1 c until that displacement is read and drawn, or the owner admits the
+    ///     plants still (S3-alt). Ordinal.
+    /// </summary>
+    internal static IReadOnlySet<string> VegetationLayeredShaderModels { get; } = new[]
+    {
+        "VegetationStandard2Layer"
     }.ToFrozenSet(StringComparer.Ordinal);
 
     /// <summary>
@@ -179,12 +196,39 @@ internal static class StarfieldBlenderParameterMap
         (int)StarfieldMaterialColorChannel.Red);
 
     /// <summary>
+    ///     B1 d, g and u: the base facts of one extracted submesh, the COLOR and second-set facts read from the submesh
+    ///     itself (its own .mesh). g passes when the COLOR stream is absent (white paint, 8.9) or holds exactly 4 bytes a
+    ///     vertex, and only on a BSGeometry (any other shape has no .mesh stream to judge); the second-set fact is
+    ///     <see cref="Rendering.RenderableSubmesh.StarfieldMeshHasSecondUvSet" /> (8.4).
+    /// </summary>
+    /// <param name="submesh">The extracted submesh, after the extractor's UV bakes.</param>
+    /// <param name="isBsGeometry">True when the source block is a BSGeometry.</param>
+    /// <param name="meshUvTransformed">The extractor transformed the mesh UVs (B1 d).</param>
+    /// <param name="baseUvAnimated">The base layer resolves a moving UV-offset loop (B1 d).</param>
+    /// <returns>The facts TryBuild reads.</returns>
+    internal static StarfieldLayerStackBaseFacts BaseFactsFor(
+        Rendering.RenderableSubmesh submesh,
+        bool isBsGeometry,
+        bool meshUvTransformed,
+        bool baseUvAnimated)
+    {
+        ArgumentNullException.ThrowIfNull(submesh);
+        var colors = submesh.StarfieldMeshVertexColors;
+        var completeOrNone = colors is null || colors.LongLength == (long)submesh.VertexCount * 4;
+        return new StarfieldLayerStackBaseFacts(
+            MeshUvTransformed: meshUvTransformed,
+            BaseUvAnimated: baseUvAnimated,
+            HasCompleteOrNoVertexColors: isBsGeometry && completeOrNone,
+            HasSecondUvSet: submesh.StarfieldMeshHasSecondUvSet);
+    }
+
+    /// <summary>
     ///     B1: decides once, at extraction, whether <paramref name="stack" /> draws, and builds the draw. Checks run in
-    ///     the order a, b, c, d, e, f, g, h; the first failure is <paramref name="refusal" /> and the submesh keeps the
+    ///     the order a, b, c, d, u, e, f, g; the first failure is <paramref name="refusal" /> and the submesh keeps the
     ///     base layer. Every text starts with its fixed prefix.
     /// </summary>
     /// <param name="stack">Part A's stack, with the Part B members.</param>
-    /// <param name="baseFacts">What the extraction knows about the submesh (B1 d, g, h).</param>
+    /// <param name="baseFacts">What the extraction knows about the submesh (B1 d, g and u).</param>
     /// <param name="draw">The draw when accepted, else null.</param>
     /// <param name="refusal">The first failed check's text when refused, else empty.</param>
     /// <returns>True when the stack draws.</returns>
@@ -202,16 +246,28 @@ internal static class StarfieldBlenderParameterMap
             return false;
         }
 
+        // B1 u has refused channel Two on a mesh with the second set, so a drawn element on Two samples the game's
+        // default (0, 1) (part-b2, 8.4). The gap descriptor keeps false: its stream is the identity, channel One.
         var layers = new StarfieldDrawLayer[n];
         for (var i = 0; i < n; i++)
         {
-            layers[i] = MapLayer(stack.Layers[i]);
+            layers[i] = MapLayer(stack.Layers[i]) with
+            {
+                SamplesSecondUv = stack.Layers[i].Uv.Channel == StarfieldMaterialUvChannel.Two
+            };
         }
 
         var blenders = new StarfieldDrawBlender[n - 1];
         for (var d = 0; d < n - 1; d++)
         {
             blenders[d] = MapDescriptor(stack, d);
+            if (IsSlotSet(stack, d) && BlenderAt(stack, d) is { } blender)
+            {
+                blenders[d] = blenders[d] with
+                {
+                    SamplesSecondUv = blender.Uv.Channel == StarfieldMaterialUvChannel.Two
+                };
+            }
         }
 
         draw = new StarfieldLayerStackDraw(n, layers, blenders, CollectNotes(stack, n, layers, blenders));
@@ -233,9 +289,9 @@ internal static class StarfieldBlenderParameterMap
             return Math.Min(Math.Min(materialLayers, descriptors + 1), 4);
         }
 
-        // Another category: its cut is not read. BMT keeps min(L_m & 15, 5, c + 1); B1 c refuses every such model
-        // under owner choice 4's recommended list. The `layer-count:` and "(inference)" note texts of choice 4's
-        // alternatives are written by the change that adopts one (RESOLUTIONS U4).
+        // Another category: its cut is not read. BMT keeps min(L_m & 15, 5, c + 1). VegetationStandard2Layer (category
+        // 8) is held back by B1 c; its program 0x807 caps at 5, equal to this formula's cap (Measured), and all 98
+        // retail roots count 2 under both formulas (Measured).
         return Math.Min(Math.Min(materialLayers & 15, StarfieldLayerStack.OpaqueLayerCap), descriptors + 1);
     }
 
@@ -347,6 +403,19 @@ internal static class StarfieldBlenderParameterMap
         return new Vector2(Add(Mul(uv.X, transform.X), transform.Z), Add(Mul(uv.Y, transform.Y), transform.W));
     }
 
+    /// <summary>
+    ///     The game's default for UV channel Two on a mesh without the second set (stream type 3 reads (0, 1) at every
+    ///     vertex; Read: SF-MESH-STREAMS, SF-VS-STANDARD).
+    /// </summary>
+    internal static Vector2 SecondUvDefault => new(0f, 1f);
+
+    /// <summary>
+    ///     The CPU mirror of the shader's <c>SfStackCoordinate</c>: a layer or mask that samples channel Two reads
+    ///     <see cref="SecondUvDefault" /> through its own transform, any other reads <paramref name="uv" /> (UV0).
+    /// </summary>
+    internal static Vector2 LayerCoordinate(Vector2 uv, Vector4 transform, bool samplesSecondUv) =>
+        ApplyUvTransform(samplesSecondUv ? SecondUvDefault : uv, transform);
+
     /// <summary>B23 decode: c &lt;= 0.04045: c / 12.92; else ((c + 0.055) / 1.055)^2.4.</summary>
     internal static float SrgbToLinear(float c)
     {
@@ -360,7 +429,7 @@ internal static class StarfieldBlenderParameterMap
     }
 
     /// <summary>
-    ///     B1 j's predicate, kept as a counter (owner choice 5's recommended inherit answer retires the refusal): a
+    ///     B1 j's predicate, kept as a counter (8.8's inherit answer, read, retires the refusal): a
     ///     drawn mask (descriptor 0 .. <paramref name="drawnCount" /> - 2) or a drawn upper layer's color or normal
     ///     (layer 1 .. <paramref name="drawnCount" /> - 1) resolves to an enabled replacement with an unauthored checked
     ///     component (<see cref="StarfieldLayerStack.DefaultedReplacementSlots" />).
@@ -384,12 +453,12 @@ internal static class StarfieldBlenderParameterMap
     {
         n = 0;
 
-        // a. The stack resolves (Part A's prefixes and texts).
+        // a. The stack resolves (Part A's prefixes and texts). Part A's `uv-channel:` issue names every slot off
+        // channel One, drawn or not; B1 u decides from the drawn elements only (part-b2).
         foreach (var issue in stack.Issues)
         {
             if (issue.StartsWith("layer-gap:", StringComparison.Ordinal) ||
                 issue.StartsWith("blend-mode-unknown:", StringComparison.Ordinal) ||
-                issue.StartsWith("uv-channel:", StringComparison.Ordinal) ||
                 issue.StartsWith("malformed:", StringComparison.Ordinal))
             {
                 return issue;
@@ -426,12 +495,18 @@ internal static class StarfieldBlenderParameterMap
             return Invariant($"layer-slots: the layers with a material are slots {slots}; the game packs slots 0..{n - 1}");
         }
 
-        // c. The model (owner choice 4's core list) first, then the route (RESOLUTIONS U5).
+        // c. The model (8.6: the core list) first, then the route (RESOLUTIONS U5). VegetationStandard2Layer's pixels
+        // are the layered merge's (Read), but the game moves its vertices and BMT draws the rest pose (part-b2 4b).
         var model = ModelOf(stack);
-        if (!CategorySixShaderModels.Contains(model))
+        if (VegetationLayeredShaderModels.Contains(model))
         {
             return Invariant(
-                $"shader-model: {model} is not one of the six models the game is read to draw through its layered program (category 6); its program is not read");
+                $"shader-model: {model} is held back: the game moves its vertices (Inferred: wind sway) and BMT draws them still");
+        }
+
+        if (!CategorySixShaderModels.Contains(model))
+        {
+            return Invariant($"shader-model: {model} is not a model BMT draws through the layered merge");
         }
 
         if (!CoreShaderModels.Contains(model))
@@ -476,6 +551,31 @@ internal static class StarfieldBlenderParameterMap
             return "uv-base: the extractor transformed the mesh UVs before the stack (it needs the raw UV0)";
         }
 
+        // u. The UV channel of every DRAWN layer (the base included) and every SET drawn mask (part-b2, 8.4): Zero and
+        // Three have no read source; Two reads the mesh's second UV set, which BMT does not carry yet, so it draws only
+        // on a mesh without the set, where the game reads its default (0, 1) (Read: SF-MESH-STREAMS). The gap
+        // descriptor is never checked: its stream is the identity, channel One.
+        for (var i = 0; i < n; i++)
+        {
+            var refusal = UvChannelRefusal("layer", i, stack.Layers[i].Uv.Channel, baseFacts.HasSecondUvSet);
+            if (refusal.Length != 0)
+            {
+                return refusal;
+            }
+        }
+
+        for (var d = 0; d < n - 1; d++)
+        {
+            if (IsSlotSet(stack, d) && BlenderAt(stack, d) is { } blender)
+            {
+                var refusal = UvChannelRefusal("mask", d, blender.Uv.Channel, baseFacts.HasSecondUvSet);
+                if (refusal.Length != 0)
+                {
+                    return refusal;
+                }
+            }
+        }
+
         // e. No drawn layer and no read mask addresses Mirror (BMT has no mirror sampler).
         for (var i = 0; i < n; i++)
         {
@@ -509,36 +609,37 @@ internal static class StarfieldBlenderParameterMap
             }
         }
 
-        // B1 j would sit here, after f and before g and h, only under owner choice 5's hold-back answer
-        // (RESOLUTIONS U11): `replacement-default:` when HasUnsetReplacement(stack, n). Retired under the
-        // recommended inherit answer.
+        // B1 j would sit here, after f and before g, only under owner choice 5's hold-back answer
+        // (RESOLUTIONS U11): `replacement-default:` when HasUnsetReplacement(stack, n). Retired under the inherit
+        // answer (8.8, read November 12).
 
-        // g. A truncated COLOR stream.
+        // g. A truncated COLOR stream. A mesh without one draws white paint (1, 1, 1, 1), as the game's buffer does
+        // (8.9, Read: SF-MESH-STREAMS); the decoder uploads 0xFF bytes for a drawn stack.
         if (!baseFacts.HasCompleteOrNoVertexColors)
         {
             return "vertex-colors: the mesh COLOR stream does not hold 4 bytes for every vertex";
         }
 
-        // h. No COLOR stream: no drawn descriptor (the gap descriptor included) and no drawn layer reads it.
-        if (!baseFacts.HasVertexColorStream)
-        {
-            for (var d = 0; d < n - 1; d++)
-            {
-                if ((DescriptorInput(stack, d).Flags & VertexColorFlag) != 0)
-                {
-                    return Invariant(
-                        $"no-vertex-colors: descriptor {d} weights its mask by the vertex color and the mesh has no COLOR stream");
-                }
-            }
+        return string.Empty;
+    }
 
-            for (var i = 0; i < n; i++)
-            {
-                if (stack.Layers[i].Tint.UsesVertexColorAsTint)
-                {
-                    return Invariant(
-                        $"no-vertex-colors: layer {i} takes its tint from the vertex color and the mesh has no COLOR stream");
-                }
-            }
+    /// <summary>B1 u for one drawn element: its refusal text, or empty when its channel draws.</summary>
+    private static string UvChannelRefusal(
+        string target,
+        int index,
+        StarfieldMaterialUvChannel channel,
+        bool meshHasSecondUvSet)
+    {
+        if (channel is StarfieldMaterialUvChannel.Zero or StarfieldMaterialUvChannel.Three)
+        {
+            return Invariant(
+                $"uv-channel: {target} {index} samples UV channel index {(int)channel}, whose source is not read");
+        }
+
+        if (channel == StarfieldMaterialUvChannel.Two && meshHasSecondUvSet)
+        {
+            return Invariant(
+                $"uv-second-set: {target} {index} samples the mesh's second UV set, which BMT does not carry yet");
         }
 
         return string.Empty;
@@ -686,6 +787,11 @@ internal static class StarfieldBlenderParameterMap
             }
         }
 
+        if (layers.Any(layer => layer.SamplesSecondUv) || blenders.Any(blender => blender.SamplesSecondUv))
+        {
+            notes.Add("uv-second-set: no second UV set on the mesh; channel Two reads the game's default (0, 1) (Read)");
+        }
+
         notes.Add("linear-merge: loaded-texture view Inferred");
         return notes;
     }
@@ -751,11 +857,6 @@ internal static class StarfieldBlenderParameterMap
         }
 
         return false;
-    }
-
-    private static StarfieldMergeBlenderInput DescriptorInput(StarfieldLayerStack stack, int d)
-    {
-        return IsSlotSet(stack, d) && BlenderAt(stack, d) is { } blender ? MapBlender(blender) : GapDescriptor;
     }
 
     private static int DescriptorCount(StarfieldLayerStack stack)

@@ -28,7 +28,7 @@ internal sealed class AssetModelThumbnailPersistence(ApplicationThumbnailCache p
     // Starfield tiles alone draw the upper layers of layered materials (SF-LAYERS Part B), so only their identities
     // take this marker and the owner answers in force: stored Starfield tiles miss once, and every other game's
     // tiles keep their keys. A changed owner answer changes the answer string, and so the identity, with no rule bump.
-    // The answers are the recommended ones and provisional.
+    // The answers were read in Starfield.exe (SF-LAYERS part-b2).
     // v2: the viewer routes now draw the stack (SF-FAMILY-GATE: the material's own normal request no longer keeps a
     // Starfield model off the Starfield program); v1 tiles were drawn by the generic program.
     internal const string StarfieldLayerStackTileRule = "starfield-layer-stack/v2";

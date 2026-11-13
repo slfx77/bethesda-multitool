@@ -379,17 +379,17 @@ public sealed class ReferenceSubmeshDecoder12Tests
         var today = Decode(source);
         source.StarfieldLayers = new StarfieldLayerStackSource(
             null,
-            "no-vertex-colors: test",
+            "uv-second-set: test",
             null,
             new StarfieldMaterialColorRenderState(StarfieldMaterialColorRenderMode.VertexMultiply, Vector4.Zero));
 
         var decoded = Decode(source);
 
-        Assert.Equal("no-vertex-colors: test", decoded.StarfieldLayerRefusal);
+        Assert.Equal("uv-second-set: test", decoded.StarfieldLayerRefusal);
         Assert.Null(decoded.StarfieldLayers);
         Assert.Equal(today.Vertices, decoded.Vertices);
         Assert.Equal(0xFF85370Du, decoded.Vertices[0].VertexColorRgba);
-        Assert.Equal(today with { Vertices = decoded.Vertices, StarfieldLayerRefusal = "no-vertex-colors: test" },
+        Assert.Equal(today with { Vertices = decoded.Vertices, StarfieldLayerRefusal = "uv-second-set: test" },
             decoded);
     }
 

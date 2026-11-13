@@ -1,0 +1,567 @@
+{
+  "schema": "bmt-scoped-callable-cost-v1",
+  "reviewDate": "2026-11-13",
+  "status": "SCOPED_NATIVE_WINDOWS_BEHAVIOR_QUALIFIED",
+  "scope": "SF-LAYERS-B2: the exact eleven integrated production postimages. Admit white paint for absent COLOR and transformed constant (0,1) for channel Two only when the mesh lacks UV2; preserve existing refusal boundaries. This is a changed-callable review, not a new repository inventory.",
+  "sourceContext": {
+    "package": "TestOutput/re-wave-20261029-newgen/SF-LAYERS/part-b2/package",
+    "manifest": "TestOutput/re-wave-20261029-newgen/SF-LAYERS/part-b2/package/BASE.tsv",
+    "manifestSha256": "c94c9657e53531697c4931f5c0ee9ff6b3ea2318b72e4001d55a2302b3b37562",
+    "basis": "Exact reviewed production postimages are integrated unchanged. One package test census received the separately recorded ca0876149 Fallout4Material correction and two neutral-output tests. Current canonical source identities are recorded separately from compiled binary identities.",
+    "files": [
+      {
+        "path": "src/BethesdaMultitool/Core/AssetBrowse/AssetModelThumbnailPersistence.cs",
+        "beforeSha256": "a66a35240ecef997e6c24c8b18b98e8b7be23714cdb5afe8b5b141daf92503de",
+        "reviewedSha256": "577392efa88b20841d4da7203065bb353afe58363fcf907795c15ea49a930d2e"
+      },
+      {
+        "path": "src/BethesdaMultitool/Core/Formats/Nif/Materials/StarfieldBlenderParameterMap.cs",
+        "beforeSha256": "97bafa41dc2341eab21be4e172bd0c25cbe80004f21dee068d5625b1a1232269",
+        "reviewedSha256": "bdaa257e39a627ec0a176c232088dede3d9dc310d86b448f8b59a040b5946d9d"
+      },
+      {
+        "path": "src/BethesdaMultitool/Core/Formats/Nif/Rendering/D3D12/ReferenceSubmeshDecoder12.cs",
+        "beforeSha256": "2d4eaeb6054526992accee93838429b70f79782adceabdf86611cfb03f0cc663",
+        "reviewedSha256": "288d3384f1b242b8c9a62d808547a7e8ad6c03252ab1ba6fbadd84ba08cdaf93"
+      },
+      {
+        "path": "src/BethesdaMultitool/Core/Formats/Nif/Rendering/D3D12/StarfieldLayerStackBinding12.cs",
+        "beforeSha256": "9fa122eb61b8bf10a4ae93e891b0d60c1223f05d3662ed1486b29e81abaf9ba0",
+        "reviewedSha256": "911a1d75c6cb8a56c77c205632c8a8952326a4a4514af91086acfa61e6d7a377"
+      },
+      {
+        "path": "src/BethesdaMultitool/Core/Formats/Nif/Rendering/D3D12/StarfieldLayerStackRecordTable.cs",
+        "beforeSha256": "d35adf2a12b6511a8f7196eef51f9770166ae6e501d5c7b3e539568286980d9f",
+        "reviewedSha256": "d5bf0e18a4059c3b381f1d3f1dc5cc4819ae996f98bef21ec65e1f992783feca"
+      },
+      {
+        "path": "src/BethesdaMultitool/Core/Formats/Nif/Rendering/Geometry/NifSubmeshExtractor.cs",
+        "beforeSha256": "1b579533edc4d99c9de802feb515224335146d9816051c96f5da9455b4eaebf0",
+        "reviewedSha256": "3a7ec7ebb9736dd713272f36134f074edcadfc397478c58f7feab2a28b56d268"
+      },
+      {
+        "path": "src/BethesdaMultitool/Core/Formats/Nif/Rendering/Gpu/D3D12/ReferenceDecodedMeshDiskCache12.cs",
+        "beforeSha256": "4526498f664d253669e1d8711e7a9b6a9d1627bf958549e2fe2813dc989dea3a",
+        "reviewedSha256": "1e4ccd2b3e541f210fc0452f3a672b95533c23878e6e7df07e1cb40321ccfb72"
+      },
+      {
+        "path": "src/BethesdaMultitool/Core/Formats/Nif/Rendering/Gpu/Shaders/Include/starfield_layer_stack_draw.hlsli",
+        "beforeSha256": "099e6fe10e721fc2f12ec8cf5ff8ca1a87d6c9d981b6b1873c76e08a326e7e8b",
+        "reviewedSha256": "5cfb2dfc3eb541c29a5bec4e0e8abf559c391a730beed0ee82ec17f5a04750d7"
+      },
+      {
+        "path": "src/BethesdaMultitool/Core/Formats/Nif/Rendering/NifGeometryExtractor.cs",
+        "beforeSha256": "f7b57920f49ebf61dc528ac4626be5bad7181de64050cd7383d8b204d24112e1",
+        "reviewedSha256": "f9e312391b55019a3f5947830d9fba173ecf8ba6d96661a97c3e757dbd338bf8"
+      },
+      {
+        "path": "src/BethesdaMultitool/Core/Formats/Nif/Rendering/RenderableSubmesh.cs",
+        "beforeSha256": "08e4335be7433b75a2224be97bca7ee619051b67dee7399a8538b90dea8f4da6",
+        "reviewedSha256": "21a5015eafedc6f35c062d42aeb5894f50260b6ce801b92275a6346387c0a5f5"
+      },
+      {
+        "path": "src/BethesdaMultitool/Core/Formats/Nif/Rendering/RenderableSubmeshCloner.cs",
+        "beforeSha256": "bc77af62f123092d8dae9b9619304b535cbc66b25c9233ff29dbf305480aa349",
+        "reviewedSha256": "1c56a5816a493b85fbd85422e80e091a9654db861aaa674ecb4a5d664342afe0"
+      }
+    ],
+    "integrationCheck": "All24exact package postimages integrated, plus2declared diagnostic-test fixture strings. Later only the census test changed as recorded; all25current canonical hashes match. Other source/Shared pins/locks and inherited edits preserved.",
+    "integratedSourceIdentities": "TestOutput/sf-layers-b2-20261113/integrated-source-identities.json",
+    "censusCorrection": "TestOutput/sf-layers-b2-20261113/census-correction.json"
+  },
+  "defect": "The earlier layer-stack gate refused paint-reading stacks without a COLOR stream and all non-One UV bindings. The staged change follows the retained game-read default values for absent streams while continuing to refuse an actual second UV set that the renderer cannot yet carry.",
+  "reviewedCallables": [
+    {
+      "callable": "StarfieldLayerStackBaseFacts; StarfieldDrawLayer; StarfieldDrawBlender; StarfieldBlenderParameterMap.BaseFactsFor",
+      "behavior": "Replace the absent-paint eligibility fact with the actual per-mesh second-UV-set fact. BaseFactsFor accepts no COLOR or exactly four bytes per vertex only on BSGeometry, reads that submesh's UV2 presence, and retains both existing UV-bake/animation facts. Draw records append an optional false SamplesSecondUv flag.",
+      "time": "O(1) fact gathering; reads array length and existing properties without parsing or traversing vertex data.",
+      "space": "Constant additional value fields; no UV2 copy, second vertex stream, native resource or retained owner is introduced.",
+      "risks": "The flag means channel Two after admission, not proof of a supported actual UV2 buffer. Directly constructed draw records rely on existing producer/validation contracts; the production admission gate must remain in place."
+    },
+    {
+      "callable": "StarfieldBlenderParameterMap.Refuse; UvChannelRefusal; TryBuild; draw-note construction",
+      "behavior": "Keep malformed/unresolved/layout/model/route/UV-motion/mirror/character/color gates. Replace the blanket Part-A uv-channel issue refusal with checks over drawn layers and set drawn mask slots only. Zero/Three and channel Two on UV2-present meshes refuse. Gap descriptors remain channel One. Missing COLOR is admitted and mapped to the existing white stream. VegetationStandard2Layer remains held before route admission.",
+      "time": "O(I + n) for the changed decision and record work, where I is the existing issue list and n is at most four for the currently admitted category-6/B6 draw path. New UV checks and note scans are bounded; no per-frame source scan or filesystem IO. The separate GPU/cache storage capacity is five layers.",
+      "space": "Existing O(n) layer/blender arrays and notes remain; appended flags are values, with at most one added explanatory note for a channel-Two draw. Static vegetation lookup is a one-entry frozen set.",
+      "risks": "Drawn-only checks intentionally ignore unused authored slots; malformed issues still reject globally. A newly admitted stack can cost more than its former base-layer fallback because existing layered textures and shader work now run. No measured throughput or latency claim is made."
+    },
+    {
+      "callable": "StarfieldBlenderParameterMap.SecondUvDefault; LayerCoordinate; existing ApplyUvTransform",
+      "behavior": "Substitute (0,1) before the element's scale and offset only for SamplesSecondUv. Channel One retains the supplied UV. Reuse existing separately rounded CPU multiply/add for the shader mirror.",
+      "time": "O(1) arithmetic per requested coordinate; no texture sampling or allocation.",
+      "space": "Value-only Vector2/Vector4 operations.",
+      "risks": "This is the missing-stream default, not an implementation of real UV2. CPU/shader equality requires the pending executed coordinate probe; source inspection alone does not prove compiler rounding."
+    },
+    {
+      "callable": "NifBlockParsers.ExtractBsGeometry; ExtractSubmesh re-wrap; NifGeometryExtractor.Extract",
+      "behavior": "Capture mesh.Uvs2 is not null on the extracted submesh and preserve it through the re-wrap. Call BaseFactsFor on the actual submesh after existing UV processing, then retain the existing accepted/refused StarfieldLayerStackSource construction and raw-color cleanup.",
+      "time": "O(1) added work per submesh plus the bounded mapping decision. Existing mesh IO, geometry transformation and extraction costs are unchanged; no second parse or archive read is added.",
+      "space": "One Boolean extraction fact; the existing parsed UV2 array is not newly retained by RenderableSubmesh. Existing raw color retention remains limited to admitted stacks.",
+      "lifetime": "No new disposable owner, async work or source lease. Existing extraction cancellation and resource ownership are unchanged.",
+      "risks": "Extraction must decide from each mesh's own UV2 presence. The new synthetic extraction/rewrap controls cover true and false cases and passed in the affected synthetic run."
+    },
+    {
+      "callable": "RenderableSubmesh.StarfieldMeshHasSecondUvSet; RenderableSubmeshCloner.CloneCore and forwarding clone entry points",
+      "behavior": "Add the extraction-only Boolean and copy it from the selected renderState, matching the existing Starfield material/color/layer metadata. Geometry-with-render-state cloning uses the renderState fact, not the geometry source's default.",
+      "time": "O(1) extra field copy; existing deep geometry-copy cost is unchanged.",
+      "space": "One Boolean value in the managed object, subject to ordinary CLR padding; no new array or owner. Draw records already retain the resolved decision.",
+      "risks": "This fact is deliberately not serialized as raw mesh metadata or consumed by GLB export. Cloning and fidelity census tests must remain synchronized with the property."
+    },
+    {
+      "callable": "ReferenceSubmeshDecoder12.WhiteVertexColors; existing drawn-stack decode path",
+      "behavior": "Production change here is documentation only. Newly admitted colorless stacks use the existing four 0xFF bytes per vertex path, so uploaded paint channels are exactly 1.0. Refused-stack fallback and ordinary single-layer color policy remain unchanged.",
+      "time": "Existing O(V) array fill/upload for a colorless drawn stack; V is vertex count. This work now applies to stacks previously refused.",
+      "space": "Existing transient 4V-byte white-color array plus existing vertex upload storage; no pooling, ownership or allocation redesign is introduced.",
+      "risks": "This package does not fix single-layer no-COLOR tint semantics or identify morph-path meshes with a different default. Those limits must not be hidden by the broader white-paint description."
+    },
+    {
+      "callable": "StarfieldLayerStackRecordGpu flag constants; StarfieldLayerStackRecordTable.WriteLayer; WriteBlender",
+      "behavior": "Use layer bit 10 and blender bit 5 for SamplesSecondUv. Existing flags, indices, transform packing and readiness/fallback logic remain unchanged. The GPU record remains 448 bytes.",
+      "time": "O(1) added branch/bit operation per bounded layer or mask when records are written.",
+      "space": "No GPU record enlargement, binding slot, texture descriptor or native resource is added.",
+      "risks": "C# bits and HLSL literals must remain aligned. Existing layout/source-contract tests and passed runtime/shader checks cover distinct aspects; text agreement alone is not rendered evidence."
+    },
+    {
+      "callable": "starfield_layer_stack_draw.hlsli: SfStackCoordinate and layer/mask sampling loops",
+      "behavior": "Choose the constant (0,1) or supplied UV, then apply the existing per-element transform. Layers test bit 1024 and masks bit 32. Precise intermediates request separately rounded arithmetic. Constant-coordinate derivatives are zero. Texture count, merge equations, normal handling and resource declarations are otherwise unchanged.",
+      "time": "O(n) added coordinate selections/bit tests per shaded stack pixel: at most four layers and three masks for currently admitted category-6/B6 draws. The GPU record and loop support storage capacity of five layers/four masks, which does not broaden admission. No additional sample call is introduced for an already-drawn stack. Newly admitted stacks may execute more existing samples than their former fallback. GPU cost has not been measured.",
+      "space": "Constant temporary vector/register use, compiler-dependent. No new vertex varying, buffer, texture or sampler.",
+      "risks": "Precise also applies to channel One and may change last-bit arithmetic versus prior contraction. Original sampler behavior at zero derivatives is unproven. Base-layer channel Two remains a documented limitation because cut-out samples raw UV0 rather than this stack coordinate."
+    },
+    {
+      "callable": "ReferenceDecodedMeshDiskCache12.WriteStarfieldLayerStack; ReadStarfieldLayerStack; ReadFlagByte; DecoderVersion",
+      "behavior": "Advance decoder 107 to 108. Append one Boolean byte to every stored layer and blender and read it in the same order using the existing strict 0/1 reader. Stale versions miss; malformed flags continue to reject rather than become true. Persist the resolved draw flags, not raw UV2 arrays.",
+      "time": "O(n) additional fixed-byte IO for each serialized stack; existing bounded layer counts and disk-cache lifetime remain. All games' old decoded entries require re-decoding once because the decoder version is global.",
+      "space": "Exactly 2n-1 additional payload bytes for n layers and n-1 blenders: at most seven bytes for currently admitted category-6/B6 draws (n <= 4), or nine bytes at the separate GPU/cache storage capacity (n <= 5). Reader arrays and ownership are unchanged.",
+      "risks": "The global invalidation can increase first-open CPU/IO latency across games; it is a deliberate compatibility cost, not a measured regression. Round-trip and predecessor-version rejection tests passed in the affected synthetic run."
+    },
+    {
+      "callable": "AssetModelThumbnailPersistence.Identity; StarfieldBlenderParameterMap.OwnerAnswerRevision",
+      "behavior": "The persistence file changes a comment only. Existing Starfield identity construction already carries OwnerAnswerRevision; changing it to default01/white forces old Starfield tiles to miss once. Other games' thumbnail identity paths are unchanged.",
+      "time": "No added traversal or IO in identity construction; Starfield thumbnails incur existing regeneration cost once on demand.",
+      "space": "A changed constant string in the existing identity payload; thumbnail budget, storage ownership and eviction behavior are unchanged.",
+      "risks": "Thumbnail and decoded-mesh invalidations are separate. Existing cache hits are not suitable before/after evidence unless their source/decoder identities are verified."
+    }
+  ],
+  "independentReview": {
+    "reviewer": "foundation subagent awe_retirement_review",
+    "result": "No blocking source finding in the intended white-paint and absent-UV2 lane. Safe for the integrator's coherent build and focused validation, not final fidelity acceptance.",
+    "checks": [
+      "Actual mesh facts survive extraction and cloning.",
+      "Only drawn layers and set drawn masks determine supported UV admission; unsupported real UV2, Zero/Three, malformed colors and plants remain refused.",
+      "GPU flag positions and 448-byte record shape remain consistent.",
+      "Serializer writes and reads both new flags in matching order and invalidates pre-108 entries.",
+      "No overlapping source path with the accepted FO4/Oblivion corrections or the current CLI batch."
+    ],
+    "execution": "Source/diff/hash review only. No build, test, analyzer, SDK, WSL, GUI, native or game execution by this reviewer."
+  },
+  "acceptanceStillRequired": [
+    "Bethesda integrates the three already-prepared document hunks and publishes the two changed native before/after pairs, preserving existing owner feedback.",
+    "Whole default suite at the next meaningful integrated candidate; required GUI/current Linux/source-publication checks remain in the authoritative checklist.",
+    "Unsupported formats and fidelity limitations below remain open; this scoped result does not close M4 or any other milestone."
+  ],
+  "qualification": {
+    "state": "PASSED_SCOPED_NATIVE_WINDOWS_BEHAVIOR",
+    "expectedOutcomesAreNotResults": true,
+    "sourceOfCommands": "TestOutput/re-wave-20261029-newgen/SF-LAYERS/part-b2/package/PACKAGE.md sections 3, 6, 9-11; integrator reuses existing qualification/test wrappers.",
+    "scopeLimits": [
+      "No full Starfield pixel fidelity, performance closure, Linux qualification or milestone closure is claimed.",
+      "Real second UV arrays are still refused when used; carrying them is outside this package.",
+      "VegetationStandard2Layer remains held for unimplemented vertex displacement; other unsupported models/routes remain refused.",
+      "Base-layer channel Two is admitted while cut-out retains raw UV0; the game alpha coordinate remains unproven (package census reports zero retail roots). Preserve this explicit limitation.",
+      "Original sampler behavior at the constant coordinate, per-object type 13 behavior, morph-path defaults, single-layer absent-COLOR tint, detail-mask switch, Rsqrt and byte/255 differences remain as documented in PACKAGE.md section 7.",
+      "GLB, Blender and existing single-layer/CPU paths are not upgraded by these D3D12 layer-stack changes."
+    ],
+    "builds": {
+      "portable-r1": {
+        "ExitCode": 0,
+        "Finished": "2026-11-13T13:35:14.1269385-06:00",
+        "Seconds": 758.3371468,
+        "warnings": 15098,
+        "errors": 0,
+        "MSB3026": 0,
+        "identityReceipt": "TestOutput/sf-layers-b2-20261113/portable-r1/binary-identities.json"
+      },
+      "portable-test-r2": {
+        "Finished": "2026-11-13T13:57:13.6038395-06:00",
+        "ExitCode": 0,
+        "Seconds": 759.5537969,
+        "warnings": 15098,
+        "errors": 0,
+        "MSB3026": 0,
+        "identityReceipt": "TestOutput/sf-layers-b2-20261113/portable-test-r2/binary-identities.json",
+        "scope": "Intended test-only repair recompiled main/dependent projects because intervening documentation commits changed SourceLink metadata. Production bytes unchanged; Git HEAD subsequently frozen until retirement. No runtime gate repeated solely for metadata."
+      },
+      "windows-r1": {
+        "Seconds": 655.0516134,
+        "ExitCode": 0,
+        "Finished": "2026-11-13T14:08:46.2041148-06:00",
+        "warnings": 7576,
+        "errors": 0,
+        "MSB3026": 0,
+        "identityReceipt": "TestOutput/sf-layers-b2-20261113/windows-r1/binary-identities.json"
+      }
+    },
+    "tests": {
+      "default": {
+        "run": {
+          "Finished": "2026-11-13T13:35:55.7263540-06:00",
+          "Seconds": 12.8560629,
+          "ExitCode": 2,
+          "Kind": "default"
+        },
+        "counts": {
+          "total": 323,
+          "passed": 322,
+          "failed": 1,
+          "notExecuted": 0
+        },
+        "trx": "TestOutput/sf-layers-b2-20261113/default/tests.trx"
+      },
+      "shader": {
+        "run": {
+          "Kind": "shader",
+          "Finished": "2026-11-13T13:36:37.2096848-06:00",
+          "Seconds": 12.8067651,
+          "ExitCode": 0
+        },
+        "counts": {
+          "total": 5,
+          "passed": 4,
+          "failed": 0,
+          "notExecuted": 1
+        },
+        "trx": "TestOutput/sf-layers-b2-20261113/shader/tests.trx"
+      },
+      "gpu": {
+        "run": {
+          "Seconds": 4.6950174,
+          "ExitCode": 0,
+          "Kind": "gpu",
+          "Finished": "2026-11-13T13:36:59.1927044-06:00"
+        },
+        "counts": {
+          "total": 2,
+          "passed": 2,
+          "failed": 0,
+          "notExecuted": 0
+        },
+        "trx": "TestOutput/sf-layers-b2-20261113/gpu/tests.trx"
+      },
+      "gpu-include": {
+        "run": {
+          "ExitCode": 0,
+          "Kind": "gpu-include",
+          "Finished": "2026-11-13T13:38:16.6385169-06:00",
+          "Seconds": 5.3849829
+        },
+        "counts": {
+          "total": 1,
+          "passed": 1,
+          "failed": 0,
+          "notExecuted": 0
+        },
+        "trx": "TestOutput/sf-layers-b2-20261113/gpu-include/tests.trx"
+      },
+      "retail": {
+        "run": {
+          "Finished": "2026-11-13T13:37:10.4384825-06:00",
+          "ExitCode": 0,
+          "Seconds": 5.347822,
+          "Kind": "retail"
+        },
+        "counts": {
+          "total": 1,
+          "passed": 1,
+          "failed": 0,
+          "notExecuted": 0
+        },
+        "trx": "TestOutput/sf-layers-b2-20261113/retail/tests.trx"
+      },
+      "census": {
+        "run": {
+          "Finished": "2026-11-13T13:57:39.9396373-06:00",
+          "ExitCode": 0,
+          "Seconds": 9.1841945,
+          "Kind": "census"
+        },
+        "counts": {
+          "total": 121,
+          "passed": 121,
+          "failed": 0,
+          "notExecuted": 0
+        },
+        "trx": "TestOutput/sf-layers-b2-20261113/census/tests.trx"
+      },
+      "initialFailure": "default: stale Fallout4Material NotReadByGlbWriter disposition after ca0876149. Original failed TRX retained. Corrected actual material behavior tested through neutral adapter; original read-claim assertion retained.",
+      "shaderSkip": "The shader-only invocation skipped one GPU-category case; gpu-include then executed that exact case and passed.",
+      "affectedSyntheticFinalUnion": {
+        "uniqueCases": 339,
+        "outcomes": {
+          "Passed": 339
+        },
+        "qualification": "Union of affected class run and later census/default-diffuse run; not one all-suite run. Test-only changes after first run did not alter other case behavior."
+      },
+      "wholeDefaultSuite": "Deferred to the next meaningful integrated candidate; no whole-default-suite claim."
+    },
+    "diagnostics": {
+      "portable": "Both Full portable invocations emitted15098 warnings and0errors. Retained changed-production triage identified5unique diagnostics:4inherited IDE0055 in AssetModelThumbnailPersistence and1inherited CA1508 in ReferenceSubmeshDecoder12. No new correctness/lifetime/cancellation diagnostic attributable to the package was identified. The CA1508 is not asserted to be a false positive.",
+      "censusCorrection": "No diagnostics emitted on NifNeutralFidelityCensusTests.cs in either portable build; independent retained-log review.",
+      "wholeRepository": "Historical debt remains open. Matching counts are not a whole-repository quality clearance.",
+      "windows": "Full Windows emitted7576warnings/0errors/noMSB3026. Independent retained-log comparison found the same5diagnostics at the same locations/messages across all11production paths; no new correctness/lifetime/cancellation finding. Exact source hashes matched."
+    },
+    "captures": {
+      "method": "Five original-install windowless native CLI render model pairs at1920x1920, same source/model/camera/size. No GUI input or settings change.",
+      "before": "TestOutput/sf-layers-b2-20261113/before",
+      "after": "TestOutput/sf-layers-b2-20261113/after",
+      "comparisonTool": "TestOutput/re-wave-20261029-newgen/SF-FAMILY-GATE/package/tools/d2_compare.py",
+      "comparison": {
+        "paint": {
+          "metrics": {
+            "covered_before": 113783,
+            "covered_after": 113783,
+            "covered_both": 113783,
+            "byte_identical": false,
+            "mean_before": [
+              142.62,
+              142.59,
+              143.49
+            ],
+            "mean_after": [
+              73.4,
+              65.47,
+              61.38
+            ],
+            "share_ge_1": 1.0,
+            "share_ge_2": 1.0,
+            "share_ge_3": 1.0,
+            "share_ge_4": 1.0,
+            "share_ge_6": 1.0,
+            "share_ge_8": 1.0,
+            "share_ge_16": 1.0,
+            "share_le_1": 0.0,
+            "p25": 53,
+            "p50": 92,
+            "p75": 101
+          },
+          "acceptancePassed": true,
+          "ruleLogsPassed": true
+        },
+        "channel2": {
+          "metrics": {
+            "covered_before": 588231,
+            "covered_after": 588231,
+            "covered_both": 588231,
+            "byte_identical": false,
+            "mean_before": [
+              56.39,
+              57.48,
+              56.69
+            ],
+            "mean_after": [
+              57.88,
+              58.96,
+              58.15
+            ],
+            "share_ge_1": 0.029906618318313722,
+            "share_ge_2": 0.029906618318313722,
+            "share_ge_3": 0.02989641824385318,
+            "share_ge_4": 0.02988791818180273,
+            "share_ge_6": 0.02975361720140557,
+            "share_ge_8": 0.02961081615895796,
+            "share_ge_16": 0.028794810202114475,
+            "share_le_1": 0.9700933816816862,
+            "p25": 0,
+            "p50": 0,
+            "p75": 0
+          },
+          "acceptancePassed": true,
+          "ruleLogsPassed": true
+        },
+        "floor": {
+          "metrics": {
+            "covered_before": 906180,
+            "covered_after": 906180,
+            "covered_both": 906180,
+            "byte_identical": true,
+            "mean_before": [
+              92.91,
+              74.83,
+              65.11
+            ],
+            "mean_after": [
+              92.91,
+              74.83,
+              65.11
+            ],
+            "share_ge_1": 0.0,
+            "share_ge_2": 0.0,
+            "share_ge_3": 0.0,
+            "share_ge_4": 0.0,
+            "share_ge_6": 0.0,
+            "share_ge_8": 0.0,
+            "share_ge_16": 0.0,
+            "share_le_1": 1.0,
+            "p25": 0,
+            "p50": 0,
+            "p75": 0
+          },
+          "acceptancePassed": true,
+          "ruleLogsPassed": true
+        },
+        "wire": {
+          "metrics": {
+            "covered_before": 564031,
+            "covered_after": 564031,
+            "covered_both": 564031,
+            "byte_identical": true,
+            "mean_before": [
+              42.3,
+              41.06,
+              40.72
+            ],
+            "mean_after": [
+              42.3,
+              41.06,
+              40.72
+            ],
+            "share_ge_1": 0.0,
+            "share_ge_2": 0.0,
+            "share_ge_3": 0.0,
+            "share_ge_4": 0.0,
+            "share_ge_6": 0.0,
+            "share_ge_8": 0.0,
+            "share_ge_16": 0.0,
+            "share_le_1": 1.0,
+            "p25": 0,
+            "p50": 0,
+            "p75": 0
+          },
+          "acceptancePassed": true,
+          "ruleLogsPassed": true
+        },
+        "console": {
+          "metrics": {
+            "covered_before": 499574,
+            "covered_after": 499574,
+            "covered_both": 499574,
+            "byte_identical": true,
+            "mean_before": [
+              44.14,
+              56.24,
+              71.68
+            ],
+            "mean_after": [
+              44.14,
+              56.24,
+              71.68
+            ],
+            "share_ge_1": 0.0,
+            "share_ge_2": 0.0,
+            "share_ge_3": 0.0,
+            "share_ge_4": 0.0,
+            "share_ge_6": 0.0,
+            "share_ge_8": 0.0,
+            "share_ge_16": 0.0,
+            "share_le_1": 1.0,
+            "p25": 0,
+            "p50": 0,
+            "p75": 0
+          },
+          "acceptancePassed": true,
+          "ruleLogsPassed": true
+        }
+      },
+      "interpretation": "Both changed fixtures meet package section9 thresholds. All3control RGBA pixel arrays are identical, with unchanged coverage. All required rule logs and direct-shader used/eligible counts pass. This validates the two bounded behavior corrections, not original-game pixel equivalence.",
+      "visualInspection": "Root inspected before/after paint and channel2: formerly pale support frame now has dark textured material; seat retains its geometry/framing and changes the affected small plastic regions.",
+      "binaryIdentities": {
+        "before": {
+          "Algorithm": "SHA256",
+          "Hash": "6C2D5950982C6E3AD7FAB9B218139FEF021C2E99E7B2E196C879D549942B1905",
+          "Path": "C:\\dev\\Multitool\\BethesdaMultitool\\src\\BethesdaMultitool\\bin\\Release\\net10.0-windows10.0.19041.0\\win-x64\\BethesdaMultitool.dll"
+        },
+        "after": {
+          "Algorithm": "SHA256",
+          "Hash": "90B595FA4EA04B4E8B75D42C627F0CD5318AB4A351BDBEB84024FFB055E39BB3",
+          "Path": "C:\\dev\\Multitool\\BethesdaMultitool\\src\\BethesdaMultitool\\bin\\Release\\net10.0-windows10.0.19041.0\\win-x64\\BethesdaMultitool.dll"
+        }
+      },
+      "runs": {
+        "before": {
+          "paint": {
+            "ExitCode": 0,
+            "Finished": "2026-11-13T13:19:50.2437159-06:00",
+            "Seconds": 8.7721037,
+            "Key": "paint",
+            "Phase": "before"
+          },
+          "channel2": {
+            "ExitCode": 0,
+            "Finished": "2026-11-13T13:19:58.1060328-06:00",
+            "Seconds": 7.85774,
+            "Key": "channel2",
+            "Phase": "before"
+          },
+          "floor": {
+            "ExitCode": 0,
+            "Finished": "2026-11-13T13:20:04.0288491-06:00",
+            "Seconds": 5.9186292,
+            "Key": "floor",
+            "Phase": "before"
+          },
+          "wire": {
+            "ExitCode": 0,
+            "Finished": "2026-11-13T13:20:09.5603853-06:00",
+            "Seconds": 5.5285908,
+            "Key": "wire",
+            "Phase": "before"
+          },
+          "console": {
+            "ExitCode": 0,
+            "Finished": "2026-11-13T13:20:15.6650762-06:00",
+            "Seconds": 6.1016304,
+            "Key": "console",
+            "Phase": "before"
+          }
+        },
+        "after": {
+          "paint": {
+            "Key": "paint",
+            "Finished": "2026-11-13T14:08:58.7978793-06:00",
+            "Seconds": 7.4819573,
+            "ExitCode": 0,
+            "Phase": "after"
+          },
+          "channel2": {
+            "Key": "channel2",
+            "Finished": "2026-11-13T14:09:05.2065878-06:00",
+            "Seconds": 6.4050662,
+            "ExitCode": 0,
+            "Phase": "after"
+          },
+          "floor": {
+            "Key": "floor",
+            "Finished": "2026-11-13T14:09:10.7070897-06:00",
+            "Seconds": 5.4960242,
+            "ExitCode": 0,
+            "Phase": "after"
+          },
+          "wire": {
+            "Key": "wire",
+            "Finished": "2026-11-13T14:09:16.2271370-06:00",
+            "Seconds": 5.5171934,
+            "ExitCode": 0,
+            "Phase": "after"
+          },
+          "console": {
+            "Key": "console",
+            "Finished": "2026-11-13T14:09:21.7171958-06:00",
+            "Seconds": 5.487537,
+            "ExitCode": 0,
+            "Phase": "after"
+          }
+        }
+      }
+    }
+  }
+}

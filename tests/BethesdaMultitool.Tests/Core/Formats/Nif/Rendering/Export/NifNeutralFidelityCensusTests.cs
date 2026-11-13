@@ -98,6 +98,10 @@ public sealed class NifNeutralFidelityCensusTests
         // so `export nif` submeshes carry null and the classifier keeps its former route there.
         [nameof(RenderableSubmesh.Tes3ZBufferFlags)] = NifNeutralFidelity.Carried,
 
+        // FO4-MATERIALS: both routes use NifMaterialPreparation and its BuildBaseColor call, carrying the
+        // resolved empty-diffuse default and opacity. This does not claim the full Fallout 4 shader is exported.
+        [nameof(RenderableSubmesh.Fallout4Material)] = NifNeutralFidelity.Carried,
+
         // Carried as lit emission; the unlit and malformed states are declined.
         [nameof(RenderableSubmesh.IsEmissive)] = NifNeutralFidelity.CarriedExceptDeclinedStates,
         [nameof(RenderableSubmesh.BgsmGlowMapTexturePath)] = NifNeutralFidelity.CarriedExceptDeclinedStates,
@@ -149,8 +153,6 @@ public sealed class NifNeutralFidelityCensusTests
         [nameof(RenderableSubmesh.SpecularColor)] = NifNeutralFidelity.NotReadByGlbWriter,
         // MW-K8: read only by NifSpecularPolicy, NifSpriteRenderer, NifGeometryExtractor and the cloner.
         [nameof(RenderableSubmesh.EngineSpecularOff)] = NifNeutralFidelity.NotReadByGlbWriter,
-        // FO4-MATERIALS: read by the D3D12 decoder and the cloner; the GLB writer keeps BMT's earlier Fallout 4 route.
-        [nameof(RenderableSubmesh.Fallout4Material)] = NifNeutralFidelity.NotReadByGlbWriter,
         [nameof(RenderableSubmesh.MaterialDiffuse)] = NifNeutralFidelity.NotReadByGlbWriter,
         [nameof(RenderableSubmesh.RenderOrder)] = NifNeutralFidelity.NotReadByGlbWriter,
         [nameof(RenderableSubmesh.UsesClassicHairMaterial)] = NifNeutralFidelity.NotReadByGlbWriter,
@@ -168,6 +170,8 @@ public sealed class NifNeutralFidelityCensusTests
         [nameof(RenderableSubmesh.UvScrollVelocity)] = NifNeutralFidelity.NotReadByGlbWriter,
         // SF-LAYERS Part B: the layer stack draws in the D3D12 views only; GLB and Blender exports keep the base layer.
         [nameof(RenderableSubmesh.StarfieldMeshVertexColors)] = NifNeutralFidelity.NotReadByGlbWriter,
+        // SF-LAYERS part-b2: read only by the layer-stack decision at extraction.
+        [nameof(RenderableSubmesh.StarfieldMeshHasSecondUvSet)] = NifNeutralFidelity.NotReadByGlbWriter,
         [nameof(RenderableSubmesh.StarfieldLayers)] = NifNeutralFidelity.NotReadByGlbWriter,
         [nameof(RenderableSubmesh.BindPosePositions)] = NifNeutralFidelity.NotReadByGlbWriter,
         [nameof(RenderableSubmesh.SourceNifPath)] = NifNeutralFidelity.NotReadByGlbWriter,
@@ -291,6 +295,29 @@ public sealed class NifNeutralFidelityCensusTests
             out var reason, TestContext.Current.CancellationToken));
         Assert.Null(document);
         Assert.Equal(probe.Reason, reason);
+    }
+
+    /// <summary>The neutral route carries the original linear empty-slot default without coloring a missing named image.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Fallout4DiffuseDefault_IsCarriedByTheNeutralMaterial(bool namedMissingImage)
+    {
+        string? path = namedMissingImage ? @"textures\missing.dds" : null;
+        var surface = Surface(mutate: submesh =>
+        {
+            submesh.DiffuseTexturePath = path;
+            submesh.MaterialAlpha = 0.5f;
+            submesh.Fallout4Material = Fallout4MaterialPrecedence.Resolve(
+                new Fallout4LightingBlockFacts { TextureSet = [path] }, null);
+        });
+        using var resolver = new NifTextureResolver(_ => null);
+
+        Assert.True(NifNeutralSceneAdapter.TryAdapt(Scene(surface), resolver, "fallout4-default", out var document,
+            out var reason, TestContext.Current.CancellationToken), reason);
+        Assert.NotNull(document);
+        var expected = namedMissingImage ? new Vector4(1f, 1f, 1f, 0.5f) : new Vector4(128f / 255f, 0f, 1f, 0.5f);
+        Assert.Equal(expected, Assert.Single(document.Materials).BaseColor);
     }
 
     /// <summary>The probe base itself adapts, so every decline above is caused by its probed property.</summary>

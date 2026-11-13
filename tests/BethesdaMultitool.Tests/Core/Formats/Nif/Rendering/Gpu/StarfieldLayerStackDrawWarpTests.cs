@@ -100,6 +100,54 @@ public sealed class StarfieldLayerStackDrawWarpTests
         Assert.Equal(0.5f, cases[Array.FindIndex(cases, item => item.Name == "linear-mix")].Expected[0], 6);
     }
 
+    /// <summary>
+    ///     SF-LAYERS part-b2 test 11: the executed <c>SfStackCoordinate</c> equals
+    ///     <see cref="StarfieldBlenderParameterMap.LayerCoordinate" /> bit for bit on test 5's cases, transform (2, 4,
+    ///     0.125, -0.5): channel Two over uv (0.25, 0.75) and over (0.9, 0.1) both give (0.125, 3.5), the first set gives
+    ///     (0.625, 2.5). A fourth case, uv x 0x3C24A9CF through scale 7 and offset -0.3, rounds the product before the
+    ///     add (0xBE6B28EA; a fused multiply-add gives 0xBE6B28E9). Near misses: a helper that ignored the bit (the
+    ///     false case's bits equal the true case's) and one that kept uv on Two (the second true case differs from the
+    ///     first). The fourth case pins the unfused rounding the helper's <c>precise</c> asks for; whether it also
+    ///     catches a helper WITHOUT <c>precise</c> is not measured (review D3): that holds only if FXC contracts the
+    ///     expression into <c>mad</c> and WARP rounds that <c>mad</c> once, and D3D allows either rounding.
+    /// </summary>
+    [Fact]
+    [Trait("Category", TestCategories.Gpu)]
+    public void SfStackCoordinate_EqualsTheCpu()
+    {
+        GpuTestGuard.SkipUnlessEnabled();
+        var transform = new Vector4(2f, 4f, 0.125f, -0.5f);
+        StarfieldLayerStackCoordinateProbeCase[] cases =
+        [
+            new(new Vector2(0.25f, 0.75f), transform, true),
+            new(new Vector2(0.25f, 0.75f), transform, false),
+            new(new Vector2(0.9f, 0.1f), transform, true),
+            new(new Vector2(BitConverter.UInt32BitsToSingle(0x3C24A9CFu), 0.75f), new Vector4(7f, 4f, -0.3f, -0.5f),
+                false)
+        ];
+
+        var words = StarfieldLayerStackCoordinateWarpProbe.Run(cases);
+
+        Assert.Equal(cases.Length * StarfieldLayerStackCoordinateWarpProbe.CaseOutputWords, words.Length);
+        for (var i = 0; i < cases.Length; i++)
+        {
+            var expected = StarfieldBlenderParameterMap.LayerCoordinate(
+                cases[i].Uv, cases[i].Transform, cases[i].SamplesSecondUv);
+            Assert.Equal(BitConverter.SingleToUInt32Bits(expected.X), words[i * 2]);
+            Assert.Equal(BitConverter.SingleToUInt32Bits(expected.Y), words[i * 2 + 1]);
+        }
+
+        // The literals, written independently of LayerCoordinate (float32 per operation).
+        Assert.Equal(
+            new uint[]
+            {
+                0x3E000000u, 0x40600000u, 0x3F200000u, 0x40200000u, 0x3E000000u, 0x40600000u, 0xBE6B28EAu, 0x40200000u
+            },
+            words);
+        Assert.NotEqual(words[0], words[2]);
+        Assert.NotEqual(0xBE6B28E9u, words[6]);
+    }
+
     private static void AssertClose(float expected, uint actualWord, string what)
     {
         var actual = BitConverter.UInt32BitsToSingle(actualWord);
