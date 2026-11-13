@@ -74,10 +74,12 @@ render npc <meshes-bsa> --esm <e> -o <dir>  # Actor sprites, the complete actor 
                                             #   --npc-file, --dmp-equip without --dmp, and --compare-race-fgts with
                                             #   --no-egt or with no --npc/--npc-file; with --glb --compare-race-fgts,
                                             #   every NpcExportCommandSupport.TryCreateSettings refusal and every
-                                            #   NpcExportPipeline.Run input failure. ⚠ Without --glb a missing meshes,
-                                            #   extra meshes, ESM, texture or DMP input, or an ESM that fails to load,
-                                            #   still exits 0 (NpcRenderPipeline.Run returns nothing; Read):
-                                            #   model-export.md, "Exit codes for invalid options and missing inputs".
+                                            #   NpcExportPipeline.Run input failure. Without --glb, handled missing
+                                            #   meshes, extra meshes, ESM, texture or DMP inputs now exit 1 too, as does
+                                            #   an ESM load that returns null ("Failed to load ESM file"). No-match,
+                                            #   native completion, GPU ShouldAbort and completed-batch results retain
+                                            #   exit 0; thrown errors remain exceptions. See model-export.md,
+                                            #   "Exit codes for invalid options and missing inputs".
 ```
 
 ## `generate-actor-thumbnails` (the foundation's command, `4fe01788f`)

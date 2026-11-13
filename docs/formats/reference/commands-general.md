@@ -103,9 +103,11 @@ cancellationToken), and analyze analysisPath; the heading names the selected inp
 file, or a folder a game profile claims exactly (FileTypeDetector.Detect), is read as given. Since `7da61ac2a` any
 other existing folder is planned by ExploreSourcePlanner.Create, Explore's planner, and only a ClassicGameData plan
 replaces the input: the Steam Arena folder's immediate ARENA child (arena.md, the Steam install folder entry). A
-folder with plugins at it or in its Data folder (one or several), a missing path and any other folder are refused,
-exit 1, with "Error: File not found: <path>" (Cli_Common_FileNotFound), also for a folder that exists; nothing is
-created (CliHelpersAnalysisInputTests). The resolution now runs inside each command's error boundary, and the token
+folder with plugins at it or in its Data folder (one or several), or any other unsupported existing folder, is
+refused with exit 1 and the localized error "Error: Unsupported analysis directory: <path>"
+(Cli_Common_UnsupportedAnalysisDirectory; English text shown). A missing path retains exit 1 and
+"Error: File not found: <path>" (Cli_Common_FileNotFound). Neither refusal creates output
+(CliHelpersAnalysisInputTests). The resolution now runs inside each command's error boundary, and the token
 reaches the planner (checked at entry and while it lists the folder's files): a cancel there exits 1 in `stats` and
 `list` and 130 in `show`, their existing policies (CanceledWrapperDiscoveryUsesTheCommandsExistingExitPolicy); the
 file and exact-root checks take no token. Measured by the integrator on the Steam install

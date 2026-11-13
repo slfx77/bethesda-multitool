@@ -24,7 +24,7 @@ internal static class CliHelpers
     /// <param name="path">The selected file or install directory.</param>
     /// <param name="analysisPath">The reader input; unchanged except for an accepted Arena wrapper.</param>
     /// <param name="cancellationToken">Cancels the existing bounded source-planner discovery.</param>
-    /// <returns>The detected type, or null after reporting the existing input error.</returns>
+    /// <returns>The detected type, or null after reporting an unsupported directory or missing file.</returns>
     internal static AnalysisFileType? ResolveAnalysisInput(string path, out string analysisPath,
         CancellationToken cancellationToken = default)
     {
@@ -43,6 +43,10 @@ internal static class CliHelpers
                 analysisPath = root;
                 return AnalysisFileType.ClassicGameData;
             }
+
+            AnsiConsole.MarkupLine($"[red]{Markup.Escape(CliText.Get("Cli_Common_ErrorPrefix"))}[/] " +
+                Markup.Escape(CliText.Format("Cli_Common_UnsupportedAnalysisDirectory", path)));
+            return null;
         }
 
         AnsiConsole.MarkupLine($"[red]{Markup.Escape(CliText.Get("Cli_Common_ErrorPrefix"))}[/] " +

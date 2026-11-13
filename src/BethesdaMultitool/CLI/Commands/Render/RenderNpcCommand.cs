@@ -468,8 +468,7 @@ public static class RenderNpcCommand
                 }
             };
 
-            NpcRenderPipeline.Run(settings, cancellationToken);
-            return Task.FromResult(0);
+            return Task.FromResult(NpcRenderPipeline.Run(settings, cancellationToken));
         });
 
         return command;

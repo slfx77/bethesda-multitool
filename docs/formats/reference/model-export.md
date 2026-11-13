@@ -107,10 +107,9 @@ Windows build log SHA256: 692e75531bb9fa01d641bf0693f6e960cc7ca21ffb1751c88b7284
 
 ## Exit codes for invalid options and missing inputs (`d0c543519`)
 
-Since `d0c543519` ("Return failure for invalid export and render prerequisites") a handled option error or missing
-prerequisite exits 1 in `export nif`, `export npc`, `export creature` and `render npc`; before, each printed its
-`Error:` line and exited 0 (the actions completed a Task with no result, and `export nif` returned 0 from its resolver
-branch). Read at HEAD:
+`d0c543519` ("Return failure for invalid export and render prerequisites") changed the handled export-path failures
+and `render npc` option errors from exit 0 to exit 1. The non-GLB `render npc` input-path and null-ESM-load cases now
+also return 1. These are handled refusals; exception and completed-batch policies remain unchanged. Current cases:
 
 - `export nif`: a NifExportPathResolver.TryResolve refusal ("NIF file not found:", "Input is not a NIF file:", "Data
   root not found:", "Texture source not found:"). Failed validation stays exit 1.
@@ -122,19 +121,20 @@ branch). Read at HEAD:
 - `export creature`: ExportCreatureCommand.Run returns the code: 1 for a missing meshes archive or ESM.
 - `render npc`, either route: two or more of `--iso`, `--side` and `--trimetric`. Without `--glb` (the sprite
   route): a missing `--npc-file` (TryLoadNpcFilters), `--dmp-equip` without `--dmp`, and `--compare-race-fgts` with
-  `--no-egt` or with no `--npc`/`--npc-file` filter; a finished sprite run exits 0.
+  `--no-egt` or with no `--npc`/`--npc-file` filter. The non-GLB route now also propagates exit 1 from
+  NpcRenderPipeline.Run for a missing meshes archive, extra meshes archive, ESM, texture source or DMP input
+  (NpcPipelineHelpers.ValidateInputPaths), or an ESM load that returns null ("Failed to load ESM file").
 
 Unchanged: exit 0 for help, for a plugin with no actor or no match for the selection (both pipelines and
 ExportCreatureCommand.Run), and for a completed batch whatever its failed items, one selected actor and an all-failed
-batch included (above; the integrator's 13:04 entry: "Per-item failed GLB batch exit0 remains unchanged"). ⚠ The
-sprite route still exits 0 when an input NpcPipelineHelpers.ValidateInputPaths checks is missing (the meshes
-archive, an extra meshes archive, the ESM, a texture source or the DMP) or the ESM fails to load: those errors return
-from NpcRenderPipeline.Run, which returns nothing, and the action then returns 0 (Read; no test covers it). A thrown
-option error stays an exception, as before (`--portrait`, a Havok option, `--animation-step` or `--load-order` with
-`--glb`). ⚠ NpcExportPipeline.Run creates the output folder before it loads the ESM, so an ESM that fails to load
-exits 1 and may leave an empty output folder (the record); the tested refusals leave none.
+batch included (above; the integrator's 13:04 entry: "Per-item failed GLB batch exit0 remains unchanged"). The non-GLB
+route also retains exit 0 after native capture completes, when NpcGpuRenderResources.ShouldAbort is set, and after a
+completed sprite batch. Thrown errors remain exceptions; the existing option cases include `--portrait`, a Havok
+option, `--animation-step` or `--load-order` with `--glb`. Both NpcExportPipeline.Run and NpcRenderPipeline.Run create
+the output folder before loading the ESM, so a load that returns null exits 1 and may leave an empty output folder;
+input-path refusals happen before folder creation.
 
-Tests: ExportOptionExitCodeTests, 37 synthetic cases. Nif_InvalidPathOptions_ExitOneWithoutOutput (4),
+Historical acceptance for `d0c543519`: ExportOptionExitCodeTests, 37 synthetic cases. Nif_InvalidPathOptions_ExitOneWithoutOutput (4),
 Npc_InvalidOptionsAndPrerequisites_ExitOneWithoutOutput (14: seven problems in `export npc` and in `render npc --glb`),
 Creature_MissingRequiredSource_ExitsOneWithoutOutput (2) and RenderGlb_HandledOptionConflicts_ExitOneWithoutOutput (5)
 assert exit 1, the error text and no output folder; Help_RemainsSuccessfulWithoutInputsOrOutputs (4),
@@ -143,3 +143,11 @@ RenderGlb_ExistingThrownOptionErrorStillPropagatesToTheInvoker are the controls.
 (docs/complexity/cli-option-exit-codes-review-20261113.json): 37 of 37 within 210 focused cases, and Full portable and
 Windows builds with 0 errors. Not covered (the record): GLB content, a successful native render and the per-item
 failure policy.
+
+This follow-up adds ten ExportOptionExitCodeTests cases: seven non-GLB prerequisite/option refusals, one null-ESM-load
+failure with an empty output directory, and two successful empty-plugin/no-match controls (47 cases in the class).
+CliHelpersAnalysisInputTests adds one console-markup escaping case and strengthens the existing unsupported-directory
+and missing-path checks to distinguish their messages (19 cases). All 66 focused cases passed with zero skips in
+5.773 seconds (10.405 seconds for the wrapper). The Full portable build passed in 719.627 seconds with 15,097 warnings,
+zero errors and zero MSB3026 copy warnings. Full Windows compilation passed in 628.612 seconds with 7,577 warnings, zero errors and zero MSB3026 copy warnings. Current-source Linux and GUI workflow qualification remain open. Scoped source/callable review:
+[cli-handled-errors-review-20261113.json](../../complexity/cli-handled-errors-review-20261113.json).
