@@ -69,6 +69,15 @@ render npc <meshes-bsa> --esm <e> -o <dir>  # Actor sprites, the complete actor 
                                             #   SkyrimActorTileDependencyRetailTests (Bucket B) states her cold and warm
                                             #   inputs, the hidden staff and the authored HKX included, and an override
                                             #   of either invalidates the stored tile.
+                                            #   Exit 1 since `d0c543519` (before, 0) for a handled option error:
+                                            #   two or more of --iso, --side and --trimetric; without --glb a missing
+                                            #   --npc-file, --dmp-equip without --dmp, and --compare-race-fgts with
+                                            #   --no-egt or with no --npc/--npc-file; with --glb --compare-race-fgts,
+                                            #   every NpcExportCommandSupport.TryCreateSettings refusal and every
+                                            #   NpcExportPipeline.Run input failure. ⚠ Without --glb a missing meshes,
+                                            #   extra meshes, ESM, texture or DMP input, or an ESM that fails to load,
+                                            #   still exits 0 (NpcRenderPipeline.Run returns nothing; Read):
+                                            #   model-export.md, "Exit codes for invalid options and missing inputs".
 ```
 
 ## `generate-actor-thumbnails` (the foundation's command, `4fe01788f`)
@@ -171,7 +180,18 @@ render classic-world <data-root> -e <id> -o <new.png>   # Headless capture of on
                                             #   Azra still; full game parity, exports, GUI acceptance and paired
                                             #   native-memory acceptance are open.
                                             #   <data-root> resolves as Explore resolves the path: a directory = the
-                                            #   install at or up to four levels above it; a FILE = the install around it
+                                            #   install at or up to four levels above it, else (since `7da61ac2a`) the
+                                            #   Steam Arena folder's immediate ARENA child (any letter case) when
+                                            #   Explore's planner (ExploreSourcePlanner.Create) confirms it by its
+                                            #   markers with no plugin at the folder or in its Data folder and
+                                            #   ClassicGameLocator.DetectFromDirectory names Arena: the adapter opens
+                                            #   that child, so the outer folder lists ARENA's catalog (the integrator:
+                                            #   byte-identical, 5,603 entries). An exact or containing install wins
+                                            #   over the child, and --profile opens the path as given. ⚠ No deeper
+                                            #   search (other\ARENA); a folder nothing detects is the usage error "No
+                                            #   classic install was detected at or above '<path>'", which names
+                                            #   --profile (ClassicWorldNativeCaptureCommandTests); a FILE = the install
+                                            #   around it
                                             #   first, else the file itself when it IS the install, by Explore's own
                                             #   method (AssetBrowseSession.DetectInstallFile: a JAR, then a disc image
                                             #   the one disc-install rule admits,

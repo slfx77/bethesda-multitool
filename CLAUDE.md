@@ -516,7 +516,7 @@ inference, the July 2010 prototype's).
 ### Classic Game Installs (pre-Morrowind catalog)
 
 All under `E:\SteamLibrary\SteamApps\common\`. Data root is what `ClassicGameLocator`
-detects; pass either it or the install root to `stats`/`archive`/`sprite`.
+detects; pass it (Arena: the install root too) to `stats`, and a file under it to `archive`/`sprite`.
 
 | Game            | Install subdir                          | Data root          | Notes                                                                                                                                                                                                                                     |
 | --------------- | --------------------------------------- | ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
