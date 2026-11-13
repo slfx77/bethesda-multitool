@@ -1013,8 +1013,10 @@ independently written programs agree, "one program" that one program made the co
   - Read, the dispatch: 0x1429E3420 copies the key (0x1429E3541..0x1429E3567) and passes it to 0x1429E1EE0 (through
     0x1429E28D0), which indexes table 0x1429E2508 by type - 1: type 6 takes type 2's case and calls 0x1429E1790
     (technique 6), type 7 calls 0x1429E1280 and type 8 0x1429E0FC0. A per-object flag (0x1429E35E4; bit 0 of the byte at
-    [[0x145975068] + 0x148] + 0x3C8) turns types 6, 7 and 8 into 13 (MeshInstancePatch, 0x1429E15A0). Measured (the
-    package walk): technique 6 is StandardMaterial, 7 LayeredMaterial, 8 Vegetation.
+    [[0x145975068] + 0x148] + 0x3C8) turns types 6, 7 and 8 into 13 (MeshInstancePatch, 0x1429E15A0); only the landscape
+    grass, BGSDynamicLODBlock and StarMap surface paths are found to write that bit (Read; their roles Inferred; a write
+    that bypasses the accessor is not excluded; section 17). Measured (the package walk): technique 6 is
+    StandardMaterial, 7 LayeredMaterial, 8 Vegetation.
   - Read, 0x1429E1790 in pass 4: 0x806, with bit 26 set when key byte 2 has 0x40, the count-1 bit
     (0x1429E18F9..0x1429E1921): 0x04000806. Measured: the rows 0x806 (program 56180cec) and 0x04000806 (0e220651) exist;
     the StandardMaterial vertex program is 947082cf, not 06abca93.
@@ -1033,11 +1035,22 @@ independently written programs agree, "one program" that one program made the co
     "StandardMaterial has no single-layer row" (the SF-PARTB-SIX investigator) is refuted: 0x04000806 exists and is
     chosen for a count of 1; "category 6's single layer has its own layer-0 code" is refuted by the 411 of 411.
 - **Plants and body skin (choice 4, 8.6).** VegetationStandard2Layer draws the Vegetation technique, whose pixel
-  programs are LayeredMaterial's; BodySkin2Layer draws LayeredMaterial's translucency rows with a cap of 6. Label:
-  CONFIRMED (Read, Measured); the code-root values behind BodySkin2Layer's route Inferred.
+  programs are LayeredMaterial's and whose vertex program adds a wind displacement of the position only (section 17);
+  BodySkin2Layer draws LayeredMaterial's translucency rows with a cap of 6. Label: CONFIRMED (Read, Measured); the
+  code-root values behind BodySkin2Layer's route Inferred.
   - Vegetation: category 8, key type 8 (0x1429021C2), dispatched to 0x1429E0FC0, which gives 0x20000808, and 0x30000808
     for a count of 1 (Read). Measured (hashes): Vegetation 4_20000808 is 8903b289, LayeredMaterial's 4_807, and
     4_30000808 is 9972bf33, its 4_20000807; the Vegetation vertex program is 50bce251.
+  - Read in section 17 (SF-PLANTS; settled-in-part): 50bce251 is LayeredMaterial's vertex program 06abca93 plus one
+    insert (748 of 764 lines in order), a wind displacement that writes the position only; with zero summed wind or past
+    the fade distance a plant is the stored mesh drawn with pixel program 8903b289. Key bit 25 (program 0x22000808) is
+    the TranslucencySettings component, which none of the 98 VegetationStandard2Layer materials sets. The per-object
+    switch to technique 13 is found written only on the landscape grass, BGSDynamicLODBlock and StarMap surface paths
+    (roles Inferred from names; a write that bypasses the accessor is not excluded), so a plant drawn on its own keeps
+    technique 8. Still open (section 17, items 9 to 16): the wind's CPU writers and values, the noise volume, the time
+    input, the copy of the four material floats into the GPU record, the instanced programs' pixel equality, id bit 31,
+    the GPU's multiply-add fusing and sin, cos, frc and rsqrt precision, and writes that bypass the per-object accessor.
+    BMT keeps the base layer for plants and draws no wind.
   - Body skin, Read, the category-0 route 0x142902340: DecalSettings.IsDecal goes to 0x142901520; otherwise
     HairSettings.Enabled gives type 7 with key flags 3 or 0x43; otherwise TranslucencySettings.Enabled goes to
     0x142901D00, which writes type 7 (0x142901D26); otherwise route byte 3 (the first byte of ShaderRouteComponent, from
@@ -1127,3 +1140,238 @@ name 0x806. Nothing here is parity with the game or an owner's approval:
      +0x268 and the persistent-id map at [DB] + 0x418.
   8. The decode of StandardMaterial's vertex program 947082cf (category 6), and a bit-exact run of 0x806 and 0x04000806:
      the listings and runs of sections 4 to 7 and of the defaults above are LayeredMaterial's.
+
+## 17. Plants: wind, key bit 25 and technique 13, read in the game (Read, Emulated, Measured, Inferred)
+
+Lane SF-PLANTS (2026-11-12) read the three points section 16 left about plants: what the Vegetation vertex program's
+insert does, which component sets key bit 25 (program 0x22000808), and which objects the per-object switch to technique
+13 (MeshInstancePatch) takes. An investigator and an independent verifier, whose corrections win: what is written here
+is the verifier's final table, a correction stated as the corrected value, a PARTIAL row only in its confirmed part.
+Both read statically, with Python only: the retail Starfield.exe through a PE loader with capstone (the file the
+SF-PARTB-SIX verifier read, section 16: 7e9adb14...9d28, the same path, as the lane's loader says; the lane's reports
+state no hash of their own), the shader package of section 1 through each reader's own walk and dxc 10.0.26100 listings,
+and the material database dffdfff8...ad1d through each reader's own `.cdb` reader. The verifier also executed the dxc
+listing text in float32 with its own interpreter. BMT was read at `f42ae727f`. The verdict is settled-in-part. Receipts:
+`TestOutput/re-wave-20261029-newgen/SF-PLANTS/` (`re/`, `verify/`, `verify/VERDICT.md`). Listing lines are those of the
+Vegetation vertex program 50bce251 unless named; CME is CommonMaterialEntry; q, T and s are the GeometryBlock's
+quaternion (+16), translation (+32, the object's) and scale (+44); rows are SPerSceneConstants rows.
+
+- **The insert.** 50bce251 is LayeredMaterial's vertex program 06abca93 plus one insert, lines 828-1876 (748 of 764
+  lines in order, the verifier's diff). It is a wind displacement of the position. Label: Read, with the verifier's
+  corrections; the time and the material floats Inferred; the CPU writers of the wind data NOT CHECKED (Open).
+  - Inputs. WindData: rows 164-166 a header, row 164.x the force count (an int) and 11 floats; then a fixed array of 8
+    forces (`[8 x Force]`, listing type line 169), 18 rows each, force k from row 167 + 18k: row 167 the direction and,
+    in .w, an alignment flag; row 168 the shape (0 box, 1 cylinder, 2 sphere, 3 everywhere) and its extents; rows
+    169-171 a 3x3 direction matrix; rows 172-174 a 3x4 matrix into the shape frame; row 175.x the strength; row 176.z
+    and .w the angle range and the noise speed; rows 177-184 a 32-entry falloff table. Rows 2968.x and .y: the fade
+    constants. The camera position. FrameData row 1.x: the time (Inferred from use). Texture3D t28 (space 2). SBounds, a
+    stride-32 buffer indexed per object (instance >> 2): the object's bounds center at +0, extents at +16. The
+    GeometryBlock's q, T and s. CME +76, +80, +84 and +88 (written mat76 to mat88). The vertex: its local position, its
+    local normal and its color R (leaf flutter), G (phase) and B (1 - B weighs the branch). The values the insert takes
+    from earlier code are the handles and these only: no alpha, no UV, no tangent (CONFIRMED).
+  - The four material floats (Inferred, structurally supported). CME +76..+96 are six consecutive floats (listing type
+    line 156) and VegetationSettings holds six floats in its stored class layout (LeafFrequency, LeafAmplitude,
+    BranchFlexibility, TrunkFlexibility and two DEPRECATED); 0x142902070 copies the component's lanes 1 to 3 and its
+    +0x10 dword to desc +0x1034..+0x1040 (0x1429020DC..0x1429020FF, Read). The copy from the descriptor into the GPU
+    record is not found: 10 instructions in `.text` use displacement 0x1034 and none copies into a record. Plant dbID
+    0x9E holds 10, 0.02, -0.002 and 15.
+
+**The displacement, in listing order** (Read, with the verifier's corrections applied):
+
+1. Fade (837-864): fade = 1 - sat((|c - cam| - max(e) x s - r2968.x) x r2968.y), c and e the SBounds center and extents.
+   Past the fade distance (branch %565) the vertex keeps its stored bits.
+2. Rotate and scale (867-905): p = the q rotation of (position x s).
+3. Sum the forces, for k below row 164.x, evaluated at the OBJECT position T (%568..%570, lines 935-946), not at the
+   vertex: one wind vector w per object. Each force is its shape's falloff with its 32-entry table, times its strength
+   (row 175.x), along its direction turned about Z by an angle built from (2n - 1) and the angle range, where n =
+   t28.SampleLevel((T.x / 4, T.y / 4, time x speed / 4), 0) (1216-1221); when row 167.w is 1 an alignment branch runs;
+   then the 3x3 of rows 169-171.
+4. Header terms (1630-1714): m = |w| / s; the leaf gain mat80 x (1 + max(m - r166.z, 0) x r166.w); w' = w with its xy
+   scaled by r164.y and soft-limited by r164.z; two object-phased sines at frequency 0.4 / (1 + r165.y / r165.z) + 0.2,
+   with amplitudes lerped between r166.x and r166.y, give the oscillation osc on the axis w' rotated by (r164.w, r165.x)
+   (1674-1682).
+5. With zero summed wind (branch %1315, line 1724) the vertex keeps its stored bits. Otherwise P = p x r165.y; phase =
+   G + 2 (T.x + T.y + T.z); t1 = t2 = time + (P.x + P.y + P.z) x phase and t3 = t4 = time + phase; A = 0.6 x |w' + osc|;
+   four triangle waves (1722-1793) tri_i = |2 frc(A x mat76 x (2 frc(t_i x m_i) - 1) + 0.5) - 1| with m_i = 1.975,
+   0.793, 0.375 and 0.193.
+6. Leaf and branch: P.xy += n.xy x R x gain x (tri1 + tri2), where n is the LOCAL, unrotated normal (%480 and %481,
+   lines 1797-1798) while P is in the rotated frame; P.z += mat84 x (1 - B) x (tri3 + tri4).
+7. Main bend (1806-1813): b = (mat88 x 0.1 x |w| x 2 x P.z)^2, and P.xy += (w + 50 osc) x mat88 x 0.1 x b.
+8. Keep the length (1814-1830): normalize(the bent P) x |P of step 5| / r165.y.
+9. Back to the object (1831-1870): the displacement is multiplied by s (1835-1837), rotated back by the conjugate
+   (q.xyz, -q.w), multiplied by the fade and added to the local position. That result (%1461..%1463) is used once, at
+   lines 1915-1917, where it is scaled by s again; every line after it equals 06abca93's, so normals, tangents, UVs and
+   the color are untouched (CONFIRMED). When GeometryBlock flag 0x4000000 marks +44 as two halves (1889-1909), the
+   insert still uses the raw 32-bit float.
+
+- **The rest pose.** With zero summed wind or past the fade distance the position is the stored mesh bit for bit: no
+  static bend and no scale. Label: CONFIRMED (Read, Emulated), refined by the verifier. ⚠ With nonzero wind and all four
+  material floats 0, the length round trip still moves x by 1 ulp (0x418BFFFF against 0x418C0000): "the stored mesh"
+  needs zero summed wind or the fade, not inert material. ⚠ Under any wind there is a time-independent lean as well as
+  the sway: with only the bend term active (mat76 = mat80 = mat84 = 0, r166.xy = 0) the times 0, 0.37 and 5 give the
+  same bits 0x419BE2E9 0xC0D71592 0x42D155FC.
+- **Emulated bits** (CONFIRMED: the verifier's interpreter executes the dxc listing text and reproduces the
+  investigator's bits). Inputs: the investigator's CHOSEN wind constants and noise texel, plant dbID 0x9E's material
+  floats, the vertex (17.5, -7, 105). Past the fade distance, with wind, at time 1 (rounded apart): 0x418C0000
+  0xC0E00000 0x42D20000, the stored bits. ⚠ The low bits depend on whether the GPU fuses multiply-add and on its sin,
+  cos, frc and rsqrt precision (both Open; the emulation rounds each operation correctly), and the wind values are
+  chosen, not the game's, so the size of the sway the game shows is not known.
+
+| Case | Each multiply and add rounded apart | Fused multiply-add |
+| --- | --- | --- |
+| no force, or one force of strength 0 | 0x418C0000 0xC0E00000 0x42D20000 (the stored bits) | the same |
+| wind, time 0 | 0x419FC256 0xC0D718F7 0x42D0EC53 | 0x419FC1BE 0xC0D718F7 0x42D0EC54 |
+| wind, time 1 | 0x41AA91CD 0xC0D99B54 0x42D0B1D8 | 0x41AA9168 0xC0D99B54 0x42D0B1D8 |
+| wind, time 2.5 | 0x41A0C42F 0xC0DE9D21 0x42D0FDEB | 0x41A0C397 0xC0DE9D22 0x42D0FDEB |
+
+- **Other passes** (CONFIRMED, Measured: the verifier's walk of all 39 Vegetation vertex programs; the pass roles
+  Inferred from the outputs). Every id with bit 29 carries the same block: once in the depth- and shadow-shaped programs
+  (0x20000208, 0x20000408, 0x20000608, 0x20000C08 and variants), twice in the motion-vector programs 0x...0008 (the
+  current and the previous position; row 164 read 4 times). 0x408, 0x20408, 0x80408, 0xA0408, 0x2020408 and 0x20A0408,
+  the 0xE08 group and 0x1008 / 0x2001008 carry none (0x1429E123D clears bit 29 for the last).
+- **The color decode** (the verifier's added claim; Read, Measured). 50bce251 decodes COLOR with an exact divide by
+  255.0 (lines 506-516) where 06abca93 multiplies by float32(1/255) (`fmul fast`, its lines 450-460). In IEEE float32,
+  126 of the 256 byte values come out 1 ulp apart (0, 1 and 255 agree); on a GPU both are within D3D's division
+  tolerance.
+- Near misses: "the insert feeds the normals" (an earlier design's reading), refuted: the result is used only at lines
+  1915-1917 and every later line equals 06abca93's; "the stride-32 buffer is per-vertex wind data", refuted: it is
+  SBounds, indexed per object; "a static bend at time 0", refuted only for zero wind (the lean); "shadows use the
+  undisplaced mesh", refuted for the bit-29 depth programs; "one wind vector per vertex", refuted: the falloff and the
+  alignment read T.
+- **Key byte 0 and key bit 25.** The component is BSMaterial::TranslucencySettingsComponent: key byte 0 is 0 when it is
+  not Enabled, 1 when Thin, else 2, and a plant with a nonzero byte 0 would draw 0x22000808. Label: CONFIRMED (Read);
+  the layout Measured (CLAS).
+  - Read: the getter 0x1424E1440 keys on type global 0x1461FA2B4 (0x1424E14EF, section 16's Translucency global),
+    registered with the string BSMaterial::TranslucencySettingsComponent at 0x14251EC5B..0x14251EC73. Without the
+    component the getter gives (0x1424E14AA..0x1424E14DF) Enabled 0, Thin, FlipBackFaceNormalsInViewSpace and UseSSS 0,
+    then 0.025, 0.5, 0.05, 0.03, 0.55 and 1.2.
+  - Layout (CLAS, Measured): Enabled +0, Thin +4, FlipBackFaceNormalsInViewSpace +5, UseSSS +6, then the floats
+    SSSWidth, SSSStrength, TransmissiveScale (+0x10), TransmittanceWidth (+0x14), SpecLobe0RoughnessScale and
+    SpecLobe1RoughnessScale, and TransmittanceSourceLayer at +0x20; the verifier's reader places the floats inside a
+    nested TranslucencySettings at +4.
+  - Read, the rule in category 8's builder 0x142902070 (0x14290224C..0x142902275): Enabled 0 gives byte 0 = 0, Thin 1,
+    else 2. In the same block FlipBackFaceNormalsInViewSpace goes to key byte 3 bit 0, and TransmissiveScale and
+    TransmittanceWidth to desc +0xF38 and +0xF3C. It is a material component, not a mesh flag or a record.
+  - Near miss: "VegetationSettings or a mesh flag decides bit 25", refuted: VegetationSettings is the getter 0x1424E2570
+    (type 0x1461FA2A4) and drives key byte 2 bit 0x10 (technique-13 id bit 27), not byte 0.
+- **Which materials set it** (Measured, the verifier's own reader over the objects with data whose shader model is their
+  own or inherited through Parent; PARTIAL: the plant count CONFIRMED by a third program, the other models' counts the
+  verifier's corrections). VegetationStandard2Layer: 98 objects, translucency on none, so no plant draws 0x22000808; 97
+  of the 98 resolve VegetationSettings Enabled. The database holds hashes, not names: the 98 are listed by dbID
+  (`verify/w16_cdb_census.txt`). These count the material component, not key byte 0 (for category 6 section 13 reads key
+  byte 0 as 0). Other models:
+
+| ShaderModel | Translucency Enabled |
+| --- | --- |
+| VegetationTranslucent2Layer | 19,684 of 19,684, all Thin |
+| VegetationTranslucent1Layer | 19,930, all Thin (the investigator counted 102) |
+| TranslucentTwoSided1Layer | 107 of 108 |
+| TranslucentThin1Layer | 47 of 50 |
+| Skin5Layer | 30 |
+| BodySkin2Layer | 21 |
+| BodySkin1Layer | 20 |
+| EyeWetness1Layer | 3 |
+| 1LayerMouth | 3 of 4 |
+| 1LayerStandard | 3, all Thin (the investigator missed them) |
+| Eye1Layer | none (the component is present on 10) |
+
+- **What 0x22000808 changes** (CONFIRMED: Read, Measured). Vertex 549ba93b against 50bce251: 1,743 of 1,749 lines in
+  order; the only differences are the material record (t11, stride 368, instead of t9, stride 288) and the floats read
+  at +44..+56: the same displacement. Pixel 08461b90 against 8903b289: 1,545 of 1,571 lines in order; the layer cap 5
+  becomes 6 (lines 331/344 and 647/677); a SampleBias of the texture at record +36 is added to the layer UVs (456-475,
+  1173-1174, 1764-1765); SV_Target0.w is a packed 4 + 4-bit value of record +288 and +292 instead of 0 (2037 against
+  2094); a new SV_Target3 = (+304, +308, +300, +296 x 0.5 x tex) (2068-2106). 08461b90 equals LayeredMaterial 0x04000807
+  (815f4f36), body skin's translucency program (section 16), on 1,625 of 1,625 normalized lines. The merge arithmetic is
+  the same; its inputs (the cap, the UV offset, the record layout) and its outputs are not. No plant takes it. Near
+  miss: "bit 25 is an extra layer or a different alpha rule", refuted.
+- **The per-object switch** (CONFIRMED, Read at 0x1429E35B1..0x1429E3669). t = [[0x145975068] + 0x148]; i = [[t +
+  0x40] + (handle & 0xFFFFFF) x 4]; the byte is [[t + 0x3C8] + i x 4 + 2]. With bit 0 set, key types 6, 7 and 8 become
+  13 through 0x14241D000(&key, 0xD) and key byte 3 bits 2-3 take the byte's bits 1-2; every other type becomes 1.
+  Otherwise bit 3 with type 0x22 sets key byte 7 bit 2.
+- **Who writes the byte** (Read; the roles Inferred from RTTI class names and strings; the investigator had left it
+  Open). 0x14290FB90 is an accessor that returns &column[i] (0x14290FC12..0x14290FC23), not a copier of whole elements,
+  and its three call sites write byte 2:
+  - 0x14062660C `or [rax+2],3`, with bit 2 from [x + 0x31], in 0x140625D40, which references `landscape\grass\` and
+    `meshes\landscape\cellgrass\`: landscape grass sets bits 0 and 1.
+  - 0x14242B353 `(b & ~2) | 5` in 0x14242AF10 (section 16's scene visitor), run by the lambda (vtable 0x144D6BBA0) that
+    0x14242AE40 visits with. 0x14242AE40 is called from 0x140369860 (called by 0x1403DF5F0, slot 10 of the
+    BGSDynamicLODBlock vtable) and from 0x141424100 (called by 0x14141C420, slot 1 of
+    StarMap::SurfaceMap3DScene::Scene): dynamic LOD blocks and the star map's surface scene set bits 0 and 2 and clear
+    bit 1.
+  - 0x140E4A887 `or [rax+2],8` in 0x140E4A700, which references `SkinnedDecal`: bit 3 only, not bit 0.
+  - Measured (linear register tracking): of the 377 functions that load 0x145975068, only these paths write the column.
+    A write that bypasses the accessor is not excluded (item 16).
+- **Ids and programs** (PARTIAL: the id formula Read at 0x1429E16D0..0x1429E1730, the programs Measured). The pass-4 id
+  is 0x80D plus bit 25 from key byte 0, bits 26 and 28 from key byte 2 & 0x28, bit 27 from key byte 2 & 0x10
+  (VegetationSettings Enabled), bit 31, bits 29 and 30 from key byte 3 bits 2-3 (the per-object bits 1 and 2) and
+  bit 33. The writers always set bit 1 or bit 2 with bit 0, so a technique-13 id always has bit 29 (grass) or bit 30
+  (dynamic LOD blocks, the star map); "a plant gets 0x0800080D" is refuted. The programs are in the table below.
+  - f4e467a9 is 44d3aee0 plus one per-instance half float (instance +28) that multiplies three color channels (its lines
+    1794-1798).
+  - 44d3aee0 against 0x806 (56180cec): 1,343 normalized lines in order; against 0x807: 1,338. COLOR0 becomes TEXCOORD4
+    in the same register, and 0x806's (flags & 3) == 3 block (its lines 715-740) is deleted (what that block multiplies
+    by is NOT CHECKED). Pixel equality with 0x806 and 0x807: Open.
+  - The grass plant vertex program b7ca1f10 has a different wind (the verifier's reading): an instance record (a
+    half-float quaternion, a position, a packed scale), a gate on the squared camera distance below r2968.z, the same
+    force loop, an amplitude of CME +80 times the scaled height, the length kept with the vertex alpha times |p|, and a
+    distance sink (r2967.y and .z) that lowers z. Its color decode is the multiply by 1/255, and without a color stream
+    it reads 1.0.
+  - Near miss: "only plants are switched", refuted: types 6 and 7 are switched alike.
+
+| Objects | Id | Pixel program | Vertex program |
+| --- | --- | --- | --- |
+| a plant (key type 8) drawn as grass | 0x2800080D (0x6800080D) | f4e467a9 | b7ca1f10 (6b836d9f) |
+| a plant in a dynamic LOD block or the star map | 0x4800080D | 44d3aee0 | 4184c932 |
+| key type 6 drawn as grass | 0x2000080D | f4e467a9 | 0b0cf1f7 |
+| key type 6 in a dynamic LOD block or the star map | 0x4000080D | 44d3aee0 | 932b16f7 (no wind) |
+
+- **A model drawn on its own** (CONFIRMED, decidable statically in part: the writer census tracks registers linearly,
+  item 16; the investigator had called it not decidable). A placed reference of key type 6, 7 or 8 is switched to
+  technique 13 only when it is drawn as landscape grass, inside a BGSDynamicLODBlock or in the StarMap surface scene;
+  otherwise it keeps its own technique (6, 7 or 8, section 16). BMT's single-model routes (Model Tools, Explore >
+  Assets, render model) draw none of those three, so the models its layer stack admits (key type 6) are unaffected
+  there.
+
+**BMT against the game** (the verifier's table, rows a1 to d). BMT refuses VegetationStandard2Layer at `shader-model:`
+(StarfieldBlenderParameterMap), so plants keep the base layer, and it has no Starfield vertex displacement: its only
+wind is the Fallout and Oblivion SpeedTree and tall-grass wind of ReferenceRenderer12 (read at `f42ae727f`). Nothing
+here is parity with the game or an owner's approval:
+
+| Question | The game | BMT | Label |
+| --- | --- | --- | --- |
+| A plant at rest (zero summed wind, or past the fade distance), technique 8 | the stored mesh, drawn with pixel program 8903b289, which is LayeredMaterial's 0x807 | the stored mesh and the base layer; BMT's layer stack (the world view since `fbdc9b496`, its use of the layer shader not yet seen in a run; the asset routes since `2feedf974`) evaluates 0x807's merge, the listing this program is, but plants draw no layers at this commit | CONFIRMED (Read, Emulated) |
+| A plant under wind | the positions move: a time-independent lean and the sway; normals, tangents, UVs and color unchanged | the stored mesh: BMT draws no wind | Read with the verifier's corrections; time and the material floats Inferred; the wind writers Open |
+| Shadow, depth and motion-vector passes | the bit-29 programs carry the same displacement | no displacement in any pass | CONFIRMED (Measured, 39 programs) |
+| Key bit 25 | no plant sets it (0 of 98), so 0x22000808 is never drawn for a plant | not read for plants (they are refused) | CONFIRMED (Read, Measured) |
+| Technique 13 | only on the landscape grass, dynamic LOD block and star map surface paths; key type 6 unaffected elsewhere | the single-model routes draw none of those | writers Read; roles Inferred |
+| Tint and detail mask in the plant pixel program | 8903b289 against 0x806: the merge region is identical; the hunks are lines 236-263, the cap 4 against 5 (306/331, 618/647), the camera-row index (369/394), 1904-1933 and a branch at 1979 taken when a value equals -2.0 | not drawn for plants; on the models BMT's stack draws there is no detail mask (section 15's stated approximations) | Measured |
+| To draw the sway | WindData rows 164-310 and their values, the time, the t28 volume, the CME +76..+88 floats, SBounds, the GeometryBlock transform and the vertex color R, G and B | BMT has none of them for Starfield | the inputs Read; their values Open |
+
+**Open after this read** (the verifier's list, numbered on from section 16's; item 16 from its report):
+
+  9. The CPU writers of WindData (rows 164-310) and their values, NOT CHECKED by the verifier. The investigator followed
+     the weather update 0x140D6D013..0x140D6D07E: it computes values from fWindLowestFrequency (0.5, setting
+     0x145ED6B30) and fWindHighestFrequency (4, 0x145ED6B50) and stores five floats at 0x145E91A18..0x145E91A28 through
+     0x14083C880 (dirty bit 0x80 at 0x145E610D8); the copy into the constant buffer was not found. Settles it: one frame
+     capture of those rows under known weather.
+  10. The Texture3D bound at t28 (space 2). Settles it: the descriptor in a capture.
+  11. That FrameData row 1.x is the time (Inferred from use). Settles it: two captures one second apart, or its CPU
+      writer.
+  12. The copy of desc +0x1034..+0x1040 into CME +76..+88 (Inferred, structurally supported). Settles it: capture plant
+      0x9E's t9 record and expect 10, 0.02, -0.002 and 15 at +76.
+  13. Whether the technique-13 pixel programs 44d3aee0 and f4e467a9 draw the same pixels as 0x806 and 0x807: emulate
+      both on one input.
+  14. What [rbp] & 2 (id bit 31) is in 0x1429E15A0.
+  15. Whether the GPU fuses multiply-add, and its sin, cos, frc and rsqrt precision (the investigator's point), which
+      set the low bits of the emulated sway.
+  16. Whether any write to the per-object column bypasses the accessor 0x14290FB90 (the scan tracks registers linearly).
+      Settles it: log the byte at 0x1429E35E4 for one frame on a planet with flora.
+
+**Evidence** (under `TestOutput/re-wave-20261029-newgen/SF-PLANTS/`): the investigator's `re/REPORT-from-journal.md`,
+its scripts p01 to p21 and its listings under `re/shaders/`; the verifier's `verify/VERDICT.md` and
+`verify/REPORT-from-journal.md`, its loader `w_pe.py` and database reader `w_cdb.py`, `w10_insert_compact.txt` (the
+insert), `w12_interp.py` and `w12_interp.txt` (the executed listing and the bits), `w13_allveg_vs.txt` (the 39
+programs), `w16_cdb_census.txt` (the counts and the 98 dbIDs), `w03_table148.txt`, `w04_callers_*.txt`, `w05_func_*.txt`
+and `w06_tab148_funcs.txt` (the per-object writers), `w08_vs_lm_veg.txt`, `w15_*.txt` and `w18_*.txt` (the program
+diffs), `w19_ps_806_plant.txt` (the plant pixel program against 0x806), `w11_color_unpack.txt` (the color decode) and
+the dxc listings under `verify/shaders/`, all in `verify/`.
