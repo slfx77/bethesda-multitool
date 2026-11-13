@@ -40,7 +40,7 @@ internal sealed record ActorThumbnailBatchOptions
 
 /// <summary>A serial batch's completed item outcomes, including partial success and cancellation.</summary>
 internal sealed record ActorThumbnailBatchResult(string ReportPath, int Written, int Skipped, int Unsupported,
-    int Failed, bool Canceled)
+    int Failed, bool Canceled, int PersistentCacheHits)
 {
     internal int ExitCode => Canceled ? 130 : Failed > 0 ? 1 : Unsupported > 0 ? 2 : 0;
 }
@@ -97,6 +97,7 @@ internal static class ActorThumbnailBatch
             size = options.Size, filter = options.Filter, limit = options.Limit, selected = selected.Count
         }, ReportJson)).ConfigureAwait(false);
         var written = 0;
+        var persistentCacheHits = 0;
         var skipped = 0;
         var unsupported = 0;
         var failed = 0;
@@ -128,7 +129,8 @@ internal static class ActorThumbnailBatch
                         if (image.Width != options.Size || image.Height != options.Size)
                             throw new InvalidDataException("The native actor tile has an unexpected output size.");
                         await PngExporter.SavePngAsync(image, destination, options.Force, cancellationToken).ConfigureAwait(false);
-                        item = Describe(actor, fileName, "written", null);
+                        item = Describe(actor, fileName, "written", null,
+                            tile.PersistentCacheHit ? "persistent-cache" : "rendered");
                     }
                 }
             }
@@ -148,28 +150,33 @@ internal static class ActorThumbnailBatch
             // Report I/O errors stop the batch rather than being misreported as a recoverable actor failure.
             await report.WriteLineAsync(JsonSerializer.Serialize(item, ReportJson)).ConfigureAwait(false);
             processed++;
-            if (item.Status == "written") written++;
+            if (item.Status == "written")
+            {
+                written++;
+                if (item.PixelOrigin == "persistent-cache") persistentCacheHits++;
+            }
             else if (item.Status == "skipped-existing") skipped++;
             else if (item.Status == "unsupported") unsupported++;
             else if (item.Status == "failed") failed++;
             if (canceled || canContinue?.Invoke() == false) break;
         }
         canceled |= cancellationToken.IsCancellationRequested;
-        var result = new ActorThumbnailBatchResult(reportPath, written, skipped, unsupported, failed, canceled);
+        var result = new ActorThumbnailBatchResult(reportPath, written, skipped, unsupported, failed, canceled, persistentCacheHits);
         // Cancellation still publishes the summary; no canceled rendering token prevents reporting completed work.
         await report.WriteLineAsync(JsonSerializer.Serialize(new
         {
             type = "summary", selected = selected.Count, processed, remaining = selected.Count - processed, canceled,
             stopped = !canceled && processed < selected.Count,
-            result.Written, result.Skipped, result.Unsupported, result.Failed, result.ExitCode
+            result.Written, result.Skipped, result.Unsupported, result.Failed, result.PersistentCacheHits, result.ExitCode
         }, ReportJson)).ConfigureAwait(false);
         return result;
     }
 
-    private static Item Describe(NpcListItem actor, string path, string status, string? reason) =>
-        new($"0x{actor.FormId:X8}", actor.EditorId, actor.FullName, actor.IsCreature ? "creature" : "npc", path, status, reason);
+    private static Item Describe(NpcListItem actor, string path, string status, string? reason, string? pixelOrigin = null) =>
+        new($"0x{actor.FormId:X8}", actor.EditorId, actor.FullName, actor.IsCreature ? "creature" : "npc", path, status, reason, pixelOrigin);
 
-    private sealed record Item(string FormId, string? EditorId, string? Name, string Kind, string File, string Status, string? Reason)
+    private sealed record Item(string FormId, string? EditorId, string? Name, string Kind, string File, string Status,
+        string? Reason, string? PixelOrigin)
     {
         public string Type => "item";
     }

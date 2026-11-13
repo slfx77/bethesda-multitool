@@ -81,7 +81,7 @@ internal sealed class NativeActorTileProducer : IActorTileProducer, IAsyncDispos
                 NativeActorTilePersistencePolicy.HasDefaultEnvironment())
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                return ActorTileResult.Drawn(stored);
+                return ActorTileResult.FromPersistentCache(stored);
             }
             if (refusal == ActorTileRefusal.None && _service.CanStateTileDependencies)
             {

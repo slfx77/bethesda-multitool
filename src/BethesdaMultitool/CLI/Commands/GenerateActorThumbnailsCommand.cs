@@ -49,7 +49,7 @@ internal static class GenerateActorThumbnailsCommand
 #if WINDOWS_GUI
                 var result = await ActorThumbnailNativeBatch.RunAsync(options, token).ConfigureAwait(false);
                 Console.WriteLine(result.ReportPath);
-                Console.WriteLine($"Written: {result.Written}; skipped: {result.Skipped}; unsupported: {result.Unsupported}; failed: {result.Failed}.");
+                Console.WriteLine($"Written: {result.Written} (persistent cache: {result.PersistentCacheHits}); skipped: {result.Skipped}; unsupported: {result.Unsupported}; failed: {result.Failed}.");
                 return result.ExitCode;
 #else
                 _ = options;

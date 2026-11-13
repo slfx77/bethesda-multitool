@@ -1,0 +1,138 @@
+{
+  "status": "ACCEPTED_NAMED_CLI_GATE",
+  "date": "2026-11-13",
+  "requirement": "M4 portraits TB4/M4.3: native actor-thumbnail CLI persistent reuse",
+  "baseHead": "400cccd64aebf22da00b763c5e7e10b8a40ae3f1",
+  "sharedRuntimePin": "b13c6335a8e93c3846513ded02633550a5d32b2b",
+  "changes": "Reuse existing application thumbnail and manifest stores with the same pre-parse record identity, profile and dependency rules; preserve producer/persistence/service retirement order; distinguish successful persistent-cache publications from existing-output skips. --force still allows verified reuse. Includes the previously staged missing Run summary.",
+  "review": "Author review and one independent scoped source review found no actionable defect. Eight new behavioral cases cover record-source identity, changed input, reporting and failed publication.",
+  "inputs": {
+    "src/BethesdaMultitool/App/ActorThumbnailNativeBatch.cs": "badecd236205367c976a92d40452811cccdb831b6deaae3738bfa6b9da69498f",
+    "src/BethesdaMultitool/App/Tabs/SingleFile/NativeActorTileProducer.cs": "365871e77b398bfb2f8ba254bae4528fbfa76018caf708597089769a1f841f22",
+    "src/BethesdaMultitool/CLI/Commands/GenerateActorThumbnailsCommand.cs": "069b48c2ef4ed308da6d0751b11299693536a665949315ec46d067c43b835290",
+    "src/BethesdaMultitool/CLI/Rendering/Npc/ActorThumbnailBatch.cs": "b27b79998d57a0a9c757a5a73bee6fc62162b7e0aade072de3758efe54c98bba",
+    "src/BethesdaMultitool/CLI/Rendering/Npc/ActorThumbnailInstall.cs": "ff7d9e63bc074eb3c6f3deeea354052a6ac9f4d64b1f4556753ba277c8ae9bbc",
+    "src/BethesdaMultitool/CLI/Rendering/Npc/NpcRenderPipeline.cs": "e34a56f7cea0286d770ff274462ae17dd2d10645766111203d968bdf5edf07ed",
+    "src/BethesdaMultitool/Core/Formats/Nif/Rendering/Npc/Thumbnails/ActorTileResult.cs": "35018a71efddb16439aa0fb2afdbfbbc79329ba09a9c1b08cf7729ae70863a6f",
+    "tests/BethesdaMultitool.Tests/CLI/ActorThumbnailBatchTests.cs": "0a0ce25a0523642c200ff25036d05756f66a7bc95c6bbd818722d862b0f22184",
+    "tests/BethesdaMultitool.Tests/CLI/ActorThumbnailInstallTests.cs": "579745ae65b279d187c3b233bfec25c98cb70022358fa5c4426ab12f09ed5ed8",
+    "docs/actor-thumbnail-cli.md": "4b417a15ffe0a41a9e0f8fa39976c1fdb9865ae6139c04bd596abb4a4252a54e",
+    "docs/formats/reference/render-and-capture.md": "53198ffc10546338ca7794d32244ad6761c30eb3f16f9e9f815bc585da607fc9"
+  },
+  "preserved": {
+    "tests/BethesdaMultitool.Tests/Core/Actors/Dialogue/ActorSpeechScenePreparationRetailTests.cs": "de41c0559d92f7d46c353ffc34700bfcb52bd572b50bb257b78daca9c1fee90a",
+    "tests/BethesdaMultitool.Tests/Core/Modeling/Scene/Battlespire/Bs6ExportLightRetailTests.cs": "3066787caaba5ede383914161da7d38fe7a546cfef1719d9f47a5689e22157c2",
+    "AGENTS.md": "24e5aacddaee82bc642ab0face7f1ce235b27c68e443050443745968314ff4ab"
+  },
+  "validation": {
+    "portableFull": {
+      "ExitCode": 0,
+      "Seconds": 677.8890102,
+      "Finished": "2026-11-13T15:44:25.2373661-06:00"
+    },
+    "portableWarnings": 15103,
+    "windowsFull": {
+      "Seconds": 587.5666171,
+      "ExitCode": 0,
+      "Finished": "2026-11-13T15:56:15.9894493-06:00"
+    },
+    "windowsWarnings": 7577,
+    "synthetic": {
+      "passed": 83,
+      "failed": 0,
+      "skipped": 0,
+      "seconds": 14.312
+    },
+    "copyLockWarnings": 0,
+    "nativeRuns": [
+      {
+        "ExitCode": 0,
+        "Run": 1,
+        "Seconds": 13.1947559,
+        "Finished": "2026-11-13T15:57:37.2262325-06:00",
+        "Arguments": [
+          "generate-actor-thumbnails",
+          "\"E:\\SteamLibrary\\steamapps\\common\\Fallout New Vegas\"",
+          "--output",
+          "\"C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\actor-thumbnail-persistence-20261113\\fresh-1\"",
+          "--size",
+          "512",
+          "--filter",
+          "Boone",
+          "--limit",
+          "1",
+          "--plain"
+        ],
+        "Pid": 11268
+      },
+      {
+        "ExitCode": 0,
+        "Run": 2,
+        "Seconds": 10.3815908,
+        "Finished": "2026-11-13T15:57:47.6313963-06:00",
+        "Arguments": [
+          "generate-actor-thumbnails",
+          "\"E:\\SteamLibrary\\steamapps\\common\\Fallout New Vegas\"",
+          "--output",
+          "\"C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\actor-thumbnail-persistence-20261113\\fresh-2\"",
+          "--size",
+          "512",
+          "--filter",
+          "Boone",
+          "--limit",
+          "1",
+          "--plain"
+        ],
+        "Pid": 37568
+      }
+    ],
+    "nativeComparison": {
+      "passed": true,
+      "scope": "FNV Boone native CLI persistence across two fresh processes; GUI and other actor profiles remain open",
+      "runs": [
+        {
+          "run": 1,
+          "report": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\actor-thumbnail-persistence-20261113\\fresh-1\\actor-thumbnails-20261113T215734986-8eac75ff300c49369c0d6d8d16f29be3.jsonl",
+          "png": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\actor-thumbnail-persistence-20261113\\fresh-1\\npc_00092BD2-fbeef920da1e2cd5.png",
+          "pixelOrigin": "rendered",
+          "nativeCaptures": 1,
+          "devicesCreated": 1,
+          "pngSha256": "2ddfce2cee3587bd5470eb308157bc29853ab9359e643386f4cd67623d6bb1fc",
+          "rgbaSha256": "76146e181775da71fcd65ea25c43be5123e816d3f221ab0171948310d365e026",
+          "size": [
+            512,
+            512
+          ]
+        },
+        {
+          "run": 2,
+          "report": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\actor-thumbnail-persistence-20261113\\fresh-2\\actor-thumbnails-20261113T215747157-e89137aa39314700aff2dd8a04c97f16.jsonl",
+          "png": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\actor-thumbnail-persistence-20261113\\fresh-2\\npc_00092BD2-fbeef920da1e2cd5.png",
+          "pixelOrigin": "persistent-cache",
+          "nativeCaptures": 0,
+          "devicesCreated": 0,
+          "pngSha256": "2ddfce2cee3587bd5470eb308157bc29853ab9359e643386f4cd67623d6bb1fc",
+          "rgbaSha256": "76146e181775da71fcd65ea25c43be5123e816d3f221ab0171948310d365e026",
+          "size": [
+            512,
+            512
+          ]
+        }
+      ]
+    },
+    "source": {
+      "path": "E:\\SteamLibrary\\steamapps\\common\\Fallout New Vegas\\Data\\FalloutNV.esm",
+      "bytes": 245650747,
+      "sha256": "50991d36804b7d1e70df1afd7471b72f0e29d1b456ee2516a9717c002564e7c1"
+    },
+    "windowsDllSha256": "9317a9b88f193fd680faa82302b3f34a24c766781c988c6b16808762c40797a3"
+  },
+  "quality": "Six new CA1849 test-read warnings and one added IDE0055 initializer warning are staged, unapplied, in TestOutput/actor-thumbnail-persistence-20261113/quality-next for the next coherent build. Prior RCS1139 missing Run summary removed. No analyzer suppression or extra compile.",
+  "cost": "Existing bounded application cache. One ordered plugin-content identity per open and existing asset-dependency verification per lookup; cache hit avoids scene construction, GPU allocation and capture. Sequential writes and existing 512 MiB default/Off setting retained. Two elapsed times are observations, not a performance benchmark.",
+  "limits": [
+    "This accepts installed FNV Boone CLI warm reuse, not current GUI/gallery acceptance or all actor/game profiles.",
+    "No new original-game visual fidelity, directed gaze or animated export acceptance.",
+    "No milestone closes. Full November14 delivery remains off track."
+  ],
+  "evidenceRoot": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\actor-thumbnail-persistence-20261113"
+}

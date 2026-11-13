@@ -22,6 +22,7 @@ namespace BethesdaMultitool.CLI.Rendering.Npc;
 
 internal static class NpcRenderPipeline
 {
+    /// <summary>Renders selected NPCs and creatures through the existing native or sprite pipeline.</summary>
     /// <returns>One for handled input or ESM-load failures; otherwise the existing batch-success result.</returns>
     internal static int Run(NpcRenderSettings settings, CancellationToken cancellationToken = default)
     {
