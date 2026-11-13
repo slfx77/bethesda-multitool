@@ -13,9 +13,10 @@ namespace BethesdaMultitool.Core.WorldData;
 ///     <para>
 ///         The engine's test (R6; H1, H2, H5, Read in Fallout4.exe 1.10.155): a placed reference gets no 3D of its own
 ///         exactly when its cell's XCRI lists its FormID, unless it is an actor or its base is an inventory item. BMT
-///         applies it only where it can draw the art that replaces the reference (R6b, BMT's rule, not the engine's):
-///         an art source is published, a <c>* - Geometry.csg</c> is mounted, and the key's <c>_OC.NIF</c> resolves.
-///         Otherwise the references draw as they do today, counted in <see cref="CombinedArtCounters" />.
+///         applies it whether or not the art exists, as the engine does (an absent <c>_OC.NIF</c> draws nothing, X2 to
+///         X4), with two guards of its own (R6b): no art source or no <c>* - Geometry.csg</c> keeps the per-reference
+///         bake; a key whose model is in a source BMT did not mount keeps its references (FO4-HIDE-ABSENT rule row 10).
+///         Counted in <see cref="CombinedArtCounters" />.
 ///     </para>
 ///     <para>
 ///         Only the bake calls <see cref="BeginCell" /> and <see cref="CombinedCellBake.Hides" />: both count and log, so
@@ -162,12 +163,19 @@ internal static class Fallout4CombinedObjectPolicy
     }
 
     /// <summary>
-    ///     R6b steps 1 and 2 for one cell bake. Returns null, and the cell bakes per reference, when the cell has no
-    ///     XCRI arrays, when <paramref name="art" /> is null or has no geometry files (counted in
+    ///     R6b for one cell bake. Returns null, and the cell bakes per reference, when the cell has no XCRI arrays, when
+    ///     <paramref name="art" /> is null or has no geometry files (guard 1: counted in
     ///     <see cref="CombinedArtCounters.CellsWithoutArtSource" />, the cause logged once per art source), or when no
-    ///     key of the cell is drawn (counted in <see cref="CombinedArtCounters.CellsWithoutDrawnKey" />). Otherwise it
-    ///     asks <see cref="ICombinedArtSource.HasModel" /> once per distinct key, by R7's path, and counts each key that
-    ///     does not resolve in <see cref="CombinedArtCounters.KeysWithoutModel" /> (the first of an art source logged).
+    ///     key of the cell is drawn and at least one key is in an unmounted source (guard 2: counted in
+    ///     <see cref="CombinedArtCounters.CellsKeptForUnmountedArt" />). Otherwise it returns a bake, also for a cell with
+    ///     no drawn key at all (counted in <see cref="CombinedArtCounters.CellsWithoutDrawnKey" />: its listed references
+    ///     hide and nothing is added, as in the engine). It asks <see cref="ICombinedArtSource.HasModel" /> once per
+    ///     distinct key, by R7's path; a key that does not resolve is counted in
+    ///     <see cref="CombinedArtCounters.KeysWithoutModel" /> and only then asked
+    ///     <see cref="ICombinedArtSource.IsInUnmountedSource" /> (counted in
+    ///     <see cref="CombinedArtCounters.KeysInUnmountedSource" /> when it answers true). The first absent key of an art
+    ///     source in a cell that returns a bake is logged at Info (a cell guard 2 keeps claims nothing), the first
+    ///     unmounted key at Warn.
     /// </summary>
     /// <param name="cell">The cell being baked.</param>
     /// <param name="itemBases">The item-base set, or null (exempts nothing).</param>
@@ -201,8 +209,10 @@ internal static class Fallout4CombinedObjectPolicy
             return null;
         }
 
-        var listedKeys = new HashSet<uint>(keys);
         var drawnKeys = new List<(uint Key, string Path)>(keys.Length);
+        var unmountedKeys = new HashSet<uint>();
+        string? firstAbsent = null;
+        string? firstUnmounted = null;
         var probed = new HashSet<uint>();
         foreach (var key in keys)
         {
@@ -219,26 +229,52 @@ internal static class Fallout4CombinedObjectPolicy
             }
 
             counters.AddKeyWithoutModel();
-            if (counters.TryClaimUnresolvedKeyLog())
+            if (art.IsInUnmountedSource(path))
             {
-                Log.Warn($"{path} does not resolve in the mounted mesh sources; its references draw " +
-                         "(first of this source; see the counters)");
+                // BMT's guard 2: the model exists outside the mounts, or source checks cannot prove it absent.
+                counters.AddKeyInUnmountedSource();
+                unmountedKeys.Add(key);
+                firstUnmounted ??= path;
             }
+            else
+            {
+                firstAbsent ??= path;
+            }
+        }
+
+        if (firstUnmounted is not null && counters.TryClaimUnmountedLog())
+        {
+            Log.Warn($"{firstUnmounted} is in an unmounted source, or source checks could not prove it absent; " +
+                     "Fallout 4 references of such merged models draw one by one " +
+                     "(first of this source; see the counters)");
         }
 
         if (drawnKeys.Count == 0)
         {
+            if (unmountedKeys.Count > 0)
+            {
+                // Guard 2 keeps the whole cell, an absent key's references too, so the absent key's Info line, which
+                // says they are hidden, is not claimed here (review S2).
+                counters.AddCellKeptForUnmountedArt();
+                return null;
+            }
+
             counters.AddCellWithoutDrawnKey();
-            return null;
         }
 
-        return new CombinedCellBake(cell, itemBases, counters, listedKeys, drawnKeys);
+        if (firstAbsent is not null && counters.TryClaimUnresolvedKeyLog())
+        {
+            Log.Info($"{firstAbsent} does not exist in the mounted mesh sources or the Data folder; as in the game, its " +
+                     "listed references are hidden and nothing is drawn for it (first of this source; see the counters)");
+        }
+
+        return new CombinedCellBake(cell, itemBases, counters, drawnKeys, unmountedKeys);
     }
 }
 
 /// <summary>
-///     One cell's combined-object bake (R6b step 3 and R8), built by <see cref="Fallout4CombinedObjectPolicy.BeginCell" />
-///     for a cell with at least one drawn key. Used by one bake on one thread; not thread-safe.
+///     One cell's combined-object bake (R6b step 3 and R8), built by <see cref="Fallout4CombinedObjectPolicy.BeginCell" />.
+///     Used by one bake on one thread; not thread-safe.
 /// </summary>
 internal sealed class CombinedCellBake
 {
@@ -248,19 +284,19 @@ internal sealed class CombinedCellBake
     private readonly HashSet<uint> _drawnKeySet;
     private readonly IReadOnlySet<uint>? _itemBases;
     private readonly Dictionary<uint, (Vector3 Min, Vector3 Max)> _keyBoxes = [];
-    private readonly HashSet<uint> _listedKeys;
     private readonly HashSet<uint> _listedReferences;
     private readonly IReadOnlyDictionary<uint, uint> _referenceKeys;
+    private readonly HashSet<uint> _unmountedKeys;
     private (Vector3 Min, Vector3 Max)? _allBox;
 
     internal CombinedCellBake(CellRecord cell, IReadOnlySet<uint>? itemBases, CombinedArtCounters counters,
-        HashSet<uint> listedKeys, IReadOnlyList<(uint Key, string Path)> drawnKeys)
+        IReadOnlyList<(uint Key, string Path)> drawnKeys, HashSet<uint> unmountedKeys)
     {
         _cell = cell;
         _itemBases = itemBases;
         _counters = counters;
-        _listedKeys = listedKeys;
         _drawnKeys = drawnKeys;
+        _unmountedKeys = unmountedKeys;
         _drawnKeySet = [.. drawnKeys.Select(static d => d.Key)];
         _referenceKeys = CombinedReferenceIndex.BuildLookup(cell);
         _listedReferences = [.. _referenceKeys.Keys];
@@ -270,10 +306,9 @@ internal sealed class CombinedCellBake
     internal IReadOnlyList<string> DrawnModelPaths => [.. _drawnKeys.Select(static d => d.Path)];
 
     /// <summary>
-    ///     R6 and R6b step 3. A reference that passes R6 is hidden exactly when its pair's key is drawn, or its pair's key
-    ///     is not in the cell's key list (the cell draws a key, so 3(b) applies; counted in
-    ///     <see cref="CombinedArtCounters.ReferencesHiddenWithoutArt" />). A reference whose key is listed and not drawn
-    ///     stays a reference (counted in <see cref="CombinedArtCounters.ReferencesKeptPerReference" />).
+    ///     R6 and R6b. A reference that passes R6 is hidden unless its pair's key is unmounted (guard 2, counted in
+    ///     <see cref="CombinedArtCounters.ReferencesKeptPerReference" />); one whose key is not drawn (not in the list,
+    ///     or absent) is counted in <see cref="CombinedArtCounters.ReferencesHiddenWithoutArt" />.
     /// </summary>
     /// <param name="placement">The placed reference.</param>
     /// <returns>Whether the bake leaves the reference out of the list.</returns>
@@ -290,14 +325,14 @@ internal sealed class CombinedCellBake
             return true;
         }
 
-        if (!_listedKeys.Contains(key))
+        if (_unmountedKeys.Contains(key))
         {
-            _counters.AddReferenceHiddenWithoutArt();
-            return true;
+            _counters.AddReferenceKeptPerReference();
+            return false;
         }
 
-        _counters.AddReferenceKeptPerReference();
-        return false;
+        _counters.AddReferenceHiddenWithoutArt();
+        return true;
     }
 
     /// <summary>
@@ -398,7 +433,8 @@ internal sealed class CombinedCellBake
 
 /// <summary>
 ///     What the per-cell bake needs to know about the precombined art (R6b): whether any <c>* - Geometry.csg</c> is
-///     mounted, and whether a key's <c>_OC.NIF</c> resolves in the mounted mesh sources. The real one is
+///     mounted, whether a key's <c>_OC.NIF</c> resolves in the mounted mesh sources, and whether one that does not is
+///     in a source BMT did not mount (FO4-HIDE-ABSENT rule row 10, BMT's guard 2). The real one is
 ///     <c>CombinedArtSource</c> (published by the reference pipeline); tests supply a fake.
 /// </summary>
 internal interface ICombinedArtSource
@@ -410,48 +446,80 @@ internal interface ICombinedArtSource
     /// <param name="modelPath">The model path.</param>
     /// <returns>True when the NIF can be drawn from.</returns>
     bool HasModel(string modelPath);
+
+    /// <summary>
+    ///     Whether <paramref name="modelPath" /> (an R7 path, no <c>meshes\</c>), which does not resolve in the mounted
+    ///     mesh sources, exists in an unmounted sibling source or cannot be proved absent because discovery, archive
+    ///     metadata, loose-path access or mounted selection is unavailable or ambiguous: rule row 10, BMT's guard 2.
+    /// </summary>
+    /// <param name="modelPath">The model path.</param>
+    /// <returns>True when individual references must remain because source absence is not established.</returns>
+    bool IsInUnmountedSource(string modelPath);
 }
 
 /// <summary>
 ///     The bake's R6b counters (each counts once per bake of a cell; a change of the art source rebakes the cells with
-///     XCRI and resets them) and the two logged-once flags. Updated with <see cref="Interlocked" />: bakes may run on
+///     XCRI and resets them) and the three logged-once flags. Updated with <see cref="Interlocked" />: bakes may run on
 ///     worker threads.
 /// </summary>
 internal sealed class CombinedArtCounters
 {
     private int _artSourceLogged;
+    private long _cellsKeptForUnmountedArt;
     private long _cellsWithoutArtSource;
     private long _cellsWithoutDrawnKey;
+    private long _keysInUnmountedSource;
     private long _keysWithoutModel;
     private long _referencesHiddenWithoutArt;
     private long _referencesKeptPerReference;
+    private int _unmountedLogged;
     private int _unresolvedKeyLogged;
 
     /// <summary>Cell bakes with XCRI that drew per reference because no art source or no geometry file existed.</summary>
     internal long CellsWithoutArtSource => Interlocked.Read(ref _cellsWithoutArtSource);
 
-    /// <summary>Cell bakes with XCRI none of whose keys resolved.</summary>
+    /// <summary>
+    ///     Cell bakes none of whose keys resolved and all of whose missing keys are known absent: no merged art,
+    ///     listed references hidden (the engine's outcome, X2).
+    /// </summary>
     internal long CellsWithoutDrawnKey => Interlocked.Read(ref _cellsWithoutDrawnKey);
 
-    /// <summary>Distinct keys of a baked cell whose <c>_OC.NIF</c> did not resolve.</summary>
+    /// <summary>
+    ///     Cell bakes with no drawn key and at least one unmounted or unknown key: they bake per reference (guard 2).
+    /// </summary>
+    internal long CellsKeptForUnmountedArt => Interlocked.Read(ref _cellsKeptForUnmountedArt);
+
+    /// <summary>Distinct keys of a baked cell whose <c>_OC.NIF</c> did not resolve in the mounted sources.</summary>
     internal long KeysWithoutModel => Interlocked.Read(ref _keysWithoutModel);
 
-    /// <summary>References that pass R6 and stay drawn because their listed key is not drawn.</summary>
+    /// <summary>Missing models retained because their source is unmounted, unavailable or unknown (guard 2).</summary>
+    internal long KeysInUnmountedSource => Interlocked.Read(ref _keysInUnmountedSource);
+
+    /// <summary>
+    ///     References that pass R6 and stay drawn because their pair's key is unmounted or unknown (guard 2) in a
+    ///     cell that draws a key.
+    /// </summary>
     internal long ReferencesKeptPerReference => Interlocked.Read(ref _referencesKeptPerReference);
 
-    /// <summary>References hidden under R6b 3(b): their key is not in the cell's key list.</summary>
+    /// <summary>
+    ///     References hidden with no merged art of their own: their key is not in the cell's list (SA-16) or its
+    ///     <c>_OC.NIF</c> does not exist (SA-15).
+    /// </summary>
     internal long ReferencesHiddenWithoutArt => Interlocked.Read(ref _referencesHiddenWithoutArt);
 
-    /// <summary>Sets the five counters and the two logged-once flags to 0 (a new art source).</summary>
+    /// <summary>Sets the seven counters and the three logged-once flags to 0 (a new art source).</summary>
     internal void Reset()
     {
         Interlocked.Exchange(ref _cellsWithoutArtSource, 0);
         Interlocked.Exchange(ref _cellsWithoutDrawnKey, 0);
+        Interlocked.Exchange(ref _cellsKeptForUnmountedArt, 0);
         Interlocked.Exchange(ref _keysWithoutModel, 0);
+        Interlocked.Exchange(ref _keysInUnmountedSource, 0);
         Interlocked.Exchange(ref _referencesKeptPerReference, 0);
         Interlocked.Exchange(ref _referencesHiddenWithoutArt, 0);
         Interlocked.Exchange(ref _artSourceLogged, 0);
         Interlocked.Exchange(ref _unresolvedKeyLogged, 0);
+        Interlocked.Exchange(ref _unmountedLogged, 0);
     }
 
     internal void AddCellWithoutArtSource()
@@ -464,9 +532,19 @@ internal sealed class CombinedArtCounters
         Interlocked.Increment(ref _cellsWithoutDrawnKey);
     }
 
+    internal void AddCellKeptForUnmountedArt()
+    {
+        Interlocked.Increment(ref _cellsKeptForUnmountedArt);
+    }
+
     internal void AddKeyWithoutModel()
     {
         Interlocked.Increment(ref _keysWithoutModel);
+    }
+
+    internal void AddKeyInUnmountedSource()
+    {
+        Interlocked.Increment(ref _keysInUnmountedSource);
     }
 
     internal void AddReferenceKeptPerReference()
@@ -485,9 +563,17 @@ internal sealed class CombinedArtCounters
         return Interlocked.Exchange(ref _artSourceLogged, 1) == 0;
     }
 
-    /// <summary>True for the first caller after a reset: that caller logs the first key that does not resolve.</summary>
+    /// <summary>
+    ///     True for the first caller after a reset: that caller logs the first key that exists nowhere BMT can see.
+    /// </summary>
     internal bool TryClaimUnresolvedKeyLog()
     {
         return Interlocked.Exchange(ref _unresolvedKeyLogged, 1) == 0;
+    }
+
+    /// <summary>True for the first caller after a reset: that caller logs the first key in an unmounted source.</summary>
+    internal bool TryClaimUnmountedLog()
+    {
+        return Interlocked.Exchange(ref _unmountedLogged, 1) == 0;
     }
 }

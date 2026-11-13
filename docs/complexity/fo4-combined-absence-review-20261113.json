@@ -1,0 +1,180 @@
+{
+  "schema": "bmt-scoped-callable-cost-v1",
+  "reviewDate": "2026-11-13",
+  "status": "WINDOWS_PORTABLE_RETAIL_AND_NATIVE_PASSED_LINUX_PENDING",
+  "scope": "Fallout 4 combined-object absence behavior with conservative partial/unknown-source fallback; ten source/test paths, no Shared interface or dependency change.",
+  "sourceContext": {
+    "baseHead": "c1e5220905646e118504b3a87bf03944598f15c8",
+    "files": [
+      {
+        "path": "src/BethesdaMultitool/Core/Formats/Esm/Plugin/AssetPacking/MeshArchiveSet.cs",
+        "beforeSha256": "3c7d0da948790a3d4764fdc9b9404320eba673ae02c52fc858fd39754a3a914c",
+        "reviewedSha256": "63da551fd275cea07ab90c95bcacbf7ecff69c5c5c46145ab90642074647bb95"
+      },
+      {
+        "path": "src/BethesdaMultitool/Core/Formats/Fallout4/Precombined/CombinedArtSource.cs",
+        "beforeSha256": "77f09d5561d0dabd144bfa426759e02cee057004cd7f476684e4f55bd2bf8da0",
+        "reviewedSha256": "fb083ce901b0f3f205c210786e66e5d2b47625ce39051a9aa4fe2b6d2518690a"
+      },
+      {
+        "path": "src/BethesdaMultitool/Core/WorldData/Fallout4CombinedObjectPolicy.cs",
+        "beforeSha256": "61664537f081ba510482ce3bdf36fb003e24935010cd1bdd2feb1a3ded2c8527",
+        "reviewedSha256": "e3ee0cb88594f5afbafff83d3b00f3614f2ba62e5e8fe8396e39f8075b6728d4"
+      },
+      {
+        "path": "src/BethesdaMultitool/Core/WorldData/WorldRenderCache.cs",
+        "beforeSha256": "cd1ad978e3e1b3a9c128985173cfc88bdfd856fe25cabefbaa61b26e1655b8c7",
+        "reviewedSha256": "4e41ea847b3bdb57d476e6849427a7b77d4c332c6b6e08ffff73227209e38205"
+      },
+      {
+        "path": "tests/BethesdaMultitool.Tests/CLI/WorldReferenceCombinedCaptureCellsTests.cs",
+        "beforeSha256": "ae3e016100c2e47ae965d63b4bcced863942ed09768c294320a23f746d70e14c",
+        "reviewedSha256": "c86a50c6d232e832378cd3c9b1a86daea9ad651d0eb720ed517709802b9b2e02"
+      },
+      {
+        "path": "tests/BethesdaMultitool.Tests/Core/Formats/Fallout4/Precombined/CombinedArtSourceTests.cs",
+        "beforeSha256": "d5a8ee358c41f480c4d4567d9e99bdd552609f77dc56b969abdfa2f2d3049736",
+        "reviewedSha256": "2680b758de8ccea59809680d3b8ada4a98af8f42efe8bbfe46337a49a2d6e91e"
+      },
+      {
+        "path": "tests/BethesdaMultitool.Tests/Core/WorldData/Fallout4CombinedObjectDlcRetailTests.cs",
+        "beforeSha256": "0f0d735c297044eb2061c812b53ab871078ca4609fa1502547d8a20a456e318f",
+        "reviewedSha256": "d3c70ae676ba60ed9a42cb4da7f85ece2a53c2a500c69faa633d918454373795"
+      },
+      {
+        "path": "tests/BethesdaMultitool.Tests/Core/WorldData/Fallout4CombinedObjectPolicyTests.cs",
+        "beforeSha256": "3fcfca5309536bb42b9dab0c37fa9913af14a50c15e12e4c63410e2299b472e9",
+        "reviewedSha256": "b424e4ae6675c20b23e8cbdeb02f5cf4d4139ac5b0fc44ab6682c4d228f1226d"
+      },
+      {
+        "path": "tests/BethesdaMultitool.Tests/Core/WorldData/Fallout4CombinedObjectRetailTests.cs",
+        "beforeSha256": "de7932a42d66173c2bbf5afac6b4dbe891b84bdbc3bdad907b602fe134193187",
+        "reviewedSha256": "cc1581bdfc12190e550ec5f9291e6a5a09c67f7491e065502a13a156b5bb3c54"
+      },
+      {
+        "path": "tests/BethesdaMultitool.Tests/Core/WorldData/WorldCombinedArtPublicationTests.cs",
+        "beforeSha256": "9f1f32bf0f4aee55a28fe14d3f37e775578c32cae556f7767fc0219752c6b99e",
+        "reviewedSha256": "d1185332efa7d20bd2fea15678247c970484b8d7dcad4f997665d144f9592eed"
+      }
+    ],
+    "package": "TestOutput/owner-followups-20261111/FO4-HIDE-ABSENT/package"
+  },
+  "defect": "The previous no-model fallback drew individual XCRI references even when the full installation had no corresponding merged model. The engine hides those references. Absence must remain distinct from an incomplete or unreadable source set.",
+  "callables": [
+    {
+      "path": "src/BethesdaMultitool/Core/WorldData/Fallout4CombinedObjectPolicy.cs",
+      "names": [
+        "BeginCell",
+        "CombinedCellBake.Hides",
+        "CombinedArtCounters"
+      ],
+      "contract": "Probe each distinct listed mesh key once. A proven-absent key does not restore listed nonexempt references. Missing/uncertain sources retain per-reference fallback. Actor/item exemptions and quality-mode bypass remain.",
+      "cost": "O(distinct cell keys + placements) with bounded per-cell key sets; new source-scoped counters use Interlocked. No per-frame work added."
+    },
+    {
+      "path": "src/BethesdaMultitool/Core/Formats/Fallout4/Precombined/CombinedArtSource.cs",
+      "names": [
+        "HasModel",
+        "IsInUnmountedSource",
+        "GeometryDirectories"
+      ],
+      "contract": "Use the same normalized model path for mounted and outside-mount checks. Ambiguous/failed mounted probes are not absence.",
+      "ownership": "Borrows mesh archives and geometry source; owns neither.",
+      "cost": "Recent selection probes reuse the current revalidation epoch; outside-mount metadata is lazy and shared by the archive set."
+    },
+    {
+      "path": "src/BethesdaMultitool/Core/Formats/Esm/Plugin/AssetPacking/MeshArchiveSet.cs",
+      "names": [
+        "IsUnselectableRecent",
+        "ExistsOutsideMounts",
+        "BuildUnmountedIndex",
+        "Dispose",
+        "LooseFileExistsStrict",
+        "ReadBa2MeshNames"
+      ],
+      "contract": "Strict sibling enumeration and BA2 header/full-name streaming or BSA metadata inspection distinguish unknown sources from absent models. Every expected indexable mesh path must survive tolerant indexing. Unknown snapshots and live loose access failures retain individual draws. Linux lookup resolves case-insensitive segments and treats ambiguous matches conservatively.",
+      "ownership": "Archive set owns and disposes its lazy outside-mount index. Disposal before/during construction must reject access and retire completed resources.",
+      "cost": "Once per archive set, O(sibling files + metadata entry count + expected mesh count); BA2 uses one rented ushort.MaxValue byte buffer and per-name strings without retaining nonmesh record graphs. Expected mesh names retained only during construction. Index remains source-owned. Live Windows loose lookup uses metadata stat; non-Windows case-insensitive segment walk enumerates each traversed directory. No model payload reads; retail time/memory cost remains unmeasured."
+    }
+  ],
+  "independentReview": {
+    "policy": "gaze_frame_evidence: source pass; actor/item exemptions, absent/partial keys and publication tests preserve intended behavior. MeshArchiveSet excluded pending correction.",
+    "archive": "gaze_frame_evidence: one missing BSA Folder.Name null guard found and fixed with explicit parser-precondition regression. BA2 metadata layout, lease transfer, unknown-state publication and Linux casing source review passed; no execution implied."
+  },
+  "validation": {
+    "portable": {
+      "result": "Passed",
+      "seconds": 777.5767936,
+      "warnings": 15069,
+      "errors": 0,
+      "msb3026": 0,
+      "receipt": "TestOutput/render-correction-batch-20261113/portable-r1/result.json",
+      "binaryIdentities": "TestOutput/render-correction-batch-20261113/portable-r1/binary-identities.json"
+    },
+    "windows": {
+      "result": "Passed",
+      "seconds": 622.8706002,
+      "warnings": 7576,
+      "errors": 0,
+      "msb3026": 0,
+      "receipt": "TestOutput/render-correction-batch-20261113/windows-r1/result.json",
+      "dllSha256": "7065ddca30e10d65454f07e60d904882ec0ce3d41d11bd42af81ea091a8638dc",
+      "scope": "Affected main Windows target and referenced graph; no native GUI interaction."
+    },
+    "tests": {
+      "synthetic": "128 passed / 0 failed / 0 skipped across 13 affected classes",
+      "correction": "Test-only census distinction: record01007DCD physically belongs to0100303E but also appears in0100307C XCRI. Six global records/2429 globally absent retained; explicit ownership assertions now require five cell-local placements/2430 locally absent. Production unchanged. Corrected test-only compilation and all six retail cases passed; no production change for this correction. The engine-visible census is 22 objects in 14 places, excluding the dam piece drawn by its owning cell merged model.",
+      "initialRetailAttempt": {
+        "result": "5 passed / 1 failed / 0 skipped; 28.902 seconds",
+        "failure": "DlcNukaWorld_AbsentCellsHide expected 2429 absent references, actual 2430. All preceding policy counters pass. Source/census scope investigation pending; no tolerance or expectation changed.",
+        "trx": "TestOutput/render-correction-batch-20261113/retail-fo4/tests.trx"
+      },
+      "retail": "6 passed / 0 failed / 0 skipped; 27.845 seconds; corrected test-only census assertions",
+      "trx": "TestOutput/render-correction-batch-20261113/retail-fo4-r2/tests.trx"
+    },
+    "visual": {
+      "before": "TestOutput/render-correction-batch-20261113/before/dc49-faithful.png",
+      "beforeSha256": "a0e43063663ce3c256cf89a464fd143699c7c423679f94647a29adebd0e11168",
+      "beforeResult": "Native CLI faithful: 23 drawn objects, 0 unresolved; exit 0 in 15.0202956 seconds.",
+      "after": [
+        {
+          "mode": "faithful",
+          "path": "TestOutput/render-correction-batch-20261113/after-faithful/dc49-faithful.png",
+          "sha256": "4b43f0c5fe1588e2739c1b7bc247b01de81f79bc14981dcb89e2d1435d919499",
+          "drawn": 21,
+          "unresolved": 0,
+          "exitCode": 0,
+          "seconds": 13.5503825,
+          "size": "1920x1920"
+        },
+        {
+          "mode": "quality",
+          "path": "TestOutput/render-correction-batch-20261113/after-quality/dc49-quality.png",
+          "sha256": "a0e43063663ce3c256cf89a464fd143699c7c423679f94647a29adebd0e11168",
+          "drawn": 23,
+          "unresolved": 0,
+          "exitCode": 0,
+          "seconds": 11.9010668,
+          "size": "1920x1920"
+        }
+      ],
+      "observation": "Inspected both native CLI images: the two foreground cliff meshes are absent in faithful and present in quality. Same requested Commonwealth cell (-5,29); automatic fitted camera changes framing with bounds. This is static native capture evidence, not GUI interaction or original-game pixel parity."
+    },
+    "patchCheck": "All ten package bases verified before application. Five paths then corrected within claim; git diff --check passed. All final hashes recorded.",
+    "correctedTestBuild": {
+      "result": "Passed",
+      "seconds": 225.2457167,
+      "warnings": 8231,
+      "errors": 0,
+      "msb3026": 0,
+      "scope": "Test project only, --no-restore BuildProjectReferences=false; validated application binary unchanged. Earlier wrapper attempt retired after detecting redundant application compilation.",
+      "receipt": "TestOutput/render-correction-batch-20261113/portable-test-only-r3/result.json",
+      "dllSha256": "7bf17c216c116df8b372d652f4218bcc5a4b5c3bd59c53b1df212abeed309acd"
+    },
+    "linux": {
+      "result": "Pending scheduled bounded batch",
+      "scope": "Canonical Linux source compilation and CombinedArtSourceTests, including actual case-sensitive fixture. Fast profile does not close Full Linux diagnostic debt."
+    }
+  },
+  "wholeMilestoneClosed": false
+}
