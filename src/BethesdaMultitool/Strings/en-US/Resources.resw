@@ -298,6 +298,9 @@
   <data name="Status_BuildingMemoryMap" xml:space="preserve">
     <value>Building raw view...</value>
   </data>
+  <data name="Status_RawTableFailed" xml:space="preserve">
+    <value>Could not prepare the Raw table.</value>
+  </data>
   <data name="Status_ParsingMatches" xml:space="preserve">
     <value>Parsing {0:N0} matches...</value>
     <comment>{0} = match count</comment>

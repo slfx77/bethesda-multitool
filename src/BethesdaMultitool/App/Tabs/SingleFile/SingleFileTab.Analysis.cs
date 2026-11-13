@@ -80,6 +80,8 @@ public sealed partial class SingleFileTab
         try
         {
             SetPipelinePhase(AnalysisPipelinePhase.Extracting);
+            // Extraction updates row statuses even when Raw has not been opened yet.
+            EnsureDeferredRawFileTable();
             var types = FileTypeMapping
                 .GetSignatureIds(_fileTypeCheckboxes.Where(kvp => kvp.Value.IsChecked == true).Select(kvp => kvp.Key))
                 .ToList();
@@ -396,16 +398,7 @@ public sealed partial class SingleFileTab
 
             if (refreshCarvedFiles)
             {
-                if (profile == null)
-                {
-                    RefreshCarvedFilesList();
-                    BuildResultsFilterCheckboxes();
-                }
-                else
-                {
-                    profile.Time("Carved file list", RefreshCarvedFilesList);
-                    profile.Time("Filter UI", BuildResultsFilterCheckboxes);
-                }
+                RefreshRawFileTable(profile);
             }
 
             // Emit BSStringT read diagnostics (visible in VS Output window)
@@ -668,6 +661,50 @@ public sealed partial class SingleFileTab
     #endregion
 
     #region Carved Files and Auto-Population
+
+    /// <summary>The exact opening whose Raw rows have not yet been projected; no file or task is owned.</summary>
+    private AnalysisResult? _deferredRawFileList;
+
+    /// <summary>Defers hidden ESM row projection; dumps and explicitly demanded Raw rows remain eager.</summary>
+    /// <param name="profile">Optional existing analysis-stage timing recorder.</param>
+    /// <param name="force">True when Raw or extraction needs the current rows immediately.</param>
+    private void RefreshRawFileTable(EsmLoadProfile? profile = null, bool force = false)
+    {
+        if (_analysisResult is null) return;
+        if (!force && _session.IsEsmFile && !ReferenceEquals(SubTabView.SelectedItem, RawViewTab))
+        {
+            _deferredRawFileList = _analysisResult;
+            profile?.AddStage("Raw rows and filters deferred", TimeSpan.Zero);
+            return;
+        }
+
+        if (profile is null)
+        {
+            RefreshCarvedFilesList();
+            BuildResultsFilterCheckboxes();
+        }
+        else
+        {
+            profile.Time("Carved file list", RefreshCarvedFilesList);
+            profile.Time("Filter UI", BuildResultsFilterCheckboxes);
+        }
+
+        _deferredRawFileList = null;
+    }
+
+    /// <summary>Projects only the current opening's deferred table, synchronously on the UI thread.</summary>
+    private void EnsureDeferredRawFileTable()
+    {
+        if (_deferredRawFileList is not { } pending) return;
+        if (_disposeTask is not null || !ReferenceEquals(pending, _analysisResult) ||
+            !ReferenceEquals(pending, _session.AnalysisResult))
+        {
+            _deferredRawFileList = null;
+            return;
+        }
+
+        RefreshRawFileTable(force: true);
+    }
 
     private void RefreshCarvedFilesList()
     {

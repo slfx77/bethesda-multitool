@@ -97,6 +97,7 @@ public sealed partial class SingleFileTab : UserControl, IDisposable, IAsyncDisp
     /// <summary>Attempts every owner even if another source, preview or worker fails during cleanup.</summary>
     private async Task DisposeCoreAsync()
     {
+        _deferredRawFileList = null;
         _statusOwner?.Retire();
         List<Exception>? failures = null;
         try { _worldPanelCollapse?.Dispose(); }
@@ -143,6 +144,18 @@ public sealed partial class SingleFileTab : UserControl, IDisposable, IAsyncDisp
 
         if (ReferenceEquals(selected, RawViewTab))
         {
+            try
+            {
+                EnsureDeferredRawFileTable();
+            }
+            catch (Exception exception)
+            {
+                // Keep this opening pending so leaving and returning to Raw can retry.
+                Logger.Instance.Error("[Raw] Row preparation failed: {0}", exception);
+                CaptureStatus()?.SetStatusResource("Status_RawTableFailed");
+                return;
+            }
+
             await HexViewer.EnsureDataLoadedAsync();
         }
 
@@ -822,6 +835,7 @@ public sealed partial class SingleFileTab : UserControl, IDisposable, IAsyncDisp
     {
         // Explore owns shutdown and source replacement; presentation changes must retain its document.
         if (_exploreHost) return;
+        _deferredRawFileList = null;
         // Quiesce background populates before tearing down the session state they read from.
         await _tasks.CancelAllAndDrainAsync();
         await CancelNpcViewerLoadAndDrainAsync();
@@ -1033,13 +1047,7 @@ public sealed partial class SingleFileTab : UserControl, IDisposable, IAsyncDisp
 
             if (fileType != AnalysisFileType.SaveFile)
             {
-                profile?.Time("Carved file list", RefreshCarvedFilesList);
-                profile?.Time("Filter UI", BuildResultsFilterCheckboxes);
-                if (profile == null)
-                {
-                    RefreshCarvedFilesList();
-                    BuildResultsFilterCheckboxes();
-                }
+                RefreshRawFileTable(profile);
             }
             else
             {
@@ -1094,7 +1102,17 @@ public sealed partial class SingleFileTab : UserControl, IDisposable, IAsyncDisp
                 await RunCoverageAnalysisAsync();
             }
 
-            var completionMessage = SingleFileAnalysisHelper.BuildCompletionMessage(_session, _allCarvedFiles);
+            cancellationToken.ThrowIfCancellationRequested();
+            // Selection events are suppressed while analysis is busy. Honor the current Raw
+            // destination if it changed during a final awaited population or navigation.
+            if (ReferenceEquals(SubTabView.SelectedItem, RawViewTab)) EnsureDeferredRawFileTable();
+
+            // ESM completion counts describe structural records, not whether their Raw rows have
+            // been displayed. BuildCarvedFileList contributes exactly one row per descriptor.
+            var completionMessage = _session.IsEsmFile
+                ? (Key: "Status_FoundRecords",
+                    Arguments: new object?[] { _analysisResult.EsmRecords?.MainRecords.Count ?? 0 })
+                : SingleFileAnalysisHelper.BuildCompletionMessage(_session, _allCarvedFiles);
             workflowStatus?.SetStatusResource(completionMessage.Key, completionMessage.Arguments);
             profile?.Log(filePath);
         }
