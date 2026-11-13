@@ -1,0 +1,102 @@
+{
+  "baseCommit": "029c03c3c5cfb2734fdb79e3a58a2fe0cfae9d7a",
+  "sharedCommit": "715bdc576c40f90524617fbcca4f513972b9a001",
+  "defect": "The main GUI projected every ESM Raw-table row and constructed filters even while another destination was selected; the renderer profiler has no such hidden table.",
+  "changedCallables": [
+    "SingleFileTab.ExtractButton_Click",
+    "SingleFileTab.RunSemanticParsePipelineAsync",
+    "SingleFileTab.RefreshRawFileTable",
+    "SingleFileTab.EnsureDeferredRawFileTable",
+    "SingleFileTab.ResetSubTabs",
+    "SingleFileTab.DisposeCoreAsync",
+    "SingleFileTab.SubTabView_SelectionChanged",
+    "SingleFileTab.SingleFileTab_Unloaded",
+    "SingleFileTab.AnalyzeCurrentSourceAsync"
+  ],
+  "review": {
+    "ownership": "Pending holds the exact AnalysisResult already owned by this opening. Demand rejects retired/mismatched source and disposal; all work remains synchronous on the UI thread, with no deferred task/captured file handle.",
+    "demand": [
+      "Raw first selection",
+      "Raw selected at analysis settlement after cancellation check",
+      "Explicit extraction before it reads or updates row statuses"
+    ],
+    "lifecycle": "ResetSubTabs drops pending before Hex/session retirement. Both DisposeCoreAsync and non-Explore unload drop pending. Source replacement, input changes and reanalysis already call ResetSubTabs and clear published rows.",
+    "failure": "Raw async-void first demand catches/logs failure, reports the localized Status_RawTableFailed resource, and preserves pending until successful preparation. Existing WorkflowStatusReporter.SetStatus accepts string, but new product text is localized through its SetStatusResource API. Extraction and analysis use existing exception handlers; filter events gain no new preparation call.",
+    "counts": "ESM completion uses structural MainRecords.Count at caller, matching one row per descriptor without forcing Raw. Existing helper unchanged.",
+    "scope": "Dump eager behavior, save path, row sort/filter logic, extraction status updates, hex metadata and queued-offset lifecycle unchanged. No portable API/helper or source-text test.",
+    "verification": "Root source review complete; one affected Windows main/profiler build pending. The trivial new resource presence assertion was removed before validation; no portable code changed.",
+    "remaining_acceptance": "Maps first must leave Raw table unprepared; switch to Raw and verify rows/filters/count, offsets, extraction-before-Raw statuses, source replacement/reanalysis, failed-preparation retry and close. Actual startup speed is unmeasured."
+  },
+  "validation": {
+    "status": "Windows main/profiler build and output-copy guards passed; interactive behavior and timing remain open",
+    "newTests": "None. GUI lifecycle is checked by source review plus affected compilation; the small resource-presence-only assertion was removed before qualification.",
+    "acceptanceRemaining": "Maps first must leave Raw table unprepared; switch to Raw and verify rows/filters/count, offsets, extraction-before-Raw statuses, source replacement/reanalysis, failed-preparation retry and close. Actual startup speed is unmeasured.",
+    "result": "passed",
+    "warnings": 3,
+    "errors": 0,
+    "elapsedSeconds": 292.95,
+    "profile": "Fast",
+    "inputsSha256": "ad000958fcd6799ae8eba4d3c7594dc3e0e1ef28c16ff8cb7610a102eca0766f",
+    "buildLogSha256": "bd1262734b3d1b34e12c5c52ac3d8f82b92c4711aaa741aae169ae974f78fdfe",
+    "outputCopies": [
+      {
+        "source": "src/BethesdaMultitool/obj/fast/Release/net10.0-windows10.0.19041.0/win-x64/BethesdaMultitool.dll",
+        "copy": "src/BethesdaMultitool/bin/fast/Release/net10.0-windows10.0.19041.0/win-x64/BethesdaMultitool.dll",
+        "sha256": "d65705e9b375a423532b794ab9eeeb814774aa85fb8bc9085a4096c48146a984"
+      },
+      {
+        "source": "src/BethesdaMultitool/obj/fast/Release/net10.0-windows10.0.19041.0/win-x64/BethesdaMultitool.pdb",
+        "copy": "src/BethesdaMultitool/bin/fast/Release/net10.0-windows10.0.19041.0/win-x64/BethesdaMultitool.pdb",
+        "sha256": "de7e5ee0d3b7f199f71172f2ef750306b10e38b62723f40aa6c520bf3f079668"
+      },
+      {
+        "source": "src/BethesdaRendererProfiler/obj/fast/Release/net10.0-windows10.0.19041.0/win-x64/BethesdaRendererProfiler.dll",
+        "copy": "src/BethesdaRendererProfiler/bin/fast/Release/net10.0-windows10.0.19041.0/win-x64/BethesdaRendererProfiler.dll",
+        "sha256": "68a76e01505fee0492acbfcee7630019aa7d0e583d946cb1902a0a4c0f2be8a2"
+      },
+      {
+        "source": "src/BethesdaRendererProfiler/obj/fast/Release/net10.0-windows10.0.19041.0/win-x64/BethesdaRendererProfiler.pdb",
+        "copy": "src/BethesdaRendererProfiler/bin/fast/Release/net10.0-windows10.0.19041.0/win-x64/BethesdaRendererProfiler.pdb",
+        "sha256": "b9d5e9be7ae6b78b40957000fee25641046a3d81db302a7d7c1391b0bce12246"
+      },
+      {
+        "source": "src/BethesdaMultitool/bin/fast/Release/net10.0-windows10.0.19041.0/win-x64/BethesdaMultitool.dll",
+        "copy": "src/BethesdaRendererProfiler/bin/fast/Release/net10.0-windows10.0.19041.0/win-x64/BethesdaMultitool.dll",
+        "sha256": "d65705e9b375a423532b794ab9eeeb814774aa85fb8bc9085a4096c48146a984"
+      },
+      {
+        "source": "src/BethesdaMultitool/bin/fast/Release/net10.0-windows10.0.19041.0/win-x64/BethesdaMultitool.pdb",
+        "copy": "src/BethesdaRendererProfiler/bin/fast/Release/net10.0-windows10.0.19041.0/win-x64/BethesdaMultitool.pdb",
+        "sha256": "de7e5ee0d3b7f199f71172f2ef750306b10e38b62723f40aa6c520bf3f079668"
+      },
+      {
+        "source": "src/BethesdaMultitool/bin/fast/Release/net10.0-windows10.0.19041.0/win-x64/BethesdaMultitool.Shaders.dxbcpack",
+        "copy": "src/BethesdaRendererProfiler/bin/fast/Release/net10.0-windows10.0.19041.0/win-x64/BethesdaMultitool.Shaders.dxbcpack",
+        "sha256": "354f7c53b207952bfef9444bea29b29aaabde18b1343a6bcd0b6d76e65a51adc"
+      }
+    ],
+    "remaining": "Interactive first-open/replacement/extraction/shutdown and matched startup timing remain open. No measured speedup."
+  },
+  "sourceFiles": [
+    {
+      "path": "src/BethesdaMultitool/App/Tabs/SingleFile/SingleFileTab.Analysis.cs",
+      "base_sha256": "c42b758062ab93683a5dffc85a798acff18dee59cbce067a112bfee07bcca3cc",
+      "post_sha256": "63799034965bb187d4230ff95fe93f64d4d89acbd70ab99b8ee0fa444163be73"
+    },
+    {
+      "path": "src/BethesdaMultitool/App/Tabs/SingleFile/SingleFileTab.Display.cs",
+      "base_sha256": "1bfd9187c483e5b47aff1c9c221c96f799fc493ae359ab7cffe6ea7098c2c252",
+      "post_sha256": "aa60be2cf2dbb2d357d8853f952c0289b6ea54479fb6569cb83cb81dbda10261"
+    },
+    {
+      "path": "src/BethesdaMultitool/App/Tabs/SingleFile/SingleFileTab.xaml.cs",
+      "base_sha256": "99b7cb5493cdecee1aef505f1f058c2954243d689f4c066f0190efa08189c7b3",
+      "post_sha256": "f32c3d847f57b6020c84b63f894e7dc62fe1cfa524e88c92b6614ce3b6bfa9f6"
+    },
+    {
+      "path": "src/BethesdaMultitool/Strings/en-US/Resources.resw",
+      "base_sha256": "38326fb13a644d651922aa5720554add05e941ec10f01d633cc5fb13df561900",
+      "post_sha256": "cd18ec529d15752b50879690e4a06eab139433aa9e16a4eea7d58a9df3b3b93f"
+    }
+  ]
+}

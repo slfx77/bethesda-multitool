@@ -468,6 +468,7 @@ public sealed partial class SingleFileTab
     private void ResetSubTabs()
     {
         // Invalidate deferred loads and queued offsets before retiring their borrowed mapping.
+        _deferredRawFileList = null;
         HexViewer.Clear();
         _session.Dispose();
         _semanticLoadTask = null;
