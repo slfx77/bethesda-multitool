@@ -445,21 +445,27 @@ internal static class NifFallout4ShaderMaterial
         facts["materialFile"] = MaterialFileFacts(file);
         build.Facts["shade"] = facts;
 
+        var defaultDiffuse = UsesDefaultDiffuse(owner, view, material);
+        var rgb = defaultDiffuse ? Fallout4MaterialPrecedence.DefaultDiffuseLinear : Vector3.One;
         var alpha = material?.StoredAlpha ?? view.Alpha;
         if (float.IsFinite(alpha))
         {
-            build.BaseColor = new Vector4(1f, 1f, 1f, alpha);
+            build.BaseColor = new Vector4(rgb, alpha);
         }
         else
         {
+            build.BaseColor = new Vector4(rgb, 1f);
             owner.NonFiniteOptional(block, "Alpha");
-            rows.Uncarry("Alpha", NifModelNativeValues.Float(alpha), "not finite: the base color keeps 1");
+            rows.Uncarry("Alpha", NifModelNativeValues.Float(alpha), "not finite: the base color keeps opacity 1");
         }
 
-        facts["baseColorRule"] = material is null
-            ? "white with the block's Alpha"
-            : "white with the material file's Alpha";
-        build.Assume(AssumedPrefix + "base color: white, the opacity the material file's Alpha (else the block's)");
+        facts["baseColorRule"] = defaultDiffuse
+            ? "DefaultTexture_DiffuseMap: linear RGBA (128/255, 0, 1, 1), multiplied by material opacity (R12-R15)"
+            : "white factor for the named diffuse, with the material file's Alpha (else the block's)";
+        if (!defaultDiffuse)
+        {
+            build.Assume(AssumedPrefix + "base color: white, the opacity the material file's Alpha (else the block's)");
+        }
         LightingSpecular(owner, build, view, material, facts, rows);
         LightingEmission(owner, build, view, material, facts);
         RenderState(build, view.ShaderFlags1, view.ShaderFlags2, material, true);
@@ -483,6 +489,32 @@ internal static class NifFallout4ShaderMaterial
         {
             LightingTextureSetLayers(owner, build, view, sampler, transform, rows);
         }
+    }
+
+    /// <summary>Resolves only the BS130 lighting slot-zero binding; failed nonempty image paths stay named.</summary>
+    private static bool UsesDefaultDiffuse(NifModelMaterialReader owner, NifFallout4LightingShaderView view,
+        BgsmMaterial? material)
+    {
+        if (material is { IsEffect: false, Version: 2 })
+        {
+            return material.Fallout4TextureStrings.Count == 0 ||
+                   string.IsNullOrWhiteSpace(material.Fallout4TextureStrings[0]);
+        }
+
+        if (view.TextureSet < 0)
+        {
+            return true;
+        }
+
+        var block = owner.State.Blocks[view.TextureSet];
+        if (!string.Equals(block.Type, "BSShaderTextureSet", StringComparison.Ordinal))
+        {
+            throw new InvalidDataException($"A Fallout 4 lighting shader links {block.Type} as its Texture Set.");
+        }
+
+        NifModelPropertyFields.RequireComplete(block);
+        var set = NifTextureSetView.Read(block);
+        return set.Textures.Count == 0 || string.IsNullOrWhiteSpace(set.Textures[0].Text);
     }
 
     private static void LightingSpecular(NifModelMaterialReader owner, NifModelMaterialBuild build,

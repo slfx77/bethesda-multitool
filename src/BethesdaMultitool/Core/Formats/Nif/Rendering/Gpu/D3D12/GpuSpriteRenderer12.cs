@@ -1,3 +1,4 @@
+using BethesdaMultitool.Core.Formats.Nif.Materials;
 using System.Numerics;
 using System.Runtime.InteropServices;
 using BethesdaMultitool.Core.Formats.Dds;
@@ -61,6 +62,9 @@ internal sealed unsafe class GpuSpriteRenderer12 : IDisposable
     // list and are disposed in CompleteRender — no shared texture cache across renders,
     // which keeps SubmitRender self-contained and side-effect-free.
     private readonly ID3D12Resource _whitePixelTexture;
+    private readonly ID3D12Resource _fallout4DefaultDiffuseTexture;
+    private static readonly DecodedTexture Fallout4DefaultDiffuse = DecodedTexture.FromBaseLevel(
+        Fallout4MaterialPrecedence.DefaultDiffusePreviewPixel(), 1, 1, false);
     private bool _disposed;
     private ulong _nextFenceValue = 1;
 
@@ -87,6 +91,9 @@ internal sealed unsafe class GpuSpriteRenderer12 : IDisposable
             _samplerHeap = CreateSamplerHeap(gpu.Device);
             _renderFence = TrackResource(gpu.Device.CreateFence<ID3D12Fence>(), _ownedResources, 3);
             _whitePixelTexture = CreateSolidPixelOneShot(255, 255, 255, 255);
+            var fallout4Default = Fallout4MaterialPrecedence.DefaultDiffusePreviewPixel();
+            _fallout4DefaultDiffuseTexture = CreateSolidPixelOneShot(
+                fallout4Default[0], fallout4Default[1], fallout4Default[2], fallout4Default[3]);
             _whitePixelSrvDesc = MakeSrv(Format.R8G8B8A8_UNorm, 1);
             _flatNormalTexture = CreateSolidPixelOneShot(128, 128, 255, 255);
             _flatNormalSrvDesc = MakeSrv(Format.R8G8B8A8_UNorm, 1);
@@ -400,6 +407,10 @@ internal sealed unsafe class GpuSpriteRenderer12 : IDisposable
             DecodedTexture? diffuseTexture = null;
             if (textureResolver != null && sub.DiffuseTexturePath != null)
                 diffuseTexture = textureResolver.GetTexture(sub.DiffuseTexturePath);
+            // Original FO4 lighting slot zero has an opaque constant even without UVs or an image resolver.
+            // A nonempty path that fails to load is deliberately excluded.
+            if (sub.Fallout4Material?.UsesDefaultDiffuse == true && string.IsNullOrEmpty(sub.DiffuseTexturePath))
+                diffuseTexture = Fallout4DefaultDiffuse;
 
             DecodedTexture? normalTexture = null;
             if (textureResolver != null && sub.NormalMapTexturePath != null)
@@ -535,7 +546,10 @@ internal sealed unsafe class GpuSpriteRenderer12 : IDisposable
             // submesh references a NIF path, upload the decoded mip chain on this command
             // list. Uploaded textures + their staging buffers get appended to
             // pendingResources so CompleteRender disposes them after the GPU is done.
-            var diffuseTex = _whitePixelTexture;
+            var diffuseTex = sub.Fallout4Material?.UsesDefaultDiffuse == true &&
+                             string.IsNullOrEmpty(sub.DiffuseTexturePath)
+                ? _fallout4DefaultDiffuseTexture
+                : _whitePixelTexture;
             var diffuseSrv = _whitePixelSrvDesc;
             var normalTex = _flatNormalTexture;
             var normalSrv = _flatNormalSrvDesc;
@@ -795,7 +809,7 @@ internal sealed unsafe class GpuSpriteRenderer12 : IDisposable
     /// <summary>
     ///     Creates a 1×1 RGBA texture filled with <paramref name="r" />, <paramref name="g" />,
     ///     <paramref name="b" />, <paramref name="a" /> on a one-shot init command list. Used
-    ///     by the ctor for the white-pixel + flat-normal builtins.
+    ///     by the constructor for persistent fallback textures.
     /// </summary>
     /// <param name="r">Red byte.</param>
     /// <param name="g">Green byte.</param>

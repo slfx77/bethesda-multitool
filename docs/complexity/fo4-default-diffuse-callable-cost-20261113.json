@@ -1,0 +1,1021 @@
+{
+  "schema": "bmt-scoped-callable-cost-v1",
+  "reviewDate": "2026-11-13",
+  "status": "SCOPED_SOURCE_XML_AND_INTEGRATION_REVIEW_PASSED_ACTUAL_EXPORT_ACCEPTANCE_OPEN",
+  "scope": "FO4 BS130 empty diffuse binding only: native/world, CPU sprite, standalone GPU sprite, model-reader, legacy export and FO4 model tile invalidation. No source edits or workloads performed by this review.",
+  "sourceContext": {
+    "baseHead": "00ffd40a4f755734c34f255d8fffc9d1d8dcc3d4",
+    "shared": "db0501cefdc127c5fa5891d07f0e6aca595970ef",
+    "manifestSha256": "1ed35d5b26472384111c8eeefbeb1a89b87830cebdf059ffd0e3064281d7f4d5",
+    "files": [
+      {
+        "path": "src/BethesdaMultitool/Core/AssetBrowse/AssetModelThumbnailPersistence.cs",
+        "beforeSha256": "23fe2c3351cbed82c493d7d8a2161042d07f1c6654dbbe7dc807b09dbcc6ab2e",
+        "reviewedSha256": "a66a35240ecef997e6c24c8b18b98e8b7be23714cdb5afe8b5b141daf92503de"
+      },
+      {
+        "path": "src/BethesdaMultitool/Core/Formats/Nif/Materials/Fallout4MaterialPrecedence.cs",
+        "beforeSha256": "7b36dff1dcebb5c6449f5669a6717ef405eec838099c33981000367364a3c740",
+        "reviewedSha256": "74320984ddc19a59ad64689689c52185378b719f3985066d99934954c4d05e4e"
+      },
+      {
+        "path": "src/BethesdaMultitool/Core/Formats/Nif/Rendering/D3D12/ReferenceMeshCache12.cs",
+        "beforeSha256": "01a88303df83707b67f01da255ab34fda758a44c323746b492323a8bbf9450b1",
+        "reviewedSha256": "7f9579322fe5480fd0270a09d24270d124e310a8647f5922c28edfb33e68c8e8"
+      },
+      {
+        "path": "src/BethesdaMultitool/Core/Formats/Nif/Rendering/Export/NpcGlbTintColorEncoder.cs",
+        "beforeSha256": "854b71bf61cac98953d9dc84c31a2848e7a88242ad259f9a22801d70fc2f87ae",
+        "reviewedSha256": "de5901be2df0f63afd7f8ddd6dcb50955a52e487712fc35d2bb52a5b0d501f6a"
+      },
+      {
+        "path": "src/BethesdaMultitool/Core/Formats/Nif/Rendering/Gpu/D3D12/GpuSpriteRenderer12.cs",
+        "beforeSha256": "fc382c2e37ab597b4d74a4c87db3dbd8554c9a4f259541982ba5b95f23c66e6e",
+        "reviewedSha256": "9f145adf5e53f23dca232b20eb465b85f36f40b2cd1f133328028d6950e3211f"
+      },
+      {
+        "path": "src/BethesdaMultitool/Core/Formats/Nif/Rendering/Rasterization/NifSpriteRenderer.cs",
+        "beforeSha256": "c506392f6f8a472a92e369a4b6f2d391d4e86fbb01a4d5e5edf5d9c329ad2fca",
+        "reviewedSha256": "0a56998bd388b1e9234885477fa4de1d31a9f97f2fb6261c1c5d702ba3cd99de"
+      },
+      {
+        "path": "src/BethesdaMultitool/Core/Modeling/Nif/NifFallout4ShaderMaterial.cs",
+        "beforeSha256": "9e8b8202836f03a23bef80fa01bba2dd70dee570f5abd37d5169f87ff685f544",
+        "reviewedSha256": "eedce26ede749a1f8e19f386253f7cc09159de6010f3be52ebba98db153e5fc4"
+      }
+    ],
+    "applicationState": "Seven reviewed production paths verified current; four match the applied XML-only postimages, three remain byte-identical. Historical build-source hashes remain preserved. No canonical write or workload performed by this review.",
+    "currentHeadAtDocumentationStaging": "0566089ae40d60df390082c8c895d6552ce2b383",
+    "currentSharedCheckoutAtDocumentationStaging": "ba2b346c351f467ae0bce81b7da115813f3e5053",
+    "historicalProductionGuardsBeforeXml": [
+      {
+        "path": "src/BethesdaMultitool/Core/AssetBrowse/AssetModelThumbnailPersistence.cs",
+        "sha256": "7fa5d6192e35efabfe325e098c471384b4da9a30904bab2bb2b29c0ea23ed8a2",
+        "bytes": 8354,
+        "matchesPreviouslyReviewedProduction": true
+      },
+      {
+        "path": "src/BethesdaMultitool/Core/Formats/Nif/Materials/Fallout4MaterialPrecedence.cs",
+        "sha256": "ea9bd9f9b74bd4b25b3bdf3d01965513fed17c400e4d8c374446712e00786b0c",
+        "bytes": 19906,
+        "matchesPreviouslyReviewedProduction": true
+      },
+      {
+        "path": "src/BethesdaMultitool/Core/Formats/Nif/Rendering/D3D12/ReferenceMeshCache12.cs",
+        "sha256": "7f9579322fe5480fd0270a09d24270d124e310a8647f5922c28edfb33e68c8e8",
+        "bytes": 152357,
+        "matchesPreviouslyReviewedProduction": true
+      },
+      {
+        "path": "src/BethesdaMultitool/Core/Formats/Nif/Rendering/Export/NpcGlbTintColorEncoder.cs",
+        "sha256": "d9a37597551c4411bfc98c4609a2dcc1b68ec4ec40b90b68251de714563a89a1",
+        "bytes": 4517,
+        "matchesPreviouslyReviewedProduction": true
+      },
+      {
+        "path": "src/BethesdaMultitool/Core/Formats/Nif/Rendering/Gpu/D3D12/GpuSpriteRenderer12.cs",
+        "sha256": "d046544d135a507d6a6e36fed4c1d5d45bc0d0e87b6f8ab9496fd6996f85620d",
+        "bytes": 57047,
+        "matchesPreviouslyReviewedProduction": true
+      },
+      {
+        "path": "src/BethesdaMultitool/Core/Formats/Nif/Rendering/Rasterization/NifSpriteRenderer.cs",
+        "sha256": "0a56998bd388b1e9234885477fa4de1d31a9f97f2fb6261c1c5d702ba3cd99de",
+        "bytes": 36593,
+        "matchesPreviouslyReviewedProduction": true
+      },
+      {
+        "path": "src/BethesdaMultitool/Core/Modeling/Nif/NifFallout4ShaderMaterial.cs",
+        "sha256": "eedce26ede749a1f8e19f386253f7cc09159de6010f3be52ebba98db153e5fc4",
+        "bytes": 62356,
+        "matchesPreviouslyReviewedProduction": true
+      }
+    ],
+    "currentProductionGuards": [
+      {
+        "path": "src/BethesdaMultitool/Core/AssetBrowse/AssetModelThumbnailPersistence.cs",
+        "sha256": "a66a35240ecef997e6c24c8b18b98e8b7be23714cdb5afe8b5b141daf92503de",
+        "bytes": 8462,
+        "matchesXmlPostimage": true,
+        "executableLinesUnchangedFromReviewed": true
+      },
+      {
+        "path": "src/BethesdaMultitool/Core/Formats/Nif/Materials/Fallout4MaterialPrecedence.cs",
+        "sha256": "74320984ddc19a59ad64689689c52185378b719f3985066d99934954c4d05e4e",
+        "bytes": 20014,
+        "matchesXmlPostimage": true,
+        "executableLinesUnchangedFromReviewed": true
+      },
+      {
+        "path": "src/BethesdaMultitool/Core/Formats/Nif/Rendering/D3D12/ReferenceMeshCache12.cs",
+        "sha256": "7f9579322fe5480fd0270a09d24270d124e310a8647f5922c28edfb33e68c8e8",
+        "bytes": 152357,
+        "matchesXmlPostimage": false,
+        "executableLinesUnchangedFromReviewed": true
+      },
+      {
+        "path": "src/BethesdaMultitool/Core/Formats/Nif/Rendering/Export/NpcGlbTintColorEncoder.cs",
+        "sha256": "de5901be2df0f63afd7f8ddd6dcb50955a52e487712fc35d2bb52a5b0d501f6a",
+        "bytes": 5072,
+        "matchesXmlPostimage": true,
+        "executableLinesUnchangedFromReviewed": true
+      },
+      {
+        "path": "src/BethesdaMultitool/Core/Formats/Nif/Rendering/Gpu/D3D12/GpuSpriteRenderer12.cs",
+        "sha256": "9f145adf5e53f23dca232b20eb465b85f36f40b2cd1f133328028d6950e3211f",
+        "bytes": 57044,
+        "matchesXmlPostimage": true,
+        "executableLinesUnchangedFromReviewed": true
+      },
+      {
+        "path": "src/BethesdaMultitool/Core/Formats/Nif/Rendering/Rasterization/NifSpriteRenderer.cs",
+        "sha256": "0a56998bd388b1e9234885477fa4de1d31a9f97f2fb6261c1c5d702ba3cd99de",
+        "bytes": 36593,
+        "matchesXmlPostimage": false,
+        "executableLinesUnchangedFromReviewed": true
+      },
+      {
+        "path": "src/BethesdaMultitool/Core/Modeling/Nif/NifFallout4ShaderMaterial.cs",
+        "sha256": "eedce26ede749a1f8e19f386253f7cc09159de6010f3be52ebba98db153e5fc4",
+        "bytes": 62356,
+        "matchesXmlPostimage": false,
+        "executableLinesUnchangedFromReviewed": true
+      }
+    ],
+    "currentHeadAtEvidenceUpdate": "0566089ae40d60df390082c8c895d6552ce2b383",
+    "currentSharedCheckoutAtEvidenceUpdate": "ba2b346c351f467ae0bce81b7da115813f3e5053",
+    "currentPinAtCommit": "ba2b346c351f467ae0bce81b7da115813f3e5053",
+    "bindingNote": "Primary reviewedSha256 values bind the final XML postimages. Historical pre-XML source guards and qualification remain below; four documentation-only deltas preserve all noncomment code."
+  },
+  "callables": [
+    {
+      "path": "src/BethesdaMultitool/Core/AssetBrowse/AssetModelThumbnailPersistence.cs",
+      "name": "Identity; Fallout4DefaultDiffuseTileRule",
+      "line": 46,
+      "change": "Appends the new default-diffuse marker to the existing Fallout 4-only rule string.",
+      "contract": "Only Fallout4 identities change. Other games retain their exact bytes. Preparation/content/dependency validation and 1..1024 extent checks are unchanged.",
+      "cost": "O(1) added encoded marker bytes and string writing per FO4 identity. Constant string concatenation is compile-time. Existing whole identity remains O(total encoded source/path text and source count), with a 64 KiB accepted-output bound checked after encoding; this patch does not add a preallocation/input bound.",
+      "lifetimeAndCancellation": "MemoryStream and BinaryWriter remain scoped owners. Existing bounded pixel/manifest stores own disk entries; old FO4 entries miss and age out under current cache policy, without a global flush. No new I/O, token or disposal owner."
+    },
+    {
+      "path": "src/BethesdaMultitool/Core/Formats/Nif/Materials/Fallout4MaterialPrecedence.cs",
+      "name": "Fallout4ResolvedLightingMaterial.UsesDefaultDiffuse",
+      "line": 150,
+      "change": "Adds a derived property distinguishing the resolved slot-zero engine default from a named image.",
+      "contract": "Requires null/empty Slot(0), a present defaults entry and Diffuse enum in EngineDefaults[0]. A nonempty but missing DDS remains named. The carrier belongs only to BS130 lighting material resolution.",
+      "cost": "O(1) collection indexing/count and null/empty check; no allocations or enumeration.",
+      "lifetimeAndCancellation": "Borrows the existing resolved slot/default lists; no mutation or new lifetime/cancellation boundary."
+    },
+    {
+      "path": "src/BethesdaMultitool/Core/Formats/Nif/Materials/Fallout4MaterialPrecedence.cs",
+      "name": "DefaultDiffuseLinear; DefaultDiffusePreviewKey",
+      "line": 225,
+      "change": "Defines the original linear RGB value and stable encoded-preview cache identity.",
+      "contract": "Linear RGB is (128/255,0,1). Key synthetic:fallout4-default-diffuse-srgb:v1 identifies only the opaque encoded preview pixel; material alpha is independent.",
+      "cost": "O(1); Vector3 value return and constant string reference, no per-call heap allocation.",
+      "lifetimeAndCancellation": "No resource or cancellation owner. Key is versioned for this binding, not a new decoded mesh schema."
+    },
+    {
+      "path": "src/BethesdaMultitool/Core/Formats/Nif/Materials/Fallout4MaterialPrecedence.cs",
+      "name": "DefaultDiffusePreviewPixel()",
+      "line": 231,
+      "change": "Returns RGBA bytes [188,0,255,255] for the existing encoded-byte preview pipelines.",
+      "contract": "Every call returns a fresh four-byte managed array. It is not the original linear UNORM byte128 texture and must not be used as a GLB base-color factor. Original alpha is 255; authored opacity stays separate.",
+      "cost": "O(1) time and one four-byte payload allocation plus array header per call.",
+      "lifetimeAndCancellation": "Caller owns the mutable array. CPU/GPU classification helpers retain their own private static instances; native GetOrCreateSynthetic receives a newly allocated argument even on a cache hit. No pooled resource/disposal."
+    },
+    {
+      "path": "src/BethesdaMultitool/Core/Formats/Nif/Rendering/D3D12/ReferenceMeshCache12.cs",
+      "name": "UploadDecodedMesh: empty diffuse binding branch",
+      "line": 1867,
+      "change": "For the existing BS130 Fallout4Lighting marker under the empty diffuse-path branch, acquire the fixed synthetic pixel instead of white.",
+      "contract": "Named paths retain the existing resolver/failure path. MaterialDiffuse fallback remains for non-FO4 shapes. Already persisted decoded payloads contain marker/path, so warm decoded meshes take the corrected binding without a new format or geometry decode.",
+      "cost": "O(1) added expected dictionary lookup and one four-byte argument allocation per eligible materialization; existing AcquireTexture creates its ledger callback. First use in each texture cache creates one 1x1 UNORM texture, descriptor and bounded staging/copy operation through the existing solid factory; warm uses reuse it. Driver GPU allocation/row alignment is larger than four payload bytes. No per-frame recreation, archive read or added draw call.",
+      "lifetimeAndCancellation": "Synthetic entry is pinned (not refcounted/evicted) until GpuTextureCache12 disposal. Mesh acquisition ledger retains its release callback and follows existing rollback/retirement. Cold upload uses existing one-shot fence completion; no new wait policy or token.",
+      "limits": "Existing whole mesh upload remains O(vertices+indices+submeshes+material bindings). The fixed pinned entry is constant per cache, not zero GPU memory or a measured performance improvement."
+    },
+    {
+      "path": "src/BethesdaMultitool/Core/Formats/Nif/Rendering/Export/NpcGlbTintColorEncoder.cs",
+      "name": "BuildBaseColor",
+      "line": 49,
+      "change": "Adds an early linear base-color result for untextured resolved FO4 default surfaces.",
+      "contract": "Requires no diffuse texture, null/empty diffuse path and UsesDefaultDiffuse. RGB is linear 128/255,0,1; alpha keeps existing Math.Clamp(MaterialAlpha,0,1). Named missing paths and other surfaces keep their existing behavior.",
+      "cost": "O(1) predicates and Vector4 value construction; no pixel buffer, image encoding, bake, I/O or allocation introduced.",
+      "lifetimeAndCancellation": "Borrows submesh data; returns a value. Existing material/export preparation owns downstream output and cancellation.",
+      "limits": "An artificial FO4 default surface also carrying actor TintColor takes this early result before the tint branch. Current FO4 actor composition is unsupported, so mixed-carrier tint and general FO4 actor export are not qualified by this change. Actual saved GLB/Blender output remains separate from source-factor tests."
+    },
+    {
+      "path": "src/BethesdaMultitool/Core/Formats/Nif/Rendering/Gpu/D3D12/GpuSpriteRenderer12.cs",
+      "name": "GpuSpriteRenderer12 constructor; Fallout4DefaultDiffuse static initialization",
+      "line": 74,
+      "change": "Creates a private static decoded 1x1 payload for classification and one owned 1x1 GPU default texture per renderer.",
+      "contract": "Same RGBA188,0,255,255 pixel as CPU/native. GPU construction is eager for every renderer instance, including non-FO4 runs; it is reused for all eligible submitted submeshes.",
+      "cost": "One constant managed decoded payload per type. Per renderer: one four-byte temporary array plus one fixed-size GPU resource, staging buffer/allocator/list and one additional initialization submission/fence wait via CreateSolidPixelOneShot. Actual driver allocations/latency are not measured here.",
+      "lifetimeAndCancellation": "CreateSolidPixelOneShot adds texture to _ownedResources immediately, before staging can fail. Existing submission-retirement owns staging/list/allocator and releases after fence completion. Constructor catch invokes the existing disposal path; persistent texture releases only after renderer retirement proof. Creating-thread and borrowed-device contracts are unchanged."
+    },
+    {
+      "path": "src/BethesdaMultitool/Core/Formats/Nif/Rendering/Gpu/D3D12/GpuSpriteRenderer12.cs",
+      "name": "SubmitRenderCore: classification and diffuse binding",
+      "line": 287,
+      "change": "Recognizes the default as a present opaque texture and binds the renderer-owned pixel even without a resolver or UVs.",
+      "contract": "Same empty-path+typed-default discriminator in classification and bind. HAS_TEXTURE reaches the existing shader; UV-less zero coordinates sample the 1x1 texture. Named textures retain normal upload. Material alpha/test/blend and vertex modulation still use existing classification/uniforms.",
+      "cost": "O(1) extra checks per submesh and draw; no per-render default-texture upload and no new descriptor table size. Newly admitted formerly skipped default shapes incur their normal vertex/index/constant-buffer upload and rasterization. Existing sorting remains O(R log R) for R admitted render items; geometry upload O(V+I), pixels depend on actual coverage.",
+      "lifetimeAndCancellation": "Draws borrow the renderer-owned persistent texture; it is not added to per-render disposal. Other per-render resources remain owned by pendingResources and complete under the existing fence. No async/cancellation design changes."
+    },
+    {
+      "path": "src/BethesdaMultitool/Core/Formats/Nif/Rendering/Rasterization/NifSpriteRenderer.cs",
+      "name": "CollectTriangles; Fallout4DefaultDiffuse static initialization",
+      "line": 376,
+      "change": "Binds one private static1x1 decoded texture for the same resolved default and carries it into triangles without UVs.",
+      "contract": "Opaque constant texture participates in existing alpha classification; authored opacity/test/blend/tints and vertex rules remain. Named unavailable images never select this default. Default triangles with no UV stream keep the texture reference and sample its only texel.",
+      "cost": "One constant decoded payload per type; O(1) extra selection per submesh and assignment per emitted triangle, no extra per-triangle texture allocation. Newly admitted previously skipped geometry incurs existing O(T) triangle storage and pixel coverage work. Constant alpha inspection examines one pixel.",
+      "lifetimeAndCancellation": "Static managed texture is borrowed/read by triangles and has process lifetime; collection/rasterization never mutates or disposes it. No source I/O introduced for the default and no new cancellation token."
+    },
+    {
+      "path": "src/BethesdaMultitool/Core/Modeling/Nif/NifFallout4ShaderMaterial.cs",
+      "name": "ApplyLighting",
+      "line": 438,
+      "change": "Selects linear default RGB or white named-texture factor while preserving material-file-over-block opacity and existing surface mapping.",
+      "contract": "Default RGB only follows the BS130 lighting route. Finite alpha remains authored; nonfinite optional alpha is still diagnosed and becomes1. Binding facts identify the original default; named diffuse retains prior white-factor assumption.",
+      "cost": "O(1) value work and existing fixed-size fact/diagnostic assignments plus UsesDefaultDiffuse cost below. No texture decode, synthesized export image, GPU work or added companion read.",
+      "lifetimeAndCancellation": "Writes existing NifModelMaterialBuild/Rows owners; source companions and downstream conversions retain their lifetime/cancellation contracts."
+    },
+    {
+      "path": "src/BethesdaMultitool/Core/Modeling/Nif/NifFallout4ShaderMaterial.cs",
+      "name": "UsesDefaultDiffuse",
+      "line": 495,
+      "change": "Determines empty slot zero from eligible BGSM whole-set precedence, else absent/inline BSShaderTextureSet.",
+      "contract": "An eligible non-effect v2 BGSM wins as a whole set, including empty slot zero. Without it, negative TextureSet means default. Referenced sets must have the right type and complete typed data; nonempty first text stays named even if its file is absent. Whitespace is treated as empty consistently with existing material mapping.",
+      "cost": "BGSM branch: O(L0) worst-case IsNullOrWhiteSpace scan of first path, no new collection. Inline branch: existing typed-view reader enumerates S slot references into a new list/read-only wrapper, then O(L0) first-path scan; O(S) additional managed references. The later LightingTextureSetLayers call may read the set again. No additional file I/O or string copying.",
+      "lifetimeAndCancellation": "Transient typed view borrows decoded string values. Invalid referenced type/incomplete data throws through existing Apply contract; validation now occurs even when later UV-layer omission would skip mapping. No per-frame work or token.",
+      "limits": "S is the already decoded array count, not universally capped at ten by this helper. Input admission remains with existing decoder. This bounded source correction does not propose an unrelated parser/refactor project."
+    }
+  ],
+  "qualification": {
+    "windowsFast": {
+      "status": "passed",
+      "warnings": 3,
+      "errors": 0,
+      "elapsedSeconds": 513.88,
+      "log": "TestOutput/re-wave-20261029-newgen/FO4-DEFAULT-DIFFUSE/package/qualification-windows-20261113/windows-msbuild.log",
+      "logSha256": "eecd7347bde4fb46ea2ffa45c4ba89677312feb44037d3e4788cb1a1b2146c3c",
+      "copyCheck": "Parent reports bin/obj hashes matched; not repeated by reviewer.",
+      "warningDisposition": "Three WIN2D0001 AnyCPU references in Shared Windows projects; not relabeled warning-free."
+    },
+    "portableFocused": {
+      "status": "passed",
+      "build": {
+        "warnings": 41,
+        "errors": 0,
+        "elapsedSeconds": 357.16,
+        "profile": "Fast",
+        "configuration": "Release/net10.0",
+        "scope": "Retained original FO4 default-diffuse batch; not a Full analyzer pass."
+      },
+      "counts": {
+        "label": "portable-focused",
+        "total": 85,
+        "passed": 85,
+        "failed": 0,
+        "skipped": 0,
+        "classes": [
+          "BethesdaMultitool.Tests.Core.Formats.Nif.Materials.Fallout4DefaultDiffuseTests",
+          "BethesdaMultitool.Tests.Core.Formats.Nif.Materials.Fallout4MaterialPrecedenceTests",
+          "BethesdaMultitool.Tests.Core.Modeling.Nif.NifK6MaterialTests",
+          "BethesdaMultitool.Tests.Core.AssetBrowse.AssetModelThumbnailPersistenceTests",
+          "BethesdaMultitool.Tests.CLI.EsmDumpSelectionTests",
+          "BethesdaMultitool.Tests.Core.Formats.Esm.Export.RecordPayloadExportTests"
+        ]
+      },
+      "sourceBinding": {
+        "head": "00ffd40a4f755734c34f255d8fffc9d1d8dcc3d4",
+        "shared": "db0501cefdc127c5fa5891d07f0e6aca595970ef",
+        "sourceScopeSha256": "1d39c13a1712c205b2c84cc14acd20522f78206e477a684386f9a1ea16f8ef00"
+      }
+    },
+    "originalRetail": {
+      "status": "passed",
+      "counts": {
+        "label": "original-materials",
+        "total": 7,
+        "passed": 7,
+        "failed": 0,
+        "skipped": 0,
+        "classes": [
+          "BethesdaMultitool.Tests.Core.Formats.Nif.Materials.Fallout4MaterialPrecedenceRetailTests"
+        ]
+      },
+      "scope": "Seven original material precedence retail tests; no game-process rendering parity claim."
+    },
+    "headlessGpu": {
+      "status": "passed",
+      "class": "BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Gpu.GpuSpritePipelineIntegrationTests",
+      "total": 8,
+      "passed": 8,
+      "failed": 0,
+      "skipped": 0,
+      "testDurationSeconds": 7.218,
+      "device": "NVIDIA GeForce RTX 4080; Direct3D 12 Level_12_2; MSAA 4x",
+      "scope": "Retained bounded standalone GPU sprite integration run; not the native application GUI acceptance."
+    },
+    "savedFiles": {
+      "status": "GLB_BUDGET_REFUSED_BLEND_CONNECTED_DIFFUSE_QUALIFIED_RENDER_FIDELITY_OPEN",
+      "newSharedCommit": "ba2b346c351f467ae0bce81b7da115813f3e5053",
+      "historicalGlb": "Older db050 Shared run converted zero and refused ignored/rerouted vertex color; exit code 1.",
+      "historicalBlender": "Older run exceeded the whole-run deadline after 43 primitive meshes/44 nodes; exit code 1.",
+      "required": "Qualify actual newly generated GLB and Blender outputs independently after consumer integration; synthetic accessor tests or old native equality do not satisfy this.",
+      "historicalBa2b346cPendingStatus": "NEW_SHARED_OUTPUTS_PENDING",
+      "newSharedAttempts": {
+        "status": "GLB_BUDGET_REFUSED_BLEND_CONNECTED_DIFFUSE_QUALIFIED_RENDER_FIDELITY_OPEN",
+        "sharedCommit": "ba2b346c351f467ae0bce81b7da115813f3e5053",
+        "binaryManifest": {
+          "path": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\re-wave-20261029-newgen\\FO4-DEFAULT-DIFFUSE\\package\\qualified-export-binaries-ba2b346c.json",
+          "sha256": "fc2d680affce31eeb286aad183dd87058a4b42a804e29b3b0ba4b8ab9d79b569"
+        },
+        "sourceAsset": "Meshes/Architecture/Buildings/Church/ChurchMainATowerA01.nif",
+        "attempts": [
+          {
+            "format": "glb",
+            "status": "FAILED_BEFORE_SAVED_OUTPUT_ACCEPTANCE",
+            "sharedCommit": "ba2b346c351f467ae0bce81b7da115813f3e5053",
+            "receipt": {
+              "path": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\re-wave-20261029-newgen\\FO4-DEFAULT-DIFFUSE\\package\\qualification-saved-ba2b346c-20261113\\glb\\result.json",
+              "sha256": "ae6eff3cb0d6abd8827f5b9d41a6bc931c030a5e9d2d1386a8cba5d12d2c5ba1"
+            },
+            "stdout": {
+              "path": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\re-wave-20261029-newgen\\FO4-DEFAULT-DIFFUSE\\package\\qualification-saved-ba2b346c-20261113\\glb\\convert.stdout.log",
+              "sha256": "84b0f68f084d72cfbf746f4999692a2878b7c36776fb1de1c3fbcfcb12d060bc"
+            },
+            "stderr": {
+              "path": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\re-wave-20261029-newgen\\FO4-DEFAULT-DIFFUSE\\package\\qualification-saved-ba2b346c-20261113\\glb\\convert.stderr.log",
+              "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            },
+            "startedUtc": "2026-11-13T09:53:49.1002058Z",
+            "finishedUtc": "2026-11-13T09:53:58.9340110Z",
+            "conversionExitCode": 1,
+            "savedFileSha256": null,
+            "validationExecuted": false,
+            "failure": "Aggregate source/PNG-copy/decoded-pixel/active-helper image workspace budget refused conversion.",
+            "workingByteBudget": 536870912,
+            "budgetBasis": "ModelGlbWriter default maximumImageWorkingBytes remains 512 MiB; no limit was raised.",
+            "fidelityRowsAtFailure": {
+              "exact": 195,
+              "converted": 271,
+              "approximated": 79,
+              "degraded": 175,
+              "metadata": 45,
+              "dropped": 32,
+              "pending": 101
+            }
+          },
+          {
+            "format": "blend",
+            "status": "FAILED_BEFORE_SAVED_OUTPUT_ACCEPTANCE",
+            "sharedCommit": "ba2b346c351f467ae0bce81b7da115813f3e5053",
+            "receipt": {
+              "path": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\re-wave-20261029-newgen\\FO4-DEFAULT-DIFFUSE\\package\\qualification-saved-ba2b346c-20261113\\blend\\result.json",
+              "sha256": "39adfe05446c69df9c80e7c4384a491c39673e54b01532e51adcc29008d286e7"
+            },
+            "stdout": {
+              "path": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\re-wave-20261029-newgen\\FO4-DEFAULT-DIFFUSE\\package\\qualification-saved-ba2b346c-20261113\\blend\\convert.stdout.log",
+              "sha256": "8e32f1b7a51d15f9fb3fbfe6403d4f89cdf632bdec3f2ef8d8f96086ff67733c"
+            },
+            "stderr": {
+              "path": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\re-wave-20261029-newgen\\FO4-DEFAULT-DIFFUSE\\package\\qualification-saved-ba2b346c-20261113\\blend\\convert.stderr.log",
+              "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            },
+            "startedUtc": "2026-11-13T09:53:58.9378200Z",
+            "finishedUtc": "2026-11-13T09:56:57.3132520Z",
+            "conversionExitCode": 1,
+            "savedFileSha256": null,
+            "validationExecuted": false,
+            "failure": "Blender reached file saving but could not open the long temporary output path; save_as_mainfile raised No such file or directory.",
+            "temporaryOutputPath": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\re-wave-20261029-newgen\\FO4-DEFAULT-DIFFUSE\\package\\qualification-saved-ba2b346c-20261113\\blend\\converted\\Fallout4 - Meshes\\Meshes\\Architecture\\Buildings\\Church\\.ChurchMainATowerA01.nif.blend.13ac12a395184e469b14a1e97b09af44.tmp@",
+            "temporaryOutputCharacters": 275,
+            "progressObserved": [
+              "20 images",
+              "43 materials",
+              "43 primitive meshes",
+              "44 nodes, 43 primitive objects",
+              "native states attached; applying document metadata",
+              "document metadata applied",
+              "source carrier retained",
+              "saving blend file"
+            ],
+            "saveCompletionMarkerObserved": false,
+            "fidelityRowsAtFailure": {
+              "exact": 584,
+              "converted": 2,
+              "approximated": 0,
+              "degraded": 3,
+              "metadata": 174,
+              "dropped": 0,
+              "pending": 0
+            }
+          }
+        ],
+        "receiptNamingLimitation": "The initial runner expected a filename without .nif. ModelOutputPlanner retains the container entry extension before appending .glb/.blend. Both conversions failed before saved-output lookup; short-path retry uses the corrected .nif.blend convention.",
+        "retry": {
+          "status": "SAVED_READBACK_AND_CONNECTED_DEFAULT_DIFFUSE_QUALIFIED_RENDER_FIDELITY_OPEN",
+          "receipt": {
+            "path": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\fo4-save-r2\\blend\\result.json",
+            "sha256": "3dbcba96831d7ba3e10185062b5c9dafea997789b65cd60a53c3798dcb54bede"
+          },
+          "runner": {
+            "path": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\re-wave-20261029-newgen\\FO4-DEFAULT-DIFFUSE\\package\\run-short-blend-save-20261113.ps1",
+            "sha256": "28152a5a5982dfc6a0d36b10c1e9abeaa96214c34cd752fe0d83e2a2960d5759"
+          },
+          "startedUtc": "2026-11-13T10:01:32.8512295Z",
+          "finishedUtc": "2026-11-13T10:04:31.1979519Z",
+          "savedFile": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\fo4-save-r2\\blend\\converted\\Fallout4 - Meshes\\Meshes\\Architecture\\Buildings\\Church\\ChurchMainATowerA01.nif.blend",
+          "savedFileSha256": "211f0cb8c09598df12a313705a2546d511af4dd1699a2346c77eff097db29353",
+          "savedFileBytes": 59109743,
+          "blender": "5.3.0",
+          "meshCount": 43,
+          "materialCount": 43,
+          "convertSeconds": 176.586,
+          "readbackSeconds": 1.636,
+          "materialReadback": {
+            "path": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\fo4-save-r2\\blend\\blend-materials.json",
+            "sha256": "bcb989352ca47f9201f9f961fb90e1c9349fb738cfad36abf517e752f1f582e7"
+          },
+          "stdout": {
+            "path": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\fo4-save-r2\\blend\\convert.stdout.log",
+            "sha256": "2a65755c7ae3169178c667b4cda38df6d3486c1910cfd203010317487f44ad80"
+          },
+          "stderr": {
+            "path": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\fo4-save-r2\\blend\\convert.stderr.log",
+            "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          },
+          "readbackStdout": {
+            "path": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\fo4-save-r2\\blend\\readback.stdout.log",
+            "sha256": "a12451ef6c6cfa15592972a7787c3d9937e38542eec1f9ca567e53ec16dd420f"
+          },
+          "readbackStderr": {
+            "path": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\fo4-save-r2\\blend\\readback.stderr.log",
+            "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          },
+          "timings": {
+            "path": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\fo4-save-r2\\blend\\timings.txt",
+            "sha256": "796ca34f53171cc0d0ca6df46ffbfe1d7d6b60170627b3ff33e0cf56af69c86d"
+          },
+          "qualifiedBinaryManifest": {
+            "path": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\re-wave-20261029-newgen\\FO4-DEFAULT-DIFFUSE\\package\\qualified-export-binaries-ba2b346c.json",
+            "sha256": "fc2d680affce31eeb286aad183dd87058a4b42a804e29b3b0ba4b8ab9d79b569"
+          },
+          "limits": "Same qualified binaries and conversion child 2 GiB/240 s; readback 4 GiB/90 s. Shorter output root and corrected .nif.blend destination; no Windows settings or budget change.",
+          "sampleBinding": {
+            "mesh": "ChurchMainATowerA01:6",
+            "material": "C:\\Projects\\Fallout4\\Build\\PC\\Data\\materials\\Architecture\\Buildings\\BldStreaks01.BGSM",
+            "nominalDiffuseColor": [
+              0.501960813999176,
+              0.0,
+              1.0,
+              1.0
+            ],
+            "expectedLinearDefault": [
+              0.5019607843137255,
+              0,
+              1,
+              1
+            ],
+            "principledBaseColorLinked": true,
+            "observedLinks": [
+              {
+                "from": "mt_001_vertex_color",
+                "out": "Color",
+                "to": "mt_002_multiply",
+                "in": "Vector"
+              },
+              {
+                "from": "mt_002_multiply",
+                "out": "Vector",
+                "to": "mt_003_mt_srgb_decode",
+                "in": "Color"
+              },
+              {
+                "from": "mt_003_mt_srgb_decode",
+                "out": "Color",
+                "to": "mt_004_principled",
+                "in": "Base Color"
+              },
+              {
+                "from": "mt_004_principled",
+                "out": "BSDF",
+                "to": "mt_005_output",
+                "in": "Surface"
+              }
+            ],
+            "interpretation": "Initial nominal-factor readback is supplemented by exact connected graph readback below. White source RGB multiplied by the encoded default and decoded to linear reaches Principled Base Color; the operative default color is qualified for this surface. Rendering and whole-material fidelity remain open."
+          },
+          "operativeColorReadback": {
+            "status": "SAVED_CONNECTED_DEFAULT_DIFFUSE_COLOR_QUALIFIED",
+            "recordedUtc": "2026-11-13T10:13:15.879800+00:00",
+            "savedFileSha256": "211f0cb8c09598df12a313705a2546d511af4dd1699a2346c77eff097db29353",
+            "graphReadback": {
+              "path": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\fo4-save-r2\\blend\\color-readback\\graph.json",
+              "sha256": "e2413cd8f9ad57679d85e723604f60675cb04086aaef476ec548337056247ed2"
+            },
+            "stdout": {
+              "path": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\fo4-save-r2\\blend\\color-readback\\graph-readback.stdout.log",
+              "sha256": "a12451ef6c6cfa15592972a7787c3d9937e38542eec1f9ca567e53ec16dd420f"
+            },
+            "stderr": {
+              "path": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\fo4-save-r2\\blend\\color-readback\\graph-readback.stderr.log",
+              "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            },
+            "timings": {
+              "path": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\fo4-save-r2\\blend\\color-readback\\timings.txt",
+              "sha256": "75d0384f26c571b22344b991fd512ba891fe92074e479ebc76bfdbed9427cfec"
+            },
+            "readbackSeconds": 1.635,
+            "blender": "5.3.0",
+            "mesh": "ChurchMainATowerA01:6",
+            "material": "C:\\Projects\\Fallout4\\Build\\PC\\Data\\materials\\Architecture\\Buildings\\BldStreaks01.BGSM",
+            "sourceMaterialIndex": 19,
+            "sourceVertexColorRoute": "AmbientDiffuse; this target is not the Shared Ignore case.",
+            "colorAttribute": {
+              "name": "Color",
+              "domain": "POINT",
+              "type": "FLOAT_COLOR",
+              "count": 98,
+              "rgbaMin": [
+                1.0,
+                1.0,
+                1.0,
+                0.0
+              ],
+              "rgbaMax": [
+                1.0,
+                1.0,
+                1.0,
+                1.0
+              ],
+              "colorSrgbMin": [
+                0.9999715685844421,
+                0.9999715685844421,
+                0.9999715685844421,
+                0.0
+              ],
+              "colorSrgbMax": [
+                0.9999715685844421,
+                0.9999715685844421,
+                0.9999715685844421,
+                1.0
+              ]
+            },
+            "multiplyInput0": [
+              0.7366469502449036,
+              0.0,
+              1.0
+            ],
+            "connectedRoute": [
+              {
+                "from": "mt_001_vertex_color",
+                "outIndex": 0,
+                "out": "Color",
+                "to": "mt_002_multiply",
+                "inIndex": 1,
+                "in": "Vector"
+              },
+              {
+                "from": "mt_002_multiply",
+                "outIndex": 0,
+                "out": "Vector",
+                "to": "mt_003_mt_srgb_decode",
+                "inIndex": 0,
+                "in": "Color"
+              },
+              {
+                "from": "mt_003_mt_srgb_decode",
+                "outIndex": 0,
+                "out": "Color",
+                "to": "mt_004_principled",
+                "inIndex": 0,
+                "in": "Base Color"
+              },
+              {
+                "from": "mt_004_principled",
+                "outIndex": 0,
+                "out": "BSDF",
+                "to": "mt_005_output",
+                "inIndex": 0,
+                "in": "Surface"
+              }
+            ],
+            "decode": "Complete three-channel piecewise sRGB decode group: nonnegative input; x/12.92 below 0.04045, ((x+0.055)/1.055)^2.4 otherwise; branch results combined and connected to Principled Base Color. All node constants and links are retained in graph.json.",
+            "expectedLinearRgb": [
+              0.5019607843137255,
+              0,
+              1
+            ],
+            "staticSavedConstantEvaluationRgb": [
+              0.501960842628315,
+              0.0,
+              1.0000001186443315
+            ],
+            "maximumAbsoluteStoredConstantError": 1.1864433147046327e-07,
+            "numericInterpretation": "Arithmetic from persisted node constants and white source RGB, not a rendered-pixel measurement or relaxed fidelity tolerance. Float storage yields approximately 1.19e-7 maximum absolute component error.",
+            "alpha": {
+              "sourceMinimum": 0.0,
+              "sourceMaximum": 1.0,
+              "principledLinked": false,
+              "principledValue": 1,
+              "sourceReview": "Parent and rendering agent confirmed the original source has no NiAlphaProperty; retained vertex alpha is not substituted for opaque surface alpha."
+            },
+            "qualificationBoundary": "Actual saved shader connections and operative default diffuse color are qualified for this mesh/material. Rendering, whole-material lighting/shader parity, original-game draw visibility and broader export fidelity remain open."
+          }
+        },
+        "acceptance": "GLB has no successful saved output. Independent Blender save, readback and this target surface connected default diffuse color passed; rendered and whole-material/game fidelity remain open. The Blender target uses AmbientDiffuse, not the Shared ignored-color route."
+      }
+    },
+    "performance": "static cost/lifetime review only; no new timing/allocation/GPU-memory measurement claimed",
+    "verifiedRetainedTestTotal": {
+      "total": 100,
+      "passed": 100,
+      "failed": 0,
+      "skipped": 0,
+      "breakdown": "85 portable-focused + 7 original-materials + 8 GPU integration"
+    },
+    "historicalNativeComparison": {
+      "status": "BYTE_IDENTICAL",
+      "sha256": "13569db482b79962f6661e00900c581098a455753df21989e66abae83a27c504",
+      "bytes": 1352875,
+      "dimensions": [
+        1920,
+        1920
+      ],
+      "sourceAsset": "Meshes/Architecture/Buildings/Church/ChurchMainATowerA01.nif",
+      "primarySha256": "a0891b01779e989670f8df9dad82978b05864334d8c71a8e8571b95b26a19043",
+      "meshParts": 43,
+      "beforeContext": {
+        "builtSource": "9730314356cb577603fad4dfc6ef9ced35b539bb",
+        "shared": "db0501cefdc127c5fa5891d07f0e6aca595970ef",
+        "applicationSha256": "DD22151A55EBD2C8DC320BFD7F1DD99A6F02B81F38F17474F666560BA2F8D372",
+        "arguments": [
+          "--no-gui",
+          "--plain",
+          "render",
+          "model",
+          "E:/SteamLibrary/steamapps/common/Fallout 4/Data/Fallout4 - Meshes.ba2",
+          "--asset",
+          "Meshes/Architecture/Buildings/Church/ChurchMainATowerA01.nif",
+          "--size",
+          "1920",
+          "-o",
+          "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\re-wave-20261029-newgen\\FO4-DEFAULT-DIFFUSE\\native-before-20261113/church.png"
+        ],
+        "sourceBytes": 1491573805,
+        "limit": "3GiB heap/4GiB private/240s",
+        "scope": "Native empty-diffuse baseline only; original-game draw visibility is unproved."
+      },
+      "afterContext": {
+        "head": "00ffd40a4f755734c34f255d8fffc9d1d8dcc3d4",
+        "source": "HEAD plus exact eleven-path manifest",
+        "manifestSha256": "1ED35D5B26472384111C8EEEFBEB1A89B87830CEBDF059FFD0E3064281D7F4D5",
+        "shared": "db0501cefdc127c5fa5891d07f0e6aca595970ef",
+        "portableSha256": "BFD6A1D5DA97A1ADF269B59E384EE5D42FC6713F0A8E81E10B5AD0E0780A49A7",
+        "windowsSha256": "EA87759C5B290DBEDEB516F28A7F827F3EFBE46C5107BE8C408B63FAB13E72AD",
+        "archive": "E:/SteamLibrary/steamapps/common/Fallout 4/Data/Fallout4 - Meshes.ba2",
+        "asset": "Meshes/Architecture/Buildings/Church/ChurchMainATowerA01.nif",
+        "scope": "Static default-diffuse delivery only; original-game draw visibility and whole rendering parity remain open."
+      },
+      "interpretation": "The retained church native capture did not visibly change. Byte equality is regression evidence for this fixture/view only, not visual proof of corrected empty-diffuse surfaces or original-game draw visibility. This predates the new Shared ignored-color commit."
+    },
+    "logAndArtifactBindings": [
+      {
+        "path": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\re-wave-20261029-newgen\\FO4-DEFAULT-DIFFUSE\\package\\qualification-portable-20261113\\qualification.json",
+        "sha256": "e8b31c8b70ffcbc2a078510c2aae071a90734968909539f894bdabcfd2fa30b2"
+      },
+      {
+        "path": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\re-wave-20261029-newgen\\FO4-DEFAULT-DIFFUSE\\package\\qualification-portable-20261113\\portable-focused-counts.json",
+        "sha256": "e8e9f006577a2260ee1bd476bb5bfe6cb45c79b756b97c28aef9db92418aa3c0"
+      },
+      {
+        "path": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\re-wave-20261029-newgen\\FO4-DEFAULT-DIFFUSE\\package\\qualification-portable-20261113\\original-materials-counts.json",
+        "sha256": "6af4bc37eba307c75d65dcce97fbff947d4c0a4525733b414f9c0b4a081c7cc9"
+      },
+      {
+        "path": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\re-wave-20261029-newgen\\FO4-DEFAULT-DIFFUSE\\package\\qualification-portable-20261113\\portable-focused-tests.log",
+        "sha256": "c12501f932548796304041b2612b19d585ce4b7d4870c2d07ea18024c5003a5a"
+      },
+      {
+        "path": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\re-wave-20261029-newgen\\FO4-DEFAULT-DIFFUSE\\package\\qualification-portable-20261113\\original-materials-tests.log",
+        "sha256": "b2aec3388fbb43d4ef9df702435643b1ad11e053fea389bbe5fc6200b3c8f21d"
+      },
+      {
+        "path": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\re-wave-20261029-newgen\\FO4-DEFAULT-DIFFUSE\\package\\qualification-portable-20261113\\portable-msbuild.log",
+        "sha256": "7fea747e391cc653c9ebfc2ad33cfe1d6e412ee86a6d8bc394ea231d1f232fc0"
+      },
+      {
+        "path": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\re-wave-20261029-newgen\\FO4-DEFAULT-DIFFUSE\\package\\qualification-portable-20261113\\portable-focused-tests.log.metrics.json",
+        "sha256": "3f0b6184ab54a9eb4df668f5b489227cd8976fb89f2fd774186282e3f2831774"
+      },
+      {
+        "path": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\re-wave-20261029-newgen\\FO4-DEFAULT-DIFFUSE\\package\\qualification-portable-20261113\\original-materials-tests.log.metrics.json",
+        "sha256": "fab6276043fa0d1c1dc5bf225b8405a2ad71e36463e96b588ea6f5a1091505d1"
+      },
+      {
+        "path": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\re-wave-20261029-newgen\\FO4-DEFAULT-DIFFUSE\\package\\qualification-portable-20261113\\timings.txt",
+        "sha256": "defd6a667c80d713a041a52214ddc560d87ad5fc3675288b370d6e7c6883112b"
+      },
+      {
+        "path": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\re-wave-20261029-newgen\\FO4-DEFAULT-DIFFUSE\\package\\qualification-gpu-20261113\\gpu-tests.log",
+        "sha256": "c6c1e2b14b667e3151b17faab27b8536ab168e20e58e198782676bdf5cab4eab"
+      },
+      {
+        "path": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\re-wave-20261029-newgen\\FO4-DEFAULT-DIFFUSE\\package\\qualification-gpu-20261113\\gpu-tests.log.metrics.json",
+        "sha256": "d28b2a6ac45b067e41bb11a8f1c72da345c60b5bbfcd24cd211e494751eceae0"
+      },
+      {
+        "path": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\re-wave-20261029-newgen\\FO4-DEFAULT-DIFFUSE\\package\\qualification-gpu-20261113\\timings.txt",
+        "sha256": "31c5882c621d2ab7a783e449e0236c12746c4fb1886312786e0da5593801a4a2"
+      },
+      {
+        "path": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\re-wave-20261029-newgen\\FO4-DEFAULT-DIFFUSE\\native-before-20261113\\context.json",
+        "sha256": "cf0a78509b8d9dde6a4334ded33fec2459e40e3a988f8ed84c0c4d542af2f2c3"
+      },
+      {
+        "path": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\re-wave-20261029-newgen\\FO4-DEFAULT-DIFFUSE\\native-before-20261113\\native-before.stdout.log",
+        "sha256": "b8704b597650c7e14f9a82c4338d4653db8257fb29312d0c252cf797987fa80b"
+      },
+      {
+        "path": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\re-wave-20261029-newgen\\FO4-DEFAULT-DIFFUSE\\native-before-20261113\\church.png",
+        "sha256": "13569db482b79962f6661e00900c581098a455753df21989e66abae83a27c504"
+      },
+      {
+        "path": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\re-wave-20261029-newgen\\FO4-DEFAULT-DIFFUSE\\saved-native-20261113\\context.json",
+        "sha256": "e4784adb5dc78a112541cb122dc3cd45f62baeddbc6e77e6570e03a0b201c05f"
+      },
+      {
+        "path": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\re-wave-20261029-newgen\\FO4-DEFAULT-DIFFUSE\\saved-native-20261113\\native-after.stdout.log",
+        "sha256": "8126d35655e51d0855021fd420b1971a6baaa83016f538c18d9c6a6fca6b562d"
+      },
+      {
+        "path": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\re-wave-20261029-newgen\\FO4-DEFAULT-DIFFUSE\\saved-native-20261113\\church.png",
+        "sha256": "13569db482b79962f6661e00900c581098a455753df21989e66abae83a27c504"
+      },
+      {
+        "path": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\re-wave-20261029-newgen\\FO4-DEFAULT-DIFFUSE\\saved-native-20261113\\glb.stdout.log",
+        "sha256": "eda37a84ce52cf323f89b56745d275a1bec064ea8aa2f0dcb2b90c088016e73b"
+      },
+      {
+        "path": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\re-wave-20261029-newgen\\FO4-DEFAULT-DIFFUSE\\saved-native-20261113\\blend.stdout.log",
+        "sha256": "950266a05a0f5e29205df56f3f7fec91551ff451f641faf5c622f8d658bdf650"
+      }
+    ],
+    "integratedSharedAdoption": {
+      "status": "PASSED_FAST_INTEGRATION_NOT_FULL_DIAGNOSTICS",
+      "recordedUtc": "2026-11-13T10:06:30.922410+00:00",
+      "sharedCommit": "ba2b346c351f467ae0bce81b7da115813f3e5053",
+      "sourceInputs": {
+        "path": "C:\\dev\\Multitool\\Multitool.Shared\\TestOutput\\bmt-ui-regression-20261113\\export-ignore-inputs-20261113.json",
+        "sha256": "ebc9e4ea4f249e4f1d30bed6396f24abdb43f40b7aae4f8a20f8f3488c5bf60e"
+      },
+      "sourceContext": {
+        "path": "C:\\dev\\Multitool\\Multitool.Shared\\TestOutput\\bmt-ui-regression-20261113\\integrated-qualification-export-ignore-r1-all\\source-context.txt",
+        "sha256": "33102d97d82c21407494ad41b4d889aa9305bfa6650ebddbb2085e2652815788"
+      },
+      "builds": [
+        {
+          "target": "BMT-portable",
+          "status": "PASSED",
+          "warnings": 41,
+          "errors": 0,
+          "elapsedSeconds": 195.3,
+          "log": {
+            "path": "C:\\dev\\Multitool\\Multitool.Shared\\TestOutput\\bmt-ui-regression-20261113\\integrated-qualification-export-ignore-r1-all\\BMT-portable-msbuild.log",
+            "sha256": "c53a4472c4f766d41bf9fd1256963a6b1d1978b77e5e31405e733e90e1ab3525"
+          }
+        },
+        {
+          "target": "BMT-windows",
+          "status": "PASSED",
+          "warnings": 4,
+          "errors": 0,
+          "elapsedSeconds": 304.88,
+          "log": {
+            "path": "C:\\dev\\Multitool\\Multitool.Shared\\TestOutput\\bmt-ui-regression-20261113\\integrated-qualification-export-ignore-r1-all\\BMT-windows-msbuild.log",
+            "sha256": "df7961c5660fc4656161acf9770cb2aa18dd6151e8ac19a989794d5614436ed3"
+          }
+        },
+        {
+          "target": "AWE-windows",
+          "status": "PASSED",
+          "warnings": 53,
+          "errors": 0,
+          "elapsedSeconds": 139.24,
+          "log": {
+            "path": "C:\\dev\\Multitool\\Multitool.Shared\\TestOutput\\bmt-ui-regression-20261113\\integrated-qualification-export-ignore-r1-all\\AWE-windows-msbuild.log",
+            "sha256": "f435f88d79396ace1ebd2fbe8fb92921607629ee1a95f8b3c2352968ab5afd14"
+          }
+        },
+        {
+          "target": "NMT-windows",
+          "status": "PASSED",
+          "warnings": 53,
+          "errors": 0,
+          "elapsedSeconds": 227.84,
+          "log": {
+            "path": "C:\\dev\\Multitool\\Multitool.Shared\\TestOutput\\bmt-ui-regression-20261113\\integrated-qualification-export-ignore-r1-all\\NMT-windows-msbuild.log",
+            "sha256": "4b0ee4d19b75703a43341f0b45753748c44f8e87c17e36a295ac3d233df88877"
+          }
+        },
+        {
+          "target": "OTV-windows",
+          "status": "PASSED",
+          "warnings": 50,
+          "errors": 0,
+          "elapsedSeconds": 77.75,
+          "log": {
+            "path": "C:\\dev\\Multitool\\Multitool.Shared\\TestOutput\\bmt-ui-regression-20261113\\integrated-qualification-export-ignore-r1-all\\OTV-windows-msbuild.log",
+            "sha256": "479bbe586c5a79c8a5538ca962e208be42b070d099045a6057487e2d40b8c010"
+          }
+        }
+      ],
+      "bmtFocusedTests": {
+        "label": "BMT-owner-regressions",
+        "total": 42,
+        "passed": 42,
+        "failed": 0,
+        "skipped": 0,
+        "classes": [
+          "BethesdaMultitool.Tests.Core.Modeling.Nif.NifK6MaterialTests",
+          "BethesdaMultitool.Tests.Core.Formats.Nif.Materials.Fallout4DefaultDiffuseTests",
+          "BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Export.NifGlbExportDefaultsTests"
+        ]
+      },
+      "testCounts": {
+        "path": "C:\\dev\\Multitool\\Multitool.Shared\\TestOutput\\bmt-ui-regression-20261113\\integrated-qualification-export-ignore-r1-all\\BMT-owner-regressions-counts.json",
+        "sha256": "4d9f629abf469cf6b2cdf2c589b25fb480fa0feae1183133807ec2b270e7fff2"
+      },
+      "testLog": {
+        "path": "C:\\dev\\Multitool\\Multitool.Shared\\TestOutput\\bmt-ui-regression-20261113\\integrated-qualification-export-ignore-r1-all\\BMT-owner-regressions-tests.log",
+        "sha256": "406ebcfef0c873bf2e7e86272dfdcfe77726f818113124d5d61ccd526327889d"
+      },
+      "testMetrics": {
+        "path": "C:\\dev\\Multitool\\Multitool.Shared\\TestOutput\\bmt-ui-regression-20261113\\integrated-qualification-export-ignore-r1-all\\BMT-owner-regressions-tests.log.metrics.json",
+        "sha256": "583b1edfcd68a326b47b5d5629d7b2ec426091ec946fb95eb36c92e70190c863"
+      },
+      "consumerPinsAtEvidenceUpdate": [
+        {
+          "application": "AWE",
+          "parentHead": "8379964481b564b3e8457de8230fbd60d604d0c5",
+          "committedGitlink": "ba2b346c351f467ae0bce81b7da115813f3e5053",
+          "workingSharedHead": "ba2b346c351f467ae0bce81b7da115813f3e5053",
+          "sharedCheckoutDirty": false,
+          "pinCommitStatus": "COMMITTED"
+        },
+        {
+          "application": "NMT",
+          "parentHead": "35d8ce5e4e0a31ef732685b00b5e486577016bba",
+          "committedGitlink": "ba2b346c351f467ae0bce81b7da115813f3e5053",
+          "workingSharedHead": "ba2b346c351f467ae0bce81b7da115813f3e5053",
+          "sharedCheckoutDirty": false,
+          "pinCommitStatus": "COMMITTED"
+        },
+        {
+          "application": "OTV",
+          "parentHead": "4e79b90f650ef0eb02eaf3dc0fbb76d1e7124dbc",
+          "committedGitlink": "ba2b346c351f467ae0bce81b7da115813f3e5053",
+          "workingSharedHead": "ba2b346c351f467ae0bce81b7da115813f3e5053",
+          "sharedCheckoutDirty": false,
+          "pinCommitStatus": "COMMITTED"
+        },
+        {
+          "application": "BMT",
+          "parentHead": "0566089ae40d60df390082c8c895d6552ce2b383",
+          "committedGitlink": "f838df408894f4920906a7fc10bcfdc5c6fc565a",
+          "workingSharedHead": "ba2b346c351f467ae0bce81b7da115813f3e5053",
+          "sharedCheckoutDirty": false,
+          "pinCommitStatus": "PENDING"
+        }
+      ],
+      "scope": "One serial locked/no-restore Fast Release batch. No GUI, Linux, publish or comprehensive analyzer claim. Source input manifest is authoritative for build bytes; four later XML-only postimages are separately bound below."
+    },
+    "testAttribution": {
+      "retainedPriorRun": {
+        "total": 100,
+        "breakdown": "85 portable-focused + 7 original-materials + 8 headless GPU",
+        "shared": "db0501cefdc127c5fa5891d07f0e6aca595970ef"
+      },
+      "laterIntegratedRun": {
+        "total": 42,
+        "passed": 42,
+        "failed": 0,
+        "skipped": 0,
+        "shared": "ba2b346c351f467ae0bce81b7da115813f3e5053"
+      },
+      "interpretation": "100 retained earlier checks plus 42 later test executions. Classes overlap; this is not a claim of 142 unique cases. Shared 11 new + 32 related tests are a separate qualification recorded in the ignored-color review."
+    }
+  },
+  "xmlDocumentationReview": {
+    "newExternallyPublicApi": false,
+    "newHelperSummaries": "UsesDefaultDiffuse, DefaultDiffuseLinear, DefaultDiffusePreviewPixel and DefaultDiffusePreviewKey all have XML summaries; their containing production types are internal.",
+    "commentOnlyFollowups": [
+      {
+        "path": "src/BethesdaMultitool/Core/Formats/Nif/Materials/Fallout4MaterialPrecedence.cs",
+        "symbol": "DefaultDiffusePreviewPixel",
+        "missing": "Returns/ownership statement absent.",
+        "proposedXml": "<returns>A fresh caller-owned four-byte RGBA array for the encoded-byte preview pipeline.</returns>",
+        "disposition": "Applied; exact postimage verified."
+      },
+      {
+        "path": "src/BethesdaMultitool/Core/AssetBrowse/AssetModelThumbnailPersistence.cs",
+        "symbol": "Fallout4DefaultDiffuseTileRule",
+        "missing": "New internal constant has ordinary comments, not XML summary.",
+        "proposedXml": "<summary>Versions only Fallout 4 model pixels after the empty-diffuse binding correction.</summary>",
+        "disposition": "Applied; exact postimage verified."
+      },
+      {
+        "path": "src/BethesdaMultitool/Core/Formats/Nif/Rendering/Export/NpcGlbTintColorEncoder.cs",
+        "symbol": "BuildBaseColor",
+        "missing": "Existing changed callable has no own XML summary/param/returns documentation.",
+        "proposedXml": [
+          "<summary>Builds the export base-color factor, preserving the resolved empty Fallout 4 diffuse default and material opacity.</summary>",
+          "<param name=\"submesh\">Borrowed resolved surface; must not be null.</param>",
+          "<param name=\"hasDiffuseTexture\">Whether export preparation produced a diffuse image.</param>",
+          "<returns>The base-color factor; the Fallout 4 default RGB is linear, with independently clamped material opacity.</returns>",
+          "<exception cref=\"ArgumentNullException\"><paramref name=\"submesh\" /> is null.</exception>"
+        ],
+        "disposition": "Applied; exact postimage verified."
+      },
+      {
+        "path": "src/BethesdaMultitool/Core/Formats/Nif/Rendering/Gpu/D3D12/GpuSpriteRenderer12.cs",
+        "symbol": "CreateSolidPixelOneShot",
+        "missing": "Existing summary names only white/normal builtins despite the added diffuse builtin.",
+        "proposedEdit": "Change only the summary phrase to \"Used by the constructor for persistent fallback textures.\"",
+        "disposition": "Applied; exact postimage verified."
+      }
+    ],
+    "executionNote": "Root applied all four comment-only postimages. Current canonical hashes verified against the staged manifest. Parameter names/null guard and XML fragments were source-checked; the prior integrated batch compiled pre-comment bytes. Any required later documentation compile remains separately attributable; no behavior rerun is inferred.",
+    "commentOnlyFollowupsStatus": "ALL_FOUR_APPLIED_POSTIMAGES_VERIFIED",
+    "stagedPackage": {
+      "path": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\re-wave-20261029-newgen\\FO4-DEFAULT-DIFFUSE\\package\\xml-followups-20261113",
+      "manifestSha256": "1cbc936e1b81ad3dc67128d3c5f70926886e835d007614c188c2c73b0c9e7c09",
+      "patchSha256": "c90b2565ecece96791a3a78d8232b16aac1e38b2e98bc861cf522e808cc78380",
+      "changedFiles": 4,
+      "guardedProductionFiles": 7,
+      "behaviorChanges": false,
+      "checks": {
+        "nonCommentLinesUnchanged": true,
+        "xmlFragmentsWellFormed": true,
+        "parameterNamesAndNullGuardChecked": "BuildBaseColor has submesh and hasDiffuseTexture parameters and ArgumentNullException.ThrowIfNull(submesh).",
+        "lineEndingsPreserved": true
+      }
+    },
+    "applicationBinding": {
+      "recordedUtc": "2026-11-13T10:06:30.922410+00:00",
+      "manifest": {
+        "path": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\re-wave-20261029-newgen\\FO4-DEFAULT-DIFFUSE\\package\\xml-followups-20261113\\manifest.json",
+        "sha256": "1cbc936e1b81ad3dc67128d3c5f70926886e835d007614c188c2c73b0c9e7c09"
+      },
+      "files": [
+        {
+          "path": "src/BethesdaMultitool/Core/Formats/Nif/Materials/Fallout4MaterialPrecedence.cs",
+          "sha256": "74320984ddc19a59ad64689689c52185378b719f3985066d99934954c4d05e4e"
+        },
+        {
+          "path": "src/BethesdaMultitool/Core/AssetBrowse/AssetModelThumbnailPersistence.cs",
+          "sha256": "a66a35240ecef997e6c24c8b18b98e8b7be23714cdb5afe8b5b141daf92503de"
+        },
+        {
+          "path": "src/BethesdaMultitool/Core/Formats/Nif/Rendering/Export/NpcGlbTintColorEncoder.cs",
+          "sha256": "de5901be2df0f63afd7f8ddd6dcb50955a52e487712fc35d2bb52a5b0d501f6a"
+        },
+        {
+          "path": "src/BethesdaMultitool/Core/Formats/Nif/Rendering/Gpu/D3D12/GpuSpriteRenderer12.cs",
+          "sha256": "9f145adf5e53f23dca232b20eb465b85f36f40b2cd1f133328028d6950e3211f"
+        }
+      ],
+      "behaviorChanged": false,
+      "status": "APPLIED_SOURCE_VERIFIED_DOCUMENTATION_COMPILE_NOT_CLAIMED"
+    }
+  },
+  "evidenceLimits": [
+    "Original binding basis is docs/formats/fallout4-bslighting-materials-20261029.md R12-R18 plus staged verify/REPORT-from-journal.md and VERDICT.md; this review did not rerun REA or the 56-shape census.",
+    "The fix distinguishes absent diffuse slots from named failed image loads; it does not change global missing-texture policy.",
+    "No assertion of full FO4 shader/game parity, original submission of unresolved-material shapes, refraction sampling or supported FO4 actor composition.",
+    "Encoded-preview bytes 188,0,255 and linear factor 128/255,0,1 have different contracts; current preview color pipeline is preserved, not redesigned.",
+    "No decoded schema bump, Shared interface change, broad cache purge, new quality framework, GUI automation or Windows settings change.",
+    "Source review and retained Fast builds/tests do not close Full diagnostics, measured performance, new Shared saved-output acceptance or remaining platform/release obligations."
+  ],
+  "history": [
+    {
+      "reviewSha256": "f35118efb3185fecf93764e521633294a649b628773dabd392fbf920ef78684c",
+      "status": "SEVEN_PRODUCTION_PATH_SOURCE_REVIEW_WINDOWS_FAST_PASSED_PORTABLE_RETAIL_GPU_PENDING",
+      "note": "Prior source review and original Windows qualification retained. This update reconciles completed portable/retail/GPU and historical native artifacts; new Shared saved-output qualification is not inferred."
+    },
+    {
+      "reviewSha256": "d1a9c79ccf0fed39dc785d1a10faf1920e757644d1c04e3be19f5977598a6f15",
+      "status": "SEVEN_PRODUCTION_PATH_SOURCE_REVIEW_WINDOWS_PORTABLE_RETAIL_GPU_PASSED_NEW_SHARED_SAVED_OUTPUTS_PENDING",
+      "note": "Retained original 100 checks/native equality; added new Shared integration, applied XML hashes and exact failed-save evidence without fidelity closure."
+    },
+    {
+      "reviewSha256": "0c474ffb633d0cc65047fbd3ab1c959497d4c811f7e6de80f3ec9db0ee979a7a",
+      "status": "SCOPED_SOURCE_XML_AND_INTEGRATION_REVIEW_PASSED_ACTUAL_EXPORT_ACCEPTANCE_OPEN",
+      "note": "Added exact saved operative-color graph readback; this closes the target connected default-color path only, not rendered or whole-material fidelity."
+    }
+  ],
+  "updatedUtc": "2026-11-13T10:13:15.879800+00:00"
+}

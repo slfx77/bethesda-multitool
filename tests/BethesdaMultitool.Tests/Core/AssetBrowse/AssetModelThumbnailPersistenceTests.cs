@@ -182,10 +182,11 @@ public sealed class AssetModelThumbnailPersistenceTests : IDisposable
     ///     would change Fallout 3's; <see cref="OtherGames_KeepTheirIdentityByteForByte" /> pins those unchanged.
     /// </summary>
     [Fact]
-    public void Fallout4TilesAloneTakeTheMeshLodMarker()
+    public void Fallout4TilesAloneTakeMeshLodAndDefaultDiffuseMarkers()
     {
-        const string marker = "fallout4-mesh-lod-level3/v1";
-        Assert.Equal(marker, AssetModelThumbnailPersistence.Fallout4MeshLodTileRule);
+        const string marker = "fallout4-mesh-lod-level3/v1;fallout4-default-diffuse/v1";
+        Assert.Equal("fallout4-mesh-lod-level3/v1", AssetModelThumbnailPersistence.Fallout4MeshLodTileRule);
+        Assert.Equal("fallout4-default-diffuse/v1", AssetModelThumbnailPersistence.Fallout4DefaultDiffuseTileRule);
         var fallout4 = GameIdentity(BethesdaGame.Fallout4);
         var fallout3 = GameIdentity(BethesdaGame.Fallout3);
 
@@ -195,8 +196,9 @@ public sealed class AssetModelThumbnailPersistenceTests : IDisposable
         Assert.Equal(marker, fallout4Next);
         Assert.Equal(-1, fallout4.AsSpan().IndexOf("starfield-layer-stack/"u8));
 
-        // Fallout 3 holds no marker; Fallout 4 is Fallout 3's layout plus one length byte (27 < 128) and the 27 bytes.
+        // Fallout 3 holds no marker; Fallout 4 adds one combined per-game marker, whose UTF-8 length fits a single length byte.
         Assert.Equal(-1, fallout3.AsSpan().IndexOf("fallout4-mesh-lod"u8));
+        Assert.Equal(-1, fallout3.AsSpan().IndexOf("fallout4-default-diffuse"u8));
         Assert.Equal(fallout3.Length + 1 + marker.Length, fallout4.Length);
         Assert.DoesNotContain("bmt-nif-tile/v5", Encoding.UTF8.GetString(fallout4), StringComparison.Ordinal);
     }

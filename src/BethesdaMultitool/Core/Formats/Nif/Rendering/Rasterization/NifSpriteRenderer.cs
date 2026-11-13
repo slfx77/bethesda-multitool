@@ -1,4 +1,5 @@
 using BethesdaMultitool.Core.Formats.Dds;
+using BethesdaMultitool.Core.Formats.Nif.Materials;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Inspection;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Lighting;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Materials;
@@ -28,6 +29,10 @@ internal static class NifSpriteRenderer
     private static readonly float HalfVecY = RenderLightingConstants.HalfVec.Y;
 
     private static readonly float HalfVecZ = RenderLightingConstants.HalfVec.Z;
+
+    // A borrowed immutable 1x1 texture: no UVs or source I/O are required for the engine's solid default.
+    private static readonly DecodedTexture Fallout4DefaultDiffuse = DecodedTexture.FromBaseLevel(
+        Fallout4MaterialPrecedence.DefaultDiffusePreviewPixel(), 1, 1, false);
 
     // Debug flags for diagnosing rendering artifacts
     internal static bool DisableBilinear { get; set; }
@@ -392,6 +397,13 @@ internal static class NifSpriteRenderer
                 texture = textureResolver.GetTexture(submesh.DiffuseTexturePath);
             }
 
+            var usesFallout4Default = submesh.Fallout4Material?.UsesDefaultDiffuse == true &&
+                                      string.IsNullOrEmpty(submesh.DiffuseTexturePath);
+            if (usesFallout4Default)
+            {
+                texture = Fallout4DefaultDiffuse;
+            }
+
             var alphaState = NifAlphaClassifier.Classify(submesh, texture);
             if (textureResolver != null &&
                 uvs != null &&
@@ -495,7 +507,9 @@ internal static class NifSpriteRenderer
                     IsFaceGen = submesh.IsFaceGen,
                     ClampTextureU = submesh.ClampTextureU,
                     ClampTextureV = submesh.ClampTextureV,
-                    IsStarfieldVertexLerp = submesh.StarfieldMaterialColor.IsVertexLerp
+                    IsStarfieldVertexLerp = submesh.StarfieldMaterialColor.IsVertexLerp,
+                    // Constant sampling remains valid even if the shape has no UV stream.
+                    Texture = usesFallout4Default ? texture : null
                 };
 
                 // Every UV-authored material texture uses the same coordinates. In particular, a

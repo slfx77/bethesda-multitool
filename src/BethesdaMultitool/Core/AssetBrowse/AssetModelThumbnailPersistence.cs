@@ -38,6 +38,11 @@ internal sealed class AssetModelThumbnailPersistence(ApplicationThumbnailCache p
     // tiles miss once, every other game's tiles keep their keys.
     internal const string Fallout4MeshLodTileRule = "fallout4-mesh-lod-level3/v1";
 
+    // Empty FO4 lighting slot zero now uses the original diffuse default rather than white. This is a binding
+    // correction, not a decoded geometry change: invalidate only Fallout 4 pixel identities, once.
+    /// <summary>Versions only Fallout 4 model pixels after the empty-diffuse binding correction.</summary>
+    internal const string Fallout4DefaultDiffuseTileRule = "fallout4-default-diffuse/v1";
+
     /// <summary>Encodes every fixed capture input plus the same-read primary content and selected occurrence.</summary>
     internal static byte[]? Identity(NifBrowserViewerSceneBuildResult prepared, string source, string path,
         string primarySha256, int extent, double scale, Guid code)
@@ -66,7 +71,7 @@ internal sealed class AssetModelThumbnailPersistence(ApplicationThumbnailCache p
             }
             if (scene.Game == BethesdaGame.Fallout4)
             {
-                writer.Write(Fallout4MeshLodTileRule);
+                writer.Write(Fallout4MeshLodTileRule + ";" + Fallout4DefaultDiffuseTileRule);
             }
             writer.Write(AssetSourcePlan.DeclaredOrderPolicy);
             writer.Write(scene.TextureSourcePaths.Count);

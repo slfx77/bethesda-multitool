@@ -112,6 +112,32 @@ public sealed class Fallout4MaterialPrecedenceRetailTests
         Assert.Equal(0x3CC0C0AC, BitConverter.SingleToInt32Bits(resolved.AlphaTestThreshold));
     }
 
+    /// <summary>Original blank decal: violet default is bound, but authored zero alpha remains zero (R16-R17).</summary>
+    [Fact]
+    public void EmptyPowerArmorDecalKeepsZeroOpacity()
+    {
+        var shape = ExtractShape(@"meshes\actors\powerarmor\characterassets\mods\pa_t45_body.nif",
+            "T60BodyDecal_Blank.BGSM");
+        Assert.True(shape.Fallout4Material!.UsesDefaultDiffuse);
+        Assert.Null(shape.DiffuseTexturePath);
+        Assert.Equal(0f, shape.MaterialAlpha);
+        Assert.True(shape.HasAlphaBlend);
+        Assert.Equal((byte)6, shape.SrcBlendMode);
+        Assert.Equal((byte)7, shape.DstBlendMode);
+    }
+
+    /// <summary>R16's missing BGSM retains its empty block set; this pins binding, not whether the game submits it.</summary>
+    [Fact]
+    public void EmptyChurchBlockTakesDefaultRatherThanNamedImageFailure()
+    {
+        var shape = ExtractShape(@"meshes\architecture\buildings\church\churchmainatowera01.nif",
+            "BldStreaks01.BGSM");
+        Assert.True(shape.Fallout4Material!.UsesDefaultDiffuse);
+        Assert.False(shape.Fallout4Material.HasMaterial);
+        Assert.Null(shape.DiffuseTexturePath);
+        Assert.Equal(1f, shape.MaterialAlpha);
+    }
+
     private static RenderableSubmesh ExtractShape(string nifPath, string materialFileName)
     {
         BucketBTestGuard.SkipUnlessEnabled();

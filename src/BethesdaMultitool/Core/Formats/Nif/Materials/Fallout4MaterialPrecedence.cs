@@ -8,7 +8,7 @@ internal enum Fallout4EngineTextureDefault
     /// <summary>The slot holds a path, or no default is loaded for it.</summary>
     None = 0,
 
-    /// <summary>The 0xffff0080 texture at BSShaderManager state+0x110 (slots 0 and 3). BMT draws its white fallback.</summary>
+    /// <summary>The linear RGBA8 0xffff0080 texture at BSShaderManager state+0x110 (slots 0 and 3).</summary>
     Diffuse = 1,
 
     /// <summary>The NormalMap default 0xffff8080 at state+0x108 (slots 1 and 2). BMT draws the geometric normal.</summary>
@@ -146,6 +146,10 @@ internal sealed record Fallout4ResolvedLightingMaterial
 
     public bool SpecularEnabled => (Flags1 & Fallout4MaterialPrecedence.SpecularFlag1) != 0;
 
+    /// <summary>True only for the empty slot-zero binding; an authored but missing image is not this default.</summary>
+    public bool UsesDefaultDiffuse => string.IsNullOrEmpty(Slot(0)) && EngineDefaults.Count > 0 &&
+                                      EngineDefaults[0] == Fallout4EngineTextureDefault.Diffuse;
+
     /// <summary>The path of one engine slot, or null.</summary>
     public string? Slot(int slot) => (uint)slot < (uint)EngineSlots.Count ? EngineSlots[slot] : null;
 }
@@ -213,6 +217,22 @@ internal static class Fallout4MaterialPrecedence
     public static IReadOnlyList<int> EngineSlotOfString { get; } = [0, 1, 7, 3, 4, 2, 6, 5, 8];
 
     private const int EngineSlotCount = 10;
+
+    /// <summary>
+    ///     DefaultTexture_DiffuseMap in linear shader space: RGBA8 UNORM memory 80 00 FF FF, not BGRA and not sRGB
+    ///     (FO4-MATERIALS R12-R15). The original default's alpha is one; material opacity remains independent.
+    /// </summary>
+    public static Vector3 DefaultDiffuseLinear => new(128f / 255f, 0f, 1f);
+
+    /// <summary>
+    ///     The same color in BMT's current encoded-byte native/CPU preview pipeline, which uploads sRGB images as
+    ///     UNORM without decoding. R15's sRGB transfer maps linear 128/255 to byte 188; GLB factors use the linear value.
+    /// </summary>
+    /// <returns>A fresh caller-owned four-byte RGBA array for the encoded-byte preview pipeline.</returns>
+    public static byte[] DefaultDiffusePreviewPixel() => [188, 0, 255, 255];
+
+    /// <summary>The stable native texture-cache identity of that opaque preview pixel.</summary>
+    public const string DefaultDiffusePreviewKey = "synthetic:fallout4-default-diffuse-srgb:v1";
 
     /// <summary>Resolves a Fallout 4 lighting shape's surface.</summary>
     /// <param name="block">The block-side facts.</param>

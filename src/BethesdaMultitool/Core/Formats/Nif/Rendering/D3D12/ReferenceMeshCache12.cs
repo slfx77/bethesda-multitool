@@ -1,4 +1,5 @@
 #if WINDOWS_GUI
+using BethesdaMultitool.Core.Formats.Nif.Materials;
 using System.Diagnostics;
 using System.Globalization;
 using System.Numerics;
@@ -2144,7 +2145,17 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
                     // authoring norm) and exact for the authored-black case this fixes
                     // (SewerExitGateExterior01's 'black' Plane02 rendered lit near-white).
                     // Material-less shapes keep the legacy WhitePixel path byte-identical.
-                    if (sub.MaterialDiffuse is { } materialDiffuse)
+                    // The decoded Fallout4Lighting marker exists only for BS130 BSLighting surfaces. Its
+                    // empty slot zero is the Diffuse engine default (R12-R15); a named image that fails to load
+                    // follows the ordinary nonempty-path branch below. The persisted payload already holds both
+                    // fields, so warm decoded meshes receive the correction without a cache format change.
+                    if (sub.Fallout4Lighting is not null)
+                    {
+                        diffuse = resources.AcquireTexture(() => textureCache.GetOrCreateSynthetic(
+                            Fallout4MaterialPrecedence.DefaultDiffusePreviewKey, 1, 1,
+                            Fallout4MaterialPrecedence.DefaultDiffusePreviewPixel()));
+                    }
+                    else if (sub.MaterialDiffuse is { } materialDiffuse)
                     {
                         var baseColor =
                             NifMaterialDiffusePolicy.ResolveUntexturedBaseColor(materialDiffuse);
