@@ -17,26 +17,27 @@ namespace BethesdaMultitool.Core.Formats.Esm.Export.Comparison;
 /// </summary>
 internal static class ComparisonBlobReader
 {
-    private static readonly Regex SinglePayloadRegex = new(
+    // Non-backtracking: these patterns read whole pages and must stay linear in the page length.
+    internal static readonly Regex SinglePayloadRegex = new(
         "<script[^>]*id=\"record-data\"[^>]*>(?<payload>[^<]+)</script>",
-        RegexOptions.Compiled);
+        RegexOptions.NonBacktracking);
 
-    private static readonly Regex ChunkRegex = new(
+    internal static readonly Regex ChunkRegex = new(
         "<script[^>]*class=\"record-data-chunk\"[^>]*>(?<payload>[^<]+)</script>",
-        RegexOptions.Compiled);
+        RegexOptions.NonBacktracking);
 
     /// <summary>
     ///     Matches the per-group chunk scripts emitted by
     ///     <c>CrossDumpJsonHtmlWriter.GenerateChunkedPage</c> — the index blob's
     ///     <c>"chunked": true</c> flag tells us to go looking for these.
     /// </summary>
-    private static readonly Regex ChunkDataZRegex = new(
+    internal static readonly Regex ChunkDataZRegex = new(
         "<script[^>]*id=\"chunk-\\d+\"[^>]*data-z=\"(?<payload>[^\"]+)\"[^>]*>",
-        RegexOptions.Compiled);
+        RegexOptions.NonBacktracking);
 
-    private static readonly Regex ExternalChunkMarkerRegex = new(
+    internal static readonly Regex ExternalChunkMarkerRegex = new(
         "<script[^>]*id=\"chunk-\\d+\"[^>]*data-external-key=\"(?<key>[^\"]+)\"[^>]*data-src=\"(?<src>[^\"]+)\"[^>]*>",
-        RegexOptions.Compiled);
+        RegexOptions.NonBacktracking);
 
     private static readonly Regex ExternalChunkPayloadRegex = new(
         "__comparisonExternalChunks\\[\"(?<key>[^\"]+)\"\\]=\"(?<payload>[^\"]*)\"",
@@ -214,27 +215,36 @@ internal static class ComparisonBlobReader
         }
     }
 
-    private static string? ExtractCompressedPayload(string html)
+    /// <summary>
+    ///     Reads the first single payload, or concatenates trimmed chunk bodies in source order.
+    ///     Bounds-only regex enumeration avoids reconstructing captures for large payloads;
+    ///     scans remain linear in page length with output storage proportional to payload length.
+    /// </summary>
+    internal static string? ExtractCompressedPayload(string html)
     {
-        var single = SinglePayloadRegex.Match(html);
-        if (single.Success)
+        foreach (var single in SinglePayloadRegex.EnumerateMatches(html.AsSpan()))
         {
-            return single.Groups["payload"].Value.Trim();
+            return ExtractMatchedScriptBody(html.AsSpan(single.Index, single.Length)).ToString();
         }
 
-        var chunkMatches = ChunkRegex.Matches(html);
-        if (chunkMatches.Count > 0)
+        StringBuilder? payload = null;
+        foreach (var chunk in ChunkRegex.EnumerateMatches(html.AsSpan()))
         {
-            var sb = new StringBuilder();
-            foreach (Match m in chunkMatches)
-            {
-                sb.Append(m.Groups["payload"].Value.Trim());
-            }
-
-            return sb.ToString();
+            payload ??= new StringBuilder();
+            payload.Append(ExtractMatchedScriptBody(html.AsSpan(chunk.Index, chunk.Length)));
         }
 
-        return null;
+        return payload?.ToString();
+    }
+
+    /// <summary>
+    ///     Slices a complete single/chunk match: its header excludes greater-than signs,
+    ///     its body excludes less-than signs, and its fixed closing script tag is nine characters.
+    ///     Trimming matches the previous string capture trim and allocates no intermediate body.
+    /// </summary>
+    private static ReadOnlySpan<char> ExtractMatchedScriptBody(ReadOnlySpan<char> script)
+    {
+        return script[(script.IndexOf('>') + 1)..^9].Trim();
     }
 
     private static string Decompress(string base64)

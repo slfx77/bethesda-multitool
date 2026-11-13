@@ -143,7 +143,8 @@ internal sealed partial class SteamDepotKeyStore
         return _keys.TryGetValue(depotId, out var key) ? key : null;
     }
 
+    /// <summary>Returns the linear line matcher for a depot ID and 32-digit hexadecimal key.</summary>
     // "22381" "hex"  |  22381:hex  |  22381 = hex
-    [GeneratedRegex("""^\s*"?(?<depot>\d{1,10})"?\s*[:=]?\s*"?(?<key>[0-9a-fA-F]{32})"?\s*$""")]
-    private static partial Regex KeyLinePattern();
+    [GeneratedRegex("""^\s*"?(?<depot>\d{1,10})"?\s*(?:[:=]\s*)?"?(?<key>[0-9a-fA-F]{32})"?\s*$""")]
+    internal static partial Regex KeyLinePattern();
 }

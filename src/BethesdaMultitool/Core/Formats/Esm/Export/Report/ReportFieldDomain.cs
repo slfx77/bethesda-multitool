@@ -44,6 +44,15 @@ internal static class ReportFieldDomain
     private static readonly Dictionary<string, IDomainRule> SuffixFamily = BuildSuffixFamily();
 
     /// <summary>
+    ///     Layer 4 asset-path shape: a slash, at least one character, then a known extension. Non-backtracking, so
+    ///     the test stays linear in the length of any display string. Declared above <see cref="SampleShapeRules" />,
+    ///     whose initializer reads it: static fields initialize in text order.
+    /// </summary>
+    internal static readonly Regex AssetPathShape = new(
+        @"[\\/].+\.(nif|dds|ddx|bsa|wav|xwm|xma|mp3|lip|kf|ini|txt|esp|esm|bmp|jpg|png)\b",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.NonBacktracking);
+
+    /// <summary>
     ///     Layer 4. Regex on the field value's <c>Display</c> string → best-effort shape
     ///     rule. Tried in order; first match wins.
     /// </summary>
@@ -383,8 +392,7 @@ internal static class ReportFieldDomain
             (new Regex(@"^0x[0-9A-Fa-f]+$", opts), new HexBitmask()),
 
             // Asset path (contains a slash AND a known extension).
-            (new Regex(@"[\\/].+\.(nif|dds|ddx|bsa|wav|xwm|xma|mp3|lip|kf|ini|txt|esp|esm|bmp|jpg|png)\b",
-                RegexOptions.IgnoreCase | opts), new StringNonEmpty()),
+            (AssetPathShape, new StringNonEmpty()),
 
             // Any bare number — int OR float. Display alone can't tell them apart
             // (FloatVal with whole number formats the same as IntVal). End-anchored so
