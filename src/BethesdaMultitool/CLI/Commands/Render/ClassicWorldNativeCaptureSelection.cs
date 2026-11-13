@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Numerics;
 using System.Text;
+using BethesdaMultitool.Core.Analysis;
 using BethesdaMultitool.Core.AssetBrowse;
 using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Worlds;
@@ -36,7 +37,7 @@ internal static class ClassicWorldNativeCaptureSelection
     /// <param name="options">The validated request.</param>
     /// <returns>The world source (unopened; the caller disposes it) and whether it was detected.</returns>
     /// <exception cref="ArgumentException">
-    ///     No classic install was detected at or above the data root, and the data root is no file that is an install
+    ///     No classic install was detected for the data root, and the data root is no file that is an install
     ///     (a disc image Explore opens as a plain archive included, with the shared rule's reason).
     /// </exception>
     /// <exception cref="NotSupportedException">The game is two-dimensional or has no world adapter.</exception>
@@ -45,7 +46,9 @@ internal static class ClassicWorldNativeCaptureSelection
     ///         A directory is resolved by <see cref="ClassicGameLocator.DetectRootForFile" />, which walks up from the
     ///         directory of a file name, so the data root itself is probed first and then its ancestors, as
     ///         <c>stats</c> does for a file inside an install; the install root the locator names is what the adapter
-    ///         opens, which is what Explore &gt; Maps opens (<c>AssetBrowseSession.SourcePath</c>).
+    ///         opens, which is what Explore &gt; Maps opens (<c>AssetBrowseSession.SourcePath</c>). If no install
+    ///         claims that path, Explore's source planner may resolve the marker-confirmed immediate ARENA child;
+    ///         its existing plugin precedence and non-recursive discovery remain authoritative.
     ///     </para>
     ///     <para>
     ///         A file is resolved as Explore resolves it (<see cref="DetectInstall" />): the install at or above the
@@ -100,7 +103,8 @@ internal static class ClassicWorldNativeCaptureSelection
 
     /// <summary>
     ///     The classic install a data root resolves to when no game is named (see <see cref="ResolveInstall" />): for a
-    ///     directory, the install at or above it; for a file, the install at or above the file's directory, else the
+    ///     directory, the install at or above it, else Explore's confirmed Arena wrapper; for a file, the install
+    ///     at or above the file's directory, else the
     ///     file itself when it is an install in one file (a JAR or a disc image).
     /// </summary>
     /// <param name="dataRoot">The canonical data root.</param>
@@ -128,7 +132,22 @@ internal static class ClassicWorldNativeCaptureSelection
     {
         if (!isFile)
         {
-            return (ClassicGameLocator.DetectRootForFile(Path.Combine(dataRoot, "_")), null);
+            if (ClassicGameLocator.DetectRootForFile(Path.Combine(dataRoot, "_")) is { } containing)
+            {
+                return (containing, null);
+            }
+
+            if (Directory.Exists(dataRoot))
+            {
+                var plan = ExploreSourcePlanner.Create(dataRoot);
+                if (plan.AnalysisType == AnalysisFileType.ClassicGameData && plan.AnalysisPath is { } root &&
+                    ClassicGameLocator.DetectFromDirectory(root) is { Game: BethesdaGame.Arena } profile)
+                {
+                    return ((profile, root), null);
+                }
+            }
+
+            return (null, null);
         }
 
         if (ClassicGameLocator.DetectRootForFile(dataRoot) is { } around)

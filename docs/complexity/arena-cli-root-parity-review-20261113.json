@@ -1,0 +1,278 @@
+{
+  "schema": "bmt-scoped-callable-cost-v1",
+  "reviewDate": "2026-11-13",
+  "status": "SCOPED_FULL_BUILDS_AND_CLI_BEHAVIOR_QUALIFIED",
+  "scope": "Arena CLI install-wrapper parity: reuse the existing ExploreSourcePlanner rule for a marker-confirmed immediate ARENA child when exact-file/install and plugin precedence do not already decide the selection.",
+  "sourceContext": {
+    "package": "TestOutput/arena-cli-root-parity-20261113",
+    "manifest": "TestOutput/arena-cli-root-parity-20261113/manifest.json",
+    "manifestSha256": "7b7f46251d28757e396358745b1172acf135b7a1ae5b918aa9783a729ea09739",
+    "patchSha256": "ba725bcf0344cefa806f7b7f97593dd321cc47a1fa3ba2f85adb8821a76b1618",
+    "basis": "Integrated canonical files match the reviewed staged postimages and retained integrated-source identities. Full portable and Windows builds, focused tests and retained output identities were independently checked during finalization.",
+    "files": [
+      {
+        "path": "src/BethesdaMultitool/CLI/Shared/CliHelpers.cs",
+        "beforeSha256": "78e08ffad9275ce8038435946d086996857e872b601c3d0a9103c9d2bb53a802",
+        "reviewedSha256": "7c27a25d7b33560855efceb372909d03120075d3e3190871a007952c41998f89"
+      },
+      {
+        "path": "src/BethesdaMultitool/CLI/Commands/Analysis/StatsCommand.cs",
+        "beforeSha256": "844fb697efbd09d0f55c84c4afc0f15151e9742f1fa6b08e8996b7b5a8ecdca0",
+        "reviewedSha256": "88d4edb2a807cfa92b65dcabfa6cbf2b5e2013f0f11e7ecdd981922dbd953db3"
+      },
+      {
+        "path": "src/BethesdaMultitool/CLI/Commands/Analysis/ListCommand.cs",
+        "beforeSha256": "16751d47ed77e4c846fc10fc73c0259352492a7ae7f6efbe068b4c021f42ec98",
+        "reviewedSha256": "19b7daf9f99197e5d824ea007a1dbaa9091ac413b18feba2e5a66190538a9823"
+      },
+      {
+        "path": "src/BethesdaMultitool/CLI/Commands/Analysis/ShowCommand.cs",
+        "beforeSha256": "18351b60f1b0decd1e5d6de57b76e795b57844d0342ad8d00d5fdc2543944a6a",
+        "reviewedSha256": "1f6d99e1f93bdbf000b0c6e4c93d911e9e5cbfa593b223cf19fc735799618605"
+      },
+      {
+        "path": "src/BethesdaMultitool/CLI/Commands/Render/ClassicWorldNativeCaptureSelection.cs",
+        "beforeSha256": "b02c488369eeea08f1c72d83779de71e6fb135bbc1984695b23b4e650f443c73",
+        "reviewedSha256": "9db1f706617a8e39d1e2d765e7fb7c4fce43864a1c283340eba1f988c5091056"
+      },
+      {
+        "path": "tests/BethesdaMultitool.Tests/CLI/Shared/CliHelpersAnalysisInputTests.cs",
+        "beforeSha256": null,
+        "reviewedSha256": "b46339f9145fa8bd0afe042510e0c8bfefd3495a438a2a0df7c9e116313dd477"
+      },
+      {
+        "path": "tests/BethesdaMultitool.Tests/CLI/ClassicWorldNativeCaptureCommandTests.cs",
+        "beforeSha256": "7b3f07e4106c087457dcc2b36e44abf8e30408142cf8105ad9d93f6a1e47c7a3",
+        "reviewedSha256": "4723458bd049a686f48f04f267af9d194843aaa5074773c0cd3e9d5e98b45d8d"
+      }
+    ],
+    "integratedSourceIdentities": {
+      "path": "TestOutput/cli-compatibility-batch-20261113/integrated-source-identities.json",
+      "sha256": "7c2c058306e14910e833d42cfa9685e3fb815565c2ee95b5e3994988e6424845"
+    }
+  },
+  "defect": "Explore could resolve the installed Arena wrapper to its ARENA data child while analysis commands and classic-world capture retained different resolution paths. That prevented the CLI from reaching the same existing Arena catalog through the install-folder selection.",
+  "reviewedCallables": [
+    {
+      "callable": "CliHelpers.ResolveAnalysisInput",
+      "behavior": "Returns the detected type and a separate analysisPath. Existing files and exact classic roots retain their original input. Only an otherwise unsupported existing directory is planned with ExploreSourcePlanner.Create; only its confirmed ClassicGameData result replaces analysisPath. Missing/unsupported folders retain the existing error and do not create input paths.",
+      "time": "Added fallback reuses immediate root/Data file enumeration and plugin sorting: O(E + P log P), plus immediate child-directory lookup where required for host casing. E is immediate entries examined and P is candidate plugins. Existing fixed profile/marker detection is reused. No recursive descendant scan or archive payload load is added.",
+      "space": "O(P) candidate path strings in the existing planner; no game payload, scene or archive is opened by this helper.",
+      "cancellation": "The supplied token reaches the planner, which checks at entry and during immediate file enumeration. Existing file/exact-install detection is synchronous and unchanged; no new cancellation guarantee is claimed for those fast paths.",
+      "risks": "Plugin/Data and ambiguous-plugin precedence remain authoritative. A sole plugin folder is not newly admitted for these analysis commands. A missing marker or an ARENA directory at a deeper/unrelated location does not qualify."
+    },
+    {
+      "callable": "StatsCommand.RunStatsAsync; ListCommand.RunListAsync; ShowCommand.RunShowAsync",
+      "behavior": "Resolve inside the existing error boundary and pass analysisPath to UnifiedAnalyzer. Headers retain the user-selected input. Existing analysis results and rendering/display logic remain unchanged; the using-scoped result is still disposed after analysis/display.",
+      "time": "One shared resolution followed by one existing analysis. No duplicate analysis, new scan loop or output pass.",
+      "space": "One additional path reference; existing analysis-result ownership and console capture are unchanged.",
+      "cancellation": "Wrapper discovery errors are now inside the command boundary. Show preserves OperationCanceledException -> 130; stats/list preserve their existing exception -> 1 policy. All three continue passing the token through progress/analyzer work.",
+      "risks": "The differing existing cancellation exit policies are preserved, not standardized; direct-action tests passed. Original installed-Arena analysis/catalog routing parity also passed. Actual rendered-scene fidelity remains outside this routing check."
+    },
+    {
+      "callable": "ClassicWorldNativeCaptureSelection.DetectInstall (used by ResolveInstall)",
+      "behavior": "Preserves explicit --profile and exact/containing-install precedence. When no install claims a selected directory, reuses ExploreSourcePlanner and accepts only its confirmed Arena root. File/archive paths, source adapter selection and unsupported-game handling remain unchanged.",
+      "time": "Existing ancestor/profile probes remain first. The new fallback has the same O(E + P log P) immediate-entry/planner cost as analysis; it introduces no recursive search or native render.",
+      "space": "O(P) planner path candidates; the world source is returned unopened and remains owned/disposed by the existing caller.",
+      "cancellation": "The existing capture install-resolution API has no cancellation parameter. This package does not introduce or claim cancellation of that synchronous selection step.",
+      "risks": "An explicit profile continues to use the explicitly supplied root even if it is a wrapper. Marker-only synthetic fixtures establish routing, not valid map payloads or successful 3D capture."
+    },
+    {
+      "callable": "CliHelpersAnalysisInputTests (18 new cases and helpers)",
+      "behavior": "Checks upper/lower Arena child, exact Arena/Daggerfall precedence, root/Data single/ambiguous plugin refusal, incomplete/wrong/deep layouts, ordinary files, absent input and canceled discovery. Three direct registered-action tests discriminate stats/list exit 1 and Show exit 130 without invocation middleware masking the boundary.",
+      "time": "Fixed small marker/header fixtures and immediate-directory lookup only; no native, corpus or full game parsing workload.",
+      "space": "Small private temporary directory and captured console output.",
+      "lifetime": "Class uses GlobalAnsiConsoleGroup. Test-owned CancellationTokenSource instances are disposed; the existing console recorder restores process-wide state. Unique temporary roots are deleted only after awaited action completion. Marker writes use Array.Empty<byte>()."
+    },
+    {
+      "callable": "ClassicWorldNativeCaptureCommandTests (12 new cases; WriteRoutingMarkers)",
+      "behavior": "Checks wrapper/direct-child identity, explicit profile preservation, exact/containing install precedence and seven unsupported-wrapper forms. Existing tests in the class remain regression coverage.",
+      "time": "Small fixed marker/plugin header fixtures; no source opening or scene capture in the new cases.",
+      "space": "Small test-owned roots and unopened adapter instances only.",
+      "lifetime": "Every successfully returned source is await-disposed; each unique fixture root is removed in finally. Refusals produce no source. No original game assets are copied or mutated."
+    }
+  ],
+  "independentReview": {
+    "reviewer": "foundation subagent awe_quality_batch",
+    "result": "Corrected staged source has no additional actionable defect in this scoped callable/cost pass.",
+    "correctionsChecked": [
+      "Resolution moved inside stats/list/show existing exception boundaries.",
+      "Ambiguous empty marker arrays replaced by Array.Empty<byte>().",
+      "New analysis-input test class joins GlobalAnsiConsoleGroup.",
+      "Direct registered-action cancellation tests added for all three analysis commands."
+    ],
+    "otherReview": "awe_retirement_review independently rechecked all three corrections and direct-action cancellation API calls; source passed before compilation.",
+    "execution": "The reviewer performed source review, read retained execution receipts and verified hashes/results. Root ran the qualified workload; this reviewer launched no build, test, SDK, WSL, GUI or native process."
+  },
+  "acceptanceStillRequired": [],
+  "qualification": {
+    "state": "SCOPED_FULL_BUILDS_AND_FOCUSED_BEHAVIOR_PASSED",
+    "portable": {
+      "result": "Passed",
+      "host": "Windows",
+      "framework": "net10.0",
+      "profile": "Full",
+      "exitCode": 0,
+      "wrapperSeconds": 768.1258147,
+      "msbuildSeconds": 764.57,
+      "warnings": 15095,
+      "errors": 0,
+      "msb3026": 0,
+      "finished": "2026-11-13T13:00:43.1653837-06:00",
+      "commandScript": {
+        "path": "TestOutput/cli-compatibility-batch-20261113/build-portable.ps1",
+        "sha256": "96b47814c83ca0edbd51bf8b0397d8b98627ed850d5a5c3e9940d21aedd28fe9"
+      },
+      "receipt": {
+        "path": "TestOutput/cli-compatibility-batch-20261113/portable-r1/result.json",
+        "sha256": "12c729eff48a4fc4fdd5d4c38d695f616f2f9a0e3836b122e23d83e7f6767575"
+      },
+      "buildLog": {
+        "path": "TestOutput/cli-compatibility-batch-20261113/portable-r1/build-msbuild.log",
+        "sha256": "0d852f8e92173d4ec60273a5ec815de4be00b0c833be68b1785208110c79ac3d"
+      },
+      "binaryIdentities": {
+        "path": "TestOutput/cli-compatibility-batch-20261113/portable-r1/binary-identities.json",
+        "sha256": "f2aab14633f385c48a129879a10df8563e74bb9829e682b54d81b29891637bfe"
+      },
+      "scope": "Windows-host compilation of the portable target; not Linux source compilation."
+    },
+    "windows": {
+      "result": "Passed",
+      "host": "Windows",
+      "framework": "net10.0-windows10.0.19041.0",
+      "runtimeIdentifier": "win-x64",
+      "profile": "Full",
+      "exitCode": 0,
+      "wrapperSeconds": 645.624336,
+      "msbuildSeconds": 642.07,
+      "warnings": 7576,
+      "errors": 0,
+      "msb3026": 0,
+      "finished": "2026-11-13T13:12:49.0591923-06:00",
+      "commandScript": {
+        "path": "TestOutput/cli-compatibility-batch-20261113/build-windows.ps1",
+        "sha256": "195ed10190e53e11090421bfec8be72a96bfe81669364d3f57349419f1bb06a0"
+      },
+      "receipt": {
+        "path": "TestOutput/cli-compatibility-batch-20261113/windows-r1/result.json",
+        "sha256": "d503e1bcd53ca5d01ecc12119c516a9b4fd3c38e0d11df972fe7a3374effe587"
+      },
+      "buildLog": {
+        "path": "TestOutput/cli-compatibility-batch-20261113/windows-r1/build-msbuild.log",
+        "sha256": "aaa3f160dbe3f150a0d253f9a1aff04ef1c24396a346a03c9e39619175da777b"
+      },
+      "binaryIdentities": {
+        "path": "TestOutput/cli-compatibility-batch-20261113/windows-r1/binary-identities.json",
+        "sha256": "23562f8b5c87d14d52687cb34d0a6084e7a21679a1dc9f51c048b68cc9950e52"
+      }
+    },
+    "focusedTests": {
+      "result": "Passed",
+      "total": 210,
+      "passed": 210,
+      "failed": 0,
+      "skipped": 0,
+      "classCount": 8,
+      "runnerSeconds": 11.823,
+      "wrapperSeconds": 15.8829445,
+      "finished": "2026-11-13T13:01:53.1616353-06:00",
+      "classes": {
+        "BethesdaMultitool.Tests.CLI.ExportOptionExitCodeTests": 37,
+        "BethesdaMultitool.Tests.CLI.Shared.CliHelpersAnalysisInputTests": 18,
+        "BethesdaMultitool.Tests.CLI.ClassicWorldNativeCaptureCommandTests": 94,
+        "BethesdaMultitool.Tests.CLI.Commands.Analysis.ShowCommandOptionTests": 5,
+        "BethesdaMultitool.Tests.CLI.Show.ShowMarkupSafetyTests": 28,
+        "BethesdaMultitool.Tests.Core.AssetBrowse.ExploreSourcePlannerTests": 18,
+        "BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Export.NifExportPathResolverTests": 4,
+        "BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Npc.NpcExportCommandSupportTests": 6
+      },
+      "commandScript": {
+        "path": "TestOutput/cli-compatibility-batch-20261113/test-focused.ps1",
+        "sha256": "9c5c58bf4689406b44244a299325990dfa8ca44f18a55a96cb9614abbcb6868a"
+      },
+      "receipt": {
+        "path": "TestOutput/cli-compatibility-batch-20261113/synthetic/result.json",
+        "sha256": "4381aecf7d1d0764909bfccc0d6a165eabedb6526f10f296d6fdfb562f545c30"
+      },
+      "trx": {
+        "path": "TestOutput/cli-compatibility-batch-20261113/synthetic/tests.trx",
+        "sha256": "79d6ecfeaaaa868d8d01bd3c1bb126de9e1d129c590fd7b4eaa72ac6ec3ec6d7"
+      },
+      "consoleLog": {
+        "path": "TestOutput/cli-compatibility-batch-20261113/synthetic/console.log",
+        "sha256": "20b1ef91b7426c31d13567f28c00bfc892117d73aef2be048b3febee5f0326b6"
+      },
+      "stderrLog": {
+        "path": "TestOutput/cli-compatibility-batch-20261113/synthetic/errors.log",
+        "sha256": "d5727542a156322456f3544e209989464faf032f5ecec65cb0ecfd13a417ede5"
+      },
+      "stderrDisposition": "Expected refusal diagnostics from existing negative native/portable-capture selection cases. All 210 TRX outcomes are Passed. Retail CLI stderr was separately empty."
+    },
+    "verification": "Read retained result/log/TRX/output files and checked all 13 source hashes plus recorded portable/Windows binary identities against current files. No new build, test or runtime measurement was performed during review finalization.",
+    "scopeLimits": "The passing Full builds are not warning-free diagnostic closure. No comprehensive GUI acceptance, Linux source-build acceptance, rendering/export fidelity, release or milestone closure is inferred.",
+    "changedBehaviorTests": {
+      "newCases": 30,
+      "analysisInputCasesPassed": 18,
+      "captureSelectionClassCasesPassed": 94,
+      "captureSelectionNewCasesIncluded": 12,
+      "plannerRegressionCasesPassed": 18
+    },
+    "retailArena": {
+      "result": "Passed",
+      "commandCount": 8,
+      "allExitCodes": 0,
+      "allStderrBytes": 0,
+      "installRoot": "E:\\SteamLibrary\\SteamApps\\common\\The Elder Scrolls Arena",
+      "dataRoot": "E:\\SteamLibrary\\SteamApps\\common\\The Elder Scrolls Arena\\ARENA",
+      "analysisTarget": "Portable net10.0 application on Windows",
+      "catalogTarget": "Windows win-x64 application",
+      "commandScript": {
+        "path": "TestOutput/cli-compatibility-batch-20261113/check-retail-cli.py",
+        "sha256": "5e6be9e5526d764023e0d58d7b880cb7d102ae7a0a8876d28f74240795bfcf41"
+      },
+      "results": {
+        "path": "TestOutput/cli-compatibility-batch-20261113/retail-cli/results.json",
+        "sha256": "7aa3818b06e544b3d4ac3a945d33d30321c260b5515e78c82d7348e214d3cb63"
+      },
+      "commands": "stats <selected>; list <selected> -t AINF -f START -l 1; show <selected> START; render classic-world <selected> --list; each executed once against the outer install and once against its ARENA child. Exact executable paths, arguments, exit codes and durations are retained in results.json.",
+      "analysis": {
+        "parsedRecords": 1186,
+        "filteredStartRecords": 1,
+        "showRecord": "AINF START / FormID 0x01C6D725",
+        "comparison": "stats/list/show outputs differ only in the first selected-input label; remaining lines are identical.",
+        "evidenceFiles": [
+          "TestOutput/cli-compatibility-batch-20261113/retail-cli/outer-stats.stdout.txt",
+          "TestOutput/cli-compatibility-batch-20261113/retail-cli/data-stats.stdout.txt",
+          "TestOutput/cli-compatibility-batch-20261113/retail-cli/outer-list.stdout.txt",
+          "TestOutput/cli-compatibility-batch-20261113/retail-cli/data-list.stdout.txt",
+          "TestOutput/cli-compatibility-batch-20261113/retail-cli/outer-show.stdout.txt",
+          "TestOutput/cli-compatibility-batch-20261113/retail-cli/data-show.stdout.txt"
+        ]
+      },
+      "catalog": {
+        "byteIdentical": true,
+        "charactersWithUniversalNewlines": 1597019,
+        "rawBytes": 1602623,
+        "entries": 5603,
+        "entriesMarked2DAnd3D": 5603,
+        "outer": {
+          "path": "TestOutput/cli-compatibility-batch-20261113/retail-cli/outer-catalog.stdout.txt",
+          "sha256": "f400e8b80f41446cca292c902ecd8ac9d34f79c2b5f409b2e420c94707fb7aa7"
+        },
+        "data": {
+          "path": "TestOutput/cli-compatibility-batch-20261113/retail-cli/data-catalog.stdout.txt",
+          "sha256": "f400e8b80f41446cca292c902ecd8ac9d34f79c2b5f409b2e420c94707fb7aa7"
+        },
+        "scope": "The catalog advertises 3D scene support for every listed entry; no scene render or geometry/material fidelity was exercised by --list."
+      },
+      "stderrEvidence": "All eight retail-cli/{outer,data}-{stats,list,show,catalog}.stderr.txt files were inspected and have length zero."
+    }
+  },
+  "remainingQualificationOutsideScope": [
+    "Comprehensive GUI workflow acceptance and rendered-scene fidelity remain separate obligations.",
+    "Linux source-build and applicable Linux behavior acceptance are not established by this Windows-host batch.",
+    "Repository-wide Full diagnostic, documentation, licensing, performance and final release qualification remain open wherever the authoritative checklist still requires them."
+  ]
+}
+

@@ -30,19 +30,19 @@ public static class StatsCommand
 
     private static async Task<int> RunStatsAsync(string filePath, CancellationToken cancellationToken)
     {
-        if (CliHelpers.ResolveAnalysisInput(filePath) is not { } fileType)
-        {
-            return 1;
-        }
-
-        AnsiConsole.MarkupLine($"[bold]Stats:[/] [cyan]{Markup.Escape(CliHelpers.InputLabel(filePath))}[/] ({fileType})");
-        AnsiConsole.WriteLine();
-
         try
         {
+            if (CliHelpers.ResolveAnalysisInput(filePath, out var analysisPath, cancellationToken) is not { } fileType)
+            {
+                return 1;
+            }
+
+            AnsiConsole.MarkupLine($"[bold]Stats:[/] [cyan]{Markup.Escape(CliHelpers.InputLabel(filePath))}[/] ({fileType})");
+            AnsiConsole.WriteLine();
+
             using var result = await CliProgressRunner.RunWithProgressAsync(
                 "Analyzing...",
-                (progress, ct) => UnifiedAnalyzer.AnalyzeAsync(filePath, progress, ct),
+                (progress, ct) => UnifiedAnalyzer.AnalyzeAsync(analysisPath, progress, ct),
                 cancellationToken);
 
             DisplayStats(result.Records);

@@ -1,5 +1,6 @@
 using System.Globalization;
 using BethesdaMultitool.Core.Analysis;
+using BethesdaMultitool.Core.AssetBrowse;
 using BethesdaMultitool.Core.FileFormat;
 using Spectre.Console;
 
@@ -16,15 +17,32 @@ internal static class CliHelpers
     ///     <para>
     ///         The input is normally a file, but a classic pre-plugin-era game has no single file to
     ///         point at — its install directory is the unit, so a directory a game profile claims is
-    ///         accepted too. Any other directory, and any missing path, is still an error.
+    ///         accepted too. Explore's marker-confirmed Arena wrapper resolves to its data child;
+    ///         plugin folders, unrelated directories and missing paths remain errors.
     ///     </para>
     /// </summary>
-    internal static AnalysisFileType? ResolveAnalysisInput(string path)
+    /// <param name="path">The selected file or install directory.</param>
+    /// <param name="analysisPath">The reader input; unchanged except for an accepted Arena wrapper.</param>
+    /// <param name="cancellationToken">Cancels the existing bounded source-planner discovery.</param>
+    /// <returns>The detected type, or null after reporting the existing input error.</returns>
+    internal static AnalysisFileType? ResolveAnalysisInput(string path, out string analysisPath,
+        CancellationToken cancellationToken = default)
     {
+        analysisPath = path;
         var fileType = FileTypeDetector.Detect(path);
         if (File.Exists(path) || fileType == AnalysisFileType.ClassicGameData)
         {
             return fileType;
+        }
+
+        if (Directory.Exists(path))
+        {
+            var plan = ExploreSourcePlanner.Create(path, cancellationToken);
+            if (plan.AnalysisType == AnalysisFileType.ClassicGameData && plan.AnalysisPath is { } root)
+            {
+                analysisPath = root;
+                return AnalysisFileType.ClassicGameData;
+            }
         }
 
         AnsiConsole.MarkupLine($"[red]{Markup.Escape(CliText.Get("Cli_Common_ErrorPrefix"))}[/] " +

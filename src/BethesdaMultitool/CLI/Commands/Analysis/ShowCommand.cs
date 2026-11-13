@@ -173,21 +173,21 @@ public static class ShowCommand
     private static async Task<int> RunShowAsync(string filePath, string id, bool fullText,
         long? offset, CancellationToken cancellationToken)
     {
-        if (CliHelpers.ResolveAnalysisInput(filePath) is not { } fileType)
-        {
-            return 1;
-        }
-
-        var context = new ShowRenderContext(
-            AnsiConsole.Console, fullText, fileType == AnalysisFileType.Minidump);
-        var console = context.Console;
-        console.MarkupLine(BuildHeaderMarkup(filePath, fileType, id));
-
+        var console = AnsiConsole.Console;
         try
         {
+            if (CliHelpers.ResolveAnalysisInput(filePath, out var analysisPath, cancellationToken) is not { } fileType)
+            {
+                return 1;
+            }
+
+            var context = new ShowRenderContext(
+                console, fullText, fileType == AnalysisFileType.Minidump);
+            console.MarkupLine(BuildHeaderMarkup(filePath, fileType, id));
+
             using var result = await CliProgressRunner.RunWithProgressAsync(
                 "Analyzing...",
-                (progress, ct) => UnifiedAnalyzer.AnalyzeAsync(filePath, progress, ct),
+                (progress, ct) => UnifiedAnalyzer.AnalyzeAsync(analysisPath, progress, ct),
                 cancellationToken);
 
             if (RenderPlacementLookup(result, id, offset, context, cancellationToken) is int placementStatus)
@@ -308,7 +308,7 @@ public static class ShowCommand
     /// <summary>
     ///     The "Show:" header line. Both the input label and the user-typed id are escaped: an id can
     ///     legitimately contain brackets (a dump's synthesized cell EditorIDs read
-    ///     <c>[Virtual gx,gy ws]</c>), and this line is written before the error handler is in scope.
+    ///     <c>[Virtual gx,gy ws]</c>).
     /// </summary>
     internal static string BuildHeaderMarkup(string filePath, AnalysisFileType fileType, string id)
     {

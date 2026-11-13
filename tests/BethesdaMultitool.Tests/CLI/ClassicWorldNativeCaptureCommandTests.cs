@@ -400,6 +400,115 @@ public sealed class ClassicWorldNativeCaptureCommandTests
         }
     }
 
+    /// <summary>The Steam wrapper and its data child resolve to the same source without a profile override.</summary>
+    [Theory]
+    [InlineData("ARENA")]
+    [InlineData("arena")]
+    public async Task ArenaWrapperResolvesTheSameInstallAsExplore(string child)
+    {
+        var root = TempRoot();
+        var data = WriteRoutingMarkers(root, child, BethesdaGame.Arena);
+        try
+        {
+            foreach (var selected in new[] { root, data })
+            {
+                var install = ClassicWorldNativeCaptureSelection.ResolveInstall(Options(root: selected));
+                await using (install.Source)
+                {
+                    Assert.True(install.Detected);
+                    Assert.Equal(BethesdaGame.Arena, install.Source.Profile.Game);
+                    Assert.Equal(data, install.Source.InstallRoot, ignoreCase: true);
+                    Assert.Equal(ExploreSourcePlanner.Create(root).AssetPath, install.Source.InstallRoot, ignoreCase: true);
+                }
+            }
+
+            var named = ClassicWorldNativeCaptureSelection.ResolveInstall(Options(profile: "arena", root: root));
+            await using (named.Source)
+            {
+                Assert.False(named.Detected);
+                Assert.Equal(root, named.Source.InstallRoot);
+            }
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    /// <summary>Neither an exact game root nor a containing install is displaced by an Arena child.</summary>
+    [Theory]
+    [InlineData(BethesdaGame.Arena, false)]
+    [InlineData(BethesdaGame.Daggerfall, false)]
+    [InlineData(BethesdaGame.Daggerfall, true)]
+    public async Task ExistingInstallDetectionWinsOverArenaWrapper(BethesdaGame game, bool below)
+    {
+        var root = TempRoot();
+        WriteRoutingMarkers(root, string.Empty, game);
+        var selected = below ? Directory.CreateDirectory(Path.Combine(root, "SAVES")).FullName : root;
+        WriteRoutingMarkers(selected, "ARENA", BethesdaGame.Arena);
+        try
+        {
+            var install = ClassicWorldNativeCaptureSelection.ResolveInstall(Options(root: selected));
+            await using (install.Source)
+            {
+                Assert.True(install.Detected);
+                Assert.Equal(game, install.Source.Profile.Game);
+                Assert.Equal(root, install.Source.InstallRoot);
+            }
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    /// <summary>The wrapper fallback preserves Explore's complete-marker, depth and plugin-precedence boundaries.</summary>
+    [Theory]
+    [InlineData("incomplete")]
+    [InlineData("other-name")]
+    [InlineData("nested")]
+    [InlineData("plugin")]
+    [InlineData("ambiguous-plugins")]
+    [InlineData("data-plugin")]
+    [InlineData("data-ambiguous-plugins")]
+    public void UnsupportedArenaWrappersRemainUsageErrors(string kind)
+    {
+        var root = TempRoot();
+        var child = kind == "other-name" ? "other" : kind == "nested" ? "other/ARENA" : "ARENA";
+        var data = WriteRoutingMarkers(root, child, BethesdaGame.Arena);
+        try
+        {
+            if (kind == "incomplete") File.Delete(Path.Combine(data, "TEMPLATE.DAT"));
+            if (kind.Contains("plugin", StringComparison.Ordinal))
+            {
+                var directory = kind.StartsWith("data-", StringComparison.Ordinal)
+                    ? Directory.CreateDirectory(Path.Combine(root, "Data")).FullName : root;
+                File.WriteAllBytes(Path.Combine(directory, "one.esm"), "TES4"u8.ToArray());
+                if (kind.Contains("ambiguous", StringComparison.Ordinal))
+                    File.WriteAllBytes(Path.Combine(directory, "two.esm"), "TES4"u8.ToArray());
+            }
+            Assert.Throws<ArgumentException>(() =>
+                ClassicWorldNativeCaptureSelection.ResolveInstall(Options(root: root)));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    private static string WriteRoutingMarkers(string root, string child, BethesdaGame game)
+    {
+        var install = Directory.CreateDirectory(Path.Combine(root,
+            child.Replace('/', Path.DirectorySeparatorChar))).FullName;
+        foreach (var marker in GameProfiles.For(game).InstallMarkers)
+        {
+            var file = Path.Combine(install, marker.Split('|')[0].Replace('\\', Path.DirectorySeparatorChar));
+            Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+            File.WriteAllBytes(file, Array.Empty<byte>());
+        }
+        return install;
+    }
+
     [Fact]
     public void AnUnrecognizedDirectoryIsAUsageErrorThatNamesTheProfileOption()
     {
