@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: 0BSD
 using System.Buffers.Binary;
 using System.IO.MemoryMappedFiles;
+using System.Numerics;
 using BethesdaMultitool.CLI.Commands.Render;
+using BethesdaMultitool.CLI.Rendering.World;
 using BethesdaMultitool.CLI.Shared;
 using BethesdaMultitool.Core.Analysis;
 using BethesdaMultitool.Core.Formats.Esm.Models;
@@ -14,7 +16,7 @@ using Xunit;
 
 namespace BethesdaMultitool.Tests.CLI;
 
-/// <summary>Standalone Fallout 4 world admission retains the original source without admitting explicit load orders or actors.</summary>
+/// <summary>Standalone Fallout 4/76 world admission retains the original source without admitting explicit load orders or actors.</summary>
 public sealed class WorldFallout4NativeSourceTests
 {
     /// <summary>Header admission leaves terrain identities, source bytes and caller-owned mapping unchanged.</summary>
@@ -38,14 +40,14 @@ public sealed class WorldFallout4NativeSourceTests
         Assert.Equal(fixture.Bytes, File.ReadAllBytes(fixture.Path));
     }
 
-    /// <summary>Only the two independently admitted standalone world games bypass implicit selected-record composition.</summary>
+    /// <summary>Only the independently admitted standalone world games bypass implicit selected-record composition.</summary>
     [Theory]
     [InlineData(BethesdaGame.Oblivion, true)]
     [InlineData(BethesdaGame.Fallout4, true)]
     [InlineData(BethesdaGame.Fallout3, false)]
     [InlineData(BethesdaGame.FalloutNewVegas, false)]
     [InlineData(BethesdaGame.Skyrim, false)]
-    [InlineData(BethesdaGame.Fallout76, false)]
+    [InlineData(BethesdaGame.Fallout76, true)]
     [InlineData(BethesdaGame.Unknown, false)]
     public void StandaloneRoutingDoesNotWidenOtherGames(BethesdaGame game, bool expected) =>
         Assert.Equal(expected, WorldTerrainNativeCaptureCommand.SupportsStandaloneWorldSource(game));
@@ -145,6 +147,124 @@ public sealed class WorldFallout4NativeSourceTests
             WorldTerrainNativeCaptureCommand.ValidateStandaloneFallout4Source(source, cancelled.Token));
     }
 
+    /// <summary>FO76 admission keeps the original 129-grid data and source mapping, and returns no actor catalog.</summary>
+    [Fact]
+    public void Fallout76StaticSourcePreservesNativeTerrainAndOwnership()
+    {
+        using var fixture = new SourceFixture(game: BethesdaGame.Fallout76);
+        var native = new float[129, 129];
+        native[1, 1] = 32;
+        var heights = new LandHeightmap { HeightDeltas = [], ExactHeights = native };
+        var cell = new CellRecord { FormId = 0x900, GridX = 0, GridY = 0, Heightmap = heights };
+        fixture.Source.Records.Cells.Add(cell);
+        Assert.Null(WorldTerrainNativeCaptureCommand.CreateStandaloneWorldActors(fixture.Source,
+            TestContext.Current.CancellationToken));
+        Assert.Same(cell, Assert.Single(fixture.Source.Records.Cells));
+        Assert.Same(native, cell.Heightmap!.ExactHeights);
+        Assert.Equal(32f, native[1, 1]);
+        Assert.Equal((byte)'T', fixture.Source.Accessor!.ReadByte(0));
+        Assert.Equal(fixture.Bytes, File.ReadAllBytes(fixture.Path));
+    }
+
+    /// <summary>The shared standalone selector preserves the existing Fallout 4 static-only contract.</summary>
+    [Fact]
+    public void Fallout4StaticSourceStillReturnsNoActors()
+    {
+        using var fixture = new SourceFixture();
+        Assert.Null(WorldTerrainNativeCaptureCommand.CreateStandaloneWorldActors(fixture.Source,
+            TestContext.Current.CancellationToken));
+        Assert.Equal((byte)'T', fixture.Source.Accessor!.ReadByte(0));
+    }
+
+    /// <summary>FO76 cannot use explicit selected-record composition, even with only one selected plugin.</summary>
+    [Fact]
+    public async Task ExplicitFallout76LoadOrderRemainsUnsupported()
+    {
+        using var fixture = new SourceFixture(game: BethesdaGame.Fallout76);
+        Assert.True(WorldTerrainNativeCaptureCommand.SupportsStandaloneWorldSource(
+            GameDetector.DetectFromFile(fixture.Path).Game));
+        await Assert.ThrowsAsync<NotSupportedException>(() => SelectedViewCli.LoadAsync(
+            fixture.Path, [fixture.Path], false, TestContext.Current.CancellationToken));
+        Assert.Equal((byte)'T', fixture.Source.Accessor!.ReadByte(0));
+    }
+
+    /// <summary>FO76 physical-header checks cannot be bypassed with independent successful scan metadata.</summary>
+    [Theory]
+    [InlineData("master")]
+    [InlineData("not-master")]
+    [InlineData("light")]
+    [InlineData("oblivion")]
+    [InlineData("big-endian")]
+    [InlineData("semantic-game")]
+    public void Fallout76UnqualifiedSourceIsUnsupported(string fault)
+    {
+        using var fixture = new SourceFixture(fault, BethesdaGame.Fallout76);
+        Assert.Throws<NotSupportedException>(() => WorldTerrainNativeCaptureCommand.ValidateStandaloneFallout76Source(
+            fixture.Source, TestContext.Current.CancellationToken));
+    }
+
+    /// <summary>The new route retains bounded complete-header validation.</summary>
+    [Theory]
+    [InlineData("extent")]
+    [InlineData("payload")]
+    [InlineData("duplicate-hedr")]
+    [InlineData("short")]
+    public void Fallout76MalformedHeaderIsRejected(string fault)
+    {
+        using var fixture = new SourceFixture(fault, BethesdaGame.Fallout76);
+        Assert.Throws<InvalidDataException>(() => WorldTerrainNativeCaptureCommand.ValidateStandaloneFallout76Source(
+            fixture.Source, TestContext.Current.CancellationToken));
+    }
+
+    /// <summary>Unknown and nonzero dependencies cannot be treated as a standalone FO76 master.</summary>
+    [Theory]
+    [InlineData(null)]
+    [InlineData(1)]
+    public void Fallout76MissingOrNonzeroMasterCountIsUnsupported(int? count)
+    {
+        using var fixture = new SourceFixture(game: BethesdaGame.Fallout76);
+        fixture.Source.RawResult.EsmRecords!.PluginMasterCount = count;
+        Assert.Throws<NotSupportedException>(() => WorldTerrainNativeCaptureCommand.CreateStandaloneWorldActors(
+            fixture.Source, TestContext.Current.CancellationToken));
+    }
+
+    /// <summary>FO76 remains dry-only; the previous FO4 water admission is unchanged.</summary>
+    [Fact]
+    public void Fallout76WaterRemainsUnsupported()
+    {
+        WorldTerrainNativeCaptureCommand.ValidateWaterSupport(BethesdaGame.Fallout76, false);
+        WorldTerrainNativeCaptureCommand.ValidateWaterSupport(BethesdaGame.Fallout4, true);
+        Assert.Throws<NotSupportedException>(() =>
+            WorldTerrainNativeCaptureCommand.ValidateWaterSupport(BethesdaGame.Fallout76, true));
+    }
+
+    /// <summary>New FO76 captures use neutral lighting; authored grading and --hour remain explicitly unsupported.</summary>
+    [Fact]
+    public void Fallout76NeutralCaptureDoesNotAdmitAtmosphereOrGrading()
+    {
+        var context = new WorldTerrainImageSpaceContext(BethesdaGame.Fallout76,
+            new WorldspaceRecord { FormId = 0x100 }, [], [], "none");
+        var cells = new Dictionary<(int X, int Y), CellRecord>();
+        Assert.Equal("neutral", context.Resolve(cells, Vector3.Zero).Source);
+        Assert.Throws<NotSupportedException>(() =>
+            (context with { Selector = "automatic" }).Resolve(cells, Vector3.Zero));
+        Assert.Throws<NotSupportedException>(() =>
+            WorldAtmosphereCaptureContext.Create(context, 12, []));
+    }
+
+    /// <summary>Cancellation precedes any source access in both the new validator and actor selection.</summary>
+    [Fact]
+    public void Fallout76CancellationDoesNotRequireSourceMapping()
+    {
+        using var cancelled = new CancellationTokenSource();
+        cancelled.Cancel();
+        using var source = new UnifiedAnalysisResult();
+        Assert.Throws<OperationCanceledException>(() =>
+            WorldTerrainNativeCaptureCommand.ValidateStandaloneFallout76Source(source, cancelled.Token));
+        Assert.Throws<OperationCanceledException>(() =>
+            WorldTerrainNativeCaptureCommand.CreateStandaloneWorldActors(source, cancelled.Token));
+    }
+
     /// <summary>Independent valid scan metadata accompanies a tiny physical master or a deliberately malformed header.</summary>
     private sealed class SourceFixture : IDisposable
     {
@@ -153,17 +273,17 @@ public sealed class WorldFallout4NativeSourceTests
         internal byte[] Bytes { get; }
         internal UnifiedAnalysisResult Source { get; }
 
-        internal SourceFixture(string fault = "none")
+        internal SourceFixture(string fault = "none", BethesdaGame game = BethesdaGame.Fallout4)
         {
             Directory.CreateDirectory(_directory);
-            Path = System.IO.Path.Combine(_directory, "Fallout4.esm");
+            Path = System.IO.Path.Combine(_directory, game == BethesdaGame.Fallout76 ? "SeventySix.esm" : "Fallout4.esm");
             var hedr = new byte[12];
             BinaryPrimitives.WriteSingleLittleEndian(hedr, 0.95f);
             var header = EsmTestRecordBuilder.BuildMinimalRecordLE("TES4", 0, "HEDR", hedr);
             BinaryPrimitives.WriteUInt32LittleEndian(header.AsSpan(8), 1);
             var stat = EsmTestRecordBuilder.BuildMinimalRecordLE("STAT", 0x800, "EDID", "Static01\0"u8.ToArray());
             var scan = EsmDescriptorScanner.Scan([.. header, .. stat]).ScanResult;
-            scan.Game = BethesdaGame.Fallout4;
+            scan.Game = game;
             scan.PluginMasterCount = 0; // Physical header validation must not trust this independent zero.
             if (fault == "not-master") BinaryPrimitives.WriteUInt32LittleEndian(header.AsSpan(8), 0);
             if (fault == "light") BinaryPrimitives.WriteUInt32LittleEndian(header.AsSpan(8), 0x201);
@@ -190,7 +310,7 @@ public sealed class WorldFallout4NativeSourceTests
             Source = new UnifiedAnalysisResult
             {
                 FileType = AnalysisFileType.EsmFile, FilePath = Path,
-                Records = new RecordCollection { Game = fault == "semantic-game" ? BethesdaGame.Skyrim : BethesdaGame.Fallout4 },
+                Records = new RecordCollection { Game = fault == "semantic-game" ? BethesdaGame.Skyrim : game },
                 RawResult = new AnalysisResult { FilePath = Path, FileSize = Bytes.Length, EsmRecords = scan }
             };
             var mapping = MemoryMappedFile.CreateFromFile(Path, FileMode.Open, null, 0, MemoryMappedFileAccess.Read);

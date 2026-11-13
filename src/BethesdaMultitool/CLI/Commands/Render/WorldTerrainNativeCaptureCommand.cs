@@ -248,9 +248,9 @@ internal static class WorldTerrainNativeCaptureCommand
 
     /// <summary>Identifies games whose world capture can retain a standalone source instead of composing an explicit order.</summary>
     /// <param name="game">The game detected from the source header and name.</param>
-    /// <returns>True only for Oblivion and Fallout 4; full source admission still follows loading.</returns>
+    /// <returns>True only for Oblivion, Fallout 4 and Fallout 76; full source admission still follows loading.</returns>
     internal static bool SupportsStandaloneWorldSource(BethesdaGame game) =>
-        game is BethesdaGame.Oblivion or BethesdaGame.Fallout4;
+        game is BethesdaGame.Oblivion or BethesdaGame.Fallout4 or BethesdaGame.Fallout76;
 
     /// <summary>Admits a standalone PC Fallout 4 full master for static placed-reference capture without constructing actors.</summary>
     /// <param name="source">The live semantic source retained by the capture.</param>
@@ -260,41 +260,88 @@ internal static class WorldTerrainNativeCaptureCommand
     /// <exception cref="InvalidDataException">The retained header mapping is unavailable or malformed.</exception>
     /// <exception cref="OperationCanceledException">Validation was cancelled.</exception>
     /// <remarks>No record composition, actor preparation or ownership transfer occurs.</remarks>
-    internal static void ValidateStandaloneFallout4Source(UnifiedAnalysisResult source, CancellationToken token)
+    internal static void ValidateStandaloneFallout4Source(UnifiedAnalysisResult source, CancellationToken token) =>
+        ValidateStandaloneCreationSource(source, BethesdaGame.Fallout4, "Fallout 4", token);
+
+    /// <summary>Admits a standalone PC Fallout 76 full master without composing plugins or preparing actors.</summary>
+    /// <param name="source">The live semantic source retained by the capture.</param>
+    /// <param name="token">Cancellation before and after bounded header validation.</param>
+    /// <exception cref="NotSupportedException">The source is not a PC Fallout 76 full master without dependencies.</exception>
+    /// <exception cref="InvalidDataException">The retained header mapping is unavailable or malformed.</exception>
+    /// <remarks>BTD attachment is validated per requested terrain cell before native resources are allocated.</remarks>
+    internal static void ValidateStandaloneFallout76Source(UnifiedAnalysisResult source, CancellationToken token) =>
+        ValidateStandaloneCreationSource(source, BethesdaGame.Fallout76, "Fallout 76", token);
+
+    /// <summary>Validates the existing 24-byte standalone master layout while borrowing the retained source mapping.</summary>
+    private static void ValidateStandaloneCreationSource(UnifiedAnalysisResult source, BethesdaGame game, string gameName, CancellationToken token)
     {
         ArgumentNullException.ThrowIfNull(source);
         token.ThrowIfCancellationRequested();
         var scan = source.RawResult?.EsmRecords;
-        if (source.FileType != AnalysisFileType.EsmFile || source.Records.Game != BethesdaGame.Fallout4
-            || scan is null || scan.Game != BethesdaGame.Fallout4 || scan.PluginMasterCount != 0
+        if (source.FileType != AnalysisFileType.EsmFile || source.Records.Game != game
+            || scan is null || scan.Game != game || scan.PluginMasterCount != 0
             || scan.IsTes3 || scan.MainRecords.Any(record => record.IsBigEndian || record.HeaderSize != 24))
         {
-            throw new NotSupportedException("Standalone Fallout 4 world capture requires a PC master with no MAST dependencies.");
+            throw new NotSupportedException($"Standalone {gameName} world capture requires a PC master with no MAST dependencies.");
         }
-        var accessor = source.Accessor ?? throw new InvalidDataException("The Fallout 4 source mapping is unavailable.");
+        var accessor = source.Accessor ?? throw new InvalidDataException($"The {gameName} source mapping is unavailable.");
         // A mapped view may include page padding beyond the source file.
         var sourceLength = Math.Min(source.RawResult!.FileSize, accessor.Capacity);
         var prefix = new byte[30];
         if (sourceLength < prefix.Length || accessor.ReadArray(0, prefix, 0, prefix.Length) != prefix.Length)
-            throw new InvalidDataException("Truncated Fallout 4 file header.");
+            throw new InvalidDataException($"Truncated {gameName} file header.");
         if (!prefix.AsSpan(0, 4).SequenceEqual("TES4"u8)
             || !prefix.AsSpan(24, 4).SequenceEqual("HEDR"u8))
-            throw new NotSupportedException("Standalone Fallout 4 world capture requires the PC 24-byte record layout.");
+            throw new NotSupportedException($"Standalone {gameName} world capture requires the PC 24-byte record layout.");
         var size = BinaryPrimitives.ReadUInt32LittleEndian(prefix.AsSpan(4));
         if (size < 18 || size > 64 * 1024 * 1024 || size + 24L > sourceLength)
-            throw new InvalidDataException("Invalid or truncated Fallout 4 header payload.");
+            throw new InvalidDataException($"Invalid or truncated {gameName} header payload.");
         var payload = new byte[(int)size];
         if (accessor.ReadArray(24, payload, 0, payload.Length) != payload.Length)
-            throw new InvalidDataException("Truncated Fallout 4 header payload.");
+            throw new InvalidDataException($"Truncated {gameName} header payload.");
         var malformed = false;
         var fields = EsmParser.ParseSubrecords(payload, diagnostic: _ => malformed = true);
         if (malformed || fields.Count(field => field.Signature == "HEDR") != 1
             || fields[0].Signature != "HEDR" || fields[0].Data.Length != 12)
-            throw new InvalidDataException("Malformed Fallout 4 header subrecords.");
+            throw new InvalidDataException($"Malformed {gameName} header subrecords.");
         if ((BinaryPrimitives.ReadUInt32LittleEndian(prefix.AsSpan(8)) & 0x201) != 1
             || fields.Any(field => field.Signature == "MAST"))
-            throw new NotSupportedException("Standalone Fallout 4 world capture requires a full master with no MAST dependencies.");
+            throw new NotSupportedException($"Standalone {gameName} world capture requires a full master with no MAST dependencies.");
         token.ThrowIfCancellationRequested();
+    }
+
+
+    /// <summary>Returns the admitted standalone actor source; Fallout 4/76 capture only static placed references.</summary>
+    /// <param name="source">The retained standalone semantic source, never disposed or transferred here.</param>
+    /// <param name="token">Cancellation during source admission or Oblivion actor preparation.</param>
+    /// <returns>The existing Oblivion catalog, or null for validated Fallout 4/76 masters.</returns>
+    internal static WorldActorCatalog? CreateStandaloneWorldActors(UnifiedAnalysisResult source, CancellationToken token)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        token.ThrowIfCancellationRequested();
+        switch (source.Records.Game)
+        {
+            case BethesdaGame.Fallout4:
+                ValidateStandaloneFallout4Source(source, token);
+                return null;
+            case BethesdaGame.Fallout76:
+                ValidateStandaloneFallout76Source(source, token);
+                return null;
+            default:
+                return CreateStandaloneOblivionActors(source, token);
+        }
+    }
+
+    /// <summary>Refuses FO76 water until that capture path has independent qualification.</summary>
+    /// <param name="game">The loaded source game.</param>
+    /// <param name="includeWater">Whether the caller requested --water.</param>
+    /// <exception cref="NotSupportedException">FO76 water was requested.</exception>
+    internal static void ValidateWaterSupport(BethesdaGame game, bool includeWater)
+    {
+        if (game == BethesdaGame.Fallout76 && includeWater)
+        {
+            throw new NotSupportedException("Fallout 76 native capture supports near terrain and static placed references; --water is not supported.");
+        }
     }
 
     /// <summary>Builds physical actor winners for a standalone PC Oblivion master without recomposing its terrain.</summary>
@@ -415,6 +462,11 @@ internal static class WorldTerrainNativeCaptureCommand
             token.ThrowIfCancellationRequested();
             var records = selected?.Records ?? loaded?.Records;
             if (records is null) { return 1; }
+            ValidateWaterSupport(records.Game, includeWater);
+            if (!includeReferences && selected is null && records.Game == BethesdaGame.Fallout76)
+            {
+                ValidateStandaloneFallout76Source(loaded!, token);
+            }
             // One resolution per run: the placed-object pass draws with it and the receipt line prints it.
             var detail = ResolveDetail(detailMode, records.Game, detailSettings, Console.Error.WriteLine);
             var exactSelector = selected is null ? selector : $"0x{selected.Index.ResolveTarget(selector, selected.Order):X8}";
@@ -456,14 +508,8 @@ internal static class WorldTerrainNativeCaptureCommand
                 WorldActorCatalog? actors;
                 if (selected is not null)
                     actors = new WorldActorCatalog(NpcAppearanceResolver.Build(selected.Order, selected.Index, token), selected, token);
-                else if (records.Game == BethesdaGame.Fallout4)
-                {
-                    ValidateStandaloneFallout4Source(loaded!, token);
-                    // The static reference path accepts no actor catalog; FO4 appearance is not admitted here.
-                    actors = null;
-                }
                 else
-                    actors = CreateStandaloneOblivionActors(loaded!, token);
+                    actors = CreateStandaloneWorldActors(loaded!, token);
                 var meshPlan = meshArchives is { Length: > 0 }
                     ? ResolveTexturePlan(input, sources, meshArchives, token)
                     : AssetSourceDiscovery.Discover(input, sources, includeLooseFiles: true, cancellationToken: token).MeshPlan!;
@@ -542,8 +588,10 @@ internal static class WorldTerrainNativeCaptureCommand
                 Console.WriteLine(CliText.Format("Cli_WorldTerrain_WaterResult", water.AdmittedCells, water.DrawnCells,
                     water.TextureCount, water.Pipeline ?? "-", water.Technique ?? "-", water.Limitation ?? "-"));
             }
-            Console.WriteLine(CliText.Get(includeWater ? "Cli_WorldTerrain_WaterScope" :
-                includeReferences ? "Cli_WorldNative_Scope" : "Cli_WorldTerrain_Scope"));
+            Console.WriteLine(CliText.Get(records.Game == BethesdaGame.Fallout76
+                ? includeReferences ? "Cli_WorldNative_Fallout76Scope" : "Cli_WorldTerrain_Fallout76Scope"
+                : includeWater ? "Cli_WorldTerrain_WaterScope"
+                : includeReferences ? "Cli_WorldNative_Scope" : "Cli_WorldTerrain_Scope"));
             if (includeReferences && records.Game == BethesdaGame.Fallout4)
             {
                 Console.WriteLine(CliText.Get("Cli_WorldNative_PrecombinedReadScope"));

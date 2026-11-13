@@ -58,7 +58,7 @@ internal sealed class WorldTerrainNativeCapture12 : IDisposable
 
     /// <summary>Returns detached pixels only after exact selected coverage, texture residency and native retirement succeed.</summary>
     /// <param name="cells">Selected square plus its one-cell context halo; halo geometry is never admitted.</param>
-    /// <param name="game">An existing 4096-unit Oblivion, Fallout 3, New Vegas, Skyrim or Fallout 4 renderer profile.</param>
+    /// <param name="game">An existing 4096-unit Oblivion, Fallout 3, New Vegas, Skyrim, Fallout 4 or Fallout 76 renderer profile.</param>
     /// <param name="landTextures">The selected source view's LTEX records.</param>
     /// <param name="textureSets">The same view's TXST records.</param>
     /// <param name="texturePlan">Immutable ordered texture mounts retained by the native resolver.</param>
@@ -129,10 +129,7 @@ internal sealed class WorldTerrainNativeCapture12 : IDisposable
         ArgumentNullException.ThrowIfNull(imageSpace);
         ArgumentOutOfRangeException.ThrowIfLessThan(imageSize, 64);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(imageSize, 4096);
-        if (game is not (BethesdaGame.Oblivion or BethesdaGame.Fallout3 or BethesdaGame.FalloutNewVegas or BethesdaGame.Skyrim or BethesdaGame.Fallout4))
-        {
-            throw new NotSupportedException("Native terrain capture currently supports the 4096-unit Oblivion, Fallout 3, New Vegas, Skyrim and Fallout 4 profiles.");
-        }
+        var gridSize = WorldTerrainCaptureGeometry.GridSizeForGame(game);
         if (cellCount is < 1 or > 32 || (long)x - 2 < int.MinValue || (long)y - 2 < int.MinValue ||
             (long)x + cellCount + 1 > int.MaxValue || (long)y + cellCount + 1 > int.MaxValue ||
             cells.Count > (cellCount + 2) * (cellCount + 2))
@@ -154,16 +151,12 @@ internal sealed class WorldTerrainNativeCapture12 : IDisposable
                 throw new InvalidDataException("Terrain source cells do not match the requested square and context halo.");
             }
             var inside = key.X >= x && key.Y >= y && (long)key.X < (long)x + cellCount && (long)key.Y < (long)y + cellCount;
-            if (cylinder.ContainsCell(key.X, key.Y) != inside ||
-                (float)((double)key.X * CellSize + 128) - key.X * CellSize != 128 ||
-                (float)((double)key.Y * CellSize + 128) - key.Y * CellSize != 128)
+            if (cylinder.ContainsCell(key.X, key.Y) != inside)
             {
                 throw new NotSupportedException("Terrain coordinates cannot preserve the requested cell boundary and vertex spacing in the native renderer.");
             }
-            if (TerrainMeshBuilder.ResolveGridSize(cell) != 33)
-            {
-                throw new NotSupportedException("This native capture requires uniform 33-by-33 terrain grids.");
-            }
+            WorldTerrainCaptureGeometry.ValidateVertexSpacing(key.X, key.Y, gridSize);
+            WorldTerrainCaptureGeometry.ValidateCellGrid(cell, game);
             if (inside) { selected.Add(cell); }
         }
         var visible = HeightmapRenderer.GetTerrainCells(selected, cancellationToken: token);
@@ -181,23 +174,12 @@ internal sealed class WorldTerrainNativeCapture12 : IDisposable
             token.ThrowIfCancellationRequested();
             var cx = cell.GridX!.Value;
             var cy = cell.GridY!.Value;
-            for (var row = 0; row < 33; row++)
-            {
-                for (var column = 0; column < 33; column++)
-                {
-                    if (LandQuadrants.IsVertexHidden(decoded.HiddenQuadrants, column, row, 33)) { continue; }
-                    var height = decoded.HeightAt(column, row);
-                    if (!float.IsFinite(height)) { throw new InvalidDataException("Selected terrain contains a non-finite visible height."); }
-                    var point = new Vector3(cx * CellSize + column * 128f, cy * CellSize + row * 128f, height);
-                    minimum = Vector3.Min(minimum, point);
-                    maximum = Vector3.Max(maximum, point);
-                }
-            }
+            WorldTerrainCaptureGeometry.IncludeBounds(cell, decoded, gridSize, ref minimum, ref maximum, token);
             for (var quadrant = 0; quadrant < 4; quadrant++)
             {
                 if (!LandQuadrants.IsHidden(decoded.HiddenQuadrants, quadrant)) { expectedQuadrants++; }
             }
-            var set = TerrainCellCpuBuilder.BuildCellTextureSet((cx, cy), cell, sourceCells, 33);
+            var set = TerrainCellCpuBuilder.BuildCellTextureSet((cx, cy), cell, sourceCells, gridSize);
             for (var slot = 0; slot < CellTerrainTextureSet.MaxSlots; slot++)
             {
                 requiredIds.Add(set is not null && slot < set.ActiveSlotCount ? set.SlotFormIds[slot] : 0);
