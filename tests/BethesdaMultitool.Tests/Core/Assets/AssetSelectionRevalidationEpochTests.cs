@@ -21,6 +21,37 @@ public sealed class AssetSelectionRevalidationEpochTests
     private static readonly byte[] PrimaryPayload = [1];
     private static readonly byte[] FallbackPayload = [9];
 
+    /// <summary>Repeated appearance variants reuse an unchanged observation's digest without delaying revalidation.</summary>
+    [Fact]
+    public void RecentStatDigestIsReusedOnlyWhileItsProbeIsCurrent()
+    {
+        var token = TestContext.Current.CancellationToken;
+        using var files = new Files();
+        var archive = files.Archive("packed", AssetOnly, PackedPayload, token);
+        var clock = new ManualClock();
+        using var session = new AssetSelectionSession(LooseThenArchive(files.Root, archive), clock, token);
+
+        var before = session.StatIdentity(AssetPath, AssetProbeFreshness.Recent);
+        Assert.Equal(session.StatIdentity(AssetPath), before);
+        for (var variant = 0; variant < 128; variant++)
+            Assert.Same(before, session.StatIdentity(AssetPath, AssetProbeFreshness.Recent));
+
+        clock.Advance(AssetSelectionSession.RevalidationEpochLength);
+        var refreshed = session.StatIdentity(AssetPath, AssetProbeFreshness.Recent);
+        Assert.NotSame(before, refreshed);
+        Assert.Equal(before, refreshed);
+
+        files.Loose(AssetPath, LooseOverride);
+        Assert.Same(refreshed, session.StatIdentity(AssetPath, AssetProbeFreshness.Recent));
+        var current = session.StatIdentity(AssetPath);
+        Assert.NotEqual(refreshed, current);
+
+        _ = session.Read(AssetPath, cancellationToken: token);
+        var afterRead = session.StatIdentity(AssetPath, AssetProbeFreshness.Recent);
+        Assert.Equal(current, afterRead);
+        Assert.Same(afterRead, session.StatIdentity(AssetPath, AssetProbeFreshness.Recent));
+    }
+
     /// <summary>
     ///     The same receipt object comes back while a new loose override sits on disk, so no mount was statted for it;
     ///     a Current probe sees the override at once, and the recent probe sees it once the epoch is over.

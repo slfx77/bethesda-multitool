@@ -20,6 +20,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using WinRT.Interop;
+using SharedPanelCollapseController = Slfx77.Multitool.WinUI.Layout.PanelCollapseController;
 
 namespace BethesdaMultitool;
 
@@ -37,6 +38,9 @@ public sealed partial class SingleFileTab : UserControl, IDisposable, IAsyncDisp
 {
     private Task? _disposeTask;
     private PaneStatusOwner? _statusOwner;
+    private SharedPanelCollapseController? _worldPanelCollapse;
+    private SharedPanelCollapseController? _npcListCollapse;
+    private SharedPanelCollapseController? _npcSidePanelCollapse;
 
     /// <summary>Connects this retained document to its own registered status slot.</summary>
     /// <param name="controller">The borrowed window controller.</param>
@@ -95,6 +99,12 @@ public sealed partial class SingleFileTab : UserControl, IDisposable, IAsyncDisp
     {
         _statusOwner?.Retire();
         List<Exception>? failures = null;
+        try { _worldPanelCollapse?.Dispose(); }
+        catch (Exception exception) { (failures ??= []).Add(exception); }
+        try { _npcListCollapse?.Dispose(); }
+        catch (Exception exception) { (failures ??= []).Add(exception); }
+        try { _npcSidePanelCollapse?.Dispose(); }
+        catch (Exception exception) { (failures ??= []).Add(exception); }
         try { await DialogueAudioPanel.DisposeAsync(); }
         catch (Exception exception) { (failures ??= []).Add(exception); }
         try { if (_questDetails is { } quest) await quest.DisposeAsync(); }
@@ -232,22 +242,23 @@ public sealed partial class SingleFileTab : UserControl, IDisposable, IAsyncDisp
     }
 
     /// <summary>
-    ///     Makes the panels flanking the world and actor viewers collapsible, so the viewer can take
-    ///     the whole width. Collapse state is in-memory: this app has no persisted settings store,
-    ///     so panels reopen expanded next session.
+    ///     Connects the retained world and actor panels to the shared width and focus controller.
+    ///     Right inspectors start collapsed; toggles and resized widths survive navigation in this
+    ///     document only, without reading or writing persisted application preferences.
     /// </summary>
     private void SetupCollapsiblePanels()
     {
-        // Each controller stays alive through its Click subscriptions on the panel buttons.
-        _ = new PanelCollapseController(
+        _worldPanelCollapse = new SharedPanelCollapseController(
             WorldRightPanelColumn, WorldRightSplitter, WorldRightPanelContent,
             WorldRightCollapsedStrip, CollapseWorldPanelButton, ExpandWorldPanelButton);
-        _ = new PanelCollapseController(
+        _npcListCollapse = new SharedPanelCollapseController(
             NpcListColumn, NpcLeftSplitter, NpcListPanelContent,
             NpcListCollapsedStrip, CollapseNpcListPanelButton, ExpandNpcListPanelButton);
-        _ = new PanelCollapseController(
+        _npcSidePanelCollapse = new SharedPanelCollapseController(
             NpcSidePanelColumn, NpcRightSplitter, NpcSidePanelContent,
             NpcSideCollapsedStrip, CollapseNpcSidePanelButton, ExpandNpcSidePanelButton);
+        _worldPanelCollapse.SetCollapsed(true);
+        _npcSidePanelCollapse.SetCollapsed(true);
     }
 
     /// <summary>

@@ -422,7 +422,6 @@ internal sealed class TerrainLodRingPlan
     private TerrainLodPlannedPatch? PlanPatch(TerrainLodPatchKey key)
     {
         var side = key.CellsPerSide;
-        var cells = new List<(int X, int Y)>(side * side);
         var ring = 0;
         var covered = 0;
         var touchesCut = false;
@@ -435,7 +434,6 @@ internal sealed class TerrainLodRingPlan
                     continue;
                 }
 
-                cells.Add((x, y));
                 if (!IsCovered(x, y))
                 {
                     ring++;
@@ -451,7 +449,9 @@ internal sealed class TerrainLodRingPlan
             }
         }
 
-        return ring > 0 || touchesCut ? new TerrainLodPlannedPatch(key, cells, ring, covered, touchesCut) : null;
+        return ring > 0 || touchesCut
+            ? new TerrainLodPlannedPatch(key, new TerrainLodPatchCells(key, Extent), ring, covered, touchesCut)
+            : null;
     }
 
     private bool IsRingCell(int x, int y)

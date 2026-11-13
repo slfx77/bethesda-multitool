@@ -1,0 +1,257 @@
+{
+  "schema": "bmt-scoped-callable-cost-v1",
+  "reviewDate": "2026-11-13",
+  "status": "SOURCE_REVIEW_AND_AFFECTED_BUILDS_TESTS_PASS_GUI_AND_MOTION_ACCEPTANCE_OPEN",
+  "scope": "Thirteen BMT paths: Arena install routing (2), UI regression repair (3), native water lookup (3), terrain patch coordinate storage (3), recent source-probe digest memoization (2). Nine production paths and four test paths; seven production C# files and two XAML files. Shared shell/toolbar changes are bound as integration dependencies. Separate FO4 changes are excluded.",
+  "sourceContext": {
+    "baseHead": "00ffd40a4f755734c34f255d8fffc9d1d8dcc3d4",
+    "shared": "f838df408894f4920906a7fc10bcfdc5c6fc565a",
+    "snapshot": {
+      "path": "C:\\dev\\Multitool\\Multitool.Shared\\TestOutput\\bmt-ui-regression-20261113\\integrated-inputs-bmt-r2.json",
+      "sha256": "9adf83315ac67005e3dd91cccc7c0c7dd374b814f48bd9b47bc20680b66e8616"
+    },
+    "files": [
+      {
+        "path": "src/BethesdaMultitool/App/MainWindow.xaml",
+        "reviewedSha256": "cd372d2181f041cca4a3b173d8beae6a0e129b0448f1e95588693fede0e2007d"
+      },
+      {
+        "path": "src/BethesdaMultitool/App/Tabs/SingleFile/SingleFileTab.xaml",
+        "reviewedSha256": "5657426c09bb2a6ffd339dc896b34c80615320b1499f21f15a2a66c96213c77c"
+      },
+      {
+        "path": "src/BethesdaMultitool/App/Tabs/SingleFile/SingleFileTab.xaml.cs",
+        "reviewedSha256": "a16a4137a6941bc7e2b8f3d049695cc3e264583956bc2006eb5e4dfb2d4da25f"
+      },
+      {
+        "path": "src/BethesdaMultitool/Core/AssetBrowse/ExploreSourcePlanner.cs",
+        "reviewedSha256": "9621dca0e3a6b83d47d41b83e20d7d5214672df14726be52741673340d4af9c4"
+      },
+      {
+        "path": "tests/BethesdaMultitool.Tests/Core/AssetBrowse/ExploreSourcePlannerTests.cs",
+        "reviewedSha256": "e8aa3d86157204449603c0644a78decca11b9ebc4ae9864ce8b4d260ea8de0e6"
+      },
+      {
+        "path": "src/BethesdaMultitool/Core/Formats/Nif/Rendering/D3D12/WaterRenderer12.cs",
+        "reviewedSha256": "51dfcb14c727f6ce1c5a674c0d4105f7dd2b5a9fde059a0f0405980b90eda19f"
+      },
+      {
+        "path": "src/BethesdaMultitool/Core/Formats/Nif/Rendering/Water/WaterGridHeightLookup.cs",
+        "reviewedSha256": "cccc727ba421b31a6a8199733b03012efffb1b1faf2b060c543f55428ad5c790"
+      },
+      {
+        "path": "tests/BethesdaMultitool.Tests/Core/Formats/Nif/Rendering/Water/WaterGridHeightLookupTests.cs",
+        "reviewedSha256": "6baaceed156b9ea549487eb31b9991be8685df78d54340aaa99b2ee542585ff8"
+      },
+      {
+        "path": "src/BethesdaMultitool/Core/WorldData/TerrainLod/TerrainLodPatchCells.cs",
+        "reviewedSha256": "7f25149ac795c50227a94e6e76044868d627bee652d77a2a9d36ab7f26fef61e"
+      },
+      {
+        "path": "src/BethesdaMultitool/Core/WorldData/TerrainLod/TerrainLodRingPlan.cs",
+        "reviewedSha256": "b015feac8cc7606767c9f0b93e269fb4475e15dd1619bf34caf4d21d02cb7d27"
+      },
+      {
+        "path": "tests/BethesdaMultitool.Tests/Core/WorldData/TerrainLod/TerrainLodPatchCellsTests.cs",
+        "reviewedSha256": "565f1f36201ce5800b6ed4630e0f60dba97061ecb1a7d713a23bde063cd675b8"
+      },
+      {
+        "path": "src/BethesdaMultitool/Core/Assets/AssetSelectionSession.cs",
+        "reviewedSha256": "165b3316d0d9a017422396ba901d459ad22f3a4dc586abd33a6ad3bab4fd0cce"
+      },
+      {
+        "path": "tests/BethesdaMultitool.Tests/Core/Assets/AssetSelectionRevalidationEpochTests.cs",
+        "reviewedSha256": "99db3f5db0212bb919c6d7a4adee53db2844698014d24b5b0b956c8b14f2c147"
+      }
+    ],
+    "packageManifests": [
+      {
+        "path": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\re-wave-20261029-newgen\\ARENA-INSTALL-ROUTE\\package\\manifest.json",
+        "sha256": "fb8179c98112c524c1305eb62a653a8248400cefc44a43d22c558059f2147562"
+      },
+      {
+        "path": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\viewer-regressions-20261113\\water-grid-lookup\\package\\manifest.json",
+        "sha256": "f57f0861932feddc3b83dc748bf988f6677035d02e71a2ea6fd5fed1542db525"
+      },
+      {
+        "path": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\viewer-regressions-20261113\\terrain-cell-storage\\package\\manifest.json",
+        "sha256": "a8726b4708259c98884cfe5e1a6bab51e50f1ef1154e775b456e6b733c2e0281"
+      },
+      {
+        "path": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\viewer-regressions-20261113\\asset-stat-digest\\package\\manifest.json",
+        "sha256": "23413185fa54dff51791eedd3f848fc00056165583551144a0ccf49b0f17feb4"
+      }
+    ],
+    "sharedXamlDependencies": [
+      {
+        "path": "src/Slfx77.Multitool.WinUI/Shell/ApplicationShell.xaml",
+        "sha256": "51b6d7fc5ff95d8610acdffd43a9b1e151006cd1bd4c2ef671e76301dd17981c",
+        "bytes": 3670
+      },
+      {
+        "path": "src/Slfx77.Multitool.WinUI/Browsing/SourceToolbar.xaml",
+        "sha256": "501c8c4ef4eec8e0ee39603ffb9748a79fbc22f66a668f732619495bed1d1bfe",
+        "bytes": 2083
+      }
+    ],
+    "uiReview": {
+      "path": "C:\\dev\\Multitool\\Multitool.Shared\\TestOutput\\bmt-ui-regression-20261113\\review.json",
+      "sha256": "fded5a0fe1303d40162618e35bc3392a7cada1850835ec16cb066bd3bc46e39b"
+    },
+    "binding": "All thirteen reviewed canonical files match the frozen BMT r2 inputs. Historical package execution fields describe staging, not the currently running root qualification."
+  },
+  "callables": [
+    {
+      "path": "src/BethesdaMultitool/Core/AssetBrowse/ExploreSourcePlanner.cs",
+      "name": "ExploreSourcePlanner.Create",
+      "change": "After direct-root and immediate/Data plugin precedence, recognize only a marker-confirmed immediate ARENA child. Preserve selected wrapper as reload identity and pass the true data root to existing asset and analysis readers.",
+      "cost": "Adds one named child resolution and a fixed classic-profile marker set. Windows exact lookup uses filesystem probes; case-insensitive fallback on case-sensitive hosts can scan immediate siblings for missing exact names. Existing root/Data plugin enumeration and sorting remain. No recursive discovery, archive payload read or persistent cache.",
+      "ownershipAndCancellation": "Returns paths and an immutable plan; no stream/source owner acquired. Entry and existing plugin scans honor cancellation. HostPath/marker fallback has no inner token check; this existing filesystem-helper limitation remains explicit.",
+      "edgeCases": "Direct classic roots, plugin selections and ambiguous plugins retain priority. Missing, incomplete, arbitrary-name and deeper descendants remain unrecognized. Case-matched ARENA child is supported; no manual game override introduced."
+    },
+    {
+      "path": "src/BethesdaMultitool/App/Tabs/SingleFile/SingleFileTab.xaml.cs",
+      "name": "SingleFileTab.SetupCollapsiblePanels",
+      "change": "Retain three existing Shared controller owners, collapse the two right inspectors once.",
+      "cost": "Three controller constructions and two transitions. Fixed controller count; Shared focus ancestry checks scale with visual tree depth and do not enumerate scene meshes or records.",
+      "ownershipAndCancellation": "Three Shared controller owners borrow existing controls, retain width/focus state and subscribe on the UI thread. Right inspectors start collapsed once per constructed document; retained-tab toggles survive navigation. No worker or cancellation token needed. Primary Assets preview preferences are untouched.",
+      "edgeCases": "Shared controller supports construction before XamlRoot mounting; expand/collapse restores existing min/max/splitter constraints. No persistent or Windows settings mutation."
+    },
+    {
+      "path": "src/BethesdaMultitool/App/Tabs/SingleFile/SingleFileTab.xaml.cs",
+      "name": "SingleFileTab.DisposeCoreAsync",
+      "change": "Attempt disposal of all three controller subscriptions independently before existing scene/source cleanup.",
+      "cost": "Three constant-count unsubscriptions; no new task, file access, scene reconstruction or collection traversal.",
+      "ownershipAndCancellation": "Each controller unsubscribe is attempted independently; failures join existing aggregate while all remaining scene/source owners still receive cleanup. Successful controller disposal is idempotent. Cleanup intentionally continues without cancellation.",
+      "edgeCases": "This adds controller teardown to the existing retryable tab disposal protocol; it does not create a second source lifetime or swallow cleanup exceptions."
+    },
+    {
+      "path": "src/BethesdaMultitool/Core/Formats/Nif/Rendering/D3D12/WaterRenderer12.cs",
+      "name": "LoadData(..., IReadOnlyList<uint?>? normalMapBindlessIndices)",
+      "change": "Capture spatialIndex.CellSize, falling back to existing 4096 units, before rebuilding loaded water lookup.",
+      "cost": "One O(1) field assignment; existing O(W) copy/height extraction, index rebuild and instance-capacity work remain.",
+      "ownershipAndCancellation": "Existing renderer owns water collections and GPU resources; spatial index remains borrowed. No ownership or cancellation policy changes.",
+      "edgeCases": "Null spatial index retains legacy 4096 synthetic cells. New size comes from the existing validated WorldSpatialIndex contract."
+    },
+    {
+      "path": "src/BethesdaMultitool/Core/Formats/Nif/Rendering/D3D12/WaterRenderer12.cs",
+      "name": "RebuildWaterHeightLookup",
+      "change": "Index actual native exterior-cell footprints. Preserve 4096 tolerance; require exact footprint and origin for newly indexed nondefault grids.",
+      "cost": "O(W) expected dictionary time and O(W) retained entries across indexed/irregular collections, with existing collection reuse. No per-query rebuild.",
+      "ownershipAndCancellation": "Mutates renderer-owned collections during existing load boundary; assumes established render-thread sequencing. No task, token, resource or global cache added.",
+      "edgeCases": "Skip nonfinite heights and keep highest duplicate cell surface. Near-aligned nondefault interiors remain in precise linear footprint lookup, addressing the independent reviewer finding. Existing 4096 tolerance is unchanged."
+    },
+    {
+      "path": "src/BethesdaMultitool/Core/Formats/Nif/Rendering/Water/WaterGridHeightLookup.cs",
+      "name": "TryGetHeightAt / MergeHeight",
+      "change": "Resolve native grid coordinates and merge up to four covering indexed surfaces at inclusive upper edges.",
+      "cost": "At most four expected O(1) Dictionary lookups, no allocation; not a worst-case hash-collision guarantee.",
+      "ownershipAndCancellation": "Borrows non-null renderer-owned dictionary for a synchronous read. No mutation, disposal, async or cancellation ownership.",
+      "edgeCases": "Reject nonfinite query/size or nonpositive size; no match gives negative infinity. 4096 remains half-open; nondefault cells retain prior inclusive overlap and highest-height result, including negative coordinates/corners. int.MinValue guard prevents predecessor underflow. Supported coordinates are finite game-world coordinates representable as cell indices."
+    },
+    {
+      "path": "src/BethesdaMultitool/Core/Formats/Nif/Rendering/D3D12/WaterRenderer12.cs",
+      "name": "TryGetWaterHeightAt",
+      "change": "Replace hardcoded indexed query with native-grid helper while retaining irregular footprints and visible placed-NIF triangle probes.",
+      "cost": "Expected O(1) indexed exterior work plus unchanged O(I) irregular cells and placed-NIF geometry query cost. The entire method is not unconditionally O(1). Eliminates Morrowind exterior cells from repeated irregular full scans when eligible.",
+      "ownershipAndCancellation": "Reads existing renderer scratch/index state under prior sequencing, without resource or token changes.",
+      "edgeCases": "Highest covering indexed/irregular/NIF surface still wins; final no-water return is false with height zero. No alpha, geometry, shader or sorting changes."
+    },
+    {
+      "path": "src/BethesdaMultitool/Core/Formats/Nif/Rendering/D3D12/WaterRenderer12.cs",
+      "name": "TryGetDominantVisibleWaterPlaneHeight",
+      "change": "Convert cylinder position/radius using the captured native cell size.",
+      "cost": "Existing O(G+I+H) scans and lazy O(H) height-count dictionary remain; only three divisors change. No broad constant-time or zero-allocation claim.",
+      "ownershipAndCancellation": "Call-local counts and borrowed renderer data; no resource or cancellation change.",
+      "edgeCases": "Native 8192 cell centers use the same world distances formerly applied by irregular-cell scan. Camera-above filtering, coverage counts, highest-height tie break and no-candidate fallback stay intact."
+    },
+    {
+      "path": "src/BethesdaMultitool/Core/WorldData/TerrainLod/TerrainLodRingPlan.cs",
+      "name": "PlanPatch",
+      "change": "Replace populated cell-coordinate List with a clipped rectangle list only for emitted patches.",
+      "cost": "Existing O(S squared) coverage scan remains; supported patch side S=2..16, at most256 cells. Removes coordinate list allocation/appends for every visited patch. Retained coordinate storage becomes O(1) per emitted patch, not O(cell count).",
+      "ownershipAndCancellation": "Returned plan owns immutable coordinate bounds and existing ring/coverage results. No task, token or disposable owner added.",
+      "edgeCases": "Coverage/ring/touches-cut checks and null decision are unchanged. Consumer enumeration may still traverse all cells; no whole-frame complexity improvement is claimed."
+    },
+    {
+      "path": "src/BethesdaMultitool/Core/WorldData/TerrainLod/TerrainLodPatchCells.cs",
+      "name": ".ctor / Count.get / indexer.get / GetEnumerator / IEnumerable.GetEnumerator",
+      "change": "Represent the inclusive clipped footprint using four integer bounds/dimensions plus Count, preserving row-major cell coordinates.",
+      "cost": "Construction, Count and indexed access O(1); one fixed-size owner. Enumeration O(C), one iterator per enumeration; non-generic enumeration may box value tuples. No C-sized coordinate array retained.",
+      "ownershipAndCancellation": "Pure immutable values, independent iterators, no external owner to dispose beyond ordinary iterator lifetime. Enumeration has no token; bounded supported C<=256.",
+      "edgeCases": "Long upper-bound arithmetic avoids intermediate coordinate-add overflow. Negative origins and clipped/disjoint extents preserve ordering/count. Range checks reject negative or Count index before zero-width division. Relies on existing valid BTD levels1..4; not a general arbitrary-level rectangle API."
+    },
+    {
+      "path": "src/BethesdaMultitool/Core/Assets/AssetSelectionSession.cs",
+      "name": "StatIdentity",
+      "change": "Always perform required freshness Probe, then memoize only Recent digest by the immutable receipt object using ConditionalWeakTable.",
+      "cost": "Unchanged probe cost; reused receipt adds expected O(1) weak-table lookup instead of repeat formatting/UTF8/SHA work. First receipt use incurs digest work and one table entry. Concurrent first-use callbacks may compute more than once; no exactly-once claim.",
+      "ownershipAndCancellation": "Session owns weak table; table does not keep receipt keys alive after all existing epoch/read/report owners release them. Probe still supplies disposal/admission/revalidation checks; hashing uses immutable detached data. StatIdentity has no token parameter, as before.",
+      "edgeCases": "Current freshness always probes and hashes anew. Existing250ms epoch, read invalidation, transient mount-failure sequencing, source-change checks and digest representation remain. Cache cannot bypass Probe or extend epoch freshness."
+    },
+    {
+      "path": "src/BethesdaMultitool/Core/Assets/AssetSelectionSession.cs",
+      "name": "ComputeStatIdentity",
+      "change": "Extract established digest representation into static receipt-based function; receipt.PlanIdentity is the creating session Plan.Identity.",
+      "cost": "O(L) text formatting, UTF8 encoding and SHA256 over serialized observation length, O(L) temporary memory and fixed64-character result. Memoization reduces repeat work, not first-call cost.",
+      "ownershipAndCancellation": "Reads immutable receipt only, no file access, resource owner, mutable session access or new cancellation boundary.",
+      "edgeCases": "Status/candidate/attempt order and lowercase digest encoding are unchanged. This is stat-observation identity, not a payload content hash."
+    }
+  ],
+  "xamlReview": {
+    "bmt": "MainWindow uses20DIP navigation icons, NoWrap/ellipsis captions and16DIP back/forward glyphs in32x28 controls. SingleFileTab removes duplicate margins from36DIP collapsed inspector strips; existing8DIP separator remains.",
+    "sharedDependencies": "ApplicationShell uses native TitleBarContentHorizontalAlignment=Left, preserving native caption/drag behavior. SourceToolbar command column Auto/max240 and path star allocation remove reserved blank width while keeping native overflow.",
+    "limits": "Well-formed XML source checks are not WinUI compilation or GUI acceptance; inherited assets preview preferences remain untouched."
+  },
+  "documentationReview": "New WaterGridHeightLookup parameters/results, TerrainLodPatchCells type/constructor and inherited list members, digest helper and regression test intent are documented. Existing callable contract comments were reviewed with the changed branches. This is scoped semantic review, not repository-wide XML/analyzer/documentation closure.",
+  "qualification": {
+    "run": "C:/dev/Multitool/Multitool.Shared/TestOutput/bmt-ui-regression-20261113/integrated-qualification-r1-bmt",
+    "portable": {
+      "warnings": 90,
+      "errors": 0,
+      "seconds": 282.96
+    },
+    "windowsProfilerAndMainGraph": {
+      "warnings": 4,
+      "errors": 0,
+      "seconds": 330.24
+    },
+    "focusedTests": {
+      "passed": 95,
+      "failed": 0,
+      "skipped": 0,
+      "runnerSeconds": 8.271
+    },
+    "outputIdentity": "obj/bin DLL/PDB and profiler/main DLL/PDB/shader copies verified by the completed frozen runner; no MSB3026",
+    "realArenaInstall": {
+      "assetsListExit": 0,
+      "catalogExit": 0,
+      "entries": 5603,
+      "declared3DScenes": 5603,
+      "evidence": "C:/dev/Multitool/Multitool.Shared/TestOutput/bmt-ui-regression-20261113/arena-real-install-results.json",
+      "limitation": "Catalog capability listing, not rendering or GUI presentation acceptance."
+    },
+    "motion": {
+      "evidence": "TestOutput/viewer-regressions-20261113/baseline-after-comparison.json",
+      "outcome": "OPEN: both after runs exit0 but overall frame times regress. Morrowind blend143.37 to12.73ms and water66.05 to2.15ms; frame168.81 to318.07ms with259.41ms fence wait. FO76 frame51.27 to347.37ms; streaming/draw counts differ. No overall performance closure. Host NVIDIA display inactive at subsequent read-only check; causality unproved."
+    },
+    "remaining": [
+      "Actual collapsed navigation/inspector/title/source-toolbar GUI acceptance",
+      "Main-GUI Arena catalog and 3D selection acceptance",
+      "Comparable motion qualification with GPU/display conditions understood",
+      "Existing broader M2/M4/M6 obligations"
+    ],
+    "retainedWorkingDelta": "Separate eleven-path FO4-DEFAULT-DIFFUSE candidate and three inherited paths unchanged; included in build snapshot but excluded from this commit."
+  },
+  "remainingAcceptance": [
+    "Bind root terminal portable/test/Windows outcomes and exact binaries; all selected tests must pass without skipped cases and source/lock/pin guards must hold.",
+    "GUI at minimum1920x1080 with sidebar collapsed: compact row height/icons, left title navigation and native caption/drag accessibility, full-width source path and command overflow.",
+    "Fresh Actor/World inspectors collapsed with visible expand controls; expand/resize/collapse restore widths, splitter and focus. Retained document toggles survive navigation; normal shutdown releases subscriptions. Primary Assets preview remains usable.",
+    "Open direct Arena root and outer install through real source flow; verify classic catalog/2D/3D routing and preserve plugin-selection/replacement behavior. This does not establish generated-world fidelity.",
+    "Repeat controlled Morrowind native profiler workload and compare CPU blend/query timing plus visible water/reflections. Source-complexity reasoning alone does not prove observed performance or game fidelity.",
+    "Repeat controlled FO76 terrain/selection workload. Constant-size patch storage and digest reuse do not prove removal of recurring scene rebuilds or GUI stutter; those remain open until measured.",
+    "Keep full diagnostic, platform, visual/export fidelity and whole M6 closure separate; unchanged FO4 eleven-path work is not qualified by this record."
+  ],
+  "wholeMilestoneClosed": false,
+  "canonicalDocumentRecommendation": "docs/complexity/viewer-ui-water-terrain-digest-callable-cost-20261113.json"
+}
