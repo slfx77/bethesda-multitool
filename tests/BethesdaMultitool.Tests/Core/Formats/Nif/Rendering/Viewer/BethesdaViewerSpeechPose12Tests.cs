@@ -127,6 +127,75 @@ public sealed class BethesdaViewerSpeechPose12Tests
     }
 
     [Fact]
+    public void ExplicitStopRestDiffersFromPausedZeroSeekAndResumeAtTheSamePosition()
+    {
+        var fixture = Create();
+        var delay = SpeechDelayResolver.Resolve([new GameSettingSource("original", [new GameSettingRecord
+        {
+            EditorId = "fSpeechDelay", FloatValue = 0.17f, ValueType = GameSettingType.Float
+        }])], TestContext.Current.CancellationToken);
+        var playback = new ActorSpeechPlayback(7, LipSpeechFixture.FirstChannel(0,
+            Enumerable.Repeat(1f, 12).ToArray()), delay, fixture.Rig, 60, TestContext.Current.CancellationToken);
+        var transport = new ActorSpeechTransportState();
+        var speech = new BethesdaViewerSpeechPose12(fixture.Scene, BethesdaViewerSceneDecoder12.Decode(fixture.Scene),
+            playback, new Dictionary<int, ActorSpeechGeometryBinding> { [0] = fixture.Binding },
+            () => TimeSpan.Zero, transport: transport);
+
+        Assert.True(speech.TrySample(out var audioZero));
+        Assert.Equal(1f, audioZero!.GetPose(ActorSpeechPartKind.Head).Span[0].Y);
+        transport.Stop(isPaused: true);
+        Assert.True(speech.TrySample(out var stopped));
+        Assert.Equal(SpeechRigFixture.HeadRest, stopped!.GetPose(ActorSpeechPartKind.Head).ToArray());
+        Assert.All(stopped.Weights.ToArray(), weight => Assert.Equal(0f, weight));
+        Assert.Equal(0, playback.CompletedSteps);
+        Assert.True(speech.TrySample(out var stillStopped));
+        Assert.Same(stopped, stillStopped);
+
+        transport.Seek(); // Genuine same-position seek; the audio clock is still exactly zero and paused.
+        Assert.True(speech.TrySample(out var sought));
+        Assert.Equal(1f, sought!.GetPose(ActorSpeechPartKind.Head).Span[0].Y);
+        Assert.True(speech.TrySample(out var paused));
+        Assert.Same(sought, paused);
+        transport.Seek(); // ValueChanged and gesture completion can report the same explicit intent.
+        Assert.True(speech.TrySample(out var duplicateIntent));
+        Assert.Same(sought, duplicateIntent);
+
+        transport.Stop(isPaused: true);
+        Assert.True(speech.TrySample(out var stoppedAgain));
+        Assert.Equal(0f, stoppedAgain!.GetPose(ActorSpeechPartKind.Head).Span[0].Y);
+        transport.ObservePlayback(true, false, transport.Revision);
+        Assert.True(speech.TrySample(out var resumed));
+        Assert.Equal(1f, resumed!.GetPose(ActorSpeechPartKind.Head).Span[0].Y);
+    }
+
+    [Fact]
+    public void StopBeforeNativeAttachmentSurvivesReinitializationAndRetirementCannotRevive()
+    {
+        var fixture = Create();
+        var playback = Playback(fixture.Rig);
+        var transport = new ActorSpeechTransportState();
+        transport.Stop(isPaused: false);
+        var decoded = BethesdaViewerSceneDecoder12.Decode(fixture.Scene);
+        var bindings = new Dictionary<int, ActorSpeechGeometryBinding> { [0] = fixture.Binding };
+        var speech = new BethesdaViewerSpeechPose12(fixture.Scene, decoded, playback, bindings,
+            () => TimeSpan.FromMilliseconds(50), transport: transport);
+        Assert.True(speech.TrySample(out var stopped));
+        Assert.Equal(SpeechRigFixture.HeadRest, stopped!.GetPose(ActorSpeechPartKind.Head).ToArray());
+        speech.Detach();
+        var reinitialized = new BethesdaViewerSpeechPose12(fixture.Scene, decoded, playback, bindings,
+            () => TimeSpan.FromMilliseconds(50), transport: transport);
+        Assert.True(reinitialized.TrySample(out var retainedRest));
+        Assert.Equal(SpeechRigFixture.HeadRest, retainedRest!.GetPose(ActorSpeechPartKind.Head).ToArray());
+
+        transport.Retire();
+        Assert.False(reinitialized.TrySample(out _));
+        transport.Seek();
+        transport.ObservePlayback(true, false, transport.Revision);
+        Assert.False(reinitialized.TrySample(out _));
+        Assert.False(reinitialized.IsAttached);
+    }
+
+    [Fact]
     public void SpeechAndBodyAreStitchedOnlyAfterTheyReachTheSameSceneSpace()
     {
         var fixture = Create();

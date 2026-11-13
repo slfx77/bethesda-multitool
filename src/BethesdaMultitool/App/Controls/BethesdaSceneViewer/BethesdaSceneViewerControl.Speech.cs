@@ -11,7 +11,7 @@ public sealed partial class BethesdaSceneViewerControl
     /// <remarks>Use the preview dispatcher. The caller retains source owners and returns null after source retirement.</remarks>
     internal void AttachSpeechPlayback(BethesdaViewerScene expectedScene, ActorSpeechPlayback playback,
         IReadOnlyDictionary<int, ActorSpeechGeometryBinding> bindings, Func<TimeSpan?> audioPosition,
-        ActorSpeechHeadTarget? headTarget = null)
+        ActorSpeechHeadTarget? headTarget = null, ActorSpeechTransportState? transport = null)
     {
         VerifyUiThread();
         ObjectDisposedException.ThrowIf(_disposed, this);
@@ -24,7 +24,7 @@ public sealed partial class BethesdaSceneViewerControl
         }
         headTarget?.ValidateSource(expectedScene, playback.SourceGeneration);
         var attachment = new SpeechAttachment(expectedScene, playback,
-            new Dictionary<int, ActorSpeechGeometryBinding>(bindings), audioPosition, headTarget)
+            new Dictionary<int, ActorSpeechGeometryBinding>(bindings), audioPosition, headTarget, transport)
         {
             InitialFramingApplied = _speechAttachment is { InitialFramingApplied: true } current &&
                                     ReferenceEquals(current.Scene, expectedScene)
@@ -32,7 +32,7 @@ public sealed partial class BethesdaSceneViewerControl
         if (_sessionInitialized)
         {
             TryFrameSpeechPortrait(attachment);
-            _renderSession!.AttachSpeechPlayback(expectedScene, playback, attachment.Bindings, audioPosition, headTarget);
+            _renderSession!.AttachSpeechPlayback(expectedScene, playback, attachment.Bindings, audioPosition, headTarget, transport);
         }
         _speechAttachment = attachment;
         InvalidateViewport();
@@ -57,7 +57,7 @@ public sealed partial class BethesdaSceneViewerControl
         {
             TryFrameSpeechPortrait(attachment);
             _renderSession!.AttachSpeechPlayback(attachment.Scene, attachment.Playback,
-                attachment.Bindings, attachment.AudioPosition, attachment.HeadTarget);
+                attachment.Bindings, attachment.AudioPosition, attachment.HeadTarget, attachment.Transport);
         }
     }
 
@@ -89,7 +89,7 @@ public sealed partial class BethesdaSceneViewerControl
     /// <summary>Retains source-bound speech state and one successful initial camera fit across native reinitialization.</summary>
     private sealed record SpeechAttachment(BethesdaViewerScene Scene, ActorSpeechPlayback Playback,
         IReadOnlyDictionary<int, ActorSpeechGeometryBinding> Bindings, Func<TimeSpan?> AudioPosition,
-        ActorSpeechHeadTarget? HeadTarget)
+        ActorSpeechHeadTarget? HeadTarget, ActorSpeechTransportState? Transport)
     {
         /// <summary>Whether this scene's qualified portrait has already replaced its initial full-body camera.</summary>
         internal bool InitialFramingApplied { get; set; }

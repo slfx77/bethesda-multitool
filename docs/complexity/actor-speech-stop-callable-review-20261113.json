@@ -1,0 +1,220 @@
+{
+  "schema": "bmt-scoped-callable-cost-v1",
+  "reviewDate": "2026-11-13",
+  "status": "PORTABLE_AND_WINDOWS_BUILDS_AND_FOCUSED_TESTS_PASSED_NATIVE_ACCEPTANCE_PENDING",
+  "scope": "Nine-file M5 batch: explicit native Stop holds authored speech rest; paused zero and explicit seek retain audio-clock sampling. No gaze, map, material, clock-rate or speech-queue arithmetic changes.",
+  "sourceContext": {
+    "baseHead": "dc94ffed21fc0cdf58141acf1ea03dafbc6707f0",
+    "sharedCommit": "b13c6335a8e93c3846513ded02633550a5d32b2b",
+    "files": [
+      {
+        "path": "src/BethesdaMultitool/Core/Actors/Dialogue/ActorSpeechTransportState.cs",
+        "reviewedSha256": "0faa1f3e21140338d0d8967902bb397363fb88930c03a5c9c566bdfefaf8cc57"
+      },
+      {
+        "path": "src/BethesdaMultitool/App/Controls/DialogueAudioControl.cs",
+        "reviewedSha256": "0ebafcb1787820569845c9a53cf9d3ffe4b226cac9821429cfb260f791da53e0"
+      },
+      {
+        "path": "src/BethesdaMultitool/App/Controls/DialogueAudioControl.Speech.cs",
+        "reviewedSha256": "7b2283a2690d3bca70fbab3fa05fcc4557033a7bbaf77979f69c7a17af3f6b8e"
+      },
+      {
+        "path": "src/BethesdaMultitool/App/Controls/BethesdaSceneViewer/BethesdaSceneViewerControl.Speech.cs",
+        "reviewedSha256": "f3d706f9f0b1b65e574ccd08af17e660f54f5b8e38c385f3328c26095a48b84f"
+      },
+      {
+        "path": "src/BethesdaMultitool/App/Controls/BethesdaSceneViewer/IBethesdaSceneViewerRenderSession12.cs",
+        "reviewedSha256": "86a4ed9bc035355636a115e8d99f88a8ebab5ce6c37f3871e379aa41dc5f2397"
+      },
+      {
+        "path": "src/BethesdaMultitool/Core/Formats/Nif/Rendering/D3D12/Viewer/BethesdaViewerSpeechPose12.cs",
+        "reviewedSha256": "d4032c62bff0ff5769c2e8d508dd2cfb014a7280f5b9734fb5984052e52876dd"
+      },
+      {
+        "path": "src/BethesdaMultitool/Core/Formats/Nif/Rendering/D3D12/Viewer/BethesdaViewerRenderSession12.cs",
+        "reviewedSha256": "ae459571f7b061e4e498863c7af9f5828a0708f193d100f3e00141965d47bbbd"
+      },
+      {
+        "path": "tests/BethesdaMultitool.Tests/Core/Actors/Dialogue/ActorSpeechTransportStateTests.cs",
+        "reviewedSha256": "576a47b5834a374bb254ed939a080897d6abc6f1633972dc053c3a057f874787"
+      },
+      {
+        "path": "tests/BethesdaMultitool.Tests/Core/Formats/Nif/Rendering/Viewer/BethesdaViewerSpeechPose12Tests.cs",
+        "reviewedSha256": "fd246cd66925f83dfd65f95d8879036fac1b493a41de99933b67ed90d27b2580"
+      }
+    ]
+  },
+  "callables": [
+    {
+      "path": "src/BethesdaMultitool/Core/Actors/Dialogue/ActorSpeechTransportState.cs",
+      "names": [
+        "IsStopped",
+        "IsRetired",
+        "Revision",
+        "Stop",
+        "Seek",
+        "ObservePlayback",
+        "Retire"
+      ],
+      "contract": "One holder per audio opening. Stop records a new revision and holds rest; only actual Paused arms a later actual Playing. Opening, Buffering and None do not acknowledge Pause. Explicit seek intent clears rest even at unchanged zero. Retirement permanently refuses later intent and queued revisions. Mutations are UI-thread-owned; native callbacks only capture the atomic revision.",
+      "cost": "O(1) time and state; one holder allocation per supported audio candidate, no per-observation allocation."
+    },
+    {
+      "path": "src/BethesdaMultitool/App/Controls/DialogueAudioControl.cs",
+      "names": [
+        "DialogueAudioControl constructor",
+        "Match_Changed",
+        "DisposeCoreAsync"
+      ],
+      "contract": "Subscribe current-player/Stop/seek observers; create holder only for supported selected audio after prior candidate retirement; detach observers on disposal. Existing source cancellation and independent native/resource cleanup remain.",
+      "cost": "O(1) added subscription/holder work; existing asynchronous preparation and disposal costs unchanged."
+    },
+    {
+      "path": "src/BethesdaMultitool/App/Controls/DialogueAudioControl.Speech.cs",
+      "names": [
+        "SpeechStopped",
+        "SpeechSeeked",
+        "SpeechPlayerReplaced",
+        "SpeechPlaybackStateChanged",
+        "StopObservingSpeechPlayer",
+        "PrepareSpeechAsync audioPosition callback",
+        "ClearEmbeddedSpeech"
+      ],
+      "contract": "Preserve the holder across speaker changes and same-source native-player recovery. Observe only the exact current session. Retired getter faults (ObjectDisposedException, InvalidOperationException, COMException) are contained; dispatch rejects old holder/session/revision and rechecks Playing at delivery. ClearEmbeddedSpeech retires holder before unsubscription. Preparation captures the current holder; its existing generation checks still protect publication. The audio callback uses current native position and state, without wall-clock extrapolation.",
+      "cost": "O(1) added work per native state event and per render-clock read. Each state callback queues one bounded closure; no new timer or polling loop. One native event subscription is retained per current audio player."
+    },
+    {
+      "path": "src/BethesdaMultitool/App/Controls/BethesdaSceneViewer/BethesdaSceneViewerControl.Speech.cs",
+      "names": [
+        "AttachSpeechPlayback",
+        "ApplyPendingSpeechAttachment",
+        "SpeechAttachment constructor"
+      ],
+      "contract": "Retain and forward optional source-bound transport through native reinitialization; preserve existing head target, geometry bindings and initial framing.",
+      "cost": "O(1) added reference retention; existing binding-dictionary copy remains O(binding count). No native owner is transferred."
+    },
+    {
+      "path": "src/BethesdaMultitool/App/Controls/BethesdaSceneViewer/IBethesdaSceneViewerRenderSession12.cs",
+      "names": [
+        "AttachSpeechPlayback signature"
+      ],
+      "contract": "Optional trailing transport parameter preserves existing callers, including CLI capture.",
+      "cost": "No implementation or independent runtime work."
+    },
+    {
+      "path": "src/BethesdaMultitool/Core/Formats/Nif/Rendering/D3D12/Viewer/BethesdaViewerRenderSession12.cs",
+      "names": [
+        "AttachSpeechPlayback"
+      ],
+      "contract": "Forward transport to the existing speech pose after unchanged scene/source admission.",
+      "cost": "O(1) added reference forwarding; existing pose validation and animator setup unchanged."
+    },
+    {
+      "path": "src/BethesdaMultitool/Core/Formats/Nif/Rendering/D3D12/Viewer/BethesdaViewerSpeechPose12.cs",
+      "names": [
+        "BethesdaViewerSpeechPose12 constructor",
+        "TrySample"
+      ],
+      "contract": "Retired transport detaches permanently. Stop calls existing ActorSpeechPlayback.Reset once on state entry, yielding zero channels and bound shaped rest, rather than sampling the nonneutral delayed queue at audio zero. Pause holds the sampled frame. Explicit seek or actual resume resamples even at the same timestamp after Stop. Duplicate seek intent at unchanged position reuses the cached frame.",
+      "cost": "O(1) added branching on each frame. Stop transition delegates one existing Reset/rig evaluation with existing per-part pose allocations; repeated stopped frames reuse it. Ordinary Sample/seek replay costs are unchanged."
+    },
+    {
+      "path": "tests/BethesdaMultitool.Tests/Core/Actors/Dialogue/ActorSpeechTransportStateTests.cs",
+      "names": [
+        "StopRejectsOldPlayingUntilThisStopHasObservedPause",
+        "OpeningOrBufferingDoesNotAcknowledgeStopPause",
+        "OldResumeObservationCannotUndoASecondStop",
+        "ExplicitSeekResumesWithoutAPlaybackStateTransition",
+        "RetiredOpeningRefusesStopSeekAndQueuedPlaybackWhileReplacementIsIndependent"
+      ],
+      "contract": "Synthetic state-machine behavior: delayed Pause, obsolete revisions, transient states, explicit same-zero seek and irreversible retirement.",
+      "cost": "Fixed small inputs; O(1) time/state per case."
+    },
+    {
+      "path": "tests/BethesdaMultitool.Tests/Core/Formats/Nif/Rendering/Viewer/BethesdaViewerSpeechPose12Tests.cs",
+      "names": [
+        "ExplicitStopRestDiffersFromPausedZeroSeekAndResumeAtTheSamePosition",
+        "StopBeforeNativeAttachmentSurvivesReinitializationAndRetirementCannotRevive"
+      ],
+      "contract": "Numerical synthetic rig assertions compare nonneutral delayed audio-zero pose with exact shaped rest; verify zero weights, reset cursor, cached pause/duplicate intent, resumption and native reattachment/retirement.",
+      "cost": "Bounded tiny synthetic geometry and LIP grids; no installed game, GPU, audio device or GUI required."
+    }
+  ],
+  "independentReview": {
+    "reviewer": "awe_retirement_review",
+    "result": "Source review passed after Paused-only arming, native getter race containment and delayed-Playing delivery guard. Shared five-file seek-intent source review also passed; final comment wording calls stock notifications gestures/intent.",
+    "resolvedFindings": [
+      "Actual Paused distinguished from Opening/Buffering/None.",
+      "Native state getter tolerates a callback racing retirement/disposal.",
+      "Queued Playing must still describe the exact current session at delivery.",
+      "Duplicate explicit seek intent has an identical-frame assertion."
+    ]
+  },
+  "validation": {
+    "sourceCheck": "Scoped git diff --check passed; independent source review passed.",
+    "build": {
+      "profile": "Full",
+      "framework": "net10.0",
+      "lockedRestore": true,
+      "result": "Passed",
+      "warnings": 15069,
+      "errors": 0,
+      "seconds": 763.55,
+      "heapCapGiB": 6,
+      "log": "TestOutput/m5-speech-stop-20261113/portable-r3/build-msbuild.log",
+      "sha256": "4214348a1cc16fad0b57947ac5d98190ef06f2b76e9a0f572251053aa2b94790",
+      "MSB3026": 0,
+      "artifactIdentity": "App obj/bin/test-copy DLLs agree; test obj/bin DLLs agree.",
+      "priorFailure": "r2 compiler OutOfMemoryException at 3 GiB after 781.28 seconds; not a passing qualification."
+    },
+    "tests": {
+      "result": "55 passed, 0 failed, 0 skipped in one combined run (9.073 seconds)",
+      "classes": [
+        "ActorSpeechTransportStateTests",
+        "BethesdaViewerSpeechPose12Tests",
+        "BtdTerrainInjectorTests",
+        "WorldTerrainCaptureGeometryTests"
+      ],
+      "log": "TestOutput/m5-speech-stop-20261113/portable-r3/focused-tests.log",
+      "sha256": "7f589e7638649ca1a7cfd88d87e900acc2b28a4f1e0fe8beddd2ac2a7d22854f"
+    },
+    "gui": "Pending actual Stop, pause, same-zero pointer/key seek, Play/resume, source replacement, native recovery/reinitialization and shutdown acceptance.",
+    "knownLimitations": [
+      "Rapid Stop then Play must be exercised: native callbacks expose current state, not historical transition payloads; if Paused is never observed, rest may remain held. No timing heuristic was added to manufacture Play intent.",
+      "Shared stock seek notification is explicit gesture intent, not an exactly-once native-success receipt. Duplicate intent is supported idempotently.",
+      "Stock UIA same-value SetValue without ValueChanged or pointer/key gesture is not observable and is not claimed."
+    ],
+    "sharedIntegration": "Shared b13c6335 adoption passes BMT Full portable and Windows builds plus 55 combined focused cases. Native gesture and speech transition acceptance remain open.",
+    "affectedDiagnostics": {
+      "unique": 19,
+      "codes": {
+        "IDE0055": 17,
+        "CA1861": 1,
+        "RCS1238": 1
+      },
+      "disposition": "Style and test-array suggestions remain in the required M6 assessment; this passing build is not diagnostic clearance."
+    },
+    "windows": {
+      "profile": "Full",
+      "framework": "net10.0-windows10.0.19041.0",
+      "lockedRestore": true,
+      "result": "Passed",
+      "warnings": 11196,
+      "errors": 0,
+      "seconds": 756.12,
+      "heapCapGiB": 6,
+      "log": "TestOutput/m5-speech-stop-20261113/windows-r1/build-msbuild.log",
+      "sha256": "4a36b3d08d9cabd9a548f0b4a8147e3b946af9bfb18281aa3e9a52cc083830b0",
+      "MSB3026": 0,
+      "dllSha256": "437fd8169b9d46018ecf3aac17db4a76614b9793b8bf9139b8b060bfbfc5fb33",
+      "artifactIdentity": "Main obj/bin DLLs agree; native execution remains separately open."
+    }
+  },
+  "wholeMilestoneClosed": false,
+  "preservedInheritedPaths": [
+    "tests/BethesdaMultitool.Tests/Core/Actors/Dialogue/ActorSpeechScenePreparationRetailTests.cs",
+    "tests/BethesdaMultitool.Tests/Core/Modeling/Scene/Battlespire/Bs6ExportLightRetailTests.cs",
+    "AGENTS.md"
+  ]
+}

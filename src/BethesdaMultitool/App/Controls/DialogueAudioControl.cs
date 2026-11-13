@@ -40,6 +40,9 @@ public sealed partial class DialogueAudioControl : UserControl, IDisposable, IAs
     {
         _nativeSession = new NativeMediaSession(_preview);
         _nativeSession.Failed += Player_Failed;
+        _nativeSession.PlayerReplaced += SpeechPlayerReplaced;
+        _preview.NativeStopRequested += SpeechStopped;
+        _preview.NativeSeekRequested += SpeechSeeked;
         RuntimeLocalization.Set(_plugin, TextBox.HeaderProperty, "DialogueAudio_Plugin");
         RuntimeLocalization.Set(_voice, TextBox.HeaderProperty, "DialogueAudio_Voice");
         RuntimeLocalization.Set(_voice, TextBox.PlaceholderTextProperty, "DialogueAudio_AllVoices");
@@ -262,6 +265,7 @@ public sealed partial class DialogueAudioControl : UserControl, IDisposable, IAs
             return;
         }
         RuntimeLocalization.Set(_status, TextBlock.TextProperty, "DialogueAudio_Loading");
+        _speechTransport = new Core.Actors.Dialogue.ActorSpeechTransportState();
         _ = PrepareAudioAsync(snapshot, candidate, generation);
     }
 
@@ -438,6 +442,9 @@ public sealed partial class DialogueAudioControl : UserControl, IDisposable, IAs
         ClearSpeechContext();
         _matches.SelectionChanged -= Match_Changed;
         _nativeSession.Failed -= Player_Failed;
+        _nativeSession.PlayerReplaced -= SpeechPlayerReplaced;
+        _preview.NativeStopRequested -= SpeechStopped;
+        _preview.NativeSeekRequested -= SpeechSeeked;
         _snapshot = null;
         _index = null;
         List<Exception>? failures = null;
