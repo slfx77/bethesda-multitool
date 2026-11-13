@@ -1,0 +1,71 @@
+{
+  "status": "PASS_NAMED_CURRENT_SOURCE_REPEATABILITY",
+  "date": "2026-11-13",
+  "actor": {
+    "formId": "0x000D8040",
+    "name": "NCR Trooper",
+    "level": 20,
+    "seed": 42
+  },
+  "source": {
+    "path": "E:\\SteamLibrary\\steamapps\\common\\Fallout New Vegas\\Data\\FalloutNV.esm",
+    "bytes": 245650747,
+    "sha256": "50991d36804b7d1e70df1afd7471b72f0e29d1b456ee2516a9717c002564e7c1",
+    "qualification": "Exact current installed file only. Do not equate this with an older installation or historical GUI fixture, or infer retail/version identity from its path."
+  },
+  "execution": {
+    "buildContext": "2b7a48144 production source; existing portable binary compiled at frozen HEAD971034142 before documentation/commit",
+    "assemblySha256": "e72b9ce9ddb4b3958f13d6a2abea08b83b3d1c1967748302f9bac09f932581ac",
+    "separateProcesses": 3,
+    "exitCodes": [
+      0,
+      0,
+      0
+    ],
+    "seconds": [
+      11.641185900007258,
+      8.008771599998,
+      9.511413299987908
+    ],
+    "stderr": "Each run contains one informational Semantic Parse completion line (121838 records); no error, zero stdout."
+  },
+  "comparison": {
+    "wholeReportsByteIdentical": true,
+    "completeGenerationEqual": true,
+    "allInventoryProvenanceAndTraceEqual": true,
+    "orderedConcreteStacks": 48,
+    "totalItemCount": 50,
+    "complete": true,
+    "notices": [],
+    "differentSeed": 43,
+    "differentSeedItemsDiffer": true,
+    "comparisonIncludes": "Ordered formId/count and all present ownerFormId/ownerGlobalOrRank/condition fields; entire generation and entire inventory objects, not visible-row samples.",
+    "inventoryTraceRows": 69,
+    "differentSeedStacks": 50,
+    "optionalOwnershipConditionCoverage": "Not exercised by generated items in this fixture: generated item payloads contain formId/count only. Whole inventory trace/provenance objects were compared."
+  },
+  "reports": [
+    {
+      "path": "TestOutput/actor-inventory-repeat-20261113/first.json",
+      "bytes": 50930,
+      "sha256": "f48e05360edcdad42bb61cf923c9dfd770e05f837e42ecd3be8f89b24fd192cb"
+    },
+    {
+      "path": "TestOutput/actor-inventory-repeat-20261113/repeat.json",
+      "bytes": 50930,
+      "sha256": "f48e05360edcdad42bb61cf923c9dfd770e05f837e42ecd3be8f89b24fd192cb"
+    },
+    {
+      "path": "TestOutput/actor-inventory-repeat-20261113/different-seed.json",
+      "bytes": 50507,
+      "sha256": "d4ea1d50919868f4a15edb16ffe547c2c0cfbd13b312556769976c28bbb5ec0b"
+    },
+    {
+      "path": "TestOutput/actor-inventory-repeat-20261113/result.json",
+      "bytes": 2324,
+      "sha256": "32c6007fff2f11911ea9c52d28b3ea66a31cbd57346b3305839747861eddf991"
+    }
+  ],
+  "remaining": "Wider actor/source families, GUI generation-to-equipment continuity and native full-actor persistent-cache warm reuse remain open. This is not original-game RNG parity or a milestone closure. No source change, rebuild, GUI or game launch.",
+  "independentReview": "Foundation awe_retirement_review independently read saved reports and verified byte equality, all69trace rows, counts, completeness, changed seed43items and three successful process results."
+}
