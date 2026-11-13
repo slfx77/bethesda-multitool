@@ -1,7 +1,7 @@
 {
   "schema": "bmt-scoped-callable-cost-v1",
   "reviewDate": "2026-11-13",
-  "status": "WINDOWS_PORTABLE_RETAIL_AND_NATIVE_PASSED_LINUX_PENDING",
+  "status": "WINDOWS_PORTABLE_RETAIL_NATIVE_AND_LINUX_BEHAVIOR_PASSED_LINUX_SOURCE_BUILD_OPEN",
   "scope": "Fallout 4 combined-object absence behavior with conservative partial/unknown-source fallback; ten source/test paths, no Shared interface or dependency change.",
   "sourceContext": {
     "baseHead": "c1e5220905646e118504b3a87bf03944598f15c8",
@@ -172,8 +172,23 @@
       "dllSha256": "7bf17c216c116df8b372d652f4218bcc5a4b5c3bd59c53b1df212abeed309acd"
     },
     "linux": {
-      "result": "Pending scheduled bounded batch",
-      "scope": "Canonical Linux source compilation and CombinedArtSourceTests, including actual case-sensitive fixture. Fast profile does not close Full Linux diagnostic debt."
+      "result": "Behavior passed; current Linux source build open",
+      "sourceBuild": {
+        "result": "Failed: main compiler Out of memory",
+        "seconds": 604.0641331,
+        "receipt": "TestOutput/render-correction-batch-20261113/linux-r2-host-result.json",
+        "log": "TestOutput/render-correction-batch-20261113/linux-combined-art-r2/build-console.log",
+        "precedingAttempt": "r1 stopped at SharpGLTF CS2045 because EmbedAllSources conflicts with no-PDB validation configuration; r2 disabled EmbedAllSources for validation only."
+      },
+      "behavior": {
+        "result": "12 passed / 0 failed / 0 skipped",
+        "seconds": 4.026,
+        "hostSeconds": 13.9875275,
+        "trx": "TestOutput/render-correction-batch-20261113/linux-behavior-fallback-r1/tests.trx",
+        "binaryOrigin": "Exact Windows-built portable Full binaries, test SHA7bf17c216c116df8b372d652f4218bcc5a4b5c3bd59c53b1df212abeed309acd; application SHA72f27f70a35b1358abcee92fc88a65814f48668a4a6af537b59814c01b60f625",
+        "caseSensitivity": "Guest TMPDIR independently checked case-sensitive; ExistsOutsideMounts_LoosePathsUseEngineCasing passed once."
+      },
+      "scope": "Scheduled Ubuntu-Local unchanged 2GiB guest. Owned guest retired and build lease released after each attempt. Behavior does not qualify Linux source build, Full Linux diagnostics, or published CLI execution."
     }
   },
   "wholeMilestoneClosed": false
