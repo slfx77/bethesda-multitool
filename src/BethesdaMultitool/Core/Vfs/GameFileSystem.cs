@@ -1,4 +1,5 @@
 using BethesdaMultitool.Core.Diagnostics;
+using BethesdaMultitool.Core.Formats.Bsa.Ba2;
 using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Utils;
 
@@ -43,9 +44,14 @@ public static class GameFileSystem
     /// <param name="includeLooseFiles">Mount the loose tree as the highest-priority layer.</param>
     /// <param name="includeBa2">Mount <c>.ba2</c> archives (FO4/FO76) after the BSAs.</param>
     /// <param name="registry">Optional shared archive-handle registry for the archive layers.</param>
+    /// <param name="ba2Registry">
+    ///     Optional override for top-level .ba2 layers with BA2 magic. A four-byte probe chooses the registry
+    ///     without parsing the table; other layers keep <paramref name="registry" />. Omit the general registry
+    ///     to retain private BSA readers, including nameless archives whose listing depends on sibling files.
+    /// </param>
     public static LayeredGameFileSystem OpenDataFolder(
         string dataDirectory, bool includeLooseFiles = true, bool includeBa2 = true,
-        ArchiveHandleRegistry? registry = null)
+        ArchiveHandleRegistry? registry = null, ArchiveHandleRegistry? ba2Registry = null)
     {
         var layers = new List<IGameFileSystem>();
         if (includeLooseFiles)
@@ -57,7 +63,7 @@ public static class GameFileSystem
         AddArchives(layers, dataDirectory, "*.bsa", registry);
         if (includeBa2)
         {
-            AddArchives(layers, dataDirectory, "*.ba2", registry);
+            AddArchives(layers, dataDirectory, "*.ba2", registry, ba2Registry: ba2Registry);
         }
 
         if (layers.Count == firstArchiveLayer)
@@ -177,7 +183,7 @@ public static class GameFileSystem
 
     private static void AddArchives(
         List<IGameFileSystem> layers, string directory, string pattern, ArchiveHandleRegistry? registry,
-        bool patchesFirst = false)
+        bool patchesFirst = false, ArchiveHandleRegistry? ba2Registry = null)
     {
         if (!Directory.Exists(directory))
         {
@@ -196,10 +202,11 @@ public static class GameFileSystem
 
         foreach (var path in ordered)
         {
+            var layerRegistry = ba2Registry is not null && Ba2Parser.IsBa2File(path) ? ba2Registry : registry;
             // Lazy: no parse until the layer is first touched. A corrupt/locked archive logs on
             // first touch and behaves as empty, so resolution falls through to later layers
             // (mirrors DataFolderIndex's tolerance, moved from mount time to first access).
-            layers.Add(ArchiveFileSystem.CreateLazy(path, registry));
+            layers.Add(ArchiveFileSystem.CreateLazy(path, layerRegistry));
         }
     }
 

@@ -1,0 +1,146 @@
+{
+  "schema": "bmt-scoped-callable-cost-v1",
+  "reviewDate": "2026-11-13",
+  "status": "INTEGRATED_BUILDS_AND_54_FOCUSED_TESTS_PASSED_GUI_TIMING_OPEN",
+  "scope": "Explore data-directory BA2 registry reuse only: two behavioral production files, one owner-summary clarification and one synthetic behavioral test class. General registry policy, BSA/private conversion routes, complete asset enumeration and GUI tree construction remain unchanged.",
+  "requirementAndDefect": {
+    "milestones": [
+      "M4 native viewer workflow",
+      "M6 required performance and ownership quality"
+    ],
+    "ownerObservation": "Fallout 76 opens more quickly in the renderer profiler than the main GUI.",
+    "verifiedCauseOfExtraWork": "Explore opens a complete browser asset source with private readers before loading records; overlapping later mesh/texture consumers use the shared ArchiveHandleRegistry and could parse/map the same BA2 again.",
+    "claimBoundary": "This removes duplicate overlapping BA2 reader opens; it does not quantify their share of total startup delay or eliminate full enumeration, tree creation, semantic parse or 2D map preparation."
+  },
+  "sourceContext": {
+    "baseHead": "7212c792870ba674aa7c47f1dd47509e32ca9b79",
+    "manifestSha256": "03305d7558e530c9f1c4eb621b13dae4985c1e1fdac39a8b03d34c82fc29aa6a",
+    "files": [
+      {
+        "path": "src/BethesdaMultitool/Core/AssetBrowse/AssetBrowseSession.cs",
+        "beforeSha256": "729f52512303df693027f4d8d7a92d063a4ef4cc843689d602687c198687b794",
+        "reviewedSha256": "7d5e305323aa2a22c4c7f5810e846cb088c1541cccc0bbde9cafa0a740c8a0d4",
+        "newFile": false
+      },
+      {
+        "path": "src/BethesdaMultitool/Core/AssetBrowse/BethesdaBrowseSource.cs",
+        "beforeSha256": "354f31676f31b9e3ae5bb95a1ff6a2baa27e31a3d928fc66f6825ce70517227c",
+        "reviewedSha256": "65e627cfe2cf08f482747ee500c39096eaed02a67b076a5cf98fa0ec367f85e6",
+        "newFile": false
+      },
+      {
+        "path": "src/BethesdaMultitool/Core/Vfs/GameFileSystem.cs",
+        "beforeSha256": "614bce7c0228dca483c688bdaf542682fbbda7d464eb4542926c3140514ce3a4",
+        "reviewedSha256": "c3b1ba90ad6e6cb9fd98ae21cba5eb8d9f492f1513bb95fb2f5ddac6bdbd8fbc",
+        "newFile": false
+      },
+      {
+        "path": "tests/BethesdaMultitool.Tests/Core/AssetBrowse/BethesdaBrowseSourceArchiveSharingTests.cs",
+        "beforeSha256": null,
+        "reviewedSha256": "ef455601b1d6c299bddd2ab08878767ee55b9f550f9f35e0b449e818eb67e25e",
+        "newFile": true
+      }
+    ],
+    "binding": "All four canonical hashes match the independently reviewed package and completed frozen integration batch."
+  },
+  "callables": [
+    {
+      "path": "src/BethesdaMultitool/Core/AssetBrowse/BethesdaBrowseSource.cs",
+      "name": "Open; OpenDataDirectory",
+      "change": "Add an optional injectable BA2 registry, defaulting to ArchiveHandleRegistry.Shared for DataDirectory only; pass it as the dedicated BA2 override.",
+      "contract": "Archive, classic-root and loose-folder branches retain their previous factories. Data-directory loose/BSA/BA2 order, sniff behavior, raw detached reads and source identity remain unchanged. Registry ownership is not transferred.",
+      "cost": "O(1) added selection/reference passing. Existing per-source filesystem wrappers/tree remain. While overlapping reader leases or an existing warm scope retain an unchanged BA2, registry lookup/stat replaces a duplicate reader table parse and mapping. A cold BA2 still opens and parses normally.",
+      "lifetimeAndCancellation": "AssetBrowseSession owns its layered filesystem; each archive wrapper owns an ArchiveLease, not the reader directly. Existing opening failure cleanup disposes the filesystem. Existing tree sniff cancellation is unchanged; this patch does not make table parse or full enumeration interruptible."
+    },
+    {
+      "path": "src/BethesdaMultitool/Core/Vfs/GameFileSystem.cs",
+      "name": "OpenDataFolder",
+      "change": "Add trailing optional ba2Registry and forward it only into the top-level *.ba2 layer group.",
+      "contract": "Omitted override is behaviorally unchanged. An explicit BA2 override selects that registry for eligible BA2s; all other layers retain the existing general registry. Loose files, alphabetical BSAs, alphabetical BA2s and console INI fallback order remain unchanged. includeBa2=false performs no BA2 override work.",
+      "cost": "Existing directory discovery/sorting and O(archive-layer-count) wrappers are unchanged; the newly requested magic probes are accounted for below.",
+      "lifetimeAndCancellation": "The layered filesystem owns its immutable wrapper list. Registry lifetime stays external/process-wide or caller-owned. No new keep-warm scope, global eviction policy or cancellation contract is introduced."
+    },
+    {
+      "path": "src/BethesdaMultitool/Core/Vfs/GameFileSystem.cs",
+      "name": "AddArchives",
+      "change": "Choose the BA2-specific registry only when supplied and the existing four-byte IsBa2File probe recognizes BTDX.",
+      "contract": "The override is passed only for top-level *.ba2 enumeration. BSA disguised as .ba2 and probe failures fall back to the general registry; in the browser that is null/private. Other callers without the override perform no new probe.",
+      "cost": "One synchronous short-lived File.OpenRead plus a four-byte managed buffer/read per candidate when the override is present. The probe does not parse archive tables. Lazy archive opening remains later, but file headers are now touched during mount. Existing filename sorting remains O(a log a) for a candidates.",
+      "lifetimeAndCancellation": "Probe stream is scoped/disposed by Ba2Parser.IsBa2File. Lazy wrapper acquires its lease on first touch; full browser enumeration still touches every archive. Existing false-on-probe-failure and empty-layer-on-open-failure behavior is retained.",
+      "limits": "Magic admission and subsequent lazy open are separate filesystem observations, not an atomic content snapshot. Registry freshness remains existing path/length/mtime identity; same-length rewrites within timestamp granularity and path aliases retain their documented limits."
+    },
+    {
+      "path": "src/BethesdaMultitool/Core/AssetBrowse/AssetBrowseSession.cs",
+      "name": "class summary (documentation only)",
+      "change": "Clarify that public factories use private readers while an injected filesystem can own registry leases.",
+      "contract": "Session owns its wrapper and retires access immediately; another consumer can retain the shared reader through its own lease.",
+      "cost": "No executable change.",
+      "lifetimeAndCancellation": "No disposal implementation change. Existing failed-private-cleanup retry contract is not broadened to claim that every registry final-release failure is retryable."
+    },
+    {
+      "path": "tests/BethesdaMultitool.Tests/Core/AssetBrowse/BethesdaBrowseSourceArchiveSharingTests.cs",
+      "name": "Eight synthetic behavioral cases and local fixture helpers",
+      "change": "Test shared reader identity/raw bytes, both close orders, disposal-at-zero reopening, unchanged mixed precedence, private nameless BSA reopen for .bsa/.ba2 spellings, explicit general-plus-BA2 registries and changed BA2 identity with an old live source.",
+      "contract": "Each test owns an isolated temporary fixture directory and local registries; no global shared-registry mutation or retail input is required. Tests inspect actual readers and bytes rather than implementation strings.",
+      "cost": "Small synthetic archive writes/reads, bounded fixture entry counts and normal source tree construction. These are correctness tests, not a benchmark.",
+      "lifetimeAndCancellation": "using/await using release source and external leases before fixture deletion; no new background service. Source cancellation token comes from the existing xUnit test context.",
+      "limits": "The nameless fixture establishes fresh private reader identity after sibling-file change; it does not claim semantic naming-result changes are exhaustively qualified. The complete five-class batch passed 54 cases with zero failures/skips; these are correctness checks, not startup measurements."
+    }
+  ],
+  "ownershipAndCompatibility": [
+    "BA2 shared extraction uses read-only mapping and per-call buffers; browser/export conversions consume detached bytes. No shared extractor conversion flag is enabled.",
+    "All browser BSA readers remain private because nameless Xbox names depend on sibling masters/executables/INI that the archive-only registry identity does not cover.",
+    "Retiring one browser session releases only its lease; other viewer/decoder leases keep the reader alive. Last release disposes unless an already-existing warm scope parks it.",
+    "A changed archive length/mtime detaches the old entry for its surviving holders and creates a replacement; older source IDs cannot be substituted into a new browser source.",
+    "Complete tree enumeration and sorting still allocate per source; this is archive-handle reuse, not shared UI trees or a bounded-enumeration implementation."
+  ],
+  "validation": {
+    "portableBuild": {
+      "status": "PASSED",
+      "profile": "Fast; locked-compatible retained assets; no restore; serial isolated build",
+      "warnings": 41,
+      "errors": 0,
+      "elapsed": "00:03:00.14",
+      "log": "C:\\dev\\Multitool\\Multitool.Shared\\TestOutput\\bmt-ui-regression-20261113\\integrated-qualification-browse-archive-r1-bmt\\BMT-portable-msbuild.log",
+      "logSha256": "9ab1d72fb144913d0ce7ca624b8b430479601bc37ceb79f2d39fe38e4746e335"
+    },
+    "windowsBuild": {
+      "status": "PASSED",
+      "profile": "Fast; locked-compatible retained assets; no restore; serial isolated build",
+      "warnings": 3,
+      "errors": 0,
+      "elapsed": "00:04:25.71",
+      "log": "C:\\dev\\Multitool\\Multitool.Shared\\TestOutput\\bmt-ui-regression-20261113\\integrated-qualification-browse-archive-r1-bmt\\BMT-windows-msbuild.log",
+      "logSha256": "dd668f470bbe8b94a801f36d98b117ef1566781ff030f6ddd619f3ed0bd00aec"
+    },
+    "focusedTests": {
+      "status": "PASSED",
+      "classes": [
+        "BethesdaMultitool.Tests.Core.AssetBrowse.BethesdaBrowseSourceArchiveSharingTests",
+        "BethesdaMultitool.Tests.Core.AssetBrowse.BethesdaBrowseSourceTests",
+        "BethesdaMultitool.Tests.Core.Vfs.ArchiveHandleRegistryTests",
+        "BethesdaMultitool.Tests.Core.Vfs.GameFileSystemTests",
+        "BethesdaMultitool.Tests.Core.Vfs.GameFileSystemRetirementTests"
+      ],
+      "newDeclaredCases": 8,
+      "totalPassed": 54,
+      "failed": 0,
+      "skipped": 0,
+      "runnerDurationSeconds": 6.269,
+      "log": "C:\\dev\\Multitool\\Multitool.Shared\\TestOutput\\bmt-ui-regression-20261113\\integrated-qualification-browse-archive-r1-bmt\\BMT-owner-regressions-tests.log",
+      "logSha256": "1bc870759b2168eafa41e0ab5079bc2f60431b7196ffd2885cf1fcf444919803"
+    },
+    "existingRegressionCoverage": "Actual batch includes BethesdaBrowseSourceTests, ArchiveHandleRegistryTests, GameFileSystemTests and GameFileSystemRetirementTests.",
+    "independentOwnershipReview": "PASSED: otv_quality_closure checked all frozen staged hashes at manifest 03305d7558e530c9f1c4eb621b13dae4985c1e1fdac39a8b03d34c82fc29aa6a; no concrete blocker. Confirmed raw conversion isolation, dual-registry precedence, private nameless BSA freshness and both lease retirement orders. No workloads run by reviewer.",
+    "guiTiming": "OPEN; no measured startup improvement or parity with profiler claimed.",
+    "frozenInputs": {
+      "path": "C:\\dev\\Multitool\\Multitool.Shared\\TestOutput\\bmt-ui-regression-20261113\\browse-archive-inputs-20261113.json",
+      "sha256": "e93d9035192721751c3831e25190ad0d7fcc5ca8a8205ecbd7cc8f5936e332c8",
+      "sourceFiles": 31,
+      "locks": 18,
+      "sharedPin": "f838df408894f4920906a7fc10bcfdc5c6fc565a",
+      "result": "Batch exit 0; source, inherited work, locks, clean Shared child and portable/Windows obj-bin copy checks passed."
+    }
+  },
+  "reviewExecution": "Independent source/ownership reviews followed by one root portable build, one focused test batch and one Windows main build. No profiler rebuild, GUI interaction or Windows settings changes. Actual GUI timing and broader motion acceptance remain open."
+}
