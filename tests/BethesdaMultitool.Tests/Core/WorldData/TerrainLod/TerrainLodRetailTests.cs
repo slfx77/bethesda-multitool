@@ -16,9 +16,12 @@ namespace BethesdaMultitool.Tests.Core.WorldData.TerrainLod;
 ///     Fallout 76 terrain LOD on the installed <c>Data\Terrain\Appalachia.btd</c> (FO76-TERRLOD revision 2a, section 5,
 ///     Bucket B). No plugin is opened: every BTD cell is taken as having a full-resolution cell, as the design's scripts
 ///     and <c>world lod --terrain</c> take it. Every asserted figure is one the design's measurement files hold:
-///     <c>design/pins.txt</c> (the header and the three pinned patches), <c>design/rings2.txt</c> (the ring at five cameras
-///     and the variants at (0, 0)), <c>design/band2.txt</c> (the first drawn patch of each level, the textures a patch
-///     names), and the revision 2a draws with the corner runs (<c>design/cornerfix.txt</c>: 227 at (0, 0)). Figures those
+///     <c>design/pins.txt</c> (the header and the three pinned patches' keys), <c>design/rings2.txt</c> (the ring at five
+///     cameras and the variants at (0, 0)), <c>design/band2.txt</c> (the first drawn patch of each level, the textures a
+///     patch names at (15, 11)), FO76-BTD-ORIGIN <c>design/d2_repin.txt</c> (the three patches' heights and textures and
+///     the textures a patch names at (0, 0), under the game's cell origin res/2 + 128c; d2_repin.py run with the old
+///     origin, <c>d2_repin_control_D0.txt</c>, reproduces the earlier pins.txt and band2.txt values exactly), and the
+///     revision 2a draws with the corner runs (<c>design/cornerfix.txt</c>: 227 at (0, 0)). Figures those
 ///     files do not hold (node visits, which S1's root window changes; the variants' draws, which rings2 counts without
 ///     the corner runs; GPU bytes; projected slot counts) are printed, not asserted. The rule is Fallout 4 1.10.155's
 ///     terrain split (Read-FO4, Inferred for Fallout 76) with the block-size map log2(L) - 1 (Inferred, Open O-1); the
@@ -187,14 +190,17 @@ public sealed class TerrainLodRetailTests
     ///     pins.txt's three patches, each the first drawn patch of its level at (0, 0) (band2.txt), built by
     ///     <see cref="TerrainLodPatchBuilder" /> on its own <see cref="BtdFile" />: the raw 129 x 129 lattice before the
     ///     edge snap (sum, min, max, corners SW, SE, NW, NE at indices 0, 128, 128 x 129, 129 x 129 - 1) and the land
-    ///     textures it names (the pins.py rule). Level 4 names 18, so its blend keeps the 16 heaviest (the projected slot
-    ///     count is printed). Near misses: the cell's own last sample as the 129th row (corners and sum move), H1's level
-    ///     map (another key is first).
+    ///     textures it names (the pins.py rule). The values are FO76-BTD-ORIGIN <c>design/d2_repin.txt</c>: pins.py's rule
+    ///     with the game's cell origin res/2 + 128c (64 samples past 128 (c - CellMin) on Appalachia); d2_repin.py run with
+    ///     the old origin (<c>d2_repin_control_D0.txt</c>) reproduces pins.txt's earlier values exactly. Level 4 names 18,
+    ///     so its blend keeps the 16 heaviest (the projected slot count is printed). Near misses: the cell's own last
+    ///     sample as the 129th row (corners and sum move), H1's level map (another key is first), the old cell origin
+    ///     (pins.txt's earlier values: level 2 sum 300,765,078 and 11 textures).
     /// </summary>
     [Theory]
-    [InlineData(2, -14, 15, 300_765_078L, 11_470, 25_895, 12_015, 25_301, 12_127, 16_403, 11)]
-    [InlineData(3, -30, -29, 539_803_615L, 22_765, 38_468, 33_860, 32_741, 31_816, 27_329, 15)]
-    [InlineData(4, -62, -29, 155_773_538L, 0, 23_183, 14_629, 12_443, 8_763, 5_570, 18)]
+    [InlineData(2, -14, 15, 298_479_939L, 11_470, 25_509, 15_105, 24_430, 11_889, 15_875, 9)]
+    [InlineData(3, -30, -29, 526_260_079L, 22_356, 38_468, 34_420, 32_572, 29_980, 29_966, 15)]
+    [InlineData(4, -62, -29, 152_769_075L, 0, 23_183, 17_547, 12_131, 11_050, 4_507, 18)]
     public void Patch_MatchesThePins(int btdLevel, int swCellX, int swCellY, long sum, int min, int max, int southWest,
         int southEast, int northWest, int northEast, int textures)
     {
@@ -227,12 +233,15 @@ public sealed class TerrainLodRetailTests
     /// <summary>
     ///     The command line's own reader (<c>world lod --terrain</c>, <see cref="WorldLodCommand.TerrainRing" />) at
     ///     (0, 0) and (15, 11), R = 16: the counts of rings2.txt again (patches, ring cells, the corner-run draws), and per
-    ///     level the textures a drawn patch names from band2.txt (max, the median as band2.py takes it, sorted[n / 2], and
-    ///     the patches over 16). Builds every drawn patch (95 and 90). Near miss: counting the projected slots
-    ///     (ActiveSlotCount, at most 16) gives no patch over 16.
+    ///     level the textures a drawn patch names (max, the median as band2.py takes it, sorted[n / 2], and the patches
+    ///     over 16): at (0, 0) from FO76-BTD-ORIGIN <c>design/d2_repin.txt</c> (band2.py's rule with the game's cell origin
+    ///     res/2 + 128c; d2_repin.py run with the old origin, <c>d2_repin_control_D0.txt</c>, reproduces band2.txt's
+    ///     earlier {13, 22, 26}, {10, 15, 20}, {0, 16, 22} exactly), at (15, 11) band2.txt's, which the origin does not
+    ///     change. Builds every drawn patch (95 and 90). Near misses: counting the projected slots (ActiveSlotCount, at
+    ///     most 16) gives no patch over 16; the old cell origin gives band2.txt's earlier figures at (0, 0).
     /// </summary>
     [Theory]
-    [InlineData(0, 0, 95, 11_199, 227, new[] { 13, 22, 26 }, new[] { 10, 15, 20 }, new[] { 0, 16, 22 })]
+    [InlineData(0, 0, 95, 11_199, 227, new[] { 13, 22, 27 }, new[] { 10, 15, 19 }, new[] { 0, 14, 22 })]
     [InlineData(15, 11, 90, 8_127, 219, new[] { 17, 22, 25 }, new[] { 11, 15, 17 }, new[] { 1, 14, 10 })]
     public void CommandLineRing_MatchesTheBandTextures(int cellX, int cellY, int patches, int ringCells, int draws,
         int[] texturesMaxL8ToL32, int[] texturesMedianL8ToL32, int[] overSixteenL8ToL32)

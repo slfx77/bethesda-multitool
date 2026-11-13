@@ -1079,9 +1079,10 @@ internal sealed class NifBrowserService : IDisposable
     /// <summary>
     ///     Starfield's NIF exposes one <c>.mat</c> identity rather than separate diffuse/normal paths.
     ///     The D3D12 cache derives its normal request after decoded-mesh caching; do the equivalent for
-    ///     GLB preview so Three.js receives the material database's authored normal slot too.
+    ///     GLB preview so Three.js receives the material database's authored normal slot too. Internal so the
+    ///     route test calls the producer itself.
     /// </summary>
-    private static void AddStarfieldNormalMapRequests(NifRenderableModel model)
+    internal static void AddStarfieldNormalMapRequests(NifRenderableModel model)
     {
         foreach (var submesh in model.Submeshes)
         {

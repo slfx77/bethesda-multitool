@@ -4,8 +4,10 @@ using BethesdaMultitool.Core.WorldData.ObjectLod;
 namespace BethesdaMultitool.Core.WorldData.TerrainLod;
 
 /// <summary>
-///     The cells a terrain file covers, inclusive on both ends (Read-3P, <c>BtdFile</c>: the SW and NE corner cells of
-///     the header; Appalachia.btd -100 to 100 on both axes, Measured). Terrain LOD exists wherever the BTD does (T1: no
+///     The cells a terrain file covers, inclusive on both ends: the cells the header names (Read-3P, <c>BtdFile</c>: the
+///     SW and NE corner cells of the header; Appalachia.btd -100 to 100 on both axes, Measured). Under the game's origin
+///     (cell c at file sample res/2 + 128c) Appalachia's file holds the east half of cell -101 and the west half of cell
+///     100 at its edges. Terrain LOD exists wherever the BTD does (T1: no
 ///     "present" set), and nothing outside it is drawn (T6).
 /// </summary>
 /// <param name="CellMinX">The south-west corner cell X.</param>

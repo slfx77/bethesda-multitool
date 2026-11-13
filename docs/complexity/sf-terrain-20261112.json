@@ -1,0 +1,310 @@
+{
+  "schema": "bmt-scoped-callable-cost-v1",
+  "reviewDate": "2026-11-12",
+  "status": "NAMED_FEATURE_CHECKPOINT_ACCEPTED_WITH_EXPLICIT_LIMITS",
+  "scope": "SF-FAMILY-GATE and FO76-BTD-ORIGIN, including the two-case terrain color-limit overflow correction. Eleven callable groups in six production files; no whole-M6 closure.",
+  "sourceContext": {
+    "baseHead": "f42ae727fd88802014a707dc17816ecaba9bd1a1",
+    "shared": "db0501cefdc127c5fa5891d07f0e6aca595970ef",
+    "compiledCandidateScopeSha256": "e2cd86112bc67b0a0b1d478c45db4b4a556dc6cbed4859b44051e6173dd16b90",
+    "compiledCandidatePaths": 24,
+    "committedFeaturePaths": 14,
+    "qualificationContext": "Builds contain the independent uncommitted ten-path REGEX-BOUNDS candidate. Its measured large-page performance failure remains open and is excluded from this feature checkpoint.",
+    "postBuildXmlOnly": [
+      {
+        "path": "src/BethesdaMultitool/Core/Formats/Nif/Rendering/Gpu/StarfieldMaterialNormalPolicy.cs",
+        "compiledSourceSha256": "f1d4491c0b71f51b83a2da5983371a4d64e88f3c2430a8dd49bc5924147a4511",
+        "documentedSourceSha256": "a31cf2eaf83fa8d3c3974d688a0894911801c9c4aa7840e1893a7d99153ce03d",
+        "insertedXml": "    /// <summary>Identifies the selected material's derived normal request using case-insensitive path equality.</summary>\r\n",
+        "executableSourceUnchanged": true
+      }
+    ]
+  },
+  "requirementTraceability": [
+    "M4 native scene/material and terrain-origin correctness",
+    "TB1-TB6 affected Starfield thumbnail identity invalidation",
+    "M6 changed-callable/XML/cost review, scoped only"
+  ],
+  "costVariables": {
+    "P": "Texture request/path length; V is vertices inspected for a usable tangent basis; S is submesh count.",
+    "N": "128 >> lod output samples per cell axis for the documented lod 0..4; N is at most 128. Color source samples may repeat below lod 2.",
+    "K": "Configured tile-cache slots, default 4; D is compressed input and decompression work for missing tile levels."
+  },
+  "callables": [
+    {
+      "path": "src/BethesdaMultitool/Core/Formats/Nif/Rendering/Gpu/StarfieldMaterialNormalPolicy.cs",
+      "name": "Resolve, IsOwnMaterialNormalRequest and unchanged HasUsableTangentBasis consumption",
+      "change": "Recognizes a material's own derived slot-1 request and sends it through the same tangent-dependent decision as the world route. Other authored normal paths retain the existing behavior.",
+      "time": "O(P + V) worst case, with early exits for authored/absent/non-material requests and the first usable tangent basis. This scan occurs at upload policy evaluation, not per rendered pixel.",
+      "memory": "No vertex copy. IsOwnMaterialNormalRequest creates one derived request for comparison; a successful derived result can create a second O(P) string. Resolution is a small value record. No new cache or retained mesh owner.",
+      "cancellation": "Synchronous vertex scan without token; existing per-fragment guard is separate. The source change does not establish GPU responsiveness or shader fidelity.",
+      "disposition": "The extra path allocation is bounded by a path and does not justify an unrelated refactor. Actual asset/world captures and producer-policy tests are the remaining acceptance evidence."
+    },
+    {
+      "path": "src/BethesdaMultitool/Core/Formats/Nif/Rendering/NifBrowserService.cs",
+      "name": "AddStarfieldNormalMapRequests",
+      "change": "Visibility/documentation change exposes the existing producer to focused tests; executable body is unchanged.",
+      "time": "Existing per-submesh traversal and path derivation, O(S + sum(P)) for admitted submeshes.",
+      "memory": "Existing derived request strings; no newly introduced scene or mesh duplication.",
+      "disposition": "No independent callable-performance change claimed. This producer is now directly checked against the upload policy rather than duplicating its behavior in a test."
+    },
+    {
+      "path": "src/BethesdaMultitool/Core/AssetBrowse/AssetModelThumbnailPersistence.cs",
+      "name": "Starfield material-normal persistent identity marker",
+      "change": "Version marker advances from v1 to v2 to retire affected previously rendered Starfield thumbnails; no new callable body.",
+      "time": "Existing identity construction/hashing cost; fixed extra marker text.",
+      "memory": "No new memory cache. Previously stored disk entries remain subject to the existing thumbnail budget and retirement policy.",
+      "disposition": "Source identity invalidation is covered here; actual refreshed thumbnail appearance remains a render acceptance item."
+    },
+    {
+      "path": "src/BethesdaMultitool/Core/Formats/Esm/Land/Btd/BtdFile.cs",
+      "name": "Constructor changed resolution/cache initialization; SampleResolutionX/Y; CellOriginSampleX/Y",
+      "change": "Records header resolutions and sample limits, refuses unsupported FO76 alignment/range, computes FO76 origin at res/2 + 128*cell, preserves Starfield origin, defaults to four cache slots.",
+      "time": "Changed header checks/origin getters O(1); initializing K empty slot objects O(K), default K=4. No whole terrain scan is introduced by construction.",
+      "memory": "Four small empty tile objects initially; planes are allocated lazily. Resolution fields are fixed-size. Caller-controlled SetTileCacheSize can grow beyond the default.",
+      "resourceDisposition": "The new FO76 refusal branch disposes the owned source before throwing. Existing source ownership/Dispose remains; no new worker or handle is introduced.",
+      "disposition": "Alignment refusal is an explicit supported-layout restriction, not a statement that the game format universally forbids other layouts. Existing arbitrary-coordinate/huge-header arithmetic is not comprehensively hardened by this batch."
+    },
+    {
+      "path": "src/BethesdaMultitool/Core/Formats/Esm/Land/Btd/BtdFile.cs",
+      "name": "QuadrantEntryOffset; AxisRun; SplitAxis",
+      "change": "Bounds-checks quadrant addressing and partitions each requested axis into maximal tile/outside runs.",
+      "time": "Quadrant offset O(1); SplitAxis O(N), each axis at most three runs for documented lod 0..4 and one-cell spans.",
+      "memory": "Six stack-allocated AxisRun values across both axes: 72 bytes of three-int run payload, with fixed local temporaries; no run-list heap allocation.",
+      "documentation": "The three-run argument and outside sentinel are documented. The long-position argument relies on valid lod/up/count, since the inner i << up expression is evaluated as int before its cast; do not generalize this helper to arbitrary shifts without revisiting that precondition.",
+      "disposition": "Quadrant products use long and the admitted grid-product bound. Negative/outside quadrants return -1, and changed callers avoid reading that address."
+    },
+    {
+      "path": "src/BethesdaMultitool/Core/Formats/Esm/Land/Btd/BtdFile.cs",
+      "name": "CopyCellWindow<T>",
+      "change": "Copies each in-file rectangle before loading another tile; writes default outside the file; accounts for repeated lower-LOD color samples.",
+      "time": "O(N + N*N + D): two axis scans, at most nine rectangle pairs, exactly N*N output assignments. In-file window intersects at most 2x2 tiles. The plane selector runs once per in-file rectangle rather than per sample.",
+      "memory": "Borrowed destination and cached plane arrays; fixed stack runs. No additional N*N intermediate buffer. Tile miss allocations belong to LoadTileAt.",
+      "cancellation": "Synchronous copying/loading with no token; one cell is bounded to at most 16384 output samples, but disk/decompression latency still belongs to the existing loader.",
+      "resourceDisposition": "Copy-before-next-load prevents a recycled cache object from invalidating a borrowed source plane still in use; no planes are retained beyond their copied rectangle.",
+      "disposition": "Correctly separates output-work bounds from decompression work. Root applied the two-line extreme-resolution color-limit correction in this reviewed source; its two public-reader regression cases still require execution."
+    },
+    {
+      "path": "src/BethesdaMultitool/Core/Formats/Esm/Land/Btd/BtdFile.cs",
+      "name": "GetCellHeightMap; GetCellHeightSample; GetCellLandTexture; GetCellGroundCover; GetCellTerrainColor",
+      "change": "Window methods use corrected origins/cross-tile copying; the single height sample handles the adjoining 129th boundary sample and outside-file zero fill.",
+      "time": "Window methods O(N*N + D); LTEX word transformation and ground-cover bit reversal add bounded per-output-sample passes. HeightSample is O(1) addressing plus an existing tile lookup/load. Ground-cover quadrant lookup is constant per boundary encountered.",
+      "memory": "Caller-owned output arrays and shared K-slot cache; no new full-cell duplicate. Ground-cover returned mask is scalar.",
+      "disposition": "Outside height is SampleToHeight(0), not necessarily world height zero. Public buffer/lod preconditions remain; this is not validation of arbitrary undersized buffers or invalid lod values. Recorded retail range/edge evidence must be retained independently of this source-cost review."
+    },
+    {
+      "path": "src/BethesdaMultitool/Core/Formats/Esm/Land/Btd/BtdFile.cs",
+      "name": "GetCellTextureSet; GetCellHeightRange documentation",
+      "change": "Texture-set quadrants use corrected sample-space addressing and missing entries fill 0xFF; height-range code is unchanged but comments state what the observed per-cell table actually bounds.",
+      "time": "Texture set has four quadrants and fixed 8+8 entries each: O(1) work and 64 output bytes. Height range remains two scalar reads.",
+      "memory": "Caller-owned fixed output; no heap allocation in changed addressing.",
+      "documentation": "Range comments distinguish FO76 in-file 129x129 samples from Starfield's 128x128 and exclude outside-file fill. Their cited surveys are historical evidence; this review did not rerun them.",
+      "disposition": "No layout sweep or new coarse-range assumption introduced."
+    },
+    {
+      "path": "src/BethesdaMultitool/Core/Formats/Esm/Land/Btd/BtdFile.cs",
+      "name": "LoadTileAt changed addressing; SetTileCacheSize default/documentation",
+      "change": "Loader receives tile coordinates directly. Four default slots retain the 2x2 window across repeated cell reads; FIFO replacement and grow-only cache sizing remain.",
+      "time": "Expected O(1) dictionary lookup on a warm tile; missing levels add existing bounded tile traversal/decompression D. At most 85 FO76 block positions across lod 0..3 per requested plane family in one tile, with distinct requested payloads; this does not bound compressed I/O latency.",
+      "memory": "Lazily resident arrays per fully populated tile: height 2 MiB + LTEX 2 MiB + ground cover 1 MiB + color 128 KiB = 5.125 MiB. Default four-slot maximum plane payload is 20.5 MiB versus 10.25 MiB at two slots, excluding objects, dictionaries, source mapping and decompression internals. Unchanged loader scratch rents 48 KiB for FO76 or 64 KiB for Starfield and returns it in finally; pool retention can outlive one call. K remains caller-configurable, not a global 20.5 MiB cap.",
+      "resourceDisposition": "Existing tile objects/arrays are recycled; growth preserves objects already referenced by the dictionary. No concurrent access guarantee is added; BtdFile remains thread-affine.",
+      "disposition": "Repeated four-tile-window decode avoidance is a source consequence, but actual elapsed/cache allocation improvement requires the prepared measurements. Existing 16-bit cache-key block-coordinate limitations are not closed here."
+    },
+    {
+      "path": "src/BethesdaMultitool/Core/WorldData/TerrainLod/TerrainLodPatchBuilder.cs",
+      "name": "Terrain origin/height-range explanatory comments",
+      "change": "Documentation only; explains corrected FO76 origin and limitations of historical range interpretation.",
+      "time": "No executable change.",
+      "memory": "No executable change.",
+      "disposition": "No new callable performance or fidelity closure inferred."
+    },
+    {
+      "path": "src/BethesdaMultitool/Core/WorldData/TerrainLod/TerrainLodExtent.cs",
+      "name": "Terrain grid extent explanatory comments",
+      "change": "Documentation only; preserves the existing world grid extent calculation.",
+      "time": "No executable change.",
+      "memory": "No executable change.",
+      "disposition": "Separates render-world extent from storage sample origin; runtime behavior is unchanged."
+    }
+  ],
+  "findings": [
+    {
+      "id": "BTD-COLOR-LIMIT",
+      "path": "src/BethesdaMultitool/Core/Formats/Esm/Land/Btd/BtdFile.cs",
+      "line": 657,
+      "severity": "bounded-correctness-edge",
+      "finding": "Pre-correction source ecdee64ba88c0fb303f9efc999f0d6bb435398182a80e4c1e59fed8aa4d0461e used (_sampleLimitX + 3) >> 2 and likewise Y. An admitted extreme Starfield resolution can clamp sampleLimit to int.MaxValue and overflow the addition negative. Root applied the staged two-line long-addition correction; current source hashes include it. This was an extreme/malformed-header case, not an observed retail terrain regression.",
+      "smallestAction": "Perform the ceiling-division addition in long, or deliberately refuse unsupported dimensions. Reconcile the exact source hash and this finding if corrected before acceptance.",
+      "productChangeMade": true,
+      "candidateCorrection": {
+        "status": "APPLIED_BY_ROOT_NOT_EXECUTED_BY_REVIEWER",
+        "manifest": "TestOutput/resume-sf-terrain-regex-20261112/btd-color-limit-correction/manifest.json",
+        "manifestSha256": "35a75bcf83c9a861c8d8905a9bbd889af38d3e26f563a53b006a030c0b399e84",
+        "productCorrection": "Two expressions use (int)(((long)_sampleLimitX + 3) >> 2), likewise Y.",
+        "regression": "Two-case BtdCellOriginTests.Starfield_ColorLimitDoesNotOverflowForAnAdmittedLargeAxis theory uses a 44-byte admitted Starfield header and calls GetCellTerrainColor at its first in-file cell. No virtual source, large payload or implementation-mirroring arithmetic oracle. Expected public result is Starfield white fallback; overflowing candidate produces zero. Both large-axis orders covered.",
+        "testCost": "1024 output ushorts plus one lazy 128 KiB cached color plane, unchanged loader 64 KiB pooled scratch request, and fixed header/cache state. Starfield has no vertex-color payload; the color-only mask clears after fallback fill and reads no terrain table/data.",
+        "expectedAddedCases": 2,
+        "files": [
+          {
+            "path": "src/BethesdaMultitool/Core/Formats/Esm/Land/Btd/BtdFile.cs",
+            "preimageSha256": "ecdee64ba88c0fb303f9efc999f0d6bb435398182a80e4c1e59fed8aa4d0461e",
+            "stagedSha256": "8f0dada5bff32a3a8c773774d3930c9082544243b7279d2dfa468a8eb807dd3a",
+            "stagedPath": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\resume-sf-terrain-regex-20261112\\btd-color-limit-correction\\src\\BethesdaMultitool\\Core\\Formats\\Esm\\Land\\Btd\\BtdFile.cs"
+          },
+          {
+            "path": "tests/BethesdaMultitool.Tests/Core/Formats/Esm/Land/BtdCellOriginTests.cs",
+            "preimageSha256": "45ebdffb674b9b1f341d9048e2fbc19edd5afbb7f45763c90cde842d2586aaf2",
+            "stagedSha256": "ec5f36745b25b643559f80caa96798aafb69a5cf7ed6c510276425dd7e302289",
+            "stagedPath": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\resume-sf-terrain-regex-20261112\\btd-color-limit-correction\\tests\\BethesdaMultitool.Tests\\Core\\Formats\\Esm\\Land\\BtdCellOriginTests.cs"
+          }
+        ]
+      },
+      "sourceDisposition": "CORRECTION_APPLIED_BY_ROOT_REGRESSION_EXECUTION_PENDING",
+      "productChangeMadeByReviewer": false,
+      "status": "RESOLVED",
+      "actualAddedRegressionCasesPassed": 2
+    }
+  ],
+  "documentation": "Added the missing IsOwnMaterialNormalRequest XML summary after compilation, with exact removal restoring the compiled bytes. Other changed feature callables retain their documented contracts. This does not clear repository-wide documentation debt.",
+  "sourceHashes": [
+    {
+      "path": "src/BethesdaMultitool/Core/AssetBrowse/AssetModelThumbnailPersistence.cs",
+      "sha256": "23fe2c3351cbed82c493d7d8a2161042d07f1c6654dbbe7dc807b09dbcc6ab2e",
+      "bytes": 8141
+    },
+    {
+      "path": "src/BethesdaMultitool/Core/Formats/Esm/Land/Btd/BtdFile.cs",
+      "sha256": "8f0dada5bff32a3a8c773774d3930c9082544243b7279d2dfa468a8eb807dd3a",
+      "bytes": 45874
+    },
+    {
+      "path": "src/BethesdaMultitool/Core/Formats/Nif/Rendering/Gpu/StarfieldMaterialNormalPolicy.cs",
+      "sha256": "a31cf2eaf83fa8d3c3974d688a0894911801c9c4aa7840e1893a7d99153ce03d",
+      "bytes": 4026,
+      "compiledSourceSha256": "f1d4491c0b71f51b83a2da5983371a4d64e88f3c2430a8dd49bc5924147a4511"
+    },
+    {
+      "path": "src/BethesdaMultitool/Core/Formats/Nif/Rendering/NifBrowserService.cs",
+      "sha256": "4a50987411770287469d13ef09a609a214454691f9ea49630357e2d7b53051a6",
+      "bytes": 85116
+    },
+    {
+      "path": "src/BethesdaMultitool/Core/WorldData/TerrainLod/TerrainLodExtent.cs",
+      "sha256": "987a31b89e2e9edd6180c75f879e106ea0ce5d21de98600b72d94e377a8a736d",
+      "bytes": 2526
+    },
+    {
+      "path": "src/BethesdaMultitool/Core/WorldData/TerrainLod/TerrainLodPatchBuilder.cs",
+      "sha256": "b45c8345a2be5ae36c4930537720a19cd897613381a061698fbbeef4139be38a",
+      "bytes": 23930
+    }
+  ],
+  "validation": {
+    "portableFastBuild": {
+      "warnings": 42,
+      "errors": 0,
+      "seconds": 497.98
+    },
+    "windowsFastBuild": {
+      "warnings": 5,
+      "errors": 0,
+      "seconds": 733.95
+    },
+    "focusedGroups": {
+      "sf-focused": {
+        "label": "sf-focused",
+        "total": 161,
+        "passed": 161,
+        "failed": 0,
+        "skipped": 0,
+        "classes": [
+          "BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Gpu.StarfieldMaterialNormalPolicyTests",
+          "BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.D3D12.StarfieldMaterialNormalRouteTests",
+          "BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.D3D12.StarfieldMaterialNormalBindingSourceContractTests",
+          "BethesdaMultitool.Tests.Core.AssetBrowse.AssetModelThumbnailPersistenceTests",
+          "BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.D3D12.ModernStandardOpaqueShaderPolicyTests",
+          "BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.D3D12.ReferenceSubmeshDecoder12Tests",
+          "BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.D3D12.StarfieldLayerStackRecordTableTests",
+          "BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.D3D12.StarfieldLayerStackDiagnosticsTests",
+          "BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Shaders.OblivionClassicSkin2000SourceContractTests",
+          "BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Export.StarfieldGlbNoDrawMaterialTests"
+        ]
+      },
+      "fo76-synthetic": {
+        "label": "fo76-synthetic",
+        "total": 90,
+        "passed": 90,
+        "failed": 0,
+        "skipped": 0,
+        "classes": [
+          "BethesdaMultitool.Tests.Core.Formats.Esm.Land.BtdCellOriginTests",
+          "BethesdaMultitool.Tests.Core.Formats.Esm.Land.BtdFileTests",
+          "BethesdaMultitool.Tests.Core.Formats.Esm.Land.BtdTerrainInjectorTests",
+          "BethesdaMultitool.Tests.Core.Formats.Esm.Land.BtdVtexGridTests",
+          "BethesdaMultitool.Tests.Core.WorldData.TerrainLod.TerrainLodPatchBuilderTests",
+          "BethesdaMultitool.Tests.Core.WorldData.TerrainLod.TerrainLodEdgeSnapTests",
+          "BethesdaMultitool.Tests.Core.WorldData.TerrainLod.TerrainLodSelectionTests",
+          "BethesdaMultitool.Tests.Core.WorldData.TerrainLod.TerrainLodRingPlanTests",
+          "BethesdaMultitool.Tests.CLI.WorldLodCommandTerrainTests"
+        ]
+      },
+      "fo76-btd-retail": {
+        "label": "fo76-btd-retail",
+        "total": 31,
+        "passed": 31,
+        "failed": 0,
+        "skipped": 0,
+        "classes": [
+          "BethesdaMultitool.Tests.Core.Formats.Esm.Land.BtdCellOriginRetailTests",
+          "BethesdaMultitool.Tests.Core.WorldData.TerrainLod.TerrainLodRetailTests"
+        ]
+      },
+      "fo76-master-retail": {
+        "label": "fo76-master-retail",
+        "total": 2,
+        "passed": 2,
+        "failed": 0,
+        "skipped": 0,
+        "classes": [
+          "BethesdaMultitool.Tests.Core.Formats.Esm.Land.Fallout76LazyTerrainLayerTests"
+        ]
+      }
+    },
+    "featureCases": 284,
+    "fullMaster": {
+      "result": "passed",
+      "observedPeakPrivateBytes": 7881134080,
+      "samples": 341,
+      "privateByteLimit": 17179869184,
+      "heapBytes": 12884901888,
+      "commitGiB": 18.0,
+      "physicalGiB": 2.0,
+      "admissionSeconds": 120,
+      "timeLimitSeconds": 600,
+      "elapsedSeconds": 90.221
+    },
+    "msb3026": 0,
+    "inheritedPathsAndLocksPreserved": true,
+    "wholeMilestoneClosed": false
+  },
+  "visual": {
+    "receipt": "TestOutput/resume-sf-terrain-regex-20261112/starfield-comparison.json",
+    "receiptSha256": "569119539243f63a669f17f20c2ce1c5ff598f7e7d94d4cfc2021a29b0752420",
+    "captureSize": "1920x1920",
+    "models": 7,
+    "allFixedPictureAndLogChecksPassed": true,
+    "neonCapDirectionCosine": 0.9977,
+    "neonCapShareChangedAtLeast8": 1.0,
+    "singleLayerControlsUnchanged": true,
+    "conclusion": "Upper-layer color reaches the native rendered image on the named Starfield witnesses. Before/after comparisons do not establish original-game fidelity or correct spatial weighting."
+  },
+  "limits": [
+    "FO76 original BTD ranges and the original full master pass; native world visual alignment remains open until its CLI capture route admits the129-grid.",
+    "Starfield GUI/cache, world-route image acceptance and full game fidelity remain open. Preparation logs are not draw evidence.",
+    "No animated GLB/Blender acceptance follows from these native static captures.",
+    "Default BTD plane cache rises from about10.25MiB to20.5MiB; source review does not establish workload-wide memory bounds.",
+    "Fast builds do not close Full analyzer/platform qualification.",
+    "Regex matching performance is a separate pending quality deliverable."
+  ],
+  "evidenceRoot": "TestOutput/resume-sf-terrain-regex-20261112"
+}

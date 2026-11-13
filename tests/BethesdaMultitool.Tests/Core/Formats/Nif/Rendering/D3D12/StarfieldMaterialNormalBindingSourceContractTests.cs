@@ -81,6 +81,29 @@ public sealed class StarfieldMaterialNormalBindingSourceContractTests
             StringComparison.Ordinal);
     }
 
+    /// <summary>
+    ///     SF-FAMILY-GATE test 5: the viewer's family facts (Windows-only, so pinned as text) take the three facts the
+    ///     joined route test (StarfieldMaterialNormalRouteTests) mirrors from the cached submesh, inside the one facts
+    ///     block. Near miss: a viewer that built HasBump or HasDerivedStarfieldNormal from anything but the cached
+    ///     policy result would make that test's mirror describe a different decision.
+    /// </summary>
+    [Fact]
+    public void ViewerFamilyFactsTakeTheCachedNormalBinding()
+    {
+        var viewer = SourceContract.ReadSource(
+            "src", "BethesdaMultitool", "Core", "Formats", "Nif", "Rendering", "D3D12", "Viewer",
+            "BethesdaViewerStaticRenderer12.cs");
+
+        var facts = SourceContract.Extract(viewer,
+            "var facts = new ModernStandardOpaqueShaderFacts(",
+            "var variant = ModernStandardOpaqueShaderPolicy.Resolve(in facts);");
+        SourceContract.AssertOrder(
+            facts,
+            "StarfieldMaterialPath: submesh.StarfieldMaterialPath,",
+            "HasDerivedStarfieldNormal: submesh.HasDerivedStarfieldNormal,",
+            "HasBump: submesh.HasBump,");
+    }
+
     [Fact]
     public void NullEnvironmentMapIsTerminalForStaticPacketEligibility()
     {
