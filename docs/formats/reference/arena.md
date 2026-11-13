@@ -191,4 +191,27 @@ classic map export <file> -o <dir>         # Arena: textured top view PNG (below
 #   ⚠ An image data root that holds an XnGine BSA at a companion archive location (BSI.BSA, 3D.BSA, 3D.BS6,
 #   ARCH3D.BSA, BLOCKS.BSA) or a root GLOBAL.BSA above 64 MiB is REFUSED by ClassicModelCompanions
 #   (NotSupportedException), never left silently empty.
+
+#   The Steam install FOLDER (the one that holds ARENA beside DOSBox) opens as Arena since `326aa978e`
+#   (2026-11-13; Read: ExploreSourcePlanner.Create, the planner Explore shares with `assets list`, the dialogue
+#   audio commands and others). Before it that folder planned as a plain folder with no game and no analysis
+#   (Read: the same member at `326aa978e^`): the owner's "Arena 2D-only and missing generated towns/overworld"
+#   (Inferred: that route; the integrator's 02:31 entry: "Owner confirms Arena was opened from the game install
+#   folder"). Order: a FILE never reaches the new branch (FileTypeDetector reads a J2ME JAR as an install in one
+#   file, and a classic file it places in a detected install opens that install); a folder that IS a classic root
+#   opens as that game, even one that holds another ARENA folder; plugins (.esm/.esp/.esl) at the folder, else in
+#   its Data folder, win (several still wait for a choice in Load Order); only then the IMMEDIATE child named ARENA
+#   (any case, HostPath.ResolveDirectory) whose markers GLOBAL.BSA + TEMPLATE.DAT detect Arena
+#   (ClassicGameLocator.DetectFromDirectory). The selected folder stays the reload identity; assets and analysis
+#   read the ARENA child. ⚠ No deeper search (other\ARENA is not found), and a missing marker leaves a plain
+#   folder again. ⚠ Only that planner: `stats` (CliHelpers.ResolveAnalysisInput, FileTypeDetector.Detect) takes
+#   the exact root and reports the outer folder as "File not found", and `render classic-world` walks UP from its
+#   path (ClassicWorldNativeCaptureSelection.DetectInstall), so both still need the ARENA folder itself (Read;
+#   neither was run on the outer folder). Integrator results
+#   (docs/complexity/viewer-ui-water-terrain-digest-callable-cost-20261113.json): `assets list` on the Steam
+#   folder exit 0 and `render classic-world --list` on its ARENA folder 5,603 entries, exit 0, "Catalog
+#   capability listing, not rendering or GUI presentation acceptance" (the integrator's 03:03 entry: "including
+#   generated cities/wilderness; GUI2D/3D presentation is still open"); "Main-GUI Arena catalog and 3D selection
+#   acceptance" remains open, and the record's still-open GUI check of the outer install "does not establish
+#   generated-world fidelity".
 ```

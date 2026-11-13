@@ -77,6 +77,32 @@ another reference file (the table in CLAUDE.md lists them).
 #   cases, and START.MIF's textured top-view export; `4068a44ff` closes the map disposal and source-close retention
 #   defect its review found (44 focused cases, both builds); the card, the first draw, rapid replacement and window
 #   close are not yet checked in the GUI.
+#   EXPLORE OPENING ORDER (2026-11-13, `bf0429562`, `0566089ae`, `7212c7928`, `d3eeea031`; Read at HEAD): an
+#   opening still mounts the whole source and builds its asset tree off the UI thread before records load
+#   (BethesdaBrowseSource.Open in ExploreTab.OpenSourceAsync, logged "Source mount and asset enumeration
+#   completed"; AssetTreeSelection still builds its check ownership on the UI thread at attachment), but the
+#   native tree and gallery are projected only when Assets is shown, at the opening or on the first visit
+#   (AssetBrowserTab.EnsureAssetsPresentation: once per source, synchronously on the UI thread, so that visit pays
+#   it; logged "Assets presentation prepared"). Maps never asks for it; a file reveal (a quest's movie or file
+#   link) prepares it first and selects the file after. ⚠ A projection failure on a later visit hides only the
+#   Assets columns until the source is closed or reloaded (no retry in between; Maps and Records stay); with
+#   Assets shown at the opening it fails the opening, as before. BA2 READERS: in a source planned as a Data
+#   folder (plugins found at the folder or in its Data folder, or a recognized file chosen), every top-level .ba2
+#   with BTDX magic (a four-byte probe at mount, GameFileSystem.AddArchives) is leased from
+#   ArchiveHandleRegistry.Shared, the registry NifBrowserService and the other viewer readers lease from, so one
+#   parse and one mapping serve both while either holds a lease; the browser releases only its own lease, and a
+#   changed length or time reopens the archive. A cold BA2 still parses at first touch. A .ba2 opened by itself
+#   and a folder with no plugin keep private readers. ⚠ BSA readers stay PRIVATE (nameless Xbox Morrowind
+#   listings depend on sibling files the registry's identity does not cover), and so does a BSA named .ba2.
+#   Explore > Data's Raw View tab of an ESM (a memory dump stays eager for its coverage overlays) builds its hex
+#   region index on first selection or an offset jump (HexViewerControl.EnsureDataLoadedAsync) and its rows and
+#   filters on first selection or before extraction (SingleFileTab.EnsureDeferredRawFileTable; a failure says
+#   "Could not prepare the Raw table." and the next selection retries); the completion status counts the ESM's
+#   main records, not rows. Integrator results (docs/complexity/lazy-assets-presentation-,
+#   browse-shared-archives- and lazy-raw-callable-cost-20261113.json, lazy-raw-table-callable-review-20261113.json):
+#   affected builds pass, 54 focused cases for the BA2 sharing and 24 source-wiring cases (not runtime GUI
+#   behavior) for Assets; GUI lifecycle and matched startup timing are open (browse-shared-archives: "no measured
+#   startup improvement or parity with profiler claimed").
 ```
 
 ## Notes that followed `render npc` in the command list
