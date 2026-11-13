@@ -81,11 +81,11 @@ The longer settled topics moved, word for word, to the files below. They are jus
 file before touching its subject, and do not re-derive what it records.
 
 - `docs/formats/reference/fallout3-newvegas-engine.md`: Fallout 3 / New Vegas skinned draw; Fallout 3 / New Vegas moon
-  and fog by blend class; New Vegas daylight; Fallout 3 identity sweep. Do not get wrong: FO3/FNV skinned draws blend
-  LINEARLY; raw-NIF scenes (Model Tools, Assets, `render model`) still blend them as DQ wherever every joint matrix is
-  rigid, a known gap. New Vegas: the sun LIGHT is not the disc: normalize(-x, fSunYExtreme, fSunZExtreme), color
-  unscaled (Fallout 3 keeps the disc rule). The moon halo alpha is linear, no exponent. FO3's script command table is
-  not New Vegas's.
+  and fog by blend class; New Vegas daylight; Fallout 3 identity sweep; Fallout 3 / New Vegas screen effects: None,
+  Bloom and HDR, and which games lack Bloom. Do not get wrong: FO3/FNV skinned draws blend LINEARLY; raw-NIF scenes
+  (Model Tools, Assets, `render model`) still blend them as DQ wherever every joint matrix is rigid, a known gap. New
+  Vegas: the sun LIGHT is not the disc: normalize(-x, fSunYExtreme, fSunZExtreme), color unscaled (Fallout 3 keeps the
+  disc rule). The moon halo alpha is linear, no exponent. FO3's script command table is not New Vegas's.
 - `docs/formats/reference/terrain-and-water.md`: Child-worldspace terrain, Fallout 3 / New Vegas / Skyrim; Oblivion
   remap cull; Flat default plane, Fallout 3 / New Vegas / Skyrim / Oblivion; Land triangulation, Fallout 3 / New Vegas /
   Skyrim / Oblivion; Exterior cell water, Fallout 3 / New Vegas / Skyrim / Oblivion; Skyrim land after a loading screen.
@@ -93,10 +93,11 @@ file before touching its subject, and do not re-derive what it records.
   the winning record only. A square splits SW-NE when c + r is even. Cell water stays iff the LAND minimum is strictly
   below it.
 - `docs/formats/reference/oblivion-engine.md`: Oblivion grass (CreateGrass); Oblivion fire cards: lighting mode 0,
-  legacy stencils, billboard frames; Oblivion flames: FlameNode attachment and the flipbook; Oblivion shields hang
-  from their Prn parent; Oblivion sky: cloud layers, color windows, stars, moons and HDR eye adaptation. Do not get
-  wrong: Shields hang from their Prn node (case-sensitive), never Fallout 3's left-wrist rule. CloudDome:0 is DNAM,
-  not CNAM. HDR adaptation weights the HISTORY, the reverse of FO3/FNV. A GRAS of density 30 or less never grows.
+  legacy stencils, billboard frames; Oblivion flames: FlameNode attachment and the flipbook; Oblivion shields hang from
+  their Prn parent; Oblivion sky: cloud layers, color windows, stars, moons and HDR eye adaptation; Oblivion screen
+  effects: None, Bloom and HDR. Do not get wrong: Shields hang from their Prn node (case-sensitive), never Fallout 3's
+  left-wrist rule. CloudDome:0 is DNAM, not CNAM. HDR adaptation weights the HISTORY, the reverse of FO3/FNV. A GRAS of
+  density 30 or less never grows.
 - `docs/formats/reference/skyrim-original.md`: Original Skyrim speech; Original Skyrim actors; Original Skyrim actor
   pose. Do not get wrong: Original Skyrim only: SE (BS 100) actors are refused. FULL is an lstring only under TES4
   flag 0x80. HKX binds bones by name; never apply the HKX scale. Never dedupe shared partition-map vertices.
