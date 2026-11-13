@@ -8,10 +8,12 @@ using BethesdaMultitool.Core.Formats.Nif.Rendering;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Camera;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.D3D12;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Gpu.D3D12;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.Materials;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Scene;
 using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.WorldData;
 using Slfx77.Multitool.Core.Lifetime;
+using Spectre.Console;
 
 namespace BethesdaMultitool.CLI.Rendering.World;
 
@@ -88,10 +90,13 @@ internal sealed class WorldReferenceNativeCapture12 : IDisposable
 
     /// <summary>Queues all admitted placements before culling, and fits actual decoded geometry rather than fallback spheres.</summary>
     internal bool PrepareFrame(BethesdaSceneViewerGraphicsContext12 graphics, ref Vector3 minimum,
-        ref Vector3 maximum, CancellationToken token)
+        ref Vector3 maximum, WorldCaptureBounds framing, CancellationToken token)
     {
         var oldMin = minimum;
         var oldMax = maximum;
+        var oldProjectedMin = framing.ProjectedMinimum;
+        var oldProjectedMax = framing.ProjectedMaximum;
+        var oldWorldBoxFallback = framing.RequiresWorldBox;
         _meshes!.ResetFrameStats();
         var budget = 16;
         _prefetchPending = false;
@@ -112,12 +117,83 @@ internal sealed class WorldReferenceNativeCapture12 : IDisposable
             _prefetchPending |= !mesh.TexturesReady;
             if (mesh.WaterPlanesLocal.Count > 0) { _water.Add(placement.FormId); }
             WorldCaptureBounds.IncludeTransformed(mesh.LocalBoundsMin, mesh.LocalBoundsMax,
-                placement.WorldMatrix, ref minimum, ref maximum);
+                placement.WorldMatrix, ref minimum, ref maximum, framing);
+            IncludeDynamicBounds(mesh, placement, framing, ref minimum, ref maximum);
         }
         _prefetchPending |= _meshes.PendingDecodeCount != 0 || _meshes.FrameActiveDecodes != 0 ||
             _meshes.PendingMaterializationRetryCount != 0 || _meshes.PendingTextureResolves != 0 ||
             _meshes.PendingTextureUploads != 0 || budget != 16;
-        return minimum != oldMin || maximum != oldMax;
+        // A newly decoded placement can extend the projection while remaining inside the world-axis union.
+        return minimum != oldMin || maximum != oldMax || framing.ProjectedMinimum != oldProjectedMin ||
+            framing.ProjectedMaximum != oldProjectedMax || framing.RequiresWorldBox != oldWorldBoxFallback;
+    }
+
+    /// <summary>Uses existing proven dynamic reach; unqualified deformation keeps the capture's previous world-box fit.</summary>
+    private static void IncludeDynamicBounds(CachedNifMesh12 mesh, RenderableReference placement,
+        WorldCaptureBounds framing, ref Vector3 minimum, ref Vector3 maximum)
+    {
+        if (mesh.Animation is not null)
+        {
+            RequireWorldBox(framing, placement, "skinned animation");
+            return;
+        }
+        foreach (var submesh in mesh.Submeshes)
+        {
+            // Only the extractor's static blended particle cards have known symmetric corners and
+            // stored centers. SpeedTree leaves and every composed/live deformation keep the fallback.
+            var bakedParticleCards = submesh.IsLeafBillboard && submesh.ParticleCenters is { Length: > 0 } &&
+                submesh.AlphaRenderMode == NifAlphaRenderMode.Blend && !submesh.IsBillboard &&
+                !submesh.IsSpeedTreeBranch && submesh.SpeedTreeLod is null && submesh.LiveParticles is null &&
+                submesh.Skin is null && submesh.RigidNodeAnimation is null && submesh.PhysicsLiteSway is null &&
+                !submesh.IsTallGrass && !submesh.IsBendableSplineWind;
+            // The cache radius does not compose these deformations. Preserve the previous conservative fit
+            // until their actual draw-time bounds are supplied; do not infer reach from rest vertices.
+            // TREE_ANIM changes only alpha provenance in the current reference/shadow pixel shaders;
+            // the ordinary vertex route does not deform it (ModernStandardOpaqueShaderPolicy).
+            var fallbackReason = submesh.RigidNodeAnimation is not null ? "rigid node animation" :
+                submesh.Skin is not null ? "skinned submesh" :
+                submesh.LiveParticles is not null ? "live particles" :
+                submesh.IsLeafBillboard && !bakedParticleCards ? "leaf billboard" :
+                submesh.IsTallGrass ? "tall grass" :
+                submesh.IsBendableSplineWind ? "spline wind" :
+                submesh.IsBillboard && submesh.PhysicsLiteSway is not null ? "billboard with sway" : null;
+            if (fallbackReason is not null)
+            {
+                RequireWorldBox(framing, placement, fallbackReason);
+                continue;
+            }
+            if (bakedParticleCards)
+            {
+                framing.IncludeBakedParticleCards(submesh.ParticleCenters!, submesh.LocalBoundsRadius,
+                    placement.WorldMatrix, ref minimum, ref maximum);
+                continue;
+            }
+            if (submesh.PhysicsLiteSway is not null || (submesh.IsBillboard && submesh.BillboardNodeFrame is not null &&
+                NifBillboardFacing.UsesNodeFrame(submesh.BillboardMode)))
+            {
+                // ReferenceMeshCache12 expands this origin-centered sphere for hinge and node-frame reach.
+                framing.IncludeSphere(Vector3.Zero, mesh.LocalBoundsRadius, placement.WorldMatrix, ref minimum, ref maximum);
+            }
+            else if (submesh.IsBillboard)
+            {
+                // BuildBillboardWorld rotates around the transformed bounds center and uses row-0 uniform scale.
+                var world = placement.WorldMatrix;
+                var center = Vector3.Transform(submesh.LocalBoundsCenter, world);
+                var scale = new Vector3(world.M11, world.M12, world.M13).Length();
+                framing.IncludeSphere(center, submesh.LocalBoundsRadius * scale, Matrix4x4.Identity, ref minimum, ref maximum);
+            }
+        }
+    }
+
+    /// <summary>Latches the existing conservative fit and reports only its first triggering placement.</summary>
+    /// <param name="framing">The current capture's monotonic bounds state.</param>
+    /// <param name="placement">The actual placement requiring the legacy fit.</param>
+    /// <param name="reason">The first unqualified deformation on this placement.</param>
+    private static void RequireWorldBox(WorldCaptureBounds framing, RenderableReference placement, string reason)
+    {
+        if (framing.RequiresWorldBox) return;
+        framing.RequiresWorldBox = true;
+        AnsiConsole.WriteLine($"Camera bounds: legacy world-box fit for {placement.ModelPath} ({reason}).");
     }
 
     /// <summary>Records the live opaque and blended material passes with the fitted capture camera.</summary>

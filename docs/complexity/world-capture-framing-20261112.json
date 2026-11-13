@@ -1,0 +1,870 @@
+{
+  "schema": "bmt-scoped-callable-cost-v1",
+  "reviewDate": "2026-11-12",
+  "status": "R3_SCOPED_NATIVE_FRAMING_ACCEPTED",
+  "scope": "Six applied production camera files: direct projected geometry fit, proven dynamic spheres and conservative legacy fallback; r3 narrowly admits static baked particle cards using existing centers and submesh reach. No renderer deformation redesign, original-game fidelity acceptance or whole-M6 closure.",
+  "sourceContext": {
+    "baseHead": "7849eb4ff18211a2bb09e90b274931997b7c24e4",
+    "shared": "db0501cefdc127c5fa5891d07f0e6aca595970ef",
+    "state": "Root-applied r3: initial projected fit, dynamic guards, TREE_ANIM alpha-only correction and bounded baked-particle center spheres. Six current production hashes independently matched root applied-source-scope-r3.json. Unrelated inherited files excluded.",
+    "ownedPaths": 6,
+    "allOwnedHashesVerifiedAtPreparation": true,
+    "reviewInputs": [
+      {
+        "path": "TestOutput/resume-fo76-native-cli-20261112/camera-fit-candidate-r1/camera-fit.patch",
+        "sha256": "f5edc6acf3da75c221f1761fdfcc0a8a44ef66e303e4ad1e3d2a9910ed0ec710"
+      },
+      {
+        "path": "TestOutput/resume-fo76-native-cli-20261112/camera-fit-dynamic-delta-r1/dynamic-bounds.patch",
+        "sha256": "b1f76447292af06c206f48e8a1da876776295ee8e30d74ee3ab7e60da3fa6959"
+      },
+      {
+        "path": "TestOutput/resume-fo76-native-cli-20261112/camera-fit-tree-alpha-delta-r1/tree-alpha-fallback.patch",
+        "sha256": "f8ee32d3f5e418f4f06a40cea112d5e9509d91c3e7f6bc5ca79154281e3c8489"
+      },
+      {
+        "path": "TestOutput/resume-fo76-native-cli-20261112/camera-fit-baked-particle-delta-r1/baked-particle-framing.patch",
+        "sha256": "e23297d1c73d968649e5d1d14c7932bb29c2f5100d3196f124834a9877ab28ad"
+      }
+    ],
+    "revision": "r3-baked-particle-centers",
+    "appliedSourceScope": {
+      "path": "TestOutput/resume-fo76-native-cli-20261112/camera-fit-candidate-r1/applied-source-scope-r3.json",
+      "sha256": "0bb6a95183e38740ac222cafba00c8d970a5b8bde0e88f631ac3036c3c6163bf"
+    },
+    "allOwnedHashesVerifiedAtR3SourceReview": true
+  },
+  "requirementTraceability": [
+    "M4 / native world camera and CLI capture: fit visible admitted geometry without nonexistent world-union corners; retain ten-percent margin and source transforms.",
+    "M6 / R6: scoped callable cost, allocation, cancellation, resource ownership and documentation review only."
+  ],
+  "costVariables": {
+    "C": "Selected square plus context cells; existing maximum (32+2)^2 = 1156.",
+    "V": "Visible selected terrain cells, at most32^2 = 1024.",
+    "G": "Admitted native grid edge33 or129; G^2 vertices per cell.",
+    "P": "Already-admitted placed-reference count. The upload budget16 does not cap the P-wide scan.",
+    "S": "Sum of cached submesh counts visited across decoded admitted placements in one frame.",
+    "W": "Admitted CELL-water surface count, excluding dry and halo cells.",
+    "F": "Existing settling-frame count; no fixed frame bound. Deadline is checked at frame boundaries.",
+    "D": "Existing lazy source/mesh decode, cache miss, I/O and upload work, separate from bounds arithmetic.",
+    "T": "Existing texture/render/readback work; image edge remains64..4096, detached RGBA payload4*I^2 up to64MiB.",
+    "B": "Sum of existing baked ParticleCenters lengths visited across narrowly qualified static particle submeshes in one frame."
+  },
+  "callables": [
+    {
+      "path": "src/BethesdaMultitool/CLI/Rendering/World/WorldCaptureBounds.cs",
+      "name": "EyeDirection/Orientation initialization; Include; IncludeSphere; IncludeBakedParticleCards; SphereExtent; Finite; CreateView; IncludeTransformed; capture-local bounds/fallback accessors",
+      "change": "Accumulates camera-oriented vertices and proven sphere support alongside world extrema. For narrowly qualified static baked cards, encloses each existing transformed center with the existing submesh radius multiplied by the actual direct-leaf shader scale.",
+      "time": "O(1) per point, sphere, accessor or view operation; IncludeTransformed visits eight corners. IncludeBakedParticleCards is O(B) for its borrowed center span. Sphere support uses affine column lengths, with no orientation sampling or vertex traversal.",
+      "memory": "One small managed accumulator per capture and one static direction/matrix per process. New baked-card loop uses O(1) local values and borrows a ReadOnlySpan; no array copies, iterators, collections or per-center allocations. Exceptions allocate on refusal.",
+      "cancellation": "Fixed arithmetic has no token. The O(B) baked-card loop has no internal cancellation checkpoint; existing caller checks remain per placement. No bounded-card-count or immediate cancellation claim.",
+      "resourceDisposition": "Stores two Vector3 extrema and one fallback flag. Borrows centers only during the synchronous call and retains no mesh, array, source, GPU handle or worker. IncludeSphere validates computed extrema before publishing; a later invalid center aborts capture rather than publishing a partial capture result.",
+      "documentation": "Changed/new callables and fields have XML or a direct invariant comment.",
+      "disposition": "Each generated card has symmetric opposite corners inside the existing submesh sphere, so its half-diagonal is at most that radius. Per-center sphere support encloses every orthonormal facing without treating a whole-cloud rest sphere as rotation-invariant. The CPU first-column length matches direct HLSL uWorld[0].xyz scale; positions and margin are unchanged."
+    },
+    {
+      "path": "src/BethesdaMultitool/CLI/Rendering/World/WorldTerrainCaptureCamera.cs",
+      "name": "Create; retained Finite helper",
+      "change": "Fits accumulated projected extrema; null or RequiresWorldBox input takes the established eight-corner world-box route.",
+      "time": "O(1), including matrix inversion and at most eight fallback corners.",
+      "memory": "One returned camera record per fit/refit; one additional small bounds accumulator only on world-box fallback. No retained geometry.",
+      "cancellation": "Fixed arithmetic; no token.",
+      "resourceDisposition": "Value matrices/vectors plus returned managed record. No native allocation or source ownership.",
+      "documentation": "Create documents geometry-oriented input and compatibility fallback; existing reversed-depth explanation retained.",
+      "disposition": "Square half-extent multiplier0.55 and depth padding0.1 are unchanged. Finite ordered world/projected bounds, positive ground extent, nonzero projection and invertibility remain checked. Fallback can preserve loose framing; it is not dynamic-rendering acceptance."
+    },
+    {
+      "path": "src/BethesdaMultitool/CLI/Rendering/World/WorldTerrainCaptureGeometry.cs",
+      "name": "IncludeBounds changed projection forwarding",
+      "change": "Includes each already-admitted visible terrain point in projected bounds without altering source coordinates, heights or hidden-quadrant decisions.",
+      "time": "O(G^2 + D) per visible cell, where D is any existing lazy native-height provider work. Adds one constant projection per visible vertex.",
+      "memory": "O(1) auxiliary state. Borrows retained129-grid native heights or existing33-grid decoded data; no array copy or new cache.",
+      "cancellation": "Before native source access and once per row, unchanged. A synchronous lazy decode remains an existing uncancellable interval.",
+      "resourceDisposition": "Provider/height lifetime stays with retained semantic source; no array escapes this helper.",
+      "documentation": "Optional framing parameter is documented; existing native-grid, visibility, finite-height and O(1)-storage remarks remain.",
+      "disposition": "129-grid FO76 uses native[row,column] at32-unit spacing.33-grid behavior remains. Existing lazy BTD corruption/zero-grid fallback is outside this camera change."
+    },
+    {
+      "path": "src/BethesdaMultitool/CLI/Rendering/World/WorldReferenceNativeCapture12.cs",
+      "name": "PrepareFrame; IncludeDynamicBounds; RequireWorldBox",
+      "change": "Streams existing placements, adds static corners and qualified dynamic reach, and refits on bounds/fallback changes. r3 admits only blended leaf cards with existing ParticleCenters and no ordinary billboard, SpeedTree, live particles, skin, rigid animation, sway, grass or spline flags. The first true fallback still logs its model path and reason once.",
+      "time": "O(P + S + B + D) per existing frame. Eight static corner projections per decoded placement; fixed admission checks per submesh; one sphere per admitted baked-card center or at most one sphere for another qualified dynamic submesh. First fallback writes one existing console message proportional to path length. No added decode/load pass; upload budget 16 does not cap scanning.",
+      "memory": "O(1) added local state; existing ParticleCenters arrays are borrowed. No new per-placement/per-center collection. Static reason literals and successful bounds arithmetic allocate nothing; first fallback allocates one interpolated diagnostic message. Existing caches and sets remain separate costs.",
+      "cancellation": "Existing token check per placement; no inner check while scanning one cached submesh array or a baked-card center span. Large particle clouds can lengthen that existing preparation interval; no immediate cancellation guarantee.",
+      "resourceDisposition": "Borrows cached mesh, placement, existing centers and capture accumulator without adding an owner. RequireWorldBox uses the existing Spectre.Console writer and monotonic flag; no new logger, asynchronous queue or lifetime extension.",
+      "documentation": "IncludeDynamicBounds retains reach/fallback documentation and TREE_ANIM alpha-only comment. A direct r3 comment confines static baked-card admission. New bounds helper documents centers, existing radius, matrix and mathematical invariant. First-fallback XML remains unchanged.",
+      "disposition": "Ordinary billboard and existing cache-expanded sway/node-frame sphere paths are unchanged. Unknown or composed deformation still latches whole-capture world-box fitting; r3 does not admit arbitrary leaf cards, SpeedTree or live particles. Mesh animation guard still preempts the per-submesh branch. No time-zero or rest-AABB substitute is used."
+    },
+    {
+      "path": "src/BethesdaMultitool/CLI/Rendering/World/WorldTerrainNativeCapture12.cs",
+      "name": "CaptureCore; Record changed accumulator creation/threading/refit glue",
+      "change": "Creates one accumulator, passes it through existing terrain/water/placement work, and uses it for initial/refitted cameras.",
+      "time": "New preparation arithmetic O(V*G^2 + W), bounds work per existing frame O(P + S + B), and total additional O(V*G^2 + W + F*(P+S+B)). Whole capture retains C traversal, D/T, rendering, GPU fences and readback. The 90-second deadline is checked at frame boundaries, not a hard interrupt of blocking GPU/I/O or one card scan.",
+      "memory": "One new O(1) accumulator survives through Record only. No new image-sized or source-sized allocation. Existing source/cache/texture collections, GPU targets and4*I^2 readback coexist unchanged.",
+      "cancellation": "Existing admission/row/frame checkpoints and token passed into PrepareFrame; no additional native wait interruption claimed.",
+      "resourceDisposition": "Same source owner transfer, thread affinity, retained GPU owner, fence-before-retirement and partial-failure disposal. Accumulator contains no disposable resource.",
+      "documentation": "Existing capture/stream/retirement summaries remain applicable; changed parameter is internal state threading.",
+      "disposition": "Selected cells, source heights, placement transforms, material/texture admission, water policy and rendering passes are unchanged. Refit resets existing three-ready-reference-frame requirement. Render counts and visual behavior need root native qualification."
+    },
+    {
+      "path": "src/BethesdaMultitool/CLI/Rendering/World/WorldWaterCaptureContext.cs",
+      "name": "IncludeBounds",
+      "change": "Adds all four admitted CELL-water rectangle corners to projected bounds rather than only a world-axis diagonal.",
+      "time": "O(W); exactly four optional point projections per water cell.",
+      "memory": "O(1) locals, no new collections or arrays.",
+      "cancellation": "Existing synchronous bounded iteration has no inner token; enclosing capture retains its token boundaries.",
+      "resourceDisposition": "Borrows existing admitted water index and accumulator; does not retain or alter CELL/source data.",
+      "documentation": "Existing summary retains hidden-LAND water and dry/halo exclusions; inline comment explains why both diagonals matter after rotation.",
+      "disposition": "Same height/origin/footprint and finite validation. Water shader depth tie-bias remains unchanged. This does not change FO76 water admission or qualify new water support."
+    }
+  ],
+  "findings": [
+    {
+      "id": "PROJECTED-UNION-WASTE",
+      "finding": "Global world-axis bounds combine independent XYZ extrema into empty corners before projection.",
+      "disposition": "Direct projected terrain/placement/water extrema remove avoidable union-box input for admitted captures. Root accepted an actual r3 FO76 before/after framing improvement with preserved 161-object/cell counts and no visible clipping; material or original-game parity is not established."
+    },
+    {
+      "id": "DYNAMIC-REACH",
+      "finding": "Cached mesh AABB is rest geometry; cache expands origin radius for sway and node-frame billboards, while ordinary billboard facing centers on submesh bounds.",
+      "disposition": "Use only those existing proven spheres. ReferenceMeshCache12.cs:1973-1995 and2027-2039; NifBillboardFacing.cs:233-243; ReferenceRenderer12.cs:7331-7351. Other/composed cases retain world-box fitting."
+    },
+    {
+      "id": "FALLBACK-LIMIT",
+      "finding": "Actual r2 stdout lines17-18 identifies SetDressing\\Beehive\\Beehive.nif with reason leaf billboard.",
+      "disposition": "This true remaining fallback explains use of the previous world-union fit and identical r1/r2 output. TREE_ANIM as the limiting trigger for this scene is not supported. Preserve deformation protection."
+    },
+    {
+      "id": "TREE-ALPHA-ONLY",
+      "finding": "r1 grouped IsTreeAnimation with position-changing flags although the current vertex shaders do not deform that flag.",
+      "disposition": "r2 removes only this source-proven false exclusion; all real/unqualified deformation conditions retain conservative behavior. Actual scene still falls back for Beehive leaf billboard, so this correction provides no demonstrated framing benefit in the requested capture."
+    },
+    {
+      "id": "BAKED-CARD-REACH",
+      "finding": "r2 actual first fallback is Beehive leaf billboard. Static extracted particle cards have known symmetric corners and cached centers, unlike arbitrary SpeedTree/live leaf geometry.",
+      "disposition": "r3 projects a proven sphere around each existing card center only under strict direct-blended static guards. Actual Beehive qualification and capture improvement remain unmeasured until the root r3 run; other leaf/composed routes keep the fallback."
+    }
+  ],
+  "findingsDisposition": "Six-file callable review, combined portable/Windows builds and 222 focused tests complete. Root accepted actual r3 FO76 framing: the same 161-object cell occupies more of the 1920-square frame with no visible clipping and no logged camera fallback. Earlier r1/r2 no-benefit captures remain preserved. This accepts the bounded camera change only; magenta foliage, material parity and excluded scene features are unresolved. Canonical publication and commit remain integrator operations.",
+  "documentation": {
+    "status": "SCOPED_SOURCE_REVIEW_COMPLETE",
+    "limits": "No generated XML/analyzer pass performed. This record does not clear repository-wide documentation or diagnostic debt."
+  },
+  "measurement": {
+    "status": "ROOT_BUILDS_FOCUSED_TESTS_AND_SCOPED_NATIVE_FRAMING_ACCEPTED",
+    "runtimeMeasured": true,
+    "details": "Root combined portable build: 42 warnings/0 errors/371.04 seconds; Windows: 5 warnings/0 errors/525.77 seconds; 222 focused tests passed without failures/skips. Root native r3 exited 0 in 70.0988344 seconds with sampled peak private bytes 9,612,513,280 and no cap exceeded. Root inspected original native-r1 and actual r3 PNGs and accepted framing improvement with no visible clipping. Exact receipts/logs/PNG hashes are in qualification. Reviewer read/hash-verified artifacts and current source only, without SDK/test/native/GUI/WSL execution or an independent pixel review."
+  },
+  "sourceHashes": [
+    {
+      "path": "src/BethesdaMultitool/CLI/Rendering/World/WorldCaptureBounds.cs",
+      "sha256": "277b2a74e9d25f5a4a82e40f75d62d128251164b1ccb6706c97a122e26f85cee",
+      "bytes": 7011,
+      "package": "WORLD-CAPTURE-FRAMING",
+      "role": "production-source"
+    },
+    {
+      "path": "src/BethesdaMultitool/CLI/Rendering/World/WorldTerrainCaptureCamera.cs",
+      "sha256": "d0dc5b3aa0cb0b70b0791634671016d7d28bb2e76449ec20743ba01472f86ae1",
+      "bytes": 4203,
+      "package": "WORLD-CAPTURE-FRAMING",
+      "role": "production-source"
+    },
+    {
+      "path": "src/BethesdaMultitool/CLI/Rendering/World/WorldTerrainCaptureGeometry.cs",
+      "sha256": "33000d5e8673d9a1b182cacfccdf6f3e45545ea67bcc8d82e700e30f0928f7af",
+      "bytes": 7429,
+      "package": "WORLD-CAPTURE-FRAMING",
+      "role": "production-source"
+    },
+    {
+      "path": "src/BethesdaMultitool/CLI/Rendering/World/WorldReferenceNativeCapture12.cs",
+      "sha256": "58f13c6ffa3f71747425d502f9690943cb0d575035f5227717d53677ed999e8f",
+      "bytes": 16485,
+      "package": "WORLD-CAPTURE-FRAMING",
+      "role": "production-source"
+    },
+    {
+      "path": "src/BethesdaMultitool/CLI/Rendering/World/WorldTerrainNativeCapture12.cs",
+      "sha256": "fa7840fbc0a54deee0ebeb4a0cc6f561194bec42d841bc94502f4797a764fa0f",
+      "bytes": 23399,
+      "package": "WORLD-CAPTURE-FRAMING",
+      "role": "production-source"
+    },
+    {
+      "path": "src/BethesdaMultitool/CLI/Rendering/World/WorldWaterCaptureContext.cs",
+      "sha256": "746a5cd68c34f8f0a1eb608f47c85ad93dbce0932d18329a5fb8caaefb780771",
+      "bytes": 4711,
+      "package": "WORLD-CAPTURE-FRAMING",
+      "role": "production-source"
+    }
+  ],
+  "qualification": {
+    "revision": "r3-baked-particle-centers",
+    "appliedSourceScope": {
+      "path": "TestOutput/resume-fo76-native-cli-20261112/camera-fit-candidate-r1/applied-source-scope-r3.json",
+      "sha256": "0bb6a95183e38740ac222cafba00c8d970a5b8bde0e88f631ac3036c3c6163bf"
+    },
+    "rootBuild": {
+      "status": "PASSED",
+      "executor": "foundation-root",
+      "portable": {
+        "result": "PASSED",
+        "warnings": 42,
+        "errors": 0,
+        "elapsedSeconds": 371.04,
+        "profile": "Fast",
+        "scope": "Combined camera r3 plus GLTF; compilation is not a full analyzer/M6 pass.",
+        "log": {
+          "path": "TestOutput/gltf-validator-acceptance-r1/portable-combined-msbuild.log",
+          "sha256": "4ef874acb713ccf9b94194b65c29986350e86c981744dc6bd5b70a6db6dce1d1",
+          "bytes": 37732
+        }
+      },
+      "windows": {
+        "result": "PASSED",
+        "exitCode": 0,
+        "exitCodeSource": "foundation-root completed process report",
+        "warnings": 5,
+        "errors": 0,
+        "elapsedSeconds": 525.77,
+        "scope": "Combined camera r3 plus GLTF affected Windows build; not a complete application/platform/M6 acceptance.",
+        "log": {
+          "path": "TestOutput/gltf-validator-acceptance-r1/windows-combined-msbuild.log",
+          "sha256": "692e75531bb9fa01d641bf0693f6e960cc7ca21ffb1751c88b7284542643e848",
+          "bytes": 8767
+        }
+      },
+      "combinedScope": {
+        "path": "TestOutput/gltf-validator-acceptance-r1/applied-combined-scope.json",
+        "sha256": "b68617c8d55b2db73251e86c5bc482e5fc2230f74b5fb1f19c765783844b41b2"
+      }
+    },
+    "rootFocusedTests": {
+      "status": "PASSED",
+      "executor": "foundation-root",
+      "scope": "Combined 12-class camera/terrain/water and GLTF batch on the bound r3 source/binary. 222 passed, zero failures/skips; prior 164 r1 tests remain historical.",
+      "evidence": {
+        "result": "PASSED",
+        "total": 222,
+        "passed": 222,
+        "failed": 0,
+        "skipped": 0,
+        "classes": [
+          "BethesdaMultitool.Tests.CLI.WorldFallout4NativeSourceTests",
+          "BethesdaMultitool.Tests.CLI.WorldTerrainCaptureGeometryTests",
+          "BethesdaMultitool.Tests.CLI.WorldTerrainNativeCaptureCommandTests",
+          "BethesdaMultitool.Tests.CLI.WorldOblivionNativeSourceTests",
+          "BethesdaMultitool.Tests.CLI.WorldTerrainFallout4Tests",
+          "BethesdaMultitool.Tests.CLI.WorldNativeCaptureTests",
+          "BethesdaMultitool.Tests.CLI.Rendering.Gltf.GltfExportValidationTests",
+          "BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Export.GlbWriterCallSiteLedgerTests",
+          "BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Export.NifExportPipelineMaterialRouteSourceContractTests",
+          "BethesdaMultitool.Tests.App.NpcActorTabsSourceContractTests",
+          "BethesdaMultitool.Tests.App.NpcNativeViewerSceneSourceContractTests",
+          "BethesdaMultitool.Tests.CLI.CliHelpLocalizationTests"
+        ],
+        "observedElapsedSeconds": 21.52,
+        "observedPeakPrivateBytes": 148746240,
+        "counts": {
+          "path": "TestOutput/gltf-validator-acceptance-r1/attempt-focused-r1/camera-gltf-focused-counts.json",
+          "sha256": "f53673a60a3cef5fc40b75aec0e1fe46b89454d882440118808ab2361d841c3a",
+          "bytes": 1021
+        },
+        "metrics": {
+          "path": "TestOutput/gltf-validator-acceptance-r1/attempt-focused-r1/camera-gltf-focused-tests.log.metrics.json",
+          "sha256": "4315a0e18d5982ddd5861781efb41e107e28c3c0fb05aa11e076eeb2ca5234df",
+          "bytes": 275
+        },
+        "log": {
+          "path": "TestOutput/gltf-validator-acceptance-r1/attempt-focused-r1/camera-gltf-focused-tests.log",
+          "sha256": "db5349abc102a6f56db0975fb828912064149213bd3ec91d11a3cf84a5140c73",
+          "bytes": 904
+        },
+        "compiledInputs": {
+          "path": "TestOutput/gltf-validator-acceptance-r1/attempt-focused-r1/compiled-inputs.json",
+          "sha256": "7f265b6814da459daa86fa706bb1e4a18f7851ef0aa54e6390915d45371d87be",
+          "bytes": 442
+        },
+        "compiledInputValues": {
+          "scopeSha256": "b68617c8d55b2db73251e86c5bc482e5fc2230f74b5fb1f19c765783844b41b2",
+          "runnerSha256": "fbb3d877e66c5e187a6486a03f4cdcc271b19e0fcf1044b289af0b258d46dc06",
+          "buildLogSha256": "4ef874acb713ccf9b94194b65c29986350e86c981744dc6bd5b70a6db6dce1d1",
+          "testDllSha256": "e18ee6e3ec99098e03577504308b4b599e365b7b64951a44fd0226797784e1f5",
+          "appDllSha256": "0d6392d31e5f6d1d3f9c45c2e4f577621bba877249f9e48c927e38390dfce179"
+        }
+      }
+    },
+    "nativeBeforeAfter": {
+      "status": "ACCEPTED_SCOPED_NATIVE_FRAMING",
+      "executor": "foundation-root",
+      "pixelReviewer": "foundation-root",
+      "criterion": "Original 1920x1920 FO76 command, same worldspace and cell, distinct output from qualified r3 binary. Preserve counts and inspect framing/visible edges; changed image hash alone is insufficient.",
+      "beforePng": {
+        "path": "TestOutput/resume-fo76-native-cli-20261112/native-r1/appalachia-minus16-minus64.png",
+        "sha256": "e5df590f24c8dd96b08447b199fe96e15f3bed907cbb676d84d34d1b690238e4",
+        "bytes": 1960724
+      },
+      "afterPng": {
+        "path": "TestOutput/resume-fo76-native-cli-20261112/native-camera-r3/appalachia-minus16-minus64.png",
+        "sha256": "a26688ea171a94fd6f319198269ce9f2634267d515ef71de74138f773701fce3",
+        "bytes": 3503361,
+        "width": 1920,
+        "height": 1920
+      },
+      "context": {
+        "path": "TestOutput/resume-fo76-native-cli-20261112/native-camera-r3/context.json",
+        "sha256": "dd6db713838bae1d52cf2c26a459037825fa0c6b295963107717cdb08e0f8b5e",
+        "bytes": 3160
+      },
+      "captureEvidence": {
+        "path": "TestOutput/resume-fo76-native-cli-20261112/native-camera-r3/capture-evidence.json",
+        "sha256": "f40251134ef3cc2a64758fa20bc92bd242c717452ced62bb2146e81e16204b01",
+        "bytes": 1372
+      },
+      "result": {
+        "path": "TestOutput/resume-fo76-native-cli-20261112/native-camera-r3/result.json",
+        "sha256": "d289b3e63c181938b50cea6c9dabad9947813223d3edc6b250e3255583162c59",
+        "bytes": 474
+      },
+      "metrics": {
+        "path": "TestOutput/resume-fo76-native-cli-20261112/native-camera-r3/fo76-native.metrics.json",
+        "sha256": "139edf134418fd53e69b4fa58f876cb59f700755a687aeec034eb1ceac14f99c",
+        "bytes": 412
+      },
+      "stdout": {
+        "path": "TestOutput/resume-fo76-native-cli-20261112/native-camera-r3/fo76-native.stdout.log",
+        "sha256": "57041bc4d626fdc7ad15bd7d90f01075cc29add89d27c74a8e3cf3417ca113b9",
+        "bytes": 63470
+      },
+      "stderr": {
+        "path": "TestOutput/resume-fo76-native-cli-20261112/native-camera-r3/fo76-native.stderr.log",
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "bytes": 0
+      },
+      "sourceScopeSha256": "b68617c8d55b2db73251e86c5bc482e5fc2230f74b5fb1f19c765783844b41b2",
+      "buildLogSha256": "692e75531bb9fa01d641bf0693f6e960cc7ca21ffb1751c88b7284542643e848",
+      "applicationSha256": "beb29130f3279745669fa37565f62984e237d30c34b75c32246e9ddaa76fa6f6",
+      "pdbSha256": "4ecb387905a86aeca248b9a32d5dd25c28cfce9716f2dd86687ca3a7b2c7ece5",
+      "arguments": [
+        "--no-gui",
+        "--plain",
+        "render",
+        "world",
+        "D:/SteamLibrary/steamapps/common/Fallout76/Data/SeventySix.esm",
+        "--worldspace",
+        "0x0025DA15",
+        "--x",
+        "-16",
+        "--y",
+        "-64",
+        "--cells",
+        "1",
+        "--size",
+        "1920",
+        "--detail",
+        "faithful",
+        "--imagespace",
+        "none",
+        "--output",
+        "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\resume-fo76-native-cli-20261112\\native-camera-r3/appalachia-minus16-minus64.png"
+      ],
+      "elapsedSeconds": 70.0988344,
+      "observedPeakPrivateBytes": 9612513280,
+      "privateByteLimit": 17179869184,
+      "timeLimitSeconds": 600,
+      "exitCode": 0,
+      "boundExceeded": false,
+      "measurementLimit": "Sampled owned CLI process private bytes; between-sample spikes are not measured. Failure kills only its owned process tree.",
+      "receiptCounts": {
+        "terrainCells": 1,
+        "terrainQuadrants": 4,
+        "textureEntries": 6,
+        "drawnPlacedObjects": 161,
+        "unresolvedModelPaths": 0,
+        "placementsWithOmittedWaterGeometry": 0
+      },
+      "cameraFallbackSearch": {
+        "fullStdoutExamined": true,
+        "matchingLines": 0,
+        "criterion": "Exact Camera bounds diagnostic or a line containing both camera and fallback; unrelated shader/lighting fallback wording is not camera fallback."
+      },
+      "pixelReview": "Root inspected actual original native-r1 and r3 PNGs: same cell and visible objects occupy more of the frame; no visible clipping. Narrow framing correction accepted. Magenta foliage/material parity remains unresolved.",
+      "alignmentAcceptance": "Historical original-file alignment evidence retained; not remeasured and no original-game parity claimed.",
+      "acceptanceScope": "Framing only. Same-cell receipt counts and visible-edge review support the correction; they do not remeasure every transformed vertex, original-game parity or material fidelity.",
+      "remainingGaps": [
+        "Magenta foliage/material parity unresolved.",
+        "Actors, water, atmosphere, distant terrain/object LOD and runtime state excluded. Zero omitted-water placements in this cell is not water rendering acceptance.",
+        "No arbitrary animation/sway composition acceptance; unsupported deformations retain legacy fallback."
+      ],
+      "excluded": [
+        "actors",
+        "water",
+        "atmosphere",
+        "distant terrain/object LOD",
+        "runtime state"
+      ],
+      "priorResults": "r1 showed no visual framing benefit; r2 was byte-identical to r1 and logged the Beehive leaf-billboard fallback. Both remain under priorCandidates."
+    },
+    "sourceHashBinding": "All six current production bytes still match applied-source-scope-r3.json 0bb6a951. Combined portable/Windows builds and focused tests bind this r3 snapshot; r1/r2 source and unsuccessful native execution facts are separately preserved. Recheck current hashes before acceptance/commit."
+  },
+  "limits": [
+    "This reviewer ran no SDK, tests, native capture, GUI or WSL operation and did not independently inspect pixels. Root completed builds, 222 focused tests and actual native r3 framing acceptance; exact root artifacts are hashed. r1/r2 receipts remain historical.",
+    "r1 and r2 native captures did not demonstrate benefit; r2 is byte-identical to r1. Current r3 passed its actual framing gate after builds/tests. This does not retroactively accept earlier candidates or establish material fidelity; magenta foliage remains unresolved.",
+    "Fallback retains the prior fit and does not establish full arbitrary-animation enclosure. No time-zero simplification or per-placement rest-AABB fallback is used.",
+    "TREE_ANIM correction is justified only by current shader position semantics; game-engine wind parity and future deformation changes remain separate obligations.",
+    "The new card loop is linear in existing card-center count, with no inner cancellation check. It adds no allocation, resampling, decode pass or resource owner. The current default orthonormal leaf basis remains unchanged.",
+    "The original pre-change image remains historical evidence for its recorded binary/source. Root accepted the narrowly improved framing using the actual r3 image; review intake, canonical documentation and commit remain integrator operations.",
+    "No whole milestone or platform readiness is closed."
+  ],
+  "wholeMilestoneClosed": false,
+  "priorCandidates": [
+    {
+      "revision": "r1",
+      "status": "ROOT_BUILD_TESTS_PASSED_NATIVE_FRAMING_BENEFIT_NOT_DEMONSTRATED",
+      "sourceHashes": [
+        {
+          "path": "src/BethesdaMultitool/CLI/Rendering/World/WorldCaptureBounds.cs",
+          "sha256": "9829e1717dfc63591427291e3276aa69ca2971e1fac35e484098cb45050c16ec",
+          "bytes": 5452,
+          "package": "WORLD-CAPTURE-FRAMING",
+          "role": "production-source"
+        },
+        {
+          "path": "src/BethesdaMultitool/CLI/Rendering/World/WorldTerrainCaptureCamera.cs",
+          "sha256": "d0dc5b3aa0cb0b70b0791634671016d7d28bb2e76449ec20743ba01472f86ae1",
+          "bytes": 4203,
+          "package": "WORLD-CAPTURE-FRAMING",
+          "role": "production-source"
+        },
+        {
+          "path": "src/BethesdaMultitool/CLI/Rendering/World/WorldTerrainCaptureGeometry.cs",
+          "sha256": "33000d5e8673d9a1b182cacfccdf6f3e45545ea67bcc8d82e700e30f0928f7af",
+          "bytes": 7429,
+          "package": "WORLD-CAPTURE-FRAMING",
+          "role": "production-source"
+        },
+        {
+          "path": "src/BethesdaMultitool/CLI/Rendering/World/WorldReferenceNativeCapture12.cs",
+          "sha256": "300e0a0b659c6178fdb88246f10daaee14b4ec815b3da5d8f84feead4d1ad3ca",
+          "bytes": 14203,
+          "package": "WORLD-CAPTURE-FRAMING",
+          "role": "production-source"
+        },
+        {
+          "path": "src/BethesdaMultitool/CLI/Rendering/World/WorldTerrainNativeCapture12.cs",
+          "sha256": "fa7840fbc0a54deee0ebeb4a0cc6f561194bec42d841bc94502f4797a764fa0f",
+          "bytes": 23399,
+          "package": "WORLD-CAPTURE-FRAMING",
+          "role": "production-source"
+        },
+        {
+          "path": "src/BethesdaMultitool/CLI/Rendering/World/WorldWaterCaptureContext.cs",
+          "sha256": "746a5cd68c34f8f0a1eb608f47c85ad93dbce0932d18329a5fb8caaefb780771",
+          "bytes": 4711,
+          "package": "WORLD-CAPTURE-FRAMING",
+          "role": "production-source"
+        }
+      ],
+      "appliedSourceScope": {
+        "path": "TestOutput/resume-fo76-native-cli-20261112/camera-fit-candidate-r1/applied-source-scope.json",
+        "sha256": "3ae86d2d9a4c57a8cd6d5b1506427f6370c09e14d4065c26160a555eabffff47"
+      },
+      "qualification": {
+        "rootBuild": {
+          "status": "PASSED",
+          "executor": "foundation-root",
+          "portable": {
+            "warnings": 42,
+            "errors": 0,
+            "elapsedSeconds": 394.14,
+            "profile": "Fast",
+            "evidence": {
+              "path": "TestOutput/resume-fo76-native-cli-20261112/camera-fit-candidate-r1/portable-msbuild.log",
+              "sha256": "7b09f3d9af7a910b81c44691a3772ae7d6fa0cdb93278622cbaa2e2289f0c794"
+            }
+          },
+          "windows": {
+            "warnings": 5,
+            "errors": 0,
+            "elapsedSeconds": 604.63,
+            "profile": "Fast",
+            "evidence": {
+              "path": "TestOutput/resume-fo76-native-cli-20261112/camera-fit-candidate-r1/windows-msbuild.log",
+              "sha256": "191ce41dd806c66e71aa0335db83df1bc1e857d09d0b93281a564cc16a0d55a2"
+            }
+          },
+          "scope": "Affected candidate builds only; existing diagnostic debt is not cleared."
+        },
+        "rootFocusedTests": {
+          "status": "PASSED",
+          "executor": "foundation-root",
+          "total": 164,
+          "passed": 164,
+          "failed": 0,
+          "skipped": 0,
+          "testElapsedSeconds": 11.294,
+          "evidence": [
+            {
+              "path": "TestOutput/resume-fo76-native-cli-20261112/camera-fit-candidate-r1/camera-focused-counts.json",
+              "sha256": "202d60bf9c26c28ff5ebe1fc0f95c56daf251141c3fe611b6378ad5e13cab0cc"
+            },
+            {
+              "path": "TestOutput/resume-fo76-native-cli-20261112/camera-fit-candidate-r1/camera-focused-tests.log",
+              "sha256": "8c695e50b2f7317f16951ac19bd2d1f37df60d56d6a6e581b345e988197dd594"
+            },
+            {
+              "path": "TestOutput/resume-fo76-native-cli-20261112/camera-fit-candidate-r1/camera-focused-tests.log.metrics.json",
+              "sha256": "c39b0ebae446dc8fc9a805d45cd24f827ef35d99b628f84036d48f7c4974dba3"
+            }
+          ]
+        },
+        "nativeBeforeAfter": {
+          "status": "EXECUTED_NO_OBSERVED_FRAMING_BENEFIT",
+          "executor": "foundation-root",
+          "exitCode": 0,
+          "elapsedSeconds": 83.9828,
+          "peakPrivateBytes": 8569073664,
+          "drawnPlacedObjects": 161,
+          "terrainCells": 1,
+          "terrainQuadrants": 4,
+          "textureEntries": 6,
+          "unresolvedModelPaths": 0,
+          "placementsWithOmittedWaterGeometry": 0,
+          "pixelReview": "Root inspected original before and native-camera-r1 after at native resolution and found framing visually unchanged. A different image hash does not establish improvement. Hold acceptance, publication and completion claim.",
+          "evidence": [
+            {
+              "path": "TestOutput/resume-fo76-native-cli-20261112/native-r1/appalachia-minus16-minus64.png",
+              "sha256": "e5df590f24c8dd96b08447b199fe96e15f3bed907cbb676d84d34d1b690238e4"
+            },
+            {
+              "path": "TestOutput/resume-fo76-native-cli-20261112/native-camera-r1/appalachia-minus16-minus64.png",
+              "sha256": "7f4c9c18e2bd6275eeb405925ca9b1ec19b2c65993de8d1b37c6d6f49b0265dc"
+            },
+            {
+              "path": "TestOutput/resume-fo76-native-cli-20261112/native-camera-r1/capture-evidence.json",
+              "sha256": "d7c963b6426dd53cba87cb5a1cb14465c036fc8a4cd20e4a5b5675718701bdad"
+            },
+            {
+              "path": "TestOutput/resume-fo76-native-cli-20261112/native-camera-r1/fo76-native.metrics.json",
+              "sha256": "8dd8545b927d745bcdbcee67433665e1009c66ab14904e87d6b170fa32d634c1"
+            }
+          ],
+          "remainingGate": "Apply/review bounded TREE_ANIM alpha-only delta, qualify changed Windows path and original native capture. Record any first fallback reason. Do not claim framing improvement unless actual image demonstrates it without clipping or changed admitted content.",
+          "scope": "These build/test/native facts bind the six source hashes in this r1 history entry, before the separately applied TREE_ANIM correction."
+        },
+        "sourceHashBinding": "Exact production bytes at preparation only. Recheck before attaching to accepted commit; edits invalidate the corresponding entry."
+      }
+    },
+    {
+      "status": "R2_BUILD_PASSED_NATIVE_IDENTICAL_TO_R1_FRAMING_BENEFIT_NOT_DEMONSTRATED",
+      "sourceHashes": [
+        {
+          "path": "src/BethesdaMultitool/CLI/Rendering/World/WorldCaptureBounds.cs",
+          "sha256": "9829e1717dfc63591427291e3276aa69ca2971e1fac35e484098cb45050c16ec",
+          "bytes": 5452,
+          "package": "WORLD-CAPTURE-FRAMING",
+          "role": "production-source"
+        },
+        {
+          "path": "src/BethesdaMultitool/CLI/Rendering/World/WorldTerrainCaptureCamera.cs",
+          "sha256": "d0dc5b3aa0cb0b70b0791634671016d7d28bb2e76449ec20743ba01472f86ae1",
+          "bytes": 4203,
+          "package": "WORLD-CAPTURE-FRAMING",
+          "role": "production-source"
+        },
+        {
+          "path": "src/BethesdaMultitool/CLI/Rendering/World/WorldTerrainCaptureGeometry.cs",
+          "sha256": "33000d5e8673d9a1b182cacfccdf6f3e45545ea67bcc8d82e700e30f0928f7af",
+          "bytes": 7429,
+          "package": "WORLD-CAPTURE-FRAMING",
+          "role": "production-source"
+        },
+        {
+          "path": "src/BethesdaMultitool/CLI/Rendering/World/WorldReferenceNativeCapture12.cs",
+          "sha256": "d05ecd1fba157045c18c238d3b170830146d90efbed787b4ccc0d4c570e1d2bc",
+          "bytes": 15421,
+          "package": "WORLD-CAPTURE-FRAMING",
+          "role": "production-source"
+        },
+        {
+          "path": "src/BethesdaMultitool/CLI/Rendering/World/WorldTerrainNativeCapture12.cs",
+          "sha256": "fa7840fbc0a54deee0ebeb4a0cc6f561194bec42d841bc94502f4797a764fa0f",
+          "bytes": 23399,
+          "package": "WORLD-CAPTURE-FRAMING",
+          "role": "production-source"
+        },
+        {
+          "path": "src/BethesdaMultitool/CLI/Rendering/World/WorldWaterCaptureContext.cs",
+          "sha256": "746a5cd68c34f8f0a1eb608f47c85ad93dbce0932d18329a5fb8caaefb780771",
+          "bytes": 4711,
+          "package": "WORLD-CAPTURE-FRAMING",
+          "role": "production-source"
+        }
+      ],
+      "qualification": {
+        "revision": "r2",
+        "appliedSourceScope": {
+          "path": "TestOutput/resume-fo76-native-cli-20261112/camera-fit-candidate-r1/applied-source-scope-r2.json",
+          "sha256": "f263ead9fbf976e5259f44586d239946ec200492f8cc77bbde3ab3c1e229c913"
+        },
+        "rootBuild": {
+          "status": "WINDOWS_R2_PASSED_PORTABLE_R1_UNAFFECTED",
+          "executor": "foundation-root",
+          "portable": {
+            "status": "PRIOR_R1_RESULT_UNAFFECTED_BY_R2_SOURCE_SCOPE",
+            "reference": "priorCandidates[r1].qualification.rootBuild.portable",
+            "basis": "The only r2 production edit is wholly guarded by WINDOWS_GUI. Portable arithmetic/source paths remain byte-identical."
+          },
+          "windows": {
+            "status": "PASSED",
+            "exitCode": 0,
+            "warnings": 5,
+            "errors": 0,
+            "elapsedSeconds": 498.49,
+            "profile": "Fast",
+            "evidence": {
+              "path": "TestOutput/resume-fo76-native-cli-20261112/camera-fit-candidate-r1/windows-r2-msbuild.log",
+              "sha256": "a6a709b5da9e775a564b865800c913f7f7b1efb54f689afe2bc3cbe3d63d10cb"
+            },
+            "artifacts": [
+              {
+                "path": "src/BethesdaMultitool/bin/fast/Release/net10.0-windows10.0.19041.0/win-x64/BethesdaMultitool.dll",
+                "sha256": "52f8b8ac985a55a19608afa8cd35fca2aa38159ea1fae0eb6dde3f9a3d8b639b"
+              },
+              {
+                "path": "src/BethesdaMultitool/bin/fast/Release/net10.0-windows10.0.19041.0/win-x64/BethesdaMultitool.pdb",
+                "sha256": "55d79d05706079e08757c6cf9a21a26bc1a3571020326a94ad05788ea89cc9aa"
+              }
+            ],
+            "hashVerification": "Root-reported log and output hashes independently matched on disk while preparing this record; no build executed by reviewer."
+          },
+          "scope": "Affected applied r2 Windows path compiled successfully. Portable r1 evidence remains valid for unchanged non-WINDOWS_GUI paths; repository-wide diagnostics and actual native framing acceptance remain open."
+        },
+        "rootFocusedTests": {
+          "status": "PRIOR_R1_RESULTS_RETAINED",
+          "reference": "priorCandidates[r1].qualification.rootFocusedTests",
+          "passed": 164,
+          "failed": 0,
+          "skipped": 0,
+          "scope": "These tests ran on r1. Projected bounds, frustum, margin, terrain/water arithmetic and test source are unchanged in r2. No new SDK/test execution claimed; root chooses affected reuse/regression scope."
+        },
+        "nativeBeforeAfter": {
+          "status": "EXECUTED_IDENTICAL_TO_R1_NO_FRAMING_BENEFIT",
+          "evidence": [
+            {
+              "path": "TestOutput/resume-fo76-native-cli-20261112/native-camera-r2/appalachia-minus16-minus64.png",
+              "sha256": "7f4c9c18e2bd6275eeb405925ca9b1ec19b2c65993de8d1b37c6d6f49b0265dc"
+            },
+            {
+              "path": "TestOutput/resume-fo76-native-cli-20261112/native-camera-r2/capture-evidence.json",
+              "sha256": "c08ff269ee579af37ccbbe5d3f4f625454b1344ca39f78dce7996c691e62d0be"
+            },
+            {
+              "path": "TestOutput/resume-fo76-native-cli-20261112/native-camera-r2/context.json",
+              "sha256": "34f9ce3c44ea809fe8d2d2ede7f3fd0f5bde6b7d390551a12a0a1fdd206e978d"
+            },
+            {
+              "path": "TestOutput/resume-fo76-native-cli-20261112/native-camera-r2/fo76-native.metrics.json",
+              "sha256": "1e63eaf826391124965146b025930bde9d538924a5ad000c69ad9f4df09f6ffa"
+            },
+            {
+              "path": "TestOutput/resume-fo76-native-cli-20261112/native-camera-r2/fo76-native.stdout.log",
+              "sha256": "ec8c2ff07492658a1c955657bc605ea74320aac3023c7782dba054ff57ba207c"
+            },
+            {
+              "path": "TestOutput/resume-fo76-native-cli-20261112/native-camera-r2/result.json",
+              "sha256": "c149e8de3314784341585a9c3f7b3fb929ec61594ede329e489988267e4f33d7"
+            }
+          ],
+          "firstFallback": {
+            "modelPath": "SetDressing\\Beehive\\Beehive.nif",
+            "reason": "leaf billboard",
+            "logLines": [
+              17,
+              18
+            ],
+            "message": "Camera bounds: legacy world-box fit for SetDressing\\Beehive\\Beehive.nif (leaf billboard).",
+            "note": "Existing console output wraps the message after leaf. It is present in the actual stdout; absence of a single unwrapped match is not absence of fallback."
+          },
+          "pixelReview": "r2 PNG SHA256 is exactly identical to r1. r1 was visually reviewed by root and showed no framing improvement. No new improvement can be claimed from an identical PNG; independent root r2 pixel review remains separate.",
+          "criterion": "Run the original1920x1920 FO76 command with a distinct output and r2-qualified source/binary. Retain161 objects,1 cell,4 quadrants,6 textures,zero unresolved models and zero omitted water geometry; inspect every admitted object/terrain edge for clipping and actual framing benefit. Record any first fallback line. Different hashes alone are not improvement.",
+          "priorResult": "priorCandidates[r1].qualification.nativeBeforeAfter is executed with no observed framing benefit.",
+          "executor": "foundation-root",
+          "exitCode": 0,
+          "elapsedSeconds": 63.797381,
+          "peakPrivateBytes": 10812559360,
+          "drawnPlacedObjects": 161,
+          "terrainCells": 1,
+          "terrainQuadrants": 4,
+          "textureEntries": 6,
+          "unresolvedModelPaths": 0,
+          "placementsWithOmittedWaterGeometry": 0,
+          "sameImageAsR1": true,
+          "remainingGate": "The actual leaf-billboard placement deliberately selects the established world-union box camera. Do not relax deformation bounds to force a visual result. A separately justified finite leaf-card reach or explicit rejection of this candidate is required before further acceptance work."
+        },
+        "sourceHashBinding": "The six current production hashes above match applied-source-scope-r2.json f263ead9. All r1 execution facts and their original source hashes remain separately retained under priorCandidates. Recheck current bytes before accepted commit."
+      },
+      "revision": "r2",
+      "appliedSourceScope": {
+        "path": "TestOutput/resume-fo76-native-cli-20261112/camera-fit-candidate-r1/applied-source-scope-r2.json",
+        "sha256": "f263ead9fbf976e5259f44586d239946ec200492f8cc77bbde3ab3c1e229c913"
+      },
+      "sourceCallGraphReview": {
+        "status": "READ_ONLY_REVIEW_NO_PROPAGATION_DEFECT_FOUND",
+        "trace": [
+          "WorldTerrainNativeCapture12.cs:170 creates one framing accumulator;178 includes actual visible terrain vertices;196 includes admitted water;197 passes it into initial Create.",
+          "WorldTerrainNativeCapture12.cs:220 passes the same reference into Record;254 gives it to PrepareFrame;256 refits on changed world/projected/fallback state.",
+          "WorldReferenceNativeCapture12.cs:118-120 includes transformed decoded mesh corners and dynamic reach;126-127 reports projected and fallback changes as well as world bounds.",
+          "WorldTerrainCaptureCamera.cs:36-44 deliberately replaces projected geometry extrema with world-union corners when RequiresWorldBox is true.",
+          "WorldTerrainNativeCapture12.cs:273-274 draws terrain and references using that current camera."
+        ],
+        "actualCause": "IncludeDynamicBounds observes Beehive leaf billboard, RequireWorldBox latches once and logs lines17-18. Create then explicitly takes legacy world-box fitting. Terrain projected extrema are not sourced from a global union, and frame state is not lost.",
+        "limits": "No decoded mesh bounds or runtime matrices are printed in this receipt, so the individual contribution of invisible/local box corners cannot be measured from source alone. No claim that square aspect alone explains the empty region."
+      }
+    }
+  ],
+  "shaderBasis": {
+    "status": "CURRENT_SOURCE_ONLY_VERIFIED",
+    "finding": "TREE_ANIM material bit17 affects alpha provenance in the current reference/shadow pixel shaders and is admitted by the ordinary FO76 opaque/cutout policy. Neither current reference vertex shader reads this bit to move positions. Other independently flagged deformation routes remain excluded from tighter framing.",
+    "references": [
+      {
+        "path": "src/BethesdaMultitool/Core/Formats/Nif/Rendering/D3D12/ModernStandardOpaqueShaderPolicy.cs",
+        "lines": "89-94 and ResolveFo76 mask admission"
+      },
+      {
+        "path": "src/BethesdaMultitool/Core/Formats/Nif/Rendering/Gpu/Shaders/Reference/reference.vert.hlsl",
+        "lines": "main leaf-card / ordinary position branches"
+      },
+      {
+        "path": "src/BethesdaMultitool/Core/Formats/Nif/Rendering/Gpu/Shaders/Reference/reference_instanced.vert.hlsl",
+        "lines": "main SpeedTree payload, leaf-card, tall-grass and spline branches"
+      },
+      {
+        "path": "src/BethesdaMultitool/Core/Formats/Nif/Rendering/Gpu/Shaders/Reference/reference.frag.hlsl",
+        "lines": "401-403, 551-554, 906 TREE_ANIM alpha consumers"
+      },
+      {
+        "path": "src/BethesdaMultitool/Core/Formats/Nif/Rendering/Gpu/Shaders/Reference/shadow.frag.hlsl",
+        "lines": "80-88 TREE_ANIM alpha consumer"
+      },
+      {
+        "path": "src/BethesdaMultitool/Core/Formats/Nif/Rendering/D3D12/ReferenceMeshDecoder12.cs",
+        "lines": "443-463 actual internal skin/track requirement for mesh.Animation"
+      }
+    ],
+    "sourceHashes": [
+      {
+        "path": "src/BethesdaMultitool/Core/Formats/Nif/Rendering/D3D12/ModernStandardOpaqueShaderPolicy.cs",
+        "sha256": "dc1ab362ed679430a5468fce66b061bcaad2400a7fcd3336f9f091ff5a4e8efe",
+        "finding": "TREE_ANIM bit 17 changes only alpha provenance; the ordinary FO76 shader family admits it."
+      },
+      {
+        "path": "src/BethesdaMultitool/Core/Formats/Nif/Rendering/Gpu/Shaders/Reference/reference.vert.hlsl",
+        "sha256": "7040579500a7b12d65f067df192a4ecf55bfd05e1b80f15a1a6e6cbba6937b36",
+        "finding": "No TREE_ANIM position deformation; leaf-card and tall-grass paths are separate."
+      },
+      {
+        "path": "src/BethesdaMultitool/Core/Formats/Nif/Rendering/Gpu/Shaders/Reference/reference_instanced.vert.hlsl",
+        "sha256": "6df75773e5fa0fc7e95ea6a9f6b8c439c81282a5164ccb2e4e292985e6bde3c4",
+        "finding": "No TREE_ANIM position deformation; SpeedTree payload, leaf cards, tall grass and spline flags stay separate."
+      },
+      {
+        "path": "src/BethesdaMultitool/Core/Formats/Nif/Rendering/Gpu/Shaders/Reference/reference.frag.hlsl",
+        "sha256": "c748d44eb57a14d1d36791afe429ff24d5ea352e2abce73ed40b53851c84db04",
+        "finding": "TREE_ANIM is used for alpha provenance."
+      },
+      {
+        "path": "src/BethesdaMultitool/Core/Formats/Nif/Rendering/Gpu/Shaders/Reference/shadow.frag.hlsl",
+        "sha256": "b3c306419af1e44ac0e6e83d7b79d48fcf87539ff4e275fe2a17f4c39281f797",
+        "finding": "TREE_ANIM is used for alpha provenance."
+      },
+      {
+        "path": "src/BethesdaMultitool/Core/Formats/Nif/Rendering/D3D12/ReferenceMeshDecoder12.cs",
+        "sha256": "f56e05538ffe6368e977695cc2380ce54697b9b1bdfe25395e43af546cc1a953",
+        "finding": "Mesh.Animation is populated only for actual internal-skin animation tracks; it stays a fallback."
+      }
+    ],
+    "existingTest": "ModernStandardOpaqueShaderPolicyTests.TreeAnimationAlphaProvenance_RemainsEligibleForModernCutoutSpecialization",
+    "limit": "Current renderer semantics only; does not claim original-game tree wind parity or future shader deformation enclosure."
+  },
+  "sourceCallGraphReview": {
+    "status": "READ_ONLY_REVIEW_NO_PROPAGATION_DEFECT_FOUND",
+    "trace": [
+      "WorldTerrainNativeCapture12.cs:170 creates one framing accumulator;178 includes actual visible terrain vertices;196 includes admitted water;197 passes it into initial Create.",
+      "WorldTerrainNativeCapture12.cs:220 passes the same reference into Record;254 gives it to PrepareFrame;256 refits on changed world/projected/fallback state.",
+      "WorldReferenceNativeCapture12.cs:118-120 includes transformed decoded mesh corners and dynamic reach;126-127 reports projected and fallback changes as well as world bounds.",
+      "WorldTerrainCaptureCamera.cs:36-44 deliberately replaces projected geometry extrema with world-union corners when RequiresWorldBox is true.",
+      "WorldTerrainNativeCapture12.cs:273-274 draws terrain and references using that current camera."
+    ],
+    "actualCause": "Executed r2 Beehive leaf billboard latched whole-world-box fitting with intact propagation. r3 narrowly admits the static baked-card route; full r3 stdout contains no camera fallback diagnostic and root observed improved framing. No generic deformation relaxation was added.",
+    "limits": "No decoded mesh bounds or runtime matrices are printed in this receipt, so the individual contribution of invisible/local box corners cannot be measured from source alone. No claim that square aspect alone explains the empty region."
+  },
+  "bakedParticleBasis": {
+    "status": "APPLIED_R3_SOURCE_PROOF_BUILD_FOCUSED_AND_SCOPED_NATIVE_FRAMING_ACCEPTED",
+    "patch": {
+      "path": "TestOutput/resume-fo76-native-cli-20261112/camera-fit-baked-particle-delta-r1/baked-particle-framing.patch",
+      "sha256": "e23297d1c73d968649e5d1d14c7932bb29c2f5100d3196f124834a9877ab28ad"
+    },
+    "historicalPreparationNote": {
+      "path": "TestOutput/resume-fo76-native-cli-20261112/camera-fit-baked-particle-delta-r1/source-proof.json",
+      "sha256": "758818c4a25b01a942fcab33f3a16bc1ba89251d90e40a21671d87afffb080b6"
+    },
+    "historicalPreparationNoteStatus": "The proof note was written before root apply and retains its historical not-applied status; current application state is the r3 scope above.",
+    "proof": [
+      "Opposite generated corners have separation 2d and both lie in the existing submesh sphere of radius R. Triangle inequality gives 2d <= 2R, so every card half-diagonal d <= R.",
+      "Re-facing preserves d around each stored card center for any orthonormal right/up pair. Include one sphere per transformed center, not one unchanged cloud sphere.",
+      "Scale exactly matches direct shader uWorld[0].xyz under untransposed column-major upload: CPU (M11,M21,M31) length. Existing IncludeSphere projects the resulting world sphere.",
+      "Strict admission excludes every other known position-changing route; unknown leaf, live, SpeedTree and composed deformations retain the old whole-capture fallback."
+    ],
+    "sourceHashes": [
+      {
+        "path": "src/BethesdaMultitool/Core/Formats/Nif/Rendering/Particles/NifParticleSystemExtractor.cs",
+        "sha256": "e1fd95175e08cbf943e7ec0636f4efc7025223fca6c3a03362dd8399d163de24",
+        "lines": "281-397",
+        "finding": "Only this generated symmetric four-corner route populates IsParticleCloud; center/corner payload and blended leaf flags are preserved."
+      },
+      {
+        "path": "src/BethesdaMultitool/Core/Formats/Nif/Rendering/NifLocalBounds.cs",
+        "sha256": "6b4ebbd99090975d30114f2a1303461600a2f40440535cc6d8335b25a922814b",
+        "lines": "64-106",
+        "finding": "Generated particle vertices use AABB-midpoint plus maximum vertex distance as the existing local sphere."
+      },
+      {
+        "path": "src/BethesdaMultitool/Core/Formats/Nif/Rendering/D3D12/ReferenceMeshCache12.cs",
+        "sha256": "01a88303df83707b67f01da255ab34fda758a44c323746b492323a8bbf9450b1",
+        "lines": "2613-2633",
+        "finding": "ParticleCenters is extracted only for the known IsParticleCloud four-vertex/six-index shape; no new decode."
+      },
+      {
+        "path": "src/BethesdaMultitool/Core/Formats/Nif/Rendering/D3D12/CachedSubmesh12.cs",
+        "sha256": "c069d3b0ee15811c793482bc6f8c3746a61329bba7339004a28c8f4a469f735b",
+        "lines": "591-605",
+        "finding": "Existing center array ownership and null ordinary/SpeedTree semantics."
+      },
+      {
+        "path": "src/BethesdaMultitool/Core/Formats/Nif/Rendering/D3D12/ReferenceRenderer12.cs",
+        "sha256": "ac80d93e5eca06900a1a4925ce5e7979bfc802b57f6d579ac37c71c3ef34d279",
+        "lines": "396-397, 3549-3557, 6964-6988",
+        "finding": "Blended direct route retains placement matrix and orthonormal leaf basis; capture uses constructor basis."
+      },
+      {
+        "path": "src/BethesdaMultitool/Core/Formats/Nif/Rendering/Gpu/Shaders/Reference/reference.vert.hlsl",
+        "sha256": "7040579500a7b12d65f067df192a4ecf55bfd05e1b80f15a1a6e6cbba6937b36",
+        "lines": "5-9 and 231-245",
+        "finding": "Untransposed CPU matrix read column-major; leaf position is transformed center plus orthonormal right/up times corner offsets and first-column scale."
+      }
+    ],
+    "regression": {
+      "name": "BakedParticleCardBoundsContainRefacedCornersAtEveryStoredCenter",
+      "status": "INCLUDED_IN_ROOT_PASSED_FOCUSED_CLASS_BATCH",
+      "source": {
+        "path": "tests/BethesdaMultitool.Tests/CLI/WorldNativeCaptureTests.cs",
+        "sha256": "633a6295bb48371891b38ff19cb31e3fd63613a2301c6ae47af11aa6bb7c02dc"
+      },
+      "criterion": "Actual extractor/resolver cards at separated centers with different rotations/aspect ratios; oblique scaled placement; independently replay center/corner payload for four orthonormal bases; retain unchanged 10-percent frustum margin and depth enclosure. Require at least one re-faced point to escape placeholder world bounds, preserving a nontrivial regression.",
+      "executionEvidence": "WorldNativeCaptureTests is among the 12 recorded focused classes, exact source/binary scope bound; aggregate 222 passed, zero failed/skipped. Aggregate log does not print an individual result for this method."
+    },
+    "limits": "Bounds qualification covers only this current direct static baked-card route. It neither proves arbitrary animation/sway composition nor changes constructor leaf basis behavior, shader position semantics, geometry, water, margin or original-game parity."
+  }
+}

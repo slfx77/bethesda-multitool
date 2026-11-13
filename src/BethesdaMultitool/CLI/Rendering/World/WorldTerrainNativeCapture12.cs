@@ -167,6 +167,7 @@ internal sealed class WorldTerrainNativeCapture12 : IDisposable
         }
         var minimum = new Vector3(float.MaxValue);
         var maximum = new Vector3(float.MinValue);
+        var framing = new WorldCaptureBounds();
         var expectedQuadrants = 0;
         var requiredIds = new HashSet<uint>();
         foreach (var (cell, decoded) in visible)
@@ -174,7 +175,7 @@ internal sealed class WorldTerrainNativeCapture12 : IDisposable
             token.ThrowIfCancellationRequested();
             var cx = cell.GridX!.Value;
             var cy = cell.GridY!.Value;
-            WorldTerrainCaptureGeometry.IncludeBounds(cell, decoded, gridSize, ref minimum, ref maximum, token);
+            WorldTerrainCaptureGeometry.IncludeBounds(cell, decoded, gridSize, ref minimum, ref maximum, token, framing);
             for (var quadrant = 0; quadrant < 4; quadrant++)
             {
                 if (!LandQuadrants.IsHidden(decoded.HiddenQuadrants, quadrant)) { expectedQuadrants++; }
@@ -192,8 +193,8 @@ internal sealed class WorldTerrainNativeCapture12 : IDisposable
                 throw new InvalidDataException($"Required terrain LTEX 0x{id:X8} has no selected diffuse texture chain; no default substitution was captured.");
             }
         }
-        water?.IncludeBounds(ref minimum, ref maximum);
-        var camera = WorldTerrainCaptureCamera.Create(minimum, maximum);
+        water?.IncludeBounds(ref minimum, ref maximum, framing);
+        var camera = WorldTerrainCaptureCamera.Create(minimum, maximum, framing);
         var display = imageSpace.Resolve(sourceCells, camera.Center);
         token.ThrowIfCancellationRequested();
         if (Environment.GetEnvironmentVariable("FALLOUT_VIEWER_HDR") == "0")
@@ -216,12 +217,13 @@ internal sealed class WorldTerrainNativeCapture12 : IDisposable
         if (water is not null) { _water = new WorldWaterNativeCapture12(water); }
         _target = GpuOffscreenSceneTarget12.CreateRetained(_graphics.Gpu, imageSize, imageSize, target => _target = target);
         _target.TonemapSettings = display.Settings;
-        return Record(camera, minimum, maximum, cylinder, requiredIds, visible.Count, expectedQuadrants, imageSize, display,
+        return Record(camera, minimum, maximum, framing, cylinder, requiredIds, visible.Count, expectedQuadrants, imageSize, display,
             atmosphere, token);
     }
 
     /// <summary>Runs the existing terrain stream until every required texture and selected cell is ready, then fences readback.</summary>
-    private WorldTerrainCaptureResult Record(WorldTerrainCaptureCamera camera, Vector3 minimum, Vector3 maximum, VisibilityCylinder cylinder,
+    private WorldTerrainCaptureResult Record(WorldTerrainCaptureCamera camera, Vector3 minimum, Vector3 maximum,
+        WorldCaptureBounds framing, VisibilityCylinder cylinder,
         HashSet<uint> requiredIds, int expectedCells, int expectedQuadrants, int imageSize, WorldTerrainImageSpace display,
         WorldAtmosphereCaptureContext? atmosphere, CancellationToken token)
     {
@@ -249,9 +251,9 @@ internal sealed class WorldTerrainNativeCapture12 : IDisposable
                 // Packed per frame: the placed-object pass may refit the camera, whose eye is the shading camera.
                 BethesdaViewerFrameConstants12.Bind(commands, graphics.Recorder.FrameIndex, graphics.RingBuffer,
                     atmosphere?.Pack(display, camera.Eye));
-                if (_references?.PrepareFrame(graphics, ref minimum, ref maximum, token) == true)
+                if (_references?.PrepareFrame(graphics, ref minimum, ref maximum, framing, token) == true)
                 {
-                    camera = WorldTerrainCaptureCamera.Create(minimum, maximum);
+                    camera = WorldTerrainCaptureCamera.Create(minimum, maximum, framing);
                     readyFrames = 0;
                 }
                 _water?.Prepare(graphics, textures, camera.Eye, token);

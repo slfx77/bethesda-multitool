@@ -10,11 +10,12 @@ namespace BethesdaMultitool.CLI.Rendering.World;
 /// <param name="Size">Source-space extent before fitting.</param>
 internal sealed record WorldTerrainCaptureCamera(Matrix4x4 ViewProjection, Vector3 Eye, Vector3 Center, Vector3 Size)
 {
-    /// <summary>Fits every corner with a fixed margin; malformed or numerically unstable extents refuse capture.</summary>
+    /// <summary>Fits visible projected extrema with a fixed margin; world-box corners serve callers without geometry bounds.</summary>
     /// <param name="minimum">Smallest finite visible source coordinates.</param>
     /// <param name="maximum">Largest finite visible source coordinates.</param>
+    /// <param name="framing">Visible geometry projected before world-union bounds discard coordinate correlations.</param>
     /// <returns>The square-output camera, with near terrain mapping to greater depth values.</returns>
-    internal static WorldTerrainCaptureCamera Create(Vector3 minimum, Vector3 maximum)
+    internal static WorldTerrainCaptureCamera Create(Vector3 minimum, Vector3 maximum, WorldCaptureBounds? framing = null)
     {
         if (!Finite(minimum) || !Finite(maximum) || maximum.X <= minimum.X || maximum.Y <= minimum.Y || maximum.Z < minimum.Z)
         {
@@ -23,21 +24,27 @@ internal sealed record WorldTerrainCaptureCamera(Matrix4x4 ViewProjection, Vecto
         var size = maximum - minimum;
         var center = minimum + size * 0.5f;
         var radius = MathF.Max(size.Length() * 0.5f, 1f);
-        var eye = center + Vector3.Normalize(new Vector3(1, -1, 1.2f)) * (radius * 3f);
+        var eye = center + WorldCaptureBounds.EyeDirection * (radius * 3f);
         if (!Finite(center) || !Finite(eye) || !float.IsFinite(radius))
         {
             throw new ArgumentException("Terrain capture bounds exceed finite camera coordinates.");
         }
-        var view = Matrix4x4.CreateLookAt(eye, center, Vector3.UnitZ);
-        var projectedMin = new Vector3(float.MaxValue);
-        var projectedMax = new Vector3(float.MinValue);
-        for (var corner = 0; corner < 8; corner++)
+        var view = WorldCaptureBounds.CreateView(eye);
+        if (framing is null || framing.RequiresWorldBox)
         {
-            var point = new Vector3((corner & 1) == 0 ? minimum.X : maximum.X,
-                (corner & 2) == 0 ? minimum.Y : maximum.Y, (corner & 4) == 0 ? minimum.Z : maximum.Z);
-            var projected = Vector3.Transform(point, view);
-            projectedMin = Vector3.Min(projectedMin, projected);
-            projectedMax = Vector3.Max(projectedMax, projected);
+            framing = new WorldCaptureBounds();
+            for (var corner = 0; corner < 8; corner++)
+            {
+                framing.Include(new Vector3((corner & 1) == 0 ? minimum.X : maximum.X,
+                    (corner & 2) == 0 ? minimum.Y : maximum.Y, (corner & 4) == 0 ? minimum.Z : maximum.Z));
+            }
+        }
+        var projectedMin = framing.ProjectedMinimum + view.Translation;
+        var projectedMax = framing.ProjectedMaximum + view.Translation;
+        if (!Finite(projectedMin) || !Finite(projectedMax) || projectedMax.X < projectedMin.X ||
+            projectedMax.Y < projectedMin.Y || projectedMax.Z < projectedMin.Z)
+        {
+            throw new ArgumentException("Terrain capture requires finite, populated projected geometry bounds.");
         }
         var halfExtent = MathF.Max(projectedMax.X - projectedMin.X, projectedMax.Y - projectedMin.Y) * 0.55f;
         var midX = (projectedMin.X + projectedMax.X) * 0.5f;
