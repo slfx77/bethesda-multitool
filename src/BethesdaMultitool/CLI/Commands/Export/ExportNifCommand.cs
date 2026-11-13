@@ -59,7 +59,7 @@ internal static class ExportNifCommand
             if (!NifExportPathResolver.TryResolve(settings, out var resolvedSettings, out var error))
             {
                 AnsiConsole.MarkupLine("[red]Error:[/] {0}", Markup.Escape(error ?? "invalid export options"));
-                return Task.FromResult(0);
+                return Task.FromResult(1);
             }
 
             try

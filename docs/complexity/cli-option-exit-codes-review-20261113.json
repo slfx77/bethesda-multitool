@@ -1,0 +1,222 @@
+{
+  "schema": "bmt-scoped-callable-cost-v1",
+  "reviewDate": "2026-11-13",
+  "status": "SCOPED_FULL_BUILDS_AND_CLI_BEHAVIOR_QUALIFIED",
+  "scope": "CLI compatibility package 1: handled option/prerequisite failures propagate exit 1 through four command registrations and the shared NPC export pipeline. No export-loop, fidelity, cancellation or partial-batch policy redesign.",
+  "sourceContext": {
+    "package": "TestOutput/cli-option-errors-20261113",
+    "manifest": "TestOutput/cli-option-errors-20261113/manifest.json",
+    "manifestSha256": "94e3e220b559253046f85be92a5c114a0b7572a09d245b683b81438976d85248",
+    "patchSha256": "064740b3fb6ade8b8761c0357b6b4c463f34e9d1cec491d9725137af29e4d150",
+    "basis": "Integrated canonical files match the reviewed staged postimages and retained integrated-source identities. Full portable and Windows builds, focused tests and retained output identities were independently checked during finalization.",
+    "files": [
+      {
+        "path": "src/BethesdaMultitool/CLI/Commands/Export/ExportNifCommand.cs",
+        "beforeSha256": "25eb9fe9cfface2ef85c609d8541e2ae2fe47d333846b9587af1ee6a91cc5edb",
+        "reviewedSha256": "94f7eb518c0134393388d36db7b92197958071c82f940c3ccde6154f8717aa12"
+      },
+      {
+        "path": "src/BethesdaMultitool/CLI/Commands/Export/ExportNpcCommand.cs",
+        "beforeSha256": "578aa3a92adcfb4f5395c8b9c14d98c6224a2ae689daaec34257025973f422ad",
+        "reviewedSha256": "6bc735026185aa7470e85bad65fbda35df20ba5d8371c1733da6c8fa7385df36"
+      },
+      {
+        "path": "src/BethesdaMultitool/CLI/Commands/Export/ExportCreatureCommand.cs",
+        "beforeSha256": "cb15e29f936b0e7720d1c93e93e2755ae8c5a8f59b144529027adfa0c69e4e41",
+        "reviewedSha256": "7698027f99cc93d8bcf5114cf83e89cca63082ed617a0e50367b4233a0a85832"
+      },
+      {
+        "path": "src/BethesdaMultitool/CLI/Commands/Render/RenderNpcCommand.cs",
+        "beforeSha256": "1bceb33f1bd4521439f8eb68a59c042a436a6872fb65936f3da0109830211ecf",
+        "reviewedSha256": "aa138f313fcaf33f4a36dd793b74d233d6040701200da55252b0782ba681f043"
+      },
+      {
+        "path": "src/BethesdaMultitool/CLI/Rendering/Npc/NpcExportPipeline.cs",
+        "beforeSha256": "e385b3290cdcb78ee3c4f40c086d97336a160a1a33b9f4f7563165f78e637814",
+        "reviewedSha256": "056f8a0f66d94ba16675c1fe2df971827790e139a9f2abd38fc556af7ce910c6"
+      },
+      {
+        "path": "tests/BethesdaMultitool.Tests/CLI/ExportOptionExitCodeTests.cs",
+        "beforeSha256": null,
+        "reviewedSha256": "4baed05bfe75ed35312167e1c92daed81f9301ef1aeab1a498e09668f1657162"
+      }
+    ],
+    "integratedSourceIdentities": {
+      "path": "TestOutput/cli-compatibility-batch-20261113/integrated-source-identities.json",
+      "sha256": "7c2c058306e14910e833d42cfa9685e3fb815565c2ee95b5e3994988e6424845"
+    }
+  },
+  "defect": "Several handlers printed handled option or prerequisite errors and then completed a Task without an integer result, so invocation reported success. The NIF path resolver explicitly returned 0 on its error branch.",
+  "reviewedCallables": [
+    {
+      "callable": "ExportNifCommand.Create (registered action)",
+      "behavior": "A failed NifExportPathResolver.TryResolve returns Task.FromResult(1). Successful export and existing validator-failure result handling are unchanged.",
+      "time": "O(1) added result propagation; existing path validation and export costs are unchanged.",
+      "space": "O(1); no asynchronous state machine, new retained resource or collection.",
+      "risks": "This fixes handled path-option failures only. Existing exceptions and native/export work retain their prior policies."
+    },
+    {
+      "callable": "ExportNpcCommand.Create; RenderNpcCommand.Create (registered actions)",
+      "behavior": "Handled settings/filter failures and option conflicts return Task<int> with result 1. Both GLB routes return the integer from NpcExportPipeline.Run. The sprite route still calls NpcRenderPipeline.Run(settings, cancellationToken) and returns 0 after normal completion. Existing thrown validation errors remain exceptions.",
+      "time": "O(1) per changed return; existing settings/filter checks and processing are unchanged. Task.FromResult does not schedule background work.",
+      "space": "O(1) added result state; existing settings and buffers retain their owners.",
+      "cancellation": "The sprite route still forwards its incoming token. Export handlers and GLB work gain no new token support; existing synchronous exceptions are not swallowed. This is not cancellation qualification.",
+      "risks": "The pinned System.CommandLine 2.0.8 Task<int> SetAction overload compiled in both affected Full targets. All 37 focused export-option cases passed, confirming handled return codes and unchanged successful/help controls. Existing exceptions and partial-batch policy remain as documented."
+    },
+    {
+      "callable": "ExportCreatureCommand.Run (and its registration)",
+      "behavior": "Run returns int. Missing required mesh archive or ESM returns 1 before output creation; no creature records, no match and a completed batch return 0. The existing loops, catches and counters are unchanged.",
+      "time": "O(1) additional result handling; existing record scan, archive access and per-creature export dominate unchanged.",
+      "space": "No new buffer or ownership; existing scoped readers/resolvers and selected records are unchanged.",
+      "risks": "Per-item failures still belong to the existing partial-batch policy. A completed batch can return 0 despite failed items; no new all-failed or single-item rule is introduced."
+    },
+    {
+      "callable": "NpcExportPipeline.Run (two callers, both changed in this package)",
+      "behavior": "Failed ValidateInputPaths or a null ESM load returns 1. No actors/no matching selection and completion return 0. Geometry construction, validators, output naming, diagnostics and per-item processing are unchanged.",
+      "time": "O(1) additional result propagation. No extra traversal, IO or retry. Existing whole-ESM loading and export-loop costs remain.",
+      "space": "Existing ESM bytes, selection lists, archive and texture resolver ownership are unchanged; scoped disposal remains in the original control flow.",
+      "risks": "The existing output-directory creation precedes ESM content loading. Therefore malformed ESM failure may leave an empty output directory; the no-output assertions apply to tested option/path prerequisites, not every failure. Per-item GLB failures continue to yield completed-batch exit 0, including one selected actor."
+    },
+    {
+      "callable": "ExportOptionExitCodeTests (37 synthetic cases, fixture helpers and Invoke)",
+      "behavior": "Exercises real registered handlers with 25 invalid option/prerequisite cases, four help cases, six valid empty/no-match controls, one thrown-error control and one valid NIF path-resolution control. Invalid cases assert exit 1, the corresponding error and no output directory; valid empty/no-match controls allow an empty directory but no generated files.",
+      "time": "Small fixed synthetic inputs; no native rendering, corpus indexing or validator subprocess. No large data set is introduced.",
+      "space": "Small test-owned files and captured console output only.",
+      "lifetime": "Each test owns a unique TempDirectory and disposes it after its awaited invocation. Existing GlobalAnsiConsoleGroup serializes process-wide console use; the existing invoker restores console state in finally and receives the test cancellation token.",
+      "risks": "These tests do not validate actual GLB content, successful native rendering or per-item batch failure policy. The thrown portrait-error control deliberately bypasses default exception normalization through the existing harness."
+    }
+  ],
+  "independentReview": {
+    "reviewer": "foundation subagent awe_quality_batch",
+    "result": "No actionable source-level defect found in the six staged paths.",
+    "checks": [
+      "All changed action branches consistently return Task<int>.",
+      "Both NpcExportPipeline.Run callers propagate the result.",
+      "Existing synchronous exceptions and sprite cancellation forwarding remain intact.",
+      "Prerequisite checks still precede the tested output creation paths.",
+      "Help/no-match controls preserve existing successful results; per-item batch behavior is explicitly unchanged."
+    ],
+    "execution": "The reviewer performed source review, read retained execution receipts and verified hashes/results. Root ran the qualified workload; this reviewer launched no build, test, SDK, WSL, GUI or native process."
+  },
+  "acceptanceStillRequired": [],
+  "qualification": {
+    "state": "SCOPED_FULL_BUILDS_AND_FOCUSED_BEHAVIOR_PASSED",
+    "portable": {
+      "result": "Passed",
+      "host": "Windows",
+      "framework": "net10.0",
+      "profile": "Full",
+      "exitCode": 0,
+      "wrapperSeconds": 768.1258147,
+      "msbuildSeconds": 764.57,
+      "warnings": 15095,
+      "errors": 0,
+      "msb3026": 0,
+      "finished": "2026-11-13T13:00:43.1653837-06:00",
+      "commandScript": {
+        "path": "TestOutput/cli-compatibility-batch-20261113/build-portable.ps1",
+        "sha256": "96b47814c83ca0edbd51bf8b0397d8b98627ed850d5a5c3e9940d21aedd28fe9"
+      },
+      "receipt": {
+        "path": "TestOutput/cli-compatibility-batch-20261113/portable-r1/result.json",
+        "sha256": "12c729eff48a4fc4fdd5d4c38d695f616f2f9a0e3836b122e23d83e7f6767575"
+      },
+      "buildLog": {
+        "path": "TestOutput/cli-compatibility-batch-20261113/portable-r1/build-msbuild.log",
+        "sha256": "0d852f8e92173d4ec60273a5ec815de4be00b0c833be68b1785208110c79ac3d"
+      },
+      "binaryIdentities": {
+        "path": "TestOutput/cli-compatibility-batch-20261113/portable-r1/binary-identities.json",
+        "sha256": "f2aab14633f385c48a129879a10df8563e74bb9829e682b54d81b29891637bfe"
+      },
+      "scope": "Windows-host compilation of the portable target; not Linux source compilation."
+    },
+    "windows": {
+      "result": "Passed",
+      "host": "Windows",
+      "framework": "net10.0-windows10.0.19041.0",
+      "runtimeIdentifier": "win-x64",
+      "profile": "Full",
+      "exitCode": 0,
+      "wrapperSeconds": 645.624336,
+      "msbuildSeconds": 642.07,
+      "warnings": 7576,
+      "errors": 0,
+      "msb3026": 0,
+      "finished": "2026-11-13T13:12:49.0591923-06:00",
+      "commandScript": {
+        "path": "TestOutput/cli-compatibility-batch-20261113/build-windows.ps1",
+        "sha256": "195ed10190e53e11090421bfec8be72a96bfe81669364d3f57349419f1bb06a0"
+      },
+      "receipt": {
+        "path": "TestOutput/cli-compatibility-batch-20261113/windows-r1/result.json",
+        "sha256": "d503e1bcd53ca5d01ecc12119c516a9b4fd3c38e0d11df972fe7a3374effe587"
+      },
+      "buildLog": {
+        "path": "TestOutput/cli-compatibility-batch-20261113/windows-r1/build-msbuild.log",
+        "sha256": "aaa3f160dbe3f150a0d253f9a1aff04ef1c24396a346a03c9e39619175da777b"
+      },
+      "binaryIdentities": {
+        "path": "TestOutput/cli-compatibility-batch-20261113/windows-r1/binary-identities.json",
+        "sha256": "23562f8b5c87d14d52687cb34d0a6084e7a21679a1dc9f51c048b68cc9950e52"
+      }
+    },
+    "focusedTests": {
+      "result": "Passed",
+      "total": 210,
+      "passed": 210,
+      "failed": 0,
+      "skipped": 0,
+      "classCount": 8,
+      "runnerSeconds": 11.823,
+      "wrapperSeconds": 15.8829445,
+      "finished": "2026-11-13T13:01:53.1616353-06:00",
+      "classes": {
+        "BethesdaMultitool.Tests.CLI.ExportOptionExitCodeTests": 37,
+        "BethesdaMultitool.Tests.CLI.Shared.CliHelpersAnalysisInputTests": 18,
+        "BethesdaMultitool.Tests.CLI.ClassicWorldNativeCaptureCommandTests": 94,
+        "BethesdaMultitool.Tests.CLI.Commands.Analysis.ShowCommandOptionTests": 5,
+        "BethesdaMultitool.Tests.CLI.Show.ShowMarkupSafetyTests": 28,
+        "BethesdaMultitool.Tests.Core.AssetBrowse.ExploreSourcePlannerTests": 18,
+        "BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Export.NifExportPathResolverTests": 4,
+        "BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Npc.NpcExportCommandSupportTests": 6
+      },
+      "commandScript": {
+        "path": "TestOutput/cli-compatibility-batch-20261113/test-focused.ps1",
+        "sha256": "9c5c58bf4689406b44244a299325990dfa8ca44f18a55a96cb9614abbcb6868a"
+      },
+      "receipt": {
+        "path": "TestOutput/cli-compatibility-batch-20261113/synthetic/result.json",
+        "sha256": "4381aecf7d1d0764909bfccc0d6a165eabedb6526f10f296d6fdfb562f545c30"
+      },
+      "trx": {
+        "path": "TestOutput/cli-compatibility-batch-20261113/synthetic/tests.trx",
+        "sha256": "79d6ecfeaaaa868d8d01bd3c1bb126de9e1d129c590fd7b4eaa72ac6ec3ec6d7"
+      },
+      "consoleLog": {
+        "path": "TestOutput/cli-compatibility-batch-20261113/synthetic/console.log",
+        "sha256": "20b1ef91b7426c31d13567f28c00bfc892117d73aef2be048b3febee5f0326b6"
+      },
+      "stderrLog": {
+        "path": "TestOutput/cli-compatibility-batch-20261113/synthetic/errors.log",
+        "sha256": "d5727542a156322456f3544e209989464faf032f5ecec65cb0ecfd13a417ede5"
+      },
+      "stderrDisposition": "Expected refusal diagnostics from existing negative native/portable-capture selection cases. All 210 TRX outcomes are Passed. Retail CLI stderr was separately empty."
+    },
+    "verification": "Read retained result/log/TRX/output files and checked all 13 source hashes plus recorded portable/Windows binary identities against current files. No new build, test or runtime measurement was performed during review finalization.",
+    "scopeLimits": "The passing Full builds are not warning-free diagnostic closure. No comprehensive GUI acceptance, Linux source-build acceptance, rendering/export fidelity, release or milestone closure is inferred.",
+    "changedBehaviorTests": {
+      "class": "BethesdaMultitool.Tests.CLI.ExportOptionExitCodeTests",
+      "passed": 37,
+      "failed": 0,
+      "skipped": 0
+    },
+    "preservedLimitation": "Per-item GLB failures retain completed-batch exit 0, including one selected actor or an all-failed completed batch. This package fixes handled option/prerequisite exits and does not change that policy."
+  },
+  "remainingQualificationOutsideScope": [
+    "Comprehensive GUI workflow acceptance and rendered-scene fidelity remain separate obligations.",
+    "Linux source-build and applicable Linux behavior acceptance are not established by this Windows-host batch.",
+    "Repository-wide Full diagnostic, documentation, licensing, performance and final release qualification remain open wherever the authoritative checklist still requires them."
+  ]
+}
+

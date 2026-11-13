@@ -76,14 +76,13 @@ internal static class ExportCreatureCommand
             var outputDir = parseResult.GetValue(outputOption)!;
             var creatureFilters = parseResult.GetValue(creatureOption);
 
-            Run(meshesBsaPath, extraMeshesBsa, esmPath, texturesBsa, outputDir, creatureFilters);
-            return Task.CompletedTask;
+            return Task.FromResult(Run(meshesBsaPath, extraMeshesBsa, esmPath, texturesBsa, outputDir, creatureFilters));
         });
 
         return command;
     }
 
-    private static void Run(
+    private static int Run(
         string meshesBsaPath,
         string[]? extraMeshesBsa,
         string esmPath,
@@ -94,13 +93,13 @@ internal static class ExportCreatureCommand
         if (!File.Exists(meshesBsaPath))
         {
             AnsiConsole.MarkupLine("[red]Error:[/] Meshes BSA not found: {0}", Markup.Escape(meshesBsaPath));
-            return;
+            return 1;
         }
 
         if (!File.Exists(esmPath))
         {
             AnsiConsole.MarkupLine("[red]Error:[/] ESM file not found: {0}", Markup.Escape(esmPath));
-            return;
+            return 1;
         }
 
         // Auto-discover texture BSAs from meshes BSA directory if not specified
@@ -122,7 +121,7 @@ internal static class ExportCreatureCommand
         if (creatures.Count == 0)
         {
             AnsiConsole.MarkupLine("[yellow]No creature records found in ESM.[/]");
-            return;
+            return 0;
         }
 
         AnsiConsole.MarkupLine("Found [cyan]{0}[/] creature records", creatures.Count);
@@ -132,7 +131,7 @@ internal static class ExportCreatureCommand
         if (targetCreatures.Count == 0)
         {
             AnsiConsole.MarkupLine("[yellow]No matching creatures found for the given filter(s).[/]");
-            return;
+            return 0;
         }
 
         Directory.CreateDirectory(outputDir);
@@ -287,6 +286,7 @@ internal static class ExportCreatureCommand
             failed,
             validated,
             notValidated);
+        return 0;
     }
 
     private static List<KeyValuePair<uint, CreatureScanEntry>> FilterCreatures(

@@ -168,14 +168,13 @@ internal static class ExportNpcCommand
                     out var error))
             {
                 AnsiConsole.MarkupLine("[red]Error:[/] {0}", Markup.Escape(error ?? "invalid export options"));
-                return Task.CompletedTask;
+                return Task.FromResult(1);
             }
 
             settings!.NoTextures = parseResult.GetValue(noTexturesOption);
             settings.DiagnoseNormals = parseResult.GetValue(diagnoseNormalsOption);
             settings.NoHair = parseResult.GetValue(noHairOption);
-            NpcExportPipeline.Run(settings);
-            return Task.CompletedTask;
+            return Task.FromResult(NpcExportPipeline.Run(settings));
         });
 
         return command;
