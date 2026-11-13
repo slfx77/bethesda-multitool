@@ -755,9 +755,11 @@ internal static class NifGeometryExtractor
                 // the lookup match the swap table's pre-normalized keys regardless of the NIF's baked
                 // casing/absolute-build-path form. Covers both the shader-declared MaterialPath and
                 // the raw-.bgsm-in-diffuse fallback, since both merge into this one local.
+                string? originalSwapMaterialPath = null;
                 if (materialPath is not null && materialSwaps is not null &&
                     materialSwaps.TryGetValue(NifTexturePathUtility.Normalize(materialPath), out var swapped))
                 {
+                    originalSwapMaterialPath = materialPath;
                     materialPath = swapped;
                 }
 
@@ -816,6 +818,17 @@ internal static class NifGeometryExtractor
                 }
 
                 var resolvedMaterial = materialPath is not null ? textureResolver?.TryGetMaterial(materialPath) : null;
+                // FO76 swaps that resolve to no material must retain the original whole BGSM/BGEM state,
+                // not just its later diffuse lookup. Null is the resolver's existing absent/unparseable
+                // result; exceptions and cancellation still propagate. FO4 precedence and CE2 .mat stay separate.
+                if (resolvedMaterial is null && textureResolver is not null && nif.BsVersion == 155 &&
+                    originalSwapMaterialPath is not null &&
+                    (originalSwapMaterialPath.EndsWith(".bgsm", StringComparison.OrdinalIgnoreCase) ||
+                     originalSwapMaterialPath.EndsWith(".bgem", StringComparison.OrdinalIgnoreCase)))
+                {
+                    materialPath = originalSwapMaterialPath;
+                    resolvedMaterial = textureResolver.TryGetMaterial(materialPath);
+                }
                 if (fallout4Facts is not null && resolvedMaterial is not { IsEffect: true })
                 {
                     // FO4-MATERIALS rules R2 to R6 and R11 (Fallout4MaterialPrecedence): the material file's WHOLE

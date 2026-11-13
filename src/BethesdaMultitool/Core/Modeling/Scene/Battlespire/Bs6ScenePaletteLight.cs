@@ -183,7 +183,7 @@ internal static class Bs6ScenePaletteLight
     public static ulong PlacementInstance(int ordinal)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(ordinal);
-        return (PlacementCategory << 56) | (ulong)ordinal;
+        return (PlacementCategory << 56) | (uint)ordinal;
     }
 
     /// <summary>The name a lit read gives an OBJD's placement node (<see cref="WorldScenePlacementName" />, ordinal 0).</summary>

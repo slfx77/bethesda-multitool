@@ -1,6 +1,13 @@
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.Misc;
+using BethesdaMultitool.Core.Formats.Esm.Models;
+using BethesdaMultitool.Core.Formats.Esm.Parsing.Handlers;
+using BethesdaMultitool.Core.Formats.Esm.Parsing;
+using BethesdaMultitool.Core.Formats.Esm.Records;
+using BethesdaMultitool.Core.Formats.Esm.Runtime;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Textures;
+using BethesdaMultitool.Core.Games;
 using Xunit;
+using static BethesdaMultitool.Tests.Helpers.EsmTestRecordBuilder;
 
 namespace BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Textures;
 
@@ -113,5 +120,99 @@ public sealed class MaterialSwapTests
         Assert.Equal("materials\\architecture\\buildings\\x.bgsm", fromNifShader);
         Assert.Equal(fromNifShader, fromMswpEntry);
         Assert.Equal(fromNifShader, fromPrefixedEntry);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("01")]
+    [InlineData("_decal")]
+    [InlineData("decal_8bit")]
+    public void ParseMaterialSwaps_ExpandsCapturedForestPairWithFiniteSameSuffix(string suffix)
+    {
+        // Synthetic BNAM/SNAM bytes reproduce the original SeventySix.esm MSWP 002568AD pair.
+        var record = ParseMaterialSwaps(
+            (@"Landscape\Ground\TEMP_GroundTexture01*.bgsm", @"Landscape\Ground\ForestGrass01*.BGSM"));
+
+        Assert.Equal(13, record.Swaps.Count);
+        Assert.Equal($@"materials\landscape\ground\forestgrass01{suffix}.bgsm",
+            record.Swaps[$@"materials\landscape\ground\temp_groundtexture01{suffix}.bgsm"]);
+        Assert.False(record.Swaps.ContainsKey(@"materials\landscape\ground\temp_groundtexture0103.bgsm"));
+        Assert.False(record.Swaps.ContainsKey(@"materials\landscape\ground\temp_groundtexture01*.bgsm"));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ParseMaterialSwaps_LaterConcretePairWinsExpandedCollision(bool wildcardLast)
+    {
+        var wildcard = (From: @"Landscape\Ground\TEMP_GroundTexture01*.bgsm",
+            To: @"Landscape\Ground\ForestGrass01*.BGSM");
+        var exact = (From: @"Landscape\Ground\TEMP_GroundTexture01_decal.bgsm",
+            To: @"Landscape\Ground\DirtGravel01Decal.BGSM");
+        var record = wildcardLast ? ParseMaterialSwaps(exact, wildcard) : ParseMaterialSwaps(wildcard, exact);
+
+        Assert.Equal(13, record.Swaps.Count);
+        Assert.Equal(wildcardLast
+                ? @"materials\landscape\ground\forestgrass01_decal.bgsm"
+                : @"materials\landscape\ground\dirtgravel01decal.bgsm",
+            record.Swaps[@"materials\landscape\ground\temp_groundtexture01_decal.bgsm"]);
+        Assert.Equal(@"materials\landscape\ground\forestgrass01.bgsm",
+            record.Swaps[@"materials\landscape\ground\temp_groundtexture01.bgsm"]);
+    }
+
+    [Fact]
+    public void ParseMaterialSwaps_ExpandsOnlyFirstStarInEachPath()
+    {
+        var record = ParseMaterialSwaps((@"Landscape\Ground\TEMP*_*.bgsm", @"Landscape\Ground\Forest*_*.bgsm"));
+
+        Assert.Equal(13, record.Swaps.Count);
+        Assert.Equal(@"materials\landscape\ground\forest_*.bgsm",
+            record.Swaps[@"materials\landscape\ground\temp_*.bgsm"]);
+        Assert.Equal(@"materials\landscape\ground\forest01_*.bgsm",
+            record.Swaps[@"materials\landscape\ground\temp01_*.bgsm"]);
+        Assert.False(record.Swaps.ContainsKey(@"materials\landscape\ground\temp_01.bgsm"));
+    }
+
+    [Fact]
+    public void ParseMaterialSwaps_StarredSourceCanUseOneLiteralTarget()
+    {
+        var record = ParseMaterialSwaps((@"Landscape\Ground\TEMP*.bgsm", @"Landscape\Ground\Forest.bgsm"));
+
+        Assert.Equal(13, record.Swaps.Count);
+        Assert.All(record.Swaps.Values, target => Assert.Equal(@"materials\landscape\ground\forest.bgsm", target));
+    }
+
+    [Fact]
+    public void ParseMaterialSwaps_UnstarredSourceKeepsLiteralReplacementAndLaterOverwrite()
+    {
+        var record = ParseMaterialSwaps(
+            (@"Landscape\Ground\TEMP.bgsm", @"Landscape\Ground\Old.bgsm"),
+            (@"landscape/ground/temp.BGSM", @"Landscape\Ground\Forest*.bgsm"));
+
+        var pair = Assert.Single(record.Swaps);
+        Assert.Equal(@"materials\landscape\ground\temp.bgsm", pair.Key);
+        Assert.Equal(@"materials\landscape\ground\forest*.bgsm", pair.Value);
+    }
+
+    /// <summary>Runs synthetic MSWP subrecords through the production record handler.</summary>
+    private static MaterialSwapRecord ParseMaterialSwaps(params (string From, string To)[] pairs)
+    {
+        const uint formId = 0x002568AD;
+        var fields = new List<(string sig, byte[] data)>
+        {
+            ("EDID", NullTermString("SyntheticForestMaterialSwap"))
+        };
+        foreach (var pair in pairs)
+        {
+            fields.Add(("BNAM", NullTermString(pair.From)));
+            fields.Add(("SNAM", NullTermString(pair.To)));
+        }
+
+        var bytes = BuildRecordBytes(formId, "MSWP", false, fields.ToArray());
+        var record = new DetectedMainRecord("MSWP", (uint)(bytes.Length - 24), 0, formId, 0, false);
+        var context = new RecordParserContext(
+            new EsmRecordScanResult { Game = BethesdaGame.Fallout76, MainRecords = [record] },
+            null, new ByteArrayMemoryAccessor(bytes), bytes.Length, null);
+        return Assert.Single(new TerrainTextureRecordHandler(context).ParseMaterialSwaps());
     }
 }

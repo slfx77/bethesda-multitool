@@ -1,0 +1,465 @@
+{
+  "schema": "bmt-scoped-callable-cost-v1",
+  "reviewDate": "2026-11-13",
+  "status": "SCOPED_SIX_PATH_QUALIFICATION_PASSED_NOT_FULL_MATERIAL_OR_GAME_PARITY",
+  "scope": "One integration batch: exact-equivalent BS6 placement packing, handled native CLI InvalidData failures, finite MSWP pair expansion, and target-missing complete-material fallback. Independent source review plus Foundation-run scoped build/test/native qualification recorded below; no full-game parity claim.",
+  "sourceContext": {
+    "baseHead": "38a4db39ce45197fe461cdec25cb17718ccaaff9",
+    "shared": "db0501cefdc127c5fa5891d07f0e6aca595970ef",
+    "files": [
+      {
+        "path": "src/BethesdaMultitool/Core/Modeling/Scene/Battlespire/Bs6ScenePaletteLight.cs",
+        "beforeSha256": "b39702a2044a768558644251c10dbc2c1e2babe296fe990eb0ddde77798bd6c8",
+        "reviewedSha256": "123d39f54ec8f26b30b1936d9745526bcd880af8db32f613937b2351703823bc",
+        "payload": "TestOutput/quality-20261112/BS6-PLACEMENT-UNSIGNED/package/src/BethesdaMultitool/Core/Modeling/Scene/Battlespire/Bs6ScenePaletteLight.cs",
+        "historicalStagedPayloadSha256": "123d39f54ec8f26b30b1936d9745526bcd880af8db32f613937b2351703823bc",
+        "historicalStagedPayloadMatchesReviewedSource": true
+      },
+      {
+        "path": "src/BethesdaMultitool/CLI/Commands/Render/NativeModelCaptureCommand.cs",
+        "beforeSha256": "a1615cb620fa4cf77c9953ffd749914d4ba72e824ba556d306adc5932cb7c772",
+        "reviewedSha256": "9d65cf17ed760b01b7b6de5c766d792829ece39d6a6c9c8cf79fb66bf2ed69b0",
+        "payload": "TestOutput/quality-20261112/NATIVE-MODEL-INVALID-DATA/package/src/BethesdaMultitool/CLI/Commands/Render/NativeModelCaptureCommand.cs",
+        "historicalStagedPayloadSha256": "9d65cf17ed760b01b7b6de5c766d792829ece39d6a6c9c8cf79fb66bf2ed69b0",
+        "historicalStagedPayloadMatchesReviewedSource": true
+      },
+      {
+        "path": "src/BethesdaMultitool/Core/Formats/Esm/Parsing/Handlers/TerrainTextureRecordHandler.cs",
+        "beforeSha256": "fba42903e0f86568653b0ef3ebda77e5b8a9c3130311635a5c2edf67b6123dd1",
+        "reviewedSha256": "b63c6c4878cb41e670f8e703e8737d4dc4a616b1ac7181a42b57101e57f039e3",
+        "payload": "TestOutput/fo76-material-wildcard-20261112/package/files/src/BethesdaMultitool/Core/Formats/Esm/Parsing/Handlers/TerrainTextureRecordHandler.cs",
+        "historicalStagedPayloadSha256": "b63c6c4878cb41e670f8e703e8737d4dc4a616b1ac7181a42b57101e57f039e3",
+        "historicalStagedPayloadMatchesReviewedSource": true
+      },
+      {
+        "path": "tests/BethesdaMultitool.Tests/Core/Formats/Nif/Rendering/Textures/MaterialSwapTests.cs",
+        "beforeSha256": "b87b05cd335d68950fa6f42032eeedb737d141ff84bf77a8aa97855b522708d0",
+        "reviewedSha256": "a4914320e4a8a52ab3180229b8a96d00126d6ade85c8b9c9e0c6e59665d453fb",
+        "payload": "TestOutput/fo76-material-wildcard-20261112/package/files/tests/BethesdaMultitool.Tests/Core/Formats/Nif/Rendering/Textures/MaterialSwapTests.cs",
+        "historicalStagedPayloadSha256": "a4914320e4a8a52ab3180229b8a96d00126d6ade85c8b9c9e0c6e59665d453fb",
+        "historicalStagedPayloadMatchesReviewedSource": true
+      },
+      {
+        "path": "src/BethesdaMultitool/Core/Formats/Nif/Rendering/NifGeometryExtractor.cs",
+        "beforeSha256": "2ab8d2abf89d3deef8b99bac9a42156d9b6e1d4921660c6eafc1e9dcbb2bba46",
+        "reviewedSha256": "f7b57920f49ebf61dc528ac4626be5bad7181de64050cd7383d8b204d24112e1",
+        "payload": "TestOutput/fo76-material-wildcard-20261112/package/fallback-r1/files/src/BethesdaMultitool/Core/Formats/Nif/Rendering/NifGeometryExtractor.cs",
+        "historicalStagedPayloadSha256": "f7b57920f49ebf61dc528ac4626be5bad7181de64050cd7383d8b204d24112e1",
+        "historicalStagedPayloadMatchesReviewedSource": true
+      },
+      {
+        "path": "tests/BethesdaMultitool.Tests/Core/Formats/Nif/Rendering/Textures/Fallout76MaterialSwapFallbackTests.cs",
+        "beforeSha256": null,
+        "reviewedSha256": "cbf91f1bb12c8fbebc842fdd841593e7a4b04f35ab0ed83b772c8a2735773977",
+        "payload": "TestOutput/fo76-material-wildcard-20261112/package/fallback-r1/files/tests/BethesdaMultitool.Tests/Core/Formats/Nif/Rendering/Textures/Fallout76MaterialSwapFallbackTests.cs",
+        "historicalStagedPayloadSha256": "a69a8c174ac06b167f0e3f94741ecd0719b709e20e0cddcd218dc471a17c8d34",
+        "historicalStagedPayloadMatchesReviewedSource": false,
+        "stagingNote": "Historical fallback-r1 payload predates the root correction adding glowmap: original to the fixture. Canonical reviewed source and applied-scope-r2 are authoritative for the next test run; no assertions or production behavior changed in that correction."
+      }
+    ],
+    "applicationState": "All six canonical owned source files match the r3 portable/test scope and this source review. Windows r2 and native-material-r1 qualify the same production source. The historical fallback-r1 test payload differs only by the explicit glowmap fixture flag. The reviewer changed only this staged report; root owns the pending source/document commit.",
+    "appliedScope": {
+      "path": "TestOutput/fo76-material-wildcard-20261112/applied-scope-r3.json",
+      "sha256": "8824caaf170992eabeedb0622379169eacfef15f7628601f2449f7e177e274a2"
+    },
+    "windowsBuildScope": {
+      "path": "TestOutput/fo76-material-wildcard-20261112/applied-scope-r2.json",
+      "sha256": "8824caaf170992eabeedb0622379169eacfef15f7628601f2449f7e177e274a2"
+    },
+    "nativeCaptureScope": {
+      "path": "TestOutput/fo76-material-wildcard-20261112/native-source-scope-r2.json",
+      "sha256": "7498b38ce80b358de6146d9435e928c9c96d80ddbc5603ef4c489866d74dfaa0"
+    }
+  },
+  "callables": [
+    {
+      "path": "src/BethesdaMultitool/Core/Modeling/Scene/Battlespire/Bs6ScenePaletteLight.cs",
+      "name": "PlacementInstance(int ordinal)",
+      "change": "Cast the already nonnegative ordinal to uint before combining it with the ulong category bits.",
+      "contract": "ThrowIfNegative still precedes conversion. For every admitted ordinal 0..int.MaxValue, uint then ulong promotion equals the old direct ulong conversion. Category 11 occupies bits 56..63 and admitted ordinal occupies only low 31 bits; checked/unchecked results are unchanged. Removes syntactic CS0675 sign-extension warning, not a demonstrated rendered-light or ID error.",
+      "cost": "O(1) time, zero allocation on success; unchanged ArgumentOutOfRangeException allocation for negative input.",
+      "lifetimeAndCancellation": "No resource, cache, async or cancellation ownership."
+    },
+    {
+      "path": "src/BethesdaMultitool/CLI/Commands/Render/NativeModelCaptureCommand.cs",
+      "name": "Create command action exception filter",
+      "change": "Include InvalidDataException in the existing ordinary data/input failure filter.",
+      "contract": "Newly handled data failures return 1 with the existing localized failure prefix. Earlier OperationCanceledException -> 130 and NotSupportedException -> 2 remain. Success and other uncaught exception classes are unchanged.",
+      "cost": "One extra type pattern on exceptional completion, O(1); existing message formatting/output O(message length). No new success-path allocation or state.",
+      "lifetimeAndCancellation": "RunAsync using-scope disposes AssetBrowseSession on propagation. Exact missing selection precedes native graphics/preparation/save. No cleanup owner moved or catch-all introduced."
+    },
+    {
+      "path": "src/BethesdaMultitool/Core/Formats/Esm/Parsing/Handlers/TerrainTextureRecordHandler.cs",
+      "name": "ParseMaterialSwapFromAccessor / AddMaterialSwapPair / MaterialSwapSuffixes",
+      "change": "Normalize the pair, expand only the first source star and matching first target star over 13 fixed suffixes, and store concrete exact keys with later-pair overwrite. Unstarred source retains literal replacement behavior.",
+      "contract": "The finite set is empty, 01, 01decal, 02, _2sided, _8bit, alpha, alpha_2sided, _decal, decal, decal_8bit, noalpha, wet. Remaining stars stay literal. Decode-time exact lookup and sorted variant-key construction remain unchanged.",
+      "cost": "For fixed S=13 and path length L, O(S*L) normalization/expansion/hash character work per starred pair with normal dictionary indexing; not a worst-case hash-collision guarantee. Up to S retained concrete entries per pair before overwrites, plus temporary substring/concatenation strings. Literal target is reused. No regex, recursive search, archive enumeration or new global cache.",
+      "lifetimeAndCancellation": "Dictionary is owned by the returned MaterialSwapRecord; static suffix array has process lifetime. No token was added to this synchronous parser and the fixed loop has no inner cancellation check. Existing caller cancellation remains; record count/path length are not newly capped.",
+      "downstreamCost": "An expanded dictionary can increase the existing AlternateTextureSet.Create sorted-key pass to O(K log K) comparisons plus total key/value character hashing and O(K) ordering storage. This patch does not change that algorithm or key ownership."
+    },
+    {
+      "path": "src/BethesdaMultitool/Core/Formats/Nif/Rendering/NifGeometryExtractor.cs",
+      "name": "Extract: material-swap selection and external-material resolution",
+      "change": "Retain the original swapped material path; when target resolution returns null, restore and resolve the original before FO76 material-state extraction.",
+      "contract": "Requires resolver, BsVersion 155, a matched swap, and original .bgsm/.bgem path. Successful target remains selected. Applies to exact and expanded FO76 pairs. FO4 and Starfield gates remain unchanged. Null includes missing/unparseable material and selected-source ambiguity; no new exception suppression. If original also returns null, the existing ordinary unresolved-material path continues.",
+      "cost": "O(1) extra local references/branches per extracted submesh; extension checks read a fixed suffix. At most one extra TryGetMaterial call per eligible null target. Actual read/parse/probe cost remains with the existing resolver and can include archive I/O/decompression; this change adds no cap or parallel read. No loop over candidates or second full geometry extraction.",
+      "lifetimeAndCancellation": "Original string is referenced, not cloned. Parsed material and any successful read caching remain owned by NifTextureResolver. Selected-source reads retain freshness checks and receipts; ordinary source sets retain their existing path cache including nulls. No new cache/lifetime/disposal owner. Throws and cancellation propagate unchanged; the synchronous resolver has no new cancellation point.",
+      "stateCoverage": "Restores original material path and object together, so alpha/test/blend/two-sided values and diffuse/normal/specular/glow/emission use the original complete material rather than a later diffuse-only fallback."
+    },
+    {
+      "path": "tests/BethesdaMultitool.Tests/Core/Formats/Nif/Rendering/Textures/MaterialSwapTests.cs",
+      "name": "New parser cases and ParseMaterialSwaps fixture helper",
+      "change": "Exercise production record parsing with synthetic MSWP BNAM/SNAM subrecords: empty/suffixed/decal mappings, forbidden suffix, first-star-only, both collision orders, literal target and literal unstarred-source semantics.",
+      "cost": "Bounded test-case byte lists/record arrays and small dictionaries; no retail archives, graphics, external process or new shared test fixture owner.",
+      "lifetimeAndCancellation": "Uses existing EsmTestRecordBuilder, ByteArrayMemoryAccessor and parser context. Does not introduce blocking waits or asynchronous work."
+    },
+    {
+      "path": "tests/BethesdaMultitool.Tests/Core/Formats/Nif/Rendering/Textures/Fallout76MaterialSwapFallbackTests.cs",
+      "name": "Five fallback cases; Extract / MaterialBytes / MaterialSource test helpers",
+      "change": "Existing independent BS155/v22 field-written fixtures feed real NifParser, NifGeometryExtractor and NifTextureResolver. Non-default original versus target values distinguish whole-state fallback, successful replacement, absent/malformed target and exact propagation of InvalidDataException/OperationCanceledException.",
+      "cost": "Each case creates one small NIF, one or two material byte arrays, a dictionary and one resolver; bounded fixtures only. No retail archive, pixel decoding, renderer, external process or new framework.",
+      "lifetimeAndCancellation": "Each test owns and disposes its resolver; MaterialSource holds test-owned byte arrays and has no OS resources. Injected exceptions are returned by the existing raw-source seam and identity-compared after extraction.",
+      "coverageLimits": "All five fallback cases pass within the corrected r3 90-case run. Historical r1 failed both missing/malformed target cases at the glow-map assertion because glowmap=false was authored; that failed result remains retained. Tests exercise BGSM/raw-source behavior. BGEM and selected-source ambiguity remain source-contract coverage, not newly executed cases.",
+      "fixtureCorrection": "The r1 original material fixture omitted glowmap, whose independent writer defaults to false. BgsmMaterial.StoredEmissiveEnabled uses StoredGlowmap; the two glow-map assertions therefore correctly failed. Root added glowmap: original to author the intended discriminating original material. All existing assertions remain unchanged."
+    }
+  ],
+  "evidenceReferences": [
+    {
+      "path": "TestOutput/quality-20261112/BS6-PLACEMENT-UNSIGNED/bs6-placement-unsigned-callable-cost-20261112.json",
+      "sha256": "06d8f52da0ddefbe887f20b9f78604f2c1e6122667eeb4e4fd3c5f9d702579e3"
+    },
+    {
+      "path": "TestOutput/quality-20261112/NATIVE-MODEL-INVALID-DATA/native-model-invalid-data-callable-cost-20261112.json",
+      "sha256": "04129f3dbe66cf6d9916d02ad1b324d03877ff2f4f3d618e4bcb6e4fc25e8c88"
+    },
+    {
+      "path": "TestOutput/resume-fo76-native-cli-20261112/foliage-native-r1/ecliff-forest-mswp.stdout.log",
+      "sha256": "b78ace3623851080ad6a9ca65b259ca474c64a9baa627dbdc5dd36973cfa5b09"
+    },
+    {
+      "path": "TestOutput/fo76-material-wildcard-20261112/package/fallback-r1/manifest.json",
+      "sha256": "d730d8e1a8ac4e63032852c7694f3250cbbfc9dbd12a5b18cdea371846352a7d"
+    },
+    {
+      "path": "TestOutput/fo76-material-wildcard-20261112/applied-scope-r2.json",
+      "sha256": "8824caaf170992eabeedb0622379169eacfef15f7628601f2449f7e177e274a2"
+    },
+    {
+      "path": "TestOutput/fo76-material-wildcard-20261112/applied-scope-r3.json",
+      "sha256": "8824caaf170992eabeedb0622379169eacfef15f7628601f2449f7e177e274a2"
+    },
+    {
+      "path": "TestOutput/fo76-material-wildcard-20261112/native-source-scope-r2.json",
+      "sha256": "7498b38ce80b358de6146d9435e928c9c96d80ddbc5603ef4c489866d74dfaa0"
+    }
+  ],
+  "evidenceLimits": [
+    "Finite suffix semantics are supported by the pinned fo76utils c52da18cbe0b7529673bb1c373a89ee5efa37260 implementation, not Fallout76.exe equivalence.",
+    "Selected-cell ownership is CELL 002635CE: six cliff references span straight STAT 001A9777 and island STAT 001A976D, both using base MODS 0017F1AB. Raw REFR 00791944 carries no XMSP, per retained record inspection. Forest MSWP 002568AD remains the different retained-data origin of the synthetic parser fixture.",
+    "BMT parsing has no archive owner and still does not filter expanded original paths by archive existence. An unavailable original may select an available target, unlike the upstream existence guard.",
+    "Historical October 17 Full diagnostic triage is a reference, not a current whole-repository diagnostic pass. This report does not close M6 or general material fidelity.",
+    "Earlier linked one-line reviews describe their original staging moment; this report and applied-scope record supersede their application-state fields. Their negative acceptance and proof references remain usable.",
+    "Portable r3 and Windows r2 use Fast analysis, not Full repository diagnostics. The interrupted portable r2 and failed r1 tests are retained as history. Corrected r3 and the one-cell native capture close only their named criteria, not complete rendering/game/GUI/export fidelity."
+  ],
+  "qualification": {
+    "portableBuild": {
+      "status": "PASSED",
+      "attempt": "r3",
+      "exitCode": 0,
+      "warnings": 41,
+      "errors": 0,
+      "seconds": 182.02,
+      "analyzerProfile": "Fast",
+      "sourceScopeSha256": "8824caaf170992eabeedb0622379169eacfef15f7628601f2449f7e177e274a2",
+      "staleOutputCopyWarnings": 0,
+      "logs": [
+        {
+          "path": "TestOutput/fo76-material-wildcard-20261112/qualification-r3/portable-build.log",
+          "sha256": "c7781d47a3566679fae3864a40fae32b0a237b93b3f6df8085c853f57188c46a"
+        },
+        {
+          "path": "TestOutput/fo76-material-wildcard-20261112/qualification-r3/portable-msbuild.log",
+          "sha256": "4e499a5dc92f9b788123788fa4b4ca47d1f84a82069f580c095ee2d92b142a43"
+        }
+      ],
+      "evidence": "Final summary says Build succeeded, 41 warnings, 0 errors, 00:03:02.02. Corrected glowmap fixture is in the guarded canonical source; prior failure/interruption records remain below."
+    },
+    "windowsBuild": {
+      "status": "PASSED",
+      "attempt": "r2",
+      "exitCode": 0,
+      "warnings": 3,
+      "errors": 0,
+      "seconds": 513.35,
+      "analyzerProfile": "Fast",
+      "sourceScopeSha256": "8824caaf170992eabeedb0622379169eacfef15f7628601f2449f7e177e274a2",
+      "staleOutputCopyWarnings": 0,
+      "warningKinds": [
+        "WIN2D0001"
+      ],
+      "logs": [
+        {
+          "path": "TestOutput/fo76-material-wildcard-20261112/qualification-r2/windows-build.log",
+          "sha256": "11aad6cf345ae6ad0689f6d75709a73cb7c8259116c1009b6c72850a7c843060"
+        },
+        {
+          "path": "TestOutput/fo76-material-wildcard-20261112/qualification-r2/windows-msbuild.log",
+          "sha256": "778f0609b99924e58d2737e8d678acbaea53aa2356882d75e123c291cf00c00a"
+        }
+      ],
+      "evidence": "Actual final summary says Build succeeded, 3 warnings, 0 errors, 00:08:33.35. Root reports before/after source guards passed. The Windows application build does not compile the test project."
+    },
+    "focusedTests": {
+      "status": "PASSED",
+      "attempt": "r3",
+      "total": 90,
+      "passed": 90,
+      "failed": 0,
+      "skipped": 0,
+      "testDurationSeconds": 8.217,
+      "wrapperElapsedSeconds": 13.416,
+      "observedPeakPrivateBytes": 140890112,
+      "sourceScopeSha256": "8824caaf170992eabeedb0622379169eacfef15f7628601f2449f7e177e274a2",
+      "logs": [
+        {
+          "path": "TestOutput/fo76-material-wildcard-20261112/qualification-r3/material-focused-tests.log",
+          "sha256": "539679752817b88092221bfdf2a6a4edeb005889d1a6e34b0b4be07d60fddf72"
+        },
+        {
+          "path": "TestOutput/fo76-material-wildcard-20261112/qualification-r3/material-focused-tests.log.stderr",
+          "sha256": "ea5527c5898d2db54148d6d7fb2e249516bde94c83e4a7aae524b51389ab2158"
+        },
+        {
+          "path": "TestOutput/fo76-material-wildcard-20261112/qualification-r3/material-focused-tests.log.metrics.json",
+          "sha256": "79718706b243e1cd942692cd945b15fb09fb3420b24ae298f9f2461ce64c0c76"
+        },
+        {
+          "path": "TestOutput/fo76-material-wildcard-20261112/qualification-r3/material-focused-counts.json",
+          "sha256": "09d6e6c27e20456589ae8d7b096f94490abe269a6bf9044372e4065fee5a1545"
+        }
+      ],
+      "evidence": "All six selected existing/new classes passed on corrected source. This accepts the bounded behaviors exercised by those cases; no retail/GUI/full-suite claim."
+    },
+    "bs6WarningAbsent": {
+      "status": "PASSED_NAMED_COMPILE",
+      "warning": "CS0675",
+      "evidence": "Absent in r1/r3 portable and r2 Windows logs. Windows warning list contains only WIN2D0001. This closes the demonstrated signed-bitwise warning only."
+    },
+    "nativeInvalidDataNegative": {
+      "status": "PASSED",
+      "exitCode": 1,
+      "elapsedSeconds": 0.2506327,
+      "stdoutBytes": 0,
+      "stderrLines": 1,
+      "stderr": "Native model capture: No named NIF exists at the exact path: missing.nif",
+      "pngExists": false,
+      "unhandledExceptionOrStack": false,
+      "command": [
+        "--no-gui",
+        "--plain",
+        "render",
+        "model",
+        "C:/dev/Multitool/BethesdaMultitool/TestOutput/quality-20261112/NATIVE-MODEL-INVALID-DATA/empty-source",
+        "--asset",
+        "missing.nif",
+        "--output",
+        "C:/dev/Multitool/BethesdaMultitool/TestOutput/fo76-material-wildcard-20261112/qualification-r3/negative-native/missing.png",
+        "--size",
+        "64"
+      ],
+      "applicationSha256": "dd22151a55ebd2c8dc320bfd7f1dd99a6f02b81f38f17474f666560ba2f8d372",
+      "evidence": [
+        {
+          "path": "TestOutput/fo76-material-wildcard-20261112/qualification-r3/negative-native/result.json",
+          "sha256": "651bcd3c7562553ae77507d47ac29b03dede09b856bc5d24c3508282be9ef616"
+        },
+        {
+          "path": "TestOutput/fo76-material-wildcard-20261112/qualification-r3/negative-native/stdout.log",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "path": "TestOutput/fo76-material-wildcard-20261112/qualification-r3/negative-native/stderr.log",
+          "sha256": "80e9cc937296e2759a7ff5eb0167e2a0e6b70ad3379b71105dd20b91fa92ba1f"
+        }
+      ],
+      "limitation": "One exact absent-NIF command using an empty directory; does not establish all malformed-input paths."
+    },
+    "selectedCellMaterialCapture": {
+      "status": "PASSED_SCOPED_ORIGINAL_SOURCE_NATIVE_MATERIAL_CORRECTION",
+      "applicationSha256": "dd22151a55ebd2c8dc320bfd7f1dd99a6f02b81f38f17474f666560ba2f8d372",
+      "pdbSha256": "ad96149624a33ec4cd1357e79e173e6cffbbafd360d6c503a9c53078bfd2ef8e",
+      "sourceScopeSha256": "7498b38ce80b358de6146d9435e928c9c96d80ddbc5603ef4c489866d74dfaa0",
+      "exitCode": 0,
+      "elapsedSeconds": 90.9227683,
+      "observedPeakPrivateBytes": 8324321280,
+      "privateByteLimit": 17179869184,
+      "boundExceeded": false,
+      "width": 1920,
+      "height": 1920,
+      "adapter": "hardware",
+      "terrainCells": 1,
+      "terrainQuadrants": 4,
+      "drawnPlacedObjects": 161,
+      "unresolvedModelPaths": 0,
+      "command": [
+        "--no-gui",
+        "--plain",
+        "render",
+        "world",
+        "D:/SteamLibrary/steamapps/common/Fallout76/Data/SeventySix.esm",
+        "--worldspace",
+        "0x0025DA15",
+        "--x",
+        "-16",
+        "--y",
+        "-64",
+        "--cells",
+        "1",
+        "--size",
+        "1920",
+        "--detail",
+        "faithful",
+        "--imagespace",
+        "none",
+        "--output",
+        "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\resume-fo76-native-cli-20261112\\native-material-r1/appalachia-minus16-minus64.png"
+      ],
+      "before": {
+        "path": "TestOutput/resume-fo76-native-cli-20261112/native-camera-r3/appalachia-minus16-minus64.png",
+        "sha256": "a26688ea171a94fd6f319198269ce9f2634267d515ef71de74138f773701fce3"
+      },
+      "after": {
+        "path": "TestOutput/resume-fo76-native-cli-20261112/native-material-r1/appalachia-minus16-minus64.png",
+        "sha256": "084a2eafa3f0efba74ad984508346b2f0f89cef29a971651dd78e4c5decc72ad"
+      },
+      "sourceReads": "Actual stdout records ForestGrass01.bgsm and its diffuse, normal and specular DDS from the original install. No TEMP_GroundTexture01 read occurs in the retained stdout. This is BMT selected-source resolution, not verified game activation.",
+      "visualObservation": {
+        "reviewer": "Root Foundation model visual review, reported directly to this source-review agent; not user acceptance or an automated image oracle.",
+        "observation": "Root inspected before native-camera-r3 and after native-material-r1: the purple back-center cliff patches are replaced by tan/green ground surfaces. Framing and full-scene silhouette are unchanged, with no obvious new omission.",
+        "scope": "Visual observation plus equal 161/0 count receipt is limited to this one native CLI view. It does not prove complete geometry identity, original-game parity or every material."
+      },
+      "logs": [
+        {
+          "path": "TestOutput/resume-fo76-native-cli-20261112/native-material-r1/context.json",
+          "sha256": "58cdde945d7139ada78778f2fdd17b5fa9bb60d3c9f393565bac064d3c8ded9c"
+        },
+        {
+          "path": "TestOutput/resume-fo76-native-cli-20261112/native-material-r1/capture-evidence.json",
+          "sha256": "7dc73d5202acffeab22b31c8ae5603ed41e11dbcd2ac79b9169a931bc1c3590e"
+        },
+        {
+          "path": "TestOutput/resume-fo76-native-cli-20261112/native-material-r1/result.json",
+          "sha256": "d3cfac0a46da443b71e7bb80c367b7533c880151b55c672bb64bca6f490c63fd"
+        },
+        {
+          "path": "TestOutput/resume-fo76-native-cli-20261112/native-material-r1/fo76-native.metrics.json",
+          "sha256": "0406ebdfaffe76e2f661f12a60c13999e295f7cfa81d2e63f776c55880c69864"
+        },
+        {
+          "path": "TestOutput/resume-fo76-native-cli-20261112/native-material-r1/fo76-native.stdout.log",
+          "sha256": "b48ed82961c585c819286727bea9ba9d843b64d0985db2495d8114b065b3dc72"
+        },
+        {
+          "path": "TestOutput/resume-fo76-native-cli-20261112/native-material-r1/fo76-native.stderr.log",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      ],
+      "receiptStateNote": "The automated capture-evidence.json retains its original pixels-pending state. Root subsequently recorded scoped model visual review in result.json; that current result is linked and hashed here. No automated image oracle or user acceptance is claimed.",
+      "excluded": [
+        "actors",
+        "water",
+        "atmosphere",
+        "distant terrain/object LOD",
+        "runtime state",
+        "GUI journey acceptance",
+        "saved GLB fidelity",
+        "saved Blender fidelity",
+        "complete original-game material parity"
+      ]
+    },
+    "reviewerExecution": "NONE: source/receipt reads, hashes and this staged report only. No SDK, tests, native execution, GUI, canonical product/docs or index changes.",
+    "focusedClasses": [
+      "BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Textures.MaterialSwapTests",
+      "BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Textures.AlternateTextureSetTests",
+      "BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Textures.Fallout76MaterialSwapFallbackTests",
+      "BethesdaMultitool.Tests.App.WorldRenderInfrastructureTests",
+      "BethesdaMultitool.Tests.Core.Modeling.Scene.Battlespire.Bs6ScenePaletteLightTests",
+      "BethesdaMultitool.Tests.CLI.NativeModelCaptureCommandTests"
+    ],
+    "sourceReview": "No blocking source-level issue found in the bounded six-path review. Current hashes match r3 source scope. Corrected 90/90 focused cases, portable r3, Windows r2, exact missing-NIF CLI failure and original one-cell native material correction pass their named criteria. Whole material/game fidelity and M6 remain open.",
+    "portableBuildHistory": [
+      {
+        "status": "PASSED_HISTORICAL_R1_PRE_GLOWMAP_FIXTURE_CORRECTION",
+        "exitCode": 0,
+        "warnings": 41,
+        "errors": 0,
+        "seconds": 371.84,
+        "sourceScopeSha256": "e34783b78ec725bce36768efd588857e85ff6f4105837ef9d15cb99dc1aec737",
+        "evidence": "Frozen r1 scope includes fallback test a69a8c174ac06b167f0e3f94741ecd0719b709e20e0cddcd218dc471a17c8d34. This includes the earlier namespace/specular source corrections, so those did not cause a failed compile or corrective recompile. The later glowmap fixture correction is excluded from r1 and represented by applied-scope-r2.",
+        "logs": [
+          {
+            "path": "TestOutput/fo76-material-wildcard-20261112/qualification-r1/portable-build.log",
+            "sha256": "2cbf4c8064d85ae3af2fc23368d24b12a233016ae266f75e1f1fd74141e8a99d"
+          },
+          {
+            "path": "TestOutput/fo76-material-wildcard-20261112/qualification-r1/portable-msbuild.log",
+            "sha256": "39c48795ab990000b7a68565a75d352c5adce96b8fb3729162cbea53a581bed6"
+          }
+        ],
+        "finalFallbackTestIncluded": "a69a8c174ac06b167f0e3f94741ecd0719b709e20e0cddcd218dc471a17c8d34"
+      },
+      {
+        "status": "INTERRUPTED_NO_TERMINAL_BUILD_SUMMARY",
+        "attempt": "r2",
+        "sourceScopeSha256": "8824caaf170992eabeedb0622379169eacfef15f7628601f2449f7e177e274a2",
+        "exitCode": null,
+        "evidence": "Log ends after EsmAnalyzer output without Build succeeded/failed or error-count summary. Root authoritative process inspection found no surviving compiler/build process; termination cause is not established by this log.",
+        "logs": [
+          {
+            "path": "TestOutput/fo76-material-wildcard-20261112/qualification-r2/portable-build.log",
+            "sha256": "035c585ac597222a6f22fccefb8c0ca153ba80309128945f677e63aff3e3ae06"
+          },
+          {
+            "path": "TestOutput/fo76-material-wildcard-20261112/qualification-r2/portable-msbuild.log",
+            "sha256": "23125973dd464d3bc13e632bc1514125e1e6d09464659f5614c6d5fc3f5b7b4f"
+          }
+        ]
+      }
+    ],
+    "focusedTestHistory": [
+      {
+        "status": "FAILED",
+        "attempt": "r1",
+        "total": 90,
+        "passed": 88,
+        "failed": 2,
+        "skipped": 0,
+        "testDurationSeconds": 10.205,
+        "wrapperElapsedSeconds": 13.51,
+        "sourceScopeSha256": "e34783b78ec725bce36768efd588857e85ff6f4105837ef9d15cb99dc1aec737",
+        "failures": "MissingOrUnparseableTarget_RetainsOriginalWholeMaterial for malformed=false and true: expected original_g.dds, actual null. The fixture omitted glowmap=true. The other 88 cases passed. No corrected run is credited here.",
+        "logs": [
+          {
+            "path": "TestOutput/fo76-material-wildcard-20261112/qualification-r1/material-focused-tests.log",
+            "sha256": "a7328f6d5d6b54151e3a7d2e45599fdbb15eae716d582389b621fae30fe8de93"
+          },
+          {
+            "path": "TestOutput/fo76-material-wildcard-20261112/qualification-r1/material-focused-tests.log.stderr",
+            "sha256": "ea5527c5898d2db54148d6d7fb2e249516bde94c83e4a7aae524b51389ab2158"
+          },
+          {
+            "path": "TestOutput/fo76-material-wildcard-20261112/qualification-r1/material-focused-tests.log.metrics.json",
+            "sha256": "e17d5128d9e60699760882f67548e0771c47efed2d8db3f69eff96235a0c7caf"
+          }
+        ]
+      }
+    ]
+  },
+  "preservedInheritedPaths": [
+    "tests/BethesdaMultitool.Tests/Core/Actors/Dialogue/ActorSpeechScenePreparationRetailTests.cs",
+    "tests/BethesdaMultitool.Tests/Core/Modeling/Scene/Battlespire/Bs6ExportLightRetailTests.cs",
+    "AGENTS.md"
+  ],
+  "wholeMilestoneClosed": false,
+  "canonicalDocumentRecommendation": "docs/complexity/fo76-material-swap-callable-cost-20261113.json"
+}
