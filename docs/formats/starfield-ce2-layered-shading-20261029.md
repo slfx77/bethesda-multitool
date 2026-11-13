@@ -162,6 +162,10 @@ reproducible: no population here has 270 or 297 sets, and its sample definition 
   RGB; set, it is lerp(texture, tint.rgb, tint.a). The verifier's runs used a white tint with +28 = 0, so only the
   multiply branch was executed. For layer 0, SF-E4's verifier Read in both programs R in bits 16-23, A in bits 24-31, x
   1/255, and multiply when +28 bit 0 is clear, else lerp(tex, tint, a), not executed (section 13).
+  Read again in category 6's 0x04000806 by SF-TINT-DETAIL's verifier, not executed (section 19): R from bits 16-23, each
+  byte / 255 (lines 393-410), the multiply at lines 421-424 and (tint - texel) x a + texel at 426-434; the word is the
+  exact sRGB decode of the authored color rounded to a byte, and an sRGB color file's texel, which it meets, is linear
+  light (the file is viewed in its own format).
 - **Read (SF-E3 verifier), not executed:** a texture whose heap index is 0 samples as 0: color, normal, scalars and mask
   (SF-E3 listing lines 446-466, 563-581, 584-646, 705-742). It never decides an absent slot: the CPU binds a generated
   constant's index there, never 0 (section 12).
@@ -383,15 +387,17 @@ in 0x806 and in StandardMaterial's vertex program 947082cf, with their own line 
     the investigator's 6); OpacityBlenderUVScale: 4. Which eligible roots carry them is not measured. No near miss was
     scored.
 - **Sampling space.** Generated color constants are sRGB; 12,321 of 12,581 color files are stored sRGB; constant and
-  vertex tints are linear. Label: Read; Measured; loaded view Inferred.
+  vertex tints are linear. Label: Read; Measured; loaded view Inferred here, Read and Emulated in section 19.
   - Read: the generated color constants use code 0x28, DXGI 29 (R8G8B8A8_UNORM_SRGB); the program feeds the sample
     straight into tint x texel or the lerp (lines 457-461, 541-556); the vertex tint goes through the section 7
     polynomial (lines 472-511); the constant tint is decoded from sRGB on the CPU (an earlier verifier's read).
   - Measured (13 archives): the `_color` files are BC1_UNORM_SRGB 11,974, R8G8B8A8_UNORM_SRGB 346, BC7_UNORM 258,
     BC7_UNORM_SRGB 1, one R8G8B8A8_UNORM and one B8G8R8A8_UNORM; normals are BC5_SNORM (8,527) plus 63 of DXGI format
     31.
-  - Inferred: that the view of a loaded DDS uses the resource's own format (no SRV creation code was read). If so, the
-    merge mixes linear color with linear tints. No near miss was scored.
+  - Inferred here: that the view of a loaded DDS uses the resource's own format (no SRV creation code was read). Read
+    and Emulated in section 19: a new material texture is a typeless resource viewed in the file's own format, so an
+    sRGB color file samples linear light and the merge mixes linear color with linear tints (a request that carries an
+    existing resource is Open there). No near miss was scored here.
 - **The verifier's added claims** (numbered as in its structured result; the truncation VERDICT.md numbers AC-E7 is
   under Replacements):
   - AC-E1 (Read): the CME packer's 11 written offsets are exactly the pixel program's reads: +112, +116+4k, +136,
@@ -417,7 +423,8 @@ in 0x806 and in StandardMaterial's vertex program 947082cf, with their own line 
   1. How the database loader seeds a DIFF component, inherited or default-constructed: Read in section 16, inherited
      (the nearest ancestor's copy, the code roots included). So unset replacement masks are white and normals flat.
   2. The contents of the sampler-heap table s0..s9 (filter and address mode).
-  3. The SRV format the engine creates for a loaded DDS.
+  3. The SRV format the engine creates for a loaded DDS: Read and Emulated in section 19 (the file's own format on a
+     typeless resource; a request that carries an existing resource is Open).
   4. Whether any default texture can sit at heap index 0.
   5. Which of the 5,569 eligible roots carry blender UV-offset or UV-scale bindings driven by controllers.
   6. Which mesh stream feeds geometry block +8, that is TEXCOORD0.zw: Read in section 16 (stream type 3, the `.mesh`
@@ -514,8 +521,10 @@ where.
     GBUFFER samples the detail mask before layer 0 and SINGLE_LAYER does not; this affects only blenders. Evidence: the
     verifier's layer0_compare.txt, GBUFFER lines 408-646 against SINGLE_LAYER 317-555 (the investigator's normalization
     found 207 identical lines); the single-layer listing's lines 313-457 show the reads.
-  - Not checked by the verifier: that the +140 tint is decoded from sRGB on the CPU (it rests on SF-E2A). The DDS view
-    format stays Open (section 12).
+  - Not checked by the verifier: that the +140 tint is decoded from sRGB on the CPU (it rests on SF-E2A). Read in
+    section 19: the exact decode rounded to a byte; the DDS view format is the file's own (Read and Emulated there), and
+    0x04000806 multiplies or lerps the texel as viewed (linear for an sRGB file) with the word / 255, with no encode
+    before the target.
   - Near miss: "another family, untiled, display-space", refuted by technique byte 7 and the identical code.
 - **Tests before mixing layer i.** Shader: the loop bound; MBE +20 & 59 == 0 skips the blender (listing 684-686); a mask
   heap index of 0 gives m = 0 (phi at line 742); the mode switch; a texture heap index of 0 samples 0. There is no
@@ -630,11 +639,13 @@ ShaderModel:
   1. O3's loader mapping (the weakest link): Read in section 16 (dbIDs 2..7 are the code roots, matched by persistent
      id). Not read: the calls 0x1427BAAA0, 0x14251E9F0 and the vtable call at 0x1424D24D3.
   2. NOT CHECKED: the packer's zero fill (0x1429EF1D0, 0x1429EF340) and the MBE writer 0x1429E7F60.
-  3. NOT CHECKED: the CPU sRGB decode of the +140 tint (it rests on SF-E2A).
+  3. NOT CHECKED here: the CPU sRGB decode of the +140 tint (it rests on SF-E2A). Read in section 19 (the pow Emulated,
+     the rounding mode Assumed).
   4. The meaning of 0x14290CA80's result (the only early exit of 0x142909E00): Read in section 16 (the material cache
      acquire and its states). Any draw-side culling stays Open.
   5. What a count of 0 does (10 layerless BaseMaterial roots; readiness helper 0x142900100).
-  6. The SRV format of a loaded DDS (SF-E3 Open 3).
+  6. The SRV format of a loaded DDS (SF-E3 Open 3): Read and Emulated in section 19 (a request that carries an existing
+     resource is Open).
   7. The names of the +8, +12 and +16 scalar channels.
   8. What ShaderModel names other than the six of category 6 give (not compared by the verifier): Read in section 16
      (0x1429094E0 maps 21 names; plants are category 8, body skin category 0).
@@ -679,9 +690,9 @@ section 13; SF-PARTB-SIX, section 16) read more, the row says so.
   gap blender's flags word is 1; desc +0x3E (the channel) is 0, Red. Consistent with row 18.
 - **R-2** (Designer-Read, the verifier's listing of 0x1429001B0, lines 61..83). Row 16's decode compares
   `0.04045 < x` (`vcmpltps` at 0x142900308: the linear branch when x equals 0.04045), raises ((x + 0.055) x 0.9478673)
-  to 2.4 through the call 0x14374DD60 (its precision unread), multiplies the linear branch by 0.07739938, clamps to
-  [0, 1] before and after, multiplies by 255, converts with `vcvtps2dq` (0x142900361: round to nearest even under the
-  default MXCSR, Assumed) and packs with saturation.
+  to 2.4 through the call 0x14374DD60 (its precision unread here; Emulated in section 19: exact on the retail data),
+  multiplies the linear branch by 0.07739938, clamps to [0, 1] before and after, multiplies by 255, converts with
+  `vcvtps2dq` (0x142900361: round to nearest even under the default MXCSR, Assumed) and packs with saturation.
 - **Open** (the verdict's list, with what later lanes settled):
   1. O1, the content of GPU entry 0, which a layer past the blender count would read. Moot for category 6: the CPU cuts
      the count to min(L, B + 1, 4) (SF-E4, section 13), so no such layer is drawn.
@@ -776,8 +787,8 @@ no game capture was compared.
   inherit reading; the game's rule, Read in section 16). Each layer takes its tint by the CPU rule (row 16, a byte per
   channel) and its normal intensity (row 15). Colors stored in an sRGB DXGI format (29, 72, 75, 78, 91, 93, 99 in the
   DX10 header) and color constants are decoded to linear, mixed and tinted in linear light, and re-encoded for BMT's
-  gamma-encoded scene before the light (B23; that the game views a loaded DDS in its own format is Inferred, section
-  12). The alpha test stays layer 0's opacity at the raw UV0. The z of the merged normal is rebuilt as in section 7 and
+  gamma-encoded scene before the light (B23; the game views a loaded DDS in its own format, Read in section 19). The
+  alpha test stays layer 0's opacity at the raw UV0. The z of the merged normal is rebuilt as in section 7 and
   lit by BMT's forward light (AtmosphereLight). Since `69fc14d0c` (part-b2), a layer or mask on channel Two of a mesh
   without the second UV set samples the game's constant (0, 1) through its own transform: its coordinate is (h(o.x),
   h(s.y) + h(o.y)) for the whole draw, with zero derivatives (layer flags bit 10, blender word bit 5;
@@ -822,8 +833,10 @@ no game capture was compared.
   moves when the stack is prepared (`ReferenceMeshCache12`), not when a frame draws it: both certify preparation only
   (before `2feedf974` the asset routes wrote that line for stacks that never drew).
 - **Stated approximations.** BMT's forward light, not the deferred light, and the +8 / +12 / +16 channels neither
-  sampled nor merged; no detail mask (1, 1, 1, 1); no mip bias; BMT's own samplers (anisotropic wrap and clamp); a
-  failed load settles on BMT's placeholder; the stack waits for every texture instead of drawing the game's checker; the
+  sampled nor merged; no detail mask (1, 1, 1, 1), where the game multiplies the paint or the mask by the root's detail
+  texture whenever a blender sets ParamBool 7 (435 roots, section 19); no mip bias; BMT's own samplers (anisotropic wrap
+  and clamp); a failed load settles on BMT's placeholder; the stack waits for every texture instead of drawing the
+  game's checker; the
   decode after filtering; the switch from the fallback can move, rescale or darken the base; the merged color is
   re-encoded and lit unclamped, though an Additive merge or a LinearLight or Multiply intensity above 1 can leave 0 to 1
   (the game's G-buffer target, its format and any clamp are not read: Open). The merge BMT evaluates is
@@ -1397,7 +1410,8 @@ quaternion (+16), translation (+32, the object's) and scale (+44); rows are SPer
     1794-1798).
   - 44d3aee0 against 0x806 (56180cec): 1,343 normalized lines in order; against 0x807: 1,338. COLOR0 becomes TEXCOORD4
     in the same register, and 0x806's (flags & 3) == 3 block (its lines 715-740) is deleted (what that block multiplies
-    by is NOT CHECKED). Pixel equality with 0x806 and 0x807: Open.
+    by is NOT CHECKED here; section 19 reads it: the vertex color times the detail texture's RGBA). Pixel equality
+    with 0x806 and 0x807: Open.
   - The grass plant vertex program b7ca1f10 has a different wind (the verifier's reading): an instance record (a
     half-float quaternion, a position, a packed scale), a gate on the squared camera distance below r2968.z, the same
     force loop, an amplitude of CME +80 times the scaled height, the length kept with the vertex alpha times |p|, and a
@@ -1545,7 +1559,7 @@ settled but BMT's normals, which is corrected. Receipts: `TestOutput/re-wave-202
   targets equal. Near miss: "0x806 merges differently from 0x807", refuted; the count-5 control shows that the rig
   sees a difference.
   - Kept out of every run: the detail mask (0x806 lines 282-368 and 715-730) and the constant Multiply tint's color
-    space (485-500 and 886-902, applied at 513 and 915): a later read (item 20).
+    space (485-500 and 886-902, applied at 513 and 915). Both are read in section 19 (item 20).
 - **BMT against 0x806** (Read, Emulated: a float32 model of `starfield_layer_stack.hlsli` and
   `starfield_layer_stack_draw.hlsli`, fed the game's texels, masks and COLOR0; the verdict's row is PARTIAL: the albedo
   CONFIRMED, the normals refuted).
@@ -1586,7 +1600,9 @@ settled but BMT's normals, which is corrected. Receipts: `TestOutput/re-wave-202
   19. The mip level of a channel-Two constant coordinate (mip 0, Inferred in section 16) and the sample bias: BMT
       applies none; the game takes c135.z in 0x806, or the per-view row in 0x807; the register contents are not read.
   20. The detail mask (0x806 lines 282-368 and 715-730) and the constant Multiply tint's color space (485-500 and
-      886-902, applied at 513 and 915), kept out of every run: a later read.
+      886-902, applied at 513 and 915), kept out of every run: read in section 19 (the detail rule Read in 0x806 and
+      0x807, the tint word Read with the pow Emulated, the loaded view Read and Emulated). Neither is run through a
+      whole program by an interpreter, and what stays open is section 19's items 23 to 31.
   21. For category-6 objects on the MeshInstancePatch route (technique 13): section 17 names the programs
       (0x2000080D and 0x4000080D; pixel f4e467a9 and 44d3aee0, vertex 0b0cf1f7 and 932b16f7) and item 13 asks for
       their pixel equality; how 0b0cf1f7 and 932b16f7 decode the second UV set and the color was not read.
@@ -1601,3 +1617,226 @@ index), `v02_lldiff.txt` (the line diffs), `v03_interp.py` (the interpreter), `v
 `v10_single_vs_807.txt` (0x04000806 against 0x20000807) and the dxc listings under `verify/shaders/`
 (`SM_vs_806.ll`, `SM_ps_806.ll`, `SM_ps_4000806.ll`, `LM_vs_807.ll`, `LM_ps_807.ll`, `LM_ps_20000807.ll`,
 `VG_vs_20000808.ll`), all in `verify/`.
+
+## 19. Constant tints, single-layer program and detail mask, read in the game (Read, Emulated, Measured, Inferred)
+
+Lane SF-TINT-DETAIL (2026-11-13) read the two things section 18 kept out of its runs (item 20), the constant tint's
+color space and the detail mask: in which color space Starfield applies a layer's constant tint, how the engine views a
+loaded color texture (section 12's Open item 3), what its single-layer program computes, and how a blender's detail mask
+weighs a layer. An investigator and an independent verifier, whose corrections win: what is written here is the
+verifier's final table, a correction stated as the corrected value, a PARTIAL row only in its confirmed part. Both read
+statically with their own scripts, the verifier importing none of the investigator's: Starfield.exe (7e9adb14...9d28,
+the file of sections 12 to 17) through a PE mapper with capstone, some of its routines emulated in unicorn on the game's
+own bytes; the material database dffdfff8...ad1d (105,037,616 bytes) through BA2 and `.cdb` readers with Parent-chain
+inheritance (the verifier's own; the investigator's the SF-GATE-READS verifier's, copied unchanged); and the programs
+0x806 (56180cec), 0x04000806 (0e220651), 0x807 (8903b289) and 0x20000807 (9972bf33), re-extracted by each reader's own
+package walk and listed with dxc -dumpbin. The Vegetation program 0x20000808 is 8903b289 byte for byte, so plants run
+0x807's code. No executable was run, and no Ghidra, REA or game was used. The investigator's unicorn runs of the tint
+conversion failed on VEX instructions over xmm8 and above, as it states: the words those runs gave are an emulator
+failure, never data; it read that conversion instruction by instruction, and the verifier emulated the game's pow, which
+is legacy SSE. The verifier read BMT at `69fc14d0c`; this section's BMT statements were re-read at `971034142`, where
+none of the files they name differs. The verdict is settled-in-part. Receipts:
+`TestOutput/re-wave-20261029-newgen/SF-TINT-DETAIL/` (`re/`, `verify/`, `verify/VERDICT.md`). Listing lines are the
+verifier's; CME is CommonMaterialEntry and MB MaterialBlenderEntry.
+
+- **The loaded view.** A material's color texture is a TYPELESS resource viewed in the file's own format: an sRGB file
+  samples linear light, a UNORM file its stored values. Label: CONFIRMED for a new resource (Read; the format routines
+  Emulated); one creator sub-path Open.
+  - Read, the streamer: the getter 0x1428F8420 returns &[0x1461FAC18], and only three code sites store to that slot:
+    0x1428F8451 (the lazy default 0x14852D8C8, vtable 0x144DA8E20, TextureDB::ErrorStreamer), 0x14189A0F7 (it registers
+    0x1482F9138) and 0x14248E646 (it stores 0); all 62 calls of the getter were checked. At registration 0x14189A0E3
+    writes the ManagerBase vtable 0x144D72C08 (slot 1 the import thunk 0x143663148), and eight instructions later
+    0x14189A140/0x14189A147 overwrite it with the Manager vtable 0x144D72B48, whose slot 1 is 0x14248F610; 0x14248E6C3
+    writes the same vtable at object +0x14B8. So a material request reaches 0x14248F610. The verifier's correction: this
+    rests on reading the vtable stores, not on the RTTI layout the investigator named as its weakest link.
+  - Read, the request byte: 0x142905770 builds the request with word +0x14 = 0x100 (0x1429057FA), so byte +0x14 is 0
+    whatever the arguments; 0x14248F811 reads it; 0x1424C2126/0x1424C212A store it at texture +0xD5; 0x1424C22DC passes
+    texture +0xD5 as the 10th argument of 0x1428FAF60, which stores it at local +0x16 (0x1428FB20A/0x1428FB211). The
+    load request's block +0xF0/+0xF4/+0xF6, copied as a unit at 0x142A0B141..0x142A0B16F, has that local's layout (+0x10
+    float, +0x14 word, +0x16 byte), so local +0x16 reaching request +0xF6 is Inferred from the layout; every store on
+    the way is Read. The strip gate `cmp byte [r15+0xF6], 0` at 0x1428FD0F6 skips the strip 0x142A06DC0.
+  - Emulated on the game's bytes, every DXGI value 0 to 115: file format to code 0x142A05530, the strip 0x142A06DC0,
+    code to DXGI 0x1429CFDE0, the resource switch 0x142AFEEFE and the view switch 0x142A1121D; the view is created
+    through `call [rax+0x90]` at 0x142A113B3.
+
+| DXGI file format | 0x142A05530 code | strip 0x142A06DC0 | resource (0x142AFEEFE) | view (0x142A1121D) |
+| --- | --- | --- | --- | --- |
+| 29 R8G8B8A8_UNORM_SRGB | 0x28 | 0x24 | 27 | 29 |
+| 72 BC1_UNORM_SRGB | 0x6C | 0x6B | 70 | 72 |
+| 78 BC3_UNORM_SRGB | 0x70 | 0x6F | 76 | 78 |
+| 99 BC7_UNORM_SRGB | 0x78 | 0x77 | 97 | 99 |
+| 28, 71, 77 and 98 (UNORM) | its own code | unchanged | typeless | its own format |
+
+- Near misses of the view: a strip table exists, but it runs only under request +0xF6, which material slots never set;
+  "a typeless resource with a UNORM view" is refuted by the view column. Added by the verifier: the resource keeps the
+  typed format only when [device+0x15C] and request flag 0x40000 are both set (0x142AFEEE8..0x142AFEEF8), and the view
+  is unaffected; with a nonzero 5th argument the slot loader calls 0x1428FC150 instead of the streamer (0x1429057BD), a
+  cache lookup of a texture loaded elsewhere, whose view is that loader's: a layer slot passes layer desc +0x24A there
+  (0x142906B5F), the detail and texture-set slots pass 0.
+- Open (the loaded view): when the load request carries an existing resource (rdi = request +0x40 at 0x1428FD110, taken
+  when request +0x70 is 0), the creator takes the view format from that resource's own description
+  (0x142A106E8..0x142A1072D, later 0x142A10F21); when +0x40 is set and what format that resource has are not read. A
+  typeless BC resource could not be viewed that way, so this path is not that of a new resource. NOT CHECKED: the loose
+  TinyDDS check at 0x142A07173.
+- BMT at `971034142` (the loaded view): `DdsGpuTexturePayloadParser` (Rendering/Gpu/D3D12) maps each UNORM and sRGB pair
+  (71 and 72, 74 and 75, 77 and 78, 98 and 99) to one payload, and `GpuTextureFormatHelpers12.ToDxgiFormat` maps the
+  payload to a UNORM format (`GpuTexturePayloadFormat.BC1 => Format.BC1_UNorm`); no sRGB DXGI format occurs under
+  Rendering/Gpu. So BMT samples stored values; only its layer stack decodes them, after filtering (section 15).
+- **The tint word** (CME +140 + 4k). Label: CONFIRMED (Read; the pow Emulated; the rounding mode Assumed).
+  - Read: 0x1429002D5 calls the Color getter 0x142536BB0, then 0x1429002DA..0x14290037D clamps to [0, 1]; tests
+    `vcmpltps` 0.04045 < x; takes pow((x + 0.055) x 0.9478673, 2.4) through 0x14374DD60, a jmp to 0x143750900, else x x
+    0.07739938; takes the alpha raw through the lane mask 0x144A47570 (FFFFFFFF three times, then 0); clamps, multiplies
+    by 255, shuffles with `vshufps 0xC6` (byte 0 B, 1 G, 2 R, 3 A), converts with `vcvtps2dq` and packs with saturation;
+    the word is stored at layer desc +0x240 (0x1429003A3). The CME +0x8C + 4k store reads holder +0x164
+    (0x1429EF1A1..0x1429EF1A7); the copy from the descriptor to the holder rests on section 14's row 16.
+  - So word = round_even(255 x clamp(decode(clamp(c)))) for each of R, G and B, decode the exact piecewise sRGB decode,
+    and alpha = round_even(255 x clamp(a)); round to nearest even is the default MXCSR, Assumed.
+  - Emulated, the pow (the verifier's correction: no longer Open): 0x143750900 is legacy SSE and touches no xmm8 or
+    above in its first 0x700 bytes, so unicorn runs it; 0.5^2.4 gives 0.18946455; on 16,000 random bases 214 differ from
+    a correctly rounded float32 pow, by at most 1 unit in the last place. Applied to all 117,066 pow-branch channels of
+    the 39,764 single-layer constant tints, it changes no byte (9 channels lie within 1e-3 of a tie): the game's pow is
+    exact on the retail data.
+  - Read, the getter's default: with no Color component anywhere in the chain 0x142536BB0 returns (0, 0, 0, 1)
+    (0x142536C1F..0x142536C26). The database never reaches it: the code roots, dbIDs 2..7, carry no component there, and
+    an absent color is the code root's (1, 1, 1, 0) (section 14, row 16; Inferred here from the earlier lanes).
+
+| Material | Color | Game word | RGBA | BMT's stack | BMT's single-layer RGB |
+| --- | --- | --- | --- | --- | --- |
+| asteroid, layer 0 | (0.766765 x 3, 0) | 0x008C8C8C | (140, 140, 140, 0) | the same | the same |
+| veiny rock, layer 0 | (1, 0.793075, 0.691011, 0) | 0x00FF976F | (255, 151, 111, 0) | the same | the same |
+| neon cap, layer 1 | (0.457114, 0.471071, 0.480095, 1) | 0xFF2D3032 | (45, 48, 50, 255) | the same | the same |
+
+- Measured (the verifier's model, the 39,764 single-layer constant tints): BMT's
+  `StarfieldBlenderParameterMap.EncodeConstantTint` matches every channel. It packs R in the low byte, not the game's
+  BGRA order, and `StarfieldLayerStackRecordTable` unpacks it in that order (`UnpackRgba8`, each byte / 255) into the
+  record's tint. The single-layer quartic (`StarfieldMaterialColorPolicy.SrgbExpand`, then `ToUnorm8`) is 1 step off on
+  644 and equal elsewhere; over a 1e-6 grid of [0, 1] it differs from the exact decode by 1 step on 76,598 of 1,000,001
+  inputs. The single-layer paths refuse a color outside [0, 1] where the game clamps (no single-layer material has one),
+  and their Lerp weight is the raw float where the game's is the byte / 255.
+- **The single-layer program.** Label: CONFIRMED for the formula (Read); PARTIAL for its size (the counts Measured by
+  both readers; the sample on texture means NOT CHECKED).
+  - Read in 0x04000806 (the verifier's listing) and in the same structure in 0x20000807: the color is a SampleBias of
+    layer entry +0 (line 337; a missing color index gives 0). The tint is section 7's vertex polynomial times min(1,
+    99,999.99 x), with COLOR.a as the alpha, when CME +136 bit 0 is set (lines 344-387), else the +140 word, R from bits
+    16-23, each byte / 255 (lines 393-410). Layer entry +28 bit 0 clear gives tint x texel (lines 421-424); set, (tint -
+    texel) x a + texel (lines 426-434). SV_Target0.rgb = albedo x (1/255) x %318 x the instance color byte (lines
+    635-646), where %318 includes a sampled term (lines 549-567). No transfer function sits between the sample and the
+    store: the only Log and Exp pair (lines 616-618) is the roughness term. Neither single-layer program loads CME
+    +32..+48, so neither samples the detail mask.
+  - Read: an absent mode is Lerp, as in BMT: the getter 0x142536A10 starts from `mov dil, 1` (0x142536A7D), Lerp being
+    1; BMT's `StarfieldMaterialDatabase.ResolveLayerColorPolicy` defaults the mode to
+    `StarfieldMaterialColorOverrideMode.Lerp` and the color to (1, 1, 1, 0).
+  - So albedo = (+28 bit 0 ? lerp : multiply)(decode_sRGB(t), word / 255) in linear light, decode_sRGB being done by the
+    view (above); a vertex tint is the program's polynomial decode of COLOR.rgb with raw COLOR.a; the result is
+    multiplied by the instance color byte / 255 and the %318 factor, with no encode before the target.
+  - Measured (the verifier's model, n = min(L, B + 1, 4); equal to the investigator's to the unit): of 48,755 roots with
+    a `.mat` persistent id, 39,953 have n = 1. Of these, 33,426 are Lerp with weight 0 and 466 Multiply with a tint that
+    quantizes to white; 3,024 are Lerp with a weight above 0 and 2,848 Multiply tinted, so 5,872 single-layer materials
+    carry a constant tint that changes the picture; 189 take the vertex tint (34 Lerp, 155 Multiply).
+- **The detail mask.** Label: CONFIRMED (Read in 0x806 and 0x807, the CPU writer and the source Read), with two of the
+  investigator's counts corrected and one item Open.
+  - Read in 0x806 (lines 281-368, 712-747) and 0x807 (lines 307-382, 730-757): CME +32 is the present word and +36 the
+    heap index (one `i8 3` load); +40 and +44 are binary16 scale and offset (u from the high halves); the +48 word
+    selects the pair: nonzero takes the second, TEXCOORD0.zw, else .xy. One plain Sample (implicit mip) through sampler
+    s14 in space 2, whose address mode the verifier did not read. With +32 equal to 0 the detail is (1, 1, 1, 1). Flags
+    & 3 == 3: vc' = detail.rgba x COLOR.rgba, m unchanged; flag 2 alone: m x detail.r; flag 1 alone: unchanged. Plants
+    run 0x807's bytes.
+  - Read, the CPU writer 0x1429EF3F0: it loops over the root's B blenders ([rdx+0x38B], the slot order from r8) testing
+    holder +0x74; the flags packer 0x1429E7FB7..0x1429E7FCA makes MB +0 bit 1 from source +0x54, holder +0x74, and
+    ParamBool 7 is fetched at 0x142900A23..0x142900A58 (index 7, stored at desc +0xC27; the copy offsets from the
+    descriptor to the holder were not traced by the verifier). If any blender is flagged: +32 = 1; +40 and +44 the
+    binary16 of object +0x20..+0x2C (0x1402AA050); +48 the byte at object +0x30; +36 the texture at object +0x350 once
+    it has loaded, else the default texture [0x145F9F0A8] (read at 0x1429EF516). If none is: +32 = 0, +36 the default,
+    +40, +44 and +48 0.
+  - Read, the source: 0x142901010, called at 0x14290A3C5 with desc +0x10B0, the root id the layer reader uses at
+    0x142900223, reads a component whose field layout equals the CLAS of BSMaterial::DetailBlenderSettings (the name
+    Inferred from that match): the path at +8, to desc +0xFF4; the Replacement color at +0x14, clamped, x 255, BGRA,
+    with NO sRGB decode, to desc +0x1000; the UV stream id at +0x28, through 0x142907ED0 to desc +0x1070.
+    IsDetailBlendMaskSupported (+0) is not read there. 0x142905A90 copies desc +0x1070 (scale and offset) and +0x1084
+    (Channel) to the object only when a path is set (0x1429066F6..0x14290672F). With no path the slot loader jumps to
+    0x142905A3A, which makes a generated constant texture (0x142905550) keyed by the Replacement color with code 0x24,
+    DXGI 28 R8G8B8A8_UNORM, so the constant reads byte / 255.
+  - So both come from the root's one DetailBlenderSettings: +36 is its DetailBlendMask texture in the file's own view,
+    or the Replacement constant when there is no path, and +48 is that stream's own Channel (Two gives TEXCOORD0.zw).
+    With no path, scale, offset and channel keep the object's initial values (not read).
+  - Measured (the verifier's model): 499 blenders set ParamBool 7 (389 with flags 3, 110 with flags 2) on 435 roots, all
+    with n >= 2, equal to the investigator's. The verifier's correction: 365 of the 435 have an effective
+    DetailBlendMask path and 70 do not (the investigator counted 329 and 106); of the 365, 55 author the path on the
+    root's own component and 310 inherit it (128 the whole component, 182 an own DIFF that leaves the path to the
+    parent). Of the 70, 10 author the Replacement (0.6, 0.6, 0.6, 1), a detail of 153/255; 4 author only Enabled; 56
+    author no Replacement anywhere in the chain, so their constant is the code root's, which is not in the database
+    (Open: a black default would zero the blend). 4 roots put the detail on channel Two. The verifier's layered set is
+    8,710 roots with n >= 2, or 8,752 with L >= 2, against the investigator's 8,756; the difference does not touch these
+    counts.
+  - Measured, the neon cap of section 15 (root dbID 39828, PaintedMetalScratchedRusty01Gray01): one PositionContrast
+    blender, P 0.17, C the root's 1.0, intensity 1.0, ParamBool 5 and 7 set (flags 3), channel Red by default; mask
+    MaskGrainSpeck01_mask.DDS and detail paintpeeling01_rough.dds, both BC4_UNORM 1024 x 1024, so the detail samples as
+    (r, 0, 0, 1); neither UV stream carries a Scale, Offset or Channel, so both take the defaults and the same
+    coordinate. Per texel at mip 0 the game's weight at paint 112 has mean 0.7041 (sd 0.3708, median 0.9567; 48.0% of
+    texels at 1, 10.6% at 0), and at paint 255 mean 0.9996; BMT gives 1.0 at both. These are the investigator's numbers
+    on texel pairs the streams' defaults justify; filtering and the mesh's own UVs are not modeled.
+
+**BMT against the game at `971034142`** (the verifier's table, with the members re-read; nothing here is parity with the
+game). t is the stored texel, decode the exact sRGB decode, word the game's tint word above, and polynomial section 7's
+vertex decode. The two entries of `reference.frag.hlsl` are its Starfield diffuse-lit entry (lines 759-767) and its
+shared entry (lines 835-855):
+
+| Path | Where | What BMT computes | The game | Against the game |
+| --- | --- | --- | --- | --- |
+| Constant Multiply stream (a single-layer Multiply constant) | `StarfieldMaterialColorPolicy.ResolveSupportedVertexColors` writes `ToUnorm8(SrgbExpand(c))` as every vertex's color, and the shader multiplies the sample by it | t x the byte / 255, a decoded tint on a stored texel; no tint for a color outside [0, 1] | decode(t) x word / 255 | different |
+| -5 (a stack candidate's fallback, constant Multiply) | `ResolveLayerStackFallbackState`; lines 763-764 and 851-855 | the same as the constant Multiply stream | decode(t) x word / 255 | different |
+| -2 (constant Lerp) | `TryResolveConstantLerp`; lines 759-760 and 841-845 | lerp(t, `SrgbExpand(c)` as a linear float, the raw weight) | lerp(decode(t), word / 255, the alpha byte / 255) | different |
+| -3 (vertex Lerp) | `ResolveRenderState` with the raw COLOR from `ResolveSupportedVertexColors`; lines 761-762 and 846-850 | lerp(t, raw COLOR.rgb, COLOR.a) | lerp(decode(t), polynomial(COLOR.rgb), COLOR.a) | different for 0 < a < 1 |
+| -6 and the default arm (vertex Multiply) | lines 765-767; the shared entry's `vertexRgb` | t x raw COLOR.rgb | decode(t) x polynomial(COLOR.rgb) | close, not equal |
+| The stack | `StarfieldBlenderParameterMap.EncodeConstantTint`, `StarfieldLayerStackRecordTable` (`UnpackRgba8`), `SfApplyLayerTint` in `starfield_layer_stack_draw.hlsli` | decode(t), decoded after filtering, times or lerped with the word / 255 in linear light, then re-encoded for BMT's scene | the same formula | equal to the game's formula |
+
+- Detail mask: BMT draws none. `starfield_layer_stack_draw.hlsli` passes (1, 1, 1, 1) to `SfMergeLayers` (line 186); its
+  merge (`SfApplyBlender` in `starfield_layer_stack.hlsli`, the CPU statement `StarfieldLayerMergeRules`) carries both
+  detail branches and `StarfieldBlenderParameterMap.PackFlags` sets flag bit 1 from ParamBool 7, so on the 435 roots
+  flags 3 keep the raw paint and flag 2 the raw mask where the game multiplies them by the detail. How many of the 435
+  are among the stacks BMT admits is NOT CHECKED (item 31).
+- ⚠ The size of the single-layer difference (Measured by the verifier at the three texels; at texel 128 the
+  investigator's figures are the same): the absolute difference between BMT's single-layer path and the game, the
+  largest channel, in 8-bit steps of albedo under an sRGB encode, at three uniform texels. This is albedo, not a lit
+  pixel.
+
+| Texel | Median | p90 | Largest |
+| --- | --- | --- | --- |
+| 64 | 13.70 | 68.27 | 73.77 |
+| 128 | 29.99 | 68.27 | 73.77 |
+| 192 | 44.93 | 68.27 | 73.77 |
+
+- The game is brighter on 5,397 of the 5,872. At texel 128 Multiply has median 30.04 and largest 34.22, and Lerp median
+  29.56 and largest 73.77 (the investigator's values); the five largest at 128, all Lerp, are roots 0x353B, 0x7227,
+  0x5EAF, 0xB39D and 0x5BD5, and at weight 1 the difference does not depend on the texel. The asteroid at texel 128: the
+  game 96.60 against BMT 70.27. NOT CHECKED by the verifier, which wrote no BC7 decoder: the investigator's sample of
+  200 materials on their own texture means (item 30); the texel sweep brackets it.
+
+**Open after this read** (the verifier's list, numbered on from section 18's):
+
+  23. The constant of the 56 detail roots that author neither a DetailBlendMask path nor a Replacement: the code root's
+      replacement color, which is not in the database (a black default would zero the blend).
+  24. The creator's existing-resource path (request +0x40 at 0x1428FD110; the view format from that resource's
+      description, 0x142A106E8..0x142A1072D): when it runs and what format it gives. NOT CHECKED: the loose TinyDDS
+      check at 0x142A07173.
+  25. The sources of the %318 output factor (a sampled term among them) and of the instance color.
+  26. The G-buffer target's format.
+  27. The address mode of the detail sampler s14.
+  28. The copies from the descriptor to the holder of ParamBool 5 and 7 and of the tint word, which rest on the earlier
+      lanes (section 14).
+  29. The MXCSR rounding mode (Assumed: round to nearest even).
+  30. NOT CHECKED: the investigator's sample of 200 materials (seed 20261113, 197 decoded) on their own texture means,
+      median 33.20, p90 67.95, largest 73.44.
+  31. NOT CHECKED: the counts among the stacks BMT admits (the investigator's 419 roots with 481 detail blenders, 389
+      with flags 3 and 92 with flags 2, under its own admission of 5,560 roots against BMT's 5,545).
+
+**Evidence** (under `TestOutput/re-wave-20261029-newgen/SF-TINT-DETAIL/`): the investigator's
+`re/REPORT-from-journal.md`, its scripts t01 to t36 with their outputs (t20's words are the emulator failure), its
+function listings `re/f_*.asm.txt` and its program listings under `re/ps/`; the verifier's `verify/VERDICT.md` and
+`verify/REPORT-from-journal.md`, its readers `vpe.py`, `vba2.py`, `vcdb.py` and `vmodel.py`, `v01_tint.txt` (the
+conversion), `v04_tint_model.txt` (the worked values), `v05_pow_emu.txt` (the pow), `v09_vtables.txt` and
+`v10_streamer_writers.txt` (the streamer), `v11_formats.txt` (the format routines), `v17_single_layer.txt` (the
+single-layer census and the sizes), `v18_ties.txt` (the ties), `v19_detail_census.txt`, `v20_detail_paths.txt` and
+`v24_nopath_replacement.txt` (the detail counts), `v21_neoncap.txt` and `v23_neon_weight.txt` (the neon cap), the
+function listings under `verify/asm/` and the dxc listings under `verify/ps/`, all in `verify/`. The extracted database
+was deleted after the runs; `v06_cdb_probe.py` regenerates it.
