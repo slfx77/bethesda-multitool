@@ -113,9 +113,9 @@ public sealed class DaggerfallQuestPageHostsSourceContractTests
         Assert.Contains("AssetTreeView.ItemInvoked += AssetTreeView_ItemInvoked;",
             SourceContract.ReadAppSource("AssetBrowserTab.xaml.cs"), StringComparison.Ordinal);
         var reveal = SourceContract.Extract(SourceContract.ReadAppSource("AssetBrowserTab.Explore.cs"),
-            "private void RevealNode(AssetNode node)", "\n    }\n");
+            "private bool RevealNode(AssetNode node)", "\n    }\n");
         SourceContract.AssertOrder(reveal, "if (ReferenceEquals(node, _previewNode))", "ShowQuestAgain(node);",
-            "return;", "ShowPreview(node);");
+            "return true;", "ShowPreview(node);");
     }
 
     /// <summary>

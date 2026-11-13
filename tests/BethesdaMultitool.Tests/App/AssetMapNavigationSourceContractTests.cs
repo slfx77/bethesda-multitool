@@ -294,7 +294,7 @@ public sealed class AssetMapNavigationSourceContractTests
                 "private void GallerySelectionChanged(", "\n    }\n"), StringComparison.Ordinal);
         Assert.Contains("\n        ShowLevel2D(node);\n        ShowPreview(node);",
             SourceContract.Extract(SourceContract.ReadAppSource("AssetBrowserTab.Explore.cs"),
-                "private void RevealNode(AssetNode node)", "\n    }\n"), StringComparison.Ordinal);
+                "private bool RevealNode(AssetNode node)", "\n    }\n"), StringComparison.Ordinal);
         SourceContract.AssertOrder(SourceContract.Extract(SourceContract.ReadAppSource("AssetBrowserTab.Preview.cs"),
                 "private void RefreshMapTarget()", "\n    }\n"),
             "ShowPreview(node);");

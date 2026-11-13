@@ -1,3 +1,5 @@
+using System.Diagnostics;
+using System.Runtime.ExceptionServices;
 using BethesdaMultitool.Core.AssetBrowse;
 using BethesdaMultitool.Core.Concurrency;
 using BethesdaMultitool.Core.Diagnostics;
@@ -26,6 +28,10 @@ public sealed partial class AssetBrowserTab
     private BrowserLease? _sourceLease;
     private AssetTreeSelection? _selection;
     private bool _mapsShown;
+    private bool _assetsPresentationActive;
+    private bool _assetsPresentationReady;
+    private bool _preparingAssetsPresentation;
+    private Exception? _assetsPresentationFailure;
     private DaggerfallQuestPageHost? _questPreview;
 
     /// <summary>
@@ -45,8 +51,97 @@ public sealed partial class AssetBrowserTab
     internal void ShowWorkspaceMaps(bool maps)
     {
         _mapsShown = maps;
-        AssetColumns.Visibility = maps ? Visibility.Collapsed : Visibility.Visible;
+        AssetColumns.Visibility = maps || _assetsPresentationFailure is not null
+            ? Visibility.Collapsed : Visibility.Visible;
         UpdateMapSurfaces();
+    }
+
+    /// <summary>
+    ///     Prepares the tree and gallery only for the effective Assets variant. Hidden Assets keeps its source and
+    ///     check owner; Maps activation never enters this path. A failed presentation stays hidden until source reload.
+    /// </summary>
+    /// <param name="active">Whether the successfully presented Explore destination is Assets.</param>
+    /// <returns>A deferred presentation failure for the workspace's existing error status, otherwise null.</returns>
+    internal Exception? SetAssetsPresentationActive(bool active)
+    {
+        _assetsPresentationActive = active;
+        if (!active) return null;
+        try
+        {
+            EnsureAssetsPresentation();
+            return null;
+        }
+        catch (OperationCanceledException) when (_disposed || _sourceClosing ||
+            _sourceSnapshot?.CancellationToken.IsCancellationRequested == true)
+        {
+            return null;
+        }
+        catch (Exception failure) when (failure is not OutOfMemoryException)
+        {
+            return failure;
+        }
+    }
+
+    /// <summary>
+    ///     Projects this opening into native asset controls exactly once, on the UI thread. An explicit file reveal
+    ///     calls this synchronously too, so its selection cannot overtake preparation or be replayed for another source.
+    /// </summary>
+    /// <returns>Whether this source has a complete presentation; false while absent, retiring, or already preparing.</returns>
+    /// <exception cref="OperationCanceledException">The opening retired during a native projection callback.</exception>
+    /// <exception cref="Exception">Projection failed; the same failure is retained until the opening is replaced.</exception>
+    private bool EnsureAssetsPresentation()
+    {
+        if (_disposed || _sourceClosing || CurrentAssetSelection is null ||
+            _sourceSnapshot is not { } snapshot || _session is not { } session) return false;
+        if (_assetsPresentationFailure is { } failure) ExceptionDispatchInfo.Capture(failure).Throw();
+        if (_assetsPresentationReady) return true;
+        if (_preparingAssetsPresentation) return false;
+        var generation = _sourceGeneration;
+        var timer = Stopwatch.StartNew();
+        _preparingAssetsPresentation = true;
+        try
+        {
+            RequireAssetPresentationSource(snapshot, generation);
+            AttachGallerySource();
+            RequireAssetPresentationSource(snapshot, generation);
+            ShowTree(session);
+            RequireAssetPresentationSource(snapshot, generation);
+            ShowGallery(session.Root);
+            RequireAssetPresentationSource(snapshot, generation);
+            _assetsPresentationReady = true;
+            Logger.Instance.Info("[AssetBrowser] Assets presentation prepared: {0:N0} file(s), {1:F1} ms.",
+                _selection!.FileCount, timer.Elapsed.TotalMilliseconds);
+            return true;
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            if (generation == _sourceGeneration && ReferenceEquals(snapshot, _sourceSnapshot) &&
+                !_sourceClosing && !snapshot.CancellationToken.IsCancellationRequested)
+            {
+                // A partial actor/gallery projection may own work. Retain it for normal CloseSourceAsync retirement;
+                // rebuilding it here could duplicate owners. Only the Assets columns are hidden, never the Maps slots.
+                _assetsPresentationFailure = exception;
+                AssetColumns.Visibility = Visibility.Collapsed;
+                Logger.Instance.Warn("[AssetBrowser] Assets presentation failed: {0}", exception.Message);
+            }
+            throw;
+        }
+        finally
+        {
+            _preparingAssetsPresentation = false;
+        }
+    }
+
+    /// <summary>Rejects a source retired by a synchronous native-control callback before the next projection step.</summary>
+    /// <param name="snapshot">The borrowed opening being projected.</param>
+    /// <param name="generation">Its control attachment generation.</param>
+    /// <exception cref="OperationCanceledException">The opening is no longer current.</exception>
+    private void RequireAssetPresentationSource(BrowserSnapshot snapshot, int generation)
+    {
+        snapshot.CancellationToken.ThrowIfCancellationRequested();
+        if (_disposed || _sourceClosing || generation != _sourceGeneration ||
+            !ReferenceEquals(snapshot, _sourceSnapshot))
+            throw new OperationCanceledException("The asset presentation was superseded.");
     }
 
     /// <summary>
@@ -133,9 +228,10 @@ public sealed partial class AssetBrowserTab
             _loader = new AssetThumbnailLoader(DispatcherQueue, ThumbnailCellPixels,
                 XamlRoot?.RasterizationScale ?? 1.0, _thumbnailObservation);
             _loader.BeginSession(_session, snapshot.CancellationToken);
-            AttachGallerySource();
-            ShowTree(_session);
-            ShowGallery(_session.Root);
+            AssetColumns.Visibility = _mapsShown ? Visibility.Collapsed : Visibility.Visible;
+            // Keep the old awaited failure contract when Assets is already presented. Hidden Data/Maps defers only
+            // native tree/gallery projection; the shared source, check owner, thumbnail session and Maps remain ready.
+            if (_assetsPresentationActive) EnsureAssetsPresentation();
         }
         catch
         {
@@ -251,8 +347,11 @@ public sealed partial class AssetBrowserTab
                 DaggerfallQuestPageStatus.LinkAssetMissing(request.Target.FileName ?? string.Empty));
         }
 
-        RevealNode(node);
-        return DaggerfallQuestRelayOutcome.Opened;
+        if (RevealNode(node)) return DaggerfallQuestRelayOutcome.Opened;
+        return !IsCurrentQuestRelay(request) ? DaggerfallQuestRelayOutcome.Stale
+            : DaggerfallQuestRelayOutcome.Unavailable(_assetsPresentationFailure is { } failure
+                ? Slfx77.Multitool.Core.Documents.DocumentText.Raw(failure.Message)
+                : DaggerfallQuestPageStatus.LinkAssetMissing(request.Target.FileName ?? string.Empty));
     }
 
     /// <summary>
@@ -310,8 +409,19 @@ public sealed partial class AssetBrowserTab
     ///     its quest page is shown again, <see cref="ShowQuestAgain" />).
     /// </summary>
     /// <param name="node">A node of the current opening's tree.</param>
-    private void RevealNode(AssetNode node)
+    /// <returns>Whether the current file was revealed after its presentation became ready.</returns>
+    private bool RevealNode(AssetNode node)
     {
+        if (!IsCurrentAssetNode(node)) return false;
+        try
+        {
+            if (!EnsureAssetsPresentation() || !IsCurrentAssetNode(node)) return false;
+        }
+        catch (Exception failure) when (failure is not OutOfMemoryException)
+        {
+            // The caller reports an unavailable quest link; no selection is queued against a partial/retired source.
+            return false;
+        }
         ShowGallery(node);
         if (_treeVisibility?.IsVisible(node) != false && _treeNodes.TryGetValue(node, out var treeNode))
         {
@@ -339,11 +449,12 @@ public sealed partial class AssetBrowserTab
         if (ReferenceEquals(node, _previewNode))
         {
             ShowQuestAgain(node);
-            return;
+            return true;
         }
 
         ShowLevel2D(node);
         ShowPreview(node);
+        return true;
     }
 
     /// <summary>Hides the way back and drains the quest page before the source goes.</summary>
