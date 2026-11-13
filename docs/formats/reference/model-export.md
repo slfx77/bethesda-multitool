@@ -70,3 +70,33 @@ the file: docs/formats/classic-export-light-20261111.md. Qualified by the founda
 RedguardSceneModelReaderLightOptionTests, ShadowkeyZoneModelReaderLightOptionTests), 8 original-data cases, two
 Battlespire L1 GLBs passing pinned Khronos validation; L1 is Degraded (11,142 triangles exact, 12,585 unbounded), its
 Blender export refused for size pending a Shared follow-up; not yet checked in the GUI.
+
+## Khronos validation of GLB exports (`6e04706f4`)
+
+`export nif`, `export npc`, `render npc` in GLB mode and `export creature` check written GLBs through
+Shared's `KhronosGltfValidator`. Lookup uses `MULTITOOL_GLTF_VALIDATOR`, the restored per-user copy, then PATH.
+To restore the pinned copy from a BMT checkout, run
+`python shared/Multitool.Shared/tools/vendor/gltf-validator/gltf_validator_tool.py restore`.
+`GLTF_VALIDATOR_EXE` and `tools/gltf_validator_bin` are no longer read.
+
+Each command identifies the validator. Errors and warnings fail validation. If lookup cannot find a usable
+validator, export still finishes with an explicit "not validated" status and reason. An unusable report,
+process failure or validation timeout is a failure; a written GLB remains on disk. The validation wait has a
+five-minute cancellation deadline; lookup and synchronous report processing are outside that deadline.
+`export nif` exits 1 for failed validation. NPC and creature batch paths count failed items and retain exit 0.
+`mesh convert`, `scene convert`, classic exports and the GUI do not run this validation step.
+
+Qualified on November 12, 2026 (America/Chicago), before commit: `export nif` on the original FNV water bottle
+and FO4 sedan, `export npc` on CraigBoone_00092BD2, and `export creature` on CrDeathClaw (0x0001CF9A) all passed
+pinned Khronos 2.0.0-dev.3.10 validation with zero errors and warnings. Both NIF GLBs were byte-identical to their
+pre-adoption outputs. Deliberately missing validator overrides for the water bottle and Boone preserved those
+GLBs and reported "not validated". The combined portable build passed (42 warnings, 0 errors), and 222 focused
+tests passed without failures or skips. `render npc --glb` uses the same reviewed NPC pipeline but was not
+separately executed in this batch. The affected Windows build also passed (5 warnings, 0 errors; 525.77 seconds).
+
+Local execution reference: TestOutput/gltf-validator-acceptance-r1/attempt-runtime-r1/postintegration-receipt.json
+Receipt SHA256: a679b3af4fde279f7057608ade1305f77aff979c24948588b0d9c7a5fc96d61f
+Scoped source/cost review: [GLTF validator callable review](../../complexity/gltf-validator-callable-cost-20261112.json).
+
+Windows build log: TestOutput/gltf-validator-acceptance-r1/windows-combined-msbuild.log
+Windows build log SHA256: 692e75531bb9fa01d641bf0693f6e960cc7ca21ffb1751c88b7284542643e848
