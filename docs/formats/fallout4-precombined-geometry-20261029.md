@@ -106,9 +106,16 @@ The DLC plugins (D13, D26; each has the one master Fallout4.esm; DLCworkshop02 h
 Fallout4.esm (38 references), 6 of DLCCoast.esm (13: the exterior cells 010201D9 and 010201DB, one key and one reference
 each, and four master cells whose six keys no pair names) and 9 of DLCNukaWorld.esm (2,435: the interiors
 DLC04WWMineCart01OLD 01052898 and DLC04WWMineCart01OLDDUPLICATE000 01052910, 260 keys and 1,214 references each, and
-seven exterior cells of world 0100290F with one key and one reference each), each plugin read alone. What the engine
-does when a listed key's NIF is missing is read in section 11.4: no request handle, no marker and no log; a cell with no
-handle at all is cancelled. H1 hides the references without looking at the art.
+seven exterior cells of world 0100290F with one key and one reference each), each plugin read alone. In the official
+Load Order with every archive (Measured) the set is 18 cells, 16 exterior and the two interiors, listing 2,452
+references under 538 keys; none of the 18 has an `_OC.NIF` or a `_Physics.NIF` in any archive. 23 of the 2,452 exist
+as records, and 22 of them sit in the cell that lists them, in 14 exterior cells. The 23rd, DLCNukaWorld.esm REFR
+01007DCD (a DamConcrete01, base Fallout4.esm 0004AC77), is the only pair of cell 0100307C, grid (3, 18), but sits in
+cell 0100303E, grid (4, 15), which lists it too and whose 18 merged models all exist in DLCNukaWorld - Main.ba2, so a
+merged model draws it there and nothing of it is lost. The other 2,429 name no record: 2,428 in the two OLD mine-cart
+interiors and one in 01002FB9. So 2,430 listed references have no placement in the cell that lists them. What the
+engine does when a listed key's NIF is missing is read in section 11.4: no request handle, no marker and no log; a cell
+with no handle at all is cancelled. H1 hides the references without looking at the art.
 
 ## 4. The precombined NIF (F1, F2, F3, N1, Read and Measured)
 
@@ -255,27 +262,66 @@ transliterated.
   cell's REFR FormIDs; the two key arrays are never remapped. `RecordCollection.MergeCellPair` keeps the winning record's
   four values.
 - **R6, the engine's test** (`Fallout4CombinedObjectPolicy.IsHiddenByCombinedArt`): the game is Fallout 4,
-  `UseCombinedObjects` is true (default true, the engine's bUseCombinedObjects; its checkbox is a later package), the
-  cell's `CombinedReferenceFormIds` holds the placement's FormID, the placement is not an actor, and its base is not in
-  the item-base set: every base record of signature SCRL, ARMO, BOOK, INGR, MISC, WEAP, AMMO, KEYM, ALCH, NOTE, SLGM,
-  LVLI or COBJ (read from `GenericRecords`: a Fallout 4 load keeps no typed item lists), plus a LIGH whose DATA flags
-  carry bit 1 (Reviewer-Read). PROJ is not modeled. Flags 0x800 and 0x20 stay as BMT applies them; no XCRI reference
-  carries either.
-- **R6b, the art gate: BMT's rule, not the engine's.** The engine's gate never looks at the art, and the game always has
-  its art. BMT may not: the `.csg` files or the mesh archive can be absent from what it mounted. So a reference is
-  hidden only where BMT can draw what replaces it:
-  1. With no art source published to the bake, or no `* - Geometry.csg` beside the mounted mesh sources, no reference
-     is hidden and nothing is added: the per-reference bake. Logged once per art source with the cause.
-  2. A key of the cell's key list is DRAWN when its R7 path resolves to one entry of the mounted mesh sources (a
-     `MeshArchiveSet.ContainsRecent` probe, the `Recent` freshness of one 250 ms epoch; no bytes are read). The first
-     key of an art source that does not resolve is logged with its path.
-  3. A reference that passes R6 is hidden exactly when its pair's key is drawn, or its pair's key is not in the cell's
-     key list and the cell has at least one drawn key (the engine hides it, H1, and attaches no art for a key outside
-     the list, Read in section 11.4, X4). A reference whose key is listed and not drawn stays a reference, and so does
-     every listed reference of a cell with no drawn key.
-  4. One renderable per drawn key.
-  Counters (per cell bake): cells without art source, cells without a drawn key, keys without model, references kept
-  per reference, references hidden without art.
+  `UseCombinedObjects` is true (default true, the engine's bUseCombinedObjects; Settings > Performance > Merged models
+  since `25271ec10`, off under the Quality preset since `8ceb7e939`), the cell's `CombinedReferenceFormIds` holds the
+  placement's FormID, the placement is not an actor, and its base is not in the item-base set: every base record of
+  signature SCRL, ARMO, BOOK, INGR, MISC, WEAP, AMMO, KEYM, ALCH, NOTE, SLGM, LVLI or COBJ (read from `GenericRecords`:
+  a Fallout 4 load keeps no typed item lists), plus a LIGH whose DATA flags carry bit 1 (Reviewer-Read). PROJ is not
+  modeled. Flags 0x800 and 0x20 stay as BMT applies them; no XCRI reference carries either.
+- **R6b, the art gate: the engine's rule with two BMT guards.** The engine's gate never looks at the art: a listed key
+  whose `_OC.NIF` is absent gets no request and draws nothing, and the references its cell lists stay hidden (H1; X1 to
+  X5 of section 11.4, Read in A, the requests, the gate and the attach also in S, by an investigator and an independent
+  verifier; read from the program, not observed in the running game, O-20). BMT applies it since `69df4ce08`, the
+  owner's choice of November 12 (until then a listed key that did not resolve kept its references drawing one by one,
+  and so did every listed reference of a cell with no drawn key), and keeps a reference only where its art may be in a
+  source BMT did not mount or could not read (`Fallout4CombinedObjectPolicy.BeginCell`, `CombinedCellBake.Hides`):
+  1. Guard 1 (BMT). With no art source published to the bake, or no `* - Geometry.csg` beside the mounted mesh sources,
+     no reference is hidden and nothing is added: the per-reference bake. Logged once per art source with the cause.
+  2. A key of the cell's key list is DRAWN when its R7 path resolves to one entry of the mounted mesh sources
+     (`CombinedArtSource.HasModel`, a `MeshArchiveSet.ContainsRecent` probe, the `Recent` freshness of one 250 ms epoch;
+     no bytes are read). Each distinct key is probed once.
+  3. Guard 2 (BMT). A key that is not drawn is asked `CombinedArtSource.IsInUnmountedSource`, which answers
+     `MeshArchiveSet.IsUnselectableRecent` or `MeshArchiveSet.ExistsOutsideMounts` for the same path. It answers true,
+     and the key is KEPT (not known to be absent), when:
+     - the mounted sources select no single entry for the path: two entries of it in one mount (`Ambiguous`), or a
+       mount whose check or read failed, so whether it holds the path is not known (`Unavailable`; such a set keeps
+       every key that misses); the game's index lookup may find such an entry (X5);
+     - an archive beside the mounts holds it. Once per archive set, at its first miss (`BuildUnmountedIndex`), every
+       top-level `.ba2` and `.bsa` file of the mounts' directories (`MeshArchiveSet.MountDirectories`, the directories
+       `CombinedArtSource.GeometryDirectories` searches for `.csg` files) that is not mounted is found by a direct
+       enumeration as well as by `BsaDiscovery.DiscoverInDirectory`, whose own tolerance omits an archive with a
+       corrupt header or an unreadable name table. A BA2's header and full name table are streamed (`ReadBa2MeshNames`;
+       a texture archive, or one with no entry, holds no merged model), a BSA is opened through the shared archive
+       registry, and an archive with `meshes\` names joins a names-only index (`DataFolderIndex.FromArchivePaths`);
+     - that snapshot is incomplete: a directory that cannot be enumerated, an archive whose header, name table or
+       metadata cannot be read, a general BA2 without a complete named record table or with an unnamed entry, a BSA
+       file or folder without a name, or an indexable `meshes\` name read from an archive that the tolerant index then
+       lacks (it can refuse an archive or a truncated entry). Then every key that misses is kept. A readable archive
+       with no `meshes\` name (sounds, voices, interface) does not block absence;
+     - a loose file holds it in a mount directory that no loose-directory mount covers, checked live on every call
+       (`LooseFileExistsStrict`): on Windows by the file's attributes; elsewhere (the Linux CLI) by a walk of the
+       path's segments compared case-insensitively, where two matches of one segment are case-ambiguous and count as
+       present. A file or directory not found is absence; an access, I/O, security or invalid-path failure keeps the
+       key.
+     A key is KNOWN ABSENT only when every answer above is no. An archive outside the mounts' directories is never
+     seen: a key whose model sits only there counts as absent. In a cell with a drawn key a reference whose pair names a
+     kept key keeps its own 3D; a cell with no drawn key and a kept key bakes per reference entirely, its absent keys'
+     references too. The first kept key of an art source is logged at Warn with its path. With every archive of the
+     Data folder mounted (the default discovery) no key is in an unmounted source (0 in the official Load Order,
+     Measured); that no mounted entry is ambiguous or unavailable there is Inferred (a BA2 name table holds each path
+     once).
+  4. Otherwise a reference that passes R6 is hidden, whether its pair's key is drawn, listed and known absent, or not in
+     the list (H1; X2, X4). A cell with no drawn key and no kept key still returns a bake: its listed references hide
+     and nothing is added. The first absent key of an art source in a cell that returns a bake is logged at Info with
+     its path.
+  5. One renderable per drawn key; an absent key draws nothing, and a cell with no drawn key adds none.
+  With `UseCombinedObjects` false (Merged models off, or the Quality preset) no bake is begun and every listed reference
+  draws from its own model, as before `69df4ce08`. Counters (per cell bake, `CombinedArtCounters`): cells without art
+  source, cells without a drawn key (hidden), cells kept for unmounted art, keys without model, keys in an unmounted
+  source, references kept per reference (a kept key in a cell that draws a key), references hidden without art (an
+  unlisted or absent key). Default-suite cases include (`CombinedArtSourceTests`): a truncated sibling archive, a BSA
+  without folder names, an unavailable mount directory, a readable sound-only sibling (absence holds), engine casing
+  for loose paths, an ambiguous mounted entry and a failed mount check.
 - **R7, the mesh path** (`PrecombinedMeshPath`), section 6, without the `meshes\` prefix (as a MODL names a model).
 - **R8, the renderables and the mesh origin.** For each drawn key, in stored order, one `RenderableReference`: bounds the
   union box of the bound spheres of the hidden references whose pair names the key (a drawn key with no such reference
@@ -354,7 +400,9 @@ transliterated.
 Bucket B (`RUN_BUCKET_B=1`): `PrecombinedRetailTests` (the six `.csg` files, Fallout4.cdx, four cells decoded to their
 stored totals with their level 1 and level 2 counts and the old rules as near misses, the MeshesExtra and DLC layout
 censuses), `Fallout4CombinedObjectRetailTests` (Fallout4.esm's hide set pair by pair, the 177 persistent references,
-the bake bounds), `Fallout4CombinedObjectDlcRetailTests` (DLCCoast.esm's XCRI and names), `BsVertexDataDecoderRetailTests`
+the bake bounds; since `69df4ce08` also with Fallout4 - Meshes.ba2 as the only mesh archive),
+`Fallout4CombinedObjectDlcRetailTests` (DLCCoast.esm's XCRI and names; since `69df4ce08` also DLCCoast - Main.ba2 alone
+and DLCNukaWorld.esm's nine cells with no merged model), `BsVertexDataDecoderRetailTests`
 (the moved vertex loop against a copy of HEAD's, on retail Fallout 4 and Skyrim SE meshes; since `753d372bd` it no
 longer pins the copy rule: its oracle compares the whole stored list) and `MeshLodRetailTests` (six Fallout 4 models
 drawn at level 3 with the old rules as near misses, and the census of Fallout4 - Meshes.ba2: 13,921,108 triangles in
@@ -362,7 +410,7 @@ drawn at level 3 with the old rules as near misses, and the census of Fallout4 -
 
 **The windowless capture.** `render world` admits an original PC Fallout 4 full master without dependencies; explicit Fallout 4 load orders remain unsupported. The capture shares combined geometry, item-base classification and source publication with the viewer. A null actor catalog omits unsupported Fallout 4 actors while retaining placed geometry. Selected physical cells retain XCRI ownership, including listed references positioned across a cell boundary; when the owner cell is outside the selected region, the individual reference remains visible without importing the owner's complete combined mesh. `WorldReferenceCombinedCaptureCellsTests` covers those distinctions.
 
-The source is published before the first placement bake and detached before disposal. There is no CLI option to turn combined geometry off. Capacity starts at 2048 and the existing planner may resize it to the selected mesh-key count. DLC combined models resolve only when the selected mesh plan includes their archives; the default folder discovery can therefore exhibit SA-13, while an explicit base-only archive selection does not imply the same result.
+The source is published before the first placement bake and detached before disposal. `--detail quality` turns combined geometry off (the Quality preset, `8ceb7e939`). Capacity starts at 2048 and the existing planner may resize it to the selected mesh-key count. DLC combined models resolve only when the selected mesh plan includes their archives; the default folder discovery can therefore exhibit SA-13, while an explicit base-only archive selection does not imply the same result.
 
 The source-read list currently excludes paged CSG geometry; geometry discovery scans the directories of selected mounts, including sibling geometry files. This is an open receipt-coverage gap, also reported by the command. Draw counts count each combined model once, not each original reference. An existing model with no accepted submeshes is currently included in missing-model diagnostics. The capture remains orthographic and has no sky draw; this integration does not establish full GUI parity.
 
@@ -420,25 +468,35 @@ Stated approximations:
   that state" is Assumed.
 - **SA-14, a hidden light source.** A listed reference whose base is a fixed LIGH is hidden and its placed light still
   lights the scene. 0 retail XCRI references have a LIGH base.
-- **SA-15, the art gate.** BMT hides a reference only where it can draw the art that replaces it. With the complete
-  install the gate differs from the engine's rule only in the cells of section 3 none of whose keys has a NIF: 38
-  references in 16 cells of Fallout4.esm, 13 in 6 cells of DLCCoast.esm and 2,435 in 9 cells of DLCNukaWorld.esm, each
-  plugin read alone. The game hides all of them (H1). For Fallout4.esm's 16 cells it attaches no art (Read, section
-  11.4): with the base archives every request of those cells fails and their load is cancelled, so the cells are empty,
-  with no marker and no log; with DLCCoast - Main.ba2 mounted 9 of them bind their first key to a collision-only
-  `_Physics.NIF` (draws nothing, Inferred) and 7 have none; DLCCoast.esm replaces the list in 14 of the 17 cells with
-  missing keys. The DLC plugins' own cells are not checked (that the game hides them is Inferred). BMT draws all 2,486
-  references one by one (R6b): the owner's choice for the 38 (review update 44), asked again with the three counts
-  (FO4-PRECOMBINE2 design, owner choice 1); a stated difference, unchanged by `753d372bd`. A key
+- **SA-15, absent merged models.** Since `69df4ce08` BMT hides a listed reference whether or not its key's `_OC.NIF`
+  exists, as the engine does (H1, X2 to X4), and draws nothing for an absent key; its guards (R6b 1 and 3) keep the
+  per-reference bake where the art may be in a source BMT did not mount or could not read. The cells concerned are
+  those of section 3 none of whose keys has a NIF: 38 references in 16 cells of Fallout4.esm, 13 in 6 cells of
+  DLCCoast.esm and 2,435 in 9 cells of DLCNukaWorld.esm, each plugin read alone; in the official Load Order with every
+  archive, 22 present references in 14 exterior cells (STAT 19, SCOL 3: rocks and cliffs, shrubs, dead tree clusters
+  and a stump, highway pieces, a rail bridge end and a riverbed slope; none an actor or an item; section 3 gives the
+  full count). For Fallout4.esm's 16 cells the game attaches no art (Read, section 11.4): with the base archives every
+  request of those cells fails and their load is cancelled, so the cells are empty, with no marker and no log; with
+  DLCCoast - Main.ba2 mounted 9 of them bind their first key to a collision-only `_Physics.NIF` (draws nothing,
+  Inferred) and 7 have none; DLCCoast.esm replaces the list in 14 of the 17 cells with missing keys. In the official
+  Load Order none of the 18 cells has an `_OC.NIF` or a `_Physics.NIF` in any archive, so the game gets no handle for
+  any of them and cancels their load (Read, section 11.4; inputs Measured; O-20). Until `69df4ce08` BMT drew all
+  2,486 references one by one (R6b): the owner's choice for the 38 (review update 44); asked again with the three counts
+  (FO4-PRECOMBINE2 design, owner choice 1), the owner chose the game's rule on November 12. The windowless capture of
+  Commonwealth cell (-5, 29) (`render world` of Fallout4.esm, one cell) drew 23 placed objects before `69df4ce08`, 21
+  after it with Merged models on (Faithful) and 23 with the Quality preset, whose picture is byte-identical to the one
+  before. A key
   whose NIF resolves but decodes to nothing (a refused shape, a missing record, an object naming a `.csg` the set
   lacks, a `.csg` refused when it opens) is a counted, logged hole; 0 retail shapes are refused. The counters count a
   cell once per bake.
-- **SA-16, references hidden with no art of their own.** With the gate open BMT hides what the engine hides: 256 of
-  Fallout4.esm's 294 references paired with a key their cell's list lacks (the other 38 are in the cells of SA-15), and
-  the DLC plugins add 11, 115, 3 and 55 such pairs; and the 607 / 144 / 1,008 / 192 uncovered LOD0 triangles of section
-  4 go with their references. That the game hides the 294 pairs' references is Read (section 11.4: H1 hides them, their
-  key is never requested or attached, so they get no art of their own; where they show, it is other listed art at their
-  position, D25); for the uncovered LOD0 triangles it stays Inferred.
+- **SA-16, references hidden with no art of their own.** BMT hides what the engine hides: with every archive mounted all
+  294 of Fallout4.esm's references paired with a key their cell's list lacks (the 38 in the cells of SA-15 among them
+  since `69df4ce08`; with Fallout4 - MeshesExtra.ba2 as the only mesh archive guard 2 keeps the 2 of 0000D886, whose
+  listed key is in DLCCoast - Main.ba2, R6b 3), and the DLC plugins add 11, 115, 3 and 55 such pairs; and the 607 /
+  144 / 1,008 / 192 uncovered LOD0 triangles of section 4 go with their references. That the game hides the 294 pairs'
+  references is Read (section 11.4: H1 hides them, their key is never requested or attached, so they get no art of
+  their own; where they show, it is other listed art at their position, D25); for the uncovered LOD0 triangles it
+  stays Inferred.
 
 Open:
 - **O-2.** The wipe's calling load pass (H8).
@@ -456,7 +514,6 @@ Open:
   output (D28 measures that it happens).
 - **O-15.** What the engine collides with in a precombined cell: the `_Physics.NIF`, the `_OC.NIF`'s own blocks, or both.
 - **O-16.** Whether H7's version word is the record's form version or the file's.
-- **O-17.** The counts of R6b for a merged Load Order of Fallout4.esm and its DLC (measured per plugin alone).
 - **O-18.** How a `uint[]` property prints in the GUI's record detail and in `show`, and the C# run time of the
   MeshesExtra census.
 - **O-19 (what the second read leaves open, section 11.8).** That the distance point is the camera; that 0x146721B9C is
@@ -465,9 +522,19 @@ Open:
   merged shape's run-time bound radius equals its stored one; whether a BSMergeInstancedTriShape draws the same set per
   level; the shadow and reflection passes' level; whether the launcher copies the preset into Fallout4Prefs.ini; the
   Steam transfer of BSBatchRenderer::Draw, CreateData and DoOnCollectionFinished; the outcome with two or more missing
-  keys in one cell (CreateData reads past the handles; not reached by Fallout4.esm with the base archives); the DLC
-  plugins' cells with some but not all keys missing, and Fallout4.esm's cells with the DLC archives mounted (0000D886's
-  missing key is in DLCCoast - Main.ba2).
+  keys in one cell (CreateData reads past the handles; reached by no cell of the official Load Order, where every cell
+  that misses a key misses all of them and has no `_Physics.NIF`, O-17) and with Fallout4.esm opened alone beside the
+  DLC archives, where 0000D886 misses only the second of its two keys (O-17).
+- **O-20.** The cells of SA-15 in the running game: nobody has looked at them (for example Commonwealth (-5, 29) and
+  (12, 29), Far Harbor (-17, 20), Nuka-World (3, 18)). The code is Read and the inputs Measured; the outcome is not
+  seen.
+- **O-21.** Which archives Fallout4.exe registers for a Load Order (sResourceArchiveList, a plugin's own
+  `<plugin> - Main.ba2`, the Creation Club archives) is not read. Guard 2 (R6b 3) follows BMT's discovery instead; the
+  read would say whether Fallout4.esm opened alone finds 0000D886's key in DLCCoast - Main.ba2 in the game. Whether
+  the GUI's selected sources can be a subset of the folder's archives is not known (guard 2 answers either way);
+  Creation Club plugins' XCRI is not counted.
+- **O-22.** The time and memory of guard 2's snapshot on a retail Data folder (built once per archive set, names only,
+  no model bytes read) are not measured.
 
 Answered (FO4-PRECOMBINE2, November 11; section 11):
 - **O-1.** The level rule and its thresholds: level L draws the cumulative prefix of its sizes, L = dist > d1 x s ? 1 :
@@ -477,6 +544,13 @@ Answered (FO4-PRECOMBINE2, November 11; section 11):
   CreateData pairs keys and handles by index (X1 to X3).
 - **O-14.** The key list drives both the load and the attach; the references of SA-16 stay hidden and get no art of
   their own (X4).
+
+Answered (November 13, the official Load Order recount):
+- **O-17.** The counts for the official Load Order with every archive (Measured by a standard-library recount of the
+  records and the archive names): 6,936 winning XCRI cells, 175,196 keys, 538 of them with no `_OC.NIF` in any archive
+  (none of those names under another folder either), all in the 18 cells of section 3; no cell misses only some of its
+  keys; the install holds no loose precombined file. Fallout4.esm opened alone with every archive: 0000D886 misses only
+  the second of its two keys (57D4A6E5; the first, 32B39DA3, is in DLCCoast - Main.ba2).
 
 ## 9. Controls: each rule with its near miss
 
@@ -494,7 +568,7 @@ Answered (FO4-PRECOMBINE2, November 11; section 11):
 | D10 the LOD tail | instance-weighted sums: 355,284 of 355,284 | sums without M: 255,949, and 0 of the 99,335 shapes with M > 1 |
 | R7 the mesh name (DLCCoast) | 28,983 of 28,983; every DLC archive 56,182 of 56,182 | the plugin folder for every cell 27,444; the root for every cell 1,539; the file index kept 0 |
 | R8 the bake sphere | 3,235 of 3,235 (0000E095), 7,226 of 7,226 (00084A59) instance bounds inside | reference positions only: 2,465 and 6,048; one sphere per cell: all inside, radius 10,531.4 and 7,334.9 against the rule's median 936.2 and 597.3 |
-| R6b the art gate | with the complete install 958,944 Fallout4.esm references hidden under a drawn key, the verdict's count of references with a listed key | hide every listed reference: also hides 38 / 13 / 2,435 references where BMT has nothing to draw, and 959,238 with no `.csg` mounted; hide only references whose own key is drawn: draws 256 that the game hides |
+| R6b the art gate | Fallout4.esm with Fallout4 - MeshesExtra.ba2 mounted: 959,236 present references hidden, 958,944 under a drawn key and 292 with no art of their own (38 of them in the 16 cells with no merged model); 0000D886 kept, its key being in the unmounted DLCCoast - Main.ba2; with only Fallout4 - Meshes.ba2: 38 hidden, 4,584 cells kept for 120,295 keys in unmounted archives; DLCCoast.esm with only DLCCoast - Main.ba2: 148 cells kept for 3,171 keys, 115 hidden | R6b before `69df4ce08`: hides 959,198, drawing the references of the 17 cells with no drawn key; no unknown-source guard with only Fallout4 - Meshes.ba2: hides 959,237 and draws nothing in their place; hide only references whose own key is drawn: draws 294 that the game hides |
 | level 3 = stored triangles | 579,105 / 666,203 / 3,920,059 | the old rules 498,884 / 535,666 / 2,724,721; level 1 as the finest 321,798 / 326,902 / 2,134,445; each level its own range 195,229 / 255,178 / 1,737,584 |
 | R9 the walker and extractor gate | every precombined shape (721,444 + 347,267 carry the extra) | BS 130 and Data Size 0 alone: also 335 other BSTriShape blocks (D29) |
 
@@ -533,7 +607,8 @@ same, unmodified source files at `1782961b7`; unchanged in behavior at `fbdc9b49
 per-reference sibling far rule and so leaves out triangles the game draws up close, it draws the 38 references of SA-15
 one by one, and it draws nothing for a missing or unreadable model. Since `753d372bd` (FO4-MESHLOD-1) BMT draws level
 3, every segment of every instance, per reference and in merged models: R9b, the sibling far rule and both copy rules
-are gone (SA-1, section 7). The absent merged model and the missing model are unchanged by it.
+are gone (SA-1, section 7). Since `69df4ce08` BMT hides the references of an absent merged model as the game does, with
+guards for sources it did not mount or could not read (R6b, SA-15); the missing model is unchanged.
 
 **11.1 What a level draws (L1, Read in A and S, CONFIRMED).**
 
@@ -710,7 +785,7 @@ settles O-13 and O-14).**
   CreateData binds the first listed key to the `_Physics.NIF`, which holds only NiNode, BSXFlags, bhkNPCollisionObject
   and bhkPhysicsSystem (Measured on 000083DC and 0000D886); that it draws nothing is Inferred. DLCCoast.esm replaces the
   XCRI of 14 of the 17 cells with its own (all but DC49, DC4A and DC4B; Measured, dlc_override.py). In every case the 38
-  base-master references stay hidden. BMT at `0c1ad9c3e` draws them one by one (R6b).
+  base-master references stay hidden. BMT at `0c1ad9c3e` draws them one by one (R6b); since `69df4ce08` it hides them.
 - **The references of SA-16 (Read, CONFIRMED).** A reference paired with a key its list lacks is hidden by H1, and its
   key is never requested or attached: it gets no art of its own. Where it shows, it is other listed art at its position
   (D25: 47 share a position with another listed reference, 245 do not).
@@ -765,7 +840,7 @@ The other games' code (addresses in each Steam exe unless named):
 
 **11.6 What BMT does at `0c1ad9c3e` (Read by both at `1782961b7`, the same source; unchanged in behavior at `fbdc9b496`,
 whose Starfield edits move some of these lines; the first two bullets are retired at `753d372bd`, which draws level 3
-per reference and in merged models; the last two are unchanged).**
+per reference and in merged models, and the third at `69df4ce08`; the last is unchanged).**
 
 - Per-reference models: `NifSubmeshExtractor.cs` keeps every segment and flags a (0, 0, n) shape as a far fallback
   (1115-1147, the flag at 1147) and drops exact-copy segments (`SelectLodSegments`, 1398-1426);
@@ -774,7 +849,8 @@ per reference and in merged models; the last two are unchanged).**
   `PackedCombinedGeometryExtra.cs` 238 IsFarOnly) and the per-object exact-copy rule (`PrecombinedShapeBuilder.cs` 348,
   its definition at 441), at every distance.
 - An absent merged model: R6b (`Fallout4CombinedObjectPolicy.cs` 177 BeginCell, 215 the art probe, 229 the cell with no
-  drawn key): the key is counted and logged and its references draw one by one.
+  drawn key): the key is counted and logged and its references draw one by one. Retired at `69df4ce08`: they are hidden
+  (SA-15) unless the key is not known to be absent (R6b 3).
 - A missing or unreadable model: `ReferenceMeshDecoder12.cs` 204-207 counts the path and returns nothing; 306, 327 and
   338 count parse failures (the cases the engine replaces with the marker); `ReferenceRenderer12.cs` 3463-3469
   (MainMissing) handles the null mesh and 4027 copies the frame's list of missing paths. No marker is drawn.
