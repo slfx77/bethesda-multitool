@@ -71,8 +71,14 @@ another reference file (the table in CLAUDE.md lists them).
   once counted are the power-armor `*Decal_Blank.BGSM` blanks (Alpha 0.0, blended, Decal; OMOD records and 3 load-screen
   STATs): very likely invisible (two links Inferred). Census (Measured): 226,009 NIFs, 1,180,038 lighting shapes, 56
   with an empty slot 0 (14 .bgsm, 28 empty block string, 14 no texture set); 733 more name a file no archive holds
-  (Open). BMT at `0c1ad9c3e` binds white (GPU, model reader; CPU sprites for the blended and vertex-colored ones) and
-  reads no EngineDefaults; no fix is staged yet.
+  (Open). BMT since `ca0876149` (R18) binds the default for an empty resolved slot 0 on every path that resolves the
+  Fallout 4 surface. ⚠ Bytes (188, 0, 255) (DefaultDiffusePreviewPixel) on the native, GPU sprite and CPU sprite paths,
+  which never decode sRGB; linear (128/255, 0, 1) (DefaultDiffuseLinear) in GLB and model-reader base colors: never
+  swap them. ⚠ A slot naming a file that fails to load is NOT empty (UsesDefaultDiffuse is false): it keeps BMT's
+  missing-texture fallback (white on the native path). The blanks keep their Alpha 0.0 (a blended draw's alpha is
+  texel x material alpha), so BMT draws them at alpha 0. Fallout 4 model tiles rebuild once
+  (fallout4-default-diffuse/v1); the decoded mesh cache keeps its version. The integrator's native church capture is
+  byte-identical before and after: no visual benefit claimed.
 - **Fallout 4 HDR image space** (2026-10-29, `575b80b96`; docs/formats/fallout4-hdr-imagespace-20261029.md): a Fallout 4
   night is NOT dark in its light inputs; eye adaptation lights it. ⚠ The exposure clamps to HDR[5] (AutoExposureMin)
   FIRST, then HDR[4] (AutoExposureMax), though HDR[4] is named TARGET_LUMINANCE_MIN (14 IMGS invert them); luma is a box

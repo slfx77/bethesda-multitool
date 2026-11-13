@@ -140,12 +140,21 @@ shapes (design D8). BMT keeps its gradient gate (file byte 62) for the palette l
   material-written bits are unlisted, O-9).
 - SA-2: blended draws take the deferred math; the game draws them forward (group 5: Lambert, emission inside the light).
 - SA-3: PS 0x2/0x3 for every lighting draw (other technique bits Open).
-- SA-4: an empty resolved diffuse slot draws white, not the engine's DefaultTexture_DiffuseMap (R12 to R15: 0xffff0080
-  read as RGBA, linear (0.501961, 0, 1), a violet). At `0c1ad9c3e` the GPU path binds a white pixel, the CPU sprite path
-  draws the blended and vertex-colored untextured submeshes white, the model reader writes a white base color, and
-  Fallout4MaterialPrecedence's EngineDefaults are read by nothing (R18); no fix is staged yet. It concerns 56 lighting
-  shapes over the 8 archives (R16); the 11 base-archive shapes this item once counted are the power-armor decal blanks
-  (Alpha 0.0, blended, Decal), which the game very likely draws at alpha 0 (R17, Inferred) and BMT binds white.
+- SA-4: since `ca0876149` an empty resolved slot 0 binds the engine's DefaultTexture_DiffuseMap (R12 to R15: 0xffff0080
+  read as RGBA, linear (0.501961, 0, 1), a violet; BMT's code Read, R18): bytes (188, 0, 255, 255) on the native D3D12
+  path, the GPU sprite path and the CPU sprite path, which upload sRGB textures as UNORM and never decode them, and
+  linear (128/255, 0, 1) in the native GLB writer's base color factor and the model reader's (GLB, Blender), which are
+  linear factors (R15). A slot that names a file no archive holds is not empty: it keeps BMT's missing-texture fallback
+  (white on the native path). It concerns 56 lighting shapes over the 8 archives (R16). What stays approximate: 188
+  stands for the game's linear 0.501961 only in a pipeline that never decodes (R15: Emulated, Inferred as a statement
+  about such a pipeline); BMT binds the default on every shape whose resolved slot 0 is empty, also where the game's
+  draw is Open (the 14 shapes whose .bgsm fails to load, the refraction planes, whether a pow-tint program applies;
+  O-3), and never for a missing file, where the game binds it only if the load yields null (733 shapes, Open); callers
+  without a texture resolver do not resolve the Fallout 4 surface (R18) and keep their earlier route. The 11
+  base-archive shapes this item once counted are the power-armor decal blanks (Alpha 0.0, blended, Decal; R17): they
+  carry the violet with their material Alpha 0.0, and every BMT path multiplies a blended draw's output alpha by the
+  material alpha, so BMT draws them at alpha 0, as the game very likely does (R17, two links Inferred); `ca0876149`
+  changed nothing in that alpha handling.
 - SA-5: an empty normal slot draws the geometric normal (the engine's (0x80, 0x80) decodes to (0.0039, 0.0039,
   0.99998)), negated on a back face.
 - SA-6: the block's rolloff without a material is taken as stored.
@@ -357,15 +366,43 @@ draws through the forward group 5 (the rival, a deferred decal: all 470 group-8 
 (Inferred; not observed in game); if the mapping failed, every unpainted T-45, T-51, T-60 and X-01 torso and T-60 arm
 would draw a blended violet decal.
 
-**R18, BMT at `0c1ad9c3e` (d; Read): white, and no fix is staged yet.** BMT does not bind the engine default.
-Fallout4MaterialPrecedence.cs (6 to 22, 276 to 300) computes EngineDefaults, slot 0 marked Diffuse, and nothing outside
-the file reads them; NifGeometryExtractor.cs 837 takes diffusePath = fallout4.Slot(0), null for an empty slot;
-ReferenceMeshCache12.cs 2088 to 2109 then binds GpuTextureCache12's WhitePixel (line 162; GetOrCreateSynthetic, line
-406, can pin another 1 x 1). DdsGpuTexturePayloadParser.cs 177 to 178 uploads sRGB DDS as UNORM and
-reference.frag.hlsl's bit-23 branch computes albedo = sample.rgb x vertexRgb (line 1222) with no decode, so a carried
-color must state its space (R15). The CPU sprite renderer skips an untextured submesh only when it carries no vertex
-colors and either is not alpha-blended or is emissive without vertex-color data (NifSpriteRenderer.cs 424 to 428): the
-decal blanks and the vertex-colored shapes draw white there. The model reader (GLB, Blender) writes a white base color
-factor with no slot-0 layer (NifFallout4ShaderMaterial.cs 448 to 462; GlbWriter.cs 553 to 554; NifMaterialPreparation.cs
-389 to 393). So every shape of R16, the 11 blanks among them, binds white where the game binds the violet or, for the
-blanks, very likely shows nothing; SA-4 and O-3 state what remains.
+**R18, BMT (d; Read): white at `0c1ad9c3e`, the engine default since `ca0876149`.** At `0c1ad9c3e` BMT bound white for
+an empty slot 0 (GpuTextureCache12's WhitePixel on the native D3D12 path, white on the CPU sprite path for the
+blended and vertex-colored untextured submeshes, a white base color factor in the model reader), and nothing outside
+Fallout4MaterialPrecedence.cs read its EngineDefaults. Since `ca0876149` (Read at `614dc36d2`; none of its files has
+changed since): Fallout4MaterialPrecedence holds the default once, `DefaultDiffuseLinear` (128/255, 0, 1) for linear
+consumers and `DefaultDiffusePreviewPixel()`, RGBA bytes (188, 0, 255, 255), for BMT's preview pipelines, which upload
+sRGB textures as UNORM (DdsGpuTexturePayloadParser; the GPU sprite views are R8G8B8A8_UNORM) and never decode them
+(reference.frag.hlsl's bit-23 albedo is sample.rgb x vertexRgb), as R15 prescribes for each; the texel's alpha is 1
+and the material's opacity stays separate. `Fallout4ResolvedLightingMaterial.UsesDefaultDiffuse` holds only when
+`Slot(0)` is null or empty and `EngineDefaults[0]` is Diffuse, so a slot that names a file no archive holds is not the
+default and keeps BMT's missing-texture fallback (GpuTextureCache12's WhitePixel on the native path). The native path
+(ReferenceMeshCache12.UploadDecodedMesh, its empty-path branch) binds a pinned 1 x 1 synthetic texture of the
+preview pixel under `DefaultDiffusePreviewKey` whenever a submesh carries the decoded `Fallout4Lighting` marker
+(present only for a BS 130 lighting surface resolved through the precedence), ahead of the legacy NiMaterialProperty
+diffuse and WhitePixel branches; the decoded mesh cache keeps its version, since its payload already holds the marker
+and the path. GpuSpriteRenderer12.SubmitRenderCore binds a renderer-owned 1 x 1 default texture and
+NifSpriteRenderer.CollectTriangles a static one for a submesh with `UsesDefaultDiffuse` and an empty
+`DiffuseTexturePath`, with or without UVs, so neither skips it as untextured any more. The native GLB writer's factor
+(`NpcGlbTintColorEncoder.BuildBaseColor`, through NifMaterialPreparation) is (`DefaultDiffuseLinear`, the material
+alpha clamped to [0, 1]) when no diffuse image was prepared and the path is empty, ahead of the tint branch. The model
+reader (`NifFallout4ShaderMaterial.ApplyLighting` with its own `UsesDefaultDiffuse`: a non-effect version-2 .bgsm
+decides by its string 0, else no texture set, or a BSShaderTextureSet whose first string is empty or whitespace)
+writes the base color (`DefaultDiffuseLinear`, the material file's Alpha, else the block's; opacity 1 when not
+finite), and its `baseColorRule` fact names DefaultTexture_DiffuseMap. AssetModelThumbnailPersistence.Identity
+appends `Fallout4DefaultDiffuseTileRule` (`fallout4-default-diffuse/v1`) to the Fallout 4 tile marker, so stored
+Fallout 4 model tiles rebuild once and other games keep theirs. No path changed its alpha handling: a blended draw's
+alpha is the texel's times the material alpha (`outAlpha` in reference.frag.hlsl and in the GPU sprite's
+skin.frag.hlsl, the CPU rasterizer's ComputeBlendedOpacity), so the decal blanks, Alpha 0.0, draw at alpha 0. Tests:
+Fallout4DefaultDiffuseTests (default suite); under RUN_BUCKET_B, Fallout4MaterialPrecedenceRetailTests'
+EmptyPowerArmorDecalKeepsZeroOpacity (the blank takes the default and keeps Alpha 0.0, SRC_ALPHA / INV_SRC_ALPHA) and
+EmptyChurchBlockTakesDefaultRatherThanNamedImageFailure (ChurchMainATowerA01's BldStreaks01 shape, whose .bgsm fails
+to load, takes the default; it pins the binding, not whether the game submits the shape); under RUN_GPU_TESTS,
+GpuSpritePipelineIntegrationTests (the bound bytes (188, 0, 255) with and without UVs, a named-texture control,
+material opacity 0, 0.5 and 1). The integrator's acceptance
+(docs/complexity/fo4-default-diffuse-callable-cost-20261113.json and its working-state record of November 13): the
+1920 x 1920 native capture of ChurchMainATowerA01 before and after is byte-identical (SHA-256 13569db4...), so no
+visual benefit is claimed; a saved Blender file of that model (Shared `ba2b346c`) carries linear [128/255, 0, 1] on
+the connected color path of ChurchMainATowerA01:6 (BldStreaks01.BGSM), and its GLB at Shared `715bdc57` saves within
+the 512 MiB image budget and passes the Khronos validator (0 errors, 0 warnings, 2 infos); full material, render and
+game fidelity stay open. SA-4 and O-3 state what remains.
