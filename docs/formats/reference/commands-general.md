@@ -37,6 +37,34 @@ world preview <plugin> -w <world> --x X --y Y -o <new.png>  # Windowless CPU 2D 
                                        #   no .btd, a Starfield .btd, a .lod level above L32.
 ```
 
+## `esm dump` exact selectors (`00ffd40a4`)
+
+`esm dump <file> <type>` finds records by a signature scan of the whole file, not a GRUP walk
+(EsmRecordParser.ScanForRecordType), and stops at 100,000 results. Since `00ffd40a4` the scan itself applies `--formid`
+and `--offset` (both hexadecimal, `0x` optional): only a matching record enters the result list, so the cap counts
+selected records only and an exact lookup reaches the end of the file (Read: EsmDumpCommand.Dump passes both to
+ScanForRecordType). Before, the scan kept the first 100,000 records of the type and the command filtered those, so a
+record past the 100,000th of its type was reported as not found (exit 1) and `--output` refused it
+(EsmDumpSelectionTests puts 100,001 unrelated records ahead of the target). Both selectors are exact: `--formid` is the
+record header's FormID (no load-order resolution, no EditorID), `--offset` the file offset of the record's signature,
+never an offset inside a record; given together, both must match. Every match is kept: `--output` refuses a FormID found
+more than once ("Payload export requires one occurrence; matched N"), and `-l` is never applied on that path, so it
+cannot hide a duplicate from the check; add `--offset` to choose one. In a listing, `-l` cuts the list before the
+`Found N` line, which then prints the cut count, not the number of matches (Read: EsmDumpCommand.Dump). Without a
+selector the cap still applies: a type with more than 100,000 records lists the first 100,000, and nothing says the list
+was cut. ⚠ `--offset 1000` means 0x1000: there is no decimal form. ⚠ A record whose data size is 0 is never listed or
+selected, and a type that is not four characters finds nothing (exit 1). The scan reads through the data of other record
+types, so the type's four bytes inside one are taken as a record when they parse as a plausible header, and the scan
+then skips that false record's declared size, so a real record starting inside it is never found, by a selector either
+(Read: ScanForRecordType; the record calls this "heuristic signature scanning").
+
+Measured (`00ffd40a4`, docs/complexity/esm-dump-exact-selection-callable-cost-20261113.json): on a portable build,
+`esm dump` of the original installed Fallout 76 SeventySix.esm with `REFR --formid 00791944` found one record at
+0x2EEC1A58 (data size 64) in 3.506 s; 19 focused synthetic cases passed (14 new, 5 existing payload cases; the proposed
+EsmDiffRecordsCommandTests was not run, and no peak memory was recorded). Its limits: that one late record only, no
+whole-file census; the 100,000-result cap on a broad query, the synchronous scan without cancellation and the whole-file
+load stay as they were; the record holds no Windows run.
+
 ## Notes that followed `esm reports` in the command list
 
 ```text

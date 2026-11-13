@@ -84,6 +84,9 @@ validator, export still finishes with an explicit "not validated" status and rea
 process failure or validation timeout is a failure; a written GLB remains on disk. The validation wait has a
 five-minute cancellation deadline; lookup and synchronous report processing are outside that deadline.
 `export nif` exits 1 for failed validation. NPC and creature batch paths count failed items and retain exit 0.
+⚠ That holds for one NPC or creature selected with `--npc` or `--creature`, and for `render npc --glb`: each goes
+through its command's batch loop and exits 0 even when its GLB failed, so read its `FAIL:` line or the failed count,
+never the exit code (Read: NpcExportPipeline.Run, ExportCreatureCommand.Run).
 `mesh convert`, `scene convert`, classic exports and the GUI do not run this validation step.
 
 Qualified on November 12, 2026 (America/Chicago), before commit: `export nif` on the original FNV water bottle
