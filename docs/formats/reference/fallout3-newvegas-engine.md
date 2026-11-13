@@ -102,3 +102,49 @@ another reference file (the table in CLAUDE.md lists them).
   x87 precision. Bucket B: Fallout3ScriptCommandTableRetailTests, Fallout3ImageSpaceDefaultsRetailTests,
   Fallout3SpeechClockRetailTests. Qualified by the foundation (2026-10-29): 171 synthetic and 15 original-asset cases
   and the affected builds; the owner's HDR snap report is not yet re-checked in the GUI.
+- **Fallout 3 / New Vegas screen effects: None, Bloom and HDR, and which games lack Bloom** (2026-11-13; Read statically
+  by an investigator and an independent verifier, whose virtual addresses these are; nothing was run): both games have
+  Oblivion's three modes (oblivion-engine.md). Fallout 3 (Fallout3.exe 16,855,040 B, Fallout3Launcher.exe 1,605,624 B;
+  Read): launcher dialog 109, group 'Screen Effects' (1098), AUTORADIO None 1032, Bloom 1033 and HDR 1014; handlers
+  0x40E2B4..0x40E303 (Bloom: bloom flag 0x425F32 = 1, HDR flag 0x42516B = 0), 0x40E357 (0, 1) and 0x40E2A1 (0, 0); the
+  load 0x4118EB calls GetPrivateProfileIntW (default 0), then setne 0x425F32, and 0x411CC9 clears bloom when HDR is set
+  (cmovne 0x411CD8); the save 0x412A8D..0x412A9D calls 0x4147F0, whose WritePrivateProfileStringW is at 0x414914.
+  Settings {vtbl 0xF40F3C, value, name}: bDoHighDynamicRange at 0x1104B20 and bUseBlurShader at 0x1104A90, both 1; the
+  blur value has exactly one absolute code reference, 0x6BA77A (Measured). The game's switch 0x6BA63B: HDR value && byte
+  0x1223BC6 gives the HDR byte 0x131A3D0 = 1 and the bloom byte 0x131A3D4 = 0 (0x6BA67E); else 0x6BA77A sets 0x131A3D0
+  = 0 and 0x131A3D4 = (blur != 0) (0x6BA7BA). ⚠ Both default to 1 and HDR wins: no bloom under HDR. Unlike Oblivion,
+  this HDR branch does not test bImageSpaceEffects. 0x131A3D4 feeds the "Bloom lighting" report line (0x6BAC01, push
+  0xF65900). Fallout_default.ini (20,224 B): bDoHighDynamicRange=1, bUseBlurShader=1, bImageSpaceEffects=1,
+  iLastHDRSetting=-1; of the two keys the presets hold only bDoHighDynamicRange (0 in low.ini), so the Low preset gives
+  Bloom (Inferred: the INI layering plus the Read rule). New Vegas: the rule is Read in the X360 2010-8-22
+  Fallout_Release_MemDebug.exe (20,815,360 B, with its PDB symbols): 0x823203C0..0x82320508 stores
+  BSShaderManager::bBlurShader (0x832B3697) = !(Renderer::bHighDynamicRange 0x83227E08 != 0) &&
+  (Renderer::bUseBlurShader 0x83227D00 != 0), the store at 0x82320508. The PC 1.4 FalloutNV.exe (16,549,704 B;
+  FNVpatch-modified; FalloutNV_backup.exe is encrypted too) and FalloutNVLauncher.exe (2,074,440 B) are encrypted on
+  disk (.text entropy 8.00), so the PC code is Inferred; Read on PC: dialog 109, control for control Fallout 3's; the
+  strings bUseBlurShader:BlurShader 0x1021C34, bDoHighDynamicRange:BlurShaderHDR 0x1021EAC and "Bloom lighting"
+  0x10212C1; Fallout_default.ini (19,959 B) HDR 1, blur 1, bImageSpaceEffects 1, low.ini HDR 0. ⚠ The launcher holds
+  each key string three times where Fallout 3's holds it once: only its dialog is Fallout 3's. The symbols name a
+  separate ImageSpaceEffectBloom (IsActive, Setup, UpdateParams, iBlurTexSize, fBlurRadius, fAlphaAddInterior,
+  fAlphaAddExterior; EFFECT_BLOOM = 1) beside ImageSpaceEffectHDR: Inferred until its use is read (the leaf 0x82A9BD18,
+  bBlurShader && [r3+0x58] != 0, has the IsActive shape). Shaders: all 16 Fallout 3 packages hold ISBLUR (8 pso, 8 vso),
+  ISBPBLUR and ISHDR (ADAPT, BLENDINSHADER, CIN, CINAM, BLUR, BRIGHT, DOWN, DS16ADAPT, DS16LUMCLAMP, DS4ADAPT,
+  DS4LUMCLAMP, LUMCLAMP). The 16 New Vegas packages hold the same set (Measured). Open: the New Vegas PC 1.4 code; the
+  Bloom chain itself (ImageSpaceEffectBloom and ISBLUR: named, not reversed). Games WITHOUT such a mode: Skyrim (2011),
+  no bloom-mode setting names in 1.1.21 or Steam 1.9.32 (Measured), and BSShaderManager::bBlurShader (0x01759815) forced
+  to 0 at 0xE20908, its only other reference the "Bloom lighting" line 0xE20F72 (Read in TESV.exe 1.1.21, 20,807,680 B
+  with TESV.map; 1.9.32 Inferred); Skyrim Special Edition, Fallout 4, Fallout 76 and Starfield, none by their setting
+  names and INIs (Measured; their bloom names are HDR parameters or scales; the Fallout 76 and Starfield in-game menus
+  not read); Morrowind, neither HDR nor bloom (Measured); the classic titles not searched (Brotherhood of Steel and the
+  Oblivion PSP prototypes: Open). Near misses: Skyrim 1.1.21, Special Edition and Fallout 4 carry bDoTestHDR:Display (no
+  code reads its value in 1.1.21, Measured; whether it acts in Special Edition and Fallout 4: Open); Skyrim, Special
+  Edition, Fallout 4 and Fallout 76 carry BSImagespaceShaderNonHDRBlur classes that no setting selects (what drives
+  them: Open); the Skyrim, Special Edition and Fallout 4 launchers keep the two key strings with no Bloom label. BMT
+  (its video settings per game are recorded here): VideoSettingsProfile.ForGame offers the Bloom choice
+  (HasClassicHdrTriple) only for Oblivion, Fallout 3 and New Vegas, since `8ac3b36d1` (the data) and `261ca36dd` (the
+  panel's TonemapBloomRadio visibility and the fallback at LoadData), both 2026-08-19; Skyrim (and Special Edition),
+  Fallout 4 and Fallout 76 offer HDR / None only, and Morrowind, Starfield and the classic titles no selector. A Bloom
+  choice made earlier falls back to HDR when a game without it loads (WorldView3DControl, at LoadData; the choice is not
+  saved between sessions). The Bloom state maps to GpuTonemapMode.ClassicSdrBloom (unless a display-operator override is
+  set), a stated stand-in (the classic reduction, adaptation and bright pass, then an SDR composite with the bloom
+  added), not the games' chain.

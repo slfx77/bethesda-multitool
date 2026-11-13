@@ -143,3 +143,30 @@ another reference file (the table in CLAUDE.md lists them).
   Qualified by the foundation (2026-10-29): one world-view capture of Tamriel in Clear at noon (the renderer profiler)
   shows resolved clouds over the landscape (34 scene meshes missing in it); the day cycle, exposure over time, cloud
   motion and the moons are not yet checked, nor anything in the GUI, and the owner's review is pending.
+- **Oblivion screen effects: None, Bloom and HDR** (2026-11-13; Read statically, nothing run, by an investigator and an
+  independent verifier, whose virtual addresses these are; Oblivion.exe 7,898,624 B, OblivionLauncher.exe 1,662,976 B,
+  Oblivion_default.ini 12,766 B): Oblivion has three screen-effect modes of its own: none, Bloom (the blur shader) and
+  HDR. The launcher's dialog 255 'Oblivion: Options' groups them as 'Screen Effects' (1077), radios None 1065, Bloom
+  1066 and HDR 1067 (string 308 'HDR (unsupported)'; 284 and 285 make HDR and antialiasing exclusive). Its handlers
+  (None 0x405D92, Bloom 0x405DAC then 0x405DF1, HDR 0x405EBE) set the blur flag 0x418D44 and the HDR flag 0x418D45 to
+  0 / 0, 1 / 0 and 0 / 1; the two settings, bUseBlurShader:BlurShader and bDoHighDynamicRange:BlurShaderHDR, are READ at
+  0x405212..0x405244 (lookup 0x401290, parse 0x404C60, default 1) and WRITTEN at 0x404D89..0x404EEE (the flag == 1 as
+  "%i", 0x401090), then 0x401120, whose WritePrivateProfileStringA is at 0x401182. ⛔ 0x405212 is the read, not the
+  write. The shipped INI sets bDoHighDynamicRange=1 and bDoImageSpaceEffects=1 and has no bUseBlurShader line; the
+  compiled Settings {value, name} are {1, 0xA3E810} at 0xB06DE4 (HDR), {1, 0xA3E5A0} at 0xB06D34 (blur) and
+  {1, 0xA3E434} at 0xB06CC4 (bDoImageSpaceEffects). The game's switch 0x4987AE: the HDR byte 0xB43070 =
+  bDoHighDynamicRange && bDoImageSpaceEffects && byte 0xB350D6 (HDR support: Inferred), and on that path the jmp
+  0x4987D0 -> 0x4987ED zeroes the blur byte 0xB43073; else 0xB43070 = 0 and 0xB43073 = bDoImageSpaceEffects &&
+  bUseBlurShader (0x4987D2..0x4987ED). ⚠ HDR wins: both settings at 1 (the shipped state) is HDR with no blur glow, and
+  the blur glow also needs bDoImageSpaceEffects. The renderer report (0x498C0F) prints 0xB43073 as "Bloom lighting"
+  (format 0xA3E060) and 0xB43070 as "High dynamic range" (0xA3E07C): a report line, not the switch. In game,
+  0x5DFDF3..0x5DFE04 toggles bUseBlurShader (the Bloom toggle); with it off and HDR on (0x5DFD3B) the menu builds the
+  warning '%s %s %s %s.' (0xA6DD84) from the GMSTs sHDR 0xB3B768, sNotSupported 0xB3B750, sBloom 0xB3B770 and sTurnedOn
+  0xB3B758 as the format's arguments in that order (pushed last to first; initializers 0x9FCEA0..0x9FCF3F; the exact
+  sentence, formatted through 0x402E30, Inferred); its reset 0x5DFF1F..0x5DFF62 sets HDR = (call 0x5DDD00 != 0) and
+  Bloom its opposite (0x5DDD00 as an HDR support check: Inferred). Shaders (all 19 packages walked to their end): ISBLUR
+  in every package (5 pso and 5 vso; shaderpackage001 only 2 and 3); the 8 HDR*.pso and 8 HDR*.vso only in 010 to 019;
+  RTTI BlurShader, BlurShader_P20 and HDRShader. That packages 001 to 009 leave Bloom the only glow is Inferred. Open:
+  the Bloom chain itself (BlurShader and ISBLUR: named, not reversed). BMT offers its Bloom choice for Oblivion as a
+  stated stand-in, ClassicSdrBloom; the games with and without such a mode and BMT's rule are under Fallout 3 / New
+  Vegas screen effects in fallout3-newvegas-engine.md.
