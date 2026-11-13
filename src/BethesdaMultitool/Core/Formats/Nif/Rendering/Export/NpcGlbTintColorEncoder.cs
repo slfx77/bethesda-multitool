@@ -1,5 +1,6 @@
 using System.Numerics;
 using BethesdaMultitool.Core.Formats.Dds;
+using BethesdaMultitool.Core.Formats.Nif.Materials;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Inspection;
 
 namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Export;
@@ -45,11 +46,23 @@ internal static class NpcGlbTintColorEncoder
             false);
     }
 
+    /// <summary>Builds the export base-color factor, preserving the resolved empty Fallout 4 diffuse default and material opacity.</summary>
+    /// <param name="submesh">Borrowed resolved surface; must not be null.</param>
+    /// <param name="hasDiffuseTexture">Whether export preparation produced a diffuse image.</param>
+    /// <returns>The base-color factor; the Fallout 4 default RGB is linear, with independently clamped material opacity.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="submesh" /> is null.</exception>
     internal static Vector4 BuildBaseColor(
         RenderableSubmesh submesh,
         bool hasDiffuseTexture)
     {
         ArgumentNullException.ThrowIfNull(submesh);
+
+        if (!hasDiffuseTexture && string.IsNullOrEmpty(submesh.DiffuseTexturePath) &&
+            submesh.Fallout4Material?.UsesDefaultDiffuse == true)
+        {
+            return new Vector4(Fallout4MaterialPrecedence.DefaultDiffuseLinear,
+                Math.Clamp(submesh.MaterialAlpha, 0f, 1f));
+        }
 
         if (HasTintColor(submesh))
         {

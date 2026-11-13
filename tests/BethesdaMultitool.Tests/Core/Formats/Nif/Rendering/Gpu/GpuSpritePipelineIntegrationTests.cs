@@ -1,3 +1,4 @@
+using BethesdaMultitool.Core.Formats.Nif.Materials;
 using BethesdaMultitool.Core.Formats.Nif.Rendering;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Gpu.D3D12;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Rasterization;
@@ -14,6 +15,56 @@ public sealed class GpuSpritePipelineIntegrationTests
     private const string RedTexture = @"textures\pipeline-tests\red.dds";
     private const string BlueTexture = @"textures\pipeline-tests\blue.dds";
     private const string GreenTexture = @"textures\pipeline-tests\green.dds";
+
+    /// <summary>Checks the actual GPU slot-zero pixel, including UV-less geometry and an authored-path control.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Fallout4EmptyDiffuseBindsTheOriginalDefault(bool withUvs)
+    {
+        GpuTestGuard.SkipUnlessEnabled();
+        using var gpu = GpuDevice12.Create(adapterPolicy: GpuAdapterPolicy.PreferHardwareThenWarp);
+        Assert.NotNull(gpu);
+        using var renderer = new GpuSpriteRenderer12(gpu);
+        using var textures = CreateTextures();
+        var surface = Fallout4MaterialPrecedence.Resolve(new Fallout4LightingBlockFacts(), null);
+        var shape = new RenderableSubmesh
+        {
+            Positions = [-1f, 0f, -1f, 1f, 0f, -1f, 1f, 0f, 1f, -1f, 0f, 1f],
+            Triangles = [0, 1, 2, 0, 2, 3],
+            UVs = withUvs ? [0f, 0f, 1f, 0f, 1f, 1f, 0f, 1f] : null,
+            IsEmissive = true,
+            IsDoubleSided = true,
+            Fallout4Material = surface
+        };
+        var sprite = renderer.CompleteRender(Submit(renderer, CreateModel(shape), textures));
+        AssertCenterColor(sprite, 188, 0, 255);
+        var named = CreateQuad(RedTexture);
+        named.Fallout4Material = surface;
+        var control = renderer.CompleteRender(Submit(renderer, CreateModel(named), textures));
+        AssertCenterColor(control, 255, 0, 0);
+    }
+
+    /// <summary>The default texture is opaque; the existing shader still owns independent material opacity.</summary>
+    [Theory]
+    [InlineData(0f, 0, 0)]
+    [InlineData(0.5f, 126, 128)]
+    [InlineData(1f, 255, 255)]
+    public void Fallout4DefaultDiffuseKeepsMaterialOpacity(float opacity, int minAlpha, int maxAlpha)
+    {
+        GpuTestGuard.SkipUnlessEnabled();
+        using var gpu = GpuDevice12.Create(adapterPolicy: GpuAdapterPolicy.PreferHardwareThenWarp);
+        Assert.NotNull(gpu);
+        using var renderer = new GpuSpriteRenderer12(gpu);
+        using var textures = CreateTextures();
+        var shape = CreateQuad(RedTexture, blended: true);
+        shape.DiffuseTexturePath = null;
+        shape.Fallout4Material = Fallout4MaterialPrecedence.Resolve(new Fallout4LightingBlockFacts(), null);
+        shape.MaterialAlpha = opacity;
+        var sprite = renderer.CompleteRender(Submit(renderer, CreateModel(shape), textures));
+        var offset = (sprite.Height / 2 * sprite.Width + sprite.Width / 2) * 4;
+        Assert.InRange((int)sprite.Pixels[offset + 3], minAlpha, maxAlpha);
+    }
 
     /// <summary>Completes the later submission first without releasing an earlier result that still needs readback.</summary>
     [Fact]
