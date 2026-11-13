@@ -22,7 +22,8 @@ internal sealed record OblivionMobileWorldMapResult(MapDocument Document, Oblivi
 ///         path), each placed at the screen origin it was drawn from (<see cref="OblivionMobileLevel2DSource.RenderPlaced" />),
 ///         so the pictures line up with each other, with the grid and with the markers. Two of them are the game's OWN TILE
 ///         ART: the atlas's PNG sheets cut and composited in the engine's i-outer, j-inner walk, the background layers in
-///         one picture and the live object layer in another drawn over it. The third is DIAGNOSTIC: the passability
+///         one picture, one whole layer after another as the game pre-renders them, and the live object layer in
+///         another drawn over it. The third is DIAGNOSTIC: the passability
 ///         diamonds, open cells slate and blocked or half-blocked cells green (values 1 to 5 alike). The background art and
 ///         the passability form one exclusive group, the art shown first; a level without background art (no atlas, or a
 ///         2-layer map whose only tile layer is the live one) shows its passability instead.

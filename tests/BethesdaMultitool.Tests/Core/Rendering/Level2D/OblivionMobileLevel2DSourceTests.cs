@@ -30,6 +30,18 @@ public sealed class OblivionMobileLevel2DSourceTests
     /// <summary>The D1 color after the pair 20 20 30 to 1C 2B 33: (28, 43, 51), opaque.</summary>
     private static readonly (byte R, byte G, byte B, byte A) PairedWall = (28, 43, 51, 255);
 
+    /// <summary>The layer-order fixture's wall sheet color: (200, 20, 20), opaque.</summary>
+    private static readonly (byte R, byte G, byte B, byte A) OrderWall = (200, 20, 20, 255);
+
+    /// <summary>The layer-order fixture's floor sheet color: (20, 160, 20), opaque.</summary>
+    private static readonly (byte R, byte G, byte B, byte A) OrderFloor = (20, 160, 20, 255);
+
+    /// <summary>The layer-order fixture's live tile sheet color: (20, 20, 200), opaque.</summary>
+    private static readonly (byte R, byte G, byte B, byte A) OrderLive = (20, 20, 200, 255);
+
+    /// <summary>The passability picture's open-cell slate (44, 46, 56), opaque.</summary>
+    private static readonly (byte R, byte G, byte B, byte A) OpenSlate = (44, 46, 56, 255);
+
     // ---------------------------------------------------------------- fixture builders
 
     private static byte[] Run(int count, int value)
@@ -164,6 +176,130 @@ public sealed class OblivionMobileLevel2DSourceTests
         var sample = Pixel(render.Value, 48, 8);
         Assert.Equal((byte)20, sample.R);
         Assert.Equal((byte)200, sample.B);
+    }
+
+    // ---------------------------------------------------------------- the layer order
+
+    /// <summary>
+    ///     The layer-order fixture: a 2 x 1 map, cells (0, 0) and (1, 0), walked in that order, over one atlas of three
+    ///     whole-sheet tiles, each cut from its own solid sheet: 1 a 32 x 24 wall lifted by dy -16
+    ///     (<see cref="OrderWall" />), 2 a 32 x 16 floor (<see cref="OrderFloor" />), 3 a 32 x 16 live tile
+    ///     (<see cref="OrderLive" />).
+    /// </summary>
+    private static OblivionMobileLevel2DSource OrderSource(byte[] jtm)
+    {
+        var cml = Cml(
+            "",
+            Entry(1, "/wall.png", Tile(1, 0, 0, 32, 24, dy: -16)),
+            Entry(2, "/floor.png", Tile(2, 0, 0, 32, 16)),
+            Entry(3, "/live.png", Tile(3, 0, 0, 32, 16)));
+
+        return OblivionMobileLevel2DSource.ForMap(
+            OblivionMobileTileMap.Parse(jtm, "order.jtm"),
+            OblivionMobileAtlas.Parse(cml, "order.cml"),
+            path => path switch
+            {
+                "/wall.png" => SolidPng(32, 24, 200, 20, 20),
+                "/floor.png" => SolidPng(32, 16, 20, 160, 20),
+                "/live.png" => SolidPng(32, 16, 20, 20, 200),
+                _ => null
+            });
+    }
+
+    /// <summary>
+    ///     The game pre-renders its background ONE WHOLE LAYER AFTER ANOTHER (javap: English b.b(Graphics) offsets 57 to
+    ///     334, the layer loop outermost): every cell of stored layer 1 before any cell of layer 2. Map: passability 0 0;
+    ///     layer 1 holds the wall (tile 1) in the LATER cell (1, 0); layer 2 the floor (tile 2) in the EARLIER cell (0, 0);
+    ///     layer 3, the live layer, tile 3 in (1, 0). By hand: the wall blits at cell (1, 0)'s origin (0, 8) plus dy -16,
+    ///     screen x 0 to 31 and y -8 to 15; the floor at cell (0, 0)'s (-16, 0), x -16 to 15 and y 0 to 15; the floor
+    ///     picture is their union, 48 x 24 from (-16, -8). Screen (8, 8), canvas (24, 16), lies in both: drawn layer by
+    ///     layer, the floor comes last and shows (20, 160, 20). Near misses: the cell-by-cell walk this replaced drew cell
+    ///     (1, 0)'s wall after cell (0, 0)'s floor and shows (200, 20, 20) there; so do the layers walked in descending
+    ///     order and a depth sort by i + j. Canvas (40, 4) lies in the wall alone and (8, 12) in the floor alone, the same
+    ///     in every order: they pin the placement, not the order.
+    /// </summary>
+    [Fact]
+    public void TheFloorIsDrawnLayerByLayer_SoAHigherLayerOfAnEarlierCellWins()
+    {
+        var source = OrderSource(Jtm(2, 1, Literals(0, 0), Literals(0, 1), Literals(2, 0), Literals(0, 3)));
+
+        var floor = source.RenderPlaced(Level2DLayer.Floor)!.Value;
+
+        Assert.Equal((-16, -8, 48, 24), (floor.ScreenX, floor.ScreenY, floor.Render.Width, floor.Render.Height));
+        Assert.Equal(OrderFloor, Pixel(floor.Render, 24, 16));
+        Assert.Equal(OrderWall, Pixel(floor.Render, 40, 4));
+        Assert.Equal(OrderFloor, Pixel(floor.Render, 8, 12));
+    }
+
+    /// <summary>
+    ///     Inside ONE layer the later cell of the walk still wins. Map: layer 1 empty; layer 2 holds the floor (tile 2) in
+    ///     cell (0, 0) and the wall (tile 1) in cell (1, 0); layer 3 tile 3 in (1, 0). The rectangles are those of
+    ///     <see cref="TheFloorIsDrawnLayerByLayer_SoAHigherLayerOfAnEarlierCellWins" />, so the picture is again 48 x 24
+    ///     from (-16, -8); at canvas (24, 16) cell (1, 0)'s wall is drawn after cell (0, 0)'s floor and shows
+    ///     (200, 20, 20). Near miss: a change that also reversed the cell walk shows the floor (20, 160, 20). This control
+    ///     cannot tell the layer nesting apart (one layer draws the same in both).
+    /// </summary>
+    [Fact]
+    public void InsideOneLayer_TheLaterCellStillWins()
+    {
+        var source = OrderSource(Jtm(2, 1, Literals(0, 0), Literals(0, 0), Literals(2, 1), Literals(0, 3)));
+
+        var floor = source.RenderPlaced(Level2DLayer.Floor)!.Value;
+
+        Assert.Equal((-16, -8, 48, 24), (floor.ScreenX, floor.ScreenY, floor.Render.Width, floor.Render.Height));
+        Assert.Equal(OrderWall, Pixel(floor.Render, 24, 16));
+        Assert.Equal(OrderFloor, Pixel(floor.Render, 8, 12));
+    }
+
+    /// <summary>
+    ///     Among the background layers the HIGHER one is drawn later, whatever the cells. Map: layer 1 empty; layer 2
+    ///     holds the wall (tile 1) in the LATER cell (1, 0); layer 3 the floor (tile 2) in the EARLIER cell (0, 0); layer
+    ///     4, the live layer, tile 3 in (1, 0). The rectangles are those of
+    ///     <see cref="TheFloorIsDrawnLayerByLayer_SoAHigherLayerOfAnEarlierCellWins" />: the picture is 48 x 24 from
+    ///     (-16, -8) and canvas (24, 16) lies in both tiles; layer 3's floor is drawn after layer 2's wall and shows
+    ///     (20, 160, 20). Near misses: the cell-by-cell walk shows the wall (200, 20, 20) there, and so does a
+    ///     layer-by-layer loop that takes layer 3 before layer 2, which the two background layers of the first fact
+    ///     cannot see.
+    /// </summary>
+    [Fact]
+    public void AmongThreeBackgroundLayers_TheHighestIsDrawnLast()
+    {
+        var source = OrderSource(
+            Jtm(2, 1, Literals(0, 0), Literals(0, 0), Literals(0, 1), Literals(2, 0), Literals(0, 3)));
+
+        var floor = source.RenderPlaced(Level2DLayer.Floor)!.Value;
+
+        Assert.Equal((-16, -8, 48, 24), (floor.ScreenX, floor.ScreenY, floor.Render.Width, floor.Render.Height));
+        Assert.Equal(OrderFloor, Pixel(floor.Render, 24, 16));
+    }
+
+    /// <summary>
+    ///     The overlay and the passability of the layer-order fixture do not depend on the background layers. Overlay: tile
+    ///     3 in cell (1, 0) blits at (0, 8), 32 x 16, and shows (20, 20, 200) at (16, 8). Passability: (W + H) * 16 by
+    ///     (W + H) * 8 = 48 x 24 at (-16 H, 0) = (-16, 0); cell (0, 0)'s diamond box starts at picture (0, 0) and its middle
+    ///     row, picture row 8, spans x 0 to 31, so (16, 8) is slate; cell (1, 0)'s box starts at (16, 8) and its middle row
+    ///     16 spans x 16 to 47, so (32, 16) is slate; (0, 0) is a corner no diamond reaches. The two maps of the tests
+    ///     above, whose floors differ, give byte-identical overlays and passabilities. Near miss: an overlay that took the
+    ///     background layers too would be 48 x 32 from (-16, -8). This test cannot see the background order: it guards
+    ///     the two pictures the change must leave alone.
+    /// </summary>
+    [Fact]
+    public void TheOverlayAndTheWalls_DoNotDependOnTheBackgroundLayers()
+    {
+        var layered = OrderSource(Jtm(2, 1, Literals(0, 0), Literals(0, 1), Literals(2, 0), Literals(0, 3)));
+        var single = OrderSource(Jtm(2, 1, Literals(0, 0), Literals(0, 0), Literals(2, 1), Literals(0, 3)));
+
+        var overlay = layered.RenderPlaced(Level2DLayer.Overlay)!.Value;
+        var walls = layered.RenderPlaced(Level2DLayer.Walls)!.Value;
+
+        Assert.Equal((0, 8, 32, 16), (overlay.ScreenX, overlay.ScreenY, overlay.Render.Width, overlay.Render.Height));
+        Assert.Equal(OrderLive, Pixel(overlay.Render, 16, 8));
+        Assert.Equal((-16, 0, 48, 24), (walls.ScreenX, walls.ScreenY, walls.Render.Width, walls.Render.Height));
+        Assert.Equal(OpenSlate, Pixel(walls.Render, 16, 8));
+        Assert.Equal(OpenSlate, Pixel(walls.Render, 32, 16));
+        Assert.Equal((byte)0, Pixel(walls.Render, 0, 0).A);
+        Assert.Equal(overlay.Render.Rgba, single.RenderPlaced(Level2DLayer.Overlay)!.Value.Render.Rgba);
+        Assert.Equal(walls.Render.Rgba, single.RenderPlaced(Level2DLayer.Walls)!.Value.Render.Rgba);
     }
 
     // ---------------------------------------------------------------- compositing

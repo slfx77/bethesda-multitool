@@ -12,13 +12,19 @@ namespace BethesdaMultitool.Core.Rendering.Level2D;
 ///         <see cref="OblivionMobileIsometric" />, which was written during the format work and has
 ///         never had a caller. This is that caller. Nothing about the geometry is decided here:
 ///         cells are 2:1 diamonds 32x16, tiles blit at the cell origin plus the atlas frame's own
-///         (dx, dy), and the walk is i-outer/j-inner ascending.
+///         (dx, dy), and inside one layer the walk is i-outer/j-inner ascending.
 ///     </para>
 ///     <para>
 ///         ⚠ That walk is NOT a depth sort and must not be replaced by one. The engine paints every
-///         layer in the same single order and lets tall tiles overlap as a consequence; sorting by
+///         layer's cells in the same single order and lets tall tiles overlap as a consequence; sorting by
 ///         depth instead reorders exactly the wall tiles whose negative <c>dy</c> lifts them out of
 ///         their own cell, and they then occlude the wrong neighbours. Reproduce the walk.
+///     </para>
+///     <para>
+///         Several layers are drawn ONE WHOLE LAYER AFTER ANOTHER, as the engine pre-renders its
+///         background (<c>Composite</c>): every cell of a layer, in the walk, before any cell of the
+///         next layer. Looping the layers inside each cell instead lets a later cell's low wall cover
+///         an earlier cell's roof, torch or floor diamond on a higher layer.
 ///     </para>
 ///     <para>
 ///         Tile art is PNG, decoded through <see cref="PngImageDecoder" />, the same decoder the sprite
@@ -111,9 +117,17 @@ internal sealed class OblivionMobileLevel2DSource : ILevel2DSource
     }
 
     /// <summary>
-    ///     Composites the given tile layers onto one canvas, in the engine's walk. The canvas is
-    ///     sized from the placed tiles rather than from the grid, because wall tiles carry a
-    ///     negative dy and rise above row 0.
+    ///     Composites the given tile layers onto one canvas as the engine pre-renders its background:
+    ///     one whole layer after another, in the order given (ascending), each layer's cells in the
+    ///     engine's walk. The canvas is sized from the placed tiles rather than from the grid, because
+    ///     wall tiles carry a negative dy and rise above row 0.
+    ///     <para>
+    ///         Layer OUTER, cell inner. The game's background loop takes the layer outermost, then the
+    ///         first cell coordinate, then the second (javap: English b.b(Graphics) offsets 57 to 334,
+    ///         China 2007-9-20 e.l() and 2007-9-10 d.k() offsets 56 to 332); the live layer is drawn after
+    ///         it by paint. Looping the layers inside each cell drew a later cell's layer 1 wall over an
+    ///         earlier cell's layer 2 roof.
+    ///     </para>
     /// </summary>
     private OblivionMobilePlacedRender? Composite(int[] layers)
     {
@@ -127,9 +141,9 @@ internal sealed class OblivionMobileLevel2DSource : ILevel2DSource
         var height = maxY - minY;
         var rgba = new byte[width * height * 4];
 
-        foreach (var (i, j) in OblivionMobileIsometric.DrawOrder(_map.Width, _map.Height))
+        foreach (var layerIndex in layers)
         {
-            foreach (var layerIndex in layers)
+            foreach (var (i, j) in OblivionMobileIsometric.DrawOrder(_map.Width, _map.Height))
             {
                 if (!TryResolve(layerIndex, i, j, out var frame, out var sheet))
                 {
