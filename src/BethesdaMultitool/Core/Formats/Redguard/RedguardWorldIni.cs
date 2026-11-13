@@ -171,11 +171,13 @@ internal sealed partial class RedguardWorldIni
         ];
     }
 
-    [GeneratedRegex(@"^([A-Za-z_0-9]+)\s*\[\s*(-?\d+)\s*\]\s*=\s*(.*?)\s*$")]
-    private static partial Regex IndexedKey();
+    /// <summary>Matches one line. Linear only on text without '\n'; Parse splits on '\n' first.</summary>
+    [GeneratedRegex(@"^([A-Za-z_0-9]+)\s*\[\s*(-?\d+)\s*\]\s*=\s*((?:\S(?:.*\S)?)?)\s*$")]
+    internal static partial Regex IndexedKey();
 
-    [GeneratedRegex(@"^([A-Za-z_0-9]+)\s*=\s*(.*?)\s*$")]
-    private static partial Regex PlainKey();
+    /// <summary>Matches one line. Linear only on text without '\n'; Parse splits on '\n' first.</summary>
+    [GeneratedRegex(@"^([A-Za-z_0-9]+)\s*=\s*((?:\S(?:.*\S)?)?)\s*$")]
+    internal static partial Regex PlainKey();
 
     [GeneratedRegex(@"^world_node_map(\d+)$", RegexOptions.IgnoreCase)]
     private static partial Regex NodeMapKey();

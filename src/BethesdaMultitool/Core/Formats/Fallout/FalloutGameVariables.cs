@@ -73,8 +73,8 @@ internal sealed partial class FalloutGameVariables
     ///     ⚠ The semicolon is OPTIONAL — five retail declarations omit it, and requiring it drops
     ///     them and shifts every subsequent index.
     /// </summary>
-    [GeneratedRegex(@"^\s*(?<name>[A-Za-z_][A-Za-z0-9_]*)\s*:=\s*(?<value>-?\d+)\s*;?\s*$")]
-    private static partial Regex DeclarationPattern();
+    [GeneratedRegex(@"^\s*(?<name>[A-Za-z_][A-Za-z0-9_]*)\s*:=\s*(?<value>-?\d+)\s*(?:;\s*)?$")]
+    internal static partial Regex DeclarationPattern();
 
     [GeneratedRegex(@"^\s*(?<scope>GAME_GLOBAL_VARS|MAP_GLOBAL_VARS)\s*:")]
     private static partial Regex ScopePattern();
