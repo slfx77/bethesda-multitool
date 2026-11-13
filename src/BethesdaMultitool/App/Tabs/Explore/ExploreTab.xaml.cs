@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using BethesdaMultitool.Core.Ui;
 using Slfx77.Multitool.WinUI.Controls;
 using Windows.Storage.Pickers;
@@ -300,8 +301,11 @@ public sealed partial class ExploreTab : UserControl, IAsyncDisposable
             plan = transition.Plan;
             // The gallery, its kind filter and the preview routing read node kinds, so Explore's opening runs the content
             // sniff (nameless archive entries named by their first bytes) and a superseding opening cancels it.
+            var sourceTimer = Stopwatch.StartNew();
             pendingSource = await Task.Run(
                 () => BethesdaBrowseSource.Open(plan, sniffContent: true, cancellation.Token), cancellation.Token);
+            Logger.Instance.Info("[Explore] Source mount and asset enumeration completed in {0:F1} ms.",
+                sourceTimer.Elapsed.TotalMilliseconds);
             cancellation.Token.ThrowIfCancellationRequested();
             retiring = true;
             BeginRetiringQuestPreviews();
@@ -315,7 +319,10 @@ public sealed partial class ExploreTab : UserControl, IAsyncDisposable
             _questPreviews.Attach(_browser.Current!);
             _plan = plan;
             _hasRecords = false;
+            sourceTimer.Restart();
             await AssetsBrowser.AttachWorkspaceSourceAsync(_browser.Current!);
+            Logger.Instance.Info("[Explore] Asset source attachment completed in {0:F1} ms.",
+                sourceTimer.Elapsed.TotalMilliseconds);
             DataBrowser.AttachDialogueAudioSource(_browser.Current!);
             DataBrowser.AttachMusicRecordSource(_browser.Current!);
             WorkspaceSourceToolbar.SourcePath = plan.SourcePath;
@@ -543,6 +550,7 @@ public sealed partial class ExploreTab : UserControl, IAsyncDisposable
             {
                 if (!active)
                 {
+                    AssetsBrowser.SetAssetsPresentationActive(false);
                     AssetsBrowser.SetNativeDocumentPresentationActive(false);
                     AssetsBrowser.SetWorldPresentationActive(false);
                 }
@@ -592,6 +600,10 @@ public sealed partial class ExploreTab : UserControl, IAsyncDisposable
     /// </summary>
     private void UpdateNativePresentation()
     {
+        if (AssetsBrowser.SetAssetsPresentationActive(
+            WorkspaceShell.EffectivePresentation is { PaneId: ExploreViewPolicy.AssetsPane, Variant: "assets" })
+            is { } failure)
+            ShowStatus(failure.Message, InfoBarSeverity.Error);
         AssetsBrowser.SetNativeDocumentPresentationActive(
             WorkspaceShell.EffectivePresentation is { PaneId: ExploreViewPolicy.AssetsPane, Variant: "assets" });
         AssetsBrowser.SetWorldPresentationActive(
@@ -663,6 +675,7 @@ public sealed partial class ExploreTab : UserControl, IAsyncDisposable
         // A failed pane deactivation callback must not skip the viewer and source retirement below.
         try { WorkspaceShell.SetHostActive(false); }
         catch (Exception exception) { (failures ??= []).Add(exception); }
+        AssetsBrowser.SetAssetsPresentationActive(false);
         try { AssetsBrowser.SetNativeDocumentPresentationActive(false); }
         catch (Exception exception) { (failures ??= []).Add(exception); }
         if (_openCancellation is { } cancellation)

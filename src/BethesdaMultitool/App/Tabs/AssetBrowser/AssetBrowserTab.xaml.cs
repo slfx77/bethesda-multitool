@@ -923,6 +923,8 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
         var generation = ++_sourceGeneration;
         _audioSelectionVersion++;
         _sourceClosing = true;
+        _assetsPresentationReady = false;
+        _assetsPresentationFailure = null;
         var previous = _sourceCloseWork;
         var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         _sourceCloseWork = completion.Task;

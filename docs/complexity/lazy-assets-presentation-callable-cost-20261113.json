@@ -1,0 +1,189 @@
+{
+  "schema": "bmt-scoped-callable-cost-v1",
+  "reviewDate": "2026-11-13",
+  "status": "SCOPED_SOURCE_AND_WINDOWS_BUILD_PASSED_GUI_AND_TIMING_ACCEPTANCE_OPEN",
+  "scope": "Three App/WinUI production paths plus mechanical updates to three existing App wiring tests. No new controller/framework, project, dependency, lock, CLI, record index, source enumeration or renderer change.",
+  "requirementAndDefect": {
+    "milestones": [
+      "M4 native viewer workflow",
+      "M6 required performance and ownership quality"
+    ],
+    "ownerObservation": "Fallout 76 opens much more quickly in the renderer profiler than in the main GUI.",
+    "verifiedExtraWork": "Explore.OpenSourceAsync awaits AssetsBrowser.AttachWorkspaceSourceAsync before LoadRecordsAsync. The old attachment eagerly calls AttachGallerySource, ShowTree and ShowGallery on the UI thread even when the effective destination is Maps/Data. This includes complete source kind/column scans and one recursive TreeViewNode per AssetNode. The profiler loads its semantic/world source directly and does not project Assets.",
+    "claimBoundary": "This removes hidden native Assets presentation from that ordering only. BethesdaBrowseSource.Open still mounts, enumerates and sorts the entire asset source off-thread; AssetTreeSelection still builds check/identity ownership on the UI thread; semantic parsing and 2D/3D map work remain. No matched timing result or total startup improvement has yet been measured."
+  },
+  "sourceContext": {
+    "baseHead": "0566089ae40d60df390082c8c895d6552ce2b383",
+    "manifestSha256": "8c44659847cc37a5c09853300b72b1dc9a6d8c51b98de4d1819c2abe10d5b808",
+    "files": [
+      {
+        "path": "src/BethesdaMultitool/App/Tabs/AssetBrowser/AssetBrowserTab.Explore.cs",
+        "beforeSha256": "f84253434de98ae8b83e309e2959bbc24150278d4bb73cca3a42e6b9d9c72eef",
+        "reviewedSha256": "32fde0c4dea6b1438d131e8bd74d7566b3f0d7c04b0a8d434655725407f3bd85",
+        "newFile": false
+      },
+      {
+        "path": "src/BethesdaMultitool/App/Tabs/AssetBrowser/AssetBrowserTab.xaml.cs",
+        "beforeSha256": "abd4a035c3de3a513b191925b5965d75f1bdda895ba7911c2b70eb0e8f0d0364",
+        "reviewedSha256": "649bdd9de22f0cbfd21c413cb4634412b440f5f35ce16c2ca10ce3aea7569351",
+        "newFile": false
+      },
+      {
+        "path": "src/BethesdaMultitool/App/Tabs/Explore/ExploreTab.xaml.cs",
+        "beforeSha256": "27a4f0b2b5cc600c025ca02aae20b80f77a10865a5d15b35c0725791444c022a",
+        "reviewedSha256": "2192226521c67f76a758ee7a48c07a1f6fdc8799a19e9727657315801d8d9e06",
+        "newFile": false
+      },
+      {
+        "path": "tests/BethesdaMultitool.Tests/App/AssetMapNavigationSourceContractTests.cs",
+        "beforeSha256": "1ac9f96a855eaa044d1c107720c52a14ed8fd223475721fa48555c7d979bd4de",
+        "reviewedSha256": "ff20619bd41b91911a6bce9e9f19394fdb553a55465bd0f83d53b048f6e62e4c",
+        "newFile": false
+      },
+      {
+        "path": "tests/BethesdaMultitool.Tests/App/DaggerfallQuestPageHostsSourceContractTests.cs",
+        "beforeSha256": "760385a5ddf7d78e9ff6066983086a031c11ebc6e5a3e651a53eb0156c47afe7",
+        "reviewedSha256": "3aa9e7bf210a6e82d5819e7b90a77c86ef7ad0030711276c1ec79c60385b688f",
+        "newFile": false
+      },
+      {
+        "path": "tests/BethesdaMultitool.Tests/App/ClassicWorldMapsSourceContractTests.cs",
+        "beforeSha256": "c896eae4941cfc958e6f7f3f06186469c41d9524520c045f5b20d9de77217856",
+        "reviewedSha256": "ac11f898e5f5ce4844bf63469b51f98b3db6ddefad4ad73253380230d51d55a8",
+        "newFile": false
+      }
+    ],
+    "binding": "All six current canonical working files equal recorded base hashes. The three production bases equal HEAD after normalizing checkout CRLF; preserved FO4 and inherited work is outside the package."
+  },
+  "callables": [
+    {
+      "path": "src/BethesdaMultitool/App/Tabs/AssetBrowser/AssetBrowserTab.Explore.cs",
+      "name": "SetAssetsPresentationActive; EnsureAssetsPresentation; RequireAssetPresentationSource",
+      "change": "One synchronous on-demand native tree/gallery projection per source, admitted by effective Assets variant or explicit file reveal. Source generation/snapshot/cancellation are checked before each existing projection stage; reentrant preparation is rejected.",
+      "contract": "Maps activation never asks for Assets preparation. A successful projection remains retained across route changes; current check owner, filters, selection and actor branch are reused. A later ordinary projection failure hides only AssetColumns, logs once and is returned to the existing workspace error status; partial owners remain for normal source retirement and are not rebuilt implicitly. OutOfMemoryException remains fatal.",
+      "cost": "Hidden preparation request O(1) fields; no queued task/source/node and no second index. First actual Assets visit pays unchanged O(N) native node/dictionary construction plus kind and column census, root gallery projection and any existing filter/sort/actor work. Native controls are not created from a background thread. Repeated activation O(1), except pre-existing native viewer activity.",
+      "lifetimeAndCancellation": "Borrowed current snapshot/session are local for synchronous projection; no extra lease is acquired because existing _sourceLease owns all presentation prerequisites. Current-generation guards follow every synchronous projection callback. Source close revokes admission and clears readiness/error immediately, then existing loader/actor/native drains release partial or complete presentation. Each existing projection stage remains synchronous and is not preempted halfway through a loop."
+    },
+    {
+      "path": "src/BethesdaMultitool/App/Tabs/AssetBrowser/AssetBrowserTab.Explore.cs",
+      "name": "AttachWorkspaceSourceAsync; ShowWorkspaceMaps",
+      "change": "Attach source, world map adapter, check owner and thumbnail loader exactly as before; prepare native Assets only if its effective variant is already active. Keep failed Assets columns hidden while allowing the separate Maps slots.",
+      "contract": "Initial/retained Assets attachment still invokes Ensure directly under the existing awaited try/catch, so failure closes that Asset attachment and propagates into OpenSourceAsync. Data/Maps attachment can complete without building hidden controls. Classic Maps continues to attach before any Assets presentation.",
+      "cost": "Hidden attachment still pays existing source-check traversal and loader creation. It saves only native presentation work and root thumbnail scheduling until requested.",
+      "lifetimeAndCancellation": "No changes to borrowed source ownership, BrowserSession replacement, BrowserLease, thumbnail budget, actor source or classic map lifetime. Awaited close and existing generation check remain."
+    },
+    {
+      "path": "src/BethesdaMultitool/App/Tabs/AssetBrowser/AssetBrowserTab.Explore.cs",
+      "name": "RevealNode; RevealQuestAsset; RestoreQuestPreview (existing caller)",
+      "change": "A reveal first validates current node and synchronously ensures native Assets presentation, then follows the existing gallery/tree/ancestor/2D-preview sequence. Return a boolean instead of silently claiming a failed selection opened.",
+      "contract": "Quest movie/cross-reference can reveal before the shell switches to Assets; the exact requested leaf is selected after projection. Existing quest re-show and map-before-preview ordering remain. An unavailable/retired source never queues or replays a selection later. Restore uses the existing current source guard and may ignore the bool as before.",
+      "cost": "First reveal pays the same one-time projection; subsequent reveals retain existing O(parent-depth) ancestor expansion and gallery work. No pending selection list.",
+      "lifetimeAndCancellation": "Same UI stack establishes preparation then selection; no async continuation can select from a superseded source. Native projection exception is reported by the quest unavailable result; normal source close disposes its partial projection."
+    },
+    {
+      "path": "src/BethesdaMultitool/App/Tabs/AssetBrowser/AssetBrowserTab.xaml.cs",
+      "name": "CloseSourceAsync",
+      "change": "Clear presentation-ready and retained projection failure when the existing generation is synchronously revoked.",
+      "contract": "Existing task chain, source admission, native/quest/thumbnail/actor drains, map cleanup failure ownership and eventual lease release are unchanged. Active route preference survives source replacement; it is not an old-source reference.",
+      "cost": "O(1) field updates; normal cleanup unchanged.",
+      "lifetimeAndCancellation": "Clearing occurs before Task.Yield in observed close. A reentrant projection cannot publish ready into that generation after its next existing stage; it raises cancellation instead."
+    },
+    {
+      "path": "src/BethesdaMultitool/App/Tabs/Explore/ExploreTab.xaml.cs",
+      "name": "OpenSourceAsync; RegisterPanes; UpdateNativePresentation; DisposeCoreAsync",
+      "change": "Drive Assets preparation solely from settled effective Assets presentation; clear activity on pane deactivation and document teardown. Add ordinary Stopwatch/Logger timings for off-thread mount+asset enumeration and the awaited asset attachment.",
+      "contract": "Effective Maps using the Assets pane still sets Assets preparation false. Deferred failure uses existing workspace status; no new UI paragraph/status appears on success. Source-opening awaited failure remains handled by the existing open catch. Native document/world viewer activation and shell route policy remain separate.",
+      "cost": "O(1) activation and two ordinary phase timings per successful source opening. Explicit Assets preparation separately logs its elapsed duration and file count once per completed source presentation.",
+      "lifetimeAndCancellation": "Source gate, pending-source disposal, opening cancellation, quest retirement and snapshot replacement remain unchanged. No scheduling service or background worker is introduced."
+    },
+    {
+      "path": "tests/BethesdaMultitool.Tests/App/{ClassicWorldMapsSourceContractTests,AssetMapNavigationSourceContractTests,DaggerfallQuestPageHostsSourceContractTests}.cs",
+      "name": "Existing native graph/quest/map wiring tests",
+      "change": "Migrate existing expected private RevealNode signature/return and unconditional tree call to the same call through EnsureAssetsPresentation. No new source-string test class.",
+      "contract": "These pin unchanged map-before-preview, quest re-show and world attachment ordering. They are static WinUI topology checks, not proof of runtime lazy loading.",
+      "cost": "Small source reads and string assertions already present.",
+      "lifetimeAndCancellation": "No product runtime or global-state work."
+    }
+  ],
+  "validation": {
+    "executionStatus": "NOT RUN: no SDK, test, native, desktop or WSL execution by staging agent.",
+    "windowsBuild": "One normal Fast Windows app build in the next coherent integration batch; new production code is App-only and excluded from the portable target.",
+    "existingNativeGraphTestClasses": [
+      "BethesdaMultitool.Tests.App.ClassicWorldMapsSourceContractTests",
+      "BethesdaMultitool.Tests.App.AssetMapNavigationSourceContractTests",
+      "BethesdaMultitool.Tests.App.DaggerfallQuestPageHostsSourceContractTests",
+      "BethesdaMultitool.Tests.App.ExploreShellMarkupSourceContractTests",
+      "BethesdaMultitool.Tests.App.AssetNativeDocumentPreviewSourceContractTests"
+    ],
+    "existingNativeGraphChangedTests": [
+      "ClassicWorldMapsSourceContractTests.WorldViewer_IsWiredIntoTheMapsLifecycle",
+      "AssetMapNavigationSourceContractTests.EveryPreviewEntryPoint_StartsThe2DLoadFirst",
+      "DaggerfallQuestPageHostsSourceContractTests.TheHostsDecideThroughCore"
+    ],
+    "optionalExistingPortableRegressionClasses": [
+      "BethesdaMultitool.Tests.Core.AssetBrowse.AssetTreeSelectionTests",
+      "BethesdaMultitool.Tests.Core.AssetBrowse.AssetGalleryProjectionTests",
+      "BethesdaMultitool.Tests.Core.AssetBrowse.DaggerfallQuestLinkRoutingTests"
+    ],
+    "newBehavioralTests": "None: the new behavior is sequencing of retained WinUI controls, with no existing portable presentation controller to exercise. Adding a mirror state machine solely for tests would not test this integration. Existing Core regressions are supporting coverage only; their implementations are unchanged.",
+    "guiAcceptance": [
+      {
+        "case": "FO76 normal Maps opening",
+        "expected": "Open a game install with Maps selected. Map 2D/3D loads; no Assets presentation prepared log occurs before Assets demand. Source mount/enumeration and attachment logs establish the remaining phase costs."
+      },
+      {
+        "case": "First Assets demand and retained state",
+        "expected": "Switch to Assets, expand folders, check files, filter/search, select a preview and an actor branch; switch Maps/Data then return. Exactly one successful Assets preparation log per source; checks, selected node, gallery/filter and existing preview state retained."
+      },
+      {
+        "case": "Initial or retained Assets open and failure",
+        "expected": "With Assets as the effective route, reload/open a source. Existing awaited open does not report success if tree/gallery projection fails. Later first-demand failure uses workspace error status, hides only AssetColumns and does not retire the valid Maps/Records source; reload replaces partial owners normally."
+      },
+      {
+        "case": "Classic Maps without Assets demand",
+        "expected": "Open the actual Arena install wrapper directly into Maps; generated towns/wilderness and existing 2D/3D surfaces work without a native Assets preparation log. Daggerfall Maps similarly stays independent."
+      },
+      {
+        "case": "Quest movie reveal before first Assets visit",
+        "expected": "Follow a Data quest movie/file link before Assets was displayed. Presentation completes once, exact current node is selected/previewed after preparation, route switches to Assets and Back to quest restores the original page. Stale previous-source links remain rejected."
+      },
+      {
+        "case": "Replacement/cancellation/disposal",
+        "expected": "Replace or close a source both before first Assets visit and after it is prepared. No deferred object holds the old source, no old check/tree/gallery/quest leaf appears on the new source, no unobserved projection fault; existing owners drain before lease release."
+      }
+    ],
+    "timingAcceptance": "OPEN. Use one qualified candidate and same actual game install for matched runs. Do not infer speedup from old GUI semantic 65.2087s vs profiler data 41.3416s: those are different builds, phases and cache states. First active Assets visit remains synchronous and may be visibly expensive.",
+    "independentReview": "Root reviewed all six source/test paths and the corrected typed-error path; no additional framework or runtime behavior claim."
+  },
+  "integratorCorrection": {
+    "path": "src/BethesdaMultitool/App/Tabs/AssetBrowser/AssetBrowserTab.Explore.cs",
+    "change": "Wrap the ordinary projection failure in DocumentText.Raw before selecting the localized missing-asset alternative. The Windows compiler caught the former string/DocumentText mismatch; no source or output identity changes.",
+    "failedAttempt": "integrated-qualification-lazy-assets-r2-bmt",
+    "qualifiedSourceSha256": "32fde0c4dea6b1438d131e8bd74d7566b3f0d7c04b0a8d434655725407f3bd85"
+  },
+  "qualificationResult": {
+    "shared": "ba2b346c351f467ae0bce81b7da115813f3e5053",
+    "portableTestAssembly": {
+      "warnings": 41,
+      "errors": 0,
+      "seconds": 90.98,
+      "references": "Unchanged qualified project references reused; App changes excluded from portable target."
+    },
+    "sourceWiringCases": {
+      "passed": 24,
+      "failed": 0,
+      "skipped": 0,
+      "scope": "Existing five source-wiring classes, not runtime GUI behavior. Retained after the Windows-only typed-message correction."
+    },
+    "windows": {
+      "warnings": 0,
+      "errors": 0,
+      "seconds": 255.75,
+      "path": "C:/dev/Multitool/Multitool.Shared/TestOutput/bmt-ui-regression-20261113/integrated-qualification-lazy-assets-r3-bmt",
+      "references": "Reused qualified references. Incremental zero warnings does not clear prior diagnostic debt."
+    },
+    "guards": "Final source inputs, locks, exact clean Shared and main obj/bin DLL/PDB copies pass.",
+    "history": "r1 malformed MSBuild property failed before compilation; r2 source type error repaired, Windows only repeated.",
+    "guiAndMeasuredTiming": "Open; no desktop input or Windows settings changed."
+  }
+}
