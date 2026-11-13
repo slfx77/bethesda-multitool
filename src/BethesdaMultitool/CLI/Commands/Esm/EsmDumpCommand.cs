@@ -107,9 +107,8 @@ public static class EsmDumpCommand
             .Spinner(Spinner.Known.Dots)
             .Start("Scanning records...", ctx =>
             {
-                var allOfType = EsmRecordParser.ScanForRecordType(esm.Data, esm.IsBigEndian, type.ToUpperInvariant());
-                filtered = allOfType.Where(record => (!formId.HasValue || record.FormId == formId) &&
-                    (!offset.HasValue || record.Offset == offset)).ToList();
+                filtered = EsmRecordParser.ScanForRecordType(esm.Data, esm.IsBigEndian, type.ToUpperInvariant(),
+                    formId: formId, recordOffset: offset);
             });
 
         if (output is not null)
