@@ -17,7 +17,9 @@ namespace BethesdaMultitool.Core.Formats.Travels.OblivionMobile;
 ///         engine uses that single walk for the cached background layers and for the live
 ///         object/foreground layer (where it interleaves the actors standing in each cell), and it
 ///         is <i>not</i> a depth sort: reproduce the walk rather than sorting, or tall tiles
-///         overlap the wrong way round.
+///         overlap the wrong way round. The walk orders the cells of ONE layer: the cached
+///         background is drawn one whole layer after another (every cell of a layer before any
+///         cell of the next), and the live layer after the whole background.
 ///     </para>
 ///     <para>
 ///         A tile draws at its cell origin <b>plus the atlas frame's (dx, dy)</b> — see
@@ -70,7 +72,8 @@ internal static class OblivionMobileIsometric
     /// <summary>
     ///     The cell walk the engine paints in: <b>i outer, j inner, both ascending</b>. Every layer
     ///     — background and live — is painted in this order, so the overlap of tall tiles falls out
-    ///     of the walk rather than from any depth comparison.
+    ///     of the walk rather than from any depth comparison. Several layers are walked one after
+    ///     another, never interleaved cell by cell.
     /// </summary>
     public static IEnumerable<(int I, int J)> DrawOrder(int width, int height)
     {

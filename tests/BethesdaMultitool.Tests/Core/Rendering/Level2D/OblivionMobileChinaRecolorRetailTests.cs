@@ -15,7 +15,10 @@ namespace BethesdaMultitool.Tests.Core.Rendering.Level2D;
 /// <remarks>
 ///     Every number is Measured by the design's independent Python mirror of the atlas reader, the image loader's rule
 ///     and the 2D compositor (<c>TestOutput/mobile-20261111/OBL-RECOLOR/design/measure/measure-out.txt</c>),
-///     recomputed by the design review. The English and China 2007-9-20 atlases carry no pair (Measured), so no
+///     recomputed by the design review; the B3 rows at l01_1 (911, 145), l03_1 (578, 133) and l06_1 (526, 144) are
+///     Measured by a point scan instead (<c>TestOutput/mobile-20261111/OBL-DRAWORDER/design/repin_scan-out.txt</c>):
+///     one background texel covers each of them alone, so they do not depend on the order in which the background
+///     layers are drawn. The English and China 2007-9-20 atlases carry no pair (Measured), so no
 ///     picture of theirs moves; their controls are the existing retail classes.
 /// </remarks>
 [Collection(SequentialIntegrationGroup.Name)]
@@ -50,23 +53,23 @@ public sealed class OblivionMobileChinaRecolorRetailTests
     /// <summary>
     ///     One probe per row: the level, its atlas (paired by the scripts), the layer (true for Overlay, the live
     ///     layer), the picture's screen origin and size, a canvas pixel and its expected opaque color. Without the
-    ///     pairs every probed pixel is the stored (32, 32, 48, 255).
+    ///     pairs every probed pixel shows its stored color, given in the comment above its row.
     /// </summary>
     private static readonly (string Level, string Atlas, bool Overlay, int ScreenX, int ScreenY, int Width, int Height,
         int X, int Y, byte R, byte G, byte B)[] Probes =
         [
-            // Stored (32, 32, 48, 255).
-            ("l01_1", "l01_1.cml", false, -944, 16, 1_568, 808, 830, 136, 28, 43, 51),
+            // Stored (32, 64, 96, 255); one covering background texel, so the row holds under either draw order.
+            ("l01_1", "l01_1.cml", false, -944, 16, 1_568, 808, 911, 145, 19, 107, 92),
             // Stored (32, 32, 48, 255); the live layer places 8 paired tiles.
             ("l01_1", "l01_1.cml", true, -272, 576, 256, 120, 142, 0, 28, 43, 51),
-            // Stored (32, 32, 48, 255).
-            ("l03_1", "l03_l3.cml", false, -736, 0, 1_488, 768, 798, 80, 44, 44, 35),
+            // Stored (160, 176, 192, 255); one covering background texel, so the row holds under either draw order.
+            ("l03_1", "l03_l3.cml", false, -736, 0, 1_488, 768, 578, 133, 185, 176, 167),
             // A tile of the PLAIN listing (ids 125 to 127): stored colors; the path rule gives (44, 44, 35, 255).
             ("l03_1", "l03_l3.cml", false, -736, 0, 1_488, 768, 894, 32, 32, 32, 48),
             // Stored (32, 32, 48, 255).
             ("l04_1", "l01_1.cml", false, -560, 16, 1_184, 616, 670, 8, 28, 43, 51),
-            // Stored (32, 32, 48, 255).
-            ("l06_1", "l03_l3.cml", false, -800, -8, 1_536, 848, 798, 120, 44, 44, 35),
+            // Stored (32, 32, 48, 255); one covering background texel, so the row holds under either draw order.
+            ("l06_1", "l03_l3.cml", false, -800, -8, 1_536, 848, 526, 144, 44, 44, 35),
             // Stored (32, 32, 48, 255).
             ("l14_1", "l14_l14.cml", false, -224, -48, 448, 272, 222, 0, 44, 44, 35)
         ];

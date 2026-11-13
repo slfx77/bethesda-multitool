@@ -1,0 +1,122 @@
+{
+  "schema": "bmt-scoped-callable-cost-v1",
+  "reviewDate": "2026-11-13",
+  "status": "AFFECTED_BUILDS_TESTS_AND_CLI_EXPORTS_PASSED_GUI_OPEN",
+  "scope": "Correct Oblivion mobile background composition to draw whole layers in original engine order. Six source/test paths; no API, dependency, cache identity or format changes.",
+  "sourceContext": {
+    "baseHead": "c1e5220905646e118504b3a87bf03944598f15c8",
+    "files": [
+      {
+        "path": "src/BethesdaMultitool/Core/Rendering/Level2D/OblivionMobileLevel2DSource.cs",
+        "beforeSha256": "38cc1dfe698a430b91c505ac82d437d1882a015524e2d35c7327eb49662d1ee2",
+        "reviewedSha256": "9c5059adca14b16e3a43b1a7b01ec85cea61d70e412801efbf9ca6e90d667e74"
+      },
+      {
+        "path": "src/BethesdaMultitool/Core/Formats/Travels/OblivionMobile/OblivionMobileIsometric.cs",
+        "beforeSha256": "b90ba4ebd77605a668ca88f1e6f2b2bf8c493a85815e4214cfa33f4494925c44",
+        "reviewedSha256": "fcb610468417873aa4492b6be71e768335e830469ed2ffb149a21700721d2ec9"
+      },
+      {
+        "path": "src/BethesdaMultitool/Core/Worlds/OblivionMobile/OblivionMobileWorldMapBuilder.cs",
+        "beforeSha256": "7db3b931824da9f8de78258e6136cc5d13b366e032f42a16ecb4a8901bb14dc8",
+        "reviewedSha256": "4d4e6086d789c05f16af4f6624081363041996fbf0af1e436c525387bc95ccec"
+      },
+      {
+        "path": "tests/BethesdaMultitool.Tests/Core/Rendering/Level2D/OblivionMobileLevel2DSourceTests.cs",
+        "beforeSha256": "a0c9b0cd91e5934062c234c53a75d42331da648f962b1562d6c3ec2bfadbdcd8",
+        "reviewedSha256": "0997e6d00b385b0763d45b5be54a6c3b38a65fa7fa9b4ab536462d36644598f9"
+      },
+      {
+        "path": "tests/BethesdaMultitool.Tests/Core/Rendering/Level2D/OblivionMobileChinaRecolorRetailTests.cs",
+        "beforeSha256": "3e00889c3c83a761bc280ac6b5adae1c0ddcb4e4b6557da416498f8a0b59a149",
+        "reviewedSha256": "c877e39eaf407c26eb69c491d9a5b2239b1f3fda04d403764b708fe8ff256560"
+      },
+      {
+        "path": "tests/BethesdaMultitool.Tests/Core/Rendering/Level2D/OblivionMobileDrawOrderRetailTests.cs",
+        "beforeSha256": null,
+        "reviewedSha256": "78655c6234bdf23d2d3674fd4e110d7133c0553fc15fcfe5cbee00bcd7514ab7"
+      }
+    ],
+    "package": "TestOutput/mobile-20261111/OBL-DRAWORDER/package"
+  },
+  "defect": "The cell-outer loop let a later cell lower-layer wall cover an earlier cell higher-layer roof, torch or floor. Original English and two China listings pre-render each complete layer before the next.",
+  "callables": [
+    {
+      "path": "src/BethesdaMultitool/Core/Rendering/Level2D/OblivionMobileLevel2DSource.cs",
+      "names": [
+        "Composite"
+      ],
+      "contract": "Layer order ascending, with the existing i-outer/j-inner cell walk within each layer. Bounds, resolution, tile placement, blending and render return shape remain unchanged.",
+      "cost": "Same O(layers * cells + drawn pixels) work and canvas allocation. DrawOrder iterator now instantiated once per layer instead of once per composite; no native or retained resource added. Existing sheet decode cache reused. No measured performance claim.",
+      "ownership": "Unchanged; no new lifetime, source handle, cache or async work."
+    },
+    {
+      "path": "tests/BethesdaMultitool.Tests/Core/Rendering/Level2D/OblivionMobileLevel2DSourceTests.cs",
+      "names": [
+        "OrderSource",
+        "TheFloorIsDrawnLayerByLayer_SoAHigherLayerOfAnEarlierCellWins",
+        "InsideOneLayer_TheLaterCellStillWins",
+        "AmongThreeBackgroundLayers_TheHighestIsDrawnLast",
+        "TheOverlayAndTheWalls_DoNotDependOnTheBackgroundLayers"
+      ],
+      "contract": "Fixed synthetic opaque sheets distinguish old cell-first composition, reversed layer order and reversed cell order. Overlay/passability invariants separately checked.",
+      "cost": "Fixed two-cell maps and tiny in-memory PNG sheets."
+    },
+    {
+      "path": "tests/BethesdaMultitool.Tests/Core/Rendering/Level2D/OblivionMobileDrawOrderRetailTests.cs",
+      "names": [
+        "ProbeCases",
+        "Floor_ShowsTheTileTheGameDrawsLast",
+        "Texel",
+        "Root",
+        "LoadSheet"
+      ],
+      "contract": "Six opt-in cases over original English and China installs. Check covering tiles differ, then require the higher-layer texel; decoder/placement are shared and not independently qualified by this test. Missing inputs skip explicitly.",
+      "cost": "One level render per case in the sequential integration collection; bounded sheet reads, no game process or GUI."
+    }
+  ],
+  "independentReview": {
+    "reviewer": "awe_retirement_review",
+    "result": "No blocking source findings; six paths compared to recorded bases; production is loop-head swap, discriminating synthetic tests and exact three recolor probe changes.",
+    "executionPerformed": false
+  },
+  "validation": {
+    "postimages": "All six equal staged package; git diff --check passed.",
+    "portable": {
+      "result": "Passed",
+      "seconds": 777.5767936,
+      "warnings": 15069,
+      "errors": 0,
+      "msb3026": 0,
+      "receipt": "TestOutput/render-correction-batch-20261113/portable-r1/result.json",
+      "binaryIdentities": "TestOutput/render-correction-batch-20261113/portable-r1/binary-identities.json"
+    },
+    "windows": {
+      "result": "Passed",
+      "seconds": 622.8706002,
+      "warnings": 7576,
+      "errors": 0,
+      "msb3026": 0,
+      "receipt": "TestOutput/render-correction-batch-20261113/windows-r1/result.json",
+      "dllSha256": "7065ddca30e10d65454f07e60d904882ec0ce3d41d11bd42af81ea091a8638dc",
+      "scope": "Affected main Windows target and referenced graph; no native GUI interaction."
+    },
+    "tests": {
+      "syntheticBatch": "128 passed / 0 failed / 0 skipped across 13 affected classes",
+      "mobileRetail": "39 passed / 0 failed / 0 skipped; 16.340 seconds",
+      "trx": "TestOutput/render-correction-batch-20261113/retail-mobile/tests.trx"
+    },
+    "visual": {
+      "result": "Two fresh CLI exports inspected alongside retained before exports. English l03_1 gables and China 2007-9-10 l05_1 rock/floor intersections reflect layer-first order. No native GUI execution.",
+      "comparison": "TestOutput/render-correction-batch-20261113/mobile-visual-comparison.json",
+      "unchanged": "All eight compared outputs retain dimensions/alpha; overlay and passability pixels are identical.",
+      "changedPixels": {
+        "en_l03_floor_and_composed": 35595,
+        "cn0910_l05_floor": 89217,
+        "cn0910_l05_composed": 88497
+      },
+      "limits": "Original instruction order supports the correction; shared texel decoding/placement tests do not independently qualify the decoder or establish complete game-render fidelity."
+    }
+  },
+  "wholeMilestoneClosed": false
+}
