@@ -184,15 +184,28 @@ another reference file (the table in CLAUDE.md lists them).
   Tessellation follows the projected error at a fixed 960 x 540; which setting is its threshold is NOT SETTLED.
   BGSLODTerrain reads none of the block, tree and split distance settings (the role of fDistantLODFadeRadiusInner and
   Outer is Open). ⚠ The .lod origin (-190, -221) is not the BTD's; its five fields are (-190, -221, 512, 4, 32), and the
-  clipmap's coarsest snap step is max(16, the fifth) cells (32 here). ⚠ SAMPLE ORIGIN: cell c's first level-0 sample is
-  res/2 + 128c (12,864 + 128c in Appalachia), Read at three sites and Measured against the file's own per-cell min/max:
-  0 of 40,401 cells outside; 128 (c - CellMin) leaves 35,601 outside. ⛔ BMT at `0fb896964`, uncorrected: it STILL draws
-  the quadtree patches of `76cdbf5a5` and `4fe01788f` (TerrainLodSelection: Fallout 4's split at 0.75 x the node
-  half-diagonal, float32, strict, loading within 161,232; TerrainLodPatchKey.BtdLevelForNode: node L draws BTD level
-  log2(L) - 1, H2), which are not the game's method, and STILL maps a cell at 128 (c - CellMin) (BtdFile's per-cell
-  accessors, TerrainLodPatchBuilder.Build), half a cell off on both axes for the near and the far ground (BtdFile's note
-  that the stored min/max is "NOT a tight bound" is that shift); both are owed to later packages. BMT's own, not the
-  game's: patch borders snap to the level-4 line; a cell folds to MinHeight - 2,048 only when admitted with its near
+  clipmap's coarsest snap step is max(16, the fifth) cells (32 here). ⚠ TERRAIN FILE ORIGIN: cell c's first level-0
+  sample is res/2 + 128c (12,864 + 128c in Appalachia), Read at three sites (0x073A245, 0x0735C2D, 0x074F350), never
+  128 (c - CellMin): the gap res/2 + 128 CellMin is 64 samples (2,048 units) in Appalachia (201 cells a side) and 0 in
+  EXM1PittWorldspace (50). The control for any origin is the file's own per-cell (min, max), the exact range of the
+  cell's in-file 129 x 129 samples (Measured): level-4 base, 0 of 40,401 cells outside against 35,601 under
+  128 (c - CellMin); level 0 on 406 cells, 0 against 370; 241 placed plants, median 5.6 units off the ground against
+  525.1 (the survey's own reader). ⛔ BMT mapped a cell at 128 (c - CellMin), half a cell off on both axes for the near
+  and the far ground (heights, texture layers and sets, ground cover, colors), until `2feedf974` (FO76-BTD-ORIGIN):
+  since then BtdFile.CellOriginSampleX/Y give res/2 + 128c and every per-cell accessor reads in sample space; the
+  per-cell range table is indexed by cell and never moves; a Fallout 76 file whose resolution is not a multiple of 128
+  is refused (BMT's refusal, not a game rule). Outside the file every read is 0 (the game's zero fill of a request, Read
+  by the investigator only; whether the game draws that area is not read): BMT draws the outer half of Appalachia's east
+  and north border cells flat at -700, a wall up to about 35,000 units where the border is high. A quadrant past the map
+  (index 2 x cells, 402 in Appalachia) has no texture-set entry (16 bytes 0xFF, no ground-cover mask bits): BMT's
+  choice, not read. Starfield keeps 128 (c - CellMin) (Starfield.exe not read; its tables fit it). Bucket B:
+  BtdCellOriginRetailTests (Appalachia and the Pitt); at `2feedf974` it and the repinned TerrainLodRetailTests passed 31
+  of 31 cases, and Fallout76LazyTerrainLayerTests on the original SeventySix.esm 2 of 2 (the integrator's record,
+  docs/complexity/sf-terrain-20261112.json); no picture of the moved ground was compared. ⛔ BMT, uncorrected at
+  `2feedf974`, STILL draws the quadtree patches of `76cdbf5a5` and `4fe01788f` (TerrainLodSelection: Fallout 4's split
+  at 0.75 x the node half-diagonal, float32, strict, loading within 161,232; TerrainLodPatchKey.BtdLevelForNode: node L
+  draws BTD level log2(L) - 1, H2), which are not the game's method: owed to a later package. BMT's own, not the game's:
+  patch borders snap to the level-4 line; a cell folds to MinHeight - 2,048 only when admitted with its near
   mesh, else draws unfolded; the fold's SW and NE corner cells take the SW-NE diagonal. BMT: Core/WorldData/TerrainLod,
   `world lod --terrain`. Bucket B: TerrainLodRetailTests. Package B (`4fe01788f`): the 3D world view draws it
   (TerrainLodRenderer12), in perspective live frames and GUI captures only, never in shadows, the water mirror,

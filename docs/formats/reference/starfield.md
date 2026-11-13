@@ -34,24 +34,24 @@ here, and CLAUDE.md gets only their name.
     index 0 samples 0 (the mask included; Read (SF-E3), not executed; never bound for an absent slot); the normal
     intensity multiply (runs kept it at 1); the post-loop z rebuild sqrt(1 - sat(x^2 + y^2)) and the back-face handling
     (the rig stops before them); the RGBA8 constant tint and its Lerp branch (runs used white, +28 = 0).
-  - ⚠ **Interim (2026-11-12, SF-NOPIXEL: read and independently verified; no correction is committed).** The next
-    bullet's "Model Tools and Assets" does not hold at this commit: on the single-model routes (Model Tools, Assets
-    previews and tiles, `render model`) the stack is prepared and NOT drawn. Their scene build adds the .mat's own
-    slot-1 normal request (NifBrowserService.AddStarfieldNormalMapRequests), StarfieldMaterialNormalPolicy calls it
-    authored, and the family gate (bump without a derived normal) sends the draw to the generic program at stack
-    index 0; pictures of a cave rock and an Akila floor are identical before and after `fbdc9b496`. Whether the
-    world view draws a stack is not seen in a run. The log line `[Starfield layers] <path>: drew N layers` is
-    written when the stack is prepared and certifies preparation only. This bullet goes when the correction lands.
   - **Upper layers drawn (Part B, `fbdc9b496`; CPU packing Read in SF-E2a, the document's section 14).** BMT draws the
     merge on opaque and cut-out 2/3/4LayerStandard models on the Deferred route at the game's count, in the world view,
     Model Tools and Assets (previews, tiles): StarfieldBlenderParameterMap; 5,545 of 8,756 roots on the database side
-    (checked; StarfieldBlenderParameterMapRetailTests). Today's look stays, its reason logged and counted (Diagnostics
+    (checked; StarfieldBlenderParameterMapRetailTests). ⚠ Until `2feedf974` (SF-FAMILY-GATE) Model Tools, Assets and
+    render model drew NO stack: their scene build adds the .mat's own slot-1 normal request for the GLB preview
+    (NifBrowserService.AddStarfieldNormalMapRequests), StarfieldMaterialNormalPolicy called it authored, and the family
+    gate (bump without a derived normal) sent each such draw to the generic program at stack index 0 (SF-NOPIXEL). A
+    normal path equal to the .mat's own slot-1 request is derived, never authored. Acceptance: upper layers shown in a
+    render model picture (the neon cap's size and direction). Not the game's look; the GUI views and their tiles are not
+    yet checked. The world view's use of the layer shader is not yet seen in a run. The line
+    `[Starfield layers] <path>: drew N layers` is written when the stack is prepared, not when a frame draws it: it
+    certifies preparation only. Today's look stays, its reason logged and counted (Diagnostics
     `starfield-layer-stacks`): single-layer roots, VegetationStandard2Layer and BodySkin2Layer (not drawn yet), other
     models, UV Two, scrolling, Mirror, CharacterCombine, no vertex paint a mixer reads, the texture budget, exports. A
     stack naming no color draws black or tinted, never white. Owner choices, none approved (OwnerAnswerRevision; the
     game's side is Read in the document's section 16): root defaults, inherit unset replacements and draw no-color
     stacks match the game; core list; ⚠ UV Two refused and keep meshes without paint DIFFER from it (the game samples
-    the second set or (0, 1), and reads white paint) until the follow-up package being designed lands.
+    the second set or (0, 1), and reads white paint) until a follow-up package lands.
   - **Coordinates (SF-E3: Read both ends; Emulated (half)).** Every layer, the base included, samples at its own stream:
     u x h(s.x) + h(o.x), v x h(s.y) + h(o.y), binary16 round to nearest even; a mask at its blender's.
   - **Absent textures (SF-E3: Read).** The CPU binds a generated constant, never heap index 0: an absent color on a
