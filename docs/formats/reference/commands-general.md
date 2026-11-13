@@ -97,6 +97,22 @@ load stay as they were; the record holds no Windows run.
 #   ALOC (CITYDATA world-map locations) and APRV (provinces) — 1,186 records on a retail install.
 ```
 
+`stats`, `list` and `show` resolve their input once, through CliHelpers.ResolveAnalysisInput(path, out analysisPath,
+cancellationToken), and analyze analysisPath; the heading names the selected input by its last path component
+(CliHelpers.InputLabel; Read: StatsCommand.RunStatsAsync, ListCommand.RunListAsync, ShowCommand.RunShowAsync). A
+file, or a folder a game profile claims exactly (FileTypeDetector.Detect), is read as given. Since `7da61ac2a` any
+other existing folder is planned by ExploreSourcePlanner.Create, Explore's planner, and only a ClassicGameData plan
+replaces the input: the Steam Arena folder's immediate ARENA child (arena.md, the Steam install folder entry). A
+folder with plugins at it or in its Data folder (one or several), a missing path and any other folder are refused,
+exit 1, with "Error: File not found: <path>" (Cli_Common_FileNotFound), also for a folder that exists; nothing is
+created (CliHelpersAnalysisInputTests). The resolution now runs inside each command's error boundary, and the token
+reaches the planner (checked at entry and while it lists the folder's files): a cancel there exits 1 in `stats` and
+`list` and 130 in `show`, their existing policies (CanceledWrapperDiscoveryUsesTheCommandsExistingExitPolicy); the
+file and exact-root checks take no token. Measured by the integrator on the Steam install
+(docs/complexity/arena-cli-root-parity-review-20261113.json): the outer folder and ARENA both give 1,186 records, one
+START from `list -t AINF -f START -l 1` and `show START` AINF 0x01C6D725, the output identical but for the heading;
+exit 0, empty stderr.
+
 ## Notes that followed `dmp to-esm` in the command list
 
 ```text

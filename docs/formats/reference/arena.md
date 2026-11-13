@@ -204,10 +204,23 @@ classic map export <file> -o <dir>         # Arena: textured top view PNG (below
 #   (any case, HostPath.ResolveDirectory) whose markers GLOBAL.BSA + TEMPLATE.DAT detect Arena
 #   (ClassicGameLocator.DetectFromDirectory). The selected folder stays the reload identity; assets and analysis
 #   read the ARENA child. ⚠ No deeper search (other\ARENA is not found), and a missing marker leaves a plain
-#   folder again. ⚠ Only that planner: `stats` (CliHelpers.ResolveAnalysisInput, FileTypeDetector.Detect) takes
-#   the exact root and reports the outer folder as "File not found", and `render classic-world` walks UP from its
-#   path (ClassicWorldNativeCaptureSelection.DetectInstall), so both still need the ARENA folder itself (Read;
-#   neither was run on the outer folder). Integrator results
+#   folder again. Since `7da61ac2a` (2026-11-13) `stats`, `list`, `show` and `render classic-world` take the same
+#   folder too (Read): the first three through CliHelpers.ResolveAnalysisInput, which keeps a file or an exact
+#   classic root as given, plans only an existing folder FileTypeDetector.Detect rejects with
+#   ExploreSourcePlanner.Create and lets only its ClassicGameData result (the ARENA child) replace the reader input;
+#   `render classic-world` through ClassicWorldNativeCaptureSelection.DetectInstall, which takes the install at or
+#   above the folder first, then the planner's root only when ClassicGameLocator.DetectFromDirectory names Arena
+#   (--profile still opens the path as given). Before, `stats` took the exact root and reported the outer folder as
+#   "File not found", and `render classic-world` walked UP from its path, so both needed the ARENA folder itself.
+#   The planner's boundaries hold: an exact install wins (in `render classic-world` also an install above the
+#   folder), a folder with plugins at it or in its Data folder (one or several) is refused, and an incomplete,
+#   other-named or deeper ARENA stays an error (CliHelpersAnalysisInputTests, 18 cases;
+#   ClassicWorldNativeCaptureCommandTests, 12 new). ⚠ The heading names the selected folder (CliHelpers.InputLabel,
+#   its last path component): on the Steam install the outer folder's `stats`, `list` and `show` output differs from
+#   ARENA's only in that first line, and `render classic-world --list` is byte-identical (Measured by the integrator,
+#   docs/complexity/arena-cli-root-parity-review-20261113.json: eight runs, exit 0, empty stderr; 1,186 records, one
+#   START, 5,603 catalog entries, every one with 3D). ⚠ A folder nothing detects is still "File not found: <path>"
+#   in `stats`, `list` and `show` (Cli_Common_FileNotFound), though it exists. Earlier integrator results
 #   (docs/complexity/viewer-ui-water-terrain-digest-callable-cost-20261113.json): `assets list` on the Steam
 #   folder exit 0 and `render classic-world --list` on its ARENA folder 5,603 entries, exit 0, "Catalog
 #   capability listing, not rendering or GUI presentation acceptance" (the integrator's 03:03 entry: "including
