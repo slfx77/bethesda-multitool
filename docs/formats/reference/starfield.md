@@ -68,6 +68,18 @@ here, and CLAUDE.md gets only their name.
     made on 0x807. VegetationStandard2Layer is category 8 (Vegetation programs, pixel programs byte-identical to 0x807's
     and 0x20000807's); BodySkin2Layer is category 0 with translucency: LayeredMaterial's bit-26 rows, cap 6 (the
     document's section 16).
+  - ⚠ **Plants (VegetationStandard2Layer; SF-PLANTS: Read, Emulated, Measured, Inferred; the document's section 17).**
+    The Vegetation vertex program 50bce251 is LayeredMaterial's 06abca93 plus one insert: WIND, writing the position
+    only (normals, tangents, UVs and color untouched), one wind vector per OBJECT from its translation (up to 8 forces,
+    a noise volume, the time and four material floats Inferred to be VegetationSettings), the vertex color R weighing
+    the leaf flutter, G the phase and 1 - B the branch. ⚠ The rest pose is the stored mesh bit for bit only for zero
+    summed wind or past the fade distance: any wind adds a time-independent lean, and with inert material floats x still
+    moves 1 ulp. The shadow, depth and motion-vector programs with id bit 29 carry it too. Key bit 25 is
+    TranslucencySettingsComponent (byte 0: 0 off, 1 Thin, else 2): no plant sets it (0 of 98), so none draws 0x22000808.
+    ⚠ The per-object switch to technique 13 is found written only for landscape grass, dynamic LOD blocks and the star
+    map surface (roles Inferred from names; a write that bypasses the accessor is not excluded): a model drawn on its
+    own keeps technique 6, 7 or 8. At rest a plant is the stored mesh with 0x807's pixel program 8903b289. BMT keeps the
+    base layer for plants and draws no wind.
   - **Single layer (SF-E4: Read; redone, checked).** 0x20000807's layer-0 code is 0x807's line for line (223 normalized
     lines): its own binary16 UV stream, the same samplers, the tint after the sample, no decode after the color sample.
     Category 6's 0x04000806 lies in 0x806 line for line (411 of 411) and shares that layer-0 code with 0x20000807 (381
