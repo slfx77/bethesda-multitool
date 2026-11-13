@@ -136,6 +136,12 @@ internal sealed class NifGlbParityStratumReceipt
     /// <summary>The validator executable, or <c>unavailable</c>.</summary>
     public string Validator { get; set; } = "unavailable";
 
+    /// <summary>The located validator's version, or null when no validator was used.</summary>
+    public string? ValidatorVersion { get; set; }
+
+    /// <summary>The located validator executable's lowercase SHA-256, or null when no validator was used.</summary>
+    public string? ValidatorSha256 { get; set; }
+
     /// <summary>Normalized outputs the validator checked.</summary>
     public int ValidatedOutputs { get; set; }
 
@@ -144,6 +150,13 @@ internal sealed class NifGlbParityStratumReceipt
 
     /// <summary>Validator warnings across all outputs.</summary>
     public int ValidatorWarnings { get; set; }
+
+    /// <summary>
+    ///     Outputs the validator was run on that returned no usable report (an empty or malformed report, no result, or
+    ///     a run past the deadline); each is also a comparison failure, except an information-only file, where it is
+    ///     recorded in <see cref="InformationOnly" />, and none is counted in <see cref="ValidatedOutputs" />.
+    /// </summary>
+    public int ValidatorRunFailures { get; set; }
 
     /// <summary>Information-only outcomes (the forced skinned fixture), never counted as declines or failures.</summary>
     public SortedDictionary<string, string> InformationOnly { get; set; } = new(StringComparer.Ordinal);

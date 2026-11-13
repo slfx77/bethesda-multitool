@@ -1,0 +1,654 @@
+{
+  "schema": "bmt-scoped-callable-cost-v1",
+  "reviewDate": "2026-11-12",
+  "status": "APPLIED_EXACT_SOURCE_AND_SCOPED_RUNTIME_ACCEPTED",
+  "scope": "GLTF-VALIDATOR adoption only: BMT adapter/outcome types, four CLI entry paths through changed commands/pipelines, and changed test helpers. Eighteen package paths (17 present source files, one deletion). Source-only reviewer recorded root-executed combined portable/focused and scoped native-asset export acceptance; Affected Windows build also passed. No whole-M6 closure.",
+  "sourceContext": {
+    "package": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\quality-20261112\\GLTF-VALIDATOR\\package",
+    "packageDeclaredBase": "f42ae727fd88802014a707dc17816ecaba9bd1a1",
+    "reviewedIntegratorHead": "7849eb4ff18211a2bb09e90b274931997b7c24e4",
+    "shared": "db0501cefdc127c5fa5891d07f0e6aca595970ef",
+    "binding": "All 17 live source files independently match the staged hashes below and the deleted runner is absent, rechecked while attaching executed receipts. Root combined scope also includes camera r3; this review covers the 18 GLTF package paths only. Executed binary and scope identities are bound in qualification.",
+    "reviewInputs": [
+      {
+        "path": "TestOutput/quality-20261112/GLTF-VALIDATOR/package/PACKAGE.md",
+        "sha256": "0e4ea81d9027ee10d5699332a27dd6d610ce374900ba08d88e2ea6ae01c494ed",
+        "bytes": 38082
+      },
+      {
+        "path": "TestOutput/quality-20261112/GLTF-VALIDATOR/package/BASE.tsv",
+        "sha256": "5e9c099e5b61dde084a95d1b78e84907436927cc98e9d0129a0642029a837003",
+        "bytes": 2790
+      },
+      {
+        "path": "TestOutput/quality-20261112/GLTF-VALIDATOR/package/STAGING-LOG.md",
+        "sha256": "67e7e074589cca7e67ab1f278a5a42095c99251ce6a9197a5832219fde525aef",
+        "bytes": 68979
+      }
+    ],
+    "appliedCombinedScope": {
+      "path": "TestOutput/gltf-validator-acceptance-r1/applied-combined-scope.json",
+      "sha256": "b68617c8d55b2db73251e86c5bc482e5fc2230f74b5fb1f19c765783844b41b2"
+    },
+    "allPackageLiveHashesMatched": true
+  },
+  "requirementTraceability": [
+    "M3/M4 required export outcomes: distinguish validated, not validated, reported failures and unusable/no-result validation without changing geometry.",
+    "M6 scoped callable/cancellation/resource/output-cost review and removal of duplicate validator runners. Licensing, final diagnostics and platform gates remain separate."
+  ],
+  "costVariables": {
+    "N": "Selected actor/creature or corpus output count; no new fixed batch-count cap.",
+    "G": "GLB bytes for one output. File validation does not copy G into the BMT adapter; byte validation stages G through Shared.",
+    "R": "Validator stdout report bytes, admitted by Shared up to 64 MiB; JSON/object/string representations coexist and are not bounded to 64 MiB total heap.",
+    "M": "Parsed report message count; failing adapter detail scans all M messages but formats at most three error/warning messages.",
+    "L": "Total text length formatted, escaped or retained; three-message count does not cap message characters.",
+    "Q": "Lookup candidate/PATH text and probed-location count; default version probe timeout is 10 seconds, outside the adapter validation deadline.",
+    "E": "External validator work and memory for G plus existing mesh conversion/texture/export work; not inferred to be linear or memory-bounded from this adapter."
+  },
+  "callables": [
+    {
+      "path": "src/BethesdaMultitool/CLI/Rendering/Gltf/GltfExportValidation.cs",
+      "name": "Locate; Validate file/bytes overloads; Run overloads",
+      "change": "Delegates all search/process/staging/parser work to existing Shared APIs. Non-Found lookup returns NotValidated without invoking validation; Found uses one linked five-minute cancellation source.",
+      "time": "Adapter dispatch is O(1) plus lookup Q/hash/probe work or delegated E + O(R + M + L). File overload adds no G-sized managed copy; bytes overload adds O(G) staging I/O in Shared. Calls block their synchronous caller through GetAwaiter().GetResult().",
+      "memory": "Constant delegate/closure/token/outcome overhead plus Shared bounded stdout, parsed report and diagnostics. Shared CaptureAsync can temporarily hold both MemoryStream capacity and exact ToArray output (up to roughly 128 MiB raw stdout buffers at the 64 MiB limit), before JSON/message/string overhead. No total-heap or child-process private-memory cap is added.",
+      "cancellation": "Run links the supplied token and disposes its CTS. Caller OperationCanceledException propagates; cancellation not requested by caller maps to TimedOut. Non-Found returns before observing cancellation because no work is run. Five minutes cancels process/I/O cooperatively, not synchronous report parsing or a strict end-to-end wall-clock cap. Lookup occurs separately, with its own per-probe timeout.",
+      "resourceDisposition": "Adapter owns only linked CTS. Shared owns exact launched process, both pipes and byte-input temporary directory; file output remains caller-owned. Existing Shared compatibility runner attempts Kill(true) only for its owned live parent, waits bounded cleanup, closes readers and observes later faults; exited-parent orphan rediscovery is not provided. No new worker, temp owner or persistent cache.",
+      "disposition": "No duplicate locator, JSON parser or process implementation. Shared byte cleanup failure after a successful run loses the report and becomes NoResult; commands use file overload and avoid that staging limitation. Existing cleanup failure attached to an earlier exception is not exposed in the simplified adapter outcome."
+    },
+    {
+      "path": "src/BethesdaMultitool/CLI/Rendering/Gltf/GltfExportValidation.cs",
+      "name": "FromReport; FailureDetail; NotValidated; IsValidationFailure; FromFailure; Describe; FailureText; ValidatorLine; Words; SourceWords",
+      "change": "Applies ErrorsAndWarningsFail and creates explicit display outcomes, bounded to the first three failure messages by count. Report truncation remains visible.",
+      "time": "Successful report mapping and enum classification O(1) plus produced text L. FailureDetail O(M + L), because Where(...).ToList() visits and stores every error/warning before Take(3). NotValidated joins at most two parts; formatting/escaping remains proportional to text.",
+      "memory": "One retained report reference per outcome. FailureDetail adds O(M) references and up to three formatted issue strings plus suffixes; no report/GLB byte copy in adapter. Detailed issue strings have no independent character limit.",
+      "cancellation": "Pure synchronous formatting and report mapping have no token checks. No claim that a five-minute deadline interrupts this work.",
+      "resourceDisposition": "No disposable resources. Report and diagnostic text live as long as their outcome or validation exception; per-item callers normally release them on advancing.",
+      "disposition": "Empty/malformed/incomplete/inconsistent reports fail in Shared before policy mapping. Nonzero exit with zero errors is rejected by strict parser, not silently accepted. InvalidDataException maps ReportUnusable; other admitted I/O/start/completion failures map NoResult. TimeoutException (Shared completion grace) is distinct from linked-deadline OperationCanceledException. Unknown/programming exceptions outside the admitted filter propagate."
+    },
+    {
+      "path": "src/BethesdaMultitool/CLI/Rendering/Gltf/GltfExportValidationOutcome.cs",
+      "relatedPaths": [
+        "src/BethesdaMultitool/CLI/Rendering/Gltf/GltfExportValidationKind.cs",
+        "src/BethesdaMultitool/CLI/Rendering/Gltf/GltfExportValidationException.cs"
+      ],
+      "name": "Outcome record/ExportFails; Kind enum; exception constructor/properties",
+      "change": "Carries explicit state and optional parsed report; all kinds except Validated/NotValidated fail export. Exception preserves outcome and written GLB path.",
+      "time": "State predicates/getters O(1); exception message generation O(L).",
+      "memory": "Small record/exception plus borrowed strings/report references; no payload cloning. Exception extends report lifetime until handled.",
+      "resourceDisposition": "No resources or global state. Internal record constructor does not validate arbitrary synthetic combinations; production factory methods supply the intended kind/report relationship.",
+      "documentation": "New adapter/types/members have summaries/parameter comments. Local RCS1194 suppression states why generic exception constructors are omitted. Combined Fast portable compilation passed; required full analyzer/generated-documentation qualification remains separate."
+    },
+    {
+      "path": "src/BethesdaMultitool/CLI/Rendering/Nif/NifExportPipeline.cs",
+      "relatedPaths": [
+        "src/BethesdaMultitool/CLI/Commands/Export/ExportNifCommand.cs"
+      ],
+      "name": "Run changed post-write validation; Build command action validation-failure exit mapping",
+      "change": "Writes original GLB, locates once, validates that file, prints explicit status, and throws typed validation failure caught by the command as exit 1.",
+      "time": "One lookup plus one delegated validation/formatting pass added after existing export. No extra geometry or texture conversion.",
+      "memory": "One outcome/report at a time. Existing scene/texture resolver remain alive while validation waits. Output GLB intentionally remains on disk for every validation outcome.",
+      "cancellation": "Production calls pass CancellationToken.None; the command token is not threaded into the pipeline. Only adapter deadline currently interrupts validation. Do not count this as CLI cancellation acceptance.",
+      "resourceDisposition": "Existing resolver using-scope disposes on typed failure; adapter does not delete/rename source or output. Command catches only the new validation exception; other failures keep existing handling.",
+      "disposition": "Missing/invalid lookup remains optional NotValidated and exit 0 with explicit text. Invalid export-option path still returns 0 as before; changing all CLI exit contracts is outside this adoption."
+    },
+    {
+      "path": "src/BethesdaMultitool/CLI/Rendering/Npc/NpcExportPipeline.cs",
+      "name": "Run NPC and creature loops; shared entry for export npc and render npc --glb",
+      "change": "Locates once before the loops, validates every written output serially, counts validated/not-validated/failed separately and names kept failed GLBs.",
+      "time": "O(Q + sum(E_i + R_i + M_i + L_i)) added across N outputs; no parallel validator fan-out or second export pass. Existing <=20/unfiltered successful-line policy remains.",
+      "memory": "One current outcome/report rather than N retained reports. Existing scene, mesh/texture archives, read scopes and resolver remain alive during each validation.",
+      "cancellation": "Calls use CancellationToken.None. Existing broad per-item catches remain; wiring caller tokens later must revisit those catches so cancellation does not become another failed item. No such wiring is claimed here.",
+      "resourceDisposition": "Existing per-item read scopes and outer disposable owners remain. Failure continues to next item and keeps its GLB; no output rollback.",
+      "disposition": "Failed count now distinguishes validation outcomes but batch actions retain exit 0, matching existing contracts. New formatted validator values are markup-escaped; unchanged generic catch formatting is not broadly audited by this patch."
+    },
+    {
+      "path": "src/BethesdaMultitool/CLI/Commands/Export/ExportCreatureCommand.cs",
+      "name": "Run changed validation/counters/deferred output/finally",
+      "change": "Converts validator errors/warnings from prior warning-only exported status to failed items. Collects FAIL/truncation lines until progress ends, flushing them in finally.",
+      "time": "One lookup plus N serial validations and O(total retained text) final console writes. No extra mesh decode/export traversal.",
+      "memory": "Adds two List<string> buffers. Retained diagnostic memory is O(sum L_i) over failed/truncated items, not O(1), with no independent line/character cap. Full reports are not queued. Existing target list and asset owners remain separate.",
+      "cancellation": "Validation receives CancellationToken.None; deadline limits each run only. Unexpected validation exceptions fail just that creature. Exceptions from scene build/write/read-capture outside the inner validation try still end the batch as before.",
+      "resourceDisposition": "finally flushes previously collected messages even if a later build/write aborts. Existing archive/resolver/read scopes dispose through unwinding. Console-write failure can itself interrupt the flush; no durable delivery guarantee is claimed.",
+      "disposition": "Linear retained messages are a documented batch-size cost, not grounds for an unrelated output framework. Actual batch performance remains unmeasured. Summary is absent after non-validation abort; earlier validation failures still have attempted output."
+    },
+    {
+      "path": "tests/BethesdaMultitool.Tests/Core/Formats/Nif/Rendering/Export/NifGlbKhronosValidator.cs",
+      "name": "Locate; Validate; MayRunUnvalidated; Explain; IsRequired",
+      "change": "Deletes test-local search/process/temp implementation, forwarding to same product adapter. Only NotFound/UnsupportedPlatform permit absent-tool test policy.",
+      "time": "Wrappers O(1) plus shared lookup/validation; Explain O(Q + L). Bytes validator staging adds O(G) I/O.",
+      "memory": "Borrows original byte[] via ReadOnlyMemory without cloning. Explain builds joined probe text; Shared handles temporary staging and bounded report buffers.",
+      "cancellation": "Test token reaches lookup and Run/Shared I/O; caller cancellation escapes.",
+      "resourceDisposition": "No local process or temporary file owner remains. BMT_REQUIRE_GLTF_VALIDATOR environment flag remains read-only; no test changes global override state here.",
+      "disposition": "Unusable installed validator setup fails relevant tests rather than masquerading as unavailable. Byte cleanup limitation remains explicitly inherited."
+    },
+    {
+      "path": "tests/BethesdaMultitool.Tests/Core/Formats/Nif/Rendering/Export/NifGlbParityCorpus.cs",
+      "relatedPaths": [
+        "tests/BethesdaMultitool.Tests/Core/Formats/Nif/Rendering/Export/NifGlbParityStratumReceipt.cs"
+      ],
+      "name": "Run and lookup-threading helpers; Compare validation block; receipt fields",
+      "change": "Threads a Found lookup instead of executable string through existing traversal. Records validator path/version/hash; counts usable reports separately from run failures.",
+      "time": "O(1) per newly added counter/guard; O(E + G + R + M + L) added validation per compared output through byte staging. Existing corpus traversal/conversion/oracle cost is unchanged and not re-audited.",
+      "memory": "No new output copies beyond Shared staging. Receipt adds fixed metadata/counters; existing failure dictionaries can retain one new validation diagnostic per failed output.",
+      "cancellation": "Existing corpus cancellation reaches validation; existing Recordable filter excludes caller cancellation. Counter change does not establish a new whole-corpus budget.",
+      "resourceDisposition": "Same conversion/read owners and byte-pair lifetime; validator outcome becomes transient after counts/text are absorbed.",
+      "disposition": "ValidatedOutputs means a usable report, including failed policy reports, not successful validation count. Information-only files record a validation failure without incrementing comparison failures by existing design; exact receipt docs now state that distinction."
+    },
+    {
+      "path": "tests/BethesdaMultitool.Tests/Core/Formats/Nif/Rendering/Export/NifGlbProductionParityCorpusTests.cs",
+      "relatedPaths": [
+        "tests/BethesdaMultitool.Tests/Core/Formats/Nif/Rendering/Export/UnpackedNifGlbExportRegressionTests.cs"
+      ],
+      "name": "Retail test lookup/admission and output changes",
+      "change": "Makes unavailable versus broken validator setup visible and honors required-validator opt-in. Original game/geometry assertions remain.",
+      "time": "Corpus locates once; unpacked smoke test locates for its prerequisite and NifExportPipeline locates again. That deliberate second probe/hash is test-only, not a per-item product regression.",
+      "memory": "Lookup/probe diagnostics plus existing retail scene/corpus allocations; no new asset copy beyond pre-existing fixture staging.",
+      "cancellation": "Prerequisite lookup receives test token; unpacked test then calls unchanged synchronous pipeline which still uses None. End-to-end smoke cancellation therefore remains incomplete.",
+      "disposition": "Missing tool may leave the smoke/corpus unvalidated only under explicit policy and printed status. Actual installed validator run and retail fixtures remain root acceptance gates; no skip/pass result is claimed here."
+    },
+    {
+      "path": "tests/BethesdaMultitool.Tests/Core/Modeling/Scene/OblivionPsp/OblivionPspZoneSceneRetailTests.cs",
+      "name": "Validator_AcceptsConvertedOriginalZones; removed ErrorCodesAsync",
+      "change": "Three original zones retain error-only acceptance while using Shared strict report/run path. Removes private process/JSON implementation.",
+      "time": "Three sequential existing conversions plus lookup and validation. Error-code extraction/grouping is O(M + L), and existing SharpGLTF reload remains.",
+      "memory": "One report and O(M) error-code references/grouping per zone plus existing loaded model; temp output ownership unchanged.",
+      "cancellation": "Test token reaches scene conversion and validation. New adapter call is synchronous blocking within the async test, with token honored by Shared process/I/O.",
+      "disposition": "Requires nonnull, untruncated report and zero error messages; warnings remain visible under original test scope. Strict report parser rejects exit/error inconsistencies before this error-only check. Missing/unsupported tool skips unless required; broken setup fails."
+    },
+    {
+      "path": "tests/BethesdaMultitool.Tests/CLI/Rendering/Gltf/GltfExportValidationTests.cs",
+      "name": "28 synthetic test methods plus Unusable/Report/Message/Lookup/Location builders",
+      "change": "Exercises explicit outcome policy, malformed reports, no invocation for non-Found, missing input before launch, caller cancellation and linked deadline using supplied fake tasks.",
+      "time": "Small synthetic fixture parsing/formatting O(R + M + L); one short deadline test waits on cancellable Task.Delay rather than launching a validator. Worst failure if deadline wiring breaks can wait the fake 30 seconds.",
+      "memory": "Small arrays/records/UTF-8 fixture bytes and disposable cancellation sources. One missing-path location is deliberately nonexistent. No retail data, native process or new process environment configuration required.",
+      "resourceDisposition": "Temporary CurrentCulture changes are restored in finally; cancellation sources are disposed. Test fixtures are managed data, not proof of a real validator or compiled adapter.",
+      "disposition": "Near-miss assertions cover missing/inconsistent report fields, exit failure, every outcome kind and non-Found invocation refusal. The adapter tests and selected source-contract consumers are included in the root-executed 222-test focused pass. Four original-data export fixtures and two missing-override controls also passed; full corpus/workflow qualification remains separate."
+    },
+    {
+      "path": "src/BethesdaMultitool/Core/EnvironmentVariables.cs",
+      "relatedPaths": [
+        "src/BethesdaMultitool/CLI/Rendering/Gltf/GltfValidatorRunner.cs",
+        "tests/BethesdaMultitool.Tests/Core/Modeling/RealAsset/NifCurveEvalProcess.cs"
+      ],
+      "name": "Removed legacy override constant and runner; corrected comment",
+      "change": "Removes GLTF_VALIDATOR_EXE constant and duplicate BMT runner. NifCurveEvalProcess changes comment only.",
+      "time": "No new callable workload. Existing users now delegate through Shared; unrelated curve process behavior unchanged.",
+      "memory": "Removes old direct process/staging/parser code; not claimed as a measured memory saving.",
+      "disposition": "MULTITOOL_GLTF_VALIDATOR/pinned per-user payload/PATH now control discovery. No compatibility alias for the removed old variable is promised; documentation hunk names migration. No general process refactor."
+    }
+  ],
+  "findings": [
+    {
+      "id": "CANCELLATION-SCOPE",
+      "severity": "explicit-existing-limit",
+      "finding": "Product command paths still pass CancellationToken.None, although the adapter correctly links tokens supplied by tests.",
+      "disposition": "Do not close CLI cancellation requirement on this adoption. Root may schedule actual remaining workflow wiring separately; no unrelated signature changes staged by reviewer."
+    },
+    {
+      "id": "DEADLINE-SCOPE",
+      "severity": "explicit-limit",
+      "finding": "Five-minute CancelAfter covers delegated process/I/O, not lookup, synchronous parser/formatting or strict return-by-five-minutes. Shared completion TimeoutException maps NoResult, while linked cancellation maps TimedOut.",
+      "disposition": "Document actual semantics and measure representative root runs; do not call this a global execution or memory bound."
+    },
+    {
+      "id": "REPORT-OUTPUT-COST",
+      "severity": "explicit-cost",
+      "finding": "Shared caps raw stdout at 64 MiB; parsing expands memory and adapter FailureDetail stores O(M) filtered references despite showing only three messages.",
+      "disposition": "No silent truncation accepted. Source review does not establish a 64 MiB process/heap cap or a three-message character budget."
+    },
+    {
+      "id": "CREATURE-BATCH-MESSAGES",
+      "severity": "explicit-cost",
+      "finding": "Failure/truncation strings accumulate until the entire creature progress display ends, linear in selected failing/truncated outputs and text length.",
+      "disposition": "Keep recorded as unmeasured batch-size cost; no output architecture project added."
+    },
+    {
+      "id": "BYTES-CLEANUP-REPORT",
+      "severity": "known-stated-limit",
+      "finding": "Shared successful bytes validation can throw during temp cleanup, replacing the report with IOException/UnauthorizedAccessException; adapter emits NoResult. Earlier-failure cleanup Data is not carried into outcome text.",
+      "disposition": "Commands use file overload; existing package request R3 names limitation. Do not claim bytes cleanup diagnostics fully resolved."
+    },
+    {
+      "id": "OPTIONAL-TOOL-AND-EXIT",
+      "severity": "intentional-contract",
+      "finding": "All non-Found lookup statuses remain NotValidated rather than export failures. NPC/creature batch exit remains 0 on failed items; export nif typed validation failure exits 1.",
+      "disposition": "Explicit output/counters prevent a false validation claim. This record does not align all CLI exit codes or treat optional-tool absence as validated success."
+    }
+  ],
+  "documentation": {
+    "status": "SCOPED_SOURCE_COMMENTS_REVIEWED_REFERENCE_UPDATE_STAGED",
+    "limits": "New types/helper summaries and changed receipt semantics reviewed. Fast portable build, affected Windows build and focused tests passed; this does not replace required full analyzer/documentation qualification. Existing command/pipeline members and unchanged test infrastructure were not globally redocumented. After-commit-reference.txt is staged with actual results and a commit placeholder; canonical documentation remains untouched."
+  },
+  "measurement": {
+    "status": "ROOT_EXECUTED_RECEIPTS_REVIEWED_NO_RUNTIME_BY_REVIEWER",
+    "runtimeMeasured": true,
+    "details": "Root performed the bounded combined portable and Windows builds, 222 focused tests and six export/control runs. This reviewer read and hashed their completed receipts, stdout/stderr and actual GLBs; no SDK, validator, native capture, GUI, WSL or retail process was executed by this reviewer. These small fixtures do not establish asymptotic, maximum-batch or worst-case report memory bounds."
+  },
+  "sourceHashes": [
+    {
+      "path": "src/BethesdaMultitool/CLI/Commands/Export/ExportCreatureCommand.cs",
+      "change": "modify",
+      "baseSha256": "1e75cb6f951e6362f44cc1aaeeb740e6c6a0103fc40526ba4fbc4d9af4dfa1c3",
+      "stagedSha256": "cb15e29f936b0e7720d1c93e93e2755ae8c5a8f59b144529027adfa0c69e4e41",
+      "bytes": 13589
+    },
+    {
+      "path": "src/BethesdaMultitool/CLI/Commands/Export/ExportNifCommand.cs",
+      "change": "modify",
+      "baseSha256": "c89578f911e930f556a023ab016f0ee0dbfa6d4bffd8d60c2875760a4bf2396f",
+      "stagedSha256": "25eb9fe9cfface2ef85c609d8541e2ae2fe47d333846b9587af1ee6a91cc5edb",
+      "bytes": 2956
+    },
+    {
+      "path": "src/BethesdaMultitool/CLI/Rendering/Gltf/GltfExportValidation.cs",
+      "change": "add",
+      "baseSha256": null,
+      "stagedSha256": "088c570e1dca74152daf6c0a5db937ed885241b35de5db5ab0ce7520f4972528",
+      "bytes": 18427
+    },
+    {
+      "path": "src/BethesdaMultitool/CLI/Rendering/Gltf/GltfExportValidationException.cs",
+      "change": "add",
+      "baseSha256": null,
+      "stagedSha256": "9060ccdb53e0ac6381d3849db8e818bc3ace293d14cdae9bda0505d52cfc1198",
+      "bytes": 1164
+    },
+    {
+      "path": "src/BethesdaMultitool/CLI/Rendering/Gltf/GltfExportValidationKind.cs",
+      "change": "add",
+      "baseSha256": null,
+      "stagedSha256": "9046eac69d4cd67f382eed5688c9bd6e3e1d71447a27e96325a846742b8243ea",
+      "bytes": 972
+    },
+    {
+      "path": "src/BethesdaMultitool/CLI/Rendering/Gltf/GltfExportValidationOutcome.cs",
+      "change": "add",
+      "baseSha256": null,
+      "stagedSha256": "6a911340bb4833ca43314e52643d0744d1611992ec34b5c1fce4980b2df4a1cb",
+      "bytes": 994
+    },
+    {
+      "path": "src/BethesdaMultitool/CLI/Rendering/Gltf/GltfValidatorRunner.cs",
+      "change": "delete",
+      "baseSha256": "e78741f85447e4fefc9e27c7c05f0a6c83078617087e71a851d828515d4b1991",
+      "stagedSha256": null,
+      "bytes": 0
+    },
+    {
+      "path": "src/BethesdaMultitool/CLI/Rendering/Nif/NifExportPipeline.cs",
+      "change": "modify",
+      "baseSha256": "68e0fdd8bae6d431370b12ca9b8139b6c4c7d37dadbe073a6043ff676d380b09",
+      "stagedSha256": "d76c7ea0bc22be3414e65ba4af6ca3220d2f963128c0223d0a9cda6ae48cc002",
+      "bytes": 2844
+    },
+    {
+      "path": "src/BethesdaMultitool/CLI/Rendering/Npc/NpcExportPipeline.cs",
+      "change": "modify",
+      "baseSha256": "ee16217b2dfe8085263f2d27e96bac4e1159af2f2a16b4232abe5b7f97a9bedf",
+      "stagedSha256": "e385b3290cdcb78ee3c4f40c086d97336a160a1a33b9f4f7563165f78e637814",
+      "bytes": 16965
+    },
+    {
+      "path": "src/BethesdaMultitool/Core/EnvironmentVariables.cs",
+      "change": "modify",
+      "baseSha256": "7dc96e296876f37e132a6dbef43418f09932de8696b87ccad02a39c54d0f54c7",
+      "stagedSha256": "dd5a8cdf62d63f2dc375b90b0263b79ae070eab4f6145aa9a287a8132428a319",
+      "bytes": 33780
+    },
+    {
+      "path": "tests/BethesdaMultitool.Tests/CLI/Rendering/Gltf/GltfExportValidationTests.cs",
+      "change": "add",
+      "baseSha256": null,
+      "stagedSha256": "b8a799bc41887cff52f2a3239f6f9bf7b269ec2923d631d1ba2b169e9c7cfd3d",
+      "bytes": 32941
+    },
+    {
+      "path": "tests/BethesdaMultitool.Tests/Core/Formats/Nif/Rendering/Export/NifGlbKhronosValidator.cs",
+      "change": "modify",
+      "baseSha256": "5fda5e31b17f5aa0d12ccbc212d370341967a8943ecf222d8983de9206b27134",
+      "stagedSha256": "9ebef6463c984cd507eb5a8021cac990a3b9be492fc0c0a0d11801b455263c50",
+      "bytes": 4400
+    },
+    {
+      "path": "tests/BethesdaMultitool.Tests/Core/Formats/Nif/Rendering/Export/NifGlbParityCorpus.cs",
+      "change": "modify",
+      "baseSha256": "7e5345ce984d7af304b007ee982b0c46ecac4054cf6d9de3073f3265e52715d4",
+      "stagedSha256": "34bfc3faaa33c7220caa4edaf45a90ee2606bbe842149fcc9941f71f8069ac23",
+      "bytes": 50611
+    },
+    {
+      "path": "tests/BethesdaMultitool.Tests/Core/Formats/Nif/Rendering/Export/NifGlbParityStratumReceipt.cs",
+      "change": "modify",
+      "baseSha256": "0c3cb531adf80573b9e5ccc158c8bc004b0718e09e543919725db4bedd80919d",
+      "stagedSha256": "bab1531a7474ac51a1f1c5b796c6e902486f49f49fadc6fd9b45bd59bd8b16e0",
+      "bytes": 11264
+    },
+    {
+      "path": "tests/BethesdaMultitool.Tests/Core/Formats/Nif/Rendering/Export/NifGlbProductionParityCorpusTests.cs",
+      "change": "modify",
+      "baseSha256": "c1592bb3e0310f00d4cdbc9e0a65e80135395b62daef16b37a3d8e7fe7a302aa",
+      "stagedSha256": "d84d761b52793042ca32dcff6ee05811d6508ce1dc613a62b6c65a369516b944",
+      "bytes": 8038
+    },
+    {
+      "path": "tests/BethesdaMultitool.Tests/Core/Formats/Nif/Rendering/Export/UnpackedNifGlbExportRegressionTests.cs",
+      "change": "modify",
+      "baseSha256": "4c4cd68a7cac84c61070eb7c4bb12d44823b63f4df180c55d87f63a7e4833233",
+      "stagedSha256": "8fde3c5da24ffc137b6354c7705d47d373988fc4875406a22ffcec97f586a75d",
+      "bytes": 5461
+    },
+    {
+      "path": "tests/BethesdaMultitool.Tests/Core/Modeling/RealAsset/NifCurveEvalProcess.cs",
+      "change": "modify",
+      "baseSha256": "3c07a4f2091987d1b780128921494a5a8a588791054a4370824dfee95b04508c",
+      "stagedSha256": "aefaef02debeadc5c9acb3a2556d0d89b5667b990b5e1c7817d1106a11dd0b1f",
+      "bytes": 5076
+    },
+    {
+      "path": "tests/BethesdaMultitool.Tests/Core/Modeling/Scene/OblivionPsp/OblivionPspZoneSceneRetailTests.cs",
+      "change": "modify",
+      "baseSha256": "a6ba49306d76f2d82e2d78fe9a883a6d485d9c41c4db0758424b8f429a716bc5",
+      "stagedSha256": "3aae5c96bfc08c3717909428118f54ad6d83822fcd65c307e4e62d21b93fe316",
+      "bytes": 16972
+    }
+  ],
+  "sharedContractSources": [
+    {
+      "path": "shared/Multitool.Shared/src/Slfx77.Multitool.Media/Validation/KhronosGltfValidator.cs",
+      "sha256": "53b52f4d307b690daa579b24a89ba45dc35aec089e8be8d9b2eab9bd85f3b49f",
+      "bytes": 13880
+    },
+    {
+      "path": "shared/Multitool.Shared/src/Slfx77.Multitool.Media/Validation/GltfValidatorLocator.cs",
+      "sha256": "d8b11aa8459cc115f52ca30d214647591b489694407081926ac4698e86720cba",
+      "bytes": 17221
+    },
+    {
+      "path": "shared/Multitool.Shared/src/Slfx77.Multitool.Media/Validation/GltfValidatorSearchOptions.cs",
+      "sha256": "9080d6d029946fa61311b39c90de134969ef539d779e501fe32e27d383088db8",
+      "bytes": 2501
+    },
+    {
+      "path": "shared/Multitool.Shared/src/Slfx77.Multitool.Media/Validation/GltfValidationReport.cs",
+      "sha256": "9e4268f61223dddd31cc35f4bdaf2fbf663540e6752b62954ac5f2b6a7a44ced",
+      "bytes": 1944
+    },
+    {
+      "path": "shared/Multitool.Shared/src/Slfx77.Multitool.Media/Validation/GltfValidationReportParser.cs",
+      "sha256": "6caf660a4d8e49b850bde5e7220d123ea2baae30e7f7fa5e430967dd307a0e2b",
+      "bytes": 8203
+    },
+    {
+      "path": "shared/Multitool.Shared/src/Slfx77.Multitool.Media/Validation/GltfValidatorJson.cs",
+      "sha256": "c05d4bb146dde1398580afed95511a5a56a776ec7a648b93fe909626d8752156",
+      "bytes": 9956
+    },
+    {
+      "path": "shared/Multitool.Shared/src/Slfx77.Multitool.Media.Processing/Processes/MediaProcessRunner.cs",
+      "sha256": "cb311cd168285589115f264f2809cb2ec506f48d5d6933689d44963dbdf0fdc0",
+      "bytes": 35709
+    },
+    {
+      "path": "shared/Multitool.Shared/src/Slfx77.Multitool.Media.Processing/Processes/MediaProcessOptions.cs",
+      "sha256": "62ed69102d34ffc7a74dbddffb930aa2d087531c4a61010a687f4ce1c2ee1576",
+      "bytes": 2959
+    },
+    {
+      "path": "shared/Multitool.Shared/src/Slfx77.Multitool.Media.Processing/Processes/ProcessStandardOutput.cs",
+      "sha256": "6eda3e912ccb637902c88e25cd4e187358caaa7c77e472c3abeb9acde8307cec",
+      "bytes": 2119
+    }
+  ],
+  "qualification": {
+    "rootApply": "ROOT_APPLIED_EXACT_PAYLOAD_INDEPENDENTLY_HASH_VERIFIED",
+    "portableBuild": {
+      "result": "PASSED",
+      "warnings": 42,
+      "errors": 0,
+      "elapsedSeconds": 371.04,
+      "profile": "Fast",
+      "scope": "Combined camera r3 plus GLTF; compilation is not a full analyzer/M6 pass.",
+      "log": {
+        "path": "TestOutput/gltf-validator-acceptance-r1/portable-combined-msbuild.log",
+        "sha256": "4ef874acb713ccf9b94194b65c29986350e86c981744dc6bd5b70a6db6dce1d1",
+        "bytes": 37732
+      }
+    },
+    "windowsBuild": {
+      "result": "PASSED",
+      "exitCode": 0,
+      "exitCodeSource": "foundation-root completed process report",
+      "warnings": 5,
+      "errors": 0,
+      "elapsedSeconds": 525.77,
+      "scope": "Combined camera r3 plus GLTF affected Windows build; not a complete application/platform/M6 acceptance.",
+      "log": {
+        "path": "TestOutput/gltf-validator-acceptance-r1/windows-combined-msbuild.log",
+        "sha256": "692e75531bb9fa01d641bf0693f6e960cc7ca21ffb1751c88b7284542643e848",
+        "bytes": 8767
+      }
+    },
+    "focusedTests": {
+      "result": "PASSED",
+      "total": 222,
+      "passed": 222,
+      "failed": 0,
+      "skipped": 0,
+      "classes": [
+        "BethesdaMultitool.Tests.CLI.WorldFallout4NativeSourceTests",
+        "BethesdaMultitool.Tests.CLI.WorldTerrainCaptureGeometryTests",
+        "BethesdaMultitool.Tests.CLI.WorldTerrainNativeCaptureCommandTests",
+        "BethesdaMultitool.Tests.CLI.WorldOblivionNativeSourceTests",
+        "BethesdaMultitool.Tests.CLI.WorldTerrainFallout4Tests",
+        "BethesdaMultitool.Tests.CLI.WorldNativeCaptureTests",
+        "BethesdaMultitool.Tests.CLI.Rendering.Gltf.GltfExportValidationTests",
+        "BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Export.GlbWriterCallSiteLedgerTests",
+        "BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Export.NifExportPipelineMaterialRouteSourceContractTests",
+        "BethesdaMultitool.Tests.App.NpcActorTabsSourceContractTests",
+        "BethesdaMultitool.Tests.App.NpcNativeViewerSceneSourceContractTests",
+        "BethesdaMultitool.Tests.CLI.CliHelpLocalizationTests"
+      ],
+      "observedElapsedSeconds": 21.52,
+      "observedPeakPrivateBytes": 148746240,
+      "counts": {
+        "path": "TestOutput/gltf-validator-acceptance-r1/attempt-focused-r1/camera-gltf-focused-counts.json",
+        "sha256": "f53673a60a3cef5fc40b75aec0e1fe46b89454d882440118808ab2361d841c3a",
+        "bytes": 1021
+      },
+      "metrics": {
+        "path": "TestOutput/gltf-validator-acceptance-r1/attempt-focused-r1/camera-gltf-focused-tests.log.metrics.json",
+        "sha256": "4315a0e18d5982ddd5861781efb41e107e28c3c0fb05aa11e076eeb2ca5234df",
+        "bytes": 275
+      },
+      "log": {
+        "path": "TestOutput/gltf-validator-acceptance-r1/attempt-focused-r1/camera-gltf-focused-tests.log",
+        "sha256": "db5349abc102a6f56db0975fb828912064149213bd3ec91d11a3cf84a5140c73",
+        "bytes": 904
+      },
+      "compiledInputs": {
+        "path": "TestOutput/gltf-validator-acceptance-r1/attempt-focused-r1/compiled-inputs.json",
+        "sha256": "7f265b6814da459daa86fa706bb1e4a18f7851ef0aa54e6390915d45371d87be",
+        "bytes": 442
+      },
+      "compiledInputValues": {
+        "scopeSha256": "b68617c8d55b2db73251e86c5bc482e5fc2230f74b5fb1f19c765783844b41b2",
+        "runnerSha256": "fbb3d877e66c5e187a6486a03f4cdcc271b19e0fcf1044b289af0b258d46dc06",
+        "buildLogSha256": "4ef874acb713ccf9b94194b65c29986350e86c981744dc6bd5b70a6db6dce1d1",
+        "testDllSha256": "e18ee6e3ec99098e03577504308b4b599e365b7b64951a44fd0226797784e1f5",
+        "appDllSha256": "0d6392d31e5f6d1d3f9c45c2e4f577621bba877249f9e48c927e38390dfce179"
+      }
+    },
+    "actualExportsAndKhronosValidation": {
+      "result": "PASSED_SCOPED_ACCEPTANCE",
+      "receipt": {
+        "path": "TestOutput/gltf-validator-acceptance-r1/attempt-runtime-r1/postintegration-receipt.json",
+        "sha256": "a679b3af4fde279f7057608ade1305f77aff979c24948588b0d9c7a5fc96d61f",
+        "bytes": 11428
+      },
+      "startedUtc": "2026-11-13T04:29:22.4515794+00:00",
+      "endedUtc": "2026-11-13T04:29:41.4366201+00:00",
+      "runnerSha256": "680804f7f129a2706281ef371227fbc9f568c0742ef9b4f4f6e7dc6a19c70d6c",
+      "scopeSha256": "b68617c8d55b2db73251e86c5bc482e5fc2230f74b5fb1f19c765783844b41b2",
+      "appDllSha256": "0d6392d31e5f6d1d3f9c45c2e4f577621bba877249f9e48c927e38390dfce179",
+      "validatorPath": "C:/Users/mmc99/AppData/Local/Slfx77/Multitool/tool-cache/gltf-validator/2.0.0-dev.3.10/win-x64/gltf_validator.exe",
+      "validatorSha256": "4388a152ff90b68c6430ae03862e05e257a9d50a500ed7d0eb1cd420dc75ff96",
+      "validatorVersion": "2.0.0-dev.3.10",
+      "resourceLimits": {
+        "heapBytes": 3221225472,
+        "privateBytes": 3221225472,
+        "perExportSeconds": 180
+      },
+      "runs": [
+        {
+          "name": "after-water",
+          "exitCode": 0,
+          "elapsedSeconds": 2.4013047,
+          "coreExecuted": true,
+          "passed": true,
+          "missingOverride": false,
+          "validatorFound": true,
+          "validationFailure": false,
+          "counts": null,
+          "glb": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\gltf-validator-acceptance-r1\\attempt-runtime-r1/after-water.glb",
+          "bytes": 98960,
+          "sha256": "af4920b6b17d03af0d6abd37987614fd7cdf4fe1f69458b206619ec2e676e9bf",
+          "stdoutSha256": "18aeb57779646f35bc92c736661dccb4c09ff66c21f3fb62ef5b6e5fd6f4296f",
+          "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "name": "after-sedan",
+          "exitCode": 0,
+          "elapsedSeconds": 2.6555575,
+          "coreExecuted": true,
+          "passed": true,
+          "missingOverride": false,
+          "validatorFound": true,
+          "validationFailure": false,
+          "counts": null,
+          "glb": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\gltf-validator-acceptance-r1\\attempt-runtime-r1/after-sedan.glb",
+          "bytes": 18077652,
+          "sha256": "5184a652cbafb91032b666dcbe208405f757716bcdcda5e6d4a86bca9258d072",
+          "stdoutSha256": "ccb9be3914e66928dd4a926e8f91c06cf2abac4b2d2084a783e6df72ad6f825f",
+          "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "name": "after-npc",
+          "exitCode": 0,
+          "elapsedSeconds": 3.878422,
+          "coreExecuted": true,
+          "passed": true,
+          "missingOverride": false,
+          "validatorFound": true,
+          "validationFailure": false,
+          "counts": {
+            "exported": 1,
+            "skipped": 0,
+            "failed": 0,
+            "validated": 1,
+            "notValidated": 0
+          },
+          "glb": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\gltf-validator-acceptance-r1\\attempt-runtime-r1/after-npc/CraigBoone_00092BD2.glb",
+          "bytes": 11525420,
+          "sha256": "dd46f465fa89aadd1f751f8d3c3fb788167b9a07ea07c6f61b6ab1d8a97d3ef9",
+          "stdoutSha256": "546cd099b39affaa71df41c344cf2dc3af45de6426067ae56dc8f91531fc5e55",
+          "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "name": "after-creature",
+          "exitCode": 0,
+          "elapsedSeconds": 2.135909,
+          "coreExecuted": true,
+          "passed": true,
+          "missingOverride": false,
+          "validatorFound": true,
+          "validationFailure": false,
+          "counts": {
+            "exported": 1,
+            "skipped": 0,
+            "failed": 0,
+            "validated": 1,
+            "notValidated": 0
+          },
+          "glb": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\gltf-validator-acceptance-r1\\attempt-runtime-r1/after-creature/CrDeathClaw.glb",
+          "bytes": 3542824,
+          "sha256": "896e30f56587f5a68b76eefa5d1a706e52c314152bef6fb53edb4b4da6d0a361",
+          "stdoutSha256": "555b0ca9820e2119e76dd79bdda57b0966336a551d34f428948d3debe3fd281c",
+          "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "name": "missing-water",
+          "exitCode": 0,
+          "elapsedSeconds": 0.6638426,
+          "coreExecuted": true,
+          "passed": true,
+          "missingOverride": true,
+          "validatorFound": false,
+          "validationFailure": false,
+          "counts": null,
+          "glb": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\gltf-validator-acceptance-r1\\attempt-runtime-r1/missing-water.glb",
+          "bytes": 98960,
+          "sha256": "af4920b6b17d03af0d6abd37987614fd7cdf4fe1f69458b206619ec2e676e9bf",
+          "stdoutSha256": "4b8a9caf3a03943f45badbc8fb97119b899133b5f3a2310c8d93f0145c517a97",
+          "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "name": "missing-npc",
+          "exitCode": 0,
+          "elapsedSeconds": 3.8905378,
+          "coreExecuted": true,
+          "passed": true,
+          "missingOverride": true,
+          "validatorFound": false,
+          "validationFailure": false,
+          "counts": {
+            "exported": 1,
+            "skipped": 0,
+            "failed": 0,
+            "validated": 0,
+            "notValidated": 1
+          },
+          "glb": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\gltf-validator-acceptance-r1\\attempt-runtime-r1/missing-npc/CraigBoone_00092BD2.glb",
+          "bytes": 11525420,
+          "sha256": "dd46f465fa89aadd1f751f8d3c3fb788167b9a07ea07c6f61b6ab1d8a97d3ef9",
+          "stdoutSha256": "68e4cd3ef2bcce662da2da8992f7dbd02f3d4e669aafd650a423225b49941792",
+          "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      ],
+      "interpretation": "Four original-data default exports passed the adapter ErrorsAndWarningsFail policy: FNV water NIF, FO4 sedan NIF, FNV CraigBoone_00092BD2 and FNV CrDeathClaw (0x0001CF9A). NIF/NPC stdout reports zero errors and warnings; creature stdout reports one validated and zero failed, which establishes the same zero-error/zero-warning policy result without separately printing those numeric fields. Both deliberate missing-override controls produced unchanged output with explicit NotValidated, not a validation-success claim. render npc --glb shares the reviewed NPC pipeline but was not independently executed in this batch."
+    },
+    "exportByteParity": {
+      "result": "PASSED_TWO_NIF_OUTPUTS_BYTE_IDENTICAL",
+      "baselineReceipt": {
+        "path": "TestOutput/gltf-validator-acceptance-r1/attempt-baseline-r1/baseline-receipt.json",
+        "sha256": "4bb634a86c5d3c9186b730842624833258620b78d3586a0e75ab4d4678fe88f7",
+        "bytes": 5399
+      },
+      "comparisons": [
+        {
+          "equal": true,
+          "afterSha256": "af4920b6b17d03af0d6abd37987614fd7cdf4fe1f69458b206619ec2e676e9bf",
+          "beforeSha256": "af4920b6b17d03af0d6abd37987614fd7cdf4fe1f69458b206619ec2e676e9bf",
+          "asset": "water"
+        },
+        {
+          "equal": true,
+          "afterSha256": "5184a652cbafb91032b666dcbe208405f757716bcdcda5e6d4a86bca9258d072",
+          "beforeSha256": "5184a652cbafb91032b666dcbe208405f757716bcdcda5e6d4a86bca9258d072",
+          "asset": "sedan"
+        }
+      ],
+      "scope": "Byte parity is established for water and sedan only; there were no pre-adoption actor/creature byte baselines in this batch."
+    },
+    "canonicalDocumentation": "PENDING_ACCEPTED_COMMIT; ACTUAL-RUN REFERENCE PROSE STAGED",
+    "licensing": "NO_NEW_PAYLOAD_DISTRIBUTION_AUTHORIZED_OR_CLOSED",
+    "scope": "Executed scoped acceptance applies to the exact combined source/binary snapshot above. Both portable and affected Windows builds passed. Native camera framing, whole-app workflows, Linux, full diagnostics, licensing and whole-M6 closure remain separate."
+  },
+  "limits": [
+    "No blocker requiring an unrelated refactor was identified by this scoped callable review. Root executed scoped acceptance passed; this is not acceptance of all application behavior or fixture strata.",
+    "Recorded export success comes from completed pinned-validator runs and unchanged GLB hashes, not tool availability or source inspection. render npc --glb was not separately run. Large failure-message batches, worst-case reports, cancellation of production CLI calls and byte-staging cleanup were not exercised by these six runs.",
+    "No imported vendor payload is included or downloaded. Shared optional validator remains outside packages/distribution; this record does not resolve genuine licensing obligations.",
+    "Only ignored staged review/reference artifacts are written by this reviewer; root-applied product source, canonical docs, mailbox and inherited files remain unchanged by this task."
+  ],
+  "wholeMilestoneClosed": false
+}

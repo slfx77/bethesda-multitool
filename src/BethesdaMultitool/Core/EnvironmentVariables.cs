@@ -538,7 +538,6 @@ internal static class EnvironmentVariables
     public static class Cli
     {
         public const string EsmOutputPath = "ESM_OUTPUT_PATH";
-        public const string GltfValidatorExecutable = "GLTF_VALIDATOR_EXE";
     }
 
     /// <summary>Environment-variable names for the memory budget coordinator's cache-budget knobs.</summary>
