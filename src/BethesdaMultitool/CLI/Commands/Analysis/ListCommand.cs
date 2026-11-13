@@ -50,18 +50,18 @@ public static class ListCommand
     private static async Task<int> RunListAsync(string filePath, string? typeFilter,
         string? nameFilter, int limit, CancellationToken cancellationToken)
     {
-        if (CliHelpers.ResolveAnalysisInput(filePath) is not { } fileType)
-        {
-            return 1;
-        }
-
-        AnsiConsole.MarkupLine($"[bold]List:[/] [cyan]{Markup.Escape(CliHelpers.InputLabel(filePath))}[/] ({fileType})");
-
         try
         {
+            if (CliHelpers.ResolveAnalysisInput(filePath, out var analysisPath, cancellationToken) is not { } fileType)
+            {
+                return 1;
+            }
+
+            AnsiConsole.MarkupLine($"[bold]List:[/] [cyan]{Markup.Escape(CliHelpers.InputLabel(filePath))}[/] ({fileType})");
+
             using var result = await CliProgressRunner.RunWithProgressAsync(
                 "Analyzing...",
-                (progress, ct) => UnifiedAnalyzer.AnalyzeAsync(filePath, progress, ct),
+                (progress, ct) => UnifiedAnalyzer.AnalyzeAsync(analysisPath, progress, ct),
                 cancellationToken);
 
             var entries = RecordFlattener.Flatten(result.Records);
