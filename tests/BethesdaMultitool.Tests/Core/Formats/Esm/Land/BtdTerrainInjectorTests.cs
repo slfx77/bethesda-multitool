@@ -136,6 +136,13 @@ public class BtdTerrainInjectorTests
 
             // No north neighbor anywhere -> north edge clamps to own sample 127.
             Assert.Equal(btd.GetCellHeightSample(-1, 0, 60, 127), wh[128, 60], 0.5f);
+
+            // The injected strict route shares the decoded grid, but must not turn a retired
+            // source into successful capture terrain even after a successful cached read.
+            Assert.Same(wh, westCell.Heightmap.GetRequiredExactHeights());
+            injection.Dispose();
+            Assert.All(westCell.Heightmap.ExactHeights!.Cast<float>(), height => Assert.Equal(0f, height));
+            Assert.Throws<InvalidDataException>(() => westCell.Heightmap.GetRequiredExactHeights());
         }
         finally
         {
@@ -221,6 +228,42 @@ public class BtdTerrainInjectorTests
         {
             Directory.Delete(dir, true);
         }
+    }
+
+    /// <summary>Both first strict access and a previously displayed fallback refuse the same corrupt tile.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void LazyCorruptHeightGridRemainsDisplayableButRequiredReadRejectsIt(bool displayFirst)
+    {
+        var bytes = BuildStarfield2x1Btd(FillSamples(1000), FillSamples(40000));
+        // Header and block tables remain valid; the east cell's compressed block extends past EOF.
+        // The west cell needs that neighbor for its shared edge, so its lazy decode must fail too.
+        using var source = new BtdHeightSource(new BtdFile(bytes[..^1]), 17);
+        var displayed = displayFirst ? source.GetExactHeights(-1, 0) : null;
+        var failure = Assert.Throws<InvalidDataException>(() => source.GetRequiredExactHeights(-1, 0));
+        Assert.IsType<InvalidDataException>(failure.InnerException);
+        Assert.Contains("(-1, 0)", failure.Message);
+        var fallback = source.GetExactHeights(-1, 0);
+        Assert.Equal(129, fallback.GetLength(0));
+        Assert.Equal(129, fallback.GetLength(1));
+        Assert.All(fallback.Cast<float>(), height => Assert.Equal(0f, height));
+        if (displayFirst) Assert.Same(displayed, fallback);
+        var repeated = Assert.Throws<InvalidDataException>(() => source.GetRequiredExactHeights(-1, 0));
+        Assert.Same(failure.InnerException, repeated.InnerException);
+    }
+
+    /// <summary>Zero is a valid authored height; strict admission depends on decode success, never amplitude.</summary>
+    [Fact]
+    public void LazyAuthoredZeroGridIsAcceptedByRequiredRead()
+    {
+        var bytes = BuildStarfield2x1Btd(new ushort[128 * 128], new ushort[128 * 128]);
+        using var source = new BtdHeightSource(new BtdFile(bytes), 17);
+        var heights = source.GetRequiredExactHeights(-1, 0);
+        Assert.Equal(129, heights.GetLength(0));
+        Assert.Equal(129, heights.GetLength(1));
+        Assert.All(heights.Cast<float>(), height => Assert.Equal(0f, height));
+        Assert.Same(heights, source.GetExactHeights(-1, 0));
     }
 
     private static ushort[] FillSamples(int baseValue)

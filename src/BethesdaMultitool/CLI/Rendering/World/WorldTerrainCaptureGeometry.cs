@@ -32,14 +32,16 @@ internal static class WorldTerrainCaptureGeometry
     /// <summary>Checks both dimensions and refuses FO76 cells without an attached native BTD grid.</summary>
     /// <param name="cell">A source cell in the selected square or its texture context halo.</param>
     /// <param name="game">The source game.</param>
-    /// <exception cref="InvalidDataException">The FO76 BTD terrain was not attached for this cell.</exception>
+    /// <exception cref="InvalidDataException">The FO76 BTD terrain is missing, corrupt or retired.</exception>
     /// <exception cref="NotSupportedException">The source uses an unsupported grid or cell scale.</exception>
-    /// <remarks>A lazy BTD decode may run here, before native allocation. Its inherited zero-grid error fallback is unchanged.</remarks>
+    /// <remarks>A strict lazy BTD decode may run here, before native allocation; GUI fallback reads remain unchanged.</remarks>
     internal static void ValidateCellGrid(CellRecord cell, BethesdaGame game)
     {
         ArgumentNullException.ThrowIfNull(cell);
         var gridSize = GridSizeForGame(game);
-        var heights = cell.Heightmap?.ExactHeights;
+        var heights = game == BethesdaGame.Fallout76
+            ? cell.Heightmap?.GetRequiredExactHeights()
+            : cell.Heightmap?.ExactHeights;
         if (game == BethesdaGame.Fallout76)
         {
             if (heights is null)
@@ -89,7 +91,7 @@ internal static class WorldTerrainCaptureGeometry
         ArgumentNullException.ThrowIfNull(decoded);
         token.ThrowIfCancellationRequested();
         var spacing = VertexSpacing(gridSize);
-        var native = gridSize == 129 ? cell.Heightmap?.ExactHeights : null;
+        var native = gridSize == 129 ? cell.Heightmap?.GetRequiredExactHeights() : null;
         if (gridSize == 129 && (native is null || native.GetLength(0) != gridSize || native.GetLength(1) != gridSize))
         {
             throw new InvalidDataException("Fallout 76 native bounds require the retained 129-by-129 BTD height grid.");

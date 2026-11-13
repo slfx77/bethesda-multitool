@@ -365,7 +365,8 @@ public static class BtdTerrainInjector
                 cell.Heightmap = new LandHeightmap
                 {
                     HeightDeltas = UnusedDeltas,
-                    ExactHeightsProvider = () => source!.GetExactHeights(gx, gy)
+                    ExactHeightsProvider = () => source!.GetExactHeights(gx, gy),
+                    RequiredExactHeightsProvider = () => source!.GetRequiredExactHeights(gx, gy)
                 };
             }
         }

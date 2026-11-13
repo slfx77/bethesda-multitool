@@ -68,12 +68,23 @@ internal sealed class BtdHeightSource(BtdFile btd, int blendGridEdge) : IDisposa
     ///     reference); a flat zero grid is returned for a cell whose tile data is corrupt, and for
     ///     reads that race past <see cref="Dispose" /> (session teardown vs the render loop).
     /// </summary>
-    public float[,] GetExactHeights(int cellX, int cellY)
+    public float[,] GetExactHeights(int cellX, int cellY) => ReadExactHeights(cellX, cellY, requireDecoded: false);
+
+    /// <summary>Reads the same cached grid but refuses corrupt or retired source data for capture/export.</summary>
+    /// <exception cref="InvalidDataException">The source is retired or this cell could not be decoded.</exception>
+    public float[,] GetRequiredExactHeights(int cellX, int cellY) => ReadExactHeights(cellX, cellY, requireDecoded: true);
+
+    /// <summary>Shares decoding, failure retention and the bounded LRU between tolerant and strict consumers.</summary>
+    private float[,] ReadExactHeights(int cellX, int cellY, bool requireDecoded)
     {
         lock (_gate)
         {
             if (_disposed)
             {
+                if (requireDecoded)
+                {
+                    throw new InvalidDataException($"BTD terrain cell ({cellX}, {cellY}) has a disposed source; unavailable terrain cannot be captured as a flat substitute.");
+                }
                 // A renderer thread can race session teardown (the 3D frame loop / in-flight mesh
                 // builds vs the GUI closing the file, which disposes the injection): degrade to a
                 // flat grid instead of throwing across the frame loop. The stale visual lasts only
@@ -85,20 +96,22 @@ internal sealed class BtdHeightSource(BtdFile btd, int blendGridEdge) : IDisposa
             {
                 _recency.Remove(node);
                 _recency.AddFirst(node);
-                return node.Value.Heights;
+                return ReadCachedHeights(node.Value, requireDecoded);
             }
 
             float[,] heights;
+            Exception? failure = null;
             try
             {
                 heights = BtdTerrainInjector.BuildExactHeights(btd, cellX, cellY);
             }
             catch (Exception ex) when (ex is IOException or InvalidDataException or NotSupportedException)
             {
+                failure = ex;
                 heights = new float[BtdTerrainInjector.HeightGridSize, BtdTerrainInjector.HeightGridSize];
             }
 
-            var added = _recency.AddFirst(new CachedCell((cellX, cellY), heights));
+            var added = _recency.AddFirst(new CachedCell((cellX, cellY), heights, failure));
             _byCell[(cellX, cellY)] = added;
             if (_byCell.Count > MaxCachedCells)
             {
@@ -107,8 +120,18 @@ internal sealed class BtdHeightSource(BtdFile btd, int blendGridEdge) : IDisposa
                 _byCell.Remove(oldest.Value.Key);
             }
 
-            return heights;
+            return ReadCachedHeights(added.Value, requireDecoded);
         }
+    }
+
+    /// <summary>Preserves valid zero heights while refusing a recorded fallback when source data is required.</summary>
+    private static float[,] ReadCachedHeights(CachedCell cell, bool requireDecoded)
+    {
+        if (requireDecoded && cell.Failure is { } failure)
+        {
+            throw new InvalidDataException($"BTD terrain cell ({cell.Key.X}, {cell.Key.Y}) could not be decoded; missing terrain cannot be captured as a flat substitute.", failure);
+        }
+        return cell.Heights;
     }
 
     /// <summary>
@@ -157,7 +180,7 @@ internal sealed class BtdHeightSource(BtdFile btd, int blendGridEdge) : IDisposa
         }
     }
 
-    private sealed record CachedCell((int X, int Y) Key, float[,] Heights);
+    private sealed record CachedCell((int X, int Y) Key, float[,] Heights, Exception? Failure);
 
     private sealed record CachedLayers((int X, int Y) Key, List<LandTextureLayer> Layers);
 }
