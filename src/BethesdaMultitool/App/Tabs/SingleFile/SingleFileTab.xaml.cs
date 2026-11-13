@@ -624,12 +624,24 @@ public sealed partial class SingleFileTab : UserControl, IDisposable, IAsyncDisp
         // Re-assert the tab selection (analysis resets sub-tab content) so the map is actually shown.
         TrySelectSubTab(targetTab);
 
-        // 2D vs 3D viewer.
-        if (view == "3d" && WorldViewModeComboBox is not null) WorldViewModeComboBox.SelectedIndex = 1;
-
-        // Worldspace: match --worldspace by name; else the densest (most cells), so it never sits on an
-        // empty test worldspace (the default the picker lands on).
+        // Select the requested worldspace before handing the map focus to the 3D viewer. The
+        // mode-change handler copies this selection and its occupied-cell bounds into the 3D view.
+        // Without a name, keep the existing densest-worldspace fallback.
         SelectAutoWorldspace(Program.AutoOpenWorldspace);
+
+        if (view == "3d" && WorldViewModeComboBox is not null)
+        {
+            if (WorldViewModeComboBox.SelectedIndex == 1)
+            {
+                // A retained 3D mode raises no SelectionChanged event; apply the same handoff explicitly.
+                WorldView3DControl.ApplyViewFocus(WorldMapControl.CaptureViewFocus());
+                WorldView3DControl.RefreshExportBounds();
+            }
+            else
+            {
+                WorldViewModeComboBox.SelectedIndex = 1;
+            }
+        }
 
         // Layer (e.g. --layer textures).
         if (TryParseWorldMapLayer(Program.AutoOpenLayer, out var layer))
