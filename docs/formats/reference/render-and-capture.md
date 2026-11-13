@@ -134,6 +134,16 @@ Its user page is `docs/actor-thumbnail-cli.md`. Read 2026-11-11 from `CLI/Comman
                                             #   and 0.5 s; the foundation (2026-10-29): Morrowind in_lava_1024 and
                                             #   act_hot_oil_512 at 0 and 0.25 s, the 0.25 s images moving (61,928 and
                                             #   61,165 pixels changed) with byte-identical time-zero controls.
+                                            #   Since `973031435` (NativeModelCaptureCommand's filter gained
+                                            #   InvalidDataException) the exit 1 above holds for an absent, ambiguous or
+                                            #   non-model --asset (SelectAsset, before any native work) and for a model
+                                            #   with no geometry: one stderr line "Native model capture: <reason>", no
+                                            #   PNG (the save follows the capture) and no stack trace; before, these
+                                            #   left the command's handler. The filter covers any other
+                                            #   InvalidDataException the command raises too; only the absent NIF was
+                                            #   run. Measured by the integrator: an empty folder with --asset
+                                            #   missing.nif, exit 1 in 0.25 s, "Native model capture: No named NIF
+                                            #   exists at the exact path: missing.nif", no stdout, no PNG.
 ```
 
 ## Notes that followed `render classic-world` in the command list
@@ -268,6 +278,9 @@ render classic-world-compare <accepted.png> <candidate.png> [--report <new.json>
                                             #   (WorldTerrainFallout4Tests, Fallout4LandscapeMaterialTests), the
                                             #   original Commonwealth case (Fallout4WorldTerrainCaptureRetailTests) and
                                             #   two inspected 1920 x 1920 terrain captures; not yet checked in the GUI.
+                                            #   Fallout 76 since `7849eb4ff` (a standalone master only), and the camera
+                                            #   fit of `67538b2d6` in every game: the section "Fallout 76 world captures
+                                            #   and the fitted camera" below.
 ```
 
 ## Notes that followed `render world` in the command list
@@ -374,4 +387,68 @@ render world <plugin> -w <world> --x X --y Y -o <new.png>  # The same capture pl
                                             #   the preset. Qualified by the foundation (November 12) in its combined
                                             #   batch: 530 cases and both builds; the capture check with and without
                                             #   --detail quality is still owed (its capture hit the 4 GiB guard).
+                                            #   Fallout 76 since `7849eb4ff`: a PC master without --load-order is a
+                                            #   STANDALONE source (static placed geometry, no actors; a --load-order
+                                            #   exits 2), and the camera fit of `67538b2d6` in every game: the section
+                                            #   "Fallout 76 world captures and the fitted camera" below.
 ```
+
+## Fallout 76 world captures and the fitted camera (`7849eb4ff`, `67538b2d6`)
+
+Read 2026-11-13 from `CLI/Commands/Render/WorldTerrainNativeCaptureCommand.cs` and, in `CLI/Rendering/World/`,
+`WorldTerrainCaptureGeometry.cs`, `WorldTerrainNativeCapture12.cs`, `WorldCaptureBounds.cs`,
+`WorldTerrainCaptureCamera.cs`, `WorldReferenceNativeCapture12.cs` and `WorldWaterCaptureContext.cs`. The results are
+the integrator's (its records `docs/complexity/fo76-cli-regex-20261112.json`,
+`docs/complexity/world-capture-framing-20261112.json` and
+`docs/complexity/fo76-material-swap-callable-cost-20261113.json`).
+
+- Admission (`7849eb4ff`): `render world-terrain` and `render world` take a STANDALONE PC Fallout 76 master.
+  SupportsStandaloneWorldSource admits Oblivion, Fallout 4 and Fallout 76, and ValidateStandaloneFallout76Source is the
+  Fallout 4 check above with the game changed (ValidateStandaloneCreationSource): 24-byte record headers whose first
+  subrecord is HEDR, TES4 flags & 0x201 = 1, no MAST and a master count read as 0, else exit 2; a truncated or malformed
+  header, or a HEDR that is not exactly one 12-byte subrecord, exits 1. `render world` runs it through
+  CreateStandaloneWorldActors, which returns no actor catalog (no actor is drawn); `render world-terrain` runs it
+  itself. ⚠ REFUSED (exit 2): a --load-order (PluginLoadOrder.Open, reached through SelectedViewCli, admits only Fallout
+  3 and New Vegas, a single plugin included), --water (ValidateWaterSupport), --hour, and every --imagespace but none
+  (the default, the neutral ACES grade).
+- Scope, printed after a Fallout 76 capture in place of the usual scope line: `render world-terrain`
+  (Cli_WorldTerrain_Fallout76Scope) "Fallout 76 near terrain and materials from attached BTD data, with a fitted
+  orthographic camera and neutral lighting. Actors, water, distant terrain/object LOD, atmosphere and runtime state are
+  not captured."; `render world` (Cli_WorldNative_Fallout76Scope) "Fallout 76 near terrain and static placed geometry
+  use the native viewer with a fitted orthographic camera and neutral lighting. Actors, water, distant terrain/object
+  LOD, atmosphere and runtime state are not captured." Placed objects take the 3D view's material swaps
+  (fallout4-fallout76.md, Fallout 76 material swaps).
+- Terrain: every cell of the square, and of its one-cell texture context halo (checked, never drawn), must carry its
+  attached BTD heights (Heightmap.ExactHeights, decoded lazily by BtdHeightSource at BtdFile's cell origin, res/2 + 128c
+  since `2feedf974`: fallout4-fallout76.md), a 129 x 129 grid at 32 units in 4,096-unit cells
+  (WorldTerrainCaptureGeometry.GridSizeForGame: 129 for Fallout 76, 33 for the other games). A cell with no attached
+  grid exits 1 ("missing terrain cannot be captured as a flat substitute"); another grid or cell size exits 2. The
+  camera bounds take every visible native vertex (IncludeBounds: the 33 x 33 decoded view decides only the hidden
+  quadrants, never an extreme; a non-finite visible height exits 1), and each cell's texture set is built on the 129
+  grid. ⚠ A cell whose BTD tile fails to decode is NOT refused: BtdHeightSource.GetExactHeights returns a grid of zeros,
+  which passes the check and draws flat at height 0 (the corrupt-BTD fallback, open).
+- Camera (`67538b2d6`; both commands, every game they admit): orthographic, square, from the fixed three-quarter
+  direction normalize(1, -1, 1.2), fitted to the PROJECTED extremes, in that same orientation, of what is visible
+  (WorldCaptureBounds): every visible terrain vertex, the four corners of each kept water footprint (--water) and the
+  eight transformed corners of each decoded placed mesh's local bounds, plus reach spheres for billboards and Physics
+  Lite sway and one sphere per card for static baked particle cards. The half width is 0.55 x the larger projected span
+  (a 10 percent margin, 5 percent on each side); depth is padded by 0.1 x the world box's half-diagonal. Before
+  `67538b2d6` the eight corners of the world-axis box were projected and fitted, which framed loosely. ⚠ One placement
+  whose draw-time deformation has no qualified reach (skinned animation or submesh, rigid node animation, live
+  particles, a leaf billboard that is not a baked card, tall grass, spline wind, a billboard with sway) sends the WHOLE
+  capture back to the world-box fit and prints once "Camera bounds: legacy world-box fit for <model> (<reason>).": look
+  for that line before comparing two captures' framing. A newly decoded placement may refit the camera, which restarts
+  the ready count.
+- Measured (the integrator's; Appalachia (-16, -64), one cell, 1920 x 1920; the records of `67538b2d6` and `973031435`
+  give `render world SeventySix.esm --worldspace 0x0025DA15 --x -16 --y -64 --cells 1 --size 1920 --detail faithful
+  --imagespace none`, the `7849eb4ff` record no command line; hardware adapter recorded at `7849eb4ff` and `973031435`):
+  at `7849eb4ff` 1 cell, 4 quadrants, 6 terrain textures, 161 placed objects and 0 unresolved model paths in 90.741 s,
+  sampled peak 8,216,748,032 private bytes; at `67538b2d6` the same 161 and 0 in 70.099 s, sampled peak 9,612,513,280
+  private bytes, no camera-bounds fallback line, the narrower fit accepted on inspection with no visible clipping; at
+  `973031435` 161 and 0 in 90.923 s, observed peak 8,324,321,280 private bytes. ⚠ ONE cell costs 70 to 91 s and 8.2 to
+  9.6 GB of private bytes at the observed peak (sampled, as the records of `7849eb4ff` and `67538b2d6` say: spikes
+  between samples are not measured): check the memory headroom before a larger --cells. The three recorded runs are
+  `render world`; no Fallout 76 `render world-terrain` run is recorded. Limits: near terrain and static placed geometry
+  under neutral lighting; not the game's look (material parity open); the ground contact plausible on inspection only
+  (the earlier numeric alignment kept, not remeasured); not the GUI, not exports. Open: actors, water, atmosphere,
+  distant terrain and object LOD, the corrupt-BTD fallback.

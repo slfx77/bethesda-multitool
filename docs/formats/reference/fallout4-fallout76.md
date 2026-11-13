@@ -222,3 +222,36 @@ another reference file (the table in CLAUDE.md lists them).
   owner-approved, not the game's: the near land textures at the patch's level; in BMT distant water, vertex colors, the
   fade between levels and shadows stay OPEN (the game: no fade, a hard switch; the BTD color an overlay tint; far water
   Open).
+- **Fallout 76 material swaps** (`973031435`; BMT's code Read; the suffix list is fo76utils'
+  (c52da18cbe0b7529673bb1c373a89ee5efa37260, src/rndrbase.cpp:212-253), Inferred for the game (fo76utils, not
+  Fallout76.exe, which is not read); the integrator's record
+  docs/complexity/fo76-material-swap-callable-cost-20261113.json). An MSWP holds BNAM (original material) then SNAM
+  (replacement) pairs, both read as paths below `materials\` (MaterialSwapRecord.NormalizeMaterialPath). A placement
+  takes its REFR's XMSP (read only as a 4-byte MSWP FormID), else its base object's MODS (in Fallout 4, 76 and Starfield
+  a bare MSWP FormID: RecordCollection.BaseMaterialSwapFormIds); a present XMSP always wins, a zero one included
+  (WorldRenderCache, shared by the 3D world view and `render world`). Only placed references take swaps
+  (ReferenceMeshDecoder12 is the one caller that passes them): Model Tools, Assets and `render model` draw a NIF's own
+  materials. A BNAM with a star expands its FIRST star into 13 concrete keys
+  (TerrainTextureRecordHandler.AddMaterialSwapPair): the empty suffix, 01, 01decal, 02, _2sided, _8bit, alpha,
+  alpha_2sided, _decal, decal, decal_8bit, noalpha, wet; the SNAM's first star takes the same suffix, and a SNAM without
+  a star is the target of all 13. Later stars stay literal, a star in a SNAM whose BNAM has none stays literal, and a
+  later pair overwrites an earlier concrete key in either order (MaterialSwapTests). ⛔ No generic glob:
+  temp_groundtexture0103.bgsm and the starred key itself are not keys. ⚠ BMT does not check that an expanded original
+  exists in the archives (fo76utils does), so an unavailable original may still select an available target (the record's
+  limit). A Fallout 76 (BS 155) shape whose original material is a .bgsm or .bgem and whose swapped material resolves to
+  nothing (missing, unparseable or an ambiguous selected source) keeps its ORIGINAL material whole: path, textures,
+  alpha, two-sided, specular, emission and glow (NifGeometryExtractor; Fallout76MaterialSwapFallbackTests cover .bgsm
+  only, the .bgem case is the code's); a read that throws, or a cancellation, still propagates, and an original that
+  also resolves to nothing stays an unresolved material. Retail (the integrator's, in SeventySix.esm): CELL 002635CE's
+  REFR 00791944, base STAT 001A9777 (ECliffGrass_Str01), has no XMSP; the base's MODS 0017F1AB (LAND_ForestGrass01) maps
+  TEMP_GroundTexture01*.bgsm to ForestGrass01*.BGSM, and the island STAT 001A976D uses the same MSWP. ecliffgrassstr01's
+  NIF names TEMP_GroundTexture01 at geometry 10 / shader 11, whose shipped 512 px BC3 texture is purple, and the
+  exact-only lookup before `973031435` missed the pair (MSWP 002568AD, the MODS of STAT 001A9785 that the first
+  identification named, holds the same pair and is the parser tests' source). In the integrator's one-cell
+  `render world` capture of Appalachia (-16, -64) at `973031435` the output lists ForestGrass01.bgsm and its diffuse,
+  normal and specular DDS read from the original install, and no TEMP_GroundTexture01 read: BMT's selection, not the
+  game's activation; not the game's look, not checked in the GUI or in exports. Fallout 4: the expansion has no game
+  gate, so a Fallout 4 pair with a star expands too (before, it was stored with its star, so it matched only a material
+  path holding that star: Inferred; no Fallout 4 pair with a star was looked for, and no test covers Fallout 4); the
+  missing-target fallback is BS 155 only, so Fallout 4 and Starfield keep their earlier behavior there. Skyrim and the
+  earlier games have no MSWP.
