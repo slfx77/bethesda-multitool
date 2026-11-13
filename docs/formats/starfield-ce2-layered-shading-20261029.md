@@ -743,9 +743,10 @@ on a mesh without colors changed by at least 8 steps on every covered pixel (sha
 at least 3 steps on 0.030 of its covered pixels and stayed within one step on 0.970 (their lines went from `uv-channel:`
 to `drew 3 layers` with the note that channel Two reads the game's default (0, 1)), and the three controls were
 pixel-identical with unchanged coverage: a floor whose stack was drawn before and after, a single-layer wire, and a
-console whose mesh has the second UV set (its line went from `uv-channel:` to `uv-second-set:`, still the base layer).
-The pictures show that the two rules reach the picture in these models from the command line; they establish neither the
-game's look nor the GUI views and their thumbnails, and no game capture was compared.
+console one of whose materials puts a layer on channel Two of a mesh that has the second UV set (its line went from
+`uv-channel:` to `uv-second-set:`, still the base layer). The pictures show that the two rules reach the picture in
+these models from the command line; they establish neither the game's look nor the GUI views and their thumbnails, and
+no game capture was compared.
 
 - **Route.** At extraction, `StarfieldBlenderParameterMap.TryBuild` (Core/Formats/Nif/Materials) turns Part A's stack
   (section 11) into a draw for every `.mat` whose authored stack has two or more layers, or refuses it with a reason;
@@ -794,14 +795,17 @@ game's look nor the GUI views and their thumbnails, and no game capture was comp
   single-layer program: 0x10A and 0x6727); `layer-slots:`; `shader-model:` (every model but 2LayerStandard,
   3LayerStandard and 4LayerStandard on the Deferred route, owner choice 4: VegetationStandard2Layer `is held back: the
   game moves its vertices (Inferred: wind sway) and BMT draws them still`, though its pixel programs are
-  LayeredMaterial's; every other model, BodySkin2Layer among them (the game draws body skin with its translucency rows),
-  `is not a model BMT draws through the layered merge`; section 16); `uv-animation:` and `uv-base:`; `uv-channel:` (a
-  drawn layer or mask on channel Zero or Three, whose source is not read; 0 retail roots) and `uv-second-set:` (a drawn
-  layer or mask on channel Two of a mesh that has the second UV set, which BMT does not carry yet; a mesh without it
-  reads the game's default (0, 1), above); `address-mirror:`; `character-combine:` (a texture swap, O7 above);
-  `vertex-colors:` (a COLOR stream that does not hold 4 bytes for every vertex; since `69fc14d0c` a mesh with no COLOR
-  stream draws white paint); `budget:` (the descriptor reserve of one eighth or local video memory above 80% of the
-  budget; BMT policy). Single-layer materials are unchanged.
+  LayeredMaterial's; every model outside category 6, BodySkin2Layer among them (the game draws body skin with its
+  translucency rows), `is not a model BMT draws through the layered merge`; 1LayerStandard, BaseMaterial and
+  Terrain1Layer `is category 6 but off the list (a count above 1 is not measured for it)` (12 retail roots); a core
+  model off the Deferred route `is on the <route> route; only its Deferred draw is read`; section 16); `uv-animation:`
+  and `uv-base:`; `uv-channel:` (a drawn layer or mask on channel Zero or Three, whose source is not read; 0 retail
+  roots) and `uv-second-set:` (a drawn layer or mask on channel Two of a mesh that has the second UV set, which BMT does
+  not carry yet; a mesh without it reads the game's default (0, 1), above); `address-mirror:`; `character-combine:` (a
+  texture swap, O7 above); `vertex-colors:` (a COLOR stream that does not hold 4 bytes for every vertex, or a shape that
+  is not a BSGeometry; since `69fc14d0c` a BSGeometry with no COLOR stream draws white paint); `budget:` (the descriptor
+  reserve of one eighth or local video memory above 80% of the budget; BMT policy). Single-layer materials are
+  unchanged.
 - **Fallback.** In Model Tools and Explore > Assets, a stack candidate draws its base layer as before while its textures
   load; in the world view (Explore > Maps) the reference appears once its base and stack textures are all ready, as it
   waits for its base textures today. In heatmap and mirror frames and in the opt-in static packet, a stack candidate
@@ -824,17 +828,19 @@ game's look nor the GUI views and their thumbnails, and no game capture was comp
   re-encoded and lit unclamped, though an Additive merge or a LinearLight or Multiply intensity above 1 can leave 0 to 1
   (the game's G-buffer target, its format and any clamp are not read: Open). The merge BMT evaluates is
   LayeredMaterial's (0x807, sections 4 to 7); the game draws these models with StandardMaterial 0x806, the same merge
-  code with a layer cap of 4, which BMT's count applies (section 16); the bit-exact run, repeated on 0x806 in section
-  18, matches the albedo; the reoriented normal differs in the last bits. Since `69fc14d0c` owner choices 3 and 6 (8.4,
-  8.9) follow the game for drawn stacks, except on a mesh that has the second UV set (`uv-second-set:`: BMT does not
-  carry the set yet). Still BMT's: a single-layer material and a drawn stack's own fallback treat a missing COLOR stream
-  as no tint, where the game reads white paint there too (its single-layer program 0x04000806 shares the layer-0 code,
-  so a vertex Lerp tint draws white in the game, Inferred; on the material side 189 roots with fewer than 2 layer slots
-  and 30 with 2 or more take their base tint from the vertex color, 0 of them drawn stacks; not bound to meshes); a head
-  or body on the game's morph path (its zero creator) is drawn white like any other `.mesh`, since BMT does not tell it
-  apart; a base layer on channel Two samples (0, 1) in the stack while the cut-out test keeps its raw UV0 (which
-  coordinate the game's alpha test reads there is Open; 0 retail roots); at the constant coordinate BMT's anisotropic
-  samplers (mip bias 0) blend the texels around that point, and the game's sampler state there is not read.
+  code with a layer cap of 4, which BMT's count applies (section 16); section 18 repeats the bit-exact run on 0x806:
+  0x806 equals 0x807 for 2 to 4 layers, and BMT's merge matches 0x806's albedo while its reoriented normal differs in
+  the last bits on 4 of the 10 stacks. Since `69fc14d0c` owner choices 3 and 6 (8.4, 8.9) follow the game for drawn
+  stacks, except on a mesh that has the second UV set (`uv-second-set:`: BMT does not carry the set yet). Still BMT's: a
+  single-layer material and a drawn stack's own fallback treat a missing COLOR stream as no tint, where the game reads
+  white paint there too (its single-layer program 0x04000806 under white paint gives a Lerp tint of 0x3F800439,
+  1.000129, and a Multiply tint of the texel x 1.000129: Emulated in section 18; on the material side 189 roots with
+  fewer than 2 layer slots and 30 with 2 or more take their base tint from the vertex color, 0 of them drawn stacks; not
+  bound to meshes); a head or body on the game's morph path (its zero creator) is drawn white like any other `.mesh`,
+  since BMT does not tell it apart; a base layer on channel Two samples (0, 1) in the stack while the cut-out test keeps
+  its raw UV0 (which coordinate the game's alpha test reads there is Open; 0 retail roots); at the constant coordinate
+  BMT's anisotropic samplers (mip bias 0) blend the texels around that point, and the game's sampler state there is not
+  read.
 - **Stated approximations against StandardMaterial** (section 18; Emulated in float32, one rounding per operation).
   0x806 merges as 0x807 bit for bit for 2 to 4 layers, and given the game's texels, masks, COLOR and coordinates, the
   albedo BMT's merge computes equals 0x806's on every stack run. Not the normal: BMT writes the reoriented blend's
@@ -868,10 +874,10 @@ game's look nor the GUI views and their thumbnails, and no game capture was comp
   StarfieldMaterialNormalRouteTests (new, six cases: the real producer, decoder, normal policy and family gate on the
   asset and the world route, the Windows-only fact builder mirrored with seven of its fields fixed at the viewer's and
   the cache's values), StarfieldMaterialNormalBindingSourceContractTests (the viewer's three fact lines) and
-  AssetModelThumbnailPersistenceTests (the `starfield-layer-stack/v2` tile marker, and since `69fc14d0c` the read answer
-  string in the identity). Since `69fc14d0c` (part-b2) also: StarfieldLayerMergeRulesTests (white and zero paint, the
-  tint of white), new StarfieldBlenderParameterMapTests cases (paint readers without a COLOR stream, channel Two with
-  and without the second set, `LayerCoordinate`, plants held back, the read answer string),
+  AssetModelThumbnailPersistenceTests (the `starfield-layer-stack/v2` tile marker and the read answer string the
+  identity carries). Since `69fc14d0c` (part-b2) also: StarfieldLayerMergeRulesTests (white and zero paint, the tint of
+  white), new StarfieldBlenderParameterMapTests cases (paint readers without a COLOR stream, channel Two with and
+  without the second set, `LayerCoordinate`, plants held back, the read answer string),
   StarfieldLayerStackRecordTableTests and StarfieldLayerStackRecordLayoutTests (the two channel-Two bits),
   ReferenceDecodedMeshDiskCache12Tests (the channel-Two bytes, version 108), StarfieldMeshFileTests (the mesh's
   second-set fact), RenderableSubmeshClonerTests and NifNeutralFidelityCensusTests. Opt-in: the shader compile
@@ -1181,7 +1187,7 @@ these reads, and two code comments name 0x806. Nothing here is parity with the g
 | --- | --- | --- | --- | --- |
 | 1 (8.1 a) | unset blender fields take the code root's values | unchanged | the same: the database's roots 2..7 are the code roots | matches |
 | 3 (8.4) | a layer or mask on channel Two keeps the base layer (`uv-channel:`) | a drawn layer or mask on channel Two of a mesh without the second UV set samples the constant (0, 1); a mesh with the set keeps the base layer (`uv-second-set:`); channel Zero or Three keeps it (`uv-channel:`, 0 retail roots) | samples the mesh's second UV array (stream type 3, TEXCOORD0.zw), or the constant (0, 1) where the mesh has none | matches on a mesh without the set; a stated difference on a mesh with it, until BMT carries the set |
-| 4 (8.6) | the core list: 2/3/4LayerStandard draw; VegetationStandard2Layer and BodySkin2Layer keep the base layer (`shader-model:`) | the core list; VegetationStandard2Layer is held back because BMT does not draw its vertex displacement; BodySkin2Layer and every other model are not models BMT draws through the layered merge (`shader-model:`) | category 6 draws StandardMaterial (the same merge, cap 4); plants draw LayeredMaterial's pixel programs, and their vertex program adds a wind displacement of the position only (section 17); body skin its translucency rows, cap 6 | the core list draws; plants and body skin are not drawn |
+| 4 (8.6) | the core list: 2/3/4LayerStandard draw; VegetationStandard2Layer and BodySkin2Layer keep the base layer (`shader-model:`) | the core list; VegetationStandard2Layer is held back because BMT does not draw its vertex displacement; BodySkin2Layer and every other model keep the base layer (`shader-model:`; section 15 lists the texts) | category 6 draws StandardMaterial (the same merge, cap 4); plants draw LayeredMaterial's pixel programs, and their vertex program adds a wind displacement of the position only (section 17); body skin its translucency rows, cap 6 | the core list draws; plants and body skin are not drawn |
 | 5 (8.8) | an unset replacement component takes the inherited, else the root's value | unchanged | the same: inherited from the nearest ancestor, else the root table | matches |
 | 6 (8.9) | a mixer or tint that reads the vertex color keeps the base layer on a mesh without colors (`no-vertex-colors:`) | the stack draws with white paint (1, 1, 1, 1) from the vertex buffer; the refusal is gone | white paint (1, 1, 1, 1) for every `.mesh` and inline geometry | matches for drawn stacks; single-layer materials and a stack's own fallback still read no tint there (section 15) |
 | 7 (8.10) | drawn as its stack, with the game's constants | unchanged | built and drawn; draw-side culling Open | matches |
@@ -1192,13 +1198,15 @@ these reads, and two code comments name 0x806. Nothing here is parity with the g
   the last place on 4 of the 10 (section 15's stated approximations).
 - The notes `defaults:`, `replacement-default:` and `defaults-only-layer:` (section 15) name what is now Read: O3 and
   the inherit reading.
-- Since `69fc14d0c`: the decode BMT follows for the defaults (the second set in TEXCOORD0.zw, the color bytes each times
-  float32(1/255)) was read in LayeredMaterial's 06abca93 (above) and, on November 13, in StandardMaterial's own
-  947082cf, which category 6 uses (SF-VS-STANDARD, section 18: the same dataflow, no scale, offset or flip on the second
-  set, (0, 1) and white on the default buffers). The second set is not carried to the vertex buffer yet; plants are held
-  back because BMT does not draw their vertex side (section 17); key bit 25 and the per-object switch to technique 13
-  (MeshInstancePatch) are read in section 17: no plant sets bit 25 (0 of 98), and the switch is found written only on
-  the landscape grass, dynamic LOD block and star map surface paths, which BMT's single-model routes do not draw.
+- Since `69fc14d0c`: the game's decode on which BMT's defaults rest (the second set in TEXCOORD0.zw; each color byte
+  times float32(1/255), so 255 gives exactly 1.0; BMT's own input is UNorm, b / 255, section 18) was read in
+  LayeredMaterial's 06abca93 (above) and, on November 13, in StandardMaterial's own 947082cf, which category 6 uses
+  (SF-VS-STANDARD, section 18: the same dataflow, no scale, offset or flip on the second set, (0, 1) and white on the
+  default buffers). The second set is not carried to the vertex buffer yet; plants are held back because BMT does not
+  draw their vertex side (section 17); key bit 25 and the per-object switch to technique 13 (MeshInstancePatch) are read
+  in section 17: no plant sets bit 25 (0 of 98), and the switch is found written only on the landscape grass, dynamic
+  LOD block and star map surface paths (a write that bypasses the accessor is not excluded: item 16), which BMT's
+  single-model routes do not draw.
 
 **Open after the two reads:**
 
@@ -1548,10 +1556,10 @@ settled but BMT's normals, which is corrected. Receipts: `TestOutput/re-wave-202
     0x807 use one dx.op Rsqrt (0x806 lines 1182, 1196, 1240, 1254, 1316, 1330). The normal's xy differs by 1 to 2
     units in the last place on 4 of the 10 stacks (S1: 0xBEC9E076 0xBDB1B518 in the game, 0xBEC9E078 0xBDB1B519 in
     BMT; S4: 0x3EC76448 0x3F0207FF against 0x3EC76449 0x3F020801); a stack without a reoriented blend shows none,
-    and S2b, S3c, S4b and S4c, which have one, show none either. Modelled with one rounding, BMT equals 0x806 on
+    and S2b, S3c, S4b and S4c, which have one, show none either. Modeled with one rounding, BMT equals 0x806 on
     all ten. The two forms differ on 46,130 of 200,000 random float32 inputs (23.07%). On a device both are
     approximations (item 17).
-  - ⚠ The vertex color: BMT's is the R8G8B8A8_UNorm input (`GpuMeshBufferFactory12.InputElements`), modelled as b /
+  - ⚠ The vertex color: BMT's is the R8G8B8A8_UNorm input (`GpuMeshBufferFactory12.InputElements`), modeled as b /
     255 (Inferred: the format is declared, no conversion text was read), where the game multiplies by float32(1/255).
     How far the 1-unit gap reaches depends on the stack: not at all in a PositionContrast stack under byte-120 paint,
     whose window gives f = 0; with a paint-weighed Linear blender a b / 255 model differs at the merge exit on 15 of
@@ -1564,16 +1572,16 @@ settled but BMT's normals, which is corrected. Receipts: `TestOutput/re-wave-202
   - At `fbdc9b496`, the code this read compared, BMT did not take the game's defaults: a mixer or tint that reads the
     vertex color on a mesh without a COLOR stream kept the base layer (`no-vertex-colors:`), and a layer or mask on
     channel Two kept it whether or not the mesh has the set (`uv-channel:`), where the game reads white paint and
-    samples .zw, or (0, 1) without the set (sections 15 and 16). Since `69fc14d0c` (SF-LAYERS part-b2) BMT draws white
-    paint on a mesh without colors and samples (0, 1) for channel Two on a mesh without the set; on a mesh that has the
-    set it still keeps the base layer (`uv-second-set:`). It draws no detail mask (section 15).
+    samples .zw, or (0, 1) without the set (sections 15 and 16). Since `69fc14d0c` (SF-LAYERS part-b2) BMT draws a stack
+    with white paint on a mesh without colors and samples (0, 1) for channel Two on a mesh without the set; on a mesh
+    that has the set it still keeps the base layer (`uv-second-set:`). It draws no detail mask (section 15).
 
 **Open after this read** (the verifier's list, numbered on from section 17's):
 
   17. Device-level last bits: the game's statements are `fast` (a driver may contract them and approximate the divide
       and Rsqrt) and BMT's `precise`, and Rsqrt and sqrt-then-divide are both hardware approximations (as item 15 for
       the sway). Every bit-exact statement of this section holds under one rounding per operation, FMad unfused.
-  18. BMT's R8G8B8A8_UNorm vertex-color conversion, modelled as correctly rounded b / 255 (Inferred): it decides
+  18. BMT's R8G8B8A8_UNorm vertex-color conversion, modeled as correctly rounded b / 255 (Inferred): it decides
       whether the 126 one-unit bytes show on a device.
   19. The mip level of a channel-Two constant coordinate (mip 0, Inferred in section 16) and the sample bias: BMT
       applies none; the game takes c135.z in 0x806, or the per-view row in 0x807; the register contents are not read.
