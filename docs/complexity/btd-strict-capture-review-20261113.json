@@ -1,7 +1,7 @@
 {
   "schema": "bmt-scoped-callable-cost-v1",
   "reviewDate": "2026-11-13",
-  "status": "PORTABLE_BUILD_AND_FOCUSED_TESTS_PASSED_WINDOWS_PENDING",
+  "status": "PORTABLE_AND_WINDOWS_BUILDS_AND_FOCUSED_TESTS_PASSED",
   "scope": "Six-file quality correction: refuse lazy BTD height decode failures and disposed sources in CLI terrain capture while preserving tolerant GUI display fallback, valid zero heights and existing cache budgets.",
   "sourceContext": {
     "baseHead": "dc94ffed21fc0cdf58141acf1ea03dafbc6707f0",
@@ -148,7 +148,21 @@
       },
       "disposition": "No suppression or broad cleanup in this feature batch. Existing diagnostic debt remains open. BtdFile allocations in the new tests transfer to the using-owned BtdHeightSource, which disposes them; those CA2000 reports do not identify a leaked normal owner."
     },
-    "windows": "Pending affected Windows app build against Shared b13c6335."
+    "windows": {
+      "profile": "Full",
+      "framework": "net10.0-windows10.0.19041.0",
+      "lockedRestore": true,
+      "result": "Passed",
+      "warnings": 11196,
+      "errors": 0,
+      "seconds": 756.12,
+      "heapCapGiB": 6,
+      "log": "TestOutput/m5-speech-stop-20261113/windows-r1/build-msbuild.log",
+      "sha256": "4a36b3d08d9cabd9a548f0b4a8147e3b946af9bfb18281aa3e9a52cc083830b0",
+      "MSB3026": 0,
+      "dllSha256": "437fd8169b9d46018ecf3aac17db4a76614b9793b8bf9139b8b060bfbfc5fb33",
+      "artifactIdentity": "Main obj/bin DLLs agree; native execution remains separately open."
+    }
   },
   "wholeMilestoneClosed": false
 }
