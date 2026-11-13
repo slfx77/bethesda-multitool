@@ -310,7 +310,7 @@ public static class RenderNpcCommand
             {
                 AnsiConsole.MarkupLine(
                     "[red]Error:[/] --iso, --side, and --trimetric are mutually exclusive");
-                return Task.CompletedTask;
+                return Task.FromResult(1);
             }
 
             var elevationExplicit = parseResult.GetResult(elevationOption) is { Implicit: false };
@@ -338,7 +338,7 @@ public static class RenderNpcCommand
                 {
                     AnsiConsole.MarkupLine(
                         "[red]Error:[/] --compare-race-fgts is not supported in GLB export mode");
-                    return Task.CompletedTask;
+                    return Task.FromResult(1);
                 }
 
                 if (!NpcExportCommandSupport.TryCreateSettings(
@@ -380,11 +380,10 @@ public static class RenderNpcCommand
                 {
                     AnsiConsole.MarkupLine("[red]Error:[/] {0}",
                         Markup.Escape(exportError ?? "invalid GLB export options"));
-                    return Task.CompletedTask;
+                    return Task.FromResult(1);
                 }
 
-                NpcExportPipeline.Run(exportSettings!);
-                return Task.CompletedTask;
+                return Task.FromResult(NpcExportPipeline.Run(exportSettings!));
             }
 
             if (!NpcExportCommandSupport.TryLoadNpcFilters(
@@ -394,14 +393,14 @@ public static class RenderNpcCommand
                     out var filterError))
             {
                 AnsiConsole.MarkupLine("[red]Error:[/] {0}", Markup.Escape(filterError ?? "invalid NPC filters"));
-                return Task.CompletedTask;
+                return Task.FromResult(1);
             }
 
             if (parseResult.GetValue(dmpEquipOption) &&
                 string.IsNullOrWhiteSpace(parseResult.GetValue(dmpOption)))
             {
                 AnsiConsole.MarkupLine("[red]Error:[/] --dmp-equip requires --dmp");
-                return Task.CompletedTask;
+                return Task.FromResult(1);
             }
 
             if (compareRaceTextureFgts)
@@ -410,14 +409,14 @@ public static class RenderNpcCommand
                 {
                     AnsiConsole.MarkupLine(
                         "[red]Error:[/] --compare-race-fgts cannot be combined with --no-egt");
-                    return Task.CompletedTask;
+                    return Task.FromResult(1);
                 }
 
                 if (npcFilters is not { Length: > 0 })
                 {
                     AnsiConsole.MarkupLine(
                         "[red]Error:[/] --compare-race-fgts requires at least one --npc or --npc-file filter");
-                    return Task.CompletedTask;
+                    return Task.FromResult(1);
                 }
             }
 
@@ -470,7 +469,7 @@ public static class RenderNpcCommand
             };
 
             NpcRenderPipeline.Run(settings, cancellationToken);
-            return Task.CompletedTask;
+            return Task.FromResult(0);
         });
 
         return command;

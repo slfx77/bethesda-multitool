@@ -14,13 +14,13 @@ namespace BethesdaMultitool.CLI.Rendering.Npc;
 
 internal static class NpcExportPipeline
 {
-    internal static void Run(NpcExportSettings settings)
+    internal static int Run(NpcExportSettings settings)
     {
         ArgumentNullException.ThrowIfNull(settings);
 
         if (!ValidateInputPaths(settings, out var texturesBsaPaths))
         {
-            return;
+            return 1;
         }
 
         if (settings.NoTextures)
@@ -37,7 +37,7 @@ internal static class NpcExportPipeline
         if (esm == null)
         {
             AnsiConsole.MarkupLine("[red]Error:[/] Failed to load ESM file");
-            return;
+            return 1;
         }
 
         var resolver = NpcAppearanceResolver.Build(esm.Data, esm.IsBigEndian, esm.FilePath);
@@ -53,7 +53,7 @@ internal static class NpcExportPipeline
                 AnsiConsole.MarkupLine("[red]Error:[/] None of the specified NPCs or creatures found in ESM");
             }
 
-            return;
+            return 0;
         }
 
         var meshPlan = AssetSourcePlan.FromPaths(
@@ -268,6 +268,7 @@ internal static class NpcExportPipeline
             failed,
             validated,
             notValidated);
+        return 0;
     }
 
     private static void NormalizeSceneWinding(GlbScene scene)
