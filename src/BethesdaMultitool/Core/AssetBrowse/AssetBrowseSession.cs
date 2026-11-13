@@ -7,8 +7,9 @@ namespace BethesdaMultitool.Core.AssetBrowse;
 
 /// <summary>
 ///     One open asset-browse source: the <see cref="IGameFileSystem" /> plus the eagerly built
-///     tree. The session owns the filesystem its factory created (both factories open privately —
-///     no shared registry handles). Retirement closes access immediately; failed cleanup retains
+///     tree. The session owns its filesystem: the public factories open privately, while an injected
+///     filesystem may own registry leases that it releases without closing another consumer's reader.
+///     Retirement closes access immediately; failed cleanup retains
 ///     that same filesystem for retry. Disposal after successful cleanup is a no-op.
 ///     Open off the UI thread: <see cref="OpenArchive" /> parses the archive table and both
 ///     factories enumerate every entry to build the tree.

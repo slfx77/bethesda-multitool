@@ -40,15 +40,17 @@ internal sealed class BethesdaBrowseSource : IAssetSource, IClassicContainerFact
     ///     <c>assets list</c>, the dialogue audio commands) leaves it off (the default) and reads no payload.
     /// </param>
     /// <param name="cancellationToken">Observed before every head the sniff reads, so a superseded opening stops.</param>
+    /// <param name="ba2Registry">BA2 handle owner; defaults to the application registry. Ownership is not transferred.</param>
     internal static BethesdaBrowseSource Open(ExploreSourcePlan plan, bool sniffContent = false,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default, ArchiveHandleRegistry? ba2Registry = null)
     {
         var session = plan.AssetKind switch
         {
             ExploreAssetSourceKind.Archive =>
                 AssetBrowseSession.TryOpenGameArchive(plan.AssetPath, sniffContent, cancellationToken)
                 ?? AssetBrowseSession.OpenArchive(plan.AssetPath, sniffContent, cancellationToken),
-            ExploreAssetSourceKind.DataDirectory => OpenDataDirectory(plan.AssetPath, sniffContent, cancellationToken),
+            ExploreAssetSourceKind.DataDirectory => OpenDataDirectory(plan.AssetPath, sniffContent, cancellationToken,
+                ba2Registry ?? ArchiveHandleRegistry.Shared),
             _ => AssetBrowseSession.TryOpenGameRoot(plan.AssetPath, sniffContent, cancellationToken)
                  ?? AssetBrowseSession.OpenFolder(plan.AssetPath)
         };
@@ -62,9 +64,11 @@ internal sealed class BethesdaBrowseSource : IAssetSource, IClassicContainerFact
     ///     DDS and 5,793 NetImmerse entries (2002) under names with an extension.
     /// </summary>
     private static AssetBrowseSession OpenDataDirectory(string directory, bool sniffContent,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, ArchiveHandleRegistry ba2Registry)
     {
-        var filesystem = GameFileSystem.OpenDataFolder(directory);
+        // The browser and viewer share raw BA2 readers. Keep BSA readers private: nameless Xbox
+        // Morrowind listings depend on sibling files beyond the registry's archive identity.
+        var filesystem = GameFileSystem.OpenDataFolder(directory, ba2Registry: ba2Registry);
         try
         {
             var label = Path.GetFileName(Path.TrimEndingDirectorySeparator(directory));
