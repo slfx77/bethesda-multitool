@@ -20,10 +20,13 @@ internal sealed class BethesdaViewerSpeechPose12
     private Func<TimeSpan?>? _audioPosition;
     private ActorSpeechFrame? _lastFrame;
     private TimeSpan? _lastPosition;
+    private readonly ActorSpeechTransportState? _transport;
+    private bool _lastStopped;
 
     internal BethesdaViewerSpeechPose12(BethesdaViewerScene sourceScene, DecodedBethesdaViewerScene12 scene,
         ActorSpeechPlayback playback, IReadOnlyDictionary<int, ActorSpeechGeometryBinding> bindings,
-        Func<TimeSpan?> audioPosition, ActorSpeechHeadTarget? headTarget = null)
+        Func<TimeSpan?> audioPosition, ActorSpeechHeadTarget? headTarget = null,
+        ActorSpeechTransportState? transport = null)
     {
         ArgumentNullException.ThrowIfNull(sourceScene);
         ArgumentNullException.ThrowIfNull(scene);
@@ -79,6 +82,7 @@ internal sealed class BethesdaViewerSpeechPose12
         _playback = playback;
         Bindings = new ReadOnlyDictionary<int, ActorSpeechGeometryBinding>(copy);
         _audioPosition = audioPosition;
+        _transport = transport;
     }
 
     internal IReadOnlyDictionary<int, ActorSpeechGeometryBinding> Bindings { get; }
@@ -180,6 +184,11 @@ internal sealed class BethesdaViewerSpeechPose12
     internal bool TrySample(out ActorSpeechFrame? frame)
     {
         frame = null;
+        if (_transport?.IsRetired == true)
+        {
+            Detach();
+            return false;
+        }
         if (_audioPosition is not { } provider)
         {
             return false;
@@ -191,11 +200,15 @@ internal sealed class BethesdaViewerSpeechPose12
             return false;
         }
         AudioPosition = position.Value;
-        if (_lastPosition != AudioPosition)
+        var stopped = _transport?.IsStopped == true;
+        if (_lastFrame is null || _lastStopped != stopped || (!stopped && _lastPosition != AudioPosition))
         {
-            _lastFrame = _playback.Sample(_playback.SourceGeneration, AudioPosition);
-            _lastPosition = AudioPosition;
+            _lastFrame = stopped
+                ? _playback.Reset(_playback.SourceGeneration)
+                : _playback.Sample(_playback.SourceGeneration, AudioPosition);
         }
+        _lastPosition = AudioPosition;
+        _lastStopped = stopped;
         frame = _lastFrame;
         return true;
     }

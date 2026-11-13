@@ -15,6 +15,7 @@ using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Slfx77.Multitool.Core.Browsing;
 using Slfx77.Multitool.Core.Lifetime;
+using Windows.Media.Playback;
 
 namespace BethesdaMultitool;
 
@@ -52,6 +53,67 @@ public sealed partial class DialogueAudioControl
     private LipTimeline? _preparedEmbeddedLip;
     private string? _preparedEmbeddedLipError;
     private int _preparedEmbeddedLipGeneration = -1;
+    private ActorSpeechTransportState? _speechTransport;
+    private MediaPlaybackSession? _speechObservedSession;
+
+    /// <summary>Holds this audio opening at authored rest after the stock transport's explicit Stop.</summary>
+    private void SpeechStopped(object? sender, EventArgs args)
+    {
+        if (!_disposed && ReferenceEquals(sender, _preview) && _speechTransport is { } transport &&
+            _nativeSession.Player is { } player)
+            transport.Stop(player.PlaybackSession.PlaybackState == MediaPlaybackState.Paused);
+    }
+
+    /// <summary>Distinguishes a real seek to zero from Stop's own zero-position update.</summary>
+    private void SpeechSeeked(object? sender, EventArgs args)
+    {
+        if (!_disposed && ReferenceEquals(sender, _preview) && _nativeSession.Player is not null)
+            _speechTransport?.Seek();
+    }
+
+    /// <summary>Moves observation to the replacement native player without replacing the audio opening's intent.</summary>
+    private void SpeechPlayerReplaced(object? sender, EventArgs args)
+    {
+        StopObservingSpeechPlayer();
+        if (_disposed || _speechTransport is null || _nativeSession.Player is not { } player) return;
+        _speechObservedSession = player.PlaybackSession;
+        _speechObservedSession.PlaybackStateChanged += SpeechPlaybackStateChanged;
+    }
+
+    /// <summary>Captures actual native transitions, excluding queued observations from before Stop or replacement.</summary>
+    private void SpeechPlaybackStateChanged(MediaPlaybackSession sender, object args)
+    {
+        if (_speechTransport is not { } transport || !ReferenceEquals(sender, _speechObservedSession)) return;
+        var revision = transport.Revision;
+        MediaPlaybackState state;
+        try { state = sender.PlaybackState; }
+        catch (Exception error) when (error is ObjectDisposedException or InvalidOperationException or
+            System.Runtime.InteropServices.COMException)
+        {
+            // A native callback already in flight can outlive unsubscription and its player's disposal.
+            return;
+        }
+        DispatcherQueue.TryEnqueue(() =>
+        {
+            if (!_disposed && ReferenceEquals(transport, _speechTransport) &&
+                ReferenceEquals(sender, _speechObservedSession) &&
+                ReferenceEquals(sender, _nativeSession.Player?.PlaybackSession))
+            {
+                // A queued pre-Pause Playing snapshot must not undo a Pause observed by a render tick.
+                if (state == MediaPlaybackState.Playing && sender.PlaybackState != MediaPlaybackState.Playing) return;
+                transport.ObservePlayback(state == MediaPlaybackState.Playing,
+                    state == MediaPlaybackState.Paused, revision);
+            }
+        });
+    }
+
+    /// <summary>Detaches the exact native observer before its source or control is retired.</summary>
+    private void StopObservingSpeechPlayer()
+    {
+        if (_speechObservedSession is not { } session) return;
+        session.PlaybackStateChanged -= SpeechPlaybackStateChanged;
+        _speechObservedSession = null;
+    }
 
     /// <summary>Adds a virtualized speaker selector and a lazily created native actor surface.</summary>
     private void InitializeSpeechControls(StackPanel body)
@@ -221,6 +283,7 @@ public sealed partial class DialogueAudioControl
         NpcBrowserService? service = null;
         try
         {
+            var transport = _speechTransport ?? throw new InvalidOperationException("The speech audio opening has retired.");
             _speechRetirements.Dispose();
             await using var lease = snapshot.AcquireLease();
             var source = (BethesdaBrowseSource)snapshot.Source;
@@ -277,9 +340,16 @@ public sealed partial class DialogueAudioControl
                     if (!IsSpeechCurrent(snapshot, generation, epoch)) return null;
                     // Shared may replace its native player during same-source recovery. Hold the last observed
                     // audio position until the replacement exists; never extrapolate a second clock.
-                    if (_nativeSession.Player is { } player) lastAudioPosition = player.PlaybackSession.Position;
+                    if (_nativeSession.Player is { } player)
+                    {
+                        var revision = transport.Revision;
+                        var state = player.PlaybackSession.PlaybackState;
+                        transport.ObservePlayback(state == MediaPlaybackState.Playing,
+                            state == MediaPlaybackState.Paused, revision);
+                        lastAudioPosition = player.PlaybackSession.Position;
+                    }
                     return lastAudioPosition;
-                }, prepared.HeadTarget);
+                }, prepared.HeadTarget, transport);
             UpdateSpeechPresentation();
             RuntimeLocalization.Set(_speechStatus, TextBlock.TextProperty,
                 originalSkyrim ? "DialogueSpeech_SkyrimReady" :
@@ -331,9 +401,12 @@ public sealed partial class DialogueAudioControl
         _audioFailureGeneration != generation && ReferenceEquals(snapshot, _snapshot) &&
         !snapshot.CancellationToken.IsCancellationRequested;
 
-    /// <summary>Drops only decoded FUZ metadata when its audio candidate/source is retired, not when the actor changes.</summary>
+    /// <summary>Drops audio-bound metadata and transport intent when its candidate retires, not when the actor changes.</summary>
     private void ClearEmbeddedSpeech()
     {
+        _speechTransport?.Retire();
+        _speechTransport = null;
+        StopObservingSpeechPlayer();
         _preparedEmbeddedLip = null;
         _preparedEmbeddedLipError = null;
         _preparedEmbeddedLipGeneration = -1;

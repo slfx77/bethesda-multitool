@@ -522,7 +522,7 @@ internal sealed class BethesdaViewerRenderSession12 : IBethesdaSceneViewerRender
 
     public void AttachSpeechPlayback(BethesdaViewerScene expectedScene, ActorSpeechPlayback playback,
         IReadOnlyDictionary<int, ActorSpeechGeometryBinding> bindings, Func<TimeSpan?> audioPosition,
-        ActorSpeechHeadTarget? headTarget = null)
+        ActorSpeechHeadTarget? headTarget = null, ActorSpeechTransportState? transport = null)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         if (!ReferenceEquals(expectedScene, _scene) || _decodedScene is null)
@@ -531,7 +531,7 @@ internal sealed class BethesdaViewerRenderSession12 : IBethesdaSceneViewerRender
         }
         if (_selectedNeutralClip is not null)
             throw new NotSupportedException("Speech overrides have not been qualified with composed neutral playback.");
-        var speech = new BethesdaViewerSpeechPose12(expectedScene, _decodedScene, playback, bindings, audioPosition, headTarget);
+        var speech = new BethesdaViewerSpeechPose12(expectedScene, _decodedScene, playback, bindings, audioPosition, headTarget, transport);
         var animator = _mesh is null ? null : new BethesdaViewerAnimatedPose12(_decodedScene, _mesh, SelectedClip, speech);
         _speech?.Detach();
         ClearAnimatedVertexBufferViews();
