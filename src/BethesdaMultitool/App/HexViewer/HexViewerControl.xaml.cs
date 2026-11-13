@@ -1,4 +1,7 @@
 using System.IO.MemoryMappedFiles;
+using System.Diagnostics;
+using BethesdaMultitool.Core.Diagnostics;
+using BethesdaMultitool.Core.Orchestration;
 using Windows.System;
 using Windows.UI;
 using Windows.UI.Core;
@@ -18,11 +21,15 @@ namespace BethesdaMultitool;
 /// <summary>
 ///     High-performance hex viewer with virtual scrolling.
 /// </summary>
-public sealed partial class HexViewerControl : UserControl, IDisposable
+public sealed partial class HexViewerControl : UserControl, IDisposable, IAsyncDisposable
 {
     private const int BytesPerRow = 16;
 
     private readonly HexDataManager _dataManager = new();
+    private readonly SessionTaskRunner _loads = new("HexView");
+    private (string Path, AnalysisResult Result, MemoryMappedViewAccessor Accessor)? _pendingData;
+    private int _sourceGeneration;
+    private long? _pendingOffset;
     private long _currentTopRow;
     private bool _disposed;
     private bool _hasData;
@@ -38,7 +45,6 @@ public sealed partial class HexViewerControl : UserControl, IDisposable
     {
         InitializeComponent();
         Loaded += OnLoaded;
-        Unloaded += OnUnloaded;
         BuildLegend();
         HexDisplayArea.AddHandler(PointerWheelChangedEvent, new PointerEventHandler(HexDisplayArea_PointerWheelChanged),
             true);
@@ -54,7 +60,19 @@ public sealed partial class HexViewerControl : UserControl, IDisposable
     {
         if (_disposed) return;
         _disposed = true;
-        _dataManager.Dispose();
+        try { Clear(); }
+        finally
+        {
+            _loads.Dispose();
+            _dataManager.Dispose();
+        }
+    }
+
+    /// <summary>Cancels and drains metadata preparation at document retirement.</summary>
+    public async ValueTask DisposeAsync()
+    {
+        try { Dispose(); }
+        finally { await _loads.CancelAllAndDrainAsync(); }
     }
 
     private void BuildLegend()
@@ -104,11 +122,6 @@ public sealed partial class HexViewerControl : UserControl, IDisposable
         _rowHeight = lineHeight;
     }
 
-    private void OnUnloaded(object sender, RoutedEventArgs e)
-    {
-        Dispose();
-    }
-
     private void HexDisplayArea_SizeChanged(object sender, SizeChangedEventArgs e)
     {
         if (Math.Abs(e.NewSize.Height - e.PreviousSize.Height) > 1)
@@ -130,6 +143,10 @@ public sealed partial class HexViewerControl : UserControl, IDisposable
     /// <summary>Unloads the current file and resets the view to an empty state.</summary>
     public void Clear()
     {
+        _sourceGeneration++;
+        _loads.CancelAll();
+        _pendingData = null;
+        _pendingOffset = null;
         _dataManager.Clear();
         _hasData = false;
         _currentTopRow = _totalRows = 0;
@@ -142,6 +159,12 @@ public sealed partial class HexViewerControl : UserControl, IDisposable
     /// <summary>Scrolls the view so the row containing the given file offset is visible.</summary>
     public void NavigateToOffset(long offset)
     {
+        if (_pendingData is not null)
+        {
+            _pendingOffset = offset;
+            _ = EnsureDataLoadedAsync(); // The retained runner observes failures and disposal drains it.
+            return;
+        }
         if (_dataManager.FileSize == 0 || _totalRows == 0) return;
         var targetRow = Math.Clamp(offset / BytesPerRow, 0, Math.Max(0, _totalRows - _visibleRows));
         _currentTopRow = targetRow;
@@ -153,6 +176,7 @@ public sealed partial class HexViewerControl : UserControl, IDisposable
     /// <summary>Loads a file (opening its own accessor) and renders it in the hex view.</summary>
     public void LoadData(string filePath, AnalysisResult analysisResult)
     {
+        Clear();
         _dataManager.Load(filePath, analysisResult);
         InitializeAfterLoad();
     }
@@ -162,6 +186,7 @@ public sealed partial class HexViewerControl : UserControl, IDisposable
     /// </summary>
     public void LoadData(string filePath, AnalysisResult analysisResult, MemoryMappedViewAccessor accessor)
     {
+        Clear();
         _dataManager.Load(filePath, analysisResult, accessor);
         InitializeAfterLoad();
     }
@@ -172,8 +197,46 @@ public sealed partial class HexViewerControl : UserControl, IDisposable
     public async Task LoadDataAsync(string filePath, AnalysisResult analysisResult,
         MemoryMappedViewAccessor accessor)
     {
-        await _dataManager.LoadAsync(filePath, analysisResult, accessor);
-        InitializeAfterLoad();
+        Clear();
+        var generation = _sourceGeneration;
+        if (await _dataManager.LoadAsync(filePath, analysisResult, accessor) &&
+            !_disposed && generation == _sourceGeneration)
+            InitializeAfterLoad();
+    }
+
+    /// <summary>Retains the current source without building its raw-region index until requested.</summary>
+    /// <param name="filePath">The selected mapped file.</param>
+    /// <param name="analysisResult">Completed record descriptors, retained until demand or clear.</param>
+    /// <param name="accessor">Borrowed mapping; document clear precedes its retirement.</param>
+    internal void DeferData(string filePath, AnalysisResult analysisResult, MemoryMappedViewAccessor accessor)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        Clear();
+        _pendingData = (filePath, analysisResult, accessor);
+    }
+
+    /// <summary>Prepares a deferred source once; source replacement cancels and invalidates its publication.</summary>
+    /// <returns>The observed metadata load, or a completed task when nothing is deferred.</returns>
+    internal Task EnsureDataLoadedAsync()
+    {
+        if (_disposed || _pendingData is not { } pending) return Task.CompletedTask;
+        var generation = _sourceGeneration;
+        return _loads.RunExclusiveAsync("raw-" + generation, async token =>
+        {
+            var elapsed = Stopwatch.StartNew();
+            var loaded = await _dataManager.LoadAsync(pending.Path, pending.Result, pending.Accessor, token);
+            token.ThrowIfCancellationRequested();
+            if (!loaded || _disposed || generation != _sourceGeneration) return;
+            _pendingData = null;
+            InitializeAfterLoad();
+            if (_pendingOffset is { } offset)
+            {
+                _pendingOffset = null;
+                NavigateToOffset(offset);
+            }
+            Logger.Instance.Info("[Raw view] {0} metadata prepared on demand in {1:F1} ms",
+                Path.GetFileName(pending.Path), elapsed.Elapsed.TotalMilliseconds);
+        });
     }
 
     /// <summary>

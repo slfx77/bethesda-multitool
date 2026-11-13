@@ -1,0 +1,185 @@
+{
+  "schema": "bmt-scoped-callable-cost-v1",
+  "reviewDate": "2026-11-13",
+  "status": "SOURCE_REVIEW_AND_WINDOWS_FAST_BUILD_PASSED_GUI_LIFECYCLE_AND_STARTUP_TIMING_OPEN",
+  "scope": "Four WinUI production files only: defer hidden ESM Raw metadata while preserving source replacement, offsets and document retirement. No canonical edits or workloads performed by this review.",
+  "requirementAndDefect": {
+    "milestones": [
+      "M4 native viewer usability",
+      "M6 required performance and lifecycle quality"
+    ],
+    "ownerObservation": "The owner reported that Fallout 76 loads much faster in the renderer profiler than in the main GUI.",
+    "verifiedDefect": "AnalyzeCurrentSourceAsync unconditionally prepared the hidden Raw view before populating the selected Maps/Records/Actors view; this preparation includes record sorting. The profiler does not construct that Raw index.",
+    "claimBoundary": "This removes a demonstrated unnecessary startup phase. It does not establish that phase as the dominant observed delay or replace asset-mount and semantic timing qualification."
+  },
+  "sourceContext": {
+    "baseHead": "00ffd40a4f755734c34f255d8fffc9d1d8dcc3d4",
+    "manifestSha256": "cee96cc2b12e01d8fea63bbb2966bea6d3b6ef3993f5d5fe6a8bdcd1c7a9e31f",
+    "files": [
+      {
+        "path": "src/BethesdaMultitool/App/HexViewer/HexDataManager.cs",
+        "beforeSha256": "2b71b2922d14bd5d1ea6c672fe9ff7b138a052326e56ccf013a8302c4f173f35",
+        "reviewedSha256": "7e6d21e8be920977085df190d6809b0fc1e0ec990b0240397623c12aad66b54e"
+      },
+      {
+        "path": "src/BethesdaMultitool/App/HexViewer/HexViewerControl.xaml.cs",
+        "beforeSha256": "23f2aa5e2d5d5b9f8855eed6d3d25fae6013f6105ce48ac45e98cfbbec72657b",
+        "reviewedSha256": "bf3e043da7402cd1edba14b590bbc9e9e2987ffb63718f435504df3d8448fa8e"
+      },
+      {
+        "path": "src/BethesdaMultitool/App/Tabs/SingleFile/SingleFileTab.Display.cs",
+        "beforeSha256": "92ea19c1023d2abce496a1417db92d4df6d69bdfbc1b4cb15b14aa9f1af56d92",
+        "reviewedSha256": "1bfd9187c483e5b47aff1c9c221c96f799fc493ae359ab7cffe6ea7098c2c252"
+      },
+      {
+        "path": "src/BethesdaMultitool/App/Tabs/SingleFile/SingleFileTab.xaml.cs",
+        "beforeSha256": "a16a4137a6941bc7e2b8f3d049695cc3e264583956bc2006eb5e4dfb2d4da25f",
+        "reviewedSha256": "0bc1b1c71e2348f88822a2374ca37458f802015416602f86944aaa87d70e0ad5"
+      }
+    ],
+    "binding": "All four canonical files match final staged manifest at review. Baselines include the earlier integrated UI controller repair.",
+    "qualificationCheckpoint": "326aa978e9eefad35181a9f40da191a9cdb95625",
+    "shared": "f838df408894f4920906a7fc10bcfdc5c6fc565a"
+  },
+  "callables": [
+    {
+      "path": "src/BethesdaMultitool/App/HexViewer/HexDataManager.cs",
+      "name": "Cleanup; LoadAsync",
+      "change": "Invalidate in-flight metadata generations and prepare metadata in a temporary manager before publishing.",
+      "contract": "Publication requires a live manager and the same source generation after cancellation checks. The borrowed accessor is assigned only after valid completion; background preparation never dereferences it.",
+      "cost": "Generation checks/publication add O(1). One temporary manager and task per load; source bytes are not copied. Existing metadata cost is detailed below.",
+      "lifetimeAndCancellation": "Prepared manager owns no mapping. Cleanup retires only an owned accessor and invalidates publication. AnalysisResult is retained by the in-flight task until it completes/cancels; no stale manager field is published.",
+      "limits": "UI callers serialize lifecycle entry/publication on their dispatcher. This is not a new general cross-thread manager contract."
+    },
+    {
+      "path": "src/BethesdaMultitool/App/HexViewer/HexDataManager.cs",
+      "name": "BuildFileRegions; GroupEsmRecordsIntoRegions",
+      "change": "Check cancellation during metadata preparation while retaining the existing region algorithm.",
+      "contract": "No changes to grouping threshold, offsets, ordering, category colors or coverage semantics. Cancellation is checked before work, after the ESM sort, each 1024 grouping iterations, per constructed region/carved file and before publication.",
+      "cost": "For n ESM records, grouping is O(n log n) time/O(n) sort storage. With c carved entries and r occupied intervals, existing overlap filtering/sorting can additionally cost O(c*r log r) in the worst case; final region sort adds O(r log r). This patch defers that work and does not optimize the algorithm.",
+      "lifetimeAndCancellation": "The completed scan collections are borrowed. Session/UnifiedAnalysis/LoadOrderEntry teardown nulls references and closes resources without mutating ESM MainRecords or AnalysisResult.CarvedFiles. UI _allCarvedFiles is a separate copied List<CarvedFileEntry>.",
+      "limits": "LINQ sorts and one overlap test are not internally cancelable; cancellation is observed afterward. A retired load may retain metadata until that bounded operation returns. No latency or memory improvement has been measured."
+    },
+    {
+      "path": "src/BethesdaMultitool/App/HexViewer/HexViewerControl.xaml.cs",
+      "name": "DeferData; Clear",
+      "change": "Retain a deferred request and clear old requests/queued navigation on replacement.",
+      "contract": "DeferData rejects disposed controls. Clear increments generation, cancels existing tracked work, drops pending data/offset, clears manager and view.",
+      "cost": "Deferred request stores O(1) references. Clear includes existing UI-child clearing plus cancellation over tracked tasks; it is not asserted to be constant in rendered-child/task count.",
+      "lifetimeAndCancellation": "The tuple borrows AnalysisResult and mapping from the current document. Clear occurs before source mapping retirement. The owner drops old references immediately; canceled worker retention is covered above."
+    },
+    {
+      "path": "src/BethesdaMultitool/App/HexViewer/HexViewerControl.xaml.cs",
+      "name": "EnsureDataLoadedAsync; NavigateToOffset",
+      "change": "Prepare Raw on first demand and apply requested offset after current-source publication.",
+      "contract": "Existing SessionTaskRunner uses a generation-specific key; concurrent requests share one task. A stale/canceled generation cannot clear newer pending state. Latest queued offset is applied only after valid initialization.",
+      "cost": "O(1) request/key/value work plus existing runner bookkeeping; one metadata preparation per current in-flight generation. First demand then incurs existing row/minimap initialization and metadata costs.",
+      "lifetimeAndCancellation": "Runner observes/logs failures. Failed preparation leaves pending input for a later retry. All UI publication resumes on calling dispatcher. No borrowed mapping access occurs before valid commit.",
+      "limits": "No GUI acceptance performed. Timing log includes completed metadata preparation and UI initialization; it is not an isolated CPU-sort benchmark."
+    },
+    {
+      "path": "src/BethesdaMultitool/App/HexViewer/HexViewerControl.xaml.cs",
+      "name": "LoadData (both overloads); LoadDataAsync",
+      "change": "Clear old deferred state before existing eager load contracts.",
+      "contract": "Synchronous reload cannot later resurrect an old pending source. Async initialization requires successful current-generation manager publication.",
+      "cost": "Adds existing clear/reset work. Eager metadata and rendering costs remain.",
+      "lifetimeAndCancellation": "Eager async work remains owned by its existing caller. Manager generation gate also rejects completion after source clear/disposal. No new independent mapping owner."
+    },
+    {
+      "path": "src/BethesdaMultitool/App/HexViewer/HexViewerControl.xaml.cs",
+      "name": "constructor; Dispose; DisposeAsync",
+      "change": "Remove presentation-only Unloaded disposal; retire Raw explicitly with document.",
+      "contract": "Tab presentation changes retain the document. Dispose always reaches runner/manager disposal via finally; DisposeAsync always awaits runner drain via finally.",
+      "cost": "No new persistent loop or GPU resource. Disposal cancels tracked tasks and asynchronously waits for current metadata work to reach cancellation.",
+      "lifetimeAndCancellation": "Pending owner references are cleared; tasks are drained before the document mapping is retired in explicit owner teardown. Clearing UI failure cannot bypass runner cancellation/drain.",
+      "limits": "Synchronous Dispose cannot itself await; document owners use DisposeAsync. No UI-thread blocking wait is introduced."
+    },
+    {
+      "path": "src/BethesdaMultitool/App/Tabs/SingleFile/SingleFileTab.Display.cs",
+      "name": "ResetSubTabs",
+      "change": "Invalidate deferred source before the existing synchronous session retirement.",
+      "contract": "HexViewer.Clear precedes _session.Dispose. No old queued offset or publication is valid after replacement.",
+      "cost": "Existing clear/reset work only; no new metadata scan or blocking wait.",
+      "lifetimeAndCancellation": "Canceled workers read completed metadata only, not mapping/resources. Disposal leaves their collections intact; therefore session replacement does not require a synchronous wait on UI continuations."
+    },
+    {
+      "path": "src/BethesdaMultitool/App/Tabs/SingleFile/SingleFileTab.xaml.cs",
+      "name": "AnalyzeCurrentSourceAsync; SubTabView_SelectionChanged",
+      "change": "Defer ESM Raw work unless Raw was selected, and demand it when Raw is selected after analysis.",
+      "contract": "Maps/Records/Actors ESM startup avoids Raw metadata and rendering. Busy pipeline disables tab changes, preserving selectedTabForAutoPopulate. Dumps retain eager preparation and coverage.",
+      "cost": "ESM non-Raw path adds O(1) request/profile entry and avoids the existing Raw sort until demand; asset mount, semantic parse and world preparation are unchanged.",
+      "lifetimeAndCancellation": "Raw request borrows the current analyzed document; selection handler awaits tracked load. Current lifecycle gate prevents stale publication.",
+      "limits": "Existing ESM profile marks deferred Raw at zero; actual on-demand timing is logged separately. No claim this alone explains the entire main-GUI/profiler loading difference."
+    },
+    {
+      "path": "src/BethesdaMultitool/App/Tabs/SingleFile/SingleFileTab.xaml.cs",
+      "name": "DisposeCoreAsync; SingleFileTab_Unloaded",
+      "change": "Explicitly dispose/drain Hex before disposing analysis session.",
+      "contract": "Explore explicit cleanup aggregates errors while attempting every owner. Non-Explore unload catches/logs Raw teardown failures before continuing existing session retirement.",
+      "cost": "Adds an asynchronous drain of pending Raw metadata; no extra parse, render or thread-blocking wait.",
+      "lifetimeAndCancellation": "Source mapping remains owned by AnalysisSessionState. Existing Explore host ignores presentation Unloaded; actual document retirement runs the explicit disposal path."
+    }
+  ],
+  "independentReview": "current_render_feedback passed final bounded review at this manifest; synchronous reload cleanup and disposal failure handling were rechecked. No remaining concrete source defect found.",
+  "validation": {
+    "windowsBuild": {
+      "status": "PASSED",
+      "candidate": "qualification-r3",
+      "resultPath": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\viewer-regressions-20261113\\lazy-hex\\qualification-r3\\result.json",
+      "resultSha256": "1ffbf8da18d6f7c0ca047658a358f25d0662bcc7fa90564bee0cea4f53a5440a",
+      "actualResult": {
+        "passed": true,
+        "warnings": 3,
+        "errors": 0,
+        "elapsedSeconds": 280.66,
+        "restore": "Retained compatible Windows assets, --no-restore; no new restore qualification",
+        "target": "net10.0-windows10.0.19041.0",
+        "profile": "Fast",
+        "logSha256": "0abdc73b9d751aa7840f674c6a8512026fd162dfcc14dd0302305692834a910d"
+      },
+      "sourceBinding": "Exact four staged source hashes and 44 other source/lock inputs preserved, as recorded by the integrator.",
+      "outputs": [
+        {
+          "path": "C:\\dev\\Multitool\\BethesdaMultitool\\src\\BethesdaMultitool\\bin\\fast\\Release\\net10.0-windows10.0.19041.0\\win-x64\\BethesdaMultitool.dll",
+          "sha256": "506f98d596bb1c7522ee5d7ddce1013ef1d825a0ce54c1334ba1f9792ecd6446",
+          "objMatches": true
+        },
+        {
+          "path": "C:\\dev\\Multitool\\BethesdaMultitool\\src\\BethesdaMultitool\\bin\\fast\\Release\\net10.0-windows10.0.19041.0\\win-x64\\BethesdaMultitool.pdb",
+          "sha256": "dd2caf232250da0f4b86c0ecd52e96e2c6f35a8911d74552e85d95964bf29b1b",
+          "objMatches": true
+        }
+      ],
+      "warningCodes": [
+        "WIN2D0001"
+      ],
+      "executedBy": "root integrator; review agent performed no build or runtime work."
+    },
+    "portableTests": {
+      "status": "NOT_RUN_NOT_CLAIMED",
+      "reason": "All four changed files are under App and excluded from net10.0. Existing SessionTaskRunner tests do not validate these WinUI paths; no new parallel lifecycle framework or source-string test was added."
+    },
+    "guiLifecycle": {
+      "status": "OPEN",
+      "cases": [
+        "Maps startup without Raw preparation",
+        "record offset queued until Raw load",
+        "repeated Raw selection during and after load",
+        "replace source while old Raw load runs",
+        "close document while Raw load runs",
+        "eager memory-dump coverage regression"
+      ]
+    },
+    "startupTiming": {
+      "status": "OPEN",
+      "acceptance": "Use the same source/candidate to distinguish asset mount, semantic parse, selected viewer preparation and deferred Raw demand; do not attribute the whole difference without those timings."
+    }
+  },
+  "windowsBuildPropertyReview": {
+    "status": "SOURCE_CONFIRMED_APP_COMPILE_INCLUDES_WINUI",
+    "wrapper": "tools/scripts/build.ps1 forwards to pinned Multitool.Build.psm1. Its argument construction adds BuildTestsOnly=true for Bethesda without -Full and then the explicit TargetFramework selected by -Framework.",
+    "project": "BethesdaMultitool.csproj Windows properties at line83 depend on TargetFramework.Contains(windows): UseWinUI=true, WinExe and WINDOWS_GUI. App removal at line296 is only for a non-Windows TargetFramework. BuildTestsOnly changes outer TargetFrameworks, but does not itself remove App source from an explicitly selected Windows compile.",
+    "skipping": "The application project does not import eng/SkipBuildInTestsOnly.targets; profiler/transcriber projects do. Thus this conclusion does not assert profiler compilation with BuildTestsOnly=true.",
+    "restoreLimit": "BuildTestsOnly also selects portable outer framework/lock defaults; this source review confirms the explicit Windows app compile using retained compatible assets, not a separately qualified Windows restore graph."
+  }
+}

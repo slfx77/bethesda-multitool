@@ -15,6 +15,7 @@ namespace BethesdaMultitool;
 internal sealed class HexDataManager : IDisposable
 {
     private bool _disposed;
+    private int _loadGeneration;
     private Color _esmColor;
 
     /// <summary>
@@ -48,6 +49,7 @@ internal sealed class HexDataManager : IDisposable
     /// <summary>Releases the memory-mapped file and accessor (only if this manager owns them).</summary>
     public void Cleanup()
     {
+        _loadGeneration++;
         if (_ownsAccessor)
         {
             Accessor?.Dispose();
@@ -108,14 +110,30 @@ internal sealed class HexDataManager : IDisposable
     ///     Async version that offloads BuildFileRegions to a background thread.
     /// </summary>
     public async Task<bool> LoadAsync(string filePath, AnalysisResult analysisResult,
-        MemoryMappedViewAccessor externalAccessor)
+        MemoryMappedViewAccessor externalAccessor, CancellationToken cancellationToken = default)
     {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        cancellationToken.ThrowIfCancellationRequested();
         Cleanup();
+        var generation = _loadGeneration;
+        // Background work owns only metadata. It never reads or publishes the borrowed mapping.
+        // Clear/replacement/disposal can invalidate this generation while the sort is running.
+        using var prepared = new HexDataManager
+        {
+            FilePath = filePath,
+            FileSize = new FileInfo(filePath).Length
+        };
+        await Task.Run(() => prepared.BuildFileRegions(analysisResult, cancellationToken), cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
+        if (_disposed || generation != _loadGeneration) return false;
+
         _ownsAccessor = false;
-        FilePath = filePath;
-        FileSize = new FileInfo(filePath).Length;
+        FilePath = prepared.FilePath;
+        FileSize = prepared.FileSize;
         Accessor = externalAccessor;
-        await Task.Run(() => BuildFileRegions(analysisResult));
+        _mainRecords = prepared._mainRecords;
+        _esmColor = prepared._esmColor;
+        _fileRegions = prepared._fileRegions;
         return true;
     }
 
@@ -285,8 +303,9 @@ internal sealed class HexDataManager : IDisposable
         return null;
     }
 
-    private void BuildFileRegions(AnalysisResult analysisResult)
+    private void BuildFileRegions(AnalysisResult analysisResult, CancellationToken cancellationToken = default)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         // Build into a local list and publish atomically at the end — LoadAsync runs this on a
         // thread-pool thread while the viewer may already be paint-eligible.
         var regions = new List<FileRegion>();
@@ -303,10 +322,11 @@ internal sealed class HexDataManager : IDisposable
             _mainRecords = analysisResult.EsmRecords.MainRecords;
             _esmColor = FileTypeColors.GetColorByCategory(FileCategory.EsmData);
 
-            var esmRegions = GroupEsmRecordsIntoRegions(_mainRecords);
+            var esmRegions = GroupEsmRecordsIntoRegions(_mainRecords, cancellationToken);
 
             foreach (var region in esmRegions)
             {
+                cancellationToken.ThrowIfCancellationRequested();
                 regions.Add(new FileRegion
                 {
                     Start = region.Start,
@@ -327,6 +347,7 @@ internal sealed class HexDataManager : IDisposable
 
         foreach (var file in sortedFiles)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             var start = file.Offset;
             var end = file.Offset + file.Length;
 
@@ -351,6 +372,7 @@ internal sealed class HexDataManager : IDisposable
             return startCmp != 0 ? startCmp : a.IsGap.CompareTo(b.IsGap);
         });
 
+        cancellationToken.ThrowIfCancellationRequested();
         _fileRegions = regions;
     }
 
@@ -359,12 +381,13 @@ internal sealed class HexDataManager : IDisposable
     ///     This reduces visual noise in the memory map.
     /// </summary>
     private static List<(long Start, long End, int Count)> GroupEsmRecordsIntoRegions(
-        List<DetectedMainRecord> records)
+        List<DetectedMainRecord> records, CancellationToken cancellationToken)
     {
         if (records.Count == 0) return [];
 
         const long maxGap = 1024; // Group records within 1KB of each other
         var sortedRecords = records.OrderBy(r => r.Offset).ToList();
+        cancellationToken.ThrowIfCancellationRequested();
         var regions = new List<(long Start, long End, int Count)>();
 
         var regionStart = sortedRecords[0].Offset;
@@ -373,6 +396,7 @@ internal sealed class HexDataManager : IDisposable
 
         for (var i = 1; i < sortedRecords.Count; i++)
         {
+            if ((i & 1023) == 0) cancellationToken.ThrowIfCancellationRequested();
             var record = sortedRecords[i];
             var recordStart = record.Offset;
             var recordEnd = record.Offset + record.DataSize + 24;

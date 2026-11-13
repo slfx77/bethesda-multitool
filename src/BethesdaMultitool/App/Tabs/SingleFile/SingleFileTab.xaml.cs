@@ -117,6 +117,8 @@ public sealed partial class SingleFileTab : UserControl, IDisposable, IAsyncDisp
         catch (Exception exception) { (failures ??= []).Add(exception); }
         try { _searchDebounceToken?.Dispose(); }
         catch (Exception exception) { (failures ??= []).Add(exception); }
+        try { await HexViewer.DisposeAsync(); }
+        catch (Exception exception) { (failures ??= []).Add(exception); }
         try { _tasks.Dispose(); }
         catch (Exception exception) { (failures ??= []).Add(exception); }
         try { _session.Dispose(); }
@@ -138,6 +140,11 @@ public sealed partial class SingleFileTab : UserControl, IDisposable, IAsyncDisp
         DialogueAudioPanel.SetPresentationActive(ReferenceEquals(selected, DialogueViewerTab));
         _actorGallery?.SetPresentationActive(ReferenceEquals(selected, NpcBrowserTab));
         if (e.AddedItems.Count == 0 || _pipelinePhase != AnalysisPipelinePhase.Idle) return;
+
+        if (ReferenceEquals(selected, RawViewTab))
+        {
+            await HexViewer.EnsureDataLoadedAsync();
+        }
 
         if (ReferenceEquals(selected, NpcBrowserTab))
         {
@@ -814,6 +821,11 @@ public sealed partial class SingleFileTab : UserControl, IDisposable, IAsyncDisp
             Logger.Instance.Warn("[SingleFile] Actor thumbnail teardown failed: {0}", exception.Message);
         }
 
+        try { await HexViewer.DisposeAsync(); }
+        catch (Exception exception)
+        {
+            Logger.Instance.Warn("[SingleFile] Raw view teardown failed: {0}", exception.Message);
+        }
         _tasks.Dispose();
         _session.Dispose();
     }
@@ -1027,7 +1039,15 @@ public sealed partial class SingleFileTab : UserControl, IDisposable, IAsyncDisp
             // accessor and its RawView tab is hidden by policy, but HexDataManager still reached
             // new FileInfo(<directory>).Length, threw FileNotFoundException, and failed the whole
             // run with an "Analysis Failed" dialog after the records had loaded successfully.
-            if (_session.HasAccessor)
+            if (_session.HasAccessor && fileType == AnalysisFileType.EsmFile &&
+                !ReferenceEquals(selectedTabForAutoPopulate, RawViewTab))
+            {
+                // Maps/Records/Actors need no raw-region index. Offset navigation and Raw selection
+                // demand it later; memory dumps retain eager preparation for their coverage overlays.
+                HexViewer.DeferData(filePath, _analysisResult, _session.Accessor!);
+                profile?.AddStage("Hex/raw metadata deferred", TimeSpan.Zero);
+            }
+            else if (_session.HasAccessor)
             {
                 SetPipelinePhase(AnalysisPipelinePhase.LoadingMap);
                 workflowStatus?.SetStatus("Preparing raw view...");
