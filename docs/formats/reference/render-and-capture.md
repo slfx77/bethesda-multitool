@@ -425,8 +425,12 @@ the integrator's (its records `docs/complexity/fo76-cli-regex-20261112.json`,
   grid exits 1 ("missing terrain cannot be captured as a flat substitute"); another grid or cell size exits 2. The
   camera bounds take every visible native vertex (IncludeBounds: the 33 x 33 decoded view decides only the hidden
   quadrants, never an extreme; a non-finite visible height exits 1), and each cell's texture set is built on the 129
-  grid. ⚠ A cell whose BTD tile fails to decode is NOT refused: BtdHeightSource.GetExactHeights returns a grid of zeros,
-  which passes the check and draws flat at height 0 (the corrupt-BTD fallback, open).
+  grid. Since `ba8731308` the capture reads these heights strictly (LandHeightmap.GetRequiredExactHeights, served by
+  BtdHeightSource.GetRequiredExactHeights): a cell whose BTD tile could not be decoded, or whose source is disposed,
+  is refused like a missing grid (InvalidDataException, "cannot be captured as a flat substitute") instead of
+  drawing flat. ⚠ The GUI read (GetExactHeights) stays tolerant: there a failed tile is still a grid of zeros,
+  cached with its failure, so the strict read of the same cell refuses it. An authored height of zero passes both.
+  The integrator's record: docs/complexity/btd-strict-capture-review-20261113.json.
 - Camera (`67538b2d6`; both commands, every game they admit): orthographic, square, from the fixed three-quarter
   direction normalize(1, -1, 1.2), fitted to the PROJECTED extremes, in that same orientation, of what is visible
   (WorldCaptureBounds): every visible terrain vertex, the four corners of each kept water footprint (--water) and the
@@ -451,4 +455,4 @@ the integrator's (its records `docs/complexity/fo76-cli-regex-20261112.json`,
   `render world`; no Fallout 76 `render world-terrain` run is recorded. Limits: near terrain and static placed geometry
   under neutral lighting; not the game's look (material parity open); the ground contact plausible on inspection only
   (the earlier numeric alignment kept, not remeasured); not the GUI, not exports. Open: actors, water, atmosphere,
-  distant terrain and object LOD, the corrupt-BTD fallback.
+  distant terrain and object LOD.
