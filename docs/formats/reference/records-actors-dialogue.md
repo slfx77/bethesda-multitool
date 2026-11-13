@@ -120,6 +120,38 @@ dialogue speak <lip> (--speech-delay S | --master P...) [--time T,...] [--interv
 #   Fallout 3 qualified by the foundation (2026-10-29) on two native 1920 px stills of Lucas Simms (INFO 00017659,
 #   response 1) that verify the source and head binding and the requested pose; the mouth and beard, the GUI's audio
 #   synchronization and out-of-range playback are open.
+#   STOPPED speech in the dialogue audio pane (`4d91991b7`; the NativeSeekRequested it observes is new since the old
+#   Shared pin 715bdc576, in Shared bfdccce3): after the stock transport's explicit Stop (NativeStopRequested,
+#   SpeechStopped) the actor holds its authored rest pose, never the LIP sample at audio position zero
+#   (BethesdaViewerSpeechPose12.TrySample calls ActorSpeechPlayback.Reset once on entering Stop: zero weights, the bound
+#   shaped rest, the cursor reset; later stopped frames reuse it). ⚠ The delayed queue at zero is NOT rest: sampling it
+#   for a stopped line can draw a nonneutral pose. The intent is ONE ActorSpeechTransportState per audio opening
+#   (DialogueAudioControl.Match_Changed creates it, ClearEmbeddedSpeech retires it; a speaker change, a native player
+#   replacement (SpeechPlayerReplaced) and a viewer reinitialization keep it), independent of the seek position: a
+#   paused zero still samples, and an explicit seek (SpeechSeeked, Seek), even to the unchanged zero, resumes scheduled
+#   sampling at once; a duplicate seek at the same position reuses the frame. An already queued Playing cannot undo
+#   Stop: ObservePlayback counts playback as resumed only on Playing after THIS Stop has observed Paused (Stop(isPaused)
+#   arms it when the native state is already Paused); Opening, Buffering and None neither arm nor resume, and Paused
+#   alone never resumes. A native observation (the queued SpeechPlaybackStateChanged, or the audio position callback
+#   that PrepareSpeechAsync attaches, on each render-clock read) changes the state only with the Revision captured
+#   before the native state is read (Stop, Seek, a resume and Retire each advance it), and a queued Playing that the
+#   current session no longer reports is dropped at delivery. Retire is for good: later Stop, Seek and observations are
+#   refused, and TrySample detaches and samples nothing. Default-suite synthetic tests: ActorSpeechTransportStateTests
+#   StopRejectsOldPlayingUntilThisStopHasObservedPause (a queued pre-Stop observation, Playing before Paused, Paused
+#   alone), OpeningOrBufferingDoesNotAcknowledgeStopPause, OldResumeObservationCannotUndoASecondStop (the revision),
+#   ExplicitSeekResumesWithoutAPlaybackStateTransition and
+#   RetiredOpeningRefusesStopSeekAndQueuedPlaybackWhileReplacementIsIndependent; BethesdaViewerSpeechPose12Tests
+#   ExplicitStopRestDiffersFromPausedZeroSeekAndResumeAtTheSamePosition (rest against the delayed zero sample, a seek at
+#   zero, a duplicate seek, a resume) and StopBeforeNativeAttachmentSurvivesReinitializationAndRetirementCannotRevive.
+#   Committed by the foundation (2026-11-13) with a scoped review
+#   (docs/complexity/actor-speech-stop-callable-review-20261113.json) after 55 focused cases (one run that also held two
+#   terrain classes) and the portable and Windows Full builds passed; the actual native transport transitions were not
+#   exercised and no GUI run is claimed: GUI acceptance of Stop, pause, a same-zero pointer or key seek, Play and
+#   resume, source replacement, native recovery and reinitialization and shutdown is open. Open too, by the record:
+#   native callbacks report the current state, not the transition, so a rapid Stop then Play whose Paused is never
+#   observed may keep the rest pose (no timing rule makes up a Play); the seek notification is gesture intent, not a
+#   receipt that the native seek succeeded; a UI Automation same-value set with no ValueChanged and no pointer or key
+#   gesture is not seen.
 ```
 
 ## Notes that followed `lip inspect` in the command list
