@@ -56,8 +56,30 @@ here, and CLAUDE.md gets only their name.
     (SF-VS-STANDARD: Read in 0x806).
   - **Absent textures (SF-E3: Read).** The CPU binds a generated constant, never heap index 0: an absent color on a
     layer with a texture set is black (without one, white); an absent mask is white (the document's section 12).
-  - **Space (SF-E3: Read; Measured; loaded view Inferred).** The game mixes linear color if a loaded DDS is viewed in
-    its own format (Inferred): its color constants and 12,321 of 12,581 color files are sRGB, its tints linear.
+  - **Space (SF-E3: Read; Measured; the view SF-TINT-DETAIL: Read, Emulated).** A material texture is a TYPELESS
+    resource viewed in the file's own format (DXGI 29, 72, 78 and 99 keep their sRGB view; 28, 71, 77 and 98 their UNORM
+    one): an sRGB color file samples linear light, so the game mixes linear color with linear tints; its color constants
+    and 12,321 of 12,581 color files are sRGB. The strip to UNORM runs only under a request flag that material slots
+    never set; a request that carries an existing resource takes that resource's view (Open). ⚠ BMT maps each sRGB BC
+    format to its UNORM partner's payload and every payload to a UNORM format (DdsGpuTexturePayloadParser,
+    GpuTextureFormatHelpers12.ToDxgiFormat): it samples stored values, and only its layer stack decodes them (after
+    filtering).
+  - **Constant tint (SF-TINT-DETAIL: Read; the pow Emulated; the document's section 19).** The tint word (CME +140 + 4k)
+    is round_even(255 x clamp(exact sRGB decode(clamp(c)))) per RGB (the game's pow exact on the retail data; MXCSR
+    Assumed), alpha round_even(255 x clamp(a)), B in byte 0. The single-layer programs (0x04000806, 0x20000807) give
+    albedo = Multiply or Lerp (layer +28 bit 0; an absent mode is Lerp) of the texel as viewed (LINEAR if sRGB) with the
+    word / 255, or with the polynomial decode of COLOR.rgb and raw COLOR.a under +136 bit 0, times the instance color
+    and a factor, with no encode. ⚠ BMT's single-layer paths (the constant Multiply stream, tags -2, -3, -5 and -6)
+    compute in stored values: darker than the game on 5,397 of the 5,872 tinted single-layer materials (median 30 steps
+    of albedo at mid-gray). Only the stack path (EncodeConstantTint) equals the game's formula.
+  - ⚠ **Detail mask (SF-TINT-DETAIL: Read in 0x806 and 0x807; counts Measured).** Active when a blender of the root sets
+    ParamBool 7 (CME +32 = 1): one plain Sample (s14, implicit mip) of the root's DetailBlendMask (+36) in its own view,
+    on its own stream's pair (+48 nonzero, channel Two, takes TEXCOORD0.zw), through binary16 scale and offset (+40,
+    +44); flags 3 multiply COLOR.rgba by the detail RGBA, flag 2 alone multiplies m by its red; with no path, a UNORM
+    constant of the Replacement color (byte / 255, no decode); inactive, (1, 1, 1, 1). The single-layer programs never
+    sample it. 499 blenders on 435 roots: 365 with a path, 70 without, 56 of them authoring no Replacement (their
+    constant, the code root's, is Open). ⚠ BMT draws no detail mask (435 roots): its stack passes (1, 1, 1, 1); the neon
+    cap's game weight at paint 112 averages 0.70, BMT's is 1.0.
   - **Count (SF-E4: Read).** For category 6 the game draws min(L, B + 1, 4) layers (CME +0x6C; the loop takes at most
     5): L counts the LayerID slots 0..4 whose layer has a nonzero MaterialID, nothing else tested; B the nonempty
     BlenderID slots 0..3. BMT's DrawnCount is not this count (the document's section 13).
