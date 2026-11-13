@@ -1,7 +1,10 @@
+using System.Buffers;
 using System.Collections.Concurrent;
+using System.Text;
 using System.Security.Cryptography;
 using BethesdaMultitool.Core.Assets;
 using BethesdaMultitool.Core.Formats.Bsa.Ba2;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc;
 using BethesdaMultitool.Core.Vfs;
 
 namespace BethesdaMultitool.Core.Formats.Esm.Plugin.AssetPacking;
@@ -51,6 +54,27 @@ internal sealed class MeshArchiveSet : IDisposable
     private readonly DataFolderResolver _resolver;
     private readonly AssetSelectionSession _selection;
 
+    // BMT's guard 2 for Fallout 4 precombined art (FO4-HIDE-ABSENT rule row 10), not an engine rule: a names-only
+    // index over the mesh archives BsaDiscovery finds in the mounts' directories that this set does not mount. Built
+    // at most once, on the first ExistsOutsideMounts or UnmountedDiscoveredArchiveCount; null when there are none.
+    private readonly Lazy<DataFolderIndex?> _unmountedIndex;
+
+    // The mounts' directories that no loose-directory mount covers, where a loose file is outside the mounts. Pure
+    // string work over the plan, so it is computed in the constructor; the files themselves are checked live.
+    private readonly IReadOnlyList<string> _unmountedLooseRoots;
+
+    // How many discovered mesh archives the lazy index covers; written once by its factory.
+    private int _unmountedArchiveCount;
+
+    // A tolerant discovery/index miss is not proof of absence when any sibling source could not be checked.
+    private bool _unmountedDiscoveryIncomplete;
+
+    // Review S7: the lazy factory publishes the index it built here under the gate, or disposes it itself when the set
+    // was disposed first, so an index built during or after Dispose keeps no shared-registry lease.
+    private readonly Lock _unmountedGate = new();
+    private DataFolderIndex? _builtUnmountedIndex;
+    private bool _disposed;
+
     private MeshArchiveSet(
         IReadOnlyList<string> archivePaths, bool enableFuzzy, bool includeLooseFiles,
         IReadOnlyDictionary<string, string>? pathRenames = null, AssetSourcePlan? plan = null,
@@ -64,6 +88,8 @@ internal sealed class MeshArchiveSet : IDisposable
                 .Select(p => new AssetMount(p, AssetMountKind.LooseDirectory, "explicit-loose")) : [])
             .Concat(archivePaths.Select(p => new AssetMount(p, AssetMountKind.Archive, "explicit"))));
         _selection = new AssetSelectionSession(plan, clock ?? TimeProvider.System);
+        _unmountedLooseRoots = UnmountedLooseRoots(plan);
+        _unmountedIndex = new Lazy<DataFolderIndex?>(BuildUnmountedIndex, LazyThreadSafetyMode.ExecutionAndPublication);
         _emptyBaseline = DataFolderIndex.FromArchivePaths([]);
         // Shared handles: the 3D viewer, NPC browser, and headless profiler open overlapping
         // archive sets in one process — the registry dedups the parse + memory map per archive.
@@ -126,6 +152,15 @@ internal sealed class MeshArchiveSet : IDisposable
         _selection.Dispose();
         _index.Dispose();
         _emptyBaseline.Dispose();
+        DataFolderIndex? built;
+        lock (_unmountedGate)
+        {
+            _disposed = true;
+            built = _builtUnmountedIndex;
+            _builtUnmountedIndex = null;
+        }
+
+        built?.Dispose();
     }
 
     /// <summary>Exact-only resolution (no fuzzy, no loose files) — the historical default.</summary>
@@ -316,6 +351,332 @@ internal sealed class MeshArchiveSet : IDisposable
     {
         var resolved = ResolveSelectedPath(Normalize(virtualPath), AssetProbeFreshness.Recent);
         return _selection.Probe(resolved, AssetProbeFreshness.Recent).Status == AssetSelectionStatus.Selected;
+    }
+
+    /// <summary>
+    ///     Whether the same recent probe as <see cref="ContainsRecent" /> answers
+    ///     <see cref="AssetSelectionStatus.Ambiguous" /> (two entries of the path in one mount) or
+    ///     <see cref="AssetSelectionStatus.Unavailable" /> (a mount whose check or read failed, so whether it holds the
+    ///     path is not known): the path is not known to be absent from the declared mounts although no entry is selected.
+    ///     Reads no bytes and records no observation. Fallout 4 precombined art asks it only for a key
+    ///     <see cref="ContainsRecent" /> answered false (FO4-HIDE-ABSENT review B1, BMT's guard 2): the game's index
+    ///     lookup may find such an entry and draw it, BMT cannot select one, so its references keep drawing one by one.
+    /// </summary>
+    /// <param name="virtualPath">The data-relative path, either separator, any case.</param>
+    /// <returns>True when the recent probe is ambiguous or unavailable.</returns>
+    internal bool IsUnselectableRecent(string virtualPath)
+    {
+        var resolved = ResolveSelectedPath(Normalize(virtualPath), AssetProbeFreshness.Recent);
+        return _selection.Probe(resolved, AssetProbeFreshness.Recent).Status is
+            AssetSelectionStatus.Ambiguous or AssetSelectionStatus.Unavailable;
+    }
+
+    /// <summary>
+    ///     Whether a path exists beside the mounts, or cannot safely be proved absent there. The one-time archive
+    ///     snapshot checks unmounted sibling archives strictly before using the tolerant resolver index; an unreadable
+    ///     directory, archive or name table keeps per-reference drawing. Readable nonmesh archives do not block absence.
+    ///     Loose-file metadata is checked live, distinguishing missing files from access or I/O failures. No model bytes
+    ///     are read. After disposal this method throws and builds nothing.
+    /// </summary>
+    /// <param name="virtualPath">The data-relative path, either separator, any case.</param>
+    /// <returns>True when an unmounted source contains the path or its absence cannot be established.</returns>
+    internal bool ExistsOutsideMounts(string virtualPath)
+    {
+        ArgumentNullException.ThrowIfNull(virtualPath);
+        ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed), this);
+        var normalized = Normalize(virtualPath);
+        var index = _unmountedIndex.Value;
+        ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed), this);
+        if (Volatile.Read(ref _unmountedDiscoveryIncomplete) ||
+            (index is not null && index.TryResolveExact(normalized, out _)))
+        {
+            return true;
+        }
+
+        if (_unmountedLooseRoots.Count == 0 || normalized.Length == 0 ||
+            normalized.Split('\\').Contains(".."))
+        {
+            return false;
+        }
+
+        var relative = normalized.Replace('\\', Path.DirectorySeparatorChar);
+        foreach (var root in _unmountedLooseRoots)
+        {
+            try
+            {
+                if (LooseFileExistsStrict(root, relative))
+                {
+                    return true;
+                }
+            }
+            catch (Exception missing) when (missing is FileNotFoundException or DirectoryNotFoundException)
+            {
+                // An ordinary missing loose path is evidence of absence.
+            }
+            catch (Exception failure) when (failure is IOException or UnauthorizedAccessException or
+                                           System.Security.SecurityException or ArgumentException or NotSupportedException)
+            {
+                return true; // Access failures and invalid paths cannot prove the model absent.
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>Resolves engine casing without swallowing access failures as HostPath's tolerant helpers do.</summary>
+    private static bool LooseFileExistsStrict(string root, string relative)
+    {
+        var path = Path.Join(root, relative);
+        if (!OperatingSystem.IsWindows())
+        {
+            path = root;
+            foreach (var segment in relative.Split(Path.DirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries))
+            {
+                var matches = Directory.EnumerateFileSystemEntries(path)
+                    .Where(candidate => Path.GetFileName(candidate).Equals(segment, StringComparison.OrdinalIgnoreCase))
+                    .Take(2).ToArray();
+                if (matches.Length == 0)
+                {
+                    return false;
+                }
+                if (matches.Length > 1)
+                {
+                    return true; // Case-ambiguous source paths cannot establish absence.
+                }
+                path = matches[0];
+            }
+        }
+        return (File.GetAttributes(path) & FileAttributes.Directory) == 0;
+    }
+
+    /// <summary>
+    ///     How many mesh archives discovery found in the mounts' directories that this set does not mount (see
+    ///     <see cref="ExistsOutsideMounts" />). Forces the one-time discovery; for tests and the log.
+    /// </summary>
+    internal int UnmountedDiscoveredArchiveCount
+    {
+        get
+        {
+            _ = _unmountedIndex.Value;
+            return Volatile.Read(ref _unmountedArchiveCount);
+        }
+    }
+
+    /// <summary>
+    ///     The directories of a plan's mounts, in mount order: the directory of each archive mount and each
+    ///     loose-directory mount itself (a loose mount is the Data folder), each once, ordinal-ignore-case, without a
+    ///     trailing separator. The <c>.csg</c> files are looked for here (<c>CombinedArtSource.GeometryDirectories</c>)
+    ///     and so are the unmounted sources of <see cref="ExistsOutsideMounts" />.
+    /// </summary>
+    /// <param name="plan">The mesh sources' plan.</param>
+    /// <returns>The directories.</returns>
+    internal static IReadOnlyList<string> MountDirectories(AssetSourcePlan plan)
+    {
+        ArgumentNullException.ThrowIfNull(plan);
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var directories = new List<string>();
+        foreach (var mount in plan.Mounts)
+        {
+            var directory = mount.Kind == AssetMountKind.LooseDirectory ? mount.Path : Path.GetDirectoryName(mount.Path);
+            if (string.IsNullOrEmpty(directory))
+            {
+                continue;
+            }
+
+            directory = Path.TrimEndingDirectorySeparator(directory);
+            if (seen.Add(directory))
+            {
+                directories.Add(directory);
+            }
+        }
+
+        return directories;
+    }
+
+    /// <summary>The mount directories that are not themselves a loose-directory mount of the plan.</summary>
+    private static IReadOnlyList<string> UnmountedLooseRoots(AssetSourcePlan plan)
+    {
+        var looseMounts = new HashSet<string>(
+            plan.Mounts.Where(static m => m.Kind == AssetMountKind.LooseDirectory)
+                .Select(static m => Path.TrimEndingDirectorySeparator(m.Path)),
+            StringComparer.OrdinalIgnoreCase);
+        return [.. MountDirectories(plan).Where(directory => !looseMounts.Contains(directory))];
+    }
+
+    /// <summary>
+    ///     Takes a names-only snapshot of unmounted mesh sources. Strict enumeration and archive checks retain unknown
+    ///     sources that discovery or DataFolderIndex intentionally skip. BSA validation leases remain held until the
+    ///     index acquires its own leases; BA2 names are streamed before checking every expected mesh in the final index.
+    /// </summary>
+    private DataFolderIndex? BuildUnmountedIndex()
+    {
+        ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed), this);
+        var mounted = new HashSet<string>(ArchivePaths.Select(Path.GetFullPath), StringComparer.OrdinalIgnoreCase);
+        var candidates = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var incomplete = false;
+        foreach (var directory in MountDirectories(_selection.Plan))
+        {
+            try
+            {
+                // Discovery may omit a corrupt header or an unreadable name table; enumerate independently too.
+                foreach (var path in Directory.EnumerateFiles(directory, "*", SearchOption.TopDirectoryOnly))
+                {
+                    var extension = Path.GetExtension(path);
+                    if (extension.Equals(".ba2", StringComparison.OrdinalIgnoreCase) ||
+                        extension.Equals(".bsa", StringComparison.OrdinalIgnoreCase))
+                    {
+                        candidates.Add(Path.GetFullPath(path));
+                    }
+                }
+                foreach (var path in BsaDiscovery.DiscoverInDirectory(directory).MeshesBsaPaths)
+                {
+                    candidates.Add(Path.GetFullPath(path));
+                }
+            }
+            catch (Exception failure) when (failure is IOException or UnauthorizedAccessException or
+                                           System.Security.SecurityException)
+            {
+                incomplete = true;
+            }
+        }
+
+        candidates.ExceptWith(mounted);
+        var unmounted = new List<string>();
+        var expectedMeshPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var leases = new List<IDisposable>();
+        DataFolderIndex? index = null;
+        try
+        {
+            foreach (var archive in candidates)
+            {
+                try
+                {
+                    if (ReadBa2MeshNames(archive, expectedMeshPaths) is { } hasBa2Meshes)
+                    {
+                        if (hasBa2Meshes)
+                        {
+                            unmounted.Add(archive);
+                        }
+                        continue;
+                    }
+
+                    var lease = ArchiveHandleRegistry.Shared.Acquire(archive);
+                    leases.Add(lease);
+                    var reader = lease.Reader;
+                    if (reader.Bsa is { } bsa && bsa.AllFiles.Any(static file =>
+                            file.Name is null || file.Folder is null || file.Folder.Name is null))
+                    {
+                        incomplete = true;
+                    }
+
+                    var hasMeshes = false;
+                    foreach (var name in reader.EnumerateFilePaths())
+                    {
+                        var normalized = Normalize(name);
+                        if (normalized.StartsWith("meshes\\", StringComparison.OrdinalIgnoreCase))
+                        {
+                            hasMeshes = true;
+                            if (AssetPathRules.IsIndexableAsset(Path.GetExtension(normalized)))
+                            {
+                                expectedMeshPaths.Add(normalized);
+                            }
+                        }
+                    }
+                    if (hasMeshes)
+                    {
+                        unmounted.Add(archive);
+                    }
+                }
+                catch (Exception failure) when (failure is IOException or InvalidDataException or
+                                               UnauthorizedAccessException or NotSupportedException or
+                                               OverflowException or ArgumentException or System.Security.SecurityException)
+                {
+                    incomplete = true;
+                }
+            }
+
+            if (unmounted.Count > 0)
+            {
+                var built = DataFolderIndex.FromArchivePaths(unmounted, false, ArchiveHandleRegistry.Shared);
+                index = built;
+                // Tolerant indexing can refuse an archive or a truncated entry even after its names were readable.
+                incomplete |= expectedMeshPaths.Any(path => !built.TryResolveExact(path, out _));
+            }
+            Volatile.Write(ref _unmountedArchiveCount, unmounted.Count);
+            Volatile.Write(ref _unmountedDiscoveryIncomplete, incomplete);
+            lock (_unmountedGate)
+            {
+                ObjectDisposedException.ThrowIf(_disposed, this);
+                _builtUnmountedIndex = index;
+                var result = index;
+                index = null;
+                return result;
+            }
+        }
+        finally
+        {
+            index?.Dispose();
+            foreach (var lease in leases)
+            {
+                lease.Dispose();
+            }
+        }
+    }
+
+    /// <summary>
+    ///     Streams BA2 names strictly without materializing sound/voice record graphs. Texture archives cannot contain
+    ///     merged models. Returns null for non-BA2 paths, which are checked through the existing shared archive reader.
+    /// </summary>
+    private static bool? ReadBa2MeshNames(string archive, HashSet<string> expectedMeshPaths)
+    {
+        if (!Path.GetExtension(archive).Equals(".ba2", StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
+        using var stream = File.OpenRead(archive);
+        using var reader = new BinaryReader(stream);
+        var header = Ba2Header.Read(reader);
+        if (header.Type is Ba2HeaderType.Texture or Ba2HeaderType.Gnmf || header.FileCount == 0)
+        {
+            return false;
+        }
+        if (!header.HasNameTable || header.NameTableOffset > (ulong)stream.Length ||
+            checked((ulong)stream.Position + header.FileCount * 36UL) > header.NameTableOffset)
+        {
+            throw new InvalidDataException("An unmounted general archive has no complete named record table.");
+        }
+
+        stream.Position = checked((long)header.NameTableOffset);
+        var buffer = ArrayPool<byte>.Shared.Rent(ushort.MaxValue);
+        var hasMeshes = false;
+        try
+        {
+            for (uint i = 0; i < header.FileCount; i++)
+            {
+                var length = reader.ReadUInt16();
+                if (length == 0)
+                {
+                    throw new InvalidDataException("An unmounted archive contains an unnamed entry.");
+                }
+                var bytes = buffer.AsSpan(0, length);
+                stream.ReadExactly(bytes);
+                var path = Normalize(Encoding.UTF8.GetString(bytes));
+                if (path.StartsWith("meshes\\", StringComparison.OrdinalIgnoreCase))
+                {
+                    hasMeshes = true;
+                    if (AssetPathRules.IsIndexableAsset(Path.GetExtension(path)))
+                    {
+                        expectedMeshPaths.Add(path);
+                    }
+                }
+            }
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(buffer);
+        }
+        return hasMeshes;
     }
 
     internal MeshArchiveLookupMetadata GetLookupMetadata(string virtualPath)

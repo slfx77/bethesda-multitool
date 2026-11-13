@@ -1,5 +1,6 @@
 using System.Numerics;
 using System.Runtime.CompilerServices;
+using BethesdaMultitool.Core.Diagnostics;
 using BethesdaMultitool.Core.Formats.Esm.Models;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.Item;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.Misc;
@@ -19,8 +20,10 @@ namespace BethesdaMultitool.Tests.Core.WorldData;
 ///     supplies a fake <see cref="ICombinedArtSource" /> (a set of model paths and a flag for the geometry files), so the
 ///     art gate is an input of each case. Every reference's OBND is (-60, -80, 0) to (60, 80, 0) with no rotation and
 ///     scale 1, so <see cref="RenderableReference.TryBuild" /> gives a sphere of radius exactly 100 about the
-///     reference's position (|(60, 80, 0)| = 100, above the 64 floor), and every box below is exact in float.
+///     reference's position (|(60, 80, 0)| = 100, above the 64 floor), and every box below is exact in float. In the
+///     Logger collection for <see cref="Log_EachLineOncePerArtSource" /> (the logger's level is process-wide).
 /// </summary>
+[Collection("Logger")]
 public sealed class Fallout4CombinedObjectPolicyTests
 {
     private const uint CellFormId = 0x0000E095;
@@ -127,39 +130,292 @@ public sealed class Fallout4CombinedObjectPolicyTests
         Assert.Single(complete, r => r.IsCombinedArt);
     }
 
-    // ---- test 36 ----
+    // ---- FO4-HIDE-ABSENT tests 1 to 5: absent and unmounted merged models ----
 
+    private const uint GateR1 = 0x0001E001;
+    private const uint GateR2 = 0x0001E002;
+    private const uint GateR3 = 0x0001E003;
+    private const uint GateUnlistedKey = 0x80009999;
+
+    private static readonly string KeyAPath = PrecombinedMeshPath.For(CellFormId, KeyA, PrecombinedMeshPath.BaseMaster);
+    private static readonly string KeyBPath = PrecombinedMeshPath.For(CellFormId, KeyB, PrecombinedMeshPath.BaseMaster);
+
+    /// <summary>
+    ///     Test 1: KeyA's model is mounted and KeyB's exists nowhere. As in the engine (an absent _OC.NIF draws nothing,
+    ///     X2 to X4) every listed reference hides: r1 under the drawn key, r2 under the absent key, r3 under a key the
+    ///     list lacks; only KeyA's merged model is added. Near misses: the old R6b kept r2 (referencesKeptPerReference 1,
+    ///     referencesHiddenWithoutArt 1); "hide only references whose own key is drawn" keeps r2 and r3.
+    /// </summary>
     [Fact]
-    public void Gate_AKeyWithoutModelKeepsItsReferences()
+    public void Gate_AnAbsentKeyHidesItsReferences()
     {
-        const uint r1 = 0x0001E001, r2 = 0x0001E002, r3 = 0x0001E003;
-        const uint unlistedKey = 0x80009999;
-        var cell = Cell([KeyA, KeyB], [(r1, KeyA), (r2, KeyB), (r3, unlistedKey)],
-            Refr(r1, 0, 0, 0), Refr(r2, 500, 0, 0), Refr(r3, 1000, 0, 0));
-        var keyAPath = PrecombinedMeshPath.For(CellFormId, KeyA, PrecombinedMeshPath.BaseMaster);
+        var cell = GateCell();
+        var art = new FakeArtSource(true, KeyAPath);
         var counters = new CombinedArtCounters();
 
-        var bake = Fallout4CombinedObjectPolicy.BeginCell(cell, null, new FakeArtSource(true, keyAPath), counters);
+        var bake = Fallout4CombinedObjectPolicy.BeginCell(cell, null, art, counters);
+
+        Assert.NotNull(bake);
+        Assert.True(bake.Hides(cell.PlacedObjects[0])); // r1: its key is drawn
+        Assert.True(bake.Hides(cell.PlacedObjects[1])); // r2: its key is listed and absent
+        Assert.True(bake.Hides(cell.PlacedObjects[2])); // r3: its key is not in the list
+        var renderables = new List<RenderableReference>();
+        bake.AppendRenderables(CellSize, renderables);
+        Assert.Equal(KeyAPath, Assert.Single(renderables).ModelPath);
+        AssertCounters(counters, cellsWithoutArtSource: 0, cellsWithoutDrawnKey: 0, keysWithoutModel: 1,
+            referencesKeptPerReference: 0, referencesHiddenWithoutArt: 2);
+        AssertGuardCounters(counters, keysInUnmountedSource: 0, cellsKeptForUnmountedArt: 0);
+        // Guard 2 is asked only for the key that missed the mounted sources, once.
+        Assert.Equal([KeyBPath], art.UnmountedProbes);
+        Assert.Equal([KeyAPath, KeyBPath], art.Probes);
+        Assert.Contains(GateR2, cell.CombinedReferenceFormIds!);
+        Assert.DoesNotContain(GateUnlistedKey, cell.CombinedMeshKeys!);
+    }
+
+    /// <summary>
+    ///     Test 2: KeyB's model is in a source BMT did not mount (guard 2): r2 keeps its own 3D, r1 and r3 hide as in
+    ///     test 1. Near miss: the reviewed folder guard (G1) passes the folder test here (KeyA's model is mounted in the
+    ///     same folder) and hides r2 with nothing drawn for it.
+    /// </summary>
+    [Fact]
+    public void Gate_AnUnmountedKeyKeepsItsReferences()
+    {
+        var cell = GateCell();
+        var art = new FakeArtSource(true, KeyAPath) { Unmounted = { KeyBPath } };
+        var counters = new CombinedArtCounters();
+
+        var bake = Fallout4CombinedObjectPolicy.BeginCell(cell, null, art, counters);
 
         Assert.NotNull(bake);
         Assert.True(bake.Hides(cell.PlacedObjects[0]));  // r1: its key is drawn
-        Assert.False(bake.Hides(cell.PlacedObjects[1])); // r2: its key is listed and not drawn: a reference again
-        Assert.True(bake.Hides(cell.PlacedObjects[2]));  // r3: 3(b), its key is not listed and the cell draws a key
+        Assert.False(bake.Hides(cell.PlacedObjects[1])); // r2: its key is in an unmounted source
+        Assert.True(bake.Hides(cell.PlacedObjects[2]));  // r3: its key is not in the list
         var renderables = new List<RenderableReference>();
         bake.AppendRenderables(CellSize, renderables);
-        Assert.Equal(keyAPath, Assert.Single(renderables).ModelPath);
+        Assert.Equal(KeyAPath, Assert.Single(renderables).ModelPath);
         AssertCounters(counters, cellsWithoutArtSource: 0, cellsWithoutDrawnKey: 0, keysWithoutModel: 1,
             referencesKeptPerReference: 1, referencesHiddenWithoutArt: 1);
-        // Near misses: "hide every listed reference" hides r2 with nothing drawn for it; "hide only references whose
-        // own key is drawn" keeps r3, which the game hides (H1 tests the reference alone).
-        Assert.Contains(r2, cell.CombinedReferenceFormIds!);
-        Assert.DoesNotContain(unlistedKey, cell.CombinedMeshKeys!);
+        AssertGuardCounters(counters, keysInUnmountedSource: 1, cellsKeptForUnmountedArt: 0);
+        Assert.Equal([KeyBPath], art.UnmountedProbes);
+    }
 
-        // Neither model resolves: the cell draws no key, so every reference stays and nothing is added.
-        var none = new CombinedArtCounters();
-        Assert.Null(Fallout4CombinedObjectPolicy.BeginCell(cell, null, new FakeArtSource(true), none));
-        AssertCounters(none, cellsWithoutArtSource: 0, cellsWithoutDrawnKey: 1, keysWithoutModel: 2,
+    /// <summary>
+    ///     Test 3: neither model exists anywhere (the 18 cells of the FO4-HIDE-ABSENT recount). The cell still gets a
+    ///     bake: its three references hide and nothing is drawn for them; the framing still sees their three centers.
+    ///     With Merged models off the same cell draws all three and the policy is never asked. Near miss: the old R6b
+    ///     returned null here and the list held the three references.
+    /// </summary>
+    [Fact]
+    public void Gate_NoModelAnywhereHidesTheCell()
+    {
+        var cell = GateCell();
+        var art = new FakeArtSource(true);
+        var counters = new CombinedArtCounters();
+
+        var bake = Fallout4CombinedObjectPolicy.BeginCell(cell, null, art, counters);
+
+        Assert.NotNull(bake);
+        Assert.Empty(bake.DrawnModelPaths);
+        foreach (var placement in cell.PlacedObjects)
+        {
+            Assert.True(bake.Hides(placement));
+        }
+
+        var renderables = new List<RenderableReference>();
+        bake.AppendRenderables(CellSize, renderables);
+        Assert.Empty(renderables);
+        AssertCounters(counters, cellsWithoutArtSource: 0, cellsWithoutDrawnKey: 1, keysWithoutModel: 2,
+            referencesKeptPerReference: 0, referencesHiddenWithoutArt: 3);
+        AssertGuardCounters(counters, keysInUnmountedSource: 0, cellsKeptForUnmountedArt: 0);
+        Assert.Equal([KeyAPath, KeyBPath], art.UnmountedProbes);
+
+        // Through a cache with the art published: no reference and no merged model in the list; the framing keeps
+        // the three hidden centers.
+        var cache = Fallout4Cache(null);
+        cache.SetCombinedArt(new FakeArtSource(true));
+        var list = cache.GetPlacementList(cell);
+        Assert.Empty(list);
+        Assert.DoesNotContain(list, r => r.FormId is GateR1 or GateR2 or GateR3);
+        Assert.DoesNotContain(list, r => r.IsCombinedArt);
+        var centers = new List<Vector3>();
+        cache.CollectFramingCenters(cell, centers);
+        Assert.Equal([new Vector3(0, 0, 0), new Vector3(500, 0, 0), new Vector3(1000, 0, 0)], SortCenters(centers));
+
+        // Merged models off on the same cell: three references, no probe, no counter.
+        var off = Fallout4Cache(null);
+        off.UseCombinedObjects = false;
+        var offArt = new FakeArtSource(true);
+        off.SetCombinedArt(offArt);
+        var offList = off.GetPlacementList(cell);
+        Assert.Equal([GateR1, GateR2, GateR3], offList.Select(r => r.FormId).Order().ToArray());
+        Assert.Empty(offArt.Probes);
+        Assert.Empty(offArt.UnmountedProbes);
+        AssertCounters(off.CombinedArtCounters, 0, 0, 0, 0, 0);
+        AssertGuardCounters(off.CombinedArtCounters, 0, 0);
+    }
+
+    /// <summary>
+    ///     Test 4: (a) no key is drawn and KeyA's model is in an unmounted source, while another cell's model is mounted
+    ///     in the same folder: the cell bakes per reference entirely (guard 2). Near miss: the folder guard (G1) passes
+    ///     its folder test here and hides all three. (b) a cell DLCCoast.esm defines, whose only key exists nowhere:
+    ///     its reference hides. Near miss: G1 keeps it (no model is mounted in PreCombined\DLCCoast.esm), which the
+    ///     game does not.
+    /// </summary>
+    [Fact]
+    public void Gate_UnmountedArtKeepsTheCell()
+    {
+        // (a)
+        var cell = GateCell();
+        var otherCellPath = PrecombinedMeshPath.For(0x0000E096, KeyA, PrecombinedMeshPath.BaseMaster);
+        Assert.Equal(Path.GetDirectoryName(KeyAPath), Path.GetDirectoryName(otherCellPath));
+        var counters = new CombinedArtCounters();
+
+        Assert.Null(Fallout4CombinedObjectPolicy.BeginCell(cell, null, UnmountedArt(), counters));
+        AssertCounters(counters, cellsWithoutArtSource: 0, cellsWithoutDrawnKey: 0, keysWithoutModel: 2,
             referencesKeptPerReference: 0, referencesHiddenWithoutArt: 0);
+        AssertGuardCounters(counters, keysInUnmountedSource: 1, cellsKeptForUnmountedArt: 1);
+        // Review S2: the cell is kept whole, so its absent KeyB did not claim the Info line ("its listed references are
+        // hidden"), while the unmounted KeyA claimed the Warn line. Near miss: claiming Info before the guard 2 return
+        // leaves the Info flag taken here.
+        Assert.False(counters.TryClaimUnmountedLog());
+        Assert.True(counters.TryClaimUnresolvedKeyLog());
+
+        var cache = Fallout4Cache(null);
+        cache.SetCombinedArt(UnmountedArt());
+        var list = cache.GetPlacementList(cell);
+        Assert.Equal(PerReferenceList(cell), list);
+        Assert.Equal(3, list.Length);
+        Assert.DoesNotContain(list, r => r.IsCombinedArt);
+
+        // (b)
+        const uint dlcCellId = 0x01000801, dlcRef = 0x01000A01;
+        var dlcCell = new CellRecord
+        {
+            FormId = dlcCellId,
+            Flags = 0x01,
+            PlacedObjects = [Refr(dlcRef, 10, 20, 30)],
+            CombinedMeshKeys = [0],
+            CombinedReferenceFormIds = [dlcRef],
+            CombinedReferenceMeshKeys = [0],
+            CombinedObjectDefiningPlugin = "DLCCoast.esm"
+        };
+        var dlcArt = new FakeArtSource(true);
+        var dlcCounters = new CombinedArtCounters();
+
+        var dlcBake = Fallout4CombinedObjectPolicy.BeginCell(dlcCell, null, dlcArt, dlcCounters);
+
+        Assert.NotNull(dlcBake);
+        Assert.True(dlcBake.Hides(dlcCell.PlacedObjects[0]));
+        AssertCounters(dlcCounters, cellsWithoutArtSource: 0, cellsWithoutDrawnKey: 1, keysWithoutModel: 1,
+            referencesKeptPerReference: 0, referencesHiddenWithoutArt: 1);
+        AssertGuardCounters(dlcCounters, keysInUnmountedSource: 0, cellsKeptForUnmountedArt: 0);
+        Assert.StartsWith(@"PreCombined\DLCCoast.esm\", Assert.Single(dlcArt.Probes), StringComparison.Ordinal);
+
+        FakeArtSource UnmountedArt()
+        {
+            return new FakeArtSource(true, otherCellPath) { Unmounted = { KeyAPath } };
+        }
+    }
+
+    /// <summary>
+    ///     Test 5: test 27's cell with its only key absent everywhere. The R6 exemptions still hold: the actor, the WEAP
+    ///     reference and the carryable LIGH keep their own 3D, and the unlisted STAT draws; the STAT, SCOL and fixed LIGH
+    ///     hide with nothing drawn for them. Near miss: "hide every listed reference" also hides WeaponRef and
+    ///     CarryableLightRef.
+    /// </summary>
+    [Fact]
+    public void Gate_AbsentCellKeepsActorsAndItems()
+    {
+        var (cell, records) = ExemptionCell();
+        var itemBases = Fallout4CombinedObjectPolicy.BuildItemBaseIndex(records);
+        var counters = new CombinedArtCounters();
+
+        var bake = Fallout4CombinedObjectPolicy.BeginCell(cell, itemBases, new FakeArtSource(true), counters);
+
+        Assert.NotNull(bake);
+        var hidden = cell.PlacedObjects.Where(bake.Hides).Select(p => p.FormId).Order().ToArray();
+        Assert.Equal([StatRef, ScolRef, FixedLightRef], hidden);
+        AssertCounters(counters, cellsWithoutArtSource: 0, cellsWithoutDrawnKey: 1, keysWithoutModel: 1,
+            referencesKeptPerReference: 0, referencesHiddenWithoutArt: 3);
+
+        var cache = Fallout4Cache(itemBases);
+        cache.SetCombinedArt(new FakeArtSource(true));
+        var list = cache.GetPlacementList(cell);
+        Assert.Equal([WeaponRef, CarryableLightRef, UnlistedStatRef],
+            list.Where(r => !r.IsCombinedArt).Select(r => r.FormId).Order().ToArray());
+        Assert.DoesNotContain(list, r => r.IsCombinedArt);
+        AssertCounters(cache.CombinedArtCounters, 0, 1, 1, 0, 3);
+    }
+
+    /// <summary>
+    ///     Contract (6), review S3: the two log lines through the logger's per-flow test writer, their levels and wording,
+    ///     each once per art source, and the reset of both flags. Test 4 (a)'s cell (KeyA unmounted, KeyB absent, no key
+    ///     drawn) writes the Warn line for KeyA and no Info line (guard 2 keeps the cell, review S2); a second bake of it
+    ///     writes nothing. Test 1's cell (KeyA drawn, KeyB absent) then writes the Info line for KeyB; a second bake writes
+    ///     nothing. After <see cref="CombinedArtCounters.Reset" /> both lines come once more. Near misses: swapped levels
+    ///     (the [INF] and [WRN] prefixes change places); a flag Reset leaves set (no third or fourth line); one flag shared
+    ///     by both lines (no Info line after the Warn); the Info line claimed before the guard 2 return (an [INF] line
+    ///     after the first bake). In the Logger collection because the logger's level and prefixes are process-wide.
+    /// </summary>
+    [Fact]
+    public void Log_EachLineOncePerArtSource()
+    {
+        var warn = $"[WRN] {KeyAPath} is in an unmounted source, or source checks could not prove it absent; " +
+                   "Fallout 4 references of such merged models draw one by one " +
+                   "(first of this source; see the counters)";
+        var info = $"[INF] {KeyBPath} does not exist in the mounted mesh sources or the Data folder; as in the game, its " +
+                   "listed references are hidden and nothing is drawn for it (first of this source; see the counters)";
+        var otherCellPath = PrecombinedMeshPath.For(0x0000E096, KeyA, PrecombinedMeshPath.BaseMaster);
+        var cell = GateCell();
+        var counters = new CombinedArtCounters();
+        Logger.Instance.Reset();
+        using var output = new StringWriter();
+        Logger.SetOutput(output);
+        try
+        {
+            Assert.Null(Fallout4CombinedObjectPolicy.BeginCell(cell, null, Unmounted(), counters));
+            Assert.Equal([warn], Lines());
+            Assert.Null(Fallout4CombinedObjectPolicy.BeginCell(cell, null, Unmounted(), counters));
+            Assert.Equal([warn], Lines());
+
+            Assert.NotNull(Fallout4CombinedObjectPolicy.BeginCell(cell, null, Drawn(), counters));
+            Assert.Equal([warn, info], Lines());
+            Assert.NotNull(Fallout4CombinedObjectPolicy.BeginCell(cell, null, Drawn(), counters));
+            Assert.Equal([warn, info], Lines());
+
+            counters.Reset();
+            Assert.NotNull(Fallout4CombinedObjectPolicy.BeginCell(cell, null, Drawn(), counters));
+            Assert.Null(Fallout4CombinedObjectPolicy.BeginCell(cell, null, Unmounted(), counters));
+            Assert.Equal([warn, info, info, warn], Lines());
+
+            // The flags themselves: taken now, free once after a reset.
+            Assert.False(counters.TryClaimUnmountedLog());
+            Assert.False(counters.TryClaimUnresolvedKeyLog());
+            counters.Reset();
+            Assert.True(counters.TryClaimUnmountedLog());
+            Assert.False(counters.TryClaimUnmountedLog());
+            Assert.True(counters.TryClaimUnresolvedKeyLog());
+            Assert.False(counters.TryClaimUnresolvedKeyLog());
+        }
+        finally
+        {
+            Logger.Instance.Reset();
+        }
+
+        string[] Lines()
+        {
+            return output.ToString().Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries);
+        }
+
+        FakeArtSource Unmounted()
+        {
+            return new FakeArtSource(true, otherCellPath) { Unmounted = { KeyAPath } };
+        }
+
+        FakeArtSource Drawn()
+        {
+            return new FakeArtSource(true, KeyAPath);
+        }
     }
 
     // ---- test 29 ----
@@ -465,7 +721,8 @@ public sealed class Fallout4CombinedObjectPolicyTests
         var combinedList = cache.GetPlacementList(cell);
         var counters = cache.CombinedArtCounters;
         var snapshot = (counters.CellsWithoutArtSource, counters.CellsWithoutDrawnKey, counters.KeysWithoutModel,
-            counters.ReferencesKeptPerReference, counters.ReferencesHiddenWithoutArt, art.Probes.Count);
+            counters.ReferencesKeptPerReference, counters.ReferencesHiddenWithoutArt, art.Probes.Count,
+            counters.KeysInUnmountedSource, counters.CellsKeptForUnmountedArt, art.UnmountedProbes.Count);
         Assert.Equal(2, art.Probes.Count);
 
         for (var call = 0; call < 2; call++)
@@ -473,11 +730,12 @@ public sealed class Fallout4CombinedObjectPolicyTests
             var centers = new List<Vector3>();
             cache.CollectFramingCenters(cell, centers);
             Assert.Equal(expected, SortCenters(centers));
-            // Row (R4R-02): the framing probes no key and counts nothing. Near miss: re-running BeginCell and Hides
-            // adds the cell's two keys to the probe count on each call.
+            // Row (R4R-02): the framing probes no key and counts nothing, guard 2 included (review S3). Near miss:
+            // re-running BeginCell and Hides adds the cell's two keys to the probe count on each call.
             Assert.Equal(snapshot, (counters.CellsWithoutArtSource, counters.CellsWithoutDrawnKey,
                 counters.KeysWithoutModel, counters.ReferencesKeptPerReference, counters.ReferencesHiddenWithoutArt,
-                art.Probes.Count));
+                art.Probes.Count, counters.KeysInUnmountedSource, counters.CellsKeptForUnmountedArt,
+                art.UnmountedProbes.Count));
         }
 
         // Near miss: the combined list's own centers are four, two of them mesh origins that are no reference's center.
@@ -624,6 +882,16 @@ public sealed class Fallout4CombinedObjectPolicyTests
             Refr(UnlistedActor, 10, 10, 10) with { RecordType = "ACHR", ModelPath = @"actors\character\skeleton.nif" });
     }
 
+    /// <summary>
+    ///     The cell of tests 1 to 4 (a): keys KeyA and KeyB; r1 names KeyA at (0, 0, 0), r2 KeyB at (500, 0, 0), r3 a
+    ///     key the list lacks at (1000, 0, 0).
+    /// </summary>
+    private static CellRecord GateCell()
+    {
+        return Cell([KeyA, KeyB], [(GateR1, KeyA), (GateR2, KeyB), (GateR3, GateUnlistedKey)],
+            Refr(GateR1, 0, 0, 0), Refr(GateR2, 500, 0, 0), Refr(GateR3, 1000, 0, 0));
+    }
+
     private static CellRecord Cell(uint[] keys, (uint Reference, uint Key)[] pairs, params PlacedReference[] placements)
     {
         return new CellRecord
@@ -717,6 +985,13 @@ public sealed class Fallout4CombinedObjectPolicyTests
         Assert.Equal(referencesHiddenWithoutArt, counters.ReferencesHiddenWithoutArt);
     }
 
+    private static void AssertGuardCounters(CombinedArtCounters counters, long keysInUnmountedSource,
+        long cellsKeptForUnmountedArt)
+    {
+        Assert.Equal(keysInUnmountedSource, counters.KeysInUnmountedSource);
+        Assert.Equal(cellsKeptForUnmountedArt, counters.CellsKeptForUnmountedArt);
+    }
+
     private static void AssertStats(WorldRenderCache cache, long entries, long bytes)
     {
         var stats = cache.GetStats();
@@ -739,12 +1014,19 @@ public sealed class Fallout4CombinedObjectPolicyTests
         return mapper ?? throw new InvalidOperationException("Six plugins must give a mapper.");
     }
 
-    /// <summary>An art source with a fixed set of resolvable model paths that records every probe.</summary>
+    /// <summary>
+    ///     An art source with a fixed set of resolvable model paths and a set of paths in an unmounted source (guard 2)
+    ///     that records every probe of each.
+    /// </summary>
     private sealed class FakeArtSource(bool hasGeometryFiles, params string[] models) : ICombinedArtSource
     {
         private readonly HashSet<string> _models = new(models, StringComparer.OrdinalIgnoreCase);
 
         public List<string> Probes { get; } = [];
+
+        public HashSet<string> Unmounted { get; init; } = new(StringComparer.OrdinalIgnoreCase);
+
+        public List<string> UnmountedProbes { get; } = [];
 
         public bool HasGeometryFiles => hasGeometryFiles;
 
@@ -752,6 +1034,12 @@ public sealed class Fallout4CombinedObjectPolicyTests
         {
             Probes.Add(modelPath);
             return _models.Contains(modelPath);
+        }
+
+        public bool IsInUnmountedSource(string modelPath)
+        {
+            UnmountedProbes.Add(modelPath);
+            return Unmounted.Contains(modelPath);
         }
     }
 }

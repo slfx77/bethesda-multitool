@@ -196,5 +196,8 @@ public sealed class WorldReferenceCombinedCaptureCellsTests
             Probes.Add(modelPath);
             return string.Equals(modelPath, CombinedPath, StringComparison.Ordinal);
         }
+
+        // The only owner cell resolves its key, so the policy never asks this.
+        public bool IsInUnmountedSource(string modelPath) => false;
     }
 }

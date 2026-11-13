@@ -140,8 +140,8 @@ internal sealed class WorldRenderCache : ITrackableResource
 
     /// <summary>
     ///     Fallout 4's bUseCombinedObjects (design FO4-PRECOMBINE R10; the engine's compiled default 1, H5). Read at
-    ///     bake time: false bakes every Fallout 4 cell per reference. Changing it does not rebake a cell already baked
-    ///     (the later settings package adds that). Ignored for every other game.
+    ///     bake time: false bakes every Fallout 4 cell per reference. Set before SetCombinedArt; the 3D view reloads its
+    ///     pipeline on a change (RefreshResidentAssets). Ignored for every other game.
     /// </summary>
     internal bool UseCombinedObjects { get; set; } = true;
 
@@ -685,7 +685,8 @@ internal sealed class WorldRenderCache : ITrackableResource
         var built = new List<RenderableReference>(placements.Count);
         List<PlacedLight>? placedLights = null;
         // Fallout 4 precombined art (design FO4-PRECOMBINE R6, R6b, R8): null for every other game, for a cell
-        // without XCRI, with the setting off, and wherever BMT cannot draw the art (the cell bakes per reference).
+        // without XCRI, with the setting off, and where BMT's guards keep the per-reference bake (no art source, no
+        // .csg, or art in an unmounted source).
         // The art source is read ONCE here, at the start of the bake.
         var combined = Game == BethesdaGame.Fallout4 && UseCombinedObjects
             ? Fallout4CombinedObjectPolicy.BeginCell(cell, CombinedObjectItemBases, CombinedArt, CombinedArtCounters)
@@ -716,8 +717,8 @@ internal sealed class WorldRenderCache : ITrackableResource
                 continue;
             }
 
-            // A reference the engine draws through its cell's precombined art (R6) where BMT draws that art (R6b): it
-            // leaves the list. Its bounds feed its key's renderable (R8) and its center the interior framing.
+            // A reference the engine draws through its cell's precombined art (R6), whether or not its art exists
+            // (R6b): it leaves the list. Its bounds feed its key's renderable (R8) and its center the interior framing.
             if (combined is not null && combined.Hides(p))
             {
                 if (RenderableReference.TryBuild(p, category, null, xespDisabled, Game) is { } hiddenBounds)

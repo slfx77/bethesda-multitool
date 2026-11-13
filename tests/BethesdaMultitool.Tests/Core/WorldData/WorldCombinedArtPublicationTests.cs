@@ -120,6 +120,9 @@ public sealed class WorldCombinedArtPublicationTests
     {
         public bool HasGeometryFiles => true;
         public bool HasModel(string modelPath) => present;
+
+        // A model that is not mounted is in an unmounted source (guard 2), so the cell keeps its references.
+        public bool IsInUnmountedSource(string modelPath) => !present;
     }
 
     private sealed class BlockingArtSource(bool present, TaskCompletionSource entered, ManualResetEventSlim release,
@@ -132,5 +135,8 @@ public sealed class WorldCombinedArtPublicationTests
             release.Wait(token);
             return present;
         }
+
+        // No wait here: HasModel already blocked this bake once.
+        public bool IsInUnmountedSource(string modelPath) => !present;
     }
 }

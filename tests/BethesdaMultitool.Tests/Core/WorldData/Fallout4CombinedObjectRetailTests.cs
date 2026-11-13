@@ -26,13 +26,16 @@ namespace BethesdaMultitool.Tests.Core.WorldData;
 ///         Fallout4.esm loads through <see cref="RealAssetEsmCache.LoadAloneAsync" /> (never disposed: the cache owns
 ///         it), so it is the only parse resident (about 3.3 GB by the cache's ten-times rule, Inferred). The art source is
 ///         a <see cref="CombinedArtSource" /> over Fallout4 - MeshesExtra.ba2 alone and the <c>* - Geometry.csg</c> of the
-///         Data folder, so no DLC archive's root-folder copy (SA-13) can move a pin.
+///         Data folder, so a DLC archive's root-folder copy (SA-13) is drawn by no pin; guard 2 sees the Data folder's
+///         other archives (0000D886).
 ///     </para>
 /// </summary>
 [Collection(SequentialIntegrationGroup.Name)]
 [Trait("Category", TestCategories.BucketB)]
 public sealed class Fallout4CombinedObjectRetailTests
 {
+    private const string DlcCoastArchive = "DLCCoast - Main.ba2";
+    private const string Meshes = "Fallout4 - Meshes.ba2";
     private const string MeshesExtra = "Fallout4 - MeshesExtra.ba2";
 
     /// <summary>
@@ -43,9 +46,10 @@ public sealed class Fallout4CombinedObjectRetailTests
     ///     the same art source, "before" with <see cref="WorldRenderCache.UseCombinedObjects" /> false and "after" with
     ///     it true, compared entry by entry, never by a record count.
     ///     <para>
-    ///         Near misses. "Hide every listed reference" (revision 3) also hides the 40 unlisted-key references of the 17
-    ///         cells that draw no key; "hide only references whose own key is drawn" (no R6b 3(b)) keeps 294. "Hide only
-    ///         refs held by the listing cell's own groups" leaves the 177 world persistent references drawn. A pin on the
+    ///         Near misses. The old R6b kept the 40 references of the 17 cells with no drawn key; G1 would hide 0000D886's
+    ///         present reference, whose key is in DLCCoast - Main.ba2; own key drawn only keeps 294 (FO4-HIDE-ABSENT
+    ///         design, g5_check scenario 4). "Hide only refs held by the listing cell's own groups" leaves the 177 world
+    ///         persistent references drawn. A pin on the
     ///         record counts (2,004 - 1,875 + 138 = 267 for 0000E095, revision 3's figure) fails whenever the cell holds an
     ///         ACHR or a model-less REFR; this one holds 16 ACHR (m_cellstats.json).
     ///     </para>
@@ -57,6 +61,8 @@ public sealed class Fallout4CombinedObjectRetailTests
         var data = CombinedObjectRetailSupport.RequireDataDirectory();
         var esm = CombinedObjectRetailSupport.RequireFile(data, "Fallout4.esm");
         CombinedObjectRetailSupport.RequireFile(data, MeshesExtra);
+        // Not mounted: guard 2 finds 0000D886's key in it (FO4-HIDE-ABSENT).
+        CombinedObjectRetailSupport.RequireFile(data, DlcCoastArchive);
 
         // Never disposed: RealAssetEsmCache owns the result.
         var result = await RealAssetEsmCache.LoadAloneAsync(esm, TestContext.Current.CancellationToken);
@@ -97,24 +103,35 @@ public sealed class Fallout4CombinedObjectRetailTests
         // The art gate (R6b) with Fallout4 - MeshesExtra.ba2 as the only mesh source (m_gate.json).
         Assert.Equal(120_294, census.DrawnKeys);
         Assert.Equal(17, census.CellsWithoutDrawnKey);
-        Assert.Equal(17L, census.Counters.CellsWithoutDrawnKey);
+        // FO4-HIDE-ABSENT guard 2 (g5_check scenario 4): 0000D886's key 32B39DA3 is in DLCCoast - Main.ba2, which is
+        // not mounted, so that cell bakes per reference; the other 16 cells' models exist nowhere and their references
+        // hide.
+        Assert.Equal(16L, census.Counters.CellsWithoutDrawnKey);
+        Assert.Equal(1L, census.Counters.CellsKeptForUnmountedArt);
+        Assert.Equal(1L, census.Counters.KeysInUnmountedSource);
         Assert.Equal(25L, census.Counters.KeysWithoutModel);
         Assert.Equal(0L, census.Counters.CellsWithoutArtSource);
         Assert.Equal(census.PairlessKeys.Order(), census.UndrawnKeys.Order());
         Assert.Equal(958_944, census.HiddenUnderDrawnKey);
-        Assert.Equal(254, census.HiddenWithoutArt);
-        Assert.Equal(40, census.KeptUnlistedKey);
-        Assert.Equal(0, census.KeptKeyWithoutModel);
-        // Near misses: "hide every listed reference" hides the 40 too; "own key drawn only" keeps 294.
-        Assert.Equal(40, census.Pairs - census.HiddenUnderDrawnKey - census.HiddenWithoutArt);
+        // 254 unlisted-key pairs of cells that draw a key and the 38 pairs (all key 0) of the 16 cells with no model.
+        Assert.Equal(292, census.HiddenWithoutArt);
+        Assert.Equal(2, census.KeptInKeptCell);
+        Assert.Equal(0, census.KeptKeyInUnmountedSource);
+        // Near misses: the old R6b kept the 40 pairs of the 17 cells (2 kept now: 0000D886's); "own key drawn only"
+        // keeps 294.
+        Assert.Equal(2, census.Pairs - census.HiddenUnderDrawnKey - census.HiddenWithoutArt);
         Assert.Equal(294, census.Pairs - census.HiddenUnderDrawnKey);
 
         // The placements the bake sees: one listed reference record is missing from Fallout4.esm (D4), every other one
-        // is in its listing cell's list, and the policy hides exactly the present references the pairs classify hidden.
+        // is in its listing cell's list, and the policy hides exactly the present references the pairs classify hidden:
+        // the 959,237 present less 0000D886's one present reference. Near misses: G1 hides 959,237; the old R6b
+        // 959,198 (958,944 + 254).
         Assert.Single(census.AbsentReferences);
         Assert.Equal(959_237, census.PresentPlacements.Count);
         Assert.Equal(census.PlacementsExpectedHidden, census.PlacementsHidden);
+        Assert.Equal(959_236, census.PlacementsHidden);
         Assert.Equal(census.PlacementsHiddenWithoutArt, census.Counters.ReferencesHiddenWithoutArt);
+        Assert.Equal(292L, census.Counters.ReferencesHiddenWithoutArt);
         Assert.Equal(0L, census.Counters.ReferencesKeptPerReference);
 
         // The 177 references held by world persistent cells (m_persist.json holders), each hidden in its exterior cell.
@@ -126,6 +143,59 @@ public sealed class Fallout4CombinedObjectRetailTests
         // The bake of two cells (D15; m_cellstats.json, m_bounds.json "pairs").
         AssertBake(records, art.Source, itemBases, 0x0000E095, 1_875, 138, true);
         AssertBake(records, art.Source, itemBases, 0x00084A59, 3_621, 112, false);
+    }
+
+    /// <summary>
+    ///     FO4-HIDE-ABSENT guard 2 on retail data (design section 7; g5_check scenario 5): Fallout4.esm with
+    ///     Fallout4 - Meshes.ba2 as the only mesh source, which holds no precombined name, so no key is drawn. 120,295 of
+    ///     the 120,319 keys are in an archive of the Data folder that is not mounted (MeshesExtra, and 0000D886's key in
+    ///     DLCCoast - Main.ba2): their 4,584 cells bake per reference. The other 16 cells' models exist nowhere and their
+    ///     38 references hide, as in the game. Near misses: no guard beyond the .csg (G0) hides 959,237 present
+    ///     references; the folder guard (G1) hides 0, also the 38 the game hides. Cost: one more pass over the 4,600 cells
+    ///     with name probes; no NIF is read.
+    /// </summary>
+    [Fact]
+    public async Task Xcri_MeshesArchiveAloneKeepsCellsWithArtElsewhere()
+    {
+        BucketBTestGuard.SkipUnlessEnabled();
+        var data = CombinedObjectRetailSupport.RequireDataDirectory();
+        var esm = CombinedObjectRetailSupport.RequireFile(data, "Fallout4.esm");
+        CombinedObjectRetailSupport.RequireFile(data, Meshes);
+        // Not mounted: guard 2 finds the keys' models in them.
+        CombinedObjectRetailSupport.RequireFile(data, MeshesExtra);
+        CombinedObjectRetailSupport.RequireFile(data, DlcCoastArchive);
+
+        // Never disposed: RealAssetEsmCache owns the result.
+        var result = await RealAssetEsmCache.LoadAloneAsync(esm, TestContext.Current.CancellationToken);
+        var records = result.Records;
+        Assert.Equal(BethesdaGame.Fallout4, records.Game);
+        var itemBases = Fallout4CombinedObjectPolicy.BuildItemBaseIndex(records);
+
+        using var art = CombinedObjectRetailSupport.OpenArt(data, Meshes);
+        Assert.True(art.Source.HasGeometryFiles);
+        var census = CombinedObjectRetailSupport.RunGate(records.Cells, art.Source, itemBases);
+
+        Assert.Equal(4_600, census.XcriCells);
+        Assert.Equal(959_238, census.Pairs);
+        Assert.Equal(0, census.DrawnKeys);
+        Assert.Equal(4_600, census.CellsWithoutDrawnKey);
+        Assert.Equal(16L, census.Counters.CellsWithoutDrawnKey);
+        Assert.Equal(4_584L, census.Counters.CellsKeptForUnmountedArt);
+        Assert.Equal(120_319L, census.Counters.KeysWithoutModel);
+        Assert.Equal(120_295L, census.Counters.KeysInUnmountedSource);
+        Assert.Equal(0L, census.Counters.CellsWithoutArtSource);
+        Assert.Equal(0, census.HiddenUnderDrawnKey);
+        Assert.Equal(38, census.HiddenWithoutArt);
+        Assert.Equal(959_200, census.KeptInKeptCell);
+        Assert.Equal(0, census.KeptKeyInUnmountedSource);
+        Assert.Equal(census.PlacementsExpectedHidden, census.PlacementsHidden);
+        Assert.Equal(38, census.PlacementsHidden);
+        Assert.Equal(38L, census.Counters.ReferencesHiddenWithoutArt);
+        Assert.Equal(0L, census.Counters.ReferencesKeptPerReference);
+        // Near misses: G0 hides every present listed reference (959,237); G1 hides none.
+        Assert.Equal(959_237, census.PresentPlacements.Count);
+        Assert.NotEqual(census.PresentPlacements.Count, census.PlacementsHidden);
+        Assert.NotEqual(0, census.PlacementsHidden);
     }
 
     /// <summary>
@@ -213,6 +283,9 @@ public sealed class Fallout4CombinedObjectRetailTests
         Assert.Equal(0L, counters.CellsWithoutDrawnKey);
         Assert.Equal(0L, counters.KeysWithoutModel);
         Assert.Equal(0L, counters.ReferencesKeptPerReference);
+        // Both cells draw every key, so guard 2 is never asked.
+        Assert.Equal(0L, counters.KeysInUnmountedSource);
+        Assert.Equal(0L, counters.CellsKeptForUnmountedArt);
     }
 
     private static void AssertBoundsContainTheArt(RecordCollection records, ICombinedArtSource art,
@@ -397,7 +470,9 @@ internal static class CombinedObjectRetailSupport
     /// <summary>
     ///     Drives the policy over every cell with XCRI as the bake does (<see cref="Fallout4CombinedObjectPolicy.BeginCell" />
     ///     once per cell, <see cref="CombinedCellBake.Hides" /> for each present listed reference) and classifies every
-    ///     XCRI pair by R6b from the drawn keys the policy chose (<see cref="CombinedCellBake.DrawnModelPaths" />).
+    ///     XCRI pair by R6b from the drawn keys the policy chose (<see cref="CombinedCellBake.DrawnModelPaths" />): under a
+    ///     drawn key hidden; in a cell the policy kept (no bake) kept; under a listed key whose model is in an unmounted
+    ///     source (<see cref="ICombinedArtSource.IsInUnmountedSource" />, guard 2) kept; otherwise hidden without art.
     /// </summary>
     internal static CombinedGateCensus RunGate(IEnumerable<CellRecord> cells, ICombinedArtSource art,
         IReadOnlySet<uint>? itemBases)
@@ -463,18 +538,27 @@ internal static class CombinedObjectRetailSupport
                 census.CellsWithoutDrawnKey++;
             }
 
+            // Guard 2 as the census sees it (FO4-HIDE-ABSENT rule row 10): a listed key the bake does not draw whose
+            // model is in a source of the Data folder that is not mounted. Asked only of a cell the policy baked.
+            var unmountedKeys = new HashSet<uint>();
+            if (bake is not null)
+            {
+                foreach (var key in listedKeys.Where(key => !drawnKeys.Contains(key)))
+                {
+                    if (art.IsInUnmountedSource(PrecombinedMeshPath.For(cell.FormId, key,
+                            cell.CombinedObjectDefiningPlugin)))
+                    {
+                        unmountedKeys.Add(key);
+                    }
+                }
+            }
+
             var hasUnlisted = false;
             var classes = new Dictionary<uint, PairClass>();
             for (var i = 0; i < references.Length; i++)
             {
                 var key = referenceKeys[i];
-                PairClass pairClass;
-                if (drawnKeys.Contains(key))
-                {
-                    pairClass = PairClass.HiddenUnderDrawnKey;
-                    census.HiddenUnderDrawnKey++;
-                }
-                else if (!listedKeys.Contains(key))
+                if (!listedKeys.Contains(key))
                 {
                     hasUnlisted = true;
                     census.UnlistedKeyPairs++;
@@ -483,22 +567,30 @@ internal static class CombinedObjectRetailSupport
                     {
                         census.UnlistedKeyPairsWithKeyZero++;
                     }
+                }
 
-                    if (drawnKeys.Count > 0)
-                    {
-                        pairClass = PairClass.HiddenWithoutArt;
-                        census.HiddenWithoutArt++;
-                    }
-                    else
-                    {
-                        pairClass = PairClass.Kept;
-                        census.KeptUnlistedKey++;
-                    }
+                PairClass pairClass;
+                if (drawnKeys.Contains(key))
+                {
+                    pairClass = PairClass.HiddenUnderDrawnKey;
+                    census.HiddenUnderDrawnKey++;
+                }
+                else if (bake is null)
+                {
+                    // The policy kept the whole cell per reference (guard 1, or guard 2 with no drawn key).
+                    pairClass = PairClass.Kept;
+                    census.KeptInKeptCell++;
+                }
+                else if (unmountedKeys.Contains(key))
+                {
+                    pairClass = PairClass.Kept;
+                    census.KeptKeyInUnmountedSource++;
                 }
                 else
                 {
-                    pairClass = PairClass.Kept;
-                    census.KeptKeyWithoutModel++;
+                    // An unlisted key (SA-16) or a listed key whose model exists nowhere BMT can see (SA-15).
+                    pairClass = PairClass.HiddenWithoutArt;
+                    census.HiddenWithoutArt++;
                 }
 
                 classes[references[i]] = pairClass;
@@ -553,6 +645,8 @@ internal static class CombinedObjectRetailSupport
                 if (hidden)
                 {
                     census.PlacementsHidden++;
+                    census.PlacementsHiddenByCell[cell.FormId] =
+                        census.PlacementsHiddenByCell.GetValueOrDefault(cell.FormId) + 1;
                 }
 
                 if (placement.OriginCellFormId is { } holder)
@@ -623,8 +717,8 @@ internal sealed class CombinedGateCensus
     internal int CellsWithoutDrawnKey { get; set; }
     internal int HiddenUnderDrawnKey { get; set; }
     internal int HiddenWithoutArt { get; set; }
-    internal int KeptUnlistedKey { get; set; }
-    internal int KeptKeyWithoutModel { get; set; }
+    internal int KeptInKeptCell { get; set; }
+    internal int KeptKeyInUnmountedSource { get; set; }
     internal int UnlistedKeyPairs { get; set; }
     internal int UnlistedKeyPairsWithKeyZero { get; set; }
     internal HashSet<(uint Cell, uint Key)> UnlistedCellKeys { get; } = [];
@@ -636,6 +730,7 @@ internal sealed class CombinedGateCensus
     internal int PlacementsExpectedHidden { get; set; }
     internal int PlacementsHiddenWithoutArt { get; set; }
     internal int PlacementsHidden { get; set; }
+    internal Dictionary<uint, int> PlacementsHiddenByCell { get; } = [];
     internal Dictionary<uint, int> RedistributedByHolder { get; } = [];
     internal int RedistributedHidden { get; set; }
 }
