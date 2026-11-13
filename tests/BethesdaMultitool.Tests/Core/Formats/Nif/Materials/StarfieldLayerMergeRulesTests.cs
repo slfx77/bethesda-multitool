@@ -371,6 +371,52 @@ public sealed class StarfieldLayerMergeRulesTests
     }
 
     /// <summary>
+    ///     SF-LAYERS part-b2 test 1 (8.9, Read: SF-MESH-STREAMS): a mesh without COLOR reads white paint, and white paint
+    ///     makes a vertex-weighted PositionContrast mixer cover fully. Base 0.25, layer 1 0.75, flat normals;
+    ///     PositionContrast, flags 1, mask 0.25, intensity 1, channels 63, P 0.5, C 1, channel Red; count 2. White
+    ///     (1, 1, 1, 1) gives 0.75 exactly (f = 1). Near misses: zero paint (0, 0, 0, 0), the rule an all-zero stream
+    ///     would give, covers nothing (0.25, f = 0); half paint gives 0.375 (f = 0.25). The P = 1 edge (design 5a,
+    ///     d_counts.txt line 2): white paint at P = 1 is not full cover, f(0, 1, 1, 1) = 0x3F795FD7 (0.9741186).
+    /// </summary>
+    [Fact]
+    public void Merge_WhitePaintCoversFully_ZeroPaintCoversNothing()
+    {
+        StarfieldMergeLayerInput[] layers =
+        [
+            new(new Vector3(0.25f, 0.25f, 0.25f), Vector2.Zero, 0f, 0f, 0f),
+            new(new Vector3(0.75f, 0.75f, 0.75f), Vector2.Zero, 0f, 0f, 0f)
+        ];
+        var blender = Blender(StarfieldMergeOperator.PositionContrast, 0.25f, 63, flags: 1, p: 0.5f, c: 1f);
+
+        var white = StarfieldLayerMergeRules.Merge(layers, [blender], 2, Vector4.One);
+        var zero = StarfieldLayerMergeRules.Merge(layers, [blender], 2, Vector4.Zero);
+        var half = StarfieldLayerMergeRules.Merge(layers, [blender], 2, new Vector4(0.5f, 0.5f, 0.5f, 0.5f));
+
+        Assert.Equal(new Vector3(0.75f, 0.75f, 0.75f), white.Color);
+        Assert.Equal(new Vector3(0.25f, 0.25f, 0.25f), zero.Color);
+        Assert.Equal(new Vector3(0.375f, 0.375f, 0.375f), half.Color);
+        Assert.Equal(
+            0x3F795FD7u,
+            BitConverter.SingleToUInt32Bits(StarfieldLayerMergeRules.PositionContrastFactor(0f, 1f, 1f, 1f)));
+        Assert.NotEqual(1f, StarfieldLayerMergeRules.PositionContrastFactor(0f, 1f, 1f, 1f));
+    }
+
+    /// <summary>
+    ///     SF-LAYERS part-b2 test 2 (8.9, Read: C11): the vertex tint of white paint is the polynomial's value at 1,
+    ///     1.0001289 (0x3F800439, d_counts.txt line 10), with no special case. Near miss: a rule that tinted white
+    ///     paint by exactly 1. Zero paint decodes to 0 (line 11).
+    /// </summary>
+    [Fact]
+    public void DecodeVertexTint_WhiteIsTheGamesValue()
+    {
+        var white = StarfieldLayerMergeRules.DecodeVertexTint(1f);
+
+        Assert.Equal(0x3F800439u, BitConverter.SingleToUInt32Bits(white));
+        Assert.NotEqual(1f, white);
+        Assert.Equal(0u, BitConverter.SingleToUInt32Bits(StarfieldLayerMergeRules.DecodeVertexTint(0f)));
+    }
+
+    /// <summary>
     ///     The shader's switch also holds cases 6 (multiply), 7 (overlay) and 8 (linear light) on every channel, which
     ///     no BlendMode name reaches; 0 (Height), 9 and <see cref="StarfieldMergeOperator.None" /> change nothing.
     /// </summary>

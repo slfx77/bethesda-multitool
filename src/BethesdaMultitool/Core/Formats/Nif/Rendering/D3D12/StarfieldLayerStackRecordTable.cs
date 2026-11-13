@@ -248,6 +248,11 @@ internal sealed class StarfieldLayerStackRecordTable
             flags |= StarfieldLayerStackRecordGpu.LayerClamp;
         }
 
+        if (layer.SamplesSecondUv)
+        {
+            flags |= StarfieldLayerStackRecordGpu.LayerSamplesSecondUv;
+        }
+
         uint color;
         if (layer.ColorConstant is { } colorConstant)
         {
@@ -295,6 +300,11 @@ internal sealed class StarfieldLayerStackRecordTable
         if (blender.Clamp)
         {
             word |= StarfieldLayerStackRecordGpu.BlenderClamp;
+        }
+
+        if (blender.SamplesSecondUv)
+        {
+            word |= StarfieldLayerStackRecordGpu.BlenderSamplesSecondUv;
         }
 
         uint mask;

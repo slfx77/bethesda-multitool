@@ -56,6 +56,7 @@ public sealed class RenderableSubmeshClonerTests
         nameof(RenderableSubmesh.StarfieldMaterialColor),
         nameof(RenderableSubmesh.StarfieldMaterialAlpha),
         nameof(RenderableSubmesh.StarfieldMeshVertexColors),
+        nameof(RenderableSubmesh.StarfieldMeshHasSecondUvSet),
         nameof(RenderableSubmesh.StarfieldLayers),
         nameof(RenderableSubmesh.Tangents),
         nameof(RenderableSubmesh.Bitangents),
@@ -161,6 +162,9 @@ public sealed class RenderableSubmeshClonerTests
         Assert.Same(source.StarfieldLayers, cloneLayers);
         Assert.Same(source.StarfieldMeshVertexColors, clone.StarfieldMeshVertexColors);
         Assert.Same(cloneLayers.RawVertexColors, clone.StarfieldMeshVertexColors);
+        // SF-LAYERS part-b2: the second-set fact is a value, copied (the fixture sets it true; the default is false).
+        Assert.True(source.StarfieldMeshHasSecondUvSet);
+        Assert.True(clone.StarfieldMeshHasSecondUvSet);
 
         clone.Positions[0] = -999f;
         clone.BindPosePositions![0] = -888f;
@@ -211,6 +215,8 @@ public sealed class RenderableSubmeshClonerTests
         Assert.Null(geometry.StarfieldLayers);
         Assert.Same(renderState.StarfieldLayers, clone.StarfieldLayers);
         Assert.Same(renderState.StarfieldMeshVertexColors, clone.StarfieldMeshVertexColors);
+        Assert.False(geometry.StarfieldMeshHasSecondUvSet);
+        Assert.True(clone.StarfieldMeshHasSecondUvSet);
     }
 
     [Fact]
@@ -425,6 +431,7 @@ public sealed class RenderableSubmeshClonerTests
                 StarfieldMaterialAlphaRenderMode.Layer0OpacityCutout,
                 0.45f),
             StarfieldMeshVertexColors = starfieldMeshVertexColors,
+            StarfieldMeshHasSecondUvSet = true,
             StarfieldLayers = starfieldLayers,
             Tangents = [23f, 24f, 25f],
             Bitangents = [26f, 27f, 28f],

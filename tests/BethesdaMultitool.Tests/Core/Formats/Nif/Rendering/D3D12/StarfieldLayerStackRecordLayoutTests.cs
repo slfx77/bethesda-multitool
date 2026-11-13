@@ -160,7 +160,14 @@ public sealed class StarfieldLayerStackRecordLayoutTests
                 "SfSrgbToLinear(colorSample.rgb)"),
             ("mask decode unconditional", "(r.blenders[j].word & 16u) != 0u ? SfSrgbToLinear(maskRed.xxx).x : maskRed",
                 "SfSrgbToLinear(maskRed.xxx).x"),
-            ("re-encode missing", "result.albedo = SfLinearToSrgb(result.albedo);", "result.albedo = result.albedo;")
+            ("re-encode missing", "result.albedo = SfLinearToSrgb(result.albedo);", "result.albedo = result.albedo;"),
+            // part-b2 test 12: a call that ignores the channel-Two bit.
+            ("layer channel Two ignored",
+                "SfStackCoordinate(uv, r.layers[i].uvTransform, (r.layers[i].flags & 1024u) != 0u)",
+                "SfStackCoordinate(uv, r.layers[i].uvTransform, false)"),
+            ("mask channel Two ignored",
+                "SfStackCoordinate(uv, r.blenders[j].maskUvTransform, (r.blenders[j].word & 32u) != 0u)",
+                "SfStackCoordinate(uv, r.blenders[j].maskUvTransform, false)")
         };
         foreach (var (name, from, to) in mutations)
         {
@@ -182,8 +189,9 @@ public sealed class StarfieldLayerStackRecordLayoutTests
 
     /// <summary>
     ///     Test 44: the record stays 448 bytes and the C# flag constants and the HLSL agree: layer bits 0, 1, 2, 4..5,
-    ///     6, 7, 8, 9 and blender word bits 0..1, 2, 3, 4 hold N2's values, and every place the include tests one tests
-    ///     that constant (the HLSL text is built from the C# value). Near miss (asserted): the mask-constant branch
+    ///     6, 7, 8, 9 and blender word bits 0..1, 2, 3, 4 hold N2's values, layer bit 10 and blender bit 5 the channel-Two
+    ///     switches (part-b2 test 12), and every place the include tests one tests that constant (the HLSL text is built
+    ///     from the C# value). Near miss (asserted): the mask-constant branch
     ///     reads the texel's byte 0, never "white", so a nonwhite constant (0xFFBF4080) reaches the shader as 128 / 255:
     ///     the record carries the word under bit 3, and the include holds no <c>masks[j] = 1.0</c>.
     /// </summary>
@@ -200,10 +208,12 @@ public sealed class StarfieldLayerStackRecordLayoutTests
         Assert.Equal(1u << 7, RecordGpu.LayerColorConstant);
         Assert.Equal(1u << 8, RecordGpu.LayerNormalConstant);
         Assert.Equal(1u << 9, RecordGpu.LayerColorStoredSrgb);
+        Assert.Equal(1u << 10, RecordGpu.LayerSamplesSecondUv);
         Assert.Equal(3u, RecordGpu.BlenderVertexChannelMask);
         Assert.Equal(1u << 2, RecordGpu.BlenderClamp);
         Assert.Equal(1u << 3, RecordGpu.BlenderMaskConstant);
         Assert.Equal(1u << 4, RecordGpu.BlenderMaskStoredSrgb);
+        Assert.Equal(1u << 5, RecordGpu.BlenderSamplesSecondUv);
 
         var source = SourceContract.ReadShaderSource(IncludeName);
         var decode = SourceContract.Extract(source, "float2 SfDecodeLayerNormal(", "SfStackResult SfEvaluateStack(");
@@ -214,7 +224,7 @@ public sealed class StarfieldLayerStackRecordLayoutTests
             "return float2(0.0, 0.0);",
             $"if (((flags >> {RecordGpu.LayerNormalDecodeShift}u) & 3u) == {(uint)GpuNormalDecodeMode.Bc5SignedReconstructZ}u)",
             "return n.xy;",
-            "precise float2 unorm = n.xy * 2.0 - 1.0;");
+            "precise float2 signedNormal = n.xy * 2.0 - 1.0;");
         var evaluate = SourceContract.Extract(
             source, "SfStackResult SfEvaluateStack(", "#ifndef SF_LAYER_STACK_DRAW_EVALUATE_ONLY");
         SourceContract.AssertOrder(evaluate,
@@ -291,7 +301,8 @@ public sealed class StarfieldLayerStackRecordLayoutTests
         SourceContract.AssertOrder(body,
             "SfStackRecordGpu r = uStarfieldLayerStacks[index];",
             "for (uint i = 0u; i < count; ++i)",
-            "float2 layerUv = uv * r.layers[i].uvTransform.xy + r.layers[i].uvTransform.zw;",
+            "float2 layerUv = SfStackCoordinate(uv, r.layers[i].uvTransform, " +
+            $"(r.layers[i].flags & {RecordGpu.LayerSamplesSecondUv}u) != 0u);",
             $"bool clamp = (r.layers[i].flags & {RecordGpu.LayerClamp}u) != 0u;",
             $"if ((r.layers[i].flags & {RecordGpu.LayerColorConstant}u) != 0u)",
             "colors[i] = float4(SfConstantColor(r.layers[i].colorIndex), 1.0);",
@@ -305,7 +316,8 @@ public sealed class StarfieldLayerStackRecordLayoutTests
             "for (uint j = 0u; j + 1u < count; ++j)",
             $"if ((r.blenders[j].word & {RecordGpu.BlenderMaskConstant}u) != 0u)",
             "masks[j] = (float)(r.blenders[j].maskIndex & 255u) / 255.0;",
-            "float2 maskUv = uv * r.blenders[j].maskUvTransform.xy + r.blenders[j].maskUvTransform.zw;",
+            "float2 maskUv = SfStackCoordinate(uv, r.blenders[j].maskUvTransform, " +
+            $"(r.blenders[j].word & {RecordGpu.BlenderSamplesSecondUv}u) != 0u);",
             "float maskRed = SfSampleLayerColor(r.blenders[j].maskIndex, maskUv, " +
             $"(r.blenders[j].word & {RecordGpu.BlenderClamp}u) != 0u).r;",
             $"masks[j] = (r.blenders[j].word & {RecordGpu.BlenderMaskStoredSrgb}u) != 0u ? " +

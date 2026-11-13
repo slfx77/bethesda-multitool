@@ -205,12 +205,51 @@ public class StarfieldMeshFileTests
             withheld.StarfieldMaterialColor);
     }
 
+    /// <summary>
+    ///     SF-LAYERS part-b2 test 14 (B1 u): the extraction records whether the .mesh holds a second UV array, through
+    ///     <c>ExtractBsGeometry</c> and the submesh re-wrap after it. The fixture's blob (both UV sets) gives true; the
+    ///     same blob with a zero uv1 count gives false (and still parses to its last byte). Near misses: a member set
+    ///     from the first set (true for both), never set (false for both), or lost in the re-wrap (false for both).
+    /// </summary>
+    [Fact]
+    public void ExternalBsGeometry_RecordsWhetherTheMeshHasASecondUvSet()
+    {
+        var (nifData, nif) = BuildExternalBsGeometry(@"test\uvmesh");
+
+        RenderableSubmesh Extract(byte[] meshBlob)
+        {
+            return Assert.IsType<RenderableSubmesh>(NifBlockParsers.ExtractSubmesh(
+                nifData,
+                nif,
+                0,
+                0,
+                new Dictionary<int, Matrix4x4>(),
+                externalMeshLoader: path => path == @"test\uvmesh" ? meshBlob : null,
+                starfieldColorPolicy: default));
+        }
+
+        var withSet = BuildMesh();
+        var parsedWithSet = StarfieldMeshFile.Parse(withSet);
+        Assert.NotNull(parsedWithSet);
+        Assert.NotNull(parsedWithSet.Uvs2);
+        Assert.True(Extract(withSet).StarfieldMeshHasSecondUvSet);
+
+        var withoutSet = BuildMesh(secondUvSet: false);
+        var parsedWithoutSet = StarfieldMeshFile.Parse(withoutSet);
+        Assert.NotNull(parsedWithoutSet);
+        Assert.Equal(withoutSet.Length, parsedWithoutSet.BytesConsumed);
+        Assert.NotNull(parsedWithoutSet.Uvs);
+        Assert.Null(parsedWithoutSet.Uvs2);
+        Assert.False(Extract(withoutSet).StarfieldMeshHasSecondUvSet);
+    }
+
     private static byte[] BuildMesh(
         uint version = 2,
         float scale = Scale,
         (short X, short Y, short Z)? firstVertex = null,
         uint? firstNormal = null,
-        byte[]? vertexColors = null)
+        byte[]? vertexColors = null,
+        bool secondUvSet = true)
     {
         const int vertexCount = 6;
         var w = new List<byte>();
@@ -230,7 +269,14 @@ public class StarfieldMeshFileTests
         }
 
         AddHalfPairs(w, vertexCount); // UV0
-        AddHalfPairs(w, vertexCount); // UV1
+        if (secondUvSet)
+        {
+            AddHalfPairs(w, vertexCount); // UV1
+        }
+        else
+        {
+            w.AddRange(BitConverter.GetBytes(0u)); // no second UV set
+        }
         if (vertexColors is null)
         {
             w.AddRange(BitConverter.GetBytes(0u)); // no vertex colours

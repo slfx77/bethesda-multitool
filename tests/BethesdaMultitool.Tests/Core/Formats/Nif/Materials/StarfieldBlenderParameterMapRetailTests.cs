@@ -10,20 +10,25 @@ namespace BethesdaMultitool.Tests.Core.Formats.Nif.Materials;
 
 /// <summary>
 ///     Bucket B: <see cref="StarfieldBlenderParameterMap" />'s database-side rule over the retail compiled material
-///     database (SF-LAYERS Part B, SPEC 5.2). The test runs TryBuild's database-side checks (B1 a to f; B1 d with the
-///     base facts of a raw-UV mesh: MeshUvTransformed false, BaseUvAnimated from the material's own base-layer loop; B1 g
-///     and h need the meshes and pass) over every file-backed root that Part A lists with two or more layers (the gate
-///     items 7 and 9 use, RESOLUTIONS U8), and the game's count (SF-E4) over every category-6 file root.
+///     database (SF-LAYERS Part B, SPEC 5.2). The test runs TryBuild's database-side checks (B1 a to f and u; B1 d
+///     with the base facts of a raw-UV mesh: MeshUvTransformed false, BaseUvAnimated from the material's own base-layer
+///     loop; B1 u once without and once with a second UV set; B1 g needs the meshes and passes; B1 h is deleted,
+///     part-b2) over every file-backed root that Part A lists with two or more layers (the gate items 7 and 9 use,
+///     RESOLUTIONS U8), and the game's count (SF-E4) over every category-6 file root.
 /// </summary>
 /// <remarks>
 ///     <para>
-///         The pins are the figures of the CURRENT rule with the recommended, provisional owner answers (8.4 refuse,
-///         8.6 core, 8.8 inherit), each with SPEC 5.2's label; this C# count is the third count of the eligibility
-///         figures. A difference FAILS, names the figure, both values and the first ten roots of the MEASURED set (dbID;
-///         the database keys roots by resource CRCs, so no path is recoverable here), and is investigated, never
+///         The pins are the figures of the CURRENT rule with the owner answers read in Starfield.exe November 12
+///         (part-b2: 8.4 the default (0, 1) on a mesh without the second UV set, 8.6 core with VegetationStandard2Layer
+///         held back, 8.8 inherit, 8.9 white), each with its label. Two runs: the main one on a mesh WITHOUT a second
+///         UV set, the second on a mesh WITH one. The figures that part-b2 moved are "one program" (the design's
+///         d_counts.py over the census reader; this C# count is the second); the with-set figures equal Part B's
+///         checked pins and keep that label. A difference FAILS, names the figure, both values and the first ten roots
+///         of the MEASURED set (dbID; the database keys roots by resource CRCs, so no path is recoverable here), and is
+///         investigated, never
 ///         re-pinned in place. Those roots are not necessarily the root that moved: SPEC 5.2 asks for the first
 ///         differing root, which needs the census's root lists, and census_r4d keeps none for the large sets. The
-///         drawn sets are therefore also pinned by model (checked), which narrows a difference to one model.
+///         drawn sets are therefore also pinned by model, which narrows a difference to one model.
 ///         Another database hash prints the measured values and asserts only the bounded relations.
 ///     </para>
 ///     <para>
@@ -39,9 +44,9 @@ namespace BethesdaMultitool.Tests.Core.Formats.Nif.Materials;
 ///         (5,569 without an unset replacement); the five-model list's 5,936 roots; the B1 h bound 1,331; 88 replacement
 ///         masks drawn (84 unset, 2 x 0xFF919191, 2 x 0xFF000000); the drawn-count split 2,418 / 788 / 2,363. Under the
 ///         Read count over revision 4c's five-model list (census r4d, checked): 5,664 drawn and 5,567 without an unset
-///         replacement; not asserted (U16: figures of the five-model list). The census counts the 119 / 117 roots it
-///         adds (VegetationStandard2Layer, BodySkin2Layer) by min(L_m &amp; 15, 5, c + 1), which equals the category-6
-///         count except at L_m 5 with c 4, not measured. And the investigator's descriptor figures 18,223 engine-read
+///         replacement; not asserted (U16: figures of the five-model list). Of the two models that list added,
+///         VegetationStandard2Layer's 98 roots are held back (vertex side not drawn; pinned below) and BodySkin2Layer's
+///         21 are refused (translucency rows). And the investigator's descriptor figures 18,223 engine-read
 ///         blenders, 104 past-count read slots in 67
 ///         roots, 138 blenders that blend nothing under the root values (Linear 61, PositionContrast 54,
 ///         CharacterCombine 16, Additive 7) against 18,073 under the getter fallbacks, 13,722 read layers with no
@@ -56,10 +61,14 @@ public sealed class StarfieldBlenderParameterMapRetailTests
     /// <summary>materials\materialsbeta.cdb of Steam build 23518663 (105,037,616 bytes).</summary>
     private const string PinnedDatabaseSha256 = "dffdfff899945cc836a373028e917a9561d730dee10a2b7e8d7a90e383bbad1d";
 
-    private const string ChannelTwoIssueSuffix = "samples UV channel index 2 (CE2's One is index 1)";
+    /// <summary>
+    ///     The refusal letters in B1's order (B1 i retired; B1 j a counter; B1 h deleted and B1 u added between d and e,
+    ///     part-b2).
+    /// </summary>
+    private static readonly char[] Letters = ['a', 'b', 'c', 'd', 'u', 'e', 'f', 'g'];
 
-    /// <summary>The refusal letters in B1's order (B1 i retired; B1 j a counter).</summary>
-    private static readonly char[] Letters = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
+    /// <summary>B1 c's held-back text for the plants (part-b2, 8.6 HOLD), up to the reason.</summary>
+    private const string HeldBackPlantPrefix = "shader-model: VegetationStandard2Layer is held back: ";
 
     /// <summary>The twelve category-6 roots whose Read count differs from the model's name, with that count (checked).</summary>
     private static readonly (uint Root, int Count)[] NamedCountExceptions =
@@ -88,13 +97,26 @@ public sealed class StarfieldBlenderParameterMapRetailTests
         var output = TestContext.Current.TestOutputHelper;
         output?.WriteLine(Describe(m));
 
-        // Relations that hold on any database.
+        // Relations that hold on any database, for both runs (part-b2: the mesh without and with a second UV set).
+        var withSet = m.WithSecondUvSet!;
         Assert.InRange(m.MultiLayerRoots, 1, m.FileRoots);
         Assert.Equal(m.MultiLayerRoots, m.Drawn.Count + Letters.Sum(letter => m.FirstRefusals[letter].Count));
         Assert.InRange(m.DrawnWithoutUnsetReplacement.Count, 0, m.Drawn.Count);
         Assert.All(m.DrawnCounts, count => Assert.InRange(count, 2, 4));
         Assert.Empty(m.FirstRefusals['g']);
-        Assert.Empty(m.FirstRefusals['h']);
+        Assert.Equal(m.MultiLayerRoots, withSet.MultiLayerRoots);
+        Assert.Equal(
+            withSet.MultiLayerRoots,
+            withSet.Drawn.Count + Letters.Sum(letter => withSet.FirstRefusals[letter].Count));
+        Assert.InRange(withSet.DrawnWithoutUnsetReplacement.Count, 0, withSet.Drawn.Count);
+        Assert.All(withSet.DrawnCounts, count => Assert.InRange(count, 2, 4));
+        Assert.Empty(withSet.FirstRefusals['g']);
+        // Only u can tell the runs apart: no drawn element samples channel Two where the mesh has the set.
+        Assert.Empty(withSet.DrawnOnChannelTwo);
+        // B1 c runs before u and reads no mesh fact, so both runs hold back the same plants (part-b2, 8.6 HOLD).
+        Assert.Equal(m.HeldBackPlants, withSet.HeldBackPlants);
+        Assert.InRange(m.HeldBackPlants.Count, 0, m.FirstRefusals['c'].Count);
+        Assert.InRange(m.DrawnCounts.Count, withSet.DrawnCounts.Count, m.MultiLayerRoots);
         Assert.InRange(m.CategorySixCountOne, 0, m.CategorySixRoots);
 
         if (!string.Equals(hash, PinnedDatabaseSha256, StringComparison.Ordinal))
@@ -108,52 +130,116 @@ public sealed class StarfieldBlenderParameterMapRetailTests
         // Census r4 / SF-E2a: multi-layer roots 8,756 (checked).
         Pin(failures, "multi-layer roots (checked)", 8_756, m.MultiLayerRoots, m.MultiLayerRootIds);
 
-        // Read count, recommended answers (3, 4 core, 5 inherit): checked; this test is a third count.
-        Pin(failures, "first refusal a (checked)", 840, m.FirstRefusals['a'].Count, m.FirstRefusals['a']);
-        Pin(failures, "first refusal b (checked)", 46, m.FirstRefusals['b'].Count, m.FirstRefusals['b']);
-        Pin(failures, "first refusal c (checked)", 2_318, m.FirstRefusals['c'].Count, m.FirstRefusals['c']);
-        Pin(failures, "first refusal d (checked)", 2, m.FirstRefusals['d'].Count, m.FirstRefusals['d']);
-        Pin(failures, "first refusal e (checked)", 5, m.FirstRefusals['e'].Count, m.FirstRefusals['e']);
-        Pin(failures, "first refusal f (checked)", 0, m.FirstRefusals['f'].Count, m.FirstRefusals['f']);
-        Pin(failures, "drawn (checked)", 5_545, m.Drawn.Count, m.Drawn);
+        // Main run, a mesh WITHOUT a second UV set (part-b2, the answers read November 12, plants held back): one
+        // program (design d_counts.txt line 21, "DESIGN, mesh WITHOUT a second UV set"); this test is a second count.
+        Pin(failures, "first refusal a (one program)", 132, m.FirstRefusals['a'].Count, m.FirstRefusals['a']);
+        Pin(failures, "first refusal b (one program)", 46, m.FirstRefusals['b'].Count, m.FirstRefusals['b']);
+        Pin(failures, "first refusal c (one program)", 2_776, m.FirstRefusals['c'].Count, m.FirstRefusals['c']);
+        Pin(failures, "first refusal d (one program)", 2, m.FirstRefusals['d'].Count, m.FirstRefusals['d']);
+        Pin(failures, "first refusal u (one program)", 0, m.FirstRefusals['u'].Count, m.FirstRefusals['u']);
+        Pin(failures, "first refusal e (one program)", 5, m.FirstRefusals['e'].Count, m.FirstRefusals['e']);
+        Pin(failures, "first refusal f (one program)", 0, m.FirstRefusals['f'].Count, m.FirstRefusals['f']);
+        Pin(failures, "drawn (one program)", 5_795, m.Drawn.Count, m.Drawn);
+        // c's held-back plants (d_counts.txt lines 21 and 23: c 2,776 held back, 2,678 admitted; line 95: the 98 are
+        // all VegetationStandard2Layer) and its category-6 models off the core list (line 52).
+        Pin(failures, "c held back, VegetationStandard2Layer (one program)", 98, m.HeldBackPlants.Count, m.HeldBackPlants);
+        Pin(failures, "c category 6 off the core list (one program)", 12, m.OffCoreList.Count, m.OffCoreList);
+        // d_counts.txt line 109, the census reader's predicate (r3_j_parts).
         Pin(
             failures,
-            "drawn without an unset replacement, B1 j's predicate (checked)",
-            5_450,
+            "drawn without an unset replacement, B1 j's predicate (one program)",
+            5_699,
             m.DrawnWithoutUnsetReplacement.Count,
             m.DrawnWithoutUnsetReplacement);
 
-        // Second UV set allowed (checked, r4e count and the review).
-        Pin(failures, "added with channel Two carried (checked)", 250, m.AddedWithChannelTwo.Count, m.AddedWithChannelTwo);
+        // Drawn by model (d_counts.txt lines 85 and 109). The model of a drawn root is authored (an unauthored one
+        // reads BaseMaterial, which B1 c refuses). A failure names the model that moved.
+        Pin(failures, "drawn 2LayerStandard (one program)", 2_337, m.DrawnByModel("2LayerStandard"), []);
+        Pin(failures, "drawn 3LayerStandard (one program)", 855, m.DrawnByModel("3LayerStandard"), []);
+        Pin(failures, "drawn 4LayerStandard (one program)", 2_603, m.DrawnByModel("4LayerStandard"), []);
+        Pin(failures, "drawn VegetationStandard2Layer (held back)", 0, m.DrawnByModel("VegetationStandard2Layer"), []);
         Pin(
             failures,
-            "added with channel Two carried, without an unset replacement (checked)",
-            249,
-            m.AddedWithChannelTwoWithoutUnset.Count,
-            m.AddedWithChannelTwoWithoutUnset);
-
-        // Drawn by model (census r4d, core list: checked). The model of a drawn root is authored (an unauthored one
-        // reads BaseMaterial, which B1 c refuses), so these are the census's sets. A failure names the model that moved.
-        Pin(failures, "drawn 2LayerStandard (checked)", 2_326, m.DrawnByModel("2LayerStandard"), []);
-        Pin(failures, "drawn 3LayerStandard (checked)", 847, m.DrawnByModel("3LayerStandard"), []);
-        Pin(failures, "drawn 4LayerStandard (checked)", 2_372, m.DrawnByModel("4LayerStandard"), []);
-        Pin(
-            failures,
-            "drawn 2LayerStandard without an unset replacement (checked)",
-            2_299,
+            "drawn 2LayerStandard without an unset replacement (one program)",
+            2_310,
             m.DrawnWithoutUnsetByModel("2LayerStandard"),
             []);
         Pin(
             failures,
-            "drawn 3LayerStandard without an unset replacement (checked)",
-            788,
+            "drawn 3LayerStandard without an unset replacement (one program)",
+            795,
             m.DrawnWithoutUnsetByModel("3LayerStandard"),
             []);
         Pin(
             failures,
-            "drawn 4LayerStandard without an unset replacement (checked)",
-            2_363,
+            "drawn 4LayerStandard without an unset replacement (one program)",
+            2_594,
             m.DrawnWithoutUnsetByModel("4LayerStandard"),
+            []);
+
+        // Drawn on UV channel Two in the main run (d_counts.txt line 97: the 250 channel-Two roots, a drawn upper layer
+        // on Two 245, the base layer 0, a drawn mask 17).
+        Pin(failures, "drawn with a layer or mask on channel Two (one program)", 250, m.DrawnOnChannelTwo.Count, m.DrawnOnChannelTwo);
+        Pin(
+            failures,
+            "drawn with a layer on channel Two (one program)",
+            245,
+            m.DrawnWithLayerOnChannelTwo.Count,
+            m.DrawnWithLayerOnChannelTwo);
+        Pin(
+            failures,
+            "drawn with a mask on channel Two (one program)",
+            17,
+            m.DrawnWithMaskOnChannelTwo.Count,
+            m.DrawnWithMaskOnChannelTwo);
+
+        // Drawn stacks that read the vertex color, drawn with white paint on a mesh without COLOR (review BR-3; the
+        // reviewer's r_counts.py over the census reader, r_counts.txt line 9: "paint-reading drawn stacks: no set 1335
+        // (of them on channel Two 4); with the set 1331"). A rule that dropped the paint reader from the draw moves it.
+        Pin(failures, "drawn reading the vertex color (one program)", 1_335, m.DrawnReadingPaint.Count, m.DrawnReadingPaint);
+        Pin(
+            failures,
+            "with the set: drawn reading the vertex color (one program)",
+            1_331,
+            withSet.DrawnReadingPaint.Count,
+            withSet.DrawnReadingPaint);
+
+        // Second run, a mesh WITH a second UV set (d_counts.txt line 22: u 250, drawn 5,545; the other letters as in
+        // the main run). Its drawn figures equal Part B's checked pins (lines 86 and 110 against lines 83 and 107).
+        Pin(failures, "with the set: first refusal a (one program)", 132, withSet.FirstRefusals['a'].Count, withSet.FirstRefusals['a']);
+        Pin(failures, "with the set: first refusal b (one program)", 46, withSet.FirstRefusals['b'].Count, withSet.FirstRefusals['b']);
+        Pin(failures, "with the set: first refusal c (one program)", 2_776, withSet.FirstRefusals['c'].Count, withSet.FirstRefusals['c']);
+        Pin(failures, "with the set: first refusal d (one program)", 2, withSet.FirstRefusals['d'].Count, withSet.FirstRefusals['d']);
+        Pin(failures, "with the set: first refusal u (one program)", 250, withSet.FirstRefusals['u'].Count, withSet.FirstRefusals['u']);
+        Pin(failures, "with the set: first refusal e (one program)", 5, withSet.FirstRefusals['e'].Count, withSet.FirstRefusals['e']);
+        Pin(failures, "with the set: first refusal f (one program)", 0, withSet.FirstRefusals['f'].Count, withSet.FirstRefusals['f']);
+        Pin(failures, "with the set: drawn (checked)", 5_545, withSet.Drawn.Count, withSet.Drawn);
+        Pin(
+            failures,
+            "with the set: drawn without an unset replacement (checked)",
+            5_450,
+            withSet.DrawnWithoutUnsetReplacement.Count,
+            withSet.DrawnWithoutUnsetReplacement);
+        Pin(failures, "with the set: drawn 2LayerStandard (checked)", 2_326, withSet.DrawnByModel("2LayerStandard"), []);
+        Pin(failures, "with the set: drawn 3LayerStandard (checked)", 847, withSet.DrawnByModel("3LayerStandard"), []);
+        Pin(failures, "with the set: drawn 4LayerStandard (checked)", 2_372, withSet.DrawnByModel("4LayerStandard"), []);
+        Pin(
+            failures,
+            "with the set: drawn 2LayerStandard without an unset replacement (checked)",
+            2_299,
+            withSet.DrawnWithoutUnsetByModel("2LayerStandard"),
+            []);
+        Pin(
+            failures,
+            "with the set: drawn 3LayerStandard without an unset replacement (checked)",
+            788,
+            withSet.DrawnWithoutUnsetByModel("3LayerStandard"),
+            []);
+        Pin(
+            failures,
+            "with the set: drawn 4LayerStandard without an unset replacement (checked)",
+            2_363,
+            withSet.DrawnWithoutUnsetByModel("4LayerStandard"),
             []);
 
         // The Read count over the category-6 file roots, the model read as Part A reads it (unauthored = BaseMaterial):
@@ -204,11 +290,18 @@ public sealed class StarfieldBlenderParameterMapRetailTests
             .Order()
             .ToArray();
 
+        // Two runs over the same roots (part-b2): the main one on a mesh WITHOUT a second UV set (channel Two reads the
+        // game's default (0, 1)), the second on a mesh WITH one (B1 u refuses channel Two). The category-6 and gap
+        // figures do not depend on the mesh and are counted once, in the main run.
         var m = new Measurement { FileRoots = roots.Length };
+        var withSet = new Measurement { FileRoots = roots.Length };
+        m.WithSecondUvSet = withSet;
         foreach (var letter in Letters)
         {
             m.FirstRefusals[letter] = [];
             m.RefusalTexts[letter] = [];
+            withSet.FirstRefusals[letter] = [];
+            withSet.RefusalTexts[letter] = [];
         }
 
         foreach (var root in roots)
@@ -222,46 +315,50 @@ public sealed class StarfieldBlenderParameterMapRetailTests
 
             m.MultiLayerRoots++;
             m.MultiLayerRootIds.Add(root);
+            withSet.MultiLayerRoots++;
+            withSet.MultiLayerRootIds.Add(root);
             CountGap(m, root, stack);
             var facts = new StarfieldLayerStackBaseFacts(
                 MeshUvTransformed: false,
                 BaseUvAnimated: (stack.UvAnimatedLayerMask & 1) != 0,
                 HasCompleteOrNoVertexColors: true,
-                HasVertexColorStream: true);
-            if (StarfieldBlenderParameterMap.TryBuild(stack, facts, out var draw, out var refusal))
-            {
-                CountDrawn(m, root, stack, draw);
-                continue;
-            }
-
-            var first = Letter(refusal);
-            m.FirstRefusals[first].Add(root);
-            if (m.RefusalTexts[first].Count < 10)
-            {
-                m.RefusalTexts[first].Add(FormattableString.Invariant($"0x{root:X}: {refusal}"));
-            }
-
-            if (refusal.StartsWith("uv-channel:", StringComparison.Ordinal))
-            {
-                var channelTwoCarried = stack with
-                {
-                    Issues = stack.Issues
-                        .Where(issue => !(issue.StartsWith("uv-channel:", StringComparison.Ordinal) &&
-                                          issue.EndsWith(ChannelTwoIssueSuffix, StringComparison.Ordinal)))
-                        .ToArray()
-                };
-                if (StarfieldBlenderParameterMap.TryBuild(channelTwoCarried, facts, out var twoDraw, out _))
-                {
-                    m.AddedWithChannelTwo.Add(root);
-                    if (!StarfieldBlenderParameterMap.HasUnsetReplacement(channelTwoCarried, twoDraw.DrawnCount))
-                    {
-                        m.AddedWithChannelTwoWithoutUnset.Add(root);
-                    }
-                }
-            }
+                HasSecondUvSet: false);
+            CountRun(m, root, stack, facts);
+            CountRun(withSet, root, stack, facts with { HasSecondUvSet = true });
         }
 
         return m;
+    }
+
+    /// <summary>One TryBuild of <paramref name="stack" /> under <paramref name="facts" />, counted into one run.</summary>
+    private static void CountRun(
+        Measurement run,
+        uint root,
+        StarfieldLayerStack stack,
+        in StarfieldLayerStackBaseFacts facts)
+    {
+        if (StarfieldBlenderParameterMap.TryBuild(stack, facts, out var draw, out var refusal))
+        {
+            CountDrawn(run, root, stack, draw);
+            return;
+        }
+
+        var first = Letter(refusal);
+        run.FirstRefusals[first].Add(root);
+        if (refusal.StartsWith(HeldBackPlantPrefix, StringComparison.Ordinal))
+        {
+            run.HeldBackPlants.Add(root);
+        }
+        else if (refusal.StartsWith("shader-model:", StringComparison.Ordinal) &&
+                 refusal.Contains(" is category 6 but off the list ", StringComparison.Ordinal))
+        {
+            run.OffCoreList.Add(root);
+        }
+
+        if (run.RefusalTexts[first].Count < 10)
+        {
+            run.RefusalTexts[first].Add(FormattableString.Invariant($"0x{root:X}: {refusal}"));
+        }
     }
 
     private static void CountCategorySix(Measurement m, uint root, StarfieldLayerStack stack)
@@ -321,6 +418,32 @@ public sealed class StarfieldBlenderParameterMapRetailTests
         {
             m.DrawnWithoutUnsetReplacement.Add(root);
             m.DrawnWithoutUnsetModels[model] = m.DrawnWithoutUnsetModels.GetValueOrDefault(model) + 1;
+        }
+
+        // part-b2: a drawn layer or mask on UV channel Two (only a run without the second set draws one).
+        var layerOnTwo = draw.Layers.Any(layer => layer.SamplesSecondUv);
+        var maskOnTwo = draw.Blenders.Any(blender => blender.SamplesSecondUv);
+        if (layerOnTwo || maskOnTwo)
+        {
+            m.DrawnOnChannelTwo.Add(root);
+        }
+
+        if (layerOnTwo)
+        {
+            m.DrawnWithLayerOnChannelTwo.Add(root);
+        }
+
+        if (maskOnTwo)
+        {
+            m.DrawnWithMaskOnChannelTwo.Add(root);
+        }
+
+        // part-b2 (review BR-3): a drawn mixer (the gap descriptor included) or layer that reads the vertex color, which
+        // a mesh without COLOR feeds white paint (8.9).
+        if (draw.Blenders.Any(blender => (blender.Input.Flags & 1u) != 0) ||
+            draw.Layers.Any(layer => layer.TintFromVertex))
+        {
+            m.DrawnReadingPaint.Add(root);
         }
 
         if (draw.Notes.Any(note => note.StartsWith("defaults-only-layer:", StringComparison.Ordinal)))
@@ -384,10 +507,15 @@ public sealed class StarfieldBlenderParameterMapRetailTests
     {
         static bool Starts(string text, string prefix) => text.StartsWith(prefix, StringComparison.Ordinal);
 
-        if (Starts(refusal, "layer-gap:") || Starts(refusal, "blend-mode-unknown:") ||
-            Starts(refusal, "uv-channel:") || Starts(refusal, "malformed:"))
+        if (Starts(refusal, "layer-gap:") || Starts(refusal, "blend-mode-unknown:") || Starts(refusal, "malformed:"))
         {
             return 'a';
+        }
+
+        // B1 u (part-b2): a drawn layer or mask on channel Zero or Three, or on Two of a mesh with the second set.
+        if (Starts(refusal, "uv-channel:") || Starts(refusal, "uv-second-set:"))
+        {
+            return 'u';
         }
 
         if (Starts(refusal, "no-blender:") || Starts(refusal, "one-layer:") || Starts(refusal, "layer-slots:"))
@@ -413,11 +541,6 @@ public sealed class StarfieldBlenderParameterMapRetailTests
         if (Starts(refusal, "character-combine:"))
         {
             return 'f';
-        }
-
-        if (Starts(refusal, "no-vertex-colors:"))
-        {
-            return 'h';
         }
 
         Assert.StartsWith("vertex-colors:", refusal, StringComparison.Ordinal);
@@ -453,7 +576,27 @@ public sealed class StarfieldBlenderParameterMapRetailTests
         }
 
         text.AppendLine(FormattableString.Invariant(
-            $"channel Two carried: +{m.AddedWithChannelTwo.Count} drawn, +{m.AddedWithChannelTwoWithoutUnset.Count} without an unset replacement"));
+            $"c: held-back plants (VegetationStandard2Layer) {m.HeldBackPlants.Count}; category 6 off the core list {m.OffCoreList.Count}"));
+        text.AppendLine(FormattableString.Invariant(
+            $"drawn on channel Two (no second set, the default (0, 1)):{m.DrawnOnChannelTwo.Count} roots, a layer on it {m.DrawnWithLayerOnChannelTwo.Count}, a mask on it {m.DrawnWithMaskOnChannelTwo.Count}"));
+        if (m.WithSecondUvSet is { } withSet)
+        {
+            text.AppendLine(FormattableString.Invariant(
+                $"mesh WITH a second UV set: drawn {withSet.Drawn.Count}; without an unset replacement {withSet.DrawnWithoutUnsetReplacement.Count}"));
+            text.AppendLine("  first refusals: " + string.Join(
+                ", ",
+                Letters.Select(letter => FormattableString.Invariant($"{letter} {withSet.FirstRefusals[letter].Count}"))));
+            foreach (var line in withSet.RefusalTexts['u'])
+            {
+                text.AppendLine(FormattableString.Invariant($"  u: {line}"));
+            }
+
+            text.AppendLine("  drawn by model (without an unset replacement): " + string.Join(
+                ", ",
+                withSet.DrawnModels.OrderBy(pair => pair.Key, StringComparer.Ordinal)
+                    .Select(pair => FormattableString.Invariant(
+                        $"{pair.Key} {pair.Value} ({withSet.DrawnWithoutUnsetByModel(pair.Key)})"))));
+        }
         text.AppendLine(FormattableString.Invariant(
             $"drawn count split: n 2 {m.DrawnCounts.Count(n => n == 2)}, n 3 {m.DrawnCounts.Count(n => n == 3)}, n 4 {m.DrawnCounts.Count(n => n == 4)}"));
         text.AppendLine("drawn by model (without an unset replacement): " + string.Join(
@@ -503,9 +646,24 @@ public sealed class StarfieldBlenderParameterMapRetailTests
 
         internal Dictionary<string, int> DrawnWithoutUnsetModels { get; } = new(StringComparer.Ordinal);
 
-        internal List<uint> AddedWithChannelTwo { get; } = [];
+        /// <summary>The second run's measurement (a mesh WITH a second UV set), set on the main run only (part-b2).</summary>
+        internal Measurement? WithSecondUvSet { get; set; }
 
-        internal List<uint> AddedWithChannelTwoWithoutUnset { get; } = [];
+        /// <summary>Drawn roots with a drawn layer or mask on UV channel Two (part-b2).</summary>
+        internal List<uint> DrawnOnChannelTwo { get; } = [];
+
+        internal List<uint> DrawnWithLayerOnChannelTwo { get; } = [];
+
+        internal List<uint> DrawnWithMaskOnChannelTwo { get; } = [];
+
+        /// <summary>Drawn roots whose drawn mixer or layer reads the vertex color (part-b2, review BR-3).</summary>
+        internal List<uint> DrawnReadingPaint { get; } = [];
+
+        /// <summary>Roots B1 c refuses as held-back plants (part-b2, VegetationStandard2Layer).</summary>
+        internal List<uint> HeldBackPlants { get; } = [];
+
+        /// <summary>Roots B1 c refuses as category 6 but off the core list.</summary>
+        internal List<uint> OffCoreList { get; } = [];
 
         internal int CategorySixRoots { get; set; }
 

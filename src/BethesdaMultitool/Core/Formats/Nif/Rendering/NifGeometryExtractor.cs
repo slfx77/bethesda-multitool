@@ -1259,13 +1259,15 @@ internal static class NifGeometryExtractor
                     var vertexCount = submesh.VertexCount;
                     var hasCompleteColors = meshVertexColors is not null &&
                                             meshVertexColors.LongLength == (long)vertexCount * 4;
-                    // B1 g: only a BSGeometry has a .mesh COLOR stream to judge; any other shape fails g.
-                    var isBsGeometry = nif.Blocks[shapeIndex].TypeName == "BSGeometry";
-                    var baseFacts = new StarfieldLayerStackBaseFacts(
-                        MeshUvTransformed: meshUvTransformed,
-                        BaseUvAnimated: starfieldBaseUvAnimated,
-                        HasCompleteOrNoVertexColors: isBsGeometry && (meshVertexColors is null || hasCompleteColors),
-                        HasVertexColorStream: meshVertexColors is not null);
+                    // B1 g: only a BSGeometry has a .mesh COLOR stream to judge; any other shape fails g. A .mesh
+                    // without one draws white paint, as the game's buffer does (part-b2, 8.9). B1 u: the second-set
+                    // fact comes from the .mesh too (its second UV array); without one, channel Two reads the game's
+                    // default (0, 1) (part-b2, 8.4). BaseFactsFor reads both from this submesh (review BR-1).
+                    var baseFacts = StarfieldBlenderParameterMap.BaseFactsFor(
+                        submesh,
+                        isBsGeometry: nif.Blocks[shapeIndex].TypeName == "BSGeometry",
+                        meshUvTransformed: meshUvTransformed,
+                        baseUvAnimated: starfieldBaseUvAnimated);
                     submesh.StarfieldLayers =
                         StarfieldBlenderParameterMap.TryBuild(layerStack, baseFacts, out var layerDraw,
                             out var layerRefusal)

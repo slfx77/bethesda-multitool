@@ -10,9 +10,10 @@
 // Layer flags: bit 0 Lerp tint (B10), bit 1 vertex tint (C11), bit 2 clamp (B15, s6), bits 4..5 the normal decode mode
 // (0 rgb x 2 - 1, 1 BC5 UNORM rg x 2 - 1, 2 BC5 SNORM rg; z dropped, B9), bit 6 a sampled normal, bit 7 color constant
 // (colorIndex holds the RGBA8 texel, B16), bit 8 normal constant (normalIndex holds the two SNORM bytes), bit 9 the
-// sampled color file is stored sRGB (B23; read only when bit 7 is clear). Blender word: bits 0..1 the vertex channel,
-// bit 2 clamp, bit 3 mask constant (maskIndex holds the RGBA8 texel; the mask reads its byte 0, B8), bit 4 the sampled
-// mask file is stored sRGB (read only when bit 3 is clear).
+// sampled color file is stored sRGB (B23; read only when bit 7 is clear), bit 10 the layer samples UV channel Two
+// (part-b2). Blender word: bits 0..1 the vertex channel, bit 2 clamp, bit 3 mask constant (maskIndex holds the RGBA8
+// texel; the mask reads its byte 0, B8), bit 4 the sampled mask file is stored sRGB (read only when bit 3 is clear),
+// bit 5 the mask samples UV channel Two (part-b2).
 //
 // Color space (B23): colors are decoded from stored sRGB with the exact piecewise function after filtering (SA-B18),
 // tinted and merged in linear light, and the merged color is re-encoded into BMT's gamma-encoded scene before the
@@ -189,6 +190,16 @@ SfStackResult SfEvaluateStack(SfStackRecordGpu r, float4 colors[5], float4 norma
     return result;
 }
 
+// UV channel Two (stream type 3, SF-MESH-STREAMS): rule u admits it only on a mesh without the second set, whose
+// stream the game fills with its default (0, 1) at every vertex. The coordinate is then constant over the draw
+// and its derivatives are zero. When BMT carries the set (S5), this reads TEXCOORD0.zw instead.
+float2 SfStackCoordinate(float2 uv, float4 t, bool samplesSecondUv)
+{
+    precise float2 source = samplesSecondUv ? float2(0.0, 1.0) : uv;
+    precise float2 placed = source * t.xy + t.zw;
+    return placed;
+}
+
 #ifndef SF_LAYER_STACK_DRAW_EVALUATE_ONLY
 StructuredBuffer<SfStackRecordGpu> uStarfieldLayerStacks : register(t11, space0);
 
@@ -241,7 +252,7 @@ SfStackResult SfSampleStack(uint index, float2 uv, float4 vc)
     [unroll(SF_LAYER_STACK_LAYERS)]
     for (uint i = 0u; i < count; ++i)
     {
-        float2 layerUv = uv * r.layers[i].uvTransform.xy + r.layers[i].uvTransform.zw;
+        float2 layerUv = SfStackCoordinate(uv, r.layers[i].uvTransform, (r.layers[i].flags & 1024u) != 0u);
         bool clamp = (r.layers[i].flags & 4u) != 0u;
         if ((r.layers[i].flags & 128u) != 0u)
         {
@@ -273,7 +284,7 @@ SfStackResult SfSampleStack(uint index, float2 uv, float4 vc)
         }
         else
         {
-            float2 maskUv = uv * r.blenders[j].maskUvTransform.xy + r.blenders[j].maskUvTransform.zw;
+            float2 maskUv = SfStackCoordinate(uv, r.blenders[j].maskUvTransform, (r.blenders[j].word & 32u) != 0u);
             float maskRed = SfSampleLayerColor(r.blenders[j].maskIndex, maskUv, (r.blenders[j].word & 4u) != 0u).r;
             masks[j] = (r.blenders[j].word & 16u) != 0u ? SfSrgbToLinear(maskRed.xxx).x : maskRed;
         }

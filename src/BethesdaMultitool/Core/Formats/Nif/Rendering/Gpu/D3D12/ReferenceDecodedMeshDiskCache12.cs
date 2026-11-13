@@ -152,7 +152,11 @@ internal sealed class ReferenceDecodedMeshDiskCache12 : DiskBlobCache
     // v107: Fallout 4 BSMeshLODTriShape draws every step (FO4-MESHLOD): the first size[0] + size[1] + size[2] stored
     // triangles, Fallout4.exe's level 3, with no copy rule and no far-shape drop. Warm v106 entries miss the near-only
     // pieces (a (0, 0, n) shape beside a near one) and keep the box-copy drop.
-    internal const int DecoderVersion = 107;
+    // v108: Starfield layer stacks follow the game reads (SF-LAYERS part-b2): white paint for a mesh without COLOR (no
+    // `no-vertex-colors:` refusal), UV channel Two per drawn layer and mask (one byte each, the default (0, 1) on a
+    // mesh without the second set), new `shader-model:` texts. Warm v107 entries hold refusals the rules no longer
+    // make, and every game's meshes re-decode once.
+    internal const int DecoderVersion = 108;
 
     private const int MaxSubmeshes = 16_384;
     private const int MaxVerticesPerSubmesh = 2_000_000;
@@ -992,6 +996,8 @@ internal sealed class ReferenceDecodedMeshDiskCache12 : DiskBlobCache
     // A presence byte is 0 for null and 1 for a value that follows; any other byte, a count out of range or a truncated
     // record throws inside the reader, which DiskBlobCache reports as a miss. There is no white bit: a drawn stack whose
     // .mesh has no COLOR stream already holds white in its vertices, and every constant is stored as the draw holds it.
+    // v108 (SF-LAYERS part-b2): one more flag byte closes each layer and each blender, SamplesSecondUv (the element
+    // samples UV channel Two; on a mesh without the second set the shader reads the game's default (0, 1)).
     private static void WriteStarfieldLayerStack(BinaryWriter writer, StarfieldLayerStackDraw? draw)
     {
         WritePresence(writer, draw is not null);
@@ -1024,6 +1030,7 @@ internal sealed class ReferenceDecodedMeshDiskCache12 : DiskBlobCache
             writer.Write(layer.Clamp);
             WriteOptionalUInt32(writer, layer.ColorConstant);
             WriteOptionalUInt32(writer, layer.NormalConstant);
+            writer.Write(layer.SamplesSecondUv);
         }
 
         foreach (var blender in draw.Blenders)
@@ -1042,6 +1049,7 @@ internal sealed class ReferenceDecodedMeshDiskCache12 : DiskBlobCache
             WriteOptionalUInt32(writer, blender.MaskConstant);
             WriteVector4(writer, blender.UvTransform);
             writer.Write(blender.Clamp);
+            writer.Write(blender.SamplesSecondUv);
         }
 
         writer.Write(draw.Notes.Count);
@@ -1051,7 +1059,7 @@ internal sealed class ReferenceDecodedMeshDiskCache12 : DiskBlobCache
         }
     }
 
-    /// <summary>Reads a v106 layer-stack record, or null for an absence marker.</summary>
+    /// <summary>Reads a v108 layer-stack record (v106's plus the SamplesSecondUv bytes), or null for an absence.</summary>
     /// <param name="reader">The cache payload reader, retained by the caller.</param>
     /// <returns>A record with newly allocated lists, equal field by field to the one written.</returns>
     /// <exception cref="InvalidDataException">A presence byte, a flag byte, a count or an operator is invalid.</exception>
@@ -1078,7 +1086,8 @@ internal sealed class ReferenceDecodedMeshDiskCache12 : DiskBlobCache
                 ReadVector4(reader),
                 ReadFlagByte(reader),
                 ReadOptionalUInt32(reader),
-                ReadOptionalUInt32(reader));
+                ReadOptionalUInt32(reader),
+                ReadFlagByte(reader));
         }
 
         for (var i = 0; i < blenders.Length; i++)
@@ -1103,6 +1112,7 @@ internal sealed class ReferenceDecodedMeshDiskCache12 : DiskBlobCache
                 ReadStarfieldMaterialSlot(reader),
                 ReadOptionalUInt32(reader),
                 ReadVector4(reader),
+                ReadFlagByte(reader),
                 ReadFlagByte(reader));
         }
 
@@ -1163,8 +1173,8 @@ internal sealed class ReferenceDecodedMeshDiskCache12 : DiskBlobCache
         };
     }
 
-    // A flag of the v106 record (TintLerp, TintFromVertex, Clamp): one byte, 0 or 1 as written; any other byte is
-    // corruption, never read as true the way BinaryReader.ReadBoolean would.
+    // A flag of the record (TintLerp, TintFromVertex, Clamp; SamplesSecondUv since v108): one byte, 0 or 1 as
+    // written; any other byte is corruption, never read as true the way BinaryReader.ReadBoolean would.
     private static bool ReadFlagByte(BinaryReader reader)
     {
         return reader.ReadByte() switch

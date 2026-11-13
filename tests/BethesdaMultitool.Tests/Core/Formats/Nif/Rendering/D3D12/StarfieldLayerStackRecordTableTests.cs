@@ -23,8 +23,12 @@ public sealed class StarfieldLayerStackRecordTableTests
     private const uint ColorBits = RecordGpu.LayerColorConstant | RecordGpu.LayerColorStoredSrgb;
     private const uint MaskBits = RecordGpu.BlenderMaskConstant | RecordGpu.BlenderMaskStoredSrgb;
 
-    /// <summary>A mesh with raw UVs, no base loop and a complete COLOR stream.</summary>
-    private static readonly StarfieldLayerStackBaseFacts Raw = new(false, false, true, true);
+    /// <summary>A mesh with raw UVs, no base loop, a complete COLOR stream and no second UV set.</summary>
+    private static readonly StarfieldLayerStackBaseFacts Raw = new(
+        MeshUvTransformed: false,
+        BaseUvAnimated: false,
+        HasCompleteOrNoVertexColors: true,
+        HasSecondUvSet: false);
 
     /// <summary>
     ///     Test 26: bindings A, B, A, C get 1, 2, 1, 3; after <c>WriteRecords</c> record i (at i x 448) holds its own
@@ -284,6 +288,43 @@ public sealed class StarfieldLayerStackRecordTableTests
         Assert.NotEqual(30u, c.Blender0.MaskIndex);
         Assert.Equal(RecordGpu.BlenderMaskConstant, c.Blender0.Word & MaskBits);
         Assert.Equal(RecordGpu.LayerColorStoredSrgb, c.Layer0.Flags & ColorBits);
+    }
+
+    /// <summary>
+    ///     part-b2 test 10: from a <c>TryBuild</c> draw on a mesh without the second UV set, layer 1 and mask 0 on UV
+    ///     channel Two write layer flags bit 10 (1024) on layer 1 and blender word bit 5 (32) on blender 0; layer 0 has
+    ///     neither, and the same stack on channel One sets neither bit (the near miss: a writer that set them always or
+    ///     never). On a mesh WITH the set the same stack is refused (<c>uv-second-set:</c>) and has no draw, so no record.
+    ///     The record stays 448 bytes.
+    /// </summary>
+    [Fact]
+    public void StackRecord_CarriesTheChannelTwoBits()
+    {
+        var onTwo = StarfieldMaterialUvStream.Identity with { Channel = StarfieldMaterialUvChannel.Two };
+        var twoStack = Stack(
+            StackLayer(0),
+            StackLayer(1) with { Uv = onTwo },
+            StackBlender() with { Mask = new StarfieldMaterialSlot(@"textures\test\m0_mask.dds", null), Uv = onTwo });
+
+        var two = Write(Draw(twoStack), baseColorSrgb: false, layerColorSrgb: false, maskSrgb: false);
+        Assert.Equal(1024u, RecordGpu.LayerSamplesSecondUv);
+        Assert.Equal(32u, RecordGpu.BlenderSamplesSecondUv);
+        Assert.Equal(1024u, two.Layer1.Flags & 1024u);
+        Assert.Equal(32u, two.Blender0.Word & 32u);
+        Assert.Equal(0u, two.Layer0.Flags & 1024u);
+
+        var one = Write(Draw(SampledStack()), baseColorSrgb: false, layerColorSrgb: false, maskSrgb: false);
+        Assert.Equal(0u, (one.Layer0.Flags | one.Layer1.Flags) & 1024u);
+        Assert.Equal(0u, one.Blender0.Word & 32u);
+        Assert.Equal(RecordBytes, Marshal.SizeOf<RecordGpu>());
+
+        var accepted = StarfieldBlenderParameterMap.TryBuild(
+            twoStack, Raw with { HasSecondUvSet = true }, out var noDraw, out var refusal);
+        Assert.False(accepted);
+        Assert.Null(noDraw);
+        Assert.Equal(
+            "uv-second-set: layer 1 samples the mesh's second UV set, which BMT does not carry yet",
+            refusal);
     }
 
     /// <summary>

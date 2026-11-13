@@ -98,6 +98,7 @@ internal static class RenderableSubmeshCloner
             StarfieldMaterialColor = renderState.StarfieldMaterialColor,
             StarfieldMaterialAlpha = renderState.StarfieldMaterialAlpha,
             StarfieldMeshVertexColors = renderState.StarfieldMeshVertexColors,
+            StarfieldMeshHasSecondUvSet = renderState.StarfieldMeshHasSecondUvSet,
             StarfieldLayers = renderState.StarfieldLayers,
             DiffuseTexturePath = renderState.DiffuseTexturePath,
             ClampTextureU = renderState.ClampTextureU,

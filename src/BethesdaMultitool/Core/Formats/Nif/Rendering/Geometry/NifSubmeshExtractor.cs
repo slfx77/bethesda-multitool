@@ -166,6 +166,7 @@ internal static class NifSubmeshExtractor
             StarfieldMaterialColor = submesh.StarfieldMaterialColor,
             StarfieldMaterialAlpha = submesh.StarfieldMaterialAlpha,
             StarfieldMeshVertexColors = submesh.StarfieldMeshVertexColors,
+            StarfieldMeshHasSecondUvSet = submesh.StarfieldMeshHasSecondUvSet,
             Tangents = submesh.Tangents,
             Bitangents = submesh.Bitangents,
             BindPosePositions = submesh.BindPosePositions,
@@ -1298,6 +1299,8 @@ internal static class NifSubmeshExtractor
             // SF-LAYERS Part B (B13): the .mesh COLOR as decoded, for a layer-stack candidate's vertex buffer.
             // NifGeometryExtractor clears it on every submesh that does not become a drawn stack.
             StarfieldMeshVertexColors = mesh.VertexColors,
+            // SF-LAYERS part-b2 (B1 u): whether the .mesh holds a second UV array; the layer-stack decision reads it.
+            StarfieldMeshHasSecondUvSet = mesh.Uvs2 is not null,
             Tangents = transformed.Tangents,
             Bitangents = transformed.Bitangents,
             BindPosePositions = null
