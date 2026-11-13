@@ -117,9 +117,15 @@ another reference file (the table in CLAUDE.md lists them).
   PreCombined\<cell>_<key>_OC.NIF (a cell a DLC plugin defines names its plugin's folder), whose Data Size 0 shapes take
   vertices from <plugin> - Geometry.csg by (Ba2PathHash(stem), INFLATED-stream offset). XCRI's second count is DWORDS,
   not pairs. Instance = s (F p) + t; F's nine file floats are column-vector rows (row-vector M[r][c] = f[3c + r]);
-  Fallout 76's Matrix44 file order is row-vector rows: never share the readers. BMT's gate, not the engine's: a key's
-  references hide only where a .csg is mounted and its NIF resolves (view and capture publish the art before any bake);
-  one whose key the list lacks hides if the cell draws any key. Each key has a mesh origin the decode subtracts. The
+  Fallout 76's Matrix44 file order is row-vector rows: never share the readers. Since `69df4ce08`, as the engine does,
+  a listed reference hides whether or not its key's NIF exists, and an absent _OC.NIF draws nothing. BMT's guards: no
+  reference hides without a mounted .csg (view and capture publish the art before any bake); ⚠ a key whose NIF
+  resolves in no mount keeps its references drawing (and a cell that draws no key then draws all of its listed
+  references) unless it is KNOWN absent: no mount holds it ambiguously or failed its check, the once-per-set names
+  snapshot of the unmounted .ba2/.bsa in the mounts' folders is complete (strict enumeration and name tables; every
+  mesh name read must survive the tolerant index) and lacks it, and no loose copy is in a mount folder no loose mount
+  covers (Linux: segments matched case-insensitively, two matches = unknown). An archive outside the mounts' folders is
+  never seen. Each key has a mesh origin the decode subtracts. The
   shape builder bounds every vertex field to its descriptor's stride. `render world` buckets placements by position but
   keeps a selected cell's XCRI-listed references with that cell; an owner outside the selection leaves its references
   drawn one by one. Qualified by the foundation (2026-11-11) with the focused cases (PrecombinedShapeBuilderTests,
@@ -147,8 +153,10 @@ another reference file (the table in CLAUDE.md lists them).
   fMeshLODFadeScalar: compiled 3500/2000 exterior, 2600/1950 interior, 2844/2048 trees; the presets set the exterior
   pair (Low 4000/1600, Medium 6000/3000, High 8000/4000, Ultra 9999999/9999999). A missing _OC.NIF gets no handle,
   marker or log; zero handles cancel the cell's load; the key list drives load and attach; the references stay hidden
-  (the 38 of SA-15 in every case, and their cells are empty with the base game; BMT at `0c1ad9c3e` draws them one by
-  one). A missing model file draws NOTHING; Marker_Error.NIF (an 84-vertex upright disc in Fallout 4, Fallout 3, New
+  (the 38 of SA-15 in every case, and their cells are empty with the base game; BMT hides them too since `69df4ce08`;
+  in the official Load Order with every archive, 22 of the references listed under absent keys exist in the cell that
+  lists them, in 14 exterior cells). A missing model file draws NOTHING; Marker_Error.NIF (an 84-vertex upright disc
+  in Fallout 4, Fallout 3, New
   Vegas and Skyrim, never a tombstone) replaces only a file the index holds that loads 0 top-level objects, and by
   default that index takes loose files only under STRINGS\ and MESHES\DEBRIS\. BMT at `0c1ad9c3e` draws no marker.
 - **Fallout 4 mesh detail steps** (`753d372bd`, FO4-MESHLOD-1; the rule Read in Fallout4.exe 1.10.155, Steam 1.11.240 in
