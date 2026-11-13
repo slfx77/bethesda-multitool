@@ -199,11 +199,17 @@ internal static class EsmRecordParser
     /// <summary>
     ///     Scans for a specific record type by searching for its signature pattern.
     /// </summary>
+    /// <remarks>
+    ///     Exact selectors are applied before the 100,000-result limit. Nonmatching valid records
+    ///     are skipped whole; selected occurrences are retained for callers' ambiguity checks.
+    /// </remarks>
     public static List<AnalyzerRecordInfo> ScanForRecordType(
         byte[] data,
         bool bigEndian,
         string recordType,
-        PluginFormat? pluginFormat = null)
+        PluginFormat? pluginFormat = null,
+        uint? formId = null,
+        uint? recordOffset = null)
     {
         var records = new List<AnalyzerRecordInfo>();
         var format = pluginFormat ?? PluginFormat.Detect(data);
@@ -252,16 +258,20 @@ internal static class EsmRecordParser
                     // Validate size is reasonable
                     if (header.DataSize > 0 && header.DataSize < 100_000_000 && recordEnd <= data.Length)
                     {
-                        records.Add(new AnalyzerRecordInfo
+                        if ((!formId.HasValue || header.FormId == formId.Value) &&
+                            (!recordOffset.HasValue || (uint)found == recordOffset.Value))
                         {
-                            Signature = header.Signature,
-                            FormId = header.FormId,
-                            Flags = header.Flags,
-                            DataSize = header.DataSize,
-                            Offset = (uint)found,
-                            TotalSize = (uint)(recordEnd - found),
-                            RecordHeaderSize = format.RecordHeaderSize
-                        });
+                            records.Add(new AnalyzerRecordInfo
+                            {
+                                Signature = header.Signature,
+                                FormId = header.FormId,
+                                Flags = header.Flags,
+                                DataSize = header.DataSize,
+                                Offset = (uint)found,
+                                TotalSize = (uint)(recordEnd - found),
+                                RecordHeaderSize = format.RecordHeaderSize
+                            });
+                        }
 
                         // Skip past this record
                         offset = recordEnd;

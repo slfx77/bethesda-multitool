@@ -1,0 +1,158 @@
+{
+  "schema": "bmt-scoped-callable-cost-v1",
+  "reviewDate": "2026-11-13",
+  "status": "PORTABLE_BEHAVIOR_QUALIFIED_WINDOWS_REGRESSION_PENDING",
+  "sourceContext": {
+    "schema": "bmt-source-only-package-v1",
+    "name": "ESM-DUMP-EXACT-SELECTION",
+    "status": "APPLIED_THREE_PATHS_MATCH_STAGED_HASHES",
+    "date": "2026-11-13",
+    "baseHead": "38a4db39ce45197fe461cdec25cb17718ccaaff9",
+    "sharedPin": "db0501cefdc127c5fa5891d07f0e6aca595970ef",
+    "files": [
+      {
+        "path": "src/BethesdaMultitool/CLI/Commands/Esm/EsmDumpCommand.cs",
+        "action": "modify",
+        "beforeSha256": "01a6dfa02889bdcc26a61543102882c1ad110293c3b29f8ed1888c4aa600fe6b",
+        "afterSha256": "fcb7b61db9646a8a994ebf0a049c517a0881ec403361fbf982b021294022487e",
+        "payload": "payload/src/BethesdaMultitool/CLI/Commands/Esm/EsmDumpCommand.cs"
+      },
+      {
+        "path": "src/BethesdaMultitool/Core/Formats/Esm/Conversion/Processing/EsmRecordParser.cs",
+        "action": "modify",
+        "beforeSha256": "ccd8860eb0d248589b2ec07f85b7b0bb46da2ff15fbb6b5cdc2acd04016cdf40",
+        "afterSha256": "6578a0224b71d624e07f14ec9c9d590a3f06d26ace9e68574a9317b4d14e6341",
+        "payload": "payload/src/BethesdaMultitool/Core/Formats/Esm/Conversion/Processing/EsmRecordParser.cs"
+      },
+      {
+        "path": "tests/BethesdaMultitool.Tests/CLI/EsmDumpSelectionTests.cs",
+        "action": "add",
+        "beforeSha256": null,
+        "afterSha256": "85a0878cadaf5a3e8f84c20fd728d566439977e298ff1949bdfab13b079b642b",
+        "payload": "payload/tests/BethesdaMultitool.Tests/CLI/EsmDumpSelectionTests.cs"
+      }
+    ],
+    "diffSha256": "22c4f8129c7e1a7178b320a7cb4c5ff11eb137b84de4ba9f0f50eb5e0d872405",
+    "focusedTestClasses": [
+      "BethesdaMultitool.Tests.CLI.EsmDumpSelectionTests",
+      "BethesdaMultitool.Tests.Core.Formats.Esm.Export.RecordPayloadExportTests",
+      "BethesdaMultitool.Tests.CLI.Commands.Esm.EsmDiffRecordsCommandTests"
+    ],
+    "newTestCaseCount": 14,
+    "runtimeValidation": "Portable Fast build and selected19test cases passed; original FO76 exact lookup now finds the demonstrated late record in3.506s. Retained reconciliation verifies guarded sources and source/obj/bin/test copies after the successful tests. Test wrapper subsequently failed writing timing metadata because $output was undefined; no wrapper-success, missing peak metrics or rerun is claimed. Windows regression remains pending.",
+    "integrationHead": "9730314356cb577603fad4dfc6ef9ced35b539bb",
+    "integrationSharedPin": "db0501cefdc127c5fa5891d07f0e6aca595970ef"
+  },
+  "reviewedCallables": [
+    {
+      "callable": "EsmRecordParser.ScanForRecordType",
+      "behavior": "Adds optional exact uint FormID and record-offset selectors after the existing PluginFormat argument; existing callers remain unchanged. The predicates guard only admission into the result list. Every valid candidate, matching or not, advances past its complete payload. Invalid candidate resynchronization and the 100000 admitted-result cap are unchanged. All matching duplicate occurrences are retained until that existing cap or EOF.",
+      "time": "O(N) byte/signature traversal with per-candidate constant header validation and selector comparisons; exact queries can scan farther than the previous incorrect first100000-type prefix. No nested full-file rescans or sort introduced.",
+      "space": "O(min(selectedMatches,100000)) results plus the existing whole input byte array; unrelated type matches do not allocate AnalyzerRecordInfo. This does not address EsmFileLoader whole-file buffering.",
+      "risks": "Synchronous scanner has no cancellation token. Existing outer workload time/memory limits still apply. Broad-query cap and heuristic signature scanning still limit general census/fidelity. No unrelated integer/format refactor."
+    },
+    {
+      "callable": "EsmDumpCommand.Dump",
+      "behavior": "Passes both parsed selectors directly into the existing scanner. Export exact-one-occurrence check remains before display --limit; duplicates cannot be hidden by --limit1. Missing selections keep exit1 and no output. Public flags, syntax, payload behavior and console messages unchanged.",
+      "time": "Removes post-scan LINQ filtering and its second list allocation. File loading, display and payload hashes unchanged.",
+      "space": "One selected scanner list, plus preexisting whole-file bytes/export buffers.",
+      "risks": "CLI offset remains hexadecimal uint. EsmFileLoader first-group metadata still uses its existing24-byte calculation; Dump never consumes it and this patch does not broaden that issue."
+    },
+    {
+      "callable": "EsmDumpSelectionTests (14 synthetic cases plus fixtures)",
+      "behavior": "Known34/30-byte nonempty records from existing encoder. More than100000 unrelated records precede exact target;20/24-byte header and both byte orders exercised. Distant duplicate reaches original command rejection even with displaylimit1; exact offset chooses second payload and metadata. Embedded fake signature in unmatched valid payload is not selected. Three no-match forms create no output. Existing global-console collection and invoker reused.",
+      "time": "Linear compact fixture construction/traversal; no retail source and no application/native workload.",
+      "space": "Each large fixture roughly3.4MiB (24-byte) or3.0MiB (20-byte); one byte array per fixture instead of100000 domain objects. Broad-cap regression intentionally materializes100000 small result rows once.",
+      "lifetime": "Temporary directory belongs solely to each test and is disposed after await; global stderr changed only in serialized-console collection and restored in finally. Existing invoker restores AnsiConsole.Console."
+    }
+  ],
+  "independentReview": "selection_review completed read-only review of all three staged payloads: no source-level compile/API or semantic blocker found. Tests discriminate late omission, duplicate export ambiguity, offset selection and embedded signature handling. CLI coverage is LE24; scanner matrix covers both byte orders and20/24-byte headers. No build/runtime executed.",
+  "acceptanceStillRequired": [
+    "Windows compile in next coherent integration batch; do not overwrite currently open owner GUI binaries."
+  ],
+  "qualification": {
+    "logs": [
+      {
+        "path": "TestOutput/quality-20261112/ESM-DUMP-EXACT-SELECTION/qualification-r1/portable-build.log",
+        "sha256": "eadce3b1edc2cd850b6fbabeb1312edb1d7ffa7f4a78e74f7c4905d8844c20d6",
+        "bytes": 694
+      },
+      {
+        "path": "TestOutput/quality-20261112/ESM-DUMP-EXACT-SELECTION/qualification-r1/portable-msbuild.log",
+        "sha256": "b4762e8c2f251e5c9115b10fa2e71a8ee7ee5ac87e0d5ee2da79d2d327ec4d55",
+        "bytes": 37051
+      },
+      {
+        "path": "TestOutput/quality-20261112/ESM-DUMP-EXACT-SELECTION/qualification-r1/exact-selection-tests.log",
+        "sha256": "799dda4966de0b9160a86635a74e5754ec7d2ead6cb435cec8568ca808709408",
+        "bytes": 697
+      },
+      {
+        "path": "TestOutput/quality-20261112/ESM-DUMP-EXACT-SELECTION/qualification-r1/exact-selection-tests.log.stderr",
+        "sha256": "ad2b62f5fe938886a444beb6e1cc6f506b2899e8cb0b052b0df50fb4904aa25a",
+        "bytes": 237
+      },
+      {
+        "path": "TestOutput/quality-20261112/ESM-DUMP-EXACT-SELECTION/qualification-r1/exact-selection-reconciled.json",
+        "sha256": "d00ac55e1b69ca8afa1b38a9831a3eca4b9b648f05394e9444719625c5de7607",
+        "bytes": 683
+      },
+      {
+        "path": "TestOutput/quality-20261112/ESM-DUMP-EXACT-SELECTION/qualification-r1/retail-REFR00791944.stdout.log",
+        "sha256": "327ffd81453f4dda0c4ee6c74c4f80d15b8321fc37d986fdcf1c4d652eddbc28",
+        "bytes": 1986
+      },
+      {
+        "path": "TestOutput/quality-20261112/ESM-DUMP-EXACT-SELECTION/qualification-r1/retail-REFR00791944.stderr.log",
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "bytes": 0
+      },
+      {
+        "path": "TestOutput/quality-20261112/ESM-DUMP-EXACT-SELECTION/qualification-r1/timings.txt",
+        "sha256": "e3faf29e38aa1755389bebfbcbc45bddeee1ac3b05177617f8aefecf7a8c374e",
+        "bytes": 42
+      }
+    ],
+    "portableBuild": {
+      "profile": "Fast",
+      "warnings": 41,
+      "errors": 0,
+      "seconds": 469.34,
+      "staleCopyWarningPresent": false
+    },
+    "focusedTests": {
+      "classes": [
+        "BethesdaMultitool.Tests.CLI.EsmDumpSelectionTests",
+        "BethesdaMultitool.Tests.Core.Formats.Esm.Export.RecordPayloadExportTests"
+      ],
+      "total": 19,
+      "succeeded": 19,
+      "failed": 0,
+      "skipped": 0,
+      "seconds": 10.004,
+      "selection": "14 new exact-selection cases and 5 existing payload representation cases. Proposed EsmDiffRecordsCommandTests was not run in this selection; no execution result is claimed for it.",
+      "stderr": "Three expected no-match controls report matched0; all19cases passed.",
+      "wrapperOutcome": "Retained exact-selection-reconciled.json records tests-passed-wrapper-bookkeeping-failed:19/19 succeeded,0failed/skipped,runner10.004s,source and portable copies verified afterward. Undefined$output prevented saving wrapper timing/peak metrics; those metrics are unavailable and not reconstructed. No test rerun."
+    },
+    "retailOriginal": {
+      "status": "Passed scoped portable CLI behavior",
+      "source": "Original installed Fallout76 SeventySix.esm; command selects REFR --formid00791944.",
+      "seconds": 3.506,
+      "count": 1,
+      "formId": "00791944",
+      "recordOffset": "0x2EEC1A58",
+      "dataSize": 64,
+      "nameSubrecordFormId": "001A9777",
+      "nameBytesLittleEndian": "77 97 1A 00",
+      "stderrBytes": 0,
+      "limits": "Confirms this demonstrated late original-record selection and decoded payload. No whole-file census, new rendering sample, original-game rendering parity, missing peak metric or Windows GUI result is inferred. Existing broad100000-selected-result cap, synchronous scan and whole-file loading remain as documented."
+    },
+    "windowsRegression": "Pending; owner BMT GUI PID44960 is open and must not be stopped or have its loaded binaries overwritten.",
+    "sourceAndPortableCopiesReconciled": {
+      "passed": true,
+      "checkedUtc": "2026-11-13T07:00:35.7053950Z",
+      "sourceFilesMatchStagedHashes": 3,
+      "basis": "Root reconciliation receipt plus current direct source hash checks; no missing performance metrics reconstructed."
+    }
+  }
+}
