@@ -706,31 +706,46 @@ section 13; SF-PARTB-SIX, section 16) read more, the row says so.
 
 ## 15. BMT (SF-LAYERS Part B)
 
-⚠ Interim (2026-11-12, SF-NOPIXEL: read and independently verified; no correction is committed): the paragraph below
-does not hold for Model Tools, Explore > Assets and `render model` at this commit. There the stack is prepared and NOT
-drawn: the scene build adds the `.mat`'s own slot-1 normal request (`NifBrowserService.AddStarfieldNormalMapRequests`),
-`StarfieldMaterialNormalPolicy` calls it authored, and the family gate (`ModernStandardOpaqueShaderPolicy`: bump
-without a derived normal) sends the draw to the generic program at stack index 0. Whether the world view draws a stack
-is not seen in a run. The line `[Starfield layers] <path>: drew N layers` and the Diagnostics counts are written when
-a stack is prepared. This paragraph goes when the correction lands.
-
-Since `fbdc9b496` BMT draws the upper layers of Starfield's 2-, 3- and 4-layer standard materials in the world view
-(Explore > Maps), Model Tools and Explore > Assets (preview and thumbnails), by the rules of sections 4 to 7 and 12 to
-14 (Part A's merge and the three CPU-side reads). Nothing here is parity with the game: the light, the samplers and the
-cases below are BMT's, and the six choices it follows were BMT's own recommendations when it was built; the owner asked
-that each be read from the game. Section 16 reads what the game does for each: 8.1 a (choice 1), 8.8 (choice 5) and 8.10
-(choice 7) match the game; 8.6 (choice 4) draws the core list, so plants and body skin are not drawn yet; 8.9 (choice 6)
-keeps the base layer where the game reads white paint, and 8.4 (choice 3) refuses where the game samples the mesh's
-second UV set or the constant (0, 1): both are stated differences from the game until the follow-up package being
-designed lands.
+BMT draws the upper layers of Starfield's 2-, 3- and 4-layer standard materials by the rules of sections 4 to 7 and 12
+to 14 (Part A's merge and the three CPU-side reads): in the world view (Explore > Maps) since `fbdc9b496` (its use of
+the layer shader not yet seen in a run), and in Model Tools, Explore > Assets (preview and thumbnails) and render model
+since `2feedf974` (upper layers shown in a render model picture: the neon cap's size and direction). In the integrator's
+seven paired windowless render model captures at 1920 x 1920, from a build before the fix and the integration candidate
+committed as `2feedf974` (Measured with the package's d2_compare.py under its unchanged thresholds;
+docs/complexity/sf-terrain-20261112.json and its comparison receipt), the neon cap changed by at least 8 steps on every
+covered pixel (share 1.0) toward its upper layer's tinted mean (direction cosine 0.9977), the cave rock (0.92 of its
+pixels by at least 6 steps), the asteroid and the veiny rock (0.99 each by at least 8) changed, which can include
+base-layer effects, the floor passed both of its clauses (0.25 of its pixels changed by at least 3 steps and 0.75 stayed
+within one: a partial change of the predicted size, not its place), and the wire and the spare stayed within one step on
+every pixel; before-and-after pictures establish neither the game's look nor correct spatial weighting, the logs settle
+the program choice only for these seven one-part models, and the GUI views and their thumbnail cache were not part of
+the run. Before `2feedf974` those three drew no stack (the Route bullet below). Nothing here is parity with the game:
+the light, the samplers and the cases below are BMT's, and the six choices it follows were BMT's own recommendations
+when it was built; the owner asked that each be read from the game. Section 16 reads what the game does for each:
+8.1 a (choice 1), 8.8 (choice 5) and 8.10 (choice 7) match the game; 8.6 (choice 4) draws the core list, so plants and
+body skin are not drawn yet; 8.9 (choice 6) keeps the base layer where the game reads white paint, and 8.4 (choice 3)
+refuses where the game samples the mesh's second UV set or the constant (0, 1): both are stated differences from the
+game until a follow-up package lands.
 
 - **Route.** At extraction, `StarfieldBlenderParameterMap.TryBuild` (Core/Formats/Nif/Materials) turns Part A's stack
   (section 11) into a draw for every `.mat` whose authored stack has two or more layers, or refuses it with a reason;
-  the draw or the refusal travels with the submesh through the decoded-mesh cache (version 106) to the world view's
+  the draw or the refusal travels with the submesh through the decoded-mesh cache (version 107) to the world view's
   `ReferenceRenderer12` and the viewer's `BethesdaViewerStaticRenderer12`. Each drawn stack gets one 448-byte record per
   frame (`StarfieldLayerStackRecordTable`, root slot 13, `t11`), which the Starfield diffuse-lit pixel shader evaluates
-  (`starfield_layer_stack_draw.hlsli` over Part A's merge). GLB and Blender exports and the CPU sprite routes keep layer
-  0.
+  (`starfield_layer_stack_draw.hlsli` over Part A's merge). GLB and Blender exports and the CPU sprite routes keep
+  layer 0. A stack draws only where the family gate (`ModernStandardOpaqueShaderPolicy`) picks the Starfield program,
+  and the gate refuses bump without a derived normal. The asset routes (Model Tools, Explore > Assets, render model) add
+  the `.mat`'s own slot-1 normal request before decode (`NifBrowserService.AddStarfieldNormalMapRequests`, written for
+  the GLB preview); until `2feedf974` `StarfieldMaterialNormalPolicy` called it authored, so those routes drew every
+  such model with the generic program and no stack (SF-NOPIXEL). Since `2feedf974` a normal path equal to the `.mat`'s
+  own request is derived, with the world route's tangent guard (a mesh without tangent arrays keeps no normal on both
+  routes, as before; one whose tangent arrays are present but where no vertex has a usable tangent and bitangent
+  together, both finite with a squared length above 1e-6, now draws as the world route draws it, with no normal map,
+  through the Starfield program); any other normal path stays authored, so an authored `_n.dds` still keeps a draw off
+  the Starfield program. Plants and cut-outs on the asset routes moved to the Starfield program with it, with the same
+  coverage rule by reading (not measured; they still draw no layers), and stack-only (no-color) submeshes, which the
+  viewer skipped while the gate failed, now draw there. The world route's decision did not change, and the exports and
+  the CPU sprite routes never ask this policy (its one caller is `ReferenceMeshCache12`).
 - **What a drawn stack does.** n = the game's count (section 13): min(layers with a material, nonempty BlenderID slots
   0..3 + 1, 4) for the three listed models; a layer past it is not drawn (the game's cut, Read). Blender inputs by
   section 14, unauthored fields the root's values (owner choice 1; the game's rule, Read in section 16), a gap slot the
@@ -768,6 +783,9 @@ designed lands.
   template's empty layer, black over the albedo: 0x2AA7 and 0x340D, CONFIRMED conditional on O3, section 13),
   `linear-merge:` and `no-color:`. Section 16 reads O3 and the unset replacement color, so what `defaults:`,
   `replacement-default:` and `defaults-only-layer:` name is now the game's rule, Read; the note texts are as committed.
+  The line that carries them, `[Starfield layers] <path>: drew N layers`, is written and the Diagnostics Hits count
+  moves when the stack is prepared (`ReferenceMeshCache12`), not when a frame draws it: both certify preparation only
+  (before `2feedf974` the asset routes wrote that line for stacks that never drew).
 - **Stated approximations.** BMT's forward light, not the deferred light, and the +8 / +12 / +16 channels neither
   sampled nor merged; no detail mask (1, 1, 1, 1); no mip bias; BMT's own samplers (anisotropic wrap and clamp); a
   failed load settles on BMT's placeholder; the stack waits for every texture instead of drawing the game's checker; the
@@ -786,7 +804,13 @@ designed lands.
 - **Tests.** Default suite: StarfieldBlenderParameterMapTests (the parameter map, the count, the refusals, the
   constants, the UV rule and the linear merge, with their near misses), StarfieldLayerStackRecordTableTests and
   StarfieldLayerStackRecordLayoutTests (the record and the stack-or-fallback choice), StarfieldLayerStackBudgetTests,
-  StarfieldLayerStackDiagnosticsTests, DdsStoredColorEncodingTests and the cache tests. Opt-in: the shader compile
+  StarfieldLayerStackDiagnosticsTests, DdsStoredColorEncodingTests and the cache tests; since `2feedf974` four new
+  StarfieldMaterialNormalPolicyTests cases (the own request derived; another material's request and a normal beside a
+  diffuse that is not a `.mat` kept authored; a tangentless mesh equal on both routes),
+  StarfieldMaterialNormalRouteTests (new, six cases: the real producer, decoder, normal policy and family gate on the
+  asset and the world route, the Windows-only fact builder mirrored with seven of its fields fixed at the viewer's and
+  the cache's values), StarfieldMaterialNormalBindingSourceContractTests (the viewer's three fact lines) and
+  AssetModelThumbnailPersistenceTests (the `starfield-layer-stack/v2` tile marker). Opt-in: the shader compile
   (`RUN_SHADER_COMPILE_TESTS=1`) and a WARP run of the shader against the CPU rules (`RUN_GPU_TESTS=1`); Bucket B
   StarfieldBlenderParameterMapRetailTests on the database of section 10.
 
@@ -1082,7 +1106,7 @@ name 0x806. Nothing here is parity with the game or an owner's approval:
   repeated on 0x806 (section 15's stated approximations).
 - The notes `defaults:`, `replacement-default:` and `defaults-only-layer:` (section 15) name what is now Read: O3 and
   the inherit reading.
-- A follow-up package is being designed; until it lands, 8.4 and 8.9 are stated differences from the game, and plants
+- No follow-up package is committed: 8.4 and 8.9 are stated differences from the game, and plants
   and body skin are not drawn.
 
 **Open after the two reads:**
