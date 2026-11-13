@@ -447,7 +447,7 @@ samples, edges inclusive, against the file's own per-cell min/max:
 | -48 | 36,614 of 40,401 |
 | -32 | 36,369 of 40,401 |
 | -16 | 36,051 of 40,401 |
-| 0 (BMT) | 35,601 of 40,401 |
+| 0 (BMT at `0fb896964`) | 35,601 of 40,401 |
 | +16 | 34,991 of 40,401 |
 | +32 | 34,144 of 40,401 |
 | +48 | 32,597 of 40,401 |
@@ -459,11 +459,12 @@ samples, edges inclusive, against the file's own per-cell min/max:
 | +64 on x only | 33,460 of 40,401 |
 | +64 on y only | 33,853 of 40,401 |
 
-For cell (0,0) the game's samples span exactly the stored 18,304.65 to 22,723.18 (BMT's 17,714.49 to 22,099.17); for
-cell (-30,20) they span 10,169.98 to 12,047.94 inside the stored 10,167.61 to 12,047.94 (BMT's 9,263.36 to 11,089.07;
-v_bytes.txt). The investigator's 33,929 for BMT comes from another test; the verifier's 35,601 stands. BMT's mapping is
-64 samples (half a cell, 2,048 units) off on both axes, and BtdFile's note above GetCellHeightRange (the stored
-aggregate "is NOT a tight bound") is that shift.
+For cell (0,0) the game's samples span exactly the stored 18,304.65 to 22,723.18 (BMT's at `0fb896964`: 17,714.49 to
+22,099.17); for cell (-30,20) they span 10,169.98 to 12,047.94 inside the stored 10,167.61 to 12,047.94 (BMT's at
+`0fb896964`: 9,263.36 to 11,089.07; v_bytes.txt). The investigator's 33,929 for BMT comes from another test; the
+verifier's 35,601 stands. BMT's mapping at `0fb896964` was 64 samples (half a cell, 2,048 units) off on both axes, and
+BtdFile's note above GetCellHeightRange (the stored aggregate "is NOT a tight bound") was that shift; `2feedf974`
+(FO76-BTD-ORIGIN) corrects the mapping and removes the note.
 
 ### 8.9 Open
 
@@ -485,9 +486,11 @@ object multiplier m at run time; the role of fDistantLODFadeRadiusInner and Oute
 
 ### 8.10 What BMT does today against the game
 
-Uncorrected at `0fb896964`: both the selection and the origin are owed to later packages. BMT keeps what the verifier
-lists as valid: the header layout, the block table, the zlib decode, the in-block order (equal to BMT's LoadBlockLines16
-by the investigator's comparison only), the base arrays and SampleToHeight.
+At `0fb896964` both the selection and the origin were uncorrected. The origin is corrected in `2feedf974`
+(FO76-BTD-ORIGIN: BtdFile.CellOriginSampleX/Y give res/2 + 128c; the reference note's TERRAIN FILE ORIGIN); the
+selection is still owed to a later package. BMT keeps what the verifier lists as valid: the header layout, the block
+table, the zlib decode, the in-block order (equal to BMT's LoadBlockLines16 by the investigator's comparison only), the
+base arrays and SampleToHeight.
 
 | | The game (Fallout 76) | BMT at `0fb896964` |
 |---|---|---|
