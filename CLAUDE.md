@@ -366,7 +366,7 @@ src/BethesdaMultitool/
 │   │   │   ├── Rendering/  # Rasterizer, FaceGen morpher, GPU sprites, NPC assembly
 │   │   │   │   └── Npc/Composition/  # NPC + Creature render/export composition planners
 │   │   │   ├── Skinning/   # Skin data/partition parsing + LBS/DQS
-│   │   │   ├── Geometry/   # Packed geometry, topology
+│   │   │   ├── GeometryAnalysis/ # Packed geometry, topology
 │   │   │   ├── Conversion/ # NIF endian conversion
 │   │   │   └── Schema/     # NIF format schema (nif.xml)
 │   │   ├── Fallout4/       # Fallout 4 precombined geometry readers (Precombined/)
@@ -402,8 +402,7 @@ src/BethesdaMultitool/Core/Formats/Esm/Conversion/
 │   ├── EsmGrupWriter.cs               # GRUP record writing
 │   ├── EsmInfoMerger.cs               # Split INFO record merging
 │   ├── EsmRecordWriter.cs             # Record writing
-│   ├── EsmSubrecordConverter.cs        # Subrecord byte-swapping
-│   └── EsmSubrecordConverter.Helpers.cs
+│   └── EsmSubrecordConverter.cs        # Subrecord byte-swapping
 └── Schema/
     ├── SubrecordSchemaRegistry.cs      # Field type definitions (+ partial files)
     ├── SubrecordSchema.cs              # Schema structures
