@@ -58,7 +58,7 @@ internal static class NativeModelCaptureCommand
                 Console.Error.WriteLine(CliText.Format("Cli_ModelNative_Failure", failure.Message));
                 return 2;
             }
-            catch (Exception failure) when (failure is ArgumentException or IOException or UnauthorizedAccessException or InvalidOperationException)
+            catch (Exception failure) when (failure is ArgumentException or IOException or InvalidDataException or UnauthorizedAccessException or InvalidOperationException)
             {
                 Console.Error.WriteLine(CliText.Format("Cli_ModelNative_Failure", failure.Message));
                 return 1;

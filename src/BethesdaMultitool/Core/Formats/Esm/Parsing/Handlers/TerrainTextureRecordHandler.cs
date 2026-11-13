@@ -221,9 +221,7 @@ internal sealed class TerrainTextureRecordHandler(RecordParserContext context) :
                     var replacement = EsmStringUtils.ReadNullTermString(subData);
                     if (!string.IsNullOrEmpty(replacement))
                     {
-                        // Indexer, not TryAdd: a later duplicate of the same BNAM wins (engine order).
-                        swaps[MaterialSwapRecord.NormalizeMaterialPath(pendingOriginal)] =
-                            MaterialSwapRecord.NormalizeMaterialPath(replacement);
+                        AddMaterialSwapPair(swaps, pendingOriginal, replacement);
                     }
 
                     pendingOriginal = null;
@@ -240,6 +238,45 @@ internal sealed class TerrainTextureRecordHandler(RecordParserContext context) :
             IsBigEndian = record.IsBigEndian
         };
     }
+
+    /// <summary>
+    ///     Expands the first source star and, when present, the first replacement star using
+    ///     fo76utils' finite material suffixes, then retains normalized exact lookup pairs.
+    ///     Later pairs overwrite earlier concrete keys before variant-cache identity is computed.
+    /// </summary>
+    /// <remarks>
+    ///     Assumed engine behavior: fo76utils c52da18cbe0b7529673bb1c373a89ee5efa37260,
+    ///     src/rndrbase.cpp:212-253. This parser has no archive owner and does not validate assets.
+    ///     Remaining stars are literal; an unstarred source leaves the replacement unchanged.
+    /// </remarks>
+    private static void AddMaterialSwapPair(Dictionary<string, string> swaps, string original, string replacement)
+    {
+        original = MaterialSwapRecord.NormalizeMaterialPath(original);
+        replacement = MaterialSwapRecord.NormalizeMaterialPath(replacement);
+        var sourceStar = original.IndexOf('*');
+        if (sourceStar < 0)
+        {
+            swaps[original] = replacement;
+            return;
+        }
+
+        var targetStar = replacement.IndexOf('*');
+        foreach (var suffix in MaterialSwapSuffixes)
+        {
+            var source = original[..sourceStar] + suffix + original[(sourceStar + 1)..];
+            var target = targetStar < 0
+                ? replacement
+                : replacement[..targetStar] + suffix + replacement[(targetStar + 1)..];
+            swaps[source] = target;
+        }
+    }
+
+    /// <summary>The bounded suffix expansion used by fo76utils' MSWP reader; not a general glob.</summary>
+    private static readonly string[] MaterialSwapSuffixes =
+    [
+        "", "01", "01decal", "02", "_2sided", "_8bit", "alpha", "alpha_2sided",
+        "_decal", "decal", "decal_8bit", "noalpha", "wet"
+    ];
 
     #endregion
 
