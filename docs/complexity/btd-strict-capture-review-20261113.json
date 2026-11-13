@@ -1,0 +1,154 @@
+{
+  "schema": "bmt-scoped-callable-cost-v1",
+  "reviewDate": "2026-11-13",
+  "status": "PORTABLE_BUILD_AND_FOCUSED_TESTS_PASSED_WINDOWS_PENDING",
+  "scope": "Six-file quality correction: refuse lazy BTD height decode failures and disposed sources in CLI terrain capture while preserving tolerant GUI display fallback, valid zero heights and existing cache budgets.",
+  "sourceContext": {
+    "baseHead": "dc94ffed21fc0cdf58141acf1ea03dafbc6707f0",
+    "files": [
+      {
+        "path": "src/BethesdaMultitool/Core/Formats/Esm/Land/BtdHeightSource.cs",
+        "beforeSha256": "17193c67547fc55bf12ad050d6eae88a618b52ebb1857c6b658a65ace6e5b7c5",
+        "reviewedSha256": "97fc12114ff904f50e1aec5f8412d421bb585d7b14e50767b10e199ae315c5e9"
+      },
+      {
+        "path": "src/BethesdaMultitool/Core/Formats/Esm/Models/World/LandHeightmap.cs",
+        "beforeSha256": "37b8da2811d0cd815d330ada444a59df5ea01bb8359d113a6eba72a3379a1d44",
+        "reviewedSha256": "ecb71c28cf82bc36a590721689054671d7d7e1a9d6114b2f4537e30750905b6d"
+      },
+      {
+        "path": "src/BethesdaMultitool/Core/Formats/Esm/Land/BtdTerrainInjector.cs",
+        "beforeSha256": "50a827eef4a8a0f6b0e5dfd6b88fea9f53654a8afd7ba14a9aaddb3bc9d06b74",
+        "reviewedSha256": "f417444437db973f3b110e163f59207a68592cf55ea33fa8f5b37c240b4df6bf"
+      },
+      {
+        "path": "src/BethesdaMultitool/CLI/Rendering/World/WorldTerrainCaptureGeometry.cs",
+        "beforeSha256": "33000d5e8673d9a1b182cacfccdf6f3e45545ea67bcc8d82e700e30f0928f7af",
+        "reviewedSha256": "c9516f7e11a5df04a3cfe6516a97f63a533286859ed2258b00e08032a8e899fb"
+      },
+      {
+        "path": "tests/BethesdaMultitool.Tests/Core/Formats/Esm/Land/BtdTerrainInjectorTests.cs",
+        "beforeSha256": "8118701d028742475f6a047335d0738739c9a4fe58be4a6fc2059ddf88a0b985",
+        "reviewedSha256": "adaac837b9cf3725819aef648b1c43d07604da1b966823c087177aa8973759de"
+      },
+      {
+        "path": "tests/BethesdaMultitool.Tests/CLI/WorldTerrainCaptureGeometryTests.cs",
+        "beforeSha256": "256c5dd50803cee138e9da779756c530686a3d1f15051700ab0028428229cc80",
+        "reviewedSha256": "82f0be274c432636ae9c1d66aeea2f6e03cf45fe5594598c3a188a98a6d433a5"
+      }
+    ],
+    "packageManifest": "TestOutput/quality-20261113/btd-capture-strict/package/manifest.json",
+    "packageManifestSha256": "d4421691175d28a5499abcaf3a01fdfe34dbaf4e3d3de102d022e3d31ba8b8b9",
+    "applicationState": "Root integrated all six exact reviewed postimages; current source hashes match."
+  },
+  "defect": "BtdHeightSource converted a lazy decode error or disposed read to a finite 129-by-129 zero grid. LandHeightmap exposed only that grid, so CLI admission and bounds accepted substitute terrain, allowing capture to save and report success. Missing whole BTD already failed admission; this batch retains the lazy failure distinction.",
+  "callables": [
+    {
+      "path": "src/BethesdaMultitool/Core/Formats/Esm/Land/BtdHeightSource.cs",
+      "names": [
+        "GetExactHeights",
+        "GetRequiredExactHeights",
+        "ReadExactHeights",
+        "ReadCachedHeights",
+        "CachedCell constructor"
+      ],
+      "contract": "Ordinary reads retain the existing flat zero fallback. Strict reads share the same decode, gate and LRU, but reject recorded failure with cell coordinates and the original exception as inner cause. Disposal is checked before cached success or failure. A strict-first failure is cached, so later GUI reads remain tolerant; a GUI-first fallback cannot be accepted by a later strict read. No all-zero inference is used.",
+      "ownership": "Source still owns BtdFile; no transfer or additional owner. Returned arrays are borrowed unchanged and are not copied. Existing 512 height-cell and 512 layer-cell limits are unchanged. At most one exception reference is retained per failed cached height cell and is removed with its existing cache entry.",
+      "cost": "O(1) added branch/reference work per hit. Misses retain existing BuildExactHeights decode and 129-by-129 allocation. No new retry, timer, lock or traversal; strict failure allocates an InvalidDataException while retaining the original cause."
+    },
+    {
+      "path": "src/BethesdaMultitool/Core/Formats/Esm/Models/World/LandHeightmap.cs",
+      "names": [
+        "RequiredExactHeightsProvider",
+        "GetRequiredExactHeights"
+      ],
+      "contract": "Internal strict companion is selected only when exact heights were not directly supplied. Direct grids retain precedence; absent strict providers preserve existing exact-provider behavior. Null still means no exact grid was attached. Strict provider errors propagate.",
+      "ownership": "Borrows providers and their arrays under the existing source lifetime; no grid cache is added to LandHeightmap.",
+      "cost": "O(1) dispatch/reference retention plus the selected provider cost. No array allocation or copy."
+    },
+    {
+      "path": "src/BethesdaMultitool/Core/Formats/Esm/Land/BtdTerrainInjector.cs",
+      "names": [
+        "InjectWorldspace lazy-provider attachment"
+      ],
+      "contract": "Attach tolerant and strict per-cell delegates to the same BtdHeightSource only after the existing successful-read attachment barrier. Eager direct grids and source-transfer/disposal behavior remain unchanged.",
+      "ownership": "Both delegates borrow the same injection-owned source; they do not separately dispose it.",
+      "cost": "One extra delegate per lazy cell, O(cell count) total setup/reference retention. Height decoding remains demand-driven; no extra eager BTD reads."
+    },
+    {
+      "path": "src/BethesdaMultitool/CLI/Rendering/World/WorldTerrainCaptureGeometry.cs",
+      "names": [
+        "ValidateCellGrid",
+        "IncludeBounds"
+      ],
+      "contract": "FO76 admission and 129-grid bounds use strict exact reads. Missing grid, dimensions, cell scale, finite visible vertices and cancellation guards remain. A decode failure propagates before bounds mutation/native capture output save. Classic profiles retain their existing path.",
+      "ownership": "Borrows retained source arrays; no copy or ownership change. WorldTerrainNativeCaptureCommand saves only after Capture returns and already converts this failure to exit code 1.",
+      "cost": "Validation adds O(1) strict dispatch beyond existing provider work. Bounds remain O(gridSize squared), O(1) auxiliary storage; cancellation still precedes lazy access."
+    },
+    {
+      "path": "tests/BethesdaMultitool.Tests/Core/Formats/Esm/Land/BtdTerrainInjectorTests.cs",
+      "names": [
+        "Inject_BuildsFullResGridWithSharedNeighbourEdges",
+        "LazyCorruptHeightGridRemainsDisplayableButRequiredReadRejectsIt",
+        "LazyAuthoredZeroGridIsAcceptedByRequiredRead"
+      ],
+      "contract": "Existing injection test now verifies strict wiring and rejection after disposal despite a previously valid cached grid. Corruption theory covers strict-first and GUI-first reads, finite display fallback, cell coordinates and retained original inner cause. Valid compressed all-zero authored heights remain accepted.",
+      "fixture": "Reuse existing synthetic 2-by-1 BTD builder. Removing its last byte preserves header and tables while the east compressed block extends beyond EOF. BtdFile constructor computes offsets without checking that compressed extent; LoadBlockStarfield checks it lazily, and the west grid needs the east shared edge.",
+      "cost": "Fixed tiny synthetic BTDs/grids; no installed game, GPU or GUI required."
+    },
+    {
+      "path": "tests/BethesdaMultitool.Tests/CLI/WorldTerrainCaptureGeometryTests.cs",
+      "names": [
+        "FailedLazySourceIsRejectedAfterDisplayFallbackWasRead"
+      ],
+      "contract": "Read a tolerant zero display grid, then verify both CLI admission and bounds propagate strict failure and leave extrema unchanged. Existing missing-grid, malformed-grid, native-extrema and cancellation tests remain applicable.",
+      "cost": "One fixed 129-by-129 grid and decoded view; no native resource or external file."
+    }
+  ],
+  "independentReview": {
+    "reviewer": "awe_retirement_review",
+    "result": "Source review passed: tolerant/strict cache behavior, disposed-before-cache ordering, valid-zero admission, retained cause, injector wiring and both CLI strict call sites reviewed. Lazy fixture extent behavior separately confirmed from the existing BtdFile constructor and LoadBlockStarfield source.",
+    "executionPerformed": false
+  },
+  "validation": {
+    "patchCheck": "git apply --check passed before root application. All six current source hashes match the reviewed postimages.",
+    "build": {
+      "profile": "Full",
+      "framework": "net10.0",
+      "lockedRestore": true,
+      "result": "Passed",
+      "warnings": 15069,
+      "errors": 0,
+      "seconds": 763.55,
+      "heapCapGiB": 6,
+      "log": "TestOutput/m5-speech-stop-20261113/portable-r3/build-msbuild.log",
+      "sha256": "4214348a1cc16fad0b57947ac5d98190ef06f2b76e9a0f572251053aa2b94790",
+      "MSB3026": 0,
+      "artifactIdentity": "App obj/bin/test-copy DLLs agree; test obj/bin DLLs agree.",
+      "priorFailure": "r2 compiler OutOfMemoryException at 3 GiB after 781.28 seconds; not a passing qualification."
+    },
+    "tests": {
+      "result": "55 passed, 0 failed, 0 skipped in one combined run (9.073 seconds)",
+      "classes": [
+        "ActorSpeechTransportStateTests",
+        "BethesdaViewerSpeechPose12Tests",
+        "BtdTerrainInjectorTests",
+        "WorldTerrainCaptureGeometryTests"
+      ],
+      "log": "TestOutput/m5-speech-stop-20261113/portable-r3/focused-tests.log",
+      "sha256": "7f589e7638649ca1a7cfd88d87e900acc2b28a4f1e0fe8beddd2ac2a7d22854f"
+    },
+    "native": "No native or GUI execution performed for this correction; strict failure is covered at the actual pre-allocation admission and bounds helpers. No measured performance claim.",
+    "affectedDiagnostics": {
+      "unique": 13,
+      "codes": {
+        "CA2000": 4,
+        "IDE0055": 8,
+        "IDE0011": 1
+      },
+      "disposition": "No suppression or broad cleanup in this feature batch. Existing diagnostic debt remains open. BtdFile allocations in the new tests transfer to the using-owned BtdHeightSource, which disposes them; those CA2000 reports do not identify a leaked normal owner."
+    },
+    "windows": "Pending affected Windows app build against Shared b13c6335."
+  },
+  "wholeMilestoneClosed": false
+}

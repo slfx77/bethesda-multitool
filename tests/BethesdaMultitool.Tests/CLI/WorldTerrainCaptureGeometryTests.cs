@@ -150,6 +150,34 @@ public sealed class WorldTerrainCaptureGeometryTests
             BethesdaGame.Fallout76));
     }
 
+    /// <summary>A GUI fallback remains displayable, but neither CLI admission nor bounds may report it as terrain.</summary>
+    [Fact]
+    public void FailedLazySourceIsRejectedAfterDisplayFallbackWasRead()
+    {
+        var fallback = new float[129, 129];
+        var failure = new InvalidDataException("The BTD tile is truncated.");
+        var cell = Cell(fallback) with
+        {
+            Heightmap = new LandHeightmap
+            {
+                HeightDeltas = [],
+                ExactHeightsProvider = () => fallback,
+                RequiredExactHeightsProvider = () => throw failure
+            }
+        };
+        var decoded = DecodedTerrainCell.Decode(cell);
+        Assert.All(decoded.Heights, height => Assert.Equal(0f, height));
+        Assert.Same(failure, Assert.Throws<InvalidDataException>(() =>
+            WorldTerrainCaptureGeometry.ValidateCellGrid(cell, BethesdaGame.Fallout76)));
+        var minimum = new Vector3(float.MaxValue);
+        var maximum = new Vector3(float.MinValue);
+        Assert.Same(failure, Assert.Throws<InvalidDataException>(() =>
+            WorldTerrainCaptureGeometry.IncludeBounds(cell, decoded, 129, ref minimum, ref maximum,
+                TestContext.Current.CancellationToken)));
+        Assert.Equal(new Vector3(float.MaxValue), minimum);
+        Assert.Equal(new Vector3(float.MinValue), maximum);
+    }
+
     /// <summary>Both native dimensions are admitted before the existing cache can index the source.</summary>
     [Theory]
     [InlineData(33, 33)]

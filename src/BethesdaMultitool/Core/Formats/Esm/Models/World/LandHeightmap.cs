@@ -54,6 +54,18 @@ public record LandHeightmap : IReflectedEsmModel
     /// </summary>
     internal Func<float[,]>? ExactHeightsProvider { get; init; }
 
+    /// <summary>
+    ///     Strict companion for a lazy source whose ordinary provider can return a display fallback.
+    ///     Shares its source lifetime and cache; failures must propagate instead of supplying substitute heights.
+    /// </summary>
+    internal Func<float[,]>? RequiredExactHeightsProvider { get; init; }
+
+    /// <summary>Reads exact source heights for capture, preserving direct grids and refusing known lazy fallbacks.</summary>
+    /// <returns>The exact grid, or null when no exact source was attached.</returns>
+    /// <exception cref="InvalidDataException">An attached strict source cannot supply its decoded terrain.</exception>
+    internal float[,]? GetRequiredExactHeights() =>
+        _exactHeights ?? (RequiredExactHeightsProvider ?? ExactHeightsProvider)?.Invoke();
+
     /// <summary>Maximum absolute height error after encoding this heightmap to VHGT deltas and decoding it back.</summary>
     public float EncodedRoundTripMaxError { get; init; }
 
