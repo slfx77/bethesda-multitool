@@ -1,0 +1,762 @@
+{
+  "schema": "bmt-scoped-callable-cost-v1",
+  "reviewDate": "2026-11-12",
+  "status": "SCOPED_FAST_BUILDS_437_TESTS_AND_ORIGINAL_FO76_NATIVE_CLI_ACCEPTED",
+  "scope": "REGEX-BOUNDS selected nine patterns and extraction correction, plus FO76-NATIVE-CLI admission/native-grid integration. Fourteen callable groups in eight production files; sixteen owned production/resource/test paths are source-bound. SF material policy, thumbnail identity and BTD-origin feature groups are excluded. No whole-M6 closure.",
+  "sourceContext": {
+    "baseHead": "2feedf974303b49a2127cd038fb04d77ac4cd2b3",
+    "shared": "db0501cefdc127c5fa5891d07f0e6aca595970ef",
+    "sourceScope": "TestOutput/resume-fo76-native-cli-20261112/source-scope-fo76-native-cli-r1.json",
+    "sourceScopeSha256": "61324831e4bb6aaaa38074839f0639e2013edb8c03ca7144a14ceae965953fb0",
+    "ownedPaths": 16,
+    "allOwnedHashesVerifiedAtPreparation": true,
+    "reviewInputs": [
+      {
+        "path": "TestOutput/resume-sf-terrain-regex-20261112/scoped-callable-review.json",
+        "sha256": "ec30e7cf355a5c341d4263d5235b8f42ffb1eac8cfcd19efede243b2486ae22d"
+      },
+      {
+        "path": "TestOutput/resume-fo76-native-cli-20261112/quality-review.json",
+        "sha256": "cb52e7c67efb985994a075ab80f5e47397579ea03ef89c590eb3dfbd84bc01a9"
+      }
+    ],
+    "extractionReview": "The old combined Read/ExtractCompressedPayload/ReadExternalChunkPayloads entry is omitted. The updated extraction group below is authoritative; whole-reader memory/decompression/cancellation limits remain explicit there."
+  },
+  "requirementTraceability": [
+    "M6 / R6: scoped time/memory/cancellation/ownership and documentation review; wider callable closure remains open.",
+    "REGEX-BOUNDS: selected nine-pattern matching bounds, preserved admitted-input captures, extraction behavior and fixed normal-page gate.",
+    "FO76-NATIVE-CLI: standalone full-PC-master admission, attached native 129-grid bounds, source lifetime through retirement, and explicit FO76 water refusal."
+  ],
+  "costVariables": {
+    "R": "Already-scanned main-record count in a standalone master.",
+    "H": "Declared TES4 header payload bytes, admitted only from 18 through 64 MiB and within both source-file and mapped-view length; S is its parsed subrecord count.",
+    "C": "Selected square plus context cells: at most (32+2)^2 = 1156 dictionary entries. V is visible selected terrain cells, at most 32^2 = 1024.",
+    "G": "Native grid edge: 33 for existing admitted profiles or 129 for FO76; one FO76 cell has 16641 native vertices.",
+    "D": "Existing lazy BTD I/O, decompression, cache work and any repeats after eviction; it is not a constant-time height getter on a miss.",
+    "T": "Existing texture-layer decode/projection, texture/mesh resolution, upload and rendering work; no claim that it is constant in asset size or layer count.",
+    "I": "Image edge 64 through 4096; detached RGBA output requires 4*I*I bytes, up to 64 MiB, before PNG publication.",
+    "N": "Comparison HTML character count; P is total trimmed extracted payload characters, P <= N. Uncompressed JSON, record graph and external chunk sizes remain independent costs.",
+    "L": "Regex line/display-string character count; whole caller file, parsed output and sorting costs remain separate."
+  },
+  "callables": [
+    {
+      "path": "src/BethesdaMultitool/Core/Formats/Esm/Export/Comparison/ComparisonBlobReader.cs",
+      "name": "SinglePayloadRegex, ChunkRegex, ChunkDataZRegex, ExternalChunkMarkerRegex initialization and matching",
+      "change": "Identical pattern text now uses NonBacktracking instead of Compiled; fields become internal for direct regression coverage.",
+      "time": "Each fixed-pattern search/enumeration is O(N) in page length. Matching is linear by the selected engine rather than a timeout-only refusal. Four static regex instances are initialized once per process.",
+      "memory": "Four retained fixed-pattern engines. SinglePayloadRegex/ChunkRegex now enumerate bounds without MatchCollection or capture strings; ChunkDataZRegex/ExternalChunkMarkerRegex still expose existing match/capture objects. Overall page storage remains O(N); extraction allocation is reviewed once below.",
+      "disposition": "Pattern texts unchanged. Nine-pattern growth and four normal-page measurements are retained below; the frozen portable batch passed all 289 regex-focused cases. Repeated-capture histories are not a consumer contract.",
+      "cancellation": "Existing synchronous matching has no cancellation token; selected linearity does not bound caller I/O, parsing or collection retention.",
+      "resourceDisposition": "No new stream, native handle, owner or worker is introduced; existing caller ownership remains."
+    },
+    {
+      "path": "src/BethesdaMultitool/Core/Formats/Esm/Export/Report/ReportFieldDomain.cs",
+      "name": "AssetPathShape initialization; BuildSampleShapeRules and inference-loop use",
+      "change": "The asset-path pattern becomes one internal NonBacktracking instance with unchanged IgnoreCase/CultureInvariant options; declared before SampleShapeRules to preserve static-initialization safety and kept at the same rule position.",
+      "time": "Selected asset-shape test O(L), fixed pattern/extension alternatives. The inference method still evaluates the other existing rules and is not made globally linear by this single substitution.",
+      "memory": "One retained pattern instance; IsMatch does not materialize an asset path copy or introduce a per-call compiled regex.",
+      "disposition": "Original rule ordering and whole-input matching remain. The prior same-input report is byte-identical and the frozen portable regex group passed 289/289 cases.",
+      "cancellation": "Existing synchronous matching has no cancellation token; selected linearity does not bound caller I/O, parsing or collection retention.",
+      "resourceDisposition": "No new stream, native handle, owner or worker is introduced; existing caller ownership remains."
+    },
+    {
+      "path": "src/BethesdaMultitool/Core/Formats/Steam/SteamDepotKeyStore.cs",
+      "name": "KeyLinePattern factory and its Load matching call",
+      "change": "Optional separator and following whitespace become one optional group, removing ambiguous adjacent whitespace partitions when the separator is absent. Factory becomes internal for testing.",
+      "time": "O(L) for the anchored line matcher: depot digits are bounded to 10 and key hex digits to 32; remaining scans are whitespace. Factory returns the source-generated singleton.",
+      "memory": "Fixed matcher state plus match and selected captures; existing caller dictionary retention and file reading are unchanged.",
+      "disposition": "Preserve optional quotes/separator behavior and exact depot/key capture groups. This review does not assert new key-validation policy or log real keys.",
+      "documentation": "KeyLinePattern now has an XML summary describing the linear line matcher; no missing-summary finding remains.",
+      "cancellation": "Existing synchronous matching has no cancellation token; selected linearity does not bound caller I/O, parsing or collection retention.",
+      "resourceDisposition": "No new stream, native handle, owner or worker is introduced; existing caller ownership remains."
+    },
+    {
+      "path": "src/BethesdaMultitool/Core/Formats/Fallout/FalloutGameVariables.cs",
+      "name": "DeclarationPattern factory and Parse declaration matching",
+      "change": "Optional semicolon and following whitespace become one optional group; the name/value captures and source-generated matching remain.",
+      "time": "O(L) for the anchored declaration matcher: identifier/value scans have distinct following delimiters, and the optional semicolon no longer leaves two interchangeable trailing whitespace repetitions.",
+      "memory": "Fixed matcher state plus name/value captures and the existing parsed-entry retention. No timeout, truncation or new file buffering is added.",
+      "disposition": "The unchanged numeric conversion can still reject out-of-range values; matching linearity is not a never-throws Parse guarantee.",
+      "documentation": "DeclarationPattern already had XML documenting the optional semicolon. The earlier missing-summary claim is retracted.",
+      "cancellation": "Existing synchronous matching has no cancellation token; selected linearity does not bound caller I/O, parsing or collection retention.",
+      "resourceDisposition": "No new stream, native handle, owner or worker is introduced; existing caller ownership remains."
+    },
+    {
+      "path": "src/BethesdaMultitool/Core/Formats/Redguard/RedguardWorldIni.cs",
+      "name": "IndexedKey, PlainKey factories and Parse line matching",
+      "change": "Value capture explicitly begins/ends at non-whitespace when nonempty, removing the lazy wildcard/trailing-whitespace search. Empty value remains a successful capture; factories become internal for tests.",
+      "time": "O(L) for admitted single-line input without LF. Parse first splits on LF and trims each line, so that precondition holds in the production caller. Arbitrary multiline direct matcher input is not covered. Entire Parse also retains its existing sorted-world dictionary and node-map sorting costs.",
+      "memory": "Matcher/captures O(L) worst case; existing Split strings, dictionaries and final world list remain input-proportional.",
+      "documentation": "Both factories explicitly document the no-LF linearity precondition. Keep that qualification; a general all-input linear claim would be false.",
+      "disposition": "No-LF production input remains the reviewed contract. Frozen portable regex qualification passed 289/289 cases including selected Redguard tests. Existing int.Parse overflow and NodeMapKey remain outside this edit.",
+      "cancellation": "Existing synchronous matching has no cancellation token; selected linearity does not bound caller I/O, parsing or collection retention.",
+      "resourceDisposition": "No new stream, native handle, owner or worker is introduced; existing caller ownership remains."
+    },
+    {
+      "path": "src/BethesdaMultitool/CLI/Commands/Render/WorldTerrainNativeCaptureCommand.cs",
+      "name": "SupportsStandaloneWorldSource",
+      "change": "Adds FO76 to standalone-source admission.",
+      "time": "O(1).",
+      "memory": "O(1); no successful-path allocation.",
+      "cancellation": "Fixed enum check; no token.",
+      "resourceDisposition": "No loading, ownership or transfer.",
+      "documentation": "XML return contract includes FO76 and retains subsequent full-source admission."
+    },
+    {
+      "path": "src/BethesdaMultitool/CLI/Commands/Render/WorldTerrainNativeCaptureCommand.cs",
+      "name": "ValidateStandaloneFallout4Source; ValidateStandaloneFallout76Source; ValidateStandaloneCreationSource",
+      "change": "Shares existing full-PC-master/no-dependency checks between FO4 and FO76.",
+      "time": "O(R + H + S): scans record header metadata, reads/parses the capped header, then checks subrecords. The 64 MiB header bound does not make full-source admission O(1).",
+      "memory": "30-byte prefix, H-byte payload, subrecord payload copies totaling at most H, and O(S) objects/signature strings. Many tiny subrecords can make object overhead dominate; 64 MiB is a payload cap, not a total allocation cap.",
+      "cancellation": "Before and after validation. MainRecords.Any, mapped reads and ParseSubrecords remain synchronous without inner token checks.",
+      "resourceDisposition": "Borrows source/accessor; local parsed buffers do not escape. Reads are limited by both source-file length and mapping capacity.",
+      "documentation": "All three summaries present; wrappers document full master/no dependencies, shared helper documents borrowing, FO76 remarks defer BTD checks to requested cells."
+    },
+    {
+      "path": "src/BethesdaMultitool/CLI/Commands/Render/WorldTerrainNativeCaptureCommand.cs",
+      "name": "CreateStandaloneWorldActors; ValidateWaterSupport",
+      "change": "Validates FO4/FO76 and returns no actor catalog; preserves Oblivion actor preparation; rejects FO76 water.",
+      "time": "O(1) dispatch plus validator cost; existing Oblivion preparation is separate. Water check O(1).",
+      "memory": "No FO4/FO76 actor graph; validator allocations as above. Exceptions allocate only on refusal.",
+      "cancellation": "Actor dispatch checks/passes the token. Fixed water check is token-free.",
+      "resourceDisposition": "Borrows inputs, no transfer.",
+      "documentation": "XML states static-only FO4/FO76 behavior, null actor result and unqualified-water refusal."
+    },
+    {
+      "path": "src/BethesdaMultitool/CLI/Commands/Render/WorldTerrainNativeCaptureCommand.cs",
+      "name": "RunAsync changed admission, actor dispatch and scope receipt branches",
+      "change": "Adds FO76 standalone admission, shared actor dispatch and specific scope receipts.",
+      "time": "New work is validator cost plus O(1) branch/receipt selection. Existing whole-source load, region/reference preparation, archives, native capture and PNG publication remain independent costs.",
+      "memory": "No new cache/deep-copy of semantic data; existing source, region/material/reference collections and detached pixels may coexist.",
+      "cancellation": "Existing async/native tokens remain connected; synchronous validation intervals remain.",
+      "resourceDisposition": "Pre-transfer failures dispose local loaded source. Clearing loaded immediately before Capture transfers ownership, including capture failure, without caller double disposal. Explicit selected-view ownership is unchanged.",
+      "documentation": "Existing ownership, parameter and exit-code XML remains applicable."
+    },
+    {
+      "path": "src/BethesdaMultitool/CLI/Rendering/World/WorldTerrainCaptureGeometry.cs",
+      "name": "GridSizeForGame; VertexSpacing; ValidateVertexSpacing",
+      "change": "Admits 33/129 grids, maps them to 128/32-unit spacing, and rejects float coordinates that lose that step.",
+      "time": "O(1).",
+      "memory": "O(1), no successful-path allocation.",
+      "cancellation": "Fixed-size arithmetic; no token.",
+      "resourceDisposition": "No ownership or retention.",
+      "documentation": "Every helper has XML; admitted grids and unsupported-profile/spacing refusal are explicit."
+    },
+    {
+      "path": "src/BethesdaMultitool/CLI/Rendering/World/WorldTerrainCaptureGeometry.cs",
+      "name": "ValidateCellGrid",
+      "change": "Checks both grid dimensions; FO76 requires attached exact heights and default/4096-unit scale before native allocation.",
+      "time": "O(1) checks plus lazy BTD decode/cache work D, including context-halo cells.",
+      "memory": "O(1) helper state; borrows rather than copies heights. A lazy 129-grid payload is 66564 bytes plus overhead. Existing per-source 512-cell cache may evict/redecode across the at-most-1156-cell region.",
+      "cancellation": "Caller checks per cell; this helper/provider has no token, so one lazy decode finishes before the next check.",
+      "resourceDisposition": "Retained source owns provider/cache; helper holds no array beyond its call.",
+      "documentation": "XML covers dimensions/scale, pre-native lazy work and inherited zero-grid fallback.",
+      "disposition": "Missing attachment is refused; the attached provider still substitutes zero grids on its inherited corruption/disposal paths. No corrupt-BTD rejection claim."
+    },
+    {
+      "path": "src/BethesdaMultitool/CLI/Rendering/World/WorldTerrainCaptureGeometry.cs",
+      "name": "IncludeBounds",
+      "change": "Uses every visible native height for extrema, rejecting non-finite visible vertices; the 33-grid view supplies FO76 visibility only.",
+      "time": "O(G squared) plus a possible lazy miss D: 16641 visits per FO76 cell, at most 17040384 across 1024 visible cells.",
+      "memory": "O(1) auxiliary scalars/vectors/references; no native-grid copy or retained array. Provider storage is separate.",
+      "cancellation": "Before source access and once per row, with at most 129 vertex iterations between row checks; lazy access remains synchronous.",
+      "resourceDisposition": "Borrows cell/decoded/native arrays, updates caller bounds, and holds nothing across frames.",
+      "documentation": "XML states native extrema, retained source, row checks and O(G squared)/O(1) helper costs."
+    },
+    {
+      "path": "src/BethesdaMultitool/CLI/Rendering/World/WorldTerrainNativeCapture12.cs",
+      "name": "CaptureCore changed grid admission, bounds and texture-set integration",
+      "change": "Uses the admitted grid for validation, bounds and texture-set preparation before native allocation.",
+      "time": "O(C + V*G squared + D + T). C <=1156 and V <=1024; fixed quadrant/slot scans add bounded work. G=129 weight projection/layer processing belongs to T; eviction can repeat decode across preparation/rendering.",
+      "memory": "Existing O(C) cell-reference collections and union of texture IDs; no deep copy or new owner. FO76 layer weights, mesh arrays, GPU buffers and caches retain their existing grid-dependent costs; no total RAM/VRAM cap.",
+      "cancellation": "Checks per cell and bounds row. Existing linked two-minute token/90-second settle checks do not interrupt synchronous decode, texture preparation or blocking GPU waits.",
+      "resourceDisposition": "Capture owns source before admission; native allocation follows bounds checks. Existing fence/terminalization and staged disposal release source last; failed retirement retains the graph for same-thread retry. No new disposable/thread.",
+      "documentation": "Capture game XML includes FO76; delegated helpers document native-grid details.",
+      "disposition": "Native fidelity, elapsed/allocation peaks and actual fence/retirement behavior require separate runtime qualification."
+    },
+    {
+      "path": "src/BethesdaMultitool/Core/Formats/Esm/Export/Comparison/ComparisonBlobReader.cs",
+      "name": "ExtractCompressedPayload; ExtractMatchedScriptBody",
+      "change": "Preserves first-single precedence and trimmed source-order chunk concatenation using match bounds and immediate span consumption.",
+      "time": "O(N + P) for fixed non-backtracking scans, including failed single then chunk enumeration. Header lookup/trimming across non-overlapping matches stays O(N); appending/materializing output is amortized O(P).",
+      "memory": "Fixed engine state plus O(P) output. Single path creates its result string; chunk builder storage and final string coexist. No MatchCollection or intermediate body/capture strings here. Caller HTML, inflated JSON and record graph remain separately retained and uncapped.",
+      "cancellation": "Synchronous, token-free; linearity does not add mid-scan cancellation.",
+      "resourceDisposition": "Borrowed spans are consumed immediately by ToString/Append, never stored or held across await. Output string owns its characters; existing reader stream/JsonDocument scopes remain unchanged.",
+      "documentation": "Both summaries present. The slicer requires these complete matches: header excludes greater-than, body excludes less-than, fixed closing tag length nine. Trim preserves prior whitespace semantics.",
+      "disposition": "Not a general HTML parser. External paths/chunks, unchanged ExternalChunkPayloadRegex, base64/decompression/JSON costs and caller cancellation remain outside scope. Frozen portable regex qualification passed all 289 selected cases; Native capture qualification remains separate."
+    }
+  ],
+  "findings": [],
+  "findingsDisposition": "No concrete blocking source defect identified. Prior large-page failure was corrected under the unchanged gate. Portable and Windows Fast compilation, all 437 focused cases, binary-copy freshness and final source/preservation guards passed. Native capture remains pending.",
+  "documentation": {
+    "status": "SCOPED_XML_REVIEW_COMPLETE",
+    "detail": "New CLI/geometry and extraction helpers have XML summaries; Redguard documents its no-LF precondition. Steam KeyLinePattern has the added summary. FalloutGameVariables.DeclarationPattern already had XML, so the historical missing-summary claim is retracted. No missing-documentation finding is carried forward for those helpers.",
+    "limit": "This does not audit existing unrelated/test callables or close repository-wide XML obligations."
+  },
+  "measurement": {
+    "executedByThisReviewer": false,
+    "boundedGrowthR2": {
+      "status": "SELECTED_NINE_PATTERN_GROWTH_COMPLETED",
+      "receipt": {
+        "path": "TestOutput/resume-sf-terrain-regex-20261112/regex-measure-r2/results/measurements.jsonl",
+        "sha256": "3ef3fd9d004eb94e5826ecb65c504527e77156d618507eea0fdb4e96f75fdc70"
+      },
+      "hostReceipt": {
+        "path": "TestOutput/resume-sf-terrain-regex-20261112/regex-measure-r2/measure.json",
+        "sha256": "e1cddfdba5073d48b3d671cbea8496d1724510c352c1c009c4a1556b651978ed"
+      },
+      "samples": 27,
+      "patterns": [
+        {
+          "pattern": "SinglePayloadRegex",
+          "characters": [
+            10000,
+            100000,
+            1000000
+          ],
+          "seconds": [
+            0.0001758,
+            0.0003663,
+            0.003525
+          ],
+          "allCompleted": true,
+          "expectedMatchCount": 0
+        },
+        {
+          "pattern": "ChunkRegex",
+          "characters": [
+            13600,
+            136000,
+            1360000
+          ],
+          "seconds": [
+            0.0001905,
+            0.0004358,
+            0.0046405
+          ],
+          "allCompleted": true,
+          "expectedMatchCount": 0
+        },
+        {
+          "pattern": "ChunkDataZRegex",
+          "characters": [
+            12800,
+            128000,
+            1280000
+          ],
+          "seconds": [
+            0.0002768,
+            0.0006876,
+            0.0128206
+          ],
+          "allCompleted": true,
+          "expectedMatchCount": 0
+        },
+        {
+          "pattern": "ExternalChunkMarkerRegex",
+          "characters": [
+            22400,
+            224000,
+            2240000
+          ],
+          "seconds": [
+            0.0003871,
+            0.0008887,
+            0.0084891
+          ],
+          "allCompleted": true,
+          "expectedMatchCount": 0
+        },
+        {
+          "pattern": "ReportFieldDomain.AssetPathShape",
+          "characters": [
+            2000,
+            20000,
+            200000
+          ],
+          "seconds": [
+            0.0003539,
+            0.0106867,
+            0.0008952
+          ],
+          "allCompleted": true,
+          "expectedMatchCount": 0
+        },
+        {
+          "pattern": "SteamDepotKeyStore.KeyLinePattern",
+          "characters": [
+            10002,
+            100002,
+            1000002
+          ],
+          "seconds": [
+            0.011518,
+            0.0015905,
+            0.0149983
+          ],
+          "allCompleted": true,
+          "expectedMatchCount": 0
+        },
+        {
+          "pattern": "FalloutGameVariables.DeclarationPattern",
+          "characters": [
+            10005,
+            100005,
+            1000005
+          ],
+          "seconds": [
+            0.0089178,
+            0.0013197,
+            0.0151946
+          ],
+          "allCompleted": true,
+          "expectedMatchCount": 0
+        },
+        {
+          "pattern": "RedguardWorldIni.IndexedKey",
+          "characters": [
+            10007,
+            100007,
+            1000007
+          ],
+          "seconds": [
+            0.0015098,
+            9.1e-06,
+            0.0001217
+          ],
+          "allCompleted": true,
+          "expectedMatchCount": 1
+        },
+        {
+          "pattern": "RedguardWorldIni.PlainKey",
+          "characters": [
+            10004,
+            100004,
+            1000004
+          ],
+          "seconds": [
+            0.0008619,
+            8.5e-06,
+            0.0001215
+          ],
+          "allCompleted": true,
+          "expectedMatchCount": 1
+        }
+      ],
+      "measuringTimeoutSeconds": 60,
+      "hostAggregateExitCode": 1,
+      "aggregateExitExplanation": "The r2 host completed all growth candidates; its exit 1 came from the index-8m normal-page gate failure, which r3 supersedes for page performance only.",
+      "retentionRationale": "The extraction correction changes bounds/capture consumption without changing any of the four comparison pattern texts/options or the other five selected regexes.",
+      "limit": "Finite source-derived pattern measurements support the bounded-work review; they are not proof of every input, exact production test execution, or whole-reader/resource bounds. Redguard samples satisfy the no-LF precondition."
+    },
+    "normalPagesR3": {
+      "status": "FOUR_OF_FOUR_PASS",
+      "receipt": {
+        "path": "TestOutput/resume-sf-terrain-regex-20261112/regex-measure-capture-r3/results/measurements.jsonl",
+        "sha256": "0b918cbaa721ca5605c8dd01b5354e6fb79838679fb94d58ff0ebf78e619b2f6"
+      },
+      "hostReceipt": {
+        "path": "TestOutput/resume-sf-terrain-regex-20261112/regex-measure-capture-r3/measure.json",
+        "sha256": "842433932aebe012b4c8556c46638c44220a76af7bd727af74b0c4773553745a"
+      },
+      "sourceIdentityReceipt": {
+        "path": "TestOutput/resume-sf-terrain-regex-20261112/regex-measure/source-identities.json",
+        "sha256": "1c646c23792ee0ac459f1331a36b029e696445dd0d27f64077b386d9f5b7e318"
+      },
+      "fixedGate": "candidateSeconds <= 2*oldSeconds OR candidateSeconds <= 1.0; unchanged from r2",
+      "pages": [
+        {
+          "name": "single-512k",
+          "characters": 524362,
+          "sha256": "6d1ce43c948828c1d075db11a00b83cf3892fb40339b285b057fbcb245995f0d",
+          "expectedRecords": 1,
+          "oldSeconds": 0.0216471,
+          "candidateSeconds": 0.0270485,
+          "ratio": 1.2495207210203676,
+          "passed": true
+        },
+        {
+          "name": "index-8m",
+          "characters": 8390596,
+          "sha256": "6ef615cc14a0abecd121d8f495a696653c0fe7f0e1cd9c2706016dd916c29d0c",
+          "expectedRecords": 1,
+          "oldSeconds": 0.0800187,
+          "candidateSeconds": 0.5394237,
+          "ratio": 6.74122048971053,
+          "passed": true
+        },
+        {
+          "name": "data-z-512k",
+          "characters": 524407,
+          "sha256": "1c32b46bd093f476a99943d210e3e4e34ca72dbba88bcace546445ebdb1f9a48",
+          "expectedRecords": 1,
+          "oldSeconds": 0.0109886,
+          "candidateSeconds": 0.0340826,
+          "ratio": 3.1016326010592796,
+          "passed": true
+        },
+        {
+          "name": "data-z-20000",
+          "characters": 1448981,
+          "sha256": "2686ed302fa5f636e86323110c4dd978040a2d76d3c4e7294dd983b5d36ba502",
+          "expectedRecords": 20000,
+          "oldSeconds": 0.1086863,
+          "candidateSeconds": 0.2114297,
+          "ratio": 1.9453206153857479,
+          "passed": true
+        }
+      ],
+      "priorFailure": {
+        "name": "index-8m",
+        "oldSeconds": 0.0868528,
+        "candidateSeconds": 1.1270206,
+        "passed": false
+      },
+      "interpretation": "index-8m now passes through the <=1 second arm at 0.5394237 seconds versus old 0.0800187 seconds (6.7412x slower). This is the declared threshold passing, not a claim of speedup or <=2x on every page.",
+      "qualificationBoundary": "Source-derived old/candidate reader bodies in one benchmark host, including namespace-only derivation of candidate source a73246aa70203d2f34a81818256fd661b6a793d96549ee2f7da17be781e16a23. Synthetic valid page layouts exercise reading; no retail-writer throughput claim. The frozen portable/Windows Fast builds and all selected tests passed separately; native capture qualification remains pending."
+    },
+    "retainedFnvReport": {
+      "status": "PRIOR_BYTE_IDENTICAL_REPORT_RETAINED",
+      "beforeReceipt": {
+        "path": "TestOutput/resume-sf-terrain-regex-20261112/report-before/measured.json",
+        "sha256": "c9deb050b89ebe530eab915c743e8f3619ce55d0c92791dc8651d46705d94b86"
+      },
+      "afterReceipt": {
+        "path": "TestOutput/resume-sf-terrain-regex-20261112/report-after/measured.json",
+        "sha256": "4585fb5ed7fdaa815018225cdc8322e185f6bf0813332de68997057826dd46a3"
+      },
+      "input": "C:/dev/Multitool/BethesdaMultitool/Sample/Builds/Fallout - New Vegas (2022-5-24, Steam - Final)/Data/FalloutNV.esm",
+      "inputSha256": "50991d36804b7d1e70df1afd7471b72f0e29d1b456ee2516a9717c002564e7c1",
+      "reportSha256": "91e7e4008bd020810498756590a366b078ad64c21617505b98ef94d1f15166f8",
+      "oldSeconds": 25.2623923,
+      "candidateSeconds": 22.9502965,
+      "oldApplicationSha256": "33b6e0762b30d019e253d24d9bda59f3ede887327555a4d41781304ea697e9a0",
+      "candidateApplicationSha256": "1bb7d6a40e9073f9a371b2a2e6aa019cc8b25ffea552d115f01d5314c0d6ce16",
+      "oldObservedPeakPrivateBytes": 1507110912,
+      "candidateObservedPeakPrivateBytes": 1529257984,
+      "retentionRationale": "The later ComparisonBlobReader extraction correction does not change the report-validation/writer path exercised by this prior FNV same-input receipt. ReportFieldDomain source is unchanged from that candidate. The later Steam addition is XML-only. This receipt is retained for that unchanged path, not represented as a new execution of the full sixteen-path production batch.",
+      "limit": "One before/after measured report pair; no statistical speedup claim or general memory bound."
+    }
+  },
+  "sourceHashes": [
+    {
+      "path": "src/BethesdaMultitool/CLI/Commands/Render/WorldTerrainNativeCaptureCommand.cs",
+      "sha256": "655fbf9fc7c47aeae3af5981d93f5c83db8ea040a6ab37eb53555d966034805f",
+      "bytes": 42888,
+      "package": "FO76-NATIVE-CLI",
+      "role": "production-source"
+    },
+    {
+      "path": "src/BethesdaMultitool/CLI/Rendering/World/WorldTerrainCaptureGeometry.cs",
+      "sha256": "84e6708d2928a423fc4dab0f8e204292eb02b42db0156e8beb7d5e13d38b516f",
+      "bytes": 7227,
+      "package": "FO76-NATIVE-CLI",
+      "role": "production-source"
+    },
+    {
+      "path": "src/BethesdaMultitool/CLI/Rendering/World/WorldTerrainNativeCapture12.cs",
+      "sha256": "de81ce98df5a71eb0f0731a1a4bba9a22d15eca39787ae9fa6f91a61eaf82631",
+      "bytes": 23259,
+      "package": "FO76-NATIVE-CLI",
+      "role": "production-source"
+    },
+    {
+      "path": "src/BethesdaMultitool/Core/Formats/Esm/Export/Comparison/ComparisonBlobReader.cs",
+      "sha256": "a73246aa70203d2f34a81818256fd661b6a793d96549ee2f7da17be781e16a23",
+      "bytes": 17760,
+      "package": "REGEX-BOUNDS",
+      "role": "production-source"
+    },
+    {
+      "path": "src/BethesdaMultitool/Core/Formats/Esm/Export/Report/ReportFieldDomain.cs",
+      "sha256": "9145f57b84c18aa9eb9922f8baec4b872b1c523141d938f80d059674443cc88a",
+      "bytes": 32403,
+      "package": "REGEX-BOUNDS",
+      "role": "production-source"
+    },
+    {
+      "path": "src/BethesdaMultitool/Core/Formats/Fallout/FalloutGameVariables.cs",
+      "sha256": "fb44241fd44e49d7ba90859ade18b486185051e1b02ee6074d917210707768ca",
+      "bytes": 6125,
+      "package": "REGEX-BOUNDS",
+      "role": "production-source"
+    },
+    {
+      "path": "src/BethesdaMultitool/Core/Formats/Redguard/RedguardWorldIni.cs",
+      "sha256": "734e9466b7c870289d891b582ced8cff1bb14bd61a12ff77c75bda0db062768b",
+      "bytes": 8667,
+      "package": "REGEX-BOUNDS",
+      "role": "production-source"
+    },
+    {
+      "path": "src/BethesdaMultitool/Core/Formats/Steam/SteamDepotKeyStore.cs",
+      "sha256": "5b93ade7c6c5679334f7b6861fa209cf02376497854749353cee117f6f76ebf6",
+      "bytes": 6185,
+      "package": "REGEX-BOUNDS",
+      "role": "production-source"
+    },
+    {
+      "path": "src/BethesdaMultitool/Strings/en-US/Resources.resw",
+      "sha256": "38326fb13a644d651922aa5720554add05e941ec10f01d633cc5fb13df561900",
+      "bytes": 336905,
+      "package": "FO76-NATIVE-CLI",
+      "role": "localized-scope-receipts"
+    },
+    {
+      "path": "tests/BethesdaMultitool.Tests/CLI/WorldFallout4NativeSourceTests.cs",
+      "sha256": "1ae86dc21216f3b8f6ff3fe20059104c0636b9947332b86b8b024c6b90902924",
+      "bytes": 16672,
+      "package": "FO76-NATIVE-CLI",
+      "role": "qualification-test-source"
+    },
+    {
+      "path": "tests/BethesdaMultitool.Tests/CLI/WorldTerrainCaptureGeometryTests.cs",
+      "sha256": "6b2b18acad162235bb0b1d9e3afb1c097db873de2dbf11c952182b300e6aad32",
+      "bytes": 8525,
+      "package": "FO76-NATIVE-CLI",
+      "role": "qualification-test-source"
+    },
+    {
+      "path": "tests/BethesdaMultitool.Tests/Core/Formats/Esm/Export/ComparisonBlobReaderBoundsTests.cs",
+      "sha256": "968eda27e76a6ff0823d6ab886df321fefe0815868729bf0aaacd61e34983a61",
+      "bytes": 19713,
+      "package": "REGEX-BOUNDS",
+      "role": "qualification-test-source"
+    },
+    {
+      "path": "tests/BethesdaMultitool.Tests/Core/Formats/Esm/Export/ReportFieldDomainAssetShapeTests.cs",
+      "sha256": "b50719d9bd61d174edb7a5d77513780974972397299bb427084262c45312b9a5",
+      "bytes": 12346,
+      "package": "REGEX-BOUNDS",
+      "role": "qualification-test-source"
+    },
+    {
+      "path": "tests/BethesdaMultitool.Tests/Core/Formats/Fallout/FalloutGameVariablesPatternTests.cs",
+      "sha256": "7abd81c38d70e3e000e98dcf33fc153385dd33486c6b3b345a6dd10325d70268",
+      "bytes": 7380,
+      "package": "REGEX-BOUNDS",
+      "role": "qualification-test-source"
+    },
+    {
+      "path": "tests/BethesdaMultitool.Tests/Core/Formats/Redguard/RedguardWorldIniPatternTests.cs",
+      "sha256": "9eba07bb9e04b1f5207f496f7ca1b4b5d178235818a4b40d8f1cb2e1bc6453f6",
+      "bytes": 10821,
+      "package": "REGEX-BOUNDS",
+      "role": "qualification-test-source"
+    },
+    {
+      "path": "tests/BethesdaMultitool.Tests/Core/Formats/Steam/SteamDepotKeyLinePatternTests.cs",
+      "sha256": "0bf7d2e67cce44cf4634a02a7c6fe181262d1649bb5c977cf467437590396a3b",
+      "bytes": 7994,
+      "package": "REGEX-BOUNDS",
+      "role": "qualification-test-source"
+    }
+  ],
+  "qualification": {
+    "status": "BUILDS_FOCUSED_TESTS_AND_FINAL_GUARDS_PASSED_NATIVE_PENDING",
+    "sourceScopeSha256": "61324831e4bb6aaaa38074839f0639e2013edb8c03ca7144a14ceae965953fb0",
+    "productionPortableBuild": {
+      "status": "PASSED",
+      "configuration": "Release",
+      "framework": "net10.0",
+      "analyzerProfile": "Fast",
+      "warnings": 42,
+      "errors": 0,
+      "elapsedSeconds": 409.46,
+      "msb3026Count": 0,
+      "analyzerExceptionCount": 0,
+      "restore": "--no-restore with RestoreLockedMode=true",
+      "scope": "Existing compiler checks; Fast does not constitute Full analyzer acceptance.",
+      "buildReceipt": {
+        "path": "TestOutput/resume-fo76-native-cli-20261112/qualification-combined-r1/portable-build.log",
+        "sha256": "b429d1e0f596f1bf24f68cf8c22beb6d6c54709b22be361fd998150a29e2af8d"
+      },
+      "msbuildReceipt": {
+        "path": "TestOutput/resume-fo76-native-cli-20261112/qualification-combined-r1/portable-msbuild.log",
+        "sha256": "7f1a8098d78d8bb7f058d77f64baf38f7e6b49ca94e7377ab983ec679e4ae0f3"
+      }
+    },
+    "productionWindowsBuild": {
+      "status": "PASSED",
+      "configuration": "Release",
+      "framework": "net10.0-windows10.0.19041.0",
+      "analyzerProfile": "Fast",
+      "fullIncludesGui": true,
+      "warnings": 5,
+      "errors": 0,
+      "elapsedSeconds": 625.54,
+      "msb3026Count": 0,
+      "analyzerExceptionCount": 0,
+      "restore": "--no-restore with RestoreLockedMode=true",
+      "scope": "Windows/GUI compiler qualification under Fast; this is not Full analyzer acceptance.",
+      "buildReceipt": {
+        "path": "TestOutput/resume-fo76-native-cli-20261112/qualification-combined-r1/windows-build.log",
+        "sha256": "e3f127bc611721d76cae275c9f02968e9c004d20ff802806c79d578dce943cfd"
+      },
+      "msbuildReceipt": {
+        "path": "TestOutput/resume-fo76-native-cli-20261112/qualification-combined-r1/windows-msbuild.log",
+        "sha256": "c1ea49e86a422d68ed54a3b197055de53ee00f11c15b24fa5212a9b419b59efe"
+      }
+    },
+    "focusedTests": {
+      "status": "PASSED",
+      "total": 437,
+      "passed": 437,
+      "failed": 0,
+      "skipped": 0,
+      "groups": [
+        {
+          "label": "regex-focused",
+          "total": 289,
+          "passed": 289,
+          "failed": 0,
+          "skipped": 0,
+          "selectedClasses": 20,
+          "testRunnerDurationSeconds": 24.492,
+          "hostElapsedSeconds": 25.047,
+          "monitorElapsedSeconds": 25.058,
+          "observedPeakPrivateBytes": 1851826176,
+          "privateByteLimit": 2147483648,
+          "heapBytes": 2147483648,
+          "timeoutSeconds": 600,
+          "countReceipt": {
+            "path": "TestOutput/resume-fo76-native-cli-20261112/qualification-combined-r1/regex-focused-counts.json",
+            "sha256": "7ecaa388e00a3e92815c5258086f4df937b0fb5f721830635910d4fcb73ee872"
+          },
+          "metricsReceipt": {
+            "path": "TestOutput/resume-fo76-native-cli-20261112/qualification-combined-r1/regex-focused-tests.log.metrics.json",
+            "sha256": "ecbdc37144f73b642045cade09174e007816970b4ff83248b2008e06f704b073"
+          },
+          "testLogReceipt": {
+            "path": "TestOutput/resume-fo76-native-cli-20261112/qualification-combined-r1/regex-focused-tests.log",
+            "sha256": "9606d60723e4cb6600f2071189a4c4bb156f14b6fb05d5ae06892fe8fe711720"
+          }
+        },
+        {
+          "label": "fo76-cli-focused",
+          "total": 148,
+          "passed": 148,
+          "failed": 0,
+          "skipped": 0,
+          "selectedClasses": 5,
+          "testRunnerDurationSeconds": 6.457,
+          "hostElapsedSeconds": 6.957,
+          "monitorElapsedSeconds": 6.971,
+          "observedPeakPrivateBytes": 142966784,
+          "privateByteLimit": 2147483648,
+          "heapBytes": 2147483648,
+          "timeoutSeconds": 600,
+          "countReceipt": {
+            "path": "TestOutput/resume-fo76-native-cli-20261112/qualification-combined-r1/fo76-cli-focused-counts.json",
+            "sha256": "677ab71901537fc4976c0f17f9d7963f6f8b84673b530535d0003edea61d3bd3"
+          },
+          "metricsReceipt": {
+            "path": "TestOutput/resume-fo76-native-cli-20261112/qualification-combined-r1/fo76-cli-focused-tests.log.metrics.json",
+            "sha256": "265a57d7edec2c74a5eb8212d09f9c3f9db9aadd6e10dfc109ebea6f388a14eb"
+          },
+          "testLogReceipt": {
+            "path": "TestOutput/resume-fo76-native-cli-20261112/qualification-combined-r1/fo76-cli-focused-tests.log",
+            "sha256": "74bf67b573245d2de0ab06126975271e4d246fac64d75eb2c143835c5b062ca6"
+          }
+        }
+      ],
+      "timingsReceipt": {
+        "path": "TestOutput/resume-fo76-native-cli-20261112/qualification-combined-r1/timings.txt",
+        "sha256": "48aeac72d2f5cdafd923934808a979c8e85fb60a96f4c00cee169b6505273a3b"
+      },
+      "realAssetsEnabled": false,
+      "gpuEnabled": false,
+      "shaderCompilationEnabled": false
+    },
+    "binaryFreshness": {
+      "portableStatus": "PASSED_RUNNER_GUARDS",
+      "windowsStatus": "PASSED_RUNNER_GUARDS",
+      "evidence": "The completed runner rejects MSB3026; compares portable apphost plus DLL/PDB obj-bin-test copies before discovery and after tests; and compares Windows BethesdaMultitool DLL/PDB obj-bin bytes after compilation. Final passed receipt follows these guards. Individual binary hashes are not copied into this review.",
+      "runner": {
+        "path": "TestOutput/resume-fo76-native-cli-20261112/run-fo76-native-cli-batch.ps1",
+        "sha256": "c7e517ef36aa4d66982775e3cf48a66f43b4a412760a7d71cc2b3cfbddada8a5"
+      },
+      "completionReceipt": {
+        "path": "TestOutput/resume-fo76-native-cli-20261112/qualification-combined-r1/focused-groups-and-builds.json",
+        "sha256": "f117b70cd3534647b9925dcd021b062dba659d7a94a86dcd8abfcdf78bfb285a"
+      }
+    },
+    "preservedFilesAndLocks": {
+      "status": "PASSED_FINAL_RUNNER_GUARDS",
+      "retainedLockReceipt": {
+        "path": "TestOutput/resume-fo76-native-cli-20261112/qualification-combined-r1/retained-locks.json",
+        "sha256": "da3fc33ad9d47dcd08c027c3723a69e38eba8211424dd39354911fe24e8a751b"
+      },
+      "completionReceipt": {
+        "path": "TestOutput/resume-fo76-native-cli-20261112/qualification-combined-r1/focused-groups-and-builds.json",
+        "sha256": "f117b70cd3534647b9925dcd021b062dba659d7a94a86dcd8abfcdf78bfb285a"
+      },
+      "ownedSourceCount": 16,
+      "ownedSourceHashesReverifiedByReviewer": true,
+      "inheritedFileCount": 3,
+      "lockFileCount": 3,
+      "inheritedAndLockHashesReverifiedByReviewer": true,
+      "detail": "Completed runner passed frozen source, inherited-file/status and lock guards. Reviewer independently re-read all sixteen owned, three inherited and three lock hashes without changing the frozen manifest."
+    },
+    "nativeAcceptance": {
+      "status": "SCOPED_CLI_CAPTURE_PASSED_PIXELS_INSPECTED",
+      "detail": "Root inspected the actual 1920-square native PNG: textured terrain and foliage/trees/rocks are visible, with plausible ground contact for visible trunks. Framing leaves substantial empty upper space; tighter framing remains open. This is not an independent original-game comparison.",
+      "alignment": "Historical corrected original-file survey retained; visible contact inspected, numeric deltas not remeasured here. Full original-game placement/material parity remains open.",
+      "evidence": {
+        "path": "TestOutput/resume-fo76-native-cli-20261112/native-r1/capture-evidence.json",
+        "sha256": "f769d29308ef3e04e563a7d7811e8db64800b04bd890ce0e3dfae93beea973e1"
+      },
+      "image": {
+        "path": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\resume-fo76-native-cli-20261112\\native-r1\\appalachia-minus16-minus64.png",
+        "width": 1920,
+        "height": 1920,
+        "bytes": 1960724,
+        "sha256": "e5df590f24c8dd96b08447b199fe96e15f3bed907cbb676d84d34d1b690238e4"
+      },
+      "terrainCells": 1,
+      "terrainQuadrants": 4,
+      "drawnPlacedObjects": 161,
+      "unresolvedModelPaths": 0,
+      "textureEntries": 6,
+      "adapter": "hardware",
+      "elapsedSeconds": 90.7410815,
+      "sampledPeakPrivateBytes": 8216748032,
+      "applicationSha256": "82f0357aa25487eba65287cc8355d2ffd23da280e3cf8e5d9a69fcc4e9f4ddf5",
+      "pdbSha256": "c89223aa3b060d67e90f1daaa7f9c2c9cf8210ec4fbcd7a8a66b242c143363e6",
+      "excluded": [
+        "actors",
+        "water",
+        "atmosphere",
+        "distant terrain/object LOD",
+        "runtime state"
+      ]
+    },
+    "combinedRunner": {
+      "status": "PASSED",
+      "completionReceipt": {
+        "path": "TestOutput/resume-fo76-native-cli-20261112/qualification-combined-r1/focused-groups-and-builds.json",
+        "sha256": "f117b70cd3534647b9925dcd021b062dba659d7a94a86dcd8abfcdf78bfb285a"
+      },
+      "featureHead": "2feedf974303b49a2127cd038fb04d77ac4cd2b3",
+      "shared": "db0501cefdc127c5fa5891d07f0e6aca595970ef",
+      "completedGroups": [
+        "regex-focused",
+        "fo76-cli-focused"
+      ]
+    }
+  },
+  "limits": [
+    "Exact hashes bind all sixteen owned paths; production callable review does not imply test-callable or resource-file audit.",
+    "Nine selected regexes only. Unchanged numeric parsing, other regexes, external path admission and whole-reader hostile-input handling remain outside scope.",
+    "Redguard linearity assumes no LF, as supplied by its production line splitter; do not widen this to arbitrary multiline direct calls.",
+    "FO76 admission and bounds retain synchronous header/BTD work, inherited corrupt-BTD zero-grid fallback, and blocking native fence waits. No total-RAM/VRAM, prompt-decode-cancellation, shader-fidelity or rendering-performance closure.",
+    "No product changes, tests, builds, native capture, WSL or REA were performed by this reviewer. Only this TestOutput artifact is newly prepared.",
+    "Earlier SF/BTD feature acceptance is not duplicated or changed here; all wider M6 obligations remain independent."
+  ],
+  "postQualificationDocumentation": {
+    "status": "PROMOTED_AFTER_SCOPED_QUALIFICATION",
+    "destination": "docs/complexity/fo76-cli-regex-20261112.json",
+    "action": "Root completed native capture/inspection and verified all frozen source, inherited and lock hashes. Wider fidelity, framing and Full qualification remain open."
+  },
+  "wholeMilestoneClosed": false
+}
