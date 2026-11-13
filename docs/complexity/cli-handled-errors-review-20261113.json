@@ -1,0 +1,282 @@
+{
+  "schema": "bmt-scoped-callable-cost-v1",
+  "reviewDate": "2026-11-13",
+  "status": "SCOPED_FULL_BUILDS_AND_FOCUSED_TESTS_PASSED_DOCUMENTATION_FOLLOWUP_OPEN",
+  "scope": "Six-file followup: propagate handled non-GLB NPC render prerequisite/ESM-load failures as exit 1, and distinguish an existing unsupported analysis directory from a missing file. No rendering, export-loop, source-discovery or batch-policy redesign.",
+  "sourceContext": {
+    "package": "TestOutput/cli-handled-errors-20261113",
+    "manifest": "TestOutput/cli-handled-errors-20261113/candidate.json",
+    "manifestSha256": "5c3583712a88979c426913090c7c20830bdaff54b70d42c03f5a561921eea3ea",
+    "patchSha256": "3a023aad7b4fd18940d1aa34ac9a5071ebe595434cfeea8d57745bf4cee7bfa4",
+    "baseHead": "9710341421b2b495cf2f760bf0d405e87250fd79",
+    "basis": "All six candidate paths were clean before this change. The manifest records Git-blob and working-file hashes separately; those hashes may differ because checkout line endings differ. Root owns the source/HEAD freeze and workload execution.",
+    "files": [
+      {
+        "path": "src/BethesdaMultitool/CLI/Rendering/Npc/NpcRenderPipeline.cs",
+        "reviewedSha256": "fc5cc2d37aceb6192d13a77e30290c72d10933982f31f76132b135cd889a3c7a"
+      },
+      {
+        "path": "src/BethesdaMultitool/CLI/Commands/Render/RenderNpcCommand.cs",
+        "reviewedSha256": "f166df3bf27f12d00cb93907ca29b71e5e845ea88a760d44c1ef897e5063f9fb"
+      },
+      {
+        "path": "src/BethesdaMultitool/CLI/Shared/CliHelpers.cs",
+        "reviewedSha256": "e26b98f857a0cb2c8f0e8321cb0704e67b212b3106e999a5f6abd629621c0314"
+      },
+      {
+        "path": "src/BethesdaMultitool/Strings/en-US/Resources.resw",
+        "reviewedSha256": "b0a3c84f3f5417e292ed2c99dde479661fa0b4213aff58acd19dc5427a1c0af4"
+      },
+      {
+        "path": "tests/BethesdaMultitool.Tests/CLI/ExportOptionExitCodeTests.cs",
+        "reviewedSha256": "28a3342ea6c43c04fc893bc505edc824d37b5720be08fcfbad91e4393e97622f"
+      },
+      {
+        "path": "tests/BethesdaMultitool.Tests/CLI/Shared/CliHelpersAnalysisInputTests.cs",
+        "reviewedSha256": "3cc0397d221696cfdeb6e765e2d20c876449ede4fb5ec490c12689af399f6aac"
+      }
+    ]
+  },
+  "defect": "The non-GLB render action returned 0 after NpcRenderPipeline printed handled prerequisite or ESM-load errors. ResolveAnalysisInput reported File not found for existing directories that its bounded source planner could not admit.",
+  "reviewedCallables": [
+    {
+      "callable": "NpcRenderPipeline.Run",
+      "behavior": "Returns int: failed ValidateInputPaths and a null EsmFileLoader.Load result return 1. Normal native completion, no matching actors, GPU ShouldAbort and completed sprite batches retain 0. Existing thrown validation, loading, cancellation and rendering errors are not intercepted.",
+      "time": "O(1) changed return bookkeeping. No added IO, scan, rendering, retry or traversal; existing ESM loading and actor processing costs are unchanged.",
+      "space": "O(1) result value, with no new resource or retained collection. Existing using scopes and renderer/resource ownership are unchanged.",
+      "cancellation": "The same token reaches source/load-order preparation and native capture. No new polling, translation or suppression is introduced.",
+      "risks": "Path-prerequisite failures occur before output creation. A failed ESM content load still occurs after output-directory creation and renderer-option setup, so an empty directory can remain. No-match and per-item render failure semantics are deliberately unchanged; GPU ShouldAbort still returns the existing success result. This is not a broader exit-policy or GPU lifetime correction."
+    },
+    {
+      "callable": "RenderNpcCommand.Create (registered action)",
+      "behavior": "The non-GLB branch returns Task.FromResult(NpcRenderPipeline.Run(settings, cancellationToken)), so System.CommandLine receives the pipeline result. The already-qualified GLB branch, option validation and synchronous exception behavior remain unchanged.",
+      "time": "O(1) result propagation; Task.FromResult does not schedule background work.",
+      "space": "O(1); no new async state machine, buffer or owner.",
+      "cancellation": "The incoming command token is forwarded unchanged.",
+      "risks": "The frozen candidate compiled under both affected Full targets and all 66 focused cases passed. GLB/export completed-batch exit 0 for per-item failures, including an all-failed batch, is outside this correction and remains preserved."
+    },
+    {
+      "callable": "CliHelpers.ResolveAnalysisInput; Cli_Common_UnsupportedAnalysisDirectory resource",
+      "behavior": "After the existing Directory.Exists and ExploreSourcePlanner checks, a non-admitted existing directory prints localized Unsupported analysis directory and returns null. Accepted classic roots/wrappers, explicit files, and missing-file behavior remain unchanged. Both error captions escape the formatted source path before Spectre markup rendering.",
+      "time": "O(1) additional branch/result work plus O(P) caption formatting and escaping for path length P. No extra filesystem discovery; existing planner costs are unchanged.",
+      "space": "O(P) temporary caption text; no retained IO handle, collection or cache.",
+      "cancellation": "The existing bounded planner receives the original token and can still throw before the error caption. Existing direct-helper and stats/list/show cancellation tests are retained.",
+      "risks": "Unsupported plugin directories remain unsupported, and explicit unknown files remain files for downstream analysis. This change does not add automatic plugin selection or broaden source admission. English fallback supplies the new resource key."
+    },
+    {
+      "callable": "ExportOptionExitCodeTests (47 expected cases); InvokeSprite; WriteMeshArchive",
+      "behavior": "Adds seven real non-GLB action prerequisite/option cases, one invalid ESM content case, and two successful empty-plugin/no-match controls to the prior 37 cases. Prerequisite cases assert exit 1 and no directory; the invalid ESM case asserts exit 1 and an empty existing directory. Successful sprite controls use a BsaWriter-created valid archive and a valid synthetic FNV plugin, then stop before rendering because there are no actors.",
+      "time": "Small fixed synthetic files and one real handler invocation per case. No corpus scan, native capture, GPU allocation or external process is needed.",
+      "space": "Test-owned small files and captured console text only.",
+      "lifetime": "Existing TempDirectory is disposed per test. GlobalAnsiConsoleGroup disables parallelization; the recording invoker restores the console in finally. InvokeSprite restores all five renderer-option globals changed by these arguments in finally; no test supplies BumpStrength.",
+      "risks": "The seven prerequisite fixtures intentionally fail before zero-byte path placeholders are opened. Successful sprite controls use a structurally valid BSA rather than those placeholders. These tests do not qualify pixel fidelity, GPU capture or batch item failure handling."
+    },
+    {
+      "callable": "CliHelpersAnalysisInputTests (19 expected cases)",
+      "behavior": "Strengthens three existing unsupported-folder cases and the missing-path case with distinct-caption assertions, and adds one literal bracket-bearing directory case to prove markup escaping. Existing classic-root, plugin-folder rejection, explicit-file and cancellation controls remain.",
+      "time": "Fixed small marker files and bounded immediate-child discovery; no real game data or rendering.",
+      "space": "One unique temporary root per test plus small recording-console output.",
+      "lifetime": "Existing per-test root cleanup and process-wide console serialization remain in force; assertions exercise the real helper and existing command actions."
+    }
+  ],
+  "independentReview": {
+    "reviewer": "foundation subagent awe_retirement_review",
+    "result": "Scoped source review passed with no blocker.",
+    "checks": [
+      "The sole production Run caller propagates int consistently; existing exception-based portable tests remain compatible.",
+      "Only handled prerequisites and null ESM loading change to exit 1.",
+      "Valid BSA/empty-plugin sprite fixtures stop before GPU/native work.",
+      "InvokeSprite restores the five globals actually changed; GlobalAnsiConsoleGroup disables parallelization.",
+      "Localized resource fallback, directory distinction and markup escaping are consistent."
+    ],
+    "execution": "Source review only; root owns all qualification execution."
+  },
+  "diagnostics": {
+    "state": "BOTH_FULL_TARGETS_COMPARED_DOCUMENTATION_FOLLOWUP_OPEN",
+    "scope": [
+      "src/BethesdaMultitool/CLI/Rendering/Npc/NpcRenderPipeline.cs",
+      "src/BethesdaMultitool/CLI/Commands/Render/RenderNpcCommand.cs",
+      "src/BethesdaMultitool/CLI/Shared/CliHelpers.cs"
+    ],
+    "method": "Read retained warning/error lines only; skip lines longer than 6000 characters and never emit compiler command lines. Compare diagnostic ID/message and occurrence against the same target's prior SF build, allowing source-line shifts caused by this patch.",
+    "portableBaseline": {
+      "path": "TestOutput/sf-layers-b2-20261113/portable-test-r2/build-msbuild.log",
+      "sha256": "d2cdb1a56b6276116fe34d5dacf9fdf3cce80ce1c7c18db3f281cc50e8fd9636",
+      "uniqueScopeWarnings": 3,
+      "findings": "NpcRenderPipeline.cs:767,777,785 CA2000 on the existing three SpriteRenderBackendSelector.Create calls. RenderNpcCommand and CliHelpers had no diagnostics."
+    },
+    "windowsBaseline": {
+      "path": "TestOutput/sf-layers-b2-20261113/windows-r1/build-msbuild.log",
+      "sha256": "b41f23c82ce30cbf8af20093ebd6a43e08ec3fbd94065c4faf36f25621ffabab",
+      "uniqueScopeWarnings": 4,
+      "findings": "The same three CA2000 findings plus NpcRenderPipeline.cs:243 CA1068 on the existing RenderNativeActors cancellation-token parameter order. RenderNpcCommand and CliHelpers had no diagnostics."
+    },
+    "baselineDisposition": "These predate the candidate and none of their call sites or ownership/control-flow operations changed. Existing NpcGpuRenderResources takes the selected device/renderer and disposes them in its original using scope. This review does not suppress or close the inherited diagnostics, nor qualify exceptional GPU retirement.",
+    "portableCurrent": {
+      "path": "TestOutput/cli-handled-errors-20261113/portable-r1/build-msbuild.log",
+      "sha256": "1c8bad2372e3a13ff2d64b7cfe87c0c508d0869712cc0ab09a1d7bd70094f0ec",
+      "uniqueScopeWarnings": 4,
+      "unchanged": "Three CA2000 findings on SpriteRenderBackendSelector.Create retain the identical messages/occurrences; line numbers shifted 767/777/785 to 769/779/787.",
+      "new": [
+        {
+          "path": "src/BethesdaMultitool/CLI/Rendering/Npc/NpcRenderPipeline.cs",
+          "line": 25,
+          "column": 8,
+          "id": "RCS1139",
+          "message": "Add summary element to documentation comment.",
+          "classification": "Documentation only; the added returns-only XML comment lacks summary.",
+          "disposition": "Open for current compiled source. A summary-only patch is staged under run-summary-doc.patch with separate expected pre/post hashes; it is not applied and must join the next coherent integration."
+        }
+      ],
+      "newCorrectnessLifetimeCancellationWarnings": 0,
+      "otherScopedFiles": "No warnings or errors in RenderNpcCommand.cs or CliHelpers.cs."
+    },
+    "windowsCurrent": {
+      "path": "TestOutput/cli-handled-errors-20261113/windows-r1/build-msbuild.log",
+      "sha256": "47472b7ce17aa67e867cceeeb633908e7755c8aad66ced3ab10b6b5c0e44069c",
+      "uniqueScopeWarnings": 5,
+      "unchanged": "Three CA2000 messages/occurrences are identical, shifted 767/777/785 to 769/779/787. Existing CA1068 RenderNativeActors token-order warning is identical, shifted line243 to245.",
+      "new": [
+        {
+          "path": "src/BethesdaMultitool/CLI/Rendering/Npc/NpcRenderPipeline.cs",
+          "line": 25,
+          "column": 8,
+          "id": "RCS1139",
+          "message": "Add summary element to documentation comment.",
+          "classification": "The same documentation-only warning seen in portable Full.",
+          "disposition": "Open for the compiled candidate; summary-only followup is staged separately and not applied."
+        }
+      ],
+      "removedDiagnosticSignatures": [],
+      "newCorrectnessLifetimeCancellationWarnings": 0,
+      "otherScopedFiles": "No warnings or errors in RenderNpcCommand.cs or CliHelpers.cs."
+    }
+  },
+  "acceptanceStillRequired": [
+    "Apply the staged summary-only RCS1139 correction in the next coherent source batch and check it in that integrated qualification. Current build/test evidence stays pinned to the pre-correction hash."
+  ],
+  "qualification": {
+    "state": "BOTH_FULL_TARGETS_AND_66_FOCUSED_TESTS_PASSED",
+    "portable": {
+      "result": "Passed",
+      "host": "Windows",
+      "framework": "net10.0",
+      "profile": "Full",
+      "exitCode": 0,
+      "wrapperSeconds": 719.6274066,
+      "finished": "2026-11-13T14:43:16.8008929-06:00",
+      "warnings": 15097,
+      "errors": 0,
+      "msb3026": 0,
+      "receipt": {
+        "path": "TestOutput/cli-handled-errors-20261113/portable-r1/result.json",
+        "sha256": "8780e671b6982786fd68da23b4eacba63211e7ff3136ad4f189cf6b28dc15496"
+      },
+      "buildLog": {
+        "path": "TestOutput/cli-handled-errors-20261113/portable-r1/build-msbuild.log",
+        "sha256": "1c8bad2372e3a13ff2d64b7cfe87c0c508d0869712cc0ab09a1d7bd70094f0ec"
+      },
+      "binaryIdentities": {
+        "path": "TestOutput/cli-handled-errors-20261113/portable-r1/identity.json",
+        "sha256": "bee79cd38e2d81f0cd089eb128096d6f242244fc32a0aa33cedf8ff48dfaada4"
+      },
+      "commandScript": {
+        "path": "TestOutput/cli-handled-errors-20261113/build-portable.ps1",
+        "sha256": "af6008aa241d7226d1b3e49549d8a446e5de54d064ebde1192fcbc59965bd410"
+      },
+      "scope": "Windows-host source compilation of the portable target; not Linux source compilation."
+    },
+    "windows": {
+      "result": "Passed",
+      "host": "Windows",
+      "framework": "net10.0-windows10.0.19041.0",
+      "runtimeIdentifier": "win-x64",
+      "profile": "Full",
+      "exitCode": 0,
+      "wrapperSeconds": 628.6120771,
+      "msbuildSeconds": 624.53,
+      "finished": "2026-11-13T14:55:58.7487821-06:00",
+      "warnings": 7577,
+      "errors": 0,
+      "msb3026": 0,
+      "receipt": {
+        "path": "TestOutput/cli-handled-errors-20261113/windows-r1/result.json",
+        "sha256": "eeba283df75386a8d73203477688bb2786713914f8a63a2bf0a8ccef4111df86"
+      },
+      "buildLog": {
+        "path": "TestOutput/cli-handled-errors-20261113/windows-r1/build-msbuild.log",
+        "sha256": "47472b7ce17aa67e867cceeeb633908e7755c8aad66ced3ab10b6b5c0e44069c"
+      },
+      "commandScript": {
+        "path": "TestOutput/cli-handled-errors-20261113/build-windows.ps1",
+        "sha256": "f90ca8d5d83f7422b79f36d60b47374778770aa203bc55a3960aa947f3a92641"
+      },
+      "sourceIdentities": "All six current candidate hashes match candidate.json after completion. Root reports matching DLL/PDB obj/bin win-x64 hashes, three preserved-file hashes, HEAD and Shared pin; the retained Windows identity receipt is linked.",
+      "binaryIdentities": {
+        "path": "TestOutput/cli-handled-errors-20261113/windows-r1/identity.json",
+        "sha256": "c36532984f1eeca265458bc490838842953fd204396c4b5989102aeb60b38927"
+      }
+    },
+    "focusedTests": {
+      "result": "Passed",
+      "total": 66,
+      "passed": 66,
+      "failed": 0,
+      "skipped": 0,
+      "addedCases": 11,
+      "classes": {
+        "BethesdaMultitool.Tests.CLI.ExportOptionExitCodeTests": 47,
+        "BethesdaMultitool.Tests.CLI.Shared.CliHelpersAnalysisInputTests": 19
+      },
+      "runnerSeconds": 5.773,
+      "wrapperSeconds": 10.4047032,
+      "finished": "2026-11-13T14:44:46.3841063-06:00",
+      "exitCode": 0,
+      "receipt": {
+        "path": "TestOutput/cli-handled-errors-20261113/synthetic/result.json",
+        "sha256": "4016f4f8513e9feb80b90aa3c77966520b5cea22aadfe366cecbecaed7ad7c5b"
+      },
+      "trx": {
+        "path": "TestOutput/cli-handled-errors-20261113/synthetic/tests.trx",
+        "sha256": "4377c98de5d2fc52f6275854ac9ff1d3fce62767acc0f2777b47bb7427306a67"
+      },
+      "consoleLog": {
+        "path": "TestOutput/cli-handled-errors-20261113/synthetic/console.log",
+        "sha256": "70d119c9439f49e13b76c4cd8d4197a8ab2778884915fcdf47ef975ac94cf339"
+      },
+      "stderrLog": {
+        "path": "TestOutput/cli-handled-errors-20261113/synthetic/errors.log",
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "commandScript": {
+        "path": "TestOutput/cli-handled-errors-20261113/test-focused.ps1",
+        "sha256": "73e6914237d978807c8075a32d004b727c3ebd59f61ca2339615730703fe22fd"
+      },
+      "stderrBytes": 0,
+      "scope": "Synthetic real-command/helper behavior only. Four existing plugin-folder refusal controls write the expected unsupported-directory captions to stdout; stderr is empty. No native or game-corpus test was enabled."
+    },
+    "staticChecks": "Scoped git diff --check passed; independent source review passed. These are not compilation or execution evidence.",
+    "scopeLimits": "No Linux source-build, full GUI workflow, rendering/export fidelity, repository-wide warning closure, package/release or milestone completion is inferred.",
+    "verification": "Read both retained Full result/logs and focused result/log/TRX; all 66 outcomes passed. Both build logs have zero errors and no MSB3026. Compared only the three scoped production C# paths against their target-matched prior SF logs. Recomputed all six working-file hashes against candidate.json after Windows completion with no mismatch. No SDK, test, GUI, native or WSL workload launched by this reviewer.",
+    "windowsDecision": "Root ran the already-prepared Full Windows batch to preserve existing output-isolation conventions. It passed; no Fast isolation machinery or extra source change was introduced.",
+    "rootIdentityChecks": "Root reports all six source hashes, three preserved-file hashes, HEAD and Shared pin matched after both builds; portable app obj/bin/test-copy and test obj/bin matched, and Windows DLL/PDB obj/bin win-x64 matched. This reviewer independently checked the six source hashes, read and hashed both retained binary identity receipts, and verified MSB3026=0 in both logs; broader checks remain attributed to root."
+  },
+  "remainingQualificationOutsideScope": [
+    "Per-item GLB/export failures retain completed-batch exit 0, and sprite GPU-abort handling is unchanged.",
+    "Required Linux, comprehensive GUI, fidelity, licensing and wider M6 obligations remain governed by the authoritative checklist."
+  ],
+  "stagedDocumentationFollowup": {
+    "manifest": "TestOutput/cli-handled-errors-20261113/run-summary-doc-manifest.json",
+    "manifestSha256": "2367bb8eda94de2c4b304a03c7742f07bda3589f37428d9274c73b72cb1a2d0e",
+    "status": "STAGED_DOCUMENTATION_ONLY_NOT_APPLIED",
+    "diagnostic": "RCS1139",
+    "path": "src/BethesdaMultitool/CLI/Rendering/Npc/NpcRenderPipeline.cs",
+    "expectedPreSha256": "fc5cc2d37aceb6192d13a77e30290c72d10933982f31f76132b135cd889a3c7a",
+    "expectedPostSha256": "e34a56f7cea0286d770ff274462ae17dd2d10645766111203d968bdf5edf07ed",
+    "patch": "TestOutput/cli-handled-errors-20261113/run-summary-doc.patch",
+    "patchSha256": "99c52f7f7357cab5df782b5f036f0c310431b0bfe1c91eb3c0c00f9b1013c1a5",
+    "change": "Add the missing summary to Run; leave its returns contract and all executable source unchanged.",
+    "qualification": "Current executed build/test results belong to expectedPreSha256. This staged comment correction has not been applied, compiled or executed and is reserved for the next coherent FO76 integration.",
+    "staticCheck": "git apply --check passed against the frozen candidate. No canonical source was changed."
+  }
+}

@@ -22,7 +22,8 @@ namespace BethesdaMultitool.CLI.Rendering.Npc;
 
 internal static class NpcRenderPipeline
 {
-    internal static void Run(NpcRenderSettings settings, CancellationToken cancellationToken = default)
+    /// <returns>One for handled input or ESM-load failures; otherwise the existing batch-success result.</returns>
+    internal static int Run(NpcRenderSettings settings, CancellationToken cancellationToken = default)
     {
         var previewError = NpcPreviewInventory.ValidateOptions(settings.PreviewPlayerLevel, settings.InventorySeed,
             false, settings.DmpPath is not null || settings.DmpEquip, settings.NpcFilters is { Length: > 0 });
@@ -39,7 +40,7 @@ internal static class NpcRenderPipeline
         if (error != null)
         {
             AnsiConsole.MarkupLine("[red]Error:[/] {0}", error);
-            return;
+            return 1;
         }
 
         Directory.CreateDirectory(settings.OutputDir);
@@ -92,7 +93,7 @@ internal static class NpcRenderPipeline
             if (esm == null)
             {
                 AnsiConsole.MarkupLine("[red]Error:[/] Failed to load ESM file");
-                return;
+                return 1;
             }
             resolver = NpcAppearanceResolver.Build(esm.Data, esm.IsBigEndian, esm.FilePath);
         }
@@ -110,7 +111,7 @@ internal static class NpcRenderPipeline
             NpcNativeCapturePolicy.Validate(settings);
 #if WINDOWS_GUI
             RenderNativeActors(settings, resolver, texturesBsaPaths, generation, cancellationToken, selectedSources);
-            return;
+            return 0;
 #else
             throw new PlatformNotSupportedException(
                 "Native actor capture requires the Windows application and Direct3D 12.");
@@ -159,7 +160,7 @@ internal static class NpcRenderPipeline
                     string.Join(", ", settings.NpcFilters));
             }
 
-            return;
+            return 0;
         }
 
         if (appearances != null && settings.CompareRaceTextureFgts)
@@ -178,7 +179,7 @@ internal static class NpcRenderPipeline
         using var gpuResources = NpcGpuRenderResources.Create(settings);
         if (gpuResources.ShouldAbort)
         {
-            return;
+            return 0;
         }
 
         // Render NPCs
@@ -230,6 +231,7 @@ internal static class NpcRenderPipeline
             rendered,
             skipped,
             failed);
+        return 0;
     }
 
 #if WINDOWS_GUI

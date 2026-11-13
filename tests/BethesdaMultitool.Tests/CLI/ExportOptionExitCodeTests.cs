@@ -2,6 +2,9 @@ using System.CommandLine;
 using BethesdaMultitool.CLI.Commands.Export;
 using BethesdaMultitool.CLI.Commands.Render;
 using BethesdaMultitool.CLI.Rendering.Nif;
+using BethesdaMultitool.Core.Formats.Bsa;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.FaceGen;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.Rasterization;
 using BethesdaMultitool.Tests.CLI.Commands.Esm;
 using BethesdaMultitool.Tests.Core.Formats.Esm.Tes3;
 using BethesdaMultitool.Tests.Helpers;
@@ -9,7 +12,7 @@ using Xunit;
 
 namespace BethesdaMultitool.Tests.CLI;
 
-/// <summary>Handled export option errors reach the CLI exit code before any output is created.</summary>
+/// <summary>Handled export and sprite prerequisite errors reach the CLI exit code without rendered output.</summary>
 [Collection(GlobalAnsiConsoleGroup.Name)]
 public sealed class ExportOptionExitCodeTests : IDisposable
 {
@@ -50,21 +53,28 @@ public sealed class ExportOptionExitCodeTests : IDisposable
     }
 
     [Theory]
-    [InlineData(false, "meshes")]
-    [InlineData(true, "meshes")]
-    [InlineData(false, "extra-meshes")]
-    [InlineData(true, "extra-meshes")]
-    [InlineData(false, "esm")]
-    [InlineData(true, "esm")]
-    [InlineData(false, "textures")]
-    [InlineData(true, "textures")]
-    [InlineData(false, "dmp")]
-    [InlineData(true, "dmp")]
-    [InlineData(false, "npc-file")]
-    [InlineData(true, "npc-file")]
-    [InlineData(false, "dmp-equip")]
-    [InlineData(true, "dmp-equip")]
-    public async Task Npc_InvalidOptionsAndPrerequisites_ExitOneWithoutOutput(bool renderGlb, string problem)
+    [InlineData("export-npc", "meshes")]
+    [InlineData("render-glb", "meshes")]
+    [InlineData("render-sprite", "meshes")]
+    [InlineData("export-npc", "extra-meshes")]
+    [InlineData("render-glb", "extra-meshes")]
+    [InlineData("render-sprite", "extra-meshes")]
+    [InlineData("export-npc", "esm")]
+    [InlineData("render-glb", "esm")]
+    [InlineData("render-sprite", "esm")]
+    [InlineData("export-npc", "textures")]
+    [InlineData("render-glb", "textures")]
+    [InlineData("render-sprite", "textures")]
+    [InlineData("export-npc", "dmp")]
+    [InlineData("render-glb", "dmp")]
+    [InlineData("render-sprite", "dmp")]
+    [InlineData("export-npc", "npc-file")]
+    [InlineData("render-glb", "npc-file")]
+    [InlineData("render-sprite", "npc-file")]
+    [InlineData("export-npc", "dmp-equip")]
+    [InlineData("render-glb", "dmp-equip")]
+    [InlineData("render-sprite", "dmp-equip")]
+    public async Task Npc_InvalidOptionsAndPrerequisites_ExitOneWithoutOutput(string route, string problem)
     {
         var mesh = WriteEmpty("meshes.bsa");
         var esm = CliExeRunner.WriteFalloutNvEsm(_directory, new EsmTestFileBuilder());
@@ -89,8 +99,8 @@ public sealed class ExportOptionExitCodeTests : IDisposable
             "npc-file" => "NPC filter file not found:",
             _ => "--dmp-equip requires --dmp"
         };
-        var command = renderGlb ? RenderNpcCommand.Create() : ExportNpcCommand.Create();
-        string[] mode = renderGlb ? ["--glb"] : [];
+        var command = CreateCommand(route);
+        string[] mode = route == "render-glb" ? ["--glb"] : [];
 
         var result = await Invoke(command,
         [
@@ -102,6 +112,50 @@ public sealed class ExportOptionExitCodeTests : IDisposable
         Assert.Equal(1, result.ExitCode);
         Assert.Contains(expected, result.Output, StringComparison.Ordinal);
         Assert.False(Directory.Exists(output));
+    }
+
+    [Fact]
+    public async Task RenderSprite_InvalidEsm_ExitsOneWithoutRenderedFiles()
+    {
+        var mesh = WriteMeshArchive();
+        var esm = WriteEmpty("invalid.esm");
+        var textures = Directory.CreateDirectory(Path.Combine(_directory.Path, "textures")).FullName;
+        var output = Path.Combine(_directory.Path, "out");
+
+        var result = await InvokeSprite(
+            [mesh, "--esm", esm, "-o", output, "--textures-archive", textures, "--cpu"]);
+
+        Assert.Equal(1, result.ExitCode);
+        Assert.Contains("Failed to load ESM file", result.Output, StringComparison.Ordinal);
+        Assert.DoesNotContain("Parsing meshes BSA:", result.Output, StringComparison.Ordinal);
+        // The existing pipeline creates its output directory before loading the ESM.
+        Assert.True(Directory.Exists(output));
+        Assert.Empty(Directory.EnumerateFileSystemEntries(output));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RenderSprite_ValidEmptyPlugin_RemainsSuccessfulWithNoMatchingActors(bool selectAbsentActor)
+    {
+        var mesh = WriteMeshArchive();
+        var esm = CliExeRunner.WriteFalloutNvEsm(_directory, new EsmTestFileBuilder());
+        var textures = Directory.CreateDirectory(Path.Combine(_directory.Path, "textures")).FullName;
+        var output = Path.Combine(_directory.Path, "out");
+        string[] selection = selectAbsentActor ? ["--npc", "AbsentActor"] : [];
+
+        var result = await InvokeSprite(
+            [mesh, "--esm", esm, "-o", output, "--textures-archive", textures, "--cpu", .. selection]);
+
+        Assert.Equal(0, result.ExitCode);
+        Assert.Contains("Found 0 NPCs, 0 creatures, 0 races", result.Output, StringComparison.Ordinal);
+        Assert.Contains("Parsing meshes BSA:", result.Output, StringComparison.Ordinal);
+        if (selectAbsentActor)
+        {
+            Assert.Contains("None of the specified NPCs or creatures found in ESM", result.Output,
+                StringComparison.Ordinal);
+        }
+        Assert.Empty(Directory.EnumerateFileSystemEntries(output));
     }
 
     [Theory]
@@ -218,12 +272,38 @@ public sealed class ExportOptionExitCodeTests : IDisposable
         "export-nif" => ExportNifCommand.Create(),
         "export-npc" => ExportNpcCommand.Create(),
         "export-creature" => ExportCreatureCommand.Create(),
-        "render-npc" => RenderNpcCommand.Create(),
+        "render-npc" or "render-glb" or "render-sprite" => RenderNpcCommand.Create(),
         _ => throw new ArgumentOutOfRangeException(nameof(route))
     };
 
     private static Task<(int ExitCode, string Output)> Invoke(Command command, string[] arguments) =>
         SemanticTes3CommandInvoker.InvokeAsync(command, arguments, TestContext.Current.CancellationToken);
+
+    private static async Task<(int ExitCode, string Output)> InvokeSprite(string[] arguments)
+    {
+        var previous = (FaceGenTextureMorpher.DebugExportDir, NifSpriteRenderer.DisableBilinear,
+            NifSpriteRenderer.DisableBumpMapping, NifSpriteRenderer.DisableTextures,
+            NifSpriteRenderer.DrawWireframeOverlay);
+        try
+        {
+            return await Invoke(RenderNpcCommand.Create(), arguments);
+        }
+        finally
+        {
+            (FaceGenTextureMorpher.DebugExportDir, NifSpriteRenderer.DisableBilinear,
+                NifSpriteRenderer.DisableBumpMapping, NifSpriteRenderer.DisableTextures,
+                NifSpriteRenderer.DrawWireframeOverlay) = previous;
+        }
+    }
+
+    private string WriteMeshArchive()
+    {
+        var path = Path.Combine(_directory.Path, "meshes.bsa");
+        using var writer = BsaWriter.CreateWithAutoFlags([@"meshes\unused.txt"]);
+        writer.AddFile(@"meshes\unused.txt", "Unused archive member"u8.ToArray());
+        writer.Write(path);
+        return path;
+    }
 
     private string WriteEmpty(string name)
     {

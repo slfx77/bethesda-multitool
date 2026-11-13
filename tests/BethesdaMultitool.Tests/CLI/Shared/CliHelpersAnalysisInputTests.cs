@@ -63,12 +63,19 @@ public sealed class CliHelpersAnalysisInputTests : IDisposable
     [InlineData("ARENA", false)]
     [InlineData("other", true)]
     [InlineData("other/ARENA", true)]
-    public void UnsupportedFoldersRemainErrors(string child, bool complete)
+    public async Task UnsupportedFoldersAreReportedAsExistingDirectories(string child, bool complete)
     {
         var install = WriteMarkers(child, BethesdaGame.Arena);
         if (!complete) File.Delete(Path.Combine(install, "TEMPLATE.DAT"));
-        Assert.Null(CliHelpers.ResolveAnalysisInput(_root, out var resolved));
-        Assert.Equal(_root, resolved);
+        var result = await SemanticTes3CommandInvoker.RecordAsync(() =>
+        {
+            Assert.Null(CliHelpers.ResolveAnalysisInput(_root, out var resolved));
+            Assert.Equal(_root, resolved);
+            return Task.FromResult(0);
+        });
+
+        Assert.Contains($"Unsupported analysis directory: {_root}", result.Output, StringComparison.Ordinal);
+        Assert.DoesNotContain("File not found:", result.Output, StringComparison.Ordinal);
     }
 
     [Theory]
@@ -85,13 +92,35 @@ public sealed class CliHelpersAnalysisInputTests : IDisposable
     }
 
     [Fact]
-    public void MissingInputIsNotCreatedOrRedirected()
+    public async Task MissingInputIsNotCreatedOrRedirected()
     {
         WriteMarkers("ARENA", BethesdaGame.Arena);
-        var missing = Path.Combine(_root, "missing");
-        Assert.Null(CliHelpers.ResolveAnalysisInput(missing, out var resolved));
-        Assert.Equal(missing, resolved);
+        var missing = Path.Combine(_root, "[missing]");
+        var result = await SemanticTes3CommandInvoker.RecordAsync(() =>
+        {
+            Assert.Null(CliHelpers.ResolveAnalysisInput(missing, out var resolved));
+            Assert.Equal(missing, resolved);
+            return Task.FromResult(0);
+        });
+
+        Assert.Contains($"File not found: {missing}", result.Output, StringComparison.Ordinal);
+        Assert.DoesNotContain("Unsupported analysis directory:", result.Output, StringComparison.Ordinal);
         Assert.False(Directory.Exists(missing));
+    }
+
+    [Fact]
+    public async Task UnsupportedDirectoryNameIsEscapedForConsoleMarkup()
+    {
+        var directory = Directory.CreateDirectory(Path.Combine(_root, "[unsupported]")).FullName;
+        var result = await SemanticTes3CommandInvoker.RecordAsync(() =>
+        {
+            Assert.Null(CliHelpers.ResolveAnalysisInput(directory, out var resolved));
+            Assert.Equal(directory, resolved);
+            return Task.FromResult(0);
+        });
+
+        Assert.Contains($"Unsupported analysis directory: {directory}", result.Output, StringComparison.Ordinal);
+        Assert.DoesNotContain("File not found:", result.Output, StringComparison.Ordinal);
     }
 
     [Fact]

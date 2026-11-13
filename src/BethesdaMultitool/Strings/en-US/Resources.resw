@@ -2667,6 +2667,7 @@ Creature type: {3}</value></data>
   <data name="Cli_PreferencesLoadWarning" xml:space="preserve"><value>Could not load display preferences: {0}. Using English.</value></data>
   <data name="Cli_Common_ErrorPrefix" xml:space="preserve"><value>Error:</value></data>
   <data name="Cli_Common_FileNotFound" xml:space="preserve"><value>File not found: {0}</value></data>
+  <data name="Cli_Common_UnsupportedAnalysisDirectory" xml:space="preserve"><value>Unsupported analysis directory: {0}</value></data>
   <data name="Cli_Program_InputPathNotFound" xml:space="preserve"><value>Input path not found: {0}</value></data>
   <data name="Cli_Program_Banner" xml:space="preserve"><value>Analyze and convert assets across Bethesda games - CLI Mode</value></data>
   <data name="Cli_RenderNpcCommand_Create_havokAnimationOption_Help" xml:space="preserve">
