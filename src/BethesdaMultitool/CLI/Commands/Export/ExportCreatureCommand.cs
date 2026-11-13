@@ -8,6 +8,7 @@ using BethesdaMultitool.Core.Formats.Nif.Rendering.Export;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Appearance.Scanning;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.NpcAssembly;
+using Slfx77.Multitool.Media.Validation;
 using Spectre.Console;
 
 namespace BethesdaMultitool.CLI.Commands.Export;
@@ -140,82 +141,152 @@ internal static class ExportCreatureCommand
             new[] { meshesBsaPath }.Concat(extraMeshesBsa ?? [])));
         using var textureResolver = new NifTextureResolver(AssetSourcePlan.FromPaths(texturesBsaPaths ?? []));
 
+        // Locate the Khronos validator once for this run, and say before the progress display what it is.
+        var validator = GltfExportValidation.Locate(CancellationToken.None);
+        if (validator.Status != GltfValidatorLookupStatus.Found)
+        {
+            var notice = GltfExportValidation.NotValidated(validator);
+            AnsiConsole.MarkupLine("[yellow]{0}[/]", Markup.Escape(notice.Summary));
+            AnsiConsole.MarkupLine("  {0}", Markup.Escape(notice.Detail ?? string.Empty));
+        }
+        else if (validator.Location is { } location)
+        {
+            AnsiConsole.MarkupLine(Markup.Escape(GltfExportValidation.ValidatorLine(location)));
+        }
+
         var exported = 0;
         var skipped = 0;
+        var failed = 0;
+        var validated = 0;
+        var notValidated = 0;
+        // Failure and truncation lines wait until the progress display ends, so nothing writes into the live display.
+        var failures = new List<string>();
+        var notices = new List<string>();
 
-        AnsiConsole.Progress()
-            .AutoClear(false)
-            .Columns(
-                new TaskDescriptionColumn(),
-                new ProgressBarColumn(),
-                new PercentageColumn(),
-                new SpinnerColumn())
-            .Start(ctx =>
-            {
-                var task = ctx.AddTask("Exporting creatures", maxValue: targetCreatures.Count);
-
-                foreach (var (formId, creature) in targetCreatures)
+        try
+        {
+            AnsiConsole.Progress()
+                .AutoClear(false)
+                .Columns(
+                    new TaskDescriptionColumn(),
+                    new ProgressBarColumn(),
+                    new PercentageColumn(),
+                    new SpinnerColumn())
+                .Start(ctx =>
                 {
-                    using var meshReads = meshArchives.Selection.CaptureReads();
-                    using var textureReads = textureResolver.AssetSelection!.CaptureReads();
-                    task.Description = $"Exporting {creature.EditorId ?? $"0x{formId:X8}"}";
+                    var task = ctx.AddTask("Exporting creatures", maxValue: targetCreatures.Count);
 
-                    if (creature.SkeletonPath == null || creature.BodyModelPaths is not { Length: > 0 })
+                    foreach (var (formId, creature) in targetCreatures)
                     {
-                        Log.Warn("Creature 0x{0:X8} ({1}) has no skeleton or body model paths, skipping",
-                            formId, creature.EditorId ?? "?");
-                        skipped++;
-                        task.Increment(1);
-                        continue;
-                    }
+                        using var meshReads = meshArchives.Selection.CaptureReads();
+                        using var textureReads = textureResolver.AssetSelection!.CaptureReads();
+                        task.Description = $"Exporting {creature.EditorId ?? $"0x{formId:X8}"}";
 
-                    // Resolve first weapon from creature inventory
-                    string? weaponMeshPath = null;
-                    if (creature.InventoryItems != null)
-                    {
-                        foreach (var item in creature.InventoryItems)
+                        if (creature.SkeletonPath == null || creature.BodyModelPaths is not { Length: > 0 })
                         {
-                            weaponMeshPath = resolver.ResolveWeaponMeshPath(item.ItemFormId);
-                            if (weaponMeshPath != null)
+                            Log.Warn("Creature 0x{0:X8} ({1}) has no skeleton or body model paths, skipping",
+                                formId, creature.EditorId ?? "?");
+                            skipped++;
+                            task.Increment(1);
+                            continue;
+                        }
+
+                        // Resolve first weapon from creature inventory
+                        string? weaponMeshPath = null;
+                        if (creature.InventoryItems != null)
+                        {
+                            foreach (var item in creature.InventoryItems)
                             {
-                                break;
+                                weaponMeshPath = resolver.ResolveWeaponMeshPath(item.ItemFormId);
+                                if (weaponMeshPath != null)
+                                {
+                                    break;
+                                }
                             }
                         }
-                    }
 
-                    var scene = NifExportSceneBuilder.BuildCreature(
-                        creature.SkeletonPath, creature.BodyModelPaths, meshArchives,
-                        idleAnimationPath: creature.ResolveIdleAnimationPath(),
-                        weaponMeshPath: weaponMeshPath,
-                        game: resolver.Game);
-                    if (scene == null || scene.MeshParts.Count == 0)
-                    {
-                        Log.Warn("No exportable geometry for creature 0x{0:X8}", formId);
-                        skipped++;
+                        var scene = NifExportSceneBuilder.BuildCreature(
+                            creature.SkeletonPath, creature.BodyModelPaths, meshArchives,
+                            idleAnimationPath: creature.ResolveIdleAnimationPath(),
+                            weaponMeshPath: weaponMeshPath,
+                            game: resolver.Game);
+                        if (scene == null || scene.MeshParts.Count == 0)
+                        {
+                            Log.Warn("No exportable geometry for creature 0x{0:X8}", formId);
+                            skipped++;
+                            task.Increment(1);
+                            continue;
+                        }
+
+                        var fileName = $"{creature.EditorId ?? $"creature_{formId:X8}"}.glb";
+                        var outputPath = Path.Combine(outputDir, fileName);
+
+                        scene.AssetReadReceipts = meshReads.Receipts.Concat(textureReads.Receipts).Distinct().ToArray();
+                        GlbWriter.Write(scene, textureResolver, outputPath);
+                        GltfExportValidationOutcome validation;
+                        try
+                        {
+                            validation = GltfExportValidation.Validate(validator, outputPath, CancellationToken.None);
+                        }
+                        catch (Exception ex)
+                        {
+                            // One unexpected exception fails this creature only; the batch goes on.
+                            failures.Add(
+                                $"[red]FAIL:[/] {Markup.Escape(fileName)}: {Markup.Escape(GltfExportValidation.ValidationFailedText)}: {Markup.Escape(ex.Message)} (GLB kept: {Markup.Escape(fileName)})");
+                            failed++;
+                            task.Increment(1);
+                            continue;
+                        }
+
+                        if (validation.ExportFails)
+                        {
+                            failures.Add(
+                                $"[red]FAIL:[/] {Markup.Escape(fileName)}: {Markup.Escape(GltfExportValidation.FailureText(validation, fileName))}");
+                            failed++;
+                            task.Increment(1);
+                            continue;
+                        }
+
+                        if (validation.Kind == GltfExportValidationKind.Validated)
+                        {
+                            validated++;
+                            if (validation.Report is { Truncated: true })
+                            {
+                                notices.Add($"[yellow]{Markup.Escape(fileName)}: {Markup.Escape(validation.Summary)}[/]");
+                            }
+                        }
+                        else
+                        {
+                            notValidated++;
+                        }
+
+                        exported++;
                         task.Increment(1);
-                        continue;
                     }
+                });
+        }
+        finally
+        {
+            // Printed even when an exception from a later creature ends the batch (as it does today), so a GLB that
+            // failed validation never stays on disk without its message.
+            foreach (var line in notices)
+            {
+                AnsiConsole.MarkupLine(line);
+            }
 
-                    var fileName = $"{creature.EditorId ?? $"creature_{formId:X8}"}.glb";
-                    var outputPath = Path.Combine(outputDir, fileName);
+            foreach (var failure in failures)
+            {
+                AnsiConsole.MarkupLine(failure);
+            }
+        }
 
-                    scene.AssetReadReceipts = meshReads.Receipts.Concat(textureReads.Receipts).Distinct().ToArray();
-                    GlbWriter.Write(scene, textureResolver, outputPath);
-                    try
-                    {
-                        GltfValidatorRunner.ValidateOrThrow(outputPath);
-                    }
-                    catch (Exception ex)
-                    {
-                        Log.Warn("GLB validation warning for {0}: {1}", fileName, ex.Message);
-                    }
-
-                    exported++;
-                    task.Increment(1);
-                }
-            });
-
-        AnsiConsole.MarkupLine("[green]Exported {0} creature GLBs[/] ({1} skipped)", exported, skipped);
+        AnsiConsole.MarkupLine(
+            "[green]Exported {0} creature GLBs[/] ({1} skipped, {2} failed, {3} validated, {4} not validated)",
+            exported,
+            skipped,
+            failed,
+            validated,
+            notValidated);
     }
 
     private static List<KeyValuePair<uint, CreatureScanEntry>> FilterCreatures(

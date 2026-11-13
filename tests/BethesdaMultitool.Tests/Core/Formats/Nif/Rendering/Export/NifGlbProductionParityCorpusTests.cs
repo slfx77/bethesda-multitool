@@ -1,4 +1,5 @@
 using BethesdaMultitool.Tests.Helpers;
+using Slfx77.Multitool.Media.Validation;
 using Xunit;
 
 namespace BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Export;
@@ -18,8 +19,10 @@ namespace BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Export;
 ///     <para>
 ///         Comparison failures and SharedValidation faults must always be zero. Frozen lists, floors, ceilings and
 ///         feature coverage come from <c>NifGlbParityRatchet.json</c>, which starts empty; an unfrozen stratum only
-///         runs the unconditional and stratum-specific rules. <c>BMT_NIF_PARITY_FULL=1</c> inspects every candidate;
-///         <c>BMT_REQUIRE_GLTF_VALIDATOR=1</c> makes a missing Khronos validator fail the run.
+///         runs the unconditional and stratum-specific rules. <c>BMT_NIF_PARITY_FULL=1</c> inspects every candidate.
+///         The Khronos validator is found as the export commands find it; with none on this machine (NotFound,
+///         UnsupportedPlatform) the run is unvalidated and its output says why, any other lookup that is not Found
+///         fails the run, and <c>BMT_REQUIRE_GLTF_VALIDATOR=1</c> makes a missing validator fail it too.
 ///     </para>
 ///     <para>
 ///         The FNV strata (S1, S2, S3, S8, S9) read their build's archives (see <see cref="BuildDataFixtures" />),
@@ -69,9 +72,24 @@ public sealed class NifGlbProductionParityCorpusTests
                 RealAssetPaths.SkipMessage("FNV texture data"));
         }
 
-        var validator = NifGlbKhronosValidator.FindExecutable();
-        Assert.False(NifGlbKhronosValidator.IsRequired && validator is null,
-            $"{NifGlbKhronosValidator.RequireVariable}=1 but no Khronos glTF validator was found.");
+        // Only a validator that does not exist here may run the stratum unvalidated, and the output says why; a
+        // validator that is set up but unusable (a bad override or payload, the wrong version, a failed probe) fails.
+        var lookup = NifGlbKhronosValidator.Locate(TestContext.Current.CancellationToken);
+        var found = lookup.Status == GltfValidatorLookupStatus.Found;
+        if (!found && !NifGlbKhronosValidator.MayRunUnvalidated(lookup))
+        {
+            Assert.Fail("The Khronos glTF validator is set up but unusable: " + NifGlbKhronosValidator.Explain(lookup));
+        }
+
+        Assert.False(NifGlbKhronosValidator.IsRequired && !found,
+            $"{NifGlbKhronosValidator.RequireVariable}=1 but no Khronos glTF validator was found: " +
+            NifGlbKhronosValidator.Explain(lookup));
+        var validator = found ? lookup : null;
+        if (validator is null)
+        {
+            TestContext.Current.TestOutputHelper?.WriteLine(
+                "validator not used: " + NifGlbKhronosValidator.Explain(lookup));
+        }
 
         var receipt = NifGlbParityCorpus.Run(stratum, root, supportSources, validator, NifGlbParityCorpus.FullStratum,
             TestContext.Current.CancellationToken);
@@ -84,7 +102,9 @@ public sealed class NifGlbProductionParityCorpusTests
             $"inspected {receipt.Inspected}, compared {receipt.Compared}, passed {receipt.Passed}, " +
             $"declined {receipt.Declines.Values.Sum()}, parse errors {receipt.ParseErrors.Count}, " +
             $"no scene {receipt.NoScene.Count}, shared validation {receipt.SharedValidation}, " +
-            $"failures {receipt.ComparisonFailures}; validator {receipt.Validator}; ratchet {receipt.Ratchet}; " +
+            $"failures {receipt.ComparisonFailures}; validator {receipt.Validator} " +
+            $"({receipt.ValidatorVersion ?? "no version"}), validated {receipt.ValidatedOutputs}, " +
+            $"validator run failures {receipt.ValidatorRunFailures}; ratchet {receipt.Ratchet}; " +
             $"receipt {receiptPath}");
         foreach (var (key, count) in receipt.NativeColorAccessors)
         {

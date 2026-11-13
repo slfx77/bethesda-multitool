@@ -5,9 +5,9 @@ using BethesdaMultitool.Tests.Helpers;
 namespace BethesdaMultitool.Tests.Core.Modeling.RealAsset;
 
 /// <summary>
-///     Runs <c>tools/scripts/nif_curve_eval.py</c> (hop A8-sample's independent evaluator) as a separate process, the way
-///     <c>NifGlbKhronosValidator</c> runs the glTF validator: arguments passed as a list, standard output and error
-///     captured, the wait cancellable (the process tree is killed on cancellation).
+///     Runs <c>tools/scripts/nif_curve_eval.py</c> (hop A8-sample's independent evaluator) as a separate process:
+///     arguments passed as a list, standard output and error captured, the wait cancellable (the process tree is killed
+///     on cancellation).
 /// </summary>
 /// <remarks>
 ///     The interpreter is the first of <c>python</c>, <c>py -3</c> and <c>python3</c> on the PATH that can import numpy

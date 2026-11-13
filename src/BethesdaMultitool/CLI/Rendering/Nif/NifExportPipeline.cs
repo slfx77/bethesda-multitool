@@ -1,6 +1,7 @@
 using BethesdaMultitool.CLI.Rendering.Gltf;
 using BethesdaMultitool.Core.Formats.Nif.Rendering;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Export;
+using Slfx77.Multitool.Media.Validation;
 using Spectre.Console;
 
 namespace BethesdaMultitool.CLI.Rendering.Nif;
@@ -33,11 +34,33 @@ internal static class NifExportPipeline
         }
 
         GlbWriter.Write(scene, textureResolver, settings.OutputPath);
-        GltfValidatorRunner.ValidateOrThrow(settings.OutputPath);
 
+        // Validate the written GLB through Shared's Khronos validator; a failed GLB stays on disk.
+        var validator = GltfExportValidation.Locate(CancellationToken.None);
+        if (validator.Status == GltfValidatorLookupStatus.Found && validator.Location is { } location)
+        {
+            AnsiConsole.MarkupLine(Markup.Escape(GltfExportValidation.ValidatorLine(location)));
+        }
+
+        var validation = GltfExportValidation.Validate(validator, settings.OutputPath, CancellationToken.None);
+        if (validation.ExportFails)
+        {
+            throw new GltfExportValidationException(validation, settings.OutputPath);
+        }
+
+        if (validation.Kind == GltfExportValidationKind.NotValidated)
+        {
+            AnsiConsole.MarkupLine("[yellow]{0}[/]", Markup.Escape(validation.Summary));
+            AnsiConsole.MarkupLine("  {0}", Markup.Escape(validation.Detail ?? string.Empty));
+        }
+
+        var suffix = validation.Kind == GltfExportValidationKind.Validated
+            ? Markup.Escape(validation.Summary)
+            : "[yellow]" + Markup.Escape(GltfExportValidation.NotValidatedText) + "[/]";
         AnsiConsole.MarkupLine(
-            "[green]OK:[/] {0} -> {1}",
-            Path.GetFileName(settings.InputPath),
-            Path.GetFileName(settings.OutputPath));
+            "[green]OK:[/] {0} -> {1}; {2}",
+            Markup.Escape(Path.GetFileName(settings.InputPath)),
+            Markup.Escape(Path.GetFileName(settings.OutputPath)),
+            suffix);
     }
 }

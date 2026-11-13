@@ -1,17 +1,17 @@
-using System.Diagnostics;
 using BethesdaMultitool.CLI.Rendering.Gltf;
-using BethesdaMultitool.Core;
-using BethesdaMultitool.Tests.Helpers;
+using Slfx77.Multitool.Media.Validation;
 
 namespace BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Export;
 
-/// <summary>Runs the Khronos glTF validator on encoded GLB bytes when it is available on this machine.</summary>
+/// <summary>Locates the Khronos glTF validator and validates encoded GLB bytes through the product's own adapter.</summary>
 /// <remarks>
-///     <see cref="GltfValidatorRunner.ValidateOrThrow" /> returns silently when no validator is installed, so a gate
-///     calling it cannot tell "valid" from "not validated". This helper finds the executable the same way (the
-///     <see cref="EnvironmentVariables.Cli.GltfValidatorExecutable" /> override, then <c>tools/gltf_validator_bin</c>
-///     in this checkout or a sibling NeversoftMultitool checkout) and reports availability explicitly, reusing
-///     <see cref="GltfValidatorRunner.ParseReport" /> for the report format.
+///     Tests and the export commands read a report the same way: <see cref="GltfExportValidation" /> locates the
+///     validator through Shared's <see cref="KhronosGltfValidator" /> (the <c>MULTITOOL_GLTF_VALIDATOR</c> override, the
+///     restored per-user payload, then the PATH), and maps the strictly parsed report by BMT's policy (warnings fail like
+///     errors). An empty or malformed report, a run that returns no report and a run past the deadline are failures,
+///     never a pass. Shared stages the bytes as a private temporary file and removes it, so this helper starts no
+///     process and writes no file of its own. Only a validator that does not exist here (<see cref="MayRunUnvalidated" />)
+///     lets a test run unvalidated or skip; any other lookup that is not Found is a broken setup, which fails the test.
 /// </remarks>
 internal static class NifGlbKhronosValidator
 {
@@ -22,76 +22,47 @@ internal static class NifGlbKhronosValidator
     internal static bool IsRequired =>
         string.Equals(Environment.GetEnvironmentVariable(RequireVariable), "1", StringComparison.Ordinal);
 
-    /// <summary>Finds the validator executable, or null when none is installed.</summary>
-    /// <returns>The executable path, or null.</returns>
-    internal static string? FindExecutable()
+    /// <summary>Finds the validator the way the export commands do (<see cref="GltfExportValidation.Locate" />).</summary>
+    /// <param name="cancellationToken">Cancels version probes and hashing.</param>
+    /// <returns>The lookup; only <see cref="GltfValidatorLookupStatus.Found" /> carries a validator to run.</returns>
+    internal static GltfValidatorLookup Locate(CancellationToken cancellationToken)
     {
-        var configured = EnvironmentVariables.Get(EnvironmentVariables.Cli.GltfValidatorExecutable);
-        if (!string.IsNullOrWhiteSpace(configured) && File.Exists(configured))
-        {
-            return configured;
-        }
-
-        string[] candidates =
-        [
-            Path.Combine(SourceContract.RepoRoot, "tools", "gltf_validator_bin", "gltf_validator.exe"),
-            Path.Combine(SourceContract.RepoRoot, "..", "NeversoftMultitool", "tools", "gltf_validator_bin",
-                "gltf_validator.exe")
-        ];
-        return candidates.FirstOrDefault(File.Exists);
+        return GltfExportValidation.Locate(cancellationToken);
     }
 
-    /// <summary>Validates one GLB and returns the validator's issue counts and first messages.</summary>
-    /// <param name="executable">A path from <see cref="FindExecutable" />.</param>
-    /// <param name="glb">The encoded GLB.</param>
-    /// <param name="cancellationToken">Cancels the wait; the validator process is killed.</param>
-    /// <returns>The parsed report; a nonzero exit code is reported as one extra error.</returns>
-    internal static GltfValidatorRunner.GltfValidationSummary Validate(string executable, byte[] glb,
+    /// <summary>
+    ///     Whether a lookup means that no validator exists on this machine (NotFound, UnsupportedPlatform), so a test
+    ///     may skip or run unvalidated and say why. Every other status that is not Found is a broken setup.
+    /// </summary>
+    /// <param name="lookup">The lookup from <see cref="Locate" />.</param>
+    /// <returns>True for NotFound and UnsupportedPlatform only.</returns>
+    internal static bool MayRunUnvalidated(GltfValidatorLookup lookup)
+    {
+        ArgumentNullException.ThrowIfNull(lookup);
+        return lookup.Status is GltfValidatorLookupStatus.NotFound or GltfValidatorLookupStatus.UnsupportedPlatform;
+    }
+
+    /// <summary>One line for a test's output or failure message: the status, Shared's problem and what was probed.</summary>
+    /// <param name="lookup">The lookup from <see cref="Locate" />.</param>
+    /// <returns><c>{Status}: {Problem}; probed: {each probed location joined by " | "}</c>.</returns>
+    internal static string Explain(GltfValidatorLookup lookup)
+    {
+        ArgumentNullException.ThrowIfNull(lookup);
+        return $"{lookup.Status}: {lookup.Problem}; probed: {string.Join(" | ", lookup.Probed)}";
+    }
+
+    /// <summary>Validates one encoded GLB through <see cref="GltfExportValidation" />, with BMT's policy and words.</summary>
+    /// <param name="validator">The lookup from <see cref="Locate" />; a lookup that is not Found runs nothing.</param>
+    /// <param name="glb">The encoded GLB; Shared stages it as a private temporary file and removes it.</param>
+    /// <param name="cancellationToken">The test's cancellation; a cancel propagates and is never an outcome.</param>
+    /// <returns>
+    ///     The outcome; <see cref="GltfExportValidationOutcome.Report" /> is set exactly when a usable report came back
+    ///     (Validated or Failed), and <see cref="GltfExportValidationOutcome.ExportFails" /> says whether it failed.
+    /// </returns>
+    internal static GltfExportValidationOutcome Validate(GltfValidatorLookup validator, byte[] glb,
         CancellationToken cancellationToken)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(executable);
         ArgumentNullException.ThrowIfNull(glb);
-        var path = Path.Combine(Path.GetTempPath(), $"bmt-nif-parity-{Guid.NewGuid():N}.glb");
-        File.WriteAllBytes(path, glb);
-        try
-        {
-            var startInfo = new ProcessStartInfo
-            {
-                FileName = executable,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                UseShellExecute = false,
-                CreateNoWindow = true
-            };
-            startInfo.ArgumentList.Add("-o");
-            startInfo.ArgumentList.Add(path);
-            using var process = Process.Start(startInfo) ??
-                                throw new InvalidOperationException("Failed to start the glTF validator.");
-            var output = process.StandardOutput.ReadToEndAsync(cancellationToken);
-            var error = process.StandardError.ReadToEndAsync(cancellationToken);
-            try
-            {
-                process.WaitForExitAsync(cancellationToken).GetAwaiter().GetResult();
-            }
-            catch (OperationCanceledException)
-            {
-                process.Kill(entireProcessTree: true);
-                throw;
-            }
-
-            var summary = GltfValidatorRunner.ParseReport(output.GetAwaiter().GetResult());
-            _ = error.GetAwaiter().GetResult();
-            return process.ExitCode == 0
-                ? summary
-                : summary with
-                {
-                    NumErrors = summary.NumErrors + 1,
-                    Messages = [.. summary.Messages, $"validator exit code {process.ExitCode}"]
-                };
-        }
-        finally
-        {
-            File.Delete(path);
-        }
+        return GltfExportValidation.Validate(validator, glb, cancellationToken);
     }
 }

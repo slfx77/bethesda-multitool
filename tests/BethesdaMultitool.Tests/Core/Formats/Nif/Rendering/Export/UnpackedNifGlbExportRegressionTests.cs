@@ -1,6 +1,8 @@
+using BethesdaMultitool.CLI.Rendering.Gltf;
 using BethesdaMultitool.CLI.Rendering.Nif;
 using BethesdaMultitool.Tests.Helpers;
 using SharpGLTF.Schema2;
+using Slfx77.Multitool.Media.Validation;
 using Xunit;
 
 namespace BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Export;
@@ -23,6 +25,13 @@ namespace BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Export;
 ///         <c>Fallout - Meshes.bsa</c> through <see cref="BuildDataFixtures" /> and staged under a temporary
 ///         <c>Data/meshes</c> folder, with the build's textures archive passed explicitly because the staged folder
 ///         has none of its own. The class keeps its name; until 2026-10-14 it read the unpacked July extract first.
+///     </para>
+///     <para>
+///         The pipeline validates its GLB through the Khronos validator when one is found, and throws on a failed
+///         validation, so a pass with a found validator means the GLB validated. With no validator on this machine
+///         (NotFound, UnsupportedPlatform) the test stays an unvalidated smoke test and its output says so; a validator
+///         that is set up but unusable fails the test, as does a missing one under
+///         <c>BMT_REQUIRE_GLTF_VALIDATOR=1</c>.
 ///     </para>
 /// </summary>
 [Collection(SequentialIntegrationGroup.Name)]
@@ -49,6 +58,21 @@ public sealed class UnpackedNifGlbExportRegressionTests
             BuildDataFixtures.TextureSources(BuildDataFixtures.NewVegasX360July2010, out var sources);
         TestContext.Current.TestOutputHelper?.WriteLine(
             $"{JulyWaterPurified}: {fixture.Provenance}; staged at {inputPath}; textures: {sources}");
+
+        // The pipeline locates the validator the same way; this lookup only states the outcome in the test output.
+        var lookup = NifGlbKhronosValidator.Locate(TestContext.Current.CancellationToken);
+        var found = lookup.Status == GltfValidatorLookupStatus.Found;
+        if (!found && !NifGlbKhronosValidator.MayRunUnvalidated(lookup))
+        {
+            Assert.Fail("The Khronos glTF validator is set up but unusable: " + NifGlbKhronosValidator.Explain(lookup));
+        }
+
+        Assert.False(NifGlbKhronosValidator.IsRequired && !found,
+            $"{NifGlbKhronosValidator.RequireVariable}=1 but no Khronos glTF validator was found: " +
+            NifGlbKhronosValidator.Explain(lookup));
+        TestContext.Current.TestOutputHelper?.WriteLine(lookup.Location is { } location && found
+            ? GltfExportValidation.ValidatorLine(location)
+            : "not validated by the pipeline: " + NifGlbKhronosValidator.Explain(lookup));
 
         NifExportPipeline.Run(new NifExportSettings
         {

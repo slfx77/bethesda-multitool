@@ -1,7 +1,6 @@
-using System.Diagnostics;
 using System.Globalization;
 using System.Security.Cryptography;
-using System.Text.Json;
+using BethesdaMultitool.CLI.Rendering.Gltf;
 using BethesdaMultitool.Core.Formats.Bsa.Index;
 using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Modeling.Scene;
@@ -14,6 +13,7 @@ using BethesdaMultitool.Tests.Helpers;
 using Slfx77.Multitool.Core.Models;
 using Slfx77.Multitool.Core.Models.Export;
 using Slfx77.Multitool.Core.Models.Inspection.Dump;
+using Slfx77.Multitool.Media.Validation;
 using Xunit;
 
 namespace BethesdaMultitool.Tests.Core.Modeling.Scene.OblivionPsp;
@@ -218,8 +218,11 @@ public sealed class OblivionPspZoneSceneRetailTests
     /// <summary>
     ///     Validates actual rhalta_7, Rhalta_2 and Hub_3 GLBs from the January 31 prototype through scene convert.
     ///     The Shared affine lowering must remove previously observed NODE_MATRIX_NON_TRS errors without loosening
-    ///     its geometry bounds. The independent validator must report no errors; material/transmission counts and
-    ///     output sizes remain visible in the test log. Missing original inputs or validator explicitly skip the test.
+    ///     its geometry bounds. The independent validator (Shared's, found and read as the export commands find and read
+    ///     it) must return a usable, untruncated report with no errors; material/transmission counts and output sizes
+    ///     remain visible in the test log. Missing original inputs or no validator on this machine (NotFound,
+    ///     UnsupportedPlatform) skip the test with the reason; a validator that is set up but unusable fails it, as does
+    ///     a missing one under <c>BMT_REQUIRE_GLTF_VALIDATOR=1</c>.
     /// </summary>
     [Fact]
     public async Task Validator_AcceptsConvertedOriginalZones()
@@ -227,8 +230,14 @@ public sealed class OblivionPspZoneSceneRetailTests
         BucketBTestGuard.SkipUnlessEnabled();
         var tree = RealAssetPaths.Travels.OblivionPspBuild(January31);
         Assert.SkipWhen(tree is null, RealAssetPaths.SkipMessage("TES Travels: Oblivion PSP " + January31));
-        var validator = NifGlbKhronosValidator.FindExecutable();
-        Assert.SkipWhen(validator is null, "The Khronos glTF validator is not installed (tools/gltf_validator_bin).");
+        var lookup = NifGlbKhronosValidator.Locate(Token);
+        Assert.False(NifGlbKhronosValidator.IsRequired && lookup.Status != GltfValidatorLookupStatus.Found,
+            $"{NifGlbKhronosValidator.RequireVariable}=1 but no Khronos glTF validator was found: " +
+            NifGlbKhronosValidator.Explain(lookup));
+        Assert.SkipWhen(NifGlbKhronosValidator.MayRunUnvalidated(lookup),
+            "The Khronos glTF validator is not available: " + NifGlbKhronosValidator.Explain(lookup));
+        Assert.True(lookup.Status == GltfValidatorLookupStatus.Found,
+            "The Khronos glTF validator is set up but unusable: " + NifGlbKhronosValidator.Explain(lookup));
         var output = Directory.CreateTempSubdirectory("bmt-psp-zone-validator-").FullName;
         try
         {
@@ -242,7 +251,16 @@ public sealed class OblivionPspZoneSceneRetailTests
                 var item = Assert.Single(result.Items);
                 Assert.True(item.Outcome == ModelItemOutcome.Converted, $"{name}: {item.Outcome}; {item.Reason}");
                 var target = Assert.Single(Directory.EnumerateFiles(directory, "*.glb", SearchOption.AllDirectories));
-                var errors = await ErrorCodesAsync(validator, target);
+                // Errors only: this test does not use ExportFails, so warnings stay visible without failing it.
+                var outcome = GltfExportValidation.Validate(lookup, target, Token);
+                var report = outcome.Report;
+                Assert.True(report is not null,
+                    $"{name}: no usable validator report: {GltfExportValidation.FailureText(outcome, target)}");
+                Assert.False(report.Truncated, $"{name}: the validator report was truncated.");
+                var errors = report.Messages
+                    .Where(static message => message.Severity == GltfValidationSeverity.Error)
+                    .Select(static message => message.Code)
+                    .ToList();
                 var model = SharpGLTF.Schema2.ModelRoot.Load(target);
                 TestContext.Current.TestOutputHelper?.WriteLine(string.Create(CultureInfo.InvariantCulture,
                     $"{name}: {new FileInfo(target).Length} bytes, {model.LogicalMaterials.Count} materials, " +
@@ -272,51 +290,6 @@ public sealed class OblivionPspZoneSceneRetailTests
                (table is { } entry && entry != OblivionPspAtomicDrawClass.InheritedTable)
             ? SceneAlphaMode.Blend
             : SceneAlphaMode.Opaque;
-    }
-
-    /// <summary>Runs the validator and returns the code of every error-severity message (severity 0).</summary>
-    private static async Task<List<string>> ErrorCodesAsync(string validator, string glb)
-    {
-        var startInfo = new ProcessStartInfo
-        {
-            FileName = validator,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            UseShellExecute = false,
-            CreateNoWindow = true
-        };
-        startInfo.ArgumentList.Add("-o");
-        startInfo.ArgumentList.Add(glb);
-        using var process = Process.Start(startInfo) ?? throw new InvalidOperationException("The validator did not start.");
-        var output = process.StandardOutput.ReadToEndAsync(Token);
-        var error = process.StandardError.ReadToEndAsync(Token);
-        try
-        {
-            await process.WaitForExitAsync(Token);
-        }
-        catch (OperationCanceledException)
-        {
-            process.Kill(entireProcessTree: true);
-            await process.WaitForExitAsync(CancellationToken.None);
-            throw;
-        }
-
-        var text = await output;
-        var diagnostics = await error;
-        Assert.True(process.ExitCode is 0 or 1 && !string.IsNullOrWhiteSpace(text),
-            $"Validator exit {process.ExitCode}: {diagnostics}");
-        using var document = JsonDocument.Parse(text);
-        Assert.False(document.RootElement.GetProperty("issues").GetProperty("truncated").GetBoolean());
-        var codes = new List<string>();
-        foreach (var message in document.RootElement.GetProperty("issues").GetProperty("messages").EnumerateArray())
-        {
-            if (message.GetProperty("severity").GetInt32() == 0)
-            {
-                codes.Add(message.GetProperty("code").GetString() ?? "?");
-            }
-        }
-
-        return codes;
     }
 
     private static async Task<List<string>> PathsAsync(OblivionPspZoneSource zones)

@@ -11,6 +11,7 @@ using BethesdaMultitool.Core.Formats.SpeedTree;
 using BethesdaMultitool.Core.Vfs;
 using BethesdaMultitool.Tests.Helpers;
 using SharpGLTF.Schema2;
+using Slfx77.Multitool.Media.Validation;
 using Xunit;
 using Xunit.Sdk;
 
@@ -281,13 +282,24 @@ internal static class NifGlbParityCorpus
     /// <param name="stratum">The stratum.</param>
     /// <param name="root">Its resolved root: a mesh archive or an FNV stratum's build Data folder.</param>
     /// <param name="supportSources">Its resolved supporting texture sources, when the route needs them.</param>
-    /// <param name="validator">The Khronos validator executable, or null when unavailable.</param>
+    /// <param name="validator">
+    ///     A Found Khronos validator lookup from <see cref="NifGlbKhronosValidator.Locate" />, or null to run
+    ///     unvalidated.
+    /// </param>
     /// <param name="full">Whether to inspect every candidate.</param>
     /// <param name="cancellationToken">Cancels the run.</param>
     /// <returns>The receipt.</returns>
+    /// <exception cref="ArgumentException">The lookup is not Found: a caller passes null instead.</exception>
     internal static NifGlbParityStratumReceipt Run(NifGlbParityStratum stratum, string root,
-        string[]? supportSources, string? validator, bool full, CancellationToken cancellationToken)
+        string[]? supportSources, GltfValidatorLookup? validator, bool full, CancellationToken cancellationToken)
     {
+        if (validator is not null && validator.Status != GltfValidatorLookupStatus.Found)
+        {
+            throw new ArgumentException(
+                "Pass a Found validator lookup, or null to run unvalidated: " +
+                NifGlbKhronosValidator.Explain(validator), nameof(validator));
+        }
+
         var receipt = new NifGlbParityStratumReceipt
         {
             StratumId = stratum.Id,
@@ -297,7 +309,9 @@ internal static class NifGlbParityCorpus
             SupportRoot = supportSources is null ? null : string.Join(Path.PathSeparator, supportSources),
             SampleSize = stratum.SampleSize,
             FullStratum = full,
-            Validator = validator ?? "unavailable"
+            Validator = validator?.Location?.ExecutablePath ?? "unavailable",
+            ValidatorVersion = validator?.Location?.Version,
+            ValidatorSha256 = validator?.Location?.Sha256
         };
         switch (stratum.Route)
         {
@@ -460,7 +474,7 @@ internal static class NifGlbParityCorpus
     ///     texture sources.
     /// </summary>
     private static void RunCli(NifGlbParityStratum stratum, string root, NifGlbParityStratumReceipt receipt,
-        string? validator, bool full, CancellationToken cancellationToken)
+        GltfValidatorLookup? validator, bool full, CancellationToken cancellationToken)
     {
         if (IsArchiveRoot(stratum, root))
         {
@@ -486,7 +500,8 @@ internal static class NifGlbParityCorpus
 
     /// <summary>The CLI route over the archives of an FNV stratum's build.</summary>
     private static void RunCliFromArchives(NifGlbParityStratum stratum, string dataDirectory,
-        NifGlbParityStratumReceipt receipt, string? validator, bool full, CancellationToken cancellationToken)
+        NifGlbParityStratumReceipt receipt, GltfValidatorLookup? validator, bool full,
+        CancellationToken cancellationToken)
     {
         using var files = GameFileSystem.OpenDataFolder(dataDirectory, includeBa2: false,
             registry: ArchiveHandleRegistry.Shared);
@@ -522,7 +537,7 @@ internal static class NifGlbParityCorpus
     ///     data-root walk-up with explicit roots and sources in that mode.
     /// </summary>
     private static void RunCliFile(NifGlbParityStratumReceipt receipt, string fullPath, string relative,
-        string? validator, bool informationOnly, CancellationToken cancellationToken, byte[]? raw = null,
+        GltfValidatorLookup? validator, bool informationOnly, CancellationToken cancellationToken, byte[]? raw = null,
         CliTextureSourcing? sourcing = null)
     {
         byte[] data;
@@ -582,7 +597,7 @@ internal static class NifGlbParityCorpus
     ///     labeled by its path under the Data folder.
     /// </summary>
     private static void RunGui(NifGlbParityStratum stratum, string root, NifGlbParityStratumReceipt receipt,
-        string? validator, bool full, CancellationToken cancellationToken)
+        GltfValidatorLookup? validator, bool full, CancellationToken cancellationToken)
     {
         var archive = File.Exists(root);
         var archiveData = !archive && IsArchiveRoot(stratum, root);
@@ -644,7 +659,7 @@ internal static class NifGlbParityCorpus
     ///     loose and mesh-archive strata read through the service as before.
     /// </summary>
     private static void RunGuiFile(NifGlbParityStratumReceipt receipt, NifBrowserService service,
-        NifTextureResolver resolver, string entry, string relative, string? validator,
+        NifTextureResolver resolver, string entry, string relative, GltfValidatorLookup? validator,
         CancellationToken cancellationToken, byte[]? preloaded = null)
     {
         byte[]? raw;
@@ -692,7 +707,8 @@ internal static class NifGlbParityCorpus
     ///     archives.
     /// </summary>
     private static void RunSpeedTree(NifGlbParityStratum stratum, string root, string[] textureSources,
-        NifGlbParityStratumReceipt receipt, string? validator, bool full, CancellationToken cancellationToken)
+        NifGlbParityStratumReceipt receipt, GltfValidatorLookup? validator, bool full,
+        CancellationToken cancellationToken)
     {
         using var files = GameFileSystem.OpenDataFolder(root, includeBa2: false, registry: ArchiveHandleRegistry.Shared);
         var trees = new Dictionary<string, byte[]>(StringComparer.Ordinal);
@@ -749,7 +765,7 @@ internal static class NifGlbParityCorpus
     ///     so a missing or changed fixture is a mismatch (a stratum failure) in either mode.
     /// </summary>
     private static void RunFixtures(NifGlbParityStratum stratum, string root, NifGlbParityStratumReceipt receipt,
-        string? validator, CancellationToken cancellationToken)
+        GltfValidatorLookup? validator, CancellationToken cancellationToken)
     {
         receipt.Candidates = Fixtures.Length;
         receipt.Selected = Fixtures.Length;
@@ -798,7 +814,7 @@ internal static class NifGlbParityCorpus
 
     /// <summary>Plans one assembled scene with the normalized preference and compares both encodings.</summary>
     private static void Compare(NifGlbParityStratumReceipt receipt, string relative, GlbScene scene,
-        NifTextureResolver resolver, NifGlbExportRequest request, string? validator, bool informationOnly,
+        NifTextureResolver resolver, NifGlbExportRequest request, GltfValidatorLookup? validator, bool informationOnly,
         CancellationToken cancellationToken)
     {
         var family = request.Family.ToString();
@@ -881,14 +897,23 @@ internal static class NifGlbParityCorpus
 
             if (validator is not null)
             {
+                // The counts move only when a usable report came back; a run with none (empty or malformed report,
+                // no result, past the deadline) is counted apart and fails the file through ExportFails below.
                 var validation = NifGlbKhronosValidator.Validate(validator, pair.SharedBytes, cancellationToken);
-                receipt.ValidatedOutputs++;
-                receipt.ValidatorErrors += validation.NumErrors;
-                receipt.ValidatorWarnings += validation.NumWarnings;
-                if (validation.NumErrors + validation.NumWarnings > 0)
+                if (validation.Report is { } validationReport)
                 {
-                    messages.Add($"Khronos validator: {validation.NumErrors} error(s), {validation.NumWarnings} " +
-                                 "warning(s): " + string.Join("; ", validation.Messages.Take(3)));
+                    receipt.ValidatedOutputs++;
+                    receipt.ValidatorErrors += validationReport.NumErrors;
+                    receipt.ValidatorWarnings += validationReport.NumWarnings;
+                }
+                else
+                {
+                    receipt.ValidatorRunFailures++;
+                }
+
+                if (validation.ExportFails)
+                {
+                    messages.Add($"Khronos validator: {validation.Summary}. {validation.Detail}");
                 }
             }
 

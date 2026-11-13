@@ -7,6 +7,7 @@ using BethesdaMultitool.Core.Formats.Nif.Rendering.Export;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Appearance.Scanning;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Composition;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.NpcAssembly;
+using Slfx77.Multitool.Media.Validation;
 using Spectre.Console;
 
 namespace BethesdaMultitool.CLI.Rendering.Npc;
@@ -70,6 +71,21 @@ internal static class NpcExportPipeline
         var exported = 0;
         var skipped = 0;
         var failed = 0;
+        var validated = 0;
+        var notValidated = 0;
+
+        // Locate the Khronos validator once for this run; every GLB below is checked with it.
+        var validator = GltfExportValidation.Locate(CancellationToken.None);
+        if (validator.Status != GltfValidatorLookupStatus.Found)
+        {
+            var notice = GltfExportValidation.NotValidated(validator);
+            AnsiConsole.MarkupLine("[yellow]{0}[/]", Markup.Escape(notice.Summary));
+            AnsiConsole.MarkupLine("  {0}", Markup.Escape(notice.Detail ?? string.Empty));
+        }
+        else if (validator.Location is { } location)
+        {
+            AnsiConsole.MarkupLine(Markup.Escape(GltfExportValidation.ValidatorLine(location)));
+        }
 
         // Export NPCs
         if (appearances != null)
@@ -117,16 +133,39 @@ internal static class NpcExportPipeline
                         NpcExportFileNaming.BuildFileName(npc));
                     scene.AssetReadReceipts = meshReads.Receipts.Concat(textureReads.Receipts).Distinct().ToArray();
                     GlbWriter.Write(scene, textureResolver, outputPath);
-                    GltfValidatorRunner.ValidateOrThrow(outputPath);
+                    var validation = GltfExportValidation.Validate(validator, outputPath, CancellationToken.None);
+                    if (validation.ExportFails)
+                    {
+                        failed++;
+                        AnsiConsole.MarkupLine(
+                            "[red]FAIL:[/] 0x{0:X8} {1}: {2}",
+                            npc.NpcFormId,
+                            Markup.Escape(npc.EditorId ?? "?"),
+                            Markup.Escape(GltfExportValidation.FailureText(validation, Path.GetFileName(outputPath))));
+                        continue;
+                    }
+
                     exported++;
+                    if (validation.Kind == GltfExportValidationKind.Validated)
+                    {
+                        validated++;
+                    }
+                    else
+                    {
+                        notValidated++;
+                    }
 
                     if (settings.NpcFilters != null || appearances.Count <= 20)
                     {
+                        var suffix = validation.Kind == GltfExportValidationKind.Validated
+                            ? Markup.Escape(validation.Summary)
+                            : "[yellow]" + Markup.Escape(GltfExportValidation.NotValidatedText) + "[/]";
                         AnsiConsole.MarkupLine(
-                            "[green]OK:[/] 0x{0:X8} {1} -> {2}",
+                            "[green]OK:[/] 0x{0:X8} {1} -> {2}; {3}",
                             npc.NpcFormId,
-                            npc.FullName ?? npc.EditorId ?? "?",
-                            Path.GetFileName(outputPath));
+                            Markup.Escape(npc.FullName ?? npc.EditorId ?? "?"),
+                            Markup.Escape(Path.GetFileName(outputPath)),
+                            suffix);
                     }
                 }
                 catch (Exception ex)
@@ -177,15 +216,38 @@ internal static class NpcExportPipeline
                     var outputPath = Path.Combine(settings.OutputDir, $"{name}.glb");
                     scene.AssetReadReceipts = meshReads.Receipts.Concat(textureReads.Receipts).Distinct().ToArray();
                     GlbWriter.Write(scene, textureResolver, outputPath);
-                    GltfValidatorRunner.ValidateOrThrow(outputPath);
-                    exported++;
+                    var validation = GltfExportValidation.Validate(validator, outputPath, CancellationToken.None);
+                    if (validation.ExportFails)
+                    {
+                        failed++;
+                        AnsiConsole.MarkupLine(
+                            "[red]FAIL:[/] 0x{0:X8} {1}: {2}",
+                            formId,
+                            Markup.Escape(creature.EditorId ?? "?"),
+                            Markup.Escape(GltfExportValidation.FailureText(validation, Path.GetFileName(outputPath))));
+                        continue;
+                    }
 
+                    exported++;
+                    if (validation.Kind == GltfExportValidationKind.Validated)
+                    {
+                        validated++;
+                    }
+                    else
+                    {
+                        notValidated++;
+                    }
+
+                    var suffix = validation.Kind == GltfExportValidationKind.Validated
+                        ? Markup.Escape(validation.Summary)
+                        : "[yellow]" + Markup.Escape(GltfExportValidation.NotValidatedText) + "[/]";
                     AnsiConsole.MarkupLine(
-                        "[green]OK:[/] 0x{0:X8} {1} [{2}] -> {3}",
+                        "[green]OK:[/] 0x{0:X8} {1} [[{2}]] -> {3}; {4}",
                         formId,
-                        creature.FullName ?? "?",
-                        creature.GetCreatureTypeName(resolver.Game),
-                        Path.GetFileName(outputPath));
+                        Markup.Escape(creature.FullName ?? "?"),
+                        Markup.Escape(creature.GetCreatureTypeName(resolver.Game)),
+                        Markup.Escape(Path.GetFileName(outputPath)),
+                        suffix);
                 }
                 catch (Exception ex)
                 {
@@ -200,10 +262,12 @@ internal static class NpcExportPipeline
         }
 
         AnsiConsole.MarkupLine(
-            "\nExported: [green]{0}[/]  Skipped: [yellow]{1}[/]  Failed: [red]{2}[/]",
+            "\nExported: [green]{0}[/]  Skipped: [yellow]{1}[/]  Failed: [red]{2}[/]  Validated: [green]{3}[/]  Not validated: [yellow]{4}[/]",
             exported,
             skipped,
-            failed);
+            failed,
+            validated,
+            notValidated);
     }
 
     private static void NormalizeSceneWinding(GlbScene scene)

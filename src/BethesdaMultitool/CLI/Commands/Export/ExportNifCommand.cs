@@ -1,4 +1,5 @@
 using System.CommandLine;
+using BethesdaMultitool.CLI.Rendering.Gltf;
 using BethesdaMultitool.CLI.Rendering.Nif;
 using BethesdaMultitool.Core.Diagnostics;
 using Spectre.Console;
@@ -58,11 +59,19 @@ internal static class ExportNifCommand
             if (!NifExportPathResolver.TryResolve(settings, out var resolvedSettings, out var error))
             {
                 AnsiConsole.MarkupLine("[red]Error:[/] {0}", Markup.Escape(error ?? "invalid export options"));
-                return Task.CompletedTask;
+                return Task.FromResult(0);
             }
 
-            NifExportPipeline.Run(resolvedSettings!);
-            return Task.CompletedTask;
+            try
+            {
+                NifExportPipeline.Run(resolvedSettings!);
+                return Task.FromResult(0);
+            }
+            catch (GltfExportValidationException failure)
+            {
+                AnsiConsole.MarkupLine("[red]FAIL:[/] {0}", Markup.Escape(failure.Message));
+                return Task.FromResult(1);
+            }
         });
 
         return command;
