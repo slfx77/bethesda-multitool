@@ -29,7 +29,9 @@ internal sealed class AssetModelThumbnailPersistence(ApplicationThumbnailCache p
     // take this marker and the owner answers in force: stored Starfield tiles miss once, and every other game's
     // tiles keep their keys. A changed owner answer changes the answer string, and so the identity, with no rule bump.
     // The answers are the recommended ones and provisional.
-    internal const string StarfieldLayerStackTileRule = "starfield-layer-stack/v1";
+    // v2: the viewer routes now draw the stack (SF-FAMILY-GATE: the material's own normal request no longer keeps a
+    // Starfield model off the Starfield program); v1 tiles were drawn by the generic program.
+    internal const string StarfieldLayerStackTileRule = "starfield-layer-stack/v2";
 
     // Fallout 4 tiles draw every mesh detail step (FO4-MESHLOD: a BSMeshLODTriShape draws Fallout4.exe's level 3, the
     // first size[0] + size[1] + size[2] stored triangles), so only their identities take this marker: stored Fallout 4

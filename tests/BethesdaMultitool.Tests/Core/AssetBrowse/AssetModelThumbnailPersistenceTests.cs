@@ -139,10 +139,13 @@ public sealed class AssetModelThumbnailPersistenceTests : IDisposable
     public void StarfieldTilesAloneTakeTheLayerStackMarker()
     {
         // The owner answers are the recommended ones and provisional; the literal is RESOLUTIONS.md U3's first value.
-        const string expected = "starfield-layer-stack/v1;8.1a=root;8.4=refuse;8.6=core;8.8=inherit;8.9=keep;8.10=draw";
+        // SF-FAMILY-GATE: v2, the viewer routes now draw the stack; v1 tiles were drawn by the generic program.
+        const string expected = "starfield-layer-stack/v2;8.1a=root;8.4=refuse;8.6=core;8.8=inherit;8.9=keep;8.10=draw";
         var starfield = GameIdentity(BethesdaGame.Starfield);
         var fallout3 = GameIdentity(BethesdaGame.Fallout3);
-        Assert.Equal("starfield-layer-stack/v1", AssetModelThumbnailPersistence.StarfieldLayerStackTileRule);
+        Assert.Equal("starfield-layer-stack/v2", AssetModelThumbnailPersistence.StarfieldLayerStackTileRule);
+        // Near miss: a marker left at v1 would serve the tiles the generic program drew.
+        Assert.Equal(-1, starfield.AsSpan().IndexOf("starfield-layer-stack/v1"u8));
         Assert.Equal(expected, AssetModelThumbnailPersistence.StarfieldLayerStackTileRule + ";" +
             StarfieldBlenderParameterMap.OwnerAnswerRevision);
 

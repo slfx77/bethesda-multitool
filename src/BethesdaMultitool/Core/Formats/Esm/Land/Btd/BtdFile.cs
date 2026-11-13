@@ -20,6 +20,7 @@
 //                 GCVR count + form-ID table + per-quadrant GCVR map, LOD4 base maps
 //                 (height / land-texture / vertex-color), zlib block-offset tables
 //                 (LOD3..LOD0), then the zlib-compressed data blocks.
+// Cell c starts at sample res/2 + 128c (Fallout 76, the game's rule); Starfield keeps 128 (c - CellMin).
 // In Starfield BTD files the SW/NE cell coordinates are all zero (the bounds are derived from
 // the resolution), and terrain color and ground cover are absent. The two height floats are in
 // Starfield world units as-is — the reference's x8 multiply is a self-flagged guess and is NOT
@@ -47,6 +48,14 @@ public sealed class BtdFile : IDisposable
     // "BTDB" read as a little-endian uint32.
     private const uint MagicBtdb = 'B' | ('T' << 8) | ('D' << 16) | ('B' << 24);
 
+    // 1,024 level-0 samples a tile side (8 file blocks of 128); 256 level-2 color samples.
+    private const int TileShift = 10;
+
+    private const int TileMask = (1 << TileShift) - 1;
+
+    // Runs one axis of a cell window can split into (SplitAxis): at most 3.
+    private const int MaxAxisRuns = 3;
+
     // Header / layout, mirroring BTDFile member names.
     private readonly long _cellHeightMinMaxMapOffs;
     private readonly long _gcvrMapOffs;
@@ -55,10 +64,18 @@ public sealed class BtdFile : IDisposable
     private readonly long _landTexturesLod4;
     private readonly long _ltexMapOffs;
     private readonly long _ltexOffs;
+    private readonly int _resX; // header 0x10 (heightMapResX), kept
+    private readonly int _resY; // header 0x14
+
+    // The level-0 samples a cell window reads from: the resolution, never past the stored blocks (128 x the cell
+    // count). A position at or past it reads 0.
+    private readonly int _sampleLimitX;
+    private readonly int _sampleLimitY;
 
     private readonly IBtdBytes _source;
 
-    // Tile cache (8x8 cells per tile). Ring buffer + map, matching the reference implementation.
+    // Tile cache (8 x 8 file blocks per tile; a cell window may span 2 x 2 tiles). Ring buffer + map, matching the
+    // reference implementation.
     private readonly Dictionary<uint, TileData> _tileCacheMap = new();
     private readonly long _vertexColorLod4; // 0 for Starfield
     private readonly long _zlibBlkTableOffsLod0;
@@ -151,6 +168,23 @@ public sealed class BtdFile : IDisposable
             throw new InvalidDataException($"BTD cell grid {NCellsX}x{NCellsY} is invalid or unreasonably large.");
         }
 
+        // Fallout 76 places cell c at sample res/2 + 128c (CellOriginSampleX). A resolution that is a multiple of 128
+        // makes res/2 a multiple of 64, so every level's positions fall on stored positions and quadrant boundaries
+        // stay on 64. BMT's refusal of a layout it cannot place exactly, not a game rule.
+        if (!IsStarfield && (((heightMapResX | heightMapResY) & 127u) != 0 || heightMapResX > int.MaxValue ||
+                             heightMapResY > int.MaxValue))
+        {
+            _source.Dispose();
+            throw new InvalidDataException(
+                $"Fallout 76 BTD resolution {heightMapResX}x{heightMapResY} is not a multiple of 128 (or is out of " +
+                "range): its cells cannot be placed at res/2 + 128c.");
+        }
+
+        _resX = (int)Math.Min(heightMapResX, (uint)int.MaxValue);
+        _resY = (int)Math.Min(heightMapResY, (uint)int.MaxValue);
+        _sampleLimitX = (int)Math.Min(Math.Min(heightMapResX, (long)NCellsX << 7), int.MaxValue);
+        _sampleLimitY = (int)Math.Min(Math.Min(heightMapResY, (long)NCellsY << 7), int.MaxValue);
+
         var nCells = (long)NCellsX * NCellsY;
 
         LandTextureCount = (int)ReadU32(pos);
@@ -210,7 +244,10 @@ public sealed class BtdFile : IDisposable
         }
 
         _zlibBlocksDataOffs = pos;
-        SetTileCacheSize(2);
+
+        // A cell window may span 2 x 2 tiles: four slots keep them resident, so one cell read twice does not decode
+        // its tiles again (with two slots the FIFO ring re-decodes all four on every repeat).
+        SetTileCacheSize(4);
     }
 
     /// <summary>World minimum terrain height (game units).</summary>
@@ -256,6 +293,29 @@ public sealed class BtdFile : IDisposable
     /// <summary>Length of the underlying BTD payload in bytes.</summary>
     public long SourceLength { get; }
 
+    /// <summary>The header's level-0 sample resolution on X (0x10).</summary>
+    internal int SampleResolutionX => _resX;
+
+    /// <summary>The header's level-0 sample resolution on Y (0x14).</summary>
+    internal int SampleResolutionY => _resY;
+
+    /// <summary>
+    ///     The file's level-0 sample X where cell <paramref name="cellX" /> starts.
+    ///     Fallout 76: the game's res/2 + 128c (Fallout76.exe 0x073A245, 0x0735C2D, 0x074F350; FO76-CLIPMAP VERDICT
+    ///     row 4). Starfield: 128 (c - CellMin), BMT's rule since the fo76utils port, unchanged: Starfield.exe was not
+    ///     read; its files' per-cell tables fit this rule exactly (FO76-BTD-ORIGIN survey 5).
+    /// </summary>
+    internal int CellOriginSampleX(int cellX)
+    {
+        return IsStarfield ? (cellX - CellMinX) << 7 : (_resX >> 1) + (cellX << 7);
+    }
+
+    /// <summary>The file's level-0 sample Y where cell <paramref name="cellY" /> starts (as <see cref="CellOriginSampleX" />).</summary>
+    internal int CellOriginSampleY(int cellY)
+    {
+        return IsStarfield ? (cellY - CellMinY) << 7 : (_resY >> 1) + (cellY << 7);
+    }
+
     public void Dispose()
     {
         if (_disposed)
@@ -297,10 +357,13 @@ public sealed class BtdFile : IDisposable
 
     /// <summary>
     ///     Reads the per-cell (min, max) entry from the header's per-cell height map (game units,
-    ///     row-major south-to-north). NOTE: empirically this stored aggregate is NOT a tight bound on the
-    ///     decoded per-vertex heights — fo76utils computes its offset but never decodes it, and even the
-    ///     provably-correct LOD4 base can fall outside it. Treat it as a coarse hint, not a guaranteed
-    ///     cell bound. On Fallout 76 its global extremes equal the world height range; on Starfield they
+    ///     row-major south-to-north). On Fallout 76 it is the min and max of the cell's in-file
+    ///     129 x 129 level-0 samples at res/2 + 128c (Measured on Appalachia, FO76-BTD-ORIGIN: exact on
+    ///     406 of 406 cells at level 0, survey m4a; the in-file level-4 base samples of all 40,401 cells
+    ///     lie inside it, design d1_walks and FO76-CLIPMAP verify v_origin; past-file positions, which
+    ///     read 0, are not part of the table); on Starfield of its 128 x 128 samples
+    ///     (survey 5). Indexed by cell, so it is not moved by the
+    ///     cell origin. On Fallout 76 its global extremes equal the world height range; on Starfield they
     ///     do not, because the header range there is a wide authored quantization envelope (Akila City
     ///     stores -500..1000 for content spanning roughly -3..49).
     /// </summary>
@@ -314,22 +377,14 @@ public sealed class BtdFile : IDisposable
     /// <summary>
     ///     Decodes one cell's height map into <paramref name="buf" /> as 16-bit samples
     ///     (0..65535 maps to <see cref="MinHeight" />..<see cref="MaxHeight" />). The buffer must hold
-    ///     N*N entries where N = 128 &gt;&gt; <paramref name="lod" />, row-major south-to-north.
+    ///     N*N entries where N = 128 &gt;&gt; <paramref name="lod" />, row-major south-to-north. The cell
+    ///     starts at <see cref="CellOriginSampleX" />, <see cref="CellOriginSampleY" />; a sample past the
+    ///     file reads 0 (<see cref="MinHeight" />).
     /// </summary>
     public void GetCellHeightMap(ushort[] buf, int cellX, int cellY, int lod = 0)
     {
-        var tile = LoadTile(cellX, cellY, (~0u << (lod + lod)) & 0x0155u);
-        var x0 = ((cellX - CellMinX) & 7) << 7;
-        var y0 = ((cellY - CellMinY) & 7) << 7;
-        var n = 128 >> lod;
-        var m = 7 - lod;
-        for (var yc = 0; yc < n; yc++)
-        {
-            for (var xc = 0; xc < n; xc++)
-            {
-                buf[(yc << m) | xc] = tile.HmapData![((y0 + (yc << lod)) << 10) + x0 + (xc << lod)];
-            }
-        }
+        CopyCellWindow(buf, CellOriginSampleX(cellX), CellOriginSampleY(cellY), lod,
+            (~0u << (lod + lod)) & 0x0155u, false, static t => t.HmapData!);
     }
 
     /// <summary>
@@ -356,43 +411,47 @@ public sealed class BtdFile : IDisposable
     ///     where (0,0) is the cell's south-west corner. Used to pull a neighboring cell's shared edge
     ///     row/column without decoding its whole grid (Fallout 76 stores 128 disjoint samples per cell,
     ///     so a watertight per-cell mesh needs its east/north edge taken from the next cell's sample 0).
+    ///     A coordinate of 128 &gt;&gt; <paramref name="lod" /> is accepted too: sampleX = 128 &gt;&gt; lod
+    ///     reads the next cell's sample 0 (the cell's 129th sample); outside the file the sample is 0, so
+    ///     the height is <see cref="MinHeight" />.
     /// </summary>
     public float GetCellHeightSample(int cellX, int cellY, int sampleX, int sampleY, int lod = 0)
     {
-        var tile = LoadTile(cellX, cellY, (~0u << (lod + lod)) & 0x0155u);
-        var x0 = ((cellX - CellMinX) & 7) << 7;
-        var y0 = ((cellY - CellMinY) & 7) << 7;
-        return SampleToHeight(tile.HmapData![((y0 + (sampleY << lod)) << 10) + x0 + (sampleX << lod)]);
+        var x = CellOriginSampleX(cellX) + ((long)sampleX << lod);
+        var y = CellOriginSampleY(cellY) + ((long)sampleY << lod);
+        if (x < 0 || x >= _sampleLimitX || y < 0 || y >= _sampleLimitY)
+        {
+            // Past the file: the game's reader zero-fills a request there (FO76-CLIPMAP re/REPORT line 28).
+            return SampleToHeight(0);
+        }
+
+        var tile = LoadTileAt((int)(x >> TileShift), (int)(y >> TileShift), (~0u << (lod + lod)) & 0x0155u);
+        return SampleToHeight(tile.HmapData![((int)(y & TileMask) << TileShift) + (int)(x & TileMask)]);
     }
 
     /// <summary>Decodes one cell's land-texture alpha map (pixelFormatA16 layout).</summary>
     public void GetCellLandTexture(ushort[] buf, int cellX, int cellY, int lod = 0)
     {
-        var tile = LoadTile(cellX, cellY, (~0u << (lod + lod)) & 0x0155u);
-        var x0 = ((cellX - CellMinX) & 7) << 7;
-        var y0 = ((cellY - CellMinY) & 7) << 7;
-        var n = 128 >> lod;
-        var m = 7 - lod;
-        for (var yc = 0; yc < n; yc++)
+        CopyCellWindow(buf, CellOriginSampleX(cellX), CellOriginSampleY(cellY), lod,
+            (~0u << (lod + lod)) & 0x0155u, false, static t => t.LtexData!);
+
+        // The stored word in place, row-major (yc << m) | xc = yc * n + xc; a past-file 0 stays 0.
+        var count = (128 >> lod) * (128 >> lod);
+        for (var i = 0; i < count; i++)
         {
-            for (var xc = 0; xc < n; xc++)
-            {
-                uint tmp = tile.LtexData![((y0 + (yc << lod)) << 10) + x0 + (xc << lod)];
-                tmp = ((tmp & 0x7E00) >> 9) | (tmp & 0x01C0) | ((tmp & 0x003F) << 9);
-                tmp = ((tmp & 0x7038) >> 3) | (tmp & 0x01C0) | ((tmp & 0x0E07) << 3);
-                buf[(yc << m) | xc] = (ushort)tmp;
-            }
+            uint tmp = buf[i];
+            tmp = ((tmp & 0x7E00) >> 9) | (tmp & 0x01C0) | ((tmp & 0x003F) << 9);
+            tmp = ((tmp & 0x7038) >> 3) | (tmp & 0x01C0) | ((tmp & 0x0E07) << 3);
+            buf[i] = (ushort)tmp;
         }
     }
 
     /// <summary>Decodes one cell's ground-cover bit mask (pixelFormatA8 layout; Fallout 76 only).</summary>
     public void GetCellGroundCover(byte[] buf, int cellX, int cellY, int lod = 0)
     {
-        var tile = LoadTile(cellX, cellY, 0x0002);
-        var x = cellX - CellMinX;
-        var y = cellY - CellMinY;
-        var x0 = (x & 7) << 7;
-        var y0 = (y & 7) << 7;
+        var originX = CellOriginSampleX(cellX);
+        var originY = CellOriginSampleY(cellY);
+        CopyCellWindow(buf, originX, originY, lod, 0x0002, false, static t => t.GcvrData!);
         var n = 128 >> lod;
         var m = 7 - lod;
         uint gcvrMask = 0;
@@ -404,18 +463,23 @@ public sealed class BtdFile : IDisposable
                 {
                     // gcvrMask is intentionally NOT reset here: like the reference, it accumulates the
                     // union of ground-cover presence across the cell's quadrants as they are scanned.
-                    // (uint)y, not y: mixing an int with the uint quadrant bit promotes to long and
-                    // sign-extends. y is a grid index (cellY - CellMinY), so it is never negative.
-                    var inner = (((uint)y << 1) | (uint)(yc >> (m - 1))) * (NCellsX << 1)
-                                + ((x << 1) | (xc >> (m - 1)));
-                    var offs = (inner << 3) + _gcvrMapOffs;
-                    for (var i = 7; i >= 0; i--, offs++)
+                    // A quadrant is 64 level-0 samples, so the one under (xc, yc) is origin >> 6 plus 0 or 1.
+                    var offs = QuadrantEntryOffset(_gcvrMapOffs, (originX >> 6) + (xc >> (m - 1)),
+                        (originY >> 6) + (yc >> (m - 1)));
+
+                    // A quadrant past the map has no entry and adds no mask bits, so it cannot unmask the
+                    // in-file samples of the same cell. BMT's choice until the game's ground-cover and t27
+                    // edge reads are made: FO76-BTD-ORIGIN read owed 1.
+                    if (offs >= 0)
                     {
-                        gcvrMask |= (uint)(ReadU8(offs) < GroundCoverCount ? 1 : 0) << i;
+                        for (var i = 7; i >= 0; i--, offs++)
+                        {
+                            gcvrMask |= (uint)(ReadU8(offs) < GroundCoverCount ? 1 : 0) << i;
+                        }
                     }
                 }
 
-                uint tmp = tile.GcvrData![((y0 + (yc << lod)) << 10) + x0 + (xc << lod)];
+                uint tmp = buf[(yc << m) | xc];
                 tmp = (byte)((tmp << 4) | (tmp >> 4)); // rotl 4
                 tmp = ((tmp & 0xCC) >> 2) | ((tmp & 0x33) << 2);
                 tmp = (((tmp & 0xAA) >> 1) | ((tmp & 0x55) << 1)) & gcvrMask;
@@ -427,20 +491,9 @@ public sealed class BtdFile : IDisposable
     /// <summary>Decodes one cell's vertex (terrain) color in packed RGBA16 (5 bits/channel); lod &gt;= 2.</summary>
     public void GetCellTerrainColor(ushort[] buf, int cellX, int cellY, int lod = 2)
     {
-        var tile = LoadTile(cellX, cellY, (~0u << (lod + lod)) & 0x02A0u);
-        var x0 = ((cellX - CellMinX) & 7) << 5;
-        var y0 = ((cellY - CellMinY) & 7) << 5;
-        var n = 128 >> lod;
-        var m = 7 - lod;
-        for (var yc = 0; yc < n; yc++)
-        {
-            var yy = lod >= 2 ? yc << (lod - 2) : yc >> (2 - lod);
-            for (var xc = 0; xc < n; xc++)
-            {
-                var xx = lod >= 2 ? xc << (lod - 2) : xc >> (2 - lod);
-                buf[(yc << m) | xc] = tile.VclrData![((y0 + yy) << 8) + x0 + xx];
-            }
-        }
+        // Colors are stored at level 2: the cell's level-2 origin is its level-0 origin / 4.
+        CopyCellWindow(buf, CellOriginSampleX(cellX) >> 2, CellOriginSampleY(cellY) >> 2, lod,
+            (~0u << (lod + lod)) & 0x02A0u, true, static t => t.VclrData!);
     }
 
     /// <summary>
@@ -451,16 +504,26 @@ public sealed class BtdFile : IDisposable
     /// </summary>
     public void GetCellTextureSet(byte[] buf, int cellX, int cellY)
     {
-        var x = cellX - CellMinX;
-        var y = cellY - CellMinY;
+        // A quadrant is 64 level-0 samples: the cell's SW quadrant is its origin sample >> 6 (entry Q pairs with
+        // samples [64Q, 64Q + 64), FO76-BTD-ORIGIN survey m4b).
+        var quadrantX = CellOriginSampleX(cellX) >> 6;
+        var quadrantY = CellOriginSampleY(cellY) >> 6;
         for (var q = 0; q < 4; q++)
         {
-            // (uint)y as above — the int/uint mix would otherwise sign-extend through the multiply.
-            var offs = ((((uint)y << 1) | (uint)(q >> 1)) * (NCellsX << 1) + ((x << 1) | (q & 1))) << 3;
             var t = q << 4;
+            var ltexEntry = QuadrantEntryOffset(_ltexMapOffs, quadrantX + (q & 1), quadrantY + (q >> 1));
+            if (ltexEntry < 0)
+            {
+                // A quadrant past the map has no entry: all 16 bytes "none" (no land texture, no ground
+                // cover), the default-texture byte included. BMT's choice until the game's ground-cover and
+                // t27 edge reads are made: FO76-BTD-ORIGIN read owed 1.
+                buf.AsSpan(t, 16).Fill((byte)0xFF);
+                continue;
+            }
+
             for (var i = 0; i < 8; i++)
             {
-                var tmp = ReadU8(_ltexMapOffs + offs + i);
+                var tmp = ReadU8(ltexEntry + i);
                 if (tmp == 0 || tmp > LandTextureCount)
                 {
                     tmp = 0xFF;
@@ -483,10 +546,11 @@ public sealed class BtdFile : IDisposable
 
             buf[t + 6] = 0xFF;
             buf[t + 7] = 0xFF;
+            var gcvrEntry = QuadrantEntryOffset(_gcvrMapOffs, quadrantX + (q & 1), quadrantY + (q >> 1));
             var g = (q << 4) + 8;
             for (var i = 0; i < 8; i++)
             {
-                var tmp = GroundCoverCount > 0 ? ReadU8(_gcvrMapOffs + offs + i) : (byte)0xFF;
+                var tmp = GroundCoverCount > 0 ? ReadU8(gcvrEntry + i) : (byte)0xFF;
                 if (tmp >= GroundCoverCount)
                 {
                     tmp = 0xFF;
@@ -497,7 +561,10 @@ public sealed class BtdFile : IDisposable
         }
     }
 
-    /// <summary>Sets the number of decompressed 8x8-cell tiles kept resident (default 2).</summary>
+    /// <summary>
+    ///     Sets the number of decompressed tiles (8 x 8 file blocks each) kept resident (default 4: a cell
+    ///     window may span 2 x 2 tiles).
+    /// </summary>
     public void SetTileCacheSize(int n)
     {
         var prevSize = _tileCache.Count;
@@ -517,12 +584,127 @@ public sealed class BtdFile : IDisposable
         // _tileCacheMap entries still reference the same TileData objects, which are preserved.
     }
 
+    // ---- cell windows in sample space ----------------------------------------
+
+    /// <summary>
+    ///     The address of quadrant entry (<paramref name="qx" />, <paramref name="qy" />) of a 2N x 2N quadrant map
+    ///     (8 bytes an entry, row-major south-to-north), or -1 when the quadrant lies past the map: "no entry".
+    ///     A caller never reads at -1.
+    /// </summary>
+    private long QuadrantEntryOffset(long mapOffs, int qx, int qy)
+    {
+        var mapWidth = (long)NCellsX << 1;
+        if (qx < 0 || qy < 0 || qx >= mapWidth || qy >= (long)NCellsY << 1)
+        {
+            return -1;
+        }
+
+        return mapOffs + (((long)qy * mapWidth + qx) << 3);
+    }
+
+    /// <summary>
+    ///     Splits one axis of a cell window into runs: element i sits at position
+    ///     origin + ((i &lt;&lt; up) &gt;&gt; down); a run is a maximal span of elements in one tile
+    ///     (tile = position &gt;&gt; tileShift) or all outside [0, limit) (tile -1). Positions are computed as
+    ///     long, so they grow with i and never wrap. At most 3 runs: a window spans under 128 level-0 samples
+    ///     (32 level-2), a tile 1,024 (256), so the in-file part lies in at most 2 tiles, and when it has
+    ///     outside runs on both sides it is the whole of [0, limit), under one tile wide: 1 tile.
+    /// </summary>
+    /// <returns>The number of runs written to <paramref name="runs" />.</returns>
+    private static int SplitAxis(Span<AxisRun> runs, int origin, int count, int up, int down, int tileShift,
+        int limit)
+    {
+        var used = 0;
+        for (var i = 0; i < count; i++)
+        {
+            var position = origin + ((long)(i << up) >> down);
+            var tile = position >= 0 && position < limit ? (int)(position >> tileShift) : -1;
+            if (used > 0 && runs[used - 1].Tile == tile)
+            {
+                var last = runs[used - 1];
+                runs[used - 1] = new AxisRun(last.First, last.Count + 1, tile);
+                continue;
+            }
+
+            runs[used++] = new AxisRun(i, 1, tile);
+        }
+
+        return used;
+    }
+
+    /// <summary>
+    ///     Copies one cell window of a tile plane into <paramref name="dst" />[(yc &lt;&lt; m) | xc], m = 7 - lod,
+    ///     N = 128 &gt;&gt; lod a side. Level-0 planes (height, LTEX word, ground cover): the origin is the cell's
+    ///     level-0 origin and element i sits i &lt;&lt; lod samples on. The color plane (<paramref name="colorPlane" />):
+    ///     the origin is the level-2 origin (level-0 / 4), element i sits i &lt;&lt; (lod - 2) on, or i &gt;&gt; (2 - lod)
+    ///     below level 2 (each level-2 color repeated). A position outside the file reads 0, written here, never read
+    ///     from a tile (the game's reader zero-fills a request there, FO76-CLIPMAP re/REPORT line 28).
+    ///     <para>
+    ///         Order: load one tile, copy its run, then load the next. The cache recycles a tile object: LoadTileAt
+    ///         reassigns a slot to a new key without clearing its arrays, so a run must be copied before the next
+    ///         LoadTileAt, whatever the cache size. <paramref name="plane" /> is called once per run, never per sample.
+    ///     </para>
+    /// </summary>
+    private void CopyCellWindow<T>(T[] dst, int originX, int originY, int lod, uint blockMask, bool colorPlane,
+        Func<TileData, T[]> plane) where T : unmanaged
+    {
+        var n = 128 >> lod;
+        var m = 7 - lod;
+        var up = colorPlane ? Math.Max(lod - 2, 0) : lod;
+        var down = colorPlane ? Math.Max(2 - lod, 0) : 0;
+        var tileShift = colorPlane ? TileShift - 2 : TileShift;
+        var tileMask = (1 << tileShift) - 1;
+        var limitX = colorPlane ? (int)(((long)_sampleLimitX + 3) >> 2) : _sampleLimitX;
+        var limitY = colorPlane ? (int)(((long)_sampleLimitY + 3) >> 2) : _sampleLimitY;
+
+        Span<AxisRun> xRuns = stackalloc AxisRun[MaxAxisRuns];
+        Span<AxisRun> yRuns = stackalloc AxisRun[MaxAxisRuns];
+        var xRunCount = SplitAxis(xRuns, originX, n, up, down, tileShift, limitX);
+        var yRunCount = SplitAxis(yRuns, originY, n, up, down, tileShift, limitY);
+        for (var ry = 0; ry < yRunCount; ry++)
+        {
+            var yRun = yRuns[ry];
+            for (var rx = 0; rx < xRunCount; rx++)
+            {
+                var xRun = xRuns[rx];
+                if (yRun.Tile < 0 || xRun.Tile < 0)
+                {
+                    for (var yc = yRun.First; yc < yRun.First + yRun.Count; yc++)
+                    {
+                        for (var xc = xRun.First; xc < xRun.First + xRun.Count; xc++)
+                        {
+                            dst[(yc << m) | xc] = default;
+                        }
+                    }
+
+                    continue;
+                }
+
+                var src = plane(LoadTileAt(xRun.Tile, yRun.Tile, blockMask));
+                for (var yc = yRun.First; yc < yRun.First + yRun.Count; yc++)
+                {
+                    var row = (int)((originY + ((long)(yc << up) >> down)) & tileMask) << tileShift;
+                    for (var xc = xRun.First; xc < xRun.First + xRun.Count; xc++)
+                    {
+                        dst[(yc << m) | xc] = src[row + (int)((originX + ((long)(xc << up) >> down)) & tileMask)];
+                    }
+                }
+            }
+        }
+    }
+
     // ---- tile loading ------------------------------------------------------
 
-    private TileData LoadTile(int cellX, int cellY, uint blockMask)
+    /// <summary>
+    ///     The tile (<paramref name="tileX" />, <paramref name="tileY" />) of the file: 8 x 8 file blocks starting at
+    ///     block (8 tileX, 8 tileY), level-0 samples 1,024 tileX.. on X. Loads the levels <paramref name="blockMask" />
+    ///     names that the cached tile does not hold yet.
+    /// </summary>
+    private TileData LoadTileAt(int tileX, int tileY, uint blockMask)
     {
-        var x0 = (uint)(cellX - CellMinX) & 0xFFF8u;
-        var y0 = (uint)(cellY - CellMinY) & 0xFFF8u;
+        // Block units, masked to 16 bits as the cache key and TileData.X0 / Y0 hold them.
+        var x0 = ((uint)tileX << 3) & 0xFFF8u;
+        var y0 = ((uint)tileY << 3) & 0xFFF8u;
         var cacheKey = (y0 << 16) | x0;
         if (!_tileCacheMap.TryGetValue(cacheKey, out var tileData))
         {
@@ -925,7 +1107,16 @@ public sealed class BtdFile : IDisposable
         return _source.ReadF32(offset);
     }
 
-    /// <summary>One decompressed 8x8-cell tile (1024x1024 height/ltex, 256x256 vertex color).</summary>
+    /// <summary>
+    ///     One run of a cell window along one axis (<see cref="SplitAxis" />): elements First..First + Count - 1,
+    ///     all in tile <c>Tile</c>, or all outside the file when Tile is -1.
+    /// </summary>
+    private readonly record struct AxisRun(int First, int Count, int Tile);
+
+    /// <summary>
+    ///     One decompressed tile of 8 x 8 file blocks (1024x1024 height/ltex, 256x256 vertex color); a cell window
+    ///     may span 2 x 2 tiles.
+    /// </summary>
     private sealed class TileData
     {
         public uint BlockMask;

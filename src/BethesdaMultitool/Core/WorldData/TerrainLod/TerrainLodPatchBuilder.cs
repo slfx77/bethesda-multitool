@@ -13,8 +13,10 @@ namespace BethesdaMultitool.Core.WorldData.TerrainLod;
 ///     <list type="number">
 ///         <item>
 ///             Heights (Read-3P, <c>BtdFile.GetCellHeightMap</c>): level l of a cell is level 0 every 2^l samples. A patch
-///             vertex (i, j) takes the global level-0 sample (x0 + i x 2^l, y0 + j x 2^l) from the BTD's SW corner, read
-///             RAW from its cell's <c>GetCellHeightMap</c> buffer at the patch's level, so the 129th row and column are
+///             vertex (i, j) takes the level-0 sample (x0 + i x 2^l, y0 + j x 2^l) of the cell frame, the cell-frame
+///             sample 128 (cell - CellMin) + local, which BtdFile maps to file sample res/2 + 128 cell + local (past
+///             the file the reader gives 0, as the game's reader fills a request there), read RAW from its cell's
+///             <c>GetCellHeightMap</c> buffer at the patch's level, so the 129th row and column are
 ///             the next cell's sample 0 (<c>GetCellHeightSample</c> returns a float height and cannot fill the raw
 ///             samples, review N2). A coordinate before the BTD takes sample 0; a coordinate at or past the BTD's east
 ///             or north edge (cells x 128) takes the last level-4 lattice sample, cells x 128 - 16, which every level
@@ -54,8 +56,11 @@ namespace BethesdaMultitool.Core.WorldData.TerrainLod;
 internal static class TerrainLodPatchBuilder
 {
     /// <summary>
-    ///     Decompressed 8 x 8-cell tiles the builder asks the reader to keep (FO76-TERRLOD 4.6): a level-4 patch of 16
-    ///     cells plus its 129th row and column straddles at most three tiles a side.
+    ///     Decompressed tiles (8 x 8 file blocks each) the builder asks the reader to keep (FO76-TERRLOD 4.6): a level-3
+    ///     patch (8 cells plus its 129th row and column, 9 cells a side) reaches at most three tiles a side, so each of
+    ///     its tiles decodes once. Under the game's cell origin (file sample res/2 + 128 cell) a level-4 patch (16 cells
+    ///     plus the 129th, 17 a side) can reach four tiles a side; its reads load only the uncompressed level-4 base, so
+    ///     a reload is a 64 x 64 copy from the mapped file (FO76-BTD-ORIGIN design 3.1).
     /// </summary>
     public const int TileCacheSize = 9;
 
@@ -139,7 +144,8 @@ internal static class TerrainLodPatchBuilder
     }
 
     /// <summary>
-    ///     The global level-0 sample coordinate (from the BTD's SW corner) of each of the 129 vertices along one axis:
+    ///     The cell-frame level-0 sample coordinate, 128 (cell - CellMin) + local (BtdFile maps it to file sample
+    ///     res/2 + 128 cell + local; past the file the reader gives 0), of each of the 129 vertices along one axis:
     ///     0 before the BTD, the last level-4 lattice sample (cells x 128 - 16, the same at every level) at or past its
     ///     far edge, the sample itself otherwise. Every value is a multiple of 2^l, and all of them lie in one contiguous
     ///     run of cells (a far-edge value lies in the last cell, as every real sample past it does).
