@@ -172,23 +172,74 @@ another reference file (the table in CLAUDE.md lists them).
   from the current DALC (absent means unused); statically, a decompile of that object's users. NewWeatherClear_i at
   12:00 (the Day band unblended, sun 220 from (0.187, -0.544, 0.818), plain Lambert, dimmer 1; Emulated, linear): under
   Fallout 4's rule a north wall (+Y) gets (0.166, 0.073, 0.289) with no sun and a south wall ambient (0.006, 0.324,
-  0.074), total (0.399, 0.717, 0.467), so the green would sit on sunlit south walls; BMT draws the north wall (0.000,
-  0.511, 0.049) and the south wall (0.671, 0.817, 0.972). BMT at HEAD, a known deviation: the GUI lights every Fallout
-  76 exterior with the climate default (WorldView3DControl.ResolveClimateDefaultWeather, the first WLST entry without a
+  0.074), total (0.399, 0.717, 0.467), so the green would sit on sunlit south walls; until `1b808f354` BMT drew the
+  north wall (0.000, 0.511, 0.049) and the south wall (0.671, 0.817, 0.972). BMT's GUI lights every Fallout 76
+  exterior with the climate default (WorldView3DControl.ResolveClimateDefaultWeather, the first WLST entry without a
   global; region weather runs only for Fallout 3 and New Vegas): APPALACHIA's CNAM 76Climate 0x0000727D lists one
-  weather, NewWeatherClear_i 0x004398AE, at the startup hour 12:00 drawn with its Day DALC cube unblended (Measured: X+
-  (97, 113, 130), X- (75, 93, 111), Y+ (5, 188, 65), Y- (93, 113, 132), Z+ (42, 52, 62), Z- (101, 133, 169)). Since
-  `ba5035b83` (2026-08-31) AuthoredSkyArchitecture.SelectDirectionalAmbientForUpload uploads the six faces for Skyrim
-  and Fallout 76, and SkyrimDirectionalAmbientTransform.TryCreate takes Skyrim alone, so AtmosphereLight in
-  terrain_textured.frag.hlsl and reference.frag.hlsl gives a Fallout 76 surface the face its normal points to, weighted
-  by the squared component: the game's rule under neither reading. ⚠ That Y+ face is the master's only strongly green
-  face among its 984 cubes (G > 1.5 max(R, B) and G > 60: the Day cube of 24 of the 123 weathers and all eight of
-  ATX_Weather_RainbowLightRain; Fallout4.esm has none), so sun-less north-facing surfaces turn green; the weather
-  choice, the band layout, the image space and the tone step are ruled out, and the other five faces lean blue. The flat
-  mean (AtmosphereState.Resolve's ambient, which AtmosphereConstants12.From uploads as AmbientColor, the value
-  water_fo4.frag.hlsl adds under FO76_WATER_OPTICS) carries the same face. A Fallout 76 command-line capture shows none
-  of it: WorldAtmosphereCaptureContext refuses --hour for every game but Fallout 3, New Vegas and Fallout 4, and without
-  it the capture binds neutral lighting constants (BethesdaViewerFrameConstants12).
+  weather, NewWeatherClear_i 0x004398AE, at the startup hour 12:00 with its Day band unblended (Measured, its DALC
+  cube: X+ (97, 113, 130), X- (75, 93, 111), Y+ (5, 188, 65), Y- (93, 113, 132), Z+ (42, 52, 62), Z- (101, 133, 169)).
+  ⚠ That Y+ face is the master's only strongly green face among its 984 cubes (G > 1.5 max(R, B) and G > 60: the Day
+  cube of 24 of the 123 weathers and all eight of ATX_Weather_RainbowLightRain; Fallout4.esm has none); the other five
+  faces lean blue. From `ba5035b83` (2026-08-31) to `1b808f354`
+  AuthoredSkyArchitecture.SelectDirectionalAmbientForUpload uploaded the six faces for Skyrim and Fallout 76 and
+  SkyrimDirectionalAmbientTransform.TryCreate took Skyrim alone, so AtmosphereLight in terrain_textured.frag.hlsl and
+  reference.frag.hlsl gave a Fallout 76 surface the face its normal points to, weighted by the squared component (the
+  game's rule under neither reading), and sun-less north-facing surfaces turned green; the weather choice, the band
+  layout, the image space and the tone step were ruled out; the flat mean (AtmosphereState.Resolve's ambient, which
+  AtmosphereConstants12.From uploads as AmbientColor, the value water_fo4.frag.hlsl adds under FO76_WATER_OPTICS)
+  carried the same face. ⛔ Since `1b808f354` BMT lights a Fallout 76 exterior whose weather has NAM0 colors (all 123 of
+  the master's) from neither the DALC cube nor its mean, unless FALLOUT_VIEWER_AUTHORED_SKY=1 (below):
+  Fallout76ExteriorAmbient evaluates the sky light's no-Enlighten-data state (next topic), the dome alone, in closed
+  form. A weather without NAM0 colors (plugins only) gets no sky term and no rows (AppliesTo is false) and is lit by
+  the flat mean of its DALC cube where it has one, no longer by its six faces; in a transition where one side alone
+  has NAM0 colors the term is formed from sky colors lerped with the other side's placeholder palette. Ambient
+  (linear, relative to BMT's sun) = 0.6 x 1.2 / 0.85 x K x sum lin(C_i) (alpha_i + beta_i n.z) over Horizon, Sky-Lower
+  and Sky-Upper (NAM0 rows 8, 7, 0; lin = (byte / 255)^2.2), with alpha (0.0437, 0.6563, 0.2989) and beta (-0.0006,
+  -0.4008, 0.4002) the sums of the dome's moments above and below the horizon (next topic;
+  Fallout76AuthoredAtmosphereRetailTests.DomeMomentsMatchTheRetailNif re-derives the four moment vectors from the
+  game's file within 0.001 under RUN_BUCKET_B=1) and no ground square. K = Sky Scale x float 11 / Sunlight Scale, each
+  float blended by weight over the hour's image spaces of the weather's own bands (current and outgoing weather; the
+  GUI's image-space list, a grade preview, does not change it), is the level relative to BMT's sun, which stays
+  Sunlight / 255; 1.2 / 0.85 is the composite's ratio, carried on the ambient. The term goes up through the mode-1
+  rows, Row0 to Row2 = (0, 0, s1 - s0, s0) with s0 and s1 the stored value at a wall and facing up (exact there;
+  between and below, the line through the two), and as AmbientColor = s0, which water adds; AtmosphereState.Resolve
+  alone sets that flat value at the default slot, and the 3D view (Fallout76SkyLightResolver, then
+  Fallout76ExteriorAmbient.Apply) applies the hour's scales. VALIDITY: a field is used when finite and not negative
+  and a weight when finite and positive (a weight of 0 or below is skipped silently, a nonfinite one sets Invalid); a
+  missing field takes the engine's default slot (Sunlight 1, Sky 0.15, float 11 2: Measured; their use for a missing
+  field Inferred) and an invalid one the same with Invalid; a contribution that names no IMGS, or an IMGS without
+  these floats, takes all three defaults with NoImageSpace; no contribution gives the defaults (NoImageSpace); a
+  blended Sunlight Scale of 0 gives the defaults with ZeroSunlight (no ratio to BMT's sun exists, so the valid fields
+  are dropped); K is formed in float as (Sky Scale x float 11) / Sunlight Scale, so a product that alone overflows
+  gives the defaults with Invalid even where the quotient would be finite (no retail record comes near it); a zero Sky
+  Scale or float 11 stays zero; nothing is clamped. The 3D view logs one `[FO76SkyLight]` line whenever the
+  contributing (weather, band, IMGS) records, the image-space dictionary (by reference) or the fallback flags change.
+  The new rows and flat value are never NaN or infinite; that promise covers no other atmosphere field. ⚠
+  MiscEnvironmentHandler reads Fallout 76 IMGS floats 6, 7 and 11 into ImageSpaceRecord.Fallout76SkyLighting through a
+  Fallout 76 ENAM arm ahead of the Skyrim / Fallout 4 packed arm, from 32 bytes on (float 11 from 48; the master's
+  ENAM are 48, 52 and 68 bytes), so the 143 IMGS with a 68-byte ENAM no longer yield a Fallout 4 ModernHdr (cinematic
+  and tint still come from CNAM and TNAM). Without an ENAM the first FNAM, GNAM or HNAM of the record supplies floats
+  6 and 7 (Inferred from the schema's shared prefix; the game's loader and its order are unread; an HNAM still yields
+  its ModernHdr too), and float 11 takes the default 2 (the reader would take byte 44 of one at 48 bytes or more; the
+  schema gives FNAM and GNAM 44 bytes, HNAM 36): invisible in the 96 FNAM slots (12 FX weathers whose sky is black in
+  those bands), and K doubled against an authored 1.0 in FXNukeWeather's 8 HNAM and DefaultWeather's 6 GNAM slots.
+  FALLOUT_VIEWER_AUTHORED_SKY=1 uploads the cube's six faces and withholds the rows (a diagnostic, not the old look);
+  0 equals unset for Fallout 76; no setting restores the old look. APPROXIMATIONS: no Enlighten light (where the game
+  has data it lights terrain from its lightmap instead of the sky term; BMT draws none); the dome seen from its origin
+  (the Sky node's placement is unread); the composite's floor not carried (it is in exposed units, and the exposure is
+  unread); one factor for terrain and objects (the game gives objects plain EnvSH, so BMT's objects get 0.6 of it);
+  ambient and sun added in stored units, not in linear light. Predicted for NewWeatherClear_i at 12:00, not game
+  parity: up-facing ambient to sun 0.1253 (luminance, linear), the low end of the next topic's Emulated terrain range
+  with the composite, 0.125 to 0.135. A Fallout 76 command-line capture shows none of it:
+  WorldAtmosphereCaptureContext refuses --hour for every game but Fallout 3, New Vegas and Fallout 4, and without it
+  the capture binds neutral lighting constants (BethesdaViewerFrameConstants12). ⚠ Its Resolve calls
+  AtmosphereState.ResolveWeatherTransition and never Fallout76ExteriorAmbient.Apply: admitting --hour for Fallout 76
+  must add the resolver and Apply there, or the capture would show the default-slot flat value and no rows. ⚠ No test
+  runs the upload (AtmosphereConstants12.From and the world view's block compile only in the Windows build; the tests
+  stop at SelectDirectionalAmbientRowsForUpload): rows that do not reach the GPU leave every normal on the flat s0, so
+  down-facing surfaces read the wall value, while north walls look the same either way. Capture telemetry's
+  directionalAmbientUploaded reads false for Fallout 76 although the rows are uploaded (it reads
+  SelectDirectionalAmbientForUpload alone), and its resolvedAmbientMeanColor is s0.
 - **Fallout 76 sky light** (2026-11-13; Fallout 76's dumped running image at its preferred base 0x140000000, its shader
   package, SeventySix.esm and meshes\sky\atmosphere.nif; two reads, each verified independently, the second partly on a
   decompilation REA wrote of a reduced copy of the image, used as a lead and checked against the bytes; where they
@@ -277,12 +328,11 @@ another reference file (the table in CLAUDE.md lists them).
   0.0814); the dome against ground draw order (both z = w, the ground pushed second); the ground's texture; t7; 115
   stores to light + 0x16C in the image, none in the Sky code but the Sun constructor's, unclassified. One read settles
   the placement: the per-frame writer of the Sky node's translate (a caller of NiAVObject::Update on [0x145D79530] or
-  Sky + 0x30 outside Sky::Init), or one daytime frame's DFPrePass#802 cb2[5..7]. BMT at HEAD draws no sky cube and
-  computes no sky projection, and uses no Fallout 76 image-space scale: GpuTonemapSettings.ForGame gives Fallout 76
-  GammaAcesDefaults (no ModernFamily) unless FALLOUT_VIEWER_MODERN_IMAGESPACE is set, so
-  WorldView3DControl.ResolveTonemapSettings returns before the IMGS step, and MiscEnvironmentHandler admits an IMGS ENAM
-  only at 56 bytes or more, so the 326 of 52 bytes and the 30 of 48 are dropped and the 143 of 68 are read in Fallout
-  4's packed layout (Sunlight and Sky Scale at floats 5 and 6, where the game takes 6 and 7).
+  Sky + 0x30 outside Sky::Init), or one daytime frame's DFPrePass#802 cb2[5..7]. BMT draws no sky cube and no Enlighten
+  data, and its Fallout 76 grade still takes no image space by default (GpuTonemapSettings.ForGame gives
+  GammaAcesDefaults unless FALLOUT_VIEWER_MODERN_IMAGESPACE is set); since `1b808f354` Fallout76ExteriorAmbient
+  evaluates this topic's no-Enlighten-data state, the dome alone, in closed form from IMGS floats 6, 7 and 11 (the
+  previous topic says how).
 - **Fallout 4 precombined geometry** (`f97edbbcd`; docs/formats/fallout4-precombined-geometry-20261029.md; Fallout4.exe
   1.10.155, verified). A REFR its cell's XCRI lists draws no 3D (not an ACHR or item base); each mesh key draws
   PreCombined\<cell>_<key>_OC.NIF (a cell a DLC plugin defines names its plugin's folder), whose Data Size 0 shapes take
