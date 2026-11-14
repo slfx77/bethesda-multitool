@@ -49,7 +49,11 @@ internal static class MobileMapPngExport
         var markers = new List<MapMarkerDrawItem>();
         MapMarkerDrawPlan.Build(document, viewport, visible, categories, false, markers, cancellationToken);
         using var canvas = new MagickImage(MobileMapVectorPainter.Color(MapViewOptions.WorldMap.BackgroundColor),
-            (uint)width, (uint)height) { Density = new Density(96), ColorSpace = ColorSpace.sRGB };
+            (uint)width, (uint)height)
+        {
+            Density = new Density(96),
+            ColorSpace = ColorSpace.sRGB
+        };
         canvas.Progress += (_, progress) => progress.Cancel = cancellationToken.IsCancellationRequested;
         var labels = new MobileMapLabelPainter();
         try

@@ -1,3 +1,4 @@
+using System.Globalization;
 using BethesdaMultitool.Core.Games;
 
 namespace BethesdaMultitool.Core.WorldData.Detail;
@@ -11,38 +12,51 @@ namespace BethesdaMultitool.Core.WorldData.Detail;
 ///         (<see cref="DetailSource.Default" />, from <see cref="ViewerDetailPresets.Settings(DetailPreset)" />). A row
 ///         that does not apply to the game keeps Faithful's value (<c>new ViewerDetailSettings()</c>'s) whatever the
 ///         preset, with <see cref="ResolvedDetailValue{T}.Applies" /> false. <see cref="ResolvedDetailValue{T}.GameRead" />
-///         comes from <see cref="ViewerDetailPresetTable.Current" /> per row and never depends on the preset. Merged
-///         models has no environment override, so for it only layers 2 and 3 exist; a later row passes its environment
-///         layer first.
+///         comes from <see cref="ViewerDetailPresetTable.Current" /> per row (for Draw distance, from
+///         <see cref="GameDetailValues" /> at Faithful's value) and never depends on the preset. No row has an
+///         environment override yet, so only layers 2 and 3 exist; a later step (Trees) may pass its environment layer
+///         first.
+///     </para>
+///     <para>
+///         The View rows (Draw distance, LOD distance, Cell LODs; design PERF-P3A 4.6) apply only under
+///         <see cref="DetailView.Perspective" /> (<see cref="ViewRowsApply" />). The two signatures without a view pass
+///         <see cref="DetailView.Unset" />, so for their callers the View rows never apply and no list, log line or
+///         receipt changes with them.
 ///     </para>
 /// </summary>
 internal static class ViewerDetailResolver
 {
-    /// <summary>Resolves every row for one game.</summary>
+    /// <summary>
+    ///     Resolves every row for one game with no view named (<see cref="DetailView.Unset" />): the View rows do not
+    ///     apply.
+    /// </summary>
     /// <param name="settings">The saved settings (<see cref="ViewerDetailSettingsStore.Current" />); ignored unless
     ///     <paramref name="mode" /> is <see cref="DetailMode.Saved" />.</param>
     /// <param name="mode">Which settings to start from.</param>
     /// <param name="game">The game being drawn.</param>
     /// <param name="environment">
-    ///     Reads an environment variable (production: <c>EnvironmentVariables.Get</c>; tests: a dictionary). No row of
-    ///     this step has a developer override, so nothing is read yet; the clutter fade and tree detail overrides read it
-    ///     when their rows are added.
+    ///     Reads an environment variable (production: <c>EnvironmentVariables.Get</c>; tests: a dictionary). No row has
+    ///     a developer override, so nothing is read: a later step (Trees) may read it; no row reads it yet.
     /// </param>
     /// <returns>The resolved values.</returns>
     /// <exception cref="ArgumentOutOfRangeException">
     ///     <paramref name="mode" /> is not a member of <see cref="DetailMode" />, or the settings' preset is not a member
     ///     of <see cref="DetailPreset" />.
     /// </exception>
+    /// <exception cref="ArgumentException">
+    ///     A View row's value is not one its row takes (<see cref="DetailRowSpec" />).
+    /// </exception>
     internal static ResolvedViewerDetail Resolve(
         ViewerDetailSettings settings, DetailMode mode, BethesdaGame game, Func<string, string?> environment)
     {
-        return Resolve(settings, mode, game, environment, ViewerDetailPresetTable.Current);
+        return Resolve(settings, mode, game, environment, DetailView.Unset, ViewerDetailPresetTable.Current);
     }
 
     /// <summary>
     ///     As <see cref="Resolve(ViewerDetailSettings, DetailMode, BethesdaGame, Func{string, string?})" />, with every
     ///     preset value, Faithful's included, and every <see cref="ResolvedDetailValue{T}.GameRead" /> from
     ///     <paramref name="table" />: the test seam, so a test of the layers does not depend on the owner's values.
+    ///     No view is named (<see cref="DetailView.Unset" />): the View rows do not apply.
     /// </summary>
     /// <param name="settings">The saved settings; ignored unless <paramref name="mode" /> is <see cref="DetailMode.Saved" />.</param>
     /// <param name="mode">Which settings to start from.</param>
@@ -54,9 +68,70 @@ internal static class ViewerDetailResolver
     ///     <paramref name="mode" /> is not a member of <see cref="DetailMode" />, or the settings' preset is not a member
     ///     of <see cref="DetailPreset" />.
     /// </exception>
+    /// <exception cref="ArgumentException">
+    ///     A View row's value is not one its row takes (<see cref="DetailRowSpec" />).
+    /// </exception>
     internal static ResolvedViewerDetail Resolve(
         ViewerDetailSettings settings, DetailMode mode, BethesdaGame game, Func<string, string?> environment,
         ViewerDetailPresetTable table)
+    {
+        return Resolve(settings, mode, game, environment, DetailView.Unset, table);
+    }
+
+    /// <summary>
+    ///     As <see cref="Resolve(ViewerDetailSettings, DetailMode, BethesdaGame, Func{string, string?})" />, for the
+    ///     frame <paramref name="view" /> names (design PERF-P3A 4.6): the View rows apply under
+    ///     <see cref="DetailView.Perspective" /> in Morrowind to Starfield.
+    /// </summary>
+    /// <param name="settings">
+    ///     The saved settings; ignored unless <paramref name="mode" /> is <see cref="DetailMode.Saved" />.
+    /// </param>
+    /// <param name="mode">Which settings to start from.</param>
+    /// <param name="game">The game being drawn.</param>
+    /// <param name="environment">Reads an environment variable.</param>
+    /// <param name="view">The kind of frame the values are resolved for.</param>
+    /// <returns>The resolved values.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">
+    ///     <paramref name="mode" /> is not a member of <see cref="DetailMode" />, <paramref name="view" /> is not a
+    ///     member of <see cref="DetailView" />, or the settings' preset is not a member of <see cref="DetailPreset" />.
+    /// </exception>
+    /// <exception cref="ArgumentException">
+    ///     A View row's value is not one its row takes (<see cref="DetailRowSpec" />).
+    /// </exception>
+    internal static ResolvedViewerDetail Resolve(
+        ViewerDetailSettings settings, DetailMode mode, BethesdaGame game, Func<string, string?> environment,
+        DetailView view)
+    {
+        return Resolve(settings, mode, game, environment, view, ViewerDetailPresetTable.Current);
+    }
+
+    /// <summary>
+    ///     The one body of every Resolve: as
+    ///     <see cref="Resolve(ViewerDetailSettings, DetailMode, BethesdaGame, Func{string, string?}, DetailView)" />,
+    ///     with every preset value and every <see cref="ResolvedDetailValue{T}.GameRead" /> of Merged models from
+    ///     <paramref name="table" />.
+    /// </summary>
+    /// <param name="settings">
+    ///     The saved settings; ignored unless <paramref name="mode" /> is <see cref="DetailMode.Saved" />.
+    /// </param>
+    /// <param name="mode">Which settings to start from.</param>
+    /// <param name="game">The game being drawn.</param>
+    /// <param name="environment">Reads an environment variable.</param>
+    /// <param name="view">The kind of frame the values are resolved for.</param>
+    /// <param name="table">The preset table (production: <see cref="ViewerDetailPresetTable.Current" />).</param>
+    /// <returns>The resolved values.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">
+    ///     <paramref name="mode" /> is not a member of <see cref="DetailMode" />, <paramref name="view" /> is not a
+    ///     member of <see cref="DetailView" />, or the settings' preset is not a member of <see cref="DetailPreset" />,
+    ///     checked in that order.
+    /// </exception>
+    /// <exception cref="ArgumentException">
+    ///     A View row's value is not one its row takes (<see cref="DetailRowSpec" />), checked after the preset and for
+    ///     every view.
+    /// </exception>
+    internal static ResolvedViewerDetail Resolve(
+        ViewerDetailSettings settings, DetailMode mode, BethesdaGame game, Func<string, string?> environment,
+        DetailView view, ViewerDetailPresetTable table)
     {
         ArgumentNullException.ThrowIfNull(settings);
         ArgumentNullException.ThrowIfNull(environment);
@@ -70,7 +145,27 @@ internal static class ViewerDetailResolver
             DetailMode.Quality => ViewerDetailPresets.Settings(DetailPreset.Quality, table),
             _ => throw new ArgumentOutOfRangeException(nameof(mode), mode, "Unknown detail mode.")
         };
+        if (!Enum.IsDefined(view))
+        {
+            throw new ArgumentOutOfRangeException(nameof(view), view, "Unknown detail view.");
+        }
+
         var preset = ViewerDetailPresets.Settings(input.Preset, table);
+        // A programming error, not a file's: the store, the table and Settings(preset) only make accepted values.
+        // Checked for every view, so a bad record fails before any caller names a view.
+        if (!DetailRowSpec.DrawDistance.Accepts(input.DrawDistance))
+        {
+            throw new ArgumentException(
+                NotAcceptedMessage(ViewerDetailPresets.DrawDistanceRow, input.DrawDistance), nameof(settings));
+        }
+
+        if (!DetailRowSpec.LodDistance.Accepts(input.LodDistance))
+        {
+            throw new ArgumentException(
+                NotAcceptedMessage(ViewerDetailPresets.LodDistanceRow, input.LodDistance), nameof(settings));
+        }
+
+        var viewRowsApply = ViewRowsApply(game, view);
 
         return new ResolvedViewerDetail
         {
@@ -80,8 +175,33 @@ internal static class ViewerDetailResolver
             // GameRead comes from the table per row and never from the preset.
             MergedModels = Layer(MergedModelsApplies(game), table.MergedModelsGameRead, faithful.MergedModels,
                 (ChangedLayer(input.MergedModels, preset.MergedModels), DetailSource.Saved),
-                (PresetLayer(preset.MergedModels), DetailSource.Default))
+                (PresetLayer(preset.MergedModels), DetailSource.Default)),
+            // The View rows' GameRead: Faithful's Draw distance read in the game's executable (Fallout 4 only); LOD
+            // distance's Game value is ours (16 cells) and Cell LODs draws no game's far models, so both are false.
+            DrawDistance = Layer(viewRowsApply, DrawDistanceGameRead(game, faithful.DrawDistance),
+                faithful.DrawDistance,
+                (ChangedLayer(input.DrawDistance, preset.DrawDistance), DetailSource.Saved),
+                (PresetLayer(preset.DrawDistance), DetailSource.Default)),
+            LodDistance = Layer(viewRowsApply, false, faithful.LodDistance,
+                (ChangedLayer(input.LodDistance, preset.LodDistance), DetailSource.Saved),
+                (PresetLayer(preset.LodDistance), DetailSource.Default)),
+            CellLods = Layer(viewRowsApply && GameDetailValues.DrawsGameFarModels(game), false, faithful.CellLods,
+                (ChangedLayer(input.CellLods, preset.CellLods), DetailSource.Saved),
+                (PresetLayer(preset.CellLods), DetailSource.Default))
         };
+    }
+
+    /// <summary>
+    ///     Whether Draw distance and LOD distance apply (design PERF-P3A 4.6): Morrowind to Starfield
+    ///     (<see cref="BethesdaGame" /> members 1 to 8), under <see cref="DetailView.Perspective" />. Never for
+    ///     <see cref="BethesdaGame.Unknown" />, a classic game, an unnamed view or an orthographic capture.
+    /// </summary>
+    /// <param name="game">The game.</param>
+    /// <param name="view">The kind of frame.</param>
+    /// <returns>True for a perspective frame of Morrowind to Starfield.</returns>
+    internal static bool ViewRowsApply(BethesdaGame game, DetailView view)
+    {
+        return view == DetailView.Perspective && game is >= BethesdaGame.Morrowind and <= BethesdaGame.Starfield;
     }
 
     /// <summary>
@@ -94,6 +214,24 @@ internal static class ViewerDetailResolver
     internal static bool MergedModelsApplies(BethesdaGame game)
     {
         return game == BethesdaGame.Fallout4;
+    }
+
+    /// <summary>
+    ///     Draw distance's GameRead: Faithful's value is the game's Low or best file value and that value's use is read
+    ///     in the game's executable (<see cref="GameValueLabel.Read" />: Fallout 4 only). Independent of the preset.
+    /// </summary>
+    private static bool DrawDistanceGameRead(BethesdaGame game, DetailValue faithfulValue)
+    {
+        // GameDetailValues.DrawDistance takes GameLow or GameBest only, so the kind is checked first.
+        return faithfulValue.Kind is DetailValueKind.GameLow or DetailValueKind.GameBest &&
+               GameDetailValues.DrawDistance(game, faithfulValue.Kind) is { Label: GameValueLabel.Read };
+    }
+
+    /// <summary>The message of a View row value its row does not take, naming the row and the value.</summary>
+    private static string NotAcceptedMessage(string row, DetailValue value)
+    {
+        return $"The {row} value {value.Kind} " +
+               $"({value.Number.ToString("0.##", CultureInfo.InvariantCulture)} cells) is not one the row takes.";
     }
 
     /// <summary>The changed-row layer: the saved value where it differs from the active preset's value, else no value.</summary>

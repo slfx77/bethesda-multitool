@@ -115,7 +115,7 @@ internal static class MobileWorldMapCommandSupport
     }
 
     /// <summary>Plans every terrain selection and viewport before publishing each complete PNG atomically.</summary>
-    private static IReadOnlyList<ArenaMapRenderer.RenderedLayer> Write(MapDocument document, WorldEntry entry,
+    private static List<ArenaMapRenderer.RenderedLayer> Write(MapDocument document, WorldEntry entry,
         bool diagnostics, int? scale, string outputDir, bool shadowkey, CancellationToken token)
     {
         var viewport = CreateViewport(entry.DefaultFrame ?? document.Bounds, scale, shadowkey);
@@ -123,9 +123,19 @@ internal static class MobileWorldMapCommandSupport
         var terrain = shadowkey
             ? document.Layers.Where(layer => layer.ExclusiveGroupId == ShadowkeyWorldMapBuilder.TerrainGroupId).ToArray()
             : [];
-        string?[] selected = diagnostics
-            ? new[] { ShadowkeyWorldMapBuilder.FloorLayerId, ShadowkeyWorldMapBuilder.SolidLayerId, ShadowkeyWorldMapBuilder.CeilingLayerId }
-            : shadowkey ? [terrain.Single(layer => defaults.Contains(layer.Id)).Id] : new string?[] { null };
+        string?[] selected;
+        if (diagnostics)
+        {
+            selected = [ShadowkeyWorldMapBuilder.FloorLayerId, ShadowkeyWorldMapBuilder.SolidLayerId, ShadowkeyWorldMapBuilder.CeilingLayerId];
+        }
+        else if (shadowkey)
+        {
+            selected = [terrain.Single(layer => defaults.Contains(layer.Id)).Id];
+        }
+        else
+        {
+            selected = [null];
+        }
         var plans = selected.Select(id =>
         {
             var visible = new HashSet<string>(defaults, StringComparer.Ordinal);

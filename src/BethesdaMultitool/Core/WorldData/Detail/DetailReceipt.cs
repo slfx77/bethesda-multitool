@@ -14,13 +14,14 @@ namespace BethesdaMultitool.Core.WorldData.Detail;
 ///         command line's <c>--detail</c> words), <c>detail.preset</c> (<c>faithful</c>, <c>performance</c>,
 ///         <c>quality</c>), <c>detail.changedRows</c> (the applying rows changed from the preset, by row name in row
 ///         order), then one field per row: <c>detail.mergedModels</c> with its <c>value</c>, its <c>source</c>
-///         (<c>preset</c> or <c>changed</c>; <c>environment</c> arrives with <c>DetailSource.Environment</c> in step P3),
-///         <c>applies</c> and <c>gameRead</c>; then what the host drew with (design PERF-SECTION 6, step P2):
+///         (<c>preset</c> or <c>changed</c>; a later step (Trees) may add <c>DetailSource.Environment</c> and its word
+///         <c>environment</c>), <c>applies</c> and <c>gameRead</c>; then what the host drew with
+///         (design PERF-SECTION 6, step P2):
 ///         <c>detail.renderDistanceUnits</c> (the 3D view's draw distance in game units), <c>memory.decodedCacheBytes</c>
 ///         (the reference mesh cache's decoded-mesh budget) and <c>memory.uploadRingBytes</c> (the upload ring's bytes
 ///         per frame), each null where the host has no such value or does not record it (the command line records none
-///         of the three in P2). <c>detail.showImposters</c>, the fourth field PERF-SECTION 6 gives P2, waits for
-///         <c>DetailSource.Environment</c> (step P3), since its source is the environment.
+///         of the three in P2). <c>detail.showImposters</c> (PERF-SECTION 6) is withdrawn with the Small clutter fade
+///         row (PERF-PRESETS2 4.4). The View rows' fields are appended in step P3b.
 ///     </para>
 /// </summary>
 internal static class DetailReceipt
@@ -136,7 +137,7 @@ internal static class DetailReceipt
     /// <summary>
     ///     A row's source word: <see cref="DetailSource.Default" /> (the active preset's value, or Faithful's where the
     ///     row does not apply) is <c>preset</c>; <see cref="DetailSource.Saved" /> (a row changed from the preset) is
-    ///     <c>changed</c>. Step P3 adds <c>DetailSource.Environment</c> as <c>environment</c>.
+    ///     <c>changed</c>. A later step (Trees) may add <c>DetailSource.Environment</c> as <c>environment</c>.
     /// </summary>
     /// <param name="source">The source.</param>
     /// <returns><c>preset</c> or <c>changed</c>.</returns>

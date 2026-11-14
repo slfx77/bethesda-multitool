@@ -9,9 +9,30 @@ namespace BethesdaMultitool.Tests.Core.WorldData.Detail;
 ///     written from the design (Fallout 4 only; default on, the game's bUseCombinedObjects; saved off wins only in
 ///     <see cref="DetailMode.Saved" />), never read back from the code under test. Step P2 (design PERF-PRESETS 2 and
 ///     8): the preset as each applying row's baseline, Faithful's value where a row does not apply, and the preset modes.
+///     Step P3a (design PERF-P3A 4.6 and 7.1): the View rows, which the two signatures without a view never apply
+///     (T31), and the values the resolver refuses (T30b).
 /// </summary>
 public sealed class ViewerDetailResolverTests
 {
+    private const string DrawDistanceKey = "Viewer.Detail.DrawDistance";
+    private const string LodDistanceKey = "Viewer.Detail.LodDistance";
+    private const string CellLodsKey = "Viewer.Detail.CellLods";
+
+    /// <summary>P2's first-resolve line for Fallout 4, saved Faithful, nothing changed (T31).</summary>
+    private const string Fallout4FaithfulLine =
+        "[Performance] Fallout4: preset Faithful; rows changed: none; unlike the game: none; " +
+        "not read from the game yet: none";
+
+    /// <summary>P2's receipt line for Fallout 4, saved Faithful, nothing changed, no host value (T31).</summary>
+    private const string Fallout4FaithfulReceipt =
+        "detail.mode=saved; detail.preset=faithful; detail.changedRows=[]; " +
+        "detail.mergedModels={value=true, source=preset, applies=true, gameRead=true}; " +
+        "detail.renderDistanceUnits=null; memory.decodedCacheBytes=null; memory.uploadRingBytes=null";
+
+    private static readonly string[] _viewChangedRows = ["DrawDistance", "LodDistance", "CellLods"];
+    private static readonly string[] _viewDistanceChangedRows = ["DrawDistance", "LodDistance"];
+    private static readonly string[] _drawDistanceChangedRows = ["DrawDistance"];
+
     private static readonly Func<string, string?> NoEnvironment = static _ => null;
 
     /// <summary>The P2 tests' table (<see cref="ViewerDetailPresetsTests.TestTable" />): never the owner's values.</summary>
@@ -308,10 +329,14 @@ public sealed class ViewerDetailResolverTests
     [Fact]
     public void TableOverloads_ReadTheGivenTable()
     {
+        // Unlike Current in every column, the View columns included (design PERF-P3A 7.2).
         var other = new ViewerDetailPresetTable
         {
             MergedModels = (Faithful: false, Performance: false, Quality: true),
-            MergedModelsGameRead = false
+            MergedModelsGameRead = false,
+            DrawDistance = (Faithful: DetailValue.Low, Performance: DetailValue.Best, Quality: DetailValue.Low),
+            LodDistance = (Faithful: DetailValue.Never, Performance: DetailValue.Of(8f), Quality: DetailValue.Game),
+            CellLods = (Faithful: false, Performance: false, Quality: true)
         };
         var performanceOff = new ViewerDetailSettings { Preset = DetailPreset.Performance, MergedModels = false };
 
@@ -328,10 +353,191 @@ public sealed class ViewerDetailResolverTests
         Assert.NotNull(ViewerDetailPresets.UnlikeRenderWorldLine(fallout4, TestTable));
     }
 
+    /// <summary>
+    ///     T31 (design PERF-P3A 1.1 claim 1, 7.1): the two signatures without a view, the only ones the window and the
+    ///     command line call, never apply the View rows. Saved Faithful with every View row changed (40 cells, Never,
+    ///     off), for every game Morrowind to Starfield and every mode: Draw distance, LOD distance and Cell LODs keep
+    ///     Faithful's values (Best, Game, on) from the default with Applies and GameRead false, no row is listed as
+    ///     changed and there are no distances; through the table signature too. Fallout 4, saved, prints P2's
+    ///     first-resolve line and receipt line exactly. Catches the old signatures defaulting to Perspective (the lists
+    ///     would name DrawDistance and LodDistance), a View row listed without its Applies, and a receipt field added
+    ///     in step P3a.
+    /// </summary>
+    [Fact]
+    public void OldSignatures_NeverApplyTheViewRows()
+    {
+        var changed = EveryViewRowChanged();
+        Assert.Equal(
+            _viewChangedRows, ViewerDetailPresets.ChangedRows(changed));
+        BethesdaGame[] games =
+        [
+            BethesdaGame.Morrowind, BethesdaGame.Oblivion, BethesdaGame.Fallout3, BethesdaGame.FalloutNewVegas,
+            BethesdaGame.Skyrim, BethesdaGame.Fallout4, BethesdaGame.Fallout76, BethesdaGame.Starfield
+        ];
+        DetailMode[] modes = [DetailMode.Saved, DetailMode.Defaults, DetailMode.Performance, DetailMode.Quality];
+        foreach (var game in games)
+        {
+            foreach (var mode in modes)
+            {
+                foreach (var resolved in new[]
+                         {
+                             ViewerDetailResolver.Resolve(changed, mode, game, NoEnvironment),
+                             ViewerDetailResolver.Resolve(changed, mode, game, NoEnvironment,
+                                 ViewerDetailPresetTable.Current)
+                         })
+                {
+                    Assert.Equal(
+                        new ResolvedDetailValue<DetailValue>(DetailValue.Best, DetailSource.Default, false, false),
+                        resolved.DrawDistance);
+                    Assert.Equal(
+                        new ResolvedDetailValue<DetailValue>(DetailValue.Game, DetailSource.Default, false, false),
+                        resolved.LodDistance);
+                    Assert.Equal(new ResolvedDetailValue<bool>(true, DetailSource.Default, false, false),
+                        resolved.CellLods);
+                    Assert.Empty(ViewerDetailPresets.ChangedRows(resolved));
+                    Assert.Null(DetailDistances.For(resolved, 4096f));
+                }
+            }
+        }
+
+        var fallout4 = ViewerDetailResolver.Resolve(changed, DetailMode.Saved, BethesdaGame.Fallout4, NoEnvironment);
+        Assert.Equal(Fallout4FaithfulLine, ViewerDetailPresets.FirstResolveLine(fallout4));
+        Assert.Equal(Fallout4FaithfulReceipt, DetailReceipt.Line(fallout4, null, null, null));
+    }
+
+    /// <summary>
+    ///     T31: the same settings through the view overload. Perspective on Fallout 4 lists DrawDistance and
+    ///     LodDistance as changed (Cell LODs applies to no game in step P3a); Orthographic lists nothing; a view
+    ///     outside the enum is refused, naming the view. Catches a view overload that ignores its view (the T31 lists
+    ///     above would then be empty for the wrong reason), Cell LODs applying, and an unknown view read as Unset.
+    /// </summary>
+    [Fact]
+    public void ViewOverload_AppliesTheViewRowsUnderPerspectiveOnly()
+    {
+        var changed = EveryViewRowChanged();
+
+        Assert.Equal(
+            _viewDistanceChangedRows,
+            ViewerDetailPresets.ChangedRows(ViewerDetailResolver.Resolve(
+                changed, DetailMode.Saved, BethesdaGame.Fallout4, NoEnvironment, DetailView.Perspective)));
+        Assert.Empty(ViewerDetailPresets.ChangedRows(ViewerDetailResolver.Resolve(
+            changed, DetailMode.Saved, BethesdaGame.Fallout4, NoEnvironment, DetailView.Orthographic)));
+        var refused = Assert.Throws<ArgumentOutOfRangeException>(() => ViewerDetailResolver.Resolve(
+            changed, DetailMode.Saved, BethesdaGame.Fallout4, NoEnvironment, (DetailView)9));
+        Assert.Equal("view", refused.ParamName);
+    }
+
+    /// <summary>
+    ///     T31: a valid hand-written file with the three View keys (40, never, off) reads, with no warning, as the
+    ///     settings above, and the signature without a view still prints P2's first-resolve line and receipt line for
+    ///     Fallout 4. Catches a valid hand-written value that warns, and a parse whose record differs from the one the
+    ///     card would save (it would be a changed row against itself).
+    /// </summary>
+    [Fact]
+    public void HandWrittenViewKeys_ResolveAsP2()
+    {
+        var warnings = new List<string>();
+        var parsed = ViewerDetailSettingsStore.Parse(
+            new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                [DrawDistanceKey] = "40",
+                [LodDistanceKey] = "never",
+                [CellLodsKey] = "off"
+            },
+            warnings.Add);
+
+        Assert.Equal(EveryViewRowChanged(), parsed);
+        Assert.Empty(warnings);
+        var resolved = ViewerDetailResolver.Resolve(parsed, DetailMode.Saved, BethesdaGame.Fallout4, NoEnvironment);
+        Assert.Equal(Fallout4FaithfulLine, ViewerDetailPresets.FirstResolveLine(resolved));
+        Assert.Equal(Fallout4FaithfulReceipt, DetailReceipt.Line(resolved, null, null, null));
+    }
+
+    /// <summary>
+    ///     T30b (design PERF-P3A 4.6 rules 2 and 3): a View row value its row does not take is refused with an
+    ///     ArgumentException, through the view overload and the old four-argument signature: Draw distance Unset (the
+    ///     default of the value type), a Draw distance below 4 cells, and a LOD distance of Low. The Low Draw distance
+    ///     the first record would be mistaken for resolves as a changed row. A record wrong twice (an unknown preset
+    ///     and an Unset Draw distance) gives the preset's ArgumentOutOfRangeException, and an unknown mode is reported
+    ///     before an unknown view. Catches an Unset value read as Low (a missed initializer silently becoming
+    ///     Performance's), a check made only under Perspective, and a check order that makes one bad record fail two
+    ///     ways.
+    /// </summary>
+    [Fact]
+    public void ViewRowValuesTheRowDoesNotTake_AreRefused()
+    {
+        Assert.Throws<ArgumentException>(() => ViewerDetailResolver.Resolve(
+            new ViewerDetailSettings { DrawDistance = default }, DetailMode.Saved, BethesdaGame.Fallout4, NoEnvironment,
+            DetailView.Perspective));
+        Assert.Throws<ArgumentException>(() => ViewerDetailResolver.Resolve(
+            new ViewerDetailSettings { DrawDistance = default }, DetailMode.Saved, BethesdaGame.Fallout4,
+            NoEnvironment));
+        Assert.Throws<ArgumentException>(() => ViewerDetailResolver.Resolve(
+            new ViewerDetailSettings { DrawDistance = DetailValue.Of(3.99f) }, DetailMode.Saved, BethesdaGame.Fallout4,
+            NoEnvironment, DetailView.Perspective));
+        Assert.Throws<ArgumentException>(() => ViewerDetailResolver.Resolve(
+            new ViewerDetailSettings { LodDistance = DetailValue.Low }, DetailMode.Saved, BethesdaGame.Fallout4,
+            NoEnvironment, DetailView.Perspective));
+
+        var low = ViewerDetailResolver.Resolve(
+            new ViewerDetailSettings { DrawDistance = DetailValue.Low }, DetailMode.Saved, BethesdaGame.Fallout4,
+            NoEnvironment, DetailView.Perspective);
+        Assert.Equal(
+            new ResolvedDetailValue<DetailValue>(DetailValue.Low, DetailSource.Saved, true, true), low.DrawDistance);
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => ViewerDetailResolver.Resolve(
+            new ViewerDetailSettings { Preset = (DetailPreset)99, DrawDistance = default }, DetailMode.Saved,
+            BethesdaGame.Fallout4, NoEnvironment, DetailView.Perspective));
+        var mode = Assert.Throws<ArgumentOutOfRangeException>(() => ViewerDetailResolver.Resolve(
+            new ViewerDetailSettings(), (DetailMode)99, BethesdaGame.Fallout4, NoEnvironment, (DetailView)9));
+        Assert.Equal("mode", mode.ParamName);
+    }
+
+    /// <summary>
+    ///     T25, the resolver's half (design PERF-P3A 7.1): saved Faithful with Draw distance 40 cells on Fallout 76,
+    ///     Perspective, is (40 cells, Saved, applying, not read: the Fallout 76 value is Inferred); the settings and
+    ///     the resolved values both list DrawDistance, and the store writes "40". 61.03516 cells (Best's 250,000 units
+    ///     at 4,096 units a cell) is held as 61.04 and is still a changed row under Faithful. Catches a GameRead taken
+    ///     from the Fallout 76 value (Inferred, not Read), and a changed test that compares units instead of values.
+    /// </summary>
+    [Fact]
+    public void NumberBetweenLowAndBest_IsAChangedRow()
+    {
+        var settings = ViewerDetailPresets.Settings(DetailPreset.Faithful) with { DrawDistance = DetailValue.Of(40f) };
+        var resolved = ViewerDetailResolver.Resolve(
+            settings, DetailMode.Saved, BethesdaGame.Fallout76, NoEnvironment, DetailView.Perspective);
+
+        Assert.Equal(
+            new ResolvedDetailValue<DetailValue>(DetailValue.Of(40f), DetailSource.Saved, true, false),
+            resolved.DrawDistance);
+        Assert.Equal(_drawDistanceChangedRows, ViewerDetailPresets.ChangedRows(settings));
+        Assert.Equal(_drawDistanceChangedRows, ViewerDetailPresets.ChangedRows(resolved));
+        Assert.Equal(
+            new KeyValuePair<string, string?>(DrawDistanceKey, "40"), ViewerDetailSettingsStore.Encode(settings)[2]);
+
+        var nearBest = settings with { DrawDistance = DetailValue.Of(61.03516f) };
+        Assert.Equal(61.04f, nearBest.DrawDistance.Number);
+        Assert.Equal(_drawDistanceChangedRows, ViewerDetailPresets.ChangedRows(nearBest));
+    }
+
     /// <summary>A preset's settings with no row changed, from the mechanism tests' table.</summary>
     private static ViewerDetailSettings Preset(DetailPreset preset)
     {
         return ViewerDetailPresets.Settings(preset, TestTable);
+    }
+
+    /// <summary>
+    ///     Saved Faithful (the production table's) with every View row changed: Draw distance 40 cells, LOD distance
+    ///     Never, Cell LODs off (T31).
+    /// </summary>
+    private static ViewerDetailSettings EveryViewRowChanged()
+    {
+        return ViewerDetailPresets.Settings(DetailPreset.Faithful) with
+        {
+            DrawDistance = DetailValue.Of(40f),
+            LodDistance = DetailValue.Never,
+            CellLods = false
+        };
     }
 
     /// <summary>Resolves against the mechanism tests' table, so the owner's values never move these expectations.</summary>

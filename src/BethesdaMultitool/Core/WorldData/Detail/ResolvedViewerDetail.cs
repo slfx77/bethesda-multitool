@@ -54,4 +54,20 @@ internal sealed record ResolvedViewerDetail
     ///     only). Its Faithful value is the game's (bUseCombinedObjects, FO4-PRECOMBINE H5).
     /// </summary>
     public required ResolvedDetailValue<bool> MergedModels { get; init; }
+
+    /// <summary>
+    ///     Draw distance (design PERF-P3A 4.6): the chosen value (a game word or cells). Applies in Morrowind to
+    ///     Starfield under a perspective view (<see cref="ViewerDetailResolver.ViewRowsApply" />); game units come from
+    ///     <see cref="DetailDistances.For" />.
+    /// </summary>
+    public required ResolvedDetailValue<DetailValue> DrawDistance { get; init; }
+
+    /// <summary>LOD distance: the chosen value, as <see cref="DrawDistance" />.</summary>
+    public required ResolvedDetailValue<DetailValue> LodDistance { get; init; }
+
+    /// <summary>
+    ///     Cell LODs: applies where <see cref="GameDetailValues.DrawsGameFarModels" /> (no game in step P3a) under a
+    ///     perspective view.
+    /// </summary>
+    public required ResolvedDetailValue<bool> CellLods { get; init; }
 }

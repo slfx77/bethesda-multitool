@@ -16,6 +16,10 @@ namespace BethesdaMultitool.Tests.CLI;
 public sealed class MobileWorldMapCommandTests : IDisposable
 {
     private const string Alpha = "shadowkey/zone/alpha";
+    private static readonly string[] _expectedDiagnosticPngNames =
+        ["shadowkey_zone_alpha_ceiling.png", "shadowkey_zone_alpha_floor.png", "shadowkey_zone_alpha_solid.png"];
+    private static readonly string[] _expectedFallbackPngNames = ["shadowkey_zone_alpha_floor.png"];
+    private static readonly string[] _expectedTravelsPngNames = ["travels_dungeon_2_layout.png"];
     private readonly string _work = Directory.CreateTempSubdirectory("bmt-mobile-map-cli-").FullName;
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
@@ -63,7 +67,7 @@ public sealed class MobileWorldMapCommandTests : IDisposable
         using var install = ShadowkeyInstall();
         var (exitCode, text) = await Export(install.Root, Alpha, "--colors", "diagnostic");
         Assert.Equal(0, exitCode);
-        Assert.Equal(new[] { "shadowkey_zone_alpha_ceiling.png", "shadowkey_zone_alpha_floor.png", "shadowkey_zone_alpha_solid.png" }, PngNames());
+        Assert.Equal(_expectedDiagnosticPngNames, PngNames());
         foreach (var label in new[] { ShadowkeyWorldMapBuilder.FloorLabel, ShadowkeyWorldMapBuilder.SolidLabel, ShadowkeyWorldMapBuilder.CeilingLabel })
         {
             Assert.Contains(label, text, StringComparison.Ordinal);
@@ -86,7 +90,7 @@ public sealed class MobileWorldMapCommandTests : IDisposable
         Assert.Equal(0, exitCode);
         Assert.Contains("no floor plan:", text, StringComparison.Ordinal);
         Assert.Contains("alpha.ztx", text, StringComparison.Ordinal);
-        Assert.Equal(new[] { "shadowkey_zone_alpha_floor.png" }, PngNames());
+        Assert.Equal(_expectedFallbackPngNames, PngNames());
         Assert.Equal((80, 72), Dimensions(Path.Combine(_work, PngNames()[0])));
     }
 
@@ -102,7 +106,7 @@ public sealed class MobileWorldMapCommandTests : IDisposable
         var (exitCode, text) = await Export(install.Root, "travels/dungeon/2");
         Assert.Equal(0, exitCode);
         Assert.Contains("no generated interiors", text, StringComparison.Ordinal);
-        Assert.Equal(new[] { "travels_dungeon_2_layout.png" }, PngNames());
+        Assert.Equal(_expectedTravelsPngNames, PngNames());
         // Map 2 has a 35-cell footprint plus the GUI's four-cell padding on each side.
         Assert.Equal((204, 204), Dimensions(Path.Combine(_work, PngNames()[0])));
         AssertReleased(jar ? install.Root : Path.Combine(install.Root, dawnstar ? "datfiles.lmp" : "geomin.dat"));
@@ -210,7 +214,7 @@ public sealed class MobileWorldMapCommandTests : IDisposable
         byte[] old = [8, 7, 6];
         await File.WriteAllBytesAsync(destination, old, Token);
         using var canceled = new CancellationTokenSource();
-        canceled.Cancel();
+        await canceled.CancelAsync();
         Assert.Throws<OperationCanceledException>(() => MobileWorldMapCommandSupport.Export(install.Root,
             "travels/dungeon/2", null, "textures", null, _work, canceled.Token));
         Assert.Equal(old, await File.ReadAllBytesAsync(destination, Token));
@@ -229,9 +233,15 @@ public sealed class MobileWorldMapCommandTests : IDisposable
     }
 
     /// <summary>Uses the established fixtures for each supported game and install container.</summary>
-    private static TravelsWorldTestData.Install TravelsInstall(bool dawnstar, bool jar) => dawnstar
-        ? jar ? TravelsWorldTestData.DawnstarJar() : TravelsWorldTestData.DawnstarDirectory()
-        : jar ? TravelsWorldTestData.StormholdJar() : TravelsWorldTestData.StormholdDirectory();
+    private static TravelsWorldTestData.Install TravelsInstall(bool dawnstar, bool jar)
+    {
+        if (dawnstar)
+        {
+            return jar ? TravelsWorldTestData.DawnstarJar() : TravelsWorldTestData.DawnstarDirectory();
+        }
+
+        return jar ? TravelsWorldTestData.StormholdJar() : TravelsWorldTestData.StormholdDirectory();
+    }
 
     /// <summary>Invokes the actual classic command action with the selected exact entry.</summary>
     private Task<(int ExitCode, string Output)> Export(string input, string entry, params string[] options) =>

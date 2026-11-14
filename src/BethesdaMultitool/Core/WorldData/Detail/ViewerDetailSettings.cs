@@ -28,4 +28,23 @@ internal sealed record ViewerDetailSettings
     ///     <see cref="ViewerDetailSettingsStore.MergedModelsKey" />.
     /// </summary>
     public bool MergedModels { get; init; } = ViewerDetailPresetTable.Current.MergedModels.Faithful;
+
+    /// <summary>
+    ///     Draw distance (design PERF-P3A 4.4): how far away models load in the game, as a game word (the game's Low or
+    ///     best preset file) or a number of cells. The default is Faithful's value. Persisted as
+    ///     <see cref="ViewerDetailSettingsStore.DrawDistanceKey" />.
+    /// </summary>
+    public DetailValue DrawDistance { get; init; } = ViewerDetailPresetTable.Current.DrawDistance.Faithful;
+
+    /// <summary>
+    ///     LOD distance: where stand-ins begin; nearer, every model is full. The default is Faithful's value. Persisted
+    ///     as <see cref="ViewerDetailSettingsStore.LodDistanceKey" />.
+    /// </summary>
+    public DetailValue LodDistance { get; init; } = ViewerDetailPresetTable.Current.LodDistance.Faithful;
+
+    /// <summary>
+    ///     Cell LODs: whether the game's far models for whole cells draw (no game in step P3a). The default is
+    ///     Faithful's value. Persisted as <see cref="ViewerDetailSettingsStore.CellLodsKey" />.
+    /// </summary>
+    public bool CellLods { get; init; } = ViewerDetailPresetTable.Current.CellLods.Faithful;
 }

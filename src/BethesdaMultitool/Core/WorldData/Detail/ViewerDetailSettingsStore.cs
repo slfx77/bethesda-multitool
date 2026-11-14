@@ -1,3 +1,4 @@
+using System.Globalization;
 using BethesdaMultitool.Core.Diagnostics;
 using Slfx77.Multitool.Core.Settings;
 
@@ -16,6 +17,13 @@ namespace BethesdaMultitool.Core.WorldData.Detail;
 ///         the keys whose stored value changes; a preset pick (<see cref="SelectPresetAsync" />) writes every key. Every
 ///         write goes through <see cref="WorkflowSettingsStore.Set" />, one key at a time, which keeps the keys other
 ///         parts of the app own.
+///     </para>
+///     <para>
+///         Keys, in the order they are written (only appended): <see cref="PresetKey" />,
+///         <see cref="MergedModelsKey" />, then the View rows of design PERF-P3A 6.1, <see cref="DrawDistanceKey" />,
+///         <see cref="LodDistanceKey" /> and <see cref="CellLodsKey" />. Words are compared exactly
+///         (<see cref="StringComparison.Ordinal" />, no trimming); a number of cells is read with
+///         <see cref="NumberStyles.AllowDecimalPoint" /> in the invariant culture and written with up to two decimals.
 ///     </para>
 ///     <para>
 ///         The load and the writes run off the calling thread, one after another in the order they were asked for (the
@@ -42,6 +50,25 @@ internal sealed class ViewerDetailSettingsStore
     /// </summary>
     internal const string MergedModelsKey = "Viewer.Detail.MergedModels";
 
+    /// <summary>
+    ///     The Draw distance key (design PERF-P3A 6.1). Stored value: <c>low</c>, <c>best</c>, or a number of cells
+    ///     from 4 to 200 with up to two decimals (<c>40</c>, <c>22.5</c>), where it differs from the active preset's
+    ///     value; absent means the preset's value.
+    /// </summary>
+    internal const string DrawDistanceKey = "Viewer.Detail.DrawDistance";
+
+    /// <summary>
+    ///     The LOD distance key. Stored value: <c>game</c>, <c>never</c>, or a number of cells from 4 to 200 with up to
+    ///     two decimals, where it differs from the active preset's value; absent means the preset's value.
+    /// </summary>
+    internal const string LodDistanceKey = "Viewer.Detail.LodDistance";
+
+    /// <summary>
+    ///     The Cell LODs key. Stored value: <c>on</c> or <c>off</c> where it differs from the active preset's value;
+    ///     absent means the preset's value.
+    /// </summary>
+    internal const string CellLodsKey = "Viewer.Detail.CellLods";
+
     /// <summary>The file name beside the application's <c>preferences.json</c>, as Explore > Assets builds it.</summary>
     internal const string WorkflowFileName = "workflows.json";
 
@@ -51,6 +78,11 @@ internal sealed class ViewerDetailSettingsStore
     private const string FaithfulValue = "faithful";
     private const string PerformanceValue = "performance";
     private const string QualityValue = "quality";
+    private const string LowValue = "low";
+    private const string BestValue = "best";
+    private const string GameValue = "game";
+    private const string NeverValue = "never";
+    private const string CellsFormat = "0.##";
     private const int LoggedValueLength = 40;
 
     private readonly Lock _gate = new();
@@ -189,12 +221,26 @@ internal sealed class ViewerDetailSettingsStore
     /// <exception cref="ArgumentOutOfRangeException">
     ///     The settings' <see cref="ViewerDetailSettings.Preset" /> is not a member of <see cref="DetailPreset" />.
     /// </exception>
+    /// <exception cref="ArgumentException">
+    ///     The settings' Draw distance or LOD distance is not a value its row takes (<see cref="DetailRowSpec" />,
+    ///     Unset included); checked here, so a bad save never enters the write chain.
+    /// </exception>
     internal Task<bool> SaveAsync(ViewerDetailSettings settings)
     {
         ArgumentNullException.ThrowIfNull(settings);
         if (!Enum.IsDefined(settings.Preset))
         {
             throw new ArgumentOutOfRangeException(nameof(settings), settings.Preset, "Unknown detail preset.");
+        }
+
+        if (!DetailRowSpec.DrawDistance.Accepts(settings.DrawDistance))
+        {
+            throw new ArgumentException(NotAcceptedMessage(settings.DrawDistance), nameof(settings));
+        }
+
+        if (!DetailRowSpec.LodDistance.Accepts(settings.LodDistance))
+        {
+            throw new ArgumentException(NotAcceptedMessage(settings.LodDistance), nameof(settings));
         }
 
         return Enqueue(settings, writeEveryKey: false);
@@ -221,6 +267,9 @@ internal sealed class ViewerDetailSettingsStore
     /// </summary>
     /// <param name="settings">The settings.</param>
     /// <returns>One entry per persisted key.</returns>
+    /// <exception cref="ArgumentException">
+    ///     A distance row's value is not one its row takes (Unset included).
+    /// </exception>
     internal static IReadOnlyList<KeyValuePair<string, string?>> Encode(ViewerDetailSettings settings)
     {
         return Encode(settings, ViewerDetailPresetTable.Current);
@@ -230,16 +279,27 @@ internal sealed class ViewerDetailSettingsStore
     /// <param name="settings">The settings.</param>
     /// <param name="table">The preset table (production: <see cref="ViewerDetailPresetTable.Current" />).</param>
     /// <returns>One entry per persisted key.</returns>
+    /// <exception cref="ArgumentException">
+    ///     A distance row's value is not one its row takes (Unset included).
+    /// </exception>
     internal static IReadOnlyList<KeyValuePair<string, string?>> Encode(
         ViewerDetailSettings settings, ViewerDetailPresetTable table)
     {
         ArgumentNullException.ThrowIfNull(settings);
         ArgumentNullException.ThrowIfNull(table);
         var preset = ViewerDetailPresets.Settings(settings.Preset, table);
+        // The View rows' keys come after MergedModelsKey, so a write that fails at an earlier key leaves them
+        // unattempted (design PERF-P3A 6.2).
         return
         [
             new KeyValuePair<string, string?>(PresetKey, EncodePreset(settings.Preset)),
-            new KeyValuePair<string, string?>(MergedModelsKey, EncodeToggle(settings.MergedModels, preset.MergedModels))
+            new KeyValuePair<string, string?>(MergedModelsKey,
+                EncodeToggle(settings.MergedModels, preset.MergedModels)),
+            new KeyValuePair<string, string?>(DrawDistanceKey,
+                EncodeValue(settings.DrawDistance, preset.DrawDistance, DetailRowSpec.DrawDistance)),
+            new KeyValuePair<string, string?>(LodDistanceKey,
+                EncodeValue(settings.LodDistance, preset.LodDistance, DetailRowSpec.LodDistance)),
+            new KeyValuePair<string, string?>(CellLodsKey, EncodeToggle(settings.CellLods, preset.CellLods))
         ];
     }
 
@@ -247,7 +307,8 @@ internal sealed class ViewerDetailSettingsStore
     ///     Reads the settings from a workflow snapshot with <see cref="ViewerDetailPresetTable.Current" />: the preset key
     ///     first, then the stored row keys laid over that preset's values. An absent row key gives the preset's value; a
     ///     value the store does not know gives the preset's value (for the preset key: Faithful) and one line to
-    ///     <paramref name="warn" />. Keys this class does not own are ignored.
+    ///     <paramref name="warn" />; a distance row's number outside 4 to 200 cells gives the nearer end and one line.
+    ///     Keys this class does not own are ignored.
     /// </summary>
     /// <param name="values">The snapshot (<see cref="WorkflowSettingsStore.Load" />).</param>
     /// <param name="warn">Receives one line per unknown value.</param>
@@ -271,7 +332,10 @@ internal sealed class ViewerDetailSettingsStore
         var preset = ViewerDetailPresets.Settings(ParsePreset(values, warn), table);
         return preset with
         {
-            MergedModels = ParseToggle(values, MergedModelsKey, preset.MergedModels, warn)
+            MergedModels = ParseToggle(values, MergedModelsKey, preset.MergedModels, warn),
+            DrawDistance = ParseValue(values, DrawDistanceKey, preset.DrawDistance, DetailRowSpec.DrawDistance, warn),
+            LodDistance = ParseValue(values, LodDistanceKey, preset.LodDistance, DetailRowSpec.LodDistance, warn),
+            CellLods = ParseToggle(values, CellLodsKey, preset.CellLods, warn)
         };
     }
 
@@ -361,6 +425,136 @@ internal sealed class ViewerDetailSettingsStore
         var defaultText = defaultValue ? OnValue : OffValue;
         warn($"[Performance] {key} = '{Shown(stored)}' is not 'on' or 'off'; the default '{defaultText}' applies");
         return defaultValue;
+    }
+
+    /// <summary>
+    ///     A distance row's stored value (design PERF-P3A 4.7): null at the active preset's value, else its word
+    ///     (<c>low</c>, <c>best</c>, <c>game</c>, <c>never</c>) or its number of cells with up to two decimals in the
+    ///     invariant culture (<c>40</c>, <c>22.5</c>, <c>39.06</c>).
+    /// </summary>
+    /// <exception cref="ArgumentException">
+    ///     <paramref name="value" /> is not one <paramref name="spec" /> takes.
+    /// </exception>
+    private static string? EncodeValue(DetailValue value, DetailValue presetValue, DetailRowSpec spec)
+    {
+        if (!spec.Accepts(value))
+        {
+            throw new ArgumentException(NotAcceptedMessage(value), nameof(value));
+        }
+
+        return value == presetValue ? null : ValueText(value);
+    }
+
+    /// <summary>
+    ///     A distance row's value (design PERF-P3A 4.7): absent gives the default (the active preset's value); a word
+    ///     the row takes is read exactly (<see cref="StringComparison.Ordinal" />, no trimming) whichever is the
+    ///     default; a number is read with <see cref="NumberStyles.AllowDecimalPoint" /> in the invariant culture,
+    ///     rounded to two decimals and then, outside the row's range, put to its nearer end with one log line; anything
+    ///     else (a word the row does not take, another case, a space, a sign, an exponent, NaN, an infinity) gives the
+    ///     default and logs.
+    /// </summary>
+    private static DetailValue ParseValue(
+        IReadOnlyDictionary<string, string> values, string key, DetailValue defaultValue, DetailRowSpec spec,
+        Action<string> warn)
+    {
+        if (!values.TryGetValue(key, out var stored))
+        {
+            return defaultValue;
+        }
+
+        if (WordValue(stored) is { } word && spec.Kinds.Contains(word.Kind))
+        {
+            return word;
+        }
+
+        if (spec.Kinds.Contains(DetailValueKind.Number) &&
+            float.TryParse(stored, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var number) &&
+            float.IsFinite(number))
+        {
+            // Rounded first, then clamped: 200.004 is 200 and logs nothing.
+            var value = DetailValue.Of(number);
+            if (value.Number >= spec.MinCells && value.Number <= spec.MaxCells)
+            {
+                return value;
+            }
+
+            var clamped = DetailValue.Of(Math.Clamp(value.Number, spec.MinCells, spec.MaxCells));
+            warn($"[Performance] {key} = '{Shown(stored)}' is outside {Cells(spec.MinCells)} to " +
+                 $"{Cells(spec.MaxCells)} cells; {Cells(clamped.Number)} applies");
+            return clamped;
+        }
+
+        warn($"[Performance] {key} = '{Shown(stored)}' is not {Words(spec)} or a number of cells from " +
+             $"{Cells(spec.MinCells)} to {Cells(spec.MaxCells)}; the default '{ValueText(defaultValue)}' applies");
+        return defaultValue;
+    }
+
+    /// <summary>
+    ///     The value a stored word names, compared exactly (<see cref="StringComparison.Ordinal" />); null for any
+    ///     other text.
+    /// </summary>
+    private static DetailValue? WordValue(string stored)
+    {
+        if (string.Equals(stored, LowValue, StringComparison.Ordinal))
+        {
+            return DetailValue.Low;
+        }
+
+        if (string.Equals(stored, BestValue, StringComparison.Ordinal))
+        {
+            return DetailValue.Best;
+        }
+
+        if (string.Equals(stored, GameValue, StringComparison.Ordinal))
+        {
+            return DetailValue.Game;
+        }
+
+        if (string.Equals(stored, NeverValue, StringComparison.Ordinal))
+        {
+            return DetailValue.Never;
+        }
+
+        return null;
+    }
+
+    /// <summary>A distance value as stored: its word, or its number of cells as Cells writes it.</summary>
+    private static string ValueText(DetailValue value)
+    {
+        return value.Kind == DetailValueKind.Number ? Cells(value.Number) : KindWord(value.Kind);
+    }
+
+    /// <summary>The stored word of a kind other than <see cref="DetailValueKind.Number" />.</summary>
+    private static string KindWord(DetailValueKind kind)
+    {
+        return kind switch
+        {
+            DetailValueKind.GameLow => LowValue,
+            DetailValueKind.GameBest => BestValue,
+            DetailValueKind.Game => GameValue,
+            DetailValueKind.Never => NeverValue,
+            _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "This kind has no stored word.")
+        };
+    }
+
+    /// <summary>The row's words in <see cref="DetailRowSpec.Kinds" /> order, quoted: <c>'low', 'best'</c>.</summary>
+    private static string Words(DetailRowSpec spec)
+    {
+        return string.Join(", ", spec.Kinds
+            .Where(static kind => kind != DetailValueKind.Number)
+            .Select(static kind => "'" + KindWord(kind) + "'"));
+    }
+
+    /// <summary>A number of cells as the store writes and logs it: up to two decimals, invariant culture.</summary>
+    private static string Cells(float cells)
+    {
+        return cells.ToString(CellsFormat, CultureInfo.InvariantCulture);
+    }
+
+    /// <summary>The message of a distance value its row does not take (a programming error, never a file's).</summary>
+    private static string NotAcceptedMessage(DetailValue value)
+    {
+        return $"A distance row does not take the value {value.Kind} ({Cells(value.Number)} cells).";
     }
 
     /// <summary>
