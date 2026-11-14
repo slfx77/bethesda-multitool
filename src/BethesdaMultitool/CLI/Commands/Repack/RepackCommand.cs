@@ -9,6 +9,8 @@ namespace BethesdaMultitool.CLI.Commands.Repack;
 /// </summary>
 public static class RepackCommand
 {
+    /// <summary>Creates the repack command with handled validation and conversion failures returned to the caller.</summary>
+    /// <returns>The command with its existing arguments, phase options and asynchronous action.</returns>
     public static Command Create()
     {
         var command = new Command("repack", CliText.Get("Cli_RepackCommand_Create_command_Help"));
@@ -83,14 +85,28 @@ public static class RepackCommand
             var processEsp = parseResult.GetValue(espOpt);
             var verbose = parseResult.GetValue(verboseOpt);
 
-            await ExecuteAsync(source, output, processVideo, processMusic, processBsa, bsaFiles, processMenus,
+            return await ExecuteAsync(source, output, processVideo, processMusic, processBsa, bsaFiles, processMenus,
                 pcMenuDonor, processEsm, processEsp, verbose, cancellationToken);
         });
 
         return command;
     }
 
-    private static async Task ExecuteAsync(
+    /// <summary>Validates the source and reports the existing repacker result through the command exit code.</summary>
+    /// <param name="source">The source installation folder.</param>
+    /// <param name="output">The destination folder.</param>
+    /// <param name="processVideo">Whether to process video files.</param>
+    /// <param name="processMusic">Whether to process music files.</param>
+    /// <param name="processBsa">Whether to process BSA archives.</param>
+    /// <param name="bsaFiles">Optional selected archive filenames.</param>
+    /// <param name="processMenus">Whether to unpack interface menus.</param>
+    /// <param name="pcMenuDonor">Optional PC menu donor path.</param>
+    /// <param name="processEsm">Whether to process master plugins.</param>
+    /// <param name="processEsp">Whether to process additional plugins.</param>
+    /// <param name="verbose">Whether to print individual progress items.</param>
+    /// <param name="cancellationToken">The token forwarded to the existing repacker cancellation policy.</param>
+    /// <returns>Zero for a successful result; one for rejected input or an unsuccessful result.</returns>
+    private static async Task<int> ExecuteAsync(
         string source,
         string output,
         bool processVideo,
@@ -111,7 +127,7 @@ public static class RepackCommand
         if (!validation.IsValid)
         {
             AnsiConsole.MarkupLine("[red]Error:[/] {0}", validation.Message);
-            return;
+            return 1;
         }
 
         AnsiConsole.MarkupLine("[green]✓[/] {0}", validation.Message);
@@ -146,7 +162,7 @@ public static class RepackCommand
         };
 
         // Run conversion with progress
-        await AnsiConsole.Progress()
+        return await AnsiConsole.Progress()
             .AutoClear(false)
             .HideCompleted(false)
             .Columns(
@@ -212,7 +228,7 @@ public static class RepackCommand
                     AnsiConsole.MarkupLine("  ESP files processed:    {0}", result.EspFilesProcessed);
                     AnsiConsole.MarkupLine("  [bold green]Total:                  {0}[/]", result.TotalFilesProcessed);
                     AnsiConsole.MarkupLine("");
-                    AnsiConsole.MarkupLine("[green]Output folder:[/] {0}", output);
+                    AnsiConsole.MarkupLine("[green]Output folder:[/] {0}", Markup.Escape(output));
                 }
                 else
                 {
@@ -220,8 +236,10 @@ public static class RepackCommand
                     AnsiConsole.MarkupLine("[red]                    Conversion Failed                          [/]");
                     AnsiConsole.MarkupLine("[red]═══════════════════════════════════════════════════════════════[/]");
                     AnsiConsole.MarkupLine("");
-                    AnsiConsole.MarkupLine("[red]Error:[/] {0}", result.Error ?? "Unknown error");
+                    AnsiConsole.MarkupLine("[red]Error:[/] {0}", Markup.Escape(result.Error ?? "Unknown error"));
                 }
+
+                return result.Success ? 0 : 1;
             });
     }
 }
