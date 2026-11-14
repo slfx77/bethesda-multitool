@@ -1,4 +1,4 @@
-# TES Travels mobile games: Stormhold, Dawnstar, Oblivion mobile
+# TES Travels mobile games: Stormhold, Dawnstar, Shadowkey, Oblivion mobile
 
 Moved word for word from CLAUDE.md on 2026-11-11, so that it is read only when this area is worked on.
 A line starting with `#` was a comment in the command list there; each heading says where its
@@ -46,6 +46,41 @@ another reference file (the table in CLAUDE.md lists them).
 #   triggers, SSUR surfaces, SMSH meshes, SSPR sprites) and Oblivion PSP 87 (OPAK pack entries,
 #   keyed by a NAME hash so a cross-build diff over the seven dated betas compares like with like).
 ```
+
+## Shadowkey, Stormhold and Dawnstar: map PNG export
+
+```text
+classic map export <Shadowkey-application-folder> --world-entry shadowkey/zone/NAME -o <directory>
+classic map export <Shadowkey-application-folder> --world-entry shadowkey/zone/NAME --colors diagnostic -o <directory>
+classic map export <Stormhold-or-Dawnstar-JAR-or-folder> --world-entry travels/dungeons -o <directory>
+classic map export <Stormhold-or-Dawnstar-JAR-or-folder> --world-entry travels/dungeon/N --scale 8 -o <directory>
+```
+
+The entry must match the selected install's world catalog exactly. Shadowkey uses its Symbian application
+directory (`system/apps/6R51`). Travels accepts the game's JAR or extracted directory and uses one-based
+dungeon numbers. The command draws the existing GUI `MapDocument` in catalog framing: default terrain,
+shapes, paths, marker footprints, labels and grid. It keeps the document's coordinates, including raster
+orientation already set by its builder. A selected Travels dungeon frames that area of the world layout;
+this does not generate dungeon interiors.
+
+Shadowkey's default `--colors textures` selects its floor plan, or the same named diagnostic fallback
+used when floor-plan art is unavailable. `--colors diagnostic` writes three pictures: floor height,
+solid cells and ceiling height, each with the default overlays. Travels accepts `textures` for its
+existing colored layout. Other color modes, `--storey` and Arena-only options are refused.
+
+`--scale` is an integer from 1 through 32: pixels per Shadowkey tile or Travels cell. Omitted scales
+start at 8 and 4 respectively and shrink when needed to keep either side within 4,096 pixels, including
+32 pixels of framing margin. An explicit scale that exceeds this limit is refused. Each PNG is staged
+before publication; cancellation or failure preserves that file's existing destination. A later failure
+in a diagnostic batch may leave earlier complete PNGs in place. Printed results identify the map and
+terrain selection, including a missing-art fallback.
+
+This portable renderer uses the existing Magick.NET dependency. Labels use installed Segoe UI and
+Consolas on Windows, and DejaVu Sans and DejaVu Sans Mono on Linux; missing fonts cause an explicit
+failure. It does not change system font settings. Nearest-neighbor raster enlargement preserves source
+pixels. Reduced-raster filtering, glyph rasterization and antialiasing can differ from Win2D, so these
+outputs do not establish pixel-identical native rendering or original-game fidelity. Dynamic tile,
+marker, shape and view-raster sources are refused rather than silently omitted.
 
 ## Oblivion mobile: classic map info and classic map export
 

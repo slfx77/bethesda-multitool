@@ -2445,6 +2445,15 @@ public static class ClassicCommand
                         return;
                     }
 
+                    if (worldEntry.StartsWith("shadowkey/", StringComparison.Ordinal) ||
+                        worldEntry.StartsWith("travels/", StringComparison.Ordinal))
+                    {
+                        PrintLayers(MobileWorldMapCommandSupport.Export(parseResult.GetValue(inputArg)!, worldEntry,
+                            storey, colors, parseResult.GetValue(scaleOption), parseResult.GetValue(outputOption)!,
+                            cancellationToken));
+                        return;
+                    }
+
                     if (string.Equals(colors, OblivionPspTopViewCommandSupport.StoredColors, StringComparison.Ordinal))
                     {
                         throw new InvalidOperationException("--colors stored applies to an Oblivion PSP world entry only.");

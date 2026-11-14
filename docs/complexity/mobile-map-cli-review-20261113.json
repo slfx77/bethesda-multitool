@@ -1,0 +1,362 @@
+{
+  "date": "2026-11-13T19:48:16.448454",
+  "status": "PORTABLE_FAST_FOCUSED_AND_NAMED_ORIGINAL_CLI_PASSED",
+  "requirements": [
+    "M2.1",
+    "G-NATIVE-FIDELITY",
+    "G-CLASSIC-MAPS",
+    "M3.5",
+    "TB6"
+  ],
+  "baseHead": "02f827dd1b8f106c0f9984abc4e5be1e79ea8cfe",
+  "sharedRuntimePin": "b13c6335a8e93c3846513ded02633550a5d32b2b",
+  "inputs": {
+    "src/BethesdaMultitool/CLI/Commands/Classic/ClassicCommand.cs": "cfd13ec295bc307b36cf3cc42bb53a6864773999bf23f819e648ac1f4e9a7e9e",
+    "src/BethesdaMultitool/CLI/Commands/Classic/MobileWorldMapCommandSupport.cs": "040f12d08a023e95bc5954664228bada6192f0472ab8cd63d3d2509cfa87b9b4",
+    "src/BethesdaMultitool/Strings/en-US/Resources.resw": "d263c7a670744ca3997b6a398270427706e8163440a9fa5761bc26927298a2c2",
+    "docs/formats/reference/travels-mobile.md": "e1b60b6a3a06c02dcf0f6e6e283238fbefdccac4a7b0eb89212269d114903be5",
+    "tests/BethesdaMultitool.Tests/CLI/MobileWorldMapCommandTests.cs": "ee4368ed78639d17ff61df946ab94907731c9738645431d846803a60fd4077b5",
+    "tests/BethesdaMultitool.Tests/CLI/MobileMapPngExportTests.cs": "10a8a7153a63e0ee4efac687b4825456eebbeb4c8a59ee720608b0dba643c631",
+    "src/BethesdaMultitool/CLI/Rendering/Map/MobileMapPngExport.cs": "1cbead8c70e36ff1c92c8cd811928768d30ae29abc0dac916a0d7edee9539170",
+    "src/BethesdaMultitool/CLI/Rendering/Map/MobileMapRasterPainter.cs": "bcff8fe7c98dfac144e655dd0a90887d8903cbf4413b07f7d2bf49373fe863f2",
+    "src/BethesdaMultitool/CLI/Rendering/Map/MobileMapVectorPainter.cs": "1df7d06199c882173ff922663fac03a2bf382a4c7305e67134eba6323265e031",
+    "src/BethesdaMultitool/CLI/Rendering/Map/MobileMapLabelPainter.cs": "f1ed0f7373c68962d23a5119a625feae5ed9b416b3503fdfb242e23d113b1697",
+    "src/BethesdaMultitool/CLI/Rendering/Map/MobileMapGridPainter.cs": "8bbd0944e8e197f11bbd382539e426b04bf3999f53c4c25d006a9a34fbdf45a0"
+  },
+  "preserved": {
+    "tests/BethesdaMultitool.Tests/Core/Actors/Dialogue/ActorSpeechScenePreparationRetailTests.cs": "de41c0559d92f7d46c353ffc34700bfcb52bd572b50bb257b78daca9c1fee90a",
+    "tests/BethesdaMultitool.Tests/Core/Modeling/Scene/Battlespire/Bs6ExportLightRetailTests.cs": "3066787caaba5ede383914161da7d38fe7a546cfef1719d9f47a5689e22157c2",
+    "AGENTS.md": "24e5aacddaee82bc642ab0face7f1ce235b27c68e443050443745968314ff4ab"
+  },
+  "changes": "classic map export --world-entry reuses the existing Shadowkey and Stormhold/Dawnstar catalog/map documents for portable PNG output, including selected catalog framing and default overlays. Existing Daggerfall, Arena and Oblivion Mobile routes remain separate.",
+  "callableReview": [
+    {
+      "path": "CLI/Commands/Classic/MobileWorldMapCommandSupport.cs",
+      "members": [
+        "Export",
+        "ResolveEntry",
+        "Write",
+        "DefaultLayers",
+        "CreateViewport"
+      ],
+      "finding": "Validate input/game/options/exact catalog entry before rendering, retain source lease through publication and release in finally. Plan all requested terrain variants first. Default visible radio choice and independent overlays follow existing maps. Density is explicit per tile/cell, bounded 4096 edge with 16-pixel margins; excessive explicit scale refuses. Filenames derive from validated catalog identity. Each complete file publishes atomically; a later failure retains prior complete variants."
+    },
+    {
+      "path": "CLI/Rendering/Map/MobileMapPngExport.cs",
+      "members": [
+        "Write",
+        "Render",
+        "Dimension",
+        "Visibility",
+        "GridPosition"
+      ],
+      "finding": "Reject invalid dimensions, ambiguous/unknown explicit visibility and streamed sources before publishing. Use existing MapMarkerDrawPlan and native layer/grid ordering. Render before encoding and StagedStreamExport publication. All Magick resources are local and disposed; cancellation checks surround native work and map Magick cancellation back to OperationCanceledException."
+    },
+    {
+      "path": "CLI/Rendering/Map/MobileMapRasterPainter.cs",
+      "members": [
+        "Draw",
+        "Straighten"
+      ],
+      "finding": "Retain top-left source orientation, snap projected edges, clip before allocating enlargement buffers, normalize alpha only in private copies, preserve declared opaque/straight/premultiplied meaning. Reduction uses bounded native distortion viewport and ResetPage; neither oversize zoom allocation nor mutation of producer pixels."
+    },
+    {
+      "path": "CLI/Rendering/Map/MobileMapVectorPainter.cs",
+      "members": [
+        "Color",
+        "DrawShape",
+        "DrawMarker",
+        "Circle"
+      ],
+      "finding": "Preserve source category colors, screen-space stroke widths, footprint rotation and marker-plan admission. Two-point polylines require Line because ImageMagick Polyline requires at least three points; existing tests exposed and retain this case."
+    },
+    {
+      "path": "CLI/Rendering/Map/MobileMapLabelPainter.cs",
+      "members": [
+        "Marker",
+        "Grid",
+        "TextStyle",
+        "FindFont"
+      ],
+      "finding": "Explicit installed Segoe UI/Consolas on Windows or DejaVu equivalents on Linux, 96 DPI and native ten-pixel nominal label sizing. No font installation or process-wide configuration change. Actual literal-expression test must discriminate percent text from expansion. Native glyph/raster differences remain documented."
+    },
+    {
+      "path": "CLI/Rendering/Map/MobileMapGridPainter.cs",
+      "members": [
+        "Draw",
+        "Range"
+      ],
+      "finding": "Native coordinate transform, inverted numbering and strict zoom/fit thresholds; at most 401 grid lines per axis and 1024 examined labels."
+    },
+    {
+      "path": "CLI/Commands/Classic/ClassicCommand.cs",
+      "members": [
+        "CreateMapExportCommand"
+      ],
+      "finding": "Route explicit shadowkey/ or travels/ identities before Daggerfall fallback while retaining incompatible Arena option rejection. Three existing help resources and existing Travels documentation describe supported inputs and limits."
+    }
+  ],
+  "cost": "Uses existing source catalog/map loading. Rendering scales with materialized raster pixels, shape vertices and admitted markers; enlargement/private output surfaces are bounded by 4096x4096 (64 MiB RGBA per managed surface). Source decoding and the Q16 native canvas have their existing/additional memory costs and run under the serialized admission guard. No new cache, dependency, background worker or Shared API. Grid and marker-label work retain existing bounds. No benchmark or native performance improvement is claimed.",
+  "validation": {
+    "firstBuild": {
+      "result": {
+        "Finished": "2026-11-13T19:28:20.0749054-06:00",
+        "Seconds": 356.7551899,
+        "ExitCode": 1
+      },
+      "failure": "CS1061: RePage unavailable in Magick.NET15; corrected to ResetPage."
+    },
+    "secondBuild": {
+      "Seconds": 819.2787292,
+      "Finished": "2026-11-13T19:42:31.4931013-06:00",
+      "ExitCode": 0
+    },
+    "firstFocused": {
+      "result": {
+        "Finished": "2026-11-13T19:43:24.9925857-06:00",
+        "ExitCode": 2,
+        "Seconds": 19.2169481
+      },
+      "passed": 127,
+      "failed": 8,
+      "failure": "All eight hit Magick Polyline minimum-three-coordinate rejection on a valid two-point connection."
+    },
+    "correctedBuild": {
+      "run": {
+        "Finished": "2026-11-13T19:46:07.8153674-06:00",
+        "ExitCode": 0,
+        "Seconds": 110.163446
+      },
+      "head": "02f827dd1b8f106c0f9984abc4e5be1e79ea8cfe",
+      "pin": "b13c6335a8e93c3846513ded02633550a5d32b2b",
+      "changes": [],
+      "badDiagnostics": [],
+      "summary": [
+        "0 Warning(s)",
+        "0 Error(s)"
+      ],
+      "copies": [
+        {
+          "name": "BethesdaMultitool.dll",
+          "matches": true,
+          "sha256": "82a6aad68c03555e1aa0a19fdbd4e37609c50bdecb0bc71cb35c2dd0f0dc0920"
+        },
+        {
+          "name": "BethesdaMultitool.pdb",
+          "matches": true,
+          "sha256": "f6aa0fe75fe2a6e6cac701f7fc425806cc5afef06f9b291e2a076715c0866aed"
+        },
+        {
+          "name": "BethesdaMultitool.Tests.dll",
+          "matches": true,
+          "sha256": "ea3ea7a63029476d88746cf791b016955091a34f8aac6774e70b0396f511af88"
+        },
+        {
+          "name": "BethesdaMultitool.Tests.pdb",
+          "matches": true,
+          "sha256": "c63e43a5e9eadd144d051992eea1cf5c1ff28e648f4d1c2cf7f2948058ea50d6"
+        }
+      ]
+    },
+    "focused": {
+      "result": {
+        "Seconds": 11.061477,
+        "Finished": "2026-11-13T19:46:43.1602547-06:00",
+        "ExitCode": 0
+      },
+      "counts": {
+        "total": "135",
+        "executed": "135",
+        "passed": "135",
+        "failed": "0",
+        "error": "0",
+        "timeout": "0",
+        "aborted": "0",
+        "inconclusive": "0",
+        "passedButRunAborted": "0",
+        "notRunnable": "0",
+        "notExecuted": "0",
+        "disconnected": "0",
+        "warning": "0",
+        "completed": "0",
+        "inProgress": "0",
+        "pending": "0"
+      },
+      "classes": {
+        "BethesdaMultitool.Tests.Core.Worlds.Travels.TravelsWorldSourceTests": 11,
+        "BethesdaMultitool.Tests.Core.Worlds.Travels.TravelsWorldMapDocumentTests": 8,
+        "BethesdaMultitool.Tests.Core.Worlds.Shadowkey.ShadowkeyWorldMarkerLabelTests": 14,
+        "BethesdaMultitool.Tests.CLI.MobileMapPngExportTests": 28,
+        "BethesdaMultitool.Tests.Core.Worlds.Shadowkey.ShadowkeyWorldMapDocumentTests": 5,
+        "BethesdaMultitool.Tests.Core.Worlds.Shadowkey.ShadowkeyWorldFrameTests": 3,
+        "BethesdaMultitool.Tests.Core.Worlds.Shadowkey.ShadowkeyWorldSourceTests": 6,
+        "BethesdaMultitool.Tests.CLI.OblivionMobileMapCommandTests": 35,
+        "BethesdaMultitool.Tests.CLI.MobileWorldMapCommandTests": 25
+      }
+    },
+    "originalCli": {
+      "binarySha256": "82a6aad68c03555e1aa0a19fdbd4e37609c50bdecb0bc71cb35c2dd0f0dc0920",
+      "runs": [
+        {
+          "name": "stormhold-dungeons",
+          "args": [
+            "classic",
+            "map",
+            "export",
+            "C:/dev/Multitool/Media/The Elder Scrolls Travels - Stormhold (J2ME - Final)/The Elder Scrolls (2003)(Vir2L Studios)(v1.0.10).jar",
+            "--world-entry",
+            "travels/dungeons",
+            "-o",
+            "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\mobile-map-cli-20261113\\retail\\stormhold-dungeons"
+          ],
+          "expectedExit": 0,
+          "exit": 0,
+          "seconds": 2.303,
+          "images": [
+            {
+              "path": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\mobile-map-cli-20261113\\retail\\stormhold-dungeons\\travels_dungeons_layout.png",
+              "width": 1572,
+              "height": 1572,
+              "bytes": 137396,
+              "sha256": "b2129de9ee2fe5768ba0485d65f4c6437895bfa7448f89a1df7aa67b1dc25ba3"
+            }
+          ]
+        },
+        {
+          "name": "dawnstar-dungeons",
+          "args": [
+            "classic",
+            "map",
+            "export",
+            "C:/dev/Multitool/Media/The Elder Scrolls Travels - Dawnstar (J2ME - Final)/Dawnstar.jar",
+            "--world-entry",
+            "travels/dungeons",
+            "-o",
+            "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\mobile-map-cli-20261113\\retail\\dawnstar-dungeons"
+          ],
+          "expectedExit": 0,
+          "exit": 0,
+          "seconds": 1.224,
+          "images": [
+            {
+              "path": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\mobile-map-cli-20261113\\retail\\dawnstar-dungeons\\travels_dungeons_layout.png",
+              "width": 1572,
+              "height": 1572,
+              "bytes": 125983,
+              "sha256": "c646ba0ef733586f2c410e53600f919c724870b92249a35c7c5c36750d729b98"
+            }
+          ]
+        },
+        {
+          "name": "shadowkey-azra",
+          "args": [
+            "classic",
+            "map",
+            "export",
+            "C:/dev/Multitool/BethesdaMultitool/Sample/Builds/The Elder Scrolls Travels - Shadowkey (2004-10-27, N-Gage - Final)/The Elder Scrolls Travels - Shadowkey/system/apps/6r51",
+            "--world-entry",
+            "shadowkey/zone/azra",
+            "-o",
+            "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\mobile-map-cli-20261113\\retail\\shadowkey-azra"
+          ],
+          "expectedExit": 0,
+          "exit": 0,
+          "seconds": 13.93,
+          "images": [
+            {
+              "path": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\mobile-map-cli-20261113\\retail\\shadowkey-azra\\shadowkey_zone_azra_floorplan.png",
+              "width": 1141,
+              "height": 1141,
+              "bytes": 2539867,
+              "sha256": "eeb2dfe3f3d701965a0ef5a45f2ab0f2338b52c27ec6d0e7e20b45a18f1b11b1"
+            }
+          ]
+        },
+        {
+          "name": "shadowkey-azra-diagnostic",
+          "args": [
+            "classic",
+            "map",
+            "export",
+            "C:/dev/Multitool/BethesdaMultitool/Sample/Builds/The Elder Scrolls Travels - Shadowkey (2004-10-27, N-Gage - Final)/The Elder Scrolls Travels - Shadowkey/system/apps/6r51",
+            "--world-entry",
+            "shadowkey/zone/azra",
+            "-o",
+            "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\mobile-map-cli-20261113\\retail\\shadowkey-azra-diagnostic",
+            "--colors",
+            "diagnostic"
+          ],
+          "expectedExit": 0,
+          "exit": 0,
+          "seconds": 4.611,
+          "images": [
+            {
+              "path": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\mobile-map-cli-20261113\\retail\\shadowkey-azra-diagnostic\\shadowkey_zone_azra_ceiling.png",
+              "width": 1141,
+              "height": 1141,
+              "bytes": 60351,
+              "sha256": "9461a977370a32514378483b16d006b469c70988fad8ea975fb15680c2a85e4a"
+            },
+            {
+              "path": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\mobile-map-cli-20261113\\retail\\shadowkey-azra-diagnostic\\shadowkey_zone_azra_floor.png",
+              "width": 1141,
+              "height": 1141,
+              "bytes": 581525,
+              "sha256": "9058bc74664249f743408f23ee8a9b0a6caa7e214ead19924136aac19675badc"
+            },
+            {
+              "path": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\mobile-map-cli-20261113\\retail\\shadowkey-azra-diagnostic\\shadowkey_zone_azra_solid.png",
+              "width": 1141,
+              "height": 1141,
+              "bytes": 60547,
+              "sha256": "d71e8c85340971ec63feb49702bd0a1d85772fe8a19ecb151727f60a16b4f023"
+            }
+          ]
+        },
+        {
+          "name": "stormhold-north-slope",
+          "args": [
+            "classic",
+            "map",
+            "export",
+            "C:/dev/Multitool/Media/The Elder Scrolls Travels - Stormhold (J2ME - Final)/The Elder Scrolls (2003)(Vir2L Studios)(v1.0.10).jar",
+            "--world-entry",
+            "travels/dungeon/2",
+            "-o",
+            "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\mobile-map-cli-20261113\\retail\\stormhold-north-slope",
+            "--scale",
+            "8"
+          ],
+          "expectedExit": 0,
+          "exit": 0,
+          "seconds": 0.49,
+          "images": [
+            {
+              "path": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\mobile-map-cli-20261113\\retail\\stormhold-north-slope\\travels_dungeon_2_layout.png",
+              "width": 376,
+              "height": 376,
+              "bytes": 7129,
+              "sha256": "77bcb88d933025910ceca38f32603d46990b8658994b7309319c6b69caf32fd8"
+            }
+          ]
+        }
+      ]
+    },
+    "visualInspection": "All seven original output PNGs inspected directly: legible layout labels/connections, framed selected area, textured Shadowkey floor plan and distinct floor/solid/ceiling diagnostics with retained overlays. No game pixel-equivalence assertion."
+  },
+  "limits": [
+    "Travels output is area footprints, links and doorways; generated dungeon interiors remain unavailable.",
+    "Shadowkey floor-plan lighting is at zero view distance without fog; this does not establish 3D rendering or original-game fidelity.",
+    "ImageMagick reduction, glyph metrics and antialiasing can differ from Win2D.",
+    "Pre-cancel coverage is not active-render or active-publication cancellation acceptance.",
+    "Linux execution, current GUI lifecycle/picking/source replacement and full final platform/diagnostic qualification remain open.",
+    "No milestone closes from this named CLI slice."
+  ],
+  "references": [
+    "TestOutput/mobile-map-cli-20261113/inputs-r3.json",
+    "TestOutput/mobile-map-cli-20261113/build-r3/result.json",
+    "TestOutput/mobile-map-cli-20261113/focused-r2/tests.trx",
+    "TestOutput/mobile-map-cli-20261113/retail/results.json",
+    "TestOutput/mobile-20261111/MAPS-POST/export-20261113-1826/runs.tsv (prior three refusals)"
+  ]
+}
