@@ -401,13 +401,21 @@ render world <plugin> -w <world> --x X --y Y -o <new.png>  # The same capture pl
                                             #   row {value, source (preset or changed), applies, gameRead}, then
                                             #   detail.renderDistanceUnits, memory.decodedCacheBytes and
                                             #   memory.uploadRingBytes (null on the command line: no draw distance,
-                                            #   memory not recorded). The default on Fallout 4 prints
+                                            #   memory not recorded), then detail.drawDistance, detail.lodDistance and
+                                            #   detail.cellLods (PERF-P3b, `d0a159719`), each {value (the chosen word:
+                                            #   best, low, game, never, or cells), source, applies, gameRead}; render
+                                            #   world and render world-terrain resolve them for an orthographic capture,
+                                            #   where they never apply. The default on Fallout 4 prints
                                             #   detail.mode=faithful; detail.preset=faithful; detail.changedRows=[];
                                             #   detail.mergedModels={value=true, source=preset, applies=true,
-                                            #   gameRead=true}, then the three nulls; world-terrain draws no references
-                                            #   and prints the receipt of what it resolved. The 3D view's window capture
-                                            #   writes the same seven fields, its draw distance and memory budgets
-                                            #   included, while a reference pipeline exists (else every field null).
+                                            #   gameRead=true}, then the three nulls, then detail.drawDistance,
+                                            #   detail.lodDistance and detail.cellLods at Faithful's best, game and
+                                            #   true, each source=preset, applies=false, gameRead=false; world-terrain
+                                            #   draws no references and prints the receipt of what it resolved. The 3D
+                                            #   view's window capture writes the same ten fields, its draw distance and
+                                            #   memory budgets included, while a reference pipeline exists (else every
+                                            #   field null); it resolves without a view, so its View fields do not
+                                            #   apply.
                                             #   ⚠ faithful draws what the command drew before P2 (Merged models on);
                                             #   --detail quality draws Fallout 4's listed references one by one, so
                                             #   compare receipts before comparing captures. GameRead never changes with
