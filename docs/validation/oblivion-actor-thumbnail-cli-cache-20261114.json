@@ -1,0 +1,130 @@
+{
+  "status": "ACCEPTED_NAMED_CLI_CACHE_GATE",
+  "date": "2026-11-14",
+  "requirement": "WORKING-STATE row15: TB4/M4.3 original Oblivion actor CLI persistent reuse",
+  "sourceChanged": false,
+  "sourceCheckpoint": "664f7e2d2995b9b42e8917bc709bc1282faad095",
+  "repositoryHead": "8e11192dffe862ac62f5d164b308692b758c2a08",
+  "sharedRuntimePin": "b13c6335a8e93c3846513ded02633550a5d32b2b",
+  "runs": [
+    {
+      "run": 1,
+      "result": {
+        "ExitCode": 0,
+        "Finished": "2026-11-14T01:07:53.1603098-06:00",
+        "Arguments": [
+          "generate-actor-thumbnails",
+          "\"E:\\SteamLibrary\\steamapps\\common\\Oblivion\"",
+          "--output",
+          "\"C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\oblivion-actor-thumbnail-20261114\\fresh-1\"",
+          "--size",
+          "512",
+          "--filter",
+          "00085969",
+          "--limit",
+          "1",
+          "--plain"
+        ],
+        "Run": 1,
+        "BinaryUnchanged": true,
+        "MasterUnchanged": true,
+        "Inputs": {
+          "Head": "8e11192dffe862ac62f5d164b308692b758c2a08",
+          "Dll": "AE09FA37B594D08F75B879D6A8BF92BAF96292C3FBE431975BEA8F8CD06BF338",
+          "Shared": "b13c6335a8e93c3846513ded02633550a5d32b2b",
+          "Master": "A26E21EA8C3041F8737FFB3A266129DEDB7F8A88590625ECFECD5EB7F66B4A70"
+        },
+        "Seconds": 13.1320727,
+        "Pid": 30632
+      },
+      "report": "TestOutput\\oblivion-actor-thumbnail-20261114\\fresh-1\\actor-thumbnails-20261114T070750753-61ec5bc3c3d94b378b59f4de83970e7c.jsonl",
+      "png": "TestOutput\\oblivion-actor-thumbnail-20261114\\fresh-1\\npc_00085969-9fd3ce373b6f996a.png",
+      "pixelOrigin": "rendered",
+      "nativeCaptures": 1,
+      "gpuDevicesCreated": 1,
+      "size": [
+        512,
+        512
+      ],
+      "pngSha256": "3dd8258a7fb5302c94a5f5d2eb300c5ad7fc9a1c6555e05003588ae5f1ce5b64",
+      "rgbaSha256": "b39681c4665a3c5125ae82db1b36fd1178169daf1efc64aa39b319f34883a202",
+      "alphaRange": [
+        0,
+        255
+      ],
+      "nontransparentBounds": [
+        0,
+        113,
+        475,
+        512
+      ]
+    },
+    {
+      "run": 2,
+      "result": {
+        "BinaryUnchanged": true,
+        "Pid": 24948,
+        "Inputs": {
+          "Dll": "AE09FA37B594D08F75B879D6A8BF92BAF96292C3FBE431975BEA8F8CD06BF338",
+          "Head": "8e11192dffe862ac62f5d164b308692b758c2a08",
+          "Master": "A26E21EA8C3041F8737FFB3A266129DEDB7F8A88590625ECFECD5EB7F66B4A70",
+          "Shared": "b13c6335a8e93c3846513ded02633550a5d32b2b"
+        },
+        "ExitCode": 0,
+        "MasterUnchanged": true,
+        "Run": 2,
+        "Arguments": [
+          "generate-actor-thumbnails",
+          "\"E:\\SteamLibrary\\steamapps\\common\\Oblivion\"",
+          "--output",
+          "\"C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\oblivion-actor-thumbnail-20261114\\fresh-2\"",
+          "--size",
+          "512",
+          "--filter",
+          "00085969",
+          "--limit",
+          "1",
+          "--plain"
+        ],
+        "Finished": "2026-11-14T01:08:18.4726644-06:00",
+        "Seconds": 10.0195258
+      },
+      "report": "TestOutput\\oblivion-actor-thumbnail-20261114\\fresh-2\\actor-thumbnails-20261114T070817950-603e27090459406fb59c32191eaae17e.jsonl",
+      "png": "TestOutput\\oblivion-actor-thumbnail-20261114\\fresh-2\\npc_00085969-9fd3ce373b6f996a.png",
+      "pixelOrigin": "persistent-cache",
+      "nativeCaptures": 0,
+      "gpuDevicesCreated": 0,
+      "size": [
+        512,
+        512
+      ],
+      "pngSha256": "3dd8258a7fb5302c94a5f5d2eb300c5ad7fc9a1c6555e05003588ae5f1ce5b64",
+      "rgbaSha256": "b39681c4665a3c5125ae82db1b36fd1178169daf1efc64aa39b319f34883a202",
+      "alphaRange": [
+        0,
+        255
+      ],
+      "nontransparentBounds": [
+        0,
+        113,
+        475,
+        512
+      ]
+    }
+  ],
+  "scope": "Installed original Oblivion Mazoga NPC, native full equipped portrait recipe17, two fresh output directories and processes. Second process publishes identical pixels from the verified persistent cache without native capture or GPU creation. Historical full actor/portrait acceptance is preserved.",
+  "observation": "Inspected native 512x512 PNG contains face and upper iron armor facing camera-right with transparent surrounding pixels; cropped equipment is not treated as missing composition. First run emits the existing mtidle.kf lookup warning. Source review confirms NpcSkeletonLoader probes mtidle.kf then uses the established Oblivion idle.kf fallback.",
+  "limits": [
+    "Not a new original-game visual/color fidelity or continuous-idle acceptance.",
+    "No generated leveled inventory/weapon, gaze, GUI/gallery or other profile acceptance.",
+    "No GUI, rebuild, Windows-setting change, Linux trial or milestone closure.",
+    "Timing is observed command elapsed time, not a benchmark."
+  ],
+  "evidenceRoot": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\oblivion-actor-thumbnail-20261114",
+  "independentReview": "Read-only review of actual reports/logs and independently decoded PNGs confirms the named cache gate; no source change or further verification run requested.",
+  "preserved": {
+    "tests/BethesdaMultitool.Tests/Core/Actors/Dialogue/ActorSpeechScenePreparationRetailTests.cs": "de41c0559d92f7d46c353ffc34700bfcb52bd572b50bb257b78daca9c1fee90a",
+    "tests/BethesdaMultitool.Tests/Core/Modeling/Scene/Battlespire/Bs6ExportLightRetailTests.cs": "3066787caaba5ede383914161da7d38fe7a546cfef1719d9f47a5689e22157c2",
+    "AGENTS.md": "24e5aacddaee82bc642ab0face7f1ce235b27c68e443050443745968314ff4ab"
+  }
+}
