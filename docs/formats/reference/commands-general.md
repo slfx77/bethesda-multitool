@@ -131,3 +131,10 @@ dmp to-esm <file> -o <out>      # Rebuild a loadable ESM plugin from a dump. Out
 ```text
                                                           #   (defaults: Sample/Full_360_Builds, Sample/MemoryDumps)
 ```
+
+Target: docs/formats/reference/commands-general.md
+Apply after qualification. Append this section; no CLAUDE.md or stable README change.
+
+## Repacker exit codes
+
+`repack <source> <output>` returns `0` for successful conversion and `1` when source validation rejects the input or a conversion phase fails. `--help` returns `0`. Paths containing square brackets are displayed literally, including in failure messages. Disabling all six selectable phases still runs the normal INI conversion; service cancellation and partial-output handling are unchanged; an unsuccessful service result now returns `1`.

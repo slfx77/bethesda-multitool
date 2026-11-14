@@ -1,0 +1,283 @@
+{
+  "status": "SCOPED_PORTABLE_TESTS_AND_FULL_WINDOWS_PASSED",
+  "date": "2026-11-13",
+  "requirements": [
+    "M1.2",
+    "M2.5-2.6",
+    "M3.5",
+    "R1-3"
+  ],
+  "baseHead": "5c293fa3ae40f9c9b2b119429a66df1898e7bd8d",
+  "sharedRuntimePin": "b13c6335a8e93c3846513ded02633550a5d32b2b",
+  "changes": "The real repack CLI returns 1 for rejected source prerequisites or RepackResult.Success=false, and 0 for success/help. Escape bracket characters in successful output paths and failed-result text before Spectre markup rendering; the focused success case exposed this second defect.",
+  "inputs": {
+    "src/BethesdaMultitool/CLI/Commands/Repack/RepackCommand.cs": "451a253630947669910b99f8d13e2c595c2afb8308de096ce21d1cc33bb0a1da",
+    "tests/BethesdaMultitool.Tests/CLI/RepackCommandExitCodeTests.cs": "15c4e46090e08b1eab6f15b34fe40f0788bbca541532e26f7bee4a89dd6a6ea8"
+  },
+  "preserved": {
+    "tests/BethesdaMultitool.Tests/Core/Actors/Dialogue/ActorSpeechScenePreparationRetailTests.cs": "de41c0559d92f7d46c353ffc34700bfcb52bd572b50bb257b78daca9c1fee90a",
+    "tests/BethesdaMultitool.Tests/Core/Modeling/Scene/Battlespire/Bs6ExportLightRetailTests.cs": "3066787caaba5ede383914161da7d38fe7a546cfef1719d9f47a5689e22157c2",
+    "AGENTS.md": "24e5aacddaee82bc642ab0face7f1ce235b27c68e443050443745968314ff4ab"
+  },
+  "preservationReview": "The two repacker source/test hashes remain identical to inputs-r3.json through the combined FO76/actor-JSON candidate. Three inherited BMT files and runtime Shared pin are preserved. Actor runtime correction has its own scoped review and commit; historical shared focused runs below retain their original scope.",
+  "callableReview": [
+    {
+      "path": "src/BethesdaMultitool/CLI/Commands/Repack/RepackCommand.cs",
+      "members": [
+        "Create",
+        "ExecuteAsync"
+      ],
+      "finding": "Create forwards the integer result through the existing async action. ExecuteAsync rejects invalid prerequisites before conversion, maps the existing structured result to 0/1, and escapes output/error strings at the two result-display sinks. Phase selection, processor order, service cancellation and partial-output behavior are unchanged."
+    }
+  ],
+  "cost": "Exit propagation adds scalar returns. Markup.Escape is linear in the displayed output/error string and runs at result reporting, with no per-item algorithm or concurrency change. No new service, cache, processor, source traversal or native owner.",
+  "validation": {
+    "portableFullR1": {
+      "ExitCode": 1,
+      "Finished": "2026-11-13T16:31:14.6905435-06:00",
+      "Seconds": 521.4920388,
+      "result": "FAILED",
+      "reason": "Test-only missing GlobalAnsiConsoleGroup namespace import (recorded in inputs-r2.json); not a qualified candidate."
+    },
+    "portableFullR2": {
+      "Finished": "2026-11-13T16:38:17.4972326-06:00",
+      "ExitCode": 0,
+      "Seconds": 391.2411971,
+      "result": "PASSED_BEFORE_BRACKET_FIX",
+      "sourceSnapshot": "inputs-r2.json"
+    },
+    "focusedR1": {
+      "Finished": "2026-11-13T16:38:49.4061194-06:00",
+      "Seconds": 15.8685348,
+      "ExitCode": 2,
+      "counts": {
+        "total": 63,
+        "executed": 63,
+        "passed": 62,
+        "failed": 1,
+        "error": 0,
+        "aborted": 0,
+        "notExecuted": 0
+      },
+      "failure": "DisabledSelectablePhases_ExitZeroAndKeepNormalIniConversion: Spectre interpreted [converted] as a color/style. Original failed TRX is retained."
+    },
+    "portableFastR3": {
+      "Seconds": 1283.840039,
+      "ExitCode": 0,
+      "Finished": "2026-11-13T17:01:06.7968116-06:00",
+      "result": "PASSED_FINAL_REPACKER_CANDIDATE",
+      "sourceSnapshot": "inputs-r3.json",
+      "profile": "Fast; not a substitute for final Full diagnostics."
+    },
+    "focusedR2": {
+      "ExitCode": 0,
+      "Seconds": 46.2190627,
+      "Finished": "2026-11-13T17:02:06.3666504-06:00",
+      "counts": {
+        "total": 63,
+        "executed": 63,
+        "passed": 63,
+        "failed": 0,
+        "error": 0,
+        "aborted": 0,
+        "notExecuted": 0
+      },
+      "classes": {
+        "ActorThumbnailBatchTests": 33,
+        "RepackerCancellationTests": 22,
+        "RepackCommandExitCodeTests": 8
+      }
+    },
+    "missingSourceProcess": {
+      "ExitCode": 1,
+      "Arguments": [
+        "\"C:\\dev\\Multitool\\BethesdaMultitool\\src\\BethesdaMultitool\\bin\\fast\\Release\\net10.0\\BethesdaMultitool.dll\"",
+        "repack",
+        "\"C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\repacker-acceptance-20261113\\esm-current-r2\\missing-source\"",
+        "\"C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\repacker-acceptance-20261113\\esm-current-r2\\invalid-output\""
+      ],
+      "OutputExists": false
+    },
+    "fullWindows": {
+      "result": {
+        "Seconds": 1550.6829146,
+        "ExitCode": 0,
+        "Finished": "2026-11-13T18:15:24.5919651-06:00"
+      },
+      "copies": [
+        {
+          "a": "src/BethesdaMultitool/obj/Release/net10.0-windows10.0.19041.0/win-x64/BethesdaMultitool.dll",
+          "b": "src/BethesdaMultitool/bin/Release/net10.0-windows10.0.19041.0/win-x64/BethesdaMultitool.dll",
+          "sha256": "5284e1703f6e85bd574ba9af16eefd47c8360e40ac988627d2321d50b08b5cca"
+        },
+        {
+          "a": "src/BethesdaMultitool/obj/Release/net10.0-windows10.0.19041.0/win-x64/BethesdaMultitool.pdb",
+          "b": "src/BethesdaMultitool/bin/Release/net10.0-windows10.0.19041.0/win-x64/BethesdaMultitool.pdb",
+          "sha256": "1918070fc20a39f792656c64a0fa84030c90ffd9aada593fec9b9f0e108efc25"
+        }
+      ],
+      "diagnosticFailures": {
+        "MSB3026": 0,
+        "AD0001": 0,
+        "AD0002": 0
+      },
+      "sourceSnapshot": "inputs-r2.json",
+      "sourcesAndInheritedUnchanged": true,
+      "baseHead": "5c293fa3ae40f9c9b2b119429a66df1898e7bd8d",
+      "summaryLines": [
+        "7560 Warning(s)",
+        "0 Error(s)",
+        "Time Elapsed 00:25:43.53"
+      ],
+      "sharedRuntimePin": "b13c6335a8e93c3846513ded02633550a5d32b2b",
+      "warningCount": 7560,
+      "errorCount": 0,
+      "profile": "Full",
+      "limits": "Compile pass only; repository diagnostic debt remains open."
+    }
+  },
+  "testScope": "The eight new real-command cases cover four rejected prerequisites, help, default INI conversion with all six selectable phases disabled, output-file collision and processor-reported INI failure. Success and failure destinations contain brackets; source/sentinel/output preservation is asserted. Existing actor-reporting and cancellation controls passed in the same focused run.",
+  "videoOutputGate": {
+    "status": "ACCEPTED_VIDEO_OUTPUT_COMPARISON_ONLY",
+    "attemptId": "2a2fd9ffee244e81a1731694990541e5",
+    "execution": {
+      "Pid": 41008,
+      "Seconds": 0.8487807,
+      "ExitCode": 0,
+      "AttemptId": "2a2fd9ffee244e81a1731694990541e5",
+      "Finished": "2026-11-13T16:17:55.3175164-06:00",
+      "Arguments": [
+        "\"C:\\dev\\Multitool\\BethesdaMultitool\\src\\BethesdaMultitool\\bin\\Release\\net10.0\\BethesdaMultitool.dll\"",
+        "repack",
+        "\"C:\\dev\\Multitool\\BethesdaMultitool\\Sample\\Builds\\Fallout - New Vegas (2010-8-22, X360 - Final)\"",
+        "\"C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\codex-p91-retail-attempts\\2a2fd9ffee244e81a1731694990541e5\\output\"",
+        "--video",
+        "true",
+        "--music",
+        "false",
+        "--bsa",
+        "false",
+        "--menus",
+        "false",
+        "--esm",
+        "false",
+        "--esp",
+        "false"
+      ]
+    },
+    "comparison": {
+      "schema": 1,
+      "phase": "video",
+      "attemptId": "2a2fd9ffee244e81a1731694990541e5",
+      "baselineSha256": "f1d291b7e932f60ab040ad1f447aa5f72b32919ac2240f8d8a4d1b0741bd765d",
+      "oracleSourceHashes": {
+        "archive_reader.py": "956d1d7fb8301795509cff09f93d4211e97c9e5a9643ed28dd2a9d2bc92a18ad",
+        "content_oracle.py": "0f41ce637f6103379cb94fe1891d7fe0361f07e6a7e8d8ea668b093284c8fdd9"
+      },
+      "outputComparisonAccepted": true,
+      "producerExecutionAccepted": false,
+      "maximumBytes": 536870912,
+      "comparison": {
+        "equal": true,
+        "expectedFiles": 2,
+        "actualFiles": 2,
+        "missingCount": 0,
+        "missingSample": [],
+        "addedCount": 0,
+        "addedSample": [],
+        "changedCount": 0,
+        "changedSample": [],
+        "actualBytes": 353321853
+      }
+    },
+    "evidence": "TestOutput/repacker-acceptance-20261113/video-output-review.json",
+    "limits": "Original qualified Full portable binary before this fix; BIK passthrough plus INI only. producerExecutionAccepted=false remains exactly as returned by the comparator. This is not historical P91 supervision, codec or playback acceptance."
+  },
+  "esmOutputGate": {
+    "status": "ACCEPTED_NAMED_CURRENT_ESM_OUTPUT_COMPARISON",
+    "execution": {
+      "ExitCode": 0,
+      "Seconds": 9.6802355,
+      "Finished": "2026-11-13T17:04:23.3910207-06:00",
+      "Arguments": [
+        "\"C:\\dev\\Multitool\\BethesdaMultitool\\src\\BethesdaMultitool\\bin\\fast\\Release\\net10.0\\BethesdaMultitool.dll\"",
+        "repack",
+        "\"C:\\dev\\Multitool\\BethesdaMultitool\\Sample\\Builds\\Fallout - New Vegas (2010-8-22, X360 - Final)\"",
+        "\"C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\repacker-acceptance-20261113\\esm-current-r2\\output\"",
+        "--video",
+        "false",
+        "--music",
+        "false",
+        "--bsa",
+        "false",
+        "--menus",
+        "false",
+        "--esm",
+        "true",
+        "--esp",
+        "false"
+      ],
+      "SourceEsmSha256": "291213dc39dcb73710e5d04bbc31b606988a9e9b707e3fb6aefc76fc3c12a97d",
+      "DllSha256": "a9fafebdf4f035d8c3924a0d19d13dd2010aba4ff57af7d823adc51ec7b29e6d",
+      "SourceUnchanged": true,
+      "Pid": 49132
+    },
+    "comparison": {
+      "equal": true,
+      "missing": [],
+      "added": [],
+      "changed": [],
+      "expectedFiles": 2,
+      "actualFiles": 2
+    },
+    "baseline": "docs/repack-baseline-2026-09-12.json",
+    "baselineSha256": "f1d291b7e932f60ab040ad1f447aa5f72b32919ac2240f8d8a4d1b0741bd765d",
+    "expectedFiles": [
+      {
+        "path": "Data/FalloutNV.esm",
+        "sha256": "88150e84a79369aaf5fdd964c506fab93c93c267aecc98499cb663fbb09e2519",
+        "bytes": 252277302
+      },
+      {
+        "path": "Fallout_default.ini",
+        "sha256": "42fc678620c4025311c1e64ef4c8eed74605a596e0fd3620408f24191dead50f",
+        "bytes": 20001
+      }
+    ],
+    "expectedBytes": 252297303,
+    "oracle": "TestOutput/codex-repacker-oracle-fix-20261016/content_oracle.py",
+    "oracleSha256": "0f41ce637f6103379cb94fe1891d7fe0361f07e6a7e8d8ea668b093284c8fdd9",
+    "earlierAdmissionRefusal": {
+      "time": "2026-11-13T17:04:05.722487-06:00",
+      "startedCli": false,
+      "failure": "Build admission timed out after60s: physical7.78GiB below8GiB; commit44.35GiB above8GiB.",
+      "next": "CLI-only run: managed cap2GiB, no GPU, source/output roughly0.5GiB; admission4GiB physical/commit with machine slot, compiler unchanged."
+    },
+    "historicalAcceptance": "The September12 post-repair byte-identity documented in Multitool.Shared/docs/repacker-baseline.md remains credited. This new original-source run supplies the current named phase comparison; it does not relabel the historical run."
+  },
+  "evidenceSha256": {
+    "TestOutput/repacker-acceptance-20261113/inputs.json": "4fcf5597566d89ac6ce639b770c28161773049c4309235f66048859d7cce822e",
+    "TestOutput/repacker-acceptance-20261113/inputs-r2.json": "dbbe3107b8a051ab08f26ea3dbc7a73992094cce4144338debe7d7bd27a3d37a",
+    "TestOutput/repacker-acceptance-20261113/inputs-r3.json": "2710d9807d8a5ee10b8e0cf30ea597384f8a9caf405760dfbbbe8b6c4eeb7a38",
+    "TestOutput/repacker-acceptance-20261113/portable-r1/result.json": "3aeb1f107d506efaaabf75ade42046b59394b1149f12a940937b3a98e47b1153",
+    "TestOutput/repacker-acceptance-20261113/portable-r2/result.json": "a499bef2405eab41df5daf42ba30d7ebcec0305e408ed982c0bca143725d5d28",
+    "TestOutput/repacker-acceptance-20261113/portable-r3-fast/result.json": "9f9ebc43d906cc4b93c5d0953b1c9d2b642e49bc998e1142bc6d4dd457a51d75",
+    "TestOutput/repacker-acceptance-20261113/synthetic/result.json": "bedd4eee29caff63805e4b08c2be077e286ec3d51953db5e63ef2f94ce35e871",
+    "TestOutput/repacker-acceptance-20261113/synthetic/tests.trx": "d5dc19977d2bb5badeaf9122958495a4d5897f1085b9f76a808a411c0dbe43af",
+    "TestOutput/repacker-acceptance-20261113/synthetic-r2/result.json": "48a51b60a7cb60f88750b5982ccb44b013da75d6978aa52981ae8c9513a04065",
+    "TestOutput/repacker-acceptance-20261113/synthetic-r2/tests.trx": "e73efaadf3fbbba6919739e200063e1f1231f874a1b2e42c9920488ac26b6c39",
+    "TestOutput/repacker-acceptance-20261113/esm-current/admission-failure.json": "bf37cb48b6ea487a3078508242f6bb3321157a23cca2ec25b9f08a2b89b9d262",
+    "TestOutput/repacker-acceptance-20261113/esm-current-r2/execution.json": "f681d5f63dd0cb53c7597d882b9a5874eb27ddb464fc063f41d649b256ca751f",
+    "TestOutput/repacker-acceptance-20261113/esm-current-r2/comparison.json": "6895804b61d0943c540715ebdeccc3ef747bdb4383a5390c4f53b0a1e2880eb7",
+    "TestOutput/repacker-acceptance-20261113/esm-current-r2/invalid-source-result.json": "8dbdf1f6acff5858c74ed99daf425d75c9ae80ecd15240371985c54e01391668",
+    "TestOutput/repacker-acceptance-20261113/video-output-review.json": "49f79813fa7ef8f27e1b92610247f5bdc8a1866630e6f650f1db49fe2ecd8118"
+  },
+  "limits": [
+    "Full Windows final source qualification passes. Full portable r2 predates the bracket escaping correction; final portable r3 and combined portable batches used Fast analysis.",
+    "No complete P91/repacker/install acceptance, game launch, GUI workflow, video playback, donor-menu acceptance, music acceptance or remaining large-BSA acceptance.",
+    "Exact frozen output content is preserved; full emission order is not independently qualified.",
+    "ESM input identity records the original master hash and SourceUnchanged=true; it does not assert a new hash census of every source input.",
+    "No new Linux source/published CLI qualification, complete milestone closure or deadline extension.",
+    "FO76 qualification remains separately scoped although the final Windows build was shared."
+  ]
+}
