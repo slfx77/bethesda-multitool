@@ -102,7 +102,7 @@ internal static class BethesdaViewerScenePoseMaterializer12
             try
             {
                 var vertices = (GpuMeshUploader.GpuVertex[])submesh.Vertices.Clone();
-                var modelBasis = submesh.OriginalSkyrimSkin?.ModelSpaceNormals == true;
+                var modelBasis = submesh.UsesModelSpaceNormals || submesh.OriginalSkyrimSkin?.ModelSpaceNormals == true;
                 if (part.Skin is { } skin)
                 {
                     if (modelBasis)

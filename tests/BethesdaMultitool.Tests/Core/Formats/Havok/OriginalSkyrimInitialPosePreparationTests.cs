@@ -901,6 +901,50 @@ public sealed class OriginalSkyrimInitialPosePreparationTests
             AnimationBindings = [new(A(200), "Root", animation.Address, [], [], blend)] };
     }
 
+    /// <summary>Structural x64 admission never enables original-TESV startup evaluation, including mixed-layout references.</summary>
+    /// <param name="source">Which source first introduces a validated x64 packfile.</param>
+    /// <param name="privateCharacter">Whether the private-character entry point is used.</param>
+    [Theory]
+    [InlineData("project", false)]
+    [InlineData("character", false)]
+    [InlineData("rig", false)]
+    [InlineData("graph", false)]
+    [InlineData("project", true)]
+    [InlineData("character", true)]
+    [InlineData("rig", true)]
+    [InlineData("graph", true)]
+    public void RejectsX64SourcesBeforeOriginalStartupEvaluation(string source, bool privateCharacter)
+    {
+        var wide = Havok2010PackfileReader.Read(Havok2010X64BehaviorFixture.Create().Bytes,
+            TestContext.Current.CancellationToken);
+        var project = Project();
+        var sources = Sources(Graph(100, Object(100, "BSSyntheticUnsupported")));
+        var reads = new List<string>();
+        switch (source)
+        {
+            case "project": project = project with { ProjectFile = wide }; break;
+            case "character": project = project with { CharacterFile = wide }; break;
+            case "rig": sources[RigPath] = wide; break;
+            case "graph": sources[RootPath] = wide; break;
+            default: throw new InvalidOperationException("Unknown test source.");
+        }
+        var error = Assert.Throws<NotSupportedException>(() =>
+        {
+            if (privateCharacter)
+            {
+                OriginalSkyrimInitialPosePreparation.PreparePrivate(project,
+                    path => { reads.Add(path); return sources[path]; }, TestContext.Current.CancellationToken);
+            }
+            else
+            {
+                Prepare(project, sources, reads);
+            }
+        });
+        Assert.Contains("64-bit Havok packfiles", error.Message, StringComparison.Ordinal);
+        var expectedReads = source switch { "project" or "character" => 0, "rig" => 1, _ => 2 };
+        Assert.Equal(expectedReads, reads.Count);
+    }
+
     private static OriginalSkyrimInitialPose Prepare(Havok2010CharacterProject project,
         Dictionary<string, Havok2010Packfile> sources, List<string> reads, int rightHand = 0, int leftHand = 0) =>
         OriginalSkyrimInitialPosePreparation.Prepare(project, path => { reads.Add(path); return sources[path]; },

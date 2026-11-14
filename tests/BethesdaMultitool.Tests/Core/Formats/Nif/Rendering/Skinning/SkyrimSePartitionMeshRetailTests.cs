@@ -4,6 +4,8 @@ using BethesdaMultitool.Core.Formats.Bsa.Extraction;
 using BethesdaMultitool.Core.Formats.Nif.Parser;
 using BethesdaMultitool.Core.Formats.Nif.Rendering;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Export;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.D3D12.Viewer;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.Viewer;
 using BethesdaMultitool.Tests.Core.Modeling.RealAsset;
 using BethesdaMultitool.Tests.Helpers;
 using Slfx77.Multitool.Core.Models;
@@ -63,6 +65,8 @@ public sealed class SkyrimSePartitionMeshRetailTests
             Assert.Equal(shape["shaderType"]!.GetValue<string>(), metadata.PropertyType);
             Assert.Equal(shape["shader"]!["sf1"]!.GetValue<uint>(), metadata.ShaderFlags);
             Assert.Equal(shape["shader"]!["sf2"]!.GetValue<uint>(), metadata.ShaderFlags2);
+            Assert.Equal((shape["shader"]!["sf1"]!.GetValue<uint>() & (1u << 12)) != 0,
+                metadata.UsesSkyrimSeModelSpaceNormals);
             var slots = shape["slots"]!.AsArray();
             Assert.Equal(8, metadata.TextureSlots.Count);
             for (var slot = 0; slot < metadata.TextureSlots.Count; slot++)
@@ -104,5 +108,22 @@ public sealed class SkyrimSePartitionMeshRetailTests
         var scene = Assert.IsType<GlbScene>(NifExportSceneBuilder.Build(bytes, info, member));
         Assert.Equal(expected.Count, scene.MeshParts.Count);
         Assert.All(scene.MeshParts, part => Assert.NotNull(part.Skin));
+        var native = BethesdaViewerSceneGlbAdapter.FromGlbScene(scene, member, BethesdaViewerScenePurpose.RawNif);
+        var decoded = BethesdaViewerSceneDecoder12.Decode(native);
+        foreach (var part in decoded.MeshParts)
+        {
+            var shape = Assert.Single(expected, item =>
+                item!["geometry"]!.GetValue<int>() == part.Submesh.SourceBlockIndex)!;
+            var modelNormal = (shape["shader"]!["sf1"]!.GetValue<uint>() & (1u << 12)) != 0;
+            Assert.Equal(modelNormal, part.Submesh.UsesModelSpaceNormals);
+            Assert.Null(part.Submesh.OriginalSkyrimSkin);
+            if (modelNormal)
+            {
+                Assert.True(part.Submesh.HasBump);
+                Assert.Equal(shape["slots"]![1]!.GetValue<string>(), part.Submesh.NormalMapTexturePath, ignoreCase: true);
+                Assert.Null(Assert.Single(native.MeshParts,
+                    candidate => candidate.Submesh.SourceBlockIndex == part.Submesh.SourceBlockIndex).Submesh.Normals);
+            }
+        }
     }
 }

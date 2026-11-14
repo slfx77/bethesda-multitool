@@ -136,7 +136,8 @@ internal static class BethesdaViewerSceneDecoder12
                     native.DiffuseTexturePath,
                     native.NormalMapTexturePath,
                     IncludeParticleRuntime: true,
-                    Flipbook: native.Flipbook?.Snapshot()));
+                    Flipbook: native.Flipbook?.Snapshot(),
+                    UseModelSpaceNormals: native.ShaderMetadata?.UsesSkyrimSeModelSpaceNormals == true));
             if (native.ShaderMetadata is
                 {
                     OriginalSkyrimHairTint: { } hairTint,

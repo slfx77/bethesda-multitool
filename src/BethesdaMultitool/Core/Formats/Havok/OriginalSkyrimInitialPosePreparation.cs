@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: 0BSD
+using System.Buffers.Binary;
 using System.Collections.Immutable;
 using System.Globalization;
 using System.Security.Cryptography;
@@ -63,6 +64,8 @@ internal sealed class OriginalSkyrimInitialPosePreparation
         Func<string, Havok2010Packfile> read, float adjustment, int rightHand, int leftHand, CancellationToken token,
         bool privateCharacter = false)
     {
+        RequireOriginalLayout(project.ProjectFile);
+        RequireOriginalLayout(project.CharacterFile);
         _project = project;
         _read = read;
         _token = token;
@@ -213,8 +216,23 @@ internal sealed class OriginalSkyrimInitialPosePreparation
         if (_files.TryGetValue(path, out var found)) { return found; }
         if (_files.Count >= 32) { throw new NotSupportedException("The initial pose exceeds its authored source bound."); }
         var file = _read(path) ?? throw new InvalidDataException("An authored source reader returned no file.");
+        RequireOriginalLayout(file);
         _files.Add(path, file);
         return file;
+    }
+
+    /// <summary>Structural x64 decoding does not qualify TESV's x86 startup semantics or raw modifier offsets.</summary>
+    /// <param name="file">Owned parsed source about to enter this original-game evaluator.</param>
+    /// <exception cref="NotSupportedException">The retained packfile header declares the x64 layout.</exception>
+    private static void RequireOriginalLayout(Havok2010Packfile file)
+    {
+        var source = file.SourceBytes.AsSpan();
+        if (source.Length >= 20 && source[16] == 8 &&
+            BinaryPrimitives.ReadUInt32LittleEndian(source) == 0x57e0e057 &&
+            BinaryPrimitives.ReadUInt32LittleEndian(source[4..]) == 0x10c0c010)
+        {
+            throw new NotSupportedException("Original Skyrim initial-pose evaluation does not support 64-bit Havok packfiles.");
+        }
     }
 
     /// <summary>Links one behavior graph's variables by name and evaluates its authored root generator.</summary>

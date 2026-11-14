@@ -192,16 +192,21 @@ public sealed class Havok2010X64PackfileReaderTests
         Assert.Throws<InvalidDataException>(() => Read(fixture));
     }
 
-    /// <summary>Uses correct known signatures and otherwise harmless zero fields to discriminate explicit x64 behavior refusal.</summary>
-    /// <param name="className">A behavior class whose existing x86 decoder must not be reused.</param>
-    /// <param name="signature">The class's actual retained x86 signature, avoiding incidental signature rejection.</param>
+    /// <summary>Unknown behavior classes retain only their original identity, equally with other uninterpreted objects.</summary>
+    /// <param name="className">A behavior class outside the explicitly supported structural set.</param>
+    /// <param name="signature">The original signature retained without inferring a decoded layout.</param>
     [Theory]
-    [InlineData("hkbProjectData", 0x13a39ba7u)]
-    [InlineData("BSBoneSwitchGenerator", 0xf33d3eeau)]
-    public void RejectsBehaviorClassesWithoutExpandingX64Admission(string className, uint signature)
+    [InlineData("hkbSyntheticUnsupported", 0x13a39ba7u)]
+    [InlineData("BSSyntheticUnsupported", 0xf33d3eeau)]
+    public void RetainsUnknownBehaviorIdentitiesWithoutDecodingTheirFields(string className, uint signature)
     {
         var fixture = Fixture.Create(opaqueClass: className, opaqueSignature: signature);
-        Assert.Throws<NotSupportedException>(() => Read(fixture));
+        var file = Read(fixture);
+        Assert.Contains(file.Objects, item => item.ClassName == className && item.Signature == signature &&
+            item.Address == new Havok2010Address(1, Fixture.Opaque));
+        Assert.Empty(file.Projects);
+        Assert.Empty(file.BoneSwitchGenerators);
+        Assert.Empty(file.BehaviorGraphs);
     }
 
     /// <summary>Known animation classes retain signature validation independently of pointer width.</summary>

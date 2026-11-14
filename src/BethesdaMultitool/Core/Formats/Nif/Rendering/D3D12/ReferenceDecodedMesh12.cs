@@ -218,4 +218,7 @@ internal sealed record DecodedSubmesh12(
     // (ConstantMultiply / VertexMultiply); or the first refusal's text of a refused stack, which draws as today. At most
     // one of the two is set; both null for every other submesh.
     StarfieldLayerStackDraw? StarfieldLayers = null,
-    string? StarfieldLayerRefusal = null);
+    string? StarfieldLayerRefusal = null,
+    // Scene-only model-space RBG sampling, independent of original Skyrim skin/tint/lighting.
+    // World decode does not opt in; this field is deliberately absent from the persistent payload.
+    bool UsesModelSpaceNormals = false);
