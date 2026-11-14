@@ -152,6 +152,16 @@ internal static class NifSceneGraphWalker
                         {
                             (shaderRef, alphaRef) = (info.ShaderRef, info.AlphaRef);
                         }
+                        else if (!be && nif.BinaryVersion == 0x14020007 && nif.UserVersion == 12 &&
+                                 nif.BsVersion == 100 && block.TypeName is ("BSTriShape" or "BSDynamicTriShape") &&
+                                 NifSceneGraphBlockReader.ParseBsTriShapeHeader(
+                                     data, block, nif.BsVersion, nif.BinaryVersion, false) is
+                                 { SkinRef: >= 0, DataSize: 0 } partitionHeader)
+                        {
+                            // SSE partition geometry has no inline buffer; dynamic Vector4 positions are
+                            // separate too. Retain header property refs before strict partition validation.
+                            (shaderRef, alphaRef) = (partitionHeader.ShaderRef, partitionHeader.AlphaRef);
+                        }
                         else if (NifSceneGraphBlockReader.IsPackedCombinedShape(data, nif, i, out var header))
                         {
                             // A Fallout 4 precombined shape (FO4-PRECOMBINE 3.17): Data Size 0 with declared counts,

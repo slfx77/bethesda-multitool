@@ -49,7 +49,7 @@ public sealed class Havok2010PackfileReaderTests
     /// <summary>Checks that rejects unsupported profile before object reads.</summary>
     [Theory]
     [InlineData(12, 9)]
-    [InlineData(16, 8)]
+    [InlineData(16, 16)]
     [InlineData(17, 0)]
     public void RejectsUnsupportedProfileBeforeObjectReads(int offset, byte value)
     {

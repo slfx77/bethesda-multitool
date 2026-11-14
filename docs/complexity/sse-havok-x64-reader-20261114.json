@@ -1,0 +1,113 @@
+{
+  "date": "2026-11-14T15:16:58-06:00",
+  "status": "SCOPED_X64_STRUCTURAL_READER_QUALIFIED; ACTOR_AND_BEHAVIOR_INTEGRATION_OPEN",
+  "requirements": [
+    "M5.2"
+  ],
+  "baseHead": "f65ba47e0e257f01a4911c1f8baf3355742f1c6d",
+  "sharedRuntimePin": "b13c6335a8e93c3846513ded02633550a5d32b2b",
+  "changes": "Decode Havok2010 v8 little-endian x64 root, animation container, spline storage, binding and skeleton layouts into the existing immutable model. Preserve x86 behavior; explicitly refuse x64 behavior objects. Actor/NIF admission remains unchanged.",
+  "callableReview": [
+    {
+      "members": [
+        "Reader.Read",
+        "Layout"
+      ],
+      "finding": "Admit only pointer widths4/8 with unchanged endian/reuse-padding/empty-base/version bytes. Select explicit pinned x86/x64 layout offsets; no arithmetic doubling of class layouts. Root named variants use12/24byte elements and12/16byte array header extents. Behavior classes remain x86-only and fail explicitly forx64."
+    },
+    {
+      "members": [
+        "ReadSpline",
+        "ReadSkeleton"
+      ],
+      "finding": "Pinned class signatures and complete class extents checked before member access. Distinct aligned x64 offsets preserve all raw compression arrays, signed maps, names, flags, float slots, reference transform lanes and local frames. No value normalization, inferred pose, or rig-binding semantics added."
+    },
+    {
+      "members": [
+        "ReadFixupTable",
+        "Pointer",
+        "PointerArray",
+        "ReadArray"
+      ],
+      "finding": "Relocation records/section-relative addresses stay32bit. Only pointer source extents, unresolved-pointer null checks, array header offsets and pointer-element strides change with width. All8bytes must be zero without a fixup. Existing overflow-safe section bounds, duplicate fixup checks, strict strings, cumulative decoded budget and cancellation remain."
+    }
+  ],
+  "cost": {
+    "time": "Existing O(input bytes + fixups + decoded entries + section sort); each Layout/width branch is constant time. No new repeated archive loading or cache.",
+    "storage": "Same private input copy, fixup/object maps and immutable decoded arrays. Existing1MiB minimum/8xinput/64MiB maximum cumulative decoded-storage budget remains; wider source records do not bypass it."
+  },
+  "references": {
+    "layoutRevision": "3f53c0596dd916c964d7efe71fb514cc74430a51",
+    "layoutManifest": "TestOutput/sse-havok-x64-20261114/layout-reference/layouts.json",
+    "layoutManifestSha256": "234e962b64dccf6f2f8065548af068cebfca6837dbc57b262bcd8cf49c97fc17",
+    "originalFieldWitness": "TestOutput/sse-havok-x64-20261114/original-fields.json"
+  },
+  "limits": [
+    "Structural x64 support is one SSE prerequisite, not SSE actor completion.",
+    "x64 project/behavior, complete SSE actor/biped/morph/material admission, facial carrier binding and native same-FUZ acceptance remain open. Standalone partition geometry is separately reviewed; it does not close actor composition.",
+    "No original-game numerical/visual fidelity, GUI, Linux source-build, animation export or broader license/diagnostic closure claimed."
+  ],
+  "validation": {
+    "initialPortable": {
+      "exitCode": 0,
+      "seconds": 677.2363358,
+      "warningsGraph": 15121,
+      "errors": 0,
+      "result": "TestOutput/sse-havok-x64-20261114/portable-full/result.json",
+      "copyAndInputVerification": "TestOutput/sse-havok-x64-20261114/portable-full/copy-and-input-verification.json",
+      "focused": {
+        "passed": 401,
+        "failed": 0,
+        "skipped": 0,
+        "seconds": 8.4836772
+      },
+      "originalArchive": {
+        "passed": 2,
+        "failed": 0,
+        "skipped": 0,
+        "seconds": 2.6246591
+      },
+      "diagnostics": "One newly introduced CA1855 in copied-ownership test; correction combined with SSE mesh integration. Twelve reader IDE0055 and one existing reader-test CA1855 present before this change."
+    },
+    "combinedR3": {
+      "inputs": "TestOutput/sse-partition-20261114/inputs-r3.json",
+      "portable": {
+        "Seconds": 738.3402224,
+        "ExitCode": 0,
+        "Finished": "2026-11-14T13:54:11.2303786-06:00"
+      },
+      "windows": {
+        "Seconds": 637.6076569,
+        "ExitCode": 0,
+        "Finished": "2026-11-14T14:08:10.7090834-06:00"
+      },
+      "focused": {
+        "passed": 337,
+        "skipped": 4,
+        "failed": 0
+      },
+      "originalNif": {
+        "passed": 3,
+        "skipped": 0,
+        "failed": 0
+      },
+      "diagnostics": "New test CA1855 is corrected. Full portable has 15120 graph warnings and Windows has 7562, with no errors or newly introduced owned diagnostics. Copy/input checks retained alongside each build.",
+      "default": "31165 passed, one unchanged RuntimeMilestoneTests.Passive_events_are_read_between_probe_polls timing failure. Its isolated 49-case group passes; default is not clean."
+    },
+    "retainedR4": {
+      "sourceUnchangedFromR3": true,
+      "fullPortable": {
+        "ExitCode": 0,
+        "Seconds": 2126.6995799,
+        "Finished": "2026-11-14T14:56:36.5832051-06:00"
+      },
+      "windowsFast": {
+        "ExitCode": 0,
+        "Seconds": 1048.8661815,
+        "Finished": "2026-11-14T15:15:27.2238552-06:00"
+      },
+      "sourceNote": "Havok component source unchanged during material-reference correction; original401focused+2archive checks and R3 x64 focused/Full Windows remain credited. New test warning correction was already qualified in R3."
+    }
+  },
+  "qualificationHead": "d0a15971991a43dfedd6491b1d6ad9e7fa73d837"
+}

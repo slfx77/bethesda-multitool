@@ -225,8 +225,15 @@ internal static class NifK5SkyrimSeFixtures
     ///     not below its Num Vertices (3), so the BS 83 partition-local reading refuses the file; 6
     ///     BSLightingShaderProperty (texture set 7); 7 BSShaderTextureSet.
     /// </summary>
+    /// <param name="bodyPart0">The first partition's authored body-part identity.</param>
+    /// <param name="bodyPart1">The second partition's authored body-part identity.</param>
+    /// <param name="shader">Stored lighting fields, or the fixture defaults.</param>
+    /// <param name="attributes">The declared partition vertex attributes.</param>
+    /// <param name="shapeType">The ordinary or dynamic source shape class.</param>
+    /// <param name="alphaFlags">Optional NiAlphaProperty flags at block 8, with threshold 77.</param>
+    /// <returns>Owned independently authored BS100 bytes.</returns>
     public static byte[] SkinnedScene(ushort bodyPart0 = 32, ushort bodyPart1 = 38, NifK4Lighting? shader = null,
-        int attributes = SkinnedAttributes, string shapeType = "BSTriShape")
+        int attributes = SkinnedAttributes, string shapeType = "BSTriShape", ushort? alphaFlags = null)
     {
         var spec = shader ?? new NifK4Lighting();
         var builder = new NifTestFileBuilder(false, 100, 12);
@@ -238,7 +245,7 @@ internal static class NifK5SkyrimSeFixtures
         builder.AddBlock(shapeType, w =>
         {
             var dynamic = shapeType == "BSDynamicTriShape";
-            TriShapeHead(w, body, 3, 6, -1, attributes, 0, (ushort)(dynamic ? 4 : 0), 0);
+            TriShapeHead(w, body, 3, 6, alphaFlags is null ? -1 : 8, attributes, 0, (ushort)(dynamic ? 4 : 0), 0);
             w.U32(0);
             if (dynamic)
             {
@@ -263,6 +270,10 @@ internal static class NifK5SkyrimSeFixtures
             [[0, 1, 2], [1, 3, 2]]));
         builder.AddBlock("BSLightingShaderProperty", w => Lighting(w, spec, 7));
         builder.AddBlock("BSShaderTextureSet", w => NifTestBlockLayouts.TextureSet(w, spec.Slots));
+        if (alphaFlags is { } flags)
+        {
+            builder.AddBlock("NiAlphaProperty", w => NifTestBlockLayouts.AlphaProperty(w, flags, 77));
+        }
         return builder.Build();
     }
 
@@ -272,10 +283,12 @@ internal static class NifK5SkyrimSeFixtures
     ///     positions are its Vertices array of Vector4 (x, y, z = the four positions, w = the bitangent X, here 1) and the
     ///     partition's vertex data holds no position.
     /// </summary>
-    public static byte[] DynamicScene()
+    /// <param name="alphaFlags">Optional NiAlphaProperty flags at block 8, with threshold 77.</param>
+    /// <returns>Owned dynamic BS100 bytes with the selected alpha property.</returns>
+    public static byte[] DynamicScene(ushort? alphaFlags = null)
     {
         return SkinnedScene(attributes: UvBit | NormalBit | TangentBit | SkinnedBit | FullPrecisionBit,
-            shapeType: "BSDynamicTriShape");
+            shapeType: "BSDynamicTriShape", alphaFlags: alphaFlags);
     }
 
     /// <summary>

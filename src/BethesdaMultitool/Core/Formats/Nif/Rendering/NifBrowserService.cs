@@ -688,7 +688,13 @@ internal sealed class NifBrowserService : IDisposable
         // NIFs through the same modern extractor used by the world renderer, then bridge its already-
         // transformed rigid submeshes into GLB. This keeps legacy skinned export behavior unchanged.
         GlbScene? scene;
-        if (nif.Blocks.Any(block => NifSceneGraphWalker.SelfContainedShapeTypes.Contains(block.TypeName)))
+        if (!sourceIdentity.ConvertedFromBigEndian && HasSkyrimSeSkinCandidate(data, nif))
+        {
+            // Partition-backed SSE shapes have no inline vertex buffer. Preserve their source skin
+            // through the hierarchy path; an unsupported or malformed candidate must propagate.
+            scene = NifExportSceneBuilder.Build(data, nif, sourceLabel);
+        }
+        else if (nif.Blocks.Any(block => NifSceneGraphWalker.SelfContainedShapeTypes.Contains(block.TypeName)))
         {
             // A fresh selected-source resolver states every material payload/miss, including CDB
             // inputs. It cannot reuse an earlier preparation's same-size/same-date material cache.
@@ -730,6 +736,30 @@ internal sealed class NifBrowserService : IDisposable
         if (scene == null || scene.MeshParts.Count == 0) return Finish(null);
 
         return Finish(scene, data, nif);
+    }
+
+    /// <summary>Chooses the bounded hierarchy route for an exact-profile SSE shape declaring a skin.</summary>
+    /// <param name="data">The parsed source bytes in their original little-endian layout.</param>
+    /// <param name="nif">The source header and bounded block table.</param>
+    /// <returns>True when a vertex-data shape declares a skin; strict payload admission remains with the extractor.</returns>
+    private static bool HasSkyrimSeSkinCandidate(byte[] data, NifInfo nif)
+    {
+        if (nif.IsBigEndian || nif.BinaryVersion != 0x14020007 || nif.UserVersion != 12 || nif.BsVersion != 100)
+        {
+            return false;
+        }
+
+        foreach (var block in nif.Blocks)
+        {
+            if (block.TypeName is "BSTriShape" or "BSDynamicTriShape" or "BSSubIndexTriShape" or "BSMeshLODTriShape" &&
+                NifSceneGraphBlockReader.ParseBsTriShapeHeader(data, block, nif.BsVersion, nif.BinaryVersion, false)
+                    is { SkinRef: >= 0 })
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>

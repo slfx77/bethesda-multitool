@@ -7,6 +7,7 @@ using BethesdaMultitool.Core.Formats.Nif.Rendering.Inspection;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Materials;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Skinning;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Textures;
+using BethesdaMultitool.Core.Modeling.Nif;
 
 namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Export;
 
@@ -293,6 +294,10 @@ internal static class NifExportExtractor
             }
         }
 
+        var ssePartitions = !nif.IsBigEndian && nif.BinaryVersion == 0x14020007 &&
+                            nif.UserVersion == 12 && nif.BsVersion == 100
+            ? new SkyrimSePartitionMeshReader(data, nif)
+            : null;
         var bodySkinSources = NifOblivionBodySkinSourceReader.Create(data, nif);
         var ordinarySources = NifOblivionOrdinarySourceReader.Create(data, nif);
         foreach (var (shapeIndex, dataIndex) in shapeDataMap)
@@ -318,7 +323,8 @@ internal static class NifExportExtractor
                 continue;
             }
 
-            var skin = fo76Skin.Binding is { } binding
+            var sseMesh = ssePartitions?.Read(shapeIndex, worldTransforms);
+            var skin = sseMesh?.Skin ?? (fo76Skin.Binding is { } binding
                 ? new ExtractedSkinBinding
                 {
                     BoneBlockIndices = binding.BoneBlockIndices,
@@ -326,12 +332,16 @@ internal static class NifExportExtractor
                     InverseBindMatrices = binding.InverseBindMatrices,
                     PerVertexInfluences = binding.PerVertexInfluences
                 }
-                : TryExtractSkinBinding(data, nif, shapeSkinInstanceMap, shapeIndex, dataIndex);
+                : TryExtractSkinBinding(data, nif, shapeSkinInstanceMap, shapeIndex, dataIndex));
 
             float[]? shapeMorphDeltas = null;
             if (preSkinMorphDeltas is not null && skin is not null &&
                 (preSkinMorphTarget is null || preSkinMorphTarget.Matches(shapeIndex, dataIndex)))
             {
+                if (sseMesh is not null)
+                {
+                    throw new NotSupportedException("Skyrim SE pre-skin morphs require a separately qualified source binding.");
+                }
                 shapeMorphDeltas = preSkinMorphDeltas;
                 preSkinMorphDeltas = null;
             }
@@ -343,7 +353,8 @@ internal static class NifExportExtractor
                 shapeName,
                 properties,
                 shapeMorphDeltas,
-                bodySkinSources?.ReadAmbientColor(shapeIndex));
+                bodySkinSources?.ReadAmbientColor(shapeIndex),
+                sseMesh?.Geometry);
             if (submesh == null)
             {
                 continue;
@@ -477,12 +488,13 @@ internal static class NifExportExtractor
         string shapeName,
         ShapeProperties properties,
         float[]? preSkinMorphDeltas,
-        (float R, float G, float B)? authoredBodySkinAmbient)
+        (float R, float G, float B)? authoredBodySkinAmbient,
+        RenderableSubmesh? sourceGeometry = null)
     {
         // TES3's NetImmerse 4.0.0.2 NiTri*Data layout predates the shared Gamebryo reader used by
         // later games. The world renderer already routes these blocks through the bounded legacy
         // reader; keep the hierarchy-preserving Mesh Viewer/export path on that same source of truth.
-        var raw = NifVersions.IsLegacyNetImmerse(nif.BinaryVersion) &&
+        var raw = sourceGeometry ?? (NifVersions.IsLegacyNetImmerse(nif.BinaryVersion) &&
                   dataBlock.TypeName is "NiTriShapeData" or "NiTriStripsData"
             ? NifSubmeshExtractor.ExtractLegacyNetImmerseGeometryData(
                 data,
@@ -529,7 +541,7 @@ internal static class NifExportExtractor
                         Matrix4x4.Identity,
                         shapeName),
                 _ => null
-            };
+            });
 
         if (raw == null)
         {
@@ -735,6 +747,15 @@ internal static class NifExportExtractor
         public required Matrix4x4[] InverseBindMatrices { get; init; }
 
         public required (int BoneIdx, float Weight)[][] PerVertexInfluences { get; init; }
+
+        /// <summary>Original SSE partition block identity, when the partition supplies geometry.</summary>
+        public int? SourcePartitionBlockIndex { get; init; }
+
+        /// <summary>Validated source partition ordinals, maps and palettes, without welding or reordering.</summary>
+        public IReadOnlyList<NifSkinPartitionView>? SourcePartitions { get; init; }
+
+        /// <summary>Original dismember flags and body-part IDs, parallel to source partitions.</summary>
+        public IReadOnlyList<NifSkinBodyPart>? SourceBodyParts { get; init; }
     }
 
     private sealed class ShapeProperties
