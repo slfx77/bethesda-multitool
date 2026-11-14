@@ -28,6 +28,8 @@ public sealed partial class WorldView3DControl
     private static readonly bool _skyDiag =
         Environment.GetEnvironmentVariable("FALLOUT_VIEWER_SKY_DIAG") == "1";
 
+    private readonly Fallout76SkyLightResolver _fallout76SkyLight = new();
+
     // Conventional sky-element asset names, tried against the LOADED archives (first existing wins). This
     // is NOT a per-game path table: an asset is used only if the loaded game actually ships it, so the
     // wrong game's texture can never be applied. These cover the genuinely engine-side moon (no record /
@@ -383,6 +385,24 @@ public sealed partial class WorldView3DControl
             _currentClimateTiming, lightingEnabled, _data?.Game ?? default,
             GmstFloat("fSunXExtreme"), GmstFloat("fSunYExtreme"), GmstFloat("fSunAlphaTransTime"),
             sunZExtreme: GmstFloat("fSunZExtreme"));
+        if (_data is { Game: BethesdaGame.Fallout76 } fallout76Data
+            && (Fallout76ExteriorAmbient.AppliesTo(fallout76Data.Game, weather.CurrentWeather)
+                || Fallout76ExteriorAmbient.AppliesTo(fallout76Data.Game, weather.OutgoingWeather)))
+        {
+            // The weather's own image-space bands, whatever the image-space list shows: the list previews the grade,
+            // the sky light is scene lighting (docs/formats/reference/fallout4-fallout76.md, Fallout 76 exterior ambient).
+            var scales = _fallout76SkyLight.Resolve(gameHour, _currentClimateTiming, weather.CurrentWeather,
+                weather.OutgoingWeather, weather.CurrentWeatherWeight, fallout76Data.ImageSpacesByFormId,
+                out var skyLightLog);
+            if (skyLightLog is not null)
+            {
+                Log.Info(skyLightLog);
+            }
+
+            resolved = Fallout76ExteriorAmbient.Apply(
+                resolved, fallout76Data.Game, weather.CurrentWeather, weather.OutgoingWeather, scales);
+        }
+
         if (_data?.Game != BethesdaGame.Starfield)
         {
             return resolved;
