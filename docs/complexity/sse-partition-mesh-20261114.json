@@ -1,0 +1,566 @@
+{
+  "date": "2026-11-14T15:16:58-06:00",
+  "status": "SCOPED_GEOMETRY_SKIN_AND_PROPERTY_PRESERVATION_QUALIFIED; VISUAL_AND_EXPORT_FIDELITY_OPEN",
+  "requirements": [
+    "M4",
+    "M5.2",
+    "M6"
+  ],
+  "baseHead": "f65ba47e0e257f01a4911c1f8baf3355742f1c6d",
+  "sharedRuntimePin": "b13c6335a8e93c3846513ded02633550a5d32b2b",
+  "scope": "Exactly nine SSE mesh production/test/fixture paths: ordinary and dynamic partition geometry, browser routing, and shader/alpha header-reference preservation. Havok and the eleven P3B-S1 paths are excluded from this callable/source review.",
+  "inputs": {
+    "src/BethesdaMultitool/Core/Formats/Nif/Rendering/Export/NifExportExtractor.cs": "0ccc55dddb264db35873476002c1dc024d48e399cbe05e9b2c019090c1862f84",
+    "src/BethesdaMultitool/Core/Formats/Nif/Rendering/Skinning/SkyrimSePartitionMeshReader.cs": "661a9c08d66259304b7ec4cd6a271b2ce7e36e765dfc27b904f6c83e04524f06",
+    "src/BethesdaMultitool/Core/Formats/Nif/Rendering/Geometry/BsVertexDataDecoder.cs": "de5e6cdd03c0b93bcf92759e06a635937e027999fbbfb7f5397c82874aa91681",
+    "tests/BethesdaMultitool.Tests/Core/Formats/Nif/Rendering/Skinning/SkyrimSePartitionMeshReaderTests.cs": "3bad1005a6c4eac7c69e5e59c00105fb79b7945370ace5f40a043d0da531081a",
+    "tests/BethesdaMultitool.Tests/Core/Formats/Nif/Rendering/Skinning/SkyrimSePartitionMeshRetailTests.cs": "bd8d3877774a5298cbc0733751002aeea1d56ef106fc1706aa1f7661ad1b1de5",
+    "src/BethesdaMultitool/Core/Formats/Nif/Rendering/NifBrowserService.cs": "1d1404819c6f73e1499e0d4ec50a9344bd3c4c863f0aba33203aff6785f97994",
+    "tests/BethesdaMultitool.Tests/Core/Formats/Nif/Rendering/NifBrowserSkyrimSePartitionTests.cs": "eec1fa9dc01d9c74fe22f04330ac8a84483db9d69f09cc7b6cdd8ba6c6f8f77a",
+    "src/BethesdaMultitool/Core/Formats/Nif/Rendering/Inspection/NifSceneGraphWalker.cs": "950864e2af082042fbe6582f03f84aaf8630d730026f03fb7d153c98afefb71e",
+    "tests/BethesdaMultitool.Tests/Core/Modeling/Nif/NifK5SkyrimSeFixtures.cs": "9ebd0caad9e4f193d427bc04dba8c43d8fa94a3512fa9db4cdd10de3a03d9b9c"
+  },
+  "inputReceipt": "TestOutput/sse-partition-20261114/inputs-r4.json",
+  "changes": "Connect exact-profile ordinary and dynamic SSE partition-backed meshes to standalone extraction and native browser preparation used by Assets and windowless model capture. Preserve source skin, palette indices, topology and attributes, plus shader/texture/alpha header references when dynamic shapes have no inline buffers. Source-reference recovery does not admit SSE shader equations, actor/body-morph/behavior or animation semantics.",
+  "callableReview": [
+    {
+      "path": "src/BethesdaMultitool/Core/Formats/Nif/Rendering/Export/NifExportExtractor.cs",
+      "members": [
+        "Extract",
+        "ExtractMeshParts",
+        "ExtractRawSubmesh"
+      ],
+      "finding": "Exact little-endian20.2.0.7/User12/BS100 extraction uses a per-extraction typed bridge and consumes geometry and skin together. Existing material assembly and unrelated/static routes remain. Pre-skin morph inputs remain refused. Results stay local until complete extraction; malformed active sources cannot publish a partial scene."
+    },
+    {
+      "path": "src/BethesdaMultitool/Core/Formats/Nif/Rendering/Skinning/SkyrimSePartitionMeshReader.cs",
+      "members": [
+        "Read",
+        "ApplyDynamicPositions",
+        "ValidateDescriptor"
+      ],
+      "finding": "Dynamic shape xyz overrides packed xyz; dynamic W fills bitangent X only when no packed position/X exists and tangent streams are present. Strict extent/count/descriptor/finite checks precede publication. Source vertex order, topology, original skin indices/influences, inverse binds and partition identities remain unchanged. Ordinary positionless shapes and unsupported shape types remain refused."
+    },
+    {
+      "path": "src/BethesdaMultitool/Core/Formats/Nif/Rendering/Geometry/BsVertexDataDecoder.cs",
+      "members": [
+        "Decode"
+      ],
+      "finding": "Optional hasStoredPositions defaults true, preserving all existing callers. False skips only packed xyz/X reads; existing offset-based UV, normal, tangent, color and bitangent Y/Z decoding is unchanged. Only the exact-profile bridge supplies this false mode."
+    },
+    {
+      "path": "src/BethesdaMultitool/Core/Formats/Nif/Rendering/NifBrowserService.cs",
+      "members": [
+        "BuildViewerSceneWithDiagnosticsCore",
+        "HasSkyrimSeSkinCandidate"
+      ],
+      "finding": "Original, non-endian-converted exact-profile SSE containing a vertex-data shape with SkinRef>=0 selects NifExportSceneBuilder before inline modern extraction. Selection does not require Data Size zero or successful strict payload decode; unsupported or malformed active data propagates, not rigid fallback. Static SSE and neighboring profiles retain their old route."
+    },
+    {
+      "path": "tests/BethesdaMultitool.Tests/Core/Formats/Nif/Rendering/Skinning/SkyrimSePartitionMeshReaderTests.cs",
+      "members": [
+        "ordinary partition/scene extraction controls",
+        "influence/inverse-bind/descriptor/corruption controls",
+        "dynamic xyz and packed-X precedence controls",
+        "positionless decoder, morph refusal and static controls",
+        "PartitionHeaderPropertiesReachNativeExtraction(bool)",
+        "InvalidDynamicPropertyReferenceStillFails(bool,int)"
+      ],
+      "finding": "Hand-laid K5 fixtures pin source positions, topology and skin. Dynamic tests distinguish separate Vector4 xyz from packed xyz, retain packed X against different W, reject nonfinite consumed lanes or inconsistent extent, retain ordinary positionless refusal and exercise a four-byte UV-only decoder input. No source-text mirrors. R4 adds six cases: ordinary/dynamic property references, source flags/textures and nondefault alpha settings; the dynamic control expressly proves ParseBsTriShape returns null. Four corrupt shader/alpha links (out of range/wrong class) must still fail strict decoding. Source bytes remain unchanged."
+    },
+    {
+      "path": "tests/BethesdaMultitool.Tests/Core/Formats/Nif/Rendering/Skinning/SkyrimSePartitionMeshRetailTests.cs",
+      "members": [
+        "BucketB constructor",
+        "OriginalSseMeshReachesNativeExtractionAndSceneBinding"
+      ],
+      "finding": "Explicit BucketB/SequentialIntegrationGroup reads original BSA via RealAssetPaths/BsaExtractor. Existing independent K5 hashes, sizes and first positions identify femalebody_0, malehead and Dragonborn FaceGen0001773a. Mixed NiSkinInstance/BSDismember expectations follow oracle rows. All three geometry/binding cases passed under R3. R4 strengthens the same cases to compare shader class/flag words, the existing eight consumed texture slots, diffuse/normal paths, and authored alpha settings against that independent oracle; these strengthened assertions are pending. The ninth stored slot remains outside the unchanged native eight-slot carrier. No shader-equation or visual-parity claim."
+    },
+    {
+      "path": "tests/BethesdaMultitool.Tests/Core/Formats/Nif/Rendering/NifBrowserSkyrimSePartitionTests.cs",
+      "members": [
+        "PartitionGeometryReachesNativeViewerWithSourceSkin",
+        "InlineStaticGeometryKeepsExistingRoute",
+        "ContradictoryPartitionTrianglesPropagateWithoutFallback"
+      ],
+      "finding": "Five synthetic native-browser preparation cases cover ordinary/dynamic geometry and actual skin, static SSE/FO4 controls and contradictory partition refusal. R4 strengthens the two positive cases to assert shader/texture and nondefault alpha descriptors survive browser-to-viewer publication. Existing BS83 actor skin material remains absent. Preparation success is distinct from GPU/visual acceptance."
+    },
+    {
+      "path": "src/BethesdaMultitool/Core/Formats/Nif/Rendering/Inspection/NifSceneGraphWalker.cs",
+      "members": [
+        "ClassifyBlocks"
+      ],
+      "finding": "After inline ParseBsTriShape fails, recover bounded header ShaderRef/AlphaRef only for exact little-endian20.2.0.7/User12/BS100, BSTriShape or BSDynamicTriShape, SkinRef>=0 and DataSize0. Static/no-skin, other-profile, subindex and existing FO4 packed-combined paths are unchanged. Nonnegative malformed links remain candidates so the original strict source decoder rejects bad references; no success fallback is introduced. Complete-header candidates only: already-truncated header behavior is unchanged.",
+      "time": "O(1) additional bounded header read per matching shape; existing classifier traversal complexity unchanged.",
+      "space": "O(1) extra header/value state; existing property map/list ownership unchanged."
+    },
+    {
+      "path": "tests/BethesdaMultitool.Tests/Core/Modeling/Nif/NifK5SkyrimSeFixtures.cs",
+      "members": [
+        "SkinnedScene(..., ushort? alphaFlags = null)",
+        "DynamicScene(ushort? alphaFlags = null)"
+      ],
+      "finding": "Optional NiAlphaProperty at fixed block8 with threshold77 discriminates source alpha from defaults. Omitted alpha preserves prior fixture layout/bytes. Existing direct-call sites remain source compatible. 0x0ACD pins blend/test enabled, function2 and source/destination6. Hand-laid fields remain independent of the schema decoder.",
+      "time": "Existing O(vertices + partition faces), plus one fixed-size optional block.",
+      "space": "Existing owned fixture bytes plus a fixed-size optional property block."
+    }
+  ],
+  "ordinaryBoundaryReview": [
+    {
+      "members": [
+        "Block",
+        "Integer",
+        "Triangles",
+        "ValidateDescriptor"
+      ],
+      "finding": "Strict schema decoder validates source layout and caches decoded blocks by index. Original shape-indexed partition triangles must equal their stored copy; descriptor offsets/stride and full source vertex extent must agree before native reads. Original vertex/triangle order, palette slots and extracted dismember metadata are retained."
+    },
+    {
+      "members": [
+        "Read influence and inverse-bind construction"
+      ],
+      "finding": "Finite component values do not suffice: composed matrices must be finite affine. Every vertex must have finite nonnegative weights with at least one positive value because current native consumers otherwise silently become rigid or collapse; positive nonunit sums remain unmodified. No invented fallback weights or normalization."
+    }
+  ],
+  "cost": {
+    "ordinary": {
+      "time": "Per extraction, one lazy strict layout validation and memoized block decode. Per shape, linear in its vertex attributes, influences, bone links and partition faces; multiple shapes may traverse shared typed views separately. No new game-install or texture rescan.",
+      "storage": "Per-extraction decoded-block cache plus typed views and owned geometry/influence arrays. Each admitted shape is capped at ushort.MaxValue source vertices; descriptor and full buffer extents checked before decoding. Existing strict schema bounds remain authoritative. No new persistent cache or background work."
+    },
+    "dynamic": "Additional dynamic replacement is O(V) time and O(1) additional storage beyond existing strict decoded dynamic Vector4 storage and owned output arrays. Decoder retains O(V) time and O(V) owned arrays; the new branch adds no per-vertex allocations. Existing bridge block cache remains per extraction, borrows input bytes and has no persistence, background work or process-global mutation. Source arrays are never modified.",
+    "browser": "A scan of the existing block table and bounded source headers selects the existing hierarchy path. No game-install rescan, persistent cache, background worker or process-global mutation. Existing hierarchy/typed decode and owned geometry allocation costs remain.",
+    "ownership": "Source bytes are borrowed and unmodified; cache is per extraction. Original source vertex order, palette slots, triangle order and positive nonunit influences are retained. No fallback weights or normalization.",
+    "headerProperties": "O(1) additional bounded header read after inline parsing misses; no new decoder/cache/owner/background task. Existing exact-range property map and subsequent strict schema validation remain authoritative.",
+    "tests": "Six new synthetic cases and strengthened two browser/three original cases. Original source assertions remain linear in existing shapes and fixed eight-slot material descriptors; no additional archive sweep or extraction artifact."
+  },
+  "references": {
+    "ordinaryReview": "TestOutput/sse-partition-20261114/review-draft.json",
+    "dynamicReview": "TestOutput/sse-dynamic-20261114/staged/scoped-callable-cost-review.json",
+    "browserManifest": "TestOutput/sse-browser-route-20261114/manifest.json",
+    "typedViews": [
+      "NifSkinInstanceView",
+      "NifSkinDataView",
+      "NifSkinPartitionView",
+      "NifModelSkinInfluences",
+      "NifSkinTransformView",
+      "NifSkyrimSeShapeData"
+    ],
+    "originalOracle": "tests/BethesdaMultitool.Tests/Core/Modeling/Samples/cut2-nif-k5-expectations.jsonl",
+    "license": "Owned 0BSD bridge using existing repository helpers; no new external source implementation imported.",
+    "dynamicMaterialManifest": "TestOutput/sse-dynamic-material-20261114/manifest.json",
+    "dynamicMaterialPatchSha256": "d8e3ade6cec917e26932db775f7759c7d3bb1003374344c02174bb03d454fae4",
+    "sourceNormalPolicy": "src/BethesdaMultitool/Core/Modeling/Nif/NifModelGeometryData.cs:151-168,600-617: absent authored normal stream retains zero normals with Flat mode/provenance.",
+    "modelSpaceNormalCarrierLimit": "src/BethesdaMultitool/Core/Modeling/Nif/NifSkyrimShaderMaterial.cs:975-982: SLSF1 Model_Space_Normals texture is explicitly omitted because Shared Normal layers declare tangent space only."
+  },
+  "limits": [
+    "Dynamic W as bitangent X retains the existing typed K5 Assumed interpretation; nif.xml leaves W unnamed. No original-runtime tangent-fidelity claim.",
+    "Typed mesh-export SSE shader interpretation retains existing K5 Assumed carry-over from TESV rules; SkyrimSE.exe rules are not newly proven. The native property-reference fix carries source descriptors only and does not populate original-TESV actor skin/hair descriptors.",
+    "The retained original body source dump identifies FemaleUnderwearBody:0 with normalMode Flat and no authored normal stream (zero placeholders). NifModelGeometryData intentionally preserves that condition; it does not establish smooth authored normals. Separately, the typed material conversion omits its authored model-space normal-map layer because Shared carries tangent-space Normal only. Native body and saved Blender renders remain visually unaccepted; no single-cause visual fix is claimed.",
+    "Original body overall NiSkinData transforms are nonidentity. Existing export warns that these remain native state rather than being folded into per-bone inverse binds. This bridge does not prove or change that convention.",
+    "SourcePartitionBlockIndex/SourcePartitions/SourceBodyParts stop at ExtractedSkinBinding; downstream GlbSkinBinding/viewer carriers do not gain these metadata fields. No serialized partition/body-part fidelity claim.",
+    "SSE actors, body morphs, behavior/project interpretation, animation and facial composition remain unqualified with unchanged gates; the separate Havok work is not reviewed here.",
+    "Native model context remains game=Unknown for BS<130 under the unchanged generic browser detector. classicSkinRequested=False refers specifically to the Oblivion specialization, not an SSE shader-admission gate.",
+    "Original mesh convert GLB/Blender routes are independent of native browser/render-model preparation. GLB refusal, Blender declared degradation and native visual failure must not be relabeled as full-fidelity acceptance.",
+    "R4 validates scoped structure/reference preservation, Windows CLI execution and the unchanged body control. No Full Windows R4 analysis, GUI, Linux, original-engine parity, full-fidelity, whole-suite or licensing closure is claimed."
+  ],
+  "validation": {
+    "sourceReview": "Ordinary review resolved composed inverse-bind overflow and unusable influence rows. Dynamic and browser source reviews passed. R3 actual native head appearance exposed missing header property references. R4 bounded independent predicate/API review and git apply --check --whitespace=error passed; root applied exact normalized candidate bytes and froze inputs-r4. No new semantic shader admission.",
+    "ordinaryR2": {
+      "fullPortable": {
+        "receipt": "TestOutput/sse-partition-20261114/portable-full/result.json",
+        "exitCode": 0,
+        "seconds": 744.7737463
+      },
+      "focused": {
+        "receipt": "TestOutput/sse-partition-20261114/focused/console.log",
+        "passed": 138,
+        "failed": 0,
+        "skipped": 0
+      },
+      "originalArchive": {
+        "receipt": "TestOutput/sse-partition-20261114/retail/console.log",
+        "passed": 1,
+        "failed": 0,
+        "skipped": 0,
+        "scope": "Original femalebody_0 geometry/binding only; earlier ordinary candidate, not current dynamic/browser bytes."
+      }
+    },
+    "originalExport": {
+      "input": {
+        "archive": "E:\\SteamLibrary\\steamapps\\common\\Skyrim Special Edition\\Data\\Skyrim - Meshes0.bsa",
+        "archiveSha256": "f3de11a1fcbd8b3e9582d5981be815c2c5f160f5be21044479e318de8a5183e9",
+        "member": "meshes/actors/character/character assets/femalebody_0.nif",
+        "memberSha256": "c317e208a8804863272a730159f03ff783d48350e305b1845d575b784ca013e3",
+        "dllSha256": "bc499c638541abc15c97bb7364ad90284d5d4e14c9a6cc36d532800506f6758d"
+      },
+      "glb": {
+        "receipt": "TestOutput/sse-partition-20261114/original-glb/result.json",
+        "diagnostics": "TestOutput/sse-partition-20261114/original-glb/stderr.log",
+        "exitCode": 1,
+        "converted": 0,
+        "unsupported": 1,
+        "finding": "Explicit refusal: the ordinary glTF factor clips a source scalar outside [0,1]; existing K5 body shape 29 authors specularFactor 3.0. No GLB fidelity acceptance.",
+        "seconds": 7.450151,
+        "sourceScalar": "Geometry29/shader33 Specular Strength3.0 is copied to SceneMaterialSource.SpecularFactor; SceneMaterialSummary unit-factor lowering rejects it. No clamp, normalization or placeholder applied."
+      },
+      "blender": {
+        "receipt": "TestOutput/sse-partition-20261114/original-blend/result.json",
+        "diagnostics": "TestOutput/sse-partition-20261114/original-blend/stderr.log",
+        "exitCode": 0,
+        "converted": 1,
+        "artifact": "TestOutput/sse-partition-20261114/original-blend/Skyrim - Meshes0/meshes/actors/character/character assets/femalebody_0.nif.blend",
+        "reportedFidelity": {
+          "exact": 55,
+          "converted": 6,
+          "approximated": 4,
+          "degraded": 1,
+          "metadata": 31,
+          "dropped": 0,
+          "pending": 0
+        },
+        "finding": "File production succeeded with declared lighting/material degradation, Assumed SSE shader rules and skin-transform warning. This is not full-fidelity acceptance.",
+        "seconds": 54.0579508,
+        "savedFileRender": {
+          "receipt": "TestOutput/sse-partition-20261114/saved-blend-render/result.json",
+          "run": {
+            "Seconds": 21.3794827,
+            "InputUnchanged": true,
+            "Input": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\sse-partition-20261114\\original-blend\\Skyrim - Meshes0\\meshes\\actors\\character\\character assets\\femalebody_0.nif.blend",
+            "Finished": "2026-11-14T14:11:13.5354037-06:00",
+            "InputSha256": "A4916D4EEBBD7B3FFA2FFA88997423487F67EAEF3421346B8056A0013336DCA2",
+            "ExitCode": 0
+          },
+          "recipeReceipt": "TestOutput/sse-partition-20261114/saved-blend-render/body.blend.json",
+          "image": "TestOutput/sse-partition-20261114/saved-blend-render/body.blend.png",
+          "execution": "Saved .blend reopened directly by Blender5.3/Cycles CPU and rendered without material overrides; no GLB intermediary.",
+          "visualAcceptance": "FAILED: root observed visibly faceted/dark output; source-normal/model-space-normal and declared lighting degradation remain. File/render success does not imply original-game parity."
+        }
+      }
+    },
+    "currentCombined": {
+      "revision": "R4",
+      "inputs": "TestOutput/sse-partition-20261114/inputs-r4.json",
+      "meshPaths": 9,
+      "allFrozenPaths": 26,
+      "fullPortable": {
+        "run": {
+          "ExitCode": 0,
+          "Seconds": 2126.6995799,
+          "Finished": "2026-11-14T14:56:36.5832051-06:00"
+        },
+        "warnings": 15120,
+        "errors": 0,
+        "newOwnedDiagnostics": 0,
+        "copyAndInputVerification": "TestOutput/sse-partition-20261114/portable-full-r4/copy-and-input-verification.json"
+      },
+      "focusedSyntheticAndRegression": {
+        "run": {
+          "Finished": "2026-11-14T14:57:28.1521215-06:00",
+          "ExitCode": 0,
+          "Seconds": 19.9683725
+        },
+        "passed": 53,
+        "failed": 0,
+        "skipped": 0
+      },
+      "bodyHeadFaceGenOriginalArchive": {
+        "run": {
+          "ExitCode": 0,
+          "Seconds": 9.3850684,
+          "Finished": "2026-11-14T14:57:46.3722949-06:00"
+        },
+        "passed": 3,
+        "failed": 0,
+        "skipped": 0
+      },
+      "windowsProfiler": {
+        "profile": "Fast",
+        "run": {
+          "ExitCode": 0,
+          "Seconds": 1048.8661815,
+          "Finished": "2026-11-14T15:15:27.2238552-06:00"
+        },
+        "warnings": 4,
+        "errors": 0,
+        "newOwnedCompilerDiagnostics": 0,
+        "copyAndInputVerification": "TestOutput/sse-partition-20261114/windows-fast-r4/copy-and-input-verification.json",
+        "scope": "Current Windows compile and execution, not Full analyzer qualification. Common changed code passed Full portable; earlier R3 Full Windows remains bound to its own recorded source."
+      },
+      "nativeHeadMaterialRecheck": {
+        "run": {
+          "Inputs": {
+            "Head": "d0a15971991a43dfedd6491b1d6ad9e7fa73d837",
+            "Dll": "D58CCB124F74B9655EF17FF7CFA29531E1C9259CB2E2612C50E007127C09DDA8",
+            "Archive": "F3DE11A1FCBD8B3E9582D5981BE815C2C5F160F5BE21044479E318DE8A5183E9",
+            "Shared": "b13c6335a8e93c3846513ded02633550a5d32b2b"
+          },
+          "Finished": "2026-11-14T15:15:42.1624845-06:00",
+          "ExitCode": 0,
+          "Pid": 6592,
+          "BinaryUnchanged": true,
+          "Seconds": 3.6159291,
+          "Mode": "native",
+          "Arguments": [
+            "render",
+            "model",
+            "\"E:\\SteamLibrary\\steamapps\\common\\Skyrim Special Edition\\Data\\Skyrim - Meshes0.bsa\"",
+            "--asset",
+            "\"meshes/actors/character/character assets/malehead.nif\"",
+            "--size",
+            "512",
+            "-o",
+            "\"C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\sse-partition-20261114\\original-native-head-r4\\head.png\""
+          ],
+          "ArchiveUnchanged": true
+        },
+        "image": "TestOutput/sse-partition-20261114/original-native-head-r4/head.png",
+        "imageSha256": "5891c4c4ca93c35bed1c38e8a83d76f3711cab1a3445a90a69def2bb8f0b4d01",
+        "finding": "Directly inspected: head now textured, with a native decoded texture-cache miss/store and source properties verified by original oracle. R3 lost-property defect corrected. Dark lighting and faceted neck remain; overall visual fidelity NOT accepted."
+      },
+      "nativeBodyControl": {
+        "run": {
+          "ArchiveUnchanged": true,
+          "Seconds": 2.3022988,
+          "ExitCode": 0,
+          "BinaryUnchanged": true,
+          "Inputs": {
+            "Dll": "D58CCB124F74B9655EF17FF7CFA29531E1C9259CB2E2612C50E007127C09DDA8",
+            "Archive": "F3DE11A1FCBD8B3E9582D5981BE815C2C5F160F5BE21044479E318DE8A5183E9",
+            "Head": "d0a15971991a43dfedd6491b1d6ad9e7fa73d837",
+            "Shared": "b13c6335a8e93c3846513ded02633550a5d32b2b"
+          },
+          "Finished": "2026-11-14T15:15:59.9577983-06:00",
+          "Pid": 28264,
+          "Mode": "native",
+          "Arguments": [
+            "render",
+            "model",
+            "\"E:\\SteamLibrary\\steamapps\\common\\Skyrim Special Edition\\Data\\Skyrim - Meshes0.bsa\"",
+            "--asset",
+            "\"meshes/actors/character/character assets/femalebody_0.nif\"",
+            "--size",
+            "512",
+            "-o",
+            "\"C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\sse-partition-20261114\\original-native-body-r4\\body.png\""
+          ]
+        },
+        "image": "TestOutput/sse-partition-20261114/original-native-body-r4/body.png",
+        "imageSha256": "dab90f473a29f6f84dfeb882b32378b691f24285820595600d57769d68a9bcf8",
+        "byteIdenticalToR3": true,
+        "finding": "Directly inspected and byte-identical control. Existing dark/faceted body, absent authored normals and model-space normal lowering gap remain; visual fidelity NOT accepted."
+      },
+      "defaultSuite": "Retain R3 31165 passes and one unchanged 200ms runtime timing failure, with49 isolated passes. Not rerun for this narrow property correction; no current full-suite acceptance."
+    },
+    "previousCombinedR3": {
+      "scope": "Combined root qualification receipts include other lanes; only the seven then-current SSE mesh paths are source-bound here. R4 adds two paths and strengthens three tests.",
+      "inputs": "TestOutput/sse-partition-20261114/inputs-r3.json",
+      "fullPortable": {
+        "receipt": "TestOutput/sse-partition-20261114/portable-full-r3/result.json",
+        "run": {
+          "Seconds": 738.3402224,
+          "ExitCode": 0,
+          "Finished": "2026-11-14T13:54:11.2303786-06:00"
+        },
+        "warningCount": 15120,
+        "errorCount": 0,
+        "inputAndCopyVerification": "TestOutput/sse-partition-20261114/portable-full-r3/copy-and-input-verification.json",
+        "meshOwnedDiagnosticSites": []
+      },
+      "fullWindowsProfiler": {
+        "receipt": "TestOutput/sse-partition-20261114/windows-full-r3/result.json",
+        "run": {
+          "Seconds": 637.6076569,
+          "ExitCode": 0,
+          "Finished": "2026-11-14T14:08:10.7090834-06:00"
+        },
+        "warningCount": 7562,
+        "errorCount": 0,
+        "inputAndCopyVerification": "TestOutput/sse-partition-20261114/windows-full-r3/copy-and-input-verification.json",
+        "meshOwnedDiagnosticSites": []
+      },
+      "testReceipts": "TestOutput/sse-partition-20261114/test-results-r3.json",
+      "testResults": {
+        "focused-r3": {
+          "counters": {
+            "total": "341",
+            "executed": "337",
+            "passed": "337",
+            "failed": "0",
+            "error": "0",
+            "timeout": "0",
+            "aborted": "0",
+            "inconclusive": "0",
+            "passedButRunAborted": "0",
+            "notRunnable": "0",
+            "notExecuted": "4",
+            "disconnected": "0",
+            "warning": "0",
+            "completed": "0",
+            "inProgress": "0",
+            "pending": "0"
+          },
+          "failed": [],
+          "wrapper": {
+            "Seconds": 9.3381201,
+            "Finished": "2026-11-14T13:54:44.7692494-06:00",
+            "ExitCode": 0
+          }
+        },
+        "retail-r3": {
+          "counters": {
+            "total": "3",
+            "executed": "3",
+            "passed": "3",
+            "failed": "0",
+            "error": "0",
+            "timeout": "0",
+            "aborted": "0",
+            "inconclusive": "0",
+            "passedButRunAborted": "0",
+            "notRunnable": "0",
+            "notExecuted": "0",
+            "disconnected": "0",
+            "warning": "0",
+            "completed": "0",
+            "inProgress": "0",
+            "pending": "0"
+          },
+          "failed": [],
+          "wrapper": {
+            "Seconds": 2.9776163,
+            "Finished": "2026-11-14T13:55:06.1262874-06:00",
+            "ExitCode": 0
+          }
+        },
+        "default-r3": {
+          "counters": {
+            "total": "40723",
+            "executed": "31166",
+            "passed": "31165",
+            "failed": "1",
+            "error": "0",
+            "timeout": "0",
+            "aborted": "0",
+            "inconclusive": "0",
+            "passedButRunAborted": "0",
+            "notRunnable": "17",
+            "notExecuted": "9540",
+            "disconnected": "0",
+            "warning": "0",
+            "completed": "0",
+            "inProgress": "0",
+            "pending": "0"
+          },
+          "failed": [
+            "BethesdaMultitool.Tests.Core.RuntimeSession.RuntimeMilestoneTests.Passive_events_are_read_between_probe_polls"
+          ],
+          "wrapper": {
+            "Finished": "2026-11-14T13:57:01.4960820-06:00",
+            "Seconds": 108.4967433,
+            "ExitCode": 2
+          }
+        },
+        "runtime-recheck-r3": {
+          "counters": {
+            "total": "49",
+            "executed": "49",
+            "passed": "49",
+            "failed": "0",
+            "error": "0",
+            "timeout": "0",
+            "aborted": "0",
+            "inconclusive": "0",
+            "passedButRunAborted": "0",
+            "notRunnable": "0",
+            "notExecuted": "0",
+            "disconnected": "0",
+            "warning": "0",
+            "completed": "0",
+            "inProgress": "0",
+            "pending": "0"
+          },
+          "failed": [],
+          "wrapper": {
+            "Finished": "2026-11-14T13:57:24.2796737-06:00",
+            "ExitCode": 0,
+            "Seconds": 7.5952574
+          }
+        }
+      },
+      "defaultDisposition": "Full default suite retained one unchanged RuntimeMilestoneTests.Passive_events_are_read_between_probe_polls timing failure (200ms deadline); one isolated class rerun passed49/49. The default failure is not erased or relabeled clean.",
+      "native": {
+        "body": {
+          "receipt": "TestOutput/sse-partition-20261114/original-native-body-r3/result.json",
+          "run": {
+            "Inputs": {
+              "Dll": "C6B9424B844DF6A7C5DAC6CDCE266D6D7697D02B86A5C9BBED361719DAA66186",
+              "Shared": "b13c6335a8e93c3846513ded02633550a5d32b2b",
+              "Head": "f65ba47e0e257f01a4911c1f8baf3355742f1c6d",
+              "Archive": "F3DE11A1FCBD8B3E9582D5981BE815C2C5F160F5BE21044479E318DE8A5183E9"
+            },
+            "Mode": "native",
+            "BinaryUnchanged": true,
+            "Seconds": 2.9514348,
+            "Arguments": [
+              "render",
+              "model",
+              "\"E:\\SteamLibrary\\steamapps\\common\\Skyrim Special Edition\\Data\\Skyrim - Meshes0.bsa\"",
+              "--asset",
+              "\"meshes/actors/character/character assets/femalebody_0.nif\"",
+              "--size",
+              "512",
+              "-o",
+              "\"C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\sse-partition-20261114\\original-native-body-r3\\body.png\""
+            ],
+            "ArchiveUnchanged": true,
+            "Pid": 37132,
+            "ExitCode": 0,
+            "Finished": "2026-11-14T14:09:41.1989227-06:00"
+          },
+          "image": "TestOutput/sse-partition-20261114/original-native-body-r3/body.png",
+          "execution": "exit0, image produced,2meshparts",
+          "visualAcceptance": "FAILED: root observed very dark/patchy body; separate source-normal/model-space carrier limitation remains."
+        },
+        "head": {
+          "receipt": "TestOutput/sse-partition-20261114/original-native-head-r3/result.json",
+          "run": {
+            "Seconds": 2.0918133,
+            "Pid": 40896,
+            "Inputs": {
+              "Head": "f65ba47e0e257f01a4911c1f8baf3355742f1c6d",
+              "Shared": "b13c6335a8e93c3846513ded02633550a5d32b2b",
+              "Archive": "F3DE11A1FCBD8B3E9582D5981BE815C2C5F160F5BE21044479E318DE8A5183E9",
+              "Dll": "C6B9424B844DF6A7C5DAC6CDCE266D6D7697D02B86A5C9BBED361719DAA66186"
+            },
+            "Mode": "native",
+            "BinaryUnchanged": true,
+            "Finished": "2026-11-14T14:09:57.6582280-06:00",
+            "ArchiveUnchanged": true,
+            "ExitCode": 0,
+            "Arguments": [
+              "render",
+              "model",
+              "\"E:\\SteamLibrary\\steamapps\\common\\Skyrim Special Edition\\Data\\Skyrim - Meshes0.bsa\"",
+              "--asset",
+              "\"meshes/actors/character/character assets/malehead.nif\"",
+              "--size",
+              "512",
+              "-o",
+              "\"C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\sse-partition-20261114\\original-native-head-r3\\head.png\""
+            ]
+          },
+          "image": "TestOutput/sse-partition-20261114/original-native-head-r3/head.png",
+          "execution": "exit0, image produced,1meshpart",
+          "visualAcceptance": "FAILED: root observed grey/untextured head. Independent K5 oracle declares MaleHead diffuse/normal/skin/specular textures. Source trace found dynamic shader/alpha property-map omission; R4 repairs reference preservation, visual recheck pending."
+        }
+      }
+    },
+    "materialNormalLimitReview": {
+      "scope": "Bounded read of existing NifModelGeometryData constructor/FromVertexData and NifSkyrimShaderMaterial.NormalMap only; no new investigation or code changes.",
+      "sourceDump": "TestOutput/sse-partition-20261114/original-body-source.json",
+      "sourceDumpFinding": "Root-provided whitelist finding: FemaleUnderwearBody:0 normalMode Flat, authored normals absent/zero. No embedded image/source content copied into this review.",
+      "distinction": "Absent authored geometry normals, omitted model-space normal texture lowering, R3 dynamic property-reference omission, and generic native game context are separate facts."
+    }
+  },
+  "integrationHead": "d0a15971991a43dfedd6491b1d6ad9e7fa73d837"
+}

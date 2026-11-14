@@ -57,9 +57,11 @@ internal static class BsVertexDataDecoder
     ///     True when the stream stores float32 positions whatever the descriptor says (BS below 130).
     /// </param>
     /// <param name="bigEndian">The byte order of the multi-byte fields.</param>
+    /// <param name="hasStoredPositions">True for the established inline layouts. False only when the caller supplies
+    /// dynamic positions and bitangent X separately; no position bytes are then read from the packed stream.</param>
     /// <returns>The decoded attribute arrays.</returns>
     internal static BsVertexBuffers Decode(byte[] data, int offset, int vertexCount, ulong vertexDesc,
-        bool fullPrecisionByVersion, bool bigEndian)
+        bool fullPrecisionByVersion, bool bigEndian, bool hasStoredPositions = true)
     {
         ArgumentNullException.ThrowIfNull(data);
         ArgumentOutOfRangeException.ThrowIfNegative(vertexCount);
@@ -96,17 +98,20 @@ internal static class BsVertexDataDecoder
         {
             var vbase = offset + v * vertexSize;
 
-            if (fullPrecisionPos)
+            if (hasStoredPositions)
             {
-                positions[v * 3] = BinaryUtils.ReadFloat(data, vbase, bigEndian);
-                positions[v * 3 + 1] = BinaryUtils.ReadFloat(data, vbase + 4, bigEndian);
-                positions[v * 3 + 2] = BinaryUtils.ReadFloat(data, vbase + 8, bigEndian);
-            }
-            else
-            {
-                positions[v * 3] = BinaryUtils.HalfToFloat(BinaryUtils.ReadUInt16(data, vbase, bigEndian));
-                positions[v * 3 + 1] = BinaryUtils.HalfToFloat(BinaryUtils.ReadUInt16(data, vbase + 2, bigEndian));
-                positions[v * 3 + 2] = BinaryUtils.HalfToFloat(BinaryUtils.ReadUInt16(data, vbase + 4, bigEndian));
+                if (fullPrecisionPos)
+                {
+                    positions[v * 3] = BinaryUtils.ReadFloat(data, vbase, bigEndian);
+                    positions[v * 3 + 1] = BinaryUtils.ReadFloat(data, vbase + 4, bigEndian);
+                    positions[v * 3 + 2] = BinaryUtils.ReadFloat(data, vbase + 8, bigEndian);
+                }
+                else
+                {
+                    positions[v * 3] = BinaryUtils.HalfToFloat(BinaryUtils.ReadUInt16(data, vbase, bigEndian));
+                    positions[v * 3 + 1] = BinaryUtils.HalfToFloat(BinaryUtils.ReadUInt16(data, vbase + 2, bigEndian));
+                    positions[v * 3 + 2] = BinaryUtils.HalfToFloat(BinaryUtils.ReadUInt16(data, vbase + 4, bigEndian));
+                }
             }
 
             if (normals != null)
@@ -126,9 +131,12 @@ internal static class BsVertexDataDecoder
                 tangents[v * 3 + 2] = data[t + 2] / 127.5f - 1f;
                 if (bitangents != null)
                 {
-                    bitangents[v * 3] = fullPrecisionPos
-                        ? BinaryUtils.ReadFloat(data, vbase + 12, bigEndian)
-                        : BinaryUtils.HalfToFloat(BinaryUtils.ReadUInt16(data, vbase + 6, bigEndian));
+                    if (hasStoredPositions)
+                    {
+                        bitangents[v * 3] = fullPrecisionPos
+                            ? BinaryUtils.ReadFloat(data, vbase + 12, bigEndian)
+                            : BinaryUtils.HalfToFloat(BinaryUtils.ReadUInt16(data, vbase + 6, bigEndian));
+                    }
                     bitangents[v * 3 + 1] = data[vbase + normalOffset + 3] / 127.5f - 1f;
                     bitangents[v * 3 + 2] = data[t + 3] / 127.5f - 1f;
                 }
