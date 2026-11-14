@@ -9,7 +9,7 @@ using System.Text;
 
 namespace BethesdaMultitool.Core.Formats.Havok;
 
-/// <summary>Reads packfile v8, hk_2010.2.0-r1, little-endian 32-bit layouts and 64-bit animation/skeleton layouts.</summary>
+/// <summary>Reads packfile v8, hk_2010.2.0-r1, little-endian 32-bit and pinned 64-bit animation, skeleton and behavior layouts.</summary>
 internal static class Havok2010PackfileReader
 {
     /// <summary>Copies and structurally decodes the supported packfile without sampling or binding inference.</summary>
@@ -141,53 +141,48 @@ internal static class Havok2010PackfileReader
             foreach (var item in objects.Values)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                // Only the independently referenced animation/skeleton layouts below admit x64.
-                // Do not decode behavior objects at the original Skyrim executable's x86 offsets.
-                if (pointerSize == 8 && (item.ClassName.StartsWith("hkb", StringComparison.Ordinal) ||
-                    item.ClassName.StartsWith("BS", StringComparison.Ordinal)))
-                {
-                    throw new NotSupportedException($"64-bit Havok behavior layout is not supported: {item.ClassName}.");
-                }
                 switch (item.ClassName)
                 {
+                    // x64 offsets/extents: serde-hkx 3f53c0596dd916c964d7efe71fb514cc74430a51 generated declarations.
+                    // Structural admission only; unknown objects retain identities, never inferred fields.
                     // Original Skyrim PC 2010.2 reflection layouts: TESV.exe SHA-256
                     // 311e71737b597ddc02a8d26d83bb5b0b2896c9041a69f580e1b4de875c4bb8bd,
                     // hkbProjectData/ClassStringData constructors 0130B070/0130B0E0 and
                     // hkbCharacterData/CharacterStringData 01307E20/01307F10. Signatures
                     // are independently retained in the original animation BSA class tables.
                     case "hkbProjectData":
-                        RequireClass(item, item.ClassName, 0x13a39ba7, 0x30);
-                        projects.Add(new(item.Address, ObjectPointer(Add(item.Address, 0x20))));
+                        RequireClass(item, item.ClassName, 0x13a39ba7, Layout(0x30, 0x30));
+                        projects.Add(new(item.Address, ObjectPointer(Add(item.Address, Layout(0x20, 0x20)))));
                         break;
                     case "hkbProjectStringData":
-                        RequireClass(item, item.ClassName, 0x076ad60a, 0x4c);
+                        RequireClass(item, item.ClassName, 0x076ad60a, Layout(0x4c, 0x78));
                         projectStrings.Add(new(item.Address,
-                            ReadArray(Add(item.Address, 0x08), 4, StringPointer),
-                            ReadArray(Add(item.Address, 0x14), 4, StringPointer),
-                            ReadArray(Add(item.Address, 0x20), 4, StringPointer),
-                            ReadArray(Add(item.Address, 0x2c), 4, StringPointer),
-                            StringPointer(Add(item.Address, 0x38)), StringPointer(Add(item.Address, 0x3c)),
-                            StringPointer(Add(item.Address, 0x40)), StringPointer(Add(item.Address, 0x44)),
-                            StringPointer(Add(item.Address, 0x48))));
+                            ReadArray(Add(item.Address, Layout(0x08, 0x10)), pointerSize, StringPointer),
+                            ReadArray(Add(item.Address, Layout(0x14, 0x20)), pointerSize, StringPointer),
+                            ReadArray(Add(item.Address, Layout(0x20, 0x30)), pointerSize, StringPointer),
+                            ReadArray(Add(item.Address, Layout(0x2c, 0x40)), pointerSize, StringPointer),
+                            StringPointer(Add(item.Address, Layout(0x38, 0x50))), StringPointer(Add(item.Address, Layout(0x3c, 0x58))),
+                            StringPointer(Add(item.Address, Layout(0x40, 0x60))), StringPointer(Add(item.Address, Layout(0x44, 0x68))),
+                            StringPointer(Add(item.Address, Layout(0x48, 0x70)))));
                         break;
                     case "hkbCharacterData":
-                        RequireClass(item, item.ClassName, 0x300d6808, 0x90);
-                        characters.Add(new(item.Address, ObjectPointer(Add(item.Address, 0x74)))
+                        RequireClass(item, item.ClassName, 0x300d6808, Layout(0x90, 0xb0));
+                        characters.Add(new(item.Address, ObjectPointer(Add(item.Address, Layout(0x74, 0x98))))
                         {
-                            CharacterPropertyInfos = ReadArray(Add(item.Address, 0x50), 6, ReadVariableInfo),
-                            CharacterPropertyValues = ObjectPointer(Add(item.Address, 0x68))
+                            CharacterPropertyInfos = ReadArray(Add(item.Address, Layout(0x50, 0x60)), 6, ReadVariableInfo),
+                            CharacterPropertyValues = ObjectPointer(Add(item.Address, Layout(0x68, 0x80)))
                         });
                         break;
                     case "hkbCharacterStringData":
-                        RequireClass(item, item.ClassName, 0x655b42bc, 0x84);
+                        RequireClass(item, item.ClassName, 0x655b42bc, Layout(0x84, 0xc0));
                         characterStrings.Add(new(item.Address,
-                            ReadArray(Add(item.Address, 0x20), 4, StringPointer),
-                            ReadArray(Add(item.Address, 0x2c), 4, StringPointer),
-                            StringPointer(Add(item.Address, 0x74)), StringPointer(Add(item.Address, 0x78)),
-                            StringPointer(Add(item.Address, 0x7c)), StringPointer(Add(item.Address, 0x80)))
+                            ReadArray(Add(item.Address, Layout(0x20, 0x30)), pointerSize, StringPointer),
+                            ReadArray(Add(item.Address, Layout(0x2c, 0x40)), pointerSize, StringPointer),
+                            StringPointer(Add(item.Address, Layout(0x74, 0xa0))), StringPointer(Add(item.Address, Layout(0x78, 0xa8))),
+                            StringPointer(Add(item.Address, Layout(0x7c, 0xb0))), StringPointer(Add(item.Address, Layout(0x80, 0xb8))))
                         {
-                            CharacterPropertyNames = ReadArray(Add(item.Address, 0x38), 4, StringPointer),
-                            RetargetingSkeletonMapperFilenames = ReadArray(Add(item.Address, 0x44), 4, StringPointer)
+                            CharacterPropertyNames = ReadArray(Add(item.Address, Layout(0x38, 0x50)), pointerSize, StringPointer),
+                            RetargetingSkeletonMapperFilenames = ReadArray(Add(item.Address, Layout(0x44, 0x60)), pointerSize, StringPointer)
                         });
                         break;
                     case "hkaAnimationContainer":
@@ -204,149 +199,149 @@ internal static class Havok2010PackfileReader
                     // 01307A60/01307AE0/0130BFA0/0130B910/0130B810/01308BF0/
                     // 01306C20/0130A370; signatures also occur in original 0_Master.hkx.
                     case "hkbBehaviorGraph":
-                        RequireClass(item, item.ClassName, 0xb1218f86, 0xb0);
-                        graphs.Add(new(item.Address, ObjectPointer(Add(item.Address, 0x08)),
-                            StringPointer(Add(item.Address, 0x20)),
-                            unchecked((sbyte)bytes[Absolute(Add(item.Address, 0x28), 1)]),
-                            ObjectPointer(Add(item.Address, 0x4c)), ObjectPointer(Add(item.Address, 0x50))));
+                        RequireClass(item, item.ClassName, 0xb1218f86, Layout(0xb0, 0x130));
+                        graphs.Add(new(item.Address, ObjectPointer(Add(item.Address, Layout(0x08, 0x10))),
+                            StringPointer(Add(item.Address, Layout(0x20, 0x38))),
+                            unchecked((sbyte)bytes[Absolute(Add(item.Address, Layout(0x28, 0x48)), 1)]),
+                            ObjectPointer(Add(item.Address, Layout(0x4c, 0x80))), ObjectPointer(Add(item.Address, Layout(0x50, 0x88)))));
                         break;
                     case "hkbBehaviorGraphData":
-                        RequireClass(item, item.ClassName, 0x095aca5d, 0x58);
+                        RequireClass(item, item.ClassName, 0x095aca5d, Layout(0x58, 0x80));
                         // hkbVariableInfo is six bytes (0130BF40), including the final padding byte.
-                        graphData.Add(new(item.Address, ReadArray(Add(item.Address, 0x14), 6, ReadVariableInfo),
-                            ObjectPointer(Add(item.Address, 0x50)), ObjectPointer(Add(item.Address, 0x54))));
+                        graphData.Add(new(item.Address, ReadArray(Add(item.Address, Layout(0x14, 0x20)), 6, ReadVariableInfo),
+                            ObjectPointer(Add(item.Address, Layout(0x50, 0x70))), ObjectPointer(Add(item.Address, Layout(0x54, 0x78)))));
                         break;
                     case "hkbVariableValueSet":
-                        RequireClass(item, item.ClassName, 0x27812d8d, 0x2c);
-                        valueSets.Add(new(item.Address, ReadArray(Add(item.Address, 0x08), 4, U32At),
-                            ReadArray(Add(item.Address, 0x14), 16, value => new Vector4(FloatAt(value),
+                        RequireClass(item, item.ClassName, 0x27812d8d, Layout(0x2c, 0x40));
+                        valueSets.Add(new(item.Address, ReadArray(Add(item.Address, Layout(0x08, 0x10)), 4, U32At),
+                            ReadArray(Add(item.Address, Layout(0x14, 0x20)), 16, value => new Vector4(FloatAt(value),
                                 FloatAt(Add(value, 4)), FloatAt(Add(value, 8)), FloatAt(Add(value, 12)))),
-                            PointerArray(Add(item.Address, 0x20))));
+                            PointerArray(Add(item.Address, Layout(0x20, 0x30)))));
                         break;
                     case "hkbStateMachine":
-                        RequireClass(item, item.ClassName, 0x816c1dcb, 0xb4);
-                        stateMachines.Add(new(item.Address, ObjectPointer(Add(item.Address, 0x08)),
-                            StringPointer(Add(item.Address, 0x20)), ObjectPointer(Add(item.Address, 0x34)),
-                            I32At(Add(item.Address, 0x38)), I32At(Add(item.Address, 0x4c)),
-                            unchecked((sbyte)bytes[Absolute(Add(item.Address, 0x56), 1)]),
-                            PointerArray(Add(item.Address, 0x5c)), ObjectPointer(Add(item.Address, 0x68))));
+                        RequireClass(item, item.ClassName, 0x816c1dcb, Layout(0xb4, 0x108));
+                        stateMachines.Add(new(item.Address, ObjectPointer(Add(item.Address, Layout(0x08, 0x10))),
+                            StringPointer(Add(item.Address, Layout(0x20, 0x38))), ObjectPointer(Add(item.Address, Layout(0x34, 0x60))),
+                            I32At(Add(item.Address, Layout(0x38, 0x68))), I32At(Add(item.Address, Layout(0x4c, 0x7c))),
+                            unchecked((sbyte)bytes[Absolute(Add(item.Address, Layout(0x56, 0x86)), 1)]),
+                            PointerArray(Add(item.Address, Layout(0x5c, 0x90))), ObjectPointer(Add(item.Address, Layout(0x68, 0xa0)))));
                         break;
                     case "hkbStateMachineStateInfo":
-                        RequireClass(item, item.ClassName, 0x0ed7f9d0, 0x48);
-                        states.Add(new(item.Address, ObjectPointer(Add(item.Address, 0x08)),
-                            PointerArray(Add(item.Address, 0x1c)), ObjectPointer(Add(item.Address, 0x28)),
-                            ObjectPointer(Add(item.Address, 0x2c)), ObjectPointer(Add(item.Address, 0x30)),
-                            ObjectPointer(Add(item.Address, 0x34)), StringPointer(Add(item.Address, 0x38)),
-                            I32At(Add(item.Address, 0x3c)), FloatAt(Add(item.Address, 0x40)),
-                            BoolAt(Add(item.Address, 0x44))));
+                        RequireClass(item, item.ClassName, 0x0ed7f9d0, Layout(0x48, 0x78));
+                        states.Add(new(item.Address, ObjectPointer(Add(item.Address, Layout(0x08, 0x10))),
+                            PointerArray(Add(item.Address, Layout(0x1c, 0x30))), ObjectPointer(Add(item.Address, Layout(0x28, 0x40))),
+                            ObjectPointer(Add(item.Address, Layout(0x2c, 0x48))), ObjectPointer(Add(item.Address, Layout(0x30, 0x50))),
+                            ObjectPointer(Add(item.Address, Layout(0x34, 0x58))), StringPointer(Add(item.Address, Layout(0x38, 0x60))),
+                            I32At(Add(item.Address, Layout(0x3c, 0x68))), FloatAt(Add(item.Address, Layout(0x40, 0x6c))),
+                            BoolAt(Add(item.Address, Layout(0x44, 0x70)))));
                         break;
                     case "hkbManualSelectorGenerator":
-                        RequireClass(item, item.ClassName, 0xd932fab8, 0x38);
-                        selectors.Add(new(item.Address, ObjectPointer(Add(item.Address, 0x08)),
-                            StringPointer(Add(item.Address, 0x20)), PointerArray(Add(item.Address, 0x28)),
-                            unchecked((sbyte)bytes[Absolute(Add(item.Address, 0x34), 1)])));
+                        RequireClass(item, item.ClassName, 0xd932fab8, Layout(0x38, 0x60));
+                        selectors.Add(new(item.Address, ObjectPointer(Add(item.Address, Layout(0x08, 0x10))),
+                            StringPointer(Add(item.Address, Layout(0x20, 0x38))), PointerArray(Add(item.Address, Layout(0x28, 0x48))),
+                            unchecked((sbyte)bytes[Absolute(Add(item.Address, Layout(0x34, 0x58)), 1)])));
                         break;
                     case "BSOffsetAnimationGenerator":
-                        RequireClass(item, item.ClassName, 0xb8571122, 0x80);
-                        offsets.Add(new(item.Address, ObjectPointer(Add(item.Address, 0x08)),
-                            StringPointer(Add(item.Address, 0x20)), ObjectPointer(Add(item.Address, 0x30)),
-                            ObjectPointer(Add(item.Address, 0x40)), FloatAt(Add(item.Address, 0x44)),
-                            FloatAt(Add(item.Address, 0x48)), FloatAt(Add(item.Address, 0x4c))));
+                        RequireClass(item, item.ClassName, 0xb8571122, Layout(0x80, 0xb0));
+                        offsets.Add(new(item.Address, ObjectPointer(Add(item.Address, Layout(0x08, 0x10))),
+                            StringPointer(Add(item.Address, Layout(0x20, 0x38))), ObjectPointer(Add(item.Address, Layout(0x30, 0x50))),
+                            ObjectPointer(Add(item.Address, Layout(0x40, 0x60))), FloatAt(Add(item.Address, Layout(0x44, 0x68))),
+                            FloatAt(Add(item.Address, Layout(0x48, 0x6c))), FloatAt(Add(item.Address, Layout(0x4c, 0x70)))));
                         break;
                     // TESV hkClass constructors 01306AB0/01306B20 declare these exact extents;
                     // original 0_Master.hkx independently retains both signatures and fields.
                     case "BSBoneSwitchGenerator":
-                        RequireClass(item, item.ClassName, 0xf33d3eea, 0x40);
-                        boneSwitches.Add(new(item.Address, ObjectPointer(Add(item.Address, 0x08)),
-                            StringPointer(Add(item.Address, 0x20)), ObjectPointer(Add(item.Address, 0x30)),
-                            PointerArray(Add(item.Address, 0x34))));
+                        RequireClass(item, item.ClassName, 0xf33d3eea, Layout(0x40, 0x70));
+                        boneSwitches.Add(new(item.Address, ObjectPointer(Add(item.Address, Layout(0x08, 0x10))),
+                            StringPointer(Add(item.Address, Layout(0x20, 0x38))), ObjectPointer(Add(item.Address, Layout(0x30, 0x50))),
+                            PointerArray(Add(item.Address, Layout(0x34, 0x58)))));
                         break;
                     case "BSBoneSwitchGeneratorBoneData":
-                        RequireClass(item, item.ClassName, 0xc1215be6, 0x30);
-                        boneSwitchChildren.Add(new(item.Address, ObjectPointer(Add(item.Address, 0x08)),
-                            ObjectPointer(Add(item.Address, 0x20)), ObjectPointer(Add(item.Address, 0x24))));
+                        RequireClass(item, item.ClassName, 0xc1215be6, Layout(0x30, 0x40));
+                        boneSwitchChildren.Add(new(item.Address, ObjectPointer(Add(item.Address, Layout(0x08, 0x10))),
+                            ObjectPointer(Add(item.Address, Layout(0x20, 0x30))), ObjectPointer(Add(item.Address, Layout(0x24, 0x38)))));
                         break;
                     case "hkbModifierList":
-                        RequireClass(item, item.ClassName, 0xa4180ca1, 0x38);
-                        modifierLists.Add(new(item.Address, ObjectPointer(Add(item.Address, 0x08)),
-                            StringPointer(Add(item.Address, 0x20)), BoolAt(Add(item.Address, 0x28)),
-                            PointerArray(Add(item.Address, 0x2c))));
+                        RequireClass(item, item.ClassName, 0xa4180ca1, Layout(0x38, 0x60));
+                        modifierLists.Add(new(item.Address, ObjectPointer(Add(item.Address, Layout(0x08, 0x10))),
+                            StringPointer(Add(item.Address, Layout(0x20, 0x38))), BoolAt(Add(item.Address, Layout(0x28, 0x48))),
+                            PointerArray(Add(item.Address, Layout(0x2c, 0x50)))));
                         break;
                     case "hkbBlenderGenerator":
-                        RequireClass(item, item.ClassName, 0x22df7147, 0x4c);
-                        blenders.Add(new(item.Address, ObjectPointer(Add(item.Address, 0x08)),
-                            StringPointer(Add(item.Address, 0x20)), FloatAt(Add(item.Address, 0x28)),
-                            I16At(Add(item.Address, 0x3a)), BoolAt(Add(item.Address, 0x3c)),
-                            PointerArray(Add(item.Address, 0x40)), I16At(Add(item.Address, 0x38))));
+                        RequireClass(item, item.ClassName, 0x22df7147, Layout(0x4c, 0xa0));
+                        blenders.Add(new(item.Address, ObjectPointer(Add(item.Address, Layout(0x08, 0x10))),
+                            StringPointer(Add(item.Address, Layout(0x20, 0x38))), FloatAt(Add(item.Address, Layout(0x28, 0x48))),
+                            I16At(Add(item.Address, Layout(0x3a, 0x5a))), BoolAt(Add(item.Address, Layout(0x3c, 0x5c))),
+                            PointerArray(Add(item.Address, Layout(0x40, 0x60))), I16At(Add(item.Address, Layout(0x38, 0x58)))));
                         break;
                     case "hkbBlenderGeneratorChild":
-                        RequireClass(item, item.ClassName, 0xe2b384b0, 0x30);
-                        blenderChildren.Add(new(item.Address, ObjectPointer(Add(item.Address, 0x08)),
-                            ObjectPointer(Add(item.Address, 0x20)), ObjectPointer(Add(item.Address, 0x24)),
-                            FloatAt(Add(item.Address, 0x28)), FloatAt(Add(item.Address, 0x2c))));
+                        RequireClass(item, item.ClassName, 0xe2b384b0, Layout(0x30, 0x50));
+                        blenderChildren.Add(new(item.Address, ObjectPointer(Add(item.Address, Layout(0x08, 0x10))),
+                            ObjectPointer(Add(item.Address, Layout(0x20, 0x30))), ObjectPointer(Add(item.Address, Layout(0x24, 0x38))),
+                            FloatAt(Add(item.Address, Layout(0x28, 0x40))), FloatAt(Add(item.Address, Layout(0x2c, 0x44)))));
                         break;
                     case "hkbBoneWeightArray":
-                        RequireClass(item, item.ClassName, 0xcd902b77, 0x28);
-                        boneWeights.Add(new(item.Address, ObjectPointer(Add(item.Address, 0x08)),
-                            ReadArray(Add(item.Address, 0x1c), 4, FloatAt)));
+                        RequireClass(item, item.ClassName, 0xcd902b77, Layout(0x28, 0x40));
+                        boneWeights.Add(new(item.Address, ObjectPointer(Add(item.Address, Layout(0x08, 0x10))),
+                            ReadArray(Add(item.Address, Layout(0x1c, 0x30)), 4, FloatAt)));
                         break;
                     case "hkbClipGenerator":
-                        RequireClass(item, item.ClassName, 0x333b85b9, 0x4c);
-                        clips.Add(new(item.Address, ObjectPointer(Add(item.Address, 0x08)),
-                            StringPointer(Add(item.Address, 0x20)), StringPointer(Add(item.Address, 0x28)),
-                            ObjectPointer(Add(item.Address, 0x2c)), FloatAt(Add(item.Address, 0x30)),
-                            FloatAt(Add(item.Address, 0x34)), FloatAt(Add(item.Address, 0x38)),
-                            FloatAt(Add(item.Address, 0x3c)), FloatAt(Add(item.Address, 0x40)),
-                            FloatAt(Add(item.Address, 0x44)), I16At(Add(item.Address, 0x48)),
-                            bytes[Absolute(Add(item.Address, 0x4a), 1)], bytes[Absolute(Add(item.Address, 0x4b), 1)]));
+                        RequireClass(item, item.ClassName, 0x333b85b9, Layout(0x4c, 0x110));
+                        clips.Add(new(item.Address, ObjectPointer(Add(item.Address, Layout(0x08, 0x10))),
+                            StringPointer(Add(item.Address, Layout(0x20, 0x38))), StringPointer(Add(item.Address, Layout(0x28, 0x48))),
+                            ObjectPointer(Add(item.Address, Layout(0x2c, 0x50))), FloatAt(Add(item.Address, Layout(0x30, 0x58))),
+                            FloatAt(Add(item.Address, Layout(0x34, 0x5c))), FloatAt(Add(item.Address, Layout(0x38, 0x60))),
+                            FloatAt(Add(item.Address, Layout(0x3c, 0x64))), FloatAt(Add(item.Address, Layout(0x40, 0x68))),
+                            FloatAt(Add(item.Address, Layout(0x44, 0x6c))), I16At(Add(item.Address, Layout(0x48, 0x70))),
+                            bytes[Absolute(Add(item.Address, Layout(0x4a, 0x72)), 1)], bytes[Absolute(Add(item.Address, Layout(0x4b, 0x73)), 1)]));
                         break;
                     case "hkbClipTriggerArray":
                         // TESV reflection constructors 013089A0/013089D0: 16-byte events, 20-byte array.
                         // Original IdleBehavior.hkx declares this exact array signature.
-                        RequireClass(item, item.ClassName, 0x59c23a0f, 0x14);
-                        clipTriggerArrays.Add(new(item.Address, ReadArray(Add(item.Address, 0x08), 16,
-                            trigger => new Havok2010ClipTrigger(FloatAt(trigger), I32At(Add(trigger, 4)),
-                                ObjectPointer(Add(trigger, 8)), BoolAt(Add(trigger, 12)),
-                                BoolAt(Add(trigger, 13)), BoolAt(Add(trigger, 14))))));
+                        RequireClass(item, item.ClassName, 0x59c23a0f, Layout(0x14, 0x20));
+                        clipTriggerArrays.Add(new(item.Address, ReadArray(Add(item.Address, Layout(0x08, 0x10)), Layout(16, 32),
+                            trigger => new Havok2010ClipTrigger(FloatAt(trigger), I32At(Add(trigger, Layout(4, 8))),
+                                ObjectPointer(Add(trigger, Layout(8, 16))), BoolAt(Add(trigger, Layout(12, 24))),
+                                BoolAt(Add(trigger, Layout(13, 25))), BoolAt(Add(trigger, Layout(14, 26)))))));
                         break;
                     case "hkbBehaviorGraphStringData":
-                        RequireClass(item, item.ClassName, 0xc713064e, 0x38);
-                        graphStrings.Add(new(item.Address, ReadArray(Add(item.Address, 0x08), 4, StringPointer),
-                            ReadArray(Add(item.Address, 0x14), 4, StringPointer),
-                            ReadArray(Add(item.Address, 0x20), 4, StringPointer),
-                            ReadArray(Add(item.Address, 0x2c), 4, StringPointer)));
+                        RequireClass(item, item.ClassName, 0xc713064e, Layout(0x38, 0x50));
+                        graphStrings.Add(new(item.Address, ReadArray(Add(item.Address, Layout(0x08, 0x10)), pointerSize, StringPointer),
+                            ReadArray(Add(item.Address, Layout(0x14, 0x20)), pointerSize, StringPointer),
+                            ReadArray(Add(item.Address, Layout(0x20, 0x30)), pointerSize, StringPointer),
+                            ReadArray(Add(item.Address, Layout(0x2c, 0x40)), pointerSize, StringPointer)));
                         break;
                     case "hkbModifierGenerator":
-                        RequireClass(item, item.ClassName, 0x1f81fae6, 0x30);
-                        modifierGenerators.Add(new(item.Address, ObjectPointer(Add(item.Address, 0x08)),
-                            StringPointer(Add(item.Address, 0x20)), ObjectPointer(Add(item.Address, 0x28)),
-                            ObjectPointer(Add(item.Address, 0x2c))));
+                        RequireClass(item, item.ClassName, 0x1f81fae6, Layout(0x30, 0x58));
+                        modifierGenerators.Add(new(item.Address, ObjectPointer(Add(item.Address, Layout(0x08, 0x10))),
+                            StringPointer(Add(item.Address, Layout(0x20, 0x38))), ObjectPointer(Add(item.Address, Layout(0x28, 0x48))),
+                            ObjectPointer(Add(item.Address, Layout(0x2c, 0x50)))));
                         break;
                     case "hkbBehaviorReferenceGenerator":
-                        RequireClass(item, item.ClassName, 0x0fcb5423, 0x2c);
-                        behaviorReferences.Add(new(item.Address, ObjectPointer(Add(item.Address, 0x08)),
-                            StringPointer(Add(item.Address, 0x20)), StringPointer(Add(item.Address, 0x28))));
+                        RequireClass(item, item.ClassName, 0x0fcb5423, Layout(0x2c, 0x58));
+                        behaviorReferences.Add(new(item.Address, ObjectPointer(Add(item.Address, Layout(0x08, 0x10))),
+                            StringPointer(Add(item.Address, Layout(0x20, 0x38))), StringPointer(Add(item.Address, Layout(0x28, 0x48)))));
                         break;
                     case "hkbEvaluateExpressionModifier":
-                        RequireClass(item, item.ClassName, 0xf900f6be, 0x30);
-                        expressionModifiers.Add(new(item.Address, ObjectPointer(Add(item.Address, 0x08)),
-                            StringPointer(Add(item.Address, 0x20)), BoolAt(Add(item.Address, 0x28)),
-                            ObjectPointer(Add(item.Address, 0x2c))));
+                        RequireClass(item, item.ClassName, 0xf900f6be, Layout(0x30, 0x70));
+                        expressionModifiers.Add(new(item.Address, ObjectPointer(Add(item.Address, Layout(0x08, 0x10))),
+                            StringPointer(Add(item.Address, Layout(0x20, 0x38))), BoolAt(Add(item.Address, Layout(0x28, 0x48))),
+                            ObjectPointer(Add(item.Address, Layout(0x2c, 0x50)))));
                         break;
                     case "hkbExpressionDataArray":
-                        RequireClass(item, item.ClassName, 0x4b9ee1a2, 0x14);
-                        expressionArrays.Add(new(item.Address, ReadArray(Add(item.Address, 0x08), 16,
+                        RequireClass(item, item.ClassName, 0x4b9ee1a2, Layout(0x14, 0x20));
+                        expressionArrays.Add(new(item.Address, ReadArray(Add(item.Address, Layout(0x08, 0x10)), Layout(16, 24),
                             expression => new Havok2010ExpressionData(StringPointer(expression),
-                                I32At(Add(expression, 0x04)), I32At(Add(expression, 0x08)),
-                                unchecked((sbyte)bytes[Absolute(Add(expression, 0x0c), 1)])))));
+                                I32At(Add(expression, Layout(0x04, 0x08))), I32At(Add(expression, Layout(0x08, 0x0c))),
+                                unchecked((sbyte)bytes[Absolute(Add(expression, Layout(0x0c, 0x10)), 1)])))));
                         break;
                     case "hkbVariableBindingSet":
-                        RequireClass(item, item.ClassName, 0x338ad4ff, 0x18);
-                        variableBindingSets.Add(new(item.Address, ReadArray(Add(item.Address, 0x08), 32,
+                        RequireClass(item, item.ClassName, 0x338ad4ff, Layout(0x18, 0x28));
+                        variableBindingSets.Add(new(item.Address, ReadArray(Add(item.Address, Layout(0x08, 0x10)), Layout(32, 40),
                             binding => new Havok2010VariableBinding(StringPointer(binding),
-                                I32At(Add(binding, 0x14)), unchecked((sbyte)bytes[Absolute(Add(binding, 0x18), 1)]),
-                                unchecked((sbyte)bytes[Absolute(Add(binding, 0x19), 1)]))),
-                            I32At(Add(item.Address, 0x14))));
+                                I32At(Add(binding, Layout(0x14, 0x1c))), unchecked((sbyte)bytes[Absolute(Add(binding, Layout(0x18, 0x20)), 1)]),
+                                unchecked((sbyte)bytes[Absolute(Add(binding, Layout(0x19, 0x21)), 1)]))),
+                            I32At(Add(item.Address, Layout(0x14, 0x20)))));
                         break;
                     case "hkaSplineCompressedAnimation":
                         animations.Add(ReadSpline(item));

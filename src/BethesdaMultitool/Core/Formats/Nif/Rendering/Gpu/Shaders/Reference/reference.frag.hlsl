@@ -855,8 +855,8 @@ float4 main(PSInput input) : SV_Target
     }
 
     bool originalSkyrimSkin = (MaterialTextureFlags(input.vTextureState.z) & (1u << 20u)) != 0u;
-    bool originalSkyrimModelNormal = originalSkyrimSkin &&
-        (MaterialTextureFlags(input.vTextureState.z) & (1u << 21u)) != 0u;
+    // Normal space is independent of skin tint/SSS. BS100 scenes carry the K5-assumed TESV RBG rule.
+    bool modelSpaceNormal = (MaterialTextureFlags(input.vTextureState.z) & (1u << 21u)) != 0u;
     bool originalSkyrimFacegenHead = originalSkyrimSkin &&
         (MaterialTextureFlags(input.vTextureState.z) & (1u << 22u)) != 0u;
 
@@ -1025,12 +1025,16 @@ float4 main(PSInput input) : SV_Target
         float4 normalSample = SampleMaterialNormal(
             input.vTexIndices.y, materialUv, input.vTextureState.z);
         float3 mapN;
-        if (originalSkyrimModelNormal)
+        if (modelSpaceNormal)
         {
             mapN = normalSample.xzy * 2.0 - 1.0;
             normalMapAlpha = normalSample.a;
-            specMask = SampleMaterialTexture(
-                input.vTexIndices.z, materialUv, input.vTextureState.z).r;
+            // Only the explicit original skin material binds its slot7 mask here.
+            if (originalSkyrimSkin)
+            {
+                specMask = SampleMaterialTexture(
+                    input.vTexIndices.z, materialUv, input.vTextureState.z).r;
+            }
         }
         else if (fallout4Lighting)
         {
@@ -1079,7 +1083,7 @@ float4 main(PSInput input) : SV_Target
         // tangent/bitangent basis. Green is flipped only when exporting these maps to glTF/OpenGL.
         // The active SLS2000 branch above has no bump-strength constant; this scale belongs only to
         // the viewer's remaining combined-material route.
-        if (!originalSkyrimSkin && !fallout4Lighting)
+        if (!originalSkyrimSkin && !modelSpaceNormal && !fallout4Lighting)
         {
             mapN.xy *= input.vRenderState.z;
         }
@@ -1090,7 +1094,7 @@ float4 main(PSInput input) : SV_Target
         // the bark. With a degenerate tangent, fall back to the geometric normal (flat bark, no bump).
         float tLenSq = dot(input.vTangent, input.vTangent);
         float bLenSq = dot(input.vBitangent, input.vBitangent);
-        if (originalSkyrimModelNormal)
+        if (modelSpaceNormal)
         {
             // N/T/B carry posed model Z/X/Y, NOT a UV tangent frame. Preserve the complete
             // weighted linear basis; normalize only the combined sampled model direction.

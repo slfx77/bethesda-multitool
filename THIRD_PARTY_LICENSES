@@ -804,7 +804,9 @@ License: MIT OR Apache-2.0; this project uses the MIT option.
 
 Core/Formats/Havok/ is an independently written C# structural reader for the
 little-endian hk_2010.2.0-r1 packfile profile: the 32-bit layouts and the 64-bit
-animation/skeleton layouts (64-bit behavior objects remain unsupported). Serialized class layouts
+animation/skeleton layouts and the already-supported behavior/project/character classes.
+Unknown objects retain their identities without decoded fields on both layouts; the original
+TESV startup evaluator explicitly refuses x64 packfiles. Serialized class layouts
 and fixup framing were checked against this revision's generated classes and
 serde_hkx/src/bytes/de/parser/fixups.rs and type_kind.rs. Relevant generated layouts are
 hkRootLevelContainer_, hkaAnimationContainer_, hkaSplineCompressedAnimation_,
@@ -812,6 +814,15 @@ hkaAnimationBinding_, hkaSkeleton_, hkaSkeletonLocalFrameOnBone_,
 hkaAnnotationTrack_, hkaAnnotationTrackAnnotation_, hkaBone_,
 hkRootLevelContainerNamedVariant_, hkaAnimation_ and hkReferencedObject_
 under crates/havok_classes/src/generated/.
+Behavior references include hkbProjectData_, hkbProjectStringData_, hkbCharacterData_,
+hkbCharacterStringData_, hkbBehaviorGraph_, hkbBehaviorGraphData_, hkbBehaviorGraphStringData_,
+hkbStateMachine_, hkbStateMachineStateInfo_, hkbManualSelectorGenerator_, hkbModifierList_,
+hkbBlenderGenerator_, hkbBlenderGeneratorChild_, hkbBoneWeightArray_, hkbClipGenerator_,
+hkbClipTriggerArray_, hkbClipTrigger_, hkbModifierGenerator_, hkbBehaviorReferenceGenerator_,
+hkbEvaluateExpressionModifier_, hkbExpressionDataArray_, hkbExpressionData_,
+hkbVariableBindingSet_, hkbVariableBindingSetBinding_, hkbVariableValueSet_, hkbVariableInfo_,
+hkbBindable_, hkbNode_, hkbGenerator_, hkbModifier_, hkbRoleAttribute_, hkbEventBase_,
+BSOffsetAnimationGenerator_, BSBoneSwitchGenerator_ and BSBoneSwitchGeneratorBoneData_.
 No GPL animation sampler implementation was adapted. This attribution covers
 serialized layouts; it does not establish sampler or animation/rig binding fidelity.
 

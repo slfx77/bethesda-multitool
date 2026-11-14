@@ -2423,6 +2423,7 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
                     HasDerivedStarfieldNormal = normalBinding.IsDerived,
                     SpecularMap = specularMap,
                     OriginalSkyrimSkin = sub.OriginalSkyrimSkin,
+                    UsesModelSpaceNormals = sub.UsesModelSpaceNormals,
                     OriginalSkyrimHairTint = sub.OriginalSkyrimHairTint,
                     OriginalSkyrimSubsurface = originalSkyrimSubsurface,
                     OriginalSkyrimSpecular = originalSkyrimSpecular,

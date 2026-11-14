@@ -38,7 +38,7 @@ internal sealed class CachedSubmesh12
     /// <summary>
     ///     Texture-state bit 23: the draw is a Fallout 4 BSLightingShaderProperty surface whose lighting is the read
     ///     Fallout4.exe light pass (FO4-MATERIALS; reference.frag.hlsl IsFallout4Lighting). Bits 19 to 22 are taken by
-    ///     the TES4 hair layer and the original Skyrim skin union.
+    ///     the TES4 hair layer, original Skyrim skin/Facegen and independent model-normal routing.
     /// </summary>
     internal const uint Fallout4LightingTextureFlag = 1u << 23;
 
@@ -127,6 +127,9 @@ internal sealed class CachedSubmesh12
     ///     applying a uniform mask, which blows out whole scenes.
     /// </summary>
     public GpuTextureCache12.Entry? SpecularMap { get; init; }
+
+    /// <summary>Scene-only RBG model normals; bit21 selects normal space without skin20 or Facegen22.</summary>
+    public bool UsesModelSpaceNormals { get; init; }
 
     // Separate from FO4 specular and gradient roles. Acquired by the same mesh resource owner.
     public OriginalSkyrimSkinMaterial? OriginalSkyrimSkin { get; init; }
@@ -422,6 +425,7 @@ internal sealed class CachedSubmesh12
                 (HasBgsmEmission ? (float)BgsmEmissionTextureFlag : 0f) +
                 (IsTreeAnimation ? (float)TreeAnimationTextureFlag : 0f) +
                 (IsBendableSplineWind ? (float)BendableSplineWindTextureFlag : 0f) +
+                (UsesModelSpaceNormals ? (float)(1u << 21) : 0f) +
                 (Fallout4Lighting is not null ? (float)Fallout4LightingTextureFlag : 0f),
                 textureStateW); // .w >= 0 = palette row; -2/-3 = Starfield constant/vertex Lerp; -5/-6 Multiply
             if (TexturesReady)

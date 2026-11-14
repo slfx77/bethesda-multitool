@@ -1,0 +1,354 @@
+{
+  "date": "2026-11-14",
+  "status": "SCOPED_FUNCTIONAL_AND_NATIVE_NORMAL_DEFECT_CORRECTION_VERIFIED; FULL_ANALYSIS_AND_COMPLETE_SSE_SHADING_OPEN",
+  "scope": "Scene-only BS100 RBG model-normal sampling, independent of original-Skyrim skin material and world persistent cache.",
+  "baseHead": "479d6c69ac44265799b70dbd57df6ad7278e0269",
+  "inputs": {
+    "src/BethesdaMultitool/Core/Formats/Nif/Rendering/D3D12/CachedSubmesh12.cs": "a9e096d7a6d256716e35012e54e47d4763a1bd118840957334af49c55a3e4dd5",
+    "src/BethesdaMultitool/Core/Formats/Nif/Rendering/D3D12/ReferenceDecodedMesh12.cs": "716d74d056647f20d9c7354a7691962b6a32325f890ba95a71a2a378a2f95e19",
+    "src/BethesdaMultitool/Core/Formats/Nif/Rendering/D3D12/ReferenceMeshCache12.cs": "e379330c47b3b6df71067258e645cd1385c26b81bc09d4159487e7445c579a34",
+    "src/BethesdaMultitool/Core/Formats/Nif/Rendering/D3D12/ReferenceSubmeshDecoder12.cs": "97d4cf2f7e24c6e34b047902622a00ee71082f72cee246b298d18e38e988e8df",
+    "src/BethesdaMultitool/Core/Formats/Nif/Rendering/D3D12/Viewer/BethesdaViewerAnimatedPose12.cs": "5f94b03c14fc33aa7be4052d5824d6e602378710411ef365d416bbdd7d0fa051",
+    "src/BethesdaMultitool/Core/Formats/Nif/Rendering/D3D12/Viewer/BethesdaViewerSceneDecoder12.cs": "a7daec75f00586cab8626b0564964a5676abf9373a6330f4b473b3df2df6f766",
+    "src/BethesdaMultitool/Core/Formats/Nif/Rendering/D3D12/Viewer/BethesdaViewerScenePoseMaterializer12.cs": "94e144a5c86aa2c83962b60c20686928340b3397360534c06994b7f230f02a6e",
+    "src/BethesdaMultitool/Core/Formats/Nif/Rendering/Gpu/Shaders/Reference/reference.frag.hlsl": "2fd2ccf46ae7d4ec9888a6a1ef248e107bc1eff69bf841909cbf5220f57eab5d",
+    "src/BethesdaMultitool/Core/Formats/Nif/Rendering/NifShaderTextureMetadata.cs": "1e593657229d6ac7881548967fd58bff96bad079eb4831cbe08953c023178ec3",
+    "src/BethesdaMultitool/Core/Formats/Nif/Rendering/Textures/NifShaderTexturePropertyReader.cs": "67761c96d0d628e0fc452a094d42c0fcf6a3561ec42809f9f2d16223372b5fe3",
+    "tests/BethesdaMultitool.Tests/Core/Formats/Nif/Rendering/Skinning/SkyrimSePartitionMeshRetailTests.cs": "59abce1bf4255bd34130e82d8c3d13850b04fac102ae986420cd46e7968b825d",
+    "tests/BethesdaMultitool.Tests/Core/Formats/Nif/Rendering/Viewer/SkyrimSeModelSpaceNormalTests.cs": "6e7774fbeb204485d6df560dca878667afbd42e5107dd6b8d2fc5456f0b728ff"
+  },
+  "baseInputs": {
+    "src/BethesdaMultitool/Core/Formats/Nif/Rendering/D3D12/CachedSubmesh12.cs": "c069d3b0ee15811c793482bc6f8c3746a61329bba7339004a28c8f4a469f735b",
+    "src/BethesdaMultitool/Core/Formats/Nif/Rendering/D3D12/ReferenceDecodedMesh12.cs": "cb9b7191536ae9bd98dd258a0b7bad5f595c33c038769e5fbb54681346eaaed9",
+    "src/BethesdaMultitool/Core/Formats/Nif/Rendering/D3D12/ReferenceMeshCache12.cs": "7f9579322fe5480fd0270a09d24270d124e310a8647f5922c28edfb33e68c8e8",
+    "src/BethesdaMultitool/Core/Formats/Nif/Rendering/D3D12/ReferenceSubmeshDecoder12.cs": "288d3384f1b242b8c9a62d808547a7e8ad6c03252ab1ba6fbadd84ba08cdaf93",
+    "src/BethesdaMultitool/Core/Formats/Nif/Rendering/D3D12/Viewer/BethesdaViewerAnimatedPose12.cs": "15995e8bbb02794bb6a5207ec9719c499c90c148f0a9f0b9f04bd1fce7ce2361",
+    "src/BethesdaMultitool/Core/Formats/Nif/Rendering/D3D12/Viewer/BethesdaViewerSceneDecoder12.cs": "b0ed35e4d26ad7452b45e6fb4c0bf4277f047b2dc67909d5744dab54a1ecdcf5",
+    "src/BethesdaMultitool/Core/Formats/Nif/Rendering/D3D12/Viewer/BethesdaViewerScenePoseMaterializer12.cs": "f0111e60ef4b84ec5ebafd5664172c555ca6c9b2215afbd6977750ab956a5cdd",
+    "src/BethesdaMultitool/Core/Formats/Nif/Rendering/Gpu/Shaders/Reference/reference.frag.hlsl": "c748d44eb57a14d1d36791afe429ff24d5ea352e2abce73ed40b53851c84db04",
+    "src/BethesdaMultitool/Core/Formats/Nif/Rendering/NifShaderTextureMetadata.cs": "045f780154e6b9bbbfe808239cc65dd752a93883431a609e3d18783db8acc3b4",
+    "src/BethesdaMultitool/Core/Formats/Nif/Rendering/Textures/NifShaderTexturePropertyReader.cs": "48e42243702b2ff3c750dfc53456ef7c2cff47b43b47c133a8da27faec0548f1",
+    "tests/BethesdaMultitool.Tests/Core/Formats/Nif/Rendering/Skinning/SkyrimSePartitionMeshRetailTests.cs": "bd8d3877774a5298cbc0733751002aeea1d56ef106fc1706aa1f7661ad1b1de5",
+    "tests/BethesdaMultitool.Tests/Core/Formats/Nif/Rendering/Viewer/SkyrimSeModelSpaceNormalTests.cs": null
+  },
+  "callableReview": [
+    {
+      "path": "src/BethesdaMultitool/Core/Formats/Nif/Rendering/Textures/NifShaderTexturePropertyReader.cs",
+      "members": [
+        "ReadShaderMetadata"
+      ],
+      "finding": "Adds exact-profile+bit checks after existing bounded property read. O(1) incremental time/state; no new source reads or ownership."
+    },
+    {
+      "path": "src/BethesdaMultitool/Core/Formats/Nif/Rendering/D3D12/ReferenceSubmeshDecoder12.cs",
+      "members": [
+        "ReferenceSubmeshDecodeOptions12",
+        "ReferenceSubmeshDecoder12.Decode"
+      ],
+      "finding": "Default-false scene opt-in augments existing bump eligibility. New decoded flag is only options.UseModelSpaceNormals && hasBump; it does not replace original skin identity. O(1) incremental flags; vertex packing remains O(V)."
+    },
+    {
+      "path": "src/BethesdaMultitool/Core/Formats/Nif/Rendering/D3D12/Viewer/BethesdaViewerSceneDecoder12.cs",
+      "members": [
+        "Decode"
+      ],
+      "finding": "Sole SSE opt-in site. Existing source profile metadata remains shared immutable; scene and game identity retained. O(P) total existing per-part mapping, O(1) incremental per part."
+    },
+    {
+      "path": "src/BethesdaMultitool/Core/Formats/Nif/Rendering/D3D12/Viewer/BethesdaViewerScenePoseMaterializer12.cs",
+      "members": [
+        "Materialize"
+      ],
+      "finding": "Existing private copied vertex buffer receives X/Y/Z model axes before existing rigid/skin transforms; source arrays are untouched. Total existing O(V*I) skin pose/O(V) rigid pose and O(V) scratch; marker changes no asymptotic cost."
+    },
+    {
+      "path": "src/BethesdaMultitool/Core/Formats/Nif/Rendering/D3D12/Viewer/BethesdaViewerAnimatedPose12.cs",
+      "members": [
+        "BethesdaViewerAnimatedPose12 constructor",
+        "PartScratch existing model-basis route"
+      ],
+      "finding": "ORs independent scene state with unchanged original-skin predicate for existing per-frame model-basis reset. Same ownership/pose cost; no new animation or game-policy admission."
+    },
+    {
+      "path": "src/BethesdaMultitool/Core/Formats/Nif/Rendering/D3D12/ReferenceMeshCache12.cs",
+      "members": [
+        "UploadDecodedMesh"
+      ],
+      "finding": "Copies one value to runtime cached submesh. Existing resource owner acquires named normal texture, retires on same failure path, and shares texture-cache entries. Additional cost is selected DDS upload/residency and normal sampling, not a new resource lifetime."
+    },
+    {
+      "path": "src/BethesdaMultitool/Core/Formats/Nif/Rendering/D3D12/CachedSubmesh12.cs",
+      "members": [
+        "TextureState getter"
+      ],
+      "finding": "O(1) bit21 only; skin20/Facegen22 and other bits retained. Highest bit remains23, exactly representable in float."
+    },
+    {
+      "path": "src/BethesdaMultitool/Core/Formats/Nif/Rendering/Gpu/Shaders/Reference/reference.frag.hlsl",
+      "members": [
+        "generic main/ShadeReferenceCapture"
+      ],
+      "finding": "Independent bit21 RBG sample and posed-axis reconstruction reuse existing equations; O(1) per fragment with one normal sample on newly active source-normal route. Skin-specific slot7 specular remains under bit20; generic XY strength does not distort model direction."
+    }
+  ],
+  "new_test_methods": [
+    "ModelNormalFactRequiresExactSourceProfile (7)",
+    "EffectPropertyDoesNotOptIntoModelNormalLighting (1)",
+    "BrowserSceneConsumesModelNormalWithoutUvTangents (4)",
+    "RigidAxesRetainNonuniformScaleUntilSampleCombination (1)",
+    "StaticAndLivePosesPreserveWeightedModelAxes (2)",
+    "ShaderNormalSpaceIsIndependentOfSkinMaterialUnion (1)",
+    "OriginalSkinKeepsItsModelBasisWhenNormalPathIsEmpty (1)",
+    "Triangle(bool modelNormal = true) fixture helper",
+    "AssertClose vector helper"
+  ],
+  "ownership": "Metadata and decoded/runtime flags are immutable values. Source buffers, game labels, material carriers, archive/source ownership, publication, error and cancellation paths are unchanged. Model axes are injected only into existing private pose scratch. Ordinary/world calls do not opt in; no persistent payload or decoder-version change. No Shared or dependency pin edits.",
+  "sourceBasis": "K5 typed bit12/source slots plus docs/formats/skyrim-tesv-shader-semantics-20261012.md section2 row8 (TESV RBG decode) and section6 (SSE carried-over Assumed status); existing original skin math tests qualify CPU direction transforms, not SSE actor semantics.",
+  "limits": [
+    "Normal-space correction only, not original-game equivalence, complete SSE shader/skin/FaceGen/actor semantics or motion qualification.",
+    "Unknown-game DQ/linear policy retained; independent rigid/static/live math tests preserve current policy rather than claim recovered SSE skinning.",
+    "Generic specular behavior is retained; new model-normal route does not borrow unrelated TexIndices.z as a slot7 mask.",
+    "Shared Flat provenance and omitted model-space normal layers remain; independent Blender/GLB limitations including out-of-range source specular are unchanged.",
+    "Missing/unsupported DDS or unaccepted output must remain visible failures; root original captures must show actual resolved source normal and acceptable appearance without placeholders."
+  ],
+  "validation": {
+    "portable_fast": {
+      "status": "PASS",
+      "exitCode": 0,
+      "seconds": 259.4575533,
+      "finished": "2026-11-14T15:51:57.0968277-06:00",
+      "receipt": "TestOutput/sse-native-behavior-20261114/portable-fast-r2/result.json",
+      "inputReceipt": "TestOutput/sse-native-behavior-20261114/inputs-r2.json",
+      "normalReviewInputsVerified": 12,
+      "warnings": 41,
+      "errors": 0,
+      "scope": "Fast portable build; not Full analyzer qualification."
+    },
+    "focused_tests": {
+      "status": "PASS",
+      "exitCode": 0,
+      "seconds": 20.5259492,
+      "finished": "2026-11-14T15:52:37.6984415-06:00",
+      "total": 482,
+      "passed": 482,
+      "failed": 0,
+      "skipped": 0,
+      "normalOwnedCases": 17,
+      "normalOwnedPassed": 17,
+      "trx": "TestOutput/sse-native-behavior-20261114/focused/tests.trx",
+      "receipt": "TestOutput/sse-native-behavior-20261114/focused/result.json"
+    },
+    "original_source_tests": {
+      "status": "PASS",
+      "exitCode": 0,
+      "seconds": 9.346462,
+      "finished": "2026-11-14T15:52:54.6794504-06:00",
+      "total": 9,
+      "passed": 9,
+      "failed": 0,
+      "skipped": 0,
+      "normalOwnedCases": 3,
+      "normalOwnedPassed": 3,
+      "trx": "TestOutput/sse-native-behavior-20261114/retail/tests.trx",
+      "receipt": "TestOutput/sse-native-behavior-20261114/retail/result.json"
+    },
+    "windows_fast_profiler_shader_build": {
+      "status": "PASS",
+      "exitCode": 0,
+      "seconds": 839.5161847,
+      "finished": "2026-11-14T16:07:09.9427893-06:00",
+      "warnings": 3,
+      "errors": 0,
+      "warningRules": [
+        "WIN2D0001"
+      ],
+      "normalOwnedDiagnosticSites": 0,
+      "actualMSB3026": 0,
+      "actualAD0001": 0,
+      "actualAD0002": 0,
+      "receipt": "TestOutput/sse-native-behavior-20261114/windows-fast/result.json",
+      "log": "TestOutput/sse-native-behavior-20261114/windows-fast/build-msbuild.log",
+      "sourceFreeze": "All12 normal sources match inputs-r2 and review hashes; root also reports combined source/preserved/assembly-copy checks pass.",
+      "shaderPack": {
+        "path": "src/BethesdaMultitool/bin/fast/Release/net10.0-windows10.0.19041.0/win-x64/BethesdaMultitool.Shaders.dxbcpack",
+        "bytes": 2283857,
+        "sha256": "5f312cefc67d4a9ef4fd4059032d746b50864d8d95ed59a700ffc7ce6451e206",
+        "variants": 132,
+        "buildAction": "Stale pack regenerated by build; both native logs confirm132 loaded permutations."
+      },
+      "runtimeDll": {
+        "path": "src/BethesdaMultitool/bin/fast/Release/net10.0-windows10.0.19041.0/win-x64/BethesdaMultitool.dll",
+        "bytes": 39097856,
+        "sha256": "270926ef3bf4dcebfeeeabb3a1d7c69032320907372f579aafe8c1d5359f1032"
+      },
+      "scope": "Fast Windows/profiler/shader build, not Full analysis."
+    },
+    "native_body_head_visuals": {
+      "status": "SCOPED_CORRECTION_VERIFIED",
+      "captures": [
+        {
+          "subject": "body",
+          "status": "PASS for scoped normal-map defect correction; complete shading fidelity unaccepted",
+          "receipt": "TestOutput/sse-native-behavior-20261114/original-native-body/result.json",
+          "stdout": "TestOutput/sse-native-behavior-20261114/original-native-body/stdout.log",
+          "exitCode": 0,
+          "seconds": 4.0275665,
+          "finished": "2026-11-14T16:08:15.3277580-06:00",
+          "arguments": [
+            "render",
+            "model",
+            "\"E:\\SteamLibrary\\steamapps\\common\\Skyrim Special Edition\\Data\\Skyrim - Meshes0.bsa\"",
+            "--asset",
+            "\"meshes/actors/character/character assets/femalebody_0.nif\"",
+            "--size",
+            "512",
+            "-o",
+            "\"C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\sse-native-behavior-20261114\\original-native-body\\body.png\""
+          ],
+          "png": {
+            "path": "TestOutput/sse-native-behavior-20261114/original-native-body/body.png",
+            "bytes": 59706,
+            "sha256": "48346e6a4e2071a3a1b859b0309ac79d41d0b928d0159ff08f06db62c55824e4"
+          },
+          "runtimeDllSha256": "270926ef3bf4dcebfeeeabb3a1d7c69032320907372f579aafe8c1d5359f1032",
+          "shaderPackSha256": "5f312cefc67d4a9ef4fd4059032d746b50864d8d95ed59a700ffc7ce6451e206",
+          "sourceHeadAtCapture": "479d6c69ac44265799b70dbd57df6ad7278e0269",
+          "sharedPin": "b13c6335a8e93c3846513ded02633550a5d32b2b",
+          "archiveSha256": "f3de11a1fcbd8b3e9582d5981be815c2c5f160f5be21044479e318de8a5183e9",
+          "primaryNifSha256": "c317e208a8804863272a730159f03ff783d48350e305b1845d575b784ca013e3",
+          "archiveUnchanged": true,
+          "runtimeDllUnchanged": true,
+          "shaderPermutationsLoaded": 132,
+          "textureCache": {
+            "hits": 3,
+            "misses": 1,
+            "stores": 1,
+            "r4Comparison": {
+              "hits": 3,
+              "misses": 0
+            },
+            "interpretation": "One additional decoded texture on the normal-enabled route, consistent with source-slot retention and model-normal tests."
+          },
+          "imageComparison": "Root visually compared against R4: large abrupt neck/torso facets gone; head substantially clearer. Remaining generic illumination and full SSE skin/FaceGen fidelity are unaccepted.",
+          "reviewSource": "Root image inspection; this receipt update did not rerun native rendering or claim original-game equivalence."
+        },
+        {
+          "subject": "head",
+          "status": "PASS for scoped normal-map defect correction; complete shading fidelity unaccepted",
+          "receipt": "TestOutput/sse-native-behavior-20261114/original-native-head/result.json",
+          "stdout": "TestOutput/sse-native-behavior-20261114/original-native-head/stdout.log",
+          "exitCode": 0,
+          "seconds": 2.3117507,
+          "finished": "2026-11-14T16:08:24.2922100-06:00",
+          "arguments": [
+            "render",
+            "model",
+            "\"E:\\SteamLibrary\\steamapps\\common\\Skyrim Special Edition\\Data\\Skyrim - Meshes0.bsa\"",
+            "--asset",
+            "\"meshes/actors/character/character assets/malehead.nif\"",
+            "--size",
+            "512",
+            "-o",
+            "\"C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\sse-native-behavior-20261114\\original-native-head\\head.png\""
+          ],
+          "png": {
+            "path": "TestOutput/sse-native-behavior-20261114/original-native-head/head.png",
+            "bytes": 116252,
+            "sha256": "6a381c905e41fd76a77f941fc7d70e9811075904b94624a72b1e5e14ab197b02"
+          },
+          "runtimeDllSha256": "270926ef3bf4dcebfeeeabb3a1d7c69032320907372f579aafe8c1d5359f1032",
+          "shaderPackSha256": "5f312cefc67d4a9ef4fd4059032d746b50864d8d95ed59a700ffc7ce6451e206",
+          "sourceHeadAtCapture": "479d6c69ac44265799b70dbd57df6ad7278e0269",
+          "sharedPin": "b13c6335a8e93c3846513ded02633550a5d32b2b",
+          "archiveSha256": "f3de11a1fcbd8b3e9582d5981be815c2c5f160f5be21044479e318de8a5183e9",
+          "primaryNifSha256": "b9ab886ebe506ab744793406ffef3a409a6a7e2299441cc5cb3a1bb63d737760",
+          "archiveUnchanged": true,
+          "runtimeDllUnchanged": true,
+          "shaderPermutationsLoaded": 132,
+          "textureCache": {
+            "hits": 1,
+            "misses": 1,
+            "stores": 1,
+            "r4Comparison": {
+              "hits": 0,
+              "misses": 1
+            },
+            "interpretation": "One additional decoded texture on the normal-enabled route, consistent with source-slot retention and model-normal tests."
+          },
+          "imageComparison": "Root visually compared against R4: large abrupt neck/torso facets gone; head substantially clearer. Remaining generic illumination and full SSE skin/FaceGen fidelity are unaccepted.",
+          "reviewSource": "Root image inspection; this receipt update did not rerun native rendering or claim original-game equivalence."
+        }
+      ],
+      "scope": "Source model-normal sampling fixes the demonstrated native dark/faceted failure without synthesized smooth normals, source selection changes, original-TESV game relabeling or actor-semantic admission. This is not complete SSE shader fidelity."
+    },
+    "integrated_full_analysis": "PENDING; Fast does not run required Full analyzer scope. Prior Full receipts remain bound to previous sources; no Full pass is claimed for this candidate."
+  },
+  "sourceChecks": {
+    "git_apply_check_whitespace_error": "PASS for initial staged package only; root-applied R2 test correction supersedes that test file. No new apply/build/test execution by reviewer.",
+    "canonical_mutations": false,
+    "existing_base_hashes_match": true,
+    "new_cases": 17,
+    "extended_original_cases": 3
+  },
+  "acceptance": [
+    "Use exact original femalebody_0.nif and malehead.nif source/archive and capture wrapper from R4; new output directory, same camera/size/initial pose, no actor/tint override.",
+    "Confirm rebuilt shader pack is bound and actual model-space normal DDS resolves/resides; do not count exit0 alone or accept placeholder/flat-normal substitutions.",
+    "Inspect native PNGs for removal of dark/patchy no-normal surface and smooth source-map direction variation, retaining source geometry and underwear tangent-space part; compare R4 same view.",
+    "Do not declare TESV/SSE shader equivalence, complete skin/FaceGen shading, actor animation or Blender/GLB repair from this normal-only change."
+  ],
+  "original_skin_contract": "UsesModelSpaceNormals contains only options.UseModelSpaceNormals && hasBump. Existing original skin ModelSpaceNormals predicate remains independently ORed at static/live pose sites, so an empty original normal path still keeps its prior model axes. Original skin ApplyMaterialConstants remains untouched and owns bits20/21/22 exactly as before.",
+  "validationHistory": [
+    {
+      "attempt": "first combined Fast portable build",
+      "outcome": "FAILED in test compilation (root reported)",
+      "diagnostic": "CS8852: assignment to init-only RenderableSubmesh.ShaderMetadata at SkyrimSeModelSpaceNormalTests.cs:194",
+      "production": "Compiled; not a complete build/test qualification",
+      "correction": "Root changed Triangle to Triangle(bool modelNormal = true), initialized ShaderMetadata conditionally, and called Triangle(modelNormal: false) in the original-skin empty-normal regression. No production change.",
+      "previous_staged_test_sha256": "e438c229e0992f8fb128f9471b6783565d7a22cb5f84052126fd58681a04c01a",
+      "corrected_canonical_test_sha256": "6e7774fbeb204485d6df560dca878667afbd42e5107dd6b8d2fc5456f0b728ff"
+    }
+  ],
+  "testCorrectionReview": {
+    "normalized_delta_verified": true,
+    "finding": "Triangle(false) constructs the same original-skin regression source the rejected post-construction null assignment intended: ShaderMetadata null; source normal/T/B absent; generic path source-msn unchanged; explicit OriginalSkyrimSkin still has empty NormalTexturePath and ModelSpaceNormals true. Existing assertions still require HasBump false, independent UsesModelSpaceNormals false, and original posed X/Y/Z axes. All other Triangle callers default true and preserve SSE normal-space marker. The helper parameter adds O(1) selection only; ownership and 17-case count unchanged.",
+    "execution": "R2 Fast portable PASS;482/482 focused including17 normal cases;9/9 retail including3 mesh cases; zero skips. Fast Windows/profiler/shader PASS. Original native body/head scoped normal-map correction visually verified by root; complete SSE shading and current Full analysis remain open."
+  },
+  "diagnostics": {
+    "receipt": "TestOutput/sse-native-behavior-20261114/portable-fast-r2/build-msbuild.log",
+    "configuration": "Fast portable",
+    "summaryWarnings": 41,
+    "summaryErrors": 0,
+    "uniqueDiagnosticSites": 41,
+    "uniqueSitesByRule": {
+      "CS1570": 1,
+      "CS8631": 4,
+      "CS8604": 28,
+      "CS8602": 1,
+      "CS0419": 5,
+      "CS1734": 2
+    },
+    "normalOwnedDiagnosticSites": 0,
+    "MSB3026": 0,
+    "AD0001": 0,
+    "AD0002": 0,
+    "method": "Actual anchored warning/error diagnostics with case-insensitive alphabetic rule IDs; duplicate build-summary entries collapsed by source location/rule. Lines over8192chars excluded to avoid compiler command text. No Full analyzer cleanliness claim."
+  },
+  "nativeSourceBinding": {
+    "inputReceipt": "TestOutput/sse-native-behavior-20261114/inputs-r2.json",
+    "normalSourceHashesVerified": 12,
+    "hashes": {
+      "src/BethesdaMultitool/Core/Formats/Nif/Rendering/D3D12/CachedSubmesh12.cs": "a9e096d7a6d256716e35012e54e47d4763a1bd118840957334af49c55a3e4dd5",
+      "src/BethesdaMultitool/Core/Formats/Nif/Rendering/D3D12/ReferenceDecodedMesh12.cs": "716d74d056647f20d9c7354a7691962b6a32325f890ba95a71a2a378a2f95e19",
+      "src/BethesdaMultitool/Core/Formats/Nif/Rendering/D3D12/ReferenceMeshCache12.cs": "e379330c47b3b6df71067258e645cd1385c26b81bc09d4159487e7445c579a34",
+      "src/BethesdaMultitool/Core/Formats/Nif/Rendering/D3D12/ReferenceSubmeshDecoder12.cs": "97d4cf2f7e24c6e34b047902622a00ee71082f72cee246b298d18e38e988e8df",
+      "src/BethesdaMultitool/Core/Formats/Nif/Rendering/D3D12/Viewer/BethesdaViewerAnimatedPose12.cs": "5f94b03c14fc33aa7be4052d5824d6e602378710411ef365d416bbdd7d0fa051",
+      "src/BethesdaMultitool/Core/Formats/Nif/Rendering/D3D12/Viewer/BethesdaViewerSceneDecoder12.cs": "a7daec75f00586cab8626b0564964a5676abf9373a6330f4b473b3df2df6f766",
+      "src/BethesdaMultitool/Core/Formats/Nif/Rendering/D3D12/Viewer/BethesdaViewerScenePoseMaterializer12.cs": "94e144a5c86aa2c83962b60c20686928340b3397360534c06994b7f230f02a6e",
+      "src/BethesdaMultitool/Core/Formats/Nif/Rendering/Gpu/Shaders/Reference/reference.frag.hlsl": "2fd2ccf46ae7d4ec9888a6a1ef248e107bc1eff69bf841909cbf5220f57eab5d",
+      "src/BethesdaMultitool/Core/Formats/Nif/Rendering/NifShaderTextureMetadata.cs": "1e593657229d6ac7881548967fd58bff96bad079eb4831cbe08953c023178ec3",
+      "src/BethesdaMultitool/Core/Formats/Nif/Rendering/Textures/NifShaderTexturePropertyReader.cs": "67761c96d0d628e0fc452a094d42c0fcf6a3561ec42809f9f2d16223372b5fe3",
+      "tests/BethesdaMultitool.Tests/Core/Formats/Nif/Rendering/Skinning/SkyrimSePartitionMeshRetailTests.cs": "59abce1bf4255bd34130e82d8c3d13850b04fac102ae986420cd46e7968b825d",
+      "tests/BethesdaMultitool.Tests/Core/Formats/Nif/Rendering/Viewer/SkyrimSeModelSpaceNormalTests.cs": "6e7774fbeb204485d6df560dca878667afbd42e5107dd6b8d2fc5456f0b728ff"
+    }
+  }
+}

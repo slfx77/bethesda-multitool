@@ -22,7 +22,9 @@ internal readonly record struct ReferenceSubmeshDecodeOptions12(
     NifRigidNodeAnimation? RigidNodeAnimation = null,
     bool IncludeParticleRuntime = false,
     NifFlipbook? Flipbook = null,
-    int FlameAttachmentOrdinal = -1);
+    int FlameAttachmentOrdinal = -1,
+    // Scene-only RBG model-normal route; ordinary/world decode retains its persistent payload contract.
+    bool UseModelSpaceNormals = false);
 
 /// <summary>
 ///     The single CPU mapping from Bethesda-native <see cref="RenderableSubmesh" /> semantics to
@@ -45,7 +47,8 @@ internal static class ReferenceSubmeshDecoder12
         var alphaRenderMode = alphaState.RenderMode == NifAlphaRenderMode.AlphaToCoverage
             ? NifAlphaRenderMode.Blend
             : alphaState.RenderMode;
-        var hasBump = (skinMaterial?.ModelSpaceNormals == true ||
+        var modelSpaceNormals = skinMaterial?.ModelSpaceNormals == true || options.UseModelSpaceNormals;
+        var hasBump = (modelSpaceNormals ||
                        submesh.Tangents != null && submesh.Bitangents != null) &&
                       !string.IsNullOrEmpty(normalPath);
 
@@ -213,6 +216,7 @@ internal static class ReferenceSubmeshDecoder12
             OblivionHairLayerTexturePath:
             OblivionHairLayerPolicy.ResolveTexturePath(submesh, diffusePath),
             OriginalSkyrimSkin: skinMaterial,
+            UsesModelSpaceNormals: options.UseModelSpaceNormals && hasBump,
             // Only a billboard of a node-frame mode carries the frame, the invariant the disk cache enforces.
             BillboardNodeFrame: submesh.IsBillboard && NifBillboardFacing.UsesNodeFrame(submesh.BillboardMode)
                 ? submesh.BillboardNodeFrame

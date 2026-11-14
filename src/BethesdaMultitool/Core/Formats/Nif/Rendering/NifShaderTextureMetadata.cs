@@ -13,6 +13,9 @@ internal sealed class NifShaderTextureMetadata
     public uint? ShaderType { get; init; }
     public uint? ShaderFlags { get; init; }
     public uint? ShaderFlags2 { get; init; }
+
+    /// <summary>Exact LE BS100 lighting bit12; native scenes use the K5-assumed TESV RBG model-normal interpretation.</summary>
+    public bool UsesSkyrimSeModelSpaceNormals { get; init; }
     public float? EnvMapScale { get; init; }
 
     /// <summary>Strict original-TESV (BS83) inline lighting, before any actor TXST override.</summary>

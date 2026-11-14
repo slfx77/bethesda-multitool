@@ -149,6 +149,7 @@ internal sealed class BethesdaViewerAnimatedPose12
                 morphsByPart.GetValueOrDefault(partIndex),
                 source.Submesh.Indices,
                 speech?.Bindings.GetValueOrDefault(partIndex),
+                source.Submesh.UsesModelSpaceNormals ||
                 source.Submesh.OriginalSkyrimSkin?.ModelSpaceNormals == true,
                 scene.Game);
             parts.Add(scratch);

@@ -56,6 +56,9 @@ internal static class NifShaderTexturePropertyReader
                     PropertyType = propBlock.TypeName,
                     ShaderFlags = lsFlags1,
                     ShaderFlags2 = lsFlags2,
+                    UsesSkyrimSeModelSpaceNormals = !nif.IsBigEndian && nif.BinaryVersion == 0x14020007 &&
+                        nif.UserVersion == 12 && nif.BsVersion == 100 &&
+                        (lsFlags1.GetValueOrDefault() & (1u << 12)) != 0,
                     OriginalSkyrimLighting = ReadOriginalSkyrimLighting(data, nif, propBlock),
                     OriginalSkyrimHairTint = ReadOriginalSkyrimHairTint(data, nif, propBlock),
                     Fallout4Lighting = fallout4Lighting,

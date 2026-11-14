@@ -1,0 +1,311 @@
+{
+  "date": "2026-11-14T16:09:44.345907-06:00",
+  "status": "SCOPED_REVIEW_PORTABLE_AND_WINDOWS_FAST_VALIDATION_COMPLETE; CURRENT_FULL_PENDING",
+  "requirements": [
+    "M5.2"
+  ],
+  "baseHead": "479d6c69ac44265799b70dbd57df6ad7278e0269",
+  "sharedRuntimePin": "b13c6335a8e93c3846513ded02633550a5d32b2b",
+  "changes": "Decode explicit x64 layouts for the 25 behavior/project/character classes already recognized on x86. Preserve opaque object identities and existing immutable storage. Refuse actual x64 packfiles at every original-TESV evaluator admission boundary. No SSE actor or behavior execution admission.",
+  "scope": "Eight exact paths: five existing paths (two production, two tests, one attribution) plus three new test/fixture paths. Normal-map integration is separately reviewed.",
+  "files": [
+    {
+      "path": "src/BethesdaMultitool/Core/Formats/Havok/Havok2010PackfileReader.cs",
+      "role": "production",
+      "new": false,
+      "baseSha256": "1e95db0c93daf888086e1517ee55f28ec111569871da34444b7c8294f487aa32",
+      "sha256": "6d96933de7b06cb420a4f7cd40ea02c2d2216ac5b2f23be3a522637220bf9a8a"
+    },
+    {
+      "path": "src/BethesdaMultitool/Core/Formats/Havok/OriginalSkyrimInitialPosePreparation.cs",
+      "role": "production",
+      "new": false,
+      "baseSha256": "a7fccccf042c795002c7778e8dcd4d87d8e73a0d9a70deec81c5357168b06b2a",
+      "sha256": "d999311c90fefece09a642fecfdee7c6f7164eeb5eab35294307e7e13426ea0d"
+    },
+    {
+      "path": "tests/BethesdaMultitool.Tests/Core/Formats/Havok/Havok2010X64BehaviorFixture.cs",
+      "role": "test",
+      "new": true,
+      "baseSha256": null,
+      "sha256": "5b1eb8bdc2b8aa2cc08e4f70771f7438cd26e1975ca66031a8f4870c5fb5ce84"
+    },
+    {
+      "path": "tests/BethesdaMultitool.Tests/Core/Formats/Havok/Havok2010X64BehaviorReaderTests.cs",
+      "role": "test",
+      "new": true,
+      "baseSha256": null,
+      "sha256": "3097eb60ff7e33e23c2b4fadbd1ecf034cc9b4b48395436a9b7960de9451e071"
+    },
+    {
+      "path": "tests/BethesdaMultitool.Tests/Core/Formats/Havok/Havok2010X64BehaviorRetailTests.cs",
+      "role": "test",
+      "new": true,
+      "baseSha256": null,
+      "sha256": "99925e4a518f244c7b9d6722d55287ad9a6b56203acb1cd541b4bf7a8c821e9d"
+    },
+    {
+      "path": "tests/BethesdaMultitool.Tests/Core/Formats/Havok/Havok2010X64PackfileReaderTests.cs",
+      "role": "test",
+      "new": false,
+      "baseSha256": "1e284e62ccfbcc94b72fd3960a22d1d12c4371e1e5784265145fb7068bdc9cce",
+      "sha256": "a03710437153ebbe3a70a461935a14d8ddf585073c322f2610aac934dcce220f"
+    },
+    {
+      "path": "tests/BethesdaMultitool.Tests/Core/Formats/Havok/OriginalSkyrimInitialPosePreparationTests.cs",
+      "role": "test",
+      "new": false,
+      "baseSha256": "712fa5611862380f14b9b6224bbf405d65bc146653314eee5a986d61ab4c774f",
+      "sha256": "cb757ba7fe4a18b05a6e83333da5d66a5585e7e1992be2f55360b2914cc8a66e"
+    },
+    {
+      "path": "THIRD_PARTY_LICENSES",
+      "role": "attribution",
+      "new": false,
+      "baseSha256": "cc079809ad3d11cecd2b6e044912f2e83249f3d1f85bf37588700aa678c4bf56",
+      "sha256": "ee1fd38ecbf18351e3fa5f2db95a57e78eee9b5bd75a98f400263f21efe14e8a"
+    }
+  ],
+  "callableReview": [
+    {
+      "members": [
+        "Havok2010PackfileReader.Reader.Read: 25 existing behavior cases",
+        "Layout",
+        "RequireClass"
+      ],
+      "finding": "Explicit pinned x64 offsets and complete x64 class extents replace the blanket x64 behavior refusal. Known signatures remain mandatory. All 25 x86 case projections match the baseline, including existing consumed-prefix extents; no inferred offset doubling or x86 extent tightening. Pointer and string arrays reuse pointer-width-aware helpers; nested trigger/expression/binding strides are 32/24/40 bytes and variable-info stride remains six bytes."
+    },
+    {
+      "members": [
+        "Reader.Read: opaque object publication",
+        "ObjectPointer",
+        "PointerArray",
+        "ReadArray",
+        "ChargeDecodedStorage"
+      ],
+      "finding": "Unknown virtual classes retain only original class/signature/address identities and owned source bytes, symmetrically with x86. They do not acquire typed records or inferred fields. Existing source/fixup bounds, null/fixup checks, capacity validation, checked extents, cumulative allocation budget and cancellation helpers remain unchanged; newly decoded arrays and strings use those same charges."
+    },
+    {
+      "members": [
+        "OriginalSkyrimInitialPosePreparation constructor",
+        "Read",
+        "RequireOriginalLayout",
+        "Prepare",
+        "PreparePrivate"
+      ],
+      "finding": "Both startup entrypoints keep their cancellation checks and converge through the guarded constructor. Project and character headers are checked before cache/rig work; each subsequent acquired rig, root or nested graph, normal or offset clip is checked before cache insertion. The gate recognizes retained HKX magic plus pointer width eight and throws NotSupportedException. Existing short synthetic typed sources remain usable. The x86-only BSIsActiveModifier +8 fixup lookup cannot be reached by a reader-produced x64 source. Unknown generator/modifier refusal and explicit existing gameplay-output exclusions remain unchanged; transitions are not evaluated and this does not qualify SSE startup."
+    },
+    {
+      "members": [
+        "Havok2010X64BehaviorFixture.Create",
+        "Havok2010X64BehaviorReaderTests",
+        "Havok2010X64BehaviorRetailTests",
+        "Havok2010X64PackfileReaderTests",
+        "OriginalSkyrimInitialPosePreparationTests",
+        "THIRD_PARTY_LICENSES"
+      ],
+      "finding": "Validated 14 new synthetic reader cases, eight actor/private x64 startup refusal cases, two updated opaque-identity cases and four new opt-in retail cases over five original archive members. All passed with zero skips in the root-owned combined Fast batches. Retail tests consumed original installed archive members through existing RealAssetPaths/archive APIs, not inspection copies, and checked independent field witnesses and hashes. Attribution extends the existing pinned serde-hkx reference; it does not assert original-runtime equivalence or legal clearance."
+    }
+  ],
+  "cost": {
+    "time": "Reader retains existing O(input bytes + fixups + decoded entries + section sort) structure. Layout choices are constant time; x64 now performs bounded decoding work for recognized behavior objects formerly refused. Unknown identities require no field traversal. RequireOriginalLayout performs at most a constant-size header check per admitted file, with no extra archive read.",
+    "storage": "Same owned input copy, object/fixup maps and immutable typed arrays. Additional x64 arrays/strings are charged by the unchanged cumulative budget: 1 MiB minimum, eight times source length, capped at 64 MiB. No new persistent or cross-operation cache. Evaluator retains its existing 32-source bound, 512-generator visit bound and modifier nesting bound; header refusal allocates no source copy.",
+    "ownershipAndFailure": "Reader ownership and cancellation are unchanged. Failed x64 evaluator admission publishes no pose and does not cache the rejected acquired file. Existing parsed sources remain caller-owned; no new streams, native resources or disposal obligation."
+  },
+  "references": {
+    "layoutRevision": "3f53c0596dd916c964d7efe71fb514cc74430a51",
+    "layoutManifest": "TestOutput/sse-behavior-x64-20261114/layout-reference/manifest.json",
+    "layoutManifestSha256": "7e8749be8b2fe840f96214b120daaad3e4e66e08dcb05b87f20b0743b7e18c3b",
+    "layoutCheck": "TestOutput/sse-behavior-x64-20261114/layout-check.json",
+    "candidateManifest": "TestOutput/sse-behavior-x64-20261114/manifest.json",
+    "candidateManifestSha256": "010103949ce8b33b307b5faebcb9fb8995ce0259c1fb3066d4b893e7445a7257",
+    "candidatePatchSha256": "d46d9fb7422bcc1eca0b0b84d4e5d0437ba12233b1539f3955824b304e28127c",
+    "originalWitnesses": [
+      {
+        "path": "original-class-inventory.json",
+        "sha256": "0c83e2489dc163cd1892cdf851bb074d3e9d665f00058dee56b311aacf46919c"
+      },
+      {
+        "path": "original-project-link.json",
+        "sha256": "7fc097856062a9923ea938c6fbf6b38da6dbcc04cea4c0516c3e241380c60991"
+      },
+      {
+        "path": "original-witnesses.json",
+        "sha256": "d3fa78ccdc18b850c291372a12407db958cf4c37d4923b310d1a131851820daa"
+      }
+    ]
+  },
+  "limits": [
+    "Structural x64 discovery only; no actor/biped/morph/material gate is widened and no arbitrary idle or bind-pose fallback is introduced.",
+    "Opaque classes such as hkbFootIkDriverInfo and hkbMirroredSkeletonInfo are identities, not supported behavior implementations.",
+    "Current portable Fast compilation, 482 focused cases and nine combined original archive cases passed with zero skips, including this scope's 22 new synthetic cases, two updated opaque cases and four original behavior cases over five original files. Windows Fast/profiler passed with three warnings and zero errors; root verified regeneration of 132 shader variants and delivered binary/pack copies. Current Full analysis remains pending; earlier Full receipts are not acceptance of these bytes. No original-runtime numerical/visual, native actor, GUI, Linux, animation-export or broad diagnostic closure is claimed.",
+    "Root's successful standalone head/body native captures and observed normal-faceting improvement belong to the separate normal-map review; they do not qualify Havok behavior execution or SSE pose admission."
+  ],
+  "validation": {
+    "priorAcceptance": {
+      "record": "docs/complexity/sse-havok-x64-reader-20261114.json",
+      "sha256": "bff3f7f0f126f16579001a281bdc6a41709d45ef64406145410d1a32e86cb93f",
+      "date": "2026-11-14T15:16:58-06:00",
+      "qualificationHead": "d0a15971991a43dfedd6491b1d6ad9e7fa73d837",
+      "scope": "Earlier x64 root/skeleton/animation reader only. Original 401 focused plus two archive checks and later R3/R4 receipts remain bound to those earlier sources. The earlier record is preserved unchanged; its x64 behavior refusal statement describes that earlier checkpoint, not this candidate."
+    },
+    "sourceReview": "Complete within changed callable scope; all eight current canonical hashes match both sealed candidate and inputs-r2 freeze. Independent opaque/evaluator-gate review found no blocker.",
+    "portableFast": {
+      "status": "PASSED",
+      "profile": "Fast",
+      "target": "portable net10.0 test-project build",
+      "exitCode": 0,
+      "seconds": 259.4575533,
+      "finished": "2026-11-14T15:51:57.0968277-06:00",
+      "receipt": {
+        "path": "TestOutput/sse-native-behavior-20261114/portable-fast-r2/result.json",
+        "sha256": "556d5948883ef07cc277f6de464f4c937d5d23da41bbaf299140489fb7977ccd"
+      },
+      "limit": "Fast compiler/build acceptance only; current Full analyzer acceptance remains pending."
+    },
+    "focusedAndOriginalArchive": {
+      "focused": {
+        "status": "PASSED",
+        "exitCode": 0,
+        "seconds": 20.5259492,
+        "finished": "2026-11-14T15:52:37.6984415-06:00",
+        "total": 482,
+        "executed": 482,
+        "passed": 482,
+        "failed": 0,
+        "notExecuted": 0,
+        "skipped": 0,
+        "trx": {
+          "path": "TestOutput/sse-native-behavior-20261114/focused/tests.trx",
+          "sha256": "091852b20e8839c92ccc2376e64d59d38ff9d6bddb3059fd71384b2098dd3a2a"
+        },
+        "result": {
+          "path": "TestOutput/sse-native-behavior-20261114/focused/result.json",
+          "sha256": "b5044fd9202289e77e538eabe2943146fba7d8a2709f82201f29a9da381c0aba"
+        },
+        "ownedSubsets": {
+          "newSyntheticReader": {
+            "total": 14,
+            "passed": 14
+          },
+          "x64EvaluatorRefusals": {
+            "total": 8,
+            "passed": 8
+          },
+          "opaqueIdentityRetention": {
+            "total": 2,
+            "passed": 2
+          }
+        }
+      },
+      "originalArchive": {
+        "status": "PASSED",
+        "exitCode": 0,
+        "seconds": 9.346462,
+        "finished": "2026-11-14T15:52:54.6794504-06:00",
+        "total": 9,
+        "executed": 9,
+        "passed": 9,
+        "failed": 0,
+        "notExecuted": 0,
+        "skipped": 0,
+        "trx": {
+          "path": "TestOutput/sse-native-behavior-20261114/retail/tests.trx",
+          "sha256": "c26667b926b9c06b85a1a437834fa210e6d2cb3ba69ca6f72fffb64412eb8d9c"
+        },
+        "result": {
+          "path": "TestOutput/sse-native-behavior-20261114/retail/result.json",
+          "sha256": "558ac91fe707a1ec8c0faa0bbc6943e1f7d0ab50938cc8761978e82d1aa3cc28"
+        },
+        "ownedSubsets": {
+          "newBehaviorRetail": {
+            "total": 4,
+            "passed": 4
+          }
+        }
+      },
+      "originalBehaviorScope": {
+        "newCases": 4,
+        "passed": 4,
+        "skipped": 0,
+        "originalFiles": 5,
+        "archive": "Installed Skyrim Special Edition/Data/Skyrim - Animations.bsa",
+        "members": [
+          {
+            "member": "meshes/actors/character/defaultfemale.hkx",
+            "bytes": 880,
+            "sha256": "e495f7e237b5ff52e61bc7eaa7d85f3afe91f4f4afd25489a67bc14e87a7c440"
+          },
+          {
+            "member": "meshes/actors/character/characters female/defaultfemale.hkx",
+            "bytes": 108992,
+            "sha256": "3ba218a8ae19c0be196fc9fd58433428682a7c5d80b5b33b287a8c0a089ab2dd"
+          },
+          {
+            "member": "meshes/actors/character/behaviors/0_master.hkx",
+            "bytes": 580896,
+            "sha256": "26f797b40b2f40242191876458e6c62dd76534ca827e85cc2bea35d3b47208d5"
+          },
+          {
+            "member": "meshes/actors/character/behaviors/mt_behavior.hkx",
+            "bytes": 1149536,
+            "sha256": "80537910f737cfee24e162765f4b279ea72b12dcbcf9eca10b8ca5dc63832472"
+          },
+          {
+            "member": "meshes/actors/character/behaviors/idlebehavior.hkx",
+            "bytes": 318992,
+            "sha256": "e431ca25c7f781494a24baa11b5177e1d9a32c1754324e0f6e2896a27c98d3a9"
+          }
+        ],
+        "sourceRule": "Project case follows its authored Characters Female\\DefaultFemale.hkx link. Tests open original archive via RealAssetPaths and BucketB opt-in, never inspection copies."
+      },
+      "x86AndAdmissionGuards": "Combined focused batch includes existing x86 reader/project/character/startup/pose suites. Static projection preserves all 25 x86 switch cases. Eight actor/private x64 evaluator refusals and two opaque-identity cases passed; no SSE actor/evaluation admission is enabled."
+    },
+    "windowsFastAndProfiler": {
+      "status": "PASSED",
+      "profile": "Fast",
+      "project": "src/BethesdaRendererProfiler/BethesdaRendererProfiler.csproj",
+      "target": "net10.0-windows10.0.19041.0",
+      "exitCode": 0,
+      "seconds": 839.5161847,
+      "finished": "2026-11-14T16:07:09.9427893-06:00",
+      "warnings": 3,
+      "errors": 0,
+      "receipt": {
+        "path": "TestOutput/sse-native-behavior-20261114/windows-fast/result.json",
+        "sha256": "57164a14ff27fd0e4928e811a42c5fc49cf6b7061778988a47bfbb70d6837c6e"
+      },
+      "buildLog": {
+        "path": "TestOutput/sse-native-behavior-20261114/windows-fast/build-msbuild.log",
+        "sha256": "7d72f3144f79cc1dbd52f8d32bcdb066b50eb61fe34b057ff81dd7ea4c579b13"
+      },
+      "buildScript": {
+        "path": "TestOutput/sse-native-behavior-20261114/build-windows.ps1",
+        "sha256": "6e3acb32220bd78d099937ca2e74e3f46bff0c4ea9b320477e01bf7ee822f102"
+      },
+      "shaderPack": {
+        "status": "PASSED",
+        "regeneratedVariants": 132,
+        "verification": "Root confirmed fresh shader-pack regeneration and matching delivered copies."
+      },
+      "deliveryVerification": "Root verified matching Windows obj/bin/profiler DLL, PDB and shader-pack copies.",
+      "limit": "Windows Fast/profiler build and delivery acceptance only; no current Full-analysis or SSE behavior-evaluation admission."
+    },
+    "integratedFullAnalysis": "PENDING for the current frozen source bytes; previous Full receipts are not acceptance of these new bytes."
+  },
+  "sourceFreeze": {
+    "record": {
+      "path": "TestOutput/sse-native-behavior-20261114/inputs-r2.json",
+      "sha256": "fb8605159761b40fff561e211e54bbfab798460bc69c27ec1d1a1bee60e6e40f"
+    },
+    "created": "2026-11-14T15:47:37.085894-06:00",
+    "head": "479d6c69ac44265799b70dbd57df6ad7278e0269",
+    "sharedRuntimePin": "b13c6335a8e93c3846513ded02633550a5d32b2b",
+    "ownedPathsVerified": 8,
+    "matchesSealedCandidate": true,
+    "integration": "Root applied the eight behavior paths at the stated HEAD; normal-map integration is separately reviewed. R2 correction was confined to a normal-map test initializer; these eight behavior path hashes are unchanged.",
+    "combinedOwnedPathsVerified": 20,
+    "preservedPathsVerified": 3,
+    "finalSourceCheck": "All 20 combined owned paths and three preserved paths still match inputs-r2; all eight behavior path hashes match the sealed candidate."
+  }
+}
