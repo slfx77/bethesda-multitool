@@ -279,5 +279,66 @@
     "ESM input identity records the original master hash and SourceUnchanged=true; it does not assert a new hash census of every source input.",
     "No new Linux source/published CLI qualification, complete milestone closure or deadline extension.",
     "FO76 qualification remains separately scoped although the final Windows build was shared."
-  ]
+  ],
+  "musicOutputParity": {
+    "qualified": "2026-11-13T18:58:24-06:00",
+    "execution": {
+      "SourceWitnessesUnchanged": true,
+      "ExitCode": 0,
+      "FfmpegVersion": "ffmpeg version 8.1.2-essentials_build-www.gyan.dev Copyright (c) 2000-2026 the FFmpeg developers",
+      "TotalSeconds": 155.713449,
+      "FfmpegPath": "C:\\dev\\tools\\ffmpeg-8.1.2-oracle\\ffmpeg-8.1.2-essentials_build\\bin\\ffmpeg.exe",
+      "FfmpegSha256": "1326dde4c84ff1f96fe6b8916c5bed29e163e9b5dccf995f6f3db069d143ec5e",
+      "Failure": null,
+      "CleanupFailure": null,
+      "ProducerExitCode": 0,
+      "Finished": "2026-11-13T18:58:24.6102521-06:00",
+      "TimedOut": false,
+      "Arguments": [
+        "\"C:\\dev\\Multitool\\BethesdaMultitool\\src\\BethesdaMultitool\\bin\\fast\\Release\\net10.0\\BethesdaMultitool.dll\"",
+        "repack",
+        "\"C:\\dev\\Multitool\\BethesdaMultitool\\Sample\\Builds\\Fallout - New Vegas (2010-8-22, X360 - Final)\"",
+        "\"C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\repacker-acceptance-20261113\\music-current-r1\\output\"",
+        "--video",
+        "false",
+        "--music",
+        "true",
+        "--bsa",
+        "false",
+        "--menus",
+        "false",
+        "--esm",
+        "false",
+        "--esp",
+        "false"
+      ],
+      "ComparisonExitCode": 0,
+      "Seconds": 143.3586246,
+      "Pid": 49652,
+      "SourceVerificationScope": "Fallout.ini and named mus_FO3_Explore3.xma only; complete source immutability not measured",
+      "DllSha256": "73c0a3c7e92251daa70659648b138fb55dcbd6e7e2da49f17ea6e409a76997a4",
+      "DllPath": "C:\\dev\\Multitool\\BethesdaMultitool\\src\\BethesdaMultitool\\bin\\fast\\Release\\net10.0\\BethesdaMultitool.dll",
+      "SourceWitnesses": [
+        {
+          "Sha256": "0b70178e661347cc2b77b6b01ece273e4d962c247074b869ff59b8f69b9b1f7a",
+          "Path": "C:\\dev\\Multitool\\BethesdaMultitool\\Sample\\Builds\\Fallout - New Vegas (2010-8-22, X360 - Final)\\Fallout.ini"
+        },
+        {
+          "Sha256": "6c351ef048540f1856d3622044413997e0ca9dd25923f00c9260b9a05c43784d",
+          "Path": "C:\\dev\\Multitool\\BethesdaMultitool\\Sample\\Builds\\Fallout - New Vegas (2010-8-22, X360 - Final)\\Data\\Music\\OLD\\FO3\\mus_FO3_Explore3.xma"
+        }
+      ]
+    },
+    "comparison": {
+      "equal": true,
+      "missing": [],
+      "added": [],
+      "changed": [],
+      "expectedFiles": 155,
+      "actualFiles": 155
+    },
+    "bytes": 432267123,
+    "scope": "154 converted MP3 files plus INI match frozen baseline exactly; not listening, synchronization, GUI or producer-protocol acceptance. Only two named input witnesses were rehashed."
+  },
+  "remainingLargeBsaReferenceGap": "The frozen baseline excludes Sound, Meshes, Textures and Voices1. A selected single-archive invocation is supported, but no exact original reference producer/output was found in the bounded retained evidence. Historical c94ac2f1 has a 237-dirty-path provenance gap and is not an exact producer substitute. No baseline regenerated or large-BSA parity accepted."
 }
