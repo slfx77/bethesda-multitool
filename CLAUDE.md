@@ -373,7 +373,7 @@ src/BethesdaMultitool/
 │   │   │   ├── Conversion/ # NIF endian conversion
 │   │   │   └── Schema/     # NIF format schema (nif.xml)
 │   │   ├── Fallout4/       # Fallout 4 precombined geometry readers (Precombined/)
-│   │   ├── Havok/          # HKX: Havok 2010.2 LE packfiles (32-bit original Skyrim; 64-bit clips and skeletons only)
+│   │   ├── Havok/          # HKX: Havok 2010.2 LE packfiles, 32-bit and 64-bit (poses: 32-bit original Skyrim only)
 │   │   ├── SaveGame/       # Changed form decoder (ACHR, ACRE, REFR, QUEST, etc.)
 │   │   ├── Travels/        # TES Travels mobile: Stormhold/, Dawnstar/, OblivionMobile/,
 │   │   │                   #   Shadowkey/, OblivionPsp/ (J2ME is BIG-endian, Shadowkey LITTLE)
