@@ -1,0 +1,83 @@
+{
+  "date": "2026-11-13",
+  "status": "SCOPED_PORTABLE_TESTS_AND_FULL_WINDOWS_PASSED",
+  "scope": "Actor thumbnail filename identity and report serialization under trimmed CLI",
+  "baseHead": "5c293fa3ae40f9c9b2b119429a66df1898e7bd8d",
+  "sourceHashes": {
+    "src/BethesdaMultitool/CLI/Rendering/Npc/ActorThumbnailBatch.cs": "0139d4999c526a71a9e88cbfa04b27170389756f8ef58eb5b7b612fbacd51f3c",
+    "tests/BethesdaMultitool.Tests/CLI/ActorThumbnailBatchTests.cs": "eca0715171a0f31d81b000b8be043e55dc0d016a39210addc33f53bd5a6e286c"
+  },
+  "defect": "Existing default IL guard found four reflection-only serializer calls; trimmed CLI disables that support.",
+  "callableReview": {
+    "FileName": "Direct UTF-8 JSON array retains default escaping, source normalization/order and SHA256 input; no intermediate UTF16 string required for hash.",
+    "BatchLine": "Explicit schema/order and null handling, recipe and selected options retained.",
+    "ItemLine": "Explicit nullable item fields and Type-last property order retained.",
+    "SummaryLine": "Counters, canceled/stopped decisions and exit codes unchanged.",
+    "RunAsync": "Same report lifetime, auto-flush, publication ordering and I/O error propagation. Rendering/cancellation/source ownership unchanged."
+  },
+  "cost": "O(source path bytes) for identity and O(line bytes) for reports; bounded per-item writer buffers, no new native owner/cache/concurrency.",
+  "validation": {
+    "sourceReview": "Root plus independent read-only review; exact bases and all 16 other batch files preserved",
+    "portable": {
+      "Seconds": 714.9656109,
+      "ExitCode": 0,
+      "Finished": "2026-11-13T17:48:18.2013689-06:00"
+    },
+    "focused": {
+      "passed": 39,
+      "failed": 0,
+      "skipped": 0,
+      "actorCases": 35,
+      "ilGuardCases": 4,
+      "combinedExecution": {
+        "Finished": "2026-11-13T17:49:14.4902313-06:00",
+        "ExitCode": 0,
+        "Seconds": 24.0293233
+      },
+      "otherCohorts": "24 RuntimeMenuMilestone/TextureResolverSingleFlight cases also pass; timing under broad load remains unresolved"
+    },
+    "windowsFull": {
+      "result": {
+        "Seconds": 1550.6829146,
+        "ExitCode": 0,
+        "Finished": "2026-11-13T18:15:24.5919651-06:00"
+      },
+      "copies": [
+        {
+          "a": "src/BethesdaMultitool/obj/Release/net10.0-windows10.0.19041.0/win-x64/BethesdaMultitool.dll",
+          "b": "src/BethesdaMultitool/bin/Release/net10.0-windows10.0.19041.0/win-x64/BethesdaMultitool.dll",
+          "sha256": "5284e1703f6e85bd574ba9af16eefd47c8360e40ac988627d2321d50b08b5cca"
+        },
+        {
+          "a": "src/BethesdaMultitool/obj/Release/net10.0-windows10.0.19041.0/win-x64/BethesdaMultitool.pdb",
+          "b": "src/BethesdaMultitool/bin/Release/net10.0-windows10.0.19041.0/win-x64/BethesdaMultitool.pdb",
+          "sha256": "1918070fc20a39f792656c64a0fa84030c90ffd9aada593fec9b9f0e108efc25"
+        }
+      ],
+      "diagnosticFailures": {
+        "MSB3026": 0,
+        "AD0001": 0,
+        "AD0002": 0
+      },
+      "sourceSnapshot": "inputs-r2.json",
+      "sourcesAndInheritedUnchanged": true,
+      "baseHead": "5c293fa3ae40f9c9b2b119429a66df1898e7bd8d",
+      "summaryLines": [
+        "7560 Warning(s)",
+        "0 Error(s)",
+        "Time Elapsed 00:25:43.53"
+      ],
+      "sharedRuntimePin": "b13c6335a8e93c3846513ded02633550a5d32b2b",
+      "warningCount": 7560,
+      "errorCount": 0,
+      "profile": "Full",
+      "limits": "Compile pass only; repository diagnostic debt remains open."
+    }
+  },
+  "limits": [
+    "No new published or Linux execution claim.",
+    "Earlier untrimmed native cache measurement remains separately scoped.",
+    "The full default suite still has 18 other unresolved failures.",
+    "No new GUI/media/whole-milestone acceptance."
+  ]
+}

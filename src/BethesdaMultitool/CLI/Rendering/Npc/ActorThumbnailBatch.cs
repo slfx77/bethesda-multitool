@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -48,8 +49,6 @@ internal sealed record ActorThumbnailBatchResult(string ReportPath, int Written,
 /// <summary>Publishes the existing tile producer's pixels serially; it never owns or replaces the producer.</summary>
 internal static class ActorThumbnailBatch
 {
-    private static readonly JsonSerializerOptions ReportJson = new(JsonSerializerDefaults.Web);
-
     /// <summary>Matches the Actors browser's name/editor-ID/FormID policy for both visible actor families.</summary>
     internal static IReadOnlyList<NpcListItem> Select(IEnumerable<NpcListItem> actors, string? filter, int? limit)
     {
@@ -66,9 +65,19 @@ internal static class ActorThumbnailBatch
     /// <summary>Uses exact source paths/order, kind and FormID; labels cannot collide or escape the output directory.</summary>
     internal static string FileName(NpcListItem actor, IReadOnlyList<string> sources)
     {
-        var identity = JsonSerializer.Serialize(sources.Select(path => OperatingSystem.IsWindows()
-            ? Path.GetFullPath(path).ToUpperInvariant() : Path.GetFullPath(path)).ToArray());
-        var key = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(identity)))[..16];
+        var identity = new ArrayBufferWriter<byte>();
+        using (var writer = new Utf8JsonWriter(identity))
+        {
+            writer.WriteStartArray();
+            foreach (var path in sources)
+            {
+                writer.WriteStringValue(OperatingSystem.IsWindows()
+                    ? Path.GetFullPath(path).ToUpperInvariant() : Path.GetFullPath(path));
+            }
+            writer.WriteEndArray();
+            writer.Flush();
+        }
+        var key = Convert.ToHexStringLower(SHA256.HashData(identity.WrittenSpan))[..16];
         return $"{(actor.IsCreature ? "creature" : "npc")}_{actor.FormId:X8}-{key}.png";
     }
 
@@ -90,12 +99,8 @@ internal static class ActorThumbnailBatch
         var reportPath = Path.Combine(options.Output, $"actor-thumbnails-{DateTime.UtcNow:yyyyMMddTHHmmssfff}-{Guid.NewGuid():N}.jsonl");
         await using var reportFile = new FileStream(reportPath, FileMode.CreateNew, FileAccess.Write, FileShare.Read);
         await using var report = new StreamWriter(reportFile, new UTF8Encoding(false)) { AutoFlush = true };
-        await report.WriteLineAsync(JsonSerializer.Serialize(new
-        {
-            type = "batch", version = 1, game = game.ToString(), primaryPlugin = Path.GetFullPath(primary),
-            sources = sourcePaths, renderer = producer.Recipe.Renderer, recipeRevision = producer.Recipe.Revision,
-            size = options.Size, filter = options.Filter, limit = options.Limit, selected = selected.Count
-        }, ReportJson)).ConfigureAwait(false);
+        await report.WriteLineAsync(BatchLine(options, game, primary, sourcePaths, producer.Recipe, selected.Count))
+            .ConfigureAwait(false);
         var written = 0;
         var persistentCacheHits = 0;
         var skipped = 0;
@@ -148,7 +153,7 @@ internal static class ActorThumbnailBatch
                 item = Describe(actor, fileName, "failed", $"{error.GetType().Name}: {error.Message}");
             }
             // Report I/O errors stop the batch rather than being misreported as a recoverable actor failure.
-            await report.WriteLineAsync(JsonSerializer.Serialize(item, ReportJson)).ConfigureAwait(false);
+            await report.WriteLineAsync(ItemLine(item)).ConfigureAwait(false);
             processed++;
             if (item.Status == "written")
             {
@@ -163,13 +168,86 @@ internal static class ActorThumbnailBatch
         canceled |= cancellationToken.IsCancellationRequested;
         var result = new ActorThumbnailBatchResult(reportPath, written, skipped, unsupported, failed, canceled, persistentCacheHits);
         // Cancellation still publishes the summary; no canceled rendering token prevents reporting completed work.
-        await report.WriteLineAsync(JsonSerializer.Serialize(new
-        {
-            type = "summary", selected = selected.Count, processed, remaining = selected.Count - processed, canceled,
-            stopped = !canceled && processed < selected.Count,
-            result.Written, result.Skipped, result.Unsupported, result.Failed, result.PersistentCacheHits, result.ExitCode
-        }, ReportJson)).ConfigureAwait(false);
+        await report.WriteLineAsync(SummaryLine(selected.Count, processed, result)).ConfigureAwait(false);
         return result;
+    }
+
+    /// <summary>Writes the existing batch schema with default JSON escaping and explicit nullable values.</summary>
+    private static string BatchLine(ActorThumbnailBatchOptions options, BethesdaGame game, string primary,
+        IReadOnlyList<string> sourcePaths, ActorThumbnailRecipe recipe, int selected)
+    {
+        var buffer = new ArrayBufferWriter<byte>();
+        using var writer = new Utf8JsonWriter(buffer);
+        writer.WriteStartObject();
+        writer.WriteString("type", "batch");
+        writer.WriteNumber("version", 1);
+        writer.WriteString("game", game.ToString());
+        writer.WriteString("primaryPlugin", Path.GetFullPath(primary));
+        writer.WriteStartArray("sources");
+        foreach (var path in sourcePaths)
+        {
+            writer.WriteStringValue(path);
+        }
+        writer.WriteEndArray();
+        writer.WriteString("renderer", recipe.Renderer);
+        writer.WriteNumber("recipeRevision", recipe.Revision);
+        writer.WriteNumber("size", options.Size);
+        writer.WriteString("filter", options.Filter);
+        if (options.Limit is { } limit)
+        {
+            writer.WriteNumber("limit", limit);
+        }
+        else
+        {
+            writer.WriteNull("limit");
+        }
+        writer.WriteNumber("selected", selected);
+        writer.WriteEndObject();
+        writer.Flush();
+        return Encoding.UTF8.GetString(buffer.WrittenSpan);
+    }
+
+    /// <summary>Preserves the item record's property order and writes absent labels, reasons and pixel origins as null.</summary>
+    private static string ItemLine(Item item)
+    {
+        var buffer = new ArrayBufferWriter<byte>();
+        using var writer = new Utf8JsonWriter(buffer);
+        writer.WriteStartObject();
+        writer.WriteString("formId", item.FormId);
+        writer.WriteString("editorId", item.EditorId);
+        writer.WriteString("name", item.Name);
+        writer.WriteString("kind", item.Kind);
+        writer.WriteString("file", item.File);
+        writer.WriteString("status", item.Status);
+        writer.WriteString("reason", item.Reason);
+        writer.WriteString("pixelOrigin", item.PixelOrigin);
+        writer.WriteString("type", item.Type);
+        writer.WriteEndObject();
+        writer.Flush();
+        return Encoding.UTF8.GetString(buffer.WrittenSpan);
+    }
+
+    /// <summary>Writes final counters without reflection, including a canceled or incomplete batch.</summary>
+    private static string SummaryLine(int selected, int processed, ActorThumbnailBatchResult result)
+    {
+        var buffer = new ArrayBufferWriter<byte>();
+        using var writer = new Utf8JsonWriter(buffer);
+        writer.WriteStartObject();
+        writer.WriteString("type", "summary");
+        writer.WriteNumber("selected", selected);
+        writer.WriteNumber("processed", processed);
+        writer.WriteNumber("remaining", selected - processed);
+        writer.WriteBoolean("canceled", result.Canceled);
+        writer.WriteBoolean("stopped", !result.Canceled && processed < selected);
+        writer.WriteNumber("written", result.Written);
+        writer.WriteNumber("skipped", result.Skipped);
+        writer.WriteNumber("unsupported", result.Unsupported);
+        writer.WriteNumber("failed", result.Failed);
+        writer.WriteNumber("persistentCacheHits", result.PersistentCacheHits);
+        writer.WriteNumber("exitCode", result.ExitCode);
+        writer.WriteEndObject();
+        writer.Flush();
+        return Encoding.UTF8.GetString(buffer.WrittenSpan);
     }
 
     private static Item Describe(NpcListItem actor, string path, string status, string? reason, string? pixelOrigin = null) =>

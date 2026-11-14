@@ -1,4 +1,6 @@
 using System.CommandLine;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using BethesdaMultitool.CLI.Commands;
 using BethesdaMultitool.CLI.Rendering.Npc;
@@ -80,6 +82,58 @@ public sealed class ActorThumbnailBatchTests
         Assert.Equal(name, ActorThumbnailBatch.FileName(Npc(1, "renamed"), first));
         Assert.NotEqual(name, ActorThumbnailBatch.FileName(actor, second));
         Assert.NotEqual(name, ActorThumbnailBatch.FileName(Creature(1, "same"), first));
+    }
+
+    /// <summary>Filenames retain the legacy escaped JSON-array hash, including source order and platform path casing.</summary>
+    [Fact]
+    public void FileNamePreservesLegacyJsonIdentityBytes()
+    {
+        string[] sources = [Path.GetFullPath("game/é & 'source'/FalloutNV.esm"), "mods/second.esp"];
+        var identity = JsonSerializer.Serialize(sources.Select(path => OperatingSystem.IsWindows()
+            ? Path.GetFullPath(path).ToUpperInvariant() : Path.GetFullPath(path)).ToArray());
+        var expectedHash = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(identity)))[..16];
+
+        Assert.Equal($"npc_00000007-{expectedHash}.png", ActorThumbnailBatch.FileName(Npc(7, "ignored"), sources));
+        Assert.NotEqual(ActorThumbnailBatch.FileName(Npc(7, "ignored"), sources),
+            ActorThumbnailBatch.FileName(Npc(7, "ignored"), sources.Reverse().ToArray()));
+    }
+
+    /// <summary>Real batch reports preserve legacy property order, default escaping and explicit null fields.</summary>
+    [Fact]
+    public async Task ReportPreservesLegacyJsonLinesForEscapedTextAndNulls()
+    {
+        using var fixture = new Fixture();
+        var primary = Path.GetFullPath("game/é & 'source'/FalloutNV.esm");
+        string[] sources = [primary, "mods/second.esp"];
+        const string name = "A \"quoted\"\\\n<é>&";
+        const string failure = "broken \"mesh\"\\\n<é>&";
+        var actor = new NpcListItem(7, null, name, false, 1);
+        var producer = new RecordingProducer((_, _) => throw new InvalidDataException(failure));
+        var options = new ActorThumbnailBatchOptions(Path.GetDirectoryName(primary)!, fixture.Output, 1);
+
+        var result = await ActorThumbnailBatch.RunAsync(options, BethesdaGame.FalloutNewVegas, primary,
+            sources, [actor], producer, TestContext.Current.CancellationToken);
+
+        var lines = await File.ReadAllLinesAsync(result.ReportPath, TestContext.Current.CancellationToken);
+        Assert.Equal(3, lines.Length);
+        var legacyOptions = new JsonSerializerOptions(JsonSerializerDefaults.Web);
+        Assert.Equal(JsonSerializer.Serialize(new
+        {
+            type = "batch", version = 1, game = "FalloutNewVegas", primaryPlugin = primary,
+            sources, renderer = producer.Recipe.Renderer, recipeRevision = producer.Recipe.Revision,
+            size = 1, filter = (string?)null, limit = (int?)null, selected = 1
+        }, legacyOptions), lines[0]);
+        Assert.Equal(JsonSerializer.Serialize(new
+        {
+            formId = "0x00000007", editorId = (string?)null, name, kind = "npc",
+            file = ActorThumbnailBatch.FileName(actor, sources), status = "failed",
+            reason = "InvalidDataException: " + failure, pixelOrigin = (string?)null, type = "item"
+        }, legacyOptions), lines[1]);
+        Assert.Equal("{\"type\":\"summary\",\"selected\":1,\"processed\":1,\"remaining\":0,\"canceled\":false,"
+            + "\"stopped\":false,\"written\":0,\"skipped\":0,\"unsupported\":0,\"failed\":1,"
+            + "\"persistentCacheHits\":0,\"exitCode\":1}", lines[2]);
+        Assert.Equal(1, result.ExitCode);
+        Assert.Empty(Directory.GetFiles(fixture.Output, "*.png"));
     }
 
     [Theory]
@@ -176,7 +230,7 @@ public sealed class ActorThumbnailBatchTests
 
         Assert.Equal((2, 1, 1, 0), (result.Written, result.PersistentCacheHits, result.Skipped, result.ExitCode));
         Assert.Equal(new uint[] { 1, 2 }, producer.Visited);
-        var lines = File.ReadAllLines(result.ReportPath);
+        var lines = await File.ReadAllLinesAsync(result.ReportPath, TestContext.Current.CancellationToken);
         using var cached = JsonDocument.Parse(lines[1]);
         using var rendered = JsonDocument.Parse(lines[2]);
         using var skipped = JsonDocument.Parse(lines[3]);
@@ -187,8 +241,9 @@ public sealed class ActorThumbnailBatchTests
         Assert.Equal("skipped-existing", skipped.RootElement.GetProperty("status").GetString());
         Assert.Equal(JsonValueKind.Null, skipped.RootElement.GetProperty("pixelOrigin").ValueKind);
         Assert.Equal(1, summary.RootElement.GetProperty("persistentCacheHits").GetInt32());
-        Assert.NotEqual(File.ReadAllBytes(fixture.Image(Npc(1, "A"))), File.ReadAllBytes(fixture.Image(Npc(2, "B"))));
-        Assert.Equal("existing", File.ReadAllText(fixture.Image(Npc(3, "C"))));
+        Assert.NotEqual(await File.ReadAllBytesAsync(fixture.Image(Npc(1, "A")), TestContext.Current.CancellationToken),
+            await File.ReadAllBytesAsync(fixture.Image(Npc(2, "B")), TestContext.Current.CancellationToken));
+        Assert.Equal("existing", await File.ReadAllTextAsync(fixture.Image(Npc(3, "C")), TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -205,7 +260,8 @@ public sealed class ActorThumbnailBatchTests
 
         Assert.Equal((1, 1, 0, 0), (result.Written, result.PersistentCacheHits, result.Skipped, result.ExitCode));
         Assert.Single(producer.Visited);
-        Assert.Equal(new byte[] { 137, 80, 78, 71, 13, 10, 26, 10 }, File.ReadAllBytes(fixture.Image(actor))[..8]);
+        Assert.Equal(new byte[] { 137, 80, 78, 71, 13, 10, 26, 10 },
+            (await File.ReadAllBytesAsync(fixture.Image(actor), TestContext.Current.CancellationToken))[..8]);
     }
 
     [Fact]
@@ -220,7 +276,8 @@ public sealed class ActorThumbnailBatchTests
         var result = await fixture.Run(producer, [actor]);
 
         Assert.Equal((0, 0, 1, 1), (result.Written, result.PersistentCacheHits, result.Failed, result.ExitCode));
-        using var failed = JsonDocument.Parse(File.ReadAllLines(result.ReportPath)[1]);
+        using var failed = JsonDocument.Parse(
+            (await File.ReadAllLinesAsync(result.ReportPath, TestContext.Current.CancellationToken))[1]);
         Assert.Equal("failed", failed.RootElement.GetProperty("status").GetString());
         Assert.Equal(JsonValueKind.Null, failed.RootElement.GetProperty("pixelOrigin").ValueKind);
     }
