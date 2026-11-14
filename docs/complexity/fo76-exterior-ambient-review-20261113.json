@@ -1,0 +1,120 @@
+{
+  "status": "SCOPED_PORTABLE_TESTS_AND_FULL_WINDOWS_PASSED",
+  "date": "2026-11-13T17:13:46.229090",
+  "scope": "FO76-AMBIENT-FIX r3; 14 source/test paths, no Shared/pin/shader/CLI change",
+  "baseHead": "5c293fa3ae40f9c9b2b119429a66df1898e7bd8d",
+  "package": "TestOutput/owner-feedback-20261113/FO76-AMBIENT-FIX/r3/package",
+  "packageSha256": "4c69d31c9620398c7e9df8830f2f37b724c39818991a0f6a26e0b1102bef7d3b",
+  "sourceHashes": {
+    "src/BethesdaMultitool/Core/EnvironmentVariables.cs": "d9b2bc5ab66913306306469da645b44d524f8fa64d2dcff57316c3d100b53790",
+    "src/BethesdaMultitool/Core/Formats/Nif/Rendering/Atmosphere/AtmosphereState.cs": "049f558cba0b565543b537e12e63b03363a3de37169038a7352a3dfd95351d38",
+    "src/BethesdaMultitool/Core/Formats/Nif/Rendering/Atmosphere/AuthoredSkyArchitecture.cs": "555ca368a0b07805cadc051d84987e11b0edc917d5ff05be670a445e68efab3a",
+    "src/BethesdaMultitool/Core/Formats/Nif/Rendering/Atmosphere/Fallout76ExteriorAmbient.cs": "f1d0eea90d7271e4f9770debab84e3714c37e930aee0836ac943bd0696f71b45",
+    "src/BethesdaMultitool/Core/Formats/Nif/Rendering/Atmosphere/SkyrimDirectionalAmbientTransform.cs": "b59614657a00944fc73f8924c76e6b7fb57d5c62bf0953b2e67181e21434703d",
+    "src/BethesdaMultitool/Core/Formats/Nif/Rendering/D3D12/AtmosphereConstants12.cs": "214f39ccf471696acf7ed93f86a1a593cc512197a4ef6f73fc13120cdf93d93b",
+    "src/BethesdaMultitool/Core/Formats/Esm/Parsing/Handlers/MiscEnvironmentHandler.cs": "39ca0082f0581d87bac4f4e4b0438046a54d7bbfd5c780cb7616b818c8a9e8e6",
+    "src/BethesdaMultitool/Core/Formats/Esm/Models/Records/Misc/ImageSpaceRecord.cs": "3852eaae4abeaf35351baabbe67c4f22bd913223c56908894649587c3a7b0da1",
+    "src/BethesdaMultitool/App/Controls/WorldView3D/WorldView3DControl.Atmosphere.cs": "528ff320001c4ce5d0b5c358da7a345962282c079d92482884266d66a65ced00",
+    "tests/BethesdaMultitool.Tests/Core/Formats/Nif/Rendering/Atmosphere/AtmosphereStateTests.cs": "099de10855040624c8a7bc02cb06fd73bdeee84e42b28d5dbc85a708cf739282",
+    "tests/BethesdaMultitool.Tests/Core/Formats/Nif/Rendering/Atmosphere/AuthoredSkyArchitectureTests.cs": "ced36f05825ed72ba505014a950fb4370f9675d968118bb1602195eaa031593e",
+    "tests/BethesdaMultitool.Tests/Core/Formats/Nif/Rendering/Atmosphere/Fallout76AuthoredAtmosphereRetailTests.cs": "aad724dbf87a44a9be0514e9038bb63a3bfed68053126abebf65447cb80dd8f9",
+    "tests/BethesdaMultitool.Tests/Core/Formats/Nif/Rendering/Atmosphere/Fallout76ExteriorAmbientTests.cs": "4a7134e9491702f161c74f66a63a05d098aefa42001d13c8b99eb8c9d507ae39",
+    "tests/BethesdaMultitool.Tests/Core/Formats/Esm/Parsing/ModernImageSpaceParsingTests.cs": "0a539bdfd6d0b0f833b564f1efe6960613887c9df22a848068968c292b1a385e"
+  },
+  "callableReview": [
+    "FO76 ENAM is isolated before the generic packed layout at every length. Alternative blocks and endianness remain explicit; new public model implements the existing reflected-model marker.",
+    "ResolveScales checks contribution/field/blend/zero-denominator/overflow before GPU rows; missing values use flagged defaults. No upper clamp or widened game gate.",
+    "CreateTerm/StoredFlat/StoredRows use pinned retail sky moments; finite outputs and exact up/wall endpoints with approximated other normals. No new shader/layout.",
+    "World-view interior early return remains before FO76 block; only FO76 exterior weather uses cached image-space scales. Both weather references, dictionary identity, time/weight/timing key the cache; logging changes by source/band identity.",
+    "Upload keeps Skyrim affine selection first, existing explicit cube override precedence, and unchanged constant-buffer fields. The new rows exercise the existing mode1 path."
+  ],
+  "cost": "Constant-sized sky math; cache hit is scalar/reference checks. Miss walks at most the existing weather-band contributions. Cache retains the last FO76 weather/dictionary until a new FO76 miss; known bounded lifetime limitation, no new native owner.",
+  "inputCheck": "All14staged hashes and12canonical bases matched before application;2new targets absent; no collision with4repacker/actor or3inherited paths. apply --check and exact14-path application succeeded.",
+  "validation": {
+    "portable": {
+      "Finished": "2026-11-13T17:24:16.8754354-06:00",
+      "ExitCode": 0,
+      "Seconds": 575.2967037,
+      "profile": "Fast; followed by the combined Full Windows qualification recorded below"
+    },
+    "focused": {
+      "source": "default/requested-class-results.json",
+      "passed": 249,
+      "failed": 0,
+      "skipped": 0,
+      "note": "Covered by the default suite; no duplicate focused run"
+    },
+    "retail": {
+      "ExitCode": 0,
+      "Finished": "2026-11-13T17:32:14.4524841-06:00",
+      "Seconds": 31.034327,
+      "passed": 2,
+      "failed": 0,
+      "skipped": 0,
+      "fixture": "Installed FO76 BA2 sky mesh",
+      "trx": "retail/tests.trx"
+    },
+    "windowsFull": {
+      "result": {
+        "Seconds": 1550.6829146,
+        "ExitCode": 0,
+        "Finished": "2026-11-13T18:15:24.5919651-06:00"
+      },
+      "copies": [
+        {
+          "a": "src/BethesdaMultitool/obj/Release/net10.0-windows10.0.19041.0/win-x64/BethesdaMultitool.dll",
+          "b": "src/BethesdaMultitool/bin/Release/net10.0-windows10.0.19041.0/win-x64/BethesdaMultitool.dll",
+          "sha256": "5284e1703f6e85bd574ba9af16eefd47c8360e40ac988627d2321d50b08b5cca"
+        },
+        {
+          "a": "src/BethesdaMultitool/obj/Release/net10.0-windows10.0.19041.0/win-x64/BethesdaMultitool.pdb",
+          "b": "src/BethesdaMultitool/bin/Release/net10.0-windows10.0.19041.0/win-x64/BethesdaMultitool.pdb",
+          "sha256": "1918070fc20a39f792656c64a0fa84030c90ffd9aada593fec9b9f0e108efc25"
+        }
+      ],
+      "diagnosticFailures": {
+        "MSB3026": 0,
+        "AD0001": 0,
+        "AD0002": 0
+      },
+      "sourceSnapshot": "inputs-r2.json",
+      "sourcesAndInheritedUnchanged": true,
+      "baseHead": "5c293fa3ae40f9c9b2b119429a66df1898e7bd8d",
+      "summaryLines": [
+        "7560 Warning(s)",
+        "0 Error(s)",
+        "Time Elapsed 00:25:43.53"
+      ],
+      "sharedRuntimePin": "b13c6335a8e93c3846513ded02633550a5d32b2b",
+      "warningCount": 7560,
+      "errorCount": 0,
+      "profile": "Full",
+      "limits": "Compile pass only; repository diagnostic debt remains open."
+    },
+    "runtime": "OPEN: no strictly windowless route exercises both WorldView resolver and AtmosphereConstants12.From. Existing profiler capture creates WinUI window; current GUI permission absent.",
+    "defaultSuite": {
+      "ExitCode": 2,
+      "Seconds": 368.5107669,
+      "Finished": "2026-11-13T17:30:47.4650458-06:00",
+      "passed": 30972,
+      "failed": 19,
+      "notExecuted": 9532,
+      "notRunnable": 17,
+      "triage": "default-failure-triage.json",
+      "note": "Initial suite is not accepted: 19 failures recorded. Actor JSON defect is subsequently corrected and passes35actor+4ILguard cases;18 others remain under scoped repair."
+    }
+  },
+  "limits": [
+    "Predicted sky-only no-Enlighten lighting; not original-game image parity.",
+    "One factor for terrain and objects, stored-unit light sum, approximate normals away from up/walls, dome origin placement and exposure terms remain open.",
+    "No FO76 CLI --hour/--imagespace parity: existing commands reject unsupported authored atmosphere; neutral CLI cannot qualify this change.",
+    "Unchanged FO4/Skyrim/interior pixels and actual GPU upload remain to be visually qualified.",
+    "No milestone closure or new deadline.",
+    "The default suite has19 recorded failures, one subsequently corrected;18 others remain open. Full Windows compilation passed; real world-view GPU/upload/visual acceptance remains pending."
+  ],
+  "preserved": {
+    "AGENTS.md": "24e5aacddaee82bc642ab0face7f1ce235b27c68e443050443745968314ff4ab",
+    "tests/BethesdaMultitool.Tests/Core/Actors/Dialogue/ActorSpeechScenePreparationRetailTests.cs": "de41c0559d92f7d46c353ffc34700bfcb52bd572b50bb257b78daca9c1fee90a",
+    "tests/BethesdaMultitool.Tests/Core/Modeling/Scene/Battlespire/Bs6ExportLightRetailTests.cs": "3066787caaba5ede383914161da7d38fe7a546cfef1719d9f47a5689e22157c2"
+  }
+}

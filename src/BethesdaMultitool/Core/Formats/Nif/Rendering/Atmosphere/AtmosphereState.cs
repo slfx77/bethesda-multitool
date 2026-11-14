@@ -406,6 +406,7 @@ public static class AtmosphereState
         // vs its DALC night mean ≈ (18,26,34)), which rendered FO4 nights pitch black. Retain all six
         // signed directions for GPU normal-dependent shading; AmbientColor carries only the mean as
         // a compatibility fallback for legacy/CPU consumers. FO3/FNV carry no DALC and stay unchanged.
+        // Fallout 76 does not consume it (below).
         ResolvedAmbientCube? directionalAmbient = null;
         if (weather?.DirectionalAmbientCubes is { } authoredCubes)
         {
@@ -416,6 +417,15 @@ public static class AtmosphereState
         else if (weather?.DirectionalAmbient is { } ambientCube)
         {
             ambient = SampleBand(ambientCube, hour, weatherSrB, srE, ssB, weatherSsE);
+        }
+
+        // Fallout 76's lighting programs do not evaluate the DALC cube; its exteriors are lit by the sky term
+        // (Fallout76ExteriorAmbient). Without the image spaces here the flat value takes the engine's default slot;
+        // the world view, which holds them, applies the hour's scales.
+        if (Fallout76ExteriorAmbient.AppliesTo(game, weather))
+        {
+            ambient = Fallout76ExteriorAmbient.StoredFlat(Fallout76ExteriorAmbient.CreateTerm(
+                authoredHorizon, skyLower, skyTop, Fallout76ExteriorAmbient.DefaultScales.Level));
         }
 
         // Directional light color + direction, per engine family:
@@ -1541,6 +1551,9 @@ public static class AtmosphereState
         /// <summary>Exact six-float FNV weather with finite unrepaired day/night fog; false for interiors and defaults.</summary>
         public bool HasUnmodifiedFnvAdtFogSource { get; init; }
 
+        /// <summary>Fallout 76's sky term (linear, factor 1); set only by Fallout76ExteriorAmbient.Apply.</summary>
+        internal Fallout76SkyAmbientTerm? Fallout76SkyAmbient { get; init; }
+
         // WTHR celestial rows are RGBX. Their fourth byte is retained losslessly in the Vector4 values
         // above, but it is padding rather than authored opacity. Visibility comes from Sun::Update and
         // DATA.SunGlare; rendering must never let an RGBX padding byte gate a billboard.
@@ -1561,8 +1574,9 @@ public static class AtmosphereState
     /// <summary>
     ///     Runtime directional-ambient cube sampled from WTHR DALC or interior CELL lighting.
     ///     Projection remains game-scoped: Skyrim packs these faces into its retail affine
-    ///     <c>float3x4</c>, while Fallout 76 retains the six-face squared-normal path pending its
-    ///     own shader oracle.
+    ///     <c>float3x4</c>, while Fallout 76 exteriors do not consume it (their programs light from
+    ///     the sky: Fallout76ExteriorAmbient); the six-face path remains only behind the authored-sky
+    ///     override.
     /// </summary>
     public readonly record struct ResolvedAmbientCube(
         Vector3 PositiveX,

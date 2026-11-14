@@ -125,8 +125,8 @@ internal struct AtmosphereConstants12
     {
         var directionalAmbient = AuthoredSkyArchitecture.SelectDirectionalAmbientForUpload(
             game, AuthoredSkyArchitecture.ExplicitOverride, a.DirectionalAmbient);
-        var useSkyrimDirectionalAmbient = SkyrimDirectionalAmbientTransform.TryCreate(
-            game, directionalAmbient, out var skyrimDirectionalAmbient);
+        var directionalAmbientRows = AuthoredSkyArchitecture.SelectDirectionalAmbientRowsForUpload(
+            game, directionalAmbient, a.Fallout76SkyAmbient);
 
         return new()
         {
@@ -173,18 +173,10 @@ internal struct AtmosphereConstants12
             AmbientNegativeZ = directionalAmbient is { } cubeNz
                 ? new Vector4(cubeNz.NegativeZ, 0f)
                 : Vector4.Zero,
-            SkyrimDirectionalAmbientRow0 = useSkyrimDirectionalAmbient
-                ? skyrimDirectionalAmbient.Row0
-                : Vector4.Zero,
-            SkyrimDirectionalAmbientRow1 = useSkyrimDirectionalAmbient
-                ? skyrimDirectionalAmbient.Row1
-                : Vector4.Zero,
-            SkyrimDirectionalAmbientRow2 = useSkyrimDirectionalAmbient
-                ? skyrimDirectionalAmbient.Row2
-                : Vector4.Zero,
-            DirectionalAmbientMode = useSkyrimDirectionalAmbient
-                ? new Vector4(1f, 0f, 0f, 0f)
-                : Vector4.Zero
+            SkyrimDirectionalAmbientRow0 = directionalAmbientRows?.Row0 ?? Vector4.Zero,
+            SkyrimDirectionalAmbientRow1 = directionalAmbientRows?.Row1 ?? Vector4.Zero,
+            SkyrimDirectionalAmbientRow2 = directionalAmbientRows?.Row2 ?? Vector4.Zero,
+            DirectionalAmbientMode = directionalAmbientRows is null ? Vector4.Zero : new Vector4(1f, 0f, 0f, 0f)
         };
     }
 

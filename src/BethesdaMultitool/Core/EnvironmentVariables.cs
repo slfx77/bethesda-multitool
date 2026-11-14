@@ -158,10 +158,14 @@ internal static class EnvironmentVariables
 
         /// <summary>
         ///     Tri-state override for authored-sky architectural replacements. Atmosphere.nif remains
-        ///     opt-in pending visual capture proof. Skyrim and Fallout 76 upload the evidence-backed
-        ///     WTHR DALC directional-ambient cube by default. Set <c>1</c> to force the complete
-        ///     authored path, or <c>0</c> to force the compatibility path for a control capture. Unset
-        ///     uses each feature's evidence-backed game default.
+        ///     opt-in pending visual capture proof. Unset, Skyrim uploads its WTHR DALC directional-ambient
+        ///     cube and a Fallout 76 exterior is lit by its sky term (Fallout76ExteriorAmbient; no cube).
+        ///     Set <c>1</c> to force every game's cube on terrain and objects plus Atmosphere.nif (a
+        ///     diagnostic, not Fallout 76's pre-fix look) and to withhold Fallout 76's sky-term rows.
+        ///     Set <c>0</c> to upload no game's cube: Skyrim then falls back to the flat cube mean, while
+        ///     Fallout 76 keeps its sky term with its rows. For Fallout 76 the override governs only
+        ///     whether the DALC cube is uploaded, so <c>0</c> equals unset; no setting restores Fallout
+        ///     76's pre-fix look.
         /// </summary>
         public const string AuthoredSky = "FALLOUT_VIEWER_AUTHORED_SKY";
 

@@ -29,8 +29,10 @@ internal readonly struct SkyrimDirectionalAmbientTransform
     internal readonly Vector4 Row2;
 
     /// <summary>
-    ///     Selects the retail affine path only for Skyrim. Fallout 76 retains the existing
-    ///     six-face/squared-normal projection until its own retail shader establishes otherwise.
+    ///     Selects the retail affine path only for Skyrim. The same rows also carry Fallout 76's sky
+    ///     term (Fallout76ExteriorAmbient.StoredRows, through
+    ///     AuthoredSkyArchitecture.SelectDirectionalAmbientRowsForUpload); Fallout 76 packs a DALC
+    ///     matrix too, but its shaders do not evaluate it.
     /// </summary>
     internal static bool TryCreate(
         BethesdaGame game,

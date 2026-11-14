@@ -48,6 +48,16 @@ public record ImageSpaceRecord : IReflectedEsmModel
     /// <summary>FO4-family TX00 color-grading LUT path. Retained even when the renderer has no LUT binding.</summary>
     public string? LutTexturePath { get; init; }
 
+    /// <summary>
+    ///     Fallout 76 sky-light floats of the IMGS HDR block: float 6 Sunlight Scale (byte 24), float 7 Sky Scale
+    ///     (byte 28), float 11 (byte 44, from 48 bytes; ENAM only). Fallout76.exe multiplies its sun by float 6, its
+    ///     sky colors by float 7 and every sky-cube texel by float 11 (the ENAM mapping Measured against the engine's
+    ///     default slot; the loader not found). Read from ENAM, else from FNAM, HNAM or GNAM, which share the prefix
+    ///     in the schema: that mapping and the ENAM-first order are Inferred (schema); the game's loader is unread.
+    ///     Null for every other game, and for a Fallout 76 record whose HDR subrecord is shorter than 32 bytes.
+    /// </summary>
+    public ImageSpaceSkyLighting? Fallout76SkyLighting { get; init; }
+
     public long Offset { get; init; }
 
     public bool IsBigEndian { get; init; }
@@ -103,6 +113,14 @@ public sealed record ImageSpaceModernHdr : IReflectedEsmModel
     public float? AutoExposureMax { get; init; }
     public float? AutoExposureMin { get; init; }
     public float? MiddleGray { get; init; }
+}
+
+/// <summary>Fallout 76 IMGS floats 6, 7 and 11. SkyEmittanceScale is BMT's name; xEdit lists the float as unknown.</summary>
+public sealed record ImageSpaceSkyLighting : IReflectedEsmModel
+{
+    public float SunlightScale { get; init; }
+    public float SkyScale { get; init; }
+    public float? SkyEmittanceScale { get; init; }
 }
 
 /// <summary>Legacy packed modern ENAM: seven HDR values followed by cinematic and tint values.</summary>

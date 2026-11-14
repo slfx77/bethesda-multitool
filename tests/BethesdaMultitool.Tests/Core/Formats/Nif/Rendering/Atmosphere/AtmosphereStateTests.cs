@@ -1188,6 +1188,135 @@ public sealed class AtmosphereStateTests
         Assert.Equal(AtmosphereState.WeatherBandKind.Night, dawnDefault.From);
     }
 
+    // --- Fallout 76 exteriors: the sky term replaces the DALC cube's mean (FO76-AMBIENT-FIX) ----------------------
+    // Fixture: NAM0 rows equal in all bands; Sky-Upper (86, 123, 191), Ambient (93, 93, 93), Sunlight (220, 220, 220),
+    // Sky-Lower and Horizon both (143, 169, 215); NewWeatherClear_i's green Day DALC cube in every band. Values are
+    // e1_design_numbers.txt's PREDICTIONS of BMT's term, not parity with the game.
+
+    private static readonly WeatherAmbientCube GreenDayCube = new()
+    {
+        PositiveX = new WeatherRgba(97, 113, 130, 255),
+        NegativeX = new WeatherRgba(75, 93, 111, 255),
+        PositiveY = new WeatherRgba(5, 188, 65, 255),
+        NegativeY = new WeatherRgba(93, 113, 132, 255),
+        PositiveZ = new WeatherRgba(42, 52, 62, 255),
+        NegativeZ = new WeatherRgba(101, 133, 169, 255)
+    };
+
+    /// <summary>
+    ///     Resolve alone has no image spaces, so the flat value is the sky term at the engine slot's K 0.30 with the
+    ///     factor 0.6 x 1.2 / 0.85 (e1 line 29: "(0.271473, 0.329986, 0.437737)"). Catches: the cube mean left
+    ///     (0.269935, 0.452288, 0.437255); the composite dropped, f 0.6 (0.232088, 0.282112, 0.374231); round two's
+    ///     upper-only term (0.148364, 0.188348, 0.263643); round one's average (0.504902, 0.617647, 0.819608); the
+    ///     NAM0 Ambient row (0.364706); the gate placed before the DALC block (the mean overwrites it).
+    /// </summary>
+    [Fact]
+    public void Resolve_Fallout76Exterior_FlatAmbientIsTheSkyTermAtTheEngineDefaults()
+    {
+        var resolved = AtmosphereState.Resolve(12f, Fallout76SkyFixture(Cubes(GreenDayCube), null), CleanTiming,
+            game: BethesdaGame.Fallout76);
+
+        AssertVectorClose(new Vector3(0.271473f, 0.329986f, 0.437737f), resolved.AmbientColor, 1e-5f);
+    }
+
+    /// <summary>
+    ///     The flat value depends on the sky colors only: (a) the cube's Y+ changed from (5, 188, 65) to (93, 113, 132),
+    ///     (b) no cube and no mean bands, (c) no cube and mean bands near the green cube's mean all give test 9's value
+    ///     bit for bit, while the record's cube is still sampled into DirectionalAmbient (the override uploads it).
+    ///     Catches any DALC face or mean feeding the Fallout 76 flat value, and a gate that drops the record's cube.
+    /// </summary>
+    [Fact]
+    public void Resolve_Fallout76Exterior_AmbientDoesNotDependOnTheDalcData()
+    {
+        var baseline = AtmosphereState.Resolve(12f, Fallout76SkyFixture(Cubes(GreenDayCube), null), CleanTiming,
+            game: BethesdaGame.Fallout76);
+        var neutralY = AtmosphereState.Resolve(12f,
+            Fallout76SkyFixture(Cubes(GreenDayCube with { PositiveY = new WeatherRgba(93, 113, 132, 255) }), null),
+            CleanTiming, game: BethesdaGame.Fallout76);
+        var noCube = AtmosphereState.Resolve(12f, Fallout76SkyFixture(null, null), CleanTiming,
+            game: BethesdaGame.Fallout76);
+        var meanOnly = AtmosphereState.Resolve(12f, Fallout76SkyFixture(null, SolidColor(69, 115, 112)), CleanTiming,
+            game: BethesdaGame.Fallout76);
+
+        Assert.Equal(baseline.AmbientColor, neutralY.AmbientColor);
+        Assert.Equal(baseline.AmbientColor, noCube.AmbientColor);
+        Assert.Equal(baseline.AmbientColor, meanOnly.AmbientColor);
+        Assert.NotNull(baseline.DirectionalAmbient);
+        Assert.Equal(188f / 255f, baseline.DirectionalAmbient.GetValueOrDefault().PositiveY.Y, 6);
+    }
+
+    /// <summary>
+    ///     Fallout 4 and Skyrim keep the cube mean (413, 692, 669) / 6 / 255 = (0.269935, 0.452288, 0.437255) (e1 line
+    ///     30). Catches the Fallout 76 gate leaking to another game.
+    /// </summary>
+    [Fact]
+    public void Resolve_Fallout4AndSkyrim_KeepTheCubeMean()
+    {
+        foreach (var game in new[] { BethesdaGame.Fallout4, BethesdaGame.Skyrim })
+        {
+            var resolved = AtmosphereState.Resolve(12f, Fallout76SkyFixture(Cubes(GreenDayCube), null), CleanTiming,
+                game: game);
+            AssertVectorClose(new Vector3(0.269935f, 0.452288f, 0.437255f), resolved.AmbientColor, 1e-5f);
+        }
+    }
+
+    /// <summary>
+    ///     A weather transition lerps the two flat values: outgoing Sky-Upper (16, 18, 25), Sky-Lower = Horizon (24, 30,
+    ///     40), no cube; current the fixture; weight 0.25: (0.102520, 0.125199, 0.166666) (e1 line 31). The transition
+    ///     result carries no Fallout76SkyAmbient (only Fallout76ExteriorAmbient.Apply sets it). Catches a transition
+    ///     that keeps either side's cube mean, the weight reversed (0.75 current), and a term set outside Apply.
+    /// </summary>
+    [Fact]
+    public void ResolveWeatherTransition_Fallout76_LerpsTheFlatValues()
+    {
+        var current = Fallout76SkyFixture(Cubes(GreenDayCube), null);
+        var outgoing = Fallout76SkyFixture(null, null, SolidColor(16, 18, 25), SolidColor(24, 30, 40));
+
+        var resolved = AtmosphereState.ResolveWeatherTransition(12f, current, outgoing, 0.25f, CleanTiming,
+            game: BethesdaGame.Fallout76);
+
+        AssertVectorClose(new Vector3(0.102520f, 0.125199f, 0.166666f), resolved.AmbientColor, 1e-5f);
+        Assert.Null(resolved.Fallout76SkyAmbient);
+    }
+
+    private static WeatherTimeBands<WeatherAmbientCube> Cubes(WeatherAmbientCube cube)
+    {
+        return new WeatherTimeBands<WeatherAmbientCube>(cube, cube, cube, cube);
+    }
+
+    private static WeatherColor SolidColor(byte r, byte g, byte b)
+    {
+        var color = new WeatherRgba(r, g, b, 255);
+        return new WeatherColor(color, color, color, color);
+    }
+
+    private static WeatherRecord Fallout76SkyFixture(
+        WeatherTimeBands<WeatherAmbientCube>? cubes,
+        WeatherColor? meanBands,
+        WeatherColor? skyUpper = null,
+        WeatherColor? skyLowerAndHorizon = null)
+    {
+        var colors = new WeatherColor[9];
+        for (var i = 0; i < colors.Length; i++)
+        {
+            colors[i] = SolidColor(64, 64, 64);
+        }
+
+        colors[(int)WeatherColorType.SkyUpper] = skyUpper ?? SolidColor(86, 123, 191);
+        colors[(int)WeatherColorType.Ambient] = SolidColor(93, 93, 93);
+        colors[(int)WeatherColorType.Sunlight] = SolidColor(220, 220, 220);
+        colors[(int)WeatherColorType.SkyLower] = skyLowerAndHorizon ?? SolidColor(143, 169, 215);
+        colors[(int)WeatherColorType.Horizon] = skyLowerAndHorizon ?? SolidColor(143, 169, 215);
+        return new WeatherRecord { Colors = colors, DirectionalAmbientCubes = cubes, DirectionalAmbient = meanBands };
+    }
+
+    private static void AssertVectorClose(Vector3 expected, Vector3 actual, float tolerance)
+    {
+        var difference = Vector3.Abs(expected - actual);
+        Assert.True(MathF.Max(difference.X, MathF.Max(difference.Y, difference.Z)) <= tolerance,
+            $"Expected {expected}, got {actual}.");
+    }
+
     private static void AssertRgbClose(Vector3 expected, Vector4 actual)
     {
         var difference = Vector3.Abs(expected - new Vector3(actual.X, actual.Y, actual.Z));

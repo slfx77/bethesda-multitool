@@ -4048,6 +4048,7 @@ internal sealed class MiscEnvironmentHandler(RecordParserContext context) : Reco
         string? lutTexturePath = null;
         var hasSplitModernHdr = false;
         var modernImageSpace = GameProfiles.For(Context.Game).ImageSpaceFamily is not null;
+        ImageSpaceSkyLighting? fallout76SkyLighting = null;
 
         foreach (var sub in EsmSubrecordUtils.IterateSubrecords(data, dataSize, record.IsBigEndian))
         {
@@ -4078,6 +4079,19 @@ internal sealed class MiscEnvironmentHandler(RecordParserContext context) : Reco
                         record.FormId, sub.DataLength, ReadRecordFormVersion(record), Context.Game);
                     break;
                 }
+                // Fallout 76 ENAM is not the Skyrim / Fallout 4 packed layout (its floats 6, 7 and 11 are the sky-light
+                // scales), so it is isolated here, ahead of the generic packed arm, at every length. The ENAM mapping is
+                // Measured against the engine's default slot (the loader not found). FNAM and GNAM (and HNAM, below) are
+                // the record's alternative HDR blocks with the same prefix in the schema (Fallout76Schema IMGS); that
+                // they carry floats 6 and 7, and that ENAM wins over them, is Inferred from the schema: the game's loader
+                // is unread.
+                case "ENAM" when Context.Game == BethesdaGame.Fallout76:
+                    fallout76SkyLighting = ReadFallout76SkyLighting(subData, record.IsBigEndian) ?? fallout76SkyLighting;
+                    break;
+                case "FNAM" when Context.Game == BethesdaGame.Fallout76:
+                case "GNAM" when Context.Game == BethesdaGame.Fallout76:
+                    fallout76SkyLighting ??= ReadFallout76SkyLighting(subData, record.IsBigEndian);
+                    break;
                 // Skyrim/FO4-family legacy packed layout: seven HDR values, cinematic, then tint.
                 // ENAM omits the two later HNAM-only fields; those stay null rather than inheriting
                 // values from unrelated ordinals. Split HNAM/CNAM/TNAM wins when both are present.
@@ -4094,6 +4108,11 @@ internal sealed class MiscEnvironmentHandler(RecordParserContext context) : Reco
                 case "HNAM" when modernImageSpace && sub.DataLength >= 36:
                     modernHdr = ReadModernImageSpaceHdr(subData, record.IsBigEndian, Context.Game);
                     hasSplitModernHdr = true;
+                    if (Context.Game == BethesdaGame.Fallout76)
+                    {
+                        fallout76SkyLighting ??= ReadFallout76SkyLighting(subData, record.IsBigEndian);
+                    }
+
                     break;
                 // Non-modern split layout retained for old plugin compatibility.
                 case "HNAM" when sub.DataLength >= 36:
@@ -4166,6 +4185,7 @@ internal sealed class MiscEnvironmentHandler(RecordParserContext context) : Reco
             DepthOfField = depthOfField,
             DepthOfFieldData = depthOfFieldData,
             LutTexturePath = lutTexturePath,
+            Fallout76SkyLighting = fallout76SkyLighting,
             Offset = record.Offset,
             IsBigEndian = record.IsBigEndian
         };
@@ -4253,6 +4273,25 @@ internal sealed class MiscEnvironmentHandler(RecordParserContext context) : Reco
                 Green = ReadFloat(data, 48, isBigEndian),
                 Blue = ReadFloat(data, 52, isBigEndian)
             });
+    }
+
+    /// <summary>
+    ///     Fallout 76 IMGS sky-light floats: 6 and 7 at bytes 24 and 28, and float 11 at byte 44 when the block holds 48
+    ///     bytes or more. Null under 32 bytes (never throws).
+    /// </summary>
+    internal static ImageSpaceSkyLighting? ReadFallout76SkyLighting(ReadOnlySpan<byte> data, bool isBigEndian)
+    {
+        if (data.Length < 32)
+        {
+            return null;
+        }
+
+        return new ImageSpaceSkyLighting
+        {
+            SunlightScale = ReadFloat(data, 24, isBigEndian),
+            SkyScale = ReadFloat(data, 28, isBigEndian),
+            SkyEmittanceScale = data.Length >= 48 ? ReadFloat(data, 44, isBigEndian) : null
+        };
     }
 
     internal static ImageSpaceDepthOfField ReadModernImageSpaceDepthOfField(
