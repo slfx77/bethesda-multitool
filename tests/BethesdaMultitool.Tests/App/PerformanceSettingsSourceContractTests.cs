@@ -196,6 +196,11 @@ public sealed class PerformanceSettingsSourceContractTests
             "Console.WriteLine(DetailReceipt.Line(captured.Detail ?? detail, renderDistanceUnits: null, " +
             "decodedCacheBytes: null, uploadRingBytes: null));");
         Assert.Equal(1, SourceContract.CountOccurrences(command, "ViewerDetailResolver.Resolve("));
+        // T36 (design PERF-P3B 4.4, 7.1): the one resolve names the orthographic view. A last resort, stated: Unset and
+        // Orthographic print the same by design, so no behavior test can tell them apart. Near miss: the four-argument
+        // Resolve (DetailView.Unset), which WorldTerrainNativeCaptureCommandTests cannot see.
+        Assert.Contains("BethesdaMultitool.Core.EnvironmentVariables.Get, DetailView.Orthographic)", command,
+            StringComparison.Ordinal);
 
         // The action hands RunAsync the PARSED mode and the app's file (review CL-3): a constant mode, or a source over
         // another file, passes every headless test.

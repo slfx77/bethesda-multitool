@@ -8,35 +8,69 @@ namespace BethesdaMultitool.Tests.Core.WorldData.Detail;
 ///     The detail receipt (design PERF-SECTION 6, PERF-PRESETS 4 and 8), step P2: the field names, their order and the
 ///     value words that render world prints and the window capture records, written by one function. Every expected
 ///     value is a literal written from the design, never read back from the code under test: the receipt is a format
-///     other tools compare, so a rename or a reorder must fail here.
+///     other tools compare, so a rename or a reorder must fail here. Step P3b (design PERF-P3B 4.2, 7.1 T33 and T34):
+///     the three View fields appended after the host's values, their distance values the chosen word as a string.
 /// </summary>
 public sealed class DetailReceiptTests
 {
     private static readonly Func<string, string?> NoEnvironment = static _ => null;
+
+    /// <summary>The receipt's ten field names in order (design PERF-SECTION 6, PERF-P3B 4.2).</summary>
+    private static readonly string[] _fieldNames =
+    [
+        "detail.mode",
+        "detail.preset",
+        "detail.changedRows",
+        "detail.mergedModels",
+        "detail.renderDistanceUnits",
+        "memory.decodedCacheBytes",
+        "memory.uploadRingBytes",
+        "detail.drawDistance",
+        "detail.lodDistance",
+        "detail.cellLods"
+    ];
+
+    /// <summary>A row's keys in order.</summary>
+    private static readonly string[] _rowKeys =
+    [
+        "value",
+        "source",
+        "applies",
+        "gameRead"
+    ];
+
+    private static readonly string[] _lodDistanceChangedRows = ["LodDistance"];
 
     /// <summary>The command line's three host values: none recorded (PACKAGE.md section 7).</summary>
     private const string NoHostValues =
         "; detail.renderDistanceUnits=null; memory.decodedCacheBytes=null; memory.uploadRingBytes=null";
 
     /// <summary>
+    ///     The three View fields under <see cref="DetailView.Unset" /> (design PERF-P3B 7.2): no View row applies, so
+    ///     each keeps Faithful's value of <see cref="ViewerDetailPresetsTests.TestTable" /> (30 cells, 8 cells, off)
+    ///     from the preset, with applies and gameRead false.
+    /// </summary>
+    private const string UnsetViewRows =
+        "; detail.drawDistance={value=30, source=preset, applies=false, gameRead=false}; " +
+        "detail.lodDistance={value=8, source=preset, applies=false, gameRead=false}; " +
+        "detail.cellLods={value=false, source=preset, applies=false, gameRead=false}";
+
+    /// <summary>
     ///     The fields are detail.mode, detail.preset, detail.changedRows, detail.mergedModels, then the host's
-    ///     detail.renderDistanceUnits, memory.decodedCacheBytes and memory.uploadRingBytes (design PERF-SECTION 6), in
-    ///     that order, and FieldNames lists the same. Near misses: a row field before the changed rows, a renamed field
-    ///     ("detail.merged_models", "detail.fullDetail", "memory.decodedCacheBudget"), and FieldNames out of step with
-    ///     Fields (the window capture's nulls would then name other fields).
+    ///     detail.renderDistanceUnits, memory.decodedCacheBytes and memory.uploadRingBytes (design PERF-SECTION 6),
+    ///     then the View rows' detail.drawDistance, detail.lodDistance and detail.cellLods (design PERF-P3B 4.2, T33),
+    ///     in that order, and FieldNames lists the same. Near misses: a row field before the changed rows, a renamed
+    ///     field ("detail.merged_models", "detail.fullDetail", "memory.decodedCacheBudget", "detail.lodDistanceCells"),
+    ///     the View fields written before the host's values (the window capture's index reads would move), and
+    ///     FieldNames out of step with Fields (the window capture's nulls would then name other fields).
     /// </summary>
     [Fact]
     public void Fields_NamesAndOrderAreLiteral()
     {
-        string[] expected =
-        [
-            "detail.mode", "detail.preset", "detail.changedRows", "detail.mergedModels", "detail.renderDistanceUnits",
-            "memory.decodedCacheBytes", "memory.uploadRingBytes"
-        ];
         var resolved = Resolve(new ViewerDetailSettings(), DetailMode.Defaults, BethesdaGame.Fallout4);
 
-        Assert.Equal(expected, ReceiptFields(resolved).Select(static field => field.Key).ToArray());
-        Assert.Equal(expected, DetailReceipt.FieldNames.ToArray());
+        Assert.Equal(_fieldNames, ReceiptFields(resolved).Select(static field => field.Key).ToArray());
+        Assert.Equal(_fieldNames, DetailReceipt.FieldNames.ToArray());
     }
 
     /// <summary>
@@ -74,7 +108,8 @@ public sealed class DetailReceiptTests
 
         Assert.Equal(
             "detail.mode=saved; detail.preset=faithful; detail.changedRows=[MergedModels]; " +
-            "detail.mergedModels={value=false, source=changed, applies=true, gameRead=true}" + NoHostValues,
+            "detail.mergedModels={value=false, source=changed, applies=true, gameRead=true}" + NoHostValues +
+            UnsetViewRows,
             ReceiptLine(resolved));
         var fields = ReceiptFields(resolved);
         Assert.Equal(["MergedModels"], Assert.IsType<string[]>(fields[2].Value));
@@ -93,7 +128,8 @@ public sealed class DetailReceiptTests
 
         Assert.Equal(
             "detail.mode=quality; detail.preset=quality; detail.changedRows=[]; " +
-            "detail.mergedModels={value=false, source=preset, applies=true, gameRead=true}" + NoHostValues,
+            "detail.mergedModels={value=false, source=preset, applies=true, gameRead=true}" + NoHostValues +
+            UnsetViewRows,
             ReceiptLine(resolved));
     }
 
@@ -108,20 +144,22 @@ public sealed class DetailReceiptTests
     {
         Assert.Equal(
             "detail.mode=quality; detail.preset=quality; detail.changedRows=[]; " +
-            "detail.mergedModels={value=true, source=preset, applies=false, gameRead=false}" + NoHostValues,
+            "detail.mergedModels={value=true, source=preset, applies=false, gameRead=false}" + NoHostValues +
+            UnsetViewRows,
             ReceiptLine(Resolve(new ViewerDetailSettings(), DetailMode.Quality, BethesdaGame.Skyrim)));
         Assert.Equal(
             "detail.mode=saved; detail.preset=faithful; detail.changedRows=[]; " +
-            "detail.mergedModels={value=true, source=preset, applies=false, gameRead=false}" + NoHostValues,
+            "detail.mergedModels={value=true, source=preset, applies=false, gameRead=false}" + NoHostValues +
+            UnsetViewRows,
             ReceiptLine(Resolve(new ViewerDetailSettings { MergedModels = false }, DetailMode.Saved,
                 BethesdaGame.Skyrim)));
     }
 
     /// <summary>
     ///     The words: each mode is its --detail value (Defaults is faithful), each preset its lower-case name, each source
-    ///     preset or changed. Step P2 has no DetailSource.Environment (P3 appends it and its word "environment"), so an
-    ///     unknown member of each enum is refused rather than written. Near misses: "defaults" for the default mode, the
-    ///     enum names written as they are, and an unknown member written as a number.
+    ///     preset or changed. No row has a DetailSource.Environment yet (a later step (Trees) may add it and its word
+    ///     "environment"), so an unknown member of each enum is refused rather than written. Near misses: "defaults"
+    ///     for the default mode, the enum names written as they are, and an unknown member written as a number.
     /// </summary>
     [Fact]
     public void Words_AreLiteralAndUnknownMembersAreRefused()
@@ -162,8 +200,88 @@ public sealed class DetailReceiptTests
             "detail.mode=faithful; detail.preset=faithful; detail.changedRows=[]; " +
             "detail.mergedModels={value=true, source=preset, applies=true, gameRead=true}; " +
             "detail.renderDistanceUnits=81920.5; memory.decodedCacheBytes=536870912; " +
-            "memory.uploadRingBytes=67108864",
+            "memory.uploadRingBytes=67108864" + UnsetViewRows,
             DetailReceipt.Line(resolved, 81920.5f, 536870912L, 67108864L));
+    }
+
+    /// <summary>
+    ///     T33 (design PERF-P3B 7.1): Fallout 4 under Faithful, resolved with the production table for a perspective
+    ///     view (<see cref="DetailView.Perspective" />). detail.drawDistance is (best, preset, applies, read: Fallout
+    ///     4's Ultra.ini value is Read), detail.lodDistance (game, preset, applies, not read: its Game value is ours)
+    ///     and detail.cellLods (on, preset, not applying: the app draws no game's far models); the two distance values
+    ///     are strings, the Cell LODs value a boolean, and the line prints them after the host's values. Near misses:
+    ///     a <see cref="DetailValue" /> struct as a field value (the window's trace writer would throw), units in place
+    ///     of the word ("250000"), the enum's name ("GameBest"), the View fields before the host's values, GameRead
+    ///     true for LOD distance, and Cell LODs applying.
+    /// </summary>
+    [Fact]
+    public void ViewFields_Fallout4FaithfulUnderPerspectiveAreWords()
+    {
+        var resolved = ViewerDetailResolver.Resolve(
+            new ViewerDetailSettings(), DetailMode.Saved, BethesdaGame.Fallout4, NoEnvironment, DetailView.Perspective);
+        var fields = ReceiptFields(resolved);
+
+        Assert.Equal("detail.drawDistance", fields[7].Key);
+        var drawDistance = Assert.IsType<Dictionary<string, object?>>(fields[7].Value);
+        Assert.Equal(_rowKeys, drawDistance.Keys.ToArray());
+        Assert.Equal("best", Assert.IsType<string>(drawDistance["value"]));
+        Assert.Equal("preset", Assert.IsType<string>(drawDistance["source"]));
+        Assert.True(Assert.IsType<bool>(drawDistance["applies"]));
+        Assert.True(Assert.IsType<bool>(drawDistance["gameRead"]));
+
+        Assert.Equal("detail.lodDistance", fields[8].Key);
+        var lodDistance = Assert.IsType<Dictionary<string, object?>>(fields[8].Value);
+        Assert.Equal(_rowKeys, lodDistance.Keys.ToArray());
+        Assert.Equal("game", Assert.IsType<string>(lodDistance["value"]));
+        Assert.Equal("preset", Assert.IsType<string>(lodDistance["source"]));
+        Assert.True(Assert.IsType<bool>(lodDistance["applies"]));
+        Assert.False(Assert.IsType<bool>(lodDistance["gameRead"]));
+
+        Assert.Equal("detail.cellLods", fields[9].Key);
+        var cellLods = Assert.IsType<Dictionary<string, object?>>(fields[9].Value);
+        Assert.Equal(_rowKeys, cellLods.Keys.ToArray());
+        Assert.True(Assert.IsType<bool>(cellLods["value"]));
+        Assert.Equal("preset", Assert.IsType<string>(cellLods["source"]));
+        Assert.False(Assert.IsType<bool>(cellLods["applies"]));
+        Assert.False(Assert.IsType<bool>(cellLods["gameRead"]));
+
+        Assert.Equal(
+            "detail.mode=saved; detail.preset=faithful; detail.changedRows=[]; " +
+            "detail.mergedModels={value=true, source=preset, applies=true, gameRead=true}" + NoHostValues +
+            "; detail.drawDistance={value=best, source=preset, applies=true, gameRead=true}; " +
+            "detail.lodDistance={value=game, source=preset, applies=true, gameRead=false}; " +
+            "detail.cellLods={value=true, source=preset, applies=false, gameRead=false}",
+            ReceiptLine(resolved));
+    }
+
+    /// <summary>
+    ///     T33: Fallout 4 under Faithful with LOD distance saved at 24 cells, perspective, production table: the row is
+    ///     changed (detail.changedRows=[LodDistance]) and detail.lodDistance is (24, changed, applies, not read), its
+    ///     value the string "24"; Draw distance stays Best from the preset. Near misses: the cells written "24.00" or
+    ///     as units ("98304"), the source written "saved" (the enum member's name), and a changed row that is not
+    ///     listed.
+    /// </summary>
+    [Fact]
+    public void ViewFields_ChangedLodDistanceIsWrittenChanged()
+    {
+        var resolved = ViewerDetailResolver.Resolve(
+            new ViewerDetailSettings { LodDistance = DetailValue.Of(24f) }, DetailMode.Saved, BethesdaGame.Fallout4,
+            NoEnvironment, DetailView.Perspective);
+        var fields = ReceiptFields(resolved);
+
+        Assert.Equal(_lodDistanceChangedRows, Assert.IsType<string[]>(fields[2].Value));
+        var lodDistance = Assert.IsType<Dictionary<string, object?>>(fields[8].Value);
+        Assert.Equal("24", Assert.IsType<string>(lodDistance["value"]));
+        Assert.Equal("changed", Assert.IsType<string>(lodDistance["source"]));
+        Assert.True(Assert.IsType<bool>(lodDistance["applies"]));
+        Assert.False(Assert.IsType<bool>(lodDistance["gameRead"]));
+        Assert.Equal(
+            "detail.mode=saved; detail.preset=faithful; detail.changedRows=[LodDistance]; " +
+            "detail.mergedModels={value=true, source=preset, applies=true, gameRead=true}" + NoHostValues +
+            "; detail.drawDistance={value=best, source=preset, applies=true, gameRead=true}; " +
+            "detail.lodDistance={value=24, source=changed, applies=true, gameRead=false}; " +
+            "detail.cellLods={value=true, source=preset, applies=false, gameRead=false}",
+            ReceiptLine(resolved));
     }
 
     /// <summary>Resolves against the mechanism tests' table, so the owner's values never move the receipt's literals.</summary>

@@ -21,7 +21,16 @@ namespace BethesdaMultitool.Core.WorldData.Detail;
 ///         (the reference mesh cache's decoded-mesh budget) and <c>memory.uploadRingBytes</c> (the upload ring's bytes
 ///         per frame), each null where the host has no such value or does not record it (the command line records none
 ///         of the three in P2). <c>detail.showImposters</c> (PERF-SECTION 6) is withdrawn with the Small clutter fade
-///         row (PERF-PRESETS2 4.4). The View rows' fields are appended in step P3b.
+///         row (PERF-PRESETS2 4.4).
+///     </para>
+///     <para>
+///         Then the View rows (design PERF-P3B 4.2), each a row as above: <c>detail.drawDistance</c>,
+///         <c>detail.lodDistance</c> and <c>detail.cellLods</c>. The value of the two distance fields is the chosen
+///         value's word as a string (<c>best</c>, <c>low</c>, <c>game</c>, <c>never</c>, or the cells as
+///         <see cref="DetailValueWords.Cells" /> writes them: <c>40</c>, <c>39.06</c>), never game units (the drawn
+///         distance is <c>detail.renderDistanceUnits</c>) and never a <see cref="DetailValue" />; Cell LODs' value is a
+///         boolean. A row that does not apply (an unnamed or orthographic view, a game outside Morrowind to
+///         Starfield, and Cell LODs in every game today) prints Faithful's value with <c>applies=false</c>.
 ///     </para>
 /// </summary>
 internal static class DetailReceipt
@@ -47,18 +56,29 @@ internal static class DetailReceipt
     /// <summary>The upload ring field: the upload ring's bytes per frame.</summary>
     internal const string UploadRingBytesField = "memory.uploadRingBytes";
 
+    /// <summary>The Draw distance row (design PERF-P3B 4.2): its value is the chosen word, not units.</summary>
+    internal const string DrawDistanceField = "detail.drawDistance";
+
+    /// <summary>The LOD distance row: its value is the chosen word, not units.</summary>
+    internal const string LodDistanceField = "detail.lodDistance";
+
+    /// <summary>The Cell LODs row.</summary>
+    internal const string CellLodsField = "detail.cellLods";
+
     /// <summary>The field names in the order <see cref="Fields" /> writes them.</summary>
     internal static IReadOnlyList<string> FieldNames { get; } =
     [
         ModeField, PresetField, ChangedRowsField, MergedModelsField, RenderDistanceUnitsField, DecodedCacheBytesField,
-        UploadRingBytesField
+        UploadRingBytesField, DrawDistanceField, LodDistanceField, CellLodsField
     ];
 
     /// <summary>
     ///     The receipt's fields in order. Values: a string for the mode and the preset, a string array for the changed
     ///     rows, per row a dictionary with <c>value</c>, <c>source</c>, <c>applies</c> and <c>gameRead</c> in that
-    ///     order, then the host's three values as given (null where it has none). The window capture serializes them as
-    ///     they are.
+    ///     order, then the host's three values as given (null where it has none), then the three View rows as
+    ///     dictionaries of the same four keys, whose distance values are strings
+    ///     (<see cref="DetailValueWords.Text" />). Every value is a type the window's trace writer takes (string, bool,
+    ///     a number, a string array, a dictionary of those). The window capture serializes them as they are.
     /// </summary>
     /// <param name="resolved">The values the capture drew with.</param>
     /// <param name="renderDistanceUnits">The draw distance in game units; null where the host has none (the command line).</param>
@@ -78,7 +98,10 @@ internal static class DetailReceipt
             new KeyValuePair<string, object?>(MergedModelsField, Row(resolved.MergedModels)),
             new KeyValuePair<string, object?>(RenderDistanceUnitsField, renderDistanceUnits),
             new KeyValuePair<string, object?>(DecodedCacheBytesField, decodedCacheBytes),
-            new KeyValuePair<string, object?>(UploadRingBytesField, uploadRingBytes)
+            new KeyValuePair<string, object?>(UploadRingBytesField, uploadRingBytes),
+            new KeyValuePair<string, object?>(DrawDistanceField, ValueRow(resolved.DrawDistance)),
+            new KeyValuePair<string, object?>(LodDistanceField, ValueRow(resolved.LodDistance)),
+            new KeyValuePair<string, object?>(CellLodsField, Row(resolved.CellLods))
         ];
     }
 
@@ -158,6 +181,22 @@ internal static class DetailReceipt
         return new Dictionary<string, object?>(StringComparer.Ordinal)
         {
             ["value"] = row.Value,
+            ["source"] = SourceName(row.Source),
+            ["applies"] = row.Applies,
+            ["gameRead"] = row.GameRead
+        };
+    }
+
+    /// <summary>
+    ///     A distance row as <see cref="Row{T}" /> writes it, with its value as the chosen word, a string
+    ///     (<see cref="DetailValueWords.Text" />): a <see cref="DetailValue" /> is never a field value, since the
+    ///     window's trace writer throws on a type it does not list (design PERF-P3B X5).
+    /// </summary>
+    private static Dictionary<string, object?> ValueRow(ResolvedDetailValue<DetailValue> row)
+    {
+        return new Dictionary<string, object?>(StringComparer.Ordinal)
+        {
+            ["value"] = DetailValueWords.Text(row.Value),
             ["source"] = SourceName(row.Source),
             ["applies"] = row.Applies,
             ["gameRead"] = row.GameRead

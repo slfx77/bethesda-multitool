@@ -1,0 +1,771 @@
+{
+  "date": "2026-11-14T14:15:28-06:00",
+  "status": "SCOPED_SOURCE_FOCUSED_AND_FULL_BUILDS_PASS; DEFAULT_PARALLEL_TIMING_FAILURE_RETAINED",
+  "requirements": [
+    "PERF-P3B-S1"
+  ],
+  "baseHead": "f65ba47e0e257f01a4911c1f8baf3355742f1c6d",
+  "sharedRuntimePin": "b13c6335a8e93c3846513ded02633550a5d32b2b",
+  "change": "Append Draw distance, LOD distance and Cell LODs receipt fields; share existing persisted value words; include applicable View rows in log lists; resolve windowless world capture as Orthographic. No viewer-distance adoption.",
+  "files": [
+    {
+      "path": "src/BethesdaMultitool/CLI/Commands/Render/WorldTerrainNativeCaptureCommand.cs",
+      "baseSha256": "655fbf9fc7c47aeae3af5981d93f5c83db8ea040a6ab37eb53555d966034805f",
+      "baseGitBlob": "504a40f434026362ac153edfc02359f1e472652b",
+      "sha256": "d7b59bb7fc4626372fc1d4306ebaf66660537f1c06921e266c6f294c33321d08"
+    },
+    {
+      "path": "src/BethesdaMultitool/Core/WorldData/Detail/DetailReceipt.cs",
+      "baseSha256": "cdb93fa63fb3bcae5b10fe1f08c27b74ebdb1f85144586a881afdbee6435ba0e",
+      "baseGitBlob": "3d1f33f772546b7f069ad22e7582501b9a5680c2",
+      "sha256": "9e0636a3fb86cfdf7f63766f7464c611bb41c164984ed2ca6875189d7d8676d0"
+    },
+    {
+      "path": "src/BethesdaMultitool/Core/WorldData/Detail/DetailValueWords.cs",
+      "baseSha256": null,
+      "baseGitBlob": null,
+      "sha256": "abd7e3f457ac4344435c27fcc41e48a882c7cb6cbc753ec6c619428b8cd7cc0a"
+    },
+    {
+      "path": "src/BethesdaMultitool/Core/WorldData/Detail/ViewerDetailPresets.cs",
+      "baseSha256": "0476d0c4c51d4f1fdc7486dbe9974ea3bce541a1b8e20a8f808dc518143c3dad",
+      "baseGitBlob": "60206ae5f3287bc72b2a3223985fff83d1afa8cc",
+      "sha256": "b7ad4860b3700c4d12a88698c902405829c399b6a61ba7f7b27dc4ad59e09f5c"
+    },
+    {
+      "path": "src/BethesdaMultitool/Core/WorldData/Detail/ViewerDetailSettingsStore.cs",
+      "baseSha256": "d642156ba11f0cb1be6934f51a7e09ee2e26c69ccef5ca3744164d10945fed24",
+      "baseGitBlob": "f1f48fcec20bffacdd86c21ac917bc21a330bd43",
+      "sha256": "574b4ae4e29b1fa04b8a9da95a89d7fc1ca74359b0c049831810295d0c56fc93"
+    },
+    {
+      "path": "tests/BethesdaMultitool.Tests/App/PerformanceSettingsSourceContractTests.cs",
+      "baseSha256": "05af2a7a8910284c25cc70ae205560003a743e6532efecdff1b6c25033b4830e",
+      "baseGitBlob": "605c8f8106505f11eece75469ee016689f1f919f",
+      "sha256": "23a39a4c6ea4111299aa61b42ec8247d5147dd53082110aa02be269e0eb07cae"
+    },
+    {
+      "path": "tests/BethesdaMultitool.Tests/CLI/WorldTerrainNativeCaptureCommandTests.cs",
+      "baseSha256": "f9edcb0baf15fbb5e39ca13a417d8aad02cb29c3c498b910a0a79a25515f2be2",
+      "baseGitBlob": "f1fb8f230b19c76b1597d663ebd5bdcb2c847a4b",
+      "sha256": "b6c2448ca5c238632b746e31d1beb4af0336e091d0ec5d9d7171fa967bd70fa9"
+    },
+    {
+      "path": "tests/BethesdaMultitool.Tests/Core/WorldData/Detail/DetailReceiptTests.cs",
+      "baseSha256": "9d03a62729b977c77dcdf763b78a2635608460f1ed5ee58479013b5cda6db65d",
+      "baseGitBlob": "4c6ab3d845c0a75139f20546e9a3f4318fdd5fc6",
+      "sha256": "f1b77c05a0c7b48e88569e691367ee6314200a7ada04e52f6fb17fd08247d018"
+    },
+    {
+      "path": "tests/BethesdaMultitool.Tests/Core/WorldData/Detail/DetailValueWordsTests.cs",
+      "baseSha256": null,
+      "baseGitBlob": null,
+      "sha256": "3af7a4d16071da7395308045fbd8ae912c8c949f8b9bd240e4016aba1d127fca"
+    },
+    {
+      "path": "tests/BethesdaMultitool.Tests/Core/WorldData/Detail/ViewerDetailResolverTests.cs",
+      "baseSha256": "19374f079b91fb588386698dcbcffcee7a91f19731b8b0213b48ac0b0f40eaad",
+      "baseGitBlob": "baa88ad7ce0d80299b5711e02f6837dedabfcad2",
+      "sha256": "dfbde538ed834c4d9a810bf40360dff912313f11f99d488d599480bf578ecceb"
+    },
+    {
+      "path": "tests/BethesdaMultitool.Tests/Core/WorldData/Detail/ViewerDetailViewRowListsTests.cs",
+      "baseSha256": null,
+      "baseGitBlob": null,
+      "sha256": "e30636eb840f358e177548f2e3d4ebe3c0f75d6d12578ee954df825036f9476c"
+    }
+  ],
+  "sourceBinding": {
+    "stagedManifest": "TestOutput/owner-followups-20261111/PERF-P3B/STAGED.sha256",
+    "exactAppliedMatches": 11,
+    "modified": 8,
+    "added": 3,
+    "sse13PathOverlap": 0
+  },
+  "callableReview": [
+    {
+      "members": [
+        "DetailValueWords.Text(DetailValue)",
+        "DetailValueWords.KindWord(DetailValueKind)",
+        "DetailValueWords.Cells(float)"
+      ],
+      "kind": "new shared helper; moved store behavior",
+      "finding": "Preserves lowercase words, invariant 0.## cell format and ArgumentOutOfRangeException parameter/message for unsupported kinds. No parsing changes or caller mutation.",
+      "time": "O(1) enum dispatch; O(L) numeric formatting for L output characters.",
+      "space": "O(1) for existing word constants; O(L) for formatted numeric text."
+    },
+    {
+      "members": [
+        "DetailReceipt.Fields",
+        "DetailReceipt.Line (indirect output change)",
+        "DetailReceipt.ValueRow"
+      ],
+      "kind": "Fields modified; ValueRow new",
+      "finding": "First seven ordered fields unchanged; three rows appended. Fresh four-key dictionaries contain distance strings and scalar booleans, never DetailValue structs. Existing trace serializer accepts these types. ValueRow does not normalize input.",
+      "time": "O(R+L), R fixed at10 fields and4keys per row; L total output text.",
+      "space": "O(R+L) returned arrays/dictionaries/text; three added dictionaries are bounded."
+    },
+    {
+      "members": [
+        "ViewerDetailPresets.UnlikeTheGame(ResolvedViewerDetail,ViewerDetailPresetTable)",
+        "ViewerDetailPresets.NotReadFromTheGame",
+        "ViewerDetailPresets.FirstResolveLine(ResolvedViewerDetail,ViewerDetailPresetTable)",
+        "ViewerDetailPresets.NotReadName"
+      ],
+      "kind": "three bodies modified; NotReadName new",
+      "finding": "Lists retain row order, require Applies and inspect GameRead; unlike compares Faithful. NotReadName labels provenance from Faithful, never saved/current values. Unset and Orthographic add no View rows; prior log text remains unchanged for current GUI callers.",
+      "time": "O(R+L), at most4 row names; constant preset/game lookups.",
+      "space": "O(R+L) fresh bounded lists and log strings; no retained cache."
+    },
+    {
+      "members": [
+        "ViewerDetailSettingsStore.EncodeValue",
+        "ViewerDetailSettingsStore.ParseValue",
+        "ViewerDetailSettingsStore.WordValue",
+        "ViewerDetailSettingsStore.Words",
+        "ViewerDetailSettingsStore.NotAcceptedMessage"
+      ],
+      "kind": "word-helper substitutions only",
+      "finding": "Stored keys, accepted spellings, numeric parsing, warnings, exception behavior and persistence/locking remain unchanged. Existing ValueText/KindWord/Cells helpers relocate to DetailValueWords.",
+      "time": "Same existing parsing and formatting costs; no new file reads or writes.",
+      "space": "Same transient text allocation order; no new owner or persistent state."
+    },
+    {
+      "members": [
+        "WorldTerrainNativeCaptureCommand.ResolveDetail"
+      ],
+      "kind": "existing signature unchanged",
+      "finding": "Passes DetailView.Orthographic. Saved mode still reads the injected settings source once; other modes never read it. MergedModels resolution unchanged. No native allocation or drawing work added.",
+      "time": "O(1) added view selection; inherited Saved read/resolve cost unchanged.",
+      "space": "O(1) additional state."
+    },
+    {
+      "membersByFile": {
+        "tests/BethesdaMultitool.Tests/CLI/WorldTerrainNativeCaptureCommandTests.cs": [
+          "Detail_TheCommandLineNeverAppliesTheViewRows"
+        ],
+        "tests/BethesdaMultitool.Tests/Core/WorldData/Detail/DetailReceiptTests.cs": [
+          "ViewFields_Fallout4FaithfulUnderPerspectiveAreWords",
+          "ViewFields_ChangedLodDistanceIsWrittenChanged"
+        ],
+        "tests/BethesdaMultitool.Tests/Core/WorldData/Detail/DetailValueWordsTests.cs": [
+          "Text_WritesTheStoredWords",
+          "Text_WritesCellsWithUpToTwoDecimals",
+          "Cells_IgnoreTheThreadCulture",
+          "ValuesWithoutAWord_AreRefused"
+        ],
+        "tests/BethesdaMultitool.Tests/Core/WorldData/Detail/ViewerDetailViewRowListsTests.cs": [
+          "Fallout4Faithful_ListsLodDistanceAsNotRead",
+          "Fallout4Performance_ListsDrawDistanceUnlikeTheGame",
+          "Fallout4Quality_ListsMergedModelsUnlikeTheGameAndNotLodDistance",
+          "Fallout4ChangedDrawDistance_IsChangedAndUnlikeTheGame",
+          "SkyrimFaithful_ListsDrawDistanceAsAGameValue",
+          "SkyrimChangedDrawDistance_KeepsTheGameValueBracket",
+          "MorrowindFaithful_ListsDrawDistanceAsOurChoice",
+          "ViewRows_AreListedOnlyWhereTheyApply"
+        ]
+      },
+      "kind": "15 new synthetic facts",
+      "finding": "Literal word/culture/invalid-kind checks; receipt order/types and changed-LOD state; View-row provenance/applicability; all four CLI detail modes. Existing receipt literals append only the3fields. Store/preset regression classes remain unchanged.",
+      "time": "Bounded constant fixture loops (8games x3presets,4modes); source-contract test retains O(S) source text inspection.",
+      "space": "Bounded expected arrays/records/text; source-contract test retains O(S) source text storage."
+    }
+  ],
+  "ownership": {
+    "inputs": "All new production helper inputs are borrowed immutable values/records; no retained caller references beyond existing result carriers.",
+    "outputs": "Receipt dictionaries/lists/text are fresh managed caller-owned results; word constants are immutable shared strings.",
+    "resources": "No new IDisposable/IAsyncDisposable, file handle, task, background job, lease, renderer allocation or cache. Existing settings store and command own their prior resources.",
+    "publication": "Only additional receipt/log data is published; no source file mutation or change to settings serialization.",
+    "errorsAndCancellation": "Synchronous pure helpers add no cancellation boundary. Unsupported word kinds and unknown NotReadName rows fail explicitly; existing source read, warning propagation and command cancellation contracts unchanged."
+  },
+  "cost": {
+    "time": "New per-receipt/log work is bounded by10fields/4rows and produced string length. No per-frame, per-cell, world traversal or model/texture scan is introduced.",
+    "storage": "Three bounded receipt dictionaries plus distance strings and bounded row-name lists; no persistent storage growth or new native ownership."
+  },
+  "diagnostics": {
+    "newS1": "Combined Full portable has no new S1 diagnostic sites (19 mapped inherited sites). Full Windows has no new S1 diagnostic sites (12 inherited WorldTerrain sites); all 24 combined owned Windows sites, including 12 inherited Havok IDE0055 sites, map to unchanged prior qualified Windows source lines and identical diagnostic messages.",
+    "retainedP3aCohort": {
+      "sites": 9,
+      "rules": {
+        "CA1861": 6,
+        "IDE0055": 3
+      },
+      "scope": "Earlier P3a three-test-file repair cohort, not all11 S1 paths.",
+      "reference": "TestOutput/perf-p3a-integration-20261113/p3a-test-diagnostic-fix/warning-disposition.json"
+    },
+    "actualS1OwnedBaseline": {
+      "log": "TestOutput/sse-partition-20261114/portable-full/build-msbuild.log",
+      "uniqueSites": 19,
+      "rules": {
+        "CA1861": 2,
+        "IDE0055": 14,
+        "CA1849": 3
+      },
+      "classification": "All diagnostic-bearing baseline lines map unchanged into applied S1 source. Counts use case-insensitive alphabetic rule IDs and deduplicate path,line,column,rule; long compiler command lines excluded.",
+      "columns": [
+        "path",
+        "baselineLine",
+        "currentLine",
+        "column",
+        "rule"
+      ],
+      "sites": [
+        [
+          "src/BethesdaMultitool/CLI/Commands/Render/WorldTerrainNativeCaptureCommand.cs",
+          63,
+          63,
+          47,
+          "IDE0055"
+        ],
+        [
+          "src/BethesdaMultitool/CLI/Commands/Render/WorldTerrainNativeCaptureCommand.cs",
+          74,
+          74,
+          51,
+          "IDE0055"
+        ],
+        [
+          "src/BethesdaMultitool/CLI/Commands/Render/WorldTerrainNativeCaptureCommand.cs",
+          82,
+          82,
+          55,
+          "IDE0055"
+        ],
+        [
+          "src/BethesdaMultitool/CLI/Commands/Render/WorldTerrainNativeCaptureCommand.cs",
+          110,
+          110,
+          17,
+          "CA1849"
+        ],
+        [
+          "src/BethesdaMultitool/CLI/Commands/Render/WorldTerrainNativeCaptureCommand.cs",
+          117,
+          117,
+          17,
+          "CA1849"
+        ],
+        [
+          "tests/BethesdaMultitool.Tests/CLI/WorldTerrainNativeCaptureCommandTests.cs",
+          334,
+          378,
+          41,
+          "IDE0055"
+        ],
+        [
+          "tests/BethesdaMultitool.Tests/CLI/WorldTerrainNativeCaptureCommandTests.cs",
+          334,
+          378,
+          43,
+          "IDE0055"
+        ],
+        [
+          "tests/BethesdaMultitool.Tests/CLI/WorldTerrainNativeCaptureCommandTests.cs",
+          334,
+          378,
+          59,
+          "IDE0055"
+        ],
+        [
+          "tests/BethesdaMultitool.Tests/CLI/WorldTerrainNativeCaptureCommandTests.cs",
+          335,
+          379,
+          101,
+          "IDE0055"
+        ],
+        [
+          "tests/BethesdaMultitool.Tests/CLI/WorldTerrainNativeCaptureCommandTests.cs",
+          359,
+          403,
+          9,
+          "CA1849"
+        ],
+        [
+          "tests/BethesdaMultitool.Tests/CLI/WorldTerrainNativeCaptureCommandTests.cs",
+          531,
+          593,
+          21,
+          "IDE0055"
+        ],
+        [
+          "tests/BethesdaMultitool.Tests/CLI/WorldTerrainNativeCaptureCommandTests.cs",
+          531,
+          593,
+          32,
+          "IDE0055"
+        ],
+        [
+          "tests/BethesdaMultitool.Tests/CLI/WorldTerrainNativeCaptureCommandTests.cs",
+          531,
+          593,
+          43,
+          "IDE0055"
+        ],
+        [
+          "tests/BethesdaMultitool.Tests/CLI/WorldTerrainNativeCaptureCommandTests.cs",
+          532,
+          594,
+          38,
+          "IDE0055"
+        ],
+        [
+          "tests/BethesdaMultitool.Tests/CLI/WorldTerrainNativeCaptureCommandTests.cs",
+          532,
+          594,
+          40,
+          "IDE0055"
+        ],
+        [
+          "tests/BethesdaMultitool.Tests/CLI/WorldTerrainNativeCaptureCommandTests.cs",
+          532,
+          594,
+          59,
+          "IDE0055"
+        ],
+        [
+          "tests/BethesdaMultitool.Tests/CLI/WorldTerrainNativeCaptureCommandTests.cs",
+          533,
+          595,
+          95,
+          "IDE0055"
+        ],
+        [
+          "tests/BethesdaMultitool.Tests/Core/WorldData/Detail/ViewerDetailResolverTests.cs",
+          278,
+          284,
+          22,
+          "CA1861"
+        ],
+        [
+          "tests/BethesdaMultitool.Tests/Core/WorldData/Detail/ViewerDetailResolverTests.cs",
+          287,
+          293,
+          22,
+          "CA1861"
+        ]
+      ]
+    },
+    "policy": "Preserve inherited debt; compare new Full diagnostics by source site, not moved line numbers. MSB3026/AD0001/AD0002 and errors remain qualification failures.",
+    "windowsBaselineComparison": {
+      "baselineLog": "TestOutput/perf-p3a-integration-20261113/windows-full/build-msbuild.log",
+      "baselineSourceHead": "f0a5af7ef4e78a4e63871d27aa5c645f34c09f76",
+      "currentLog": "TestOutput/sse-partition-20261114/windows-full-r3/build-msbuild.log",
+      "currentVerification": "TestOutput/sse-partition-20261114/windows-full-r3/copy-and-input-verification.json",
+      "method": "Case-insensitive alphabetic rule IDs; deduplicate path,line,column,rule; skip long compiler command lines. Map current diagnostic lines to exact equal lines in baseline Git source, require same column/rule and exact diagnostic message in qualified prior Windows log.",
+      "combinedOwnedSites": 24,
+      "mappedInheritedSites": 24,
+      "unmappedOrNewSites": 0,
+      "rules": {
+        "IDE0055": 19,
+        "CA1849": 3,
+        "CA1068": 1,
+        "RCS1238": 1
+      },
+      "s1WorldTerrain": {
+        "uniqueSites": 12,
+        "rules": {
+          "IDE0055": 7,
+          "CA1849": 3,
+          "CA1068": 1,
+          "RCS1238": 1
+        },
+        "portableSites": 5,
+        "commonWithPortable": 4,
+        "windowsOnlyRelativeToPortable": 8,
+        "portableOnlyRelativeToWindows": 1,
+        "portableOnlySite": [
+          110,
+          17,
+          "CA1849"
+        ],
+        "classification": "Inherited conditional-target diagnostics; the net increase of 7 is not 7 newly introduced warnings."
+      },
+      "otherCombinedOwnedHavok": {
+        "uniqueSites": 12,
+        "rules": {
+          "IDE0055": 12
+        },
+        "classification": "Inherited unchanged source text; baseline lines362-374 map to current373-385."
+      },
+      "columns": [
+        "path",
+        "baselineLine",
+        "currentLine",
+        "column",
+        "rule"
+      ],
+      "sites": [
+        [
+          "src/BethesdaMultitool/CLI/Commands/Render/WorldTerrainNativeCaptureCommand.cs",
+          63,
+          63,
+          47,
+          "IDE0055"
+        ],
+        [
+          "src/BethesdaMultitool/CLI/Commands/Render/WorldTerrainNativeCaptureCommand.cs",
+          74,
+          74,
+          51,
+          "IDE0055"
+        ],
+        [
+          "src/BethesdaMultitool/CLI/Commands/Render/WorldTerrainNativeCaptureCommand.cs",
+          82,
+          82,
+          55,
+          "IDE0055"
+        ],
+        [
+          "src/BethesdaMultitool/CLI/Commands/Render/WorldTerrainNativeCaptureCommand.cs",
+          117,
+          117,
+          17,
+          "CA1849"
+        ],
+        [
+          "src/BethesdaMultitool/CLI/Commands/Render/WorldTerrainNativeCaptureCommand.cs",
+          441,
+          444,
+          36,
+          "CA1068"
+        ],
+        [
+          "src/BethesdaMultitool/CLI/Commands/Render/WorldTerrainNativeCaptureCommand.cs",
+          495,
+          498,
+          44,
+          "IDE0055"
+        ],
+        [
+          "src/BethesdaMultitool/CLI/Commands/Render/WorldTerrainNativeCaptureCommand.cs",
+          495,
+          498,
+          72,
+          "IDE0055"
+        ],
+        [
+          "src/BethesdaMultitool/CLI/Commands/Render/WorldTerrainNativeCaptureCommand.cs",
+          497,
+          500,
+          82,
+          "IDE0055"
+        ],
+        [
+          "src/BethesdaMultitool/CLI/Commands/Render/WorldTerrainNativeCaptureCommand.cs",
+          529,
+          532,
+          33,
+          "IDE0055"
+        ],
+        [
+          "src/BethesdaMultitool/CLI/Commands/Render/WorldTerrainNativeCaptureCommand.cs",
+          591,
+          594,
+          43,
+          "RCS1238"
+        ],
+        [
+          "src/BethesdaMultitool/CLI/Commands/Render/WorldTerrainNativeCaptureCommand.cs",
+          607,
+          610,
+          13,
+          "CA1849"
+        ],
+        [
+          "src/BethesdaMultitool/CLI/Commands/Render/WorldTerrainNativeCaptureCommand.cs",
+          612,
+          615,
+          13,
+          "CA1849"
+        ],
+        [
+          "src/BethesdaMultitool/Core/Formats/Havok/Havok2010PackfileReader.cs",
+          362,
+          373,
+          51,
+          "IDE0055"
+        ],
+        [
+          "src/BethesdaMultitool/Core/Formats/Havok/Havok2010PackfileReader.cs",
+          363,
+          374,
+          55,
+          "IDE0055"
+        ],
+        [
+          "src/BethesdaMultitool/Core/Formats/Havok/Havok2010PackfileReader.cs",
+          364,
+          375,
+          60,
+          "IDE0055"
+        ],
+        [
+          "src/BethesdaMultitool/Core/Formats/Havok/Havok2010PackfileReader.cs",
+          365,
+          376,
+          62,
+          "IDE0055"
+        ],
+        [
+          "src/BethesdaMultitool/Core/Formats/Havok/Havok2010PackfileReader.cs",
+          367,
+          378,
+          67,
+          "IDE0055"
+        ],
+        [
+          "src/BethesdaMultitool/Core/Formats/Havok/Havok2010PackfileReader.cs",
+          368,
+          379,
+          73,
+          "IDE0055"
+        ],
+        [
+          "src/BethesdaMultitool/Core/Formats/Havok/Havok2010PackfileReader.cs",
+          369,
+          380,
+          71,
+          "IDE0055"
+        ],
+        [
+          "src/BethesdaMultitool/Core/Formats/Havok/Havok2010PackfileReader.cs",
+          370,
+          381,
+          55,
+          "IDE0055"
+        ],
+        [
+          "src/BethesdaMultitool/Core/Formats/Havok/Havok2010PackfileReader.cs",
+          371,
+          382,
+          61,
+          "IDE0055"
+        ],
+        [
+          "src/BethesdaMultitool/Core/Formats/Havok/Havok2010PackfileReader.cs",
+          372,
+          383,
+          59,
+          "IDE0055"
+        ],
+        [
+          "src/BethesdaMultitool/Core/Formats/Havok/Havok2010PackfileReader.cs",
+          373,
+          384,
+          58,
+          "IDE0055"
+        ],
+        [
+          "src/BethesdaMultitool/Core/Formats/Havok/Havok2010PackfileReader.cs",
+          374,
+          385,
+          67,
+          "IDE0055"
+        ]
+      ],
+      "sourceHashesFrozen": true
+    }
+  },
+  "references": {
+    "package": "TestOutput/owner-followups-20261111/PERF-P3B/package/PACKAGE.md",
+    "callableInventory": "TestOutput/owner-followups-20261111/PERF-P3B/package/STAGING-LOG.md",
+    "bindingScope": "TestOutput/owner-followups-20261111/PERF-P3B/design/ADDENDUM-20261114.md"
+  },
+  "review": "Bounded source integration review found no demonstrated interface/source-contract blocker. Method signatures remain; receipt field set intentionally changes from7to10. All11 applied bytes match the reviewed staged manifest; no canonical edits or workloads performed by this reviewer.",
+  "limits": [
+    "S1 is receipts/log lists only; no viewer adoption, frame-time improvement or memory-cap evidence.",
+    "GUI Resolve calls remain Unset. CLI Orthographic and Unset have the same View-row values; source-contract pin distinguishes the intended call.",
+    "Receipt lines and profiler field sets intentionally gain3fields; whole-line/set consumers observe that change.",
+    "Future currently unreachable GameRead/CellLods branches are not claimed runtime-qualified.",
+    "Production tables provide valid non-Unset distance values. Synthetic invalid tables can cause receipt word conversion to throw; no new fallback is invented.",
+    "Full default suite is not clean: one unchanged runtime passive-milestone wall-clock test timed out; isolated49-case class passes. This component checkpoint does not close that M6 obligation."
+  ],
+  "validation": {
+    "portableFull": {
+      "status": "PENDING",
+      "scope": "Root-owned active combined24path Full portable build; S1-only review does not claim its completion."
+    },
+    "focused": {
+      "status": "PENDING",
+      "addedCases": 15,
+      "classes": [
+        "BethesdaMultitool.Tests.Core.WorldData.Detail.DetailValueWordsTests",
+        "BethesdaMultitool.Tests.Core.WorldData.Detail.ViewerDetailViewRowListsTests",
+        "BethesdaMultitool.Tests.Core.WorldData.Detail.DetailReceiptTests",
+        "BethesdaMultitool.Tests.Core.WorldData.Detail.ViewerDetailSettingsStoreTests",
+        "BethesdaMultitool.Tests.Core.WorldData.Detail.ViewerDetailPresetsTests",
+        "BethesdaMultitool.Tests.Core.WorldData.Detail.ViewerDetailResolverTests",
+        "BethesdaMultitool.Tests.CLI.WorldTerrainNativeCaptureCommandTests",
+        "BethesdaMultitool.Tests.App.PerformanceSettingsSourceContractTests"
+      ]
+    },
+    "defaultSuite": {
+      "status": "PENDING"
+    },
+    "fullWindows": {
+      "status": "PASS",
+      "reason": "Compiled WINDOWS_GUI and profiler consumers under root-owned Full build; synthetic test project is qualified separately by portable test graph.",
+      "result": "TestOutput/sse-partition-20261114/windows-full-r3/result.json",
+      "seconds": 637.6076569,
+      "finished": "2026-11-14T14:08:10.7090834-06:00",
+      "exitCode": 0,
+      "warningsGraph": 7562,
+      "errors": 0,
+      "inputAndCopyVerification": "TestOutput/sse-partition-20261114/windows-full-r3/copy-and-input-verification.json",
+      "inputsMatch": true,
+      "copyOrAnalyzerFailures": [],
+      "copyBindings": [
+        {
+          "files": [
+            "src/BethesdaMultitool/obj/Release/net10.0-windows10.0.19041.0/win-x64/BethesdaMultitool.dll",
+            "src/BethesdaMultitool/bin/Release/net10.0-windows10.0.19041.0/win-x64/BethesdaMultitool.dll",
+            "src/BethesdaRendererProfiler/bin/Release/net10.0-windows10.0.19041.0/win-x64/BethesdaMultitool.dll"
+          ],
+          "sha256": "c6b9424b844df6a7c5dac6cdce266d6d7697d02b86a5c9bbed361719daa66186"
+        },
+        {
+          "files": [
+            "src/BethesdaRendererProfiler/obj/Release/net10.0-windows10.0.19041.0/win-x64/BethesdaRendererProfiler.dll",
+            "src/BethesdaRendererProfiler/bin/Release/net10.0-windows10.0.19041.0/win-x64/BethesdaRendererProfiler.dll"
+          ],
+          "sha256": "120cca57a8380b7d07e12f59576915a5a284c7837d5a913b7ecdf46f672f6325"
+        },
+        {
+          "files": [
+            "src/BethesdaMultitool/obj/Release/net10.0-windows10.0.19041.0/win-x64/BethesdaMultitool.pdb",
+            "src/BethesdaMultitool/bin/Release/net10.0-windows10.0.19041.0/win-x64/BethesdaMultitool.pdb",
+            "src/BethesdaRendererProfiler/bin/Release/net10.0-windows10.0.19041.0/win-x64/BethesdaMultitool.pdb"
+          ],
+          "sha256": "63b95d1a0b26c157e242a6a33b3f1ee4c70c0188658b7770386df971ea29e4b4"
+        },
+        {
+          "files": [
+            "src/BethesdaRendererProfiler/obj/Release/net10.0-windows10.0.19041.0/win-x64/BethesdaRendererProfiler.pdb",
+            "src/BethesdaRendererProfiler/bin/Release/net10.0-windows10.0.19041.0/win-x64/BethesdaRendererProfiler.pdb"
+          ],
+          "sha256": "10da6b8a4a503ec549349796780a4d2da1bbc60cd091a319778a30a70d7808a8"
+        }
+      ],
+      "newS1DiagnosticSites": 0,
+      "inheritedS1DiagnosticSites": 12
+    },
+    "executionContract": "Reuse root serialized locked Full wrappers/lease, heap6GiB,node1,parallelfalse,minfree0,headroom8. Package Development examples are not a Full qualification receipt.",
+    "combinedPortable": {
+      "result": "TestOutput/sse-partition-20261114/portable-full-r3/result.json",
+      "seconds": 738.3402224,
+      "warningsGraph": 15120,
+      "errors": 0,
+      "inputAndCopyVerification": "TestOutput/sse-partition-20261114/portable-full-r3/copy-and-input-verification.json"
+    },
+    "testResults": {
+      "focused-r3": {
+        "counters": {
+          "total": "341",
+          "executed": "337",
+          "passed": "337",
+          "failed": "0",
+          "error": "0",
+          "timeout": "0",
+          "aborted": "0",
+          "inconclusive": "0",
+          "passedButRunAborted": "0",
+          "notRunnable": "0",
+          "notExecuted": "4",
+          "disconnected": "0",
+          "warning": "0",
+          "completed": "0",
+          "inProgress": "0",
+          "pending": "0"
+        },
+        "failed": [],
+        "wrapper": {
+          "Seconds": 9.3381201,
+          "Finished": "2026-11-14T13:54:44.7692494-06:00",
+          "ExitCode": 0
+        }
+      },
+      "retail-r3": {
+        "counters": {
+          "total": "3",
+          "executed": "3",
+          "passed": "3",
+          "failed": "0",
+          "error": "0",
+          "timeout": "0",
+          "aborted": "0",
+          "inconclusive": "0",
+          "passedButRunAborted": "0",
+          "notRunnable": "0",
+          "notExecuted": "0",
+          "disconnected": "0",
+          "warning": "0",
+          "completed": "0",
+          "inProgress": "0",
+          "pending": "0"
+        },
+        "failed": [],
+        "wrapper": {
+          "Seconds": 2.9776163,
+          "Finished": "2026-11-14T13:55:06.1262874-06:00",
+          "ExitCode": 0
+        }
+      },
+      "default-r3": {
+        "counters": {
+          "total": "40723",
+          "executed": "31166",
+          "passed": "31165",
+          "failed": "1",
+          "error": "0",
+          "timeout": "0",
+          "aborted": "0",
+          "inconclusive": "0",
+          "passedButRunAborted": "0",
+          "notRunnable": "17",
+          "notExecuted": "9540",
+          "disconnected": "0",
+          "warning": "0",
+          "completed": "0",
+          "inProgress": "0",
+          "pending": "0"
+        },
+        "failed": [
+          "BethesdaMultitool.Tests.Core.RuntimeSession.RuntimeMilestoneTests.Passive_events_are_read_between_probe_polls"
+        ],
+        "wrapper": {
+          "Finished": "2026-11-14T13:57:01.4960820-06:00",
+          "Seconds": 108.4967433,
+          "ExitCode": 2
+        }
+      },
+      "runtime-recheck-r3": {
+        "counters": {
+          "total": "49",
+          "executed": "49",
+          "passed": "49",
+          "failed": "0",
+          "error": "0",
+          "timeout": "0",
+          "aborted": "0",
+          "inconclusive": "0",
+          "passedButRunAborted": "0",
+          "notRunnable": "0",
+          "notExecuted": "0",
+          "disconnected": "0",
+          "warning": "0",
+          "completed": "0",
+          "inProgress": "0",
+          "pending": "0"
+        },
+        "failed": [],
+        "wrapper": {
+          "Finished": "2026-11-14T13:57:24.2796737-06:00",
+          "ExitCode": 0,
+          "Seconds": 7.5952574
+        }
+      }
+    },
+    "defaultDisposition": "One unchanged RuntimeMilestoneTests 200ms passive deadline timed out in the full parallel suite; all49 class cases pass in one isolated rerun. Default-suite failure retained, not relabeled clean; concurrency timing remains an M6 quality issue."
+  }
+}
