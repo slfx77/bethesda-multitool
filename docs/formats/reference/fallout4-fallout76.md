@@ -372,10 +372,11 @@ another reference file (the table in CLAUDE.md lists them).
   same numbers, Inferred; Skyrim 75,000 / 250,000, ValueOnly), fBlockLoadDistance in Fallout 3 and New Vegas (125,000
   in every file, ValueOnly) and Oblivion's uGridDistantCount 25 read as cells (102,400, Inferred); Morrowind and
   Starfield take 16 cells (Ours), as LOD distance "game" does in every game. Fallout 76's ground follows none of them,
-  and Cell LODs applies to no game (no game's far models are drawn). The two Resolve signatures the 3D view and render
-  world call leave the three rows not applying, so nothing drawn, logged or written changes for any file without a
-  hand-written View key. The owner took the preset table and both recommendations on November 13; not yet checked in
-  the GUI.
+  and Cell LODs applies to no game (no game's far models are drawn). Every detail receipt prints the three rows as
+  detail.drawDistance, detail.lodDistance and detail.cellLods (PERF-P3b, `d0a159719`); render world and render
+  world-terrain resolve them for an orthographic capture, where they never apply, and the 3D view still leaves
+  them not applying, so nothing drawn changes. The owner took the preset table and both recommendations on
+  November 13; not yet checked in the GUI.
   Second read (2026-11-11; Fallout4.exe 1.10.155 and 1.11.240, verified independently, settled in part; section 11 of
   the format document holds the addresses, tables and open items). ⚠ A BSMeshLODTriShape's three sizes are CUMULATIVE:
   level L draws triangles [0, 3 x (prims[0] + ... + prims[L-1])), so level 3 is everything and the NEAREST; L = dist >
