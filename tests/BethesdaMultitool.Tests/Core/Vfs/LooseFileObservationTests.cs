@@ -178,6 +178,10 @@ public sealed class LooseFileObservationTests : IDisposable
             {
                 Assert.Skip("Symbolic-link creation is unavailable: " + error.Message);
             }
+            catch (IOException error) when (OperatingSystem.IsWindows() && error.HResult == unchecked((int)0x80070522))
+            {
+                Assert.Skip("Windows symbolic-link privilege is unavailable (ERROR_PRIVILEGE_NOT_HELD).");
+            }
 
             using var filesystem = new LooseFileSystem(_root);
             var result = filesystem.ObserveFilesBounded(null, 8, new LooseFileSystem.TraversalBudget(20), Token);

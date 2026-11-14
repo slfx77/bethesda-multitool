@@ -182,6 +182,10 @@ public sealed class RuntimeGuestRunProfileTests
         {
             try { Directory.CreateSymbolicLink(target, fixture.Saves); }
             catch (UnauthorizedAccessException) { Assert.Skip("Symbolic-link creation requires Developer Mode or elevation."); }
+            catch (IOException error) when (error.HResult == unchecked((int)0x80070522))
+            {
+                Assert.Skip("Windows symbolic-link privilege is unavailable (ERROR_PRIVILEGE_NOT_HELD).");
+            }
         }
         else
             Assert.True(CreateHardLinkW(target, fixture.Config, nint.Zero), $"CreateHardLink error {Marshal.GetLastWin32Error()}");

@@ -28,10 +28,9 @@ public sealed class SkyrimRetailImageSpaceSourceContractTests
         Assert.True(classicSdrStart > skyrimStart,
             "Mode 6 must dispatch before ClassicSdrBloom's >=4.5 branch.");
 
-        var functionStart = shader.IndexOf(
-            "float3 ApplySkyrimTonemapBlendCinematic", StringComparison.Ordinal);
-        var functionEnd = shader.IndexOf("float4 main(", functionStart, StringComparison.Ordinal);
-        var function = shader[functionStart..functionEnd];
+        // End at this function's top-level closing brace, before unrelated display operators.
+        var function = SourceContract.Extract(shader.Replace("\r\n", "\n", StringComparison.Ordinal),
+            "float3 ApplySkyrimTonemapBlendCinematic", "\n}\n");
         Assert.Contains("float3(0.2125, 0.7154, 0.0721)", function, StringComparison.Ordinal);
         Assert.Contains("float q = luminance * (adaptedFast / adaptedSlow);", function,
             StringComparison.Ordinal);

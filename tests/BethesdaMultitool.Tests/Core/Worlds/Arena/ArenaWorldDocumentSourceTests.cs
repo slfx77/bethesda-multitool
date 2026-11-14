@@ -21,7 +21,8 @@ public sealed class ArenaWorldDocumentSourceTests
     ///     presentation pairs the entry with its document and a materialized bridge the host resolves unchanged; the start
     ///     point (native (192, 320) on the 4 x 3 map) is described at voxel column 1, row 2, the game's numbering; the scene
     ///     presentation describes its one geometry element as 4 x 3 voxels with its Background line (an interior keeps the
-    ///     viewer's clear color: <see cref="ArenaWorldSky.InteriorReason" />; review R-1) and nothing else; and the browsed
+    ///     viewer's clear color: <see cref="ArenaWorldSky.InteriorReason" />; review R-1), its expected interior Lighting
+    ///     line before the model is read, and its element identity; and the browsed
     ///     names START.MIF (loose) and WILD001.RMD (archived) name catalog entries.
     /// </summary>
     [Fact]
@@ -72,6 +73,14 @@ public sealed class ArenaWorldDocumentSourceTests
             {
                 Property("Category", ArenaWorldInspection.GeometryCategory), Property("Size (voxels)", "4 x 3"),
                 Property(ArenaWorldSky.PropertyName, "none, the viewer's clear color: " + ArenaWorldSky.InteriorReason),
+                Property(ArenaWorldInspection.LightingProperty,
+                    "the model is not read yet; expected: ACD.EXE's, by Shared palette light programs: an " +
+                    "interior: NORMAL.LGT, fog color 0x70, C8E7 14, C8E9 13, BB02 8, the player's light 320 (no " +
+                    "Light effect), the level's S: flats at five eighths of 256 S; the flats' table as the level " +
+                    "load builds it, rows 13 and 14 16 zeros then C3C6 (Assumed: the level entered fresh, in " +
+                    "clear weather by day; a rebuild the player's history made, 2294:0B8A or 2294:0B78..0B85, " +
+                    "would make them all C3C6); palette entries 1 to 8 and 0x71 as PAL.COL stores them (the " +
+                    "interior DAC is not traced)"),
                 Property("Element ID", "0x4000000000000000")
             },
             geometry.Properties);

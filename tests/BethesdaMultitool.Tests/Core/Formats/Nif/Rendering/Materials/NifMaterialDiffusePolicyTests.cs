@@ -122,16 +122,27 @@ public sealed class NifMaterialDiffusePolicyTests
             "src", "BethesdaMultitool", "Core", "Formats", "Nif", "Rendering", "D3D12",
             "ReferenceMeshCache12.cs");
 
-        // Exactly one synthetic bind in the whole mesh cache, and it sits inside the
-        // empty-DiffuseTexturePath branch, before the material-less WhitePixel fallback and the
-        // textured GetOrUpload route. Texture-lifetime wrappers around either acquisition are not
-        // part of this policy contract.
-        Assert.Equal(1, SourceContract.CountOccurrences(source, "GetOrCreateSynthetic"));
+        // Both synthetic binds stay inside the empty-diffuse branch: the FO4 engine default
+        // takes precedence, while legacy authored materials retain their separate solid-color fallback.
+        var emptyDiffuse = SourceContract.Extract(source,
+            "if (string.IsNullOrEmpty(sub.DiffuseTexturePath))",
+            "else if (string.Equals(sub.DiffuseTexturePath, RenderableSubmesh.WaterSurfaceTexturePath");
+        var fallout4 = SourceContract.Extract(emptyDiffuse, "if (sub.Fallout4Lighting is not null)",
+            "else if (sub.MaterialDiffuse is { } materialDiffuse)");
+        var legacy = SourceContract.Extract(emptyDiffuse, "else if (sub.MaterialDiffuse is { } materialDiffuse)",
+            "diffuse = textureCache.WhitePixel;");
+        Assert.Equal(2, SourceContract.CountOccurrences(source, "GetOrCreateSynthetic"));
+        Assert.Equal(1, SourceContract.CountOccurrences(fallout4, "GetOrCreateSynthetic"));
+        Assert.Equal(1, SourceContract.CountOccurrences(legacy, "GetOrCreateSynthetic"));
+        Assert.Contains("Fallout4MaterialPrecedence.DefaultDiffusePreviewPixel()", fallout4, StringComparison.Ordinal);
+        Assert.Contains("NifMaterialDiffusePolicy.ToRgbaPixel(baseColor)", legacy, StringComparison.Ordinal);
         SourceContract.AssertOrder(
             source,
             "GpuTextureCache12.Entry diffuse;",
             "if (string.IsNullOrEmpty(sub.DiffuseTexturePath))",
-            "sub.MaterialDiffuse is { } materialDiffuse",
+            "if (sub.Fallout4Lighting is not null)",
+            "Fallout4MaterialPrecedence.DefaultDiffusePreviewKey",
+            "else if (sub.MaterialDiffuse is { } materialDiffuse)",
             "GetOrCreateSynthetic",
             // No underscore: UploadDecodedMesh is static now and takes the cache as a parameter.
             "diffuse = textureCache.WhitePixel;",

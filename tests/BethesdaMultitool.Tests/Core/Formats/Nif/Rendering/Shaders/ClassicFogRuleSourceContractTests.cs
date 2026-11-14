@@ -78,8 +78,15 @@ public sealed class ClassicFogRuleSourceContractTests
 
         var decoder = SourceContract.ReadSource(
             "src", "BethesdaMultitool", "Core", "Formats", "Nif", "Rendering", "D3D12", "ReferenceMeshDecoder12.cs");
-        // Both persistent-payload conversions (to and from the disk cache).
-        Assert.Equal(2, SourceContract.CountOccurrences(decoder, "IsNoLightingShader: sub.IsNoLightingShader));"));
+        // Both persistent-payload conversions carry the identity, regardless of later optional fields.
+        var toPayload = SourceContract.Extract(decoder,
+            "public static ReferenceDecodedMeshPayload12 ToPersistentPayload(",
+            "public static DecodedNifMesh12 FromPersistentPayload(");
+        var fromPayload = SourceContract.Extract(decoder,
+            "public static DecodedNifMesh12 FromPersistentPayload(",
+            "public static long EstimateDecodedMeshBytes(");
+        Assert.Equal(1, SourceContract.CountOccurrences(toPayload, "IsNoLightingShader: sub.IsNoLightingShader,"));
+        Assert.Equal(1, SourceContract.CountOccurrences(fromPayload, "IsNoLightingShader: sub.IsNoLightingShader,"));
 
         // Near miss: the model viewer keeps the generic code (open item O-F4), so only the world renderer encodes.
         var cached = SourceContract.ReadSource(

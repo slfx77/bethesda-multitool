@@ -1,0 +1,185 @@
+{
+  "date": "2026-11-13T18:26:04.417063-06:00",
+  "status": "QUALIFIED_DEFAULT_WITH_EXPLICIT_PLATFORM_EXCLUSIONS",
+  "scope": "18 remaining default-suite failures at original 5c293fa3ae snapshot; actor JSON already fixed separately at bdd200aa.",
+  "baseHead": "858e6378e782c869be59218ae932abb9673e6c34",
+  "inputs": {
+    "src/BethesdaMultitool/Core/Formats/Esm/Planner/Cells/CellLandPlanner.cs": "684f30e19ce5da5af966bcacdab7b968322f18e25b9b7bc2527301a36371b773",
+    "tests/BethesdaMultitool.Tests/App/AssetActorNodesSourceContractTests.cs": "b3052e8320c80c6e147ff046a229796a43ca8cdc2f34824334766ce58febd567",
+    "tests/BethesdaMultitool.Tests/CLI/RenderBackendDescriptionTests.cs": "685fcd3ad7534e62c05dba92e5320773e1556c5bd596be67bd9c8658b4f783cf",
+    "tests/BethesdaMultitool.Tests/Core/Formats/Nif/Rendering/Gpu/GpuTonemapSubmissionTransactionSourceContractTests.cs": "bd9d38fffdf8daf7fc43cfe0a9aa03c270845075c2a69ad4aeb8fa62c8d46b88",
+    "tests/BethesdaMultitool.Tests/Core/Formats/Nif/Rendering/Materials/NifMaterialDiffusePolicyTests.cs": "80dae421983c300f35701316ed869480fc3fc93e6b025d358111f2668f7821d4",
+    "tests/BethesdaMultitool.Tests/Core/Formats/Nif/Rendering/Shaders/ClassicFogRuleSourceContractTests.cs": "546dfd48de7a5c8474ae4c40571b295b1ecf9afbb28f739be5cf32108f53317a",
+    "tests/BethesdaMultitool.Tests/Core/Formats/Nif/Rendering/Shaders/SkyrimRetailImageSpaceSourceContractTests.cs": "23cc041d428d1cfa952df302ae81411723ebaa301672d650090f6f34bae15bc6",
+    "tests/BethesdaMultitool.Tests/Core/Formats/Nif/Rendering/Water/WaterOpaqueSceneSnapshotSourceTests.cs": "3cd550af917499715daee7a9a34d40324ba5f46081f347c961505e8746a26217",
+    "tests/BethesdaMultitool.Tests/Core/Worlds/Arena/ArenaWorldDocumentSourceTests.cs": "3484e4b3997c3a4e23954757691bc351b1e72e85fd952610fd66bebed747920b",
+    "src/BethesdaMultitool/Core/Formats/Esm/Parsing/Handlers/MiscEnvironmentHandler.cs": "f46f328fb285201d55e9e9547cd45d172db3b927c3ac7c4ecfd815a9fbd586b7",
+    "tests/BethesdaMultitool.Tests/Core/Formats/Esm/Parsing/StarfieldAtmosphereParsingTests.cs": "d1b8f26e9f03aa09bf4e43cd85c43671bacdef7ee1b33563c27e4ee6b4086ac4",
+    "tests/BethesdaMultitool.Tests/Core/Worlds/Arena/ArenaWorldFrameTests.cs": "4f56de5b2e8417f9af57dcb000a0bec70c62a75b19ea54283b14fd861f5cd8d9",
+    "tests/BethesdaMultitool.Tests/Core/Modeling/Nif/NifPackedCompanionDropTests.cs": "d583c2c49515bc5938880cc2cba6e5032cf11493de911e297a05c70131bf1ca9",
+    "tests/BethesdaMultitool.Tests/Core/AssetBrowse/DaggerfallQuestPreviewIndexTests.cs": "804b398a4e4d3d78fae0277335076a784396b2d291c92fdd29e6212ad28603d7",
+    "tests/BethesdaMultitool.Tests/Core/Vfs/LooseFileObservationTests.cs": "aa328d894014e4279ad5a10974ae0c1f35fe1aa77cabe969345dab37a23c8b18",
+    "tests/BethesdaMultitool.Tests/Core/RuntimeSession/RuntimeGuestRunProfileTests.cs": "9eaf182b38f1a177475a1b184411db996b3940615dd809ad63083be8dd950879",
+    "tests/BethesdaMultitool.Tests/Core/RuntimeSession/RuntimeMenuMilestoneTests.cs": "639101ca6805f3e8a48b90b98f242ac542c1e86dcb0f3ff80e8831a179b6f300",
+    "tests/BethesdaMultitool.Tests/Core/Formats/Nif/Rendering/Gpu/TextureResolverSingleFlightTests.cs": "287a1383b7b8696b58771c1427ca87f9ea6d455ae42e50e840744d7740d5e410",
+    "tests/BethesdaMultitool.Tests/Helpers/TimingIsolationGroup.cs": "a4b80d294e0d0efb200d59756c68533742c9a40d291a272c8750e05d87ab2efc"
+  },
+  "callableReview": [
+    "Starfield ATMO failure helper takes explicit nullable identity. Unavailable bytes or marked recovery may retain context identity; complete malformed/missing EDID cannot resurrect the lenient scan result. Valid leading EDID survives malformed tail. Shared correlation tables and sibling handlers unchanged.",
+    "CellLandPlanner removes one empty line to restore existing line ceiling; no behavior change.",
+    "Existing platform-only source assertions follow stronger initialization and retryable resource retirement, exact recorder signature and material branch ordering. No new source-contract framework.",
+    "Arena presentation expectation uses an independent literal; undefined-roof pixel is exactly opaque black as the owner approved. Other orientation/picking/cap checks retained.",
+    "Packed companion test preserves separate scalar plan and pending-alpha reporting, rather than asserting dropped scalar solely because the normal is unavailable.",
+    "Three existing symlink prerequisite catches recognize only Windows privilege HRESULT0x80070522; unexpected I/O errors still fail. No security setting/permission changes or fake fixtures.",
+    "Dedicated nonparallel timing collection prevents other xUnit collections competing with these two classes. Internal concurrency, all assertions, worker counts and deadlines are unchanged; focused success alone does not establish broad scheduling acceptance."
+  ],
+  "cost": "ATMO identity branch remains constant overhead and existing decoder complexity; remaining changes are test contracts/collection scheduling or a blank line. No new production cache/native owner/dependency.",
+  "validation": {
+    "baseline": "default/result.json and tests.trx:30972passed/19failed/9532notExecuted/17notRunnable",
+    "priorActorCorrection": "actor-json-focused:35actor+4guard pass;24timing-cohort cases pass only in isolation",
+    "build": {
+      "profile": "Fast portable test graph",
+      "seconds": 588.1783545,
+      "warnings": 41,
+      "errors": 0,
+      "copies": "main DLL/PDB match obj/bin/test; test DLL/PDB match obj/bin",
+      "source": "19 post hashes and 3 inherited hashes preserved"
+    },
+    "defaultSuite": {
+      "counters": {
+        "total": "40547",
+        "executed": "30995",
+        "passed": "30995",
+        "failed": "0",
+        "error": "0",
+        "timeout": "0",
+        "aborted": "0",
+        "inconclusive": "0",
+        "passedButRunAborted": "0",
+        "notRunnable": "17",
+        "notExecuted": "9535",
+        "disconnected": "0",
+        "warning": "0",
+        "completed": "0",
+        "inProgress": "0",
+        "pending": "0"
+      },
+      "run": {
+        "ExitCode": 0,
+        "Seconds": 193.4095757,
+        "Finished": "2026-11-13T18:54:09.9589254-06:00"
+      },
+      "previous19": [
+        {
+          "previousTest": "BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Gpu.GpuTonemapSubmissionTransactionSourceContractTests.Both_surface_paths_pass_the_owning_recorder_to_tonemap",
+          "currentTest": "BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Gpu.GpuTonemapSubmissionTransactionSourceContractTests.Both_surface_paths_pass_the_owning_recorder_to_tonemap",
+          "outcome": "Passed"
+        },
+        {
+          "previousTest": "BethesdaMultitool.Tests.Core.AssetBrowse.DaggerfallQuestPreviewIndexTests.ReparseDirectory_DoesNotProveAbsentCounterpart",
+          "currentTest": "BethesdaMultitool.Tests.Core.AssetBrowse.DaggerfallQuestPreviewIndexTests.ReparseDirectory_DoesNotProveAbsentCounterpart",
+          "outcome": "NotExecuted",
+          "reason": "Windows symbolic-link privilege is unavailable (ERROR_PRIVILEGE_NOT_HELD)."
+        },
+        {
+          "previousTest": "BethesdaMultitool.Tests.App.AssetActorNodesSourceContractTests.ActorTilesDrawThroughTheActorsTabsRoute",
+          "currentTest": "BethesdaMultitool.Tests.App.AssetActorNodesSourceContractTests.ActorTilesDrawThroughTheActorsTabsRoute",
+          "outcome": "Passed"
+        },
+        {
+          "previousTest": "BethesdaMultitool.Tests.Core.Worlds.Arena.ArenaWorldDocumentSourceTests.Registry_OpensTheInstall_AndPresentsStartMifInBothViews",
+          "currentTest": "BethesdaMultitool.Tests.Core.Worlds.Arena.ArenaWorldDocumentSourceTests.Registry_OpensTheInstall_AndPresentsStartMifInBothViews",
+          "outcome": "Passed"
+        },
+        {
+          "previousTest": "BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Materials.NifMaterialDiffusePolicyTests.MeshCache_SynthesizesTheDiffuse_OnlyInTheEmptyDiffusePathBranch",
+          "currentTest": "BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Materials.NifMaterialDiffusePolicyTests.MeshCache_SynthesizesTheDiffuse_OnlyInTheEmptyDiffusePathBranch",
+          "outcome": "Passed"
+        },
+        {
+          "previousTest": "BethesdaMultitool.Tests.Core.RuntimeSession.RuntimeGuestRunProfileTests.Writable_aliases_cannot_redirect_into_originals_after_preparation(alias: \\\"symlink\\\")",
+          "currentTest": "BethesdaMultitool.Tests.Core.RuntimeSession.RuntimeGuestRunProfileTests.Writable_aliases_cannot_redirect_into_originals_after_preparation(alias: \\\"symlink\\\")",
+          "outcome": "NotExecuted",
+          "reason": "Windows symbolic-link privilege is unavailable (ERROR_PRIVILEGE_NOT_HELD)."
+        },
+        {
+          "previousTest": "BethesdaMultitool.Tests.Core.RuntimeSession.RuntimeMenuMilestoneTests.Next_menu_poll_preserves_attribution_and_never_repeats_a_choice(behavior: \\\"unknown-reason\\\", expectedStatus: \\\"mismatch\\\", errors: 1)",
+          "currentTest": "BethesdaMultitool.Tests.Core.RuntimeSession.RuntimeMenuMilestoneTests.Next_menu_poll_preserves_attribution_and_never_repeats_a_choice(behavior: \\\"unknown-reason\\\", expectedStatus: \\\"mismatch\\\", errors: 1)",
+          "outcome": "Passed"
+        },
+        {
+          "previousTest": "BethesdaMultitool.Tests.Core.Worlds.Arena.ArenaWorldFrameTests.TopViewStrokesAndMarkers_ShowNorthUpAndEastRight_InTheSceneFrame",
+          "currentTest": "BethesdaMultitool.Tests.Core.Worlds.Arena.ArenaWorldFrameTests.TopViewStrokesAndMarkers_ShowNorthUpAndEastRight_InTheSceneFrame",
+          "outcome": "Passed"
+        },
+        {
+          "previousTest": "BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Shaders.ClassicFogRuleSourceContractTests.WorldRenderer_EncodesThePerGameFogCodeAndTheCachesCarryTheIdentity",
+          "currentTest": "BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Shaders.ClassicFogRuleSourceContractTests.WorldRenderer_EncodesThePerGameFogCodeAndTheCachesCarryTheIdentity",
+          "outcome": "Passed"
+        },
+        {
+          "previousTest": "BethesdaMultitool.Tests.Architecture.CliJsonReflectionGuardTests.NoReflectionOnlyJsonSerializerCalls_InTheAppAssembly",
+          "currentTest": "BethesdaMultitool.Tests.Architecture.CliJsonReflectionGuardTests.NoReflectionOnlyJsonSerializerCalls_InTheAppAssembly",
+          "outcome": "Passed"
+        },
+        {
+          "previousTest": "BethesdaMultitool.Tests.Core.Formats.Esm.Parsing.StarfieldAtmosphereParsingTests.InvalidEdidAndTruncatedTail_FailClosedButPreserveACompleteLeadingIdentity",
+          "currentTest": "BethesdaMultitool.Tests.Core.Formats.Esm.Parsing.StarfieldAtmosphereParsingTests.InvalidEdidAndTruncatedTail_FailClosedButPreserveACompleteLeadingIdentity",
+          "outcome": "Passed"
+        },
+        {
+          "previousTest": "BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Water.WaterOpaqueSceneSnapshotSourceTests.OffscreenTarget_MirrorsSnapshotShapeBranchAndReadbackSafety",
+          "currentTest": "BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Water.WaterOpaqueSceneSnapshotSourceTests.OffscreenTarget_MirrorsSnapshotShapeBranchAndReadbackSafety",
+          "outcome": "Passed"
+        },
+        {
+          "previousTest": "BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Water.WaterOpaqueSceneSnapshotSourceTests.SnapshotDescriptorFailureIsLocalAndReleasesAnUnusableDedicatedCopy",
+          "currentTest": "BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Water.WaterOpaqueSceneSnapshotSourceTests.SnapshotDescriptorFailureIsLocalAndReleasesAnUnusableDedicatedCopy",
+          "outcome": "Passed"
+        },
+        {
+          "previousTest": "BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Shaders.SkyrimRetailImageSpaceSourceContractTests.Pair13Route_DispatchesBeforeMode5AndUsesRecoveredConstantsAndPivot",
+          "currentTest": "BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Shaders.SkyrimRetailImageSpaceSourceContractTests.Pair13Route_DispatchesBeforeMode5AndUsesRecoveredConstantsAndPivot",
+          "outcome": "Passed"
+        },
+        {
+          "previousTest": "BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Gpu.TextureResolverSingleFlightTests.NifTextureResolver_ConcurrentColdMisses_RunOneLoadForPath",
+          "currentTest": "BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Gpu.TextureResolverSingleFlightTests.NifTextureResolver_ConcurrentColdMisses_RunOneLoadForPath",
+          "outcome": "Passed"
+        },
+        {
+          "previousTest": "BethesdaMultitool.Tests.Core.Vfs.LooseFileObservationTests.ReparseDirectory_IsIncompleteEvenWhenItContainsNoFiles",
+          "currentTest": "BethesdaMultitool.Tests.Core.Vfs.LooseFileObservationTests.ReparseDirectory_IsIncompleteEvenWhenItContainsNoFiles",
+          "outcome": "NotExecuted",
+          "reason": "Windows symbolic-link privilege is unavailable (ERROR_PRIVILEGE_NOT_HELD)."
+        },
+        {
+          "previousTest": "BethesdaMultitool.Tests.CLI.RenderBackendDescriptionTests.GpuOption_DescribesDirect3D12(commandName: \\\"render npc\\\", command: [\u00b7\u00b7\u00b7])",
+          "currentTest": "BethesdaMultitool.Tests.CLI.RenderBackendDescriptionTests.GpuOption_DescribesDirect3D12(commandName: \\\"render npc\\\", command: [\u00b7\u00b7\u00b7])",
+          "outcome": "Passed"
+        },
+        {
+          "previousTest": "BethesdaMultitool.Tests.Core.Formats.Esm.Planner.Architecture.LineCountInvariantTests.Every_Planner_And_PlannedWriter_File_Is_Within_The_Line_Ceiling",
+          "currentTest": "BethesdaMultitool.Tests.Core.Formats.Esm.Planner.Architecture.LineCountInvariantTests.Every_Planner_And_PlannedWriter_File_Is_Within_The_Line_Ceiling",
+          "outcome": "Passed"
+        },
+        {
+          "previousTest": "BethesdaMultitool.Tests.Core.Modeling.Nif.NifPackedCompanionDropTests.MissingNormalMapDropsTheSmoothSpecMapWithIt",
+          "currentTest": "BethesdaMultitool.Tests.Core.Modeling.Nif.NifPackedCompanionDropTests.MissingNormalMapRetainsTheIndependentSmoothSpecMap",
+          "outcome": "Passed"
+        }
+      ],
+      "previous19Outcomes": {
+        "Passed": 16,
+        "NotExecuted": 3
+      },
+      "scope": "Default suite; opt-in retail/GPU/native conditions retain their exclusions. Three unavailable Windows symlink executions remain open, not passed."
+    },
+    "limits": "No immediate duplicate Full Windows build; next integrated Windows candidate remains required."
+  },
+  "open": [
+    "Three genuine symlink executions require a capable scheduled platform; skips remain unqualified.",
+    "Full diagnostics debt, Linux source/published outputs and GUI/native world-view acceptance remain open.",
+    "No milestone closure or deadline extension."
+  ]
+}

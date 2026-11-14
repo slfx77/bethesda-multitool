@@ -48,7 +48,6 @@ public static class CellLandPlanner
         IReadOnlyDictionary<uint, List<uint>>? masterLandsByCell = null)
     {
         ArgumentNullException.ThrowIfNull(entries);
-
         var decisions = ImmutableDictionary.CreateBuilder<uint, CellLandDecision>();
         var diagnostics = ImmutableArray.CreateBuilder<PlanDiagnostic>();
         var masterLandCache = new Dictionary<uint, LandSubrecordParseResult?>();

@@ -3,10 +3,12 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Threading.Channels;
 using BethesdaMultitool.Core.RuntimeSession;
+using BethesdaMultitool.Tests.Helpers;
 using Xunit;
 
 namespace BethesdaMultitool.Tests.Core.RuntimeSession;
 
+[Collection(TimingIsolationGroup.Name)]
 public sealed class RuntimeMenuMilestoneTests
 {
     [Theory]

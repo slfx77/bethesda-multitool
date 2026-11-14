@@ -8,12 +8,11 @@ using static BethesdaMultitool.Tests.Core.Modeling.Nif.NifMaterialFixtures;
 namespace BethesdaMultitool.Tests.Core.Modeling.Nif;
 
 /// <summary>
-///     Owner ruling D-2 (2026-10-14) through BMT's Fallout 4 reader and the Shared GLB writer: a texture set whose slot 7
-///     smooth/spec map (a Specular layer reading red as its alpha, which the writer packs into the normal map's alpha) or
-///     whose slot 1 normal map does not resolve is planned with Dropped rows instead of the writer's former refusal,
-///     <c>material.unresolved-companion-unavailable</c>. Synthetic: the K6 scene and in-memory DDS companions. Each test
-///     fails at a Shared pin without the D-2 change, which plans that refusal row; its control is the same scene with
-///     every texture resolved, which packs, so the omission assertions cannot pass on a material that never packed.
+///     Missing-image admission through BMT's Fallout 4 reader and the Shared GLB writer. An unresolved slot 7
+///     smooth/spec map or slot 1 normal map is reported as Dropped instead of refusing the material (owner ruling D-2).
+///     Shared's independent scalar preparation also retains a resolved smooth/spec map when the normal is missing:
+///     red-to-alpha conversion uses the scalar image's own pixels and sampling, without a normal-map carrier.
+///     Synthetic controls use the same K6 scene with every DDS companion resolved.
 /// </summary>
 public sealed class NifPackedCompanionDropTests
 {
@@ -22,7 +21,7 @@ public sealed class NifPackedCompanionDropTests
 
     /// <summary>
     ///     A missing smooth/spec map is Dropped as an unresolved image (binding and layer) and the normal map stays
-    ///     bound. Control: with the map resolved, its layer is routed into the normal map's alpha
+    ///     bound. Control: with the map resolved, its layer receives independent scalar-alpha preparation
     ///     (<c>material.scalar-channel-routed</c>) and no specular binding is dropped.
     /// </summary>
     [Fact]
@@ -47,13 +46,12 @@ public sealed class NifPackedCompanionDropTests
     }
 
     /// <summary>
-    ///     A missing normal map leaves the existing smooth/spec map without its only carrier (glTF's specular texture reads
-    ///     alpha, and only normal preparation routes the red channel there): both bindings are Dropped, the smooth/spec
-    ///     binding as <c>material.companion-carrier-unresolved</c> naming its own image, and that image is not planned
-    ///     (<c>draw.image-unsampled</c>). Control: with the normal map resolved the smooth/spec image is planned.
+    ///     A missing normal map is Dropped while the resolved smooth/spec map remains sampled. Its red channel requires
+    ///     independent alpha preparation, explicitly pending until pixels are converted. Both this case and the complete
+    ///     control retain the scalar image; neither may silently bind its original alpha or discard it with the normal.
     /// </summary>
     [Fact]
-    public async Task MissingNormalMapDropsTheSmoothSpecMapWithIt()
+    public async Task MissingNormalMapRetainsTheIndependentSmoothSpecMap()
     {
         var (plan, document) = await PlanAsync((NifK6Lighting.BasePath, Dds(1)), (SpecularPath, Dds(3)));
         var (control, controlDocument) = await PlanAsync((NifK6Lighting.BasePath, Dds(1)),
@@ -61,12 +59,19 @@ public sealed class NifPackedCompanionDropTests
 
         Assert.DoesNotContain(plan.Fidelity.Rows, row => row.ReasonCode == RefusalCode);
         Assert.Equal("material.unresolved-image-omitted", MaterialRow(plan, "material/bindings/normal").ReasonCode);
-        var specular = MaterialRow(plan, "material/bindings/specular");
-        Assert.Equal(ModelFidelityOutcome.Dropped, specular.Outcome);
-        Assert.Equal("material.companion-carrier-unresolved", specular.ReasonCode);
-        Assert.Contains("'" + SpecularPath + "' (original SHA-256 ", specular.Description, StringComparison.Ordinal);
-        Assert.Equal("draw.image-unsampled", ImageRow(plan, SpecularImage(document)).ReasonCode);
+        Assert.DoesNotContain(plan.Fidelity.Rows,
+            row => row.Target.Kind == SceneElementKind.Material && row.FeatureId == "material/bindings/specular");
+        var routed = Assert.Single(plan.Fidelity.Rows,
+            row => row.Target.Kind == SceneElementKind.Material && row.ReasonCode == "material.scalar-channel-routed");
+        Assert.Equal(ModelFidelityOutcome.Converted, routed.Outcome);
+        var scalar = MaterialRow(plan, "specular-map/alpha");
+        Assert.True(scalar.IsPending);
+        Assert.Equal("specular-map.alpha-pending", scalar.ReasonCode);
+        Assert.DoesNotContain(plan.Fidelity.Rows, row => row.Target.Kind == SceneElementKind.Image &&
+                                                         row.Target.Index == SpecularImage(document) &&
+                                                         row.FeatureId == "draw/image");
 
+        Assert.True(MaterialRow(control, "specular-map/alpha").IsPending);
         Assert.DoesNotContain(control.Fidelity.Rows, row => row.Target.Kind == SceneElementKind.Image &&
                                                             row.Target.Index == SpecularImage(controlDocument) &&
                                                             row.FeatureId == "draw/image");
@@ -110,10 +115,4 @@ public sealed class NifPackedCompanionDropTests
             row => row.Target.Kind == SceneElementKind.Material && row.FeatureId == feature);
     }
 
-    /// <summary>The single draw-selection row of one image.</summary>
-    private static ModelFidelityRow ImageRow(ModelWritePlan plan, int image)
-    {
-        return Assert.Single(plan.Fidelity.Rows, row => row.Target.Kind == SceneElementKind.Image &&
-                                                        row.Target.Index == image && row.FeatureId == "draw/image");
-    }
 }
