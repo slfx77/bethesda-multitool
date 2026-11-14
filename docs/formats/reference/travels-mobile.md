@@ -110,8 +110,32 @@ marker, shape and view-raster sources are refused rather than silently omitted.
   each cell until then, so a later cell's low wall covered an earlier cell's roof, torch or floor diamond on a
   higher layer (sawtooth roof edges, notched wall feet, buried torches). The floor and composed pictures of a level
   with two or more background layers (13, 13 and 14 levels) can change; measured for ten 2007-9-10 levels (396 to
-  88,497 pixels). Their sizes, origins, alpha and opaque counts cannot change. The fill color is not drawn (Open).
+  88,497 pixels). Their sizes, origins, alpha and opaque counts cannot change. The fill color is not drawn (next
+  bullet).
   Bucket B: OblivionMobileDrawOrderRetailTests.
+- **What the game shows where no tile draws, and what a level picture leaves out** (no code change; Read 2026-11-13 in
+  the English and China 2007-9-10 listings by a reader and an adversarial second reader, in the China 2007-9-20
+  listing by the first reader only; the counts are Measured by point probes and a census over the staged builds).
+  Before any tile, the game fills its off-screen image with ONE color: a static field of the level class (English
+  `b.c`, 2007-9-20 `e.c`, 2007-9-10 `d.c`), 0 from the class initializer and written only by script opcode 64
+  (SETCOLOR, a 24-bit value). No map load resets it, so a level whose scripts set no color shows the color the
+  script before it left. The English scripts set it 18 times: 0, 0x3685B7 (l01_1 right after its LOADMAP; l04_4),
+  0xF0F0F0 (l03_3 after its LOADMAP; l06_6, l06_6a, l06_6b), 0x8ACEF2 (l06_6a, l06_6b) and 0x103C50 (l08_8); the
+  2007-9-10 scripts hold the same 18 uses; no script of l11, l12, l13, l14 or end sets one. BMT leaves those pixels
+  transparent: a hole in a level (cells without a tile, l09_1 and l12_1), the hairline seams between some edge
+  tiles (l10_1, l02_1: 15 to 29 pixels where both tiles' art is transparent) and the space around a level are
+  alpha 0 in an export and one solid color in the game. Which color a level shows needs the label flow of its
+  scripts (Open). At a stored cell the two draw the same: only id 0 is skipped, the first definition of an id wins,
+  a level tile always draws its first frame, a cut frame lands at the cell point plus its offsets, clipped to its own
+  box and mirrored in place, and nothing is clipped to the map. Measured for the three builds: no stored cell holds
+  an id its atlas lacks (the game would fault there, BMT would leave a hole), and no level sprite has several frames
+  or a mirrored frame. ⚠ A whole-image entry (an image block without sprites) is drawn by the game as the whole PNG
+  at the PNG's own size, unclipped and unmirrored; BMT cuts the block's own rectangle and draws nothing when the
+  block has no size. Equal for /c9.png (id 210: the block is the whole 16 x 37 PNG); different for the 2007-9-10
+  /b.png (id 99, 62 x 17, a block without a size), which no stored cell and no SETTILE places. A picture of the
+  stored map leaves out what the game adds while it runs: cells that scripts write (SETTILE: 121 uses in the
+  English scripts, 120 in 2007-9-10, on any tile layer; pickups), the actors, the interface frame (level tile 200 at
+  the screen's corner) and the effects of /oh_magic.cml.
 
 ## Oblivion mobile: the China builds
 
