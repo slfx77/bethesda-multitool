@@ -1,3 +1,4 @@
+using System.Globalization;
 using BethesdaMultitool.Core.WorldData.Detail;
 using Slfx77.Multitool.Core.Settings;
 using Xunit;
@@ -9,23 +10,44 @@ namespace BethesdaMultitool.Tests.Core.WorldData.Detail;
 ///     <c>workflows.json</c>, read back through a second, independent <see cref="WorkflowSettingsStore" />. The key name
 ///     and the stored value are written here as literals: they are persisted forever, so a rename must fail a test.
 ///     Step P2 (design PERF-PRESETS 2 and 8): the preset key, rows encoded against the active preset, the preset pick
-///     that writes every key and the row save that writes only the keys that changed.
+///     that writes every key and the row save that writes only the keys that changed. Step P3a (design PERF-P3A 4.7, 6
+///     and 7.1): the three View keys after the Merged models key, their words and numbers (T28), P2's files (T29) and
+///     the values a save refuses (T30c).
 /// </summary>
 public sealed class ViewerDetailSettingsStoreTests : IDisposable
 {
     private const string MergedModelsKey = "Viewer.Detail.MergedModels";
     private const string PresetKey = "Viewer.Detail.Preset";
+    private const string DrawDistanceKey = "Viewer.Detail.DrawDistance";
+    private const string LodDistanceKey = "Viewer.Detail.LodDistance";
+    private const string CellLodsKey = "Viewer.Detail.CellLods";
     private const string ForeignKey = "Browser.Assets.Images.ViewMode";
 
-    /// <summary>A later build's table (T7): Performance turns Merged models off.</summary>
+    /// <summary>
+    ///     A later build's table (T7): Performance turns Merged models off. Its View columns are the production table's
+    ///     (design PERF-P3A 7.2): it models a later build that changes Merged models only.
+    /// </summary>
     private static readonly ViewerDetailPresetTable LaterTable = new()
     {
         MergedModels = (Faithful: true, Performance: false, Quality: false),
-        MergedModelsGameRead = true
+        MergedModelsGameRead = true,
+        DrawDistance = (Faithful: DetailValue.Best, Performance: DetailValue.Low, Quality: DetailValue.Best),
+        LodDistance = (Faithful: DetailValue.Game, Performance: DetailValue.Game, Quality: DetailValue.Never),
+        CellLods = (Faithful: true, Performance: true, Quality: false)
     };
 
     /// <summary>The mechanism tests' table (<see cref="ViewerDetailPresetsTests.TestTable" />): never the owner's values.</summary>
     private static readonly ViewerDetailPresetTable TestTable = ViewerDetailPresetsTests.TestTable;
+
+    private static readonly string[] _drawDistanceChangedRows = ["DrawDistance"];
+    private static readonly string[] _lodDistanceChangedRows = ["LodDistance"];
+    private static readonly string[] _cellLodsChangedRows = ["CellLods"];
+    private static readonly string[] _mergedModelsChangedRows = ["MergedModels"];
+    private static readonly string[] _outOfRangeWarnings =
+    [
+        "[Performance] Viewer.Detail.DrawDistance = '1000' is outside 4 to 200 cells; 200 applies",
+        "[Performance] Viewer.Detail.LodDistance = '2' is outside 4 to 200 cells; 4 applies"
+    ];
 
     private readonly string _directory =
         Path.Combine(Path.GetTempPath(), "bmt-viewer-detail-" + Guid.NewGuid().ToString("N"));
@@ -334,7 +356,11 @@ public sealed class ViewerDetailSettingsStoreTests : IDisposable
         Assert.False(withStaleRow.MergedModels);
         Assert.Empty(ViewerDetailPresets.ChangedRows(withStaleRow, LaterTable));
         Assert.Equal(
-            new[] { Entry(PresetKey, "performance"), Entry(MergedModelsKey, null) },
+            new[]
+            {
+                Entry(PresetKey, "performance"), Entry(MergedModelsKey, null), Entry(DrawDistanceKey, null),
+                Entry(LodDistanceKey, null), Entry(CellLodsKey, null)
+            },
             ViewerDetailSettingsStore.Encode(withStaleRow, LaterTable));
         Assert.Empty(_warnings);
     }
@@ -349,16 +375,32 @@ public sealed class ViewerDetailSettingsStoreTests : IDisposable
     public void Encode_IsAgainstTheActivePreset()
     {
         Assert.Equal(
-            new[] { Entry(PresetKey, "quality"), Entry(MergedModelsKey, null) },
+            new[]
+            {
+                Entry(PresetKey, "quality"), Entry(MergedModelsKey, null), Entry(DrawDistanceKey, null),
+                Entry(LodDistanceKey, null), Entry(CellLodsKey, null)
+            },
             ViewerDetailSettingsStore.Encode(Preset(DetailPreset.Quality), TestTable));
         Assert.Equal(
-            new[] { Entry(PresetKey, "quality"), Entry(MergedModelsKey, "on") },
+            new[]
+            {
+                Entry(PresetKey, "quality"), Entry(MergedModelsKey, "on"), Entry(DrawDistanceKey, null),
+                Entry(LodDistanceKey, null), Entry(CellLodsKey, null)
+            },
             ViewerDetailSettingsStore.Encode(Preset(DetailPreset.Quality) with { MergedModels = true }, TestTable));
         Assert.Equal(
-            new[] { Entry(PresetKey, null), Entry(MergedModelsKey, "off") },
+            new[]
+            {
+                Entry(PresetKey, null), Entry(MergedModelsKey, "off"), Entry(DrawDistanceKey, null),
+                Entry(LodDistanceKey, null), Entry(CellLodsKey, null)
+            },
             ViewerDetailSettingsStore.Encode(Preset(DetailPreset.Faithful) with { MergedModels = false }, TestTable));
         Assert.Equal(
-            new[] { Entry(PresetKey, "performance"), Entry(MergedModelsKey, null) },
+            new[]
+            {
+                Entry(PresetKey, "performance"), Entry(MergedModelsKey, null), Entry(DrawDistanceKey, null),
+                Entry(LodDistanceKey, null), Entry(CellLodsKey, null)
+            },
             ViewerDetailSettingsStore.Encode(Preset(DetailPreset.Performance), TestTable));
     }
 
@@ -542,7 +584,9 @@ public sealed class ViewerDetailSettingsStoreTests : IDisposable
     ///     defaults then removes every key. Catches a row save that never writes or removes the preset key (a loop over
     ///     the row keys only, or an encoding against the stored preset): the file would hold no "quality" and read back
     ///     as Faithful, and the revert would leave "quality". The row key's own bytes are T8's subject; they are not
-    ///     asserted here, so the owner's Quality value can change without touching this test.
+    ///     asserted here, so the owner's Quality value can change without touching this test. Step P3a (design PERF-P3A
+    ///     7.2): the saved record is Quality's own settings with Merged models changed, so its View rows equal
+    ///     Quality's and no View key is written. Catches a View key written for a value equal to the preset's.
     /// </summary>
     [Fact]
     public async Task RowSave_UnderAnotherPreset_WritesThePresetKey()
@@ -551,10 +595,11 @@ public sealed class ViewerDetailSettingsStoreTests : IDisposable
         await store.LoadAsync();
 
         Assert.True(await store.SaveAsync(
-            new ViewerDetailSettings { Preset = DetailPreset.Quality, MergedModels = true }));
+            ViewerDetailPresets.Settings(DetailPreset.Quality) with { MergedModels = true }));
         Assert.Equal("quality", RawValues()[PresetKey]);
+        Assert.DoesNotContain(RawValues().Keys, static key => key is DrawDistanceKey or LodDistanceKey or CellLodsKey);
         Assert.Equal(
-            new ViewerDetailSettings { Preset = DetailPreset.Quality, MergedModels = true },
+            ViewerDetailPresets.Settings(DetailPreset.Quality) with { MergedModels = true },
             await CreateStore().LoadAsync());
 
         Assert.True(await store.SaveAsync(new ViewerDetailSettings()));
@@ -573,7 +618,11 @@ public sealed class ViewerDetailSettingsStoreTests : IDisposable
         var table = new ViewerDetailPresetTable
         {
             MergedModels = (Faithful: true, Performance: true, Quality: false),
-            MergedModelsGameRead = true
+            MergedModelsGameRead = true,
+            DrawDistance =
+                (Faithful: DetailValue.Of(30f), Performance: DetailValue.Of(10f), Quality: DetailValue.Of(50f)),
+            LodDistance = (Faithful: DetailValue.Of(8f), Performance: DetailValue.Never, Quality: DetailValue.Of(12f)),
+            CellLods = (Faithful: false, Performance: true, Quality: false)
         };
         var parsed = ViewerDetailSettingsStore.Parse(
             new Dictionary<string, string>(StringComparer.Ordinal)
@@ -620,7 +669,7 @@ public sealed class ViewerDetailSettingsStoreTests : IDisposable
         var values = RawValues();
         Assert.Equal("quality", values[PresetKey]);
         Assert.Equal("off", values[MergedModelsKey]);
-        var expected = new ViewerDetailSettings { Preset = DetailPreset.Quality, MergedModels = false };
+        var expected = ViewerDetailPresets.Settings(DetailPreset.Quality) with { MergedModels = false };
         Assert.Equal(expected, store.Current);
         Assert.Equal(expected, Assert.Single(restored));
         var warning = Assert.Single(_warnings);
@@ -631,7 +680,7 @@ public sealed class ViewerDetailSettingsStoreTests : IDisposable
         Assert.True(await store.SaveAsync(store.Current with { MergedModels = true }));
         Assert.Equal("quality", RawValues()[PresetKey]);
         Assert.Equal(
-            new ViewerDetailSettings { Preset = DetailPreset.Quality, MergedModels = true },
+            ViewerDetailPresets.Settings(DetailPreset.Quality) with { MergedModels = true },
             await CreateStore().LoadAsync());
     }
 
@@ -668,6 +717,384 @@ public sealed class ViewerDetailSettingsStoreTests : IDisposable
         Assert.Single(_warnings);
     }
 
+    /// <summary>
+    ///     T28 (design PERF-P3A 4.7): a Draw distance number is read as cells, silently, and is a changed row under
+    ///     Faithful. Catches a reader that knows only the words, and a number read as game units.
+    /// </summary>
+    [Fact]
+    public void DrawDistanceNumber_IsReadAsCells()
+    {
+        var parsed = ParseStored((DrawDistanceKey, "40"));
+
+        Assert.Equal(DetailValue.Of(40f), parsed.DrawDistance);
+        Assert.Equal(_drawDistanceChangedRows, ViewerDetailPresets.ChangedRows(parsed));
+        Assert.Empty(_warnings);
+    }
+
+    /// <summary>
+    ///     T28: numbers are read and written in the invariant culture whatever the current culture: under de-DE "22.5"
+    ///     reads as 22.5 cells and is written back as "22.5". Catches the current culture in the parse (de-DE reads the
+    ///     point as a group separator, which AllowDecimalPoint refuses, so the default would apply with a warning) or
+    ///     in the format ("22,5").
+    /// </summary>
+    [Fact]
+    public void Numbers_AreInvariantUnderACommaDecimalCulture()
+    {
+        var previous = CultureInfo.CurrentCulture;
+        CultureInfo.CurrentCulture = new CultureInfo("de-DE");
+        try
+        {
+            var parsed = ParseStored((DrawDistanceKey, "22.5"));
+
+            Assert.Equal(DetailValue.Of(22.5f), parsed.DrawDistance);
+            Assert.Equal(Entry(DrawDistanceKey, "22.5"), ViewerDetailSettingsStore.Encode(parsed)[2]);
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = previous;
+        }
+
+        Assert.Empty(_warnings);
+    }
+
+    /// <summary>
+    ///     T28: a word Draw distance does not take ("never", LOD distance's) reads as the preset's value, Best, with
+    ///     exactly the design's warning. Catches a word read for the wrong row and a changed warning text.
+    /// </summary>
+    [Fact]
+    public void DrawDistanceNever_GivesTheDefaultWithTheDesignsWarning()
+    {
+        Assert.Equal(DetailValue.Best, ParseStored((DrawDistanceKey, "never")).DrawDistance);
+        Assert.Equal(
+            "[Performance] Viewer.Detail.DrawDistance = 'never' is not 'low', 'best' or a number of cells from 4 to " +
+            "200; the default 'best' applies",
+            Assert.Single(_warnings));
+    }
+
+    /// <summary>
+    ///     T28: text that is not exactly a word or a plain number reads as the preset's value, Best, with one warning
+    ///     quoting it: another case, a leading space, an exponent, a sign, letters, a preset word Draw distance has no
+    ///     value for (medium), NaN and an infinity, white space before or after digits, and a group separator.
+    ///     Catches words compared ignoring case or trimmed (a second rule in one store), an exponent or a sign accepted
+    ///     (1e3 read as 200 cells, -5 as 4), NaN or an infinity stored, a number style with AllowLeadingWhite or
+    ///     AllowTrailingWhite (' 40' and '40 ' read silently as 40 cells: numbers trimmed), and one with
+    ///     AllowThousands ('1,000' read as 1000 and clamped to 200 with the 'outside' warning instead of this one).
+    /// </summary>
+    /// <param name="stored">The stored text.</param>
+    [Theory]
+    [InlineData("Best")]
+    [InlineData(" best")]
+    [InlineData("1e3")]
+    [InlineData("-5")]
+    [InlineData("abc")]
+    [InlineData("medium")]
+    [InlineData("NaN")]
+    [InlineData("Infinity")]
+    [InlineData(" 40")]
+    [InlineData("40 ")]
+    [InlineData("1,000")]
+    public void DrawDistanceText_ThatIsNotAWordOrANumber_GivesTheDefault(string stored)
+    {
+        Assert.Equal(DetailValue.Best, ParseStored((DrawDistanceKey, stored)).DrawDistance);
+        Assert.Equal(
+            "[Performance] Viewer.Detail.DrawDistance = '" + stored + "' is not 'low', 'best' or a number of cells " +
+            "from 4 to 200; the default 'best' applies",
+            Assert.Single(_warnings));
+    }
+
+    /// <summary>
+    ///     T28: a number outside 4 to 200 cells is put to the nearer end with one warning (1000 gives 200, a LOD
+    ///     distance of 2 gives 4), and the number is rounded to two decimals BEFORE the range is checked, so 200.004 is
+    ///     200 with no warning. Catches a clamp before the rounding (200.004 would warn), an out-of-range number taken
+    ///     as given, and an out-of-range number read as the default.
+    /// </summary>
+    [Fact]
+    public void NumbersOutsideTheRange_AreClampedWithOneWarning()
+    {
+        Assert.Equal(DetailValue.Of(200f), ParseStored((DrawDistanceKey, "1000")).DrawDistance);
+        Assert.Equal(DetailValue.Of(4f), ParseStored((LodDistanceKey, "2")).LodDistance);
+        Assert.Equal(DetailValue.Of(200f), ParseStored((DrawDistanceKey, "200.004")).DrawDistance);
+
+        Assert.Equal(
+            _outOfRangeWarnings,
+            _warnings);
+    }
+
+    /// <summary>
+    ///     T28: a word LOD distance does not take ("best", Draw distance's) reads as the preset's value, Game, with the
+    ///     design's warning naming LOD distance's words. Catches one word list for both rows.
+    /// </summary>
+    [Fact]
+    public void LodDistanceBest_GivesTheDefaultWithTheDesignsWarning()
+    {
+        Assert.Equal(DetailValue.Game, ParseStored((LodDistanceKey, "best")).LodDistance);
+        Assert.Equal(
+            "[Performance] Viewer.Detail.LodDistance = 'best' is not 'game', 'never' or a number of cells from 4 to " +
+            "200; the default 'game' applies",
+            Assert.Single(_warnings));
+    }
+
+    /// <summary>
+    ///     T28: a word is read whichever is the preset's value. Under Quality, "never" is Quality's own value (no
+    ///     changed row, and the encoding removes the key) and "game" is a changed row. Catches a word read only when it
+    ///     differs from the default, and a key written for a value equal to the preset's.
+    /// </summary>
+    [Fact]
+    public void Words_AreReadWhicheverIsThePresetsValue()
+    {
+        var never = ParseStored((PresetKey, "quality"), (LodDistanceKey, "never"));
+        Assert.Equal(DetailValue.Never, never.LodDistance);
+        Assert.Empty(ViewerDetailPresets.ChangedRows(never));
+        Assert.Equal(
+            new[]
+            {
+                Entry(PresetKey, "quality"), Entry(MergedModelsKey, null), Entry(DrawDistanceKey, null),
+                Entry(LodDistanceKey, null), Entry(CellLodsKey, null)
+            },
+            ViewerDetailSettingsStore.Encode(never));
+
+        var game = ParseStored((PresetKey, "quality"), (LodDistanceKey, "game"));
+        Assert.Equal(DetailValue.Game, game.LodDistance);
+        Assert.Equal(_lodDistanceChangedRows, ViewerDetailPresets.ChangedRows(game));
+        Assert.Equal(Entry(LodDistanceKey, "game"), ViewerDetailSettingsStore.Encode(game)[3]);
+        Assert.Empty(_warnings);
+    }
+
+    /// <summary>
+    ///     T28 (review V-2): the Draw distance words are read as their own values. Under Faithful "low" is Low, a
+    ///     changed row written back "low"; under Performance "best" is Best, a changed row written back "best", and
+    ///     "low" is Performance's own value (no changed row, the key removed). Catches the two words swapped when read
+    ///     (a Low saved under Faithful would read back as Faithful's Best and silently stop being a changed row).
+    /// </summary>
+    [Fact]
+    public void DrawDistanceWords_AreReadAsTheirOwnValues()
+    {
+        var low = ParseStored((DrawDistanceKey, "low"));
+        Assert.Equal(DetailValue.Low, low.DrawDistance);
+        Assert.Equal(_drawDistanceChangedRows, ViewerDetailPresets.ChangedRows(low));
+        Assert.Equal(Entry(DrawDistanceKey, "low"), ViewerDetailSettingsStore.Encode(low)[2]);
+
+        var best = ParseStored((PresetKey, "performance"), (DrawDistanceKey, "best"));
+        Assert.Equal(DetailValue.Best, best.DrawDistance);
+        Assert.Equal(_drawDistanceChangedRows, ViewerDetailPresets.ChangedRows(best));
+        Assert.Equal(Entry(DrawDistanceKey, "best"), ViewerDetailSettingsStore.Encode(best)[2]);
+
+        var performanceLow = ParseStored((PresetKey, "performance"), (DrawDistanceKey, "low"));
+        Assert.Equal(DetailValue.Low, performanceLow.DrawDistance);
+        Assert.Empty(ViewerDetailPresets.ChangedRows(performanceLow));
+        Assert.Equal(Entry(DrawDistanceKey, null), ViewerDetailSettingsStore.Encode(performanceLow)[2]);
+        Assert.Empty(_warnings);
+    }
+
+    /// <summary>
+    ///     T28: Cell LODs is P2's toggle: "off" under Faithful is a changed row written back as "off"; "maybe" reads as
+    ///     the preset's on with P2's toggle warning. Catches a second toggle codec with other words.
+    /// </summary>
+    [Fact]
+    public void CellLods_IsAToggle()
+    {
+        var off = ParseStored((CellLodsKey, "off"));
+        Assert.False(off.CellLods);
+        Assert.Equal(_cellLodsChangedRows, ViewerDetailPresets.ChangedRows(off));
+        Assert.Equal(Entry(CellLodsKey, "off"), ViewerDetailSettingsStore.Encode(off)[4]);
+        Assert.Empty(_warnings);
+
+        Assert.True(ParseStored((CellLodsKey, "maybe")).CellLods);
+        Assert.Equal(
+            "[Performance] Viewer.Detail.CellLods = 'maybe' is not 'on' or 'off'; the default 'on' applies",
+            Assert.Single(_warnings));
+    }
+
+    /// <summary>
+    ///     T28: three bad values in one file give three warnings in key order (Draw distance, LOD distance, Cell LODs),
+    ///     whatever order the snapshot holds them in. Catches a parse that stops at the first bad value, and warnings
+    ///     in the snapshot's order.
+    /// </summary>
+    [Fact]
+    public void ThreeBadValues_GiveThreeWarningsInKeyOrder()
+    {
+        var parsed = ParseStored((CellLodsKey, "maybe"), (LodDistanceKey, "best"), (DrawDistanceKey, "never"));
+
+        Assert.Equal(ViewerDetailPresets.Settings(DetailPreset.Faithful), parsed);
+        Assert.Equal(
+            new[]
+            {
+                "[Performance] Viewer.Detail.DrawDistance = 'never' is not 'low', 'best' or a number of cells from 4 " +
+                "to 200; the default 'best' applies",
+                "[Performance] Viewer.Detail.LodDistance = 'best' is not 'game', 'never' or a number of cells from 4 " +
+                "to 200; the default 'game' applies",
+                "[Performance] Viewer.Detail.CellLods = 'maybe' is not 'on' or 'off'; the default 'on' applies"
+            },
+            _warnings);
+    }
+
+    /// <summary>
+    ///     T28 (design PERF-P3A 6.1): the production table's Quality encodes as the preset key alone, the three View
+    ///     keys after Merged models and all null; a LOD distance of 24 cells under Faithful is written "24" and nothing
+    ///     else. Catches a View key written for Quality's own values (Never, off), the new keys placed before Merged
+    ///     models (a write that fails at Merged models would then have written them), and a number written with
+    ///     decimals ("24.00").
+    /// </summary>
+    [Fact]
+    public void Encode_WritesTheViewKeysAfterMergedModels()
+    {
+        Assert.Equal(
+            new[]
+            {
+                Entry(PresetKey, "quality"), Entry(MergedModelsKey, null), Entry(DrawDistanceKey, null),
+                Entry(LodDistanceKey, null), Entry(CellLodsKey, null)
+            },
+            ViewerDetailSettingsStore.Encode(ViewerDetailPresets.Settings(DetailPreset.Quality)));
+        Assert.Equal(
+            new[]
+            {
+                Entry(PresetKey, null), Entry(MergedModelsKey, null), Entry(DrawDistanceKey, null),
+                Entry(LodDistanceKey, "24"), Entry(CellLodsKey, null)
+            },
+            ViewerDetailSettingsStore.Encode(
+                ViewerDetailPresets.Settings(DetailPreset.Faithful) with { LodDistance = DetailValue.Of(24f) }));
+    }
+
+    /// <summary>
+    ///     T28: a number round-trips through a real store as two decimals: saving 39.0625 cells writes "39.06", the
+    ///     only key of ours in the file, and a new store reads 39.06 cells back with no warning. Catches a number
+    ///     written with more decimals than the record holds (the read-back would be a changed row against the saved
+    ///     one).
+    /// </summary>
+    [Fact]
+    public async Task DrawDistanceNumber_RoundTripsWithTwoDecimals()
+    {
+        var store = CreateStore();
+        Assert.True(await store.SaveAsync(
+            ViewerDetailPresets.Settings(DetailPreset.Faithful) with { DrawDistance = DetailValue.Of(39.0625f) }));
+
+        var (key, value) = Assert.Single(RawValues());
+        Assert.Equal(DrawDistanceKey, key);
+        Assert.Equal("39.06", value);
+        Assert.Equal(DetailValue.Of(39.06f), (await CreateStore().LoadAsync()).DrawDistance);
+        Assert.Empty(_warnings);
+    }
+
+    /// <summary>
+    ///     Reviews C1-2 and V-1, a preset pick over hand-written View keys (design PERF-P3A 6.2): a valid Draw distance
+    ///     "40.0", a LOD distance "1000" (read as 200 cells with the design's warning) and Cell LODs "off"; picking
+    ///     Quality leaves only the preset key "quality". Catches View entries written only when not null (the pick
+    ///     would leave the three keys in the file, and a later load would read Draw distance 40 as a changed row) and
+    ///     an every-key loop limited to the P2 keys.
+    /// </summary>
+    [Fact]
+    public async Task SelectPreset_RemovesHandWrittenViewKeys()
+    {
+        var file = new WorkflowSettingsStore(StoragePath);
+        file.Set(DrawDistanceKey, "40.0");
+        file.Set(LodDistanceKey, "1000");
+        file.Set(CellLodsKey, "off");
+        var store = CreateStore();
+        await store.LoadAsync();
+        Assert.Equal(
+            "[Performance] Viewer.Detail.LodDistance = '1000' is outside 4 to 200 cells; 200 applies",
+            Assert.Single(_warnings));
+
+        Assert.True(await store.SelectPresetAsync(DetailPreset.Quality));
+        var (key, value) = Assert.Single(RawValues());
+        Assert.Equal(PresetKey, key);
+        Assert.Equal("quality", value);
+    }
+
+    /// <summary>
+    ///     Reviews C1-2 and V-1, the first save after a failed read-back (design PERF-P3A 6.2): the file holds Draw
+    ///     distance "40.0", read silently as 40 cells; a row save fails at Merged models and the read-back finds a file
+    ///     that is not valid JSON, so Current stays the loaded record and the next save writes every key. That save
+    ///     writes Draw distance from the record in the store's own form, "40", beside Merged models "off". Catches an
+    ///     every-key loop limited to the P2 keys (Draw distance would not be written), a failed read-back that does not
+    ///     make the next save write every key (the same), and a save that writes the stored text back ("40.0").
+    /// </summary>
+    [Fact]
+    public async Task FailedReadBack_NextSaveWritesAValidViewValueInTheStoresForm()
+    {
+        new WorkflowSettingsStore(StoragePath).Set(DrawDistanceKey, "40.0");
+        var file = new WorkflowSettingsStore(StoragePath);
+        var failMergedModels = true;
+        var store = new ViewerDetailSettingsStore(file, _warnings.Add, (key, value) =>
+        {
+            if (failMergedModels && key == MergedModelsKey)
+            {
+                // The read-back after this failure finds a file that is not valid JSON.
+                File.WriteAllText(StoragePath, "{ not json");
+                throw new IOException("row key refused");
+            }
+
+            file.Set(key, value);
+        });
+        Assert.Equal(DetailValue.Of(40f), (await store.LoadAsync()).DrawDistance);
+        Assert.Empty(_warnings);
+
+        Assert.False(await store.SaveAsync(store.Current with { MergedModels = false }));
+        Assert.Equal(DetailValue.Of(40f), store.Current.DrawDistance);
+        Assert.True(store.Current.MergedModels);
+        Assert.EndsWith(", so the next save writes every key", Assert.Single(_warnings), StringComparison.Ordinal);
+
+        File.Delete(StoragePath);
+        failMergedModels = false;
+        Assert.True(await store.SaveAsync(store.Current with { MergedModels = false }));
+        var values = RawValues();
+        Assert.Equal(2, values.Count);
+        Assert.Equal("off", values[MergedModelsKey]);
+        Assert.Equal("40", values[DrawDistanceKey]);
+        Assert.Single(_warnings);
+    }
+
+    /// <summary>
+    ///     T29 (design PERF-P3A 6.2): a file P2 wrote reads as before plus the preset's View values, with no warning.
+    ///     Merged models "off" alone is Faithful (Best, Game, on) with only MergedModels changed; the Performance
+    ///     preset alone is Performance's own values (Low, Game, on) with no row changed. Catches a View row that reads
+    ///     as Unset or as Faithful's value under another preset when its key is absent.
+    /// </summary>
+    [Fact]
+    public void P2Files_ReadTheSame()
+    {
+        var p2 = ParseStored((MergedModelsKey, "off"));
+        Assert.Equal(DetailValue.Best, p2.DrawDistance);
+        Assert.Equal(DetailValue.Game, p2.LodDistance);
+        Assert.True(p2.CellLods);
+        Assert.Equal(_mergedModelsChangedRows, ViewerDetailPresets.ChangedRows(p2));
+
+        var performance = ParseStored((PresetKey, "performance"));
+        Assert.Equal(DetailValue.Low, performance.DrawDistance);
+        Assert.Equal(DetailValue.Game, performance.LodDistance);
+        Assert.True(performance.CellLods);
+        Assert.Empty(ViewerDetailPresets.ChangedRows(performance));
+        Assert.Empty(_warnings);
+    }
+
+    /// <summary>
+    ///     T30c (design PERF-P3A 4.7): a save of a distance value its row does not take (Draw distance Unset, LOD
+    ///     distance Low) throws an ArgumentException synchronously, naming the settings, before anything is queued: the
+    ///     file is not created and Current keeps its value. Encode refuses an Unset Draw distance too. Catches an Unset
+    ///     value written as a word or read as Low, and a refusal that happens inside the write chain (the save would
+    ///     return a faulted task after Current had changed).
+    /// </summary>
+    [Fact]
+    public async Task DistanceValuesTheRowDoesNotTake_AreRefusedBeforeAnyWrite()
+    {
+        var store = CreateStore();
+        await store.LoadAsync();
+
+        var unset = Assert.Throws<ArgumentException>(() =>
+        {
+            _ = store.SaveAsync(new ViewerDetailSettings { DrawDistance = default });
+        });
+        Assert.Equal("settings", unset.ParamName);
+        Assert.Throws<ArgumentException>(() =>
+        {
+            _ = store.SaveAsync(new ViewerDetailSettings { LodDistance = DetailValue.Low });
+        });
+        Assert.Equal(new ViewerDetailSettings(), store.Current);
+        Assert.False(File.Exists(StoragePath));
+        Assert.Throws<ArgumentException>(() =>
+            ViewerDetailSettingsStore.Encode(new ViewerDetailSettings { DrawDistance = default }));
+    }
+
     private static KeyValuePair<string, string?> Entry(string key, string? value)
     {
         return new KeyValuePair<string, string?>(key, value);
@@ -677,6 +1104,21 @@ public sealed class ViewerDetailSettingsStoreTests : IDisposable
     private static ViewerDetailSettings Preset(DetailPreset preset)
     {
         return ViewerDetailPresets.Settings(preset, TestTable);
+    }
+
+    /// <summary>
+    ///     A snapshot holding exactly <paramref name="entries" />, parsed with the production table (the two-argument
+    ///     Parse, as the app and <c>render world --detail saved</c> read the file); warnings go to the test's list.
+    /// </summary>
+    private ViewerDetailSettings ParseStored(params (string Key, string Value)[] entries)
+    {
+        var values = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var (key, value) in entries)
+        {
+            values[key] = value;
+        }
+
+        return ViewerDetailSettingsStore.Parse(values, _warnings.Add);
     }
 
     private DetailPreset ParsePreset(string stored)

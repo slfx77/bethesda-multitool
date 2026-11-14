@@ -193,8 +193,12 @@ public sealed class MobileMapPngExportTests : IMapShapeSource, IMapMarkerSource,
     public void EvenHiddenStreamedSourcesAreRejectedBeforeDestinationPublication(string kind)
     {
         var layer = new MapLayer("streamed", "", [], [], false)
-        { ShapeSource = kind == "shapes" ? this : null, MarkerSource = kind == "markers" ? this : null,
-            TileSource = kind == "tiles" ? this : null, ViewRasterSource = kind == "view" ? this : null };
+        {
+            ShapeSource = kind == "shapes" ? this : null,
+            MarkerSource = kind == "markers" ? this : null,
+            TileSource = kind == "tiles" ? this : null,
+            ViewRasterSource = kind == "view" ? this : null
+        };
         var directory = Directory.CreateTempSubdirectory("bmt-map-png-");
         try
         {

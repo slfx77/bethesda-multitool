@@ -23,24 +23,37 @@ public sealed class ViewerDetailPresetsTests
 {
     /// <summary>
     ///     The owner's preset table as shown on the review page on November 12 (design PERF-PRESETS 3), written by hand:
-    ///     Merged models On under Faithful and Performance, Off under Quality, its game value read. Change it here and in
-    ///     <c>ViewerDetailPresetTable.Current</c>, nowhere else.
+    ///     Merged models On under Faithful and Performance, Off under Quality, its game value read. The View rows are
+    ///     the owner's answer of November 13 (design PERF-P3A 5.1): Draw distance Best, Low, Best; LOD distance Game,
+    ///     Game, Never; Cell LODs On, On, Off. Change it here and in <c>ViewerDetailPresetTable.Current</c>, nowhere
+    ///     else.
     /// </summary>
     internal static readonly ViewerDetailPresetTable OwnerTable = new()
     {
         MergedModels = (Faithful: true, Performance: true, Quality: false),
-        MergedModelsGameRead = true
+        MergedModelsGameRead = true,
+        DrawDistance = (Faithful: DetailValue.Best, Performance: DetailValue.Low, Quality: DetailValue.Best),
+        LodDistance = (Faithful: DetailValue.Game, Performance: DetailValue.Game, Quality: DetailValue.Never),
+        CellLods = (Faithful: true, Performance: true, Quality: false)
     };
 
     /// <summary>
     ///     The mechanism tests' own table. Its values never follow the owner's: Faithful on (P1's value), Performance
-    ///     on, Quality off, game value read, so Quality differs from Faithful and Performance does not.
+    ///     on, Quality off, game value read, so Quality differs from Faithful and Performance does not. Its View
+    ///     columns differ from the owner's; its Merged models column equals it (design PERF-P3A 7.2): Draw distance 30,
+    ///     10 and 50 cells, LOD distance 8 cells, Never and 12 cells, Cell LODs off, on, off.
     /// </summary>
     internal static readonly ViewerDetailPresetTable TestTable = new()
     {
         MergedModels = (Faithful: true, Performance: true, Quality: false),
-        MergedModelsGameRead = true
+        MergedModelsGameRead = true,
+        DrawDistance = (Faithful: DetailValue.Of(30f), Performance: DetailValue.Of(10f), Quality: DetailValue.Of(50f)),
+        LodDistance = (Faithful: DetailValue.Of(8f), Performance: DetailValue.Never, Quality: DetailValue.Of(12f)),
+        CellLods = (Faithful: false, Performance: true, Quality: false)
     };
+
+    private static readonly string[] _allChangedRows = ["MergedModels", "DrawDistance", "LodDistance", "CellLods"];
+    private static readonly string[] _lodDistanceChangedRows = ["LodDistance"];
 
     private static readonly Func<string, string?> NoEnvironment = static _ => null;
 
@@ -49,6 +62,11 @@ public sealed class ViewerDetailPresetsTests
     ///     their own column of it. A Pick that swaps two columns is caught with a table whose Performance and Quality
     ///     differ (<see cref="TestTable" />), whatever the owner's values. Catches any silent change of a preset's
     ///     contents and a GameRead turned false.
+    ///     T20 (design PERF-P3A 7.1): the three View rows too. Each preset's settings carry their own column of Draw
+    ///     distance, LOD distance and Cell LODs, every distance value of the production table is one its row takes,
+    ///     and the Draw distance column of <see cref="TestTable" /> (30, 10 and 50 cells) is picked per preset.
+    ///     Catches Quality's LOD distance written Game, Quality's Cell LODs on, a Pick that swaps two View columns, and
+    ///     a table value the store or the resolver would refuse.
     /// </summary>
     [Fact]
     public void Table_IsPinnedLiterally()
@@ -65,6 +83,71 @@ public sealed class ViewerDetailPresetsTests
 
         Assert.True(ViewerDetailPresets.Settings(DetailPreset.Performance, TestTable).MergedModels);
         Assert.False(ViewerDetailPresets.Settings(DetailPreset.Quality, TestTable).MergedModels);
+
+        // T20: the View rows of the production table, one column per preset.
+        Assert.Equal(OwnerTable.DrawDistance, table.DrawDistance);
+        Assert.Equal(OwnerTable.LodDistance, table.LodDistance);
+        Assert.Equal(OwnerTable.CellLods, table.CellLods);
+        var faithful = ViewerDetailPresets.Settings(DetailPreset.Faithful);
+        var performance = ViewerDetailPresets.Settings(DetailPreset.Performance);
+        var quality = ViewerDetailPresets.Settings(DetailPreset.Quality);
+        Assert.Equal(OwnerTable.DrawDistance.Faithful, faithful.DrawDistance);
+        Assert.Equal(OwnerTable.DrawDistance.Performance, performance.DrawDistance);
+        Assert.Equal(OwnerTable.DrawDistance.Quality, quality.DrawDistance);
+        Assert.Equal(OwnerTable.LodDistance.Faithful, faithful.LodDistance);
+        Assert.Equal(OwnerTable.LodDistance.Performance, performance.LodDistance);
+        Assert.Equal(OwnerTable.LodDistance.Quality, quality.LodDistance);
+        Assert.Equal(OwnerTable.CellLods.Faithful, faithful.CellLods);
+        Assert.Equal(OwnerTable.CellLods.Performance, performance.CellLods);
+        Assert.Equal(OwnerTable.CellLods.Quality, quality.CellLods);
+
+        var (drawFaithful, drawPerformance, drawQuality) = table.DrawDistance;
+        foreach (var value in new[] { drawFaithful, drawPerformance, drawQuality })
+        {
+            Assert.True(DetailRowSpec.DrawDistance.Accepts(value), value.ToString());
+        }
+
+        var (lodFaithful, lodPerformance, lodQuality) = table.LodDistance;
+        foreach (var value in new[] { lodFaithful, lodPerformance, lodQuality })
+        {
+            Assert.True(DetailRowSpec.LodDistance.Accepts(value), value.ToString());
+        }
+
+        var testPerformance = ViewerDetailPresets.Settings(DetailPreset.Performance, TestTable);
+        Assert.Equal(DetailValue.Of(30f), ViewerDetailPresets.Settings(DetailPreset.Faithful, TestTable).DrawDistance);
+        Assert.Equal(DetailValue.Of(10f), testPerformance.DrawDistance);
+        Assert.Equal(DetailValue.Of(50f), ViewerDetailPresets.Settings(DetailPreset.Quality, TestTable).DrawDistance);
+        Assert.Equal(DetailValue.Never, testPerformance.LodDistance);
+        Assert.True(testPerformance.CellLods);
+    }
+
+    /// <summary>
+    ///     T20 (design PERF-P3A 4.5): the changed rows of a settings record are listed in row order, MergedModels,
+    ///     DrawDistance, LodDistance, CellLods, each compared with the active preset's value (kind and number), and a
+    ///     View row equal to its preset's value is not listed. Catches a View row appended before MergedModels (P2's
+    ///     lists would move), a View row compared with Faithful's value under another preset, and a comparison of the
+    ///     number alone (Never and a word both hold 0).
+    /// </summary>
+    [Fact]
+    public void ChangedRows_ListTheViewRowsInRowOrder()
+    {
+        Assert.Equal(
+            _allChangedRows,
+            ViewerDetailPresets.ChangedRows(
+                Preset(DetailPreset.Faithful) with
+                {
+                    MergedModels = false,
+                    DrawDistance = DetailValue.Of(40f),
+                    LodDistance = DetailValue.Never,
+                    CellLods = true
+                },
+                TestTable));
+        Assert.Empty(ViewerDetailPresets.ChangedRows(
+            Preset(DetailPreset.Quality) with { DrawDistance = DetailValue.Of(50f) }, TestTable));
+        Assert.Equal(
+            _lodDistanceChangedRows,
+            ViewerDetailPresets.ChangedRows(
+                Preset(DetailPreset.Performance) with { LodDistance = DetailValue.Game }, TestTable));
     }
 
     /// <summary>

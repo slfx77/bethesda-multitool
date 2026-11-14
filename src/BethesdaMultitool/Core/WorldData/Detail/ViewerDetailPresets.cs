@@ -12,6 +12,18 @@ internal static class ViewerDetailPresets
     /// <summary>The Merged models row's name in <see cref="ChangedRows(ViewerDetailSettings)" />, the log and the receipt.</summary>
     internal const string MergedModelsRow = "MergedModels";
 
+    /// <summary>
+    ///     The Draw distance row's name (design PERF-P3A 4.5). Rows run in this order in every list and key:
+    ///     MergedModels, DrawDistance, LodDistance, CellLods.
+    /// </summary>
+    internal const string DrawDistanceRow = "DrawDistance";
+
+    /// <summary>The LOD distance row's name.</summary>
+    internal const string LodDistanceRow = "LodDistance";
+
+    /// <summary>The Cell LODs row's name.</summary>
+    internal const string CellLodsRow = "CellLods";
+
     private const string NotTracedUnderQuality = "NiLODNode children, Oblivion's grass fade";
 
     /// <summary>The settings of <paramref name="preset" /> with no row changed, from <see cref="ViewerDetailPresetTable.Current" />.</summary>
@@ -34,7 +46,10 @@ internal static class ViewerDetailPresets
         return new ViewerDetailSettings
         {
             Preset = preset,
-            MergedModels = Pick(table.MergedModels, preset)
+            MergedModels = Pick(table.MergedModels, preset),
+            DrawDistance = Pick(table.DrawDistance, preset),
+            LodDistance = Pick(table.LodDistance, preset),
+            CellLods = Pick(table.CellLods, preset)
         };
     }
 
@@ -68,6 +83,23 @@ internal static class ViewerDetailPresets
             rows.Add(MergedModelsRow);
         }
 
+        // The View rows compare the chosen values (kind and number), not the distances they give in a game: a value
+        // the user picked stays theirs if a later read changes the game's number (design PERF-P3A 4.5).
+        if (settings.DrawDistance != preset.DrawDistance)
+        {
+            rows.Add(DrawDistanceRow);
+        }
+
+        if (settings.LodDistance != preset.LodDistance)
+        {
+            rows.Add(LodDistanceRow);
+        }
+
+        if (settings.CellLods != preset.CellLods)
+        {
+            rows.Add(CellLodsRow);
+        }
+
         return rows;
     }
 
@@ -86,6 +118,21 @@ internal static class ViewerDetailPresets
         if (resolved.MergedModels is { Applies: true, Source: DetailSource.Saved })
         {
             rows.Add(MergedModelsRow);
+        }
+
+        if (resolved.DrawDistance is { Applies: true, Source: DetailSource.Saved })
+        {
+            rows.Add(DrawDistanceRow);
+        }
+
+        if (resolved.LodDistance is { Applies: true, Source: DetailSource.Saved })
+        {
+            rows.Add(LodDistanceRow);
+        }
+
+        if (resolved.CellLods is { Applies: true, Source: DetailSource.Saved })
+        {
+            rows.Add(CellLodsRow);
         }
 
         return rows;
@@ -220,18 +267,23 @@ internal static class ViewerDetailPresets
 ///     two. Every other test passes its own table through the overloads that take one, or builds its expectation from
 ///     <c>OwnerTable</c>, so a change of a Performance or a Quality value is these two edits. A change of a Faithful
 ///     value also changes P1's pins (the command line's and the 3D view's default picture), as design PERF-PRESETS 2.4
-///     requires. A later step adds its row as a new required property.
+///     requires. A later step adds its row as a new required property. The View rows' game numbers and labels are in
+///     <see cref="GameDetailValues" />; this table holds the words.
 /// </summary>
 internal sealed record ViewerDetailPresetTable
 {
     /// <summary>
     ///     The table this build draws with. The labels of each value (Read, Inferred, the owner's choice) are in
-    ///     design PERF-PRESETS 3 and the package that last changed it; the values are written here only.
+    ///     design PERF-PRESETS 3 and the package that last changed it; the values are written here only. The View rows
+    ///     are the owner's table of November 13 (design PERF-P3A 5.1).
     /// </summary>
     internal static readonly ViewerDetailPresetTable Current = new()
     {
         MergedModels = (Faithful: true, Performance: true, Quality: false),
-        MergedModelsGameRead = true
+        MergedModelsGameRead = true,
+        DrawDistance = (Faithful: DetailValue.Best, Performance: DetailValue.Low, Quality: DetailValue.Best),
+        LodDistance = (Faithful: DetailValue.Game, Performance: DetailValue.Game, Quality: DetailValue.Never),
+        CellLods = (Faithful: true, Performance: true, Quality: false)
     };
 
     /// <summary>Merged models (Fallout 4) under each preset.</summary>
@@ -242,4 +294,13 @@ internal sealed record ViewerDetailPresetTable
     ///     (<see cref="ResolvedDetailValue{T}.GameRead" />).
     /// </summary>
     public required bool MergedModelsGameRead { get; init; }
+
+    /// <summary>Draw distance under each preset: a game word or a number of cells.</summary>
+    public required (DetailValue Faithful, DetailValue Performance, DetailValue Quality) DrawDistance { get; init; }
+
+    /// <summary>LOD distance under each preset.</summary>
+    public required (DetailValue Faithful, DetailValue Performance, DetailValue Quality) LodDistance { get; init; }
+
+    /// <summary>Cell LODs under each preset.</summary>
+    public required (bool Faithful, bool Performance, bool Quality) CellLods { get; init; }
 }

@@ -1,6 +1,6 @@
 {
   "date": "2026-11-13T19:48:16.448454",
-  "status": "PORTABLE_FAST_FOCUSED_AND_NAMED_ORIGINAL_CLI_PASSED",
+  "status": "NAMED_CLI_FULL_PORTABLE_WINDOWS_AND_FOCUSED_DEFAULT_QUALIFIED",
   "requirements": [
     "M2.1",
     "G-NATIVE-FIDELITY",
@@ -342,7 +342,249 @@
         }
       ]
     },
-    "visualInspection": "All seven original output PNGs inspected directly: legible layout labels/connections, framed selected area, textured Shadowkey floor plan and distinct floor/solid/ceiling diagnostics with retained overlays. No game pixel-equivalence assertion."
+    "visualInspection": "All seven original output PNGs inspected directly: legible layout labels/connections, framed selected area, textured Shadowkey floor plan and distinct floor/solid/ceiling diagnostics with retained overlays. No game pixel-equivalence assertion.",
+    "initialIntegratedFullPortable": {
+      "result": {
+        "Finished": "2026-11-13T20:39:53.2125706-06:00",
+        "ExitCode": 0,
+        "Seconds": 2151.5570523
+      },
+      "warnings": 15150,
+      "errors": 0,
+      "receipts": [
+        {
+          "path": "TestOutput/perf-p3a-integration-20261113/portable-full/result.json",
+          "sha256": "f41a93018b204a45007624f61409a9a40c2998dbeffe77aaf4ca0bf029284039"
+        },
+        {
+          "path": "TestOutput/perf-p3a-integration-20261113/portable-full/build-msbuild.log",
+          "sha256": "6cd45b28c76c91d4e260079ee5ce17dcd0596872fcdd5164c6582a1a6a23e719"
+        }
+      ],
+      "inputSnapshot": {
+        "path": "TestOutput/perf-p3a-integration-20261113/inputs.json",
+        "sha256": "4bb05afae192dbcd3930912eef0987a32292e829f598bf6cf20f8756caab5ef2"
+      },
+      "scope": "Initial integrated Full portable source before the staged map and P3a test diagnostic corrections. A successful compile does not close diagnostic acceptance."
+    },
+    "p3aFocusedContext": {
+      "result": {
+        "Finished": "2026-11-13T23:26:49.8152617-06:00",
+        "ExitCode": 0,
+        "Seconds": 16.3433272
+      },
+      "passed": 188,
+      "failed": 0,
+      "skipped": 0,
+      "selectedClasses": 10,
+      "receipts": [
+        {
+          "path": "TestOutput/perf-p3a-integration-20261113/focused-initial/result.json",
+          "sha256": "088711f63bf00cb668ffe609d70fa885abcf55ababcbd4c3ccb8a533caf15a65"
+        },
+        {
+          "path": "TestOutput/perf-p3a-integration-20261113/focused-initial/tests.trx",
+          "sha256": "a49b85a53f2587d91f25c25cb86377533bb722d4db61c4649ebf6cafc5c045d7"
+        }
+      ],
+      "selection": {
+        "path": "TestOutput/perf-p3a-integration-20261113/test-focused-initial.ps1",
+        "sha256": "813e2a89f41bd8fa34c0ff4b1dbd1dda0aabc3df69b2b70a0cb2a84cef675a16"
+      },
+      "scope": "Initial P3a ten-class selection only. This run does not include the two Mobile map CLI test classes."
+    },
+    "pendingIntegratedQualification": {
+      "windowsFull": "RUNNING"
+    },
+    "correctiveInputSnapshot": {
+      "path": "TestOutput/perf-p3a-integration-20261113/inputs-r2.json",
+      "sha256": "5b54bd1e19ac13386ea2ef68d773fbfe42e8aeac67801398c77b78c0755f71e8",
+      "ownedPaths": 20,
+      "preservedPaths": 3
+    },
+    "correctivePortableFull": {
+      "result": {
+        "Seconds": 955.4763155,
+        "ExitCode": 0,
+        "Finished": "2026-11-13T23:50:33.2703613-06:00"
+      },
+      "warnings": 15120,
+      "errors": 0,
+      "targetedWarningsRemoved": 30,
+      "newP3aTestWarningSitesRemoved": 18,
+      "mapDiagnosticSitesRemoved": 12,
+      "retainedInheritedTouchedTestSites": 30,
+      "sourceAndPreservation": "All20owned and3preserved input hashes match inputs-r2; HEADf0a5af7ef and Sharedb13c6335 unchanged.",
+      "outputCopies": {
+        "BethesdaMultitool.dll": "cc2b7e9f3f778e15af54513cd2e78155baa0fe77e1ac07a11c867b4900b084b0",
+        "BethesdaMultitool.pdb": "3f0098137a2d4078fa41b8254d6813f2b60735e5cf77dc9bb720e2ed3a088643",
+        "BethesdaMultitool.Tests.dll": "a50792b6b3b97d1720e4085a779281ca8bb5ccc83a6a637a49f77e7ae6b081fd",
+        "BethesdaMultitool.Tests.pdb": "d6e8211bf0ce960002a845aae375b997b669e67b2dca8e33b6f29e411f8adc26"
+      },
+      "outputIdentity": "Main obj/bin/test copies and test obj/bin DLL/PDB match exactly; no actualMSB3026/AD0001/AD0002.",
+      "receipts": [
+        {
+          "path": "TestOutput/perf-p3a-integration-20261113/portable-full-r2/result.json",
+          "sha256": "e27aa5ae02639322bd560a117d895ea5799fd2ff96c9c79c700ce582bf0c8cd1"
+        },
+        {
+          "path": "TestOutput/perf-p3a-integration-20261113/portable-full-r2/build-msbuild.log",
+          "sha256": "cf2f942f354499017c716c161974db0fd58de4b607d22cc1d3d5edcc9f106770"
+        }
+      ],
+      "limit": "Emitted graph warnings remain; this closes only named new diagnostic sites, not repository-wide quality.",
+      "retainedInheritedP3aTestSites": 9,
+      "retainedUnchangedMapXunit1051Sites": 21,
+      "diagnosticCounting": "Unique warning sites include mixed-case xUnit rule identifiers. All21map xUnit1051 sites are present in the initial Full log too (42raw lines in each, including summary duplication). The12targetedmap and18newP3a sites are removed; remaining30owned warning sites are not cleared."
+    },
+    "correctiveFocused": {
+      "result": {
+        "Finished": "2026-11-13T23:51:27.6450491-06:00",
+        "Seconds": 11.6387538,
+        "ExitCode": 0
+      },
+      "total": 241,
+      "passed": 241,
+      "failed": 0,
+      "skipped": 0,
+      "selectedClasses": 12,
+      "scope": "Original ten P3a/caller classes plus MobileWorldMapCommandTests and MobileMapPngExportTests; corrected compiled outputs.",
+      "receipts": [
+        {
+          "path": "TestOutput/perf-p3a-integration-20261113/focused/result.json",
+          "sha256": "12315db418814eca911ebd3d61dcb903884c4e8e2234e37bfdca1590d70edd74"
+        },
+        {
+          "path": "TestOutput/perf-p3a-integration-20261113/focused/tests.trx",
+          "sha256": "136a0015cab62513422129a030e5399cc6ec5d2f53ba28981e1c4fcac833165d"
+        },
+        {
+          "path": "TestOutput/perf-p3a-integration-20261113/test-focused.ps1",
+          "sha256": "9a82d3bc9d9b0122cb45896071ad8e6353088808a3ee48e20a2151856c4a4b86"
+        }
+      ]
+    },
+    "defaultSuite": {
+      "result": {
+        "Seconds": 110.1599943,
+        "ExitCode": 0,
+        "Finished": "2026-11-13T23:53:35.5124152-06:00"
+      },
+      "counters": {
+        "total": 40658,
+        "executed": 31106,
+        "passed": 31106,
+        "failed": 0,
+        "error": 0,
+        "timeout": 0,
+        "aborted": 0,
+        "inconclusive": 0,
+        "passedButRunAborted": 0,
+        "notRunnable": 17,
+        "notExecuted": 9535,
+        "disconnected": 0,
+        "warning": 0,
+        "completed": 0,
+        "inProgress": 0,
+        "pending": 0
+      },
+      "scope": "Integrated default suite; opt-in/explicit/unavailable cases are excluded, not accepted as passes.",
+      "receipts": [
+        {
+          "path": "TestOutput/perf-p3a-integration-20261113/default/result.json",
+          "sha256": "78f511f154fb7f02665da9dd019873842866e194c8899cf7adc7c35fa3afae54"
+        },
+        {
+          "path": "TestOutput/perf-p3a-integration-20261113/default/tests.trx",
+          "sha256": "7627768083988d6da688dfd80f99c42fb85d3288aa62ea35b3707209c7bdfd83"
+        },
+        {
+          "path": "TestOutput/perf-p3a-integration-20261113/test-default.ps1",
+          "sha256": "f02f17c586e1d5896c05b7d11c2c008f0ea3b5ba7177e842b65c5242f6cc0b1e"
+        }
+      ]
+    },
+    "windowsFull": {
+      "result": {
+        "Seconds": 636.8391151,
+        "ExitCode": 0,
+        "Finished": "2026-11-14T00:05:02.0890839-06:00"
+      },
+      "warnings": 7562,
+      "errors": 0,
+      "ownedWarningSites": 0,
+      "sourceAndPreservation": "All20owned and3preserved input hashes match inputs-r2; base HEADf0a5af7ef and Sharedb13c6335 unchanged.",
+      "outputCopies": [
+        {
+          "name": "BethesdaMultitool.dll",
+          "matches": true,
+          "sha256": "ae09fa37b594d08f75b879d6a8bf92baf96292c3fbe431975bea8f8cd06bf338",
+          "paths": [
+            "src/BethesdaMultitool/obj/Release/net10.0-windows10.0.19041.0/win-x64/BethesdaMultitool.dll",
+            "src/BethesdaMultitool/bin/Release/net10.0-windows10.0.19041.0/win-x64/BethesdaMultitool.dll",
+            "src/BethesdaRendererProfiler/bin/Release/net10.0-windows10.0.19041.0/win-x64/BethesdaMultitool.dll"
+          ]
+        },
+        {
+          "name": "BethesdaMultitool.pdb",
+          "matches": true,
+          "sha256": "9d0dcde1c8e1dcd1209e118e319dd0fb368aacb3cd049d181a3bda37e2e33dbc",
+          "paths": [
+            "src/BethesdaMultitool/obj/Release/net10.0-windows10.0.19041.0/win-x64/BethesdaMultitool.pdb",
+            "src/BethesdaMultitool/bin/Release/net10.0-windows10.0.19041.0/win-x64/BethesdaMultitool.pdb",
+            "src/BethesdaRendererProfiler/bin/Release/net10.0-windows10.0.19041.0/win-x64/BethesdaMultitool.pdb"
+          ]
+        },
+        {
+          "name": "BethesdaRendererProfiler.dll",
+          "matches": true,
+          "sha256": "3d8f306c68ba747e4fbdf6be892ecbc116337e183fe05240156363d990561720",
+          "paths": [
+            "src/BethesdaRendererProfiler/obj/Release/net10.0-windows10.0.19041.0/win-x64/BethesdaRendererProfiler.dll",
+            "src/BethesdaRendererProfiler/bin/Release/net10.0-windows10.0.19041.0/win-x64/BethesdaRendererProfiler.dll"
+          ]
+        },
+        {
+          "name": "BethesdaRendererProfiler.pdb",
+          "matches": true,
+          "sha256": "12e4d616ff768f04a463f42082a2079258f35808f2286653cee19d7c16114503",
+          "paths": [
+            "src/BethesdaRendererProfiler/obj/Release/net10.0-windows10.0.19041.0/win-x64/BethesdaRendererProfiler.pdb",
+            "src/BethesdaRendererProfiler/bin/Release/net10.0-windows10.0.19041.0/win-x64/BethesdaRendererProfiler.pdb"
+          ]
+        },
+        {
+          "name": "BethesdaMultitool.Shaders.dxbcpack",
+          "matches": true,
+          "sha256": "203bdad14f821d5411788213ba8c7ee31e4345caff4ec70b7ea76c0a141c7df7",
+          "paths": [
+            "src/BethesdaMultitool/bin/Release/net10.0-windows10.0.19041.0/win-x64/BethesdaMultitool.Shaders.dxbcpack",
+            "src/BethesdaRendererProfiler/bin/Release/net10.0-windows10.0.19041.0/win-x64/BethesdaMultitool.Shaders.dxbcpack"
+          ]
+        }
+      ],
+      "badDiagnostics": [],
+      "receipts": [
+        {
+          "path": "TestOutput/perf-p3a-integration-20261113/windows-full/result.json",
+          "sha256": "0bda0a5db9bba26c0feddad53416eee2db6351f1cadd70eb55fd1903aa6d405e"
+        },
+        {
+          "path": "TestOutput/perf-p3a-integration-20261113/windows-full/build-msbuild.log",
+          "sha256": "bbacf748af16f15ee23b37735ae4bd697651e16293538faa0fd59d5d676d38e8"
+        },
+        {
+          "path": "TestOutput/perf-p3a-integration-20261113/windows-full/verification.json",
+          "sha256": "954b5f28e7a94878e0019fb0816b4ce4d6be06bb93ef9f0e639c535cc69b2e2e"
+        },
+        {
+          "path": "TestOutput/perf-p3a-integration-20261113/build-windows.ps1",
+          "sha256": "73e5c39b5365dc995fac69bba85f3cdbbf036695271cfb1e7ad07e1fd869a7b6"
+        }
+      ],
+      "limit": "Current main/profiler compilation and output binding only; no publish, GUI interaction, R61 memory/frame-time or whole-graph diagnostic acceptance."
+    },
+    "qualifiedAt": "2026-11-14T00:05:02.0890839-06:00"
   },
   "limits": [
     "Travels output is area footprints, links and doorways; generated dungeon interiors remain unavailable.",
@@ -357,6 +599,58 @@
     "TestOutput/mobile-map-cli-20261113/build-r3/result.json",
     "TestOutput/mobile-map-cli-20261113/focused-r2/tests.trx",
     "TestOutput/mobile-map-cli-20261113/retail/results.json",
-    "TestOutput/mobile-20261111/MAPS-POST/export-20261113-1826/runs.tsv (prior three refusals)"
-  ]
+    "TestOutput/mobile-20261111/MAPS-POST/export-20261113-1826/runs.tsv (prior three refusals)",
+    "TestOutput/perf-p3a-integration-20261113/portable-full/result.json",
+    "TestOutput/perf-p3a-integration-20261113/portable-full/build-msbuild.log",
+    "TestOutput/perf-p3a-integration-20261113/focused-initial/tests.trx",
+    "TestOutput/perf-p3a-integration-20261113/map-diagnostic-fix/manifest.json"
+  ],
+  "diagnosticCorrection": {
+    "manifest": {
+      "path": "TestOutput/perf-p3a-integration-20261113/map-diagnostic-fix/manifest.json",
+      "sha256": "0e30b50564f3f4f7c292880db3452c45f24cdb2b378d1dd267fae7001a5ba723"
+    },
+    "patch": {
+      "path": "TestOutput/perf-p3a-integration-20261113/map-diagnostic-fix/candidate.patch",
+      "sha256": "df12afc4bf8f32c04fc920927e828f9167b49c4119b6e4daae9b38b5e4e986b6"
+    },
+    "files": [
+      {
+        "path": "src/BethesdaMultitool/CLI/Commands/Classic/MobileWorldMapCommandSupport.cs",
+        "baseSha256": "040f12d08a023e95bc5954664228bada6192f0472ab8cd63d3d2509cfa87b9b4",
+        "postSha256": "28524c40f8791afc0f20cbcbc6e748351c6d8faf1636df21b6b84377f4bd9416"
+      },
+      {
+        "path": "src/BethesdaMultitool/CLI/Rendering/Map/MobileMapPngExport.cs",
+        "baseSha256": "1cbead8c70e36ff1c92c8cd811928768d30ae29abc0dac916a0d7edee9539170",
+        "postSha256": "2b4ae7c1e2dee8af82254a990a2f5bb0e00ec1de504700b83e3a616b97cc0116"
+      },
+      {
+        "path": "tests/BethesdaMultitool.Tests/CLI/MobileWorldMapCommandTests.cs",
+        "baseSha256": "ee4368ed78639d17ff61df946ab94907731c9738645431d846803a60fd4077b5",
+        "postSha256": "b3cbd7436b0e5d8cfcfafcd286087c4fc82e3bc5431672f43e708f5788e5dfb5"
+      },
+      {
+        "path": "tests/BethesdaMultitool.Tests/CLI/MobileMapPngExportTests.cs",
+        "baseSha256": "10a8a7153a63e0ee4efac687b4825456eebbeb4c8a59ee720608b0dba643c631",
+        "postSha256": "6e1e0ba6455fae6258d575fd83a736b519410e566b59dcf270b9c4c766041d72"
+      }
+    ],
+    "change": "Private Write returns List; equivalent if/else selection and fixture branches replace nested conditionals; only reported initializers formatted; exact expected-name arrays are static readonly _camelCase fields; pre-cancellation awaits CancelAsync before unchanged assertions.",
+    "acceptance": "Source-reviewed behavior preservation is qualified by corrective Full portable, 241 affected cases, the default suite and Full Windows/main/profiler. Original retail PNG receipts retain their original binary binding; no new GUI or game-fidelity acceptance."
+  },
+  "currentSourceInputs": {
+    "src/BethesdaMultitool/CLI/Commands/Classic/ClassicCommand.cs": "cfd13ec295bc307b36cf3cc42bb53a6864773999bf23f819e648ac1f4e9a7e9e",
+    "src/BethesdaMultitool/CLI/Commands/Classic/MobileWorldMapCommandSupport.cs": "28524c40f8791afc0f20cbcbc6e748351c6d8faf1636df21b6b84377f4bd9416",
+    "src/BethesdaMultitool/Strings/en-US/Resources.resw": "d263c7a670744ca3997b6a398270427706e8163440a9fa5761bc26927298a2c2",
+    "docs/formats/reference/travels-mobile.md": "e1b60b6a3a06c02dcf0f6e6e283238fbefdccac4a7b0eb89212269d114903be5",
+    "tests/BethesdaMultitool.Tests/CLI/MobileWorldMapCommandTests.cs": "b3cbd7436b0e5d8cfcfafcd286087c4fc82e3bc5431672f43e708f5788e5dfb5",
+    "tests/BethesdaMultitool.Tests/CLI/MobileMapPngExportTests.cs": "6e1e0ba6455fae6258d575fd83a736b519410e566b59dcf270b9c4c766041d72",
+    "src/BethesdaMultitool/CLI/Rendering/Map/MobileMapPngExport.cs": "2b4ae7c1e2dee8af82254a990a2f5bb0e00ec1de504700b83e3a616b97cc0116",
+    "src/BethesdaMultitool/CLI/Rendering/Map/MobileMapRasterPainter.cs": "bcff8fe7c98dfac144e655dd0a90887d8903cbf4413b07f7d2bf49373fe863f2",
+    "src/BethesdaMultitool/CLI/Rendering/Map/MobileMapVectorPainter.cs": "1df7d06199c882173ff922663fac03a2bf382a4c7305e67134eba6323265e031",
+    "src/BethesdaMultitool/CLI/Rendering/Map/MobileMapLabelPainter.cs": "f1ed0f7373c68962d23a5119a625feae5ed9b416b3503fdfb242e23d113b1697",
+    "src/BethesdaMultitool/CLI/Rendering/Map/MobileMapGridPainter.cs": "8bbd0944e8e197f11bbd382539e426b04bf3999f53c4c25d006a9a34fbdf45a0"
+  },
+  "inputBinding": "inputs retains the exact original named CLI/135-case qualification snapshot. currentSourceInputs binds the diagnostic-corrected current source; no original PNG or old result is claimed to have been rerun at these new hashes."
 }

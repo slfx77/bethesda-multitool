@@ -1,0 +1,458 @@
+{
+  "schema": "bmt-scoped-callable-cost-v1",
+  "reviewDate": "2026-11-13",
+  "status": "P3A_VALUE_MODEL_FULL_PORTABLE_WINDOWS_AND_FOCUSED_DEFAULT_QUALIFIED",
+  "scope": "PERF-P3A only: exact ten production paths, reusing the four completed package reviews. No new architecture, renderer or repository-wide review. Six package test paths are qualification dependencies, not additional callable-review scope.",
+  "sourceContext": {
+    "package": "TestOutput/owner-followups-20261111/PERF-P3A/package",
+    "manifest": "TestOutput/owner-followups-20261111/PERF-P3A/package/BASE.tsv",
+    "manifestSha256": "8ead543aabfb8d60f2a088d5d665da598fb102657611a4aed3418eed394fd4f1",
+    "packageDocumentSha256": "239502c07a0374a7a9b4fc1b9d4b4c2c4b2bcdd343f9ed985f931a8f1868d62b",
+    "files": [
+      {
+        "path": "src/BethesdaMultitool/Core/WorldData/Detail/DetailValue.cs",
+        "beforeSha256": null,
+        "reviewedSha256": "a94ba1c0750192780268dc2d477b3eda10169121c2c5b417eaf8fc7db66f2f12",
+        "matchesReviewedPackage": true
+      },
+      {
+        "path": "src/BethesdaMultitool/Core/WorldData/Detail/DetailView.cs",
+        "beforeSha256": null,
+        "reviewedSha256": "bf8f5d88b17cef45a705ef3163c18eee68f901e2a59bde71dda3de57973c638b",
+        "matchesReviewedPackage": true
+      },
+      {
+        "path": "src/BethesdaMultitool/Core/WorldData/Detail/GameDetailValues.cs",
+        "beforeSha256": null,
+        "reviewedSha256": "734fd627679a95a3c01f35ef19b6ba457b5e178afb97d9736789305680e2fa0f",
+        "matchesReviewedPackage": true
+      },
+      {
+        "path": "src/BethesdaMultitool/Core/WorldData/Detail/DetailDistances.cs",
+        "beforeSha256": null,
+        "reviewedSha256": "d56de69bbab84196951228bbde08d4cc76ac1f0f546fc9fe7c78c5b8ba07c53c",
+        "matchesReviewedPackage": true
+      },
+      {
+        "path": "src/BethesdaMultitool/Core/WorldData/Detail/ViewerDetailSettings.cs",
+        "beforeSha256": "afb02d249800837ed7f3f9a242c35b091c03f1c56cd0311cd1e94408e15e610f",
+        "reviewedSha256": "f92f0c9eaaf3aba26d12673e54684d32e6ddf15a1c128b4879298e4bdaa7e1c8",
+        "matchesReviewedPackage": true
+      },
+      {
+        "path": "src/BethesdaMultitool/Core/WorldData/Detail/ViewerDetailPresets.cs",
+        "beforeSha256": "7dd8cfc4fdffbeda866b8ebeaa873e67c4bfe2e99c3b37a6d56512983b9522f0",
+        "reviewedSha256": "0476d0c4c51d4f1fdc7486dbe9974ea3bce541a1b8e20a8f808dc518143c3dad",
+        "matchesReviewedPackage": true
+      },
+      {
+        "path": "src/BethesdaMultitool/Core/WorldData/Detail/ResolvedViewerDetail.cs",
+        "beforeSha256": "e047f5a342adac20c5cd9740007805fae15659956348bfb89afde22ea278f1bd",
+        "reviewedSha256": "fb0f26dec5ba231a3189522dfb74280ee3436979857cc2ad36b4dc95d43ad3d6",
+        "matchesReviewedPackage": true
+      },
+      {
+        "path": "src/BethesdaMultitool/Core/WorldData/Detail/ViewerDetailResolver.cs",
+        "beforeSha256": "fca5d92a9d73322c4ecf0681b9b97afc8c2abf02687ae1a4ad109afea2f07b4b",
+        "reviewedSha256": "82383550bb9b701653fbe92090ff71cbe6dc84001f2af12d2579ccfadefa686b",
+        "matchesReviewedPackage": true
+      },
+      {
+        "path": "src/BethesdaMultitool/Core/WorldData/Detail/ViewerDetailSettingsStore.cs",
+        "beforeSha256": "8f3d7c04c3d862a15afc7e3914585898f76cbfc139210bb28b61ea855ec6890e",
+        "reviewedSha256": "d642156ba11f0cb1be6934f51a7e09ee2e26c69ccef5ca3744164d10945fed24",
+        "matchesReviewedPackage": true
+      },
+      {
+        "path": "src/BethesdaMultitool/Core/WorldData/Detail/DetailReceipt.cs",
+        "beforeSha256": "ef65a1a433338d0375df848f4ee6f0f54bef485d58e5268faac595ded2f442c8",
+        "reviewedSha256": "cdb93fa63fb3bcae5b10fe1f08c27b74ebdb1f85144586a881afdbee6435ba0e",
+        "matchesReviewedPackage": true
+      }
+    ],
+    "basis": "All ten current canonical source files match their package postimages byte-for-byte. Before hashes are package BASE.tsv entries; null denotes a new file. No compiled binary identity is inferred.",
+    "completedReviews": [
+      {
+        "path": "TestOutput/owner-followups-20261111/PERF-P3A/reports/REVIEW-compile-source.md",
+        "sha256": "b4a261d4f335683aee2f5461565845bf90af689d9aac076ba1c9ecb6651512ea"
+      },
+      {
+        "path": "TestOutput/owner-followups-20261111/PERF-P3A/reports/REVIEW-compile-tests.md",
+        "sha256": "2fd3385a75c401517c95d8a2e603059c115377ed6975165e5cc1b14c5f2745a1"
+      },
+      {
+        "path": "TestOutput/owner-followups-20261111/PERF-P3A/reports/REVIEW-behavior-claim1.md",
+        "sha256": "19f75f2a6a039b69395d2cc605f28dadbaf7537350b50a36eab6bc4fed8e9633"
+      },
+      {
+        "path": "TestOutput/owner-followups-20261111/PERF-P3A/reports/REVIEW-behavior-values.md",
+        "sha256": "325dcc93b57868e0495b5b51509e781b848df669856b9ce4616864ba0a56cca2"
+      }
+    ],
+    "reusedReviewConclusion": "PACKAGE.md section 11 and STATUS.txt record two compile reviews with no must-fix/should-fix code findings and two behavior reviews. C1-1/V-1 corrected full-key persistence wording; C1-2/C1-3/V-2/V-3/V-4/VP-1 added or strengthened tests. All eight resolved review points were documentation/tests, not product-code repairs. This receipt adds explicit cost/accounting only."
+  },
+  "callables": [
+    {
+      "path": "src/BethesdaMultitool/Core/WorldData/Detail/DetailValue.cs",
+      "name": "DetailValue constructor/static values/Of; DetailRowSpec constructor/static row specifications/Accepts",
+      "change": "Finite numeric values round to two decimals away from zero; kind and rounded number determine value equality. Each row admits exactly its three kinds; numeric cells must be within 4..200.",
+      "cost": "O(1) arithmetic and at most three kind comparisons. DetailValue is a readonly value type; two static row specifications allocate fixed arrays and read-only wrappers once. Of/Accepts introduce no source IO or per-call retained collection.",
+      "ownershipAndCancellation": "Pure synchronous values; no disposable, task, lease or persistence. Nonfinite numbers throw; default/Unset is refused at validation boundaries.",
+      "edgeCases": "Of alone rounds but does not clamp or enforce row ranges; the row specification validates constructed settings, while persisted parsing separately clamps with a warning."
+    },
+    {
+      "path": "src/BethesdaMultitool/Core/WorldData/Detail/DetailView.cs",
+      "name": "DetailView enum",
+      "change": "Adds Unset, Perspective and Orthographic. Existing resolver signatures choose Unset.",
+      "cost": "Constant value storage, no callable body, allocation, iteration or IO.",
+      "ownershipAndCancellation": "No owner or cancellation work.",
+      "edgeCases": "Unknown enum values are refused by the resolving overload; naming a view remains an unadopted P3b caller change."
+    },
+    {
+      "path": "src/BethesdaMultitool/Core/WorldData/Detail/GameDetailValues.cs",
+      "name": "GameDetailValue record; GameDetailValues static records/DrawDistance/DrawsGameFarModels",
+      "change": "Returns fixed original-file distance values with Read/Inferred/ValueOnly provenance; absent game values return null. DrawsGameFarModels deliberately returns false for every game in P3a.",
+      "cost": "O(1) switch and shared immutable record lookup. Fixed static records/strings allocate once; DrawDistance and DrawsGameFarModels allocate nothing per call. No runtime game-file scan or executable analysis.",
+      "ownershipAndCancellation": "Pure static value table; no resources or persistent state mutation.",
+      "edgeCases": "Only GameLow/GameBest are valid lookup kinds. FO4 is Read; FO76/Oblivion are Inferred; Skyrim/FO3/FNV are ValueOnly. Morrowind/Starfield/classic/Unknown have no game distance. This does not size FO76 ground grids or establish far-model support."
+    },
+    {
+      "path": "src/BethesdaMultitool/Core/WorldData/Detail/DetailDistances.cs",
+      "name": "DetailDistances properties/DrawDistanceShown; For; HasDrawDistanceValue",
+      "change": "Converts resolved choices with the actual world cell size: D from game units or numeric cells, L from Game/Never/numeric, R=min(L,D); computes edge row and whether cell LODs would draw.",
+      "cost": "O(1) arithmetic and at most a fixed few table lookups. One immutable DetailDistances allocation when applying; null when DrawDistance does not apply. No geometry, renderer, memory-query or source allocation.",
+      "ownershipAndCancellation": "Pure synchronous calculation. Rejects null resolution and nonfinite/nonpositive cell size before use. No settings writes, cache mutation or adaptive fallback.",
+      "edgeCases": "The caller owns the real cell size, including Morrowind 8192. P4 memory shortening and P3b view clamp are not implemented here. CellLods never applies in current P3a production resolution."
+    },
+    {
+      "path": "src/BethesdaMultitool/Core/WorldData/Detail/ViewerDetailSettings.cs",
+      "name": "ViewerDetailSettings DrawDistance/LodDistance/CellLods init properties and defaults",
+      "change": "Adds three immutable settings values defaulting to the current Faithful table.",
+      "cost": "O(1) initialization and fixed additional record fields; no separate allocation per DetailValue field. Existing record copies retain their ordinary fixed-size allocation.",
+      "ownershipAndCancellation": "No IO or owner; these are choices, not current view measurements.",
+      "edgeCases": "User choices remain distinct from game-unit conversion and memory pressure. No measured fallback is stored."
+    },
+    {
+      "path": "src/BethesdaMultitool/Core/WorldData/Detail/ViewerDetailPresets.cs",
+      "name": "Settings overloads; ChangedRows overloads; ViewerDetailPresetTable.Current and required View properties",
+      "change": "Selects all four rows from the table and appends changed View row names in DrawDistance/LodDistance/CellLods order after MergedModels. Settings comparisons use chosen kind/number, not coincident world distance.",
+      "cost": "O(1) over four fixed rows. Settings creates one record; ChangedRows creates one list with at most four static row-name references and a bounded preset-settings record where needed. The static preset table is one fixed allocation.",
+      "ownershipAndCancellation": "Pure synchronous selection; no persisted writes or native owner.",
+      "edgeCases": "Invalid presets fail through existing Pick. Only applying Saved rows appear in resolved ChangedRows. UnlikeTheGame/NotReadFromTheGame and receipt expansion remain P3b obligations; they are not silently extended here."
+    },
+    {
+      "path": "src/BethesdaMultitool/Core/WorldData/Detail/ResolvedViewerDetail.cs",
+      "name": "ResolvedViewerDetail required DrawDistance/LodDistance/CellLods properties",
+      "change": "Carries value/source/applies/gameRead for each new row with existing ResolvedDetailValue<T> records.",
+      "cost": "Constant additional references in the parent record. Resolver creates three additional resolved-row records (four total including MergedModels), not geometry-sized data.",
+      "ownershipAndCancellation": "Immutable detached settings facts; no source lifetime or task.",
+      "edgeCases": "Applies=false means keep Faithful and do not use that row for rendering; metadata does not establish caller adoption."
+    },
+    {
+      "path": "src/BethesdaMultitool/Core/WorldData/Detail/ViewerDetailResolver.cs",
+      "name": "Four Resolve overloads; ViewRowsApply; DrawDistanceGameRead; NotAcceptedMessage; existing Layer use",
+      "change": "Old overloads forward Unset. New view-aware overloads validate mode/view/preset and input distance rows, then resolve Saved-over-preset layers. View rows apply only to Perspective and Morrowind..Starfield; CellLods also requires actual far-model support, currently false.",
+      "cost": "O(1) across four rows and two fixed value layers per row. Bounded settings records plus one resolved parent and four resolved-row records; errors allocate diagnostic strings/exceptions. No environment read occurs yet and no parsing, source scan or per-frame geometry work is added.",
+      "ownershipAndCancellation": "Pure synchronous validation/resolution. Null arguments and invalid mode/view/preset/value are rejected; there is no owner, asynchronous work or persistence.",
+      "edgeCases": "Invalid constructed distance values are rejected even under Unset/Orthographic. Stored bad values are handled earlier by the store. GameRead derives from Faithful and the source label, not the chosen performance preset. Existing GUI/CLI calls remain the old overloads."
+    },
+    {
+      "path": "src/BethesdaMultitool/Core/WorldData/Detail/ViewerDetailSettingsStore.cs",
+      "name": "SaveAsync validation; Encode overloads; EncodeValue; ValueText; KindWord; Cells; NotAcceptedMessage",
+      "change": "Validates distance rows before enqueuing a save, and encodes five keys in append-only order. Values equal to the preset encode null; other distances use exact words or invariant 0.## numbers.",
+      "cost": "O(1) for the fixed five entries and bounded formatted cell values. Encode allocates a five-entry result (formerly two), a preset record and needed small strings; SaveAsync reuses the existing queue after validation.",
+      "ownershipAndCancellation": "Validation precedes all writes; no bad request enters the asynchronous chain. Public persistence lifecycle is unchanged.",
+      "edgeCases": "Unset, wrong row words and out-of-range programmatic numbers throw rather than being silently clamped. The public settings contract remains immutable; no memory fallback writes are introduced."
+    },
+    {
+      "path": "src/BethesdaMultitool/Core/WorldData/Detail/ViewerDetailSettingsStore.cs",
+      "name": "Parse overloads; ParseValue; WordValue; Words; existing ParseToggle/Shown use",
+      "change": "Reads three additional owned keys over the active preset. Exact words use ordinal comparisons without trimming; numeric parsing permits only decimal points with invariant culture, rounds first, then clamps to 4..200 with one warning. Invalid values fall back with one warning in key order.",
+      "cost": "Five snapshot lookups; numeric parsing is O(L) in the length of each supplied value. Fixed-kind scans are bounded by three. Parsed settings copy and warning/number strings allocate on demand; Shown limits displayed input to the existing 40-character bound. No unbounded new collection or recursive scan.",
+      "ownershipAndCancellation": "Parsing consumes an existing snapshot, not file handles. Warning callback is existing caller-owned behavior. No task or cancellation contract is added.",
+      "edgeCases": "Hand-written invalid/new View keys now warn even while old caller overloads do not apply the rows. Signs/exponents/whitespace/NaN/infinity/other-row words are invalid. 200.004 rounds to 200 before range checking, so it is silent. Unrelated keys remain untouched."
+    },
+    {
+      "path": "src/BethesdaMultitool/Core/WorldData/Detail/ViewerDetailSettingsStore.cs",
+      "name": "Existing Enqueue/StartLoadLocked/ReadOnce/WriteAfterAsync/SelectPresetAsync lifecycle affected by five-key Encode",
+      "change": "Retains serialized load/save ordering and read-back recovery. Ordinary saves compare each encoded key to the latest committed state; preset picks and first save after failed load/read-back write every key.",
+      "cost": "A write-every-key operation now makes exactly five WorkflowSettingsStore.Set calls instead of two. Each Set takes its lock and reads the bounded workflows file; only changed data is sorted and atomically published. For file bytes F<=1MiB, N stored entries and k<=5 writes, expected dictionary work is O(k*F + changedWrites*N log N); peak per sequential write is O(F+N). Existing queued requests retain O(Q) tasks/settings for Q pending saves; this slice adds no new queue.",
+      "ownershipAndCancellation": "The existing task chain awaits prior operations and keeps writes off the calling thread. Each Set owns and disposes its file/lock/temp resources; there is no whole-five-key transaction. Partial earlier writes remain if a later key fails, followed by read-back; failed read-back preserves the last committed record and forces the next full-key save. No cancellation API is introduced.",
+      "edgeCases": "The three extra absent-key removals publish nothing for old P1/P2 files but still add lock/read failure points. Hand-written valid values equal to the preset are removed on full-key save; other valid values canonicalize (40.0 -> 40); out-of-range values write their clamp; invalid ones remove via preset default. A row-only save leaves unrelated hand-written View encodings alone. Invalid JSON is retained when Set cannot read it."
+    },
+    {
+      "path": "src/BethesdaMultitool/Core/WorldData/Detail/DetailReceipt.cs",
+      "name": "DetailReceipt documentation only; existing Fields/Line/Text/Row behavior unchanged",
+      "change": "Updates three comments for withdrawn showImposters and deferred View receipt fields; no executable statement changes.",
+      "cost": "Zero runtime cost delta. Existing seven fields, formatting and ordering remain exactly the P2 contract.",
+      "ownershipAndCancellation": "No ownership/cancellation/persistence change.",
+      "edgeCases": "P3a does not print new View values. Receipt field additions and DetailValue word encoding are explicitly deferred to P3b."
+    }
+  ],
+  "documentationReview": "New value, view, provenance, resolution and arithmetic contracts are documented in the ten source files. Package sections 3/5 supersede the old claim that hand-written values are saved unchanged. Section 9 explicitly records five-vs-two Set calls, absent keys, Game-vs-Never equivalent distance labels and partial table-test coverage. No canonical documentation was changed by this receipt.",
+  "qualification": {
+    "initialIntegrated": {
+      "portableFull": {
+        "result": {
+          "Finished": "2026-11-13T20:39:53.2125706-06:00",
+          "ExitCode": 0,
+          "Seconds": 2151.5570523
+        },
+        "warnings": 15150,
+        "errors": 0,
+        "receipts": [
+          {
+            "path": "TestOutput/perf-p3a-integration-20261113/portable-full/result.json",
+            "sha256": "f41a93018b204a45007624f61409a9a40c2998dbeffe77aaf4ca0bf029284039"
+          },
+          {
+            "path": "TestOutput/perf-p3a-integration-20261113/portable-full/build-msbuild.log",
+            "sha256": "6cd45b28c76c91d4e260079ee5ce17dcd0596872fcdd5164c6582a1a6a23e719"
+          }
+        ],
+        "inputSnapshot": {
+          "path": "TestOutput/perf-p3a-integration-20261113/inputs.json",
+          "sha256": "4bb05afae192dbcd3930912eef0987a32292e829f598bf6cf20f8756caab5ef2"
+        },
+        "scope": "Initial integrated Full portable source before the staged map and P3a test diagnostic corrections. A successful compile does not close diagnostic acceptance."
+      },
+      "p3aFocused": {
+        "result": {
+          "Finished": "2026-11-13T23:26:49.8152617-06:00",
+          "ExitCode": 0,
+          "Seconds": 16.3433272
+        },
+        "passed": 188,
+        "failed": 0,
+        "skipped": 0,
+        "selectedClasses": 10,
+        "receipts": [
+          {
+            "path": "TestOutput/perf-p3a-integration-20261113/focused-initial/result.json",
+            "sha256": "088711f63bf00cb668ffe609d70fa885abcf55ababcbd4c3ccb8a533caf15a65"
+          },
+          {
+            "path": "TestOutput/perf-p3a-integration-20261113/focused-initial/tests.trx",
+            "sha256": "a49b85a53f2587d91f25c25cb86377533bb722d4db61c4649ebf6cafc5c045d7"
+          }
+        ],
+        "selection": {
+          "path": "TestOutput/perf-p3a-integration-20261113/test-focused-initial.ps1",
+          "sha256": "813e2a89f41bd8fa34c0ff4b1dbd1dda0aabc3df69b2b70a0cb2a84cef675a16"
+        },
+        "scope": "Initial P3a ten-class selection only. This run does not include the two Mobile map CLI test classes."
+      }
+    },
+    "sourceHashBinding": "Ten reviewed production files still match the exact package postimages. Initial focused results retain their original test binding; the diagnostic-only test corrections are qualified by corrective Full portable, 241 affected cases and the default suite recorded below.",
+    "measuredPerformance": "NOT MEASURED. Cost statements remain source-derived; no throughput/frame-time improvement or P4 memory acceptance is claimed.",
+    "correctiveInputSnapshot": {
+      "path": "TestOutput/perf-p3a-integration-20261113/inputs-r2.json",
+      "sha256": "5b54bd1e19ac13386ea2ef68d773fbfe42e8aeac67801398c77b78c0755f71e8",
+      "ownedPaths": 20,
+      "preservedPaths": 3
+    },
+    "plannedR61Measurement": {
+      "status": "CURRENT_WINDOWS_BINARY_QUALIFIED_GUI_PERMISSION_AND_EXECUTION_PENDING",
+      "sourceCheck": "Supported profiler flags verified. Dedicated profiler has no BMT MainWindow and uses default detail settings; current P3a view rows are Unset. FO76 does not use Fallout4 combined-object rendering. No detail/unmerged flag is supported or needed.",
+      "requestedWorld": "Fallout76 Appalachia, center(0,0), render distance61, static camera, stress scene none",
+      "camera": "World-default height/orientation/FOV unless a retained explicit pose is supplied with existing capture-z/yaw/pitch/fov flags. Do not invent a height.",
+      "viewport": "width1920/height1080 size the outer AppWindow; actual viewportWidth/Height must be reported.",
+      "settlement": "Settle before timing. Timeout300s exits3 and does not qualify a stable measurement; score30s only after settlement.",
+      "guard": "Existing mobile_job.py supports caller-chosen process/job commit, active-process count and userCPU limits plus kill-on-close. It has no numeric defaults, wall-time limit orVRAM cap. A guard kill is not settled-R61 acceptance.",
+      "execution": "No GUI, profiler or settings change was performed by this source check."
+    },
+    "correctivePortableFull": {
+      "result": {
+        "Seconds": 955.4763155,
+        "ExitCode": 0,
+        "Finished": "2026-11-13T23:50:33.2703613-06:00"
+      },
+      "warnings": 15120,
+      "errors": 0,
+      "targetedWarningsRemoved": 30,
+      "newP3aTestWarningSitesRemoved": 18,
+      "mapDiagnosticSitesRemoved": 12,
+      "retainedInheritedTouchedTestSites": 30,
+      "sourceAndPreservation": "All20owned and3preserved input hashes match inputs-r2; HEADf0a5af7ef and Sharedb13c6335 unchanged.",
+      "outputCopies": {
+        "BethesdaMultitool.dll": "cc2b7e9f3f778e15af54513cd2e78155baa0fe77e1ac07a11c867b4900b084b0",
+        "BethesdaMultitool.pdb": "3f0098137a2d4078fa41b8254d6813f2b60735e5cf77dc9bb720e2ed3a088643",
+        "BethesdaMultitool.Tests.dll": "a50792b6b3b97d1720e4085a779281ca8bb5ccc83a6a637a49f77e7ae6b081fd",
+        "BethesdaMultitool.Tests.pdb": "d6e8211bf0ce960002a845aae375b997b669e67b2dca8e33b6f29e411f8adc26"
+      },
+      "outputIdentity": "Main obj/bin/test copies and test obj/bin DLL/PDB match exactly; no actualMSB3026/AD0001/AD0002.",
+      "receipts": [
+        {
+          "path": "TestOutput/perf-p3a-integration-20261113/portable-full-r2/result.json",
+          "sha256": "e27aa5ae02639322bd560a117d895ea5799fd2ff96c9c79c700ce582bf0c8cd1"
+        },
+        {
+          "path": "TestOutput/perf-p3a-integration-20261113/portable-full-r2/build-msbuild.log",
+          "sha256": "cf2f942f354499017c716c161974db0fd58de4b607d22cc1d3d5edcc9f106770"
+        }
+      ],
+      "limit": "Emitted graph warnings remain; this closes only named new diagnostic sites, not repository-wide quality.",
+      "retainedInheritedP3aTestSites": 9,
+      "retainedUnchangedMapXunit1051Sites": 21,
+      "diagnosticCounting": "Unique warning sites include mixed-case xUnit rule identifiers. All21map xUnit1051 sites are present in the initial Full log too (42raw lines in each, including summary duplication). The12targetedmap and18newP3a sites are removed; remaining30owned warning sites are not cleared."
+    },
+    "correctiveFocused": {
+      "result": {
+        "Finished": "2026-11-13T23:51:27.6450491-06:00",
+        "Seconds": 11.6387538,
+        "ExitCode": 0
+      },
+      "total": 241,
+      "passed": 241,
+      "failed": 0,
+      "skipped": 0,
+      "selectedClasses": 12,
+      "scope": "Original ten P3a/caller classes plus MobileWorldMapCommandTests and MobileMapPngExportTests; corrected compiled outputs.",
+      "receipts": [
+        {
+          "path": "TestOutput/perf-p3a-integration-20261113/focused/result.json",
+          "sha256": "12315db418814eca911ebd3d61dcb903884c4e8e2234e37bfdca1590d70edd74"
+        },
+        {
+          "path": "TestOutput/perf-p3a-integration-20261113/focused/tests.trx",
+          "sha256": "136a0015cab62513422129a030e5399cc6ec5d2f53ba28981e1c4fcac833165d"
+        },
+        {
+          "path": "TestOutput/perf-p3a-integration-20261113/test-focused.ps1",
+          "sha256": "9a82d3bc9d9b0122cb45896071ad8e6353088808a3ee48e20a2151856c4a4b86"
+        }
+      ]
+    },
+    "defaultSuite": {
+      "result": {
+        "Seconds": 110.1599943,
+        "ExitCode": 0,
+        "Finished": "2026-11-13T23:53:35.5124152-06:00"
+      },
+      "counters": {
+        "total": 40658,
+        "executed": 31106,
+        "passed": 31106,
+        "failed": 0,
+        "error": 0,
+        "timeout": 0,
+        "aborted": 0,
+        "inconclusive": 0,
+        "passedButRunAborted": 0,
+        "notRunnable": 17,
+        "notExecuted": 9535,
+        "disconnected": 0,
+        "warning": 0,
+        "completed": 0,
+        "inProgress": 0,
+        "pending": 0
+      },
+      "scope": "Integrated default suite; opt-in/explicit/unavailable cases are excluded, not accepted as passes.",
+      "receipts": [
+        {
+          "path": "TestOutput/perf-p3a-integration-20261113/default/result.json",
+          "sha256": "78f511f154fb7f02665da9dd019873842866e194c8899cf7adc7c35fa3afae54"
+        },
+        {
+          "path": "TestOutput/perf-p3a-integration-20261113/default/tests.trx",
+          "sha256": "7627768083988d6da688dfd80f99c42fb85d3288aa62ea35b3707209c7bdfd83"
+        },
+        {
+          "path": "TestOutput/perf-p3a-integration-20261113/test-default.ps1",
+          "sha256": "f02f17c586e1d5896c05b7d11c2c008f0ea3b5ba7177e842b65c5242f6cc0b1e"
+        }
+      ]
+    },
+    "windowsFull": {
+      "result": {
+        "Seconds": 636.8391151,
+        "ExitCode": 0,
+        "Finished": "2026-11-14T00:05:02.0890839-06:00"
+      },
+      "warnings": 7562,
+      "errors": 0,
+      "ownedWarningSites": 0,
+      "sourceAndPreservation": "All20owned and3preserved input hashes match inputs-r2; base HEADf0a5af7ef and Sharedb13c6335 unchanged.",
+      "outputCopies": [
+        {
+          "name": "BethesdaMultitool.dll",
+          "matches": true,
+          "sha256": "ae09fa37b594d08f75b879d6a8bf92baf96292c3fbe431975bea8f8cd06bf338",
+          "paths": [
+            "src/BethesdaMultitool/obj/Release/net10.0-windows10.0.19041.0/win-x64/BethesdaMultitool.dll",
+            "src/BethesdaMultitool/bin/Release/net10.0-windows10.0.19041.0/win-x64/BethesdaMultitool.dll",
+            "src/BethesdaRendererProfiler/bin/Release/net10.0-windows10.0.19041.0/win-x64/BethesdaMultitool.dll"
+          ]
+        },
+        {
+          "name": "BethesdaMultitool.pdb",
+          "matches": true,
+          "sha256": "9d0dcde1c8e1dcd1209e118e319dd0fb368aacb3cd049d181a3bda37e2e33dbc",
+          "paths": [
+            "src/BethesdaMultitool/obj/Release/net10.0-windows10.0.19041.0/win-x64/BethesdaMultitool.pdb",
+            "src/BethesdaMultitool/bin/Release/net10.0-windows10.0.19041.0/win-x64/BethesdaMultitool.pdb",
+            "src/BethesdaRendererProfiler/bin/Release/net10.0-windows10.0.19041.0/win-x64/BethesdaMultitool.pdb"
+          ]
+        },
+        {
+          "name": "BethesdaRendererProfiler.dll",
+          "matches": true,
+          "sha256": "3d8f306c68ba747e4fbdf6be892ecbc116337e183fe05240156363d990561720",
+          "paths": [
+            "src/BethesdaRendererProfiler/obj/Release/net10.0-windows10.0.19041.0/win-x64/BethesdaRendererProfiler.dll",
+            "src/BethesdaRendererProfiler/bin/Release/net10.0-windows10.0.19041.0/win-x64/BethesdaRendererProfiler.dll"
+          ]
+        },
+        {
+          "name": "BethesdaRendererProfiler.pdb",
+          "matches": true,
+          "sha256": "12e4d616ff768f04a463f42082a2079258f35808f2286653cee19d7c16114503",
+          "paths": [
+            "src/BethesdaRendererProfiler/obj/Release/net10.0-windows10.0.19041.0/win-x64/BethesdaRendererProfiler.pdb",
+            "src/BethesdaRendererProfiler/bin/Release/net10.0-windows10.0.19041.0/win-x64/BethesdaRendererProfiler.pdb"
+          ]
+        },
+        {
+          "name": "BethesdaMultitool.Shaders.dxbcpack",
+          "matches": true,
+          "sha256": "203bdad14f821d5411788213ba8c7ee31e4345caff4ec70b7ea76c0a141c7df7",
+          "paths": [
+            "src/BethesdaMultitool/bin/Release/net10.0-windows10.0.19041.0/win-x64/BethesdaMultitool.Shaders.dxbcpack",
+            "src/BethesdaRendererProfiler/bin/Release/net10.0-windows10.0.19041.0/win-x64/BethesdaMultitool.Shaders.dxbcpack"
+          ]
+        }
+      ],
+      "badDiagnostics": [],
+      "receipts": [
+        {
+          "path": "TestOutput/perf-p3a-integration-20261113/windows-full/result.json",
+          "sha256": "0bda0a5db9bba26c0feddad53416eee2db6351f1cadd70eb55fd1903aa6d405e"
+        },
+        {
+          "path": "TestOutput/perf-p3a-integration-20261113/windows-full/build-msbuild.log",
+          "sha256": "bbacf748af16f15ee23b37735ae4bd697651e16293538faa0fd59d5d676d38e8"
+        },
+        {
+          "path": "TestOutput/perf-p3a-integration-20261113/windows-full/verification.json",
+          "sha256": "954b5f28e7a94878e0019fb0816b4ce4d6be06bb93ef9f0e639c535cc69b2e2e"
+        },
+        {
+          "path": "TestOutput/perf-p3a-integration-20261113/build-windows.ps1",
+          "sha256": "73e5c39b5365dc995fac69bba85f3cdbbf036695271cfb1e7ad07e1fd869a7b6"
+        }
+      ],
+      "limit": "Current main/profiler compilation and output binding only; no publish, GUI interaction, R61 memory/frame-time or whole-graph diagnostic acceptance."
+    },
+    "qualifiedAt": "2026-11-14T00:05:02.0890839-06:00"
+  },
+  "remainingAcceptance": [
+    "Corrective Full portable, Full Windows/main/profiler, 241 affected cases and 31106 default cases are qualified. Broader diagnostics, excluded execution, GUI and final platform qualification remain open.",
+    "P3b caller adoption remains open: WorldView3DControl.Pipeline uses the old Unset overload; render world/world-terrain use the old Unset overload. Add explicit Perspective/Orthographic at the planned stage with actual world cell size, UI rows and receipt/list changes.",
+    "P4 runtime memory fallback is not implemented. Required FO76 (0,0), R61 full-detail memory/frame-time measurement remains open; a smaller static CLI capture is not a substitute. Any future fallback must shorten only runtime R and save nothing.",
+    "Far-model/cell-LOD behavior remains deferred; DrawsGameFarModels is false for all games. FO76 draw-distance object semantics remain Inferred, not Read; ground-clipmap semantics are separate.",
+    "Existing distance tests cover 9 of 24 table cells; remaining cells share source paths but are not independently executed table pins. Package explicitly retains this limitation.",
+    "No test currently runs a save after failed initial load with a View key present; existing encode/parse and failed-read-back tests constrain the shared path without claiming that missing scenario executed."
+  ],
+  "wholeMilestoneClosed": false,
+  "canonicalDocumentRecommendation": "docs/complexity/viewer-detail-p3a-callable-cost-review-20261113.json; staged for root integration. Root must append terminal corrective qualification before final acceptance."
+}
