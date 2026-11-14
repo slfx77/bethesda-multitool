@@ -97,10 +97,14 @@ another reference file (the table in CLAUDE.md lists them).
   outfits and templates, overlapping outfit slots, other template flags (generated equipment withheld), LVLN templates;
   WEAP MODS swaps are not read.
 - **Original Skyrim actor pose** (2026-10-25/27; the same TESV.exe; docs/formats/nif-animation-engine-behavior-20260925.md
-  "Explicit original-Skyrim HKX clip binding"). Havok2010PackfileReader reads ONLY packfile v8 "hk_2010.2.0-r1", 32-bit
-  LE layout 04 01 00 01 (the original release's; any other version or layout, external imports or exports, or a known
-  class with another signature is REFUSED; layouts checked against serde-hkx, MIT); its spline sampler reproduces the
-  retained raw runtime samples of mt_idle.hkx (275 times: TRS within 4 ULP, scale and float tracks bit-exact). Binding
+  "Explicit original-Skyrim HKX clip binding"). Havok2010PackfileReader reads ONLY packfile v8 "hk_2010.2.0-r1", LE
+  layouts 04 01 00 01 (32-bit, the original release's) and, since `d21bbaf52`, 08 01 00 01 (64-bit, Special Edition's:
+  hkRootLevelContainer, hkaAnimationContainer, hkaAnimationBinding, the spline animation and hkaSkeleton at their
+  64-bit sizes; a 64-bit class named hkb... or BS... is REFUSED, never decoded at the 32-bit offsets, so Special
+  Edition behavior graphs stay unread). Any other version or layout, external imports or exports, or a known class
+  with another signature is REFUSED; layouts checked against serde-hkx, MIT. Its spline sampler reproduces the
+  retained raw runtime samples of the original release's mt_idle.hkx (275 times: TRS within 4 ULP, scale and float
+  tracks bit-exact). Binding
   READ: bones map BY NAME (BShkbUtils::CreateBoneMapping 0xD5B460, ASCII case folded: HKX Shield = NIF SHIELD), never by
   rest transform; an empty track map is ordinal in HKX SKELETON order; the sampled rotation (normalized) and translation
   replace the NIF LOCAL, which keeps its own uniform scale (female hands 0.85168 against HKX 1). ⛔ Never apply the HKX
