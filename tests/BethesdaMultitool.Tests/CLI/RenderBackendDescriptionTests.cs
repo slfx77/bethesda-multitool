@@ -31,11 +31,13 @@ public class RenderBackendDescriptionTests
     [MemberData(nameof(RenderCommands))]
     public void GpuOption_DescribesDirect3D12(string commandName, Command command)
     {
-        _ = commandName; // Names the case in the test display name.
-
         var gpu = FindOption(command, "--gpu");
+        var expected = commandName == "render npc"
+            ? "Force GPU rendering (D3D12). Skyrim NPCs, Fallout: New Vegas actors, and Oblivion creatures use "
+                + "the Windows native viewer; unsupported selections and sprite options are refused."
+            : "Force GPU rendering (D3D12)";
 
-        Assert.Equal("Force GPU rendering (D3D12)", gpu.Description);
+        Assert.Equal(expected, gpu.Description);
     }
 
     /// <summary>

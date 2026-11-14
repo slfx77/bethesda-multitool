@@ -49,7 +49,8 @@ public sealed class AssetActorNodesSourceContractTests
         var loader = SourceContract.ReadAppSource("ActorThumbnailLoader.cs");
         var begin = SourceContract.Extract(loader, "internal void BeginSession(", "internal void Request(");
         SourceContract.AssertOrder(begin,
-            "new NativeActorTileProducer(service, recipe)",
+            "ActorTilePersistence.Begin(records, service.TileDependencyRefusal, recipe,",
+            "new NativeActorTileProducer(service, recipe, _persistence)",
             "new ActorTileRoute(producer, source, _scheduler)",
             "_loader.BeginContentSession(");
         Assert.Contains("route.Draw(request, _scheduler.DefaultLane, sessionToken)", loader, StringComparison.Ordinal);
@@ -58,6 +59,7 @@ public sealed class AssetActorNodesSourceContractTests
         SourceContract.AssertOrder(dispose,
             "await _loader.DisposeAsync();",
             "await route.RetireAsync();",
+            "await producer.DisposeAsync();",
             "persistence.Dispose();");
 
         var assets = SourceContract.ReadAppSource("AssetActorThumbnailLoader.cs");

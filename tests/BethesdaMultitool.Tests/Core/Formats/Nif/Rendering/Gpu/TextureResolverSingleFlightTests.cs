@@ -6,6 +6,7 @@ using Xunit;
 
 namespace BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Gpu;
 
+[Collection(TimingIsolationGroup.Name)]
 public sealed class TextureResolverSingleFlightTests
 {
     [Fact]

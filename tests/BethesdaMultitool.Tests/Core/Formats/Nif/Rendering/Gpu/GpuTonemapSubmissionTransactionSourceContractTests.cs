@@ -85,7 +85,7 @@ public sealed class GpuTonemapSubmissionTransactionSourceContractTests
         Assert.Contains("public void ResolveTo(GpuCommandRecorder12 recorder,", swapChain,
             StringComparison.Ordinal);
         Assert.Contains("_tonemap.Record(recorder,", swapChain, StringComparison.Ordinal);
-        Assert.Contains("public void RecordReadback(GpuCommandRecorder12 recorder)", offscreen,
+        Assert.Contains("public void RecordReadback(GpuCommandRecorder12 recorder, bool straightAlpha = false)", offscreen,
             StringComparison.Ordinal);
         Assert.Contains("_tonemap.Record(recorder,", offscreen, StringComparison.Ordinal);
         Assert.DoesNotContain("_tonemap.Record(cmd,", swapChain, StringComparison.Ordinal);

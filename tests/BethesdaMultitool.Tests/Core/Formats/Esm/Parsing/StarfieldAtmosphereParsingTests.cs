@@ -129,6 +129,13 @@ public sealed class StarfieldAtmosphereParsingTests
         Assert.Null(invalid.EditorId);
         Assert.Contains("EDID", invalid.DecodeFailure, StringComparison.OrdinalIgnoreCase);
 
+        var whitespaceEdid = Assert.Single(ParseRecords(AtmosphereRecord(
+            0x108,
+            ("EDID", NullTermString(" ")),
+            ("REFL", BuildFullStream(0, 0, 0)))).Atmospheres);
+        Assert.Null(whitespaceEdid.EditorId);
+        Assert.Contains("EDID", whitespaceEdid.DecodeFailure, StringComparison.OrdinalIgnoreCase);
+
         var truncatedBytes = AtmosphereRecord(
             0x104,
             ("EDID", NullTermString("RetainedPrefix")),
@@ -199,6 +206,90 @@ public sealed class StarfieldAtmosphereParsingTests
         var recovered = Assert.Single(new MiscEnvironmentHandler(context).ParseStarfieldAtmospheres());
         Assert.Equal("RecoveredAtmosphere", recovered.EditorId);
         Assert.Contains("partially recovered", recovered.DecodeFailure, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void MissingRecordByteAccess_PreservesKnownIdentityInFailureEnvelope()
+    {
+        const uint formId = 0x109;
+        var context = new RecordParserContext(new EsmRecordScanResult
+        {
+            Game = BethesdaGame.Starfield,
+            MainRecords = [new DetectedMainRecord("ATMO", 0, 0, formId, 0, false)]
+        });
+        context.FormIdToEditorId[formId] = "KnownAtmosphere";
+
+        var unavailable = Assert.Single(new MiscEnvironmentHandler(context).ParseStarfieldAtmospheres());
+
+        Assert.Equal("KnownAtmosphere", unavailable.EditorId);
+        Assert.Contains("without record-byte access", unavailable.DecodeFailure, StringComparison.OrdinalIgnoreCase);
+        Assert.Null(unavailable.Patch);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void RecoveredRecordsWithoutLeadingEdid_PreserveKnownIdentityInFailureEnvelope(bool partiallyRecovered)
+    {
+        const uint formId = 0x10A;
+        var bytes = AtmosphereRecord(formId, ("REFL", BuildFullStream(0, 0, 0)));
+        var context = new RecordParserContext(
+            new EsmRecordScanResult
+            {
+                Game = BethesdaGame.Starfield,
+                MainRecords = [Descriptor(bytes, 0, formId, false)]
+            },
+            null,
+            new ByteArrayMemoryAccessor(bytes),
+            bytes.Length,
+            null);
+        context.FormIdToEditorId[formId] = "RuntimeAtmosphere";
+        if (partiallyRecovered)
+        {
+            context.PartiallyRecoveredFormIds.Add(formId);
+        }
+        else
+        {
+            context.NonContiguousRecordFormIds.Add(formId);
+        }
+
+        var recovered = Assert.Single(new MiscEnvironmentHandler(context).ParseStarfieldAtmospheres());
+
+        Assert.Equal("RuntimeAtmosphere", recovered.EditorId);
+        Assert.Contains("non-contiguous or partially recovered", recovered.DecodeFailure,
+            StringComparison.OrdinalIgnoreCase);
+        Assert.Null(recovered.Patch);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void CompleteRecordsWithoutValidLeadingEdid_DoNotUseContextIdentity(bool malformedEdid)
+    {
+        const uint formId = 0x10B;
+        var bytes = malformedEdid
+            ? AtmosphereRecord(formId,
+                ("EDID", Encoding.ASCII.GetBytes("Bad\0Tail\0")),
+                ("REFL", BuildFullStream(0, 0, 0)))
+            : AtmosphereRecord(formId, ("REFL", BuildFullStream(0, 0, 0)));
+        var context = new RecordParserContext(
+            new EsmRecordScanResult
+            {
+                Game = BethesdaGame.Starfield,
+                MainRecords = [Descriptor(bytes, 0, formId, false)]
+            },
+            null,
+            new ByteArrayMemoryAccessor(bytes),
+            bytes.Length,
+            null);
+        context.FormIdToEditorId[formId] = "Bad";
+
+        var invalid = Assert.Single(new MiscEnvironmentHandler(context).ParseStarfieldAtmospheres());
+
+        Assert.Null(invalid.EditorId);
+        Assert.Contains("EDID", invalid.DecodeFailure, StringComparison.OrdinalIgnoreCase);
+        Assert.Null(invalid.Patch);
+        Assert.Equal("Bad", context.GetEditorId(formId));
     }
 
     private static RecordCollection ParseRecords(params byte[][] recordBytes)

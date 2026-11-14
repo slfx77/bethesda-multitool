@@ -201,6 +201,10 @@ public sealed class DaggerfallQuestPreviewIndexTests
             {
                 Assert.Skip("Symbolic-link creation is unavailable: " + error.Message);
             }
+            catch (IOException error) when (OperatingSystem.IsWindows() && error.HResult == unchecked((int)0x80070522))
+            {
+                Assert.Skip("Windows symbolic-link privilege is unavailable (ERROR_PRIVILEGE_NOT_HELD).");
+            }
 
             await using var fixture = await PreviewFixture.CreateAsync(new LooseFileSystem(directory.Path));
             var result = await fixture.Previews.PrepareAsync(fixture.Node("A.QRC"), Token);

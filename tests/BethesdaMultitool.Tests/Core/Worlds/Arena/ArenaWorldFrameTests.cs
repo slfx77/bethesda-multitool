@@ -29,12 +29,12 @@ public sealed class ArenaWorldFrameTests
 
     /// <summary>
     ///     North up, east right, in the textured top view (slice A3): a city level drawn at 64 pixels a voxel, in a padded 256 x 256 tile
-    ///     over (0, 0, 512, 512), with content inside the map rectangle (0, 0, 384, 256). Its top-right block is the wall's cap, WALL.IMG (texel (x, y) = 70 + x +
-    ///     y) by the cap rule (col, row) = (63 - py, 63 - px), so its north-west pixel is index 196; every other block is a
+    ///     over (0, 0, 512, 512), with content inside the map rectangle (0, 0, 384, 256). Its top-right block is the wall's
+    ///     opaque black stand-in cap, preserving the owner-selected undefined-roof policy; every other block is a
     ///     floor, FLOOR.IMG (1 + x + y) by the floor rule (py, 63 - px), whose north-west pixel is 64, the door's bottom-left
     ///     one included. The door's four outer faces are one stroked ring over map x 0 to 128 and y 128 to 256; its marker
     ///     sits at the door voxel's center, map (64, 192), which the shared coordinate space maps to the world point
-    ///     (64, 0, 192), the scene readers' center of that voxel. Mirrored columns put the cap top-left (pixel (0, 0) 196) and
+    ///     (64, 0, 192), the scene readers' center of that voxel. Mirrored columns put the black cap top-left instead of floor and
     ///     the ring at x 256 to 384; reversed rows put the cap bottom-right; a transposition makes the raster 128 x 192.
     /// </summary>
     [Fact]
@@ -62,7 +62,7 @@ public sealed class ArenaWorldFrameTests
         Assert.Equal(new MapRectangle(0, 0, 512, 512), raster.Bounds);
         Assert.Equal((256, 256), (raster.Image.Width, raster.Image.Height));
         Assert.Equal(0, raster.Image.Pixels.Span[(200 * 256 + 200) * 4 + 3]);
-        Assert.Equal(196, Red(raster.Image, 128, 0));
+        Assert.Equal(new byte[] { 0, 0, 0, 255 }, raster.Image.Pixels.Span.Slice(128 * 4, 4).ToArray());
         Assert.Equal(64, Red(raster.Image, 0, 0));
         Assert.Equal(64, Red(raster.Image, 128, 64));
         Assert.Equal(64, Red(raster.Image, 0, 64));

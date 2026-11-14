@@ -124,7 +124,7 @@ public sealed class WaterOpaqueSceneSnapshotSourceTests
         var source = ReadSurface("GpuOffscreenSceneTarget12.cs");
 
         Assert.Contains(
-            "_disposed ? null : _hdrResolveTex ?? _waterOpaqueCopy;",
+            "_disposed || !_initialized ? null : _hdrResolveTex ?? _waterOpaqueCopy;",
             source,
             StringComparison.Ordinal);
         var msaaAllocation = Extract(source, "if (msaa)", "// 8-bit tonemap output");
@@ -170,10 +170,15 @@ public sealed class WaterOpaqueSceneSnapshotSourceTests
             "RestoreWaterOpaqueSnapshot(cmd);",
             "cmd.ResolveSubresource(_hdrResolveTex, 0, _colorTex, 0, ColorFormat);");
 
-        var dispose = Extract(source, "public void Dispose()", "_colorTex.Dispose();");
-        Assert.Contains("IsWaterOpaqueSnapshotPrepared = false;", dispose, StringComparison.Ordinal);
-        Assert.Contains("_waterOpaqueCopy?.Dispose();", dispose, StringComparison.Ordinal);
-        Assert.Contains("_hdrResolveTex?.Dispose();", dispose, StringComparison.Ordinal);
+        var dispose = Extract(source, "public void Dispose()", "private void EnsureInitialized()");
+        SourceContract.AssertOrder(
+            dispose,
+            "IsWaterOpaqueSnapshotPrepared = false;",
+            "retired.Add(_waterOpaqueCopy, \"water opaque copy\");",
+            "retired.Add(_hdrResolveTex, \"HDR resolve\");",
+            "retired.Add(_colorTex, \"scene color\");",
+            "_retiredResources = retired;",
+            "_retiredResources.Dispose();");
     }
 
     [Fact]
@@ -322,7 +327,7 @@ public sealed class WaterOpaqueSceneSnapshotSourceTests
             offscreen,
             "public bool ReleaseDedicatedWaterOpaqueSnapshotResource()",
             "public bool TryEnsureResolvedDepthResource()");
-        Assert.Contains("_disposed || IsWaterOpaqueSnapshotPrepared || _waterOpaqueCopy is null",
+        Assert.Contains("_disposed || !_initialized || IsWaterOpaqueSnapshotPrepared || _waterOpaqueCopy is null",
             captureRelease, StringComparison.Ordinal);
         SourceContract.AssertOrder(captureRelease, "_waterOpaqueCopy.Dispose();", "_waterOpaqueCopy = null;",
             "return true;");

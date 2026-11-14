@@ -2601,7 +2601,8 @@ internal sealed class MiscEnvironmentHandler(RecordParserContext context) : Reco
             ParseStarfieldAtmosphereFromAccessor,
             record => CreateAtmosphereFailure(
                 record,
-                "ATMO reflection payload is unavailable without record-byte access."));
+                "ATMO reflection payload is unavailable without record-byte access.",
+                Context.GetEditorId(record.FormId)));
     }
 
     private StarfieldAtmosphereRecord ParseStarfieldAtmosphereFromAccessor(
@@ -2611,7 +2612,8 @@ internal sealed class MiscEnvironmentHandler(RecordParserContext context) : Reco
         var recordData = Context.ReadRecordData(record, buffer);
         if (recordData == null)
         {
-            return CreateAtmosphereFailure(record, "ATMO record bytes could not be read.");
+            return CreateAtmosphereFailure(
+                record, "ATMO record bytes could not be read.", Context.GetEditorId(record.FormId));
         }
 
         var (data, dataSize) = recordData.Value;
@@ -2633,10 +2635,11 @@ internal sealed class MiscEnvironmentHandler(RecordParserContext context) : Reco
         if (Context.NonContiguousRecordFormIds.Contains(record.FormId) ||
             Context.PartiallyRecoveredFormIds.Contains(record.FormId))
         {
+            // A recovered dump may retain its runtime identity without a readable leading EDID.
             return CreateAtmosphereFailure(
                 record,
                 "ATMO reflection decoding rejects non-contiguous or partially recovered record bytes.",
-                editorIdPrefix);
+                editorIdPrefix ?? Context.GetEditorId(record.FormId));
         }
 
         if (!TryReadStarfieldAtmosphereEnvelope(
@@ -2778,6 +2781,7 @@ internal sealed class MiscEnvironmentHandler(RecordParserContext context) : Reco
         if (string.IsNullOrWhiteSpace(editorId))
         {
             failure = "ATMO EDID is empty.";
+            editorId = null;
             return false;
         }
 
@@ -2816,14 +2820,14 @@ internal sealed class MiscEnvironmentHandler(RecordParserContext context) : Reco
     private StarfieldAtmosphereRecord CreateAtmosphereFailure(
         DetectedMainRecord record,
         string failure,
-        string? editorId = null,
+        string? editorId,
         uint? parentFormId = null,
         StarfieldAtmospherePayloadKind payloadKind = StarfieldAtmospherePayloadKind.Unknown)
     {
         return new StarfieldAtmosphereRecord
         {
             FormId = record.FormId,
-            EditorId = editorId ?? Context.GetEditorId(record.FormId),
+            EditorId = editorId,
             ParentFormId = parentFormId,
             PayloadKind = payloadKind,
             DecodeFailure = failure,
