@@ -191,6 +191,8 @@ classic map export <DF root> --world-entry <id> -o <dir>  # Daggerfall: an exter
 classic map export <PSP tree|ISO|CHD> --world-entry oblivion-psp/zone/<key> -o <dir>  # Oblivion PSP: a zone's top view (--colors stored: the stored-color picture)
 classic map export <BoS install|disc image|level .DDF/.CLP> [-e <level>] -o <dir>  # Brotherhood of Steel: a level's top view, lighting, height and automap PNGs
 classic map export <J2ME JAR|its folder> --world-entry oblivion-mobile/level/<stem> -o <dir>  # Oblivion mobile: floor, overlay, passability and composed PNGs
+classic map export <Shadowkey application folder> --world-entry shadowkey/zone/<name> -o <dir>  # Shadowkey: a zone's lit floor plan (--colors diagnostic: three diagnostic PNGs)
+classic map export <Stormhold or Dawnstar JAR|its folder> --world-entry travels/dungeons -o <dir>  # Stormhold, Dawnstar: the area layout (travels/dungeon/<n>: one area); no interiors
 
 # Render commands (output: PNG sprites)
 render <path> -o <dir>                     # Render single NIF to PNG
