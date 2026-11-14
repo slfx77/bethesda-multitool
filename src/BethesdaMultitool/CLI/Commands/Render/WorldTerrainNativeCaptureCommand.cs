@@ -189,7 +189,9 @@ internal static class WorldTerrainNativeCaptureCommand
     ///     Resolves the Performance values a capture draws with and prints in its receipt, once per run. Only
     ///     <see cref="DetailMode.Saved" /> reads <paramref name="savedSettings" />; every other mode starts from
     ///     <c>new ViewerDetailSettings()</c>, which the resolver replaces with the mode's preset, so the default capture
-    ///     never reads the app's file and resolves exactly as P1's capture did.
+    ///     never reads the app's file and resolves exactly as P1's capture did. Resolved for an orthographic capture
+    ///     (<see cref="DetailView.Orthographic" />, design PERF-P3B 4.4): the View rows do not apply, so the receipt
+    ///     prints them at Faithful's value with <c>applies=false</c>.
     /// </summary>
     /// <param name="mode">The parsed <c>--detail</c> mode.</param>
     /// <param name="game">The game being captured.</param>
@@ -202,7 +204,8 @@ internal static class WorldTerrainNativeCaptureCommand
         ArgumentNullException.ThrowIfNull(savedSettings);
         ArgumentNullException.ThrowIfNull(warn);
         var settings = mode == DetailMode.Saved ? savedSettings.Read(warn) : new ViewerDetailSettings();
-        return ViewerDetailResolver.Resolve(settings, mode, game, BethesdaMultitool.Core.EnvironmentVariables.Get);
+        return ViewerDetailResolver.Resolve(
+            settings, mode, game, BethesdaMultitool.Core.EnvironmentVariables.Get, DetailView.Orthographic);
     }
 
     /// <summary>

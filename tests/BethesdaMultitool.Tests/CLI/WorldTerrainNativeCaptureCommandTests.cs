@@ -132,7 +132,8 @@ public sealed class WorldTerrainNativeCaptureCommandTests
         Assert.Equal(DetailPreset.Faithful, resolved.Preset);
         Assert.Equal(new ResolvedDetailValue<bool>(true, DetailSource.Default, true, true), resolved.MergedModels);
         Assert.Equal("detail.mode=faithful; detail.preset=faithful; detail.changedRows=[]; " +
-                     "detail.mergedModels={value=true, source=preset, applies=true, gameRead=true}" + NoHostValues,
+                     "detail.mergedModels={value=true, source=preset, applies=true, gameRead=true}" + NoHostValues +
+                     OrthographicViewRows,
             CommandLineReceipt(resolved));
         Assert.Empty(warnings);
     }
@@ -164,7 +165,7 @@ public sealed class WorldTerrainNativeCaptureCommandTests
             underQuality.MergedModels);
         Assert.Equal("detail.mode=quality; detail.preset=quality; detail.changedRows=[]; " +
                      $"detail.mergedModels={{value={Word(owner.MergedModels.Quality)}, source=preset, applies=true, " +
-                     "gameRead=true}" + NoHostValues,
+                     "gameRead=true}" + NoHostValues + OrthographicViewRows,
             CommandLineReceipt(underQuality));
 
         var performance = capture.Parse([.. Arguments("source.esm", "preview.png"), "--detail", "performance"]);
@@ -178,7 +179,7 @@ public sealed class WorldTerrainNativeCaptureCommandTests
             underPerformance.MergedModels);
         Assert.Equal("detail.mode=performance; detail.preset=performance; detail.changedRows=[]; " +
                      $"detail.mergedModels={{value={Word(owner.MergedModels.Performance)}, source=preset, " +
-                     "applies=true, gameRead=true}" + NoHostValues,
+                     "applies=true, gameRead=true}" + NoHostValues + OrthographicViewRows,
             CommandLineReceipt(underPerformance));
 
         Assert.Equal(0, saved.Reads);
@@ -210,8 +211,51 @@ public sealed class WorldTerrainNativeCaptureCommandTests
         Assert.Equal(new ResolvedDetailValue<bool>(changedValue, DetailSource.Saved, true, true), resolved.MergedModels);
         Assert.Equal("detail.mode=saved; detail.preset=quality; detail.changedRows=[MergedModels]; " +
                      $"detail.mergedModels={{value={Word(changedValue)}, source=changed, applies=true, " +
-                     "gameRead=true}" + NoHostValues,
+                     "gameRead=true}" + NoHostValues + OrthographicViewRows,
             CommandLineReceipt(resolved));
+    }
+
+    /// <summary>
+    ///     T36 (design PERF-P3B 4.4, 7.1): the capture commands resolve for an orthographic view, so no View row
+    ///     applies under any mode. Fallout 4 with a saved source holding Faithful with every View row changed (Draw
+    ///     distance 40 cells, LOD distance Never, Cell LODs off), under each of the four modes: Draw distance, LOD
+    ///     distance and Cell LODs do not apply and keep Faithful's production values (Best, Game, on) from the preset,
+    ///     no View row is a changed row, and the receipt ends with <see cref="OrthographicViewRows" />. Only the Saved
+    ///     mode reads the source, once. Near misses: ResolveDetail resolving for a perspective view (the saved 40 cells
+    ///     and Never would apply and be listed as changed under Saved, and the presets' rows would apply under the
+    ///     other modes), the receipt printing the saved values instead of Faithful's, and the View rows' fields missing
+    ///     from the line.
+    /// </summary>
+    [Fact]
+    public void Detail_TheCommandLineNeverAppliesTheViewRows()
+    {
+        var changed = ViewerDetailPresets.Settings(DetailPreset.Faithful) with
+        {
+            DrawDistance = DetailValue.Of(40f),
+            LodDistance = DetailValue.Never,
+            CellLods = false
+        };
+        foreach (var mode in _everyDetailMode)
+        {
+            var saved = new InMemorySettingsSource(changed);
+            var resolved = WorldTerrainNativeCaptureCommand.ResolveDetail(mode, BethesdaGame.Fallout4, saved,
+                NoWarning);
+
+            Assert.Equal(mode == DetailMode.Saved ? 1 : 0, saved.Reads);
+            Assert.False(resolved.DrawDistance.Applies);
+            Assert.False(resolved.LodDistance.Applies);
+            Assert.False(resolved.CellLods.Applies);
+            Assert.Equal(
+                new ResolvedDetailValue<DetailValue>(DetailValue.Best, DetailSource.Default, false, false),
+                resolved.DrawDistance);
+            Assert.Equal(
+                new ResolvedDetailValue<DetailValue>(DetailValue.Game, DetailSource.Default, false, false),
+                resolved.LodDistance);
+            Assert.Equal(new ResolvedDetailValue<bool>(true, DetailSource.Default, false, false), resolved.CellLods);
+            Assert.Empty(ViewerDetailPresets.ChangedRows(resolved));
+            Assert.EndsWith(NoHostValues + OrthographicViewRows, CommandLineReceipt(resolved),
+                StringComparison.Ordinal);
+        }
     }
 
     /// <summary>
@@ -496,6 +540,24 @@ public sealed class WorldTerrainNativeCaptureCommandTests
     /// <summary>The command line's three host values: none recorded (the orthographic capture has no draw distance).</summary>
     private const string NoHostValues =
         "; detail.renderDistanceUnits=null; memory.decodedCacheBytes=null; memory.uploadRingBytes=null";
+
+    /// <summary>
+    ///     The three View fields of the command line's receipt (design PERF-P3B 7.2): the capture is orthographic, so
+    ///     no View row applies and each keeps Faithful's production value (best, game, on) from the preset.
+    /// </summary>
+    private const string OrthographicViewRows =
+        "; detail.drawDistance={value=best, source=preset, applies=false, gameRead=false}; " +
+        "detail.lodDistance={value=game, source=preset, applies=false, gameRead=false}; " +
+        "detail.cellLods={value=true, source=preset, applies=false, gameRead=false}";
+
+    /// <summary>The four --detail modes (T36).</summary>
+    private static readonly DetailMode[] _everyDetailMode =
+    [
+        DetailMode.Saved,
+        DetailMode.Defaults,
+        DetailMode.Performance,
+        DetailMode.Quality
+    ];
 
     /// <summary>The receipt line as RunAsync prints it.</summary>
     private static string CommandLineReceipt(ResolvedViewerDetail resolved) =>

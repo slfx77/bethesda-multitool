@@ -23,11 +23,17 @@ public sealed class ViewerDetailResolverTests
         "[Performance] Fallout4: preset Faithful; rows changed: none; unlike the game: none; " +
         "not read from the game yet: none";
 
-    /// <summary>P2's receipt line for Fallout 4, saved Faithful, nothing changed, no host value (T31).</summary>
+    /// <summary>
+    ///     The receipt line for Fallout 4, saved Faithful, nothing changed, no host value (T31): P2's fields, then the
+    ///     three View fields at Faithful's production value (best, game, on), not applying (design PERF-P3B 7.2, T34).
+    /// </summary>
     private const string Fallout4FaithfulReceipt =
         "detail.mode=saved; detail.preset=faithful; detail.changedRows=[]; " +
         "detail.mergedModels={value=true, source=preset, applies=true, gameRead=true}; " +
-        "detail.renderDistanceUnits=null; memory.decodedCacheBytes=null; memory.uploadRingBytes=null";
+        "detail.renderDistanceUnits=null; memory.decodedCacheBytes=null; memory.uploadRingBytes=null; " +
+        "detail.drawDistance={value=best, source=preset, applies=false, gameRead=false}; " +
+        "detail.lodDistance={value=game, source=preset, applies=false, gameRead=false}; " +
+        "detail.cellLods={value=true, source=preset, applies=false, gameRead=false}";
 
     private static readonly string[] _viewChangedRows = ["DrawDistance", "LodDistance", "CellLods"];
     private static readonly string[] _viewDistanceChangedRows = ["DrawDistance", "LodDistance"];
@@ -359,9 +365,11 @@ public sealed class ViewerDetailResolverTests
     ///     off), for every game Morrowind to Starfield and every mode: Draw distance, LOD distance and Cell LODs keep
     ///     Faithful's values (Best, Game, on) from the default with Applies and GameRead false, no row is listed as
     ///     changed and there are no distances; through the table signature too. Fallout 4, saved, prints P2's
-    ///     first-resolve line and receipt line exactly. Catches the old signatures defaulting to Perspective (the lists
-    ///     would name DrawDistance and LodDistance), a View row listed without its Applies, and a receipt field added
-    ///     in step P3a.
+    ///     first-resolve line exactly, and a receipt line of P2's fields followed by the three View fields at
+    ///     Faithful's value, not applying (design PERF-P3B 7.2): the saved 40 cells, Never and off never reach it.
+    ///     Catches the old signatures defaulting to Perspective (the lists would name DrawDistance and LodDistance), a
+    ///     View row listed without its Applies, a receipt that prints the saved View values (value=40, value=never,
+    ///     value=false), and a receipt field added anywhere but after the host's values.
     /// </summary>
     [Fact]
     public void OldSignatures_NeverApplyTheViewRows()
@@ -429,9 +437,11 @@ public sealed class ViewerDetailResolverTests
 
     /// <summary>
     ///     T31: a valid hand-written file with the three View keys (40, never, off) reads, with no warning, as the
-    ///     settings above, and the signature without a view still prints P2's first-resolve line and receipt line for
-    ///     Fallout 4. Catches a valid hand-written value that warns, and a parse whose record differs from the one the
-    ///     card would save (it would be a changed row against itself).
+    ///     settings above, and the signature without a view still prints P2's first-resolve line for Fallout 4, and a
+    ///     receipt line of P2's fields followed by the three View fields at Faithful's value, not applying (design
+    ///     PERF-P3B 7.2). Catches a valid hand-written value that warns, a parse whose record differs from the one the
+    ///     card would save (it would be a changed row against itself), and a receipt that prints the hand-written
+    ///     values.
     /// </summary>
     [Fact]
     public void HandWrittenViewKeys_ResolveAsP2()

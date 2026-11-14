@@ -78,11 +78,6 @@ internal sealed class ViewerDetailSettingsStore
     private const string FaithfulValue = "faithful";
     private const string PerformanceValue = "performance";
     private const string QualityValue = "quality";
-    private const string LowValue = "low";
-    private const string BestValue = "best";
-    private const string GameValue = "game";
-    private const string NeverValue = "never";
-    private const string CellsFormat = "0.##";
     private const int LoggedValueLength = 40;
 
     private readonly Lock _gate = new();
@@ -442,7 +437,7 @@ internal sealed class ViewerDetailSettingsStore
             throw new ArgumentException(NotAcceptedMessage(value), nameof(value));
         }
 
-        return value == presetValue ? null : ValueText(value);
+        return value == presetValue ? null : DetailValueWords.Text(value);
     }
 
     /// <summary>
@@ -479,13 +474,14 @@ internal sealed class ViewerDetailSettingsStore
             }
 
             var clamped = DetailValue.Of(Math.Clamp(value.Number, spec.MinCells, spec.MaxCells));
-            warn($"[Performance] {key} = '{Shown(stored)}' is outside {Cells(spec.MinCells)} to " +
-                 $"{Cells(spec.MaxCells)} cells; {Cells(clamped.Number)} applies");
+            warn($"[Performance] {key} = '{Shown(stored)}' is outside {DetailValueWords.Cells(spec.MinCells)} to " +
+                 $"{DetailValueWords.Cells(spec.MaxCells)} cells; {DetailValueWords.Cells(clamped.Number)} applies");
             return clamped;
         }
 
         warn($"[Performance] {key} = '{Shown(stored)}' is not {Words(spec)} or a number of cells from " +
-             $"{Cells(spec.MinCells)} to {Cells(spec.MaxCells)}; the default '{ValueText(defaultValue)}' applies");
+             $"{DetailValueWords.Cells(spec.MinCells)} to {DetailValueWords.Cells(spec.MaxCells)}; " +
+             $"the default '{DetailValueWords.Text(defaultValue)}' applies");
         return defaultValue;
     }
 
@@ -495,22 +491,22 @@ internal sealed class ViewerDetailSettingsStore
     /// </summary>
     private static DetailValue? WordValue(string stored)
     {
-        if (string.Equals(stored, LowValue, StringComparison.Ordinal))
+        if (string.Equals(stored, DetailValueWords.Low, StringComparison.Ordinal))
         {
             return DetailValue.Low;
         }
 
-        if (string.Equals(stored, BestValue, StringComparison.Ordinal))
+        if (string.Equals(stored, DetailValueWords.Best, StringComparison.Ordinal))
         {
             return DetailValue.Best;
         }
 
-        if (string.Equals(stored, GameValue, StringComparison.Ordinal))
+        if (string.Equals(stored, DetailValueWords.Game, StringComparison.Ordinal))
         {
             return DetailValue.Game;
         }
 
-        if (string.Equals(stored, NeverValue, StringComparison.Ordinal))
+        if (string.Equals(stored, DetailValueWords.Never, StringComparison.Ordinal))
         {
             return DetailValue.Never;
         }
@@ -518,43 +514,18 @@ internal sealed class ViewerDetailSettingsStore
         return null;
     }
 
-    /// <summary>A distance value as stored: its word, or its number of cells as Cells writes it.</summary>
-    private static string ValueText(DetailValue value)
-    {
-        return value.Kind == DetailValueKind.Number ? Cells(value.Number) : KindWord(value.Kind);
-    }
-
-    /// <summary>The stored word of a kind other than <see cref="DetailValueKind.Number" />.</summary>
-    private static string KindWord(DetailValueKind kind)
-    {
-        return kind switch
-        {
-            DetailValueKind.GameLow => LowValue,
-            DetailValueKind.GameBest => BestValue,
-            DetailValueKind.Game => GameValue,
-            DetailValueKind.Never => NeverValue,
-            _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "This kind has no stored word.")
-        };
-    }
-
     /// <summary>The row's words in <see cref="DetailRowSpec.Kinds" /> order, quoted: <c>'low', 'best'</c>.</summary>
     private static string Words(DetailRowSpec spec)
     {
         return string.Join(", ", spec.Kinds
             .Where(static kind => kind != DetailValueKind.Number)
-            .Select(static kind => "'" + KindWord(kind) + "'"));
-    }
-
-    /// <summary>A number of cells as the store writes and logs it: up to two decimals, invariant culture.</summary>
-    private static string Cells(float cells)
-    {
-        return cells.ToString(CellsFormat, CultureInfo.InvariantCulture);
+            .Select(static kind => "'" + DetailValueWords.KindWord(kind) + "'"));
     }
 
     /// <summary>The message of a distance value its row does not take (a programming error, never a file's).</summary>
     private static string NotAcceptedMessage(DetailValue value)
     {
-        return $"A distance row does not take the value {value.Kind} ({Cells(value.Number)} cells).";
+        return $"A distance row does not take the value {value.Kind} ({DetailValueWords.Cells(value.Number)} cells).";
     }
 
     /// <summary>

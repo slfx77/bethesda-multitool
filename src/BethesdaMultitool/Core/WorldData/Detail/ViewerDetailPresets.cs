@@ -141,6 +141,10 @@ internal static class ViewerDetailPresets
     /// <summary>
     ///     The applying rows whose game value is read (<see cref="ResolvedDetailValue{T}.GameRead" />) and whose value
     ///     differs from Faithful's (the game's), by row name in row order: "unlike the game" of the first-resolve log line.
+    ///     The rows are Merged models and the View rows, Draw distance, LOD distance and Cell LODs (design PERF-P3B
+    ///     4.3), which apply only under a perspective view. Today Draw distance's game value is read in Fallout 4
+    ///     alone, and LOD distance's and Cell LODs' in no game, so those two are never listed until a read makes their
+    ///     GameRead true.
     /// </summary>
     /// <param name="resolved">The resolved values.</param>
     /// <returns>The row names; empty when every such row draws as the game does.</returns>
@@ -164,12 +168,32 @@ internal static class ViewerDetailPresets
             rows.Add(MergedModelsRow);
         }
 
+        if (resolved.DrawDistance is { Applies: true, GameRead: true } drawDistance &&
+            drawDistance.Value != faithful.DrawDistance)
+        {
+            rows.Add(DrawDistanceRow);
+        }
+
+        if (resolved.LodDistance is { Applies: true, GameRead: true } lodDistance &&
+            lodDistance.Value != faithful.LodDistance)
+        {
+            rows.Add(LodDistanceRow);
+        }
+
+        if (resolved.CellLods is { Applies: true, GameRead: true } cellLods &&
+            cellLods.Value != faithful.CellLods)
+        {
+            rows.Add(CellLodsRow);
+        }
+
         return rows;
     }
 
     /// <summary>
     ///     The applying rows whose game value is not read (<see cref="ResolvedDetailValue{T}.GameRead" /> false), by row
     ///     name in row order: "not read from the game yet" of the first-resolve log line. Independent of the preset.
+    ///     The rows are Merged models and the View rows, Draw distance, LOD distance and Cell LODs (design PERF-P3B
+    ///     4.3), which apply only under a perspective view.
     /// </summary>
     /// <param name="resolved">The resolved values.</param>
     /// <returns>The row names; empty when every applying row's game value is read.</returns>
@@ -182,6 +206,21 @@ internal static class ViewerDetailPresets
             rows.Add(MergedModelsRow);
         }
 
+        if (resolved.DrawDistance is { Applies: true, GameRead: false })
+        {
+            rows.Add(DrawDistanceRow);
+        }
+
+        if (resolved.LodDistance is { Applies: true, GameRead: false })
+        {
+            rows.Add(LodDistanceRow);
+        }
+
+        if (resolved.CellLods is { Applies: true, GameRead: false })
+        {
+            rows.Add(CellLodsRow);
+        }
+
         return rows;
     }
 
@@ -189,7 +228,14 @@ internal static class ViewerDetailPresets
     ///     The log line written once per world load when the values are first resolved (design PERF-PRESETS 7):
     ///     <c>[Performance] {game}: preset {name}; rows changed: {names or none}; unlike the game: {names or none}; not
     ///     read from the game yet: {names or none}</c>, and under Quality <c>; not traced: NiLODNode children, Oblivion's
-    ///     grass fade</c>.
+    ///     grass fade</c>. The lists hold Merged models and the View rows (design PERF-P3B 4.3), which apply only under
+    ///     a perspective view. In "not read from the game yet" each View row carries in brackets where FAITHFUL's value
+    ///     comes from (the same source as the row's GameRead), not the value the row now holds:
+    ///     <c>DrawDistance (game value)</c> where Faithful's value is a game word and the game has that file value
+    ///     (Inferred or ValueOnly; a Read value is never in this list), else <c>DrawDistance (our choice)</c>;
+    ///     <c>LodDistance (our choice)</c> and <c>CellLods (our choice)</c>; Merged models has no bracket. So Skyrim
+    ///     with a saved Draw distance of 40 cells still prints <c>DrawDistance (game value)</c>; the drawn distance is
+    ///     in the receipt.
     /// </summary>
     /// <param name="resolved">The resolved values.</param>
     /// <returns>The line.</returns>
@@ -205,10 +251,12 @@ internal static class ViewerDetailPresets
     internal static string FirstResolveLine(ResolvedViewerDetail resolved, ViewerDetailPresetTable table)
     {
         ArgumentNullException.ThrowIfNull(resolved);
+        ArgumentNullException.ThrowIfNull(table);
+        var notRead = NotReadFromTheGame(resolved).Select(row => NotReadName(resolved, row, table)).ToList();
         var line = $"[Performance] {resolved.Game}: preset {resolved.Preset}; " +
                    $"rows changed: {Names(ChangedRows(resolved))}; " +
                    $"unlike the game: {Names(UnlikeTheGame(resolved, table))}; " +
-                   $"not read from the game yet: {Names(NotReadFromTheGame(resolved))}";
+                   $"not read from the game yet: {Names(notRead)}";
         return resolved.Preset == DetailPreset.Quality ? line + "; not traced: " + NotTracedUnderQuality : line;
     }
 
@@ -250,6 +298,27 @@ internal static class ViewerDetailPresets
             DetailPreset.Performance => row.Performance,
             DetailPreset.Quality => row.Quality,
             _ => throw new ArgumentOutOfRangeException(nameof(preset), preset, "Unknown detail preset.")
+        };
+    }
+
+    /// <summary>
+    ///     A row's name in "not read from the game yet" (design PERF-P3B 4.3): Merged models bare; Draw distance with
+    ///     <c>(game value)</c> where Faithful's value in <paramref name="table" /> is a game word and
+    ///     <see cref="GameDetailValues.DrawDistance" /> has that value for the game, else <c>(our choice)</c>; LOD
+    ///     distance and Cell LODs with <c>(our choice)</c> (LOD distance's Game value is ours: 16 cells, or D).
+    /// </summary>
+    private static string NotReadName(ResolvedViewerDetail resolved, string row, ViewerDetailPresetTable table)
+    {
+        // GameDetailValues.DrawDistance takes GameLow or GameBest only, so the kind is checked first.
+        var faithful = Settings(DetailPreset.Faithful, table).DrawDistance;
+        var gameValue = faithful.Kind is DetailValueKind.GameLow or DetailValueKind.GameBest &&
+                        GameDetailValues.DrawDistance(resolved.Game, faithful.Kind) is not null;
+        return row switch
+        {
+            MergedModelsRow => row,
+            DrawDistanceRow => row + (gameValue ? " (game value)" : " (our choice)"),
+            LodDistanceRow or CellLodsRow => row + " (our choice)",
+            _ => throw new ArgumentOutOfRangeException(nameof(row), row, "Unknown detail row.")
         };
     }
 
