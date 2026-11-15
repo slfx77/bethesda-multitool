@@ -272,8 +272,9 @@ class ReviewServerTests(unittest.TestCase):
     def test_media_ranges_and_head(self):
         content = (self.root / "clip.mp4").read_bytes()
         (self.root / "clip.mp3").write_bytes(content[:16])
+        (self.root / "clip.webm").write_bytes(content[:16])
         for filename, mime in (("clip.mp3", "audio/mpeg"), ("empty.wav", "audio/wav"),
-                               ("clip.mp4", "video/mp4")):
+                               ("clip.mp4", "video/mp4"), ("clip.webm", "video/webm")):
             with self.subTest(filename=filename):
                 self.assertEqual(self.request("GET", "/" + filename, raw=True)[1]["Content-Type"], mime)
         for value, first, end in (("bytes=10-19", 10, 19), ("bytes=131060-", 131060, len(content)-1),
