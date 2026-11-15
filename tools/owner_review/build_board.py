@@ -1325,9 +1325,12 @@ def image_size(path: Path) -> tuple[int, int] | None:
 
 
 def webm_size(path: Path) -> tuple[int, int] | None:
-    """A WebM or Matroska file's frame size: PixelWidth and PixelHeight of the first video track
-    (Segment/Tracks/TrackEntry/Video), read from the file's first mebibyte; None when it is not such a file, when the
-    track list lies beyond that or when the first cluster comes first."""
+    """A WebM or Matroska file's frame size: PixelWidth and PixelHeight of the first video track, read from the
+    file's first mebibyte. The walk keeps the hierarchy: the Segment at the top level, Tracks in it, a TrackEntry in
+    Tracks, Video in a TrackEntry and the two numbers directly in Video; every element must end inside each parent
+    whose length is known, and only the Segment may have an unknown length. None when the file is not such a file,
+    when an element runs past its parent, when the track list lies beyond the first mebibyte or after the first
+    cluster, or when the first video track ends without both numbers."""
     with open(path, "rb") as stream:
         data = stream.read(1 << 20)
     if data[:4] != b"\x1a\x45\xdf\xa3":
@@ -1345,9 +1348,14 @@ def webm_size(path: Path) -> tuple[int, int] | None:
             value = (value << 8) | byte
         return value, used
 
-    masters = (0x18538067, 0x1654AE6B, 0xAE)  # Segment, Tracks, TrackEntry: walked into, never skipped
-    position, video_end, width, height = 0, 0, None, None
+    segment, tracks, track, video = 0x18538067, 0x1654AE6B, 0xAE, 0xE0
+    inside = {None: segment, segment: tracks, tracks: track, track: video}  # the one child each level is entered for
+    parents = []  # (identifier, end) of the elements the walk is inside, outermost first; end None: unknown length
+    position, width, height = 0, None, None
     while position < len(data):  # every step moves on by two bytes or more, so the mebibyte bounds the walk
+        while parents and parents[-1][1] is not None and position >= parents[-1][1]:
+            if parents.pop()[0] == video:
+                return None  # the first video track ended without both numbers
         identifier = number(position, True, 4)
         if identifier is None:
             return None
@@ -1356,27 +1364,27 @@ def webm_size(path: Path) -> tuple[int, int] | None:
             return None
         body = position + identifier[1] + length[1]
         unknown = length[0] == (1 << (7 * length[1])) - 1
+        end = None if unknown else body + length[0]
+        limit = next((parent_end for _, parent_end in reversed(parents) if parent_end is not None), None)
+        if end is None:
+            if identifier[0] != segment or parents:
+                return None  # only the Segment, at the top level, may leave its length open
+        elif limit is not None and end > limit:
+            return None  # the element, or its payload, runs past a parent that says where it ends
         if identifier[0] == 0x1F43B675:  # the first cluster: the frames begin, no track list before them
             return None
-        if identifier[0] == 0x1A45DFA3:
-            position = body + length[0]  # the EBML header itself holds nothing wanted
-        elif identifier[0] in masters:
+        level = parents[-1][0] if parents else None
+        if identifier[0] == inside.get(level):
+            parents.append((identifier[0], end))
             position = body
-        elif identifier[0] == 0xE0 and not unknown:
-            video_end, position = body + length[0], body
-        elif identifier[0] in (0xB0, 0xBA) and position < video_end and 1 <= length[0] <= 8 and not unknown and \
-                body + length[0] <= len(data):
-            value = int.from_bytes(data[body:body + length[0]], "big")
+        elif level == video and identifier[0] in (0xB0, 0xBA) and 1 <= length[0] <= 8 and end <= len(data):
+            value = int.from_bytes(data[body:end], "big")
             width, height = (value, height) if identifier[0] == 0xB0 else (width, value)
             if width and height:
                 return width, height
-            position = body + length[0]
-        elif unknown:
-            return None
+            position = end
         else:
-            position = body + length[0]
-        if video_end and position >= video_end and not (width and height):
-            return None  # the first video track ended without both numbers
+            position = end  # skipped whole: its length is known here
     return None
 
 
