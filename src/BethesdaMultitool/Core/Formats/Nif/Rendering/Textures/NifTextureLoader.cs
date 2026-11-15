@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using BethesdaMultitool.Core.Formats.Dds;
 using BethesdaMultitool.Core.Formats.Ddx;
 using DDXConv;
@@ -57,8 +58,7 @@ internal static class NifTextureLoader
 
         try
         {
-            var parser = new DdxParser();
-            return parser.ConvertDdxToDds(data);
+            return ConvertDdxToDds(data);
         }
         catch
         {
@@ -113,7 +113,7 @@ internal static class NifTextureLoader
         try
         {
             var specularDds = ConvertDdxIfNeeded(specularRaw);
-            var merged = DdsPostProcessor.MergeNormalSpecularMapsFromMemory(normalDds, specularDds);
+            var merged = MergeDdxNormalSpecularMaps(normalDds, specularDds);
             // The shared converter intentionally falls back to BC1 when the companion dimensions
             // do not match. That spelling is correct for a repacked PC game, whose runtime knows an
             // alpha-less normal means "no specular", but this viewer samples BC1 alpha as one. Only
@@ -128,6 +128,28 @@ internal static class NifTextureLoader
             // A malformed/mismatched companion must not discard an otherwise usable BC5 normal.
             return normalDds;
         }
+    }
+
+    /// <summary>Invokes the DDX converter only after the source magic identifies a DDX texture.</summary>
+    /// <param name="data">The original DDX texture bytes.</param>
+    /// <returns>The converted DDS texture bytes.</returns>
+    /// <remarks>The non-inlined boundary keeps ordinary DDS loading independent of DDXConv resolution.</remarks>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static byte[] ConvertDdxToDds(byte[] data)
+    {
+        var parser = new DdxParser();
+        return parser.ConvertDdxToDds(data);
+    }
+
+    /// <summary>Merges an admitted DDX normal/specular pair through the conversion dependency.</summary>
+    /// <param name="normalDds">The converted BC5 normal texture.</param>
+    /// <param name="specularDds">The converted companion texture.</param>
+    /// <returns>The converter's merged DDS payload, validated by the caller.</returns>
+    /// <remarks>The non-inlined boundary keeps unpaired PC DDS loading independent of DDXConv resolution.</remarks>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static byte[] MergeDdxNormalSpecularMaps(byte[] normalDds, byte[] specularDds)
+    {
+        return DdsPostProcessor.MergeNormalSpecularMapsFromMemory(normalDds, specularDds);
     }
 
     private static bool HasDdsFourCc(ReadOnlySpan<byte> data, ReadOnlySpan<char> fourCc)
