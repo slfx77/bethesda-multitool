@@ -1,5 +1,6 @@
 using Slfx77.Multitool.Core.Lifetime;
 using BethesdaMultitool.Core.Diagnostics;
+using BethesdaMultitool.Core.Resources;
 using Vortice.Direct3D12;
 
 namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Gpu.D3D12;
@@ -37,17 +38,27 @@ internal sealed unsafe class GpuGeometryStagingRing12 : ITrackableResource, IDis
     public const int GenerationsHeld = GpuCommandRecorder12.FramesInFlight + 1;
 
     private readonly GpuDevice12 _gpu;
+    private readonly GeometryMemoryAdmission _memoryAdmission;
+    private readonly Func<long> _backingBytes;
     private StagingRingAllocator? _allocator;
     private ID3D12Resource? _buffer;
+    private GeometryMemoryAdmission.Allocation? _allocation;
+    private bool _mapped;
     private byte* _cpu;
     private bool _disposed;
     private RetiredResourceDisposal? _retiredResources;
     private IDisposable? _footprint;
     private ResourceRegistration? _registration;
 
-    public GpuGeometryStagingRing12(GpuDevice12 gpu)
+    /// <summary>Creates lazy staging under the arena's existing render-thread admission domain.</summary>
+    /// <param name="gpu">Device whose allocation sizes and native resources are used.</param>
+    /// <param name="memoryAdmission">Owner retaining measured staging charges.</param>
+    /// <param name="backingBytes">Reads Shared's current physical geometry backing charge.</param>
+    public GpuGeometryStagingRing12(GpuDevice12 gpu, GeometryMemoryAdmission memoryAdmission, Func<long> backingBytes)
     {
         _gpu = gpu;
+        _memoryAdmission = memoryAdmission;
+        _backingBytes = backingBytes;
     }
 
     /// <summary>Committed ring bytes, or 0 until the first DEFAULT-heap upload creates it.</summary>
@@ -55,6 +66,27 @@ internal sealed unsafe class GpuGeometryStagingRing12 : ITrackableResource, IDis
 
     /// <summary>Bytes in regions whose recorded copies may still be reading them.</summary>
     public long LiveBytes => _allocator?.LiveBytes ?? 0;
+
+    /// <summary>Gets the revision of successfully returned FIFO regions, including retryable staging-only releases.</summary>
+    public ulong ReclamationGeneration { get; private set; }
+
+    /// <summary>Checks reusable mapped space without creating backing or taking a FIFO reservation.</summary>
+    /// <param name="bytes">Requested contiguous byte count.</param>
+    /// <returns>Whether an already-created ring can serve this upload without a native birth.</returns>
+    internal bool CanReserveExisting(long bytes) => !_disposed && _allocator?.CanAllocate(bytes) == true;
+
+    /// <summary>Gets whether failed initialization retains an unusable native owner or its accounting cleanup.</summary>
+    internal bool HasFailedInitialization => !_disposed && _allocator is null &&
+        (_allocation is not null || _footprint is not null);
+
+    /// <summary>Retries only failed initialization, independently of new upload admission or visibility.</summary>
+    internal void RetryFailedInitialization()
+    {
+        if (HasFailedInitialization)
+        {
+            ReleaseNativeBuffer();
+        }
+    }
 
     public long ServedCount { get; private set; }
 
@@ -65,24 +97,13 @@ internal sealed unsafe class GpuGeometryStagingRing12 : ITrackableResource, IDis
     {
         if (_retiredResources is null)
         {
+            var retired = new RetiredResourceDisposal();
+            retired.Add(ReleaseNativeBuffer, "staging buffer");
+            retired.Add(_registration, "resource registration", 1);
+            _retiredResources = retired;
             _disposed = true;
-            _retiredResources = new RetiredResourceDisposal();
-            _retiredResources.Add(_registration, "resource registration");
             _registration = null;
-            _retiredResources.Add(_footprint, "staging accounting");
-            _footprint = null;
-            if (_buffer is { } buffer)
-            {
-                var mapped = true;
-                _retiredResources.Add(() =>
-                {
-                    if (mapped) { buffer.Unmap(0); mapped = false; }
-                    buffer.Dispose();
-                }, "staging buffer");
-                _buffer = null;
-            }
-            _cpu = null;
-            _allocator = null;
+            _allocation?.MarkRetiring();
         }
         _retiredResources.Dispose();
     }
@@ -182,42 +203,91 @@ internal sealed unsafe class GpuGeometryStagingRing12 : ITrackableResource, IDis
         {
             return false;
         }
-
-        ID3D12Resource? buffer = null;
-        try
+        if (firstRequestBytes > capacity)
         {
-            buffer = _gpu.Device.CreateCommittedResource<ID3D12Resource>(
-                HeapProperties.UploadHeapProperties,
-                HeapFlags.None,
-                ResourceDescription.Buffer((ulong)capacity),
-                ResourceStates.GenericRead);
-
-            void* mapped = null;
-            buffer.Map(0, &mapped).CheckError();
-            _cpu = (byte*)mapped;
-            _buffer = buffer;
-        }
-        catch
-        {
-            buffer?.Dispose();
-            _cpu = null;
-            _buffer = null;
+            // This upload can only use transient staging. Do not create a cold ring that cannot
+            // serve it, including exact passes that bypass the live growth hold.
             return false;
         }
 
-        _allocator = new StagingRingAllocator(capacity)
+        // Finish managed preparation before reserving or creating the native child. A failed
+        // earlier initialization keeps its owner here until this exact cleanup succeeds.
+        ReleaseNativeBuffer();
+        var allocator = new StagingRingAllocator(capacity)
         {
             StrictValidation = GeometryArenaDiagnostics.Enabled
         };
-        _footprint = GpuFixedFootprintTracker12.NonLocalInstance.Add("geometry-staging-ring", capacity);
-        return true;
+        var description = ResourceDescription.Buffer((ulong)capacity);
+        var allocationBytes = _gpu.Device.GetResourceAllocationInfo(0, description).SizeInBytes;
+        if (allocationBytes is 0 or ulong.MaxValue)
+        {
+            throw new InvalidOperationException("The adapter rejected the geometry staging-ring allocation.");
+        }
+        var physicalBytes = checked((long)allocationBytes);
+        if (!_memoryAdmission.TryReserveStaging(_backingBytes(), physicalBytes, out var allocation))
+        {
+            return false;
+        }
+        _allocation = allocation;
+        try
+        {
+            var buffer = _gpu.Device.CreateCommittedResource<ID3D12Resource>(
+                HeapProperties.UploadHeapProperties,
+                HeapFlags.None,
+                description,
+                ResourceStates.GenericRead);
+            allocation.Attach(buffer);
+            _buffer = buffer;
+            void* mapped = null;
+            buffer.Map(0, &mapped).CheckError();
+            _mapped = true;
+            _cpu = (byte*)mapped;
+            _footprint = GpuFixedFootprintTracker12.NonLocalInstance.Add("geometry-staging-ring", physicalBytes);
+            _allocator = allocator;
+            return true;
+        }
+        catch (Exception failure)
+        {
+            allocation.MarkRetiring();
+            try
+            {
+                ReleaseNativeBuffer();
+            }
+            catch (Exception cleanupFailure)
+            {
+                throw new AggregateException("Geometry staging initialization and retained cleanup failed.",
+                    failure, cleanupFailure);
+            }
+            return false;
+        }
+    }
+
+    /// <summary>Unmaps and disposes native backing before returning its charge; failed steps retain their exact owner.</summary>
+    private void ReleaseNativeBuffer()
+    {
+        if (_mapped)
+        {
+            _buffer!.Unmap(0);
+            _mapped = false;
+        }
+        _allocation?.Dispose();
+        _allocation = null;
+        _buffer = null;
+        _cpu = null;
+        _allocator = null;
+        _footprint?.Dispose();
+        _footprint = null;
     }
 
     private void Release(ulong sequence)
     {
         if (!_disposed)
         {
-            _allocator?.Release(sequence);
+            var released = _allocator?.Release(sequence) ?? 0;
+            if (released > 0 && ReclamationGeneration != ulong.MaxValue)
+            {
+                ReclamationGeneration++;
+            }
         }
     }
 

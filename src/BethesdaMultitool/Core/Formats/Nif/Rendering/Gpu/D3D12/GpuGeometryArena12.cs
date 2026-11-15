@@ -2,6 +2,7 @@ using Slfx77.Multitool.Core.Lifetime;
 using Slfx77.Multitool.WinUI.Direct3D12.Shaders;
 using BethesdaMultitool.Core.Diagnostics;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Profiling;
+using BethesdaMultitool.Core.Resources;
 using Vortice.Direct3D12;
 
 namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Gpu.D3D12;
@@ -39,6 +40,8 @@ internal sealed unsafe class GpuGeometryArena12 : ITrackableResource, IDisposabl
     private readonly List<int> _pendingBlockCopies = new();
     private readonly HashSet<GpuGeometryUploadRetirement12> _failedMappedUploads = new();
     private readonly GpuGeometryStagingRing12? _stagingRing;
+    private readonly GeometryMemoryAdmission _memoryAdmission = new();
+    private bool _backingReleasePending;
     private bool _disposed;
     private RetiredResourceDisposal? _retiredResources;
     private ResourceRegistration? _registration;
@@ -68,7 +71,7 @@ internal sealed unsafe class GpuGeometryArena12 : ITrackableResource, IDisposabl
         _gpu = gpu;
         BackingMode = backingMode;
         _stagingRing = backingMode == GpuGeometryArenaBackingMode.DefaultHeap
-            ? new GpuGeometryStagingRing12(gpu)
+            ? new GpuGeometryStagingRing12(gpu, _memoryAdmission, () => _blocks.AllocatedBytes)
             : null;
         _allocator = new ByteArenaAllocator(blockSize)
         {
@@ -85,6 +88,58 @@ internal sealed unsafe class GpuGeometryArena12 : ITrackableResource, IDisposabl
 
     /// <summary>Gets the fixed physical block budget; staging has separate ownership and accounting.</summary>
     public long MaximumBackingBytes => _blocks.MaximumBytes;
+
+    /// <summary>Gets all reserved or allocated ring and transient staging bytes until native disposal succeeds.</summary>
+    internal long StagingAllocationBytes => _memoryAdmission.StagingBytes;
+
+    /// <summary>Gets whether physical staging, a recorded copy, or a failed backing release still awaits retirement.</summary>
+    internal bool MemoryRetirementPending => _memoryAdmission.RetirementPending || PendingCopyCount != 0 ||
+        _backingReleasePending;
+
+    /// <summary>Gets whether failed ring initialization needs maintenance even when no new upload is admitted.</summary>
+    internal bool HasFailedStagingInitialization => _stagingRing?.HasFailedInitialization == true;
+
+    /// <summary>Gets the capacity/policy identity used to suppress unchanged denied work on an exact cache node.</summary>
+    internal GeometryMemoryAdmissionStamp MemoryAdmissionStamp =>
+        new(_memoryAdmission.Revision, ReclamationGeneration, _stagingRing?.ReclamationGeneration ?? 0,
+            _blocks.AllocatedBytes);
+
+    /// <summary>Forwards current live pressure without changing exact-pass accounting or numerical budgets.</summary>
+    /// <param name="enabled">Whether the current pass uses live admission.</param>
+    /// <param name="growthBlocked">Whether native births must stay within the currently held charge.</param>
+    internal void SetLiveMemoryAdmission(bool enabled, bool growthBlocked)
+    {
+        VerifyAccess();
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        _memoryAdmission.SetLiveMemoryAdmission(enabled, growthBlocked, _blocks.AllocatedBytes);
+    }
+
+    /// <summary>Checks the exact best-fit slot and staging requirement before payload packing or native acquisition.</summary>
+    /// <param name="vertexBytes">Raw packed vertex stream length.</param>
+    /// <param name="indexBytes">Raw packed index stream length.</param>
+    /// <returns>False only when live physical growth is held; already-backed ranges and free ring space remain usable.</returns>
+    /// <remarks>The held-path plan is read-only and cannot append virtual slots or consume allocation identities.
+    /// Callers memoize denial against <see cref="MemoryAdmissionStamp" />; normal unheld uploads do not plan.</remarks>
+    internal bool CanUpload(long vertexBytes, long indexBytes)
+    {
+        VerifyAccess();
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (!_memoryAdmission.Held)
+        {
+            return true;
+        }
+
+        var totalBytes = checked(AlignUp(vertexBytes, RegionAlignment) + indexBytes);
+        var plan = _allocator.PlanAllocation(totalBytes);
+        var backing = _blocks.TryGetBlock(plan.BlockIndex, out _)
+            ? 0
+            : _blocks.GetAllocationSize(plan.BlockSize);
+        var staging = BackingMode == GpuGeometryArenaBackingMode.DefaultHeap &&
+                      !_stagingRing!.CanReserveExisting(totalBytes)
+            ? _blocks.GetAllocationSize(totalBytes)
+            : 0;
+        return _memoryAdmission.CanAdmit(_blocks.AllocatedBytes, checked(backing + staging));
+    }
 
     /// <summary>The heap class selected at construction; it never changes while allocations live.</summary>
     public GpuGeometryArenaBackingMode BackingMode { get; }
@@ -130,6 +185,7 @@ internal sealed unsafe class GpuGeometryArena12 : ITrackableResource, IDisposabl
             // Publish the complete release owner before dropping aliases. If registration above
             // fails, every failed upload and native child remains in the original collections.
             _retiredResources = retired;
+            _memoryAdmission.Close();
             _disposed = true;
             _registration = null;
             _failedMappedUploads.Clear();
@@ -207,6 +263,10 @@ internal sealed unsafe class GpuGeometryArena12 : ITrackableResource, IDisposabl
         var allocationBytes = CalculateAllocationBytes(vertexBytes.Length, indexBytes.Length);
         var alignedVertexBytes = AlignUp(vertexBytes.Length, RegionAlignment);
         var totalBytes = checked(alignedVertexBytes + indexBytes.Length);
+        if (!CanUpload(vertexBytes.Length, indexBytes.Length))
+        {
+            throw new GpuGeometryMemoryHeldException();
+        }
 
         var rollback = new GpuGeometryUploadRetirement12(allocation => FreeAllocation(allocation), CompleteCopy);
         _failedMappedUploads.Add(rollback);
@@ -297,6 +357,10 @@ internal sealed unsafe class GpuGeometryArena12 : ITrackableResource, IDisposabl
         var allocationBytes = CalculateAllocationBytes(vertexBytes.Length, indexBytes.Length);
         var alignedVertexBytes = AlignUp(vertexBytes.Length, RegionAlignment);
         var totalBytes = checked(alignedVertexBytes + indexBytes.Length);
+        if (!CanUpload(vertexBytes.Length, indexBytes.Length))
+        {
+            throw new GpuGeometryMemoryHeldException();
+        }
         var rollback = new GpuGeometryUploadRetirement12(allocation => FreeAllocation(allocation), CompleteCopy);
         // Admission precedes native allocation and command recording. A stopped queue rejects the
         // active ticket synchronously, so no unowned range or staging can be created afterward.
@@ -321,12 +385,19 @@ internal sealed unsafe class GpuGeometryArena12 : ITrackableResource, IDisposabl
             {
                 // Preserve progress when the bounded ring is full or a single mesh exceeds its cap.
                 // This one-shot resource is retired by the same queue after its recorded copy drains.
+                var stagingBytes = _blocks.GetAllocationSize(totalBytes);
+                if (!_memoryAdmission.TryReserveStaging(_blocks.AllocatedBytes, stagingBytes, out var stagingOwner))
+                {
+                    throw new GpuGeometryMemoryHeldException();
+                }
+                rollback.OwnStaging(stagingOwner);
+                stagingOwner.MarkRetiring();
                 var transientStaging = _gpu.Device.CreateCommittedResource<ID3D12Resource>(
                     HeapProperties.UploadHeapProperties,
                     HeapFlags.None,
                     ResourceDescription.Buffer((ulong)totalBytes),
                     ResourceStates.GenericRead);
-                rollback.OwnStaging(transientStaging);
+                stagingOwner.Attach(transientStaging);
 
                 void* cpuPtr = null;
                 transientStaging.Map(0, &cpuPtr).CheckError();
@@ -414,6 +485,14 @@ internal sealed unsafe class GpuGeometryArena12 : ITrackableResource, IDisposabl
 
         long released = 0;
         List<Exception>? failures = null;
+        try
+        {
+            _stagingRing?.RetryFailedInitialization();
+        }
+        catch (Exception failure)
+        {
+            (failures ??= []).Add(failure);
+        }
         for (var i = 0; i < _blocks.BlockCount; i++)
         {
             if (!_allocator.IsBlockEmpty(i) || _pendingBlockCopies[i] != 0)
@@ -430,8 +509,11 @@ internal sealed unsafe class GpuGeometryArena12 : ITrackableResource, IDisposabl
             catch (Exception failure) { (failures ??= []).Add(failure); }
         }
 
+        _backingReleasePending = failures is not null;
         if (failures is not null)
-            throw new AggregateException("Empty geometry blocks retain failed native releases for retry.", failures);
+        {
+            throw new AggregateException("Geometry backing or failed staging initialization retains native releases for retry.", failures);
+        }
         return released;
     }
 
@@ -528,6 +610,11 @@ internal sealed unsafe class GpuGeometryArena12 : ITrackableResource, IDisposabl
             _pendingBlockCopies.Add(0);
 
         var usableBytes = _allocator.BlockSizeOf(requiredBlockIndex);
+        if (!_blocks.TryGetBlock(requiredBlockIndex, out _) &&
+            !_memoryAdmission.CanAdmit(_blocks.AllocatedBytes, _blocks.GetAllocationSize(usableBytes)))
+        {
+            throw new GpuGeometryMemoryHeldException();
+        }
         try
         {
             return _blocks.EnsureBlock(requiredBlockIndex, usableBytes);

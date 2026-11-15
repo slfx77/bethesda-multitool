@@ -1,0 +1,246 @@
+{
+  "date": "2026-11-15",
+  "status": "SCOPED_COMPONENT_QUALIFIED",
+  "scope": "Physical admission for reference geometry backing, bounded ring staging and transient staging under the existing live Watch hold. Thirteen owned paths: ten production paths including the WorldView frame-maintenance call, and three test paths including the existing source-contract class. Twenty-two preserved inputs remain unchanged. No terrain birth policy or whole-memory/performance acceptance.",
+  "baseHead": "5d5fdff2c835acbcebf6f4cab46dfaf9e58fc600",
+  "inputsReceipt": "TestOutput/geometry-memory-admission-20261115/inputs.json",
+  "inputsReceiptSha256": "0058f875a8395d25d3fce2934610bbdf926fd1c06255ef6f89b5efb329a5979c",
+  "inputs": [
+    {
+      "path": "src/BethesdaMultitool/Core/Formats/Nif/Rendering/Gpu/D3D12/GpuGeometryArena12.cs",
+      "sha256": "7ecb85b74afbd15934d88cb1a2965d4379fc64b2f9f9ae1d43685a649a3afc97"
+    },
+    {
+      "path": "src/BethesdaMultitool/Core/Formats/Nif/Rendering/Gpu/D3D12/GpuGeometryStagingRing12.cs",
+      "sha256": "18b183172042b1f25a0c50334cc24753eb73b5b9c23a0939da17c69bf46b4818"
+    },
+    {
+      "path": "src/BethesdaMultitool/Core/Formats/Nif/Rendering/D3D12/ReferenceMeshCache12.cs",
+      "sha256": "24257aa977ad312250cd046150db0b178406fa0f77b38204b63841610f21d02b"
+    },
+    {
+      "path": "src/BethesdaMultitool/Core/Formats/Nif/Rendering/Gpu/D3D12/StagingRingAllocator.cs",
+      "sha256": "c6fd31ec310f6ae7aef6270a1521ac232f5a72c4825edb57bb68fbac1c392bf8"
+    },
+    {
+      "path": "src/BethesdaMultitool/Core/Formats/Nif/Rendering/D3D12/MeshMaterializationStatus.cs",
+      "sha256": "ad9e65d30c32fe280b9e341e58a816ad2de64461a699f47b807876a2cd56029e"
+    },
+    {
+      "path": "src/BethesdaMultitool/Core/Formats/Nif/Rendering/D3D12/MeshMaterializationResult.cs",
+      "sha256": "8af6308a24ecbe8978aec80f3840857e03b2fc529dc50ee5ff1a328378377d13"
+    },
+    {
+      "path": "src/BethesdaMultitool/Core/Resources/GeometryMemoryAdmission.cs",
+      "sha256": "01d96c8f13bacd3b333ea6f8c175e526bdb1dd8cf0c5ea852a46b2ca93863ddb"
+    },
+    {
+      "path": "src/BethesdaMultitool/Core/Resources/GeometryMemoryDenial.cs",
+      "sha256": "f4a0ba14aa2911590e7e317554dd91c139ea77f08e878f783e86fa1b5998a664"
+    },
+    {
+      "path": "src/BethesdaMultitool/Core/Formats/Nif/Rendering/Gpu/D3D12/GpuGeometryMemoryHeldException.cs",
+      "sha256": "fb2ebd32674250c16baa624c7997a6b04a01a3e4e39eafe0a49b60408b23a73c"
+    },
+    {
+      "path": "tests/BethesdaMultitool.Tests/Core/Resources/GeometryMemoryAdmissionTests.cs",
+      "sha256": "e3c69f8dd7e320ebc020ef5849a22900a3715b6ed26023c78dd88f5f89d88559"
+    },
+    {
+      "path": "tests/BethesdaMultitool.Tests/Core/Formats/Nif/Rendering/Gpu/GpuGeometryMemoryAdmissionTests.cs",
+      "sha256": "21abf076af042945132e3894a7043f63eb77a77f33cb2a2cb3759e89d1fc32c2"
+    },
+    {
+      "path": "src/BethesdaMultitool/App/Controls/WorldView3D/WorldView3DControl.Frame.cs",
+      "sha256": "4ef3af36ba20be1278583ac7b2607338301608abda020b398c2a07e95824a298"
+    },
+    {
+      "path": "tests/BethesdaMultitool.Tests/Core/Formats/Nif/Rendering/D3D12/DefaultReferenceGeometrySourceContractTests.cs",
+      "sha256": "e0581c0bc7e996b80d6af40d06a35564a84398bcfd5c49069d99e29b20581d3b"
+    }
+  ],
+  "sourceBasis": {
+    "sharedPin": "61eaa71472c9aada1439bd31c7660610e08c5580",
+    "planner": "Shared ByteArenaAllocator.PlanAllocation reuses the existing AlignUp/FindBestSpan and returns the selected stable slot and usable extent without mutating free spans, block slots, allocation identities or statistics. Original mutation and ownership semantics remain unchanged.",
+    "physicalCharge": "NativeBufferBlocks.GetAllocationSize/AllocatedBytes and device GetResourceAllocationInfo provide measured committed footprints. Existing copy tickets, draw deletion queue and retained disposal owners remain the only release authorities."
+  },
+  "callableReview": [
+    {
+      "member": "GeometryMemoryAdmission.SetLiveMemoryAdmission, CanAdmit, TryReserveStaging, Close; Allocation.Attach, MarkRetiring, Dispose",
+      "finding": "The existing render-thread domain captures combined backing plus staging charge once per transition into a hold. Repeated Watch cannot raise that ceiling. Exact passes bypass only admission and keep accounting. Zero-native-birth reuse remains available. Checked arithmetic and owner construction precede charge publication; closure prevents new reservations.",
+      "ownership": "One owner attaches each staging resource immediately after native creation. MarkRetiring returns no capacity. Native Dispose must succeed before the charge and retirement count are returned. Failed or recursive release retains the same child and charge for later retry.",
+      "cost": "O(1) managed work/state per operation, plus one owner allocation per ring or transient native birth and the actual native disposal cost. No worker, lock, polling interval or new numerical budget."
+    },
+    {
+      "member": "GpuGeometryArena12.CanUpload, EnsureBlocksThrough, both Upload overloads, memory properties, SetLiveMemoryAdmission, ReleaseEmptyBlocks and Dispose",
+      "finding": "Held preflight plans the exact best-fit slot before packed arrays or native resources. Existing physical blocks cost zero new backing; existing free ring regions cost zero new staging. New backing and minimum required staging are admitted against current measured charge. A distinct held result cannot become a hard-budget failure or render-empty outcome. Exact operations retain existing geometry data and retirement semantics.",
+      "ownership": "Transient reservation is transferred to the existing upload rollback/copy ticket before native creation; attachment adds no managed allocation. Failed backing releases remain in Shared ownership with charge intact. Failed staging initialization is retried independently of new uploads. Shutdown closes admission only after publishing the complete existing disposal graph.",
+      "cost": "Each held plan is O(F) over allocator free spans and O(1) footprint queries, without mutable probe/rollback. Successful upload keeps existing O(payload bytes) copying and allocator work. Empty-block sweeps are O(stable block slots), with failure scratch proportional to failures; unchanged successful generations avoid scans."
+    },
+    {
+      "member": "GpuGeometryStagingRing12 constructor, CanReserveExisting, HasFailedInitialization, RetryFailedInitialization, EnsureCreated, ReleaseNativeBuffer, Release and Dispose; StagingRingAllocator.CanAllocate/TryPlanAllocation/TryAllocate",
+      "finding": "The readonly ring query shares existing alignment/wrap-padding arithmetic. Cold requests larger than planned capacity skip ring creation, including exact passes, and use transient staging. Ring birth reserves the measured committed footprint before allocation. Failed initialization remains separately identifiable and can retire while Watch prevents new uploads; valid live rings are untouched by this maintenance.",
+      "ownership": "The field retains the reservation before creation. Mapping/registration failure retains the native child if cleanup fails. Unmap and actual Dispose precede charge release, with failed steps retained. FIFO region release invalidates denied work only after a real return; existing release order and copy proof remain.",
+      "cost": "O(1) ring planning/reservation and amortized FIFO enqueue, one O(1) release handle per reservation. The bounded native ring is allocated only when useful; transient staging keeps its existing per-upload lifetime. No duplicate allocator or native size clamp."
+    },
+    {
+      "member": "GeometryMemoryDenial and GeometryMemoryAdmissionStamp; ReferenceMeshCache12.CanPrepareGeometry, TryResolveFromDecodedCache, CalculateDecodedGeometryBytes, UploadDecodedMesh, SetLiveMemoryPolicy, ResetMemoryDemand, MemoryDemand, ReleaseRetiredGeometry and ResetFrameStats; MeshMaterializationStatus/Result.LiveMemoryHeld",
+      "finding": "Denial is stored on the exact node using a weak reference to the exact decoded payload plus policy, real range/copy return, ring return and backing-charge revisions. Frame/camera-demand generations do not invalidate it. Held work keeps decoded/pending retry state, does not consume an upload attempt and does not increment materialization failure or assert missing/empty/BudgetUnreachable. Hard-budget relief remains a separate branch.",
+      "ownership": "The denial memo cannot keep an evicted decoded payload alive or satisfy a replacement node. Deferred work retains existing bounded decoded-cache ownership. Retirement maintenance checks its creating thread and disposed state, then reuses existing retained mesh cleanup and generation-gated arena release; no fence is advanced or inferred.",
+      "cost": "Decoded byte counting is O(submeshes) before the cheap memo check; unchanged denial then adds O(1) and skips native footprint queries, packed arrays and allocation probes. A changed state invokes the O(F) plan. Memo storage is O(1) per denied node with a weak payload reference. Retirement costs existing retained-owner cleanup plus generation-gated block scans."
+    },
+    {
+      "member": "WorldView3DControl.RenderFrameD3D12 post-Tick reference maintenance call",
+      "finding": "Root-authored integration invokes reference maintenance after BeginFrame fence retirement and deletion-queue Tick, alongside terrain/LOD and before DXGI sampling. Hidden references can therefore reclaim completed backing and failed initialization without rendering or admitting another upload.",
+      "cost": "One existing-owner maintenance call per active frame. No new wait, timer, frame-stat reset, settings mutation or second DXGI query."
+    },
+    {
+      "member": "GeometryMemoryAdmissionTests; GpuGeometryMemoryAdmissionTests and PhysicalBytes",
+      "finding": "Fourteen portable cases exercise fixed ceilings, exact bypass, complete arithmetic, failed/reentrant disposal, independent retained owners, closure, exact denial identity/revision and readonly FIFO planning. Seven opt-in WARP cases cover cold oversized-plan poisoning, fragmented reuse, denial before native birth, existing block/ring reuse, actual transient retirement and the exact cold-ring capacity boundary. All twenty-one cases passed within the focused run.",
+      "cost": "Portable fixtures are bounded synthetic owners/state. WARP tests use no original assets; the largest direct cold-ring fixture reserves the existing 64MiB ring without an equally large CPU payload. Explicit device/arena/recorder/queue ownership preserves existing GPU-idle retirement."
+    },
+    {
+      "member": "DefaultReferenceGeometrySourceContractTests.Hidden_references_retire_after_the_fence_and_before_memory_sampling and the affected retryable-materialization assertion",
+      "finding": "The new case pins BeginFrame, deletion-queue Tick, hidden reference maintenance and DXGI sampling order, plus disposed-cache refusal before cleanup. The existing materialization assertion recognizes the distinct LiveMemoryHeld retry branch. The class's eight cases passed; one is new. This is source wiring evidence, not execution of a hidden real-game viewer.",
+      "cost": "O(S) text reads and ordered searches over the bounded production files, with O(S) temporary source strings. No device, original assets, timers or new production seam."
+    }
+  ],
+  "reviewCorrections": [
+    "Replaced mutating Allocate/Free preflight after independent review demonstrated permanent oversized virtual-slot poisoning; the shared query and regression preserve IDs and peaks as well as physical placement.",
+    "Added failed-initialization-only ring maintenance so a Watch denial cannot prevent cleanup of an unusable charged resource. Hidden-frame reachability is provided by the root-authored frame call.",
+    "Skipped cold ring creation when the request exceeds its planned capacity; the exact boundary and just-above case distinguish useful ring reuse from a known-useless birth."
+  ],
+  "contracts": {
+    "persistence": "No disk cache identity, persisted setting, format or game data change.",
+    "cancellationAndFailure": "No new asynchronous evaluator or cancellation contract. Native failure stays failure with retained owners; a policy hold stays pending. No current source gate or retirement proof is relaxed.",
+    "sharedScope": "One additive readonly query and focused tests at Shared61eaa714; inherited canonical Shared formatting was preserved by root partial staging."
+  },
+  "limits": [
+    "No FO76 R61 settlement, GUI, Morrowind/FO76 motion or measured performance acceptance.",
+    "This component covers reference geometry backing and its ring/transient staging. Terrain birth admission, pinned/synthetic texture allocations, managed decoded memory and global process/GPU residency remain separate open obligations.",
+    "Native release failure retains ownership and charges. Actual failed native ring initialization is source-reviewed, with portable owner-failure controls; WARP does not inject a driver disposal failure.",
+    "Fully inactive viewers still rely on their existing next active frame or GPU-idle final teardown; no background retirement clock is added.",
+    "Shared Full, BMT Full portable and Windows builds and the selected portable/WARP tests passed. Broad M6, Linux, GUI, publication and real-game performance acceptance remain open.",
+    "WARP validates measured resource charges and exact retirement within these fixtures. It does not establish global DXGI segment residency, real-game motion pacing, an R61 memory cap or settled original-world coverage. The hidden-frame case pins source ordering rather than claiming a live hidden-viewer run."
+  ],
+  "validation": {
+    "sourceReview": "PASS on the frozen production/Frame hashes. Independent review verified the three concrete corrections and hidden maintenance seam. Root qualification below supplies the execution evidence; this documentation update ran no build, test or native workload.",
+    "inputBinding": {
+      "status": "PASS",
+      "ownedPaths": 13,
+      "preservedPaths": 22,
+      "receipt": "TestOutput/geometry-memory-admission-20261115/portable-full/verification.json",
+      "binding": "The receipt binds the base HEAD, Shared 61eaa714, exact inputs.json hash and all owned/preserved identities. Six DLL/PDB groups match across main obj/bin/test copies, test obj/bin, and Shared Core obj/bin/application/test copies."
+    },
+    "shared": {
+      "status": "PASS",
+      "commit": "61eaa71472c9aada1439bd31c7660610e08c5580",
+      "profile": "Full",
+      "buildSeconds": 152.5253947,
+      "warnings": 12262,
+      "errors": 0,
+      "testsPassed": 26,
+      "testsFailed": 0,
+      "testsSkipped": 0,
+      "testWrapperSeconds": 7.4233265,
+      "buildReceipt": "TestOutput/geometry-memory-admission-20261115/shared-full/result.json",
+      "copyReceipt": "TestOutput/geometry-memory-admission-20261115/shared-full/verification.json",
+      "testReceipt": "TestOutput/geometry-memory-admission-20261115/shared-tests/tests.trx",
+      "scope": "The pure ByteArenaAllocatorTests cohort passed against the clean Shared consumer checkout; four Shared Core/test DLL/PDB copy groups match. No GPU or original assets in this Shared run."
+    },
+    "fullPortable": {
+      "status": "PASS_WITH_RETAINED_DIAGNOSTICS",
+      "profile": "Full",
+      "framework": "net10.0",
+      "seconds": 659.6117092,
+      "warnings": 16903,
+      "errors": 0,
+      "exitCode": 0,
+      "receipt": "TestOutput/geometry-memory-admission-20261115/portable-full/result.json",
+      "binaryCopyGroupsVerified": 6,
+      "verificationReceipt": "TestOutput/geometry-memory-admission-20261115/portable-full/verification.json",
+      "criticalDiagnosticMatches": 0
+    },
+    "focusedTests": {
+      "status": "PASS",
+      "total": 137,
+      "passed": 137,
+      "failed": 0,
+      "skipped": 0,
+      "newCases": 22,
+      "wrapperSeconds": 9.3585046,
+      "receipt": "TestOutput/geometry-memory-admission-20261115/focused-tests/tests.trx",
+      "resultReceipt": "TestOutput/geometry-memory-admission-20261115/focused-tests/result.json",
+      "selection": "One serial eleven-class cohort selected by test-focused.ps1, with RUN_GPU_TESTS=1. It includes all fourteen new portable cases, seven new WARP cases, one new hidden-frame wiring case and affected existing allocator, backing, upload retirement, pressure and full-detail policy controls. No full-suite or original-game run is claimed.",
+      "runnerSeconds": 6.387
+    },
+    "focusedPortable": "PASS within the 137-case focused cohort, including all fourteen new portable admission cases.",
+    "focusedWarp": "PASS within the same cohort with RUN_GPU_TESTS=1, including all seven new WARP admission cases; no skipped GPU cases.",
+    "windows": {
+      "status": "PASS_WITH_RETAINED_DIAGNOSTICS",
+      "profile": "Full",
+      "framework": "net10.0-windows10.0.19041.0",
+      "runtime": "win-x64",
+      "seconds": 625.7358783,
+      "warnings": 11186,
+      "errors": 0,
+      "exitCode": 0,
+      "receipt": "TestOutput/geometry-memory-admission-20261115/windows-full/result.json",
+      "verificationReceipt": "TestOutput/geometry-memory-admission-20261115/windows-full/verification.json",
+      "binaryCopyGroupsVerified": 6,
+      "criticalDiagnosticMatches": 0,
+      "scope": "Windows main application and renderer-profiler compilation only; neither application was launched."
+    },
+    "finalAcceptance": "PASS for the scoped physical reference-geometry admission and retirement component; whole P4, GUI, platform and performance acceptance remain open.",
+    "diagnostics": {
+      "status": "REVIEWED_WITH_RETAINED_FINDINGS",
+      "log": "TestOutput/geometry-memory-admission-20261115/portable-full/build-msbuild.log",
+      "ownedUniqueSites": 11,
+      "inheritedSites": 7,
+      "newSites": 4,
+      "inherited": "GpuGeometryArena12.cs:364 CA2000 and :38/:47 CA2213; GpuGeometryStagingRing12.cs:173 CA2000 and :44/:50/:51 CA2213. These remain inherited ownership-transfer/disposal findings, not newly introduced sites.",
+      "new": [
+        {
+          "site": "GpuGeometryArena12.cs:494 CA1508",
+          "disposition": "The first catch sees failures as null, so its null-coalescing initialization can be simplified without changing behavior. Deferred to M6 cleanup in the next coherent source batch; no current source change or suppression."
+        },
+        {
+          "site": "GpuGeometryStagingRing12.cs:227 CA2000",
+          "disposition": "The successful reservation transfers to the _allocation field before native creation; initialization failure and later retirement retain that same owner. Review found no ownership defect. No suppression or ownership change was made."
+        },
+        {
+          "site": "GeometryMemoryAdmissionTests.cs:20 and :206 CA2000",
+          "disposition": "Both denied-reservation tests assert false and a null output, so no returned owner exists on the tested path. Review found no leaked reservation; no suppression or test weakening was made."
+        }
+      ],
+      "limit": "These are source-bound diagnostic dispositions, not warning-free results or broad M6 closure. Inherited diagnostic debt and the named deferred simplification remain open.",
+      "windows": {
+        "ownedUniqueSites": 34,
+        "inheritedSites": 32,
+        "newSites": 2,
+        "log": "TestOutput/geometry-memory-admission-20261115/windows-full/build-msbuild.log",
+        "comparison": "All 32 prior sites map to unchanged source and exact diagnostic messages at base 5d5fdff2c. The two additions are the same arena CA1508 simplification and retained staging-owner CA2000 transfer. No new ReferenceMeshCache12 or Frame site. Fourteen inherited ReferenceMeshCache12 lifetime sites and eleven formatting sites remain."
+      },
+      "sharedPlanner": "The 28 distinct Shared allocator/test IDE0011 sites all map to unchanged baseline code; no diagnostic on added query/test lines."
+    },
+    "authoredTestCases": [
+      {
+        "class": "BethesdaMultitool.Tests.Core.Resources.GeometryMemoryAdmissionTests",
+        "cases": 14,
+        "execution": "PASS"
+      },
+      {
+        "class": "BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Gpu.GpuGeometryMemoryAdmissionTests",
+        "cases": 7,
+        "execution": "PASS_WITH_WARP_OPT_IN"
+      },
+      {
+        "class": "BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.D3D12.DefaultReferenceGeometrySourceContractTests",
+        "cases": 1,
+        "classCasesExecuted": 8,
+        "execution": "PASS; one new hidden-frame wiring case and seven affected existing controls"
+      }
+    ],
+    "staticDiffCheck": "PASS; the author/reviewer ran no SDK, analyzer, test or native workload. Root execution is recorded separately above."
+  }
+}

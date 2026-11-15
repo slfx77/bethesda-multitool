@@ -91,7 +91,9 @@ public sealed class DefaultReferenceGeometrySourceContractTests
             "RetireNode(node, queueRetirement: false);",
             "if (materialization.Status == MeshMaterializationStatus.RenderEmpty)",
             "node.ResolvedNull = true;",
-            "else MarkMaterializationRetry(node);");
+            "countFrameFailure: materialization.Status != MeshMaterializationStatus.LiveMemoryHeld);");
+        Assert.Contains("return MeshMaterializationResult.LiveMemoryHeld;", source,
+            StringComparison.Ordinal);
         Assert.Contains("return MeshMaterializationResult.RetryableFailure;", source,
             StringComparison.Ordinal);
         Assert.Contains("return MeshMaterializationResult.RenderEmpty;", source,
@@ -189,6 +191,17 @@ public sealed class DefaultReferenceGeometrySourceContractTests
             "OnCommandListAborted();",
             "else",
             "OnCommandListSubmitted();");
+    }
+
+    [Fact]
+    public void Hidden_references_retire_after_the_fence_and_before_memory_sampling()
+    {
+        var frame = SourceContract.ReadSource("src", "BethesdaMultitool", "App", "Controls",
+            "WorldView3D", "WorldView3DControl.Frame.cs");
+        SourceContract.AssertOrder(frame, "recorder.BeginFrame();", "_deletionQueue12!.Tick();",
+            "_referenceMeshCache12?.ReleaseRetiredGeometry();", "_gpu12!.VideoMemory.Tick();");
+        SourceContract.AssertOrder(CacheSource(), "public void ReleaseRetiredGeometry()",
+            "if (_disposed)", "return;", "RetryRetiredMeshDisposals();", "ReleaseDrainedArenaBlocks();");
     }
 
     [Fact]
