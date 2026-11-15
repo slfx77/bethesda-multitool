@@ -912,7 +912,7 @@ internal sealed class TerrainLodRenderer12 : IDisposable
                 debugTag: null, retainAllocation: retain));
 
             var textureIndices = TerrainDrawBindings12.ResolveSlotTextureIndices(
-                _textureResolver, patch.TextureSet, out var normalTextureEntries);
+                _textureResolver, patch.TextureSet, out var diffuseTextureEntries, out var normalTextureEntries);
 
             var entry = new CachedCellMesh12
             {
@@ -921,6 +921,7 @@ internal sealed class TerrainLodRenderer12 : IDisposable
                 HeightBounds = patch.HeightBounds,
                 BlendQuadCount = quads,
                 TextureIndices = textureIndices,
+                DiffuseTextureEntries = diffuseTextureEntries,
                 NormalTextureEntries = normalTextureEntries,
             };
             _cache.Complete(candidate, entry);

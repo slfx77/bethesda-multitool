@@ -97,6 +97,19 @@ internal sealed class CachedNifMesh12 : IDisposable
     /// <inheritdoc cref="LocalBoundsMin" />
     public Vector3 LocalBoundsMax { get; }
 
+    /// <summary>Tests borrowed material entries belonging to this mesh, without changing resource ownership.</summary>
+    /// <param name="cache">The owning texture cache for these borrowed entries.</param>
+    /// <returns>Whether a live material entry is prepared and held.</returns>
+    internal bool HasLiveTextureAdmissionHold(GpuTextureCache12 cache)
+    {
+        if (_disposed || _texturesReady) return false;
+        foreach (var submesh in Submeshes)
+        {
+            if (submesh.HasLiveTextureAdmissionHold(cache)) return true;
+        }
+        return false;
+    }
+
     public bool TexturesReady
     {
         get

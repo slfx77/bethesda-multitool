@@ -154,6 +154,14 @@ internal sealed class TerrainTextureResolver12 : IDisposable
     /// <summary>Gets whether a resolved streamed upload is deferred by the live pressure hold.</summary>
     internal bool LiveUploadAdmissionBlocked => _textureCache.LiveUploadAdmissionBlocked;
 
+    /// <summary>Gets actual upload/copy progress, excluding the held CPU dispatch queue.</summary>
+    internal bool LiveUploadProgressPending => _textureCache.LiveUploadProgressPending;
+
+    /// <summary>Tests the exact entry borrowed by a current demanded cell.</summary>
+    /// <param name="entry">Borrowed diffuse or normal entry used by the cell.</param>
+    /// <returns>Whether this exact entry has resolved work held by live admission.</returns>
+    internal bool IsLiveAdmissionHeld(GpuTextureCache12.Entry? entry) => _textureCache.IsLiveAdmissionHeld(entry);
+
     /// <summary>Sets the world pass's streamed texture admission policy before dispatching uploads.</summary>
     /// <param name="enabled">True for adaptive live perspective frames, false for exact captures.</param>
     /// <param name="growthBlocked">Whether the existing pressure signal currently forbids growth.</param>

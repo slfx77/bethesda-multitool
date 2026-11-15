@@ -41,10 +41,14 @@ internal static class TerrainDrawBindings12
     internal static TerrainTextureIndices ResolveSlotTextureIndices(
         TerrainTextureResolver12 textureResolver,
         CellTerrainTextureSet? set,
+        out GpuTextureCache12.Entry[] diffuseTextureEntries,
         out GpuTextureCache12.Entry?[]? normalTextureEntries)
     {
         var active = set?.ActiveSlotCount ?? 0;
         var indices = new TerrainTextureIndices();
+        // Unused padded slots still receive valid descriptors, but their zero weights do not
+        // make the default texture current demand. A textureless cell uses default slot zero.
+        diffuseTextureEntries = new GpuTextureCache12.Entry[Math.Max(1, active)];
         normalTextureEntries = textureResolver.LandscapeNormalMappingEnabled
             ? new GpuTextureCache12.Entry?[CellTerrainTextureSet.MaxSlots]
             : null;
@@ -58,6 +62,7 @@ internal static class TerrainDrawBindings12
                     ? textureResolver.Resolve(set!.SlotFormIds[slot])
                     : textureResolver.EngineDefault;
                 indices.Index[slot] = entry.BindlessIndex;
+                if (slot < diffuseTextureEntries.Length) diffuseTextureEntries[slot] = entry;
 
                 if (!textureResolver.LandscapeNormalMappingEnabled)
                 {
