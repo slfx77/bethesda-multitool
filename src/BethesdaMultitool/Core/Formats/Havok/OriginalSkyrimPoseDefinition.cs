@@ -22,7 +22,8 @@ internal sealed record OriginalSkyrimPoseDefinition(
     /// <summary>Finite timeline horizon: the longest authored leaf period, capped by any unhandled event.</summary>
     /// <remarks>This is a display and stop horizon, not a common period or a reason to reset other leaves.</remarks>
     internal float PresentationDuration => Clips.IsDefaultOrEmpty ? float.NaN :
-        Math.Min(EndExclusive, Clips.Max(clip => (float)((double)clip.Duration - clip.CropEnd - clip.CropStart)));
+        Math.Min(EndExclusive, Clips.Max(clip => OriginalSkyrimLoopingClipClock.GetLength(
+            clip.Duration, clip.CropStart, clip.CropEnd, clip.ClockProfile)));
 
     /// <summary>Instantiates independent source clocks; no archive reader or source lease is retained.</summary>
     /// <param name="cancellationToken">Cancels construction and sampling of the initial composed output.</param>
@@ -37,7 +38,9 @@ internal sealed record OriginalSkyrimPoseDefinition(
     /// <param name="CropStart">Finite nonnegative time removed from the clip's beginning.</param>
     /// <param name="CropEnd">Finite nonnegative time removed from the clip's end.</param>
     /// <param name="FirstEventTime">First unhandled event in source-local time, or positive infinity when none applies.</param>
-    internal sealed record ClipTiming(float Duration, float CropStart, float CropEnd, float FirstEventTime = float.PositiveInfinity);
+    /// <param name="ClockProfile">Executable clock arithmetic; selecting it does not qualify behavior continuation.</param>
+    internal sealed record ClipTiming(float Duration, float CropStart, float CropEnd, float FirstEventTime = float.PositiveInfinity,
+        SkyrimClipClockProfile ClockProfile = SkyrimClipClockProfile.OriginalSkyrim);
 
     /// <summary>One topologically ordered operation; repeated authored pointers share its index.</summary>
     internal abstract record Node
