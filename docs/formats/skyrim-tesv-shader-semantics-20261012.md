@@ -334,7 +334,7 @@ neither GPU pixel agreement nor general export or rendering equivalence;
 implementation tests, actual actor preparation, and rendered acceptance are
 separate gates.
 
-## 12. SSE pre-event neutral playback (2026-11-15) [READ]
+## 12. SSE frozen-input neutral playback (2026-11-15) [READ]
 
 This extends the exact image identity in section 11 only to fresh, unsynchronized
 neutral generator playback with frozen actor inputs. It does not model restored
@@ -371,8 +371,41 @@ is absent. The direct update helper `140AF8CC0` returns false. Pending or restor
 transition state and changed synchronized input variables remain outside scope.
 
 The original idle leaf emits `PickNewIdle` two seconds before its
-`9.133333206176758f` duration. SSE playback therefore stops strictly before
-`7.133333206176758f`. It does not use the separate TESV external-request exemption.
+`9.133333206176758f` duration. In idle graph SHA-256
+`e431ca25c7f781494a24baa11b5177e1d9a32c1754324e0f6e2896a27c98d3a9`,
+clip `2:4000` points to trigger array `2:4320`, whose sole item at `2:4352`
+has time `-2`, local event ID `2`, null payload, relative-end true, and
+acyclic/annotation false. The graph's string table identifies event 2 as
+`PickNewIdle`. None of the 365 selected transition records matches that event
+(local IDs 410, 85 and 2 in the master, MT and idle graphs respectively).
+
+SSE has its own synchronous-handler evidence. RTTI identifies
+`PickNewIdleHandler` at vtable `141938358`; slot 1 is the complete
+`1407CE130..1407CE14E` routine. It loads `Actor+F8`, calls only `1406F1280`
+with a true byte, and returns true. That leaf, ending at `1406F12A1`, loads
+process member `+10`, then sets byte `+455` if `+456` is zero, otherwise
+clears `+456`. It makes no calls and accesses no clip control. Getter
+`1406F12B0..1406F12C2` reads `+455`; callers at `14048E76E` and `140732D8F`
+use that value to gate later work. These are process request flags, not
+an immediate clock reset or a newly selected idle. Their eventual consumers
+are not simulated. Field ownership is independently corroborated by
+[CommonLibSSE-NG Actor](https://github.com/CharmedBaryon/CommonLibSSE-NG/blob/b93280e832f263dbef44e44cbe2936622a02f91a/include/RE/A/Actor.h),
+[AIProcess](https://github.com/CharmedBaryon/CommonLibSSE-NG/blob/b93280e832f263dbef44e44cbe2936622a02f91a/include/RE/A/AIProcess.h)
+and [HighProcessData](https://github.com/CharmedBaryon/CommonLibSSE-NG/blob/b93280e832f263dbef44e44cbe2936622a02f91a/include/RE/H/HighProcessData.h);
+the latter leaves both flags unnamed. Those community declarations corroborate
+the original instructions; they do not replace them or prove future AI behavior.
+
+Clip vtable slot 6 points to `140AD2150`, exactly `RET 0`. The corresponding
+machine slot `140AF2940` reads the event ID and forwards to the independently
+inspected `140AF7A40` selected-transition dispatcher. This establishes the slot
+role through its callee behavior; no upstream virtual caller is claimed from
+this bounded read. Together with the complete selected-state gate, these facts
+admit continuation past the event only while actor inputs and AI responses stay
+frozen. The original SSE graph, both independently identified male/female idle
+animations, clip/array addresses, duration and complete trigger tuple must all
+match. Unknown or altered events retain their finite stop boundary. The earlier
+pre-event acceptance remains valid; this extension does not borrow TESV's proof.
+
 All active leaves retain their own clocks, including cropped body-adjustment
 clips; no absolute-time modulo or implicit frame subdivision is introduced.
 Rejected or canceled updates leave every clock and the published sample unchanged.
@@ -381,7 +414,10 @@ Original bytes and bounded assembly are retained in
 `TestOutput/sse-idle-continuation-20261114/clock-native-r1.txt` through `r7.txt`,
 `activation-and-event-leaves.txt` and `state-update-false-leaf.json`.
 `selected-transition-fields.json` and `selected-machine-fields.json` bind the
-selected records to actual graph hashes. Embedded record layout references are
+selected records to actual graph hashes. `idle-trigger-source-witness.json`,
+`pick-idle-handler-candidates.json`, `pick-idle-handler-leaf-window.txt` and
+`pick-idle-flag-consumers.txt` retain the event extension's source and instruction
+bindings. Embedded record layout references are
 pinned to serde-hkx `3f53c0596dd916c964d7efe71fb514cc74430a51`; native instructions
 independently establish the accessed event, destination, flag and stride fields.
 The initial truncated activation pseudocode in r1 is excluded; r2's complete

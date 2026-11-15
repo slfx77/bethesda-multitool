@@ -10,7 +10,7 @@ using Xunit;
 
 namespace BethesdaMultitool.Tests.Core.Formats.Havok;
 
-/// <summary>Checks exact SSE actor sources, initial poses and owned preview strictly before the first unhandled trigger.</summary>
+/// <summary>Checks exact SSE actor sources, initial poses and owned preview across the qualified frozen idle request.</summary>
 /// <remarks>Reads installed originals, never inspection copies. This does not claim actual game movement or event-response parity.</remarks>
 [Trait("Category", BucketBTestGuard.Category)]
 [Collection(SequentialIntegrationGroup.Name)]
@@ -31,11 +31,12 @@ public sealed class SkyrimSeInitialPoseRetailTests
     private const string MuscularPath = Directory + "animations/mt_idlemuscularoffset.hkx";
     private static readonly short[] SkinnyBones = [27, 44, 28, 29, 38, 30, 45, 31, 32, 39];
     private static readonly short[] MuscularBones = [44, 28, 29, 38, 45, 31, 32, 39];
+    private static readonly int[] _continuationCheckpoints = [16, 228, 229, 286, 287, 292, 293, 320];
 
     /// <summary>Requires explicit opt-in before resolving or opening original game archives.</summary>
     public SkyrimSeInitialPoseRetailTests() => BucketBTestGuard.SkipUnlessEnabled();
 
-    /// <summary>Retains the authored shield and weapon layers, then advances owned sources only before the first trigger.</summary>
+    /// <summary>Retains the authored shield and weapon layers, then advances owned sources across the qualified frozen idle request.</summary>
     /// <param name="male">The authored animation project, independently of the actor geometry sex.</param>
     /// <param name="adjustment">The complete admitted weapon-adjustment interval, including an interior point.</param>
     [Theory]
@@ -45,7 +46,7 @@ public sealed class SkyrimSeInitialPoseRetailTests
     [InlineData(true, 0f)]
     [InlineData(true, .25f)]
     [InlineData(true, 1f)]
-    public void OriginalSwordShieldProducesAnOwnedBoundedPreview(bool male, float adjustment)
+    public void OriginalSwordShieldProducesAnOwnedFrozenPreview(bool male, float adjustment)
     {
         var token = TestContext.Current.CancellationToken;
         var expected = male ? ExpectedMaleSources(adjustment) : ExpectedSources();
@@ -146,16 +147,16 @@ public sealed class SkyrimSeInitialPoseRetailTests
         Assert.Contains("BSIsActiveModifier", pose.ExcludedModifiers);
         Assert.Contains("BSLookAtModifier", pose.ExcludedModifiers);
         Assert.Contains("hkbFootIkControlsModifier", pose.ExcludedModifiers);
-        AssertBoundedOwnedPlayback(pose, token);
+        AssertOwnedFrozenPlayback(pose, token);
     }
 
-    /// <summary>Uses the original unshielded male branch and retains bounded owned playback after source retirement.</summary>
+    /// <summary>Uses the original unshielded male branch and retains frozen-input owned playback after source retirement.</summary>
     /// <param name="adjustment">Qualified weapon adjustment, including Addvar's independently derived value.</param>
     [Theory]
     [InlineData(0f)]
     [InlineData(.375f)]
     [InlineData(1f)]
-    public void OriginalMaleDaggerWithoutShieldProducesAnOwnedBoundedPreview(float adjustment)
+    public void OriginalMaleDaggerWithoutShieldProducesAnOwnedFrozenPreview(float adjustment)
     {
         var token = TestContext.Current.CancellationToken;
         var expected = ExpectedMaleSources(adjustment);
@@ -233,44 +234,59 @@ public sealed class SkyrimSeInitialPoseRetailTests
             pair.First.Translation != new Vector4(pair.Second.Translation, pair.Second.TranslationW) ||
             pair.First.Rotation != pair.Second.Rotation ||
             pair.First.Scale != new Vector4(pair.Second.Scale, pair.Second.ScaleW));
-        AssertBoundedOwnedPlayback(pose, token);
+        AssertOwnedFrozenPlayback(pose, token);
     }
 
-    /// <summary>Samples retained sources after archive disposal and refuses delivery of the first original idle trigger.</summary>
+    /// <summary>Advances retained original leaves across the frozen idle request and their independent wrap points.</summary>
     /// <param name="pose">The exact-source prepared actor after caller buffers were cleared.</param>
     /// <param name="token">Cancels the opt-in source integration check.</param>
-    private static void AssertBoundedOwnedPlayback(OriginalSkyrimInitialPose pose, CancellationToken token)
+    private static void AssertOwnedFrozenPlayback(OriginalSkyrimInitialPose pose, CancellationToken token)
     {
-        // The original idle duration is 9.133333206176758f; PickNewIdle is authored two seconds before its end.
-        // This pins the finite boundary, not a claim that the application's behavior matches a running game.
-        const float firstTrigger = 7.133333206176758f;
         Assert.True(pose.PreparedPlayback is not null, pose.PlaybackUnavailableReason);
         var definition = Assert.IsType<OriginalSkyrimPoseDefinition>(pose.PreparedPlayback);
-        Assert.Equal(firstTrigger, definition.EndExclusive);
-        Assert.Equal(firstTrigger, definition.PresentationDuration);
-        Assert.All(definition.Clips, clip => Assert.Equal(SkyrimClipClockProfile.SkyrimSpecialEdition, clip.ClockProfile));
+        Assert.Equal(float.PositiveInfinity, definition.EndExclusive);
+        Assert.Equal(9.133333206176758f, definition.PresentationDuration);
+        Assert.Contains(definition.SelectionTrace, value => value.StartsWith("PickNewIdle: source-qualified", StringComparison.Ordinal));
+        Assert.All(definition.Clips, clip =>
+        {
+            Assert.Equal(SkyrimClipClockProfile.SkyrimSpecialEdition, clip.ClockProfile);
+            Assert.Equal(float.PositiveInfinity, clip.FirstEventTime);
+        });
+        // Original shield/body receipts pin distinct running leaf intervals. The fixed
+        // weapon-adjustment sampler is an offset node, not a playback clock.
+        Assert.Contains(definition.Clips, clip => clip.Duration == 9.133333206176758f &&
+            clip.CropStart == 0 && clip.CropEnd == 0);
+        Assert.Contains(definition.Clips, clip =>
+            (clip.Duration == 8.966666221618652f && clip.CropStart == 0 && clip.CropEnd == 0) ||
+            (clip.Duration == 0.3333333432674408f && clip.CropEnd == 0 &&
+                (clip.CropStart == 0.15199999511241913f || clip.CropStart == 0.20000000298023224f)));
         var playback = definition.CreatePlayback(token);
         var independent = definition.CreatePlayback(token);
         Assert.Equal(pose.Transforms.ToArray(), playback.CurrentSample.Transforms.ToArray());
         Assert.Equal(pose.Floats.ToArray(), playback.CurrentSample.Floats.ToArray());
         var independentInitial = independent.CurrentSample;
 
-        // Exact updates reach 7.125s without accumulating uncertainty in the boundary input.
-        for (var step = 0; step < 228; step++)
+        // The retained source intervals differ. Cross PickNewIdle, the shield period where selected,
+        // and the base idle period using actual ordered updates, not a second clock implementation.
+        foreach (var checkpoint in _continuationCheckpoints)
         {
-            playback.Advance(.03125f, token);
+            while (playback.Revision < checkpoint)
+            {
+                playback.Advance(.03125f, token);
+            }
+            Assert.Equal(checkpoint * .03125, playback.ElapsedSeconds);
+            Assert.Equal(checkpoint, playback.Revision);
+            Assert.Equal(99, playback.CurrentSample.Transforms.Length);
+            Assert.Equal(4, playback.CurrentSample.Floats.Length);
+            Assert.All(playback.CurrentSample.Transforms, AssertFinite);
+            Assert.All(playback.CurrentSample.Floats, value => Assert.True(float.IsFinite(value)));
         }
-        Assert.Equal(7.125, playback.ElapsedSeconds);
-        Assert.Equal(228, playback.Revision);
-        var beforeTrigger = playback.CurrentSample;
-        Assert.Throws<NotSupportedException>(() => playback.Advance(firstTrigger - 7.125f, token));
-        Assert.Same(beforeTrigger, playback.CurrentSample);
-        Assert.Equal(7.125, playback.ElapsedSeconds);
-        Assert.Equal(228, playback.Revision);
-        Assert.Throws<NotSupportedException>(() => playback.Advance(.03125f, token));
-        Assert.Same(beforeTrigger, playback.CurrentSample);
-        Assert.Equal(7.125, playback.ElapsedSeconds);
-        Assert.Equal(228, playback.Revision);
+        Assert.Equal(10d, playback.ElapsedSeconds);
+        // Nonnegative crops cannot lengthen a leaf period. Prove this history exceeds every
+        // actual retained source duration, including the body-adjustment and selected shield leaves.
+        Assert.All(definition.Clips, clip => Assert.True(playback.ElapsedSeconds > clip.Duration));
+        Assert.Contains(pose.Transforms.Zip(playback.CurrentSample.Transforms), pair => pair.First != pair.Second);
+        var afterWraps = playback.CurrentSample;
 
         Assert.Same(independentInitial, independent.CurrentSample);
         Assert.Equal(0, independent.ElapsedSeconds);
@@ -278,9 +294,10 @@ public sealed class SkyrimSeInitialPoseRetailTests
         independent.Advance(.5f, token);
         Assert.Equal(.5, independent.ElapsedSeconds);
         Assert.Equal(1, independent.Revision);
-        Assert.Same(beforeTrigger, playback.CurrentSample);
-        Assert.Equal(7.125, playback.ElapsedSeconds);
-        Assert.Equal(228, playback.Revision);
+        Assert.All(independent.CurrentSample.Transforms, AssertFinite);
+        Assert.Same(afterWraps, playback.CurrentSample);
+        Assert.Equal(10d, playback.ElapsedSeconds);
+        Assert.Equal(320, playback.Revision);
     }
 
     /// <summary>The exact female project does not inherit the separately qualified male dagger context.</summary>
