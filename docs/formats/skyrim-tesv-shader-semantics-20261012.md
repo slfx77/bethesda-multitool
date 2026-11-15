@@ -279,3 +279,57 @@ than infer additional engine behavior from those loop limits.
 This is source-level engine evidence. The implementation candidate, synthetic
 arithmetic/ownership cases, original Addvar preparation and actual rendered
 playback are separate gates; no runtime acceptance is claimed by this section.
+
+## 11. SSE static interior-weight interpolation (2026-11-14) [READ]
+
+This is a bounded static read of the original installed
+`E:\SteamLibrary\steamapps\common\Skyrim Special Edition\SkyrimSE.exe`,
+37,910,440 bytes, SHA-256
+`846efccf0c1374d71f892907f46549560f2fcb0a75cb87a3eed438baa0f1402f`.
+Addresses below are virtual addresses in that exact x64 image. Routine roles
+are inferred from the retained instructions; they are not recovered SSE symbols.
+
+The retained evidence is under `TestOutput/sse-interior-weight-20261114/`:
+`noanalysis-prepared-r3/inspection.txt` and `windows.json` contain the original
+wrapper, geometry dispatch and partition arithmetic; the r4 `ghidra.stdout.log`
+locates the direct caller and chained unwind entries; the r5 `ghidra.stdout.log`
+contains the complete `140FEADA0..140FEAEA4` walk and
+`140218E50..140219E12` caller. The latter span endpoints are exclusive.
+Ghidra pseudocode remains provisional; the original-byte assembly is the basis
+for the arithmetic and ownership conclusions.
+
+| Stage | Exact SSE read | Result |
+|---|---|---|
+| Authored weight | `14021961A`; constant `141B5BDD0`, bytes `0A D7 23 3C` | Float32 multiply by `0.01f` on the ordinary authored-weight path |
+| Primary factor | `14021993B..14021994F`; constant `141B5BE28`, bytes `00 00 80 3F` | Subtract normalized weight from `1.0f`, then pass that factor to `140FEA110` |
+| Object ownership | `140FEA110`; geometry dispatch `140FEA1D0` | Clone the primary object before the walk; prepare its skin/partition state before interpolation |
+| Object pairing | `140FEADA0..140FEAEA4` | Pair raw child slots by ordinal over the common child-count prefix; recurse without name matching or flattening to drawable shapes |
+| Partition interpolation | `140FEA5D0..140FEA94D`, especially `140FEA810..140FEA85C` | Read both endpoint buffers, blend XYZ, and store into separate primary-initialized scratch storage |
+
+The SSE weight calculation is `w = float32(rawWeight * 0.01f)`, followed by
+`t = float32(1.0f - w)`. The partition routine computes its companion factor as
+`u = float32(1.0f - t)`. Each output coordinate uses separate float32 products
+and addition: `out = float32(float32(primary * t) + float32(companion * u))`.
+The instructions are `MULSS`/`SUBSS` for factors and `MULPS`/`ADDPS` for the
+partition arithmetic. Replacing the multiply with division by 100, using double
+intermediates, or fusing the multiply/add changes the observed arithmetic.
+The caller also has endpoint and runtime-override branches; this admission
+concerns finite authored interior weights, not those additional runtime policies.
+
+The partition loop uses the common partition-count prefix, a 32-bit mask
+(`FFFFFFFF` at the geometry caller), and each primary vertex map in stored order.
+Both position reads remain in the endpoint buffers while the three XYZ stores
+target scratch storage. A repeated primary map index therefore receives the
+last reached entry's blend from the original endpoints. It does **not** blend
+again from the previous scratch result, unlike section 10's LE in-place
+recurrence. The scratch copy retains primary bytes outside those XYZ stores;
+the result is then published to the common primary partition buffers.
+
+The implementation candidate admits matching static partition layouts and equal,
+nonzero paired partition counts only. Equal counts are a representation safeguard
+for one shared output position array, not an engine rule inferred from its
+common-prefix loop. Dynamic geometry, incompatible descriptors/strides or maps,
+and general animation remain outside this admission. This read establishes
+neither GPU pixel agreement nor general export or rendering equivalence;
+implementation tests, actual actor preparation, and rendered acceptance are
+separate gates.

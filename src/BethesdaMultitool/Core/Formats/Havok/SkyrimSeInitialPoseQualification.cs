@@ -4,7 +4,7 @@ using System.Security.Cryptography;
 
 namespace BethesdaMultitool.Core.Formats.Havok;
 
-/// <summary>Exact original sources for the bounded SSE female and authored opposite-gender sword-and-shield initial generator pose.</summary>
+/// <summary>Exact original sources for the bounded SSE sword-and-shield and male dagger-without-shield initial generator poses.</summary>
 /// <remarks>
 /// Pinned x64 declarations and independent source-field witnesses establish the selected startup references,
 /// scalar inputs and binary shield mask. The existing generator operation is explicit: it does not simulate
@@ -56,7 +56,7 @@ internal static class SkyrimSeInitialPoseQualification
         if (!Is64Bit(file) || !Sources.TryGetValue(path, out var expected) ||
             !string.Equals(expected, Convert.ToHexStringLower(SHA256.HashData(file.SourceBytes.AsSpan())), StringComparison.Ordinal))
         {
-            throw new NotSupportedException("The SSE sword-and-shield initial pose requires its exact authored sources; unqualified 64-bit Havok packfiles remain unsupported.");
+            throw new NotSupportedException("The SSE initial pose requires its exact authored sources; unqualified 64-bit Havok packfiles remain unsupported.");
         }
     }
 }

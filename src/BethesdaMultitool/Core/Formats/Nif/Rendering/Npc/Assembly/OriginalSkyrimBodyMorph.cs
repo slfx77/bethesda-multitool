@@ -160,11 +160,21 @@ internal static class OriginalSkyrimBodyMorph
     private static float Multiply(float value, float factor) => value * factor;
 
     /// <summary>Pairs complete raw hierarchy slots before drawable filtering, retaining null child ordinals.</summary>
-    private static Dictionary<int, int> PairShapes(byte[] primaryData, NifInfo primaryInfo,
-        byte[] companionData, NifInfo companionInfo)
+    /// <param name="primaryData">Borrowed primary source bytes.</param>
+    /// <param name="primaryInfo">Parsed primary header and block extents.</param>
+    /// <param name="companionData">Borrowed companion source bytes.</param>
+    /// <param name="companionInfo">Parsed companion header and block extents.</param>
+    /// <param name="expectedBsVersion">Explicit caller-qualified source profile: original Skyrim 83 or SSE 100.</param>
+    /// <returns>Primary-to-companion shape indices from matching raw child slots.</returns>
+    /// <exception cref="InvalidDataException">Required block extents or corresponding node kinds disagree.</exception>
+    /// <exception cref="NotSupportedException">The profile, root count or aliased/cyclic hierarchy is unsupported.</exception>
+    /// <remarks>Linear work and storage in visited source blocks. SSE 140FEADA0 uses the same child-slot traversal;
+    /// arithmetic and geometry admission remain separate in each caller.</remarks>
+    internal static Dictionary<int, int> PairShapes(byte[] primaryData, NifInfo primaryInfo,
+        byte[] companionData, NifInfo companionInfo, int expectedBsVersion = 83)
     {
         var pending = new Stack<(int Primary, int Companion)>();
-        pending.Push((ReadRoot(primaryData, primaryInfo), ReadRoot(companionData, companionInfo)));
+        pending.Push((ReadRoot(primaryData, primaryInfo, expectedBsVersion), ReadRoot(companionData, companionInfo, expectedBsVersion)));
         var visitedPrimary = new HashSet<int>();
         var visitedCompanion = new HashSet<int>();
         var result = new Dictionary<int, int>();
@@ -210,12 +220,20 @@ internal static class OriginalSkyrimBodyMorph
         return result;
     }
 
-    /// <summary>Reads a single authored original-Skyrim root after validating every block's byte extent.</summary>
-    private static int ReadRoot(byte[] data, NifInfo info)
+    /// <summary>Reads one authored root for the explicitly selected Skyrim source profile.</summary>
+    /// <param name="data">Borrowed complete source bytes.</param>
+    /// <param name="info">Parsed header and block extents for those bytes.</param>
+    /// <param name="expectedBsVersion">The caller-qualified Bethesda version: original Skyrim 83 or SSE 100.</param>
+    /// <returns>The single authored root block index from the source footer.</returns>
+    /// <exception cref="InvalidDataException">A source block extent or footer is invalid.</exception>
+    /// <exception cref="NotSupportedException">The source profile differs or the footer does not contain exactly one root.</exception>
+    /// <remarks>Linear time in block count plus footer roots and linear temporary space in footer roots.
+    /// Sources remain borrowed and unmodified, and no native resource is acquired.</remarks>
+    private static int ReadRoot(byte[] data, NifInfo info, int expectedBsVersion)
     {
-        if (info.IsBigEndian || info.BinaryVersion != 0x14020007 || info.UserVersion != 12 || info.BsVersion != 83)
+        if (info.IsBigEndian || info.BinaryVersion != 0x14020007 || info.UserVersion != 12 || info.BsVersion != expectedBsVersion)
         {
-            throw new NotSupportedException("Skyrim body-weight interpolation requires original LE NIF sources.");
+            throw new NotSupportedException("Skyrim body-weight interpolation requires the selected little-endian NIF profile.");
         }
         var end = 0;
         foreach (var block in info.Blocks)

@@ -76,9 +76,10 @@ internal static class OriginalSkyrimWeaponAttachment
         var info = raw.Info;
         SkyrimActorSource.Require(info, path, sourceProfile);
         if (sourceProfile == SkyrimActorSourceProfile.SkyrimSpecialEdition &&
-            plan.WeaponVisual.SkyrimWeaponType != OriginalSkyrimWeaponType.OneHandSword)
+            plan.WeaponVisual.SkyrimWeaponType is not
+                (OriginalSkyrimWeaponType.OneHandSword or OriginalSkyrimWeaponType.OneHandDagger))
         {
-            throw new NotSupportedException("SSE sheathed attachment currently requires an authored rigid one-hand sword.");
+            throw new NotSupportedException("SSE sheathed attachment currently requires an authored rigid one-hand sword or dagger.");
         }
         if (plan.WeaponVisual.SkyrimWeaponType == OriginalSkyrimWeaponType.Staff)
         {
