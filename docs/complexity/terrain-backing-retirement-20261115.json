@@ -1,0 +1,156 @@
+{
+  "date": "2026-11-15",
+  "status": "SCOPED_TERRAIN_RETIREMENT_ACCEPTANCE_PASSED_GLOBAL_MEMORY_AND_MOTION_OPEN",
+  "scope": "Reclaim fully retired near and distant terrain DEFAULT backing through existing ownership and frame-retirement seams. Five production paths and two test paths; no new admission policy or performance acceptance.",
+  "baseHead": "dce1f39c83abd2b46549739b566c0bde1cf90582",
+  "inputsReceipt": "TestOutput/terrain-backing-retirement-20261115/inputs.json",
+  "inputsReceiptSha256": "6df624827914bfe4ee51e61db0ecbcda81f197ccc88a6ef9277bcdeaf716dd99",
+  "inputs": [
+    {
+      "path": "src/BethesdaMultitool/App/Controls/WorldView3D/WorldView3DControl.Frame.cs",
+      "sha256": "335ccdf99bebaea9c7abe95d6ea54d3476228fc18de12cf3454e73df67e71d8a"
+    },
+    {
+      "path": "src/BethesdaMultitool/App/Controls/WorldView3D/WorldView3DControl.MemoryPolicy.cs",
+      "sha256": "5efbf0ec3c772deff845f87ce2613d0d7060085bb266138d9a563908ee31b6f6"
+    },
+    {
+      "path": "src/BethesdaMultitool/Core/Formats/Nif/Rendering/D3D12/TerrainLodRenderer12.cs",
+      "sha256": "5ac130c25cb68673dafc994049ac44abd52b3daf89863befcac98e78c55a9a2b"
+    },
+    {
+      "path": "src/BethesdaMultitool/Core/Formats/Nif/Rendering/D3D12/TerrainRenderer12.cs",
+      "sha256": "4a87bef3acedc9e2f7eb70348cefbade615db54e6fd84bd5c10c586ca986b55f"
+    },
+    {
+      "path": "src/BethesdaMultitool/Core/Formats/Nif/Rendering/Gpu/D3D12/GpuTerrainArena12.cs",
+      "sha256": "66095426570b6a7d8f265256ba607d6a6c98536e2fd3aac0058ead7c46691648"
+    },
+    {
+      "path": "tests/BethesdaMultitool.Tests/Core/Formats/Nif/Rendering/Gpu/GpuTerrainArenaLifetimeTests.cs",
+      "sha256": "b1feff82e3eb0d789e7264ed8b69e92a5d4ab4091657ccdff0f280703bc6f8b1"
+    },
+    {
+      "path": "tests/BethesdaMultitool.Tests/Core/Formats/Nif/Rendering/Gpu/GpuTerrainCellCacheTests.cs",
+      "sha256": "30152708b71c252ebae94bc4190a3ac24c8a3c339bc447343920d07c8f857b5d"
+    }
+  ],
+  "sourceBasis": {
+    "ownership": "Unchanged Shared ByteArenaAllocator and NativeBufferBlocks at the bound runtime pin; existing GpuGeometryUploadRetirement12, cell resource owners and GpuDeletionQueue12 supply range/copy retirement. No new fence or GPU-completion inference.",
+    "physicalRelease": "NativeBufferBlocks.ReleaseBlockAfterRetirement clears its exact slot only after entry.ReleaseAfterRetirement succeeds, and refreshes measured allocation charges in finally. Failure retains the same native owner and charge. Range emptiness alone is insufficient; the added per-block copy count must also be zero."
+  },
+  "callableReview": [
+    {
+      "member": "GpuTerrainArena12.Upload, EnsureBlocksThrough, MarkCopyPending, CompleteCopy, FreeAllocation and AdvanceReclamationGeneration",
+      "finding": "The existing queue accepts the upload ticket before acquisition. Metadata grows before native backing. Both pending counts are checked before publication; the ticket takes the exact block hold before CopyBufferRegion. Successful upload transfers only its range; copy and staging ownership remain in the ticket. Range/copy retirement advances the generation only after its operation succeeds. Late tickets after caller-proven GPU-idle arena shutdown are harmless.",
+      "cost": "Added counters/generation work is O(1); new-slot metadata growth is amortized with O(new slots) initialization. Existing allocation search, payload copy and staging costs remain unchanged."
+    },
+    {
+      "member": "GpuTerrainArena12.ReleaseEmptyBlocks, GetStats and Dispose",
+      "finding": "Scans stable slots, releasing only completely empty allocator blocks with zero exact copy holds. Native release is separate from range return, so a failed native disposal cannot cause a second range free. Independent blocks are attempted despite failures; an aggregate preserves failure visibility. GetStats retains physical charges until successful disposal. Final shutdown retains native children in the existing retry owner.",
+      "cost": "O(block slots) plus native release cost; O(failed releases) scratch only on failure. No submit, wait, new worker or numerical cap. Stable slots survive release and may be backed again."
+    },
+    {
+      "member": "TerrainRenderer12.LoadCells, MemoryRetirementPending, ReleaseRetiredGeometry, RenderInternal and Dispose; TerrainLodRenderer12.Unload, MemoryRetirementPending, ReleaseRetiredGeometry, Update and Dispose",
+      "finding": "The repaired old-world witness retains each exact old cache before fallible disposal/replacement and deduplicates reload retries. Pending status includes its actual EstimatedBytes; maintenance prunes only zero-charge caches. Failed Dispose or replacement cannot lose the current cache. Final teardown captures retained caches before the arena; near transfers its list into the published aggregate, while LOD clears after aggregate success. Both retain failed cleanup for retry. Arena sweep generation advances only after successful release; native failures remain pending and log once per failure streak.",
+      "cost": "Witness and pruning are O(retiring caches); unchanged arena generations add O(1). Changed generations or failed releases add O(block slots). Reload deduplication and final owner capture are O(retiring caches). Multiple passes can retry a failed sweep; successful unchanged generations do not rescan."
+    },
+    {
+      "member": "WorldView3DControl.RenderFrameD3D12 and ApplyLiveMemoryPressure",
+      "finding": "Near/LOD maintenance runs after BeginFrame's fence wait and deletion-queue Tick, before DXGI sampling and any terrain pass. Hidden or unloaded terrain no longer requires a draw to reclaim completed backing. Both terrain retirement witnesses participate regardless of visibility, preventing radius fallback from treating old charged ownership as released. A fully inactive viewer still depends on existing frame or final GPU-idle teardown; no background retirement clock is added.",
+      "cost": "Two maintenance calls and scalar policy composition per frame, with the renderer costs above. No new DXGI query, saved-setting change or timer."
+    },
+    {
+      "member": "GpuTerrainArenaLifetimeTests changed assertions and new retirement cases; GpuTerrainCellCacheTests.DisposedOldCacheKeepsItsChargeUntilDelayedRetirementDespiteEmptyReplacement",
+      "finding": "Synthetic opt-in WARP fixtures check measured physical bytes, copy holds, partial-block retention, a later eviction ticket, independent block retirement, stable-slot reuse and shutdown. The portable regression distinguishes a settled old cache's delayed 80-byte charge from an empty replacement through two queue ticks. Existing wrong-thread retry checks remain. All 71 focused cases pass with zero failures/skips, including these five added cases.",
+      "cost": "Tiny bounded synthetic buffers and deterministic queue steps; explicit device/recorder/arena/queue ownership. GPU waits retain existing driver semantics. No real assets, corpus scan or GUI."
+    }
+  ],
+  "contracts": {
+    "sharedPin": "b13c6335a8e93c3846513ded02633550a5d32b2b",
+    "publicApi": "Internal arena/renderer diagnostics and maintenance only; no CLI, export contract, Shared source or numerical memory cap change.",
+    "rendering": "Shader inputs, draw topology, GPU addresses of live ranges, copy barriers and frame-fence ordering remain unchanged. Reclamation also applies to exact callers only after their existing ownership retires; it does not alter requested capture extent or admission.",
+    "failureAndCancellation": "Existing acquisition, recording-abandonment and delayed retirement owners remain authoritative. Failed native disposal retains owner/charge and cannot repeat a successfully returned range. This synchronous maintenance adds no cancellation or worker lifecycle.",
+    "preservedInputs": "The input receipt separately binds inherited files, configuration and package locks; this review changes none of them."
+  },
+  "limits": [
+    "No geometry or staging admission gate, global physical-memory cap, compaction or release of partially live blocks is implemented here.",
+    "No FO76 R61, Morrowind motion/stutter, real-game pacing, GUI, raster fidelity or performance acceptance.",
+    "The later-draw test exercises the delayed eviction ownership seam; it does not issue and validate a raster draw.",
+    "The WARP fixtures do not inject a native Dispose failure. Failed native release retention is a source ownership review of the unchanged Shared owner, not a newly executed fault test.",
+    "Heap allocation charges are not a measurement of actual local/nonlocal DXGI residency. Freed bytes do not alone prove scene settlement.",
+    "Borrowed-entry CA2000 justification is narrowly scoped test ownership, not source licensing, whole-quality clearance or acceptance of unrelated diagnostics."
+  ],
+  "validation": {
+    "status": "PASS_WITH_STATED_SCOPE_LIMITS",
+    "sourceHashes": "All seven owned and twenty-two preserved hashes match after both builds and tests.",
+    "sourceReview": "Complete. The old-world pending-witness defect was corrected and its delta reviewed without a remaining concrete blocker. Execution acceptance is separate.",
+    "fullPortable": {
+      "status": "PASS",
+      "seconds": 638.4569563,
+      "warnings": 15139,
+      "errors": 0,
+      "receipt": "TestOutput/terrain-backing-retirement-20261115/portable-full/result.json"
+    },
+    "focusedTests": {
+      "status": "PASS",
+      "passed": 71,
+      "failed": 0,
+      "skipped": 0,
+      "runnerSeconds": 6.16,
+      "wallSeconds": 8.6697429,
+      "newCases": 5,
+      "receipt": "TestOutput/terrain-backing-retirement-20261115/focused-tests/tests.trx"
+    },
+    "windows": {
+      "status": "PASS",
+      "seconds": 553.9388522,
+      "warnings": 7564,
+      "errors": 0,
+      "receipt": "TestOutput/terrain-backing-retirement-20261115/windows-full/result.json"
+    },
+    "gpuIntegration": {
+      "status": "PASS",
+      "adapter": "WARP",
+      "terrainArenaCases": 9,
+      "newNativeCases": 4,
+      "scope": "Actual device allocation, copy and retirement execution; later draw coverage is the existing delayed eviction seam, not raster output."
+    },
+    "diagnostics": {
+      "status": "SCOPED_REVIEW_COMPLETE_BROADER_M6_OPEN",
+      "finding": "Owned file/rule warning-site counts match preceding Full logs on both targets. Existing GpuTerrainArena12 CA2000 constructor text changes to CompleteCopy; its ticket still transfers to deletionQueue before acquisition. The two inherited arena CA2213 fields release through RetiredResourceDisposal. No added warning sites, analyzer exceptions or stale-copy diagnostics. Full portable retains15139 warnings and Windows7564; broader quality remains open.",
+      "receipts": [
+        "TestOutput/terrain-backing-retirement-20261115/portable-owned-diagnostics.txt",
+        "TestOutput/terrain-backing-retirement-20261115/windows-owned-diagnostics.txt"
+      ]
+    },
+    "binaryBinding": {
+      "status": "PASS",
+      "portableGroups": 4,
+      "windowsGroups": 4,
+      "receipts": [
+        "TestOutput/terrain-backing-retirement-20261115/portable-copy-check.json",
+        "TestOutput/terrain-backing-retirement-20261115/windows-copy-check.json"
+      ]
+    },
+    "reviewWorkloads": "Read-only source/hash inspection and this review document only; no build, test or native workload executed by the reviewer.",
+    "workloadsRetired": "No SDK/compiler/test/native workload remains from this batch; no GUI input or Windows settings change."
+  },
+  "diagnosticDispositions": [
+    {
+      "path": "tests/BethesdaMultitool.Tests/Core/Formats/Nif/Rendering/Gpu/GpuTerrainCellCacheTests.cs",
+      "member": "DisposedOldCacheKeepsItsChargeUntilDelayedRetirementDespiteEmptyReplacement",
+      "rule": "CA2000",
+      "disposition": "METHOD_SCOPED_BORROWED_ENTRY_OWNERSHIP_JUSTIFICATION",
+      "basis": "Uses the existing scoped pattern: Prepare returns an entry borrowed from a using-scoped cache; the cache and retirement queue own its disposal. The test observes that entry across retirement and does not acquire independent resource ownership. Unconditional local disposal would bypass the tested delayed retirement seam. The Full portable build emits no new warning for this test."
+    },
+    {
+      "path": "src/BethesdaMultitool/Core/Formats/Nif/Rendering/Gpu/D3D12/GpuTerrainArena12.cs",
+      "member": "Upload",
+      "rule": "CA2000",
+      "disposition": "INHERITED_QUEUE_OWNERSHIP_TRANSFER_REVIEWED_NO_SUPPRESSION",
+      "basis": "The queue retains the empty upload ticket before any range, staging or native allocation. Once retained, its callbacks release only after existing GPU retirement; local disposal on successful upload would release copy/staging ownership prematurely. Queue rejection occurs before acquisition. The callback now balances the exact block copy hold; the original warning site remains."
+    }
+  ],
+  "recordedAt": "2026-11-15T04:26:38-06:00"
+}

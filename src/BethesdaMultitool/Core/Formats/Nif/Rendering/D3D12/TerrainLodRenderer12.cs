@@ -106,6 +106,8 @@ internal sealed class TerrainLodRenderer12 : IDisposable
     private readonly GpuTerrainArena12 _terrainArena;
     private readonly int _threadId = Environment.CurrentManagedThreadId;
     private RetiredResourceDisposal? _retiredResources;
+    private ulong _lastArenaSweepReclamationGeneration;
+    private bool _arenaReleaseWarningLogged;
 
     // Color PSOs by blend-quad count (1..MaxBlendQuads; slot 0 stays null), built on the first upload of that width.
     private readonly ID3D12PipelineState?[] _colorPsoByQuads =
@@ -120,6 +122,7 @@ internal sealed class TerrainLodRenderer12 : IDisposable
 
     // Render-thread state of one world load.
     private GpuTerrainCellCache12<CachedCellMesh12> _cache;
+    private readonly List<GpuTerrainCellCache12<CachedCellMesh12>> _retiringCaches = [];
     private readonly Dictionary<TerrainLodPatchKey, long> _resident = new();
     private readonly Dictionary<TerrainLodPatchKey, TerrainLodPatch> _ready = new();
     private readonly HashSet<TerrainLodPatchKey> _inFlightKeys = new();
@@ -226,6 +229,12 @@ internal sealed class TerrainLodRenderer12 : IDisposable
 
     /// <summary>True between a successful <see cref="LoadWorld" /> and the next <see cref="Unload" />.</summary>
     public bool IsLoaded => _loaded;
+
+    /// <summary>Whether patch or arena ownership is still waiting for retirement or a release retry.</summary>
+    public bool MemoryRetirementPending => _cache.RetirementPending ||
+        _retiringCaches.Any(static cache => cache.EstimatedBytes != 0) ||
+        _terrainArena.PendingCopyCount != 0 ||
+        _terrainArena.ReclamationGeneration != _lastArenaSweepReclamationGeneration;
 
     /// <summary>
     ///     The distance in the XY plane from the camera point of the last <see cref="Update" /> to the farthest corner of
@@ -369,6 +378,11 @@ internal sealed class TerrainLodRenderer12 : IDisposable
 
         Interlocked.Exchange(ref _workerFailureLogged, 0);
         _uploadFailureLogged = false;
+        if (!_retiringCaches.Contains(_cache))
+        {
+            // The replacement cache must not hide the old world's delayed range ownership.
+            _retiringCaches.Add(_cache);
+        }
         _cache.Dispose();
         _cache = CreateCache();
         _resident.Clear();
@@ -400,6 +414,7 @@ internal sealed class TerrainLodRenderer12 : IDisposable
     {
         ArgumentNullException.ThrowIfNull(isNearResident);
         LastStats.Reset();
+        ReleaseRetiredGeometry();
         if (!_loaded || _hasFullResolutionCell is null)
         {
             return;
@@ -618,6 +633,38 @@ internal sealed class TerrainLodRenderer12 : IDisposable
         return patchesDrawn;
     }
 
+    /// <summary>Returns empty native blocks after actual range and copy retirement, even for an unloaded world.</summary>
+    /// <remarks>Call on the creating thread after advancing the existing GPU retirement queues.</remarks>
+    public void ReleaseRetiredGeometry()
+    {
+        VerifyAccess();
+        if (_disposed)
+        {
+            return;
+        }
+        _retiringCaches.RemoveAll(static cache => cache.EstimatedBytes == 0);
+        var generation = _terrainArena.ReclamationGeneration;
+        if (generation == _lastArenaSweepReclamationGeneration)
+        {
+            return;
+        }
+        try
+        {
+            _terrainArena.ReleaseEmptyBlocks();
+            _lastArenaSweepReclamationGeneration = generation;
+            _arenaReleaseWarningLogged = false;
+        }
+        catch (Exception ex)
+        {
+            // Failed native disposal retains its charge. Leave this generation pending for retry.
+            if (!_arenaReleaseWarningLogged)
+            {
+                Log.Warn("TerrainLodRenderer12: arena block releases remain pending: {0}", ex.Message);
+                _arenaReleaseWarningLogged = true;
+            }
+        }
+    }
+
     /// <summary>Drains the patch builds and releases caller-retired resources before their pipeline family.</summary>
     /// <remarks>The caller must prove GPU completion or device removal before calling on the creating thread.</remarks>
     /// <exception cref="InvalidOperationException">Called outside the creating thread, before any resource is retired.</exception>
@@ -630,6 +677,13 @@ internal sealed class TerrainLodRenderer12 : IDisposable
             var retired = new RetiredResourceDisposal();
             retired.Add(DrainBuildTasksForDispose, "terrain LOD background builds");
             retired.Add(_cache.ReleaseAfterRetirement, "terrain LOD patch cache", 1);
+            foreach (var cache in _retiringCaches)
+            {
+                if (!ReferenceEquals(cache, _cache))
+                {
+                    retired.Add(cache.ReleaseAfterRetirement, "prior terrain LOD patch cache", 1);
+                }
+            }
             retired.Add(RetireIndexBuffers, "terrain LOD index buffers", 1);
             retired.Add(DisposeIndexFootprints, "terrain LOD index footprints", 1);
             // Cache eviction enqueues each patch's deferred arena free, so the arena outlives that cascade.
@@ -641,6 +695,7 @@ internal sealed class TerrainLodRenderer12 : IDisposable
 
         // The stopped marker prevents rebuilding the release list, but never suppresses a retry.
         _retiredResources!.Dispose();
+        _retiringCaches.Clear();
         Array.Clear(_colorPsoByQuads);
     }
 

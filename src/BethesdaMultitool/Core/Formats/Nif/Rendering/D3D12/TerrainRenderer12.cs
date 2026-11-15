@@ -159,6 +159,8 @@ internal sealed class TerrainRenderer12 : Abstractions.ITerrainRenderer
     // block instead. DEFAULT heap (device-local) because terrain is re-read by the IA in the colour,
     // depth-only, shadow and mirror passes every frame.
     private readonly GpuTerrainArena12 _terrainArena;
+    private ulong _lastArenaSweepReclamationGeneration;
+    private bool _arenaReleasePending;
 
     // Planned terrain byte budget (0 = no bound: VRAM unknown), enforced by EnforceCellByteBudget.
     private long _cellByteBudget;
@@ -181,8 +183,11 @@ internal sealed class TerrainRenderer12 : Abstractions.ITerrainRenderer
     /// <summary>Whether the latest live cell demand could not fit without evicting retained or shadow-pinned cells.</summary>
     public bool MemoryBudgetUnreachable { get; private set; }
 
-    /// <summary>Whether exact terrain victims still own their bytes pending GPU retirement.</summary>
-    public bool MemoryRetirementPending => _meshCache.RetirementPending;
+    /// <summary>Whether terrain victims, recorded copies or unswept/failed physical releases still await retirement.</summary>
+    public bool MemoryRetirementPending => _meshCache.RetirementPending ||
+        _retiringMeshCaches.Any(static cache => cache.EstimatedBytes != 0) ||
+        _terrainArena.PendingCopyCount != 0 || _arenaReleasePending ||
+        _terrainArena.ReclamationGeneration != _lastArenaSweepReclamationGeneration;
 
     /// <summary>World-unit radius of the latest successfully completed live cell demand.</summary>
     public float MemoryDemandRadius { get; private set; }
@@ -192,6 +197,7 @@ internal sealed class TerrainRenderer12 : Abstractions.ITerrainRenderer
     private IndexBufferView _sharedIbv;
 
     private GpuTerrainCellCache12<CachedCellMesh12> _meshCache;
+    private readonly List<GpuTerrainCellCache12<CachedCellMesh12>> _retiringMeshCaches = new();
     private readonly HashSet<(int gx, int gy)> _knownUnusableCells = new();
 
     // Transient build/upload failures get retried before a cell is permanently blacklisted for
@@ -306,6 +312,13 @@ internal sealed class TerrainRenderer12 : Abstractions.ITerrainRenderer
             var retired = new RetiredResourceDisposal();
             retired.Add(DrainBuildTasksForDispose, "terrain background builds");
             retired.Add(_meshCache.ReleaseAfterRetirement, "terrain cell cache", 1);
+            foreach (var cache in _retiringMeshCaches)
+            {
+                if (!ReferenceEquals(cache, _meshCache))
+                {
+                    retired.Add(cache.ReleaseAfterRetirement, "previous terrain cell cache", 1);
+                }
+            }
             retired.Add(RetireSharedIndexBuffer, "terrain shared index buffer", 1);
             retired.Add(_sharedIndexFootprint, "terrain shared index footprint", 1);
             // Cache eviction enqueues each cell's deferred arena free, so the arena must outlive
@@ -314,6 +327,7 @@ internal sealed class TerrainRenderer12 : Abstractions.ITerrainRenderer
             retired.Add(_pipelineResources, "terrain pipeline family", 3);
             _retiredResources = retired;
             _disposed = true;
+            _retiringMeshCaches.Clear();
         }
 
         // The stopped marker prevents rebuilding the release list, but never suppresses a retry.
@@ -500,6 +514,12 @@ internal sealed class TerrainRenderer12 : Abstractions.ITerrainRenderer
         global::BethesdaMultitool.Core.WorldData.WorldRenderCache? renderCache,
         TerrainTriangleTopology topology)
     {
+        // Retain the exact old cache before fallible disposal or replacement. Its queued charges
+        // outlive the current-world field; a failed/retried load must not retain it twice.
+        if (!_retiringMeshCaches.Contains(_meshCache))
+        {
+            _retiringMeshCaches.Add(_meshCache);
+        }
         _meshCache.Dispose();
         _liveGrowthByteCeiling = null;
         MemoryDemandComplete = false;
@@ -923,6 +943,44 @@ internal sealed class TerrainRenderer12 : Abstractions.ITerrainRenderer
         }
     }
 
+    /// <summary>Reclaims drained terrain backing after existing frame retirement, even when terrain is hidden or empty.</summary>
+    /// <exception cref="InvalidOperationException">Access is outside the creating render thread.</exception>
+    /// <remarks>Pruning costs O(retained old caches); unchanged arena generations otherwise cost O(1).
+    /// Changed generations scan arena slots. Failed native releases
+    /// retain their owners and charges, log once per failure streak and retry without advancing the observed generation.</remarks>
+    public void ReleaseRetiredGeometry()
+    {
+        VerifyAccess();
+        if (_disposed)
+        {
+            return;
+        }
+        // Queue advancement updates each retained cache's actual charge. Never infer completion
+        // merely from replacing the world or successfully transferring entries to the queue.
+        _retiringMeshCaches.RemoveAll(static cache => cache.EstimatedBytes == 0);
+        var generation = _terrainArena.ReclamationGeneration;
+        if (!_arenaReleasePending && generation == _lastArenaSweepReclamationGeneration)
+        {
+            return;
+        }
+
+        try
+        {
+            _terrainArena.ReleaseEmptyBlocks();
+            _lastArenaSweepReclamationGeneration = generation;
+            _arenaReleasePending = false;
+        }
+        catch (Exception failure)
+        {
+            var firstFailure = !_arenaReleasePending;
+            _arenaReleasePending = true;
+            if (firstFailure)
+            {
+                Log.Warn("TerrainRenderer12: arena block releases remain pending: {0}", failure.Message);
+            }
+        }
+    }
+
     private int RenderInternal(
         Matrix4x4 viewProj,
         VisibilityCylinder cylinder,
@@ -930,6 +988,7 @@ internal sealed class TerrainRenderer12 : Abstractions.ITerrainRenderer
         Vector3 renderOrigin,
         Func<int, int, bool>? exitMarginDrawnElsewhere = null)
     {
+        ReleaseRetiredGeometry();
         if (!_liveMemoryPolicy)
         {
             MemoryDemandComplete = false;
