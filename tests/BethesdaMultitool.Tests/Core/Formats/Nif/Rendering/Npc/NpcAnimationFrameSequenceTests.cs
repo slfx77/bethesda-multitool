@@ -11,6 +11,18 @@ namespace BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Npc;
 /// <summary>Headless frame publication preserves ordered pixels, explicit timing and completed output across failures.</summary>
 public sealed class NpcAnimationFrameSequenceTests
 {
+    private static readonly string[] ExpectedFrameFileNames =
+        ["frame000000.png", "frame000001.png", "frame000002.png", "frame000003.png"];
+    private static readonly string[] ExpectedCompleteTimeline =
+    [
+        "Frame,ElapsedSeconds,DeltaSeconds",
+        "0,0,0",
+        "1,0.10000000149011612,0.1",
+        "2,0.30000000447034836,0.2",
+        "3,0.30000000447034836,0"
+    ];
+    private static readonly string[] ExpectedInitialFrameTimeline = ["Frame,ElapsedSeconds,DeltaSeconds", "0,0,0"];
+
     /// <summary>Equal actor names remain distinct and every saved frame retains its literal RGBA pixel and ordered delta.</summary>
     [Fact]
     public void CompleteSequencesWriteOrderedPngsAndFloatDeltaTimeline()
@@ -41,20 +53,13 @@ public sealed class NpcAnimationFrameSequenceTests
         foreach (var actor in actors)
         {
             var sequence = Path.Combine(directory.Path, $"Actor-{actor.NpcFormId:X8}-animation");
-            Assert.Equal(new[] { "frame000000.png", "frame000001.png", "frame000002.png", "frame000003.png" },
+            Assert.Equal(ExpectedFrameFileNames,
                 Directory.GetFiles(sequence, "*.png").Select(Path.GetFileName).Order(StringComparer.Ordinal));
             for (var frame = 0; frame < 4; frame++)
             {
                 AssertPixel(Path.Combine(sequence, $"frame{frame:D6}.png"), (byte)(actor.NpcFormId * 10 + frame));
             }
-            Assert.Equal(new[]
-            {
-                "Frame,ElapsedSeconds,DeltaSeconds",
-                "0,0,0",
-                "1,0.10000000149011612,0.1",
-                "2,0.30000000447034836,0.2",
-                "3,0.30000000447034836,0"
-            }, File.ReadAllLines(Path.Combine(sequence, "timeline.csv")));
+            Assert.Equal(ExpectedCompleteTimeline, File.ReadAllLines(Path.Combine(sequence, "timeline.csv")));
         }
     }
 
@@ -88,7 +93,7 @@ public sealed class NpcAnimationFrameSequenceTests
         AssertPixel(FramePath(directory.Path, 2, 0), 17);
         AssertPixel(FramePath(directory.Path, 3, 1), 29);
         Assert.False(File.Exists(FramePath(directory.Path, 2, 1)));
-        Assert.Equal(new[] { "Frame,ElapsedSeconds,DeltaSeconds", "0,0,0" },
+        Assert.Equal(ExpectedInitialFrameTimeline,
             File.ReadAllLines(Path.Combine(SequencePath(directory.Path, 2), "timeline.csv")));
     }
 
@@ -121,7 +126,7 @@ public sealed class NpcAnimationFrameSequenceTests
         AssertPixel(FramePath(directory.Path, 1, 0), 17);
         Assert.False(File.Exists(FramePath(directory.Path, 1, 1)));
         Assert.False(Directory.Exists(SequencePath(directory.Path, 2)));
-        Assert.Equal(new[] { "Frame,ElapsedSeconds,DeltaSeconds", "0,0,0" },
+        Assert.Equal(ExpectedInitialFrameTimeline,
             File.ReadAllLines(Path.Combine(SequencePath(directory.Path, 1), "timeline.csv")));
     }
 
@@ -210,7 +215,12 @@ public sealed class NpcAnimationFrameSequenceTests
                         emit(2, Pixel(99));
                         break;
                     default:
-                        var width = fault == "wrong-size" ? 2 : fault == "zero-size" ? 0 : 1;
+                        var width = fault switch
+                        {
+                            "wrong-size" => 2,
+                            "zero-size" => 0,
+                            _ => 1
+                        };
                         var bytes = fault switch
                         {
                             "short-buffer" => 3,
@@ -219,8 +229,11 @@ public sealed class NpcAnimationFrameSequenceTests
                         };
                         emit(1, new SpriteResult
                         {
-                            Pixels = new byte[bytes], Width = width, Height = 1,
-                            BoundsWidth = 1, BoundsHeight = 1
+                            Pixels = new byte[bytes],
+                            Width = width,
+                            Height = 1,
+                            BoundsWidth = 1,
+                            BoundsHeight = 1
                         });
                         break;
                 }
@@ -346,7 +359,11 @@ public sealed class NpcAnimationFrameSequenceTests
     /// <summary>Provides one literal RGBA pixel with a distinctive frame-dependent red component.</summary>
     private static SpriteResult Pixel(byte red) => new()
     {
-        Pixels = [red, 61, 203, 127], Width = 1, Height = 1, BoundsWidth = 1, BoundsHeight = 1
+        Pixels = [red, 61, 203, 127],
+        Width = 1,
+        Height = 1,
+        BoundsWidth = 1,
+        BoundsHeight = 1
     };
 
     /// <summary>Names the expected actor-specific sequence without sharing the production name builder.</summary>

@@ -397,11 +397,13 @@ public sealed partial class WorldView3DControl
         DetachRenderLoop();
         try
         {
+            UpdateTextureMemoryAdmission(exactPass: true);
             _commandRecorder12?.WaitForGpuIdle();
             return await CaptureSceneCoreAsync(pixelWidth, pixelHeight, animationTimeSeconds);
         }
         finally
         {
+            UpdateTextureMemoryAdmission();
             if (renderLoopWasAttached)
             {
                 AttachRenderLoop();

@@ -29,13 +29,25 @@ public sealed partial class WorldView3DControl
         }
         var retirementPending =
             (_memoryReferencesObserved && _references?.ReferenceMemoryDemand.RetirementPending == true) ||
-            (_memoryTerrainObserved && _terrain?.MemoryRetirementPending == true);
+            (_memoryTerrainObserved && _terrain?.MemoryRetirementPending == true) ||
+            _referenceTextureCache12?.StreamedRetirementPending == true ||
+            _textureResolver12?.StreamedRetirementPending == true;
         if (_fullDetailMemoryPolicy.Observe(_gpu12.VideoMemory.Local.Zone, _gpu12.VideoMemory.NonLocal.Zone,
                 _memoryObservedRevision, _memoryDemandComplete, _memoryBudgetUnreachable, retirementPending))
         {
             _memoryTrimRequested = true;
             ApplyEffectiveRenderDistance();
         }
+    }
+
+    /// <summary>Publishes live pressure before any texture dispatch, including shadow and mirror passes.</summary>
+    /// <param name="exactPass">True while an explicit capture/export owns the shared texture caches.</param>
+    private void UpdateTextureMemoryAdmission(bool exactPass = false)
+    {
+        var enabled = !exactPass && _memoryDistanceAdaptationEnabled && !ProjectionActive;
+        var blocked = enabled && LiveMemoryGrowthBlocked;
+        _referenceTextureCache12?.SetLiveMemoryAdmission(enabled, blocked);
+        _textureResolver12?.SetLiveMemoryAdmission(enabled, blocked);
     }
 
     /// <summary>Copies only a successfully presented live census; offscreen passes never publish policy evidence.</summary>

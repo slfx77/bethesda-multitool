@@ -399,6 +399,21 @@ public sealed partial class WorldView3DControl
             fields["managedHeapMb"] = managedHeapMb;
             resourceGauge += string.Create(CultureInfo.InvariantCulture, $" managedMb={managedHeapMb}");
 
+            // Streamed texture births are charged before allocation and through actual release.
+            // Keep DEFAULT and UPLOAD separate; pinned/synthetic textures are outside these counters.
+            fields["streamedTextureDefaultBytes"] =
+                (_referenceTextureCache12?.StreamedDefaultAllocationBytes ?? 0) +
+                (_textureResolver12?.StreamedDefaultAllocationBytes ?? 0);
+            fields["streamedTextureUploadBytes"] =
+                (_referenceTextureCache12?.StreamedUploadAllocationBytes ?? 0) +
+                (_textureResolver12?.StreamedUploadAllocationBytes ?? 0);
+            fields["streamedTextureRetirementPending"] =
+                _referenceTextureCache12?.StreamedRetirementPending == true ||
+                _textureResolver12?.StreamedRetirementPending == true;
+            fields["liveTextureAdmissionBlocked"] =
+                _referenceTextureCache12?.LiveUploadAdmissionBlocked == true ||
+                _textureResolver12?.LiveUploadAdmissionBlocked == true;
+
             // Read the frame loop's already-sampled reading rather than issuing a second DXGI query
             // here — and report the SIGNAL alongside the raw numbers, because the zone is what any
             // future decision is made from and a capture that showed only the instantaneous usage

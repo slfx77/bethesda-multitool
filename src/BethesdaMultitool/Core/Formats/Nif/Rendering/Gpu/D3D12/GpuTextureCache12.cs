@@ -87,13 +87,18 @@ internal sealed unsafe class GpuTextureCache12 : ITrackableResource, IDisposable
 
     // Resolution runs on background threads, so both of these are touched off the render thread.
     private readonly List<string> _namedResolveFailures = new(MaxNamedResolveFailures);
-    private readonly List<ID3D12Resource> _ownedTextures = new();
+    private readonly Dictionary<ID3D12Resource, TextureUploadMemoryAdmission.Allocation> _ownedTextures =
+        new(ReferenceEqualityComparer.Instance);
+    private readonly TextureUploadMemoryAdmission _streamedMemory = new();
+    private ulong _lastScheduledCopyRetirement;
+    private long _dispatchDeniedRevision = -1;
+    private int _copyRetirementFailed;
     private readonly HashSet<GpuTextureRetirement12> _pendingEntryRetirements = new();
     private readonly Queue<TextureUploadNode> _pendingDispatch = new();
     private readonly List<CompletedUpload> _pendingPromote = new();
     private readonly GpuCommandRecorder12 _recorder;
     private readonly Lock _resolveFailureGate = new();
-    private readonly BoundedResolveQueue<string, GpuTexturePayload> _resolveQueue;
+    private readonly BoundedResolveQueue<TextureUploadNode, GpuTexturePayload> _resolveQueue;
 
     private readonly NifGpuTextureResolver? _resolver;
 
@@ -149,11 +154,10 @@ internal sealed unsafe class GpuTextureCache12 : ITrackableResource, IDisposable
         // Resolve DDS/DDX payloads off the render thread. Keep the default conservative because
         // DDX conversion and DDS parsing allocate enough to cause visible UI/render pauses when
         // too many complete in the same window.
-        _resolveQueue = new BoundedResolveQueue<string, GpuTexturePayload>(
+        _resolveQueue = new BoundedResolveQueue<TextureUploadNode, GpuTexturePayload>(
             "TextureResolveQueue",
             DefaultMaxConcurrentTextureResolves,
-            ResolvePayload,
-            StringComparer.OrdinalIgnoreCase);
+            ResolvePayload);
         _copyUploadQueue = new GpuUploadQueue12(gpu);
         _uploadDispatcher = new DedicatedWorkerThread("GpuTextureUploader");
     }
@@ -208,6 +212,25 @@ internal sealed unsafe class GpuTextureCache12 : ITrackableResource, IDisposable
 
     public int PendingResolveCount => _resolveQueue.QueuedCount;
 
+    /// <summary>Gets streamed DEFAULT reservations through actual native disposal, excluding pinned/synthetic textures.</summary>
+    internal long StreamedDefaultAllocationBytes => _streamedMemory.DefaultBytes;
+
+    /// <summary>Gets streamed UPLOAD reservations through actual copy retirement, separately from local VRAM.</summary>
+    internal long StreamedUploadAllocationBytes => _streamedMemory.UploadBytes;
+
+    /// <summary>Gets whether streamed resources still await an actual deferred disposal callback.</summary>
+    internal bool StreamedRetirementPending => _streamedMemory.RetirementPending;
+
+    /// <summary>Gets a deferred growth hold, never a missing-asset or hard-budget failure.</summary>
+    internal bool LiveUploadAdmissionBlocked => PendingUploadCount > 0 &&
+        (_streamedMemory.GrowthStopped || _dispatchDeniedRevision == _streamedMemory.Revision);
+
+    /// <summary>Publishes live pressure before frame dispatch; exact operations bypass only the hold.</summary>
+    /// <param name="enabled">True for live world admission; false for exact capture/export.</param>
+    /// <param name="growthBlocked">Current existing pressure signal forbids increasing streamed charges.</param>
+    internal void SetLiveMemoryAdmission(bool enabled, bool growthBlocked) =>
+        _streamedMemory.SetLiveMemoryAdmission(enabled, growthBlocked);
+
     /// <summary>Upload work items handed to the uploader thread but not yet processed.</summary>
     public int PendingUploadDispatch => _uploadDispatcher.PendingCount;
 
@@ -252,6 +275,7 @@ internal sealed unsafe class GpuTextureCache12 : ITrackableResource, IDisposable
         _disposing = true;
         try
         {
+            _streamedMemory.Close();
             if (_retirementPrerequisites is null)
             {
                 var prerequisites = new RetiredResourceDisposal(ReportRetirementFailure);
@@ -286,13 +310,13 @@ internal sealed unsafe class GpuTextureCache12 : ITrackableResource, IDisposable
         var textures = new HashSet<IDisposable>(ReferenceEqualityComparer.Instance);
         foreach (var completed in _completedUploads)
         {
-            if (completed.Texture is not null) { textures.Add(completed.Texture); }
+            if (completed.Ownership is not null) { textures.Add(completed.Ownership); }
         }
         foreach (var pending in _pendingPromote)
         {
-            if (pending.Texture is not null) { textures.Add(pending.Texture); }
+            if (pending.Ownership is not null) { textures.Add(pending.Ownership); }
         }
-        foreach (var texture in _ownedTextures) { textures.Add(texture); }
+        foreach (var texture in _ownedTextures.Values) { textures.Add(texture); }
         foreach (var resource in _failedUploadResources) { textures.Add(resource); }
         var slots = new HashSet<uint>();
         foreach (var node in _cache.Values)
@@ -321,11 +345,7 @@ internal sealed unsafe class GpuTextureCache12 : ITrackableResource, IDisposable
         }
         foreach (var texture in textures)
         {
-            resources.Add(() =>
-            {
-                if (texture is ID3D12Resource native) { DisposeResource(native); }
-                else { texture.Dispose(); }
-            }, "retired texture", 0);
+            resources.Add(() => DisposeResource(texture), "retired texture", 0);
         }
         foreach (var retirement in _pendingEntryRetirements)
         {
@@ -366,18 +386,16 @@ internal sealed unsafe class GpuTextureCache12 : ITrackableResource, IDisposable
     ///     Textures are DEFAULT-heap, so these bytes are genuinely device-local VRAM
     ///     (<see cref="GpuMemorySegment.Local" />) — unlike the geometry arena's UPLOAD blocks.
     ///     <para>
-    ///         <see cref="_residentBytes" /> carries the D3D12 ALLOCATION footprint of streamed
-    ///         textures (stamped at upload from <c>GetResourceAllocationInfo</c>, so placement
-    ///         rounding is included), and <see cref="_pinnedBytes" /> the never-released fallback
-    ///         singletons + synthesized frames. Their sum is what a VRAM budget can honestly be
-    ///         compared against.
+    ///         Streamed DEFAULT charges include device-reported reservations and deferred retirement;
+    ///         placement rounding is included. Pinned fallback/synthetic allocations remain separately
+    ///         counted. UPLOAD charges are exposed separately because they are not local VRAM.
     ///     </para>
     /// </summary>
     public ResourceStats GetStats()
     {
         return new ResourceStats
         {
-            EstimatedBytes = Volatile.Read(ref _residentBytes) + Volatile.Read(ref _pinnedBytes),
+            EstimatedBytes = StreamedDefaultAllocationBytes + Volatile.Read(ref _pinnedBytes),
             EntryCount = _cache.Count,
             Hits = Volatile.Read(ref _hits),
             Misses = Volatile.Read(ref _misses),
@@ -457,6 +475,11 @@ internal sealed unsafe class GpuTextureCache12 : ITrackableResource, IDisposable
         // Time-based pace (see StreamingFrameBudgetScaler): slow frames earn proportionally larger
         // dispatch allowances so texture streaming throughput doesn't collapse with the frame rate.
         _frameBudgetScale = frameBudgetScale;
+        ScheduleCompletedCopyRetirement();
+        if (Volatile.Read(ref _copyRetirementFailed) != 0)
+        {
+            HasUploadFailure = true;
+        }
         PromoteCompletedUploads();
         DrainResolvedPayloads();
         DispatchQueuedUploads();
@@ -527,7 +550,7 @@ internal sealed unsafe class GpuTextureCache12 : ITrackableResource, IDisposable
             EnqueueForDispatch(node, true);
             return entry;
         }
-        if (_resolveQueue.Enqueue(cacheKey))
+        if (_resolveQueue.Enqueue(node))
         {
             FrameQueuedResolves++;
         }
@@ -612,16 +635,18 @@ internal sealed unsafe class GpuTextureCache12 : ITrackableResource, IDisposable
         // Construct and retain the complete bundle before detaching the entry. A failed queue
         // admission or synchronous release can then retry this exact entry even after a new entry
         // with the same key is acquired. A placeholder borrows its pinned fallback's texture.
-        var ownsTexture = entry.IsResident && _ownedTextures.Contains(entry.Texture);
+        var textureOwner = entry.IsResident ? _ownedTextures.GetValueOrDefault(entry.Texture) : null;
+        var ownsTexture = textureOwner is not null;
         var slot = entry.BindlessIndex;
         var retirement = new GpuTextureRetirement12(
-            ownsTexture ? entry.Texture : null,
+            textureOwner,
             () => _heap.FreePersistent(slot),
             _deletionQueue,
             ownsTexture ? entry.ByteSize : 0);
         _pendingEntryRetirements.Add(retirement);
         entry.Retirement = retirement;
         entry.RefCount = 0;
+        Volatile.Write(ref node.Retired, true);
         _cache.Remove(key);
 
         // If a resolve/upload is still in flight for this node, the downstream paths already cope with
@@ -638,6 +663,7 @@ internal sealed unsafe class GpuTextureCache12 : ITrackableResource, IDisposable
         if (ownsTexture)
         {
             _ownedTextures.Remove(entry.Texture);
+            textureOwner!.MarkRetiring();
         }
 
         _evictions++;
@@ -703,6 +729,7 @@ internal sealed unsafe class GpuTextureCache12 : ITrackableResource, IDisposable
 
         node.InDispatchQueue = true;
         _pendingDispatch.Enqueue(node);
+        _dispatchDeniedRevision = -1;
     }
 
     /// <summary>
@@ -711,6 +738,12 @@ internal sealed unsafe class GpuTextureCache12 : ITrackableResource, IDisposable
     /// </summary>
     private void DispatchQueuedUploads()
     {
+        var revision = _streamedMemory.Revision;
+        if (_dispatchDeniedRevision == revision || _streamedMemory.GrowthStopped)
+        {
+            _dispatchDeniedRevision = revision;
+            return;
+        }
         var uploadLimit = StreamingThrottled
             ? Math.Max(1,
                 StreamingFrameBudgetScaler.ScaleCount(MaxUploadsPerFrame, _frameBudgetScale))
@@ -723,14 +756,25 @@ internal sealed unsafe class GpuTextureCache12 : ITrackableResource, IDisposable
                 ? StreamingFrameBudgetScaler.ScaleBytes(MaxUploadBytesPerFrame, _frameBudgetScale)
                 : UnthrottledMaxUploadBytesPerDispatch);
 
-        while (_pendingDispatch.Count > 0 && budget.ItemsUsed < uploadLimit)
+        var initialCount = _pendingDispatch.Count;
+        var scanned = 0;
+        var denied = false;
+        while (_pendingDispatch.Count > 0 && budget.ItemsUsed < uploadLimit && scanned < initialCount)
         {
+            scanned++;
             var node = _pendingDispatch.Dequeue();
             node.InDispatchQueue = false;
 
             var payload = node.Payload;
-            if (payload is null || node.Entry.IsResident || node.Failed)
+            if (payload is null || node.Entry.IsResident || node.Failed || !IsCurrentNode(node))
             {
+                continue;
+            }
+            if (node.DeniedRevision == revision)
+            {
+                node.InDispatchQueue = true;
+                _pendingDispatch.Enqueue(node);
+                denied = true;
                 continue;
             }
 
@@ -743,9 +787,8 @@ internal sealed unsafe class GpuTextureCache12 : ITrackableResource, IDisposable
                 break;
             }
 
-            var cacheKey = node.Path;
             node.Dispatched = true;
-            if (_uploadDispatcher.TryEnqueue(() => RunUploadOnUploaderThread(cacheKey, payload)))
+            if (_uploadDispatcher.TryEnqueue(() => RunUploadOnUploaderThread(node, payload)))
             {
                 budget.Record(byteSize);
                 FrameQueuedUploads++;
@@ -759,6 +802,43 @@ internal sealed unsafe class GpuTextureCache12 : ITrackableResource, IDisposable
                 break;
             }
         }
+        if (denied && scanned == initialCount && budget.ItemsUsed == 0)
+        {
+            _dispatchDeniedRevision = revision;
+        }
+    }
+
+    /// <summary>Tests exact node ownership; an old job cannot publish into a replacement with the same path.</summary>
+    /// <param name="node">Identity captured by the queued job.</param>
+    /// <returns>True only while the same entry is still in this cache.</returns>
+    private bool IsCurrentNode(TextureUploadNode node) =>
+        _cache.TryGetValue(node.Path, out var current) && ReferenceEquals(current, node);
+
+    /// <summary>Retires completed copy allocations even when Watch prevents another upload submission.</summary>
+    private void ScheduleCompletedCopyRetirement()
+    {
+        var completed = _copyUploadQueue.LastCompletedValue;
+        if (completed <= _lastScheduledCopyRetirement)
+        {
+            return;
+        }
+        if (_uploadDispatcher.TryEnqueue(() =>
+            {
+                try
+                {
+                    _copyUploadQueue.RetireCompletedStaging();
+                }
+                catch (Exception error)
+                {
+                    // Keep this failure visible and its charges retained. Do not spin on the same
+                    // fence each frame; explicit cache retirement retries the copy queue's owners.
+                    Volatile.Write(ref _copyRetirementFailed, 1);
+                    ReportRetirementFailure("completed texture copy", error);
+                }
+            }))
+        {
+            _lastScheduledCopyRetirement = completed;
+        }
     }
 
     /// <summary>
@@ -767,15 +847,19 @@ internal sealed unsafe class GpuTextureCache12 : ITrackableResource, IDisposable
     /// </summary>
     private void DrainResolvedPayloads()
     {
-        while (_resolveQueue.TryDequeueCompleted(out var cacheKey, out var payload))
+        while (_resolveQueue.TryDequeueCompleted(out var node, out var payload))
         {
-            if (!_cache.TryGetValue(cacheKey, out var node))
+            if (!IsCurrentNode(node))
             {
                 continue;
             }
 
             if (payload is null || payload.Width <= 0 || payload.Height <= 0 || payload.MipCount <= 0)
             {
+                if (node.ResolvedMissing)
+                {
+                    NoteResolveFailure(node.Path);
+                }
                 node.Failed = true;
                 node.Entry.MarkUnavailable();
                 continue;
@@ -797,12 +881,23 @@ internal sealed unsafe class GpuTextureCache12 : ITrackableResource, IDisposable
         // Move newly-finished uploads off the cross-thread queue; settle failures immediately.
         while (_completedUploads.TryPeek(out var completed))
         {
+            if (completed.Deferred)
+            {
+                if (IsCurrentNode(completed.Node))
+                {
+                    completed.Node.Dispatched = false;
+                    completed.Node.DeniedRevision = completed.DeniedRevision;
+                    EnqueueForDispatch(completed.Node, newlyPending: false);
+                }
+                _completedUploads.TryDequeue(out _);
+                continue;
+            }
             if (completed.Texture is null)
             {
-                HasUploadFailure = true;
-                if (_cache.TryGetValue(completed.CacheKey, out var failedNode) &&
-                    !failedNode.Entry.IsResident && !failedNode.Failed)
+                var failedNode = completed.Node;
+                if (IsCurrentNode(failedNode) && !failedNode.Entry.IsResident && !failedNode.Failed)
                 {
+                    HasUploadFailure = true;
                     failedNode.Failed = true;
                     failedNode.Entry.MarkUnavailable();
                     failedNode.Dispatched = false;
@@ -840,10 +935,11 @@ internal sealed unsafe class GpuTextureCache12 : ITrackableResource, IDisposable
                     continue;
                 }
 
-                if (!_cache.TryGetValue(c.CacheKey, out var node) || node.Entry.IsResident || node.Failed)
+                var node = c.Node;
+                if (!IsCurrentNode(node) || node.Entry.IsResident || node.Failed)
                 {
                     // Node evicted/cleared or already satisfied → the uploaded texture is orphaned.
-                    DisposeResource(c.Texture!);
+                    DisposeResource(c.Ownership!);
                     continue;
                 }
 
@@ -863,7 +959,7 @@ internal sealed unsafe class GpuTextureCache12 : ITrackableResource, IDisposable
                 node.Dispatched = false;
                 // The resolver relinquished its payload after upload; remove the last node reference.
                 node.Payload = null;
-                _ownedTextures.Add(c.Texture!);
+                _ownedTextures.Add(c.Texture!, c.Ownership!);
                 PendingUploadCount--;
 
                 if (c.IsCompressed)
@@ -941,8 +1037,16 @@ internal sealed unsafe class GpuTextureCache12 : ITrackableResource, IDisposable
         }
     }
 
-    private GpuTexturePayload? ResolvePayload(string cacheKey)
+    /// <summary>Resolves one retained entry without publishing missing-data status into a replacement.</summary>
+    /// <param name="node">Exact cache entry retained by this resolver job.</param>
+    /// <returns>Resolved immutable payload, or null; missing facts are applied only to a current entry.</returns>
+    private GpuTexturePayload? ResolvePayload(TextureUploadNode node)
     {
+        if (Volatile.Read(ref node.Retired))
+        {
+            return null;
+        }
+        var cacheKey = node.Path;
         if (_resolver is null)
         {
             return null;
@@ -950,10 +1054,8 @@ internal sealed unsafe class GpuTextureCache12 : ITrackableResource, IDisposable
 
         var started = RendererProfilerTrace.IsEnabled ? Stopwatch.GetTimestamp() : 0;
         var payload = _resolver.GetTexture(cacheKey);
-        if (payload is null && !_resolver.IsUnauthoredStarfieldNormalMap(BethesdaMultitool.Core.Assets.AssetCacheIdentity.PathOf(cacheKey)))
-        {
-            NoteResolveFailure(cacheKey);
-        }
+        node.ResolvedMissing = payload is null &&
+            !_resolver.IsUnauthoredStarfieldNormalMap(BethesdaMultitool.Core.Assets.AssetCacheIdentity.PathOf(cacheKey));
 
         if (started != 0)
         {
@@ -982,13 +1084,20 @@ internal sealed unsafe class GpuTextureCache12 : ITrackableResource, IDisposable
     ///     completion so the node settles onto its fallback. Possibly submitted destinations remain
     ///     owned until cache retirement proves the copy queue safe. Never touches render-thread state.
     /// </summary>
-    /// <param name="cacheKey">Exact cache identity whose upload completion is published.</param>
+    /// <param name="node">Exact entry identity whose upload completion is published.</param>
     /// <param name="payload">Decoded mip payload borrowed for this synchronous upload operation.</param>
-    private void RunUploadOnUploaderThread(string cacheKey, GpuTexturePayload payload)
+    private void RunUploadOnUploaderThread(TextureUploadNode node, GpuTexturePayload payload)
     {
+        if (Volatile.Read(ref node.Retired))
+        {
+            return;
+        }
+        var cacheKey = node.Path;
         var started = RendererProfilerTrace.IsEnabled ? Stopwatch.GetTimestamp() : 0;
         ID3D12Resource? texture = null;
         ID3D12Resource? staging = null;
+        TextureUploadMemoryAdmission.Allocation? textureOwner = null;
+        TextureUploadMemoryAdmission.Allocation? stagingOwner = null;
         var stagingOwnershipTransferred = false;
         var completionPublished = false;
         try
@@ -1013,17 +1122,7 @@ internal sealed unsafe class GpuTextureCache12 : ITrackableResource, IDisposable
             // What the resource ACTUALLY charges (64 KiB placement rounding + internal layout), as
             // opposed to the decoded payload's byte count — the two diverge by the padding, and
             // _residentBytes exists to be compared against a real VRAM budget.
-            var allocationBytes = (long)_gpu.Device.GetResourceAllocationInfo(0, desc).SizeInBytes;
-
-            // COMMON initial state: a copy queue implicitly promotes COMMON→COPY_DEST for the copy
-            // and the resource decays back to COMMON on copy-list completion. The render thread then
-            // transitions COMMON→PIXEL_SHADER_RESOURCE after the copy fence passes (copy queues can't
-            // transition to shader-read states themselves).
-            texture = _gpu.Device.CreateCommittedResource<ID3D12Resource>(
-                HeapProperties.DefaultHeapProperties,
-                HeapFlags.None,
-                desc,
-                ResourceStates.Common);
+            var allocationBytes = checked((long)_gpu.Device.GetResourceAllocationInfo(0, desc).SizeInBytes);
 
             var footprints = new PlacedSubresourceFootPrint[subresourceCount];
             var numRows = new uint[subresourceCount];
@@ -1031,12 +1130,28 @@ internal sealed unsafe class GpuTextureCache12 : ITrackableResource, IDisposable
             _gpu.Device.GetCopyableFootprints(
                 desc, 0, (uint)subresourceCount, 0,
                 footprints, numRows, rowSize, out var totalBytes);
+            var stagingDesc = ResourceDescription.Buffer(totalBytes);
+            var stagingBytes = checked((long)_gpu.Device.GetResourceAllocationInfo(0, stagingDesc).SizeInBytes);
+            if (!_streamedMemory.TryReserve(allocationBytes, stagingBytes,
+                    out textureOwner, out stagingOwner, out var deniedRevision))
+            {
+                _completedUploads.Enqueue(CompletedUpload.Defer(node, deniedRevision));
+                return;
+            }
 
+            // The reservation includes both heaps before either birth, and survives ownership transfers.
+            texture = _gpu.Device.CreateCommittedResource<ID3D12Resource>(
+                HeapProperties.DefaultHeapProperties,
+                HeapFlags.None,
+                desc,
+                ResourceStates.Common);
+            textureOwner.Attach(texture);
             staging = _gpu.Device.CreateCommittedResource<ID3D12Resource>(
                 HeapProperties.UploadHeapProperties,
                 HeapFlags.None,
-                ResourceDescription.Buffer(totalBytes),
+                stagingDesc,
                 ResourceStates.GenericRead);
+            stagingOwner.Attach(staging);
 
             void* cpuPtr = null;
             staging.Map(0, &cpuPtr).CheckError();
@@ -1077,6 +1192,7 @@ internal sealed unsafe class GpuTextureCache12 : ITrackableResource, IDisposable
             var stagingResource = staging;
             // record() runs synchronously inside Submit on this (uploader) thread; the staging
             // buffer is retired once the returned copy fence completes.
+            stagingOwner.MarkRetiring();
             var copyFenceValue = _copyUploadQueue.Submit(
                 list =>
                 {
@@ -1087,17 +1203,20 @@ internal sealed unsafe class GpuTextureCache12 : ITrackableResource, IDisposable
                         list.CopyTextureRegion(dstLoc, 0, 0, 0, srcLoc);
                     }
                 },
-                new IDisposable[] { stagingResource }, out stagingOwnershipTransferred);
+                new IDisposable[] { stagingOwner }, out stagingOwnershipTransferred);
             staging = null; // The copy queue owns staging even if a later publication step fails.
+            stagingOwner = null;
 
             var srvDesc = payload.IsCubemap
                 ? GpuTextureFormatHelpers12.MakeCubeSrvDesc(mipCount, dxgiFormat)
                 : GpuTextureFormatHelpers12.MakeSrvDesc(mipCount, dxgiFormat);
             _completedUploads.Enqueue(new CompletedUpload(
-                cacheKey, texture, srvDesc, payload.Format, payload.NormalDecodeMode,
-                payload.ByteSize, allocationBytes, payload.IsCompressed, copyFenceValue, payload.StoredSrgb));
+                node, texture, textureOwner, srvDesc, payload.Format, payload.NormalDecodeMode,
+                payload.ByteSize, allocationBytes, payload.IsCompressed, copyFenceValue, payload.StoredSrgb,
+                Deferred: false, DeniedRevision: -1));
             completionPublished = true;
             texture = null; // The completion owns the destination before fallible resolver/trace calls.
+            textureOwner = null;
             // The decoded CPU payload is now in the GPU staging buffer — release its mip bytes from
             // the resolver cache so they don't accumulate in managed memory (the dominant heap /
             // GC-stall source under heavy streaming). The path is never re-requested (the Entry is
@@ -1130,8 +1249,30 @@ internal sealed unsafe class GpuTextureCache12 : ITrackableResource, IDisposable
             // Execute/Signal can fail after the list reached the queue. The queue already owns its
             // staging in that case; this cache retains the destination until copy retirement. Keep
             // pre-submit failures here too so a failed child release cannot escape its owner.
-            if (!stagingOwnershipTransferred && staging is not null) { _failedUploadResources.Enqueue(staging); }
-            if (texture is not null) { _failedUploadResources.Enqueue(texture); }
+            if (!stagingOwnershipTransferred && stagingOwner is not null)
+            {
+                if (staging is null)
+                {
+                    stagingOwner.Dispose(); // No resource was born; return its unused reservation.
+                }
+                else
+                {
+                    stagingOwner.MarkRetiring();
+                    _failedUploadResources.Enqueue(stagingOwner);
+                }
+            }
+            if (textureOwner is not null)
+            {
+                if (texture is null)
+                {
+                    textureOwner.Dispose(); // Creation failed before a native owner existed.
+                }
+                else
+                {
+                    textureOwner.MarkRetiring();
+                    _failedUploadResources.Enqueue(textureOwner);
+                }
+            }
             Logger.Instance.Warn(
                 "GpuTextureCache12: texture upload failed for '{0}': {1}",
                 cacheKey,
@@ -1147,12 +1288,18 @@ internal sealed unsafe class GpuTextureCache12 : ITrackableResource, IDisposable
                 Logger.Instance.Warn("GpuTextureCache12: DRED dump threw: {0}", dredEx.Message);
             }
 
-            if (!completionPublished) { _completedUploads.Enqueue(CompletedUpload.Failure(cacheKey)); }
+            if (!completionPublished) { _completedUploads.Enqueue(CompletedUpload.Failure(node)); }
         }
     }
 
-    private void DisposeResource(ID3D12Resource resource)
+    /// <summary>Transfers the exact resource owner to draw retirement without returning its physical charge early.</summary>
+    /// <param name="resource">Native owner, or its streamed allocation wrapper.</param>
+    private void DisposeResource(IDisposable resource)
     {
+        if (resource is TextureUploadMemoryAdmission.Allocation allocation)
+        {
+            allocation.MarkRetiring();
+        }
         if (_deletionQueue is not null)
         {
             _deletionQueue.EnqueueDispose(resource);
@@ -1325,6 +1472,15 @@ internal sealed unsafe class GpuTextureCache12 : ITrackableResource, IDisposable
 
         internal string Path { get; }
 
+        /// <summary>Cross-thread cancellation of this exact entry after its last acquisition retires.</summary>
+        internal bool Retired;
+
+        /// <summary>Resolver fact published with its completion, counted only if this exact entry remains current.</summary>
+        internal bool ResolvedMissing;
+
+        /// <summary>Last denied live memory revision; only changed policy or released bytes warrant another attempt.</summary>
+        internal long DeniedRevision = -1;
+
         internal Entry Entry { get; }
 
         /// <summary>
@@ -1400,8 +1556,9 @@ internal sealed unsafe class GpuTextureCache12 : ITrackableResource, IDisposable
     ///     failed upload (the target node settles onto its fallback).
     /// </summary>
     private readonly record struct CompletedUpload(
-        string CacheKey,
+        TextureUploadNode Node,
         ID3D12Resource? Texture,
+        TextureUploadMemoryAdmission.Allocation? Ownership,
         ShaderResourceViewDescription SrvDesc,
         GpuTexturePayloadFormat Format,
         GpuNormalDecodeMode NormalDecodeMode,
@@ -1409,12 +1566,22 @@ internal sealed unsafe class GpuTextureCache12 : ITrackableResource, IDisposable
         long AllocationBytes,
         bool IsCompressed,
         ulong CopyFenceValue,
-        bool StoredSrgb)
+        bool StoredSrgb,
+        bool Deferred,
+        long DeniedRevision)
     {
-        internal static CompletedUpload Failure(string cacheKey)
-        {
-            return new CompletedUpload(cacheKey, null, default, default, default, 0, 0, false, 0, false);
-        }
+        /// <summary>Reports a genuine upload failure for its original entry only.</summary>
+        /// <param name="node">Failed job's exact source identity.</param>
+        /// <returns>A failed completion without transferred resources.</returns>
+        internal static CompletedUpload Failure(TextureUploadNode node) =>
+            new(node, null, null, default, default, default, 0, 0, false, 0, false, false, -1);
+
+        /// <summary>Returns held work to the same entry without declaring its pixels missing or ready.</summary>
+        /// <param name="node">Deferred job's exact source identity.</param>
+        /// <param name="revision">Admission revision that denied the allocation.</param>
+        /// <returns>A deferred completion without allocated resources.</returns>
+        internal static CompletedUpload Defer(TextureUploadNode node, long revision) =>
+            new(node, null, null, default, default, default, 0, 0, false, 0, false, true, revision);
     }
 
     /// <summary>
