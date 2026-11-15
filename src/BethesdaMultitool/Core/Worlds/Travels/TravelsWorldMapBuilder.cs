@@ -1,7 +1,10 @@
+using System.Globalization;
 using System.Numerics;
 using BethesdaMultitool.Core.Formats.Travels;
+using BethesdaMultitool.Core.Formats.Travels.Generation;
 using Slfx77.Multitool.Core.Inspection;
 using Slfx77.Multitool.Core.Maps;
+using Slfx77.Multitool.Core.Media;
 
 namespace BethesdaMultitool.Core.Worlds.Travels;
 
@@ -10,11 +13,13 @@ namespace BethesdaMultitool.Core.Worlds.Travels;
 /// <param name="Data">The install's map tables.</param>
 /// <param name="Layout">The placed layout.</param>
 /// <param name="Labels">Every map's display label, by id.</param>
+/// <param name="Interiors">Every map's generated interior, by id (the inspection reads it back).</param>
 internal sealed record TravelsWorldMapResult(
     MapDocument Document,
     TravelsWorldData Data,
     TravelsDungeonLayout Layout,
-    IReadOnlyDictionary<int, string> Labels);
+    IReadOnlyDictionary<int, string> Labels,
+    TravelsWorldInteriors Interiors);
 
 /// <summary>
 ///     Builds the one map document of a Stormhold or Dawnstar install: every map of <c>geomin.dat</c> where the
@@ -25,17 +30,25 @@ internal sealed record TravelsWorldMapResult(
 /// <remarks>
 ///     <para>
 ///         <b>Layers</b>, drawn in this order: the map footprints (a filled square per map, 35 cells a dungeon and 19
-///         the hub, which stands centered in its slot); the links whose shared edge no doorway pair opens (the maps
-///         touch, and the graph links them, but the engine carves a doorway on neither side or on one only); the
-///         passages (links both maps open, drawn center to center, which runs exactly along both doorway passages); the
-///         doorways as markers, each with its passage as its footprint; the maps as markers, labeled with their names.
+///         the hub, which stands centered in its slot); the floor plans (one opaque picture per map over its
+///         footprint, one pixel a cell, the picture's row y the map's row y and its column x the map's column x: north
+///         up and east right, as <see cref="TravelsWorldFrame" /> states); the links whose shared edge no doorway pair
+///         opens (the maps touch, and the graph links them, but the engine carves a doorway on neither side or on one
+///         only); the passages (links both maps open, drawn center to center, which runs exactly along both doorway
+///         passages); the doorways as markers, each with its passage as its footprint; the maps as markers, labeled
+///         with their names.
 ///     </para>
 ///     <para>
-///         <b>Not drawn, and why</b>: everything inside a map. A dungeon's rooms, corridors, monsters and items are
-///         generated at run time from java.util.Random seeded with the map's id (no data file holds them), and the
-///         hub's layout and its people are code compiled into the MIDlet; reproducing either would mean re-implementing
-///         the MIDlet's code, which the clean-room rule for the Travels titles forbids. The footprints are drawn plain
-///         and say so in their label.
+///         <b>Floor plans.</b> No data file holds a cell: a dungeon's rooms and corridors are generated at run time
+///         from java.util.Random seeded with the map's id, and the hub's layout is code compiled into the MIDlet. The
+///         pictures draw the cells <see cref="TravelsWorldInteriors" /> rebuilds by the engine's own rules (clean
+///         room: the rules are stated in a written specification and nothing is transliterated), colored by cell value
+///         (<see cref="InteriorColor" />). A map the generator refuses gets no picture: its footprint stays plain, the
+///         layer's label counts it and its inspection says why.
+///     </para>
+///     <para>
+///         <b>Not drawn</b>: monsters, chests, dropped items and gates, which the engine adds after the walls or at
+///         run time, and the people as markers (a person's cell is colored; who stands there is not said).
 ///     </para>
 ///     <para>
 ///         <b>Inspection domain.</b> Source: the world source; generation: the source's; catalog identity: the layout's
@@ -47,6 +60,9 @@ internal static class TravelsWorldMapBuilder
 {
     /// <summary>The map footprints.</summary>
     public const string FootprintsLayerId = "travels.footprints";
+
+    /// <summary>The floor plans.</summary>
+    public const string InteriorLayerId = "travels.interior";
 
     /// <summary>The links no doorway pair opens.</summary>
     public const string UnopenedLinksLayerId = "travels.unopened-links";
@@ -64,22 +80,34 @@ internal static class TravelsWorldMapBuilder
     public const string MarkerGranularity = "travels.marker";
 
     /// <summary>The footprint layer's label.</summary>
-    public const string FootprintsLabel =
-        "Maps: 35 x 35 cells a dungeon, 19 x 19 the hub (centered in its slot); interiors not decoded " +
-        "(generated at run time)";
+    public const string FootprintsLabel = "Map footprints";
 
     /// <summary>The unopened links layer's label.</summary>
-    public const string UnopenedLinksLabel =
-        "Links no doorway pair opens (the graph links the maps, but neither or only one carves a doorway there)";
+    public const string UnopenedLinksLabel = "Unopened links";
 
     /// <summary>The passage layer's label.</summary>
-    public const string PassagesLabel = "Passages (links both maps open with a doorway at the shared edge's middle)";
+    public const string PassagesLabel = "Passages";
 
     /// <summary>The doorway layer's label.</summary>
-    public const string DoorwaysLabel = "Doorways (onward, return, and the hub's openings)";
+    public const string DoorwaysLabel = "Doorways";
 
     /// <summary>The map layer's label.</summary>
     public const string MapsLabel = "Map names";
+
+    /// <summary>The floor-plan layer's label when every map has a picture.</summary>
+    public const string InteriorLabel = "Floor plans";
+
+    /// <summary>Rock (cell value 1).</summary>
+    public static (byte R, byte G, byte B) InteriorRock { get; } = (22, 26, 33);
+
+    /// <summary>Open floor (cell value 0).</summary>
+    public static (byte R, byte G, byte B) InteriorOpen { get; } = (150, 158, 170);
+
+    /// <summary>A dungeon's special cell (cell value 8).</summary>
+    public static (byte R, byte G, byte B) InteriorSpecial { get; } = (64, 200, 208);
+
+    /// <summary>A person's cell (cell value 32).</summary>
+    public static (byte R, byte G, byte B) InteriorPerson { get; } = (240, 176, 64);
 
     /// <summary>
     ///     Maps: 8-DIP dots at the middle of each footprint, labeled from 1 DIP a cell (the whole layout at a window's
@@ -133,16 +161,19 @@ internal static class TravelsWorldMapBuilder
     /// <param name="data">The install's map tables.</param>
     /// <param name="layout">The layout, which places every map.</param>
     /// <param name="labels">Every map's display label, by id.</param>
+    /// <param name="interiors">Every map's generated interior.</param>
     /// <param name="sourceIdentity">The world source, the inspection domain's source identity.</param>
     /// <param name="generation">The source generation.</param>
     /// <returns>The map.</returns>
     /// <exception cref="ArgumentException">The layout does not place every map.</exception>
     public static TravelsWorldMapResult Build(TravelsWorldData data, TravelsDungeonLayout layout,
-        IReadOnlyDictionary<int, string> labels, object sourceIdentity, long generation)
+        IReadOnlyDictionary<int, string> labels, TravelsWorldInteriors interiors, object sourceIdentity,
+        long generation)
     {
         ArgumentNullException.ThrowIfNull(data);
         ArgumentNullException.ThrowIfNull(layout);
         ArgumentNullException.ThrowIfNull(labels);
+        ArgumentNullException.ThrowIfNull(interiors);
         ArgumentNullException.ThrowIfNull(sourceIdentity);
         if (!layout.IsPlaced)
         {
@@ -150,6 +181,15 @@ internal static class TravelsWorldMapBuilder
         }
 
         var footprints = layout.Maps.Select(Footprint).ToList();
+        var plans = new List<MapRaster>(layout.Maps.Count);
+        foreach (var map in layout.Maps)
+        {
+            if (interiors.Map(map.Id).Grid is { } grid)
+            {
+                plans.Add(InteriorRaster(map, grid));
+            }
+        }
+
         var unopened = new List<MapShape>();
         var passages = new List<MapShape>();
         foreach (var link in layout.Links)
@@ -174,9 +214,10 @@ internal static class TravelsWorldMapBuilder
         var doorways = layout.Doorways.Select(doorway => DoorwayMarker(layout.Map(doorway.MapId)!, doorway)).ToList();
         var maps = layout.Maps.Select(map => new MapMarker(TravelsWorldLegend.MapElement(map.Id),
             TravelsWorldFrame.Center(map), labels[map.Id], TravelsWorldLegend.Map)).ToList();
-        var layers = new List<MapLayer>(5)
+        var layers = new List<MapLayer>(6)
         {
             new(FootprintsLayerId, FootprintsLabel, [], footprints),
+            new(InteriorLayerId, InteriorLayerLabel(plans.Count, layout.Maps.Count), plans, []),
             new(UnopenedLinksLayerId, UnopenedLinksLabel, [], unopened),
             new(PassagesLayerId, PassagesLabel, [], passages),
             new(DoorwaysLayerId, DoorwaysLabel, [], []) { Markers = doorways, MarkerStyle = DoorwayStyle },
@@ -186,7 +227,7 @@ internal static class TravelsWorldMapBuilder
             typeof(TravelsWorldMapBuilder), MarkerGranularity, MaterializedMarkerTargets.Count(layers));
         var document = new MapDocument(domain, TravelsWorldFrame.Coordinates, TravelsWorldFrame.Bounds(layout), layers,
             TravelsWorldLegend.Legend, TravelsWorldFrame.SlotGrid);
-        return new TravelsWorldMapResult(document, data, layout, labels);
+        return new TravelsWorldMapResult(document, data, layout, labels, interiors);
     }
 
     /// <summary>A doorway marker's label: what opens it and its edge.</summary>
@@ -202,6 +243,74 @@ internal static class TravelsWorldMapBuilder
             _ => "opening"
         };
         return kind + " " + TravelsDungeonLayout.Name(doorway.Edge);
+    }
+
+    /// <summary>The floor-plan layer's label, with a generated/total count when incomplete.</summary>
+    /// <param name="generated">The maps that have a picture.</param>
+    /// <param name="maps">The maps of the layout.</param>
+    /// <returns>The label.</returns>
+    public static string InteriorLayerLabel(int generated, int maps)
+    {
+        return generated == maps
+            ? InteriorLabel
+            : string.Create(CultureInfo.InvariantCulture, $"{InteriorLabel} ({generated}/{maps})");
+    }
+
+    /// <summary>What a printed export says the layout picture holds.</summary>
+    /// <param name="document">The layout document.</param>
+    /// <returns>Every map with its floor plan, or how many of the maps have one.</returns>
+    public static string ExportLabel(MapDocument document)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+        var maps = document.Layers.FirstOrDefault(static layer => layer.Id == FootprintsLayerId)?.Shapes.Count ?? 0;
+        var plans = document.Layers.FirstOrDefault(static layer => layer.Id == InteriorLayerId)?.Rasters.Count ?? 0;
+        return plans == maps
+            ? "Dungeon layout with generated floor plans"
+            : string.Create(CultureInfo.InvariantCulture, $"Dungeon layout with generated floor plans ({plans}/{maps})");
+    }
+
+    /// <summary>The color a cell value is drawn in.</summary>
+    /// <param name="cell">The cell's value.</param>
+    /// <returns>The color.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">A value neither the wall generator nor the hub writes.</exception>
+    public static (byte R, byte G, byte B) InteriorColor(TravelsCellBits cell)
+    {
+        return cell switch
+        {
+            TravelsCellBits.Rock => InteriorRock,
+            TravelsCellBits.Open => InteriorOpen,
+            TravelsCellBits.Warp => InteriorSpecial,
+            TravelsCellBits.Person => InteriorPerson,
+            _ => throw new ArgumentOutOfRangeException(nameof(cell), cell,
+                "The floor plan draws the four values the wall generator and the hub pattern write: 0, 1, 8 and 32.")
+        };
+    }
+
+    /// <summary>
+    ///     A map's floor plan: one opaque pixel a cell, the picture's row y and column x the map's own, over its
+    ///     footprint.
+    /// </summary>
+    private static MapRaster InteriorRaster(TravelsPlacedMap map, TravelsInteriorGrid grid)
+    {
+        var size = grid.Size;
+        var pixels = new byte[size * size * 4];
+        for (var y = 0; y < size; y++)
+        {
+            for (var x = 0; x < size; x++)
+            {
+                var (red, green, blue) = InteriorColor(grid[x, y]);
+                var at = (y * size + x) * 4;
+                pixels[at] = red;
+                pixels[at + 1] = green;
+                pixels[at + 2] = blue;
+                pixels[at + 3] = 255;
+            }
+        }
+
+        return new MapRaster(new DecodedImage(size, size, pixels), TravelsWorldFrame.Footprint(map))
+        {
+            Alpha = MapRasterAlpha.Opaque
+        };
     }
 
     /// <summary>A map's footprint: a filled square, the hub in its own colors.</summary>

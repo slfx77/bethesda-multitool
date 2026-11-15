@@ -5,7 +5,7 @@ namespace BethesdaMultitool.Core.Worlds.Travels;
 /// <summary>
 ///     The Stormhold and Dawnstar adapter of the one world viewer (2D only): the catalog of an install's maps (the 37
 ///     rows of <c>geomin.dat</c>, in the MIDlet JAR or the directory it was unpacked into) and the one layout map every
-///     entry opens: each map where the engine's edge rule puts it, its links, doorways and name
+///     entry opens: each map where the engine's edge rule puts it, its floor plan, its links, doorways and name
 ///     (<see cref="TravelsWorldMapBuilder" />), in the layout's frame (<see cref="TravelsWorldFrame" />). There is no
 ///     scene: both games are two-dimensional here.
 /// </summary>
@@ -14,8 +14,9 @@ namespace BethesdaMultitool.Core.Worlds.Travels;
 ///         <b>What the games are.</b> Stormhold and Dawnstar draw a first-person view that steps cell by cell and turns
 ///         by a quarter (the sprites ship in near, mid and far sizes; the compass letter is drawn from the player's
 ///         facing), over maps that hold no 3D geometry. The maps' cells, which that view draws, are not in any data
-///         file (see <see cref="TravelsWorldMapBuilder" />), so the adapter offers the one view the data supports: a 2D
-///         layout.
+///         file: the games generate them, and <see cref="TravelsWorldInteriors" /> rebuilds their walls by the same
+///         rules (not their monsters or items). The adapter offers one view: a 2D layout that draws each map's floor
+///         plan (<see cref="TravelsWorldMapBuilder" />).
 ///     </para>
 ///     <para>
 ///         <b>One decode path.</b> The tables are read by <see cref="TravelsWorldInstall" /> through the method the
@@ -24,10 +25,11 @@ namespace BethesdaMultitool.Core.Worlds.Travels;
 ///     </para>
 ///     <para>
 ///         <b>Lifetime and threading.</b> <see cref="Open" /> touches nothing but the path's existence;
-///         <see cref="LoadCatalogAsync" /> reads the tables once and builds the catalog once; the first map load builds
-///         the layout document, which every later load returns. Loads run one at a time on the thread pool and observe
-///         cancellation. The source holds no open file. It is immutable for its <see cref="CurrentGeneration" />; a
-///         host that reloads the install opens a new source with a new generation.
+///         <see cref="LoadCatalogAsync" /> reads the tables once and builds the catalog once; the first map load
+///         generates every map's interior (kept with the document, one set per source) and builds the layout document,
+///         which every later load returns. Loads run one at a time on the thread pool and observe cancellation. The
+///         source holds no open file. It is immutable for its <see cref="CurrentGeneration" />; a host that reloads
+///         the install opens a new source with a new generation.
 ///     </para>
 /// </remarks>
 internal sealed class TravelsWorldSource : IWorldCatalogSource, IAsyncDisposable
@@ -144,8 +146,12 @@ internal sealed class TravelsWorldSource : IWorldCatalogSource, IAsyncDisposable
                 return cached;
             }
 
-            var built = await Task.Run(() => TravelsWorldMapBuilder.Build(catalog.Data, layout, catalog.Labels, this,
-                CurrentGeneration), cancellationToken).ConfigureAwait(false);
+            var built = await Task.Run(() =>
+            {
+                var interiors = TravelsWorldInteriors.Build(Game, layout.Graph, cancellationToken);
+                return TravelsWorldMapBuilder.Build(catalog.Data, layout, catalog.Labels, interiors, this,
+                    CurrentGeneration);
+            }, cancellationToken).ConfigureAwait(false);
             _map = built;
             return built;
         }

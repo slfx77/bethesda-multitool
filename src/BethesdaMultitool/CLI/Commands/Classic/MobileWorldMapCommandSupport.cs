@@ -49,7 +49,7 @@ internal static class MobileWorldMapCommandSupport
         {
             throw new InvalidOperationException(shadowkey
                 ? "Shadowkey --colors takes textures or diagnostic; the requested variant is not available."
-                : "Travels --colors takes textures for its existing colored layout; other variants and dungeon interiors are not available.");
+                : "Travels --colors takes textures for its colored layout with generated floor plans; other variants are not available.");
         }
 
         if (scale is < 1 or > 32)
@@ -139,7 +139,7 @@ internal static class MobileWorldMapCommandSupport
         var plans = selected.Select(id =>
         {
             var visible = new HashSet<string>(defaults, StringComparer.Ordinal);
-            var label = "Dungeon layout (map footprints, links and doorways; no generated interiors)";
+            var label = shadowkey ? string.Empty : TravelsWorldMapBuilder.ExportLabel(document);
             var suffix = "layout";
             if (id is not null)
             {

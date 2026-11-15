@@ -1,6 +1,7 @@
 using System.Globalization;
 using BethesdaMultitool.Core.Formats.Classic;
 using BethesdaMultitool.Core.Formats.Travels;
+using BethesdaMultitool.Core.Formats.Travels.Generation;
 using Slfx77.Multitool.Core.Inspection;
 using Slfx77.Multitool.Core.Maps;
 using Slfx77.Multitool.Core.Worlds;
@@ -15,9 +16,10 @@ namespace BethesdaMultitool.Core.Worlds.Travels;
 ///     <para>
 ///         A <b>map</b> marker gives the category, the map's id and its <c>geomin.dat</c> row, its name and where it
 ///         comes from, its size, its slot and cells on the layout, each edge's link with how it is crossed, its onward
-///         and return doorways (codes, edges, where they lead), the passages from the hub, what of it is not decoded
-///         and why, its dungeon record (<c>SGEO</c> or <c>DGEO</c>, the record Explore's records list shows) and the
-///         element identity.
+///         and return doorways (codes, edges, where they lead), the passages from the hub, how its interior was
+///         generated (the seed, the attempts and draws, the special cell, the grid's digest) and what is not
+///         generated, or why the generator refused it, its dungeon record (<c>SGEO</c> or <c>DGEO</c>, the record
+///         Explore's records list shows) and the element identity.
 ///     </para>
 ///     <para>
 ///         A <b>doorway</b> marker gives the category, its map, its edge, the code that opens it, where it leads and
@@ -160,13 +162,47 @@ internal static class TravelsWorldInspection
         properties.Add(Property("Passages from the hub", layout.StepsFromHub(placed.Id) is { } steps
             ? steps.ToString(culture)
             : "none: no chain of passages reaches it"));
-        properties.Add(Property("Interior", placed.IsHub
-            ? "not decoded: the hub's layout and its people are code compiled into the MIDlet"
-            : string.Create(culture,
-                $"not decoded: the MIDlet generates its rooms, monsters and items at run time " +
-                $"(java.util.Random seeded with {placed.Id} x {data.Game.SeedPerMapId:N0}); no data file holds them")));
+        AddInterior(properties, map, placed);
         properties.Add(Property("Record", string.Create(culture,
             $"{data.Game.DungeonRecordType} 0x{data.Game.DungeonFormId(placed.Id):X8}")));
+    }
+
+    /// <summary>A map's interior properties: how its cells were generated, or why they were not.</summary>
+    private static void AddInterior(List<KeyValuePair<string, string>> properties, TravelsWorldMapResult map,
+        TravelsPlacedMap placed)
+    {
+        var culture = CultureInfo.InvariantCulture;
+        var interior = map.Interiors.Map(placed.Id);
+        if (interior.Grid is not { } grid)
+        {
+            properties.Add(Property("Interior", "not generated"));
+            properties.Add(Property("Interior reason", interior.Provenance.Refusal ?? "generation refused"));
+            return;
+        }
+
+        var cells = grid.Size * grid.Size;
+        if (placed.IsHub)
+        {
+            var open = cells - grid.Count(TravelsCellBits.Rock);
+            properties.Add(Property("Interior", string.Create(culture,
+                $"fixed pattern; {open}/{cells} open cells; {grid.Count(TravelsCellBits.Person)} person cells " +
+                $"(occupants not identified)")));
+        }
+        else
+        {
+            properties.Add(Property("Interior", string.Create(culture,
+                $"generated walls; seed {placed.Id} x {map.Data.Game.SeedPerMapId:N0}; " +
+                $"no monsters, chests, items or gates")));
+            var special = interior.Special is { } cell
+                ? string.Create(culture, $"special cell at ({cell.X}, {cell.Y}), value {(int)grid[cell.X, cell.Y]}")
+                : "no special cell";
+            properties.Add(Property("Interior generation", string.Create(culture,
+                $"{interior.Rooms.Length} rooms in {interior.Provenance.Attempts:N0} attempts and " +
+                $"{interior.Provenance.DrawCount:N0} random draws; {special}")));
+        }
+
+        properties.Add(Property("Interior grid", string.Create(culture,
+            $"SHA-256 {grid.Sha256}; {cells:N0} bytes; x-major")));
     }
 
     /// <summary>The properties of a doorway marker (see the type remarks).</summary>

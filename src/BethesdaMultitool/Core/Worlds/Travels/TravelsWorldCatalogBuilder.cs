@@ -38,10 +38,10 @@ internal sealed record TravelsWorldCatalogResult(
 ///     </para>
 ///     <para>
 ///         <b>Entries.</b> The layout: kind Other, its detail counting the maps, links, passages and slots, saying
-///         where the names come from and that the interiors are not decoded; <c>ContentCount</c> the maps;
-///         <c>DefaultFrame</c> every footprint. A map: kind Level, nested under the layout; its detail gives its id,
-///         size, slot, doorways, steps from the hub through passages and its dungeon record's FormID (the record
-///         Explore's records list shows); <c>GridCell</c> its slot; <c>DefaultFrame</c> its footprint with
+///         where the names come from and, when it places, that its floor plans are generated; <c>ContentCount</c>
+///         the maps; <c>DefaultFrame</c> every footprint. A map: kind Level, nested under the layout; its detail gives
+///         its id, size, slot, doorways, steps from the hub through passages and its dungeon record's FormID (the
+///         record Explore's records list shows); <c>GridCell</c> its slot; <c>DefaultFrame</c> its footprint with
 ///         <see cref="TravelsWorldFrame.MapFramePadding" /> cells around it.
 ///     </para>
 ///     <para>
@@ -60,6 +60,9 @@ internal static class TravelsWorldCatalogBuilder
 
     /// <summary>How many placement problems the layout's reason quotes before counting the rest.</summary>
     public const int QuotedProblems = 3;
+
+    /// <summary>What a placed layout's detail says of the interiors.</summary>
+    public const string FloorPlansDetail = "floor plans generated from the game's rules (no monsters or items)";
 
     /// <summary>Builds the catalog.</summary>
     /// <param name="data">The install's map tables.</param>
@@ -179,7 +182,8 @@ internal static class TravelsWorldCatalogBuilder
 
     /// <summary>
     ///     The layout's detail: <c>geomin.dat: 37 maps (the hub and 36 dungeons), 40 links (36 passages), 11 x 11
-    ///     slots, names from dungnamesin.dat, interiors not decoded (generated at run time)</c> on retail Stormhold.
+    ///     slots, names from dungnamesin.dat, floor plans generated from the game's rules (no monsters or items)</c> on
+    ///     retail Stormhold. A layout that does not place opens no map and says nothing of floor plans.
     /// </summary>
     private static string LayoutDetail(TravelsWorldData data, TravelsDungeonLayout layout)
     {
@@ -202,7 +206,11 @@ internal static class TravelsWorldCatalogBuilder
         parts.Add(data.Names is null
             ? "no names in the data (the game's names are compiled into the MIDlet)"
             : "names from " + TravelsRecordSynthesizer.DungeonNameFile);
-        parts.Add("interiors not decoded (generated at run time)");
+        if (layout.IsPlaced)
+        {
+            parts.Add(FloorPlansDetail);
+        }
+
         return string.Join(", ", parts);
     }
 

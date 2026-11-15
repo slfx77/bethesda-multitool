@@ -7,6 +7,7 @@ using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Vfs;
 using BethesdaMultitool.Core.Worlds;
 using BethesdaMultitool.Core.Worlds.Travels;
+using BethesdaMultitool.Tests.Core.Formats.Travels.Generation;
 using BethesdaMultitool.Tests.Helpers;
 using Slfx77.Multitool.Core.Maps;
 using Slfx77.Multitool.Core.Worlds;
@@ -37,6 +38,17 @@ public sealed class TravelsWorldRetailTests
 {
     private const string Layout = "travels/dungeons";
     private static readonly int[] DungeonSlotIds = [1, 2, 10, 11, 19, 20, 28, 29, 37];
+
+    // Dawnstar's town: Confirmed against the game's own generator (run of 2026-11-15): the SHA-256 of the 361 bytes
+    // (order 19 x + y) of the specification's 19 rows equals the town digest in the game's own dump. Retained record:
+    // docs/formats/reference/travels-mobile.md, section 'Stormhold and Dawnstar: generated interiors'. Dated pointer:
+    // TRAVELS-3D/mirror/out-extra-2.txt line 94, 2026-11-15.
+    private const string DawnstarHubDigest = "3898ea8df61451968df53f8d9d25826c3bd28f1bb56fd322587f258217682d54";
+
+    // Stormhold's camp: From the written rules (two independent readings and a third derivation). Not compared with the
+    // game. The SHA-256 of the specification's 19 rows; dated pointer: TRAVELS-3D/mirror/out-extra-2.txt line 95,
+    // 2026-11-15.
+    private const string StormholdHubDigest = "b9f0d7d8a8358edfbd6ce72ec1f00aa4700b0ab8baa23acff1d580df0435158c";
 
     /// <summary>Stormhold's 37 map names, in id order (<c>dungnamesin.dat</c>, the two lines joined).</summary>
     private static readonly string[] StormholdNames =
@@ -89,7 +101,7 @@ public sealed class TravelsWorldRetailTests
             var layout = Entry(catalog, Layout);
             Assert.Equal(
                 "geomin.dat: 37 maps (the hub and 36 dungeons), 40 links (36 passages), 11 x 11 slots, names from " +
-                "dungnamesin.dat, interiors not decoded (generated at run time)", layout.Detail);
+                "dungnamesin.dat, floor plans generated from the game's rules (no monsters or items)", layout.Detail);
             Assert.Equal(new MapRectangle(-175, -175, 385, 385), layout.DefaultFrame);
             foreach (var (id, detail) in StormholdDetails)
             {
@@ -117,8 +129,8 @@ public sealed class TravelsWorldRetailTests
                 catalog.GetChildren(Layout).Select(static entry => entry.Label));
             Assert.Equal(
                 "geomin.dat: 37 maps (the hub and 36 dungeons), 40 links (36 passages), 11 x 11 slots, no names in " +
-                "the data (the game's names are compiled into the MIDlet), interiors not decoded (generated at run " +
-                "time)", Entry(catalog, Layout).Detail);
+                "the data (the game's names are compiled into the MIDlet), floor plans generated from the game's " +
+                "rules (no monsters or items)", Entry(catalog, Layout).Detail);
             foreach (var (id, detail) in StormholdDetails)
             {
                 Assert.Equal(detail.Replace("SGEO 0x40", "DGEO 0x44", StringComparison.Ordinal),
@@ -172,6 +184,51 @@ public sealed class TravelsWorldRetailTests
         Assert.Equal(37, Layer(map.Document, TravelsWorldMapBuilder.FootprintsLayerId).Shapes.Count);
         Assert.Equal(36, Layer(map.Document, TravelsWorldMapBuilder.PassagesLayerId).Shapes.Count);
         Assert.Equal(4, Layer(map.Document, TravelsWorldMapBuilder.UnopenedLinksLayerId).Shapes.Count);
+    }
+
+    /// <summary>
+    ///     The floor plans of each retail JAR are the game's grids: 37 pictures, every map generated, the 36 dungeons'
+    ///     digests those of <see cref="TravelsWallGeneratorRetailTests" />, the hub's the specification's rows, the
+    ///     label the full one, the target count unchanged (109). Control: the wrong profile for a JAR; a refused
+    ///     retail map.
+    /// </summary>
+    /// <param name="dawnstar">Dawnstar, else Stormhold.</param>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task FloorPlans_AreTheGamesGrids(bool dawnstar)
+    {
+        BucketBTestGuard.SkipUnlessEnabled();
+        var jar = dawnstar ? RealAssetPaths.Travels.DawnstarJar() : RealAssetPaths.Travels.StormholdJar();
+        Assert.SkipWhen(jar is null,
+            RealAssetPaths.SkipMessage(dawnstar ? "TES Travels: Dawnstar" : "TES Travels: Stormhold"));
+        var token = TestContext.Current.CancellationToken;
+        await using var source = dawnstar
+            ? TravelsWorldDocumentSource.OpenDawnstar(jar, 0)
+            : TravelsWorldDocumentSource.OpenStormhold(jar, 0);
+        var catalog = await source.LoadCatalogAsync(token);
+        Assert.True(catalog.TryGetEntry(Layout, out var layout));
+        var result = await source.Source.LoadMapAsync(layout, token);
+        Assert.NotNull(result);
+        var digests = dawnstar
+            ? TravelsWallGeneratorRetailTests.DawnstarDigests
+            : TravelsWallGeneratorRetailTests.StormholdDigests;
+        var plans = Layer(result.Document, TravelsWorldMapBuilder.InteriorLayerId);
+
+        Assert.Equal(37, plans.Rasters.Count);
+        Assert.Equal(TravelsWorldMapBuilder.InteriorLabel, plans.Label);
+        Assert.Equal(37, result.Interiors.GeneratedCount);
+        for (var id = 2; id <= 37; id++)
+        {
+            var grid = result.Interiors.Map(id).Grid;
+            Assert.NotNull(grid);
+            Assert.Equal(digests[id - 2], grid.Sha256);
+        }
+
+        var hub = result.Interiors.Map(1).Grid;
+        Assert.NotNull(hub);
+        Assert.Equal(dawnstar ? DawnstarHubDigest : StormholdHubDigest, hub.Sha256);
+        Assert.Equal(109, result.Document.Domain.TargetCount);
     }
 
     /// <summary>

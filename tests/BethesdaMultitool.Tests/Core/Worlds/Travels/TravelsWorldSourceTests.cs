@@ -49,7 +49,7 @@ public sealed class TravelsWorldSourceTests
         Assert.Equal(37L, layout.ContentCount);
         Assert.Equal(
             "geomin.dat: 37 maps (the hub and 36 dungeons), 37 links (36 passages), 2 x 19 slots, names from " +
-            "dungnamesin.dat, interiors not decoded (generated at run time)", layout.Detail);
+            "dungnamesin.dat, floor plans generated from the game's rules (no monsters or items)", layout.Detail);
         Assert.Equal(new MapRectangle(0, -630, 70, 665), layout.DefaultFrame);
         Assert.Equal(Layout, layout.Coordinates?.WorldId);
         Assert.Equal(Enumerable.Range(1, 37).Select(static id => MapId(id)),
@@ -103,8 +103,8 @@ public sealed class TravelsWorldSourceTests
             catalog.Entries.Skip(2).Select(static entry => entry.Label));
         Assert.Equal(
             "geomin.dat: 37 maps (the hub and 36 dungeons), 37 links (36 passages), 2 x 19 slots, no names in the " +
-            "data (the game's names are compiled into the MIDlet), interiors not decoded (generated at run time)",
-            Entry(catalog, Layout).Detail);
+            "data (the game's names are compiled into the MIDlet), floor plans generated from the game's rules (no " +
+            "monsters or items)", Entry(catalog, Layout).Detail);
         Assert.EndsWith(", DGEO 0x44080001", Entry(catalog, MapId(2)).Detail, StringComparison.Ordinal);
         Assert.Equal(reference.Entries.Select(static entry => (entry.Id, entry.DefaultFrame, entry.GridCell)),
             catalog.Entries.Select(static entry => (entry.Id, entry.DefaultFrame, entry.GridCell)));
@@ -207,6 +207,28 @@ public sealed class TravelsWorldSourceTests
     }
 
     /// <summary>
+    ///     The interiors are generated once per source, with the document: two entries' loads return the same map and
+    ///     the same interiors, every map generated. Control: a source that regenerates per load.
+    /// </summary>
+    [Fact]
+    public async Task Interiors_AreBuiltOnceWithTheDocument()
+    {
+        using var install = TravelsWorldTestData.StormholdJar();
+        await using var source = TravelsWorldSource.Open(TravelsWorldGame.Stormhold, install.Root);
+        var token = TestContext.Current.CancellationToken;
+        var catalog = await source.LoadCatalogAsync(token);
+
+        var first = await source.LoadMapAsync(Entry(catalog, Layout), token);
+        var second = await source.LoadMapAsync(Entry(catalog, MapId(2)), token);
+
+        Assert.NotNull(first);
+        Assert.NotNull(second);
+        Assert.Same(first, second);
+        Assert.Same(first.Interiors, second.Interiors);
+        Assert.Equal(37, first.Interiors.GeneratedCount);
+    }
+
+    /// <summary>
     ///     An install without <c>geomin.dat</c> lists the layout alone, with no view and the reason (naming the lump a
     ///     Dawnstar install should hold it in); a graph one byte short gives the reader's own refusal.
     /// </summary>
@@ -261,7 +283,7 @@ public sealed class TravelsWorldSourceTests
         Assert.Equal("geomin.dat does not place on one plane: map 3, beyond map 2's east edge, would lie in slot " +
                      "(1, -1) but another link already put it in (0, -2)", layout.UnavailableReason);
         Assert.Equal("geomin.dat: 37 maps (the hub and 36 dungeons), 38 links (36 passages), names from " +
-                     "dungnamesin.dat, interiors not decoded (generated at run time)", layout.Detail);
+                     "dungnamesin.dat", layout.Detail);
         var second = Entry(catalog, MapId(2));
         Assert.Equal("the layout does not place on one plane (All maps (geomin.dat) says why)",
             second.UnavailableReason);

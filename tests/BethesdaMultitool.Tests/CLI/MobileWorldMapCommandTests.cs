@@ -105,7 +105,7 @@ public sealed class MobileWorldMapCommandTests : IDisposable
         using var install = TravelsInstall(dawnstar, jar);
         var (exitCode, text) = await Export(install.Root, "travels/dungeon/2");
         Assert.Equal(0, exitCode);
-        Assert.Contains("no generated interiors", text, StringComparison.Ordinal);
+        Assert.Contains("generated floor plans", text, StringComparison.Ordinal);
         Assert.Equal(_expectedTravelsPngNames, PngNames());
         // Map 2 has a 35-cell footprint plus the GUI's four-cell padding on each side.
         Assert.Equal((204, 204), Dimensions(Path.Combine(_work, PngNames()[0])));
