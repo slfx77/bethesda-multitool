@@ -60,6 +60,12 @@ public sealed partial class WorldView3DControl
                     $" · speed {_controller.MoveSpeed:0} · distance {_renderDistance / _cellSize:0.#} cells";
         }
 
+        if (_memoryDistanceAdaptationEnabled && !ProjectionActive && _fullDetailMemoryPolicy.IsLimited)
+        {
+            text += "\n" + Localization.Strings.GetFormat("WorldView_MemoryLimit",
+                (_renderDistance / _cellSize).ToString("0.#", System.Globalization.CultureInfo.CurrentCulture));
+        }
+
         // Draw-cap signal: when a dense frame can't fit every per-draw CB in the shared ring slot,
         // the renderer skips the overflow (instead of throwing + blanking the scene). Surface it so
         // the soft cap is visible — raise FALLOUT_VIEWER_RING_BUFFER_MB if this is persistently > 0.

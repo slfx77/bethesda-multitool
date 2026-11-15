@@ -19,6 +19,17 @@ internal static class ProfileEndCaptureStateGuard
     internal const float RenderDistanceTolerance = 0.001f;
     internal const float FovToleranceDegrees = 0.0001f;
 
+    /// <summary>Validates unchanged camera, viewport and settled demand, with an explicit live-only radius-reduction exception.</summary>
+    /// <param name="retainedPose">Pose retained at the start of scoring.</param>
+    /// <param name="currentPose">Pose that produced the current live scene.</param>
+    /// <param name="retainedFovDegrees">Scored field of view.</param>
+    /// <param name="currentFovDegrees">Current field of view.</param>
+    /// <param name="retainedViewport">Scored native viewport.</param>
+    /// <param name="currentViewport">Current native viewport, null if unavailable.</param>
+    /// <param name="currentCensus">Actual completion census, including all pending work.</param>
+    /// <param name="error">Specific rejection reason, or empty on success.</param>
+    /// <param name="allowAdaptiveReduction">Only the explicitly adaptive live-backbuffer route may accept a smaller radius.</param>
+    /// <returns>Whether the current actual extent can be recorded without changing the scored camera or hiding pending work.</returns>
     internal static bool TryValidate(
         in RendererProfilerCameraPose retainedPose,
         in RendererProfilerCameraPose currentPose,
@@ -27,7 +38,8 @@ internal static class ProfileEndCaptureStateGuard
         (int Width, int Height) retainedViewport,
         (int Width, int Height)? currentViewport,
         in CaptureSceneCensus currentCensus,
-        out string error)
+        out string error,
+        bool allowAdaptiveReduction = false)
     {
         if (!Near(retainedPose.Position.X, currentPose.Position.X, PositionTolerance) ||
             !Near(retainedPose.Position.Y, currentPose.Position.Y, PositionTolerance) ||
@@ -48,7 +60,11 @@ internal static class ProfileEndCaptureStateGuard
             return false;
         }
 
-        if (!Near(retainedPose.RenderDistance, currentPose.RenderDistance, RenderDistanceTolerance))
+        var adaptiveReduction = allowAdaptiveReduction && float.IsFinite(retainedPose.RenderDistance) &&
+                                retainedPose.RenderDistance > 0f && float.IsFinite(currentPose.RenderDistance) &&
+                                currentPose.RenderDistance > 0f &&
+                                currentPose.RenderDistance <= retainedPose.RenderDistance;
+        if (!adaptiveReduction && !Near(retainedPose.RenderDistance, currentPose.RenderDistance, RenderDistanceTolerance))
         {
             error = string.Create(
                 CultureInfo.InvariantCulture,

@@ -1,3 +1,4 @@
+using BethesdaMultitool.Core.Formats.Nif.Rendering.Camera;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Gpu;
 
 namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Terrain;
@@ -26,6 +27,14 @@ namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Terrain;
 /// </summary>
 internal static class TerrainCellResidencyPolicy
 {
+    /// <summary>Tests shadow pins in world-grid coordinates using the same footprint as terrain gathering.</summary>
+    /// <param name="cylinder">Published caster footprint, or null before any shadow replay.</param>
+    /// <param name="gx">World-grid X coordinate.</param>
+    /// <param name="gy">World-grid Y coordinate, without a canvas-space sign change.</param>
+    /// <returns>Whether this cell intersects the published shadow demand.</returns>
+    public static bool IsShadowPinned(VisibilityCylinder? cylinder, int gx, int gy) =>
+        cylinder is { } footprint && footprint.ContainsCell(gx, gy);
+
     /// <summary>
     ///     Share of the adapter's local budget terrain may plan for. Terrain is the largest single
     ///     consumer but must leave room for reference geometry, textures, shadow cascades and render

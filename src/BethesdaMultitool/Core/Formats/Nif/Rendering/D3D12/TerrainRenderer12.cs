@@ -172,6 +172,23 @@ internal sealed class TerrainRenderer12 : Abstractions.ITerrainRenderer
     private readonly List<((int gx, int gy) Key, int Distance)> _evictScratch = [];
     // One log line per worldspace when the visible set alone exceeds the budget.
     private bool _budgetUnreachableWarned;
+    private bool _liveMemoryPolicy;
+    private long _liveAdmissionGeneration;
+    private long? _liveGrowthByteCeiling;
+    private Func<(int gx, int gy), bool>? _liveCanEvict;
+    private Comparison<(int gx, int gy)>? _liveCompareVictims;
+
+    /// <summary>Whether the latest live cell demand could not fit without evicting retained or shadow-pinned cells.</summary>
+    public bool MemoryBudgetUnreachable { get; private set; }
+
+    /// <summary>Whether exact terrain victims still own their bytes pending GPU retirement.</summary>
+    public bool MemoryRetirementPending => _meshCache.RetirementPending;
+
+    /// <summary>World-unit radius of the latest successfully completed live cell demand.</summary>
+    public float MemoryDemandRadius { get; private set; }
+
+    /// <summary>Whether the latest live pass completed its full cell-candidate enumeration.</summary>
+    public bool MemoryDemandComplete { get; private set; }
     private IndexBufferView _sharedIbv;
 
     private GpuTerrainCellCache12<CachedCellMesh12> _meshCache;
@@ -484,6 +501,9 @@ internal sealed class TerrainRenderer12 : Abstractions.ITerrainRenderer
         TerrainTriangleTopology topology)
     {
         _meshCache.Dispose();
+        _liveGrowthByteCeiling = null;
+        MemoryDemandComplete = false;
+        MemoryBudgetUnreachable = false;
         _cells = cells;
         _spatialIndex = spatialIndex;
         _renderCache = renderCache;
@@ -641,13 +661,36 @@ internal sealed class TerrainRenderer12 : Abstractions.ITerrainRenderer
     ///     a cell of the one-cell exit margin is then skipped when this returns true for it, because a resident
     ///     distant-terrain patch draws that cell this frame. Cells inside the streaming square are never asked.
     /// </param>
+    /// <param name="liveMemoryPolicy">Opt in only for an adaptive live perspective frame; exact captures retain their policy.</param>
+    /// <param name="liveMemoryGrowthBlocked">Freeze admitted bytes while the existing pressure signal is Watch or worse.</param>
     /// <returns>The cells drawn.</returns>
     public int Render(
         Matrix4x4 viewProj,
         VisibilityCylinder cylinder,
         Vector3 renderOrigin,
-        Func<int, int, bool>? exitMarginDrawnElsewhere = null)
-        => RenderInternal(viewProj, cylinder, colorPass: true, renderOrigin, exitMarginDrawnElsewhere);
+        Func<int, int, bool>? exitMarginDrawnElsewhere = null,
+        bool liveMemoryPolicy = false, bool liveMemoryGrowthBlocked = false)
+    {
+        _liveMemoryPolicy = liveMemoryPolicy;
+        if (liveMemoryPolicy)
+        {
+            _liveAdmissionGeneration++;
+            MemoryDemandComplete = false;
+            MemoryBudgetUnreachable = false;
+            _liveGrowthByteCeiling = liveMemoryGrowthBlocked
+                ? _liveGrowthByteCeiling ?? _meshCache.EstimatedBytes
+                : null;
+        }
+        try
+        {
+            return RenderInternal(viewProj, cylinder, colorPass: true, renderOrigin, exitMarginDrawnElsewhere);
+        }
+        finally
+        {
+            // Shadow/mirror/export calls must not inherit the live admission predicate.
+            _liveMemoryPolicy = false;
+        }
+    }
 
     /// <summary>
     ///     Depth-only render: lays terrain depth into the bound depth buffer without writing color.
@@ -887,10 +930,20 @@ internal sealed class TerrainRenderer12 : Abstractions.ITerrainRenderer
         Vector3 renderOrigin,
         Func<int, int, bool>? exitMarginDrawnElsewhere = null)
     {
+        if (!_liveMemoryPolicy)
+        {
+            MemoryDemandComplete = false;
+        }
         if ((_spatialIndex is null || _spatialIndex.CellCount == 0) &&
             (_cells is null || _cells.Count == 0))
         {
             LastStats.Reset();
+            if (_liveMemoryPolicy && (_spatialIndex is not null || _cells is not null))
+            {
+                // A loaded empty terrain source is a complete empty demand, not a failed gather.
+                MemoryDemandRadius = cylinder.Radius;
+                MemoryDemandComplete = true;
+            }
             return 0;
         }
 
@@ -1037,6 +1090,12 @@ internal sealed class TerrainRenderer12 : Abstractions.ITerrainRenderer
             }
         }
 
+        if (_liveMemoryPolicy)
+        {
+            // Soft exits above this point did not gather the current retain/shadow demand.
+            MemoryDemandRadius = cylinder.Radius;
+            MemoryDemandComplete = true;
+        }
         LastStats.VisibleCandidates = _visibleScratch.Count;
         LastStats.VisibleGatherMilliseconds = ElapsedMilliseconds(segmentStarted);
 
@@ -1334,22 +1393,8 @@ internal sealed class TerrainRenderer12 : Abstractions.ITerrainRenderer
     ///     bump by design — shadow reads of far cells must not push the camera's own cells toward
     ///     eviction), so LRU order alone would rank an actively-shadowing caster as coldest.
     /// </summary>
-    private bool WithinShadowPin((int gx, int gy) key)
-    {
-        if (_shadowPinCylinder is not { } cylinder)
-        {
-            return false;
-        }
-
-        var centerX = (key.gx + 0.5f) * WorldGridConstants.CellSize;
-        var centerY = (key.gy + 0.5f) * WorldGridConstants.CellSize;
-        var half = WorldGridConstants.CellSize * 0.5f;
-        // Same closest-point Chebyshev test the gather uses (canvas Y is negated world Y).
-        var closestX = Math.Clamp(cylinder.Position.X, centerX - half, centerX + half);
-        var closestY = Math.Clamp(-cylinder.Position.Y, centerY - half, centerY + half);
-        return MathF.Abs(cylinder.Position.X - closestX) < cylinder.Radius &&
-               MathF.Abs(-cylinder.Position.Y - closestY) < cylinder.Radius;
-    }
+    private bool WithinShadowPin((int gx, int gy) key) =>
+        TerrainCellResidencyPolicy.IsShadowPinned(_shadowPinCylinder, key.gx, key.gy);
 
     /// <summary>
     ///     Evicts resident cells FARTHEST-FIRST until the planned byte budget is met, never touching
@@ -1426,8 +1471,87 @@ internal sealed class TerrainRenderer12 : Abstractions.ITerrainRenderer
         }
     }
 
+    /// <summary>Retires cells outside the completed live retain/shadow demand after a pressure-driven radius change.</summary>
+    public void RetireInactiveMemoryDemand()
+    {
+        if (!MemoryDemandComplete)
+        {
+            return;
+        }
+        _evictScratch.Clear();
+        foreach (var key in _meshCache.SnapshotKeys())
+        {
+            if (CanEvictForLiveAdmission(key))
+            {
+                _evictScratch.Add((key, ChebyshevFromCamera(key)));
+            }
+        }
+        _evictScratch.Sort(static (a, b) => b.Distance.CompareTo(a.Distance));
+        _suppressEvictionContentBump = true;
+        try
+        {
+            foreach (var (key, _) in _evictScratch)
+            {
+                _meshCache.Evict(key);
+            }
+        }
+        finally
+        {
+            _suppressEvictionContentBump = false;
+        }
+        if (_evictScratch.Count > 0)
+        {
+            unchecked { ContentVersion++; }
+        }
+    }
+
+    /// <summary>Preserves exact/capture admission and adds complete live retain/shadow protection.</summary>
+    /// <param name="key">World-generation cell identity.</param>
+    /// <param name="bytes">Exact aligned range charge.</param>
+    /// <param name="entry">The ownership candidate on success, null while admission is blocked.</param>
+    /// <returns>Whether the hard ceiling and actual retirement allow the complete cell.</returns>
+    private bool TryReserveCell((int gx, int gy) key, long bytes,
+        [NotNullWhen(true)] out ResourceResidencyEntry<(int gx, int gy), GpuTerrainCellResources12>? entry)
+    {
+        if (!_liveMemoryPolicy)
+        {
+            return _meshCache.TryReserve(key, bytes, out entry);
+        }
+        var admitted = _meshCache.TryReserve(key, bytes, out entry,
+            _liveCanEvict ??= CanEvictForLiveAdmission,
+            _liveCompareVictims ??= CompareLiveAdmissionVictims,
+            _liveAdmissionGeneration, _liveGrowthByteCeiling);
+        MemoryBudgetUnreachable |= _meshCache.LastLiveAdmissionBudgetUnreachable;
+        return admitted;
+    }
+
+    /// <summary>Protects every retained cell and every caster needed by the currently published shadows.</summary>
+    /// <param name="key">Candidate resident cell.</param>
+    /// <returns>True only for a cell outside both active pins.</returns>
+    private bool CanEvictForLiveAdmission((int gx, int gy) key) =>
+        !WithinRetainMargin(key) && !WithinShadowPin(key);
+
+    /// <summary>Orders safe terrain victims farthest-first, then by coordinates for stable ties.</summary>
+    /// <param name="left">First safe cell.</param>
+    /// <param name="right">Second safe cell.</param>
+    /// <returns>The farthest-first comparison.</returns>
+    private int CompareLiveAdmissionVictims((int gx, int gy) left, (int gx, int gy) right)
+    {
+        var distance = ChebyshevFromCamera(right).CompareTo(ChebyshevFromCamera(left));
+        if (distance != 0)
+        {
+            return distance;
+        }
+        var x = left.gx.CompareTo(right.gx);
+        return x != 0 ? x : left.gy.CompareTo(right.gy);
+    }
+
     private void WarnBudgetUnreachable()
     {
+        if (_liveMemoryPolicy)
+        {
+            MemoryBudgetUnreachable = true;
+        }
         if (_budgetUnreachableWarned)
         {
             return;
@@ -1595,7 +1719,7 @@ internal sealed class TerrainRenderer12 : Abstractions.ITerrainRenderer
             var bytes = GpuResourceFootprint.ArenaSubAllocationBytes(
                 checked(cpu.Vertices!.Length * TerrainVertex.SizeInBytes),
                 checked(cpu.BlendWeights!.Length * sizeof(ushort)));
-            if (!_meshCache.TryReserve(key, bytes, out candidate)) return null;
+            if (!TryReserveCell(key, bytes, out candidate)) return null;
             var geometry = candidate.Resource.AcquireGeometry(retain => _terrainArena.Upload(
                 _recorder.CommandList,
                 _deletionQueue,
@@ -1675,7 +1799,7 @@ internal sealed class TerrainRenderer12 : Abstractions.ITerrainRenderer
             // upload (the old code created the vertex buffer first, then built the weights).
             var bytes = GpuResourceFootprint.ArenaSubAllocationBytes(
                 checked(_vertexScratch.Length * TerrainVertex.SizeInBytes), checked(blendUshorts * sizeof(ushort)));
-            if (!_meshCache.TryReserve(key, bytes, out candidate)) return null;
+            if (!TryReserveCell(key, bytes, out candidate)) return null;
             var geometry = candidate.Resource.AcquireGeometry(retain => _terrainArena.Upload(
                 _recorder.CommandList,
                 _deletionQueue,

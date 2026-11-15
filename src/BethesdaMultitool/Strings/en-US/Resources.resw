@@ -2882,4 +2882,7 @@ SHA-256 {4}</value></data>
   <data name="Cli_ActorThumbnails_Canceled" xml:space="preserve">
     <value>Actor thumbnail generation canceled.</value>
   </data>
+  <data name="WorldView_MemoryLimit" xml:space="preserve">
+    <value>Memory limit: full detail at {0} cells</value>
+  </data>
 </root>

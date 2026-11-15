@@ -614,6 +614,8 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
 
         /// <summary>Frustum-rejected but inside the sun-shadow caster ring: casts, never drawn.</summary>
         ShadowOnlyCaster,
+        /// <summary>Eligible inside the live radius but outside the view and shadow frusta.</summary>
+        MemoryOnly,
     }
 
     /// <summary>Per-partition scratch for the parallel establishment cull. Reused across frames —
@@ -623,6 +625,7 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
         public readonly List<RenderableReference> Candidates = new(256);
         public readonly List<RenderableReference> Survivors = new(1024);
         public readonly List<RenderableReference> ShadowOnly = new(128);
+        public readonly List<RenderableReference> MemoryOnly = new(128);
         public int CellsVisited;
         public int CandidateCount;
         public int Culled;
@@ -631,6 +634,7 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
         {
             Survivors.Clear();
             ShadowOnly.Clear();
+            MemoryOnly.Clear();
             CellsVisited = 0;
             CandidateCount = 0;
             Culled = 0;
@@ -685,6 +689,71 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
     // dominant late-frame cost). The resolve+batch pass still runs each frame so streamed-in meshes
     // appear. Persists across frames (it's the cache); cleared only on a fresh cull or LoadData.
     private readonly List<RenderableReference> _cachedCullSurvivors = new(2048);
+    private readonly List<RenderableReference> _cachedSpatialMemoryDemand = new(512);
+    private readonly Dictionary<ReferenceMeshDemandIdentity12, string> _memoryDemandKeys = [];
+    private readonly Dictionary<string, string> _memoryDemandSourceKeys = new(StringComparer.OrdinalIgnoreCase);
+    private int _memoryDemandCullEpoch = -1;
+    private bool _liveMemoryPolicy;
+    private float _memoryDemandSlack;
+    private ReferenceVisibilityKey _memoryDemandVisibility;
+    private float _memoryDemandShadowRing;
+    private float _memoryDemandShadowFarRing;
+    private int _memoryDemandBoundsCount;
+    private int _memoryDemandInvalidationGeneration;
+
+    /// <summary>Gets the complete live reference demand and exact retirement witness.</summary>
+    public ReferenceMemoryDemandSnapshot12 ReferenceMemoryDemand => _meshCache.MemoryDemand;
+
+    /// <summary>Retires inactive references after a live policy radius reduction, preserving exact GPU retirement.</summary>
+    public void RetireInactiveMemoryDemand() => _meshCache.RetireInactiveMemoryDemand();
+
+    /// <summary>Memoizes complete admission identities within one census, independently of compact draw hashes.</summary>
+    /// <param name="reference">Placement whose source, appearance and geometry identity must be protected.</param>
+    /// <returns>The exact admission key.</returns>
+    private string GetMemoryDemandKey(in RenderableReference reference)
+    {
+        if (reference.BendableSplineMesh is { } generated)
+        {
+            return generated.CacheKey;
+        }
+        if (!_memoryDemandSourceKeys.TryGetValue(reference.ModelPath, out var sourceKey))
+        {
+            sourceKey = _meshCache.GetMemoryDemandSourceKey(reference.ModelPath);
+            _memoryDemandSourceKeys.Add(reference.ModelPath, sourceKey);
+        }
+        var identity = _meshCache.GetMemoryDemandIdentity(sourceKey, reference.AlternateTextures,
+            reference.FlamesOff, reference.CombinedGeometryOrigin);
+        if (_memoryDemandKeys.TryGetValue(identity, out var key))
+        {
+            return key;
+        }
+        key = identity.ToCacheKey();
+        _memoryDemandKeys.Add(identity, key);
+        return key;
+    }
+
+    /// <summary>Publishes a fresh conservative census before any mesh admission, or reuses its valid spatial snapshot.</summary>
+    private void CompleteLiveMemoryDemand()
+    {
+        if (!_liveMemoryPolicy || (_memoryDemandCullEpoch >= 0 && _meshCache.HasReusableMemoryDemand))
+        {
+            return;
+        }
+        _memoryDemandSourceKeys.Clear();
+        _memoryDemandKeys.Clear();
+        // This census includes the same exit margin, object bounds and drift envelope used by
+        // the full-radius cull. It conservatively retains edge demand until the envelope expires.
+        _meshCache.BeginMemoryDemand(new Vector2(_frameCylinderX, _frameCylinderY),
+            _frameCylinderRadius, _memoryDemandSlack);
+        foreach (var reference in _cachedSpatialMemoryDemand)
+        {
+            _meshCache.IncludeMemoryDemand(GetMemoryDemandKey(reference),
+                new Vector2(reference.BoundsCenter.X, reference.BoundsCenter.Y));
+        }
+        _meshCache.CompleteMemoryDemand();
+        _memoryDemandCullEpoch = _cullEpoch;
+    }
+
     private bool _cullCacheValid;
     private Matrix4x4 _cullCacheViewProj;
     // The camera cylinder (position + radius) is part of the cache key because the camera-relative scene
@@ -1283,6 +1352,10 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
         // invalidates both the packet and its debounced candidate before the new game is visible.
         RetireOpaqueSubmissionPacket();
         ReleaseBatchResidency();
+        _meshCache.ResetMemoryDemand();
+        _memoryDemandKeys.Clear();
+        _memoryDemandSourceKeys.Clear();
+        _memoryDemandCullEpoch = -1;
         _renderCache = renderCache;
         _cells = cells;
         _spatialIndex = spatialIndex;
@@ -1584,7 +1657,7 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
     /// <summary>
     ///     Sets the camera world-space right/up basis used to re-face SpeedTree leaf cards to the camera
     ///     in the leaf-billboard vertex shader. The host computes it from the inverse view matrix (the
-    ///     same source as <c>SkyBillboardRenderer12</c>) and calls this each frame before <see cref="Render(Matrix4x4, VisibilityCylinder, bool, Matrix4x4?, Vector3, CullCameraPose?, Vector3?, Vector3?)" />.
+    ///     same source as <c>SkyBillboardRenderer12</c>) and calls this each frame before <see cref="Render(Matrix4x4, VisibilityCylinder, bool, Matrix4x4?, Vector3, CullCameraPose?, Vector3?, Vector3?, bool, bool)" />.
     /// </summary>
     public void SetLeafBillboardBasis(Vector3 cameraRight, Vector3 cameraUp)
     {
@@ -1605,7 +1678,7 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
     ///     TallGrass still applies its recovered minimum magnitude);
     ///     <paramref name="timeSeconds" /> the animation clock; <paramref name="turbulence" /> is
     ///     the FO4 WTHR DATA byte 19 fraction. Call each frame before
-    ///     <see cref="Render(Matrix4x4, VisibilityCylinder, bool, Matrix4x4?, Vector3, CullCameraPose?, Vector3?, Vector3?)" />.
+    ///     <see cref="Render(Matrix4x4, VisibilityCylinder, bool, Matrix4x4?, Vector3, CullCameraPose?, Vector3?, Vector3?, bool, bool)" />.
     ///     <para>
     ///         LIVE-LOOP ONLY. Unlike the leaf billboard basis, this is not per-frame state a later frame
     ///         re-supplies: the rig INTEGRATES its oscillator clocks from the (strength, time) history it
@@ -2115,11 +2188,22 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
     ///     of <paramref name="cullCameraPose" />: exact-cull, capture, projection, and export paths still
     ///     need the correct facing even when they deliberately do not use the tolerant cull cache.
     /// </param>
+    /// <param name="liveMemoryPolicy">Opt-in for an interactive render; exact capture/export callers leave false.</param>
+    /// <param name="liveMemoryGrowthBlocked">Watch hold for attributed mesh bytes; only effective for live policy.</param>
     public int Render(
         Matrix4x4 viewProj, VisibilityCylinder cylinder, bool deferBlended, Matrix4x4? cullViewProj = null,
         Vector3 renderOrigin = default, CullCameraPose? cullCameraPose = null,
-        Vector3? cameraPosition = null, Vector3? cameraForward = null)
+        Vector3? cameraPosition = null, Vector3? cameraForward = null,
+        bool liveMemoryPolicy = false, bool liveMemoryGrowthBlocked = false)
     {
+        if (_liveMemoryPolicy != liveMemoryPolicy)
+        {
+            _cullCacheValid = false;
+            _lastBuildValid = false;
+            _memoryDemandCullEpoch = -1;
+        }
+        _liveMemoryPolicy = liveMemoryPolicy;
+        _meshCache.SetLiveMemoryPolicy(liveMemoryPolicy, liveMemoryGrowthBlocked);
         ReferencesDrawnLastFrame = 0;
         LastFrameDrawsTruncated = 0;
         // Capture the streaming depths BEFORE Reset() clears them. The cull-cache debounce below
@@ -2390,7 +2474,15 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
                   && _cullCacheRadius == cylinder.Radius
                   && ChebyshevWithin(cylinder.Position, _cullCachePosition, CullPositionSlack)
                 : _cullCacheViewProj == cullFrustumSource && _cullCacheCylinder == cylinder);
-        var cullCacheValid = meshBoundsCurrent && cullCacheStructureValid;
+        var memoryCensusValid = _meshCache.HasReusableMemoryDemand && _memoryDemandCullEpoch >= 0
+            && _meshCache.CanReuseMemoryDemand(new Vector2(cylinderX, cylinderY), cylinder.Radius)
+            && _memoryDemandVisibility == visibilityKey
+            && _memoryDemandInvalidationGeneration == _batchInvalidationGeneration
+            && _memoryDemandShadowRing == shadowRing && _memoryDemandShadowFarRing == shadowFarRing
+            && (_memoryDemandBoundsCount == _meshLocalRadius.Count || stagedBuildPinsCullSnapshot ||
+                ((tolerant || viewIsStatic) && !streamingDrained && _framesSinceCull < CullStreamingRefreshFrames));
+        var refreshMemoryDemand = _liveMemoryPolicy && !memoryCensusValid;
+        var cullCacheValid = meshBoundsCurrent && cullCacheStructureValid && !refreshMemoryDemand;
         // A bounds-only refresh is safe to publish late: the old frozen set remains drawable while
         // the newly re-culled survivor set is staged. This is the critical MeshesMissing transition
         // where a landed mesh grows _meshLocalRadius; forcing the replacement batch pass to run
@@ -2552,6 +2644,10 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
             var cullStarted = StartTiming();
             _cachedCullSurvivors.Clear();
             _cachedShadowOnlyCasters.Clear();
+            if (refreshMemoryDemand)
+            {
+                _cachedSpatialMemoryDemand.Clear();
+            }
             // Tolerant mode widens every cull bound by the drift slack so the survivor set is a
             // SUPERSET of the exact set for any camera position within CullPositionSlack of the
             // establishment position: √2× for the square footprint's corner reach, √3× for the 3D
@@ -2668,7 +2764,7 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
                             }
                         }
 
-                        rejected = true;
+                        return refreshMemoryDemand ? CullVerdict.MemoryOnly : CullVerdict.Culled;
                     }
 
                     return rejected ? CullVerdict.Culled : CullVerdict.Survivor;
@@ -2699,7 +2795,7 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
                 {
                     _cullCandidateScratch.Clear();
                     var totalPlacements = _renderCache.QueryPlacementCandidates(
-                        _cullCellScratch[ci], cylinderX, cylinderY, broadphaseReach, broadphaseFrustum,
+                        _cullCellScratch[ci], cylinderX, cylinderY, broadphaseReach, refreshMemoryDemand ? null : broadphaseFrustum,
                         FrustumCullMargin + frustumSlack, _cullCandidateScratch, broadphaseRingReach);
                     if (totalPlacements == 0 || _cullCandidateScratch.Count == 0) continue;
 
@@ -2710,9 +2806,21 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
                         switch (TestCandidate(in r))
                         {
                             case CullVerdict.Survivor:
+                                if (refreshMemoryDemand)
+                                {
+                                    _cachedSpatialMemoryDemand.Add(r);
+                                }
                                 _cachedCullSurvivors.Add(r);
                                 break;
+                            case CullVerdict.MemoryOnly:
+                                _cachedSpatialMemoryDemand.Add(r);
+                                culled++;
+                                break;
                             case CullVerdict.ShadowOnlyCaster:
+                                if (refreshMemoryDemand)
+                                {
+                                    _cachedSpatialMemoryDemand.Add(r);
+                                }
                                 _cachedShadowOnlyCasters.Add(r);
                                 culled++;
                                 break;
@@ -2745,7 +2853,7 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
                     {
                         state.Candidates.Clear();
                         var totalPlacements = _renderCache.QueryPlacementCandidates(
-                            _cullCellScratch[ci], cylinderX, cylinderY, broadphaseReach, broadphaseFrustum,
+                            _cullCellScratch[ci], cylinderX, cylinderY, broadphaseReach, refreshMemoryDemand ? null : broadphaseFrustum,
                             FrustumCullMargin + frustumSlack, state.Candidates, broadphaseRingReach);
                         if (totalPlacements == 0 || state.Candidates.Count == 0) continue;
 
@@ -2756,9 +2864,21 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
                             switch (TestCandidate(in r))
                             {
                                 case CullVerdict.Survivor:
+                                    if (refreshMemoryDemand)
+                                    {
+                                        state.MemoryOnly.Add(r);
+                                    }
                                     state.Survivors.Add(r);
                                     break;
+                                case CullVerdict.MemoryOnly:
+                                    state.MemoryOnly.Add(r);
+                                    state.Culled++;
+                                    break;
                                 case CullVerdict.ShadowOnlyCaster:
+                                    if (refreshMemoryDemand)
+                                    {
+                                        state.MemoryOnly.Add(r);
+                                    }
                                     state.ShadowOnly.Add(r);
                                     state.Culled++;
                                     break;
@@ -2775,10 +2895,24 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
                     var state = _cullPartitions![p];
                     _cachedCullSurvivors.AddRange(state.Survivors);
                     _cachedShadowOnlyCasters.AddRange(state.ShadowOnly);
+                    if (refreshMemoryDemand)
+                    {
+                        _cachedSpatialMemoryDemand.AddRange(state.MemoryOnly);
+                    }
                     cellsVisited += state.CellsVisited;
                     candidates += state.CandidateCount;
                     culled += state.Culled;
                 }
+            }
+            if (refreshMemoryDemand)
+            {
+                _memoryDemandCullEpoch = -1;
+                _memoryDemandSlack = driftSlack;
+                _memoryDemandVisibility = visibilityKey;
+                _memoryDemandShadowRing = shadowRing;
+                _memoryDemandShadowFarRing = shadowFarRing;
+                _memoryDemandBoundsCount = _meshLocalRadius.Count;
+                _memoryDemandInvalidationGeneration = _batchInvalidationGeneration;
             }
             cullMs = ElapsedMilliseconds(cullStarted);
 
@@ -2822,6 +2956,8 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
         _frameCylinderX = cylinderX;
         _frameCylinderY = cylinderY;
         _frameCylinderRadius = cylinderRadius;
+        CompleteLiveMemoryDemand();
+        _meshCache.UpdateMemoryDemandOrigin(new Vector2(cylinderX, cylinderY));
         _frameCameraPosition = frameCameraPosition;
         _frameRenderOrigin = renderOrigin;
         _frameSmallPropCutoffSq = exactSmallPropCutoffSq;
@@ -3119,6 +3255,9 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
         LastStats.ReferenceSrvBindMilliseconds = srvBindMs;
         LastStats.ReferenceDrawCallMilliseconds = drawCallMs;
         LastStats.CpuFrameMilliseconds = ElapsedMilliseconds(started);
+        // Only a completed render may publish its current witness or advance a previously requested
+        // trim. ResetFrameStats runs before culling and must never evict against the old spatial set.
+        _meshCache.PublishMemoryDemandForFrame();
         return drawn;
     }
 
@@ -4250,7 +4389,7 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
 
     /// <summary>
     ///     3D-8: draws the blended (transparent) reference submeshes accumulated by the most recent
-    ///     <see cref="Render(Matrix4x4, VisibilityCylinder, bool, Matrix4x4?, Vector3, CullCameraPose?, Vector3?, Vector3?)" /> with <c>deferBlended: true</c>. Called AFTER the water pass so water
+    ///     <see cref="Render(Matrix4x4, VisibilityCylinder, bool, Matrix4x4?, Vector3, CullCameraPose?, Vector3?, Vector3?, bool, bool)" /> with <c>deferBlended: true</c>. Called AFTER the water pass so water
     ///     never paints over transparent meshes. The water pass rebinds <c>PerFrameCbv</c> to its own
     ///     uniforms (and may change topology), so this re-establishes the reference per-frame state
     ///     before issuing the blended draws. With a scene-depth SRV the host leaves the DSV unbound;
@@ -6750,7 +6889,7 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
 
     /// <summary>
     ///     Draws the depth-writing blend submeshes (effects-folder foliage the engine marks ZBuffer_Write,
-    ///     e.g. NVSeaPlant02) accumulated by the most recent <see cref="Render(Matrix4x4, VisibilityCylinder, bool, Matrix4x4?, Vector3, CullCameraPose?, Vector3?, Vector3?)" />.
+    ///     e.g. NVSeaPlant02) accumulated by the most recent <see cref="Render(Matrix4x4, VisibilityCylinder, bool, Matrix4x4?, Vector3, CullCameraPose?, Vector3?, Vector3?, bool, bool)" />.
     ///     Unlike <see cref="DrawBlended" /> these run INLINE — after the opaque batches but before the
     ///     water pass — with a depth-WRITING blend PSO, so the water surface occludes them from above
     ///     instead of them painting over it. Sorted back-to-front so overlapping cards blend correctly.

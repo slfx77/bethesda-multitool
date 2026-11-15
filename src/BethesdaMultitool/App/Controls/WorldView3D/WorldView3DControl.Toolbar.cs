@@ -527,9 +527,14 @@ public sealed partial class WorldView3DControl
     /// </summary>
     private void SetRenderDistance(float distance)
     {
-        _renderDistance = Math.Clamp(distance, MinRenderDistanceCells * _cellSize, MaxRenderDistance);
-        _camera.FarPlane = _renderDistance;
-        SyncDrawDistanceSlider();
+        if (!_memoryDistanceAdaptationEnabled)
+        {
+            _fullDetailMemoryPolicy.ResetForWorld();
+        }
+        var requested = Math.Clamp(distance, MinRenderDistanceCells * _cellSize, MaxRenderDistance);
+        _fullDetailMemoryPolicy.Request(requested / _cellSize,
+            blockGrowth: _memoryDistanceAdaptationEnabled && LiveMemoryGrowthBlocked);
+        ApplyEffectiveRenderDistance();
         // The heatmap range needs no reseed here: it is stored and applied in CELLS end to end,
         // and the renderer reads the active grid's cell size from its own spatial index.
     }

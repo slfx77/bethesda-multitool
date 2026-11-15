@@ -1,3 +1,6 @@
+using System.Numerics;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.Camera;
+using BethesdaMultitool.Core.WorldData;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Terrain;
 using Xunit;
 
@@ -21,6 +24,21 @@ namespace BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Terrain;
 /// </summary>
 public sealed class TerrainCellResidencyPolicyTests
 {
+    /// <summary>Shadow protection follows the original world-grid cell, never its canvas-Y mirror.</summary>
+    /// <param name="gy">An asymmetric positive or negative world-grid Y coordinate.</param>
+    [Theory]
+    [InlineData(10)]
+    [InlineData(-11)]
+    public void ShadowPinsUseWorldYAndRejectTheMirroredCell(int gy)
+    {
+        var size = WorldGridConstants.CellSize;
+        var footprint = new VisibilityCylinder(new Vector3(3.5f * size, (gy + 0.5f) * size, 100f), 1f);
+        Assert.True(TerrainCellResidencyPolicy.IsShadowPinned(footprint, 3, gy));
+        Assert.False(TerrainCellResidencyPolicy.IsShadowPinned(footprint, 3, -gy - 1));
+        Assert.False(TerrainCellResidencyPolicy.IsShadowPinned(footprint, 4, gy));
+        Assert.False(TerrainCellResidencyPolicy.IsShadowPinned(null, 3, gy));
+    }
+
     // One arena sub-allocation per cell: align16(verts × 12) + verts × 32, whole range align16.
     private const long Cell33 = 47_920; // 1089 verts: 13,068→13,072 + 34,848
     private const long Cell65 = 185_904; // 4225 verts: 50,700→50,704 + 135,200

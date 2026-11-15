@@ -312,6 +312,11 @@ public sealed partial class WorldView3DControl
         fields["visibleWireframe"] = sample.VisibleWireframe;
         fields["totalCells"] = sample.TotalCells;
         fields["renderDistanceCells"] = sample.RenderDistanceCells;
+        fields["requestedRenderDistanceCells"] = _fullDetailMemoryPolicy.RequestedCells;
+        fields["effectiveRenderDistanceCells"] = sample.RenderDistanceCells;
+        fields["adaptiveRenderDistance"] = _memoryDistanceAdaptationEnabled;
+        fields["memoryDistanceLimited"] = _fullDetailMemoryPolicy.IsLimited;
+        fields["memoryBudgetUnreachable"] = _memoryBudgetUnreachable;
         fields["viewportWidth"] = sample.ViewportWidth;
         fields["viewportHeight"] = sample.ViewportHeight;
         fields["descriptorCount"] = sample.DescriptorCount;
@@ -743,7 +748,12 @@ public sealed partial class WorldView3DControl
             pose.Pitch,
             -MathF.PI * 0.5f + 0.01f,
             MathF.PI * 0.5f - 0.01f);
-        SetRenderDistance(pose.RenderDistance);
+        // Camera automation often reuses the effective pose after a reduction. That is not a
+        // new distance request and must not erase the original requested coverage in telemetry.
+        if (!_memoryDistanceAdaptationEnabled || !pose.RenderDistance.Equals(_renderDistance))
+        {
+            SetRenderDistance(pose.RenderDistance);
+        }
     }
 
     /// <summary>
@@ -769,6 +779,7 @@ public sealed partial class WorldView3DControl
             pose.Pitch,
             -MathF.PI * 0.5f + 0.01f,
             MathF.PI * 0.5f - 0.01f);
+        _memoryDistanceAdaptationEnabled = false;
         _renderDistance = pose.RenderDistance;
         _camera.FarPlane = _renderDistance * 2f + MathF.Abs(_camera.Position.Z) + 2f * _cellSize;
     }
@@ -844,6 +855,9 @@ public sealed partial class WorldView3DControl
             ["backBufferFormat"] = GpuSwapChainSurface12.BackBufferFormat.ToString(),
             ["sampleCount"] = surface.SampleCount,
             ["projectionMode"] = _projectionMode.ToString(),
+            ["requestedRenderDistanceCells"] = _fullDetailMemoryPolicy.RequestedCells,
+            ["effectiveRenderDistanceCells"] = _renderDistance / _cellSize,
+            ["adaptiveRenderDistance"] = _memoryDistanceAdaptationEnabled,
             ["liveDeltaSeconds"] = FiniteOrNull(_lastDeltaSeconds),
             ["liveWindClockSeconds"] = FiniteOrNull(_windClockSeconds),
             ["liveWaterAnimationSeconds"] = _showWater && _water is not null
