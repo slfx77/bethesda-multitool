@@ -40,5 +40,7 @@ internal sealed class NpcRenderSettings
     public float? AnimationTime { get; init; }
     /// <summary>Explicit elapsed update deltas for the selected authored neutral-idle graph; null retains static capture.</summary>
     public float[]? AnimationSteps { get; init; }
+    /// <summary>Writes the initial pose and every ordered update as a PNG sequence instead of one final still.</summary>
+    public bool AnimationFrames { get; init; }
     public CameraConfig Camera { get; init; } = new();
 }

@@ -39,7 +39,14 @@ internal static class NpcNativeCapturePolicy
     internal static void ValidateAnimationStepsOptions(NpcRenderSettings settings)
     {
         ArgumentNullException.ThrowIfNull(settings);
-        if (settings.AnimationSteps is not { } steps) { return; }
+        if (settings.AnimationSteps is not { } steps)
+        {
+            if (settings.AnimationFrames)
+            {
+                throw new ArgumentException(CliText.Get("Cli_AnimationFramesStepsRequired"));
+            }
+            return;
+        }
         if (steps.Length == 0 || steps.Any(static delta => !float.IsFinite(delta) || delta < 0))
         {
             throw new ArgumentException(CliText.Get("Cli_AnimationStepsInvalid"));

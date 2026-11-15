@@ -2687,6 +2687,12 @@ Creature type: {3}</value></data>
   <data name="Cli_HavokSample" xml:space="preserve"><value>Explicit HKX sample: source={0}, seconds={1:R}</value></data>
   <data name="Cli_HavokPortraitUnavailable" xml:space="preserve"><value>The selected HKX sample has no qualified visible portrait bounds; the requested portrait was not replaced with a full-body capture.</value></data>
   <data name="Cli_RenderNpcCommand_Create_animationStepsOption_Help" xml:space="preserve"><value>Repeat for each elapsed update delta in seconds to replay the selected original Skyrim neutral composition before capture. Requires --gpu; keeps actor inputs frozen and stops before any unqualified event. No implicit frame rate or full AI simulation.</value></data>
+  <data name="Cli_RenderNpcCommand_Create_animationFramesOption_Help" xml:space="preserve"><value>Save the initial pose and each --animation-step as numbered PNG frames with timeline.csv; requires an empty per-actor output directory.</value></data>
+  <data name="Cli_AnimationFramesStepsRequired" xml:space="preserve"><value>--animation-frames requires at least one explicit --animation-step.</value></data>
+  <data name="Cli_AnimationFramesOutputExists" xml:space="preserve"><value>Animation output already exists: {0}. Choose a new output directory.</value></data>
+  <data name="Cli_AnimationFramesInvalidFrame" xml:space="preserve"><value>The animation capture returned an unexpected frame index, size or pixel buffer.</value></data>
+  <data name="Cli_AnimationFramesIncomplete" xml:space="preserve"><value>The animation capture ended before all requested frames were written.</value></data>
+  <data name="Cli_AnimationFramesComplete" xml:space="preserve"><value>OK: 0x{0:X8} {1} -&gt; {2} ({3} frames)</value></data>
   <data name="Cli_AnimationStepsInvalid" xml:space="preserve"><value>--animation-step requires at least one finite nonnegative elapsed update delta.</value></data>
   <data name="Cli_AnimationStepsConflictingSample" xml:space="preserve"><value>--animation-step cannot be combined with --havok-animation, --havok-skeleton or --animation-time.</value></data>
   <data name="Cli_AnimationStepsOptionsUnsupported" xml:space="preserve"><value>Authored neutral-idle replay requires --gpu and a complete actor without --cpu, --head-only, --bind-pose or --anim.</value></data>

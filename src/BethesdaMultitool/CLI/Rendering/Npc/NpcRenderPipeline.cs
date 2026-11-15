@@ -111,8 +111,7 @@ internal static class NpcRenderPipeline
         {
             NpcNativeCapturePolicy.Validate(settings);
 #if WINDOWS_GUI
-            RenderNativeActors(settings, resolver, texturesBsaPaths, generation, cancellationToken, selectedSources);
-            return 0;
+            return RenderNativeActors(settings, resolver, texturesBsaPaths, generation, cancellationToken, selectedSources);
 #else
             throw new PlatformNotSupportedException(
                 "Native actor capture requires the Windows application and Direct3D 12.");
@@ -243,7 +242,8 @@ internal static class NpcRenderPipeline
     /// <param name="generation">The selected NPC's concrete inventory, prepared once before opening graphics.</param>
     /// <param name="cancellationToken">The existing command cancellation signal.</param>
     /// <param name="selectedSources">Original setting records retained with the prepared appearance source.</param>
-    private static void RenderNativeActors(NpcRenderSettings settings, NpcAppearanceResolver resolver,
+    /// <returns>Sequence commands fail when no complete sequence was written or an actor failed; still captures retain their existing batch policy.</returns>
+    private static int RenderNativeActors(NpcRenderSettings settings, NpcAppearanceResolver resolver,
         string[] texturePaths, ActorInventoryGeneration? generation, CancellationToken cancellationToken,
         LoadOrderSelectionView? selectedSources)
     {
@@ -261,7 +261,7 @@ internal static class NpcRenderPipeline
                 AnsiConsole.MarkupLine("[red]Error:[/] None of the specified NPCs or creatures found in ESM");
                 AnsiConsole.MarkupLine("  Filters: {0}", string.Join(", ", settings.NpcFilters));
             }
-            return;
+            return settings.AnimationFrames ? 1 : 0;
         }
 
         var options = NpcCompositionOptions.From(settings);
@@ -275,9 +275,19 @@ internal static class NpcRenderPipeline
             {
                 if (appearances is { Count: > 0 })
                 {
-                    RenderCapturedNpcs(appearances, settings,
-                        npc => capture.Capture(npc.NpcFormId, options, settings.PreviewPlayerLevel, generation),
-                        () => capture.CanContinue, ref rendered, ref skipped, ref failed, cancellationToken);
+                    if (settings.AnimationFrames)
+                    {
+                        RenderCapturedNpcSequences(appearances, settings,
+                            (npc, onFrame) => capture.CaptureSequence(npc.NpcFormId, options, onFrame,
+                                settings.PreviewPlayerLevel, generation),
+                            () => capture.CanContinue, ref rendered, ref skipped, ref failed, cancellationToken);
+                    }
+                    else
+                    {
+                        RenderCapturedNpcs(appearances, settings,
+                            npc => capture.Capture(npc.NpcFormId, options, settings.PreviewPlayerLevel, generation),
+                            () => capture.CanContinue, ref rendered, ref skipped, ref failed, cancellationToken);
+                    }
                 }
                 if (creatures is { Count: > 0 })
                 {
@@ -293,8 +303,97 @@ internal static class NpcRenderPipeline
                 "\nRendered: [green]{0}[/]  Skipped: [yellow]{1}[/]  Failed: [red]{2}[/]",
                 rendered, skipped, failed);
         }
+        return settings.AnimationFrames && (rendered == 0 || failed != 0) ? 1 : 0;
     }
 #endif
+
+    /// <summary>Streams ordered actor frames to separate directories, retaining completed frames after cancellation or failure.</summary>
+    /// <param name="appearances">Actors in source order.</param>
+    /// <param name="settings">Explicit deltas, image size and output directory.</param>
+    /// <param name="capture">Emits the initial frame and each update after GPU retirement; false means no geometry.</param>
+    /// <param name="canContinue">Whether another actor may safely reuse the native owner.</param>
+    /// <param name="rendered">Number of complete actor sequences.</param>
+    /// <param name="skipped">Number of actors with no geometry.</param>
+    /// <param name="failed">Number of incomplete or failed actor sequences.</param>
+    /// <param name="cancellationToken">Stops before capture or another output write.</param>
+    internal static void RenderCapturedNpcSequences(IReadOnlyList<NpcAppearance> appearances, NpcRenderSettings settings,
+        Func<NpcAppearance, Action<int, SpriteResult>, bool> capture, Func<bool> canContinue,
+        ref int rendered, ref int skipped, ref int failed, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(appearances);
+        ArgumentNullException.ThrowIfNull(settings);
+        ArgumentNullException.ThrowIfNull(capture);
+        ArgumentNullException.ThrowIfNull(canContinue);
+        NpcNativeCapturePolicy.ValidateAnimationStepsOptions(settings);
+        var steps = settings.AnimationSteps ?? throw new ArgumentException(CliText.Get("Cli_AnimationFramesStepsRequired"));
+        foreach (var npc in appearances)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            try
+            {
+                if (SaveNpcSequence(npc, settings, steps, capture, cancellationToken)) { rendered++; }
+                else { skipped++; }
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception exception)
+            {
+                failed++;
+                AnsiConsole.MarkupLine("[red]FAIL:[/] 0x{0:X8} {1}: {2}", npc.NpcFormId,
+                    npc.EditorId ?? "?", Markup.Escape(exception.Message));
+                if (!canContinue()) { throw; }
+            }
+        }
+    }
+
+    /// <summary>Writes one sequence and an invariant elapsed-time table without retaining prior frame buffers or overwriting files.</summary>
+    private static bool SaveNpcSequence(NpcAppearance npc, NpcRenderSettings settings, float[] steps,
+        Func<NpcAppearance, Action<int, SpriteResult>, bool> capture, CancellationToken cancellationToken)
+    {
+        var name = NpcTextureHelpers.BuildNpcRenderName(npc);
+        var directory = Path.Combine(settings.OutputDir, $"{name}-{npc.NpcFormId:X8}-animation");
+        if (File.Exists(directory) || Directory.Exists(directory) && Directory.EnumerateFileSystemEntries(directory).Any())
+        {
+            throw new IOException(CliText.Format("Cli_AnimationFramesOutputExists", directory));
+        }
+        Directory.CreateDirectory(directory);
+        using var timeline = new StreamWriter(new FileStream(Path.Combine(directory, "timeline.csv"),
+            FileMode.CreateNew, FileAccess.Write, FileShare.Read));
+        timeline.WriteLine("Frame,ElapsedSeconds,DeltaSeconds");
+        var count = 0;
+        double elapsed = 0;
+        var hasGeometry = capture(npc, (index, frame) =>
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (index != count || index > steps.Length || frame.Width != settings.SpriteSize ||
+                frame.Height != settings.SpriteSize || frame.Width <= 0 ||
+                frame.Pixels.LongLength != (long)frame.Width * frame.Height * 4)
+            {
+                throw new InvalidDataException(CliText.Get("Cli_AnimationFramesInvalidFrame"));
+            }
+            var delta = index == 0 ? 0 : steps[index - 1];
+            var path = Path.Combine(directory, $"frame{index:D6}.png");
+            using (var output = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            {
+                PngWriter.WriteRgba(frame.Pixels, frame.Width, frame.Height, output);
+            }
+            elapsed += delta;
+            timeline.WriteLine(string.Create(CultureInfo.InvariantCulture, $"{index},{elapsed:R},{delta:R}"));
+            timeline.Flush();
+            count++;
+        });
+        cancellationToken.ThrowIfCancellationRequested();
+        if (!hasGeometry && count == 0) { return false; }
+        if (!hasGeometry || count != steps.Length + 1)
+        {
+            throw new InvalidDataException(CliText.Get("Cli_AnimationFramesIncomplete"));
+        }
+        AnsiConsole.MarkupLine(CliText.Format("Cli_AnimationFramesComplete", npc.NpcFormId,
+            Markup.Escape(npc.FullName ?? npc.EditorId ?? "?"), Markup.Escape(directory), count));
+        return true;
+    }
 
     /// <summary>Preserves per-actor source and output failures while refusing reuse after an unretired native operation.</summary>
     /// <param name="appearances">Selected actors in output order.</param>

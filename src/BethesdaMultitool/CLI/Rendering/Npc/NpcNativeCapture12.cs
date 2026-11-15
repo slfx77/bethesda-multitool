@@ -58,6 +58,7 @@ internal sealed class NpcNativeCapture12 : IDisposable
     private bool _running;
     private bool _unfencedSubmission;
     private bool _nativeUseUnproven;
+    private bool _sequenceActive;
     private bool _retirementProven;
     private bool _disposed;
 
@@ -69,7 +70,7 @@ internal sealed class NpcNativeCapture12 : IDisposable
     }
 
     /// <summary>True only while native uses are retired and a source or output error can leave this batch reusable.</summary>
-    internal bool CanContinue => !_disposed && !_unfencedSubmission && !_nativeUseUnproven;
+    internal bool CanContinue => !_disposed && !_unfencedSubmission && !_nativeUseUnproven && !_sequenceActive;
 
     /// <summary>Retries only the stopped capture owned by this calling thread; other owners remain untouched.</summary>
     internal static void RetryRetirementOnCurrentThread()
@@ -376,6 +377,70 @@ internal sealed class NpcNativeCapture12 : IDisposable
         return CaptureScene(scene, token);
     }
 
+    /// <summary>Streams the initial neutral pose and one frame for each ordered update through one native session.</summary>
+    /// <remarks>
+    /// The initial camera and bounds remain fixed. Texture settlement never advances source clocks. Each callback
+    /// receives detached pixels after GPU retirement; a later refusal preserves earlier delivered frames.
+    /// </remarks>
+    /// <param name="formId">Actor identity in the retained source view.</param>
+    /// <param name="options">The same source-qualified composition options used by ordinary actor capture.</param>
+    /// <param name="onFrame">Synchronous consumer of frame zero, then each ordered update's owned RGBA result.</param>
+    /// <param name="previewPlayerLevel">Explicit preview level shared with appearance resolution.</param>
+    /// <param name="generation">The once-generated concrete inventory from the retained plugin source.</param>
+    /// <returns>True after all frames are delivered, or false when composition produces no drawable geometry.</returns>
+    /// <exception cref="NotSupportedException">The source has no qualified neutral playback or an update reaches its exclusive event boundary.</exception>
+    /// <exception cref="ArgumentException">The ordered update history is absent, empty, too long or contains an invalid delta.</exception>
+    /// <exception cref="TimeoutException">Requested textures do not settle within thirty seconds for a frame.</exception>
+    internal bool CaptureSequence(uint formId, NpcCompositionOptions options, Action<int, SpriteResult> onFrame,
+        ushort? previewPlayerLevel = null, ActorInventoryGeneration? generation = null)
+    {
+        VerifyAccess();
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        ArgumentNullException.ThrowIfNull(onFrame);
+        if (!CanContinue)
+        {
+            throw new InvalidOperationException("The previous native actor operation has not established safe reuse.");
+        }
+        if (_animationSteps is not { Length: > 0 and <= 100_000 } steps ||
+            steps.Any(static delta => !float.IsFinite(delta) || delta < 0))
+        {
+            throw new ArgumentException(CliText.Get("Cli_AnimationStepsInvalid"));
+        }
+        var source = _source ?? throw new InvalidOperationException("Actor sources are unavailable.");
+        using var preparation = CancellationTokenSource.CreateLinkedTokenSource(_commandCancellationToken);
+        preparation.CancelAfter(TimeSpan.FromMinutes(2));
+        var token = preparation.Token;
+        var scene = source.BuildViewerScene(formId, options, previewPlayerLevel, generation, token);
+        if (scene is null)
+        {
+            return false;
+        }
+        SetCaptureScene(scene, token);
+        var session = _session!;
+        var bounds = session.PrepareNeutralPoseCaptureBounds(Array.Empty<float>(), token);
+        var cameraFrame = CreateCaptureCamera(scene, bounds, requirePortrait: false);
+        _sequenceActive = true;
+        try
+        {
+            for (var frameIndex = 0; frameIndex <= steps.Length; frameIndex++)
+            {
+                token.ThrowIfCancellationRequested();
+                if (frameIndex > 0)
+                {
+                    session.AdvanceNeutralPoseCapture(steps[frameIndex - 1], token);
+                }
+                onFrame(frameIndex, CaptureSettledFrame(scene, bounds, cameraFrame, null, null, default, token));
+                token.ThrowIfCancellationRequested();
+            }
+            LogAnimationHistory(scene, session);
+            return true;
+        }
+        finally
+        {
+            _sequenceActive = false;
+        }
+    }
+
     /// <summary>Composes a complete creature with the requested authored pose and weapon options.</summary>
     internal SpriteResult? CaptureCreature(uint formId, CreatureCompositionOptions options)
     {
@@ -401,6 +466,28 @@ internal sealed class NpcNativeCapture12 : IDisposable
     private SpriteResult CaptureScene(BethesdaViewerScene scene, ActorSpeechScenePreparation? speech,
         ActorSpeechPlayback? playback, TimeSpan speechPosition, CancellationToken token)
     {
+        SetCaptureScene(scene, token);
+        var session = _session!;
+        // Replay the caller's update history once; texture-settlement frames retain the resulting paused pose.
+        var captureBounds = _animationSteps is { } steps
+            ? session.PrepareNeutralPoseCaptureBounds(steps, _commandCancellationToken)
+            : session.PrepareCaptureBounds(_animationTime, includeKeyframePoseBounds: _modelAnimationSample,
+                materialTimeSeconds: _materialTime);
+        var cameraFrame = CreateCaptureCamera(scene, captureBounds, speech is not null);
+        if (speech is not null)
+        {
+            session.AttachSpeechPlayback(scene, playback!, speech.Bindings, () => speechPosition, speech.HeadTarget);
+        }
+        var result = CaptureSettledFrame(scene, captureBounds, cameraFrame, speech, playback, speechPosition, token);
+        LogAnimationHistory(scene, session);
+        return result;
+    }
+
+    /// <summary>Installs one complete scene and establishes the existing capture alpha contract.</summary>
+    /// <param name="scene">Source-owned geometry retained throughout native use.</param>
+    /// <param name="token">Cancellation observed before and after scene replacement.</param>
+    private void SetCaptureScene(BethesdaViewerScene scene, CancellationToken token)
+    {
         VerifyAccess();
         ObjectDisposedException.ThrowIf(_disposed, this);
         if (!CanContinue)
@@ -409,8 +496,6 @@ internal sealed class NpcNativeCapture12 : IDisposable
         }
         var session = _session ?? throw new InvalidOperationException("Native actor renderer is unavailable.");
         var target = _target ?? throw new InvalidOperationException("Native actor target is unavailable.");
-        var graphics = _independentGraphics ?? _lease?.Context ??
-            throw new InvalidOperationException("Native actor graphics are unavailable.");
         token.ThrowIfCancellationRequested();
         // Source composition failures above have not changed native ownership. From scene replacement
         // until the final fence succeeds, an exception must prevent another actor from reusing it.
@@ -423,17 +508,25 @@ internal sealed class NpcNativeCapture12 : IDisposable
         if (!_straightAlphaCapture)
         {
             if (_modelThumbnail)
+            {
                 throw new NotSupportedException(session.StraightAlphaCaptureUnsupportedReason ??
                     "The active display transform cannot produce a transparent model tile.");
+            }
             Core.Diagnostics.Logger.Instance.Warn(
                 "Native actor capture retains legacy alpha: {0}. Transparent-edge normalization is not qualified; disk persistence is disabled.",
                 session.StraightAlphaCaptureUnsupportedReason ?? "adaptive or bloom display operator");
         }
-        // Replay the caller's update history once; texture-settlement frames retain the resulting paused pose.
-        var captureBounds = _animationSteps is { } steps
-            ? session.PrepareNeutralPoseCaptureBounds(steps, _commandCancellationToken)
-            : session.PrepareCaptureBounds(_animationTime, includeKeyframePoseBounds: _modelAnimationSample,
-                materialTimeSeconds: _materialTime);
+    }
+
+    /// <summary>Frames the existing actor presentation once from its initial capture bounds.</summary>
+    /// <param name="scene">Prepared actor or model whose purpose controls camera framing.</param>
+    /// <param name="captureBounds">Complete geometry bounds for the selected pose.</param>
+    /// <param name="requirePortrait">Whether speech requires a qualified portrait instead of a full-body frame.</param>
+    /// <returns>The fixed native camera frame used by every settlement attempt.</returns>
+    private BethesdaSceneViewerCameraFrame CreateCaptureCamera(BethesdaViewerScene scene,
+        BethesdaViewerBounds? captureBounds, bool requirePortrait)
+    {
+        var session = _session!;
         var camera = new BethesdaSceneViewerCamera();
         if (_portrait && captureBounds is { IsFinite: true } sceneBounds && session.TryGetActorPortraitBounds(out var portraitBounds))
         {
@@ -441,7 +534,7 @@ internal sealed class NpcNativeCapture12 : IDisposable
         }
         else
         {
-            if (speech is not null)
+            if (requirePortrait)
             {
                 throw new InvalidOperationException("The requested speech portrait has no qualified initial region; no full-body fallback was captured.");
             }
@@ -452,13 +545,31 @@ internal sealed class NpcNativeCapture12 : IDisposable
             }
             camera.Frame(captureBounds, scene.Game, scene.Purpose);
         }
-        var cameraFrame = _modelThumbnail
+        return _modelThumbnail
             ? BethesdaSceneViewerCamera.CreateModelThumbnailFrame(captureBounds)
             : camera.GetFrame(1f);
-        if (speech is not null)
-        {
-            session.AttachSpeechPlayback(scene, playback!, speech.Bindings, () => speechPosition, speech.HeadTarget);
-        }
+    }
+
+    /// <summary>Captures the current paused pose, retrying texture settlement without advancing animation.</summary>
+    /// <param name="scene">The exact scene installed in the retained session.</param>
+    /// <param name="captureBounds">Fixed framing bounds copied into the result metadata.</param>
+    /// <param name="cameraFrame">The camera retained across sequence frames and settlement retries.</param>
+    /// <param name="speech">Optional speech preparation requiring an exact submitted pose.</param>
+    /// <param name="playback">The speech playback bound to that preparation.</param>
+    /// <param name="speechPosition">Exact audio position required by a speech capture.</param>
+    /// <param name="token">Cancellation observed during settlement and after retirement.</param>
+    /// <returns>Detached RGBA pixels only after the submitted frame has retired.</returns>
+    private SpriteResult CaptureSettledFrame(BethesdaViewerScene scene, BethesdaViewerBounds? captureBounds,
+        BethesdaSceneViewerCameraFrame cameraFrame, ActorSpeechScenePreparation? speech,
+        ActorSpeechPlayback? playback, TimeSpan speechPosition, CancellationToken token)
+    {
+        VerifyAccess();
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        var session = _session ?? throw new InvalidOperationException("Native actor renderer is unavailable.");
+        var target = _target ?? throw new InvalidOperationException("Native actor target is unavailable.");
+        var graphics = _independentGraphics ?? _lease?.Context ??
+            throw new InvalidOperationException("Native actor graphics are unavailable.");
+        _nativeUseUnproven = true;
         var settlementStarted = Stopwatch.GetTimestamp();
         while (true)
         {
@@ -515,20 +626,6 @@ internal sealed class NpcNativeCapture12 : IDisposable
                 {
                     (pixels[offset], pixels[offset + 2]) = (pixels[offset + 2], pixels[offset]);
                 }
-                if (_animationSteps is { } history)
-                {
-                    var pose = scene.InitialHavokPose ?? throw new InvalidOperationException(
-                        CliText.Get("Cli_AnimationStepsPoseUnavailable"));
-                    AnsiConsole.MarkupLine(CliText.Format("Cli_AnimationStepsSample",
-                        Markup.Escape(pose.SourceDigest),
-                        Markup.Escape(string.Join(",", history.Select(static delta => delta.ToString("R", CultureInfo.InvariantCulture)))),
-                        session.NeutralPosePlaybackElapsedSeconds.ToString("R", CultureInfo.InvariantCulture),
-                        session.NeutralPosePlaybackEndExclusive.ToString("R", CultureInfo.InvariantCulture)));
-                    AnsiConsole.MarkupLine(CliText.Format("Cli_AnimationStepsSelection",
-                        Markup.Escape(string.Join("; ", pose.NeutralPoseSelectionTrace))));
-                    AnsiConsole.MarkupLine(CliText.Format("Cli_AnimationStepsExclusions",
-                        Markup.Escape(string.Join("; ", pose.NeutralPoseExclusions))));
-                }
                 var size = captureBounds?.Size ?? default;
                 return new SpriteResult
                 {
@@ -543,6 +640,28 @@ internal sealed class NpcNativeCapture12 : IDisposable
             // Independent texture workers can progress without advancing the actor's playback clock.
             token.WaitHandle.WaitOne(10);
         }
+    }
+
+    /// <summary>Reports the once-consumed ordered history after a still capture or complete frame sequence.</summary>
+    /// <param name="scene">The original source identity and qualification trace.</param>
+    /// <param name="session">The session retaining the final accepted elapsed clock.</param>
+    private void LogAnimationHistory(BethesdaViewerScene scene, BethesdaViewerRenderSession12 session)
+    {
+        if (_animationSteps is not { } history)
+        {
+            return;
+        }
+        var pose = scene.InitialHavokPose ?? throw new InvalidOperationException(
+            CliText.Get("Cli_AnimationStepsPoseUnavailable"));
+        AnsiConsole.MarkupLine(CliText.Format("Cli_AnimationStepsSample",
+            Markup.Escape(pose.SourceDigest),
+            Markup.Escape(string.Join(",", history.Select(static delta => delta.ToString("R", CultureInfo.InvariantCulture)))),
+            session.NeutralPosePlaybackElapsedSeconds.ToString("R", CultureInfo.InvariantCulture),
+            session.NeutralPosePlaybackEndExclusive.ToString("R", CultureInfo.InvariantCulture)));
+        AnsiConsole.MarkupLine(CliText.Format("Cli_AnimationStepsSelection",
+            Markup.Escape(string.Join("; ", pose.NeutralPoseSelectionTrace))));
+        AnsiConsole.MarkupLine(CliText.Format("Cli_AnimationStepsExclusions",
+            Markup.Escape(string.Join("; ", pose.NeutralPoseExclusions))));
     }
 
     /// <summary>Rejects a missing or faulted native scene before publishing any image.</summary>
@@ -568,6 +687,10 @@ internal sealed class NpcNativeCapture12 : IDisposable
     public void Dispose()
     {
         VerifyAccess();
+        if (_sequenceActive)
+        {
+            throw new InvalidOperationException("A native actor sequence cannot be disposed by its frame callback.");
+        }
         _disposed = true;
         if (!_retirementProven)
         {

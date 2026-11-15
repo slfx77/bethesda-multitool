@@ -184,6 +184,10 @@ public static class RenderNpcCommand
             Arity = ArgumentArity.OneOrMore,
             AllowMultipleArgumentsPerToken = false
         };
+        var animationFramesOption = new Option<bool>("--animation-frames")
+        {
+            Description = CliText.Get("Cli_RenderNpcCommand_Create_animationFramesOption_Help")
+        };
         animationStepsOption.Validators.Add(result =>
         {
             float[]? steps;
@@ -256,6 +260,7 @@ public static class RenderNpcCommand
         command.Options.Add(havokSkeletonOption);
         command.Options.Add(animationTimeOption);
         command.Options.Add(animationStepsOption);
+        command.Options.Add(animationFramesOption);
         command.Options.Add(isoOption);
         command.Options.Add(elevationOption);
         command.Options.Add(sideOption);
@@ -317,7 +322,8 @@ public static class RenderNpcCommand
             var compareRaceTextureFgts = parseResult.GetValue(compareRaceTextureFgtsOption);
             if (parseResult.GetValue(glbOption))
             {
-                if (parseResult.GetResult(animationStepsOption) is { Implicit: false })
+                if (parseResult.GetResult(animationStepsOption) is { Implicit: false } ||
+                    parseResult.GetValue(animationFramesOption))
                 {
                     throw new ArgumentException(CliText.Get("Cli_AnimationStepsExportUnsupported"));
                 }
@@ -458,6 +464,7 @@ public static class RenderNpcCommand
                 AnimationTime = parseResult.GetValue(animationTimeOption),
                 AnimationSteps = parseResult.GetResult(animationStepsOption) is { Implicit: false }
                     ? parseResult.GetValue(animationStepsOption) : null,
+                AnimationFrames = parseResult.GetValue(animationFramesOption),
                 Camera = new CameraConfig
                 {
                     Isometric = isIso,

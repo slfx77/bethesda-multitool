@@ -439,6 +439,30 @@ internal sealed class BethesdaViewerRenderSession12 : IBethesdaSceneViewerRender
         return bounds;
     }
 
+    /// <summary>Applies one ordered source update to a paused capture without recreating its evaluator.</summary>
+    /// <remarks>
+    /// The existing source playback commits only complete updates. Refusal and cancellation propagate to the
+    /// capture caller; subsequent zero-delta settlement draws cannot consume the update a second time.
+    /// </remarks>
+    /// <param name="deltaSeconds">One finite nonnegative Float32 update from the caller's ordered history.</param>
+    /// <param name="cancellationToken">Cancels source sampling and composition before its transactional commit.</param>
+    /// <exception cref="InvalidOperationException">The current session has no complete paused neutral capture.</exception>
+    /// <exception cref="NotSupportedException">The update reaches an unqualified source event or clock state.</exception>
+    internal void AdvanceNeutralPoseCapture(float deltaSeconds, CancellationToken cancellationToken = default)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (_state != BethesdaSceneViewerRenderState.Ready || _animationPlaying || _speech is not null ||
+            _selectedNeutralClip is null || _animatedPose is not { } animated ||
+            !ReferenceEquals(animated.Clip, _selectedNeutralClip))
+        {
+            throw new InvalidOperationException("An ordered update requires the current paused neutral capture.");
+        }
+        // ReplaySourceHistory validates this one update, then advances the existing playback transactionally.
+        // It does not reset its clocks; Advance also checks the accumulated exclusive event boundary.
+        animated.ReplaySourceHistory([deltaSeconds], cancellationToken);
+        _animationClockSeconds = (float)animated.NeutralPosePlaybackElapsedSeconds;
+    }
+
     public void SelectAnimationClip(int clipIndex)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
