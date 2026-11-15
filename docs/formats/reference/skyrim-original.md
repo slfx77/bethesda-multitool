@@ -37,11 +37,18 @@ another reference file (the table in CLAUDE.md lists them).
   pinned Lydia 000A2C8E, Addvar 00013255). ⚠ The skeleton and EVERY head, body, armor and weapon NIF must be
   20.2.0.7/12 little-endian with ONE BS version, the skeleton's: 83 (the original release) or, since `e622d4cfb`, 100
   (Special Edition); a part or companion of the other version is REFUSED (SkyrimActorSource.Require). A Special
-  Edition actor is also REFUSED when a model needs the blend between its `_0` and `_1` files, when an armature's
-  alternate textures name a texture set, or when ammunition would be attached (NpcExportSceneBuilder,
-  NpcCompositionExportAdapter). A Special Edition actor goes through the same composition code; nothing below is
-  established for SkyrimSE.exe, and only Lydia was looked at, as a still thumbnail. READ: the head IS the baked
-  FaceGen NIF
+  Edition actor is also REFUSED when an armature's alternate textures name a texture set, when ammunition would be
+  attached, or when its sheathed weapon is not a rigid one-hand sword or dagger (NpcExportSceneBuilder,
+  NpcCompositionExportAdapter, OriginalSkyrimWeaponAttachment). ⚠ Its weight blend is NOT the original release's
+  below (`3b8321270`; SkyrimSeBodyMorph; read from SkyrimSE.exe, shader semantics doc section 11): w = float32(weight
+  x 0.01f), t = float32(1 - w), p = float32(float32(p t) + float32(q float32(1 - t))), children paired by ORDINAL,
+  each partition map walked in stored order READING both files' buffers and writing a copy, so a vertex two maps
+  share takes its LAST pair's blend and is never blended again; admitted only for paired static BSTriShape parts
+  with equal, nonzero partition counts and equal vertex layouts (dynamic geometry or another layout is REFUSED).
+  Otherwise a Special Edition actor goes through the same composition code; nothing below is established for
+  SkyrimSE.exe. Looked at: Lydia, as a still thumbnail; Addvar (five weight-blended models, his outfit, baked head
+  and sheathed dagger) only in a headless test, no picture (SkyrimSeActorSourceRetailTests). READ: the head IS the
+  baked FaceGen NIF
   `meshes\actors\character\facegendata\facegeom\<plugin>\<FormID>.nif` (no EGM/EGT, no HDPT base mesh re-emitted; it
   keeps its own slot 6 tint and slot 3 detail, d^2 + 2 d tint (1 - d), times (detail + (1/255, 0, 1/255)) x 3.984375
   after TESV's p800c07, and never takes QNAM); skin = NPC WNAM, else RACE WNAM; skeleton = the RACE ANAM for the sex; an
@@ -107,9 +114,11 @@ another reference file (the table in CLAUDE.md lists them).
   skeleton classes since `d21bbaf52`, the 25 behavior, project and character classes it knows since `300edcd5b`, each
   at its own 64-bit offsets; a class it does not know keeps only its identity). ⚠ Reading a 64-bit file's structure
   does not make it a pose source: OriginalSkyrimInitialPosePreparation REFUSES a 64-bit project, character file or
-  pose file, with ONE exception since `e622d4cfb`: the Special Edition sword-and-shield start (right hand type 1,
-  left hand 10, not the character's private rig), where EVERY file it reads must be one of 16 named files with its
-  exact SHA-256 (SkyrimSeInitialPoseQualification; an edited or other 64-bit file is REFUSED). That exception is a
+  pose file, with TWO Special Edition exceptions, never for the character's private rig: since `e622d4cfb` the
+  sword-and-shield start (right hand type 1, left hand 10), and since `3b8321270` the dagger without a shield (right
+  hand 2, left hand 0) under the male project meshes/actors/character/defaultmale.hkx only (the female project
+  stays REFUSED). EVERY file they read must be one of 16 named files with its exact SHA-256
+  (SkyrimSeInitialPoseQualification; an edited or other 64-bit file is REFUSED). Each exception is a
   STATIC generator pose: it records a playback issue, and timed transitions and events stay unsupported. The start
   pose rules and the raw modifier offsets were read from the 32-bit TESV.exe. The reader REFUSES any other version
   or layout, external imports or exports, and a known class with another signature; layouts checked against
