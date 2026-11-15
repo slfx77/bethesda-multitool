@@ -157,6 +157,7 @@ public sealed class ReferenceDecodedMeshDiskCache12Tests
         // no exact value, so a later bump does not break it.
         // v108: Starfield layer stacks follow the game reads: white paint, UV channel Two, new refusal texts
         // (SF-LAYERS part-b2).
+        // v109: Starfield VegetationStandard2Layer stacks draw standing still, the wind note first (SF-PLANTS-STILL).
         Assert.True(ReferenceDecodedMeshDiskCache12.DecoderVersion >= 107);
         Assert.Null(loaded.Fallout4Lighting);
         Assert.Null(loaded.StarfieldLayers);
@@ -1128,6 +1129,7 @@ public sealed class ReferenceDecodedMeshDiskCache12Tests
     [InlineData(105)] // No Starfield layer-stack record or refusal, the policy stream on stack candidates (SF-LAYERS B).
     [InlineData(106)] // Fallout 4 near-only mesh LOD pieces dropped and the box-copy rule applied (FO4-MESHLOD).
     [InlineData(107)] // Refusals the game reads otherwise; no channel-Two byte (SF-LAYERS part-b2).
+    [InlineData(108)] // Plants held back at shader-model: and no wind note (SF-PLANTS-STILL).
     public void TryLoad_PredecessorEntryReturnsMissAndDeletesFile(int staleDecoderVersion)
     {
         using var tempDir = new TempDirectory();

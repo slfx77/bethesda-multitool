@@ -875,10 +875,19 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
                 }
 
                 if (prepared.Warning is { } warning)
+                {
                     RuntimeLocalization.SetText(AssetPreviewStatusText, "AssetPreview_ModelIncomplete", node.Name, warning);
+                }
                 else
-                    RuntimeLocalization.SetText(AssetPreviewStatusText, "AssetPreview_MeshFormat", node.Name,
+                {
+                    // A Starfield plant drawn with its layers stands still, and the line says so in three fixed words
+                    // (owner, November 13); the scene's notes stay in the log (owner, October 14).
+                    var stillPlant = global::BethesdaMultitool.Core.Formats.Nif.Materials.StarfieldBlenderParameterMap
+                        .HasStillPlant(scene.MeshParts.Select(static part => part.Submesh));
+                    RuntimeLocalization.SetText(AssetPreviewStatusText,
+                        stillPlant ? "AssetPreview_MeshFormatNoWind" : "AssetPreview_MeshFormat", node.Name,
                         scene.Nodes.Count);
+                }
             });
     }
 

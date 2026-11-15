@@ -798,6 +798,14 @@ public sealed partial class NifConverterTab : NifFileConverterBase
             if (result.Info != null)
             {
                 NifViewerInfoText.Text = NifConverterViewModel.FormatModelInfo(result.Info);
+                // A Starfield plant drawn with its layers stands still: one more line says so (owner, November 13).
+                if (result.Scene is { } infoScene &&
+                    global::BethesdaMultitool.Core.Formats.Nif.Materials.StarfieldBlenderParameterMap.HasStillPlant(
+                        infoScene.MeshParts.Select(static part => part.Submesh)))
+                {
+                    NifViewerInfoText.Text += "\n" + Strings.Get("Viewer_StarfieldNoWind");
+                }
+
                 NifViewerBlockTypesText.Text = NifConverterViewModel.FormatBlockTypes(result.Info);
             }
 

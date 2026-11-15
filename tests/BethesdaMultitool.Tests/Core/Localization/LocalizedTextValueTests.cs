@@ -92,6 +92,29 @@ public sealed class LocalizedTextValueTests
     }
 
     /// <summary>
+    ///     SF-PLANTS-STILL: the Assets preview line and the Model Tools line that say a Starfield plant is drawn without
+    ///     wind are authored, without an em or en dash, name the wind, and format with the arguments their callers pass
+    ///     (the preview line the file name and the node count, the Model Tools line none), so a placeholder beyond them
+    ///     throws here. ⛔ Control: the notes count the owner moved to the log stays out of the catalog.
+    /// </summary>
+    /// <param name="key">The resource key.</param>
+    /// <param name="arguments">How many format arguments the caller passes.</param>
+    [Theory]
+    [InlineData("AssetPreview_MeshFormatNoWind", 2)]
+    [InlineData("Viewer_StarfieldNoWind", 0)]
+    public void StillPlantCaptionsAreAuthoredAndFormat(string key, int arguments)
+    {
+        Assert.True(EnglishResources.All.TryGetValue(key, out var text), key);
+        Assert.False(string.IsNullOrWhiteSpace(text), key);
+        Assert.DoesNotContain((char)0x2014, text);
+        Assert.DoesNotContain((char)0x2013, text);
+        Assert.Contains("wind", text, StringComparison.OrdinalIgnoreCase);
+        var values = Enumerable.Range(1, arguments).Select(static value => (object)("arg" + value)).ToArray();
+        Assert.False(string.IsNullOrWhiteSpace(string.Format(CultureInfo.InvariantCulture, text, values)), key);
+        Assert.False(EnglishResources.All.ContainsKey("AssetPreview_MeshFormatNotes"));
+    }
+
+    /// <summary>
     ///     The two Open in Map Viewer buttons are captioned through RuntimeLocalization.Uid, whose binder (Shared's
     ///     LocalizationController.BindUid) binds every key under the prefix and resolves help text only as
     ///     "AutomationProperties.HelpText": a "[using:...]AutomationProperties.HelpText" key there would throw when the pane

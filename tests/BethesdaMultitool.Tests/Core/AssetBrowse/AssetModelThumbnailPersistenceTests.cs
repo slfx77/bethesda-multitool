@@ -138,10 +138,11 @@ public sealed class AssetModelThumbnailPersistenceTests : IDisposable
     [Fact]
     public void StarfieldTilesAloneTakeTheLayerStackMarker()
     {
-        // The owner answers were read in Starfield.exe (part-b2), plants held back; the changed answer string alone
-        // moves every Starfield identity, so the marker stays v2.
+        // The owner answers were read in Starfield.exe (part-b2), plants drawn standing still (SF-PLANTS-STILL); the
+        // changed answer string alone moves every Starfield identity, so the marker stays v2.
         // SF-FAMILY-GATE: v2, the viewer routes now draw the stack; v1 tiles were drawn by the generic program.
-        const string expected = "starfield-layer-stack/v2;8.1a=root;8.4=default01;8.6=core;8.8=inherit;8.9=white;8.10=draw";
+        const string expected =
+            "starfield-layer-stack/v2;8.1a=root;8.4=default01;8.6=core+veg2;8.8=inherit;8.9=white;8.10=draw";
         var starfield = GameIdentity(BethesdaGame.Starfield);
         var fallout3 = GameIdentity(BethesdaGame.Fallout3);
         Assert.Equal("starfield-layer-stack/v2", AssetModelThumbnailPersistence.StarfieldLayerStackTileRule);
@@ -150,7 +151,9 @@ public sealed class AssetModelThumbnailPersistenceTests : IDisposable
         // Near miss (part-b2): the provisional answers would serve the tiles drawn before the reads.
         Assert.Equal(-1, starfield.AsSpan().IndexOf("8.4=refuse"u8));
         Assert.Equal(-1, starfield.AsSpan().IndexOf("8.9=keep"u8));
-        Assert.Equal(89, expected.Length);
+        // Near miss (SF-PLANTS-STILL): the held-back answer would serve the tiles drawn with plants on the base layer.
+        Assert.Equal(-1, starfield.AsSpan().IndexOf("8.6=core;"u8));
+        Assert.Equal(94, expected.Length);
         Assert.Equal(expected, AssetModelThumbnailPersistence.StarfieldLayerStackTileRule + ";" +
             StarfieldBlenderParameterMap.OwnerAnswerRevision);
 
@@ -175,7 +178,7 @@ public sealed class AssetModelThumbnailPersistenceTests : IDisposable
         Assert.Equal(-1, fallout4.AsSpan().IndexOf("starfield-layer-stack/"u8));
         Assert.Equal(-1, fallout4.AsSpan().IndexOf(Encoding.UTF8.GetBytes(StarfieldBlenderParameterMap.OwnerAnswerRevision)));
 
-        // The marker is written once: one length byte (89 < 128) plus its 89 bytes.
+        // The marker is written once: one length byte (94 < 128) plus its 94 bytes.
         Assert.Equal(fallout3.Length + 1 + expected.Length, starfield.Length);
         Assert.DoesNotContain("bmt-nif-tile/v5", Encoding.UTF8.GetString(starfield), StringComparison.Ordinal);
     }
