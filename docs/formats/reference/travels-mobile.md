@@ -101,7 +101,10 @@ marker, shape and view-raster sources are refused rather than silently omitted.
   every map, and Dawnstar's hub is equal. Stormhold's class seeded as Dawnstar's (id x 8,000) gives Dawnstar's
   grid on 32 maps (on 3, 12, 21 and 30 its special cell holds 8, not 32) and, on all 36, the next two draws the
   written rules make after Dawnstar's walls (Dawnstar's own generator goes on to its objects, so its dump holds
-  no such pair). Stormhold's hub is from the written rules only. The record of that run: the JARs
+  no such pair). Stormhold's hub is from the written rules; on 2026-11-15 the 14 captured views of the camp gave 0
+  differing pixels against a picture drawn over the same written grid (section "Stormhold and Dawnstar: the game's
+  screen"), so its rock along the cells those views read is the game's (Inferred: a view tells only rock from not
+  rock); the rest of the hub is not compared. The record of the generator run: the JARs
   test_dawnstar_176x208_eng.jar (SHA-256 10ea99d687e7c1a7a2cbed7552b73302ce248b94f66665db7b9703c08a978cd7) and
   "The Elder Scrolls (2003)(Vir2L Studios)(v1.0.10).jar" (SHA-256
   d9a813196a5116b99ce54278efe392b1aee977973bc42aa756426447828fc26b); geomin.dat 222 bytes, SHA-256
@@ -112,13 +115,46 @@ marker, shape and view-raster sources are refused rather than silently omitted.
 - The games' room loop has no bound. The port stops at 100,000 attempts and refuses the map. It also refuses a map
   on a draw where the game's own generator fails (a room origin drawn from the minimum int). A refused map keeps
   its plain footprint and its inspection says why. No retail map is refused (21 to 63 attempts).
-- Not generated: monsters, chests, dropped items, gates, the people as markers, the first-person screen. The floor
+- Not generated: monsters, chests, dropped items, the people as markers. A gate is no cell value: Dawnstar's view
+  makes one up two cells past a town edge (section "Stormhold and Dawnstar: the game's screen"). The floor
   plan is the grid right after the generator; in play the games set and clear only object bits on a dungeon's grid
   (monster 2, bag 4, chest 16), never rock or the special cell (read in Dawnstar's code; in Stormhold's, inferred
   from the listed writers; neither compared with a running game). The hub's people cells are the ones a new
   session starts with.
 - Explore > Maps and `classic map export` draw the floor plans as the layout's `travels.interior` layer (`9e0f9b439`),
   one pixel a cell: rock dark, open floor light, value 8 teal, value 32 amber.
+
+## Stormhold and Dawnstar: the game's screen
+
+`classic screen export <JAR|its folder> --world-entry travels/dungeon/<n> --cell x,y --facing n|e|s|w -o <dir>`
+(`d71b0ee46`) writes the view area of the game's screen, 176 x 156 (x 0 to 175, y 0 to 155), and a report beside it:
+`<stem>_<x>_<y>_<f>_screen.png` and `.txt`, new files only (an existing output is refused; `classic map export` for
+these games overwrites).
+
+- Pictures: Stormhold reads `floor3.png` (36 x 210) and `newwallsnok.png` (144 x 176) loose from the JAR or folder.
+  Dawnstar reads `floor3.png` (36 x 210), `floorIce.png` (36 x 180), `wallsr.png` and `wallsi.png` (231 x 176) and
+  `gate.png` (90 x 138) from `imgfiles.lmp`'s members, never a loose copy. A missing picture or another size is
+  refused. ⚠ The two floor3.png are different files of the same name and size.
+- ⚠ Dawnstar picks its art by the VIEWER's map: map 1 (the town) draws every wall in brick (`wallsr.png`) over
+  `floor3.png`, any other map in ice (`wallsi.png`) over `floorIce.png`, the rock of the other map seen past an edge
+  included. Stormhold always draws `newwallsnok.png` over its `floor3.png`.
+- Ten 18-pixel columns, each the nearest rock (Dawnstar: or gate) of its own fixed list of cells, one piece per
+  column. ⚠ Dawnstar's 36-pixel front tiles alternate halves column by column, carried across the middle.
+  ⚠ Stormhold's left side walls are its right side strips drawn mirrored.
+- ⚠ Past a map edge Dawnstar's view CONTINUES into the neighbor, and an empty cell two cells past a town edge shows
+  the gate picture; Stormhold's view CLAMPS to the neighbor's border row or column at every distance and has no gate.
+- Not drawn: objects, monsters and people in view, the status bars, the message box, hit pictures, text, the facing
+  letter and the in-game map, and the player states Blind and Troll Thirst / Vampirism. The report names each, with
+  its rectangle where known, so that a comparison with a capture can mask it.
+- Written from a specification of the games' code (clean room). The written rules were compared with the running
+  games: on 2026-11-15 both ran under an emulator, and at 41 positions (Dawnstar 20: the town and map 2, the gate and
+  the view through it included; Stormhold 21: the camp and map 2) a picture drawn by an independent implementation of
+  the same rules (a script written from the specification, not this code) equals the captured frame in every pixel
+  outside the game's overlays (the small map, the facing letter, the status bars, a message box) (Measured).
+  `TravelsViewRetailTests.RetailViews_EqualTheCapturedFrames` (opt-in, `RUN_BUCKET_B=1`) compares the app's own
+  picture with the digests of those frames. It passed on the build of `d71b0ee46` (the integrator's run of
+  2026-11-15), so the app's own picture equals the running games at those 41 positions, outside the overlays
+  (Measured). Not compared: other maps, Dawnstar's side gates, anything the picture leaves out.
 
 ## Oblivion mobile: classic map info and classic map export
 
