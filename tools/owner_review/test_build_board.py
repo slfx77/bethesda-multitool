@@ -956,9 +956,10 @@ def webm(width, height, audio_first=False, unknown_segment=False, cluster_first=
                     element(b"\xba", height.to_bytes(2, "big")))
     entries = element(b"\xae", element(b"\xd7", b"\x01") + video)
     if audio_first:
-        # An audio track first: its own numbers (here a 0xB0 byte inside the sampling frequency) are no frame size.
-        entries = element(b"\xae", element(b"\xd7", b"\x02") + element(b"\xe1", element(b"\xb5", b"\xb0\x82\x01\x00"))) \
-            + entries
+        # An audio track first. A height element directly in that track (outside any video element) is no frame
+        # size: taken, it would pair with the video's width. Neither is the 0xB0 byte inside its sampling frequency.
+        entries = element(b"\xae", element(b"\xd7", b"\x02") + element(b"\xba", (999).to_bytes(2, "big")) +
+                          element(b"\xe1", element(b"\xb5", b"\xb0\x82\x01\x00"))) + entries
     body = element(b"\xec", b"\x00" * 9) + element(b"\x16\x54\xae\x6b", entries)
     if cluster_first:
         body = element(b"\x1f\x43\xb6\x75", b"\x00" * 4) + body

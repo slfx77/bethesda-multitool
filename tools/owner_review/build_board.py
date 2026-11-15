@@ -1383,9 +1383,9 @@ def webm_size(path: Path) -> tuple[int, int] | None:
 def video_size(path: Path) -> tuple[int, int] | None:
     """A clip's frame size. An MP4 or QuickTime file: the first track header (moov/trak/tkhd) with a width and
     height. A WebM or Matroska file: its first video track (webm_size)."""
-    measured = webm_size(path)
-    if measured is not None:
-        return measured
+    with open(path, "rb") as stream:
+        if stream.read(4) == b"\x1a\x45\xdf\xa3":
+            return webm_size(path)  # an EBML file is never read as MP4 boxes
     with open(path, "rb") as stream:
         end_of_file = os.fstat(stream.fileno()).st_size
 
