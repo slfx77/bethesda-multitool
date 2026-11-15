@@ -1,0 +1,285 @@
+{
+  "date": "2026-11-15",
+  "status": "QUALIFIED_BOUNDED_SSE_PLAYBACK_AND_NATIVE_CAPTURE; GENERAL_CONTINUATION_FIDELITY_AND_M6_OPEN",
+  "scope": "Fresh, frozen exact-source SSE neutral playback strictly before the first authored trigger. Nine frozen paths: five production, three test and one existing format document. This review adds no interpreter, source admission, event exemption or general runtime-fidelity claim.",
+  "baseHead": "069f29f5570440392603782b74734838234c8801",
+  "inputsReceipt": {
+    "path": "TestOutput/sse-idle-continuation-20261114/inputs-r2.json",
+    "sha256": "4632a0ffc7652688436bf0a0fa5796b6a6d3a0ee8b521bb4ed8bc4c6d3c1d61c",
+    "initialAttempt": "TestOutput/sse-idle-continuation-20261114/inputs.json"
+  },
+  "inputs": {
+    "src/BethesdaMultitool/Core/Formats/Havok/OriginalSkyrimInitialPosePreparation.cs": "56748e6c9116cb6c8349eccee9cc61e599960a2cd33351ceffac6e52d723a57e",
+    "src/BethesdaMultitool/Core/Formats/Havok/OriginalSkyrimLoopingClipClock.cs": "6c2386bade9d2b4e998dcf93a2958bad1e53172e389562da1614ac9bfe12e220",
+    "src/BethesdaMultitool/Core/Formats/Havok/OriginalSkyrimNeutralStateQualification.cs": "5de7e787f10c0c0f941688083c3d8ffee4da65dac09f81a1d2b85d3555a5e860",
+    "src/BethesdaMultitool/Core/Formats/Havok/OriginalSkyrimPoseDefinition.cs": "58f06fe346e41a278cf8c83c514583ccadc2e68e5bf8a3109f94efa527f8a6ca",
+    "src/BethesdaMultitool/Core/Formats/Havok/OriginalSkyrimPosePlayback.cs": "f6e3dab6c07e63b6429196d1780d7586bd4165b5b9edf9c219bc1e318572e8ed",
+    "tests/BethesdaMultitool.Tests/Core/Formats/Havok/SkyrimClipClockProfileTests.cs": "421502aacec1ef8693d6d32935d4ea5aaea91082ac04e92695095fb2365fe9ba",
+    "tests/BethesdaMultitool.Tests/Core/Formats/Havok/SkyrimSeInitialPoseRetailTests.cs": "0094d1d01ccbea752006802d65cdf69d14c0ea0b1acb1bd5fd502a58f2cd6731",
+    "tests/BethesdaMultitool.Tests/Core/Formats/Nif/Rendering/Npc/SkyrimSeActorSourceRetailTests.cs": "3851dddbf3d2e1c3cb557526bcf619ed775f083f6d14333e95d21b4e49927b0c",
+    "docs/formats/skyrim-tesv-shader-semantics-20261012.md": "e8270392bde551c386b99477de381f1193c531a6a13f652328f1e62e3607e5ad"
+  },
+  "baseInputs": {
+    "src/BethesdaMultitool/Core/Formats/Havok/OriginalSkyrimInitialPosePreparation.cs": "71e57c362b8676fb8a7e4d62c2834f3414c95385819360bf87411ab4958493de",
+    "src/BethesdaMultitool/Core/Formats/Havok/OriginalSkyrimLoopingClipClock.cs": "d9ba6ca6c543c2f825e4a31f31f7d38a47ccee5a54fa082a7fd3db7ced4e019a",
+    "src/BethesdaMultitool/Core/Formats/Havok/OriginalSkyrimNeutralStateQualification.cs": "655a585a78c56b1182180de3eff43985309b8c1cc8a3c0c5f56af5dcd39b228c",
+    "src/BethesdaMultitool/Core/Formats/Havok/OriginalSkyrimPoseDefinition.cs": "7cededef3444db86a0928006e45a725716e38f73a0a28faa5c730c693c4f83ea",
+    "src/BethesdaMultitool/Core/Formats/Havok/OriginalSkyrimPosePlayback.cs": "35945325efbd01605a888beb6b148439d4781909e3f2ae0ff706feb09a3092b1",
+    "tests/BethesdaMultitool.Tests/Core/Formats/Havok/SkyrimClipClockProfileTests.cs": null,
+    "tests/BethesdaMultitool.Tests/Core/Formats/Havok/SkyrimSeInitialPoseRetailTests.cs": "9021b795c6aef53daa0dcee61a735af8e9c08bc08d4ac06c9884879ec43e29d0",
+    "tests/BethesdaMultitool.Tests/Core/Formats/Nif/Rendering/Npc/SkyrimSeActorSourceRetailTests.cs": "98bbada7faa627f0783f4e0e42388b110299bf89d58aeb667a70a5829f44f1f4",
+    "docs/formats/skyrim-tesv-shader-semantics-20261012.md": "aa648723f63284c677df1a2efb3cbefb246e0e2ff1a1a86e3b93aec4ce5fc97c"
+  },
+  "callableReview": [
+    {
+      "paths": [
+        "src/BethesdaMultitool/Core/Formats/Havok/OriginalSkyrimLoopingClipClock.cs"
+      ],
+      "members": [
+        "OriginalSkyrimLoopingClipClock constructor",
+        "GetLength",
+        "PreviewAdvance",
+        "Advance",
+        "Reset",
+        "SkyrimClipClockProfile"
+      ],
+      "finding": "Explicit SSE profile retains separate Float32 subtraction/addition/division rounding, strict greater-than endpoint comparison and fresh zero-counter/maxCycles-two one-wrap-or-clamp behavior. The rounded quotient is rejected at or above 2^31 before any publication. Unit-speed multiplication and the sole one-wrap integer product reduce exactly to their identity operations. The original Skyrim default and its extended-intermediate expressions remain unchanged. Invalid input, intermediate/sample overflow and cycle-range refusal leave LocalTime unchanged.",
+      "cost": "O(1) work and state per clock/update; one profile scalar per owned clock. Preview does not mutate or allocate a history. No native handle, source lease, shared cache or persistence."
+    },
+    {
+      "paths": [
+        "src/BethesdaMultitool/Core/Formats/Havok/OriginalSkyrimInitialPosePreparation.cs"
+      ],
+      "members": [
+        "OriginalSkyrimInitialPosePreparation constructor",
+        "Clip",
+        "QualifyClipPlayback",
+        "Evaluate"
+      ],
+      "finding": "Remove only the blanket SSE static-only issue. The existing exact sixteen-source/context gate, selected-field checks and other playback issues remain. SSE now reaches ordinary annotation/trigger qualification and selects its clock profile. Its original relative-end PickNewIdle trigger produces finite leaf and aggregate boundaries at 7.133333206176758f; the LE-only frozen-request exemption cannot match SSE hashes. Complete preparation still publishes a definition only with no issues and a positive horizon.",
+      "cost": "The profile choice is O(1) per leaf. Newly reached SSE qualification traverses annotation/trigger data and hashes animation bytes: O(A+T+B) for A annotation-track checks, T trigger records and B hashed source bytes; existing graph-hash memoization is reused. No new parser, resource owner or persistent cache. Existing bounded source/generator traversal and cancellation remain; prepared nodes/samplers retain owned source data after the acquisition scope retires."
+    },
+    {
+      "paths": [
+        "src/BethesdaMultitool/Core/Formats/Havok/OriginalSkyrimNeutralStateQualification.cs"
+      ],
+      "members": [
+        "QualifiedTransitionStates",
+        "MatchesSourceProof",
+        "MatchesFrozenIdleRequest"
+      ],
+      "finding": "Add exactly three original SSE graph hashes and sixteen selected machine/state pairs. Full source hashes, section two, exact machine address and selected state jointly admit the pre-event proof. The only selected startup IdleStop wildcard match targets current state thirteen with flags 0x0900; original AF5824 skips it because 0x0200 is absent. Special slots are disabled and selected listeners are empty. MatchesFrozenIdleRequest is unchanged and remains LE-only.",
+      "cost": "Fixed additional startup dictionary/set storage for three hash keys and sixteen tuples; expected O(1) lookup after the existing source-byte hash. No transition interpreter, condition execution, event queue or per-frame source acquisition."
+    },
+    {
+      "paths": [
+        "src/BethesdaMultitool/Core/Formats/Havok/OriginalSkyrimPoseDefinition.cs",
+        "src/BethesdaMultitool/Core/Formats/Havok/OriginalSkyrimPosePlayback.cs"
+      ],
+      "members": [
+        "ClipTiming",
+        "PresentationDuration",
+        "OriginalSkyrimPosePlayback constructor",
+        "Advance transaction"
+      ],
+      "finding": "Per-leaf profile is retained in immutable timing and passed to each independently owned playback clock. The display horizon uses that profile's interval and is capped by EndExclusive. Existing Advance previews all clocks, checks local and aggregate event limits, composes, checks cancellation, then commits; no mutation is introduced before that boundary. Each call remains one explicit update without modulo or implicit subdivision.",
+      "cost": "PresentationDuration is O(C) in clip count with no source I/O. Playback construction adds C owned clocks and an O(C) array before unchanged composition. Updates retain existing O(C+G+sampled-lanes) traversal, a C-time staging array, G-node sample array and composition outputs; profile dispatch is constant per clock. No cumulative history storage, new native resource or persistence."
+    },
+    {
+      "paths": [
+        "tests/BethesdaMultitool.Tests/Core/Formats/Havok/SkyrimClipClockProfileTests.cs"
+      ],
+      "members": [
+        "eight synthetic clock/profile cases",
+        "MixedDefinition",
+        "ClockSamplesNode.Evaluate"
+      ],
+      "finding": "Exercise default LE versus explicit SSE bit differences through real playback construction, mixed-profile presentation duration, exact endpoint/reset, one-wrap/two-cycle clamp, signed conversion threshold, overflow and preview nonmutation. Cancellation is raised during composition; retained sample/elapsed/revision and a retry's tenth-update bits discriminate an illicit clock commit. A second playback remains independent. Expected SSE bits are synthetic instruction arithmetic, not a runtime oracle.",
+      "cost": "Bounded constant-size fixtures with two clocks and one synthetic node; ten-update histories. Test-owned cancellation source is disposed, not retained by product code."
+    },
+    {
+      "paths": [
+        "tests/BethesdaMultitool.Tests/Core/Formats/Havok/SkyrimSeInitialPoseRetailTests.cs",
+        "tests/BethesdaMultitool.Tests/Core/Formats/Nif/Rendering/Npc/SkyrimSeActorSourceRetailTests.cs"
+      ],
+      "members": [
+        "OriginalSwordShieldProducesAnOwnedBoundedPreview",
+        "OriginalMaleDaggerWithoutShieldProducesAnOwnedBoundedPreview",
+        "AssertBoundedOwnedPlayback",
+        "existing Addvar full-actor case"
+      ],
+      "finding": "Nine existing opt-in pose rows now exercise owned playback after original archive disposal and caller-buffer clearing. They pin the finite first-event boundary, unchanged initial samples, 228 exact 1/32-second updates to 7.125s, boundary/overshoot refusal and rollback, plus independent playback. Full-actor integration preserves the initial unselected wrapper, explicitly selects a separate timed binding, advances it and checks refusal without elapsed mutation. One new unavailable-reason assertion needs the already-reported empty-string correction before this test can pass.",
+      "cost": "Nine bounded original-source preparations and 228 ordered compositions per pose row, plus independent controls; this is additional execution cost, not reused evidence. Original sources remain opt-in and are not copied into fixtures. No GPU, GUI or game execution."
+    },
+    {
+      "paths": [
+        "docs/formats/skyrim-tesv-shader-semantics-20261012.md"
+      ],
+      "members": [
+        "section 12 SSE pre-event neutral playback"
+      ],
+      "finding": "Separates retained original instruction/source-data evidence from execution acceptance. Preserves exclusions for reused controls, pending transitions, external AI, gameplay state and full runtime/appearance fidelity.",
+      "cost": "Documentation only; no runtime allocation or behavior."
+    }
+  ],
+  "contracts": {
+    "sourceAdmission": "Existing exact sixteen HKX sources and admitted sword/shield or male dagger/no-shield contexts remain; no filename-only acceptance.",
+    "finiteBoundary": "SSE EndExclusive and idle FirstEventTime are 7.133333206176758f. Equality and crossing are refused before state publication; no SSE PickNewIdle exemption.",
+    "ownership": "Definitions own retained immutable source/sample data; each playback owns its clocks. Archives, source readers and cancellation sources gain no new lifetime.",
+    "selection": "The scene's initial wrapper stays IsInitialPose=true and IsNeutralPosePlayback=false; CreateNeutralPosePlayback remains null until SelectNeutralPosePlayback creates a separate selected wrapper.",
+    "legacy": "Original Skyrim arithmetic defaults, LE source rows and its separately qualified frozen-event exemption are unchanged.",
+    "reviewDisposition": "Independent clock, selected-transition and integration reviews found no production blocker. The initial test-only null-versus-empty expectation is corrected; all 177 affected tests passed."
+  },
+  "sourceBasis": {
+    "executable": {
+      "path": "E:/SteamLibrary/steamapps/common/Skyrim Special Edition/SkyrimSE.exe",
+      "sha256": "846efccf0c1374d71f892907f46549560f2fcb0a75cb87a3eed438baa0f1402f"
+    },
+    "retained": "TestOutput/sse-idle-continuation-20261114/",
+    "witnesses": [
+      "clock-native-r1.txt through clock-native-r7.txt",
+      "activation-and-event-leaves.txt",
+      "state-update-false-leaf.json",
+      "selected-transition-fields.json",
+      "selected-machine-fields.json",
+      "clock-rounding-example.json"
+    ],
+    "meaning": "Static bounded original instructions and exact source fields, not observed runtime movement. Exclude r1's truncated activation pseudocode; r2 replaces that window. Do not infer uninspected AEA660 branches from refused pseudocode. The selected zero/one-trigger reset tail and default fresh constructor are separately retained.",
+    "upstreamLayout": "serde-hkx 3f53c0596dd916c964d7efe71fb514cc74430a51; native reads independently establish accessed event/destination/flag fields and stride."
+  },
+  "limits": [
+    "Only fresh unsynchronized mode-one, flags-zero, unit-speed, zero-start/no-enforced-duration clocks with frozen selected actor inputs.",
+    "No restored/supplied/reused control equivalence, queued transitions, altered synchronized variables, generic state interpreter, external handler or AI response.",
+    "No SSE delivery of PickNewIdle: preview stops before it. No source-substitution pose, timing subdivision, tolerance or source-gate relaxation.",
+    "Three direct native512 product captures pass: fresh Lydia/Addvar stills and Lydia after16ordered updates totaling0.5s. No persistent-thumbnail cache supplied these pixels. GUI interaction, original-game motion/pixel equivalence, animated-export and general actor fidelity remain open.",
+    "Earlier dated acceptance belongs to its original source snapshots. This new review does not relabel it as fresh validation."
+  ],
+  "validation": {
+    "portableFull": {
+      "status": "APPLICATION_COMPILE_PASSED; INITIAL_TEST_COMPILATION_CANCELED_FOR_KNOWN_ASSERTION_CORRECTION",
+      "log": "TestOutput/sse-idle-continuation-20261114/qualification/portable-full/build-msbuild.log",
+      "cancellation": "TestOutput/sse-idle-continuation-20261114/qualification/portable-full/cancellation.json",
+      "testOnlyRetry": {
+        "status": "PASS",
+        "seconds": 208.2559227,
+        "result": "TestOutput/sse-idle-continuation-20261114/qualification/test-only-full-r2/result.json",
+        "warnings": 8326,
+        "errors": 0
+      }
+    },
+    "focusedSynthetic": {
+      "status": "PASS_IN_FOCUSED_BATCH",
+      "newCases": 8
+    },
+    "originalPoseRetail": {
+      "status": "PASS_IN_FOCUSED_BATCH",
+      "extendedCases": 9
+    },
+    "fullActorRetail": {
+      "status": "PASS_IN_FOCUSED_BATCH",
+      "scope": "Existing Addvar full-actor test with explicit bounded playback selection"
+    },
+    "windows": {
+      "status": "PASS",
+      "profile": "Fast",
+      "seconds": 283.8873155,
+      "warnings": 3,
+      "errors": 0,
+      "warningIds": "Existing WIN2D0001",
+      "result": "TestOutput/sse-idle-continuation-20261114/qualification/windows-fast/result.json",
+      "copies": "Main and profiler DLL/PDB obj/bin pairs and main DLL/PDB profiler copies match; no MSB3026/AD0001/AD0002."
+    },
+    "diagnostics": {
+      "status": "NEW_NONBLOCKING_WARNINGS_RETAINED_FOR_M6; NO_SUPPRESSION",
+      "ownedProductionRetained": 30,
+      "ownedProductionNew": {
+        "count": 1,
+        "id": "RCS1238",
+        "path": "OriginalSkyrimLoopingClipClock.cs:103",
+        "disposition": "Nested wrap/clamp/profile conditional; reviewed arithmetic correct. Nonurgent style cleanup remains in M6."
+      },
+      "ownedTestNew": {
+        "count": 8,
+        "id": "xUnit1051",
+        "disposition": "Six new clock/playback-fixture calls and two full-actor playback calls omit runner cancellation tokens; synthetic canceled-composition test deliberately controls cancellation. Review token forwarding without changing that control in M6."
+      },
+      "copyChecks": "Four portable DLL/PDB groups match; MSB3026/AD0001/AD0002 absent; nine owned and six preserved files match inputs-r2."
+    },
+    "knownTestCorrection": {
+      "path": "tests/BethesdaMultitool.Tests/Core/Formats/Nif/Rendering/Npc/SkyrimSeActorSourceRetailTests.cs",
+      "finding": "Assert.Null(NeutralPosePlaybackUnavailableReason) conflicts with Preparation.Evaluate returning string.Join over an empty issue set, passed through unchanged. Use the actual empty-string contract; retain capability and boundary assertions.",
+      "status": "CORRECTED_TO_EMPTY_STRING_CONTRACT; PASSED"
+    },
+    "executionByReviewer": "None; source/retained-evidence review and this document only.",
+    "focusedTests": {
+      "status": "PASS",
+      "passed": 177,
+      "failed": 0,
+      "skipped": 0,
+      "seconds": 56.1564196,
+      "trx": "TestOutput/sse-idle-continuation-20261114/qualification/focused-tests/tests.trx",
+      "scope": "Seven affected classes, one RUN_BUCKET_B=1 process; source-specific original/SSE and legacy preservation, clocks, finite events, transactional cancellation, complete Addvar actor."
+    },
+    "nativeCaptures": [
+      {
+        "actor": "0x000A2C8E",
+        "result": "TestOutput/sse-idle-continuation-20261114/native-portraits/lydia/result.json",
+        "seconds": 28.2464139,
+        "png": "TestOutput/sse-idle-continuation-20261114/native-portraits/lydia/png/HousecarlWhiterun.png",
+        "sha256": "72e013bf4042e813bfc486922a7ba47779dc0e4a0a79afa1043d1838443e91dc",
+        "bytes": 280576,
+        "size": [
+          512,
+          512
+        ],
+        "origin": "direct-native-no-thumbnail-cache",
+        "adapter": "D3D12 hardware",
+        "visualReview": "Root inspected complete head/hair/clothing portrait; no missing assembly part or blank capture observed. Game-pixel equivalence remains open."
+      },
+      {
+        "actor": "0x00013255",
+        "result": "TestOutput/sse-idle-continuation-20261114/native-portraits/addvar/result.json",
+        "seconds": 27.5745756,
+        "png": "TestOutput/sse-idle-continuation-20261114/native-portraits/addvar/png/Addvar.png",
+        "sha256": "a053daad358dde292fd318f2cee91d16d73134db828b12a79290914f5b1a9a41",
+        "bytes": 302161,
+        "size": [
+          512,
+          512
+        ],
+        "origin": "direct-native-no-thumbnail-cache",
+        "adapter": "D3D12 hardware",
+        "visualReview": "Root inspected complete head/hair/clothing portrait; no missing assembly part or blank capture observed. Game-pixel equivalence remains open."
+      },
+      {
+        "actor": "0x000A2C8E",
+        "result": "TestOutput/sse-idle-continuation-20261114/native-portraits/lydia-neutral-half-second/result.json",
+        "seconds": 27.9181848,
+        "png": "TestOutput/sse-idle-continuation-20261114/native-portraits/lydia-neutral-half-second/png/HousecarlWhiterun.png",
+        "sha256": "319037a9b31864eb7f55678039adc96ff5503784134a7c9256bd8d9ee1593894",
+        "bytes": 282302,
+        "size": [
+          512,
+          512
+        ],
+        "origin": "direct-native-neutral-16-updates-no-thumbnail-cache",
+        "adapter": "D3D12 hardware",
+        "visualReview": "Root inspected complete head/hair/clothing portrait; no missing assembly part or blank capture observed. Game-pixel equivalence remains open."
+      }
+    ],
+    "neutralNativeSample": {
+      "status": "PASS_FINAL_POSE_IMAGE_ONLY",
+      "updates": 16,
+      "deltaSeconds": 0.03125,
+      "elapsedSeconds": 0.5,
+      "endExclusiveSeconds": 7.133333206176758,
+      "pixelDifferenceBounds": [
+        7,
+        87,
+        467,
+        512
+      ],
+      "limits": "One native output after ordered updates, not a motion video or original-game runtime comparison."
+    }
+  }
+}

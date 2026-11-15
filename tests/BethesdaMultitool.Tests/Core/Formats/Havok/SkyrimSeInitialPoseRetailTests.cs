@@ -10,8 +10,8 @@ using Xunit;
 
 namespace BethesdaMultitool.Tests.Core.Formats.Havok;
 
-/// <summary>Checks the original SSE female and opposite-gender authored sword-and-shield startup sources and owned static pose.</summary>
-/// <remarks>Reads installed originals, never inspection copies. This does not claim SSE runtime actor or timed-event parity.</remarks>
+/// <summary>Checks exact SSE actor sources, initial poses and owned preview strictly before the first unhandled trigger.</summary>
+/// <remarks>Reads installed originals, never inspection copies. This does not claim actual game movement or event-response parity.</remarks>
 [Trait("Category", BucketBTestGuard.Category)]
 [Collection(SequentialIntegrationGroup.Name)]
 public sealed class SkyrimSeInitialPoseRetailTests
@@ -35,7 +35,7 @@ public sealed class SkyrimSeInitialPoseRetailTests
     /// <summary>Requires explicit opt-in before resolving or opening original game archives.</summary>
     public SkyrimSeInitialPoseRetailTests() => BucketBTestGuard.SkipUnlessEnabled();
 
-    /// <summary>Traverses the authored graph, including its shield replacement and fresh weapon adjustment, without a bind-pose fallback.</summary>
+    /// <summary>Retains the authored shield and weapon layers, then advances owned sources only before the first trigger.</summary>
     /// <param name="male">The authored animation project, independently of the actor geometry sex.</param>
     /// <param name="adjustment">The complete admitted weapon-adjustment interval, including an interior point.</param>
     [Theory]
@@ -45,7 +45,7 @@ public sealed class SkyrimSeInitialPoseRetailTests
     [InlineData(true, 0f)]
     [InlineData(true, .25f)]
     [InlineData(true, 1f)]
-    public void OriginalSwordShieldProducesAnOwnedStaticPose(bool male, float adjustment)
+    public void OriginalSwordShieldProducesAnOwnedBoundedPreview(bool male, float adjustment)
     {
         var token = TestContext.Current.CancellationToken;
         var expected = male ? ExpectedMaleSources(adjustment) : ExpectedSources();
@@ -146,18 +146,16 @@ public sealed class SkyrimSeInitialPoseRetailTests
         Assert.Contains("BSIsActiveModifier", pose.ExcludedModifiers);
         Assert.Contains("BSLookAtModifier", pose.ExcludedModifiers);
         Assert.Contains("hkbFootIkControlsModifier", pose.ExcludedModifiers);
-        Assert.Null(pose.PreparedPlayback);
-        Assert.Contains("Skyrim Special Edition startup is qualified only as a static generator pose",
-            pose.PlaybackUnavailableReason, StringComparison.Ordinal);
+        AssertBoundedOwnedPlayback(pose, token);
     }
 
-    /// <summary>Uses the original unshielded male branch and retains an owned static pose after source retirement.</summary>
+    /// <summary>Uses the original unshielded male branch and retains bounded owned playback after source retirement.</summary>
     /// <param name="adjustment">Qualified weapon adjustment, including Addvar's independently derived value.</param>
     [Theory]
     [InlineData(0f)]
     [InlineData(.375f)]
     [InlineData(1f)]
-    public void OriginalMaleDaggerWithoutShieldProducesAnOwnedStaticPose(float adjustment)
+    public void OriginalMaleDaggerWithoutShieldProducesAnOwnedBoundedPreview(float adjustment)
     {
         var token = TestContext.Current.CancellationToken;
         var expected = ExpectedMaleSources(adjustment);
@@ -235,9 +233,54 @@ public sealed class SkyrimSeInitialPoseRetailTests
             pair.First.Translation != new Vector4(pair.Second.Translation, pair.Second.TranslationW) ||
             pair.First.Rotation != pair.Second.Rotation ||
             pair.First.Scale != new Vector4(pair.Second.Scale, pair.Second.ScaleW));
-        Assert.Null(pose.PreparedPlayback);
-        Assert.Contains("Skyrim Special Edition startup is qualified only as a static generator pose",
-            pose.PlaybackUnavailableReason, StringComparison.Ordinal);
+        AssertBoundedOwnedPlayback(pose, token);
+    }
+
+    /// <summary>Samples retained sources after archive disposal and refuses delivery of the first original idle trigger.</summary>
+    /// <param name="pose">The exact-source prepared actor after caller buffers were cleared.</param>
+    /// <param name="token">Cancels the opt-in source integration check.</param>
+    private static void AssertBoundedOwnedPlayback(OriginalSkyrimInitialPose pose, CancellationToken token)
+    {
+        // The original idle duration is 9.133333206176758f; PickNewIdle is authored two seconds before its end.
+        // This pins the finite boundary, not a claim that the application's behavior matches a running game.
+        const float firstTrigger = 7.133333206176758f;
+        Assert.True(pose.PreparedPlayback is not null, pose.PlaybackUnavailableReason);
+        var definition = Assert.IsType<OriginalSkyrimPoseDefinition>(pose.PreparedPlayback);
+        Assert.Equal(firstTrigger, definition.EndExclusive);
+        Assert.Equal(firstTrigger, definition.PresentationDuration);
+        Assert.All(definition.Clips, clip => Assert.Equal(SkyrimClipClockProfile.SkyrimSpecialEdition, clip.ClockProfile));
+        var playback = definition.CreatePlayback(token);
+        var independent = definition.CreatePlayback(token);
+        Assert.Equal(pose.Transforms.ToArray(), playback.CurrentSample.Transforms.ToArray());
+        Assert.Equal(pose.Floats.ToArray(), playback.CurrentSample.Floats.ToArray());
+        var independentInitial = independent.CurrentSample;
+
+        // Exact updates reach 7.125s without accumulating uncertainty in the boundary input.
+        for (var step = 0; step < 228; step++)
+        {
+            playback.Advance(.03125f, token);
+        }
+        Assert.Equal(7.125, playback.ElapsedSeconds);
+        Assert.Equal(228, playback.Revision);
+        var beforeTrigger = playback.CurrentSample;
+        Assert.Throws<NotSupportedException>(() => playback.Advance(firstTrigger - 7.125f, token));
+        Assert.Same(beforeTrigger, playback.CurrentSample);
+        Assert.Equal(7.125, playback.ElapsedSeconds);
+        Assert.Equal(228, playback.Revision);
+        Assert.Throws<NotSupportedException>(() => playback.Advance(.03125f, token));
+        Assert.Same(beforeTrigger, playback.CurrentSample);
+        Assert.Equal(7.125, playback.ElapsedSeconds);
+        Assert.Equal(228, playback.Revision);
+
+        Assert.Same(independentInitial, independent.CurrentSample);
+        Assert.Equal(0, independent.ElapsedSeconds);
+        Assert.Equal(0, independent.Revision);
+        independent.Advance(.5f, token);
+        Assert.Equal(.5, independent.ElapsedSeconds);
+        Assert.Equal(1, independent.Revision);
+        Assert.Same(beforeTrigger, playback.CurrentSample);
+        Assert.Equal(7.125, playback.ElapsedSeconds);
+        Assert.Equal(228, playback.Revision);
     }
 
     /// <summary>The exact female project does not inherit the separately qualified male dagger context.</summary>

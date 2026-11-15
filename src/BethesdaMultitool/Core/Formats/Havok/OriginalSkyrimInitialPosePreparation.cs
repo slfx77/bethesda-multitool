@@ -83,10 +83,6 @@ internal sealed class OriginalSkyrimInitialPosePreparation
         _rightHand = rightHand;
         _leftHand = leftHand;
         _privateCharacter = privateCharacter;
-        if (_sseSources)
-        {
-            _playbackIssues.Add("Skyrim Special Edition startup is qualified only as a static generator pose; timed transitions and events remain unsupported");
-        }
         _files.Add(project.ProjectPath, project.ProjectFile);
         _files.Add(project.CharacterPath, project.CharacterFile);
         _rig = Read(project.RigPath);
@@ -467,14 +463,15 @@ internal sealed class OriginalSkyrimInitialPosePreparation
         }
         var sampler = Havok2010SplineSampler.Create(animation, _token);
         var sample = sampler.Sample(sampleTime, _token);
-        var firstEventTime = userControlled || _sseSources ? float.PositiveInfinity : QualifyClipPlayback(graph, source, clip, animation);
+        var firstEventTime = userControlled ? float.PositiveInfinity : QualifyClipPlayback(graph, source, clip, animation);
         _playbackTrace.Add("clip:" + _project.ResolveAnimationPath(clip.AnimationName));
         if (binding.BlendHint == 0 && (sample.Transforms.Length != Skeleton.Bones.Length || !binding.TransformTrackToBoneIndices.IsEmpty))
         { throw new NotSupportedException("The normal startup clip must cover the complete authored skeleton in bone order."); }
         if (binding.BlendHint == 1 && (!sample.Floats.IsEmpty || !binding.FloatTrackToFloatSlotIndices.IsEmpty))
         { throw new NotSupportedException("Additive float tracks require their own qualified blend semantics."); }
         var clock = _clipTimings.Count;
-        _clipTimings.Add(new(animation.Duration, clip.CropStartAmountLocalTime, clip.CropEndAmountLocalTime, firstEventTime));
+        _clipTimings.Add(new(animation.Duration, clip.CropStartAmountLocalTime, clip.CropEndAmountLocalTime, firstEventTime,
+            _sseSources ? SkyrimClipClockProfile.SkyrimSpecialEdition : SkyrimClipClockProfile.OriginalSkyrim));
         return new(sample.Transforms, binding, sample.Floats, binding.BlendHint == 0 ? source : null,
             AddNode(new OriginalSkyrimPoseDefinition.ClipNode(sampler, clock)));
     }
@@ -652,6 +649,7 @@ internal sealed class OriginalSkyrimInitialPosePreparation
                 continue;
             }
             // TESV hkbClipTrigger::getTriggerTime D63690: relative end time, then clamp to source duration.
+            // The exact SSE idle leaf has zero crops and one relative-end trigger at -2; no SSE event exemption applies.
             var time = Math.Clamp(trigger.RelativeToEndOfClip ? animation.Duration + trigger.LocalTime : trigger.LocalTime,
                 0, animation.Duration);
             var elapsed = time - clip.CropStartAmountLocalTime;

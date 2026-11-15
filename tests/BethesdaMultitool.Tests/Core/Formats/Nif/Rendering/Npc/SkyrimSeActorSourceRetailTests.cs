@@ -309,8 +309,15 @@ public sealed class SkyrimSeActorSourceRetailTests
         Assert.Equal(99, pose.Skeleton.Bones.Length);
         Assert.False(pose.IsNeutralPosePlayback);
         Assert.Null(pose.CreateNeutralPosePlayback());
-        Assert.Contains("Skyrim Special Edition startup is qualified only as a static generator pose",
-            pose.NeutralPosePlaybackUnavailableReason, StringComparison.Ordinal);
+        Assert.Equal(string.Empty, pose.NeutralPosePlaybackUnavailableReason);
+        Assert.Equal(7.133333206176758f, pose.NeutralPosePlaybackEndExclusive);
+        Assert.Equal(7.133333206176758f, pose.NeutralPosePlaybackDuration);
+        var selectedPlayback = pose.SelectNeutralPosePlayback().CreateNeutralPosePlayback();
+        Assert.NotNull(selectedPlayback);
+        selectedPlayback.Advance(.5f);
+        Assert.Equal(.5f, selectedPlayback.ElapsedSeconds);
+        Assert.Throws<NotSupportedException>(() => selectedPlayback.Advance(7));
+        Assert.Equal(.5f, selectedPlayback.ElapsedSeconds);
         var restLocals = viewer.Nodes.Select(node => node.LocalTransform).ToArray();
         var posedLocals = (Matrix4x4[])restLocals.Clone();
         var visibility = new bool[viewer.Nodes.Count];

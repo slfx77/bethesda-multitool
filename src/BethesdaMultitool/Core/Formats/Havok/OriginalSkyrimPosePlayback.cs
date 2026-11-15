@@ -21,7 +21,8 @@ internal sealed class OriginalSkyrimPosePlayback
     {
         ArgumentNullException.ThrowIfNull(definition);
         _definition = definition;
-        _clocks = definition.Clips.Select(clip => new OriginalSkyrimLoopingClipClock(clip.Duration, clip.CropStart, clip.CropEnd)).ToArray();
+        _clocks = definition.Clips.Select(clip => new OriginalSkyrimLoopingClipClock(
+            clip.Duration, clip.CropStart, clip.CropEnd, clip.ClockProfile)).ToArray();
         CurrentSample = Compose(_clocks.Select(clock => clock.LocalTime).ToArray(), cancellationToken);
     }
 

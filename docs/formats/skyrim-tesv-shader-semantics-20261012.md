@@ -333,3 +333,59 @@ and general animation remain outside this admission. This read establishes
 neither GPU pixel agreement nor general export or rendering equivalence;
 implementation tests, actual actor preparation, and rendered acceptance are
 separate gates.
+
+## 12. SSE pre-event neutral playback (2026-11-15) [READ]
+
+This extends the exact image identity in section 11 only to fresh, unsynchronized
+neutral generator playback with frozen actor inputs. It does not model restored
+control counters, queued transitions, external AI responses or gameplay state.
+The existing 16-file source identity gate and selected sword/shield or male
+dagger/empty-hand contexts remain required.
+
+The original clock at `140BF61F0` rounds each scalar subtraction, addition,
+multiplication and division to Float32. For unit speed, cropped length is
+`float32(float32(duration - cropEnd) - cropStart)` and relative time is
+`float32(float32(localTime - cropStart) + delta)`. The exact endpoint is retained;
+a single update crossing one cycle wraps, while two or more cycles clamp with
+fresh counters zero and maximum cycles two. A quotient outside signed Int32 is
+not admitted. This differs from the existing TESV extended-intermediate clock;
+changing that older profile would be a regression.
+
+The clip constructor `140AE7560` clears control `+88` and runtime bytes `+104/+105`.
+Activation `140AE7B20` creates a fresh control through `140BF5CA0`, passing maximum
+cycles two; the latter zeros its counters. Mode-one dispatch at `140AEA1B0`
+reaches that control's future-time function, and `140AE8210` writes the returned
+time directly. Speed/start helpers `140AEA5C0/140AEA620` yield one/zero for the
+admitted authored fields. The reset tail's zero/one-trigger branch only returns;
+no reused-control counter reset is inferred.
+
+The three exact selected graphs contain 365 distinct own/wildcard transition
+records across the admitted contexts. Their special-event slots are disabled,
+selected listeners are empty, and no transition has a negative event ID,
+enabled interval or end-abut flag. Original state update `140AF2690`, listener
+walk `140AF3EF0`, event dispatch `140AF7A40/140AF7A90` and transition filtering
+`140AF56F0` bound this fresh preparation. The `IdleStop` startup notification is
+not omitted: its one matching selected wildcard targets the current state 13,
+with flags `0x0900`; `140AF5824` rejects it because self-transition bit `0x0200`
+is absent. The direct update helper `140AF8CC0` returns false. Pending or restored
+transition state and changed synchronized input variables remain outside scope.
+
+The original idle leaf emits `PickNewIdle` two seconds before its
+`9.133333206176758f` duration. SSE playback therefore stops strictly before
+`7.133333206176758f`. It does not use the separate TESV external-request exemption.
+All active leaves retain their own clocks, including cropped body-adjustment
+clips; no absolute-time modulo or implicit frame subdivision is introduced.
+Rejected or canceled updates leave every clock and the published sample unchanged.
+
+Original bytes and bounded assembly are retained in
+`TestOutput/sse-idle-continuation-20261114/clock-native-r1.txt` through `r7.txt`,
+`activation-and-event-leaves.txt` and `state-update-false-leaf.json`.
+`selected-transition-fields.json` and `selected-machine-fields.json` bind the
+selected records to actual graph hashes. Embedded record layout references are
+pinned to serde-hkx `3f53c0596dd916c964d7efe71fb514cc74430a51`; native instructions
+independently establish the accessed event, destination, flag and stride fields.
+The initial truncated activation pseudocode in r1 is excluded; r2's complete
+original assembly replaces it. These are static instruction and source-data
+findings, not observed game motion or pixel agreement. Compilation, owned-source
+playback tests, native captures and independent animated-output fidelity remain
+separate qualification gates.

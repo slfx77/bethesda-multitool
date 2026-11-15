@@ -18,7 +18,17 @@ internal static class OriginalSkyrimNeutralStateQualification
         ["e8fc804e5ab87ba83b3aafbeaca3b7b71b14be2718145333f177448839b2a269"] = [(272, 0), (5104, 14), (20528, 0), (21376, 0), (21376, 10)],
         ["f4e0e6b856ec66d8232a866723c7dc087040c0a27610437e918b62de20635449"] =
             [(272, 0), (3712, 0), (5104, 0), (7216, 0), (8624, 0), (9296, 1), (159920, 19), (168640, 19)],
-        ["8be23ddabb59ddda520ff10495d7aa6e3f3b6f26294d006ca8036b5c96d1a54d"] = [(288, 1), (608, 13), (2544, 0)]
+        ["8be23ddabb59ddda520ff10495d7aa6e3f3b6f26294d006ca8036b5c96d1a54d"] = [(288, 1), (608, 13), (2544, 0)],
+        // SSE original executable 846efccf: AF2690/AF56F0, exact selected records and fresh frozen inputs.
+        // All 365 own/wildcard records require nonnegative events, without interval/end-abut flags;
+        // special slots are disabled and listeners empty. The startup IdleStop same-state wildcard
+        // is rejected by AF5824 (flags 0x0900 lack ALLOW_SELF_TRANSITION 0x0200).
+        // This admits only pre-event playback: MatchesFrozenIdleRequest deliberately stays LE-only.
+        ["26f797b40b2f40242191876458e6c62dd76534ca827e85cc2bea35d3b47208d5"] =
+            [(416, 0), (6896, 14), (27808, 0), (28640, 0), (28640, 10)],
+        ["80537910f737cfee24e162765f4b279ea72b12dcbcf9eca10b8ca5dc63832472"] =
+            [(416, 0), (6192, 0), (8064, 0), (10640, 0), (12496, 0), (13360, 1), (208032, 19), (219200, 19)],
+        ["e431ca25c7f781494a24baa11b5177e1d9a32c1754324e0f6e2896a27c98d3a9"] = [(432, 1), (880, 13), (3552, 0)]
     };
 
     /// <summary>Recognizes the one source-proven external idle request while actor inputs and AI response stay frozen.</summary>
