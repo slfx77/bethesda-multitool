@@ -649,7 +649,7 @@ internal sealed class OriginalSkyrimInitialPosePreparation
                 continue;
             }
             // TESV hkbClipTrigger::getTriggerTime D63690: relative end time, then clamp to source duration.
-            // The exact SSE idle leaf has zero crops and one relative-end trigger at -2; no SSE event exemption applies.
+            // Exact qualified requests returned above; every remaining trigger retains its finite stop boundary.
             var time = Math.Clamp(trigger.RelativeToEndOfClip ? animation.Duration + trigger.LocalTime : trigger.LocalTime,
                 0, animation.Duration);
             var elapsed = time - clip.CropStartAmountLocalTime;

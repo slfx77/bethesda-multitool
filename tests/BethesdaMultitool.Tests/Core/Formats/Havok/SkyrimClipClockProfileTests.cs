@@ -14,12 +14,13 @@ public sealed class SkyrimClipClockProfileTests
     [Fact]
     public void PlaybackRetainsDifferentExecutableRoundingAndPresentationLengths()
     {
+        var token = TestContext.Current.CancellationToken;
         var definition = MixedDefinition(new ClockSamplesNode());
         Assert.Equal(0.16433335840702057f, definition.PresentationDuration);
-        var playback = definition.CreatePlayback();
+        var playback = definition.CreatePlayback(token);
         for (var step = 0; step < 10; step++)
         {
-            playback.Advance(0.01666666753590107f);
+            playback.Advance(0.01666666753590107f, token);
         }
         Assert.Equal(0x3e1e0989, BitConverter.SingleToInt32Bits(playback.CurrentSample.Floats[0]));
         Assert.Equal(0x3e1e0988, BitConverter.SingleToInt32Bits(playback.CurrentSample.Floats[1]));
@@ -81,17 +82,20 @@ public sealed class SkyrimClipClockProfileTests
     [Fact]
     public void CanceledCompositionKeepsIndependentProfileClocksAtTheirPreviousTimes()
     {
-        using var cancellation = new CancellationTokenSource();
+        var token = TestContext.Current.CancellationToken;
+        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(token);
         var definition = MixedDefinition(new ClockSamplesNode(cancellation));
-        var playback = definition.CreatePlayback();
-        var independent = definition.CreatePlayback();
+        var playback = definition.CreatePlayback(token);
+        var independent = definition.CreatePlayback(token);
         for (var step = 0; step < 9; step++)
         {
-            playback.Advance(0.01666666753590107f);
+            playback.Advance(0.01666666753590107f, token);
         }
         var previous = playback.CurrentSample;
         var elapsed = playback.ElapsedSeconds;
+        Assert.False(cancellation.IsCancellationRequested);
         Assert.Throws<OperationCanceledException>(() => playback.Advance(0.01666666753590107f, cancellation.Token));
+        Assert.True(cancellation.IsCancellationRequested);
         Assert.Same(previous, playback.CurrentSample);
         Assert.Equal(elapsed, playback.ElapsedSeconds);
         Assert.Equal(9, playback.Revision);
@@ -100,7 +104,7 @@ public sealed class SkyrimClipClockProfileTests
         Assert.Equal(0.15199999511241913f, independent.CurrentSample.Floats[1]);
 
         // Retry is the tenth committed update, not an eleventh update after a hidden clock mutation.
-        playback.Advance(0.01666666753590107f);
+        playback.Advance(0.01666666753590107f, token);
         Assert.Equal(10, playback.Revision);
         Assert.Equal(0x3e1e0989, BitConverter.SingleToInt32Bits(playback.CurrentSample.Floats[0]));
         Assert.Equal(0x3e1e0988, BitConverter.SingleToInt32Bits(playback.CurrentSample.Floats[1]));
@@ -116,7 +120,7 @@ public sealed class SkyrimClipClockProfileTests
                  ClockProfile: SkyrimClipClockProfile.SkyrimSpecialEdition)],
             0, float.PositiveInfinity, [], []);
 
-    /// <summary>Exposes staged clock samples and optionally cancels before the caller's commit boundary.</summary>
+    /// <summary>Exposes staged clock samples and cancels only an update carrying the designated injection token.</summary>
     /// <param name="CancelAfterSampling">Borrowed test-owned cancellation source; no resource ownership is transferred.</param>
     private sealed record ClockSamplesNode(CancellationTokenSource? CancelAfterSampling = null) : OriginalSkyrimPoseDefinition.Node
     {
@@ -125,9 +129,9 @@ public sealed class SkyrimClipClockProfileTests
             CancellationToken cancellationToken)
         {
             var sample = new Havok2010SplineSample([], [localTimes[0], localTimes[1]]);
-            if (cancellationToken.CanBeCanceled)
+            if (CancelAfterSampling is { } cancellation && cancellationToken == cancellation.Token)
             {
-                CancelAfterSampling?.Cancel();
+                cancellation.Cancel();
             }
             return sample;
         }

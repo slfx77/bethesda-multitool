@@ -100,9 +100,16 @@ internal sealed class OriginalSkyrimLoopingClipClock
                 throw new NotSupportedException("The Skyrim clip update exceeds the qualified source cycle-counter range.");
             }
             // Native maxCycles=2 with zero accumulated control counters: one wrap or clamp.
-            relativeTime = cycles >= 2 ? _length : _profile == SkyrimClipClockProfile.SkyrimSpecialEdition
-                ? relativeTime - _length
-                : (float)((double)relativeTime - _length);
+            if (cycles >= 2)
+            {
+                relativeTime = _length;
+            }
+            else
+            {
+                relativeTime = _profile == SkyrimClipClockProfile.SkyrimSpecialEdition
+                    ? relativeTime - _length
+                    : (float)((double)relativeTime - _length);
+            }
         }
 
         var sampleTime = _profile == SkyrimClipClockProfile.SkyrimSpecialEdition

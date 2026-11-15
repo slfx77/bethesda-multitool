@@ -1,0 +1,212 @@
+{
+  "date": "2026-11-15",
+  "status": "SCOPED_ACCEPTANCE_PASSED",
+  "scope": "Extend exact-source SSE neutral playback past its PickNewIdle request while actor inputs/AI response stay frozen; resolve nine previous warnings. No general engine, GUI, material or output fidelity claim.",
+  "baseHead": "f931f2441532cdbf99a19d3ec690d4fade7ff000",
+  "inputsReceipt": "TestOutput/sse-idle-continuation-20261114/inputs-continuation-r2.json",
+  "inputs": [
+    {
+      "path": "src/BethesdaMultitool/Core/Formats/Havok/OriginalSkyrimNeutralStateQualification.cs",
+      "sha256": "346d2eb4eab78ba151181da62780f4a1e57bb77f48247262db3d164be4c7b28d"
+    },
+    {
+      "path": "src/BethesdaMultitool/Core/Formats/Havok/OriginalSkyrimInitialPosePreparation.cs",
+      "sha256": "ada202e8ec87cf0e974d10d745a0650c5faa20f01e192589bb7b4eab142772b3"
+    },
+    {
+      "path": "src/BethesdaMultitool/Core/Formats/Havok/OriginalSkyrimLoopingClipClock.cs",
+      "sha256": "b26f89157790da4bef0470274c07caff18ec0e42c89f19f851856ee67b618190"
+    },
+    {
+      "path": "tests/BethesdaMultitool.Tests/Core/Formats/Havok/SkyrimClipClockProfileTests.cs",
+      "sha256": "f41d3e4dd0c8592d0ddd5006990d6393b06bcc6f9b76fce6bfcbed16f5cb794c"
+    },
+    {
+      "path": "docs/formats/skyrim-tesv-shader-semantics-20261012.md",
+      "sha256": "ed4c2470e541f79f2937d6d880000c840674d678401b0f93b6f130943f0a6cc9"
+    },
+    {
+      "path": "tests/BethesdaMultitool.Tests/Core/Formats/Havok/SkyrimSeInitialPoseRetailTests.cs",
+      "sha256": "fd4a943600a631a7eda5d60d377d42fca017b54bed7b410ab67786b5fc56eb4d"
+    },
+    {
+      "path": "tests/BethesdaMultitool.Tests/Core/Formats/Nif/Rendering/Npc/SkyrimSeActorSourceRetailTests.cs",
+      "sha256": "1e35932166a5c45ff714a0fefc179da63dd416e3cd481434225054b3864baab8"
+    },
+    {
+      "path": "tests/BethesdaMultitool.Tests/Core/Formats/Havok/SkyrimSeFrozenIdleQualificationTests.cs",
+      "sha256": "6c08bc0c2d7211fb1a2caff888e0a03710a09a66ac29584194e1024a80d18af1"
+    }
+  ],
+  "sourceBasis": {
+    "idle-trigger-source-witness.json": "a1d1e8b03902b957ef25730fe0b3adcce0c462c35f9d09201363cb27b3e7f192",
+    "pick-idle-handler-candidates.json": "7954daa0b705d6b0bb3a12e69afc9a91a6d1fbc7576bbdc3540ebc0a1566a7ab",
+    "pick-idle-handler-leaf-window.txt": "990baa3108c7665adb9d7c1e052908555842d224f4762b2c8a5409a9564a7790",
+    "pick-idle-flag-consumers.txt": "31eb905f6de162ee5011a3c16dfe60f9efce28b6db51e941d1894aa330c973ef",
+    "pick-idle-field-corroboration.json": "9f42e9d51c5b1d1bdb9bfe1c5cbb886f130e24b69872a406038fa5aa4e9c1e59",
+    "selected-transition-fields.json": "ac51af6077a9a50ea286497cf3532459914365c02379bb400be85305aff2d567",
+    "selected-machine-fields.json": "3eaf22a1012ff6926a867c36e020836aa9d544382ab462f7ae97ce0a103c2b05"
+  },
+  "callableReview": [
+    {
+      "member": "OriginalSkyrimNeutralStateQualification.MatchesFrozenIdleRequest",
+      "finding": "Separate exact LE and SSE graph/animation/clip/trigger-array identity tuples feed unchanged common trigger, duration and crop checks. Caller retains whole selected-traversal qualification and source-byte hashing. Unknown requests retain finite boundaries. Original synchronous SSE handler only updates process request flags; no later AI action is simulated.",
+      "cost": "Constant-size comparisons per prepared leaf; no per-frame work, new allocation, source ownership or native resource."
+    },
+    {
+      "member": "OriginalSkyrimLoopingClipClock.PreviewAdvance",
+      "finding": "Separate existing cycles>=2 clamp from profile-specific subtraction to resolve RCS1238 without changing arithmetic, rounding or transaction boundaries.",
+      "cost": "Unchanged O(1) clock work/state."
+    },
+    {
+      "member": "SkyrimClipClockProfileTests.ClockSamplesNode.Evaluate and test calls",
+      "finding": "Forward framework cancellation tokens; cancel only the deliberate linked token. Retain cancellation during composition, rollback and retry bit checks.",
+      "cost": "Bounded synthetic fixture; test-owned CTS disposed."
+    },
+    {
+      "member": "SSE retail continuation and matcher tests",
+      "finding": "Retain all original source/actor assertions; exact male/female matcher and20 independent near misses; nine source contexts advance320 ordered1/32-second steps beyond independently pinned selected leaf periods. Full Addvar selection crosses event and refuses NaN atomically. Independent second playback remains unchanged.",
+      "cost": "Opt-in originals serialized through existing gates; default matcher tests contain only detached owned records and identity metadata. No mirrored evaluator or game-runtime comparison."
+    }
+  ],
+  "knownTestCorrection": {
+    "at": "2026-11-15T01:33:25.593567-06:00",
+    "changed": "tests/BethesdaMultitool.Tests/Core/Formats/Havok/SkyrimSeInitialPoseRetailTests.cs",
+    "reason": "Correct independently sourced running-clip expectation: fixed weapon sampler is not a clock; retain original shield/body periods and ten-second traversal. Initial run189pass/9test-expectationfailures. No production changes."
+  },
+  "contracts": {
+    "sharedPin": "b13c6335a8e93c3846513ded02633550a5d32b2b",
+    "publicApi": "unchanged",
+    "cli": "existing explicit ordered animation-step route",
+    "clockProfile": "original SSE float32 and LE extended arithmetic retained",
+    "sourceAdmission": "existing exact16-file/context and mode/speed/flags admission retained"
+  },
+  "limits": [
+    "Later AI response, gameplay transitions, reused/restored controls and live-game motion remain unqualified.",
+    "Native sampled PNGs are not a motion video or pixel-fidelity comparison with the game.",
+    "Independent animated GLB/Blender fidelity, current Linux and whole M6 remain open."
+  ],
+  "validation": {
+    "fullPortable": {
+      "ExitCode": 0,
+      "Finished": "2026-11-15T01:28:10.4094278-06:00",
+      "Seconds": 641.362951
+    },
+    "initialFocused": {
+      "passed": 189,
+      "failed": 9,
+      "skipped": 0,
+      "cause": "Incorrect test expectation for fixed weapon offset sampler; production unchanged for correction."
+    },
+    "correctedTestBuild": {
+      "ExitCode": 0,
+      "Seconds": 212.1881195,
+      "Finished": "2026-11-15T01:36:58.0597689-06:00"
+    },
+    "correctedRetail": {
+      "passed": 17,
+      "failed": 0,
+      "skipped": 0,
+      "Finished": "2026-11-15T01:37:30.8788555-06:00",
+      "Seconds": 7.8494846,
+      "ExitCode": 0
+    },
+    "windows": {
+      "ExitCode": 0,
+      "Seconds": 275.9405749,
+      "Finished": "2026-11-15T01:42:20.3899604-06:00",
+      "warnings": 3,
+      "errors": 0,
+      "warningKind": "Inherited WIN2D0001",
+      "mainDllSha256": "7c5c01ac7e95df3c87b8d80e10979c305af26860bff245d271a83ae980d57b8e"
+    },
+    "native": {
+      "lydia-neutral-ten-seconds": {
+        "Status": "PASS",
+        "Actor": "0x000A2C8E",
+        "Png": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\sse-idle-continuation-20261114\\native-portraits\\lydia-neutral-ten-seconds\\png\\HousecarlWhiterun.png",
+        "PngSha256": "b0ef5c16e554ed7433258c0315503ab7dee506cd8d1653104e241d9d6eb259dc",
+        "PngBytes": 283599,
+        "Seconds": 27.6567646,
+        "ProcessExited": true,
+        "ExitCode": 0,
+        "Adapter": "D3D12 hardware",
+        "alphaRange": [
+          0,
+          255
+        ],
+        "comparison": {
+          "previous": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\sse-idle-continuation-20261114\\native-portraits\\lydia\\png\\HousecarlWhiterun.png",
+          "equalRGBA": false,
+          "changedPixels": 106808,
+          "rgbDifferenceBounds": [
+            5,
+            87,
+            471,
+            512
+          ]
+        }
+      },
+      "lydia-continuation-still": {
+        "Status": "PASS",
+        "Actor": "0x000A2C8E",
+        "Png": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\sse-idle-continuation-20261114\\native-portraits\\lydia-continuation-still\\png\\HousecarlWhiterun.png",
+        "PngSha256": "72e013bf4042e813bfc486922a7ba47779dc0e4a0a79afa1043d1838443e91dc",
+        "PngBytes": 280576,
+        "Seconds": 27.6324549,
+        "ProcessExited": true,
+        "ExitCode": 0,
+        "Adapter": "D3D12 hardware",
+        "alphaRange": [
+          0,
+          255
+        ],
+        "comparison": {
+          "previous": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\sse-idle-continuation-20261114\\native-portraits\\lydia\\png\\HousecarlWhiterun.png",
+          "equalRGBA": true,
+          "changedPixels": 0,
+          "rgbDifferenceBounds": null
+        }
+      },
+      "addvar-continuation-still": {
+        "Status": "PASS",
+        "Actor": "0x00013255",
+        "Png": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\sse-idle-continuation-20261114\\native-portraits\\addvar-continuation-still\\png\\Addvar.png",
+        "PngSha256": "a053daad358dde292fd318f2cee91d16d73134db828b12a79290914f5b1a9a41",
+        "PngBytes": 302161,
+        "Seconds": 27.5973998,
+        "ProcessExited": true,
+        "ExitCode": 0,
+        "Adapter": "D3D12 hardware",
+        "alphaRange": [
+          0,
+          255
+        ],
+        "comparison": {
+          "previous": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\sse-idle-continuation-20261114\\native-portraits\\addvar\\png\\Addvar.png",
+          "equalRGBA": true,
+          "changedPixels": 0,
+          "rgbDifferenceBounds": null
+        }
+      }
+    },
+    "distinctFocusedCases": {
+      "passed": 198,
+      "failed": 0,
+      "skipped": 0,
+      "method": "189 unchanged passes retained, nine corrected cases passed within17-case affected class retry; no production code changed."
+    },
+    "diagnostics": {
+      "removed": "Prior RCS1238 and eight xUnit1051 findings",
+      "newOwned": 0,
+      "retainedOwned": 30,
+      "retainedOwnedKind": "Existing IDE0055 in unchanged preparation lines",
+      "wholeQuality": "OPEN",
+      "fullGraphWarnings": 15137,
+      "fullGraphErrors": 0
+    },
+    "nativeInspection": "Root viewed all three complete 512x512 portraits. Static PNG hashes and decoded RGBA are identical to prior stills. The 320 ordered updates log elapsed=10 seconds and end-exclusive=Infinity. The final sampled pose differs from the still; no motion-video or original-game pixel acceptance.",
+    "copies": "Portable application/test and Windows application/profiler object/binary DLL/PDB copies match; six preserved source/lock identities and Shared pin remain unchanged.",
+    "independentReview": "Source and final claim review found no blocking mismatch; 198 distinct tests correctly retains 189 unchanged passes plus nine corrected cases."
+  }
+}

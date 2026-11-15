@@ -310,14 +310,30 @@ public sealed class SkyrimSeActorSourceRetailTests
         Assert.False(pose.IsNeutralPosePlayback);
         Assert.Null(pose.CreateNeutralPosePlayback());
         Assert.Equal(string.Empty, pose.NeutralPosePlaybackUnavailableReason);
-        Assert.Equal(7.133333206176758f, pose.NeutralPosePlaybackEndExclusive);
-        Assert.Equal(7.133333206176758f, pose.NeutralPosePlaybackDuration);
+        Assert.Equal(float.PositiveInfinity, pose.NeutralPosePlaybackEndExclusive);
+        Assert.Equal(9.133333206176758f, pose.NeutralPosePlaybackDuration);
         var selectedPlayback = pose.SelectNeutralPosePlayback().CreateNeutralPosePlayback();
         Assert.NotNull(selectedPlayback);
-        selectedPlayback.Advance(.5f);
+        selectedPlayback.Advance(.5f, token);
         Assert.Equal(.5f, selectedPlayback.ElapsedSeconds);
-        Assert.Throws<NotSupportedException>(() => selectedPlayback.Advance(7));
-        Assert.Equal(.5f, selectedPlayback.ElapsedSeconds);
+        selectedPlayback.Advance(7, token);
+        Assert.Equal(7.5, selectedPlayback.ElapsedSeconds);
+        selectedPlayback.Advance(2.5f, token);
+        Assert.Equal(10d, selectedPlayback.ElapsedSeconds);
+        Assert.All(selectedPlayback.CurrentSample.Transforms, transform =>
+        {
+            Assert.True(float.IsFinite(transform.Translation.X) && float.IsFinite(transform.Translation.Y) &&
+                float.IsFinite(transform.Translation.Z) && float.IsFinite(transform.Translation.W));
+            Assert.True(float.IsFinite(transform.Scale.X) && float.IsFinite(transform.Scale.Y) &&
+                float.IsFinite(transform.Scale.Z) && float.IsFinite(transform.Scale.W));
+            Assert.True(float.IsFinite(transform.Rotation.LengthSquared()) && transform.Rotation.LengthSquared() > 0);
+        });
+        var beforeRejectedUpdate = selectedPlayback.CurrentSample;
+        var beforeRejectedRevision = selectedPlayback.Revision;
+        Assert.Throws<ArgumentOutOfRangeException>(() => selectedPlayback.Advance(float.NaN, token));
+        Assert.Same(beforeRejectedUpdate, selectedPlayback.CurrentSample);
+        Assert.Equal(beforeRejectedRevision, selectedPlayback.Revision);
+        Assert.Equal(10d, selectedPlayback.ElapsedSeconds);
         var restLocals = viewer.Nodes.Select(node => node.LocalTransform).ToArray();
         var posedLocals = (Matrix4x4[])restLocals.Clone();
         var visibility = new bool[viewer.Nodes.Count];
