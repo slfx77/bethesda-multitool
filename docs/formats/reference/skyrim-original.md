@@ -46,9 +46,10 @@ another reference file (the table in CLAUDE.md lists them).
   share takes its LAST pair's blend and is never blended again; admitted only for paired static BSTriShape parts
   with equal, nonzero partition counts and equal vertex layouts (dynamic geometry or another layout is REFUSED).
   Otherwise a Special Edition actor goes through the same composition code; nothing below is established for
-  SkyrimSE.exe. Looked at: Lydia, as a still thumbnail; Addvar (five weight-blended models, his outfit, baked head
-  and sheathed dagger) only in a headless test, no picture (SkyrimSeActorSourceRetailTests). READ: the head IS the
-  baked FaceGen NIF
+  SkyrimSE.exe. Looked at, each as a still thumbnail from the command line and neither compared with the game:
+  Lydia, and Addvar (five weight-blended models, his outfit, baked head and sheathed dagger, prepared in
+  SkyrimSeActorSourceRetailTests; his portrait crop shows head and shoulders only). READ: the head IS the baked
+  FaceGen NIF
   `meshes\actors\character\facegendata\facegeom\<plugin>\<FormID>.nif` (no EGM/EGT, no HDPT base mesh re-emitted; it
   keeps its own slot 6 tint and slot 3 detail, d^2 + 2 d tint (1 - d), times (detail + (1/255, 0, 1/255)) x 3.984375
   after TESV's p800c07, and never takes QNAM); skin = NPC WNAM, else RACE WNAM; skeleton = the RACE ANAM for the sex; an
