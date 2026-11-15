@@ -1,4 +1,5 @@
 using BethesdaMultitool.Core.WorldData;
+using BethesdaMultitool.Core.WorldData.Detail;
 
 namespace BethesdaMultitool;
 
@@ -67,6 +68,8 @@ public sealed partial class WorldView3DControl
 
         _viewerDetailStore = null;
         _viewerDetailDispatcher = null;
+        // PERF-P3B S3: the card's world goes with the binding; ignored unless this view reported last.
+        MainWindow.Instance?.ReportLiveWorld(this, null);
     }
 
     /// <summary>Raised on the writing thread (Changed, or Restored after a failed write): marshals to the dispatcher.</summary>
@@ -85,28 +88,53 @@ public sealed partial class WorldView3DControl
     }
 
     /// <summary>
-    ///     Applies a changed Performance setting live (UI thread): when this view draws a Fallout 4 world with its art
-    ///     source published and the resolved Merged models differs from what the pipeline was built with, it reloads
-    ///     through <see cref="RefreshResidentAssets" />, the path an asset change takes (camera, world and panel
-    ///     switches stay). Otherwise nothing drawn depends on it and the next pipeline build resolves it.
+    ///     Applies a changed Performance setting live (UI thread), in every game, with or without a device: queued by
+    ///     the store's Changed and Restored events and by the view's one follow-up on the settings' first load, all of
+    ///     which come after that load. Merged models: when this view draws a Fallout 4 world with its art source
+    ///     published and the resolved value differs from what the pipeline was built with, it reloads through
+    ///     <see cref="RefreshResidentAssets" />, the path an asset change takes (camera, world and panel switches
+    ///     stay); otherwise the pipeline's record takes the new View rows and keeps the Merged models it was built
+    ///     with. The View rows (design PERF-P3B 4.6): only in the world they were last applied to, at its cell size
+    ///     (<see cref="WindowDetailView.AppliedToWorld" />), and when they differ from what the view last applied,
+    ///     full detail moves through <see cref="ApplyResolvedView" /> and the applied line is logged; between a new
+    ///     data object and its first grid build that build applies the rows it has instead, and a follow-up queued
+    ///     after it applies a later value. Nothing is saved.
     /// </summary>
     private void ApplyViewerDetail()
     {
-        if (_viewerDetailStore is null || _data is not { } data || _resolvedViewerDetail is not { } applied ||
-            _combinedArtRenderCache is null)
+        if (_viewerDetailStore is null || _data is not { } data)
         {
             return;
         }
 
         var resolved = ResolveViewerDetail(data.Game);
-        if (resolved.MergedModels.Value == applied.MergedModels.Value)
+        if (_resolvedViewerDetail is { } built)
         {
-            return;
+            if (_combinedArtRenderCache is not null && resolved.MergedModels.Value != built.MergedModels.Value)
+            {
+                Log.Info("WorldView3DControl: Merged models {0} (Performance settings); reloading the placed objects.",
+                    resolved.MergedModels.Value ? "on" : "off");
+                // Rebuilds the pipeline, which resolves again into _resolvedViewerDetail; its grid build keeps the
+                // view's distance in a world already applied (the same data and cell size), so the test below is what
+                // moves it, and applies that new resolve in a world whose first grid build has not run yet.
+                RefreshResidentAssets();
+            }
+            else
+            {
+                // Merged models stays the value the pipeline was built with: only a rebuild changes it.
+                _resolvedViewerDetail = resolved with { MergedModels = built.MergedModels };
+            }
         }
 
-        Log.Info("WorldView3DControl: Merged models {0} (Performance settings); reloading the placed objects.",
-            resolved.MergedModels.Value ? "on" : "off");
-        RefreshResidentAssets();
+        // Only the world the rows were applied to, at its cell size: a queued event between LoadData's new data
+        // object and that world's first grid build leaves full detail to that build, which applies the rows it has
+        // (a follow-up queued after it applies a later value).
+        if (WindowDetailView.AppliedToWorld(_viewAppliedData, _cellSize, data, data.CellWorldSize) &&
+            _appliedView is { } applied && WindowDetailView.ViewRowsDiffer(applied, resolved))
+        {
+            ApplyResolvedView(resolved);
+            LogAppliedView();
+        }
     }
 
     private void RefreshResidentAssets()
@@ -136,6 +164,9 @@ public sealed partial class WorldView3DControl
         BeginSceneSelection();
         RetireAssetPipelines();
         _data = null;
+        _viewAppliedData = null;
+        _appliedView = null;
+        _resolvedViewerDetailData = null;
         _spatialIndex = null;
         _cellGridLookup = null;
         ClearSelection3D();

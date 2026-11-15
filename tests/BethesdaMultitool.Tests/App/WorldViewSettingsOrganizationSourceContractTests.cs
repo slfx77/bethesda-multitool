@@ -187,6 +187,6 @@ public sealed class WorldViewSettingsOrganizationSourceContractTests
             "x:Name=\"ProjectionModeRadios\"",
             "x:Name=\"FovSlider\"",
             "x:Name=\"FlyModeToggle\"",
-            "x:Name=\"DrawDistanceSlider\"");
+            "x:Name=\"FullDetailValueLabel\"");
     }
 }

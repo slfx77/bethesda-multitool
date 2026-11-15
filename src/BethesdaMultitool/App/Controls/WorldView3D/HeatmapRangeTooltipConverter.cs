@@ -5,7 +5,7 @@ namespace BethesdaMultitool;
 
 /// <summary>
 ///     Formats the FormID-heatmap range slider's logarithmic position as a distance in
-///     cells, or "Unlimited" at the dedicated top stop (mirrors <see cref="DrawDistanceTooltipConverter" />).
+///     cells, or "Unlimited" at the dedicated top stop.
 /// </summary>
 public sealed class HeatmapRangeTooltipConverter : IValueConverter
 {

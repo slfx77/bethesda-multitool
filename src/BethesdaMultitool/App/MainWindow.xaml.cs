@@ -95,6 +95,36 @@ public sealed partial class MainWindow : Window
         }
     }
 
+    /// <summary>The 3D view that reported <see cref="LiveWorld" /> last, or null (UI thread only).</summary>
+    private object? _liveWorldView;
+
+    /// <summary>
+    ///     The world a 3D view last reported open, or null (UI thread only): the Performance card's numbers and status
+    ///     line (design PERF-P3B 4.7). It names the requested distances' world, never a memory limit.
+    /// </summary>
+    internal DetailWorld? LiveWorld { get; private set; }
+
+    /// <summary>
+    ///     A 3D view reports its open world (null: it has none now). The last report wins; a withdrawal by a view that
+    ///     is not the last reporter is ignored.
+    /// </summary>
+    /// <param name="view">The reporting view.</param>
+    /// <param name="world">The view's open world, or null when it has none now.</param>
+    internal void ReportLiveWorld(object view, DetailWorld? world)
+    {
+        ArgumentNullException.ThrowIfNull(view);
+        if (world is not null)
+        {
+            _liveWorldView = view;
+            LiveWorld = world;
+        }
+        else if (ReferenceEquals(_liveWorldView, view))
+        {
+            _liveWorldView = null;
+            LiveWorld = null;
+        }
+    }
+
     public MainWindow()
     {
         Instance = this;

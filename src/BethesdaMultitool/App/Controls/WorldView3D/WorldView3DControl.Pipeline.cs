@@ -27,15 +27,46 @@ public sealed partial class WorldView3DControl
     /// <summary>
     ///     How long a pipeline build waits for the Performance settings' first load (started by <c>MainWindow</c> at
     ///     startup, a read of one small file). Past it the build draws with the defaults and the load's completion
-    ///     applies the saved values through <see cref="ApplyViewerDetail" />.
+    ///     applies the saved values through <see cref="ApplyViewerDetail" />. The grid build never waits
+    ///     (<see cref="ResolveViewerDetailWithoutWaiting" />).
     /// </summary>
     private static readonly TimeSpan ViewerDetailLoadWait = TimeSpan.FromSeconds(5);
 
     /// <summary>
     ///     The Performance values the current reference pipeline was built with (design PERF-SECTION 3.3), or null
-    ///     before the first build. <see cref="ApplyViewerDetail" /> compares a change against it.
+    ///     before the first build. <see cref="ApplyViewerDetail" /> compares a change against it and, when no rebuild
+    ///     is needed, stores the newer View rows in it (Merged models stays the built value).
     /// </summary>
     private ResolvedViewerDetail? _resolvedViewerDetail;
+
+    /// <summary>
+    ///     The data object <see cref="_resolvedViewerDetail" /> was resolved for: set with it by every reference
+    ///     pipeline build (which needs a device), cleared by ResetData. The grid build reuses the pipeline's resolve
+    ///     only while this is the data object it builds for (<see cref="ResolveViewerDetailWithoutWaiting" />); a
+    ///     new data object has no such resolve until its own pipeline build.
+    /// </summary>
+    private object? _resolvedViewerDetailData;
+
+    /// <summary>
+    ///     The view's one follow-up on the Performance settings' first load, whichever resolve finds it unfinished
+    ///     (the pipeline build past its wait, the grid build without one): it queues <see cref="ApplyViewerDetail" />
+    ///     when the load lands. UI thread.
+    /// </summary>
+    private readonly WindowDetailView.LoadFollowUp _viewerDetailFollowUp = new();
+
+    /// <summary>
+    ///     The data object whose world the View rows were last applied to (design PERF-P3B 4.6), or null: none since
+    ///     the last reset. A new data object or a new cell size applies them again in TryBuildCellGrid; until then
+    ///     ApplyViewerDetail's View rows leave full detail alone (<see cref="WindowDetailView.AppliedToWorld" />).
+    /// </summary>
+    private object? _viewAppliedData;
+
+    /// <summary>
+    ///     The resolve the view last applied to its full detail distance (null: none since the last reset). The view's
+    ///     own record, apart from the pipeline's <c>_resolvedViewerDetail</c>: that one is set only when a reference
+    ///     pipeline is built and is never cleared, so it can be stale or another world's.
+    /// </summary>
+    private ResolvedViewerDetail? _appliedView;
 
     /// <summary>
     ///     Collects texture-BSA paths from the primary data file plus every Load Order entry.
@@ -154,6 +185,7 @@ public sealed partial class WorldView3DControl
         // A change rebuilds through RefreshResidentAssets (ApplyViewerDetail): DisposeReferencePipeline clears the art
         // source, which drops the baked lists of every cell with XCRI, and they bake again under the new value.
         _resolvedViewerDetail = ResolveViewerDetail(data.Game);
+        _resolvedViewerDetailData = data;
         data.RenderCache.UseCombinedObjects = _resolvedViewerDetail.MergedModels.Value;
         // The resolve line (design PERF-PRESETS 7): the preset, the changed rows, the rows unlike the game and the rows
         // whose game value is not read yet, for every build of this pipeline (a world load and each reload after a
@@ -351,7 +383,12 @@ public sealed partial class WorldView3DControl
     ///     Resolves the Performance values for <paramref name="game" /> (design PERF-SECTION 3.3): the saved settings
     ///     of the window's store with <see cref="DetailMode.Saved" />, after waiting for the store's first load so the
     ///     first world is not drawn with the defaults by mistake. A host without BMT's main window (the profilers) has no
-    ///     store and resolves with <see cref="DetailMode.Defaults" />.
+    ///     store and resolves with <see cref="DetailMode.Defaults" />. Both resolve for a perspective view
+    ///     (<see cref="DetailView.Perspective" />, design PERF-P3B 4.6), the frame this window draws, so Draw distance
+    ///     and LOD distance apply in Morrowind to Starfield, and Cell LODs in no game. Past
+    ///     <see cref="ViewerDetailLoadWait" /> it registers the view's one follow-up. The pipeline build and
+    ///     <see cref="ApplyViewerDetail" /> call it; the grid build calls
+    ///     <see cref="ResolveViewerDetailWithoutWaiting" />, which never waits.
     /// </summary>
     /// <param name="game">The game being drawn.</param>
     /// <returns>The resolved values.</returns>
@@ -360,20 +397,91 @@ public sealed partial class WorldView3DControl
         if (MainWindow.Instance?.ViewerDetail is not { } store)
         {
             return ViewerDetailResolver.Resolve(new ViewerDetailSettings(), DetailMode.Defaults, game,
-                Core.EnvironmentVariables.Get);
+                Core.EnvironmentVariables.Get, DetailView.Perspective);
         }
 
         var ready = store.Ready;
         if (!ready.IsCompleted && !Core.Orchestration.NonPumpingWait.Wait(ready, ViewerDetailLoadWait))
         {
-            // The load never faults; when it lands, ApplyViewerDetail rebuilds if the saved values differ.
+            // The load never faults; when it lands, the view's one follow-up queues ApplyViewerDetail, which
+            // rebuilds or moves full detail if the saved values differ.
             Log.Warn(
                 "WorldView3DControl: the Performance settings did not load within {0} s; the defaults apply until they do.",
                 ViewerDetailLoadWait.TotalSeconds);
-            _ = ready.ContinueWith(_ => QueueApplyViewerDetail(), CancellationToken.None,
-                TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+            _ = _viewerDetailFollowUp.Register(ready, QueueApplyViewerDetail);
         }
 
-        return ViewerDetailResolver.Resolve(store.Current, DetailMode.Saved, game, Core.EnvironmentVariables.Get);
+        return ViewerDetailResolver.Resolve(store.Current, DetailMode.Saved, game, Core.EnvironmentVariables.Get,
+            DetailView.Perspective);
+    }
+
+    /// <summary>
+    ///     The resolve the grid build applies to a new world (UI thread), never waiting for the Performance settings'
+    ///     first load: the pipeline build's resolve when it was made for <paramref name="data" />
+    ///     (<see cref="WindowDetailView.SameWorldSnapshot" />), else what the store holds now
+    ///     (<see cref="WindowDetailView.ResolveWithoutWaiting" />): the saved settings once the load is done; before,
+    ///     the defaults, and the view's one follow-up applies the saved rows through <see cref="ApplyViewerDetail" />
+    ///     when the load lands. One line is logged when this call registers that follow-up, none when the load is done
+    ///     or the follow-up was registered already.
+    /// </summary>
+    /// <param name="data">The data object the grid is built for.</param>
+    /// <returns>The resolved values, for a perspective view.</returns>
+    private ResolvedViewerDetail ResolveViewerDetailWithoutWaiting(WorldViewData data)
+    {
+        if (WindowDetailView.SameWorldSnapshot(_resolvedViewerDetail, _resolvedViewerDetailData, data) is { } built)
+        {
+            return built;
+        }
+
+        var resolved = WindowDetailView.ResolveWithoutWaiting(MainWindow.Instance?.ViewerDetail, data.Game,
+            Core.EnvironmentVariables.Get, _viewerDetailFollowUp, QueueApplyViewerDetail, out var followUpRegistered);
+        if (followUpRegistered)
+        {
+            Log.Info("WorldView3DControl: the Performance settings are still loading; they apply when they land.");
+        }
+
+        return resolved;
+    }
+
+    /// <summary>
+    ///     Sets full detail R from the resolved View rows and the world's cell size through the unsaved funnel
+    ///     (<see cref="SetRenderDistance" />) and records the resolve as applied (design PERF-P3B 4.6). A game the rows
+    ///     do not apply to keeps the 16-cell default. Never saves and adds no limit of its own: the funnel's clamp and
+    ///     step P4's memory policy decide the distance the view draws, which <see cref="LogAppliedView" /> reports
+    ///     once the caller's path has run.
+    /// </summary>
+    /// <param name="resolved">
+    ///     A resolve for a perspective view (<see cref="ResolveViewerDetailWithoutWaiting" /> or
+    ///     <see cref="ResolveViewerDetail" />).
+    /// </param>
+    private void ApplyResolvedView(ResolvedViewerDetail resolved)
+    {
+        // PERF-P3B S3: the Performance card's world, reported for every game (a classic or Unknown world too, so the
+        // card says "Nothing changes in this world." there); the view's clamp, never a memory limit.
+        MainWindow.Instance?.ReportLiveWorld(this, new DetailWorld(resolved.Game, _cellSize, MaxRenderDistance));
+        _appliedView = resolved;
+        if (DetailDistances.For(resolved, _cellSize) is not { } distances)
+        {
+            SetRenderDistance(DefaultRenderDistanceCells * _cellSize);
+            return;
+        }
+
+        SetRenderDistance(distances.FullDetailUnits);
+    }
+
+    /// <summary>
+    ///     Logs <see cref="WindowDetailView.AppliedLine" /> for the applied resolve with the distance the view draws
+    ///     now (<c>_renderDistance</c>: the request after the funnel's clamp and any memory limit); nothing for a game
+    ///     the rows do not apply to. Its callers run it after every statement of their applying path, so the line
+    ///     reports the actual effective distance.
+    /// </summary>
+    private void LogAppliedView()
+    {
+        if (_appliedView is not { } applied || DetailDistances.For(applied, _cellSize) is not { } distances)
+        {
+            return;
+        }
+
+        Log.Info(WindowDetailView.AppliedLine(applied, distances, _cellSize, _renderDistance));
     }
 }

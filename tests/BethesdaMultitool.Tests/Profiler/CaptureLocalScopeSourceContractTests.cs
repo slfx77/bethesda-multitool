@@ -27,6 +27,9 @@ public sealed class CaptureLocalScopeSourceContractTests
         Assert.Contains("SetRenderDistance(pose.RenderDistance)", normalSetter, StringComparison.Ordinal);
         Assert.DoesNotContain("SetRenderDistance(", captureSetter, StringComparison.Ordinal);
         Assert.DoesNotContain("SyncDrawDistanceSlider", captureSetter, StringComparison.Ordinal);
+        // PERF-P3B S5: Page Up and Page Down save, the profiler poses never do.
+        Assert.DoesNotContain("SaveAsync", captureSetter, StringComparison.Ordinal);
+        Assert.DoesNotContain("SaveAsync", normalSetter, StringComparison.Ordinal);
         Assert.Contains("!float.IsFinite(pose.RenderDistance)", captureSetter, StringComparison.Ordinal);
         Assert.Contains("_renderDistance = pose.RenderDistance", captureSetter, StringComparison.Ordinal);
     }

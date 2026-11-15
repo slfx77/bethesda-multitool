@@ -5,6 +5,7 @@ using BethesdaMultitool.Core.Formats.Nif.Rendering.Camera;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Water;
 using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.WorldData;
+using BethesdaMultitool.Core.WorldData.Detail;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using WaterRenderer12 = BethesdaMultitool.Core.Formats.Nif.Rendering.D3D12.WaterRenderer12;
@@ -82,16 +83,26 @@ public sealed partial class WorldView3DControl
         if (_data is null) return;
 
         // Adopt this worldspace's cell size (4096 / 8192) before building the spatial index, camera,
-        // and cull cylinder so all of them agree with the geometry's absolute coordinates. Reset the
-        // render distance to the cell-count default at the new scale.
-        if (!_cellSize.Equals(_data.CellWorldSize))
+        // and cull cylinder so all of them agree with the geometry's absolute coordinates, and set full
+        // detail from the Performance rows for a new world or a new cell size (design PERF-P3B 4.6),
+        // without waiting for the settings' first load. A worldspace switch or an asset refresh inside
+        // the same world keeps the view's distance.
+        var viewApplied = false;
+        if (!WindowDetailView.AppliedToWorld(_viewAppliedData, _cellSize, _data, _data.CellWorldSize))
         {
             _cellSize = _data.CellWorldSize;
-            SetRenderDistance(DefaultRenderDistanceCells * _cellSize);
+            _viewAppliedData = _data;
+            ApplyResolvedView(ResolveViewerDetailWithoutWaiting(_data));
+            viewApplied = true;
         }
 
         // Same-cell-size world replacement also discards the prior world's temporary limit.
         ResetLiveMemoryPressure();
+        // The applied line reports the distance the view draws after that reset.
+        if (viewApplied)
+        {
+            LogAppliedView();
+        }
 
         // Adopt the world's UNIT scale too. Separate from the cell size on purpose: Starfield's cell is
         // 40.96× smaller than Fallout's while its unit is 70× bigger, so walk-mode eye height, step

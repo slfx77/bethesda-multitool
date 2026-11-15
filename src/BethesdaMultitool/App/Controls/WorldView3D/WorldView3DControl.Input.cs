@@ -7,6 +7,7 @@ using BethesdaMultitool.Core.Formats.Nif.Rendering.Scene;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Terrain;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Walk;
 using BethesdaMultitool.Core.Games;
+using BethesdaMultitool.Core.WorldData.Detail;
 using Microsoft.UI.Input;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Input;
@@ -20,8 +21,8 @@ public sealed partial class WorldView3DControl
     {
         // D1/D2/D3 toggle the wireframe / terrain / water layers; D4 toggles the
         // textured-terrain vs. VCLR-only (vertex-color) debug mode; F toggles between
-        // fly (free cam) and walk (ground-locked) camera modes. PageUp/PageDown adjust the
-        // streaming render distance. WinUI emits auto-repeat KeyDown events while a key is held,
+        // fly (free cam) and walk (ground-locked) camera modes. PageUp/PageDown step full detail
+        // and save it (PageRenderDistance). WinUI emits auto-repeat KeyDown events while a key is held,
         // so guard with a "first press" set.
         if (e.Key is VirtualKey.Number1 or VirtualKey.Number2 or VirtualKey.Number3
             or VirtualKey.Number4 or VirtualKey.Number5 or VirtualKey.Number6 or VirtualKey.Number7
@@ -48,9 +49,9 @@ public sealed partial class WorldView3DControl
                 else if (e.Key == VirtualKey.F)
                     SetCameraMode(_controller.Mode == CameraMode.Walk ? CameraMode.Fly : CameraMode.Walk);
                 else if (e.Key == VirtualKey.PageUp)
-                    SetRenderDistance(_renderDistance * RenderDistanceStep);
+                    PageRenderDistance(RenderDistanceStep);
                 else if (e.Key == VirtualKey.PageDown)
-                    SetRenderDistance(_renderDistance / RenderDistanceStep);
+                    PageRenderDistance(1f / RenderDistanceStep);
             }
 
             e.Handled = true;
@@ -122,6 +123,51 @@ public sealed partial class WorldView3DControl
 
         _controller.OnKeyDown(e.Key);
         e.Handled = true;
+    }
+
+    /// <summary>
+    ///     Page Up (factor <see cref="RenderDistanceStep" />) or Page Down (its inverse), design PERF-P3B 4.9 and
+    ///     the addendum of November 15, S5-2. With the settings loaded and the View rows applied to this world, the
+    ///     press saves the stepped REQUESTED distance as a row change (<see cref="WindowDetailView.PageStep" />),
+    ///     logs it, and moves full detail through the same funnel and record as every row change; the memory policy
+    ///     may then hold the drawn distance shorter (Watch, or a temporary limit), which nothing saves. Otherwise
+    ///     (the profilers, which have no store; a world the rows do not apply to; a new world before its first grid
+    ///     build applied the rows; the settings not loaded yet, when Current is still the defaults) it is the
+    ///     unsaved press of before on the drawn distance, so the exact mode behaves as it did. A newer Current the
+    ///     view has not applied yet (the first load's follow-up, a card change or a Restored still queued) is
+    ///     applied first, so the step starts from its request and saves over the rows it shows (fix pass of
+    ///     November 15, B1).
+    /// </summary>
+    /// <param name="factor">RenderDistanceStep for Page Up, 1 / RenderDistanceStep for Page Down.</param>
+    private void PageRenderDistance(float factor)
+    {
+        if (_viewerDetailStore is not { } store || !store.Ready.IsCompleted || _data is not { } data ||
+            !WindowDetailView.AppliedToWorld(_viewAppliedData, _cellSize, data, data.CellWorldSize) ||
+            ResolveViewerDetail(data.Game) is not { } resolved ||
+            DetailDistances.For(resolved, _cellSize) is not { } distances)
+        {
+            SetRenderDistance(_renderDistance * factor);   // the unsaved press: profilers, rows that do not apply,
+            return;                                        // a world not applied yet, settings not loaded yet
+        }
+
+        if (_appliedView is { } applied && WindowDetailView.ViewRowsDiffer(applied, resolved))
+        {
+            ApplyResolvedView(resolved);   // a newer Current not applied yet: the step starts from its request
+            LogAppliedView();
+        }
+
+        var current = store.Current;
+        if (WindowDetailView.PageStep(current, distances, _fullDetailMemoryPolicy.RequestedCells * _cellSize, _cellSize,
+                MaxRenderDistance, factor) is not { } next)
+        {
+            return;   // the request would not change: nothing saved
+        }
+
+        _ = store.SaveAsync(next);   // makes next Current at once, then writes it behind the load and earlier writes
+        Log.Info(WindowDetailView.PageLine(factor > 1f ? "Page Up" : "Page Down", current, next, distances,
+            _cellSize));
+        ApplyResolvedView(ResolveViewerDetail(data.Game));
+        LogAppliedView();
     }
 
     /// <summary>

@@ -50,8 +50,7 @@ public sealed partial class WorldView3DControl
     private Slider FovSlider => SettingsPanel.FovSlider;
     private TextBlock FovLabel => SettingsPanel.FovLabel;
     private ToggleSwitch FlyModeToggle => SettingsPanel.FlyModeToggle;
-    private Slider DrawDistanceSlider => SettingsPanel.DrawDistanceSlider;
-    private TextBlock DrawDistanceValueLabel => SettingsPanel.DrawDistanceValueLabel;
+    private TextBlock FullDetailValueLabel => SettingsPanel.FullDetailValueLabel;
     private Slider HeatmapRangeSlider => SettingsPanel.HeatmapRangeSlider;
     private TextBlock HeatmapRangeValueLabel => SettingsPanel.HeatmapRangeValueLabel;
     private ToggleSwitch WaterReflectionsToggle => SettingsPanel.WaterReflectionsToggle;
@@ -116,7 +115,6 @@ public sealed partial class WorldView3DControl
         p.ProjectionModeRadios.SelectionChanged += ProjectionModeRadios_SelectionChanged;
         p.FovSlider.ValueChanged += FovSlider_ValueChanged;
         p.FlyModeToggle.Toggled += FlyModeToggle_Changed;
-        p.DrawDistanceSlider.ValueChanged += DrawDistanceSlider_ValueChanged;
         p.HeatmapRangeSlider.ValueChanged += HeatmapRangeSlider_ValueChanged;
 
         p.ApplyDependencyState(_showLighting, _showTerrain, _showReferences);
@@ -522,8 +520,11 @@ public sealed partial class WorldView3DControl
     }
 
     /// <summary>
-    ///     Single funnel for every draw-distance change (PageUp/PageDown, the settings-panel
-    ///     slider, and worldspace/cell-size switches) so field, camera, slider, and label stay in sync.
+    ///     Single funnel for every full-detail request, unsaved, so the request, the effective field, the camera and
+    ///     the panel's line stay in sync. Its callers: the View rows through ApplyResolvedView (a new world or cell
+    ///     size, a row change, and a saved Page Up or Page Down), the keys' unsaved press without loaded settings or
+    ///     applied rows (PageRenderDistance), the stress bookmark, and the profiler pose. No slider calls it (PERF-P3B
+    ///     S5: the panel shows a read-only line).
     /// </summary>
     private void SetRenderDistance(float distance)
     {
@@ -539,32 +540,15 @@ public sealed partial class WorldView3DControl
         // and the renderer reads the active grid's cell size from its own spatial index.
     }
 
+    /// <summary>
+    ///     Shows the effective full detail distance, the one the view draws, on the settings panel's read-only line
+    ///     (PERF-P3B S5): called by ApplyEffectiveRenderDistance after every effective change, memory ones included.
+    ///     The name stays from the slider it used to reseat until WorldView3DControl.MemoryPolicy.cs, its caller, can
+    ///     be edited (addendum of November 15, S5-3).
+    /// </summary>
     private void SyncDrawDistanceSlider()
     {
-        var cells = _renderDistance / _cellSize;
-        var sliderValue = RenderDistanceScale.SliderFromCells(cells);
-        _syncingDrawDistance = true;
-        try
-        {
-            // Only reseat on a real difference to avoid float ping-pong with ValueChanged.
-            if (Math.Abs(DrawDistanceSlider.Value - sliderValue) > 0.005)
-            {
-                DrawDistanceSlider.Value = sliderValue;
-            }
-
-            DrawDistanceValueLabel.Text = $"{cells:0.#} c";
-        }
-        finally
-        {
-            _syncingDrawDistance = false;
-        }
-    }
-
-    private void DrawDistanceSlider_ValueChanged(
-        object sender, Microsoft.UI.Xaml.Controls.Primitives.RangeBaseValueChangedEventArgs e)
-    {
-        if (_initializing || _syncingDrawDistance) return;
-        SetRenderDistance(RenderDistanceScale.CellsFromSlider(e.NewValue) * _cellSize);
+        FullDetailValueLabel.Text = $"Full detail {_renderDistance / _cellSize:0.#} c";
     }
 
     /// <summary>
