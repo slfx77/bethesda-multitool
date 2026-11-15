@@ -139,9 +139,11 @@ internal sealed record TravelsMapLink(int FromId, TravelsEdge Edge, int ToId, bo
 ///         30, 3 and 11, 12 and 20, 21 and 29) open no doorway on either side.
 ///     </para>
 ///     <para>
-///         <b>Not decoded</b>: everything inside a map. The hub's layout is code; every dungeon's rooms and corridors
+///         <b>Not here</b>: everything inside a map. The hub's layout is code; every dungeon's rooms and corridors
 ///         are generated at run time (java.util.Random seeded from the map id), as are its monsters and items, so no
-///         data file holds them. The layout gives where each map lies, its doorways, and nothing else.
+///         data file holds them. The layout gives where each map lies and its doorways;
+///         <see cref="Generation.TravelsWallGenerator" /> and <see cref="Generation.TravelsHubPattern" /> rebuild the
+///         cells, and nothing rebuilds the monsters and items.
 ///     </para>
 /// </remarks>
 internal sealed class TravelsDungeonLayout

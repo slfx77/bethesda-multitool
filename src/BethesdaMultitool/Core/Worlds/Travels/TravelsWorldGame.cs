@@ -1,4 +1,5 @@
 using BethesdaMultitool.Core.Formats.Classic;
+using BethesdaMultitool.Core.Formats.Travels.Generation;
 using BethesdaMultitool.Core.Games;
 
 namespace BethesdaMultitool.Core.Worlds.Travels;
@@ -6,20 +7,20 @@ namespace BethesdaMultitool.Core.Worlds.Travels;
 /// <summary>
 ///     What the Stormhold and Dawnstar world adapter knows of each of the two games. They are one MIDlet engine with
 ///     one table layout and the very same <c>geomin.dat</c> (222 bytes, byte-identical), and differ here only in where
-///     the tables live, whether the data names the maps, the dungeon record's signature and domain, and the seed the
-///     engine generates a dungeon from.
+///     the tables live, whether the data names the maps, the dungeon record's signature and domain, and the rules the
+///     engine generates a dungeon by (<see cref="Generator" />: the seed, the special cell's value, the carve guard).
 /// </summary>
 internal sealed class TravelsWorldGame
 {
     private TravelsWorldGame(BethesdaGame game, string title, string? lumpName, byte firstDomain,
-        string dungeonRecordType, int seedPerMapId)
+        string dungeonRecordType, TravelsGeneratorProfile generator)
     {
         Game = game;
         Title = title;
         LumpName = lumpName;
         FirstDomain = firstDomain;
         DungeonRecordType = dungeonRecordType;
-        SeedPerMapId = seedPerMapId;
+        Generator = generator;
     }
 
     /// <summary>
@@ -28,7 +29,7 @@ internal sealed class TravelsWorldGame
     ///     <c>javap</c>).
     /// </summary>
     public static TravelsWorldGame Stormhold { get; } = new(BethesdaGame.Stormhold, "Stormhold", null,
-        StormholdRecordSource.FirstDomain, StormholdRecordSource.DungeonRecordType, 5_000);
+        StormholdRecordSource.FirstDomain, StormholdRecordSource.DungeonRecordType, TravelsGeneratorProfile.Stormhold);
 
     /// <summary>
     ///     Dawnstar (2004): the tables in <c>datfiles.lmp</c>, no map names in any data file (the game's names are
@@ -37,7 +38,7 @@ internal sealed class TravelsWorldGame
     /// </summary>
     public static TravelsWorldGame Dawnstar { get; } = new(BethesdaGame.Dawnstar, "Dawnstar",
         DawnstarRecordSource.TableLumpName, DawnstarRecordSource.FirstDomain, DawnstarRecordSource.DungeonRecordType,
-        8_000);
+        TravelsGeneratorProfile.Dawnstar);
 
     /// <summary>The game.</summary>
     public BethesdaGame Game { get; }
@@ -54,11 +55,14 @@ internal sealed class TravelsWorldGame
     /// <summary>The signature of the game's dungeon records (<c>SGEO</c> or <c>DGEO</c>).</summary>
     public string DungeonRecordType { get; }
 
+    /// <summary>The rules the engine generates this game's dungeon interiors by.</summary>
+    public TravelsGeneratorProfile Generator { get; }
+
     /// <summary>
-    ///     The number the engine multiplies a dungeon's id by to seed the generator that builds its interior (stated,
-    ///     never used: the interior is not reproduced).
+    ///     The number the engine multiplies a dungeon's id by to seed the generator that builds its interior
+    ///     (<see cref="Generator" />).
     /// </summary>
-    public int SeedPerMapId { get; }
+    public int SeedPerMapId => Generator.SeedPerMapId;
 
     /// <summary>The descriptor of a game.</summary>
     /// <param name="game">Stormhold or Dawnstar.</param>

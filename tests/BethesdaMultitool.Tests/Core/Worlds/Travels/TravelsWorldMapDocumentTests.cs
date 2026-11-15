@@ -1,3 +1,4 @@
+using BethesdaMultitool.Core.Formats.Travels.Generation;
 using BethesdaMultitool.Core.Worlds.Travels;
 using Slfx77.Multitool.Core.Maps;
 using Slfx77.Multitool.Core.Worlds;
@@ -31,10 +32,74 @@ public sealed class TravelsWorldMapDocumentTests
     /// <summary>Map 20's return doorway: map 20, kind 1, edge 4 (W).</summary>
     private const ulong Map20ReturnElement = (2UL << 56) | (20 << 8) | (1 << 4) | 4;
 
+    // From the specification's mirror for synthetic door codes; the same rules are confirmed against the game on all
+    // 72 shipped inputs. Retained record: docs/formats/reference/travels-mobile.md, section 'Stormhold and Dawnstar:
+    // generated interiors'. Dated pointer: TRAVELS-3D/mirror/out-extra-2.txt section A (the two-arm rows), lines 2
+    // (Stormhold map 2), 19 (map 19), 20 (map 20) and 38 (Dawnstar map 2), 2026-11-15.
+    private const string TwoArmMap2Digest = "4286e60c921a3665a65d21ff7e9da155ce2f3501955bfae94b27f335110c269a";
+
+    private const string TwoArmMap2Generation =
+        "15 rooms in 37 attempts and 238 random draws; special cell at (12, 7), value 8";
+
+    private const string TwoArmMap19Digest = "e91053c93f33f48ed0bbe247a718362cdbe463b405d9ead87b908c52f4c16468";
+    private const string TwoArmMap20Digest = "616c06d6d833dcb4ac41fb6cd13d39720bc33dcd58c4c04ac610b3b61acff846";
+    private const string DawnstarTwoArmMap2Digest = "0194d4be1900b2a851283fba79207cb9ca53faa96651bd85f908e7b11d7b90a3";
+
+    private const string DawnstarTwoArmMap2Generation =
+        "15 rooms in 27 attempts and 178 random draws; special cell at (17, 24), value 8";
+
+    // The digests: Confirmed against the game's own generator (run of 2026-11-15). Retained record:
+    // docs/formats/reference/travels-mobile.md, section 'Stormhold and Dawnstar: generated interiors'. Dated pointer:
+    // the id= lines of TRAVELS-3D/mirror/out-stormhold.txt (id 2) and out-dawnstar.txt (ids 2 and 3), 2026-11-15.
+    // Stormhold's attempts and draws: Follows from the confirmed next draws. Dawnstar's: Confirmed through the
+    // cross-check of the run of 2026-11-15 (Stormhold's wall class with Dawnstar's seeds). The special cells are cells
+    // of the confirmed grids (TRAVELS-3D/mirror/out-extra-2.txt lines 75, 78 and 81, 2026-11-15).
+    private const string StormholdMap2Digest = "f0f651638ac1755266559bc9c8162701aff0e42ad9b48494bb404a8ab4ff497a";
+    private const string DawnstarMap2Digest = "cce360a764850319d29619ab51fd1d358f9941604e6e5a7aa92239074e08308b";
+    private const string DawnstarMap3Digest = "92122aedbc1f8b4d905ae551952215d4ded4f847daa0395e3e811e272e9c6e86";
+
+    private const string StormholdMap2Generation =
+        "15 rooms in 35 attempts and 226 random draws; special cell at (4, 21), value 8";
+
+    private const string DawnstarMap2Generation =
+        "15 rooms in 27 attempts and 178 random draws; special cell at (17, 24), value 8";
+
+    private const string DawnstarMap3Generation =
+        "15 rooms in 43 attempts and 274 random draws; special cell at (24, 19), value 32";
+
+    // From the written rules (two independent readings and a third derivation). Not compared with the game. The
+    // SHA-256 of the 361 bytes (order 19 x + y) of the camp's 19 rows in the specification. Dated pointer:
+    // TRAVELS-3D/mirror/out-extra-2.txt line 95 (rows of TRAVELS-3D/spec/S4-town.md 2.4), 2026-11-15.
+    private const string StormholdHubDigest = "b9f0d7d8a8358edfbd6ce72ec1f00aa4700b0ab8baa23acff1d580df0435158c";
+
+    /// <summary>The floor-plan layer's label when every map has a picture, as a literal.</summary>
+    private const string FloorPlansLabel = "Floor plans";
+
+    /// <summary>The six layer identities in drawing order, as literals.</summary>
+    private static readonly string[] LayerIds =
+    [
+        "travels.footprints", "travels.interior", "travels.unopened-links", "travels.passages", "travels.doorways",
+        "travels.maps"
+    ];
+
+    /// <summary>
+    ///     One room attempt whose origin x draw is the minimum int: the room lies at x -13 to -12, outside the grid, and
+    ///     the generator refuses the map (no door code, so these are the map's first draws).
+    /// </summary>
+    private static readonly int[] RefusedRoomDraws = [0, 0, int.MinValue, 0, 0, 0];
+
+    // The floor-plan colors, as literals.
+    private static readonly (byte R, byte G, byte B, byte A) RockPixel = (22, 26, 33, 255);
+    private static readonly (byte R, byte G, byte B, byte A) OpenPixel = (150, 158, 170, 255);
+    private static readonly (byte R, byte G, byte B, byte A) SpecialPixel = (64, 200, 208, 255);
+    private static readonly (byte R, byte G, byte B, byte A) PersonPixel = (240, 176, 64, 255);
+
     /// <summary>
     ///     The document: the layout's frame (cells, no world mapping), the bounds of every footprint, the 35-cell slot
-    ///     grid with no labels, the four-category legend, and the five layers in drawing order, the doorways and the
-    ///     maps carrying markers (74 and 37, the domain counting all 111).
+    ///     grid with no labels, the four-category legend, and the six layers in drawing order, the floor plans second
+    ///     (37 opaque pictures, no shape, no marker, no group, shown by default), the doorways and the maps carrying
+    ///     markers (74 and 37, the domain counting all 111: a picture adds no target). Control: a layer with a group or
+    ///     a streamed source would make the PNG export move its grid or refuse the document.
     /// </summary>
     [Fact]
     public async Task Document_HasTheLayoutsFrameLayersAndGrid()
@@ -52,12 +117,21 @@ public sealed class TravelsWorldMapDocumentTests
         Assert.True(double.IsPositiveInfinity(document.Grid.LabelMinimumScale));
         Assert.Equal(["travels.map", "travels.onward-doorway", "travels.return-doorway", "travels.hub-opening"],
             document.Legend.Categories.Select(static category => category.Id));
-        Assert.Equal(
-        [
-            TravelsWorldMapBuilder.FootprintsLayerId, TravelsWorldMapBuilder.UnopenedLinksLayerId,
-            TravelsWorldMapBuilder.PassagesLayerId, TravelsWorldMapBuilder.DoorwaysLayerId,
-            TravelsWorldMapBuilder.MapsLayerId
-        ], document.Layers.Select(static layer => layer.Id));
+        Assert.Equal(LayerIds, document.Layers.Select(static layer => layer.Id));
+        Assert.Equal("Map footprints", Layer(document, TravelsWorldMapBuilder.FootprintsLayerId).Label);
+        var plans = Layer(document, TravelsWorldMapBuilder.InteriorLayerId);
+        Assert.Equal(FloorPlansLabel, plans.Label);
+        Assert.Equal(37, plans.Rasters.Count);
+        Assert.All(plans.Rasters, static raster => Assert.Equal(MapRasterAlpha.Opaque, raster.Alpha));
+        Assert.Empty(plans.Shapes);
+        Assert.Empty(plans.Markers);
+        Assert.True(plans.Visible);
+        Assert.Null(plans.ExclusiveGroupId);
+        Assert.Null(plans.TileSource);
+        Assert.Null(plans.ViewRasterSource);
+        Assert.Null(plans.ShapeSource);
+        Assert.Null(plans.MarkerSource);
+        Assert.Empty(plans.SupersedesLayerIds);
         Assert.Equal(74, Layer(document, TravelsWorldMapBuilder.DoorwaysLayerId).Markers.Count);
         Assert.Equal(37, Layer(document, TravelsWorldMapBuilder.MapsLayerId).Markers.Count);
         Assert.Equal(111, document.Domain.TargetCount);
@@ -149,8 +223,11 @@ public sealed class TravelsWorldMapDocumentTests
 
     /// <summary>
     ///     Map 2's inspection, property by property: its row, name and lines, size, slot and cells, each edge with how
-    ///     it is crossed (east to map 21 opened by neither side), its two doorways, its passages from the hub, why its
-    ///     interior is not decoded (the seed the engine uses), its SGEO record and its element identity.
+    ///     it is crossed (east to map 21 opened by neither side), its two doorways, its passages from the hub, how its
+    ///     interior was generated (the seed the engine uses, the attempts, draws and special cell, the grid's digest),
+    ///     its SGEO record and its element identity; the hub's fixed pattern with its counts and digest. The map's
+    ///     generation and digest are the specification's mirror's for these synthetic door codes (a consistency check
+    ///     of the port against the specification); F2 pins the games' own on two retail rows.
     /// </summary>
     [Fact]
     public async Task Inspection_DescribesAMap()
@@ -175,9 +252,9 @@ public sealed class TravelsWorldMapDocumentTests
             Property("Onward doorway", "north edge (code 1), to 3 (Hall 3)"),
             Property("Return doorway", "south edge (code 3), to 1 (Base Camp)"),
             Property("Passages from the hub", "1"),
-            Property("Interior",
-                "not decoded: the MIDlet generates its rooms, monsters and items at run time " +
-                "(java.util.Random seeded with 2 x 5,000); no data file holds them"),
+            Property("Interior", "generated walls; seed 2 x 5,000; no monsters, chests, items or gates"),
+            Property("Interior generation", TwoArmMap2Generation),
+            Property("Interior grid", DungeonGrid(TwoArmMap2Digest)),
             Property("Record", "SGEO 0x40080001"),
             Property("Element ID", "0x0100000000000002")
         ], details.Properties);
@@ -189,7 +266,10 @@ public sealed class TravelsWorldMapDocumentTests
             "an opening at the middle of every edge (cell 9): the hub is open across its middle row and column"),
             hub.Properties);
         Assert.Contains(Property("Interior",
-            "not decoded: the hub's layout and its people are code compiled into the MIDlet"), hub.Properties);
+            "fixed pattern; 62/361 open cells; 6 person cells (occupants not identified)"),
+            hub.Properties);
+        Assert.Contains(Property("Interior grid", "SHA-256 " + StormholdHubDigest +
+            "; 361 bytes; x-major"), hub.Properties);
         Assert.Contains(Property("Onward doorway", "none (code -1)"), Describe(map, (1UL << 56) | 19).Properties);
         Assert.Contains(Property("Name", "none: dungnamesin.dat's lines for it are empty"),
             Describe(map, (1UL << 56) | 36).Properties);
@@ -229,7 +309,7 @@ public sealed class TravelsWorldMapDocumentTests
 
     /// <summary>
     ///     Dawnstar's map inspection says its names are not in the data and seeds its dungeons from the id times 8,000,
-    ///     with a DGEO record; the layout is drawn the same.
+    ///     with a DGEO record; the layout is drawn the same; its town has its own counts (90 cells not rock, 5 people).
     /// </summary>
     [Fact]
     public async Task Inspection_OfDawnstar_SaysWhereItsNamesAre()
@@ -243,8 +323,13 @@ public sealed class TravelsWorldMapDocumentTests
             Property("Name", "none in the data: Dawnstar's map names are compiled into the MIDlet and are not read"),
             details.Properties);
         Assert.Contains(Property("Interior",
-            "not decoded: the MIDlet generates its rooms, monsters and items at run time " +
-            "(java.util.Random seeded with 2 x 8,000); no data file holds them"), details.Properties);
+            "generated walls; seed 2 x 8,000; no monsters, chests, items or gates"),
+            details.Properties);
+        Assert.Contains(Property("Interior generation", DawnstarTwoArmMap2Generation), details.Properties);
+        Assert.Contains(Property("Interior grid", DungeonGrid(DawnstarTwoArmMap2Digest)), details.Properties);
+        Assert.Contains(Property("Interior",
+            "fixed pattern; 90/361 open cells; 5 person cells (occupants not identified)"),
+            Describe(map, (1UL << 56) | 1).Properties);
         Assert.Contains(Property("Record", "DGEO 0x44080001"), details.Properties);
         Assert.Equal(new MapRectangle(0, -630, 70, 665), map.Document.Bounds);
     }
@@ -264,6 +349,256 @@ public sealed class TravelsWorldMapDocumentTests
         Assert.NotNull(second.Describe);
 
         Assert.Throws<ArgumentException>(() => second.Describe(foreign));
+    }
+
+    /// <summary>
+    ///     One opaque picture per map on its footprint, one pixel a cell, north up and east right: the hub's 19 x 19 at
+    ///     (8, 8), map 2's 35 x 35 at (0, -35); map 20 (codes 1 and 4) open at its north and west passages and rock at
+    ///     the middles of the other two edges, map 19 (code 3 only) open at its south passage alone; the named cells of
+    ///     both hubs. Control: a flipped or turned picture (map 20 catches every turn and mirror but the transpose, map
+    ///     19 the transpose, the hubs both); a row-major read of a grid. Consistency checks only: every pixel against
+    ///     the port's own grid, and the digests of maps 19 and 20 against the specification's mirror for these
+    ///     synthetic door codes.
+    /// </summary>
+    [Fact]
+    public async Task FloorPlans_LieOnTheirFootprints_NorthUpEastRight()
+    {
+        using var stormholdInstall = TravelsWorldTestData.StormholdJar();
+        var stormhold = await LoadResultAsync(TravelsWorldGame.Stormhold, stormholdInstall);
+        var plans = Layer(stormhold.Document, TravelsWorldMapBuilder.InteriorLayerId).Rasters;
+
+        Assert.Equal(37, plans.Count);
+        Assert.Equal(new MapRectangle(8, 8, 19, 19), plans[0].Bounds);
+        Assert.Equal(new MapRectangle(0, -35, 35, 35), plans[1].Bounds);
+        for (var index = 0; index < plans.Count; index++)
+        {
+            var placed = stormhold.Layout.Maps[index];
+            var grid = stormhold.Interiors.Map(placed.Id).Grid;
+            Assert.NotNull(grid);
+            Assert.Equal(TravelsWorldFrame.Footprint(placed), plans[index].Bounds);
+            Assert.Equal((placed.Size, placed.Size), (plans[index].Image.Width, plans[index].Image.Height));
+            Assert.Equal(MapRasterAlpha.Opaque, plans[index].Alpha);
+            Assert.Equal(ExpectedPixels(grid), plans[index].Image.Pixels.ToArray());
+        }
+
+        var map20 = plans[19];
+        Assert.Equal(OpenPixel, Pixel(map20, 17, 0));
+        Assert.Equal(OpenPixel, Pixel(map20, 0, 17));
+        Assert.Equal(RockPixel, Pixel(map20, 17, 34));
+        Assert.Equal(RockPixel, Pixel(map20, 34, 17));
+        var map19 = plans[18];
+        Assert.Equal(OpenPixel, Pixel(map19, 17, 34));
+        Assert.Equal(RockPixel, Pixel(map19, 17, 0));
+        Assert.Equal(RockPixel, Pixel(map19, 0, 17));
+        Assert.Equal(RockPixel, Pixel(map19, 34, 17));
+        Assert.Equal(TwoArmMap20Digest, stormhold.Interiors.Map(20).Grid?.Sha256);
+        Assert.Equal(TwoArmMap19Digest, stormhold.Interiors.Map(19).Grid?.Sha256);
+
+        var camp = plans[0];
+        Assert.Equal(PersonPixel, Pixel(camp, 12, 3));
+        Assert.Equal(RockPixel, Pixel(camp, 6, 3));
+        Assert.Equal(OpenPixel, Pixel(camp, 12, 14));
+        Assert.Equal(RockPixel, Pixel(camp, 14, 12));
+        Assert.Equal(OpenPixel, Pixel(camp, 9, 9));
+
+        using var dawnstarInstall = TravelsWorldTestData.DawnstarJar();
+        var dawnstar = await LoadResultAsync(TravelsWorldGame.Dawnstar, dawnstarInstall);
+        var town = Layer(dawnstar.Document, TravelsWorldMapBuilder.InteriorLayerId).Rasters[0];
+        Assert.Equal(new MapRectangle(8, 8, 19, 19), town.Bounds);
+        Assert.Equal(OpenPixel, Pixel(town, 7, 5));
+        Assert.Equal(RockPixel, Pixel(town, 11, 5));
+        Assert.Equal(PersonPixel, Pixel(town, 12, 6));
+        Assert.Equal(OpenPixel, Pixel(town, 6, 6));
+        Assert.Equal(OpenPixel, Pixel(town, 13, 6));
+        Assert.Equal(RockPixel, Pixel(town, 6, 13));
+    }
+
+    /// <summary>
+    ///     Two rows patched to retail rows (map 2 codes (2, 3), map 3 codes (1, 4)) give the games' own grids in the
+    ///     floor plans and in the inspection: Stormhold's map 2 with its special cell at (4, 21), Dawnstar's map 2 and
+    ///     its person map 3, whose special cell holds 32. Control: the wrong game's profile; the return code taken
+    ///     first (Dawnstar's map 3 catches it for certain, Stormhold's map 2 may not); a picture built from another
+    ///     map's grid.
+    /// </summary>
+    /// <param name="dawnstar">Dawnstar, else Stormhold.</param>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task FloorPlans_OfRetailRows_AreTheGamesGrids(bool dawnstar)
+    {
+        var rows = TravelsWorldTestData.TwoArmRows();
+        rows[1][4] = 2;
+        rows[1][5] = 3;
+        rows[2][4] = 1;
+        rows[2][5] = 4;
+        var geomin = TravelsWorldTestData.Geomin(rows);
+        using var install = dawnstar
+            ? TravelsWorldTestData.WriteJar(TravelsWorldTestData.DawnstarFiles(geomin))
+            : TravelsWorldTestData.StormholdJar(geomin);
+        var result = await LoadResultAsync(dawnstar ? TravelsWorldGame.Dawnstar : TravelsWorldGame.Stormhold, install);
+        var plans = Layer(result.Document, TravelsWorldMapBuilder.InteriorLayerId).Rasters;
+
+        if (dawnstar)
+        {
+            Assert.Equal(DawnstarMap2Digest, result.Interiors.Map(2).Grid?.Sha256);
+            Assert.Equal(DawnstarMap3Digest, result.Interiors.Map(3).Grid?.Sha256);
+            Assert.Equal(PersonPixel, Pixel(plans[2], 24, 19));
+            Assert.Equal(OpenPixel, Pixel(plans[2], 10, 19));
+            Assert.Equal(RockPixel, Pixel(plans[2], 19, 24));
+            var map2 = DescribeMap(result, 2);
+            Assert.Contains(Property("Interior generation", DawnstarMap2Generation), map2.Properties);
+            Assert.Contains(Property("Interior grid", DungeonGrid(DawnstarMap2Digest)), map2.Properties);
+            var map3 = DescribeMap(result, 3);
+            Assert.Contains(Property("Interior generation", DawnstarMap3Generation), map3.Properties);
+            Assert.Contains(Property("Interior grid", DungeonGrid(DawnstarMap3Digest)), map3.Properties);
+        }
+        else
+        {
+            Assert.Equal(StormholdMap2Digest, result.Interiors.Map(2).Grid?.Sha256);
+            Assert.Equal(SpecialPixel, Pixel(plans[1], 4, 21));
+            Assert.Equal(RockPixel, Pixel(plans[1], 30, 21));
+            Assert.Equal(RockPixel, Pixel(plans[1], 21, 4));
+            Assert.Equal(OpenPixel, Pixel(plans[1], 34, 17));
+            var map2 = DescribeMap(result, 2);
+            Assert.Contains(Property("Interior generation", StormholdMap2Generation), map2.Properties);
+            Assert.Contains(Property("Interior grid", DungeonGrid(StormholdMap2Digest)), map2.Properties);
+        }
+    }
+
+    /// <summary>
+    ///     A map the generator refuses (map 5, replaced by the refusal of a room drawn outside the grid) gets no
+    ///     picture: 36 pictures over 37 footprints, none on map 5's; the layer's label and the export's line count it;
+    ///     its inspection gives the generator's reason and no generation or grid line; the target count is unchanged.
+    ///     Control: a builder that draws an all-rock picture for a refused map, or drops the map's footprint.
+    /// </summary>
+    [Fact]
+    public async Task FloorPlans_ARefusedMap_KeepsItsPlainFootprintAndSaysWhy()
+    {
+        var token = TestContext.Current.CancellationToken;
+        using var install = TravelsWorldTestData.StormholdJar();
+        await using var source = TravelsWorldSource.Open(TravelsWorldGame.Stormhold, install.Root);
+        var catalog = await source.LoadCatalogResultAsync(token);
+        Assert.NotNull(catalog.Layout);
+        var built = TravelsWorldInteriors.Build(TravelsWorldGame.Stormhold, catalog.Layout.Graph, token);
+        var next = 0;
+        var refused = TravelsWallGenerator.Generate(TravelsGeneratorProfile.Stormhold, 5, 0, 0,
+            () => RefusedRoomDraws[next++], TravelsWallGenerator.AttemptCap);
+        Assert.Null(refused.Grid);
+        var maps = built.Maps.ToList();
+        maps[4] = refused;
+        var interiors = new TravelsWorldInteriors(TravelsWorldGame.Stormhold, maps);
+
+        var result = TravelsWorldMapBuilder.Build(catalog.Data, catalog.Layout, catalog.Labels, interiors, source, 0);
+        var plans = Layer(result.Document, TravelsWorldMapBuilder.InteriorLayerId);
+
+        Assert.Equal(36, interiors.GeneratedCount);
+        Assert.Equal(36, plans.Rasters.Count);
+        Assert.DoesNotContain(plans.Rasters, static raster => raster.Bounds == new MapRectangle(0, -140, 35, 35));
+        Assert.Equal(37, Layer(result.Document, TravelsWorldMapBuilder.FootprintsLayerId).Shapes.Count);
+        Assert.Equal("Floor plans (36/37)", plans.Label);
+        Assert.Equal("Dungeon layout with generated floor plans (36/37)",
+            TravelsWorldMapBuilder.ExportLabel(result.Document));
+        var details = DescribeMap(result, 5);
+        Assert.Contains(Property("Interior", "not generated"), details.Properties);
+        Assert.Contains(Property("Interior reason",
+            "attempt 1 draws a room at x -13 to -12, y 3 to 4, outside the 35 x 35 grid; the game's " +
+            "own generator fails on such a draw and builds no map"),
+            details.Properties);
+        Assert.DoesNotContain(details.Properties,
+            static property => property.Key is "Interior generation" or "Interior grid");
+        Assert.Equal(111, result.Document.Domain.TargetCount);
+    }
+
+    /// <summary>
+    ///     The export's line names the floor plans when every map has one. Control: today's "no generated interiors".
+    /// </summary>
+    [Fact]
+    public async Task ExportLabel_NamesTheFloorPlans()
+    {
+        var map = await LoadAsync(TravelsWorldGame.Stormhold);
+
+        Assert.Equal("Dungeon layout with generated floor plans",
+            TravelsWorldMapBuilder.ExportLabel(map.Document));
+    }
+
+    /// <summary>
+    ///     A value the walls and the hub never write has no color: a monster's bit, and rock with the special bit (9).
+    ///     Control: a default color for an unknown value.
+    /// </summary>
+    [Fact]
+    public void InteriorColor_RefusesAValueTheWallsNeverWrite()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => TravelsWorldMapBuilder.InteriorColor(TravelsCellBits.Monster));
+        Assert.Throws<ArgumentOutOfRangeException>(() => TravelsWorldMapBuilder.InteriorColor((TravelsCellBits)9));
+    }
+
+    /// <summary>Loads the layout map of an install through the world source, with what it was built from.</summary>
+    private static async Task<TravelsWorldMapResult> LoadResultAsync(TravelsWorldGame game,
+        TravelsWorldTestData.Install install)
+    {
+        var token = TestContext.Current.CancellationToken;
+        await using var source = TravelsWorldSource.Open(game, install.Root);
+        var catalog = await source.LoadCatalogAsync(token);
+        Assert.True(catalog.TryGetEntry("travels/dungeons", out var layout));
+        var map = await source.LoadMapAsync(layout, token);
+        Assert.NotNull(map);
+        return map;
+    }
+
+    /// <summary>A map marker's inspection, read straight from the built map.</summary>
+    private static MapInspectionDetails DescribeMap(TravelsWorldMapResult result, int id)
+    {
+        var element = (1UL << 56) | (ulong)id;
+        var marker = Layer(result.Document, TravelsWorldMapBuilder.MapsLayerId).Markers
+            .Single(candidate => candidate.Id == element);
+        return TravelsWorldInspection.DescribeMarker(result, marker);
+    }
+
+    /// <summary>The "Interior grid" text of a dungeon (1,225 cells).</summary>
+    private static string DungeonGrid(string digest)
+    {
+        return "SHA-256 " + digest + "; 1,225 bytes; x-major";
+    }
+
+    /// <summary>The RGBA pixels a grid's picture must hold: row y, column x, the test's own colors.</summary>
+    private static byte[] ExpectedPixels(TravelsInteriorGrid grid)
+    {
+        var pixels = new byte[grid.Size * grid.Size * 4];
+        for (var y = 0; y < grid.Size; y++)
+        {
+            for (var x = 0; x < grid.Size; x++)
+            {
+                var (red, green, blue, alpha) = Color(grid[x, y]);
+                var at = (y * grid.Size + x) * 4;
+                pixels[at] = red;
+                pixels[at + 1] = green;
+                pixels[at + 2] = blue;
+                pixels[at + 3] = alpha;
+            }
+        }
+
+        return pixels;
+    }
+
+    /// <summary>The test's color of a cell value.</summary>
+    private static (byte R, byte G, byte B, byte A) Color(TravelsCellBits cell)
+    {
+        return cell switch
+        {
+            TravelsCellBits.Rock => RockPixel,
+            TravelsCellBits.Open => OpenPixel,
+            TravelsCellBits.Warp => SpecialPixel,
+            TravelsCellBits.Person => PersonPixel,
+            _ => throw new ArgumentOutOfRangeException(nameof(cell), cell, "Not a value a floor plan draws.")
+        };
+    }
+
+    /// <summary>The RGBA of pixel (x, y) of a raster.</summary>
+    private static (byte R, byte G, byte B, byte A) Pixel(MapRaster raster, int x, int y)
+    {
+        var pixels = raster.Image.Pixels.Span;
+        var at = (y * raster.Image.Width + x) * 4;
+        return (pixels[at], pixels[at + 1], pixels[at + 2], pixels[at + 3]);
     }
 
     private static async Task<WorldMapPresentation> LoadAsync(TravelsWorldGame game)
