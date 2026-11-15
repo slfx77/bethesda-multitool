@@ -1314,7 +1314,9 @@ public sealed partial class WorldView3DControl
                 // keeps a patch drawn while the near terrain has not built the covered cells it hands back.
                 _terrainLod!.Update(
                     new Vector2(inputs.CameraPosition.X, inputs.CameraPosition.Y), inputs.RenderDistance,
-                    _terrain!.IsCellResident);
+                    _terrain!.IsCellResident,
+                    liveMemoryPolicy: _memoryDistanceAdaptationEnabled && !projectionActive,
+                    liveMemoryGrowthBlocked: LiveMemoryGrowthBlocked);
                 _camera.FarPlane = Core.WorldData.TerrainLod.TerrainLodViewPolicy.PerspectiveFarPlane(
                     inputs.RenderDistance, inputs.CameraPosition.Z, inputs.CellSize, _terrainLod!.Reach);
             }
