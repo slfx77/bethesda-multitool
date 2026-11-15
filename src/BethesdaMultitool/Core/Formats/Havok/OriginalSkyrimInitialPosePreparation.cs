@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: 0BSD
-using System.Buffers.Binary;
 using System.Collections.Immutable;
 using System.Globalization;
 using System.Security.Cryptography;
@@ -15,6 +14,8 @@ namespace BethesdaMultitool.Core.Formats.Havok;
 /// Unsupported active inputs fail instead of selecting an arbitrary idle or falling back to the bind pose.
 /// Startup and layer arithmetic are grounded in TESV.exe 311e71737b597ddc02a8d26d83bb5b0b2896c9041a69f580e1b4de875c4bb8bd:
 /// getStartState D92D10, variable linking D96270/D8CF30, actor initialization 7AAB50, and the separately qualified mixers.
+/// The exact-source SSE sword-and-shield operation uses the same explicit generator operation with its decoded
+/// x64 fields. This qualifies a static generator pose, not SSE gameplay, external modifiers or timed continuation.
 /// </remarks>
 internal sealed class OriginalSkyrimInitialPosePreparation
 {
@@ -37,6 +38,7 @@ internal sealed class OriginalSkyrimInitialPosePreparation
     private readonly int _rightHand;
     private readonly int _leftHand;
     private readonly bool _privateCharacter;
+    private readonly bool _sseSources;
     private int _visits;
     private int _graphInstance;
     private int _nextGraphInstance;
@@ -64,8 +66,10 @@ internal sealed class OriginalSkyrimInitialPosePreparation
         Func<string, Havok2010Packfile> read, float adjustment, int rightHand, int leftHand, CancellationToken token,
         bool privateCharacter = false)
     {
-        RequireOriginalLayout(project.ProjectFile);
-        RequireOriginalLayout(project.CharacterFile);
+        _sseSources = !privateCharacter && rightHand == 1 && leftHand == 10 &&
+            SkyrimSeInitialPoseQualification.Is64Bit(project.ProjectFile);
+        RequireAcceptedSource(project.ProjectPath, project.ProjectFile);
+        RequireAcceptedSource(project.CharacterPath, project.CharacterFile);
         _project = project;
         _read = read;
         _token = token;
@@ -77,6 +81,10 @@ internal sealed class OriginalSkyrimInitialPosePreparation
         _rightHand = rightHand;
         _leftHand = leftHand;
         _privateCharacter = privateCharacter;
+        if (_sseSources)
+        {
+            _playbackIssues.Add("Skyrim Special Edition startup is qualified only as a static generator pose; timed transitions and events remain unsupported");
+        }
         _files.Add(project.ProjectPath, project.ProjectFile);
         _files.Add(project.CharacterPath, project.CharacterFile);
         _rig = Read(project.RigPath);
@@ -196,6 +204,7 @@ internal sealed class OriginalSkyrimInitialPosePreparation
             Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(inputs))),
             [.. _trace], [.. _excluded.Order(StringComparer.Ordinal)])
         {
+            UsesSkyrimSpecialEditionSources = _sseSources,
             PreparedPlayback = _playbackIssues.Count == 0 && _endExclusive > 0
                 ? new([.. _nodes], [.. _clipTimings], pose.Node, _endExclusive, [.. _trace, .. _playbackTrace], [.. _excluded.Order(StringComparer.Ordinal)])
                 : null,
@@ -216,22 +225,25 @@ internal sealed class OriginalSkyrimInitialPosePreparation
         if (_files.TryGetValue(path, out var found)) { return found; }
         if (_files.Count >= 32) { throw new NotSupportedException("The initial pose exceeds its authored source bound."); }
         var file = _read(path) ?? throw new InvalidDataException("An authored source reader returned no file.");
-        RequireOriginalLayout(file);
+        RequireAcceptedSource(path, file);
         _files.Add(path, file);
         return file;
     }
 
-    /// <summary>Structural x64 decoding does not qualify TESV's x86 startup semantics or raw modifier offsets.</summary>
-    /// <param name="file">Owned parsed source about to enter this original-game evaluator.</param>
-    /// <exception cref="NotSupportedException">The retained packfile header declares the x64 layout.</exception>
-    private static void RequireOriginalLayout(Havok2010Packfile file)
+    /// <summary>Admits the selected exact-source SSE slice or preserves the original x86 source boundary.</summary>
+    /// <param name="path">Resolved authored source path, never a filename-based fallback.</param>
+    /// <param name="file">Owned parsed source about to enter the evaluator.</param>
+    /// <exception cref="NotSupportedException">A source falls outside its selected layout and identity profile.</exception>
+    /// <remarks>Hashing is linear in the bounded source bytes and occurs once before caching each newly read source.</remarks>
+    private void RequireAcceptedSource(string path, Havok2010Packfile file)
     {
-        var source = file.SourceBytes.AsSpan();
-        if (source.Length >= 20 && source[16] == 8 &&
-            BinaryPrimitives.ReadUInt32LittleEndian(source) == 0x57e0e057 &&
-            BinaryPrimitives.ReadUInt32LittleEndian(source[4..]) == 0x10c0c010)
+        if (_sseSources)
         {
-            throw new NotSupportedException("Original Skyrim initial-pose evaluation does not support 64-bit Havok packfiles.");
+            SkyrimSeInitialPoseQualification.RequireSource(path, file);
+        }
+        else if (SkyrimSeInitialPoseQualification.Is64Bit(file))
+        {
+            throw new NotSupportedException("Original Skyrim initial-pose evaluation does not support unqualified 64-bit Havok packfiles.");
         }
     }
 
@@ -453,7 +465,7 @@ internal sealed class OriginalSkyrimInitialPosePreparation
         }
         var sampler = Havok2010SplineSampler.Create(animation, _token);
         var sample = sampler.Sample(sampleTime, _token);
-        var firstEventTime = userControlled ? float.PositiveInfinity : QualifyClipPlayback(graph, source, clip, animation);
+        var firstEventTime = userControlled || _sseSources ? float.PositiveInfinity : QualifyClipPlayback(graph, source, clip, animation);
         _playbackTrace.Add("clip:" + _project.ResolveAnimationPath(clip.AnimationName));
         if (binding.BlendHint == 0 && (sample.Transforms.Length != Skeleton.Bones.Length || !binding.TransformTrackToBoneIndices.IsEmpty))
         { throw new NotSupportedException("The normal startup clip must cover the complete authored skeleton in bone order."); }
@@ -740,8 +752,8 @@ internal sealed class OriginalSkyrimInitialPosePreparation
             {
                 throw new NotSupportedException("The activity modifier layout is not qualified for the initial pose.");
             }
-            // The existing reader validates this inherited hkbBindable pointer slot and its target.
-            var slot = new Havok2010Address(address.SectionIndex, checked(address.Offset + 8));
+            // Pinned hkbBindable declares +8 on x86 and +16 on x64; x64 sources have already passed exact identity admission.
+            var slot = new Havok2010Address(address.SectionIndex, checked(address.Offset + (_sseSources ? 16 : 8)));
             var target = One(file.PointerFixups, fixup => fixup.Source == slot, "the activity modifier binding pointer").Target;
             var set = One(file.VariableBindingSets, item => item.Address == target, "activity modifier bindings");
             var output = One(set.Bindings, _ => true, "one activity output binding");

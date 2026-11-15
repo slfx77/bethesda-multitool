@@ -1,0 +1,380 @@
+{
+  "status": "QUALIFIED_SCOPED_ORIGINAL_SSE_LYDIA_NATIVE_THUMBNAIL_AND_PERSISTENT_CACHE; BROADER_SCOPE_OPEN",
+  "problem": "The x64 structural reader decoded selected SSE startup objects but the original evaluator correctly refused them; BSIsActiveModifier still used the x86 +8 inherited binding slot.",
+  "change": "Retain x86 behavior and admit only sixteen exact original SSE path/SHA identities across female and authored opposite-gender male sword/shield startup sources, right hand1/left hand10/finite adjustment0..1. Activity binding uses+16 in admitted x64 profiles. Static-only source marker and playback refusal remain. Existing active generator/binding/mask/crop/sparse/cancellation/resource limits remain unchanged.",
+  "basis": {
+    "layouts": "TestOutput/sse-behavior-x64-20261114/layout-reference, pinned serde-hkx3f53c0596dd916c964d7efe71fb514cc74430a51; hkbBindable variableBindingSet +8x86/+16x64",
+    "startupWitness": {
+      "sourceConditionalVisits": 60,
+      "uniqueGenerators": 32,
+      "uniqueStateMachines": 15,
+      "newUnsupportedActiveGenerators": 0,
+      "note": "Independent byte/fixup field witness plus current evaluator selection rules; not an independent SSE runtime semantic oracle.",
+      "scope": "Original female witness; male source-specific witness is separately retained under sse-initial-pose-male-routing-20261114."
+    },
+    "rigAndClips": "Independent Python struct field witnesses: dense99/4 idle and shield; additive7/0 weapon adjustment mapped60..66; rig99+18 skeletons; SHA-pinned compressed streams.",
+    "runtimeOracle": "Prior original-TESV spline oracle receipt is historical. Its retained file is unavailable in current bounded workspace; no new oracle or tolerance adjustment."
+  },
+  "callableChanges": [
+    "OriginalSkyrimInitialPosePreparation constructor",
+    "OriginalSkyrimInitialPosePreparation.Evaluate",
+    "OriginalSkyrimInitialPosePreparation.Read",
+    "RequireOriginalLayout replaced by RequireAcceptedSource",
+    "OriginalSkyrimInitialPosePreparation.Clip",
+    "OriginalSkyrimInitialPosePreparation.Modifier",
+    "SkyrimSeInitialPoseQualification.Is64Bit",
+    "SkyrimSeInitialPoseQualification.RequireSource",
+    "OriginalSkyrimInitialPose.UsesSkyrimSpecialEditionSources",
+    "SkyrimSeInitialPoseQualification.Sources: seven exact entries added",
+    "SkyrimSeInitialPoseRetailTests.OriginalSwordShieldProducesAnOwnedStaticPose(bool male,float adjustment)",
+    "SkyrimSeInitialPoseRetailTests.AssertMaleBodyMorph",
+    "SkyrimSeInitialPoseRetailTests.ExpectedMaleSources",
+    "SkyrimSeActorSourceRetailTests.OriginalSseLydiaPreparesFullActorWithEquipmentAndAuthoredInitialPose: original route assertions"
+  ],
+  "cost": {
+    "time": "One SHA-256 pass per acquired admitted SSE source: O(sum selected source bytes), no extra read. Fixed16-entry lookup. Female path consumes9 identities; current male controls consume10 or11 depending on active additive branches. Existing32-source/512-generator/16-modifier-depth and sample/mix limits are unchanged.",
+    "space": "Fixed16-entry identity dictionary and profile Boolean; seven added entries. Hash allocates32-byte digest per acquired source, with no payload copy or extra lease. Existing owned source dictionary/temp nodes retire after static publication.",
+    "ownership": "No new disposable resources. Existing selection ownership and failure propagation retained. Canceled public entry returns before profile admission; subsequent reads/traversal retain existing cancellation checks."
+  },
+  "tests": {
+    "synthetic": {
+      "class": "BethesdaMultitool.Tests.Core.Formats.Havok.SkyrimSeInitialPoseQualificationTests",
+      "cases": 6,
+      "coverage": "Unrelated readable x64 project under admitted or other contexts; cancellation before reads; private x64 refusal."
+    },
+    "retail": {
+      "class": "BethesdaMultitool.Tests.Core.Formats.Havok.SkyrimSeInitialPoseRetailTests",
+      "cases": 13,
+      "coverage": "Retained7female controls plus6male cases: adjustment0/.25/1 and tampered male project/character/skinny refusals. Distinct male99-bone rig/normal99track idle,7track adjustment and active10/8track additive clips are source-bound. Static-only and unknown active generator refusals remain."
+    },
+    "existingGuards": "OriginalSkyrimInitialPosePreparationTests including8 x64 refusal cases; OriginalSkyrimInitialPoseRetailTests remain unchanged. Existing sampler/mixer/offset tests retain tolerances.",
+    "wholeActor": {
+      "class": "SkyrimSeActorSourceRetailTests",
+      "cases": 1,
+      "coverage": "Authored ACBS opposite-gender bit, original male project/character/rig/idle/SHA assertions plus all existing complete female-geometry/equipment/weapon/shield/material and99-bone binding checks. R3 original workflow case passed without skip."
+    }
+  },
+  "receiptFollowup": "docs/complexity/sse-havok-x64-behavior-20261114.json describes the earlier RequireOriginalLayout constant-header guard; preserve as historical or update current integration reference to this replacement and new hash cost. No canonical receipt edited.",
+  "limitations": [
+    "SSE timed animation or state/event continuation",
+    "SSE runtime actor/world IK parity",
+    "Other or edited source identities, other hand contexts or private weapon projects",
+    "Complete actor male-HKX to female-NIF binding and scoped original Lydia native thumbnail passed; original-game appearance equivalence remains unaccepted",
+    "This exact source slice is not generic SSE actor/project admission or independent runtime numeric parity."
+  ],
+  "validation": {
+    "portableFull": "PASS R3; 1576.8126994s,15137warnings,0errors; zero new owned diagnostics,37 inherited sites.",
+    "focusedAndOriginals": "PASS R3 eight-class batch222/222,0failures,0skips; includes actual whole Lydia and13SSE original pose cases. Historical R1/R2 failures remain recorded.",
+    "windowsFastProfiler": "PASS623.4504529s;3warnings/0errors;132shader permutations loaded. Fast profile, no Windows Full analyzer claim.",
+    "nativeThumbnail": "PASS actual original Lydia: cold55.9923594s, native capture3715.9ms,1written/0failures/skips/unsupported/cachehits. Root visually reviewed the image; original-game equivalence remains unaccepted.",
+    "defaultSuite": "No repeat requested. Retained earlier default suite31165pass/1timingfailure is historical, not current R3 acceptance.",
+    "persistentCache": "PASS separate warm process50.9383725s,1written/1persistent-cache hit/0failures/skips/unsupported; identical PNG SHA256 and explicit persistent-cache item receipt."
+  },
+  "recordedAt": "2026-11-14T18:46:58.557150-06:00",
+  "integrationSnapshot": {
+    "path": "TestOutput/sse-actor-workflow-20261114/inputs-r3.json",
+    "sha256": "c423894e884ff3cc9a9a6a849c168311ee0b8683bd0e6888a022d0c666c08a30",
+    "head": "a87edbce31a4c42ba6fd7fc6427c4be3d52f3302",
+    "shared": "b13c6335a8e93c3846513ded02633550a5d32b2b",
+    "ownedCount": 22,
+    "preserved": {
+      "AGENTS.md": "24e5aacddaee82bc642ab0face7f1ce235b27c68e443050443745968314ff4ab",
+      "tests/BethesdaMultitool.Tests/Core/Actors/Dialogue/ActorSpeechScenePreparationRetailTests.cs": "de41c0559d92f7d46c353ffc34700bfcb52bd572b50bb257b78daca9c1fee90a",
+      "tests/BethesdaMultitool.Tests/Core/Modeling/Scene/Battlespire/Bs6ExportLightRetailTests.cs": "3066787caaba5ede383914161da7d38fe7a546cfef1719d9f47a5689e22157c2"
+    },
+    "locks": {
+      "src/BethesdaMultitool/packages.lock.json": "9511a4b485cccf6c01d29d538583f455b591780dea07531af7244d2c544a3b65",
+      "tests/BethesdaMultitool.Tests/packages.lock.json": "284920840105b470ee9e3bd352a2210b48335c0d42e9669dcac6c9967db718ea",
+      "src/BethesdaRendererProfiler/packages.lock.json": "85b127925e782235374a258c786981b07911286364d8659bc6d0779ac611041c"
+    }
+  },
+  "validationHistory": {
+    "R1": {
+      "inputSnapshot": "TestOutput/sse-actor-workflow-20261114/inputs.json",
+      "portableFull": {
+        "Seconds": 1540.8046752,
+        "ExitCode": 0,
+        "Finished": "2026-11-14T17:17:55.2748184-06:00",
+        "warnings": 15152,
+        "errors": 0
+      },
+      "focused": {
+        "Finished": "2026-11-14T17:19:08.5110439-06:00",
+        "ExitCode": 2,
+        "Seconds": 37.0852922,
+        "total": 799,
+        "passed": 798,
+        "failed": 1,
+        "skipped": 0,
+        "failure": "FullActorUsesSelectedPartitionsAndBakedFaceWithoutBaseHeadFallback expected display name Bone instead of source-derived Bone_1. R2 retains raw lookup Bone, block1 and skeleton-kind checks."
+      },
+      "originals": {
+        "ExitCode": 2,
+        "Seconds": 213.4167572,
+        "Finished": "2026-11-14T17:23:17.6169428-06:00",
+        "total": 32,
+        "passed": 31,
+        "failed": 1,
+        "skipped": 0,
+        "failure": "OriginalSseLydiaPreparesFullActorWithEquipmentAndAuthoredInitialPose expected sorted skin addons; original SkinNaked MODL order is feet D6E, hands D6C, body D67. Failure preceded BuildViewerScene. All seven original female pose controls passed."
+      }
+    },
+    "R2": {
+      "inputSnapshot": "TestOutput/sse-actor-workflow-20261114/inputs-r2.json",
+      "testOnlyFull": {
+        "Finished": "2026-11-14T17:44:42.5425783-06:00",
+        "ExitCode": 0,
+        "Seconds": 484.999843,
+        "warnings": 8318,
+        "errors": 0,
+        "BuildProjectReferences": false,
+        "production": "R1 DLL/PDB unchanged across obj/bin/test copies; root verified.",
+        "diagnostics": "Eight new test diagnostics cleared; seven production diagnostic sites remained deferred."
+      },
+      "changedClasses": {
+        "ExitCode": 2,
+        "Finished": "2026-11-14T17:46:16.0654037-06:00",
+        "Seconds": 68.7041481,
+        "total": 15,
+        "passed": 14,
+        "failed": 1,
+        "skipped": 0,
+        "failure": "Actual whole-actor failure: authored ACBS0x000808B1 selects DefaultMale.hkx, but source qualification admitted only female project. This is a production admission defect, not a fixture expectation to weaken. Geometry/material assembly completed before pose admission failed."
+      }
+    },
+    "R3": {
+      "inputSnapshot": "TestOutput/sse-actor-workflow-20261114/inputs-r3.json",
+      "correction": "Added seven exact original male/source identities, retained existing sex XOR routing and all female controls; added six male original cases and source-route assertions. Applied the three reviewed production diagnostic edits and two XML scope updates.",
+      "portableFull": {
+        "ExitCode": 0,
+        "Finished": "2026-11-14T18:23:32.0798163-06:00",
+        "Seconds": 1576.8126994,
+        "warnings": 15137,
+        "errors": 0,
+        "newOwnedDiagnostics": 0,
+        "inheritedOwnedDiagnosticSites": 37,
+        "identity": "Root verified all22owned+3preserved+3locks+HEAD/Shared and main obj/bin/test-copy plus test obj/bin DLL/PDB identities."
+      },
+      "eightClassTests": {
+        "status": "PASS",
+        "Finished": "2026-11-14T18:25:14.8498212-06:00",
+        "ExitCode": 0,
+        "Seconds": 72.7005058,
+        "total": 222,
+        "passed": 222,
+        "failed": 0,
+        "skipped": 0,
+        "testRunnerSeconds": 68.459,
+        "result": "TestOutput/sse-actor-workflow-20261114/changed-tests-r3/result.json",
+        "trx": "TestOutput/sse-actor-workflow-20261114/changed-tests-r3/tests.trx",
+        "includes": "Actual whole Lydia male-HKX to female-NIF binding and all13SSE original pose cases; all complete geometry/equipment/shield/material assertions passed."
+      },
+      "windowsFastProfiler": {
+        "Seconds": 623.4504529,
+        "Finished": "2026-11-14T18:36:28.4814697-06:00",
+        "ExitCode": 0,
+        "status": "PASS",
+        "analyzerProfile": "Fast",
+        "warnings": 3,
+        "errors": 0,
+        "result": "TestOutput/sse-actor-workflow-20261114/windows-fast/result.json",
+        "log": "TestOutput/sse-actor-workflow-20261114/windows-fast/build-msbuild.log",
+        "mainDllSha256": "b31872d0ad55c6713e37b6cf6cb100bdb020dc408ced743707d80bdf5e571fde",
+        "shaderPack": {
+          "sha256": "5f312cefc67d4a9ef4fd4059032d746b50864d8d95ed59a700ffc7ce6451e206",
+          "bytes": 2283857,
+          "permutations": 132
+        },
+        "identity": "Root verified main obj/bin/profiler-copy and profiler own obj/bin DLL/PDB identities, all source/preserved/lock hashes and HEAD/Shared. Main bin DLL and shader pack hashes independently rechecked while finalizing this receipt.",
+        "limit": "Fast compilation and shader/native workflow qualification; Windows Full analyzer coverage is not claimed."
+      },
+      "nativeOriginalLydia": {
+        "original-lydia": {
+          "status": "PASS",
+          "MasterUnchanged": true,
+          "Inputs": {
+            "Shared": "b13c6335a8e93c3846513ded02633550a5d32b2b",
+            "InputSnapshot": "C423894E884FF3CC9A9A6A849C168311EE0B8683BD0E6888A022D0C666C08A30",
+            "Dll": "B31872D0AD55C6713E37B6CF6CB100BDB020DC408CED743707D80BDF5E571FDE",
+            "Master": "E198C3B85E5E48E0C92A6580D8F66E644256B68D812EE32B61735CF9B753DF73",
+            "Head": "a87edbce31a4c42ba6fd7fc6427c4be3d52f3302"
+          },
+          "Seconds": 55.9923594,
+          "ExitCode": 0,
+          "Finished": "2026-11-14T18:38:00.8716969-06:00",
+          "BinaryUnchanged": true,
+          "Arguments": [
+            "generate-actor-thumbnails",
+            "\"E:\\SteamLibrary\\steamapps\\common\\Skyrim Special Edition\"",
+            "--output",
+            "\"C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\sse-actor-workflow-20261114\\original-lydia\\tiles\"",
+            "--filter",
+            "0x000A2C8E",
+            "--limit",
+            "1",
+            "--size",
+            "512"
+          ],
+          "Pid": 35744,
+          "result": "TestOutput/sse-actor-workflow-20261114/original-lydia/result.json",
+          "stdout": "TestOutput/sse-actor-workflow-20261114/original-lydia/stdout.log",
+          "jsonl": "TestOutput/sse-actor-workflow-20261114/original-lydia/tiles/actor-thumbnails-20261115T003756313-a4f1ba9d7a9041539ec092b718137b67.jsonl",
+          "item": {
+            "formId": "0x000A2C8E",
+            "editorId": "HousecarlWhiterun",
+            "name": "Lydia",
+            "kind": "npc",
+            "file": "npc_000A2C8E-d0c2891c5fb1cc86.png",
+            "status": "written",
+            "reason": null,
+            "pixelOrigin": "rendered",
+            "type": "item"
+          },
+          "summary": {
+            "type": "summary",
+            "selected": 1,
+            "processed": 1,
+            "remaining": 0,
+            "canceled": false,
+            "stopped": false,
+            "written": 1,
+            "skipped": 0,
+            "unsupported": 0,
+            "failed": 0,
+            "persistentCacheHits": 0,
+            "exitCode": 0
+          },
+          "png": {
+            "path": "TestOutput/sse-actor-workflow-20261114/original-lydia/tiles/npc_000A2C8E-d0c2891c5fb1cc86.png",
+            "sha256": "2b2ad654e46106792f63bc741cb1349ed29e999412600a97fec1320bdafee35c",
+            "bytes": 231622,
+            "width": 512,
+            "height": 512,
+            "bitDepth": 8,
+            "colorType": "RGBA"
+          },
+          "deviceOrCaptureMessages": true,
+          "nativeCaptureMilliseconds": 3715.9
+        },
+        "original-lydia-warm": {
+          "status": "PASS",
+          "Pid": 32076,
+          "Seconds": 50.9383725,
+          "Arguments": [
+            "generate-actor-thumbnails",
+            "\"E:\\SteamLibrary\\steamapps\\common\\Skyrim Special Edition\"",
+            "--output",
+            "\"C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\sse-actor-workflow-20261114\\original-lydia-warm\\tiles\"",
+            "--filter",
+            "0x000A2C8E",
+            "--limit",
+            "1",
+            "--size",
+            "512"
+          ],
+          "BinaryUnchanged": true,
+          "MasterUnchanged": true,
+          "Inputs": {
+            "Shared": "b13c6335a8e93c3846513ded02633550a5d32b2b",
+            "Master": "E198C3B85E5E48E0C92A6580D8F66E644256B68D812EE32B61735CF9B753DF73",
+            "Dll": "B31872D0AD55C6713E37B6CF6CB100BDB020DC408CED743707D80BDF5E571FDE",
+            "InputSnapshot": "C423894E884FF3CC9A9A6A849C168311EE0B8683BD0E6888A022D0C666C08A30",
+            "Head": "a87edbce31a4c42ba6fd7fc6427c4be3d52f3302"
+          },
+          "ExitCode": 0,
+          "Finished": "2026-11-14T18:40:45.5152215-06:00",
+          "result": "TestOutput/sse-actor-workflow-20261114/original-lydia-warm/result.json",
+          "stdout": "TestOutput/sse-actor-workflow-20261114/original-lydia-warm/stdout.log",
+          "jsonl": "TestOutput/sse-actor-workflow-20261114/original-lydia-warm/tiles/actor-thumbnails-20261115T004044489-455c0a797f11472dbfba3ba546d0b316.jsonl",
+          "item": {
+            "formId": "0x000A2C8E",
+            "editorId": "HousecarlWhiterun",
+            "name": "Lydia",
+            "kind": "npc",
+            "file": "npc_000A2C8E-d0c2891c5fb1cc86.png",
+            "status": "written",
+            "reason": null,
+            "pixelOrigin": "persistent-cache",
+            "type": "item"
+          },
+          "summary": {
+            "type": "summary",
+            "selected": 1,
+            "processed": 1,
+            "remaining": 0,
+            "canceled": false,
+            "stopped": false,
+            "written": 1,
+            "skipped": 0,
+            "unsupported": 0,
+            "failed": 0,
+            "persistentCacheHits": 1,
+            "exitCode": 0
+          },
+          "png": {
+            "path": "TestOutput/sse-actor-workflow-20261114/original-lydia-warm/tiles/npc_000A2C8E-d0c2891c5fb1cc86.png",
+            "sha256": "2b2ad654e46106792f63bc741cb1349ed29e999412600a97fec1320bdafee35c",
+            "bytes": 231622,
+            "width": 512,
+            "height": 512,
+            "bitDepth": 8,
+            "colorType": "RGBA"
+          },
+          "deviceOrCaptureMessages": false
+        },
+        "visualAssessment": {
+          "observer": "Root agent viewed the actual cold PNG",
+          "result": "512x512 RGBA with transparency; recognizable face, hair and steel armor. Scoped original Lydia native thumbnail functional acceptance passed.",
+          "limit": "No original-game image oracle; no engine-equivalent skin, FaceGen, lighting or all-actor fidelity claim."
+        },
+        "cacheConclusion": "Actual separate-process persistent-cache reuse: cold JSONL pixelOrigin=rendered and0hits; warm JSONL pixelOrigin=persistent-cache and1hit. Both wrote1 with0failed/unsupported/skipped and identical PNG SHA256. Warm stdout has no device-creation or native-capture messages; the explicit JSONL/summary establishes the hit."
+      }
+    }
+  },
+  "historicalBaselineHead": "300edcd5be31e6c20e7cced6ad31dfb4df72e74e",
+  "baselineHead": "a87edbce31a4c42ba6fd7fc6427c4be3d52f3302",
+  "draftOrigin": "TestOutput/sse-initial-pose-20261114/review-draft.json; merged sse-initial-pose-male-routing-20261114/review-draft.json",
+  "inputs": {
+    "src/BethesdaMultitool/Core/Formats/Havok/OriginalSkyrimInitialPose.cs": "690505fd8c8b26a6dde0870d77c75895c62b8a626ea56798100f5b928c0f6ce2",
+    "src/BethesdaMultitool/Core/Formats/Havok/OriginalSkyrimInitialPosePreparation.cs": "6365c96b4c74c121b917be7c7d47642893cd145c9cd5a07c78d4722281cf91d2",
+    "src/BethesdaMultitool/Core/Formats/Havok/SkyrimSeInitialPoseQualification.cs": "3f1e30ca65b5c466d3760c86f07a65c40828f2718e9d4082a84db55478bc9cf5",
+    "tests/BethesdaMultitool.Tests/Core/Formats/Havok/SkyrimSeInitialPoseQualificationTests.cs": "1bb4899db0f552e6eecf20834bce2f69cfc735acf9ada356584c2f3e5109eef0",
+    "tests/BethesdaMultitool.Tests/Core/Formats/Havok/SkyrimSeInitialPoseRetailTests.cs": "435855bcb9dc411e8ac358a8da048f336084c03b665ad0113db1209edc41dce1"
+  },
+  "relatedIntegrationInputs": {
+    "tests/BethesdaMultitool.Tests/Core/Formats/Nif/Rendering/Npc/SkyrimSeActorSourceRetailTests.cs": "6ee6aabce81993f12fc1a5c9e401d5c9aae5e5f000b996b17458481531e95cb6"
+  },
+  "maleRoutingCorrection": {
+    "defect": "The whole actor selected the correct original male project via ACBS sex XOR opposite-gender-animation bit19, but the SSE exact-source list only admitted the female project. Direct female pose controls did not cover actor-authored project selection.",
+    "correction": "Seven exact original path/SHA additions only; no project routing, evaluator algorithm, x86 guard, active-type refusal or static-only restriction changed.",
+    "evidence": {
+      "npcFlags": "0x000808B1",
+      "raceMaleProject": "Actors/Character/DefaultMale.hkx",
+      "maleProjectCharacter": "Characters/DefaultMale.hkx",
+      "maleRig": "Character Assets/skeleton.HKX",
+      "mainSkeleton": "NPC Root [Root], 99 bones; distinct 18-bone ragdoll retained",
+      "maleCharacterProperties": {
+        "IsFemale": 0,
+        "IsMale": 1
+      },
+      "activeMaleAdditives": [
+        "MT_Idle_Skinny (10 mapped transforms, no floats, blendHint1)",
+        "MT_IdleMuscularOffset (8 mapped transforms, no floats, blendHint1)"
+      ],
+      "allReachedTypes": "Existing evaluator operations; source-field conditional traversal retained, not runtime or pose-numeric parity."
+    },
+    "tests": "Six added cases: male adjustment0/.25/1 and changed male project/character/skinny source refusals. Seven female controls preserved. Existing full Lydia actor test gains opposite-gender/project/character/rig/idle/source-hash assertions and keeps all geometry, equipment, shield and material checks. Reads original archive via RealAssetPaths and BucketB guard, never staged inputs.",
+    "callableCost": "Production is fixed seven-entry dictionary growth only; same per-acquired-source SHA pass and dictionary lookup. Added test helper scans one character property table and at most two additive clip bindings; ExpectedMaleSources makes a small test-only dictionary. No ownership or resource lifetime changes.",
+    "qualification": "Reviewed exact male-source correction passed R3 Full and222/222 affected tests with0skips, including13SSE original pose cases and complete Lydia male-HKX to female-NIF binding. Windows Fast/native original Lydia capture and separate-process cache reuse also passed. No engine-equivalent or generic SSE admission claim."
+  },
+  "maleWitnesses": "TestOutput/sse-initial-pose-male-routing-20261114/manifest.json binds actor-routing/source-identities/original-fields/startup-field witnesses by SHA256.",
+  "testHelperCost": "AssertMaleBodyMorph scans bounded character property metadata and at most two retained additive bindings; ExpectedMaleSources copies/edits a small test-only dictionary. No production ownership or lifetime changes.",
+  "finalizedFrom": "TestOutput/sse-actor-workflow-20261114/initial-pose-review-draft.json",
+  "openScope": [
+    "Original-game numeric/visual fidelity and complete SSE actor/loadout coverage",
+    "SSE timed animation/state/event continuation and world IK parity",
+    "Windows Full analyzer coverage for the integrated actor candidate",
+    "Independent actor exports, including preservation of authored initial pose; this qualification is the native thumbnail workflow"
+  ],
+  "acceptanceSummary": "Full portable R3 build,222/222 affected tests with0skips, Windows Fast/profiler build, actual original full Lydia actor preparation/native portrait capture, and fresh-process persistent cache reuse passed. R1/R2 failures remain in history. Acceptance is exact-source/static-pose scoped, not all SSE actors or original-game equivalence."
+}

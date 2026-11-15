@@ -3,6 +3,7 @@ using BethesdaMultitool.Core.Formats.Esm.Plugin.AssetPacking;
 using BethesdaMultitool.Core.Formats.Havok;
 using BethesdaMultitool.Core.Formats.Nif.Parser;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Export;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.Materials;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Composition;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.NpcAssembly;
 using BethesdaMultitool.Core.Formats.Nif.Schema;
@@ -61,7 +62,8 @@ internal static class OriginalSkyrimWeaponAttachment
     /// <exception cref="InvalidDataException">A source or hierarchy is missing or malformed.</exception>
     /// <exception cref="NotSupportedException">The NIF revision, skin ownership, parent metadata or transform semantics are unsupported.</exception>
     internal static void Add(GlbScene scene, NpcWeaponCompositionPlan plan, MeshArchiveSet archives,
-        IReadOnlyDictionary<string, int> bones)
+        IReadOnlyDictionary<string, int> bones,
+        SkyrimActorSourceProfile sourceProfile = SkyrimActorSourceProfile.OriginalSkyrim)
     {
         if (plan.AttachmentOmitReason is { } reason)
         {
@@ -72,9 +74,11 @@ internal static class OriginalSkyrimWeaponAttachment
         var raw = NpcMeshHelpers.LoadNifRawFromBsa(path, archives, skipConversion: true)
             ?? throw new InvalidDataException($"Original Skyrim weapon model is unavailable: {path}");
         var info = raw.Info;
-        if (info.IsBigEndian || info.BinaryVersion != 0x14020007 || info.UserVersion != 12 || info.BsVersion != 83)
+        SkyrimActorSource.Require(info, path, sourceProfile);
+        if (sourceProfile == SkyrimActorSourceProfile.SkyrimSpecialEdition &&
+            plan.WeaponVisual.SkyrimWeaponType != OriginalSkyrimWeaponType.OneHandSword)
         {
-            throw new NotSupportedException("Weapon model is not the supported original Skyrim LE NIF profile.");
+            throw new NotSupportedException("SSE sheathed attachment currently requires an authored rigid one-hand sword.");
         }
         if (plan.WeaponVisual.SkyrimWeaponType == OriginalSkyrimWeaponType.Staff)
         {

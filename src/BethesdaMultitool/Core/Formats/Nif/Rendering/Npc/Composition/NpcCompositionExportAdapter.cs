@@ -2,6 +2,7 @@ using BethesdaMultitool.CLI.Rendering.Npc;
 using BethesdaMultitool.Core.Actors.Dialogue;
 using BethesdaMultitool.Core.Formats.Esm.Plugin.AssetPacking;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Export;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.Materials;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Assembly;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Assets;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.NpcAssembly;
@@ -141,7 +142,7 @@ internal static class NpcCompositionExportAdapter
             if (plan.Appearance.Game == BethesdaGame.Skyrim)
             {
                 NpcExportSceneBuilder.AddOriginalSkyrimSkinnedNif(scene, bodyPart.MeshPath, meshArchives,
-                    skeletonContext.NodeIndicesByBoneName, bodyPart.SkyrimSource, skyrimBiped, plan.Appearance.BodyTint);
+                    skeletonContext.NodeIndicesByBoneName, bodyPart.SkyrimSource, skyrimBiped, plan.Appearance.BodyTint, skeletonContext.SourceProfile);
                 continue;
             }
 
@@ -169,16 +170,22 @@ internal static class NpcCompositionExportAdapter
             foreach (var equipment in plan.BodyEquipment)
             {
                 NpcExportSceneBuilder.AddOriginalSkyrimSkinnedNif(scene, equipment.MeshPath, meshArchives,
-                    skeletonContext.NodeIndicesByBoneName, equipment, skyrimBiped, plan.Appearance.BodyTint);
+                    skeletonContext.NodeIndicesByBoneName, equipment, skyrimBiped, plan.Appearance.BodyTint, skeletonContext.SourceProfile);
             }
 
             if (plan.Options.IncludeWeapon && plan.Appearance.WeaponVisual is { IsVisible: true })
             {
                 OriginalSkyrimWeaponAttachment.Add(scene,
                     plan.Weapon ?? throw new InvalidDataException("Original Skyrim actor has no weapon composition plan."),
-                    meshArchives, skeletonContext.NodeIndicesByBoneName);
+                    meshArchives, skeletonContext.NodeIndicesByBoneName, skeletonContext.SourceProfile);
                 if (plan.Appearance.Ammunition is { } ammunition)
+                {
+                    if (skeletonContext.SourceProfile == SkyrimActorSourceProfile.SkyrimSpecialEdition)
+                    {
+                        throw new NotSupportedException("SSE ammunition attachment is not yet qualified.");
+                    }
                     OriginalSkyrimAmmunitionAttachment.Add(scene, ammunition, meshArchives, skeletonContext.NodeIndicesByBoneName);
+                }
             }
         }
         else
@@ -193,7 +200,8 @@ internal static class NpcCompositionExportAdapter
             textureResolver,
             compositionCaches,
             skeletonContext.NodeIndicesByBoneName,
-            speechCapture);
+            speechCapture,
+            skeletonContext.SourceProfile);
         return scene.MeshParts.Count > 0 ? scene : null;
     }
 
@@ -271,12 +279,9 @@ internal static class NpcCompositionExportAdapter
             return null;
         }
 
-        if (plan.Appearance.Game == BethesdaGame.Skyrim &&
-            (skeletonRaw.Value.Info.IsBigEndian || skeletonRaw.Value.Info.BinaryVersion != 0x14020007 ||
-             skeletonRaw.Value.Info.UserVersion != 12 || skeletonRaw.Value.Info.BsVersion != 83))
-        {
-            throw new NotSupportedException("Actor skeleton is not the supported original Skyrim LE NIF profile.");
-        }
+        var sourceProfile = plan.Appearance.Game == BethesdaGame.Skyrim
+            ? SkyrimActorSource.Profile(skeletonRaw.Value.Info, plan.Skeleton.SkeletonNifPath)
+            : SkyrimActorSourceProfile.OriginalSkyrim;
 
         var extractedSkeleton = NifExportExtractor.Extract(
             skeletonRaw.Value.Data,
@@ -291,6 +296,7 @@ internal static class NpcCompositionExportAdapter
             scene,
             plan.Skeleton.BodySkinningBones,
             plan.Skeleton.PoseDeltas,
-            nodeIndicesByBoneName);
+            nodeIndicesByBoneName,
+            sourceProfile);
     }
 }
