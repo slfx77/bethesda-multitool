@@ -1199,7 +1199,8 @@ public sealed partial class WorldView3DControl
         // Deletion queue advances frame counter — releases resources whose hold has elapsed.
         // Must run AFTER BeginFrame's fence wait so the prior GPU work is known complete.
         _deletionQueue12!.Tick();
-        // Hidden or unloaded terrain still owns arena backing until its last ranges and copies retire.
+        // Hidden or unloaded renderers still own backing until their last ranges and copies retire.
+        _referenceMeshCache12?.ReleaseRetiredGeometry();
         _terrain?.ReleaseRetiredGeometry();
         _terrainLod?.ReleaseRetiredGeometry();
         // After physical retirement, so the usage read is not inflated by resources the

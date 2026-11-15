@@ -24,6 +24,10 @@ internal readonly record struct MeshMaterializationResult(
     public static MeshMaterializationResult RetryableFailure { get; } =
         new(MeshMaterializationStatus.RetryableFailure, null);
 
+    /// <summary>Gets pending work held by live physical-growth policy, independently of hard-budget pressure.</summary>
+    public static MeshMaterializationResult LiveMemoryHeld { get; } =
+        new(MeshMaterializationStatus.LiveMemoryHeld, null);
+
     /// <summary>Preserves the complete block charge required for bounded physical-pressure recovery.</summary>
     /// <param name="requestedBytes">Positive device-measured allocation size, including alignment.</param>
     /// <returns>A deferred materialization without a usable mesh.</returns>

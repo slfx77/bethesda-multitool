@@ -70,6 +70,11 @@ internal sealed class StagingRingAllocator
     /// <summary>Regions allocated but not yet released. Equals the deletion queue's pending staging depth.</summary>
     public int OutstandingCount => _outstanding.Count;
 
+    /// <summary>Checks the same contiguous-space plan as allocation without changing FIFO ownership or cursors.</summary>
+    /// <param name="bytes">Requested contiguous byte count.</param>
+    /// <returns>Whether the current ring can serve this request without native growth.</returns>
+    public bool CanAllocate(long bytes) => TryPlanAllocation(bytes, out _, out _);
+
     /// <summary>
     ///     Carves a contiguous <paramref name="bytes" />-long region, or returns false leaving the
     ///     ring untouched when the outstanding regions leave too little room (or the request simply
@@ -81,13 +86,37 @@ internal sealed class StagingRingAllocator
         offset = 0;
         charge = 0;
         sequence = 0;
+        if (!TryPlanAllocation(bytes, out var start, out var required))
+        {
+            return false;
+        }
+
+        // Queue growth is the last fallible admission step. A failed allocation leaves counters
+        // and cursor unchanged, allowing the caller to retry without an unowned reservation.
+        _outstanding.Enqueue(required);
+        LiveBytes += required;
+        _head = start + bytes == Capacity ? 0 : start + bytes;
+        offset = start;
+        charge = required;
+        sequence = _nextAllocationSequence++;
+        return true;
+    }
+
+    /// <summary>Computes the existing aligned start and wrap-padding charge without reserving a region.</summary>
+    /// <param name="bytes">Requested contiguous byte count.</param>
+    /// <param name="start">Planned start offset on success.</param>
+    /// <param name="required">Bytes including alignment or wrap padding on success.</param>
+    /// <returns>Whether both the extent and complete charge fit the current ring.</returns>
+    private bool TryPlanAllocation(long bytes, out long start, out long required)
+    {
+        start = 0;
+        required = 0;
         if (bytes <= 0 || bytes > Capacity)
         {
             return false;
         }
 
         var aligned = AlignUp(_head, _alignment);
-        long start;
         long padding;
         if (aligned + bytes > Capacity)
         {
@@ -102,21 +131,8 @@ internal sealed class StagingRingAllocator
             start = aligned;
         }
 
-        var required = padding + bytes;
-        if (required > Capacity - LiveBytes)
-        {
-            return false;
-        }
-
-        // Queue growth is the last fallible admission step. A failed allocation leaves counters
-        // and cursor unchanged, allowing the caller to retry without an unowned reservation.
-        _outstanding.Enqueue(required);
-        LiveBytes += required;
-        _head = start + bytes == Capacity ? 0 : start + bytes;
-        offset = start;
-        charge = required;
-        sequence = _nextAllocationSequence++;
-        return true;
+        required = padding + bytes;
+        return required <= Capacity - LiveBytes;
     }
 
     /// <summary>

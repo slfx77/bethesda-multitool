@@ -10,5 +10,7 @@ internal enum MeshMaterializationStatus
     /// <summary>A fallible acquisition failed without establishing empty input.</summary>
     RetryableFailure,
     /// <summary>A complete physical arena block could not be admitted within its byte ceiling.</summary>
-    PhysicalBudgetDeferred
+    PhysicalBudgetDeferred,
+    /// <summary>Live pressure temporarily holds a physical birth; decoded work remains pending without a failure.</summary>
+    LiveMemoryHeld
 }

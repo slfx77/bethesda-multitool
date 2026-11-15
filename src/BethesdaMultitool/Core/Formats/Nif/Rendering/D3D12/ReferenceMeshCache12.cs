@@ -35,6 +35,7 @@ namespace BethesdaMultitool.Core.Formats.Nif.Rendering.D3D12;
 /// </summary>
 internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
 {
+    private readonly int _ownerThreadId = Environment.CurrentManagedThreadId;
     private readonly WorldActorSceneSource? _actorScenes;
     private readonly CancellationTokenSource _decodeCancellation = new();
     private static readonly Logger Log = Logger.Instance;
@@ -506,14 +507,15 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
     public ReferenceMemoryDemandSnapshot12 MemoryDemand => new(
         _liveDemand.Generation, _liveDemand.Radius, _liveDemand.IsCurrent && _liveMemoryPolicy && _liveDemand.IsComplete,
         _liveDemand.IsCurrent && _liveMemoryPolicy && _liveDemand.BudgetUnreachable,
-        _residency.RetiringBytes != 0 || _geometryBackingPressure.RetirementPending || _trimInactiveDemand);
+        _residency.RetiringBytes != 0 || _geometryBackingPressure.RetirementPending || _trimInactiveDemand ||
+        _geometryArena.MemoryRetirementPending);
 
     /// <summary>Gets reusable internal census state, independent of whether this frame has finished validating it.</summary>
     public bool HasReusableMemoryDemand => _liveMemoryPolicy && _liveDemand.IsComplete;
 
     /// <summary>Selects live policy for this render only; explicit capture/export renders pass false.</summary>
     /// <param name="enabled">Whether this render opted into live demand policy.</param>
-    /// <param name="growthBlocked">Whether Watch holds attributed geometry growth.</param>
+    /// <param name="growthBlocked">Whether Watch holds attributed ranges and physical geometry/staging growth.</param>
     public void SetLiveMemoryPolicy(bool enabled, bool growthBlocked)
     {
         _liveDemand.BeginFrame();
@@ -528,6 +530,7 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
             _liveGrowthCeiling = _residency.TotalBytes;
         }
         _liveGrowthBlocked = growthBlocked;
+        _geometryArena.SetLiveMemoryAdmission(enabled, growthBlocked);
         if (!enabled)
         {
             _trimInactiveDemand = false;
@@ -541,6 +544,7 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
         _liveDemand.Reset();
         _trimInactiveDemand = false;
         _liveGrowthBlocked = false;
+        _geometryArena.SetLiveMemoryAdmission(enabled: false, growthBlocked: false);
     }
 
     /// <summary>Starts the complete main and shadow census before any mesh resolves.</summary>
@@ -901,6 +905,23 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
         _frameUploadMsConsumed = 0;
         _textureCache.ResetFrameStats(FrameBudgetScale);
         PruneCompletedDecodeTasks();
+        ReleaseRetiredGeometry();
+    }
+
+    /// <summary>Reclaims retired reference geometry after queue advancement, including while references are hidden.</summary>
+    /// <exception cref="InvalidOperationException">Access is outside the creating render thread.</exception>
+    /// <remarks>Retries retained releases before the generation-gated arena scan. It does not advance fences,
+    /// reset frame statistics, admit work or release any resource whose existing retirement proof is incomplete.</remarks>
+    public void ReleaseRetiredGeometry()
+    {
+        if (Environment.CurrentManagedThreadId != _ownerThreadId)
+        {
+            throw new InvalidOperationException("Reference geometry retirement belongs to its creating render thread.");
+        }
+        if (_disposed)
+        {
+            return;
+        }
         RetryRetiredMeshDisposals();
         ReleaseDrainedArenaBlocks();
     }
@@ -920,7 +941,8 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
     private void ReleaseDrainedArenaBlocks()
     {
         var reclamationGeneration = _geometryArena.ReclamationGeneration;
-        if (reclamationGeneration == _lastArenaSweepReclamationGeneration)
+        if (reclamationGeneration == _lastArenaSweepReclamationGeneration &&
+            !_geometryArena.HasFailedStagingInitialization)
         {
             return;
         }
@@ -1478,6 +1500,13 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
             return true;
         }
 
+        var geometryBytes = CalculateDecodedGeometryBytes(decoded.Mesh, out var vertexBytes, out var indexBytes);
+        if (geometryBytes > 0 && !CanPrepareGeometry(node, decoded.Mesh, vertexBytes, indexBytes))
+        {
+            MarkMaterializationRetry(node, countFrameFailure: false);
+            return true;
+        }
+
         uploadBudget--;
         FrameGpuUploads++;
         _frameUploadByteBudget.Record(decoded.ByteSize);
@@ -1490,7 +1519,6 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
         // the standalone native viewer. Keep the collision side effect here so the shared helper
         // remains archive/node agnostic.
         StoreCollisionMesh(modelPath, node, decoded.Mesh);
-        var geometryBytes = CalculateDecodedGeometryBytes(decoded.Mesh);
         if (geometryBytes == 0)
         {
             node.ResolvedNull = true;
@@ -1523,7 +1551,11 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
                     node.ResolvedNull = true;
                     ClearMaterializationRetry(node);
                 }
-                else MarkMaterializationRetry(node);
+                else
+                {
+                    MarkMaterializationRetry(node,
+                        countFrameFailure: materialization.Status != MeshMaterializationStatus.LiveMemoryHeld);
+                }
                 if (materialization.Status == MeshMaterializationStatus.PhysicalBudgetDeferred)
                 {
                     if (_liveMemoryPolicy)
@@ -1715,10 +1747,36 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
         }
     }
 
+    /// <summary>Checks physical admission once per exact decoded payload and meaningful arena revision.</summary>
+    /// <param name="node">Exact current source/appearance node; a replacement has independent denial state.</param>
+    /// <param name="decoded">Bounded decoded-cache payload, retained only weakly by a denied node.</param>
+    /// <param name="vertexBytes">Original packed vertex stream size.</param>
+    /// <param name="indexBytes">Original packed index stream size.</param>
+    /// <returns>Whether materialization can proceed without violating the live physical hold.</returns>
+    private bool CanPrepareGeometry(Node node, DecodedNifMesh12 decoded, long vertexBytes, long indexBytes)
+    {
+        var stamp = _geometryArena.MemoryAdmissionStamp;
+        if (node.GeometryMemoryDenial?.IsCurrent(decoded, stamp) == true)
+        {
+            return false;
+        }
+        if (_geometryArena.CanUpload(vertexBytes, indexBytes))
+        {
+            node.GeometryMemoryDenial?.Clear();
+            return true;
+        }
+
+        node.GeometryMemoryDenial ??= new Core.Resources.GeometryMemoryDenial();
+        node.GeometryMemoryDenial.Record(decoded, _geometryArena.MemoryAdmissionStamp);
+        return false;
+    }
+
     /// <summary>Calculates the same checked attributed charge used by the arena before acquiring native resources.</summary>
     /// <param name="decoded">Decoded submeshes whose original packed streams are retained unchanged.</param>
+    /// <param name="vertexBytes">Raw packed vertex extent used for physical admission.</param>
+    /// <param name="indexBytes">Raw packed index extent used for physical admission.</param>
     /// <returns>Aligned range bytes, or zero when either required stream is empty.</returns>
-    private static long CalculateDecodedGeometryBytes(DecodedNifMesh12 decoded)
+    private static long CalculateDecodedGeometryBytes(DecodedNifMesh12 decoded, out long vertexBytes, out long indexBytes)
     {
         long vertices = 0, indices = 0;
         foreach (var submesh in decoded.Submeshes)
@@ -1726,9 +1784,9 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
             vertices = checked(vertices + submesh.Vertices.Length);
             indices = checked(indices + submesh.Indices.Length);
         }
-        return vertices == 0 || indices == 0 ? 0 : GpuGeometryArena12.CalculateAllocationBytes(
-            checked(vertices * System.Runtime.CompilerServices.Unsafe.SizeOf<GpuMeshUploader.GpuVertex>()),
-            checked(indices * sizeof(ushort)));
+        vertexBytes = checked(vertices * System.Runtime.CompilerServices.Unsafe.SizeOf<GpuMeshUploader.GpuVertex>());
+        indexBytes = checked(indices * sizeof(ushort));
+        return vertices == 0 || indices == 0 ? 0 : GpuGeometryArena12.CalculateAllocationBytes(vertexBytes, indexBytes);
     }
 
     /// <summary>
@@ -2147,6 +2205,12 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
         {
             return MeshMaterializationResult.RenderEmpty;
         }
+        if (!geometryArena.CanUpload(
+                checked((long)totalVertexCount * System.Runtime.CompilerServices.Unsafe.SizeOf<GpuMeshUploader.GpuVertex>()),
+                checked((long)totalIndexCount * sizeof(ushort))))
+        {
+            return MeshMaterializationResult.LiveMemoryHeld;
+        }
 
         var vertices = new GpuMeshUploader.GpuVertex[totalVertexCount];
         var indices = new ushort[totalIndexCount];
@@ -2189,6 +2253,10 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
                         debugTag: modelPath,
                         retainAllocation: retainAllocation);
             });
+        }
+        catch (GpuGeometryMemoryHeldException)
+        {
+            return MeshMaterializationResult.LiveMemoryHeld;
         }
         catch (GpuGeometryBudgetExceededException ex)
         {
@@ -3048,6 +3116,8 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
         public bool DecodedCacheAvailable { get; set; }
         public bool DecodedCacheMissRecorded { get; set; }
         public ulong MaterializationRetryDemandGeneration { get; set; }
+        /// <summary>Exact payload and physical-capacity denial, independent of frame/camera-demand generations.</summary>
+        public Core.Resources.GeometryMemoryDenial? GeometryMemoryDenial { get; set; }
         public ResourceResidencyEntry<string, GpuMeshResources12>? Residency { get; set; }
 
         /// <summary>Plain normalized archive path (no '#variant' suffix), used for archive decode and
