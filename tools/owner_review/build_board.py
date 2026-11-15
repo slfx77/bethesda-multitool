@@ -139,8 +139,8 @@ PATH_LIKE = re.compile(r"(?:TestOutput|[\\/][\w.-]+\.[A-Za-z0-9]{1,5}\b|\.md\b|\
 # A bare file name (no folder) in a caption, title or label: the retired pages captioned pictures with them (review 13
 # S5). Only the extensions a review picture, clip or record carries, so "1920 x 1080" or "version 1.4" stay plain, and
 # a game's own archive or plugin named as content (MAPS.BSA, FalloutNV.esm) is not a file reference here.
-FILE_NAME = re.compile(r"\b[\w-]+(?:\.[\w-]+)*\.(?:png|jpe?g|gif|webp|bmp|wav|mp3|ogg|flac|mid|midi|mp4|json|jsonl|"
-                       r"txt|md|html?|csv|log|xml|zip)\b", re.IGNORECASE)
+FILE_NAME = re.compile(r"\b[\w-]+(?:\.[\w-]+)*\.(?:png|jpe?g|gif|webp|bmp|wav|mp3|ogg|flac|mid|midi|mp4|webm|json|"
+                       r"jsonl|txt|md|html?|csv|log|xml|zip)\b", re.IGNORECASE)
 
 
 class ReviewError(Exception):
@@ -1324,8 +1324,68 @@ def image_size(path: Path) -> tuple[int, int] | None:
     return None
 
 
+def webm_size(path: Path) -> tuple[int, int] | None:
+    """A WebM or Matroska file's frame size: PixelWidth and PixelHeight of the first video track
+    (Segment/Tracks/TrackEntry/Video), read from the file's first mebibyte; None when it is not such a file, when the
+    track list lies beyond that or when the first cluster comes first."""
+    with open(path, "rb") as stream:
+        data = stream.read(1 << 20)
+    if data[:4] != b"\x1a\x45\xdf\xa3":
+        return None
+
+    def number(position, keep_marker, longest):
+        """(value, bytes used) of an EBML variable-length number at position, or None when it is cut off."""
+        if position >= len(data) or data[position] == 0:
+            return None
+        used = 9 - data[position].bit_length()
+        if used > longest or position + used > len(data):
+            return None
+        value = data[position] if keep_marker else data[position] & ((1 << (8 - used)) - 1)
+        for byte in data[position + 1:position + used]:
+            value = (value << 8) | byte
+        return value, used
+
+    masters = (0x18538067, 0x1654AE6B, 0xAE)  # Segment, Tracks, TrackEntry: walked into, never skipped
+    position, video_end, width, height = 0, 0, None, None
+    while position < len(data):  # every step moves on by two bytes or more, so the mebibyte bounds the walk
+        identifier = number(position, True, 4)
+        if identifier is None:
+            return None
+        length = number(position + identifier[1], False, 8)
+        if length is None:
+            return None
+        body = position + identifier[1] + length[1]
+        unknown = length[0] == (1 << (7 * length[1])) - 1
+        if identifier[0] == 0x1F43B675:  # the first cluster: the frames begin, no track list before them
+            return None
+        if identifier[0] == 0x1A45DFA3:
+            position = body + length[0]  # the EBML header itself holds nothing wanted
+        elif identifier[0] in masters:
+            position = body
+        elif identifier[0] == 0xE0 and not unknown:
+            video_end, position = body + length[0], body
+        elif identifier[0] in (0xB0, 0xBA) and position < video_end and 1 <= length[0] <= 8 and not unknown and \
+                body + length[0] <= len(data):
+            value = int.from_bytes(data[body:body + length[0]], "big")
+            width, height = (value, height) if identifier[0] == 0xB0 else (width, value)
+            if width and height:
+                return width, height
+            position = body + length[0]
+        elif unknown:
+            return None
+        else:
+            position = body + length[0]
+        if video_end and position >= video_end and not (width and height):
+            return None  # the first video track ended without both numbers
+    return None
+
+
 def video_size(path: Path) -> tuple[int, int] | None:
-    """An MP4 or QuickTime file's frame size: the first track header (moov/trak/tkhd) with a width and height."""
+    """A clip's frame size. An MP4 or QuickTime file: the first track header (moov/trak/tkhd) with a width and
+    height. A WebM or Matroska file: its first video track (webm_size)."""
+    measured = webm_size(path)
+    if measured is not None:
+        return measured
     with open(path, "rb") as stream:
         end_of_file = os.fstat(stream.fileno()).st_size
 

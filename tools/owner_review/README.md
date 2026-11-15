@@ -238,9 +238,10 @@ optional `receipt` (the capture record). A capture file is `{"schema": "multitoo
   id, no path or file name, none of the words verifier, refuted, census, probe, slice, pin, pinned, bucket, receipt,
   analyzer; at most title 120, summary 900, detail 900, caption 300, status 200, reply 1,200, short 160 characters.
 - **R6** A picture is a regular file under `C:/dev/Multitool` with its SHA-256. Mode `world` (a scene render), `gui`
-  (an app screenshot or recording) and `map` are at least 1920 x 1080 (a video's frame size is read from its track
-  header); `product` (the app's own output at its own size: a thumbnail, a portrait, an actor tile) declares its size,
-  which must equal the file's; `audio`; `reference` (game files, charts). `static` is not accepted. Apply copies the
+  (an app screenshot or recording) and `map` are at least 1920 x 1080 (a video's frame size is read from the file: an
+  MP4's track header or a WebM's first video track); `product` (the app's own output at its own size: a thumbnail, a
+  portrait, an actor tile, a clip of frames the app drew) declares its size, which must equal the file's; `audio`;
+  `reference` (game files, charts). `static` is not accepted. Apply copies the
   file to `docs/review/media/<slot>-<YYYYMMDD>-<HHMM>.<ext>`; the original may go afterwards.
 - **R7** A picture takes the class of its slot: into a slot whose pictures can ask, it needs its build's commits;
   into a history slot (pictures without a build), a picture with a build is refused, so give it a new name to ask with

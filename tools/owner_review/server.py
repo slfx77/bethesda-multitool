@@ -431,7 +431,8 @@ class ReviewHandler(BaseHTTPRequestHandler):
                 status = 206
             length = max(0, end - start + 1)
             mime = {".js": "text/javascript", ".json": "application/json",
-                    ".mp3": "audio/mpeg", ".wav": "audio/wav", ".mp4": "video/mp4"}.get(target.suffix.lower())
+                    ".mp3": "audio/mpeg", ".wav": "audio/wav", ".mp4": "video/mp4",
+                    ".webm": "video/webm"}.get(target.suffix.lower())
             mime = mime or mimetypes.guess_type(target.name)[0] or "application/octet-stream"
             self.send_response(status)
             self.send_header("Content-Type", mime)

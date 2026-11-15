@@ -947,6 +947,52 @@ def mp4(width, height):
     return box(b"ftyp", b"isom\x00\x00\x02\x00") + box(b"moov", box(b"trak", box(b"tkhd", tkhd)))
 
 
+def webm(width, height, audio_first=False, unknown_segment=False, cluster_first=False):
+    """A minimal WebM: the EBML header, then Segment/Tracks/TrackEntry/Video carrying PixelWidth and PixelHeight."""
+    def element(identifier, body):
+        assert len(body) < 127, "one size byte"
+        return identifier + bytes([0x80 | len(body)]) + body
+    video = element(b"\xe0", element(b"\x9a", b"\x00") + element(b"\xb0", width.to_bytes(2, "big")) +
+                    element(b"\xba", height.to_bytes(2, "big")))
+    entries = element(b"\xae", element(b"\xd7", b"\x01") + video)
+    if audio_first:
+        # An audio track first: its own numbers (here a 0xB0 byte inside the sampling frequency) are no frame size.
+        entries = element(b"\xae", element(b"\xd7", b"\x02") + element(b"\xe1", element(b"\xb5", b"\xb0\x82\x01\x00"))) \
+            + entries
+    body = element(b"\xec", b"\x00" * 9) + element(b"\x16\x54\xae\x6b", entries)
+    if cluster_first:
+        body = element(b"\x1f\x43\xb6\x75", b"\x00" * 4) + body
+    size = b"\x01\xff\xff\xff\xff\xff\xff\xff" if unknown_segment else bytes([0x80 | len(body)])
+    return element(b"\x1a\x45\xdf\xa3", element(b"\x42\x82", b"webm")) + b"\x18\x53\x80\x67" + size + body
+
+
+class ClipSizeTests(unittest.TestCase):
+    """A clip's frame size is read from the file: an MP4's track header, a WebM's first video track."""
+
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory(prefix="owner-review-clip-")
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name)
+
+    def size_of(self, name, data):
+        path = self.root / name
+        path.write_bytes(data)
+        return B.video_size(path)
+
+    def test_mp4_and_webm_frame_sizes(self):
+        self.assertEqual(self.size_of("clip.mp4", mp4(1436, 894)), (1436, 894))
+        self.assertEqual(self.size_of("clip.webm", webm(512, 512)), (512, 512))
+        self.assertEqual(self.size_of("audio-first.webm", webm(640, 360, audio_first=True)), (640, 360))
+        self.assertEqual(self.size_of("live.webm", webm(1920, 1080, unknown_segment=True)), (1920, 1080))
+
+    def test_a_file_without_a_readable_video_track_has_no_size(self):
+        self.assertIsNone(self.size_of("frames-first.webm", webm(512, 512, cluster_first=True)))
+        self.assertIsNone(self.size_of("cut.webm", webm(512, 512)[:30]))
+        self.assertIsNone(self.size_of("zero-width.webm", webm(0, 512)))
+        self.assertIsNone(self.size_of("picture.webm", png(512, 512)))
+        self.assertIsNone(self.size_of("empty.webm", b""))
+
+
 FOUNDATION_CARD = "sample-bmt-tile-20261020"
 
 
