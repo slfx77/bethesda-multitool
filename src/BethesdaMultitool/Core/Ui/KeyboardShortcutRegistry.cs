@@ -74,7 +74,7 @@ public static class KeyboardShortcutRegistry
         new(WorldViewer3DGroup, "Shift+Mouse drag", "Rotate a projection view"),
         new(WorldViewer3DGroup, "Mouse wheel", "Adjust move speed"),
         new(WorldViewer3DGroup, "F", "Toggle fly / walk camera"),
-        new(WorldViewer3DGroup, "Page Up / Page Down", "Increase / decrease draw distance"),
+        new(WorldViewer3DGroup, "Page Up / Page Down", "Increase / decrease full detail distance"),
         new(WorldViewer3DGroup, "1–7",
             "Toggle visibility and overlays (cell grid, terrain, water, vertex colors, meshes, nav mesh, disabled objects)"),
         new(WorldViewer3DGroup, "8 / 9 / 0", "Toggle lighting / skybox / fog"),

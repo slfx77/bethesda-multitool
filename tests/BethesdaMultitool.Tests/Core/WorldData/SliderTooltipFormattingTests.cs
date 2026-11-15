@@ -18,6 +18,10 @@ namespace BethesdaMultitool.Tests.Core.WorldData;
 ///         since this is user-facing text — so the tests fix a culture rather than inheriting the
 ///         agent's, which would make them pass or fail by machine.
 ///     </para>
+///     <para>
+///         Since PERF-P3B S5 the panel has no draw-distance slider (full detail is set in Settings,
+///         Performance); RenderDistanceScale keeps its formatting and these tests, with no product caller.
+///     </para>
 /// </summary>
 public class SliderTooltipFormattingTests
 {
@@ -148,14 +152,16 @@ public class SliderTooltipFormattingTests
 
     /// <summary>
     ///     Which converter each slider is wired to is XAML, so it stays a source pin — but it is
-    ///     now the only thing pinned by text.
+    ///     now the only thing pinned by text. Since PERF-P3B S5 the heatmap range is the only slider
+    ///     with a converter: the draw-distance slider and DrawDistanceTooltipConverter are gone.
     /// </summary>
     [Fact]
     public void SettingsPanel_WiresTheSlidersToTheirTooltipConverters()
     {
         var xaml = SourceContract.ReadAppSource("WorldView3DSettingsPanel.xaml");
 
-        Assert.Contains("ThumbToolTipValueConverter=\"{StaticResource DrawDistanceTooltip}\"", xaml,
+        Assert.Contains("ThumbToolTipValueConverter=\"{StaticResource HeatmapRangeTooltip}\"", xaml,
             StringComparison.Ordinal);
+        Assert.DoesNotContain("DrawDistanceTooltip", xaml, StringComparison.Ordinal);
     }
 }

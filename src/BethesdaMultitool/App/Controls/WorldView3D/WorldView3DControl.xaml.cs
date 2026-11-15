@@ -440,10 +440,7 @@ public sealed partial class WorldView3DControl : UserControl, IDisposable, ITopD
 
     private BethesdaMultitool.Core.Formats.Nif.Rendering.Gpu.D3D12.GpuSwapChainSurface12? _surface12;
 
-    // Guards the draw-distance slider↔SetRenderDistance round trip (funnel reseats the slider).
-    private bool _syncingDrawDistance;
-
-    // Same guard for the FormID-heatmap range slider↔SetFormIdHeatmapRange round trip.
+    // Guards the FormID-heatmap range slider↔SetFormIdHeatmapRange round trip (the funnel reseats the slider).
     private bool _syncingHeatmapRange;
 
     // Same guard for the Screen-effects radio↔SetTonemapGuiMode round trip.

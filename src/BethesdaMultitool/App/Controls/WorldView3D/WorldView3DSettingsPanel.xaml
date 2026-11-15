@@ -7,7 +7,6 @@
   xmlns:local="using:BethesdaMultitool">
 
   <UserControl.Resources>
-    <local:DrawDistanceTooltipConverter x:Key="DrawDistanceTooltip" />
     <local:HeatmapRangeTooltipConverter x:Key="HeatmapRangeTooltip" />
   </UserControl.Resources>
 
@@ -288,16 +287,10 @@
                       Header="Camera mode" OnContent="Fly" OffContent="Walk"
                       AutomationProperties.Name="Camera mode"
                       ToolTipService.ToolTip="Fly (free camera) or Walk (ground-locked) — press F" />
-        <StackPanel Orientation="Horizontal" Spacing="8">
-          <TextBlock x:Name="DrawDistanceLabel" x:FieldModifier="internal" Text="Draw distance"
-                     VerticalAlignment="Center" />
-          <Slider x:Name="DrawDistanceSlider" x:FieldModifier="internal" Width="130" VerticalAlignment="Center"
-                  Minimum="2" Maximum="7.64" Value="4" StepFrequency="0.01"
-                  ThumbToolTipValueConverter="{StaticResource DrawDistanceTooltip}"
-                  AutomationProperties.Name="Draw distance"
-                  ToolTipService.ToolTip="Streaming view distance in cells, log scale (Page Up / Page Down)" />
-          <TextBlock x:Name="DrawDistanceValueLabel" x:FieldModifier="internal" Text="16 c" VerticalAlignment="Center" />
-        </StackPanel>
+        <!-- Full detail is set in Settings, Performance (PERF-P3B S5); this read-only line shows the distance the
+             view draws, memory limits included (the control sets it on every effective change). Not interactive. -->
+        <TextBlock x:Name="FullDetailValueLabel" x:FieldModifier="internal" Text="Full detail 16 c"
+                   ToolTipService.ToolTip="Set in Settings, Performance. Page Up / Page Down." />
       </StackPanel>
     </Expander>
 

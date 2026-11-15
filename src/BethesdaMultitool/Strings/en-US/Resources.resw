@@ -1128,6 +1128,56 @@
   <data name="Performance_StatusLive" xml:space="preserve"><value>Fallout 4 objects reload now.</value></data>
   <data name="Performance_StatusNextLoad" xml:space="preserve"><value>Applies at the next Fallout 4 load.</value></data>
   <data name="Performance_StatusSaveFailed" xml:space="preserve"><value>Not saved; see the log.</value></data>
+  <data name="Performance_PresetGroup.Text" xml:space="preserve"><value>Preset</value></data>
+  <data name="Performance_PresetFaithful.Content" xml:space="preserve"><value>Faithful</value></data>
+  <data name="Performance_PresetFaithfulLine.Text" xml:space="preserve"><value>The game on its best settings.</value></data>
+  <data name="Performance_PresetFaithful.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Values not read from the game are the app's choice.</value></data>
+  <data name="Performance_PresetPerformance.Content" xml:space="preserve"><value>Performance</value></data>
+  <data name="Performance_PresetPerformanceLine.Text" xml:space="preserve"><value>The game on its low settings.</value></data>
+  <data name="Performance_PresetPerformance.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>The game's Low values, where the app draws them.</value></data>
+  <data name="Performance_PresetQuality.Content" xml:space="preserve"><value>Quality</value></data>
+  <data name="Performance_PresetQualityLine.Text" xml:space="preserve"><value>No stand-ins, to the game's best distance.</value></data>
+  <data name="Performance_PresetQuality.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Every model in full. Can be slow.</value></data>
+  <data name="Performance_PresetNameFaithful" xml:space="preserve"><value>Faithful</value></data>
+  <data name="Performance_PresetNamePerformance" xml:space="preserve"><value>Performance</value></data>
+  <data name="Performance_PresetNameQuality" xml:space="preserve"><value>Quality</value></data>
+  <data name="Performance_ChangedOne" xml:space="preserve"><value>1 row changed from {0}.</value></data>
+  <data name="Performance_ChangedMany" xml:space="preserve"><value>{0} rows changed from {1}.</value></data>
+  <data name="Performance_UsePresetValues.Content" xml:space="preserve"><value>Use preset values</value></data>
+  <data name="Performance_StatusViewLive" xml:space="preserve"><value>The 3D view updates now.</value></data>
+  <data name="Performance_StatusViewNextLoad" xml:space="preserve"><value>Applies when a world opens.</value></data>
+  <data name="Performance_StatusViewNoChange" xml:space="preserve"><value>Nothing changes in this world.</value></data>
+  <data name="Performance_ViewGroup.Text" xml:space="preserve"><value>View</value></data>
+  <data name="Performance_NumbersFor" xml:space="preserve"><value>Numbers for the open world.</value></data>
+  <data name="Performance_NumbersNone" xml:space="preserve"><value>Open a world to see its numbers.</value></data>
+  <data name="Performance_NumbersNoRows" xml:space="preserve"><value>The View rows do not apply to this world.</value></data>
+  <data name="Performance_DrawDistanceLabel.Text" xml:space="preserve"><value>Draw distance</value></data>
+  <data name="Performance_DrawDistance.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Draw distance</value></data>
+  <data name="Performance_DrawDistance.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>How far away models load.</value></data>
+  <data name="Performance_DrawDistanceCells.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Draw distance in cells</value></data>
+  <data name="Performance_DrawDistanceCells.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>4 to 200 cells.</value></data>
+  <data name="Performance_LodDistanceLabel.Text" xml:space="preserve"><value>LOD distance</value></data>
+  <data name="Performance_LodDistance.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>LOD distance</value></data>
+  <data name="Performance_LodDistance.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Where full models end.</value></data>
+  <data name="Performance_LodDistanceCells.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>LOD distance in cells</value></data>
+  <data name="Performance_LodDistanceCells.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>4 to 200 cells.</value></data>
+  <data name="Performance_ChoiceBest.Content" xml:space="preserve"><value>Game best</value></data>
+  <data name="Performance_ChoiceLow.Content" xml:space="preserve"><value>Game low</value></data>
+  <data name="Performance_ChoiceGame.Content" xml:space="preserve"><value>Game</value></data>
+  <data name="Performance_ChoiceCustom.Content" xml:space="preserve"><value>Custom</value></data>
+  <data name="Performance_ChoiceNever.Content" xml:space="preserve"><value>Never</value></data>
+  <data name="Performance_LabelNotDrawn" xml:space="preserve"><value>Not drawn</value></data>
+  <data name="Performance_LabelChanged" xml:space="preserve"><value>Changed</value></data>
+  <data name="Performance_LabelFullModels" xml:space="preserve"><value>Full models</value></data>
+  <data name="Performance_LabelOurs" xml:space="preserve"><value>Our choice</value></data>
+  <data name="Performance_LabelGameValue" xml:space="preserve"><value>Game value</value></data>
+  <data name="Performance_HelpNotDrawn" xml:space="preserve"><value>{0} cells. The app does not draw this game's far models yet.</value></data>
+  <data name="Performance_HelpChanged" xml:space="preserve"><value>{0} cells, changed from the preset.</value></data>
+  <data name="Performance_HelpFullModels" xml:space="preserve"><value>{0} cells. The game draws stand-ins here; the app draws full models.</value></data>
+  <data name="Performance_HelpOurs" xml:space="preserve"><value>{0} cells, the app's choice.</value></data>
+  <data name="Performance_HelpGameValue" xml:space="preserve"><value>{0} cells, the game's value; its use is not read yet. The app draws full models to it.</value></data>
+  <data name="Performance_HelpNever" xml:space="preserve"><value>Never: full models to the draw distance.</value></data>
+  <data name="Performance_ViewStops" xml:space="preserve"><value>The view stops at {0} cells.</value></data>
   <data name="Viewer_SelectNpc" xml:space="preserve"><value>Select an NPC to view</value></data>
   <data name="Viewer_SelectNif" xml:space="preserve"><value>Selected mesh will be shown here</value></data>
   <data name="Viewer_StarfieldNoWind" xml:space="preserve"><value>Wind: not drawn</value></data>

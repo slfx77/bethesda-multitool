@@ -267,6 +267,41 @@ public sealed class DetailDistancesTests
         }
     }
 
+    /// <summary>
+    ///     T44 (design PERF-P3B 4.8, X16): L, the LOD distance in game units, which the Performance card shows. Game is
+    ///     our 16 cells where the game has a draw distance value (Fallout 4: 65,536) and D where it has none (Morrowind
+    ///     at its 8,192-unit cell: 131,072 under Faithful; with Draw distance 40 cells, 327,680); a number is that many
+    ///     cells (Fallout 4, 24 cells: 98,304, which is also R, below D = 250,000); Never has none (null), while R is
+    ///     still D. Near misses: Never given D as its L (the card would show a number for Never), Morrowind's Game
+    ///     given our 16 cells (131,072 with Draw distance 40 cells), and R changed by the new member.
+    /// </summary>
+    [Fact]
+    public void LodDistanceUnitsIsTheLodDistanceInGameUnits()
+    {
+        var fallout4 = Distances(Resolve(DetailMode.Defaults, BethesdaGame.Fallout4), Cell);
+        Assert.Equal(65_536f, fallout4.LodDistanceUnits);
+        Assert.Equal(65_536f, fallout4.FullDetailUnits);
+
+        var morrowind = Distances(Resolve(DetailMode.Defaults, BethesdaGame.Morrowind), 8192f);
+        Assert.Equal(131_072f, morrowind.LodDistanceUnits);
+        Assert.Equal(131_072f, morrowind.FullDetailUnits);
+
+        var draw40 = ViewerDetailPresets.Settings(DetailPreset.Faithful) with { DrawDistance = DetailValue.Of(40f) };
+        var morrowind40 = Distances(Resolve(draw40, DetailMode.Saved, BethesdaGame.Morrowind), 8192f);
+        Assert.Equal(327_680f, morrowind40.LodDistanceUnits);
+        Assert.Equal(327_680f, morrowind40.FullDetailUnits);
+
+        var lod24 = ViewerDetailPresets.Settings(DetailPreset.Faithful) with { LodDistance = DetailValue.Of(24f) };
+        var number = Distances(Resolve(lod24, DetailMode.Saved, BethesdaGame.Fallout4), Cell);
+        Assert.Equal(98_304f, number.LodDistanceUnits);
+        Assert.Equal(98_304f, number.FullDetailUnits);
+        Assert.Equal(250_000f, number.DrawDistanceUnits);
+
+        var never = Distances(Resolve(DetailMode.Quality, BethesdaGame.Fallout4), Cell);
+        Assert.Null(never.LodDistanceUnits);
+        Assert.Equal(250_000f, never.FullDetailUnits);
+    }
+
     /// <summary>The production table's values for one mode and game, under a perspective view.</summary>
     private static ResolvedViewerDetail Resolve(DetailMode mode, BethesdaGame game)
     {

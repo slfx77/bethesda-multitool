@@ -24,6 +24,13 @@ internal sealed record DetailDistances
     /// <summary>R: full models out to here, min(LOD distance, D); LOD distance Never gives D.</summary>
     public required float FullDetailUnits { get; init; }
 
+    /// <summary>
+    ///     L: the LOD distance in game units (Game: 16 cells where the game has a draw distance value, else D; a
+    ///     number: that many cells); null for Never. R is min(L, D). The Performance card shows it (design PERF-P3B
+    ///     4.8).
+    /// </summary>
+    public required float? LodDistanceUnits { get; init; }
+
     /// <summary>Cell LODs applies, is on, and R &lt; D (the far models would draw between R and D).</summary>
     public required bool DrawsCellLods { get; init; }
 
@@ -94,6 +101,7 @@ internal sealed record DetailDistances
         {
             DrawDistanceUnits = drawUnits,
             FullDetailUnits = fullDetailUnits,
+            LodDistanceUnits = lodDistance.Kind == DetailValueKind.Never ? null : lodUnits,
             DrawsCellLods = resolved.CellLods is { Applies: true, Value: true } && lodEdge,
             ViewEdgeRow = lodEdge ? ViewerDetailPresets.LodDistanceRow : ViewerDetailPresets.DrawDistanceRow
         };

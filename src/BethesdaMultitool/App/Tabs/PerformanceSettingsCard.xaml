@@ -1,12 +1,173 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- The Performance card's rows (design PERF-SECTION 2). The Settings page wraps this control in a SettingsSection whose
-     header and description PerformanceSettingsCard.CreateSection binds. Step P1 builds one row, Merged models; a row
-     appears only once its feature is built. Every interactive control is named through RuntimeLocalization.Uid. -->
+     header and description PerformanceSettingsCard.CreateSection binds. Step P1 builds one row, Merged models; step
+     P3b adds the preset group and the View rows above it (design PERF-P3B 4.7, 4.8; no Cell LODs row: it applies to
+     no game); a row appears only once its feature is built. Every
+     interactive control is named through RuntimeLocalization.Uid. -->
 <UserControl x:Class="BethesdaMultitool.PerformanceSettingsCard"
   xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
   xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
   xmlns:l10n="using:BethesdaMultitool.Localization">
   <StackPanel Spacing="8">
+    <TextBlock l10n:RuntimeLocalization.Uid="Performance_PresetGroup"
+               AutomationProperties.HeadingLevel="Level3"
+               FontWeight="SemiBold" />
+    <Grid ColumnSpacing="12">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="Auto" />
+        <ColumnDefinition Width="*" />
+      </Grid.ColumnDefinitions>
+      <Grid.RowDefinitions>
+        <RowDefinition Height="Auto" />
+        <RowDefinition Height="Auto" />
+        <RowDefinition Height="Auto" />
+      </Grid.RowDefinitions>
+      <RadioButton x:Name="PresetFaithfulRadio"
+                   GroupName="PerformancePreset"
+                   IsEnabled="False"
+                   Checked="PresetRadio_Checked"
+                   l10n:RuntimeLocalization.Uid="Performance_PresetFaithful"
+                   AutomationProperties.AutomationId="Settings.Performance.Preset.Faithful" />
+      <TextBlock Grid.Column="1"
+                 VerticalAlignment="Center"
+                 TextWrapping="Wrap"
+                 Style="{StaticResource CaptionTextBlockStyle}"
+                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                 l10n:RuntimeLocalization.Uid="Performance_PresetFaithfulLine" />
+      <RadioButton x:Name="PresetPerformanceRadio"
+                   Grid.Row="1"
+                   GroupName="PerformancePreset"
+                   IsEnabled="False"
+                   Checked="PresetRadio_Checked"
+                   l10n:RuntimeLocalization.Uid="Performance_PresetPerformance"
+                   AutomationProperties.AutomationId="Settings.Performance.Preset.Performance" />
+      <TextBlock Grid.Row="1"
+                 Grid.Column="1"
+                 VerticalAlignment="Center"
+                 TextWrapping="Wrap"
+                 Style="{StaticResource CaptionTextBlockStyle}"
+                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                 l10n:RuntimeLocalization.Uid="Performance_PresetPerformanceLine" />
+      <RadioButton x:Name="PresetQualityRadio"
+                   Grid.Row="2"
+                   GroupName="PerformancePreset"
+                   IsEnabled="False"
+                   Checked="PresetRadio_Checked"
+                   l10n:RuntimeLocalization.Uid="Performance_PresetQuality"
+                   AutomationProperties.AutomationId="Settings.Performance.Preset.Quality" />
+      <TextBlock Grid.Row="2"
+                 Grid.Column="1"
+                 VerticalAlignment="Center"
+                 TextWrapping="Wrap"
+                 Style="{StaticResource CaptionTextBlockStyle}"
+                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                 l10n:RuntimeLocalization.Uid="Performance_PresetQualityLine" />
+    </Grid>
+    <Grid x:Name="ChangedPanel"
+          ColumnSpacing="12"
+          Visibility="Collapsed">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="*" />
+        <ColumnDefinition Width="Auto" />
+      </Grid.ColumnDefinitions>
+      <TextBlock x:Name="ChangedLine"
+                 VerticalAlignment="Center"
+                 TextWrapping="Wrap" />
+      <Button x:Name="UsePresetValuesButton"
+              Grid.Column="1"
+              IsEnabled="False"
+              Click="UsePresetValuesButton_Click"
+              l10n:RuntimeLocalization.Uid="Performance_UsePresetValues"
+              AutomationProperties.AutomationId="Settings.Performance.UsePresetValues" />
+    </Grid>
+    <TextBlock l10n:RuntimeLocalization.Uid="Performance_ViewGroup"
+               AutomationProperties.HeadingLevel="Level3"
+               FontWeight="SemiBold" />
+    <TextBlock x:Name="NumbersLine"
+               TextWrapping="Wrap"
+               Style="{StaticResource CaptionTextBlockStyle}"
+               Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+    <Grid ColumnSpacing="12"
+          RowSpacing="8">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="*" />
+        <ColumnDefinition Width="Auto" />
+        <ColumnDefinition Width="Auto" />
+        <ColumnDefinition Width="Auto" />
+      </Grid.ColumnDefinitions>
+      <Grid.RowDefinitions>
+        <RowDefinition Height="Auto" />
+        <RowDefinition Height="Auto" />
+      </Grid.RowDefinitions>
+      <TextBlock VerticalAlignment="Center"
+                 TextWrapping="Wrap"
+                 l10n:RuntimeLocalization.Uid="Performance_DrawDistanceLabel" />
+      <!-- Items stand in DetailCard.Choices order: the code maps SelectedIndex through it. -->
+      <ComboBox x:Name="DrawDistanceChoice"
+                Grid.Column="1"
+                MinWidth="140"
+                IsEnabled="False"
+                SelectionChanged="DistanceChoice_SelectionChanged"
+                l10n:RuntimeLocalization.Uid="Performance_DrawDistance"
+                AutomationProperties.AutomationId="Settings.Performance.DrawDistance">
+        <ComboBoxItem l10n:RuntimeLocalization.Uid="Performance_ChoiceBest" />
+        <ComboBoxItem l10n:RuntimeLocalization.Uid="Performance_ChoiceLow" />
+        <ComboBoxItem l10n:RuntimeLocalization.Uid="Performance_ChoiceCustom" />
+      </ComboBox>
+      <NumberBox x:Name="DrawDistanceCells"
+                 Grid.Column="2"
+                 MinWidth="96"
+                 Minimum="4"
+                 Maximum="200"
+                 SmallChange="1"
+                 IsEnabled="False"
+                 ValueChanged="DistanceCells_ValueChanged"
+                 l10n:RuntimeLocalization.Uid="Performance_DrawDistanceCells"
+                 AutomationProperties.AutomationId="Settings.Performance.DrawDistanceCells" />
+      <TextBlock x:Name="DrawDistanceWord"
+                 Grid.Column="3"
+                 VerticalAlignment="Center"
+                 Visibility="Collapsed"
+                 Style="{StaticResource CaptionTextBlockStyle}"
+                 Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+      <TextBlock Grid.Row="1"
+                 VerticalAlignment="Center"
+                 TextWrapping="Wrap"
+                 l10n:RuntimeLocalization.Uid="Performance_LodDistanceLabel" />
+      <ComboBox x:Name="LodDistanceChoice"
+                Grid.Row="1"
+                Grid.Column="1"
+                MinWidth="140"
+                IsEnabled="False"
+                SelectionChanged="DistanceChoice_SelectionChanged"
+                l10n:RuntimeLocalization.Uid="Performance_LodDistance"
+                AutomationProperties.AutomationId="Settings.Performance.LodDistance">
+        <ComboBoxItem l10n:RuntimeLocalization.Uid="Performance_ChoiceGame" />
+        <ComboBoxItem l10n:RuntimeLocalization.Uid="Performance_ChoiceCustom" />
+        <ComboBoxItem l10n:RuntimeLocalization.Uid="Performance_ChoiceNever" />
+      </ComboBox>
+      <NumberBox x:Name="LodDistanceCells"
+                 Grid.Row="1"
+                 Grid.Column="2"
+                 MinWidth="96"
+                 Minimum="4"
+                 Maximum="200"
+                 SmallChange="1"
+                 IsEnabled="False"
+                 ValueChanged="DistanceCells_ValueChanged"
+                 l10n:RuntimeLocalization.Uid="Performance_LodDistanceCells"
+                 AutomationProperties.AutomationId="Settings.Performance.LodDistanceCells" />
+      <TextBlock x:Name="LodDistanceWord"
+                 Grid.Row="1"
+                 Grid.Column="3"
+                 VerticalAlignment="Center"
+                 Visibility="Collapsed"
+                 Style="{StaticResource CaptionTextBlockStyle}"
+                 Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+    </Grid>
+    <TextBlock x:Name="ViewLimitLine"
+               Visibility="Collapsed"
+               TextWrapping="Wrap" />
     <TextBlock l10n:RuntimeLocalization.Uid="Performance_DetailGroup"
                AutomationProperties.HeadingLevel="Level3"
                FontWeight="SemiBold" />
