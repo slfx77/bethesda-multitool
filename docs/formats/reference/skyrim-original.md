@@ -129,8 +129,11 @@ another reference file (the table in CLAUDE.md lists them).
   event. Any other or altered event keeps its finite stop. ⚠ Its clip clock is NOT the original release's
   (SkyrimClipClockProfile; SkyrimSE.exe 140BF61F0): every subtraction, addition and division is rounded to float32,
   where the original release stores one extended-precision expression; either clock on the other release is wrong.
-  Not qualified: what the AI does with the request, restored counters, live game motion, export. One pose after ten
-  seconds was drawn (a single picture); no motion was looked at and nothing is compared with the game. The start
+  Not qualified: what the AI does with the request, restored counters, live game motion, export. Since `12d66668c`
+  `render npc --gpu --animation-frames` writes such a playback as PNG frames (frame 0, then one per
+  `--animation-step`, a fixed camera, a timeline.csv; it refuses a nonempty folder: docs/actor-animation-capture.md).
+  One ten-second sequence of Lydia was captured that way (321 frames, steps of 1/32 s) and four of its frames were
+  inspected; nothing is compared with the game's motion. The start
   pose rules and the raw modifier offsets were read from the 32-bit TESV.exe. The reader REFUSES any other version
   or layout, external imports or exports, and a known class with another signature; layouts checked against
   serde-hkx, MIT. Its spline sampler reproduces the retained raw runtime samples of the original release's
