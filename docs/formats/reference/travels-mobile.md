@@ -26,7 +26,8 @@ another reference file (the table in CLAUDE.md lists them).
 #   Stormhold/Dawnstar maps (Explore > Maps, TravelsWorldDocumentSource, `3113efb3`): geomin.dat IS the world (37 maps,
 #     80/80 links reciprocal) placed by the engine's edge rule (javap: N = y < 0 = column 0; the 19 x 19 hub centered on
 #     a 35-cell edge, +8; codes 1..4 carve 1 x 5 passages from cell 17). ⚠ Interiors are GENERATED (java.util.Random,
-#     id x 5,000 Stormhold / x 8,000 Dawnstar): no file holds a cell, so 2D layout only. Dawnstar's names live in
+#     id x 5,000 Stormhold / x 8,000 Dawnstar): no file holds a cell. The layout draws each map's floor plan from a
+#     port of the wall generator (section "Stormhold and Dawnstar: generated interiors"). Dawnstar's names live in
 #     i.class, not data.
 ```
 
@@ -60,8 +61,8 @@ The entry must match the selected install's world catalog exactly. Shadowkey use
 directory (`system/apps/6R51`). Travels accepts the game's JAR or extracted directory and uses one-based
 dungeon numbers. The command draws the existing GUI `MapDocument` in catalog framing: default terrain,
 shapes, paths, marker footprints, labels and grid. It keeps the document's coordinates, including raster
-orientation already set by its builder. A selected Travels dungeon frames that area of the world layout;
-this does not generate dungeon interiors.
+orientation already set by its builder. A selected Travels dungeon frames that area of the world layout, each map
+with its generated floor plan (walls only: no monsters, chests or people markers).
 
 Shadowkey's default `--colors textures` selects its floor plan, or the same named diagnostic fallback
 used when floor-plan art is unavailable. `--colors diagnostic` writes three pictures: floor height,
@@ -81,6 +82,43 @@ failure. It does not change system font settings. Nearest-neighbor raster enlarg
 pixels. Reduced-raster filtering, glyph rasterization and antialiasing can differ from Win2D, so these
 outputs do not establish pixel-identical native rendering or original-game fidelity. Dynamic tile,
 marker, shape and view-raster sources are refused rather than silently omitted.
+
+## Stormhold and Dawnstar: generated interiors
+
+- The cells of maps 2 to 37 are generated, never stored. `TravelsWallGenerator` ports the one wall generator of
+  both games (`JavaRandom`: java.util.Random as far as the games call it, seeded with id x 5,000 in Stormhold and
+  id x 8,000 in Dawnstar; the door codes are geomin.dat columns 4, then 5). The hub (map 1) is a fixed 19 x 19
+  pattern, different in each game (`TravelsHubPattern`).
+- A grid is indexed [x][y], x east and y south. Its digest is the SHA-256 of the cell bytes in the game's own
+  order, byte 35 x + y (the hub: 19 x + y). ⚠ Row-major bytes give another digest.
+- Cell values after the walls: 0 open, 1 rock, 8 the one special cell of a dungeon, 32 a person's cell
+  (Dawnstar's special cell in maps 3, 12, 21 and 30; the hub's people). ⚠ The carve guard is an equality and
+  differs by game: Dawnstar keeps a cell that is exactly 8 or 32, Stormhold only 8.
+- Compared on 2026-11-15 with the games' own generators run as a black box (the games' class files, unchanged, on
+  a desktop Java, Zulu 25.0.5; Dawnstar's generator classes with two stand-in classes for its MIDlet and its
+  splash screen, Stormhold's map class alone): all 72 dungeon wall grids of the two JARs named below are equal
+  (Dawnstar's with its monster and chest bits cleared), Stormhold's next two draws after the walls are equal on
+  every map, and Dawnstar's hub is equal. Stormhold's class seeded as Dawnstar's (id x 8,000) gives Dawnstar's
+  grid on 32 maps (on 3, 12, 21 and 30 its special cell holds 8, not 32) and, on all 36, the next two draws the
+  written rules make after Dawnstar's walls (Dawnstar's own generator goes on to its objects, so its dump holds
+  no such pair). Stormhold's hub is from the written rules only. The record of that run: the JARs
+  test_dawnstar_176x208_eng.jar (SHA-256 10ea99d687e7c1a7a2cbed7552b73302ce248b94f66665db7b9703c08a978cd7) and
+  "The Elder Scrolls (2003)(Vir2L Studios)(v1.0.10).jar" (SHA-256
+  d9a813196a5116b99ce54278efe392b1aee977973bc42aa756426447828fc26b); geomin.dat 222 bytes, SHA-256
+  8a9aaa5abc0e623e74061e87a1bddf04a1347ac415ff742f41cdfd9ef9cc1d82 (Dawnstar's lump member has the same bytes);
+  the Dawnstar dump, 247,109 bytes, SHA-256 877b7beed84f21f9dd3b73efdc35eac634b20a16e3c9e7c4af7104c7cb702549; the
+  Stormhold dump, 361,666 bytes, SHA-256 b9441660c2b61151bea58b38054434cfdba90d465e5f0971385ee28004b73744. The
+  unit tests' literals cite this section as their retained provenance.
+- The games' room loop has no bound. The port stops at 100,000 attempts and refuses the map. It also refuses a map
+  on a draw where the game's own generator fails (a room origin drawn from the minimum int). A refused map keeps
+  its plain footprint and its inspection says why. No retail map is refused (21 to 63 attempts).
+- Not generated: monsters, chests, dropped items, gates, the people as markers, the first-person screen. The floor
+  plan is the grid right after the generator; in play the games set and clear only object bits on a dungeon's grid
+  (monster 2, bag 4, chest 16), never rock or the special cell (read in Dawnstar's code; in Stormhold's, inferred
+  from the listed writers; neither compared with a running game). The hub's people cells are the ones a new
+  session starts with.
+- Explore > Maps and `classic map export` draw the floor plans as the layout's `travels.interior` layer (`9e0f9b439`),
+  one pixel a cell: rock dark, open floor light, value 8 teal, value 32 amber.
 
 ## Oblivion mobile: classic map info and classic map export
 

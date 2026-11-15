@@ -194,7 +194,7 @@ classic map export <PSP tree|ISO|CHD> --world-entry oblivion-psp/zone/<key> -o <
 classic map export <BoS install|disc image|level .DDF/.CLP> [-e <level>] -o <dir>  # Brotherhood of Steel: a level's top view, lighting, height and automap PNGs
 classic map export <J2ME JAR|its folder> --world-entry oblivion-mobile/level/<stem> -o <dir>  # Oblivion mobile: floor, overlay, passability and composed PNGs
 classic map export <Shadowkey application folder> --world-entry shadowkey/zone/<name> -o <dir>  # Shadowkey: a zone's lit floor plan (--colors diagnostic: three diagnostic PNGs)
-classic map export <Stormhold or Dawnstar JAR|its folder> --world-entry travels/dungeons -o <dir>  # Stormhold, Dawnstar: the area layout (travels/dungeon/<n>: one area); no interiors
+classic map export <Stormhold or Dawnstar JAR|its folder> --world-entry travels/dungeons -o <dir>  # Stormhold, Dawnstar: the area layout with generated floor plans (travels/dungeon/<n>: one area)
 
 # Render commands (output: PNG sprites)
 render <path> -o <dir>                     # Render single NIF to PNG
@@ -378,7 +378,7 @@ src/BethesdaMultitool/
 │   │   ├── Havok/          # HKX: Havok 2010.2 LE packfiles, 32-bit and 64-bit (poses: original Skyrim; 2 SE starts)
 │   │   ├── SaveGame/       # Changed form decoder (ACHR, ACRE, REFR, QUEST, etc.)
 │   │   ├── Travels/        # TES Travels mobile: Stormhold/, Dawnstar/, OblivionMobile/,
-│   │   │                   #   Shadowkey/, OblivionPsp/ (J2ME is BIG-endian, Shadowkey LITTLE)
+│   │   │                   #   Shadowkey/, OblivionPsp/, Generation/ (J2ME is BIG-endian, Shadowkey LITTLE)
 │   │   ├── Zip/            # PkZipParser — plain PKZIP for the J2ME JARs and Tactics .bos
 │   │   ├── Bsa/            # BSA archive parsing + extraction
 │   │   └── ...             # Dds, Ddx, Bik, Lip, Xma, Xdbf, Png, Subtitles
