@@ -100,8 +100,9 @@ file before touching its subject, and do not re-derive what it records.
   density 30 or less never grows.
 - `docs/formats/reference/skyrim-original.md`: Original Skyrim speech; Original Skyrim actors; Original Skyrim actor
   pose. Do not get wrong: An actor has ONE NIF profile, its skeleton's (BS 83, or Special Edition's BS 100): a mixed
-  actor is refused, and nothing is proven for SkyrimSE.exe. FULL is an lstring only under TES4 flag 0x80. HKX binds
-  bones by name; never apply the HKX scale. Never dedupe shared partition-map vertices.
+  actor is refused. FULL is an lstring only under TES4 flag 0x80. HKX binds bones by name; never apply the HKX
+  scale. Never dedupe shared partition-map vertices: the original release blends them again, Special Edition keeps
+  the last pair's blend.
 - `docs/formats/reference/morrowind-engine.md`: Morrowind fixed-function rules. Do not get wrong: Specular is never on
   for a Morrowind NIF. ResolveFile swaps only .tga/.bmp to .dds, tried first. No shape under a RootCollisionNode is
   drawn. Text-key frames are ROUND(float32(t x 15)), half to even.
