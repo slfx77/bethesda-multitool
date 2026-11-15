@@ -38,6 +38,85 @@ public sealed class FullDetailMemoryPolicyTests
         Assert.False(policy.IsLimited);
     }
 
+    /// <summary>Resolved current demand held at Watch eventually makes progress without waiting for Shed.</summary>
+    /// <param name="nonLocal">Whether the hold comes from non-local rather than local memory.</param>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void SustainedWatchHoldReducesOnlyAfterCompleteDwell(bool nonLocal)
+    {
+        var policy = new FullDetailMemoryPolicy(20f, 4f, 1.25f);
+        var local = nonLocal ? VramPressureZone.Inert : VramPressureZone.Watch;
+        var upload = nonLocal ? VramPressureZone.Watch : VramPressureZone.Inert;
+        var originalRevision = policy.DemandRevision;
+        for (var sample = 1; sample < VramBudgetSignal.MinimumSamplesInZone; sample++)
+        {
+            Assert.False(policy.Observe(local, upload, originalRevision, true, false, false, true));
+        }
+        Assert.Equal(20f, policy.EffectiveCells);
+        Assert.True(policy.Observe(local, upload, originalRevision, true, false, false, true));
+        Assert.Equal(20f, policy.RequestedCells);
+        Assert.Equal(16f, policy.EffectiveCells);
+        Assert.True(policy.DemandRevision > originalRevision);
+
+        Assert.False(policy.Observe(local, upload, originalRevision, true, false, false, true));
+        for (var sample = 1; sample < VramBudgetSignal.MinimumSamplesInZone; sample++)
+        {
+            Assert.False(policy.Observe(local, upload, policy.DemandRevision, true, false, false, true));
+        }
+        Assert.Equal(16f, policy.EffectiveCells);
+        Assert.True(policy.Observe(local, upload, policy.DemandRevision, true, false, false, true));
+        Assert.Equal(12.8f, policy.EffectiveCells);
+        Assert.Equal(20f, policy.RequestedCells);
+    }
+
+    /// <summary>Fixed allocations or unrelated queue activity cannot lower coverage at Watch.</summary>
+    [Fact]
+    public void WatchWithoutHeldCurrentDemandDoesNotReduceCoverage()
+    {
+        var policy = new FullDetailMemoryPolicy(20f, 4f, 1.25f);
+        for (var sample = 0; sample < VramBudgetSignal.MinimumSamplesInZone * 4; sample++)
+        {
+            Assert.False(policy.Observe(VramPressureZone.Watch, VramPressureZone.Watch,
+                policy.DemandRevision, true, false, false, admissionHeld: false));
+        }
+        Assert.Equal(20f, policy.RequestedCells);
+        Assert.Equal(20f, policy.EffectiveCells);
+    }
+
+    /// <summary>Only consecutive current, complete, settled hold observations authorize a Watch step.</summary>
+    /// <param name="interruption">The reason the previous hold evidence is no longer usable.</param>
+    [Theory]
+    [InlineData("stale")]
+    [InlineData("incomplete")]
+    [InlineData("retiring")]
+    [InlineData("unheld")]
+    [InlineData("relaxed")]
+    public void InterruptedWatchHoldMustEstablishFreshDwell(string interruption)
+    {
+        var policy = new FullDetailMemoryPolicy(20f, 4f, 1.25f);
+        for (var sample = 1; sample < VramBudgetSignal.MinimumSamplesInZone; sample++)
+        {
+            Assert.False(policy.Observe(VramPressureZone.Watch, VramPressureZone.Inert,
+                policy.DemandRevision, true, false, false, true));
+        }
+        Assert.False(policy.Observe(
+            interruption == "relaxed" ? VramPressureZone.Relaxed : VramPressureZone.Watch,
+            VramPressureZone.Inert,
+            interruption == "stale" ? policy.DemandRevision - 1 : policy.DemandRevision,
+            demandComplete: interruption != "incomplete", budgetUnreachable: false,
+            retirementPending: interruption == "retiring", admissionHeld: interruption != "unheld"));
+        for (var sample = 1; sample < VramBudgetSignal.MinimumSamplesInZone; sample++)
+        {
+            Assert.False(policy.Observe(VramPressureZone.Watch, VramPressureZone.Inert,
+                policy.DemandRevision, true, false, false, true));
+        }
+        Assert.Equal(20f, policy.EffectiveCells);
+        Assert.True(policy.Observe(VramPressureZone.Watch, VramPressureZone.Inert,
+            policy.DemandRevision, true, false, false, true));
+        Assert.Equal(16f, policy.EffectiveCells);
+    }
+
     /// <summary>A newly published Watch signal holds requests before the next scheduled policy observation.</summary>
     /// <param name="previousZone">The previously observed nonblocking state.</param>
     [Theory]

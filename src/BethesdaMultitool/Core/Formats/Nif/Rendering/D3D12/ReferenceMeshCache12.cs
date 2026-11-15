@@ -104,6 +104,8 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
     private bool _liveGrowthBlocked;
     private long _liveGrowthCeiling;
     private bool _trimInactiveDemand;
+    private bool _liveAdmissionHeld;
+    private Func<string, bool>? _heldDemandPredicate;
     private int _meshEntryCapacity;
     private readonly List<(Node Node, ResourceResidencyEntry<string, GpuMeshResources12> Entry)> _recordingCandidates = [];
     private readonly RetiredResourceDisposal _retiredMeshes = new();
@@ -508,7 +510,8 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
         _liveDemand.Generation, _liveDemand.Radius, _liveDemand.IsCurrent && _liveMemoryPolicy && _liveDemand.IsComplete,
         _liveDemand.IsCurrent && _liveMemoryPolicy && _liveDemand.BudgetUnreachable,
         _residency.RetiringBytes != 0 || _geometryBackingPressure.RetirementPending || _trimInactiveDemand ||
-        _geometryArena.MemoryRetirementPending);
+        _geometryArena.MemoryRetirementPending,
+        _liveDemand.IsCurrent && _liveMemoryPolicy && _liveAdmissionHeld);
 
     /// <summary>Gets reusable internal census state, independent of whether this frame has finished validating it.</summary>
     public bool HasReusableMemoryDemand => _liveMemoryPolicy && _liveDemand.IsComplete;
@@ -519,6 +522,7 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
     public void SetLiveMemoryPolicy(bool enabled, bool growthBlocked)
     {
         _liveDemand.BeginFrame();
+        _liveAdmissionHeld = false;
         if (enabled != _liveMemoryPolicy)
         {
             _liveDemand.Reset();
@@ -541,6 +545,7 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
     public void ResetMemoryDemand()
     {
         _liveDemand.BeginFrame();
+        _liveAdmissionHeld = false;
         _liveDemand.Reset();
         _trimInactiveDemand = false;
         _liveGrowthBlocked = false;
@@ -600,12 +605,26 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
         try
         {
             DrainInactiveMemoryDemand();
+            _liveAdmissionHeld = _liveMemoryPolicy && _liveGrowthBlocked &&
+                _liveDemand.AnyCurrent(_heldDemandPredicate ??= HasHeldMemoryDemand);
         }
         catch
         {
             _liveDemand.BeginFrame();
             throw;
         }
+    }
+
+    /// <summary>Finds prepared geometry or texture work still held for this exact active identity.</summary>
+    /// <param name="key">Complete model and appearance identity from the confirmed live census.</param>
+    /// <returns>Whether already prepared demand is currently stopped by live admission.</returns>
+    private bool HasHeldMemoryDemand(string key)
+    {
+        if (!_meshLru.TryPeek(key, out var node) || node.ResolvedNull) return false;
+        if (node.Mesh is { } mesh) return mesh.HasLiveTextureAdmissionHold(_textureCache);
+        return (node.LiveHeldRangeBytes > 0 &&
+                node.LiveHeldRangeBytes > _liveGrowthCeiling - _residency.TotalBytes) ||
+               node.GeometryMemoryDenial?.IsCurrent(_geometryArena.MemoryAdmissionStamp) == true;
     }
 
     /// <summary>Advances a continued trim only against this frame's confirmed spatial demand.</summary>
@@ -1555,6 +1574,11 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
                 {
                     MarkMaterializationRetry(node,
                         countFrameFailure: materialization.Status != MeshMaterializationStatus.LiveMemoryHeld);
+                    if (materialization.Status == MeshMaterializationStatus.LiveMemoryHeld)
+                    {
+                        node.GeometryMemoryDenial ??= new Core.Resources.GeometryMemoryDenial();
+                        node.GeometryMemoryDenial.Record(decoded.Mesh, _geometryArena.MemoryAdmissionStamp);
+                    }
                 }
                 if (materialization.Status == MeshMaterializationStatus.PhysicalBudgetDeferred)
                 {
@@ -1636,6 +1660,7 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
             }
             if (_liveGrowthBlocked && bytes > _liveGrowthCeiling - _residency.TotalBytes)
             {
+                node.LiveHeldRangeBytes = bytes;
                 // Watch permits replacement after exact retirement, not an increase in charged bytes.
                 // This intentional hold is not evidence that the unchanged hard budget is unreachable.
                 _geometryBackingPressure.TryRequestEviction(bytes, _residency.MaximumBytes, _meshLru, node,
@@ -1669,6 +1694,7 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
             _recorder.EnlistCurrentFrame(this);
         }
         entry = _residency.Reserve(key, bytes);
+        node.LiveHeldRangeBytes = 0;
         if (_liveMemoryPolicy)
         {
             _liveDemand.MarkAdmitted(key);
@@ -3118,6 +3144,8 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
         public ulong MaterializationRetryDemandGeneration { get; set; }
         /// <summary>Exact payload and physical-capacity denial, independent of frame/camera-demand generations.</summary>
         public Core.Resources.GeometryMemoryDenial? GeometryMemoryDenial { get; set; }
+        /// <summary>Last prepared range held by Watch; tested against current charge before it can affect coverage.</summary>
+        public long LiveHeldRangeBytes { get; set; }
         public ResourceResidencyEntry<string, GpuMeshResources12>? Residency { get; set; }
 
         /// <summary>Plain normalized archive path (no '#variant' suffix), used for archive decode and

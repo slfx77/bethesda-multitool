@@ -306,6 +306,50 @@ public sealed class ReferenceGeometryPressurePolicyTests
         Assert.False(demand.IsCurrent); // An incomplete replacement cannot be published.
     }
 
+    /// <summary>Held-work queries visit each current identity once and exclude inactive or unpublished demand.</summary>
+    [Fact]
+    public void CurrentHoldWitnessExcludesInactiveAndUnpublishedDemand()
+    {
+        var demand = new ReferenceMeshDemand12();
+        demand.Begin(default, 100);
+        demand.Include("old-held", default);
+        demand.Complete(["old-held"]);
+        demand.ConfirmFrame();
+        Assert.True(demand.AnyCurrent(key => key == "old-held"));
+
+        demand.Begin(default, 80);
+        demand.Include("active", default);
+        demand.Include("ACTIVE", new(1, 2)); // A second placement shares the same complete identity.
+        demand.ConfirmFrame();
+        Assert.False(demand.AnyCurrent(static _ => throw new InvalidOperationException("Incomplete census visited.")));
+        demand.Complete(["old-held", "active"]);
+        Assert.False(demand.AnyCurrent(static _ => throw new InvalidOperationException("Unpublished frame visited.")));
+        demand.ConfirmFrame();
+        var visited = new List<string>();
+        Assert.False(demand.AnyCurrent(key =>
+        {
+            visited.Add(key);
+            return key == "old-held";
+        }));
+        Assert.Equal(["active"], visited);
+        Assert.True(demand.AnyCurrent(key => key == "active"));
+
+        demand.BeginFrame();
+        Assert.False(demand.AnyCurrent(static _ => throw new InvalidOperationException("Stale frame visited.")));
+        demand.UpdateOrigin(new(1, 1)); // Reuse must preserve the current key list without rebuilding it.
+        demand.ConfirmFrame();
+        Assert.True(demand.AnyCurrent(key => key == "active"));
+        visited.Clear();
+        Assert.False(demand.AnyCurrent(key =>
+        {
+            visited.Add(key);
+            return false;
+        }));
+        Assert.Equal(["active"], visited);
+        demand.Reset();
+        Assert.False(demand.AnyCurrent(static _ => throw new InvalidOperationException("Previous world visited.")));
+    }
+
     /// <summary>Repeated blocked demands and Watch holds scan once until inactive eligibility actually changes.</summary>
     [Fact]
     public void NoEligibleVictimMemoSurvivesActiveFailuresAndInvalidatesOnInactivePublication()

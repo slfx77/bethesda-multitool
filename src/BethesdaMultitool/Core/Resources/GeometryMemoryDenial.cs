@@ -21,6 +21,12 @@ internal sealed class GeometryMemoryDenial
         _stamp == stamp && _payload is { } weak && weak.TryGetTarget(out var previous) &&
         ReferenceEquals(previous, payload);
 
+    /// <summary>Tests a retained denial without keeping a dropped CPU payload alive.</summary>
+    /// <param name="stamp">Current physical admission and completed-release revision.</param>
+    /// <returns>Whether a still-live payload faces the same denied capacity.</returns>
+    internal bool IsCurrent(GeometryMemoryAdmissionStamp stamp) =>
+        _stamp == stamp && _payload is { } weak && weak.TryGetTarget(out _);
+
     /// <summary>Records a completed denial without retaining or mutating the allocator's read-only plan.</summary>
     /// <param name="payload">Exact decoded payload that remains pending.</param>
     /// <param name="stamp">Actual state after the read-only plan.</param>

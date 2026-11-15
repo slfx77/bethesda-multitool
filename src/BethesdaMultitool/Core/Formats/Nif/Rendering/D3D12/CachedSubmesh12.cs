@@ -454,6 +454,39 @@ internal sealed class CachedSubmesh12
         return state;
     }
 
+    /// <summary>Tests the exact material entries still waiting for live allocation, excluding unrelated cache work.</summary>
+    /// <param name="cache">The cache that owns the borrowed material entries.</param>
+    /// <returns>Whether a required texture has resolved work held by live admission.</returns>
+    internal bool HasLiveTextureAdmissionHold(GpuTextureCache12 cache)
+    {
+        if (cache.IsLiveAdmissionHeld(Diffuse) || cache.IsLiveAdmissionHeld(Normal) ||
+            cache.IsLiveAdmissionHeld(SpecularMap) || cache.IsLiveAdmissionHeld(GradientMap) ||
+            cache.IsLiveAdmissionHeld(OblivionHairLayer) || cache.IsLiveAdmissionHeld(OriginalSkyrimSubsurface) ||
+            cache.IsLiveAdmissionHeld(OriginalSkyrimSpecular) || cache.IsLiveAdmissionHeld(OriginalSkyrimFacegenDetail) ||
+            cache.IsLiveAdmissionHeld(OriginalSkyrimFacegenTint) || cache.IsLiveAdmissionHeld(Lighting30GlowMap) ||
+            cache.IsLiveAdmissionHeld(BgsmGlowMap) || cache.IsLiveAdmissionHeld(EnvMap) ||
+            cache.IsLiveAdmissionHeld(ClassicEnvMap) || cache.IsLiveAdmissionHeld(ClassicEnvMask) ||
+            cache.IsLiveAdmissionHeld(ClassicParallaxHeightMap) || cache.IsLiveAdmissionHeld(StarfieldOpacity))
+        {
+            return true;
+        }
+        if (StarfieldLayers is { } layers)
+        {
+            for (var i = 0; i < layers.AcquiredEntries.Count; i++)
+            {
+                if (cache.IsLiveAdmissionHeld(layers.AcquiredEntries[i])) return true;
+            }
+        }
+        if (FlipFrames is { } frames)
+        {
+            foreach (var entry in frames)
+            {
+                if (cache.IsLiveAdmissionHeld(entry)) return true;
+            }
+        }
+        return false;
+    }
+
     public bool TexturesReady => Diffuse.IsReady && Normal.IsReady &&
                                   SpecularMap is not { IsReady: false } && GradientMap is not { IsReady: false } &&
                                   OblivionHairLayer is not { IsReady: false } &&

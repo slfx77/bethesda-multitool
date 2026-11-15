@@ -90,6 +90,7 @@ internal sealed unsafe class GpuTextureCache12 : ITrackableResource, IDisposable
     private readonly Dictionary<ID3D12Resource, TextureUploadMemoryAdmission.Allocation> _ownedTextures =
         new(ReferenceEqualityComparer.Instance);
     private readonly TextureUploadMemoryAdmission _streamedMemory = new();
+    private int _uploadsInFlight;
     private ulong _lastScheduledCopyRetirement;
     private long _dispatchDeniedRevision = -1;
     private int _copyRetirementFailed;
@@ -224,6 +225,24 @@ internal sealed unsafe class GpuTextureCache12 : ITrackableResource, IDisposable
     /// <summary>Gets a deferred growth hold, never a missing-asset or hard-budget failure.</summary>
     internal bool LiveUploadAdmissionBlocked => PendingUploadCount > 0 &&
         (_streamedMemory.GrowthStopped || _dispatchDeniedRevision == _streamedMemory.Revision);
+
+    /// <summary>Actual upload/copy progress may still release capacity; held queued CPU payloads are excluded.</summary>
+    internal bool LiveUploadProgressPending => Volatile.Read(ref _uploadsInFlight) != 0 ||
+        !_completedUploads.IsEmpty || _pendingPromote.Count != 0 || StreamedUploadAllocationBytes != 0;
+
+    /// <summary>Tests one current borrowed entry, not another user's pending work in this cache.</summary>
+    /// <param name="entry">An entry referenced by the current completed mesh or cell demand.</param>
+    /// <returns>Whether that exact entry has resolved work queued behind live admission.</returns>
+    internal bool IsLiveAdmissionHeld(Entry? entry)
+    {
+        if (entry is not { IsReady: false, CacheKey: { } key } ||
+            !_cache.TryGetValue(key, out var node) || !ReferenceEquals(node.Entry, entry) ||
+            node.Retired || node.Failed || node.Dispatched || !node.InDispatchQueue || node.Payload is null)
+        {
+            return false;
+        }
+        return _streamedMemory.GrowthStopped || node.DeniedRevision == _streamedMemory.Revision;
+    }
 
     /// <summary>Publishes live pressure before frame dispatch; exact operations bypass only the hold.</summary>
     /// <param name="enabled">True for live world admission; false for exact capture/export.</param>
@@ -788,7 +807,21 @@ internal sealed unsafe class GpuTextureCache12 : ITrackableResource, IDisposable
             }
 
             node.Dispatched = true;
-            if (_uploadDispatcher.TryEnqueue(() => RunUploadOnUploaderThread(node, payload)))
+            var queued = false;
+            Interlocked.Increment(ref _uploadsInFlight);
+            try
+            {
+                queued = _uploadDispatcher.TryEnqueue(() =>
+                {
+                    try { RunUploadOnUploaderThread(node, payload); }
+                    finally { Interlocked.Decrement(ref _uploadsInFlight); }
+                });
+            }
+            finally
+            {
+                if (!queued) Interlocked.Decrement(ref _uploadsInFlight);
+            }
+            if (queued)
             {
                 budget.Record(byteSize);
                 FrameQueuedUploads++;

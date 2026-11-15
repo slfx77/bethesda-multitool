@@ -39,8 +39,10 @@ internal readonly record struct ReferenceMeshDemandIdentity12(
 /// <param name="IsComplete">All main and shadow demand identities have been enumerated.</param>
 /// <param name="BudgetUnreachable">A hard budget rejected decoded demand with no inactive resident left to retire.</param>
 /// <param name="RetirementPending">Exact reference retirements or an outstanding inactive trim have not completed.</param>
+/// <param name="AdmissionHeld">Prepared current demand is stopped by the live growth hold.</param>
 internal readonly record struct ReferenceMemoryDemandSnapshot12(
-    long Generation, float Radius, bool IsComplete, bool BudgetUnreachable, bool RetirementPending);
+    long Generation, float Radius, bool IsComplete, bool BudgetUnreachable, bool RetirementPending,
+    bool AdmissionHeld = false);
 
 /// <summary>Tracks exact mesh variants and every instance in a complete main/shadow demand census.</summary>
 /// <remarks>Inactive cached identities retain their last observed instance positions solely for eviction ranking.
@@ -57,6 +59,8 @@ internal sealed class ReferenceMeshDemand12
     }
 
     private readonly Dictionary<string, Demand> _demands = new(StringComparer.OrdinalIgnoreCase);
+    // Filled once by the existing census; reused frames never walk inactive position history.
+    private readonly List<string> _currentKeys = [];
     private readonly HashSet<string> _blocked = new(StringComparer.OrdinalIgnoreCase);
     private Vector2 _origin;
     private Vector2 _establishedOrigin;
@@ -104,6 +108,7 @@ internal sealed class ReferenceMeshDemand12
         Radius = radius;
         IsComplete = false;
         IsCurrent = false;
+        _currentKeys.Clear();
         _blocked.Clear();
     }
 
@@ -136,6 +141,7 @@ internal sealed class ReferenceMeshDemand12
         {
             demand.Generation = Generation;
             demand.Positions.Clear();
+            _currentKeys.Add(key);
         }
         demand.Positions.Add(position);
     }
@@ -160,6 +166,20 @@ internal sealed class ReferenceMeshDemand12
     /// <returns>Whether the identity belongs to this complete census.</returns>
     internal bool Contains(string key) => IsComplete &&
         _demands.TryGetValue(key, out var demand) && demand.Generation == Generation;
+
+    /// <summary>Checks only this completed frame's exact demand, excluding retained inactive history.</summary>
+    /// <param name="predicate">Current state lookup; it must not change the census.</param>
+    /// <returns>Whether a confirmed active identity matches.</returns>
+    internal bool AnyCurrent(Func<string, bool> predicate)
+    {
+        ArgumentNullException.ThrowIfNull(predicate);
+        if (!IsCurrent || !IsComplete) return false;
+        foreach (var key in _currentKeys)
+        {
+            if (predicate(key)) return true;
+        }
+        return false;
+    }
 
     /// <summary>Gets the nearest known instance, never the first enumerated or farthest shared instance.</summary>
     /// <param name="key">Complete admission identity.</param>

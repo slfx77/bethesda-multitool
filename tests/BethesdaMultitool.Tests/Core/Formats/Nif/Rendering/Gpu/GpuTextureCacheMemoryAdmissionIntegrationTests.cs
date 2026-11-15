@@ -48,13 +48,18 @@ public sealed class GpuTextureCacheMemoryAdmissionIntegrationTests
             Assert.Equal(1, cache.PendingUploadCount);
             Assert.Equal(0, cache.StreamedDefaultAllocationBytes);
             Assert.Equal(0, cache.StreamedUploadAllocationBytes);
+            Assert.True(cache.IsLiveAdmissionHeld(entry));
+            Assert.False(cache.IsLiveAdmissionHeld(cache.WhitePixel));
+            Assert.False(cache.LiveUploadProgressPending);
 
             // Exact callers bypass the live hold even when its pressure input remains asserted.
             cache.SetLiveMemoryAdmission(enabled: false, growthBlocked: true);
+            Assert.False(cache.IsLiveAdmissionHeld(entry));
             PumpFrame(recorder, cache);
             // Without another frame pump, no maintenance action can refund this one job's staging yet.
             PumpUntil(recorder, cache, () => cache.StreamedUploadAllocationBytes > 0,
                 "The upload never acquired a staging allocation charge.", cancellationToken, pumpFrames: false);
+            Assert.True(cache.LiveUploadProgressPending);
             var description = ResourceDescription.Texture2D(
                 GpuTextureFormatHelpers12.ToDxgiFormat(payload.Format), (uint)payload.Width, (uint)payload.Height);
             gpu.Device.GetCopyableFootprints(description, 0, 1, 0,
@@ -64,7 +69,7 @@ public sealed class GpuTextureCacheMemoryAdmissionIntegrationTests
             Assert.Equal(stagingAllocationBytes, cache.StreamedUploadAllocationBytes);
             PumpUntil(recorder, cache,
                 () => entry.IsResident && cache.PendingUploadCount == 0 &&
-                      cache.StreamedUploadAllocationBytes == 0,
+                      cache.StreamedUploadAllocationBytes == 0 && !cache.LiveUploadProgressPending,
                 "Exact admission did not finish the upload and retire copy staging.", cancellationToken);
             Assert.True(entry.IsReady);
             Assert.False(cache.HasUploadFailure);
@@ -74,6 +79,8 @@ public sealed class GpuTextureCacheMemoryAdmissionIntegrationTests
             Assert.True(allocationBytes > payload.ByteSize);
             Assert.Equal(allocationBytes, cache.StreamedDefaultAllocationBytes);
             Assert.False(cache.StreamedRetirementPending);
+            Assert.False(cache.IsLiveAdmissionHeld(entry));
+            Assert.False(cache.LiveUploadProgressPending);
 
             // The direct barrier was submitted by PumpFrame; prove it complete before advancing deletion ticks.
             recorder.WaitForGpuIdle();
@@ -128,15 +135,21 @@ public sealed class GpuTextureCacheMemoryAdmissionIntegrationTests
             var oldEntry = cache.GetOrUpload("textures/reused.dds",
                 generatedTexture: DecodedTexture.FromBaseLevel([1, 2, 3, 255], 1, 1));
             Assert.Equal(1, cache.PendingUploadCount);
+            Assert.True(cache.IsLiveAdmissionHeld(oldEntry));
+            Assert.False(cache.LiveUploadProgressPending);
             cache.Release(oldEntry);
             Assert.Equal(0, cache.PendingUploadCount);
+            Assert.False(cache.IsLiveAdmissionHeld(oldEntry));
             var replacement = cache.GetOrUpload("textures/reused.dds",
                 generatedTexture: DecodedTexture.FromBaseLevel([4, 5, 6, 255, 7, 8, 9, 255], 2, 1));
             Assert.NotSame(oldEntry, replacement);
             Assert.Equal(1, cache.PendingUploadCount);
+            Assert.False(cache.IsLiveAdmissionHeld(oldEntry));
+            Assert.True(cache.IsLiveAdmissionHeld(replacement));
 
             // Both nodes have already reached the dispatch queue; no background timing controls their order.
             cache.SetLiveMemoryAdmission(enabled: false, growthBlocked: false);
+            Assert.False(cache.IsLiveAdmissionHeld(replacement));
             PumpUntil(recorder, cache,
                 () => replacement.IsResident && cache.PendingUploadCount == 0 &&
                       cache.StreamedUploadAllocationBytes == 0,

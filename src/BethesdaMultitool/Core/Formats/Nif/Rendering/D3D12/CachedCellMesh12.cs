@@ -67,12 +67,39 @@ internal sealed class CachedCellMesh12
 
     public required TerrainTextureIndices TextureIndices { get; init; }
 
+    /// <summary>Borrowed resolver entries let the current cell identify its own held texture work.</summary>
+    public GpuTextureCache12.Entry[] DiffuseTextureEntries { get; init; } = [];
+
     /// <summary>
     ///     Resolver-owned entries retained only so each draw observes placeholder → resident metadata
     ///     promotion. In particular, an Xbox ATI2/BC5 upload changes <c>NormalDecodeMode</c> after the
     ///     cell's stable bindless indices have already been cached.
     /// </summary>
     public required GpuTextureCache12.Entry?[]? NormalTextureEntries { get; init; }
+
+    /// <summary>Checks only textures used by this cell; stale work elsewhere in the resolver is irrelevant.</summary>
+    /// <param name="resolver">The resolver that owns these borrowed terrain entries.</param>
+    /// <param name="diffuse">Whether the live draw uses diffuse textures.</param>
+    /// <returns>Whether a texture required by this cell is prepared and held.</returns>
+    internal bool HasLiveTextureAdmissionHold(TerrainTextureResolver12 resolver, bool diffuse)
+    {
+        if (diffuse)
+        {
+            foreach (var entry in DiffuseTextureEntries)
+            {
+                if (resolver.IsLiveAdmissionHeld(entry)) return true;
+            }
+        }
+        if (NormalTextureEntries is { } normals)
+        {
+            var count = Math.Min(normals.Length, DiffuseTextureEntries.Length);
+            for (var slot = 0; slot < count; slot++)
+            {
+                if (resolver.IsLiveAdmissionHeld(normals[slot])) return true;
+            }
+        }
+        return false;
+    }
 
     /// <summary>
     ///     GPU bytes this cell costs the arena: its aligned sub-allocation. Feeds the cell LRU's byte

@@ -184,6 +184,9 @@ internal sealed class TerrainRenderer12 : Abstractions.ITerrainRenderer
     /// <summary>Whether the latest live cell demand could not fit without evicting retained or shadow-pinned cells.</summary>
     public bool MemoryBudgetUnreachable { get; private set; }
 
+    /// <summary>Whether prepared work in the latest completed live demand was held by Watch.</summary>
+    public bool MemoryAdmissionHeld { get; private set; }
+
     /// <summary>Whether terrain victims, recorded copies or unswept/failed physical releases still await retirement.</summary>
     public bool MemoryRetirementPending => _meshCache.RetirementPending ||
         _retiringMeshCaches.Any(static cache => cache.EstimatedBytes != 0) ||
@@ -529,6 +532,7 @@ internal sealed class TerrainRenderer12 : Abstractions.ITerrainRenderer
         _memoryDenials.Clear();
         MemoryDemandComplete = false;
         MemoryBudgetUnreachable = false;
+        MemoryAdmissionHeld = false;
         _cells = cells;
         _spatialIndex = spatialIndex;
         _renderCache = renderCache;
@@ -1000,6 +1004,7 @@ internal sealed class TerrainRenderer12 : Abstractions.ITerrainRenderer
         Func<int, int, bool>? exitMarginDrawnElsewhere = null)
     {
         ReleaseRetiredGeometry();
+        MemoryAdmissionHeld = false;
         if (!_liveMemoryPolicy)
         {
             MemoryDemandComplete = false;
@@ -1276,6 +1281,11 @@ internal sealed class TerrainRenderer12 : Abstractions.ITerrainRenderer
             // Built and resident like any cell (the engine loads its LAND and builds its collision), but the
             // engine culls every quad node of it, so nothing is drawn.
             if (LandQuadrants.AllHidden(entry.HiddenQuadrants)) return;
+
+            if (_liveMemoryPolicy && _liveGrowthByteCeiling is not null && !MemoryAdmissionHeld)
+            {
+                MemoryAdmissionHeld = entry.HasLiveTextureAdmissionHold(_textureResolver, _showTextures);
+            }
 
             // Deliberately AFTER GetOrUploadMesh: every cylinder-admitted cell keeps exactly the
             // same build/upload/cache-recency behavior. This rejects only the main color/depth draw;
@@ -1601,6 +1611,8 @@ internal sealed class TerrainRenderer12 : Abstractions.ITerrainRenderer
             _liveCompareVictims ??= CompareLiveAdmissionVictims,
             _liveAdmissionGeneration, _liveGrowthByteCeiling);
         MemoryBudgetUnreachable |= _meshCache.LastLiveAdmissionBudgetUnreachable;
+        MemoryAdmissionHeld |= !admitted && _liveGrowthByteCeiling is { } ceiling &&
+                               bytes > ceiling - _meshCache.EstimatedBytes;
         return admitted;
     }
 
@@ -1824,7 +1836,7 @@ internal sealed class TerrainRenderer12 : Abstractions.ITerrainRenderer
                 debugTag: null, retainAllocation: retain));
 
             var textureIndices = TerrainDrawBindings12.ResolveSlotTextureIndices(
-                _textureResolver, cpu.TextureSet, out var normalTextureEntries);
+                _textureResolver, cpu.TextureSet, out var diffuseTextureEntries, out var normalTextureEntries);
 
             var entry = new CachedCellMesh12
             {
@@ -1833,6 +1845,7 @@ internal sealed class TerrainRenderer12 : Abstractions.ITerrainRenderer
                 HeightBounds = cpu.HeightBounds,
                 BlendQuadCount = cpu.BlendQuadCount,
                 TextureIndices = textureIndices,
+                DiffuseTextureEntries = diffuseTextureEntries,
                 NormalTextureEntries = normalTextureEntries,
                 HiddenQuadrants = cpu.HiddenQuadrants,
             };
@@ -1842,6 +1855,7 @@ internal sealed class TerrainRenderer12 : Abstractions.ITerrainRenderer
         }
         catch (GpuGeometryMemoryHeldException)
         {
+            MemoryAdmissionHeld |= _liveMemoryPolicy;
             if (candidate is not null)
             {
                 _meshCache.Abort(candidate);
@@ -1882,6 +1896,7 @@ internal sealed class TerrainRenderer12 : Abstractions.ITerrainRenderer
         if (_memoryDenials.TryGetValue(key, out var denial) &&
             denial.IsCurrent(cell, _terrainArena.MemoryAdmissionStamp))
         {
+            MemoryAdmissionHeld |= _liveMemoryPolicy;
             return null;
         }
         var started = StartTiming();
@@ -1922,7 +1937,7 @@ internal sealed class TerrainRenderer12 : Abstractions.ITerrainRenderer
                 debugTag: null, retainAllocation: retain));
 
             var textureIndices = TerrainDrawBindings12.ResolveSlotTextureIndices(
-                _textureResolver, textureSet, out var normalTextureEntries);
+                _textureResolver, textureSet, out var diffuseTextureEntries, out var normalTextureEntries);
             var heightBounds = TerrainCellHeightBounds.FromVertices(_vertexScratch);
 
             var entry = new CachedCellMesh12
@@ -1932,6 +1947,7 @@ internal sealed class TerrainRenderer12 : Abstractions.ITerrainRenderer
                 HeightBounds = heightBounds,
                 BlendQuadCount = blendQuadCount,
                 TextureIndices = textureIndices,
+                DiffuseTextureEntries = diffuseTextureEntries,
                 NormalTextureEntries = normalTextureEntries,
                 HiddenQuadrants = cell.HiddenLandQuadrants,
             };
@@ -1941,6 +1957,7 @@ internal sealed class TerrainRenderer12 : Abstractions.ITerrainRenderer
         }
         catch (GpuGeometryMemoryHeldException)
         {
+            MemoryAdmissionHeld |= _liveMemoryPolicy;
             if (candidate is not null)
             {
                 _meshCache.Abort(candidate);
@@ -1983,6 +2000,7 @@ internal sealed class TerrainRenderer12 : Abstractions.ITerrainRenderer
         if (_memoryDenials.TryGetValue(key, out var denial) &&
             denial.IsCurrent(payload, _terrainArena.MemoryAdmissionStamp))
         {
+            MemoryAdmissionHeld |= _liveMemoryPolicy;
             return false;
         }
         if (_terrainArena.CanUpload(vertexBytes, blendBytes))
@@ -1996,6 +2014,7 @@ internal sealed class TerrainRenderer12 : Abstractions.ITerrainRenderer
             _memoryDenials.Add(key, denial);
         }
         denial.Record(payload, _terrainArena.MemoryAdmissionStamp);
+        MemoryAdmissionHeld |= _liveMemoryPolicy;
         return false;
     }
 

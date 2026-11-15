@@ -13,6 +13,8 @@ public sealed partial class WorldView3DControl
     private bool _memoryReferencesObserved;
     private bool _memoryTrimRequested;
     private bool _memoryWasShedding;
+    private bool _memoryAdmissionHeld;
+    private bool _memoryWasHeld;
 
     /// <summary>Uses both existing heap-segment signals without treating an unavailable reading as pressure.</summary>
     private bool LiveMemoryGrowthBlocked => _gpu12 is { } gpu &&
@@ -31,9 +33,12 @@ public sealed partial class WorldView3DControl
             _terrain?.MemoryRetirementPending == true ||
             _terrainLod?.MemoryRetirementPending == true ||
             _referenceTextureCache12?.StreamedRetirementPending == true ||
-            _textureResolver12?.StreamedRetirementPending == true;
+            _textureResolver12?.StreamedRetirementPending == true ||
+            _referenceTextureCache12?.LiveUploadProgressPending == true ||
+            _textureResolver12?.LiveUploadProgressPending == true;
         if (_fullDetailMemoryPolicy.Observe(_gpu12.VideoMemory.Local.Zone, _gpu12.VideoMemory.NonLocal.Zone,
-                _memoryObservedRevision, _memoryDemandComplete, _memoryBudgetUnreachable, retirementPending))
+                _memoryObservedRevision, _memoryDemandComplete, _memoryBudgetUnreachable, retirementPending,
+                _memoryAdmissionHeld))
         {
             _memoryTrimRequested = true;
             ApplyEffectiveRenderDistance();
@@ -60,6 +65,7 @@ public sealed partial class WorldView3DControl
         if (!_memoryDistanceAdaptationEnabled || projectionActive)
         {
             _memoryDemandComplete = false;
+            _memoryAdmissionHeld = false;
             return;
         }
         var reference = _references?.ReferenceMemoryDemand;
@@ -72,11 +78,18 @@ public sealed partial class WorldView3DControl
         _memoryReferencesObserved = showReferences;
         _memoryBudgetUnreachable = (showReferences && reference?.BudgetUnreachable == true) ||
                                    (showTerrain && _terrain?.MemoryBudgetUnreachable == true);
+        _memoryAdmissionHeld = _memoryDemandComplete &&
+            ((showReferences && reference?.AdmissionHeld == true) ||
+             (showTerrain && _terrain?.MemoryAdmissionHeld == true));
         var shedding = _gpu12 is { } gpu &&
             (gpu.VideoMemory.Local.Zone >= VramPressureZone.Shed ||
              gpu.VideoMemory.NonLocal.Zone >= VramPressureZone.Shed);
         _memoryTrimRequested |= shedding && !_memoryWasShedding;
+        // Give existing inactive residents a chance to retire before sustained Watch can
+        // reduce coverage. Held queued payloads are not themselves a pending retirement.
+        _memoryTrimRequested |= _memoryAdmissionHeld && !_memoryWasHeld;
         _memoryWasShedding = shedding;
+        _memoryWasHeld = _memoryAdmissionHeld;
         if (_memoryDemandComplete && _memoryTrimRequested)
         {
             if (showReferences)
@@ -100,6 +113,8 @@ public sealed partial class WorldView3DControl
         _memoryBudgetUnreachable = false;
         _memoryTrimRequested = false;
         _memoryWasShedding = false;
+        _memoryAdmissionHeld = false;
+        _memoryWasHeld = false;
         ApplyEffectiveRenderDistance();
     }
 

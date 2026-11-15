@@ -268,16 +268,22 @@ public sealed class GeometryMemoryAdmissionTests
         Assert.Equal(payload, equalPayload);
         Assert.NotSame(payload, equalPayload);
         Assert.False(denial.IsCurrent(payload, stamp));
+        Assert.False(denial.IsCurrent(stamp));
 
         denial.Record(payload, stamp);
 
         Assert.True(denial.IsCurrent(payload, stamp));
         Assert.True(denial.IsCurrent(payload, stamp));
+        Assert.True(denial.IsCurrent(stamp));
         Assert.False(denial.IsCurrent(equalPayload, stamp));
         Assert.False(denial.IsCurrent(payload, stamp with { Policy = 2 }));
         Assert.False(denial.IsCurrent(payload, stamp with { Ranges = 3 }));
         Assert.False(denial.IsCurrent(payload, stamp with { Ring = 4 }));
         Assert.False(denial.IsCurrent(payload, stamp with { Backing = 65 }));
+        Assert.False(denial.IsCurrent(stamp with { Policy = 2 }));
+        Assert.False(denial.IsCurrent(stamp with { Ranges = 3 }));
+        Assert.False(denial.IsCurrent(stamp with { Ring = 4 }));
+        Assert.False(denial.IsCurrent(stamp with { Backing = 65 }));
         Assert.True(denial.IsCurrent(payload, stamp));
 
         denial.Record(equalPayload, stamp);
@@ -286,6 +292,7 @@ public sealed class GeometryMemoryAdmissionTests
         denial.Clear();
         Assert.False(denial.IsCurrent(payload, stamp));
         Assert.False(denial.IsCurrent(equalPayload, stamp));
+        Assert.False(denial.IsCurrent(stamp));
     }
 
     /// <summary>Capacity queries preserve FIFO ownership, alignment, wrap padding, and allocation sequence.</summary>
