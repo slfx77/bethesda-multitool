@@ -1,0 +1,189 @@
+{
+  "date": "2026-11-15",
+  "status": "BUILD_AND_FOCUSED_TESTS_PASSED_LIVE_VIEWER_PENDING",
+  "scope": "Honest near-terrain settlement, independent placed-light caching and two previously identified first-catch simplifications. Fourteen frozen production/test paths, with twenty new behavioral cases. No radius, culling, fidelity or memory-threshold change.",
+  "baseHead": "e8f296d4d28c40f4d818b39f2bda7be852eeef2e",
+  "inputsReceipt": "TestOutput/terrain-settlement-lights-20261115/inputs.json",
+  "inputsReceiptSha256": "68ca6a66433c86fff19ad5d209172f803b5b533c885ecf17f50c9b39f1fa1ccd",
+  "inputs": [
+    {
+      "path": "src/BethesdaMultitool/App/Controls/WorldView3D/FrameProfileAccumulator.cs",
+      "sha256": "2b3e220e7da3e35857b9ba70ec56202b925fa57c5dd8f6ef98420870c9267158"
+    },
+    {
+      "path": "src/BethesdaMultitool/Core/Formats/Nif/Rendering/D3D12/TerrainRenderer12.cs",
+      "sha256": "abee0dc087dcf2330074ccac019c6905ce7524f033cc7ba2b10bebb068076881"
+    },
+    {
+      "path": "src/BethesdaMultitool/Core/Formats/Nif/Rendering/Gpu/D3D12/GpuGeometryArena12.cs",
+      "sha256": "7151e27d1aaf8bfd33b270df398580acae8a75d71dfe1d2eda0de9b99c1d7e75"
+    },
+    {
+      "path": "src/BethesdaMultitool/Core/Formats/Nif/Rendering/Gpu/D3D12/GpuTerrainArena12.cs",
+      "sha256": "1794859e4bd330108c4fb37710ec0d7fd3e650a414cf3eac4f551ef06266b2c9"
+    },
+    {
+      "path": "src/BethesdaMultitool/Core/Formats/Nif/Rendering/Profiling/RendererProfilerTrace.cs",
+      "sha256": "50d280120d917945641b02adb9a88c527f394f643209fab883ac3d51cd8facef"
+    },
+    {
+      "path": "src/BethesdaMultitool/Core/WorldData/CaptureSceneCensus.cs",
+      "sha256": "386ebd994ca3c58cdc44406230e5572ea2c81923ac0dbdc21e0b1e9b851dc7e6"
+    },
+    {
+      "path": "src/BethesdaMultitool/Core/WorldData/StreamingQuiescence.cs",
+      "sha256": "16596ad3feceaadcc4eeb60f62a36a2c36041c37cf3ab773e82b778bc1f4f06f"
+    },
+    {
+      "path": "src/BethesdaMultitool/Core/WorldData/WorldRenderCache.cs",
+      "sha256": "d1523933a407c4891d74607bfef3c7605c901c86cba8e7ec39d7b60ea1814857"
+    },
+    {
+      "path": "src/BethesdaMultitool/Core/WorldData/WorldRenderStats.cs",
+      "sha256": "c3befea5513acfc58dbd485806c27f7aec7260b2ae40054c789c8e1018d20bb7"
+    },
+    {
+      "path": "tests/BethesdaMultitool.Tests/Core/WorldData/CaptureSceneCensusTests.cs",
+      "sha256": "d3b2f2a87cfcce4e8f29bd1ad626596d640a4cd28b7a453cb39ff7538ed8130f"
+    },
+    {
+      "path": "tests/BethesdaMultitool.Tests/Core/WorldData/StreamingQuiescenceTests.cs",
+      "sha256": "759244ca48eed8bd559ffa4a2f19d2f7c1bd840943500e2d9557a2f3a6f34585"
+    },
+    {
+      "path": "tests/BethesdaMultitool.Tests/Core/WorldData/WorldPlacedLightCacheTests.cs",
+      "sha256": "72d3ae80aed05b35b43f43e117a1f1bc9e95d2f0b3806c0b4d7e134e6425ec72"
+    },
+    {
+      "path": "tests/BethesdaMultitool.Tests/Profiler/ProfileEndCaptureStateGuardTests.cs",
+      "sha256": "8d2861ee0a721678c5de24cdb3a1fa83ce4555b3676cca3252107798a1cbe122"
+    },
+    {
+      "path": "tests/BethesdaMultitool.Tests/Profiler/ProfileSceneSettlementTrackerTests.cs",
+      "sha256": "c48b8afab4b0f6e737f3b8c1a0df0afa683334072b196042f53c75518f0df34b"
+    }
+  ],
+  "sourceBasis": {
+    "sharedPin": "61eaa71472c9aada1439bd31c7660610e08c5580",
+    "preservedInputs": 22,
+    "defectReceipt": "TestOutput/p4-memory-governor-20261114/r61-exact/profile.jsonl",
+    "observedFailure": "The previous R61 run declared settlement, then its 818 consecutive measured frames uploaded 859 terrain cells while resident frustum rejections increased by exactly 859. Logged terrain budget-sweep evictions were zero. End capture refused TerrainUploads=1. This supports unfinished initial filling; it does not establish cache thrash.",
+    "firstFrameFinding": "The prior placed-light query synchronously forced full placement baking for every queried cell before terrain rendering. Source inspection proves the dependency and avoidable work, but does not attribute the entire observed first-frame interval to one subcall.",
+    "implementationBasis": "Uses existing terrain demand gathering, emitter interpretation, source identity, art-generation lock, cache accounting and grass-family policy. No imported implementation, dependency change or Shared API/pin change is introduced.",
+    "terrainDemandInterpretation": "The exact R61 square admits 124 by 124 = 15,376 candidates before frustum rejection. Terminal-unusable cells are excluded; actual usable count is unknown. Retained resource events show 3,859 distinct upload keys and no repeated keys. The scored 859 uploads in 29.9846045s imply 28.648 cells/s; extrapolated full candidate fill is about 537s if all usable and throughput stays unchanged. This is not a forecast for the changed source. The explicit budget-eviction counter omits ordinary cache LRU replacement; zero alone does not prove no eviction."
+  },
+  "callableReview": [
+    {
+      "member": "TerrainRenderer12.LoadCells and RenderInternal",
+      "finding": "Source replacement invalidates stats before fallible disposal. A nonempty pass stays incomplete through setup and its two constant-buffer soft returns, becoming complete only after the existing pass finishes. Empty terrain remains a complete empty result. The existing missing-cell gather counts nonresident, nonterminal demanded cells before uploads, covering queued, active, ready and admission-deferred work. Retaining that count until the next gather prevents same-pass uploads or eviction from counterfeiting completion.",
+      "ownership": "Only render-thread scalar statistics change. Existing world-generation rejection, terminal-unusable filtering, CPU result retention, candidate ownership, GPU submission and retirement remain authoritative. Work retained outside the current demand does not gate this census.",
+      "cost": "O(1) added work and storage: reads the existing missing-list Count and writes two scalars. No new loop, collection, lock, native call or source scan; the existing gather/build/upload costs are unchanged."
+    },
+    {
+      "member": "WorldRenderStats properties, Reset and Snapshot; CaptureSceneCensus constructor, From, IsClean and DescribeDirt; StreamingQuiescence.IsQuiesced",
+      "finding": "TerrainCellsPending and TerrainDemandIncomplete propagate into snapshots and both completion predicates independently of NewUploads. The FrameCeiling reference-maintenance exception cannot excuse either terrain term. Null disabled layers contribute no stale demand. Reset clears the fields; the renderer explicitly invalidates the new source/pass before reuse. Appended default constructor parameters preserve existing call binding.",
+      "ownership": "Copied scalar observations do not own worker results or resources. An unknown census is explicitly dirty rather than being represented by an invented pending-cell count. Snapshot values remain stable when the live stats reset.",
+      "cost": "O(1) checks and copies. DescribeDirt adds text only on the existing diagnostic path. Persistent demand makes existing bounded callers refuse or time out; it does not silently shrink the requested scene."
+    },
+    {
+      "member": "RendererProfilerTrace.StatsFields and FrameProfileAccumulator accumulation, summary and reset",
+      "finding": "Existing per-frame JSON telemetry carries both exact scalar values; the existing aggregate text reports pending-cell mean and incomplete-frame fraction. Upload activity remains a separate measurement.",
+      "ownership": "Telemetry reads the existing frame stats and owns no rendering resources. Existing observation cadence is unchanged.",
+      "cost": "O(1) additional fields and arithmetic per sample; bounded additions to existing diagnostic output, with no new poller or trace stream."
+    },
+    {
+      "member": "WorldRenderCache.GetPlacedLights, BuildPlacedLights, GetPlacementList, GetCombinedArtPlacementList, BuildPlacementList and SetCombinedArt",
+      "finding": "Cold emitter lookup directly walks cell references through the existing light and enable-state interpretation, preserving source order, meshless emitters, disabled metadata and game-specific radius behavior. It no longer builds geometry, actors, material variants or terrain. Placement baking reuses the emitter cache. Only the winning emitter insertion is accounted; geometry insertion no longer counts the same product. Fallout 4 XCRI publication checks the existing art generation under its lock, and art replacement removes independently requested emitter entries as well as geometry products. Grass support is checked before terrain decoding, using the existing family policy.",
+      "ownership": "Source cell snapshots and indexes are borrowed and unmodified. The cache owns the newly built emitter array. Losing concurrent arrays become collectible and receive no accounting charge. Generation invalidation removes the exact emitter charge once; stale builders retry instead of reinstalling an obsolete generation.",
+      "cost": "Expected O(1) cache hit. Cold lookup is O(P) for P cell references plus light/enable lookup costs, retaining O(L) emitters. A cold geometry-first request now performs a separate emitter walk; later requests reuse it. Art replacement adds O(C) enumeration of cached emitter keys to its existing invalidation work. No global index reconstruction, new sorting or background worker."
+    },
+    {
+      "member": "GpuGeometryArena12.ReleaseEmptyBlocks and GpuTerrainArena12.ReleaseEmptyBlocks first catch",
+      "finding": "Replaces the known-null null-coalescing list initialization with a one-element list assignment. Both lists are initialized to null immediately before this first try/catch; later catches still append to the retained list.",
+      "ownership": "Exception identity, independent cleanup attempts, failed-disposal retry, charged ownership and eventual aggregate throw are unchanged.",
+      "cost": "Same failure-only single list allocation and O(1) insertion. No success-path cost or lifecycle change."
+    },
+    {
+      "member": "CaptureSceneCensusTests, StreamingQuiescenceTests, ProfileSceneSettlementTrackerTests and ProfileEndCaptureStateGuardTests",
+      "finding": "Nine new cases distinguish zero-upload pending demand, incomplete setup/replacement, snapshot/reset and disabled-layer behavior, independent upload gating, a fresh clean streak after demand drains, and exact end-capture refusal. The existing reference-maintenance exception is explicitly checked against pending terrain.",
+      "ownership": "Pure scalar fixtures and existing profiler helpers; no file, device, original asset or native owner is created.",
+      "cost": "Bounded deterministic observations; no sleep or workload. These tests qualify gate semantics, not execution of the WINDOWS_GUI terrain renderer."
+    },
+    {
+      "member": "WorldPlacedLightCacheTests and its literal source fixtures/synchronization helpers",
+      "finding": "Eleven new cases pin FNV/FO76 emitter values and order, meshless admission, disabled metadata, geometry independence, both product request orders, exact accounting, art invalidation, competing insertion and stale-generation retry, cell/world identity, and supported FNV versus unsupported FO76 grass behavior.",
+      "ownership": "Synthetic immutable records and borrowed indexes only. The concurrency fixture releases and awaits the worker in finally, uses the framework cancellation token, and owns its gate through using. The throwing art source makes accidental geometry entry observable.",
+      "cost": "Small bounded fixtures; the race uses existing task primitives and a bounded wait. No original game, GUI, GPU or native engine execution."
+    }
+  ],
+  "contracts": {
+    "correctness": "No draw radius, frustum order, shadow/mirror residency rule, geometry, blend data, topology, emitter value, nearest-light cap or grass algorithm changes. The unsupported-family gate avoids work that the existing grass builder already refused.",
+    "failures": "Zero uploads cannot conceal unresolved terrain demand. Failed pass setup remains incomplete; terminal-unusable cells remain excluded. Exact captures retain requested settings and refuse incomplete work under existing deadlines.",
+    "persistence": "No settings, persistent cache format, dependency, lockfile or Shared pin changes. In-memory emitter accounting now follows its independent product ownership."
+  },
+  "independentReview": {
+    "status": "PASS",
+    "settlement": "Reviewer found no freshness, terminal-state, held-work or capture-propagation blocker in the final ten paths; renderer abee0dc0 and end-guard test 8d2861ee.",
+    "lights": "Root reports the separate bounded independent light-cache review passed on the frozen two-path candidate.",
+    "rootSimplifications": "The two arena deltas match the previously identified first-catch CA1508 findings and preserve cleanup/aggregation semantics.",
+    "limits": "Source review plus both builds and191focused cases. Actual viewer, motion and full feature acceptance remain pending."
+  },
+  "limits": [
+    "The terrain renderer is WINDOWS_GUI-gated in the portable test target. Its pending-count publication and source-generation routing have source review; the new pure tests do not execute that renderer.",
+    "Off-frustum terrain continues to follow the existing full-radius admission policy. This change exposes incomplete demand rather than eliminating that work.",
+    "The light-cache change removes a demonstrated dependency; no measured speedup, improved frame pacing or complete first-frame attribution is claimed before a new run.",
+    "No R61 completion, motion/stutter acceptance, global physical-memory cap, Linux qualification or broad M6 closure is claimed by this review.",
+    "Exact admission retains the terrain cache hard byte cap: recorded 5,348 MiB plan times 1.25 gives about 6.528 GiB. If the actual usable demand exceeds it, ordinary LRU replacement can prevent simultaneous settlement indefinitely. The old trace lacks complete blend-width/terminal distribution and does not establish that condition here. The next bounded run must retain the existing timeout and report incomplete demand, not invent acceptance."
+  ],
+  "validation": {
+    "sourceHashes": {
+      "status": "PASS_AFTER_BOTH_BUILDS",
+      "owned": 14,
+      "preserved": 22,
+      "copyGroups": 6,
+      "receipt": "TestOutput/terrain-settlement-lights-20261115/portable-full/verification.json",
+      "copyGroupsPerTarget": 6
+    },
+    "fullPortable": {
+      "status": "PASS",
+      "seconds": 1177.5785848,
+      "graphWarnings": 15142,
+      "errors": 0,
+      "result": "TestOutput/terrain-settlement-lights-20261115/portable-full/result.json"
+    },
+    "focusedTests": {
+      "status": "PASS",
+      "total": 191,
+      "failed": 0,
+      "skipped": 0,
+      "newCases": 20,
+      "settlementCases": 9,
+      "lightCacheCases": 11,
+      "runnerSeconds": 7.378,
+      "wrapperSeconds": 12.2762733,
+      "result": "TestOutput/terrain-settlement-lights-20261115/focused-tests/result.json"
+    },
+    "windows": {
+      "status": "PASS",
+      "seconds": 972.7253418,
+      "errors": 0,
+      "graphWarnings": 7565,
+      "note": "Source and six DLL/PDB groups match; no stale-copy or analyzer-exception diagnostic. No extra verification artifact retained."
+    },
+    "diagnostics": {
+      "status": "BOTH_TARGETS_SCOPED_COMPARISON_PASSED",
+      "newOwnedDiagnostics": 0,
+      "removed": [
+        "GpuGeometryArena12 first-catch CA1508",
+        "GpuTerrainArena12 first-catch CA1508"
+      ],
+      "inheritedOwnedMessageKinds": 8,
+      "note": "Compares complete owned-path warning messages with line/column offsets normalized. Existing graph-wide diagnostics remain open.",
+      "newWindowsOwnedDiagnostics": 0
+    },
+    "gpuAndLiveRuntime": {
+      "status": "FOCUSED_WARP_PASSED_LIVE_VIEWER_PENDING",
+      "note": "Existing selected arena WARP cases pass within the191case cohort. No new R61 or motion pass; prior failed run remains only defect evidence."
+    }
+  }
+}

@@ -515,6 +515,8 @@ internal sealed class TerrainRenderer12 : Abstractions.ITerrainRenderer
         global::BethesdaMultitool.Core.WorldData.WorldRenderCache? renderCache,
         TerrainTriangleTopology topology)
     {
+        LastStats.Reset();
+        LastStats.TerrainDemandIncomplete = true;
         // Retain the exact old cache before fallible disposal or replacement. Its queued charges
         // outlive the current-world field; a failed/retried load must not retain it twice.
         if (!_retiringMeshCaches.Contains(_meshCache))
@@ -1017,6 +1019,7 @@ internal sealed class TerrainRenderer12 : Abstractions.ITerrainRenderer
 
         var started = StartTiming();
         LastStats.Reset();
+        LastStats.TerrainDemandIncomplete = true;
         _textureResolver.ResetFrameStats();
 
         // Self-measured frame duration → this frame's time-based streaming scale. A back-to-back
@@ -1184,6 +1187,13 @@ internal sealed class TerrainRenderer12 : Abstractions.ITerrainRenderer
             _missingVisibleKeys.Add(vc.Key);
         }
 
+        // Count the admitted demand, not this frame's upload activity. A quiet frame between CPU
+        // build completions is still pending. Keep this pre-upload count through the pass: uploads
+        // can evict another demanded cell, and the next gather must confirm residency before the
+        // scene may settle. Terminal-unusable cells were excluded above; stale-world workers and
+        // retained work outside this pass's demand cannot affect the count.
+        LastStats.TerrainCellsPending = _missingVisibleScratch.Count;
+
         if (_missingVisibleScratch.Count > 1)
         {
             _missingVisibleScratch.Sort(ByDistanceAscending);
@@ -1254,6 +1264,7 @@ internal sealed class TerrainRenderer12 : Abstractions.ITerrainRenderer
         LastStats.TextureActiveResolves = _textureResolver.FrameActiveTextureResolves;
         LastStats.TexturePendingResolves = _textureResolver.PendingTextureResolves;
         LastStats.TexturePendingUploads = _textureResolver.PendingTextureUploads;
+        LastStats.TerrainDemandIncomplete = false;
         LastStats.CpuFrameMilliseconds = ElapsedMilliseconds(started);
         return drawn;
 

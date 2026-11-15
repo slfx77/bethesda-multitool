@@ -83,7 +83,9 @@ internal static class StreamingQuiescence
             return false;
         }
 
-        return terrain is null || terrain.NewUploads == 0;
+        // Upload-free gaps do not finish queued/active/ready or admission-deferred cell demand.
+        return terrain is null ||
+               (terrain.NewUploads == 0 && terrain.TerrainCellsPending == 0 && !terrain.TerrainDemandIncomplete);
     }
 
     /// <summary>

@@ -373,7 +373,7 @@ internal sealed unsafe class GpuTerrainArena12 : ITrackableResource, IDisposable
         }
         catch (Exception failure)
         {
-            (failures ??= []).Add(failure);
+            failures = [failure];
         }
         for (var i = 0; i < _blocks.BlockCount; i++)
         {

@@ -94,6 +94,24 @@ public sealed class StreamingQuiescenceTests
         Assert.True(StreamingQuiescence.IsQuiesced(null, null, true));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TerrainDemand_WithoutUploads_BlocksUntilResolvedOrLayerDisabled(bool strict)
+    {
+        var terrain = Quiet();
+        terrain.TerrainCellsPending = 3;
+        Assert.False(StreamingQuiescence.IsQuiesced(null, terrain, strict));
+        Assert.True(StreamingQuiescence.IsQuiesced(null, null, strict));
+
+        terrain.TerrainCellsPending = 0;
+        terrain.TerrainDemandIncomplete = true;
+        Assert.False(StreamingQuiescence.IsQuiesced(null, terrain, strict));
+
+        terrain.TerrainDemandIncomplete = false;
+        Assert.True(StreamingQuiescence.IsQuiesced(null, terrain, strict));
+    }
+
     [Fact]
     public void TerrainLodPendingPatches_BreakBothModes_DisabledLaneImposesNothing()
     {
@@ -110,7 +128,7 @@ public sealed class StreamingQuiescenceTests
         Assert.True(StreamingQuiescence.IsQuiesced(Quiet(), Quiet(), false, null));
         Assert.True(StreamingQuiescence.IsQuiesced(Quiet(), Quiet(), true, terrainLod: null));
 
-        // The near terrain slot keeps today's rule: only NewUploads gates there.
+        // A distant-lane pending count is not near-terrain demand.
         Assert.True(StreamingQuiescence.IsQuiesced(Quiet(), lod, true));
     }
 

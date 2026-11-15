@@ -491,7 +491,7 @@ internal sealed unsafe class GpuGeometryArena12 : ITrackableResource, IDisposabl
         }
         catch (Exception failure)
         {
-            (failures ??= []).Add(failure);
+            failures = [failure];
         }
         for (var i = 0; i < _blocks.BlockCount; i++)
         {

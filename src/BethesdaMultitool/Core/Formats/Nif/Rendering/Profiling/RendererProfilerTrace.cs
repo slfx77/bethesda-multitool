@@ -214,6 +214,8 @@ internal static class RendererProfilerTrace
         Add("terrainFrustumRejected", stats.TerrainFrustumRejected);
         Add("cellsEvictedForBudget", stats.CellsEvictedForBudget);
         Add("newUploads", stats.NewUploads);
+        Add("terrainCellsPending", stats.TerrainCellsPending);
+        Add("terrainDemandIncomplete", stats.TerrainDemandIncomplete);
         Add("newPreUploads", stats.NewPreUploads);
         Add("textureMisses", stats.TextureCacheMisses);
         Add("textureCompressedUploads", stats.TextureCompressedUploads);

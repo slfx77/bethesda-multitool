@@ -144,4 +144,25 @@ public sealed class ProfileEndCaptureStateGuardTests
         Assert.Contains("not quiescent", error, StringComparison.Ordinal);
         Assert.Contains("TexturePendingResolves=2", error, StringComparison.Ordinal);
     }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TryValidate_RejectsUnfinishedTerrainDemandEvenWhenNoCellUploaded(bool incomplete)
+    {
+        var census = default(CaptureSceneCensus) with
+        {
+            TerrainCellsPending = incomplete ? 0 : 4,
+            TerrainDemandIncomplete = incomplete
+        };
+
+        var accepted = ProfileEndCaptureStateGuard.TryValidate(
+            RetainedPose, RetainedPose, 60f, 60f, (1920, 1080), (1920, 1080), census, out var error);
+
+        Assert.Equal(0, census.TerrainUploads);
+        Assert.False(accepted);
+        Assert.Contains("not quiescent", error, StringComparison.Ordinal);
+        Assert.Contains(incomplete ? "TerrainDemandIncomplete=true" : "TerrainCellsPending=4",
+            error, StringComparison.Ordinal);
+    }
 }

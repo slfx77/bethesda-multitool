@@ -200,6 +200,8 @@ internal sealed class FrameProfileAccumulator
     private double _terrainState;
     private int _terrainTextureActiveResolvesMax;
     private double _terrainUploads;
+    private double _terrainCellsPending;
+    private double _terrainDemandIncomplete;
     private double _textureCompressedUploads;
     private double _textureMisses;
     private double _textureRgbaUploads;
@@ -289,6 +291,8 @@ internal sealed class FrameProfileAccumulator
             _terrainDraws += terrain.TerrainDraws;
             _terrainQuadrantDraws += terrain.TerrainQuadrantDraws;
             _terrainUploads += terrain.NewUploads;
+            _terrainCellsPending += terrain.TerrainCellsPending;
+            _terrainDemandIncomplete += terrain.TerrainDemandIncomplete ? 1 : 0;
             _terrainPreUploads += terrain.NewPreUploads;
             _textureMisses += terrain.TextureCacheMisses;
             _textureCompressedUploads += terrain.TextureCompressedUploads;
@@ -684,7 +688,8 @@ internal sealed class FrameProfileAccumulator
                 $"cand={Avg(_terrainCandidates):0.0} visible={Avg(_visibleTerrain):0.0} cells={Avg(_terrainDraws):0.0} ") +
             string.Create(CultureInfo.InvariantCulture,
                 $"qdraw={Avg(_terrainQuadrantDraws):0.0} frustum={Rate(_terrainFrustumActiveFrames, _terrainSampleFrames):0.00} " +
-                $"reject={TerrainAvg(_terrainFrustumRejected):0.0} uploads={Avg(_terrainUploads):0.0}+{Avg(_terrainPreUploads):0.0} ") +
+                $"reject={TerrainAvg(_terrainFrustumRejected):0.0} uploads={Avg(_terrainUploads):0.0}+{Avg(_terrainPreUploads):0.0} " +
+                $"pending={TerrainAvg(_terrainCellsPending):0.0} incomplete={TerrainAvg(_terrainDemandIncomplete):0.00} ") +
             string.Create(CultureInfo.InvariantCulture,
                 $"texMiss={Avg(_textureMisses):0.0} texBC={Avg(_textureCompressedUploads):0.0} texRGBA={Avg(_textureRgbaUploads):0.0} | ") +
             string.Create(CultureInfo.InvariantCulture,
@@ -808,6 +813,8 @@ internal sealed class FrameProfileAccumulator
         _terrainFrustumRejected = 0;
         _terrainQuadrantDraws = 0;
         _terrainUploads = 0;
+        _terrainCellsPending = 0;
+        _terrainDemandIncomplete = 0;
         _terrainPreUploads = 0;
         _textureMisses = 0;
         _textureCompressedUploads = 0;

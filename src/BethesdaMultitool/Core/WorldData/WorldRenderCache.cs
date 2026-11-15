@@ -62,7 +62,7 @@ internal sealed class WorldRenderCache : ITrackableResource
         new(ReferenceEqualityComparer.Instance);
 
     // Guards the art source, its generation and every install or removal of a Fallout 4 cell WITH XCRI in
-    // _placements, _combinedHiddenCenters and _placementSpatialIndexes. Cells without XCRI never take it.
+    // _placements, _placedLights, _combinedHiddenCenters and _placementSpatialIndexes. Cells without XCRI never take it.
     private readonly Lock _combinedArtLock = new();
 
     private ICombinedArtSource? _combinedArt;
@@ -404,14 +404,6 @@ internal sealed class WorldRenderCache : ITrackableResource
         if (_placements.TryAdd(cell, built))
         {
             TrackInstalled((long)built.Length * Unsafe.SizeOf<RenderableReference>());
-            // The bake also installed the cell's placed-light list; count it with the winning bake.
-            // Under a build race the loser's identical-content list may replace the instance later,
-            // but the byte count is the same either way (the bake is deterministic).
-            if (_placedLights.TryGetValue(cell, out var lights))
-            {
-                TrackInstalled((long)lights.Count * Unsafe.SizeOf<PlacedLight>());
-            }
-
             return built;
         }
 
@@ -422,7 +414,7 @@ internal sealed class WorldRenderCache : ITrackableResource
     ///     Publishes the precombined art source the Fallout 4 bake gates its hide on (design FO4-PRECOMBINE R6b, R4-4).
     ///     A call with the instance already set does nothing. Otherwise, under one lock, it stores the instance,
     ///     resets <see cref="CombinedArtCounters" /> (counters and logged-once flags), removes the placement list,
-    ///     hidden centers and spatial index of every cell with XCRI, then publishes the new generation. Removals
+    ///     emitters, hidden centers and spatial index of every cell with XCRI, then publishes the new generation. Removals
     ///     subtract exactly what installs added; those cells bake again under the new source on their next use. Cells
     ///     without XCRI keep their lists: nothing in them depends on the art source. Every caller is on the UI thread
     ///     today (the reference pipeline's init and dispose); the generation check guards a later caller that races a
@@ -455,9 +447,12 @@ internal sealed class WorldRenderCache : ITrackableResource
                 }
 
                 TrackRemoved(listBytes);
-                // The install counted the cell's placed-light list as its own entry; the entry stays in
-                // _placedLights (the rebake assigns the same content) and is counted again by that install.
-                if (_placedLights.TryGetValue(cell, out var lights))
+            }
+
+            // Emitters may have been requested without ever baking mesh placements.
+            foreach (var cell in _placedLights.Keys)
+            {
+                if (IsCombinedArtCell(cell) && _placedLights.TryRemove(cell, out var lights))
                 {
                     TrackRemoved((long)lights.Count * Unsafe.SizeOf<PlacedLight>());
                 }
@@ -552,11 +547,6 @@ internal sealed class WorldRenderCache : ITrackableResource
                 }
 
                 TrackInstalled(listBytes);
-                if (_placedLights.TryGetValue(cell, out var lights))
-                {
-                    TrackInstalled((long)lights.Count * Unsafe.SizeOf<PlacedLight>());
-                }
-
                 return built;
             }
         }
@@ -609,16 +599,80 @@ internal sealed class WorldRenderCache : ITrackableResource
     }
 
     /// <summary>
-    ///     Returns the cell's placed LIGH emitters. The normal placement bake populates this list
-    ///     before it returns; forcing <see cref="GetPlacementList" /> here keeps mesh and emitter
-    ///     resolution a single pass over the cell's REFRs (including meshless emitter-only lights).
+    ///     Returns the cell's placed LIGH emitters without baking geometry, materials, actors or terrain.
+    ///     Cold lookup visits each reference once, plus its light and enable-state lookup costs,
+    ///     and retains O(emitters) space; a cache hit is O(1).
+    ///     Fallout 4 XCRI cells publish under the existing art generation, so an invalidated build
+    ///     retries rather than reinstalling a stale list. Only the winning insertion is counted.
     /// </summary>
+    /// <param name="cell">The immutable cell snapshot belonging to this loaded world.</param>
+    /// <returns>The cached emitter list, including meshless and initially disabled lights.</returns>
     internal IReadOnlyList<PlacedLight> GetPlacedLights(CellRecord cell)
     {
-        _ = GetPlacementList(cell);
-        return _placedLights.TryGetValue(cell, out var lights)
-            ? lights
-            : Array.Empty<PlacedLight>();
+        if (_placedLights.TryGetValue(cell, out var existing))
+        {
+            return existing;
+        }
+
+        var combinedArtCell = IsCombinedArtCell(cell);
+        while (true)
+        {
+            var generation = Interlocked.Read(ref _combinedArtGeneration);
+            var built = BuildPlacedLights(cell);
+            if (!combinedArtCell)
+            {
+                if (_placedLights.TryAdd(cell, built))
+                {
+                    TrackInstalled((long)built.Length * Unsafe.SizeOf<PlacedLight>());
+                    return built;
+                }
+
+                return _placedLights[cell];
+            }
+
+            lock (_combinedArtLock)
+            {
+                if (_placedLights.TryGetValue(cell, out var raced))
+                {
+                    return raced;
+                }
+
+                if (generation != Interlocked.Read(ref _combinedArtGeneration))
+                {
+                    continue;
+                }
+
+                _placedLights[cell] = built;
+                TrackInstalled((long)built.Length * Unsafe.SizeOf<PlacedLight>());
+                return built;
+            }
+        }
+    }
+
+    /// <summary>
+    ///     Builds only emitter metadata in one source-order pass plus light and enable-state lookups,
+    ///     retaining O(emitters) space. It does not mutate the borrowed source records or indexes.
+    /// </summary>
+    /// <param name="cell">The immutable cell snapshot; its placements and source indexes are borrowed.</param>
+    /// <returns>A newly owned emitter array, or the shared empty array when no valid lights exist.</returns>
+    private PlacedLight[] BuildPlacedLights(CellRecord cell)
+    {
+        var lightIndex = LightIndex;
+        List<PlacedLight>? lights = null;
+        if (lightIndex is not null)
+        {
+            foreach (var placement in cell.PlacedObjects)
+            {
+                if (lightIndex.TryGetValue(placement.BaseFormId, out var light) &&
+                    PlacedLight.TryBuild(placement, light,
+                        XespDisabledRefs?.Contains(placement.FormId) == true, Game) is { } emitter)
+                {
+                    (lights ??= []).Add(emitter);
+                }
+            }
+        }
+
+        return lights is { Count: > 0 } ? lights.ToArray() : Array.Empty<PlacedLight>();
     }
 
     /// <summary>
@@ -674,7 +728,6 @@ internal sealed class WorldRenderCache : ITrackableResource
         var materialSwapIndex = MaterialSwapIndex;
         var baseMaterialSwapIndex = BaseMaterialSwapIndex;
         var baseColorRemapIndex = BaseColorRemapIndex;
-        var lightIndex = LightIndex;
         var bendableSplineIndex = BendableSplineIndex;
         var textureSetIndex = TextureSetIndex;
         // Interns the merged base-MODS + MSWP + MODC set per (base, swap) pair for this cell's bake,
@@ -683,7 +736,7 @@ internal sealed class WorldRenderCache : ITrackableResource
         // is a function of the base FormID, so the (base, swap) key stays unique per combination.
         Dictionary<(uint BaseFormId, uint SwapFormId), AlternateTextureSet?>? mergedSwapSets = null;
         var built = new List<RenderableReference>(placements.Count);
-        List<PlacedLight>? placedLights = null;
+        _ = GetPlacedLights(cell);
         // Fallout 4 precombined art (design FO4-PRECOMBINE R6, R6b, R8): null for every other game, for a cell
         // without XCRI, with the setting off, and where BMT's guards keep the per-reference bake (no art source, no
         // .csg, or art in an unmounted source).
@@ -695,12 +748,6 @@ internal sealed class WorldRenderCache : ITrackableResource
         foreach (var p in placements)
         {
             var xespDisabled = XespDisabledRefs?.Contains(p.FormId) == true;
-            if (lightIndex is not null && lightIndex.TryGetValue(p.BaseFormId, out var light) &&
-                PlacedLight.TryBuild(p, light, xespDisabled, Game) is { } placedLight)
-            {
-                (placedLights ??= []).Add(placedLight);
-            }
-
             var category = categoryIndex is not null && categoryIndex.TryGetValue(p.BaseFormId, out var c)
                 ? c
                 : PlacedObjectCategory.Unknown;
@@ -810,13 +857,10 @@ internal sealed class WorldRenderCache : ITrackableResource
             hiddenCenters = combinedHiddenCenters?.ToArray();
         }
 
-        _placedLights[cell] = placedLights is { Count: > 0 }
-            ? placedLights
-            : Array.Empty<PlacedLight>();
-
         // LAND/GRAS is not represented by REFR records. Scatter it into the same instanced-reference
         // funnel so every shared grass NIF still resolves once and draws as one model batch.
-        if (LandTextureIndex is { Count: > 0 } landTextures && GrassIndex is { Count: > 0 } grasses)
+        if (GrassScatterProfile.ForGame(Game).Supported &&
+            LandTextureIndex is { Count: > 0 } landTextures && GrassIndex is { Count: > 0 } grasses)
         {
             var terrain = GetTerrain(cell);
             if (terrain.HasTerrain)
