@@ -156,7 +156,10 @@ internal sealed class ReferenceDecodedMeshDiskCache12 : DiskBlobCache
     // `no-vertex-colors:` refusal), UV channel Two per drawn layer and mask (one byte each, the default (0, 1) on a
     // mesh without the second set), new `shader-model:` texts. Warm v107 entries hold refusals the rules no longer
     // make, and every game's meshes re-decode once.
-    internal const int DecoderVersion = 108;
+    // v109: Starfield VegetationStandard2Layer stacks draw standing still (SF-PLANTS-STILL, owner November 13): warm v108
+    // entries hold the plants' `shader-model: ... is held back` refusal and no wind note, and every game's meshes
+    // re-decode once.
+    internal const int DecoderVersion = 109;
 
     private const int MaxSubmeshes = 16_384;
     private const int MaxVerticesPerSubmesh = 2_000_000;

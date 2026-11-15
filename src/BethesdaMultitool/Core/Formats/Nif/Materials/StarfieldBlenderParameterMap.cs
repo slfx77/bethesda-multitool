@@ -59,7 +59,7 @@ internal readonly record struct StarfieldDrawBlender(
     bool SamplesSecondUv = false);
 
 /// <summary>A stack <see cref="StarfieldBlenderParameterMap.TryBuild" /> accepted: what the renderer draws.</summary>
-/// <param name="DrawnCount">n, the game's drawn count (B6), 2 to 4.</param>
+/// <param name="DrawnCount">n, the game's drawn count (B6), 2 to 5 (a category-6 model stops at 4; a plant takes 0x807's cap 5, and every retail plant counts 2).</param>
 /// <param name="Layers">Layers 0 .. n - 1, layer 0 the base.</param>
 /// <param name="Blenders">Descriptors 0 .. n - 2; descriptor i - 1 mixes layer i (B7).</param>
 /// <param name="Notes">The stated approximations and facts of this draw, each starting with a fixed prefix (N1).</param>
@@ -101,10 +101,12 @@ internal sealed record StarfieldLayerStackDraw(
 ///         The six owner choices (<see cref="OwnerAnswerRevision" />) were read in Starfield.exe November 12
 ///         (SF-PARTB-SIX, SF-MESH-STREAMS): unset blender fields take the root values (8.1 a); a layer or mask on
 ///         channel Two of a mesh without the second UV set samples the default (0, 1), a mesh with it is refused until
-///         BMT carries the set (8.4); the core list draws, VegetationStandard2Layer is held back because BMT does not
-///         draw its vertex displacement (8.6); an unset replacement takes the inherit reading (8.8, B1 j retired, its
-///         predicate kept as <see cref="HasUnsetReplacement" />); a mesh without vertex colors reads white (8.9); a
-///         stack with no color draws (8.10, decided where the submesh is built).
+///         BMT carries the set (8.4); the core list draws, and VegetationStandard2Layer draws standing still: its vertex
+///         program adds wind that moves positions only, which BMT does not draw, and the stored mesh is the game's pose
+///         for a plant drawn on its own in still air (8.6, owner November 13, SF-PLANTS-STILL); an unset replacement
+///         takes the inherit reading (8.8, B1 j retired, its predicate kept as <see cref="HasUnsetReplacement" />); a
+///         mesh without vertex colors reads white (8.9); a stack with no color draws (8.10, decided where the submesh is
+///         built).
 ///     </para>
 /// </remarks>
 internal static class StarfieldBlenderParameterMap
@@ -112,11 +114,20 @@ internal static class StarfieldBlenderParameterMap
     /// <summary>
     ///     The answer in force for each owner call that changes what a stack draws, in the card's order: 8.1 a, 8.4,
     ///     8.6, 8.8, 8.9, 8.10 (8.2 is a stated rule). Each value follows the game as read in Starfield.exe November 12
-    ///     (SF-PARTB-SIX, SF-MESH-STREAMS); 8.6 is the core list with VegetationStandard2Layer held back for its vertex
-    ///     side (part-b2). Changing an answer changes this string and bumps the decoded-mesh cache's DecoderVersion in
-    ///     the same commit; the model tile identity of a Starfield scene carries it.
+    ///     (SF-PARTB-SIX, SF-MESH-STREAMS); 8.6 is the core list plus VegetationStandard2Layer drawn standing still
+    ///     (owner, November 13; SF-PLANTS-STILL). Changing an answer changes this string and bumps the decoded-mesh
+    ///     cache's DecoderVersion in the same commit; the model tile identity of a Starfield scene carries it.
     /// </summary>
-    internal const string OwnerAnswerRevision = "8.1a=root;8.4=default01;8.6=core;8.8=inherit;8.9=white;8.10=draw";
+    internal const string OwnerAnswerRevision = "8.1a=root;8.4=default01;8.6=core+veg2;8.8=inherit;8.9=white;8.10=draw";
+
+    /// <summary>
+    ///     The note every drawn VegetationStandard2Layer stack carries first (SF-PLANTS-STILL): the game moves a plant's
+    ///     positions in the wind (Read, SF-PLANTS), and BMT draws the stored mesh, the game's pose for a plant drawn on
+    ///     its own in still air (the fade distance's constants and the distant stand-ins are not read).
+    ///     <see cref="HasStillPlant" /> reads it.
+    /// </summary>
+    internal const string WindNote =
+        "wind: not drawn, the plant stands still (Read: the game moves its positions in the wind and keeps the stored mesh only with no wind or past its fade distance)";
 
     /// <summary>B1 d's flag bit 0 of a descriptor: the mask is weighted by the vertex color.</summary>
     private const uint VertexColorFlag = 1;
@@ -158,9 +169,9 @@ internal static class StarfieldBlenderParameterMap
     /// <summary>
     ///     Category 8 (Vegetation technique): its multi-layer pixel program 0x20000808 is LayeredMaterial's 0x807
     ///     program (8903b289) and 0x30000808 its 0x20000807 (9972bf33), Read; its vertex program 50bce251 passes the
-    ///     merge's inputs (UV0, UV2, color) as LayeredMaterial's 06abca93 does and adds a displacement BMT does not draw
-    ///     (part-b2 design 4b). Held back by B1 c until that displacement is read and drawn, or the owner admits the
-    ///     plants still (S3-alt). Ordinal.
+    ///     merge's inputs (UV0, UV2, color) as LayeredMaterial's 06abca93 does and adds wind that moves the position only
+    ///     (Read, SF-PLANTS), which BMT does not draw. Admitted at B1 c on the Deferred route, standing still (owner,
+    ///     November 13; SF-PLANTS-STILL); its draws carry <see cref="WindNote" />. Ordinal.
     /// </summary>
     internal static IReadOnlySet<string> VegetationLayeredShaderModels { get; } = new[]
     {
@@ -220,6 +231,27 @@ internal static class StarfieldBlenderParameterMap
             BaseUvAnimated: baseUvAnimated,
             HasCompleteOrNoVertexColors: isBsGeometry && completeOrNone,
             HasSecondUvSet: submesh.StarfieldMeshHasSecondUvSet);
+    }
+
+    /// <summary>
+    ///     True when any of <paramref name="submeshes" /> draws a Starfield plant stack (its draw carries
+    ///     <see cref="WindNote" />): the Assets preview line and Model Tools then say that no wind is drawn
+    ///     (SF-PLANTS-STILL). A refused stack, a submesh without one and any other model give false.
+    /// </summary>
+    /// <param name="submeshes">The scene's submeshes, as extracted.</param>
+    /// <returns>True when a plant stack is drawn.</returns>
+    internal static bool HasStillPlant(IEnumerable<Rendering.RenderableSubmesh> submeshes)
+    {
+        ArgumentNullException.ThrowIfNull(submeshes);
+        foreach (var submesh in submeshes)
+        {
+            if (submesh.StarfieldLayers?.Draw is { } draw && draw.Notes.Contains(WindNote, StringComparer.Ordinal))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>
@@ -290,8 +322,8 @@ internal static class StarfieldBlenderParameterMap
         }
 
         // Another category: its cut is not read. BMT keeps min(L_m & 15, 5, c + 1). VegetationStandard2Layer (category
-        // 8) is held back by B1 c; its program 0x807 caps at 5, equal to this formula's cap (Measured), and all 98
-        // retail roots count 2 under both formulas (Measured).
+        // 8) draws at this count; its program 0x807 caps at 5, equal to this formula's cap (Measured), and all 98 retail
+        // roots count 2 under both formulas (Measured); the game's CPU cut for category 8 is not read.
         return Math.Min(Math.Min(materialLayers & 15, StarfieldLayerStack.OpaqueLayerCap), descriptors + 1);
     }
 
@@ -495,21 +527,19 @@ internal static class StarfieldBlenderParameterMap
             return Invariant($"layer-slots: the layers with a material are slots {slots}; the game packs slots 0..{n - 1}");
         }
 
-        // c. The model (8.6: the core list) first, then the route (RESOLUTIONS U5). VegetationStandard2Layer's pixels
-        // are the layered merge's (Read), but the game moves its vertices and BMT draws the rest pose (part-b2 4b).
+        // c. The model (8.6: the core list, and the plants standing still) first, then the route (RESOLUTIONS U5).
+        // VegetationStandard2Layer's pixels are the layered merge's 0x807 (Read); its vertex program adds wind, positions
+        // only (Read, SF-PLANTS), which BMT does not draw: the stored mesh is the game's pose for a plant drawn on its
+        // own in still air (owner, November 13). It skips the category-6 checks and meets the route check like every
+        // model.
         var model = ModelOf(stack);
-        if (VegetationLayeredShaderModels.Contains(model))
-        {
-            return Invariant(
-                $"shader-model: {model} is held back: the game moves its vertices (Inferred: wind sway) and BMT draws them still");
-        }
-
-        if (!CategorySixShaderModels.Contains(model))
+        var plant = VegetationLayeredShaderModels.Contains(model);
+        if (!plant && !CategorySixShaderModels.Contains(model))
         {
             return Invariant($"shader-model: {model} is not a model BMT draws through the layered merge");
         }
 
-        if (!CoreShaderModels.Contains(model))
+        if (!plant && !CoreShaderModels.Contains(model))
         {
             return Invariant(
                 $"shader-model: {model} is category 6 but off the list (a count above 1 is not measured for it)");
@@ -703,6 +733,11 @@ internal static class StarfieldBlenderParameterMap
         StarfieldDrawBlender[] blenders)
     {
         var notes = new List<string>();
+        if (VegetationLayeredShaderModels.Contains(ModelOf(stack)))
+        {
+            notes.Add(WindNote);
+        }
+
         var usesRootValue = false;
         for (var d = 0; d < n - 1; d++)
         {

@@ -12,7 +12,7 @@ namespace BethesdaMultitool.Tests.Core.Formats.Nif.Materials;
 ///     the CPU mirrors of the shader's tint and color-space arithmetic. Stacks are built directly (one helper, whose
 ///     MaterialLayerSlotMask defaults to every authored layer, RESOLUTIONS U14) or, where the value comes from the
 ///     database, through <see cref="StarfieldCdbFixture" />. The owner choices are the answers read in Starfield.exe
-///     November 12 (part-b2), plants held back.
+///     November 12 (part-b2), plants drawn standing still (SF-PLANTS-STILL).
 /// </summary>
 public sealed class StarfieldBlenderParameterMapTests
 {
@@ -22,6 +22,10 @@ public sealed class StarfieldBlenderParameterMapTests
     private const string DefaultsOnlyLayer1 =
         "defaults-only-layer: layer 1 has no color, normal or mask of its own and its mixer takes the root values " +
         "(a template's empty layer; black over the albedo)";
+
+    /// <summary>The note a drawn VegetationStandard2Layer stack carries first (SF-PLANTS-STILL), spelled out.</summary>
+    private const string WindLiteral =
+        "wind: not drawn, the plant stands still (Read: the game moves its positions in the wind and keeps the stored mesh only with no wind or past its fade distance)";
 
     /// <summary>The note a draw with a layer or mask on UV channel Two carries once (part-b2, 8.4).</summary>
     private const string SecondUvNote =
@@ -372,13 +376,11 @@ public sealed class StarfieldBlenderParameterMapTests
             Refusal(Stack(3, shaderModel: "3LayerStandard", materialLayerSlotMask: 0b101)),
             StringComparison.Ordinal);
 
-        // c. The model, then the route (RESOLUTIONS U5); plants held back for their vertex side (part-b2 test 8).
+        // c. The model, then the route (RESOLUTIONS U5); plants drawn standing still (SF-PLANTS-STILL).
         var eye = Refusal(Stack(2, shaderModel: "Eye1Layer"));
         Assert.StartsWith("shader-model:", eye, StringComparison.Ordinal);
         Assert.Contains("is not a model BMT draws through the layered merge", eye, StringComparison.Ordinal);
-        Assert.Equal(
-            "shader-model: VegetationStandard2Layer is held back: the game moves its vertices (Inferred: wind sway) and BMT draws them still",
-            Refusal(Stack(2, shaderModel: "VegetationStandard2Layer")));
+        Draw(Stack(2, shaderModel: "VegetationStandard2Layer"));
         Draw(Stack(2, shaderModel: "2LayerStandard"));
         Assert.Equal(
             "shader-model: 2LayerStandard is on the Effect route; only its Deferred draw is read",
@@ -467,11 +469,11 @@ public sealed class StarfieldBlenderParameterMapTests
             Refusal(Stack(2), Raw with { HasCompleteOrNoVertexColors = false }),
             StringComparison.Ordinal);
 
-        // The order a to g: each fixture fails two checks and is refused by the earlier one. The held-back plant on
-        // the Effect route keeps the model's text (the model before the route).
+        // The order a to g: each fixture fails two checks and is refused by the earlier one. Eye1Layer on the Effect
+        // route keeps the model's text (the model before the route).
         Assert.Equal(
-            "shader-model: VegetationStandard2Layer is held back: the game moves its vertices (Inferred: wind sway) and BMT draws them still",
-            Refusal(Stack(2, shaderModel: "VegetationStandard2Layer") with
+            "shader-model: Eye1Layer is not a model BMT draws through the layered merge",
+            Refusal(Stack(2, shaderModel: "Eye1Layer") with
             {
                 ShaderRoute = StarfieldMaterialShaderRoute.Effect
             }));
@@ -1282,10 +1284,11 @@ public sealed class StarfieldBlenderParameterMapTests
     }
 
     /// <summary>
-    ///     Test 53 (B1 c, 8.6: the core list; part-b2 test 7): the category-6 names are exactly the six and the held-back
-    ///     plant list is exactly VegetationStandard2Layer; a drawable two-layer stack draws as 2LayerStandard, is refused
-    ///     as BodySkin2Layer and 2LayerStandardEmissive with the "not a model BMT draws through the layered merge" text
-    ///     and as VegetationStandard2Layer with the held-back text. Near miss (asserted): as 1LayerStandard it counts 2
+    ///     Test 53 (B1 c, 8.6: the core list; part-b2 test 7): the category-6 names are exactly the six and the plant
+    ///     admission list is exactly VegetationStandard2Layer; a drawable two-layer stack draws as 2LayerStandard, is
+    ///     refused as BodySkin2Layer and 2LayerStandardEmissive with the "not a model BMT draws through the layered
+    ///     merge" text, and draws as VegetationStandard2Layer (standing still, SF-PLANTS-STILL) without joining the core
+    ///     list. Near miss (asserted): as 1LayerStandard it counts 2
     ///     and is refused with the "category 6 but off the list" text. No text says "is not category 6".
     /// </summary>
     [Fact]
@@ -1311,11 +1314,7 @@ public sealed class StarfieldBlenderParameterMapTests
             Assert.DoesNotContain("is not category 6", refusal, StringComparison.Ordinal);
         }
 
-        var plant = Refusal(Stack(2, shaderModel: "VegetationStandard2Layer"));
-        Assert.Equal(
-            "shader-model: VegetationStandard2Layer is held back: the game moves its vertices (Inferred: wind sway) and BMT draws them still",
-            plant);
-        Assert.DoesNotContain("is not category 6", plant, StringComparison.Ordinal);
+        Assert.Equal(2, Draw(Stack(2, shaderModel: "VegetationStandard2Layer")).DrawnCount);
 
         var oneLayerModel = Stack(2, shaderModel: "1LayerStandard");
         Assert.Equal(2, StarfieldBlenderParameterMap.ReadLayerCount(oneLayerModel));
@@ -1327,22 +1326,30 @@ public sealed class StarfieldBlenderParameterMapTests
     }
 
     /// <summary>
-    ///     part-b2 test 6 (8.6, the plants decision HOLD; design 4b): the Vegetation technique's pixel programs are the
-    ///     layered merge's (Read), but its vertex program adds a displacement (Inferred: wind sway) that BMT does not
-    ///     draw, so a VegetationStandard2Layer stack is refused with the held-back text, on the Deferred and on the
-    ///     Effect route alike (the model before the route). Near misses (asserted): the other Vegetation models, body
-    ///     skin, a single-layer eye and an emissive standard model take the "not a model" text, never the held-back one;
-    ///     the same stack as 2LayerStandard draws.
+    ///     SF-PLANTS-STILL (8.6, the owner's answer of November 13): the Vegetation technique's pixel programs are the
+    ///     layered merge's (Read) and its vertex program adds wind that moves positions only (Read, SF-PLANTS), which BMT
+    ///     does not draw, so a VegetationStandard2Layer stack draws on the Deferred route at the game's count, standing
+    ///     still, its FIRST note the wind note (spelled out here, never compared with itself); on the Effect route it
+    ///     takes the route text like every model. Near misses (asserted): the other Vegetation models, body skin, a
+    ///     single-layer eye, an emissive standard model and a case-folded plant name take the "not a model" text; a
+    ///     2LayerStandard draw carries no wind note; no note says "Inferred: wind"; the note holds no ';' (the log joins
+    ///     notes with "; ") and no em or en dash.
     /// </summary>
     [Fact]
-    public void Vegetation_IsHeldBackForItsVertexSide()
+    public void Vegetation_DrawsStandingStillWithTheWindNote()
     {
-        const string heldBack =
-            "shader-model: VegetationStandard2Layer is held back: the game moves its vertices (Inferred: wind sway) and BMT draws them still";
+        var draw = Draw(Stack(2, shaderModel: "VegetationStandard2Layer"));
+        Assert.Equal(2, draw.DrawnCount);
+        Assert.Equal(WindLiteral, draw.Notes[0]);
+        Assert.Equal(WindLiteral, StarfieldBlenderParameterMap.WindNote);
+        Assert.Contains("linear-merge: loaded-texture view Inferred", draw.Notes);
+        Assert.DoesNotContain(draw.Notes, note => note.Contains("Inferred: wind", StringComparison.Ordinal));
+        Assert.DoesNotContain(';', StarfieldBlenderParameterMap.WindNote);
+        Assert.DoesNotContain((char)0x2014, StarfieldBlenderParameterMap.WindNote);
+        Assert.DoesNotContain((char)0x2013, StarfieldBlenderParameterMap.WindNote);
 
-        Assert.Equal(heldBack, Refusal(Stack(2, shaderModel: "VegetationStandard2Layer")));
         Assert.Equal(
-            heldBack,
+            "shader-model: VegetationStandard2Layer is on the Effect route; only its Deferred draw is read",
             Refusal(Stack(2, shaderModel: "VegetationStandard2Layer") with
             {
                 ShaderRoute = StarfieldMaterialShaderRoute.Effect
@@ -1359,7 +1366,46 @@ public sealed class StarfieldBlenderParameterMapTests
                 Refusal(Stack(2, shaderModel: model)));
         }
 
-        Assert.Equal(2, Draw(Stack(2, shaderModel: "2LayerStandard")).DrawnCount);
+        Assert.Equal(
+            "shader-model: vegetationstandard2layer is not a model BMT draws through the layered merge",
+            Refusal(Stack(2, shaderModel: "vegetationstandard2layer")));
+
+        var core = Draw(Stack(2, shaderModel: "2LayerStandard"));
+        Assert.Equal(2, core.DrawnCount);
+        Assert.DoesNotContain(core.Notes, note => note.StartsWith("wind:", StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    ///     SF-PLANTS-STILL: <see cref="StarfieldBlenderParameterMap.HasStillPlant" /> is true only when some submesh draws a
+    ///     plant stack (its draw carries the wind note), wherever it sits in the list. Near misses (asserted): a drawn
+    ///     2LayerStandard stack, a refused stack (whose text names a Vegetation model), a submesh without a stack and an
+    ///     empty list give false; a null list throws.
+    /// </summary>
+    [Fact]
+    public void HasStillPlant_FindsOnlyADrawnPlantStack()
+    {
+        var plant = Submesh(new StarfieldLayerStackSource(
+            Draw(Stack(2, shaderModel: "VegetationStandard2Layer")),
+            null,
+            null,
+            default));
+        var core = Submesh(new StarfieldLayerStackSource(
+            Draw(Stack(2, shaderModel: "2LayerStandard")),
+            null,
+            null,
+            default));
+        var refused = Submesh(new StarfieldLayerStackSource(
+            null,
+            "shader-model: VegetationEmissive2Layer is not a model BMT draws through the layered merge",
+            null,
+            default));
+        var bare = Submesh(null);
+
+        Assert.True(StarfieldBlenderParameterMap.HasStillPlant([plant]));
+        Assert.True(StarfieldBlenderParameterMap.HasStillPlant([bare, core, refused, plant]));
+        Assert.False(StarfieldBlenderParameterMap.HasStillPlant([bare, core, refused]));
+        Assert.False(StarfieldBlenderParameterMap.HasStillPlant([]));
+        Assert.Throws<ArgumentNullException>(() => StarfieldBlenderParameterMap.HasStillPlant(null!));
     }
 
     /// <summary>
@@ -1422,20 +1468,26 @@ public sealed class StarfieldBlenderParameterMapTests
 
     /// <summary>
     ///     part-b2 test 9: the owner-answer string the tile identity carries (RESOLUTIONS U3), the six answers as read in
-    ///     Starfield.exe November 12, with the plants held back (8.6=core). Near misses (asserted): the provisional
-    ///     answers 8.4=refuse and 8.9=keep, and the plants-admitted 8.6=core+veg2.
+    ///     Starfield.exe November 12, with the plants drawn standing still (8.6=core+veg2, owner November 13). Near
+    ///     misses (asserted): the provisional answers 8.4=refuse and 8.9=keep, and the held-back 8.6=core. The
+    ///     decoded-mesh cache moves with it (SF-PLANTS-STILL: version 109).
     /// </summary>
     [Fact]
     public void OwnerAnswerRevision_NamesTheSixReadAnswers()
     {
         Assert.Equal(
-            "8.1a=root;8.4=default01;8.6=core;8.8=inherit;8.9=white;8.10=draw",
+            "8.1a=root;8.4=default01;8.6=core+veg2;8.8=inherit;8.9=white;8.10=draw",
             StarfieldBlenderParameterMap.OwnerAnswerRevision);
-        Assert.Equal(64, StarfieldBlenderParameterMap.OwnerAnswerRevision.Length);
+        Assert.Equal(69, StarfieldBlenderParameterMap.OwnerAnswerRevision.Length);
         Assert.DoesNotContain("8.4=refuse", StarfieldBlenderParameterMap.OwnerAnswerRevision, StringComparison.Ordinal);
         Assert.DoesNotContain("8.9=keep", StarfieldBlenderParameterMap.OwnerAnswerRevision, StringComparison.Ordinal);
-        Assert.DoesNotContain("veg2", StarfieldBlenderParameterMap.OwnerAnswerRevision, StringComparison.Ordinal);
+        // The held-back answer would serve the tiles drawn with plants on the base layer.
+        Assert.DoesNotContain("8.6=core;", StarfieldBlenderParameterMap.OwnerAnswerRevision, StringComparison.Ordinal);
         Assert.DoesNotContain("8.2=", StarfieldBlenderParameterMap.OwnerAnswerRevision, StringComparison.Ordinal);
+        // The answer and the decoded-mesh cache move together (the class comment): a v108 entry holds the plants'
+        // held-back refusal.
+        Assert.True(
+            global::BethesdaMultitool.Core.Formats.Nif.Rendering.Gpu.D3D12.ReferenceDecodedMeshDiskCache12.DecoderVersion >= 109);
     }
 
     /// <summary>Every drawn stack states that the merge runs in linear light on an Inferred view of the loaded texture.</summary>
@@ -1551,6 +1603,14 @@ public sealed class StarfieldBlenderParameterMapTests
         Assert.NotEqual(string.Empty, refusal);
         return refusal;
     }
+
+    /// <summary>A one-vertex submesh with no triangles carrying <paramref name="layers" /> (null: no stack).</summary>
+    private static RenderableSubmesh Submesh(StarfieldLayerStackSource? layers) => new()
+    {
+        Positions = [0f, 0f, 0f],
+        Triangles = [],
+        StarfieldLayers = layers
+    };
 
     /// <summary>Layer 1 mixed over the base by one blender (count 2, no detail), red channel of the merged color.</summary>
     private static float MergedRed(float baseValue, float layerValue, StarfieldMergeBlenderInput blender)

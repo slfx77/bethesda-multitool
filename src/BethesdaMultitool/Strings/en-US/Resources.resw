@@ -1130,6 +1130,7 @@
   <data name="Performance_StatusSaveFailed" xml:space="preserve"><value>Not saved; see the log.</value></data>
   <data name="Viewer_SelectNpc" xml:space="preserve"><value>Select an NPC to view</value></data>
   <data name="Viewer_SelectNif" xml:space="preserve"><value>Selected mesh will be shown here</value></data>
+  <data name="Viewer_StarfieldNoWind" xml:space="preserve"><value>Wind: not drawn</value></data>
   <data name="Viewer_LoadingModel" xml:space="preserve"><value>Loading model...</value></data>
   <data name="Viewer_LoadingCompatibility" xml:space="preserve"><value>Loading compatibility model...</value></data>
   <data name="Viewer_BuildingCompatibility" xml:space="preserve"><value>Building compatibility model...</value></data>
@@ -1311,6 +1312,7 @@ Creature type: {3}</value></data>
   <data name="AssetPreview_ViewerUnavailable" xml:space="preserve"><value>3D viewer unavailable.</value></data>
   <data name="NativeDocument_Status.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>3D document preview status</value></data>
   <data name="AssetPreview_MeshFormat" xml:space="preserve"><value>{0} · {1:N0} nodes</value></data>
+  <data name="AssetPreview_MeshFormatNoWind" xml:space="preserve"><value>{0} · {1:N0} nodes · no wind drawn</value></data>
   <data name="AssetPreview_AssemblingModel" xml:space="preserve"><value>Assembling {0}...</value></data>
   <data name="AssetPreview_LoadingModel" xml:space="preserve"><value>Loading {0}...</value></data>
   <data name="AssetPreview_ModelUnavailable" xml:space="preserve"><value>{0} could not be previewed. {1}</value></data>
