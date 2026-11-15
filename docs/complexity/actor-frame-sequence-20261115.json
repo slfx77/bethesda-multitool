@@ -1,0 +1,322 @@
+{
+  "date": "2026-11-15",
+  "status": "SCOPED_CAPTURE_ACCEPTANCE_PASSED_M6_TEST_DIAGNOSTICS_OPEN",
+  "scope": "Headless ordered neutral actor PNG sequences through the existing native capture owner. Review is confined to the eleven frozen inputs; whole M6, original-game motion and export fidelity remain open.",
+  "baseHead": "8438fc0bbe0ab2d992671b13b0bedba8cb054ce1",
+  "inputsReceipt": "TestOutput/actor-frame-sequence-20261115/inputs-r2.json",
+  "inputsReceiptSha256": "bc063ded1b56b993c02c2b73b9dbf73b8fc5be1f10fc667b872d7ffdd40b5f64",
+  "inputs": [
+    {
+      "path": "src/BethesdaMultitool/CLI/Commands/Render/RenderNpcCommand.cs",
+      "sha256": "819cc0668b2d96ad643473e5916ea1c225e151bd7ecfa98d435d67289d0b3405"
+    },
+    {
+      "path": "src/BethesdaMultitool/CLI/Rendering/Npc/NpcNativeCapture12.cs",
+      "sha256": "2786b6ce813fe20554dd42b35e9f2081b35b20fed97b51fdf2cb4b1e7b8d7457"
+    },
+    {
+      "path": "src/BethesdaMultitool/CLI/Rendering/Npc/NpcNativeCapturePolicy.cs",
+      "sha256": "0dfed5a16c528352f449fd280a38bc38298c54d23bcf897c811a8a9a70947179"
+    },
+    {
+      "path": "src/BethesdaMultitool/CLI/Rendering/Npc/NpcRenderPipeline.cs",
+      "sha256": "99f516a205028b3ce70367ea955137e8fc84489e208339370daadf686a6441a4"
+    },
+    {
+      "path": "src/BethesdaMultitool/CLI/Rendering/Npc/NpcRenderSettings.cs",
+      "sha256": "ff21a57f5e399456ec97370b3da7e57032ed1fc8a112ddc5f5f307550075fda5"
+    },
+    {
+      "path": "src/BethesdaMultitool/Core/Formats/Nif/Rendering/D3D12/Viewer/BethesdaViewerRenderSession12.cs",
+      "sha256": "0f77da0d9829b7eaea4f88209d6a1ae041f862298f65b3858063c8e2a9a49e6d"
+    },
+    {
+      "path": "src/BethesdaMultitool/Strings/en-US/Resources.resw",
+      "sha256": "6bb2456e0258bcaff5fb3738dfc14809532062196b4364af23fabe600e23a2ec"
+    },
+    {
+      "path": "tests/BethesdaMultitool.Tests/Core/Formats/Nif/Rendering/Npc/NpcAnimationStepOptionsTests.cs",
+      "sha256": "e5554d6ab51540566f8d6bf914f719be1842b401ea4635a83a42c18bd65c752e"
+    },
+    {
+      "path": "tests/BethesdaMultitool.Tests/Core/Formats/Nif/Rendering/Npc/NpcAnimationFrameSequenceTests.cs",
+      "sha256": "b576aebea160ee679475fc7aa98f90656b8dd2415d9f18605e4f9e8bbd83f893"
+    },
+    {
+      "path": "docs/actor-animation-capture.md",
+      "sha256": "1e3a839f362a2da83cebb6f8df92bc1bb4d93d368465bfc9545120063d86dd96"
+    },
+    {
+      "path": "tests/BethesdaMultitool.Tests/Core/Formats/Nif/Rendering/Viewer/BethesdaViewerRenderSession12SourceContractTests.cs",
+      "sha256": "7552fb6aa0fa17c3b0ff9fe3c66ce93024714482f26de50c03171ad8bcd3fe66"
+    }
+  ],
+  "sourceBasis": {
+    "existingQualifiedPlayback": "docs/complexity/sse-frozen-idle-continuation-20261115.json",
+    "use": "Prior source-qualified clock and composition support is reused without changes to source identities, clock arithmetic, trigger/event qualification or actor admission. Prior still-image results are not sequence acceptance."
+  },
+  "callableReview": [
+    {
+      "member": "RenderNpcCommand.Create action and NpcRenderSettings.AnimationFrames",
+      "paths": [
+        "src/BethesdaMultitool/CLI/Commands/Render/RenderNpcCommand.cs",
+        "src/BethesdaMultitool/CLI/Rendering/Npc/NpcRenderSettings.cs"
+      ],
+      "finding": "Explicit --animation-frames is passed to settings; omitted switch retains still capture. Repeated Float32 deltas remain ordered. The GLB branch refuses the frame option before export; the production command propagates the native pipeline result.",
+      "cost": "One Boolean setting and existing ordered-step parsing/storage. No frame-rate inference, step subdivision, background worker or additional source load."
+    },
+    {
+      "member": "NpcNativeCapturePolicy.ValidateAnimationStepsOptions and existing route checks",
+      "paths": [
+        "src/BethesdaMultitool/CLI/Rendering/Npc/NpcNativeCapturePolicy.cs"
+      ],
+      "finding": "Frame output requires a nonempty explicit history and retains existing finite/nonnegative checks, native GPU and complete-actor requirements, conflicting HKX/time/KF refusals, game admission and creature refusal. It does not widen neutral playback source eligibility.",
+      "cost": "O(N) delta validation with constant extra state; CaptureSequence separately enforces the existing 100,000-update capture bound before source composition."
+    },
+    {
+      "member": "NpcNativeCapture12.CaptureSequence",
+      "paths": [
+        "src/BethesdaMultitool/CLI/Rendering/Npc/NpcNativeCapture12.cs"
+      ],
+      "finding": "Builds one actor scene and prepares one neutral evaluator with an empty initial history. Captures frame zero, then applies each supplied delta exactly once before its frame. One initial bounds/camera snapshot is reused; zero deltas still produce their requested frames. Missing qualified playback or a failing later update propagates; already delivered frames remain available.",
+      "cost": "For N deltas, one source preparation plus N existing composed updates and N+1 captured frames. Step storage is O(N); scene/native resources are retained once. No N-frame pixel collection or evaluator replay from time zero. The per-actor linked two-minute cooperative deadline is retained.",
+      "ownership": "Owner, source, session and target stay on the creating thread. _sequenceActive rejects callback reentry/disposal and clears in finally. Callback failures occur after retirement, allowing a later actor only when CanContinue proves native reuse safe.",
+      "cancellation": "Linked cancellation is checked before each step, throughout existing source composition, during settlement, after the retirement fence and after the callback. GPU driver calls retain their existing wait/failure semantics."
+    },
+    {
+      "member": "NpcNativeCapture12.SetCaptureScene, CreateCaptureCamera, CaptureSettledFrame, LogAnimationHistory, CanContinue and Dispose",
+      "paths": [
+        "src/BethesdaMultitool/CLI/Rendering/Npc/NpcNativeCapture12.cs"
+      ],
+      "finding": "Shared preparation/camera/settlement code retains the still, speech and model paths. CaptureSettledFrame always renders with zero delta while paused. Unsafe native-use state is rearmed for each frame; readback pixels are detached and channel-converted only after the final GPU idle wait succeeds. Failed or unfenced submissions retain existing terminalization/retirement behavior. History is reported once after complete capture.",
+      "cost": "Each settlement attempt uses the existing native pose/upload/draw cost; retries have a thirty-second cooperative settlement deadline. The writer receives one O(P) RGBA image at a time, where P is pixel count. Native targets, source textures and encoder scratch remain additional existing costs. Final history formatting is O(N).",
+      "ownership": "No native child escapes the retained owner. A failed fence prevents reuse; no frame callback is invoked for that failed capture. Disposal ordering and retained failed cleanup remain unchanged outside the new active-sequence guard."
+    },
+    {
+      "member": "BethesdaViewerRenderSession12.AdvanceNeutralPoseCapture",
+      "paths": [
+        "src/BethesdaMultitool/Core/Formats/Nif/Rendering/D3D12/Viewer/BethesdaViewerRenderSession12.cs"
+      ],
+      "finding": "Requires Ready, paused playback, no speech override and the exact selected neutral clip/evaluator. Existing ReplaySourceHistory receives a single delta and advances the existing playback; it does not reset or replace clocks. Its transactional Advance checks accumulated event boundaries and cancellation. The session clock updates only after success, and settlement renders cannot advance it again.",
+      "cost": "One constant-size delta container per call plus the existing composed-update cost and scratch allocations. No new evaluator, absolute-time sampler, source decoder or additional cache.",
+      "failure": "Unlike the live Render transport path, unsupported continuation is propagated rather than silently paused. Earlier GPU-retired frames survive an offending later delta."
+    },
+    {
+      "member": "NpcRenderPipeline.RenderNativeActors and RenderCapturedNpcSequences",
+      "paths": [
+        "src/BethesdaMultitool/CLI/Rendering/Npc/NpcRenderPipeline.cs"
+      ],
+      "finding": "Only explicit sequence mode selects CaptureSequence. Sequence commands return failure when no complete sequence was produced or any actor failed; ordinary still policy is preserved. Command cancellation propagates immediately. Other failures increment the failed count and continue only when the native owner reports safe reuse.",
+      "cost": "Linear traversal of existing selected appearances, with one sequence active at a time. No duplicate inventory generation or new actor source pass."
+    },
+    {
+      "member": "NpcRenderPipeline.SaveNpcSequence",
+      "paths": [
+        "src/BethesdaMultitool/CLI/Rendering/Npc/NpcRenderPipeline.cs"
+      ],
+      "finding": "Actor name plus FormID separates outputs. Nonempty directories or file collisions refuse before capture; CreateNew prevents overwriting individual outputs. Callback indices must be contiguous and within the requested count, dimensions must match settings and RGBA length must be exact. PNG is closed before its invariant timeline row is flushed; count advances afterward. No-geometry is a skip only with zero emitted frames; early success/extra or malformed frames fail.",
+      "cost": "One PNG encoding/write per frame, O(P) image data plus existing codec scratch; O(N) persistent PNG/timeline output. The writer retains no prior pixel buffer and no complete in-memory timeline.",
+      "persistence": "Outputs are not a transaction. Completed earlier frames remain; a failed write can leave an incomplete last PNG or timeline row, as documented. No new pixel cache or automatic output overwrite is introduced."
+    },
+    {
+      "member": "NpcAnimationStepOptionsTests and NpcAnimationFrameSequenceTests",
+      "paths": [
+        "tests/BethesdaMultitool.Tests/Core/Formats/Nif/Rendering/Npc/NpcAnimationStepOptionsTests.cs",
+        "tests/BethesdaMultitool.Tests/Core/Formats/Nif/Rendering/Npc/NpcAnimationFrameSequenceTests.cs"
+      ],
+      "finding": "Real command parsing/policy checks cover the explicit switch, ordered steps and incompatible routes. 19 synthetic sequence cases exercise decoded PNG RGBA, independently literal Float32 cumulative timeline text, duplicate names, file/directory collisions, partial failure, cancellation, bad indices/sizes/buffers, missing frames, no geometry and unsafe-owner propagation. Tests use temporary files and synthetic capture callbacks, not real game assets or a mirror animation evaluator.",
+      "cost": "Bounded one-pixel fixtures and small temporary outputs. Image readers, streams, temporary directory owners and linked cancellation sources are disposed. Native GPU order, frame motion and actual source-qualified sequence behavior still need execution acceptance."
+    },
+    {
+      "member": "Localized sequence help/errors and actor-animation-capture.md",
+      "paths": [
+        "src/BethesdaMultitool/Strings/en-US/Resources.resw",
+        "docs/actor-animation-capture.md"
+      ],
+      "finding": "Help describes explicit initial/update frames, timeline and empty destinations. Documentation states fixed framing, partial-output retention, possible incomplete last PNG, failure exit behavior and existing frozen-input/source restrictions. It does not claim game-motion, animated export or general actor fidelity.",
+      "cost": "Constant resource entries and static documentation; no runtime ownership or storage beyond existing localization."
+    },
+    {
+      "member": "BethesdaViewerRenderSession12SourceContractTests.MaterialCaptureClockIsPinnedAfterSceneSetupWithoutChangingPosterDefaults",
+      "paths": [
+        "tests/BethesdaMultitool.Tests/Core/Formats/Nif/Rendering/Viewer/BethesdaViewerRenderSession12SourceContractTests.cs"
+      ],
+      "finding": "The existing Windows-only source-order assertion now scopes each helper body and the real call chain: SetCaptureScene before PrepareCaptureBounds before CaptureSettledFrame; SetScene before Ready inside setup; zero-delta settlement with no scene replacement or bounds replay. Existing optional material-clock validation, paused pose, model command and shader-consumer checks remain. This corrects a stale whole-file textual order assumption after helper extraction; it is not new runtime or GPU acceptance.",
+      "cost": "Bounded test-only source-text extraction through the existing SourceContract helper; no new harness or production work."
+    }
+  ],
+  "contracts": {
+    "sharedPin": "b13c6335a8e93c3846513ded02633550a5d32b2b",
+    "publicApi": "No new public library contract; one internal capture method and one internal paused-update seam.",
+    "cli": "Adds explicit --animation-frames to render npc; existing --animation-step values remain Float32 ordered deltas.",
+    "sourceAdmission": "Unchanged existing LE/SSE exact-source, composed-pose and event qualification.",
+    "frameOrder": "Frame 0 is initial. Frame i>0 follows exactly delta[i-1]; retries never consume deltas.",
+    "geometryAndCamera": "One actor scene/session/target; initial framing remains fixed throughout a sequence.",
+    "output": "Per-actor PNGs plus invariant CSV; no overwrite, no all-or-nothing publication, no retained frame collection.",
+    "preservedInputs": {
+      "AGENTS.md": "24e5aacddaee82bc642ab0face7f1ce235b27c68e443050443745968314ff4ab",
+      "tests/BethesdaMultitool.Tests/Core/Actors/Dialogue/ActorSpeechScenePreparationRetailTests.cs": "de41c0559d92f7d46c353ffc34700bfcb52bd572b50bb257b78daca9c1fee90a",
+      "tests/BethesdaMultitool.Tests/Core/Modeling/Scene/Battlespire/Bs6ExportLightRetailTests.cs": "3066787caaba5ede383914161da7d38fe7a546cfef1719d9f47a5689e22157c2",
+      "src/BethesdaMultitool/packages.lock.json": "9511a4b485cccf6c01d29d538583f455b591780dea07531af7244d2c544a3b65",
+      "tests/BethesdaMultitool.Tests/packages.lock.json": "284920840105b470ee9e3bd352a2210b48335c0d42e9669dcac6c9967db718ea",
+      "src/BethesdaRendererProfiler/packages.lock.json": "85b127925e782235374a258c786981b07911286364d8659bc6d0779ac611041c"
+    }
+  },
+  "limits": [
+    "Capture implementation and focused acceptance passed;29new test-only analyzer style/allocation findings remain M6. No whole-quality or milestone closure.",
+    "Two-minute per-actor and thirty-second per-frame settlement limits are cooperative; existing driver/fence waits retain their own semantics.",
+    "Initial fixed framing may clip later motion; automatic reframing, animation-bound envelopes and video encoding are outside this feature.",
+    "Later AI response, dynamic actor input changes, unsupported sources/events, general actor support, original-game motion/pixel equivalence and animated GLB/Blender fidelity remain open.",
+    "Current Linux qualification and whole M6 correctness/diagnostic closure are not established by this Windows native feature."
+  ],
+  "validation": {
+    "sourceHashes": "All eleven current files matched inputs-r2.json immediately before this review refresh.",
+    "sourceReview": "Root and two independent readers found no source blocker; exact11source hashes retained throughout qualification.",
+    "fullPortable": {
+      "ExitCode": 0,
+      "Seconds": 645.68262,
+      "Finished": "2026-11-15T02:16:00.3989318-06:00",
+      "warnings": 15166,
+      "errors": 0,
+      "objBinDllPdbGroupsMatch": 4,
+      "copyOrAnalyzerFailure": false
+    },
+    "focusedTests": {
+      "ExitCode": 0,
+      "Seconds": 11.4356965,
+      "Finished": "2026-11-15T02:16:28.0722680-06:00",
+      "total": 133,
+      "passed": 133,
+      "failed": 0,
+      "skipped": 0,
+      "testDurationSeconds": 7.536,
+      "trx": "TestOutput/actor-frame-sequence-20261115/focused-tests/tests.trx"
+    },
+    "windows": {
+      "Seconds": 581.6182015,
+      "ExitCode": 0,
+      "Finished": "2026-11-15T02:26:44.4292680-06:00",
+      "warnings": 7562,
+      "errors": 0,
+      "objBinDllPdbGroupsMatch": 4,
+      "copyOrAnalyzerFailure": false,
+      "ownedDiagnosticSites": 13,
+      "ownedDiagnosticDisposition": "Existing method signatures, ownership fields and expression outside added helper bodies; no new production finding.",
+      "receipt": "TestOutput/actor-frame-sequence-20261115/windows-owned-diagnostics.txt",
+      "mainDllSha256": "3f4979a1f7a8dc9f84b59baba93697cee2fb5b068f10e3b9b253ba31914ee018"
+    },
+    "nativeSequence": {
+      "Status": "PASS",
+      "Started": "2026-11-15T02:28:52.4333057-06:00",
+      "ProcessExited": true,
+      "ExitCode": 0,
+      "Actor": "0x000A2C8E",
+      "PixelOrigin": "direct-native-sequence-frame0-plus-320-ordered-updates-no-thumbnail-cache",
+      "Failure": null,
+      "VisualAcceptance": "Root inspected native frames at2.5,5,10seconds plus initial still; continuous original-game comparison remains unqualified.",
+      "Pid": 45040,
+      "Adapter": "D3D12 hardware",
+      "Sequence": "C:\\dev\\Multitool\\BethesdaMultitool\\TestOutput\\actor-frame-sequence-20261115\\lydia-sequence\\png\\HousecarlWhiterun-000A2C8E-animation",
+      "Frames": 321,
+      "TimelineSha256": "b0bef2864d262a9780a066d850479f7fa48c0ad963f356a49d8f3cb12ca2269b",
+      "Seconds": 34.7764288,
+      "Finished": "2026-11-15T02:29:28.0484329-06:00"
+    },
+    "diagnostics": {
+      "ownedSites": 34,
+      "newTestOnlySites": 29,
+      "types": "CA1861, RCS1238 and IDE0055",
+      "disposition": "Deferred to next coherent M6 test cleanup; no suppression or zero-warning claim. No new portable production finding.",
+      "receipt": "TestOutput/actor-frame-sequence-20261115/owned-diagnostics.txt"
+    },
+    "reviewWorkloads": "No build, test, SDK, native/GPU workload or Git command was run for this review.",
+    "sequenceFiles": {
+      "frameCount": 321,
+      "decodedSize": [
+        512,
+        512
+      ],
+      "rgba": true,
+      "everyFrameHasTransparentAndOpaquePixels": true,
+      "distinctRgbaFrames": 321,
+      "timelineValidated": true,
+      "lastSeconds": 10,
+      "totalPngBytes": 89286971,
+      "sampleFrames": {
+        "0": {
+          "sha256": "72e013bf4042e813bfc486922a7ba47779dc0e4a0a79afa1043d1838443e91dc",
+          "changedPixelsFromStill": 0
+        },
+        "80": {
+          "sha256": "2123092bdc607a0513414052de56110f4dc8903968875c4bde6e93cca9048dba",
+          "changedPixelsFromStill": 113410
+        },
+        "160": {
+          "sha256": "eeb87d888b04c2cc14cb9079f9184aa7cf8b4495f4db03af01002b3acd4df935",
+          "changedPixelsFromStill": 115104
+        },
+        "240": {
+          "sha256": "f0b50b0badf603152f6ee3fd448cb0a54356f495814ae6a2f822b415e22dcde6",
+          "changedPixelsFromStill": 117303
+        },
+        "320": {
+          "sha256": "c9098f1d4b17520249ba1f30975f458c193e2daa9597578048179acc1921cda8",
+          "changedPixelsFromStill": 113343
+        }
+      },
+      "scope": "Native ordered capture behavior, not original-game animation/pixel fidelity."
+    },
+    "reviewVideo": {
+      "programs": [],
+      "stream_groups": [],
+      "streams": [
+        {
+          "codec_name": "vp9",
+          "width": 512,
+          "height": 512,
+          "r_frame_rate": "32/1",
+          "nb_read_frames": "321",
+          "tags": {
+            "alpha_mode": "1"
+          }
+        }
+      ],
+      "format": {
+        "duration": "10.031000",
+        "size": "24082705"
+      },
+      "sha256": "0f388083853bad09918e02cc045b76f5919266d8212609d65692456c9a403497",
+      "firstFrameAlpha": {
+        "transparentBackgroundPreserved": true,
+        "changedValues": 229,
+        "maximumDifference": 1
+      },
+      "scope": "Review derivative with YUV conversion, not pixel-exact export; original PNG sequence remains authoritative."
+    },
+    "stills": {
+      "lydia": {
+        "Status": "PASS",
+        "Seconds": 29.8442971,
+        "PngSha256": "72e013bf4042e813bfc486922a7ba47779dc0e4a0a79afa1043d1838443e91dc",
+        "PngBytes": 280576,
+        "Adapter": "D3D12 hardware",
+        "ProcessExited": true,
+        "VisualAcceptance": "Root inspected; byte-identical to previously accepted capture, not game-pixel qualification."
+      },
+      "addvar": {
+        "Status": "PASS",
+        "Seconds": 27.0954506,
+        "PngSha256": "a053daad358dde292fd318f2cee91d16d73134db828b12a79290914f5b1a9a41",
+        "PngBytes": 302161,
+        "Adapter": "D3D12 hardware",
+        "ProcessExited": true,
+        "VisualAcceptance": "Root inspected; byte-identical to previously accepted capture, not game-pixel qualification."
+      }
+    }
+  },
+  "knownTestCorrection": {
+    "changed": "tests/BethesdaMultitool.Tests/Core/Formats/Nif/Rendering/Viewer/BethesdaViewerRenderSession12SourceContractTests.cs",
+    "reason": "Test-only existing whole-file order assertion now follows actual helper call sequence; corrected before test compilation, production unchanged.",
+    "execution": "Detected by source review before this test compilation; no failed test run is claimed."
+  }
+}

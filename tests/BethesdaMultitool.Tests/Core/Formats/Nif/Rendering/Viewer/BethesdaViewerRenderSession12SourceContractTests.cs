@@ -13,8 +13,22 @@ public sealed class BethesdaViewerRenderSession12SourceContractTests
         var capture = SourceContract.ReadSource("src", "BethesdaMultitool", "CLI", "Rendering", "Npc", "NpcNativeCapture12.cs");
         Assert.Contains("float? materialTime = null", capture, StringComparison.Ordinal);
         Assert.Contains("owner._materialTime = materialTime;", capture, StringComparison.Ordinal);
-        SourceContract.AssertOrder(capture, "session.SetScene(scene);", "session.PrepareCaptureBounds(_animationTime,",
-            "materialTimeSeconds: _materialTime)", "while (true)", "graphics.Recorder.FrameIndex, 0f)");
+        var captureScene = SourceContract.Extract(capture,
+            "private SpriteResult CaptureScene(BethesdaViewerScene scene, ActorSpeechScenePreparation? speech,",
+            "private void SetCaptureScene(");
+        SourceContract.AssertOrder(captureScene, "SetCaptureScene(scene, token);",
+            "session.PrepareCaptureBounds(_animationTime,", "materialTimeSeconds: _materialTime)",
+            "CaptureSettledFrame(scene, captureBounds, cameraFrame, speech, playback, speechPosition, token)");
+        var setCaptureScene = SourceContract.Extract(capture, "private void SetCaptureScene(",
+            "private BethesdaSceneViewerCameraFrame CreateCaptureCamera(");
+        SourceContract.AssertOrder(setCaptureScene, "session.SetScene(scene);", "RequireReady(session);");
+        var settleFrame = SourceContract.Extract(capture, "private SpriteResult CaptureSettledFrame(",
+            "private void LogAnimationHistory(");
+        SourceContract.AssertOrder(settleFrame, "while (true)", "graphics.Recorder.FrameIndex, 0f)");
+        Assert.DoesNotContain("SetCaptureScene(", settleFrame, StringComparison.Ordinal);
+        Assert.DoesNotContain("session.SetScene(", settleFrame, StringComparison.Ordinal);
+        Assert.DoesNotContain("session.PrepareCaptureBounds(", settleFrame, StringComparison.Ordinal);
+        Assert.DoesNotContain("session.PrepareNeutralPoseCaptureBounds(", settleFrame, StringComparison.Ordinal);
         var bounds = SourceContract.Extract(SessionSource(), "internal BethesdaViewerBounds? PrepareCaptureBounds(",
             "private static BethesdaViewerBounds PrepareAnimatedBounds(");
         SourceContract.AssertOrder(bounds, "if (materialTimeSeconds is { } materialSeconds)",
