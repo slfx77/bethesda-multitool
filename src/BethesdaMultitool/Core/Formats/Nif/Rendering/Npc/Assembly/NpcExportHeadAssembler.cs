@@ -4,6 +4,7 @@ using BethesdaMultitool.Core.Actors.Dialogue;
 using BethesdaMultitool.Core.Formats.Esm.Plugin.AssetPacking;
 using BethesdaMultitool.Core.Formats.FaceGen.Egt;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Export;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.Materials;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.FaceGen;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Assets;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Composition;
@@ -25,7 +26,8 @@ internal static class NpcExportHeadAssembler
         NifTextureResolver textureResolver,
         NpcCompositionCaches compositionCaches,
         Dictionary<string, int>? nodeIndicesByBoneName,
-        ActorSpeechSceneCapture? speechCapture = null)
+        ActorSpeechSceneCapture? speechCapture = null,
+        SkyrimActorSourceProfile sourceProfile = SkyrimActorSourceProfile.OriginalSkyrim)
     {
         var npc = plan.Appearance;
         var headPlan = plan.Head;
@@ -42,7 +44,7 @@ internal static class NpcExportHeadAssembler
             }
 
             NpcExportSceneBuilder.AddOriginalSkyrimSkinnedNif(scene, headPlan.FaceGenNifPath, meshArchives,
-                nodeIndicesByBoneName, bodyTint: npc.BodyTint);
+                nodeIndicesByBoneName, bodyTint: npc.BodyTint, sourceProfile: sourceProfile);
             return;
         }
 

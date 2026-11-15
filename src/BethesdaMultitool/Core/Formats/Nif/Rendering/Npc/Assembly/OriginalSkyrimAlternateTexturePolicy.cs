@@ -152,6 +152,9 @@ internal static class OriginalSkyrimAlternateTexturePolicy
     {
         BoneBlockIndices = (int[])skin.BoneBlockIndices.Clone(), BoneNames = (string[])skin.BoneNames.Clone(),
         InverseBindMatrices = (System.Numerics.Matrix4x4[])skin.InverseBindMatrices.Clone(),
-        PerVertexInfluences = skin.PerVertexInfluences.Select(influences => ((int BoneIdx, float Weight)[])influences.Clone()).ToArray()
+        PerVertexInfluences = skin.PerVertexInfluences.Select(influences => ((int BoneIdx, float Weight)[])influences.Clone()).ToArray(),
+        SourcePartitionBlockIndex = skin.SourcePartitionBlockIndex,
+        SourcePartitions = skin.SourcePartitions?.Select(partition => partition.Snapshot()).ToArray(),
+        SourceBodyParts = skin.SourceBodyParts?.ToArray()
     };
 }

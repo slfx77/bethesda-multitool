@@ -15,7 +15,8 @@ internal static class OriginalSkyrimSkinMaterialPolicy
 
     /// <summary>Retains authored head textures or applies selected biped textures and quantized QNAM tint.</summary>
     /// <exception cref="NotSupportedException">A required texture or supported shader parameter is unavailable.</exception>
-    internal static void Apply(RenderableSubmesh mesh, TextureSetRecord? textureSet, Vector3? bodyTint)
+    internal static void Apply(RenderableSubmesh mesh, TextureSetRecord? textureSet, Vector3? bodyTint,
+        SkyrimActorSourceProfile sourceProfile = SkyrimActorSourceProfile.OriginalSkyrim)
     {
         var shader = mesh.ShaderMetadata;
         if (shader?.PropertyType != "BSLightingShaderProperty" ||
@@ -58,8 +59,20 @@ internal static class OriginalSkyrimSkinMaterialPolicy
         var modelSpace = textureSet is null
             ? (shader.ShaderFlags.GetValueOrDefault() & ModelSpaceNormal) != 0
             : (textureSet.Flags & 4) != 0;
-        var lighting = shader.OriginalSkyrimLighting ??
-            throw new NotSupportedException("Original Skyrim skin has no supported authored lighting parameters.");
+        // SSE reuses the declared K5/TESV math assumption, but never claims original-TESV source identity.
+        OriginalSkyrimLightingParameters lighting;
+        if (sourceProfile == SkyrimActorSourceProfile.SkyrimSpecialEdition)
+        {
+            var se = shader.SkyrimSeActorLighting ??
+                throw new NotSupportedException("SSE skin has no strict authored BS100 lighting parameters.");
+            lighting = new OriginalSkyrimLightingParameters(se.Glossiness, se.SpecularColor,
+                se.SpecularStrength, se.LightingEffect1);
+        }
+        else
+        {
+            lighting = shader.OriginalSkyrimLighting ??
+                throw new NotSupportedException("Original Skyrim skin has no supported authored lighting parameters.");
+        }
         if (!float.IsFinite(lighting.LightingEffect1) || lighting.LightingEffect1 < 0f ||
             !float.IsFinite(lighting.Glossiness) || !float.IsFinite(lighting.SpecularStrength) || lighting.SpecularStrength < 0f ||
             !float.IsFinite(lighting.SpecularColor.X) || !float.IsFinite(lighting.SpecularColor.Y) ||
@@ -81,6 +94,7 @@ internal static class OriginalSkyrimSkinMaterialPolicy
             facegenHead || softLightingEnabled ? Require(subsurface, "subsurface") : null,
             modelSpace ? Require(specular, "specular") : null, tint, modelSpace)
         {
+            SourceProfile = sourceProfile,
             IsFacegenHead = facegenHead,
             DetailTexturePath = facegenHead ? Require(shader.GetTextureSlot(3), "Facegen detail") : null,
             TintTexturePath = facegenHead ? Require(shader.GetTextureSlot(6), "Facegen tint") : null,

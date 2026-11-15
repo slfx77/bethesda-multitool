@@ -20,6 +20,9 @@ internal sealed record OriginalSkyrimInitialPose(
     ImmutableArray<string> SelectionTrace,
     ImmutableArray<string> ExcludedModifiers)
 {
+    /// <summary>Whether every consumed source passed the exact SSE sword-and-shield startup profile.</summary>
+    internal bool UsesSkyrimSpecialEditionSources { get; init; }
+
     /// <summary>Owned selected-generator continuation, when every active time-dependent operation is qualified.</summary>
     internal OriginalSkyrimPoseDefinition? PreparedPlayback { get; init; }
 

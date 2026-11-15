@@ -152,6 +152,18 @@ internal static class BethesdaViewerSceneDecoder12
                 // payload has no authored hair material arm and keeps its existing contract.
                 decoded = decoded with { OriginalSkyrimHairTint = hairTint };
             }
+            else if (native.ShaderMetadata is
+            {
+                SkyrimSeActorLighting: { HairTint: { } sseHairTint } sseLighting,
+                ShaderFlags: { } sseFlags1,
+                ShaderFlags2: { } sseFlags2
+            } && NifSkyrimShaderTechnique.Select(sseFlags1, sseFlags2, sseLighting.Glossiness,
+                    sseLighting.SpecularColor, sseLighting.SpecularStrength, part.Skin is not null).UniqueFeature ==
+                NifSkyrimShaderTechnique.Hair)
+            {
+                // Explicit actor-only K5/TESV shader-math reuse; the source descriptor remains BS100.
+                decoded = decoded with { OriginalSkyrimHairTint = sseHairTint };
+            }
             decodedSubmeshes[index] = decoded;
             containsParticleSource |= native.ParticleRuntime is not null;
             parts[index] = new DecodedBethesdaViewerMeshPart12(

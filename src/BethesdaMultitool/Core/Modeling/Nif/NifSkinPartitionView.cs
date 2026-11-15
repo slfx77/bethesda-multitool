@@ -44,6 +44,15 @@ internal sealed class NifSkinPartitionView
         StripCount = stripCount;
     }
 
+    /// <summary>Copies all partition and triangulation buffers for an independently owned actor skin snapshot.</summary>
+    /// <returns>A view with identical source ordinals and independently mutable backing arrays.</returns>
+    /// <remarks>Linear time and storage in palette, vertex map, influence and triangle counts.</remarks>
+    internal NifSkinPartitionView Snapshot() => new(Ordinal, VertexCount, WeightsPerVertex, Bones.ToArray(),
+        VertexMap?.ToArray(), Weights?.Select(row => (float[])row.Clone()).ToArray(),
+        BoneIndices?.Select(row => (byte[])row.Clone()).ToArray(),
+        Triangles is { } faces ? new NifTriangulation((int[])faces.Indices.Clone(), faces.StoredTriangles,
+            faces.DroppedOrdinals.ToArray(), faces.DroppedPerStrip.ToArray()) : null, StripCount);
+
     /// <summary>The partition's position in the NiSkinPartition (and in a dismember body-part list).</summary>
     public int Ordinal { get; }
 

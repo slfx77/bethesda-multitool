@@ -9,6 +9,22 @@ namespace BethesdaMultitool.Core.Formats.Nif.Rendering;
 internal sealed class NifShaderTextureMetadata
 {
     private IReadOnlyList<string?> _textureSlots = [];
+    private Materials.SkyrimSeActorLightingParameters? _skyrimSeActorLighting;
+
+    /// <summary>Strict BS100 actor values, separate from original TESV and absent from generic mesh/world routes.</summary>
+    public Materials.SkyrimSeActorLightingParameters? SkyrimSeActorLighting => _skyrimSeActorLighting;
+
+    /// <summary>Creates an owned descriptor retaining all source fields and explicit SSE actor lighting.</summary>
+    /// <param name="lighting">Typed BS100 source values, never original-TESV inferred offsets.</param>
+    /// <returns>A descriptor sharing immutable slot strings and retaining its original source profile.</returns>
+    /// <remarks>Constant time and storage; the borrowed descriptor and texture list are unchanged.</remarks>
+    internal NifShaderTextureMetadata WithSkyrimSeActorLighting(Materials.SkyrimSeActorLightingParameters lighting)
+    {
+        var result = (NifShaderTextureMetadata)MemberwiseClone();
+        result._skyrimSeActorLighting = lighting;
+        return result;
+    }
+
     public string PropertyType { get; init; } = "";
     public uint? ShaderType { get; init; }
     public uint? ShaderFlags { get; init; }

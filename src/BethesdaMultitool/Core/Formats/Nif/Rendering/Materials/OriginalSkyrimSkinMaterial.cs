@@ -15,6 +15,9 @@ internal sealed record OriginalSkyrimSkinMaterial(
     Vector3 TintColor,
     bool ModelSpaceNormals)
 {
+    /// <summary>Source revision for this carrier; SSE uses explicitly assumed K5/TESV shader math, not TESV identity.</summary>
+    public SkyrimActorSourceProfile SourceProfile { get; init; }
+
     /// <summary>Whether the authored Facegen texture overlay replaces the QNAM RGB-tint operation.</summary>
     public bool IsFacegenHead { get; init; }
 
