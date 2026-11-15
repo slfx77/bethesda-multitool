@@ -1,0 +1,135 @@
+{
+  "date": "2026-11-15",
+  "status": "SCOPED_ACCEPTANCE_PASSED_LIVE_VIEWER_PENDING",
+  "scope": "Physical admission for streamed near and distant terrain DEFAULT backing, UPLOAD ring and transient staging under the existing live Watch signal. Five production and one new test path; twenty-two preserved inputs are bound by the root receipt. No whole-memory, R61 or motion acceptance.",
+  "baseHead": "80a99022c0c868251a85fa0eaab93f2bd759426c",
+  "inputsReceipt": "TestOutput/terrain-memory-admission-20261115/inputs.json",
+  "inputsReceiptSha256": "03b60ba301b484b44b7a39fd1ba9f7e2345fe31410225d177ccd5b017183b9df",
+  "inputs": [
+    {
+      "path": "src/BethesdaMultitool/Core/Formats/Nif/Rendering/Gpu/D3D12/GpuTerrainArena12.cs",
+      "sha256": "e27018c1cf0723e5a26b7771f385eccc2c476e2156f2bed33031eae54f596138"
+    },
+    {
+      "path": "src/BethesdaMultitool/Core/Formats/Nif/Rendering/Gpu/D3D12/GpuTerrainStagingRing12.cs",
+      "sha256": "eb22513081ad8dd54fa095d5906a663b1e5dc619d7bea28ce6a3f20e53933142"
+    },
+    {
+      "path": "src/BethesdaMultitool/Core/Formats/Nif/Rendering/D3D12/TerrainRenderer12.cs",
+      "sha256": "702918caccd594c591357270f1a559d4f51254818f156dad2212d1ba30f79e2e"
+    },
+    {
+      "path": "src/BethesdaMultitool/Core/Formats/Nif/Rendering/D3D12/TerrainLodRenderer12.cs",
+      "sha256": "bc9504aa6ada678178ddad2aaab9e47826c794292c9e9fdba3fbf121f15ad46b"
+    },
+    {
+      "path": "src/BethesdaMultitool/App/Controls/WorldView3D/WorldView3DControl.Frame.cs",
+      "sha256": "eb75b4fde7b8b2ddb1c09cbb2fbe9662a1d8add5cd4d09f3363959c2ba45ccbe"
+    },
+    {
+      "path": "tests/BethesdaMultitool.Tests/Core/Formats/Nif/Rendering/Gpu/GpuTerrainMemoryAdmissionTests.cs",
+      "sha256": "944ec409ca6236140431bd1162b03f7ac63c52cc480156bba6d5fd25eccff1c4"
+    }
+  ],
+  "sourceBasis": {
+    "sharedPin": "61eaa71472c9aada1439bd31c7660610e08c5580",
+    "policy": "Reuses GeometryMemoryAdmission, GeometryMemoryDenial, Shared ByteArenaAllocator.PlanAllocation and StagingRingAllocator.CanAllocate qualified by the preceding geometry batch. This batch changes neither their implementation nor the pressure thresholds.",
+    "ownership": "NativeBufferBlocks retains measured DEFAULT and terrain-ring backing, including failed releases. The existing GpuGeometryUploadRetirement12 ticket and deletion queue own copy/range retirement. GeometryMemoryAdmission owns only transient staging charges; the ring charge is supplied once as external native backing.",
+    "reviewedPatchSha256": "82ff1a9e3b53252fd4f87f23fe90c12b9220c326ac8f69b88cb533cee6c8288d"
+  },
+  "callableReview": [
+    {
+      "member": "GpuTerrainArena12 constructor, physical accounting/policy properties, SetLiveMemoryAdmission, CanUpload, EnsureBlocksThrough, Upload, ReleaseEmptyBlocks and Dispose",
+      "finding": "The physical ceiling captures current DEFAULT plus ring plus transient charges. Readonly best-fit planning precedes allocation identities, stable slots, queue tickets and native births. Existing backing/ring reuse remains admitted. Held direct uploads raise the existing distinct hold result; application paths preflight and preserve pending state. Exact admission bypasses the hold without bypassing accounting.",
+      "ownership": "A transient token is retained by the existing upload ticket before native creation, then attaches the child immediately. Its charge returns only after successful actual disposal. Existing backing release still requires both an empty range block and zero copy holds. Failed initialization cleanup is attempted independently of new uploads; independent block releases continue and failures remain charged. Shutdown closes admission after publishing the retained release graph.",
+      "cost": "Held plans cost O(F) for F allocator free spans and constant native footprint queries, with no mutating probe. Upload preserves existing O(payload bytes) copy work and adds one owner per transient resource. Retirement sweeps cost O(block slots) plus native disposal and failure-only scratch; unchanged successful generations avoid rescanning."
+    },
+    {
+      "member": "GpuTerrainStagingRing12 constructor, BackingBytes, CanReserveExisting, HasFailedInitialization, RetryFailedInitialization, EnsureCreated and Release",
+      "finding": "Existing ring(gpu) construction remains valid. Shared retains the native ring; the new gate checks measured birth size before EnsureBlock. A request above planned capacity skips a useless cold ring, including exact passes. A successful mapped ring is never touched by failed-initialization maintenance. FIFO return advances denial capacity only after an actual release.",
+      "ownership": "Failed initialization keeps its exact NativeBufferBlocks owner and charge. Maintenance releases only allocator-null initialization, then footprint cleanup. Actual native disposal must succeed before the backing charge disappears; failure remains available to subsequent maintenance or final disposal. Existing mapped-region and submission order remains authoritative.",
+      "cost": "O(1) planning, admission, accounting and FIFO operations, plus existing native allocation/disposal costs. No new polling worker, ring-growth policy, numerical clamp or duplicated allocator."
+    },
+    {
+      "member": "TerrainRenderer12 Render, RenderDepthOnly, LoadCells, MemoryRetirementPending, ReleaseRetiredGeometry, UploadBuiltCell, TryBuildAndCacheSync, CanPrepareGeometry, RemoveBuildResult and PruneInvisibleBuildResults",
+      "finding": "The regular entry forwards its existing live policy. Exact/default Render and depth-only rendering disable physical admission. Preflight occurs before PSO creation, blend packing and cell reservation. A hold returns null, preserving completed CPU data and pending identity; it cannot mark the cell unusable or prove BudgetUnreachable. The synchronous path recognizes an unchanged denied source before rebuilding. Exact weak payload identity and actual capacity/policy revisions suppress repeated plans. World replacement and pruning clear obsolete denials.",
+      "ownership": "No extra ownership of decoded arrays is introduced. Existing candidate abort and old-cache retirement retain their release semantics. Hidden maintenance now permits failed ring cleanup even when the arena range generation is unchanged; charges remain visible to the governor until real release.",
+      "cost": "Memo lookup is expected O(1); changed capacity requires the arena O(F) plan. Pruning costs O(denied keys) within the existing retained/missing cell set, using existing scratch storage. The admitted path retains existing cell build, packing, pipeline and texture costs."
+    },
+    {
+      "member": "TerrainLodRenderer12 Update, Unload, MemoryRetirementPending, ReleaseRetiredGeometry, UploadReady, UploadPatch and CanPrepareGeometry; WorldView3DControl.RenderFrameD3D12 LOD call",
+      "finding": "The live frame forwards current adaptive/Watch values before LOD uploads. Preflight precedes EnsurePipeline, PopulateBlendWeights and cache.TryReserve. UploadPatch returns false with memoryHeld and catches a defensive hold internally, so UploadReady retains the ready patch instead of reaching its permanent failure handler. It continues to other patches that may need no native birth. Unload/pruning remove stale world/payload denials. Default callers remain exact; capture LOD Render only replays resident patches.",
+      "ownership": "Weak exact-patch memos do not keep evicted CPU data alive. Candidate abort retains existing delayed disposal. Near and LOD physical retirement remains reachable after the host fence/deletion Tick even when hidden or unloaded; no new completion inference is added.",
+      "cost": "One scalar policy forwarding call. Memo checks are expected O(1), with O(F) physical plans only after changed inputs. The existing ready sort/traversal and frame-time budget bound attempted work; held results create no extra worker or packing allocation."
+    },
+    {
+      "member": "GpuTerrainMemoryAdmissionTests six cases and PhysicalBytes",
+      "finding": "Four Facts plus two boundary rows distinguish cold Watch with no native/candidate/ticket mutation and exact recovery; DEFAULT fragmentation despite free staging and fitting-hole reuse; resident DEFAULT/ring reuse; transient charge held through actual queue retirement; and the exact32MiB/+16 cold-ring boundary. Assertions read actual device allocation sizes and distinguish Shared-owned ring backing from transient ledger charges.",
+      "ownership": "Synthetic WARP resources use existing explicit recorder/device/arena/queue owners. Tests retire the recorder before draining copy tickets and disposing backing. No original assets or GUI are involved.",
+      "cost": "Bounded small buffers; the largest direct ring case reserves the existing32MiB ring without a matching CPU payload. All six cases passed within the68-case focused cohort."
+    }
+  ],
+  "contracts": {
+    "exactAndFailure": "Geometry, blend values, topology, draw settings and source interpretation are unchanged. Physical hold is pending, not malformed data, missing geometry, failed patch or hard-budget proof. Native failures retain existing failure visibility and exact release ownership.",
+    "lifecycle": "World replacement resets policy/denial identity without forgiving old physical charges. Existing hidden-frame retirement and final GPU-idle teardown remain required; inactive frames do not gain a background retirement clock.",
+    "persistence": "No disk cache format, persisted setting, threshold, Shared API or dependency change in this batch."
+  },
+  "independentReview": {
+    "status": "PASS",
+    "scope": "One bounded review of frozen patch82ff1a9e and manifest147b7c7e, with all six staged hashes matched before root integration.",
+    "conclusion": "No concrete blocker found. Reviewer confirmed exact-once DEFAULT/ring charge composition, retained transient ownership, readonly preflight, ring cap/failed-init cleanup, near/LOD pending routing, exact depth bypass and actual-return memo invalidation.",
+    "limits": "Source review is separate from build/test/runtime acceptance; live near/LOD settlement and injected native disposal failure were not executed."
+  },
+  "limits": [
+    "New WARP cases exercise arena/ring admission and retirement, not live near/LOD rendering. Those application classes are WINDOWS_GUI-gated in the current portable test target; their routing currently has source review only.",
+    "Shared index buffers, PSOs, managed builds/decoded memory, pinned textures and other fixed resources remain outside this physical admission component.",
+    "No R61 settlement, original-game motion, GUI pacing, global physical-memory residency, Linux or broad M6 closure is claimed.",
+    "No native disposal-failure injection is added. Prior ledger and terrain-cache behavioral evidence remains valid for unchanged helpers; it is not relabeled as execution of this new routing."
+  ],
+  "validation": {
+    "sourceHashes": "Six owned/twenty-two preserved identities match frozen inputs03b60ba3 after both builds; six DLL/PDB copy groups per target match. Shared61eaa714 checkout is clean.",
+    "fullPortable": {
+      "status": "PASS",
+      "seconds": 650.6839089,
+      "emittedGraphWarnings": 15144,
+      "errors": 0,
+      "result": "TestOutput/terrain-memory-admission-20261115/portable-full/result.json",
+      "verification": "TestOutput/terrain-memory-admission-20261115/portable-full/verification.json"
+    },
+    "focusedTests": {
+      "status": "PASS",
+      "newClass": "BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Gpu.GpuTerrainMemoryAdmissionTests",
+      "newCases": 6,
+      "selectedClasses": 9,
+      "note": "Root selected existing terrain lifetime/staging/cache/resources, LOD behavior and source-contract coverage plus the new class. Unchanged GeometryMemoryAdmissionTests are not rerun; their prior acceptance is retained.",
+      "passed": 68,
+      "failed": 0,
+      "skipped": 0,
+      "runnerSeconds": 6.541,
+      "wrapperSeconds": 10.5295721,
+      "result": "TestOutput/terrain-memory-admission-20261115/focused-tests/result.json"
+    },
+    "windows": {
+      "status": "PASS",
+      "seconds": 659.124599,
+      "emittedGraphWarnings": 7567,
+      "errors": 0,
+      "result": "TestOutput/terrain-memory-admission-20261115/windows-full/result.json",
+      "verification": "TestOutput/terrain-memory-admission-20261115/windows-full/verification.json"
+    },
+    "diagnostics": {
+      "status": "SCOPED_REVIEW_PASSED_EXISTING_DEBT_REMAINS",
+      "portableOwnedSites": 7,
+      "portableInheritedSites": 6,
+      "windowsOwnedSites": 17,
+      "windowsInheritedSites": 16,
+      "newFinding": "CA1508 GpuTerrainArena12.cs:376: failures is known null in the first catch. Nonbehavioral simplification deferred to the coherent M6 cleanup; later catches and retained-release accounting remain necessary.",
+      "newTestSites": 0,
+      "note": "All other owned code/message/source sites map exactly to base80a99022c. No new near/LOD/Frame diagnostic and no actual MSB3026/AD0001/AD0002. Graph warning totals are not unique owned-site counts."
+    },
+    "gpuAndLiveRuntime": {
+      "status": "HEADLESS_WARP_PASS_LIVE_VIEWER_PENDING",
+      "note": "All six new arena/ring WARP cases passed. Live near/LOD settlement, R61, original-game motion and native-disposal failure injection were not executed."
+    }
+  }
+}

@@ -177,6 +177,7 @@ internal sealed class TerrainRenderer12 : Abstractions.ITerrainRenderer
     private bool _liveMemoryPolicy;
     private long _liveAdmissionGeneration;
     private long? _liveGrowthByteCeiling;
+    private readonly Dictionary<(int gx, int gy), GeometryMemoryDenial> _memoryDenials = new();
     private Func<(int gx, int gy), bool>? _liveCanEvict;
     private Comparison<(int gx, int gy)>? _liveCompareVictims;
 
@@ -186,7 +187,7 @@ internal sealed class TerrainRenderer12 : Abstractions.ITerrainRenderer
     /// <summary>Whether terrain victims, recorded copies or unswept/failed physical releases still await retirement.</summary>
     public bool MemoryRetirementPending => _meshCache.RetirementPending ||
         _retiringMeshCaches.Any(static cache => cache.EstimatedBytes != 0) ||
-        _terrainArena.PendingCopyCount != 0 || _arenaReleasePending ||
+        _terrainArena.MemoryRetirementPending || _arenaReleasePending ||
         _terrainArena.ReclamationGeneration != _lastArenaSweepReclamationGeneration;
 
     /// <summary>World-unit radius of the latest successfully completed live cell demand.</summary>
@@ -522,6 +523,8 @@ internal sealed class TerrainRenderer12 : Abstractions.ITerrainRenderer
         }
         _meshCache.Dispose();
         _liveGrowthByteCeiling = null;
+        _terrainArena.SetLiveMemoryAdmission(enabled: false, growthBlocked: false);
+        _memoryDenials.Clear();
         MemoryDemandComplete = false;
         MemoryBudgetUnreachable = false;
         _cells = cells;
@@ -691,6 +694,7 @@ internal sealed class TerrainRenderer12 : Abstractions.ITerrainRenderer
         Func<int, int, bool>? exitMarginDrawnElsewhere = null,
         bool liveMemoryPolicy = false, bool liveMemoryGrowthBlocked = false)
     {
+        _terrainArena.SetLiveMemoryAdmission(liveMemoryPolicy, liveMemoryGrowthBlocked);
         _liveMemoryPolicy = liveMemoryPolicy;
         if (liveMemoryPolicy)
         {
@@ -720,7 +724,11 @@ internal sealed class TerrainRenderer12 : Abstractions.ITerrainRenderer
     ///     main color render.
     /// </summary>
     public int RenderDepthOnly(Matrix4x4 viewProj, VisibilityCylinder cylinder)
-        => RenderInternal(viewProj, cylinder, colorPass: false, renderOrigin: Vector3.Zero);
+    {
+        // This exact projection path can upload cells independently of the regular Render entry.
+        _terrainArena.SetLiveMemoryAdmission(enabled: false, growthBlocked: false);
+        return RenderInternal(viewProj, cylinder, colorPass: false, renderOrigin: Vector3.Zero);
+    }
 
     /// <summary>Bumped whenever a terrain cell mesh becomes newly GPU-resident — part of the sun
     /// shadow map's cache key, so streamed-in hills re-render the map (terrain CASTS shadows).</summary>
@@ -959,7 +967,8 @@ internal sealed class TerrainRenderer12 : Abstractions.ITerrainRenderer
         // merely from replacing the world or successfully transferring entries to the queue.
         _retiringMeshCaches.RemoveAll(static cache => cache.EstimatedBytes == 0);
         var generation = _terrainArena.ReclamationGeneration;
-        if (!_arenaReleasePending && generation == _lastArenaSweepReclamationGeneration)
+        if (!_arenaReleasePending && generation == _lastArenaSweepReclamationGeneration &&
+            !_terrainArena.HasFailedStagingInitialization)
         {
             return;
         }
@@ -1722,6 +1731,7 @@ internal sealed class TerrainRenderer12 : Abstractions.ITerrainRenderer
         {
             _buildResults.Remove(key);
         }
+        _memoryDenials.Remove(key);
     }
 
     private void PruneCompletedBuildTasks()
@@ -1736,6 +1746,18 @@ internal sealed class TerrainRenderer12 : Abstractions.ITerrainRenderer
     /// </summary>
     private void PruneInvisibleBuildResults()
     {
+        _pruneScratch.Clear();
+        foreach (var key in _memoryDenials.Keys)
+        {
+            if (!_missingVisibleKeys.Contains(key) && !WithinRetainMargin(key))
+            {
+                _pruneScratch.Add(key);
+            }
+        }
+        foreach (var key in _pruneScratch)
+        {
+            _memoryDenials.Remove(key);
+        }
         lock (_buildResultsLock)
         {
             if (_buildResults.Count == 0) return;
@@ -1774,10 +1796,14 @@ internal sealed class TerrainRenderer12 : Abstractions.ITerrainRenderer
         {
             // Before the arena range exists, so a PSO failure cannot strand an allocation — and
             // because a cell must never enter the cache without the pipeline its width needs.
+            var vertexBytes = checked(cpu.Vertices!.Length * TerrainVertex.SizeInBytes);
+            var blendBytes = checked(cpu.BlendWeights!.Length * sizeof(ushort));
+            if (!CanPrepareGeometry(key, cpu, vertexBytes, blendBytes))
+            {
+                return null;
+            }
             EnsureBlendPipelines(cpu.BlendQuadCount);
-            var bytes = GpuResourceFootprint.ArenaSubAllocationBytes(
-                checked(cpu.Vertices!.Length * TerrainVertex.SizeInBytes),
-                checked(cpu.BlendWeights!.Length * sizeof(ushort)));
+            var bytes = GpuResourceFootprint.ArenaSubAllocationBytes(vertexBytes, blendBytes);
             if (!TryReserveCell(key, bytes, out candidate)) return null;
             var geometry = candidate.Resource.AcquireGeometry(retain => _terrainArena.Upload(
                 _recorder.CommandList,
@@ -1802,6 +1828,14 @@ internal sealed class TerrainRenderer12 : Abstractions.ITerrainRenderer
             _meshCache.Complete(candidate, entry);
             success = true;
             return entry;
+        }
+        catch (GpuGeometryMemoryHeldException)
+        {
+            if (candidate is not null)
+            {
+                _meshCache.Abort(candidate);
+            }
+            return null;
         }
         catch
         {
@@ -1834,6 +1868,11 @@ internal sealed class TerrainRenderer12 : Abstractions.ITerrainRenderer
     /// </summary>
     private CachedCellMesh12? TryBuildAndCacheSync((int gx, int gy) key, CellRecord cell)
     {
+        if (_memoryDenials.TryGetValue(key, out var denial) &&
+            denial.IsCurrent(cell, _terrainArena.MemoryAdmissionStamp))
+        {
+            return null;
+        }
         var started = StartTiming();
         var success = false;
         ResourceResidencyEntry<(int gx, int gy), GpuTerrainCellResources12>? candidate = null;
@@ -1852,12 +1891,17 @@ internal sealed class TerrainRenderer12 : Abstractions.ITerrainRenderer
             // own quad count occupies, so the tail from a previously-built wider cell is not sent.
             var blendQuadCount = TerrainBlendWeightPacking.QuadCountFor(textureSet?.ActiveSlotCount ?? 0);
             var blendUshorts = _vertexScratch.Length * blendQuadCount * TerrainBlendWeightPacking.SlotsPerQuad;
+            var vertexBytes = checked(_vertexScratch.Length * TerrainVertex.SizeInBytes);
+            var blendBytes = checked(blendUshorts * sizeof(ushort));
+            if (!CanPrepareGeometry(key, cell, vertexBytes, blendBytes))
+            {
+                return null;
+            }
             TerrainCellCpuBuilder.PopulateBlendWeights(textureSet, _blendWeightScratch, _gridSize, blendQuadCount);
             EnsureBlendPipelines(blendQuadCount);
             // One arena range for both streams — so the blend weights must be populated BEFORE the
             // upload (the old code created the vertex buffer first, then built the weights).
-            var bytes = GpuResourceFootprint.ArenaSubAllocationBytes(
-                checked(_vertexScratch.Length * TerrainVertex.SizeInBytes), checked(blendUshorts * sizeof(ushort)));
+            var bytes = GpuResourceFootprint.ArenaSubAllocationBytes(vertexBytes, blendBytes);
             if (!TryReserveCell(key, bytes, out candidate)) return null;
             var geometry = candidate.Resource.AcquireGeometry(retain => _terrainArena.Upload(
                 _recorder.CommandList,
@@ -1884,6 +1928,14 @@ internal sealed class TerrainRenderer12 : Abstractions.ITerrainRenderer
             success = true;
             return entry;
         }
+        catch (GpuGeometryMemoryHeldException)
+        {
+            if (candidate is not null)
+            {
+                _meshCache.Abort(candidate);
+            }
+            return null;
+        }
         catch
         {
             if (candidate is not null) _meshCache.Abort(candidate);
@@ -1907,6 +1959,33 @@ internal sealed class TerrainRenderer12 : Abstractions.ITerrainRenderer
                 });
             }
         }
+    }
+
+    /// <summary>Defers one exact world payload without retaining it or repeating unchanged physical plans.</summary>
+    /// <param name="key">Current world cell identity.</param>
+    /// <param name="payload">Completed CPU result, or the synchronous source cell.</param>
+    /// <param name="vertexBytes">Packed vertex stream length.</param>
+    /// <param name="blendBytes">Packed blend stream length.</param>
+    /// <returns>Whether existing reuse or measured new births can proceed.</returns>
+    private bool CanPrepareGeometry((int gx, int gy) key, object payload, long vertexBytes, long blendBytes)
+    {
+        if (_memoryDenials.TryGetValue(key, out var denial) &&
+            denial.IsCurrent(payload, _terrainArena.MemoryAdmissionStamp))
+        {
+            return false;
+        }
+        if (_terrainArena.CanUpload(vertexBytes, blendBytes))
+        {
+            _memoryDenials.Remove(key);
+            return true;
+        }
+        if (denial is null)
+        {
+            denial = new GeometryMemoryDenial();
+            _memoryDenials.Add(key, denial);
+        }
+        denial.Record(payload, _terrainArena.MemoryAdmissionStamp);
+        return false;
     }
 
     private long StartTiming() => DetailedProfilingEnabled ? Stopwatch.GetTimestamp() : 0;

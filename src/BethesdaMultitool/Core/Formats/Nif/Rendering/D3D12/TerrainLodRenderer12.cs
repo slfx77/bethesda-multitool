@@ -10,6 +10,7 @@ using BethesdaMultitool.Core.Formats.Nif.Rendering.Gpu.D3D12;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Terrain;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Textures;
 using BethesdaMultitool.Core.Orchestration;
+using BethesdaMultitool.Core.Resources;
 using BethesdaMultitool.Core.WorldData;
 using BethesdaMultitool.Core.WorldData.ObjectLod;
 using BethesdaMultitool.Core.WorldData.TerrainLod;
@@ -125,6 +126,7 @@ internal sealed class TerrainLodRenderer12 : IDisposable
     private readonly List<GpuTerrainCellCache12<CachedCellMesh12>> _retiringCaches = [];
     private readonly Dictionary<TerrainLodPatchKey, long> _resident = new();
     private readonly Dictionary<TerrainLodPatchKey, TerrainLodPatch> _ready = new();
+    private readonly Dictionary<TerrainLodPatchKey, GeometryMemoryDenial> _memoryDenials = new();
     private readonly HashSet<TerrainLodPatchKey> _inFlightKeys = new();
     private readonly HashSet<TerrainLodPatchKey> _failed = new();
     private readonly TerrainLodDrawnSet _drawnSet = new();
@@ -233,7 +235,7 @@ internal sealed class TerrainLodRenderer12 : IDisposable
     /// <summary>Whether patch or arena ownership is still waiting for retirement or a release retry.</summary>
     public bool MemoryRetirementPending => _cache.RetirementPending ||
         _retiringCaches.Any(static cache => cache.EstimatedBytes != 0) ||
-        _terrainArena.PendingCopyCount != 0 ||
+        _terrainArena.MemoryRetirementPending ||
         _terrainArena.ReclamationGeneration != _lastArenaSweepReclamationGeneration;
 
     /// <summary>
@@ -387,6 +389,8 @@ internal sealed class TerrainLodRenderer12 : IDisposable
         _cache = CreateCache();
         _resident.Clear();
         _ready.Clear();
+        _memoryDenials.Clear();
+        _terrainArena.SetLiveMemoryAdmission(enabled: false, growthBlocked: false);
         _inFlightKeys.Clear();
         _failed.Clear();
         _drawnSet.Reset();
@@ -410,9 +414,13 @@ internal sealed class TerrainLodRenderer12 : IDisposable
     ///     patch drawn last frame stays drawn while a covered cell it hands back is not yet held there
     ///     (<see cref="TerrainLodDrawnSet.Update" />).
     /// </param>
-    public void Update(Vector2 cameraXY, float renderDistance, Func<int, int, bool> isNearResident)
+    /// <param name="liveMemoryPolicy">Whether this adaptive live pass participates in physical admission.</param>
+    /// <param name="liveMemoryGrowthBlocked">Whether existing pressure holds new physical births.</param>
+    public void Update(Vector2 cameraXY, float renderDistance, Func<int, int, bool> isNearResident,
+        bool liveMemoryPolicy = false, bool liveMemoryGrowthBlocked = false)
     {
         ArgumentNullException.ThrowIfNull(isNearResident);
+        _terrainArena.SetLiveMemoryAdmission(liveMemoryPolicy, liveMemoryGrowthBlocked);
         LastStats.Reset();
         ReleaseRetiredGeometry();
         if (!_loaded || _hasFullResolutionCell is null)
@@ -644,7 +652,8 @@ internal sealed class TerrainLodRenderer12 : IDisposable
         }
         _retiringCaches.RemoveAll(static cache => cache.EstimatedBytes == 0);
         var generation = _terrainArena.ReclamationGeneration;
-        if (generation == _lastArenaSweepReclamationGeneration)
+        if (generation == _lastArenaSweepReclamationGeneration &&
+            !_terrainArena.HasFailedStagingInitialization)
         {
             return;
         }
@@ -808,6 +817,7 @@ internal sealed class TerrainLodRenderer12 : IDisposable
         foreach (var key in _keyScratch)
         {
             _ready.Remove(key);
+            _memoryDenials.Remove(key);
         }
 
         _keyScratch.Clear();
@@ -825,9 +835,10 @@ internal sealed class TerrainLodRenderer12 : IDisposable
             }
 
             bool uploaded;
+            bool memoryHeld;
             try
             {
-                uploaded = UploadPatch(_ready[key]);
+                uploaded = UploadPatch(_ready[key], out memoryHeld);
             }
             catch (Exception ex)
             {
@@ -836,6 +847,7 @@ internal sealed class TerrainLodRenderer12 : IDisposable
                 // (not pending, not drawn, not built again in this load) and the frame goes on, so the capture gate
                 // settles and the render loop never sees the exception.
                 _ready.Remove(key);
+                _memoryDenials.Remove(key);
                 _failed.Add(key);
                 LogUploadFailureOnce(key, ex);
                 continue;
@@ -843,10 +855,16 @@ internal sealed class TerrainLodRenderer12 : IDisposable
 
             if (!uploaded)
             {
+                if (memoryHeld)
+                {
+                    // Another patch may reuse an existing hole or ring region without a birth.
+                    continue;
+                }
                 break; // pending retirements hold the cache's admission; retry next frame
             }
 
             _ready.Remove(key);
+            _memoryDenials.Remove(key);
             uploads++;
         }
 
@@ -858,20 +876,29 @@ internal sealed class TerrainLodRenderer12 : IDisposable
     ///     Uploads one built patch into one arena range and resolves its texture descriptors, as
     ///     <c>TerrainRenderer12.UploadBuiltCell</c> uploads a cell. Records on the current command list.
     /// </summary>
-    /// <returns>False while pending retirements prevent admission.</returns>
-    private bool UploadPatch(TerrainLodPatch patch)
+    /// <param name="patch">Exact completed patch from the current world generation.</param>
+    /// <param name="memoryHeld">True for routine physical backpressure, allowing later zero-birth patches a turn.</param>
+    /// <returns>False while physical policy or pending retirements prevent admission.</returns>
+    private bool UploadPatch(TerrainLodPatch patch, out bool memoryHeld)
     {
+        memoryHeld = false;
         ResourceResidencyEntry<(int gx, int gy), GpuTerrainCellResources12>? candidate = null;
         try
         {
-            // Before the arena range exists, so a PSO failure cannot strand an allocation.
-            EnsurePipeline(patch.BlendQuadCount);
             var quads = patch.BlendQuadCount;
-            var blendUshorts = patch.Vertices.Length * quads * TerrainBlendWeightPacking.SlotsPerQuad;
+            var blendUshorts = checked(patch.Vertices.Length * quads * TerrainBlendWeightPacking.SlotsPerQuad);
+            var vertexBytes = checked(patch.Vertices.Length * TerrainVertex.SizeInBytes);
+            var blendBytes = checked(blendUshorts * sizeof(ushort));
+            if (!CanPrepareGeometry(patch, vertexBytes, blendBytes))
+            {
+                memoryHeld = true;
+                return false;
+            }
+            // Physical admission precedes pipeline work, packing and the cache candidate.
+            EnsurePipeline(patch.BlendQuadCount);
             TerrainCellCpuBuilder.PopulateBlendWeights(patch.TextureSet, _blendWeightScratch, TerrainLodPatchKey.GridSize,
                 quads);
-            var bytes = GpuResourceFootprint.ArenaSubAllocationBytes(
-                checked(patch.Vertices.Length * TerrainVertex.SizeInBytes), checked(blendUshorts * sizeof(ushort)));
+            var bytes = GpuResourceFootprint.ArenaSubAllocationBytes(vertexBytes, blendBytes);
             if (!_cache.TryReserve(patch.Key.CacheKey, bytes, out candidate))
             {
                 return false;
@@ -900,6 +927,15 @@ internal sealed class TerrainLodRenderer12 : IDisposable
             _resident[patch.Key] = bytes;
             return true;
         }
+        catch (GpuGeometryMemoryHeldException)
+        {
+            if (candidate is not null)
+            {
+                _cache.Abort(candidate);
+            }
+            memoryHeld = true;
+            return false;
+        }
         catch
         {
             if (candidate is not null)
@@ -909,6 +945,32 @@ internal sealed class TerrainLodRenderer12 : IDisposable
 
             throw;
         }
+    }
+
+    /// <summary>Defers one exact completed patch without repeating an unchanged physical plan.</summary>
+    /// <param name="patch">Current world patch whose identity owns this pending upload.</param>
+    /// <param name="vertexBytes">Packed vertex stream length.</param>
+    /// <param name="blendBytes">Packed blend stream length.</param>
+    /// <returns>Whether existing reuse or measured new births fit the current hold.</returns>
+    private bool CanPrepareGeometry(TerrainLodPatch patch, long vertexBytes, long blendBytes)
+    {
+        if (_memoryDenials.TryGetValue(patch.Key, out var denial) &&
+            denial.IsCurrent(patch, _terrainArena.MemoryAdmissionStamp))
+        {
+            return false;
+        }
+        if (_terrainArena.CanUpload(vertexBytes, blendBytes))
+        {
+            _memoryDenials.Remove(patch.Key);
+            return true;
+        }
+        if (denial is null)
+        {
+            denial = new GeometryMemoryDenial();
+            _memoryDenials.Add(patch.Key, denial);
+        }
+        denial.Record(patch, _terrainArena.MemoryAdmissionStamp);
+        return false;
     }
 
     /// <summary>The color PSO for a patch of <paramref name="blendQuadCount" /> weight quads, built on first use.</summary>

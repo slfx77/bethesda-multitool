@@ -1,4 +1,5 @@
 using BethesdaMultitool.Core.Diagnostics;
+using BethesdaMultitool.Core.Resources;
 using Vortice.Direct3D12;
 using Slfx77.Multitool.Core.Lifetime;
 using Slfx77.Multitool.WinUI.Direct3D12.Shaders;
@@ -74,6 +75,8 @@ internal sealed unsafe class GpuTerrainArena12 : ITrackableResource, IDisposable
 
     private readonly ByteArenaAllocator _allocator;
     private readonly NativeBufferBlocks _blocks;
+    private readonly GeometryMemoryAdmission _memoryAdmission = new();
+    private bool _physicalReleasePending;
     private readonly List<int> _pendingBlockCopies = new();
     private readonly GpuDevice12 _gpu;
     private readonly int _threadId = Environment.CurrentManagedThreadId;
@@ -95,7 +98,7 @@ internal sealed unsafe class GpuTerrainArena12 : ITrackableResource, IDisposable
         // Application range and copy ownership determines when an empty stable slot can release
         // its physical backing. This introduces no new numerical memory cap.
         _blocks = new NativeBufferBlocks(gpu.Device, HeapType.Default, long.MaxValue);
-        StagingRing = new GpuTerrainStagingRing12(gpu);
+        StagingRing = new GpuTerrainStagingRing12(gpu, _memoryAdmission, () => NativeBackingBytes);
     }
 
     /// <summary>Arena blocks currently committed.</summary>
@@ -103,6 +106,54 @@ internal sealed unsafe class GpuTerrainArena12 : ITrackableResource, IDisposable
 
     /// <summary>Live sub-allocated bytes (excludes per-block rounding and free-list holes).</summary>
     public long AllocatedBytes => _allocator.AllocatedBytes;
+
+    /// <summary>Gets measured DEFAULT and ring backing retained by Shared, including failed native releases.</summary>
+    private long NativeBackingBytes => checked(_blocks.AllocatedBytes + StagingRing.BackingBytes);
+
+    /// <summary>Gets reserved and retained UPLOAD staging bytes until actual native release succeeds.</summary>
+    internal long StagingAllocationBytes => checked(StagingRing.BackingBytes + _memoryAdmission.StagingBytes);
+
+    /// <summary>Gets whether copies, transient staging or failed native cleanup still await retirement.</summary>
+    internal bool MemoryRetirementPending => PendingCopyCount != 0 || _memoryAdmission.RetirementPending ||
+        StagingRing.HasFailedInitialization || _physicalReleasePending;
+
+    /// <summary>Gets whether a failed ring initialization needs cleanup even without a new allocation.</summary>
+    internal bool HasFailedStagingInitialization => StagingRing.HasFailedInitialization;
+
+    /// <summary>Gets actual policy and capacity revisions used for exact-payload denial reuse.</summary>
+    internal GeometryMemoryAdmissionStamp MemoryAdmissionStamp =>
+        new(_memoryAdmission.Revision, ReclamationGeneration, StagingRing.ReclamationGeneration, NativeBackingBytes);
+
+    /// <summary>Publishes the live physical hold without changing exact-pass accounting.</summary>
+    /// <param name="enabled">False for exact or nonadaptive passes.</param>
+    /// <param name="growthBlocked">Whether existing pressure requests no new physical growth.</param>
+    internal void SetLiveMemoryAdmission(bool enabled, bool growthBlocked)
+    {
+        VerifyAccess();
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        _memoryAdmission.SetLiveMemoryAdmission(enabled, growthBlocked, NativeBackingBytes);
+    }
+
+    /// <summary>Plans physical backing and staging without allocating ranges or changing stable slots.</summary>
+    /// <param name="vertexBytes">Original terrain vertex stream size.</param>
+    /// <param name="blendBytes">Original blend-weight stream size.</param>
+    /// <returns>Whether existing reuse or measured new births fit the current live hold.</returns>
+    internal bool CanUpload(long vertexBytes, long blendBytes)
+    {
+        VerifyAccess();
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (!_memoryAdmission.Held)
+        {
+            return true;
+        }
+        var totalBytes = GpuResourceFootprint.ArenaSubAllocationBytes(vertexBytes, blendBytes);
+        var plan = _allocator.PlanAllocation(totalBytes);
+        var backing = _blocks.TryGetBlock(plan.BlockIndex, out _)
+            ? 0
+            : _blocks.GetAllocationSize(plan.BlockSize);
+        var staging = StagingRing.CanReserveExisting(totalBytes) ? 0 : _blocks.GetAllocationSize(totalBytes);
+        return _memoryAdmission.CanAdmit(NativeBackingBytes, checked(backing + staging));
+    }
 
     /// <summary>Gets recorded destination copies not yet retired by the frame deletion queue.</summary>
     public int PendingCopyCount { get; private set; }
@@ -128,6 +179,7 @@ internal sealed unsafe class GpuTerrainArena12 : ITrackableResource, IDisposable
             // Publish only after every child is retained. Failed admission leaves all original
             // fields intact; failed release leaves this complete owner available to retry.
             _retiredResources = retired;
+            _memoryAdmission.Close();
             _disposed = true;
             _registration = null;
             _pendingBlockCopies.Clear();
@@ -203,6 +255,11 @@ internal sealed unsafe class GpuTerrainArena12 : ITrackableResource, IDisposable
         var totalBytes = GpuResourceFootprint.ArenaSubAllocationBytes(
             vertexBytes.Length, blendBytes.Length);
 
+        if (!CanUpload(vertexBytes.Length, blendBytes.Length))
+        {
+            throw new GpuGeometryMemoryHeldException();
+        }
+
         // The ticket retains staging, unpublished ranges and the destination block's copy hold
         // until the existing frame retirement queue proves the recorded work has drained.
         var rollback = new GpuGeometryUploadRetirement12(FreeAllocation, CompleteCopy);
@@ -231,12 +288,19 @@ internal sealed unsafe class GpuTerrainArena12 : ITrackableResource, IDisposable
             {
                 // Ring full, or this grid's cells are larger than the ring will ever serve: stage
                 // through a one-shot committed buffer, exactly as every upload did before the ring.
+                var stagingBytes = _blocks.GetAllocationSize(totalBytes);
+                if (!_memoryAdmission.TryReserveStaging(NativeBackingBytes, stagingBytes, out var stagingOwner))
+                {
+                    throw new GpuGeometryMemoryHeldException();
+                }
+                rollback.OwnStaging(stagingOwner);
+                stagingOwner.MarkRetiring();
                 var transientStaging = _gpu.Device.CreateCommittedResource<ID3D12Resource>(
                     HeapProperties.UploadHeapProperties,
                     HeapFlags.None,
                     ResourceDescription.Buffer((ulong)totalBytes),
                     ResourceStates.GenericRead);
-                rollback.OwnStaging(transientStaging);
+                stagingOwner.Attach(transientStaging);
 
                 void* cpuPtr = null;
                 transientStaging.Map(0, &cpuPtr).CheckError();
@@ -303,6 +367,14 @@ internal sealed unsafe class GpuTerrainArena12 : ITrackableResource, IDisposable
 
         long released = 0;
         List<Exception>? failures = null;
+        try
+        {
+            StagingRing.RetryFailedInitialization();
+        }
+        catch (Exception failure)
+        {
+            (failures ??= []).Add(failure);
+        }
         for (var i = 0; i < _blocks.BlockCount; i++)
         {
             if (!_allocator.IsBlockEmpty(i) || _pendingBlockCopies[i] != 0)
@@ -322,9 +394,10 @@ internal sealed unsafe class GpuTerrainArena12 : ITrackableResource, IDisposable
             }
         }
 
+        _physicalReleasePending = failures is not null;
         if (failures is not null)
         {
-            throw new AggregateException("Empty terrain blocks retain failed native releases for retry.", failures);
+            throw new AggregateException("Terrain backing or failed staging initialization retains native releases for retry.", failures);
         }
         return released;
     }
@@ -355,7 +428,13 @@ internal sealed unsafe class GpuTerrainArena12 : ITrackableResource, IDisposable
         {
             _pendingBlockCopies.Add(0);
         }
-        return _blocks.EnsureBlock(requiredBlockIndex, _allocator.BlockSizeOf(requiredBlockIndex));
+        var usableBytes = _allocator.BlockSizeOf(requiredBlockIndex);
+        if (!_blocks.TryGetBlock(requiredBlockIndex, out _) &&
+            !_memoryAdmission.CanAdmit(NativeBackingBytes, _blocks.GetAllocationSize(usableBytes)))
+        {
+            throw new GpuGeometryMemoryHeldException();
+        }
+        return _blocks.EnsureBlock(requiredBlockIndex, usableBytes);
     }
 
     /// <summary>Adds one destination hold before the first potentially executable copy command.</summary>

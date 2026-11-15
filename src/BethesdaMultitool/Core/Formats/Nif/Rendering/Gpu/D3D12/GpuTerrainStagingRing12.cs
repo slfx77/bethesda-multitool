@@ -1,4 +1,5 @@
 using BethesdaMultitool.Core.Diagnostics;
+using BethesdaMultitool.Core.Resources;
 using Slfx77.Multitool.Core.Lifetime;
 using Slfx77.Multitool.WinUI.Direct3D12.Shaders;
 using Vortice.Direct3D12;
@@ -66,6 +67,8 @@ internal sealed unsafe class GpuTerrainStagingRing12 : ITrackableResource, IDisp
     public const int GenerationsHeld = GpuCommandRecorder12.FramesInFlight + 1;
 
     private readonly NativeBufferBlocks _backing;
+    private readonly GeometryMemoryAdmission _memoryAdmission;
+    private readonly Func<long> _nativeBackingBytes;
     private readonly int _threadId = Environment.CurrentManagedThreadId;
     private StagingRingAllocator? _allocator;
     private ID3D12Resource? _buffer;
@@ -78,10 +81,15 @@ internal sealed unsafe class GpuTerrainStagingRing12 : ITrackableResource, IDisp
 
     /// <summary>Creates a lazy native owner under the existing staging-capacity ceiling.</summary>
     /// <param name="gpu">Borrowed device that outlives every staging release.</param>
-    public GpuTerrainStagingRing12(GpuDevice12 gpu)
+    /// <param name="memoryAdmission">Existing render-thread hold and transient-staging ledger; null retains standalone exact admission.</param>
+    /// <param name="nativeBackingBytes">Current Shared terrain and ring physical charge; null reads this standalone ring.</param>
+    public GpuTerrainStagingRing12(GpuDevice12 gpu, GeometryMemoryAdmission? memoryAdmission = null,
+        Func<long>? nativeBackingBytes = null)
     {
         ArgumentNullException.ThrowIfNull(gpu);
         _backing = new NativeBufferBlocks(gpu.Device, HeapType.Upload, MaxCapacityBytes, maximumBlocks: 1);
+        _memoryAdmission = memoryAdmission ?? new GeometryMemoryAdmission();
+        _nativeBackingBytes = nativeBackingBytes ?? (() => _backing.AllocatedBytes);
     }
 
     /// <summary>Committed ring bytes, or 0 before the first upload sizes it.</summary>
@@ -89,6 +97,39 @@ internal sealed unsafe class GpuTerrainStagingRing12 : ITrackableResource, IDisp
 
     /// <summary>Bytes held by regions whose copies the GPU may still be reading.</summary>
     public long LiveBytes => _allocator?.LiveBytes ?? 0;
+
+    /// <summary>Gets measured reserved, resident and retained ring backing until actual release.</summary>
+    internal long BackingBytes => _backing.AllocatedBytes;
+
+    /// <summary>Gets actual FIFO return generation, independent of frame and demand changes.</summary>
+    internal ulong ReclamationGeneration { get; private set; }
+
+    /// <summary>Gets whether an unusable initialization still owns native backing or footprint cleanup.</summary>
+    internal bool HasFailedInitialization => !_disposed && _allocator is null &&
+        (_backing.AllocatedBytes != 0 || _footprint is not null);
+
+    /// <summary>Checks already-mapped ring space without a new native birth or FIFO reservation.</summary>
+    /// <param name="bytes">Contiguous requested stream bytes.</param>
+    /// <returns>Whether the existing ring can serve the upload.</returns>
+    internal bool CanReserveExisting(long bytes) => !_disposed && _allocator?.CanAllocate(bytes) == true;
+
+    /// <summary>Releases only failed initialization independently of new upload admission.</summary>
+    internal void RetryFailedInitialization()
+    {
+        VerifyAccess();
+        if (!HasFailedInitialization)
+        {
+            return;
+        }
+        if (_backing.AllocatedBytes != 0)
+        {
+            _backing.ReleaseBlockAfterRetirement(0);
+        }
+        _footprint?.Dispose();
+        _footprint = null;
+        _buffer = null;
+        _cpu = null;
+    }
 
     /// <summary>Uploads served from the ring since construction.</summary>
     public long ServedCount { get; private set; }
@@ -242,11 +283,16 @@ internal sealed unsafe class GpuTerrainStagingRing12 : ITrackableResource, IDisp
         }
 
         var capacity = _plannedCapacity == 0 ? PlanCapacityBytes(firstRequestBytes) : _plannedCapacity;
-        if (capacity <= 0)
+        if (capacity <= 0 || firstRequestBytes > capacity)
         {
             return false;
         }
 
+        RetryFailedInitialization();
+        if (!_memoryAdmission.CanAdmit(_nativeBackingBytes(), _backing.GetAllocationSize(capacity)))
+        {
+            return false;
+        }
         _plannedCapacity = capacity;
         try
         {
@@ -286,7 +332,11 @@ internal sealed unsafe class GpuTerrainStagingRing12 : ITrackableResource, IDisp
             return;
         }
 
-        _allocator?.Release(sequence);
+        var released = _allocator?.Release(sequence) ?? 0;
+        if (released > 0 && ReclamationGeneration != ulong.MaxValue)
+        {
+            ReclamationGeneration++;
+        }
     }
 
     /// <summary>Rejects native and FIFO ownership changes outside the creating render thread.</summary>
