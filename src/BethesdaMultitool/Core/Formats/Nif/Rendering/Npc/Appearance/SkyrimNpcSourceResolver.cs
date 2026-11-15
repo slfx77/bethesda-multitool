@@ -252,6 +252,7 @@ internal static class SkyrimNpcSourceResolver
                     effectiveFemale ? addon.FemalePriority : addon.MalePriority, modelCount,
                     authoredMesh, companion, skin, effectiveFemale, textureSet, normalizedWeight)
                 {
+                    AuthoredWeight = npc.Weight,
                     AlternateTextures = alternateTextures.AsReadOnly(),
                     WeaponAdjustment = addon.WeaponAdjustment,
                     WeaponAdjustmentIssues = addon.WeaponAdjustmentIssues,

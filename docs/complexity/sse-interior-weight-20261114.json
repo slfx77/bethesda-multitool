@@ -1,0 +1,514 @@
+{
+  "date": "2026-11-14",
+  "status": "ACCEPTED_SCOPED_SOURCE_HEADLESS_AND_WINDOWS_COMPILE_CHECKPOINT; GPU_NATIVE_PIXEL_EXPORT_AND_GENERAL_ACTOR_FIDELITY_NOT_CLAIMED",
+  "scope": "Existing SSE actor workflow: source-authored interior-weight interpolation, exact male dagger/no-shield static-start context, rigid dagger attachment through the existing validated Prn hierarchy, and bounded source-bound seeded inventory capture independent of authored display truncation. Frozen scope is 9 production, 8 test and 1 source-evidence document paths; no broader actor, renderer or export qualification.",
+  "baseHead": "cc687c4e04a060440eb1ea09711cb56725f8fa3c",
+  "inputsReceipt": {
+    "path": "TestOutput/sse-interior-weight-20261114/inputs-r5.json",
+    "sha256": "29522672a74eb303099dec5f986f04c93fd9d0be668a90cd527491c449b2080d"
+  },
+  "inputs": {
+    "src/BethesdaMultitool/Core/Formats/Nif/Rendering/Npc/Appearance/SkyrimNpcSourceResolver.cs": "bbc0b63135056ef56bf9dc2a5b2a402237675f50a330cf75ec05ce8e15a957dd",
+    "src/BethesdaMultitool/Core/Formats/Nif/Rendering/Npc/Assembly/NpcExportSceneBuilder.cs": "9c3e1d88a50e54d127dc3ff268d1875d6ce293b76107effa413d2c3af31b9d74",
+    "src/BethesdaMultitool/Core/Formats/Nif/Rendering/Npc/Assembly/OriginalSkyrimBodyMorph.cs": "eedcc9759244c5747eaef4249f86e82d66fd1eef2eae8f9f196c813582e6ceff",
+    "src/BethesdaMultitool/Core/Formats/Nif/Rendering/NpcAssembly/OriginalSkyrimArmature.cs": "f01ec57b9e83ad8f7d0e29776c7a21d0d80f070509b93b54ee5bb0d5e639145c",
+    "tests/BethesdaMultitool.Tests/Core/Formats/Nif/Rendering/Npc/SkyrimSeActorCompositionTests.cs": "558ffbe8d7bb4127e17c9136b9b0b8cbc877a755b17c13ffc51ace4c019689e3",
+    "tests/BethesdaMultitool.Tests/Core/Formats/Nif/Rendering/Npc/SkyrimSeBodyMorphSceneTests.cs": "4c98b5ab5eec9c618527ca03c50389b495c25bb1e2cdc51f2c97a71f778b3e47",
+    "tests/BethesdaMultitool.Tests/Core/Modeling/Nif/NifK5SkyrimSeFixtures.cs": "57aaf4e038ff0ac534c1e710502d455b03073d418030be6026e4bdbe0de869b1",
+    "src/BethesdaMultitool/Core/Formats/Nif/Rendering/Npc/Assembly/SkyrimSeBodyMorph.cs": "5136b80d8985aded2c75a794f11de33b4761fab9e396c9a2e032563e1f1a3102",
+    "tests/BethesdaMultitool.Tests/Core/Formats/Nif/Rendering/Npc/SkyrimSeBodyMorphTests.cs": "263eb6926173948653d147ebb012d909528fdacfa69cd493c6858cdc3ef4f393",
+    "src/BethesdaMultitool/Core/Formats/Havok/OriginalSkyrimInitialPosePreparation.cs": "1279dcb37d7ed2da2dfb986f579a6de0b4e3b367e0f96587310bc367a4fb849e",
+    "src/BethesdaMultitool/Core/Formats/Havok/SkyrimSeInitialPoseQualification.cs": "1a217209a1f14f307aebb8bee51c3be5e5cc2d243bcaac3d79d3ed1571ede5f3",
+    "tests/BethesdaMultitool.Tests/Core/Formats/Havok/SkyrimSeInitialPoseQualificationTests.cs": "aadde46810d7ebb3e1a17868be3ab8ffa3aab052cb571b2fdf36605693ca3348",
+    "tests/BethesdaMultitool.Tests/Core/Formats/Havok/SkyrimSeInitialPoseRetailTests.cs": "9021b795c6aef53daa0dcee61a735af8e9c08bc08d4ac06c9884879ec43e29d0",
+    "tests/BethesdaMultitool.Tests/Core/Formats/Nif/Rendering/Npc/SkyrimSeActorSourceRetailTests.cs": "98bbada7faa627f0783f4e0e42388b110299bf89d58aeb667a70a5829f44f1f4",
+    "docs/formats/skyrim-tesv-shader-semantics-20261012.md": "9310a63d2bc8b565e7da57f4557d73ba53f79f2ce9eaa045707873c0a836b6e7",
+    "src/BethesdaMultitool/Core/Formats/Nif/Rendering/Npc/Assembly/OriginalSkyrimWeaponAttachment.cs": "401b36e085a7c72bf4059f54e43c3f04325f229d340864391c7a17f2ca3ac2af",
+    "src/BethesdaMultitool/Core/Actors/ActorInspector.SkyrimInventory.cs": "16912c88ed6c90eb91cdf82ea623e4a34e7c235a38c134903a319fdc1579f9b4",
+    "tests/BethesdaMultitool.Tests/Core/Actors/SkyrimInventoryCaptureTests.cs": "b4ea548cfefa3be201dabb493f1d371e5dc2711976ba33d9cad0a4ee3c85ccf2"
+  },
+  "baseInputs": {
+    "src/BethesdaMultitool/Core/Formats/Nif/Rendering/Npc/Appearance/SkyrimNpcSourceResolver.cs": "f667dc8344d8be1c5d831fcee6b223f9afcef9da6d024170920f1eeea9e26b8e",
+    "src/BethesdaMultitool/Core/Formats/Nif/Rendering/Npc/Assembly/NpcExportSceneBuilder.cs": "2976451f08399c401dfcaf48b8e7887e9857430eb9b5cb239cf8bc86cdbacfe8",
+    "src/BethesdaMultitool/Core/Formats/Nif/Rendering/Npc/Assembly/OriginalSkyrimBodyMorph.cs": "7905d8896185a810290409e407f62cbd8ece3a925cbdb6a70aabdca48c481e2e",
+    "src/BethesdaMultitool/Core/Formats/Nif/Rendering/NpcAssembly/OriginalSkyrimArmature.cs": "e22c7a411c2045dfd39c7466b06229e7be60f1a0c7bf1a300ca03359528d73d0",
+    "tests/BethesdaMultitool.Tests/Core/Formats/Nif/Rendering/Npc/SkyrimSeActorCompositionTests.cs": "82718c783919d16f03e75d0a5e9ef79588a2061cb4eac697e392487c0d648f8e",
+    "tests/BethesdaMultitool.Tests/Core/Formats/Nif/Rendering/Npc/SkyrimSeBodyMorphSceneTests.cs": null,
+    "tests/BethesdaMultitool.Tests/Core/Modeling/Nif/NifK5SkyrimSeFixtures.cs": "9ebd0caad9e4f193d427bc04dba8c43d8fa94a3512fa9db4cdd10de3a03d9b9c",
+    "src/BethesdaMultitool/Core/Formats/Nif/Rendering/Npc/Assembly/SkyrimSeBodyMorph.cs": null,
+    "tests/BethesdaMultitool.Tests/Core/Formats/Nif/Rendering/Npc/SkyrimSeBodyMorphTests.cs": null,
+    "src/BethesdaMultitool/Core/Formats/Havok/OriginalSkyrimInitialPosePreparation.cs": "6365c96b4c74c121b917be7c7d47642893cd145c9cd5a07c78d4722281cf91d2",
+    "src/BethesdaMultitool/Core/Formats/Havok/SkyrimSeInitialPoseQualification.cs": "3f1e30ca65b5c466d3760c86f07a65c40828f2718e9d4082a84db55478bc9cf5",
+    "tests/BethesdaMultitool.Tests/Core/Formats/Havok/SkyrimSeInitialPoseQualificationTests.cs": "1bb4899db0f552e6eecf20834bce2f69cfc735acf9ada356584c2f3e5109eef0",
+    "tests/BethesdaMultitool.Tests/Core/Formats/Havok/SkyrimSeInitialPoseRetailTests.cs": "435855bcb9dc411e8ac358a8da048f336084c03b665ad0113db1209edc41dce1",
+    "tests/BethesdaMultitool.Tests/Core/Formats/Nif/Rendering/Npc/SkyrimSeActorSourceRetailTests.cs": "6ee6aabce81993f12fc1a5c9e401d5c9aae5e5f000b996b17458481531e95cb6",
+    "docs/formats/skyrim-tesv-shader-semantics-20261012.md": "987263d50369bea0a540f54898b7a865537f3097e609b1b381d31ab00e978d8c",
+    "src/BethesdaMultitool/Core/Formats/Nif/Rendering/Npc/Assembly/OriginalSkyrimWeaponAttachment.cs": "7eadc1d9318c4de15d7c9388d63d4a469225d58e3db97bdfc08d9e6c3458b7d8",
+    "src/BethesdaMultitool/Core/Actors/ActorInspector.SkyrimInventory.cs": "c689f1ca4b4100178ba5fe8ad19396a60e046bed76fc3941b72fa12b860d856b",
+    "tests/BethesdaMultitool.Tests/Core/Actors/SkyrimInventoryCaptureTests.cs": null
+  },
+  "callableReview": [
+    {
+      "paths": [
+        "src/BethesdaMultitool/Core/Formats/Nif/Rendering/Npc/Appearance/SkyrimNpcSourceResolver.cs",
+        "src/BethesdaMultitool/Core/Formats/Nif/Rendering/NpcAssembly/OriginalSkyrimArmature.cs"
+      ],
+      "members": [
+        "SkyrimNpcSourceResolver.ResolveArmor",
+        "OriginalSkyrimArmature.AuthoredWeight"
+      ],
+      "finding": "Retain the selected NPC raw float in existing detached ARMA metadata; the prior normalized value remains available for original Skyrim. Missing original weight cannot be reconstructed by multiplying an already rounded normalized value.",
+      "cost": "O(1) added work/storage per selected armature; one nullable scalar. No source copying, archive lease or persistence."
+    },
+    {
+      "paths": [
+        "src/BethesdaMultitool/Core/Formats/Nif/Rendering/Npc/Assembly/NpcExportSceneBuilder.cs"
+      ],
+      "members": [
+        "AddOriginalSkyrimSkinnedNif"
+      ],
+      "finding": "Exact source profile decides SSE raw-weight versus original-Skyrim normalized-weight arithmetic. SSE interior weights require the original scalar and prepared authored companion. Endpoint selection, required source checks and failure propagation stay in the existing actor route.",
+      "cost": "O(1) routing per source before existing source load/extraction plus the selected morph below. No new cache or resource owner; no partial actor return on failure."
+    },
+    {
+      "paths": [
+        "src/BethesdaMultitool/Core/Formats/Nif/Rendering/Npc/Assembly/OriginalSkyrimBodyMorph.cs"
+      ],
+      "members": [
+        "PairShapes",
+        "ReadRoot"
+      ],
+      "finding": "Expose the existing raw child-ordinal walk with explicit expected BS version; original caller defaults83, SSE caller requires100. Retain exact little-endian20.2.0.7/User12, single-root, block-extent, child-reference and cycle/alias checks. Common child prefix and null ordinals retain original relationships; no shape-name matching.",
+      "cost": "O(B+H) time and O(H) temporary storage for B source blocks and H visited hierarchy/child entries; existing stack, visited sets, child lists and shape-pair dictionary. No byte mutation."
+    },
+    {
+      "paths": [
+        "src/BethesdaMultitool/Core/Formats/Nif/Rendering/Npc/Assembly/SkyrimSeBodyMorph.cs"
+      ],
+      "members": [
+        "Apply",
+        "ReadPartitionSource"
+      ],
+      "finding": "Strictly validate both complete layouts, paired static BSTriShape/NiSkinPartition associations, source vertex counts, equal partition counts/descriptors/strides and corresponding map domains. Prepare all drawable pairs before output construction. Clone primary geometry; retain source transforms/topology/other streams and borrowed skin associations. Unpaired primary parts remain primary copies. Clear bind-position cache for morphed pairs.",
+      "cost": "Linear in decoded source fields, hierarchy entries, all retained maps and cloned geometry. Strict decoder results, prepared map copies, pair lookup and full returned geometry are retained during construction; blending adds one temporary primary-position array per processed part. This is additional decoding/copy work, not a performance-neutral claim."
+    },
+    {
+      "paths": [
+        "src/BethesdaMultitool/Core/Formats/Nif/Rendering/Npc/Assembly/SkyrimSeBodyMorph.cs"
+      ],
+      "members": [
+        "BlendPositions",
+        "ValidatePositions",
+        "Multiply"
+      ],
+      "finding": "Apply rawWeight*0.01f with an explicit float32 product boundary, then primaryFactor=1-normalized. The kernel independently computes 1-primaryFactor and performs separate rounded products plus addition. It reads immutable endpoints for every ordered write, so repeated destinations use the last source pair without recurrence. At most 32 common partitions are reached. Within the admitted static pairs, underflowed normalized zero copies position bits without arithmetic; complete companion/layout/map validation still applies and bind-position storage is invalidated. Positive normalization with primaryFactor1 still executes arithmetic. Nonfinite inputs/results and malformed reached maps refuse before publication.",
+      "cost": "O(P+C+M) time for endpoint components P/C and reached primary map entries M, O(P) owned position output; constant scalar work per XYZ lane with two no-inline products. No GPU/native resources or persistence."
+    },
+    {
+      "paths": [
+        "src/BethesdaMultitool/Core/Formats/Havok/OriginalSkyrimInitialPosePreparation.cs",
+        "src/BethesdaMultitool/Core/Formats/Havok/SkyrimSeInitialPoseQualification.cs"
+      ],
+      "members": [
+        "OriginalSkyrimInitialPosePreparation constructor",
+        "SkyrimSeInitialPoseQualification.RequireSource"
+      ],
+      "finding": "Add only exact male project context right2/left0 beside prior sword/shield1/10. Exact16 path/SHA allowlist unchanged. New original branch selects MT_H2H_State0 directly into prequalified male MT_BehaviorBFR; shield overlay is absent. Private x64, other contexts, changed sources, unsupported active nodes and timed playback remain refused. Source error/scope prose updated.",
+      "cost": "Bounded path comparison before existing source SHA checks. Existing32 acquired-source and512 generator-visit limits unchanged; owned pose remains99 bones for admitted originals. No additional archive owner, timer or continuation state."
+    },
+    {
+      "paths": [
+        "src/BethesdaMultitool/Core/Formats/Nif/Rendering/Npc/Assembly/OriginalSkyrimWeaponAttachment.cs"
+      ],
+      "members": [
+        "Add(GlbScene, NpcWeaponCompositionPlan, MeshArchiveSet, IReadOnlyDictionary<string,int>, SkyrimActorSourceProfile)"
+      ],
+      "finding": "Expand only the SSE subtype gate from rigid one-hand sword to rigid one-hand sword or dagger. Original source has the matching WeaponDagger Prn, no skin and one Scb, and the male rig has a unique WeaponDagger mount. Existing exact-profile, required-source, Prn, rigid geometry, transform flag, single-scabbard and complete hierarchy checks remain unchanged. Other SSE subtypes and unsupported structures remain refused; original Skyrim policy is unchanged.",
+      "cost": "O(1) additional subtype comparison with no new allocation or owner. Existing acquisition, validation and hierarchy construction remain linear in the selected source, with existing owned scene nodes/geometry. No persistence or native work is introduced."
+    },
+    {
+      "paths": [
+        "tests/BethesdaMultitool.Tests/Core/Formats/Nif/Rendering/Npc/SkyrimSeBodyMorphTests.cs",
+        "tests/BethesdaMultitool.Tests/Core/Formats/Nif/Rendering/Npc/SkyrimSeBodyMorphSceneTests.cs",
+        "tests/BethesdaMultitool.Tests/Core/Modeling/Nif/NifK5SkyrimSeFixtures.cs"
+      ],
+      "members": [
+        "SkyrimSeBodyMorphTests:13 explicit-kernel controls/31 cases",
+        "PartitionBackedSceneRetainsPrimaryStreamsAndDoesNotRecurAtSharedVertices",
+        "AuthoredWeightUsesOriginalSseMultiplyBeforeComplement",
+        "TinyAuthoredWeightsDistinguishZeroNormalizationFromUnitCoefficient",
+        "DifferentEndpointLayoutsFailWithoutChangingBorrowedGeometry",
+        "DynamicEndpointFailsWithoutChangingBorrowedGeometry",
+        "Position",
+        "NifK5SkyrimSeFixtures.SkinnedScene",
+        "NifK5SkyrimSeFixtures.SkinPartition"
+      ],
+      "finding": "Literal arithmetic, 32-bit selection, repeated maps, malformed late maps, finite/range, ownership and float-rounding controls. Scene fixtures supply independent little-endian XYZ bytes and check preserved non-position streams; 9% pins SSE result0x3FE8F5C3 against LE0x3FE8F5C2. Two tiny-weight cases distinguish rounded-zero normalization from positive normalization whose primary coefficient rounds to one, retaining signed-zero checks and source ownership. A distinct companion layout and dynamic paired endpoint stay refused. Scene class has 6 cases; kernel class remains 31 cases.",
+      "cost": "Small deterministic synthetic arrays; no external files, native resources, new harness or source-text behavior mirrors."
+    },
+    {
+      "paths": [
+        "tests/BethesdaMultitool.Tests/Core/Formats/Nif/Rendering/Npc/SkyrimSeActorCompositionTests.cs",
+        "tests/BethesdaMultitool.Tests/Core/Formats/Havok/SkyrimSeInitialPoseQualificationTests.cs",
+        "tests/BethesdaMultitool.Tests/Core/Formats/Havok/SkyrimSeInitialPoseRetailTests.cs",
+        "tests/BethesdaMultitool.Tests/Core/Formats/Nif/Rendering/Npc/SkyrimSeActorSourceRetailTests.cs"
+      ],
+      "members": [
+        "RequiredSourceFailureCannotReturnAPartialActor",
+        "Part",
+        "Appearance",
+        "UnqualifiedX64ProjectFailsBeforeAnyReferencedSourceRead",
+        "UnqualifiedProject",
+        "OriginalMaleDaggerWithoutShieldProducesAnOwnedStaticPose",
+        "OriginalFemaleDaggerContextRemainsUnsupported",
+        "OriginalSseAddvarPreparesInteriorWeightActorWithDaggerAndAuthoredInitialPose"
+      ],
+      "finding": "Retain missing raw-weight failure control. Add 2 synthetic unqualified-context cases and 4 opt-in original HKX cases. One new Addvar full-actor case binds exact installed master/NPC/weight/outfit/dagger and 5 interior pairs, then requires complete finite geometry, owned static pose and non-rest bound locals. It independently reloads the exact original dagger/skeleton with short-lived archive ownership, pins their SHA and archive selection, reads Prn=WeaponDagger and verifies actual rig mount/local plus retained weapon shape identities, local transforms and WeaponDagger ancestry. Scb retains the existing direct-mount reparenting assertion. Existing Lydia/sword-shield cases are preserved. Root supplied the required Nif.Rendering namespace for NifBlockParsers before corrective compilation.",
+      "cost": "Original tests remain BucketB opt-in and SequentialIntegrationGroup. Shared RealAssetEsmCache result is borrowed; the additional mesh archive set is disposed before actor service creation, and actor service remains using-scoped. The original witness adds two archive member reads/hashes and source extraction; full CPU geometry/pose assembly remains bounded by selected originals, without GPU/image capture."
+    },
+    {
+      "paths": [
+        "src/BethesdaMultitool/Core/Actors/ActorInspector.SkyrimInventory.cs"
+      ],
+      "members": [
+        "ReadSkyrimInventory",
+        "SkyrimInventoryReader.Read",
+        "SkyrimInventoryReader.ReadAuthoredFallback",
+        "SkyrimInventoryReader.Preview",
+        "SkyrimInventoryReader.Capture",
+        "SkyrimInventoryReader.List"
+      ],
+      "finding": "Seeded inspection captures original root declarations and reachable list snapshots without allocating the capped authored candidate-row tree. Active ancestors are checked before the greatest-completed-depth memo; deeper reuse is rechecked, and truncated traversals are not memoized. Namespace-failed list sources remain explicit unsupported-list entries. Existing declaration order, counts, ownership, source mapping, global values, malformed-list notices and generator/RNG semantics are retained. Failed previews use a fresh authored reader with only the remaining capture budget and retain the original preview refusal. Original empty lists may omit LLCT only when no LLCT or LVLO field exists; valid chance/flags plus all other source checks remain required. Bad counts, malformed entries, missing global/namespace, flags and ownership issues are not converted to valid empty output.",
+      "cost": "One snapshot decode per reachable list; repeated graph traversal is memoized by greatest checked depth, bounded by depth16 and the existing65536 capture-work limit. Additional owned dictionaries store completed depths and explicit refusals, bounded by captured lists. Generation keeps its own existing2048 row,65536 work and depth16 limits. Authored fallback spends the remaining capture allowance, so no capture-budget increase. Empty-list classification adds one linear scan of the already bounded fields. Sources stay borrowed; no RNG draws, background work or disposables are added."
+    },
+    {
+      "paths": [
+        "tests/BethesdaMultitool.Tests/Core/Actors/SkyrimInventoryCaptureTests.cs"
+      ],
+      "members": [
+        "SeededSelectionBeyondDisplayCapRetainsSourceOrderAndRepeatability",
+        "MalformedUnselectedListStillMarksGenerationIncomplete",
+        "FailedListCaptureNeverPublishesConcreteFallback",
+        "ActiveCycleIsNotHiddenByCompletedSourceMemo",
+        "DeeperRepeatedSourceRetainsDepthRefusal",
+        "CaptureWorkExhaustionCannotPublishPartialGraphAsComplete",
+        "PartialSourceRetainsAuthoredFallbackAndPreviewRefusal",
+        "CaptureCancellationLeavesTheNextRequestIntact",
+        "AuthoredEmptyListWithoutCountRemainsACompleteEmptySelection",
+        "InvalidEmptyOrUncountedListStillRefusesGeneration",
+        "Preview",
+        "Collection",
+        "Item",
+        "Npc",
+        "Record",
+        "List",
+        "Cnto",
+        "Lvlo",
+        "U32"
+      ],
+      "finding": "Twenty actual-schema cases retain the2048 authored display cap while selecting a valid branch beyond it, exact ordered outfit and repeatable inventory. Controls cover malformed unselected sources, selected missing/schema/namespace failures, cycles, deeper shared paths, capture-work exhaustion, partial-source fallback and cancellation. Original-style absent/explicit-zero empty lists are valid; eight malformed/global/flags/ownership variants remain incomplete. Helpers use literal little-endian framing and the existing production schema/inspector, with no source-contract assertions or fabricated generation.",
+      "cost": "Bounded synthetic source trees and owned byte arrays. The work-cap discriminator uses160 lists of255 entries to exceed the unchanged capture budget; no original archive, GPU, new harness or persisted fixture is needed. Linked cancellation is using-scoped."
+    }
+  ],
+  "contracts": {
+    "ownership": "Original bytes/endpoint geometry and source skin associations remain borrowed and unmodified. New mutable output geometry/maps are owned by the result; skin metadata sharing follows the established body-morph contract. No new disposable resources/background work. Inventory source records/decoded fields remain borrowed; per-request snapshots, row lists, depth/refusal maps and generated arrays are owned, with no new disposal lifecycle.",
+    "errors": "Missing/inconsistent sources, malformed reached maps, nonfinite arithmetic and unsupported paired geometry fail without returning a partial morph/actor. The formerly blocking SSE sword-only attachment gate now admits a rigid dagger only through all unchanged source/hierarchy validators; other unqualified subtypes and structures remain refused. Source-bound inventory capture no longer treats display-row truncation as a generator failure. True capture-work/depth, namespace and malformed-source failures remain explicit; original empty-list framing is distinguished from a missing count on any entry-bearing list.",
+    "cancellation": "Existing source acquisition, actor preparation and Havok traversal cancellation is unchanged. The new synchronous morph API adds no token or asynchronous work; its array/decoder loops are finite source-bound work, not newly interruptible loops. Seeded graph capture retains existing source mapping and per-record cancellation checks; no background capture or random work is introduced. Refused preview fallback uses the remaining shared capture budget.",
+    "persistence": "No cache key, persisted payload, settings or source provenance substitution changes."
+  },
+  "sourceBasis": {
+    "nativeExecutable": {
+      "path": "E:\\SteamLibrary\\steamapps\\common\\Skyrim Special Edition\\SkyrimSE.exe",
+      "sha256": "846efccf0c1374d71f892907f46549560f2fcb0a75cb87a3eed438baa0f1402f"
+    },
+    "nativeEvidence": [
+      "TestOutput/sse-interior-weight-20261114/noanalysis-prepared-r3/windows.json",
+      "TestOutput/sse-interior-weight-20261114/noanalysis-prepared-r5/ghidra.stdout.log",
+      "docs/formats/skyrim-tesv-shader-semantics-20261012.md section11"
+    ],
+    "nativeAddresses": "14021961A raw weight MULSS with0.01f at141B5BDD0;14021993B..14021994F complement/call;140FEA110 clone;140FEADA0..140FEAEA4 child-ordinal pairing;140FEA5D0..140FEA94D partition kernel and separate source/scratch buffers.",
+    "actorInputs": [
+      "TestOutput/sse-interior-weight-20261114/pose-staged/addvar-context-witness.json",
+      "TestOutput/sse-interior-weight-20261114/pose-staged/root-field-witness.json",
+      "TestOutput/sse-interior-weight-20261114/source-inspection/endpoint-members.json",
+      "TestOutput/sse-interior-weight-20261114/weapon-staged/source-receipt.json"
+    ],
+    "assumptions": "The admitted HKX operation remains a static generator-pose evaluation with explicit modifier/timing exclusions. Addvar .375 weapon adjustment is derived from exact records and current resolver:75/100*.5 plus three zero occupied-slot contributions; independent SSE runtime multiplier equivalence is not claimed.",
+    "weaponSourceWitness": {
+      "receiptSha256": "f5f8f44292370fe3e64d7ee129d3825b7c3ba511c00de6f317bdc6d8379a1329",
+      "dagger": {
+        "archive": "Skyrim - Meshes1.bsa",
+        "member": "meshes/weapons/iron/irondagger.nif",
+        "sha256": "b8ff33680455b920ba9d671059759a458f56b7ec1d2a125c6cae1feb1d5e68ba",
+        "prn": "WeaponDagger",
+        "nativeDumpShapes": 4,
+        "skins": 0,
+        "scabbards": 1
+      },
+      "skeleton": {
+        "archive": "Skyrim - Meshes0.bsa",
+        "member": "meshes/actors/character/character assets/skeleton.nif",
+        "sha256": "139827f3ff6d60377314f761ea1d1ab675d5d25f8619d1ed7d2e06633c007928",
+        "uniqueMount": "WeaponDagger",
+        "nativeDumpNodeIndex": 13,
+        "nativeDumpParentIndex": 4,
+        "parentName": "NPC Pelvis [Pelv]"
+      },
+      "interpretation": "Supports source-authored rigid mount/transform reuse. The ordinary extractor retains original APP_CULLED blood visibility; native dump shape count does not require all four shapes to be drawn. Independent native SSE scabbard update/pixel equivalence is not established."
+    },
+    "inventoryEvidence": {
+      "failedInspection": {
+        "path": "TestOutput/sse-interior-weight-20261114/source-inspection/addvar-actor-details-r2.json",
+        "sha256": "32a603e6e5d9d19b37921e344bd9ce923a9bc94bd33a80de47911017facd27a3",
+        "formId": "00013255",
+        "inventoryNotice": "SkyrimPreviewIncomplete",
+        "authoredRows": 2048,
+        "candidateRows": 2045,
+        "interpretation": "Authored all-candidate traversal reached its presentation cap before the generator ran; no constructor injection was missing."
+      },
+      "emptyLists": {
+        "source": "E:/SteamLibrary/steamapps/common/Skyrim Special Edition/Data/Skyrim.esm",
+        "sha256": "e198c3b85e5e48e0c92a6580d8f66e644256b68d812ee32b61735cf9b753df73",
+        "records": [
+          {
+            "id": "00100E6C",
+            "name": "LItemEnchRingEnchanting",
+            "offset": "00C08DCB",
+            "payloadBytes": 62
+          },
+          {
+            "id": "00100E67",
+            "name": "LItemEnchRingAlchemy",
+            "offset": "00C09652",
+            "payloadBytes": 59
+          }
+        ],
+        "framing": "Each original payload contains only EDID, OBND, LVLD[00], LVLF[03]; no LLCT or LVLO.",
+        "receipts": [
+          {
+            "path": "TestOutput/sse-interior-weight-20261114/source-inspection/LVLI-00100E6C.txt",
+            "sha256": "14c2cc6aee199daf9b81f0cba476e520a3f334fd371c9cbe1b9483e90b2ae06f"
+          },
+          {
+            "path": "TestOutput/sse-interior-weight-20261114/source-inspection/LVLI-00100E67.txt",
+            "sha256": "add74eba9e7280193c56aae385ec15912c1fc02bfb3cb0d9de00771bb7f8ab18"
+          }
+        ]
+      },
+      "policyLimit": "This is BMT labelled seeded inventory/default-outfit policy, not Skyrim RNG or runtime-equipment equivalence. Existing global completeness notices remain conservative; only proven valid empty-list framing is corrected."
+    }
+  },
+  "limits": [
+    "Accepted scoped source/headless CPU checkpoint with recorded portable compilation, affected focused tests and Windows Fast main/profiler compilation. Prior Lydia native/cache evidence remains a separately dated scoped result and is not reclassified; this is not overall actor or platform acceptance.",
+    "SSE morph admission is paired ordinary static BSTriShape with complete retained partition associations and matching layouts. Dynamic geometry and other source variants remain outside it.",
+    "Exact static pose contexts only: existing sword/shield1/10 plus male dagger/no-shield2/0. Female dagger, broader SSE actors, external modifiers, gameplay events and timed continuation are not established.",
+    "Exact original dagger Prn/rigid-structure, single Scb and male NIF mount are retained, and the bounded SSE dagger guard passed the original Addvar headless full-actor test. Existing source-authored rigid attachment policy is reused; independent native SSE scabbard behavior and pixel equivalence remain unverified.",
+    "No new GPU, screenshot, native-game image equality, general actor fidelity, export fidelity or platform-wide acceptance claim.",
+    "Original Addvar headless full-actor acceptance passed in the R5 focused run, including complete finite geometry, selected outfit/dagger source hierarchy and owned static99-bone pose. The earlier R2 Generation=null failure remains historical; no new native/cold-image or general actor/runtime-fidelity result is claimed."
+  ],
+  "validation": {
+    "sourceReview": "COMPLETE for the frozen18-path source slice; all canonical owned and preserved hashes match inputs-r5.json. Independent capture review passed at306828cd/aa34ac37 before XML-only additions; root reviewed the original-empty-list delta against exact retained original bytes. R5 contains the explicit RawSubrecord test constructor and standalone cancellation-test source initializer with conventional multiline if; production and17 other owned paths are unchanged from R3. Source review is not executable acceptance.",
+    "portableBuild": "PASSED composite compile checkpoint using unchanged R3 production outputs plus passing R5 test-only Full (BuildProjectReferences=false). R3 graph failed only at test CS8752; R4 was intentionally cancelled; both remain recorded. R5 compiled successfully with no new owned diagnostics. Affected focused CPU tests and Windows Fast main/profiler compilation passed.",
+    "windowsBuild": "PASSED Windows Fast main/profiler in572.5898205s:3 graph warnings,0 errors;2 unique inherited WIN2D0001 project sites. No GUI/native draw or pixel qualification.",
+    "focusedSyntheticTests": "PASSED98 synthetic cases in the117-case R5 affected run, including all20 new inventory-capture cases;19 original HKX/actor cases also passed. Directory focused-tests-r3 consumes frozen R5 outputs.",
+    "originalHkxTests": "PASSED17/17 SkyrimSeInitialPoseRetailTests in the R5 affected run; exact static source/context scope unchanged.",
+    "originalAddvarFullActorTest": "PASSED OriginalSseAddvarPreparesInteriorWeightActorWithDaggerAndAuthoredInitialPose in53.8810780s using frozen R5 outputs; headless CPU assembly, not GPU/image/runtime equivalence.",
+    "newGpuOrImageQualification": "NOT RUN / NOT CLAIMED",
+    "defaultSuite": "NOT RUN for this affected batch; focused qualification used. Comprehensive integrated/final suite remains a release obligation.",
+    "firstPortableAttempt": {
+      "status": "CANCELLED_BY_ROOT",
+      "elapsedSeconds": 166.84,
+      "receipt": "TestOutput/sse-interior-weight-20261114/portable-full/cancellation.json",
+      "reason": "Intentionally stopped after source review identified the missing SSE dagger attachment guard; not a compiler defect or completed qualification."
+    },
+    "focusedR2": {
+      "total": 122,
+      "passed": 121,
+      "failed": 1,
+      "skipped": 0,
+      "seconds": 82.6884557,
+      "receipt": "TestOutput/sse-interior-weight-20261114/focused-tests/tests.trx",
+      "failure": "OriginalSseAddvarPreparesInteriorWeightActorWithDaggerAndAuthoredInitialPose: Generation null before assembly. actor-details with explicit0x00013255 confirms SkyrimPreviewIncomplete;2048 display rows and3Truncated markers. Capturing all authored candidates blocked seeded generation."
+    },
+    "introducedDiagnostics": [
+      "NpcExportSceneBuilder.cs:160 IDE0055 from R2: corrected, absent in final R3 log.",
+      "SkyrimSeActorSourceRetailTests.cs:240 CS8604 from R2: corrected, absent in final R3 log.",
+      "SkyrimSeInitialPoseRetailTests.cs:234 xUnit2012 from R2: corrected, absent in final R3 log.",
+      "SkyrimInventoryCaptureTests.cs:98:35 CS8752 in R3: explicit RawSubrecord type included in R5; R5 test-only Full passed with zero errors.",
+      "SkyrimInventoryCaptureTests.cs IDE0055 at223:58,224:10,225:55,226:14,227:81,228:30,229:14 in R3: standalone source initializer and conventional multiline if included in R5; all seven sites absent from completed R5 log."
+    ],
+    "r2PortableBuild": {
+      "receipt": "TestOutput/sse-interior-weight-20261114/portable-full-r2/result.json",
+      "ExitCode": 0,
+      "Finished": "2026-11-14T22:24:19.8538607-06:00",
+      "Seconds": 1660.7318071
+    },
+    "r2FocusedTests": {
+      "receipt": "TestOutput/sse-interior-weight-20261114/focused-tests/result.json",
+      "trx": "TestOutput/sse-interior-weight-20261114/focused-tests/tests.trx",
+      "Finished": "2026-11-14T22:26:18.9020900-06:00",
+      "ExitCode": 2,
+      "Seconds": 82.6884557,
+      "total": 122,
+      "passed": 121,
+      "failed": 1,
+      "skipped": 0,
+      "failure": "OriginalSseAddvarPreparesInteriorWeightActorWithDaggerAndAuthoredInitialPose: Generation=null, line202, before assembly. Existing authored expansion hit2048; corrected original CLI inspection retained SkyrimPreviewIncomplete."
+    },
+    "r3PortableBuild": {
+      "receipt": "TestOutput/sse-interior-weight-20261114/portable-full-r3/result.json",
+      "Seconds": 1680.9499019,
+      "ExitCode": 1,
+      "Finished": "2026-11-14T23:18:29.2881600-06:00",
+      "warnings": 15137,
+      "errors": 1,
+      "failure": "CS8752 SkyrimInventoryCaptureTests.cs98:35: RawSubrecord[] cannot be the target type of new() in the params argument. Production completed; no R3 test execution."
+    },
+    "r3OwnedDiagnosticComparison": {
+      "baseline": "TestOutput/sse-interior-weight-20261114/portable-full-r2/build-msbuild.log",
+      "current": "TestOutput/sse-interior-weight-20261114/portable-full-r3/build-msbuild.log",
+      "uniqueOwnedWarnings": 67,
+      "uniqueOwnedErrors": 1,
+      "inheritedWarnings": 60,
+      "newWarnings": 7,
+      "inheritedProductionWarnings": 59,
+      "inheritedTestWarnings": 1,
+      "newWarningCode": "IDE0055",
+      "newErrorCode": "CS8752",
+      "inheritedTestSite": "NifK5SkyrimSeFixtures.cs361:101 CA1861; exact R2 site unchanged.",
+      "comparison": "Matched code/message and source anchors, not line-number differences. Production59 inherited warnings include Read CA1859 at65, previously57, with unchanged return-type issue. R2 owned63 warnings minus3 corrected sites plus7 new test formatting sites gives R3 owned67.",
+      "infrastructureDiagnosticEmissions": {
+        "MSB3026": 0,
+        "AD0001": 0,
+        "AD0002": 0
+      }
+    },
+    "r4TestOnlyBuild": {
+      "status": "CANCELLED_BY_ROOT",
+      "runner": "TestOutput/sse-interior-weight-20261114/build-test-only-full-r4.ps1",
+      "expectedReceipt": "TestOutput/sse-interior-weight-20261114/test-only-full-r4/result.json",
+      "project": "tests/BethesdaMultitool.Tests/BethesdaMultitool.Tests.csproj",
+      "framework": "net10.0",
+      "analyzerProfile": "Full",
+      "BuildProjectReferences": false,
+      "change": "Explicit RawSubrecord type at one test params argument; production unchanged from R3.",
+      "testSourceSha256": "9184e09b24f74dd6e6c89d694cde99bcab3c14ce89f952c5a994767dca74d9aa",
+      "receipt": "TestOutput/sse-interior-weight-20261114/test-only-full-r4/result.json",
+      "cancellationReceipt": "TestOutput/sse-interior-weight-20261114/test-only-full-r4/cancellation.json",
+      "result": {
+        "ExitCode": 1,
+        "Finished": "2026-11-14T23:20:57.0544122-06:00",
+        "Seconds": 98.4750519
+      },
+      "reason": "Root cancelled after final R3 diagnostic review found seven new formatting sites; combine with known syntax correction. Not an independent compiler defect."
+    },
+    "r5TestOnlyBuild": {
+      "status": "PASSED",
+      "runner": "TestOutput/sse-interior-weight-20261114/build-test-only-full-r5.ps1",
+      "project": "tests/BethesdaMultitool.Tests/BethesdaMultitool.Tests.csproj",
+      "framework": "net10.0",
+      "analyzerProfile": "Full",
+      "BuildProjectReferences": false,
+      "change": "Explicit RawSubrecord type and cancellation-test source initializer formatting; test behavior and production unchanged.",
+      "testSourceSha256": "b4ea548cfefa3be201dabb493f1d371e5dc2711976ba33d9cad0a4ee3c85ccf2",
+      "receipt": "TestOutput/sse-interior-weight-20261114/test-only-full-r5/result.json",
+      "result": {
+        "Seconds": 475.216025,
+        "ExitCode": 0,
+        "Finished": "2026-11-14T23:29:13.9390474-06:00"
+      },
+      "warnings": 8318,
+      "errors": 0,
+      "ownedDiagnostics": {
+        "warnings": 1,
+        "errors": 0,
+        "newWarnings": 0,
+        "inheritedSite": "NifK5SkyrimSeFixtures.cs361:101 CA1861; exact R2/R3 site unchanged.",
+        "infrastructureDiagnosticEmissions": {
+          "MSB3026": 0,
+          "AD0001": 0,
+          "AD0002": 0
+        }
+      },
+      "productionReuse": "Production and17 other owned paths unchanged; all18 owned+6 preserved canonical hashes match frozen inputs-r5.json.",
+      "rootReportedCopyVerification": "Root verified four DLL/PDB copy groups: production main obj/bin/test bin, and test obj/bin. No runtime or actor acceptance is implied."
+    },
+    "r5FocusedTests": {
+      "receipt": "TestOutput/sse-interior-weight-20261114/focused-tests-r3/result.json",
+      "trx": "TestOutput/sse-interior-weight-20261114/focused-tests-r3/tests.trx",
+      "consumedInputs": "TestOutput/sse-interior-weight-20261114/inputs-r5.json",
+      "ExitCode": 0,
+      "Finished": "2026-11-14T23:32:08.6656172-06:00",
+      "Seconds": 109.2053648,
+      "runnerSeconds": 104.072,
+      "total": 117,
+      "passed": 117,
+      "failed": 0,
+      "skipped": 0,
+      "classCounts": {
+        "BethesdaMultitool.Tests.Core.Actors.SkyrimActorInspectorTests": 18,
+        "BethesdaMultitool.Tests.Core.Actors.SkyrimInventoryCaptureTests": 20,
+        "BethesdaMultitool.Tests.Core.Actors.SkyrimInventoryGenerationTests": 25,
+        "BethesdaMultitool.Tests.Core.Actors.SkyrimInventoryInspectionTests": 20,
+        "BethesdaMultitool.Tests.Core.Actors.SkyrimTemplateInheritanceTests": 15,
+        "BethesdaMultitool.Tests.Core.Formats.Havok.SkyrimSeInitialPoseRetailTests": 17,
+        "BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Npc.SkyrimSeActorSourceRetailTests": 2
+      },
+      "newCaptureCases": {
+        "total": 20,
+        "passed": 20,
+        "failed": 0,
+        "skipped": 0
+      },
+      "addvar": {
+        "testName": "BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Npc.SkyrimSeActorSourceRetailTests.OriginalSseAddvarPreparesInteriorWeightActorWithDaggerAndAuthoredInitialPose",
+        "outcome": "Passed",
+        "duration": "00:00:53.8810780",
+        "seconds": 53.881078,
+        "scope": "Exact installed-original headless full-actor geometry/equipment/static-pose assertions; no GPU/native pixel acceptance."
+      }
+    },
+    "compositeFocusedCoverage": {
+      "distinctCases": 220,
+      "passedUsingLatestApplicableResult": 220,
+      "retainedUnaffectedR2PassedCases": 103,
+      "freshlyExecutedR5PassedCases": 117,
+      "r2R5OverlappingCases": 19,
+      "r5CasesNotInR2": 98,
+      "identity": "Distinct full TRX testName including theory arguments, with matching class/method on all19 overlaps; no duplicate display names within either run. Run-specific testId GUIDs are not stable identity.",
+      "retainedR2ClassCounts": {
+        "BethesdaMultitool.Tests.Core.Formats.Havok.SkyrimSeInitialPoseQualificationTests": 8,
+        "BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Npc.OriginalSkyrimBodyMorphTests": 26,
+        "BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Npc.OriginalSkyrimWeaponTests": 18,
+        "BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Npc.SkyrimSeActorCompositionTests": 14,
+        "BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Npc.SkyrimSeBodyMorphSceneTests": 6,
+        "BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Npc.SkyrimSeBodyMorphTests": 31
+      },
+      "limitation": "Composite evidence:103 earlier unaffected R2 passes retained plus117 freshly executed R5 passes. This is not220 fresh tests or a default/full-suite run. Earlier R2 Addvar failure is superseded by its actual R5 pass, not erased."
+    },
+    "windowsFastBuild": {
+      "receipt": "TestOutput/sse-interior-weight-20261114/windows-fast/result.json",
+      "log": "TestOutput/sse-interior-weight-20261114/windows-fast/build-msbuild.log",
+      "ExitCode": 0,
+      "Seconds": 572.5898205,
+      "Finished": "2026-11-14T23:42:07.0524832-06:00",
+      "analyzerProfile": "Fast",
+      "warnings": 3,
+      "errors": 0,
+      "uniqueInheritedWarningSites": 2,
+      "warningCode": "WIN2D0001",
+      "warningProjects": [
+        "shared/Multitool.Shared/src/Slfx77.Multitool.WinUI.Direct3D12/Slfx77.Multitool.WinUI.Direct3D12.csproj",
+        "shared/Multitool.Shared/src/Slfx77.Multitool.WinUI/Slfx77.Multitool.WinUI.csproj"
+      ],
+      "infrastructureDiagnosticEmissions": {
+        "MSB3026": 0,
+        "AD0001": 0,
+        "AD0002": 0
+      },
+      "rootReportedCopyVerification": "Root verified four DLL/PDB copy groups: main obj/bin/profiler bin and profiler obj/bin. All18 owned+6 preserved canonical hashes still match inputs-r5.json.",
+      "scope": "Compilation and output-copy qualification only; application/profiler was not launched for this checkpoint."
+    },
+    "checkpointDisposition": "ACCEPTED for exact frozen18 source/test/evidence paths plus this scoped review: actual source-bound morph/pose/rigid dagger and inventory fixes, original Addvar headless full-actor assembly, composite220 distinct focused cases and affected portable/Windows compilation. This does not close GUI, new GPU/cold-image, native pixel/scabbard equivalence, export fidelity, general actor fidelity or default/full-suite release obligations."
+  }
+}

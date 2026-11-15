@@ -29,6 +29,10 @@ internal sealed record OriginalSkyrimArmature(
     TextureSetRecord? TextureSet,
     float? NormalizedWeight = null)
 {
+    /// <summary>The original actor weight before version-specific float32 normalization; null means unavailable.</summary>
+    /// <remarks>Retained for SSE multiplication by 0.01; original Skyrim continues using NormalizedWeight.</remarks>
+    public float? AuthoredWeight { get; init; }
+
     /// <summary>Resolved per-geometry MO2S/MO3S replacements in stored order; a null value denotes built-in FormID 00000028 hiding.</summary>
     /// <remarks>Detached source values; numeric indices refer to the complete original model hierarchy, before hidden shapes are removed.</remarks>
     public IReadOnlyList<KeyValuePair<AlternateTextureEntry, TextureSetRecord?>> AlternateTextures { get; init; } = [];

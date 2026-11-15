@@ -79,7 +79,7 @@ public sealed class SkyrimSeActorCompositionTests
     [InlineData("head")]
     [InlineData("profile")]
     [InlineData("joint")]
-    [InlineData("weight")]
+    [InlineData("raw-weight")]
     public void RequiredSourceFailureCannotReturnAPartialActor(string failure)
     {
         using var files = new ActorFiles();
@@ -102,7 +102,7 @@ public sealed class SkyrimSeActorCompositionTests
         using var meshes = MeshArchiveSet.Open(AssetSourcePlan.FromPaths([files.Directory]));
         using var textures = new NifTextureResolver();
         var caches = new NpcCompositionCaches();
-        var plan = NpcCompositionPlanner.CreatePlan(Appearance(failure == "weight" ? .5f : null),
+        var plan = NpcCompositionPlanner.CreatePlan(Appearance(failure == "raw-weight" ? .5f : null),
             meshes, textures, caches, new NpcCompositionOptions { IncludeWeapon = false });
         var error = Record.Exception(() => NpcCompositionExportAdapter.BuildNpc(plan, meshes, textures, caches));
         if (failure is "companion" or "head")
@@ -272,7 +272,7 @@ public sealed class SkyrimSeActorCompositionTests
     /// <param name="priority">Authored selected-sex priority.</param>
     /// <param name="texture">Actual selected TXST, if any.</param>
     /// <param name="companion">Required authored endpoint companion.</param>
-    /// <param name="weight">Interior weight for the explicit refusal control.</param>
+    /// <param name="weight">Interior weight whose original authored value is unavailable.</param>
     /// <returns>A detached source item.</returns>
     private static EquippedItem Part(string path, uint slots, byte priority, TextureSetRecord? texture = null,
         string? companion = null, float? weight = null) => new()
@@ -284,7 +284,7 @@ public sealed class SkyrimSeActorCompositionTests
         };
 
     /// <summary>Creates a full actor plan with actual body, clothing and a baked-head/base-head discriminator.</summary>
-    /// <param name="weight">An explicit unsupported interior-weight control, or an exact endpoint.</param>
+    /// <param name="weight">An interior value without its original authored weight, or an exact endpoint.</param>
     /// <returns>The selected source appearance.</returns>
     private static NpcAppearance Appearance(float? weight = null) => new()
     {

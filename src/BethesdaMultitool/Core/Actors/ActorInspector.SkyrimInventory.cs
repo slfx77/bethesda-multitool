@@ -19,11 +19,12 @@ internal sealed partial class ActorInspector
         if (templates.InventorySource is not { } source)
         { notice = templates.Inventory.Status; return []; }
         var reader = new SkyrimInventoryReader(this, npc.FormId, source.Record.FormId, token);
-        var rows = reader.Read(source.Record, source.Tree);
+        var rows = reader.Read(source.Record, source.Tree, expandRows: seed is null);
         if (seed is { } value)
         {
             var preview = reader.Preview(npc, templates.PreviewNotice, value, level!.Value);
             if (preview is { } captured) { rows = captured.Rows; generation = captured.Generation; }
+            else { rows = reader.ReadAuthoredFallback(source.Record, source.Tree); }
         }
         if (reader.Notice is { } issue) notice = issue;
         else if (generation is not null) notice = "SkyrimPreviewPolicy";
@@ -49,19 +50,43 @@ internal sealed partial class ActorInspector
         private readonly List<ActorInventoryEntry> _rows = [];
         private readonly HashSet<uint> _ancestors = [];
         private readonly Dictionary<uint, ListSnapshot> _lists = [];
+        private readonly Dictionary<uint, int> _capturedDepths = [];
+        private readonly Dictionary<uint, string> _captureRefusals = [];
         private IReadOnlyList<DecodedNode> _rootFields = [];
         private IReadOnlyList<Declaration> _inventory = [];
         private int _work;
         internal string? Notice { get; private set; }
 
-        internal IReadOnlyList<ActorInventoryEntry> Read(GenericEsmRecord npc, IReadOnlyList<DecodedNode> tree)
+        /// <summary>Captures original root declarations, expanding presentation rows only for an authored inspection.</summary>
+        /// <param name="npc">Borrowed source actor record.</param>
+        /// <param name="tree">Borrowed decoded tree for that same record.</param>
+        /// <param name="expandRows">Whether to materialize the capped authored candidate tree.</param>
+        /// <returns>Owned presentation rows, empty until generation when expansion is disabled.</returns>
+        internal IReadOnlyList<ActorInventoryEntry> Read(GenericEsmRecord npc, IReadOnlyList<DecodedNode> tree,
+            bool expandRows = true)
         {
             _rootFields = Fields(tree);
             _inventory = Declarations(npc, _rootFields, "CNTO").ToArray();
-            foreach (var declaration in _inventory)
-                Expand(declaration, 0);
+            if (expandRows)
+            {
+                foreach (var declaration in _inventory)
+                {
+                    Expand(declaration, 0);
+                }
+            }
             token.ThrowIfCancellationRequested();
             return _rows;
+        }
+
+        /// <summary>Retains authored diagnostics after refusal, using only the request's remaining capture budget.</summary>
+        /// <param name="npc">Borrowed source actor record.</param>
+        /// <param name="tree">Borrowed original decoded tree.</param>
+        /// <returns>Capped authored rows; the failed preview's notice remains authoritative.</returns>
+        internal IReadOnlyList<ActorInventoryEntry> ReadAuthoredFallback(GenericEsmRecord npc,
+            IReadOnlyList<DecodedNode> tree)
+        {
+            var fallback = new SkyrimInventoryReader(inspector, actor, sourceActor, token) { _work = _work };
+            return fallback.Read(npc, tree);
         }
 
         /// <summary>Projects this captured declaration graph into the existing BMT policy, never Skyrim runtime state.</summary>
@@ -72,12 +97,21 @@ internal sealed partial class ActorInspector
             if (templateNotice is not null) { Notice = templateNotice; return null; }
             if (inspector._identity.IsPartialCapture || Map(npc.FormId, 0) is null)
             { Notice = "SchemaNamespaceUnavailable"; return null; }
+            foreach (var declaration in _inventory)
+            {
+                Capture(declaration, 0);
+                if (Notice == "Truncated") { break; }
+            }
             var outfit = Outfit(out var outfitId, out var outfitNotice);
-            foreach (var declaration in outfit) Expand(declaration, 0);
+            foreach (var declaration in outfit)
+            {
+                Capture(declaration, 0);
+                if (Notice == "Truncated") { break; }
+            }
             if (Notice == "Truncated") { Notice = "SkyrimPreviewIncomplete"; return null; }
             var lists = new Dictionary<uint, LeveledListRecord>();
             var globals = new Dictionary<uint, float>();
-            var refusals = new Dictionary<uint, string>();
+            var refusals = new Dictionary<uint, string>(_captureRefusals);
             var entryMetadata = new Dictionary<LeveledEntry, ActorInventoryEntry>(ReferenceEqualityComparer.Instance);
             foreach (var (id, snapshot) in _lists)
             {
@@ -130,6 +164,43 @@ internal sealed partial class ActorInspector
                 }
                 return result;
             }
+        }
+
+        /// <summary>Captures bounded list snapshots without expanding duplicate authored display paths or consuming RNG.</summary>
+        /// <param name="declaration">One original inventory, outfit or list declaration.</param>
+        /// <param name="depth">Current list depth; a deeper repeat must be checked again.</param>
+        /// <remarks>Each list is decoded once; traversal is memoized by greatest checked depth, with active ancestors
+        /// checked first. Work remains capped at 65536 and depth16. Metadata and source bytes remain borrowed;
+        /// snapshots, refusal maps and the traversal sets are owned by this inspection.</remarks>
+        private void Capture(Declaration declaration, int depth)
+        {
+            if (!Spend()) { return; }
+            if (declaration.Item == 0 ||
+                !inspector._schemaInventoryRecords.TryGetValue(declaration.Item, out var record) ||
+                record.RecordType != "LVLI") { return; }
+            if (_ancestors.Contains(record.FormId)) { Notice ??= "SchemaInventoryPartial"; return; }
+            if (depth >= MaximumDepth) { Notice = "Truncated"; return; }
+            if (Map(record.FormId, 0) is null)
+            {
+                _captureRefusals[record.FormId] = "SchemaNamespaceUnavailable";
+                Notice ??= "SchemaInventoryPartial";
+                return;
+            }
+            var list = List(record);
+            if (list.Issues.Count != 0) { Notice ??= "SchemaInventoryPartial"; }
+            if (Notice == "Truncated" ||
+                _capturedDepths.TryGetValue(record.FormId, out var checkedDepth) && checkedDepth >= depth) { return; }
+            _ancestors.Add(record.FormId);
+            try
+            {
+                foreach (var child in list.Entries)
+                {
+                    Capture(child, depth + 1);
+                    if (Notice == "Truncated") { break; }
+                }
+            }
+            finally { _ancestors.Remove(record.FormId); }
+            if (Notice != "Truncated") { _capturedDepths[record.FormId] = depth; }
         }
 
         private ActorInventoryEntry Metadata(Declaration declaration)
@@ -295,7 +366,12 @@ internal sealed partial class ActorInspector
             var chance = Byte("LVLD");
             var flags = Byte("LVLF");
             var declaredCount = Byte("LLCT");
-            if (chance is null || flags is null || declaredCount is null) issues.Add("SchemaListMalformed");
+            // Original SSE empty LVLI records omit both LLCT and LVLO; a present bad count or entry is not empty.
+            var omittedEmptyCount = !fields.Any(node => node.Signature is "LLCT" or "LVLO");
+            if (chance is null || flags is null || declaredCount is null && !omittedEmptyCount)
+            {
+                issues.Add("SchemaListMalformed");
+            }
             if (flags is { } bits && (bits & ~15) != 0) issues.Add("SchemaListFlagsUnsupported");
             var globals = fields.Where(node => node.Signature == "LVLG").ToArray();
             uint? global = null;

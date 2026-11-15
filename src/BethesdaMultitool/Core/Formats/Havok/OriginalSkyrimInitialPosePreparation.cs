@@ -14,7 +14,7 @@ namespace BethesdaMultitool.Core.Formats.Havok;
 /// Unsupported active inputs fail instead of selecting an arbitrary idle or falling back to the bind pose.
 /// Startup and layer arithmetic are grounded in TESV.exe 311e71737b597ddc02a8d26d83bb5b0b2896c9041a69f580e1b4de875c4bb8bd:
 /// getStartState D92D10, variable linking D96270/D8CF30, actor initialization 7AAB50, and the separately qualified mixers.
-/// The exact-source SSE sword-and-shield operation uses the same explicit generator operation with its decoded
+/// The exact-source SSE sword-and-shield and male dagger-without-shield slices use this explicit operation with decoded
 /// x64 fields. This qualifies a static generator pose, not SSE gameplay, external modifiers or timed continuation.
 /// </remarks>
 internal sealed class OriginalSkyrimInitialPosePreparation
@@ -66,8 +66,10 @@ internal sealed class OriginalSkyrimInitialPosePreparation
         Func<string, Havok2010Packfile> read, float adjustment, int rightHand, int leftHand, CancellationToken token,
         bool privateCharacter = false)
     {
-        _sseSources = !privateCharacter && rightHand == 1 && leftHand == 10 &&
-            SkyrimSeInitialPoseQualification.Is64Bit(project.ProjectFile);
+        _sseSources = !privateCharacter && SkyrimSeInitialPoseQualification.Is64Bit(project.ProjectFile) &&
+            ((rightHand == 1 && leftHand == 10) ||
+             (rightHand == 2 && leftHand == 0 && string.Equals(project.ProjectPath,
+                 "meshes/actors/character/defaultmale.hkx", StringComparison.OrdinalIgnoreCase)));
         RequireAcceptedSource(project.ProjectPath, project.ProjectFile);
         RequireAcceptedSource(project.CharacterPath, project.CharacterFile);
         _project = project;

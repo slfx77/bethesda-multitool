@@ -151,6 +151,107 @@ public sealed class SkyrimSeInitialPoseRetailTests
             pose.PlaybackUnavailableReason, StringComparison.Ordinal);
     }
 
+    /// <summary>Uses the original unshielded male branch and retains an owned static pose after source retirement.</summary>
+    /// <param name="adjustment">Qualified weapon adjustment, including Addvar's independently derived value.</param>
+    [Theory]
+    [InlineData(0f)]
+    [InlineData(.375f)]
+    [InlineData(1f)]
+    public void OriginalMaleDaggerWithoutShieldProducesAnOwnedStaticPose(float adjustment)
+    {
+        var token = TestContext.Current.CancellationToken;
+        var expected = ExpectedMaleSources(adjustment);
+        expected.Remove(Directory + "animations/shd_blockidle.hkx");
+        var files = new Dictionary<string, Havok2010Packfile>(StringComparer.OrdinalIgnoreCase);
+        var buffers = new List<byte[]>();
+        OriginalSkyrimInitialPose pose;
+        using (var meshes = OpenOriginalArchive())
+        {
+            var project = Havok2010CharacterProjectResolver.Resolve(meshes.Selection, MaleProjectPath, token);
+            files.Add(project.ProjectPath, project.ProjectFile);
+            files.Add(project.CharacterPath, project.CharacterFile);
+            AssertSource(project.ProjectPath, project.ProjectFile, expected);
+            AssertSource(project.CharacterPath, project.CharacterFile, expected);
+            Assert.Equal(MaleRigPath, project.RigPath, ignoreCase: true);
+            Assert.Equal(RootPath, project.BehaviorPath, ignoreCase: true);
+            Havok2010Packfile Read(string path)
+            {
+                var selected = meshes.Selection.Read(path, 64 * 1024 * 1024, token);
+                Assert.Equal(AssetSelectionStatus.Selected, selected.Receipt.Status);
+                var bytes = Assert.IsType<byte[]>(selected.Value);
+                Assert.EndsWith("Skyrim - Animations.bsa", selected.Receipt.Selected!.SourcePath,
+                    StringComparison.OrdinalIgnoreCase);
+                buffers.Add(bytes);
+                var file = Havok2010PackfileReader.Read(bytes, token);
+                AssertSource(path, file, expected);
+                Assert.True(files.TryAdd(path, file), $"Source was acquired more than once: {path}");
+                return file;
+            }
+
+            pose = OriginalSkyrimInitialPosePreparation.Prepare(project, Read, adjustment, 2, 0, token);
+            Assert.Equal(expected.Keys.Order(StringComparer.OrdinalIgnoreCase),
+                files.Keys.Order(StringComparer.OrdinalIgnoreCase), StringComparer.OrdinalIgnoreCase);
+            var graph = files[RootPath];
+            var right = Assert.Single(graph.ManualSelectors, value => value.Address == new Havok2010Address(2, 5616));
+            var left = Assert.Single(graph.ManualSelectors, value => value.Address == new Havok2010Address(2, 5968));
+            Assert.Equal(new Havok2010Address(2, 5968), right.Generators[2]);
+            Assert.Equal(new Havok2010Address(2, 6304), left.Generators[0]);
+            var state = Assert.Single(graph.StateMachineStates, value => value.Address == new Havok2010Address(2, 29216));
+            Assert.Equal(0, state.StateId);
+            Assert.Equal("MT_H2H_State", state.Name);
+            Assert.Equal(new Havok2010Address(2, 29408), state.Generator);
+            Assert.Contains(pose.SelectionTrace, value => value.EndsWith(":2:29408:hkbBehaviorReferenceGenerator", StringComparison.Ordinal));
+            Assert.DoesNotContain(pose.SelectionTrace, value => value.EndsWith(":2:30224:BSBoneSwitchGenerator", StringComparison.Ordinal));
+            Assert.DoesNotContain(pose.SelectionTrace, value => value.EndsWith(":2:30560:hkbClipGenerator", StringComparison.Ordinal));
+            Assert.Contains(pose.SelectionTrace, value => value.EndsWith(":2:6560:BSOffsetAnimationGenerator", StringComparison.Ordinal));
+            Assert.Contains(pose.SelectionTrace, value => value.EndsWith(":2:4000:hkbClipGenerator", StringComparison.Ordinal));
+            AssertMaleBodyMorph(project, files, pose, adjustment);
+            AssertOriginalClip(files[MaleIdlePath], 99, 4, 275, 24816,
+                "a8144195d3d4f01059fcc601ebd18ce257900f7019e9c2e50a6df92c1f0ce298");
+            AssertOriginalClip(files[MaleOffsetPath], 7, 0, 101, 544,
+                "2ce32762d4dba81b0eff5bcadff5211653b13c8805692f5adac975d70da8282e");
+            var changedProject = project with { ProjectFile = ChangeIdentity(project.ProjectFile) };
+            Assert.Throws<NotSupportedException>(() => OriginalSkyrimInitialPosePreparation.Prepare(
+                changedProject, _ => throw new InvalidOperationException("Changed source must fail before acquisition."),
+                adjustment, 2, 0, token));
+        }
+
+        foreach (var buffer in buffers)
+        {
+            Array.Clear(buffer);
+        }
+        Assert.True(pose.UsesSkyrimSpecialEditionSources);
+        Assert.Same(files[MaleRigPath], pose.Skeleton);
+        Assert.Same(files[MaleIdlePath], pose.BaseAnimation);
+        AssertSource(MaleRigPath, pose.Skeleton, expected);
+        AssertSource(MaleIdlePath, pose.BaseAnimation, expected);
+        var skeleton = Assert.Single(pose.Skeleton.Skeletons, value => value.Name == "NPC Root [Root]");
+        Assert.Equal(99, skeleton.Bones.Length);
+        Assert.Equal(99, pose.Transforms.Length);
+        Assert.Equal(4, pose.Floats.Length);
+        Assert.All(pose.Transforms, AssertFinite);
+        Assert.All(pose.Floats, value => Assert.True(float.IsFinite(value)));
+        Assert.Contains(pose.Transforms.Zip(skeleton.ReferencePose), pair =>
+            pair.First.Translation != new Vector4(pair.Second.Translation, pair.Second.TranslationW) ||
+            pair.First.Rotation != pair.Second.Rotation ||
+            pair.First.Scale != new Vector4(pair.Second.Scale, pair.Second.ScaleW));
+        Assert.Null(pose.PreparedPlayback);
+        Assert.Contains("Skyrim Special Edition startup is qualified only as a static generator pose",
+            pose.PlaybackUnavailableReason, StringComparison.Ordinal);
+    }
+
+    /// <summary>The exact female project does not inherit the separately qualified male dagger context.</summary>
+    [Fact]
+    public void OriginalFemaleDaggerContextRemainsUnsupported()
+    {
+        var token = TestContext.Current.CancellationToken;
+        using var meshes = OpenOriginalArchive();
+        var project = Havok2010CharacterProjectResolver.Resolve(meshes.Selection, ProjectPath, token);
+        Assert.Throws<NotSupportedException>(() => OriginalSkyrimInitialPosePreparation.Prepare(
+            project, _ => throw new InvalidOperationException("Unsupported context must fail before acquisition."),
+            .375f, 2, 0, token));
+    }
+
     /// <summary>A changed character, selected graph or leaf payload fails identity admission before its decoded values are consumed.</summary>
     /// <param name="selectedProject">The original female or male authored project.</param>
     /// <param name="changedPath">Exact selected source whose retained original bytes are deliberately altered.</param>

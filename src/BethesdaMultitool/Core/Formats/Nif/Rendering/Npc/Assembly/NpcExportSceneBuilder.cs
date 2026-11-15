@@ -156,9 +156,10 @@ internal static class NpcExportSceneBuilder
             ?? throw new InvalidDataException($"Required Skyrim actor source is unavailable: {nifPath}");
         SkyrimActorSource.Require(raw.Info, nifPath, sourceProfile);
         var sse = sourceProfile == SkyrimActorSourceProfile.SkyrimSpecialEdition;
-        if (sse && source?.SkyrimArmature is { NormalizedWeight: not null })
+        var sseInterior = sse && source?.SkyrimArmature is { RequiredCompanionPath: not null, AuthoredWeight: > 0f and < 100f };
+        if (sse && source?.SkyrimArmature is { NormalizedWeight: not null, AuthoredWeight: null })
         {
-            throw new NotSupportedException("SSE interior body weights require qualified source pairing and interpolation.");
+            throw new NotSupportedException("SSE interior body weights require the original actor weight.");
         }
         NifExportExtractor.ExtractedScene? companionScene = null;
         byte[]? companionBytes = null;
@@ -169,7 +170,7 @@ internal static class NpcExportSceneBuilder
             var other = NpcMeshHelpers.LoadNifRawFromBsa(companion, meshArchives)
                 ?? throw new InvalidDataException($"Required Skyrim weight companion is unavailable: {companion}");
             SkyrimActorSource.Require(other.Info, companion, sourceProfile);
-            if (armature.NormalizedWeight is not null)
+            if (armature.NormalizedWeight is not null || sseInterior)
             {
                 companionBytes = other.Data;
                 companionInfo = other.Info;
@@ -181,14 +182,17 @@ internal static class NpcExportSceneBuilder
         {
             throw new InvalidDataException($"Required Skyrim actor source has no supported geometry: {nifPath}");
         }
-        if (source?.SkyrimArmature?.NormalizedWeight is { } weight)
+        if (sseInterior || source?.SkyrimArmature?.NormalizedWeight is not null)
         {
             if (companionBytes is null || companionInfo is null || companionScene is null)
             {
                 throw new InvalidDataException($"Intermediate Skyrim body weight has no prepared companion: {nifPath}");
             }
-            extracted = OriginalSkyrimBodyMorph.Apply(raw.Data, raw.Info, extracted,
-                companionBytes, companionInfo, companionScene, weight);
+            extracted = sse
+                ? SkyrimSeBodyMorph.Apply(raw.Data, raw.Info, extracted, companionBytes, companionInfo, companionScene,
+                    source!.SkyrimArmature!.AuthoredWeight!.Value)
+                : OriginalSkyrimBodyMorph.Apply(raw.Data, raw.Info, extracted, companionBytes, companionInfo, companionScene,
+                    source!.SkyrimArmature!.NormalizedWeight!.Value);
         }
 
         if (source?.SkyrimArmature is { AlternateTextures.Count: > 0 } selectedArmature)

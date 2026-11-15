@@ -231,9 +231,11 @@ internal static class NifK5SkyrimSeFixtures
     /// <param name="attributes">The declared partition vertex attributes.</param>
     /// <param name="shapeType">The ordinary or dynamic source shape class.</param>
     /// <param name="alphaFlags">Optional NiAlphaProperty flags at block 8, with threshold 77.</param>
+    /// <param name="positionBytes">Optional independently authored float32 XYZ bytes for each static partition vertex.</param>
     /// <returns>Owned independently authored BS100 bytes.</returns>
     public static byte[] SkinnedScene(ushort bodyPart0 = 32, ushort bodyPart1 = 38, NifK4Lighting? shader = null,
-        int attributes = SkinnedAttributes, string shapeType = "BSTriShape", ushort? alphaFlags = null)
+        int attributes = SkinnedAttributes, string shapeType = "BSTriShape", ushort? alphaFlags = null,
+        Func<int, byte[]>? positionBytes = null)
     {
         var spec = shader ?? new NifK4Lighting();
         var builder = new NifTestFileBuilder(false, 100, 12);
@@ -267,7 +269,7 @@ internal static class NifK5SkyrimSeFixtures
                 }
             ]));
         builder.AddBlock("NiSkinPartition", w => SkinPartition(w, attributes, [[0, 1, 2], [1, 3, 2]],
-            [[0, 1, 2], [1, 3, 2]]));
+            [[0, 1, 2], [1, 3, 2]], positionBytes));
         builder.AddBlock("BSLightingShaderProperty", w => Lighting(w, spec, 7));
         builder.AddBlock("BSShaderTextureSet", w => NifTestBlockLayouts.TextureSet(w, spec.Slots));
         if (alphaFlags is { } flags)
@@ -510,7 +512,8 @@ internal static class NifK5SkyrimSeFixtures
     ///     strip lengths, Has Faces and the triangles (shape vertex indices), Has Bone Indices and four zero bytes per
     ///     vertex, LOD Level 0, Global VB 0, Vertex Desc and Triangles Copy (the same triangles).
     /// </summary>
-    private static void SkinPartition(NifTestBlockWriter w, int attributes, ushort[][] maps, ushort[][] triangles)
+    private static void SkinPartition(NifTestBlockWriter w, int attributes, ushort[][] maps, ushort[][] triangles,
+        Func<int, byte[]>? positionBytes = null)
     {
         var stride = Stride(attributes);
         var descriptor = Descriptor(attributes);
@@ -518,7 +521,7 @@ internal static class NifK5SkyrimSeFixtures
         w.U32((uint)(stride * 4)).U32((uint)stride).U32((uint)descriptor).U32((uint)(descriptor >> 32));
         for (var v = 0; v < 4; v++)
         {
-            Vertex(w, attributes, v, null);
+            Vertex(w, attributes, v, positionBytes);
         }
 
         for (var p = 0; p < maps.Length; p++)
