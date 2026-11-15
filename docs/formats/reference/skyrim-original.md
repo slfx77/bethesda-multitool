@@ -119,8 +119,16 @@ another reference file (the table in CLAUDE.md lists them).
   sword-and-shield start (right hand type 1, left hand 10), and since `3b8321270` the dagger without a shield (right
   hand 2, left hand 0) under the male project meshes/actors/character/defaultmale.hkx only (the female project
   stays REFUSED). EVERY file they read must be one of 16 named files with its exact SHA-256
-  (SkyrimSeInitialPoseQualification; an edited or other 64-bit file is REFUSED). Each exception is a
-  STATIC generator pose: it records a playback issue, and timed transitions and events stay unsupported. The start
+  (SkyrimSeInitialPoseQualification; an edited or other 64-bit file is REFUSED). Until `08a0b86d5` each exception was
+  a static pose only. Since then its neutral playback is admitted from a FRESH start with frozen actor inputs and
+  only before the first idle event: the idle leaf fires PickNewIdle 2 s before its 9.133333 s end, so Special
+  Edition playback stops strictly before 7.133333206176758 s (the original release's frozen idle request exemption
+  stays its own: OriginalSkyrimNeutralStateQualification lists the three Special Edition graphs for pre-event
+  playback only). ⚠ Its clip clock is NOT the original release's (SkyrimClipClockProfile; SkyrimSE.exe 140BF61F0,
+  shader semantics doc section 12): every subtraction, addition and division is rounded to float32, where the
+  original release stores one extended-precision expression; either clock on the other release is wrong. Not
+  qualified: looping past the event, AI responses, restored counters, export. One half-second pose was drawn; no
+  motion was looked at. The start
   pose rules and the raw modifier offsets were read from the 32-bit TESV.exe. The reader REFUSES any other version
   or layout, external imports or exports, and a known class with another signature; layouts checked against
   serde-hkx, MIT. Its spline sampler reproduces the retained raw runtime samples of the original release's
