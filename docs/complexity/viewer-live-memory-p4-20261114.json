@@ -1,0 +1,625 @@
+{
+  "date": "2026-11-14",
+  "status": "SOURCE CHECKPOINT QUALIFIED: portable Full, 188 focused cases and Windows Fast integration; actual R61/global-memory/motion acceptance remains open.",
+  "requirements": [
+    "P4 temporary unsaved reduction of effective full-detail radius by the existing1/1.25 step; preserve requested radius and saved rows.",
+    "Keep existing4GiB reference and35% local-budget terrain ceilings; no numerical cap selected.",
+    "S2-S5 remain held until integrated policy and original FO76 unmerged(0,0) R61 settled qualification."
+  ],
+  "baseHead": "5fe004cd5c2329a97b30111ed6c516e52eaaddd5",
+  "sharedRuntimePin": "b13c6335a8e93c3846513ded02633550a5d32b2b",
+  "change": {
+    "summary": "Connect existing budget witnesses and VRAM pressure to a live-only requested/effective radius governor, safe terrain admission and an explicit adaptive profiler option.",
+    "pairedPackage": "TestOutput/p4-reference-demand-20261114",
+    "newTestCases": 48,
+    "ownedPathCount": 25,
+    "testOnlyFollowup": "Four method-scoped CA2000 borrowed-cache ownership dispositions and strengthened existing staged-cull source contract; production unchanged from R1."
+  },
+  "callableReview": [
+    {
+      "path": "Core/Resources/FullDetailMemoryPolicy.cs",
+      "callables": [
+        "constructor",
+        "Request",
+        "ResetForWorld",
+        "Observe",
+        "SetEffective"
+      ],
+      "time": "O(1) per call",
+      "space": "O(1)",
+      "contract": "DemandRevision advances on effective-radius changes and every world reset. Known cache limits work with DXGI Inert. No new step from stale/incomplete demand or pending retirement. DXGI-only reductions require30 usable observations since the preceding reduction, not30 consecutive Shed observations. No automatic regrowth. Fresh direct Watch request gating never manufactures a policy observation/dwell sample."
+    },
+    {
+      "path": "App/Controls/WorldView3D/WorldView3DControl.MemoryPolicy.cs",
+      "callables": [
+        "ApplyLiveMemoryPressure",
+        "RecordLiveMemoryDemand",
+        "ResetLiveMemoryPressure",
+        "ApplyEffectiveRenderDistance",
+        "Profiler_SetAdaptiveRenderDistance"
+      ],
+      "time": "O(1) policy/state work; explicit retirement delegates to the bounded renderer caches",
+      "space": "O(1)",
+      "contract": "Only successful live perspective Present publishes a demand observation. Radius changes occur before immutable frame input capture. Fallback uses its own effective-distance setter, never the user request or persisted View store."
+    },
+    {
+      "path": "App/Controls/WorldView3D/WorldView3DControl.{Toolbar,Cells,Frame,Hud,Profiling}.cs",
+      "callables": [
+        "SetRenderDistance",
+        "TryBuildCellGrid",
+        "RenderFrameD3D12",
+        "UpdateHud",
+        "BuildFrameFields",
+        "Profiler_SetCameraPose",
+        "Profiler_SetCaptureCameraPose",
+        "back-buffer annotation construction"
+      ],
+      "time": "O(1) added state/check work; localized HUD formatting O(output characters)",
+      "space": "O(1) added state and bounded telemetry fields",
+      "contract": "Same-cell-size world replacement clears temporary policy and invalidates old observation. User lower request remains effective under Watch; a higher request is retained separately. Hidden/projection/exact-capture scopes do not show a stale cap caption. Profiler camera motion does not overwrite a retained request with its effective pose."
+    },
+    {
+      "path": "Core/Formats/Nif/Rendering/Gpu/D3D12/GpuTerrainCellCache12.cs",
+      "callables": [
+        "TryReserve",
+        "TrimLiveAdmission",
+        "RetirementPending",
+        "LastLiveAdmissionBudgetUnreachable"
+      ],
+      "time": "O(C log C) on a new pressured census/cache state; repeated unchanged impossible admission is O(1) within one live render generation. Terrain generation advances each live Render, so no cross-frame O(1) promise; C is resident cell count.",
+      "space": "O(C) retained victim scratch plus existing snapshot; no new resource owner",
+      "contract": "Live predicates protect retain/shadow demand, rank safe victims farthest-first and retain byte/entry charges through actual GPU retirement. Watch freezes attributed admitted bytes, not global DXGI allocations. Exact callers omit optional live parameters and retain existing admission. No hard ceiling relaxed. A pure Watch growth hold never reports hard-budget impossibility; hard byte/entry failure remains distinct."
+    },
+    {
+      "path": "Core/Formats/Nif/Rendering/D3D12/TerrainRenderer12.cs",
+      "callables": [
+        "LoadCells",
+        "Render overload",
+        "RenderInternal",
+        "WithinShadowPin",
+        "RetireInactiveMemoryDemand",
+        "TryReserveCell",
+        "CanEvictForLiveAdmission",
+        "CompareLiveAdmissionVictims",
+        "WarnBudgetUnreachable",
+        "UploadBuiltCell",
+        "TryBuildAndCacheSync"
+      ],
+      "time": "O(1) witness/route work; inactive trim O(C log C), admissions use cache decision reuse",
+      "space": "O(C) existing eviction scratch",
+      "contract": "Publish complete/radius only after actual current gather or known loaded empty demand; soft ring-allocation exits stay incomplete. Live admission flag resets in finally. Exact RenderInternal clears the published live completeness. Inactive retirement preserves existing queue ownership and one content invalidation per batch."
+    },
+    {
+      "path": "Core/Formats/Nif/Rendering/Terrain/TerrainCellResidencyPolicy.cs",
+      "callables": [
+        "IsShadowPinned"
+      ],
+      "time": "O(1)",
+      "space": "O(1)",
+      "contract": "Reuse authoritative VisibilityCylinder.ContainsCell in world coordinates; repairs the demonstrated mirrored-Y pin defect. Positive and negative asymmetric cell tests distinguish the original error."
+    },
+    {
+      "path": "src/BethesdaRendererProfiler/{RendererProfilerOptions,MainWindow,ProfileEndCaptureStateGuard}.cs",
+      "callables": [
+        "RendererProfilerOptions.TryParse",
+        "MainWindow constructor",
+        "OnWorldViewLoaded",
+        "CaptureProfileEndBackBufferAsync",
+        "ProfileEndCaptureStateGuard.TryValidate"
+      ],
+      "time": "O(1) added flag/guard work; existing parser remains O(argument count)",
+      "space": "O(1) added option and receipt fields",
+      "contract": "Profiler disables live adaptation before LoadData/render. Opt-in requires timed settled live profiling and refuses exact capture/export/scenario combinations. Default radius remains exact. Only explicit adaptive live-backbuffer may accept a reduced radius; camera/FOV/viewport/census guards remain. Capture freezes actual current extent and records requested and effective radius separately."
+    },
+    {
+      "path": "five affected test classes",
+      "callables": [
+        "FullDetailMemoryPolicyTests10methods/15cases",
+        "GpuTerrainCellCacheTests4newmethods/5cases",
+        "TerrainCellResidencyPolicyTests1newmethod/2cases",
+        "RendererProfilerOptionsTests3newmethods/9cases",
+        "ProfileEndCaptureStateGuardTests3newmethods/7cases"
+      ],
+      "time": "Bounded fixture sizes; one30-observation loop; no native device or timing dependency",
+      "space": "Bounded synthetic geometry/fixtures",
+      "contract": "Tests distinguish all-pinned refusal, farthest versus LRU victim, unchanged exact admission, physical delayed release, stale world/revision, Watch up/down, floor, inert signal, capture isolation and asymmetric shadow coordinates."
+    },
+    {
+      "path": "src/BethesdaMultitool/Strings/en-US/Resources.resw",
+      "callables": [],
+      "time": "O(output characters) at the existing HUD formatting call",
+      "space": "One localized resource",
+      "contract": "Data-only memory-limit caption with one {0} argument, shown only for adaptive perspective limits; no new owner."
+    },
+    {
+      "path": "tests/BethesdaMultitool.Tests/Core/Formats/Nif/Rendering/D3D12/IncrementalReferenceBatchBuildSourceContractTests.cs",
+      "callables": [
+        "Matching_staged_build_pins_only_the_mesh_bounds_generation_until_publication"
+      ],
+      "time": "Existing bounded source-string scan",
+      "space": "Existing source fixture",
+      "contract": "Update both exact cull-expression assertions to require the additional && !refreshMemoryDemand veto; assert its live-policy/current-census declaration precedes final reuse. Existing matching-stage and mesh-bounds/structural ordering checks remain. A staged bounds pin cannot bypass camera/filter/shadow or current-memory-demand invalidation."
+    }
+  ],
+  "cost": {
+    "newOwnerTypes": 0,
+    "gpuAllocationPolicy": "Existing ceilings, submission participants, deletion queue and range owners retained. No bytes credited before actual release.",
+    "currentLimits": "The broader reference full-radius census and pressured terrain ranking need runtime qualification; no motion or R61 performance claim is derived from source tests."
+  },
+  "references": [
+    "canonical Shared WORKING-STATE.md lines376-381 (temporary reduction/status/no saved change approved; R61 unqualified)",
+    "PERF-PRESETS2/design/DESIGN.md P4 and PERF-P3B/design/ADDENDUM-20261114.md S2-S5 dependency",
+    "Existing VramBudgetSignal thresholds/hysteresis; existing VisibilityCylinder world-grid footprint"
+  ],
+  "review": {
+    "policy": "Independent bounded source review passed before local-variable rename only.",
+    "terrain": "Root verified current-gather/known-empty completion and authoritative shadow-Y correction. Root Watch-hold finding corrected: pure growth hold is no longer a hard-budget witness; exact30/100-byte controls added.",
+    "captureGuard": "Root nonfinite retained-radius finding corrected; adaptive mode now requires both retained/current finite positive radii and five retained-invalid controls.",
+    "freshWatchRequest": "Request accepts current direct growth hold independently of scheduled Observe, preventing the one-frame stale-zone request race without inventing dwell samples. Inert/Relaxed prior-state controls added.",
+    "scope": "25 owned paths only. Final diff review found no additional production defect. Portable qualification does not establish native execution, global-memory behavior or reported stutter resolution.",
+    "testOnlyFollowup": {
+      "ownership": {
+        "rule": "CA2000",
+        "scope": "Four methods only; no project/file-wide suppression",
+        "methods": [
+          "LivePinnedDemandIsNotLruEvictedAndNewCensusCanReleaseIt",
+          "LiveAdmissionRetiresFarthestSafeCellAndWaitsForActualRelease",
+          "LiveGrowthCeilingDoesNotChangeExactCaptureAdmission",
+          "WatchHoldDoesNotImplyHardBudgetImpossible"
+        ],
+        "justification": "Entries are borrowed from the using-scoped cache; its retirement queue owns disposal.",
+        "verification": "Independently verified by the parent review. Disposing these borrowed entries at local variable scope would bypass the ownership/retirement behavior under test; cache and queue retain their using scopes.",
+        "result": "Nine newly reported test CA2000 diagnostics are absent in R2; no production semantics changed."
+      },
+      "sourceContract": {
+        "failure": "R1 expected the previous cull-cache conjunction without the new independent live memory-census veto.",
+        "correction": "Require meshBoundsCurrent && cullCacheStructureValid && !refreshMemoryDemand and the preceding live-policy/current-census assignment; retain staging/publication protections.",
+        "result": "Existing failing test passed in R2; no assertion removed or production guard weakened."
+      }
+    },
+    "windowsDocumentationFollowup": {
+      "cause": "Four existing Render XML cref signatures omitted the two newly appended bool parameters; each site emitted in both Windows compilation passes.",
+      "correction": "Append bool, bool to those four exact cref signatures only. Entire source file is WINDOWS_GUI-gated; executable lines and tested source-contract expressions are unchanged.",
+      "scope": "One file, four documentation lines; no portable rebuild or focused rerun needed."
+    }
+  },
+  "limits": [
+    "R61 qualification remains pending; do not activate its live WinUI profiler while a game is running. The command is not headless.",
+    "Static settled R61 is the memory prerequisite, not motion-heartbeat or Morrowind stutter acceptance. Prior inactive-display/P8 traces do not establish GPU memory pressure as their cause.",
+    "Watch stops growth of attributed reference/terrain residency, not textures, global system memory or all physical arena backing.",
+    "Existing interactive minimum remains 4 cells. If a demanded asset still cannot fit there, the budget failure remains visible/unsettled; no placeholder or skipped-content success is introduced.",
+    "Full-demand census completion is distinct from texture/decode/upload quiescence. Existing profiler settlement remains required.",
+    "S2-S5 saved View adoption is not enabled by this package.",
+    "Portable Full and focused passes do not close P4/S2-S5, native/global-memory qualification, a Foundation milestone or repository-wide diagnostic obligations."
+  ],
+  "validation": {
+    "resultSource": "Integrator observed build results, independently reviewed diagnostics, exact output-copy checks and TRX results for the bound inputs.",
+    "portableFullR1": {
+      "status": "PASS",
+      "seconds": 1652.4328395,
+      "warnings": 15146,
+      "errors": 0,
+      "input": "inputs.json",
+      "receipt": "portable-full/result.json"
+    },
+    "focusedR1": {
+      "status": "187/188 PASS; one stale source-contract assertion",
+      "passed": 187,
+      "total": 188,
+      "skipped": 0,
+      "classes": [
+        "FullDetailMemoryPolicyTests",
+        "VramBudgetSignalTests",
+        "GpuTerrainCellCacheTests",
+        "TerrainCellResidencyPolicyTests",
+        "RendererProfilerOptionsTests",
+        "ProfileEndCaptureStateGuardTests",
+        "ReferenceGeometryPressurePolicyTests",
+        "ReferenceMeshLruParityTests",
+        "ReferenceMeshResidencySourceContractTests",
+        "IncrementalReferenceBatchBuildSourceContractTests",
+        "ReferenceBatchBuildPolicyTests"
+      ],
+      "receipt": "focused-tests/tests.trx"
+    },
+    "portableFullR2": {
+      "status": "PASS; test-only correction build",
+      "seconds": 479.3847791,
+      "warnings": 8318,
+      "errors": 0,
+      "input": "inputs-r2.json",
+      "receipt": "portable-tests-r2/result.json",
+      "newOwnedDiagnostics": 0,
+      "newTestCA2000Removed": 9,
+      "inheritedTestSites": 20,
+      "priorInheritedProductionSites": 4
+    },
+    "changedTestsR2": {
+      "status": "PASS",
+      "passed": 24,
+      "total": 24,
+      "skipped": 0,
+      "seconds": 12.7751524,
+      "classes": [
+        "GpuTerrainCellCacheTests",
+        "IncrementalReferenceBatchBuildSourceContractTests"
+      ],
+      "receipt": "changed-tests-r2/tests.trx"
+    },
+    "qualifiedCoverage": {
+      "status": "PASS",
+      "qualifiedCases": 188,
+      "retainedUnchangedR1Cases": 164,
+      "rerunR2Cases": 24,
+      "skipped": 0,
+      "basis": "R2 changes only two test files; production unchanged. Retain the 164 unaffected R1 passes and replace the two changed-class results with all 24 R2 passes. This is composite qualification, not a claim that all 188 were rerun in R2."
+    },
+    "outputCopyIdentity": {
+      "portableFullR1": {
+        "bad_diagnostics": {
+          "MSB3026": 0,
+          "AD0001": 0,
+          "AD0002": 0
+        },
+        "groups": {
+          "main_dll": {
+            "sha256": "79cf707222543577a90bf6591a7d19f5255553cee66640f06e9043b56591a9e0",
+            "paths": [
+              "src/BethesdaMultitool/obj/Release/net10.0/BethesdaMultitool.dll",
+              "src/BethesdaMultitool/bin/Release/net10.0/BethesdaMultitool.dll",
+              "tests/BethesdaMultitool.Tests/bin/Release/net10.0/BethesdaMultitool.dll"
+            ]
+          },
+          "main_pdb": {
+            "sha256": "49772acfbb307601207c42e86942af8df34508d5636a20c064130df642c0ebbb",
+            "paths": [
+              "src/BethesdaMultitool/obj/Release/net10.0/BethesdaMultitool.pdb",
+              "src/BethesdaMultitool/bin/Release/net10.0/BethesdaMultitool.pdb",
+              "tests/BethesdaMultitool.Tests/bin/Release/net10.0/BethesdaMultitool.pdb"
+            ]
+          },
+          "tests_dll": {
+            "sha256": "31b6ac91716923ced3070780dcca584e36a3495f5e6300f37db4ce55d3817465",
+            "paths": [
+              "tests/BethesdaMultitool.Tests/obj/Release/net10.0/BethesdaMultitool.Tests.dll",
+              "tests/BethesdaMultitool.Tests/bin/Release/net10.0/BethesdaMultitool.Tests.dll"
+            ]
+          },
+          "tests_pdb": {
+            "sha256": "b9f662bcde7cfbe781071a01ccc608e916578890b1768b1a52eee34ef2776bbe",
+            "paths": [
+              "tests/BethesdaMultitool.Tests/obj/Release/net10.0/BethesdaMultitool.Tests.pdb",
+              "tests/BethesdaMultitool.Tests/bin/Release/net10.0/BethesdaMultitool.Tests.pdb"
+            ]
+          }
+        }
+      },
+      "portableFullR2": {
+        "bad_diagnostics": {
+          "MSB3026": 0,
+          "AD0001": 0,
+          "AD0002": 0
+        },
+        "productionUnchanged": true,
+        "groups": {
+          "main_dll": {
+            "sha256": "79cf707222543577a90bf6591a7d19f5255553cee66640f06e9043b56591a9e0",
+            "paths": [
+              "src/BethesdaMultitool/obj/Release/net10.0/BethesdaMultitool.dll",
+              "src/BethesdaMultitool/bin/Release/net10.0/BethesdaMultitool.dll",
+              "tests/BethesdaMultitool.Tests/bin/Release/net10.0/BethesdaMultitool.dll"
+            ]
+          },
+          "main_pdb": {
+            "sha256": "49772acfbb307601207c42e86942af8df34508d5636a20c064130df642c0ebbb",
+            "paths": [
+              "src/BethesdaMultitool/obj/Release/net10.0/BethesdaMultitool.pdb",
+              "src/BethesdaMultitool/bin/Release/net10.0/BethesdaMultitool.pdb",
+              "tests/BethesdaMultitool.Tests/bin/Release/net10.0/BethesdaMultitool.pdb"
+            ]
+          },
+          "tests_dll": {
+            "sha256": "8153a60679724e474cf8c175d27351e12490ce7eadba766834ee66de5714497f",
+            "paths": [
+              "tests/BethesdaMultitool.Tests/obj/Release/net10.0/BethesdaMultitool.Tests.dll",
+              "tests/BethesdaMultitool.Tests/bin/Release/net10.0/BethesdaMultitool.Tests.dll"
+            ]
+          },
+          "tests_pdb": {
+            "sha256": "0f4e56a1e82f86b202191f4b666655cb9027489b094ea596b7cb7f2ca8af6098",
+            "paths": [
+              "tests/BethesdaMultitool.Tests/obj/Release/net10.0/BethesdaMultitool.Tests.pdb",
+              "tests/BethesdaMultitool.Tests/bin/Release/net10.0/BethesdaMultitool.Tests.pdb"
+            ]
+          }
+        }
+      },
+      "windowsFastR2": {
+        "bad_diagnostics": {
+          "MSB3026": 0,
+          "AD0001": 0,
+          "AD0002": 0,
+          "CS1574": 0
+        },
+        "groups": {
+          "main_dll": {
+            "sha256": "6e5ce1d55d6d0ba80b5a06f60724ce18b0205b4fa77c63ea0794fd67123902be",
+            "paths": [
+              "src/BethesdaMultitool/obj/fast/Release/net10.0-windows10.0.19041.0/win-x64/BethesdaMultitool.dll",
+              "src/BethesdaMultitool/bin/fast/Release/net10.0-windows10.0.19041.0/win-x64/BethesdaMultitool.dll",
+              "src/BethesdaRendererProfiler/bin/fast/Release/net10.0-windows10.0.19041.0/win-x64/BethesdaMultitool.dll"
+            ]
+          },
+          "main_pdb": {
+            "sha256": "c0d0615c6ee8cd5ba7d20c7c1a31dc725eee8ec61150ed27c18b6834b43e45da",
+            "paths": [
+              "src/BethesdaMultitool/obj/fast/Release/net10.0-windows10.0.19041.0/win-x64/BethesdaMultitool.pdb",
+              "src/BethesdaMultitool/bin/fast/Release/net10.0-windows10.0.19041.0/win-x64/BethesdaMultitool.pdb",
+              "src/BethesdaRendererProfiler/bin/fast/Release/net10.0-windows10.0.19041.0/win-x64/BethesdaMultitool.pdb"
+            ]
+          },
+          "profiler_dll": {
+            "sha256": "9782bfb4a33d18332fc242430bc231b567277b3267da54b24f1dfe64b20636cf",
+            "paths": [
+              "src/BethesdaRendererProfiler/obj/fast/Release/net10.0-windows10.0.19041.0/win-x64/BethesdaRendererProfiler.dll",
+              "src/BethesdaRendererProfiler/bin/fast/Release/net10.0-windows10.0.19041.0/win-x64/BethesdaRendererProfiler.dll"
+            ]
+          },
+          "profiler_pdb": {
+            "sha256": "36871c67408aee77ec641591dde3491c59acbe223b61b9e0c87f54ad94942994",
+            "paths": [
+              "src/BethesdaRendererProfiler/obj/fast/Release/net10.0-windows10.0.19041.0/win-x64/BethesdaRendererProfiler.pdb",
+              "src/BethesdaRendererProfiler/bin/fast/Release/net10.0-windows10.0.19041.0/win-x64/BethesdaRendererProfiler.pdb"
+            ]
+          }
+        }
+      }
+    },
+    "diagnosticHealth": {
+      "MSB3026": 0,
+      "AD0001": 0,
+      "AD0002": 0,
+      "scope": "Both completed portable build/output checks; warning totals are different target/build scopes, not a warning-reduction metric or whole-repository closure."
+    },
+    "windows": "PASS Windows Fast application/profiler build and exact output copies. No current native/GUI execution claim.",
+    "r61": "PENDING: actual original FO76 unmerged (0,0) R61 settled qualification not performed.",
+    "globalMemoryAcceptance": "OPEN: attributed reference/terrain limits are not a global texture, physical-arena, system-memory or DXGI cap.",
+    "performance_acceptance": "OPEN: no actual motion-heartbeat or Morrowind stutter acceptance.",
+    "patchApplyCheck": "PASS read-only git apply --check --ignore-space-change --ignore-whitespace; candidate requires paired reference package",
+    "windowsFastR1": {
+      "status": "PASS; four new XML documentation warning sites require correction",
+      "seconds": 629.3634688,
+      "warnings": 11,
+      "errors": 0,
+      "receipt": "windows-fast/result.json",
+      "inputs": "inputs-r2.json"
+    },
+    "windowsFastR2": {
+      "status": "PASS",
+      "seconds": 615.3092204,
+      "warnings": 3,
+      "errors": 0,
+      "profile": "Fast; no Windows Full analyzer claim",
+      "inputs": "inputs-r3.json",
+      "receipt": "windows-fast-r2/result.json",
+      "newOwnedCompilerDiagnostics": 0,
+      "inheritedWarnings": "Three WIN2D0001 dependency-platform warnings; four CS1574 sites corrected."
+    },
+    "retainedAfterDocumentationCorrection": "R3 changes only four XML cref lines in a WINDOWS_GUI-gated file. Portable and 188 focused cases retain their R1/R2 input bindings; no executable line or inspected source-contract expression changed."
+  },
+  "referenceDemandReview": {
+    "scope": "P4 reference demand, inactive eviction and current-frame budget witness; five integrated paths only",
+    "review_kind": "Bounded callable/cost/ownership source review; not execution or performance qualification",
+    "frozen_patch_sha256": "2e1e9900683042f4c53cdf7c38a1f52b0bf080a8a956c4026ba2d6ee187ac54f",
+    "cost_model": {
+      "N": "eligible instances in the conservative spatial census",
+      "K": "current cache identities",
+      "H": "retained instance positions for inactive but cached identities",
+      "P": "distinct model paths in the current census"
+    },
+    "callables": [
+      {
+        "owner": "ReferenceRenderer12",
+        "members": [
+          "GetMemoryDemandKey",
+          "CompleteLiveMemoryDemand",
+          "Render live-memory branch"
+        ],
+        "cost": "Spatial refresh enumerates full eligible radius plus existing margins/shadow demand once: O(N) filtering/collection and expected O(N) identity aggregation; source identity resolution is memoized per model path, O(P) source lookups. Rotation and drift within the original envelope reuse the census; only the ranking origin updates in O(1). Existing view-frustum draw culling still runs under its original reuse policy.",
+        "state": "Complete structural source/alternate-set/variant/effective-flame/origin identities replace uint-only census memoization. Generated cache keys pass through. Source and structural memos clear at census replacement and world reset; geometry/draw identity behavior is unchanged.",
+        "failure": "Entry invalidates current-frame witness without dropping reusable spatial data. Empty/ring-failure early exits cannot republish a stale witness. Census is rebuilt or proven reusable before admission; only successful Render completion confirms the current witness and advances an existing trim."
+      },
+      {
+        "owner": "ReferenceMeshDemand12",
+        "members": [
+          "Begin",
+          "Include",
+          "Complete",
+          "CanReuseSpatial",
+          "UpdateOrigin",
+          "NearestDistanceSquared",
+          "BeginFrame",
+          "ConfirmFrame",
+          "NotifyCacheMutation",
+          "MarkBudgetBlocked",
+          "MarkAdmitted"
+        ],
+        "cost": "Include is expected O(1) amortized per instance. Complete prunes history with O(K + active/history identity count) temporary key/set work once per census. NearestDistanceSquared scans every retained position for that key, O(instance count for the key), choosing the nearest shared instance. One lookup per distinct cache identity sums to O(N); repeated draw aliases of one cache key repeat that key's position scan. Pressure ranking sums positions for eligible inactive keys. Managed storage is O(N + H + K), with lists reused between censuses.",
+        "state": "Published spatial completeness and current-frame validity are distinct. Reuse is bounded by the original radius and actual establishment slack; not by a larger new caller allowance. Hard-budget failures are per active full identity and reset on spatial replacement. Historical positions are explicitly last-observed, not claimed to enumerate all world placements.",
+        "identity": "ReferenceMeshDemandIdentity12.ToCacheKey is used by both census and actual admission; invariant origin formatting normalizes signed zero consistently with structural Vector3 equality."
+      },
+      {
+        "owner": "ReferenceGeometryPressurePolicy12",
+        "members": [
+          "TryRequestEviction",
+          "FindInactiveVictim",
+          "SelectionStamp.Matches",
+          "RetirementPending"
+        ],
+        "cost": "A real selection snapshots O(K) keys and ranks inactive eligible identities by nearest known instance; it is O(K + eligible retained positions), with O(K) temporary key storage. One exact selected victim gates subsequent selection until release. A negative result is O(1) thereafter for the same demand object/generation and inactive eligibility revision, separately for resident and unowned-node selection; Watch and repeated active failures do not repeatedly scan K.",
+        "invalidation": "Census replacement invalidates through Generation. Inactive insertion, eviction, actual publication and retirement invalidate through CacheRevision. Active membership/materialization changes cannot create an inactive victim in that census and deliberately do not invalidate the negative result.",
+        "ownership": "The selected ResourceResidencyEntry token observes exact release; it is not a new resource owner. Selection calls the existing LRU eviction callback. No removal, frame count, key reuse or unrelated retirement is interpreted as physical release."
+      },
+      {
+        "owner": "ReferenceMeshCache12",
+        "members": [
+          "SetLiveMemoryPolicy",
+          "TryAddDemandNode",
+          "TryAdmitMesh live branch",
+          "TryRelieveLiveBudget",
+          "RetireInactiveMemoryDemand",
+          "PublishMemoryDemandForFrame",
+          "DrainInactiveMemoryDemand",
+          "GetMemoryDemandSourceKey",
+          "GetMemoryDemandIdentity",
+          "GetMemoryDemandKey"
+        ],
+        "cost": "Steady census/witness checks and hard-budget gates are O(1), apart from bounded policy selection and nearest-instance lookup described above. Continued trim selects at most one victim before waiting for its exact release. Full census/selection do not move to worker threads or add synchronization.",
+        "ownership": "Existing RetireNode transfers the exact candidate-retirement holder to the deletion queue, removes the Shared residency entry and drops the node mesh pin. Shared TotalBytes retains retiring charges until real release; numeric geometry byte/entry/physical ceilings are unchanged. Current recording, batch and packet pins retain their existing owners.",
+        "handoff_progress": "Missing main/shadow meshes are counted and skipped, so replacement batch traversal/publication does not wait for free capacity. Existing publication retires the opaque packet and releases old published mesh snapshots; abandoned staging borrows release via DiscardBatchBuild. The exact victim gate then permits progress only after actual release.",
+        "failure_retry": "Hard budget rejection marks only complete active demand, not decode latency or per-frame upload pacing. Physical failure ignores only its own rejected candidate charge when deciding the settled-demand witness; its exact retirement still blocks governor consumption. Existing materialization retry debt remains authoritative. Collision-only pre-render node insertion cannot trigger live GPU eviction against a previous census.",
+        "capture_isolation": "Render optional live flags default false. Explicit capture/export/profiler callers retain existing exact admission behavior and cannot inherit live radius adaptation or current live witnesses. The new cache slice itself never changes a requested or effective radius."
+      },
+      {
+        "owner": "ReferenceGeometryPressurePolicyTests",
+        "members": [
+          "Five existing exact-retirement tests",
+          "Ten added portable policy regressions"
+        ],
+        "coverage": "Later main/shadow and variant protection; farthest selection by nearest shared instance; incomplete/all-active refusal; exact pin/release gate across census changes; negative search reuse and inactive publication invalidation; original-envelope entering edge; world reset; structural source/origin/flame identity; signed zero; early-return witness freshness.",
+        "execution_status": "Not run by this agent. Parent owns the active integrated Full build and focused test execution; this fragment makes no pass or runtime-performance claim."
+      }
+    ],
+    "acceptance_limits": [
+      "R61 motion tails, full-radius census refresh cost, convergence and actual retirement/accounting remain runtime qualification; no stutter acceptance follows from this source review.",
+      "Watch freezes attributed reference residency charges only. It does not establish a physical arena, texture, terrain or total DXGI allocation-growth guarantee.",
+      "All new metadata and the Shared residency operations retain existing render-thread affinity; callers must not read these cache witnesses from a foreign thread.",
+      "No new source edits, builds, GUI actions or extra evidence machinery were performed for this review fragment."
+    ],
+    "sourceBinding": "Five reference paths are bound by integratedInputs.owned; production is unchanged from the frozen reference patch."
+  },
+  "integratedInputs": {
+    "head": "5fe004cd5c2329a97b30111ed6c516e52eaaddd5",
+    "shared": "b13c6335a8e93c3846513ded02633550a5d32b2b",
+    "integratedAt": "2026-11-14T20:22:53.667337-06:00",
+    "owned": {
+      "src/BethesdaMultitool/App/Controls/WorldView3D/WorldView3DControl.Cells.cs": "f40232a1786759ca0cdfb718acb08c56457b33463032ffd0f297f5f6ade59c2e",
+      "src/BethesdaMultitool/App/Controls/WorldView3D/WorldView3DControl.Frame.cs": "c4c635200e0ca82ea1553cf2e97a2080fef541d1903d417165c78f1eee1e9088",
+      "src/BethesdaMultitool/App/Controls/WorldView3D/WorldView3DControl.Hud.cs": "32fb0c9fe48b045718142f5558b2ecd79e9bb3a3b4cd3e42530019033c8676a9",
+      "src/BethesdaMultitool/App/Controls/WorldView3D/WorldView3DControl.MemoryPolicy.cs": "f716366b1061f2fc5e9cf583559647d64a2241eb0959b804db94234b41555ab8",
+      "src/BethesdaMultitool/App/Controls/WorldView3D/WorldView3DControl.Profiling.cs": "1366110355cc12f437b2d38ca5cbe60747085b5bf547e2fa87da798d80a2ee90",
+      "src/BethesdaMultitool/App/Controls/WorldView3D/WorldView3DControl.Toolbar.cs": "95b890216ab2666855784b279f96f3ed560a462b1c1595fedfe7e5c3682937fe",
+      "src/BethesdaMultitool/Core/Formats/Nif/Rendering/D3D12/TerrainRenderer12.cs": "524b077545e35c537e87f5fd31640e8f18169fee4db2e13badd2272bda497d44",
+      "src/BethesdaMultitool/Core/Formats/Nif/Rendering/Gpu/D3D12/GpuTerrainCellCache12.cs": "986963b6ff39678a5674be27931b1ce25ff87a01488866b27d60c667d650cd27",
+      "src/BethesdaMultitool/Core/Formats/Nif/Rendering/Terrain/TerrainCellResidencyPolicy.cs": "b212118f47b9f2b1d775d34b9aabaa64ba2e3a71bf862b8fe283315687b8451c",
+      "src/BethesdaMultitool/Core/Resources/FullDetailMemoryPolicy.cs": "b28c34cb0945f5e62791583735e69176645278ad6b8eca40aa5e075e5c1fa2e3",
+      "src/BethesdaMultitool/Strings/en-US/Resources.resw": "48bf40a97ac4907cbb65b8abedc9973917b239d3b8e119675566e290f21d29aa",
+      "src/BethesdaRendererProfiler/MainWindow.cs": "15e465eb06bc4f637c77cb9055c0fb9d83af7f9024af45d0aaf76880cd154395",
+      "src/BethesdaRendererProfiler/ProfileEndCaptureStateGuard.cs": "94d0afa7c48e6caae22796ff058f913790702fc8f2571437c83a175c5c399eef",
+      "src/BethesdaRendererProfiler/RendererProfilerOptions.cs": "eb15286ddb6fb6ac5966482ad4f91f9d4a17e73eb455424505f0f64cb6f7a5ee",
+      "tests/BethesdaMultitool.Tests/Core/Formats/Nif/Rendering/Gpu/GpuTerrainCellCacheTests.cs": "a58ff08935df466390a85d2fd885d7d6a29f73415f1b627ccf1338abcc63b3c0",
+      "tests/BethesdaMultitool.Tests/Core/Formats/Nif/Rendering/Terrain/TerrainCellResidencyPolicyTests.cs": "b38702cf4fe5c7e45de63021951b09413e3aba37b5893b62ba8400e291e1a474",
+      "tests/BethesdaMultitool.Tests/Core/Resources/FullDetailMemoryPolicyTests.cs": "fe9ac8f4eecad28d8fd05326e0806525520c1a43079fc2d719a36ee6ab6242a1",
+      "tests/BethesdaMultitool.Tests/Profiler/ProfileEndCaptureStateGuardTests.cs": "f5d6f8b02511a0d4431e40bbdf722a565b1518fb92f384fbc212a4ed39a612a2",
+      "tests/BethesdaMultitool.Tests/Profiler/RendererProfilerOptionsTests.cs": "98b6dbc127c69a381ca9d45b3859766ddc8297225e5e252035fd7808be817d98",
+      "src/BethesdaMultitool/Core/Formats/Nif/Rendering/D3D12/ReferenceGeometryPressurePolicy12.cs": "88a63962f590808d4ea7b3be4e14753591fd4ad9c448c6f41654cebd8ee0649c",
+      "src/BethesdaMultitool/Core/Formats/Nif/Rendering/D3D12/ReferenceMeshCache12.cs": "62136c23954fd4087dc14a2df2e5c1cb162cd2f8d9735ca56172638a5309575e",
+      "src/BethesdaMultitool/Core/Formats/Nif/Rendering/D3D12/ReferenceMeshDemand12.cs": "0d0c9f591dae5a8ae43a2a3325c065a485fa922b427c9c05987e40e49fdcecdc",
+      "src/BethesdaMultitool/Core/Formats/Nif/Rendering/D3D12/ReferenceRenderer12.cs": "022d001f32e953fce217b9e9f9df2929d3654e43af44f35c0b08c190750d5c24",
+      "tests/BethesdaMultitool.Tests/Core/Formats/Nif/Rendering/D3D12/ReferenceGeometryPressurePolicyTests.cs": "4928e44597a15ef6dd2e1f136381a034ae92ae6796732584d04f50aa89e845ef",
+      "tests/BethesdaMultitool.Tests/Core/Formats/Nif/Rendering/D3D12/IncrementalReferenceBatchBuildSourceContractTests.cs": "f9e851b338cd37e0940d3f3ba68c617f0ff965109bb07824f96b63a4b093f9ba"
+    },
+    "base": {
+      "src/BethesdaMultitool/App/Controls/WorldView3D/WorldView3DControl.Cells.cs": "4be20fdfb58c1b4b978f607b4204a3b6b4978938ff642832ae5200293cbb1454",
+      "src/BethesdaMultitool/App/Controls/WorldView3D/WorldView3DControl.Frame.cs": "44a1a479c4ff30794046a8fd0ef81007115bffa5b16b6b16f1dad8619d85410c",
+      "src/BethesdaMultitool/App/Controls/WorldView3D/WorldView3DControl.Hud.cs": "87285d2ebeee069b49198065e1ae7af8de50b84138bedf77574824e7d6bd0841",
+      "src/BethesdaMultitool/App/Controls/WorldView3D/WorldView3DControl.MemoryPolicy.cs": null,
+      "src/BethesdaMultitool/App/Controls/WorldView3D/WorldView3DControl.Profiling.cs": "f87cdcf31df531766344ebfd8c19aadc8cf8926c4d7a6496904a34f0468d5dfc",
+      "src/BethesdaMultitool/App/Controls/WorldView3D/WorldView3DControl.Toolbar.cs": "9c31f12d76d574211c4e094dc95749291d8976eb803aaa2b05e2f7fb0dfa46ab",
+      "src/BethesdaMultitool/Core/Formats/Nif/Rendering/D3D12/TerrainRenderer12.cs": "8e3305ae81610e303da0f69f10ca54e3ae68508eccbd57fa0e36d0c00a14c8c2",
+      "src/BethesdaMultitool/Core/Formats/Nif/Rendering/Gpu/D3D12/GpuTerrainCellCache12.cs": "d0c61920f096758b58f457f9ee80e1262c6bf53de7e23039e7be94aa415dded6",
+      "src/BethesdaMultitool/Core/Formats/Nif/Rendering/Terrain/TerrainCellResidencyPolicy.cs": "5edc6bd63af4f3d2c2d24dbcf0ceff6b2ec4e350a696e215ff41ff5a86c240b3",
+      "src/BethesdaMultitool/Core/Resources/FullDetailMemoryPolicy.cs": null,
+      "src/BethesdaMultitool/Strings/en-US/Resources.resw": "d263c7a670744ca3997b6a398270427706e8163440a9fa5761bc26927298a2c2",
+      "src/BethesdaRendererProfiler/MainWindow.cs": "eb6140bfa7af489d8270f9e2a12ae1711fba9a14ca2c85bd6b1f552555789ac8",
+      "src/BethesdaRendererProfiler/ProfileEndCaptureStateGuard.cs": "493b9d8caf3717db93004ca21b8376c2f650860e7fff44d9fa9246b16a440863",
+      "src/BethesdaRendererProfiler/RendererProfilerOptions.cs": "330419925a6dcd7a0088c48895a3da9008b6b4066162afa8407cc3f90379c817",
+      "tests/BethesdaMultitool.Tests/Core/Formats/Nif/Rendering/Gpu/GpuTerrainCellCacheTests.cs": "ea2b3432630ca1835e2d62517c767ee34440afc74c96b39cb1234506c3a18aef",
+      "tests/BethesdaMultitool.Tests/Core/Formats/Nif/Rendering/Terrain/TerrainCellResidencyPolicyTests.cs": "9c4bdb63f5ace0daf357afd660a164983de4ae3446095ce9e39f53afd4d52985",
+      "tests/BethesdaMultitool.Tests/Core/Resources/FullDetailMemoryPolicyTests.cs": null,
+      "tests/BethesdaMultitool.Tests/Profiler/ProfileEndCaptureStateGuardTests.cs": "a56f6e042e552141855cfc4d757bdbe3f1403f6458fd81b5fd15c9be95aca7f5",
+      "tests/BethesdaMultitool.Tests/Profiler/RendererProfilerOptionsTests.cs": "cbe57377d3f3d4f76e8586a425c822c194e7ffd3c849c39cba8913fd4ee54883",
+      "src/BethesdaMultitool/Core/Formats/Nif/Rendering/D3D12/ReferenceGeometryPressurePolicy12.cs": "870864b0fa4830269d79ffa20ee7942d0f9bece320cb48fc5a48a907043ac25d",
+      "src/BethesdaMultitool/Core/Formats/Nif/Rendering/D3D12/ReferenceMeshCache12.cs": "e379330c47b3b6df71067258e645cd1385c26b81bc09d4159487e7445c579a34",
+      "src/BethesdaMultitool/Core/Formats/Nif/Rendering/D3D12/ReferenceMeshDemand12.cs": null,
+      "src/BethesdaMultitool/Core/Formats/Nif/Rendering/D3D12/ReferenceRenderer12.cs": "ac80d93e5eca06900a1a4925ce5e7979bfc802b57f6d579ac37c71c3ef34d279",
+      "tests/BethesdaMultitool.Tests/Core/Formats/Nif/Rendering/D3D12/ReferenceGeometryPressurePolicyTests.cs": "f8bdd055588682f4619ebdfd5cdaf0901bdec34e61b628d696de527d31fea284",
+      "tests/BethesdaMultitool.Tests/Core/Formats/Nif/Rendering/D3D12/IncrementalReferenceBatchBuildSourceContractTests.cs": "1a8af86965de39ebb3bafa40e83b8b2c13894349720fc615dcc03a3ff485a145"
+    },
+    "preserved": {
+      "AGENTS.md": "24e5aacddaee82bc642ab0face7f1ce235b27c68e443050443745968314ff4ab",
+      "tests/BethesdaMultitool.Tests/Core/Actors/Dialogue/ActorSpeechScenePreparationRetailTests.cs": "de41c0559d92f7d46c353ffc34700bfcb52bd572b50bb257b78daca9c1fee90a",
+      "tests/BethesdaMultitool.Tests/Core/Modeling/Scene/Battlespire/Bs6ExportLightRetailTests.cs": "3066787caaba5ede383914161da7d38fe7a546cfef1719d9f47a5689e22157c2"
+    },
+    "locks": {
+      "src/BethesdaMultitool/packages.lock.json": "9511a4b485cccf6c01d29d538583f455b591780dea07531af7244d2c544a3b65",
+      "tests/BethesdaMultitool.Tests/packages.lock.json": "284920840105b470ee9e3bd352a2210b48335c0d42e9669dcac6c9967db718ea",
+      "src/BethesdaRendererProfiler/packages.lock.json": "85b127925e782235374a258c786981b07911286364d8659bc6d0779ac611041c"
+    },
+    "manifests": {
+      "p4-memory-governor-20261114": "414a9ca119d3711c7f7e8c4297ac60eb1b2d860d024bdbd6899b583f342e05e7",
+      "p4-reference-demand-20261114": "169dcc2bc2143fcc080848f5fbcbdba136c5873f31493e16946cef901a01056a"
+    },
+    "previousSnapshot": "inputs-r2.json",
+    "testOnlyCorrection": "Four method-scoped CA2000 ownership dispositions on borrowed cache entries; preserve and strengthen existing staged-cull source contract to require current memory demand. Production unchanged.",
+    "documentationOnlyCorrection": "Four XML cref signatures in file-wide WINDOWS_GUI source now include the two appended bool parameters. No executable line changes; portable and focused results retained."
+  },
+  "reviewInputs": {
+    "review-integrated.json": "983e9ae5ce7109c0dd450e768df0831deea30926ba84607f4a0afadbcbb08158",
+    "review-final-draft.md": "f9887932b200685d0b4ddc12cd104ed1d17803c6fb7544d26a8a10aac76ee4d7",
+    "inputs-r2.json": "b6e74fe867779a1df74c18aa094a05475de877fa08507f475b33e73698da6e14",
+    "bindings": "integratedInputs binds the current 25 owned paths, preserved paths and locks. R3 adds only four WINDOWS_GUI XML cref corrections to qualified R2 sources.",
+    "inputs-r3.json": "923b1ecf79250bdb67b56adaaabf515083512ef22c5adf94097516db7ae71d45"
+  },
+  "sourceReviewDispositions": [
+    {
+      "obligation": "Exact floating-point comparisons",
+      "disposition": "Radius equality identifies the same requested/observed demand, rather than approximating measured geometry. Exact zero normalization in the shared reference key formatter makes `+0` and `-0` agree with structural identity for both census and admission. Infinity is an intentional unset limit/unknown-distance sentinel. Public policy inputs reject nonfinite/invalid extents; the adaptive capture exception requires finite positive retained/current radii. Existing camera/FOV/fidelity tolerances remain unchanged."
+    },
+    {
+      "obligation": "Loop counters, progress and bounds",
+      "disposition": "Added production loops enumerate finite key snapshots, retained positions or completed placement lists. Reference pruning mutates its dictionary only through a copied key array; terrain eviction traverses a separate victim list. Existing serial/parallel cull induction and partition bounds are unchanged, and added results remain partition-local until merge. The new no-value CLI flag does not alter `i` or consume a following argument. The added dwell test has a fixed upper bound and increments only in its `for` header. No new variable-stride parser or unbounded retry loop is introduced."
+    },
+    {
+      "obligation": "Loop simplification and cost",
+      "disposition": "Keep explicit loops for short-circuit victim eligibility, nearest-position reduction, snapshot-safe deletion and side-effectful retirement. LINQ replacement would obscure ownership or allocate on pressure paths. Source/census reuse and negative memoization bound repeated work as described above; neither the per-pass terrain memo nor repeated reference aliases are described as universally constant cost."
+    },
+    {
+      "obligation": "Cognitive complexity",
+      "disposition": "The new policy uses sequential guards with a single reduction path; UI wiring separates observation, demand recording and effective assignment. The reference census is isolated from existing draw ownership, and terrain eligibility/comparison is factored into named helpers. Existing large Render and option-switch orchestrators remain; their added branches are limited to live-policy opt-in and publication. Nesting and state transitions were reviewed directly, not inferred from CA1502 or a test pass. No unrelated extraction is required by this delta."
+    },
+    {
+      "obligation": "Coupling",
+      "disposition": "`FullDetailMemoryPolicy` depends on the existing pressure zone/dwell contract, not WinUI or D3D12. Reference census identity depends on existing source/appearance keys and numerics; cache ownership stays in the existing residency types. Terrain's footprint helper reuses the existing visibility type. UI/profiler orchestrators bind those policy/renderer contracts intentionally; no new package, dependency cycle or cross-application API is introduced. CA1506 remains a suggestion under the inherited analyzer thresholds: the reviewed BMT/shared configs define no custom numeric coupling threshold. This source disposition justifies those dependencies; it does not claim a measured CA1506 count or absence of IDE suggestions. Full output review found no new owned diagnostics after the test-only R2 dispositions."
+    },
+    {
+      "obligation": "Commented-out code",
+      "disposition": "Added comments explain current ownership, radius identity, conservative reuse, signed zero and test intent. No abandoned implementation is introduced as commented-out code. Existing equations and identifier references remain useful documentation."
+    },
+    {
+      "obligation": "Regex execution bounds",
+      "disposition": "Not applicable to the changed behavior: neither patch adds or alters regex creation/execution. The new command-line option remains a switch case with existing argument parsing. No new regex timeout obligation is introduced."
+    },
+    {
+      "obligation": "Retained cancellation and async/resource ownership",
+      "disposition": "No new `CancellationTokenSource`, retained token, task owner, timer or worker is introduced. The modified backbuffer route retains its existing awaited readback, finite timeout and `Profiler_CancelBackBufferReadback` on timeout; scenario disposal and input clearing still precede readback. Render policy flags clear in `finally`; census/pressure state clears on world replacement. The reference/terrain owner, submission, pin and retirement handoffs remain the acceptance boundary, rather than cache-key removal or CA2016 alone."
+    },
+    {
+      "obligation": "Assertions and intent",
+      "disposition": "All 48 added cases contain direct assertions or assertions inside the existing bounded input helper. Tests discriminate requested/effective ownership, stale/incomplete demand, dwell/floor, active/shadow protection, farthest-vs-LRU ranking, exact retirement charges, Watch-vs-hard-cap behavior, mirrored Y, full variant/origin identity, signed zero, original-envelope reuse, current-frame freshness and exact/adaptive capture routes. These are portable behavior tests, not source-text agreement checks. The 48 added cases are covered by the composite 188-case portable qualification; the separately strengthened existing source contract also passed its R2 rerun."
+    }
+  ],
+  "validationArtifactsRoot": "TestOutput/p4-memory-governor-20261114",
+  "recordedAt": "2026-11-14T20:33:45.755351-06:00",
+  "acceptanceSummary": "Qualified source implementation and scoped quality correction only. Requested/effective full-detail radii remain separate and unsaved; active/shadow demand is protected with exact retirement. Actual R61 settlement, global physical/texture memory, Morrowind/FO76 motion and S2-S5 adoption remain open."
+}

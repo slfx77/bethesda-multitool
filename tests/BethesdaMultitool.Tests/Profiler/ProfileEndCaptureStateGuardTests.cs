@@ -11,6 +11,49 @@ public sealed class ProfileEndCaptureStateGuardTests
     private static readonly RendererProfilerCameraPose RetainedPose =
         new(new Vector3(100_000f, -20_000f, 3_000f), 1.25f, -0.2f, 61_440f);
 
+    /// <summary>Only the explicit adaptive live route may record a smaller actual radius.</summary>
+    [Fact]
+    public void AdaptiveBackBufferAcceptsSmallerActualRadiusButDefaultRemainsExact()
+    {
+        var reduced = RetainedPose with { RenderDistance = 49_152f };
+        Assert.False(ProfileEndCaptureStateGuard.TryValidate(RetainedPose, reduced,
+            60f, 60f, (1920, 1080), (1920, 1080), default, out _));
+        Assert.True(ProfileEndCaptureStateGuard.TryValidate(RetainedPose, reduced,
+            60f, 60f, (1920, 1080), (1920, 1080), default, out _, allowAdaptiveReduction: true));
+    }
+
+    /// <summary>Adaptive permission never rehabilitates a nonfinite or nonpositive retained capture radius.</summary>
+    /// <param name="retainedRadius">Invalid retained extent.</param>
+    [Theory]
+    [InlineData(float.PositiveInfinity)]
+    [InlineData(float.NegativeInfinity)]
+    [InlineData(float.NaN)]
+    [InlineData(0f)]
+    [InlineData(-1f)]
+    public void AdaptiveBackBufferRejectsInvalidRetainedRadius(float retainedRadius)
+    {
+        var invalid = RetainedPose with { RenderDistance = retainedRadius };
+        var current = RetainedPose with { RenderDistance = 49_152f };
+        Assert.False(ProfileEndCaptureStateGuard.TryValidate(invalid, current,
+            60f, 60f, (1920, 1080), (1920, 1080), default, out _, allowAdaptiveReduction: true));
+    }
+
+    /// <summary>Adaptive radius permission cannot authorize a rebound, camera change or unfinished content.</summary>
+    [Fact]
+    public void AdaptiveBackBufferStillRejectsGrowthCameraDriftAndPendingWork()
+    {
+        var increased = RetainedPose with { RenderDistance = 76_800f };
+        Assert.False(ProfileEndCaptureStateGuard.TryValidate(RetainedPose, increased,
+            60f, 60f, (1920, 1080), (1920, 1080), default, out _, allowAdaptiveReduction: true));
+        var changed = RetainedPose with { RenderDistance = 49_152f, Yaw = RetainedPose.Yaw + 0.01f };
+        Assert.False(ProfileEndCaptureStateGuard.TryValidate(RetainedPose, changed,
+            60f, 60f, (1920, 1080), (1920, 1080), default, out _, allowAdaptiveReduction: true));
+        var reduced = RetainedPose with { RenderDistance = 49_152f };
+        var pending = default(CaptureSceneCensus) with { TexturePendingResolves = 1 };
+        Assert.False(ProfileEndCaptureStateGuard.TryValidate(RetainedPose, reduced,
+            60f, 60f, (1920, 1080), (1920, 1080), pending, out _, allowAdaptiveReduction: true));
+    }
+
     [Fact]
     public void TryValidate_AcceptsUnchangedScoredStateAndCleanAuthoritativeCensus()
     {

@@ -24,6 +24,17 @@ internal sealed class GpuTerrainCellCache12<TMesh> : ITrackableResource, IDispos
     private long _chargedBytes;
     private int _entryCount;
     private bool _stopped;
+    private readonly List<(int gx, int gy)> _pressureVictims = [];
+    private long _pressureDemandGeneration = -1;
+    private long _pressureChargedBytes = -1;
+    private int _pressureResidentCount = -1;
+    private bool _pressureVictimsExhausted;
+
+    /// <summary>Whether exact evicted entries still own charges pending safe GPU retirement.</summary>
+    internal bool RetirementPending => _residency.RetiringBytes != 0;
+
+    /// <summary>A live admission failed without an available off-demand victim or pending retirement.</summary>
+    internal bool LastLiveAdmissionBudgetUnreachable { get; private set; }
 
     /// <summary>Creates a bounded logical residency domain without allocating GPU resources.</summary>
     /// <param name="capacity">Existing terrain entry backstop, including pending and retiring entries.</param>
@@ -85,23 +96,53 @@ internal sealed class GpuTerrainCellCache12<TMesh> : ITrackableResource, IDispos
     /// <param name="key">Grid identity within this exact world-generation cache.</param>
     /// <param name="bytes">Checked aligned allocation charge shared with the terrain arena.</param>
     /// <param name="entry">Empty retained candidate on success; null while prior charges prevent admission.</param>
-    /// <returns>Whether the existing budget can admit the cell after LRU pressure handling.</returns>
-    internal bool TryReserve((int gx, int gy) key, long bytes, [NotNullWhen(true)] out CellEntry? entry)
+    /// <param name="canEvict">Live-only active-demand protection; null retains the exact/capture policy.</param>
+    /// <param name="compareVictims">Live-only farthest-first ordering of eligible cells.</param>
+    /// <param name="demandGeneration">Complete live cell-census generation, unchanged throughout a render pass.</param>
+    /// <param name="growthByteCeiling">Optional current charged-byte ceiling while the existing VRAM signal is Watch or worse.</param>
+    /// <returns>Whether the existing budget can admit the cell after safe pressure handling.</returns>
+    internal bool TryReserve((int gx, int gy) key, long bytes, [NotNullWhen(true)] out CellEntry? entry,
+        Func<(int gx, int gy), bool>? canEvict = null,
+        Comparison<(int gx, int gy)>? compareVictims = null,
+        long demandGeneration = 0, long? growthByteCeiling = null)
     {
         VerifyOpen();
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(bytes);
         entry = null;
         _transfers.Dispose();
         if (_current.ContainsKey(key)) throw new InvalidOperationException("Terrain cell already has a current owner.");
-        if (bytes > _residency.MaximumBytes) return false;
+        LastLiveAdmissionBudgetUnreachable = false;
+        var maximumBytes = Math.Min(_residency.MaximumBytes, growthByteCeiling ?? long.MaxValue);
+        if (bytes > maximumBytes)
+        {
+            // A deliberate Watch hold can be smaller than one otherwise admissible cell.
+            // It is not proof that the unchanged hard budget cannot fit the demand.
+            LastLiveAdmissionBudgetUnreachable = canEvict is not null && bytes > _residency.MaximumBytes;
+            return false;
+        }
         // Plan only the additional eviction needed after pending retirements finish. Admission
         // below still includes every pending charge, so eviction never creates early headroom.
         var pendingEntries = _current.Count - _recency.Count;
-        _recency.TrimToCount(Math.Max(0, _residency.MaximumEntries - pendingEntries - 1));
         var pendingBytes = Math.Max(0, _residency.TotalBytes - _residency.RetiringBytes - _recency.EstimatedBytes);
-        _recency.TrimToBytes(Math.Max(0, _residency.MaximumBytes - bytes - pendingBytes));
-        if (_residency.EntryCount >= _residency.MaximumEntries || bytes > _residency.MaximumBytes - _residency.TotalBytes)
+        var targetCount = Math.Max(0, _residency.MaximumEntries - pendingEntries - 1);
+        var targetBytes = Math.Max(0, maximumBytes - bytes - pendingBytes);
+        if (canEvict is null)
+        {
+            _recency.TrimToCount(targetCount);
+            _recency.TrimToBytes(targetBytes);
+        }
+        else if (_recency.Count > targetCount || _recency.EstimatedBytes > targetBytes)
+        {
+            ArgumentNullException.ThrowIfNull(compareVictims);
+            TrimLiveAdmission(targetCount, targetBytes, canEvict, compareVictims, demandGeneration);
+        }
+        if (_residency.EntryCount >= _residency.MaximumEntries || bytes > maximumBytes - _residency.TotalBytes)
+        {
+            var hardLimitBlocked = _residency.EntryCount >= _residency.MaximumEntries ||
+                                   bytes > _residency.MaximumBytes - _residency.TotalBytes;
+            LastLiveAdmissionBudgetUnreachable = canEvict is not null && !RetirementPending && hardLimitBlocked;
             return false;
+        }
         var candidate = _residency.Reserve(key, bytes);
         try
         {
@@ -121,6 +162,46 @@ internal sealed class GpuTerrainCellCache12<TMesh> : ITrackableResource, IDispos
             throw;
         }
         finally { UpdateStats(); }
+    }
+
+    /// <summary>Ranks safe victims once per unchanged pressure/census state, retaining all retirement charges.</summary>
+    /// <param name="targetCount">Resident metadata count that would leave a future entry slot.</param>
+    /// <param name="targetBytes">Resident metadata bytes that would leave future byte headroom.</param>
+    /// <param name="canEvict">Predicate excluding the complete retain/shadow demand.</param>
+    /// <param name="compareVictims">Farthest-first comparison, with deterministic tie-breaking.</param>
+    /// <param name="demandGeneration">Generation of the current complete live demand.</param>
+    private void TrimLiveAdmission(int targetCount, long targetBytes,
+        Func<(int gx, int gy), bool> canEvict, Comparison<(int gx, int gy)> compareVictims,
+        long demandGeneration)
+    {
+        if (_pressureDemandGeneration == demandGeneration &&
+            _pressureChargedBytes == _residency.TotalBytes && _pressureResidentCount == _recency.Count &&
+            (_pressureVictimsExhausted || RetirementPending))
+        {
+            return;
+        }
+        _pressureVictims.Clear();
+        foreach (var key in _recency.SnapshotKeys())
+        {
+            if (canEvict(key))
+            {
+                _pressureVictims.Add(key);
+            }
+        }
+        _pressureVictims.Sort(compareVictims);
+        _pressureVictimsExhausted = true;
+        foreach (var key in _pressureVictims)
+        {
+            if (_recency.Count <= targetCount && _recency.EstimatedBytes <= targetBytes)
+            {
+                _pressureVictimsExhausted = false;
+                break;
+            }
+            _recency.Evict(key);
+        }
+        _pressureDemandGeneration = demandGeneration;
+        _pressureChargedBytes = _residency.TotalBytes;
+        _pressureResidentCount = _recency.Count;
     }
 
     /// <summary>Makes completed metadata available for same-list draws; actual submission decides residency.</summary>

@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Gpu.D3D12;
 using Slfx77.Multitool.Core.Lifetime;
 using Xunit;
@@ -305,6 +306,151 @@ public sealed class GpuTerrainCellCacheTests
         Assert.Equal(2, releasedTags.Count);
         queue.Dispose();
         Assert.Equal(2, releasedTags.Count);
+    }
+
+    /// <summary>All pinned terrain refuses admission without holes, and reuses the impossible-demand decision.</summary>
+    [Fact]
+    [SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope",
+        Justification = "Entries are borrowed from the using-scoped cache; its retirement queue owns disposal.")]
+    public void LivePinnedDemandIsNotLruEvictedAndNewCensusCanReleaseIt()
+    {
+        var arena = new ByteArenaAllocator(320);
+        var recording = new SubmissionResourceRetirement(8);
+        using var queue = new GpuDeletionQueue12(2);
+        using var cache = new GpuTerrainCellCache12<string>(2, 160,
+            geometry => arena.Free(geometry.Allocation), Lifetime(recording, queue), () => { });
+        recording.BeginRecording();
+        var near = Prepare(cache, arena, (0, 0), "near pinned");
+        var far = Prepare(cache, arena, (10, 0), "far initially pinned");
+        SubmitAndComplete(recording, 1);
+        recording.BeginRecording();
+        var checks = 0;
+        // Count visits to discriminate decision reuse from repeated full scans.
+        bool KeepEveryCell((int gx, int gy) _)
+        {
+            checks++;
+            return false;
+        }
+        Assert.False(cache.TryReserve((1, 0), 80, out _, KeepEveryCell,
+            static (a, b) => b.gx.CompareTo(a.gx), demandGeneration: 1));
+        Assert.True(cache.LastLiveAdmissionBudgetUnreachable);
+        Assert.Equal(2, checks);
+        Assert.False(cache.TryReserve((2, 0), 80, out _, KeepEveryCell,
+            static (a, b) => b.gx.CompareTo(a.gx), demandGeneration: 1));
+        Assert.Equal(2, checks);
+        Assert.Equal(ResourceResidencyState.Resident, near.State);
+        Assert.Equal(ResourceResidencyState.Resident, far.State);
+        Assert.Equal(160L, cache.EstimatedBytes);
+
+        Assert.False(cache.TryReserve((1, 0), 80, out _, static key => key.gx > 1,
+            static (a, b) => b.gx.CompareTo(a.gx), demandGeneration: 2));
+        Assert.False(cache.LastLiveAdmissionBudgetUnreachable);
+        Assert.True(cache.RetirementPending);
+        Assert.Equal(ResourceResidencyState.Resident, near.State);
+        Assert.Equal(ResourceResidencyState.Retiring, far.State);
+        Assert.Equal(160L, cache.EstimatedBytes);
+        SubmitAndComplete(recording, 2);
+        queue.Tick();
+        Assert.Equal(160L, cache.EstimatedBytes);
+        queue.Tick();
+        Assert.False(cache.RetirementPending);
+        Assert.Equal(80L, cache.EstimatedBytes);
+        Assert.Equal(ResourceResidencyState.Released, far.State);
+    }
+
+    /// <summary>Safe victims are selected by distance, independently of the old LRU touch order.</summary>
+    [Fact]
+    [SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope",
+        Justification = "Entries are borrowed from the using-scoped cache; its retirement queue owns disposal.")]
+    public void LiveAdmissionRetiresFarthestSafeCellAndWaitsForActualRelease()
+    {
+        var arena = new ByteArenaAllocator(400);
+        var recording = new SubmissionResourceRetirement(8);
+        using var queue = new GpuDeletionQueue12(2);
+        using var cache = new GpuTerrainCellCache12<string>(3, 240,
+            geometry => arena.Free(geometry.Allocation), Lifetime(recording, queue), () => { });
+        recording.BeginRecording();
+        var nearer = Prepare(cache, arena, (2, 0), "oldest but nearer");
+        var pinned = Prepare(cache, arena, (0, 0), "pinned");
+        var farthest = Prepare(cache, arena, (10, 0), "newest but farthest");
+        SubmitAndComplete(recording, 1);
+        recording.BeginRecording();
+        Assert.False(cache.TryReserve((1, 0), 80, out _, static key => key.gx > 1,
+            static (a, b) => b.gx.CompareTo(a.gx), demandGeneration: 1));
+        Assert.Equal(ResourceResidencyState.Resident, nearer.State);
+        Assert.Equal(ResourceResidencyState.Resident, pinned.State);
+        Assert.Equal(ResourceResidencyState.Retiring, farthest.State);
+        Assert.Equal(240L, arena.AllocatedBytes);
+        Assert.Equal(240L, cache.EstimatedBytes);
+        SubmitAndComplete(recording, 2);
+        queue.Tick();
+        queue.Tick();
+        Assert.Equal(160L, arena.AllocatedBytes);
+        Assert.Equal(160L, cache.EstimatedBytes);
+    }
+
+    /// <summary>Watch prevents byte growth in the opted-in live route while exact callers retain existing admission.</summary>
+    [Fact]
+    [SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope",
+        Justification = "Entries are borrowed from the using-scoped cache; its retirement queue owns disposal.")]
+    public void LiveGrowthCeilingDoesNotChangeExactCaptureAdmission()
+    {
+        var arena = new ByteArenaAllocator(400);
+        var recording = new SubmissionResourceRetirement(8);
+        using var queue = new GpuDeletionQueue12(2);
+        using var cache = new GpuTerrainCellCache12<string>(4, 320,
+            geometry => arena.Free(geometry.Allocation), Lifetime(recording, queue), () => { });
+        recording.BeginRecording();
+        Prepare(cache, arena, (0, 0), "first");
+        Prepare(cache, arena, (1, 0), "second");
+        SubmitAndComplete(recording, 1);
+        recording.BeginRecording();
+        Assert.False(cache.TryReserve((2, 0), 80, out _, static _ => false,
+            static (a, b) => b.gx.CompareTo(a.gx), demandGeneration: 1, growthByteCeiling: 160));
+        Assert.False(cache.LastLiveAdmissionBudgetUnreachable);
+        Assert.Equal(160L, cache.EstimatedBytes);
+        var exact = Prepare(cache, arena, (2, 0), "exact capture");
+        SubmitAndComplete(recording, 2);
+        Assert.Equal(ResourceResidencyState.Resident, exact.State);
+        Assert.Equal(240L, cache.EstimatedBytes);
+    }
+
+    /// <summary>A Watch-only thirty-byte hold is distinct from an actually full hundred-byte hard budget.</summary>
+    /// <param name="chargedBytes">Exact already-active charge inside the unchanged hundred-byte budget.</param>
+    /// <param name="hardUnreachable">Whether the additional ten-byte demand exceeds that hard budget.</param>
+    [Theory]
+    [InlineData(30L, false)]
+    [InlineData(100L, true)]
+    [SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope",
+        Justification = "Entries are borrowed from the using-scoped cache; its retirement queue owns disposal.")]
+    public void WatchHoldDoesNotImplyHardBudgetImpossible(long chargedBytes, bool hardUnreachable)
+    {
+        var arena = new ByteArenaAllocator(200, alignment: 1);
+        var recording = new SubmissionResourceRetirement(8);
+        using var queue = new GpuDeletionQueue12(2);
+        using var cache = new GpuTerrainCellCache12<string>(2, 100,
+            geometry => arena.Free(geometry.Allocation), Lifetime(recording, queue), () => { });
+        recording.BeginRecording();
+        Assert.True(cache.TryReserve((0, 0), chargedBytes, out var active));
+        Assert.NotNull(active);
+        active.Resource.AcquireGeometry(retain =>
+        {
+            var geometry = new TerrainAllocation12(arena.Allocate(chargedBytes), 0, 0,
+                checked((uint)chargedBytes), 0, "active demand");
+            retain(geometry);
+            return geometry;
+        });
+        cache.Complete(active, "active demand");
+        SubmitAndComplete(recording, 1);
+        recording.BeginRecording();
+        Assert.False(cache.TryReserve((1, 0), 10, out _, static _ => false,
+            static (a, b) => b.gx.CompareTo(a.gx), demandGeneration: 1, growthByteCeiling: chargedBytes));
+        Assert.Equal(hardUnreachable, cache.LastLiveAdmissionBudgetUnreachable);
+        Assert.Equal(ResourceResidencyState.Resident, active.State);
+        Assert.False(cache.RetirementPending);
+        Assert.Equal(chargedBytes, cache.EstimatedBytes);
+        Assert.Equal(chargedBytes, arena.AllocatedBytes);
+        SubmitAndComplete(recording, 2);
     }
 
     /// <summary>Connects the cache to the actual portable submission and existing fence-delay retirement owners.</summary>

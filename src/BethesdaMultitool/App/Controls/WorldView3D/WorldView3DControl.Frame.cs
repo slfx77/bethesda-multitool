@@ -416,6 +416,7 @@ public sealed partial class WorldView3DControl
             // Read once, on this UI thread, right before the body: the environment wind seed (first
             // frame only) and every field and XAML value the body reads. The body reads no XAML.
             SeedWindOverrideFromEnvironmentOnce();
+            ApplyLiveMemoryPressure();
             var frameInputs = ReadLiveFrameInputs(world, tonemap);
             RenderFrameD3D12(in frameInputs, ref frameResult);
             PublishLiveFrameResult(ref frameResult);
@@ -1565,7 +1566,9 @@ public sealed partial class WorldView3DControl
         // this frame, and only in a frame that draws the lane; every other frame, game and pass passes null (today).
         var visibleTerrain = inputs.ShowTerrain
             ? _terrain?.Render(viewProjScene, cylinder, sceneRenderOrigin,
-                terrainLodDrawn ? _terrainLod!.DrawsCell : null) ?? 0
+                terrainLodDrawn ? _terrainLod!.DrawsCell : null,
+                liveMemoryPolicy: _memoryDistanceAdaptationEnabled && !projectionActive,
+                liveMemoryGrowthBlocked: LiveMemoryGrowthBlocked) ?? 0
             : 0;
         if (terrainLodDrawn)
         {
@@ -1638,7 +1641,9 @@ public sealed partial class WorldView3DControl
                         cameraPosition: projectionActive ? orthoEye : inputs.CameraPosition,
                         cameraForward: projectionActive
                             ? Vector3.Normalize(inputs.ProjectionFocus - orthoEye)
-                            : inputs.CameraForward) ?? 0;
+                            : inputs.CameraForward,
+                        liveMemoryPolicy: _memoryDistanceAdaptationEnabled && !projectionActive,
+                        liveMemoryGrowthBlocked: LiveMemoryGrowthBlocked) ?? 0;
                 }
             }
             finally
@@ -1656,7 +1661,9 @@ public sealed partial class WorldView3DControl
                 cameraPosition: projectionActive ? orthoEye : inputs.CameraPosition,
                 cameraForward: projectionActive
                     ? Vector3.Normalize(inputs.ProjectionFocus - orthoEye)
-                    : inputs.CameraForward) ?? 0;
+                    : inputs.CameraForward,
+                liveMemoryPolicy: _memoryDistanceAdaptationEnabled && !projectionActive,
+                liveMemoryGrowthBlocked: LiveMemoryGrowthBlocked) ?? 0;
         }
 
         _gpuTimestampProfiler12?.Write(cmd, GpuTimestampRegion.ReferencesEnd);
@@ -2294,6 +2301,7 @@ public sealed partial class WorldView3DControl
         segmentStarted = StartProfileTimestamp();
         surface.Present();
         var presentMs = ElapsedMilliseconds(segmentStarted);
+        RecordLiveMemoryDemand(inputs.RenderDistance, inputs.ShowReferences, inputs.ShowTerrain, projectionActive);
 
         var renderBodyMs = ElapsedMilliseconds(frameStarted);
         // WaitForFrameSlot runs before RenderFrameD3D12 (and therefore before frameStarted), so

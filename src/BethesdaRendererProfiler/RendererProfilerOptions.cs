@@ -92,6 +92,9 @@ internal sealed record RendererProfilerOptions
     /// <summary>Render distance in cells. Null = keep the worldspace/bookmark default (16 cells).</summary>
     internal float? RenderDistanceCells { get; init; }
 
+    /// <summary>Explicitly permits the live memory governor to reduce effective coverage while retaining the request.</summary>
+    internal bool AdaptiveRenderDistance { get; init; }
+
     /// <summary>
     ///     Optional bounded scene radius for a standalone one-shot perspective capture. Unlike
     ///     <see cref="RenderDistanceCells" />, this capture-only scope may be smaller than the live
@@ -497,6 +500,8 @@ internal sealed record RendererProfilerOptions
           --camera-motion <mode>      static, forward, orbit, or sweep. Default: static.
           --camera-speed <n>          Camera automation speed in world units/sec. Default: 2048.
           --render-distance <cells>   Override the view/render distance in cells. Default: scene default (16).
+          --adaptive-render-distance Allow unsaved live memory reductions; requested/effective radius are logged.
+                                      Requires a timed live profile with settlement. Exact captures/exports are excluded.
           --stall-threshold-ms <n>    Emit per-frame stall events at/above this time. Default: 50; 0 disables.
           --gpu-timestamps            Collect D3D12 GPU timestamps from the first rendered frame.
           --no-frame-stats            Do not set FALLOUT_VIEWER_FRAME_STATS=1.
@@ -610,6 +615,7 @@ internal sealed record RendererProfilerOptions
         var cameraMotion = RendererCameraMotionKind.Static;
         var cameraSpeed = 2048f;
         float? renderDistanceCells = null;
+        var adaptiveRenderDistance = false;
         var stallThresholdMs = 50d;
         var forceGpuTimestamps = false;
         var showFrameStats = true;
@@ -842,6 +848,10 @@ internal sealed record RendererProfilerOptions
                         return Fail(out options);
                     }
 
+                    break;
+
+                case "--adaptive-render-distance":
+                    adaptiveRenderDistance = true;
                     break;
 
                 case "--render-distance":
@@ -1325,6 +1335,16 @@ internal sealed record RendererProfilerOptions
             return Fail(out options);
         }
 
+        if (adaptiveRenderDistance &&
+            (durationSeconds is null || profileSettleTimeoutSeconds is null ||
+             !string.IsNullOrWhiteSpace(captureFrame) || !string.IsNullOrWhiteSpace(captureTopDown) ||
+             !string.IsNullOrWhiteSpace(captureTopDownBatch) || normalizedScenarioName is not null ||
+             profileEndCaptureSpecified || captureExportTileSpecified))
+        {
+            error = "--adaptive-render-distance requires a timed, settled live profile; exact captures, exports and scenarios cannot opt in.";
+            return Fail(out options);
+        }
+
         if (normalizedScenarioName is not null && durationSeconds is not null)
         {
             error = "--scenario owns process completion and cannot be combined with --duration-seconds.";
@@ -1656,6 +1676,7 @@ internal sealed record RendererProfilerOptions
             CameraMotion = cameraMotion,
             CameraSpeed = cameraSpeed,
             RenderDistanceCells = renderDistanceCells,
+            AdaptiveRenderDistance = adaptiveRenderDistance,
             CaptureLocalRadiusCells = captureLocalRadiusCells,
             StallThresholdMilliseconds = stallThresholdMs,
             ForceGpuTimestamps = forceGpuTimestamps,

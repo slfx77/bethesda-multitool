@@ -57,6 +57,7 @@ internal sealed partial class MainWindow : Window, IDisposable
         Title = "Fallout Renderer Profiler";
 
         _worldView = new WorldView3DControl();
+        _worldView.Profiler_SetAdaptiveRenderDistance(false);
         if (_options.ProfileSettleTimeoutSeconds is not null)
         {
             // The renderer must remain live to warm the scene, but its scored sinks must not write
@@ -295,6 +296,8 @@ internal sealed partial class MainWindow : Window, IDisposable
                 _worldView.Profiler_SetCameraPose(pose);
             }
 
+            _worldView.Profiler_SetAdaptiveRenderDistance(_options.AdaptiveRenderDistance);
+
             if (_options.ProfileSettleTimeoutSeconds is { } profileSettleTimeoutSeconds)
             {
                 var settled = await WaitForProfileSceneSettledAsync(
@@ -333,6 +336,9 @@ internal sealed partial class MainWindow : Window, IDisposable
                 fields["worldspaceFormId"] = _worldView.Profiler_SelectedWorldspaceFormId;
                 fields["worldspaceEditorId"] = _worldView.Profiler_SelectedWorldspaceEditorId;
                 fields["cameraFovDegrees"] = _worldView.Profiler_CameraFovDegrees;
+                fields["requestedRenderDistanceCells"] = _worldView.Profiler_RequestedRenderDistance / _worldView.Profiler_CellWorldSize;
+                fields["effectiveRenderDistanceCells"] = _worldView.Profiler_CameraPose.RenderDistance / _worldView.Profiler_CellWorldSize;
+                fields["adaptiveRenderDistance"] = _options.AdaptiveRenderDistance;
                 RendererProcessMemorySampler.Sample().AddTo(fields);
                 RendererProfilerTrace.Event("profile-window", fields);
                 Log.Info(
@@ -1542,6 +1548,7 @@ internal sealed partial class MainWindow : Window, IDisposable
             }
 
             var currentPose = _worldView.Profiler_CameraPose;
+            var requestedRadius = _worldView.Profiler_RequestedRenderDistance;
             var currentFovDegrees = _worldView.Profiler_CameraFovDegrees;
             var currentViewport = _worldView.Profiler_ViewportPixelSize;
             var currentCensus = _worldView.Profiler_CaptureSceneCensus;
@@ -1553,7 +1560,8 @@ internal sealed partial class MainWindow : Window, IDisposable
                     benchmarkViewport,
                     currentViewport,
                     currentCensus,
-                    out var validationError))
+                    out var validationError,
+                    allowAdaptiveReduction: _options.AdaptiveRenderDistance))
             {
                 throw new InvalidOperationException(
                     $"Profile end back-buffer duration-boundary validation failed: {validationError}.");
@@ -1562,6 +1570,11 @@ internal sealed partial class MainWindow : Window, IDisposable
             // The duration boundary closes the scored window before any further live frame presents, so the frame
             // read back and its neighbours add no scored rows. Then stop the 16 ms camera owner and re-assert the
             // retained pose and FOV as the end capture does, but keep the view visible: this reads a LIVE frame.
+            if (_options.AdaptiveRenderDistance)
+            {
+                benchmarkPose = benchmarkPose with { RenderDistance = currentPose.RenderDistance };
+            }
+            _worldView.Profiler_SetAdaptiveRenderDistance(false);
             _worldView.Profiler_PauseProfileWindow();
             _scenario?.Dispose();
             _scenario = null;
@@ -1602,6 +1615,9 @@ internal sealed partial class MainWindow : Window, IDisposable
             var fields = RendererProfilerTrace.CameraPoseFields(capturePose);
             fields["success"] = true;
             fields["source"] = "swap-chain-back-buffer";
+            fields["requestedRenderDistanceCells"] = requestedRadius / _worldView.Profiler_CellWorldSize;
+            fields["effectiveRenderDistanceCells"] = capturePose.RenderDistance / _worldView.Profiler_CellWorldSize;
+            fields["adaptiveRenderDistance"] = _options.AdaptiveRenderDistance;
             fields["path"] = artifact.Path;
             fields["pixelWidth"] = artifact.PixelWidth;
             fields["pixelHeight"] = artifact.PixelHeight;

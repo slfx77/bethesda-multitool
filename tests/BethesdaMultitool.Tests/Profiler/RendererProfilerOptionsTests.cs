@@ -6,6 +6,65 @@ namespace BethesdaMultitool.Tests.Profiler;
 
 public sealed class RendererProfilerOptionsTests
 {
+    /// <summary>Exact radius remains the default; adaptation requires an explicit timed live-profile option.</summary>
+    [Fact]
+    public void AdaptiveRenderDistanceIsExplicitAndRetainsTheRequestedCells()
+    {
+        WithInput(input =>
+        {
+            Assert.True(RendererProfilerOptions.TryParse(
+                ["--input", input, "--render-distance", "61.03515625"], out var exact, out var exactError));
+            Assert.Null(exactError);
+            Assert.False(exact.AdaptiveRenderDistance);
+            Assert.True(RendererProfilerOptions.TryParse(
+                ["--input", input, "--render-distance", "61.03515625", "--adaptive-render-distance",
+                    "--duration-seconds", "30", "--profile-settle-timeout-seconds", "300",
+                    "--profile-end-backbuffer", "live.png"], out var adaptive, out var error));
+            Assert.Null(error);
+            Assert.True(adaptive.AdaptiveRenderDistance);
+            Assert.Equal(61.03515625f, adaptive.RenderDistanceCells);
+            Assert.Contains("--adaptive-render-distance", RendererProfilerOptions.Usage, StringComparison.Ordinal);
+        });
+    }
+
+    /// <summary>Exact captures, exports and scenarios cannot silently inherit adaptive coverage.</summary>
+    /// <param name="option">An exact-scope route.</param>
+    /// <param name="value">That route's required argument.</param>
+    [Theory]
+    [InlineData("--capture-frame", "frame.png")]
+    [InlineData("--capture-topdown", "top.png")]
+    [InlineData("--capture-topdown-batch", "batch")]
+    [InlineData("--scenario", "fnv-cloud-motion")]
+    [InlineData("--profile-end-capture", "capture.png")]
+    [InlineData("--capture-export-tile", "tile.png")]
+    public void AdaptiveRenderDistanceRejectsExactScopeRoutes(string option, string value)
+    {
+        WithInput(input =>
+        {
+            Assert.False(RendererProfilerOptions.TryParse(
+                ["--input", input, "--adaptive-render-distance", "--duration-seconds", "30",
+                    "--profile-settle-timeout-seconds", "300", option, value], out _, out var error));
+            Assert.NotNull(error);
+            Assert.Contains("--adaptive-render-distance", error, StringComparison.Ordinal);
+        });
+    }
+
+    /// <summary>The opt-in cannot bypass automatic exit or the normal settled-demand gate.</summary>
+    /// <param name="option">The sole supplied live-profile prerequisite.</param>
+    [Theory]
+    [InlineData("--duration-seconds")]
+    [InlineData("--profile-settle-timeout-seconds")]
+    public void AdaptiveRenderDistanceRequiresTimedSettledLiveProfile(string option)
+    {
+        WithInput(input =>
+        {
+            Assert.False(RendererProfilerOptions.TryParse(
+                ["--input", input, "--adaptive-render-distance", option, "30"], out _, out var error));
+            Assert.NotNull(error);
+            Assert.Contains("--adaptive-render-distance", error, StringComparison.Ordinal);
+        });
+    }
+
     private static readonly string[] DocumentedCaptureOptions =
     [
         "--capture-topdown",

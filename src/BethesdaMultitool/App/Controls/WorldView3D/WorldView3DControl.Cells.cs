@@ -90,6 +90,9 @@ public sealed partial class WorldView3DControl
             SetRenderDistance(DefaultRenderDistanceCells * _cellSize);
         }
 
+        // Same-cell-size world replacement also discards the prior world's temporary limit.
+        ResetLiveMemoryPressure();
+
         // Adopt the world's UNIT scale too. Separate from the cell size on purpose: Starfield's cell is
         // 40.96× smaller than Fallout's while its unit is 70× bigger, so walk-mode eye height, step
         // height and movement speed have to follow the unit, not the grid.
