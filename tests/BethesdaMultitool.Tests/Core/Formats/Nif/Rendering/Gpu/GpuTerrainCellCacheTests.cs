@@ -226,6 +226,61 @@ public sealed class GpuTerrainCellCacheTests
         Assert.Equal(3, releasedTags.Count);
     }
 
+    /// <summary>A disposed settled cache retains its retirement witness independently of an empty replacement cache.</summary>
+    [Fact]
+    [SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope",
+        Justification = "Entries are borrowed from the using-scoped cache; its retirement queue owns disposal.")]
+    public void DisposedOldCacheKeepsItsChargeUntilDelayedRetirementDespiteEmptyReplacement()
+    {
+        var arena = new ByteArenaAllocator(256);
+        var recording = new SubmissionResourceRetirement(8);
+        using var queue = new GpuDeletionQueue12(2);
+        var releases = 0;
+        Action<TerrainAllocation12> free = geometry =>
+        {
+            releases++;
+            arena.Free(geometry.Allocation);
+        };
+        using var oldCache = new GpuTerrainCellCache12<string>(1, 80, free,
+            Lifetime(recording, queue), () => { });
+        recording.BeginRecording();
+        var oldEntry = Prepare(oldCache, arena, (0, 0), "settled old world");
+        SubmitAndComplete(recording, 1);
+        Assert.Equal(ResourceResidencyState.Resident, oldEntry.State);
+        Assert.False(recording.HasPending);
+        Assert.False(oldCache.RetirementPending);
+
+        oldCache.Dispose();
+        using var replacement = new GpuTerrainCellCache12<string>(1, 80, free,
+            Lifetime(recording, queue), () => { });
+        Assert.Equal(0, oldCache.Count);
+        Assert.Equal(ResourceResidencyState.Retiring, oldEntry.State);
+        Assert.True(oldCache.RetirementPending);
+        Assert.Equal(80L, oldCache.EstimatedBytes);
+        Assert.Equal(80L, arena.AllocatedBytes);
+        Assert.Equal(1, queue.GetStats().QueueDepth);
+        Assert.Equal(0, replacement.Count);
+        Assert.Equal(0L, replacement.EstimatedBytes);
+        Assert.False(replacement.RetirementPending);
+
+        queue.Tick();
+        Assert.True(oldCache.RetirementPending);
+        Assert.Equal(80L, oldCache.EstimatedBytes);
+        Assert.Equal(80L, arena.AllocatedBytes);
+        Assert.Equal(0, releases);
+        Assert.False(replacement.RetirementPending);
+        queue.Tick();
+        Assert.Equal(1, releases);
+        Assert.Equal(ResourceResidencyState.Released, oldEntry.State);
+        Assert.False(oldCache.RetirementPending);
+        Assert.Equal(0L, oldCache.EstimatedBytes);
+        Assert.Equal(0L, arena.AllocatedBytes);
+        Assert.Equal(0, queue.GetStats().QueueDepth);
+        Assert.Equal(0, replacement.Count);
+        Assert.Equal(0L, replacement.EstimatedBytes);
+        Assert.False(replacement.RetirementPending);
+    }
+
     /// <summary>Peek leaves eviction priority unchanged; logical removal alone never creates room for a new upload.</summary>
     /// <param name="touch">Whether the first entry is genuinely drawn instead of only inspected by a secondary pass.</param>
     [Theory]

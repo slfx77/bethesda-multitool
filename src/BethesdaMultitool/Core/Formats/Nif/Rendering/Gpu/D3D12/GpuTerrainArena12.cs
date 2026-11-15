@@ -74,6 +74,7 @@ internal sealed unsafe class GpuTerrainArena12 : ITrackableResource, IDisposable
 
     private readonly ByteArenaAllocator _allocator;
     private readonly NativeBufferBlocks _blocks;
+    private readonly List<int> _pendingBlockCopies = new();
     private readonly GpuDevice12 _gpu;
     private readonly int _threadId = Environment.CurrentManagedThreadId;
     private bool _disposed;
@@ -91,8 +92,8 @@ internal sealed unsafe class GpuTerrainArena12 : ITrackableResource, IDisposable
         {
             StrictValidation = GeometryArenaDiagnostics.Enabled
         };
-        // Preserve terrain's existing session-high-water policy. Application residency controls
-        // live cell ranges; this extraction introduces no additional physical eviction or cap.
+        // Application range and copy ownership determines when an empty stable slot can release
+        // its physical backing. This introduces no new numerical memory cap.
         _blocks = new NativeBufferBlocks(gpu.Device, HeapType.Default, long.MaxValue);
         StagingRing = new GpuTerrainStagingRing12(gpu);
     }
@@ -102,6 +103,13 @@ internal sealed unsafe class GpuTerrainArena12 : ITrackableResource, IDisposable
 
     /// <summary>Live sub-allocated bytes (excludes per-block rounding and free-list holes).</summary>
     public long AllocatedBytes => _allocator.AllocatedBytes;
+
+    /// <summary>Gets recorded destination copies not yet retired by the frame deletion queue.</summary>
+    public int PendingCopyCount { get; private set; }
+
+    /// <summary>Gets a monotonic signal that successful range or copy retirement may permit block release.</summary>
+    /// <remarks>Consumers can skip empty-block scans while this value is unchanged.</remarks>
+    public ulong ReclamationGeneration { get; private set; }
 
     /// <summary>The shared staging buffer cell uploads copy through. Exposed for diagnostics.</summary>
     public GpuTerrainStagingRing12 StagingRing { get; }
@@ -122,6 +130,8 @@ internal sealed unsafe class GpuTerrainArena12 : ITrackableResource, IDisposable
             _retiredResources = retired;
             _disposed = true;
             _registration = null;
+            _pendingBlockCopies.Clear();
+            PendingCopyCount = 0;
         }
         _retiredResources.Dispose();
     }
@@ -131,10 +141,9 @@ internal sealed unsafe class GpuTerrainArena12 : ITrackableResource, IDisposable
     public ResourceCategory Category => ResourceCategory.GpuResident;
 
     /// <summary>
-    ///     Committed DEFAULT-heap block bytes — genuinely device-local VRAM
-    ///     (<see cref="GpuMemorySegment.Local" />), which is the whole point of not using the
-    ///     UPLOAD-heap geometry arena for terrain. Monotonic: blocks are never released, so this is
-    ///     the session's worst instantaneous demand; <see cref="AllocatedBytes" /> is the live figure.
+    ///     Charged DEFAULT-heap backing, including free-list holes and failed releases retained for
+    ///     retry. Fully drained blocks can return their charge; <see cref="AllocatedBytes" /> reports
+    ///     only live ranges. Actual hardware segment residency remains the DXGI measurement.
     /// </summary>
     public ResourceStats GetStats()
     {
@@ -194,10 +203,9 @@ internal sealed unsafe class GpuTerrainArena12 : ITrackableResource, IDisposable
         var totalBytes = GpuResourceFootprint.ArenaSubAllocationBytes(
             vertexBytes.Length, blendBytes.Length);
 
-        // Terrain backing remains resident until arena shutdown, so it needs no separate copy
-        // counter. The queue still owns every staging reservation and unpublished failed range.
-        var rollback = new GpuGeometryUploadRetirement12(FreeAllocation,
-            static _ => { /* Terrain blocks retire only with the arena. */ });
+        // The ticket retains staging, unpublished ranges and the destination block's copy hold
+        // until the existing frame retirement queue proves the recorded work has drained.
+        var rollback = new GpuGeometryUploadRetirement12(FreeAllocation, CompleteCopy);
         deletionQueue.EnqueueDispose(rollback);
         try
         {
@@ -246,6 +254,8 @@ internal sealed unsafe class GpuTerrainArena12 : ITrackableResource, IDisposable
             var block = backing.Resource;
             // COMMON promotion and the explicit return preserve the existing stateless ordering
             // for multiple cell copies followed by draws within the same command list.
+            MarkCopyPending(allocation.BlockIndex);
+            rollback.OwnCopyHold();
             cmd.CopyBufferRegion(block, (ulong)allocation.Offset, stagingResource, stagingOffset, (ulong)totalBytes);
             cmd.ResourceBarrierTransition(block, ResourceStates.CopyDest, ResourceStates.Common);
             var gpuBase = block.GPUVirtualAddress + (ulong)allocation.Offset;
@@ -274,6 +284,49 @@ internal sealed unsafe class GpuTerrainArena12 : ITrackableResource, IDisposable
         }
 
         _allocator.Free(allocation);
+        AdvanceReclamationGeneration();
+    }
+
+    /// <summary>Releases backing for blocks with no remaining ranges or recorded copy holds.</summary>
+    /// <returns>The device-reported physical bytes successfully released.</returns>
+    /// <exception cref="InvalidOperationException">Access is outside the creating thread.</exception>
+    /// <exception cref="AggregateException">Native releases failed and remain owned with their charges for retry.</exception>
+    /// <remarks>O(block slots) time and failure-only scratch. Draw ranges must return through their existing
+    /// retirement owners. Stable allocator slots remain reusable; this method neither submits nor waits.</remarks>
+    public long ReleaseEmptyBlocks()
+    {
+        VerifyAccess();
+        if (_disposed)
+        {
+            return 0;
+        }
+
+        long released = 0;
+        List<Exception>? failures = null;
+        for (var i = 0; i < _blocks.BlockCount; i++)
+        {
+            if (!_allocator.IsBlockEmpty(i) || _pendingBlockCopies[i] != 0)
+            {
+                continue;
+            }
+
+            // This is separate from range return: a native release failure must not make an
+            // exact cell owner retry a range that the allocator has already accepted.
+            try
+            {
+                released += _blocks.ReleaseBlockAfterRetirement(i);
+            }
+            catch (Exception failure)
+            {
+                (failures ??= []).Add(failure);
+            }
+        }
+
+        if (failures is not null)
+        {
+            throw new AggregateException("Empty terrain blocks retain failed native releases for retry.", failures);
+        }
+        return released;
     }
 
     /// <summary>
@@ -292,10 +345,62 @@ internal sealed unsafe class GpuTerrainArena12 : ITrackableResource, IDisposable
     ///     Failure in a different block cannot prevent reuse of an already-backed block.
     /// </summary>
     /// <param name="requiredBlockIndex">Allocator-selected block with its fixed usable extent.</param>
-    /// <returns>Borrowed DEFAULT-heap backing retained until GPU-idle arena shutdown.</returns>
+    /// <returns>Borrowed DEFAULT-heap backing retained through all range and copy users.</returns>
     private NativeBufferBlock EnsureBlocksThrough(int requiredBlockIndex)
     {
+        // Complete fallible metadata growth before Shared can reserve or create a native child.
+        var count = checked(requiredBlockIndex + 1);
+        _pendingBlockCopies.EnsureCapacity(count);
+        while (_pendingBlockCopies.Count < count)
+        {
+            _pendingBlockCopies.Add(0);
+        }
         return _blocks.EnsureBlock(requiredBlockIndex, _allocator.BlockSizeOf(requiredBlockIndex));
+    }
+
+    /// <summary>Adds one destination hold before the first potentially executable copy command.</summary>
+    /// <param name="blockIndex">Already-backed stable slot receiving this upload.</param>
+    /// <exception cref="OverflowException">Either pending-copy count cannot represent another hold.</exception>
+    private void MarkCopyPending(int blockIndex)
+    {
+        var blockPending = checked(_pendingBlockCopies[blockIndex] + 1);
+        var totalPending = checked(PendingCopyCount + 1);
+        _pendingBlockCopies[blockIndex] = blockPending;
+        PendingCopyCount = totalPending;
+    }
+
+    /// <summary>Balances one retired copy hold, leaving late GPU-idle shutdown tickets harmless.</summary>
+    /// <param name="blockIndex">Exact destination slot retained by the upload ticket.</param>
+    /// <exception cref="InvalidOperationException">Access is on another thread or diagnostics detect an unmatched hold.</exception>
+    private void CompleteCopy(int blockIndex)
+    {
+        VerifyAccess();
+        if (_disposed)
+        {
+            return;
+        }
+        if ((uint)blockIndex >= (uint)_pendingBlockCopies.Count || _pendingBlockCopies[blockIndex] <= 0)
+        {
+            if (GeometryArenaDiagnostics.Enabled)
+            {
+                throw new InvalidOperationException(
+                    $"Terrain arena copy retirement for block {blockIndex} has no matching pending copy.");
+            }
+            return;
+        }
+
+        _pendingBlockCopies[blockIndex]--;
+        PendingCopyCount--;
+        AdvanceReclamationGeneration();
+    }
+
+    /// <summary>Signals an actual successful range return or copy completion in constant time.</summary>
+    private void AdvanceReclamationGeneration()
+    {
+        if (ReclamationGeneration != ulong.MaxValue)
+        {
+            ReclamationGeneration++;
+        }
     }
 
     /// <summary>

@@ -11,7 +11,6 @@ public sealed partial class WorldView3DControl
     private bool _memoryDemandComplete;
     private bool _memoryBudgetUnreachable;
     private bool _memoryReferencesObserved;
-    private bool _memoryTerrainObserved;
     private bool _memoryTrimRequested;
     private bool _memoryWasShedding;
 
@@ -29,7 +28,8 @@ public sealed partial class WorldView3DControl
         }
         var retirementPending =
             (_memoryReferencesObserved && _references?.ReferenceMemoryDemand.RetirementPending == true) ||
-            (_memoryTerrainObserved && _terrain?.MemoryRetirementPending == true) ||
+            _terrain?.MemoryRetirementPending == true ||
+            _terrainLod?.MemoryRetirementPending == true ||
             _referenceTextureCache12?.StreamedRetirementPending == true ||
             _textureResolver12?.StreamedRetirementPending == true;
         if (_fullDetailMemoryPolicy.Observe(_gpu12.VideoMemory.Local.Zone, _gpu12.VideoMemory.NonLocal.Zone,
@@ -70,7 +70,6 @@ public sealed partial class WorldView3DControl
         _memoryDemandComplete = referencesComplete && terrainComplete;
         _memoryObservedRevision = _fullDetailMemoryPolicy.DemandRevision;
         _memoryReferencesObserved = showReferences;
-        _memoryTerrainObserved = showTerrain;
         _memoryBudgetUnreachable = (showReferences && reference?.BudgetUnreachable == true) ||
                                    (showTerrain && _terrain?.MemoryBudgetUnreachable == true);
         var shedding = _gpu12 is { } gpu &&

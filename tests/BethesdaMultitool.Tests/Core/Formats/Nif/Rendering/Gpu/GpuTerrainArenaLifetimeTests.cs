@@ -1,5 +1,6 @@
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Gpu.D3D12;
 using BethesdaMultitool.Tests.Helpers;
+using Vortice.Direct3D12;
 using Xunit;
 
 namespace BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Gpu;
@@ -30,6 +31,9 @@ public sealed class GpuTerrainArenaLifetimeTests
             Assert.Equal(0L, arena.GetStats().EstimatedBytes);
             Assert.Equal(0L, arena.StagingRing.CapacityBytes);
             Assert.Equal(0L, arena.StagingRing.LiveBytes);
+            Assert.Equal(0, arena.PendingCopyCount);
+            Assert.Equal(0UL, arena.ReclamationGeneration);
+            Assert.Equal(0L, arena.ReleaseEmptyBlocks());
             Assert.Equal(0, queue.GetStats().QueueDepth);
         }
         finally { recorder.Dispose(); }
@@ -64,6 +68,8 @@ public sealed class GpuTerrainArenaLifetimeTests
             Assert.Equal(48L, arena.AllocatedBytes);
             Assert.Equal(0, arena.BlockCount);
             Assert.Equal(0L, arena.StagingRing.CapacityBytes);
+            Assert.Equal(0, arena.PendingCopyCount);
+            Assert.Equal(0UL, arena.ReclamationGeneration);
             Assert.Equal(1, queue.GetStats().QueueDepth);
 
             TerrainAllocation12 retained = default;
@@ -80,6 +86,7 @@ public sealed class GpuTerrainArenaLifetimeTests
             Assert.NotEqual(rejected.Allocation.Offset, retained.Allocation.Offset);
             Assert.Equal(96L, arena.AllocatedBytes);
             Assert.Equal(48L, arena.StagingRing.LiveBytes);
+            Assert.Equal(1, arena.PendingCopyCount);
             Assert.Equal(2, queue.GetStats().QueueDepth);
 
             recorder.EndFrame();
@@ -87,11 +94,233 @@ public sealed class GpuTerrainArenaLifetimeTests
             queue.Dispose();
             Assert.Equal(48L, arena.AllocatedBytes);
             Assert.Equal(0L, arena.StagingRing.LiveBytes);
+            Assert.Equal(0, arena.PendingCopyCount);
+            Assert.Equal(0L, arena.ReleaseEmptyBlocks());
             Assert.Equal(0, queue.GetStats().QueueDepth);
             // The provisional token already names the complete owned range; no final GPU view is
             // needed to release it after a later cell-construction failure.
             arena.Free(retained);
             Assert.Equal(0L, arena.AllocatedBytes);
+            Assert.True(arena.ReleaseEmptyBlocks() > 0);
+            Assert.Equal(0, arena.BlockCount);
+            Assert.Equal(0L, arena.GetStats().EstimatedBytes);
+        }
+        finally
+        {
+            recorder.Dispose();
+            queue.Dispose();
+        }
+    }
+
+    /// <summary>An early range return cannot release backing still referenced by a recorded upload copy.</summary>
+    [Fact]
+    [Trait("Category", GpuTestGuard.Category)]
+    public void EarlyRangeReturnKeepsBackingUntilCopyTicketRetires()
+    {
+        GpuTestGuard.SkipUnlessEnabled();
+        using var gpu = GpuDevice12.Create(adapterPolicy: GpuAdapterPolicy.WarpOnly);
+        Assert.NotNull(gpu);
+        const int blockBytes = 65_536;
+        var physicalBytes = checked((long)gpu.Device.GetResourceAllocationInfo(
+            0, ResourceDescription.Buffer(blockBytes)).SizeInBytes);
+        using var recorder = new GpuCommandRecorder12(gpu);
+        using var arena = new GpuTerrainArena12(gpu, blockSize: blockBytes);
+        using var queue = new GpuDeletionQueue12(2);
+        try
+        {
+            recorder.BeginFrame();
+            var allocation = arena.Upload(recorder.CommandList, queue, new byte[17], new byte[3]);
+            Assert.Equal(0UL, arena.ReclamationGeneration);
+            Assert.Equal(1, arena.PendingCopyCount);
+            arena.Free(allocation);
+            Assert.Equal(1UL, arena.ReclamationGeneration);
+            Assert.Equal(0L, arena.AllocatedBytes);
+            Assert.Equal(0L, arena.ReleaseEmptyBlocks());
+            Assert.Equal(physicalBytes, arena.GetStats().EstimatedBytes);
+            Assert.Equal(1, arena.BlockCount);
+
+            recorder.EndFrame();
+            recorder.WaitForGpuIdle();
+            // The fence proves safety; the queue still owns the copy hold until its delayed ticket retires.
+            queue.Tick();
+            Assert.Equal(1, arena.PendingCopyCount);
+            Assert.Equal(1UL, arena.ReclamationGeneration);
+            Assert.Equal(0L, arena.ReleaseEmptyBlocks());
+            Assert.Equal(physicalBytes, arena.GetStats().EstimatedBytes);
+            queue.Tick();
+            Assert.Equal(0, arena.PendingCopyCount);
+            Assert.Equal(2UL, arena.ReclamationGeneration);
+            Assert.Equal(0L, arena.StagingRing.LiveBytes);
+            Assert.Equal(physicalBytes, arena.ReleaseEmptyBlocks());
+            Assert.Equal(0L, arena.GetStats().EstimatedBytes);
+            Assert.Equal(0, arena.BlockCount);
+            Assert.Equal(0L, arena.ReleaseEmptyBlocks());
+        }
+        finally
+        {
+            recorder.Dispose();
+            queue.Dispose();
+        }
+    }
+
+    /// <summary>A surviving range pins its shared block; full retirement releases backing without discarding the stable slot.</summary>
+    [Fact]
+    [Trait("Category", GpuTestGuard.Category)]
+    public void PartialBlockRetirementPreservesBackingAndFullyRetiredSlotCanBeRebacked()
+    {
+        GpuTestGuard.SkipUnlessEnabled();
+        using var gpu = GpuDevice12.Create(adapterPolicy: GpuAdapterPolicy.WarpOnly);
+        Assert.NotNull(gpu);
+        const int blockBytes = 65_536;
+        var physicalBytes = checked((long)gpu.Device.GetResourceAllocationInfo(
+            0, ResourceDescription.Buffer(blockBytes)).SizeInBytes);
+        using var recorder = new GpuCommandRecorder12(gpu);
+        using var arena = new GpuTerrainArena12(gpu, blockSize: blockBytes);
+        using var queue = new GpuDeletionQueue12(2);
+        try
+        {
+            recorder.BeginFrame();
+            var first = arena.Upload(recorder.CommandList, queue, new byte[17], new byte[3]);
+            var second = arena.Upload(recorder.CommandList, queue, new byte[17], new byte[3]);
+            Assert.Equal(first.Allocation.BlockIndex, second.Allocation.BlockIndex);
+            Assert.NotEqual(first.Allocation.Offset, second.Allocation.Offset);
+            Assert.Equal(2, arena.PendingCopyCount);
+            Assert.Equal(1, arena.BlockCount);
+            recorder.EndFrame();
+            recorder.WaitForGpuIdle();
+            queue.Tick();
+            queue.Tick();
+            Assert.Equal(0, arena.PendingCopyCount);
+
+            arena.Free(first);
+            Assert.Equal(second.Allocation.AlignedSize, arena.AllocatedBytes);
+            Assert.Equal(0L, arena.ReleaseEmptyBlocks());
+            Assert.Equal(physicalBytes, arena.GetStats().EstimatedBytes);
+            Assert.Equal(1, arena.BlockCount);
+            arena.Free(second);
+            Assert.Equal(physicalBytes, arena.ReleaseEmptyBlocks());
+            Assert.Equal(0L, arena.GetStats().EstimatedBytes);
+            Assert.Equal(0, arena.BlockCount);
+
+            recorder.BeginFrame();
+            var replacement = arena.Upload(recorder.CommandList, queue, new byte[17], new byte[3]);
+            Assert.Equal(first.Allocation.BlockIndex, replacement.Allocation.BlockIndex);
+            Assert.Equal(first.Allocation.Offset, replacement.Allocation.Offset);
+            Assert.NotEqual(0UL, replacement.VertexGpuAddress);
+            Assert.Equal(1, arena.PendingCopyCount);
+            Assert.Equal(1, arena.BlockCount);
+            Assert.Equal(physicalBytes, arena.GetStats().EstimatedBytes);
+            recorder.EndFrame();
+            recorder.WaitForGpuIdle();
+            queue.Dispose();
+            arena.Free(replacement);
+            Assert.Equal(0, arena.PendingCopyCount);
+            Assert.Equal(physicalBytes, arena.ReleaseEmptyBlocks());
+            Assert.Equal(0L, arena.GetStats().EstimatedBytes);
+        }
+        finally
+        {
+            recorder.Dispose();
+            queue.Dispose();
+        }
+    }
+
+    /// <summary>A later range-eviction ticket retains backing after the earlier upload-copy ticket has retired.</summary>
+    [Fact]
+    [Trait("Category", GpuTestGuard.Category)]
+    public void LaterDrawEvictionKeepsBackingAfterUploadCopyRetirement()
+    {
+        GpuTestGuard.SkipUnlessEnabled();
+        using var gpu = GpuDevice12.Create(adapterPolicy: GpuAdapterPolicy.WarpOnly);
+        Assert.NotNull(gpu);
+        const int blockBytes = 65_536;
+        var physicalBytes = checked((long)gpu.Device.GetResourceAllocationInfo(
+            0, ResourceDescription.Buffer(blockBytes)).SizeInBytes);
+        using var recorder = new GpuCommandRecorder12(gpu);
+        using var arena = new GpuTerrainArena12(gpu, blockSize: blockBytes);
+        using var queue = new GpuDeletionQueue12(2);
+        IDisposable? rangeRetirement = null;
+        try
+        {
+            recorder.BeginFrame();
+            var allocation = arena.Upload(recorder.CommandList, queue, new byte[17], new byte[3]);
+            recorder.EndFrame();
+            recorder.WaitForGpuIdle();
+            queue.Tick();
+
+            recorder.BeginFrame();
+            rangeRetirement = arena.DeferredFreeHandle(allocation);
+            queue.EnqueueDispose(rangeRetirement);
+            recorder.EndFrame();
+            recorder.WaitForGpuIdle();
+            queue.Tick();
+            Assert.Equal(0, arena.PendingCopyCount);
+            Assert.Equal(1UL, arena.ReclamationGeneration);
+            Assert.Equal(allocation.Allocation.AlignedSize, arena.AllocatedBytes);
+            Assert.Equal(1, queue.GetStats().QueueDepth);
+            Assert.Equal(0L, arena.ReleaseEmptyBlocks());
+            Assert.Equal(physicalBytes, arena.GetStats().EstimatedBytes);
+
+            queue.Tick();
+            Assert.Equal(2UL, arena.ReclamationGeneration);
+            Assert.Equal(0L, arena.AllocatedBytes);
+            Assert.Equal(0, queue.GetStats().QueueDepth);
+            Assert.Equal(physicalBytes, arena.ReleaseEmptyBlocks());
+            Assert.Equal(0L, arena.GetStats().EstimatedBytes);
+            Assert.Equal(0, arena.BlockCount);
+        }
+        finally
+        {
+            recorder.Dispose();
+            queue.Dispose();
+            rangeRetirement?.Dispose();
+        }
+    }
+
+    /// <summary>Copy holds belong to their exact blocks, so another block's pending copy cannot pin retired backing.</summary>
+    [Fact]
+    [Trait("Category", GpuTestGuard.Category)]
+    public void RetiredBlockReleasesWhileAnotherBlockCopyRemainsPending()
+    {
+        GpuTestGuard.SkipUnlessEnabled();
+        using var gpu = GpuDevice12.Create(adapterPolicy: GpuAdapterPolicy.WarpOnly);
+        Assert.NotNull(gpu);
+        const int blockBytes = 65_536;
+        var physicalBytes = checked((long)gpu.Device.GetResourceAllocationInfo(
+            0, ResourceDescription.Buffer(blockBytes)).SizeInBytes);
+        using var recorder = new GpuCommandRecorder12(gpu);
+        using var arena = new GpuTerrainArena12(gpu, blockSize: blockBytes);
+        using var queue = new GpuDeletionQueue12(2);
+        try
+        {
+            recorder.BeginFrame();
+            var first = arena.Upload(recorder.CommandList, queue, new byte[blockBytes], []);
+            recorder.EndFrame();
+            recorder.WaitForGpuIdle();
+            queue.Tick();
+
+            recorder.BeginFrame();
+            var second = arena.Upload(recorder.CommandList, queue, new byte[blockBytes], []);
+            Assert.NotEqual(first.Allocation.BlockIndex, second.Allocation.BlockIndex);
+            Assert.Equal(2, arena.PendingCopyCount);
+            Assert.Equal(2, arena.BlockCount);
+            arena.Free(first);
+            Assert.Equal(0L, arena.ReleaseEmptyBlocks());
+            recorder.EndFrame();
+            recorder.WaitForGpuIdle();
+            queue.Tick();
+            Assert.Equal(1, arena.PendingCopyCount);
+            Assert.Equal(physicalBytes, arena.ReleaseEmptyBlocks());
+            Assert.Equal(physicalBytes, arena.GetStats().EstimatedBytes);
+            Assert.Equal(1, arena.BlockCount);
+
+            arena.Free(second);
+            Assert.Equal(0L, arena.ReleaseEmptyBlocks());
+            queue.Tick();
+            Assert.Equal(0, arena.PendingCopyCount);
+            Assert.Equal(physicalBytes, arena.ReleaseEmptyBlocks());
+            Assert.Equal(0L, arena.GetStats().EstimatedBytes);
+            Assert.Equal(0, arena.BlockCount);
         }
         finally
         {
@@ -162,15 +391,20 @@ public sealed class GpuTerrainArenaLifetimeTests
             Assert.IsType<InvalidOperationException>(failure);
             Assert.True(arena.GetStats().EstimatedBytes > 0);
             Assert.Equal(48L, arena.StagingRing.LiveBytes);
+            Assert.Equal(1, arena.PendingCopyCount);
 
             arena.Dispose();
             Assert.Equal(0L, arena.GetStats().EstimatedBytes);
             Assert.Equal(0, arena.BlockCount);
             Assert.Equal(0L, arena.StagingRing.CapacityBytes);
+            Assert.Equal(0, arena.PendingCopyCount);
+            var shutdownGeneration = arena.ReclamationGeneration;
             queue.Dispose();
             free.Dispose();
             free.Dispose();
             arena.Dispose();
+            Assert.Equal(shutdownGeneration, arena.ReclamationGeneration);
+            Assert.Equal(0L, arena.ReleaseEmptyBlocks());
             Assert.Equal(0, queue.GetStats().QueueDepth);
         }
         finally
