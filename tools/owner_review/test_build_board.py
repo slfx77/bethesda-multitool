@@ -947,24 +947,31 @@ def mp4(width, height):
     return box(b"ftyp", b"isom\x00\x00\x02\x00") + box(b"moov", box(b"trak", box(b"tkhd", tkhd)))
 
 
+def ebml(identifier, body, declared=None):
+    """One EBML element with a one-byte length; `declared` writes another length than the body's (a broken file)."""
+    length = len(body) if declared is None else declared
+    assert length < 127, "one length byte"
+    return identifier + bytes([0x80 | length]) + body
+
+
+def webm_file(entries, unknown_segment=False, before=b"", tracks_declared=None, after=b""):
+    """The EBML header, then a Segment holding a filler element and Tracks around the given track entries."""
+    body = before + ebml(b"\xec", b"\x00" * 9) + ebml(b"\x16\x54\xae\x6b", entries, tracks_declared)
+    length = b"\x01\xff\xff\xff\xff\xff\xff\xff" if unknown_segment else bytes([0x80 | len(body)])
+    return ebml(b"\x1a\x45\xdf\xa3", ebml(b"\x42\x82", b"webm")) + b"\x18\x53\x80\x67" + length + body + after
+
+
 def webm(width, height, audio_first=False, unknown_segment=False, cluster_first=False):
     """A minimal WebM: the EBML header, then Segment/Tracks/TrackEntry/Video carrying PixelWidth and PixelHeight."""
-    def element(identifier, body):
-        assert len(body) < 127, "one size byte"
-        return identifier + bytes([0x80 | len(body)]) + body
-    video = element(b"\xe0", element(b"\x9a", b"\x00") + element(b"\xb0", width.to_bytes(2, "big")) +
-                    element(b"\xba", height.to_bytes(2, "big")))
-    entries = element(b"\xae", element(b"\xd7", b"\x01") + video)
+    video = ebml(b"\xe0", ebml(b"\x9a", b"\x00") + ebml(b"\xb0", width.to_bytes(2, "big")) +
+                 ebml(b"\xba", height.to_bytes(2, "big")))
+    entries = ebml(b"\xae", ebml(b"\xd7", b"\x01") + video)
     if audio_first:
         # An audio track first. A height element directly in that track (outside any video element) is no frame
         # size: taken, it would pair with the video's width. Neither is the 0xB0 byte inside its sampling frequency.
-        entries = element(b"\xae", element(b"\xd7", b"\x02") + element(b"\xba", (999).to_bytes(2, "big")) +
-                          element(b"\xe1", element(b"\xb5", b"\xb0\x82\x01\x00"))) + entries
-    body = element(b"\xec", b"\x00" * 9) + element(b"\x16\x54\xae\x6b", entries)
-    if cluster_first:
-        body = element(b"\x1f\x43\xb6\x75", b"\x00" * 4) + body
-    size = b"\x01\xff\xff\xff\xff\xff\xff\xff" if unknown_segment else bytes([0x80 | len(body)])
-    return element(b"\x1a\x45\xdf\xa3", element(b"\x42\x82", b"webm")) + b"\x18\x53\x80\x67" + size + body
+        entries = ebml(b"\xae", ebml(b"\xd7", b"\x02") + ebml(b"\xba", (999).to_bytes(2, "big")) +
+                       ebml(b"\xe1", ebml(b"\xb5", b"\xb0\x82\x01\x00"))) + entries
+    return webm_file(entries, unknown_segment, ebml(b"\x1f\x43\xb6\x75", b"\x00" * 4) if cluster_first else b"")
 
 
 class ClipSizeTests(unittest.TestCase):
@@ -992,6 +999,40 @@ class ClipSizeTests(unittest.TestCase):
         self.assertIsNone(self.size_of("zero-width.webm", webm(0, 512)))
         self.assertIsNone(self.size_of("picture.webm", png(512, 512)))
         self.assertIsNone(self.size_of("empty.webm", b""))
+
+    def test_an_element_that_runs_past_its_parent_gives_no_size(self):
+        """The walk keeps each parent's declared end and level: a number is taken only when it, and every element
+        around it, ends inside the element that holds it. The broken files below must give no size; a walk that
+        forgets an end or a level reads (512, 512) from most of them."""
+        width, height = ebml(b"\xb0", (512).to_bytes(2, "big")), ebml(b"\xba", (512).to_bytes(2, "big"))
+        number = ebml(b"\xd7", b"\x01")
+        good = ebml(b"\xae", number + ebml(b"\xe0", width + height))
+        self.assertEqual(self.size_of("good.webm", webm_file(good)), (512, 512))
+        self.assertEqual(self.size_of("good-live.webm", webm_file(good, unknown_segment=True)), (512, 512))
+        # A six-byte Video body holds the width and only the HEADER of the height; the height's payload lies outside
+        # the Video element, inside the track entry.
+        short_video = ebml(b"\xe0", width + height, declared=6)
+        self.assertEqual(short_video.hex(" "), "e0 86 b0 82 02 00 ba 82 02 00")
+        self.assertIsNone(self.size_of("short-video.webm", webm_file(ebml(b"\xae", number + short_video))))
+        self.assertIsNone(self.size_of("short-video-live.webm",
+                                       webm_file(ebml(b"\xae", number + short_video), unknown_segment=True)))
+        # The Video element says it ends after its track entry does.
+        short_entry = ebml(b"\xae", number + ebml(b"\xe0", width + height), declared=len(number) + 6)
+        self.assertIsNone(self.size_of("short-entry.webm", webm_file(short_entry)))
+        # The track entry says it ends after Tracks does.
+        self.assertIsNone(self.size_of("short-tracks.webm", webm_file(good, tracks_declared=4)))
+        # Only the Segment may leave its length open: Tracks with the open-length byte is refused.
+        open_tracks = ebml(b"\xec", b"\x00" * 9) + b"\x16\x54\xae\x6b\xff" + good
+        segment = b"\x18\x53\x80\x67" + bytes([0x80 | len(open_tracks)]) + open_tracks
+        self.assertIsNone(self.size_of("open-tracks.webm",
+                                       ebml(b"\x1a\x45\xdf\xa3", ebml(b"\x42\x82", b"webm")) + segment))
+        # A track list after the Segment has ended is not the Segment's.
+        empty_segment = ebml(b"\x1a\x45\xdf\xa3", ebml(b"\x42\x82", b"webm")) + ebml(b"\x18\x53\x80\x67", b"")
+        self.assertIsNone(self.size_of("tracks-outside.webm", empty_segment + ebml(b"\x16\x54\xae\x6b", good)))
+        # A Video element directly in the Segment, or the two numbers directly in a track entry, are not a track.
+        stray_video = webm_file(ebml(b"\xae", number), before=ebml(b"\xe0", width + height))
+        self.assertIsNone(self.size_of("video-in-segment.webm", stray_video))
+        self.assertIsNone(self.size_of("numbers-in-entry.webm", webm_file(ebml(b"\xae", number + width + height))))
 
 
 FOUNDATION_CARD = "sample-bmt-tile-20261020"
