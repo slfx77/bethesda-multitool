@@ -134,6 +134,7 @@ public sealed partial class WorldView3DControl
         var prevShowMarkers = _references.ShowMarkers;
         try
         {
+            UpdateTextureMemoryAdmission(exactPass: true);
             _references.ShowInitiallyDisabled = opts.ShowDisabled;
             _references.ShowGrass = opts.ShowGrass;
             _references.ShowMarkers = opts.ShowMarkers;
@@ -337,6 +338,7 @@ public sealed partial class WorldView3DControl
             _references.SetHiddenCategories(_hiddenCategories);
             _references.StreamingThrottled = prevRefThrottled;
             _terrain.StreamingThrottled = prevTerrainThrottled;
+            UpdateTextureMemoryAdmission();
             _showLighting = prevShowLighting;
             _showFog = prevShowFog;
             _showSky = prevShowSky;

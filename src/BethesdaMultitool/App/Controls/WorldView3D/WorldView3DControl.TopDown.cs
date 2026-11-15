@@ -207,6 +207,7 @@ public sealed partial class WorldView3DControl
             // allows instead of trickling 8/frame. Restored below so the live 3D loop stays smooth.
             _references.StreamingThrottled = false;
             _terrain.StreamingThrottled = false;
+            UpdateTextureMemoryAdmission(exactPass: true);
             var recorder = _commandRecorder12!;
             recorder.BeginFrame();
             try
@@ -409,6 +410,7 @@ public sealed partial class WorldView3DControl
             // only moment the live value has to be correct, so nothing observable changes.
             _references.StreamingThrottled = prevRefThrottled;
             _terrain.StreamingThrottled = prevTerrainThrottled;
+            UpdateTextureMemoryAdmission();
         }
 
         // Off the UI thread: wait for the submission fence, then map + downsample. The target is

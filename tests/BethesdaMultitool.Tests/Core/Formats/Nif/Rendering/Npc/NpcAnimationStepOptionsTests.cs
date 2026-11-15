@@ -9,6 +9,8 @@ namespace BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Npc;
 /// <summary>Explicit authored-idle updates retain order and reject incompatible capture routes before source allocation.</summary>
 public sealed class NpcAnimationStepOptionsTests
 {
+    private static readonly float[] ExpectedFrameSteps = [0f, 0.125f];
+
     /// <summary>Existing commands retain static portraits without inventing a frame rate or an update.</summary>
     [Fact]
     public void DefaultCommandKeepsAnimationHistoryAbsent()
@@ -37,7 +39,7 @@ public sealed class NpcAnimationStepOptionsTests
         Assert.Empty(parsed.Errors);
         Assert.True(parsed.GetValue(FramesOption(command)));
         Assert.False(parsed.GetResult(StepOption(command))!.Implicit);
-        Assert.Equal(new[] { 0f, 0.125f }, parsed.GetValue(StepOption(command)));
+        Assert.Equal(ExpectedFrameSteps, parsed.GetValue(StepOption(command)));
         var settings = Settings(parsed.GetValue(StepOption(command)), animationFrames: true);
         NpcNativeCapturePolicy.Validate(settings);
         NpcNativeCapturePolicy.ValidateAnimationGame(settings, BethesdaGame.Skyrim);
@@ -184,21 +186,24 @@ public sealed class NpcAnimationStepOptionsTests
 
     /// <summary>Creates allocation-free actor settings with a single optional conflicting switch.</summary>
     private static NpcRenderSettings Settings(float[]? steps = null, string? change = null,
-        bool animationFrames = false) => new()
+        bool animationFrames = false)
     {
-        MeshesBsaPath = "meshes.bsa",
-        EsmPath = "Skyrim.esm",
-        OutputDir = "output",
-        ForceGpu = change != "no-gpu",
-        ForceCpu = change == "cpu",
-        Portrait = true,
-        HeadOnly = change == "head-only",
-        BindPose = change == "bind-pose",
-        AnimOverride = change == "legacy-animation" ? "legacy.kf" : null,
-        AnimationSteps = steps,
-        AnimationFrames = animationFrames,
-        HavokAnimation = change is "animation" or "pair" ? "animation.hkx" : null,
-        HavokSkeleton = change is "skeleton" or "pair" ? "skeleton.hkx" : null,
-        AnimationTime = change == "time" ? 0f : null
-    };
+        return new NpcRenderSettings
+        {
+            MeshesBsaPath = "meshes.bsa",
+            EsmPath = "Skyrim.esm",
+            OutputDir = "output",
+            ForceGpu = change != "no-gpu",
+            ForceCpu = change == "cpu",
+            Portrait = true,
+            HeadOnly = change == "head-only",
+            BindPose = change == "bind-pose",
+            AnimOverride = change == "legacy-animation" ? "legacy.kf" : null,
+            AnimationSteps = steps,
+            AnimationFrames = animationFrames,
+            HavokAnimation = change is "animation" or "pair" ? "animation.hkx" : null,
+            HavokSkeleton = change is "skeleton" or "pair" ? "skeleton.hkx" : null,
+            AnimationTime = change == "time" ? 0f : null
+        };
+    }
 }

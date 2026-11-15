@@ -1,0 +1,190 @@
+{
+  "date": "2026-11-15",
+  "status": "SCOPED_SOURCE_AND_EXECUTION_ACCEPTANCE_PASSED_GLOBAL_MEMORY_AND_MOTION_OPEN",
+  "scope": "Streamed texture allocation admission and retirement through the existing world renderer. Thirteen frozen paths include seven world/terrain call sites, cache and portable ledger, two new test classes and two prior actor-test diagnostic cleanups. No performance acceptance is inferred.",
+  "baseHead": "204baea6c60c00433557186f4b6298b9e6de8534",
+  "inputsReceipt": "TestOutput/texture-pressure-20261115/inputs.json",
+  "inputsReceiptSha256": "662f97e8e78b66048ded42fc83fddb4da2b2408afb81c7db9ee673db50fc0520",
+  "inputs": [
+    {
+      "path": "src/BethesdaMultitool/App/Controls/WorldView3D/WorldView3DControl.Export3D.cs",
+      "sha256": "c6b12a752731f601efabd7d2b807a7ee16b98304d1fd63fb5e97e796569fdc3b"
+    },
+    {
+      "path": "src/BethesdaMultitool/App/Controls/WorldView3D/WorldView3DControl.Frame.cs",
+      "sha256": "278c39a320276c22748a452d96d893946b89a92e510ab09de377ddbec59716e6"
+    },
+    {
+      "path": "src/BethesdaMultitool/App/Controls/WorldView3D/WorldView3DControl.MemoryPolicy.cs",
+      "sha256": "b0bcb4d72b16ac20306c163941513f38e990a974936b8abd770cc28651e309e3"
+    },
+    {
+      "path": "src/BethesdaMultitool/App/Controls/WorldView3D/WorldView3DControl.Profiling.cs",
+      "sha256": "b7332eae6f18143ba28259e6e13be940974970856b97d02e24de7cdf6805e380"
+    },
+    {
+      "path": "src/BethesdaMultitool/App/Controls/WorldView3D/WorldView3DControl.SceneCapture.cs",
+      "sha256": "53b2eba50b2cf08f8b0c623ca4edd8600cd1cfaf350d865a0693f0ff626c8cec"
+    },
+    {
+      "path": "src/BethesdaMultitool/App/Controls/WorldView3D/WorldView3DControl.TopDown.cs",
+      "sha256": "5a5e928c213942924c2df1a31e20d3b917d40c81f4f0e70e4c78a3ca05a6255e"
+    },
+    {
+      "path": "src/BethesdaMultitool/Core/Formats/Nif/Rendering/D3D12/TerrainTextureResolver12.cs",
+      "sha256": "c87d893409ccc6e633b119c6fa8cac3d79e3e74cc181dd8801abebe4a6d5d214"
+    },
+    {
+      "path": "src/BethesdaMultitool/Core/Formats/Nif/Rendering/Gpu/D3D12/GpuTextureCache12.cs",
+      "sha256": "2478318f9bba1c40f094cf1c2f05bb4ad86537eea34416120b9e24ef229fe20f"
+    },
+    {
+      "path": "tests/BethesdaMultitool.Tests/Core/Formats/Nif/Rendering/Npc/NpcAnimationFrameSequenceTests.cs",
+      "sha256": "d0ac6a49b6b8e7acc0e13bafcea8821528651c2db7a92da977371a0ec3c46c44"
+    },
+    {
+      "path": "tests/BethesdaMultitool.Tests/Core/Formats/Nif/Rendering/Npc/NpcAnimationStepOptionsTests.cs",
+      "sha256": "d45055bb53ca502bac99c78fb7418435b94fbca19bd73c1542e52e55d6feb5df"
+    },
+    {
+      "path": "src/BethesdaMultitool/Core/Resources/TextureUploadMemoryAdmission.cs",
+      "sha256": "7e5997245dd149e18be143b31402b95e313226ec98c0b3c30618673121282d5f"
+    },
+    {
+      "path": "tests/BethesdaMultitool.Tests/Core/Formats/Nif/Rendering/Gpu/GpuTextureCacheMemoryAdmissionIntegrationTests.cs",
+      "sha256": "a0b51729d9f7557739fa5919fcdb59478cf2e04e2317bef6d68b9974b380ff8a"
+    },
+    {
+      "path": "tests/BethesdaMultitool.Tests/Core/Resources/TextureUploadMemoryAdmissionTests.cs",
+      "sha256": "0fd14ee84f466ad1bbfc44d5bfe588761953c100833895e043ce1079f83c9996"
+    }
+  ],
+  "sourceBasis": {
+    "policy": "Reuses current DXGI Watch-or-higher pressure, FullDetailMemoryPolicy and existing exact capture/export boundaries; no new numerical cap or saved setting.",
+    "ownership": "Reuses the dedicated uploader, GpuUploadQueue12 copy fence, GpuTextureRetirement12 and GpuDeletionQueue12 draw retirement. Device GetResourceAllocationInfo supplies each committed allocation footprint."
+  },
+  "callableReview": [
+    {
+      "member": "TextureUploadMemoryAdmission properties, SetLiveMemoryAdmission, TryReserve, Close, MarkRetiring and Release; Allocation constructor, Attach, MarkRetiring and Dispose",
+      "finding": "One ledger lock serializes policy and combined DEFAULT/UPLOAD reservations. Nonnegative inputs and both per-heap and combined overflow are checked before publishing either charge. A hold snapshots existing combined charges once; repeated Watch does not raise it. Exact bypass retains accounting. MarkRetiring changes no capacity; successful disposal alone returns a charge. Close prevents new reservations without forgiving outstanding ownership.",
+      "ownership": "Both tokens exist before charges publish. Each token attaches at most one resource, rejects use after disposal and rejects recursive release. Failed resource disposal retains that same resource and charge for explicit retry. Allocation-lock to ledger-lock ordering has no reverse acquisition; ledger operations do not invoke resource callbacks.",
+      "cost": "O(1) time/state per ledger operation and two O(1) ownership objects per accepted pair. Dispose adds the underlying resource-release cost while holding its individual token lock. No polling worker or residency scan."
+    },
+    {
+      "member": "GpuTextureCache12 accounting properties, SetLiveMemoryAdmission, GetStats, ResetFrameStats, DispatchQueuedUploads, IsCurrentNode, ResolvePayload, DrainResolvedPayloads, PromoteCompletedUploads and CompletedUpload factories",
+      "finding": "Held work stays pending and not ready; it is neither a missing asset nor an upload failure. Denial revisions suppress unchanged retries. Jobs retain exact node identity, so old resolves/uploads cannot satisfy a replacement with the same path. Promotion waits for the copy fence and registers resource ownership before reporting residency. Stats include streamed DEFAULT reservations and retiring allocations plus existing pinned bytes; UPLOAD is separate.",
+      "cost": "A dispatch call scans at most its initial queue length Q and obeys existing launch count/byte budgets. Unchanged fully denied work skips later scans until policy/capacity or queued work changes. This is O(Q), not a fixed constant bound. Existing resolve/completion drains remain linear in available completions; pending promotion is O(P). Identity lookup is expected O(1), with ordinary dictionary growth cost."
+    },
+    {
+      "member": "GpuTextureCache12.RunUploadOnUploaderThread, ScheduleCompletedCopyRetirement, Release, DisposeResource and Dispose retirement construction",
+      "finding": "The uploader reserves both device-reported allocation footprints before either resource birth. The copy queue owns the staging token after submission; the completion/cache owns the destination token. Completed-copy retirement is scheduled even when Watch prevents further uploads. Eviction and orphan cleanup transfer exact owners without early credit. Cache closure precedes uploader drain.",
+      "ownership": "Unused reservations release independently. Failed allocations and potentially submitted resources retain their existing cleanup owners; copy/draw retirement failures remain charged and visible for retry. Failed copy-retirement maintenance sets upload failure instead of spinning on the same completed fence. No new fence or relaxed release prerequisite.",
+      "cost": "Upload retains existing O(payload bytes) copying and O(subresources) footprint scratch, plus O(1) reservation work. Copy maintenance checks are O(1), plus existing completed-resource release work. Cache teardown is O(retained entries/resources); no extra full cache scan per allocation."
+    },
+    {
+      "member": "WorldView3DControl.UpdateTextureMemoryAdmission, ApplyLiveMemoryPressure and RenderFrameD3D12; TerrainTextureResolver12 forwarding properties/method",
+      "finding": "After frame-fence/deletion maintenance, the current DXGI sample is published to both texture caches before shadow, reflection and main dispatch. Only adaptive live perspective enables the hold. Streamed retirement joins existing retirement gates so radius reduction cannot reuse capacity still awaiting release. Resolver forwards accounting without owning a second ledger.",
+      "cost": "O(1) calls and state reads per frame; no second DXGI query, queue scan, saved-setting write or new timer."
+    },
+    {
+      "member": "WorldView3DControl SceneCapture, Export3D and TopDown exact render scopes; MaybeLogProfile",
+      "finding": "Exact passes disable only live admission before rendering. Each finally recomputes the current live policy, including failure paths; projection and exact profiler remain disabled. Existing pending/strict-quiescence gates remain authoritative. Profiling adds streamedTextureDefaultBytes, streamedTextureUploadBytes, streamedTextureRetirementPending and liveTextureAdmissionBlocked at the existing flush cadence.",
+      "cost": "O(1) scope setup/restoration and four scalar profile fields. Existing render/readback/export costs and requested extents are unchanged."
+    },
+    {
+      "member": "TextureUploadMemoryAdmissionTests and ReleaseProbe; GpuTextureCacheMemoryAdmissionIntegrationTests, PumpUntil, PumpFrame and OneBlockDds",
+      "finding": "Twelve portable cases cover Watch, reservations across policy changes, actual versus marked release, failed/reentrant disposal, independent unused staging release, revisions, closure, overflow and negatives. Two opt-in WARP cases exercise real allocation sizes/copy and draw retirement, deferred-not-ready behavior, exact bypass/recovery and stale-node replacement. All fourteen new cases passed in the eighty-eight-case focused batch, with no skipped cases.",
+      "cost": "Small deterministic portable fixtures. WARP uses tiny synthetic textures, explicit resource owners and a ten-second cooperative poll bound with framework cancellation; driver/fence calls retain their existing semantics."
+    },
+    {
+      "member": "NpcAnimationFrameSequenceTests expected arrays/Pixel/fault fixture; NpcAnimationStepOptionsTests expected steps/Settings",
+      "finding": "Prior actor-test diagnostic cleanup hoists fixed expected arrays, replaces one nested conditional with an equivalent switch and adjusts initializer formatting. All 50 cases, literal expectations and assertions remain unchanged; actor production behavior is outside this change.",
+      "cost": "Constant shared expected arrays replace repeated test allocations; bounded fixture costs remain unchanged."
+    }
+  ],
+  "contracts": {
+    "sharedPin": "b13c6335a8e93c3846513ded02633550a5d32b2b",
+    "publicApi": "Internal cache/ledger/forwarding additions only; no new CLI switch, public export contract or Shared change.",
+    "accounting": "Charges include reservations before birth and survive ownership transfers until actual resource disposal. GetStats uses streamed DEFAULT charge plus pinned bytes; UPLOAD has a separate counter. The combined hold prevents admitted streamed-allocation growth. Actual local/nonlocal hardware residency remains the DXGI measurement, not an inference from heap kind or these charges.",
+    "exactOperations": "Capture/export bypass pressure admission, not accounting or settlement. The finally path restores current live policy rather than stale pre-capture pressure.",
+    "failureAndCancellation": "Deferred admission is not failure or completion. Existing resolve cancellation, retired-node rejection, uploader drain and GPU retirement contracts remain. Resource release failure preserves ownership and charge.",
+    "preservedInputs": "The input receipt binds the inherited paths, configuration and lock files; this review does not modify them."
+  },
+  "limits": [
+    "No GUI, FO76 R61/global-memory, Morrowind motion/stutter or performance acceptance. No numerical memory cap or preset adoption is qualified here.",
+    "The hold covers these streamed committed DEFAULT/UPLOAD allocations, not all process/GPU memory. Pinned/synthetic allocations, managed decoded payloads, geometry and other resources are outside this ledger.",
+    "The WARP integration checks allocation accounting and retirement only; it does not assert global DXGI segment residency or real-game pacing.",
+    "Held placeholders remain pending; neither absence of retirement nor a blocked flag proves scene settlement. Existing strict quiescence must still succeed.",
+    "Actual portable and WARP execution plus Full Windows compilation passed for this checkpoint. The results do not prove real-game motion, live GUI pacing, global memory settlement, Linux execution or whole M6 closure."
+  ],
+  "validation": {
+    "sourceHashes": "All thirteen owned and twenty-two preserved source/configuration/lock hashes still match after both builds and tests.",
+    "sourceReview": "Caller ordering, exact-scope restoration and portable ownership/locking reviewed without a concrete blocker. Execution is separate.",
+    "fullPortable": {
+      "status": "PASS",
+      "seconds": 643.5320101,
+      "warnings": 15139,
+      "errors": 0,
+      "analyzerProfile": "Full",
+      "restoreLockedMode": true,
+      "receipt": "TestOutput/texture-pressure-20261115/portable-full/result.json"
+    },
+    "focusedTests": {
+      "status": "PASS",
+      "passed": 88,
+      "failed": 0,
+      "skipped": 0,
+      "runnerSeconds": 6.016,
+      "wallSeconds": 9.9370897,
+      "receipt": "TestOutput/texture-pressure-20261115/focused-tests/tests.trx"
+    },
+    "windows": {
+      "status": "PASS",
+      "seconds": 558.4737112,
+      "warnings": 7564,
+      "errors": 0,
+      "analyzerProfile": "Full",
+      "restoreLockedMode": true,
+      "receipt": "TestOutput/texture-pressure-20261115/windows-full/result.json"
+    },
+    "gpuIntegration": {
+      "status": "PASS",
+      "newWarpCases": 2,
+      "newPortableCases": 12,
+      "note": "Actual WARP execution; no GUI or game assets. Watch at zero, retained pending work, exact recovery, actual native disposal and old-node replacement passed."
+    },
+    "diagnostics": {
+      "status": "SCOPED_DISPOSITIONS_RECORDED_BROADER_M6_OPEN",
+      "actorTestCleanup": "All 29 targeted CA1861/RCS1238/IDE0055 findings are absent. Two older CA1861 sites remain in NpcAnimationStepOptionsTests at75/109. New test/helper files have no emitted diagnostic.",
+      "newFindings": "Two CA2000 sites in GpuTextureCache12.TryReserve outputs at1136: ownership-transfer dispositions below; emitted warnings are retained.",
+      "inherited": "PersistentSlotReturn CA2000 and four cache-field CA2213 sites match prior actor-frame Full log. Broader graph diagnostics remain open. Windows also retains the prior seven SceneCapture IDE0055 sites and profiler-readback CA2213; site counts match the preceding Full Windows log."
+    },
+    "reviewWorkloads": "Read-only source/hash inspection and this documentation edit only; no builds, tests or native execution by the reviewer.",
+    "binaryBinding": {
+      "status": "PASS",
+      "portableGroups": 4,
+      "windowsGroups": 4,
+      "receipts": [
+        "TestOutput/texture-pressure-20261115/portable-copy-check.json",
+        "TestOutput/texture-pressure-20261115/windows-copy-check.json"
+      ],
+      "note": "Affected object/build/test or profiler DLL/PDB bytes match. No MSB3026 or AD0001/AD0002 diagnostic in either build."
+    },
+    "workloadsRetired": "No SDK/test/native workload remains from this batch. No GUI input or Windows setting changed."
+  },
+  "diagnosticDispositions": [
+    {
+      "path": "src/BethesdaMultitool/Core/Formats/Nif/Rendering/Gpu/D3D12/GpuTextureCache12.cs",
+      "rule": "CA2000",
+      "line": 1136,
+      "sites": [
+        "out textureOwner",
+        "out stagingOwner"
+      ],
+      "disposition": "REVIEWED_OWNERSHIP_TRANSFER_NO_SUPPRESSION",
+      "basis": "False TryReserve publishes no tokens. Success publishes both. Failed native births refund unattached reservations and retain attached tokens in failed-resource retirement. Submit takes staging ownership before Execute/Signal and retains it on later failure; the copy-fence owner disposes it. Texture ownership transfers to CompletedUpload, then current residency or orphan draw retirement. Shutdown drains producers and proves copy retirement before collecting all remaining owners. Failed/reentrant disposal preserves resource and charge for explicit retry. Unconditional local using/finally disposal would prematurely release transferred or GPU-live resources.",
+      "review": "Independent source review of frozen cache2478318f/helper7e599724, plus twelve portable and two actual WARP cases. Existing unrelated diagnostics are not cleared."
+    }
+  ],
+  "recordedAt": "2026-11-15T03:45:47-06:00"
+}

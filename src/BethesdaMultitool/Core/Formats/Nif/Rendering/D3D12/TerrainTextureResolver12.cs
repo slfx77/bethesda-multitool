@@ -142,6 +142,24 @@ internal sealed class TerrainTextureResolver12 : IDisposable
         _textureResolver.Dispose();
     }
 
+    /// <summary>Gets whether streamed allocations still await actual copy/deferred resource release.</summary>
+    internal bool StreamedRetirementPending => _textureCache.StreamedRetirementPending;
+
+    /// <summary>Gets charged streamed DEFAULT allocation bytes, including in-flight and retiring resources.</summary>
+    internal long StreamedDefaultAllocationBytes => _textureCache.StreamedDefaultAllocationBytes;
+
+    /// <summary>Gets charged streamed UPLOAD allocation bytes until copy-fence retirement releases them.</summary>
+    internal long StreamedUploadAllocationBytes => _textureCache.StreamedUploadAllocationBytes;
+
+    /// <summary>Gets whether a resolved streamed upload is deferred by the live pressure hold.</summary>
+    internal bool LiveUploadAdmissionBlocked => _textureCache.LiveUploadAdmissionBlocked;
+
+    /// <summary>Sets the world pass's streamed texture admission policy before dispatching uploads.</summary>
+    /// <param name="enabled">True for adaptive live perspective frames, false for exact captures.</param>
+    /// <param name="growthBlocked">Whether the existing pressure signal currently forbids growth.</param>
+    internal void SetLiveMemoryAdmission(bool enabled, bool growthBlocked) =>
+        _textureCache.SetLiveMemoryAdmission(enabled, growthBlocked);
+
     public void ResetFrameStats()
     {
         FrameCacheMisses = 0;

@@ -1200,9 +1200,10 @@ public sealed partial class WorldView3DControl
         // Must run AFTER BeginFrame's fence wait so the prior GPU work is known complete.
         _deletionQueue12!.Tick();
         // Immediately after the deletion queue, so the usage read is not inflated by resources the
-        // fence has already proven dead. Read-only in this phase: it publishes a pressure zone and
-        // keeps the OS reservation honest; nothing consumes the zone to evict anything yet.
+        // fence has already proven dead. Publish the current pressure to texture admission before
+        // any shadow, reflection or main pass can dispatch uploads; this does not evict resources.
         _gpu12!.VideoMemory.Tick();
+        UpdateTextureMemoryAdmission();
         _ringBuffer12!.ResetFrame();
         _cbvSrvUavHeap12!.BeginFrame(recorder.FrameIndex);
         // Drain D3D12 debug layer messages from the prior frame (no-op unless
