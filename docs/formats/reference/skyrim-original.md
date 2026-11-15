@@ -35,8 +35,13 @@ another reference file (the table in CLAUDE.md lists them).
 - **Original Skyrim actors** (2026-10-24/25; the same TESV.exe + map, so equivalence to the SteamStub-encrypted retail
   exe and to SkyrimSE.exe is not established; docs/formats/skyrim-tesv-shader-semantics-20261012.md sections 8 to 10;
   pinned Lydia 000A2C8E, Addvar 00013255). ⚠ The skeleton and EVERY head, body, armor and weapon NIF must be
-  20.2.0.7/12/83 little-endian: Special Edition (BS 100) actors are REFUSED (NpcCompositionExportAdapter,
-  NpcExportSceneBuilder.ValidateOriginalSkyrimSource). READ: the head IS the baked FaceGen NIF
+  20.2.0.7/12 little-endian with ONE BS version, the skeleton's: 83 (the original release) or, since `e622d4cfb`, 100
+  (Special Edition); a part or companion of the other version is REFUSED (SkyrimActorSource.Require). A Special
+  Edition actor is also REFUSED when a model needs the blend between its `_0` and `_1` files, when an armature's
+  alternate textures name a texture set, or when ammunition would be attached (NpcExportSceneBuilder,
+  NpcCompositionExportAdapter). A Special Edition actor goes through the same composition code; nothing below is
+  established for SkyrimSE.exe, and only Lydia was looked at, as a still thumbnail. READ: the head IS the baked
+  FaceGen NIF
   `meshes\actors\character\facegendata\facegeom\<plugin>\<FormID>.nif` (no EGM/EGT, no HDPT base mesh re-emitted; it
   keeps its own slot 6 tint and slot 3 detail, d^2 + 2 d tint (1 - d), times (detail + (1/255, 0, 1/255)) x 3.984375
   after TESV's p800c07, and never takes QNAM); skin = NPC WNAM, else RACE WNAM; skeleton = the RACE ANAM for the sex; an
@@ -100,12 +105,16 @@ another reference file (the table in CLAUDE.md lists them).
   "Explicit original-Skyrim HKX clip binding"). Havok2010PackfileReader reads ONLY packfile v8 "hk_2010.2.0-r1", LE
   layouts 04 01 00 01 (32-bit, the original release's) and 08 01 00 01 (64-bit, Special Edition's: the animation and
   skeleton classes since `d21bbaf52`, the 25 behavior, project and character classes it knows since `300edcd5b`, each
-  at its own 64-bit offsets; a class it does not know keeps only its identity). ⚠ A 64-bit file is read for its
-  STRUCTURE ONLY: OriginalSkyrimInitialPosePreparation REFUSES every 64-bit source (the project, the character file
-  and each file it reads for the pose), because the start pose rules and the raw modifier offsets were read from the
-  32-bit TESV.exe. Any other version or layout, external imports or exports, or a known class with another signature
-  is REFUSED; layouts checked against serde-hkx, MIT. Its spline sampler reproduces the retained raw runtime samples
-  of the original release's mt_idle.hkx (275 times: TRS within 4 ULP, scale and float tracks bit-exact). Binding
+  at its own 64-bit offsets; a class it does not know keeps only its identity). ⚠ Reading a 64-bit file's structure
+  does not make it a pose source: OriginalSkyrimInitialPosePreparation REFUSES a 64-bit project, character file or
+  pose file, with ONE exception since `e622d4cfb`: the Special Edition sword-and-shield start (right hand type 1,
+  left hand 10, not the character's private rig), where EVERY file it reads must be one of 16 named files with its
+  exact SHA-256 (SkyrimSeInitialPoseQualification; an edited or other 64-bit file is REFUSED). That exception is a
+  STATIC generator pose: it records a playback issue, and timed transitions and events stay unsupported. The start
+  pose rules and the raw modifier offsets were read from the 32-bit TESV.exe. The reader REFUSES any other version
+  or layout, external imports or exports, and a known class with another signature; layouts checked against
+  serde-hkx, MIT. Its spline sampler reproduces the retained raw runtime samples of the original release's
+  mt_idle.hkx (275 times: TRS within 4 ULP, scale and float tracks bit-exact). Binding
   READ: bones map BY NAME (BShkbUtils::CreateBoneMapping 0xD5B460, ASCII case folded: HKX Shield = NIF SHIELD), never by
   rest transform; an empty track map is ordinal in HKX SKELETON order; the sampled rotation (normalized) and translation
   replace the NIF LOCAL, which keeps its own uniform scale (female hands 0.85168 against HKX 1). ⛔ Never apply the HKX

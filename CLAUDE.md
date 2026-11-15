@@ -99,8 +99,9 @@ file before touching its subject, and do not re-derive what it records.
   left-wrist rule. CloudDome:0 is DNAM, not CNAM. HDR adaptation weights the HISTORY, the reverse of FO3/FNV. A GRAS of
   density 30 or less never grows.
 - `docs/formats/reference/skyrim-original.md`: Original Skyrim speech; Original Skyrim actors; Original Skyrim actor
-  pose. Do not get wrong: Original Skyrim only: SE (BS 100) actors are refused. FULL is an lstring only under TES4
-  flag 0x80. HKX binds bones by name; never apply the HKX scale. Never dedupe shared partition-map vertices.
+  pose. Do not get wrong: An actor has ONE NIF profile, its skeleton's (BS 83, or Special Edition's BS 100): a mixed
+  actor is refused, and nothing is proven for SkyrimSE.exe. FULL is an lstring only under TES4 flag 0x80. HKX binds
+  bones by name; never apply the HKX scale. Never dedupe shared partition-map vertices.
 - `docs/formats/reference/morrowind-engine.md`: Morrowind fixed-function rules. Do not get wrong: Specular is never on
   for a Morrowind NIF. ResolveFile swaps only .tga/.bmp to .dds, tried first. No shape under a RootCollisionNode is
   drawn. Text-key frames are ROUND(float32(t x 15)), half to even.
