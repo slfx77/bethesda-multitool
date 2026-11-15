@@ -50,6 +50,20 @@ internal sealed class WorldRenderStats
     internal int NewUploads { get; set; }
 
     /// <summary>
+    ///     Nonresident, nonterminal near-terrain cells in the current pass's admitted demand before
+    ///     uploads. Includes queued, active, completed and admission-deferred builds. A cell uploaded
+    ///     this frame remains pending until the next gather; <see cref="NewUploads" /> gates that
+    ///     frame independently. The count does not include retained work outside the current demand.
+    /// </summary>
+    internal int TerrainCellsPending { get; set; }
+
+    /// <summary>
+    ///     The current terrain source/pass has not completed its demand census. Keeps an early
+    ///     setup failure or world replacement from publishing a misleading zero pending count.
+    /// </summary>
+    internal bool TerrainDemandIncomplete { get; set; }
+
+    /// <summary>
     ///     Fallout 76 distant terrain (the terrain LOD lane): patches of this frame's ring plan that are
     ///     not yet resident on the GPU after this frame's uploads, so the lane still draws last frame's
     ///     patches (or nothing) over their area. Zero once every planned patch has uploaded. Only the
@@ -379,6 +393,8 @@ internal sealed class WorldRenderStats
         TerrainDrawsTruncated = 0;
         CellsEvictedForBudget = 0;
         NewUploads = 0;
+        TerrainCellsPending = 0;
+        TerrainDemandIncomplete = false;
         TerrainLodPatchesPending = 0;
         NewPreUploads = 0;
         TextureCacheMisses = 0;
@@ -612,6 +628,8 @@ internal sealed class WorldRenderStats
             TerrainFrustumRejected = TerrainFrustumRejected,
             TerrainDrawsTruncated = TerrainDrawsTruncated,
             NewUploads = NewUploads,
+            TerrainCellsPending = TerrainCellsPending,
+            TerrainDemandIncomplete = TerrainDemandIncomplete,
             TerrainLodPatchesPending = TerrainLodPatchesPending,
             NewPreUploads = NewPreUploads,
             TextureCacheMisses = TextureCacheMisses,

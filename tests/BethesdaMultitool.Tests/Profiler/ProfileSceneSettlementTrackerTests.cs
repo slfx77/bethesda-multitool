@@ -77,6 +77,48 @@ public sealed class ProfileSceneSettlementTrackerTests
     }
 
     [Fact]
+    public void Observe_ZeroUploadGapWithPendingTerrain_NeverSettlesThenRequiresFreshCleanStreak()
+    {
+        var tracker = new ProfileSceneSettlementTracker();
+        var pending = Census() with { TerrainCellsPending = 12 };
+
+        // Stable drawn counts and no uploads can repeat while CPU work or byte admission waits.
+        for (var i = 0; i <= tracker.RequiredConsecutive; i++)
+        {
+            Assert.False(tracker.Observe(pending));
+        }
+        Assert.Equal(0, tracker.Consecutive);
+        Assert.Contains("TerrainCellsPending=12", tracker.LastDirt, StringComparison.Ordinal);
+
+        var clean = pending with { TerrainCellsPending = 0 };
+        Assert.False(tracker.Observe(clean)); // changed demand: establish a new baseline
+        Assert.False(tracker.Observe(clean));
+        Assert.False(tracker.Observe(clean));
+        Assert.False(tracker.Observe(clean));
+        Assert.True(tracker.Observe(clean));
+    }
+
+    [Fact]
+    public void Observe_IncompleteReplacementDemand_InvalidatesAnEarlierCleanStreak()
+    {
+        var tracker = new ProfileSceneSettlementTracker(2);
+        var clean = Census();
+        Assert.False(tracker.Observe(clean));
+        Assert.False(tracker.Observe(clean));
+        Assert.Equal(1, tracker.Consecutive);
+
+        var incomplete = clean with { TerrainDemandIncomplete = true };
+        Assert.False(tracker.Observe(incomplete));
+        Assert.False(tracker.Observe(incomplete));
+        Assert.Equal(0, tracker.Consecutive);
+        Assert.Contains("TerrainDemandIncomplete=true", tracker.LastDirt, StringComparison.Ordinal);
+
+        Assert.False(tracker.Observe(clean));
+        Assert.False(tracker.Observe(clean));
+        Assert.True(tracker.Observe(clean));
+    }
+
+    [Fact]
     public void Observe_RecoveryRetainsLastNonEmptyDirtUntilAdmission()
     {
         var tracker = new ProfileSceneSettlementTracker(2);

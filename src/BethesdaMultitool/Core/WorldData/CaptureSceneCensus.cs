@@ -42,7 +42,10 @@ internal readonly record struct CaptureSceneCensus(
     int WaterDraws,
     // Pending-work term of the Fallout 76 distant terrain lane, appended last with a default so
     // every existing construction binds unchanged. Zero whenever the lane is disabled (null stats).
-    int TerrainLodPatchesPending = 0)
+    int TerrainLodPatchesPending = 0,
+    // Near-terrain demand survives gaps between CPU build completions and GPU upload waves.
+    int TerrainCellsPending = 0,
+    bool TerrainDemandIncomplete = false)
 {
     // Stable telemetry code shared with ReferenceRenderer12.BatchReuseBlocker.FrameCeiling. Keep
     // this here so the capture gate can recognize the expected maintenance sweep without taking a
@@ -60,7 +63,8 @@ internal readonly record struct CaptureSceneCensus(
         && TerrainUploads == 0 && TerrainTextureActiveResolves == 0
         && TerrainTextureResolves == 0 && TerrainTextureUploads == 0
         && TerrainDrawsTruncated == 0
-        && TerrainLodPatchesPending == 0;
+        && TerrainLodPatchesPending == 0
+        && TerrainCellsPending == 0 && !TerrainDemandIncomplete;
 
     /// <summary>
     ///     True when the frame is clean, or when its only pending-work term is the expected
@@ -110,7 +114,9 @@ internal readonly record struct CaptureSceneCensus(
             references?.ReferenceMeshMissing ?? 0,
             terrain?.TerrainDraws ?? 0,
             (references ?? terrain)?.WaterDraws ?? 0,
-            terrainLod?.TerrainLodPatchesPending ?? 0);
+            terrainLod?.TerrainLodPatchesPending ?? 0,
+            terrain?.TerrainCellsPending ?? 0,
+            terrain?.TerrainDemandIncomplete ?? false);
     }
 
     /// <summary>
@@ -152,6 +158,11 @@ internal readonly record struct CaptureSceneCensus(
         Pending(nameof(TerrainTextureUploads), TerrainTextureUploads);
         Pending(nameof(TerrainDrawsTruncated), TerrainDrawsTruncated);
         Pending(nameof(TerrainLodPatchesPending), TerrainLodPatchesPending);
+        Pending(nameof(TerrainCellsPending), TerrainCellsPending);
+        if (TerrainDemandIncomplete)
+        {
+            parts.Add($"{nameof(TerrainDemandIncomplete)}=true");
+        }
 
         void Moved(string name, int now, int was)
         {

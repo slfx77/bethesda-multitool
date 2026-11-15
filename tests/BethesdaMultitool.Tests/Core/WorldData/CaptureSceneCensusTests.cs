@@ -174,6 +174,61 @@ public sealed class CaptureSceneCensusTests
     }
 
     [Fact]
+    public void PendingTerrainCells_WithoutUploads_BlockCompletionAndFrameCeilingException()
+    {
+        var terrain = CleanTerrain();
+        terrain.TerrainCellsPending = 7;
+        var census = CaptureSceneCensus.From(CleanRefs(), terrain);
+
+        Assert.Equal(0, census.TerrainUploads);
+        Assert.False(census.IsClean);
+        Assert.Equal("TerrainCellsPending=7", census.DescribeDirt(census));
+
+        var refs = CleanRefs();
+        refs.ReferenceBatchBuildInProgress = true;
+        Assert.False(CaptureSceneCensus.From(refs, terrain)
+            .IsCleanOrFrameCeilingMaintenance(CaptureSceneCensus.FrameCeilingBatchBuildTriggerCode));
+
+        terrain.TerrainCellsPending = 0;
+        terrain.NewUploads = 1;
+        Assert.False(CaptureSceneCensus.From(CleanRefs(), terrain).IsClean);
+        terrain.NewUploads = 0;
+        Assert.True(CaptureSceneCensus.From(CleanRefs(), terrain).IsClean);
+    }
+
+    [Fact]
+    public void IncompleteTerrainDemand_WithZeroCounters_DoesNotPublishAnEmptyCompleteScene()
+    {
+        var terrain = CleanTerrain();
+        terrain.TerrainDemandIncomplete = true;
+        var census = CaptureSceneCensus.From(CleanRefs(), terrain);
+
+        Assert.Equal(0, census.TerrainCellsPending);
+        Assert.Equal(0, census.TerrainUploads);
+        Assert.False(census.IsClean);
+        Assert.Equal("TerrainDemandIncomplete=true", census.DescribeDirt(census));
+        Assert.True(CaptureSceneCensus.From(CleanRefs(), null).IsClean);
+    }
+
+    [Fact]
+    public void TerrainDemandStats_SnapshotRetainsOldFrame_ResetClearsNewFrame()
+    {
+        var terrain = CleanTerrain();
+        terrain.TerrainCellsPending = 9;
+        terrain.TerrainDemandIncomplete = true;
+        var snapshot = terrain.Snapshot();
+
+        terrain.Reset();
+
+        Assert.Equal(9, snapshot.TerrainCellsPending);
+        Assert.True(snapshot.TerrainDemandIncomplete);
+        Assert.False(CaptureSceneCensus.From(null, snapshot).IsClean);
+        Assert.Equal(0, terrain.TerrainCellsPending);
+        Assert.False(terrain.TerrainDemandIncomplete);
+        Assert.True(CaptureSceneCensus.From(null, terrain).IsClean);
+    }
+
+    [Fact]
     public void ExpandingDemandSet_IsCleanButNotEqual()
     {
         // The gap between streaming waves: both frames show zero pending work, but the second frame
