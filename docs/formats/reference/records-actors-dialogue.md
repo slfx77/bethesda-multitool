@@ -211,3 +211,40 @@ in its own build clone (at `15f240509` with the Shared pin `883b8248` and its ei
 9,728 skipped), not by the integrator; the Full analyzer profile was not run. The App side (the Records tree, the
 picker, the INFO panel) is compiled by no test. Nobody has looked at the Stages section, the Quest picker or the INFO
 panel's Quest row in the app, and no `show`, `dialogue stats` or `dialogue tree` run of `8ae410a03` is recorded.
+
+## Fallout 3 and New Vegas armor alternate textures on actors
+
+A worn armor model takes the alternate-texture list authored with it (`cb7c95e9c`): `MODS` with the male biped model
+(`MODL`), `MO3S` with the female one (`MOD3`); a female actor whose armor has no `MOD3` wears the male model with its
+`MODS`. An ARMA reached through `BIPL` takes its own lists the same way, and its female model is `MOD3` (`MOD2` is the
+male world model, the "GO" ground object; the actor ARMA scanner read `MOD2` before `cb7c95e9c`). World-model lists
+(`MO2S`, `MO4S`) never reach a worn model. The lists are read with `AlternateTextureParser` (esm-xbox360.md: only the
+count follows the record), so the Xbox 360 and PS3 masters go through the same code. No other game reaches this rule;
+original Skyrim keeps its own ARMA MO2S / MO3S rule (skyrim-original.md). The hand-to-hand weapon route still reads only
+an ARMA's male model for Fallout 3 and New Vegas (NpcWeaponResolver), so weapons draw as before. The swap is made where
+a worn armor model is loaded (the CPU body and head, the export body and head), so `render npc`, `export npc`, the GUI's
+actor viewer and the actor tiles all take it (Read; none of them was run on `cb7c95e9c`).
+
+OUR matching rule, not the game's: the game's own routine (TESModelTextureSwap::SwapTexturesRecurse, New Vegas MemDebug
+0x822DAD80) has not been read. An entry re-textures the geometry its 3D index names, counting every NiGeometry in
+child-array depth-first order from the root, hidden included, when that geometry carries its 3D name (ignoring case);
+else the one geometry carrying the name; else nothing, logged with its reason
+(FalloutArmorAlternateTexturePolicy.Classify). A shape name that differs only by a trailing `:0` is not matched.
+Measured 2026-11-16 on the installed PC masters and pinned by FalloutArmorAlternateTextureRetailTests: New Vegas 318 of
+393 entries agree on index and name, 18 apply by the unique name, 13 are ambiguous, 41 differ only by a trailing `:0` on
+the model's shape names and are not applied, 3 name no shape; Fallout 3: 249, 45, 16, 6, 5 of 321. The TXST replaces the
+diffuse and normal paths only (as the world view does), keeping the model's where a slot is empty.
+
+Actors whose OWN CNTO holds such an armor (pinned): New Vegas 171 (PC) and 177 (Xbox 360, PS3), Fallout 3 145; the list
+for the NPC's own sex is non-empty for 143, 149 and 142. 49, 56 and 32 of them carry the Use Inventory template flag
+(measured by the design's scripts, not pinned): the game takes their inventory from the template (GECK semantics, not
+read in the engine), while BMT draws their own CNTO when it is non-empty (NpcInventoryResolver), so BMT shows these
+armors, and their swap, on them, a difference from the game that predates `cb7c95e9c`.
+
+Tests: FalloutArmorAlternateTexturePolicyTests, FalloutHandToHandWeaponAddonTests and the changed scanner, resolver and
+selection tests (default suite); opt-in FalloutArmorAlternateTextureRetailTests with NpcEquipmentResolverTests, 29 of
+29. The commit was built and tested by the Bethesda session in its own build clone (at `15f240509` with the Shared pin
+`883b8248` and its eight packages applied together; build.ps1 -Full -AnalyzerProfile Development, both targets, 0
+errors; the default suite 42,316 tests, 32,588 passed, 0 failed, 9,728 skipped), not by the integrator; the Full
+analyzer profile was not run. Nobody has looked at a swapped armor in the app, and no `render npc` or `export npc`
+capture of `cb7c95e9c` was made.
