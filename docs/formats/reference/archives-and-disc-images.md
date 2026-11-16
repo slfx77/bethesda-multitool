@@ -31,6 +31,9 @@ another reference file (the table in CLAUDE.md lists them).
 #   `archive inspect` and `file-compare` take the member whose WHOLE path equals the name (case-insensitive, either
 #     slash) and only then the first path CONTAINING it: before, `itemsin.dat` in Dawnstar's datfiles.lmp answered
 #     `droppeditemsin.dat` (29 of 270 lump members surveyed 2026-11-11 could not be addressed).
+#   In-memory archives (ArchiveProbe.TryOpenInMemory: a container held in memory, read out of another archive or a disc
+#     image): since `4571c74d0` an XnGine BSA opens too, tried before the Arena BSA as in the path chain (the Daggerfall
+#     1.0 CD's ARCH3D.BSA and DAGGER.SND out of PACKED.DAT: daggerfall.md; XnGineBsaInMemoryTests).
 
 #   Steam retail disc .sim + .sid (`Core/Formats/Steam/`) — pass the **.sim**, never a .sid: only the
 #     manifest says which file owns which bytes. Magic 0x3FD04C1F; the record table is 32 B x N

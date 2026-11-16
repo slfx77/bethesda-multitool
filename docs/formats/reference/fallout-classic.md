@@ -126,6 +126,17 @@ another reference file (the table in CLAUDE.md lists them).
 #   ⚠ .MSG ids are NOT unique — 14 are duplicated with different text across the 27 game files, and
 #   the LAST occurrence wins (PRO_SCEN 85400 "Sign" + 85401 twice settles it: only the second 85401
 #   reads as Sign's description). Prototype name is text id N, description N+1.
+#   ⚑ The original CDs (1997-9-30, 1998-10-22) are installs since `4571c74d0`: their root holds the DATs, and each CD
+#   stores its executable uninstalled as PROGRAM\WIN\FALLOUTW.___ or FALLOUT2.___ (and PROGRAM\DOS\FALLOUT.___), plain
+#   PE and MZ images that the install markers name and nothing reads (GameProfiles). Explore's own path opens either CD
+#   as its game, its world adapter lists the census of 72 and 155 maps, and its records hold FPRO prototypes (opt-in
+#   FalloutWorldRetailTests.Cd_ThroughExplore_IsDetectedAndListsTheCensus, in the detection group's 26 of 26; the CDs'
+#   FPRO counts are printed, not pinned, and not recorded here). The commit was built and tested by the Bethesda session
+#   in its own build clone (at `15f240509` with the Shared pin `883b8248` and its eight packages applied together;
+#   build.ps1 -Full -AnalyzerProfile Development, both targets, 0 errors; the default suite 42,316 tests, 32,588 passed,
+#   0 failed, 9,728 skipped), not by the integrator; the Full analyzer profile was not run. A CHD image of either CD is
+#   refused as an install, because the world adapter and record synthesizers read a directory, and Explore opens it as a
+#   plain archive (Read; not run). Nobody has opened either CD in the app.
 # Fallout 1/2 SAVE.DAT (Core/Formats/Fallout/FalloutSaveFile + FalloutSaveBody)
 #   One BIG-endian header serves both games; +0x18 is 0x00010001 (FO1) or 0x00010002 (FO2).
 #   ⚑ TWO oracles outside the file: the real-world date at +0x5B == the file's own mtime, and the
