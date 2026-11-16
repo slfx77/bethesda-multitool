@@ -10,13 +10,15 @@ namespace BethesdaMultitool;
 /// <summary>
 ///     The "View" choice Explore &gt; Maps shows in the side panel's Settings for a Stormhold or Dawnstar map in 3D
 ///     (<see cref="ClassicWorldMapPane" />): Faithful, the game's screen as its written rules draw it, walked by the
-///     games' own steps (<see cref="ClassicFaithfulWalkView" />), or 3D, this app's derived 3D view.
+///     games' own steps (<see cref="ClassicFaithfulWalkView" />), or 3D, this app's derived 3D view; and under it,
+///     while 3D is selected, the "Game's frame" switch: the 3D picture framed in the game's 176 x 156 view shape with
+///     black bars, or filling the view.
 /// </summary>
 /// <remarks>
 ///     Built in code with no XAML, as <see cref="ClassicGameScreenPanel" /> is: a heading with its level, two radio
-///     buttons whose accessible names and the group's help text are set in code, read again when the display language
-///     changes. Choosing calls the pane; <see cref="SetFaithful" /> shows a choice without calling it. Use on the UI
-///     thread.
+///     buttons and a toggle switch whose accessible names and help texts are set in code, read again when the display
+///     language changes. Choosing or toggling calls the pane; <see cref="SetFaithful" /> and <see cref="SetFramed" />
+///     show a state without calling it. Use on the UI thread.
 /// </remarks>
 internal sealed partial class ClassicTravelsViewChoice : UserControl, IDisposable
 {
@@ -29,6 +31,8 @@ internal sealed partial class ClassicTravelsViewChoice : UserControl, IDisposabl
     private readonly RadioButtons _choice;
     private readonly Action<bool> _chosen;
     private readonly RadioButton _faithful;
+    private readonly ToggleSwitch _frame;
+    private readonly Action<bool> _framedChosen;
     private readonly TextBlock _header;
     private readonly RadioButton _threeD;
     private bool _disposed;
@@ -39,13 +43,17 @@ internal sealed partial class ClassicTravelsViewChoice : UserControl, IDisposabl
     /// <summary>True while the choice is set in code, so that no choice is reported.</summary>
     private bool _updating;
 
-    /// <summary>Builds the heading and the two options.</summary>
+    /// <summary>Builds the heading, the two options and the Game's frame switch.</summary>
     /// <param name="faithful">Whether Faithful is selected at first.</param>
     /// <param name="chosen">Called on the UI thread with true for Faithful, false for 3D, when the user chooses.</param>
-    internal ClassicTravelsViewChoice(bool faithful, Action<bool> chosen)
+    /// <param name="framed">Whether the Game's frame switch is on at first.</param>
+    /// <param name="framedChosen">Called on the UI thread with the switch's new state when the user toggles it.</param>
+    internal ClassicTravelsViewChoice(bool faithful, Action<bool> chosen, bool framed, Action<bool> framedChosen)
     {
         ArgumentNullException.ThrowIfNull(chosen);
+        ArgumentNullException.ThrowIfNull(framedChosen);
         _chosen = chosen;
+        _framedChosen = framedChosen;
         _header = new TextBlock { FontWeight = FontWeights.SemiBold };
         AutomationProperties.SetHeadingLevel(_header, AutomationHeadingLevel.Level3);
         AutomationProperties.SetAutomationId(_header, "Explore.Maps.View.Heading");
@@ -57,14 +65,18 @@ internal sealed partial class ClassicTravelsViewChoice : UserControl, IDisposabl
         _choice.Items.Add(_faithful);
         _choice.Items.Add(_threeD);
         AutomationProperties.SetAutomationId(_choice, "Explore.Maps.View");
+        _frame = new ToggleSwitch { IsOn = framed };
+        AutomationProperties.SetAutomationId(_frame, "Explore.Maps.View.Frame");
         SetFaithful(faithful);
         _choice.SelectionChanged += ChoiceChanged;
+        _frame.Toggled += FrameToggled;
         var body = new StackPanel
         {
             Spacing = 8,
             Margin = new Thickness(0, 12, 0, 0)
         };
         body.Children.Add(_choice);
+        body.Children.Add(_frame);
         Content = body;
         Loaded += ChoiceLoaded;
         Unloaded += ChoiceUnloaded;
@@ -79,6 +91,22 @@ internal sealed partial class ClassicTravelsViewChoice : UserControl, IDisposabl
         try
         {
             _choice.SelectedIndex = faithful ? FaithfulIndex : ThreeDIndex;
+            ShowFrame(faithful);
+        }
+        finally
+        {
+            _updating = false;
+        }
+    }
+
+    /// <summary>Shows the Game's frame switch's state without reporting it.</summary>
+    /// <param name="framed">Whether the switch is on.</param>
+    internal void SetFramed(bool framed)
+    {
+        _updating = true;
+        try
+        {
+            _frame.IsOn = framed;
         }
         finally
         {
@@ -96,6 +124,7 @@ internal sealed partial class ClassicTravelsViewChoice : UserControl, IDisposabl
 
         _disposed = true;
         _choice.SelectionChanged -= ChoiceChanged;
+        _frame.Toggled -= FrameToggled;
         if (_listening)
         {
             _listening = false;
@@ -141,7 +170,32 @@ internal sealed partial class ClassicTravelsViewChoice : UserControl, IDisposabl
             return;
         }
 
-        _chosen(_choice.SelectedIndex == FaithfulIndex);
+        var faithful = _choice.SelectedIndex == FaithfulIndex;
+        ShowFrame(faithful);
+        _chosen(faithful);
+    }
+
+    /// <summary>Reports the user's toggle of the Game's frame switch to the pane.</summary>
+    /// <param name="sender">The switch.</param>
+    /// <param name="args">Unused.</param>
+    private void FrameToggled(object sender, RoutedEventArgs args)
+    {
+        if (_updating || _disposed)
+        {
+            return;
+        }
+
+        _framedChosen(_frame.IsOn);
+    }
+
+    /// <summary>
+    ///     Shows the Game's frame switch while 3D is selected and hides it with Faithful, whose cover lies over the whole
+    ///     view area.
+    /// </summary>
+    /// <param name="faithful">Whether Faithful is selected.</param>
+    private void ShowFrame(bool faithful)
+    {
+        _frame.Visibility = faithful ? Visibility.Collapsed : Visibility.Visible;
     }
 
     /// <summary>Fills the heading, the options and the accessible texts in the display language.</summary>
@@ -162,6 +216,10 @@ internal sealed partial class ClassicTravelsViewChoice : UserControl, IDisposabl
         var threeD = Strings.Get("ClassicMapFaithful_ThreeD");
         _threeD.Content = threeD;
         AutomationProperties.SetName(_threeD, threeD);
+        var frame = Strings.Get("ClassicMapFrame_Toggle");
+        _frame.Header = frame;
+        AutomationProperties.SetName(_frame, frame);
+        AutomationProperties.SetHelpText(_frame, Strings.Get("ClassicMapFrame_Help"));
     }
 
     /// <summary>Reads the texts again in the new display language (raised on the UI thread).</summary>

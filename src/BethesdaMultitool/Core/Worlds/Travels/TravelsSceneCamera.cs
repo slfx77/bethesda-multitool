@@ -15,8 +15,10 @@ namespace BethesdaMultitool.Core.Worlds.Travels;
 ///         <b>The lens.</b> The closest plain lens to the game's view (<see cref="TravelsSceneLook" />: 288 pixels a
 ///         cell from the back edge of the player's cell) spans 2 atan(78 / 288), 0.529 radians or 30.3 degrees, over
 ///         the game's 156 view rows (S6 1.2); the scene states it (<see cref="VerticalFieldOfViewRadians" />), where
-///         other scenes open at Shared's 60 degrees. A wider window shows more to the sides than the game's 176
-///         columns.
+///         other scenes open at Shared's 60 degrees. The scene also states the game's view shape, 176 / 156 (S6 1.2;
+///         <see cref="PreferredAspectRatio" />), in which the 3D view frames its picture by default, black bars at the
+///         sides (above and below in a narrower view); unframed, a wider window shows more to the sides than the game's
+///         176 columns. The frame is the game's shape; the picture inside it is derived.
 ///     </para>
 ///     <para>
 ///         <b>The start.</b> The eye stands at the art's eye height, <see cref="BackEdgeClearance" /> units inside the
@@ -39,6 +41,12 @@ internal static class TravelsSceneCamera
 
     /// <summary>The start eye's distance inside the start cell's back edge: the body's 24 units plus one.</summary>
     public const float BackEdgeClearance = TravelsGridCollision.BodyRadius + 1f;
+
+    /// <summary>
+    ///     The game's view shape, the width over the height of its view area: 176 / 156 (S6 1.2), which every scene
+    ///     states so that the 3D view can frame its picture in it (Shared's preferred aspect ratio).
+    /// </summary>
+    public const double PreferredAspectRatio = (double)TravelsViewTable.Width / TravelsViewTable.Height;
 
     /// <summary>The vertical field of view, 2 atan(78 / 288) radians (see the type remarks).</summary>
     public static float VerticalFieldOfViewRadians { get; } =

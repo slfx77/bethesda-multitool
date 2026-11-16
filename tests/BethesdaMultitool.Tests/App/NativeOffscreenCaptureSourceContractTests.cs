@@ -193,6 +193,84 @@ public sealed class NativeOffscreenCaptureSourceContractTests
         Assert.DoesNotContain("if (source.OffersPaletteLights", pane, StringComparison.Ordinal);
     }
 
+    /// <summary>
+    ///     The capture frames as Explore &gt; Maps frames by default: the request's fill flag decides the source aspect
+    ///     before the camera, the camera's aspect is the framed rectangle's (never the output's own quotient) and reaches
+    ///     the start camera, the thumbnail request takes the same default, the appearance carries the aspect, and the
+    ///     receipt records it beside the framed <c>aspectRatio</c>, as a number or null; the command hands --fill-view to
+    ///     the request; the pane creates its presenter with the switch's state, and its Settings and the switch read the
+    ///     presenter's choice back; the choice shows the switch with 3D only (from <c>SetFaithful</c> and
+    ///     <c>ChoiceChanged</c>), fills its texts from its two keys, has its automation id and is unhooked. Controls that
+    ///     must fail: the capture's appearance without the framing; the camera at the output's aspect
+    ///     (<c>width / (float)height</c>), or the framed aspect computed and not handed to the start camera; the fill
+    ///     option parsed and never handed to the request; a pane presenter created with the constant instead of the
+    ///     switch's state, or left at Shared's default (unframed); the switch never hidden in Faithful mode, or its
+    ///     visibility inverted, or not set from one of the two; a wrong resource key; the Settings without the read-back.
+    /// </summary>
+    [Fact]
+    public void ClassicCapture_FramesAsTheViewDoes()
+    {
+        var capture = CodeLines(SourceContract.ReadAppSource("ClassicWorldNativeCapture.cs"));
+        SourceContract.AssertOrderIgnoringWhitespace(capture,
+            "ClassicWorldNativeCaptureSelection.PreferredAspect(presentation.Document, options.FillsView)",
+            "CreateCamera(presentation.Document, options.Width, options.Height, preferredAspect, options.Pose)",
+            "CreateAppearance(presentation.Document, camera)");
+        SourceContract.AssertOrderIgnoringWhitespace(capture,
+            "ClassicWorldNativeCaptureSelection.PreferredAspect(document, false)",
+            "CreateCamera(document, pixels, pixels, preferredAspect)");
+        SourceContract.AssertOrderIgnoringWhitespace(capture,
+            "var aspect = ClassicWorldNativeCaptureSelection.CameraAspect(width, height, preferredAspect);",
+            "WorldSceneCameraPlan.CreateStartCamera(framed, up, motion, aspect);",
+            "new ClassicWorldCamera(camera, up, front, motion, framing, preferredAspect)");
+        Assert.DoesNotContain("width / (float)height", capture, StringComparison.Ordinal);
+        SourceContract.AssertContainsIgnoringWhitespace(".WithPreferredAspectRatio(camera.PreferredAspectRatio)", capture);
+        SourceContract.AssertOrderIgnoringWhitespace(capture,
+            "writer.WriteNumber(\"aspectRatio\", request.AspectRatio);",
+            "writer.WriteNumber(\"preferredAspectRatio\", preferred);",
+            "writer.WriteNull(\"preferredAspectRatio\");");
+        var command = CodeLines(SourceContract.ReadSource("src", "BethesdaMultitool", "CLI", "Commands", "Render",
+            "ClassicWorldNativeCaptureCommand.cs"));
+        SourceContract.AssertContainsIgnoringWhitespace("command.Options.Add(fillView);", command);
+        SourceContract.AssertContainsIgnoringWhitespace("FillsView = parsed.GetValue(fillView)", command);
+        var pane = CodeLines(SourceContract.ReadAppSource("ClassicWorldMapPane.cs"));
+        SourceContract.AssertContainsIgnoringWhitespace("private const bool FramesByDefault = true;", pane);
+        SourceContract.AssertContainsIgnoringWhitespace("private bool _framed = FramesByDefault;", pane);
+        SourceContract.AssertContainsIgnoringWhitespace(
+            "new NativeWorldScenePresenter(graphics, PresenterOptions(source, _paletteLights, _framed))", pane);
+        var options = SourceContract.Extract(pane,
+            "private static NativeWorldScenePresenterOptions PresenterOptions(", "\n    }\n");
+        SourceContract.AssertContainsIgnoringWhitespace("UsePreferredAspectRatio = framed,", options);
+        var settings = SourceContract.Extract(pane, "private StackPanel TravelsSettings()", "\n    }\n");
+        SourceContract.AssertOrderIgnoringWhitespace(settings,
+            "_viewChoice = new ClassicTravelsViewChoice(_faithful, ViewChosen, _framed, FrameChosen);",
+            "if (_host?.Scene is NativeWorldScenePresenter native)",
+            "_framed = native.UsePreferredAspectRatio;",
+            "_viewChoice?.SetFramed(_framed);",
+            "UpdateTravelsSettings();");
+        SourceContract.AssertOrderIgnoringWhitespace(pane,
+            "_ = native.SetUsePreferredAspectRatio(framed);",
+            "_framed = native.UsePreferredAspectRatio;",
+            "_viewChoice?.SetFramed(_framed);");
+        var choice = CodeLines(SourceContract.ReadAppSource("ClassicTravelsViewChoice.cs"));
+        SourceContract.AssertContainsIgnoringWhitespace(
+            "AutomationProperties.SetAutomationId(_frame, \"Explore.Maps.View.Frame\");", choice);
+        SourceContract.AssertContainsIgnoringWhitespace("_frame.Toggled += FrameToggled;", choice);
+        SourceContract.AssertContainsIgnoringWhitespace("_frame.Toggled -= FrameToggled;", choice);
+        SourceContract.AssertContainsIgnoringWhitespace(
+            "_frame.Visibility = faithful ? Visibility.Collapsed : Visibility.Visible;", choice);
+        SourceContract.AssertOrderIgnoringWhitespace(
+            SourceContract.Extract(choice, "internal void SetFaithful(bool faithful)", "\n    }\n"),
+            "_choice.SelectedIndex = faithful ? FaithfulIndex : ThreeDIndex;", "ShowFrame(faithful);");
+        SourceContract.AssertOrderIgnoringWhitespace(
+            SourceContract.Extract(choice, "private void ChoiceChanged(", "\n    }\n"),
+            "var faithful = _choice.SelectedIndex == FaithfulIndex;", "ShowFrame(faithful);", "_chosen(faithful);");
+        SourceContract.AssertOrderIgnoringWhitespace(
+            SourceContract.Extract(choice, "private void RefreshTexts()", "\n    }\n"),
+            "var frame = Strings.Get(\"ClassicMapFrame_Toggle\");", "_frame.Header = frame;",
+            "AutomationProperties.SetName(_frame, frame);",
+            "AutomationProperties.SetHelpText(_frame, Strings.Get(\"ClassicMapFrame_Help\"));");
+    }
+
     /// <summary>The source without its whole-line comments (<c>//</c> and <c>///</c>): the code a pin is about.</summary>
     /// <param name="source">The source text, LF line endings (<see cref="SourceContract.ReadAppSource" />).</param>
     /// <returns>The other lines, joined with LF.</returns>

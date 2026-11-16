@@ -84,7 +84,8 @@ public sealed class ClassicWorldMapsSourceContractTests
 
         var pane = SourceContract.ReadAppSource("ClassicWorldMapPane.cs");
         SourceContract.AssertOrderIgnoringWhitespace(pane, "source.OffersScenes && _graphics is { } graphics",
-            "_ => host.Scene ?? new NativeWorldScenePresenter(graphics, PresenterOptions(source, _paletteLights))",
+            "_ => host.Scene ?? new NativeWorldScenePresenter(graphics, " +
+            "PresenterOptions(source, _paletteLights, _framed))",
             "if (source.HiddenLayerSets.Count > 0 && host.Scene is NativeWorldScenePresenter presenter)",
             "_ = HideLayerSetsAsync(presenter, source.HiddenLayerSets);", "_ = OpenSourceAsync(host, source);");
         SourceContract.AssertContainsIgnoringWhitespace(

@@ -6,6 +6,7 @@ using BethesdaMultitool.Core.AssetBrowse;
 using BethesdaMultitool.Core.FileFormat;
 using BethesdaMultitool.Core.Formats.Redguard;
 using BethesdaMultitool.Core.Games;
+using BethesdaMultitool.Core.Worlds.Arena;
 using BethesdaMultitool.Core.Worlds.Redguard;
 using BethesdaMultitool.Tests.Core.Modeling.Scene.BrotherhoodOfSteel;
 using BethesdaMultitool.Tests.Core.Worlds.Arena;
@@ -60,6 +61,7 @@ public sealed class ClassicWorldNativeCaptureCommandTests
         var defaults = Options();
         Assert.False(defaults.PointSampledTextures);
         Assert.Empty(defaults.HiddenLayerSets);
+        Assert.False(defaults.FillsView);
     }
 
     [Theory]
@@ -931,6 +933,89 @@ public sealed class ClassicWorldNativeCaptureCommandTests
     }
 
     /// <summary>
+    ///     The copy an explicit pose makes keeps the document's view shape: none for a document that states none, and
+    ///     Stormhold's and Dawnstar's 176 / 156 (1.1282051282051282) for one that states it, so an explicit pose is
+    ///     framed as the start pose is. Control that must fail: a copy without the member gives null in the second case.
+    /// </summary>
+    /// <param name="preferredAspectRatio">The document's optional view shape.</param>
+    [Theory]
+    [InlineData(null)]
+    [InlineData(1.1282051282051282)]
+    public void ExplicitPoseKeepsTheDeclaredFrame(double? preferredAspectRatio)
+    {
+        var document = Document(null, preferredAspectRatio);
+        var pose = new CameraPose(new Vector3(1, 2, 3), -Vector3.UnitZ, Vector3.UnitY);
+
+        var framed = ClassicWorldNativeCaptureSelection.WithStartPose(document, pose);
+
+        Assert.Equal(preferredAspectRatio, document.PreferredAspectRatio);
+        Assert.Equal(preferredAspectRatio, framed.PreferredAspectRatio);
+    }
+
+    /// <summary>
+    ///     The capture frames a scene that states its game's view shape as Explore &gt; Maps' presenter does by default,
+    ///     unless the request fills the output. Worked by hand from Shared's SceneViewportFraming.Resolve (the limited
+    ///     side rounded down): at 1920 x 1080 the surface's 1.7777778 exceeds 176 / 156 = 1.1282051, so the width is
+    ///     floor(1080 x 1.1282051) = floor(1218.46) = 1218 and the aspect 1218 / 1080 = 1.1277778 (351 bar columns on
+    ///     each side); at 1000 x 2000 the height is floor(1000 / 1.1282051) = floor(886.36) = 886, the aspect
+    ///     1000 / 886; at 1001 x 777 (the surface's 1.2882883) the width is floor(777 x 1.1282051) = floor(876.62)
+    ///     = 876, the aspect 876 / 777 (62 bar columns on the left, 63 on the right); at 600 x 800 the height is
+    ///     floor(600 / 1.1282051) = floor(531.82) = 531, the aspect 600 / 531; without a shape the aspect is the
+    ///     output's, 1920 / 1080. A synthetic Arena level's scene states no shape, so its capture keeps the output's
+    ///     aspect, as before. Controls that must fail: the output's aspect for a framed scene (1.7777778);
+    ///     the fill flag ignored (176 / 156 instead of null); width and height swapped, 156 / 176, which gives
+    ///     floor(1080 x 0.8863636) = 957 columns, 957 / 1080; the limited side rounded to nearest instead of down
+    ///     (877 / 777 and 600 / 532, the two sizes whose limited side has a fraction above one half).
+    /// </summary>
+    [Fact]
+    public void CaptureFramesADeclaringSceneUnlessItFills()
+    {
+        const double shape = 176d / 156;
+        var framed = ClassicWorldNativeCaptureSelection.CameraAspect(1920, 1080, shape);
+        Assert.Equal(1218f / 1080, framed);
+        Assert.Equal(1.1277778, framed, 1e-6);
+        Assert.NotEqual(1920f / 1080, framed);
+        Assert.Equal(1920f / 1080, ClassicWorldNativeCaptureSelection.CameraAspect(1920, 1080, null));
+        Assert.Equal(1000f / 886, ClassicWorldNativeCaptureSelection.CameraAspect(1000, 2000, shape));
+        Assert.Equal(957f / 1080, ClassicWorldNativeCaptureSelection.CameraAspect(1920, 1080, 156d / 176));
+        Assert.Equal(876f / 777, ClassicWorldNativeCaptureSelection.CameraAspect(1001, 777, shape));
+        Assert.Equal(600f / 531, ClassicWorldNativeCaptureSelection.CameraAspect(600, 800, shape));
+
+        Assert.Equal<double?>(shape, ClassicWorldNativeCaptureSelection.PreferredAspect(Document(null, shape), false));
+        Assert.Null(ClassicWorldNativeCaptureSelection.PreferredAspect(Document(null, shape), true));
+        Assert.Null(ClassicWorldNativeCaptureSelection.PreferredAspect(Document(), false));
+
+        var arena = ArenaWorldSceneBuilder.Build(ArenaWorldTestData.Level(ArenaWorldTestData.Planes(2, 2)),
+            new NoModels());
+        Assert.Null(arena.PreferredAspectRatio);
+        var arenaAspect = ClassicWorldNativeCaptureSelection.PreferredAspect(arena, false);
+        Assert.Null(arenaAspect);
+        Assert.Equal(1920f / 1080, ClassicWorldNativeCaptureSelection.CameraAspect(1920, 1080, arenaAspect));
+    }
+
+    /// <summary>
+    ///     --fill-view is an optional switch: absent, the capture frames a scene that states its view shape (the viewer's
+    ///     default); given bare before another option, it is set and that option keeps its value. Control that must
+    ///     fail: a command that never registers the option (Single throws).
+    /// </summary>
+    [Fact]
+    public void FillViewIsAnOptionalSwitch()
+    {
+        var command = ClassicWorldNativeCaptureCommand.Create();
+        var fill = Assert.IsType<Option<bool>>(command.Options.Single(option => option.Name == "--fill-view"));
+        var size = Assert.IsType<Option<string>>(command.Options.Single(option => option.Name == "--size"));
+
+        var framed = command.Parse("root -e start -o out.png");
+        Assert.Empty(framed.Errors);
+        Assert.False(framed.GetValue(fill));
+        var filled = command.Parse("root -e start -o out.png --fill-view --size 800x600");
+        Assert.Empty(filled.Errors);
+        Assert.True(filled.GetValue(fill));
+        Assert.Equal("800x600", filled.GetValue(size));
+        Assert.False(Options().FillsView);
+    }
+
+    /// <summary>
     ///     The copy an explicit pose makes keeps the document's walk: its ground collision (Redguard's terrain, B13), motion
     ///     options and walk body, or its full collision, each as the same instance and never the other kind.
     /// </summary>
@@ -1024,8 +1109,10 @@ public sealed class ClassicWorldNativeCaptureCommandTests
 
     /// <summary>A Y-up document whose map's vertical axis is +Z, so the plan's front is -Z and right is +X.</summary>
     /// <param name="verticalFieldOfViewRadians">The optional vertical field of view; null retains the default.</param>
+    /// <param name="preferredAspectRatio">The optional source frame; null fills the view.</param>
     /// <returns>The synthetic world document.</returns>
-    private static WorldSceneDocument Document(float? verticalFieldOfViewRadians = null)
+    private static WorldSceneDocument Document(float? verticalFieldOfViewRadians = null,
+        double? preferredAspectRatio = null)
     {
         var coordinates = new MapCoordinateSpace("test/world", null, "unit", Vector3.Zero, Vector3.UnitX,
             Vector3.UnitZ);
@@ -1035,7 +1122,25 @@ public sealed class ClassicWorldNativeCaptureCommandTests
         {
             Instances = [new WorldSceneInstance(7, "model/a", Matrix4x4.Identity)],
             StartPose = new CameraPose(Vector3.Zero, -Vector3.UnitZ, Vector3.UnitY),
-            VerticalFieldOfViewRadians = verticalFieldOfViewRadians
+            VerticalFieldOfViewRadians = verticalFieldOfViewRadians,
+            PreferredAspectRatio = preferredAspectRatio
         };
+    }
+
+    /// <summary>A content provider with no models (the Arena scene builder never loads one).</summary>
+    private sealed class NoModels : IWorldSceneContentProvider
+    {
+        /// <inheritdoc />
+        public ValueTask<ModelDocument?> LoadModelAsync(string modelKey, CancellationToken cancellationToken)
+        {
+            return ValueTask.FromResult<ModelDocument?>(null);
+        }
+
+        /// <inheritdoc />
+        public ValueTask<Slfx77.Multitool.Core.Media.DecodedImage?> LoadSpriteAsync(string spriteKey,
+            CancellationToken cancellationToken)
+        {
+            return ValueTask.FromResult<Slfx77.Multitool.Core.Media.DecodedImage?>(null);
+        }
     }
 }

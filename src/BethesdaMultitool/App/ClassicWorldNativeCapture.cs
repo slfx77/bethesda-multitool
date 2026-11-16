@@ -47,7 +47,10 @@ namespace BethesdaMultitool;
 ///         (<see cref="ScenePaletteLightRouteFactory.ForDocument" />, <see cref="ClassicWorldSource.PaletteLights" />), as
 ///         Explore &gt; Maps' presenter draws every source through its route factory (a document without programs gets an
 ///         empty route); the camera comes from
-///         <see cref="WorldSceneCameraPlan.CreateStartCamera" /> at the output aspect with the world up the presenter's
+///         <see cref="WorldSceneCameraPlan.CreateStartCamera" /> at the aspect of the picture as the presenter frames it
+///         by default (the output's, or the centered rectangle a scene's stated view shape takes in it unless
+///         <c>--fill-view</c>: <see cref="ClassicWorldNativeCaptureSelection.CameraAspect" />), with the world up the
+///         presenter's
 ///         camera input normalizes, and the appearance is the presenter's (0.04 gray, the plan's light at 0.75, ambient
 ///         0.2) with the document's <see cref="WorldSceneDocument.ScreenBackground" /> (a Redguard world's sky as
 ///         RG.EXE paints it, a Daggerfall exterior's sky as FALL.EXE paints it, an Arena city's or wilderness window's sky
@@ -200,7 +203,10 @@ internal static class ClassicWorldNativeCapture
         var hiddenLayerSets = ClassicWorldNativeCaptureSelection.HiddenLayerSets(options, source);
         var composition = await Task.Run(() => ComposeAsync(presentation, options.PointSampledTextures, hiddenLayerSets, token), token)
             .ConfigureAwait(false);
-        var camera = CreateCamera(presentation.Document, options.Width, options.Height, options.Pose);
+        // The viewer's default framing: a scene that states its game's view shape is framed in it unless asked to fill.
+        var preferredAspect =
+            ClassicWorldNativeCaptureSelection.PreferredAspect(presentation.Document, options.FillsView);
+        var camera = CreateCamera(presentation.Document, options.Width, options.Height, preferredAspect, options.Pose);
         var request = CreateRequest(options.Width, options.Height, CreateAppearance(presentation.Document, camera));
         var composed = composition.Map.Document;
         phase.Restart();
@@ -255,7 +261,9 @@ internal static class ClassicWorldNativeCapture
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(pixels, ClassicWorldNativeCaptureOptions.MinimumDimension);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(pixels, ClassicWorldNativeCaptureOptions.MaximumDimension);
-        return CreateRequest(pixels, pixels, CreateAppearance(document, CreateCamera(document, pixels, pixels)));
+        var preferredAspect = ClassicWorldNativeCaptureSelection.PreferredAspect(document, false);
+        return CreateRequest(pixels, pixels,
+            CreateAppearance(document, CreateCamera(document, pixels, pixels, preferredAspect)));
     }
 
     /// <summary>Loads the planned models and composes the placements exactly as the presenter's composer does.</summary>
@@ -361,10 +369,11 @@ internal static class ClassicWorldNativeCapture
     /// <param name="document">The scene document.</param>
     /// <param name="width">The output width.</param>
     /// <param name="height">The output height.</param>
+    /// <param name="preferredAspect">The source aspect the picture is framed in, or null to fill the output.</param>
     /// <param name="explicitPose">An explicitly requested pose, or null for the existing source start.</param>
     /// <returns>The camera and the values the plan derived it from.</returns>
     private static ClassicWorldCamera CreateCamera(WorldSceneDocument document,
-        int width, int height, ClassicWorldCapturePose? explicitPose = null)
+        int width, int height, double? preferredAspect, ClassicWorldCapturePose? explicitPose = null)
     {
         // The presenter's camera input normalizes the document's world up once (NativeSceneCameraInputOptions) and
         // hands that exact value to every plan call; the same options reproduce it bit for bit without a view.
@@ -386,8 +395,10 @@ internal static class ClassicWorldNativeCapture
             framing = document.StartPose is null ? "sceneFraming" : "startPose";
         }
 
-        var camera = WorldSceneCameraPlan.CreateStartCamera(framed, up, motion, width / (float)height);
-        return new ClassicWorldCamera(camera, up, front, motion, framing);
+        // The presenter's camera aspect: the framed rectangle's (SceneViewportFraming), else the output's.
+        var aspect = ClassicWorldNativeCaptureSelection.CameraAspect(width, height, preferredAspect);
+        var camera = WorldSceneCameraPlan.CreateStartCamera(framed, up, motion, aspect);
+        return new ClassicWorldCamera(camera, up, front, motion, framing, preferredAspect);
     }
 
     /// <summary>Uses the same first-frame background and lighting for CLI captures and catalog map previews.</summary>
@@ -398,7 +409,8 @@ internal static class ClassicWorldNativeCapture
     {
         var light = WorldSceneCameraPlan.ResolveLightDirection(camera.Up, camera.Front);
         return new NativeSceneAppearance(camera.Camera.Pose, camera.Camera.Lens, Background, light,
-            LightIntensity, Ambient).WithScreenBackground(document.ScreenBackground);
+            LightIntensity, Ambient).WithScreenBackground(document.ScreenBackground)
+            .WithPreferredAspectRatio(camera.PreferredAspectRatio);
     }
 
     /// <summary>The bounded, opaque, static capture request at the presenter's budgets.</summary>
@@ -942,6 +954,14 @@ internal static class ClassicWorldNativeCapture
         writer.WriteNumber("width", request.Width);
         writer.WriteNumber("height", request.Height);
         writer.WriteNumber("aspectRatio", request.AspectRatio);
+        if (request.Appearance.PreferredAspectRatio is { } preferred)
+        {
+            writer.WriteNumber("preferredAspectRatio", preferred);
+        }
+        else
+        {
+            writer.WriteNull("preferredAspectRatio");
+        }
         writer.WriteBoolean("ignoreOutputAlpha", request.IgnoreOutputAlpha);
         writer.WriteNumber("backgroundAlpha", request.BackgroundAlpha);
         writer.WriteBoolean("loopClip", request.LoopClip);
@@ -1051,8 +1071,9 @@ internal static class ClassicWorldNativeCapture
     /// <param name="Front">The ground-plane direction toward the map's top.</param>
     /// <param name="Motion">The document's motion options.</param>
     /// <param name="Framing">startPose, sceneFraming or explicit.</param>
+    /// <param name="PreferredAspectRatio">The source aspect the picture is framed in, or null when it fills the output.</param>
     private sealed record ClassicWorldCamera(CameraNavigationState Camera, Vector3 Up, Vector3 Front,
-        CameraMotionOptions Motion, string Framing);
+        CameraMotionOptions Motion, string Framing, double? PreferredAspectRatio);
 
     /// <summary>Elapsed milliseconds per phase.</summary>
     /// <param name="InstallMs">Resolving the install and hashing its markers.</param>

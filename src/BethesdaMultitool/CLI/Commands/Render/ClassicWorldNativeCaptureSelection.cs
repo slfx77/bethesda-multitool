@@ -310,8 +310,8 @@ internal static class ClassicWorldNativeCaptureSelection
     /// <param name="document">The document.</param>
     /// <param name="pose">The replacement start pose.</param>
     /// <returns>
-    ///     The copy; its instances, content, collision, ground collision, motion options, walk body, bounds and frame are
-    ///     the document's.
+    ///     The copy; its instances, content, collision, ground collision, motion options, walk body, lens, preferred
+    ///     aspect, bounds and frame are the document's.
     /// </returns>
     /// <exception cref="ArgumentNullException">An argument is null.</exception>
     internal static WorldSceneDocument WithStartPose(WorldSceneDocument document, CameraPose pose)
@@ -328,12 +328,47 @@ internal static class ClassicWorldNativeCaptureSelection
             ChunkSource = document.ChunkSource,
             StartPose = pose,
             VerticalFieldOfViewRadians = document.VerticalFieldOfViewRadians,
+            PreferredAspectRatio = document.PreferredAspectRatio,
             Collision = document.Collision,
             GroundCollision = document.GroundCollision,
             Content = document.Content,
             MotionOptions = document.MotionOptions,
             WalkBody = document.WalkBody
         };
+    }
+
+    /// <summary>
+    ///     The source aspect a capture frames its picture in, as Explore &gt; Maps' presenter does by default: the
+    ///     document's <see cref="WorldSceneDocument.PreferredAspectRatio" /> (Stormhold and Dawnstar state the game's
+    ///     176 / 156), or null when the request fills the output or the document states none.
+    /// </summary>
+    /// <param name="document">The scene document.</param>
+    /// <param name="fillsView">Whether the request fills the whole output (<c>--fill-view</c>).</param>
+    /// <returns>The aspect, or null to fill the output.</returns>
+    /// <exception cref="ArgumentNullException">The document is null.</exception>
+    internal static double? PreferredAspect(WorldSceneDocument document, bool fillsView)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+        return fillsView ? null : document.PreferredAspectRatio;
+    }
+
+    /// <summary>
+    ///     The camera's aspect for an output, as the presenter frames it: the width over the height of the centered
+    ///     integer rectangle that <see cref="SceneViewportFraming.Resolve" /> contains the preferred aspect in (the
+    ///     limited side rounded down), or the whole output's without one.
+    /// </summary>
+    /// <param name="width">The output width, 1 or more.</param>
+    /// <param name="height">The output height, 1 or more.</param>
+    /// <param name="preferredAspect">The source aspect, or null to fill the output.</param>
+    /// <returns>The aspect.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">
+    ///     A side is below 1 or above Shared's limit, or the aspect is not finite and positive.
+    /// </exception>
+    internal static float CameraAspect(int width, int height, double? preferredAspect)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(width, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(height, 1);
+        return SceneViewportFraming.Resolve((uint)width, (uint)height, preferredAspect).AspectRatio;
     }
 
     /// <summary>Returns an entry that offers a 3D scene, or refuses it with its own reason.</summary>
