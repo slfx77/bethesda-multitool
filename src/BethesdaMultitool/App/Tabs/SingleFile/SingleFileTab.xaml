@@ -882,9 +882,25 @@
               <toolkit:GridSplitter Grid.Row="1" Grid.Column="1"
                                     Style="{StaticResource MultitoolColumnSplitterStyle}" />
 
-              <ListView x:Name="ClassicActorStats" Grid.Row="1" Grid.Column="2"
-                        AutomationProperties.Name="Selected actor statistics"
-                        SelectionMode="None" />
+              <Grid Grid.Row="1" Grid.Column="2">
+                <Grid.RowDefinitions>
+                  <RowDefinition Height="Auto" />
+                  <RowDefinition Height="Auto" />
+                  <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+                <StackPanel x:Name="ClassicActorPictures" Grid.Row="0" Orientation="Horizontal" Spacing="8"
+                            Visibility="Collapsed">
+                  <Image x:Name="ClassicActorFacing1" VerticalAlignment="Top" Stretch="Fill" />
+                  <Image x:Name="ClassicActorFacing2" VerticalAlignment="Top" Stretch="Fill" />
+                  <Image x:Name="ClassicActorFacing3" VerticalAlignment="Top" Stretch="Fill" />
+                  <Image x:Name="ClassicActorFacing4" VerticalAlignment="Top" Stretch="Fill" />
+                </StackPanel>
+                <TextBlock x:Name="ClassicActorPictureCaption" Grid.Row="1" TextWrapping="Wrap" Margin="0,4,0,8"
+                           Visibility="Collapsed" />
+                <ListView x:Name="ClassicActorStats" Grid.Row="2"
+                          AutomationProperties.Name="Selected actor statistics"
+                          SelectionMode="None" />
+              </Grid>
             </Grid>
 
             <!--  Main NPC browser content  -->

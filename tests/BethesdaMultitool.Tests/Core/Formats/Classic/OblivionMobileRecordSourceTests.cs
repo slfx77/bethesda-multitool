@@ -3,6 +3,8 @@ using BethesdaMultitool.Core.Formats.Classic;
 using BethesdaMultitool.Core.Formats.Esm.Models;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.Misc;
 using BethesdaMultitool.Core.Vfs;
+using BethesdaMultitool.Tests.Core.Formats.Travels;
+using BethesdaMultitool.Tests.Core.Media.Sprite;
 using BethesdaMultitool.Tests.Helpers;
 using Xunit;
 
@@ -486,6 +488,88 @@ public sealed class OblivionMobileRecordSourceTests : IDisposable
         Assert.Equal(0, Field<int>(Single(records, OblivionMobileRecordSource.TileMapRecordType), "UnresolvedTileIds"));
     }
 
+    /// <summary>
+    ///     R-new: <c>startup.scr</c> stores "Iron" (an inline kind-1 name), then templates 3 ("/a.cml", Level 5) and 7
+    ///     ("/b.cml"), so the block string table is "Iron", "/a.cml", "/b.cml" and the rows hold indices 1 and 2;
+    ///     <c>l.scr</c> spawns template 3 into slots 2 and 4 (no name, then lang 7, "Guard" in <c>lang_0.txt</c>) and
+    ///     template 7 into slot 5 ("Bob"); <c>a.cml</c> holds sprites 1, 2 (mirrored), 3 and 4 in entry 0 and sprite 200 in
+    ///     entry 1, and the install holds no <c>b.cml</c>. Two OMAC records, FormIDs 0x4E800003 and 0x4E800007
+    ///     (0x4E &lt;&lt; 24 | 1 &lt;&lt; 23 | row). Near misses: the family bit missing (0x4E000007 meets lang_0 id 7's
+    ///     OMTX record and <c>Populate</c> throws); a 1-based string index (2 and 3); a picture label for the missing atlas.
+    ///     Template 3 names Armor row 1, the kind-1 row "Iron": "1 (Iron)" (keys 10 and 11 swapped give "1").
+    /// </summary>
+    [Fact]
+    public void ActorTemplates_BecomeOmacRecords()
+    {
+        var root = NewRoot();
+        File.WriteAllBytes(Path.Combine(root, "startup.scr"), OblivionMobileScriptBytes.Build(
+            [OblivionMobileScriptBytes.Chunk(1, 0x02)],
+            [
+                0x1E, 0x01, 0x00, 0x01, 0x01, .. OblivionMobileScriptBytes.Text8("Iron"), 0x1F,
+                0x1E, 0x00, 0x00, 0x03, 0x01, .. OblivionMobileScriptBytes.Text8("/a.cml"), 0x02, 0x05, 0x0B, 0x01, 0x1F,
+                0x1E, 0x00, 0x00, 0x07, 0x01, .. OblivionMobileScriptBytes.Text8("/b.cml"), 0x1F
+            ]));
+        File.WriteAllBytes(Path.Combine(root, "l.scr"), OblivionMobileScriptBytes.Build(
+        [
+            OblivionMobileScriptBytes.Chunk(1,
+            [
+                .. OblivionMobileScriptBytes.Spawn(0, 2, 3, 0, 0),
+                .. OblivionMobileScriptBytes.Spawn(0xF007, 4, 3, 0, 0),
+                .. OblivionMobileScriptBytes.Spawn(3, 5, 7, 0, 0, "Bob"),
+                0x02
+            ])
+        ]));
+        File.WriteAllBytes(Path.Combine(root, "lang_0.txt"), LangBytes(("7", "Guard")));
+        File.WriteAllBytes(Path.Combine(root, "a.cml"), OblivionMobileAtlasFixture.Cml(
+            OblivionMobileAtlasFixture.PlainEntry("/s.png",
+                OblivionMobileAtlasFixture.SpriteBlock(1, 1, OblivionMobileAtlasFixture.Frame(0, 0, 1, 1)),
+                OblivionMobileAtlasFixture.SpriteBlock(2, 1, OblivionMobileAtlasFixture.Frame(1, 0, 1, 1, mirror: true)),
+                OblivionMobileAtlasFixture.SpriteBlock(3, 1, OblivionMobileAtlasFixture.Frame(2, 0, 1, 1)),
+                OblivionMobileAtlasFixture.SpriteBlock(4, 1, OblivionMobileAtlasFixture.Frame(3, 0, 1, 1))),
+            OblivionMobileAtlasFixture.PlainEntry("/t.png",
+                OblivionMobileAtlasFixture.SpriteBlock(200, 0, OblivionMobileAtlasFixture.Frame(0, 0, 1, 1)))));
+
+        var templates = Populate(root).GenericRecords
+            .Where(static r => r.RecordType == OblivionMobileRecordSource.ActorTemplateRecordType)
+            .ToDictionary(static r => r.FormId);
+
+        Assert.Equal(2, templates.Count);
+        var three = templates[0x4E800003u];
+        Assert.Equal("Template03", three.EditorId);
+        Assert.Equal("a", three.FullName);
+        Assert.Equal(3, Field<int>(three, "Row"));
+        Assert.Equal("/a.cml", Field<string>(three, "SpriteSet"));
+        Assert.Equal(1, Field<int>(three, "StringIndex"));
+        Assert.Equal("key 1", Field<string>(three, "SpriteSetFrom"));
+        Assert.Equal(OblivionMobileRecordSource.AtlasPresent, Field<string>(three, "Atlas"));
+        Assert.Equal(5, Field<int>(three, "Level"));
+        Assert.Equal("1 (Iron)", Field<string>(three, "Armor"));
+        Assert.False(three.Fields.ContainsKey("Weapon"));
+        Assert.False(three.Fields.ContainsKey("Team"));
+        Assert.Equal(2, Field<int>(three, "Spawns"));
+        Assert.Equal(2, Field<int>(three, "SpawnsOutsideSlot0"));
+        Assert.Equal("Guard", Field<string>(three, "SpawnNames"));
+        Assert.Equal(2, Field<int>(three, "SpawnFacing"));
+        Assert.Equal("e00_s000_id001_f00", Field<string>(three, "Facing1"));
+        Assert.Equal("e00_s001_id002_f00 (stored mirrored)", Field<string>(three, "Facing2"));
+        Assert.Equal("e00_s002_id003_f00", Field<string>(three, "Facing3"));
+        Assert.Equal("e00_s003_id004_f00", Field<string>(three, "Facing4"));
+        Assert.Equal("e01_s000_id200_f00", Field<string>(three, "Shadow"));
+        Assert.Equal("2", Field<string>(three, "MirroredFacings"));
+        Assert.False(three.Fields.ContainsKey("BlockStringWriters"));
+
+        var seven = templates[0x4E800007u];
+        Assert.Equal("/b.cml", Field<string>(seven, "SpriteSet"));
+        Assert.Equal(2, Field<int>(seven, "StringIndex"));
+        Assert.Equal(OblivionMobileRecordSource.AtlasMissing, Field<string>(seven, "Atlas"));
+        Assert.Equal(1, Field<int>(seven, "Spawns"));
+        Assert.Equal(1, Field<int>(seven, "SpawnsOutsideSlot0"));
+        Assert.Equal("Bob", Field<string>(seven, "SpawnNames"));
+        Assert.Equal("no picture: the install holds no /b.cml", Field<string>(seven, "Facing1"));
+        Assert.Equal("no picture: the install holds no /b.cml", Field<string>(seven, "Shadow"));
+        Assert.False(seven.Fields.ContainsKey("MirroredFacings"));
+    }
+
     private static int Count(RecordCollection records, string recordType)
     {
         return records.GenericRecords.Count(r => r.RecordType == recordType);
@@ -660,7 +744,7 @@ public sealed class OblivionMobileRecordSourceTests : IDisposable
 /// <summary>
 ///     Opt-in checks of <see cref="OblivionMobileRecordSource" /> against the retail Oblivion mobile
 ///     MIDlet JAR (<c>RUN_BUCKET_B=1</c>). The JAR is a fixed fixture, so every count here is exact:
-///     17 <c>OMAP</c>, 21 <c>OATL</c>, 32 <c>OMSC</c> and 546 <c>OMTX</c>, 616 records in all.
+///     17 <c>OMAP</c>, 21 <c>OATL</c>, 32 <c>OMSC</c>, 546 <c>OMTX</c> and 20 <c>OMAC</c>, 636 records in all.
 ///     <para>
 ///         The counts are what make this worth having. A record source over a game with no plugin
 ///         file is only as good as the joins it performs, and each of these numbers moves if one
@@ -744,7 +828,7 @@ public sealed class OblivionMobileRecordSourceRetailTests
                && key.Skip(4).All(char.IsAsciiDigit);
     }
 
-    /// <summary>17 maps, 21 atlases, 32 scripts, 546 lang records — and nothing else.</summary>
+    /// <summary>17 maps, 21 atlases, 32 scripts, 546 lang records and 20 actor templates, and nothing else.</summary>
     [Fact]
     public void RetailJar_EmitsTheFullRecordCensus()
     {
@@ -755,11 +839,12 @@ public sealed class OblivionMobileRecordSourceRetailTests
         Assert.Equal(21, OfType(records, OblivionMobileRecordSource.AtlasRecordType).Count);
         Assert.Equal(32, OfType(records, OblivionMobileRecordSource.ScriptRecordType).Count);
         Assert.Equal(546, OfType(records, OblivionMobileRecordSource.TextRecordType).Count);
-        Assert.Equal(616, records.GenericRecords.Count);
+        Assert.Equal(20, OfType(records, OblivionMobileRecordSource.ActorTemplateRecordType).Count);
+        Assert.Equal(636, records.GenericRecords.Count);
     }
 
     /// <summary>
-    ///     No two of the 616 records share a FormID, and every one sits in 0x4C..0x4E. The hash is a
+    ///     No two of the 636 records share a FormID, and every one sits in 0x4C..0x4E. The hash is a
     ///     23/24-bit fold, so this is the check that says the fold is wide enough for this corpus.
     /// </summary>
     [Fact]
