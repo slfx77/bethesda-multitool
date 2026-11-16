@@ -183,7 +183,10 @@ public sealed partial class AssetBrowserTab
     /// <summary>Shows the source label with its file count, and the filtered count while the filter is active.</summary>
     private void UpdateTreeStatus()
     {
-        if (_session is not { } session || _selection is not { } selection) return;
+        if (_session is not { } session || CurrentAssetSelection is not { } selection)
+        {
+            return;
+        }
         // An exclusion retained for a kind this source does not contain hides nothing, so the plain count shows.
         if (_treeVisibility is { } visibility && visibility.VisibleFileCount != visibility.TotalFileCount)
         {

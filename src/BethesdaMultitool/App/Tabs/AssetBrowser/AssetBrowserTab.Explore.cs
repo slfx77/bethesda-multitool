@@ -58,7 +58,7 @@ public sealed partial class AssetBrowserTab
 
     /// <summary>
     ///     Prepares the tree and gallery only for the effective Assets variant. Hidden Assets keeps its source and
-    ///     check owner; Maps activation never enters this path. A failed presentation stays hidden until source reload.
+    ///     deferred check owner; Maps activation never enters this path. A failed presentation stays hidden until reload.
     /// </summary>
     /// <param name="active">Whether the successfully presented Explore destination is Assets.</param>
     /// <returns>A deferred presentation failure for the workspace's existing error status, otherwise null.</returns>
@@ -97,16 +97,31 @@ public sealed partial class AssetBrowserTab
     /// <exception cref="Exception">Projection failed; the same failure is retained until the opening is replaced.</exception>
     private bool EnsureAssetsPresentation()
     {
-        if (_disposed || _sourceClosing || CurrentAssetSelection is null ||
-            _sourceSnapshot is not { } snapshot || _session is not { } session) return false;
-        if (_assetsPresentationFailure is { } failure) ExceptionDispatchInfo.Capture(failure).Throw();
-        if (_assetsPresentationReady) return true;
-        if (_preparingAssetsPresentation) return false;
+        if (_disposed || _sourceClosing || _selection is not { } selection ||
+            _sourceSnapshot is not { } snapshot || _session is not { } session ||
+            !ReferenceEquals(selection.Snapshot, snapshot) || !ReferenceEquals(selection.Session, session))
+        {
+            return false;
+        }
+        if (_assetsPresentationFailure is { } failure)
+        {
+            ExceptionDispatchInfo.Capture(failure).Throw();
+        }
+        if (_assetsPresentationReady)
+        {
+            return true;
+        }
+        if (_preparingAssetsPresentation)
+        {
+            return false;
+        }
         var generation = _sourceGeneration;
         var timer = Stopwatch.StartNew();
         _preparingAssetsPresentation = true;
         try
         {
+            RequireAssetPresentationSource(snapshot, generation);
+            selection.Prepare();
             RequireAssetPresentationSource(snapshot, generation);
             AttachGallerySource();
             RequireAssetPresentationSource(snapshot, generation);
@@ -230,14 +245,17 @@ public sealed partial class AssetBrowserTab
             // preview resolves its files' Open in Map Viewer targets against it (nothing is previewed yet).
             _worldMaps.Attach(_session);
             UpdateMapSurfaces();
-            _selection = new AssetTreeSelection(snapshot);
+            _selection = new AssetTreeSelection(snapshot, deferPreparation: true);
             _loader = new AssetThumbnailLoader(DispatcherQueue, ThumbnailCellPixels,
                 XamlRoot?.RasterizationScale ?? 1.0, _thumbnailObservation);
             _loader.BeginSession(_session, snapshot.CancellationToken);
             AssetColumns.Visibility = _mapsShown ? Visibility.Collapsed : Visibility.Visible;
-            // Keep the old awaited failure contract when Assets is already presented. Hidden Data/Maps defers only
-            // native tree/gallery projection; the shared source, check owner, thumbnail session and Maps remain ready.
-            if (_assetsPresentationActive) EnsureAssetsPresentation();
+            // Visible Assets still prepares synchronously and reports failure to the opening. Hidden Data/Maps keeps
+            // its source and media owners, deferring export-check indices with native tree/gallery projection.
+            if (_assetsPresentationActive)
+            {
+                EnsureAssetsPresentation();
+            }
         }
         catch
         {
@@ -340,12 +358,31 @@ public sealed partial class AssetBrowserTab
     internal DaggerfallQuestRelayOutcome RevealQuestAsset(DaggerfallQuestRelayRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
-        if (!IsCurrentQuestRelay(request) || CurrentAssetSelection is not { } selection ||
-            _sourceSnapshot is not { } snapshot)
+        if (!IsCurrentQuestRelay(request) || _sourceSnapshot is not { } snapshot)
         {
             return DaggerfallQuestRelayOutcome.Stale;
         }
 
+        try
+        {
+            if (!EnsureAssetsPresentation())
+            {
+                return !IsCurrentQuestRelay(request) ? DaggerfallQuestRelayOutcome.Stale
+                    : DaggerfallQuestRelayOutcome.Unavailable(
+                        DaggerfallQuestPageStatus.LinkAssetMissing(request.Target.FileName ?? string.Empty));
+            }
+        }
+        catch (Exception preparationFailure) when (preparationFailure is not OutOfMemoryException)
+        {
+            return !IsCurrentQuestRelay(request) ? DaggerfallQuestRelayOutcome.Stale
+                : DaggerfallQuestRelayOutcome.Unavailable(
+                    Slfx77.Multitool.Core.Documents.DocumentText.Raw(preparationFailure.Message));
+        }
+
+        if (!IsCurrentQuestRelay(request) || CurrentAssetSelection is not { } selection)
+        {
+            return DaggerfallQuestRelayOutcome.Stale;
+        }
         if (DaggerfallQuestLinkRouting.ResolveAsset(selection, snapshot, request.Return.SelectedPath,
                 request.Target) is not { } node)
         {
@@ -418,10 +455,12 @@ public sealed partial class AssetBrowserTab
     /// <returns>Whether the current file was revealed after its presentation became ready.</returns>
     private bool RevealNode(AssetNode node)
     {
-        if (!IsCurrentAssetNode(node)) return false;
         try
         {
-            if (!EnsureAssetsPresentation() || !IsCurrentAssetNode(node)) return false;
+            if (!EnsureAssetsPresentation() || !IsCurrentAssetNode(node))
+            {
+                return false;
+            }
         }
         catch (Exception failure) when (failure is not OutOfMemoryException)
         {

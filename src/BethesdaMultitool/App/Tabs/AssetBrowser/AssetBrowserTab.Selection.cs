@@ -7,10 +7,11 @@ namespace BethesdaMultitool;
 /// <summary>Routes native tree and thumbnail checks to the current source's shared selection owner.</summary>
 public sealed partial class AssetBrowserTab
 {
-    /// <summary>The exact attached, nonretired source selection; clearing/remounting never substitutes a reused path.</summary>
+    /// <summary>The prepared, nonretired selection; observing a hidden source never starts its indexing.</summary>
     private AssetTreeSelection? CurrentAssetSelection =>
-        !_disposed && !_sourceClosing && _selection is { } selection && ReferenceEquals(selection.Checks.Snapshot, _sourceSnapshot) &&
-        ReferenceEquals(selection.Session, _session) && !selection.Checks.Snapshot.CancellationToken.IsCancellationRequested
+        !_disposed && !_sourceClosing && _selection is { IsPrepared: true } selection &&
+        ReferenceEquals(selection.Snapshot, _sourceSnapshot) && ReferenceEquals(selection.Session, _session) &&
+        !selection.Snapshot.CancellationToken.IsCancellationRequested
             ? selection : null;
 
     /// <summary>Rejects delayed preview and thumbnail events before they can use current-source bytes.</summary>
