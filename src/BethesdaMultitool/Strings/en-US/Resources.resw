@@ -1377,6 +1377,8 @@ Creature type: {3}</value></data>
   <data name="AssetPreview_ModelUnavailable" xml:space="preserve"><value>{0} could not be previewed. {1}</value></data>
   <data name="AssetPreview_NoModelGeometry" xml:space="preserve"><value>No drawable geometry was resolved.</value></data>
   <data name="AssetGallery_ModelRenderFailed" xml:space="preserve"><value>Model thumbnail unavailable: {0}</value></data>
+  <data name="AssetGallery_ModelStatedBackdrop" xml:space="preserve"><value>Shown over neutral gray: parts of this model blend with what is behind them (adding to it, darkening it or mixing with it), as in the game.</value></data>
+  <data name="AssetGallery_ModelStatedBackdropWithWarning" xml:space="preserve"><value>{0} Shown over neutral gray: parts of this model blend with what is behind them (adding to it, darkening it or mixing with it), as in the game.</value></data>
   <data name="AssetPreview_ModelIncomplete" xml:space="preserve"><value>{0} — partial preview. {1}</value></data>
   <!-- ===== Open in Map Viewer (assets preview rework D2/D3): a map file shows this card instead of a render ===== -->
   <data name="AssetMapCard_Opens" xml:space="preserve"><value>{0} opens in the Map Viewer.</value></data>
@@ -2900,10 +2902,10 @@ Creature type: {3}</value></data>
   <data name="Cli_WorldTerrain_GridsResult" xml:space="preserve"><value>Ground grids: level 0 of {0} texels; {1} levels drawn; patches kept by level 0 to 4: {2}, {3}, {4}, {5}, {6}; written {7}, truncated {8}; far plane {9:0}; reach {10:0}; eye ({11:0}, {12:0}, {13:0}); {14} frames recorded; resident textures not counted (the reads are listed above); D3D12 adapter: {15}.</value></data>
   <data name="Cli_WorldTerrain_GridsScope" xml:space="preserve"><value>Fallout 76 ground grids, one perspective frame from one fixed camera, live memory admission off, fixed neutral lighting: no camera motion, no memory-pressure recovery, no sun shadows, no water mirror, no atmosphere or fog, no placed objects, no water. A diagnostic of the grids, not the app window's view.</value></data>
   <data name="Cli_WorldNative_Scope" xml:space="preserve"><value>Terrain and placed geometry use the native viewer with a fitted orthographic camera, neutral lighting and the selected imagespace. Actors use supported selected-record composition. Automatic classic grading previews authored default weather at noon. Water, weather geometry, weather transitions and runtime quest state are not captured.</value></data>
-  <data name="Cli_ModelNative_Help" xml:space="preserve"><value>Capture a named NIF with the native Assets viewer as a transparent isometric PNG (Windows)</value></data>
+  <data name="Cli_ModelNative_Help" xml:space="preserve"><value>Capture a named NIF with the native Assets viewer as a transparent isometric PNG, or over a neutral gray backdrop when a part blends other than by ordinary alpha (Windows)</value></data>
   <data name="Cli_ModelNative_Source" xml:space="preserve"><value>Loose folder or mesh archive; texture companions follow the Assets viewer's discovery rules</value></data>
   <data name="Cli_ModelNative_Asset" xml:space="preserve"><value>Exact relative NIF path within the source, including its folders</value></data>
-  <data name="Cli_ModelNative_Output" xml:space="preserve"><value>New transparent PNG file; an existing file is never overwritten</value></data>
+  <data name="Cli_ModelNative_Output" xml:space="preserve"><value>New PNG file; an existing file is never overwritten</value></data>
   <data name="Cli_ModelNative_Size" xml:space="preserve"><value>Square PNG width and height in pixels (64-4096, default 512)</value></data>
   <data name="Cli_ModelNative_Unavailable" xml:space="preserve"><value>Native model capture requires the Windows build; this portable build does not open inputs or create outputs.</value></data>
   <data name="Cli_ModelNative_Failure" xml:space="preserve"><value>Native model capture: {0}</value></data>
@@ -2930,6 +2932,7 @@ Creature type: {3}</value></data>
   <data name="Cli_ModelNative_AnimatedComplete" xml:space="preserve"><value>Saved native animated model sample: {0} ({1} x {2})</value></data>
   <data name="Cli_ModelNative_MaterialCapture" xml:space="preserve"><value>Native material-controller time: {0} seconds</value></data>
   <data name="Cli_ModelNative_MaterialTimeOverflow" xml:space="preserve"><value>The requested time overflows this model's native material-controller arithmetic.</value></data>
+  <data name="Cli_ModelNative_StatedBackdrop" xml:space="preserve"><value>Drawn opaque over a neutral gray backdrop (scene value 0.425, shown as 128 of 255): parts of this model blend with what is behind them other than by ordinary alpha.</value></data>
   <data name="Cli_DialogueSpeak_HeadSettingsHelp" xml:space="preserve"><value>Explicit FNV PC INI with all three Audio head-exaggeration settings; requires --gpu and a source-bound FNV actor. Omit to use witnessed 2.0 defaults. No automatic INI precedence.</value></data>
   <data name="Cli_DialogueSpeak_HeadSettingsUsage" xml:space="preserve"><value>--head-settings requires a nonempty INI path and --gpu with a selected FNV PC LIP/actor; it is not supported for FUZ or the CPU diagnostic probe.</value></data>
   <data name="DialogueSpeech_HeadSettingsPath" xml:space="preserve"><value>Head-motion INI file (New Vegas)</value></data>

@@ -159,7 +159,7 @@ public sealed class AssetModelThumbnailPersistenceTests : IDisposable
 
         // Starfield: the marker and the answer string, as one string written right after the game.
         var (starfieldRule, starfieldGame, starfieldNext) = ReadThroughGame(starfield);
-        Assert.StartsWith("bmt-nif-tile/v4;", starfieldRule, StringComparison.Ordinal);
+        Assert.StartsWith("bmt-nif-tile/v5;", starfieldRule, StringComparison.Ordinal);
         Assert.Equal((int)BethesdaGame.Starfield, starfieldGame);
         Assert.Equal(expected, starfieldNext);
         Assert.True(starfield.AsSpan().IndexOf(Encoding.UTF8.GetBytes(expected)) > 0);
@@ -180,7 +180,7 @@ public sealed class AssetModelThumbnailPersistenceTests : IDisposable
 
         // The marker is written once: one length byte (94 < 128) plus its 94 bytes.
         Assert.Equal(fallout3.Length + 1 + expected.Length, starfield.Length);
-        Assert.DoesNotContain("bmt-nif-tile/v5", Encoding.UTF8.GetString(starfield), StringComparison.Ordinal);
+        Assert.DoesNotContain("bmt-nif-tile/v6", Encoding.UTF8.GetString(starfield), StringComparison.Ordinal);
     }
 
     /// <summary>Rejects old opaque Starfield pixels even while their missing-read receipts still match.</summary>
@@ -219,8 +219,9 @@ public sealed class AssetModelThumbnailPersistenceTests : IDisposable
 
     /// <summary>
     ///     FO4-MESHLOD (design 6.1 test 14): Fallout 4 tiles draw every mesh detail step, so a Fallout 4 identity alone
-    ///     takes the marker <c>fallout4-mesh-lod-level3/v1</c>, written once right after the game. Near miss: a global
-    ///     rule bump (<c>bmt-nif-tile/v5</c>) would change every game's identity, and a marker written for every game
+    ///     takes the marker <c>fallout4-mesh-lod-level3/v1</c>, written once right after the game. Near miss: a further
+    ///     global rule bump (<c>bmt-nif-tile/v6</c>; v5 was MODEL-PREVIEWS' light and saved embedded clip) would
+    ///     change every game's identity, and a marker written for every game
     ///     would change Fallout 3's; <see cref="OtherGames_KeepTheirIdentityByteForByte" /> pins those unchanged.
     /// </summary>
     [Fact]
@@ -233,7 +234,7 @@ public sealed class AssetModelThumbnailPersistenceTests : IDisposable
         var fallout3 = GameIdentity(BethesdaGame.Fallout3);
 
         var (fallout4Rule, fallout4Game, fallout4Next) = ReadThroughGame(fallout4);
-        Assert.Equal(TileRuleV4, fallout4Rule);
+        Assert.Equal(TileRuleV5, fallout4Rule);
         Assert.Equal((int)BethesdaGame.Fallout4, fallout4Game);
         Assert.Equal(marker, fallout4Next);
         Assert.Equal(-1, fallout4.AsSpan().IndexOf("starfield-layer-stack/"u8));
@@ -242,7 +243,7 @@ public sealed class AssetModelThumbnailPersistenceTests : IDisposable
         Assert.Equal(-1, fallout3.AsSpan().IndexOf("fallout4-mesh-lod"u8));
         Assert.Equal(-1, fallout3.AsSpan().IndexOf("fallout4-default-diffuse"u8));
         Assert.Equal(fallout3.Length + 1 + marker.Length, fallout4.Length);
-        Assert.DoesNotContain("bmt-nif-tile/v5", Encoding.UTF8.GetString(fallout4), StringComparison.Ordinal);
+        Assert.DoesNotContain("bmt-nif-tile/v6", Encoding.UTF8.GetString(fallout4), StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -263,20 +264,104 @@ public sealed class AssetModelThumbnailPersistenceTests : IDisposable
         Assert.Equal(IdentityBeforeMeshLod(game), GameIdentity(game));
     }
 
+    /// <summary>
+    ///     MODEL-PREVIEWS (design 6.2): a tile drawn over the stated backdrop is stored under its own identity, the
+    ///     transparent identity plus one trailing marker, and comes back from <c>TryLoadAny</c> with its mode; a
+    ///     transparent tile comes back as transparent. Near miss: a backdrop flag that does not enter the key would
+    ///     serve the backdrop picture under the transparent identity and lose its label.
+    /// </summary>
+    [Fact]
+    public void StatedBackdropTilesKeepTheirMode()
+    {
+        var plain = Identity();
+        var backdrop = AssetModelThumbnailPersistence.Identity(Prepared(), "archive.bsa", "model.nif",
+            PrimaryHash, 1, 1, Code, statedBackdrop: true)!;
+        // The marker is written once, last: one length byte (41 < 128) plus its 41 bytes.
+        Assert.Equal(41, AssetModelThumbnailPersistence.StatedBackdropTileRule.Length);
+        Assert.Equal(plain.Length + 1 + 41, backdrop.Length);
+        Assert.Equal(plain, backdrop[..plain.Length]);
+        Assert.Null(Store().TryLoadAny(plain, backdrop, PrimaryHash, Plan, 1, Token));
+
+        Assert.True(Store().TryStore(backdrop, PrimaryHash, [], true, Image, Token));
+        Assert.Null(Store().TryLoad(plain, PrimaryHash, Plan, 1, Token));
+        var backdropHit = Store().TryLoadAny(plain, backdrop, PrimaryHash, Plan, 1, Token);
+        Assert.True(backdropHit.HasValue);
+        Assert.True(backdropHit.Value.StatedBackdrop);
+        Assert.Equal(Image.Pixels.ToArray(), backdropHit.Value.Image.Pixels.ToArray());
+
+        var transparent = new DecodedImage(1, 1, new byte[] { 90, 60, 30, 100 });
+        Assert.True(Store().TryStore(plain, PrimaryHash, [], true, transparent, Token));
+        var transparentHit = Store().TryLoadAny(plain, backdrop, PrimaryHash, Plan, 1, Token);
+        Assert.True(transparentHit.HasValue);
+        Assert.False(transparentHit.Value.StatedBackdrop);
+        Assert.Equal(transparent.Pixels.ToArray(), transparentHit.Value.Image.Pixels.ToArray());
+    }
+
+    /// <summary>
+    ///     MODEL-PREVIEWS fix pass (B6): a transparent identity that fits while its backdrop twin passes the identity
+    ///     limit keeps its own lookup: <c>Identity</c> returns the plain bytes and null for the backdrop, and
+    ///     <c>TryLoadAny</c> with no backdrop identity serves the transparent tile and misses only when nothing is
+    ///     stored. Near miss: gating persistence on both identities would drop the transparent lookup there.
+    /// </summary>
+    [Fact]
+    public void TransparentLookupNeedsNoBackdropIdentity()
+    {
+        // A 20,000- and a 65,000-character path both take a three-byte length prefix, so the length moves 1 for 1.
+        var probe = AssetModelThumbnailPersistence.Identity(PreparedWithSource(new string('a', 20_000)),
+            "archive.bsa", "model.nif", PrimaryHash, 1, 1, Code)!;
+        var padded = PreparedWithSource(new string('a', 20_000 + ThumbnailCacheKey.MaximumIdentityBytes - 10 -
+            probe.Length));
+        var atLimit = AssetModelThumbnailPersistence.Identity(padded, "archive.bsa", "model.nif", PrimaryHash, 1, 1,
+            Code);
+        Assert.NotNull(atLimit);
+        Assert.Equal(ThumbnailCacheKey.MaximumIdentityBytes - 10, atLimit.Length);
+        Assert.Null(AssetModelThumbnailPersistence.Identity(padded, "archive.bsa", "model.nif", PrimaryHash, 1, 1,
+            Code, statedBackdrop: true));
+
+        var plain = Identity();
+        Assert.Null(Store().TryLoadAny(plain, null, PrimaryHash, Plan, 1, Token));
+        Assert.True(Store().TryStore(plain, PrimaryHash, [], true, Image, Token));
+        var hit = Store().TryLoadAny(plain, null, PrimaryHash, Plan, 1, Token);
+        Assert.True(hit.HasValue);
+        Assert.False(hit.Value.StatedBackdrop);
+        Assert.Equal(Image.Pixels.ToArray(), hit.Value.Image.Pixels.ToArray());
+    }
+
+    /// <summary>
+    ///     MODEL-PREVIEWS (design 6.2): a tile stored under the v4 rule (the earlier light, embedded clips unsaved) is
+    ///     a miss under today's identity of the same model. Near miss: forgetting the bump would serve the old dark
+    ///     tiles.
+    /// </summary>
+    [Fact]
+    public void V4TilesMissAfterTheBump()
+    {
+        var old = IdentityBeforeMeshLod(BethesdaGame.Fallout3, TileRuleV4);
+        Assert.True(Store().TryStore(old, PrimaryHash, [], true, Image, Token));
+        Assert.NotNull(Store().TryLoad(old, PrimaryHash, Plan, 1, Token));
+        Assert.Null(Store().TryLoad(GameIdentity(BethesdaGame.Fallout3), PrimaryHash, Plan, 1, Token));
+        Assert.Equal(211, TileRuleV5.Length);
+    }
+
     private const string TileRuleV4 =
         "bmt-nif-tile/v4;initial-pose-time-zero;fallout-linear-skin;fallout4-lighting-read;iso-front-lower-left;msaa4;hdr-gamma-aces;rgba8";
 
+    private const string TileRuleV5 =
+        "bmt-nif-tile/v5;initial-pose-time-zero;embedded-clip0-display-time-zero;fallout-linear-skin;" +
+        "fallout4-lighting-read;iso-front-lower-left;preview-light/v2:key(-0.35,0.6,1)x0.6+ambient0.7;" +
+        "msaa4;hdr-gamma-aces;rgba8";
+
     /// <summary>
-    ///     The identity <see cref="GameIdentity" />'s inputs had before FO4-MESHLOD: the v4 rule, the code, the source,
-    ///     the path, the primary and preparation hashes (both <see cref="PrimaryHash" />), extent 1, scale 1, the game,
-    ///     the source policy and the two texture source paths, with no marker.
+    ///     The identity <see cref="GameIdentity" />'s inputs had before FO4-MESHLOD, under today's v5 rule unless
+    ///     <paramref name="rule" /> names another: the rule, the code, the source, the path, the primary and
+    ///     preparation hashes (both <see cref="PrimaryHash" />), extent 1, scale 1, the game, the source policy and the
+    ///     two texture source paths, with no marker.
     /// </summary>
-    private byte[] IdentityBeforeMeshLod(BethesdaGame game)
+    private byte[] IdentityBeforeMeshLod(BethesdaGame game, string rule = TileRuleV5)
     {
         using var buffer = new MemoryStream();
         using (var writer = new BinaryWriter(buffer, new UTF8Encoding(false, true), leaveOpen: true))
         {
-            writer.Write(TileRuleV4);
+            writer.Write(rule);
             writer.Write(Code.ToByteArray());
             writer.Write("archive.bsa");
             writer.Write("model.nif");
@@ -322,6 +407,10 @@ public sealed class AssetModelThumbnailPersistenceTests : IDisposable
 
     private byte[] Identity() => AssetModelThumbnailPersistence.Identity(Prepared(), "archive.bsa", "model.nif",
         PrimaryHash, 1, 1, Code)!;
+
+    private NifBrowserViewerSceneBuildResult PreparedWithSource(string extraSource) => new(new BethesdaViewerScene(
+        "model.nif", BethesdaViewerScenePurpose.RawNif, textureSourcePaths: [High, Low, extraSource]), new([], []))
+    { PreparationSha256 = PrimaryHash };
 
     private NifBrowserViewerSceneBuildResult Prepared() => new(new BethesdaViewerScene("model.nif",
         BethesdaViewerScenePurpose.RawNif, textureSourcePaths: [High, Low]), new([], []))

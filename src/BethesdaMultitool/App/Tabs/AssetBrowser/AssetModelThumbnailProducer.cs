@@ -54,6 +54,13 @@ internal sealed class AssetModelThumbnailProducer : IAsyncDisposable
                 ? AssetModelThumbnailPersistence.Identity(prepared, physicalSource, node.VirtualPath, primaryHash,
                     pixels, scale, ActorTilePersistentKeys.CodeIdentity)
                 : null;
+            // MODEL-PREVIEWS: the same model drawn opaque over the stated backdrop has its own identity, so a
+            // stored backdrop tile comes back with its label. It can be null where the transparent one is not (the
+            // marker passes the identity limit): the transparent lookup and store then stay as they were.
+            var backdropIdentity = identity is null
+                ? null
+                : AssetModelThumbnailPersistence.Identity(prepared, physicalSource, node.VirtualPath, primaryHash,
+                    pixels, scale, ActorTilePersistentKeys.CodeIdentity, statedBackdrop: true);
             AssetModelThumbnailPersistence? persistence = null;
             if (identity is not null)
             {
@@ -64,13 +71,14 @@ internal sealed class AssetModelThumbnailProducer : IAsyncDisposable
                     if (ApplicationThumbnailStorage.ActorTileManifests is { } manifests)
                     {
                         persistence = new(ApplicationThumbnailStorage.Thumbnails, manifests);
-                        var cached = persistence.TryLoad(identity, primaryHash, scene.TexturePlan, pixels, token);
-                        if (cached is not null && NativeActorTilePersistencePolicy.HasDefaultEnvironment())
+                        if (persistence.TryLoadAny(identity, backdropIdentity, primaryHash, scene.TexturePlan, pixels,
+                                token) is { } hit && NativeActorTilePersistencePolicy.HasDefaultEnvironment())
                         {
-                            Logger.Instance.Info("[AssetBrowser] Verified model tile disk hit: {0}, {1}px.",
-                                node.VirtualPath, pixels);
-                            return new(new RgbaThumbnail(cached.Width, cached.Height, cached.Pixels.ToArray()),
-                                null, null, null, false);
+                            Logger.Instance.Info("[AssetBrowser] Verified model tile disk hit: {0}, {1}px{2}.",
+                                node.VirtualPath, pixels, hit.StatedBackdrop ? ", stated backdrop" : string.Empty);
+                            var stored = hit.Image;
+                            return new(new RgbaThumbnail(stored.Width, stored.Height, stored.Pixels.ToArray()),
+                                null, null, AssetModelTileDiagnostic.For(hit.StatedBackdrop, null), false);
                         }
                     }
                 }
@@ -86,7 +94,9 @@ internal sealed class AssetModelThumbnailProducer : IAsyncDisposable
             {
                 try
                 {
-                    if (persistence.TryStore(identity, primaryHash, captured.TextureReads, captured.ProfileAdmitted,
+                    var storeIdentity = captured.StatedBackdrop ? backdropIdentity : identity;
+                    if (storeIdentity is not null && persistence.TryStore(storeIdentity, primaryHash,
+                            captured.TextureReads, captured.ProfileAdmitted,
                             new DecodedImage(image.Width, image.Height, image.Pixels), token))
                         Logger.Instance.Info("[AssetBrowser] Model tile stored with verified inputs: {0}.", node.VirtualPath);
                 }
@@ -97,9 +107,9 @@ internal sealed class AssetModelThumbnailProducer : IAsyncDisposable
             }
             Logger.Instance.Info("[AssetBrowser] Native model tile captured: {0}, {1}px; graphics retired.",
                 node.VirtualPath, pixels);
-            return new(new RgbaThumbnail(image.Width, image.Height, image.Pixels), null, null,
-                prepared.ExternalGeometry.IncompleteWarningMessage is { } warning ? DocumentText.Raw(warning) : null,
-                false);
+            var diagnostic = AssetModelTileDiagnostic.For(captured.StatedBackdrop,
+                prepared.ExternalGeometry.IncompleteWarningMessage);
+            return new(new RgbaThumbnail(image.Width, image.Height, image.Pixels), null, null, diagnostic, false);
         }
         catch (Exception failure) when (failure is not OperationCanceledException and not OutOfMemoryException)
         {

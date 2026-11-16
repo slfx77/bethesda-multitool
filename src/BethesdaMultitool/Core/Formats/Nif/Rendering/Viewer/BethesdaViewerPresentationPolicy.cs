@@ -1,4 +1,5 @@
 using System.Numerics;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.Gpu.D3D12;
 
 namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Viewer;
 
@@ -35,6 +36,26 @@ internal static class BethesdaViewerPresentationPolicy
     /// </summary>
     private static readonly Vector4 ActorGammaAcesSceneClearColor =
         new(0.14683776f, 0.14683776f, 0.21248831f, 1f);
+
+    /// <summary>
+    ///     Scene value of the stated model-tile backdrop: GammaAces displays it as 128 of 255 (127.9). A model
+    ///     that adds to or multiplies what lies behind it is captured over it, opaque, with the live blend
+    ///     pipelines.
+    /// </summary>
+    internal const float StatedBackdropSceneGray = 0.425f;
+
+    /// <summary>
+    ///     Whether a capture's display transform shows <see cref="StatedBackdropSceneGray" /> as 128 of 255: exactly
+    ///     the GammaAces defaults every model capture target starts with. Under any FALLOUT_VIEWER_* tonemap override
+    ///     or FALLOUT_VIEWER_HDR=0 (no tonemap pass) the backdrop mode is declined and the model keeps its refusal.
+    /// </summary>
+    /// <param name="settings">The capture target's tonemap settings.</param>
+    /// <param name="tonemapPassOn">
+    ///     Whether the scene target is the HDR float format, so the tonemap pass runs (false under
+    ///     FALLOUT_VIEWER_HDR=0, where the clear is shown as round(0.425 x 255) = 108, not 128).
+    /// </param>
+    internal static bool AdmitsStatedBackdrop(GpuTonemapSettings settings, bool tonemapPassOn) =>
+        tonemapPassOn && settings == GpuTonemapSettings.GammaAcesDefaults;
 
     /// <summary>
     ///     Keeps the actor viewer's established purple/navy presentation without changing the raw

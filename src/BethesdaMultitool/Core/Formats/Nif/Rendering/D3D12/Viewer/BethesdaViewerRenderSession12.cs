@@ -92,6 +92,7 @@ internal sealed class BethesdaViewerRenderSession12 : IBethesdaSceneViewerRender
     private bool _animationLooping = true;
     private float _animationStopClockSeconds;
     private int _animationUploadFallbackCount;
+    private bool _animationPoseFailed;
     private bool _ordinarySpecularLogged;
     private bool _disposed;
 
@@ -118,6 +119,19 @@ internal sealed class BethesdaViewerRenderSession12 : IBethesdaSceneViewerRender
         (_staticRenderer?.AlphaToCoverageFallbackCount ?? 0) == 0 &&
         !(_mesh?.Submeshes.Any(s => s.StarfieldLayerBudgetRefused) ?? false);
 
+    /// <summary>
+    ///     The model-tile twin of <see cref="HasDefaultTilePresentation" /> (actor tiles keep that gate): an
+    ///     embedded clip is admitted when it is the first, paused (the capture seeks it to display time zero),
+    ///     with no neutral or Havok pose, and its pose neither failed nor fell back to the static pose.
+    /// </summary>
+    internal bool HasDefaultModelTilePresentation => !_classicSkinFactorOneRequested &&
+        !_independentSkinAlbedoRequested && !_oblivionEyesRequested && _speech is null &&
+        _selectedNeutralClip is null && EffectiveHavokPose is null && !_animationPoseFailed &&
+        (_scene?.AnimationClips.Count == 0 || (_selectedAnimationClipIndex == 0 && !_animationPlaying)) &&
+        _animationUploadFallbackCount == 0 &&
+        (_staticRenderer?.AlphaToCoverageFallbackCount ?? 0) == 0 &&
+        !(_mesh?.Submeshes.Any(s => s.StarfieldLayerBudgetRefused) ?? false);
+
     /// <summary>Whether every active draw has admitted opacity semantics for straight-alpha actor capture.</summary>
     internal bool SupportsStraightAlphaCapture => StraightAlphaCaptureUnsupportedReason is null;
 
@@ -139,6 +153,27 @@ internal sealed class BethesdaViewerRenderSession12 : IBethesdaSceneViewerRender
                 return "Water rendering is outside the transparent actor capture contract.";
             }
             return _staticRenderer.StraightAlphaCaptureUnsupportedReason;
+        }
+    }
+
+    /// <summary>Why the scene cannot be captured even over the stated model-tile backdrop; null admits it.</summary>
+    internal string? StatedBackdropCaptureUnsupportedReason
+    {
+        get
+        {
+            if (_state != BethesdaSceneViewerRenderState.Ready || _staticRenderer is null)
+            {
+                return "The native actor draw set is not ready.";
+            }
+            if (_rawSkyCandidates.Count > 0 || _skyGeometry?.HasLayers == true)
+            {
+                return "Dedicated sky rendering is outside the transparent actor capture contract.";
+            }
+            if (_mesh?.WaterPlanesLocal.Count > 0)
+            {
+                return "Water rendering is outside the transparent actor capture contract.";
+            }
+            return _staticRenderer.StatedBackdropCaptureUnsupportedReason;
         }
     }
 
@@ -653,7 +688,8 @@ internal sealed class BethesdaViewerRenderSession12 : IBethesdaSceneViewerRender
             frame.FrameIndex,
             frame.Graphics.RingBuffer,
             frame.Camera.Position,
-            _scene?.ActorPortrait is not null);
+            BethesdaViewerPreviewLightPolicy.Resolve(_scene?.Purpose ?? BethesdaViewerScenePurpose.Unspecified,
+                _scene?.ActorPortrait is not null));
         var speechFrame = SampleSpeechFrame();
         if (_animatedPose is { } animatedPose)
         {
@@ -692,6 +728,7 @@ internal sealed class BethesdaViewerRenderSession12 : IBethesdaSceneViewerRender
             {
                 // Animation is optional. A pathological key/pose must not tear down an otherwise
                 // valid material scene after it has already reached Ready.
+                _animationPoseFailed = true;
                 ClearAnimatedVertexBufferViews();
                 _animatedPose = null;
                 var failedSpeech = _speech is not null;
@@ -1162,6 +1199,7 @@ internal sealed class BethesdaViewerRenderSession12 : IBethesdaSceneViewerRender
         ClearAnimatedVertexBufferViews();
         _animatedPose = null;
         _animationUploadFallbackCount = 0;
+        _animationPoseFailed = false;
         var clip = SelectedClip;
         var strictHavok = EffectiveHavokPose is not null;
         if (_decodedScene is null || _mesh is null || (clip is null && !strictHavok && _speech is null))
@@ -1201,6 +1239,7 @@ internal sealed class BethesdaViewerRenderSession12 : IBethesdaSceneViewerRender
                                    not StackOverflowException and
                                    not OperationCanceledException)
         {
+            _animationPoseFailed = true;
             if (_speech is not null)
             {
                 _speech.Detach();
@@ -1670,6 +1709,7 @@ internal sealed class BethesdaViewerRenderSession12 : IBethesdaSceneViewerRender
         _animationClockWindow = default;
         _animationPlaying = false;
         _animationUploadFallbackCount = 0;
+        _animationPoseFailed = false;
     }
 
     private static string BuildPreparationStatus(BethesdaViewerPosedScene12 posed)
@@ -1836,7 +1876,7 @@ internal sealed class BethesdaViewerRenderSession12 : IBethesdaSceneViewerRender
         int frameIndex,
         GpuRingBuffer12 ringBuffer,
         Vector3 cameraPosition,
-        bool qualifiedActor)
+        BethesdaViewerPreviewLightRig rig)
     {
         if (!ringBuffer.TryAllocate(
                 frameIndex,
@@ -1851,16 +1891,13 @@ internal sealed class BethesdaViewerRenderSession12 : IBethesdaSceneViewerRender
 
         new Span<byte>((void*)allocation.CpuPtr, (int)AtmosphereBytes).Clear();
         var constants = (float*)allocation.CpuPtr;
-        // A standalone asset has no CELL/WTHR lighting context. Use the reference shader's legacy
-        // key direction and an energy-matched 0.4 ambient + 0.6 key studio rig. Unlike its flat-mode
-        // fallback, enabling this neutral rig also activates authored specular and environment maps.
-        // Qualified actors share their front-directed presentation rig in the viewer and tiles;
-        // raw meshes, creatures and maps retain the established neutral key and fill.
-        var studioSun = qualifiedActor
-            ? BethesdaActorPortraitPolicy.StudioKeyDirection
-            : Vector3.Normalize(new Vector3(0.5f, 0.5f, 1f));
-        var keyStrength = qualifiedActor ? BethesdaActorPortraitPolicy.StudioKeyStrength : 0.6f;
-        var ambientStrength = qualifiedActor ? BethesdaActorPortraitPolicy.StudioAmbientStrength : 0.4f;
+        // A standalone asset has no CELL/WTHR lighting context. The rig is ours, not a game's
+        // (BethesdaViewerPreviewLightPolicy): raw NIFs take the brighter model rig, qualified actors their studio
+        // rig, other scenes the earlier neutral key and fill. Enabling any rig also activates authored specular and
+        // environment maps, unlike the reference shader's flat-mode fallback.
+        var studioSun = rig.KeyDirection;
+        var keyStrength = rig.KeyStrength;
+        var ambientStrength = rig.AmbientStrength;
         constants[(0 * 4) + 0] = studioSun.X;
         constants[(0 * 4) + 1] = studioSun.Y;
         constants[(0 * 4) + 2] = studioSun.Z;

@@ -32,6 +32,14 @@ namespace BethesdaMultitool.CLI.Rendering.Npc;
 internal sealed class NpcNativeCapture12 : IDisposable
 {
     private static readonly object CaptureGate = new();
+
+    /// <summary>The opaque clear of a model tile drawn over the stated backdrop (scene gray, shown as 128).</summary>
+    private static readonly Vortice.Mathematics.Color4 StatedBackdropClear = new(
+        BethesdaViewerPresentationPolicy.StatedBackdropSceneGray,
+        BethesdaViewerPresentationPolicy.StatedBackdropSceneGray,
+        BethesdaViewerPresentationPolicy.StatedBackdropSceneGray,
+        1f);
+
     private static NpcNativeCapture12? _retained;
     private readonly int _threadId = Environment.CurrentManagedThreadId;
     private readonly int _size;
@@ -39,6 +47,7 @@ internal sealed class NpcNativeCapture12 : IDisposable
     private bool _portrait;
     private bool _modelThumbnail;
     private bool _straightAlphaCapture;
+    private bool _statedBackdropCapture;
     private float _animationTime;
     private float? _materialTime;
     private bool _modelAnimationSample;
@@ -133,20 +142,24 @@ internal sealed class NpcNativeCapture12 : IDisposable
     }
 
     /// <summary>Captures a complete model in an orthographic prop view using the existing native owner.</summary>
-    /// <remarks>Sky, water or other unsupported transparency is refused rather than saved with a false backdrop.</remarks>
+    /// <remarks>
+    ///     Sky, water or other unsupported transparency is refused rather than saved with a false backdrop. A model
+    ///     whose only obstacle is a blend other than SRC_ALPHA/INV_SRC_ALPHA is drawn opaque over the stated backdrop
+    ///     with the live blend pipelines, and the result says so.
+    /// </remarks>
     /// <param name="scene">Prepared scene whose source owner remains alive through capture.</param>
     /// <param name="size">Square output dimension.</param>
     /// <param name="cancellationToken">Caller cancellation observed during preparation and capture.</param>
     /// <param name="animationTime">Optional selected skeletal clip sample; null keeps initial-pose framing.</param>
     /// <param name="materialTime">Optional native material-controller sample; null retains the static poster clock.</param>
-    /// <returns>Captured pixels after native retirement.</returns>
-    internal static SpriteResult CapturePreparedModel(BethesdaViewerScene scene, int size,
+    /// <returns>Pixels after native retirement, and whether they were drawn over the stated backdrop.</returns>
+    internal static NativeModelCaptureResult CapturePreparedModel(BethesdaViewerScene scene, int size,
         CancellationToken cancellationToken, float? animationTime = null, float? materialTime = null) =>
         CapturePreparedCore(scene, size, portrait: false, captureDependencies: false, cancellationToken,
-            modelThumbnail: true, animationTime: animationTime, materialTime: materialTime).Sprite;
+            modelThumbnail: true, animationTime: animationTime, materialTime: materialTime);
 
     /// <summary>Captures the same model framing, retaining native texture dependencies after graphics retirement.</summary>
-    internal static (SpriteResult Sprite, IReadOnlyList<AssetSelectionReceipt>? TextureReads, bool ProfileAdmitted)
+    internal static NativeModelCaptureResult
         CapturePreparedModelWithDependencies(BethesdaViewerScene scene, int size, CancellationToken cancellationToken) =>
         CapturePreparedCore(scene, size, portrait: false, captureDependencies: true, cancellationToken,
             modelThumbnail: true);
@@ -195,11 +208,12 @@ internal sealed class NpcNativeCapture12 : IDisposable
         CapturePreparedWithDependencies(BethesdaViewerScene scene, int size, bool portrait,
             CancellationToken cancellationToken)
     {
-        return CapturePreparedCore(scene, size, portrait, captureDependencies: true, cancellationToken);
+        var capture = CapturePreparedCore(scene, size, portrait, captureDependencies: true, cancellationToken);
+        return (capture.Sprite, capture.TextureReads, capture.ProfileAdmitted);
     }
 
     /// <summary>Preserves the one capture and retirement body for ordinary and dependency-stated captures.</summary>
-    private static (SpriteResult Sprite, IReadOnlyList<AssetSelectionReceipt>? TextureReads, bool ProfileAdmitted)
+    private static NativeModelCaptureResult
         CapturePreparedCore(BethesdaViewerScene scene, int size, bool portrait, bool captureDependencies,
             CancellationToken cancellationToken, bool modelThumbnail = false, float? animationTime = null,
             float? materialTime = null)
@@ -215,6 +229,7 @@ internal sealed class NpcNativeCapture12 : IDisposable
         SpriteResult? image = null;
         BethesdaViewerRenderSession12? receiptSession = null;
         var profileAdmitted = false;
+        var statedBackdrop = false;
         RunOwned(size, owner =>
         {
             using var preparation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -228,14 +243,17 @@ internal sealed class NpcNativeCapture12 : IDisposable
             owner.InitializeIndependent(captureDependencies, token);
             receiptSession = owner._session;
             image = owner.CaptureScene(scene, token);
-            profileAdmitted = owner._straightAlphaCapture && owner._target is { } target && receiptSession is { } session &&
+            profileAdmitted = (owner._straightAlphaCapture || owner._statedBackdropCapture) &&
+                owner._target is { } target && receiptSession is { } session &&
                 NativeActorTilePersistencePolicy.AdmitsTarget(target.SampleCount,
                     GpuSceneFormats.SceneColor == Vortice.DXGI.Format.R16G16B16A16_Float,
                     target.TonemapSettings == GpuTonemapSettings.GammaAcesDefaults,
-                    session.HasDefaultTilePresentation);
+                    modelThumbnail ? session.HasDefaultModelTilePresentation : session.HasDefaultTilePresentation);
+            statedBackdrop = owner._statedBackdropCapture;
         }, waitForCapture: true, cancellationToken);
-        return (image ?? throw new InvalidOperationException("Native actor capture completed without pixels."),
-            receiptSession?.CapturedTextureReads, profileAdmitted);
+        return new NativeModelCaptureResult(
+            image ?? throw new InvalidOperationException("Native actor capture completed without pixels."),
+            receiptSession?.CapturedTextureReads, profileAdmitted, statedBackdrop);
     }
 
     /// <summary>Retains the complete native graph before initialization and retires it on the same calling thread.</summary>
@@ -503,9 +521,17 @@ internal sealed class NpcNativeCapture12 : IDisposable
         session.SetScene(scene);
         token.ThrowIfCancellationRequested();
         RequireReady(session);
-        _straightAlphaCapture = session.SupportsStraightAlphaCapture &&
-            target.TonemapSettings.Mode is GpuTonemapMode.LegacyClamp or GpuTonemapMode.GammaAces;
-        if (!_straightAlphaCapture)
+        var tonemapAdmitted = target.TonemapSettings.Mode is GpuTonemapMode.LegacyClamp or GpuTonemapMode.GammaAces;
+        _straightAlphaCapture = session.SupportsStraightAlphaCapture && tonemapAdmitted;
+        // MODEL-PREVIEWS: a model tile whose only obstacle is a blend other than SRC_ALPHA/INV_SRC_ALPHA is drawn
+        // opaque over the stated backdrop with the live blend pipelines; every other obstacle still refuses it. Only
+        // the default GammaAces settings with the HDR tonemap pass show the gray as stated: under a tonemap override or
+        // FALLOUT_VIEWER_HDR=0 the model keeps its refusal.
+        _statedBackdropCapture = !_straightAlphaCapture && _modelThumbnail &&
+            BethesdaViewerPresentationPolicy.AdmitsStatedBackdrop(target.TonemapSettings,
+                GpuSceneFormats.SceneColor == Vortice.DXGI.Format.R16G16B16A16_Float) &&
+            session.StatedBackdropCaptureUnsupportedReason is null;
+        if (!_straightAlphaCapture && !_statedBackdropCapture)
         {
             if (_modelThumbnail)
             {
@@ -586,8 +612,9 @@ internal sealed class NpcNativeCapture12 : IDisposable
             using (var recording = graphics.BeginFrame())
             {
                 var commandList = graphics.Recorder.CommandList;
-                // Exported actor images retain coverage alpha; the viewer supplies its own background.
-                target.Bind(commandList);
+                // Exported actor images retain coverage alpha; the viewer supplies its own background. A model tile
+                // over the stated backdrop clears to that opaque gray, which its blends add to or multiply.
+                target.Bind(commandList, _statedBackdropCapture ? StatedBackdropClear : null);
                 BethesdaViewerFrameConstants12.Bind(commandList, graphics.Recorder.FrameIndex, graphics.RingBuffer);
                 session.Render(new BethesdaSceneViewerFrame12(scene, graphics, commandList, cameraFrame,
                     graphics.Recorder.FrameIndex, 0f), _straightAlphaCapture ? target : null);
@@ -625,6 +652,8 @@ internal sealed class NpcNativeCapture12 : IDisposable
                 for (var offset = 0; offset < pixels.Length; offset += 4)
                 {
                     (pixels[offset], pixels[offset + 2]) = (pixels[offset + 2], pixels[offset]);
+                    // The stated backdrop is opaque: the tile is a picture of the model over it.
+                    if (_statedBackdropCapture) pixels[offset + 3] = 255;
                 }
                 var size = captureBounds?.Size ?? default;
                 return new SpriteResult
