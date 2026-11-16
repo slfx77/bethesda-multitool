@@ -217,6 +217,9 @@ public sealed partial class SingleFileTab
 
     private async Task OnLoadOrderChanged()
     {
+        // First, before the drain below awaits an in-flight populate: a Morrowind dialogue merge that started under
+        // the previous load order sees a new generation after its merge and drops its result.
+        _session.DialogueLoadOrderGeneration++;
         DialogueAudioPanel.ResetResponse();
         // Retire old-source publishers before clearing their UI and starting the new selection.
         await _tasks.CancelAllAndDrainAsync();
@@ -249,6 +252,7 @@ public sealed partial class SingleFileTab
         _session.TopicsBySpeaker = null;
         _session.DialogueFormIdIndex = null;
         _session.DialogueQuestTopics = null;
+        _session.DialogueTes3 = null;
 
         // Reset reports so they regenerate with new resolver
         _reportEntries.Clear();

@@ -2,6 +2,8 @@ using BethesdaMultitool.Core.EsmView.Dialogue;
 using BethesdaMultitool.Core.Formats.Esm.Models;
 using BethesdaMultitool.Core.Formats.Esm.Models.Dialogue;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.Quest;
+using BethesdaMultitool.Core.Formats.Esm.Presentation.Tes3;
+using BethesdaMultitool.Core.Formats.Tes3;
 using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Ui;
 using BethesdaMultitool.Localization;
@@ -52,6 +54,23 @@ public sealed partial class SingleFileTab
     /// </summary>
     private bool TryNavigateToDialogueRecord(uint formId)
     {
+        if (_session.DialogueFormIdIndex == null && IsUnpopulatedTes3DialogueRecord(formId))
+        {
+            // Morrowind: a Choice step, DIAL or INFO link invoked before the Dialogue tab was populated. Populate it
+            // (single-flight), then route through the index it fills.
+            TrySelectSubTab(AnalysisSubTab.Dialogue);
+            _tasks.Post("navigate-dialogue", async navigationToken =>
+            {
+                await _tasks.RunExclusiveAsync("populate-dialogue", PopulateDialogueViewerAsync);
+                if (!navigationToken.IsCancellationRequested
+                    && _session.DialogueFormIdIndex?.ContainsKey(formId) == true)
+                {
+                    _ = TryNavigateToDialogueRecord(formId);
+                }
+            });
+            return true;
+        }
+
         if (_session.DialogueFormIdIndex == null || !_session.DialogueFormIdIndex.TryGetValue(formId, out var topic))
         {
             return false;
@@ -71,6 +90,35 @@ public sealed partial class SingleFileTab
         NavigateToDialogueTopic(topic, pushToStack: _currentDialogueTopic != null,
             promptText: displayText, promptSourceInfo: firstInfo);
         return true;
+    }
+
+    /// <summary>
+    ///     Morrowind before the Dialogue tab was populated: a Choice step id, or a DIAL or INFO of the primary (stamp
+    ///     0x00) or of load-order entry i (stamp i + 1, as LoadOrder.BuildMergedRecordsFrom stamps it).
+    /// </summary>
+    private bool IsUnpopulatedTes3DialogueRecord(uint formId)
+    {
+        if (_session.DialogueViewerPopulated || _session.SemanticResult is not { IsTes3: true } primary)
+        {
+            return false;
+        }
+
+        if (formId >= Tes3DialogueTreeBuilder.FirstChoiceStepFormId)
+        {
+            return true;
+        }
+
+        var stamp = (int)(formId >> 24);
+        RecordCollection? records = primary;
+        if (stamp > 0)
+        {
+            records = stamp <= _session.LoadOrder.Entries.Count ? _session.LoadOrder.Entries[stamp - 1].Records : null;
+        }
+
+        var local = formId & 0x00FFFFFFu;
+        return records is not null &&
+               (records.DialogTopics.Exists(topic => topic.FormId == local) ||
+                records.Dialogues.Exists(info => info.FormId == local));
     }
 
     #endregion
@@ -127,7 +175,38 @@ public sealed partial class SingleFileTab
 
             RuntimeLocalization.SetText(DialogueViewerStatusText, "Status_BuildingDialogueViewer");
 
-            _session.DialogueTree = result.DialogueTree;
+            Tes3DialogueContext? tes3 = null;
+            if (result.IsTes3)
+            {
+                // Morrowind: the whole load order, topics merged by name (the selection view is FO3/FNV/Skyrim
+                // only, so the entries are merged here as the Data tab merges them). Every other game reads what
+                // it read before.
+                var primary = result;
+                var entries = _session.LoadOrder.Entries.ToList();
+                var primaryPath = _session.IsEsmFile ? _session.FilePath : null;
+                string[] pluginNames =
+                [
+                    Path.GetFileName(_session.FilePath ?? ""),
+                    .. entries.Select(entry => entry.DisplayName)
+                ];
+                var generation = _session.DialogueLoadOrderGeneration;
+                (result, tes3) = await Task.Run(() =>
+                {
+                    var merged = (entries.Count == 0 ? null : LoadOrder.BuildMergedRecordsFrom(entries, primaryPath))
+                        ?.MergeWith(primary) ?? primary;
+                    Tes3PluginNames.Register(merged, pluginNames);
+                    return (merged, Tes3DialogueContext.For(merged));
+                }, cancellationToken);
+                cancellationToken.ThrowIfCancellationRequested();
+                if (generation != _session.DialogueLoadOrderGeneration)
+                {
+                    // The load order changed during the merge: drop this result; the tab is not marked populated.
+                    return;
+                }
+            }
+
+            _session.DialogueTes3 = tes3;
+            _session.DialogueTree = tes3?.Dialogue.Tree ?? result.DialogueTree;
 
             var npcsWithFullName = new HashSet<uint>(
                 result.Npcs.Where(n => n.FullName != null || result.FormIdToDisplayName.ContainsKey(n.FormId))
@@ -140,6 +219,20 @@ public sealed partial class SingleFileTab
 
             _session.DialogueFormIdIndex =
                 DialogueMetadataBuilder.BuildDialogueFormIdIndex(_session.DialogueTree);
+            if (tes3 is not null)
+            {
+                // Back and Forward restore a Choice step, and a link to a DIAL the merge folded opens its topic.
+                foreach (var step in tes3.Dialogue.ChoiceSteps)
+                {
+                    _session.DialogueFormIdIndex.TryAdd(step.TopicFormId, step);
+                }
+
+                foreach (var (alias, aliasTopic) in tes3.Dialogue.TopicAliases)
+                {
+                    _session.DialogueFormIdIndex.TryAdd(alias, aliasTopic);
+                }
+            }
+
             _session.DialogueQuestTopics = DialogueQuestTopicIndex.Build(_session.DialogueTree, result.Game);
 
             BuildDialoguePickerTree(_session.DialogueTree, byQuest: true);
@@ -478,7 +571,8 @@ public sealed partial class SingleFileTab
             info, csvSubtitle, ResolveFormName, ResolveSpeakerName, topicEditorId,
             ResolveEditorId, ResolveQuestVariable,
             _session.SemanticResult?.Game ?? Core.Games.GameProfiles.DefaultGame,
-            topicQuestFormId: DialogueQuestOwnership.TopicQuestFor(info, _currentDialogueTopic, DialogueGame));
+            topicQuestFormId: DialogueQuestOwnership.TopicQuestFor(info, _currentDialogueTopic, DialogueGame),
+            tes3: _session.DialogueTes3);
 
         return DialogueTreeRenderer.BuildDetailPanel(
             rows,
@@ -534,14 +628,25 @@ public sealed partial class SingleFileTab
             }
         }
 
+        var keywordsShown = false;
         if (choiceTopics.Count > 0)
         {
             DialogueChoicesHeader.Visibility = Visibility.Visible;
+            if (_session.DialogueTes3 is not null)
+            {
+                DialogueChoicesPanel.Children.Add(DialogueTreeRenderer.CreateSecondaryLabel(
+                    Strings.Get("Dialogue_Tes3ChoiceRule"), new Thickness(0, 0, 0, 4)));
+            }
+
             foreach (var (_, (linked, sourceInfo)) in choiceTopics
                          .OrderByDescending(kv => kv.Value.Topic.Topic?.Priority ?? 0f))
             {
                 DialogueChoicesPanel.Children.Add(CreatePlayerChoiceWithDetails(linked, sourceInfo));
             }
+
+            // Morrowind: the topics the line names follow its own choices directly.
+            ShowTes3KeywordTopics(choiceChain);
+            keywordsShown = true;
         }
         else
         {
@@ -556,6 +661,14 @@ public sealed partial class SingleFileTab
             {
                 AddEndOfDialogueLabel("End of dialogue (scripted)");
                 AddReturnToPickerLink();
+            }
+            else if (_session.DialogueTes3 is not null)
+            {
+                // Morrowind: the topics the line names first, then the return to the topic list (ours; Morrowind.exe
+                // not read). The loopback list is every merged topic, so the keywords must not sit below it.
+                ShowTes3KeywordTopics(choiceChain);
+                keywordsShown = true;
+                ShowLoopbackTopicList(topic);
             }
             else
             {
@@ -596,6 +709,32 @@ public sealed partial class SingleFileTab
         }
 
         ShowAddedTopicsInfo(choiceChain);
+        if (!keywordsShown)
+        {
+            ShowTes3KeywordTopics(choiceChain);
+        }
+    }
+
+    /// <summary>Morrowind: the topics the shown lines name, as topic buttons (our whole-word match).</summary>
+    private void ShowTes3KeywordTopics(List<InfoDialogueNode> chain)
+    {
+        if (_session.DialogueTes3 is null)
+        {
+            return;
+        }
+
+        var keywords = chain.SelectMany(info => info.KeywordTopics).DistinctBy(topic => topic.TopicFormId).ToList();
+        if (keywords.Count == 0)
+        {
+            return;
+        }
+
+        DialogueChoicesPanel.Children.Add(DialogueTreeRenderer.CreateSecondaryLabel(
+            Strings.Get("Dialogue_Tes3KeywordTopics"), new Thickness(0, 8, 0, 2)));
+        foreach (var keyword in keywords)
+        {
+            DialogueChoicesPanel.Children.Add(CreateTopicListChoice(keyword));
+        }
     }
 
     private void AddEndOfDialogueLabel(string text)
@@ -723,6 +862,13 @@ public sealed partial class SingleFileTab
 
     private string ResolveSpeakerName(uint? formId)
     {
+        // Morrowind: the name of the record the editor-id index resolved the speaker to.
+        if (_session.DialogueTes3 is { } tes3Names && formId is > 0 &&
+            tes3Names.Ids.NameOf(formId.Value) is { } tes3Name)
+        {
+            return tes3Name;
+        }
+
         if (formId is null or 0)
         {
             return "Unknown Speaker";

@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using BethesdaMultitool.Core.Formats.Esm.Parsing;
 using BethesdaMultitool.Core.Formats.Esm.RecordModel.Decoding;
+using BethesdaMultitool.Core.Formats.Tes3;
 
 namespace BethesdaMultitool.Core.Formats.Esm.Models.Records.Misc;
 
@@ -34,6 +35,13 @@ public record GenericEsmRecord : IReflectedEsmModel
 
     /// <summary>Object bounds (OBND subrecord).</summary>
     public ObjectBounds? Bounds { get; init; }
+
+    /// <summary>
+    ///     The Morrowind (TES3) values read from this record's stored subrecords (Tes3RecordParser), present on every
+    ///     record of a TES3 plugin and null for every other game. Its presence is what routes a record to the
+    ///     Morrowind views (Tes3RecordViews), never another game's presentation profile.
+    /// </summary>
+    public Tes3RecordData? Tes3 { get; init; }
 
     /// <summary>
     ///     Type-specific subrecord fields parsed via SubrecordDataReader schemas

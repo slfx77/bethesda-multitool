@@ -558,6 +558,16 @@ public sealed partial class SingleFileTab
                     var merged = selectedView?.Records ?? (loadOrderRecords != null
                         ? loadOrderRecords.MergeWith(primaryResult)
                         : primaryResult);
+                    if (selectedView == null && merged.IsTes3)
+                    {
+                        // Morrowind: the plugin file of each load stamp (the primary 0x00, entry i at i + 1), so a
+                        // replaced INFO's view can name the plugin that replaced it.
+                        Core.Formats.Tes3.Tes3PluginNames.Register(merged,
+                        [
+                            Path.GetFileName(browserSourcePath ?? ""),
+                            .. loadOrderEntries.Select(entry => entry.DisplayName)
+                        ]);
+                    }
 
                     ((IProgress<string>)progress).Report("Status_BuildingCategoryTree");
                     Core.Diagnostics.Logger.Instance.Debug("[Records] step: buildTree");

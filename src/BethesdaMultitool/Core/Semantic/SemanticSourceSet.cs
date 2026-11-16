@@ -1,6 +1,7 @@
 using BethesdaMultitool.Core.Analysis;
 using BethesdaMultitool.Core.Formats.Esm.Export.Support;
 using BethesdaMultitool.Core.Formats.Esm.Models;
+using BethesdaMultitool.Core.Formats.Tes3;
 
 namespace BethesdaMultitool.Core.Semantic;
 
@@ -60,6 +61,15 @@ internal sealed class SemanticSourceSet
             }
 
             merged = merged == null ? records : merged.MergeWith(records);
+        }
+
+        // Morrowind topics merge by name and INFOs by id across plugins (Tes3DialogueTreeBuilder); the generic merge
+        // keeps one plugin's tree.
+        if (merged is { IsTes3: true })
+        {
+            merged = Tes3DialogueTreeBuilder.WithTes3Dialogue(merged);
+            // Source i is stamped i (source 0 keeps 0x00): the plugin file of each stamp, for "Replaced by".
+            Tes3PluginNames.Register(merged, [.. Sources.Select(source => Path.GetFileName(source.FilePath))]);
         }
 
         return merged;

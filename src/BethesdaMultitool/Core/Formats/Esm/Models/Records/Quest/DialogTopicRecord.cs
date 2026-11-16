@@ -1,4 +1,5 @@
 using BethesdaMultitool.Core.Formats.Esm.Models.Dialogue;
+using BethesdaMultitool.Core.Formats.Tes3;
 
 namespace BethesdaMultitool.Core.Formats.Esm.Models.Records.Quest;
 
@@ -43,6 +44,9 @@ public record DialogTopicRecord : IReflectedEsmModel
 
     /// <summary>Fallback prompt text when no INFO-specific prompt exists (runtime cDummyPrompt).</summary>
     public string? DummyPrompt { get; init; }
+
+    /// <summary>The stored TES3 dialog type; null for other games. TopicType keeps the folded value.</summary>
+    public Tes3DialogType? Tes3DialogType { get; init; }
 
     /// <summary>Offset in the dump where this record was found.</summary>
     public long Offset { get; init; }

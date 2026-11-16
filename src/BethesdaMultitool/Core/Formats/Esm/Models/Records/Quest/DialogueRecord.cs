@@ -1,4 +1,5 @@
 using BethesdaMultitool.Core.Formats.Esm.Models.Dialogue;
+using BethesdaMultitool.Core.Formats.Tes3;
 
 namespace BethesdaMultitool.Core.Formats.Esm.Models.Records.Quest;
 
@@ -227,6 +228,12 @@ public record DialogueRecord : IReflectedEsmModel
     ///     </para>
     /// </summary>
     public List<InfoResultScriptBlock> ResultScriptBlocks { get; init; } = [];
+
+    /// <summary>
+    ///     The Morrowind (TES3) INFO as stored (filters, SCVR conditions, result text and its commands); null for every
+    ///     other game.
+    /// </summary>
+    public Tes3InfoDetail? Tes3 { get; init; }
 
     /// <summary>Whether this INFO was already said by the player (runtime bSaidOnce — DMP only).</summary>
     public bool SaidOnce { get; init; }

@@ -5,6 +5,8 @@ using BethesdaMultitool.Core.Formats.Esm.Export.Geck;
 using BethesdaMultitool.Core.Formats.Esm.Models;
 using BethesdaMultitool.Core.Formats.Esm.Models.Dialogue;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.Quest;
+using BethesdaMultitool.Core.Formats.Esm.Presentation.Tes3;
+using BethesdaMultitool.Core.Formats.Tes3;
 using Spectre.Console;
 
 namespace BethesdaMultitool.CLI.Commands.Dialogue;
@@ -79,7 +81,7 @@ internal static class DialogueTreeCommand
         CancellationToken cancellationToken)
     {
         var selected = await SelectedViewCli.LoadAsync(input, loadOrder, allowMissing, cancellationToken);
-        var loaded = selected == null ? await DialogueCommand.LoadAndParseAsync(input, cancellationToken)
+        var loaded = selected == null ? await DialogueCommand.LoadFileOrDataFilesAsync(input, cancellationToken)
             : (selected.Records, selected.Records.FormIdToEditorId);
         if (loaded == null)
         {
@@ -87,6 +89,28 @@ internal static class DialogueTreeCommand
         }
 
         var (result, formIdMap) = loaded.Value;
+
+        if (result.IsTes3 && string.IsNullOrEmpty(questFilter))
+        {
+            // Morrowind has no quests: the merged topics by type, each with the Choice steps its lines reach.
+            var tes3Report = string.Join(Environment.NewLine,
+                Tes3DialogueTextWriter.WriteTree(Tes3DialogueTreeBuilder.For(result), limit)) + Environment.NewLine;
+            if (!string.IsNullOrEmpty(output))
+            {
+                if (File.Exists(output)) { throw new IOException($"Output already exists: {output}"); }
+                await SelectedViewCli.WriteProvenanceAsync(selected, output, cancellationToken);
+                await using var tes3File = new FileStream(output, FileMode.CreateNew);
+                await using var tes3Writer = new StreamWriter(tes3File);
+                await tes3Writer.WriteAsync(tes3Report.AsMemory(), cancellationToken);
+                AnsiConsole.MarkupLine("[green]Dialogue tree written to:[/] {0}", output);
+            }
+            else
+            {
+                Console.Write(tes3Report);
+            }
+
+            return;
+        }
 
         if (result.DialogueTree == null)
         {
@@ -159,7 +183,7 @@ internal static class DialogueTreeCommand
         CancellationToken cancellationToken)
     {
         var selected = await SelectedViewCli.LoadAsync(input, loadOrder, allowMissing, cancellationToken);
-        var loaded = selected == null ? await DialogueCommand.LoadAndParseAsync(input, cancellationToken)
+        var loaded = selected == null ? await DialogueCommand.LoadFileOrDataFilesAsync(input, cancellationToken)
             : (selected.Records, selected.Records.FormIdToEditorId);
         if (loaded == null)
         {
@@ -181,7 +205,7 @@ internal static class DialogueTreeCommand
         }
 
         // Group all dialogue by speaker
-        var bySpeaker = result.Dialogues
+        var bySpeaker = SpeakerLines(result)
             .Where(d => d.SpeakerFormId is > 0)
             .GroupBy(d => d.SpeakerFormId!.Value)
             .ToDictionary(g => g.Key, g => g.ToList());
@@ -242,6 +266,17 @@ internal static class DialogueTreeCommand
 
         var npcName = lookup.GetValueOrDefault(targetFormId, "?");
         RunNpcConversationTree(targetFormId, npcName, npcDialogues, result, lookup);
+    }
+
+    /// <summary>
+    ///     The lines `dialogue npc` groups by speaker. Morrowind: the merged view's lines only (the winners of the load
+    ///     order, their speakers resolved across it), never a version a later plugin replaced; every other game: all.
+    /// </summary>
+    internal static IEnumerable<DialogueRecord> SpeakerLines(RecordCollection result)
+    {
+        return result.IsTes3
+            ? Tes3DialogueTreeBuilder.For(result).Topics.SelectMany(topic => topic.InfoChain).Select(node => node.Info)
+            : result.Dialogues;
     }
 
     private static void RunNpcList(Dictionary<uint, List<DialogueRecord>> bySpeaker,
@@ -316,6 +351,8 @@ internal static class DialogueTreeCommand
             .GroupBy(t => t.FormId)
             .ToDictionary(g => g.Key, g => DialogueTopicLabels.IsGreeting(g.First().EditorId) ? g.First().EditorId! :
                 g.First().FullName ?? g.First().EditorId ?? $"0x{g.Key:X8}");
+        // Morrowind: each line's conditions, choices and journal entries follow its text.
+        var tes3 = result.IsTes3 ? Tes3DialogueContext.For(result) : null;
 
         foreach (var questGroup in questGroups)
         {
@@ -386,6 +423,14 @@ internal static class DialogueTreeCommand
                         var flags = DialogueCommand.BuildFlagString(info);
                         AnsiConsole.MarkupLine(
                             $"    [dim][[{index}]][/] [{speakerColor}]{Markup.Escape(speakerLabel)}:[/] [dim](no response text)[/]{flags}");
+                    }
+
+                    if (tes3?.Dialogue.FindInfo(info.FormId) is { } tes3Node)
+                    {
+                        foreach (var line in Tes3DialogueTextWriter.WriteInfoSummary(tes3Node, tes3))
+                        {
+                            AnsiConsole.WriteLine("        " + line);
+                        }
                     }
 
                     // Show links

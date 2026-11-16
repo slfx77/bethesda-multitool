@@ -1,7 +1,6 @@
 using BethesdaMultitool.Core.Formats.Esm.Models.Dialogue;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.Quest;
 using BethesdaMultitool.Core.Formats.Esm.RecordModel.Decoding;
-using BethesdaMultitool.Core.Utils;
 
 namespace BethesdaMultitool.Core.Formats.Tes3;
 
@@ -38,7 +37,8 @@ internal static class Tes3DialogueExtractor
             FormId = formId,
             EditorId = editorId,
             FullName = editorId,
-            TopicType = MapTopicType(dialogType)
+            TopicType = MapTopicType(dialogType),
+            Tes3DialogType = dialogType <= (byte)Tes3DialogType.Journal ? (Tes3DialogType)dialogType : null
         };
     }
 
@@ -54,57 +54,46 @@ internal static class Tes3DialogueExtractor
         return dialogType == 3 ? (byte)3 : (byte)0;
     }
 
-    /// <summary>Captures an INFO's response + speaker strings, linked to the current topic by file order.</summary>
+    /// <summary>
+    ///     Captures an INFO's stored fields (<see cref="Tes3InfoDetailReader" />: the response, the speaker filters,
+    ///     the SCVR conditions and the result text with its commands), linked to the current topic by file order.
+    /// </summary>
     public static Tes3InfoDraft BuildInfoDraft(
         uint formId, uint? topicFormId, ushort infoIndex, IReadOnlyList<RawSubrecord> subs)
     {
-        string? editorId = null;
-        string? response = null;
-        string? speaker = null;
-        string? faction = null;
-        string? race = null;
-        byte dialogType = 0;
+        var detail = Tes3InfoDetailReader.Read(subs);
 
-        foreach (var sub in subs)
-        {
-            switch (sub.Signature)
-            {
-                case "INAM":
-                    editorId = ReadString(sub.Data);
-                    break;
-                case "NAME":
-                    response = ReadString(sub.Data);
-                    break;
-                case "ONAM":
-                    speaker = ReadString(sub.Data);
-                    break;
-                case "FNAM":
-                    faction = ReadString(sub.Data);
-                    break;
-                case "RNAM":
-                    race = ReadString(sub.Data);
-                    break;
-                // DATA: Dialog Type (u32) is byte 0 (values < 256, little-endian).
-                case "DATA" when sub.Data.Length >= 1:
-                    dialogType = sub.Data[0];
-                    break;
-            }
-        }
-
-        return new Tes3InfoDraft(formId, editorId, topicFormId, infoIndex, dialogType, response, speaker, faction,
-            race);
+        // An empty stored string reads as no value, as the draft's strings always did.
+        return new Tes3InfoDraft(formId, NullIfEmpty(detail.Id), topicFormId, infoIndex,
+            (byte)(detail.DialogType ?? 0), NullIfEmpty(detail.Response), NullIfEmpty(detail.Speaker),
+            NullIfEmpty(detail.Faction), NullIfEmpty(detail.Race), detail);
     }
 
     /// <summary>
     ///     Finalizes an INFO draft into a <see cref="DialogueRecord" />, resolving the editor-id speaker
-    ///     strings to the synthetic FormIDs in <paramref name="idToFormId" /> (built across the whole file).
+    ///     strings to the synthetic FormIDs in <paramref name="idsByType" /> (record type, then editor id; built
+    ///     across the whole file). A speaker resolves in NPC_ then CREA, a faction in FACT and a race in RACE: an id
+    ///     can also name a topic (198 NPC_ ids are DIAL names in Morrowind.esm), so it never resolves by id alone.
     /// </summary>
     public static DialogueRecord ToRecord(
-        Tes3InfoDraft draft, IReadOnlyDictionary<string, uint> idToFormId)
+        Tes3InfoDraft draft, IReadOnlyDictionary<string, Dictionary<string, uint>> idsByType)
     {
-        uint? Resolve(string? id)
+        uint? Resolve(string? id, params string[] types)
         {
-            return !string.IsNullOrEmpty(id) && idToFormId.TryGetValue(id, out var formId) ? formId : null;
+            if (string.IsNullOrEmpty(id))
+            {
+                return null;
+            }
+
+            foreach (var type in types)
+            {
+                if (idsByType.TryGetValue(type, out var byId) && byId.TryGetValue(id, out var formId))
+                {
+                    return formId;
+                }
+            }
+
+            return null;
         }
 
         var responses = new List<DialogueResponse>();
@@ -120,15 +109,19 @@ internal static class Tes3DialogueExtractor
             TopicFormId = draft.TopicFormId,
             InfoIndex = draft.InfoIndex,
             Responses = responses,
-            SpeakerFormId = Resolve(draft.Speaker),
-            SpeakerFactionFormId = Resolve(draft.Faction),
-            SpeakerRaceFormId = Resolve(draft.Race)
+            SpeakerFormId = Resolve(draft.Speaker, "NPC_", "CREA"),
+            SpeakerFactionFormId = Resolve(draft.Faction, "FACT"),
+            SpeakerRaceFormId = Resolve(draft.Race, "RACE"),
+            // A Goodbye command ends the conversation (ours: the command's name; Morrowind.exe not read). The
+            // Fallout result-script flag stays false: a Journal line must not read as "scripted end".
+            InfoFlags = draft.Detail.HasGoodbye ? DialogueRecord.GoodbyeFlag : (byte)0,
+            Tes3 = draft.Detail
         };
     }
 
-    private static string? ReadString(byte[] data)
+    private static string? NullIfEmpty(string? text)
     {
-        return data.Length == 0 ? null : EsmStringUtils.ReadNullTermString(data);
+        return string.IsNullOrEmpty(text) ? null : text;
     }
 
     /// <summary>An INFO captured during the file-order pass, before editor-id → FormID resolution.</summary>
@@ -141,5 +134,6 @@ internal static class Tes3DialogueExtractor
         string? ResponseText,
         string? Speaker,
         string? Faction,
-        string? Race);
+        string? Race,
+        Tes3InfoDetail Detail);
 }

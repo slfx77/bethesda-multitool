@@ -18,4 +18,10 @@ public record InfoDialogueNode : IReflectedEsmModel
 
     /// <summary>NPC follow-up INFO responses selected by the runtime conversation system.</summary>
     public List<InfoDialogueNode> FollowUpInfos { get; init; } = [];
+
+    /// <summary>
+    ///     Morrowind: regular topics this line's text names (Tes3DialogueTreeBuilder; our whole-word match). Empty for
+    ///     other games.
+    /// </summary>
+    public List<TopicDialogueNode> KeywordTopics { get; init; } = [];
 }
